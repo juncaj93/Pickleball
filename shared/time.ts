@@ -296,8 +296,26 @@ export function bookingOpensMs(startsAt: string, leadDays: number, tz: string, h
   return zonedTimeToUtc(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), hour, 0, tz);
 }
 
+/** Zip 103: a game starting at this Eastern hour or later is an evening game ("tonight"); earlier is "today". The one rule for every regular game. */
+export const EVENING_HOUR = 17;
+
+/** True for a game that starts at 5:00 PM (EVENING_HOUR) or later in the group's zone. */
+export function isEveningGame(iso: string, tz: string): boolean {
+  return localParts(Date.parse(iso), tz).hour >= EVENING_HOUR;
+}
+
+/** How a game on today's date is named: "tonight" from 5:00 PM on, "today" before. */
+export function sameDayWord(iso: string, tz: string): 'tonight' | 'today' {
+  return isEveningGame(iso, tz) ? 'tonight' : 'today';
+}
+
+/** The same word in capitals for a date tile band: "TONIGHT" or "TODAY". */
+export function sameDayTag(iso: string, tz: string): 'TONIGHT' | 'TODAY' {
+  return isEveningGame(iso, tz) ? 'TONIGHT' : 'TODAY';
+}
+
 export interface PlayerDay {
-  /** "tonight", "tomorrow", "this Thursday", "next Tuesday", or "Thu, Nov 12". */
+  /** "tonight" (or "today" for a game before 5 PM), "tomorrow", "this Thursday", "next Tuesday", or "Thu, Nov 12". */
   word: string;
   /** What goes before a waitlist: "tonight's", "tomorrow's", "this Thursday's", "next Tuesday's", or "the Nov 12". */
   waitlistOf: string;
@@ -305,10 +323,19 @@ export interface PlayerDay {
   isDate: boolean;
 }
 
+/** Today's game, by the one Zip 103 rule: "tonight" from 5:00 PM, "today" before. */
+function todayDay(iso: string, tz: string): PlayerDay {
+  const word = sameDayWord(iso, tz);
+  return { word, waitlistOf: `${word}’s`, isDate: false };
+}
+
+/** A playerDay / suggestDay word that means the game is on today's date. */
+export const isTodayWord = (word: string): boolean => word === 'tonight' || word === 'today';
+
 /**
  * How a player-facing sentence names an upcoming game, by calendar days in the
  * group's zone and the same Monday to Sunday weeks as "This week" and "Next
- * week": today "tonight", the next day "tomorrow", later this week "this
+ * week": today "tonight" (or "today" before 5 PM), the next day "tomorrow", later this week "this
  * Thursday", next week "next Tuesday", after that the date.
  */
 export function playerDay(iso: string, tz: string, nowMs: number): PlayerDay {
@@ -316,7 +343,7 @@ export function playerDay(iso: string, tz: string, nowMs: number): PlayerDay {
   const n = localParts(nowMs, tz);
   const num = (p: { year: number; month: number; day: number }) => Date.UTC(p.year, p.month - 1, p.day) / DAY_MS;
   const gap = num(g) - num(n);
-  if (gap === 0) return { word: 'tonight', waitlistOf: "tonight’s", isDate: false };
+  if (gap === 0) return todayDay(iso, tz);
   if (gap === 1) return { word: 'tomorrow', waitlistOf: "tomorrow’s", isDate: false };
   const weeks = gap > 1 ? (weekStart(iso, tz) - weekStart(nowMs, tz)) / 7 : NaN;
   const weekday = formatWeekday(iso, tz);
@@ -336,7 +363,7 @@ export function suggestDay(iso: string, tz: string, nowMs: number): PlayerDay {
   const num = (p: { year: number; month: number; day: number }) => Date.UTC(p.year, p.month - 1, p.day) / DAY_MS;
   const gap = Math.round(num(g) - num(n));
   const weekday = formatWeekday(iso, tz);
-  if (gap === 0) return { word: 'tonight', waitlistOf: "tonight’s", isDate: false };
+  if (gap === 0) return todayDay(iso, tz);
   if (gap === 1) return { word: 'tomorrow', waitlistOf: "tomorrow’s", isDate: false };
   if (gap >= 2 && gap <= 6) return { word: weekday, waitlistOf: `${weekday}’s`, isDate: false };
   if (gap >= 7 && gap <= 13) return { word: `next ${weekday}`, waitlistOf: `next ${weekday}’s`, isDate: false };
@@ -351,11 +378,12 @@ export function suggestDay(iso: string, tz: string, nowMs: number): PlayerDay {
 export function shortDayWord(iso: string, tz: string, nowMs: number): string {
   const word = suggestDay(iso, tz, nowMs).word;
   if (word === 'tonight') return 'Tonight';
+  if (word === 'today') return 'Today';
   if (word === 'tomorrow') return 'Tomorrow';
   return formatWeekdayShort(iso, tz);
 }
 
-/** "Want in tonight?", "Want in Thursday?", "Want in next Tuesday?", "Want in on Thu, Nov 19?", "Want in on Thursday's waitlist?" */
+/** "Want in tonight?" ("Want in today?" before 5 PM), "Want in Thursday?", "Want in next Tuesday?", "Want in on Thu, Nov 19?", "Want in on Thursday's waitlist?" */
 export function wantInTitle(iso: string, tz: string, nowMs: number, waitlist: boolean): string {
   const d = suggestDay(iso, tz, nowMs);
   if (waitlist) return `Want in on ${d.waitlistOf} waitlist?`;

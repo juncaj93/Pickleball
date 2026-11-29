@@ -13,7 +13,7 @@ import { siteAddress } from '../../../shared/messages';
 import { COURTRESERVE_BOOKING_URL } from '../../../shared/settings';
 import { dayTime, minutesLabel, type ScCard, type ScUnpaid, unpaidText } from '../../../shared/secondChance';
 import { pickTimes } from '../../../shared/secondChanceTimes';
-import { formatTime, localParts } from '../../../shared/time';
+import { formatTime, localParts, sameDayWord } from '../../../shared/time';
 import { venmoRequestLinks } from '../../../shared/venmoRequest';
 import { MIN_PLAYERS } from '../../../shared/spots';
 import { AlertCard } from '../../AlertCard';
@@ -218,9 +218,9 @@ function OpenCard({ ctx, c }: { ctx: AdminCtx; c: Extract<ScCard, { kind: 'open'
   );
 }
 
-/** "Tonight" (an evening game) or "Today". */
+/** "Tonight" (an evening game) or "Today": the shared Zip 103 rule (shared/time.ts sameDayWord). */
 function dayWord(iso: string, tz: string, _nowMs: number): string {
-  return localParts(Date.parse(iso), tz).hour >= 17 ? 'Tonight' : 'Today';
+  return sameDayWord(iso, tz) === 'tonight' ? 'Tonight' : 'Today';
 }
 
 /** The unpaid players on a card: the compact rows (MarkPaidRows), with Mark paid and Request (Venmo) or Text. */

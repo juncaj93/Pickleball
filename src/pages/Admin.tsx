@@ -6,7 +6,7 @@ import type { AdminDashboard, AdminSessionView } from '../../shared/api';
 import { SuggestionCards } from './admin/SuggestionCards';
 import { courtCards } from './admin/doNow';
 import { formatPrice } from '../../shared/money';
-import { formatDateTime, formatShortDate, formatTimeRange, fromLocalInputValue, localParts, weekLabel, weekStart, zonedTimeToUtc } from '../../shared/time';
+import { formatDateTime, formatShortDate, formatTimeRange, fromLocalInputValue, isEveningGame, localParts, weekLabel, weekStart, zonedTimeToUtc } from '../../shared/time';
 import { gameDayKey } from '../../shared/tournamentClash';
 import { dayParts, planRange } from '../../shared/tournament';
 import { TourWeekRow } from '../TourWeekRow';
@@ -574,7 +574,8 @@ function TodoCard({ ctx, item }: { ctx: AdminCtx; item: TodoItem }) {
   // Zip 11, Alert cards: the list cards keep their rows and buttons inside the one card look (amber for money owed, gray for late drops).
   const cards = ctx.d.alertCards === true;
   if (item.kind === 'owed' || item.kind === 'tonight') {
-    const label = item.kind === 'tonight' ? 'Mark paid tonight' : 'Who owes you';
+    // Zip 103: "Mark paid today" when any of today's games starts before 5 PM (shared/time.ts isEveningGame), "tonight" when all are evening games.
+    const label = item.kind === 'tonight' ? `Mark paid ${item.rows.every((r) => isEveningGame(r.session.startsAt, tz)) ? 'tonight' : 'today'}` : 'Who owes you';
     // Zip 15 round 2 (Alex, Nov 8; live for everyone, a pure cleanup): the compact rows (src/pages/admin/MarkPaidRows.tsx) in the alert
     // card look (on live). The same rows, the same Mark paid tap (Undo, instant taps); the shared date once in the header.
     if (cards) {

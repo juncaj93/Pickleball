@@ -9,7 +9,7 @@
 // only once it is marked "court booked" (I booked it). Until then it gets no
 // last call and no cancel warnings: only booking reminders.
 import { MIN_PLAYERS } from './spots';
-import { formatTime, formatWeekday, localParts, zonedTimeToUtc } from './time';
+import { formatTime, formatWeekday, localParts, sameDayWord, zonedTimeToUtc } from './time';
 import { textDay } from './messages';
 import { dayLabelR2 } from './textsR2';
 
@@ -224,7 +224,7 @@ function sameDay(aMs: number, bMs: number, tz: string): boolean {
 /** "Tonight" on game day (from 5:00 PM games; "Today" for earlier ones), else "Tuesday". */
 export function dayLabel(startsAt: string, nowMs: number, tz: string): string {
   const start = Date.parse(startsAt);
-  if (sameDay(start, nowMs, tz)) return localParts(start, tz).hour >= 17 ? 'Tonight' : 'Today';
+  if (sameDay(start, nowMs, tz)) return sameDayWord(startsAt, tz) === 'tonight' ? 'Tonight' : 'Today';
   return formatWeekday(startsAt, tz);
 }
 
@@ -270,7 +270,7 @@ const bookLink = (o: TaskOptions): TaskButton => ({ id: 'book-link', label: 'Boo
 /** "tonight", "today", "tomorrow" or "Thursday". */
 function whenWord(startsAt: string, nowMs: number, tz: string): string {
   const start = Date.parse(startsAt);
-  if (sameDay(start, nowMs, tz)) return localParts(start, tz).hour >= 17 ? 'tonight' : 'today';
+  if (sameDay(start, nowMs, tz)) return sameDayWord(startsAt, tz);
   if (sameDay(start, wallShift(nowMs, tz, 24 * 60), tz)) return 'tomorrow';
   return formatWeekday(startsAt, tz);
 }

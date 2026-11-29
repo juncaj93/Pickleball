@@ -10,7 +10,7 @@ import { creditBackNote } from '../../shared/pricing';
 import { zonedTimeToUtc } from '../../shared/time';
 import { dayParts, planRange } from '../../shared/tournament';
 import { type TourRowAction, TourWeekRow } from '../TourWeekRow';
-import { formatTime, DEFAULT_TIMEZONE, playerDay, shortDayWord, suggestDay, wantInSubline, wantInTitle, formatMonthDay, formatShortDate, cardTime, cardTimeText, formatTimeRange, formatWeekday, localParts, ordinal, weekTier, type WeekTier } from '../../shared/time';
+import { formatTime, DEFAULT_TIMEZONE, isTodayWord, sameDayTag, sameDayWord, playerDay, shortDayWord, suggestDay, wantInSubline, wantInTitle, formatMonthDay, formatShortDate, cardTime, cardTimeText, formatTimeRange, formatWeekday, localParts, ordinal, weekTier, type WeekTier } from '../../shared/time';
 import { creditHintText, creditUsedMessage, droppedText, dropMoneyLine, joinedCreditText } from '../../shared/credit';
 import { adjustedPlayerLine, latestAdjustment, signedPrice } from '../../shared/adjustCredit';
 import { feeClearedNotice, lateDropDialogText, lateDropToast, lateFeeLabel } from '../../shared/lateFees';
@@ -2168,7 +2168,7 @@ function PayCard({ g, onChanged, enter: enterNow }: { g: GroupView; onChanged: (
     : due.length > 1
       ? `You owe ${formatPrice(total)} total`
       : tonight && !due[0].lateFee
-        ? `Tonight: you owe ${formatPrice(total)}`
+        ? `${sameDayWord(due[0].startsAt, tz) === 'tonight' ? 'Tonight' : 'Today'}: you owe ${formatPrice(total)}`
         : `You owe ${formatPrice(total)} for ${formatShortDate(due[0].startsAt, tz)}${why(due[0])}`;
   const detail = (o: (typeof due)[number]) =>
     [o.finalized && !o.lateFee ? 'final price' : null, o.creditCents > 0 ? `after your ${formatPrice(o.creditCents)} credit` : null].filter(Boolean).join(', ');
@@ -2549,12 +2549,15 @@ export function HolidayPill({ name, venueNote, confirmed }: { name: string; venu
   );
 }
 
-/** TONIGHT_GLOW on: the banner across the top of a date tile. On a tile too narrow for TOMORROW the CSS shows TOM instead (src/zip7.css). */
-function DayBanner({ day }: { day: 'tonight' | 'tomorrow' }) {
+/**
+ * TONIGHT_GLOW on: the banner across the top of a date tile. On a tile too narrow for TOMORROW the CSS shows TOM instead (src/zip7.css).
+ * Zip 103: on game day the word is TONIGHT for a game from 5:00 PM, TODAY before (`today`, shared/time.ts sameDayTag); same band, same glow.
+ */
+function DayBanner({ day, today = 'TONIGHT' }: { day: 'tonight' | 'tomorrow'; today?: 'TONIGHT' | 'TODAY' }) {
   return (
     <span className={`tonight-tag day-tag ${day}`}>
       {day === 'tonight' ? (
-        'TONIGHT'
+        today
       ) : (
         <>
           <span className="dt-full">TOMORROW</span>
@@ -2572,14 +2575,15 @@ const TILE_DOW = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
  * calendar: red weekday, big dark day, small gray month. `mine` adds a small
  * green check in the corner (you're in).
  */
-export function DateTile({ iso, tz, mine, ts = '', day }: { iso: string; tz: string; mine?: boolean; ts?: string; day?: TileDay }) {
+export function DateTile({ iso, tz, mine, ts = '', day, alwaysTonight }: { iso: string; tz: string; mine?: boolean; ts?: string; day?: TileDay; alwaysTonight?: boolean }) {
   const p = localParts(Date.parse(iso), tz);
   const month = formatMonthDay(iso, tz).split(' ')[0].toUpperCase();
   return (
     <div className={`tile${mine ? ' mine' : ''}${ts}${day ? ` day-${day}` : ''}`} aria-hidden="true">
       {ts && <TileBorders />}
       {/* TONIGHT_GLOW on: `day` is set on game day and the day before; otherwise (and always with the switch off) the weekday. */}
-      {day ? <DayBanner day={day} /> : <span className="dow">{TILE_DOW[p.weekday]}</span>}
+      {/* Zip 103: TODAY for a game before 5 PM. A tournament tile (alwaysTonight) keeps its words exactly as before. */}
+      {day ? <DayBanner day={day} today={alwaysTonight ? 'TONIGHT' : sameDayTag(iso, tz)} /> : <span className="dow">{TILE_DOW[p.weekday]}</span>}
       <span className="day">{p.day}</span>
       <span className="mon">{month}</span>
       {mine && (
@@ -2611,12 +2615,12 @@ function PlayerTile({ iso, tz, mine, tonight, ts = '', day }: { iso: string; tz:
   const tag =
     day !== undefined ? (
       day ? (
-        <DayBanner day={day} />
+        <DayBanner day={day} today={sameDayTag(iso, tz)} />
       ) : (
         <span className="dow">{TILE_DOW[p.weekday]}</span>
       )
     ) : tonight ? (
-      <span className="tonight-tag">TONIGHT</span>
+      <span className="tonight-tag">{sameDayTag(iso, tz)}</span>
     ) : (
       <span className="dow">{TILE_DOW[p.weekday]}</span>
     );
@@ -3196,11 +3200,11 @@ export function ScheduleRow({
   const moneyKey = `${isIn ? 1 : 0}|${(mine?.oweCents ?? 0) > 0 ? 1 : 0}|${(mine?.creditCents ?? 0) > 0 ? 1 : 0}`;
   const moneyFresh = useJustChanged(moneyKey, 700);
   const paidFresh = useJustChanged(mine?.paymentStatus === 'paid', 700);
-  const tonight = open && playerDay(s.startsAt, tz, nowMs).word === 'tonight';
+  const tonight = open && isTodayWord(playerDay(s.startsAt, tz, nowMs).word);
   // Zip 14, GAME_DAY_CARD (src/GameDay.tsx): today's game (or, on a preview with ?gamedaytest=on, the next game's date) is the game day card.
   // Off: false, and every line below draws exactly what it did.
   // Until the game ends, not only until it starts (Court stays up for late arrivals).
-  const gameDay = isGameDayCard(g, s, !s.canceled && playerDay(s.startsAt, tz, nowMs).word === 'tonight');
+  const gameDay = isGameDayCard(g, s, !s.canceled && isTodayWord(playerDay(s.startsAt, tz, nowMs).word));
   // Zip 7 switches. TONIGHT_GLOW: the tile wears TONIGHT or TOMORROW (Eastern calendar days). PLAYER_CARDS_SIMPLE: no court words or dot.
   const dayTag: TileDay | undefined = g.tonightGlow === true ? (gameDay ? 'tonight' : tileDay(s.startsAt, tz, nowMs, open && !s.canceled)) : undefined;
   const simple = g.playerCardsSimple === true;

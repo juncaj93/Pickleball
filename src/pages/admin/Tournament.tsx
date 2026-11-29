@@ -486,7 +486,7 @@ function HomeCard({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
               <div className="tm86-when tm87-when" data-tm86-when>
                 {tileIso && (
                   <span className="tm87-tile" data-tm87-tile={tile ?? 'date'}>
-                    <DateTile iso={tileIso} tz={tz} day={tile} />
+                    <DateTile iso={tileIso} tz={tz} day={tile} alwaysTonight />
                   </span>
                 )}
                 <div className="tm86-when-words">

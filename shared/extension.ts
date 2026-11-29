@@ -13,7 +13,7 @@
 // Pure rules and words only; the money moves in server/extension.ts. Stored on rows the screens already read (migration 0019).
 
 import { formatPrice } from './money';
-import { formatMonthDay, localParts } from './time';
+import { formatMonthDay, localParts, sameDayWord } from './time';
 
 export const EXTENDED_TIME = { task: 'extended_time_on', header: 'X-Extended-Time', link: 'extendedtime', env: 'EXTENDED_TIME', name: 'Extended time' } as const;
 
@@ -114,10 +114,10 @@ export function extApplied(r: Partial<ExtSeat>): number {
 
 // ---------- The player's alert ----------
 
-/** "tonight's game" (same evening), "yesterday's game" (the next day), else "the Nov 10 game". */
+/** "tonight's game" (same evening; "today's game" for a game before 5 PM), "yesterday's game" (the next day), else "the Nov 10 game". */
 export function gameWhenWords(gameStartIso: string, nowMs: number, tz: string): string {
   const d = dayDiff(gameStartIso, nowMs, tz);
-  if (d <= 0) return "tonight’s game";
+  if (d <= 0) return `${sameDayWord(gameStartIso, tz)}’s game`;
   if (d === 1) return "yesterday’s game";
   return `the ${formatMonthDay(gameStartIso, tz)} game`;
 }
@@ -133,7 +133,7 @@ function dayDiff(gameStartIso: string, nowMs: number, tz: string): number {
 /** The short form the alerts use (Alex, after the preview: two lines at the money card's size): "tonight's extra 30 min", "the extra 1 hr on Nov 10". */
 export function extraWhenWords(gameStartIso: string, minutes: number, nowMs: number, tz: string): string {
   const d = dayDiff(gameStartIso, nowMs, tz);
-  if (d <= 0) return `tonight’s extra ${extraWords(minutes)}`;
+  if (d <= 0) return `${sameDayWord(gameStartIso, tz)}’s extra ${extraWords(minutes)}`;
   if (d === 1) return `yesterday’s extra ${extraWords(minutes)}`;
   return `the extra ${extraWords(minutes)} on ${formatMonthDay(gameStartIso, tz)}`;
 }

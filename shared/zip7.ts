@@ -4,7 +4,7 @@
 //  - PLAYER_CARDS_SIMPLE: player cards drop the court status words and dot; the calendar icon sits only next to "You're in".
 // Nothing saved, charged or sent depends on any of them.
 
-import { playerDay } from './time';
+import { isTodayWord, playerDay } from './time';
 
 /** The phone-only test switches: the page sends these headers when the phone opened the site with ?tonightglow=on, ?colorcleanup=on or ?playercards=on. */
 export const TONIGHT_GLOW_HEADER = 'X-Tonight-Glow';
@@ -16,6 +16,7 @@ export function zip7Allowed(flag: string | undefined | null): boolean {
   return (flag ?? 'on').trim().toLowerCase() !== 'off';
 }
 
+/** 'tonight' is the game-day state (glow, band color); the band's word is TONIGHT or TODAY by the start time (Zip 103, shared/time.ts sameDayTag). */
 export type TileDay = 'tonight' | 'tomorrow' | null;
 
 /**
@@ -26,5 +27,5 @@ export type TileDay = 'tonight' | 'tomorrow' | null;
 export function tileDay(startsAtIso: string, tz: string, nowMs: number, open: boolean): TileDay {
   if (!open) return null;
   const word = playerDay(startsAtIso, tz, nowMs).word;
-  return word === 'tonight' ? 'tonight' : word === 'tomorrow' ? 'tomorrow' : null;
+  return isTodayWord(word) ? 'tonight' : word === 'tomorrow' ? 'tomorrow' : null;
 }

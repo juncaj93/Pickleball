@@ -10,7 +10,7 @@
 import { formatPrice } from './money';
 import { textDay } from './messages';
 import { COURT_PUBLIC_BOOKING_URL, COURTS_PHONE } from './settings';
-import { formatShortDate, localParts } from './time';
+import { formatShortDate, isEveningGame, localParts, sameDayWord } from './time';
 
 /** The phone-only test switch: the organizer screen sends this header when the phone opened /admin?textsr2=on. */
 export const TEXTS_R2_HEADER = 'X-Texts-R2';
@@ -35,10 +35,9 @@ export function dayGap(iso: string, tz: string, nowMs: number): number {
  */
 export function dayWordR2(iso: string, tz: string, nowMs: number, opts: { lastNight?: boolean } = {}): string {
   const gap = dayGap(iso, tz, nowMs);
-  const hour = localParts(Date.parse(iso), tz).hour;
-  if (gap === 0) return hour < 17 ? 'today' : 'tonight';
+  if (gap === 0) return sameDayWord(iso, tz);
   if (gap === 1) return 'tomorrow';
-  if (gap === -1) return opts.lastNight && hour >= 17 ? 'last night' : 'yesterday';
+  if (gap === -1) return opts.lastNight && isEveningGame(iso, tz) ? 'last night' : 'yesterday';
   return textDay(iso, tz);
 }
 
@@ -81,10 +80,14 @@ function withReason(text: string, reason?: string | null): string {
 
 /**
  * "tonight" for a game tomorrow (or today): back out or join before tonight's cut-off. "early" for a game further out, where
- * "tonight" would be wrong (Alex, Nov 4).
+ * "tonight" would be wrong (Alex, Nov 4). Zip 103: "now" for a daytime game today (before 5 PM; tonight would be after it), the same
+ * rule the Check-in with the pay line already used. Shared by the last call and Check-in texts.
  */
-function byWhen(iso: string, tz: string, nowMs: number): 'tonight' | 'early' {
-  return dayGap(iso, tz, nowMs) <= 1 ? 'tonight' : 'early';
+export function byWhen(iso: string, tz: string, nowMs: number): 'tonight' | 'now' | 'early' {
+  const gap = dayGap(iso, tz, nowMs);
+  if (gap > 1) return 'early';
+  if (gap === 0 && !isEveningGame(iso, tz)) return 'now';
+  return 'tonight';
 }
 
 /** 1. CHECK-IN, 4 or more in. Opens with no recipients. */

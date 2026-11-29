@@ -1,6 +1,6 @@
 import { formatPrice } from './money';
 import { COURT_PUBLIC_BOOKING_URL, COURTS_PHONE } from './settings';
-import { formatDateTime, localParts, formatMonthDay, formatShortDate, formatTime, formatTimeRange, formatWeekday } from './time';
+import { formatDateTime, localParts, formatMonthDay, formatShortDate, formatTime, formatTimeRange, formatWeekday, sameDayWord } from './time';
 
 // Short, prewritten texts. The site only drafts them; the organizer sends
 // each one from their own phone.
@@ -61,7 +61,7 @@ export function dayWord(iso: string, tz: string, nowMs: number): string {
   const n = localParts(nowMs, tz);
   const dayNum = (p: { year: number; month: number; day: number }) => Date.UTC(p.year, p.month - 1, p.day) / 86_400_000;
   const gap = dayNum(g) - dayNum(n);
-  if (gap === 0) return g.hour < 17 ? 'today' : 'tonight';
+  if (gap === 0) return sameDayWord(iso, tz);
   if (gap === 1) return 'tomorrow';
   return textDay(iso, tz);
 }

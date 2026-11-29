@@ -16,7 +16,7 @@
 import { formatPrice } from './money';
 import { normalizePhone } from './messages';
 import { shortTime } from './textsR2';
-import { localParts } from './time';
+import { sameDayWord } from './time';
 import { COURT_NAME, directionsUrl } from './zip9';
 
 export const GAME_DAY_TEXT = { task: 'game_day_text_on', env: 'GAME_DAY_TEXT', name: 'Game day text' } as const;
@@ -64,7 +64,7 @@ export interface GameDayTextInput {
 export function gameDayTextBody(i: GameDayTextInput): string {
   const court = i.court !== null && Number.isInteger(i.court) ? ` (Court ${i.court})` : '';
   const lines = [
-    `Pickleball ${localParts(Date.parse(i.startsAt), i.tz).hour < 17 ? 'today' : 'tonight'} @ ${shortTime(i.startsAt, i.tz)}!${court}`,
+    `Pickleball ${sameDayWord(i.startsAt, i.tz)} @ ${shortTime(i.startsAt, i.tz)}!${court}`,
     '',
     i.clubName,
     `Directions: ${mapsDirectLink()}`,
