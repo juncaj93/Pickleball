@@ -13,7 +13,7 @@
  *  3. Strict clipping (e2e/clip-check.cjs) on the sheet with 4, 6 and 10 players, the Home rows, the player alert, the next game card and the
  *     Pay sheet: 390, 360 and 320 wide, light and dark, text 100, 125 and 150%.
  *  4. Confirm (+30 min): Home lists the three shares ("$3 extension · Thu, Nov 12"); Sage (no credit) sees "You owe $3 for the extra 30 min we
- *     added ..." (Zip 31 round 3: "You owe $3 for tonight's extra 30 min. It's added to your next game.") with "Pay now instead", and her next game reads "$17 due" with "incl. $3
+ *     added ..." (Zip 31 round 3: "You owe $3 for today's extra 30 min. It's added to your next game.") with "Pay now instead", and her next game reads "$17 due" with "incl. $3
  *     extension"; Christopher Vanderberg (credit) sees the blue "Your $3 credit was used ..."; with +1 hr Parker ($5 credit) sees the part one.
  * Pictures go to e2e/screenshots (zip31-*.png), light and dark, for the report.
  */
@@ -336,7 +336,7 @@ async function main() {
           const alert = page.locator('[data-ext-alert="owe"]');
           await alert.waitFor({ timeout: 10000 });
           const words = (await alert.locator('.xt-alert-text').innerText()).replace(/\s+/g, ' ').trim();
-          assert(words === "You owe $3 for tonight’s extra 30 min. It’s added to your next game.", `alert: ${words}`);
+          assert(words === "You owe $3 for today’s extra 30 min. It’s added to your next game.", `alert: ${words}`);
           assert((await alert.locator('.xt-alert-text b').innerText()).trim() === '$3', 'the amount in bold');
           assert((await alert.locator('[data-ext-paynow]').innerText()).trim() === 'Pay now instead', 'Pay now instead');
           assert((await alert.locator('[data-dismiss]').count()) === 1, 'an X');
@@ -409,7 +409,7 @@ async function main() {
       const alert = page.locator('[data-ext-alert="credit"]');
       await alert.waitFor({ timeout: 10000 });
       const words = (await alert.locator('.xt-alert-text').innerText()).replace(/\s+/g, ' ').trim();
-      assert(words === "Your $3 credit was used for tonight’s extra 30 min.", `alert: ${words}`);
+      assert(words === "Your $3 credit was used for today’s extra 30 min.", `alert: ${words}`);
       assert((await alert.getAttribute('data-alert-card')) === 'blue', 'blue (credit)');
       await clip(page, 'main');
       const st = await page.evaluate(() => {
@@ -468,7 +468,7 @@ async function main() {
       const alert = page.locator('[data-ext-alert="credit"]');
       await alert.waitFor({ timeout: 10000 });
       const words = (await alert.locator('.xt-alert-text').innerText()).replace(/\s+/g, ' ').trim();
-      assert(words === "$5 of your credit was used for tonight’s extra 1 hr. You owe $1 more, added to your next game.", `alert: ${words}`);
+      assert(words === "$5 of your credit was used for today’s extra 1 hr. You owe $1 more, added to your next game.", `alert: ${words}`);
       await clip(page, 'main');
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.screenshot({ path: path.join(SHOTS, `zip31-credit-part-${scheme}.png`) });
