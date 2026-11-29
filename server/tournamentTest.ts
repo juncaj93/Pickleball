@@ -336,6 +336,18 @@ const isZip88Stage = (s: string): s is Zip88Stage => (ZIP88_STAGES as readonly s
  *   zip104_before      Locked doubles tomorrow at 7:30 PM: "Locked in" as today (no Directions).
  *   zip104_standby     As zip104_morning_ld, Reese on standby: as today (no Directions).
  */
+/**
+ * Zip 107 (🎾107.polish): the Money button's "all paid" and the thin week lines inside LATER.
+ *   zip107_all_paid   "Money, all paid": Zip 87's everyone paid card (10 expected, 9 tickets paid, Alex free). Money "+$42 · all paid" (green);
+ *                     the sheet shows ONE block, "All 10 paid".
+ *   zip107_one_unpaid "Money, one unpaid": as above, Reese not paid. Money "+$42 if all pay"; the sheet's two blocks as before.
+ *   zip107_eleventh   "Money, an 11th joins": as all paid, then Indy signs up for the date and has not paid. Back to "+$42 if all pay".
+ *   zip107_weeks      "LATER over 3 weeks": The Cold Open on the Monday of the week after next (the first LATER row), Vic in a game that week,
+ *                     the week after and the one after that; that middle week's other game canceled. View as Vic: a thin line between weeks.
+ */
+export const ZIP107_STAGES = ['zip107_all_paid', 'zip107_one_unpaid', 'zip107_eleventh', 'zip107_weeks'] as const;
+type Zip107Stage = (typeof ZIP107_STAGES)[number];
+const isZip107Stage = (s: string): s is Zip107Stage => (ZIP107_STAGES as readonly string[]).includes(s);
 export const ZIP104_STAGES = ['zip104_morning_ld', 'zip104_morning_am', 'zip104_soon_ld', 'zip104_soon_am', 'zip104_before', 'zip104_standby'] as const;
 type Zip104Stage = (typeof ZIP104_STAGES)[number];
 const isZip104Stage = (s: string): s is Zip104Stage => (ZIP104_STAGES as readonly string[]).includes(s);
@@ -357,7 +369,7 @@ const isZip86Stage = (s: string): s is Zip86Stage => (ZIP86_STAGES as readonly s
 export const ZIP87_STAGES = ['zip87_early', 'zip87_payday', 'zip87_past', 'zip87_paid', 'zip87_gameday', 'zip87_allset', 'zip87_prizes'] as const;
 type Zip87Stage = (typeof ZIP87_STAGES)[number];
 const isZip87Stage = (s: string): s is Zip87Stage => (ZIP87_STAGES as readonly string[]).includes(s);
-export const TEST_STAGES = [...ZIP104_STAGES, ...ZIP97_STAGES, ...ZIP95_STAGES, ...ZIP94_STAGES, ...ZIP92_STAGES, ...ZIP90_STAGES, ...ZIP89_STAGES, ...ZIP88_STAGES, ...ZIP87_STAGES, ...ZIP86_STAGES, ...ZIP85_STAGES, ...ZIP83_STAGES, ...VENUE_STAGES, ...ZIP79_STAGES, ...ZIP77_STAGES, ...ZIP74_STAGES, ...ZIP70_STAGES, ...ZIP58_STAGES, ...AM_STAGES, ...DAY_STAGES, 'none', 'signup', 'date_picked', 'tickets_open', 'all_locked', 'odd', 'canceled', 'rescheduled', 'closed', 'hidden', 'vote_open', 'vote_majority', 'vote_tie', 'vote_finalize', 'speed_check', ...COUNTDOWN_STAGES, ...STYLE_STAGES, ...ZIP66_STAGES, 'zip71_teams'] as const;
+export const TEST_STAGES = [...ZIP107_STAGES, ...ZIP104_STAGES, ...ZIP97_STAGES, ...ZIP95_STAGES, ...ZIP94_STAGES, ...ZIP92_STAGES, ...ZIP90_STAGES, ...ZIP89_STAGES, ...ZIP88_STAGES, ...ZIP87_STAGES, ...ZIP86_STAGES, ...ZIP85_STAGES, ...ZIP83_STAGES, ...VENUE_STAGES, ...ZIP79_STAGES, ...ZIP77_STAGES, ...ZIP74_STAGES, ...ZIP70_STAGES, ...ZIP58_STAGES, ...AM_STAGES, ...DAY_STAGES, 'none', 'signup', 'date_picked', 'tickets_open', 'all_locked', 'odd', 'canceled', 'rescheduled', 'closed', 'hidden', 'vote_open', 'vote_majority', 'vote_tie', 'vote_finalize', 'speed_check', ...COUNTDOWN_STAGES, ...STYLE_STAGES, ...ZIP66_STAGES, 'zip71_teams'] as const;
 const isStyleStage = (s: string): boolean => (STYLE_STAGES as readonly string[]).includes(s);
 type CountdownStage = (typeof COUNTDOWN_STAGES)[number];
 const isCountdown = (s: string): s is CountdownStage => (COUNTDOWN_STAGES as readonly string[]).includes(s);
@@ -541,8 +553,11 @@ export async function tournamentTestStage(ctx: Ctx, body: Record<string, unknown
     ctx.db.prepare("DELETE FROM task_log WHERE group_id = ? AND kind = 'mark' AND (task LIKE 'tournament_expect:%' OR task LIKE 'tournament_time:%' OR task LIKE 'tournament_start:%')").bind(group.id),
     // Zip 95: the Level check card's answers of the last stage's tournament.
     ctx.db.prepare("DELETE FROM task_log WHERE group_id = ? AND kind = 'mark' AND task LIKE ?").bind(group.id, `${LEVEL_CHECK_TASK}%`),
+    // Zip 107: the 11th player of zip107_eleventh is put away again (the preview's world is its 10 names).
+    ctx.db.prepare("UPDATE players SET is_active = 0 WHERE group_id = ? AND display_name = 'Indy'").bind(group.id),
   ]);
   if (stage === 'none') return { ok: true, stage };
+  if (isZip107Stage(stage)) return zip107Stage(ctx, group, stage);
   if (isZip104Stage(stage)) return zip104Stage(ctx, group, stage);
   if (isZip97Stage(stage)) return zip97Stage(ctx, group, stage);
   if (isZip95Stage(stage)) return zip95Stage(ctx, group, stage);
@@ -2067,6 +2082,75 @@ async function zip94Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmi
     );
   });
   await ctx.db.batch(statements);
+  return { ok: true, stage, id };
+}
+
+/** Zip 107's stages (see ZIP107_STAGES). */
+async function zip107Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmin>>, stage: Zip107Stage) {
+  const tz = group.timezone;
+  if (stage !== 'zip107_weeks') {
+    const made = await zip87Stage(ctx, group, 'zip87_paid');
+    const id = made.id;
+    if (stage === 'zip107_one_unpaid') {
+      await ctx.db.prepare("DELETE FROM tournament_tickets WHERE tournament_id = ? AND player_id = (SELECT id FROM players WHERE group_id = ? AND display_name = 'Reese')").bind(id, group.id).run();
+    }
+    if (stage === 'zip107_eleventh') {
+      // The preview has exactly 10 names, all on the list: the 11th is Indy, added here (the real Add player) and active only in this stage.
+      const indy = await ctx.db.prepare("SELECT id FROM players WHERE group_id = ? AND display_name = 'Indy'").bind(group.id).first<{ id: string }>();
+      if (indy) await ctx.db.prepare('UPDATE players SET is_active = 1 WHERE id = ?').bind(indy.id).run();
+      else {
+        const admin = await import('./admin');
+        await admin.createPlayer(ctx, { name: 'Indy', phone: '(313) 555-0111', isRegular: false, isActive: true, canReceiveSubstituteInvites: false });
+      }
+      const t = await ctx.db.prepare('SELECT final_date FROM tournaments WHERE id = ?').bind(id).first<{ final_date: string }>();
+      const at = new Date(ctx.nowMs - 10 * 60_000).toISOString();
+      await ctx.db
+        .prepare(
+          `INSERT INTO tournament_signups (id, tournament_id, player_id, status, picked_level, approved_level, dates, joined_at, created_at, updated_at)
+           SELECT ?, ?, p.id, 'in', 300, NULL, ?, ?, ?, ? FROM players p WHERE p.group_id = ? AND p.display_name = 'Indy'`,
+        )
+        .bind(newId(), id, JSON.stringify([t!.final_date]), at, at, at, group.id)
+        .run();
+    }
+    return { ok: true, stage, id };
+  }
+  // LATER over 3 weeks: The Cold Open moves to the Monday of the week after next, so its slim row is the first LATER row.
+  const made = await zip86Stage(ctx, group, 'zip86_lockin');
+  const id = made.id;
+  const tue = tuesdayOfWeek(ctx.nowMs, tz, 2);
+  const tp = dayParts(tue);
+  const mon = new Date(Date.UTC(tp.year, tp.month - 1, tp.day - 1));
+  const day = dayKey(mon.getUTCFullYear(), mon.getUTCMonth() + 1, mon.getUTCDate());
+  await ctx.db.batch([
+    ctx.db.prepare('UPDATE tournaments SET final_date = ?, offered_dates = ?, pay_by = ? WHERE id = ?').bind(day, JSON.stringify([day]), defaultPayBy(day, 19 * 60 + 30, tz, ctx.nowMs), id),
+    ctx.db.prepare('UPDATE tournament_signups SET dates = ? WHERE tournament_id = ?').bind(JSON.stringify([day]), id),
+  ]);
+  const fromIso = new Date(zonedTimeToUtc(tp.year, tp.month, tp.day, 0, 0, tz)).toISOString();
+  const games = (
+    await ctx.db.prepare("SELECT id, starts_at FROM sessions WHERE group_id = ? AND starts_at >= ? AND status <> 'canceled' ORDER BY starts_at").bind(group.id, fromIso).all<{ id: string; starts_at: string }>()
+  ).results;
+  const weekOf = (iso: string) => Math.floor((Date.parse(iso) - Date.parse(fromIso) + 86_400_000) / (7 * 86_400_000));
+  const byWeek = [0, 1, 2].map((w) => games.filter((g) => weekOf(g.starts_at) === w));
+  const vic = await ctx.db.prepare("SELECT id FROM players WHERE group_id = ? AND display_name = 'Vic'").bind(group.id).first<{ id: string }>();
+  const admin = await import('./admin');
+  const on = (sid: string) => ({ ...ctx, params: { id: sid } }) as Ctx;
+  for (const week of byWeek) {
+    const g = week[0];
+    if (!g || !vic) continue;
+    try {
+      await admin.editRoster(on(g.id), { playerId: vic.id, action: 'confirm' });
+    } catch {
+      /* skipped: the stage still loads */
+    }
+  }
+  // The middle week's other game is canceled (it stays on the list, canceled).
+  const cancel = byWeek[1][1];
+  if (cancel) {
+    await ctx.db
+      .prepare("UPDATE sessions SET status = 'canceled', canceled_at = ?, canceled_by = 'organizer', cancel_reason = 'Test', updated_at = ? WHERE id = ? AND status <> 'canceled' AND finalized_at IS NULL")
+      .bind(ctx.nowIso, ctx.nowIso, cancel.id)
+      .run();
+  }
   return { ok: true, stage, id };
 }
 

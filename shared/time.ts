@@ -275,6 +275,16 @@ export function weekTier(iso: string, nowMs: number, tz: string): WeekTier {
   return 'later';
 }
 
+/**
+ * Zip 107 (picture 1, option A): a thin line between two rows of the LATER list whose Monday-to-Sunday weeks differ (the same weeks as
+ * weekTier). Only between two LATER rows, so never above the first LATER row or below the last; THIS WEEK and NEXT WEEK never get one.
+ */
+export function laterWeekLine(prevAt: string | null | undefined, at: string, nowMs: number, tz: string): boolean {
+  if (!prevAt) return false;
+  if (weekTier(prevAt, nowMs, tz) !== 'later' || weekTier(at, nowMs, tz) !== 'later') return false;
+  return weekStart(prevAt, tz) !== weekStart(at, tz);
+}
+
 /** "2nd", "3rd", "11th". */
 export function ordinal(n: number): string {
   const mod100 = n % 100;

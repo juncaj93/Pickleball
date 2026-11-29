@@ -18,9 +18,8 @@ const noop = () => undefined;
  * Zip 83 (Alex, Nov 24; SITE_RULES "Tournament test list"): the page shows only the stages of the zip being tested. Every older stage, and the
  * older look tools (Ball look, Pools look), sit behind one small "All tests" link at the bottom. The next zip changes THIS_ZIP to its own.
  */
-// Zip 105 (20 minute games again): the stages that show the new numbers: the court time line (The Cold Open's plan), a fast Americano night's
-// bonus round, the fast Locked doubles night (bonus until the playoffs), and a slow night's Time check.
-const THIS_ZIP: readonly string[] = ['zip92_court_time', 'zip89_am_ahead', 'zip97_ld_fast', 'zip92_slow'];
+// Zip 107 (🎾107.polish): the Money button's "all paid" (all paid, one unpaid, an 11th joins) and the thin week lines inside LATER.
+const THIS_ZIP: readonly string[] = ['zip107_all_paid', 'zip107_one_unpaid', 'zip107_eleventh', 'zip107_weeks'];
 
 /**
  * Zip 88: picture 2's moment as a LOOK (that page only): Court 1 started a Round 4 game early while Court 2 still plays Round 3 at Play to 9.
@@ -41,6 +40,27 @@ const EARLY_LOOK: NightModel = {
 };
 
 const STAGES = [
+  // Zip 107 (🎾107.polish): Money says "all paid"; thin lines between weeks inside LATER.
+  {
+    stage: 'zip107_all_paid',
+    label: '107: Money, all paid',
+    line: 'The Cold Open in 2 days, all 10 locked in (Alex free, 9 tickets paid). The card’s Money button: green “+$42 · all paid”. Tap it: ONE block, “All 10 paid”: 9 tickets paid, Courts, Prizes “Not set”, You keep +$42. Set prizes and it follows.',
+  },
+  {
+    stage: 'zip107_one_unpaid',
+    label: '107: Money, one unpaid',
+    line: 'As all paid, but Reese has not paid. Money: “+$42 if all pay”. Tap it: “Right now” and “If all 10 pay”, both blocks exactly as before.',
+  },
+  {
+    stage: 'zip107_eleventh',
+    label: '107: Money, an 11th joins unpaid',
+    line: 'As all paid, then Indy signs up for the date and has not paid. Money goes back to “+$42 if all pay”; the sheet shows both blocks.',
+  },
+  {
+    stage: 'zip107_weeks',
+    label: '107: LATER over 3 weeks (View as Vic)',
+    line: 'The Cold Open moves to the Monday of the week after next (its slim row is the first LATER row). Vic is in a game that week, the next and the one after; the middle week’s other game is canceled. View as Vic: a thin line (no words) between weeks inside LATER, none in THIS WEEK or NEXT WEEK, none above the first LATER row or below the last. Try My games, light and dark, Christmas on and off.',
+  },
   // Zip 97 (🎾97.real pace): regular games planned at 17 minutes (20 again since Zip 105), the extra round robin round until the playoffs, 6 players play Americano.
   {
     stage: 'zip97_ld_fast',

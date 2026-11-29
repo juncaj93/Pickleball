@@ -64,8 +64,8 @@ const STATES = {
   zip87_early: { status: 'Payments · pay by Mon 7 PM', pill: '4 unpaid', step: '1', tile: 'date', buttons: ['soft|Players6 of 10 locked in', 'plain|Remind4 haven’t paid', 'plain|PrizesNot set yet', 'plain|Money+$42 if all pay'] },
   zip87_payday: { status: 'Payments · pay by today 7 PM', pill: '2 unpaid', step: '1', tile: 'tomorrow', buttons: ['soft|Players8 of 10 locked in', 'amber|Remind2 left · due 7 PM', 'plain|PrizesNot set yet', 'plain|Money+$42 if all pay'] },
   zip87_past: { status: 'Payments · Pay by passed', pill: '2 unpaid', step: '1', tile: 'date', buttons: ['soft|Players8 of 10 locked in', 'red|Remind2 past due', 'plain|PrizesNot set yet', 'plain|Money+$42 if all pay'] },
-  zip87_paid: { status: 'Payments · all paid', pill: '10 locked in', step: '1', tile: 'date', buttons: ['solid|PlayersAll 10 locked in', 'quiet|RemindEveryone paid', 'plain|PrizesNot set yet', 'plain|Money+$42 if all pay'] },
-  zip87_gameday: { status: 'Game night · 7:30 PM', pill: '10 locked in', step: '2', tile: 'tonight', buttons: ['solid|PlayersAll 10 locked in', 'amber|TeamsDraft before 7:30', 'amber|PrizesSet before tonight', 'plain|Money+$42 if all pay'] },
+  zip87_paid: { status: 'Payments · all paid', pill: '10 locked in', step: '1', tile: 'date', buttons: ['solid|PlayersAll 10 locked in', 'quiet|RemindEveryone paid', 'plain|PrizesNot set yet', 'plain|Money+$42 · all paid'] },
+  zip87_gameday: { status: 'Game night · 7:30 PM', pill: '10 locked in', step: '2', tile: 'tonight', buttons: ['solid|PlayersAll 10 locked in', 'amber|TeamsDraft before 7:30', 'amber|PrizesSet before tonight', 'plain|Money+$42 · all paid'] },
   zip87_allset: { status: 'Game night · 7:30 PM', pill: '10 locked in', step: '2', tile: 'tonight', buttons: ['solid|PlayersAll 10 locked in', 'soft|Teams5 teams set', 'soft|Prizes$14 each to winners', 'plain|MoneyYou keep +$14'] },
 };
 

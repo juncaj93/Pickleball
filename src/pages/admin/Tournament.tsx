@@ -46,7 +46,7 @@ import { evensWarning, payByAt, payByDays, payByLabel, payByParts, salesCutoffMs
 import { siteAddress, smsHref } from '../../../shared/messages';
 import { signupCloseDefault, signupReminderText } from '../../../shared/tournamentNudge';
 import { nightOnAt } from './nightCardData';
-import { type ButtonTone, cardButtons, clockShort, courtTimeLine, dueOf, isGameDay, moneySheet, pillOf, plannedStyle, prizesOf, STEPS, statusWords, stepOf, styleShort, type SubTone, ticketCount, ticketWords } from '../../../shared/tournamentCard';
+import { type ButtonTone, cardButtons, clockShort, courtTimeLine, dueOf, isGameDay, moneyAllPaid, moneyButtonWords, moneySheet, pillOf, plannedStyle, prizesOf, STEPS, statusWords, stepOf, styleShort, type SubTone, ticketCount, ticketWords } from '../../../shared/tournamentCard';
 import { DateTile } from '../PlayerHome';
 import { tileDay } from '../../../shared/zip7';
 import { type BoxesDraft, draftOf, PrizeBoxes, sendOf } from './PrizeBoxes';
@@ -396,7 +396,7 @@ function HomeCard({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
     el.scrollIntoView({ block: 'start', behavior: 'smooth' });
     el.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
   }
-  const money = m ? <BigButton title="Money" sub={`${signed(m.youCents)} if all pay`} subTone={m.youCents >= 0 ? 'green' : 'red'} onClick={() => setSheet('money')} data="data-tm86-money" /> : null;
+  const money = m ? <BigButton title="Money" sub={moneyButtonWords(m.youCents, moneyAllPaid(t))} subTone={m.youCents >= 0 ? 'green' : 'red'} onClick={() => setSheet('money')} data="data-tm86-money" /> : null;
   // The gear: Change (time, courts, players expected) and, while it can still be called off, Plans changed? (Reschedule, Cancel).
   // Zip 87 round 2: the gear is every setting, so it is always there before the night (nothing to change on a canceled one).
   const gear = !canceled && !t.over;
@@ -1199,6 +1199,24 @@ function MoneyRow({ label, cents, words, data }: { label: ReactNode; cents?: num
 function MoneyBody({ t, onPrizes }: { t: AdminTournamentView; onPrizes: () => void }) {
   const ms = moneySheet(t);
   if (!ms) return <p className="tm-card-note">The money shows once the plan is set.</p>;
+  if (moneyAllPaid(t)) {
+    // Zip 107: everyone expected paid, so "Right now" and "If all N pay" are the same numbers: ONE block, "All 10 paid".
+    return (
+      <div className="tm86-money" data-tm86-money-sheet data-tm107-all-paid>
+        <h3 className="tm86-mhead">All {ms.expected} paid</h3>
+        <MoneyRow label={`${ms.paidCount} ${ms.paidCount === 1 ? 'ticket' : 'tickets'} paid`} cents={ms.paidCents} data="data-tm86-paid" />
+        <MoneyRow label={`Courts (${t.courts} · ${hoursWords(t.minutes)})`} cents={-ms.courtCents} data="data-tm86-courts-now" />
+        {ms.prizesNowCents !== null ? <MoneyRow label="Prizes" cents={-ms.prizesNowCents} data="data-tm86-prizes-now" /> : <MoneyRow label="Prizes" words="Not set" data="data-tm86-prizes-now" />}
+        <div className="tm86-total" data-tm86-keep={ms.soFarCents}>
+          <span>You keep</span>
+          <b className={ms.soFarCents >= 0 ? 'tm-money-up' : 'tm-money-down'}>{signed(ms.soFarCents)}</b>
+        </div>
+        <button type="button" className="btn block secondary tm86-setprizes" onClick={onPrizes} data-tm86-set-prizes>
+          Set prizes
+        </button>
+      </div>
+    );
+  }
   return (
     <div className="tm86-money" data-tm86-money-sheet>
       <h3 className="tm86-mhead">Right now</h3>
