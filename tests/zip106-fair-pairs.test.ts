@@ -332,14 +332,21 @@ describe('zip 106: the bonus round, fair the same way (pure)', () => {
   });
 
   it('the seats are read back from the stored games (any levels then), so a level changed since never breaks the pattern', () => {
-    const p = ids(10);
-    const onCourt = 8;
-    const rounds = americanoPlan(10, 2, 150).rounds;
-    const night = americanoNight(p, 2, 150, 'readback', mixed(p));
-    const head = seatRounds(10, onCourt, rounds);
+    // A size whose night is the pattern in its own order (Zip 92's fairEnd did not swap rounds; which sizes depends on the round count, so on
+    // the pace table: Zip 105 changed it), so its seats must read back. A night fairEnd reordered gets the least-sat sitters instead, as before.
+    const pick = [10, 12, 9, 11, 8, 13, 14]
+      .flatMap((n) => [150, 120, 180].map((minutes) => ({ n, minutes })))
+      .find(({ n, minutes }) => {
+        const head = seatRounds(n, onCourtFor(n, 2), americanoPlan(n, 2, minutes).rounds);
+        return fairEnd(n, onCourtFor(n, 2), head).map(encodeRound).join() === head.map(encodeRound).join();
+      });
+    expect(pick).toBeDefined();
+    if (!pick) return;
+    const p = ids(pick.n);
+    const onCourt = onCourtFor(pick.n, 2);
+    const night = americanoNight(p, 2, pick.minutes, 'readback', mixed(p));
+    const head = seatRounds(pick.n, onCourt, americanoPlan(pick.n, 2, pick.minutes).rounds);
     const seats = seatsOfNight(head, played(night), p);
-    // This size's night is the pattern in its own order (Zip 92's fairEnd did not swap rounds), so its seats must read back.
-    expect(fairEnd(10, onCourt, head).map(encodeRound)).toEqual(head.map(encodeRound));
     expect(seats).not.toBeNull();
     {
       if (!seats) return;

@@ -9356,7 +9356,7 @@ https://claude-new-session-vvomuc.pickleball-club-9h0.pages.dev (fake database n
   320 and 390, light and dark. Organizer screens not opened (no read-only PIN).
 - Git: GitHub main fast-forwarded 77c2cc9 to 2f691e2. The container's stale local main (a Zip 81 snapshot) kept as `old-local-main-zip81`.
 
-## 🎾106.fair-pairs: fair Americano partners from the levels; the night never shuffles once started (Sun Nov 29, 2026; branch `claude/new-session-p9c7uu`, from main `c880b51` (🎾103 live), main `77c2cc9` (🎾104 live) merged in)
+## 🎾106.fair-pairs: fair Americano partners from the levels; the night never shuffles once started (Sun Nov 29, 2026; branch `claude/new-session-p9c7uu`, from main `c880b51` (🎾103 live), main `77c2cc9` (🎾104 live) and `e8ea099` (🎾105 live) merged in)
 
 ### What changed
 - `shared/americanoSchedule.ts`: `fairSeats` chooses who sits in which seat of the saved pattern from the levels (the level list's: the organizer's
@@ -9384,7 +9384,9 @@ https://claude-new-session-vvomuc.pickleball-club-9h0.pages.dev (fake database n
   partner on the test field; bonus round: sit-outs as the pattern's next round, fewest repeats then the closest split of every split, someone
   left; server: the night equals the pure function with the list's levels, players get no level, a level change after the start and after Start
   now moves nobody (both fail with the freeze switched off), refresh and a score after it too.
-- Full unit suite (merged with 🎾104): 252 files, 4,706 passed, 0 failed.
+- Full unit suite (merged with 🎾104): 252 files, 4,706 passed, 0 failed. Merged with 🎾105 (20 minute games): 4,705 passed, 1 failed: this
+  zip's read-back test assumed 10 players on 2.5 hours keep the pattern's order; with 6 rounds Zip 92's last lap reorders it (the code then uses
+  the least-sat sitters, as the plain bonus round does). The test now picks a size whose night keeps the order. 96 of 96 after.
 - Fresh reviewer: found (1) 13 to 20 ms on a cold server copy at 12 to 16 players: fixed with the 600 swap cap (2 to 3 ms cold, under 1 ms
   warm); (2) a failed freeze still saved the level: now refused; (3) the night of an Americano tournament whose rows are not written changes at
   the deploy (none on live: the Cold Open is Locked doubles by vote, no rows); (4) one-level bonus now the old path; (5) weak tests strengthened.
@@ -9396,7 +9398,7 @@ https://claude-new-session-vvomuc.pickleball-club-9h0.pages.dev (fake database n
 ### The Cold Open (read-only look Sun Nov 29, 1:30 PM)
 - 10 locked in, Locked doubles by vote, Tue Dec 1 7:30 PM, 2.5 hours, 2 courts, $18, no games written. Levels (letters by level): A to E 3.5,
   F 3.4, G and H 3.2, I 3.0, J 2.75. If it played Americano: biggest team gap 1.25 with the old seats, 0.85 with the fair seats (gaps added up
-  5.45 to 4.70). As Locked doubles nothing here changes it.
+  5.45 to 4.70; on 🎾105's pace, 6 rounds: 1.25 to 0.85, 4.75 to 3.65; rechecked 4:50 PM, still 0 games). As Locked doubles nothing here changes it.
 
 ### Preview
 https://claude-new-session-p9c7uu.pickleball-club-9h0.pages.dev (the fake database; stage zip106_before set). Freeze checked there: zip106_started,
