@@ -77,7 +77,7 @@ import { earlyBirdFlags, earlyBirdOn, earlyLocked } from './earlyBird';
 import { notifyTournament } from './alerts';
 import { type NotSignedUpView, recentFrom } from '../shared/tournamentNudge';
 import { adminDayView, courtNumbersOf, type DayRows, gamesSqlFor, LIVE_AFTER_MS, LIVE_BEFORE_MS, loadDay, playerDayView, teamsSqlFor, tiesFromJson } from './tournamentDay';
-import { adminRoundsView, americanoStarted, playerRoundsView } from './americanoDay';
+import { adminRoundsView, americanoStarted, freezeAmericanoNight, playerRoundsView } from './americanoDay';
 import { fitWords, nightPlan } from '../shared/tournamentPlan';
 import { adminEndView, type AwardsPre, awardsFrom, awardsReads } from './tournamentEnd';
 import { fillSpotsStatements, KEPT, keptOff, LATE_DROP_FLOOR, releaseKeptStatements, loadTickets, offListBack, organizerSeatStatement, sqlText, ticketBackStatements, ticketOf, ticketsSqlFor, type TicketWithName, tournamentCanceled } from './tournamentMoney';
@@ -1332,7 +1332,8 @@ export async function adminTournamentFor(
   const t = await upgradeDatePicked(ctx, group, shown, upkeep);
   // A piece 1 date pick that just opened tickets wrote the organizer's seat and the spots: its tickets are read again (as before, after it).
   const readTickets = pre && t === shown ? pre.tickets : null;
-  const rows = (pre ? pre.signups : await signupRows(ctx.db, t.id)).filter((r) => r.is_active === 1);
+  const allSignups = pre ? pre.signups : await signupRows(ctx.db, t.id);
+  const rows = allSignups.filter((r) => r.is_active === 1);
   const tickets = ticketsEverOpened(t) ? await returnUnusedHolds(ctx, group, t, readTickets ?? (await loadTickets(ctx.db, t.id)), upkeep) : [];
   const tz = group.timezone;
   // Zip 64: the style rule, and the real times once the date is finalized.
@@ -1472,7 +1473,8 @@ export async function adminTournamentFor(
     ...(ts.started_early && nightStartMs(ts, tz) < (ts.final_date ? startMsOf(ts.final_date, realTimes(ts).start, tz) : Infinity) ? { startedEarly: ts.started_early } : {}),
     ...(dayRows ? { day: adminDayView(ts, shownFormat, rows, tickets, dayRows, tz, ctx.nowMs) } : {}),
     // Zip 61: the Americano night (once tickets close on Americano): the rounds, the scores, the Time check, Player left.
-    ...(dayRows && decided && shownFormat === 'americano' ? { rounds: adminRoundsView(ts, rows, tickets, dayRows.games, tz, ctx.nowMs) } : {}),
+    // Zip 106: every sign-up row (the player screens' list), so the fair seats are worked out from the same levels on every screen.
+    ...(dayRows && decided && shownFormat === 'americano' ? { rounds: adminRoundsView(ts, allSignups, tickets, dayRows.games, tz, ctx.nowMs) } : {}),
     // Zip 58: End tournament, once the Final (or the last round) is in.
     ...(() => {
       const end = dayRows && decided ? adminEndView(ts, shownFormat, rows, tickets, dayRows, tz, ctx.nowMs, orgId ?? null) : null;
@@ -2025,6 +2027,8 @@ export async function setTournamentLevel(ctx: Ctx, body: Record<string, unknown>
     .bind(t.id, playerId)
     .first<{ id: string; display_name: string }>();
   if (!row) throw new HttpError(409, 'not_signed_up', 'They are not on the list any more.');
+  // Zip 106: an Americano night that has started keeps its partners: its rows are written (as the screens show them now) before the new level.
+  await freezeAmericanoNight(ctx, t, group.timezone);
   const [res] = await ctx.db.batch([
     ctx.db.prepare(`UPDATE tournaments SET updated_at = ? WHERE id = ? ${OPEN_GUARD}`).bind(ctx.nowIso, t.id),
     ctx.db

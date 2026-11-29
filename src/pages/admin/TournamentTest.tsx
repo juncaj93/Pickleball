@@ -18,7 +18,7 @@ const noop = () => undefined;
  * Zip 83 (Alex, Nov 24; SITE_RULES "Tournament test list"): the page shows only the stages of the zip being tested. Every older stage, and the
  * older look tools (Ball look, Pools look), sit behind one small "All tests" link at the bottom. The next zip changes THIS_ZIP to its own.
  */
-const THIS_ZIP: readonly string[] = ['zip86_next'];
+const THIS_ZIP: readonly string[] = ['zip106_before', 'zip106_started'];
 
 /**
  * Zip 88: picture 2's moment as a LOOK (that page only): Court 1 started a Round 4 game early while Court 2 still plays Round 3 at Play to 9.
@@ -39,6 +39,17 @@ const EARLY_LOOK: NightModel = {
 };
 
 const STAGES = [
+  // Zip 106 (🎾106.fair-pairs): fair Americano partners from the levels, and a night that never shuffles once it has started.
+  {
+    stage: 'zip106_before',
+    label: '106: fair partners, before the night',
+    line: 'Americano in two days, 10 paid, levels mixed (Parker 3.6+, Christopher V. and Rowan 3.5, Sage 3.4, Wren and Vic 3.2, Alex and Zoe 3.0, Quinn 2.7, Reese 2.5). Players > Levels: the levels. All rounds: strong partners weak, and the two teams in each game are close.',
+  },
+  {
+    stage: 'zip106_started',
+    label: '106: started, no score yet',
+    line: 'Tonight, Round 1 just went on the courts, no score yet. Open All rounds, then change a level in Players > Levels (the pencil). All rounds stays exactly the same: the night is saved first, then the level.',
+  },
   // Zip 97 (🎾97.real pace): regular games planned at 17 minutes, the extra round robin round until the playoffs, 6 players play Americano.
   {
     stage: 'zip97_ld_fast',
