@@ -38,12 +38,10 @@ function checks(r: NightRun, pace: number, left: number, what: string, cut?: () 
     expect(-left, `${what}: minutes over`).toBeLessThanOrEqual(30);
     over.push(`${what}: ${-left} min over (every game the Time check may shorten is at 7)`);
   }
-  // Zip 97: 20 minutes a game is now slower than the table (17 a round to 11), and 15 and 16 Americano players are no longer planned at 7 from the
-  // start: at pace 20 they end 7 (15 players) and 5 (16 players) minutes before the end, still inside it. Every other night: at least 10.
-  const atLeast = pace === 20 && /^AM 15p/.test(what) ? 7 : pace === 20 && /^AM 16p/.test(what) ? 5 : 10;
-  if (pace <= 20 && !(planAt7 && /^AM 1[56]p|^LD 16p/.test(what))) expect(left, `${what}: at least ${atLeast} minutes before the end`).toBeGreaterThanOrEqual(atLeast);
+  if (pace <= 20 && !(planAt7 && /^AM 1[56]p|^LD 16p/.test(what))) expect(left, `${what}: at least 10 minutes before the end`).toBeGreaterThanOrEqual(10);
   if (pace <= 20 && left > 30) misses.push(`${what}: ${left} min early`);
-  for (const o of r.offers) expect(o.plannedLeft, 'no offer inside the last 2 planned rounds').toBeGreaterThanOrEqual(2);
+  // Zip 97 (kept by Zip 105): Locked doubles' one more round robin round may come with fewer than 2 planned rounds left (until the playoffs start).
+  for (const o of r.offers) if (!(/^LD/.test(what) && o.kind === 'round')) expect(o.plannedLeft, 'no offer inside the last 2 planned rounds').toBeGreaterThanOrEqual(2);
 }
 
 const PACES = [12, 15, 20, 25];
@@ -159,13 +157,7 @@ describe('zip 89 (review): a night that starts fast, takes every bonus, then slo
       const r = await playPaced(ctx, (round) => (round <= n ? fast : slow));
       const left = Math.round((END_MS - r.finish) / 60_000);
       rows.push(`SLOWS ${format === 'doubles' ? 'LD' : 'AM'} 10p ${fast} x${n} then ${slow}: offers ${r.offers.map((o) => `${o.kind}@R${o.afterRound}`).join(' ') || '-'}, ends ${clock(r.finish)} (${left} min before 10 PM), time check ${r.timeChecks}x`);
-      // Zip 97 (KNOWN, told to Alex): the 17 minute table plans Americano 7 rounds (was 6), so the most extreme of these nights (9 minute games
-      // for 4 rounds, both bonus rounds taken, then about 26 minutes a game with score entry) runs 4 minutes past 10 PM even with every round
-      // after it at 7: the one night here allowed up to 5 minutes over. Every other night: never past the booked end.
-      // Zip 97, pace floor 12 (Alex OK Nov 26: real nights never swing from 10 to 22 minute games, and he taps every bonus himself): the two
-      // 10 minutes x3 then 22 nights end 10:04 PM (Locked doubles) and 10:06 PM (Americano); allowed up to 6 minutes over, no more.
-      const allowed = format === 'americano' && fast === 9 && slow === 24 ? 5 * 60_000 : fast === 10 && n === 3 && slow === 22 ? 6 * 60_000 : 0;
-      expect(r.finish, 'never past the booked end').toBeLessThanOrEqual(END_MS + allowed);
+      expect(r.finish, 'never past the booked end').toBeLessThanOrEqual(END_MS);
     }, 120_000);
 });
 

@@ -18,7 +18,9 @@ const noop = () => undefined;
  * Zip 83 (Alex, Nov 24; SITE_RULES "Tournament test list"): the page shows only the stages of the zip being tested. Every older stage, and the
  * older look tools (Ball look, Pools look), sit behind one small "All tests" link at the bottom. The next zip changes THIS_ZIP to its own.
  */
-const THIS_ZIP: readonly string[] = ['zip86_next'];
+// Zip 105 (20 minute games again): the stages that show the new numbers: the court time line (The Cold Open's plan), a fast Americano night's
+// bonus round, the fast Locked doubles night (bonus until the playoffs), and a slow night's Time check.
+const THIS_ZIP: readonly string[] = ['zip92_court_time', 'zip89_am_ahead', 'zip97_ld_fast', 'zip92_slow'];
 
 /**
  * Zip 88: picture 2's moment as a LOOK (that page only): Court 1 started a Round 4 game early while Court 2 still plays Round 3 at Play to 9.

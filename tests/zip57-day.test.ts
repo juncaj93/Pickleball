@@ -299,28 +299,26 @@ describe('zip 57: game night', () => {
   });
   it('the Time check: late, it suggests shorter pool games; Apply plays them to 9 or 7; players see the words', async () => {
     // Zip 92: 16 players (12 plays Americano now), 7:00 to 10:30 PM on 2 courts: two groups of 4, 6 pool rounds to 11, the semifinals, then the
-    // Final and 3rd place. Zip 97: 10 warm-up + 6 x 17 + 2 x 20 = 152 minutes, done 9:32 PM (was 160, 9:50), the limit 10:10 PM.
+    // Final and 3rd place: 10 warm-up + 160 minutes, done 9:50 PM, the limit 10:10 PM.
     const ctx = await world(16, { start: 19 * 60, minutes: 210 });
     const start = START_MS - 30 * 60_000;
     await draftAndPublish(ctx);
-    // Round 1 ends at 7:40 PM, 13 minutes late (Zip 97: due at 7:27 PM after the warm-up, was 7:30). Zip 92: a slow night eases into its pace,
-    // a third of the way after Round 1. Zip 97: from the table's 17, 17 + 13 / 3 = 21.3 a round to 11 (a playoff round 20 x 21.3 / 17 = 25.1):
-    // about 45 behind (was 33), the night ends about 10:17 PM, 7 past the limit. Round 2 is already on the courts (never shortened); to 9 from
-    // Round 6 saves about 4 (not enough), from Round 5 about 7.5 (was from Round 4).
+    // Round 1 ends 10 minutes late (due at 7:30 PM after the warm-up). Zip 92: a slow night eases into its pace, a third of the way after
+    // Round 1 (20 + 10 / 3 minutes a round): 10 late + 7 rounds x 3.3 = about 33 behind, the night ends about 10:23 PM, 13 past the limit. Round 2
+    // is already on the courts (never shortened); to 9 from Round 5 saves about 9 (not enough), from Round 4 about 14.
     ctx.app.now = start + (10 + 20 + 10) * 60_000;
     const d = (await dash(ctx)).day;
     for (const g of d.games.filter((x: any) => x.round === 1)) expect((await games(ctx, { action: 'result', num: g.num, winner: 'a' })).status).toBe(200);
     const tc = (await dash(ctx)).day.timeCheck;
-    expect(tc).toMatchObject({ fromRound: 5, to: 9 });
-    expect(tc.text).toBe('Running about 45 minutes behind. From Round 5 on, play to 9 so we finish on time.');
+    expect(tc).toMatchObject({ fromRound: 4, to: 9 });
+    expect(tc.text).toBe('Running about 33 minutes behind. From Round 4 on, play to 9 so we finish on time.');
     expect((await games(ctx, { action: 'apply', fromRound: tc.fromRound, to: tc.to })).status).toBe(200);
     const after = (await dash(ctx)).day;
-    // Zip 97: from Round 5 (was 4).
-    expect(after.games.filter((g: any) => g.stage === 'pool' && g.round >= 5).every((g: any) => g.playTo === 9)).toBe(true);
-    expect(after.games.filter((g: any) => g.stage === 'pool' && g.round < 5).every((g: any) => g.playTo === 11)).toBe(true);
+    expect(after.games.filter((g: any) => g.stage === 'pool' && g.round >= 4).every((g: any) => g.playTo === 9)).toBe(true);
+    expect(after.games.filter((g: any) => g.stage === 'pool' && g.round < 4).every((g: any) => g.playTo === 11)).toBe(true);
     expect(after.games.filter((g: any) => g.stage !== 'pool').every((g: any) => g.playTo === 11)).toBe(true);
     const anyone = after.teams[0].players[0].name;
-    expect((await card(ctx, anyone)).day.timeNote).toMatch(/From Round 5 on, play to 9/);
+    expect((await card(ctx, anyone)).day.timeNote).toMatch(/From Round 4 on, play to 9/);
   });
   it('Pause shows the players; Player left: swap in, or the team sits out (its later games skipped)', async () => {
     const { ctx } = await night();

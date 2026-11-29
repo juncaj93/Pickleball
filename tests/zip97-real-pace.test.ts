@@ -1,6 +1,7 @@
 // Zip 97 (🎾97.real pace, Alex Nov 26): the night planned closer to the real pace, and fast nights filled with play.
 //   1. THE PACE: regular games (pool / round robin rounds, Americano rounds) 17 minutes to 11, 14 to 9, 11 to 7 (were 20 / 16 / 13); playoff
-//      games stay 20 (PLAYOFF_MINUTES), never shortened; ties follow (8); warm-up 10, breaks 5, end buffer 20 stay.
+//      games stay 20 (PLAYOFF_MINUTES), never shortened; ties follow (8); warm-up 10, breaks 5, end buffer 20 stay. Zip 105 (Alex, Nov 29: about
+//      20 minutes a game for real) put 20 / 16 / 13 back (ties 10, pace floor 14); part 1 below checks the Zip 105 numbers. Parts 2 and 3 stay.
 //   2. BONUS UNTIL THE PLAYOFFS: Locked doubles' one more round robin round can come after ANY fully scored pool round until a playoff game has
 //      started (it needed 2 planned rounds left). Americano unchanged (2 left).
 //   3. 6 PLAYERS PLAY AMERICANO at Pay by, exactly like 12 and 14.
@@ -13,34 +14,37 @@ import { fairnessOf } from '../shared/tournamentFairness';
 import { coldOpen, dash, END_MS, integrityBad, PAY_BY_MS, phone, playNight } from './zip92-world';
 
 describe('1. the pace', () => {
-  it('regular 17 / 14 / 11, playoffs 20, ties 8; warm-up, breaks and the end buffer unchanged', () => {
-    expect(ROUND_MINUTES).toEqual({ 11: 17, 9: 14, 7: 11 });
+  it('Zip 105: regular 20 / 16 / 13, playoffs 20, ties 10; warm-up, breaks and the end buffer unchanged', () => {
+    expect(ROUND_MINUTES).toEqual({ 11: 20, 9: 16, 7: 13 });
     expect(PLAYOFF_MINUTES).toBe(20);
-    expect(TIE_MINUTES).toBe(8);
+    expect(TIE_MINUTES).toBe(10);
     expect([WARM_UP, BREAK_MINUTES, END_BUFFER]).toEqual([10, 5, 20]);
   });
 
-  it('the plan costs pool rounds at 17 and playoff rounds at 20 (Locked doubles), every Americano round at 17', () => {
-    // 10 Locked doubles, 2 courts, 2.5 hours: 5 round robin rounds + Final and 3rd place = 10 + 5 x 17 + 20 = 115.
+  it('Zip 105: the plan costs pool rounds at 20 and playoff rounds at 20 (Locked doubles), every Americano round at 20', () => {
+    // 10 Locked doubles (The Cold Open), 2 courts, 2.5 hours: 5 round robin rounds + Final and 3rd place = 10 + 5 x 20 + 20 = 130 (Zip 97: 115),
+    // exactly the 130 the budget allows (150 - 20 kept free): still fits, still to 11.
     const ld = nightPlan(10, 2, 150, 'doubles');
-    expect([ld.rounds, ld.gameTo, ld.minutesUsed, ld.builtIn]).toEqual([6, 11, 115, { semis: false, bestOf3: false }]);
-    // 8 Locked doubles: 3 round robin + semis + Final (2 breaks) = 10 + 3 x 17 + 2 x 20 + 10 = 111.
+    expect([ld.fits, ld.rounds, ld.gameTo, ld.minutesUsed, ld.builtIn]).toEqual([true, 6, 11, 130, { semis: false, bestOf3: false }]);
+    // 8 Locked doubles: 3 round robin + semis + Final (2 breaks) = 10 + 3 x 20 + 2 x 20 + 10 = 120 (Zip 97: 111).
     const ld8 = nightPlan(8, 2, 150, 'doubles');
-    expect([ld8.rounds, ld8.minutesUsed, ld8.builtIn.semis, ld8.breaks]).toEqual([5, 111, true, 2]);
-    // 10 Americano: 7 rounds to 11 = 10 + 7 x 17 = 129 (was 6 rounds, 130).
+    expect([ld8.rounds, ld8.minutesUsed, ld8.builtIn.semis, ld8.breaks]).toEqual([5, 120, true, 2]);
+    // 10 Americano: 6 rounds to 11 = 10 + 6 x 20 = 130, 4.8 games each (Zip 97: 7 rounds, 129, 5.6); 11 Americano: 6 rounds, 4.4 (Zip 97: 7, 5.1).
     const am = nightPlan(10, 2, 150, 'americano');
-    expect([am.rounds, am.gameTo, am.minutesUsed]).toEqual([7, 11, 129]);
+    expect([am.rounds, am.gameTo, am.minutesUsed, am.gamesEach]).toEqual([6, 11, 130, 4.8]);
+    const am11 = nightPlan(11, 2, 150, 'americano');
+    expect([am11.rounds, am11.gameTo, am11.gamesEach]).toEqual([6, 11, 4.4]);
   });
 
-  it('the Time check: a pool round 17 at the table, a playoff 20, and "play to 9" saves the new regular numbers', () => {
+  it('Zip 105: the Time check: a pool round 20 at the table, a playoff 20, and "play to 9" saves 4 a round', () => {
     const start = 19 * 60 + 40;
     const rounds = [1, 2, 3, 4, 5].map((round) => ({ round, pool: round <= 5, playTo: 11 as const, done: false }));
     const playoff = { round: 6, pool: false, playTo: 11 as const, done: false };
     const c = timeCheck([...rounds, playoff], start, 22 * 60, start);
-    expect(c.finish).toBe(start + 5 * 17 + 20);
-    // 25 minutes late after Round 1: games to 9 from Round 2 bring it back (14 a round, 3 saved each, 4 rounds).
-    const late = timeCheck([{ ...rounds[0], done: true, doneAt: start + 42, anyResult: true }, ...rounds.slice(1), playoff], start, 22 * 60, start + 42);
-    expect(late.suggest?.to).toBe(9);
+    expect(c.finish).toBe(start + 5 * 20 + 20);
+    // 15 minutes late after Round 1: games to 9 from Round 2 bring it back (16 a round, 4 saved each, 4 rounds = 16); from Round 3 (12) is not enough.
+    const late = timeCheck([{ ...rounds[0], done: true, doneAt: start + 35, anyResult: true }, ...rounds.slice(1), playoff], start, 22 * 60, start + 35);
+    expect(late.suggest).toMatchObject({ fromRound: 2, to: 9 });
   });
 });
 
