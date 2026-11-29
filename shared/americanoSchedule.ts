@@ -585,8 +585,13 @@ export type Levels = ReadonlyMap<string, number>;
 
 /** The cost of two of the strongest (or the weakest) as partners, in the gap's units (hundredths, squared): about a 0.6 gap. */
 export const SAME_END_PENALTY = 4000;
-/** How many seatings are tried (each one improved by swapping two players while that helps). */
+/** How many seatings are tried (each one improved by swapping two players while that helps), at most. */
 export const FAIR_TRIES = 12;
+/**
+ * The most two-player swaps looked at in all (the tries stop when it is used up). It keeps the search well inside a request's time on a server
+ * copy that has just started (where code runs slower until it warms up): about 2 to 3 ms there, well under 1 ms once warm.
+ */
+export const FAIR_SWAPS = 600;
 
 /** Each player's level (ids in the order given), the unrated at the median of the rated; null when nobody is rated. */
 export function levelsFor(ids: readonly string[], levels?: Levels | null): number[] | null {
@@ -673,6 +678,8 @@ export function teamGaps(games: readonly { a: readonly [string, string]; b: read
 // every 5 seconds on game day asks again and again until the night's first save writes the rows).
 const fairCache = new Map<string, string[]>();
 const FAIR_CACHE_MAX = 64;
+/** Tests only: forget every remembered seating (so a test sees the search run, not the memory of an earlier call). */
+export const forgetFairSeats = (): void => fairCache.clear();
 
 /**
  * Zip 106: THE SEATS. `players` the night's ids; `pattern` the rounds the night plays (seat numbers 0..n-1). Nobody rated (no levels, or none
@@ -719,7 +726,8 @@ export function fairSeats(players: readonly string[], key: string, pattern: read
   let best = Int32Array.from(base.keys());
   let bestCost = total(best);
   const baseWorst = worst(best);
-  for (let tryNo = 0; tryNo <= FAIR_TRIES; tryNo++) {
+  let budget = FAIR_SWAPS;
+  for (let tryNo = 0; tryNo <= FAIR_TRIES && budget > 0; tryNo++) {
     // `who[seat]` = player index (into base / lv). Try 0 is today's seating; then seeded shuffles.
     const who = Int32Array.from(base.keys());
     if (tryNo > 0)
@@ -733,6 +741,7 @@ export function fairSeats(players: readonly string[], key: string, pattern: read
       for (let i = 0; i < n; i++)
         for (let j = i + 1; j < n; j++) {
           if (same(who[i], who[j])) continue;
+          if (--budget < 0) break;
           stamp++;
           let m = 0;
           for (const k of inGames[i]) if (mark[k] !== stamp) (mark[k] = stamp), (touched[m++] = k);
@@ -919,8 +928,9 @@ export function bonusRound(
   key: string,
   levels?: Levels | null,
 ): { court: 1 | 2; a: [string, string]; b: [string, string] }[] | null {
-  // Zip 106: with levels, the fair bonus round (fairBonusRound); nobody rated: exactly as before.
-  if (levelsFor([...new Set(players)].filter((id) => !gone.has(id)), levels)) return fairBonusRound(played, players, gone, courts, key, levels!);
+  // Zip 106: with levels, the fair bonus round (fairBonusRound); nobody rated, or everyone still in on the same level: exactly as before.
+  const lvIn = levelsFor([...new Set(players)].filter((id) => !gone.has(id)), levels);
+  if (lvIn && new Set(lvIn).size > 1) return fairBonusRound(played, players, gone, courts, key, levels!);
   const rounds = Math.max(0, ...played.map((g) => g.round));
   const seats = seatOrder(players, key);
   const n = seats.length;

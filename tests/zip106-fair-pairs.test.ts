@@ -8,6 +8,9 @@ import {
   bonusRound,
   endsFair,
   endsOf,
+  encodeRound,
+  fairEnd,
+  forgetFairSeats,
   gameCost,
   fairSeats,
   levelsFor,
@@ -104,9 +107,15 @@ describe('zip 106: fair seats (pure)', () => {
   it('the same players and levels give the same night on every read, whatever order the list comes in', () => {
     const p = ids(10);
     const lv = mixed(p);
+    forgetFairSeats();
     const one = americanoNight(p, 2, 150, 'tour-a', lv);
+    // Worked out again from nothing (not remembered), from a new map and from the list in another order: the same night.
+    forgetFairSeats();
     expect(americanoNight(p, 2, 150, 'tour-a', new Map(lv))).toEqual(one);
-    expect(americanoNight([...p].reverse(), 2, 150, 'tour-a', lv)).toEqual(one);
+    forgetFairSeats();
+    expect(americanoNight([...p].reverse(), 2, 150, 'tour-a', new Map([...lv].reverse()))).toEqual(one);
+    // And the fair seats really differ from the old ones on this field.
+    expect(one).not.toEqual(americanoNight(p, 2, 150, 'tour-a'));
     // Another tournament: other seats (the key still decides between equally fair seatings).
     expect(fairSeats(p, 'tour-a', seatRounds(10, 8, 7), lv)).toEqual(fairSeats([...p].reverse(), 'tour-a', seatRounds(10, 8, 7), lv));
   });
@@ -217,11 +226,35 @@ describe('zip 106: the bonus round, fair the same way (pure)', () => {
   const partnerRepeats = (list: PlayedGame[], round: { a: [string, string]; b: [string, string] }[]) =>
     round.flatMap((g) => [g.a, g.b]).filter(([x, y]) => list.some((h) => [h.a, h.b].some((t) => t.includes(x) && t.includes(y)))).length;
 
-  it('nobody rated: exactly the round it was before', () => {
+  it('nobody rated, or everyone on the same level: exactly the round it was before', () => {
     const p = ids(10);
     const night = played(americanoNight(p, 2, 150, 'b0'));
     expect(bonusRound(night, p, new Set(), 2, 'b0', null)).toEqual(bonusRound(night, p, new Set(), 2, 'b0'));
     expect(bonusRound(night, p, new Set(), 2, 'b0', new Map())).toEqual(bonusRound(night, p, new Set(), 2, 'b0'));
+    expect(bonusRound(night, p, new Set(), 2, 'b0', new Map(p.map((x) => [x, 320])))).toEqual(bonusRound(night, p, new Set(), 2, 'b0'));
+  });
+
+  it('a night in the pattern\'s own order: the bonus round sits exactly who the pattern\'s next round sits (its seats read back)', () => {
+    let checked = 0;
+    for (const n of [8, 9, 10, 11, 12, 13, 14, 15, 16])
+      for (const courts of [1, 2]) {
+        const p = ids(n);
+        const lv = mixed(p);
+        const onCourt = onCourtFor(n, courts);
+        const rounds = americanoPlan(n, courts, 150).rounds;
+        const plain = seatRounds(n, onCourt, rounds);
+        if (fairEnd(n, onCourt, plain).map(encodeRound).join() !== plain.map(encodeRound).join()) continue;
+        const night = americanoNight(p, courts, 150, `next-${n}-${courts}`, lv);
+        const seats = seatsOfNight(plain, played(night), p);
+        expect(seats, `${n} ${courts}`).not.toBeNull();
+        const next = seatRounds(n, onCourt, rounds + 1)[rounds];
+        const sit = new Set(next.sit.map((x) => seats![x]));
+        const fair = bonusRound(played(night), p, new Set(), courts, `next-${n}-${courts}`, lv)!;
+        const on = new Set(fair.flatMap((g) => [...g.a, ...g.b]));
+        expect(p.filter((x) => !on.has(x)).sort(), `${n} ${courts}`).toEqual([...sit].sort());
+        checked++;
+      }
+    expect(checked).toBeGreaterThan(4);
   });
 
   /** Every way to split 4 or 8 players into games of two pairs. */
@@ -305,8 +338,11 @@ describe('zip 106: the bonus round, fair the same way (pure)', () => {
     const night = americanoNight(p, 2, 150, 'readback', mixed(p));
     const head = seatRounds(10, onCourt, rounds);
     const seats = seatsOfNight(head, played(night), p);
-    if (night.games.every((g, i) => g.round === americanoNight(p, 2, 150, 'readback').games[i].round)) expect(seats).not.toBeNull();
-    if (seats) {
+    // This size's night is the pattern in its own order (Zip 92's fairEnd did not swap rounds), so its seats must read back.
+    expect(fairEnd(10, onCourt, head).map(encodeRound)).toEqual(head.map(encodeRound));
+    expect(seats).not.toBeNull();
+    {
+      if (!seats) return;
       // The seats rebuild the stored night exactly (sides and pair orders aside).
       const text = (a: readonly string[], b: readonly string[]) => [[...a].sort().join('+'), [...b].sort().join('+')].sort().join('|');
       head.forEach((r, i) => {
@@ -343,6 +379,7 @@ describe('zip 106: an Americano night on the real server', () => {
     const ctx = await world(10, { format: 'americano' });
     const games = await nightGames(ctx);
     const locked = [...new Set(games.flatMap((g) => [...g.a.ids, ...g.b.ids]))];
+    forgetFairSeats();
     const expected = americanoNight(locked, 2, 150, ctx.tid, await listLevels(ctx));
     expect(teamsOf(games)).toEqual(teamsOf(expected.games.map((g) => ({ ...g, a: { ids: g.a }, b: { ids: g.b } }))));
     // Players never see a level: no level anywhere in a player's answer.
@@ -355,6 +392,7 @@ describe('zip 106: an Americano night on the real server', () => {
     // Before the start a level change is allowed to change the plan (nothing has been shown to players yet).
     const r = await ctx.organizer.call('PUT', `/api/admin/tournament/${ctx.tid}/level`, { playerId: ctx.byName.Blair, level: 250 });
     expect(r.status, r.text).toBe(200);
+    forgetFairSeats();
     const after = americanoNight(locked, 2, 150, ctx.tid, await listLevels(ctx));
     expect(teamsOf(await nightGames(ctx))).toEqual(teamsOf(after.games.map((g) => ({ ...g, a: { ids: g.a }, b: { ids: g.b } }))));
   });
@@ -376,6 +414,7 @@ describe('zip 106: an Americano night on the real server', () => {
     }
     // The levels did change (the fair seats for the new levels would be different), the night did not.
     const locked = [...new Set(before.flatMap((g) => [...g.a, ...g.b]))];
+    forgetFairSeats();
     const wouldBe = teamsOf(americanoNight(locked, 2, 150, ctx.tid, await listLevels(ctx)).games.map((g) => ({ ...g, a: { ids: g.a }, b: { ids: g.b } })));
     expect(wouldBe).not.toEqual(before);
     expect(teamsOf(await nightGames(ctx))).toEqual(before);

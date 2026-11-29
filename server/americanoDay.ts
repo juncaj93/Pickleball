@@ -946,18 +946,16 @@ export async function americanoStarted(db: D1Database, tournamentId: string): Pr
  * from the first save the rows are the night. Once the night has started (its start time, or Start now) the players' phones show their games,
  * so a level change then would move a team. A level change calls this first: after the start, on an Americano night with no rows yet, it writes
  * the night's rows exactly as every screen shows them now (ensureRows, the same guarded first save a score makes), and only then the level is
- * saved. No new table or column. Before the start nothing is written (the rounds still follow the list, as before). Never throws: a night that
- * cannot be written (fewer than 4, no date) has no games to move.
+ * saved. No new table or column. Before the start nothing is written (the rounds still follow the list, as before). Fewer than 4 locked in:
+ * no games to move (nothing written, the level is saved). Any other failure to write the rows (a database error) refuses the level change
+ * (409 "This just changed. Look again."), so a level is never saved over a night that could then shuffle.
  */
 export async function freezeAmericanoNight(ctx: Ctx, t: TournamentRow, tz: string): Promise<boolean> {
   if (t.status !== 'tickets' || !t.final_date || t.format !== 'americano') return false;
   if (ctx.nowMs < nightStartMs(t, tz)) return false;
-  try {
-    const night = await readNight(ctx.db, t);
-    if (americanoRows(night.games).length) return false;
-    await ensureRows(ctx, t, night, ctx.nowIso);
-    return true;
-  } catch {
-    return false;
-  }
+  const night = await readNight(ctx.db, t);
+  if (americanoRows(night.games).length) return false;
+  if (lockedInIds(night.tickets).length < 4) return false;
+  await ensureRows(ctx, t, night, ctx.nowIso);
+  return true;
 }
