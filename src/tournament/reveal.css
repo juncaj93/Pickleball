@@ -399,7 +399,7 @@
 /* One line at every phone width and text size: when the card is too narrow for "Games start in 19:59" (about 9.94 x the font size wide) beside
    the balls (77 px) and the gap (12 px), the line gets a little smaller (never below about the 100 % size; the card is a size container). */
 [data-tc-waiting='start'] .tc-rv-wait-title {
-  font-size: max(15px, min(max(11px, clamp(1rem, 4.35vw, 1.15rem)), calc(10.06cqi - 9.15px)));
+  font-size: max(11px, 15px, min(clamp(1rem, 4.35vw, 1.15rem), calc(10.06cqi - 9.15px)));
 }
 .tc-rv-wait-clock {
   font-variant-numeric: tabular-nums;
@@ -417,9 +417,9 @@
   border-radius: var(--btn-r);
   border: 1px solid rgb(255 255 255 / 24%);
   background: rgb(255 255 255 / 12%);
-  color: #fff;
+  color: var(--tour-ink);
   /* Never bigger than the line above it when that line had to get smaller (a narrow phone with big text). */
-  font-size: max(15px, min(max(11px, 1rem), calc(10.06cqi - 9.15px)));
+  font-size: max(11px, 15px, min(1rem, calc(10.06cqi - 9.15px)));
   font-weight: 700;
   line-height: 1.2;
   white-space: nowrap;

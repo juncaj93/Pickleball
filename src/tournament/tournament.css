@@ -1828,7 +1828,7 @@ dialog.sheet.tc-tw-overlay {
   text-decoration: none;
   /* The width "Directions" + arrow + padding takes is about 17 px + 6.06 x the font size; Who's in + Drop out about 9.56rem (10.06rem from
      420 px, 8.5rem under 360 px), plus 2 gaps of 10 px. */
-  font-size: clamp(max(16px, 0.72rem), calc(16.5cqi - 6.44px - 1.58rem), 1.12rem);
+  font-size: max(11px, clamp(max(16px, 0.72rem), calc(16.5cqi - 6.44px - 1.58rem), 1.12rem));
 }
 .tc-dir svg {
   flex: none;
@@ -1837,12 +1837,12 @@ dialog.sheet.tc-tw-overlay {
 }
 @media (min-width: 420px) {
   .tc-bar-row .tc-lime.tc-dir {
-    font-size: clamp(max(16px, 0.72rem), calc(16.5cqi - 6.44px - 1.66rem), 1.12rem);
+    font-size: max(11px, clamp(max(16px, 0.72rem), calc(16.5cqi - 6.44px - 1.66rem), 1.12rem));
   }
 }
 @media (max-width: 359px) {
   .tc-bar-row .tc-lime.tc-dir {
-    font-size: clamp(max(15px, 0.72rem), calc(16.5cqi - 6.44px - 1.4rem), 0.98rem);
+    font-size: max(11px, clamp(max(15px, 0.72rem), calc(16.5cqi - 6.44px - 1.4rem), 0.98rem));
   }
 }
 /* A longer label ("Lock in · $16.50", "10th on standby"): a little smaller, never cut. */
