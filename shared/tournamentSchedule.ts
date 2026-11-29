@@ -723,7 +723,7 @@ export interface TimeCheck {
   suggest: { fromRound: number; to: GameTo; stillOver: number; last?: true } | null;
 }
 
-// Zip 97: a pool round at its length (17 / 14 / 11), a playoff round PLAYOFF_MINUTES (20).
+// Zip 97: a pool round at its length (Zip 105: 20 / 16 / 13; Zip 97 had 17 / 14 / 11), a playoff round PLAYOFF_MINUTES (20).
 const lenOf = (r: RoundState, to?: GameTo) => (r.pool ? ROUND_MINUTES[to ?? r.playTo] : PLAYOFF_MINUTES);
 
 /**
@@ -737,7 +737,7 @@ export function timeCheck(rounds: readonly RoundState[], startMin: number, endMi
   // Zip 89: a night with a bonus round in it was judged by its measured pace when the bonus was added, so from then on the rounds still to play
   // count at that pace (minutes for a round to 11, scaled to the round's length), and a round starts when the one before it ended (not at a
   // planned time). Without `pace` (no bonus), everything is exactly as before.
-  // Zip 97: the pace is minutes for a REGULAR round to 11 (17 at the table).
+  // Zip 97: the pace is minutes for a REGULAR round to 11 (20 at the table since Zip 105; Zip 97 had 17).
   const len = pace === undefined ? lenOf : (r: RoundState, to?: GameTo) => (lenOf(r, to) * pace) / ROUND_MINUTES[11];
   const cur = list.find((r) => !r.done) ?? null;
   // Planned (as the plan stands now) back to back from the start.
@@ -790,7 +790,7 @@ export function timeCheck(rounds: readonly RoundState[], startMin: number, endMi
     return { fromRound: first.round, to: 7, stillOver: Math.max(0, Math.round(ending(7, first.round) - endMin)) };
   };
   let out = suggest();
-  // Zip 97 (the 17 minute table plans Americano one round more, so a night far slower than planned has less slack): THE LAST RESORT. When every
+  // Zip 97 (its 17 minute table planned Americano one round more, so a night far slower than planned had less slack): THE LAST RESORT. When every
   // round that may change is already as short as it goes (nothing to suggest) or even games to 7 still run past the booked end, the kept round
   // (Americano's last) may be shortened too, as on a night with a bonus round (Zip 89). A night with slack never gets here: as before.
   const kept = [...(cur.pool && !cur.anyResult && !cur.onCourt && cur.keep ? [cur] : []), ...after.filter((r) => r.keep && !r.anyResult && !r.onCourt)];

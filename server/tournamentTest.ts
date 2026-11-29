@@ -240,7 +240,7 @@ export const ZIP88_STAGES = ['zip88_soon', 'zip88_ready', 'zip88_early', 'zip88_
 /**
  * Zip 89 (🎾89.smart pacing), on the real rows and the real pacing rules (shared/smartPacing.ts):
  *   zip89_am_ahead  "Pacing: Americano ahead (offer showing)": Americano tonight (10 names), started about 32 minutes ago, Rounds 1 and 2 in at
- *                   14 minutes a round: the night card's "Ahead of time" line with Add a round. Yes adds the next round (Round 8 since Zip 97) at once.
+ *                   14 minutes a round: the night card's "Ahead of time" line with Add a round. Yes adds the next round (Round 7: 6 planned at 20 minutes since Zip 105; Round 8 under Zip 97) at once.
  *   zip89_ld_semis  "Pacing: Locked doubles ahead (semis offer)": the 4 teams tonight, started about 18 minutes ago, Round 1 in at 14 minutes:
  *                   "Ahead of time"; Add a round asks "Add semifinals?"; Yes: SEMIS between the round robin and the FINAL.
  *   zip89_bo3       "Pacing: best-of-3 Final in play": the round robin and the semifinals in (as the bonus wrote them), the Final best of 3:
@@ -1076,7 +1076,7 @@ async function americanoStage(ctx: Ctx, group: Awaited<ReturnType<typeof require
   const later = stage === 'am_before' || stage === 'am_switched';
   const date = later ? dayAfter(ctx.nowMs + 86_400_000, tz) : todayKey(ctx.nowMs, tz);
   // Rounds played before now: 0 (Round 1), 2 (Round 3), 3 (Round 4), all but the last (am_standings), all (am_done); each round 23 minutes, plus a
-  // few minutes into the next one. Zip 97: the plan's own round count (7 at 17 minutes a round; it was 6), so "every round in" stays true.
+  // few minutes into the next one. Zip 97: the plan's own round count (6 at 20 minutes a round since Zip 105; 7 under Zip 97), so "every round in" stays true.
   const planRounds = americanoPlan(AM_NAMES.filter((n) => idOf.has(n)).length, 2, 150).rounds;
   const done = stage === 'am_round3' ? 2 : stage === 'am_break' ? 3 : stage === 'am_standings' ? planRounds - 1 : stage === 'am_done' ? planRounds : 0;
   const ago = later ? 0 : stage === 'zip71_am' ? 20 : done * 23 + (done ? 6 : 1);
