@@ -26,6 +26,9 @@ import { DayBody, GamesCard } from './GameDayView';
 import { ResultsRow } from './Results';
 import { LevelUp } from './LevelUp';
 import { RoundsBody } from './RoundsView';
+import { DirectionsArrowIcon } from '../CardButtons';
+import { COURT_NAME, directionsUrl } from '../../shared/zip9';
+import { dateKeyOf } from '../../shared/bookingHours';
 
 /** Zip 60: the format line on the cards. While the players' vote is open it is "Tournament style TBD" (no other words). */
 const formatText = (t: PlayerTournamentView): string => (t.formatTbd || t.styleTbd ? 'Tournament style TBD' : formatLine(t.format));
@@ -713,6 +716,10 @@ export function TicketCard({
   const picked = !!t.finalDate && (t.status === 'date_picked' || t.status === 'tickets');
   const k = t.tickets ?? null;
   const s = ticketStateOf(t);
+  // Zip 104 (pictures 1 and 2): on the tournament's own date (Eastern, from midnight) a locked in player gets the lime Directions button in
+  // the place of "Locked in", until the night view takes over (then this card is not drawn at all). Checked once a minute (midnight).
+  const now = useNow(60_000);
+  const tourDay = !!t.finalDate && dateKeyOf(now, tz) === t.finalDate;
 
   // ---- Zip 56: the plain Canceled card (no balls, no buttons): the kicker in gray, what came back in the bar ----
   if (t.status === 'canceled') {
@@ -754,8 +761,14 @@ export function TicketCard({
     const long = Array.from(shown).length > 13 ? (Array.from(shown).length > 16 ? ' tc-long tc-longer' : ' tc-long') : '';
     const act = s === 'lock' ? onLock : s === 'full' ? onJoin : hold ? onHold : null;
     const actData = s === 'lock' ? 'data-tc-lock' : s === 'full' ? 'data-tc-join' : 'data-tc-hold';
+    const ua = typeof navigator === 'undefined' ? '' : navigator.userAgent;
     const main =
-      act ? (
+      s === 'in' && tourDay ? (
+        <a className="tc-btn tc-lime tc-dir" href={directionsUrl(COURT_NAME, ua)} target="_blank" rel="noopener noreferrer" data-tc-directions aria-label="Directions to the courts">
+          <DirectionsArrowIcon />
+          Directions
+        </a>
+      ) : act ? (
         <button type="button" className={`tc-btn tc-lime${long}`} disabled={busy} onClick={act} {...{ [actData]: '' }} {...(strike !== null ? { 'aria-label': `Lock in for ${formatPrice(due)}, was ${formatPrice(strike)}` } : {})}>
           {strike === null ? (
             label
