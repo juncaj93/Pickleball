@@ -205,7 +205,7 @@ export function RoundsBody({ t, day: real, onChanged }: { t: PlayerTournamentVie
     <div className="tc-gd stack" data-tc-day="night" data-tc-americano>
       {/* Zip 77: every game in, not revealed yet: no kicker, a thin divider, then the waiting card where Up next was. */}
       {shown.waiting ? <DoneHero name={t.name} /> : <DayHero t={t} day={shown} />}
-      {shown.startsSoon && <StartsSoonCard startsAt={shown.startsSoon.startsAt} />}
+      {shown.startsSoon && <StartsSoonCard startsAt={shown.startsSoon.startsAt} directions />}
       {shown.leftNote && !noteSeen && (
         <section className="tc-gd-note" role="status" data-tc-day-left>
           <span>{shown.leftNote.text}</span>

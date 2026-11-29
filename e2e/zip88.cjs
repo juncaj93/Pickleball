@@ -279,10 +279,12 @@ const cutOrBroken = (page, sel) =>
         const p = await b.playerPage('Vic', { width, scheme });
         const card = p.page.locator('[data-tc-waiting="start"]');
         await card.waitFor({ timeout: 15000 });
-        assert(flat(await card.locator('.tc-rv-wait-title').textContent()) === 'Games start soon', 'the title');
+        // Zip 104: one line, "Games start in 19:59", and the Directions button under it.
+        assert(/^Games start in (19|20):\d\d$/.test(flat(await card.locator('.tc-rv-wait-title').textContent())), 'the title');
+        assert((await card.locator('[data-tc-directions]').count()) === 1, 'Directions');
         const first = Number(await card.locator('[data-tc-countdown]').getAttribute('data-tc-countdown'));
         assert(first > 18 * 60 && first <= 20 * 60 + 1, `about 20 minutes: ${first}`);
-        assert(/^Starts in (19|20):\d\d$/.test(flat(await card.locator('[data-tc-countdown]').textContent())), flat(await card.locator('[data-tc-countdown]').textContent()));
+        assert(/^(19|20):\d\d$/.test(flat(await card.locator('[data-tc-countdown]').textContent())), flat(await card.locator('[data-tc-countdown]').textContent()));
         // Ticks each second with no extra server call (the usual 5 second check aside).
         let calls = 0;
         const count = (r) => { if (r.url().includes('/api/') && !r.url().includes('/version')) calls++; };

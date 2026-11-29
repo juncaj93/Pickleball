@@ -1809,6 +1809,42 @@ dialog.sheet.tc-tw-overlay {
     font-size: 0.82rem;
   }
 }
+/* Zip 104 (pictures 1 and 2): tournament day, locked in: the lime Directions link in the place of "Locked in", the same height as Lock in.
+   "Directions" with its arrow is wider than "Locked in", so with big text (125 / 150 %) its words get a little smaller as the row gets tight
+   (the row's width minus Who's in, Drop out and the gaps, from the bar's own width: container units), never below about the 100 % size, so
+   it stays on ONE row wherever "Locked in" did. Where even "Locked in" could not (320 px at 125 %, 390 px at 150 %), Who's in and Drop out
+   move to a second line exactly as Zip 92 made them. At 100 % text the button looks as Lock in (it grows to fill; the padding is unseen). */
+.tc-bar-row:has(.tc-dir) {
+  container-type: inline-size;
+}
+.tc-bar-row .tc-lime.tc-dir {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  white-space: nowrap;
+  text-decoration: none;
+  /* The width "Directions" + arrow + padding takes is about 17 px + 6.06 x the font size; Who's in + Drop out about 9.56rem (10.06rem from
+     420 px, 8.5rem under 360 px), plus 2 gaps of 10 px. */
+  font-size: max(11px, clamp(max(16px, 0.72rem), calc(16.5cqi - 6.44px - 1.58rem), 1.12rem));
+}
+.tc-dir svg {
+  flex: none;
+  width: 1.1em;
+  height: 1.1em;
+}
+@media (min-width: 420px) {
+  .tc-bar-row .tc-lime.tc-dir {
+    font-size: max(11px, clamp(max(16px, 0.72rem), calc(16.5cqi - 6.44px - 1.66rem), 1.12rem));
+  }
+}
+@media (max-width: 359px) {
+  .tc-bar-row .tc-lime.tc-dir {
+    font-size: max(11px, clamp(max(15px, 0.72rem), calc(16.5cqi - 6.44px - 1.4rem), 0.98rem));
+  }
+}
 /* A longer label ("Lock in · $16.50", "10th on standby"): a little smaller, never cut. */
 @media (max-width: 419px) {
   .tc-bar-row .tc-long {

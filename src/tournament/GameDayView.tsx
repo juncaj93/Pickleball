@@ -623,7 +623,7 @@ export function DayBody({ t, day: real, org, onChanged }: { t: PlayerTournamentV
   return (
     <div className="tc-gd stack" data-tc-day="night">
       <DayHero t={t} day={day} />
-      {day.startsSoon && <StartsSoonCard startsAt={day.startsSoon.startsAt} />}
+      {day.startsSoon && <StartsSoonCard startsAt={day.startsSoon.startsAt} directions />}
       {day.partnerNote && !noteSeen && (
         <section className="tc-gd-note" role="status" data-tc-day-partner>
           <span>{day.partnerNote.text}</span>
