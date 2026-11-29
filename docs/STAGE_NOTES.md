@@ -9278,3 +9278,40 @@ https://claude-new-session-jco5qv.pickleball-club-9h0.pages.dev (the fake databa
 - Read-only live look (https://pickleball-club-9h0.pages.dev, no name picked, 0 writes): page 200, new bundle served, no script errors, no
   overflow, light and dark at 390. Organizer screens not opened (no read-only PIN).
 - Git: GitHub main fast-forwarded 149b16f to 3679f6b.
+
+## 🎾104.directions: tournament day Directions (Sun Nov 29, 2026; branch `claude/new-session-f9eg4y`, from main `c880b51` (🎾103 live))
+
+### What changed (Alex's pictures 1 to 4)
+- The tournament card on its own date (Eastern, from midnight until the night view takes over): a LOCKED IN player gets a lime "Directions"
+  link (the site's arrow, `directionsUrl(COURT_NAME, ua)`, a new tab) in the place of the "Locked in" words; Who's in and Drop out as before.
+  Both styles. Standby, unpaid, held and the day before: as before (src/tournament/TournamentHome.tsx TicketCard, `dateKeyOf(useNow())`).
+- The night view before games start (src/tournament/Reveal.tsx StartsSoonCard `directions`): ONE line "Games start in 19:59" (tabular numbers),
+  a "Directions" button under it (white words, lime arrow, see-through white, thin light border, 44 px, the site's radius, 16 px each side,
+  never stretched). No countdown: "Games start soon". Once games start (or Start now) the card and its button are gone.
+- The morning "Games start soon" card under the ticket (Zip 88) is unchanged and has no button (Alex: leave it as it is).
+- Big text: "Directions" on the card and the night line get a little smaller only when tight (container units); the card's bar wraps only where
+  "Locked in" already wrapped (320 px at 125/150 %, 375/390/420 px at 150 %: Zip 92's second line). Every size has the 11 px floor.
+- Preview stages: zip104_morning_ld, zip104_morning_am, zip104_soon_ld, zip104_soon_am, zip104_before, zip104_standby (Tournament test page).
+- No switch, no migration, no server data change, The Cold Open untouched.
+
+### Tests
+- Unit: full suite green (251 files, 4,610 tests). The first re-run caught the zip78 look rules (11 px floor, color token): fixed.
+- Browser: e2e/zip104.cjs (6, in the suite); e2e/zip88.cjs check I updated to the one line. Full suite (96 scripts): all green except admin-v2
+  and admin-r3, the same date failures 🎾99 to 🎾103 recorded.
+- Fresh reviewer: no bugs. Notes: a daytime tournament nobody ends would show the card's Directions again after its live window (as "Locked in"
+  did before); the ticking countdown sits in a role=status region (as the old "Starts in" line did).
+
+### Admin speed (scripts/zip82-speed.ts)
+Dashboard 4 trips / 64 statements, the 5 second check 2 / 16: unchanged.
+
+### Preview
+https://claude-new-session-f9eg4y.pickleball-club-9h0.pages.dev (stage zip104_morning_ld set; View as Vic).
+
+### Live (Sun Nov 29, 2026, about 1:22 PM Eastern; Sunday is not loud hours, no override; the 10 AM game ended at noon)
+- Restore point: export `export-20261129181340` in `pickleball-backups` (checked); Time Travel bookmark
+  `000024e0-00000000-00005132-91604c6b31d7fab8029ec90b24f810e4`. Integrity before and after: 22, 8, 14 columns, all 0. No migration.
+- Deployment **fa1a0593-7667-40c0-9b5f-9dbc20a948f6** (commit 0d41057, bundle `index-D-FML4pT.js`). Rollback:
+  **cba867de-c9e2-4838-b906-f083f2380bb6** (🎾103). Nothing to undo in the data.
+- Read-only live look (https://pickleball-club-9h0.pages.dev, no name picked, 0 writes): page 200, new bundle served, no script errors, no
+  overflow, light and dark at 390. pickleball.juncaj.net not reachable from the build machine's network. Organizer screens not opened (no read-only PIN).
+- Git: GitHub main fast-forwarded c880b51 to 0d41057.
