@@ -9315,3 +9315,43 @@ https://claude-new-session-f9eg4y.pickleball-club-9h0.pages.dev (stage zip104_mo
 - Read-only live look (https://pickleball-club-9h0.pages.dev, no name picked, 0 writes): page 200, new bundle served, no script errors, no
   overflow, light and dark at 390. pickleball.juncaj.net not reachable from the build machine's network. Organizer screens not opened (no read-only PIN).
 - Git: GitHub main fast-forwarded c880b51 to 0d41057.
+
+## 🎾105.pace-20: 20 minute games again (Sun Nov 29, 2026; branch `claude/new-session-vvomuc`, from main `c880b51` (🎾103), 🎾104 merged in)
+
+### The change (Alex: 2 hours with 5 people was 6 games, about 20 minutes a game)
+- shared/tournamentPlan.ts ROUND_MINUTES back to Zip 89's 20 / 16 / 13 (Zip 97 had 17 / 14 / 11). PLAYOFF_MINUTES stays 20; TIE_MINUTES
+  follows (10). shared/smartPacing.ts PACE_FLOOR back to 14 (Zip 97 had 12). Every reader (plan, Finalize fit line, close of tickets, schedule,
+  Time check, pacing and bonus offers, the night times) reads these; no other hard-coded game length was found (only comments, fixed).
+- Zip 97's other rules stay: 6 plays Americano, Locked doubles' one more round until the playoffs, the Time check's last resort.
+- Words: PLANS[6] 1 court 2 hours "Tighter: Americano games to 7." (was 9). Every other plan note checked true against nightPlan.
+- tests/fixtures/GAME_PLAN_TABLE.md made again: it equals Zip 89's rows exactly. scripts/zip105-pace.ts prints every plan row and The Cold
+  Open by headcount. Preview test page: zip92_court_time, zip89_am_ahead, zip97_ld_fast, zip92_slow.
+- 10 Americano (2 courts, 2.5 h): 7 rounds / 5.6 each -> 6 / 4.8. 11: 7 / 5.1 -> 6 / 4.4.
+- No switch, no migration, no stored setting changed.
+
+### The Cold Open (live, read-only SELECTs only)
+- 10 locked in (Alex free), Locked doubles by vote, 2 courts, 7:30 to 10 PM. Before: 5 round robin rounds + Final and 3rd place, to 11, done
+  about 9:25 PM, Fits. After: the same 6 rounds to 11, 4 regular games each, done about 9:40 PM, Fits (130 of the 130 plan minutes). Settings
+  unchanged by this zip (the row's prizes were saved by the organizer at 2:20 PM Eastern, before the deploy). No other open tournament.
+
+### Tests
+- Unit: 4,610 passed after merging 🎾104 (45 older Zip 97 expectations moved back to 20 minute games; tests/zip97-real-pace part 1 checks
+  the Zip 105 numbers).
+- Browser suite (95): 93 green; admin-v2 (Money Totals) and admin-r3 the known date failures. Tournament scripts outside the suite: zip97, 92,
+  80, 86, 104, 88 green; zip57 (A ellipsis), zip61 (G before the night), zip64, zip70, zip89 (B) fail identically on c880b51 (pre-existing).
+- Fresh reviewer: no bugs; two stale comments and the site rules section, fixed.
+
+### Admin speed (scripts/zip82-speed.ts)
+Dashboard 4 trips / 64 statements, the 5 second check 2 / 16: unchanged.
+
+### Preview
+https://claude-new-session-vvomuc.pickleball-club-9h0.pages.dev (fake database not reseeded).
+
+### Live (Sun Nov 29, 2026, about 4:27 PM Eastern; Alex's override of the quiet-hours freeze for this zip; no game on)
+- Restore point: export `export-20261129211013` in `pickleball-backups` (checked); Time Travel bookmark
+  `00002508-00000000-00005132-cca04dda7be8344ed4f5b43321276dd7`. Integrity before and after: 22, 8, 14 columns, all 0. No migration.
+- Deployment **5144ff33-48b4-4d3f-a93e-ae323cf2ff64** (commit 2f691e2, bundle `index-B5hOZxDb.js`). Rollback:
+  **fa1a0593-7667-40c0-9b5f-9dbc20a948f6** (🎾104). Nothing to undo in the data.
+- Read-only live look (https://pickleball-club-9h0.pages.dev, no name picked, 0 writes): 200, new bundle, no script errors, no overflow at
+  320 and 390, light and dark. Organizer screens not opened (no read-only PIN).
+- Git: GitHub main fast-forwarded 77c2cc9 to 2f691e2. The container's stale local main (a Zip 81 snapshot) kept as `old-local-main-zip81`.
