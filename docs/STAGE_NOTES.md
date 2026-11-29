@@ -9403,3 +9403,15 @@ https://claude-new-session-vvomuc.pickleball-club-9h0.pages.dev (fake database n
 ### Preview
 https://claude-new-session-p9c7uu.pickleball-club-9h0.pages.dev (the fake database; stage zip106_before set). Freeze checked there: zip106_started,
 the strongest player's level changed to 2.5, All rounds identical.
+Redeployed after the 🎾105 merge (e055ff28).
+
+### Live (Sun Nov 29, 6:00 PM Eastern; Alex's override of the deploy freeze for this zip, outside loud hours)
+- Browser suite on the merged code: 94 of 96 green (admin-v2 and admin-r3: the known date failures). The full run hit the 1 hour limit at 85
+  scripts with admin-audit and admin-motion flaky under load; both and the 11 scripts not reached rerun alone: all green.
+- Backup: export-20261129225916 in pickleball-backups (checked against the file). Time Travel bookmark
+  00002523-00000000-00005132-22cf47fe9d8582244185281cab628569.
+- Integrity checks before and after: 22 + 8 + 14 columns, all 0.
+- Deployment 554ef897 (main 7c36b6d), rollback 5144ff33 (🎾105). No migration, no Worker change.
+- Read-only live look (no name picked, 0 writes): page 200, new bundle, no script errors, no overflow, light and dark at 390. The Cold Open after:
+  tickets, Locked doubles, 10 spots, 0 games, unchanged. Organizer screens not opened (no read-only PIN).
+- Git: GitHub main fast-forwarded e8ea099 to 7c36b6d. The container's stale local main (a Zip 81 snapshot) kept as `old-local-main-zip81-106`.
