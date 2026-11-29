@@ -386,19 +386,61 @@
   }
 }
 
-/* Zip 88: "Games start soon" with the countdown under its line ("Starts in 24:10"); numbers that do not jump as they tick. */
+/* Zip 104 (picture 3): "Games start in 19:59" on ONE line, the title's font and weight; numbers that do not jiggle as they tick. Under it on the
+   night view the Directions button: white words, the lime arrow, a soft see-through white with a thin light border, 44 px, the site's button
+   radius, hugging its icon and word (16 px each side, never stretched). The balls stay on the right, centered on the card. */
 .tc-rv-wait-words {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  align-items: flex-start;
+  gap: 10px;
   min-width: 0;
 }
-.tc-rv-wait-sub-line {
-  color: var(--tour-ink);
-  font-size: max(11px, 0.95rem);
-  font-weight: 600;
+/* One line at every phone width and text size: when the card is too narrow for "Games start in 19:59" (about 9.94 x the font size wide) beside
+   the balls (77 px) and the gap (12 px), the line gets a little smaller (never below about the 100 % size; the card is a size container). */
+[data-tc-waiting='start'] .tc-rv-wait-title {
+  font-size: max(15px, min(max(11px, clamp(1rem, 4.35vw, 1.15rem)), calc(10.06cqi - 9.15px)));
 }
-.tc-rv-wait-sub-line b {
+.tc-rv-wait-clock {
   font-variant-numeric: tabular-nums;
-  font-weight: 800;
+  white-space: nowrap;
+}
+.tc-rv-dir {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  box-sizing: border-box;
+  border-radius: var(--btn-r);
+  border: 1px solid rgb(255 255 255 / 24%);
+  background: rgb(255 255 255 / 12%);
+  color: #fff;
+  /* Never bigger than the line above it when that line had to get smaller (a narrow phone with big text). */
+  font-size: max(15px, min(max(11px, 1rem), calc(10.06cqi - 9.15px)));
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition:
+    transform var(--fast) var(--ease),
+    background var(--fast);
+}
+.tc-rv-dir svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--ball);
+}
+.tc-rv-dir:active {
+  transform: scale(0.97);
+  background: rgb(255 255 255 / 18%);
+}
+.tc-rv-dir:focus-visible {
+  outline: 3px solid var(--ball);
+  outline-offset: 2px;
 }

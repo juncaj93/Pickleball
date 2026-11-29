@@ -326,6 +326,19 @@ type Zip89Stage = (typeof ZIP89_STAGES)[number];
 const isZip89Stage = (s: string): s is Zip89Stage => (ZIP89_STAGES as readonly string[]).includes(s);
 type Zip88Stage = (typeof ZIP88_STAGES)[number];
 const isZip88Stage = (s: string): s is Zip88Stage => (ZIP88_STAGES as readonly string[]).includes(s);
+/**
+ * Zip 104 (🎾104.directions): tournament day's Directions button.
+ *   zip104_morning_ld  Locked doubles, today at 7:30 PM (an hour from now when later), teams published; Reese signed up and NOT paid. View as Vic:
+ *                      the lime Directions button in the place of "Locked in". View as Reese: as today (no Directions).
+ *   zip104_morning_am  Americano (rounds), today at 7:30 PM, all 10 paid. View as Vic: the lime Directions button.
+ *   zip104_soon_ld     Locked doubles, 20 minutes before the start: the night view, "Games start in 19:59" and Directions under it.
+ *   zip104_soon_am     Americano, the same (zip88_soon).
+ *   zip104_before      Locked doubles tomorrow at 7:30 PM: "Locked in" as today (no Directions).
+ *   zip104_standby     As zip104_morning_ld, Reese on standby: as today (no Directions).
+ */
+export const ZIP104_STAGES = ['zip104_morning_ld', 'zip104_morning_am', 'zip104_soon_ld', 'zip104_soon_am', 'zip104_before', 'zip104_standby'] as const;
+type Zip104Stage = (typeof ZIP104_STAGES)[number];
+const isZip104Stage = (s: string): s is Zip104Stage => (ZIP104_STAGES as readonly string[]).includes(s);
 export const ZIP86_STAGES = ['zip86_payments', 'zip86_home', 'zip86_next', 'zip86_signup', 'zip86_lockin', 'zip86_whosin'] as const;
 type Zip86Stage = (typeof ZIP86_STAGES)[number];
 const isZip86Stage = (s: string): s is Zip86Stage => (ZIP86_STAGES as readonly string[]).includes(s);
@@ -344,7 +357,7 @@ const isZip86Stage = (s: string): s is Zip86Stage => (ZIP86_STAGES as readonly s
 export const ZIP87_STAGES = ['zip87_early', 'zip87_payday', 'zip87_past', 'zip87_paid', 'zip87_gameday', 'zip87_allset', 'zip87_prizes'] as const;
 type Zip87Stage = (typeof ZIP87_STAGES)[number];
 const isZip87Stage = (s: string): s is Zip87Stage => (ZIP87_STAGES as readonly string[]).includes(s);
-export const TEST_STAGES = [...ZIP97_STAGES, ...ZIP95_STAGES, ...ZIP94_STAGES, ...ZIP92_STAGES, ...ZIP90_STAGES, ...ZIP89_STAGES, ...ZIP88_STAGES, ...ZIP87_STAGES, ...ZIP86_STAGES, ...ZIP85_STAGES, ...ZIP83_STAGES, ...VENUE_STAGES, ...ZIP79_STAGES, ...ZIP77_STAGES, ...ZIP74_STAGES, ...ZIP70_STAGES, ...ZIP58_STAGES, ...AM_STAGES, ...DAY_STAGES, 'none', 'signup', 'date_picked', 'tickets_open', 'all_locked', 'odd', 'canceled', 'rescheduled', 'closed', 'hidden', 'vote_open', 'vote_majority', 'vote_tie', 'vote_finalize', 'speed_check', ...COUNTDOWN_STAGES, ...STYLE_STAGES, ...ZIP66_STAGES, 'zip71_teams'] as const;
+export const TEST_STAGES = [...ZIP104_STAGES, ...ZIP97_STAGES, ...ZIP95_STAGES, ...ZIP94_STAGES, ...ZIP92_STAGES, ...ZIP90_STAGES, ...ZIP89_STAGES, ...ZIP88_STAGES, ...ZIP87_STAGES, ...ZIP86_STAGES, ...ZIP85_STAGES, ...ZIP83_STAGES, ...VENUE_STAGES, ...ZIP79_STAGES, ...ZIP77_STAGES, ...ZIP74_STAGES, ...ZIP70_STAGES, ...ZIP58_STAGES, ...AM_STAGES, ...DAY_STAGES, 'none', 'signup', 'date_picked', 'tickets_open', 'all_locked', 'odd', 'canceled', 'rescheduled', 'closed', 'hidden', 'vote_open', 'vote_majority', 'vote_tie', 'vote_finalize', 'speed_check', ...COUNTDOWN_STAGES, ...STYLE_STAGES, ...ZIP66_STAGES, 'zip71_teams'] as const;
 const isStyleStage = (s: string): boolean => (STYLE_STAGES as readonly string[]).includes(s);
 type CountdownStage = (typeof COUNTDOWN_STAGES)[number];
 const isCountdown = (s: string): s is CountdownStage => (COUNTDOWN_STAGES as readonly string[]).includes(s);
@@ -530,6 +543,7 @@ export async function tournamentTestStage(ctx: Ctx, body: Record<string, unknown
     ctx.db.prepare("DELETE FROM task_log WHERE group_id = ? AND kind = 'mark' AND task LIKE ?").bind(group.id, `${LEVEL_CHECK_TASK}%`),
   ]);
   if (stage === 'none') return { ok: true, stage };
+  if (isZip104Stage(stage)) return zip104Stage(ctx, group, stage);
   if (isZip97Stage(stage)) return zip97Stage(ctx, group, stage);
   if (isZip95Stage(stage)) return zip95Stage(ctx, group, stage);
   if (isZip94Stage(stage)) return zip94Stage(ctx, group, stage);
@@ -1308,6 +1322,41 @@ async function zip89Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmi
       .bind(ago(5), ago(5), fin.id),
   ]);
   return { ...made, stage };
+}
+
+/** Zip 104: tournament day's Directions (ZIP104_STAGES above), on the existing nights moved to today (or tomorrow). */
+async function zip104Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmin>>, stage: Zip104Stage) {
+  if (stage === 'zip104_soon_am') return { ...(await zip88Stage(ctx, group, 'zip88_soon')), stage };
+  const tz = group.timezone;
+  const now = localParts(ctx.nowMs, tz);
+  const nowMin = now.hour * 60 + now.minute;
+  const soon = stage === 'zip104_soon_ld';
+  // 7:30 PM, or an hour from now when that is later (a late test); 20 minutes from now for the night view.
+  const start = Math.min(23 * 60 + 55, soon ? nowMin + 20 : Math.max(19 * 60 + 30, Math.ceil((nowMin + 60) / 5) * 5));
+  const made = stage === 'zip104_morning_am' ? await americanoStage(ctx, group, 'am_before') : await dayStage(ctx, group, 'teams_published');
+  const date = stage === 'zip104_before' ? dayAfter(ctx.nowMs, tz) : todayKey(ctx.nowMs, tz);
+  const statements = [
+    ctx.db.prepare('UPDATE tournaments SET final_date = ?, offered_dates = ?, start_minutes = ?, updated_at = ? WHERE id = ?').bind(date, JSON.stringify([date]), stage === 'zip104_before' ? 19 * 60 + 30 : start, ctx.nowIso, made.id),
+    ctx.db.prepare('UPDATE tournament_signups SET dates = ? WHERE tournament_id = ?').bind(JSON.stringify([date]), made.id),
+  ];
+  // Reese (not on a Locked doubles team): signed up for the date, not paid (morning) or on standby.
+  const reese = stage === 'zip104_morning_ld' || stage === 'zip104_standby' ? await ctx.db.prepare("SELECT id FROM players WHERE group_id = ? AND display_name = 'Reese' AND is_active = 1").bind(group.id).first<{ id: string }>() : null;
+  if (reese) {
+    const line = stage === 'zip104_standby';
+    statements.push(
+      ctx.db
+        .prepare(`INSERT INTO tournament_signups (id, tournament_id, player_id, status, picked_level, approved_level, dates, joined_at, created_at, updated_at) VALUES (?, ?, ?, 'in', 300, NULL, ?, ?, ?, ?)`)
+        .bind(newId(), made.id, reese.id, JSON.stringify([date]), ctx.nowIso, ctx.nowIso, ctx.nowIso),
+      ctx.db
+        .prepare(
+          `INSERT INTO tournament_tickets (id, tournament_id, player_id, place, place_at, price_cents, credit_cents, paid_cents, paid_at, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, 1600, 0, 0, NULL, ?, ?)`,
+        )
+        .bind(newId(), made.id, reese.id, line ? 'line' : 'none', line ? ctx.nowIso : null, ctx.nowIso, ctx.nowIso),
+    );
+  }
+  await ctx.db.batch(statements);
+  return { ...made, stage, date };
 }
 
 /** Zip 88: the night card's stages (ZIP88_STAGES above), on the existing nights. */

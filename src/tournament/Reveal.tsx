@@ -16,6 +16,8 @@ import { Pickleball } from '../ui';
 import { MedalIcon } from '../Medals';
 import { clockKnown, serverNow, syncServerClock } from '../serverClock';
 import { openLayer } from '../backStack';
+import { DirectionsArrowIcon } from '../CardButtons';
+import { COURT_NAME, directionsUrl } from '../../shared/zip9';
 import './reveal.css';
 
 type Standing = PlayerRoundsView['standings'][number];
@@ -62,9 +64,9 @@ function XButton({ onClose, shown, refEl }: { onClose: () => void; shown: boolea
 }
 
 /** Every game is in (picture 2): one white line and three of the site's pickleballs bouncing in turn. Zip 88: also "Games start soon". */
-export function WaitingCard({ title = 'Final standings coming soon', sub, data = 'standings' }: { title?: string; sub?: ReactNode; data?: string }) {
+export function WaitingCard({ title = 'Final standings coming soon', label, sub, data = 'standings' }: { title?: ReactNode; label?: string; sub?: ReactNode; data?: string }) {
   return (
-    <section className={sub ? 'tc-gd-next tc-rv-wait tc-rv-wait-sub' : 'tc-gd-next tc-rv-wait'} role="status" aria-label={title} data-tc-waiting={data}>
+    <section className={sub ? 'tc-gd-next tc-rv-wait tc-rv-wait-sub' : 'tc-gd-next tc-rv-wait'} role="status" aria-label={label ?? (typeof title === 'string' ? title : undefined)} data-tc-waiting={data}>
       <span className="tc-rv-wait-words">
         <h3 className="tc-rv-wait-title">{title}</h3>
         {sub}
@@ -84,7 +86,7 @@ export function WaitingCard({ title = 'Final standings coming soon', sub, data =
  * countdown under it ("Starts in 24:10"), ticking each second on this phone (the server's clock as the reveal uses it; no extra call). At zero:
  * "Starting now" until the next check brings the games. Start now on the organizer's phone: the next check brings the games (no countdown).
  */
-export function StartsSoonCard({ startsAt }: { startsAt: string }) {
+export function StartsSoonCard({ startsAt, directions = false }: { startsAt: string; directions?: boolean }) {
   const at = Date.parse(startsAt);
   const [now, setNow] = useState(() => serverNow());
   const left = at - now;
@@ -94,16 +96,28 @@ export function StartsSoonCard({ startsAt }: { startsAt: string }) {
     const id = window.setInterval(() => setNow(serverNow()), ticking ? 1000 : 60_000);
     return () => window.clearInterval(id);
   }, [ticking]);
-  const sub = !ticking ? undefined : left > 0 ? (
-    <span className="tc-rv-wait-sub-line" data-tc-countdown={Math.ceil(left / 1000)}>
-      Starts in <b>{countdownText(left)}</b>
-    </span>
+  // Zip 104 (picture 3): ONE line, "Games start in 19:59" (the numbers do not jiggle as they tick); no countdown: "Games start soon" as before;
+  // at zero "Starting now" until the next check brings the games. On the night view a Directions button sits under the line.
+  const title = !ticking ? (
+    'Games start soon'
+  ) : left > 0 ? (
+    <>
+      Games start in{' '}
+      <span className="tc-rv-wait-clock" data-tc-countdown={Math.ceil(left / 1000)}>
+        {countdownText(left)}
+      </span>
+    </>
   ) : (
-    <span className="tc-rv-wait-sub-line" data-tc-countdown={0}>
-      Starting now
-    </span>
+    <span data-tc-countdown={0}>Starting now</span>
   );
-  return <WaitingCard title="Games start soon" sub={sub} data="start" />;
+  const ua = typeof navigator === 'undefined' ? '' : navigator.userAgent;
+  const sub = directions ? (
+    <a className="tc-rv-dir" href={directionsUrl(COURT_NAME, ua)} target="_blank" rel="noopener noreferrer" data-tc-directions aria-label="Directions to the courts">
+      <DirectionsArrowIcon />
+      Directions
+    </a>
+  ) : undefined;
+  return <WaitingCard title={title} label="Games start soon" sub={sub} data="start" />;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
