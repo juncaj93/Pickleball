@@ -9238,3 +9238,43 @@ live). Checked there: Parker, theme on, /api/group held 2 s: first frame dressed
   (as before); /admin plain every time; light and dark at 390. Live answers christmasSkin (Everyone). On a cold browser cache the hat picture
   needs a few frames to download (the preload starts it in <head>); a phone keeps it a day. Organizer screens not opened (no read-only PIN).
 - Git: GitHub main fast-forwarded 67fe743 to 6053a03.
+
+## 🎾103.today: daytime games say TODAY, evening games TONIGHT (Sun Nov 29, 2026; branch `claude/new-session-jco5qv`, from main `149b16f` (🎾102 live))
+
+### The problem (Alex, live)
+A 10 AM regular game said TONIGHT on game day. Every same-day word was hard-wired to "tonight".
+
+### What changed
+- One rule in shared/time.ts: a regular game that starts at 5:00 PM Eastern or later says Tonight / TONIGHT; earlier says Today / TODAY
+  (`EVENING_HOUR = 17`, `isEveningGame`, `sameDayWord`, `sameDayTag`, `isTodayWord`). 4:59 PM is Today, 5:00 PM is Tonight.
+- Where it shows: the player tile day tag and blue strip, "Today: you owe", the organizer band and tiles, "Mark paid today" (all of that day's
+  unpaid games must be 5 PM or later for "tonight"), alerts and texts (messages, tasks, game day texts, round 2 texts, last call, check-in pay,
+  extension and extra time words, Second Chance). `byWhen` now lives in one place (shared/textsR2.ts); a daytime game day reads "now".
+- `TileDay` keeps the state name 'tonight' for game day, so the classes, colors, glow and tile width are the same; only the visible word changes.
+- Tournaments untouched: the tournament tile passes `alwaysTonight`. TOM / TOMORROW untouched. The Cold Open settings, tickets and money untouched.
+- No switch, no migration, no server data change.
+
+### Tests
+- Unit: tests/zip103.test.ts (11): 10 AM, 4:59 PM, 5 PM, 7:30 PM over every helper and text, the March time change, tomorrow unchanged. Full suite
+  green (250 files, 4,599 tests).
+- Browser: e2e/zip103.cjs (in the suite): Wed Dec 2 games at 10 AM, 4:59 PM, 5 PM, 7:30 PM plus a Thu 10 AM; player and organizer words; 375/390/
+  420/440, light and dark, text 100/125/150%, Christmas skin on and off: word not cut, tile width equal to TONIGHT, band color the same, no page
+  overflow. e2e/zip31.cjs updated: its 3 PM game now reads "today's extra 30 min" (the new rule). Full suite (95 scripts): all green except
+  admin-v2 (Money Totals) and admin-r3, the same date failures 🎾99 to 🎾102 recorded.
+- Fresh reviewer: no bugs. Notes: a day with a 10 AM and an 8 PM game unpaid reads "Mark paid today" (meant); the gamedaytest preview flag shows
+  TODAY on a future daytime tile (preview only); "Do it now to avoid cancel fees" may already be inside the fee window on game day (older wording).
+
+### Admin speed (scripts/zip82-speed.ts)
+Dashboard 4 trips / 64 statements, the 5 second check 2 / 16: unchanged.
+
+### Preview
+https://claude-new-session-jco5qv.pickleball-club-9h0.pages.dev (the fake database as 🎾102 left it, not reseeded).
+
+### Live (Sun Nov 29, 2026, about 10:45 AM Eastern; Alex OK'd deploying during the 10 AM game; Sunday is not loud hours, no override used)
+- Restore point: export `export-20261129154052` in `pickleball-backups` (checked); Time Travel bookmark
+  `000024be-00000000-00005132-8913b05db7d37646bfa3246a1378b4d6`. Integrity before and after: 22, 8, 14 columns, all 0. No migration.
+- Deployment **cba867de-c9e2-4838-b906-f083f2380bb6** (commit 3679f6b, bundle `index-DJ_tD0fF.js`). Rollback:
+  **55619aee-958c-4bcd-af56-f8abca3dd60f** (🎾102). Nothing to undo in the data.
+- Read-only live look (https://pickleball-club-9h0.pages.dev, no name picked, 0 writes): page 200, new bundle served, no script errors, no
+  overflow, light and dark at 390. Organizer screens not opened (no read-only PIN).
+- Git: GitHub main fast-forwarded 149b16f to 3679f6b.
