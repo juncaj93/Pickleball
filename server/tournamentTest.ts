@@ -292,7 +292,7 @@ export const ZIP89_STAGES = ['zip89_am_ahead', 'zip89_ld_semis', 'zip89_bo3', 'z
  *                 expected: Money and Prizes count each ticket's real price and the 2 still to pay at $20.
  */
 /**
- * Zip 97 (🎾97.real pace: 17 minute games, bonus rounds until the playoffs, 6 players play Americano):
+ * Zip 97 (🎾97.real pace: 17 minute games (20 again since Zip 105), bonus rounds until the playoffs, 6 players play Americano):
  *   zip97_ld_fast "97: 8 Locked doubles, fast night, bonus until playoffs": the 4 teams tonight on 2.5 hours (the semifinals in the plan, written
  *                 as Publish writes them), started about 45 minutes ago, Rounds 1 and 2 in at about 13 minutes each after the warm-up, the break
  *                 taken, Round 3 (the LAST planned round robin round) on both courts. Before Zip 97 no offer could come now (it needed 2 planned
