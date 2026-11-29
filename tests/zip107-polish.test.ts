@@ -170,8 +170,8 @@ describe('zip 107: Money says "all paid"', () => {
   });
 
   it('below 0 keeps its red minus sign; a canceled night or no money line is never "all paid"; game day with prizes set keeps "You keep"', () => {
-    const minus = view(ten, { money: { courtCents: 12000, ticketsCents: 11400, youCents: -600, style: 'doubles' } });
-    expect(money(minus)).toMatchObject({ sub: '−$6 · all paid', subTone: 'red' });
+    const minus = view(ten, { money: { courtCents: 18000, ticketsCents: 16200, youCents: -1800, style: 'doubles' }, cost: { courtCents: 18000, ifFillsCents: 1800, nowCents: 1800, paidNow: 9 } });
+    expect(money(minus)).toMatchObject({ sub: '−$18 · all paid', subTone: 'red' });
     expect(moneyAllPaid(view(ten, { status: 'canceled' }))).toBe(false);
     expect(moneyAllPaid(view(ten, { cost: undefined }))).toBe(false);
     const set = view(ten, {
@@ -182,6 +182,14 @@ describe('zip 107: Money says "all paid"', () => {
     expect(money(set, '2026-12-01T15:00:00.000Z').sub).toBe('You keep +$14');
     // Game day with prizes not set: the all paid words.
     expect(money(view(ten), '2026-12-01T15:00:00.000Z').sub).toBe('+$42 · all paid');
+  });
+
+  it('review fix: the organizer backed out (10 others paid): Right now counts one ticket more than If all pay, so not "all paid"', () => {
+    const others = [...ten.filter((x) => x !== 'Alex'), 'Indy'];
+    const t = view(others, { tickets: [...others.map((id) => spot(id)), spot('Alex', { priceCents: 0, paidCents: 0, organizer: true, out: true })] }, [...others]);
+    expect(moneySheet(t)!.soFarCents).not.toBe(moneySheet(t)!.buttonCents);
+    expect(moneyAllPaid(t)).toBe(false);
+    expect(money(t).sub).toBe('+$42 if all pay');
   });
 
   it('the words', () => {

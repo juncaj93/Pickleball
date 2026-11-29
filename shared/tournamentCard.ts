@@ -153,6 +153,9 @@ export function moneyAllPaid(t: AdminTournamentView): boolean {
   if (!ms || t.status === 'canceled') return false;
   const want = Math.max(0, ms.expected - 1);
   if (want === 0 || ms.paidCount < want) return false;
+  // Review fix: the one block's You keep must be the button's amount to the cent (an organizer who backed out, or none found, would count one
+  // ticket more in Right now than in If all pay): otherwise the two blocks stay.
+  if (ms.soFarCents !== ms.buttonCents) return false;
   const byId = new Map((t.tickets ?? []).map((k) => [k.playerId, k]));
   const going = t.finalDate ? t.signups.filter((s) => s.dates.includes(t.finalDate!)) : t.signups;
   return going.every((s) => {
