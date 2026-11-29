@@ -50,7 +50,7 @@ const STAGES = [
     label: '106: started, no score yet',
     line: 'Tonight, Round 1 just went on the courts, no score yet. Open All rounds, then change a level in Players > Levels (the pencil). All rounds stays exactly the same: the night is saved first, then the level.',
   },
-  // Zip 97 (🎾97.real pace): regular games planned at 17 minutes, the extra round robin round until the playoffs, 6 players play Americano.
+  // Zip 97 (🎾97.real pace): regular games planned at 17 minutes (20 again since Zip 105), the extra round robin round until the playoffs, 6 players play Americano.
   {
     stage: 'zip97_ld_fast',
     label: '97: 8 Locked doubles, fast night, bonus until playoffs',

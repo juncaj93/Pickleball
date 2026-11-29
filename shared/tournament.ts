@@ -300,9 +300,10 @@ const plan = (courts: number, minutes: number, start: number, note: string, best
  */
 export const PLANS: Record<Size, readonly Plan[]> = {
   6: [
-    // Zip 97: 6 players play Americano (AMERICANO_EVEN), 4 on the court each round.
+    // Zip 97: 6 players play Americano (AMERICANO_EVEN), 4 on the court each round. Zip 105 (20 minute rounds): 2.5 hours is 6 rounds to 11,
+    // 4 games each; 2 hours is games to 7.
     plan(1, 150, 19 * 60 + 30, 'Americano: 4 play each round and 2 sit, new partners every round. Everyone plays 4 or more games.', true),
-    plan(1, 120, 20 * 60, 'Tighter: Americano games to 9.'),
+    plan(1, 120, 20 * 60, 'Tighter: Americano games to 7.'),
   ],
   8: [
     plan(2, 120, 19 * 60 + 30, 'Everyone plays every round. Room to run over, then awards.', true),
