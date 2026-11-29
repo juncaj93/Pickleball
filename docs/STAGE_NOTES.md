@@ -9315,3 +9315,49 @@ https://claude-new-session-f9eg4y.pickleball-club-9h0.pages.dev (stage zip104_mo
 - Read-only live look (https://pickleball-club-9h0.pages.dev, no name picked, 0 writes): page 200, new bundle served, no script errors, no
   overflow, light and dark at 390. pickleball.juncaj.net not reachable from the build machine's network. Organizer screens not opened (no read-only PIN).
 - Git: GitHub main fast-forwarded c880b51 to 0d41057.
+
+## 🎾106.fair-pairs: fair Americano partners from the levels; the night never shuffles once started (Sun Nov 29, 2026; branch `claude/new-session-p9c7uu`, from main `c880b51` (🎾103 live), main `77c2cc9` (🎾104 live) merged in)
+
+### What changed
+- `shared/americanoSchedule.ts`: `fairSeats` chooses who sits in which seat of the saved pattern from the levels (the level list's: the organizer's
+  when set, else the pick). Today's seating is the first try, then up to 12 seeded shuffles, each improved by two-player swaps (600 swaps at most
+  in all); cost = each game's team gap squared + 4000 for two of the strongest or two of the weakest as partners; never a worse worst game than
+  today's seats. Unrated = the median of the rated; nobody rated or one level for all = the old seats exactly. Remembered per server copy.
+  `americanoNight(..., levels)`; `bonusRound(..., levels)`: sit-outs as before (`seatsOfNight` reads the seats back from the stored games), then the
+  split with the fewest partner repeats, then the closest teams (`fairRound`); nobody rated or one level: the old code path.
+- `server/americanoDay.ts`: `levelsOf` (every sign-up row) feeds amFacts and the first save (ensureRows) and the bonus round; `freezeAmericanoNight`.
+- `server/tournament.ts` setTournamentLevel: after the start (start time or Start now) on an Americano night with no rows, the rows are written
+  first (as every screen shows them), then the level; a failed write refuses the level (409). The admin view passes every sign-up row to the
+  rounds view (it passed only active players' rows), so the organizer and the players work out the same seats.
+- Preview stages `zip106_before`, `zip106_started` (THIS_ZIP). `scripts/zip106-fair-table.ts` prints old vs new gaps.
+- No switch (always on for Americano, rides the Tournaments switch), no migration, nothing about money, tickets or who is locked in.
+
+### How it was found to be frozen
+- The night is worked out live from who is locked in until its first save (a score, Fix, Time check, Player left, a bonus), which writes every
+  game (Zip 61's ensureRows). After the start only the levels could still move a team (tickets, courts and times are closed by then), so the level
+  change writes the rows first. Before the start a level change re-plans (as a back out always has); players see Your rounds from Pay by.
+
+### Tests
+- tests/zip106-fair-pairs.test.ts (96): same input same night (cache cleared between); no levels / empty / one level = old night; unrated at the
+  median; every size 6 to 16 x 1 and 2 courts x 2, 2.5, 3 hours with mixed, same and two-group levels: the old night relabeled (same pattern) and
+  every rule checked; gaps vs old on 7 fields x 2 courts x 4 keys (worst game never worse, total closer); the two strongest / weakest never
+  partner on the test field; bonus round: sit-outs as the pattern's next round, fewest repeats then the closest split of every split, someone
+  left; server: the night equals the pure function with the list's levels, players get no level, a level change after the start and after Start
+  now moves nobody (both fail with the freeze switched off), refresh and a score after it too.
+- Full unit suite (merged with 🎾104): 252 files, 4,706 passed, 0 failed.
+- Fresh reviewer: found (1) 13 to 20 ms on a cold server copy at 12 to 16 players: fixed with the 600 swap cap (2 to 3 ms cold, under 1 ms
+  warm); (2) a failed freeze still saved the level: now refused; (3) the night of an Americano tournament whose rows are not written changes at
+  the deploy (none on live: the Cold Open is Locked doubles by vote, no rows); (4) one-level bonus now the old path; (5) weak tests strengthened.
+
+### Admin speed (scripts/zip82-speed.ts, before = main / after)
+- Dashboard 4 trips / 64 statements, check 2 / 16 at all_locked, mid, am_round3, am_round1 / zip106_started: unchanged. Local times within noise
+  (am_round1 13.1 ms before, zip106_started 9.6 ms after).
+
+### The Cold Open (read-only look Sun Nov 29, 1:30 PM)
+- 10 locked in, Locked doubles by vote, Tue Dec 1 7:30 PM, 2.5 hours, 2 courts, $18, no games written. Levels (letters by level): A to E 3.5,
+  F 3.4, G and H 3.2, I 3.0, J 2.75. If it played Americano: biggest team gap 1.25 with the old seats, 0.85 with the fair seats (gaps added up
+  5.45 to 4.70). As Locked doubles nothing here changes it.
+
+### Preview
+https://claude-new-session-p9c7uu.pickleball-club-9h0.pages.dev (the fake database; stage zip106_before set). Freeze checked there: zip106_started,
+the strongest player's level changed to 2.5, All rounds identical.
