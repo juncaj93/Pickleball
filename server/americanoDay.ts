@@ -21,7 +21,7 @@ import { type AdminRoundGame, type AdminRoundsView, type CourtNow, type PlayerRo
 import { claimTime, isPinText, pinOf, pinText, rollCourts } from '../shared/rollingCourts';
 import { firstAnswer, saidScore } from '../shared/partnerTaps';
 import { MAX_SCORE } from '../shared/scores';
-import { americanoNight, bonusRound, gamesDiffer, isAmericanoSlot, pairSlot, pointsTable, slotPair, winLoss } from '../shared/americanoSchedule';
+import { americanoNight, bonusRound, gamesDiffer, isAmericanoSlot, type Levels, pairSlot, pointsTable, slotPair, winLoss } from '../shared/americanoSchedule';
 import { americanoPlan, BREAK_MINUTES, clockLabel, type GameTo, ROUND_MINUTES, WARM_UP } from '../shared/tournamentPlan';
 import { type RoundState, timeCheck, timeCheckWords } from '../shared/tournamentSchedule';
 import { breakStarts, breakState, livePace, paceForCheck, pacing, type PaceResult, type PaceRound } from '../shared/smartPacing';
@@ -138,6 +138,8 @@ export interface AmFacts {
   /** Everyone in the night, in name order. */
   roster: string[];
   names: Map<string, string>;
+  /** Zip 106: each player's level (the organizer's when set, else their pick; the level list's), for fair partners. Never sent to a screen. */
+  levels: Levels;
   /** Left the night (Player left, or no longer locked in once the rows are written). */
   gone: Set<string>;
   sits: Map<number, string[]>;
@@ -163,17 +165,27 @@ export interface AmFacts {
   breakNow: { round: number; until: number } | null;
 }
 
+/**
+ * Zip 106: the level that counts for each player on the list (the organizer's when set, else their own pick: the same level the level list,
+ * Projected teams and Draft teams read). Every sign-up row, whatever its status, so every screen works out the same seats from the same rows.
+ */
+export function levelsOf(signups: readonly SignupRow[]): Map<string, number> {
+  return new Map(signups.map((s) => [s.player_id, s.approved_level ?? s.picked_level]));
+}
+
 export function amFacts(t: TournamentRow, signups: readonly SignupRow[], tickets: readonly TicketWithName[], rows: readonly GameRow[], tz: string, nowMs: number): AmFacts {
   const names = new Map<string, string>();
   for (const s of signups) names.set(s.player_id, s.display_name);
   for (const k of tickets) names.set(k.player_id, k.display_name);
   const locked = lockedInIds(tickets as TicketWithName[]);
+  const levels = levelsOf(signups);
   const real = realTimes(t);
   const stored = americanoRows(rows);
   let games: AmGame[];
+  // Zip 106: once the rows are written they are the night (the seats are never worked out again, whatever the levels say now).
   if (stored.length) games = stored.map(fromRow).sort((x, y) => x.num - y.num);
   else {
-    const night = americanoNight(locked, courtsOf(t), real.minutes, t.id);
+    const night = americanoNight(locked, courtsOf(t), real.minutes, t.id, levels);
     games = night.games.map((g) => ({
       num: g.num,
       round: g.round,
@@ -338,7 +350,7 @@ export function amFacts(t: TournamentRow, signups: readonly SignupRow[], tickets
   }
   // Zip 89: Round 1's warm-up line, and the break on now.
   const warmUp = started && !over && roundNow === 1;
-  return { stored: stored.length > 0, games, rounds, roster, names, gone, sits, plan, started, over, roundNow, anyResult, check, shorter, start: real.start, end: real.start + real.minutes, roundStart, courtsNow, plannedRounds, pace, warmUp, breakNow: started && !over && !t.paused_at ? brk.now : null };
+  return { stored: stored.length > 0, games, rounds, roster, names, levels, gone, sits, plan, started, over, roundNow, anyResult, check, shorter, start: real.start, end: real.start + real.minutes, roundStart, courtsNow, plannedRounds, pace, warmUp, breakNow: started && !over && !t.paused_at ? brk.now : null };
 }
 
 /** Zip 89: the latest of these save times, in minutes after midnight of the night (null: none). */
@@ -621,7 +633,8 @@ async function ensureRows(ctx: Ctx, t: TournamentRow, n: Awaited<ReturnType<type
   if (!t.final_date) bad('tournament_changed', 'The date is not finalized.');
   const locked = lockedInIds(n.tickets);
   if (locked.length < 4) bad('few_players', 'Needs at least 4 locked in.');
-  const night = americanoNight(locked, courtsOf(t), realTimes(t).minutes, t.id);
+  // Zip 106: the same fair seats every screen showed (the same sign-up rows' levels).
+  const night = americanoNight(locked, courtsOf(t), realTimes(t).minutes, t.id, levelsOf(n.signups));
   // Guarded on "no Americano row written by anyone else" (this batch's own rows carry its own time), so two saves at once write the night once;
   // the UNIQUE (tournament_id, num) on the table refuses a second copy too, and then the rows already there are used.
   const none = "NOT EXISTS (SELECT 1 FROM tournament_games WHERE tournament_id = ? AND slot_a LIKE '%+%' AND created_at <> ?)";
@@ -895,7 +908,7 @@ async function addBonusRound(ctx: Ctx, group: { id: string; timezone: string }, 
   const key = typeof body.key === 'string' ? body.key : '';
   if (!before.stored || !before.pace.offer || before.pace.offer.key !== key) bad('tournament_changed', 'This just changed. Look again.');
   const played = before.games.map((g) => ({ round: g.round, court: g.court, a: g.a, b: g.b, skipped: g.skipped }));
-  const round = bonusRound(played, before.roster, before.gone, courtsOf(t), t.id);
+  const round = bonusRound(played, before.roster, before.gone, courtsOf(t), t.id, before.levels);
   if (!round || !round.length) bad('few_players', 'Needs at least 4 players still in.');
   const last = Math.max(...before.games.map((g) => g.round));
   const first = Math.max(...before.games.map((g) => g.num)) + 1;
@@ -926,4 +939,23 @@ async function addBonusRound(ctx: Ctx, group: { id: string; timezone: string }, 
 export async function americanoStarted(db: D1Database, tournamentId: string): Promise<boolean> {
   const row = await db.prepare("SELECT 1 AS x FROM tournament_games WHERE tournament_id = ? AND slot_a LIKE '%+%' LIMIT 1").bind(tournamentId).first().catch(() => null);
   return !!row;
+}
+
+/**
+ * Zip 106 (Alex): THE NIGHT NEVER SHUFFLES. Until the night's first save the screens work the rounds out from who is locked in and their levels;
+ * from the first save the rows are the night. Once the night has started (its start time, or Start now) the players' phones show their games,
+ * so a level change then would move a team. A level change calls this first: after the start, on an Americano night with no rows yet, it writes
+ * the night's rows exactly as every screen shows them now (ensureRows, the same guarded first save a score makes), and only then the level is
+ * saved. No new table or column. Before the start nothing is written (the rounds still follow the list, as before). Fewer than 4 locked in:
+ * no games to move (nothing written, the level is saved). Any other failure to write the rows (a database error) refuses the level change
+ * (409 "This just changed. Look again."), so a level is never saved over a night that could then shuffle.
+ */
+export async function freezeAmericanoNight(ctx: Ctx, t: TournamentRow, tz: string): Promise<boolean> {
+  if (t.status !== 'tickets' || !t.final_date || t.format !== 'americano') return false;
+  if (ctx.nowMs < nightStartMs(t, tz)) return false;
+  const night = await readNight(ctx.db, t);
+  if (americanoRows(night.games).length) return false;
+  if (lockedInIds(night.tickets).length < 4) return false;
+  await ensureRows(ctx, t, night, ctx.nowIso);
+  return true;
 }

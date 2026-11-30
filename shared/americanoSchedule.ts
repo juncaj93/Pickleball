@@ -131,12 +131,21 @@ function splitsOf(p: readonly number[]): [number, number][][] {
  * repeats at all; then opponents met again (squared, so the spread stays even).
  */
 function roundCost(t: Tally, pairs: [number, number][]): number {
+  return partnerCost(t, pairs) + oppCost(t, pairs);
+}
+/** The partner part of roundCost (Zip 106: the bonus round ranks splits by it first, so partners repeat as little as possible). */
+function partnerCost(t: Tally, pairs: [number, number][]): number {
   let c = 0;
   for (const [x, y] of pairs) {
     const k = t.partner[x][y];
     if (k > minPartner(t, x) || k > minPartner(t, y)) c += 1_000_000;
     c += 1000 * k * k;
   }
+  return c;
+}
+/** The opponents part of roundCost. */
+function oppCost(t: Tally, pairs: [number, number][]): number {
+  let c = 0;
   for (let g = 0; g < pairs.length; g += 2)
     for (const x of pairs[g])
       for (const y of pairs[g + 1]) {
@@ -562,18 +571,227 @@ export function seatOrder(players: readonly string[], key: string): string[] {
   return list;
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// Zip 106 (🎾106.fair-pairs): FAIR SEATS. The saved pattern already gives every partner mix the size allows; what changes is WHO sits in WHICH
+// seat. With levels, many seatings are tried (seeded from the tournament id, so every read of the same players and levels gives the same one)
+// and the one whose games are closest in strength over the whole night is kept: for every game, the gap between the two teams' combined
+// levels (squared, so one lopsided game counts more than two near ones), plus a penalty each time two of the strongest, or two of the weakest,
+// partner. The rules (sits, partners, opponents, courts, the last lap) belong to the seats, so they hold for any seating.
+// A player with no level counts as the middle (the median) of the rated players. Nobody rated: the seats exactly as before (seatOrder).
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** A player's level in hundredths (shared/tournament.ts LEVELS: 250 = 2.5 ... 360 = 3.6+), by player id. */
+export type Levels = ReadonlyMap<string, number>;
+
+/** The cost of two of the strongest (or the weakest) as partners, in the gap's units (hundredths, squared): about a 0.6 gap. */
+export const SAME_END_PENALTY = 4000;
+/** How many seatings are tried (each one improved by swapping two players while that helps), at most. */
+export const FAIR_TRIES = 12;
+/**
+ * The most two-player swaps looked at in all (the tries stop when it is used up). It keeps the search well inside a request's time on a server
+ * copy that has just started (where code runs slower until it warms up): about 2 to 3 ms there, well under 1 ms once warm.
+ */
+export const FAIR_SWAPS = 600;
+
+/** Each player's level (ids in the order given), the unrated at the median of the rated; null when nobody is rated. */
+export function levelsFor(ids: readonly string[], levels?: Levels | null): number[] | null {
+  if (!levels) return null;
+  const ok = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+  const rated = ids
+    .map((id) => levels.get(id))
+    .filter(ok)
+    .sort((a, b) => a - b);
+  if (!rated.length) return null;
+  const h = rated.length >> 1;
+  const mid = rated.length % 2 ? rated[h] : Math.round((rated[h - 1] + rated[h]) / 2);
+  return ids.map((id) => {
+    const v = levels.get(id);
+    return ok(v) ? v : mid;
+  });
+}
+
+/**
+ * Who counts as "the strongest" and "the weakest" for the partner penalty: everyone at or above the 2nd highest level (at or below the 2nd
+ * lowest), as long as that group is no more than half the players (when half the field shares the top level, partnering two of them is not
+ * "the two strongest together"; the gap still counts). All the same level: nobody.
+ */
+export function endsOf(lv: readonly number[]): { strong: boolean[]; weak: boolean[] } {
+  const n = lv.length;
+  const down = [...lv].sort((a, b) => b - a);
+  const hi = down[1] ?? Infinity;
+  const lo = down[n - 2] ?? -Infinity;
+  const strong = lv.map((v) => v >= hi);
+  const weak = lv.map((v) => v <= lo);
+  const small = (xs: boolean[]) => xs.filter(Boolean).length * 2 <= n;
+  return { strong: small(strong) ? strong : lv.map(() => false), weak: small(weak) ? weak : lv.map(() => false) };
+}
+
+/** The games of a pattern as seat numbers, 4 per game (a1 a2 b1 b2). */
+function seatGames(pattern: readonly SeatRound[]): Int32Array {
+  const out: number[] = [];
+  for (const r of pattern) for (const g of r.games) out.push(g.a[0], g.a[1], g.b[0], g.b[1]);
+  return Int32Array.from(out);
+}
+
+/** What one game costs: the gap between the two teams' levels, squared, and the penalty for each pair of the strongest or the weakest. */
+export function gameCost(a: readonly [number, number], b: readonly [number, number], lv: readonly number[], ends: { strong: boolean[]; weak: boolean[] }): number {
+  const gap = lv[a[0]] + lv[a[1]] - lv[b[0]] - lv[b[1]];
+  let c = gap * gap;
+  for (const [x, y] of [a, b]) {
+    if (ends.strong[x] && ends.strong[y]) c += SAME_END_PENALTY;
+    if (ends.weak[x] && ends.weak[y]) c += SAME_END_PENALTY;
+  }
+  return c;
+}
+
+/** One game's cost (game `k` of `games`) with `who[seat]` the player index into `lv`. */
+function costAt(games: Int32Array, k: number, who: ArrayLike<number>, lv: readonly number[], strong: readonly boolean[], weak: readonly boolean[]): number {
+  const i = 4 * k;
+  const a0 = who[games[i]];
+  const a1 = who[games[i + 1]];
+  const b0 = who[games[i + 2]];
+  const b1 = who[games[i + 3]];
+  const gap = lv[a0] + lv[a1] - lv[b0] - lv[b1];
+  let c = gap * gap;
+  if (strong[a0] && strong[a1]) c += SAME_END_PENALTY;
+  if (strong[b0] && strong[b1]) c += SAME_END_PENALTY;
+  if (weak[a0] && weak[a1]) c += SAME_END_PENALTY;
+  if (weak[b0] && weak[b1]) c += SAME_END_PENALTY;
+  return c;
+}
+
+/** The biggest gap between two teams in any game (hundredths), and the gaps added up: how the report and the tests compare seatings. */
+export function teamGaps(games: readonly { a: readonly [string, string]; b: readonly [string, string] }[], levels: Levels): { max: number; total: number } {
+  let max = 0;
+  let total = 0;
+  for (const g of games) {
+    const lv = levelsFor([...g.a, ...g.b], levels);
+    if (!lv) continue;
+    const gap = Math.abs(lv[0] + lv[1] - lv[2] - lv[3]);
+    max = Math.max(max, gap);
+    total += gap;
+  }
+  return { max, total };
+}
+
+// The answer for the same players, levels, pattern and key is always the same, so it is worked out once per server copy (a screen refreshing
+// every 5 seconds on game day asks again and again until the night's first save writes the rows).
+const fairCache = new Map<string, string[]>();
+const FAIR_CACHE_MAX = 64;
+/** Tests only: forget every remembered seating (so a test sees the search run, not the memory of an earlier call). */
+export const forgetFairSeats = (): void => fairCache.clear();
+
+/**
+ * Zip 106: THE SEATS. `players` the night's ids; `pattern` the rounds the night plays (seat numbers 0..n-1). Nobody rated (no levels, or none
+ * of these players has one): seatOrder, exactly as before. Otherwise the fairest seating found: today's seating is the first try (so a field
+ * where every seating is as fair, such as everyone on the same level, keeps it), then FAIR_TRIES seeded shuffles; each try swaps two players
+ * while that lowers the cost; the lowest cost wins (the earliest try on a tie), among the seatings whose most uneven game is no more uneven
+ * than with today's seats (so the new seats never make the worst game worse). Pure and deterministic.
+ */
+export function fairSeats(players: readonly string[], key: string, pattern: readonly SeatRound[], levels?: Levels | null): string[] {
+  const base = seatOrder(players, key);
+  const lv = levelsFor(base, levels);
+  if (!lv || base.length < 4 || !pattern.length) return base;
+  const games = seatGames(pattern);
+  const memo = `${key}|${base.map((id, i) => `${id}=${lv[i]}`).join(',')}|${Array.from(games).join(' ')}`;
+  const hit = fairCache.get(memo);
+  if (hit) return [...hit];
+  const n = base.length;
+  const { strong, weak } = endsOf(lv);
+  const same = (x: number, y: number) => lv[x] === lv[y] && strong[x] === strong[y] && weak[x] === weak[y];
+  const rnd = seeded(hashOf(`${key}:fair`));
+  const G = games.length / 4;
+  // The games each seat plays in (a swap of two seats changes only those).
+  const inGames: number[][] = Array.from({ length: n }, () => []);
+  for (let k = 0; k < G; k++) for (let q = 0; q < 4; q++) if (!inGames[games[4 * k + q]].includes(k)) inGames[games[4 * k + q]].push(k);
+  const cost = new Float64Array(G);
+  const total = (who: Int32Array) => {
+    let c = 0;
+    for (let k = 0; k < G; k++) c += cost[k] = costAt(games, k, who, lv, strong, weak);
+    return c;
+  };
+  const mark = new Int32Array(G).fill(-1);
+  const touched = new Int32Array(G);
+  const next = new Float64Array(G);
+  let stamp = 0;
+  // The biggest gap of any game (the report's number): a seating is kept only when its worst game is no worse than today's seats' worst game.
+  const worst = (who: Int32Array) => {
+    let m = 0;
+    for (let k = 0; k < G; k++) {
+      const i = 4 * k;
+      m = Math.max(m, Math.abs(lv[who[games[i]]] + lv[who[games[i + 1]]] - lv[who[games[i + 2]]] - lv[who[games[i + 3]]]));
+    }
+    return m;
+  };
+  let best = Int32Array.from(base.keys());
+  let bestCost = total(best);
+  const baseWorst = worst(best);
+  let budget = FAIR_SWAPS;
+  for (let tryNo = 0; tryNo <= FAIR_TRIES && budget > 0; tryNo++) {
+    // `who[seat]` = player index (into base / lv). Try 0 is today's seating; then seeded shuffles.
+    const who = Int32Array.from(base.keys());
+    if (tryNo > 0)
+      for (let i = n - 1; i > 0; i--) {
+        const j = Math.floor(rnd() * (i + 1));
+        [who[i], who[j]] = [who[j], who[i]];
+      }
+    let sum = total(who);
+    for (let pass = 0; pass < 20; pass++) {
+      let better = false;
+      for (let i = 0; i < n; i++)
+        for (let j = i + 1; j < n; j++) {
+          if (same(who[i], who[j])) continue;
+          if (--budget < 0) break;
+          stamp++;
+          let m = 0;
+          for (const k of inGames[i]) if (mark[k] !== stamp) (mark[k] = stamp), (touched[m++] = k);
+          for (const k of inGames[j]) if (mark[k] !== stamp) (mark[k] = stamp), (touched[m++] = k);
+          const wi = who[i];
+          who[i] = who[j];
+          who[j] = wi;
+          let delta = 0;
+          for (let x = 0; x < m; x++) {
+            const k = touched[x];
+            const c = costAt(games, k, who, lv, strong, weak);
+            next[x] = c;
+            delta += c - cost[k];
+          }
+          if (delta < 0) {
+            for (let x = 0; x < m; x++) cost[touched[x]] = next[x];
+            sum += delta;
+            better = true;
+          } else {
+            who[j] = who[i];
+            who[i] = wi;
+          }
+        }
+      if (!better) break;
+    }
+    if (sum < bestCost && worst(who) <= baseWorst) {
+      bestCost = sum;
+      best = who;
+    }
+  }
+  const seats = Array.from(best, (p) => base[p]);
+  if (fairCache.size >= FAIR_CACHE_MAX) fairCache.delete(fairCache.keys().next().value!);
+  fairCache.set(memo, seats);
+  return [...seats];
+}
+
 /**
  * THE FUNCTION (players, courts, minutes): the Americano night. `key` (the tournament id) decides who gets which seat. Players are the ids of the
  * players locked in; 6 to 16 (fewer than 4 makes no game; more than 16 is held to the cap's plan). Every game of the night in play order.
+ * Zip 106: `levels` (each player's level, the one the organizer's level list shows) makes the partners fair (fairSeats); without it, or with
+ * nobody rated, the seats are exactly as before.
  */
-export function americanoNight(players: readonly string[], courts: number, minutes: number, key: string): AmericanoNight {
-  const seats = seatOrder(players, key);
-  const n = seats.length;
+export function americanoNight(players: readonly string[], courts: number, minutes: number, key: string, levels?: Levels | null): AmericanoNight {
+  const n = new Set(players).size;
   const plan = americanoPlan(Math.max(n, 4), courts >= 2 ? 2 : 1, minutes);
   if (n < 4) return { plan, games: [], sits: new Map(), rounds: 0 };
   const onCourt = onCourtFor(n, courts);
   // Zip 92: everyone plays in the night's last lap (fairEnd: only the order of the rounds may change).
   const pattern = fairEnd(n, onCourt, seatRounds(n, onCourt, plan.rounds));
+  const seats = fairSeats(players, key, pattern, levels);
   const games: AmericanoGame[] = [];
   const sits = new Map<number, string[]>();
   pattern.forEach((r, i) => {
@@ -708,7 +926,11 @@ export function bonusRound(
   gone: ReadonlySet<string>,
   courts: number,
   key: string,
+  levels?: Levels | null,
 ): { court: 1 | 2; a: [string, string]; b: [string, string] }[] | null {
+  // Zip 106: with levels, the fair bonus round (fairBonusRound); nobody rated, or everyone still in on the same level: exactly as before.
+  const lvIn = levelsFor([...new Set(players)].filter((id) => !gone.has(id)), levels);
+  if (lvIn && new Set(lvIn).size > 1) return fairBonusRound(played, players, gone, courts, key, levels!);
   const rounds = Math.max(0, ...played.map((g) => g.round));
   const seats = seatOrder(players, key);
   const n = seats.length;
@@ -760,6 +982,185 @@ export function bonusRound(
     .slice(0, m - onCourt)
     .map((x) => x.s);
   const round = nextRound(t, onCourt, rnd, 2, sit);
+  return round.games
+    .map((g) => ({ court: g.court, a: [still[g.a[0]], still[g.a[1]]] as [string, string], b: [still[g.b[0]], still[g.b[1]]] as [string, string] }))
+    .sort((x, y) => x.court - y.court);
+}
+
+/** Zip 106: the counts of a night as played, over the players still in (`still`; index = seat): the tally and each one's sits in a row now. */
+function playedTally(played: readonly PlayedGame[], still: readonly string[], rounds: number): { t: Tally; run: number[]; index: Map<string, number> } {
+  const m = still.length;
+  const index = new Map(still.map((id, i) => [id, i]));
+  const t = emptyTally(m);
+  const run = new Array<number>(m).fill(0);
+  for (let r = 1; r <= rounds; r++) {
+    const list = played.filter((g) => g.round === r && !g.skipped);
+    const on = new Set<number>();
+    for (const g of list) {
+      const a = g.a.map((id) => index.get(id));
+      const b = g.b.map((id) => index.get(id));
+      for (const x of [...a, ...b]) if (x !== undefined) on.add(x);
+      if (a.some((x) => x === undefined) || b.some((x) => x === undefined)) continue;
+      addRound(t, { games: [{ court: (g.court === 2 ? 2 : 1) as 1 | 2, a: a as [number, number], b: b as [number, number] }], sit: [] });
+    }
+    for (let x = 0; x < m; x++) {
+      if (on.has(x)) run[x] = 0;
+      else {
+        t.sits[x]++;
+        run[x]++;
+      }
+    }
+  }
+  return { t, run, index };
+}
+
+/**
+ * Zip 106: which player sat in which seat of `head` (the saved pattern's first rounds), read back from the games as stored: whatever seating the
+ * night was made with (before Zip 106, fair seats, any levels then), so a level changed since never matters. Each stored round must hold the
+ * pattern round's games (the courts may have rolled, the sides and pair orders may differ). Null when the night is not the pattern in its own
+ * order (Zip 92's fairEnd swapped rounds, someone left, or rows from another schedule). Seats nobody played in so far take the players who did
+ * not play, in order.
+ */
+export function seatsOfNight(head: readonly SeatRound[], played: readonly PlayedGame[], ids: readonly string[]): string[] | null {
+  const n = ids.length;
+  if (!head.length) return null;
+  const known = new Set(ids);
+  const stored = head.map((_, i) => played.filter((g) => g.round === i + 1 && !g.skipped));
+  if (stored.some((list, i) => list.length !== head[i].games.length)) return null;
+  if (stored.some((list) => list.some((g) => ![...g.a, ...g.b].every((id) => known.has(id))))) return null;
+  const idOf: (string | undefined)[] = new Array(n).fill(undefined);
+  const seatOf = new Map<string, number>();
+  const bound: number[] = [];
+  const bind = (seat: number, id: string): boolean => {
+    const was = idOf[seat];
+    if (was !== undefined) return was === id;
+    if (seatOf.has(id)) return false;
+    idOf[seat] = id;
+    seatOf.set(id, seat);
+    bound.push(seat);
+    return true;
+  };
+  const undo = (to: number) => {
+    while (bound.length > to) {
+      const seat = bound.pop()!;
+      seatOf.delete(idOf[seat]!);
+      idOf[seat] = undefined;
+    }
+  };
+  // Every pattern game in order, each with the stored games of its round it may be.
+  const tasks: { g: SeatGame; r: number; k: number }[] = [];
+  head.forEach((round, r) => round.games.forEach((g, k) => tasks.push({ g, r, k })));
+  const used = head.map(() => new Set<number>());
+  let steps = 0;
+  const pairWays = (seats: readonly [number, number], pair: readonly [string, string]): [number, string][][] => [
+    [
+      [seats[0], pair[0]],
+      [seats[1], pair[1]],
+    ],
+    [
+      [seats[0], pair[1]],
+      [seats[1], pair[0]],
+    ],
+  ];
+  const go = (i: number): boolean => {
+    if (i === tasks.length) return true;
+    if (++steps > 20000) return false;
+    const { g, r } = tasks[i];
+    for (let j = 0; j < stored[r].length; j++) {
+      if (used[r].has(j)) continue;
+      const s = stored[r][j];
+      for (const [x, y] of [
+        [s.a, s.b],
+        [s.b, s.a],
+      ] as const)
+        for (const one of pairWays(g.a, x as [string, string]))
+          for (const two of pairWays(g.b, y as [string, string])) {
+            const mark = bound.length;
+            if ([...one, ...two].every(([seat, id]) => bind(seat, id))) {
+              used[r].add(j);
+              if (go(i + 1)) return true;
+              used[r].delete(j);
+            }
+            undo(mark);
+          }
+    }
+    return false;
+  };
+  if (!go(0)) return null;
+  const rest = ids.filter((id) => !seatOf.has(id));
+  let k = 0;
+  return idOf.map((id) => id ?? rest[k++]);
+}
+
+/**
+ * Zip 106: one round of the night, fair: among every split of the players on court, the fewest partner repeats first (roundCost's partner part,
+ * so never more repeats than the round the rules alone would pick), then the closest teams (gameCost), then the opponents and courts as before.
+ */
+function fairRound(t: Tally, onCourt: number, sit: readonly number[], lv: readonly number[], rnd: () => number): SeatRound {
+  void onCourt;
+  const sitting = new Set(sit);
+  const playing = [...Array(t.n).keys()].filter((s) => !sitting.has(s));
+  const ends = endsOf(lv);
+  let best: SeatGame[] | null = null;
+  let bp = Infinity;
+  let bl = Infinity;
+  let br = Infinity;
+  for (const split of splitsOf(playing)) {
+    const games: Duo[] = [];
+    for (let g = 0; g < split.length; g += 2) games.push([split[g], split[g + 1]]);
+    const placed = placeCourts(t, games);
+    const p = partnerCost(t, split);
+    let l = 0;
+    for (const [a, b] of games) l += gameCost(a, b, lv, ends);
+    const r = oppCost(t, split) + 2 * placed.cost + rnd();
+    if (p < bp || (p === bp && (l < bl || (l === bl && r < br)))) {
+      bp = p;
+      bl = l;
+      br = r;
+      best = placed.games;
+    }
+  }
+  const round: SeatRound = { games: best!, sit: [...sit].sort((a, b) => a - b) };
+  addRound(t, round);
+  return round;
+}
+
+/**
+ * Zip 106: THE BONUS ROUND with levels. Who sits is decided exactly as before: the saved pattern's next round when the night is the pattern
+ * (its seats read back from the stored games, seatsOfNight), else the least-sat players (never one who already sat the limit in a row while
+ * another least-sat player can sit). Then the partners: fairRound (fewest repeats first, then the closest teams).
+ */
+function fairBonusRound(
+  played: readonly PlayedGame[],
+  players: readonly string[],
+  gone: ReadonlySet<string>,
+  courts: number,
+  key: string,
+  levels: Levels,
+): { court: 1 | 2; a: [string, string]; b: [string, string] }[] | null {
+  const rounds = Math.max(0, ...played.map((g) => g.round));
+  const still = seatOrder(players, key).filter((id) => !gone.has(id));
+  const m = still.length;
+  if (m < 4) return null;
+  const onCourt = onCourtFor(m, courts);
+  let sitIds: string[] | null = null;
+  if (!gone.size) {
+    const pattern = seatRounds(m, onCourt, rounds + 1);
+    const seats = pattern[rounds] ? seatsOfNight(pattern.slice(0, rounds), played, still) : null;
+    if (seats) sitIds = pattern[rounds].sit.map((s) => seats[s]);
+  }
+  const { t, run, index } = playedTally(played, still, rounds);
+  const rnd = seeded(hashOf(`${key}:bonus:${rounds + 1}`));
+  const limit = sitLimit(m, onCourt);
+  const sit = sitIds
+    ? sitIds.map((id) => index.get(id)!)
+    : [...Array(m).keys()]
+        .map((s) => ({ s, k: t.sits[s], must: run[s] >= limit ? 1 : 0, r: rnd() }))
+        .sort((a, b) => a.k - b.k || a.must - b.must || a.r - b.r)
+        .slice(0, m - onCourt)
+        .map((x) => x.s);
+  const lv = levelsFor(still, levels)!;
+  const round = fairRound(t, onCourt, sit, lv, rnd);
   return round.games
     .map((g) => ({ court: g.court, a: [still[g.a[0]], still[g.a[1]]] as [string, string], b: [still[g.b[0]], still[g.b[1]]] as [string, string] }))
     .sort((x, y) => x.court - y.court);

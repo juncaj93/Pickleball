@@ -60,6 +60,16 @@ const STAGES = [
     stage: 'zip107_weeks',
     label: '107: LATER over 3 weeks (View as Vic)',
     line: 'The Cold Open moves to the Monday of the week after next (its slim row is the first LATER row). Vic is in a game that week, the next and the one after; the middle week’s other game is canceled. View as Vic: a thin line (no words) between weeks inside LATER, none in THIS WEEK or NEXT WEEK, none above the first LATER row or below the last. Try My games, light and dark, Christmas on and off.',
+  // Zip 106 (🎾106.fair-pairs): fair Americano partners from the levels, and a night that never shuffles once it has started.
+  {
+    stage: 'zip106_before',
+    label: '106: fair partners, before the night',
+    line: 'Americano in two days, 10 paid, levels mixed (Parker 3.6+, Christopher V. and Rowan 3.5, Sage 3.4, Wren and Vic 3.2, Alex and Zoe 3.0, Quinn 2.7, Reese 2.5). Players > Levels: the levels. All rounds: strong partners weak, and the two teams in each game are close.',
+  },
+  {
+    stage: 'zip106_started',
+    label: '106: started, no score yet',
+    line: 'Tonight, Round 1 just went on the courts, no score yet. Open All rounds, then change a level in Players > Levels (the pencil). All rounds stays exactly the same: the night is saved first, then the level.',
   },
   // Zip 97 (🎾97.real pace): regular games planned at 17 minutes (20 again since Zip 105), the extra round robin round until the playoffs, 6 players play Americano.
   {
