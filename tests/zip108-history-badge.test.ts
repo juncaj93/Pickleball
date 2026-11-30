@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DAY, firstSession, HOUR, playerPhone, setupGroup, TestApp } from './harness';
-import { doneByOthers } from '../shared/activity';
+import { cleanActivity, doneByOthers } from '../shared/activity';
+import type { ActivityEntry } from '../shared/api';
 import { cleanSeen, HISTORY_BADGE_CAP, HISTORY_BADGE_SCAN, historyBadgeSpoken, historyBadgeText } from '../shared/historyBadge';
 import { handleApi } from '../server/app';
 import { createNodeD1 } from '../dev/nodeD1';
@@ -120,16 +121,47 @@ describe('zip 108: the count on the server', () => {
     addRow(ctx, t - 1000, 'Blair', { player: 'Blair' });
     addRow(ctx, t, 'Blair', { player: 'Blair' });
     expect((await dash(ctx, iso(t))).historyNew).toBe(0);
-    for (let i = 1; i <= 9; i++) addRow(ctx, t + i * 1000, 'Casey', { player: 'Casey' });
+    // Each tap a different game seat (identical taps a minute apart count once; see the double-tap test).
+    for (let i = 1; i <= 9; i++) addRow(ctx, t + i * 1000, 'Casey', { player: 'Casey', seat: i });
     expect((await dash(ctx, iso(t))).historyNew).toBe(9);
-    addRow(ctx, t + 10_000, 'Casey', { player: 'Casey' });
+    addRow(ctx, t + 10_000, 'Casey', { player: 'Casey', seat: 10 });
     expect((await dash(ctx, iso(t))).historyNew).toBe(10);
-    for (let i = 11; i <= 30; i++) addRow(ctx, t + i * 1000, 'Casey', { player: 'Casey' });
+    for (let i = 11; i <= 30; i++) addRow(ctx, t + i * 1000, 'Casey', { player: 'Casey', seat: i });
     expect((await dash(ctx, iso(t))).historyNew).toBe(HISTORY_BADGE_CAP);
     // A later last-seen time: only what came after it.
     expect((await dash(ctx, iso(t + 27_500))).historyNew).toBe(3);
     // Nothing yet after a time in the future (a phone's clock ahead).
     expect((await dash(ctx, iso(t + DAY))).historyNew).toBe(0);
+  });
+
+  it('a double tap counts once, as History shows it; the badge is never higher than History’s green rows', async () => {
+    // [actor, action, details, seconds after the start]: each group is its own case, an hour apart from the next.
+    type Row = [string, string, unknown, number];
+    const cases: { rows: Row[]; same: boolean }[] = [
+      { rows: [['Blair', 'player_join', { player: 'Blair' }, 0], ['Blair', 'player_join', { player: 'Blair' }, 10]], same: true }, // 1
+      { rows: [['Blair', 'player_join', { player: 'Blair' }, 0], ['Blair', 'player_join', { player: 'Blair' }, 60]], same: true }, // 1, a minute exactly
+      { rows: [['Blair', 'player_join', { player: 'Blair' }, 0], ['Blair', 'player_join', { player: 'Blair' }, 61]], same: true }, // 2
+      { rows: [['Blair', 'player_join', { player: 'Blair' }, 5], ['Blair', 'player_join', { player: 'Blair' }, 5]], same: true }, // 1, same moment
+      { rows: [['Blair', 'player_join', { player: 'Blair' }, 0], ['Blair', 'player_withdraw', { player: 'Blair' }, 10]], same: true }, // 2
+      { rows: [['Blair', 'player_join', { player: 'Blair' }, 0], ['Casey', 'player_join', { player: 'Blair' }, 10]], same: true }, // 2
+      { rows: [['Blair', 'player_join', { player: 'Blair', n: 1 }, 0], ['Blair', 'player_join', { player: 'Blair', n: 2 }, 10]], same: true }, // 2
+      { rows: [['organizer', 'roster_confirm', { player: 'Blair' }, 0], ['organizer', 'roster_confirm', { player: 'Blair' }, 10]], same: true }, // 0
+      // A chain 40 seconds apart: History keeps the first and third (2); the badge counts 1. Lower, never higher.
+      { rows: [['Blair', 'player_join', { player: 'Blair' }, 0], ['Blair', 'player_join', { player: 'Blair' }, 40], ['Blair', 'player_join', { player: 'Blair' }, 80]], same: false },
+    ];
+    for (const c of cases) {
+      const ctx = await setupGroup();
+      const t = ctx.app.now + HOUR;
+      for (const [actor, action, details, sec] of c.rows) addRow(ctx, t + 1000 + sec * 1000, actor, details, action);
+      const sql = (await dash(ctx, iso(t))).historyNew;
+      const entries: ActivityEntry[] = raw(ctx)
+        .prepare('SELECT * FROM admin_audit_log WHERE created_at > ? ORDER BY created_at DESC')
+        .all(iso(t))
+        .map((r: any) => ({ id: r.id, actorLabel: r.actor_label, action: r.action, details: JSON.parse(r.details_json), createdAt: r.created_at, sessionStartsAt: null }));
+      const green = cleanActivity(entries).filter((e) => doneByOthers(e)).length;
+      if (c.same) expect(sql, JSON.stringify(c.rows)).toBe(green);
+      else expect(sql, JSON.stringify(c.rows)).toBeLessThan(green);
+    }
   });
 
   it('cheap: it looks at the newest 200 entries since last seen at most (an organizer’s busy evening still leaves the newest player taps counted)', async () => {

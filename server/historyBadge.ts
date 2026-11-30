@@ -12,15 +12,27 @@ export function seenParam(ctx: Ctx): string | null {
  * ONE read: the Activity entries newer than `seen` that the organizer did not make, counted up to HISTORY_BADGE_CAP. The rule is
  * shared/activity.ts doneByOthers, word for word: not "organizer", not "organizer as <name>", and not an entry marked {"organizer": true}
  * (the organizer's own I'm in / Out, logged under their real name). GLOB, unlike LIKE, matches capitals exactly, as the regex does.
+ * A double tap counts once, as History shows it (shared/activity.ts cleanActivity): an entry with a twin up to a minute NEWER (same hands,
+ * action, game and details) is skipped, so only the newest of the pair counts. This can skip a little more than History does (a chain of
+ * three taps 40 seconds apart counts 1 here, 2 in History) and never less, so the badge never reads higher than the green rows. History's
+ * other hidden kind, a move that changed nothing, is always the organizer's own (roster_*) and so never counted anyway.
  * Cheap: it walks idx_audit_group_time (group_id, created_at) from the newest entry back to `seen`, at most HISTORY_BADGE_SCAN rows.
  */
 export const historyNewRead = (groupId: string, seen: string): ReadSpec => ({
   sql: `SELECT COUNT(*) AS n FROM (
           SELECT 1 FROM (
-            SELECT actor_label, details_json FROM admin_audit_log WHERE group_id = ? AND created_at > ? ORDER BY created_at DESC LIMIT ${HISTORY_BADGE_SCAN}
-          )
-          WHERE actor_label <> 'organizer' AND actor_label NOT GLOB 'organizer as ?*'
-            AND (CASE WHEN json_valid(details_json) THEN json_type(details_json, '$.organizer') END) IS NOT 'true'
+            SELECT id, group_id, session_id, actor_label, action, details_json, created_at FROM admin_audit_log
+            WHERE group_id = ? AND created_at > ? ORDER BY created_at DESC LIMIT ${HISTORY_BADGE_SCAN}
+          ) a
+          WHERE a.actor_label <> 'organizer' AND a.actor_label NOT GLOB 'organizer as ?*'
+            AND (CASE WHEN json_valid(a.details_json) THEN json_type(a.details_json, '$.organizer') END) IS NOT 'true'
+            AND NOT EXISTS (
+              SELECT 1 FROM admin_audit_log b
+              WHERE b.group_id = a.group_id
+                AND b.created_at >= a.created_at AND b.created_at <= strftime('%Y-%m-%dT%H:%M:%fZ', a.created_at, '+60 seconds')
+                AND (b.created_at > a.created_at OR b.id > a.id)
+                AND b.actor_label = a.actor_label AND b.action = a.action AND b.session_id IS a.session_id AND b.details_json = a.details_json
+            )
           LIMIT ${HISTORY_BADGE_CAP}
         )`,
   values: [groupId, seen],
