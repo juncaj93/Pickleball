@@ -1000,7 +1000,8 @@ export function playerDayView(
         add('final', 'If you win your semifinal', fin);
       } else if (inSemi && finOpen) add('final', 'If you win your semifinal', fin);
     } else {
-      if (fin && finOpen && stillIn()) add('final', slotWords('final', null), fin);
+      // (Zip 112 review: not when this team is already in the Final, e.g. 1st while a tie decides 2nd.)
+      if (fin && finOpen && !sideOf(fin) && stillIn()) add('final', slotWords('final', null), fin);
       // Zip 112 (Alex): 2 courts have a 3rd place game: "3rd place · If you finish 3rd or 4th" while 3rd or 4th can still happen.
       const third = playoff.find((g) => g.stage === 'third');
       const thirdOpen = !!third && (!f.resolved.get(third.num)?.a || !f.resolved.get(third.num)?.b);

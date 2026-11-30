@@ -89,7 +89,8 @@ export function Court({ n, set }: { n: number | null; set: boolean }) {
 /** The words of one game row (mock 16): "vs Third Shot Gang" and the players. */
 function rowWords(g: PlayerDayGame): { title: string; sub: string } {
   if (g.skipped) return { title: g.opponent ? `vs ${g.opponent.name}` : g.label, sub: 'Not played' };
-  if (!g.opponent) return { title: g.pending ?? 'Not decided yet', sub: '' };
+  // (1 court and 3 teams only: round robin and pools nights draw a playoff not decided yet in the dotted block, dayRows.)
+  if (!g.opponent) return { title: g.pending ?? 'Not decided yet', sub: g.stage === 'final' ? 'Against the other finalist' : g.stage === 'semi' ? 'Against the other group' : '' };
   // Zip 74: a shorter game says so with the "Play to 9" pill beside the name (PlayToPill), not in this line.
   return { title: `vs ${g.opponent.name}`, sub: g.opponent.players.join(' + ') };
 }
@@ -101,14 +102,15 @@ export type DayRow = { kind: 'game'; g: PlayerDayGame } | { kind: 'break'; b: Pl
  * Zip 112 (Alex): the rows in order: the pool games and the Break rows by round, then the playoff games, then (one block under a dotted line)
  * the playoff games still waiting for the standings ("Final · If you finish in the top 2", "3rd place · If you finish 3rd or 4th").
  */
-export function dayRows(day: Pick<PlayerDayView, 'games' | 'breaks'>): DayRow[] {
+export function dayRows(day: Pick<PlayerDayView, 'games' | 'breaks' | 'roundRows' | 'pools'>): DayRow[] {
   const pool: { round: number; row: DayRow }[] = [
     ...day.games.filter((g) => g.stage === 'pool').map((g) => ({ round: g.round, row: { kind: 'game' as const, g } })),
     ...(day.breaks ?? []).map((b) => ({ round: b.round, row: { kind: 'break' as const, b } })),
   ];
   pool.sort((a, b) => a.round - b.round);
   const rest = day.games.filter((g) => g.stage !== 'pool');
-  const waiting = rest.filter((g) => !g.opponent && !g.skipped);
+  // The block on round robin nights on 2 courts and pools nights (semifinals); 1 court and 3 teams keep their plain rows.
+  const waiting = day.roundRows || day.pools ? rest.filter((g) => !g.opponent && !g.skipped) : [];
   return [
     ...pool.map((x) => x.row),
     ...rest.filter((g) => !waiting.includes(g)).map((g) => ({ kind: 'game' as const, g })),
@@ -647,7 +649,7 @@ function withHeld(day: PlayerDayView, held: HeldScore | null): PlayerDayView {
   const heldGame = day.games.find((g) => g.num === held.num);
   for (const b of breaks) if (heldGame?.stage === 'pool' && b.round < heldGame.round) b.state = 'done';
   let first = true;
-  for (const row of dayRows({ games, breaks })) {
+  for (const row of dayRows({ games, breaks, roundRows: day.roundRows, pools: day.pools })) {
     for (const x of row.kind === 'game' ? [row.g] : row.kind === 'break' ? [row.b] : row.list) {
       if (x.state === 'done') continue;
       x.state = first ? 'next' : 'later';
@@ -882,7 +884,7 @@ function UpNext({
       ) : (
         <>
           <h3 className="tc-gd-next-title">{g.pending}</h3>
-          <p className="tc-gd-next-sub">Waiting for the other games</p>
+          <p className="tc-gd-next-sub">{g.stage === 'final' && !day.roundRows && !day.pools ? 'Against the other finalist' : 'Waiting for the other games'}</p>
         </>
       )}
     </section>

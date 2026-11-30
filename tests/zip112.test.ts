@@ -251,6 +251,24 @@ describe('zip 112: the Final and 3rd place once the standings decide them', () =
   });
 });
 
+describe('zip 112 review: a tie for the Final', () => {
+  it('1st place while three teams are tied for 2nd: one Final row (its own), no second "If you finish in the top 2" line', () => {
+    const n = night(5);
+    // Seat 1 beats everyone; 2 beats 3, 3 beats 4, 4 beats 2 (a circle, every game 11 to 7); all three beat 5.
+    const beats = (x: number, y: number) => (x === 1 ? true : y === 1 ? false : x === 5 ? false : y === 5 ? true : (x === 2 && y === 3) || (x === 3 && y === 4) || (x === 4 && y === 2));
+    for (const g of n.games.filter((x) => x.stage === 'pool')) {
+      const a = Number(g.slot_a.slice(1));
+      const b = Number(g.slot_b.slice(1));
+      score(n, g.num, g.round * 20 + g.court, beats(a, b) ? 'a' : 'b');
+    }
+    const d = view(n, nameOfSeat(1), START_MS + 105 * MIN);
+    const finals = d.games.filter((g) => g.stage === 'final');
+    expect(finals).toHaveLength(1);
+    expect(new Set(d.games.map((g) => `${g.stage}-${g.num}`)).size).toBe(d.games.length);
+    expect(current(d).length).toBeLessThanOrEqual(1);
+  });
+});
+
 describe('zip 112: other nights keep what they had', () => {
   it('4 teams on 2 courts: round labels, no Break rows, both playoff lines; the header counts rounds', () => {
     const n = night(4, 2, 120);
