@@ -96,26 +96,20 @@
   z-index: 3;
 }
 :root[data-tonight-glow] .schedule .tile-wrap > .tile-check {
-  /* Zip 92 (zip7): -17 (was -14), as with the Game day card (src/gameday.css): the badge clears the end of TOMORROW. */
-  top: -17px;
-  right: -17px;
+  /* Zip 111 (Alex): ONE rule, the 26 px badge centered on the tile's top right corner (-13) on every THIS WEEK tile, with or without a day word.
+     No push for a word any more (Zip 92's -17 and Zip 110's per-tile rule are gone); players see only TODAY / TONIGHT, never TOMORROW. */
+  top: -13px;
+  right: -13px;
 }
 :root[data-tonight-glow] .schedule .tier-next .tile-wrap > .tile-check {
   top: -12px;
   right: -12px;
 }
-/* Zip 110: a THIS WEEK tile with NO day word (a game 2 or more days out) has nothing to clear, so its badge sits centered on the tile's top right
-   corner like NEXT WEEK's (26 px: -13). The -17 above stays only on a tile with TOMORROW / TOM / TONIGHT / TODAY (its class day-tomorrow or
-   day-tonight, set by PlayerTile with the word). Beats the Game day card's -17 (src/gameday.css) too; its size and 3 px ring are kept. */
-:root[data-tonight-glow] .schedule > .sched.tier-this .tile-wrap > .tile:not(.day-tonight):not(.day-tomorrow) + .tile-check {
-  top: -13px;
-  right: -13px;
-}
 :root[data-tonight-glow] .schedule .tier-later .tile-wrap > .tile-check {
   top: -11px;
   right: -11px;
 }
-/* The short word, only where the tile is too narrow for TOMORROW at 9 px (organizer tiles at narrow widths; see below). */
+/* The short word, only where the tile is too narrow for TOMORROW at 9 px (organizer tiles at narrow widths; see below; players never see TOMORROW since Zip 111). */
 :root[data-tonight-glow] .tile .day-tag .dt-short {
   display: none;
 }

@@ -272,10 +272,10 @@
   font-size: max(11px, 0.42rem);
 }
 
-/* The check badge: top-right corner of the tile, never over the TONIGHT strip. */
+/* The check badge: centered on the tile's top right corner (26 px: -13; Zip 111, one rule for every THIS WEEK tile, switches on or off). */
 .schedule .tile-check {
-  top: -10px;
-  right: -10px;
+  top: -13px;
+  right: -13px;
   width: 26px;
   height: 26px;
   background: var(--pc-btn);

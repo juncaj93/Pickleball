@@ -102,6 +102,7 @@ module.exports = {
   'zip104',
   'zip107',
   'zip108',
-  'zip110',
+  // zip110 retired by zip111 (Zip 111: one place for the badge, no TOMORROW on player tiles); run by hand only for history.
+  'zip111',
   ],
 };

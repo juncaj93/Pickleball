@@ -1,4 +1,7 @@
-/* Zip 110 (🎾110.check fix): the green "You're in" check on THIS WEEK cards sits centered on the date tile's top right corner when the tile has
+/* RETIRED by Zip 111 (e2e/zip111.cjs): every badge now sits centered on the corner and player tiles never say TOMORROW, so the checks below
+ * (the -17 push on a day word tile, a TOMORROW card) describe the old look. Not in the suite (e2e/suite.cjs).
+ *
+ * Zip 110 (🎾110.check fix): the green "You're in" check on THIS WEEK cards sits centered on the date tile's top right corner when the tile has
  * no day word, and still clears TODAY / TONIGHT / TOMORROW when it has one.
  *
  *   node e2e/zip110.cjs                 (ZIP110_BEFORE=1: pictures only, no checks, into .data/zip110-before; for main's look)

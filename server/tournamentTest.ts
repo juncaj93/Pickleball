@@ -552,6 +552,8 @@ export async function tournamentTestStage(ctx: Ctx, body: Record<string, unknown
   if (isZip108Stage(body.stage)) return zip108Stage(ctx, group, body.stage);
   // Zip 110: the THIS WEEK cards' check badge (games only; no tournament is wiped).
   if (body.stage === ZIP110_STAGE) return zip110Stage(ctx, group);
+  // Zip 111: the same cards plus a NEXT WEEK and a LATER game he is in (games only; no tournament is wiped).
+  if (body.stage === ZIP111_STAGE) return zip110Stage(ctx, group, true);
   const stage = v.oneOf(body.stage, 'stage', TEST_STAGES);
   // Either format at each stage (left out: Doubles). Americano has its own name and the 2nd place credit.
   const format = body.format === undefined ? 'doubles' : v.oneOf(body.format, 'format', FORMATS);
@@ -1254,8 +1256,14 @@ async function zip108Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdm
  * Parker in too. Fixed ids (00000110-...-00000000000N, the id shape the organizer calls check): a second tap moves the same five games back and puts the same players on them. View as Rowan.
  */
 export const ZIP110_STAGE = 'zip110_this_week';
+/**
+ * Zip 111 (🎾111.check rule): "111: check rule". The same five THIS WEEK games (TODAY, TONIGHT, a tomorrow game that now shows its weekday,
+ * a plain one two days out, one not joined) plus a game NEXT WEEK (its Tuesday, 7:00 PM) and one in LATER (the Tuesday after, 7:00 PM), Rowan
+ * in both. Ids 00000110-...-000000000006 and 7.
+ */
+export const ZIP111_STAGE = 'zip111_check_rule';
 
-async function zip110Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmin>>) {
+async function zip110Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmin>>, more = false) {
   const tz = group.timezone;
   const today = dayParts(todayKey(ctx.nowMs, tz));
   const now = localParts(ctx.nowMs, tz);
@@ -1272,6 +1280,13 @@ async function zip110Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdm
     { id: '00000110-0000-4000-8000-000000000003', what: 'tomorrow', add: 1, start: 19 * 60, joined: true },
     { id: '00000110-0000-4000-8000-000000000004', what: 'plain', add: 2, start: 19 * 60, joined: true },
     { id: '00000110-0000-4000-8000-000000000005', what: 'out', add: outIn, start: outIn === 3 ? 19 * 60 : 9 * 60, joined: false },
+    // Zip 111: next week's Tuesday (daysLeft + 2) and the Tuesday after (daysLeft + 9).
+    ...(more
+      ? [
+          { id: '00000110-0000-4000-8000-000000000006', what: 'next week', add: daysLeft + 2, start: 19 * 60, joined: true },
+          { id: '00000110-0000-4000-8000-000000000007', what: 'later', add: daysLeft + 9, start: 19 * 60, joined: true },
+        ]
+      : []),
   ];
   const { results: players } = await ctx.db.prepare("SELECT id, display_name FROM players WHERE group_id = ? AND display_name IN ('Rowan', 'Parker')").bind(group.id).all<{ id: string; display_name: string }>();
   const idOf = new Map(players.map((p) => [p.display_name, p.id]));
@@ -1319,7 +1334,7 @@ async function zip110Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdm
       if (pid) await tryIt(`${slot.what} ${name}`, () => admin.editRoster(on(slot.id), { playerId: pid, action: 'confirm' }));
     }
   }
-  return { ok: true, stage: ZIP110_STAGE, ids: slots.map((s) => s.id), skipped };
+  return { ok: true, stage: more ? ZIP111_STAGE : ZIP110_STAGE, ids: slots.map((s) => s.id), skipped };
 }
 
 /** Zip 106's stages (ZIP106_STAGES above): Zip 61's Americano night (before, or Round 1 just on the courts), the levels mixed. */

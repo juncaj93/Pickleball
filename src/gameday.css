@@ -95,18 +95,12 @@ html[data-game-day][data-tonight-glow] .schedule > .sched.gd .tile.day-tonight {
 html[data-game-day] .schedule > .sched.tier-this .tile-wrap > .tile-check {
   width: 26px;
   height: 26px;
-  /* Zip 92 (🎾91's audit): -17 (was -13, centered on the corner), so the badge clears the end of TOMORROW (it covered its W by about 4 px). */
-  top: -17px;
-  right: -17px;
+  /* Zip 111 (Alex): centered on the corner again (-13) on every tile; Zip 92's -17 push for TOMORROW is gone (players no longer see that word). */
+  top: -13px;
+  right: -13px;
   box-sizing: border-box;
   border: 3px solid var(--pc-card);
   z-index: 5;
-}
-/* Zip 110: with the Tonight glow switch off there is no day class; the word is the old TONIGHT strip (.tonight-tag). A THIS WEEK tile without
-   it: centered on the corner again (-13, as before Zip 92). A browser without :has keeps -17 (today's look). */
-html[data-game-day]:not([data-tonight-glow]) .schedule > .sched.tier-this .tile-wrap:not(:has(.tonight-tag)) > .tile-check {
-  top: -13px;
-  right: -13px;
 }
 html[data-game-day] .schedule > .sched.tier-this .tile-wrap > .tile-check svg {
   width: 15px;

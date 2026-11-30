@@ -37,7 +37,7 @@ import { AcBalls, AcIcon, type AcIconName, type AcTone, AcX, AlertCard } from '.
 import { extAlerts, inclNote } from '../../shared/extension';
 import '../extended-time.css';
 import { afterGameCard, oweMoreText } from '../../shared/afterGame';
-import { tileDay, type TileDay } from '../../shared/zip7';
+import { playerTileDay, type TileDay } from '../../shared/zip7';
 import { canMove, motionOn, rememberedMotion, rememberMotion, RollText, setMotion, useJustChanged, useLingering, useMotion, usePullToRefresh, useStatusMorph } from '../motion';
 import { courtStatus } from '../../shared/court';
 import { OrganizerLink } from './SiteHome';
@@ -2559,6 +2559,7 @@ export function HolidayPill({ name, venueNote, confirmed }: { name: string; venu
 
 /**
  * TONIGHT_GLOW on: the banner across the top of a date tile. On a tile too narrow for TOMORROW the CSS shows TOM instead (src/zip7.css).
+ * Zip 111: TOMORROW is drawn only on the organizer's tiles (DateTile); player tiles get 'tonight' or nothing (playerTileDay).
  * Zip 103: on game day the word is TONIGHT for a game from 5:00 PM, TODAY before (`today`, shared/time.ts sameDayTag); same band, same glow.
  */
 function DayBanner({ day, today = 'TONIGHT' }: { day: 'tonight' | 'tomorrow'; today?: 'TONIGHT' | 'TODAY' }) {
@@ -3213,8 +3214,9 @@ export function ScheduleRow({
   // Off: false, and every line below draws exactly what it did.
   // Until the game ends, not only until it starts (Court stays up for late arrivals).
   const gameDay = isGameDayCard(g, s, !s.canceled && isTodayWord(playerDay(s.startsAt, tz, nowMs).word));
-  // Zip 7 switches. TONIGHT_GLOW: the tile wears TONIGHT or TOMORROW (Eastern calendar days). PLAYER_CARDS_SIMPLE: no court words or dot.
-  const dayTag: TileDay | undefined = g.tonightGlow === true ? (gameDay ? 'tonight' : tileDay(s.startsAt, tz, nowMs, open && !s.canceled)) : undefined;
+  // Zip 7 switches. TONIGHT_GLOW: the tile wears TONIGHT (or TODAY) on game day (Eastern calendar days); Zip 111: a game tomorrow shows its
+  // weekday, never TOMORROW (playerTileDay). PLAYER_CARDS_SIMPLE: no court words or dot.
+  const dayTag: TileDay | undefined = g.tonightGlow === true ? (gameDay ? 'tonight' : playerTileDay(s.startsAt, tz, nowMs, open && !s.canceled)) : undefined;
   const simple = g.playerCardsSimple === true;
   // Zip 9, CARD_TIME_BUTTONS: the start and the length under the tile, and one joined Calendar | Directions button instead of the icon.
   const cardButtons = g.cardTimeButtons === true;

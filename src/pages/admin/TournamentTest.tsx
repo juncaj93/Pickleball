@@ -19,7 +19,7 @@ const noop = () => undefined;
  * Zip 83 (Alex, Nov 24; SITE_RULES "Tournament test list"): the page shows only the stages of the zip being tested. Every older stage, and the
  * older look tools (Ball look, Pools look), sit behind one small "All tests" link at the bottom. The next zip changes THIS_ZIP to its own.
  */
-const THIS_ZIP: readonly string[] = ['zip110_this_week'];
+const THIS_ZIP: readonly string[] = ['zip111_check_rule'];
 
 /**
  * Zip 88: picture 2's moment as a LOOK (that page only): Court 1 started a Round 4 game early while Court 2 still plays Round 3 at Play to 9.
@@ -40,6 +40,12 @@ const EARLY_LOOK: NightModel = {
 };
 
 const STAGES = [
+  // Zip 111 (🎾111.check rule): one place for the green check on every tile; only today's game has a day word. View as Rowan.
+  {
+    stage: 'zip111_check_rule',
+    label: '111: check rule',
+    line: 'View as Rowan. THIS WEEK: he is in a game TODAY (before 5 PM), TONIGHT, tomorrow (its weekday, no strip) and one two days out; one more game this week he is not in. NEXT WEEK and LATER: one game each, he is in. The green check sits centered on the tile’s top right corner on every card, same spot as the plain one. No check on the game he is not in. Try light and dark, Christmas on and off. Use it Monday to Friday, before 4 PM for the TODAY card.',
+  },
   // Zip 110 (🎾110.check fix): the green check on THIS WEEK cards, with and without the day word. View as Rowan.
   {
     stage: 'zip110_this_week',
