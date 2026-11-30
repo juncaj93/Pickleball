@@ -102,6 +102,12 @@ html[data-game-day] .schedule > .sched.tier-this .tile-wrap > .tile-check {
   border: 3px solid var(--pc-card);
   z-index: 5;
 }
+/* Zip 110: with the Tonight glow switch off there is no day class; the word is the old TONIGHT strip (.tonight-tag). A THIS WEEK tile without
+   it: centered on the corner again (-13, as before Zip 92). A browser without :has keeps -17 (today's look). */
+html[data-game-day]:not([data-tonight-glow]) .schedule > .sched.tier-this .tile-wrap:not(:has(.tonight-tag)) > .tile-check {
+  top: -13px;
+  right: -13px;
+}
 html[data-game-day] .schedule > .sched.tier-this .tile-wrap > .tile-check svg {
   width: 15px;
   height: 15px;

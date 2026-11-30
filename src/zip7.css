@@ -104,6 +104,13 @@
   top: -12px;
   right: -12px;
 }
+/* Zip 110: a THIS WEEK tile with NO day word (a game 2 or more days out) has nothing to clear, so its badge sits centered on the tile's top right
+   corner like NEXT WEEK's (26 px: -13). The -17 above stays only on a tile with TOMORROW / TOM / TONIGHT / TODAY (its class day-tomorrow or
+   day-tonight, set by PlayerTile with the word). Beats the Game day card's -17 (src/gameday.css) too; its size and 3 px ring are kept. */
+:root[data-tonight-glow] .schedule > .sched.tier-this .tile-wrap > .tile:not(.day-tonight):not(.day-tomorrow) + .tile-check {
+  top: -13px;
+  right: -13px;
+}
 :root[data-tonight-glow] .schedule .tier-later .tile-wrap > .tile-check {
   top: -11px;
   right: -11px;

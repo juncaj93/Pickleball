@@ -19,7 +19,7 @@ const noop = () => undefined;
  * Zip 83 (Alex, Nov 24; SITE_RULES "Tournament test list"): the page shows only the stages of the zip being tested. Every older stage, and the
  * older look tools (Ball look, Pools look), sit behind one small "All tests" link at the bottom. The next zip changes THIS_ZIP to its own.
  */
-const THIS_ZIP: readonly string[] = ['zip108_new', 'zip108_caught_up'];
+const THIS_ZIP: readonly string[] = ['zip110_this_week'];
 
 /**
  * Zip 88: picture 2's moment as a LOOK (that page only): Court 1 started a Round 4 game early while Court 2 still plays Round 3 at Play to 9.
@@ -40,6 +40,12 @@ const EARLY_LOOK: NightModel = {
 };
 
 const STAGES = [
+  // Zip 110 (🎾110.check fix): the green check on THIS WEEK cards, with and without the day word. View as Rowan.
+  {
+    stage: 'zip110_this_week',
+    label: '110: this week cards',
+    line: 'View as Rowan. THIS WEEK: he is in a game TODAY (before 5 PM), TONIGHT, TOMORROW and one two days out; one more game this week he is not in. The green check clears the word on the first three and sits centered on the tile’s corner on the plain one, like NEXT WEEK. No check on the game he is not in. Try light and dark, Christmas on and off.',
+  },
   // Zip 108 (🎾108.badges): the green number on the History tab. Each saves THIS phone's History last-seen time (server/tournamentTest.ts).
   {
     stage: 'zip108_new',

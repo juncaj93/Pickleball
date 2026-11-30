@@ -550,6 +550,8 @@ export async function tournamentTestStage(ctx: Ctx, body: Record<string, unknown
   if (body.stage === 'zip92_twelve') return { ...((await tournamentTestStage(ctx, { ...body, stage: 'style_odd' })) as Record<string, unknown>), stage: 'zip92_twelve' };
   // Zip 108: the History badge's stages touch only the activity log (no tournament is wiped).
   if (isZip108Stage(body.stage)) return zip108Stage(ctx, group, body.stage);
+  // Zip 110: the THIS WEEK cards' check badge (games only; no tournament is wiped).
+  if (body.stage === ZIP110_STAGE) return zip110Stage(ctx, group);
   const stage = v.oneOf(body.stage, 'stage', TEST_STAGES);
   // Either format at each stage (left out: Doubles). Americano has its own name and the 2nd place credit.
   const format = body.format === undefined ? 'doubles' : v.oneOf(body.format, 'format', FORMATS);
@@ -1243,6 +1245,77 @@ async function zip108Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdm
     ),
   ]);
   return { ok: true, stage, seen: stage === 'zip108_new' ? at(5) : ctx.nowIso };
+}
+
+/**
+ * Zip 110 (🎾110.check fix), on the fake database only: "110: this week cards". Rowan is in four THIS WEEK games: today before 5 PM (TODAY),
+ * today 7:30 PM (TONIGHT), tomorrow 7:00 PM (TOMORROW) and two days out 7:00 PM (no word: the badge sits centered on the tile's corner);
+ * a fifth game later this week (or two days out at 9:00 AM near the end of a week) he is not in (no badge). Each game is booked, 2 hours,
+ * Parker in too. Fixed ids (00000110-...-00000000000N, the id shape the organizer calls check): a second tap moves the same five games back and puts the same players on them. View as Rowan.
+ */
+export const ZIP110_STAGE = 'zip110_this_week';
+
+async function zip110Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmin>>) {
+  const tz = group.timezone;
+  const today = dayParts(todayKey(ctx.nowMs, tz));
+  const now = localParts(ctx.nowMs, tz);
+  const nowMin = now.hour * 60 + now.minute;
+  // TODAY: the next half hour at least 30 minutes away, from 9:00 AM, never past 4:30 PM (after about 4 PM it may already have started).
+  const todayStart = Math.min(Math.max(9 * 60, Math.ceil((nowMin + 30) / 30) * 30), 16 * 60 + 30);
+  // The not-joined game stays inside THIS WEEK (weeks start on Sunday): three days out when that is still this week, else two days out at 9 AM.
+  const outIn = today.weekday + 3 <= 6 ? 3 : 2;
+  const slots: { id: string; what: string; add: number; start: number; joined: boolean }[] = [
+    { id: '00000110-0000-4000-8000-000000000001', what: 'today', add: 0, start: todayStart, joined: true },
+    { id: '00000110-0000-4000-8000-000000000002', what: 'tonight', add: 0, start: 19 * 60 + 30, joined: true },
+    { id: '00000110-0000-4000-8000-000000000003', what: 'tomorrow', add: 1, start: 19 * 60, joined: true },
+    { id: '00000110-0000-4000-8000-000000000004', what: 'plain', add: 2, start: 19 * 60, joined: true },
+    { id: '00000110-0000-4000-8000-000000000005', what: 'out', add: outIn, start: outIn === 3 ? 19 * 60 : 9 * 60, joined: false },
+  ];
+  const { results: players } = await ctx.db.prepare("SELECT id, display_name FROM players WHERE group_id = ? AND display_name IN ('Rowan', 'Parker')").bind(group.id).all<{ id: string; display_name: string }>();
+  const idOf = new Map(players.map((p) => [p.display_name, p.id]));
+  const admin = await import('./admin');
+  const on = (sid: string) => ({ ...ctx, params: { id: sid } }) as Ctx;
+  const skipped: string[] = [];
+  const tryIt = async (what: string, fn: () => Promise<unknown>) => {
+    try {
+      await fn();
+    } catch (e) {
+      // Skipped (the stage still loads); the answer says which, so a test can see it.
+      skipped.push(`${what}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+  for (const slot of slots) {
+    const d = new Date(Date.UTC(today.year, today.month - 1, today.day + slot.add));
+    const y = d.getUTCFullYear();
+    const m = d.getUTCMonth() + 1;
+    const dd = d.getUTCDate();
+    const startsAt = new Date(zonedTimeToUtc(y, m, dd, Math.floor(slot.start / 60), slot.start % 60, tz)).toISOString();
+    const endsAt = new Date(Date.parse(startsAt) + 2 * 3_600_000).toISOString();
+    const deadline = new Date(Date.parse(startsAt) - 12 * 3_600_000).toISOString();
+    const had = await ctx.db.prepare('SELECT id FROM sessions WHERE id = ?').bind(slot.id).first<{ id: string }>();
+    if (had) {
+      await ctx.db.batch([
+        ctx.db.prepare('DELETE FROM session_players WHERE session_id = ?').bind(slot.id),
+        ctx.db
+          .prepare("UPDATE sessions SET starts_at = ?, ends_at = ?, planned_starts_at = ?, cancellation_deadline_at = ?, status = 'planned', canceled_at = NULL, canceled_by = NULL, cancel_reason = NULL, updated_at = ? WHERE id = ?")
+          .bind(startsAt, endsAt, startsAt, deadline, ctx.nowIso, slot.id),
+      ]);
+    } else {
+      await ctx.db
+        .prepare(
+          `INSERT INTO sessions (id, group_id, starts_at, ends_at, planned_starts_at, cancellation_deadline_at, is_extra, note, shown_early, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, 0, NULL, 0, ?, ?)`,
+        )
+        .bind(slot.id, group.id, startsAt, endsAt, startsAt, deadline, ctx.nowIso, ctx.nowIso)
+        .run();
+    }
+    await tryIt(`${slot.what} booked`, () => admin.setCourtStatus(on(slot.id), { status: 'booked' }));
+    for (const name of slot.joined ? ['Parker', 'Rowan'] : ['Parker']) {
+      const pid = idOf.get(name);
+      if (pid) await tryIt(`${slot.what} ${name}`, () => admin.editRoster(on(slot.id), { playerId: pid, action: 'confirm' }));
+    }
+  }
+  return { ok: true, stage: ZIP110_STAGE, ids: slots.map((s) => s.id), skipped };
 }
 
 /** Zip 106's stages (ZIP106_STAGES above): Zip 61's Americano night (before, or Round 1 just on the courts), the levels mixed. */
