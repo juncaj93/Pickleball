@@ -136,7 +136,7 @@ async function main() {
     let early = '';
     if (twice) {
       // A repeat visit: the games answer is slow, and what shows while it is on its way must be today's (the loading skeleton).
-      await page.route(who === 'admin' ? '**/api/admin/dashboard' : '**/api/group', async (r) => (await new Promise((res) => setTimeout(res, 1500)), r.continue()));
+      await page.route(who === 'admin' ? '**/api/admin/dashboard*' : '**/api/group', async (r) => (await new Promise((res) => setTimeout(res, 1500)), r.continue()));
       order.length = 0;
       await page.goto(base + url, { waitUntil: 'commit' });
       await page.waitForTimeout(900);

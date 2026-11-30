@@ -185,7 +185,7 @@ async function main() {
     await post(slow.request, '/api/admin/login', { pin: PIN });
     const p2 = await slow.newPage();
     await p2.addInitScript(() => localStorage.setItem('pb_motion_admin_test', 'on'));
-    await slow.route('**/api/admin/dashboard', async (route) => {
+    await slow.route('**/api/admin/dashboard*', async (route) => {
       await sleep(1500);
       await route.continue();
     });
@@ -205,7 +205,7 @@ async function main() {
     const ctx = await browser.newContext(phone(390, 'light'));
     await post(ctx.request, '/api/admin/login', { pin: PIN });
     const page = await ctx.newPage();
-    await ctx.route('**/api/admin/dashboard', async (route) => {
+    await ctx.route('**/api/admin/dashboard*', async (route) => {
       await sleep(900);
       await route.continue();
     });

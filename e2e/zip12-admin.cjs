@@ -102,7 +102,7 @@ async function main() {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     let hold = 0;
-    await page.route('**/api/admin/dashboard', async (route) => {
+    await page.route('**/api/admin/dashboard*', async (route) => {
       if (hold) await sleep(hold);
       await route.continue();
     });
@@ -213,7 +213,7 @@ async function main() {
     const ctx = await browser.newContext({ ...phone(390, 'light'), storageState: state });
     await ctx.addInitScript(shift, NOW_MS - Date.now() + 4 * 3600_000);
     const page = await ctx.newPage();
-    await page.route('**/api/admin/dashboard', async (r) => (await sleep(2000), r.continue()));
+    await page.route('**/api/admin/dashboard*', async (r) => (await sleep(2000), r.continue()));
     await page.goto(BASE + '/admin', { waitUntil: 'commit' });
     await sleep(900);
     assert((await page.locator('[data-held-admin]').count()) === 0, 'a 4 hour old copy was shown');

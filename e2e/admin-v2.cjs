@@ -706,7 +706,7 @@ async function main() {
     await post(ctx.request, '/api/admin/login', { pin: PIN });
     const page = await ctx.newPage();
     await page.addInitScript(() => localStorage.setItem('pb_motion_admin_test', 'on'));
-    await ctx.route('**/api/admin/dashboard', async (route) => {
+    await ctx.route('**/api/admin/dashboard*', async (route) => {
       await sleep(1500);
       await route.continue();
     });

@@ -126,7 +126,7 @@ async function main() {
     const width = opts.width ?? 390;
     const ctx = await browser.newContext({ ...phoneOpts(width, opts.scheme ?? 'light'), viewport: { width, height: opts.height ?? 900 } });
     await shift(ctx);
-    if (opts.route) await ctx.route('**/api/admin/dashboard', opts.route);
+    if (opts.route) await ctx.route('**/api/admin/dashboard*', opts.route);
     if (!(await post(ctx.request, '/api/admin/login', { pin: PIN })).ok()) throw new Error('login');
     const page = await ctx.newPage();
     const errors = [];

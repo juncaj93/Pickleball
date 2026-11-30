@@ -720,7 +720,7 @@ async function main() {
     await stage('tickets_open');
     const a = await newPage({ organizer: true });
     // The clock cannot pass Dec 17 here, so the organizer's answer says the night has started and is over (what the server sends then).
-    await a.page.route('**/api/admin/dashboard', async (route) => {
+    await a.page.route('**/api/admin/dashboard*', async (route) => {
       const res = await route.fetch();
       const data = await res.json();
       if (data.tournament) Object.assign(data.tournament, { closed: true, over: true });
@@ -756,7 +756,7 @@ async function main() {
     await stage('tickets_open');
     const b = await newPage({ organizer: true });
     // Off for players (the organizer on the private link): the answer stood in for, as the server sends it then.
-    await b.page.route('**/api/admin/dashboard', async (route) => {
+    await b.page.route('**/api/admin/dashboard*', async (route) => {
       const res = await route.fetch();
       const data = await res.json();
       delete data.tournamentsForAll;

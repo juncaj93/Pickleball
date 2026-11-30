@@ -467,7 +467,7 @@ async function main() {
           let problems = await page.evaluate(findClipping, { root: `[data-sc-card="chance"][data-session="${other.id}"]` });
           assert(problems.length === 0, `step 2 card ${scheme} ${width} ${pct}%: ${problems.join(' | ')}`);
           // The same card as it looks when no time fits (the answer is rewritten here, so no game is changed): a game 7 hours long.
-          await page.route('**/api/admin/dashboard', async (route) => {
+          await page.route('**/api/admin/dashboard*', async (route) => {
             const res = await route.fetch();
             const json = await res.json();
             for (const x of json.secondChance?.cards ?? []) if (x.kind === 'chance') x.endsAt = new Date(Date.parse(x.startsAt) + 7 * 3600_000).toISOString();
