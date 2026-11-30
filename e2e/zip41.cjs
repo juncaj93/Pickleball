@@ -194,7 +194,8 @@ async function main() {
       assert(ink !== quiet, `the two outline colors differ: ${ink} ${quiet}`);
       const thisRow = live.filter((t) => t.row === 'this');
       assert(thisRow[0].width === '2px' && thisRow[0].color === ink, `this week 2px ${ink}: ${thisRow[0].width} ${thisRow[0].color}`);
-      assert(thisRow.some((t) => t.day === 'tonight') && thisRow.some((t) => t.day === 'tomorrow'), 'tonight and tomorrow tiles are in THIS WEEK, with the same outline');
+      // Zip 111: player tiles have no tomorrow class (a game tomorrow shows its weekday); only tonight's tile is special.
+      assert(thisRow.some((t) => t.day === 'tonight') && !live.some((t) => t.day === 'tomorrow'), 'the tonight tile is in THIS WEEK, with the same outline; no tomorrow tile');
       const nextRow = live.filter((t) => t.row === 'next');
       assert(nextRow[0].width === '1.5px' && nextRow[0].color === quiet, `next week 1.5px ${quiet}: ${nextRow[0].width} ${nextRow[0].color}`);
       // Extra games: same fill, red weekday, plain month and day.
@@ -259,7 +260,8 @@ async function main() {
         }
         assert(t.layers === 0, 'no status layers');
       });
-      assert(specials >= 5, `tonight and tomorrow tiles present: ${specials}`);
+      // Zip 111: only tonight's tiles are special now (tomorrow's are ordinary tiles).
+      assert(specials >= 3, `tonight tiles present: ${specials}`);
       // Nothing else turns red: the outline of the "~8 PM", not-booked and extra tiles is the row's charcoal.
       assert(x.filter((t) => !t.day && !t.off).every((t) => t.color !== RED_L && t.color !== RED_D), 'no red outline outside tonight and tomorrow');
       assert(await noSideways(page), 'nothing sideways');

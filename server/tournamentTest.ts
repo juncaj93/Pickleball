@@ -1251,7 +1251,7 @@ async function zip108Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdm
 
 /**
  * Zip 110 (🎾110.check fix), on the fake database only: "110: this week cards". Rowan is in four THIS WEEK games: today before 5 PM (TODAY),
- * today 7:30 PM (TONIGHT), tomorrow 7:00 PM (TOMORROW) and two days out 7:00 PM (no word: the badge sits centered on the tile's corner);
+ * today 7:30 PM (TONIGHT), tomorrow 7:00 PM (TOMORROW until Zip 111, its weekday since) and two days out 7:00 PM (no word: the badge sits centered on the tile's corner);
  * a fifth game later this week (or two days out at 9:00 AM near the end of a week) he is not in (no badge). Each game is booked, 2 hours,
  * Parker in too. Fixed ids (00000110-...-00000000000N, the id shape the organizer calls check): a second tap moves the same five games back and puts the same players on them. View as Rowan.
  */

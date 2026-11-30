@@ -2620,7 +2620,7 @@ const CHECK = (
 function PlayerTile({ iso, tz, mine, tonight, ts = '', day }: { iso: string; tz: string; mine: boolean; tonight: boolean; ts?: string; day?: TileDay }) {
   const p = localParts(Date.parse(iso), tz);
   const month = formatMonthDay(iso, tz).split(' ')[0].toUpperCase();
-  // TONIGHT_GLOW on: `day` is given (tonight, tomorrow or null) and decides the tag; off, `day` is undefined and the old blue TONIGHT strip is drawn.
+  // TONIGHT_GLOW on: `day` is given (tonight or null; Zip 111: never tomorrow on player tiles) and decides the tag; off, `day` is undefined and the old blue TONIGHT strip is drawn.
   const tag =
     day !== undefined ? (
       day ? (

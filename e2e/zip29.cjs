@@ -388,7 +388,8 @@ async function main() {
             const dy = y - cy;
             if (Math.abs(dy) >= rad) continue;
             const edge = cx - Math.sqrt(rad * rad - dy * dy);
-            assert(edge - g.r >= 2, `the word ends at ${g.r.toFixed(1)}, the badge starts at ${edge.toFixed(1)} (${(edge - g.r).toFixed(1)} px)`);
+            // Zip 111 (Alex approved picture 3): TONIGHT's last letter may sit right against the badge ring (up to 2 px under it).
+            assert(edge - g.r >= -2, `the word ends at ${g.r.toFixed(1)}, the badge starts at ${edge.toFixed(1)} (${(edge - g.r).toFixed(1)} px)`);
           }
         });
         await check(`item 2 (${tag}): the band fills the tile edge to edge, no pale gap in the top corners (pixels; the ring tile and the plain-border tile)`, async () => {

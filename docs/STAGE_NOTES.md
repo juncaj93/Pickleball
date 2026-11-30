@@ -9503,3 +9503,16 @@ https://claude-new-session-fcngp9.pickleball-club-9h0.pages.dev (fake database).
 - Read-only live look (production pages.dev alias; no name picked, 0 writes): page 200, new bundle index-AaTZiqAT.js with the fix in its CSS,
   no script errors, no overflow at 320 and 390, light and dark. The Cold Open after: tickets, doubles, Tue Dec 1 7:30 PM, 2 courts, $18,
   10 signed up, 0 games, last changed Sun 2:20 PM (before this deploy).
+
+## 🎾111.check rule (Mon Nov 30): one place for the check badge; only today has a day word on player tiles
+
+### The change
+- ONE rule: the 26 px "You're in" badge is centered on the date tile's top right corner (-13) on every THIS WEEK player tile, with or without
+  a day word, Tonight glow and Game day card on or off. Zip 92's -17 push (src/zip7.css, src/gameday.css) and Zip 110's per-tile rules are gone;
+  the switches-off base (src/player-cards.css) is -13 too. NEXT WEEK and LATER untouched (LATER's 85 % Card cleanup badge: 1.8 px out and up,
+  as before).
+- Player tiles: only a game today has a word (TONIGHT from 5 PM, TODAY before; 11 px, same band, glow and colors). A game tomorrow shows its
+  weekday like any other tile (shared/zip7.ts playerTileDay; no strip, no day-tomorrow class). Organizer tiles keep TONIGHT / TOMORROW / TOM.
+- Before (main, 390 px): TODAY / TONIGHT / TOMORROW badges 4 px out and 4 px up, plain 0, 0. After: every THIS WEEK and NEXT WEEK badge 0, 0.
+  Tightest word gap over 320 to 440 px and 100 / 125 / 150 % text: TODAY 4.8 px clear (before 8.8); TONIGHT -1.5 px box overlap at 320 px
+  (its last letter against the badge ring, no letter covered; Alex's approved picture 3; before 2.5); TOMORROW gone (before -2.3).

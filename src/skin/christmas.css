@@ -187,6 +187,7 @@ html[data-skin='christmas'][data-theme='dark'] {
   --xmas-band-bg: #fbf6ea;
   --xmas-band-ink: #c8312f;
 }
+/* Zip 111: player tiles no longer get day-tomorrow / .day-tag.tomorrow (only today's game has a day word); these two stay harmless. */
 html[data-skin='christmas'] .schedule .tile.day-tonight,
 html[data-skin='christmas'] .schedule .tile.day-tomorrow {
   --tile-ol-c: var(--xmas-tile-ol);

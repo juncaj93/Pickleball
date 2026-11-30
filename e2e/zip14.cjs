@@ -173,10 +173,10 @@ async function main() {
           assert(m.btns.every((b) => b.oneLine), `${label}: words on one line ${JSON.stringify(m.btns)}`);
           assert(m.btns[0].text === label && /Directions/.test(m.btns[1].text), `${label}: words`);
           assert(!m.joined, `${label}: no calendar or arrow button on game day`);
-          // The badge's center sits on the tile's top-right corner, Zip 92: 4 px further out (-17 px, was -13) so it clears TOMORROW (within 2 px).
+          // The badge's center sits on the tile's top-right corner (Zip 111: -13 again on every tile; Zip 92's 4 px push is gone), within 1 px.
           const cx = m.check.x + m.check.w / 2;
           const cy = m.check.y + m.check.h / 2;
-          assert(Math.abs(cx - (m.tile.right + 4)) <= 2 && Math.abs(cy - (m.tile.y - 4)) <= 2, `${label}: badge on the corner (${cx},${cy}) vs (${m.tile.right},${m.tile.y})`);
+          assert(Math.abs(cx - m.tile.right) <= 1 && Math.abs(cy - m.tile.y) <= 1, `${label}: badge on the corner (${cx},${cy}) vs (${m.tile.right},${m.tile.y})`);
           assert(/2 hours/.test(m.time.text), `${label}: start and "2 hours" under the tile`);
         }
         const btnStyle = await card(page, courtGame.id).locator('.gd-btn').first().evaluate((b) => {

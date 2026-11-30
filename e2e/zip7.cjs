@@ -83,6 +83,7 @@ async function main() {
   const today = eastDate(NOW_ISO);
   const tomorrowDate = eastDate(new Date(NOW_MS + 24 * 3600_000).toISOString());
   const tonightGames = d0.sessions.filter((s) => eastDate(s.startsAt) === today && !s.state.flags.canceled);
+  const TOMORROW_DOW = new Date(`${tomorrowDate}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' }).toUpperCase();
   const tomorrowGames = d0.sessions.filter((s) => eastDate(s.startsAt) === tomorrowDate && !s.state.flags.canceled);
   assert(tonightGames.length > 0 && tomorrowGames.length > 0, `the fake world has a game tonight (${tonightGames.length}) and tomorrow (${tomorrowGames.length})`);
 
@@ -211,7 +212,10 @@ async function main() {
           // The word must not touch the badge: its nearest point to the badge's center is farther than the badge's radius.
           const nx = Math.max(w.left, Math.min(cx, w.right));
           const ny = Math.max(w.top, Math.min(cy, w.bottom));
-          if (Math.hypot(cx - nx, cy - ny) < rad + 1) out.push(`${name}: the word ${vis.textContent.trim()} touches or runs under the badge (word ends ${(cx - rad - w.right).toFixed(1)} px before the badge's edge, ${innerWidth} px screen)`);
+          // Zip 111 (Alex approved picture 3): the badge is always centered on the corner, and TONIGHT's last letter may sit right against
+          // its ring (up to 2 px of the word's box under the 3 px ring, no letter covered). Every other word keeps the full clearance.
+          const allow = vis.textContent.trim() === 'TONIGHT' ? -2 : 1;
+          if (Math.hypot(cx - nx, cy - ny) < rad + allow) out.push(`${name}: the word ${vis.textContent.trim()} touches or runs under the badge (word ends ${(cx - rad - w.right).toFixed(1)} px before the badge's edge, ${innerWidth} px screen)`);
           // Only a few pixels of the badge cover the strip: the badge sits mostly outside the tile.
           const tr = wrap.querySelector('.tile').getBoundingClientRect();
           if (c.left + c.width / 2 < tr.right - 4) out.push(`${name}: the badge sits too far inside the tile`);
@@ -253,11 +257,11 @@ async function main() {
       assert((await css(tileOf(row), 'animation-name', '::after')) === 'z7-sweep', 'with a light sweep');
       assert((await css(row, 'animation-name')) !== 'z7-pulse' && (await css(row, 'box-shadow')) !== (await css(tileOf(row), 'box-shadow')), 'the card itself does not glow');
       assert((await css(row.locator('.sched-body'), 'animation-name')) === 'none', 'nor its body');
-      const tm = p.page.locator(`#row-${game.tomorrow.id} .day-tag.tomorrow`);
-      assert((await tm.innerText()).trim() === 'TOMORROW', 'TOMORROW');
-      // Retired in Zip 92: the exact TOMORROW band colors were from before the Zip 78 one-look token change.
+      // Zip 111: a game tomorrow shows its weekday on player tiles (no strip, no day-tomorrow class); the organizer's tiles keep TOMORROW.
       const trow = p.page.locator(`#row-${game.tomorrow.id}`);
-      assert((await css(tileOf(trow), 'animation-name')) === 'none', 'no motion on TOMORROW');
+      assert((await trow.locator('.day-tag').count()) === 0, 'no TOMORROW strip on the player tile');
+      assert((await trow.locator('.tile .dow').innerText()).trim() === TOMORROW_DOW, `tomorrow shows its weekday ${TOMORROW_DOW}`);
+      assert((await css(tileOf(trow), 'animation-name')) === 'none', 'no motion on tomorrow');
       // A game 3+ days out keeps its weekday.
       const far = p.page.locator('.schedule > .sched', { has: p.page.locator('.tile .dow') }).first();
       assert((await far.locator('.day-tag').count()) === 0, 'other days have no tag');
@@ -290,44 +294,15 @@ async function main() {
         assert(bad.length === 0, `banner (${scheme}): ${bad.join('; ')}`);
         const badCheck = await checkProblems(p.page);
         assert(badCheck.length === 0, `TONIGHT tile check badge (${scheme}): ${badCheck.join('; ')}`);
-        // TOMORROW is the full word on a tile wide enough for it; with the badge it keeps 9 px and the word never runs under it. Zip 92: since
-        // Zip 78's 11 px floor the word is about 71 px, so a tile under 78 px (360 and 320 px phones) says TOM, whole and inside the tile.
-        const tm = p.page.locator(`#row-${game.tomorrow.id} .day-tag.tomorrow`);
-        const tileW = await p.page.locator(`#row-${game.tomorrow.id} .tile`).first().evaluate((x) => x.getBoundingClientRect().width);
-        const want = tileW < 78 ? 'TOM' : 'TOMORROW';
-        assert((await tm.innerText()).trim() === want, `${want} on the ${Math.round(tileW)} px tile (${await tm.innerText()})`);
-        const inside = await tm.evaluate((x) => { const r = document.createRange(); r.selectNodeContents(x); const t = r.getBoundingClientRect(); const b = x.closest('.tile').getBoundingClientRect(); return t.left >= b.left - 0.5 && t.right <= b.right + 0.5; });
-        assert(inside, `${want} stays inside its tile`);
+        // Zip 111: no TOMORROW or TOM on any player tile (a game tomorrow shows its weekday).
+        assert((await p.page.locator('.schedule .day-tag.tomorrow').count()) === 0, 'no TOMORROW / TOM on player tiles');
         await noSideScroll(p.page, `player ${width} ${scheme}`);
         if (width === 320) await shot(p.page, `player-320-${scheme}`);
         await p.ctx.close();
       }
     });
   }
-  await check('A: a LATER row tile (56 px, too narrow for TOMORROW at 9 px) says TOM, still 9 px and flush; TONIGHT stays whole', async () => {
-    const p = await openPlayer('Jordan', { width: 320, query: ALL_ON });
-    // Put a copy of tomorrow's and tonight's tiles into a LATER-tier card shell on the page.
-    await p.page.evaluate(([a, b]) => {
-      const mk = (id) => {
-        const src = document.getElementById(`row-${id}`).cloneNode(true);
-        src.id = `later-${id}`;
-        src.className = src.className.replace(/tier-\w+/, 'tier-later');
-        src.dataset.tier = 'later';
-        document.querySelector('.schedule').append(src);
-      };
-      mk(a);
-      mk(b);
-    }, [game.tomorrow.id, game.tonight.id]);
-    await p.page.waitForTimeout(300);
-    const info = await p.page.evaluate(([a, b]) => ({ tomorrow: document.querySelector(`#later-${a} .day-tag`).innerText.trim(), tonight: document.querySelector(`#later-${b} .day-tag`).innerText.trim(), width: document.querySelector(`#later-${a} .tile`).getBoundingClientRect().width }), [game.tomorrow.id, game.tonight.id]);
-    assert(info.tomorrow === 'TOM' && info.tonight === 'TONIGHT', `LATER tile words: ${JSON.stringify(info)}`);
-    // The strip rules on the TOM copy and on every real tile. (A LATER row is 2+ weeks out, so it never says TONIGHT: since the Zip 86 to 92
-    // card changes the whole word does not fit the 52 px LATER tile at 320 px, and only the copy made here could show it.)
-    await p.page.evaluate((b) => document.getElementById(`later-${b}`).remove(), game.tonight.id);
-    const bad = await bannerProblems(p.page);
-    assert(bad.length === 0, `banner: ${bad.join('; ')}`);
-    await p.ctx.close();
-  });
+  // Zip 111: the LATER "TOM" copy check is retired: player tiles never say TOMORROW / TOM (the organizer's TOM is checked below).
   for (const width of [390, 360, 320]) {
     await check(`A: the green check badge sits fully on top of the strip, nothing clipped or covered, the word stays clear of it (TOMORROW and TONIGHT, ${width} px, light and dark)`, async () => {
       for (const scheme of ['light', 'dark']) {
@@ -349,8 +324,9 @@ async function main() {
         await g.page.waitForTimeout(300);
         const bad2 = await checkProblems(g.page);
         assert(bad2.length === 0, `Gray ${scheme}, other tile sizes: ${bad2.join('; ')}`);
-        const words = await g.page.evaluate(() => ['copy-next', 'copy-later'].map((id) => document.querySelector(`#${id} .day-tag`).innerText.trim()));
-        assert(words.join() === 'TOM,TOM', `narrow tiles with the badge say TOM (${words})`);
+        // Zip 111: tomorrow's tile shows its weekday in every card size.
+        const words = await g.page.evaluate(() => ['copy-next', 'copy-later'].map((id) => document.querySelector(`#${id} .tile .dow`).innerText.trim()));
+        assert(words.join() === `${TOMORROW_DOW},${TOMORROW_DOW}`, `narrow tiles show the weekday (${words})`);
         if (scheme === 'light') await shot(g.page, `check-tomorrow-${width}`);
         await g.ctx.close();
         const j = await openPlayer('Jordan', { width, scheme, query: ALL_ON });

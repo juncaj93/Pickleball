@@ -511,7 +511,8 @@ async function main() {
             for (const p of await page.evaluate(findClipping, { root: 'body' })) found.push(`${who}: ${p}`);
             await ctx.close();
           }
-          assert(kinds.has('TONIGHT') && kinds.has('TOMORROW') && kinds.has('plain'), `tile kinds seen: ${[...kinds].join(',')}`);
+          // Zip 111: player tiles never say TOMORROW (a game tomorrow is a plain weekday tile).
+          assert(kinds.has('TONIGHT') && !kinds.has('TOMORROW') && kinds.has('plain'), `tile kinds seen: ${[...kinds].join(',')}`);
           assert(found.length === 0, `${found.length} problems: ${found.slice(0, 5).join(' | ')}`);
         });
 

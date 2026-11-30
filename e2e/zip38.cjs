@@ -240,8 +240,8 @@ async function main() {
       const bandOf = (sel) => page.evaluate((q) => { const c = getComputedStyle(document.querySelector(q)); return [c.backgroundColor, c.color]; }, sel);
       const [band, bandInk] = await bandOf('.tile .day-tag.tonight');
       assert(dark ? band === 'rgb(251, 246, 234)' && isRed(bandInk) : isRed(band) && bandInk === 'rgb(255, 255, 255)', `TONIGHT band ${band} / ${bandInk}`);
-      const [tom, tomInk] = await bandOf('.tile .day-tag.tomorrow');
-      assert(dark ? tom === 'rgb(251, 246, 234)' && isRed(tomInk) : isRed(tom) && tomInk === 'rgb(255, 255, 255)', `TOMORROW band ${tom} / ${tomInk}`);
+      // Zip 111: player tiles never say TOMORROW (a game tomorrow shows its weekday like any other tile).
+      assert((await page.locator('.schedule .tile .day-tag.tomorrow, .schedule .tile.day-tomorrow').count()) === 0, 'no TOMORROW band on player tiles');
       const borders = await page.evaluate(() =>
         [...document.querySelectorAll('.schedule > article.sched')].map((a) => {
           const t = a.querySelector('.tile.ptile');

@@ -248,7 +248,10 @@ const scan = (page, sel, pairs = []) =>
                     const cx = (c.left + c.right) / 2;
                     const cy = (c.top + c.bottom) / 2;
                     const d = Math.hypot(Math.max(q.left - cx, 0, cx - q.right), Math.max(q.top - cy, 0, cy - q.bottom));
-                    if (d < c.width / 2) out.push(`badge over "${wd.textContent}" by ${(c.width / 2 - d).toFixed(1)} px`);
+                    // Zip 111 (Alex approved picture 3): the badge is centered on the corner and TONIGHT's last letter may sit right against its
+                    // ring (the word's box up to 2 px under the 3 px ring, no letter covered). Every other word keeps full clearance.
+                    const allow = wd.textContent.trim() === 'TONIGHT' ? 2 : 0;
+                    if (d < c.width / 2 - allow) out.push(`badge over "${wd.textContent}" by ${(c.width / 2 - d).toFixed(1)} px`);
                   }
                 }
               }
