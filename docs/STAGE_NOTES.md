@@ -9436,3 +9436,34 @@ an 11th joins unpaid / LATER over 3 weeks (View as Vic).
 - Read-only live look (no name picked, 0 writes): page 200, new bundle index-aQi3n4TM.js, no script errors, no overflow at 320 and 390, light
   and dark. The Cold Open after: tickets, Locked doubles by vote, Tue Dec 1, 2 courts, $18, 10 spots, 0 games, unchanged. Organizer screens
   not opened (no read-only PIN).
+
+## 🎾108.badges (Sun Nov 29): a green History number; Home's red badge moves up to match
+
+### The change
+- History tab: a green number for the Activity entries made by anyone but the organizer since THIS phone last left History (History's NEW
+  group rule, doneByOthers; the same `pb_history_seen` per phone). 0: none; more than 9: "9+". Opening History clears it at once. A phone
+  with no last-seen yet: set to now, no badge. Not in View as. A double tap counts once (Alex's OK, Sun night): an identical entry with a
+  twin up to a minute newer is skipped, so the badge never reads higher than History's green rows.
+- Home's red badge sits where History's does: top right of the icon, about 5 px above the bar's top edge, 19 px, the same 2 px ring.
+- Rides the dashboard call (`?seen=`): ONE capped read in the same shared trip. No migration, no new request, no new polling.
+
+### Tests
+- Unit: 254 files, 4729 passed, 0 failed (after the 🎾107 merge; zip35-runner caught zip108.cjs not reading E2E_PORT, fixed).
+- Browser, full suite after the 🎾107 merge: all green but admin-v2 (1) and admin-r3 (15), the known date failures, and zip37 (1, check B,
+  waits for a player card that a date-based world no longer shows; fails the same on main / live 🎾107). run.cjs read Home's tab name as the
+  badge number now sitting before it; its parser fixed, 229 of 229.
+- zip108.cjs: light and dark, motion on and off, 320 / 375 / 390 / 420 / 440, text 100 / 125 / 150%, cases none / History only / both / 9+.
+- Fresh reviews: no product bugs (first pass found exact-match dashboard routes in 7 older browser scripts, fixed; second pass on the double-tap
+  read and the 107 merge: none; its test note, the plan check now runs on the real query).
+
+### Admin speed (scripts/zip82-speed.ts, 6 stages)
+- Before: dashboard 4 trips / 64 statements; 5 second check 2 trips / 16. After (with `?seen=`): 4 / 65; 2 / 16. Local times within noise.
+
+### Preview
+https://claude-new-session-gevpih.pickleball-club-9h0.pages.dev (fake database). Tournament test page: 108: new activity (green 3),
+108: all caught up (none).
+
+### Live (Sun Nov 29, about 11:10 PM Eastern; Alex's override for this zip, not loud hours, no game)
+- Backup: export-20261130040528 in pickleball-backups (checked against the file, first try).
+  Time Travel bookmark 00002569-00000000-00005133-50221ad8e28ddbab474480adf843e2ee.
+- Integrity checks before: 22 + 8 + 14 columns, all 0.
