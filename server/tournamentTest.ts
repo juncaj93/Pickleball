@@ -536,6 +536,8 @@ export async function tournamentTestStage(ctx: Ctx, body: Record<string, unknown
   // Zip 92: the 12-player switch runs as style_odd on the preview's 10 names (see ZIP92_STAGES).
   if (body.stage === 'zip92_court_time') return { ...((await tournamentTestStage(ctx, { ...body, stage: 'zip87_payday' })) as Record<string, unknown>), stage: 'zip92_court_time' };
   if (body.stage === 'zip92_twelve') return { ...((await tournamentTestStage(ctx, { ...body, stage: 'style_odd' })) as Record<string, unknown>), stage: 'zip92_twelve' };
+  // Zip 108: the History badge's stages touch only the activity log (no tournament is wiped).
+  if (isZip108Stage(body.stage)) return zip108Stage(ctx, group, body.stage);
   const stage = v.oneOf(body.stage, 'stage', TEST_STAGES);
   // Either format at each stage (left out: Doubles). Americano has its own name and the 2nd place credit.
   const format = body.format === undefined ? 'doubles' : v.oneOf(body.format, 'format', FORMATS);
@@ -1191,6 +1193,41 @@ async function americanoStage(ctx: Ctx, group: Awaited<ReturnType<typeof require
     });
   await ctx.db.batch([...rows, ...scores]);
   return { ok: true, stage, id, date, signedUp: n };
+}
+
+/**
+ * Zip 108 (🎾108.badges), on the fake database only: the green number on the History tab. Both write the same four Activity entries in the last
+ * few minutes (Vic said I'm in, Alex marked Quinn paid, Wren confirmed, Zoe dropped out; the ones from an earlier tap of either stage go first)
+ * and answer `seen`, which the Tournament test page saves as THIS phone's History last-seen time:
+ *   zip108_new        "108: new activity": last seen 5 minutes ago: the History tab shows a green 3 (Alex's own entry never counts). Open History:
+ *                     the 3 in NEW (green), Alex's under them in NEW too (not green); the badge is gone, and stays gone when you leave.
+ *   zip108_caught_up  "108: all caught up": last seen now: no green number; History lists the four under Viewed.
+ */
+export const ZIP108_STAGES = ['zip108_new', 'zip108_caught_up'] as const;
+type Zip108Stage = (typeof ZIP108_STAGES)[number];
+const isZip108Stage = (s: unknown): s is Zip108Stage => (ZIP108_STAGES as readonly unknown[]).includes(s);
+
+async function zip108Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmin>>, stage: Zip108Stage) {
+  const game = await ctx.db
+    .prepare("SELECT id FROM sessions WHERE group_id = ? AND status <> 'canceled' AND starts_at > ? ORDER BY starts_at LIMIT 1")
+    .bind(group.id, ctx.nowIso)
+    .first<{ id: string }>();
+  const at = (minutesAgo: number) => new Date(ctx.nowMs - minutesAgo * 60_000).toISOString();
+  const rows: [string, string, string, Record<string, unknown>, number][] = [
+    ['z108-vic', 'Vic', 'player_join', { player: 'Vic', result: 'confirmed' }, 4],
+    ['z108-org', 'organizer', 'marked_paid', { player: 'Quinn' }, 3],
+    ['z108-wren', 'Wren', 'player_check_in', { player: 'Wren' }, 2],
+    ['z108-zoe', 'Zoe', 'player_withdraw', { player: 'Zoe', result: 'withdrawn' }, 1],
+  ];
+  await ctx.db.batch([
+    ctx.db.prepare("DELETE FROM admin_audit_log WHERE group_id = ? AND id LIKE 'z108-%'").bind(group.id),
+    ...rows.map(([id, actor, action, details, ago]) =>
+      ctx.db
+        .prepare('INSERT INTO admin_audit_log (id, group_id, session_id, actor_label, action, details_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .bind(id, group.id, game?.id ?? null, actor, action, JSON.stringify(details), at(ago)),
+    ),
+  ]);
+  return { ok: true, stage, seen: stage === 'zip108_new' ? at(5) : ctx.nowIso };
 }
 
 /** Zip 106's stages (ZIP106_STAGES above): Zip 61's Americano night (before, or Round 1 just on the courts), the levels mixed. */

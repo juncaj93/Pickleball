@@ -708,6 +708,12 @@ export interface AdminDashboard {
   champions?: true;
   /** Zip 95 (🎾95.level check): after a tournament ends, the players who played above their level, still to answer (the card at the top of Home). */
   levelCheck?: import('./levelCheck').AdminLevelCheck;
+  /**
+   * Zip 108 (🎾108.badges): Activity entries by anyone but the organizer since the last-seen time this phone sent (`?seen=`), 0 to 10 (10 =
+   * "9+"), and that time back. Both missing when the call sent none (the phone's first open, or any other caller).
+   */
+  historyNew?: number;
+  historySeen?: string;
   /** Zip 55: the Settings > Feature switches row is on (for everyone). Missing: off. */
   tournamentsForAll?: true;
   /** Zip 94: Settings > Feature switches > Early bird pricing is on for everyone (server/earlyBird.ts). */

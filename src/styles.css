@@ -104,6 +104,9 @@
   --warn-bg: #fcf0d2;
   --warn-edge: #c08422;
   --danger-fg: #a11c1c;
+  /* Zip 108: Home's tab badge (things that need attention). Light: today's red. */
+  --tab-badge-red: var(--danger-fg);
+  --tab-badge-red-ink: var(--surface);
   --danger-bg: #fbe5e1;
   --info-fg: #1c4a85;
   --info-bg: #e3ecf8;
@@ -217,6 +220,9 @@
     --warn-bg: #33270b;
     --warn-edge: #e0a83e;
     --danger-fg: #ffaba1;
+    /* Zip 108: Home's tab badge stays a true red in dark (picture 1), white digits 5.2:1, 3.2:1 against the bar. */
+    --tab-badge-red: #c8372d;
+    --tab-badge-red-ink: #ffffff;
     --danger-bg: #3a1714;
     --info-fg: #a8c7f4;
     --info-bg: #152740;
@@ -278,6 +284,8 @@
   --warn-bg: #33270b;
   --warn-edge: #e0a83e;
   --danger-fg: #ffaba1;
+  --tab-badge-red: #c8372d;
+  --tab-badge-red-ink: #ffffff;
   --danger-bg: #3a1714;
   --info-fg: #a8c7f4;
   --info-bg: #152740;
@@ -1606,20 +1614,43 @@ code.link {
   stroke-width: 2.2;
 }
 
+/* Zip 108: the icon's own 22 px box, so a tab's badge is placed from the icon (not the label), at every text size. */
+.tabbar .tab-ico {
+  position: relative;
+  display: block;
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+
+/* Zip 108 (pictures 1 and 2): a tab's badge sits on the icon's top right, its left edge 9 px right of the icon's center and its bottom 4.5 px above
+   it, so about 5 px of it rises above the bar's top edge and the icon stays fully visible. 19 px tall, 2 digits or "9+" fit. A fixed size in
+   px: it stays the same at 125 and 150% text. The ring is the bar's own color. Home's (things that need attention) is red; History's is
+   green (.badge-new). */
 .badge {
   position: absolute;
-  top: 2px;
-  left: calc(50% + 6px);
-  min-width: 18px;
-  height: 18px;
+  left: calc(50% + 9px);
+  bottom: calc(50% + 4.5px);
+  box-sizing: border-box;
+  min-width: 19px;
+  height: 19px;
   border-radius: 999px;
   padding: 0 5px;
-  background: var(--danger-fg);
-  color: var(--surface);
-  font-size: 0.7rem;
+  background: var(--tab-badge-red);
+  color: var(--tab-badge-red-ink);
+  font-size: 11px;
   font-weight: 700;
-  line-height: 18px;
+  line-height: 19px;
+  text-align: center;
+  letter-spacing: 0;
+  white-space: nowrap;
   box-shadow: 0 0 0 2px var(--surface);
+  pointer-events: none;
+}
+/* History's: the site's green (#1e6a48 light, the brighter #237a52 dark), white digits (6.5:1 and 5.3:1). */
+.badge.badge-new {
+  background: var(--primary);
+  color: var(--primary-ink);
 }
 
 /* ---------- Sheets (slide up from the bottom) ---------- */

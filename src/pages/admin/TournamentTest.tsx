@@ -3,7 +3,8 @@
 // answers Not found anywhere but a preview. One button per stage puts the fake tournament back to that stage with the preview's fixed names;
 // "View as" opens the player page as one of them (the preview's ?as=Name link: real taps on the fake database) or goes back to Admin.
 import { useState } from 'react';
-import { api } from '../../lib';
+import { api, storageSet } from '../../lib';
+import { HISTORY_SEEN_KEY } from './HistoryTab';
 import { Sheet, useToast } from '../../ui';
 import type { AdminCtx } from '../Admin';
 import { dayLong, oddSwitchSub, oddSwitchWords } from '../../../shared/tournament';
@@ -18,7 +19,7 @@ const noop = () => undefined;
  * Zip 83 (Alex, Nov 24; SITE_RULES "Tournament test list"): the page shows only the stages of the zip being tested. Every older stage, and the
  * older look tools (Ball look, Pools look), sit behind one small "All tests" link at the bottom. The next zip changes THIS_ZIP to its own.
  */
-const THIS_ZIP: readonly string[] = ['zip106_before', 'zip106_started'];
+const THIS_ZIP: readonly string[] = ['zip108_new', 'zip108_caught_up'];
 
 /**
  * Zip 88: picture 2's moment as a LOOK (that page only): Court 1 started a Round 4 game early while Court 2 still plays Round 3 at Play to 9.
@@ -39,6 +40,17 @@ const EARLY_LOOK: NightModel = {
 };
 
 const STAGES = [
+  // Zip 108 (🎾108.badges): the green number on the History tab. Each saves THIS phone's History last-seen time (server/tournamentTest.ts).
+  {
+    stage: 'zip108_new',
+    label: '108: new activity',
+    line: 'Vic, Wren and Zoe each tapped something in the last few minutes, after this phone last saw History; Alex marked Quinn paid (the organizer’s own, never counted). The History tab shows a green 3. Open History: it goes and stays gone.',
+  },
+  {
+    stage: 'zip108_caught_up',
+    label: '108: all caught up',
+    line: 'The same four entries, but this phone saw History just now: no green number. History lists them under Viewed.',
+  },
   // Zip 106 (🎾106.fair-pairs): fair Americano partners from the levels, and a night that never shuffles once it has started.
   {
     stage: 'zip106_before',
@@ -328,7 +340,9 @@ function TestBody({ ctx }: { ctx: AdminCtx }) {
     if (stage === 'zip88_early') setLook(true);
     setBusy(stage);
     try {
-      await api('POST', '/api/admin/tournament-test', { stage, format });
+      const made = await api<{ seen?: string }>('POST', '/api/admin/tournament-test', { stage, format });
+      // Zip 108: the History badge's stages set this phone's History last-seen time (the dashboard below then counts from it).
+      if (typeof made?.seen === 'string') storageSet(HISTORY_SEEN_KEY, made.seen);
       await ctx.reload();
       toast(`${label}: ready`);
     } catch {

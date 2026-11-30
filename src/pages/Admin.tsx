@@ -11,7 +11,7 @@ import { gameDayKey } from '../../shared/tournamentClash';
 import { dayParts, planRange } from '../../shared/tournament';
 import { TourWeekRow } from '../TourWeekRow';
 import { nightOnAt } from './admin/nightCardData';
-import { api, ApiError, demoOn, navigate, useDemoVersion, useLoad, useNow, usePretend, useRefreshOnReturn } from '../lib';
+import { api, ApiError, demoOn, navigate, storageGet, storageSet, useDemoVersion, useLoad, useNow, usePretend, useRefreshOnReturn } from '../lib';
 import { markFirstTab, onTabBack, pushTab } from '../backStack';
 import { fadeChanges, LAST_ADMIN_HOLD_MS, markMoney, readLastAdmin, saveLastAdmin, signedInLastAdmin, signedOutLastAdmin } from '../lastAdmin';
 import { asOfText } from '../lastScreen';
@@ -54,7 +54,8 @@ import { PlayersTab } from './admin/PlayersTab';
 import { SettingsTab } from './admin/SettingsTab';
 import { MoneyTab } from './admin/MoneyTab';
 import { HomeGame, useOpenGames } from './admin/HomeV2';
-import { HistoryTab } from './admin/HistoryTab';
+import { HISTORY_SEEN_KEY, HistoryTab } from './admin/HistoryTab';
+import { cleanSeen, HISTORY_SEEN_PARAM, historyBadgeSpoken, historyBadgeText } from '../../shared/historyBadge';
 import { ClearChoices, FindSubLink } from './admin/LateFees';
 import { boxMinutes, ShortGameHeadsUp } from './admin/ShortGame';
 import { CourtRow } from '../GameDay';
@@ -72,7 +73,8 @@ export function AdminApp() {
   const demo = useDemoVersion();
   // Instant taps (INSTANT_TAPS): a poll that set off before a save never draws over it, and taps still saving are drawn in. Off: as before.
   const tracker = useInstantTracker();
-  const load = useLoad(() => api<AdminDashboard>('GET', '/api/admin/dashboard'), [pretend, demo], tracker);
+  // Zip 108: the call carries this phone's History last-seen time, so the History badge's count rides it (no request of its own).
+  const load = useLoad(() => api<AdminDashboard>('GET', dashboardPath()), [pretend, demo], tracker);
   const instant = useInstantRoot(load.data?.instantTaps === true, load.data, load.reload, tracker, load.data?.tapGuardFix === true);
   useRefreshOnReturn(load.refresh);
   // Zip 12 step C, "Instant admin" (src/lastAdmin.ts): this phone's copy of its last dashboard, drawn at once with every action held and money
@@ -245,6 +247,36 @@ function Login({ onDone }: { onDone: () => Promise<void> }) {
   );
 }
 
+/** Zip 108: GET /api/admin/dashboard, with `?seen=` (when History was last left on this phone) once the phone has one. */
+function dashboardPath(): string {
+  const seen = cleanSeen(storageGet(HISTORY_SEEN_KEY));
+  return seen ? `/api/admin/dashboard?${HISTORY_SEEN_PARAM}=${encodeURIComponent(seen)}` : '/api/admin/dashboard';
+}
+
+/**
+ * Zip 108 (🎾108.badges): the green number on the History tab, the Activity entries by anyone but the organizer since this phone last left
+ * History (the NEW group's own "last seen"). Only with the History that keeps that time (ADMIN_V2 or MONEY_REWORK, both on live). Opening
+ * History hides it at once; it stays hidden until a dashboard arrives that was counted from the time History saved on the way out (or from the
+ * same time, when the visit saved nothing). No last-seen time yet on this phone: it starts now, so nothing older is ever counted.
+ */
+function useHistoryBadge(d: AdminDashboard, tab: Tab): number {
+  const on = d.adminV2 === true || d.moneyRework === true;
+  useEffect(() => {
+    if (on && !cleanSeen(storageGet(HISTORY_SEEN_KEY))) storageSet(HISTORY_SEEN_KEY, cleanSeen(d.now) ?? new Date().toISOString());
+  }, [on, d.now]);
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    if (tab === 'history') setHeld(true);
+  }, [tab]);
+  const fresh = !!d.historySeen && cleanSeen(storageGet(HISTORY_SEEN_KEY)) === d.historySeen;
+  useEffect(() => {
+    if (held && tab !== 'history' && fresh) setHeld(false);
+    // Only a new answer can lift the hold (leaving History alone must not: its saved time is written just after this screen draws).
+  }, [d]);
+  if (!on || tab === 'history' || held || !fresh) return 0;
+  return d.historyNew ?? 0;
+}
+
 const TABS: { id: Tab; label: string; Icon: () => ReactElement }[] = [
   { id: 'home', label: 'Home', Icon: HomeIcon },
   { id: 'players', label: 'Players', Icon: PeopleIcon },
@@ -281,6 +313,8 @@ function Dashboard({ d, reload, quiet, live }: { d: AdminDashboard; reload: () =
     });
   };
   const todoCount = homeBadgeCount(d);
+  const historyCount = useHistoryBadge(d, tab);
+  const historyText = historyBadgeText(historyCount);
   // The organizer screens keep themselves fresh like the player side: one tiny "did anything change?" check every
   // few seconds, the full load only when it did, and never while a sheet or pop-up is open or something is being typed.
   // Settings is left out (it holds fields being edited); coming back to the tab refreshes it the usual way.
@@ -390,14 +424,24 @@ function Dashboard({ d, reload, quiet, live }: { d: AdminDashboard; reload: () =
                 aria-current={tab === id ? 'page' : undefined}
                 onClick={() => pickTab(id)}
               >
-                <Icon />
+                {/* Zip 108: the icon's own box, so a badge sits on the icon's top right (partly above the bar) at every text size. The number
+                    is drawn there; screen readers hear it after the tab's name ("Home, 5 need attention", "History, 3 new in History"). */}
+                <span className="tab-ico">
+                  <Icon />
+                  {id === 'home' && todoCount > 0 && (
+                    <span className="badge" data-tab-badge="home" aria-hidden="true">
+                      {todoCount}
+                    </span>
+                  )}
+                  {id === 'history' && historyText && (
+                    <span className="badge badge-new" data-tab-badge="history" aria-hidden="true">
+                      {historyText}
+                    </span>
+                  )}
+                </span>
                 {label}
-                {id === 'home' && todoCount > 0 && (
-                  <span className="badge">
-                    {todoCount}
-                    <span className="sr-only"> need attention</span>
-                  </span>
-                )}
+                {id === 'home' && todoCount > 0 && <span className="sr-only"> {todoCount} need attention</span>}
+                {id === 'history' && historyText && <span className="sr-only"> {historyBadgeSpoken(historyCount)}</span>}
               </button>
             </li>
           ))}

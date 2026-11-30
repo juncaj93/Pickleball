@@ -120,6 +120,7 @@ import type { Zip13Switch } from '../shared/zip13';
 import { DB_LIMIT_MESSAGE, zip10Allowed } from '../shared/zip10';
 import { NIGHT_START_MINUTES } from '../shared/tournament';
 import { startMsOf } from '../shared/tournamentTickets';
+import { historyNewCount, historyNewRead, seenParam } from './historyBadge';
 
 export async function login(ctx: Ctx, body: Record<string, unknown>) {
   if (typeof body.pin !== 'string' || body.pin.length > 20) throw new HttpError(401, 'wrong_pin', 'That PIN is not right.');
@@ -186,6 +187,8 @@ async function dashboardReads(ctx: Ctx, group: GroupRow, tourOn: boolean): Promi
     { kind: 'first', ...motionSettingRead(group.id, 'player') },
     { kind: 'first', ...motionSettingRead(group.id, 'player') },
     ...(tourOn ? [{ kind: 'all' as const, ...hiddenTournamentsRead(group) }, { kind: 'all' as const, ...tourNamesRead(group.id) }, { kind: 'all' as const, ...championsAnyRead(group.id) }, { kind: 'all' as const, ...ticketsOwedRead(group.id) }, { kind: 'all' as const, ...levelCheckRead(group.id, ctx.nowMs) }] : []),
+    // Zip 108: the History tab's green number, only when the phone sent its last-seen time.
+    ...historyNewReads(ctx, group.id),
     // Zip 68: the rest of the screen's reads, in the order the screen asks them.
     ...(adminR2 ? [all(adminHiddenPlayersRead(group.id))] : []),
     // Players "Spent" (round 3): every game, every seat, and the credit pot a second time (the money picture asks it first).
@@ -206,6 +209,12 @@ async function dashboardReads(ctx: Ctx, group: GroupRow, tourOn: boolean): Promi
     first(smartAlertsOffRead(group.id)),
     ...(moneyRework ? [all(allGamesNewestFirstRead(group.id)), all(gameMonthCountsRead(group.id))] : []),
   ];
+}
+
+/** Zip 108: the History badge's one read, as a shared-trip entry (none when the phone sent no last-seen time). */
+function historyNewReads(ctx: Ctx, groupId: string): { kind: 'first'; sql: string; values: unknown[] }[] {
+  const seen = seenParam(ctx);
+  return seen ? [{ kind: 'first', ...historyNewRead(groupId, seen) }] : [];
 }
 
 export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
@@ -246,6 +255,8 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     // Zip 62: Settings > Advanced > Hidden tournaments, and the tournament names ticket credit entries show (both only while on).
     // Zip 83: is there a champion (the cup in the header)? One tiny read in this same trip.
     ...(tour.on ? [{ kind: 'all' as const, ...hiddenTournamentsRead(group) }, { kind: 'all' as const, ...tourNamesRead(group.id) }, { kind: 'all' as const, ...championsAnyRead(group.id) }, { kind: 'all' as const, ...ticketsOwedRead(group.id) }, { kind: 'all' as const, ...levelCheckRead(group.id, ctx.nowMs) }] : []),
+    // Zip 108: the History tab's green number (only with the phone's last-seen time), in this same trip.
+    ...historyNewReads(ctx, group.id),
   ]);
   const settings = settingsOf(group);
   const players = await getPlayers(ctx.db, group.id);
@@ -379,6 +390,9 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
   const ticketsOwed = tour.on ? await ticketsOwedAdmin(ctx, group.id) : [];
   // Zip 95 (🎾95.level check): after a tournament ends, who played above their level (the card at the top of Home; the read rode the trip above).
   const levelCheck = tour.on ? await levelCheckAdmin(ctx, group, organizerId) : null;
+  // Zip 108 (🎾108.badges): Activity entries by anyone but the organizer since this phone last left History (capped; the read rode the trip above).
+  const seen = seenParam(ctx);
+  const historyNew = seen ? await historyNewCount(ctx, group.id, seen) : null;
   // Zip 30 "Acting for others" (server/actingForOthers.ts): the Home card's rows, only while on (off: this answer is exactly main's and the
   // phone-code read never runs). Organizer only; the organizer's own player name is never flagged.
   const acting = await actingOthersFlags(ctx, group.id);
@@ -546,6 +560,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     ...(champions ? { champions: true as const } : {}),
     ...(ticketsOwed.length ? { ticketsOwed } : {}),
     ...(levelCheck ? { levelCheck } : {}),
+    ...(seen && historyNew !== null ? { historyNew, historySeen: seen } : {}),
     ...(tour.forAll ? { tournamentsForAll: true as const } : {}),
     // Zip 94 (server/earlyBird.ts): Early bird pricing's Settings row, only while on (the one read of every switch row, no trip).
     ...((await earlyBirdForAll(ctx.db, group.id)) ? { earlyBirdForAll: true as const } : {}),

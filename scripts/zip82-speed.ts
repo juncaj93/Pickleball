@@ -29,12 +29,14 @@ async function call(method: string, path: string, cookie = '', body?: unknown) {
 const admin = (await call('POST', '/api/admin/login', '', { pin: '739514' })).res.headers.getSetCookie().map((x) => x.split(';')[0]).join('; ');
 for (const stage of stages.length ? stages : ['none', 'all_locked', 'mid', 'am_round3', 'am_done', 'final_done']) {
   if (stage !== 'none') await call('POST', '/api/admin/tournament-test', admin, { stage });
-  for (const path of ['/api/admin/dashboard', '/api/admin/version']) {
+  // Zip 108: SEEN=1 sends the History last-seen time a phone sends (a day before the clock), so the History badge's count is measured too.
+  const dash = process.env.SEEN ? `/api/admin/dashboard?seen=${encodeURIComponent(new Date(at - 86400_000).toISOString())}` : '/api/admin/dashboard';
+  for (const path of [dash, '/api/admin/version']) {
     await call('GET', path, admin);
     const ms: number[] = [];
     let last: any;
     for (let i = 0; i < Number(process.env.ITER ?? 9); i++) { last = await call('GET', path, admin); ms.push(last.ms); }
     ms.sort((a, b) => a - b);
-    console.log(`${stage.padEnd(11)} ${path.padEnd(22)} trips ${String(last.trips).padStart(3)}  statements ${String(last.statements).padStart(3)}  bytes ${String(last.text.length).padStart(6)}  local ${ms[ms.length >> 1].toFixed(1)} ms`);
+    console.log(`${stage.padEnd(11)} ${path.split('?')[0].padEnd(22)} trips ${String(last.trips).padStart(3)}  statements ${String(last.statements).padStart(3)}  bytes ${String(last.text.length).padStart(6)}  local ${ms[ms.length >> 1].toFixed(1)} ms`);
   }
 }
