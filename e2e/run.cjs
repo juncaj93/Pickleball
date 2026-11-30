@@ -668,7 +668,7 @@ async function main() {
 
     await check('floating tab pill has exactly Home, Players, Money, History, Settings', async () => {
       const nav = admin.getByRole('navigation', { name: 'Organizer sections' });
-      const labels = (await nav.getByRole('button').allInnerTexts()).map((t) => t.trim().split('\n')[0].trim().replace(/\d+$/, '').trim());
+      const labels = (await nav.getByRole('button').allInnerTexts()).map((t) => (t.split('\n').map((l) => l.trim()).find((l) => l && !/^(\d+|9\+)$/.test(l)) ?? '').replace(/\d+$/, '').trim()); // Zip 108: the badge number sits on the icon, before the name
       assert(JSON.stringify(labels) === JSON.stringify(['Home', 'Players', 'Money', 'History', 'Settings']), `tabs were ${labels}`);
       const box = await nav.boundingBox();
       const vw = admin.viewportSize().width;
@@ -3876,7 +3876,7 @@ async function main() {
         await p.goto(`${BASE}/admin`);
         await sessionCards(p).first().waitFor();
         const nav = p.getByRole('navigation', { name: 'Organizer sections' });
-        const labels = (await nav.getByRole('button').allInnerTexts()).map((t) => t.trim().split('\n')[0].trim().replace(/\d+$/, '').trim());
+        const labels = (await nav.getByRole('button').allInnerTexts()).map((t) => (t.split('\n').map((l) => l.trim()).find((l) => l && !/^(\d+|9\+)$/.test(l)) ?? '').replace(/\d+$/, '').trim()); // Zip 108: the badge number sits on the icon, before the name
         assert(JSON.stringify(labels) === JSON.stringify(['Home', 'Players', 'Money', 'History', 'Settings']), `tabs were ${labels}`);
         const wraps = await nav.getByRole('button').evaluateAll((bs) => bs.filter((b) => [...b.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim() && (() => { const r = document.createRange(); r.selectNodeContents(n); return r.getClientRects().length > 1; })())).map((b) => b.textContent));
         assert(wraps.length === 0, `tab labels wrap: ${wraps}`);
