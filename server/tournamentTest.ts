@@ -1262,8 +1262,10 @@ async function zip110Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdm
   const nowMin = now.hour * 60 + now.minute;
   // TODAY: the next half hour at least 30 minutes away, from 9:00 AM, never past 4:30 PM (after about 4 PM it may already have started).
   const todayStart = Math.min(Math.max(9 * 60, Math.ceil((nowMin + 30) / 30) * 30), 16 * 60 + 30);
-  // The not-joined game stays inside THIS WEEK (weeks start on Sunday): three days out when that is still this week, else two days out at 9 AM.
-  const outIn = today.weekday + 3 <= 6 ? 3 : 2;
+  // THIS WEEK runs Monday to Sunday (shared/time.ts weekStart). The not-joined game: three days out when that is still this week, else two days
+  // out at 9 AM. On a Saturday or Sunday the later games fall into NEXT WEEK (the label says to use it Monday to Friday).
+  const daysLeft = 6 - ((today.weekday + 6) % 7);
+  const outIn = daysLeft >= 3 ? 3 : 2;
   const slots: { id: string; what: string; add: number; start: number; joined: boolean }[] = [
     { id: '00000110-0000-4000-8000-000000000001', what: 'today', add: 0, start: todayStart, joined: true },
     { id: '00000110-0000-4000-8000-000000000002', what: 'tonight', add: 0, start: 19 * 60 + 30, joined: true },
@@ -1295,9 +1297,11 @@ async function zip110Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdm
     const had = await ctx.db.prepare('SELECT id FROM sessions WHERE id = ?').bind(slot.id).first<{ id: string }>();
     if (had) {
       await ctx.db.batch([
+        // A fresh start (fake database only): its credit rows, seats, any Finalize and court state from the last tap go first.
+        ctx.db.prepare('DELETE FROM credit_ledger WHERE session_id = ?').bind(slot.id),
         ctx.db.prepare('DELETE FROM session_players WHERE session_id = ?').bind(slot.id),
         ctx.db
-          .prepare("UPDATE sessions SET starts_at = ?, ends_at = ?, planned_starts_at = ?, cancellation_deadline_at = ?, status = 'planned', canceled_at = NULL, canceled_by = NULL, cancel_reason = NULL, updated_at = ? WHERE id = ?")
+          .prepare("UPDATE sessions SET starts_at = ?, ends_at = ?, planned_starts_at = ?, cancellation_deadline_at = ?, status = 'planned', canceled_at = NULL, canceled_by = NULL, cancel_reason = NULL, finalized_at = NULL, final_price_cents = NULL, final_played_count = NULL, booking_status = 'needs_booking', court = NULL, updated_at = ? WHERE id = ?")
           .bind(startsAt, endsAt, startsAt, deadline, ctx.nowIso, slot.id),
       ]);
     } else {

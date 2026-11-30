@@ -44,7 +44,7 @@ const STAGES = [
   {
     stage: 'zip110_this_week',
     label: '110: this week cards',
-    line: 'View as Rowan. THIS WEEK: he is in a game TODAY (before 5 PM), TONIGHT, TOMORROW and one two days out; one more game this week he is not in. The green check clears the word on the first three and sits centered on the tile’s corner on the plain one, like NEXT WEEK. No check on the game he is not in. Try light and dark, Christmas on and off.',
+    line: 'View as Rowan. THIS WEEK: he is in a game TODAY (before 5 PM), TONIGHT, TOMORROW and one two days out; one more game this week he is not in. The green check clears the word on the first three and sits centered on the tile’s corner on the plain one, like NEXT WEEK. No check on the game he is not in. Try light and dark, Christmas on and off. Use it Monday to Friday, before 4 PM for the TODAY card.',
   },
   // Zip 108 (🎾108.badges): the green number on the History tab. Each saves THIS phone's History last-seen time (server/tournamentTest.ts).
   {

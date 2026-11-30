@@ -61,6 +61,7 @@ function cardFacts(page, saved = false) {
         const wb = r.getBoundingClientRect();
         wordBox = { left: wb.left, right: wb.right, top: wb.top, bottom: wb.bottom };
       }
+      if (!tile) return { tier: card.dataset.tier, word: '', badge: null };
       const t = tile.getBoundingClientRect();
       const out = { tier: card.dataset.tier, word, tileRight: t.right, tileTop: t.top, badge: null };
       if (badge) {
@@ -207,10 +208,8 @@ function judge(facts, tag, saved = false) {
       });
       await page.reload({ waitUntil: 'domcontentloaded' });
       const saved = await page.waitForSelector('.schedule[data-saved-copy] .sched', { timeout: 5000 }).then(() => true, () => false);
-      if (!saved) {
-        log.push({ tag: 'saved copy', cards: ['no saved copy drawn on this preview (Show last screen off)'] });
-        return;
-      }
+      if (!saved) await ctx.close();
+      assert(saved, 'no held saved copy was drawn while the fresh answer waited');
       const facts = await cardFacts(page, true);
       await page.screenshot({ path: path.join(SHOTS, 'C-saved-copy-390.png'), fullPage: true });
       log.push({ tag: 'saved copy', cards: facts.filter((f) => f.badge).map((f) => `${f.tier}:${f.word || 'plain'} ${f.badge.dx},${f.badge.dy}`) });
