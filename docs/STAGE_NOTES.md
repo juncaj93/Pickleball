@@ -9467,3 +9467,8 @@ https://claude-new-session-gevpih.pickleball-club-9h0.pages.dev (fake database).
 - Backup: export-20261130040528 in pickleball-backups (checked against the file, first try).
   Time Travel bookmark 00002569-00000000-00005133-50221ad8e28ddbab474480adf843e2ee.
 - Integrity checks before: 22 + 8 + 14 columns, all 0.
+- Deployment 49a86959 (main d5ade06), rollback 5eccfc29 (🎾107). No migration, no Worker-only change.
+- Integrity checks after: 22 + 8 + 14 columns, all 0.
+- Read-only live look (no name picked, 0 writes): page 200, new bundle index-BWrQXuoz.js, no script errors, no overflow at 320 and 390, light
+  and dark; the dashboard with `?seen=` and no PIN answers 401. The Cold Open after: tickets, doubles, Tue Dec 1 7:30 PM, 2 courts, $18,
+  10 signed up, 0 games, last changed Sun 2:20 PM (before this deploy). Organizer screens not opened (no read-only PIN).
