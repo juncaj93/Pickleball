@@ -60,6 +60,7 @@ const STAGES = [
     stage: 'zip107_weeks',
     label: '107: LATER over 3 weeks (View as Vic)',
     line: 'The Cold Open moves to the Monday of the week after next (its slim row is the first LATER row). Vic is in a game that week, the next and the one after; the middle week’s other game is canceled. View as Vic: a thin line (no words) between weeks inside LATER, none in THIS WEEK or NEXT WEEK, none above the first LATER row or below the last. Try My games, light and dark, Christmas on and off.',
+  },
   // Zip 106 (🎾106.fair-pairs): fair Americano partners from the levels, and a night that never shuffles once it has started.
   {
     stage: 'zip106_before',
