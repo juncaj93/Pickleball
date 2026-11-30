@@ -633,11 +633,16 @@ async function main() {
     // 10 locked in: 10 expected, the real 2.5 hours. 9 x $16 - $120 - $28 = -$4; 9 paid now: $144 - $120 - $28 = -$4.
     await stage('all_locked');
     const b = await adminPage();
-    assert(flat(await b.page.locator('[data-tm86-money] .tm86-btn-sub').innerText()) === '−$4 if all pay', flat(await b.page.locator('[data-tm86-money] .tm86-btn-sub').innerText()));
+    // Zip 107: everyone expected paid (9 tickets, Alex free): "· all paid", and the sheet's one block ("You keep" is So far's number).
+    assert(flat(await b.page.locator('[data-tm86-money] .tm86-btn-sub').innerText()) === '−$4 · all paid', flat(await b.page.locator('[data-tm86-money] .tm86-btn-sub').innerText()));
     await b.page.waitForTimeout(600);
     await b.page.locator('[data-tm86-money]').click();
     await b.page.locator('dialog[open] [data-tm86-money-sheet]').waitFor({ timeout: 10000 });
-    const sf2 = await soFarRows(b.page.locator('dialog[open] [data-tm86-money-sheet]'));
+    const one = b.page.locator('dialog[open] [data-tm86-money-sheet]');
+    assert((await one.getAttribute('data-tm107-all-paid')) !== null, 'one block when all paid');
+    const num2 = async (sel) => Number(await one.locator(sel).getAttribute(sel.slice(1, -1)));
+    const p2 = await one.locator('[data-tm86-prizes-now]').getAttribute('data-tm86-prizes-now');
+    const sf2 = { paid: await num2('[data-tm86-paid]'), courts: await num2('[data-tm86-courts-now]'), prizes: /^-?\d+$/.test(p2) ? Number(p2) : 0, soFar: await num2('[data-tm86-keep]') };
     assert(sf2.paid === 14400 && sf2.courts === -12000 && sf2.soFar === sf2.paid + sf2.courts + sf2.prizes, `So far with 9 paid: ${JSON.stringify(sf2)}`);
     await shot(b.page, 'K-plan-12');
     await b.ctx.close();

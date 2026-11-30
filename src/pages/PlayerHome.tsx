@@ -10,7 +10,7 @@ import { creditBackNote } from '../../shared/pricing';
 import { zonedTimeToUtc } from '../../shared/time';
 import { dayParts, planRange } from '../../shared/tournament';
 import { type TourRowAction, TourWeekRow } from '../TourWeekRow';
-import { formatTime, DEFAULT_TIMEZONE, isTodayWord, sameDayTag, sameDayWord, playerDay, shortDayWord, suggestDay, wantInSubline, wantInTitle, formatMonthDay, formatShortDate, cardTime, cardTimeText, formatTimeRange, formatWeekday, localParts, ordinal, weekTier, type WeekTier } from '../../shared/time';
+import { formatTime, DEFAULT_TIMEZONE, isTodayWord, sameDayTag, sameDayWord, playerDay, shortDayWord, suggestDay, wantInSubline, wantInTitle, formatMonthDay, formatShortDate, cardTime, cardTimeText, formatTimeRange, formatWeekday, localParts, ordinal, weekTier, laterWeekLine, type WeekTier } from '../../shared/time';
 import { creditHintText, creditUsedMessage, droppedText, dropMoneyLine, joinedCreditText } from '../../shared/credit';
 import { adjustedPlayerLine, latestAdjustment, signedPrice } from '../../shared/adjustCredit';
 import { feeClearedNotice, lateDropDialogText, lateDropToast, lateFeeLabel } from '../../shared/lateFees';
@@ -246,6 +246,10 @@ function bigTourCard(v: GroupView): boolean {
   return !!t && t.status !== 'ended' && !t.day?.today && !t.reveal;
 }
 const TIER_LABEL: Record<WeekTier, string> = { this: 'This week', next: 'Next week', later: 'Later' };
+/** Zip 107: the quiet line between two weeks inside LATER. No words; decoration only (never read out, never tapped). */
+function WeekLine() {
+  return <div className="week-line" role="separator" aria-hidden="true" data-week-line />;
+}
 
 type JoinResponse = {
   result: 'confirmed' | 'already_confirmed' | 'waitlisted';
@@ -1097,10 +1101,13 @@ export function PlayerHome({
                 const prev = prevIt ? weekTier(prevIt.tour ? prevIt.tour.at : prevIt.s.startsAt, Date.parse(g.now), tz) : null;
                 // One header per tier: THIS WEEK, NEXT WEEK, LATER (every week after next shares one).
                 const header = prev !== tier ? TIER_LABEL[tier] : null;
+                // Zip 107: inside LATER, a thin line where the week changes (the tournament's slim row counts as a row of its own week).
+                const line = prevIt ? laterWeekLine(prevIt.tour ? prevIt.tour.at : prevIt.s.startsAt, at, Date.parse(g.now), tz) : false;
                 if (it.tour) {
                   // Zip 86 (pictures 1, 2, 3): the tournament's slim dark row on its day, next week or later only.
                   return (
                     <Fragment key="tour-row">
+                      {line && <WeekLine />}
                       {header && (
                         <div className={`week-break tier-${tier}`}>
                           <h3>{header}</h3>
@@ -1115,6 +1122,7 @@ export function PlayerHome({
                 const gi = it.gi;
                 return (
                   <Fragment key={s.id}>
+                    {line && <WeekLine />}
                     {header && (
                       <div className={`week-break tier-${tier}`}>
                         <h3>{header}</h3>
@@ -3623,8 +3631,11 @@ export function SavedScreenView({ saved }: { saved: SavedScreen }) {
     });
     let tagged = false;
     let tier: WeekTier = 'this';
+    // Zip 107: the same thin week lines inside LATER as the live list (between two games this copy still has).
+    let prevAt: string | null = null;
     body = items.map((it, i) => {
       if (it.kind === 'line') {
+        prevAt = null;
         tier = it.tier as WeekTier;
         const first = !tagged;
         tagged = true;
@@ -3637,7 +3648,14 @@ export function SavedScreenView({ saved }: { saved: SavedScreen }) {
       }
       const s = byId.get(it.id);
       if (!s) return <div key={`gap-${it.id}`} className="saved-hold skel" data-saved-gap aria-hidden="true" style={{ height: it.h }} />;
-      return row(s, tier, it.h, it.c);
+      const line = laterWeekLine(prevAt, s.startsAt, nowMs, tz);
+      prevAt = s.startsAt;
+      return (
+        <Fragment key={s.id}>
+          {line && <WeekLine />}
+          {row(s, tier, it.h, it.c)}
+        </Fragment>
+      );
     });
   } else {
     body = shown.map((s, i) => {
@@ -3646,6 +3664,7 @@ export function SavedScreenView({ saved }: { saved: SavedScreen }) {
       const header = prev !== tier ? TIER_LABEL[tier] : null;
       return (
         <Fragment key={s.id}>
+          {i > 0 && laterWeekLine(shown[i - 1].startsAt, s.startsAt, nowMs, tz) && <WeekLine />}
           {header && (
             <div className={`week-break tier-${tier}`}>
               <h3>{header}</h3>

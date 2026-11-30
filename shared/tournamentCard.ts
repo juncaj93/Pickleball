@@ -141,6 +141,35 @@ export function moneySheet(t: AdminTournamentView): MoneySheet | null {
   };
 }
 
+/**
+ * Zip 107 (Alex approved the words): EVERYONE expected has paid. The tickets paid (moneySheet's paidCount, the organizer's free seat never
+ * one) reach the tickets expected (moneySheet's expected less the organizer's free seat), and nobody on the list who can make the date is
+ * still without a paid spot (the organizer and the standby line aside). Then "Right now" and "If all N pay" are the same numbers: the Money
+ * button says "+$14 · all paid" and the sheet shows one block. Someone unpaid, or a new player who joins and has not paid: false again on the
+ * next refresh. Drawn from what the card already has (no server call).
+ */
+export function moneyAllPaid(t: AdminTournamentView): boolean {
+  const ms = moneySheet(t);
+  if (!ms || t.status === 'canceled') return false;
+  const want = Math.max(0, ms.expected - 1);
+  if (want === 0 || ms.paidCount < want) return false;
+  // Review fix: the one block's You keep must be the button's amount to the cent (an organizer who backed out, or none found, would count one
+  // ticket more in Right now than in If all pay): otherwise the two blocks stay.
+  if (ms.soFarCents !== ms.buttonCents) return false;
+  const byId = new Map((t.tickets ?? []).map((k) => [k.playerId, k]));
+  const going = t.finalDate ? t.signups.filter((s) => s.dates.includes(t.finalDate!)) : t.signups;
+  return going.every((s) => {
+    const k = byId.get(s.playerId);
+    if (k?.organizer || k?.place === 'line') return true;
+    return !!k && k.place === 'spot' && !k.out;
+  });
+}
+
+/** Zip 107: the Money button's second line: "+$14 if all pay", or "+$14 · all paid" once everyone expected has paid (the same amount). */
+export function moneyButtonWords(you: number, allPaid: boolean): string {
+  const amount = you >= 0 ? `+${formatPrice(you)}` : `−${formatPrice(-you)}`;
+  return allPaid ? `${amount} · all paid` : `${amount} if all pay`;
+}
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Zip 87 (🎾87.card polish, pictures 1 and 3 to 8): the card's count, its four buttons over time, and the prize boxes.
@@ -262,7 +291,8 @@ export function cardButtons(t: AdminTournamentView, nowIso: string, tz: string):
   if (t.money) {
     const you = t.money.youCents;
     const amount = you >= 0 ? `+${formatPrice(you)}` : `−${formatPrice(-you)}`;
-    out.push({ key: 'money', title: 'Money', sub: gameDay && set ? `You keep ${amount}` : `${amount} if all pay`, tone: 'plain', subTone: you >= 0 ? 'green' : 'red' });
+    // Zip 107: everyone expected paid: "+$14 · all paid" (the same amount). Game day with prizes set keeps "You keep +$14".
+    out.push({ key: 'money', title: 'Money', sub: gameDay && set ? `You keep ${amount}` : moneyButtonWords(you, moneyAllPaid(t)), tone: 'plain', subTone: you >= 0 ? 'green' : 'red' });
   }
   return out;
 }

@@ -92,6 +92,16 @@
   font-weight: 800;
 }
 
+/* Zip 107 (picture 1, option A): a thin quiet line between two weeks inside LATER. No words. About 8 px more room above and below it
+   (on top of the list's own gap), 14 px in from each side, the site's own line color. Never shrinks, never wraps. */
+.schedule > .week-line {
+  flex: none;
+  height: 1px;
+  margin: 8px 14px;
+  background: var(--pc-line, var(--line));
+  pointer-events: none;
+}
+
 /* ---- The card ---- */
 .schedule > .sched {
   position: relative;

@@ -51,6 +51,27 @@ const STAGES = [
     label: '108: all caught up',
     line: 'The same four entries, but this phone saw History just now: no green number. History lists them under Viewed.',
   },
+  // Zip 107 (🎾107.polish): Money says "all paid"; thin lines between weeks inside LATER.
+  {
+    stage: 'zip107_all_paid',
+    label: '107: Money, all paid',
+    line: 'The Cold Open in 2 days, all 10 locked in (Alex free, 9 tickets paid). The card’s Money button: green “+$42 · all paid”. Tap it: ONE block, “All 10 paid”: 9 tickets paid, Courts, Prizes “Not set”, You keep +$42. Set prizes and it follows.',
+  },
+  {
+    stage: 'zip107_one_unpaid',
+    label: '107: Money, one unpaid',
+    line: 'As all paid, but Reese has not paid. Money: “+$42 if all pay”. Tap it: “Right now” and “If all 10 pay”, both blocks exactly as before.',
+  },
+  {
+    stage: 'zip107_eleventh',
+    label: '107: Money, an 11th joins unpaid',
+    line: 'As all paid, then Indy signs up for the date and has not paid. Money goes back to “+$42 if all pay”; the sheet shows both blocks.',
+  },
+  {
+    stage: 'zip107_weeks',
+    label: '107: LATER over 3 weeks (View as Vic)',
+    line: 'The Cold Open moves to the Monday of the week after next (its slim row is the first LATER row). Vic is in a game that week, the next and the one after; the middle week’s other game is canceled. View as Vic: a thin line (no words) between weeks inside LATER, none in THIS WEEK or NEXT WEEK, none above the first LATER row or below the last. Try My games, light and dark, Christmas on and off.',
+  },
   // Zip 106 (🎾106.fair-pairs): fair Americano partners from the levels, and a night that never shuffles once it has started.
   {
     stage: 'zip106_before',

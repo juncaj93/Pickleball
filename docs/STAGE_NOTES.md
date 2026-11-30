@@ -9415,3 +9415,24 @@ Redeployed after the 🎾105 merge (e055ff28).
 - Read-only live look (no name picked, 0 writes): page 200, new bundle, no script errors, no overflow, light and dark at 390. The Cold Open after:
   tickets, Locked doubles, 10 spots, 0 games, unchanged. Organizer screens not opened (no read-only PIN).
 - Git: GitHub main fast-forwarded e8ea099 to 7c36b6d. The container's stale local main (a Zip 81 snapshot) kept as `old-local-main-zip81-106`.
+
+## 🎾107.polish (Sun Nov 29): week lines inside LATER, Money says "all paid"
+
+### Tests
+- Unit: 253 files, 4714 passed, 18 skipped (after the 🎾106 merge; zip55-build caught a missing bracket from the merge, fixed in f36f6f3).
+- Browser, full suite before the 🎾106 merge: 95 of 97 green (admin-v2 and admin-r3: the known date failures). After the merge:
+  zip107, zip56, zip55, zip104 all green (152 checks).
+- Fresh review: one bug (an organizer who backed out made "all paid" and You keep differ by a ticket), fixed in 6e840e7 with a test.
+
+### Preview
+https://claude-new-session-4t5jvy.pickleball-club-9h0.pages.dev (fake database). Tournament test page: 107: Money, all paid / one unpaid /
+an 11th joins unpaid / LATER over 3 weeks (View as Vic).
+
+### Live (Sun Nov 29, 7:57 PM Eastern; Alex's override of the deploy freeze for this zip, outside loud hours, no game)
+- Backup: export-20261130005653 in pickleball-backups (checked against the file; first try rate limited, second try after 5 minutes).
+  Time Travel bookmark 00002541-00000000-00005133-ca5622b0366efba35d65535df48b832f.
+- Integrity checks before and after: 22 + 8 + 14 columns, all 0.
+- Deployment 5eccfc29 (main f36f6f3), rollback 554ef897 (🎾106). No migration, no Worker change.
+- Read-only live look (no name picked, 0 writes): page 200, new bundle index-aQi3n4TM.js, no script errors, no overflow at 320 and 390, light
+  and dark. The Cold Open after: tickets, Locked doubles by vote, Tue Dec 1, 2 courts, $18, 10 spots, 0 games, unchanged. Organizer screens
+  not opened (no read-only PIN).
