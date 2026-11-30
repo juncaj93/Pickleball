@@ -888,7 +888,7 @@
 }
 .tc-gd-po-line > b {
   flex: none;
-  min-width: 84px;
+  width: 84px;
   font-family: var(--body);
   font-size: 1.02rem;
 }
@@ -906,7 +906,7 @@
 }
 @media (max-width: 359px) {
   .tc-gd-po-line > b {
-    min-width: 74px;
+    width: 74px;
   }
 }
 /* Standings with points: the name (Zip 74: wraps between words, never cut), "2 - 0", the points chip. */
