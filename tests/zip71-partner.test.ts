@@ -95,7 +95,7 @@ describe('zip 71, no confirming: Locked doubles, the first answer from any of th
       const day = (await card(ctx, who)).day;
       expect(day.games[0], who).toMatchObject({ state: 'done', won });
       for (const k of NO_CONFIRM_KEYS) expect(day.games[0][k], `${who} ${k}`).toBeUndefined();
-      expect(day.games.find((g: any) => g.state === 'next')?.label, who).toBe('Game 2');
+      expect(day.games.find((g: any) => g.state === 'next')?.label, who).toBe('Round 2');
       expect(day.standings[0].rows.find((r: any) => r.me).record, who).toBe(won ? '1-0' : '0-1');
     }
     const g = (await dash(ctx)).day.games[0];

@@ -38,16 +38,20 @@ function withHeld(day: PlayerRoundsView, held: HeldScore | null): PlayerRoundsVi
 
 /** One row of Your rounds (pictures 31 and 32): "Round 1 / Court 1" left, "With Christopher" and "vs Wren + Sage" right; a break says Break. */
 function RoundRow({ r, set, plain }: { r: PlayerRound; set: boolean; plain?: boolean }) {
-  // Before the night (picture 31) every row is plain white; on the night done rows are green and the next one blue (picture 32).
+  // Before the night (picture 31) every row is plain white; on the night done rows are green and the next one blue (picture 32). Zip 112: a
+  // Break row is soft gray before and after, blue while it is the current round (its own class: tc-gd-break is the 5 minute break banner).
   return (
-    <li className={`tc-gd-row tc-gd-game${plain ? '' : ` tc-gd-s-${r.state}`}${!plain && r.state === 'done' && r.won === false ? ' tc-gd-lost' : ''}${r.num === null ? ' tc-gd-break' : ''}`} data-tc-round={r.round} data-state={r.state}>
+    <li className={`tc-gd-row tc-gd-game${plain ? '' : ` tc-gd-s-${r.state}`}${!plain && r.state === 'done' && r.won === false ? ' tc-gd-lost' : ''}${r.num === null ? ' tc-gd-brk' : ''}`} data-tc-round={r.round} data-state={r.state}>
       <span className="tc-gd-left">
         <b>Round {r.round}</b>
         {r.num !== null && <Court n={r.court} set={set} />}
       </span>
       <span className="tc-gd-main">
         {r.num === null ? (
-          <b>Break</b>
+          <>
+            <b>Break</b>
+            <span>Other players are playing</span>
+          </>
         ) : (
           <>
             <b>

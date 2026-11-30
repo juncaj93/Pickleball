@@ -771,6 +771,13 @@ export interface PlayerDayGame {
   onNow?: boolean;
 }
 
+/** Zip 112 (Alex): a round of the round robin in which this team has no game (5 teams on 2 courts: one team sits each round). `state` as a
+ *  game's: done (the night moved past it), next (the team's current row: the break is on), later. */
+export interface PlayerDayBreak {
+  round: number;
+  state: 'done' | 'next' | 'later';
+}
+
 /** Zip 58: the two sides of a team, as every screen names them. */
 export interface TeamSide {
   name: string;
@@ -820,6 +827,12 @@ export interface PlayerDayView {
   pools: boolean;
   /** Their games in order (pool games, then the playoff games they may reach). */
   games: PlayerDayGame[];
+  /** Zip 112: a round robin night on 2 courts: the rows say "Round 1" ... (games' labels too), the card says Your rounds. */
+  roundRows?: true;
+  /** Zip 112: the rounds this team sits (Break rows), in round order. At most one row of games and breaks together is 'next'. */
+  breaks?: PlayerDayBreak[];
+  /** Zip 112: the round robin is in and this team plays no playoff game (5 teams: 5th place): "You are done for the night, thanks for playing". */
+  doneNight?: true;
   /** The night has started (results can be given). */
   started: boolean;
   /** The live window (from 30 minutes before the start through the night): the live view replaces the ticket at the top of Home, and the

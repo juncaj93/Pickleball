@@ -310,7 +310,7 @@ describe('zip 72: the preview stages', () => {
     const tid = await stage('zip72_scores');
     const vic = (await group('Vic')).tournament.day;
     const g1 = vic.games[0];
-    expect(g1).toMatchObject({ label: 'Game 1', onNow: true, opponent: { name: 'Third Shot Gang' } });
+    expect(g1).toMatchObject({ label: 'Round 1', onNow: true, opponent: { name: 'Third Shot Gang' } });
     expect((await (await playerPhone(c, 'Vic')).call('POST', '/api/tournament/game', { tournamentId: tid, num: g1.num, action: 'score', mine: 11, theirs: 7 })).status).toBe(200);
     const parker = (await group('Parker')).tournament.day;
     expect(parker.games[0]).toMatchObject({ state: 'done', won: false, score: { mine: 7, theirs: 11 } });

@@ -366,6 +366,21 @@ const isZip88Stage = (s: string): s is Zip88Stage => (ZIP88_STAGES as readonly s
  *   zip107_weeks      "LATER over 3 weeks": The Cold Open on the Monday of the week after next (the first LATER row), Vic in a game that week,
  *                     the week after and the one after that; that middle week's other game canceled. View as Vic: a thin line between weeks.
  */
+/**
+ * Zip 112 (🎾112.break rows): the player's Your rounds with Break rows. Locked doubles, 5 teams on 2 courts (The Cold Open: 2.5 hours, games to
+ * 11), seats in this order so Net Ninjas (Vic and Wren) sits Round 4 and Dink Dynasty (Reese and Alex) sits Round 1, as the pictures:
+ *   zip112_before   published, 7:30 PM two days from now (view as Vic: Round 4 Break gray; as Reese: Round 1 Break gray), Final and 3rd place lines.
+ *   zip112_round2   tonight, Round 1 in, Round 2 on (Vic: Round 2 blue, the break ahead gray).
+ *   zip112_round4   Rounds 1 to 3 in, Round 4 on: Vic's Break blue, the dark break card "Round 5 is next: vs Dink Dynasty".
+ *   zip112_round5   Rounds 1 to 4 in, Round 5 on: the Break gray again (passed).
+ *   zip112_final    the round robin in, Net Ninjas 4-0 and Dill With It 3-1: the Final on Court 1 (view as Vic); Reese is 5th: done for the night.
+ *   zip112_third    the round robin in, Net Ninjas 3rd (2-2): 3rd place vs Kitchen Crew (view as Vic).
+ *   zip112_am_before, zip112_am_break, zip112_am_after: Americano, Vic sits Round 4: before the night, Round 4 on, Round 5 on.
+ */
+export const ZIP112_STAGES = ['zip112_before', 'zip112_round2', 'zip112_round4', 'zip112_round5', 'zip112_final', 'zip112_third', 'zip112_am_before', 'zip112_am_break', 'zip112_am_after'] as const;
+type Zip112Stage = (typeof ZIP112_STAGES)[number];
+const isZip112Stage = (s: string): s is Zip112Stage => (ZIP112_STAGES as readonly string[]).includes(s);
+
 export const ZIP107_STAGES = ['zip107_all_paid', 'zip107_one_unpaid', 'zip107_eleventh', 'zip107_weeks'] as const;
 type Zip107Stage = (typeof ZIP107_STAGES)[number];
 const isZip107Stage = (s: string): s is Zip107Stage => (ZIP107_STAGES as readonly string[]).includes(s);
@@ -390,7 +405,7 @@ const isZip86Stage = (s: string): s is Zip86Stage => (ZIP86_STAGES as readonly s
 export const ZIP87_STAGES = ['zip87_early', 'zip87_payday', 'zip87_past', 'zip87_paid', 'zip87_gameday', 'zip87_allset', 'zip87_prizes'] as const;
 type Zip87Stage = (typeof ZIP87_STAGES)[number];
 const isZip87Stage = (s: string): s is Zip87Stage => (ZIP87_STAGES as readonly string[]).includes(s);
-export const TEST_STAGES = [...ZIP107_STAGES, ...ZIP106_STAGES, ...ZIP104_STAGES, ...ZIP97_STAGES, ...ZIP95_STAGES, ...ZIP94_STAGES, ...ZIP92_STAGES, ...ZIP90_STAGES, ...ZIP89_STAGES, ...ZIP88_STAGES, ...ZIP87_STAGES, ...ZIP86_STAGES, ...ZIP85_STAGES, ...ZIP83_STAGES, ...VENUE_STAGES, ...ZIP79_STAGES, ...ZIP77_STAGES, ...ZIP74_STAGES, ...ZIP70_STAGES, ...ZIP58_STAGES, ...AM_STAGES, ...DAY_STAGES, 'none', 'signup', 'date_picked', 'tickets_open', 'all_locked', 'odd', 'canceled', 'rescheduled', 'closed', 'hidden', 'vote_open', 'vote_majority', 'vote_tie', 'vote_finalize', 'speed_check', ...COUNTDOWN_STAGES, ...STYLE_STAGES, ...ZIP66_STAGES, 'zip71_teams'] as const;
+export const TEST_STAGES = [...ZIP112_STAGES, ...ZIP107_STAGES, ...ZIP106_STAGES, ...ZIP104_STAGES, ...ZIP97_STAGES, ...ZIP95_STAGES, ...ZIP94_STAGES, ...ZIP92_STAGES, ...ZIP90_STAGES, ...ZIP89_STAGES, ...ZIP88_STAGES, ...ZIP87_STAGES, ...ZIP86_STAGES, ...ZIP85_STAGES, ...ZIP83_STAGES, ...VENUE_STAGES, ...ZIP79_STAGES, ...ZIP77_STAGES, ...ZIP74_STAGES, ...ZIP70_STAGES, ...ZIP58_STAGES, ...AM_STAGES, ...DAY_STAGES, 'none', 'signup', 'date_picked', 'tickets_open', 'all_locked', 'odd', 'canceled', 'rescheduled', 'closed', 'hidden', 'vote_open', 'vote_majority', 'vote_tie', 'vote_finalize', 'speed_check', ...COUNTDOWN_STAGES, ...STYLE_STAGES, ...ZIP66_STAGES, 'zip71_teams'] as const;
 const isStyleStage = (s: string): boolean => (STYLE_STAGES as readonly string[]).includes(s);
 type CountdownStage = (typeof COUNTDOWN_STAGES)[number];
 const isCountdown = (s: string): s is CountdownStage => (COUNTDOWN_STAGES as readonly string[]).includes(s);
@@ -584,6 +599,7 @@ export async function tournamentTestStage(ctx: Ctx, body: Record<string, unknown
     ctx.db.prepare("UPDATE players SET is_active = 0 WHERE group_id = ? AND display_name = 'Indy'").bind(group.id),
   ]);
   if (stage === 'none') return { ok: true, stage };
+  if (isZip112Stage(stage)) return zip112Stage(ctx, group, stage);
   if (isZip107Stage(stage)) return zip107Stage(ctx, group, stage);
   if (isZip106Stage(stage)) return zip106Stage(ctx, group, stage);
   if (isZip104Stage(stage)) return zip104Stage(ctx, group, stage);
@@ -926,7 +942,14 @@ const CIRCLE_SCORE: StageScore = (_num, win, lose) => {
   return table[k] ?? [11, 7];
 };
 
-async function dayStage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmin>>, stage: DayStage, win?: (a: number, b: number) => number, score: StageScore = USUAL_SCORE) {
+async function dayStage(
+  ctx: Ctx,
+  group: Awaited<ReturnType<typeof requireAdmin>>,
+  stage: DayStage,
+  win?: (a: number, b: number) => number,
+  score: StageScore = USUAL_SCORE,
+  list: readonly { name: string; a: string; b: string; la: number; lb: number }[] = DAY_TEAMS,
+) {
   const { results: players } = await ctx.db.prepare('SELECT id, display_name FROM players WHERE group_id = ? AND is_active = 1').bind(group.id).all<{ id: string; display_name: string }>();
   const idOf = new Map(players.map((p) => [p.display_name, p.id]));
   const tz = group.timezone;
@@ -941,7 +964,8 @@ async function dayStage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmin>
   // The whole plan (2 hours, see below), also when that runs past midnight (a late test).
   // Zip 89 (Alex, "build in what fits"): the 4 teams' stages show a 2 hour night (the round robin, then the Final, as the pictures): on 2.5 hours
   // the plan would build in the semifinals.
-  const minutes = 120;
+  // Zip 112: the 5 teams' night is The Cold Open's 2.5 hours (games to 11, the Final and 3rd place, no semifinals built in).
+  const minutes = list.length === 5 ? 150 : 120;
   const id = newId();
   const t0 = ctx.nowMs - 3 * 86_400_000;
   const at = (m: number) => new Date(t0 + m * 60_000).toISOString();
@@ -957,7 +981,7 @@ async function dayStage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmin>
       .bind(id, group.id, minutes, start, JSON.stringify([date]), date, at(0), ctx.nowIso, at(5), at(1), payBy, published ? at(400) : null),
   ];
   let n = 0;
-  for (const team of DAY_TEAMS) {
+  for (const team of list) {
     for (const [name, level] of [
       [team.a, team.la],
       [team.b, team.lb],
@@ -982,7 +1006,7 @@ async function dayStage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmin>
   await ctx.db.batch(statements);
   if (stage === 'day_ready') return { ok: true, stage, id, date };
   const row = (await ctx.db.prepare('SELECT * FROM tournaments WHERE id = ?').bind(id).first<TournamentRow>())!;
-  const teams = DAY_TEAMS.map((x) => ({ id: newId(), name: x.name, a: idOf.get(x.a) ?? null, b: idOf.get(x.b) ?? null, pool: null, changed: false, out: null }));
+  const teams = list.map((x) => ({ id: newId(), name: x.name, a: idOf.get(x.a) ?? null, b: idOf.get(x.b) ?? null, pool: null, changed: false, out: null }));
   const plan = gamesFor(row, teams.length);
   // Draft (not published): the same rows Draft teams writes. Published: the same rows Publish writes, games and all.
   await ctx.db.batch(writeTeamsAndGames(ctx.db, row, teams, published ? plan.games : null, plan.playTo, ctx.nowIso, '1 = 1', []));
@@ -1001,7 +1025,7 @@ async function dayStage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmin>
   if (stage === 'pools_done' || stage === 'zip72_circle') {
     // Every round robin game in, as a player's first score writes it: seat 1 wins everything, seat 2 beats 3 and 4, seat 3 beats 4 (or `win`).
     const games = (await ctx.db.prepare("SELECT num, slot_a, slot_b FROM tournament_games WHERE tournament_id = ? AND stage = 'pool' ORDER BY num").bind(id).all<{ num: number; slot_a: string; slot_b: string }>()).results;
-    const by = new Map(DAY_TEAMS.map((x, i) => [i + 1, idOf.get(x.a) ?? null]));
+    const by = new Map(list.map((x, i) => [i + 1, idOf.get(x.a) ?? null]));
     await ctx.db.batch(
       games.map((g, i) => {
         const a = Number(g.slot_a.slice(1));
@@ -1030,6 +1054,65 @@ async function dayStage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmin>
     }
   }
   return { ok: true, stage, id, date, signedUp: n };
+}
+
+/** Zip 112: the 5 teams in seat order (the circle schedule: seat 5 sits Round 1, 4 Round 2, 3 Round 3, 2 Round 4, 1 Round 5). */
+const ZIP112_TEAMS: { name: string; a: string; b: string; la: number; lb: number }[] = [
+  { name: 'Kitchen Crew', a: 'Rowan', b: 'Zoe', la: 350, lb: 275 },
+  { name: 'Net Ninjas', a: 'Vic', b: 'Wren', la: 320, lb: 320 },
+  { name: 'Third Shot Gang', a: 'Parker', b: 'Quinn', la: 360, lb: 250 },
+  { name: 'Dill With It', a: 'Sage', b: 'Christopher Vanderberg', la: 340, lb: 300 },
+  { name: 'Dink Dynasty', a: 'Reese', b: 'Alex', la: 300, lb: 340 },
+];
+
+/** Zip 112's stages (ZIP112_STAGES above). */
+async function zip112Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmin>>, stage: Zip112Stage) {
+  if (stage === 'zip112_am_before') return { ...(await americanoStage(ctx, group, 'am_before')), stage };
+  if (stage === 'zip112_am_break' || stage === 'zip112_am_after') {
+    const made = await americanoStage(ctx, group, 'am_break');
+    if (stage === 'zip112_am_after') {
+      // Round 4 in a minute ago (the side with the lower game number wins 11 to 6), as Enter score writes it: Round 5 is on.
+      const when = new Date(ctx.nowMs - 60_000).toISOString();
+      await ctx.db
+        .prepare("UPDATE tournament_games SET claim_at = ?, score_a = 11, score_b = 6, winner = 'a', result_at = ?, result_by = 'players', updated_at = ? WHERE tournament_id = ? AND round = 4")
+        .bind(when, when, when, made.id)
+        .run();
+    }
+    return { ...made, stage };
+  }
+  if (stage === 'zip112_before') return { ...(await dayStage(ctx, group, 'teams_published', undefined, USUAL_SCORE, ZIP112_TEAMS)), stage };
+  // Tonight: Round `on` is being played, the rounds before it in. Each round took 19 minutes after the 5 minute warm-up (Court 2 a minute after
+  // Court 1); the night started that long ago (on the 5 minutes).
+  const on = stage === 'zip112_round2' ? 2 : stage === 'zip112_round4' ? 4 : stage === 'zip112_round5' ? 5 : 6;
+  // The finish (seats, best first): the better seat wins each game. Final: Net Ninjas (2) 4-0, Dill With It (4) 3-1. 3rd place: Net Ninjas 2-2.
+  const finish = stage === 'zip112_third' ? [3, 4, 2, 1, 5] : [2, 4, 3, 1, 5];
+  const made = await dayStage(ctx, group, 'game1', undefined, USUAL_SCORE, ZIP112_TEAMS);
+  const id = made.id!;
+  const tz = group.timezone;
+  const now = localParts(ctx.nowMs, tz);
+  const nowMin = now.hour * 60 + now.minute;
+  const start = Math.max(0, Math.floor((nowMin - (5 + 19 * (on - 1) + 3)) / 5) * 5);
+  const startMs = startMsOf(made.date!, start, tz);
+  const { results } = await ctx.db
+    .prepare("SELECT num, round, court, slot_a, slot_b FROM tournament_games WHERE tournament_id = ? AND stage = 'pool' AND round < ?")
+    .bind(id, on)
+    .all<{ num: number; round: number; court: number; slot_a: string; slot_b: string }>();
+  const { results: players } = await ctx.db.prepare('SELECT id, display_name FROM players WHERE group_id = ? AND is_active = 1').bind(group.id).all<{ id: string; display_name: string }>();
+  const idOf = new Map(players.map((p) => [p.display_name, p.id]));
+  await ctx.db.batch([
+    ctx.db.prepare('UPDATE tournaments SET start_minutes = ?, updated_at = ? WHERE id = ?').bind(start, ctx.nowIso, id),
+    ...results.map((g) => {
+      const a = Number(g.slot_a.slice(1));
+      const b = Number(g.slot_b.slice(1));
+      const aWins = finish.indexOf(a) < finish.indexOf(b);
+      const lose = 5 + ((g.num * 3) % 5);
+      const when = new Date(startMs + (5 + 19 * g.round - 2 + g.court) * 60_000).toISOString();
+      return ctx.db
+        .prepare("UPDATE tournament_games SET winner = ?, score_a = ?, score_b = ?, claim_by = ?, result_at = ?, result_by = 'players', seat_a = ?, seat_b = ?, updated_at = ? WHERE tournament_id = ? AND num = ?")
+        .bind(aWins ? 'a' : 'b', aWins ? 11 : lose, aWins ? lose : 11, idOf.get(ZIP112_TEAMS[(aWins ? a : b) - 1].a) ?? null, when, a, b, when, id, g.num);
+    }),
+  ]);
+  return { ...made, stage };
 }
 
 /**

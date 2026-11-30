@@ -23,6 +23,7 @@ import {
   type AdminDayTeam,
   type AdminDayView,
   type AdminTieView,
+  type PlayerDayBreak,
   type PlayerDayGame,
   type PlayerDayView,
   type PlayerTieView,
@@ -922,6 +923,12 @@ export function playerDayView(
   let firstOpen = true;
   // The round being played: the first with a game still to play.
   const roundNow = Math.min(f.check?.current ?? Infinity, ...f.games.filter((g) => !decided(g)).map((g) => g.round));
+  // Zip 112 (Alex): a round robin night on 2 courts (4 or 5 teams; Pick your partner later too) says "Round 1" ... on every row, and a team's
+  // round without a game (5 teams: one team sits each round) is a Break row. 1 court (one game a round) and pools keep "Game 1", "Game 2".
+  const shape = doublesStructure(rows.teams.length, courtsOf(t));
+  const poolRoundNums = [...new Set(f.games.filter((g) => g.stage === 'pool').map((g) => g.round))].sort((a, b) => a - b);
+  const poolGamesIn = (r: number) => f.games.filter((g) => g.stage === 'pool' && g.round === r).length;
+  const roundRows = !pools && shape.shape === 'rr' && shape.courtsUsed === 2 && poolRoundNums.some((r) => poolGamesIn(r) >= 2);
   for (const g of f.games) {
     if (seat === null) break;
     const side = sideOf(g);
@@ -933,7 +940,7 @@ export function playerDayView(
     const opp = other ? f.bySeat.get(other) : null;
     const entry: PlayerDayGame = {
       num: g.num,
-      label: g.stage === 'pool' ? `Game ${++poolNo}` : g.stage === 'tie' ? (f.tieLabel.get(g.num) ?? 'Playoff') : finalLabel(f, g),
+      label: g.stage === 'pool' ? (roundRows ? `Round ${g.round}` : `Game ${++poolNo}`) : g.stage === 'tie' ? (f.tieLabel.get(g.num) ?? 'Playoff') : finalLabel(f, g),
       stage: g.stage as PlayerDayGame['stage'],
       round: g.round,
       // Zip 88: a game's court is known once it is on one (rolling courts).
@@ -964,7 +971,7 @@ export function playerDayView(
     const semisOpen = playoff.filter((g) => g.stage === 'semi').some((g) => !f.resolved.get(g.num)?.a || !f.resolved.get(g.num)?.b);
     const fin = playoff.find((g) => g.stage === 'final');
     const finOpen = !!fin && (!f.resolved.get(fin.num)?.a || !f.resolved.get(fin.num)?.b);
-    const add = (stage: 'semi' | 'final', pending: string, g?: GameRow) =>
+    const add = (stage: 'semi' | 'final' | 'third', pending: string, g?: GameRow) =>
       games.push({ num: g?.num ?? 0, label: stageLabel(stage), stage, round: g?.round ?? 0, court: null, opponent: null, pending, state: firstOpen ? 'next' : 'later', playTo: PLAYOFF_TO });
     const poolSeats = groupsOf(rows.teams.length).find((x) => x.seats.includes(seat))?.seats ?? [];
     const semisRr = !pools && playoff.some((g) => g.stage === 'semi');
@@ -973,6 +980,13 @@ export function playerDayView(
       const st = standings(f.games.map(asPlanned), f.results, poolSeats, f.out);
       const done = f.games.filter((g) => g.stage === 'pool' && poolSeats.includes(Number(g.slot_a.slice(1)))).every(decided);
       return !done || (st.find((x) => x.seat === seat)?.rank ?? 99) <= (semisRr ? 4 : 2) || st.some((x) => x.tied && x.seat === seat);
+    };
+    // Zip 112: 3rd or 4th is still possible (the group not done, or finished there, or tied).
+    const stillInThird = () => {
+      const st = standings(f.games.map(asPlanned), f.results, poolSeats, f.out);
+      const done = f.games.filter((g) => g.stage === 'pool' && poolSeats.includes(Number(g.slot_a.slice(1)))).every(decided);
+      const rank = st.find((x) => x.seat === seat)?.rank ?? 99;
+      return !done || (rank >= 3 && rank <= 4) || st.some((x) => x.tied && x.seat === seat);
     };
     if (semisRr) {
       // Zip 89: a round robin night with the semifinals bonus: the top 4 go on (1st vs 4th, 2nd vs 3rd).
@@ -985,7 +999,44 @@ export function playerDayView(
         add('semi', slotWords('semi', myPool), playoff.find((g) => g.stage === 'semi'));
         add('final', 'If you win your semifinal', fin);
       } else if (inSemi && finOpen) add('final', 'If you win your semifinal', fin);
-    } else if (fin && finOpen && stillIn()) add('final', slotWords('final', null), fin);
+    } else {
+      if (fin && finOpen && stillIn()) add('final', slotWords('final', null), fin);
+      // Zip 112 (Alex): 2 courts have a 3rd place game: "3rd place · If you finish 3rd or 4th" while 3rd or 4th can still happen.
+      const third = playoff.find((g) => g.stage === 'third');
+      const thirdOpen = !!third && (!f.resolved.get(third.num)?.a || !f.resolved.get(third.num)?.b);
+      if (roundRows && third && thirdOpen && !sideOf(third) && stillInThird()) add('third', slotWords('third', null), third);
+    }
+  }
+  // Zip 112 (Alex): the Break rows (round robin nights on 2 courts). A round of the round robin in which this team has no game while other teams
+  // play. Over once the night has moved past it, or (rolling courts) once a later game of theirs is on a court or done. The one current row (the
+  // only blue one): the first row not over, a break or a game, so a team that sits Round 1 has its Break current and its first game later.
+  const breaks: PlayerDayBreak[] = [];
+  let doneNight = false;
+  if (roundRows && seat !== null && !f.out.has(seat)) {
+    const mineNums = new Set(games.map((g) => g.num));
+    for (const r of poolRoundNums) {
+      if (poolGamesIn(r) < 2) continue;
+      if (f.games.some((g) => g.stage === 'pool' && g.round === r && sideOf(g))) continue;
+      const over = r < roundNow || f.games.some((g) => g.round > r && mineNums.has(g.num) && !!sideOf(g) && (f.startedNums.has(g.num) || decided(g)));
+      breaks.push({ round: r, state: over ? 'done' : 'later' });
+    }
+    // Every row in order (pool rows by round, then the playoffs), and the first one not over is the current one.
+    type Item = { round: number; pool: boolean; done: boolean; set: (s: 'next' | 'later') => void };
+    const items: Item[] = [
+      ...games.map((g) => ({ round: g.round, pool: g.stage === 'pool', done: g.state === 'done', set: (s: 'next' | 'later') => (g.state = s) })),
+      ...breaks.map((b) => ({ round: b.round, pool: true, done: b.state === 'done', set: (s: 'next' | 'later') => (b.state = s) })),
+    ];
+    const order = items.map((x, i) => ({ x, i })).sort((p, q) => (p.x.pool === q.x.pool ? (p.x.pool ? p.x.round - q.x.round : 0) || p.i - q.i : p.x.pool ? -1 : 1));
+    let first = true;
+    for (const { x } of order) {
+      if (x.done) continue;
+      x.set(first ? 'next' : 'later');
+      first = false;
+    }
+    // The team is out of the playoffs (5 teams: 5th place): the round robin is in, no playoff game of theirs, none they can still reach.
+    const poolIn = f.games.filter((g) => g.stage === 'pool').every(decided);
+    const inTie = f.blocks.some((b) => !b.order && b.seats.includes(seat));
+    doneNight = poolIn && !inTie && !games.some((g) => g.stage !== 'pool') && games.every((g) => g.state === 'done');
   }
   // The header: "Game 2 of 3" (or "Pool play · Round 1 of 3" with pools), "Semifinal", "Final", "Done".
   const poolGames = games.filter((g) => g.stage === 'pool');
@@ -999,6 +1050,29 @@ export function playerDayView(
     label = `Group play · Round ${roundNow} of ${poolRounds}`;
     done = roundNow - 1;
     total = poolRounds;
+  } else if (roundRows && seat !== null) {
+    // Zip 112 (Alex): "Round 4 of 6" (the round robin's rounds plus the Final round; plus the semifinals round when they are in), then
+    // "Semifinal", "Final" or "3rd place" once the team's playoff game is the current row. Waiting for the standings: the round being played.
+    const semisIn = f.games.some((g) => g.stage === 'semi');
+    total = poolRounds + (semisIn ? 2 : 1);
+    const brk = breaks.find((b) => b.state === 'next');
+    if (brk || (next && next.stage === 'pool')) {
+      const round = brk ? brk.round : next!.round;
+      label = `Round ${round} of ${total}`;
+      done = round - 1;
+    } else if (next && next.opponent) {
+      label = next.label;
+      done = next.stage === 'final' || next.stage === 'third' ? total - 1 : poolRounds;
+    } else if (next && Number.isFinite(roundNow) && roundNow <= poolRounds) {
+      label = `Round ${roundNow} of ${total}`;
+      done = roundNow - 1;
+    } else if (next) {
+      label = next.label;
+      done = poolRounds;
+    } else {
+      label = 'Done';
+      done = total;
+    }
   } else if (next && next.stage === 'pool') label = `${next.label} of ${poolGames.length}`;
   else if (next) label = next.label;
   else label = seat === null ? 'Teams' : 'Done';
@@ -1119,6 +1193,9 @@ export function playerDayView(
     teams: rows.teams.map((x) => ({ name: x.name, players: playersOf(x), ...(x.seat === seat ? { me: true as const } : {}), ...(x.out_at ? { out: true as const } : {}) })),
     pools,
     games,
+    ...(roundRows ? { roundRows: true as const } : {}),
+    ...(breaks.length ? { breaks } : {}),
+    ...(doneNight ? { doneNight: true as const } : {}),
     started: f.started,
     today,
     beginsAt: clockLabel(real.start),

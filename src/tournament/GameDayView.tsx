@@ -6,9 +6,9 @@
 //   the two team names; a 5 second Undo on this phone, then it is the result: Zip 71, no confirming, the first score from any of the 4 players
 //   counts), "Net Ninjas won 11 to 7" with Undo, the Time check, Your games ("Won 11–7"), Standings ("+4 pts") or the pools, Currently playing.
 // No clock times except "Game 1 begins at" (and The night's times with pools, as mock 51 draws them). Names only.
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 import { BreakLeft } from './parts';
-import type { PlayerDayGame, PlayerDayView, PlayerTournamentView } from '../../shared/tournament';
+import type { PlayerDayBreak, PlayerDayGame, PlayerDayView, PlayerTournamentView } from '../../shared/tournament';
 import { api, ApiError, storageGet, storageSet, VIEW_ONLY_MESSAGE } from '../lib';
 import { CourtMap } from '../GameDay';
 import { Sheet, useToast } from '../ui';
@@ -86,26 +86,81 @@ export function Court({ n, set }: { n: number | null; set: boolean }) {
   );
 }
 
-/** The words of one game row (mock 16): "vs Third Shot Gang" and the players, or what decides a playoff. */
+/** The words of one game row (mock 16): "vs Third Shot Gang" and the players. */
 function rowWords(g: PlayerDayGame): { title: string; sub: string } {
   if (g.skipped) return { title: g.opponent ? `vs ${g.opponent.name}` : g.label, sub: 'Not played' };
-  if (!g.opponent) return { title: g.pending ?? 'Not decided yet', sub: g.stage === 'final' ? 'Against the other finalist' : g.stage === 'semi' ? 'Against the other group' : '' };
-  const players = g.opponent.players.join(' + ');
-  if (g.state === 'done' && g.won !== undefined) return { title: `vs ${g.opponent.name}`, sub: players };
+  if (!g.opponent) return { title: g.pending ?? 'Not decided yet', sub: '' };
   // Zip 74: a shorter game says so with the "Play to 9" pill beside the name (PlayToPill), not in this line.
-  return { title: `vs ${g.opponent.name}`, sub: players };
+  return { title: `vs ${g.opponent.name}`, sub: g.opponent.players.join(' + ') };
+}
+
+/** Zip 112: one row of Your games / Your rounds: a game, a Break, or the playoff games not decided yet (one block). */
+export type DayRow = { kind: 'game'; g: PlayerDayGame } | { kind: 'break'; b: PlayerDayBreak } | { kind: 'playoffs'; list: PlayerDayGame[] };
+
+/**
+ * Zip 112 (Alex): the rows in order: the pool games and the Break rows by round, then the playoff games, then (one block under a dotted line)
+ * the playoff games still waiting for the standings ("Final · If you finish in the top 2", "3rd place · If you finish 3rd or 4th").
+ */
+export function dayRows(day: Pick<PlayerDayView, 'games' | 'breaks'>): DayRow[] {
+  const pool: { round: number; row: DayRow }[] = [
+    ...day.games.filter((g) => g.stage === 'pool').map((g) => ({ round: g.round, row: { kind: 'game' as const, g } })),
+    ...(day.breaks ?? []).map((b) => ({ round: b.round, row: { kind: 'break' as const, b } })),
+  ];
+  pool.sort((a, b) => a.round - b.round);
+  const rest = day.games.filter((g) => g.stage !== 'pool');
+  const waiting = rest.filter((g) => !g.opponent && !g.skipped);
+  return [
+    ...pool.map((x) => x.row),
+    ...rest.filter((g) => !waiting.includes(g)).map((g) => ({ kind: 'game' as const, g })),
+    ...(waiting.length ? [{ kind: 'playoffs' as const, list: waiting }] : []),
+  ];
 }
 
 export function GamesCard({ day }: { day: PlayerDayView }) {
-  if (!day.games.length) return null;
+  if (!day.games.length && !day.breaks?.length) return null;
+  // Zip 112 (picture 1): before the night every game row is plain white (a Break is soft gray); on the night done rows are green and the one
+  // current row blue.
+  const plain = !!day.roundRows && !day.today;
+  const title = day.roundRows ? 'Your rounds' : 'Your games';
   return (
-    <section className="tc-gd-card" aria-label="Your games" data-tc-day-games>
-      <h3 className="tc-gd-label">Your games</h3>
+    <section className="tc-gd-card" aria-label={title} data-tc-day-games>
+      <h3 className="tc-gd-label">{title}</h3>
       <ul className="tc-gd-rows">
-        {day.games.map((g) => {
+        {dayRows(day).map((row) => {
+          if (row.kind === 'break') {
+            const b = row.b;
+            return (
+              <li key={`break-${b.round}`} className={`tc-gd-row tc-gd-game tc-gd-brk${plain ? '' : ` tc-gd-s-${b.state}`}`} data-tc-day-break-row={b.round} data-state={b.state}>
+                <span className="tc-gd-left">
+                  <b>Round {b.round}</b>
+                </span>
+                <span className="tc-gd-main">
+                  <b>Break</b>
+                  <span>Other teams are playing</span>
+                </span>
+              </li>
+            );
+          }
+          if (row.kind === 'playoffs') {
+            return (
+              <li key="playoffs" className="tc-gd-row tc-gd-po" data-tc-day-playoffs>
+                {row.list.map((g, i) => (
+                  <Fragment key={`${g.stage}-${g.num}`}>
+                    {i > 0 && <span className="tc-gd-po-rule" aria-hidden="true" />}
+                    <span className="tc-gd-po-line" data-tc-day-game={g.label} data-state={g.state}>
+                      <b>{g.label}</b>
+                      <span>{g.pending ?? 'Not decided yet'}</span>
+                    </span>
+                  </Fragment>
+                ))}
+              </li>
+            );
+          }
+          const g = row.g;
           const w = rowWords(g);
+          const state = plain ? '' : ` tc-gd-s-${g.state}${g.state === 'done' && g.won === false ? ' tc-gd-lost' : ''}`;
           return (
-            <li key={`${g.stage}-${g.num}`} className={`tc-gd-row tc-gd-game tc-gd-s-${g.state}${g.state === 'done' && g.won === false ? ' tc-gd-lost' : ''}`} data-tc-day-game={g.label} data-state={g.state}>
+            <li key={`${g.stage}-${g.num}`} className={`tc-gd-row tc-gd-game${state}`} data-tc-day-game={g.label} data-state={g.state}>
               <span className="tc-gd-left">
                 <b>{g.label}</b>
                 {g.opponent && <Court n={g.court} set={day.courtsSet} />}
@@ -125,7 +180,30 @@ export function GamesCard({ day }: { day: PlayerDayView }) {
             </li>
           );
         })}
+        {day.doneNight && (
+          <li className="tc-gd-row tc-gd-game tc-gd-brk tc-gd-s-done" data-tc-day-done-night>
+            <span className="tc-gd-main">
+              <span>You are done for the night, thanks for playing</span>
+            </span>
+          </li>
+        )}
       </ul>
+    </section>
+  );
+}
+
+/**
+ * Zip 112 (picture 3): the team's break is the current round: the same dark card as Americano's break, in the big card's place.
+ * "Round 4 · Your break" / "On break until Round 5" / "Round 5 is next: vs Dink Dynasty on Court 2." (no court until it is known).
+ */
+function TeamBreakCard({ b, day }: { b: PlayerDayBreak; day: PlayerDayView }) {
+  const after = day.games.find((g) => g.stage === 'pool' && g.round > b.round && g.state !== 'done') ?? null;
+  const line = after?.opponent ? `Round ${after.round} is next: vs ${after.opponent.name}${after.court !== null ? ` on Court ${after.court}` : ''}.` : null;
+  return (
+    <section className="tc-gd-hero tc-gd-breakcard" aria-label={`Round ${b.round}, your break`} data-tc-break={b.round}>
+      <p className="tc-gd-next-kicker">Round {b.round} · Your break</p>
+      <h3 className="tc-gd-next-title">{after ? `On break until Round ${after.round}` : 'On break for the last round'}</h3>
+      {line && <p className="tc-gd-next-sub">{line}</p>}
     </section>
   );
 }
@@ -563,21 +641,30 @@ export function useHeldResult(t: PlayerTournamentView, onChanged: () => Promise<
  */
 function withHeld(day: PlayerDayView, held: HeldScore | null): PlayerDayView {
   if (!held || held.lit) return day;
+  // Zip 112: the rows in their order (Break rows included); the first one not over after the held game is the current one.
+  const games = day.games.map((g) => (g.num === held.num ? { ...g, state: 'done' as const, won: held.won, score: { mine: held.mine, theirs: held.theirs }, onNow: false } : { ...g }));
+  const breaks = (day.breaks ?? []).map((b) => ({ ...b }));
+  const heldGame = day.games.find((g) => g.num === held.num);
+  for (const b of breaks) if (heldGame?.stage === 'pool' && b.round < heldGame.round) b.state = 'done';
   let first = true;
-  const games = day.games.map((g) => {
-    if (g.num === held.num) return { ...g, state: 'done' as const, won: held.won, score: { mine: held.mine, theirs: held.theirs }, onNow: false };
-    if (g.state === 'done') return g;
-    const state = first ? ('next' as const) : ('later' as const);
-    first = false;
-    return { ...g, state };
-  });
+  for (const row of dayRows({ games, breaks })) {
+    for (const x of row.kind === 'game' ? [row.g] : row.kind === 'break' ? [row.b] : row.list) {
+      if (x.state === 'done') continue;
+      x.state = first ? 'next' : 'later';
+      first = false;
+    }
+  }
   const pool = games.filter((g) => g.stage === 'pool');
   const next = games.find((g) => g.state === 'next');
-  const progress =
-    day.pools || !next
-      ? day.progress
-      : { label: next.stage === 'pool' ? `${next.label} of ${pool.length}` : next.label, done: pool.filter((g) => g.state === 'done').length, total: Math.max(1, pool.length) };
-  return { ...day, games, progress };
+  const brk = breaks.find((b) => b.state === 'next');
+  let progress = day.progress;
+  if (day.roundRows && (brk || next?.stage === 'pool')) {
+    const round = brk ? brk.round : next!.round;
+    progress = { ...day.progress, label: `Round ${round} of ${day.progress.total}`, done: round - 1 };
+  } else if (!day.roundRows && !day.pools && next) {
+    progress = { label: next.stage === 'pool' ? `${next.label} of ${pool.length}` : next.label, done: pool.filter((g) => g.state === 'done').length, total: Math.max(1, pool.length) };
+  }
+  return { ...day, games, ...(day.breaks ? { breaks } : {}), progress };
 }
 
 /**
@@ -601,6 +688,8 @@ export function DayBody({ t, day: real, org, onChanged }: { t: PlayerTournamentV
   }
   const litGame = held?.lit ? (real.games.find((g) => g.num === held.num) ?? null) : null;
   const next = litGame ?? day.games.find((g) => g.state === 'next') ?? null;
+  // Zip 112: this team's break is the current round (the dark break card in the big card's place).
+  const brk = litGame ? null : (day.breaks?.find((b) => b.state === 'next') ?? null);
   const pools = day.pools;
   // Zip 58: a tie for a playoff place. Until it is spun (or picked): the standings and the tie card. Once spun: The wheel picked, the big card
   // for a team in Game A or B, and the Playoff card. A phone that did not see the spin plays it once (spun in the last 3 minutes).
@@ -657,7 +746,12 @@ export function DayBody({ t, day: real, org, onChanged }: { t: PlayerTournamentV
         </>
       )}
       {tiePhase === 'playoff' && tie && <WheelPickedCard tie={tie} />}
-      {next && (tiePhase === null || (tiePhase === 'playoff' && next.stage === 'tie')) && (
+      {brk && tiePhase === null && (
+        <Slide k={`break-${brk.round}`}>
+          <TeamBreakCard b={brk} day={day} />
+        </Slide>
+      )}
+      {!brk && next && (tiePhase === null || (tiePhase === 'playoff' && next.stage === 'tie')) && (
         <Slide k={next.num}>
           <UpNext
             g={next}
@@ -788,7 +882,7 @@ function UpNext({
       ) : (
         <>
           <h3 className="tc-gd-next-title">{g.pending}</h3>
-          <p className="tc-gd-next-sub">{g.stage === 'final' ? 'Against the other finalist' : 'Waiting for the other games'}</p>
+          <p className="tc-gd-next-sub">Waiting for the other games</p>
         </>
       )}
     </section>

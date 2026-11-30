@@ -139,8 +139,10 @@ describe('zip 57: draft, swap, name, publish', () => {
     expect(me.team).toMatchObject({ name: 'Blair Force', players: ['Blair', 'Harper'] });
     expect(me.games.filter((g: any) => g.stage === 'pool')).toHaveLength(3);
     // Only their own games: every game listed has them in it (or is the Final they may reach).
-    expect(me.games.map((g: any) => g.label)).toEqual(['Game 1', 'Game 2', 'Game 3', 'Final']);
+    // Zip 112 (Alex): 4 teams on 2 courts say "Round 1" ... and show the 3rd place line too.
+    expect(me.games.map((g: any) => g.label)).toEqual(['Round 1', 'Round 2', 'Round 3', 'Final', '3rd place']);
     expect(me.games[3]).toMatchObject({ opponent: null, pending: 'If you finish in the top 2' });
+    expect(me.games[4]).toMatchObject({ opponent: null, pending: 'If you finish 3rd or 4th' });
     // Names only: no levels, phones or money of anyone in the player answer.
     const text = JSON.stringify(me);
     expect(text).not.toMatch(/level|360|phone|cents|555-/i);

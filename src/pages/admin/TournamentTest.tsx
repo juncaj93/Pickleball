@@ -19,7 +19,7 @@ const noop = () => undefined;
  * Zip 83 (Alex, Nov 24; SITE_RULES "Tournament test list"): the page shows only the stages of the zip being tested. Every older stage, and the
  * older look tools (Ball look, Pools look), sit behind one small "All tests" link at the bottom. The next zip changes THIS_ZIP to its own.
  */
-const THIS_ZIP: readonly string[] = ['zip111_check_rule'];
+const THIS_ZIP: readonly string[] = ['zip112_before', 'zip112_round2', 'zip112_round4', 'zip112_round5', 'zip112_final', 'zip112_third', 'zip112_am_before', 'zip112_am_break', 'zip112_am_after'];
 
 /**
  * Zip 88: picture 2's moment as a LOOK (that page only): Court 1 started a Round 4 game early while Court 2 still plays Round 3 at Play to 9.
@@ -40,6 +40,52 @@ const EARLY_LOOK: NightModel = {
 };
 
 const STAGES = [
+  // Zip 112 (🎾112.break rows): Your rounds with the Break row, the break card, the header, the Final and 3rd place lines. 5 teams, 2 courts.
+  {
+    stage: 'zip112_before',
+    label: '112: breaks, before the night (start here)',
+    line: 'Locked doubles, 5 teams, published, 7:30 PM two days from now. View as Vic (Net Ninjas): Your rounds, Round 1 to 5 with Round 4 a soft gray Break (“Other teams are playing”), then under a dotted line Final · If you finish in the top 2 and 3rd place · If you finish 3rd or 4th. View as Reese (Dink Dynasty): the Break is Round 1.',
+  },
+  {
+    stage: 'zip112_round2',
+    label: '112: breaks, Round 2 now',
+    line: 'Tonight, Round 1 in. View as Vic: the bar says ROUND 2 OF 6, Round 1 green with Won, Round 2 blue (the one blue row), Round 4 Break still gray. The card’s edge line shows beside every tinted row. View as Reese: his Break is over (gray), Round 2 is his game.',
+  },
+  {
+    stage: 'zip112_round4',
+    label: '112: breaks, Round 4 now (Vic on break)',
+    line: 'Rounds 1 to 3 in. View as Vic: ROUND 4 OF 6, the dark card “Round 4 · Your break / On break until Round 5 / Round 5 is next: vs Dink Dynasty.” in the big card’s place, the Round 4 Break row blue, Round 5 white.',
+  },
+  {
+    stage: 'zip112_round5',
+    label: '112: breaks, Round 5 now (break over)',
+    line: 'Rounds 1 to 4 in. View as Vic: ROUND 5 OF 6, the Break gray again with gray words, Round 5 blue with Enter score. View as Rowan (Kitchen Crew sits Round 5): his Break is the blue row now, the break card says “On break for the last round”.',
+  },
+  {
+    stage: 'zip112_final',
+    label: '112: breaks, Vic in the Final',
+    line: 'The round robin in, Net Ninjas 4-0, Dill With It 3-1. View as Vic: FINAL in the bar, the Final card, Your rounds ends with one blue Final row (Court 1, vs Dill With It); no dotted block. View as Reese: 5th, the gray line “You are done for the night, thanks for playing”.',
+  },
+  {
+    stage: 'zip112_third',
+    label: '112: breaks, Vic plays for 3rd',
+    line: 'The round robin in, Net Ninjas 2-2 in 3rd. View as Vic: 3RD PLACE in the bar, Your rounds ends with one blue 3rd place row (Court 2, vs Kitchen Crew).',
+  },
+  {
+    stage: 'zip112_am_before',
+    label: '112: Americano break, before',
+    line: 'Americano two days from now. View as Vic: Your rounds, Round 4 a soft gray Break with “Other players are playing”, lined up like the other rows.',
+  },
+  {
+    stage: 'zip112_am_break',
+    label: '112: Americano break, now',
+    line: 'Tonight, Rounds 1 to 3 in, Round 4 on, Vic sits. View as Vic: the dark break card, the Round 4 Break row blue, aligned with the rows (no rounded tinted box).',
+  },
+  {
+    stage: 'zip112_am_after',
+    label: '112: Americano break, after',
+    line: 'Rounds 1 to 4 in. View as Vic: the Break row gray again (gray words), Round 5 blue.',
+  },
   // Zip 111 (🎾111.check rule): one place for the green check on every tile; only today's game has a day word. View as Rowan.
   {
     stage: 'zip111_check_rule',

@@ -231,11 +231,21 @@
 
 /* The white cards (Your games, Standings, Pools, Currently playing, The night, All teams). */
 .tc-gd-card {
+  position: relative;
   padding: 0;
   border-radius: var(--card-r);
   background: var(--surface);
   box-shadow: inset 0 0 0 1px var(--line);
   overflow: hidden;
+}
+/* Zip 112 (Alex): the card's 1px edge drawn again ON TOP of the rows, so a green, blue or gray row never hides the left and right line. */
+.tc-gd-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--line);
+  pointer-events: none;
 }
 .tc-gd-head {
   display: flex;
@@ -305,6 +315,11 @@
 }
 .tc-gd-row + .tc-gd-row {
   border-top: 1.5px dashed var(--line);
+}
+/* Zip 112 (Alex): the lines between rounds in Your games / Your rounds are solid (Standings and the rest keep the dashes). */
+[data-tc-day-games] .tc-gd-row + .tc-gd-row,
+[data-tc-rounds] .tc-gd-row + .tc-gd-row {
+  border-top-style: solid;
 }
 .tc-gd-game.tc-gd-s-done {
   background: var(--tc-gd-done);
@@ -835,11 +850,64 @@
 .tc-gd-game .tc-gd-main > span {
   overflow-wrap: break-word;
 }
-.tc-gd-break .tc-gd-main b {
+/* Zip 112 (Alex): a Break row (Your rounds, every format). Soft gray before it is reached and after it passed (the words gray then), the next
+   game's blue while it is the current round. Its own class: tc-gd-break is the 5 minute break banner (below). */
+.tc-gd {
+  --tc-gd-off: color-mix(in srgb, var(--ink) 7%, var(--surface));
+}
+.tc-gd-game.tc-gd-brk,
+.tc-gd-game.tc-gd-brk.tc-gd-s-done {
+  background: var(--tc-gd-off);
+}
+.tc-gd-game.tc-gd-brk.tc-gd-s-next {
+  background: var(--tc-gd-next);
+}
+.tc-gd-brk .tc-gd-main b {
   color: var(--ink);
 }
-.tc-gd-break.tc-gd-s-done .tc-gd-main b {
+.tc-gd-brk.tc-gd-s-done .tc-gd-main b,
+.tc-gd-brk.tc-gd-s-done .tc-gd-left b {
   color: var(--ink-2);
+}
+/* Zip 112 (pictures 1 to 4): the playoff games still waiting for the standings, one block under a dotted line: a bold label left, a gray line
+   right, a faint short divider between the lines. */
+.tc-gd-row.tc-gd-po {
+  display: block;
+  min-height: 0;
+  padding: 0;
+}
+[data-tc-day-games] .tc-gd-row + .tc-gd-row.tc-gd-po {
+  border-top: 2px dotted var(--ink-2);
+}
+.tc-gd-po-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 10px 16px;
+}
+.tc-gd-po-line > b {
+  flex: none;
+  min-width: 84px;
+  font-family: var(--body);
+  font-size: 1.02rem;
+}
+.tc-gd-po-line > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: 0.98rem;
+}
+.tc-gd-po-rule {
+  display: block;
+  margin: 0 16px;
+  border-top: 1px solid var(--line);
+  opacity: 0.7;
+}
+@media (max-width: 359px) {
+  .tc-gd-po-line > b {
+    min-width: 74px;
+  }
 }
 /* Standings with points: the name (Zip 74: wraps between words, never cut), "2 - 0", the points chip. */
 .tc-gd-pname {
