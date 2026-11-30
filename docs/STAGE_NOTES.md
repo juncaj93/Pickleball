@@ -9472,3 +9472,34 @@ https://claude-new-session-gevpih.pickleball-club-9h0.pages.dev (fake database).
 - Read-only live look (no name picked, 0 writes): page 200, new bundle index-BWrQXuoz.js, no script errors, no overflow at 320 and 390, light
   and dark; the dashboard with `?seen=` and no PIN answers 401. The Cold Open after: tickets, doubles, Tue Dec 1 7:30 PM, 2 courts, $18,
   10 signed up, 0 games, last changed Sun 2:20 PM (before this deploy). Organizer screens not opened (no read-only PIN).
+
+## 🎾110.check fix (Mon Nov 30): the THIS WEEK check badge sits on the corner when there is no day word
+
+### The change
+- Zip 92 pushed the green "You're in" badge 4 px further out and up (-17 px) on every THIS WEEK card. The push now stays only on tiles with
+  a day word (TODAY / TONIGHT / TOMORROW / TOM). A THIS WEEK tile without one gets -13 px, the badge centered on the corner like NEXT WEEK.
+  Same 26 px size and ring.
+- Where: src/zip7.css (Tonight glow on: tiles without .day-tonight / .day-tomorrow) and src/gameday.css (Game day on, glow off: tiles
+  without the .tonight-tag strip). No new words, no migration, NEXT WEEK / LATER and admin screens untouched.
+
+### Tests
+- Unit: 254 files, 4729 passed, 0 failed. tsc clean.
+- Browser, full suite (99 scripts): 98 green; admin-v2 (1, Money Totals) the known date failure. admin-motion failed once in the full run and
+  passed alone.
+- zip110.cjs: THIS WEEK cards with TODAY, TONIGHT, TOMORROW, a plain one two days out and NEXT WEEK; 320 / 375 / 390 / 420 / 440, light and
+  dark, Christmas on and off, text 100 / 125 / 150%, Game day card on and off, glow off, the held saved copy. Before (main): plain badge
+  4 px out and 4 px up; after: 0, 0. Day word cards 4, -4 before and after, word gap unchanged.
+- Fresh reviewer: CSS clean; three preview stage fixes (Monday weeks, a second tap starts clean, test guards).
+
+### Preview
+https://claude-new-session-fcngp9.pickleball-club-9h0.pages.dev (fake database). Tournament test page: 110: this week cards.
+
+### Live (Mon Nov 30, about 9:10 AM Eastern; Alex's override for this zip, no game)
+- Backup: export-20261130140907 in pickleball-backups (checked against the file, first try).
+  Time Travel bookmark 000025e3-00000000-00005133-acc7886ea21bc0cc293f1eb438c82a0a.
+- Integrity checks before: 22 + 8 + 14 columns, all 0.
+- Deployment 46dd3e36 (main ad9fd44), rollback 49a86959 (🎾108). No migration.
+- Integrity checks after: 22 + 8 + 14 columns, all 0.
+- Read-only live look (production pages.dev alias; no name picked, 0 writes): page 200, new bundle index-AaTZiqAT.js with the fix in its CSS,
+  no script errors, no overflow at 320 and 390, light and dark. The Cold Open after: tickets, doubles, Tue Dec 1 7:30 PM, 2 courts, $18,
+  10 signed up, 0 games, last changed Sun 2:20 PM (before this deploy).
