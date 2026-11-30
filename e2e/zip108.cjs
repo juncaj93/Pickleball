@@ -130,7 +130,7 @@ const barFacts = (page) =>
   mkdirSync(SHOTS, { recursive: true });
   // Sun Nov 29, 2026, 3 PM Eastern (a quiet Sunday afternoon; games this week, next week and later in the calm world).
   const NOW = Date.parse('2026-11-29T20:00:00.000Z');
-  const b = await boot({ name: 'zip108', seedIso: '2026-11-29T19:00:00.000Z', nowMs: NOW });
+  const b = await boot({ name: 'zip108', port: Number(process.env.E2E_PORT) || 5508, seedIso: '2026-11-29T19:00:00.000Z', nowMs: NOW });
   const BASE = b.BASE;
 
   /** The organizer's phone with this phone's History last-seen time set (null: none yet), on admin Home. */
