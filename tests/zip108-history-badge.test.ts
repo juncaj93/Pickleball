@@ -4,6 +4,7 @@ import { cleanActivity, doneByOthers } from '../shared/activity';
 import type { ActivityEntry } from '../shared/api';
 import { cleanSeen, HISTORY_BADGE_CAP, HISTORY_BADGE_SCAN, historyBadgeSpoken, historyBadgeText } from '../shared/historyBadge';
 import { handleApi } from '../server/app';
+import { historyNewRead } from '../server/historyBadge';
 import { createNodeD1 } from '../dev/nodeD1';
 import { type Counted, countingDb } from '../dev/countingDb';
 import { buildSmallPreview } from '../scripts/preview-world-small';
@@ -173,13 +174,13 @@ describe('zip 108: the count on the server', () => {
     expect((await dash(ctx, iso(t))).historyNew).toBe(1);
     // The plan of the read walks the (group_id, created_at) index.
     const plan = raw(ctx)
-      .prepare(
-        "EXPLAIN QUERY PLAN SELECT actor_label, details_json FROM admin_audit_log WHERE group_id = 'g' AND created_at > '2026' ORDER BY created_at DESC LIMIT 200",
-      )
-      .all()
+      .prepare(`EXPLAIN QUERY PLAN ${historyNewRead('g', '2026-01-01T00:00:00.000Z').sql}`)
+      .all('g', '2026-01-01T00:00:00.000Z')
       .map((r: any) => r.detail)
       .join(' | ');
-    expect(plan).toMatch(/idx_audit_group_time/);
+    // Both the scan and the double-tap check walk the index; nothing reads the whole log.
+    expect(plan.match(/USING INDEX idx_audit_group_time/g)?.length).toBe(2);
+    expect(plan).not.toMatch(/SCAN admin_audit_log|SCAN b\b/);
     expect(plan).not.toMatch(/TEMP B-TREE/);
   });
 
