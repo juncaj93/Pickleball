@@ -9516,3 +9516,24 @@ https://claude-new-session-fcngp9.pickleball-club-9h0.pages.dev (fake database).
 - Before (main, 390 px): TODAY / TONIGHT / TOMORROW badges 4 px out and 4 px up, plain 0, 0. After: every THIS WEEK and NEXT WEEK badge 0, 0.
   Tightest word gap over 320 to 440 px and 100 / 125 / 150 % text: TODAY 4.8 px clear (before 8.8); TONIGHT -1.5 px box overlap at 320 px
   (its last letter against the badge ring, no letter covered; Alex's approved picture 3; before 2.5); TOMORROW gone (before -2.3).
+
+### Tests
+- Unit: 255 files, 4734 passed, 13 skipped, 0 failed (new tests/zip111.test.ts). tsc clean.
+- Browser: e2e/zip111.cjs (new, replaces zip110 in the suite) green at 320 / 375 / 390 / 420 / 440, light and dark, Christmas on and off,
+  Game day card on and off, 100 / 125 / 150 % text. Older checks that expected TOMORROW / TOM or the -17 push now follow the rule (zip7, zip14,
+  zip18, zip29, zip38, zip41, zip92, zip103). Full run: 97 of 99 green; admin-audit green alone (11 of 11; a reload timeout on the busy
+  machine), admin-v2 is the known stale date check.
+- Fresh reviewer: no bugs; comment nits fixed.
+
+### Preview
+https://claude-new-session-8ijnff.pickleball-club-9h0.pages.dev (fake database). Tournament test page: 111: check rule.
+
+### Live (Mon Nov 30, about 12:10 PM Eastern; Alex's override for this zip, no game)
+- Backup: export-20261130170513 in pickleball-backups (checked against the file, first try).
+  Time Travel bookmark 0000260e-00000000-00005133-8aac7bee2139be437cf4f77d9f124e4c.
+- Integrity checks before: 22 + 8 + 14 columns, all 0.
+- Deployment e9030947 (main c08f951), rollback 46dd3e36 (🎾110). No migration.
+- Integrity checks after: 22 + 8 + 14 columns, all 0.
+- Read-only live look (production pages.dev alias; no name picked, 0 writes): page 200, new bundle index-BlJHZoOp.js, CSS has the -13 rule
+  and no -17 badge rule, no script errors, no overflow at 320 and 390, light and dark. The Cold Open after: tickets, doubles, Tue Dec 1
+  7:30 PM, 2 courts, $18, 10 signed up, 0 games, last changed Sun 2:20 PM (before this deploy).
