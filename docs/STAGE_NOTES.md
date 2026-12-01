@@ -9537,3 +9537,45 @@ https://claude-new-session-8ijnff.pickleball-club-9h0.pages.dev (fake database).
 - Read-only live look (production pages.dev alias; no name picked, 0 writes): page 200, new bundle index-BlJHZoOp.js, CSS has the -13 rule
   and no -17 badge rule, no script errors, no overflow at 320 and 390, light and dark. The Cold Open after: tickets, doubles, Tue Dec 1
   7:30 PM, 2 courts, $18, 10 signed up, 0 games, last changed Sun 2:20 PM (before this deploy).
+
+## 🎾112.break rows (Mon Nov 30): Your rounds shows the Break, the Final and 3rd place clearly, every format
+
+### The change
+- Locked doubles round robin on 2 courts (4 or 5 teams; Pick your partner gets it later from the same components): "Your games" is "Your rounds",
+  rows say "Round N" (the game's real round). A round of the round robin with no game for the team (5 teams: one team sits each round) is a
+  Break row ("Other teams are playing"). One current (blue) row: the first row not over, a break or a game (a team that sits Round 1 has its
+  Break blue at the start; rolling courts: the break is over as soon as the team's next game is on a court). Gray before, blue now, gray after.
+- While the team's break is current, the dark break card replaces the VS card: "Round 4 · Your break / On break until Round 5 / Round 5 is
+  next: vs Dink Dynasty." (court only once known; the team that sits the last round sees "On break for the last round").
+- Header: "Round N of 6" (pool rounds + the Final round; + the semifinals round when they are in), then "Final" / "3rd place".
+- Final and 3rd place before the standings decide them: one block under a dotted line, "Final · If you finish in the top 2" and "3rd place ·
+  If you finish 3rd or 4th" (new pending line on 2 courts), a faint short divider between. After: one blue row for the team's own game. 5th:
+  "You are done for the night, thanks for playing". Semifinal nights (pacing bonus, pools) keep their words in the same block style.
+- Americano: the Break row had the 5 minute banner's class (tc-gd-break); it now has its own (tc-gd-brk): lined up, gray before and after,
+  blue while current, "Other players are playing". The banner is untouched.
+- Card edge: an ::after overlay draws the 1 px edge over tinted rows; solid lines between rows in Your games / Your rounds only.
+- Left alone: 1 court and 3 teams (Game labels, plain playoff rows, "Against the other finalist"); pools (Game labels, Group play header; only
+  the playoff block style). No schedule, standings, scores, money, settings or admin change. No migration.
+- Review fixes: the block only on round robin and pools nights; a team already in the Final no longer also gets the pending Final line.
+
+### Tests
+- Unit: 256 files green, 4745 passed (new tests/zip112.test.ts, 11: breaks per round, the one current row, rolling courts, header, Final /
+  3rd place before and after, 5th done, a tie for the Final, 4 teams, 1 court). zip57 / zip71 / zip72 follow the Round labels. tsc clean.
+- Browser: e2e/zip112.cjs (new, in the suite) green at 320 / 375 / 390 / 420 / 440, light and dark, text 100 / 125 / 150 %: every stage, one
+  blue row, Break colors, the edge overlay, solid lines, no Round 6, no overflow, no script errors. Full run: 99 of 100 green; run, circles
+  and admin-motion green on their rerun (busy machine), admin-v2 the known stale date check.
+- Fresh reviewer: no blocking bugs; two fixes taken (above). Noted: an extra round robin round (pacing bonus) is a real Round 6 ("Round 6 of 7").
+
+### Preview
+https://claude-new-session-hw2aof.pickleball-club-9h0.pages.dev (fake database). Tournament test page: 112: breaks (9 stages).
+
+### Live (Mon Nov 30, about 7:05 PM Eastern; loud hours override, Alex's "live tonight" for this zip, no game until Tue 7:30 PM)
+- Backup: export-20261130235926 in pickleball-backups (checked against the file, first try).
+  Time Travel bookmark 00002664-00000000-00005133-6bc094cb7f1007f79916254bcc610eec.
+- Integrity checks before: 22 + 8 + 14 columns, all 0.
+- Deployment 1e26d925 (main 40adbc9), rollback e9030947 (🎾111). No migration.
+- Integrity checks after: 22 + 8 + 14 columns, all 0.
+- Read-only live look (production pages.dev alias; no name picked, 0 writes): page 200, bundle index-01_OBlip.js, TournamentHome CSS has
+  tc-gd-brk, tc-gd-po-line and the card overlay, no script errors, no overflow at 320 and 390, light and dark. The Cold Open after (read-only
+  query): tickets, doubles, Tue Dec 1 7:30 PM, 150 min, 2 courts, $18, 10 signed up, 5 teams drafted (not published), 0 games, last changed
+  Mon 4:19 PM (before this deploy).
