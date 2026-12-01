@@ -67,7 +67,7 @@ export function TournamentDayCards({ ctx, t }: { ctx: AdminCtx; t: AdminTourname
   return (
     <>
       {t.closeCheck && <CloseCheckCard ctx={ctx} t={t} />}
-      {d && d.phase === 'none' && d.canDraft && <DraftPrompt ctx={ctx} t={t} d={d} />}
+      {d && d.phase === 'none' && d.canDraft && (t.pickPartner ? <LockPrompt ctx={ctx} t={t} d={d} /> : <DraftPrompt ctx={ctx} t={t} d={d} />)}
       {d && d.phase === 'draft' && <DraftCard ctx={ctx} t={t} d={d} />}
       {d && d.phase === 'published' && d.fix && <FixTeamsCard ctx={ctx} t={t} d={d} />}
       {/* Zip 58: once the Final (or the last round) is in, End tournament replaces the round results, Pause and Player left. */}
@@ -125,6 +125,26 @@ function DraftPrompt({ ctx, t, d }: { ctx: AdminCtx; t: AdminTournamentView; d: 
       action={
         <button type="button" className="ac-btn" disabled={busy} onClick={() => void save(() => teamsCall(t, { action: 'draft' }), 'Teams drafted')} data-tm-draft>
           Draft teams
+        </button>
+      }
+    />
+  );
+}
+
+/** Zip 115: Pick your partner, tickets closed: one tap locks the approved pairs as the night's teams (no draw). */
+function LockPrompt({ ctx, t, d }: { ctx: AdminCtx; t: AdminTournamentView; d: AdminDayView }) {
+  const { busy, save } = useSave(ctx);
+  return (
+    <AlertCard
+      as="section"
+      tone="green"
+      icon="person"
+      label="Teams"
+      title={`${d.lockedIn} locked in. Lock the pairs as teams.`}
+      data={{ 'data-tm-draft-prompt': true, 'data-pr-lock-prompt': true }}
+      action={
+        <button type="button" className="ac-btn" disabled={busy} onClick={() => void save(() => teamsCall(t, { action: 'pairs' }), 'Teams locked')} data-pr-lock>
+          Lock teams
         </button>
       }
     />
@@ -245,7 +265,7 @@ function DraftCard({ ctx, t, d }: { ctx: AdminCtx; t: AdminTournamentView; d: Ad
       >
         Publish teams
       </button>
-      <button
+      {!t.pickPartner && <button
         type="button"
         className="btn block big secondary tm-gd-redo"
         disabled={busy || !d.canDraft}
@@ -256,7 +276,7 @@ function DraftCard({ ctx, t, d }: { ctx: AdminCtx; t: AdminTournamentView; d: Ad
         data-tm-redo
       >
         Redo the draw
-      </button>
+      </button>}
       {!d.canDraft && d.why && (
         <p className="tm-gd-note" role="status" data-tm-draft-why>
           {d.why}

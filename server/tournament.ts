@@ -1396,6 +1396,7 @@ export async function adminTournamentFor(
   // check) by the style the expected count really plays, the one shared function Finalize and the boxes call too (shared/tournamentMoney.ts).
   const money = planMoney({
     format: formatOf(ts),
+    partner: isPartner(ts),
     closed: salesClosed(t, tz, ctx.nowMs),
     expected,
     courts,
@@ -1421,7 +1422,7 @@ export async function adminTournamentFor(
     const fit = isPartner(ts) ? partnerPlan(Math.max(6, nIn - (nIn % 2)), courts, real.minutes) : nightPlan(nIn, courts, real.minutes, shownFormat);
     const nums = courtNumbersOf(t);
     if (nIn < 6) closeCheck = { kind: 'few', text: `Only ${nIn} locked in. Cancel or reschedule?` };
-    else if (!fit.fits) closeCheck = { kind: 'tight', text: fitWords(fit, real.start).text };
+    else if (!fit.fits) closeCheck = { kind: 'tight', text: fitWords(fit, real.start, isPartner(ts)).text };
     else if (courts === 2 && nIn <= 7) closeCheck = { kind: 'extra_court', text: `${nIn} locked in: 1 court is enough. Call the venue to cancel court ${nums?.[1] ?? 2}.` };
   }
   const dayRows = statusOf(t) === 'tickets' && t.final_date ? (readTickets && pre?.day ? pre.day : await loadDay(ctx.db, t.id)) : null;

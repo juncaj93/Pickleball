@@ -1,0 +1,258 @@
+/* Zip 115 (🎾115.partner): the organizer's Pairs sheets (pictures ADMIN 2 to 4): the cards the Players sheet uses (white on the page color),
+   the rows like Who's in, the lit row amber on dark and soft green on light. */
+.pr-sheet {
+  --pr-lit: var(--accent-soft);
+  --pr-lit-ink: var(--accent-text);
+  --pr-gold-ink: var(--warn-fg);
+}
+:root[data-theme='dark'] .pr-sheet {
+  --pr-lit: color-mix(in srgb, var(--ball) 16%, var(--surface));
+  --pr-lit-ink: var(--gold);
+  --pr-gold-ink: var(--gold);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .pr-sheet {
+    --pr-lit: color-mix(in srgb, var(--ball) 16%, var(--surface));
+    --pr-lit-ink: var(--gold);
+    --pr-gold-ink: var(--gold);
+  }
+}
+.pr-stack {
+  gap: 12px;
+}
+.pr-card {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.pr-head {
+  margin: 0;
+  padding: 12px 16px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.pr-none {
+  margin: 10px 16px;
+}
+.pr-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pr-rows li + li {
+  border-top: 1px dashed var(--line);
+}
+.pr-row {
+  display: grid;
+  grid-template-columns: 6px 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 6px 14px 6px 12px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pr-row:disabled {
+  cursor: default;
+  opacity: 1;
+}
+.pr-row:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+.pr-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--ink-2);
+  opacity: 0.6;
+}
+.pr-names {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.pr-names b {
+  font-weight: 500;
+  font-size: 1rem;
+  overflow-wrap: break-word;
+}
+.pr-names span {
+  font-size: 0.8rem;
+  color: var(--ink-2);
+}
+.pr-state {
+  max-width: 8.5rem;
+  font-size: 0.8rem;
+  font-weight: 650;
+  color: var(--ink-2);
+  text-align: right;
+}
+.pr-state-locked,
+.pr-state-approved {
+  font-weight: 750;
+  color: var(--pr-gold-ink);
+}
+.pr-players {
+  align-self: center;
+}
+.pr-lead {
+  margin: 0 2px;
+}
+/* Ratings (ADMIN 3) */
+.pr-ratings {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pr-ratings li {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 6px 16px;
+}
+.pr-ratings li + li {
+  border-top: 1px dashed var(--line);
+}
+.pr-lvl {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.pr-who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.pr-who b {
+  font-weight: 500;
+  font-size: 1.02rem;
+}
+.pr-who span {
+  font-size: 0.82rem;
+  color: var(--ink-2);
+}
+/* Every team ranked, this one lit */
+.pr-rank {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pr-rank li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  padding: 3px 16px;
+}
+.pr-rank li + li {
+  border-top: 1px dashed var(--line);
+}
+.pr-rank .pr-lit {
+  background: var(--pr-lit);
+}
+.pr-n {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--ink-2);
+  text-align: right;
+}
+.pr-rank-name {
+  font-size: 1.02rem;
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+.pr-total {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.pr-lit .pr-total {
+  color: var(--pr-lit-ink);
+}
+/* Approve this pair / Pair with someone else: the same height. */
+.pr-btns {
+  display: grid;
+  gap: 10px;
+}
+.pr-btns .btn {
+  min-height: 52px;
+}
+.pr-name-row {
+  display: flex;
+  justify-content: center;
+}
+.pr-name-form {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+.pr-name-form input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.pr-grid .pp-tile {
+  min-height: 56px;
+}
+/* The open players (ADMIN 4): the same tiles as the players' roster, in two columns. */
+.pr-sheet .pp-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.pr-sheet .pp-tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.95rem;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+}
+.pr-sheet .pp-tile[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--court) 70%, transparent);
+  background: var(--accent-soft);
+}
+:root[data-theme='dark'] .pr-sheet .pp-tile[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--court) 22%, var(--surface));
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .pr-sheet .pp-tile[aria-pressed='true'] {
+    background: color-mix(in srgb, var(--court) 22%, var(--surface));
+  }
+}
+.pr-sheet .pp-tile:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.pr-sheet .pp-tile-name {
+  overflow-wrap: break-word;
+  max-width: 100%;
+}
+.pr-sheet .pp-tile-tag {
+  font-size: 0.75rem;
+  color: var(--ink-2);
+}

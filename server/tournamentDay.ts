@@ -721,7 +721,9 @@ export function adminDayView(
       : statusOf(t) !== 'tickets' || !t.final_date
         ? 'Teams come after the date is finalized.'
         : !styleDecided(t, nowMs)
-          ? 'Draft teams opens when tickets close (Pay by).'
+          ? isPartner(t)
+            ? 'Lock teams opens when tickets close (Pay by).'
+            : 'Draft teams opens when tickets close (Pay by).'
           : f.over
             ? 'The night is over.'
             : locked.length < 6
