@@ -112,6 +112,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error('Seed failed: ' + (err instanceof Error ? err.message : String(err)));
+  console.error('Seed failed: ' + (err instanceof Error ? err.message : String(err))); if (process.env.SEED_STACK && err instanceof Error) console.error(err.stack);
   process.exit(1);
 });
