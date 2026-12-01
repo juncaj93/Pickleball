@@ -488,3 +488,27 @@ html[data-kb] body:has(.tabbar) dialog.sheet {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+/* Zip 113 (the Nov 27 audit): Edit game's court switch (Booking hours' top box) stays side by side at large text. The narrow-card rule above
+   stacked it (Not booked over Booked) inside the sheet, which has room for both. A word that still does not fit wraps inside its own half. */
+@container pbwide (max-width: 17rem) {
+  .bh-top .court-switch {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: auto;
+  }
+  .bh-top .court-switch button {
+    white-space: normal;
+    text-align: center;
+  }
+  html[data-motion='on'] .card .bh-top .court-switch .cs-glide {
+    top: 3px;
+    bottom: 3px;
+    right: auto;
+    width: calc((100% - 8px) / 2);
+    height: auto;
+    transform: translateX(calc(var(--i, 0) * (100% + 2px)));
+    transition:
+      transform 150ms var(--ease-out),
+      background-color 150ms var(--ease-out);
+  }
+}

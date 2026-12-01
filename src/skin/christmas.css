@@ -42,8 +42,11 @@ button.brand-tile.skin-logo:focus-visible {
 .skin-bubble {
   position: absolute;
   z-index: 60;
-  left: 0;
-  top: calc(100% + 10px);
+  /* Zip 113 (the Nov 27 audit): beside the logo, on the header line (over the name for its 2 seconds), never down on THIS WEEK or the
+     first card, which it used to cover. */
+  left: calc(100% + 12px);
+  top: 50%;
+  margin-top: -16px;
   padding: 9px 13px;
   border-radius: 12px;
   background: var(--ink);
@@ -58,20 +61,21 @@ button.brand-tile.skin-logo:focus-visible {
     xbub-in 0.28s ease-out both,
     xbub-out 0.3s ease-in 1.7s forwards;
 }
-/* The spike, under the logo's middle. */
+/* The spike, pointing left at the logo. */
 .skin-bubble::before {
   content: '';
   position: absolute;
-  left: 11px;
-  top: -6px;
+  left: -6px;
+  top: 50%;
+  margin-top: -6px;
   border: 6px solid transparent;
-  border-top: 0;
-  border-bottom-color: var(--ink);
+  border-left: 0;
+  border-right-color: var(--ink);
 }
 @keyframes xbub-in {
   from {
     opacity: 0;
-    transform: translateY(-6px);
+    transform: translateX(-6px);
   }
   to {
     opacity: 1;
