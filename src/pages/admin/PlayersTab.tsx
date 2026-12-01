@@ -83,7 +83,7 @@ export function PlayersTab({ ctx }: { ctx: AdminCtx }) {
               const second = r2 ? (late ?? '') : [p.phone ? formatPhone(p.phone) : 'No phone', late].filter(Boolean).join(' · ');
               return (
                 <li key={p.id} className="player-row" data-player={p.name}>
-                  <button className="player-open" onClick={() => setViewing(p.id)} aria-label={`${p.name}: money and sessions`}>
+                  <button className="player-open" onClick={() => setViewing(p.id)} aria-label={`${p.name}: money and games`}>
                     <span className="p-line1">
                       <strong className="p-name">{p.name}</strong>
                       {!r2 && <span className={`p-pill ${p.isRegular ? 'reg' : 'occ'}`}>{p.isRegular ? 'Regular' : 'Occasional'}</span>}
@@ -330,9 +330,9 @@ function PlayerMoney({ ctx, player, bare }: { ctx: AdminCtx; player: AdminPlayer
       {bare && <h4 className="pr-h4">GAMES AND CREDIT</h4>}
       <CreditSection ctx={ctx} player={player} />
       {rows.length === 0 ? (
-        <p className="muted">No sessions yet.</p>
+        <p className="muted">No games yet.</p>
       ) : (
-        <ul className="rows player-money" aria-label="Sessions">
+        <ul className="rows player-money" aria-label="Games">
           {rows.map(({ s, r }) => {
             const withCredit = r.creditCents > 0 && r.paymentStatus === 'paid';
             const allCredit = withCredit && r.creditCents >= (r.paymentAmountCents ?? 0);
@@ -534,7 +534,7 @@ function PlayerForm({ ctx, player, onDone, onAdjust, noPlays }: { ctx: AdminCtx;
       <ConfirmDialog
         open={askRemove}
         title={`Remove ${player?.name ?? ''}?`}
-        body="If they never signed up or paid, the name is deleted. If they have any history, it’s hidden instead so old sessions and payments stay correct."
+        body="If they never signed up or paid, the name is deleted. If they have any history, it’s hidden instead so old games and payments stay correct."
         confirmLabel="Remove"
         danger
         busy={busy}

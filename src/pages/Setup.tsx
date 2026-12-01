@@ -116,7 +116,7 @@ function SetupForm() {
             <p className="small muted">
               Sessions: every Tuesday and Thursday, {minutesLabel(DEFAULT_SETTINGS.defaultStartMinutes)} to {minutesLabel(DEFAULT_SETTINGS.defaultEndMinutes)} Eastern time. You can change the usual time later in Settings &gt; Schedule.
             </p>
-            <NumberField label="Plan sessions this many weeks ahead" value={horizonWeeks} onChange={setHorizonWeeks} error={horizonError} />
+            <NumberField label="Plan games this many weeks ahead" value={horizonWeeks} onChange={setHorizonWeeks} error={horizonError} />
           </div>
 
           <div className="card stack">

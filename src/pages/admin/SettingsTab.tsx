@@ -130,7 +130,7 @@ function Section({
 }
 
 const ADVANCED_SETTINGS: { key: WholeKey; label: string; hint?: string }[] = [
-  { key: 'horizonWeeks', label: 'Plan sessions ahead (weeks)' },
+  { key: 'horizonWeeks', label: 'Plan games ahead (weeks)' },
   { key: 'bookingLeadDays', label: 'Booking reminder (days before play)' },
 ];
 

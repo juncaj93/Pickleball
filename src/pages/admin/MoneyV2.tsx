@@ -582,13 +582,13 @@ export function Totals({ ctx, month }: { ctx: AdminCtx; month: string }) {
         )}
       </div>
       {m.sessions.length === 0 ? (
-        <p className="muted small">No sessions in {m.label}.</p>
+        <p className="muted small">No games in {m.label}.</p>
       ) : (
         <details className="money-sess card">
           <summary>
-            <span>Sessions in {m.label}</span>
+            <span>Games in {m.label}</span>
           </summary>
-          <ul className="rows" aria-label={`Sessions in ${m.label}`}>
+          <ul className="rows" aria-label={`Games in ${m.label}`}>
             {m.sessions.map((x) => (
               <li key={x.id}>
                 <span className="who">

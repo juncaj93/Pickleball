@@ -716,7 +716,7 @@ export async function decide(ctx: Ctx, body: Record<string, unknown>) {
   }
   if (decision === 'reopen') {
     if (session.status !== 'canceled') return { ok: true, changed: false };
-    if (ctx.nowMs >= Date.parse(session.starts_at)) throw new HttpError(409, 'session_started', 'This session already started.');
+    if (ctx.nowMs >= Date.parse(session.starts_at)) throw new HttpError(409, 'session_started', 'This game already started.');
     // One batch: the game opens again, and a payment that became credit is credit now, so they owe for the
     // reopened game again (and can use that credit).
     // A game canceled with the fee split (LATE_FEE_SPLIT) is a normal game at the flat price again: the split price goes
@@ -1058,7 +1058,7 @@ export async function clearLateFee(ctx: Ctx, body: Record<string, unknown>) {
   const organizerId = await organizerIdOf(ctx.db, group);
   const roster = await loadRoster(ctx.db, session.id);
   const row = roster.find((r) => r.player_id === playerId);
-  if (!row) throw new HttpError(404, 'not_in_session', 'That player is not in this session.');
+  if (!row) throw new HttpError(404, 'not_in_session', 'That player is not in this game.');
   const kind = lateFeeKind(row, session, playerId === organizerId);
   if (!kind) {
     if (row.status === 'withdrawn' && row.late_drop_at && !row.late_drop_done_at) {
@@ -1136,7 +1136,7 @@ export async function clearLateFee(ctx: Ctx, body: Record<string, unknown>) {
 export async function markBooked(ctx: Ctx, body: Record<string, unknown>) {
   const { group, session } = await adminSession(ctx);
   if (session.status === 'canceled') throw new HttpError(409, 'session_canceled', 'This game was canceled.');
-  if (ctx.nowMs >= Date.parse(session.ends_at)) throw new HttpError(409, 'session_over', 'This session is over.');
+  if (ctx.nowMs >= Date.parse(session.ends_at)) throw new HttpError(409, 'session_over', 'This game is over.');
   const reference = body.reservationReference === undefined ? session.reservation_reference : v.optionalText(body.reservationReference, 'reservationReference', 80);
   const cost = body.courtCostCents === undefined ? session.court_cost_cents : v.cents(body.courtCostCents, 'courtCostCents');
   const booked = await ctx.db
@@ -1168,7 +1168,7 @@ export async function courtAnswer(ctx: Ctx, body: Record<string, unknown>) {
   if (booked) return markBooked(ctx, {});
   const { group, session } = await adminSession(ctx);
   if (session.status === 'canceled') throw new HttpError(409, 'session_canceled', 'This game was canceled.');
-  if (ctx.nowMs >= Date.parse(session.ends_at)) throw new HttpError(409, 'session_over', 'This session is over.');
+  if (ctx.nowMs >= Date.parse(session.ends_at)) throw new HttpError(409, 'session_over', 'This game is over.');
   const r = await ctx.db
     .prepare("UPDATE sessions SET booking_status = 'needs_booking', status = 'planned', court_state = CASE WHEN court_state IN ('waitlist', 'opened') THEN NULL ELSE court_state END, updated_at = ? WHERE id = ? AND status <> 'canceled'")
     .bind(ctx.nowIso, session.id)
@@ -1190,7 +1190,7 @@ export async function setCourtStatus(ctx: Ctx, body: Record<string, unknown>) {
   const { group, session } = await adminSession(ctx);
   const to = v.oneOf(body.status, 'status', ['not_booked', 'booked'] as const);
   if (session.status === 'canceled') throw new HttpError(409, 'session_canceled', 'This game was canceled.');
-  if (ctx.nowMs >= Date.parse(session.ends_at)) throw new HttpError(409, 'session_over', 'This session is over.');
+  if (ctx.nowMs >= Date.parse(session.ends_at)) throw new HttpError(409, 'session_over', 'This game is over.');
   const from = courtSwitchOf({ bookingStatus: session.booking_status });
   if (from === to && session.court_state !== 'waitlist' && session.booking_status !== 'unavailable') return { ok: true, changed: false, status: to };
   if (to === 'booked') {
@@ -1257,7 +1257,7 @@ export async function cardDone(ctx: Ctx, body: Record<string, unknown>) {
 export async function reschedule(ctx: Ctx, body: Record<string, unknown>, whileCanceled = false, restoring = false) {
   const { group, session } = await adminSession(ctx);
   if (session.status === 'canceled' && !whileCanceled) throw new HttpError(409, 'session_canceled', 'This game was canceled.');
-  if (ctx.nowMs >= Date.parse(session.starts_at)) throw new HttpError(409, 'session_started', 'This session already started.');
+  if (ctx.nowMs >= Date.parse(session.starts_at)) throw new HttpError(409, 'session_started', 'This game already started.');
   const startsAt = v.isoTime(body.startsAt, 'startsAt');
   const endsAt = v.isoTime(body.endsAt, 'endsAt');
   if (!startsAt || !endsAt) throw new HttpError(400, 'invalid_time', 'Pick a date, start time, and end time.');
@@ -1591,7 +1591,7 @@ export async function applyPayment(
     return applyCourtPayment(ctx, group, session, playerId, paid);
   }
   const row = roster.find((r) => r.player_id === playerId);
-  if (!row) throw new HttpError(404, 'not_in_session', 'That player is not in this session.');
+  if (!row) throw new HttpError(404, 'not_in_session', 'That player is not in this game.');
   if (seen !== null) {
     const now = seatCredit((await moneyPictureOf(ctx, group)).ledger, session.id, playerId, { paymentStatus: row.payment_status, paidAt: row.paid_at, refundedAt: row.refunded_at });
     const summary = (selfPaid: boolean) =>
