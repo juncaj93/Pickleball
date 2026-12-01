@@ -163,17 +163,22 @@
 }
 /* A pair: one joined block with the edge on the left; its two rows back to back with a dashed line between; the pill centered on both. */
 .pp-pair {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 0 8px;
   padding-right: 10px;
   border-left: 3px solid var(--pp-edge);
   border-radius: 12px;
   background: var(--pp-tint);
 }
+/* The names keep at least this much room (it grows with the text size); when the pill would squeeze them, it moves under them. */
 .pp-pair-rows {
-  min-width: 0;
+  flex: 1 1 10rem;
+  min-width: min(10rem, 100%);
+}
+.pp-pair > .pp-pill {
+  margin: 4px 0 4px auto;
 }
 .pp-pair-rows .pp-row + .pp-row {
   border-top: 1px dashed color-mix(in srgb, var(--ink-2) 35%, transparent);

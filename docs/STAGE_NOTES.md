@@ -9579,3 +9579,34 @@ https://claude-new-session-hw2aof.pickleball-club-9h0.pages.dev (fake database).
   tc-gd-brk, tc-gd-po-line and the card overlay, no script errors, no overflow at 320 and 390, light and dark. The Cold Open after (read-only
   query): tickets, doubles, Tue Dec 1 7:30 PM, 150 min, 2 courts, $18, 10 signed up, 5 teams drafted (not published), 0 games, last changed
   Mon 4:19 PM (before this deploy).
+
+## 🎾115.partner (Tue Dec 1): Pick your partner, the third tournament style (PREVIEW ONLY, not merged, not on live)
+
+### The change
+- Stored as Locked doubles plus a flag: `tournaments.pick_partner = 1` (format stays 'doubles', so the night, scores, standings, semis, Final,
+  3rd place, End and money are Locked doubles' own code). Migration `0031_pick_partner` (additive: tournaments.pick_partner and
+  tournament_signups.partner_id / partner_at / team_name / pair_ok, all nullable). Applied to the PREVIEW database only.
+- Pairs (shared/partner.ts): two players who picked each other; a one-way pick is an ask (stands while the other is in no pair; turned down when
+  they pick someone else: partner_at 'no:<id>'); the rest are open. The organizer approves pairs (pair_ok on both rows); teams lock from
+  approved pairs whose two players are locked in (Lock teams, teams action 'pairs': strongest total first, pools by poolsOf, published with
+  their games in one step). Never switches to Americano at Pay by.
+- Player: Sign up in 3 steps (level, partner, dates; three equal bars); the partner card (picked you: Agree / Pick someone else; waiting;
+  still need a partner; you're a team: Name your team; turned down / dropped out); the ticket row Find a partner / Waiting on Parker + Change;
+  Find a partner (open players only, Send ask at the bottom); Who's in with the pairs joined and the team name pill (pencil on your own).
+- Every style: Sign up with 2 dates or fewer, when more are offered, asks "Only N date(s) picked" (Pick more dates / Sign up anyway).
+- Organizer: Pairs (in Players' place) and Text group (in Remind's), "N waiting" pill; the Pairs sheet ranked by team total (pending pairs
+  included, gold ball once approved), a pair's sheet (ratings and where they came from, every team ranked, Approve this pair / Pair with
+  someone else), the picker (where the new team would rank); game day Teams ("Lock before 7:30" / "4 teams · locked") and Courts; the night
+  card "Pick your partner · 8 players". Ratings load only when the Pairs sheet opens.
+- Spare time (shared/partnerSchedule.ts), Alex's order: semifinals (4 or 5 teams on 2 courts, as Locked doubles), repeat rounds (fewest
+  regular games first, then fewest meetings, then the closest team totals, then no two in a row; at most every pair twice), then a best of 3
+  Final only once the repeats are used up. Repeat games say "Rematch". The night uses the zip 112 look (pools nights too, Pick your partner
+  only). Locked doubles and Americano unchanged (audit only: scripts/zip115-spare-audit.ts: at most 12 idle minutes, never a whole round).
+
+### Tests
+- Unit: tests/zip115.test.ts (rules, ranking, repeat pairing, the plan) and tests/zip115-flow.test.ts (the real server: sign up with a partner,
+  agree, approve, pair with someone else, a drop out, Pay by never Americano, Lock teams, the night's rematch, the review's races).
+- Browser: e2e/zip115.cjs (in the suite): every flow, the night stages, the layout sweep at 320 / 375 / 390 / 420 / 440, light and dark,
+  100 / 125 / 150 %.
+- Preview: Tournament test page, "115: partner" (11 stages; server/zip115Test.ts). The 8 teams stage uses Indy, Kai, Gale, Harper, Jules and
+  Lee from the usual set, active only in that stage.

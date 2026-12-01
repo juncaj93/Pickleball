@@ -190,6 +190,7 @@ export function PairsSheet({ ctx, t, open, onClose, onPlayers }: { ctx: AdminCtx
         </div>
       ) : view.kind === 'pair' && row && row.b ? (
         <PairBody
+          key={row.key}
           row={row}
           all={ranked}
           busy={busy}

@@ -154,6 +154,39 @@ describe('zip 115: the organizer Pairs list, Approve, Pair with someone else, a 
   });
 });
 
+describe('zip 115: races the fresh review found (nothing half-written)', () => {
+  it('Pair with someone else on a player who just left or just paired: refused, and no row changed', async () => {
+    const ctx = await world();
+    await signUp(ctx, 'Blair', 350);
+    await signUp(ctx, 'Casey', 340, 'Blair');
+    await partnerTap(ctx, 'Blair', { action: 'agree', partnerId: ctx.byName.Casey });
+    await signUp(ctx, 'Devon', 320);
+    await signUp(ctx, 'Emery', 300);
+    await signUp(ctx, 'Frankie', 300);
+    expect((await (await playerPhone(ctx, 'Devon')).call('POST', '/api/tournament/back-out', { tournamentId: ctx.tid })).status).toBe(200);
+    const rows = () => JSON.stringify(ctx.app.db.raw.prepare('SELECT player_id, partner_id, partner_at, pair_ok FROM tournament_signups ORDER BY player_id').all());
+    const before = rows();
+    expect((await pairsTap(ctx, { action: 'pair', a: ctx.byName.Blair, b: ctx.byName.Devon })).status).toBe(409);
+    expect(rows()).toBe(before);
+    // Emery picked Frankie meanwhile (not open any more): refused, the Blair + Casey pair intact.
+    await partnerTap(ctx, 'Emery', { action: 'ask', partnerId: ctx.byName.Frankie });
+    const mid = rows();
+    expect((await pairsTap(ctx, { action: 'pair', a: ctx.byName.Blair, b: ctx.byName.Emery })).status).toBe(409);
+    expect(rows()).toBe(mid);
+  });
+
+  it('Agree after the asker switched to someone else: refused, nothing saved; the open list never breaks a pair', async () => {
+    const ctx = await world();
+    await signUp(ctx, 'Blair', 350);
+    await signUp(ctx, 'Casey', 340, 'Blair');
+    await signUp(ctx, 'Devon', 320);
+    // Casey switches to Devon; Blair's screen still shows Casey's ask.
+    await partnerTap(ctx, 'Casey', { action: 'ask', partnerId: ctx.byName.Devon });
+    expect((await partnerTap(ctx, 'Blair', { action: 'agree', partnerId: ctx.byName.Casey })).status).toBe(409);
+    expect((await card(ctx, 'Blair')).partner.state).toBe('open');
+  });
+});
+
 describe('zip 115: Pay by, Lock teams and the night', () => {
   async function eight(ctx: Ctx, opts: { minutes?: number } = {}) {
     const lv: Record<string, number> = { Blair: 360, Casey: 350, Devon: 340, Emery: 320, Frankie: 320, Gale: 300, Harper: 275, Indy: 250 };

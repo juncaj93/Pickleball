@@ -114,17 +114,19 @@ const SIGNUP = 'tournament_signups';
  *   - if x had already picked me we are a pair now: anyone else who asked x is turned down too, and the organizer's OK on x's ask carries over.
  * `guard` keeps the write to a tournament still as read (SQL with its own values). Used by the sign up's batch too.
  */
-export function pickStatements(db: D1Database, tournamentId: string, me: string, x: string, nowIso: string): D1PreparedStatement[] {
+export function pickStatements(db: D1Database, tournamentId: string, me: string, x: string, nowIso: string, agree = false): D1PreparedStatement[] {
+  // Agree: only while x still picks me (a switch just before the tap leaves nothing written: "look again").
+  const still = agree ? ` AND EXISTS (SELECT 1 FROM ${SIGNUP} w WHERE w.tournament_id = ?1 AND w.player_id = ?3 AND w.partner_id = ?2 AND w.status = 'in')` : '';
   return [
     db
       .prepare(
         `UPDATE ${SIGNUP} SET partner_id = ?3, partner_at = ?4, team_name = NULL,
            pair_ok = (SELECT o.pair_ok FROM ${SIGNUP} o WHERE o.tournament_id = ?1 AND o.player_id = ?3 AND o.partner_id = ?2 AND o.status = 'in'),
            updated_at = ?4
-         WHERE tournament_id = ?1 AND player_id = ?2 AND status = 'in'
+         WHERE tournament_id = ?1 AND player_id = ?2 AND status = 'in' AND (SELECT teams_at FROM tournaments WHERE id = ?1) IS NULL
            AND NOT EXISTS (SELECT 1 FROM ${SIGNUP} p WHERE p.tournament_id = ?1 AND p.player_id = ${SIGNUP}.partner_id AND p.partner_id = ?2 AND p.status = 'in' AND p.player_id <> ?3)
            AND NOT EXISTS (SELECT 1 FROM ${SIGNUP} q JOIN ${SIGNUP} r ON r.tournament_id = q.tournament_id AND r.player_id = q.partner_id AND r.partner_id = q.player_id
-                           WHERE q.tournament_id = ?1 AND q.player_id = ?3 AND q.status = 'in' AND r.status = 'in' AND q.partner_id <> ?2)`,
+                           WHERE q.tournament_id = ?1 AND q.player_id = ?3 AND q.status = 'in' AND r.status = 'in' AND q.partner_id <> ?2)${still}`,
       )
       .bind(tournamentId, me, x, nowIso),
     // Asks to me from anyone but x: turned down (only once my pick landed).
@@ -214,9 +216,10 @@ export async function playerPartnerAction(ctx: Ctx, who: TournamentActor, body: 
     checkPick(state, names, playerId, x);
     if (action === 'agree' && !state.asks.some((a) => a.from === x && a.to === playerId)) bad('ask_gone', 'That ask is gone. Look again.');
     if (mine.partner_id === x && !mine.partner_at?.startsWith(TURNED_DOWN)) return { ok: true, changed: false };
-    const res = await ctx.db.batch(pickStatements(ctx.db, t.id, playerId, x, ctx.nowIso));
+    const res = await ctx.db.batch(pickStatements(ctx.db, t.id, playerId, x, ctx.nowIso, action === 'agree'));
     changedOrLookAgain(res[0]);
-    const nowPair = rows.find((r) => r.player_id === x && r.status === 'in' && r.partner_id === playerId);
+    // A pair now? Read as it landed (the other player may have changed their pick since the screen read it).
+    const nowPair = await ctx.db.prepare(`SELECT 1 AS y FROM ${SIGNUP} WHERE tournament_id = ? AND player_id = ? AND partner_id = ? AND status = 'in'`).bind(t.id, x, playerId).first();
     await logPlayer(ctx, who.group, playerId, nowPair ? 'tournament_partner_agreed' : 'tournament_partner_asked', { tournament: t.name, partner: names.get(x) ?? 'A player' });
     return { ok: true, result: nowPair ? 'pair' : 'asked' };
   }
@@ -224,8 +227,12 @@ export async function playerPartnerAction(ctx: Ctx, who: TournamentActor, body: 
     if (state.partnerOf.has(playerId)) bad('has_partner', 'You have a partner. Ask the organizer to change it.');
     if (!mine.partner_id) return { ok: true, changed: false };
     const res = await ctx.db
-      .prepare(`UPDATE ${SIGNUP} SET partner_id = NULL, partner_at = NULL, pair_ok = NULL, team_name = NULL, updated_at = ? WHERE id = ? AND status = 'in' AND partner_id IS ?`)
-      .bind(ctx.nowIso, mine.id, mine.partner_id)
+      .prepare(
+        `UPDATE ${SIGNUP} SET partner_id = NULL, partner_at = NULL, pair_ok = NULL, team_name = NULL, updated_at = ?1 WHERE id = ?2 AND status = 'in' AND partner_id IS ?3
+           AND (SELECT teams_at FROM tournaments WHERE id = ?4) IS NULL
+           AND NOT EXISTS (SELECT 1 FROM ${SIGNUP} o WHERE o.tournament_id = ?4 AND o.player_id = ?3 AND o.partner_id = ?5 AND o.status = 'in')`,
+      )
+      .bind(ctx.nowIso, mine.id, mine.partner_id, t.id, playerId)
       .run();
     changedOrLookAgain(res);
     await logPlayer(ctx, who.group, playerId, 'tournament_partner_open', { tournament: t.name });
@@ -344,8 +351,11 @@ export async function adminPairsAction(ctx: Ctx, body: Record<string, unknown>) 
     const isAsk = state.asks.some((x) => (x.from === a && x.to === b) || (x.from === b && x.to === a));
     if (!isPair && !isAsk) bad('tournament_changed', 'This just changed. Look again.');
     const res = await ctx.db
-      .prepare(`UPDATE ${SIGNUP} SET pair_ok = ?, updated_at = ? WHERE tournament_id = ? AND status = 'in' AND ((player_id = ? AND partner_id = ?) OR (player_id = ? AND partner_id = ?))`)
-      .bind(ctx.nowIso, ctx.nowIso, t.id, a, b, b, a)
+      .prepare(
+        `UPDATE ${SIGNUP} SET pair_ok = ?1, updated_at = ?1 WHERE tournament_id = ?2 AND status = 'in' AND ((player_id = ?3 AND partner_id = ?4) OR (player_id = ?4 AND partner_id = ?3))
+           AND (SELECT teams_at FROM tournaments WHERE id = ?2) IS NULL`,
+      )
+      .bind(ctx.nowIso, t.id, a, b)
       .run();
     changedOrLookAgain(res);
     await audit(ctx.db, group.id, null, 'tournament_pair_approved', { tournament: t.name, players: `${nm(a)} + ${nm(b)}` }, ctx.nowIso);
@@ -357,14 +367,24 @@ export async function adminPairsAction(ctx: Ctx, body: Record<string, unknown>) 
   const old = state.partnerOf.get(a) ?? state.asks.find((x) => x.from === a)?.to ?? null;
   const res = await ctx.db.batch([
     // The two new partners, approved at once.
+    // Only when both are on the list, b is still open (no pick of their own, nobody paired with them) and the teams are not locked: both rows
+    // or neither.
     ctx.db
-      .prepare(`UPDATE ${SIGNUP} SET partner_id = CASE player_id WHEN ?2 THEN ?3 ELSE ?2 END, partner_at = ?4, pair_ok = ?4, team_name = NULL, updated_at = ?4 WHERE tournament_id = ?1 AND player_id IN (?2, ?3) AND status = 'in'`)
+      .prepare(
+        `UPDATE ${SIGNUP} SET partner_id = CASE player_id WHEN ?2 THEN ?3 ELSE ?2 END, partner_at = ?4, pair_ok = ?4, team_name = NULL, updated_at = ?4
+         WHERE tournament_id = ?1 AND player_id IN (?2, ?3) AND status = 'in'
+           AND (SELECT COUNT(*) FROM ${SIGNUP} c WHERE c.tournament_id = ?1 AND c.player_id IN (?2, ?3) AND c.status = 'in') = 2
+           AND (SELECT partner_id FROM ${SIGNUP} o WHERE o.tournament_id = ?1 AND o.player_id = ?3) IS NULL
+           AND (SELECT teams_at FROM tournaments WHERE id = ?1) IS NULL`,
+      )
       .bind(t.id, a, b, ctx.nowIso),
     // a's old partner (or the player a asked) and anyone else who picked a or b: open again ("picked someone else").
     ctx.db
       .prepare(
         `UPDATE ${SIGNUP} SET partner_id = NULL, partner_at = '${TURNED_DOWN}' || partner_id, pair_ok = NULL, team_name = NULL, updated_at = ?4
-         WHERE tournament_id = ?1 AND player_id NOT IN (?2, ?3) AND partner_id IN (?2, ?3)`,
+         WHERE tournament_id = ?1 AND player_id NOT IN (?2, ?3) AND partner_id IN (?2, ?3)
+           AND EXISTS (SELECT 1 FROM ${SIGNUP} x WHERE x.tournament_id = ?1 AND x.player_id = ?2 AND x.partner_id = ?3 AND x.partner_at = ?4)
+           AND EXISTS (SELECT 1 FROM ${SIGNUP} y WHERE y.tournament_id = ?1 AND y.player_id = ?3 AND y.partner_id = ?2 AND y.partner_at = ?4)`,
       )
       .bind(t.id, a, b, ctx.nowIso),
   ]);

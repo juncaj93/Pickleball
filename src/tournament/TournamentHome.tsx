@@ -1275,7 +1275,7 @@ function SignUpSheet({
                 setLevelUp(null);
                 afterLevel();
                 // Review: Next is gone with step 1, so focus moves to the next step (not lost on the page).
-                requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-tm-step="2"] button, [data-tm-step="2"], [data-tm-step="3"] button, [data-tm-step="3"]')?.focus({ preventScroll: true }));
+                requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-tm-step="partner"] button, [data-tm-step="2"] button, [data-tm-step="2"]')?.focus({ preventScroll: true }));
               }}
             />
           )}

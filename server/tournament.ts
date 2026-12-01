@@ -2456,7 +2456,8 @@ export async function playerTournamentSignup(ctx: Ctx, who: TournamentActor, bod
     ...(partnerId ? pickStatements(ctx.db, t.id, playerId, partnerId, ctx.nowIso) : []),
   ]);
   changedOrLookAgain(listRow);
-  if (partnerId) {
+  // (The pick is its own statement: refused when the partner paired with someone meanwhile; the sign-up stands, on the open list.)
+  if (partnerId && (await ctx.db.prepare('SELECT 1 AS x FROM tournament_signups WHERE tournament_id = ? AND player_id = ? AND partner_id = ?').bind(t.id, playerId, partnerId).first())) {
     const pair = await ctx.db.prepare("SELECT 1 AS x FROM tournament_signups WHERE tournament_id = ? AND player_id = ? AND partner_id = ? AND status = 'in'").bind(t.id, partnerId, playerId).first();
     const nm = await ctx.db.prepare('SELECT display_name FROM players WHERE id = ?').bind(partnerId).first<{ display_name: string }>();
     await logPlayer(ctx, who.group, playerId, pair ? 'tournament_partner_agreed' : 'tournament_partner_asked', { tournament: t.name, partner: nm?.display_name ?? 'A player' });
