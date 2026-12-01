@@ -985,11 +985,12 @@ async function main() {
       await ctx.close();
       assert(still === 0, `an error card ("${text}") still sits above the schedule 12 s after the signal came back (it appeared while offline: ${alertWhileOffline > 0})`);
     });
-    await check('I\'m in on a game with no court booked: "Court not booked", "1 of 4 in", no $ due, no Pay', async () => {
+    await check('I\'m in on a game with no court booked: "Court not booked", their ball and name, no $ due, no Pay', async () => {
       if ((await statusOf('Olive', G[3])) !== 'confirmed') await join('Olive', G[3]);
       const { ctx, page } = await open('Olive');
       const t = squash(await card(page, G[3]).innerText());
-      assert(/Court not booked/.test(t) && /1 of 4 in/.test(t), t);
+      // Zip 113: the one look shows the players as balls and names (no "1 of 4 in" words).
+      assert(/Court not booked/.test(t) && /Olive/.test(t) && (await card(page, G[3]).locator('.dots .ball').count()) >= 1, t);
       assert(!/\$\d+ due/.test(t) && (await card(page, G[3]).locator('a[aria-label^="Pay"]').count()) === 0, t);
       assert(!/waitlist|standby|waiting/i.test(t), t);
       await ctx.close();

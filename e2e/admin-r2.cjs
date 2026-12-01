@@ -722,11 +722,11 @@ async function main() {
     await ctx.close();
   });
 
-  await check('F3 History: Activity first and the default, Sessions second (round 2); off: Sessions first as before', async () => {
+  await check('F3 History: Activity first and the default, Games second (round 2); off: Games first as before', async () => {
     const { ctx, page } = await openAdmin();
     await tab(page, 'History');
     const chips = await page.locator('.history-head .segmented button').allInnerTexts();
-    assert(chips.join('|') === 'Activity|Sessions', `order ${chips}`);
+    assert(chips.join('|') === 'Activity|Games', `order ${chips}`);
     assert((await page.locator('.history-head .segmented button[aria-pressed="true"]').innerText()) === 'Activity', 'Activity is selected');
     assert((await page.locator('.activity-list').count()) === 1, 'the activity list is showing');
     await page.locator('.history-head .segmented button', { hasText: 'Games' }).click();
@@ -734,7 +734,7 @@ async function main() {
     await ctx.close();
     const off = await openAdmin({ r2: false });
     await tab(off.page, 'History');
-    assert((await off.page.locator('.history-head .segmented button').allInnerTexts()).join('|') === 'Sessions|Activity', 'off: old order');
+    assert((await off.page.locator('.history-head .segmented button').allInnerTexts()).join('|') === 'Games|Activity', 'off: old order');
     assert((await off.page.locator('.history-head .segmented button[aria-pressed="true"]').innerText()) === 'Games', 'off: Games first (Zip 113: the site\u2019s word)');
     await off.ctx.close();
   });
@@ -807,7 +807,8 @@ async function main() {
       await page.waitForTimeout(350);
       assert((await page.locator('.hv2-open').count()) === n0 && (await page.locator(`article#session-${id}`).count()) === 1, 'the card expanded again');
       // Tapping words on the card (the names) and an empty footer corner folds it too.
-      await page.locator(`article#session-${id} .names-line`).first().click();
+      // Zip 113: the players row (balls, then names when anyone is in) is always drawn; an empty game has no names line.
+      await page.locator(`article#session-${id} .players-line`).first().click();
       await page.waitForTimeout(350);
       assert((await page.locator(`article#session-${id}`).count()) === 0, 'tapping the names folds it');
       await page.locator(`div#session-${id}`).click();

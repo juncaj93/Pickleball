@@ -344,7 +344,8 @@ async function main() {
       (await names(page)).forEach((n) => seen.add(n));
       await page.waitForTimeout(40);
     }
-    assert(seen.has('m-roll-in-down'), `count rolls down: ${[...seen]}`);
+    // Zip 113: the one look has no count words (balls instead), so the count roll only applies where a count is drawn.
+    if (await row.locator('.in-count').count()) assert(seen.has('m-roll-in-down'), `count rolls down: ${[...seen]}`);
     assert((await row.getByRole('button', { name: "I’m in" }).count()) === 1, "back to I'm in");
     await page.waitForTimeout(700);
     await toast.getByRole('button', { name: 'Undo' }).click();
@@ -458,7 +459,8 @@ async function main() {
     }
     assert(seen.has('m-name-flash'), `name flash: ${[...seen]}`);
     assert(seen.has('m-ball-pop'), `ball pops: ${[...seen]}`);
-    assert([...seen].some((n) => n.startsWith('m-roll-in')), `count rolls: ${[...seen]}`);
+    // Zip 113: no count words on the one look; the ball pop above is the count's change.
+    if (await page.locator('.schedule .in-count').count()) assert([...seen].some((n) => n.startsWith('m-roll-in')), `count rolls: ${[...seen]}`);
     await page.waitForTimeout(1200);
     assert((await idle(page)).length === 0, `settles to nothing: ${await names(page)}`);
     await post(phones.Julian, `/api/sessions/${C.id}/withdraw`, {});

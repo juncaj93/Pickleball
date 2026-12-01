@@ -670,7 +670,7 @@ span.tm-gd-team-text {
   font-weight: 700;
   color: var(--primary);
 }
-.tm-gd-card > .tm-gd-foldhead {
+.tm-gd-card .tm-gd-foldh > .tm-gd-foldhead {
   width: calc(100% + 32px);
   min-height: 48px;
   border-top: 0;
