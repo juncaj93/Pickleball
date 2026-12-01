@@ -9618,3 +9618,21 @@ https://claude-new-session-hw2aof.pickleball-club-9h0.pages.dev (fake database).
   "Look again", "Everyone coming stays in", nobody coming stops it.
 - Left as decisions for Alex: a canceled game at the very same start time stops it; date-tickers without a ticket are seated owing $14;
   downgrading inside the last 12 hours puts everyone straight into the late window.
+
+### Tests
+- Unit: 259 files (257 passed, 2 skipped), 4775 tests, 0 failed after the follow-ups (new tests/zip114-downgrade.test.ts, 17: the money rule to
+  the cent, 5 paid, someone unpaid and someone with credit, drop out outside 12 hours ($18 back), inside 12 hours leaving 3 ($14 kept) and with
+  4+ left ($18 back), all 5 played (Finalize $11, $7 back in all), hidden after the start, blockers, a back out in between, the notice
+  following the game). Older tests followed: readonly-pin (the new GET is 403 with Tournaments off), zip48-split (the shared file is now
+  named tournamentClash), plus the 11 px floor and the file-name rule. tsc clean. Integrity checks 0 after every step in the unit tests.
+- Browser: e2e/zip114.cjs (new, in the suite) green at 320 / 375 / 390 / 420 / 440, light and dark, text 100 / 125 / 150 %. Full run: 101 of
+  101 green (circles, admin-audit, admin-motion and instant-taps green on their rerun alone). zip87 follows the third button.
+- Admin speed (scripts/zip82-speed.ts, main / after): dashboard 4 trips, 64 statements at all_locked and mid, both; version 2 and 16, both.
+  Player Home (scripts/zip84-player-speed.ts) 9 / 44, check 4 / 26, unchanged.
+- Preview data: every 114 stage run, one downgraded through the real API and one finalized; integrity checks 22 + 8 + 14 columns all 0; the
+  next stage left no downgrade game or marker behind.
+
+### Preview
+https://claude-new-session-pu1m5i.pickleball-club-9h0.pages.dev (fake database, PIN in docs/PREVIEW_FAKE_DB.md). Tournament test page: 114 stages.
+Overlap with 🎾113 (branch claude/new-session-cr1bt8): 9 shared files, code merges cleanly; 3 one-line conflicts to keep both sides
+(docs/STAGE_NOTES.md, e2e/suite.cjs, TournamentTest.tsx THIS_ZIP).
