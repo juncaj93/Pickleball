@@ -648,6 +648,8 @@ span.tm-gd-team-text {
   text-align: left;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  /* Two quick taps (Edit, then Hide) are two taps, never a zoom gesture. */
+  touch-action: manipulation;
 }
 .tm-gd-fold-line {
   flex: 1 1 auto;
@@ -663,9 +665,9 @@ span.tm-gd-team-text {
   font-weight: 700;
   color: var(--primary);
 }
-.tm-gd-foldhead {
+.tm-gd-card > .tm-gd-foldhead {
   width: calc(100% + 32px);
-  min-height: 44px;
+  min-height: 48px;
   border-top: 0;
   border-left: 0;
   border-right: 0;
@@ -675,6 +677,7 @@ span.tm-gd-team-text {
   text-align: left;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 .tm-gd-foldhead-end {
   display: inline-flex;

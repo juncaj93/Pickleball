@@ -3,7 +3,7 @@
 // back out; and game night (mocks 48 to 50; Zip 72: every Locked doubles game has a score): the round's results ("Net Ninjas 11 to 7 Third Shot
 // Gang") with Set and Fix (picture pair-5: the two team names with − and +, Save; any game, also when nobody in it has a phone), the Time check
 // with one tap, Pause and Player left. Nothing waits for a Yes (Zip 71). Only drawn while the switch is on and a tournament has tickets open.
-import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, startTransition, Suspense, useLayoutEffect, useRef, useState } from 'react';
 import type { AdminDayGame, AdminDayTeam, AdminDayView, AdminTournamentView } from '../../../shared/tournament';
 import { levelShort } from '../../../shared/tournament';
 import { groupName, totalLabel } from '../../../shared/tournamentSchedule';
@@ -364,7 +364,9 @@ function PublishedCard({ ctx, t, d }: { ctx: AdminCtx; t: AdminTournamentView; d
   if (!open) {
     return (
       <section className="tm-card tm-gd-card tm-gd-fold" aria-label="Teams" data-tm-published={d.teams.length} data-tm-teams-fold="closed">
-        <button type="button" className="tm-gd-foldbtn" aria-expanded="false" onClick={() => setOpen(true)} data-tm-teams-toggle>
+        {/* A transition: the open card shows once its court picker (loaded on demand) is ready, so a quick second tap (Hide) is never lost
+            on a half-drawn card (it was, for about a second, in the browser test). */}
+        <button type="button" className="tm-gd-foldbtn" aria-expanded="false" onClick={() => startTransition(() => setOpen(true))} data-tm-teams-toggle>
           <span className="tm-label">Teams</span>
           <span className="tm-gd-fold-line">· {line}</span>
           {/* Zip 78: no chevrons or carets on the site; the word says what a tap does. */}
