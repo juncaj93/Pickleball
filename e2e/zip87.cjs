@@ -207,8 +207,9 @@ const norm = (xs) => xs.map((x) => x.replace(/\s+/g, ''));
         await page.waitForTimeout(600);
         const sheet = page.locator('[data-tm86-change-sheet]');
         const row = sheet.locator('[data-tm87-plans]');
-        assert(flat(await row.textContent()) === 'Plans changed?RescheduleCancel', flat(await row.textContent()));
-        const tops = await row.locator('.tm86-label, button').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2)));
+        // Zip 114: Downgrade to normal night joins the row before the night (it wraps under Reschedule and Cancel on a phone).
+        assert(flat(await row.textContent()) === 'Plans changed?RescheduleCancelDowngrade to normal night', flat(await row.textContent()));
+        const tops = await row.locator('.tm86-label, button:not([data-tm-downgrade])').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2)));
         assert(Math.max(...tops) - Math.min(...tops) <= 3, `one line: ${tops}`);
         // The plain box style (no red), 44 px.
         for (const c of await row.locator('button').evaluateAll((els) => els.map((e) => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor, e.getBoundingClientRect().height]))) assert(c[2] >= 44, `button ${c}`);

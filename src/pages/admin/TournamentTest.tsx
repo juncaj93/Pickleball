@@ -19,7 +19,7 @@ const noop = () => undefined;
  * Zip 83 (Alex, Nov 24; SITE_RULES "Tournament test list"): the page shows only the stages of the zip being tested. Every older stage, and the
  * older look tools (Ball look, Pools look), sit behind one small "All tests" link at the bottom. The next zip changes THIS_ZIP to its own.
  */
-const THIS_ZIP: readonly string[] = ['zip112_before', 'zip112_round2', 'zip112_round4', 'zip112_round5', 'zip112_final', 'zip112_third', 'zip112_am_before', 'zip112_am_break', 'zip112_am_after'];
+const THIS_ZIP: readonly string[] = ['zip114_five', 'zip114_unpaid', 'zip114_drop_early', 'zip114_drop_late', 'zip114_played', 'zip114_started'];
 
 /**
  * Zip 88: picture 2's moment as a LOOK (that page only): Court 1 started a Round 4 game early while Court 2 still plays Round 3 at Play to 9.
@@ -40,6 +40,37 @@ const EARLY_LOOK: NightModel = {
 };
 
 const STAGES = [
+  // Zip 114 (🎾114.downgrade): "Downgrade to normal night" in the tournament's gear. $18 tickets, the preview's names, a day with no game.
+  {
+    stage: 'zip114_five',
+    label: '114: downgrade, 5 paid (start here)',
+    line: 'Winter Classic, 5 locked in and paid $18 (Vic and Wren with credit, Rowan, Parker and Quinn by Venmo), 8 days out. Home: the tournament’s gear > Plans changed? > Downgrade to normal night. The confirm shows the game (7:30 to 9:30 PM, $14 each) and “Paid $18 · $4 back” for each; tap Downgrade. Then /?as=Vic: the notice on Home, the game card paid, $4 credit.',
+  },
+  {
+    stage: 'zip114_unpaid',
+    label: '114: downgrade, someone unpaid',
+    line: 'The same, but Quinn never paid (“Not paid · owes $14”) and Reese signed up with $20 credit and no ticket (“Not paid · $14 from credit”). After the downgrade /?as=Quinn: in, $14 due; /?as=Reese: paid with credit, $6 left.',
+  },
+  {
+    stage: 'zip114_drop_early',
+    label: '114: drop out, outside 12 hours',
+    line: 'Already downgraded, the game 3 days out. /?as=Vic: Drop out. The $14 comes back on top of the $4: $18 credit, the whole ticket.',
+  },
+  {
+    stage: 'zip114_drop_late',
+    label: '114: drop out, inside 12 hours',
+    line: 'Already downgraded, the game 3 hours from now with 4 in (Vic, Wren, Rowan, Parker). /?as=Wren: Drop out leaves 3, so the regular late rule keeps the $14 on the game (the usual words and the usual Find a sub card). Wren keeps the $4.',
+  },
+  {
+    stage: 'zip114_played',
+    label: '114: all 5 played, finalize',
+    line: 'Already downgraded, the game ended an hour ago, 5 in. Home: finalize it with everyone played: $11 each, so each paid player gets $3 more ($7 back in all from the $18 ticket).',
+  },
+  {
+    stage: 'zip114_started',
+    label: '114: night started, no button',
+    line: 'A night that has started (106’s started night). Settings > Schedule > the tournament’s row opens its settings: Plans changed? has Reschedule and Cancel as before, no Downgrade.',
+  },
   // Zip 112 (🎾112.break rows): Your rounds with the Break row, the break card, the header, the Final and 3rd place lines. 5 teams, 2 courts.
   {
     stage: 'zip112_before',

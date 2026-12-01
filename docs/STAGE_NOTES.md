@@ -9579,3 +9579,42 @@ https://claude-new-session-hw2aof.pickleball-club-9h0.pages.dev (fake database).
   tc-gd-brk, tc-gd-po-line and the card overlay, no script errors, no overflow at 320 and 390, light and dark. The Cold Open after (read-only
   query): tickets, doubles, Tue Dec 1 7:30 PM, 150 min, 2 courts, $18, 10 signed up, 5 teams drafted (not published), 0 games, last changed
   Mon 4:19 PM (before this deploy).
+
+## 🎾114.downgrade (Tue Dec 1): "Downgrade to normal night" (PREVIEW ONLY, not merged, not live; Alex says go)
+
+### How it worked before (read from the code)
+- Tickets: tournament_tickets (credit_cents from the pot as 'used' rows 'tour:<id>', paid_cents confirmed cash, claim_cents an I paid waiting).
+  Cancel (server/tournament.ts cancelTournament) gives every ticket back as credit with ticketBackStatements ('kept' 'tour:<id>:cancel' for cash,
+  the 'used' rows ended 'canceled'); an unanswered I paid keeps its money until Alex answers.
+- Regular games: a seat is a session_players row; I'm in uses credit at once (server/credit.ts autoCreditStatements, min(price, usable)).
+  Drop out gives the seat's money back as credit; with Late drops owe $14 (on live) a drop inside the 12 hours (start minus 12) that leaves
+  fewer than 4 keeps the $14 on the game. Finalize prices floor(4 x up-front / N) and gives the rest back (5 in: $11, $3 back).
+- Game price: the game-length table (2 hours $14; a 2.5 hour game is $18 while Booking hours is on), so the new game is the usual length.
+
+### The change
+- server/tournamentDowngrade.ts: GET /api/admin/tournament/:id/downgrade (what the confirm shows; read only, on the tap) and POST (one batch):
+  cancel exactly as Cancel does, add the game (the tournament's date and start, the usual length from Settings > Schedule, Booked), seat
+  everyone coming in the list's order, each followed by I'm in's credit step; one task_log marker 'tournament_downgrade:<id>' (no migration).
+  The tap carries the confirm's quote; the batch's first statement also checks the tickets and the list are exactly as read (a fingerprint of
+  every row), no I paid is waiting and no game sits at that time; every later statement runs only if that one canceled it in this batch; each
+  seat needs the player still on the list. A clash in the same instant (UNIQUE, 12 in) is "This just changed. Look again."
+- shared/tournamentDowngrade.ts: the money rule and words (downgradeRow, rowMoneyWords, downgradeNotice), unit-tested to the cent.
+- Admin: src/pages/admin/Downgrade.tsx (+ downgrade.css), one button in Tournament.tsx's Plans changed? row (shown while downgradeOpen:
+  tickets open on a date, before nightStartMs). The downgraded tournament gives no organizer card (filtered in SHOWN_WHERE).
+- Players: the notice (FormatAlertCard, data-downgrade-note) from the tournament view's `downgrade` (only while their seat is confirmed and the
+  game is on; the game's current start); the Canceled card never shows for a downgraded tournament (`downgraded`).
+- Preview: server/zip114Test.ts, stages "114: ..." (THIS_ZIP); the page's reset removes the stages' games, seats, credit and markers.
+
+### Words for Alex to approve
+- Button: "Downgrade to normal night". Confirm: "Are you sure?" / "<name> becomes a regular game: Wed, Dec 9, 7:30 to 9:30 PM, $14 each.
+  Everyone coming stays in and gets a notice. Ticket money comes back as credit and pays for the game. This can’t be undone." Rows "Paid $18 ·
+  $4 back", "Not paid · owes $14", "Not paid · $14 from credit". Keep it / Downgrade.
+- Notice: "<name> is now a regular game" / "Wed, Dec 9 at 7:30 PM. You’re still in. $4 is back as credit."
+
+### Review (fresh reviewer)
+- No money bug on the main path. Fixed: the notice now follows the game (moved: new time; canceled or dropped: gone), the Canceled card never
+  comes back with "$18 is back" after a late drop, the "nothing changed" check is a real fingerprint (was MAX(updated_at)), the organizer's
+  hidden card is filtered in SQL (an older canceled one with an I paid still shows), History counts every ticket's money, race errors read
+  "Look again", "Everyone coming stays in", nobody coming stops it.
+- Left as decisions for Alex: a canceled game at the very same start time stops it; date-tickers without a ticket are seated owing $14;
+  downgrading inside the last 12 hours puts everyone straight into the late window.
