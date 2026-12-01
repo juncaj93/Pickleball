@@ -10,7 +10,7 @@ import { formatShortDate, formatTimeRange } from '../../../shared/time';
 import { api, ApiError, VIEW_ONLY_MESSAGE } from '../../lib';
 import { Sheet, useToast } from '../../ui';
 import type { AdminCtx } from '../Admin';
-import './downgrade.css';
+import './tournament-downgrade.css';
 
 interface Quote {
   name: string;
