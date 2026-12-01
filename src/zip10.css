@@ -125,6 +125,11 @@ html:root .schedule > .sched.cl-later .names-line {
 html:root .schedule > .sched.cl-later .sched-time {
   font-size: 0.78rem;
 }
+/* Zip 113: a long start ("10:30 AM") ran 4 px past the 56 px tile column on a LATER card: a touch tighter, never past the column. */
+html:root .schedule > .sched.cl-later .sched-time {
+  font-size: max(11px, 0.72rem);
+  letter-spacing: -0.01em;
+}
 html:root .schedule > .sched.cl-later .tile-check {
   transform: scale(0.85);
   /* Zip 113: shrink around the badge's own center, so it stays centered on the tile's corner like every other tile (top right
