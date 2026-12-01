@@ -9579,3 +9579,35 @@ https://claude-new-session-hw2aof.pickleball-club-9h0.pages.dev (fake database).
   tc-gd-brk, tc-gd-po-line and the card overlay, no script errors, no overflow at 320 and 390, light and dark. The Cold Open after (read-only
   query): tickets, doubles, Tue Dec 1 7:30 PM, 150 min, 2 courts, $18, 10 signed up, 5 teams drafted (not published), 0 games, last changed
   Mon 4:19 PM (before this deploy).
+
+## 🎾113.cleanup (Tue Dec 1): Card cleanup locked on, no regular-game waitlist, polish, a folding Teams card (PREVIEW ONLY, not live)
+
+### The change
+- A: Card cleanup is the only look (its switch, its Settings row and the old look are gone; CARD_CLEANUP retired in FEATURE_SWITCHES.md).
+  The regular-game waitlist is gone (screens, Settings Max players row, server, shared, tests). The one limit is the database's 12 a game:
+  the 13th tap gets "Full" (gray). Old pages open across the deploy still get waitlist [], full false, joinAs 'in' and nulls (no crash).
+  The LATER card's check badge shrinks around its own center (on the corner like every other tile).
+- B: the calendar icon on player cards is a real 44 px tap (the balls row no longer covers its bottom). Court map, Edit awards, standings
+  names and the scheduled notice were already done (Zip 93).
+- C: Skills dates already done (Zip 93).
+- D: "Also now" wraps at its dots; Edit game's court switch stays side by side at 150%; Skills sort never splits "Improved"; Players chips
+  wrap at big text; the site's word is "game" (Settings, server errors, History, Money "Games played", the hidden Home heading); the
+  Christmas bubble sits beside the logo, never over a card. Hairlines on TONIGHT / Money tiles: not reproduced at 2x / 3x / 4x.
+- E: the organizer's gray time-check line goes once the night ends on time; "Most players voted Locked doubles" says "Style is set at Pay
+  by." while the style is still open; Your team's Edit name drops under the name at 320 / big text.
+- F: the published Teams card folds to one line ("Teams · 5 teams · published", Edit); tap opens, Hide folds; folded by default once
+  published, open while teams are being set; nothing remembered. Real heading, focus kept, 52 / 48 px tall, no chevron (Zip 78).
+- G (Round labels for pools and 1 court): skipped, it touches the schedule display rules.
+- No migration. No schedule, standings, scores, ties, tickets, money or settings change. The Cold Open untouched.
+
+### Tests
+- Unit: 255 files green, 4655 passed (tests/zip113-no-waitlist.test.ts replaces card-cleanup.test.ts). tsc clean.
+- Browser: e2e/zip113.cjs (new, in the suite) at 320 / 375 / 390 / 420 / 440, light and dark, text 100 / 125 / 150 %. The ~30 old scripts
+  follow the one look (balls, Games, LATER cards, 12 is full). Hand-run zip77 / zip85 / zip87 / zip88 / zip89 green (their stale checks
+  also failed on main: champion card words, the plan line's own mark, 20 to 21 minutes, a retired row). round2, audit-player-look,
+  audit-player-flows, admin-r2, money-rework, motion green on their own; run.cjs's other 5 failures were a busy machine.
+- The preview seed broke on the 1st of a month (main too): fixed (older months stop two weeks back).
+
+### Preview
+https://claude-new-session-cr1bt8.pickleball-club-9h0.pages.dev (deployment 05496b28, fake database, integrity 22 + 8 + 14 all 0).
+Tournament test page: 113 (6 stages).
