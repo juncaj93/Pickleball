@@ -182,6 +182,8 @@ function collectFacts() {
       allText: squash(a.textContent),
       status: squash((a.querySelector('.sched-status') || {}).textContent),
       count: squash((a.querySelector('.in-count') || {}).textContent),
+      // Zip 113: the one look shows the players as balls, no "N of 4 in" words.
+      balls: a.querySelectorAll('.dots .ball').length,
       tonight: !!a.querySelector('.tonight-tag'),
       tonightIn: (() => {
         const t = a.querySelector('.tonight-tag');
@@ -765,7 +767,9 @@ async function main() {
             continue;
           }
           if (s.started) continue;
-          if (!btns(c).some((x) => !x.disabled)) bad.push(`${where}: no control at all ("${c.text.slice(0, 60)}")`);
+          // Zip 113: a full game (12, no waitlist) has a gray Full button on purpose; it is the card's one control.
+          const fullOnly = s.atLimit && c.controls.some((x) => /^Full$/.test(x.text));
+          if (!fullOnly && !btns(c).some((x) => !x.disabled)) bad.push(`${where}: no control at all ("${c.text.slice(0, 60)}")`);
           const owes = / \$\d+ due|^\$\d+ due|\$\d+ due/.test(c.text);
           const onTop = g.payDue.some((o) => o.sessionId === c.id);
           if (owes && s.bookingStatus === 'booked') {
@@ -774,7 +778,7 @@ async function main() {
             } else if (!hasBtn(c, /^(Pay|Pay \$\d+|I paid|Use credit)$/)) bad.push(`${where}: owing on a booked court with no Pay / Use credit ("${c.text.slice(0, 80)}")`);
           }
           if (s.mine?.status === 'confirmed' && !hasBtn(c, /^Drop out$/)) bad.push(`${where}: in, but no Drop out`);
-          if (!s.mine || s.mine.status !== 'confirmed') if (!hasBtn(c, s.atLimit ? /^Full$/ : /^I’m in$/)) bad.push(`${where}: not in, no ${s.atLimit ? 'Full' : 'I’m in'}`);
+          if (!s.mine || s.mine.status !== 'confirmed') if (!(s.atLimit ? c.controls.some((x) => /^Full$/.test(x.text)) : hasBtn(c, /^I’m in$/))) bad.push(`${where}: not in, no ${s.atLimit ? 'Full' : 'I’m in'}`);
           if (s.mine?.status === 'confirmed' && s.mine.paymentStatus !== 'paid' && s.mine.useCreditCents > 0 && !hasBtn(c, /Use .*credit/) && !onTop) bad.push(`${where}: has credit to use but no Use credit`);
         }
       }
@@ -791,7 +795,7 @@ async function main() {
           }
           if (/waitlist|waiting|standby/i.test(c.allText)) bad.push(`${name} ${lab(id)}: "${c.allText.slice(0, 90)}"`);
           if (!/Court not booked/.test(c.status)) bad.push(`${name} ${lab(id)}: status "${c.status}"`);
-          if (!/^\d+ of 4 in$/.test(c.count)) bad.push(`${name} ${lab(id)}: count "${c.count}"`);
+          if (!/^\d+ of 4 in$/.test(c.count) && !(c.balls > 0)) bad.push(`${name} ${lab(id)}: count "${c.count}"`);
           if (hasBtn(c, /^(Pay|Pay \$\d+|I paid)$/) || /\$\d+ due/.test(c.text)) bad.push(`${name} ${lab(id)}: pay prompt before the court is booked`);
         }
       }
@@ -950,9 +954,9 @@ async function main() {
     const use = c.controls.find((x) => x.text === 'Use credit');
     assert(/outline/.test(pay.cls) && !/outline/.test(use.cls), `${pay.cls} / ${use.cls}`);
   });
-  await check('LATER owing with credit: chip, Use credit and Pay stacked on the right; credit words read out, not drawn (Wren, Nov 24)', async () => {
+  await check('LATER owing with credit: chip, Use credit and Pay; the one look writes the credit on the chip (Wren, Nov 24)', async () => {
     const c = fact('Wren', S[7]);
-    assert(c.tier === 'later' && /\$14 due/.test(c.text) && c.chipCreditDrawn === false && /\$9 credit/.test(c.allText) && hasBtn(c, /^Use credit$/) && hasBtn(c, /^Pay$/), `${c.text} | drawn ${c.chipCreditDrawn}`);
+    assert(c.tier === 'later' && /\$14 due · \$9 credit/.test(c.text) /* Zip 113: the one look draws it */ && hasBtn(c, /^Use credit$/) && hasBtn(c, /^Pay$/), `${c.text} | drawn ${c.chipCreditDrawn}`);
   });
   await check('Pay tapped: "I paid" shows next to Pay (credit player, remembered on this phone)', async () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, colorScheme: 'light' });
@@ -1003,7 +1007,7 @@ async function main() {
     const c = fact('Ryan', S[9]);
     assert(/^You’re in/.test(c.status) && !/waitlist/i.test(c.text), c.text);
     const w = fact('Wren', S[9]);
-    assert(hasBtn(w, /^Full$/) && !hasBtn(w, /^I’m in$/) && !/waitlist/i.test(w.text), w.text);
+    assert(w.controls.some((x) => /^Full$/.test(x.text) && x.disabled) /* Zip 113: Full is gray, it cannot be tapped */ && !hasBtn(w, /^I’m in$/) && !/waitlist/i.test(w.text), w.text);
   });
   await check('game-day Pay card, several games: "You owe $33 total", list, Pay with Venmo + I paid; tonight\'s row shows the chip only', async () => {
     const p = L.Ryan.facts.pay;
