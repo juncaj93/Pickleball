@@ -432,7 +432,7 @@ function NightControls({ ctx, t, d }: { ctx: AdminCtx; t: AdminTournamentView; d
   const rounds = Math.max(1, ...d.games.map((g) => g.round));
   const round = d.round ?? (d.games.every((g) => g.winner || g.skipped) ? rounds : 1);
   const tc = d.timeCheck && !tcSeen(d.timeCheck.key) ? d.timeCheck : null;
-  const m = doublesNightModel(d);
+  const m = doublesNightModel(d, !!t.pickPartner);
   return (
     <>
       {d.paused && (

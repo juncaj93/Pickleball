@@ -12,7 +12,7 @@
 //   zip115_rematch   Rounds 1 to 3 in, Round 4 (the repeat round, "Rematch") on.
 //   zip115_semis     the round robin and the repeat in, the semifinals on.
 //   zip115_final     the semifinals in: the Final and 3rd place on (view as Vic, Final; as Quinn, 3rd place).
-//   zip115_break     5 teams (all 10 names), 2.5 hours, Rounds 1 to 3 in, Round 4 on: Net Ninjas sits (view as Wren: the break card).
+//   zip115_break     5 teams (all 10 names), 2.5 hours, Rounds 1 to 4 in, Round 5 on: Net Ninjas sits (view as Wren: the break card).
 //   zip115_pools8    8 teams (16 players: the 10 names and Indy, Kai, Gale, Harper, Jules and Lee from the usual set, active only in this stage),
 //                    two pools, Round 2 on (Your rounds with Break rows on a pools night).
 //   zip115_done      every game in: the organizer's End card (ADMIN 7 after Confirm).
@@ -285,7 +285,7 @@ export async function zip115Stage(ctx: Ctx, group: Group, stage: Zip115Stage) {
       case 'zip115_final':
         return nightStage(ctx, group, FOUR, { minutes: 180, on: 6 });
       case 'zip115_break':
-        return nightStage(ctx, group, FIVE, { minutes: 150, on: 4 });
+        return nightStage(ctx, group, FIVE, { minutes: 150, on: 5 });
       case 'zip115_pools8':
         await extraNames(ctx, group);
         return nightStage(ctx, group, EIGHT, { minutes: 180, on: 2 });

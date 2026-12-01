@@ -5,6 +5,8 @@
 //      pools nights always have them),
 //   2. repeat regular games, between teams of SIMILAR rating total where possible (a "rematch"),
 //   3. a best of 3 Final, only as a fallback once the repeats are used up (at most one more full round robin: every two teams meet twice).
+// (8 players on 2 courts, 3 hours: semifinals and one repeat round, 20 minutes free; a second repeat round needs a 5 minute break too. A best of 3
+// would fill it, but Alex's order puts the repeat first: his call, in the report. On a fast night "Ahead of time" can still add a round.)
 // Games are shortened (to 9 or 7, never the playoffs) when the night runs behind: the Time check does that as on every Locked doubles night
 // (repeat games are ordinary pool games). Locked doubles and Americano are not changed by this file.
 import {
@@ -34,6 +36,13 @@ export interface PartnerPlan extends NightPlan {
   basePoolRounds: number;
 }
 
+/** The minutes a Pick your partner night of this shape takes (no warm-up): its rounds, the semifinals, a best of 3's two games, the breaks. */
+export function partnerMinutes(s: DoublesStructure, len: GameTo, semis: boolean, rep: number, bo3: boolean): number {
+  const pool = s.poolRounds + rep;
+  const playoff = s.playoffRounds + (semis ? 1 : 0);
+  return pool * ROUND_MINUTES[len] + (playoff + (bo3 ? 2 : 0)) * PLAYOFF_MINUTES + breaksFor(pool + playoff, doublesNoSit(s)) * BREAK_MINUTES;
+}
+
 /** At most one more full cycle: every two teams of a group meet at most twice. */
 export const repeatCap = (s: DoublesStructure): number => s.poolRounds;
 
@@ -49,15 +58,12 @@ export function partnerPlan(players: number, courts: number, minutes: number): P
   const s = doublesStructure(Math.floor(n / 2), c);
   const budget = planBudget(minutes);
   const noSit = doublesNoSit(s);
-  const total = (len: GameTo, semis: boolean, rep: number, bo3: boolean) => {
-    const pool = s.poolRounds + rep;
-    const playoff = s.playoffRounds + (semis ? 1 : 0);
-    return pool * ROUND_MINUTES[len] + (playoff + (bo3 ? 2 : 0)) * PLAYOFF_MINUTES + breaksFor(pool + playoff, noSit) * BREAK_MINUTES;
-  };
+  const total = (len: GameTo, semis: boolean, rep: number, bo3: boolean) => partnerMinutes(s, len, semis, rep, bo3);
   const len = GAME_LENGTHS.find((l) => total(l, false, 0, false) <= budget);
   const gameTo = len ?? 7;
   const canSemis = s.shape === 'rr' && s.courtsUsed === 2;
   const semis = !!len && canSemis && total(gameTo, true, 0, false) <= budget;
+  // Alex's order: repeats while they fit (up to the cap), then the best of 3 Final only once every repeat is in and it still fits.
   let repeats = 0;
   if (len) while (repeats < repeatCap(s) && total(gameTo, semis, repeats + 1, false) <= budget) repeats++;
   const bestOf3 = !!len && repeats === repeatCap(s) && (!canSemis || semis) && total(gameTo, semis, repeats, true) <= budget;

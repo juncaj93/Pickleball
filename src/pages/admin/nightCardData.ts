@@ -118,7 +118,7 @@ export function americanoNightModel(r: AdminRoundsView): NightModel {
 
 const PLAYOFF_PILL: Record<string, string> = { semi: 'Semifinal', final: 'Final', third: '3rd place' };
 
-export function doublesNightModel(d: AdminDayView): NightModel {
+export function doublesNightModel(d: AdminDayView, partner = false): NightModel {
   const done = (g: AdminDayGame) => !!g.winner || g.skipped;
   const pool = d.games.filter((g) => g.stage === 'pool');
   const rounds = [...new Set(pool.map((g) => g.round))].sort((a, b) => a - b);
@@ -164,7 +164,8 @@ export function doublesNightModel(d: AdminDayView): NightModel {
   const teams = d.teams.filter((x) => !x.out).length;
   return {
     kind: 'doubles',
-    style: `Locked doubles · ${players(teams * 2)}`,
+    // Zip 115: Pick your partner names its own style.
+    style: `${partner ? 'Pick your partner' : 'Locked doubles'} · ${players(teams * 2)}`,
     bars,
     boxes,
     inCount: boxes.filter((b) => b.status === 'done').length,

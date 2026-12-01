@@ -92,7 +92,8 @@ function rowWords(g: PlayerDayGame): { title: string; sub: string } {
   // (1 court and 3 teams only: round robin and pools nights draw a playoff not decided yet in the dotted block, dayRows.)
   if (!g.opponent) return { title: g.pending ?? 'Not decided yet', sub: g.stage === 'final' ? 'Against the other finalist' : g.stage === 'semi' ? 'Against the other group' : '' };
   // Zip 74: a shorter game says so with the "Play to 9" pill beside the name (PlayToPill), not in this line.
-  return { title: `vs ${g.opponent.name}`, sub: g.opponent.players.join(' + ') };
+  // Zip 115 (Pick your partner): a repeat game says "(rematch)" after the name.
+  return { title: `vs ${g.opponent.name}${g.rematch ? ' (rematch)' : ''}`, sub: g.opponent.players.join(' + ') };
 }
 
 /** Zip 112: one row of Your games / Your rounds: a game, a Break, or the playoff games not decided yet (one block). */
@@ -864,7 +865,9 @@ function UpNext({
   onEnter: () => void;
 }) {
   const court = g.court !== null ? ` · Court ${g.court}` : '';
-  const kicker = first && !day.started ? `${g.label} · Begins at ${glue(day.beginsAt)}` : g.onNow || lit ? `${g.label}${court}` : `Up next · ${g.label}${court}`;
+  // Zip 115 (Pick your partner): a repeat game's kicker ends "· Rematch" (picture PLAYER 12).
+  const again = g.rematch ? ' · Rematch' : '';
+  const kicker = first && !day.started ? `${g.label} · Begins at ${glue(day.beginsAt)}${again}` : g.onNow || lit ? `${g.label}${court}${again}` : `Up next · ${g.label}${court}${again}`;
   const mine = day.team ?? { name: 'Your team', players: [] };
   return (
     <section className="tc-gd-next" aria-label={kicker} data-tc-day-next={g.num}>

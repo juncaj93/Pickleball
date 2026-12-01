@@ -14,7 +14,7 @@ import {
   teamsFromPairs,
   turnedDownOf,
 } from '../shared/partner';
-import { nextRepeatRound, partnerPlan, partnerSchedule, rematchNums, regularGamesOf, repeatCap, withRepeats } from '../shared/partnerSchedule';
+import { nextRepeatRound, partnerMinutes, partnerPlan, partnerSchedule, rematchNums, regularGamesOf, repeatCap, withRepeats } from '../shared/partnerSchedule';
 import { doublesPlan, doublesStructure, nightPlan } from '../shared/tournamentPlan';
 import { schedule } from '../shared/tournamentSchedule';
 
@@ -200,22 +200,26 @@ describe('the spare time rule: semifinals, then repeat games, then a best of 3 F
     expect(pp.repeats).toBe(0);
   });
 
-  it('8 players, 3 hours: semifinals, then a repeat round, and no best of 3 while a repeat is still possible', () => {
+  it('8 players, 3 hours: semifinals, then a repeat round, and no best of 3 while a repeat is still possible (Alex: the fallback)', () => {
     const pp = partnerPlan(8, 2, 180);
     expect([pp.builtIn.semis, pp.repeats, pp.builtIn.bestOf3]).toEqual([true, 1, false]);
     expect(pp.minutesUsed).toBeLessThanOrEqual(180 - 20);
   });
 
-  it('the best of 3 Final only once every repeat is in (the cap: every two teams meet twice)', () => {
+  it('the best of 3 Final only once every repeat is in (the cap: every two teams meet twice); never over the budget', () => {
     for (const p of [6, 8, 10, 12, 14, 16])
       for (const c of [1, 2])
         for (const m of [90, 120, 150, 180, 210, 240]) {
           const pp = partnerPlan(p, c, m);
-          if (pp.builtIn.bestOf3) expect(pp.repeats, `${p}/${c}/${m}`).toBe(repeatCap(doublesStructure(p / 2, c)));
-          expect(pp.minutesUsed - 10, `${p}/${c}/${m}`).toBeLessThanOrEqual(pp.fits ? m - 30 : Infinity);
+          const s = doublesStructure(p / 2, c);
+          if (pp.builtIn.bestOf3) expect(pp.repeats, `${p}/${c}/${m}`).toBe(repeatCap(s));
+          if (pp.fits) expect(pp.minutesUsed - 10, `${p}/${c}/${m}`).toBeLessThanOrEqual(m - 30);
+          // One more repeat round never fits (the plan takes every repeat that does).
+          if (pp.fits && pp.repeats < repeatCap(s)) expect(partnerMinutes(s, pp.gameTo, pp.builtIn.semis, pp.repeats + 1, false), `${p}/${c}/${m}`).toBeGreaterThan(m - 30);
         }
     const big = partnerPlan(6, 2, 240);
     expect([big.repeats, big.builtIn.bestOf3]).toEqual([3, true]);
+    expect([partnerPlan(12, 2, 180).repeats, partnerPlan(12, 2, 180).builtIn.bestOf3]).toEqual([2, false]);
   });
 
   it('every team gets the same number of regular games, give or take 1, at every size and length', () => {
