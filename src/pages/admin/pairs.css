@@ -48,8 +48,8 @@
   border-top: 1px dashed var(--line);
 }
 .pr-row {
-  display: grid;
-  grid-template-columns: 6px 40px minmax(0, 1fr) auto;
+  /* Flex, not grid: a button's own grid can shrink-wrap its middle column in some browsers (the words then sat right after the name). */
+  display: flex;
   align-items: center;
   gap: 0 10px;
   width: 100%;
@@ -79,8 +79,13 @@
 }
 .pr-names {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   min-width: 0;
+}
+.pr-dot,
+.pr-ball {
+  flex: 0 0 auto;
 }
 .pr-names b {
   font-weight: 500;
@@ -92,6 +97,8 @@
   color: var(--ink-2);
 }
 .pr-state {
+  flex: 0 1 auto;
+  margin-left: auto;
   max-width: 8.5rem;
   font-size: 0.8rem;
   font-weight: 650;
