@@ -2014,7 +2014,9 @@ async function main() {
     await check('coming back to the page after 30 seconds quietly shows the latest (no reload, no spinner)', async () => {
       const a = players.Alex;
       await a.reload();
-      const before = await a.locator('article').nth(1).locator('.in-line').textContent();
+      // Zip 113: the one look draws the count as balls (no words), so "what the card shows" is the names line plus how many balls.
+      const shows = (el) => `${el?.querySelector('.names-line')?.textContent ?? ''}|${el?.querySelectorAll('.dots .ball').length ?? 0}`;
+      const before = await a.locator('article').nth(1).evaluate(shows);
       // The phone goes to another app...
       const away = (state) =>
         a.evaluate((st) => {
@@ -2026,14 +2028,17 @@ async function main() {
       const sid = (await a.locator('article').nth(1).locator('[id^="s-"]').first().getAttribute('id')).slice(2);
       const c = players.Casey;
       const res = await c.evaluate((id) => fetch(`/api/sessions/${id}/join`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((r) => r.json()), sid);
-      assert(res.result === 'confirmed' || res.result === 'waitlisted', `Casey's sign-up: ${JSON.stringify(res)}`);
+      assert(res.result === 'confirmed', `Casey's sign-up: ${JSON.stringify(res)}`);
       // ...and 31 seconds later the phone comes back.
       await a.evaluate(() => {
         const real = Date.now;
         Date.now = () => real() + 31_000;
       });
       await away('visible');
-      await a.waitForFunction((was) => document.querySelectorAll('article')[1]?.querySelector('.in-line')?.textContent !== was, before, { timeout: 5000 });
+      await a.waitForFunction((was) => {
+        const el = document.querySelectorAll('article')[1];
+        return `${el?.querySelector('.names-line')?.textContent ?? ''}|${el?.querySelectorAll('.dots .ball').length ?? 0}` !== was;
+      }, before, { timeout: 5000 });
       assert((await a.locator('.spinner').count()) === 0, 'no spinner on a quiet refresh');
       // Casey goes back out so the next checks start as before.
       await c.evaluate((id) => fetch(`/api/sessions/${id}/withdraw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }), sid);
