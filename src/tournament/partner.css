@@ -1,0 +1,253 @@
+/* Zip 115 (🎾115.partner): Pick your partner, the player's screens (pictures PLAYER 2 to 11). Light first, dark under it (both ways the site
+   switches: the phone's setting and the site's own light/dark button). */
+.pp-sheet,
+.pp-who {
+  --pp-edge: var(--court);
+  --pp-tint: var(--accent-soft);
+  --pp-pill-bg: var(--surface);
+  --pp-pill-ink: var(--accent-text);
+  --pp-pill-edge: color-mix(in srgb, var(--court) 55%, transparent);
+  --pp-tile-on: var(--accent-soft);
+  --pp-tile-edge: color-mix(in srgb, var(--court) 60%, transparent);
+}
+:root[data-theme='dark'] .pp-sheet,
+:root[data-theme='dark'] .pp-who {
+  --pp-edge: var(--ball);
+  --pp-tint: color-mix(in srgb, var(--ball) 12%, var(--surface));
+  --pp-pill-bg: color-mix(in srgb, var(--ball) 18%, var(--surface));
+  --pp-pill-ink: var(--ball);
+  --pp-pill-edge: color-mix(in srgb, var(--ball) 45%, transparent);
+  --pp-tile-on: color-mix(in srgb, var(--court) 22%, var(--surface));
+  --pp-tile-edge: color-mix(in srgb, var(--court) 85%, white 0%);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .pp-sheet,
+  :root:not([data-theme='light']) .pp-who {
+    --pp-edge: var(--ball);
+    --pp-tint: color-mix(in srgb, var(--ball) 12%, var(--surface));
+    --pp-pill-bg: color-mix(in srgb, var(--ball) 18%, var(--surface));
+    --pp-pill-ink: var(--ball);
+    --pp-pill-edge: color-mix(in srgb, var(--ball) 45%, transparent);
+    --pp-tile-on: color-mix(in srgb, var(--court) 22%, var(--surface));
+    --pp-tile-edge: color-mix(in srgb, var(--court) 85%, white 0%);
+  }
+}
+
+/* ---------- The roster: names in two columns (PLAYER 2, 7) ---------- */
+.pp-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.pp-tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 1px;
+  min-height: 50px;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.95rem;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.pp-tile[aria-pressed='true'] {
+  border-color: var(--pp-tile-edge);
+  background: var(--pp-tile-on);
+}
+.pp-tile:focus-visible,
+.pp-notsure:focus-visible,
+.pp-pill-edit:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.pp-tile-name {
+  overflow-wrap: break-word;
+  min-width: 0;
+  max-width: 100%;
+}
+.pp-tile-tag {
+  font-size: 0.75rem;
+  color: var(--ink-2);
+}
+/* The full width "Not sure? Add yourself to the open list". */
+.pp-notsure {
+  display: block;
+  width: 100%;
+  min-height: 50px;
+  margin: 14px 0 0;
+  padding: 8px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.3;
+  cursor: pointer;
+}
+:root[data-theme='dark'] .pp-notsure {
+  background: transparent;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .pp-notsure {
+    background: transparent;
+  }
+}
+.pp-empty {
+  margin: 4px 2px 8px;
+}
+
+/* ---------- The ask card's two buttons (PLAYER 5) and Name your team (PLAYER 10) ---------- */
+.pp-ask-btns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+}
+.pp-ask-btns .btn,
+.pp-name-btn {
+  min-height: 44px;
+  padding-left: 8px;
+  padding-right: 8px;
+  border-radius: 12px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  white-space: normal;
+  line-height: 1.2;
+}
+.pp-ask-btns .btn.secondary {
+  background: var(--fill);
+  color: var(--ink);
+}
+.pp-name-btn {
+  width: 100%;
+}
+
+/* ---------- Who's in with pairs (PLAYER 8, 9) ---------- */
+.pp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 8px 8px;
+}
+.pp-row {
+  display: grid;
+  grid-template-columns: 19px 40px minmax(0, 1fr);
+  align-items: center;
+  gap: 0 10px;
+  min-height: 48px;
+  padding: 4px 8px;
+}
+.pp-n {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--ink-2);
+  text-align: right;
+}
+.pp-name {
+  min-width: 0;
+  font-size: 1rem;
+  overflow-wrap: break-word;
+}
+.pp-me {
+  font-weight: 750;
+}
+/* A pair: one joined block with the edge on the left; its two rows back to back with a dashed line between; the pill centered on both. */
+.pp-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding-right: 10px;
+  border-left: 3px solid var(--pp-edge);
+  border-radius: 12px;
+  background: var(--pp-tint);
+}
+.pp-pair-rows {
+  min-width: 0;
+}
+.pp-pair-rows .pp-row + .pp-row {
+  border-top: 1px dashed color-mix(in srgb, var(--ink-2) 35%, transparent);
+}
+.pp-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 9.5rem;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--pp-pill-edge);
+  border-radius: 999px;
+  background: var(--pp-pill-bg);
+  color: var(--pp-pill-ink);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 750;
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: break-word;
+}
+.pp-pill-edit {
+  min-height: 44px;
+  cursor: pointer;
+}
+.pp-pill-edit svg {
+  flex: 0 0 auto;
+}
+.pp-solo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding-right: 10px;
+  border-left: 3px solid transparent;
+}
+.pp-solo + .pp-solo,
+.pp-pair + .pp-solo {
+  border-top: 1px dashed var(--line);
+}
+.pp-solo-me {
+  border-radius: 12px;
+  background: var(--accent-soft);
+}
+.pp-tag {
+  padding-left: 6px;
+}
+
+/* ---------- Name your team (PLAYER 11) ---------- */
+.pp-name-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.pp-name-label {
+  margin: 4px 0 0;
+}
+.pp-name-input {
+  width: 100%;
+}
+
+/* 320 px and big text: the pill takes a narrower column and wraps between words, never cut. */
+@media (max-width: 360px) {
+  .pp-pill {
+    max-width: 7.5rem;
+    padding: 4px 10px;
+  }
+}
+
+/* Sign up with three steps: the three bars equal, on one line (Alex). */
+.tm-steps.tm-steps-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+/* The card's "Waiting on Parker" in the lime button's place (PLAYER 4). */
+.tc-state.pp-wait {
+  color: var(--tour-ink);
+}

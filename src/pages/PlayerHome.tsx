@@ -974,7 +974,7 @@ export function PlayerHome({
               <TournamentSlot
                 t={view!.tournament}
                 onChanged={load.reload}
-                pay={{ group: g.group, meName: g.me?.name ?? null }}
+                pay={{ group: g.group, meName: g.me?.name ?? null, meId: g.me?.id ?? null, roster: g.players }}
                 notice={
                   view!.tournament.formatAlert || view!.tournament.styleNote || view!.tournament.timeNote || dayAlerts.length ? (
                     <>

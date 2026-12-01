@@ -19,7 +19,19 @@ const noop = () => undefined;
  * Zip 83 (Alex, Nov 24; SITE_RULES "Tournament test list"): the page shows only the stages of the zip being tested. Every older stage, and the
  * older look tools (Ball look, Pools look), sit behind one small "All tests" link at the bottom. The next zip changes THIS_ZIP to its own.
  */
-const THIS_ZIP: readonly string[] = ['zip112_before', 'zip112_round2', 'zip112_round4', 'zip112_round5', 'zip112_final', 'zip112_third', 'zip112_am_before', 'zip112_am_break', 'zip112_am_after'];
+const THIS_ZIP: readonly string[] = [
+  'zip115_signup',
+  'zip115_tickets',
+  'zip115_gameday',
+  'zip115_before',
+  'zip115_round2',
+  'zip115_rematch',
+  'zip115_semis',
+  'zip115_final',
+  'zip115_break',
+  'zip115_pools8',
+  'zip115_done',
+];
 
 /**
  * Zip 88: picture 2's moment as a LOOK (that page only): Court 1 started a Round 4 game early while Court 2 still plays Round 3 at Play to 9.
@@ -40,6 +52,34 @@ const EARLY_LOOK: NightModel = {
 };
 
 const STAGES = [
+  // Zip 115 (🎾115.partner): Pick your partner, one stage per picture's moment. "View as" the name in each line.
+  {
+    stage: 'zip115_signup',
+    label: '115: partner, sign up (start here)',
+    line: 'Sign up open, Pick your partner. View as Quinn: “Sage picked you as a partner” with Agree / Pick someone else; Sign up has 3 steps (level, partner, dates); pick 1 or 2 dates for the “Only 1 date picked” question. View as Wren: “Waiting on Parker”, Change. View as Vic: Find a partner (open players only, Send ask). Who’s in: Rowan + Zoe joined as Kitchen Crew.',
+  },
+  {
+    stage: 'zip115_tickets',
+    label: '115: partner, tickets open, Pairs',
+    line: 'Tickets open a week out. Your card: Pairs “4 pairs · 2 waiting · 1 looking” and Text group. Pairs: strongest total first; tap Alex + Sage to Approve, tap Quinn + Christopher for Pair with someone else. View as Wren: “Parker said yes. You’re a team.” and Name your team; Who’s in with the pencil on your pill. View as Christopher: Quinn’s ask.',
+  },
+  {
+    stage: 'zip115_gameday',
+    label: '115: partner, game day, lock teams',
+    line: 'Game day: 4 approved pairs, all paid, courts 15 and 16. Your card: Teams “Lock before …” (amber); tap it, then Lock teams. Then Start now.',
+  },
+  {
+    stage: 'zip115_before',
+    label: '115: partner night, before',
+    line: '4 teams locked, two days out, 3 hours. View as Vic: Your rounds, Round 1 to 3, Round 4 the Rematch, then Semifinal and Final under the dotted line.',
+  },
+  { stage: 'zip115_round2', label: '115: partner night, Round 2 now', line: 'Tonight, Round 1 in. View as Vic: ROUND 2 OF 6, Round 2 blue with Enter score.' },
+  { stage: 'zip115_rematch', label: '115: partner night, rematch now', line: 'Rounds 1 to 3 in. View as Vic: Round 4 is a Rematch (the card and the row say so).' },
+  { stage: 'zip115_semis', label: '115: partner night, semifinals now', line: 'The round robin and the rematch in. View as Vic: SEMIFINAL, 1st v 4th on Court 15; as Parker, 2nd v 3rd.' },
+  { stage: 'zip115_final', label: '115: partner night, Final and 3rd place', line: 'The semifinals in. View as Vic: the Final; as Rowan: 3rd place.' },
+  { stage: 'zip115_break', label: '115: partner night, a break (5 teams)', line: '5 teams, Rounds 1 to 3 in. View as Wren: Round 4 is her Break (the dark break card, the Break row blue).' },
+  { stage: 'zip115_pools8', label: '115: partner night, 8 teams in pools', line: '8 teams (16 players), two pools balanced by total, Round 2 now. View as Vic: Your rounds with Round rows and Breaks.' },
+  { stage: 'zip115_done', label: '115: partner night, done', line: 'Every game in. Your card: the End card (Confirm winners), then Done.' },
   // Zip 112 (🎾112.break rows): Your rounds with the Break row, the break card, the header, the Final and 3rd place lines. 5 teams, 2 courts.
   {
     stage: 'zip112_before',

@@ -708,6 +708,8 @@ export interface PartnerPerson {
   name: string;
   gold?: true;
   me?: true;
+  /** On the open list but waiting on their own ask (Find a partner leaves them out). */
+  asking?: true;
 }
 
 /** Zip 115: Pick your partner, as one player sees it (shared/partner.ts pairState, built on the server). */
@@ -721,8 +723,10 @@ export interface PlayerPartnerView {
   canName?: true;
   /** The players who picked me and wait for my answer, newest first. */
   askedBy: { id: string; name: string }[];
-  /** My last ask was turned down (or my partner dropped out): one card, dismissed per phone. */
-  turnedDown?: { key: string; name: string };
+  /** My last ask was turned down (or my partner dropped out: `left`): one card, dismissed per phone. */
+  turnedDown?: { key: string; name: string; left?: true };
+  /** pair: who made it: they said yes after my pick, I said yes, or the organizer paired us. */
+  pairBy?: 'them' | 'me' | 'organizer';
   /** Who's in: the pairs (in the order they formed), then the players on the list with no partner (sign-up order). */
   pairs: { a: PartnerPerson; b: PartnerPerson; name: string | null; mine?: true }[];
   open: PartnerPerson[];
@@ -1342,7 +1346,6 @@ export interface TournamentSignupView {
   /** Zip 115 (Pick your partner): who they picked, when, the team name and the organizer's OK (shared/partner.ts reads them). */
   partnerId?: string | null;
   partnerAt?: string | null;
-  partnerName?: string | null;
   teamName?: string | null;
   pairOk?: string | null;
 }

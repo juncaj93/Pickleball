@@ -71,14 +71,26 @@ export function playerPartnerView(t: TournamentRow, signups: readonly SignupRow[
   return {
     state,
     ...(partner ? { partner: { id: partner, name: nameOf(partner) } } : ask ? { partner: { id: ask.to, name: nameOf(ask.to) } } : {}),
-    ...(pair ? { teamName: pair.teamName, ...(!t.teams_at ? { canName: true as const } : {}), ...(pair.approved ? { approved: true as const } : {}) } : {}),
+    ...(pair ? { teamName: pair.teamName, ...(!t.teams_at ? { canName: true as const } : {}), ...(pair.approved ? { approved: true as const } : {}), pairBy: pairByOf(signups, playerId, partner!) } : {}),
     askedBy: state === 'pair' ? [] : asksTo(s, playerId).map((x) => ({ id: x.from, name: nameOf(x.from) })),
-    ...(down ? { turnedDown: { key: `down:${t.id}:${playerId}:${down}:${mineRow!.updated_at}`, name: nameOf(down) } } : {}),
+    ...(down
+      ? { turnedDown: { key: `down:${t.id}:${playerId}:${down}:${mineRow!.updated_at}`, name: nameOf(down), ...(signups.some((r) => r.player_id === down && r.status === 'in') ? {} : { left: true as const }) } }
+      : {}),
     pairs,
-    open: rows.filter((r) => r.status === 'in' && !paired.has(r.playerId) && going.has(r.playerId)).map((r) => person(r.playerId)),
+    // Still open on the list; `asking`: they picked someone who has not answered (Find a partner offers only the ones not asking).
+    open: rows
+      .filter((r) => r.status === 'in' && !paired.has(r.playerId) && going.has(r.playerId))
+      .map((r) => ({ ...person(r.playerId), ...(s.asks.some((x) => x.from === r.playerId) ? { asking: true as const } : {}) })),
     taken: [...paired],
     ...(t.teams_at ? { locked: true as const } : {}),
   };
+}
+
+/** Who made the pair: 'them' (they said yes after my pick), 'me' (I said yes), 'organizer' (Pair with someone else: both picks at one moment). */
+function pairByOf(signups: readonly SignupRow[], me: string, partner: string): 'them' | 'me' | 'organizer' {
+  const mine = signups.find((r) => r.player_id === me)?.partner_at ?? '';
+  const theirs = signups.find((r) => r.player_id === partner)?.partner_at ?? '';
+  return mine === theirs ? 'organizer' : theirs > mine ? 'them' : 'me';
 }
 
 function storedDaysOf(json: string | null | undefined): string[] {

@@ -920,6 +920,8 @@ function formatAlertFor(t: TournamentRow, group: GroupRow, playerId: string, now
   // Zip 64: the style is not final until tickets close: the alert says the vote's result only when it was a real majority, else "TBD".
   // (A real majority's "Most players voted Americano." stays: it is a fact about the vote, not the final style.)
   if (styleTbd && !words.sub.startsWith('Most players')) words.sub = 'Tournament style TBD';
+  // Zip 115: Pick your partner was decided when it was created (no vote, no switch).
+  if (isPartner(t)) words.sub = 'Pick your partner';
   return { key: `fmt:${t.id}:${t.date_picked_at ?? t.final_date}:${playerId}`, ...words };
 }
 
@@ -1034,7 +1036,8 @@ export async function playerTournamentFor(
   const decided = styleDecided(t2, ctx.nowMs);
   // Once the night starts the style is frozen as stored (no switch after the start; review).
   const live = decided && !salesClosed(t2, group.timezone, ctx.nowMs);
-  const styleTbd = !tbd && !decided && (statusOf(t) === 'tickets' || statusOf(t) === 'date_picked') && !!t.final_date;
+  // Zip 115: Pick your partner is never TBD (it never switches).
+  const styleTbd = !tbd && !decided && (statusOf(t) === 'tickets' || statusOf(t) === 'date_picked') && !!t.final_date && !isPartner(t);
   const banner = decided ? styleBannerWords(t2.format_source) : null;
   const real = startSetOf(t) ? realTimes(t) : null;
   const alert = formatAlertFor(t2, group, playerId, ctx.nowMs, styleTbd, all);
