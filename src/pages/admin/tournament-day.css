@@ -628,6 +628,11 @@ span.tm-gd-team-text {
 /* Zip 113: the published Teams card folds to one line ("TEAMS · 5 teams · published", "Edit" at the end in the link color). The whole line is
    the button (at least 44 px tall); a tap opens the card as it was. Open, the card's head is the button that folds it again ("Hide").
    Words, not a chevron (Zip 78: no chevrons or carets on the site). */
+/* The heading around the toggle button (a heading for screen readers, no look of its own). */
+.tm-gd-foldh {
+  margin: 0;
+  font: inherit;
+}
 .tm-gd-fold {
   padding-top: 0;
   padding-bottom: 0;

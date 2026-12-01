@@ -3,7 +3,7 @@
 // back out; and game night (mocks 48 to 50; Zip 72: every Locked doubles game has a score): the round's results ("Net Ninjas 11 to 7 Third Shot
 // Gang") with Set and Fix (picture pair-5: the two team names with − and +, Save; any game, also when nobody in it has a phone), the Time check
 // with one tap, Pause and Player left. Nothing waits for a Yes (Zip 71). Only drawn while the switch is on and a tournament has tickets open.
-import { lazy, startTransition, Suspense, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AdminDayGame, AdminDayTeam, AdminDayView, AdminTournamentView } from '../../../shared/tournament';
 import { levelShort } from '../../../shared/tournament';
 import { groupName, totalLabel } from '../../../shared/tournamentSchedule';
@@ -360,27 +360,39 @@ export const teamsCountWords = (n: number): string => `${n} ${n === 1 ? 'team' :
  */
 function PublishedCard({ ctx, t, d }: { ctx: AdminCtx; t: AdminTournamentView; d: AdminDayView }) {
   const [open, setOpen] = useState(false);
+  // After a tap the toggle is a new element (folded and open are two cards): focus goes to it, not back to the page (keyboard, VoiceOver).
+  const toggled = useRef(false);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!toggled.current) return;
+    toggled.current = false;
+    toggleRef.current?.focus();
+  }, [open]);
+  const flip = (next: boolean) => {
+    toggled.current = true;
+    setOpen(next);
+  };
   const line = `${teamsCountWords(d.teams.length)} · published`;
   if (!open) {
     return (
       <section className="tm-card tm-gd-card tm-gd-fold" aria-label="Teams" data-tm-published={d.teams.length} data-tm-teams-fold="closed">
-        {/* A transition: the open card shows once its court picker (loaded on demand) is ready, so a quick second tap (Hide) is never lost
-            on a half-drawn card (it was, for about a second, in the browser test). */}
-        <button type="button" className="tm-gd-foldbtn" aria-expanded="false" onClick={() => startTransition(() => setOpen(true))} data-tm-teams-toggle>
-          <span className="tm-label">Teams</span>
-          <span className="tm-gd-fold-line">· {line}</span>
-          {/* Zip 78: no chevrons or carets on the site; the word says what a tap does. */}
-          <span className="tm-gd-fold-act" aria-hidden="true">
-            Edit
-          </span>
-        </button>
+        <h3 className="tm-gd-foldh">
+          <button ref={toggleRef} type="button" className="tm-gd-foldbtn" aria-expanded="false" onClick={() => flip(true)} data-tm-teams-toggle>
+            <span className="tm-label">Teams</span>
+            <span className="tm-gd-fold-line">· {line}</span>
+            {/* Zip 78: no chevrons or carets on the site; the word says what a tap does. */}
+            <span className="tm-gd-fold-act" aria-hidden="true">
+              Edit
+            </span>
+          </button>
+        </h3>
       </section>
     );
   }
-  return <PublishedCardOpen ctx={ctx} t={t} d={d} onFold={() => setOpen(false)} />;
+  return <PublishedCardOpen ctx={ctx} t={t} d={d} onFold={() => flip(false)} toggleRef={toggleRef} />;
 }
 
-function PublishedCardOpen({ ctx, t, d, onFold }: { ctx: AdminCtx; t: AdminTournamentView; d: AdminDayView; onFold: () => void }) {
+function PublishedCardOpen({ ctx, t, d, onFold, toggleRef }: { ctx: AdminCtx; t: AdminTournamentView; d: AdminDayView; onFold: () => void; toggleRef: React.RefObject<HTMLButtonElement | null> }) {
   const { busy, save } = useSave(ctx);
   const [nums, setNums] = useState<(number | null)[]>(() => Array.from({ length: d.courts }, (_, i) => d.courtNumbers?.[i] ?? null));
   const setCourt = (i: number, n: number | null) => {
@@ -391,15 +403,17 @@ function PublishedCardOpen({ ctx, t, d, onFold }: { ctx: AdminCtx; t: AdminTourn
   };
   return (
     <section className="tm-card tm-gd-card" aria-label="Teams" data-tm-published={d.teams.length} data-tm-teams-fold="open">
-      <button type="button" className="tm-card-head tm-head-line tm-gd-head tm-gd-foldhead" aria-expanded="true" onClick={onFold} data-tm-teams-toggle>
-        <h3 className="tm-label">Teams</h3>
-        <span className="tm-gd-foldhead-end">
-          <span className="tm-chip tm-chip-ok">Published</span>
-          <span className="tm-gd-fold-act" aria-hidden="true">
-            Hide
+      <h3 className="tm-gd-foldh">
+        <button ref={toggleRef} type="button" className="tm-card-head tm-head-line tm-gd-head tm-gd-foldhead" aria-expanded="true" onClick={onFold} data-tm-teams-toggle>
+          <span className="tm-label">Teams</span>
+          <span className="tm-gd-foldhead-end">
+            <span className="tm-chip tm-chip-ok">Published</span>
+            <span className="tm-gd-fold-act" aria-hidden="true">
+              Hide
+            </span>
           </span>
-        </span>
-      </button>
+        </button>
+      </h3>
       <TeamList ctx={ctx} t={t} d={d} />
       <div className="tm-gd-courts" data-tm-courts>
         <Suspense fallback={null}>
