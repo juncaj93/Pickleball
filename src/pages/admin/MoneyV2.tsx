@@ -573,7 +573,7 @@ export function Totals({ ctx, month }: { ctx: AdminCtx; month: string }) {
           <Cell label="Credits owed" value={roll(formatPrice(m.creditsOwedCents))} attr={{ 'data-credits-owed': '' }} />
           <Cell label="Held" value={roll(formatPrice(m.heldCents))} held />
           <Cell label="Membership" value={roll(formatPrice(m.membershipCents))} />
-          <Cell label="Sessions played" value={String(played)} />
+          <Cell label="Games played" value={String(played)} />
         </dl>
         {m.creditsOwedCents > 0 && (
           <p className="kv-note mv2-note" data-credits-owed-note>

@@ -405,9 +405,10 @@ async function main() {
       await page.locator('[data-totals]').waitFor();
       await page.waitForTimeout(400);
       const labels = (await page.locator('.mv2-cell dt').allInnerTexts()).map((t) => t.toLowerCase());
-      assert(JSON.stringify(labels) === JSON.stringify(['collected', 'court costs', 'credits owed', 'held', 'membership', 'sessions played']), `labels ${labels}`);
-      const p = new Date(Date.now());
-      const month = `${p.getFullYear()}-${String(p.getMonth() + 1).padStart(2, '0')}`;
+      assert(JSON.stringify(labels) === JSON.stringify(['collected', 'court costs', 'credits owed', 'held', 'membership', 'games played']), `labels ${labels}`);
+      // Zip 113: the month the screen shows is the SERVER's (its clock is pinned), not this machine's real date (the old stale-date failure).
+      const nowIso = (await (await ctx.request.get(`${BASE}/api/admin/dashboard`)).json()).now;
+      const month = new Date(nowIso).toLocaleDateString('en-CA', { timeZone: 'America/Detroit' }).slice(0, 7);
       const m = await (await ctx.request.get(`${BASE}/api/admin/money?month=${month}`)).json();
       const money = (c) => `$${(c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0 })}`;
       const cells = await page.locator('.mv2-cell dd').allInnerTexts();
