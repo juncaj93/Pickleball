@@ -364,7 +364,7 @@ async function main() {
     assert(tops === 1, `one row: ${tops}`);
     await c.screenshot({ path: path.join(SHOTS, 'zip10-twelve-360.png') });
     const s = (await dash()).sessions.find((x) => x.id === g11.id);
-    assert(s.confirmedCount === 12 && s.waitlistCount === 0, `server: ${s.confirmedCount} in, ${s.waitlistCount} waiting`);
+    assert(s.confirmedCount === 12 && !s.roster.some((r) => r.status === 'waitlisted'), `server: ${s.confirmedCount} in`);
     await c.locator('.drop-link').click();
     await page.getByRole('button', { name: /^Drop out$/ }).last().click();
     await page.waitForTimeout(6500);
@@ -386,7 +386,7 @@ async function main() {
     const body = await r.json().catch(() => ({}));
     assert(!r.ok() && String(body.message || '').includes(LIMIT), `refusal: ${r.status()} ${JSON.stringify(body)}`);
     const s = (await dash()).sessions.find((x) => x.id === g12.id);
-    assert(s.confirmedCount === 12 && s.waitlistCount === 0, `server: ${s.confirmedCount} in, ${s.waitlistCount} waiting`);
+    assert(s.confirmedCount === 12 && !s.roster.some((r) => r.status === 'waitlisted'), `server: ${s.confirmedCount} in`);
     assert((await c.getAttribute('data-mine')) !== 'in', 'not in');
     assert(errors.length === 0, errors.join(' | '));
     await ctx.close();

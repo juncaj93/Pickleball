@@ -219,12 +219,12 @@ async function main() {
   });
 
   // ---------------------------------------------------------------- I'm in, Game on
-  await check("I'm in (your own tap, the 4th player): chip morphs, check draws, count rolls, only the new ball pops, no name flash, Pay scales in, Game on burst + raised toast", async () => {
+  await check("I'm in (your own tap, the 4th player): chip morphs, check draws, only the new ball pops, no name flash, Pay scales in, Game on burst + raised toast", async () => {
     const { ctx, page } = await open('Mitchel');
     await settle(page);
     const row = rowOf(page, A);
-    const before = squash(await row.locator('.in-count').innerText());
-    assert(/3 of 4 in/.test(before), before);
+    // Zip 113: no count text; 3 balls before the tap.
+    assert((await row.locator('.dots .ball').count()) === 3, 'three balls before');
     await row.getByRole('button', { name: "I’m in" }).click();
     // Right after the tap: the card already shows it, and the animations are the ones the spec names.
     await page.waitForTimeout(60);
@@ -237,14 +237,12 @@ async function main() {
     const has = (n) => seen.has(n);
     assert(has('m-pop'), `check badge pops: ${[...seen]}`);
     assert(has('m-draw'), `check draws itself: ${[...seen]}`);
-    assert(has('m-roll-in-up'), `count rolls up: ${[...seen]}`);
     assert(has('m-ball-pop'), `new ball pops: ${[...seen]}`);
     assert(has('m-scale-in'), `Pay scales in: ${[...seen]}`);
     assert(has('m-burst-out'), `Game on burst: ${[...seen]}`);
     assert(has('m-toast-in'), `toast springs in: ${[...seen]}`);
     assert(!has('m-name-flash'), `no name flash for your own join: ${[...seen]}`);
     await page.waitForTimeout(500);
-    assert(/^4 in/.test(squash(await row.locator('.in-count').innerText())), `count is 4 in: ${await row.locator('.in-count').innerText()}`);
     assert((await row.locator('[data-owe]').count()) === 1, 'the $ due chip is there');
     // Only ONE ball is new.
     assert((await row.locator('.dots .ball').count()) === 4, '4 balls');
@@ -452,7 +450,7 @@ async function main() {
     await settle(page);
     assert((await idle(page)).length === 0, `still before: ${await names(page)}`);
     await join('Julian', C);
-    await page.waitForFunction((id) => document.querySelector(`#row-${id} .in-count`)?.textContent.includes('2'), C.id, { timeout: 15000 });
+    await page.waitForFunction((id) => document.querySelectorAll(`#row-${id} .dots .ball`).length === 2, C.id, { timeout: 15000 });
     const seen = new Set();
     for (let i = 0; i < 12; i++) {
       (await names(page)).forEach((n) => seen.add(n));

@@ -417,57 +417,17 @@ async function main() {
     await ctx.close();
   });
 
-  await check('Add on a FULL game says so in the server\'s words (not a silent grayed button): Max players 4 → "The game is full (4 in)."', async () => {
-    const before = (await dash()).group.settings;
-    // Card cleanup (no cap) is the live rule; with it off the plain "The game is full" words apply (the server's answer is checked in tests/zip32.test.ts).
-    assert((await call('PUT', '/api/admin/card-cleanup-switch', { on: false })).ok, 'card cleanup off');
-    try {
-      assert((await call('PUT', '/api/admin/group', { settings: { maxPlayers: 4 } })).ok, 'max 4');
-      const { ctx, page } = await openAdmin();
-      await openByMoneyCell(page, g1.id);
-      const dlg = sheet(page);
-      const confirmed = (await sessionOf(g1.id)).confirmedCount;
-      assert(confirmed >= 4, `the game should be full, ${confirmed} confirmed`);
-      await dlg.locator('[data-ps-chip="Zoe"]').click();
-      const btn = dlg.locator('[data-ps-add-btn]');
-      assert(!(await btn.isDisabled()), 'the Add button must not be a silent disabled one');
-      await btn.click();
-      const toast = page.locator('.pop.toast').first();
-      await toast.waitFor({ timeout: 4000 });
-      assert(/The game is full \(4 in\)\./.test(await toast.innerText()), await toast.innerText());
-      assert((await sessionOf(g1.id)).roster.find((r) => r.name === 'Zoe')?.status !== 'confirmed', 'Zoe must not be in');
-      await ctx.close();
-      // The old sheet's other two buttons are still here: a waitlisted player has Give spot (same full rule), a confirmed one has To waitlist in the menu.
-      assert((await call('POST', `/api/admin/sessions/${g1.id}/roster`, { playerId: idOf('Zoe'), action: 'waitlist' })).ok, 'Zoe to the waitlist');
-      const w = await openAdmin();
-      await openByMoneyCell(w.page, g1.id);
-      const wd = sheet(w.page);
-      assert((await row(w.page, 'Zoe').locator('.ps-sub').innerText()).startsWith('#1 on waitlist'), 'waitlist line');
-      assert((await wd.locator('[data-ps-chip="Zoe"]').count()) === 0, 'a waitlisted name is not a chip');
-      await row(w.page, 'Zoe').locator('[data-ps-givespot]').click();
-      await w.page.locator('.pop.toast').first().waitFor({ timeout: 4000 });
-      assert(/The game is full \(4 in\)\./.test(await w.page.locator('.pop.toast').first().innerText()), 'Give spot on a full game says so');
-      await row(w.page, 'Vic').locator('.ps-dots').click();
-      assert((await wd.getByRole('menuitem', { name: 'Move Vic to the waitlist' }).count()) === 1, 'To waitlist in the menu');
-      await w.ctx.close();
-      // More names than free seats: nothing is added, the picks stay, it says how many fit.
-      // (Zoe leaves the waitlist first: raising Max players would move a waiting player in by itself.)
-      assert((await call('POST', `/api/admin/sessions/${g1.id}/roster`, { playerId: idOf('Zoe'), action: 'withdraw' })).ok, 'Zoe off the waitlist');
-      assert((await call('PUT', '/api/admin/group', { settings: { maxPlayers: (await sessionOf(g1.id)).confirmedCount + 1 } })).ok, 'one spot left');
-      const o = await openAdmin();
-      await openByMoneyCell(o.page, g1.id);
-      const od = sheet(o.page);
-      await od.locator('[data-ps-chip="Quinn"]').click();
-      await od.locator('[data-ps-chip="Rowan"]').click();
-      await od.locator('[data-ps-add-btn]').click();
-      await o.page.locator('.pop.toast').first().waitFor({ timeout: 4000 });
-      assert(/Only 1 spot left/.test(await o.page.locator('.pop.toast').first().innerText()), `${await o.page.locator('.pop.toast').first().innerText()} (confirmed ${(await sessionOf(g1.id)).confirmedCount}, roster ${JSON.stringify((await sessionOf(g1.id)).roster.map((r) => r.name + ':' + r.status))})`);
-      assert((await od.locator('[data-ps-chip="Quinn"]').getAttribute('aria-pressed')) === 'true', 'the picks stay');
-      await o.ctx.close();
-    } finally {
-      await call('PUT', '/api/admin/group', { settings: { maxPlayers: before.maxPlayers } });
-      await call('PUT', '/api/admin/card-cleanup-switch', { on: true });
-    }
+  // Zip 113: no Max players cap and no waitlist: the sheet has no Give spot for waiting names and no To waitlist in a row's menu (the 13th
+  // seat's plain refusal is in tests/zip113-no-waitlist.test.ts).
+  await check('no waitlist in the Players sheet: no Give spot, no To waitlist in the menu', async () => {
+    const { ctx, page } = await openAdmin();
+    await openByMoneyCell(page, g1.id);
+    const dlg = sheet(page);
+    assert((await dlg.locator('[data-ps-givespot]').count()) === 0, 'Give spot');
+    await row(page, 'Vic').locator('.ps-dots').click();
+    assert((await dlg.getByRole('menuitem', { name: /waitlist/i }).count()) === 0, 'To waitlist in the menu');
+    assert(!/waitlist/i.test(await dlg.innerText()), 'a waitlist word in the sheet');
+    await ctx.close();
   });
 
   await check('the money cell opens the NEW sheet (Zip 87: the gear menu\'s Players row is gone; a canceled game keeps it, as its card has no pill)', async () => {

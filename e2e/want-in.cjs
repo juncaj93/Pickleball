@@ -138,7 +138,7 @@ async function main() {
     const { ctx, page } = await open('Nathan');
     const card = cardOf(page);
     const before = await readCard(card);
-    assert(!before.joined && before.count === '2 of 4 in', `before: ${JSON.stringify(before)}`);
+    assert(!before.joined && before.balls === 2 && before.count === undefined, `before: ${JSON.stringify(before)}`);
     await page.getByRole('region', { name: /^Want in / }).getByRole('button', { name: 'Yes' }).click();
     // The banner, like tapping I'm in.
     const pop = page.locator('.pop');
@@ -152,7 +152,7 @@ async function main() {
     // The game card below changed already.
     await card.locator('.tile-check').waitFor();
     const after = await readCard(card);
-    assert(after.joined && after.count === '3 of 4 in' && after.balls === before.balls + 1, `after: ${JSON.stringify(after)}`);
+    assert(after.joined && after.count === undefined && after.balls === 3, `after: ${JSON.stringify(after)}`);
     assert(/Nathan/.test(after.names) && after.drop, `names/drop: ${JSON.stringify(after)}`);
     assert(/\$14 due/.test(after.money), `money line: ${after.money}`);
     await answer.getByRole('button', { name: 'Done' }).click();

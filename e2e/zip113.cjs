@@ -270,7 +270,8 @@ const cut = (page, sel) =>
           const head = await page.locator('[data-tm-teams-toggle]').boundingBox();
           assert(head.height >= 44, `${where}: the open card's head is ${head.height} px tall`);
           assert((await page.locator('[data-tm-team-list] li').count()) >= 4, `${where}: open without the teams`);
-          assert(await page.locator('[data-tm-courts]').count(), `${where}: open without the courts`);
+          await page.locator('[data-tm-courts] [data-court-row]').first().waitFor({ timeout: 5000 });
+          assert((await page.locator('[data-tm-courts] [data-court-row]').count()) >= 2, `${where}: open without the two court rows`);
           assert(/Hide/.test(await page.locator('[data-tm-teams-toggle]').textContent()), `${where}: no Hide`);
           await b.noWider(page, `${where} open`);
           if (width === 390) await card.screenshot({ path: path.join(SHOTS, `F-open-${scheme}.png`) });

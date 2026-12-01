@@ -9,7 +9,7 @@
 - Sessions are Tue and Thu. Usual time is 7:00 to 9:00 PM (7:30 to 9:30 PM when that is what was booked); Tue Nov 3 is 8:00 to 10:00 PM. Each game has its own start time and its own court status. First real game Tue Nov 3, 2026. Times Eastern (America/Detroit) with AM/PM, never UTC.
 
 ## Players and money
-- Any number 4 to 10 plays (Max players setting; the code lets the setting go up to 12, the default is 10, and the price tables stop at 10 in: the 1.5, 2.5 and 3 hour games charge their 10-player price at 11 or 12, while the 2 hour game keeps the formula, $5 at 11 and $4 at 12). Beyond max, waitlist. A game under 4 is NOT canceled by the site: it stays on until Alex cancels it himself ("Did you guys play?" > Cancel game, the gear menu, or "Didn't open"). Fixed Nov 2: this line used to say "Under 4 the game is canceled", which the code never did.
+- Any number from 4 plays, up to 12 in one game (Zip 113: no Max players cap and no regular-game waitlist, for good; 12 is the database's own limit and a 13th tap gets "12 is the most one game can hold right now. Ask Alex."; the saved Max players value is kept but no longer used or shown). The price tables stop at 10 in: the 1.5, 2.5 and 3 hour games charge their 10-player price at 11 or 12, while the 2 hour game keeps the formula, $5 at 11 and $4 at 12). A game under 4 is NOT canceled by the site: it stays on until Alex cancels it himself ("Did you guys play?" > Cancel game, the gear menu, or "Didn't open"). Fixed Nov 2: this line used to say "Under 4 the game is canceled", which the code never did.
 - Everyone pays a flat $14 up front. After the game the organizer finalizes who played. Final price floor(4 x 14 / N), never above $14. Extra comes back as credit.
 - Price table: N=4 $14 (back $0), 5 $11 ($3), 6 $9 ($5), 7 $8 ($6), 8 $7 ($7), 9 $6 ($8), 10 $5 ($9).
 
@@ -38,7 +38,7 @@ The $14 above is the 2 hour game, the usual one. Every length has its own up-fro
 ## Player screen (live)
 - Three tiers: THIS WEEK (big tile), NEXT WEEK (smaller tile), LATER (flat rows). Start time sits under the date tile. A checkmark badge sits centered on the tile's top right corner when you are in (Zip 111: one place on every tile, see below). On game day the date tile wears a green TONIGHT band (the card is the same size as every other THIS WEEK card; Zip 29). The game's length ("2 hours") sits under the time on player cards and admin game tiles.
 - A game with no court booked is a normal game: status "Court not booked", count "3 of 4 in", button "I'm in". Players never see the words waitlist, waiting or standby on it. $14 due, Pay and I paid appear once the card says Court booked.
-- Counts show ball circles ("3 of 4 in", "N in" at 4 or more). Payment states: "$14 due" with Pay, "Paid $14", "Paid with credit" with Undo, part credit, waitlist, canceled.
+- Counts show ball circles ("3 of 4 in", "N in" at 4 or more). Payment states: "$14 due" with Pay, "Paid $14", "Paid with credit" with Undo, part credit, canceled. Zip 113: the Card cleanup look is the only look (balls on one row, no count text, people icon and names, tinted LATER cards), with no switch.
 - A CREDIT chip near the top (only when balance is above zero) opens the last 10 credit changes. Drop out and I'm in toasts state what happened to money (money audit release, may be on a preview until Alex says ship it: check git log and docs).
 - Screens refresh by themselves every 5 seconds (slows after 2 minutes idle, stops after 10). Drop out has a 5-second Undo.
 - Cancel with a reason ("Canceled - Thanksgiving").

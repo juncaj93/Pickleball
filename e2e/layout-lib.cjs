@@ -1,6 +1,6 @@
 /* Shared set-up for the layout checks (e2e/layout-polish.cjs, Nov 2026): starts a fresh dev site, makes a fake group whose
  * names and money are the awkward cases (a 29-letter name, a name with no spaces, emoji, accents, $140.00 of credit,
- * a moved game, a full game with a waitlist), and hands back phones for players and the organizer.
+ * a moved game, an 11-player game), and hands back phones for players and the organizer.
  * Nothing here touches the live site or any real data.
  */
 const { spawn } = require('node:child_process');
@@ -112,9 +112,9 @@ async function seed({ BASE, token }) {
 
   // Tonight (S1, Tue Nov 3): 4 in with the awkward names.
   for (const n of ['Ryan', NOSPACE, LONG, EMOJI]) await join(n, S[1], 'confirmed');
-  // Thu Nov 5 (S2): 10 in, long names; Nathan waits.
+  // Thu Nov 5 (S2): 11 in, long names (Nathan the 11th: no waitlist since Zip 113).
   for (const n of ['Ryan', 'Wren', LONG, NOSPACE, EMOJI, ACCENT, 'Fe', 'Ff', 'Fg', 'Fh']) await join(n, S[2], 'confirmed');
-  await join('Nathan', S[2], 'waitlisted');
+  await join('Nathan', S[2], 'confirmed');
   // S3: Ryan owes, Wren paid. S4: no court, 3 in. S5: not booked, 2 in.
   for (const n of ['Ryan', 'Wren', ACCENT]) await join(n, S[3], 'confirmed');
   await adminPaid('Wren', S[3]);

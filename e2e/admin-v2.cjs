@@ -184,7 +184,7 @@ async function main() {
     assert((await page.locator('.history-head .segmented button[aria-pressed="true"]').innerText()) === 'Activity', 'opens on Activity');
     assert((await page.locator('ul.activity-list li').count()) > 5, 'activity rows');
     await page.locator('.history-head .segmented button', { hasText: 'Games' }).click();
-    assert((await page.getByText('No played sessions yet.').count()) + (await page.locator('ul.history-list').count()) === 1, 'the old sessions list');
+    assert((await page.getByText('No played games yet.').count()) + (await page.locator('ul.history-list').count()) === 1, 'the old sessions list');
     await ctx.close();
   });
 
@@ -429,7 +429,8 @@ async function main() {
     assert((await rows.count()) >= 3, 'short rows');
     const r = rows.first();
     const t = (await r.innerText()).replace(/\s+/g, ' ');
-    assert(/\d+ (of 4 )?in · \d/.test(t) && /(Booked|Not booked)/.test(t), `row text "${t}"`);
+    // Zip 113: the folded row is the Card cleanup row: the time, then the balls and the names (no "3 of 4 in" words).
+    assert(/\d+ (AM|PM)/.test(t) && /(Booked|Not booked)/.test(t) && (await r.locator('.cl-balls').count()) === 1, `row text "${t}"`);
     // Retired in Zip 92: the chevron (.hv2-chev) was removed in Zip 78 (every chevron, caret and › gone); the tile stays.
     assert((await r.locator('.tile').count()) === 1, 'tile');
     // A card keeps everything it had.

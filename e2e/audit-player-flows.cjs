@@ -476,7 +476,7 @@ async function main() {
     await giveCredit('Lee');
     await join('Lee', G[4]);
 
-    await check('setup reads right on the server: Casey paid $14, Devon paid with credit, Emery $5 credit used, Frankie owes, Gus waits', async () => {
+    await check('setup reads right on the server: Casey paid $14, Devon paid with credit, Emery $5 credit used, Frankie owes, Gus is in (no waitlist since Zip 113)', async () => {
       const c = await mineOf('Casey', G[0]);
       const dv = await mineOf('Devon', G[0]);
       const e = await mineOf('Emery', G[0]);
@@ -486,7 +486,7 @@ async function main() {
       assert(dv.paidWithCredit, `Devon ${JSON.stringify(dv)}`);
       assert(e.creditCents === 500 && e.oweCents === 900, `Emery ${e.creditCents}/${e.oweCents}`);
       assert(f.oweCents === 1400 && f.paymentStatus === 'unpaid', 'Frankie');
-      assert(g.status === 'waitlisted' && g.waitlistPosition === 1, `Gus ${g.status}`);
+      assert(g.status === 'confirmed', `Gus ${g.status}`);
     });
 
     await check('paid cash: Drop out -> card out at once, "You dropped out. $14 back as credit." with Undo, CREDIT chip $14, nothing sent', async () => {
@@ -592,16 +592,6 @@ async function main() {
       await page.locator('dialog[open]').getByRole('button', { name: 'Go back' }).click();
       await sleep(6000);
       assert(seen.withdraw === 0 && (await statusOf('Frankie', G[0])) === 'confirmed' && (await isIn(page, G[0])), 'changed');
-      await ctx.close();
-    });
-    await check('waitlisted: card says "1st on the waitlist"; Leave waitlist goes at once (no Undo) with "You\'re off the list"', async () => {
-      const { ctx, page } = await open('Gus');
-      assert(/1st on the waitlist/.test(await card(page, G[2]).innerText()), squash(await card(page, G[2]).innerText()));
-      await card(page, G[2]).getByRole('button', { name: 'Leave waitlist' }).click();
-      await page.locator('dialog[open]').getByRole('button', { name: 'Leave waitlist' }).click();
-      const b = await waitBanner(page, /off the list/);
-      assert(!/Undo/.test(b), b);
-      assert((await statusOf('Gus', G[2])) === 'withdrawn', 'still waiting');
       await ctx.close();
     });
     await check('Undo too late (the page hid and sent the drop): "Too late, you\'re already out. Tap I\'m in to rejoin." and the card stays out', async () => {
@@ -1011,10 +1001,10 @@ async function main() {
     console.log('\nLive refresh and stale screens');
     await check('another player joins while the page is open: the count changes within ~6 s, no reload, no banner', async () => {
       const { ctx, page } = await open('Pia');
-      const before = await card(page, G[6]).locator('.in-count').innerText();
+      const before = await card(page, G[6]).locator('.in-line .dots .ball').count();
       await join('Ned', G[6]);
       const t0 = Date.now();
-      await page.waitForFunction(([id, b]) => document.querySelector(`#row-${id} .in-count`).innerText !== b, [G[6].id, before], { timeout: 9000 });
+      await page.waitForFunction(([id, b]) => document.querySelectorAll(`#row-${id} .in-line .dots .ball`).length !== b, [G[6].id, before], { timeout: 9000 });
       const took = Date.now() - t0;
       assert(took < 7000, `took ${took} ms`);
       assert((await banner(page).count()) === 0, 'banner');
@@ -1087,16 +1077,14 @@ async function main() {
       assert((await potOf('Rex')) === 1400, 'credit spent on a canceled game');
       await ctx.close();
     });
-    await check('stale I\'m in on a game that filled after the page loaded: "You\'re #1 on the waitlist", card says Waitlist (never shown as in)', async () => {
+    await check('stale I\'m in on a game that got more players after the page loaded: simply in (no waitlist since Zip 113)', async () => {
       for (const n of ['Ryan', 'Julian', "O'Brien", 'José', '🏓 Sam']) await join(n, X.X7);
       const { ctx, page } = await stale('Rex');
       await join(LONG, X.X7);
       await card(page, X.X7).getByRole('button', { name: "I’m in" }).click();
       const b = await waitBanner(page, /waitlist|You’re in/);
-      assert(/1st on the waitlist/.test(b), b);
-      await card(page, X.X7).getByText(/1st on the waitlist/).waitFor({ timeout: 4000 });
-      assert(!(await isIn(page, X.X7)), 'card shows in');
-      assert((await statusOf('Rex', X.X7)) === 'waitlisted' && (await potOf('Rex')) === 1400, 'server');
+      assert(/You’re in/.test(b) && !/waitlist/.test(b), b);
+      assert((await statusOf('Rex', X.X7)) === 'confirmed', 'server');
       await ctx.close();
     });
     await check('stale "I paid" after the court was switched to Not booked: a clear answer and the card matches the server (no stuck Saving…)', async () => {

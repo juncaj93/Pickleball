@@ -673,7 +673,8 @@ async function main() {
     const inout = card.locator('.r86-inout');
     const seat = () => inout.getAttribute('data-inout');
     assert((await seat()) === 'out', 'starts Out');
-    const count0 = (await card.locator('.players-count').innerText()).trim();
+    // Zip 113: no count text; the number of balls is the seat count.
+    const count0 = await card.locator('.dots .ball').count();
     const dots0 = await card.locator('.dots').getAttribute('aria-label');
     assert(!(await card.locator('.names-line').allInnerTexts()).join(' ').includes('Alex'), 'Alex is not in the names');
     await page.route('**/api/admin/sessions/*/me', async (route) => {
@@ -684,7 +685,7 @@ async function main() {
     await inout.click();
     assert((await seat()) === 'in', 'In at once');
     assert(Date.now() - t0 < 400, `took ${Date.now() - t0} ms`);
-    assert((await card.locator('.players-count').innerText()).trim() !== count0, 'the seat count changed at once');
+    assert((await card.locator('.dots .ball').count()) !== count0, 'the seat count changed at once');
     assert((await card.locator('.dots').getAttribute('aria-label')) !== dots0, 'the dots changed at once');
     assert((await card.locator('.names-line').allInnerTexts()).join(' ').includes('Alex'), 'Alex shows in the names at once');
     assert((await card.locator('.r86-inout:disabled').count()) === 0, 'nothing disabled while it saves');
@@ -699,7 +700,7 @@ async function main() {
     await sleep(450);
     await inout.click();
     assert((await seat()) === 'out', 'shows the last tap at once');
-    assert((await card.locator('.players-count').innerText()).trim() === count0, 'count is back to without Alex at once');
+    assert((await card.locator('.dots .ball').count()) === count0, 'count is back to without Alex at once');
     await page.waitForTimeout(6000);
     assert(!(await dash()).sessions.find((x) => x.id === C.id).roster.some((r) => r.name === 'Alex' && r.status === 'confirmed'), 'the server ended with the last tap (Out)');
     assert((await seat()) === 'out', 'still Out after the answers');
@@ -714,7 +715,7 @@ async function main() {
     assert((await seat()) === 'in', 'moves first');
     await page.waitForTimeout(2200);
     assert((await seat()) === 'out', 'snapped back');
-    assert((await card.locator('.players-count').innerText()).trim() === count0, 'the count snapped back');
+    assert((await card.locator('.dots .ball').count()) === count0, 'the count snapped back');
     assert(!(await card.locator('.names-line').allInnerTexts()).join(' ').includes('Alex'), 'the name snapped back');
     assert((await page.getByText(/It went back/).count()) >= 1, 'says it did not save');
     assert(!(await dash()).sessions.find((x) => x.id === C.id).roster.some((r) => r.name === 'Alex' && r.status === 'confirmed'), 'nothing was saved');
@@ -728,13 +729,13 @@ async function main() {
     assert(chips.join('|') === 'Activity|Sessions', `order ${chips}`);
     assert((await page.locator('.history-head .segmented button[aria-pressed="true"]').innerText()) === 'Activity', 'Activity is selected');
     assert((await page.locator('.activity-list').count()) === 1, 'the activity list is showing');
-    await page.locator('.history-head .segmented button', { hasText: 'Sessions' }).click();
+    await page.locator('.history-head .segmented button', { hasText: 'Games' }).click();
     assert((await page.locator('.activity-list').count()) === 0, 'Sessions opens when tapped');
     await ctx.close();
     const off = await openAdmin({ r2: false });
     await tab(off.page, 'History');
     assert((await off.page.locator('.history-head .segmented button').allInnerTexts()).join('|') === 'Sessions|Activity', 'off: old order');
-    assert((await off.page.locator('.history-head .segmented button[aria-pressed="true"]').innerText()) === 'Sessions', 'off: Sessions first');
+    assert((await off.page.locator('.history-head .segmented button[aria-pressed="true"]').innerText()) === 'Games', 'off: Games first (Zip 113: the site\u2019s word)');
     await off.ctx.close();
   });
 
@@ -806,9 +807,9 @@ async function main() {
       await page.waitForTimeout(350);
       assert((await page.locator('.hv2-open').count()) === n0 && (await page.locator(`article#session-${id}`).count()) === 1, 'the card expanded again');
       // Tapping words on the card (the names) and an empty footer corner folds it too.
-      await page.locator(`article#session-${id} .players-count`).first().click();
+      await page.locator(`article#session-${id} .names-line`).first().click();
       await page.waitForTimeout(350);
-      assert((await page.locator(`article#session-${id}`).count()) === 0, 'tapping the "3 in" words folds it');
+      assert((await page.locator(`article#session-${id}`).count()) === 0, 'tapping the names folds it');
       await page.locator(`div#session-${id}`).click();
       await page.waitForTimeout(350);
       // Zip 86: the footer is .r86-foot and its paid pill stretches to the next button, so the empty space is the gap after the paid pill.

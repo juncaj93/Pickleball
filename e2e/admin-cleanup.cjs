@@ -389,7 +389,8 @@ async function main() {
       const r = (e) => e.getBoundingClientRect();
       return [...document.querySelectorAll(cardsSel)].map((c) => {
         const cb = r(c);
-        const count = c.querySelector('.players-count');
+        // Zip 113: no count text; the count row is the row of balls (with In | Out at its right).
+        const count = c.querySelector('.players-count, .cl-players .players-top');
         const names = c.querySelector('.names-line, .waitlist-line');
         const wait = c.querySelector('.waitlist-line');
         const pill = c.querySelector('.paid-pill > span');
@@ -619,9 +620,9 @@ async function main() {
       if (r.id === rows[0].id && r.bottomPad > 60) continue; // the short-on-players panel adds its own space below
       assert(Math.abs(r.topPad - 10) <= 0.6, `${w}: top padding ${r.topPad}px, want 10`);
       if (r.bottomPad <= 60) assert(Math.abs(r.bottomPad - 10) <= 0.6, `${w}: bottom padding ${r.bottomPad}px, want 10`);
-      // Since the Zip 86 cards the count row is 10 px taller (44 px buttons), so the count's words sit 12.2 px above the names on every card
-      // (it was 7.2). Names to pill stays 7.2.
-      if (r.countToNames !== null) assert(Math.abs(r.countToNames - 12.2) <= 0.6, `${w}: count row to names ${r.countToNames}px, want 12.2`);
+      // Zip 113: the ball row (not the old count words) sits right above the names: the same gap on every card (checked below), never
+      // overlapping. Names to pill stays 7.2.
+      if (r.countToNames !== null) assert(r.countToNames >= 0 && r.countToNames <= 14, `${w}: ball row to names ${r.countToNames}px`);
       if (r.namesToPill !== null) assert(Math.abs(r.namesToPill - 7.2) <= 0.6, `${w}: names to pill ${r.namesToPill}px, want 7.2`);
     }
     // The same gaps on every kind of card.
@@ -631,7 +632,7 @@ async function main() {
     }
   };
   for (const [width, scheme] of [[360, 'light'], [393, 'light'], [393, 'dark'], [430, 'light']]) {
-    await check(`${width}px (${scheme}): the count row, names and paid pill sit the same distances apart on every kind of card (12.2px, 7.2px), with 10px above and below`, async () => {
+    await check(`${width}px (${scheme}): the ball row, names and paid pill sit the same distances apart on every kind of card (names to pill 7.2px), with 10px above and below`, async () => {
       const { ctx, page } = await openAdmin(width, scheme);
       const rows = await SPACING(page, CARDS);
       const kinds = new Set(rows.map((r) => `${r.switch}/${r.nameLines}/${r.pill}`));
