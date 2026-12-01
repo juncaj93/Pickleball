@@ -141,8 +141,13 @@ describe('no cap, no waitlist (for good)', () => {
     const view = (await phones.Alex.call('GET', '/api/group')).data.sessions.find((x: any) => x.id === s.id);
     expect(view.confirmed).toHaveLength(12);
     expect(view).toMatchObject({ countText: '12 in', atLimit: true });
-    expect(view).not.toHaveProperty('waitlist');
-    expect(view).not.toHaveProperty('joinAs');
+    // The old page's fields, always the same harmless values (a phone with the app open across the deploy reads them; fresh review).
+    expect(view).toMatchObject({ waitlist: [], full: false, joinAs: 'in' });
+    const mineView = (await phones.Alex.call('GET', '/api/group')).data.sessions.find((x: any) => x.id === s.id).mine;
+    expect(mineView).toMatchObject({ waitlistPosition: null, promotion: null });
+    const adminView = (await dashboard(ctx)).sessions.find((x: any) => x.id === s.id);
+    expect(adminView.waitlistCount).toBe(0);
+    expect(adminView.roster[0]).toMatchObject({ waitlistPosition: null, promotionReason: null, promotionNotifiedAt: null });
     const thirteenth = await phones[ALL[12]].call('POST', `/api/sessions/${s.id}/join`, {});
     expect(thirteenth.status).toBe(409);
     expect(thirteenth.data).toMatchObject({ error: 'game_limit' });

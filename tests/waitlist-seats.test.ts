@@ -90,7 +90,7 @@ describe('sign-up on a game stored on the old court Waitlist (reads as Not booke
     for (const n of ['Brandon' in ctx.byName ? 'Brandon' : 'Blair', 'Casey', 'Devon']) expect(await join(ctx, g.id, n)).toEqual({ result: 'confirmed' });
     const shown = courtDisplay(await view(ctx, 'Emery')).sessions.find((s: any) => s.id === g.id)!;
     expect(shown).toMatchObject({ countText: '3 of 4 in' });
-    expect(shown).not.toHaveProperty('waitlist');
+    expect(shown.waitlist ?? []).toEqual([]); // Zip 113: [] only for a page open across the deploy
     expect(shown.confirmed).toHaveLength(3);
     expect(JSON.stringify(shown)).not.toMatch(/standby/i);
     expect((await dash(ctx)).sessions.find((s: any) => s.id === g.id)).toMatchObject({ confirmedCount: 3, bookingStatus: 'needs_booking', courtState: null });

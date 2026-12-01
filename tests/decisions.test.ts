@@ -149,12 +149,12 @@ describe('the 5th and 6th simply join, and a drop from 6 moves nobody', () => {
     const emery = await playerPhone(ctx, 'Emery');
     const view = async () => (await emery.call('GET', '/api/group')).data.sessions.find((x: { id: string }) => x.id === s.id);
     let v = await view();
-    expect(v.mine).not.toHaveProperty('promotion');
+    expect(v.mine.promotion ?? null).toBeNull();
     expect(v.mine.shareCents).toBe(1400);
     expect(v.countText).toBe('6 in');
     await (await playerPhone(ctx, 'Frankie')).call('POST', `/api/sessions/${s.id}/withdraw`, {});
     v = await view();
-    expect(v.mine).not.toHaveProperty('promotion');
+    expect(v.mine.promotion ?? null).toBeNull();
     expect(v.countText).toBe('5 in');
     expect(v.confirmed).toHaveLength(5);
     const d = (await ctx.organizer.call('GET', '/api/admin/dashboard')).data;

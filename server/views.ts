@@ -107,6 +107,9 @@ export function playerSessionView(
     ? {
         status: mine.status,
         attendanceConfirmed: !!mine.attendance_confirmed_at,
+        // Zip 113: the old page's fields (see LEGACY_SESSION_FIELDS).
+        waitlistPosition: null,
+        promotion: null,
         shareCents: prices.get(mine.player_id)?.cents ?? null,
         paymentStatus: mine.payment_status,
         selfPaid: !!mine.self_paid_at,
@@ -180,6 +183,9 @@ export function playerSessionView(
     ]),
     openSpots: canceled || started ? 0 : openSpots(heads, MAX_PLAYERS_LIMIT),
     countText: countText(heads, Number.POSITIVE_INFINITY),
+    // Zip 113 (fresh review): a phone with the app open across the deploy still runs the old page, which reads these three without a guard
+    // (an unbooked game would crash on waitlist.slice). Always the same harmless values; remove a release or two after Zip 113 is live.
+    ...LEGACY_SESSION_FIELDS,
     // Zip 76 (the 🎾75 audit): a game at the database's limit (12) shows "Full" instead of an I'm in that always fails.
     ...(heads >= MAX_PLAYERS_LIMIT && !canceled && !started ? { atLimit: true } : {}),
     holiday: holidayFor(session.starts_at, tz),
@@ -220,6 +226,12 @@ export function adminPlayerView(p: PlayerRow): AdminPlayer {
     played: 0,
   };
 }
+
+/**
+ * Zip 113 (fresh review): fields of the old waitlist that a page still open across the deploy reads without a guard. They never change
+ * (nobody waits, nothing is full, I'm in is always "in"). Remove a release or two after Zip 113 is live.
+ */
+export const LEGACY_SESSION_FIELDS = { waitlist: [] as [], full: false as const, joinAs: 'in' as const };
 
 /** Regulars first, then everyone else (no waitlist since Zip 113). */
 export function eligibleSubstitutes(roster: RosterRow[], players: PlayerRow[]): EligibleSubstitute[] {
@@ -312,6 +324,10 @@ export function adminSessionView(
             : { kind: fee, paid: r.payment_status === 'paid' && !r.refunded_at, oweCents: owes }
           : null,
         isOrganizer: me,
+        // Zip 113: an old organizer page open across the deploy reads these (see LEGACY_SESSION_FIELDS).
+        waitlistPosition: null,
+        promotionReason: null,
+        promotionNotifiedAt: null,
         ...(() => {
           const gv = guestViewOf(r);
           if (!gv) return {};
@@ -413,7 +429,7 @@ export function adminSessionView(
     state,
     roster: entries,
     confirmedCount: headCount(confirmed),
-
+    waitlistCount: 0, // Zip 113: an old organizer page reads it (see LEGACY_SESSION_FIELDS)
     paidCount,
     payableCount: payable,
     court: hasCourt

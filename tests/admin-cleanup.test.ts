@@ -170,7 +170,7 @@ describe('an old Waitlist row reads as Not booked, for everyone', () => {
     await join(ctx, 'Blair', s.id);
     const g = courtDisplay((await alex.call('GET', '/api/group')).data);
     const p = g.sessions.find((v: any) => v.id === s.id)!;
-    expect(p).not.toHaveProperty('waitlist');
+    expect(p.waitlist ?? []).toEqual([]); // Zip 113: [] only for a page open across the deploy
     expect(p.confirmed.map((c: any) => c.name)).toEqual(['Blair']);
     expect(JSON.stringify(p)).not.toMatch(/standby/i);
   });

@@ -198,7 +198,7 @@ describe('player schedule data', () => {
     for (const n of ['Alex', 'Blair', 'Casey', 'Devon', 'Emery']) await join(ctx, n, s.id);
     const row = (await asPlayer(ctx, 'Frankie')).sessions.find((v: any) => v.id === s.id);
     expect(row.confirmed.map((c: any) => c.name)).toEqual(['Alex', 'Blair', 'Casey', 'Devon', 'Emery']);
-    expect(row).not.toHaveProperty('waitlist');
+    expect(row.waitlist ?? []).toEqual([]); // Zip 113: [] only for a page open across the deploy
     expect(JSON.stringify(row)).not.toContain('Frankie');
   });
 

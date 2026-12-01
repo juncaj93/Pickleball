@@ -428,7 +428,7 @@ describe('no waitlist (Zip 113)', () => {
     const sv = g.sessions.find((x: any) => x.id === s.id);
     expect(sv.countText).toBe('5 in');
     expect(sv.mine).toMatchObject({ status: 'confirmed', oweCents: 1400, shareCents: 1400 });
-    expect(sv).not.toHaveProperty('joinAs');
+    expect(sv.joinAs ?? 'in').toBe('in');
     const three = (await (await playerPhone(ctx, 'Frankie')).call('GET', '/api/group')).data.sessions.find((x: any) => x.id === s.id);
     expect(three.confirmed).toHaveLength(5);
   });

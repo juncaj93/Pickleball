@@ -39,6 +39,10 @@ export interface PlayerSessionView {
   countText: string;
   /** Zip 76: the game holds the most it can (12, the database's limit): the card says "Full", no I'm in. */
   atLimit?: boolean;
+  /** @deprecated Zip 113: always [], false and 'in', only for a page still open across the deploy (server/views.ts LEGACY_SESSION_FIELDS). */
+  waitlist?: [];
+  full?: false;
+  joinAs?: 'in';
   /** US holiday on this date, e.g. "Thanksgiving". */
   holiday: string | null;
   courtState: 'opened' | 'not_opened' | null;
@@ -60,6 +64,9 @@ export interface PlayerSessionView {
   mine: null | {
     status: RosterStatus;
     attendanceConfirmed: boolean;
+    /** @deprecated Zip 113: always null (an old page reads them). */
+    waitlistPosition?: null;
+    promotion?: null;
     /** Their price for this session ($14 until finalized, then the final price; null when nothing is owed). */
     shareCents: number | null;
     paymentStatus: PaymentStatus;
@@ -341,6 +348,10 @@ export interface AdminRosterEntry {
    * "incl. $3 extension", and its Mark paid takes both (sent as extCents). Not there: no extra time on this seat.
    */
   extCents?: number;
+  /** @deprecated Zip 113: always null (an old organizer page reads them). */
+  waitlistPosition?: null;
+  promotionReason?: null;
+  promotionNotifiedAt?: null;
   promotedAt: string | null;
   refundedAt: string | null;
   /** Dropped out after the day-before check-in opened. */
@@ -435,6 +446,8 @@ export interface AdminSessionView {
   state: SessionState;
   roster: AdminRosterEntry[];
   confirmedCount: number;
+  /** @deprecated Zip 113: always 0 (an old organizer page reads it). */
+  waitlistCount?: 0;
   /** Other players only; the organizer is never counted. */
   paidCount: number;
   payableCount: number;

@@ -278,7 +278,7 @@ describe('1. Sign up', () => {
     expect(await mine(w, 'Kai', g.id)).toMatchObject({ status: 'confirmed', oweCents: PRICE });
     const s = sOf(await view(w, 'Lane'), g.id);
     expect(s.countText).toBe('12 in');
-    expect(s).not.toHaveProperty('waitlist');
+    expect(s.waitlist ?? []).toEqual([]); // Zip 113: [] only for a page open across the deploy
     await books(w);
   });
 
@@ -289,7 +289,7 @@ describe('1. Sign up', () => {
       if (court === 'waitlist') expect((await setCourt(w, g.id, 'waitlist')).status).toBe(200);
       for (const n of ['Blair', 'Casey', 'Devon', 'Emery', 'Frankie', 'Gale']) expect((await join(w, g.id, n)).result).toBe('confirmed');
       const raw = await view(w, 'Blair');
-      expect(sOf(raw, g.id)).not.toHaveProperty('waitlist');
+      expect(sOf(raw, g.id).waitlist ?? []).toEqual([]); // Zip 113: [] only for a page open across the deploy
       expect(courtStatus(sOf(raw, g.id)).playerText).toBe('Court not booked');
       const disp = sOf(courtDisplay(raw), g.id);
       expect(disp.mine).toMatchObject({ status: 'confirmed', oweCents: 0 });
