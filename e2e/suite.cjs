@@ -29,7 +29,7 @@ module.exports = {
   'auto-credit',
   'money-visible',
   'admin-cleanup',
-  'good-news',
+  // good-news retired in Zip 113 (no waitlist, so no "a spot opened" notice); run by hand only for history.
   'audit-player-flows',
   'audit-player-look',
   'admin-audit',

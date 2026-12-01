@@ -6,7 +6,7 @@
  *   - fits at 320 px and 390 px, light and dark
  * Fake group, fake clock: Fri Oct 30, 9:00 AM Eastern. Max players 4.
  *
- *   node e2e/good-news.cjs      (also run by npm run test:e2e)
+ *   node e2e/good-news.cjs      (retired from the full run in Zip 113: no waitlist, so no "a spot opened" notice)
  */
 const { spawn } = require('node:child_process');
 const { rmSync, mkdirSync } = require('node:fs');

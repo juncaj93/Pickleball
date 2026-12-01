@@ -138,7 +138,7 @@ async function main() {
     assert((await page.locator('.money-v2').count()) === 0 && (await page.getByText('Monthly money').count()) === 1, 'old Money tab');
     await tab(page, 'History');
     assert((await page.locator('.history-v2').count()) === 0, 'old History');
-    assert((await page.locator('.history-head .segmented button[aria-pressed="true"]').innerText()) === 'Sessions', 'old History opens on Sessions');
+    assert((await page.locator('.history-head .segmented button[aria-pressed="true"]').innerText()) === 'Games', 'old History opens on Games (Zip 113)');
     await ctx.close();
   });
 
@@ -412,7 +412,7 @@ async function main() {
       const money = (c) => `$${(c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0 })}`;
       const cells = await page.locator('.mv2-cell dd').allInnerTexts();
       assert(cells[0].trim() === money(m.collectedCents) && cells[3].trim() === money(m.heldCents) && cells[4].trim() === money(m.membershipCents), `numbers ${cells} vs ${m.collectedCents}/${m.heldCents}/${m.membershipCents}`);
-      assert((await page.getByText(/Sessions in /).count()) === 1, 'Sessions row');
+      assert((await page.getByText(/Games in /).count()) === 1, 'Games row');
       // Everything (down to the Sessions row) sits above the tab bar with no scrolling.
       const sc = await page.evaluate(() => ({ bottom: document.querySelector('.money-sess').getBoundingClientRect().bottom, bar: document.querySelector('.tabbar').getBoundingClientRect().top, y: window.scrollY }));
       assert(sc.y === 0 && sc.bottom <= sc.bar, `fits one screen at ${w}x${h}: content ends ${Math.round(sc.bottom)}, tab bar starts ${Math.round(sc.bar)}`);

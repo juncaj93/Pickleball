@@ -5,7 +5,7 @@
  *
  * Loads the fake preview world as if it were Fri Nov 6, 2026, 10:00 AM Eastern into a local file (Card cleanup is on from the seed, and the
  * seed has games with 1, 3, 4, 5, 8, 11 and 12 in), starts its own dev server on it with the server clock pinned, and drives a phone-sized
- * browser: light and dark, 390, 360 and 320 px. Then the Settings row off (the old cards come back) and the private link ?cardcleanup=on.
+ * browser: light and dark, 390, 360 and 320 px. Zip 113: on for good (no Settings row, no link, no Max players row).
  * Nothing here touches Cloudflare or the live site. Screenshots: e2e/screenshots/zip10-*.png (ignored by git).
  */
 const { spawn, spawnSync } = require('node:child_process');
@@ -21,7 +21,7 @@ const NOW_MS = Date.parse(NOW_ISO);
 const SHOTS = process.env.E2E_SHOTS || path.join(__dirname, 'screenshots');
 const PIN = /PIN `(\d{6})`/.exec(readFileSync(path.join(ROOT, 'docs/PREVIEW_FAKE_DB.md'), 'utf8'))[1];
 // The refusal's words after the number (the message is built by dbLimitMessage now, with " Ask <organizer>." after it when a name is saved).
-const LIMIT = /dbLimitMessage = .*?`\$\{NO_CAP_MAX\} (.*?)\$\{/.exec(readFileSync(path.join(ROOT, 'shared/zip10.ts'), 'utf8'))[1];
+const LIMIT = /dbLimitMessage = .*?`\$\{MAX_PLAYERS_LIMIT\} (.*?)\$\{/.exec(readFileSync(path.join(ROOT, 'shared/zip10.ts'), 'utf8'))[1];
 
 let passed = 0;
 let failed = 0;
@@ -71,10 +71,6 @@ async function main() {
   const real = (await browser.newContext()).request;
   if (!(await post(real, '/api/admin/login', { pin: PIN })).ok()) throw new Error('login failed');
   const dash = async () => (await real.get(`${BASE}/api/admin/dashboard`)).json();
-  const setSwitch = async (on) => {
-    const r = await real.put(BASE + '/api/admin/card-cleanup-switch', { data: { on }, headers: { Origin: BASE } });
-    if (!r.ok()) throw new Error(`switch: ${r.status()}`);
-  };
   const d0 = await dash();
   const nameId = (name) => d0.players.find((p) => p.name === name).id;
   const open = d0.sessions.filter((s) => !s.state.flags.canceled && Date.parse(s.startsAt) > NOW_MS);
@@ -171,7 +167,8 @@ async function main() {
     for (const width of [390, 360, 320]) {
       await check(`ON ${scheme} ${width}: no count text, balls on one row and inside the card, people icon + names, no waitlist words`, async () => {
         const { ctx, page, errors } = await openPlayer('Jordan', { width, scheme });
-        assert((await page.evaluate(() => document.documentElement.getAttribute('data-card-cleanup'))) === 'on', 'html attribute');
+        // Zip 113: no html attribute any more (the look is the only look).
+        assert((await page.evaluate(() => document.documentElement.hasAttribute('data-card-cleanup'))) === false, 'html attribute left over');
         const cards = await measure(page);
         assert(cards.length > 10, `cards: ${cards.length}`);
         for (const c of cards) {
@@ -394,40 +391,23 @@ async function main() {
     assert(errors.length === 0, errors.join(' | '));
     await ctx.close();
   });
-  await check('ON: Settings > Feature switches has the "Card cleanup" row, on', async () => {
+  // Zip 113: Card cleanup is on for good: no Settings row, no Max players row, no ?cardcleanup link (it changes nothing).
+  await check('Settings has no Card cleanup row and no Max players row', async () => {
     const { ctx, page, errors } = await openAdmin();
     await page.locator('.tabbar button', { hasText: 'Settings' }).click();
     await page.waitForTimeout(400);
     for (const s of await page.locator('details > summary').all()) await s.click().catch(() => {});
-    const row = page.locator('[data-row="cardCleanupAll"]');
-    assert((await row.count()) === 1, 'row');
-    assert(/Card cleanup/.test(await row.innerText()), 'name');
-    assert(await row.locator('input[data-card-cleanup-all]').isChecked(), 'on');
+    assert((await page.locator('[data-row="cardCleanupAll"]').count()) === 0, 'Card cleanup row');
+    assert(!/Max players|Card cleanup/.test(await page.evaluate(() => document.body.innerText)), 'Max players or Card cleanup words');
     assert(errors.length === 0, errors.join(' | '));
     await ctx.close();
   });
-
-  // ------------------------------------------------------------ OFF, then the private link
-  await setSwitch(false);
-  await check('OFF: the old cards (count text, flat Later rows), no html attribute', async () => {
-    const { ctx, page, errors } = await openPlayer('Jordan');
-    assert((await page.evaluate(() => document.documentElement.hasAttribute('data-card-cleanup'))) === false, 'no attribute');
-    assert((await page.locator('.in-count').count()) > 5, 'count text back');
-    assert((await page.locator('.cl-later, .cl-balls, .people-icon').count()) === 0, 'none of the new pieces');
-    assert((await page.locator('article.tier-later').count()) > 3, 'flat Later rows');
-    await shot(page, 'off-player');
-    assert(errors.length === 0, errors.join(' | '));
-    await ctx.close();
-  });
-  await check('OFF + ?cardcleanup=on on one phone: that phone gets the new cards; another phone keeps the old ones', async () => {
-    const a = await openPlayer('Jordan', { query: '?cardcleanup=on' });
-    assert((await a.page.evaluate(() => document.documentElement.getAttribute('data-card-cleanup'))) === 'on', 'on for this phone');
-    assert((await a.page.locator('.in-count').count()) === 0, 'no count text');
-    const b = await openPlayer('Avery');
-    assert((await b.page.locator('.in-count').count()) > 5, 'other phone unchanged');
-    assert(a.errors.length === 0 && b.errors.length === 0, [...a.errors, ...b.errors].join(' | '));
+  await check('?cardcleanup=off on a phone changes nothing: the same cards', async () => {
+    const a = await openPlayer('Jordan', { query: '?cardcleanup=off' });
+    assert((await a.page.locator('.in-count').count()) === 0, 'count text came back');
+    assert((await a.page.locator('.cl-balls').count()) > 3, 'no Card cleanup balls');
+    assert(a.errors.length === 0, a.errors.join(' | '));
     await a.ctx.close();
-    await b.ctx.close();
   });
 
   await browser.close();
