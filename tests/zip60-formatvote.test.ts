@@ -193,10 +193,10 @@ describe('Pick date decides the format', () => {
       const t = await card(ctx, name);
       expect(t.format).toBe('americano');
       expect(t.formatTbd).toBeUndefined();
-      expect(t.formatAlert).toMatchObject({ title: 'The Cold Open is scheduled for Thu Nov 12.', sub: 'Most players voted Americano.' });
+      expect(t.formatAlert).toMatchObject({ title: 'The Cold Open is scheduled for Thu Nov 12.', sub: 'Most players voted Americano. Style is set at Pay by.' });
     }
     // A player who never signed up sees it too (every player who can see the tournament).
-    expect((await card(ctx, 'Frankie')).formatAlert.sub).toBe('Most players voted Americano.');
+    expect((await card(ctx, 'Frankie')).formatAlert.sub).toBe('Most players voted Americano. Style is set at Pay by.');
     // No counts anywhere in a player's answer.
     expect(JSON.stringify(await card(ctx, 'Blair'))).not.toMatch(/votes|locked":\d/);
   });
@@ -244,7 +244,7 @@ describe('Pick date decides the format', () => {
     await signUp(ctx, tid, 'Blair', 'americano');
     await pick(ctx, tid);
     const before = (await card(ctx, 'Blair')).formatAlert;
-    expect(before.sub).toBe('Most players voted Americano.');
+    expect(before.sub).toBe('Most players voted Americano. Style is set at Pay by.');
     // Zip 64 (Alex): the style can change until the tournament starts, tickets or not: a hand change is the organizer's (admin).
     const edit = await ctx.organizer.call('PUT', `/api/admin/tournament/${tid}`, { ...BASE, format: 'doubles' });
     expect(edit.status, edit.text).toBe(200);
@@ -261,7 +261,7 @@ describe('Pick date decides the format', () => {
     expect((await alex.call('POST', '/api/tournament/signup', { tournamentId: tid, level: 320, dates: [DATE], formatVote: 'americano' })).status).toBe(200);
     await pick(ctx, tid);
     const first = (await alex.call('GET', '/api/group')).data.tournament.formatAlert;
-    expect(first.sub).toBe('Most players voted Americano.');
+    expect(first.sub).toBe('Most players voted Americano. Style is set at Pay by.');
     expect((await ctx.organizer.call('PUT', `/api/admin/tournament/${tid}`, { ...BASE, visibility: 'me', format: 'doubles' })).status).toBe(200);
     expect(row(ctx, tid)).toMatchObject({ format: 'doubles', format_source: 'admin' });
     const second = (await alex.call('GET', '/api/group')).data.tournament.formatAlert;
@@ -306,7 +306,7 @@ describe('Pick date decides the format', () => {
     expect(row(ctx, tid)).toMatchObject({ format: 'americano', format_source: 'vote', final_date: OTHER });
     const k2 = (await alex.call('GET', '/api/group')).data.tournament.formatAlert;
     expect(k2.key).not.toBe(k1);
-    expect(k2.sub).toBe('Most players voted Americano.');
+    expect(k2.sub).toBe('Most players voted Americano. Style is set at Pay by.');
   });
 });
 
@@ -357,7 +357,7 @@ describe('Edit rules and the preview test stages', () => {
     expect(vic).toMatchObject({ formatTbd: true, me: null });
     t = await run('vote_majority');
     expect(t).toMatchObject({ status: 'tickets', format: 'americano', formatSource: 'vote', votes: { locked: 1, americano: 3, either: 1 } });
-    expect((await card(ctx, 'Vic')).formatAlert.sub).toBe('Most players voted Americano.');
+    expect((await card(ctx, 'Vic')).formatAlert.sub).toBe('Most players voted Americano. Style is set at Pay by.');
     t = await run('vote_tie');
     expect(t).toMatchObject({ status: 'tickets', format: 'doubles', formatSource: 'tie', votes: { locked: 1, americano: 1, either: 2 } });
     expect((await card(ctx, 'Vic')).formatAlert.sub).toBe('Tournament style TBD');
@@ -502,7 +502,7 @@ describe('pass 2: the Finalize screen (server half)', () => {
       await signUp(ctx, tid, 'Devon', 'locked');
       expect((await lock(ctx, tid, body)).status).toBe(200);
       expect(row(ctx, tid)).toMatchObject({ format: 'americano', format_source: 'vote' });
-      expect((await card(ctx, 'Blair')).formatAlert.sub).toBe('Most players voted Americano.');
+      expect((await card(ctx, 'Blair')).formatAlert.sub).toBe('Most players voted Americano. Style is set at Pay by.');
     }
   });
 
