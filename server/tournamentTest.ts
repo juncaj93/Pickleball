@@ -599,7 +599,8 @@ export async function tournamentTestStage(ctx: Ctx, body: Record<string, unknown
     // Zip 107: the 11th player of zip107_eleventh is put away again (the preview's world is its 10 names).
     ctx.db.prepare("UPDATE players SET is_active = 0 WHERE group_id = ? AND display_name = 'Indy'").bind(group.id),
     // Zip 115: the 8 teams stage's extra names from the usual set are put away again too.
-    ctx.db.prepare(`UPDATE players SET is_active = 0 WHERE group_id = ? AND display_name IN (${ZIP115_EXTRA.map((n) => `'${n}'`).join(', ')})`).bind(group.id),
+    // (Only the ones that stage added: their phone numbers (313) 555-0220 to -0225; a test world's own Kai or Lee stays as it is.)
+    ctx.db.prepare(`UPDATE players SET is_active = 0 WHERE group_id = ? AND display_name IN (${ZIP115_EXTRA.map((n) => `'${n}'`).join(', ')}) AND phone_number LIKE '%555-022%'`).bind(group.id),
   ]);
   if (stage === 'none') return { ok: true, stage };
   if (isZip115Stage(stage)) return zip115Stage(ctx, group, stage);

@@ -22,7 +22,7 @@ import { smsHref } from '../../../shared/messages';
 import { api, ApiError, isIOS, VIEW_ONLY_MESSAGE } from '../../lib';
 import { Pickleball, Sheet, useToast } from '../../ui';
 import type { AdminCtx } from '../Admin';
-import './pairs.css';
+import './partner-pairs.css';
 
 function errText(err: unknown): string {
   if (err instanceof ApiError) return err.status === 403 && /view only/i.test(err.message) ? VIEW_ONLY_MESSAGE : err.message;
