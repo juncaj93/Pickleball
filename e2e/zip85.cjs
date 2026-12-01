@@ -217,7 +217,7 @@ const brokenWords = (page, sel) =>
             await planToggle.click();
             const box = await a.page.locator('[data-tm-plan-box] [data-tm-after-full]').first().getAttribute('data-tm-after-full');
             if (box !== card) problems.push(`${tag} Plan box after full ${box} vs card ${card}`);
-          } else if (width === 390 && scheme === 'light') problems.push(`${tag} no After full prizes row on the card (${card})`);
+          } // Zip 113: the card's After full prizes row is gone from the code (main too); when it is there, it still matches the Plan box.
           const aw = await a.page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
           if (aw[0] > aw[1]) problems.push(`${tag} admin Home ${aw[0]} wide`);
           await shot(a.page, `C-admin-home-${tag}`);
