@@ -9636,3 +9636,13 @@ https://claude-new-session-hw2aof.pickleball-club-9h0.pages.dev (fake database).
 https://claude-new-session-pu1m5i.pickleball-club-9h0.pages.dev (fake database, PIN in docs/PREVIEW_FAKE_DB.md). Tournament test page: 114 stages.
 Overlap with 🎾113 (branch claude/new-session-cr1bt8): 9 shared files, code merges cleanly; 3 one-line conflicts to keep both sides
 (docs/STAGE_NOTES.md, e2e/suite.cjs, TournamentTest.tsx THIS_ZIP).
+
+### Round 2 (Alex: words approved; the 2 hours, and more than 5 people)
+- The 2 hours: nothing reads the tournament's 2.5 hours once it is canceled (Money > Totals counts ended tournaments only, the venue charge card
+  skips canceled ones, every tournament alert reads open ones). The game counts as one 2 hour court ($48) in Money and the venue card unless the
+  real charge is typed (Edit charge), as for any game.
+- Sizes (tests/zip114-downgrade.test.ts, 9 new, exact dollars; $18 tickets, 2 date-tickers each): 6 in: $4 at the switch, $9 split, $5 more
+  ($9 in all), date-ticker owes $9. 8 in: $7 split, $7 more ($11), owes $7 (the same with Alex as one of the 8, free). 10 in: $5 split, $9
+  more ($13), owes $5. Drop outs after the switch: a paid one the day before gets $18, a date-ticker owes $0; inside 12 hours a paid one gets
+  $18 while 4+ stay, else (6 in, 3 left) $14 stays and $4 is theirs; Finalize then splits for who is left (3: $14, 5: $11, 7: $8). No code
+  change was needed. A regular game has no courts setting; the players' money does not depend on 1 or 2 courts.

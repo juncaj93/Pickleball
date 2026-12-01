@@ -481,3 +481,132 @@ describe('Downgrade to normal night (the API, the real database rules)', () => {
     books(ctx);
   });
 });
+
+// Alex (round 2): more than 5 in the downgraded game. 6, 8 and 10 people, each size with two who only ticked the date (no ticket) and the
+// rest paid $18 (half with credit, half by Venmo); 8 also with Alex himself in (free). For each: the $4 at the switch, Finalize's split, the
+// extra back; and drop outs after the switch (a paid one and a date-ticker the day before, a paid one inside the 12 hours), then Finalize
+// with who is left. Exact dollars. A regular game has no courts setting (1 or 2 courts is only what Alex books and pays the venue): the
+// players' money is the same either way.
+describe('Downgrade with 6, 8 and 10 people (exact dollars)', () => {
+  const MORE = ['Gale', 'Harper', 'Indy', 'Jules', 'Kit', 'Lee'];
+  /** floor(4 x $14 / N) in whole dollars, never above $14 (shared/pricing.ts finalPrice): 6 $9, 8 $7, 10 $5. */
+  const split = (n: number) => Math.min(1400, Math.floor((4 * 1400) / n / 100) * 100);
+  const owedOn = (ctx: Ctx, sessionId: string, name: string) =>
+    ctx.app.db.raw
+      .prepare(
+        'SELECT sp.status, sp.payment_status, s.final_price_cents AS price FROM session_players sp JOIN sessions s ON s.id = sp.session_id WHERE sp.session_id = ? AND sp.player_id = ?',
+      )
+      .get(sessionId, ctx.byName[name]) as { status: string; payment_status: string; price: number | null };
+
+  async function bigWorld(n: number, withAlex: boolean) {
+    const ctx = await world({ names: [], pay: false });
+    for (const [i, name] of MORE.entries()) {
+      const r = await ctx.organizer.call('POST', '/api/admin/players', { name, phone: `(313) 555-07${String(i).padStart(2, '0')}` });
+      expect(r.status, r.text).toBe(200);
+    }
+    const players = (await ctx.organizer.call('GET', '/api/admin/dashboard')).data.players as { id: string; name: string }[];
+    for (const p of players) ctx.byName[p.name] = p.id;
+    const pool = ['Blair', 'Casey', 'Devon', 'Emery', 'Frankie', ...MORE];
+    const people = withAlex ? ['Alex', ...pool.slice(0, n - 1)] : pool.slice(0, n);
+    for (const name of people) {
+      const r = await (await playerPhone(ctx, name)).call('POST', '/api/tournament/signup', { tournamentId: ctx.tid, level: 320, dates: [DATE] });
+      expect(r.status, r.text).toBe(200);
+    }
+    const others = people.filter((x) => x !== 'Alex');
+    const payers = others.slice(0, others.length - 2);
+    const tickers = others.slice(-2);
+    for (const [i, name] of payers.entries()) {
+      const phone = await playerPhone(ctx, name);
+      if (i % 2 === 0) {
+        await give(ctx, name, 1800);
+        expect((await phone.call('POST', '/api/tournament/lock', { tournamentId: ctx.tid, intent: 'lock', priceCents: 1800 })).status).toBe(200);
+      } else {
+        expect((await phone.call('POST', '/api/tournament/lock', { tournamentId: ctx.tid, intent: 'lock', priceCents: 1800 })).status).toBe(200);
+        expect((await phone.call('POST', '/api/tournament/paid', { tournamentId: ctx.tid, cents: 1800 })).status).toBe(200);
+        expect((await ctx.organizer.call('POST', `/api/admin/tournament/${ctx.tid}/ticket`, { playerId: ctx.byName[name], action: 'confirm' })).status).toBe(200);
+      }
+    }
+    books(ctx);
+    return { ctx, people, payers, tickers };
+  }
+
+  const sizes: [number, boolean][] = [
+    [6, false],
+    [8, false],
+    [8, true],
+    [10, false],
+  ];
+  for (const [n, withAlex] of sizes) {
+    it(`${n} in${withAlex ? ' (Alex one of them, free)' : ''}: $4 at the switch, $${split(n) / 100} each when all play, $${(1400 - split(n)) / 100} more back`, async () => {
+      const { ctx, people, payers, tickers } = await bigWorld(n, withAlex);
+      const { q, sessionId } = await downgrade(ctx);
+      expect(q.rows.length).toBe(n);
+      expect(q.rows.map((r: { name: string }) => r.name).sort()).toEqual([...people].sort());
+      // The switch: every paid $18 keeps $4 and the game is paid $14; the date-tickers owe $14; Alex free.
+      for (const name of payers) {
+        expect(pot(ctx, name), name).toBe(400);
+        expect(seat(ctx, sessionId, name)).toMatchObject({ status: 'confirmed', payment_status: 'paid', payment_amount_cents: 1400 });
+      }
+      for (const name of tickers) {
+        expect(pot(ctx, name), name).toBe(0);
+        expect(seat(ctx, sessionId, name)).toMatchObject({ status: 'confirmed', payment_status: 'unpaid' });
+        expect(q.rows.find((r: { name: string }) => r.name === name)).toMatchObject({ oweCents: 1400 });
+      }
+      if (withAlex) expect(q.rows.find((r: { name: string }) => r.name === 'Alex')).toMatchObject({ organizer: true, oweCents: 0, usedCents: 0 });
+      books(ctx);
+      // Everyone plays: Finalize's split for n (Alex counts as one of the n, as Finalize always counts him).
+      ctx.app.now = START_MS + 2 * HOUR + 60_000;
+      const f = await ctx.organizer.call('POST', `/api/admin/sessions/${sessionId}/finalize`, { everyone: true });
+      expect(f.status, f.text).toBe(200);
+      const price = split(n);
+      for (const name of payers) expect(pot(ctx, name), name).toBe(400 + 1400 - price); // $18 minus the split, in all
+      for (const name of tickers) expect(owedOn(ctx, sessionId, name)).toMatchObject({ payment_status: 'unpaid', price });
+      if (withAlex) expect(pot(ctx, 'Alex')).toBe(0);
+      books(ctx);
+    });
+
+    it(`${n} in${withAlex ? ' (with Alex)' : ''}: drop outs after the switch, then Finalize with ${n - 3}`, async () => {
+      const { ctx, payers, tickers } = await bigWorld(n, withAlex);
+      expect((await ctx.organizer.call('PUT', '/api/admin/late-fees', { on: true })).status).toBe(200);
+      const { sessionId } = await downgrade(ctx);
+      // The day before (outside the 12 hours): a paid player gets the whole $18; a date-ticker owes nothing any more.
+      ctx.app.now = START_MS - 24 * HOUR;
+      const paidOut = payers[0];
+      const tickerOut = tickers[0];
+      expect((await (await playerPhone(ctx, paidOut)).call('POST', `/api/sessions/${sessionId}/withdraw`, {})).status).toBe(200);
+      expect((await (await playerPhone(ctx, tickerOut)).call('POST', `/api/sessions/${sessionId}/withdraw`, {})).status).toBe(200);
+      expect(pot(ctx, paidOut)).toBe(1800);
+      expect(pot(ctx, tickerOut)).toBe(0);
+      expect(seat(ctx, sessionId, tickerOut)).toMatchObject({ status: 'withdrawn' });
+      books(ctx);
+      // 3 hours before (inside the 12 hours): with 4 or more left after it a paid drop still gets the whole $18 back; at 6 it leaves 3, so
+      // the regular late rule keeps the $14 on the game and only the $4 is theirs.
+      ctx.app.now = START_MS - 3 * HOUR;
+      const lateOut = payers[1];
+      const keeps = n - 3 < 4;
+      const r = await (await playerPhone(ctx, lateOut)).call('POST', `/api/sessions/${sessionId}/withdraw`, {});
+      expect(r.status).toBe(200);
+      if (keeps) expect(r.data.lateFee).toMatchObject({ cents: 1400, paid: true });
+      else expect(r.data.lateFee).toBeUndefined();
+      expect(pot(ctx, lateOut)).toBe(keeps ? 400 : 1800);
+      books(ctx);
+      // The rest play: the split for n - 3.
+      ctx.app.now = START_MS + 2 * HOUR + 60_000;
+      const f = await ctx.organizer.call('POST', `/api/admin/sessions/${sessionId}/finalize`, { everyone: true });
+      expect(f.status, f.text).toBe(200);
+      const price = split(n - 3);
+      for (const name of payers.slice(2)) expect(pot(ctx, name), name).toBe(400 + 1400 - price);
+      expect(owedOn(ctx, sessionId, tickers[1])).toMatchObject({ payment_status: 'unpaid', price });
+      // The ones who left keep exactly what they had (Finalize never touches a seat that dropped out).
+      expect(pot(ctx, paidOut)).toBe(1800);
+      expect(pot(ctx, lateOut)).toBe(keeps ? 400 : 1800);
+      expect(pot(ctx, tickerOut)).toBe(0);
+      books(ctx);
+    });
+  }
+
+  it('the split numbers: 6 $9, 8 $7, 10 $5; after 3 drop outs 3, 5, 7 left: $14, $11, $8', () => {
+    expect([6, 8, 10].map(split)).toEqual([900, 700, 500]);
+    expect([3, 5, 7].map(split)).toEqual([1400, 1100, 800]);
+  });
+});
