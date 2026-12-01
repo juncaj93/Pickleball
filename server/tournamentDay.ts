@@ -34,7 +34,10 @@ import {
   shortAlertOf,
 } from '../shared/tournament';
 import { firstAnswer, saidTeamScore, saidWon } from '../shared/partnerTaps';
-import { about, BREAK_MINUTES, clockLabel, doublesNoSit, doublesStructure, type GameTo, nightPlan, PLAYOFF_MINUTES, PLAYOFF_TO, ROUND_MINUTES, TIE_MINUTES, WARM_UP } from '../shared/tournamentPlan';
+import { about, BREAK_MINUTES, clockLabel, doublesNoSit, doublesStructure, type DoublesStructure, type GameTo, type NightPlan, nightPlan, PLAYOFF_MINUTES, PLAYOFF_TO, ROUND_MINUTES, TIE_MINUTES, WARM_UP } from '../shared/tournamentPlan';
+import { nextRepeatRound, partnerPlan, partnerSchedule, rematchNums } from '../shared/partnerSchedule';
+import { pairState, teamsFromPairs } from '../shared/partner';
+import { isPartner, partnerRowsOf } from './partner';
 import { BONUS_ROUNDS, type BonusKind, breakStarts, breakState, livePace, paceForCheck, pacing, type PaceResult, type PaceRound } from '../shared/smartPacing';
 import {
   draftNote,
@@ -295,6 +298,19 @@ export function courtNumbersOf(t: Pick<TournamentRow, 'court_numbers'>): number[
 }
 const courtsOf = (t: TournamentRow): number => (t.courts === 1 ? 1 : 2);
 
+/**
+ * Zip 115: the night's plan. Pick your partner's (shared/partnerSchedule.ts: the Locked doubles plan, then the spare time as semifinals, repeat
+ * rounds, a best of 3 Final) or Locked doubles' as before. Its `doubles.poolRounds` counts the repeat rounds, so they are planned rounds (never a
+ * bonus) for the pace, the Time check and the players' "Round N of M".
+ */
+function planOf(t: TournamentRow, teamCount: number, minutes: number = realTimes(t).minutes): NightPlan {
+  return isPartner(t) ? partnerPlan(teamCount * 2, courtsOf(t), minutes) : nightPlan(teamCount * 2, courtsOf(t), minutes, 'doubles');
+}
+/** Zip 115: the night's structure (pool rounds include Pick your partner's repeat rounds). */
+function shapeOf(t: TournamentRow, teamCount: number): DoublesStructure {
+  return isPartner(t) ? (planOf(t, teamCount).doubles ?? doublesStructure(teamCount, courtsOf(t))) : doublesStructure(teamCount, courtsOf(t));
+}
+
 /** "Court 9": the venue's number for court 1 or 2 of the night, or the plain 1 and 2 until they are set. */
 const courtNo = (t: TournamentRow, court: number): number => courtNumbersOf(t)?.[court - 1] ?? court;
 
@@ -406,7 +422,7 @@ function facts(t: TournamentRow, teams: TeamRow[], all: GameRow[], tz: string, n
   // walkover) is not part of the replay.
   // Zip 89 (Alex): BREAKS when nobody sits (4 teams on 2 courts): the round after every 2nd round waits 5 minutes from the moment the round
   // before it is fully scored (a round with a game on both courts); Skip break puts it on its courts at once (saved courts).
-  const noSit = doublesNoSit(doublesStructure(teams.length, courtsOf(t))) && !gone.size;
+  const noSit = doublesNoSit(shapeOf(t, teams.length)) && !gone.size;
   const plannedRounds = new Map<number, GameRow[]>();
   for (const g of planned) plannedRounds.set(g.round, [...(plannedRounds.get(g.round) ?? []), g]);
   const breaks = breakStarts(
@@ -434,7 +450,7 @@ function facts(t: TournamentRow, teams: TeamRow[], all: GameRow[], tz: string, n
         doneAt: finished ? (at ? Date.parse(at) : -1e15) : g.skipped && pin ? nowMs : null,
         ...(g.skipped && !at && !pin ? { gone: true } : {}),
         // Zip 92 (review): an extra round robin round's games exist from the tap that added them (never placed on a court before it).
-        ...(g.stage === 'tie' || (g.stage === 'pool' && g.round > doublesStructure(teams.length, courtsOf(t)).poolRounds)
+        ...(g.stage === 'tie' || (g.stage === 'pool' && g.round > shapeOf(t, teams.length).poolRounds)
           ? { from: Math.max(Date.parse(g.created_at), breaks.get(g.round) ?? -Infinity) }
           : breaks.has(g.round)
             ? { from: breaks.get(g.round)! }
@@ -456,7 +472,7 @@ function facts(t: TournamentRow, teams: TeamRow[], all: GameRow[], tz: string, n
   const liveNums = new Set(roll.onCourt.filter((x): x is number => x !== null));
   const blocks = tieBlocks(teams.length, games.map(asPlanned), results, out, records, gone);
   const real = realTimes(t);
-  const plan = nightPlan(teams.length * 2, courtsOf(t), real.minutes, 'doubles');
+  const plan = planOf(t, teams.length, real.minutes);
   // Zip 88: the planned start, or Start now's tap when earlier.
   const started = nowMs >= nightStartMs(t, tz);
   const over = nightOver(t, tz, nowMs);
@@ -500,11 +516,11 @@ function facts(t: TournamentRow, teams: TeamRow[], all: GameRow[], tz: string, n
   // Final. None once the Final is best of 3, or while a team is out of the night. With a bonus in the night, the Time check counts the rounds
   // still to play at the measured pace (shared/tournamentSchedule.ts).
   const series = finalSeries(games, results);
-  const shape = doublesStructure(teams.length, courtsOf(t));
+  const shape = shapeOf(t, teams.length);
   const semisIn = games.some((g) => g.stage === 'semi');
   // Zip 89: a bonus is what the night has beyond its plan (semifinals or a best of 3 the plan built in are not bonuses).
   const real0 = realTimes(t);
-  const planned0 = nightPlan(teams.length * 2, courtsOf(t), real0.minutes, 'doubles');
+  const planned0 = planOf(t, teams.length, real0.minutes);
   const semisBonus = shape.shape === 'rr' && semisIn && !planned0.builtIn.semis;
   const bo3Bonus = series.bestOf3 && !planned0.builtIn.bestOf3;
   // Zip 92 (🎾91 change 1): one more round robin round (a pool round after the planned ones) is a bonus too.
@@ -925,10 +941,14 @@ export function playerDayView(
   const roundNow = Math.min(f.check?.current ?? Infinity, ...f.games.filter((g) => !decided(g)).map((g) => g.round));
   // Zip 112 (Alex): a round robin night on 2 courts (4 or 5 teams; Pick your partner later too) says "Round 1" ... on every row, and a team's
   // round without a game (5 teams: one team sits each round) is a Break row. 1 court (one game a round) and pools keep "Game 1", "Game 2".
-  const shape = doublesStructure(rows.teams.length, courtsOf(t));
+  const shape = shapeOf(t, rows.teams.length);
   const poolRoundNums = [...new Set(f.games.filter((g) => g.stage === 'pool').map((g) => g.round))].sort((a, b) => a - b);
   const poolGamesIn = (r: number) => f.games.filter((g) => g.stage === 'pool' && g.round === r).length;
-  const roundRows = !pools && shape.shape === 'rr' && shape.courtsUsed === 2 && poolRoundNums.some((r) => poolGamesIn(r) >= 2);
+  // Zip 115 (the brief): Pick your partner on 2 courts uses this look on its pools nights too (Round N rows, Break rows, the playoff block).
+  const partner = isPartner(t);
+  const roundRows = (partner || !pools) && (shape.shape === 'rr' || (partner && shape.shape === 'pools')) && shape.courtsUsed === 2 && poolRoundNums.some((r) => poolGamesIn(r) >= 2);
+  // Zip 115: Pick your partner's repeat games say "Rematch" (a regular game against a team they already played tonight).
+  const rematch = partner ? rematchNums(f.games.map(asPlanned)) : new Set<number>();
   for (const g of f.games) {
     if (seat === null) break;
     const side = sideOf(g);
@@ -959,6 +979,7 @@ export function playerDayView(
       // Zip 71: an old disputed game (from before no confirming) is the organizer's to settle: no buttons on it.
       // Zip 88: Enter score as soon as the game is on a court (rolling courts).
       ...(!done && opp && f.started && !g.disputed_at && f.startedNums.has(g.num) ? { onNow: true as const } : {}),
+      ...(rematch.has(g.num) ? { rematch: true as const } : {}),
     };
     if (!done) firstOpen = false;
     games.push(entry);
@@ -1047,7 +1068,7 @@ export function playerDayView(
   let label: string;
   let done = poolDone;
   let total = Math.max(1, poolGames.length);
-  if (pools && Number.isFinite(roundNow) && roundNow <= poolRounds) {
+  if (pools && !roundRows && Number.isFinite(roundNow) && roundNow <= poolRounds) {
     label = `Group play · Round ${roundNow} of ${poolRounds}`;
     done = roundNow - 1;
     total = poolRounds;
@@ -1253,7 +1274,7 @@ async function readAll(ctx: Ctx, t: TournamentRow) {
 /** The style as the screens show it (an odd count, or 12 (Zip 92), after Pay by plays Americano). */
 function shownFormat(t: TournamentRow, tickets: readonly TicketWithName[], nowMs: number, tz: string): TournamentFormat {
   const f: TournamentFormat = t.format === 'americano' ? 'americano' : 'doubles';
-  if (styleDecided(t, nowMs) && !salesClosed(t, tz, nowMs) && playsAmericano(lockedInIds(tickets as TicketWithName[]).length)) return 'americano';
+  if (styleDecided(t, nowMs) && !salesClosed(t, tz, nowMs) && !isPartner(t) && playsAmericano(lockedInIds(tickets as TicketWithName[]).length)) return 'americano';
   return f;
 }
 
@@ -1296,7 +1317,12 @@ export function writeTeamsAndGames(
 }
 
 /** The games of a set of teams (seats 1..n): the schedule and the plan's game length for this night's courts and hours. */
-export function gamesFor(t: TournamentRow, teamCount: number): { games: PlannedGame[]; playTo: GameTo } {
+export function gamesFor(t: TournamentRow, teamCount: number, totals?: readonly number[]): { games: PlannedGame[]; playTo: GameTo } {
+  // Zip 115: Pick your partner: the same schedule with the repeat rounds between similar team totals (seat order totals).
+  if (isPartner(t)) {
+    const p = partnerPlan(teamCount * 2, courtsOf(t), realTimes(t).minutes);
+    return { games: partnerSchedule(teamCount, courtsOf(t), totals ?? new Array(teamCount).fill(0), p), playTo: p.gameTo };
+  }
   const plan = nightPlan(teamCount * 2, courtsOf(t), realTimes(t).minutes, 'doubles');
   // Zip 89 (Alex): the semifinals and the best of 3 Final the plan builds in (they fit at the table's pace).
   return { games: withBuiltIn(schedule(teamCount, courtsOf(t)), plan.builtIn), playTo: plan.gameTo };
@@ -1323,7 +1349,7 @@ function withPools<T extends { total: number }>(teams: T[]): (T & { pool: 'A' | 
 export async function teamsAction(ctx: Ctx, body: Record<string, unknown>) {
   const group = await organizerOn(ctx);
   const t = await openById(ctx, group);
-  const action = v.oneOf(body.action, 'action', ['draft', 'redo', 'swap', 'rename', 'publish', 'unpublish', 'fix', 'courts', 'count'] as const);
+  const action = v.oneOf(body.action, 'action', ['draft', 'redo', 'swap', 'rename', 'publish', 'unpublish', 'fix', 'courts', 'count', 'pairs'] as const);
   const all = await readAll(ctx, t);
   const tz = group.timezone;
   const view = adminDayView(t, shownFormat(t, all.tickets, ctx.nowMs, tz), all.signups, all.tickets, all, tz, ctx.nowMs);
@@ -1361,7 +1387,48 @@ export async function teamsAction(ctx: Ctx, body: Record<string, unknown>) {
     return { ok: true };
   }
 
+  // Zip 115: Pick your partner's LOCK TEAMS: the approved pairs become the teams (strongest total first, pools balanced by total), published with
+  // their games in one step (the repeat rounds between similar totals are part of them). No draw: players picked their partners.
+  if (action === 'pairs') {
+    if (!isPartner(t)) bad('not_partner', 'This tournament is not Pick your partner.');
+    if (view.phase === 'published') return { ok: true, changed: false };
+    if (!view.canDraft) bad('cannot_draft', view.why ?? 'Teams cannot be locked now.');
+    const state = pairState(partnerRowsOf(all.signups));
+    const ready = teamsFromPairs(state, new Set(lockedInIds(all.tickets)), nameOf);
+    if (!ready.ok) bad('pairs_not_ready', ready.why);
+    const pairs = ready.ok ? ready.pairs : [];
+    // Names: the pair's own, else one nobody has (any case).
+    const used = new Set(pairs.map((p) => (p.teamName ?? '').toLowerCase()).filter(Boolean));
+    const teams = pairs
+      .map((p, i) => {
+        const name = p.teamName ?? suggestTeamName([...used], () => 0);
+        used.add(name.toLowerCase());
+        return { id: newId(), name, player_a: p.a, player_b: p.b, total: (levelOf.get(p.a) ?? 300) + (levelOf.get(p.b) ?? 300), i };
+      })
+      .sort((x, y) => y.total - x.total || x.i - y.i);
+    const ordered = withPools(teams);
+    const { games, playTo } = gamesFor(t, ordered.length, ordered.map((x) => x.total));
+    const res = await ctx.db.batch([
+      ctx.db.prepare('UPDATE tournaments SET teams_at = ?, updated_at = ? WHERE id = ? AND teams_at IS NULL').bind(nowIso, nowIso, t.id),
+      ...writeTeamsAndGames(
+        ctx.db,
+        t,
+        ordered.map((x) => ({ id: x.id, name: x.name, a: x.player_a, b: x.player_b, pool: x.pool, changed: false, out: null })),
+        games,
+        playTo,
+        nowIso,
+        '(SELECT teams_at FROM tournaments WHERE id = ?) = ?',
+        [t.id, nowIso],
+      ),
+    ]);
+    if ((res[0].meta?.changes ?? 0) === 0) bad('tournament_changed', 'This just changed. Look again.');
+    await audit(ctx.db, group.id, null, 'tournament_teams_published', { tournament: t.name, teams: ordered.length, games: games.length, pairs: true }, nowIso);
+    return { ok: true };
+  }
+
   if (action === 'draft' || action === 'redo') {
+    // Zip 115: Pick your partner never draws teams (Lock teams uses the pairs players picked).
+    if (isPartner(t)) bad('not_draft', 'Pick your partner: lock the pairs as teams.');
     if (!view.canDraft) bad('cannot_draft', view.why ?? 'Teams are published. Use Edit teams first.');
     const players: DraftPlayer[] = lockedInIds(all.tickets).map((id) => ({ id, name: nameOf.get(id) ?? 'A player', level: levelOf.get(id) ?? 300 }));
     const current: Pair[] | undefined =
@@ -1421,7 +1488,7 @@ export async function teamsAction(ctx: Ctx, body: Record<string, unknown>) {
     const members = all.teams.flatMap((x) => [x.player_a, x.player_b]);
     if (members.some((id) => !id || !lockedSet.has(id)) || members.length !== lockedSet.size) bad('roster_changed', 'Who is locked in changed. Redo the draw.');
     const ordered = withPools(all.teams.map((x) => ({ ...x, total: (levelOf.get(x.player_a!) ?? 0) + (levelOf.get(x.player_b!) ?? 0) })));
-    const { games, playTo } = gamesFor(t, ordered.length);
+    const { games, playTo } = gamesFor(t, ordered.length, ordered.map((x) => x.total));
     const res = await ctx.db.batch([
       ctx.db.prepare('UPDATE tournaments SET teams_at = ?, updated_at = ? WHERE id = ? AND teams_at IS NULL').bind(nowIso, nowIso, t.id),
       ...writeTeamsAndGames(
@@ -1474,7 +1541,7 @@ export async function teamsAction(ctx: Ctx, body: Record<string, unknown>) {
   });
   const ordered = withPools([...keep.map((x) => ({ ...x, changed: false })), ...fresh].map((x) => ({ ...x, total: (levelOf.get(x.player_a!) ?? 0) + (levelOf.get(x.player_b!) ?? 0) })));
   // A kept team keeps its earlier partner note (changed_at).
-  const { games, playTo } = gamesFor(t, ordered.length);
+  const { games, playTo } = gamesFor(t, ordered.length, ordered.map((x) => x.total));
   await ctx.db.batch(
     writeTeamsAndGames(
       ctx.db,
@@ -1813,7 +1880,14 @@ export async function writePoolRound(db: D1Database, t: TournamentRow, day: DayR
   if (shape.shape !== 'rr' || !pool.length || rest.some((g) => g.stage === 'tie' || !(g.winner === null && g.claim === null && g.skipped === 0 && !(g.claim_at ?? '').startsWith('on:'))))
     return false;
   const R = Math.max(...pool.map((g) => g.round));
-  const tmpl = pool.filter((g) => g.round === (R % shape.poolRounds) + 1).sort((a, b) => a.num - b.num);
+  let tmpl: { court: number; pool: string | null; slot_a: string; slot_b: string }[] = pool.filter((g) => g.round === (R % shape.poolRounds) + 1).sort((a, b) => a.num - b.num);
+  // Zip 115: Pick your partner's extra round is the next repeat round (similar team totals first), as the plan's own repeat rounds are.
+  if (isPartner(t)) {
+    const { results } = await db.prepare('SELECT player_id, COALESCE(approved_level, picked_level) AS level FROM tournament_signups WHERE tournament_id = ?').bind(t.id).all<{ player_id: string; level: number }>();
+    const lv = new Map(results.map((r) => [r.player_id, Number(r.level) || 300]));
+    const totals = [...day.teams].sort((a, b) => a.seat - b.seat).map((x) => (lv.get(x.player_a ?? '') ?? 300) + (lv.get(x.player_b ?? '') ?? 300));
+    tmpl = nextRepeatRound(pool.map(asPlanned), day.teams.length, courtsOf(t), totals).map((g) => ({ court: g.court, pool: g.pool, slot_a: g.a, slot_b: g.b }));
+  }
   if (!tmpl.length) return false;
   const lastTo = Math.min(...pool.filter((g) => g.round === R).map((g) => g.play_to));
   const P = rest.length ? Math.min(...rest.map((g) => g.num)) : Math.max(...pool.map((g) => g.num)) + 1;

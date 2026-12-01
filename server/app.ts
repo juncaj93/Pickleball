@@ -12,6 +12,7 @@ import * as tickets from './tournamentTickets';
 import * as earlyBird from './earlyBird';
 import { poolsLook, tournamentTestStage } from './tournamentTest';
 import * as tournamentDay from './tournamentDay';
+import * as partner from './partner';
 import * as tournamentEnd from './tournamentEnd';
 import { saveLevelCheck } from './levelCheck';
 import { refundCreditBalance, resolveRefundRequest } from './creditActions';
@@ -87,6 +88,8 @@ route('POST', '/api/tournament/waitlist', player.tournamentWaitlist);
 // Zip 57 (server/tournamentDay.ts): Tournaments, piece 3. A player's result on game night.
 route('POST', '/api/tournament/game', player.tournamentGame);
 route('POST', '/api/tournament/team-name', player.tournamentTeamName);
+// Zip 115: Pick your partner (a player's ask, agree, the open list, the team name before the teams lock).
+route('POST', '/api/tournament/partner', player.tournamentPartner);
 // Zip 58 (server/tournamentDay.ts): Tournaments, piece 4. The team with the best record outside a three-way tie spins the wheel.
 route('POST', '/api/tournament/spin', player.tournamentSpin);
 route('POST', '/api/tournament/award-seen', player.tournamentAwardSeen);
@@ -252,6 +255,9 @@ route('POST', '/api/admin/tournament/:id/reschedule', (ctx) => tickets.reschedul
 // Zip 57 (server/tournamentDay.ts): Tournaments, piece 3. Draft, swap, name and publish teams, the courts' numbers; results, Time check, Pause,
 // Player left.
 route('POST', '/api/admin/tournament/:id/teams', tournamentDay.teamsAction);
+// Zip 115: Pick your partner's Pairs sheet (its ratings load only when it opens) and the organizer's taps (approve, pair with someone else, a name).
+route('GET', '/api/admin/tournament/:id/pairs', (ctx) => partner.adminPairs(ctx));
+route('POST', '/api/admin/tournament/:id/pairs', partner.adminPairsAction);
 route('POST', '/api/admin/tournament/:id/games', tournamentDay.gamesAction);
 // Zip 58 (server/tournamentEnd.ts): Tournaments, piece 4. Edit awards and Confirm winners and end; History > Tournaments.
 route('POST', '/api/admin/tournament/:id/awards', tournamentEnd.awardsAction);

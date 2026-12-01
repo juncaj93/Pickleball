@@ -1,4 +1,5 @@
 import { awardSeen, playerAwardsFor, playerChampions, playerWins } from './tournamentEnd';
+import { playerPartnerAction } from './partner';
 import type { CreditEntryView, GroupView, PlayerSessionView } from '../shared/api';
 import type { OwedTicketView } from '../shared/tournament';
 import { DROP_CHANGED, DROP_CHANGED_MESSAGE, dropQuote, quoteOfBody } from '../shared/dropQuote';
@@ -548,6 +549,11 @@ export async function tournamentSpin(ctx: Ctx, body: Record<string, unknown>) {
 /** Zip 57: POST /api/tournament/team-name { tournamentId, name? }: a partner names the team (or rolls the dice), until Game 1. */
 export async function tournamentTeamName(ctx: Ctx, body: Record<string, unknown>) {
   return playerTeamName(ctx, await viewer(ctx), body);
+}
+
+/** Zip 115: POST /api/tournament/partner { tournamentId, action, partnerId?, name? }: Pick your partner (server/partner.ts). */
+export async function tournamentPartner(ctx: Ctx, body: Record<string, unknown>) {
+  return playerPartnerAction(ctx, await viewer(ctx), body);
 }
 
 /** Zip 56 (server/tournamentTickets.ts): POST /api/tournament/lock { tournamentId, intent, priceCents }: Lock my spot / Hold my spot. */
