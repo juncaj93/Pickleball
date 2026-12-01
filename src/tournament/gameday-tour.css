@@ -525,6 +525,10 @@
   align-items: center;
   gap: 12px;
   padding: 6px 16px 16px;
+  /* Zip 113 (audit 109): when the name and "Edit name" do not fit side by side (320 px at 125 % and 150 % text read "Net Ni…"), the button
+     drops under the name, which then wraps only between words. */
+  flex-wrap: wrap;
+  row-gap: 10px;
 }
 .tc-gd-yt-row > .tc-gd-tn {
   flex: 1 1 auto;
