@@ -126,6 +126,8 @@ const box = (loc) => loc.evaluate((x) => { const r = x.getBoundingClientRect(); 
         assert(yBg === primary, `Yes green ${yBg} / ${primary}`);
         assert(nBorder === danger && nBg !== danger, `No red outline ${nBorder} / ${danger}`);
         await page.locator('[data-nc]').screenshot({ path: path.join(SHOTS, `B-ask-390-${scheme}.png`) });
+        // Zip 113: the phone emulator drops a second tap within about 1 s of the first (Add a round) as a double tap; a person waits to read.
+        await page.waitForTimeout(1200);
         await ask.locator('[data-nc-bonus-no]').click();
         await page.locator('[data-nc-bonus]').waitFor();
         assert(Math.max(...(await dash()).tournament.rounds.games.map((g) => g.round)) === 6, 'No changed nothing');

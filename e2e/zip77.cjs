@@ -212,7 +212,8 @@ const RECORDER = () => {
       // After the hold, the ticker and the congratulations come (the next check).
       await sleep(Math.max(0, tapped + 45_000 - Date.now()));
       const body = await vic.page.locator('body').innerText();
-      assert(body.includes('You won The Cold Open'), 'the congratulations');
+      // Zip 113: since Zip 90 the champion's card says "Congrats, you won!" (the medal and prize cards under it).
+      assert(/Congrats, you won!|You won The Cold Open/.test(body), `the congratulations: ${body.replace(/\s+/g, ' ').slice(0, 400)}`);
       assert((await vic.page.locator('[data-tour-ticker]').count()) === 1, 'the ticker');
       await shot(vic.page, 'C-after-x', true);
       for (const p of [vic, parker, zoe]) assert(!p.errors.length, p.errors.join(' | '));

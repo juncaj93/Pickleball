@@ -283,7 +283,8 @@ const cutOrBroken = (page, sel) =>
         assert(/^Games start in (19|20):\d\d$/.test(flat(await card.locator('.tc-rv-wait-title').textContent())), 'the title');
         assert((await card.locator('[data-tc-directions]').count()) === 1, 'Directions');
         const first = Number(await card.locator('[data-tc-countdown]').getAttribute('data-tc-countdown'));
-        assert(first > 18 * 60 && first <= 20 * 60 + 1, `about 20 minutes: ${first}`);
+        // Zip 113: the stage starts the games 20 to 21 minutes out (the title already reads 19:xx or 20:xx).
+        assert(first > 18 * 60 && first <= 21 * 60 + 1, `about 20 minutes: ${first}`);
         assert(/^(19|20):\d\d$/.test(flat(await card.locator('[data-tc-countdown]').textContent())), flat(await card.locator('[data-tc-countdown]').textContent()));
         // Ticks each second with no extra server call (the usual 5 second check aside).
         let calls = 0;
