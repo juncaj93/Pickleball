@@ -42,12 +42,11 @@ describe('the one rule', () => {
 describe('every place that names today’s game', () => {
   it.each(CASES)('%s: player words, tile, alerts and texts', (_n, iso, word) => {
     const Cap = word === 'tonight' ? 'Tonight' : 'Today';
-    expect(playerDay(iso, TZ, NOW)).toEqual({ word, waitlistOf: `${word}’s`, isDate: false });
+    expect(playerDay(iso, TZ, NOW)).toEqual({ word, isDate: false });
     expect(suggestDay(iso, TZ, NOW).word).toBe(word);
     expect(isTodayWord(playerDay(iso, TZ, NOW).word)).toBe(true);
     expect(shortDayWord(iso, TZ, NOW)).toBe(Cap);
-    expect(wantInTitle(iso, TZ, NOW, false)).toBe(`Want in ${word}?`);
-    expect(wantInTitle(iso, TZ, NOW, true)).toBe(`Want in on ${word}’s waitlist?`);
+    expect(wantInTitle(iso, TZ, NOW)).toBe(`Want in ${word}?`);
     // The tile's game-day state stays 'tonight' (same band, same glow); the word comes from sameDayTag.
     expect(tileDay(iso, TZ, NOW, true)).toBe('tonight');
     expect(dayWordR2(iso, TZ, NOW)).toBe(word);

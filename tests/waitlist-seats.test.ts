@@ -5,7 +5,7 @@ import { HOUR, playerPhone, setupGroup, TestApp } from './harness';
 
 // Zip 86 round 2 (Alex): no court Waitlist; the switch is Not booked / Booked only. A game saved on the old court waitlist
 // (booking 'unavailable', court_state 'waitlist', written here with raw SQL) behaves exactly like Not booked for sign-ups: normal
-// seats while there is room, credit goes on at I'm in, and a real (player) waitlist exists only when the game is full beyond Max players.
+// seats, credit goes on at I'm in (no player waitlist since Zip 113).
 // Moving the switch (Not booked, Booked, any direction) never changes anybody's seat, payment or credit.
 
 type Ctx = Awaited<ReturnType<typeof group>>;
@@ -58,7 +58,8 @@ const seatsAndMoney = (ctx: Ctx) =>
 /** Rules that must hold after any step. */
 async function inv(ctx: Ctx, label = '') {
   const d = await dash(ctx);
-  const maxP = d.group.settings.maxPlayers;
+  // Zip 113: no Max players cap and no waitlist; the database's 12 is the only limit.
+  const maxP = 12;
   const ledger = rows(ctx, 'SELECT * FROM credit_ledger');
   for (const p of d.players) {
     const sum = ledger.filter((r) => r.player_id === p.id && !r.ended_at).reduce((n, r) => n + potEffect({ kind: r.kind, cents: r.amount_cents, fiveCents: r.five_cents }), 0);
@@ -70,9 +71,8 @@ async function inv(ctx: Ctx, label = '') {
     const confirmed = s.roster.filter((r: any) => r.status === 'confirmed').length;
     const waiting = s.roster.filter((r: any) => r.status === 'waitlisted').length;
     if (s.state.flags.canceled) continue;
-    expect(confirmed, `${label} never above the max`).toBeLessThanOrEqual(maxP);
-    // The one rule of this change: a real waitlist exists only when the game is full.
-    if (waiting > 0) expect(confirmed, `${label} ${s.startsAt}: someone is waiting but the game is not full`).toBe(maxP);
+    expect(confirmed, `${label} never above 12`).toBeLessThanOrEqual(maxP);
+    expect(waiting, `${label} ${s.startsAt}: nobody is ever on a waitlist`).toBe(0);
     for (const r of s.roster) {
       const used = ledger.filter((x) => x.kind === 'used' && x.session_id === s.id && x.player_id === r.playerId && !x.ended_at).reduce((n, x) => n + x.amount_cents, 0);
       expect(used, `${label} credit on ${r.name}’s seat`).toBeLessThanOrEqual(1400);
@@ -89,10 +89,11 @@ describe('sign-up on a game stored on the old court Waitlist (reads as Not booke
     oldWaitlist(ctx, g.id);
     for (const n of ['Brandon' in ctx.byName ? 'Brandon' : 'Blair', 'Casey', 'Devon']) expect(await join(ctx, g.id, n)).toEqual({ result: 'confirmed' });
     const shown = courtDisplay(await view(ctx, 'Emery')).sessions.find((s: any) => s.id === g.id)!;
-    expect(shown).toMatchObject({ countText: '3 of 4 in', joinAs: 'in', waitlist: [] });
+    expect(shown).toMatchObject({ countText: '3 of 4 in' });
+    expect(shown).not.toHaveProperty('waitlist');
     expect(shown.confirmed).toHaveLength(3);
     expect(JSON.stringify(shown)).not.toMatch(/standby/i);
-    expect((await dash(ctx)).sessions.find((s: any) => s.id === g.id)).toMatchObject({ confirmedCount: 3, waitlistCount: 0, bookingStatus: 'needs_booking', courtState: null });
+    expect((await dash(ctx)).sessions.find((s: any) => s.id === g.id)).toMatchObject({ confirmedCount: 3, bookingStatus: 'needs_booking', courtState: null });
     await inv(ctx);
   });
 
@@ -165,47 +166,16 @@ describe('sign-up on a game stored on the old court Waitlist (reads as Not booke
   });
 });
 
-describe('a game that is really full has a real waitlist, whatever the court says', () => {
-  it('beyond the max a person waits; a drop promotes the first waiter and puts their credit on', async () => {
-    const ctx = await group({ maxPlayers: 4 });
-    const g = await on(ctx, '2026-11-05');
-    oldWaitlist(ctx, g.id);
-    for (const n of ['Blair', 'Casey', 'Devon', 'Emery']) expect(await join(ctx, g.id, n)).toEqual({ result: 'confirmed' });
-    await givePot(ctx, 'Frankie', 1400);
-    expect(await join(ctx, g.id, 'Frankie')).toEqual({ result: 'waitlisted', position: 1 });
-    expect(await pot(ctx, 'Frankie')).toBe(1400);
-    expect((await dash(ctx)).sessions.find((s: any) => s.id === g.id)).toMatchObject({ confirmedCount: 4, waitlistCount: 1 });
-    await inv(ctx);
-    expect((await drop(ctx, g.id, 'Blair')).status).toBe(200);
-    expect(await mine(ctx, 'Frankie', g.id)).toMatchObject({ status: 'confirmed', paymentStatus: 'paid', paidWithCredit: true });
-    expect(await pot(ctx, 'Frankie')).toBe(0);
-    expect((await dash(ctx)).sessions.find((s: any) => s.id === g.id)).toMatchObject({ confirmedCount: 4, waitlistCount: 0 });
-    await inv(ctx);
-  });
-
-  it('the same full game shows the waitlist wording to players (the waiting words are for a full game only)', async () => {
-    const ctx = await group({ maxPlayers: 4 });
-    const g = await on(ctx, '2026-11-05');
-    oldWaitlist(ctx, g.id);
-    for (const n of ['Blair', 'Casey', 'Devon', 'Emery']) await join(ctx, g.id, n);
-    await join(ctx, g.id, 'Frankie');
-    const frankie = courtDisplay(await view(ctx, 'Frankie')).sessions.find((s: any) => s.id === g.id)!;
-    expect(frankie.mine).toMatchObject({ status: 'waitlisted', waitlistPosition: 1 });
-    expect(frankie.waitlist.map((w: any) => w.name)).toEqual(['Frankie']);
-    expect(frankie.joinAs).toBe('waitlist');
-  });
-});
-
 describe('moving the switch never moves a seat, a payment or credit', () => {
   // Zip 86 round 2 (Alex): no court Waitlist; two switch values.
   const states = ['not_booked', 'booked'] as const;
-  it('every direction, repeated, with seats paid by credit, paid in cash, unpaid and really waiting', async () => {
+  it('every direction, repeated, with seats paid by credit, paid in cash, unpaid, and past the old Max players', async () => {
     const ctx = await group({ maxPlayers: 4 });
     const g = await on(ctx, '2026-11-05');
     await givePot(ctx, 'Casey', 1400);
     await givePot(ctx, 'Devon', 300);
     for (const n of ['Casey', 'Devon', 'Blair', 'Emery']) await join(ctx, g.id, n);
-    await join(ctx, g.id, 'Frankie'); // real waiter
+    await join(ctx, g.id, 'Frankie'); // a 5th with Max players 4: simply in (Zip 113)
     await ctx.organizer.call('POST', `/api/admin/sessions/${g.id}/payment`, { playerId: ctx.byName.Blair, paid: true });
     const before = seatsAndMoney(ctx);
     for (const from of states) {
@@ -293,23 +263,3 @@ describe('random sequences with credit', () => {
 // Zip 86 round 2 (Alex): no court Waitlist; two switch values.
 const states2 = ['not_booked', 'booked'] as const;
 
-describe('leftover standby seats from before the rule', () => {
-  it('the screen draws old standby people as in while there is room, renumbers the rest, and a game that is then full says waitlist', async () => {
-    const ctx = await group({ maxPlayers: 4 });
-    const g = await on(ctx, '2026-11-05');
-    oldWaitlist(ctx, g.id);
-    await join(ctx, g.id, 'Blair');
-    await join(ctx, g.id, 'Casey');
-    // Three people left on standby by the old rule, with room for two (the data as the server would send it).
-    const raw = await view(ctx, 'Frankie');
-    const row = raw.sessions.find((x: any) => x.id === g.id);
-    row.waitlist = ['Devon', 'Emery', 'Frankie'].map((name) => ({ name }));
-    row.mine = { ...row.mine, status: 'waitlisted', waitlistPosition: 3 };
-    row.countText = '2 of 4 in';
-    const frankie = courtDisplay(raw).sessions.find((x: any) => x.id === g.id)!;
-    expect(frankie.mine).toMatchObject({ status: 'waitlisted', waitlistPosition: 1 });
-    expect(frankie.waitlist.map((w: any) => w.name)).toEqual(['Frankie']);
-    expect(frankie).toMatchObject({ full: true, joinAs: 'waitlist' });
-    expect(frankie.confirmed.map((c: any) => c.name)).toEqual(['Blair', 'Casey', 'Devon', 'Emery']);
-  });
-});

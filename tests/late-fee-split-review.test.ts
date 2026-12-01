@@ -293,23 +293,6 @@ describe('checked and fine', () => {
     expect(health(w)).toEqual({});
   });
 
-  it('waitlist seat with credit and the organizer\'s court payment: waitlist gets all back, court payment untouched', async () => {
-    const w = await world();
-    expect((await admin(w, 'PUT', '/api/admin/group', { settings: { maxPlayers: 6 } })).status).toBe(200);
-    await alexIn(w);
-    await join(w, OTHERS);
-    givePot(w, 'Gale', 1400);
-    await join(w, ['Gale']);
-    expect((await row(w, 'Gale')).status).toBe('waitlisted');
-    await markPaid(w, 'Alex'); // court paid
-    const before = await row(w, 'Alex');
-    late(w);
-    expect((await cancel(w)).status).toBe(200);
-    expect((await sess(w)).feeSplit).toEqual({ count: 6, priceCents: 900 });
-    expect(await pot(w, 'Gale')).toBe(1400);
-    expect(await row(w, 'Alex')).toMatchObject({ paymentStatus: before.paymentStatus, paymentAmountCents: before.paymentAmountCents });
-    expect(health(w)).toEqual({});
-  });
 
   it('a pending cash-out request before the cancel: the split only adds credit, the reserve still fits the pot', async () => {
     const w = await world();

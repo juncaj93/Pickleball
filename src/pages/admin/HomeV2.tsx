@@ -129,7 +129,7 @@ function ShortRow({ ctx, s, fx, onToggle }: { ctx: AdminCtx; s: AdminSessionView
   const switchValue = courtSwitchOf(s);
   const canceled = s.state.flags.canceled;
   // Zip 42 "Guest spot": guests are names (and balls) right after their hosts; no guest: the same list.
-  const inLine = rosterLine(s.roster, 'confirmed');
+  const inLine = rosterLine(s.roster);
   const names = inLine.names;
   const me = ctx.d.me;
   const mine = !!me && s.roster.some((r) => r.playerId === me.id && r.status === 'confirmed');
@@ -139,7 +139,6 @@ function ShortRow({ ctx, s, fx, onToggle }: { ctx: AdminCtx; s: AdminSessionView
   // The second line is always one line (it is cut off with an ellipsis): who is in, or when booking opens. Never a sentence or a button.
   // Zip 9 "Short games": a 1.5 hour game's row says so on its second line ("1.5 hr game · $11 each"); the names show when it opens.
   const tag = canceled ? null : shortGameLine(ctx, s);
-  const cleanup = ctx.d.cardCleanup === true;
   const second = canceled ? (s.cancelReason ?? 'Canceled') : tag ? tag : court.kind === 'later' ? court.text : names.length > 0 ? lineText(inLine) : 'Nobody in yet';
   const key = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget) return;
@@ -156,7 +155,7 @@ function ShortRow({ ctx, s, fx, onToggle }: { ctx: AdminCtx; s: AdminSessionView
         role="button"
         tabIndex={0}
         aria-expanded="false"
-        aria-label={`${date}, ${canceled ? 'canceled' : `${countText(names.length, cleanup ? Number.POSITIVE_INFINITY : ctx.d.group.settings.maxPlayers)}, ${SWITCH_LABEL[switchValue]}`}${mine ? ", you’re in" : ''}. Open.`}
+        aria-label={`${date}, ${canceled ? 'canceled' : `${countText(names.length, Number.POSITIVE_INFINITY)}, ${SWITCH_LABEL[switchValue]}`}${mine ? ", you’re in" : ''}. Open.`}
         data-session={s.id}
         data-court={court.kind}
         data-switch={switchValue}
@@ -167,8 +166,8 @@ function ShortRow({ ctx, s, fx, onToggle }: { ctx: AdminCtx; s: AdminSessionView
         onKeyDown={key}
       >
         <DateTile iso={s.startsAt} tz={tz} day={adminTileDay(ctx.d, s)} />
-        {cleanup ? (
-          // "Card cleanup" (Zip 10): the time on the left of the first line, the circles to its right (no "3 of 4 in"); the people icon before the names.
+        {
+          // Zip 10's card look (the only one since Zip 113): the time on the left of the first line, the circles to its right; the people icon before the names.
           <div className="hv2-main">
             <div className="hv2-count cl-row">
               <strong>{canceled ? 'Canceled' : start}</strong>
@@ -192,14 +191,7 @@ function ShortRow({ ctx, s, fx, onToggle }: { ctx: AdminCtx; s: AdminSessionView
               )}
             </div>
           </div>
-        ) : (
-          <div className="hv2-main">
-            <div className="hv2-count">
-              <strong>{canceled ? 'Canceled' : `${countText(names.length, ctx.d.group.settings.maxPlayers)} · ${start}`}</strong>
-            </div>
-            <div className="hv2-names">{second}</div>
-          </div>
-        )}
+        }
         <div className="hv2-side">
           {canceled ? <span className="hv2-pill off">Canceled</span> : <span className={`hv2-pill sw-${switchValue}`}>{SWITCH_LABEL[switchValue]}</span>}
           {mine && !canceled && (

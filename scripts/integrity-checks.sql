@@ -52,8 +52,8 @@ SELECT
   -- other seat keeps the one-share limit. (Read from the History table, so this file works the same before and after migration 0021.)
   ,(SELECT COUNT(*) FROM used_on_seat u WHERE u.cents > MAX(2100, COALESCE((SELECT json_extract(settings_json, '$.pricePerPlayerCents') FROM groups LIMIT 1), 1400))
       * (1 + EXISTS (SELECT 1 FROM admin_audit_log a WHERE a.action = 'guest_added' AND a.session_id = u.session_id AND json_extract(a.details_json, '$.playerId') = u.player_id))) AS credit_on_seat_over_14
-  -- "Card cleanup" (Zip 10) on for everyone: no Max players cap, so the limit is the database's own 12.
-  ,(SELECT COUNT(*) FROM (SELECT session_id FROM session_players WHERE status = 'confirmed' GROUP BY session_id HAVING COUNT(*) > CASE WHEN EXISTS (SELECT 1 FROM task_log WHERE task = 'card_cleanup_on' AND kind = 'mark' AND session_id IS NULL) THEN 12 ELSE COALESCE((SELECT json_extract(settings_json, '$.maxPlayers') FROM groups LIMIT 1), 10) END)) AS more_in_than_max
+  -- No Max players cap (Zip 10's "Card cleanup", for good since Zip 113): the limit is the database's own 12. (The column keeps its name.)
+  ,(SELECT COUNT(*) FROM (SELECT session_id FROM session_players WHERE status = 'confirmed' GROUP BY session_id HAVING COUNT(*) > 12)) AS more_in_than_max
   ,(SELECT COUNT(*) FROM session_players WHERE payment_status = 'paid' AND payment_amount_cents IS NULL) AS paid_seat_without_amount
   -- Cash on a canceled game turns into credit at once, except an "I paid" the organizer has not answered yet
   -- (it waits for Confirm / Didn't pay) and the organizer's own court payment (never credit).

@@ -108,18 +108,16 @@ describe('alert wording', () => {
 describe('Telegram alerts', () => {
   it('drop alert: 35:59 before the start sends, 36:01 does not', async () => {
     const { ctx, texts, clear } = await connectedGroup();
-    // A max of 4 so the 5th waits and the waitlist line can show.
-    await ctx.organizer.call('PUT', '/api/admin/group', { settings: { maxPlayers: 4 } });
     const s = await on(ctx, '2026-10-29'); // Thu 8:00 PM
-    await join(ctx, s.id, ['Alex', 'Blair', 'Casey', 'Devon', 'Emery']); // 4 in, Emery waiting
+    await join(ctx, s.id, ['Alex', 'Blair', 'Casey', 'Devon', 'Emery', 'Frankie']); // 6 in
     await clear();
     ctx.app.now = Date.parse(s.startsAt) - 36 * HOUR - 60_000;
-    await out(ctx, s.id, 'Devon'); // Emery moves up, still 4: nothing to say this early
+    await out(ctx, s.id, 'Devon'); // 5 in: nothing to say this early
     expect(await texts()).toEqual([]);
-    await join(ctx, s.id, ['Devon']); // Devon now waits
     ctx.app.now = Date.parse(s.startsAt) - 36 * HOUR + 60_000;
     await out(ctx, s.id, 'Alex');
-    expect(await texts()).toEqual(['Alex dropped out of Thu Oct 29, 8:00 PM (35 hrs before). Devon moved up from the waitlist. 4 in now.']);
+    // Zip 113: no waitlist, so never "moved up from the waitlist".
+    expect(await texts()).toEqual(['Alex dropped out of Thu Oct 29, 8:00 PM (35 hrs before). 4 in now.']);
   });
 
   it('4 to 3 alerts even days ahead; 4 to 5, 5 to 4, 6 to 5 do not', async () => {

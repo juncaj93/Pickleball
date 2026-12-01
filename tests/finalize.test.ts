@@ -418,40 +418,7 @@ describe('money coming back becomes credit automatically', () => {
   });
 });
 
-describe('the waitlist at the max', () => {
-  it('the 11th person waits; a drop moves them in owing $14 with the Spot opened text; the max is a setting', async () => {
-    const ctx = await group();
-    const s = await session(ctx);
-    const names = [...PLAYER_NAMES, ...MORE].slice(0, 10);
-    const phones = await joinAll(ctx, s.id, names);
-    const eleventh = await playerPhone(ctx, MORE[4]);
-    const res = await eleventh.call('POST', `/api/sessions/${s.id}/join`, {});
-    expect(res.data).toMatchObject({ result: 'waitlisted', position: 1 });
-    let g = (await eleventh.call('GET', '/api/group')).data;
-    const sv = g.sessions.find((x: any) => x.id === s.id);
-    expect(sv.countText).toBe('10 in, full');
-    expect(sv.full).toBe(true);
-    expect(sv.mine).toMatchObject({ status: 'waitlisted', oweCents: 0, shareCents: null });
-    // Someone drops: the waiting player moves in and owes $14.
-    await phones.Alex.call('POST', `/api/sessions/${s.id}/withdraw`, {});
-    g = (await eleventh.call('GET', '/api/group')).data;
-    expect(g.sessions.find((x: any) => x.id === s.id).mine).toMatchObject({ status: 'confirmed', promotion: 'spot_opened', oweCents: 1400 });
-    const dash = await ctx.organizer.call('GET', '/api/admin/dashboard');
-    const view = dash.data.sessions.find((x: any) => x.id === s.id);
-    expect(view.confirmedCount).toBe(10);
-    expect(view.roster.find((r: any) => r.name === MORE[4]).promotionReason).toBe('spot_opened');
-    // Max players is a setting: with 6, the 7th waits.
-    expect((await ctx.organizer.call('PUT', '/api/admin/group', { settings: { maxPlayers: 6 } })).status).toBe(200);
-    const dash2 = await ctx.organizer.call('GET', '/api/admin/dashboard');
-    const s2 = dash2.data.sessions.find((x: any) => Date.parse(x.startsAt) > ctx.app.now && x.id !== s.id);
-    await joinAll(ctx, s2.id, PLAYER_NAMES);
-    const seventh = await playerPhone(ctx, MORE[0]);
-    expect((await seventh.call('POST', `/api/sessions/${s2.id}/join`, {})).data.result).toBe('waitlisted');
-    expect((await ctx.organizer.call('PUT', '/api/admin/group', { settings: { maxPlayers: 13 } })).status).toBe(200);
-    expect((await ctx.organizer.call('GET', '/api/admin/dashboard')).data.group.settings.maxPlayers).toBe(12);
-    expect((await ctx.organizer.call('PUT', '/api/admin/group', { settings: { maxPlayers: 2 } })).status).toBe(200);
-    expect((await ctx.organizer.call('GET', '/api/admin/dashboard')).data.group.settings.maxPlayers).toBe(4);
-  });
+describe('no waitlist (Zip 113)', () => {
 
   it('the 5th, 7th and 9th are simply in: no special rules, counts read "5 in"', async () => {
     const ctx = await group();
@@ -461,7 +428,7 @@ describe('the waitlist at the max', () => {
     const sv = g.sessions.find((x: any) => x.id === s.id);
     expect(sv.countText).toBe('5 in');
     expect(sv.mine).toMatchObject({ status: 'confirmed', oweCents: 1400, shareCents: 1400 });
-    expect(sv.joinAs).toBe('in');
+    expect(sv).not.toHaveProperty('joinAs');
     const three = (await (await playerPhone(ctx, 'Frankie')).call('GET', '/api/group')).data.sessions.find((x: any) => x.id === s.id);
     expect(three.confirmed).toHaveLength(5);
   });

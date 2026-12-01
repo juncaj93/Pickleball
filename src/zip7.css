@@ -274,12 +274,6 @@
 /* =====================================================================================================================
    C. PLAYER_CARDS_SIMPLE
    ===================================================================================================================== */
-/* One small "On the waitlist" label for a player who is on a list, in the card's quiet gray. */
-:root[data-player-cards] .schedule .sched-status .st-wait.on-waitlist {
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: var(--pc-muted);
-}
 
 /* TOMORROW stays at 9 px (the word is about 58 px wide); a tile narrower than that says TOM instead (TONIGHT always fits): every organizer tile
    and the LATER row tile on the player screen. The tile's own column is the container (it is as wide as the tile). The folded Home row's tile is a fixed 48 px (round 3), so it always says TOM. */

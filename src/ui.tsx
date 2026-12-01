@@ -3,12 +3,12 @@ import { NameMedals } from './Medals';
 import { createPortal } from 'react-dom';
 import './confirm-buttons.css';
 import { type CourtKind } from '../shared/court';
-import { countText, MIN_PLAYERS } from '../shared/spots';
+import { MIN_PLAYERS } from '../shared/spots';
 import type { Tone } from '../shared/status';
 import { holdLive } from './busy';
 import { openLayer } from './backStack';
 import { DEMO_MESSAGE, isIOS, VIEW_ONLY_MESSAGE } from './lib';
-import { adminMotionOn, canMove, motionOn, RollText, useMotion } from './motion';
+import { adminMotionOn, canMove, motionOn, useMotion } from './motion';
 import { formatPhone, smsHref } from '../shared/messages';
 import type { ApiError } from './lib';
 import { useSkin, useSkinOn } from './skin/store';
@@ -1124,63 +1124,33 @@ export function NamesLine({
 }
 
 /**
- * The organizer card's who's in: "3 of 4 in" or "5 in" and a ball per
- * person (with the organizer's own "You're in" / "Out" at the right), then
- * every name on a line of its own, then anyone waiting.
+ * The organizer card's who's in: a ball per person on one row (no count text), the organizer's own "You're in" / "Out" at the right,
+ * then the people icon and every name. (Zip 10's "Card cleanup" look, the only look since Zip 113.)
  */
 export function PlayersLine({
   names,
-  waitlist,
-  waitLabel,
   everyone,
   after,
-  maxPlayers,
-  cleanup,
   guestAt,
-  waitGuestAt,
 }: {
-  /** Zip 42 "Guest spot": where guests sit in `names` / `waitlist` (shared/guestSpot.ts rosterLine). Missing: no guests. */
+  /** Zip 42 "Guest spot": where guests sit in `names` (shared/guestSpot.ts rosterLine). Missing: no guests. */
   guestAt?: boolean[];
-  waitGuestAt?: boolean[];
-  /** "Card cleanup" (Zip 10): no count text, the circles on one row, the people icon before the names, no waitlist line. */
-  cleanup?: boolean;
   /** Confirmed players, in sign-up order. */
   names: string[];
-  /** The most who can be in ("10 in, full"). */
-  maxPlayers: number;
-  /** Waiting players, in order. */
-  waitlist: string[];
-  /** "Waitlist". */
-  waitLabel: string;
   /** The group's names, to tell two people with the same first name apart. */
   everyone: string[];
   /** Something at the right end of the first line (the organizer's own I'm in). */
   after?: ReactNode;
 }) {
-  if (cleanup) {
-    return (
-      <div className="players players-line cl-players">
-        <div className="players-top">
-          <span className="cl-balls">
-            <SpotDots names={names} oneRow />
-          </span>
-          {after && <span className="players-after">{after}</span>}
-        </div>
-        <NamesLine names={names} everyone={everyone} icon {...(guestAt ? { guestAt } : {})} />
-      </div>
-    );
-  }
   return (
-    <div className="players players-line">
+    <div className="players players-line cl-players">
       <div className="players-top">
-        <span className="players-count">
-          <RollText text={countText(names.length, maxPlayers)} />
+        <span className="cl-balls">
+          <SpotDots names={names} oneRow />
         </span>
-        <SpotDots names={names} />
         {after && <span className="players-after">{after}</span>}
       </div>
-      <NamesLine names={names} everyone={everyone} {...(guestAt ? { guestAt } : {})} />
-      <NamesLine names={waitlist} everyone={everyone} label={waitLabel} {...(waitGuestAt ? { guestAt: waitGuestAt } : {})} />
+      <NamesLine names={names} everyone={everyone} icon {...(guestAt ? { guestAt } : {})} />
     </div>
   );
 }

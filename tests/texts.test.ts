@@ -6,7 +6,6 @@ import {
   movedMessage,
   needPlayersMessage,
   paymentMessage,
-  promotedMessage,
   remindAllMessage,
   sessionLink,
   shareMessage,
@@ -30,10 +29,9 @@ describe('links straight to a session', () => {
 
 describe('the Text menu wording', () => {
   const link = 'pickleball.juncaj.net';
-  it('Share, Need players, Check-in, Spot opened, Canceled and Final price read exactly as written', () => {
+  it('Share, Need players, Check-in, Canceled and Final price read exactly as written', () => {
     expect(shareMessage(s, TZ, LONG_BEFORE, link)).toBe('Pickleball Tue Nov 3, 8:00 PM. In or out here: pickleball.juncaj.net');
     expect(needPlayersMessage(s, TZ, LONG_BEFORE, 2, link)).toBe('Need 2 more for pickleball Tue Nov 3, 8:00 PM. In? pickleball.juncaj.net');
-    expect(promotedMessage(s, TZ, LONG_BEFORE, link)).toBe("A spot opened and you’re in for pickleball Tue Nov 3, 8:00 PM. pickleball.juncaj.net");
     expect(checkInMessage(s, TZ, Date.parse('2026-11-02T17:00:00Z'), link)).toBe('Pickleball tomorrow, 8:00 PM. Can’t make it? Update here: pickleball.juncaj.net');
     expect(canceledMessage(s, TZ, LONG_BEFORE, link)).toBe("Pickleball Tue Nov 3 is canceled. If you paid, it’s now your credit. You can request a cash out on the site. pickleball.juncaj.net");
     expect(canceledMessage(s, TZ, LONG_BEFORE, link, 'Court flooded')).toBe("Pickleball Tue Nov 3 is canceled. Court flooded. If you paid, it’s now your credit. You can request a cash out on the site. pickleball.juncaj.net");
@@ -61,7 +59,7 @@ describe('the Text menu wording', () => {
   });
   it('nothing ever says "sent" or "text me ASAP"', () => {
     const all = [
-      shareMessage(s, TZ, LONG_BEFORE, link), needPlayersMessage(s, TZ, LONG_BEFORE, 1, link), promotedMessage(s, TZ, LONG_BEFORE, link),
+      shareMessage(s, TZ, LONG_BEFORE, link), needPlayersMessage(s, TZ, LONG_BEFORE, 1, link),
       checkInMessage(s, TZ, 0, link), canceledMessage(s, TZ, LONG_BEFORE, link), movedMessage(s, s.startsAt, TZ, LONG_BEFORE, link), paymentMessage('A', 1400, [s], TZ, link), remindAllMessage(link),
       finalMessage(s, TZ, 6, 900, 1400, link), finalMessage(s, TZ, 4, 1400, 1400, link),
     ];

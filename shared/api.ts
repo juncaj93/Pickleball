@@ -33,17 +33,12 @@ export interface PlayerSessionView {
   venueName: string | null;
   /** Zip 42 "Guest spot": a guest is its own entry right after its host, with `guestOf` (the host's name). No guest: exactly as before. */
   confirmed: { name: string; attendanceConfirmed: boolean; guestOf?: string }[];
-  waitlist: { name: string; guestOf?: string }[];
   /** Spots left before the game is full. */
   openSpots: number;
-  /** "3 of 4 in", "5 in", "10 in, full" */
+  /** "5 in" (no cap since Zip 113, so never "full") */
   countText: string;
-  /** At the max: anyone else waits. */
-  full: boolean;
-  /** Zip 76: no waitlist (no cap) and the game holds the most it can (12, the database's limit): the card says "Full", no I'm in. */
+  /** Zip 76: the game holds the most it can (12, the database's limit): the card says "Full", no I'm in. */
   atLimit?: boolean;
-  /** What the big button does for someone not in yet. */
-  joinAs: 'in' | 'waitlist';
   /** US holiday on this date, e.g. "Thanksgiving". */
   holiday: string | null;
   courtState: 'opened' | 'not_opened' | null;
@@ -64,10 +59,7 @@ export interface PlayerSessionView {
   dropCutoffAt: string;
   mine: null | {
     status: RosterStatus;
-    waitlistPosition: number | null;
     attendanceConfirmed: boolean;
-    /** Moved in from the waitlist: show the "Good news" line. */
-    promotion: 'spot_opened' | null;
     /** Their price for this session ($14 until finalized, then the final price; null when nothing is owed). */
     shareCents: number | null;
     paymentStatus: PaymentStatus;
@@ -108,7 +100,7 @@ export interface PlayerSessionView {
      */
     lateDrop?: { cancelByAt: string; owes: boolean; paid: boolean; feeCents: number; guestSpots?: number; removeOwes?: boolean; pairBackCents?: number };
     /** Zip 42 "Guest spot": this player's guest for this game (in or waiting) and one person's share. Missing: no guest. */
-    guest?: { name: string; status: 'confirmed' | 'waitlisted'; shareCents: number };
+    guest?: { name: string; status: 'confirmed'; shareCents: number };
     /** Zip 42 round 3: a guest removed late whose spot is still owed on this seat until someone takes it. */
     guestOwed?: { name: string; cents: number; paid: boolean };
     /** An open late fee on this seat (e.g. a game canceled late that the venue charged): what kind, and what is still owed. */
@@ -212,8 +204,6 @@ export interface GroupView {
   shortGames?: boolean;
   /** "Card time and buttons" is on for this screen (server/zip9.ts): the time line under the date tile and the joined Calendar | Directions button. Missing: cards are exactly as before. */
   cardTimeButtons?: boolean;
-  /** "Card cleanup" is on for this screen (server/zip10.ts): no count text, people icon and names, tinted Later cards; no waitlist and no Max players cap. Missing: exactly as before. */
-  cardCleanup?: boolean;
   /** "Alert cards" is on for this screen (server/zip11.ts): one action-card look for every alert. Missing: exactly as before. */
   alertCards?: boolean;
   /** Zip 12 "Load games at once" (server/speed.ts): the plain site address asks for this answer together with its set-up check next time. Missing: as before. */
@@ -315,7 +305,6 @@ export interface GroupView {
     sessionId: string;
     startsAt: string;
     endsAt: string;
-    joinAs: 'in' | 'waitlist';
     holiday: string | null;
     /** How many are in now. */
     confirmedCount: number;
@@ -352,14 +341,11 @@ export interface AdminRosterEntry {
    * "incl. $3 extension", and its Mark paid takes both (sent as extCents). Not there: no extra time on this seat.
    */
   extCents?: number;
-  waitlistPosition: number | null;
   promotedAt: string | null;
   refundedAt: string | null;
   /** Dropped out after the day-before check-in opened. */
   lateDropAt: string | null;
   lateDropDoneAt: string | null;
-  promotionReason: 'spot_opened' | null;
-  promotionNotifiedAt: string | null;
   /** Credit from their pot used on this seat. */
   creditCents: number;
   /** Cash paid toward this seat before its price went up. */
@@ -385,8 +371,7 @@ export interface AdminRosterEntry {
   /** Zip 42 "Guest spot": this player's guest for the game (in, waiting, or still on an open late-drop debt). Missing: no guest. */
   guest?: {
     name: string;
-    status: 'confirmed' | 'waitlisted' | 'late';
-    waitlistPosition?: number | null;
+    status: 'confirmed' | 'late';
     /** Round 2: one person's share ($14), whether the guest's share is paid, whether the host's own share is paid. Only for a guest who is in. */
     shareCents?: number;
     paid?: boolean;
@@ -421,7 +406,7 @@ export interface EligibleSubstitute {
   playerId: string;
   name: string;
   phone: string | null;
-  source: 'waitlist' | 'regular' | 'substitute';
+  source: 'regular' | 'substitute';
 }
 
 export interface AdminSessionView {
@@ -450,7 +435,6 @@ export interface AdminSessionView {
   state: SessionState;
   roster: AdminRosterEntry[];
   confirmedCount: number;
-  waitlistCount: number;
   /** Other players only; the organizer is never counted. */
   paidCount: number;
   payableCount: number;
@@ -659,10 +643,7 @@ export interface AdminDashboard {
   /** "Card time and buttons" is on for this screen / Settings row is on (for everyone). Player cards only. */
   cardTimeButtons?: boolean;
   cardTimeButtonsForAll?: boolean;
-  /** "Card cleanup" is on for this screen (server/zip10.ts): new card look, no waitlist, no Max players cap. Missing: exactly as before. */
-  cardCleanup?: boolean;
-  /** Settings > Feature switches > "Card cleanup" is on (for everyone). */
-  cardCleanupForAll?: boolean;
+
   /** "Alert cards" is on for this screen (server/zip11.ts) / Settings row is on (for everyone). Display only. */
   alertCards?: boolean;
   alertCardsForAll?: boolean;

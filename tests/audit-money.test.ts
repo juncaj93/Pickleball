@@ -349,23 +349,6 @@ describe('no-shows', () => {
     await agree(ctx);
   });
 
-  it('a paid player the organizer moved to the waitlist is a no-show at finalize: money back, nothing owed', async () => {
-    const ctx = await group();
-    const s = await nextSession(ctx);
-    await joinAll(ctx, s.id, ALL.slice(0, 5));
-    await payAll(ctx, s.id, ALL.slice(0, 5));
-    expect((await ctx.organizer.call('POST', `/api/admin/sessions/${s.id}/roster`, { playerId: ctx.byName.Emery, action: 'waitlist' })).status).toBe(200);
-    let view = await adminSession(ctx, s.id);
-    expect(row(view, 'Emery')).toMatchObject({ status: 'waitlisted', paymentStatus: 'paid', owesCents: 0, shareCents: null });
-    await endGame(ctx, s);
-    expect((await finalize(ctx, s.id)).status).toBe(200);
-    view = await adminSession(ctx, s.id);
-    expect(view.finalized).toMatchObject({ playedCount: 4, priceCents: 1400 });
-    expect(row(view, 'Emery')).toMatchObject({ creditBackCents: 1400, owesCents: 0 });
-    expect(await creditOf(ctx, 'Emery')).toBe(1400);
-    expect((await monthFor(ctx, s)).collectedCents).toBe(4 * 1400);
-    await agree(ctx);
-  });
 });
 
 describe('credit at finalize', () => {
@@ -685,63 +668,6 @@ describe('organizer cancels', () => {
     expect(await creditOf(ctx, 'Blair')).toBe(2800);
     expect((await monthFor(ctx, s)).heldCents).toBe(0);
     await agree(ctx);
-  });
-});
-
-describe('the waitlist at the max', () => {
-  it('the 11th waits owing nothing; a drop moves them in owing $14 with the Spot opened text; a paid drop still gets credit', async () => {
-    const ctx = await group();
-    const s = await nextSession(ctx);
-    const names = ALL.slice(0, 10);
-    const phones = await joinAll(ctx, s.id, names);
-    await payAll(ctx, s.id, names);
-    const kit = await playerPhone(ctx, 'Kit');
-    const lee = await playerPhone(ctx, 'Lee');
-    expect((await kit.call('POST', `/api/sessions/${s.id}/join`, {})).data).toMatchObject({ result: 'waitlisted', position: 1 });
-    expect((await lee.call('POST', `/api/sessions/${s.id}/join`, {})).data).toMatchObject({ result: 'waitlisted', position: 2 });
-    let g = await groupOf(kit);
-    let sv = g.sessions.find((x: any) => x.id === s.id);
-    expect(sv).toMatchObject({ countText: '10 in, full', full: true, openSpots: 0 });
-    expect(sv.mine).toMatchObject({ status: 'waitlisted', waitlistPosition: 1, oweCents: 0, shareCents: null, useCreditCents: 0 });
-    expect(g.owed).toEqual([]);
-    // Using credit while waitlisted is refused; nothing is owed.
-    expect((await useCredit(kit, s.id)).status).toBe(409);
-    expect((await pay(ctx, s.id, 'Kit')).status).toBe(409);
-    expect((await monthFor(ctx, s)).heldCents).toBe(10 * B);
-    // Alex (paid) drops: credit for Alex, Kit moves in owing $14, Lee is first in line.
-    expect((await withdraw(phones.Alex, s.id)).data.creditBackCents).toBe(1400);
-    g = await groupOf(kit);
-    sv = g.sessions.find((x: any) => x.id === s.id);
-    expect(sv.mine).toMatchObject({ status: 'confirmed', promotion: 'spot_opened', oweCents: 1400, shareCents: 1400, paymentStatus: 'unpaid' });
-    expect(g.owed).toEqual([expect.objectContaining({ sessionId: s.id, amountCents: 1400 })]);
-    expect((await groupOf(lee)).sessions.find((x: any) => x.id === s.id).mine).toMatchObject({ status: 'waitlisted', waitlistPosition: 1 });
-    const view = await adminSession(ctx, s.id);
-    expect(view.confirmedCount).toBe(10);
-    expect(view.waitlistCount).toBe(1);
-    expect(row(view, 'Kit')).toMatchObject({ promotionReason: 'spot_opened', owesCents: 1400, promotionNotifiedAt: null });
-    expect((await monthFor(ctx, s)).heldCents).toBe(9 * B);
-    // Kit pays, everyone plays: 10 played at $5, Alex's $14 is credit from the drop (not from the game).
-    await pay(ctx, s.id, 'Kit');
-    await endGame(ctx, s);
-    expect((await finalize(ctx, s.id)).status).toBe(200);
-    const fin = await adminSession(ctx, s.id);
-    // The game's credit-back total also counts Alex's $14 from the drop (it is this game's seat).
-    expect(fin.finalized).toMatchObject({ playedCount: 10, priceCents: 500, creditBackCents: 10 * 900 });
-    expect(row(fin, 'Alex')).toMatchObject({ status: 'withdrawn', played: null, creditBackCents: 1400, creditBackReason: 'dropped' });
-    expect(row(fin, 'Lee')).toMatchObject({ status: 'waitlisted', played: null, creditBackCents: 0, owesCents: 0 });
-    expect((await monthFor(ctx, s)).collectedCents).toBe(10 * 500);
-    await agree(ctx);
-  });
-
-  it('a 12th cannot get in by racing taps at max 10', async () => {
-    const ctx = await group();
-    const s = await nextSession(ctx);
-    await joinAll(ctx, s.id, ALL.slice(0, 9));
-    const [kit, lee, jules] = await Promise.all([playerPhone(ctx, 'Kit'), playerPhone(ctx, 'Lee'), playerPhone(ctx, 'Jules')]);
-    const results = await Promise.all([kit, lee, jules].map((p) => p.call('POST', `/api/sessions/${s.id}/join`, {})));
-    const confirmed = results.filter((r) => r.data.result === 'confirmed').length;
-    expect(confirmed).toBe(1);
-    expect((await adminSession(ctx, s.id)).confirmedCount).toBe(10);
   });
 });
 
@@ -1532,7 +1458,6 @@ describe('privacy', () => {
       // Only names on the roster lines.
       for (const sess of data.sessions) {
         for (const c of sess.confirmed) expect(Object.keys(c).sort()).toEqual(['attendanceConfirmed', 'name']);
-        for (const w of sess.waitlist) expect(Object.keys(w)).toEqual(['name']);
       }
       // The credit shown is the viewer's own.
       const me = data.me?.name;

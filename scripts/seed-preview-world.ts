@@ -451,14 +451,14 @@ export async function buildSeed(startMs = Date.now(), opts: { zip13?: boolean; z
   for (const n of ['Gray', 'Emery', 'Lane']) await join(n, u2);
   summary.push('game 3 (Not booked): "3 of 4 in"');
 
-  // 8. u3: Booked and FULL (10 in) with a real standby (Gray). Mixed payments, one self-reported "I paid".
+  // 8. u3: Booked, 11 in (Gray is the 11th: no cap since Zip 113). Mixed payments, one self-reported "I paid".
   await setCourt(u3, 'booked');
   await w.org.ok('POST', `/api/admin/sessions/${u3.id}/me`, { in: true });
   for (const n of ['Avery', 'Blake', 'Drew', 'Emery', 'Finley', 'Indy', 'Jordan', 'Lane', 'Morgan']) await join(n, u3);
-  await join('Gray', u3); // the game is full, so Gray is on standby
+  await join('Gray', u3); // the 11th: no cap, no waitlist
   for (const n of ['Indy', 'Jordan', 'Finley']) await orgPays(n, u3);
   await (await w.pick('Morgan')).ok('POST', `/api/sessions/${u3.id}/paid`, { paid: true, cents: 1400 });
-  summary.push('game 4 (Booked, full, 10 in): Gray is the real standby; Indy, Jordan, Finley paid; Morgan tapped "I paid" (shows as self-reported); the rest owe $14');
+  summary.push('game 4 (Booked, 11 in, Gray the 11th); Indy, Jordan, Finley paid; Morgan tapped "I paid" (shows as self-reported); the rest owe $14');
   summary.push('left with credit and in no game: Casey $3, Harper $14 (Kai is in no game)');
 
   // 9. "Late drops owe $14" (LATE_FEES): an extra game 11 hours from now, so it is already past its cancel-by (start minus
@@ -591,12 +591,9 @@ export async function buildSeed(startMs = Date.now(), opts: { zip13?: boolean; z
   await orgPays('Indy', shortGame);
   summary.push('extra 1.5 hour game, no note (7:30 to 9:00 PM, Booked, 4 in): Indy paid $11 cash; Jordan, Kai and Finley owe $11 (Short games on)');
 
-  // 16. Zip 10 "Card cleanup": no waitlist and no Max players cap. Switching it on for everyone ends every waitlist: Gray, the real standby
-  //     on game 4 (10 in), moves in as a normal 11th player (his credit goes on like at I'm in; no "spot opened" notice). Then three extra
-  //     games, no notes, so the preview has 1, 3, 4, 5, 8 and 12 players to look at: "1 in" (Booked, Kai), "8 in" (Booked, Avery to Jordan,
-  //     Avery and Blake paid), and "12 in" (Booked, the organizer and 11 more; Jordan and Indy paid): one row of circles, any number.
-  const cleanup = await w.org.ok('PUT', '/api/admin/card-cleanup-switch', { on: true });
-  summary.push(`Card cleanup on: ${cleanup.movedIn} waitlisted player moved in (Gray, game 4 is now 11 in)`);
+  // 16. No waitlist and no Max players cap (Zip 10 "Card cleanup", the only rule since Zip 113): Gray is simply the 11th on game 4. Then three
+  //     extra games, no notes, so the preview has 1, 3, 4, 5, 8 and 12 players to look at: "1 in" (Booked, Kai), "8 in" (Booked, Avery to
+  //     Jordan, Avery and Blake paid), and "12 in" (Booked, the organizer and 11 more; Jordan and Indy paid): one row of circles, any number.
   const extraAt = async (hour: number, minute: number, firstDay: number) => {
     for (let daysOut = firstDay; daysOut < firstDay + 12; daysOut++) {
       const q = localParts(N + daysOut * 24 * HOUR, 'America/Detroit');
@@ -830,9 +827,7 @@ export const PREVIEW_SWITCHES_ON = [
   // Zip 9 (live, switched on by Alex Fri Nov 6): Short games and Card time and buttons.
   'short_games_on',
   'card_time_buttons_on',
-  // Zip 10: Card cleanup. ON on live (the live row read with the read-only PIN after the Zip 12 deploy, Sat Nov 7, against an earlier note
-  // that it was not); the fake world's 11 and 12 player games are built through it too.
-  'card_cleanup_on',
+  // Zip 10's Card cleanup has no switch since Zip 113 (on for everyone, for good).
   // Zip 11 (live, Settings row off): Alert cards; on here because its redo is being built.
   'alert_cards_on',
   // Zip 12 (live, Settings rows off): the three speed switches, kept on here for its own browser tests and phone tests.

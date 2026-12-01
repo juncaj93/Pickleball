@@ -244,11 +244,10 @@ describe('a game you are not playing', () => {
     expect(x.court.paid).toBe(true);
     // Not a player: no spot taken, nobody sees them in.
     expect(x.confirmedCount).toBe(3);
-    expect(x.waitlistCount).toBe(0);
     const g = (await (await playerPhone(ctx, 'Blair')).call('GET', '/api/group')).data;
     const seen = g.sessions.find((y: any) => y.id === s.id);
     expect(seen.confirmed.map((c: any) => c.name)).toEqual(['Blair', 'Casey', 'Devon']);
-    expect(seen.openSpots).toBe(7); // 10 max, 3 in
+    expect(seen.openSpots).toBe(9); // the database's 12, 3 in (no Max players cap since Zip 113)
 
     // Joining later keeps "Court paid"; dropping again keeps it too (the court is still owed to the venue).
     expect((await ctx.organizer.call('POST', `/api/admin/sessions/${s.id}/me`, { in: true })).data.result).toBe('confirmed');

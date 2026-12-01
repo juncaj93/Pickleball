@@ -23,7 +23,7 @@ async function call(sb: Sandbox, now: number, method: string, path: string, body
 }
 
 describe('demo copy', () => {
-  it('player taps in View as work on the copy (the 5th and 6th in, the waitlist at the max, I paid) and the real data never changes', async () => {
+  it('player taps in View as work on the copy (the 5th and 6th in, past the old max, I paid) and the real data never changes', async () => {
     const ctx = await setupGroup();
     const s = await firstSession(ctx);
     for (const n of ['Alex', 'Blair', 'Casey', 'Devon']) await (await playerPhone(ctx, n)).call('POST', `/api/sessions/${s.id}/join`, {});
@@ -38,7 +38,7 @@ describe('demo copy', () => {
     let row = g.sessions.find((x: any) => x.id === s.id);
     expect(row.confirmed.length).toBe(6);
     expect(row.countText).toBe('6 in');
-    expect(row.mine).toMatchObject({ oweCents: 1400, shareCents: 1400, promotion: null });
+    expect(row.mine).toMatchObject({ oweCents: 1400, shareCents: 1400 });
     expect((await call(sb, now, 'POST', `/api/sessions/${s.id}/paid`, { paid: true }, as('Frankie'))).status).toBe(200);
     g = (await call(sb, now, 'GET', '/api/group', undefined, as('Frankie'))).data;
     row = g.sessions.find((x: any) => x.id === s.id);
@@ -47,17 +47,14 @@ describe('demo copy', () => {
     // Devon drops: 5 in, nothing moves by itself and nothing is flagged.
     await call(sb, now, 'POST', `/api/sessions/${s.id}/withdraw`, {}, as('Devon'));
     let d = (await call(sb, now, 'GET', '/api/admin/dashboard')).data;
-    expect(d.sessions.find((x: any) => x.id === s.id)).toMatchObject({ confirmedCount: 5, state: { flags: { underfilled: false, openSpots: 5, full: false } } });
-    // At the max (6 here, a demo setting) a new name waits, and moves in when someone drops.
+    expect(d.sessions.find((x: any) => x.id === s.id)).toMatchObject({ confirmedCount: 5, state: { flags: { underfilled: false, openSpots: 7 } } });
+    // Max players 6 (a demo setting) no longer caps a game (Zip 113): Devon back and a new name are simply in.
     expect((await call(sb, now, 'PUT', '/api/admin/group', { settings: { maxPlayers: 6 } })).status).toBe(200);
     await call(sb, now, 'POST', `/api/sessions/${s.id}/join`, {}, as('Devon'));
     const gale = (await call(sb, now, 'POST', '/api/admin/players', { name: 'Gale' })).data;
-    expect((await call(sb, now, 'POST', `/api/sessions/${s.id}/join`, {}, { 'X-View-As': gale.id })).data).toEqual({ result: 'waitlisted', position: 1 });
+    expect((await call(sb, now, 'POST', `/api/sessions/${s.id}/join`, {}, { 'X-View-As': gale.id })).data).toEqual({ result: 'confirmed' });
     g = (await call(sb, now, 'GET', '/api/group', undefined, { 'X-View-As': gale.id })).data;
-    expect(g.sessions.find((x: any) => x.id === s.id)).toMatchObject({ countText: '6 in, full', full: true, mine: { status: 'waitlisted', oweCents: 0 } });
-    await call(sb, now, 'POST', `/api/sessions/${s.id}/withdraw`, {}, as('Alex'));
-    g = (await call(sb, now, 'GET', '/api/group', undefined, { 'X-View-As': gale.id })).data;
-    expect(g.sessions.find((x: any) => x.id === s.id).mine).toMatchObject({ status: 'confirmed', promotion: 'spot_opened', oweCents: 1400 });
+    expect(g.sessions.find((x: any) => x.id === s.id)).toMatchObject({ countText: '7 in', mine: { status: 'confirmed', oweCents: 1400 } });
     d = (await call(sb, now, 'GET', '/api/admin/dashboard')).data;
     // The demo has its own Activity; the real one has nothing new.
     expect(d.audit.some((a: any) => a.action === 'player_self_paid')).toBe(true);

@@ -38,4 +38,4 @@ export function pruneDismissed(cards: { key: string; token: string }[], d: Dismi
  * Text suggestion cards that get an X: texts worth sending, nothing that costs money to ignore. A
  * payment reminder has no X (an unpaid seat is money); it goes when the seat is paid.
  */
-export const DISMISSIBLE: ReadonlySet<SuggestionKind> = new Set(['promoted', 'need', 'checkin', 'final']);
+export const DISMISSIBLE: ReadonlySet<SuggestionKind> = new Set(['need', 'checkin', 'final']);

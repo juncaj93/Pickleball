@@ -52,34 +52,22 @@ export function SessionCardR2({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSe
   // The organizer's own seat answers the tap at once too (see InOut): what was just tapped, until the server's answer is drawn.
   const [seat, setSeat] = useState<boolean | null>(null);
   const meId = ctx.d.me?.id ?? null;
-  const mineRow = meId ? s.roster.find((r) => r.playerId === meId && (r.status === 'confirmed' || r.status === 'waitlisted')) : undefined;
+  const mineRow = meId ? s.roster.find((r) => r.playerId === meId && r.status === 'confirmed') : undefined;
   // Zip 42 "Guest spot": each guest right after its host (rosterLine gives the plain names when there is no guest).
-  const inLine = rosterLine(s.roster, 'confirmed');
-  const waitLine = rosterLine(s.roster, 'waitlisted');
+  const inLine = rosterLine(s.roster);
   let confirmedNames = inLine.names;
-  let waitNames = waitLine.names;
   let guestAt = inLine.guestAt;
-  let waitGuestAt = waitLine.guestAt;
   if (seat !== null && meId && ctx.d.me) {
     if (seat && !mineRow) {
-      // Joining: the last spot after everyone, or the waitlist when the game is full.
-      // "Card cleanup" (Zip 10): no cap and no waitlist, so the organizer is always drawn in.
-      if (ctx.d.cardCleanup !== true && confirmedNames.length >= ctx.d.group.settings.maxPlayers) {
-        waitNames = [...waitNames, ctx.d.me.name];
-        if (waitGuestAt) waitGuestAt = [...waitGuestAt, false];
-      }
-      // At the database's 12 the server says no: nothing is drawn ahead of that answer.
-      else if (ctx.d.cardCleanup !== true || confirmedNames.length < MAX_PLAYERS_LIMIT) {
+      // Joining: the last spot after everyone (no cap, no waitlist). At the database's 12 the server says no: nothing is drawn ahead of that answer.
+      if (confirmedNames.length < MAX_PLAYERS_LIMIT) {
         confirmedNames = [...confirmedNames, ctx.d.me.name];
         if (guestAt) guestAt = [...guestAt, false];
       }
     } else if (!seat && mineRow) {
-      const a = rosterLine(s.roster, 'confirmed', meId);
-      const b = rosterLine(s.roster, 'waitlisted', meId);
+      const a = rosterLine(s.roster, meId);
       confirmedNames = a.names;
-      waitNames = b.names;
       guestAt = a.guestAt;
-      waitGuestAt = b.guestAt;
     }
   }
   const canceled = s.state.flags.canceled;
@@ -169,13 +157,8 @@ export function SessionCardR2({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSe
             {!canceled && (
               <PlayersLine
                 names={confirmedNames}
-                waitlist={waitNames}
                 {...(guestAt ? { guestAt } : {})}
-                {...(waitGuestAt ? { waitGuestAt } : {})}
-                waitLabel="Waitlist"
                 everyone={ctx.d.players.map((p) => p.name)}
-                maxPlayers={ctx.d.group.settings.maxPlayers}
-                cleanup={ctx.d.cardCleanup === true}
               />
             )}
             {cancelToday && (

@@ -164,40 +164,25 @@ describe('who is asked', () => {
     expect((await adminGame(ctx, s.id)).timeCheck).toBeNull();
   });
 
-  it('not the organizer, not a dropped player, not a real standby seat; a standby moved in later is asked', async () => {
+  it('not the organizer, not a dropped player; everyone in is asked (no waitlist since Zip 113)', async () => {
     const { ctx, s, phones } = await world({ maxPlayers: 4 });
     await ctx.organizer.call('POST', `/api/admin/sessions/${s.id}/me`, { in: true });
     for (const n of ['Blair', 'Casey', 'Devon']) await phones[n].call('POST', `/api/sessions/${s.id}/join`, {});
-    expect((await phones.Emery.call('POST', `/api/sessions/${s.id}/join`, {})).data.result).toBe('waitlisted');
-    await phones.Devon.call('POST', `/api/sessions/${s.id}/withdraw`, {}); // Emery moves in
-    await phones.Devon.call('POST', `/api/sessions/${s.id}/join`, {}); // now on the real waitlist
-    await phones.Casey.call('POST', `/api/sessions/${s.id}/withdraw`, {}); // Devon moves in
-    await phones.Frankie.call('POST', `/api/sessions/${s.id}/join`, {}); // full: real waitlist
-    await phones.Casey.call('POST', `/api/sessions/${s.id}/join`, {}); // waitlist
+    expect((await phones.Emery.call('POST', `/api/sessions/${s.id}/join`, {})).data.result).toBe('confirmed');
+    await phones.Casey.call('POST', `/api/sessions/${s.id}/withdraw`, {});
     await move(ctx, s, HOUR);
     const view = (await ctx.organizer.call('GET', '/api/group')).data;
     const organizerGame = view?.sessions?.find((x: any) => x.id === s.id);
     if (organizerGame) expect(organizerGame.timeAsk).toBeNull();
     expect((await myGame(phones.Blair, s.id)).timeAsk).not.toBeNull();
-    const casey = await myGame(phones.Casey, s.id);
-    expect(casey.mine.status).toBe('waitlisted');
-    expect(casey.timeAsk).toBeNull();
+    expect((await myGame(phones.Emery, s.id)).timeAsk).not.toBeNull();
+    expect((await myGame(phones.Casey, s.id)).timeAsk).toBeNull();
 
     const check = (await adminGame(ctx, s.id)).timeCheck;
-    // Alex (organizer, confirmed automatically) + Blair, Emery, Devon/Frankie: 4 in, 1 confirmed (Alex).
+    // Alex (organizer, confirmed automatically) + Blair, Devon, Emery: 4 in, 1 confirmed (Alex).
     expect(check.inCount).toBe(4);
     expect(check.confirmedCount).toBe(1);
     expect(check.waiting.map((w: any) => w.name).sort()).toEqual(['Blair', 'Devon', 'Emery']);
-    expect(check.waiting.every((w: any) => w.name !== 'Alex')).toBe(true);
-
-    // A standby who moves in after the change answers for the time they joined at (Frankie is first in line).
-    expect((await myGame(phones.Frankie, s.id)).mine.status).toBe('waitlisted');
-    await phones.Blair.call('POST', `/api/sessions/${s.id}/withdraw`, {});
-    const moved = await myGame(phones.Frankie, s.id);
-    expect(moved.mine.status).toBe('confirmed');
-    expect(moved.timeAsk).toEqual({ wasStartsAt: s.startsAt });
-    // Blair dropped: no ask.
-    expect((await myGame(phones.Blair, s.id)).timeAsk).toBeNull();
   });
 
   it("Can't make it is the normal drop: the same money back, and I'm in again counts as confirmed", async () => {

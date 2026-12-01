@@ -327,8 +327,6 @@ export function sameDayTag(iso: string, tz: string): 'TONIGHT' | 'TODAY' {
 export interface PlayerDay {
   /** "tonight" (or "today" for a game before 5 PM), "tomorrow", "this Thursday", "next Tuesday", or "Thu, Nov 12". */
   word: string;
-  /** What goes before a waitlist: "tonight's", "tomorrow's", "this Thursday's", "next Tuesday's", or "the Nov 12". */
-  waitlistOf: string;
   /** A date (not a day word): reads "on Thu, Nov 12". */
   isDate: boolean;
 }
@@ -336,7 +334,7 @@ export interface PlayerDay {
 /** Today's game, by the one Zip 103 rule: "tonight" from 5:00 PM, "today" before. */
 function todayDay(iso: string, tz: string): PlayerDay {
   const word = sameDayWord(iso, tz);
-  return { word, waitlistOf: `${word}’s`, isDate: false };
+  return { word, isDate: false };
 }
 
 /** A playerDay / suggestDay word that means the game is on today's date. */
@@ -354,12 +352,12 @@ export function playerDay(iso: string, tz: string, nowMs: number): PlayerDay {
   const num = (p: { year: number; month: number; day: number }) => Date.UTC(p.year, p.month - 1, p.day) / DAY_MS;
   const gap = num(g) - num(n);
   if (gap === 0) return todayDay(iso, tz);
-  if (gap === 1) return { word: 'tomorrow', waitlistOf: "tomorrow’s", isDate: false };
+  if (gap === 1) return { word: 'tomorrow', isDate: false };
   const weeks = gap > 1 ? (weekStart(iso, tz) - weekStart(nowMs, tz)) / 7 : NaN;
   const weekday = formatWeekday(iso, tz);
-  if (weeks === 0) return { word: `this ${weekday}`, waitlistOf: `this ${weekday}’s`, isDate: false };
-  if (weeks === 1) return { word: `next ${weekday}`, waitlistOf: `next ${weekday}’s`, isDate: false };
-  return { word: formatShortDate(iso, tz), waitlistOf: `the ${formatMonthDay(iso, tz)}`, isDate: true };
+  if (weeks === 0) return { word: `this ${weekday}`, isDate: false };
+  if (weeks === 1) return { word: `next ${weekday}`, isDate: false };
+  return { word: formatShortDate(iso, tz), isDate: true };
 }
 
 /**
@@ -374,10 +372,10 @@ export function suggestDay(iso: string, tz: string, nowMs: number): PlayerDay {
   const gap = Math.round(num(g) - num(n));
   const weekday = formatWeekday(iso, tz);
   if (gap === 0) return todayDay(iso, tz);
-  if (gap === 1) return { word: 'tomorrow', waitlistOf: "tomorrow’s", isDate: false };
-  if (gap >= 2 && gap <= 6) return { word: weekday, waitlistOf: `${weekday}’s`, isDate: false };
-  if (gap >= 7 && gap <= 13) return { word: `next ${weekday}`, waitlistOf: `next ${weekday}’s`, isDate: false };
-  return { word: formatShortDate(iso, tz), waitlistOf: `the ${formatMonthDay(iso, tz)}`, isDate: true };
+  if (gap === 1) return { word: 'tomorrow', isDate: false };
+  if (gap >= 2 && gap <= 6) return { word: weekday, isDate: false };
+  if (gap >= 7 && gap <= 13) return { word: `next ${weekday}`, isDate: false };
+  return { word: formatShortDate(iso, tz), isDate: true };
 }
 
 /**
@@ -393,18 +391,17 @@ export function shortDayWord(iso: string, tz: string, nowMs: number): string {
   return formatWeekdayShort(iso, tz);
 }
 
-/** "Want in tonight?" ("Want in today?" before 5 PM), "Want in Thursday?", "Want in next Tuesday?", "Want in on Thu, Nov 19?", "Want in on Thursday's waitlist?" */
-export function wantInTitle(iso: string, tz: string, nowMs: number, waitlist: boolean): string {
+/** "Want in tonight?" ("Want in today?" before 5 PM), "Want in Thursday?", "Want in next Tuesday?", "Want in on Thu, Nov 19?" */
+export function wantInTitle(iso: string, tz: string, nowMs: number): string {
   const d = suggestDay(iso, tz, nowMs);
-  if (waitlist) return `Want in on ${d.waitlistOf} waitlist?`;
   return `Want in ${d.isDate ? 'on ' : ''}${d.word}?`;
 }
 
-/** The second line of the "Want in?" popup, by how many are in. Empty for 0 in. */
-export function wantInSubline(confirmedCount: number, maxPlayers: number): string {
+/** The second line of the "Want in?" popup, by how many are in. Empty for 0 in. At the database's 12 (`limit`) only the count. */
+export function wantInSubline(confirmedCount: number, limit: number): string {
   if (confirmedCount <= 0) return '';
   if (confirmedCount < 4) return `Needs ${4 - confirmedCount} more to play`;
-  if (confirmedCount >= maxPlayers) return `${confirmedCount} are in. You’d be on the waitlist.`;
+  if (confirmedCount >= limit) return `${confirmedCount} are in.`;
   return `${confirmedCount} are in. You’d make it ${confirmedCount + 1}.`;
 }
 

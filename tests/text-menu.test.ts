@@ -122,20 +122,18 @@ describe('the Text menu shows only the texts that fit', () => {
     await join(ctx, s.id, ['Alex', 'Blair', 'Casey', 'Devon', 'Emery', 'Frankie']);
     const { s: x, items } = await menu(ctx, s.id);
     expect(x.confirmedCount).toBe(6);
-    expect(x.waitlistCount).toBe(0);
     expect(ids(items)).toEqual(['share', 'checkin']);
     expect(items[1].phones).toHaveLength(6);
-    expect(x.roster.every((r: any) => r.promotionReason === null)).toBe(true);
   });
-  it('at the max (6 here): the 7th waits, and the Check-in goes to them too', async () => {
+  it('past the old max (6 here): the 7th is simply in (Zip 113), and the Check-in goes to them too', async () => {
     const ctx = await group();
     await ctx.organizer.call('PUT', '/api/admin/group', { settings: { maxPlayers: 6 } });
     await ctx.organizer.call('POST', '/api/admin/players', { name: 'Gale', phone: '(313) 555-0177' });
     ctx.byName.Gale = (await dash(ctx)).players.find((p: any) => p.name === 'Gale').id;
     const s = await on(ctx, '2026-11-03');
-    await join(ctx, s.id, [...PLAYER_NAMES, 'Gale']); // Gale waits
+    await join(ctx, s.id, [...PLAYER_NAMES, 'Gale']);
     const { d, s: x, items } = await menu(ctx, s.id);
-    expect([x.confirmedCount, x.waitlistCount]).toEqual([6, 1]);
+    expect(x.confirmedCount).toBe(7);
     expect(ids(items)).toEqual(['share', 'checkin']);
     expect(items[1].phones).toHaveLength(7);
     expect(items[1].phones).toContain(phoneOf(ctx, d, 'Gale'));
@@ -150,23 +148,6 @@ describe('the Text menu shows only the texts that fit', () => {
     expect(ids(items)).toEqual(['share', 'checkin']);
     expect(items[1].phones).toHaveLength(5);
     for (const i of items) expect(i.body).not.toMatch(/Down to 5|4 or 6/);
-  });
-  it('a waitlist player moves in after a drop (above the max): "Spot opened" to that one player', async () => {
-    const ctx = await group();
-    await ctx.organizer.call('PUT', '/api/admin/group', { settings: { maxPlayers: 4 } });
-    const s = await on(ctx, '2026-11-03');
-    await join(ctx, s.id, ['Alex', 'Blair', 'Casey', 'Devon', 'Emery']); // Emery waits
-    expect(ids((await menu(ctx, s.id)).items)).toEqual(['share', 'checkin']);
-    await out(ctx, s.id, 'Devon');
-    const { d, items } = await menu(ctx, s.id);
-    expect(ids(items)).toEqual(['share', 'checkin', 'promoted']);
-    const p = items[2];
-    expect(p.label).toBe('Spot opened: Emery');
-    expect(p.body).toBe(`A spot opened and you’re in for pickleball Tue Nov 3, 8:00 PM. ${LINK}`);
-    expect(p.phones).toEqual([phoneOf(ctx, d, 'Emery')]);
-    expect(p.who).toBe('Emery · 1');
-    await ctx.organizer.call('POST', `/api/admin/sessions/${s.id}/told`, { playerId: ctx.byName.Emery });
-    expect(ids((await menu(ctx, s.id)).items)).toEqual(['share', 'checkin']);
   });
   it('a canceled game: just Canceled, with the credit words, to everyone signed up and on the waitlist', async () => {
     const ctx = await group();

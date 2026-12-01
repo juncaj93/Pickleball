@@ -443,8 +443,7 @@ export async function buildSmallPreview(
   await orgPays('Parker', shortGame);
   summary.push('1.5 hour game (Booked, 4 in): Parker paid $11; Vic, Wren and Quinn owe $11');
 
-  // 18. Card cleanup on (no waitlist, no cap): a "1 in" game (Vic).
-  await w.org.ok('PUT', '/api/admin/card-cleanup-switch', { on: true });
+  // 18. A "1 in" game (Vic). (No waitlist, no cap: the only rule since Zip 113.)
   const one = await makeAt(localAt(N + 2 * DAY, 18), 120);
   await setCourt(one, 'booked');
   await join('Vic', one);

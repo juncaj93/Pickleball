@@ -20,7 +20,6 @@ import {
   movedTextR2,
   needPlayersTextR2,
   paymentTextR2,
-  promotedTextR2,
   remindAllTextR2,
   shareTextR2,
   shortTime,
@@ -114,9 +113,6 @@ describe('TEXTS_R2: the prefilled texts, exact words', () => {
     expect(finalTextR2({ startsAt: '2026-11-03T17:00:00.000Z' }, TZ, WED_NOON, 4, 1400, 1400, LINK).split('\n')[0]).toBe('Pickleball yesterday is final: 4 played, $14 each.');
     expect(finalTextR2(TUE, TZ, at('2026-11-04T03:30:00Z'), 5, 1100, 1400, LINK).split('\n')[0]).toBe('Pickleball tonight is final: 5 played, $11 each.');
   });
-  it('5. spot opened', () => {
-    expect(promotedTextR2(TUE, TZ, MON_7PM, LINK)).toBe(["A spot opened and you’re in for pickleball tomorrow @ 8pm!", '', LINK].join('\n'));
-  });
   it('6a. canceled, credit version: tomorrow, today, tonight, with the reason', () => {
     expect(canceledCreditTextR2(TUE, TZ, MON_7PM, LINK)).toBe(
       ['Pickleball tomorrow is canceled.', "If you paid, it’s now your credit. You can request a cash out on the site.", '', LINK].join('\n'),
@@ -180,7 +176,6 @@ describe('TEXTS_R2: the prefilled texts, exact words', () => {
       needPlayersTextR2(TUE, TZ, MON_7PM, 3, 1, LINK),
       shareTextR2(TUE, TZ, MON_7PM, LINK),
       finalTextR2(TUE, TZ, WED_NOON, 6, 900, 1400, LINK),
-      promotedTextR2(TUE, TZ, MON_7PM, LINK),
       canceledCreditTextR2(TUE, TZ, MON_7PM, LINK, 'Rain'),
       canceledFeeKeptTextR2(TUE, TZ, TUE_NOON, 1400, LINK, 'Rain'),
       movedTextR2(THU_730, TUE.startsAt, TZ, MON_7PM, LINK, 'Court swap'),
@@ -400,9 +395,9 @@ describe('TEXTS_R2: drop alerts', () => {
     const input = { ...base, before: [...p('A', 'B', 'C', 'D', 'E'), base.actor], after: p('A', 'B', 'C', 'D', 'E'), nowMs: at('2026-11-03T16:00:00Z'), textsR2: true }; // Tue 11 AM
     expect(alertMessage(input)).toBe("Late drop: Ryan dropped out of tonight’s game (9 hrs before). 5 in now.");
   });
-  it('the waitlist line and "owes $14" when the drop made a debt', () => {
+  it('"owes $14" when the drop made a debt (never a waitlist line since Zip 113)', () => {
     const input = { ...base, before: [...p('A', 'B', 'C'), base.actor], after: p('A', 'B', 'C', 'W'), nowMs: at('2026-11-03T16:00:00Z'), textsR2: true };
-    expect(alertMessage({ ...input, dropperOwesCents: 1400 })).toBe("Late drop: Ryan dropped out of tonight’s game (9 hrs before). W moved up from the waitlist. 4 in now. Ryan owes $14.");
+    expect(alertMessage({ ...input, dropperOwesCents: 1400 })).toBe("Late drop: Ryan dropped out of tonight’s game (9 hrs before). 4 in now. Ryan owes $14.");
     const short = { ...base, before: [...p('A', 'B', 'C'), base.actor], after: p('A', 'B', 'C'), nowMs: at('2026-11-03T16:00:00Z'), textsR2: true };
     expect(alertMessage({ ...short, dropperOwesCents: 1400 })).toBe("Late drop: Ryan dropped out of tonight’s game (9 hrs before). 3 in now, under 4. Ryan owes $14.");
     // No debt, or the switch off: nothing about owing.

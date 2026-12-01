@@ -3,8 +3,8 @@
 // THE RULES (locked by Alex):
 // 1. Only the organizer adds a guest, from the player's three-dots menu on the Players sheet ("Add a guest"), first name only.
 //    One guest per player per game; the menu item is hidden once that player has one.
-// 2. The guest takes a real spot like a player: it counts toward the 4 to 10 and the max. A full game puts the guest on the
-//    waitlist behind the host, the way a new player would be, and the guest moves in on a drop like anyone.
+// 2. The guest takes a real spot like a player: it counts toward the head count. Zip 113: no waitlist, so a game already at the
+//    database's 12 refuses the guest.
 // 3. The host owes $28 for both: the guest's $14 sits on the host's own seat (no account, no credit for the guest). The final
 //    price uses the real head count (host + guest both count). Credit back, refunds and late fees all land on the host.
 // 4. Everywhere a list of players shows, the pair reads "Rowan + Sam (guest)", two ball circles. A game with no guest looks
@@ -51,14 +51,9 @@ export function guestIn(r: GuestCols): boolean {
   return r.status === 'confirmed' && r.guest_status === 'confirmed' && !!r.guest_name;
 }
 
-/** The seat's guest is on the waitlist (the host is in, or waiting ahead of them). */
-export function guestWaiting(r: GuestCols): boolean {
-  return (r.status === 'confirmed' || r.status === 'waitlisted') && r.guest_status === 'waitlisted' && !!r.guest_name;
-}
-
-/** The seat has a guest at all (in or waiting): the organizer's "Add a guest" is hidden for it. */
+/** The seat has a guest in: the organizer's "Add a guest" is hidden for it. */
 export function hasGuest(r: GuestCols): boolean {
-  return guestIn(r) || guestWaiting(r);
+  return guestIn(r);
 }
 
 /**
@@ -146,15 +141,16 @@ export function cleanGuestName(input: unknown): string | null {
 /** The guest of a player-screen or admin roster entry, as sent to the screens. */
 export interface GuestView {
   name: string;
-  status: GuestStatus;
+  status: 'confirmed' | 'late';
 }
 
 export function guestViewOf(r: GuestCols): GuestView | null {
   if (!r.guest_name || !r.guest_status) return null;
   if (r.guest_status === 'confirmed' && r.status !== 'confirmed') return null;
-  if (r.guest_status === 'waitlisted' && !(r.status === 'confirmed' || r.status === 'waitlisted')) return null;
+  // No waitlist since Zip 113: an old waiting guest (none on live) is not shown.
+  if (r.guest_status === 'waitlisted') return null;
   if (r.guest_status === 'late' && !guestLate(r)) return null;
-  return { name: r.guest_name, status: r.guest_status as GuestStatus };
+  return { name: r.guest_name, status: r.guest_status as GuestView['status'] };
 }
 
 /**
@@ -193,7 +189,7 @@ export function removeGuestText(guest: string, guestShareCents: number, paid: bo
 
 /**
  * A names line with guests (player cards, organizer cards): a guest right after its host reads "Rowan + Sam (guest)" (`guestAt`
- * marks it); a guest whose host is not next to it (the host is in, the guest still waiting) reads "Sam (Rowan's guest)". With no guest
+ * marks it); a guest whose host is not next to it reads "Sam (Rowan's guest)". With no guest
  * the names come back exactly as given and `guestAt` is missing, so the line is drawn as before.
  */
 export function guestLine(list: readonly { name: string; guestOf?: string }[]): { names: string[]; guestAt?: boolean[] } {
@@ -209,21 +205,13 @@ export function guestLine(list: readonly { name: string; guestOf?: string }[]): 
   return { names, guestAt };
 }
 
-/** The organizer's roster rows as a names list: each seat, its guest right after it (`status` picks who is in or who waits). */
+/** The organizer's roster rows as a names list: each seat that is in, its guest right after it. */
 export function rosterLine(
-  roster: readonly { name: string; status: string; playerId: string; waitlistPosition?: number | null; guest?: { name: string; status: string; waitlistPosition?: number | null } }[],
-  status: 'confirmed' | 'waitlisted',
+  roster: readonly { name: string; status: string; playerId: string; guest?: { name: string; status: string } }[],
   skipId?: string | null,
 ): { names: string[]; guestAt?: boolean[] } {
   const rows = roster.filter((r) => r.playerId !== skipId);
-  if (status === 'confirmed') {
-    return guestLine(rows.filter((r) => r.status === 'confirmed').flatMap((r) => [{ name: r.name }, ...(r.guest?.status === 'confirmed' ? [{ name: r.guest.name, guestOf: r.name }] : [])]));
-  }
-  const waiting = [
-    ...rows.filter((r) => r.status === 'waitlisted').map((r) => ({ name: r.name, pos: r.waitlistPosition ?? 0 })),
-    ...rows.filter((r) => r.guest?.status === 'waitlisted').map((r) => ({ name: r.guest!.name, guestOf: r.name, pos: r.guest!.waitlistPosition ?? 0 })),
-  ].sort((a, b) => a.pos - b.pos);
-  return guestLine(waiting.map(({ pos: _pos, ...p }) => p));
+  return guestLine(rows.filter((r) => r.status === 'confirmed').flatMap((r) => [{ name: r.name }, ...(r.guest?.status === 'confirmed' ? [{ name: r.guest.name, guestOf: r.name }] : [])]));
 }
 
 /** A names line as plain text: "Rowan + Sam (guest), Parker" (no guest: the names joined with ", ", exactly as before). */

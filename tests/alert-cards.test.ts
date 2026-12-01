@@ -219,7 +219,8 @@ describe('dead code that is gone (Zip 11)', () => {
 describe('the preview', () => {
   it('the preview has every switch that is on live, plus Alert cards', () => {
     expect(PREVIEW_SWITCHES_ON).toContain('alert_cards_on');
-    expect(PREVIEW_SWITCHES_ON).toContain('card_cleanup_on');
+    // Zip 113: Card cleanup has no switch any more (always on).
+    expect(PREVIEW_SWITCHES_ON).not.toContain('card_cleanup_on');
   });
   it('the kill switch is allowed on live and on the preview (wrangler.toml)', () => {
     // Zip 45: no line needed (missing = allowed).

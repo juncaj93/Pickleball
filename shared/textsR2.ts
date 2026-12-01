@@ -118,11 +118,6 @@ export function finalTextR2(s: SessionLike, tz: string, nowMs: number, played: n
   return lines(back > 0 ? [first, `If you paid ${formatPrice(flatCents)}, the extra ${formatPrice(back)} is now credit on your account.`] : [first], link);
 }
 
-/** 5. SPOT OPENED (one player). */
-export function promotedTextR2(s: SessionLike, tz: string, nowMs: number, link: string): string {
-  return lines([`A spot opened and you’re in for pickleball ${whenR2(s.startsAt, tz, nowMs)}!`], link);
-}
-
 /** 6a. CANCELED, the credit version (the venue waived or credited it). Works for any game: tomorrow, today, tonight. */
 export function canceledCreditTextR2(s: SessionLike, tz: string, nowMs: number, link: string, reason?: string | null): string {
   return lines([withReason(`Pickleball ${dayWordR2(s.startsAt, tz, nowMs)} is canceled.`, reason), "If you paid, it’s now your credit. You can request a cash out on the site."], link);
