@@ -70,14 +70,18 @@ describe('the billing period', () => {
     expect(courtPeriod(LAST, 2028, 2)).toEqual({ from: '2028-02-01', to: '2028-02-29' });
     expect(courtPeriod(LAST, 2027, 1)).toEqual({ from: '2027-01-01', to: '2027-01-31' });
   });
-  it('a mid-month charge day: the day after last month\'s through this one, across a year end and a short month', () => {
+  it('a mid-month charge day (Zip 116): last month\'s charge day through the day before this one, across a year end and a short month', () => {
     const d15 = { membershipDay: 26, courtDay: 15 };
-    expect(courtPeriod(d15, 2026, 11)).toEqual({ from: '2026-10-16', to: '2026-11-15' });
-    expect(courtPeriod(d15, 2027, 1)).toEqual({ from: '2026-12-16', to: '2027-01-15' });
+    expect(courtPeriod(d15, 2026, 11)).toEqual({ from: '2026-10-15', to: '2026-11-14' });
+    expect(courtPeriod(d15, 2027, 1)).toEqual({ from: '2026-12-15', to: '2027-01-14' });
     const d28 = { membershipDay: 26, courtDay: 28 };
-    expect(courtPeriod(d28, 2027, 3)).toEqual({ from: '2027-03-01', to: '2027-03-28' });
-    expect(courtPeriod(d28, 2028, 3)).toEqual({ from: '2028-02-29', to: '2028-03-28' }); // leap year: Feb 29 is the day after Feb 28
-    expect(courtPeriod({ membershipDay: 26, courtDay: 1 }, 2026, 11)).toEqual({ from: '2026-10-02', to: '2026-11-01' });
+    // Feb 28 is February's last day in 2027, so that charge bills Feb 28 too (the month's own games); in 2028 it bills through Feb 27.
+    expect(courtPeriod(d28, 2027, 3)).toEqual({ from: '2027-03-01', to: '2027-03-27' });
+    expect(courtPeriod(d28, 2028, 3)).toEqual({ from: '2028-02-28', to: '2028-03-27' });
+    // The 1st (Alex since Nov 30, 2026): the month before, whole.
+    expect(courtPeriod({ membershipDay: 26, courtDay: 1 }, 2026, 11)).toEqual({ from: '2026-10-01', to: '2026-10-31' });
+    expect(courtPeriod({ membershipDay: 26, courtDay: 1 }, 2027, 1)).toEqual({ from: '2026-12-01', to: '2026-12-31' });
+    expect(courtPeriod({ membershipDay: 26, courtDay: 1 }, 2027, 3)).toEqual({ from: '2027-02-01', to: '2027-02-28' });
   });
   it('addDays crosses months and years', () => {
     expect(addDays('2026-11-30', 1)).toBe('2026-12-01');
@@ -115,11 +119,11 @@ describe('which games count', () => {
     const nov1 = { ...late, startsAt: '2026-11-01T05:30:00.000Z' }; // 1:30 AM EDT on Nov 1 (the clock change is at 2 AM)
     expect(periodGames([nov1], period, TZ)).toHaveLength(1);
   });
-  it('a mid-month period starts the day after last month\'s charge day', () => {
-    const p = courtPeriod({ membershipDay: 26, courtDay: 15 }, 2026, 11); // Oct 16 to Nov 15
-    const games = [game(2026, 10, 15), game(2026, 10, 16), game(2026, 11, 15), game(2026, 11, 16)];
-    // Oct 16 and Nov 15 are inside (8 PM Eastern is the next day in UTC, which must not matter); Oct 15 and Nov 16 are outside.
-    expect(periodGames(games, p, TZ).map((g) => localDay(g))).toEqual(['2026-10-16', '2026-11-15']);
+  it('a mid-month period (Zip 116) starts on last month\'s charge day and ends the day before this one', () => {
+    const p = courtPeriod({ membershipDay: 26, courtDay: 15 }, 2026, 11); // Oct 15 to Nov 14
+    const games = [game(2026, 10, 14), game(2026, 10, 15), game(2026, 11, 14), game(2026, 11, 15)];
+    // Oct 15 and Nov 14 are inside (8 PM Eastern is the next day in UTC, which must not matter); Oct 14 and Nov 15 (the charge day) are outside.
+    expect(periodGames(games, p, TZ).map((g) => localDay(g))).toEqual(['2026-10-15', '2026-11-14']);
   });
 });
 

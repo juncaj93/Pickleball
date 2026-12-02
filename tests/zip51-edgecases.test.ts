@@ -119,7 +119,7 @@ describe('F-9 a moved court day: nothing skipped, nothing billed twice (through 
     expect(a).toMatchObject([{ keys: ['court:2026-11'], date: '2026-11-20', cents: 48000, line: '10 games x $48 = $480' }]);
   });
 
-  it('court Last day, Oct 31 paid, moved to the 15th on Nov 16 (the new day already passed): a Nov 15 card for Nov 1 to 15, then Dec 15 for Nov 16 to Dec 15', async () => {
+  it('court Last day, Oct 31 paid, moved to the 15th on Nov 16 (the new day already passed): a Nov 15 card for Nov 1 to 14, then Dec 15 for Nov 15 to Dec 14 (Zip 116)', async () => {
     const w = await venueWorld();
     await noMembership(w);
     await venueOn(w); // Mon Oct 26, noon
@@ -141,11 +141,12 @@ describe('F-9 a moved court day: nothing skipped, nothing billed twice (through 
     await jump(w, est(12, 10, 9));
     bookRaw(w, between(w, '2026-12-01', '2026-12-15'));
     await jump(w, est(12, 15, 9));
-    expect(between(w, '2026-11-16', '2026-12-15')).toEqual(['2026-11-17', '2026-11-19', '2026-11-24', '2026-11-26', '2026-12-01', '2026-12-03', '2026-12-08', '2026-12-10', '2026-12-15']);
-    expect((await dash(w)).venueAlerts).toMatchObject([{ keys: ['court:2026-12'], date: '2026-12-15', cents: 43200, line: '9 games x $48 = $432' }]);
+    // Zip 116: a charge on the 15th bills the days before it; the Dec 15 game goes on the Jan 15 card.
+    expect(between(w, '2026-11-15', '2026-12-14')).toEqual(['2026-11-17', '2026-11-19', '2026-11-24', '2026-11-26', '2026-12-01', '2026-12-03', '2026-12-08', '2026-12-10']);
+    expect((await dash(w)).venueAlerts).toMatchObject([{ keys: ['court:2026-12'], date: '2026-12-15', cents: 38400, line: '8 games x $48 = $384' }]);
   });
 
-  it('an unpaid card stays exactly as it was through a move: Nov 30 card ($192) unpaid, moved to the 15th on Dec 2: still Nov 30, $192; Dec 15 bills Dec 1 to 15', async () => {
+  it('an unpaid card stays exactly as it was through a move: Nov 30 card ($192) unpaid, moved to the 15th on Dec 2: still Nov 30, $192; Dec 15 bills Dec 1 to 14 (Zip 116)', async () => {
     const w = await venueWorld();
     await noMembership(w);
     await venueOn(w);
@@ -161,7 +162,7 @@ describe('F-9 a moved court day: nothing skipped, nothing billed twice (through 
     await jump(w, est(12, 15, 9));
     expect((await dash(w)).venueAlerts).toMatchObject([
       { keys: ['court:2026-11'], date: '2026-11-30', cents: 19200, line: '4 games x $48 = $192' },
-      { keys: ['court:2026-12'], date: '2026-12-15', cents: 24000, line: '5 games x $48 = $240' },
+      { keys: ['court:2026-12'], date: '2026-12-15', cents: 19200, line: '4 games x $48 = $192' },
     ]);
     // The old days are kept in the group's settings with when they were in force (no schema change).
     const hist = venueDaysHistoryOf(raw(w).prepare('SELECT settings_json AS j FROM groups').get().j);
@@ -266,14 +267,14 @@ describe('F-9 the membership: one card a month, never skipped, never hidden', ()
     await venueOn(w);
     await jump(w, est(11, 14, 9));
     await setDays(w, { membershipDay: 5, courtDay: 10 });
-    // Courts now on the 10th: Nov 10 was before the switch went on, so the first card is Dec 10, for Nov 11 to Dec 10.
+    // Courts now on the 10th: Nov 10 was before the switch went on, so the first card is Dec 10, for Nov 10 to Dec 9 (Zip 116: the days before it).
     bookRaw(w, between(w, '2026-11-11', '2026-12-10'));
     await jump(w, est(11, 30, 9));
     expect((await dash(w)).venueAlerts).toEqual([]);
     await jump(w, est(12, 5, 9));
     expect(keysOf((await dash(w)).venueAlerts)).toEqual(['membership:2026-12']);
     await jump(w, est(12, 10, 9));
-    const games = between(w, '2026-11-11', '2026-12-10');
+    const games = between(w, '2026-11-11', '2026-12-09');
     expect((await dash(w)).venueAlerts[1]).toMatchObject({ keys: ['court:2026-12'], cents: games.length * 4800 });
   });
 });
@@ -326,6 +327,9 @@ describe('F-9 the dates: month ends, February, a switch-on day (shared/venueAler
     const history: VenueDaysSpan[] = [];
     const paid = new Set<string>();
     const paidDates: string[] = [];
+    // Zip 116: Mark paid keeps the card's last billed day on its row (server/venueAlert.ts markVenuePaid); the next period starts right after it.
+    const paidTo = new Map<string, string>();
+    let lastTo = '';
     const billed: number[] = [];
     let periodStart: string | null = null;
     for (let d = '2026-10-01'; d <= '2027-04-30'; d = addDays(d, 1)) {
@@ -337,16 +341,18 @@ describe('F-9 the dates: month ends, February, a switch-on day (shared/venueAler
         daysFrom = at;
       }
       const nowMs = et(Number(d.slice(0, 4)), Number(d.slice(5, 7)), Number(d.slice(8)), 12);
-      const cards = dueAlerts({ ...base, membershipCents: 0, days, daysFrom, history, games, onAtMs: onAt, nowMs, paid, courtPaidDates: paidDates });
+      const cards = dueAlerts({ ...base, membershipCents: 0, days, daysFrom, history, games, onAtMs: onAt, nowMs, paid, courtPaidDates: paidDates, courtPaidTo: paidTo });
       for (const c of cards) {
         for (const k of c.keys) paid.add(k);
         paidDates.push(c.date);
+        paidTo.set(c.date, c.period!.to);
+        lastTo = c.period!.to;
         if (periodStart === null) periodStart = c.date;
         billed.push(c.cents);
       }
     }
-    const last = paidDates[paidDates.length - 1];
-    const inRange = games.filter((x) => localYmd(Date.parse(x.startsAt), TZ) > '2026-09-30' && localYmd(Date.parse(x.startsAt), TZ) <= last);
+    // Every game up to the last day the last card billed (Zip 116: a charge on a day of the month bills the days before it).
+    const inRange = games.filter((x) => localYmd(Date.parse(x.startsAt), TZ) > '2026-09-30' && localYmd(Date.parse(x.startsAt), TZ) <= lastTo);
     expect(billed.reduce((a, b) => a + b, 0)).toBe(inRange.reduce((a, b) => a + b.costCents, 0));
     // Two court charges in November (Nov 15 under the 15th, Nov 30 under Last day): the second is keyed by its date.
     expect([...paid].filter((k) => k.startsWith('court:2026-11'))).toEqual(['court:2026-11', 'court:2026-11-30']);

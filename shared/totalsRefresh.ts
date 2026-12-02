@@ -9,6 +9,7 @@
 //    private per-phone link (/admin?totalsrefresh=on) that sends the header below. No database change, no new cost.
 
 import type { MonthlyMoney, MonthTournament } from './api';
+import { formatPrice } from './money';
 import { MEMBERSHIP_FROM } from './moneyRework';
 
 export const TOTALS_REFRESH = { task: 'totals_refresh_on', header: 'X-Totals-Refresh', link: 'totalsrefresh', env: 'TOTALS_REFRESH', name: 'Totals refresh' } as const;
@@ -56,6 +57,19 @@ export interface TotalsCard {
   regularNetCents: number;
   /** Everything: regularNetCents minus every tournament's result. */
   netCents: number;
+  /**
+   * Zip 116: the venue line (Alex: a tournament adds to the month like any game): owedCents plus every tournament's courts. The tournament rows
+   * then show their courts above it and their tickets and prizes under Players paid; netCents is the same figure as before.
+   */
+  venueCents: number;
+  /** Zip 116: every charge of the month is marked paid on the venue cards ("Paid to the venue"). */
+  venuePaid: boolean;
+}
+
+/** Zip 116: "9 x $18" when every paid ticket paid the ticket price, else "9 paid" (an early bird price, part of a ticket). */
+export function ticketsSubOf(t: Pick<MonthTournament, 'paid' | 'ticketsCents' | 'ticketCents'>): string {
+  const each = t.ticketCents ?? 0;
+  return t.paid > 0 && each > 0 && t.paid * each === t.ticketsCents ? `${t.paid} x ${formatPrice(each)}` : `${t.paid} paid`;
 }
 
 const tourRows = (list: MonthTournament[] | undefined): TotalsTournament[] =>
@@ -65,16 +79,21 @@ const tourRows = (list: MonthTournament[] | undefined): TotalsTournament[] =>
     resultCents: t.resultCents,
     detail: {
       ticketsCents: t.ticketsCents,
-      ticketsSub: `${t.paid} paid`,
+      ticketsSub: ticketsSubOf(t),
       courtCents: t.courtCents,
       courtsSub: `${t.courts} ${t.courts === 1 ? 'court' : 'courts'} · ${hoursText(t.minutes)}`,
       prizeCents: t.prizeCents,
     },
   }));
 
-function card(base: Omit<TotalsCard, 'regularNetCents' | 'netCents'>): TotalsCard {
+function card(base: Omit<TotalsCard, 'regularNetCents' | 'netCents' | 'venueCents'>): TotalsCard {
   const regularNetCents = base.owedCents - base.playersCents + base.handCreditCents;
-  return { ...base, regularNetCents, netCents: regularNetCents - base.tournaments.reduce((a, t) => a + t.resultCents, 0) };
+  return {
+    ...base,
+    regularNetCents,
+    netCents: regularNetCents - base.tournaments.reduce((a, t) => a + t.resultCents, 0),
+    venueCents: base.owedCents + base.tournaments.reduce((a, t) => a + t.detail.courtCents, 0),
+  };
 }
 
 /**
@@ -91,6 +110,7 @@ export function soFarCard(t: Rework): TotalsCard {
     playersCents: t.collectedCents,
     handCreditCents: t.handCreditCents ?? 0,
     tournaments: tourRows(t.tournaments),
+    venuePaid: t.venuePaid === true,
   });
 }
 
@@ -101,6 +121,7 @@ export function soFarCard(t: Rework): TotalsCard {
 export function projectedCard(t: Rework, expected: TotalsTournament | null = null): TotalsCard {
   const p = t.projected;
   const ended = tourRows(t.tournaments);
+  const open = !!expected && !ended.some((x) => x.id === expected.id);
   return card({
     membershipCents: p.membershipCents,
     courtCents: p.courtCostCents,
@@ -108,7 +129,9 @@ export function projectedCard(t: Rework, expected: TotalsTournament | null = nul
     owedCents: p.totalCents,
     playersCents: p.playersPayCents,
     handCreditCents: t.handCreditCents ?? 0,
-    tournaments: expected && !ended.some((x) => x.id === expected.id) ? [...ended, expected] : ended,
+    tournaments: open ? [...ended, expected] : ended,
+    // An open tournament still to play is never paid.
+    venuePaid: t.venuePaid === true && !open,
   });
 }
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MonthlyMoney } from '../../../shared/api';
 import { formatPrice } from '../../../shared/money';
-import { countedPastMonths, dollarsText, expectedTournament, monthRowOf, monthSubText, perCourtDollars, projectedCard, runningTotalOf, sinceLabel, soFarCard, type TotalsCard, type TotalsTournament } from '../../../shared/totalsRefresh';
+import { countedPastMonths, dollarsText, expectedTournament, monthRowOf, monthSubText, perCourtDollars, projectedCard, runningTotalOf, sinceLabel, soFarCard, type TotalsCard } from '../../../shared/totalsRefresh';
 import { ApiError, api, useDemoVersion, usePretend } from '../../lib';
 import { ErrorState, Spinner } from '../../ui';
 import type { AdminCtx } from '../Admin';
@@ -102,7 +102,8 @@ function useMonthAnswers(wanted: string[], version: unknown): MonthAnswers {
 }
 
 /**
- * One card: Membership, Court costs, Owed to venue, Players paid / pay, then the total row. The big total is what the organizer is out after the
+ * One card: Membership, Court costs (Zip 116: then each tournament's courts), Owed to venue ("Paid to the venue" once every charge of the month is
+ * marked paid), Players paid / pay (then each tournament's tickets), credit added by hand, each tournament's prizes, then the total row. The big total is what the organizer is out after the
  * players' share. When the players paid MORE than the venue is owed it is a credit: green, with the word, never a minus sign.
  */
 function TotalsCardView({ kind, title, paidLabel, c }: { kind: 'sf' | 'pj'; title: string; paidLabel: string; c: TotalsCard }) {
@@ -124,16 +125,36 @@ function TotalsCardView({ kind, title, paidLabel, c }: { kind: 'sf' | 'pj'; titl
           </dt>
           <dd>{formatPrice(c.courtCents)}</dd>
         </div>
-        <div className="tr-ln sum" data-row="owed">
-          <dt>Owed to venue</dt>
-          <dd className="am" data-owed-total>
-            {formatPrice(c.owedCents)}
+        {/* Zip 116: a tournament's courts are part of the month's venue line, like any game. */}
+        {c.tournaments.map((x) => (
+          <div key={x.id} className="tr-ln" data-row="tour-courts" data-tournament={x.id}>
+            <dt>
+              {x.name} <em>{x.detail.courtsSub || 'courts'}</em>
+            </dt>
+            <dd data-tour-courts={x.detail.courtCents}>{formatPrice(x.detail.courtCents)}</dd>
+          </div>
+        ))}
+        <div className="tr-ln sum" data-row="owed" data-venue-paid={c.venuePaid ? '' : undefined}>
+          <dt>{c.venuePaid ? 'Paid to the venue' : 'Owed to venue'}</dt>
+          <dd className={c.venuePaid ? 'gr' : 'am'} data-owed-total={c.venueCents}>
+            {formatPrice(c.venueCents)}
           </dd>
         </div>
         <div className="tr-ln" data-row="players">
           <dt>{paidLabel}</dt>
           <dd className="gr">{minus(c.playersCents)}</dd>
         </div>
+        {/* Zip 116: what the players paid for each tournament (its tickets), next to what they paid for the games. */}
+        {c.tournaments.map((x) => (
+          <div key={x.id} className="tr-ln" data-row="tour-tickets" data-tournament={x.id}>
+            <dt>
+              {x.name} tickets {x.detail.ticketsSub && <em>{x.detail.ticketsSub}</em>}
+            </dt>
+            <dd className="gr" data-tour-tickets={x.detail.ticketsCents}>
+              {minus(x.detail.ticketsCents)}
+            </dd>
+          </div>
+        ))}
         {c.handCreditCents !== 0 && (
           <div className="tr-ln" data-row="hand-credit">
             <dt>
@@ -144,9 +165,16 @@ function TotalsCardView({ kind, title, paidLabel, c }: { kind: 'sf' | 'pj'; titl
             </dd>
           </div>
         )}
-        {c.tournaments.map((x) => (
-          <TournamentRow key={x.id} x={x} />
-        ))}
+        {c.tournaments
+          .filter((x) => x.detail.prizeCents !== 0)
+          .map((x) => (
+            <div key={x.id} className="tr-ln" data-row="tour-prizes" data-tournament={x.id}>
+              <dt>
+                {x.name} prizes <em>credit</em>
+              </dt>
+              <dd data-tour-prizes={x.detail.prizeCents}>{formatPrice(x.detail.prizeCents)}</dd>
+            </div>
+          ))}
       </dl>
       <div className="tr-you">
         <div className="tr-t">
@@ -166,50 +194,6 @@ function TotalsCardView({ kind, title, paidLabel, c }: { kind: 'sf' | 'pj'; titl
         </div>
       </div>
     </section>
-  );
-}
-
-/**
- * Zip 76 (pictures totals-pair-1 and 2): "The Cold Open tournament" and its result: made money "−$8" in green (it lowers the cost, like Players
- * paid), cost money "$10" in red. A tap on the row opens Tickets / Courts / Prizes in place (no caret); a second tap closes it.
- */
-function TournamentRow({ x }: { x: TotalsTournament }) {
-  const [open, setOpen] = useState(false);
-  const made = x.resultCents >= 0;
-  const d = x.detail;
-  return (
-    <>
-      <div className={`tr-ln tr-tour${open ? ' open' : ''}`} data-row="tournament" data-tournament={x.id}>
-        <dt>
-          <button type="button" className="tr-tour-btn" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-            {x.name} <em>tournament</em>
-          </button>
-        </dt>
-        <dd className={made ? 'gr' : 'rd'} data-tournament-result={x.resultCents}>
-          {made ? minus(x.resultCents) : formatPrice(-x.resultCents)}
-        </dd>
-      </div>
-      {open && (
-        <>
-          <div className="tr-sub first" data-row="tour-tickets" data-tournament-detail={x.id}>
-            <dt>
-              Tickets {d.ticketsSub && <em>{d.ticketsSub}</em>}
-            </dt>
-            <dd>{formatPrice(d.ticketsCents)}</dd>
-          </div>
-          <div className="tr-sub" data-row="tour-courts">
-            <dt>Courts {d.courtsSub && <em>{d.courtsSub}</em>}</dt>
-            <dd>{minus(d.courtCents)}</dd>
-          </div>
-          <div className="tr-sub" data-row="tour-prizes">
-            <dt>
-              Prizes <em>credit</em>
-            </dt>
-            <dd>{minus(d.prizeCents)}</dd>
-          </div>
-        </>
-      )}
-    </>
   );
 }
 

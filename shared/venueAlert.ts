@@ -140,10 +140,21 @@ export function chargeDatesOf(days: VenueDays, year: number, month: number): { m
   return { membership: ymd(year, month, dayIn(days.membershipDay, year, month)), court: ymd(year, month, dayIn(days.courtDay, year, month)) };
 }
 
-/** The billing period a court charge pays for: the day after last month's court charge day through this month's (both ends included). */
+/**
+ * Zip 116 (Alex: "The Cold Open was Tue Dec 1, so it is charged on Jan 1 together with all of December's games"): the last game day a court
+ * charge on `date` bills. A charge on a day of the month bills the games BEFORE it (the 1st bills the month before); a charge on the month's last
+ * day bills that day too (the month's own games, as the "Last day" setting always did). Before Zip 116 every charge day billed itself too, so a
+ * charge on the 1st took that day's games (Dec 1: The Cold Open alone) and the rest of the month went to the next one.
+ */
+export function billsThrough(date: string): string {
+  const { year, month, day } = parseYmd(date);
+  return day === daysInMonth(year, month) ? date : addDays(date, -1);
+}
+
+/** The billing period a court charge pays for: the day after last month's charge billed through, through this charge's own last day (billsThrough). */
 export function courtPeriod(days: VenueDays, year: number, month: number): { from: string; to: string } {
   const prev = prevMonthOf(year, month);
-  return { from: addDays(ymd(prev.year, prev.month, dayIn(days.courtDay, prev.year, prev.month)), 1), to: ymd(year, month, dayIn(days.courtDay, year, month)) };
+  return { from: addDays(billsThrough(ymd(prev.year, prev.month, dayIn(days.courtDay, prev.year, prev.month))), 1), to: billsThrough(ymd(year, month, dayIn(days.courtDay, year, month))) };
 }
 
 /** The Eastern calendar date of an instant. */
@@ -210,6 +221,8 @@ export interface VenueAlert {
   cents: number;
   title: string;
   line: string;
+  /** Zip 116: a court card's game days (`from` through `to`, Eastern), kept on its marked-paid row so the next period starts right after it. */
+  period?: { from: string; to: string };
 }
 
 export interface VenueInput {
@@ -242,6 +255,11 @@ export interface VenueInput {
   courtPaidDates?: readonly string[];
   /** Zip 78: Settings > Venue name (blank: the default club name), in the card's words. */
   venueName?: string | null;
+  /**
+   * Zip 116: how far each court charge already marked paid billed (its charge date to the last game day it covered), from the row's own detail.
+   * Rows written before Zip 116 have none: they billed through their own charge day, so that day is never billed again.
+   */
+  courtPaidTo?: ReadonlyMap<string, string>;
 }
 
 /** The first month a scan has to look at: the month the switch went on (an earlier charge day can never be at or after it). */
@@ -264,13 +282,19 @@ export function earliestGameDate(plan: readonly PlannedCharge[]): string | null 
   return froms[0] ?? null;
 }
 
-/** One charge in the plan: its day, its month, the card key, and (court) the days its games come from. */
+/** One charge in the plan: its day, its month, the card key, and (court) the days its games come from, `from` through `to`. */
 export interface PlannedCharge {
   kind: ChargeKind;
   date: string;
   month: string;
   key: string;
   from?: string;
+  to?: string;
+}
+
+/** Zip 116: the last game day a court charge on `date` covers: a paid one as its row says (older rows: its own day), else billsThrough. */
+function coveredThrough(input: Pick<VenueInput, 'courtPaidTo'>, paidDates: ReadonlySet<string>, date: string): string {
+  return paidDates.has(date) ? (input.courtPaidTo?.get(date) ?? date) : billsThrough(date);
 }
 
 /**
@@ -354,8 +378,10 @@ export function venuePlan(input: Omit<VenueInput, 'games'>): PlannedCharge[] {
       monthKeyFree = false;
       const before = allCourt.filter((d) => d < date);
       const [y, m] = month.split('-').map(Number);
-      const from = before.length ? addDays(before[before.length - 1], 1) : courtPeriod(input.days, y, m).from;
-      out.push({ kind: 'court', date, month, key, from });
+      // Zip 116: the period starts the day after the charge before it covered (a charge on the 1st covered the month before it, so the period
+      // starts on that 1st), and ends on the last game day this charge bills.
+      const from = before.length ? addDays(coveredThrough(input, paidDates, before[before.length - 1]), 1) : courtPeriod(input.days, y, m).from;
+      out.push({ kind: 'court', date, month, key, from, to: billsThrough(date) });
     }
   }
   // (A membership set to $0 charges nothing, so there is nothing to check: no card.)
@@ -378,12 +404,12 @@ export function venuePlan(input: Omit<VenueInput, 'games'>): PlannedCharge[] {
 export function dueAlerts(input: VenueInput): VenueAlert[] {
   const { tz } = input;
   const COURT_NAME = input.venueName?.trim() || DEFAULT_VENUE_NAME;
-  const due: { date: string; kind: ChargeKind; month: string; key: string; cents: number; line: string }[] = [];
+  const due: { date: string; kind: ChargeKind; month: string; key: string; cents: number; line: string; period?: { from: string; to: string } }[] = [];
   for (const c of venuePlan(input)) {
     if (c.kind === 'court') {
-      const games = periodGames(input.games, { from: c.from!, to: c.date }, tz);
+      const games = periodGames(input.games, { from: c.from!, to: c.to! }, tz);
       const total = games.reduce((a, g) => a + g.costCents, 0);
-      if (games.length > 0 && total > 0) due.push({ date: c.date, kind: 'court', month: c.month, key: c.key, cents: total, line: courtLineOf(games) });
+      if (games.length > 0 && total > 0) due.push({ date: c.date, kind: 'court', month: c.month, key: c.key, cents: total, line: courtLineOf(games), period: { from: c.from!, to: c.to! } });
     } else {
       due.push({ date: c.date, kind: 'membership', month: c.month, key: c.key, cents: input.membershipCents, line: `Monthly membership, ${COURT_NAME}` });
     }
@@ -394,15 +420,40 @@ export function dueAlerts(input: VenueInput): VenueAlert[] {
     const m = due[i + 1];
     if (c.kind === 'court' && m && m.kind === 'membership' && m.date === c.date && m.month === c.month) {
       const total = c.cents + m.cents;
-      out.push({ keys: [c.key, m.key], date: c.date, kinds: ['court', 'membership'], cents: total, title: `${COURT_NAME} should have charged you ${formatPrice(total)}`, line: `${c.line}, plus membership ${formatPrice(m.cents)}` });
+      out.push({ keys: [c.key, m.key], date: c.date, kinds: ['court', 'membership'], cents: total, title: `${COURT_NAME} should have charged you ${formatPrice(total)}`, line: `${c.line}, plus membership ${formatPrice(m.cents)}`, period: c.period });
       i++;
     } else if (c.kind === 'court') {
-      out.push({ keys: [c.key], date: c.date, kinds: ['court'], cents: c.cents, title: `${COURT_NAME} should have charged you ${formatPrice(c.cents)}`, line: c.line });
+      out.push({ keys: [c.key], date: c.date, kinds: ['court'], cents: c.cents, title: `${COURT_NAME} should have charged you ${formatPrice(c.cents)}`, line: c.line, period: c.period });
     } else {
       out.push({ keys: [c.key], date: c.date, kinds: ['membership'], cents: c.cents, title: `Membership should have been charged: ${formatPrice(c.cents)}`, line: c.line });
     }
   }
   return out;
+}
+
+/**
+ * Zip 116: is a month's venue line paid ("Paid to the venue" on Money > Totals)? Only when there is something to pay (a game day or the membership)
+ * and all of it is marked paid on the venue cards: the month's membership (when the month has one) and, for EVERY game day of the month
+ * (regular games and tournament nights alike), the court charge that billed it. Which charge billed a day is the same timeline the cards use
+ * (venuePlan): a paid charge covers the days after the charge before it covered, through its own last day (coveredThrough). Display only.
+ */
+export function venueMonthPaid(input: Omit<VenueInput, 'games' | 'nowMs'>, month: string, gameDays: readonly string[], membershipOwed: boolean): boolean {
+  if (gameDays.length === 0 && !membershipOwed) return false;
+  if (membershipOwed && !input.paid.has(`membership:${month}`)) return false;
+  if (gameDays.length === 0) return true;
+  const full = { ...input, games: [], nowMs: 0 } as VenueInput;
+  const paidDates = new Set(paidCourtDates(full));
+  if (paidDates.size === 0) return false;
+  const [y, m] = month.split('-').map(Number);
+  const prev = prevMonthOf(y, m);
+  // The month's games are billed by a charge in this month or the next one; the two months before bound the first period.
+  const months = [prevMonthOf(prev.year, prev.month), prev, { year: y, month: m }, nextMonthOf(y, m)];
+  const all = [...new Set([...[...chargeDays(full, months, 'court').values()].flat(), ...paidDates])].sort();
+  const ranges = [...paidDates].map((date) => {
+    const before = all.filter((d) => d < date);
+    return { from: before.length ? addDays(coveredThrough(input, paidDates, before[before.length - 1]), 1) : '', to: coveredThrough(input, paidDates, date) };
+  });
+  return gameDays.every((d) => ranges.some((r) => d >= r.from && d <= r.to));
 }
 
 /** The History line for a Mark paid: "Venue charge marked paid: $192". */
