@@ -9641,3 +9641,6 @@ stages). Integrity checks on the preview after each stage (and a real Mark paid)
   every 1st (each game on exactly one card), the real server with courts on the 1st (no card after Dec 1; Jan 1 = games + $120; Paid to the
   venue) and on the 12th (main's card "The Cold Open (2 courts) = $120" on Nov 12, as before).
 
+- Round 2 results: unit 257 files, 4770 passed, 13 skipped, 0 failed; browser 101 of 101 scripts green, 3315 checks, 0 failed (zip116 5/5).
+  Preview redeployed (fake database only): zip116_cold_open no Home card, Dec Owed to venue $150 (The Cold Open courts $120, tickets 9 x $18
+  = $162, prize $14); mark_paid card "1 game x $48 = $48", then Nov "Paid to the venue $78"; canceled Dec $30; integrity checks 0 after each.
