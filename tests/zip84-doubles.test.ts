@@ -167,7 +167,7 @@ async function moneyChecks(ctx: W, o: { paid: number; minutes: number; winners: 
   expect(awardRows(ctx).every((r) => r.reason.endsWith(':champion')), 'no 2nd place row').toBe(true);
   const { dec, run } = await totals(ctx);
   expect(dec.tournaments, 'Totals: the tournaments row').toEqual([
-    { id: ctx.tid, name: 'The Cold Open', date: DATE, ticketsCents: o.paid * TICKET, paid: o.paid, courtCents: courts, courts: 2, minutes: o.minutes, prizeCents: expPrize, resultCents: o.paid * TICKET - courts - expPrize },
+    { id: ctx.tid, name: 'The Cold Open', date: DATE, ticketsCents: o.paid * TICKET, paid: o.paid, courtCents: courts, courts: 2, minutes: o.minutes, prizeCents: expPrize, resultCents: o.paid * TICKET - courts - expPrize, ticketCents: TICKET },
   ]);
   expect(run.tournaments).toBe(1);
   expect(run.tournamentsCents).toBe(-(o.paid * TICKET - courts - expPrize));

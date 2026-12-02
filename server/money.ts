@@ -135,7 +135,8 @@ export async function monthMoneyOf(ctx: Ctx, group: GroupRow, year: number, mont
   // Zip 116: "Paid to the venue" reads the Venue charge alert's marked-paid rows (the dashboard's own two reads), only on the reworked Totals
   // while the alert is on; they ride the one prefetch trip below.
   const rework = forceRework || (await moneyReworkFor(ctx, group.id));
-  const venue = rework ? await venueAlertFlags(ctx, group.id) : null;
+  // (Not for the Players "Spent" (forceRework): it never shows the venue line.)
+  const venue = rework && !forceRework ? await venueAlertFlags(ctx, group.id) : null;
   if (fast?.isFast())
     await fast.prefetch([
       { kind: 'all', ...monthSessionsRead(group.id, from, to) },

@@ -117,6 +117,31 @@ describe('Zip 116: the Home alert after a tournament (shared/venueAlert.ts)', ()
   });
 });
 
+describe('Zip 116: review edge cases (shared/venueAlert.ts)', () => {
+  const base = { membershipCents: 0, tz: TZ, venueName: null, history: [], daysFrom: 0 };
+  it('courts on the 28th: a non-leap February 28 bills through Feb 27 (only the Last day setting bills its own day)', () => {
+    const d28 = { membershipDay: 26, courtDay: 28 };
+    const games = ['2027-01-28', '2027-02-27', '2027-02-28'].map((d) => game(d));
+    const feb = dueAlerts({ ...base, days: d28, onAtMs: at(2027, 1, 1, 0), paid: new Set(['court:2027-01']), courtPaidDates: ['2027-01-28'], courtPaidTo: new Map([['2027-01-28', '2027-01-27']]), games, nowMs: at(2027, 2, 28, 9) });
+    expect(feb).toMatchObject([{ keys: ['court:2027-02'], cents: 9600, line: '2 games x $48 = $96', period: { from: '2027-01-28', to: '2027-02-27' } }]);
+    // Last day in the same February bills its own day.
+    const last = dueAlerts({ ...base, days: { membershipDay: 26, courtDay: 0 }, onAtMs: at(2027, 1, 1, 0), paid: new Set(['court:2027-01']), courtPaidDates: ['2027-01-31'], courtPaidTo: new Map([['2027-01-31', '2027-01-31']]), games, nowMs: at(2027, 2, 28, 9) });
+    expect(last).toMatchObject([{ cents: 9600, period: { from: '2027-02-01', to: '2027-02-28' } }]);
+  });
+  it('cards paid out of order across the change: Nov 15 unpaid, Dec 15 paid before Zip 116 (older row): Nov 15 keeps its own day, nothing lost', () => {
+    const d15 = { membershipDay: 26, courtDay: 15 };
+    const games = ['2026-10-20', '2026-11-12', '2026-11-15'].map((d) => game(d));
+    // The Dec 15 row (no "to") billed Nov 16 to Dec 15 under the old rule; Nov 15's card must still hold Nov 15.
+    const cards = dueAlerts({ ...base, days: d15, onAtMs: at(2026, 10, 1, 0), paid: new Set(['court:2026-12', 'court:2026-10']), courtPaidDates: ['2026-10-15', '2026-12-15'], games, nowMs: at(2026, 12, 25, 9) });
+    expect(cards).toMatchObject([{ keys: ['court:2026-11'], cents: 14400, line: '3 games x $48 = $144', period: { from: '2026-10-16', to: '2026-11-15' } }]);
+  });
+  it('"Paid to the venue" reads the days a Zip 116 row saved', () => {
+    const input = { ...base, days: { membershipDay: 26, courtDay: 1 }, onAtMs: at(2026, 11, 1, 0), paid: new Set(['court:2027-01']), courtPaidDates: ['2027-01-01'], courtPaidTo: new Map([['2027-01-01', '2026-12-31']]), courtPaidFrom: new Map([['2027-01-01', '2026-12-05']]) };
+    expect(venueMonthPaid(input, '2026-12', ['2026-12-08'], false)).toBe(true);
+    expect(venueMonthPaid(input, '2026-12', ['2026-12-03'], false)).toBe(false);
+  });
+});
+
 describe('Zip 116: "Paid to the venue" (shared/venueAlert.ts venueMonthPaid)', () => {
   const decDays = ['2026-12-01', ...DEC];
   it('November: membership and the Nov 30 card marked paid: paid', () => {

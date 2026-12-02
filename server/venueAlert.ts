@@ -91,7 +91,7 @@ async function onSince(ctx: Ctx, groupId: string, rowOn: boolean): Promise<numbe
 }
 
 /** Which "court:2026-11" style charges are already marked paid. */
-async function paidRows(db: D1Database, groupId: string): Promise<{ keys: Set<string>; courtThrough: string | null; courtDates: string[]; courtTo: Map<string, string> }> {
+async function paidRows(db: D1Database, groupId: string): Promise<{ keys: Set<string>; courtThrough: string | null; courtDates: string[]; courtTo: Map<string, string>; courtFrom: Map<string, string> }> {
   const q = venueAlertReads(groupId, false)[0];
   const { results } = await db
     .prepare(q.sql)
@@ -101,22 +101,26 @@ async function paidRows(db: D1Database, groupId: string): Promise<{ keys: Set<st
   const courtDates: string[] = [];
   // Zip 116: how far each paid court charge billed (rows written since Zip 116 keep it; older rows billed through their own day).
   const courtTo = new Map<string, string>();
+  const courtFrom = new Map<string, string>();
   const DAY = /^\d{4}-\d{2}-\d{2}$/;
   for (const r of results) {
     if (!r.task.slice(PAID_PREFIX.length).startsWith('court:')) continue;
     try {
-      const { date, to } = JSON.parse(r.detail ?? '{}') as { date?: unknown; to?: unknown };
+      const { date, from, to } = JSON.parse(r.detail ?? '{}') as { date?: unknown; from?: unknown; to?: unknown };
       if (typeof date === 'string' && DAY.test(date)) {
         courtDates.push(date);
         if (!courtThrough || date > courtThrough) courtThrough = date;
-        if (typeof to === 'string' && DAY.test(to) && to <= date) courtTo.set(date, to);
+        if (typeof to === 'string' && DAY.test(to) && to <= date) {
+          courtTo.set(date, to);
+          if (typeof from === 'string' && DAY.test(from)) courtFrom.set(date, from);
+        }
       }
       // (A row without a readable date counts its month's current court day: shared/venueAlert.ts paidCourtDates.)
     } catch {
       /* a row without a readable date: ignored */
     }
   }
-  return { keys: new Set(results.map((r) => r.task.slice(PAID_PREFIX.length))), courtThrough, courtDates, courtTo };
+  return { keys: new Set(results.map((r) => r.task.slice(PAID_PREFIX.length))), courtThrough, courtDates, courtTo, courtFrom };
 }
 async function paidKeys(db: D1Database, groupId: string): Promise<Set<string>> {
   return (await paidRows(db, groupId)).keys;
@@ -175,7 +179,7 @@ export async function venueMonthPaidNow(ctx: Ctx, group: GroupRow, rowOn: boolea
   const paid = await paidRows(ctx.db, group.id);
   if (paid.keys.size === 0) return false;
   return venueMonthPaid(
-    { days: venueDaysOf(group.settings_json), membershipCents: settingsOf(group).monthlyMembershipCents, tz: group.timezone, onAtMs, daysFrom: venueDaysChangedAt(group.settings_json), history: venueDaysHistoryOf(group.settings_json), paid: paid.keys, courtPaidThrough: paid.courtThrough, courtPaidDates: paid.courtDates, courtPaidTo: paid.courtTo },
+    { days: venueDaysOf(group.settings_json), membershipCents: settingsOf(group).monthlyMembershipCents, tz: group.timezone, onAtMs, daysFrom: venueDaysChangedAt(group.settings_json), history: venueDaysHistoryOf(group.settings_json), paid: paid.keys, courtPaidThrough: paid.courtThrough, courtPaidDates: paid.courtDates, courtPaidTo: paid.courtTo, courtPaidFrom: paid.courtFrom },
     month,
     gameDays,
     membershipOwed,

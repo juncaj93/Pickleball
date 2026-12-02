@@ -75,8 +75,8 @@ describe('the billing period', () => {
     expect(courtPeriod(d15, 2026, 11)).toEqual({ from: '2026-10-15', to: '2026-11-14' });
     expect(courtPeriod(d15, 2027, 1)).toEqual({ from: '2026-12-15', to: '2027-01-14' });
     const d28 = { membershipDay: 26, courtDay: 28 };
-    // Feb 28 is February's last day in 2027, so that charge bills Feb 28 too (the month's own games); in 2028 it bills through Feb 27.
-    expect(courtPeriod(d28, 2027, 3)).toEqual({ from: '2027-03-01', to: '2027-03-27' });
+    // The 28th always bills the days before it, also on Feb 28 in a non-leap year (only the Last day setting bills its own day).
+    expect(courtPeriod(d28, 2027, 3)).toEqual({ from: '2027-02-28', to: '2027-03-27' });
     expect(courtPeriod(d28, 2028, 3)).toEqual({ from: '2028-02-28', to: '2028-03-27' });
     // The 1st (Alex since Nov 30, 2026): the month before, whole.
     expect(courtPeriod({ membershipDay: 26, courtDay: 1 }, 2026, 11)).toEqual({ from: '2026-10-01', to: '2026-10-31' });

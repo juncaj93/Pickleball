@@ -2047,7 +2047,7 @@ async function zip116Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdm
         .prepare("INSERT INTO credit_ledger (id, group_id, player_id, kind, amount_cents, five_cents, session_id, created_at, reason) VALUES (?, ?, ?, 'kept', 1400, 0, NULL, ?, ?)")
         .bind(newId(), group.id, pid, endedAt, `tour:${id}:champion`),
     ),
-    ctx.db.prepare('UPDATE tournament_results SET credit_cents = 1400 WHERE tournament_id = ? AND player_id IN (' + champions.map(() => '?').join(', ') + ')').bind(id, ...champions),
+    ...(champions.length ? [ctx.db.prepare('UPDATE tournament_results SET credit_cents = 1400 WHERE tournament_id = ? AND player_id IN (' + champions.map(() => '?').join(', ') + ')').bind(id, ...champions)] : []),
     // The Level check card (Zip 95) is another zip's: answered, so Home stays calm.
     ...[...idOf.values()].map((pid) =>
       ctx.db.prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) VALUES (?, ?, NULL, ?, 'mark', ?, ?)").bind(newId(), group.id, levelCheckTask(id, pid), LEVEL_CHECK_NO, endedAt),
