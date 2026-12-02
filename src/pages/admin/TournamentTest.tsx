@@ -19,19 +19,7 @@ const noop = () => undefined;
  * Zip 83 (Alex, Nov 24; SITE_RULES "Tournament test list"): the page shows only the stages of the zip being tested. Every older stage, and the
  * older look tools (Ball look, Pools look), sit behind one small "All tests" link at the bottom. The next zip changes THIS_ZIP to its own.
  */
-const THIS_ZIP: readonly string[] = [
-  'zip115_signup',
-  'zip115_tickets',
-  'zip115_gameday',
-  'zip115_before',
-  'zip115_round2',
-  'zip115_rematch',
-  'zip115_semis',
-  'zip115_final',
-  'zip115_break',
-  'zip115_pools8',
-  'zip115_done',
-];
+const THIS_ZIP: readonly string[] = ['zip117_create_on', 'zip117_create_off', 'zip117_bad', 'zip117_gear', 'zip117_before', 'zip117_after', 'zip117_header'];
 
 /**
  * Zip 88: picture 2's moment as a LOOK (that page only): Court 1 started a Round 4 game early while Court 2 still plays Round 3 at Play to 9.
@@ -52,6 +40,22 @@ const EARLY_LOOK: NightModel = {
 };
 
 const STAGES = [
+  // Zip 117 (🎾117.create tourney): Early price and Regular price on Create tournament; the admin header without the cup.
+  {
+    stage: 'zip117_create_on',
+    label: '117: create, early bird on (start here)',
+    line: 'No tournament, Early bird pricing on (as live). Settings > Schedule > Create tournament: Early price $18, Regular price $20, Early until (3 days before Pay by, 7 PM). Light some dates; Open sign-up. The gear then shows the same three.',
+  },
+  { stage: 'zip117_create_off', label: '117: create, early bird off', line: 'Early bird pricing off. Settings > Schedule > Create tournament as before: one box, Each player pays $16.' },
+  {
+    stage: 'zip117_bad',
+    label: '117: create, a bad entry',
+    line: 'Early bird on. Settings > Schedule > Create tournament: type an early price of $20 (or more), or pick the last day at 8 PM. Open sign-up: a red line under the form, nothing saved.',
+  },
+  { stage: 'zip117_gear', label: '117: edit the prices later', line: 'Winter Classic made by Create with $18 / $20, nobody locked in. Home: the tournament’s gear: Ticket price, Early price, Early price until; change them, Save.' },
+  { stage: 'zip117_before', label: '117: lock in before the early end', line: 'Early price ends in 3 days. View as Vic: Lock in · $20 $18 (struck), “Save $2 for 3 more days”; Lock in asks $18.' },
+  { stage: 'zip117_after', label: '117: lock in after the early end', line: 'The early price ended 2 hours ago. View as Vic: Lock in · $20. View as Parker: locked in at $18, nothing new.' },
+  { stage: 'zip117_header', label: '117: admin header', line: 'A champion exists. The admin header: View as, light/dark and the date, no cup. View as Vic: the cup is there.' },
   // Zip 115 (🎾115.partner): Pick your partner, one stage per picture's moment. "View as" the name in each line.
   {
     stage: 'zip115_signup',

@@ -696,10 +696,8 @@ export interface AdminDashboard {
   tournament?: AdminTournamentView;
   /** Zip 59: canceled tournaments the organizer hid (Settings > Advanced > Hidden tournaments, each with Restore). Only while Tournaments is on. */
   hiddenTournaments?: { id: string; name: string; finalDate: string | null; canceledAt: string | null }[];
-  /** Zip 83 (🎾83.champions): a champion players can see exists: the cup shows left of the light/dark button. Left out otherwise (and while Tournaments is off). */
   /** Zip 85: tournament tickets owed after a Didn't pay on the night, and an I paid waiting on one (Money's Tournament tickets card). */
   ticketsOwed?: import('./tournament').AdminOwedTicket[];
-  champions?: true;
   /** Zip 95 (🎾95.level check): after a tournament ends, the players who played above their level, still to answer (the card at the top of Home). */
   levelCheck?: import('./levelCheck').AdminLevelCheck;
   /**

@@ -5,8 +5,8 @@ import { championsFrom, hasChampions, pastLine, reigningLine, winnersLine } from
 import { REVEAL_HOLD_MS } from '../shared/reveal';
 
 // Zip 83 (🎾83.champions), on the real server code:
-//   1. the cup's rule: it shows only when the medal counts the page already loads have someone (players), or the dashboard says `champions`
-//      (the organizer); no champ yet, no cup;
+//   1. the cup's rule: it shows only when the medal counts the page already loads have someone (players); no champ yet, no cup. Zip 117
+//      (Alex): the organizer's header has no cup any more, so the dashboard never says `champions` (the organizer's wall stays readable);
 //   2. the wall (GET /api/tournament/champions, /api/admin/champions): newest first, the winners in End's order, the team name on Locked
 //      doubles, no money; Only me and test tournaments never; it agrees with the medals and the wins sheet;
 //   3. the Americano reveal is never spoiled: mid-reveal the JSON has no trace of the night (and no cup from it), then it joins.
@@ -91,7 +91,8 @@ describe('zip 83: the cup and the Champions wall', () => {
     // Locked doubles joins at End tournament, at once.
     const g = await group(ctx, 'Shay');
     expect(hasChampions(g.tourAwards?.medals)).toBe(true);
-    expect((await dash(ctx)).champions).toBe(true);
+    // Zip 117: no cup in the organizer's header, so the dashboard does not say it.
+    expect((await dash(ctx)).champions).toBeUndefined();
     const r = await shay.call('GET', '/api/tournament/champions');
     expect(r.status, r.text).toBe(200);
     expect(r.data.tournaments).toEqual([{ name: 'The Cold Open', date: '2026-11-12', format: 'doubles', winners: end.first.players, team: end.first.name }]);
@@ -159,16 +160,15 @@ describe('zip 83: the cup and the Champions wall', () => {
       const r = await shay.call('GET', '/api/tournament/champions');
       expect(r.data).toEqual({ tournaments: [] });
       expect(r.text).not.toContain(first);
-      // The organizer tapped Reveal and saw the standings first: their cup and wall have the night at once (review: nothing would bring the
-      // organizer's cup in when the hold ends).
-      expect((await dash(ctx)).champions).toBe(true);
+      // The organizer tapped Reveal and saw the standings first: their wall has the night at once (Zip 117: no organizer cup any more).
+      expect((await dash(ctx)).champions).toBeUndefined();
       expect((await ctx.organizer.call('GET', '/api/admin/champions')).data.tournaments.map((t: any) => t.winners)).toEqual([[first]]);
     }
     ctx.app.now = tap + REVEAL_HOLD_MS;
     expect(hasChampions((await group(ctx, 'Shay')).tourAwards?.medals)).toBe(true);
     const r = await shay.call('GET', '/api/tournament/champions');
     expect(r.data.tournaments).toEqual([{ name: 'The Cold Open', date: '2026-11-12', format: 'americano', winners: [first] }]);
-    expect((await dash(ctx)).champions).toBe(true);
+    expect((await dash(ctx)).champions).toBeUndefined();
   });
 
   it('a phone with no name picked is refused; with Tournaments off for everyone the wall is empty', async () => {
