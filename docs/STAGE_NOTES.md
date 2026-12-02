@@ -9844,3 +9844,19 @@ stages). Integrity checks on the preview after each stage (and a real Mark paid)
 - Round 2 results: unit 257 files, 4770 passed, 13 skipped, 0 failed; browser 101 of 101 scripts green, 3315 checks, 0 failed (zip116 5/5).
   Preview redeployed (fake database only): zip116_cold_open no Home card, Dec Owed to venue $150 (The Cold Open courts $120, tickets 9 x $18
   = $162, prize $14); mark_paid card "1 game x $48 = $48", then Nov "Paid to the venue $78"; canceled Dec $30; integrity checks 0 after each.
+
+### Live (Wed Dec 2, 2:15 PM Eastern, Alex: "GO")
+- Before: live was 184aa686 (🎾115, fe81e7c), the newest production deployment, nothing else building. Latest main (113, 114, 115) merged
+  in 7bf62183 (conflicts only where both sides added lines: stage lists, suite list, rules and notes).
+- Unit after the merge: 259 files, 4741 passed, 13 skipped, 0 failed. Browser: 103 of 103 scripts green, 3326 checks (admin-motion failed under
+  load in the full run, green alone). Fresh reviewer: no blocking bug; the merge resolved right.
+- Backup: export-20261202191408 in pickleball-backups (checked against the file). Time Travel bookmark
+  000028b0-00000000-00005135-fca0412bd216416702bb84130f92a338.
+- Integrity checks before and after: 22 + 8 + 14 columns, all 0. The two venue paid rows (membership:2026-11, court:2026-11) identical before
+  and after. No migration, no Worker change. Nothing marked paid on live.
+- Deployment a95414b8 (main 7bf6218), rollback 184aa686 (🎾115).
+- Read-only live look: page 200, new bundle index-DiKPv4Z_.js, no script errors, no overflow at 320 and 390, light and dark, 0 writes. The
+  deployed code on a fresh read-only copy of live (in memory, deleted after): Home has no venue card; November "Paid to the venue $414"
+  ($30 + 8 games $384); December "Owed to venue $150" so far ($30 + The Cold Open $120; tickets 9 x $18 = $162, prizes $28). On Jan 1:
+  "6 games x $48 + The Cold Open (2 courts) = $408" (the December games Booked with the venue today; more join as they are booked) and
+  December's $30 membership card. Main's code on the same copy showed the "$120 / The Cold Open (2 courts)" card.
