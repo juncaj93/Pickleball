@@ -24,7 +24,7 @@ import { MAX_SCORE } from '../shared/scores';
 import { americanoNight, bonusRound, gamesDiffer, isAmericanoSlot, type Levels, pairSlot, pointsTable, slotPair, winLoss } from '../shared/americanoSchedule';
 import { americanoPlan, BREAK_MINUTES, clockLabel, type GameTo, ROUND_MINUTES, WARM_UP } from '../shared/tournamentPlan';
 import { type RoundState, timeCheck, timeCheckWords } from '../shared/tournamentSchedule';
-import { breakStarts, breakState, lateCarry, nightPace, paceForCheck, pacing, type PaceResult, type PaceRound } from '../shared/smartPacing';
+import { breakStarts, breakState, lateCarry, nightPace, pendingLate, provisionalCarry, paceForCheck, pacing, type PaceResult, type PaceRound } from '../shared/smartPacing';
 import { startMsOf } from '../shared/tournamentTickets';
 import type { TicketWithName } from './tournamentMoney';
 import { breakView, courtNumbersOf, type GameRow, LIVE_AFTER_MS, LIVE_BEFORE_MS, loadDay, lockedInIds, organizerShorterNote, skipBreakWrite } from './tournamentDay';
@@ -283,14 +283,17 @@ export function amFacts(t: TournamentRow, signups: readonly SignupRow[], tickets
   // (Rolling courts start the night's first games at -Infinity: they count from the night's start.)
   const playFrom = (round: number, at: number) => (round === 1 ? Math.max(at, nightAt + WARM_UP * 60_000) : Number.isFinite(at) ? at : nightAt);
   // A game put on a court right after a late score there counts from when that court was due free (lateCarry).
-  const carry = lateCarry(
-    games.flatMap((g) => {
-      const at = g.started ? g.startMs : null;
-      if (at === undefined || at === null || Number.isNaN(at)) return [];
-      const end = g.resultAt ? Date.parse(g.resultAt) : null;
-      return [{ num: g.num, round: g.round, court: g.court, start: playFrom(g.round, at), end: decided(g) && end !== null && Number.isFinite(end) ? end : null, table: ROUND_MINUTES[g.playTo as GameTo] ?? ROUND_MINUTES[11] }];
-    }),
-  );
+  const courtGames = games.flatMap((g) => {
+    const at = g.started ? g.startMs : null;
+    if (at === undefined || at === null || Number.isNaN(at)) return [];
+    const end = g.resultAt ? Date.parse(g.resultAt) : null;
+    return [{ num: g.num, round: g.round, court: g.court, start: playFrom(g.round, at), end: decided(g) && end !== null && Number.isFinite(end) ? end : null, table: ROUND_MINUTES[g.playTo as GameTo] ?? ROUND_MINUTES[11] }];
+  });
+  const carry = lateCarry(courtGames);
+  // The Time check's benefit of the doubt (never the offer's): a score that may just not be typed yet (the next round's game its players are
+  // on counts from when the round really ended), and the game put on a court the minute a late score came in, until its own score.
+  const pending = pendingLate(courtGames, nowMs);
+  const provisional = provisionalCarry(courtGames, nowMs);
   const onCourtMin = (g: (typeof games)[number]): number | null => {
     if (decided(g)) return null;
     const at = g.started ? g.startMs : null;
@@ -312,7 +315,23 @@ export function amFacts(t: TournamentRow, signups: readonly SignupRow[], tickets
     const times = list.map((g) => g.resultAt ?? claimTime(g.claimAt)).filter((x): x is string => !!x);
     const done = list.every(decided);
     // Zip 118: the round's games as the pace from the whole night reads them.
-    if (list.length) gamesOf.set(r, { total: list.length, decided: list.filter(decided).length, onCourt: list.map(onCourtMin).filter((m): m is number => m !== null), spans: list.flatMap(spanOf) });
+    if (list.length) {
+      const on = list.map(onCourtMin).filter((m): m is number => m !== null);
+      const spans = list.flatMap(spanOf);
+      const decidedN = list.filter(decided).length;
+      const lenOn = list.flatMap((g) => {
+        const m = onCourtMin(g);
+        const p = provisional.get(g.num);
+        return m === null ? [] : [p === undefined ? m : Math.max(m, (nowMs - p) / 60_000)];
+      });
+      const lenSpans = list.flatMap((g) => spanOf(g).map((x) => (provisional.has(g.num) && t.final_date ? { ...x, from: Math.min(x.from, minuteOf(t, tz, provisional.get(g.num)!)) } : x)));
+      for (const p of pending.filter((x) => x.round === r)) {
+        if (decidedN + lenOn.length >= list.length) break;
+        lenOn.push(Math.max(0, (nowMs - p.from) / 60_000));
+        if (t.final_date) lenSpans.push({ from: minuteOf(t, tz, p.from), end: null });
+      }
+      gamesOf.set(r, { total: list.length, decided: decidedN, onCourt: on, spans, lenient: { onCourt: lenOn, spans: lenSpans } });
+    }
     states.push({
       round: r,
       pool: true,
@@ -346,7 +365,7 @@ export function amFacts(t: TournamentRow, signups: readonly SignupRow[], tickets
   }));
   // Zip 118: the Time check reads THE PACE FROM THE WHOLE NIGHT (start to now against the work done; a late score never freezes it), eased in
   // over the first rounds on a slow night (paceForCheck).
-  const measured = nightPace(paceRounds, startMin, nowMin);
+  const measured = nightPace(paceRounds, startMin, nowMin, true);
   // The Time check counts each round by the same share played.
   const shared = states.map((r) => (measured.share.has(r.round) && !r.done ? { ...r, credit: measured.share.get(r.round)! } : r));
   const bonusIn = stored.length > 0 && rounds > plannedRounds;

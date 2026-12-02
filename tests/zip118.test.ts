@@ -45,14 +45,24 @@ describe('zip 118: the pace from the whole night', () => {
     const carry = lateCarry([
       { num: 1, round: 1, court: 1, start: 1000, end: due + 10 * 60_000, table: 16 },
       { num: 2, round: 1, court: 2, start: 1000, end: 1000 + 12 * 60_000, table: 16 },
-      { num: 3, round: 2, court: 1, start: due + 10 * 60_000, end: null, table: 16 },
+      { num: 3, round: 2, court: 1, start: due + 10 * 60_000, end: due + 12 * 60_000, table: 16 },
     ]);
+    // Scored 2 minutes after it went on: already played. Counted from when Court 2's game of Round 1 ended.
     expect(carry.get(3)).toBe(1000 + 12 * 60_000);
+    // Still being played, or scored after a normal game's time: no proof, nothing carried (one court can just be slower).
+    for (const end of [null, due + 10 * 60_000 + 14 * 60_000])
+      expect(
+        lateCarry([
+          { num: 1, round: 1, court: 1, start: 1000, end: due + 10 * 60_000, table: 16 },
+          { num: 2, round: 1, court: 2, start: 1000, end: 1000 + 12 * 60_000, table: 16 },
+          { num: 3, round: 2, court: 1, start: due + 10 * 60_000, end, table: 16 },
+        ]).size,
+      ).toBe(0);
     // Both courts long (a slow night): nothing is carried.
     const slow = lateCarry([
       { num: 1, round: 1, court: 1, start: 1000, end: due + 6 * 60_000, table: 16 },
       { num: 2, round: 1, court: 2, start: 1000, end: due + 5 * 60_000, table: 16 },
-      { num: 3, round: 2, court: 1, start: due + 6 * 60_000, end: null, table: 16 },
+      { num: 3, round: 2, court: 1, start: due + 6 * 60_000, end: due + 7 * 60_000, table: 16 },
     ]);
     expect(slow.size).toBe(0);
   });
@@ -64,10 +74,11 @@ describe('zip 118: the pace from the whole night', () => {
     expect(liveMinutes(20, true, 17)).toBeLessThan(21.25);
     expect(liveMinutes(13, false, 12)).toBeCloseTo(9.75, 6);
   });
-  it('the Time check reads the pace at once (no ease) and the table on a night on time or ahead', () => {
+  it('the Time check eases a slow night in over 2 rounds (half after the first, Zip 92 had 3) and reads the table on a night on time or ahead', () => {
     expect(paceForCheck(false, null)).toBeUndefined();
     expect(paceForCheck(false, 13, 1)).toBe(16);
-    expect(paceForCheck(false, 20, 1)).toBe(20);
+    expect(paceForCheck(false, 20, 1)).toBe(18);
+    expect(paceForCheck(false, 20, 2)).toBe(20);
     expect(paceForCheck(true, 11, 1)).toBe(PACE_FLOOR);
   });
 });

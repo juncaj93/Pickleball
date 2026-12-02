@@ -218,7 +218,8 @@ describe('zip 72: the tie rule on the real server', () => {
   });
 
   it('10 players (5 teams): two teams level on wins are ranked by the game they played, even against point difference', async () => {
-    const { ctx } = await night(10);
+    // Zip 118: 2 hours 20 keeps the round robin then the Final (at 2.5 hours the 16 minute plan builds in the semifinals).
+    const { ctx } = await night(10, { minutes: 140 });
     // Seat 1 beats everyone. Seats 2 and 3 are 3-1 and 2-... we set: 2 beats 4 and 5 by a lot, loses to 3 by 1 point; 3 loses to 4 and beats 5.
     // 2: beats 4 (11-0), 5 (11-0), loses 1, loses 3 (10-12): 2-2. 3: beats 2, 5; loses 1, 4: 2-2. 4: beats 3, 5... keep 4 at 2-2 too would make
     // three level, so 4 loses to 5: 4 beats 3 only (1-3); 5 beats 4 only (1-3).

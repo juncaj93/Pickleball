@@ -13,50 +13,50 @@ const rounds = (done: number, doneAt: number[], extra: Partial<Record<number, Pa
   [1, 2, 3, 4, 5].map((r) => ({ round: r, pool: r <= 3, playTo: 11, done: r <= done, doneAt: doneAt[r - 1], ...extra[r] }));
 
 describe('zip 80: tie games in the Time check', () => {
-  // Zip 89: a round is 20 minutes to 11 (was 23) and 20 minutes are kept free at the end (was 10): the pools end S + 60 (8:30 PM), the plan
-  // S + 100 (9:10 PM), the limit S + 130 (9:40 PM). A tie game to 5 is 10 minutes (was 13).
-  it('a tie game is 10 minutes; Game A and Game B on one court are one after another, two ties on two courts side by side', () => {
-    expect(TIE_MINUTES).toBe(10);
+  // Zip 118: a round is 16 minutes to 11 (Zip 89 to 105: 20) and 20 minutes are kept free at the end: the pools end S + 48 (8:18 PM), the plan
+  // S + 88 (8:58 PM), the limit S + 130 (9:40 PM). A tie game to 5 is 7 minutes (Zip 105: 10).
+  it('a tie game is 7 minutes; Game A and Game B on one court are one after another, two ties on two courts side by side', () => {
+    expect(TIE_MINUTES).toBe(7);
     expect(tieGamesAhead([{ stage: 'tie', court: 1 }, { stage: 'tie', court: 1 }, { stage: 'semi', court: 1 }])).toBe(2);
     expect(tieGamesAhead([{ stage: 'tie', court: 1 }, { stage: 'tie', court: 2 }])).toBe(1);
     expect(tieGamesAhead([{ stage: 'final', court: 1 }])).toBe(0);
   });
 
   it('no tie: exactly as before (pools on time, nothing behind)', () => {
-    const tc = timeCheck(rounds(3, [S + 20, S + 40, S + 60]), S, E, S + 61);
-    expect(tc).toMatchObject({ current: 4, behind: 0, finish: S + 100, suggest: null });
+    const tc = timeCheck(rounds(3, [S + 16, S + 32, S + 48]), S, E, S + 49);
+    expect(tc).toMatchObject({ current: 4, behind: 0, finish: S + 88, suggest: null });
   });
 
-  it('the wheel spins as the pools end: the semis wait for Game A and Game B (20 minutes), and that shows as time behind', () => {
-    // Spun at 8:31 PM (S + 61): Game A and Game B still to play on one court: they end about 8:51 PM; semis 8:51 to 9:11, Final to 9:31.
-    const tc = timeCheck(rounds(3, [S + 20, S + 40, S + 60], { 4: { tiesEnd: S + 61 + 2 * TIE_MINUTES } }), S, E, S + 61);
-    expect(tc.finish).toBe(S + 61 + 20 + 40);
-    expect(tc.behind).toBe(21);
+  it('the wheel spins as the pools end: the semis wait for Game A and Game B (14 minutes), and that shows as time behind', () => {
+    // Spun at 8:19 PM (S + 49): Game A and Game B still to play on one court: they end about 8:33 PM; semis 8:33 to 8:53, Final to 9:13.
+    const tc = timeCheck(rounds(3, [S + 16, S + 32, S + 48], { 4: { tiesEnd: S + 49 + 2 * TIE_MINUTES } }), S, E, S + 49);
+    expect(tc.finish).toBe(S + 49 + 14 + 40);
+    expect(tc.behind).toBe(15);
     // Nothing left to shorten (pool games are in, playoffs never change): no suggestion.
     expect(tc.suggest).toBeNull();
   });
 
   it('the tie games are in: the semis start when the last one ended', () => {
-    const tc = timeCheck(rounds(3, [S + 20, S + 40, S + 60], { 4: { tiesEnd: S + 80 } }), S, E, S + 81);
-    expect(tc).toMatchObject({ current: 4, finish: S + 80 + 40, behind: 20 });
+    const tc = timeCheck(rounds(3, [S + 16, S + 32, S + 48], { 4: { tiesEnd: S + 68 } }), S, E, S + 69);
+    expect(tc).toMatchObject({ current: 4, finish: S + 68 + 40, behind: 20 });
   });
 
   it('a tie played beside a pool game still going (a free court) only counts where it runs past that game', () => {
-    // Round 3 is still being played (planned to end S + 60); the tie games end S + 67: the semis start at S + 67, 7 minutes late.
-    const tc = timeCheck(rounds(2, [S + 20, S + 40], { 4: { tiesEnd: S + 67 } }), S, E, S + 50);
-    expect(tc).toMatchObject({ current: 3, finish: S + 67 + 40, behind: 7, suggest: null });
+    // Round 3 is still being played (planned to end S + 48); the tie games end S + 55: the semis start at S + 55, 7 minutes late.
+    const tc = timeCheck(rounds(2, [S + 16, S + 32], { 4: { tiesEnd: S + 55 } }), S, E, S + 40);
+    expect(tc).toMatchObject({ current: 3, finish: S + 55 + 40, behind: 7, suggest: null });
     // Ending before round 3 does: nothing changes.
-    expect(timeCheck(rounds(2, [S + 20, S + 40], { 4: { tiesEnd: S + 55 } }), S, E, S + 50)).toMatchObject({ behind: 0, finish: S + 100 });
+    expect(timeCheck(rounds(2, [S + 16, S + 32], { 4: { tiesEnd: S + 45 } }), S, E, S + 40)).toMatchObject({ behind: 0, finish: S + 88 });
   });
 
   it('a late night that still fits, then a tie that ends after the pools: the end moves, and shorter pool games are not suggested (they would not help)', () => {
-    // Round 1 done 8:15 PM (25 late): the night ends 9:35 PM, inside the 9:40 limit.
+    // Round 1 done 8:15 PM (29 late): the night ends 9:27 PM, inside the 9:40 limit.
     const late = timeCheck(rounds(1, [S + 45]), S, E, S + 46);
-    expect(late).toMatchObject({ behind: 25, finish: S + 125, suggest: null });
-    // A tie whose games end at 9:05 PM (after round 3's 8:55): the semis wait for it; the end is 9:45 PM (past the limit), 35 minutes behind
-    // the plan.
+    expect(late).toMatchObject({ behind: 29, finish: S + 117, suggest: null });
+    // A tie whose games end at 9:05 PM (after round 3's 8:47): the semis wait for it; the end is 9:45 PM (past the limit), 47 minutes behind the
+    // plan.
     const withTie = timeCheck(rounds(1, [S + 45], { 4: { tiesEnd: S + 95 } }), S, E, S + 46);
-    expect(withTie).toMatchObject({ behind: 35, finish: S + 135, suggest: null });
+    expect(withTie).toMatchObject({ behind: 47, finish: S + 135, suggest: null });
   });
 
   it('no tie: an overdue round still gets its "play to 7" advice exactly as before (the review\'s probe)', () => {

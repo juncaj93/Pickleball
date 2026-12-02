@@ -72,6 +72,8 @@ export interface PaceRound {
     /** Every game of the round that has been on a court: from when it counts (minutes after midnight; Round 1 after the warm-up, a late score's
      *  next game from when the court was due free) and its result (null while it is played). The recent pace reads them. */
     spans?: readonly { from: number; end: number | null }[];
+    /** Zip 118: the same, read leniently for the Time check only (a late score's benefit of the doubt: pendingLate, provisional carries). */
+    lenient?: { onCourt: readonly number[]; spans: readonly { from: number; end: number | null }[] };
   };
 }
 
@@ -148,8 +150,12 @@ export function nightPace(
   rounds: readonly PaceRound[],
   startMin: number,
   nowMin: number,
+  /** Zip 118: read each round's `games.lenient` (the Time check); the offer never does. */
+  lenient = false,
 ): { done: number; counted: number; lastAt: number; pace: number | null; whole: number | null; share: Map<number, number> } {
-  const list = [...rounds].sort((a, b) => a.round - b.round);
+  const list = [...rounds]
+    .sort((a, b) => a.round - b.round)
+    .map((r) => (lenient && r.games?.lenient ? { ...r, games: { ...r.games, onCourt: r.games.lenient.onCourt, spans: r.games.lenient.spans } } : r));
   let done = 0;
   let lastAt = -Infinity;
   let doneWork = 0;
@@ -270,24 +276,28 @@ export interface CourtGame {
   table: number;
 }
 
+/** Zip 118: a held-back game scored within this share of its table time after it went on its court was already played when it went on. */
+export const QUICK_SHARE = 0.5;
+
 /**
- * Zip 118 (late scores): the games a LATE score held back. When a game ran past its table time while another game of its round, on another court,
- * was already in by then, its players most likely played on and only the score came late. Every game that went on a court the moment that
- * score came in (the next game on its court, and any game that waited for its players) is counted from when that round really ended, about
- * (the last of its other games in on time), or from when its own court was free, if later. On a slow night every court runs long together, so nothing is carried and the Time check sees the
- * whole slowness. Returns the games counted from earlier, and from when (ms).
+ * Zip 118 (late scores): the games a LATE score held back. A game ran past its table time while another game of its round, on another court,
+ * was in on time; then a game that went on a court the moment its score came in (the next game on its court, or a game that waited for its
+ * players) got its own score within half its table time: its players had already played it, only the score came late. Such a game is counted
+ * from when that round really ended, about (the last of its other games in on time; or its own court free, if later). Without that proof
+ * nothing is carried: a court that is just slower (one court 14 minutes a game, the other 20) is slowness, and the Time check must see it.
+ * Returns the games counted from earlier, and from when (ms).
  */
 export function lateCarry(games: readonly CourtGame[]): Map<number, number> {
   const out = new Map<number, number>();
   const byCourt = new Map<number, CourtGame[]>();
   for (const g of games) byCourt.set(g.court, [...(byCourt.get(g.court) ?? []), g]);
   for (const list of byCourt.values()) list.sort((a, b) => a.start - b.start || a.num - b.num);
-  /** When a game's court was free before it (the end of the game before it there; the late game's own court: when it was due), or -Infinity. */
-  const courtFree = (g: CourtGame, late: CourtGame, due: number) => {
+  /** When a game's court was free before it (the end of the game before it there; the late game's own court: when its round really ended). */
+  const courtFree = (g: CourtGame, late: CourtGame, really: number) => {
     const list = byCourt.get(g.court) ?? [];
     const i = list.indexOf(g);
     if (i <= 0) return -Infinity;
-    return list[i - 1] === late ? due : (list[i - 1].end ?? Infinity);
+    return list[i - 1] === late ? really : (list[i - 1].end ?? Infinity);
   };
   for (const late of games) {
     if (late.end === null) continue;
@@ -299,8 +309,52 @@ export function lateCarry(games: readonly CourtGame[]): Map<number, number> {
     const really = Math.max(...ends);
     for (const g of games) {
       if (g === late || g.start < late.end || g.start > late.end + 60_000 || g.start <= really) continue;
+      // The proof: it was scored within half its table time of going on.
+      if (g.end === null || g.end - g.start > g.table * QUICK_SHARE * 60_000) continue;
       const from = Math.min(g.start, Math.max(really, courtFree(g, late, really)));
       if (from < g.start) out.set(g.num, Math.min(out.get(g.num) ?? Infinity, from));
+    }
+  }
+  return out;
+}
+
+/**
+ * Zip 118 (late scores, while the score is still missing): a game on its court past its table time while another game of its round, on another
+ * court, was in on time looks like a score not typed yet: its players are most likely on their next game. Until its score comes in (and at most
+ * one table time past due), that next game counts as being played from when the round really ended (the other court's last score): one game
+ * of the next round, from then. On a slow night every court runs long together, so nothing is counted; one court a few minutes slower is counted
+ * only until its score is in (then the score's real time counts, and lateCarry asks for proof).
+ */
+export function pendingLate(games: readonly CourtGame[], nowMs: number): { round: number; from: number }[] {
+  const out: { round: number; from: number }[] = [];
+  for (const g of games) {
+    if (g.end !== null) continue;
+    const due = g.start + g.table * 60_000;
+    if (nowMs <= due || nowMs > due + g.table * 60_000) continue;
+    const ends = games.filter((x) => x.round === g.round && x.num !== g.num && x.court !== g.court && x.end !== null && x.end <= due).map((x) => x.end!);
+    if (ends.length) out.push({ round: g.round + 1, from: Math.max(...ends) });
+  }
+  return out;
+}
+
+/**
+ * Zip 118 (late scores, the minute after one comes in): a game that went on a court the moment a late-looking score came in (lateCarry's case)
+ * and is still within half its table time of going on: until its own score proves or disproves it, the Time check counts it from when that round
+ * really ended (the benefit of the doubt; the offer never reads it). Returns those games and from when (ms).
+ */
+export function provisionalCarry(games: readonly CourtGame[], nowMs: number): Map<number, number> {
+  const out = new Map<number, number>();
+  for (const late of games) {
+    if (late.end === null) continue;
+    const due = late.start + late.table * 60_000;
+    if (late.end <= due) continue;
+    const ends = games.filter((x) => x.round === late.round && x.num !== late.num && x.court !== late.court && x.end !== null && x.end <= due).map((x) => x.end!);
+    if (!ends.length) continue;
+    const really = Math.max(...ends);
+    for (const g of games) {
+      if (g.end !== null || g.start < late.end || g.start > late.end + 60_000 || g.start <= really) continue;
+      if (nowMs - g.start > g.table * QUICK_SHARE * 60_000) continue;
+      out.set(g.num, Math.min(out.get(g.num) ?? Infinity, really));
     }
   }
   return out;
@@ -374,8 +428,9 @@ export function paceForCheck(bonusIn: boolean, pace: number | null, done = 2): n
   if (pace <= FULL) return FULL;
   return FULL + (pace - FULL) * Math.min(1, done / EASE_ROUNDS);
 }
-/** Zip 92: rounds fully in before a slow night is counted at its whole measured pace (before that, part of the way, one step a round). */
-export const EASE_ROUNDS = 1;
+/** Zip 92: rounds fully in before a slow night is counted at its whole measured pace (before that, part of the way, one step a round). Zip 118:
+ *  2 (was 3): half after the first round, all of it from the second; one odd round (a 27 minute overtime game) no longer reads as the night. */
+export const EASE_ROUNDS = 2;
 
 /**
  * Zip 89 (Alex): BREAKS when nobody sits (every player plays every round): 5 minutes after every 2nd round, never after the last. A round is a

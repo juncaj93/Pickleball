@@ -308,7 +308,8 @@ describe('zip 88: the night card model on real nights (src/pages/admin/nightCard
     const { doublesNightModel } = await import('../src/pages/admin/nightCardData');
     // Zip 92: the groups night is 16 (12 plays Americano now).
     for (const n of [10, 16]) {
-      const ctx = await world(n, { format: 'doubles' });
+      // Zip 118: 2 hours 20 keeps 10's round robin then the Final (at 2.5 hours the 16 minute plan builds in the semifinals).
+      const ctx = await world(n, { format: 'doubles', ...(n === 10 ? { minutes: 140 } : {}) });
       await draftAndPublish(ctx);
       const seen = new Set<string>();
       await playNight(ctx, {

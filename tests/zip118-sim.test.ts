@@ -59,10 +59,11 @@ describe('zip 118: The Cold Open shape (10 players, Locked doubles, 5 teams, 2 c
       }
       if (pace >= 12) expect(r.offers.length, 'no offer once the night runs about on plan').toBeLessThanOrEqual(1);
       if (pace >= 16) {
-        // Slower than the 16 minute plan: the Time check asks for shorter games early (while Round 1 is played, from Round 2 or 3), never over.
+        // Slower than the 16 minute plan: the Time check asks for shorter games early, never over. A quarter slow (20): while Round 1 is played,
+        // from Round 2 or 3. A little slow (16 + scoring, about 18 a round): by 8:05 PM, from Round 4 at the latest.
         expect(r.timeChecks, 'asks for shorter games').toBeGreaterThan(0);
-        expect(Math.min(...r.checks.map((c) => c.fromRound))).toBeLessThanOrEqual(3);
-        expect(r.checks[0].at, 'asked before 8 PM').toBeLessThan(Date.parse('2026-12-08T01:00:00Z'));
+        expect(Math.min(...r.checks.map((c) => c.fromRound))).toBeLessThanOrEqual(pace >= 20 ? 3 : 4);
+        expect(r.checks[0].at, 'asked early').toBeLessThan(Date.parse('2026-12-08T01:00:00Z') + (pace >= 20 ? 0 : 5 * 60_000));
         expect(r.offers).toHaveLength(0);
       }
       await finishNight(ctx);
@@ -87,7 +88,7 @@ describe('zip 118: late scores (The Cold Open shape at 10 minutes a game)', () =
   }, 300_000);
 });
 
-describe('zip 118: other sizes at 12, 14, 16 and 20 minutes a game, every offer accepted', () => {
+describe('zip 118: other sizes at 10, 12, 14, 16 and 20 minutes a game, every offer accepted', () => {
   const cases: { what: string; n: number; format: 'doubles' | 'americano'; courts?: 1 | 2; minutes?: number }[] = [
     { what: 'LD 8p (4 teams)', n: 8, format: 'doubles' },
     { what: 'LD 16p (8 teams, pools)', n: 16, format: 'doubles' },
@@ -100,7 +101,7 @@ describe('zip 118: other sizes at 12, 14, 16 and 20 minutes a game, every offer 
   ];
   for (const c of cases)
     it(c.what, async () => {
-      for (const pace of [12, 14, 16, 20]) {
+      for (const pace of [10, 12, 14, 16, 20]) {
         const ctx = await world(c.n, { format: c.format, minutes: c.minutes ?? 150, ...(c.courts ? { courts: c.courts } : {}) });
         if (c.format === 'doubles') await draftAndPublish(ctx);
         const r = await playPaced(ctx, pace, true, undefined, true, false, { stepMin: 1 });
@@ -109,7 +110,7 @@ describe('zip 118: other sizes at 12, 14, 16 and 20 minutes a game, every offer 
           // END_MS is 10 PM: a 3 hour night ends 10:30; never past its own end.
           expect(r.finish).toBeLessThanOrEqual(END_MS + (c.minutes - 150) * 60_000);
         } else hard(r, `${c.what} ${pace}`, pace === 20 && /16p|1 court/.test(c.what));
-        if (pace === 12 && (c.courts ?? 2) === 2) expect(r.offers.length, 'a fast night gets offers').toBeGreaterThanOrEqual(1);
+        if (pace === 10 && (c.courts ?? 2) === 2) expect(r.offers.length, 'a fast night gets offers').toBeGreaterThanOrEqual(1);
         await finishNight(ctx);
       }
     }, 600_000);

@@ -113,7 +113,8 @@ describe('zip 58: the preview stages', () => {
     const { stage, dash } = await previewWorld();
     await stage('am_done');
     const end = (await dash()).tournament.end;
-    expect(end).toMatchObject({ format: 'americano', hero: 'Round 6 of 6', first: { name: 'Vic' }, championCents: 1400, secondCents: 700 });
+    // Zip 118: 10 players on 2.5 hours play 7 rounds (16 minute rounds; 6 at 20).
+    expect(end).toMatchObject({ format: 'americano', hero: 'Round 7 of 7', first: { name: 'Vic' }, championCents: 1400, secondCents: 700 });
     expect(end.done.title).toBe('Vic finished first');
   });
 });

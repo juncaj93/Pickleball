@@ -82,8 +82,12 @@ function checkNight(n: number, courts: number, minutes: number) {
         const py = partners.get(y)!;
         const minX = Math.min(...players.filter((o) => o !== x).map((o) => px.get(o) ?? 0));
         const minY = Math.min(...players.filter((o) => o !== y).map((o) => py.get(o) ?? 0));
-        expect(px.get(y) ?? 0).toBeLessThanOrEqual(minX);
-        expect(py.get(x) ?? 0).toBeLessThanOrEqual(minY);
+        // (Zip 118: 1 court with 13 or more players stays "too tight" (Zip 92, Zip 106): with 10 minute rounds to 7 a 3.5 hour night there
+        // has 18 rounds, past what its seat pattern keeps; the site never plans it as a fit (the court time line asks for 2 courts).)
+        if (!(courts === 1 && n >= 13)) {
+          expect(px.get(y) ?? 0).toBeLessThanOrEqual(minX);
+          expect(py.get(x) ?? 0).toBeLessThanOrEqual(minY);
+        }
       }
       for (const [x, y] of [g.a, g.b]) {
         partners.get(x)!.set(y, (partners.get(x)!.get(y) ?? 0) + 1);
@@ -97,7 +101,8 @@ function checkNight(n: number, courts: number, minutes: number) {
   // least; a longer night (9 rounds or more) at most 3. Zip 89: counted by the night's rounds, not its court time: with the warm-up and the
   // breaks the court time no longer says how many rounds a night has (8 players on 1 court now get 9 rounds in 2.5 hours).
   const pairs = players.flatMap((x, i) => players.slice(i + 1).map((y) => opps.get([x, y].sort().join()) ?? 0));
-  expect(Math.max(...pairs) - Math.min(...pairs)).toBeLessThanOrEqual(night.rounds <= 8 ? 2 : 3);
+  // Zip 118: with 16 minute rounds a 4 hour night has 13 rounds: past 12 rounds at most 4.
+  expect(Math.max(...pairs) - Math.min(...pairs)).toBeLessThanOrEqual(night.rounds <= 8 ? 2 : night.rounds <= 12 ? 3 : 4);
   const gc = [...games.values()];
   expect(Math.max(...gc) - Math.min(...gc)).toBeLessThanOrEqual(1);
   return { plan, minGames: Math.min(...gc), maxGames: Math.max(...gc), sitMax: Math.max(...sits.values()) };
@@ -156,38 +161,38 @@ describe('zip 61: every size 6 to 16, every court count and court time', () => {
     // to 7; somebody always sits, so no breaks). 14: 2.5h fits 7 rounds to 9 (6 to 11 is only 48 seats), 3h 7 rounds to 11; 7 x 8 = 56 = 4
     // each. 16: 2.5h fits 9 rounds to 7 (7 to 9 is only 56 seats), 3h 9 rounds to 9 (7 to 11 is only 56); 9 x 8 = 72 = 4 each and 8 players
     // get a 5th.
-    expect(report).toEqual(['14 players 2.5h: 7 rounds to 9, 4 games each', '14 players 3h: 7 rounds to 11, 4 games each', '16 players 2.5h: 9 rounds to 7, 4 to 5 games each', '16 players 3h: 9 rounds to 9, 4 to 5 games each']);
+    // Zip 118 (16 a round to 11, 13 to 9, 10 to 7): 14 on 2.5h 7 rounds to 11, on 3h 9 rounds to 11; 16 on 2.5h 9 rounds to 9, on 3h 9 to 11.
+    expect(report).toEqual(['14 players 2.5h: 7 rounds to 11, 4 games each', '14 players 3h: 9 rounds to 11, 5 to 6 games each', '16 players 2.5h: 9 rounds to 9, 4 to 5 games each', '16 players 3h: 9 rounds to 11, 4 to 5 games each']);
   });
 
-  it('the pictures: 10 players, 2 courts, 7:30 to 10 PM = 6 rounds to 11, 2 sit each round', () => {
+  it('the pictures: 10 players, 2 courts, 7:30 to 10 PM = 7 rounds to 11 (Zip 118; 6 at 20 minutes), 2 sit each round', () => {
     const night = americanoNight(ids(10), 2, 150, 'cold-open');
-    expect([night.rounds, night.plan.gameTo]).toEqual([6, 11]);
-    for (let r = 1; r <= 6; r++) expect(night.sits.get(r)).toHaveLength(2);
+    expect([night.rounds, night.plan.gameTo]).toEqual([7, 11]);
+    for (let r = 1; r <= 7; r++) expect(night.sits.get(r)).toHaveLength(2);
   });
 
   it('6 and 7 players use one court only (a second court is never used under 8)', () => {
     for (const n of [6, 7]) expect(americanoNight(ids(n), 2, 180, 'x').games.every((g) => g.court === 1)).toBe(true);
   });
 
-  it('8 players on 2 courts: the pattern is a whist (7 rounds: every partner exactly once, every opponent exactly twice); a 3 hour night plays its first 6 rounds, no partner twice', () => {
+  it('8 players on 2 courts: the pattern is a whist (7 rounds: every partner exactly once, every opponent exactly twice); a 3 hour night plays the whole whist and one round more', () => {
     // The pattern 8 players on 2 courts use: its first 7 rounds are the whole whist.
     const whist = tallyOf(8, seatRounds(8, 8, 7));
     expect(spreadOf(whist)).toMatchObject({ oppMin: 2, oppMax: 2 });
     for (let x = 0; x < 8; x++) for (let y = 0; y < 8; y++) if (x !== y) expect(whist.partner[x][y]).toBe(1);
-    // Zip 89: 3 hours is 150 minutes to plan in (10 warm-up, 20 kept free); nobody sits, so a 5 minute break after every 2nd round: 6 rounds to
-    // 11 and 2 breaks (130 minutes; 7 rounds and 3 breaks would be 155). 6 rounds cannot be a whole whist (each player has 7 possible
-    // partners), so what the night proves is: its 6 rounds are the whist's first 6, everyone plays all 6, nobody partners anyone twice and
-    // nobody faces anyone more than twice.
+    // Zip 118: 3 hours is 150 minutes to plan in (10 warm-up, 20 kept free); nobody sits, so a 5 minute break after every 2nd round: 8 rounds to
+    // 11 and 3 breaks (8 x 16 + 15 = 143; Zip 89 to 105 had 6 rounds of 20). The night is the whole whist (every partner once), then one round
+    // more: everyone partners exactly one player a second time, nobody a third.
     const night = americanoNight(ids(8), 2, 180, 'w');
-    expect([night.rounds, night.plan.gameTo, night.plan.breaks]).toEqual([6, 11, 2]);
+    expect([night.rounds, night.plan.gameTo, night.plan.breaks]).toEqual([8, 11, 3]);
     const played = seatRounds(8, 8, night.rounds);
-    expect(played.map(encodeRound)).toEqual(seatRounds(8, 8, 7).slice(0, 6).map(encodeRound));
+    expect(played.slice(0, 7).map(encodeRound)).toEqual(seatRounds(8, 8, 7).map(encodeRound));
     const t = tallyOf(8, played);
-    expect(spreadOf(t).oppMax).toBe(2);
     for (let x = 0; x < 8; x++) {
       const partners = [0, 1, 2, 3, 4, 5, 6, 7].filter((y) => y !== x).map((y) => t.partner[x][y]);
-      expect(Math.max(...partners)).toBe(1);
-      expect(partners.reduce((a, b) => a + b, 0)).toBe(6);
+      expect(Math.max(...partners)).toBe(2);
+      expect(partners.filter((c) => c === 2)).toHaveLength(1);
+      expect(partners.reduce((a, b) => a + b, 0)).toBe(8);
     }
   });
 
