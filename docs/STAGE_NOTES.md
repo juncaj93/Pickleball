@@ -9707,7 +9707,7 @@ Overlap with 🎾113 (branch claude/new-session-cr1bt8): 9 shared files, code me
    downgrade tap both answer 401 without the PIN.
 Rollback: Production deployment `e9cfab20` (no table change, nothing to undo in the data).
 
-## 🎾115.partner (Tue Dec 1): Pick your partner, the third tournament style (PREVIEW ONLY, not merged, not on live)
+## 🎾115.partner (Tue Dec 1): Pick your partner, the third tournament style (live Wed Dec 2)
 
 ### The change
 - Stored as Locked doubles plus a flag: `tournaments.pick_partner = 1` (format stays 'doubles', so the night, scores, standings, semis, Final,
@@ -9754,3 +9754,28 @@ Rollback: Production deployment `e9cfab20` (no table change, nothing to undo in 
   sheet that opens another now clears only itself. Browser checks G, H and I cover it (Locked doubles and Americano Players too).
 - main merged (113). Unit 4690 passed; browser zip115 10/10, zip113 10/10, zip55 91/91, zip56 57/57, zip59 12/12, zip60 29/29.
   Preview redeployed (deployment 7feadae8); no new migration.
+
+### Live (Wed Dec 2, 10:54 AM Eastern; Alex's GO and his OK for 0031 on live; 113 and 114 live, quiet hours, no game until Saturday)
+1. No deploy after `e4a1d2ef` (114) and none running. Main `055f99e` (114 live) merged into the branch, both sides kept on the 6 one-line
+   clashes (the test page stage lists and THIS_ZIP, TEST_STAGES, the stage dispatch, the server row type, readonly-pin, the suite list).
+   114's Downgrade never reads the style, so a Pick your partner tournament downgrades like the others (its partner columns stay on the
+   canceled rows).
+2. Unit: 258 files passed (2 skipped), 4716 tests passed, 0 failed; tsc clean. Browser: all 102 scripts, 99 green in the full run; names and
+   admin-motion green on their rerun alone (busy-machine timing); admin-audit's "Cancel game" check timed out on a page reload twice right
+   after the full run, then 3 green runs in a row on this code (main: 2 of 2), so a timing check, not a 115 change.
+3. Main fast-forwarded to `fe81e7c` and pushed.
+4. Backup: export `export-20261202155353` in pickleball-backups (checked against the file); Time Travel bookmark
+   `00002883-00000000-00005135-c22bea2c0c3214de1933ecc4f82e0d56`.
+5. Integrity before: 22 + 8 + 14 columns, all 0. Sign up rows (read-only fingerprint of every column that existed before 0031): 11 rows
+   `cde8711d72a4dc55`, tournaments 5 rows `56311271c333ebca` (The Cold Open, ended, 10 in; Test Tourney, Americano, canceled, 1 in).
+6. Migration `0031_pick_partner` on live FIRST (10:54 AM; only pending file; 6 commands): 1 + 4 columns there, every value NULL, both
+   fingerprints unchanged.
+7. `npm run deploy` from main: deployment `184aa686-06cc-49b4-a816-bc4edfad9fc4` (code `fe81e7c`, bundle `index-BTgbBFg2.js`).
+8. Integrity after: 22 + 8 + 14 columns, all 0; both fingerprints unchanged.
+9. Read-only live look (production pages.dev alias, the custom domain is blocked from the build machine; no name picked, no PIN):
+   / and /admin 200 at 320 and 390, light and dark, no script errors, no overflow, 0 writes from the pages; the live AdminEntry chunk carries
+   the Pairs sheet and the Pick your partner choice, not the Tournament test page. The sign up on the LIVE code with the test world's
+   recorded reads (every /api answer from the recording, every write held back, so nothing reached live): Locked doubles, Americano and
+   Pick your partner each ask "Only 1 date picked" with 1 date and sign up at once with 3. The same look before the deploy (114's code):
+   no question, no Pick your partner, sign ups go through.
+Rollback: Production deployment `e4a1d2ef` (114). 0031 needs no undo for a code rollback (old code never reads the 5 columns).
