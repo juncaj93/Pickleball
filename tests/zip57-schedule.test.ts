@@ -276,39 +276,40 @@ describe('zip 57: standings and the playoffs', () => {
 });
 
 describe('zip 57: the Time check', () => {
-  // 12 players on 2 courts, 7:30 to 10:00 PM: 3 pool rounds to 11, the semis, then the Final and 3rd place. Zip 89: 20 minutes a round to 11, 16
-  // to 9, 13 to 7, so 100 minutes (done 9:10 PM); the limit is 9:40 PM (20 minutes kept free before the courts close).
+  // 12 players on 2 courts, 7:30 to 10:00 PM: 3 pool rounds to 11, the semis, then the Final and 3rd place. Zip 118: 16 minutes a round to 11,
+  // 13 to 9, 10 to 7, playoffs 20, so 88 minutes (done 8:58 PM); the limit is 9:40 PM (20 minutes kept free before the courts close).
   const rounds = (done: number, doneAt: number[] = []) =>
     [1, 2, 3, 4, 5].map((r) => ({ round: r, pool: r <= 3, playTo: 11 as const, done: r <= done, doneAt: doneAt[r - 1] }));
   const S = 19 * 60 + 30;
   const E = 22 * 60;
   it('on time: nothing to say', () => {
-    // Round 1 done right at its planned end (7:50 PM).
-    expect(timeCheck(rounds(1, [S + 20]), S, E, S + 30)).toMatchObject({ current: 2, behind: 0, suggest: null });
+    // Round 1 done right at its planned end (7:46 PM).
+    expect(timeCheck(rounds(1, [S + 16]), S, E, S + 20)).toMatchObject({ current: 2, behind: 0, suggest: null });
   });
   it('a little behind but it still fits before the buffer: no banner', () => {
-    // Round 1 done at 8:15 PM (25 minutes late): finish 9:35 PM, inside 9:40.
-    expect(timeCheck(rounds(1, [20 * 60 + 15]), S, E, 20 * 60 + 16)).toMatchObject({ behind: 25, suggest: null });
+    // Round 1 done at 8:25 PM (39 minutes late): finish 9:37 PM, inside 9:40.
+    expect(timeCheck(rounds(1, [20 * 60 + 25]), S, E, 20 * 60 + 26)).toMatchObject({ behind: 39, suggest: null });
   });
   it('behind: games to 9 from the latest round that is enough, else 7; and how far over when nothing is enough', () => {
-    // Done at 8:25 PM (35 late): finish 9:45. To 9 from round 3 saves 4 (9:41, not enough); from round 2 saves 8: 9:37.
-    const tc = timeCheck(rounds(1, [20 * 60 + 25]), S, E, 20 * 60 + 26);
-    expect(tc.behind).toBe(35);
-    expect(tc.suggest).toEqual({ fromRound: 2, to: 9, stillOver: 0 });
-    expect(timeCheckWords(tc.behind, 2, 9, '10:00 PM')).toBe('Running about 35 minutes behind. From Round 2 on, play to 9 so we finish on time.');
-    // Done at 8:30 PM (40 late): finish 9:50. To 9 from round 2: 9:42, no; to 7 from round 3 saves 7: 9:43, no; from round 2 saves 14: 9:36.
-    expect(timeCheck(rounds(1, [20 * 60 + 30]), S, E, 20 * 60 + 31).suggest).toEqual({ fromRound: 2, to: 7, stillOver: 0 });
-    // Done at 8:40 PM (50 late): finish 10:00; the most it can save is 14 minutes: 9:46, 6 minutes over the 9:40 aim but inside 10 PM: Zip 92
-    // says "past 10 PM" only past the booked end, so nothing is over.
-    expect(timeCheck(rounds(1, [20 * 60 + 40]), S, E, 20 * 60 + 41).suggest).toEqual({ fromRound: 2, to: 7, stillOver: 0 });
+    // Done at 8:30 PM (44 late): finish 9:42. To 9 from round 3 saves 3: 9:39.
+    const tc = timeCheck(rounds(1, [20 * 60 + 30]), S, E, 20 * 60 + 31);
+    expect(tc.behind).toBe(44);
+    expect(tc.suggest).toEqual({ fromRound: 3, to: 9, stillOver: 0 });
+    expect(timeCheckWords(tc.behind, 3, 9, '10:00 PM')).toBe('Running about 44 minutes behind. From Round 3 on, play to 9 so we finish on time.');
+    // Done at 8:35 PM (49 late): finish 9:47. To 9 from round 2 saves 6: 9:41, no; to 7 from round 3 saves 6, no; from round 2 saves 12: 9:35.
+    expect(timeCheck(rounds(1, [20 * 60 + 35]), S, E, 20 * 60 + 36).suggest).toEqual({ fromRound: 2, to: 7, stillOver: 0 });
+    // Done at 8:45 PM: finish 9:57; the most it can save is 12 minutes: 9:45, 5 minutes over the 9:40 aim but inside 10 PM: Zip 92 says "past
+    // 10 PM" only past the booked end, so nothing is over.
+    expect(timeCheck(rounds(1, [20 * 60 + 45]), S, E, 20 * 60 + 46).suggest).toEqual({ fromRound: 2, to: 7, stillOver: 0 });
     // Done at 9:05 PM: even to 7 it runs past 10 PM: counted from 10 PM.
     expect(timeCheck(rounds(1, [21 * 60 + 5]), S, E, 21 * 60 + 6).suggest?.stillOver).toBeGreaterThan(0);
     expect(timeCheckWords(50, 2, 7, '10:00 PM', 6)).toBe('Running about 50 minutes behind. From Round 2 on, play to 7. That still runs about 6 minutes past 10:00 PM.');
   });
   it('the current round counts as late while it runs past its planned end', () => {
-    // Round 1 on time; round 2 planned to end 8:10 PM; still playing at 8:40 PM: it ends no earlier than now (3 rounds of 20 after it: 9:40).
-    const tc = timeCheck(rounds(1, [S + 20]), S, E, 20 * 60 + 40);
-    expect(tc.behind).toBe(30);
+    // Round 1 on time; round 2 planned to end 8:02 PM; still playing at 8:40 PM: it ends no earlier than now (a round of 16 and two playoff
+    // rounds of 20 after it: 9:36, 38 minutes after the planned 8:58).
+    const tc = timeCheck(rounds(1, [S + 16]), S, E, 20 * 60 + 40);
+    expect(tc.behind).toBe(38);
   });
   it('never touches the playoffs or a round being played', () => {
     const tc = timeCheck(rounds(3, [S + 40, S + 80, 21 * 60 + 20]), S, E, 21 * 60 + 21);

@@ -10,6 +10,7 @@
 // The structure (how many rounds, which courts) is shared/tournamentPlan.ts's doublesStructure, the game plan table.
 import { doublesStructure, END_BUFFER, type GameTo, PLAYOFF_MINUTES, ROUND_MINUTES } from './tournamentPlan';
 import { groupName } from './scores';
+import { liveMinutes } from './smartPacing';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Teams
@@ -702,6 +703,10 @@ export interface RoundState {
   gap?: number;
   /** Zip 92: a game of it is on a court (or was played): the Time check never shortens a round that is already being played. */
   onCourt?: boolean;
+  /** Zip 118: a round not fully scored yet: the share of it played so far (0 to 1: its games on a court by their minutes there against their
+   *  table time, decided games whole). With a pace, the night is counted from now by the part of each round still to play, so a score typed late
+   *  never pushes the rest of the night. Missing: as before. */
+  credit?: number;
 }
 
 /** Zip 80: how many tie games are played one after another (the most on any one court: a tie's Game A and Game B share a court). */
@@ -738,7 +743,8 @@ export function timeCheck(rounds: readonly RoundState[], startMin: number, endMi
   // count at that pace (minutes for a round to 11, scaled to the round's length), and a round starts when the one before it ended (not at a
   // planned time). Without `pace` (no bonus), everything is exactly as before.
   // Zip 97: the pace is minutes for a REGULAR round to 11 (20 at the table since Zip 105; Zip 97 had 17).
-  const len = pace === undefined ? lenOf : (r: RoundState, to?: GameTo) => (lenOf(r, to) * pace) / ROUND_MINUTES[11];
+  // Zip 118: a playoff round on a night running ahead counts like a regular round at the pace (shared/smartPacing.ts liveMinutes, as the offer).
+  const len = pace === undefined ? lenOf : (r: RoundState, to?: GameTo) => liveMinutes(lenOf(r, to), !r.pool, pace);
   const cur = list.find((r) => !r.done) ?? null;
   // Planned (as the plan stands now) back to back from the start.
   const planned = new Map<number, { start: number; end: number }>();
@@ -763,21 +769,34 @@ export function timeCheck(rounds: readonly RoundState[], startMin: number, endMi
   // never a round with a game already on a court (rolling courts start a round the moment a court frees up).
   // Zip 97: a kept round (Americano's last) joins only as the last resort, below.
   let open = [...(cur.pool && !cur.anyResult && !cur.onCourt && !cur.keep ? [cur] : []), ...after.filter((r) => !r.anyResult && !r.onCourt && !r.keep)];
+  // Zip 118: with a pace and the share played known, each round counts only the part of it still to play, from now.
+  const byShare = pace !== undefined && cur.credit !== undefined;
+  const leftOf = (r: RoundState) => (byShare ? 1 - Math.max(0, Math.min(1, r.done ? 1 : (r.credit ?? 0))) : 1);
   /** When the night ends if pool rounds from `from` on (that can still change) are played to `to`. */
   const ending = (to?: GameTo, from?: number) => {
     const lenAt = (r: RoundState) => len(r, to !== undefined && from !== undefined && r.pool && r.round >= from && open.includes(r) ? minLen(r.playTo, to) : undefined);
-    // Each later round starts when the one before ends, or (Zip 80) when the tie games it waits for end, whichever is later.
-    return after.reduce((at, r) => Math.max(at + (r.gap ?? 0), r.tiesEnd ?? -Infinity) + lenAt(r), Math.max(startedAt + lenAt(cur), nowMin));
+    // Zip 118: the round in progress ends its part still to play from now (a late score on the round before it never pushes it later).
+    const curEnd = byShare && (cur.credit ?? 0) > 0 ? nowMin + lenAt(cur) * leftOf(cur) : Math.max(startedAt + lenAt(cur), nowMin);
+    // Each later round starts when the one before ends, or (Zip 80) when the tie games it waits for end, whichever is later. Zip 118: a round
+    // already under way (rolling courts) counts only its part still to play, and no break before it.
+    return after.reduce((at, r) => Math.max(at + (byShare && (r.credit ?? 0) > 0 ? 0 : (r.gap ?? 0)), r.tiesEnd ?? -Infinity) + lenAt(r) * leftOf(r), curEnd);
   };
   const finish = ending();
   const behind = Math.max(0, Math.round(finish - plannedFinish));
   const limit = endMin - END_BUFFER;
-  if (finish <= limit) return { current: cur.round, behind, finish, suggest: null };
+  // Zip 118: on a night read at its pace and not clearly slow, the Time check waits until the end runs CHECK_GRACE minutes past the aim (still 15
+  // minutes before the courts close): a plan that uses every minute (The Cold Open's) no longer asks for shorter games over a minute or two, or
+  // for the minute a late score makes the night look slow.
+  const clearlySlow = pace !== undefined && pace >= ROUND_MINUTES[11] * SLOW_NIGHT;
+  if (finish <= limit + (pace !== undefined && !clearlySlow ? CHECK_GRACE : 0)) return { current: cur.round, behind, finish, suggest: null };
+  // Zip 118: a night clearly slower than its table (SLOW_NIGHT: the 16 minute plan played at 20) is asked to shorten from the FIRST round that
+  // can still change, so the rounds left can win the time back (the latest round was too late: a 20 minute night ended 2 minutes before the
+  // courts closed). A night only a little behind is asked from the latest round that is enough, as before.
   const suggest = (): TimeCheck['suggest'] => {
     const pools = open.filter((r) => r.pool);
     for (const to of [9, 7] as GameTo[]) {
-      // The latest round from which this length is enough.
-      for (let i = pools.length - 1; i >= 0; i--) {
+      // The latest round from which this length is enough (Zip 118: on a clearly slow night, only the first).
+      for (let i = clearlySlow ? Math.min(0, pools.length - 1) : pools.length - 1; i >= 0; i--) {
         if (ending(to, pools[i].round) <= limit && pools.slice(i).some((r) => r.playTo > to)) return { fromRound: pools[i].round, to, stillOver: 0 };
       }
     }
@@ -802,6 +821,10 @@ export function timeCheck(rounds: readonly RoundState[], startMin: number, endMi
   return { current: cur.round, behind, finish, suggest: out };
 }
 const minLen = (a: GameTo, b: GameTo): GameTo => (a < b ? a : b);
+/** Zip 118: a night whose pace is this many times its table time (or more) is clearly slow (see timeCheck). */
+export const SLOW_NIGHT = 1.15;
+/** Zip 118: minutes past the aim (the courts' close less END_BUFFER) a night that is not clearly slow may run before the Time check asks. */
+export const CHECK_GRACE = 5;
 
 /**
  * The Time check words (players and the organizer read the same): "Running about 8 minutes behind. From Round 5 on, play to 7 so we finish on

@@ -1,7 +1,7 @@
 // Zip 86 (🎾86.clean admin): the organizer's tournament card on Home, the pure parts (src/pages/admin/Tournament.tsx draws them): the 4 steps,
 // the gray status line under the name, the prize words, and the Money sheet's numbers. Its own file so the unit tests read the very numbers
 // the screen shows. Organizer only (the player download never imports it).
-import { type AdminTournamentView, formatName, MAX_SPOTS, shortClock, styleAtClose } from './tournament';
+import { type AdminTournamentView, COURT_CENTS_PER_HOUR, formatName, MAX_SPOTS, shortClock, styleAtClose } from './tournament';
 import { AMERICANO_MIN_GAMES, MIN_PLAYERS, nightPlan, type NightPlan } from './tournamentPlan';
 import { partnerPlan } from './partnerSchedule';
 import { suggestionWords, tierCostCents, topTier } from './tournamentMoney';
@@ -325,49 +325,55 @@ export function pillOf(t: AdminTournamentView): { words: string; unpaid: boolean
 }
 
 /**
- * Zip 92 (Alex): THE COURT TIME LINE on the organizer's tournament card before the night, one quiet gray line that follows the count locked in:
- *   "10 locked in: 2 courts, 7:30 to 10 fits."                      the booked time gives everyone a full night
- *   "8 locked in: 9:30 is enough, you could cancel 30 min."          30 minutes or more of the booking are not needed
- *   "14 locked in: add 30 min so everyone plays 4 to 11 (7 to 10)." more time would give everyone a full night (the end moves later, or the
- *                                                                     start earlier when the end is already 10 PM); "to 11" when the booked time
- *                                                                     already gives the minimum with shorter games
- * A full night: the plan (shared/tournamentPlan.ts nightPlan, the same 10 minute warm-up and 20 minutes kept free) fits with games to 11 and
- * everyone at the fairness rule's minimum of regular games (Locked doubles 3, Americano 4), in the style the count plays (the style rule).
- * Bookings are tried in 30 minute steps, 1.5 to 4 hours. A suggestion only: nothing is booked, moved or charged. Null below 6 locked in.
- * Drawn from what the card already has (no server call).
+ * Zip 118 (Alex: courts are booked ahead, about $24 a half hour for 2 courts, so say early how long the night really needs): THE END TIME FROM
+ * THE PLAYER COUNT. The shortest booking (30 minute steps, 1.5 to 4 hours) in which the plan (shared/tournamentPlan.ts: 16 minute rounds to 11,
+ * the 10 minute warm-up, 20 minutes kept free) gives everyone a full night: games to 11 and the fairness rule's minimum of regular games
+ * (Locked doubles 3, Americano 4), in the style the count plays. Bonus rounds on a fast night are upside on top. Words:
+ *   "8 players fit in 2 hours, ends 9:30 PM. Saves about $24."     less court time is enough
+ *   "10 players fit in 2.5 hours, ends 10 PM."                      the booking is right
+ *   "14 players need 3 hours, 7 to 10 PM. About $24 more."          more court time (the end moves later up to 10 PM, then the start earlier)
+ * A suggestion only: the organizer changes the time himself (nothing is booked, moved or charged). Null below 6 players or with nothing that
+ * gives a full night within an hour and a half more. No server call.
  */
-export function courtTimeLine(t: Pick<AdminTournamentView, 'finalDate' | 'signups' | 'tickets' | 'lockedIn' | 'courts' | 'start' | 'minutes' | 'format' | 'pickPartner'>): string | null {
-  const n = ticketCount(t).locked;
-  if (!t.finalDate || n < MIN_PLAYERS) return null;
-  const style = styleAtClose(t.format === 'americano' ? 'americano' : 'doubles', n, !!t.pickPartner);
+export function endTimeLine(o: { n: number; courts: number; start: number; minutes: number; format: 'doubles' | 'americano'; partner?: boolean }): { text: string; start: number; minutes: number } | null {
+  const { n } = o;
+  if (n < MIN_PLAYERS) return null;
+  const style = styleAtClose(o.format, n, !!o.partner);
   const full = (minutes: number) => {
     // Zip 115: Pick your partner plans its pairs with its spare time rule (the regular games count the repeats).
-    const plan = t.pickPartner ? partnerPlan(n - (n % 2), t.courts, minutes) : nightPlan(n, t.courts, minutes, style);
+    const plan = o.partner ? partnerPlan(n - (n % 2), o.courts, minutes) : nightPlan(n, o.courts, minutes, style);
     const each = plan.style === 'americano' ? Math.floor((plan.rounds * (plan.onCourt ?? 4)) / Math.min(n, MAX_SPOTS)) : regularGames(plan);
     const min = plan.style === 'americano' ? AMERICANO_MIN_GAMES : 3;
-    return { ok: plan.fits && plan.gameTo === 11 && each >= min, each, shorter: plan.fits && plan.gameTo < 11 && each >= min };
+    return plan.fits && plan.gameTo === 11 && each >= min;
   };
-  const clock = (m: number) => shortClock(((m % 1440) + 1440) % 1440).replace(/ [AP]M$/, '');
-  const end = t.start + t.minutes;
-  const head = `${n} locked in:`;
-  if (full(t.minutes).ok) {
-    let least = t.minutes;
-    while (least - 30 >= 90 && full(least - 30).ok) least -= 30;
-    if (least < t.minutes) return `${head} ${clock(t.start + least)} is enough, you could cancel ${t.minutes - least} min.`;
-    return `${head} ${t.courts} ${t.courts === 1 ? 'court' : 'courts'}, ${clock(t.start)} to ${clock(end)} fits.`;
+  const hours = (m: number) => `${m % 60 === 0 ? m / 60 : (m / 60).toFixed(1)} ${m === 60 ? 'hour' : 'hours'}`;
+  const clock = (m: number) => shortClock(((m % 1440) + 1440) % 1440).replace(':00 ', ' ');
+  const money = (m: number) => formatPrice(Math.round((o.courts * m * COURT_CENTS_PER_HOUR) / 60));
+  const who = `${n} players`;
+  if (full(o.minutes)) {
+    let least = o.minutes;
+    while (least - 30 >= 90 && full(least - 30)) least -= 30;
+    if (least < o.minutes) return { text: `${who} fit in ${hours(least)}, ends ${clock(o.start + least)}. Saves about ${money(o.minutes - least)}.`, start: o.start, minutes: least };
+    return { text: `${who} fit in ${hours(o.minutes)}, ends ${clock(o.start + o.minutes)}.`, start: o.start, minutes: o.minutes };
   }
-  // Booked as is, the night already gives everyone the minimum with shorter games: say what the time buys ("4 to 11").
-  const shorter = full(t.minutes).shorter;
-  for (let add = 30; add <= 90 && t.minutes + add <= 240; add += 30) {
-    const f = full(t.minutes + add);
-    if (!f.ok) continue;
+  const end = o.start + o.minutes;
+  for (let add = 30; add <= 90 && o.minutes + add <= 240; add += 30) {
+    if (!full(o.minutes + add)) continue;
     // The venue closes at 10 PM most nights: the end moves later up to 10 PM, the rest of the time goes before the start (review).
     const toEnd = Math.max(0, Math.min(add, 22 * 60 - end));
-    const from = t.start - (add - toEnd);
-    const to = end + toEnd;
-    return `${head} add ${add} min so everyone plays ${f.each}${shorter ? ' to 11' : ''} (${clock(from)} to ${clock(to)}).`;
+    const from = o.start - (add - toEnd);
+    return { text: `${who} need ${hours(o.minutes + add)}, ${clock(from).replace(/ [AP]M$/, '')} to ${clock(end + toEnd)}. About ${money(add)} more.`, start: from, minutes: o.minutes + add };
   }
   return null;
+}
+
+/**
+ * Zip 92 (Alex): THE COURT TIME LINE on the organizer's tournament card before the night, one quiet gray line that follows the count locked in.
+ * Zip 118: the end time from the player count (endTimeLine), the count locked in. Null below 6 locked in. Drawn from what the card already has.
+ */
+export function courtTimeLine(t: Pick<AdminTournamentView, 'finalDate' | 'signups' | 'tickets' | 'lockedIn' | 'courts' | 'start' | 'minutes' | 'format' | 'pickPartner'>): string | null {
+  if (!t.finalDate) return null;
+  return endTimeLine({ n: ticketCount(t).locked, courts: t.courts, start: t.start, minutes: t.minutes, format: t.format === 'americano' ? 'americano' : 'doubles', partner: !!t.pickPartner })?.text ?? null;
 }
 
 /** Locked doubles: the fewest regular games a team gets (round robin: every other team; pools: the smaller pool's other teams). */

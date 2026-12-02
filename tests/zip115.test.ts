@@ -185,24 +185,27 @@ describe('the spare time rule: semifinals, then repeat games, then a best of 3 F
   });
 
   it('6 players (3 teams), 2.5 hours: repeat games fill the time (Locked doubles would play Americano; nothing idle)', () => {
+    // Zip 118 (16 minute rounds): every repeat (the cap, 3) fits; Zip 115 (20 minutes) had 2.
     const pp = partnerPlan(6, 2, 150);
-    expect(pp.repeats).toBe(2);
+    expect(pp.repeats).toBe(3);
     expect(pp.builtIn.bestOf3).toBe(false);
-    expect(pp.minutesUsed).toBe(150 - 20);
-    // 3 teams: one game at a time; 3 + 2 regular games and the Final.
+    expect(pp.minutesUsed).toBe(10 + 6 * 16 + 20);
+    // 3 teams: one game at a time; 3 + 3 regular games and the Final.
     const games = partnerSchedule(3, 2, [700, 650, 600], pp);
-    expect(games.map((g) => g.stage)).toEqual(['pool', 'pool', 'pool', 'pool', 'pool', 'final']);
+    expect(games.map((g) => g.stage)).toEqual(['pool', 'pool', 'pool', 'pool', 'pool', 'pool', 'final']);
   });
 
   it('8 players (4 teams), 2.5 hours, 2 courts: the semifinals come first (as Locked doubles builds them in)', () => {
     const pp = partnerPlan(8, 2, 150);
     expect(pp.builtIn.semis).toBe(true);
-    expect(pp.repeats).toBe(0);
+    // Zip 118: with 16 minute rounds one repeat round fits after them too (Zip 115: none).
+    expect(pp.repeats).toBe(1);
   });
 
   it('8 players, 3 hours: semifinals, then a repeat round, and no best of 3 while a repeat is still possible (Alex: the fallback)', () => {
     const pp = partnerPlan(8, 2, 180);
-    expect([pp.builtIn.semis, pp.repeats, pp.builtIn.bestOf3]).toEqual([true, 1, false]);
+    // Zip 118: two repeat rounds (Zip 115: one).
+    expect([pp.builtIn.semis, pp.repeats, pp.builtIn.bestOf3]).toEqual([true, 2, false]);
     expect(pp.minutesUsed).toBeLessThanOrEqual(180 - 20);
   });
 
@@ -214,12 +217,17 @@ describe('the spare time rule: semifinals, then repeat games, then a best of 3 F
           const s = doublesStructure(p / 2, c);
           if (pp.builtIn.bestOf3) expect(pp.repeats, `${p}/${c}/${m}`).toBe(repeatCap(s));
           if (pp.fits) expect(pp.minutesUsed - 10, `${p}/${c}/${m}`).toBeLessThanOrEqual(m - 30);
-          // One more repeat round never fits (the plan takes every repeat that does).
-          if (pp.fits && pp.repeats < repeatCap(s)) expect(partnerMinutes(s, pp.gameTo, pp.builtIn.semis, pp.repeats + 1, false), `${p}/${c}/${m}`).toBeGreaterThan(m - 30);
+          // One more repeat round never fits, or (Zip 118) it would leave a team 2 regular games behind (the plan takes every fair repeat that fits).
+          if (pp.fits && pp.repeats < repeatCap(s)) {
+            const over = partnerMinutes(s, pp.gameTo, pp.builtIn.semis, pp.repeats + 1, false) > m - 30;
+            const counts = regularGamesOf(withRepeats(schedule(p / 2, c), p / 2, c, new Array(p / 2).fill(0), pp.repeats + 1), p / 2);
+            expect(over || Math.max(...counts) - Math.min(...counts) > 1, `${p}/${c}/${m}`).toBe(true);
+          }
         }
     const big = partnerPlan(6, 2, 240);
     expect([big.repeats, big.builtIn.bestOf3]).toEqual([3, true]);
-    expect([partnerPlan(12, 2, 180).repeats, partnerPlan(12, 2, 180).builtIn.bestOf3]).toEqual([2, false]);
+    // Zip 118: 3 repeats (Zip 115: 2).
+    expect([partnerPlan(12, 2, 180).repeats, partnerPlan(12, 2, 180).builtIn.bestOf3]).toEqual([3, false]);
   });
 
   it('every team gets the same number of regular games, give or take 1, at every size and length', () => {

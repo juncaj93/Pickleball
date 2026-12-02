@@ -48,7 +48,7 @@ import { signupCloseDefault, signupReminderText } from '../../../shared/tourname
 import { nightOnAt } from './nightCardData';
 import { partnerPlan } from '../../../shared/partnerSchedule';
 import { PairsSheet, pairsButtonLine, textGroupHref, waitingCount } from './Pairs';
-import { type ButtonTone, cardButtons, clockShort, courtTimeLine, dueOf, isGameDay, moneyAllPaid, moneyButtonWords, moneySheet, pillOf, plannedStyle, prizesOf, STEPS, statusWords, stepOf, styleShort, type SubTone, ticketCount, ticketWords } from '../../../shared/tournamentCard';
+import { type ButtonTone, cardButtons, clockShort, courtTimeLine, dueOf, endTimeLine, isGameDay, moneyAllPaid, moneyButtonWords, moneySheet, pillOf, plannedStyle, prizesOf, STEPS, statusWords, stepOf, styleShort, type SubTone, ticketCount, ticketWords } from '../../../shared/tournamentCard';
 import { DateTile } from '../PlayerHome';
 import { tileDay } from '../../../shared/zip7';
 import { type BoxesDraft, draftOf, PrizeBoxes, sendOf } from './PrizeBoxes';
@@ -1028,6 +1028,19 @@ function ChangeBody({ ctx, t, plans, onDone, onDates }: { ctx: AdminCtx; t: Admi
         <p className="tm-fin-fit tm-fin-tight" role="status" data-tm-box-fit="tight">
           {fit.text}
         </p>
+      )}
+      {/* Zip 118: the end time from the player count, while the time can still move (Use only sets the boxes; Save confirms). */}
+      {timeOn && t.status === 'tickets' && !t.closed && (
+        <EndLine
+          line={endTimeLine({ n, courts, start, minutes: end - start, format: fitStyle === 'americano' ? 'americano' : 'doubles', partner: !!t.pickPartner })}
+          start={start}
+          end={end}
+          busy={busy}
+          onUse={(s, e) => {
+            setStart(s);
+            setEnd(e);
+          }}
+        />
       )}
       {outside && (
         <p className="field-error" role="alert" data-tm-hours>
@@ -2322,6 +2335,17 @@ function FinalizeBody({ ctx, t, day, onClose }: { ctx: AdminCtx; t: AdminTournam
           {fit.text}
         </p>
       )}
+      {/* Zip 118: the end time from the player count (Use only sets Time; Finalize confirms). */}
+      <EndLine
+        line={endTimeLine({ n: count, courts, start, minutes: end - start, format: (picked === 'vote' ? autoFormat : picked) === 'americano' ? 'americano' : 'doubles', partner: !!t.pickPartner })}
+        start={start}
+        end={end}
+        busy={busy}
+        onUse={(s, e) => {
+          setStart(s);
+          setEnd(e);
+        }}
+      />
       <MoneyLineText m={money} />
       {outside && (
         <p className="field-error" role="alert" data-tm-fin-hours>
@@ -2493,6 +2517,25 @@ const dayWords = (d: string) => dayLong(d).replace(',', '');
 /** Zip 64: the style's short name on the Finalize screen ("Doubles" under Auto). */
 const shortStyle = (f: TournamentFormat) => (f === 'americano' ? 'Americano' : 'Locked doubles');
 /** Zip 64: "Plays" starts from 4:00 PM to 9:30 PM, on the half hour. */
+/**
+ * Zip 118: THE END TIME FROM THE PLAYER COUNT (shared/tournamentCard.ts endTimeLine), one quiet line: "8 players fit in 2 hours, ends 9:30 PM. Saves
+ * about $24." and, when it differs from the Time boxes, a small Use that sets them (nothing is saved until Save or Finalize).
+ */
+function EndLine({ line, start, end, busy, onUse }: { line: { text: string; start: number; minutes: number } | null; start: number; end: number; busy: boolean; onUse: (start: number, end: number) => void }) {
+  if (!line) return null;
+  const differs = line.start !== start || line.start + line.minutes !== end;
+  return (
+    <p className="tm118-end" data-tm118-end>
+      <span>{line.text}</span>
+      {differs && (
+        <button type="button" className="tm118-use" disabled={busy} onClick={() => onUse(line.start, line.start + line.minutes)} data-tm118-use>
+          Use
+        </button>
+      )}
+    </p>
+  );
+}
+
 const PLAY_STARTS = Array.from({ length: 12 }, (_, i) => 16 * 60 + i * 30);
 /** The ends for a start: 1 to 6 hours after it, on the half hour, never past midnight (the current end always listed). */
 function playEnds(start: number, end: number): number[] {

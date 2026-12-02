@@ -64,8 +64,14 @@ export function partnerPlan(players: number, courts: number, minutes: number): P
   const canSemis = s.shape === 'rr' && s.courtsUsed === 2;
   const semis = !!len && canSemis && total(gameTo, true, 0, false) <= budget;
   // Alex's order: repeats while they fit (up to the cap), then the best of 3 Final only once every repeat is in and it still fits.
+  // Zip 118: with 16 minute rounds more repeats fit, and on 1 court a repeat "round" is one game: a count is taken only when every team still has
+  // the same number of regular games, give or take 1 (the fairness rule; 12 players on 1 court for 4 hours would leave a team 2 behind).
+  const fair = (rep: number) => {
+    const counts = regularGamesOf(withRepeats(schedule(s.teams, c), s.teams, c, new Array(s.teams).fill(0), rep), s.teams);
+    return Math.max(...counts) - Math.min(...counts) <= Math.max(1, spreadOf(s.teams, c));
+  };
   let repeats = 0;
-  if (len) while (repeats < repeatCap(s) && total(gameTo, semis, repeats + 1, false) <= budget) repeats++;
+  if (len) for (let r = 1; r <= repeatCap(s) && total(gameTo, semis, r, false) <= budget; r++) if (fair(r)) repeats = r;
   const bestOf3 = !!len && repeats === repeatCap(s) && (!canSemis || semis) && total(gameTo, semis, repeats, true) <= budget;
   const pool = s.poolRounds + repeats;
   const playoff = s.playoffRounds + (semis ? 1 : 0);
@@ -86,6 +92,12 @@ export function partnerPlan(players: number, courts: number, minutes: number): P
     repeats,
     basePoolRounds: s.poolRounds,
   };
+}
+
+/** The spread of regular games the schedule itself starts with (pools of 4 and 3: one apart), so a repeat never counts against it. */
+function spreadOf(teams: number, courts: number): number {
+  const counts = regularGamesOf(schedule(teams, courts), teams);
+  return Math.max(...counts) - Math.min(...counts);
 }
 
 /** A game of a repeat round, before it is numbered. */
@@ -139,7 +151,15 @@ function combos(seats: readonly number[], k: number): [number, number][][] {
  * swap every other round, as the round robin does); pools play one game each, Pool A on Court 1, Pool B on Court 2. 1 court: one game a round
  * (pools take turns).
  */
-export function nextRepeatRound(pool: readonly PoolGame[], teams: number, courts: number, totals: readonly number[]): RepeatGame[] {
+export function nextRepeatRound(
+  pool: readonly PoolGame[],
+  teams: number,
+  courts: number,
+  totals: readonly number[],
+  /** Zip 118 (Locked doubles' extra rounds): after the fewest meetings, never the same two teams who just played each other (Pick your partner
+   *  leaves it off: its rule is unchanged). */
+  opts: { notBackToBack?: boolean } = {},
+): RepeatGame[] {
   const s = doublesStructure(teams, courts);
   const sizes = poolSizes(teams);
   const two = s.courtsUsed === 2;
@@ -159,9 +179,17 @@ export function nextRepeatRound(pool: readonly PoolGame[], teams: number, courts
   }
   const lastSeats = new Set(pool.filter((g) => g.stage === 'pool' && g.round === last).flatMap((g) => [seatOf(g.a), seatOf(g.b)]).filter((x): x is number => x !== null));
   const tot = (seat: number) => totals[seat - 1] ?? 0;
+  const lastPairs = new Set(
+    pool.filter((g) => g.stage === 'pool' && g.round === last).flatMap((g) => {
+      const x = seatOf(g.a);
+      const y = seatOf(g.b);
+      return x === null || y === null ? [] : [key(x, y)];
+    }),
+  );
   const score = (c: [number, number][]): number[] => [
     c.reduce((sum, [x, y]) => sum + (games.get(x) ?? 0) + (games.get(y) ?? 0), 0),
     c.reduce((sum, [x, y]) => sum + (meets.get(key(x, y)) ?? 0), 0),
+    ...(opts.notBackToBack ? [c.reduce((sum, [x, y]) => sum + Number(lastPairs.has(key(x, y))), 0)] : []),
     c.reduce((sum, [x, y]) => sum + Math.abs(tot(x) - tot(y)), 0),
     c.reduce((sum, [x, y]) => sum + Number(lastSeats.has(x)) + Number(lastSeats.has(y)), 0),
   ];
