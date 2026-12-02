@@ -25,7 +25,8 @@ import { formatPrice } from './money';
 import { localParts, zonedTimeToUtc } from './time';
 import { DEFAULT_VENUE_NAME } from './settings';
 
-export const VENUE_ALERT = { task: 'venue_alert_on', header: 'X-Venue-Alert', sinceHeader: 'X-Venue-Alert-Since', link: 'venuealert', env: 'VENUE_ALERT', name: 'Venue charge alert' } as const;
+// Zip 116: the switch's names live in their own small file, so the player's first download does not carry this whole file (src/lib.ts reads them).
+export { VENUE_ALERT } from './venueAlertSwitch';
 
 /** A wrangler.toml kill switch: allowed unless it says "off". Who gets it is Settings' call. */
 export function venueAlertAllowed(flag: string | undefined | null): boolean {
@@ -297,7 +298,7 @@ export interface PlannedCharge {
 }
 
 /** Zip 116: what coveredThrough needs to know about the timeline. */
-interface Timeline {
+export interface Timeline {
   paidDates: ReadonlySet<string>;
   /** Charge dates that come from the Last day setting (they bill their own day). */
   lastDays: ReadonlySet<string>;
@@ -307,7 +308,7 @@ interface Timeline {
  * billsThrough, except when a LATER charge was marked paid before Zip 116 (its row has no "to"): that one started the day after this charge, so
  * this charge keeps its own day (cards paid out of order across the change never drop a day).
  */
-function coveredThrough(input: Pick<VenueInput, 'courtPaidTo'>, tl: Timeline, date: string): string {
+export function coveredThrough(input: Pick<VenueInput, 'courtPaidTo'>, tl: Timeline, date: string): string {
   if (tl.paidDates.has(date)) return input.courtPaidTo?.get(date) ?? date;
   for (const d of tl.paidDates) if (d > date && !input.courtPaidTo?.has(d)) return date;
   return billsThrough(date, tl.lastDays.has(date));
@@ -318,7 +319,7 @@ function coveredThrough(input: Pick<VenueInput, 'courtPaidTo'>, tl: Timeline, da
  * give a month two court days, the old one and the new one), plus every court charge already marked paid; a month left with none (its day moved
  * past it) gets the current days' day, so no month is ever skipped.
  */
-function chargeDays(input: VenueInput, months: { year: number; month: number }[], kind: ChargeKind, lastDays?: Set<string>): Map<string, string[]> {
+export function chargeDays(input: VenueInput, months: { year: number; month: number }[], kind: ChargeKind, lastDays?: Set<string>): Map<string, string[]> {
   const { tz } = input;
   const current: VenueDaysSpan = { ...input.days, from: input.daysFrom && input.daysFrom > 0 ? input.daysFrom : (input.history?.length ? input.history[input.history.length - 1].until : 0), until: Infinity };
   // Before the earliest kept days (a move saved before Zip 51 kept no old days) nothing is known: no day counts there, and a month left with
@@ -354,7 +355,7 @@ function spanAt(spans: readonly VenueDaysSpan[], at: number): VenueDaysSpan | un
 }
 
 /** Every court charge day already marked paid: the dates the rows carry; a month marked paid without one counts its current day (older callers). */
-function paidCourtDates(input: VenueInput): string[] {
+export function paidCourtDates(input: VenueInput): string[] {
   const dates = new Set(input.courtPaidDates ?? (input.courtPaidThrough ? [input.courtPaidThrough] : []));
   for (const k of input.paid) {
     const m = /^court:(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(k);
@@ -453,35 +454,6 @@ export function dueAlerts(input: VenueInput): VenueAlert[] {
     }
   }
   return out;
-}
-
-/**
- * Zip 116: is a month's venue line paid ("Paid to the venue" on Money > Totals)? Only when there is something to pay (a game day or the membership)
- * and all of it is marked paid on the venue cards: the month's membership (when the month has one) and, for EVERY game day of the month
- * (regular games and tournament nights alike), the court charge that billed it. Which charge billed a day is the same timeline the cards use
- * (venuePlan): a paid charge covers the days after the charge before it covered, through its own last day (coveredThrough). Display only.
- */
-export function venueMonthPaid(input: Omit<VenueInput, 'games' | 'nowMs'>, month: string, gameDays: readonly string[], membershipOwed: boolean): boolean {
-  if (gameDays.length === 0 && !membershipOwed) return false;
-  if (membershipOwed && !input.paid.has(`membership:${month}`)) return false;
-  if (gameDays.length === 0) return true;
-  const full = { ...input, games: [], nowMs: 0 } as VenueInput;
-  const paidDates = new Set(paidCourtDates(full));
-  if (paidDates.size === 0) return false;
-  const [y, m] = month.split('-').map(Number);
-  const prev = prevMonthOf(y, m);
-  // The month's games are billed by a charge in this month or the next one; the two months before bound the first period.
-  const months = [prevMonthOf(prev.year, prev.month), prev, { year: y, month: m }, nextMonthOf(y, m)];
-  const lastDays = new Set<string>();
-  const all = [...new Set([...[...chargeDays(full, months, 'court', lastDays).values()].flat(), ...paidDates])].sort();
-  const tl: Timeline = { paidDates, lastDays };
-  // A row written since Zip 116 says which days it billed; an older row's start is worked out from the timeline.
-  const ranges = [...paidDates].map((date) => {
-    const before = all.filter((d) => d < date);
-    const stored = input.courtPaidFrom?.get(date);
-    return { from: stored ?? (before.length ? addDays(coveredThrough(input, tl, before[before.length - 1]), 1) : ''), to: coveredThrough(input, tl, date) };
-  });
-  return gameDays.every((d) => ranges.some((r) => d >= r.from && d <= r.to));
 }
 
 /** The History line for a Mark paid: "Venue charge marked paid: $192". */

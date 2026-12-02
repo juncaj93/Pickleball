@@ -12,7 +12,8 @@ import type { MonthlyMoney, MonthTournament } from './api';
 import { formatPrice } from './money';
 import { MEMBERSHIP_FROM } from './moneyRework';
 
-export const TOTALS_REFRESH = { task: 'totals_refresh_on', header: 'X-Totals-Refresh', link: 'totalsrefresh', env: 'TOTALS_REFRESH', name: 'Totals refresh' } as const;
+// Zip 116: the switch's names live in their own small file (see shared/venueAlertSwitch.ts).
+export { TOTALS_REFRESH } from './totalsRefreshSwitch';
 
 /** A wrangler.toml kill switch: allowed unless it says "off". Who gets it is Settings' call. */
 export function totalsRefreshAllowed(flag: string | undefined | null): boolean {

@@ -19,7 +19,6 @@ import {
   venueDaysChangedAt,
   venueDaysHistoryOf,
   venueDaysOf,
-  venueMonthPaid,
   venuePlan,
   VENUE_KEY_RE,
   type ChargeKind,
@@ -27,6 +26,7 @@ import {
   type VenueDays,
   type VenueGame,
 } from '../shared/venueAlert';
+import { venueMonthPaid } from '../shared/venueMonthPaid';
 
 // Zip 43: VENUE_ALERT (shared/venueAlert.ts). On for a request when:
 //  - its wrangler.toml var is not "off" (the kill switch, needs a deploy), and
