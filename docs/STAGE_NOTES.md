@@ -9860,3 +9860,25 @@ stages). Integrity checks on the preview after each stage (and a real Mark paid)
   ($30 + 8 games $384); December "Owed to venue $150" so far ($30 + The Cold Open $120; tickets 9 x $18 = $162, prizes $28). On Jan 1:
   "6 games x $48 + The Cold Open (2 courts) = $408" (the December games Booked with the venue today; more join as they are booked) and
   December's $30 membership card. Main's code on the same copy showed the "$120 / The Cold Open (2 courts)" card.
+
+## 🎾119.late arrivals (Wed Dec 2, 2026; branch `claude/new-session-9pppv9`, from main `1559a60` (🎾116 live); PREVIEW ONLY, not merged)
+
+### Phase 1: how it works today (read from the code)
+- ROLLING COURTS (shared/rollingCourts.ts `rollCourts`, Zip 88): a pure replay. Games in play order; the moments are each finish (`result_at`),
+  each saved court (`claim_at` "on:<when>") and each `from` (a tie's wheel, a break's end). After each moment the free courts take the earliest
+  game whose players are all free AND at their own next game (`isNext`: every earlier game of that player is done or started). Nothing waits
+  for a person: a game with a missing team starts the moment a court is free. Saved courts (pins) are written after every write of the night
+  (saveDoublesCourts / saveAmericanoCourts), so a game that went on a court never moves.
+- Today a late team's Round 1 game goes on its court at the start like any other; the court stands idle until someone scores it or Alex
+  uses Player left. There is no "late" anywhere in the code.
+- PLAYER LEFT, Locked doubles and Pick your partner (server/tournamentDay.ts doublesGamesAction 'left'): Swap in a spare, or Remove: the team
+  gets `out_at`, its games still to play are skipped (result_by 'skipped', result_at now). A team out during pool play drops below every team
+  still in; one out after its pool keeps its place (a playoff it cannot play is a walkover).
+- PLAYER LEFT, Americano (server/americanoDay.ts 'left'): the player's games still to play are skipped (claim_by = who left); the three others
+  in each of those games sit that round and get a note. It does NOT rebuild the remaining rounds: partners stay as saved. Only a bonus round
+  (Zip 89 bonusRound) is made fresh from the players still in. Ranking by win % when game counts differ (unchanged).
+- Small per-night facts live in task_log 'mark' rows read as a column of the tournament row's own statement (Start now: START_COL), so no
+  screen makes an extra trip and nothing needs a migration. Late marks can be kept the same way.
+- 5 teams on 2 courts (circle method): R1 T1-T4 (Court 1), T2-T3 (Court 2), T5 sits; R2 T1-T2, T3-T5; R3 T2-T4, T1-T5 ... With Cold Open
+  names (seats 1 Net Ninjas, 2 Third Shot Gang, 3 Kitchen Crew, 4 Dill With It, 5 Dink Dynasty), Kitchen Crew vs Dink Dynasty is R2.
+- Locked doubles writes its game rows at Publish; Americano works its rounds out live until the night's first save (Zip 61/106).
