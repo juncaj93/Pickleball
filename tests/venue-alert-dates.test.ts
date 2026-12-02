@@ -77,7 +77,9 @@ describe('the billing period', () => {
     const d28 = { membershipDay: 26, courtDay: 28 };
     expect(courtPeriod(d28, 2027, 3)).toEqual({ from: '2027-03-01', to: '2027-03-28' });
     expect(courtPeriod(d28, 2028, 3)).toEqual({ from: '2028-02-29', to: '2028-03-28' }); // leap year: Feb 29 is the day after Feb 28
-    expect(courtPeriod({ membershipDay: 26, courtDay: 1 }, 2026, 11)).toEqual({ from: '2026-10-02', to: '2026-11-01' });
+    // Zip 116: a charge on the 1st bills the whole month before it (the only day that changed).
+    expect(courtPeriod({ membershipDay: 26, courtDay: 1 }, 2026, 11)).toEqual({ from: '2026-10-01', to: '2026-10-31' });
+    expect(courtPeriod({ membershipDay: 26, courtDay: 1 }, 2027, 1)).toEqual({ from: '2026-12-01', to: '2026-12-31' });
   });
   it('addDays crosses months and years', () => {
     expect(addDays('2026-11-30', 1)).toBe('2026-12-01');

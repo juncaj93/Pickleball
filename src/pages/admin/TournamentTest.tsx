@@ -76,6 +76,22 @@ const STAGES = [
     label: '118: end time with 8 players',
     line: 'Pay by day, 8 of 10 locked in, 7:30 to 10 PM on 2 courts. The card: “8 players fit in 2 hours, ends 9:30 PM. Saves about $24.” The gear, Time: the same line with Use (sets 7:30 to 9:30; Save confirms). Nothing changes by itself.',
   },
+  // Zip 116 (🎾116.venue money): The Cold Open's money in the month like any game; "Paid to the venue".
+  {
+    stage: 'zip116_cold_open',
+    label: '116: venue money, The Cold Open played (start here)',
+    line: 'The Cold Open played on the 1st (5 teams, 10 players, 2 courts, 7:30 to 10 PM, $18, 9 paid), ended. Courts charged on the 1st, last month marked paid. Home: no venue card. Money > Totals, this month: The Cold Open 2 courts · 2.5 hrs $120 in Owed to venue, its tickets 9 x $18 under Players paid, its prizes. Last month: Paid to the venue.',
+  },
+  {
+    stage: 'zip116_mark_paid',
+    label: '116: last month not marked paid yet',
+    line: 'The same, but last month’s court charge is not marked paid: Home shows its card (regular games only). Money > last month says Owed to venue; tap Mark paid on Home and it says Paid to the venue.',
+  },
+  {
+    stage: 'zip116_canceled',
+    label: '116: The Cold Open canceled',
+    line: 'The Cold Open canceled before the night (nobody paid). Money > this month: no tournament rows; Owed to venue is the membership and the games only. Home: no venue card.',
+  },
   // Zip 115 (🎾115.partner): Pick your partner, one stage per picture's moment. "View as" the name in each line.
   {
     stage: 'zip115_signup',

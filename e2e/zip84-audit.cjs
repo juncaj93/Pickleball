@@ -558,13 +558,13 @@ async function worstShots() {
     p = await calm.playerPage('Vic', { width: 390 });
     await around(p.page, 'button', 'More sessions', '04-player-more-sessions.png', 180, 40);
     await p.ctx.close();
-    // 05 Money > Totals: the tournament row's tap area is 20 px tall.
+    // 05 Money > Totals: the tournament rows (Zip 116: its courts, tickets and prizes are plain rows; no tap row any more).
     await calm.stage('ended');
     p = await calm.adminHome({ width: 390 });
     await tab(p, 'Money');
     await p.page.locator('[role="group"] button', { hasText: 'Totals' }).first().click();
     await p.page.waitForTimeout(1200);
-    await around(p.page, '.tr-tour-btn', '', '05-totals-tournament-row-20px.png', 140, 60);
+    await around(p.page, '[data-row="tour-tickets"]', '', '05-totals-tournament-row-20px.png', 140, 60);
     await p.ctx.close();
     // 06 Edit awards on an Americano night: "Suggested: full prizes (1st $14 · 2nd $7 each)": one player per place, no "each".
     await calm.stage('zip77_allin');

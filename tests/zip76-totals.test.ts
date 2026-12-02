@@ -158,9 +158,10 @@ describe('Zip 76: an ended tournament on Money > Totals, on the real server', ()
     expect(tickets).toBe(16000);
     expect(prizes).toBe(2800);
     expect(nov.tournaments).toEqual([
-      { id: ctx.tid, name: 'The Cold Open', date: '2026-11-12', ticketsCents: 16000, paid: 10, courtCents: 12000, courts: 2, minutes: 150, prizeCents: 2800, resultCents: 1200 },
+      { id: ctx.tid, name: 'The Cold Open', date: '2026-11-12', ticketsCents: 16000, paid: 10, courtCents: 12000, courts: 2, minutes: 150, prizeCents: 2800, resultCents: 1200, ticketCents: 1600 },
     ]);
-    expect(soFarCard(nov).tournaments[0].detail).toEqual({ ticketsCents: 16000, ticketsSub: '10 paid', courtCents: 12000, courtsSub: '2 courts · 2.5 hrs', prizeCents: 2800 });
+    // Zip 116: "10 x $16" (every paid ticket paid the ticket price).
+    expect(soFarCard(nov).tournaments[0].detail).toEqual({ ticketsCents: 16000, ticketsSub: '10 x $16', courtCents: 12000, courtsSub: '2 courts · 2.5 hrs', prizeCents: 2800 });
     // The $16 each the organizer added by hand (Oct 26) is October's cost; the tickets it paid for are November's income: they cancel out.
     const oct = (await money('2026-10')).rework!;
     expect(oct.handCreditCents).toBe(16000);

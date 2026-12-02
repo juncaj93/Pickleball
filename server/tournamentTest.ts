@@ -17,6 +17,7 @@ import { ticketBackStatements, tournamentCanceled } from './tournamentMoney';
 import { endPlan, type EndRow, readNight, writeEnd } from './tournamentEnd';
 import { withPrizes } from '../shared/tournamentPrizes';
 import { LEVEL_CHECK_NO, LEVEL_CHECK_TASK, levelCheckTask } from '../shared/levelCheck';
+import { addDays, PAID_PREFIX, paidTask, VENUE_ALERT } from '../shared/venueAlert';
 import { isZip115Stage, ZIP115_EXTRA, ZIP115_STAGES, zip115Stage } from './zip115Test';
 import { downgradeLeftovers, isZip114Stage, zip114Stage, ZIP114_STAGES } from './zip114Test';
 
@@ -398,6 +399,21 @@ const isZip88Stage = (s: string): s is Zip88Stage => (ZIP88_STAGES as readonly s
 export const ZIP118_STAGES = ['zip118_fast1', 'zip118_fast2', 'zip118_fast3', 'zip118_slow', 'zip118_late', 'zip118_nudge', 'zip118_endtime'] as const;
 type Zip118Stage = (typeof ZIP118_STAGES)[number];
 const isZip118Stage = (s: string): s is Zip118Stage => (ZIP118_STAGES as readonly string[]).includes(s);
+/**
+ * Zip 116 (🎾116.venue money): The Cold Open played on the 1st of this month (on the 1st itself: yesterday), ended: 5 teams, 10 players, 2 courts,
+ * 7:30 to 10 PM ($120 of courts), $18 tickets (9 paid, Alex free), Wren's $14 champion credit (Alex, the other champion, gets none). The venue as
+ * on live: the alert on since the 1st of last month, courts charged on the 1st since the last day of last month (Last day before that),
+ * last month's membership marked paid; two booked games next week (Parker, Rowan, Sage, Quinn in).
+ *   zip116_cold_open  last month's court card marked paid too (an older row, as on live): no venue card on Home; Money > last month "Paid to the
+ *                     venue"; this month "Owed to venue" with the night's courts in it and its tickets under Players paid.
+ *   zip116_mark_paid  last month's court card NOT marked: Home has its card (the regular games only); Mark paid turns last month's Money line
+ *                     from "Owed to venue" to "Paid to the venue".
+ *   zip116_canceled   The Cold Open canceled before the night (no tickets): nothing of it on Money or on a venue card.
+ */
+export const ZIP116_STAGES = ['zip116_cold_open', 'zip116_mark_paid', 'zip116_canceled'] as const;
+type Zip116Stage = (typeof ZIP116_STAGES)[number];
+const isZip116Stage = (s: string): s is Zip116Stage => (ZIP116_STAGES as readonly string[]).includes(s);
+
 export const ZIP112_STAGES = ['zip112_before', 'zip112_round2', 'zip112_round4', 'zip112_round5', 'zip112_final', 'zip112_third', 'zip112_am_before', 'zip112_am_break', 'zip112_am_after'] as const;
 type Zip112Stage = (typeof ZIP112_STAGES)[number];
 const isZip112Stage = (s: string): s is Zip112Stage => (ZIP112_STAGES as readonly string[]).includes(s);
@@ -426,7 +442,7 @@ const isZip86Stage = (s: string): s is Zip86Stage => (ZIP86_STAGES as readonly s
 export const ZIP87_STAGES = ['zip87_early', 'zip87_payday', 'zip87_past', 'zip87_paid', 'zip87_gameday', 'zip87_allset', 'zip87_prizes'] as const;
 type Zip87Stage = (typeof ZIP87_STAGES)[number];
 const isZip87Stage = (s: string): s is Zip87Stage => (ZIP87_STAGES as readonly string[]).includes(s);
-export const TEST_STAGES = [...ZIP118_STAGES, ...ZIP115_STAGES, ...ZIP114_STAGES, ...ZIP112_STAGES, ...ZIP107_STAGES, ...ZIP106_STAGES, ...ZIP104_STAGES, ...ZIP97_STAGES, ...ZIP95_STAGES, ...ZIP94_STAGES, ...ZIP92_STAGES, ...ZIP90_STAGES, ...ZIP89_STAGES, ...ZIP88_STAGES, ...ZIP87_STAGES, ...ZIP86_STAGES, ...ZIP85_STAGES, ...ZIP83_STAGES, ...VENUE_STAGES, ...ZIP79_STAGES, ...ZIP77_STAGES, ...ZIP74_STAGES, ...ZIP70_STAGES, ...ZIP58_STAGES, ...AM_STAGES, ...DAY_STAGES, 'none', 'signup', 'date_picked', 'tickets_open', 'all_locked', 'odd', 'canceled', 'rescheduled', 'closed', 'hidden', 'vote_open', 'vote_majority', 'vote_tie', 'vote_finalize', 'speed_check', ...COUNTDOWN_STAGES, ...STYLE_STAGES, ...ZIP66_STAGES, 'zip71_teams'] as const;
+export const TEST_STAGES = [...ZIP118_STAGES, ...ZIP116_STAGES, ...ZIP115_STAGES, ...ZIP114_STAGES, ...ZIP112_STAGES, ...ZIP107_STAGES, ...ZIP106_STAGES, ...ZIP104_STAGES, ...ZIP97_STAGES, ...ZIP95_STAGES, ...ZIP94_STAGES, ...ZIP92_STAGES, ...ZIP90_STAGES, ...ZIP89_STAGES, ...ZIP88_STAGES, ...ZIP87_STAGES, ...ZIP86_STAGES, ...ZIP85_STAGES, ...ZIP83_STAGES, ...VENUE_STAGES, ...ZIP79_STAGES, ...ZIP77_STAGES, ...ZIP74_STAGES, ...ZIP70_STAGES, ...ZIP58_STAGES, ...AM_STAGES, ...DAY_STAGES, 'none', 'signup', 'date_picked', 'tickets_open', 'all_locked', 'odd', 'canceled', 'rescheduled', 'closed', 'hidden', 'vote_open', 'vote_majority', 'vote_tie', 'vote_finalize', 'speed_check', ...COUNTDOWN_STAGES, ...STYLE_STAGES, ...ZIP66_STAGES, 'zip71_teams'] as const;
 const isStyleStage = (s: string): boolean => (STYLE_STAGES as readonly string[]).includes(s);
 type CountdownStage = (typeof COUNTDOWN_STAGES)[number];
 const isCountdown = (s: string): s is CountdownStage => (COUNTDOWN_STAGES as readonly string[]).includes(s);
@@ -629,6 +645,7 @@ export async function tournamentTestStage(ctx: Ctx, body: Record<string, unknown
   ]);
   if (stage === 'none') return { ok: true, stage };
   if (isZip118Stage(stage)) return zip118Stage(ctx, group, stage, () => tournamentTestStage(ctx, { ...body, stage: 'zip87_payday' }));
+  if (isZip116Stage(stage)) return zip116Stage(ctx, group, stage);
   if (isZip115Stage(stage)) return zip115Stage(ctx, group, stage);
   if (isZip114Stage(stage)) return zip114Stage(ctx, group, stage, () => tournamentTestStage(ctx, { ...body, stage: 'zip106_started' }));
   if (isZip112Stage(stage)) return zip112Stage(ctx, group, stage);
@@ -2021,14 +2038,159 @@ async function zip95Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmi
   const signup = stage === 'zip95_signup';
   // Winter Classic first (its stage clears every tournament), then The Cold Open next to it.
   const made = signup ? ((await tournamentTestStage(ctx, { stage: 'signup' })) as { id?: string }) : {};
+  // Last night (the sign-up stage: five nights back).
+  const { id, endedAt, idOf } = await endedColdOpen(ctx, group, todayKeyMinus(ctx.nowMs, group.timezone, signup ? 5 : 1));
+  if (signup) {
+    // Alex's answers on the card, saved the way the card saves them: Vic Yes at 3.2, Wren No.
+    await ctx.db.batch(
+      [
+        ['Vic', '320'],
+        ['Wren', LEVEL_CHECK_NO],
+      ].map(([name, detail]) =>
+        ctx.db
+          .prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) VALUES (?, ?, NULL, ?, 'mark', ?, ?)")
+          .bind(newId(), group.id, levelCheckTask(id, idOf.get(name) ?? ''), detail, new Date(Date.parse(endedAt) + 12 * 3_600_000).toISOString()),
+      ),
+    );
+    return { ...made, ok: true, stage };
+  }
+  return { ok: true, id, stage };
+}
+
+/** Zip 116's stages (ZIP116_STAGES above). The fake database only. */
+async function zip116Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmin>>, stage: Zip116Stage) {
+  const tz = group.timezone;
+  const today = dayParts(todayKey(ctx.nowMs, tz));
+  const first = dayKey(today.year, today.month, 1);
+  // The night: the 1st of this month, or yesterday when today is the 1st (the night has to be over).
+  const date = today.day === 1 ? todayKeyMinus(ctx.nowMs, tz, 1) : first;
+  const prev = today.month === 1 ? { year: today.year - 1, month: 12 } : { year: today.year, month: today.month - 1 };
+  const prevMonth = `${prev.year}-${String(prev.month).padStart(2, '0')}`;
+  const prevLast = dayKey(prev.year, prev.month, new Date(Date.UTC(prev.year, prev.month, 0)).getUTCDate());
+  // The venue, as on live: on since the 1st of last month; courts charged on the 1st since 8:15 PM on the last day of last month.
+  const onAt = new Date(zonedTimeToUtc(prev.year, prev.month, 1, 0, 0, tz)).toISOString();
+  const moved = zonedTimeToUtc(prev.year, prev.month, Number(prevLast.slice(8)), 20, 15, tz);
+  const fresh = await ctx.db.prepare('SELECT settings_json FROM groups WHERE id = ?').bind(group.id).first<{ settings_json: string | null }>();
+  let obj: Record<string, unknown> = {};
+  try {
+    obj = JSON.parse(fresh?.settings_json || '{}') as Record<string, unknown>;
+  } catch {
+    obj = {};
+  }
+  obj.venueDays = { membershipDay: 26, courtDay: 1, changedAt: moved, history: [{ membershipDay: 26, courtDay: 0, from: 0, until: moved }] };
+  // Last month's court charge: its booked, not canceled games (the calm preview keeps one, played and paid), at the usual $48.
+  const from = new Date(zonedTimeToUtc(prev.year, prev.month, 1, 0, 0, tz)).toISOString();
+  const to = new Date(zonedTimeToUtc(today.year, today.month, 1, 0, 0, tz)).toISOString();
+  const booked = await ctx.db
+    .prepare("SELECT COUNT(*) AS n FROM sessions WHERE group_id = ? AND starts_at >= ? AND starts_at < ? AND booking_status = 'booked' AND status <> 'canceled'")
+    .bind(group.id, from, to)
+    .first<{ n: number }>();
+  const paidAt = new Date(zonedTimeToUtc(today.year, today.month, 1, 18, 30, tz)).toISOString();
+  await ctx.db.batch([
+    ctx.db.prepare('UPDATE groups SET settings_json = ? WHERE id = ?').bind(JSON.stringify(obj), group.id),
+    ctx.db.prepare("DELETE FROM task_log WHERE group_id = ? AND session_id IS NULL AND kind = 'mark' AND (task = ? OR task LIKE ?)").bind(group.id, VENUE_ALERT.task, `${PAID_PREFIX}%`),
+    ctx.db.prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, at) VALUES (?, ?, NULL, ?, 'mark', ?)").bind(newId(), group.id, VENUE_ALERT.task, onAt),
+    ctx.db
+      .prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) VALUES (?, ?, NULL, ?, 'mark', ?, ?)")
+      .bind(newId(), group.id, paidTask('membership', prevMonth), JSON.stringify({ cents: 3000, date: dayKey(prev.year, prev.month, 26) }), paidAt),
+    // An older row, as on live (no "to"): it billed through its own day.
+    ...(stage === 'zip116_mark_paid'
+      ? []
+      : [
+          ctx.db
+            .prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) VALUES (?, ?, NULL, ?, 'mark', ?, ?)")
+            .bind(newId(), group.id, paidTask('court', prevMonth), JSON.stringify({ cents: (Number(booked?.n) || 0) * 4800, date: prevLast }), paidAt),
+        ]),
+  ]);
+  await zip116Games(ctx, group);
+  if (stage === 'zip116_canceled') {
+    // Canceled the week before the night, before anyone paid: no ticket, no money.
+    const id = newId();
+    const made = new Date(Date.parse(`${date}T17:00:00.000Z`) - 20 * 86_400_000).toISOString();
+    const canceledAt = new Date(Date.parse(`${date}T17:00:00.000Z`) - 7 * 86_400_000).toISOString();
+    await ctx.db
+      .prepare(
+        `INSERT INTO tournaments (id, group_id, name, size, courts, minutes, start_minutes, ticket_cents, champion_credit_cents, offered_dates, final_date,
+           status, visibility, created_at, updated_at, date_picked_at, shown_at, format, second_credit_cents, canceled_at)
+         VALUES (?, ?, 'The Cold Open', 10, 2, 150, 1170, 1800, 1400, ?, ?, 'canceled', 'all', ?, ?, ?, ?, 'doubles', 0, ?)`,
+      )
+      .bind(id, group.id, JSON.stringify([date]), date, made, canceledAt, made, made, canceledAt)
+      .run();
+    return { ok: true, id, stage, date };
+  }
+  const { id, endedAt, idOf } = await endedColdOpen(ctx, group, date);
+  const organizer = await organizerIdOf(ctx.db, group);
+  const champions = ZIP95_TEAMS[1].players.map(([name]) => idOf.get(name)).filter((x): x is string => !!x && x !== organizer);
+  const writes = [
+    // The tickets: $18 each, paid in cash (9), the organizer's seat $0.
+    ...ZIP95_TEAMS.flatMap((t) => t.players.map(([name]) => idOf.get(name)))
+      .filter((pid): pid is string => !!pid)
+      .map((pid) =>
+        ctx.db
+          .prepare("INSERT INTO tournament_tickets (id, tournament_id, player_id, place, place_at, price_cents, credit_cents, paid_cents, claim_cents, paid_at, created_at, updated_at) VALUES (?, ?, ?, 'spot', ?, ?, 0, ?, 0, ?, ?, ?)")
+          .bind(newId(), id, pid, endedAt, pid === organizer ? 0 : 1800, pid === organizer ? 0 : 1800, pid === organizer ? null : endedAt, endedAt, endedAt),
+      ),
+    // The champion credit End gives (the organizer, on the winning team, gets none).
+    ...champions.map((pid) =>
+      ctx.db
+        .prepare("INSERT INTO credit_ledger (id, group_id, player_id, kind, amount_cents, five_cents, session_id, created_at, reason) VALUES (?, ?, ?, 'kept', 1400, 0, NULL, ?, ?)")
+        .bind(newId(), group.id, pid, endedAt, `tour:${id}:champion`),
+    ),
+    ...(champions.length ? [ctx.db.prepare('UPDATE tournament_results SET credit_cents = 1400 WHERE tournament_id = ? AND player_id IN (' + champions.map(() => '?').join(', ') + ')').bind(id, ...champions)] : []),
+    // The Level check card (Zip 95) is another zip's: answered, so Home stays calm.
+    ...[...idOf.values()].map((pid) =>
+      ctx.db.prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) VALUES (?, ?, NULL, ?, 'mark', ?, ?)").bind(newId(), group.id, levelCheckTask(id, pid), LEVEL_CHECK_NO, endedAt),
+    ),
+  ];
+  await ctx.db.batch(writes);
+  return { ok: true, id, stage, date };
+}
+
+/**
+ * Zip 116: this month's regular games: the site's own games next Tuesday and Thursday, on the organizer's list (the calm preview hides empty
+ * games), Booked, Parker, Rowan, Sage and Quinn in (nobody paid yet). A second tap finds them in already.
+ */
+async function zip116Games(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmin>>) {
+  const tz = group.timezone;
+  const tue = tuesdayOfWeek(ctx.nowMs, tz, 1);
+  const admin = await import('./admin');
+  const { results: players } = await ctx.db.prepare("SELECT id FROM players WHERE group_id = ? AND display_name IN ('Parker', 'Rowan', 'Sage', 'Quinn')").bind(group.id).all<{ id: string }>();
+  for (const day of [tue, addDays(tue, 2)]) {
+    const p = dayParts(day);
+    const next = dayParts(addDays(day, 1));
+    const game = await ctx.db
+      .prepare("SELECT id FROM sessions WHERE group_id = ? AND starts_at >= ? AND starts_at < ? AND status <> 'canceled' ORDER BY starts_at LIMIT 1")
+      .bind(group.id, new Date(zonedTimeToUtc(p.year, p.month, p.day, 0, 0, tz)).toISOString(), new Date(zonedTimeToUtc(next.year, next.month, next.day, 0, 0, tz)).toISOString())
+      .first<{ id: string }>();
+    if (!game) continue;
+    await ctx.db.prepare("DELETE FROM task_log WHERE group_id = ? AND session_id = ? AND task = 'admin_hidden_game'").bind(group.id, game.id).run();
+    const on = { ...ctx, params: { id: game.id } } as Ctx;
+    try {
+      await admin.setCourtStatus(on, { status: 'booked' });
+    } catch {
+      /* already booked */
+    }
+    for (const pl of players) {
+      try {
+        await admin.editRoster(on, { playerId: pl.id, action: 'confirm' });
+      } catch {
+        /* already in */
+      }
+    }
+  }
+}
+
+/**
+ * Zip 95's ended night, written row by row on `date` (Eastern): The Cold Open, Locked doubles, the 5 teams of ZIP95_TEAMS, 2 courts, 7:30 to
+ * 10 PM, $18, ended at 10:05 PM; no ticket, credit or money row (Zip 116's stages add those). Zip 116 moved it out of zip95Stage unchanged.
+ */
+async function endedColdOpen(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmin>>, date: string): Promise<{ id: string; endedAt: string; idOf: Map<string, string> }> {
   const { results: players } = await ctx.db.prepare('SELECT id, display_name FROM players WHERE group_id = ? AND is_active = 1').bind(group.id).all<{ id: string; display_name: string }>();
   const idOf = new Map(players.map((p) => [p.display_name, p.id]));
-  const tz = group.timezone;
-  // Last night (the sign-up stage: five nights back), ended at 10:05 PM Eastern (03:05 UTC the next day; near enough in summer time too).
-  const back = signup ? 5 : 1;
-  const date = todayKeyMinus(ctx.nowMs, tz, back);
-  const endedAt = `${todayKeyMinus(ctx.nowMs, tz, back - 1)}T03:05:00.000Z`;
-  const startAt = `${todayKeyMinus(ctx.nowMs, tz, back - 1)}T00:30:00.000Z`;
+  // Ended at 10:05 PM Eastern (03:05 UTC the next day; near enough in summer time too).
+  const next = addDays(date, 1);
+  const endedAt = `${next}T03:05:00.000Z`;
+  const startAt = `${next}T00:30:00.000Z`;
   const id = newId();
   const minute = (m: number) => new Date(Date.parse(startAt) + m * 60_000).toISOString();
   const statements = [
@@ -2090,21 +2252,7 @@ async function zip95Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmi
     );
   }
   await ctx.db.batch(statements);
-  if (signup) {
-    // Alex's answers on the card, saved the way the card saves them: Vic Yes at 3.2, Wren No.
-    await ctx.db.batch(
-      [
-        ['Vic', '320'],
-        ['Wren', LEVEL_CHECK_NO],
-      ].map(([name, detail]) =>
-        ctx.db
-          .prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) VALUES (?, ?, NULL, ?, 'mark', ?, ?)")
-          .bind(newId(), group.id, levelCheckTask(id, idOf.get(name) ?? ''), detail, new Date(Date.parse(endedAt) + 12 * 3_600_000).toISOString()),
-      ),
-    );
-    return { ...made, ok: true, stage };
-  }
-  return { ok: true, id, stage };
+  return { id, endedAt, idOf };
 }
 
 /** Zip 79: the five finished tournaments of the skills history, oldest first (days back) and each player's level (hundredths; null: missed it). */

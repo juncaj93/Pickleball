@@ -26,6 +26,7 @@ import {
   type VenueDays,
   type VenueGame,
 } from '../shared/venueAlert';
+import { venueMonthPaid } from '../shared/venueMonthPaid';
 
 // Zip 43: VENUE_ALERT (shared/venueAlert.ts). On for a request when:
 //  - its wrangler.toml var is not "off" (the kill switch, needs a deploy), and
@@ -90,7 +91,7 @@ async function onSince(ctx: Ctx, groupId: string, rowOn: boolean): Promise<numbe
 }
 
 /** Which "court:2026-11" style charges are already marked paid. */
-async function paidRows(db: D1Database, groupId: string): Promise<{ keys: Set<string>; courtThrough: string | null; courtDates: string[] }> {
+async function paidRows(db: D1Database, groupId: string): Promise<{ keys: Set<string>; courtThrough: string | null; courtDates: string[]; courtTo: Map<string, string>; courtFrom: Map<string, string> }> {
   const q = venueAlertReads(groupId, false)[0];
   const { results } = await db
     .prepare(q.sql)
@@ -98,20 +99,28 @@ async function paidRows(db: D1Database, groupId: string): Promise<{ keys: Set<st
     .all<{ task: string; detail: string | null }>();
   let courtThrough: string | null = null;
   const courtDates: string[] = [];
+  // Zip 116: how far each paid court charge billed (rows written since Zip 116 keep it; older rows billed through their own day).
+  const courtTo = new Map<string, string>();
+  const courtFrom = new Map<string, string>();
+  const DAY = /^\d{4}-\d{2}-\d{2}$/;
   for (const r of results) {
     if (!r.task.slice(PAID_PREFIX.length).startsWith('court:')) continue;
     try {
-      const date = (JSON.parse(r.detail ?? '{}') as { date?: unknown }).date;
-      if (typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      const { date, from, to } = JSON.parse(r.detail ?? '{}') as { date?: unknown; from?: unknown; to?: unknown };
+      if (typeof date === 'string' && DAY.test(date)) {
         courtDates.push(date);
         if (!courtThrough || date > courtThrough) courtThrough = date;
+        if (typeof to === 'string' && DAY.test(to) && to <= date) {
+          courtTo.set(date, to);
+          if (typeof from === 'string' && DAY.test(from)) courtFrom.set(date, from);
+        }
       }
       // (A row without a readable date counts its month's current court day: shared/venueAlert.ts paidCourtDates.)
     } catch {
       /* a row without a readable date: ignored */
     }
   }
-  return { keys: new Set(results.map((r) => r.task.slice(PAID_PREFIX.length))), courtThrough, courtDates };
+  return { keys: new Set(results.map((r) => r.task.slice(PAID_PREFIX.length))), courtThrough, courtDates, courtTo, courtFrom };
 }
 async function paidKeys(db: D1Database, groupId: string): Promise<Set<string>> {
   return (await paidRows(db, groupId)).keys;
@@ -126,7 +135,7 @@ export async function venueAlertsNow(ctx: Ctx, group: GroupRow, rowOn: boolean):
   // force before each move are kept (venueDays.history), so a charge day that came under the old days stays until Mark paid (shared/venueAlert.ts).
   const onAtMs = await onSince(ctx, group.id, rowOn);
   const paid = await paidRows(ctx.db, group.id);
-  const base = { days, membershipCents: settings.monthlyMembershipCents, nowMs: ctx.nowMs, tz, onAtMs, daysFrom: venueDaysChangedAt(group.settings_json), history: venueDaysHistoryOf(group.settings_json), paid: paid.keys, courtPaidThrough: paid.courtThrough, courtPaidDates: paid.courtDates, venueName: group.venue_name };
+  const base = { days, membershipCents: settings.monthlyMembershipCents, nowMs: ctx.nowMs, tz, onAtMs, daysFrom: venueDaysChangedAt(group.settings_json), history: venueDaysHistoryOf(group.settings_json), paid: paid.keys, courtPaidThrough: paid.courtThrough, courtPaidDates: paid.courtDates, courtPaidTo: paid.courtTo, courtPaidFrom: paid.courtFrom, venueName: group.venue_name };
   const plan = venuePlan(base);
   if (plan.length === 0) return { alerts: [], days };
   // Membership only: no games to load.
@@ -157,6 +166,24 @@ export async function venueAlertsNow(ctx: Ctx, group: GroupRow, rowOn: boolean):
   }
   const alerts = dueAlerts({ ...base, games });
   return { alerts, days };
+}
+
+/**
+ * Zip 116: is this month's venue line paid (Money > Totals says "Paid to the venue")? `gameDays`: the Eastern dates of the month's games and
+ * tournament nights the totals count; `membershipOwed`: the month's totals have the membership. Two reads, both the dashboard's own
+ * (venueAlertReads), which Money sends in its one prefetch trip. Read only.
+ */
+export async function venueMonthPaidNow(ctx: Ctx, group: GroupRow, rowOn: boolean, month: string, gameDays: readonly string[], membershipOwed: boolean): Promise<boolean> {
+  if (gameDays.length === 0 && !membershipOwed) return false;
+  const onAtMs = await onSince(ctx, group.id, rowOn);
+  const paid = await paidRows(ctx.db, group.id);
+  if (paid.keys.size === 0) return false;
+  return venueMonthPaid(
+    { days: venueDaysOf(group.settings_json), membershipCents: settingsOf(group).monthlyMembershipCents, tz: group.timezone, onAtMs, daysFrom: venueDaysChangedAt(group.settings_json), history: venueDaysHistoryOf(group.settings_json), paid: paid.keys, courtPaidThrough: paid.courtThrough, courtPaidDates: paid.courtDates, courtPaidTo: paid.courtTo, courtPaidFrom: paid.courtFrom },
+    month,
+    gameDays,
+    membershipOwed,
+  );
 }
 
 type TourNight = { id: string; name: string; final_date: string; courts: number; minutes: number; start_minutes: number };
@@ -191,7 +218,8 @@ export async function markVenuePaid(ctx: Ctx, group: GroupRow, body: Record<stri
          SELECT ?1, ?2, NULL, ?3, 'mark', ?4, ?5
          WHERE NOT EXISTS (SELECT 1 FROM task_log WHERE group_id = ?2 AND session_id IS NULL AND task = ?3 AND kind = 'mark')`,
       )
-      .bind(newId(), group.id, paidTask(kind, month), JSON.stringify({ cents: card.cents, date: card.date }), ctx.nowIso);
+      // Zip 116: a court card also keeps its game days (from, to), so the next period starts right after the last day it billed.
+      .bind(newId(), group.id, paidTask(kind, month), JSON.stringify({ cents: card.cents, date: card.date, ...(card.period ? { from: card.period.from, to: card.period.to } : {}) }), ctx.nowIso);
   });
   const out = await ctx.db.batch(rows);
   // Only the tap that wrote the first row logs; a double tap or a second phone finds it already there and writes nothing.

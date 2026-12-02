@@ -28,8 +28,8 @@ describe('cost per court: the one new number', () => {
   it("the mock's numbers: So far $42 over 2 games is $21, Projected $72 over 7 games is $10", () => {
     const so = soFarCard(MOCK);
     const pj = projectedCard(MOCK);
-    expect(so).toEqual({ membershipCents: 3000, courtCents: 9600, games: 2, owedCents: 12600, playersCents: 8400, handCreditCents: 0, tournaments: [], regularNetCents: 4200, netCents: 4200 });
-    expect(pj).toEqual({ membershipCents: 3000, courtCents: 33600, games: 7, owedCents: 36600, playersCents: 29400, handCreditCents: 0, tournaments: [], regularNetCents: 7200, netCents: 7200 });
+    expect(so).toEqual({ membershipCents: 3000, courtCents: 9600, games: 2, owedCents: 12600, playersCents: 8400, handCreditCents: 0, tournaments: [], regularNetCents: 4200, netCents: 4200, venueCents: 12600, venuePaid: false });
+    expect(pj).toEqual({ membershipCents: 3000, courtCents: 33600, games: 7, owedCents: 36600, playersCents: 29400, handCreditCents: 0, tournaments: [], regularNetCents: 7200, netCents: 7200, venueCents: 36600, venuePaid: false });
     expect(perCourtDollars(so.netCents, so.games)).toBe(21);
     expect(perCourtDollars(pj.netCents, pj.games)).toBe(10);
   });
