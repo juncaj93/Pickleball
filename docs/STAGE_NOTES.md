@@ -9594,10 +9594,10 @@ https://claude-new-session-hw2aof.pickleball-club-9h0.pages.dev (fake database).
   "Owed to venue"; the venue line never said whether it was paid.
 
 ### The change
-- shared/venueAlert.ts billsThrough: a court charge on a day of the month bills the games BEFORE it (the 1st bills the month before); a charge
-  from the Last day setting bills its own month as before. Mark paid now keeps the card's days ({from, to}) on its row; older rows bill through
-  their own day. A card left unpaid while a later card was paid before this change keeps its own day (review fix). Live after deploy: no Dec 1
-  card; Jan 1: December's games + The Cold Open ($120) on one card.
+- shared/venueAlert.ts billsThrough: a court charge on the 1st bills the whole month before it (Round 2, Alex Dec 2: the 1st ONLY; every other
+  charge day, 2 to 28 and Last day, bills exactly as on main, its own day included). Mark paid now keeps the card's days ({from, to}) on its
+  row; older rows bill through their own day. A card never bills days a Zip 116 row says it billed; an unpaid card on the 1st keeps its own day
+  when a later card was paid before this change. Live after deploy: no Dec 1 card; Jan 1: December's games + The Cold Open ($120) on one card.
 - Money > Totals (src/pages/admin/TotalsRefresh.tsx, shared/totalsRefresh.ts): "The Cold Open 2 courts · 2.5 hrs $120" above the venue line
   (which includes it), "The Cold Open tickets 9 x $18 −$162" under Players paid, "The Cold Open prizes credit $14"; the total is the same
   number as before. "Paid to the venue" (green) when every charge of the month is marked paid (shared/venueMonthPaid.ts), else "Owed to venue".
@@ -9629,3 +9629,15 @@ stages). Integrity checks on the preview after each stage (and a real Mark paid)
 ### Shared with other channels
 - 🎾113 (going live): shared/api.ts (different part), tests/zip51-edgecases.test.ts (different tests), and once merged both touch
   src/pages/admin/TournamentTest.tsx and server/tournamentTest.ts (THIS_ZIP and the stage lists). 🎾114, 🎾115: no shared file.
+
+### Round 2 (Wed Dec 2, Alex): the new rule for a charge on the 1st only
+- billsThrough: the 1st bills through the last day of the month before; every other day through itself (main). The round 1 rule for days 2 to
+  28 and the Last day tracking are gone. main's own venue tests (tests/venue-alert-dates, dst-2027, zip51-edgecases) run unchanged except the
+  one line about a charge on the 1st (Oct 2 to Nov 1 -> Oct 1 to 31).
+- New guard (found by the round 2 simulation): a card never bills days a card marked paid since Zip 116 says it billed. Without it, Last day ->
+  the 1st -> the 28th within two months could bill April twice (the empty Apr 1 card is never paid, then April gets the 28th too).
+- tests/zip116.test.ts: day 1 (Jan 1 bills Dec 1 to 31, $144; Feb 1 takes the Jan 1 game, $48), day 15 as on main (Oct 16 to Nov 15 own day
+  included, $144), the 28th and Last day as on main, a move from the 15th to the 1st ($96, then $48), a simulation over six moves with games on
+  every 1st (each game on exactly one card), the real server with courts on the 1st (no card after Dec 1; Jan 1 = games + $120; Paid to the
+  venue) and on the 12th (main's card "The Cold Open (2 courts) = $120" on Nov 12, as before).
+

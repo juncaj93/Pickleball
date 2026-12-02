@@ -19,9 +19,8 @@ export function venueMonthPaid(input: Omit<VenueInput, 'games' | 'nowMs'>, month
   const prev = prevMonthOf(y, m);
   // The month's games are billed by a charge in this month or the next one; the two months before bound the first period.
   const months = [prevMonthOf(prev.year, prev.month), prev, { year: y, month: m }, nextMonthOf(y, m)];
-  const lastDays = new Set<string>();
-  const all = [...new Set([...[...chargeDays(full, months, 'court', lastDays).values()].flat(), ...paidDates])].sort();
-  const tl: Timeline = { paidDates, lastDays };
+  const all = [...new Set([...[...chargeDays(full, months, 'court').values()].flat(), ...paidDates])].sort();
+  const tl: Timeline = { paidDates };
   // A row written since Zip 116 says which days it billed; an older row's start is worked out from the timeline.
   const ranges = [...paidDates].map((date) => {
     const before = all.filter((d) => d < date);

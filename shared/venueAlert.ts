@@ -143,21 +143,18 @@ export function chargeDatesOf(days: VenueDays, year: number, month: number): { m
 
 /**
  * Zip 116 (Alex: "The Cold Open was Tue Dec 1, so it is charged on Jan 1 together with all of December's games"): the last game day a court
- * charge on `date` bills. A charge on a day of the month bills the games BEFORE it (the 1st bills the month before); a charge on the month's last
- * day bills that day too (the month's own games, as the "Last day" setting always did). Before Zip 116 every charge day billed itself too, so a
- * charge on the 1st took that day's games (Dec 1: The Cold Open alone) and the rest of the month went to the next one.
+ * charge on `date` bills. A charge on the 1st bills the whole month BEFORE it (through the last day of that month). Every other charge day (2 to
+ * 28, Last day) bills through its own day, exactly as before Zip 116 (Alex, Dec 2: only the 1st is confirmed). Before Zip 116 the 1st billed
+ * itself too, so the Dec 1 card took only Dec 1's games (The Cold Open alone) and the rest of December went to the next one.
  */
-export function billsThrough(date: string, lastDay?: boolean): string {
-  const { year, month, day } = parseYmd(date);
-  // `lastDay`: the charge comes from the Last day setting (the 28th in a non-leap February is not one). Left out: read from the date.
-  return (lastDay ?? day === daysInMonth(year, month)) ? date : addDays(date, -1);
+export function billsThrough(date: string): string {
+  return parseYmd(date).day === 1 ? addDays(date, -1) : date;
 }
 
 /** The billing period a court charge pays for: the day after last month's charge billed through, through this charge's own last day (billsThrough). */
 export function courtPeriod(days: VenueDays, year: number, month: number): { from: string; to: string } {
   const prev = prevMonthOf(year, month);
-  const last = days.courtDay === COURT_LAST_DAY;
-  return { from: addDays(billsThrough(ymd(prev.year, prev.month, dayIn(days.courtDay, prev.year, prev.month)), last), 1), to: billsThrough(ymd(year, month, dayIn(days.courtDay, year, month)), last) };
+  return { from: addDays(billsThrough(ymd(prev.year, prev.month, dayIn(days.courtDay, prev.year, prev.month))), 1), to: billsThrough(ymd(year, month, dayIn(days.courtDay, year, month))) };
 }
 
 /** The Eastern calendar date of an instant. */
@@ -300,8 +297,6 @@ export interface PlannedCharge {
 /** Zip 116: what coveredThrough needs to know about the timeline. */
 export interface Timeline {
   paidDates: ReadonlySet<string>;
-  /** Charge dates that come from the Last day setting (they bill their own day). */
-  lastDays: ReadonlySet<string>;
 }
 /**
  * Zip 116: the last game day a court charge on `date` covers: a paid one as its row says (rows from before Zip 116: its own day); an unpaid one
@@ -311,7 +306,7 @@ export interface Timeline {
 export function coveredThrough(input: Pick<VenueInput, 'courtPaidTo'>, tl: Timeline, date: string): string {
   if (tl.paidDates.has(date)) return input.courtPaidTo?.get(date) ?? date;
   for (const d of tl.paidDates) if (d > date && !input.courtPaidTo?.has(d)) return date;
-  return billsThrough(date, tl.lastDays.has(date));
+  return billsThrough(date);
 }
 
 /**
@@ -319,7 +314,7 @@ export function coveredThrough(input: Pick<VenueInput, 'courtPaidTo'>, tl: Timel
  * give a month two court days, the old one and the new one), plus every court charge already marked paid; a month left with none (its day moved
  * past it) gets the current days' day, so no month is ever skipped.
  */
-export function chargeDays(input: VenueInput, months: { year: number; month: number }[], kind: ChargeKind, lastDays?: Set<string>): Map<string, string[]> {
+export function chargeDays(input: VenueInput, months: { year: number; month: number }[], kind: ChargeKind): Map<string, string[]> {
   const { tz } = input;
   const current: VenueDaysSpan = { ...input.days, from: input.daysFrom && input.daysFrom > 0 ? input.daysFrom : (input.history?.length ? input.history[input.history.length - 1].until : 0), until: Infinity };
   // Before the earliest kept days (a move saved before Zip 51 kept no old days) nothing is known: no day counts there, and a month left with
@@ -334,16 +329,10 @@ export function chargeDays(input: VenueInput, months: { year: number; month: num
     // picked while turning it on are a correction, not a move).
     for (const sp of spans) {
       const d = dayOf(sp, year, month);
-      if (spanAt(spans, Math.max(startOfDayMs(d, tz), input.onAtMs)) === sp) {
-        got.add(d);
-        if (sp.courtDay === COURT_LAST_DAY) lastDays?.add(d);
-      }
+      if (spanAt(spans, Math.max(startOfDayMs(d, tz), input.onAtMs)) === sp) got.add(d);
     }
     if (kind === 'court') for (const d of paidCourtDates(input)) if (d.startsWith(`${key}-`)) got.add(d);
-    if (got.size === 0) {
-      got.add(dayOf(input.days, year, month));
-      if (input.days.courtDay === COURT_LAST_DAY) lastDays?.add(dayOf(input.days, year, month));
-    }
+    if (got.size === 0) got.add(dayOf(input.days, year, month));
     out.set(key, [...got].sort());
   }
   return out;
@@ -390,9 +379,8 @@ export function venuePlan(input: Omit<VenueInput, 'games'>): PlannedCharge[] {
   const out: PlannedCharge[] = [];
 
   const paidDates = new Set(paidCourtDates(full));
-  const lastDays = new Set<string>();
-  const court = chargeDays(full, months, 'court', lastDays);
-  const tl: Timeline = { paidDates, lastDays };
+  const court = chargeDays(full, months, 'court');
+  const tl: Timeline = { paidDates };
   const allCourt = [...new Set([...[...court.values()].flat(), ...paidDates])].sort();
   for (const [month, dates] of court) {
     let monthKeyFree = !input.paid.has(`court:${month}`);
@@ -405,8 +393,17 @@ export function venuePlan(input: Omit<VenueInput, 'games'>): PlannedCharge[] {
       const [y, m] = month.split('-').map(Number);
       // Zip 116: the period starts the day after the charge before it covered (a charge on the 1st covered the month before it, so the period
       // starts on that 1st), and ends on the last game day this charge bills.
-      const from = before.length ? addDays(coveredThrough(input, tl, before[before.length - 1]), 1) : courtPeriod(input.days, y, m).from;
-      out.push({ kind: 'court', date, month, key, from, to: coveredThrough(input, tl, date) });
+      let from = before.length ? addDays(coveredThrough(input, tl, before[before.length - 1]), 1) : courtPeriod(input.days, y, m).from;
+      let to = coveredThrough(input, tl, date);
+      // Zip 116: never the days a card marked paid since Zip 116 says it billed (its row keeps them). A card on the 1st with nothing to bill is
+      // never marked paid, so a later move of the day can give its month another charge day; this keeps that one off days already billed.
+      for (const [d, paidTo] of input.courtPaidTo ?? []) {
+        const paidFrom = input.courtPaidFrom?.get(d);
+        if (!paidFrom || paidTo < from || paidFrom > to) continue;
+        if (paidFrom <= from) from = addDays(paidTo, 1);
+        else to = addDays(paidFrom, -1);
+      }
+      out.push({ kind: 'court', date, month, key, from, to });
     }
   }
   // (A membership set to $0 charges nothing, so there is nothing to check: no card.)

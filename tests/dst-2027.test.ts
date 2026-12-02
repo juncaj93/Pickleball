@@ -324,25 +324,23 @@ for (const season of [SPRING, FALL]) {
       expect(iso(startOfDayMs(next, TZ))).toBe(spring ? '2027-03-15T04:00:00.000Z' : '2027-11-08T05:00:00.000Z');
       const days = { membershipDay: d, courtDay: d };
       const period = courtPeriod(days, y, m);
-      // Zip 116: a charge on a day of the month bills the days before it.
-      const prev = spring ? { from: '2027-02-14', to: '2027-03-13' } : { from: '2027-10-07', to: '2027-11-06' };
+      const prev = spring ? { from: '2027-02-15', to: '2027-03-14' } : { from: '2027-10-08', to: '2027-11-07' };
       expect(period).toEqual(prev);
       const g = (startsAt: string): VenueGame => ({ startsAt, booked: true, canceled: false, costCents: 4800 });
       const games = spring
         ? [
-            g('2027-02-14T04:30:00.000Z'), // Sat Feb 13, 11:30 PM EST: last month's period (UTC says Feb 14)
-            g('2027-02-15T01:00:00.000Z'), // Sun Feb 14, 8:00 PM EST: in
-            g('2027-03-13T01:00:00.000Z'), // Fri Mar 12, 8:00 PM EST: in
-            g('2027-03-14T04:30:00.000Z'), // Sat Mar 13, 11:30 PM EST: in (UTC says Mar 14)
-            g('2027-03-14T14:00:00.000Z'), // Sun Mar 14, 10:00 AM EDT, the charge day: next period
-            g('2027-03-15T00:00:00.000Z'), // Sun Mar 14, 8:00 PM EDT: next period
+            g('2027-02-15T01:00:00.000Z'), // Sun Feb 14, 8:00 PM EST: last month's period (UTC says Feb 15)
+            g('2027-02-16T01:00:00.000Z'), // Mon Feb 15, 8:00 PM EST: in
+            g('2027-03-14T14:00:00.000Z'), // Sun Mar 14, 10:00 AM EDT: in
+            g('2027-03-15T00:00:00.000Z'), // Sun Mar 14, 8:00 PM EDT: in (UTC says Mar 15)
+            g('2027-03-15T23:00:00.000Z'), // Mon Mar 15, 7:00 PM EDT: next period
           ]
         : [
-            g('2027-10-07T03:30:00.000Z'), // Wed Oct 6, 11:30 PM EDT: last month's period (UTC says Oct 7)
-            g('2027-10-08T00:00:00.000Z'), // Thu Oct 7, 8:00 PM EDT: in
-            g('2027-11-06T23:00:00.000Z'), // Sat Nov 6, 7:00 PM EDT: in
-            g('2027-11-07T03:30:00.000Z'), // Sat Nov 6, 11:30 PM EDT: in (UTC says Nov 7)
-            g('2027-11-07T06:30:00.000Z'), // Sun Nov 7, 1:30 AM EST (the second 1:30), the charge day: next period
+            g('2027-10-08T00:00:00.000Z'), // Thu Oct 7, 8:00 PM EDT: last month's period (UTC says Oct 8)
+            g('2027-10-09T00:00:00.000Z'), // Fri Oct 8, 8:00 PM EDT: in
+            g('2027-11-07T06:30:00.000Z'), // Sun Nov 7, 1:30 AM EST (the second 1:30): in
+            g('2027-11-08T01:00:00.000Z'), // Sun Nov 7, 8:00 PM EST: in (UTC says Nov 8)
+            g('2027-11-09T01:00:00.000Z'), // Mon Nov 8, 8:00 PM EST: next period
           ];
       expect(periodGames(games, period, TZ).length).toBe(3);
       const input = { days, membershipCents: 3000, games, tz: TZ, onAtMs: at(spring ? '2027-02-01T05:00:00Z' : '2027-10-01T04:00:00Z'), paid: new Set<string>() };
