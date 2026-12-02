@@ -252,7 +252,73 @@
 .tm-steps.tm-steps-3 {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-/* The card's "Waiting on Parker" in the lime button's place (PLAYER 4). */
-.tc-state.pp-wait {
+/* The card's "Waiting on Parker" in the lime button's place, then Who's in and Change, two gray buttons alike (PLAYER 4; Alex after testing):
+   ONE row at every width and text size, so the card is exactly as tall as every other ticket card. The row never wraps; when it is tight the
+   words take what is left and only the name ends in "…" ("Waiting on" and both buttons stay whole). */
+.tc[data-tc^='partner-asked'] .tc-bar-row {
+  flex-wrap: nowrap;
+}
+/* Before tickets open: as tall as the signed-up card's buttons (44 px), so the card is exactly its height; with tickets open, Locked in's 48. */
+.tc[data-tc='partner-asked'] .tc-bar-row .tc-state.pp-wait {
+  min-height: 44px;
+}
+.tc-bar-row .tc-state.pp-wait {
+  flex: 1 1 0;
+  min-width: 0;
+  /* safe: when it is tight the words start at the left edge, never past it. */
+  justify-content: safe center;
+  overflow: hidden;
   color: var(--tour-ink);
 }
+.pp-wait-lead {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.pp-wait-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tc[data-tc^='partner-asked'] .tc-bar-row .tc-gray {
+  flex: 0 0 auto;
+}
+/* The hidden copy of the full words (src/tournament/TournamentHome.tsx WaitWords measures it against the room the row leaves). */
+.tc-bar-row .tc-state.pp-wait {
+  position: relative;
+}
+.pp-wait-probe {
+  position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* Narrow phones: the words a little smaller and the row a little tighter, so "Waiting on Parker" fits at the usual text size on 375 and 320 px
+   phones (bigger text shortens it to the name). */
+@media (max-width: 419px) {
+  .tc[data-tc^='partner-asked'] .tc-bar-row {
+    gap: 8px;
+  }
+  .tc-bar-row .tc-state.pp-wait {
+    font-size: 0.95rem;
+  }
+  .tc[data-tc^='partner-asked'] .tc-bar-row .tc-gray {
+    padding: 0 10px;
+  }
+}
+@media (max-width: 359px) {
+  .tc[data-tc^='partner-asked'] .tc-bar-row {
+    gap: 6px;
+  }
+  .tc-bar-row .tc-state.pp-wait {
+    padding: 0 1px;
+    font-size: 0.84rem;
+  }
+  .tc[data-tc^='partner-asked'] .tc-bar-row .tc-gray {
+    padding: 0 8px;
+    font-size: 0.84rem;
+  }
+}
+

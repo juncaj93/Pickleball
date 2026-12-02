@@ -8,7 +8,7 @@
 // This file is its own download (src/TournamentSlot.tsx loads it): a phone fetches it only when the server sends a tournament for it, so with
 // the switch off (or a tournament on Only me) a player's download is exactly main's.
 import { theName } from '../../shared/credit';
-import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FormatVote, PlayerTicketsView, PlayerTournamentView } from '../../shared/tournament';
 import { DEFAULT_FORMAT_VOTE, dayShort, formatLine, formatName, monthsBetween, monthSpan, shortClock, startLabel, stubParts } from '../../shared/tournament';
 import { payByLabel, payCountdown, placeWord } from '../../shared/tournamentTickets';
@@ -74,6 +74,9 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
   const t = look ? { ...real, day: look } : real;
   const toast = useToast();
   const [sheet, setSheet] = useState<null | 'signup' | 'edit' | 'who' | 'overlay' | 'find' | 'change' | 'name'>(null);
+  // Zip 115 (Alex, after testing): a sheet that opens another (Change > Edit my dates, Who's in > the pencil) closes itself first, and that close
+  // must not close the one it just opened: each sheet clears only itself.
+  const closeSheet = (which: NonNullable<typeof sheet>) => () => setSheet((cur) => (cur === which ? null : cur));
   // Zip 115: Pick your partner. Agree on an ask before signing up opens Sign up with that partner picked (step 2 shows it).
   const [presetPartner, setPresetPartner] = useState<string | null>(null);
   const roster: Roster = pay.roster ?? [];
@@ -337,7 +340,7 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
         roster={roster}
         meId={pay.meId ?? null}
         preset={presetPartner}
-        onClose={() => setSheet(null)}
+        onClose={closeSheet('signup')}
         onSubmit={async (level, dates, vote, partnerId) => {
           const save = () => api('POST', '/api/tournament/signup', { tournamentId: t.id, level, dates, ...(vote ? { formatVote: vote } : {}), ...(partnerId ? { partnerId } : {}) });
           // Reduced motion: no punch, straight to "You're on the list" (the toast and the card).
@@ -362,7 +365,7 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
           t={t}
           open={sheet === 'edit'}
           busy={busy}
-          onClose={() => setSheet(null)}
+          onClose={closeSheet('edit')}
           onBackOut={() => {
             setSheet(null);
             setAskOut(true);
@@ -374,7 +377,7 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
           }}
         />
       )}
-      <WhoSheet t={t} open={sheet === 'who'} onClose={() => setSheet(null)} onName={pp?.canName && pp.state === 'pair' ? () => setSheet('name') : undefined} />
+      <WhoSheet t={t} open={sheet === 'who'} onClose={closeSheet('who')} onName={pp?.canName && pp.state === 'pair' ? () => setSheet('name') : undefined} />
       {pp && signed && (
         <>
           {/* Zip 115 (PLAYER 7): Find a partner, the open players only. Change: anyone not in a pair, while waiting on someone. */}
@@ -384,7 +387,7 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
             mode="find"
             people={pp.open.filter((x) => !x.me && !x.asking).map((x) => ({ id: x.id, name: x.name }))}
             busy={busy}
-            onClose={() => setSheet(null)}
+            onClose={closeSheet('find')}
             onSend={(id, name) => void sendAsk(id, name)}
           />
           <FindPartnerSheet
@@ -394,7 +397,7 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
             people={pickable(roster, pp, pay.meId ?? null)}
             current={pp.state === 'asked' ? (pp.partner?.id ?? null) : null}
             busy={busy}
-            onClose={() => setSheet(null)}
+            onClose={closeSheet('change')}
             onSend={(id, name) => void sendAsk(id, name)}
             onOpenList={async () => {
               const ok = await partnerTap({ action: 'open' }, 'You’re on the open list');
@@ -428,7 +431,7 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
               names={`${firstName(pay.meName ?? 'You')} + ${firstName(partnerShown)}`}
               current={pp.teamName ?? null}
               busy={busy}
-              onClose={() => setSheet(null)}
+              onClose={closeSheet('name')}
               onSave={async (name) => {
                 const ok = await partnerTap({ action: 'name', name }, 'Team name saved');
                 if (ok) setSheet(null);
@@ -893,16 +896,14 @@ export function TicketCard({
         </>
       ) : (
         <>
-          <span className="tc-state pp-wait" data-tc-sub data-pp-waiting>
-            Waiting on {firstName(partnerName) || 'your partner'}
-          </span>
+          {/* (Alex, after testing: one row, the card as tall as every ticket card; when the row is tight only the name ends in "…".) */}
+          <WaitWords name={firstName(partnerName) || 'your partner'} />
           {who}
-          <button type="button" className="tc-link tc-row-drop" onClick={onChange} data-pp-change>
-            Change
-          </button>
+          {gray('Change', onChange ?? (() => undefined), 'data-pp-change')}
         </>
       );
-    return <CardShell t={t} data={`partner-${pState}`} punch={punch} balls bar={bar} row />;
+    // (Before tickets open the card's own buttons are 44 px, as the signed-up card's; with tickets open 48 px, as Locked in: `-tix`.)
+    return <CardShell t={t} data={`partner-${pState}${k ? '-tix' : ''}`} punch={punch} balls bar={bar} row />;
   }
 
   // ---- Zip 66b (pictures A1, A2): tickets open: ONE row in every state. On the left the lime button (Lock in · $16, Join standby) or the
@@ -991,6 +992,38 @@ export function TicketCard({
   // Mock 00: one wide lime Sign up across the whole bar, no hint words.
   else bar = lime('Sign up', onSignUp, 'data-tc-signup', true);
   return <CardShell t={t} data={state} punch={punch} balls bar={bar} kicker={kicker} />;
+}
+
+/**
+ * Zip 115 (Alex after testing): "Waiting on Parker" on the ticket's one row. When the words cannot fit beside Who's in and Change (320 px, or
+ * big text), the label shortens to the name alone, which ends in "…" only if even that is too long; never a second line. Measured here (a
+ * hidden copy of the full words against the room the row leaves), again whenever either changes size (text size, rotation, a new name).
+ */
+function WaitWords({ name }: { name: string }) {
+  const box = useRef<HTMLSpanElement>(null);
+  const full = useRef<HTMLSpanElement>(null);
+  const [short, setShort] = useState(false);
+  useLayoutEffect(() => {
+    const el = box.current;
+    const probe = full.current;
+    if (!el || !probe) return;
+    const check = () => setShort(probe.getBoundingClientRect().width > el.getBoundingClientRect().width + 0.5);
+    check();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    ro.observe(probe);
+    return () => ro.disconnect();
+  }, [name]);
+  return (
+    <span ref={box} className="tc-state pp-wait" data-tc-sub data-pp-waiting data-short={short ? '' : undefined} title={`Waiting on ${name}`} aria-label={`Waiting on ${name}`}>
+      {!short && <span className="pp-wait-lead">Waiting on&nbsp;</span>}
+      <span className="pp-wait-name">{name}</span>
+      <span ref={full} className="pp-wait-probe" aria-hidden="true">
+        Waiting on&nbsp;{name}
+      </span>
+    </span>
+  );
 }
 
 /** Zip 64: "2nd on standby" (the bar's short words next to Hold my spot). */

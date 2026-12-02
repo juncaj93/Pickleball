@@ -588,9 +588,13 @@ function HomeCard({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
           )}
         </div>
       )}
-      <PlayersSheet ctx={ctx} t={t} open={page === 'players'} onClose={() => setPage(null)} />
-      {t.pickPartner && <PairsSheet ctx={ctx} t={t} open={page === 'pairs'} onClose={() => setPage(null)} onPlayers={() => setPage('players')} />}
-      <DatesSheet ctx={ctx} t={t} open={page === 'dates'} onClose={() => setPage(null)} />
+      {/* Zip 115 (Alex, after testing): "Tickets and levels" switches the page from Pairs to Players. Closing a sheet fires its own close, so each
+          sheet clears the page only while it is still the one showing (else the Players sheet it opened closed again at once: the flash). */}
+      <PlayersSheet ctx={ctx} t={t} open={page === 'players'} onClose={() => setPage((cur) => (cur === 'players' ? null : cur))} />
+      {t.pickPartner && (
+        <PairsSheet ctx={ctx} t={t} open={page === 'pairs'} onClose={() => setPage((cur) => (cur === 'pairs' ? null : cur))} onPlayers={() => setPage('players')} />
+      )}
+      <DatesSheet ctx={ctx} t={t} open={page === 'dates'} onClose={() => setPage((cur) => (cur === 'dates' ? null : cur))} />
       <SettingsSheet ctx={ctx} t={t} open={sheet === 'change'} onClose={() => setSheet((cur) => (cur === 'change' ? null : cur))} />
       <Sheet calmFocus open={sheet === 'money'} title="Money" onClose={() => setSheet((cur) => (cur === 'money' ? null : cur))} className="tm86-sheet">
         {sheet === 'money' && <MoneyBody t={t} onPrizes={() => setSheet('prizes')} />}

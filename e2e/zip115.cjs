@@ -58,8 +58,9 @@ async function sweep(b, name, open, { admin = false, who = null } = {}) {
         if (open && size === '100%') await open(p.page);
         await p.page.waitForTimeout(150);
         await b.noWider(p.page, `${name} at ${width} ${scheme} ${size}`);
+        // (The waiting row's name may end in "…" when tight, Alex's rule: check G measures that row.)
         const cut = await p.page.evaluate(() =>
-          [...document.querySelectorAll('dialog[open] .pp-tile-name, dialog[open] .pp-name, dialog[open] .pr-names b, dialog[open] .pp-pill, .tc-bar [data-pp-waiting]')]
+          [...document.querySelectorAll('dialog[open] .pp-tile-name, dialog[open] .pp-name, dialog[open] .pr-names b, dialog[open] .pp-pill')]
             .filter((el) => el.scrollWidth > el.clientWidth + 1)
             .map((el) => el.textContent),
         );
@@ -297,6 +298,136 @@ async function sweep(b, name, open, { admin = false, who = null } = {}) {
         await page.locator('[data-pr-status="asked"]').click();
         await page.waitForTimeout(300);
       }, { admin: true });
+    });
+
+    // Alex after testing (round 2): the waiting card is as tall as every ticket card, Change a gray button beside Who's in, ONE row, the name
+    // the only thing that may end in "…".
+    await check('G waiting on someone: one row (Waiting on Parker, Who\'s in, Change as a button), the card exactly as tall as a normal one', async () => {
+      await b.stage('zip115_signup');
+      const facts = (page) =>
+        page.evaluate(() => {
+          const c = document.querySelector('section.tc');
+          const bar = c.querySelector('[data-tc-bar]');
+          const kids = [...bar.children].map((k) => {
+            const r = k.getBoundingClientRect();
+            return { text: k.innerText.replace(/\s+/g, ' ').trim(), mid: Math.round(r.top + r.height / 2), right: r.right, gray: k.classList.contains('tc-gray') };
+          });
+          const lead = c.querySelector('.pp-wait-lead');
+          const name = c.querySelector('.pp-wait-name');
+          const words = c.querySelector('[data-pp-waiting]');
+          const wr = words ? words.getBoundingClientRect() : null;
+          const lr = lead ? lead.getBoundingClientRect() : null;
+          return {
+            h: Math.round(c.getBoundingClientRect().height),
+            kids,
+            barRight: bar.getBoundingClientRect().right,
+            // "Waiting on" is either whole or left out (the short label), never cut; it never starts left of its own box.
+            leadCut: lead && lr.width > 0 ? lead.scrollWidth > lead.clientWidth + 1 || lr.left < wr.left - 0.5 : false,
+            // The name always keeps at least a few letters.
+            nameW: name ? name.getBoundingClientRect().width : 0,
+            label: words ? words.getAttribute('aria-label') : '',
+          };
+        });
+      for (const width of [320, 375, 390, 420, 440])
+        for (const scheme of ['light', 'dark']) {
+          const w = await b.playerPage('Wren', { width, scheme, height: 900 });
+          const r = await b.playerPage('Rowan', { width, scheme, height: 900 });
+          for (const size of ['100%', '125%', '150%']) {
+            for (const p of [w, r]) await p.page.evaluate((s) => (document.documentElement.style.fontSize = s), size);
+            await w.page.waitForTimeout(150);
+            const a = await facts(w.page);
+            const n = await facts(r.page);
+            const where = `${width} ${scheme} ${size}`;
+            assert(a.kids.length === 3 && /Parker$/.test(a.kids[0].text) && a.kids[1].text === 'Who’s in' && a.kids[2].text === 'Change', `${where}: ${JSON.stringify(a.kids.map((k) => k.text))}`);
+            assert(a.kids[1].gray && a.kids[2].gray, `${where}: Who's in and Change are the same gray buttons`);
+            assert(new Set(a.kids.map((k) => k.mid)).size === 1, `${where}: one row ${JSON.stringify(a.kids.map((k) => k.mid))}`);
+            assert(a.kids.every((k) => k.right <= a.barRight + 0.5), `${where}: nothing past the card's edge`);
+            assert(!a.leadCut, `${where}: "Waiting on" is never cut (only the name may end in …)`);
+            assert(a.nameW >= 40, `${where}: the name keeps a few letters (${Math.round(a.nameW)} px)`);
+            assert(a.label === 'Waiting on Parker', `${where}: screen readers hear ${a.label}`);
+            assert(a.h === n.h, `${where}: the waiting card is ${a.h} px, a normal ticket card ${n.h} px`);
+            await b.noWider(w.page, where);
+          }
+          assert(!w.errors.length, w.errors.join('; '));
+          await w.ctx.close();
+          await r.ctx.close();
+        }
+      // Tickets open: Quinn paid (locked in) and waiting on Christopher: as tall as Wren's Locked in card.
+      const made = await b.stage('zip115_tickets');
+      const quinn = await b.phone('Quinn');
+      await b.call('POST', `/api/admin/tournament/${made.id}/ticket`, { playerId: quinn.id, action: 'mark_paid' });
+      for (const width of [320, 390, 440])
+        for (const size of ['100%', '150%']) {
+          const q = await b.playerPage('Quinn', { width, height: 900 });
+          const w = await b.playerPage('Wren', { width, height: 900 });
+          for (const p of [q, w]) await p.page.evaluate((s) => (document.documentElement.style.fontSize = s), size);
+          await q.page.waitForTimeout(150);
+          const a = await facts(q.page);
+          const n = await facts(w.page);
+          assert(a.kids.length === 3 && /Christopher$/.test(a.kids[0].text) && a.kids[2].text === 'Change', `tickets ${width} ${size}: ${JSON.stringify(a.kids.map((k) => k.text))}`);
+          assert(new Set(a.kids.map((k) => k.mid)).size === 1, `tickets ${width} ${size}: one row`);
+          // (Wren's Locked in card may itself take two lines at 320 px and big text (Zip 92); the waiting card never does: then it is shorter.)
+          const nRows = new Set(n.kids.map((k) => k.mid)).size;
+          assert(nRows === 1 ? a.h === n.h : a.h < n.h, `tickets ${width} ${size}: the waiting card is ${a.h} px, Wren's Locked in card ${n.h} px (${nRows} rows)`);
+          await q.ctx.close();
+          await w.ctx.close();
+        }
+      await b.stage('zip115_signup');
+      // Change opens the partner sheet; its Edit my dates opens Edit and it stays open (each sheet closes only itself).
+      const { page, ctx } = await b.playerPage('Wren');
+      await tapOpen(page, '[data-pp-change]');
+      await page.locator('[data-pp-edit-dates]').click();
+      await page.waitForTimeout(900);
+      assert((await count(page, 'dialog[open] [data-tm-save]')) === 1, 'Edit my dates opened and stayed open');
+      await ctx.close();
+    });
+
+    // Alex after testing (round 2): "Tickets and levels" on the Pairs / Lock teams sheet flashed and closed. Each sheet now clears only itself.
+    await check('H Tickets and levels opens the Players screen and it stays open (Lock teams sheet, the Pairs sheet); Players in the other styles too', async () => {
+      const playersOpen = async (page) => {
+        await page.waitForTimeout(1200);
+        const titles = await page.evaluate(() => [...document.querySelectorAll('dialog[open] .sheet-head h2')].map((h) => h.textContent.trim()));
+        return titles.includes('Players') && (await count(page, 'dialog.tm-page[open]')) === 1;
+      };
+      for (const [stage, how] of [
+        ['zip115_gameday', 'Teams'],
+        ['zip115_tickets', 'Pairs'],
+      ]) {
+        await b.stage(stage);
+        const { page, ctx, errors } = await b.adminHome();
+        await page.locator('[data-tm-home-toggle]').first().click();
+        await page.waitForTimeout(300);
+        await tapOpen(page, how === 'Teams' ? '[data-tm87-teams]' : '[data-pr-open]');
+        await page.locator('[data-pr-players]').waitFor({ timeout: 10000 });
+        if (how === 'Teams') assert((await count(page, '[data-pr-lock]')) >= 1, 'the Lock teams sheet');
+        await page.locator('[data-pr-players]').click();
+        assert(await playersOpen(page), `${stage}: Tickets and levels did not stay open`);
+        assert((await count(page, '[data-pr-list]')) === 0, `${stage}: the Pairs sheet closed behind it`);
+        assert(!errors.length, errors.join('; '));
+        await ctx.close();
+      }
+      // Locked doubles and Americano have no Pairs sheet: their Players button opens the same screen, and it stays open.
+      for (const stage of ['tickets_open', 'am_before']) {
+        await b.stage(stage);
+        const { page, ctx } = await b.adminHome();
+        await page.locator('[data-tm-home-toggle]').first().click();
+        await page.waitForTimeout(300);
+        assert((await count(page, '[data-pr-players], [data-pr-open]')) === 0, `${stage}: no Pairs or Tickets and levels`);
+        const players = page.locator('[data-tm-tickets], [data-tm-open-edit]').first();
+        await players.click();
+        assert(await playersOpen(page), `${stage}: Players did not stay open`);
+        await ctx.close();
+      }
+    });
+
+    await check('I Who\'s in > the pencil opens Name your team and it stays open (a sheet opening another)', async () => {
+      await b.stage('zip115_signup');
+      const { page, ctx } = await b.playerPage('Rowan');
+      await tapOpen(page, '[data-tc-who]');
+      await page.locator('[data-pp-pill-edit]').click();
+      await page.waitForTimeout(900);
+      assert((await count(page, 'dialog[open] [data-pp-name-sheet]')) === 1, 'Name your team opened and stayed open');
+      await ctx.close();
     });
   } finally {
     await b.close();
