@@ -9664,3 +9664,11 @@ Tournament test page: 113 (6 stages).
   (all_locked, mid, zip115_tickets, zip115_round2). The Pairs sheet's ratings: its own read on open only.
 - Preview https://claude-new-session-5mygno.pickleball-club-9h0.pages.dev; migration 0031 on pickleball-preview only; integrity checks there
   22 + 8 + 14 columns, all 0.
+
+### Round 2 (Wed Dec 2, after Alex tested on his phone)
+- The waiting card: "Waiting on Parker", Who's in and Change (a gray button like Who's in) on ONE row at every width and text size, the card
+  as tall as a normal ticket card. Tight rows show just the name ("Parker"); only at 320 px and 150 % does the name end in "…".
+- Tickets and levels on the Lock teams / Pairs sheet flashed and closed: a sheet's own close cleared the page that had just been set. Every
+  sheet that opens another now clears only itself. Browser checks G, H and I cover it (Locked doubles and Americano Players too).
+- main merged (113). Unit 4690 passed; browser zip115 10/10, zip113 10/10, zip55 91/91, zip56 57/57, zip59 12/12, zip60 29/29.
+  Preview redeployed (deployment 7feadae8); no new migration.
