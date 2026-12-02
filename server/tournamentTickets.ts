@@ -13,6 +13,7 @@
 // Every money statement is guarded by the rows as they were read, so a double tap, a refresh, a second phone or a retry never charges or
 // credits twice: the second one finds nothing to do and changes nothing (or is told to look again).
 import type { Ctx } from './context';
+import { isPartner, leaveStatements } from './partner';
 import type { D1PreparedStatement } from './db';
 import { HttpError } from './http';
 import { newId } from './crypto';
@@ -488,6 +489,8 @@ export async function adminTicket(ctx: Ctx, body: Record<string, unknown>, marke
         .bind(ctx.nowIso, signup.id, t.id),
       ...ticketBackStatements(ctx.db, { groupId: group.id, tournamentId: t.id, playerId, why: 'off', endedReason: 'dropped', nowIso: ctx.nowIso, when: offListBack }),
       ...fillSpotsStatements(ctx.db, group.id, t.id, ctx.nowIso),
+      // Zip 115: off the list, off their pair (Pick your partner): the partner and everyone who asked them are open again.
+      ...(isPartner(t) ? leaveStatements(ctx.db, t.id, playerId, ctx.nowIso) : []),
     ])
     .catch(lookAgainOn);
   if ((res[0].meta?.changes ?? 0) === 0) return { ok: true, changed: false };

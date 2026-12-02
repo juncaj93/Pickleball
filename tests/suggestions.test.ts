@@ -171,24 +171,6 @@ describe('Spot opened: right when it happens, while it lasts; the 5th and 6th ne
     expect(kinds((await now(ctx)).all.filter((c) => c.sessionId === s.id))).toEqual(['checkin']);
   });
 
-  it('Spot opened goes to the one who moved in from the waitlist, until they are told', async () => {
-    const ctx = await group();
-    await ctx.organizer.call('PUT', '/api/admin/group', { settings: { maxPlayers: 4 } });
-    const t = await on(ctx, '2026-11-10');
-    await join(ctx, t.id, ['Alex', 'Blair', 'Casey', 'Devon', 'Emery']); // Emery waits
-    ctx.app.now = Date.parse(t.startsAt) - 100 * HOUR;
-    expect((await now(ctx)).all).toEqual([]);
-    await out(ctx, t.id, 'Devon'); // Emery moves in
-    const d2 = await dash(ctx);
-    const p = suggestions(d2, Date.parse(d2.now)).find((x) => x.kind === 'promoted' && x.sessionId === t.id)!;
-    expect(p).toBeDefined();
-    expect(p.who).toBe('1 player (Emery)');
-    expect(p.chat).toBe(false);
-    expect(p.phones).toEqual([phoneOf(d2, 'Emery')]);
-    expect(p.body).toBe(`A spot opened and you’re in for pickleball Tue Nov 10, 8:00 PM. ${LINK}`);
-    await ctx.organizer.call('POST', `/api/admin/sessions/${t.id}/told`, { playerId: ctx.byName.Emery });
-    expect((await now(ctx)).all).toEqual([]);
-  });
 });
 
 describe('Final price: after finalizing, for a week', () => {
@@ -314,9 +296,9 @@ describe('one card per game, max two shown, hidden after the tap until the situa
     key: `${kind}:${sessionId}`, kind, sessionId, token, when: 'x', body: 'b', who: 'Group chat', chat: true, phones: [], missing: [], ...extra,
   });
   it('shows the most pressing text for a game; once it is tapped the next one for that game shows', () => {
-    const all = [card('promoted', 'g1', 'A'), card('need', 'g1', '3'), card('need', 'g2', '2')];
-    expect(visibleSuggestions(all, {}).map((c) => c.key)).toEqual(['promoted:g1', 'need:g2']);
-    expect(visibleSuggestions(all, { 'promoted:g1': 'A' }).map((c) => c.key)).toEqual(['need:g1', 'need:g2']);
+    const all = [card('need', 'g1', '3'), card('checkin', 'g1', '4+0'), card('need', 'g2', '2')];
+    expect(visibleSuggestions(all, {}).map((c) => c.key)).toEqual(['need:g1', 'need:g2']);
+    expect(visibleSuggestions(all, { 'need:g1': '3' }).map((c) => c.key)).toEqual(['checkin:g1', 'need:g2']);
   });
   it('a tapped card stays hidden for the same situation and comes back when it changes', () => {
     const tapped = { 'need:g1': '3' };

@@ -225,9 +225,10 @@ export const clockLabel = clock;
  * 9:30 PM." ("games to 11" when there are no pools) in the accent color. Not: "Locked doubles for 12: too tight on 1 court. Use 2 courts or add
  * court time." in amber. On 2 courts: "... too tight on 2 courts. Move the end later."
  */
-export function fitWords(p: NightPlan, start: number): { fits: boolean; text: string } {
+export function fitWords(p: NightPlan, start: number, partner = false): { fits: boolean; text: string } {
   // Zip 70: the line names the style that will really be played (an odd count is Americano): "Americano for 9: games to 11, done about 9:50 PM."
-  const who = `${p.style === 'americano' ? 'Americano' : 'Locked doubles'} for ${p.players}`;
+  // Zip 115: "Pick your partner for 8: ..." (its plan: shared/partnerSchedule.ts).
+  const who = `${partner ? 'Pick your partner' : p.style === 'americano' ? 'Americano' : 'Locked doubles'} for ${p.players}`;
   // Zip 74 (the 🎾73 audit): already on 2 courts, "Use 2 courts" was no help: the hint is a later end instead, in the same short style.
   if (!p.fits) return { fits: false, text: p.courts === 1 ? `${who}: too tight on 1 court. Use 2 courts or add court time.` : `${who}: too tight on 2 courts. Move the end later.` };
   const what = p.doubles?.shape === 'pools' ? 'pool games' : 'games';

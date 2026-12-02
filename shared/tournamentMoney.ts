@@ -134,7 +134,8 @@ export const afterFullWords = (cents: number): string => (cents >= 0 ? `After fu
  * Zip 85 (🎾84 dry run): ONE prize number everywhere. The style a plan prices its prizes by: until ticket sales close, the style the expected
  * count really plays (an odd count is Americano, as Finalize's fit line and the close of tickets say); after that, the style saved.
  */
-export const expectedStyle = (format: TournamentFormat, expected: number, closed: boolean): TournamentFormat => (closed ? format : styleAtClose(format, Math.round(expected)));
+export const expectedStyle = (format: TournamentFormat, expected: number, closed: boolean, partner = false): TournamentFormat =>
+  closed ? format : styleAtClose(format, Math.round(expected), partner);
 
 /**
  * Zip 85: THE money line and the price check together, for the Time box, the Plan box, Finalize, the Home card and the tournament page's Plan
@@ -142,6 +143,8 @@ export const expectedStyle = (format: TournamentFormat, expected: number, closed
  */
 export function planMoney(o: {
   format: TournamentFormat;
+  /** Zip 115: Pick your partner never switches to Americano (its prizes are Locked doubles' at every count). */
+  partner?: boolean;
   closed: boolean;
   expected: number;
   courts: number;
@@ -154,7 +157,7 @@ export function planMoney(o: {
   /** Zip 94: the tickets locked in at another price than ticketCents (the price now): their real cost beyond it (moneyLine). */
   adjustCents?: number;
 }): MoneyLine & { style: TournamentFormat; afterFullCents: number; closed: boolean; baseStyle: TournamentFormat } {
-  const style = expectedStyle(o.format, o.expected, o.closed);
+  const style = expectedStyle(o.format, o.expected, o.closed, o.partner);
   const prizeCents = o.prizes ? boxCostCents(style, o.prizes[style]) : prizeCentsOf(style, o.championCents, o.secondCents);
   const line = moneyLine({ expected: o.expected, courts: o.courts, minutes: o.minutes, ticketCents: o.ticketCents, prizeCents, adjustCents: o.adjustCents });
   return { ...line, style, afterFullCents: afterFullCents(line.ticketsCents, line.courtCents, style), closed: o.closed, baseStyle: o.format };

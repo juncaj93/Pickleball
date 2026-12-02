@@ -9580,6 +9580,206 @@ https://claude-new-session-hw2aof.pickleball-club-9h0.pages.dev (fake database).
   query): tickets, doubles, Tue Dec 1 7:30 PM, 150 min, 2 courts, $18, 10 signed up, 5 teams drafted (not published), 0 games, last changed
   Mon 4:19 PM (before this deploy).
 
+## 🎾113.cleanup (Tue Dec 1): Card cleanup locked on, no regular-game waitlist, polish, a folding Teams card (PREVIEW ONLY, not live)
+
+### The change
+- A: Card cleanup is the only look (its switch, its Settings row and the old look are gone; CARD_CLEANUP retired in FEATURE_SWITCHES.md).
+  The regular-game waitlist is gone (screens, Settings Max players row, server, shared, tests). The one limit is the database's 12 a game:
+  the 13th tap gets "Full" (gray). Old pages open across the deploy still get waitlist [], full false, joinAs 'in' and nulls (no crash).
+  The LATER card's check badge shrinks around its own center (on the corner like every other tile).
+- B: the calendar icon on player cards is a real 44 px tap (the balls row no longer covers its bottom). Court map, Edit awards, standings
+  names and the scheduled notice were already done (Zip 93).
+- C: Skills dates already done (Zip 93).
+- D: "Also now" wraps at its dots; Edit game's court switch stays side by side at 150%; Skills sort never splits "Improved"; Players chips
+  wrap at big text; the site's word is "game" (Settings, server errors, History, Money "Games played", the hidden Home heading); the
+  Christmas bubble sits beside the logo, never over a card. Hairlines on TONIGHT / Money tiles: not reproduced at 2x / 3x / 4x.
+- E: the organizer's gray time-check line goes once the night ends on time; "Most players voted Locked doubles" says "Style is set at Pay
+  by." while the style is still open; Your team's Edit name drops under the name at 320 / big text.
+- F: the published Teams card folds to one line ("Teams · 5 teams · published", Edit); tap opens, Hide folds; folded by default once
+  published, open while teams are being set; nothing remembered. Real heading, focus kept, 52 / 48 px tall, no chevron (Zip 78).
+- G (Round labels for pools and 1 court): skipped, it touches the schedule display rules.
+- No migration. No schedule, standings, scores, ties, tickets, money or settings change. The Cold Open untouched.
+
+### Tests
+- Unit: 255 files green, 4655 passed (tests/zip113-no-waitlist.test.ts replaces card-cleanup.test.ts). tsc clean.
+- Browser: e2e/zip113.cjs (new, in the suite) at 320 / 375 / 390 / 420 / 440, light and dark, text 100 / 125 / 150 %. The ~30 old scripts
+  follow the one look (balls, Games, LATER cards, 12 is full). Hand-run zip77 / zip85 / zip87 / zip88 / zip89 green (their stale checks
+  also failed on main: champion card words, the plan line's own mark, 20 to 21 minutes, a retired row). round2, audit-player-look,
+  audit-player-flows, admin-r2, money-rework, motion green on their own; run.cjs's other 5 failures were a busy machine.
+- The preview seed broke on the 1st of a month (main too): fixed (older months stop two weeks back).
+
+### Preview
+https://claude-new-session-cr1bt8.pickleball-club-9h0.pages.dev (deployment 05496b28, fake database, integrity 22 + 8 + 14 all 0).
+Tournament test page: 113 (6 stages).
+
+### Live (Wed Dec 2, about 12:30 AM Eastern; Alex's GO after The Cold Open ended, quiet hours, no game on)
+- Main had not moved (b59cc71); the branch fast-forwarded main to 71a506c. Before the deploy: unit 255 files green, 4655 passed, tsc clean;
+  full browser suite 100 of 100 scripts green, 3305 checks, 0 failed (first pass, no reruns).
+- Backup: export-20261202052354 in pickleball-backups (checked against the file).
+  Time Travel bookmark 000027fd-00000000-00005135-93811287ce97fe7eff18bcc3e6ccdfae.
+- Integrity checks before: 22 + 8 + 14 columns, all 0. Live had 0 waitlisted rows (60 confirmed, 2 declined, 9 withdrawn).
+- No other deploy running. Deployment e9cfab20 (main 71a506c), rollback 1e26d925 (🎾112). No migration.
+- Integrity checks after: 22 + 8 + 14 columns, all 0.
+- Read-only live look (production pages.dev alias, the custom domain is blocked from the build machine; no name picked, 0 writes): page and
+  /admin 200, no script errors, no overflow, no waitlist word at 320 and 390, light and dark; the live AdminEntry bundle is this build's
+  (Teams fold, Games played). The read-only PIN was not in this session, so no signed-in organizer look. The Cold Open (read-only query):
+  ended Tue 9:49 PM, 5 teams, 14 games, last changed before this deploy.
+
+## 🎾114.downgrade (Tue Dec 1): "Downgrade to normal night" (live Wed Dec 2)
+
+### How it worked before (read from the code)
+- Tickets: tournament_tickets (credit_cents from the pot as 'used' rows 'tour:<id>', paid_cents confirmed cash, claim_cents an I paid waiting).
+  Cancel (server/tournament.ts cancelTournament) gives every ticket back as credit with ticketBackStatements ('kept' 'tour:<id>:cancel' for cash,
+  the 'used' rows ended 'canceled'); an unanswered I paid keeps its money until Alex answers.
+- Regular games: a seat is a session_players row; I'm in uses credit at once (server/credit.ts autoCreditStatements, min(price, usable)).
+  Drop out gives the seat's money back as credit; with Late drops owe $14 (on live) a drop inside the 12 hours (start minus 12) that leaves
+  fewer than 4 keeps the $14 on the game. Finalize prices floor(4 x up-front / N) and gives the rest back (5 in: $11, $3 back).
+- Game price: the game-length table (2 hours $14; a 2.5 hour game is $18 while Booking hours is on), so the new game is the usual length.
+
+### The change
+- server/tournamentDowngrade.ts: GET /api/admin/tournament/:id/downgrade (what the confirm shows; read only, on the tap) and POST (one batch):
+  cancel exactly as Cancel does, add the game (the tournament's date and start, the usual length from Settings > Schedule, Booked), seat
+  everyone coming in the list's order, each followed by I'm in's credit step; one task_log marker 'tournament_downgrade:<id>' (no migration).
+  The tap carries the confirm's quote; the batch's first statement also checks the tickets and the list are exactly as read (a fingerprint of
+  every row), no I paid is waiting and no game sits at that time; every later statement runs only if that one canceled it in this batch; each
+  seat needs the player still on the list. A clash in the same instant (UNIQUE, 12 in) is "This just changed. Look again."
+- shared/tournamentDowngrade.ts: the money rule and words (downgradeRow, rowMoneyWords, downgradeNotice), unit-tested to the cent.
+- Admin: src/pages/admin/Downgrade.tsx (+ downgrade.css), one button in Tournament.tsx's Plans changed? row (shown while downgradeOpen:
+  tickets open on a date, before nightStartMs). The downgraded tournament gives no organizer card (filtered in SHOWN_WHERE).
+- Players: the notice (FormatAlertCard, data-downgrade-note) from the tournament view's `downgrade` (only while their seat is confirmed and the
+  game is on; the game's current start); the Canceled card never shows for a downgraded tournament (`downgraded`).
+- Preview: server/zip114Test.ts, stages "114: ..." (THIS_ZIP); the page's reset removes the stages' games, seats, credit and markers.
+
+### Words for Alex to approve
+- Button: "Downgrade to normal night". Confirm: "Are you sure?" / "<name> becomes a regular game: Wed, Dec 9, 7:30 to 9:30 PM, $14 each.
+  Everyone coming stays in and gets a notice. Ticket money comes back as credit and pays for the game. This can’t be undone." Rows "Paid $18 ·
+  $4 back", "Not paid · owes $14", "Not paid · $14 from credit". Keep it / Downgrade.
+- Notice: "<name> is now a regular game" / "Wed, Dec 9 at 7:30 PM. You’re still in. $4 is back as credit."
+
+### Review (fresh reviewer)
+- No money bug on the main path. Fixed: the notice now follows the game (moved: new time; canceled or dropped: gone), the Canceled card never
+  comes back with "$18 is back" after a late drop, the "nothing changed" check is a real fingerprint (was MAX(updated_at)), the organizer's
+  hidden card is filtered in SQL (an older canceled one with an I paid still shows), History counts every ticket's money, race errors read
+  "Look again", "Everyone coming stays in", nobody coming stops it.
+- Left as decisions for Alex: a canceled game at the very same start time stops it; date-tickers without a ticket are seated owing $14;
+  downgrading inside the last 12 hours puts everyone straight into the late window.
+
+### Tests
+- Unit: 259 files (257 passed, 2 skipped), 4775 tests, 0 failed after the follow-ups (new tests/zip114-downgrade.test.ts, 17: the money rule to
+  the cent, 5 paid, someone unpaid and someone with credit, drop out outside 12 hours ($18 back), inside 12 hours leaving 3 ($14 kept) and with
+  4+ left ($18 back), all 5 played (Finalize $11, $7 back in all), hidden after the start, blockers, a back out in between, the notice
+  following the game). Older tests followed: readonly-pin (the new GET is 403 with Tournaments off), zip48-split (the shared file is now
+  named tournamentClash), plus the 11 px floor and the file-name rule. tsc clean. Integrity checks 0 after every step in the unit tests.
+- Browser: e2e/zip114.cjs (new, in the suite) green at 320 / 375 / 390 / 420 / 440, light and dark, text 100 / 125 / 150 %. Full run: 101 of
+  101 green (circles, admin-audit, admin-motion and instant-taps green on their rerun alone). zip87 follows the third button.
+- Admin speed (scripts/zip82-speed.ts, main / after): dashboard 4 trips, 64 statements at all_locked and mid, both; version 2 and 16, both.
+  Player Home (scripts/zip84-player-speed.ts) 9 / 44, check 4 / 26, unchanged.
+- Preview data: every 114 stage run, one downgraded through the real API and one finalized; integrity checks 22 + 8 + 14 columns all 0; the
+  next stage left no downgrade game or marker behind.
+
+### Preview
+https://claude-new-session-pu1m5i.pickleball-club-9h0.pages.dev (fake database, PIN in docs/PREVIEW_FAKE_DB.md). Tournament test page: 114 stages.
+Overlap with 🎾113 (branch claude/new-session-cr1bt8): 9 shared files, code merges cleanly; 3 one-line conflicts to keep both sides
+(docs/STAGE_NOTES.md, e2e/suite.cjs, TournamentTest.tsx THIS_ZIP).
+
+### Round 2 (Alex: words approved; the 2 hours, and more than 5 people)
+- The 2 hours: nothing reads the tournament's 2.5 hours once it is canceled (Money > Totals counts ended tournaments only, the venue charge card
+  skips canceled ones, every tournament alert reads open ones). The game counts as one 2 hour court ($48) in Money and the venue card unless the
+  real charge is typed (Edit charge), as for any game.
+- Sizes (tests/zip114-downgrade.test.ts, 9 new, exact dollars; $18 tickets, 2 date-tickers each): 6 in: $4 at the switch, $9 split, $5 more
+  ($9 in all), date-ticker owes $9. 8 in: $7 split, $7 more ($11), owes $7 (the same with Alex as one of the 8, free). 10 in: $5 split, $9
+  more ($13), owes $5. Drop outs after the switch: a paid one the day before gets $18, a date-ticker owes $0; inside 12 hours a paid one gets
+  $18 while 4+ stay, else (6 in, 3 left) $14 stays and $4 is theirs; Finalize then splits for who is left (3: $14, 5: $11, 7: $8). No code
+  change was needed. A regular game has no courts setting; the players' money does not depend on 1 or 2 courts.
+
+### Live (Wed Dec 2, 8:45 AM Eastern; Alex's GO with 113 live, quiet hours, no game until Saturday)
+1. Main `e219353` (113 live) merged into the branch, both sides kept on the 3 one-line clashes (the test page stage lists, the browser
+   suite list, these notes); the game limit now follows 113's fixed 12 (`MAX_PLAYERS_LIMIT`). Unit 256 files, 4,681 passed, 0 failed;
+   browser suite 101 of 101 scripts green, 3,311 checks, 0 failed.
+2. Main fast-forwarded to `52a9054` and pushed. No deploy after `e9cfab20` and none running.
+3. Backup: export `export-20261202134207` in pickleball-backups (checked against the file); Time Travel bookmark
+   `00002863-00000000-00005135-45d5a8e85d57bc79f78c825b70bda480`. No migration.
+4. Integrity before: 22 + 8 + 14 columns, all 0.
+5. `npm run deploy` from main: deployment `e4a1d2ef-9d9b-4815-9a95-9549b0b19fd7` (code `52a9054`, bundle `index-CZNjgjzY.js`).
+6. Integrity after: 22 + 8 + 14 columns, all 0.
+7. Read-only live look (production pages.dev alias; no name picked, no PIN): page and /admin 200 at 320 and 390, light and dark, no script
+   errors, no overflow, 0 writes from the pages; the live AdminEntry chunk carries the Downgrade button; the downgrade read and the
+   downgrade tap both answer 401 without the PIN.
+Rollback: Production deployment `e9cfab20` (no table change, nothing to undo in the data).
+
+## 🎾115.partner (Tue Dec 1): Pick your partner, the third tournament style (live Wed Dec 2)
+
+### The change
+- Stored as Locked doubles plus a flag: `tournaments.pick_partner = 1` (format stays 'doubles', so the night, scores, standings, semis, Final,
+  3rd place, End and money are Locked doubles' own code). Migration `0031_pick_partner` (additive: tournaments.pick_partner and
+  tournament_signups.partner_id / partner_at / team_name / pair_ok, all nullable). Applied to the PREVIEW database only.
+- Pairs (shared/partner.ts): two players who picked each other; a one-way pick is an ask (stands while the other is in no pair; turned down when
+  they pick someone else: partner_at 'no:<id>'); the rest are open. The organizer approves pairs (pair_ok on both rows); teams lock from
+  approved pairs whose two players are locked in (Lock teams, teams action 'pairs': strongest total first, pools by poolsOf, published with
+  their games in one step). Never switches to Americano at Pay by.
+- Player: Sign up in 3 steps (level, partner, dates; three equal bars); the partner card (picked you: Agree / Pick someone else; waiting;
+  still need a partner; you're a team: Name your team; turned down / dropped out); the ticket row Find a partner / Waiting on Parker + Change;
+  Find a partner (open players only, Send ask at the bottom); Who's in with the pairs joined and the team name pill (pencil on your own).
+- Every style: Sign up with 2 dates or fewer, when more are offered, asks "Only N date(s) picked" (Pick more dates / Sign up anyway).
+- Organizer: Pairs (in Players' place) and Text group (in Remind's), "N waiting" pill; the Pairs sheet ranked by team total (pending pairs
+  included, gold ball once approved), a pair's sheet (ratings and where they came from, every team ranked, Approve this pair / Pair with
+  someone else), the picker (where the new team would rank); game day Teams ("Lock before 7:30" / "4 teams · locked") and Courts; the night
+  card "Pick your partner · 8 players". Ratings load only when the Pairs sheet opens.
+- Spare time (shared/partnerSchedule.ts), Alex's order: semifinals (4 or 5 teams on 2 courts, as Locked doubles), repeat rounds (fewest
+  regular games first, then fewest meetings, then the closest team totals, then no two in a row; at most every pair twice), then a best of 3
+  Final only once the repeats are used up. Repeat games say "Rematch". The night uses the zip 112 look (pools nights too, Pick your partner
+  only). Locked doubles and Americano unchanged (audit only: scripts/zip115-spare-audit.ts: at most 12 idle minutes, never a whole round).
+
+### Tests
+- Unit: tests/zip115.test.ts (rules, ranking, repeat pairing, the plan) and tests/zip115-flow.test.ts (the real server: sign up with a partner,
+  agree, approve, pair with someone else, a drop out, Pay by never Americano, Lock teams, the night's rematch, the review's races).
+- Browser: e2e/zip115.cjs (in the suite): every flow, the night stages, the layout sweep at 320 / 375 / 390 / 420 / 440, light and dark,
+  100 / 125 / 150 %.
+- Preview: Tournament test page, "115: partner" (11 stages; server/zip115Test.ts). The 8 teams stage uses Indy, Kai, Gale, Harper, Jules and
+  Lee from the usual set, active only in that stage.
+
+### Results (Wed Dec 2)
+- Unit: 258 files green, 4780 passed (tsc clean). Browser: all 101 scripts green (zip55, zip56, zip59, zip60 follow the every-style date
+  question and the fourth style choice; admin-v2 green on its rerun alone, a busy-machine timing check).
+- Fresh reviewer: one bug (Pair with someone else could half-save on a stale screen) and four races, all fixed with tests.
+- Admin load (scripts/zip82-speed.ts, SEEN=1): dashboard 4 trips / 65 statements, the 5 second check 2 / 16, on main and on this branch
+  (all_locked, mid, zip115_tickets, zip115_round2). The Pairs sheet's ratings: its own read on open only.
+- Preview https://claude-new-session-5mygno.pickleball-club-9h0.pages.dev; migration 0031 on pickleball-preview only; integrity checks there
+  22 + 8 + 14 columns, all 0.
+
+### Round 2 (Wed Dec 2, after Alex tested on his phone)
+- The waiting card: "Waiting on Parker", Who's in and Change (a gray button like Who's in) on ONE row at every width and text size, the card
+  as tall as a normal ticket card. Tight rows show just the name ("Parker"); only at 320 px and 150 % does the name end in "…".
+- Tickets and levels on the Lock teams / Pairs sheet flashed and closed: a sheet's own close cleared the page that had just been set. Every
+  sheet that opens another now clears only itself. Browser checks G, H and I cover it (Locked doubles and Americano Players too).
+- main merged (113). Unit 4690 passed; browser zip115 10/10, zip113 10/10, zip55 91/91, zip56 57/57, zip59 12/12, zip60 29/29.
+  Preview redeployed (deployment 7feadae8); no new migration.
+
+### Live (Wed Dec 2, 10:54 AM Eastern; Alex's GO and his OK for 0031 on live; 113 and 114 live, quiet hours, no game until Saturday)
+1. No deploy after `e4a1d2ef` (114) and none running. Main `055f99e` (114 live) merged into the branch, both sides kept on the 6 one-line
+   clashes (the test page stage lists and THIS_ZIP, TEST_STAGES, the stage dispatch, the server row type, readonly-pin, the suite list).
+   114's Downgrade never reads the style, so a Pick your partner tournament downgrades like the others (its partner columns stay on the
+   canceled rows).
+2. Unit: 258 files passed (2 skipped), 4716 tests passed, 0 failed; tsc clean. Browser: all 102 scripts, 99 green in the full run; names and
+   admin-motion green on their rerun alone (busy-machine timing); admin-audit's "Cancel game" check timed out on a page reload twice right
+   after the full run, then 3 green runs in a row on this code (main: 2 of 2), so a timing check, not a 115 change.
+3. Main fast-forwarded to `fe81e7c` and pushed.
+4. Backup: export `export-20261202155353` in pickleball-backups (checked against the file); Time Travel bookmark
+   `00002883-00000000-00005135-c22bea2c0c3214de1933ecc4f82e0d56`.
+5. Integrity before: 22 + 8 + 14 columns, all 0. Sign up rows (read-only fingerprint of every column that existed before 0031): 11 rows
+   `cde8711d72a4dc55`, tournaments 5 rows `56311271c333ebca` (The Cold Open, ended, 10 in; Test Tourney, Americano, canceled, 1 in).
+6. Migration `0031_pick_partner` on live FIRST (10:54 AM; only pending file; 6 commands): 1 + 4 columns there, every value NULL, both
+   fingerprints unchanged.
+7. `npm run deploy` from main: deployment `184aa686-06cc-49b4-a816-bc4edfad9fc4` (code `fe81e7c`, bundle `index-BTgbBFg2.js`).
+8. Integrity after: 22 + 8 + 14 columns, all 0; both fingerprints unchanged.
+9. Read-only live look (production pages.dev alias, the custom domain is blocked from the build machine; no name picked, no PIN):
+   / and /admin 200 at 320 and 390, light and dark, no script errors, no overflow, 0 writes from the pages; the live AdminEntry chunk carries
+   the Pairs sheet and the Pick your partner choice, not the Tournament test page. The sign up on the LIVE code with the test world's
+   recorded reads (every /api answer from the recording, every write held back, so nothing reached live): Locked doubles, Americano and
+   Pick your partner each ask "Only 1 date picked" with 1 date and sign up at once with 3. The same look before the deploy (114's code):
+   no question, no Pick your partner, sign ups go through.
+Rollback: Production deployment `e4a1d2ef` (114). 0031 needs no undo for a code rollback (old code never reads the 5 columns).
+
 ## 🎾116.venue money (Wed Dec 2, 2026): a tournament adds to the month like any game; "Paid to the venue" (PREVIEW ONLY, not merged)
 
 ### How it worked before (read on live, read only, Dec 2 12:00 AM)

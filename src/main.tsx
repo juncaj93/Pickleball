@@ -24,7 +24,7 @@ import './large-text.css';
 import './zip7.css';
 import './view-only.css';
 import './zip9.css';
-// Zip 10, Card cleanup: every rule under <html data-card-cleanup> (dormant with the switch off).
+// Zip 10, Card cleanup: the card look, on for everyone since Zip 113 (no switch).
 import './zip10.css';
 // Zip 11, Alert cards: every rule under <html data-alert-cards> (dormant with the switch off).
 import './alert-cards.css';

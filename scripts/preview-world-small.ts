@@ -188,10 +188,13 @@ export async function buildSmallPreview(
   let oldGames = 0;
   for (let back = 3; back >= 1; back--) {
     const from = monthStartMs(back);
-    const to = monthStartMs(back - 1);
+    // Zip 113: on the 1st of a month "last month" ran up to a few days ago; the clock only moves forward, so its games pushed it past the
+    // recent games built below ("Pick a time in the future."). The older months stop two weeks back.
+    const to = Math.min(monthStartMs(back - 1), N - 14 * DAY);
     await at(from - 5 * DAY);
     const inMonth = games().filter((g) => ms(g.startsAt) >= from && ms(g.startsAt) < to);
-    for (const [k, g] of [inMonth[1], inMonth[inMonth.length - 3]].filter(Boolean).entries()) {
+    // Zip 113: a short month (see above) can make the two picks the same game; it is played once.
+    for (const [k, g] of [...new Set([inMonth[1], inMonth[inMonth.length - 3]])].filter(Boolean).entries()) {
       const names = k === 0 ? ['Parker', 'Rowan', 'Quinn', SMALL_LONG] : ['Sage', 'Parker', 'Reese', SMALL_LONG];
       await at(ms(g.startsAt) - 2 * DAY);
       await setCourt(g, 'booked');
@@ -443,8 +446,7 @@ export async function buildSmallPreview(
   await orgPays('Parker', shortGame);
   summary.push('1.5 hour game (Booked, 4 in): Parker paid $11; Vic, Wren and Quinn owe $11');
 
-  // 18. Card cleanup on (no waitlist, no cap): a "1 in" game (Vic).
-  await w.org.ok('PUT', '/api/admin/card-cleanup-switch', { on: true });
+  // 18. A "1 in" game (Vic). (No waitlist, no cap: the only rule since Zip 113.)
   const one = await makeAt(localAt(N + 2 * DAY, 18), 120);
   await setCourt(one, 'booked');
   await join('Vic', one);

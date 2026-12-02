@@ -1,16 +1,16 @@
 import type { RosterStatus } from '../shared/api';
 import { deadlineMs } from '../shared/cards';
-import { capOf, type GroupSettings } from '../shared/settings';
+import type { GroupSettings } from '../shared/settings';
+import { MAX_PLAYERS_LIMIT } from '../shared/spots';
 import { DB_LIMIT_MESSAGE } from '../shared/zip10';
 import { auditAutoCredit, type AutoCredit, autoCreditFor, autoCreditStatements, holdShortCashStatements, moneyBackAt, seatMoneyBackStatements, splitSeatStatements } from './credit';
-import { finishLateDropClear, LEAVES_SHORT, OLDEST_DEBT, OPEN_FEE, OPEN_LATE_DROP, tagOldestLateDrop } from './lateFees';
+import { finishLateDropClear, LEAVES_SHORT, OLDEST_DEBT, OPEN_FEE, tagOldestLateDrop } from './lateFees';
 import { FEE_MIN_PLAYERS, lateFeeCutoffMs } from '../shared/lateFees';
 import { newId } from './crypto';
 import { type D1Database, isTriggerError } from './db';
 import { HttpError } from './http';
-import { audit, flatOf, type GroupRow, type SessionRow, waitlistOf, loadRoster, confirmedOf, organizerIdOf, settingsOf, sharesFor, waitQueue } from './repo';
+import { audit, flatOf, type GroupRow, type SessionRow, loadRoster, organizerIdOf, settingsOf, sharesFor } from './repo';
 import { confirmedHeads, hasGuestColumns, nextClaimSeq, trimGuestShares, trimSeatStatements } from './guestSpot';
-import { headCount } from '../shared/guestSpot';
 
 // One court, any number from 4 up to the organizer's max (see shared/spots.ts).
 //
@@ -45,16 +45,7 @@ export type JoinResult =
   | { result: 'confirmed'; creditCents?: number; paidWithCredit?: boolean }
   | { result: 'standby'; position: number }
   | { result: 'already_confirmed' }
-  | { result: 'waitlisted'; position: number }
   | { result: 'spot_taken' };
-
-export interface Promotion {
-  playerId: string;
-  reason: 'spot_opened';
-  /** Credit used on the seat automatically as they moved in. */
-  creditCents: number;
-  paidWithCredit: boolean;
-}
 
 interface ExistingRow {
   id: string;
@@ -272,145 +263,8 @@ function sqlQuote(value: string): string {
   return `'${value}'`;
 }
 
-/** Put the player at the back of the waitlist (no-op if already waiting). */
-async function addToWaitlist(db: D1Database, session: SessionRow, playerId: string, nowIso: string) {
-  const g = await hasGuestColumns(db);
-  const NEXT_CLAIM_SEQ = NEXT_CLAIM_SEQ_OF(g);
-  try {
-    const existing = await existingRow(db, session.id, playerId);
-    if (existing?.status === 'waitlisted') return;
-    if (existing) {
-      await db
-        .prepare(
-          `UPDATE session_players SET status = 'waitlisted', claimed_at = ?2, claim_seq = ${NEXT_CLAIM_SEQ}, confirmed_at = NULL, confirm_seq = NULL,
-             attendance_confirmed_at = NULL, promoted_at = NULL, promotion_reason = NULL, promotion_notified_at = NULL,
-             time_confirmed = NULL, played = NULL,${g ? ' guest_name = NULL, guest_status = NULL, guest_seq = NULL,' : ''}
-             payment_status = CASE WHEN payment_status = 'paid' THEN 'paid' ELSE 'not_applicable' END,
-             updated_at = ?2
-           WHERE id = ?3 AND status <> 'waitlisted'`,
-        )
-        .bind(session.id, nowIso, existing.id)
-        .run();
-    } else {
-      await db
-        .prepare(
-          `INSERT INTO session_players (id, session_id, player_id, status, claimed_at, claim_seq, payment_status, updated_at)
-           VALUES (?3, ?1, ?4, 'waitlisted', ?2, ${NEXT_CLAIM_SEQ}, 'not_applicable', ?2)`,
-        )
-        .bind(session.id, nowIso, newId(), playerId)
-        .run();
-    }
-  } catch (err) {
-    if (isTriggerError(err, 'session_canceled')) throw new HttpError(409, 'session_canceled', 'This game was canceled.');
-    if (!(err instanceof Error && /UNIQUE/i.test(err.message))) throw err;
-  }
-}
-
 /**
- * Apply the automatic moves after anyone joins or leaves: while fewer than
- * the max are in and someone is waiting, the first waiting player moves in
- * ("Spot opened"). Each move is one guarded statement, so it either fully
- * happens or not at all.
- */
-export async function settle(db: D1Database, session: SessionRow, nowIso: string, settings: GroupSettings): Promise<Promotion[]> {
-  // "Card cleanup" (Zip 10) on: no cap but the database's 12, and a move-in is a normal seat (no "spot opened" notice or text card).
-  const maxPlayers = capOf(settings);
-  const quiet = settings.noCap === true;
-  const promoted: Promotion[] = [];
-  // Zip 42: a guest in counts as a person, and a guest waiting behind its host takes its turn in line (server/guestSpot.ts).
-  const g = await hasGuestColumns(db);
-  const CONFIRMED = CONFIRMED_OF(g);
-  // Looked up once, only when someone may move in. Moving in uses their credit like tapping I'm in.
-  let auto: AutoCredit | null | undefined;
-  for (let i = 0; i < 16; i++) {
-    const roster = await loadRoster(db, session.id);
-    const confirmed = g ? headCount(confirmedOf(roster)) : confirmedOf(roster).length;
-    // A waiting guest moves in only behind a host who is in (a host still waiting goes first).
-    const waiting = g ? waitQueue(roster).filter((e) => !e.guest || e.row.status === 'confirmed') : waitlistOf(roster).map((row) => ({ row, guest: false }));
-    if (confirmed >= maxPlayers || waiting.length === 0) break;
-    const next = waiting[0];
-    const row = next.row;
-    if (auto === undefined) auto = await autoCreditFor(db, session, settings);
-    if (next.guest) {
-      // The guest takes the spot. The host's seat now costs two shares: a seat already paid for one is held at what it paid and
-      // owes the rest (the same move Finalize makes when a price goes up), never the organizer's court payment.
-      const two = (auto?.priceCents ?? 0) * 2;
-      let guestCleared = false;
-      const res = await db
-        .batch([
-          db
-            .prepare(
-              `UPDATE session_players SET guest_status = 'confirmed', updated_at = ?2
-               WHERE id = ?3 AND status = 'confirmed' AND guest_status = 'waitlisted' AND guest_name IS NOT NULL AND ${CONFIRMED} < ?4`,
-            )
-            .bind(session.id, nowIso, row.id, maxPlayers),
-          ...(auto
-            ? holdShortCashStatements(db, {
-                sessionId: session.id,
-                feeCents: two,
-                nowIso,
-                playerId: row.player_id,
-                organizerId: auto.organizerId,
-                seatWhere: (sp) => `${sp}.status = 'confirmed' AND ${sp}.guest_status = 'confirmed' AND ${sp}.updated_at = ?1`,
-              })
-            : []),
-          // A guest moving in is a sub too (shared/lateFees.ts rule 3).
-          ...(auto ? subClearStatements(db, auto, session.id, row.player_id, nowIso, g, true) : []),
-        ])
-        .then((all) => {
-          // The sub statements are the last ones (subClearStatements: the guest half, the tag, three money moves, the finish).
-          if (auto) guestCleared = subCleared(all, all.length - 6, g);
-          return all[0];
-        });
-      if (res.meta.changes === 0) break;
-      if (auto && guestCleared) await auditSubClears(db, auto.groupId, session.id, row.player_id, nowIso, auto.priceCents);
-      await audit(db, session.group_id, session.id, 'guest_moved_in', { player: row.display_name, playerId: row.player_id, guest: row.guest_name ?? 'Guest' }, nowIso);
-      continue;
-    }
-    const credits = auto ? autoCreditStatements(db, auto, session.id, row.player_id, nowIso) : [];
-    let cleared = false;
-    const res = await db
-      .batch([
-        db
-          .prepare(
-            `UPDATE session_players
-             SET status = 'confirmed', confirmed_at = ?2,
-                 confirm_seq = ${NEXT_CONFIRM_SEQ},
-                 attendance_confirmed_at = NULL,
-                 ${quiet ? 'promoted_at = NULL, promotion_reason = NULL' : "promoted_at = ?2, promotion_reason = 'spot_opened'"}, promotion_notified_at = NULL,
-                 ${KEEP_PAYMENT_UNLESS_REFUNDED},
-                 played = NULL,
-                 updated_at = ?2
-             WHERE id = ?3 AND status = 'waitlisted' AND ${CONFIRMED} < ?4`,
-          )
-          .bind(session.id, nowIso, row.id, maxPlayers),
-        ...credits,
-        // Moving in from the waitlist is a sub too (shared/lateFees.ts rule 3).
-        ...(auto ? subClearStatements(db, auto, session.id, row.player_id, nowIso, g) : []),
-      ])
-      .then((all) => {
-        if (auto) cleared = subCleared(all, 1 + credits.length, g);
-        return all[0];
-      })
-      .catch((err) => {
-        if (isTriggerError(err, 'session_full')) return { meta: { changes: 0 } };
-        throw err;
-      });
-    if (res.meta.changes === 0) break;
-    if (auto && cleared) await auditSubClears(db, auto.groupId, session.id, row.player_id, nowIso, auto.priceCents);
-    const credit = auto ? await auditAutoCredit(db, auto.groupId, session.id, row.player_id, nowIso) : { cents: 0, paid: false };
-    promoted.push({ playerId: row.player_id, reason: 'spot_opened', creditCents: credit.cents, paidWithCredit: credit.paid });
-  }
-  return promoted;
-}
-
-async function waitlistPosition(db: D1Database, sessionId: string, playerId: string): Promise<number> {
-  const list = waitlistOf(await loadRoster(db, sessionId));
-  return list.findIndex((r) => r.player_id === playerId) + 1;
-}
-
-/**
- * `auto`: in if a spot is open, otherwise the waitlist (player Home).
+ * `auto`: in if a spot is open (player Home). There is no waitlist (Zip 113): past the database's 12 the tap is refused.
  * `claim_only`: in or nothing (substitute invitation links).
  * `organizer`: the organizer giving someone a spot; the same max applies.
  * Repeating the call never creates duplicates.
@@ -421,17 +275,17 @@ export async function joinSession(
   playerId: string,
   nowMs: number,
   mode: 'auto' | 'claim_only' | 'organizer',
-  /** The group's settings for this request (Max players, and the price: "Short games" rides on it). */
+  /** The group's settings for this request (the price: "Short games" rides on it). */
   settings: GroupSettings,
 ): Promise<JoinResult> {
-  const maxPlayers = capOf(settings);
+  // Zip 113: no Max players cap and no waitlist, for good. The one limit is the database's own (12, migration 0013's trigger).
+  const maxPlayers = MAX_PLAYERS_LIMIT;
   assertOpen(session, nowMs);
   const nowIso = new Date(nowMs).toISOString();
   const existing = await existingRow(db, session.id, playerId);
   if (existing?.status === 'confirmed') return { result: 'already_confirmed' };
 
-  // A court on Waitlist works exactly like Not booked here: a normal seat while there is room (credit goes on with it),
-  // and the real waitlist only when the game is full beyond the max.
+  // A court on Waitlist (the venue's court waitlist) works exactly like Not booked here: a normal seat while there is room.
   // Their credit goes on the seat in the same step as the seat itself (never for the organizer).
   const auto = await autoCreditFor(db, session, settings);
   const sub = { cleared: false };
@@ -446,21 +300,12 @@ export async function joinSession(
     return credit.cents > 0 ? { result: 'confirmed', creditCents: credit.cents, paidWithCredit: credit.paid } : { result: 'confirmed' };
   }
   if (mode !== 'auto') return { result: 'spot_taken' };
-  // "Card cleanup" (Zip 10): there is no waitlist. The only way here is the database's own limit (12 in), so say that plainly.
-  if (settings.noCap === true) throw new HttpError(409, 'game_limit', DB_LIMIT_MESSAGE);
-
-  await addToWaitlist(db, session, playerId, nowIso);
-  const promoted = await settle(db, session, nowIso, settings);
-  const mine = promoted.find((p) => p.playerId === playerId);
-  if (mine) return mine.creditCents > 0 ? { result: 'confirmed', creditCents: mine.creditCents, paidWithCredit: mine.paidWithCredit } : { result: 'confirmed' };
-  const row = await existingRow(db, session.id, playerId);
-  if (row?.status === 'confirmed') return { result: 'already_confirmed' };
-  return { result: 'waitlisted', position: await waitlistPosition(db, session.id, playerId) };
+  // No waitlist: the only way here is the database's own limit (12 in), so say that plainly.
+  throw new HttpError(409, 'game_limit', DB_LIMIT_MESSAGE);
 }
 
 /**
- * Leave the session (confirmed or waitlisted), then apply the automatic
- * moves. Money comes back as credit right away: credit they used on this
+ * Leave the session. Money comes back as credit right away: credit they used on this
  * game goes back to their pot, and what they paid in cash becomes a new
  * credit entry (the organizer's own court payment never does).
  *
@@ -487,7 +332,7 @@ export async function withdraw(
      */
     expect?: { owes: boolean; guestSpots?: number | undefined };
   } = {},
-): Promise<{ freedSpot: boolean; changed: boolean; promoted: Promotion[]; creditBackCents: number; creditReturnedCents: number; lateFee: { paid: boolean; oweCents?: number; debtCents?: number } | null; guest?: string | null; stale?: boolean }> {
+): Promise<{ freedSpot: boolean; changed: boolean; creditBackCents: number; creditReturnedCents: number; lateFee: { paid: boolean; oweCents?: number; debtCents?: number } | null; guest?: string | null; stale?: boolean }> {
   assertOpen(session, nowMs);
   const existing = await existingRow(db, session.id, playerId);
   // Zip 42 "Guest spot": the guest leaves with the host. Read before the seat changes (the alert and History name the guest).
@@ -499,7 +344,7 @@ export async function withdraw(
         .first<{ guest_name: string | null; guest_status: string | null }>()
     : null;
   const guestName = guestRow?.guest_name && (guestRow.guest_status === 'confirmed' || guestRow.guest_status === 'waitlisted') ? guestRow.guest_name : null;
-  const nothing = { freedSpot: false, changed: false, promoted: [], creditBackCents: 0, creditReturnedCents: 0, lateFee: null };
+  const nothing = { freedSpot: false, changed: false, creditBackCents: 0, creditReturnedCents: 0, lateFee: null };
   if (!existing || (existing.status !== 'confirmed' && existing.status !== 'waitlisted' && existing.status !== 'withdrawn')) return nothing;
   const nowIso = new Date(nowMs).toISOString();
   const leaving = existing.status !== 'withdrawn';
@@ -676,9 +521,7 @@ export async function withdraw(
       .bind(nowIso, session.id)
       .run();
   }
-  // A court on Waitlist never moves anybody in or out of line by itself: a drop frees a seat for the first real waiter like any game.
-  const promoted = changed ? await settle(db, session, nowIso, settingsOf(group)) : [];
-  return { freedSpot: changed && existing.status === 'confirmed', changed, promoted, creditBackCents: cash + pairBack, creditReturnedCents: credit, lateFee, ...(changed && guestName ? { guest: guestName } : {}) };
+  return { freedSpot: changed && existing.status === 'confirmed', changed, creditBackCents: cash + pairBack, creditReturnedCents: credit, lateFee, ...(changed && guestName ? { guest: guestName } : {}) };
 }
 
 /**
@@ -871,60 +714,4 @@ export async function confirmAttendance(db: D1Database, session: SessionRow, pla
     )
     .bind(nowIso, nowIso, existing.id)
     .run();
-}
-
-/**
- * Organizer correction: put a player at the back of the waitlist. Doesn't
- * trigger automatic moves, or the player would bounce straight back in.
- * Credit on a seat that still owed would sit on a waitlist spot that owes
- * nothing: it goes back to them in the same batch. (A seat paid in full,
- * with credit or cash, stays paid, as before.)
- */
-export async function moveToWaitlist(db: D1Database, session: SessionRow, playerId: string, nowMs: number): Promise<void> {
-  assertOpen(session, nowMs);
-  const nowIso = new Date(nowMs).toISOString();
-  const existing = await existingRow(db, session.id, playerId);
-  if (!existing) return addToWaitlist(db, session, playerId, nowIso);
-  if (existing.status === 'waitlisted') return;
-  // An open late-drop debt (shared/lateFees.ts) is not a seat to move: it would wipe the debt or strand its money.
-  if (isOpenLateDrop(existing)) throw new HttpError(409, 'late_fee_open', 'They dropped late and still owe for this game. Clear it on the Money tab first.');
-  const g = await hasGuestColumns(db);
-  // Zip 42 round 3: a host still owing a guest's spot removed late is not a seat to move either (the move would wipe that $14).
-  if (g) {
-    const own = await db.prepare('SELECT guest_status FROM session_players WHERE id = ?').bind(existing.id).first<{ guest_status: string | null }>();
-    if (own?.guest_status === 'late' && existing.status === 'confirmed')
-      throw new HttpError(409, 'late_fee_open', "Their guest’s spot is still owed (removed late). Clear it in the Players sheet first.");
-  }
-  const NEXT_CLAIM_SEQ = NEXT_CLAIM_SEQ_OF(g);
-  try {
-    await db.batch([
-      db
-        .prepare(
-          `UPDATE session_players SET status = 'waitlisted', claimed_at = ?2, claim_seq = ${NEXT_CLAIM_SEQ}, confirmed_at = NULL, confirm_seq = NULL,
-             attendance_confirmed_at = NULL, promoted_at = NULL, promotion_reason = NULL, promotion_notified_at = NULL, played = NULL,${
-               // Zip 42: the guest goes to the waitlist right behind the host.
-               g
-                 ? `
-             guest_seq = CASE WHEN guest_name IS NOT NULL AND guest_status IN ('confirmed', 'waitlisted') THEN ${NEXT_CLAIM_SEQ} + 1 ELSE guest_seq END,
-             guest_status = CASE WHEN guest_name IS NOT NULL AND guest_status = 'confirmed' THEN 'waitlisted' ELSE guest_status END,`
-                 : ''
-             }
-             payment_status = CASE WHEN payment_status = 'paid' THEN 'paid' ELSE 'not_applicable' END,
-             updated_at = ?2
-           WHERE id = ?3 AND status <> 'waitlisted' AND NOT ${OPEN_LATE_DROP('session_players')}${g ? " AND NOT (status = 'confirmed' AND COALESCE(guest_status, '') = 'late')" : ''}`,
-        )
-        .bind(session.id, nowIso, existing.id),
-      // Only while the seat is on the waitlist and not paid; a repeat finds nothing live and does nothing.
-      db
-        .prepare(
-          `UPDATE credit_ledger SET ended_at = ?1, ended_reason = 'unmarked'
-           WHERE kind = 'used' AND COALESCE(reason, '') <> 'cash' AND session_id = ?2 AND player_id = ?3 AND ended_at IS NULL
-             AND EXISTS (SELECT 1 FROM session_players WHERE session_id = ?2 AND player_id = ?3 AND status = 'waitlisted' AND payment_status <> 'paid')`,
-        )
-        .bind(nowIso, session.id, playerId),
-    ]);
-  } catch (err) {
-    if (isTriggerError(err, 'session_canceled')) throw new HttpError(409, 'session_canceled', 'This game was canceled.');
-    throw err;
-  }
 }

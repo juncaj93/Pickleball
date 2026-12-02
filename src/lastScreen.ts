@@ -103,11 +103,9 @@ function sanitizeGame(s: PlayerSessionView, nowMs: number): PlayerSessionView {
     bookingStatus: s.bookingStatus,
     venueName: s.venueName,
     confirmed: s.confirmed.map((p) => ({ name: p.name, attendanceConfirmed: p.attendanceConfirmed })),
-    waitlist: s.waitlist.map((p) => ({ name: p.name })),
     openSpots: s.openSpots,
     countText: s.countText,
-    full: s.full,
-    joinAs: s.joinAs,
+    ...(s.atLimit ? { atLimit: true } : {}),
     holiday: s.holiday,
     courtState: s.courtState,
     // Zip 14: the court number (look only), so the saved copy draws the same game day card.
@@ -123,9 +121,7 @@ function sanitizeGame(s: PlayerSessionView, nowMs: number): PlayerSessionView {
     mine: s.mine
       ? {
           status: s.mine.status,
-          waitlistPosition: s.mine.waitlistPosition,
           attendanceConfirmed: s.mine.attendanceConfirmed,
-          promotion: null,
           shareCents: null,
           paymentStatus: 'not_applicable',
           selfPaid: false,
@@ -164,7 +160,7 @@ export function sanitize(v: GroupView, nowMs: number): GroupView {
     ...(v.colorCleanup ? { colorCleanup: true } : {}),
     ...(v.playerCardsSimple ? { playerCardsSimple: true } : {}),
     ...(v.cardTimeButtons ? { cardTimeButtons: true } : {}),
-    ...(v.cardCleanup ? { cardCleanup: true } : {}),
+
     ...(v.playerFix1 ? { playerFix1: true } : {}),
     ...(v.alertCards ? { alertCards: true } : {}),
     ...(v.gameDayCard ? { gameDayCard: true as const } : {}),

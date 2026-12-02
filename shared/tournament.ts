@@ -95,9 +95,10 @@ export const formatLocked = (status: string): boolean => status !== 'signup' && 
 // tournament_signups.format_vote. While the vote is open `format` holds a placeholder that no screen shows.
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** What the Create and Edit screen's format choice can be: the two formats, or "Let players vote". */
-export type FormatChoice = TournamentFormat | 'vote';
-export const FORMAT_CHOICES = ['vote', 'doubles', 'americano'] as const;
+/** What the Create and Edit screen's format choice can be: the two formats, or "Let players vote". Zip 115: or "Pick your partner" (stored as
+ *  format 'doubles' with tournaments.pick_partner = 1: the night is Locked doubles, the teams are the pairs players picked). */
+export type FormatChoice = TournamentFormat | 'vote' | 'partner';
+export const FORMAT_CHOICES = ['vote', 'doubles', 'americano', 'partner'] as const;
 /** New tournaments start on this choice. */
 export const DEFAULT_FORMAT_CHOICE: FormatChoice = 'vote';
 export const VOTE_LABEL = 'Let players vote';
@@ -253,7 +254,9 @@ export const isBackSource = (v: string | null | undefined): boolean => typeof v 
  * The style in play once tickets have closed: Americano when an odd number (or 12 or 14, Zip 92) is locked in (whatever was picked); otherwise what
  * is stored (the winner, the organizer's pick, or an earlier switch that the organizer has not switched back).
  */
-export function styleAtClose(format: TournamentFormat, lockedIn: number): TournamentFormat {
+export function styleAtClose(format: TournamentFormat, lockedIn: number, partner = false): TournamentFormat {
+  // Zip 115: Pick your partner never switches (players picked their partners; an odd one out is paired by the organizer).
+  if (partner) return format;
   return playsAmericano(lockedIn) ? 'americano' : format;
 }
 /** The players' one short banner when the style changes after tickets close (Alex reviews the words in the preview). */
@@ -668,6 +671,10 @@ export interface PlayerTournamentView {
   tickets?: PlayerTicketsView;
   /** Zip 56: the canceled tournament's plain card (only for players who were on the list): what came back to this player. */
   canceled?: { backCents: number; claimCents: number };
+  /** Zip 114: downgraded to a regular game: the notice for a player still in that game (it takes the Canceled card's place). */
+  downgrade?: { key: string; title: string; sub: string };
+  /** Zip 114: this tournament became a regular game: no Canceled card (the notice above, or nothing). */
+  downgraded?: true;
   /** Zip 57: Locked doubles teams and game day, once the organizer published the teams (and the style is Locked doubles). Zip 61: the Americano
    *  night (`kind: 'americano'`), once tickets close on Americano, for a player in it. */
   day?: PlayerDayView | PlayerRoundsView;
@@ -695,6 +702,44 @@ export interface PlayerTournamentView {
    * before locking in, brings it back).
    */
   recommendedLevel?: number;
+  /** Zip 115: Pick your partner (the night is Locked doubles; `format` is 'doubles'). The pairs as players see them: names only, never a level. */
+  partner?: PlayerPartnerView;
+}
+
+/** Zip 115: one player on Pick your partner's lists (Who's in, Find a partner, the sign up roster). Gold: locked in (paid). */
+export interface PartnerPerson {
+  id: string;
+  name: string;
+  gold?: true;
+  me?: true;
+  /** On the open list but waiting on their own ask (Find a partner leaves them out). */
+  asking?: true;
+}
+
+/** Zip 115: Pick your partner, as one player sees it (shared/partner.ts pairState, built on the server). */
+export interface PlayerPartnerView {
+  /** pair: they picked each other; asked: I picked someone who has not answered; open: on the list with no partner; none: not on the list. */
+  state: 'pair' | 'asked' | 'open' | 'none';
+  /** pair or asked: the other player. */
+  partner?: { id: string; name: string };
+  /** pair: the team name (null: none yet) and whether it can still be changed (until the team's first game has a score). */
+  teamName?: string | null;
+  canName?: true;
+  /** The players who picked me and wait for my answer, newest first. */
+  askedBy: { id: string; name: string }[];
+  /** My last ask was turned down (or my partner dropped out: `left`): one card, dismissed per phone. */
+  turnedDown?: { key: string; name: string; left?: true };
+  /** pair: who made it: they said yes after my pick, I said yes, or the organizer paired us. */
+  pairBy?: 'them' | 'me' | 'organizer';
+  /** Who's in: the pairs (in the order they formed), then the players on the list with no partner (sign-up order). */
+  pairs: { a: PartnerPerson; b: PartnerPerson; name: string | null; mine?: true }[];
+  open: PartnerPerson[];
+  /** Players in a pair (not offered in the sign up roster). */
+  taken: string[];
+  /** The organizer approved my pair. */
+  approved?: true;
+  /** The teams are locked (published): no more changes from players. */
+  locked?: true;
 }
 
 /** Zip 79: one row of the final board (Americano: a player; Locked doubles: a team, with its two players). */
@@ -769,6 +814,8 @@ export interface PlayerDayGame {
   skipped?: boolean;
   /** Its round is being played now: Enter score shows on it (Zip 72). */
   onNow?: boolean;
+  /** Zip 115 (Pick your partner): a regular game against a team they already played tonight ("Rematch"). */
+  rematch?: true;
 }
 
 /** Zip 112 (Alex): a round of the round robin in which this team has no game (5 teams on 2 courts: one team sits each round). `state` as a
@@ -1300,12 +1347,19 @@ export interface TournamentSignupView {
   at: string;
   /** Zip 66: this player's format vote (organizer only; sent with the vote counts, so the card's Votes row can list names). */
   vote?: FormatVote;
+  /** Zip 115 (Pick your partner): who they picked, when, the team name and the organizer's OK (shared/partner.ts reads them). */
+  partnerId?: string | null;
+  partnerAt?: string | null;
+  teamName?: string | null;
+  pairOk?: string | null;
 }
 
 /** What the organizer's screens get (GET /api/admin/dashboard `tournament`), only while the switch is on. */
 export interface AdminTournamentView {
   id: string;
   name: string;
+  /** Zip 115: Pick your partner (format 'doubles'; the teams are the approved pairs). */
+  pickPartner?: true;
   /** Zip 88: game day, before the start, teams set (Locked doubles) and the courts' numbers set: the card's pill is "Start now". */
   startNow?: true;
   /** Zip 88: the organizer tapped Start now at this time (the night started then; the planned start and end stay). */
@@ -1370,6 +1424,8 @@ export interface AdminTournamentView {
   closed?: boolean;
   /** Zip 56: the tournament night is over (10:00 PM on the date): played, so it cannot be canceled or moved any more. */
   over?: boolean;
+  /** Zip 114: "Downgrade to normal night" can be offered (a date is set, the night has not started). */
+  downgradeOpen?: boolean;
   /** Zip 56: every ticket, spots first (in the order they were taken), then the waitlist, then the rest. */
   tickets?: AdminTicketView[];
   /** Zip 56: when it was canceled (the Canceled card). */

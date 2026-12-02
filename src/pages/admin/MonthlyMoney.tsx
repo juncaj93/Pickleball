@@ -116,18 +116,18 @@ export function MonthlyMoneyPage({ ctx, onBack }: { ctx: AdminCtx; onBack?: () =
               )}
               <dt>Membership</dt>
               <dd>{roll(formatPrice(m.membershipCents))}</dd>
-              <dt>Sessions played</dt>
+              <dt>Games played</dt>
               <dd>{m.sessions.filter((x) => x.state === 'played').length}</dd>
             </dl>
           </div>
           {m.sessions.length === 0 ? (
-            <p className="muted small">No sessions in {m.label}.</p>
+            <p className="muted small">No games in {m.label}.</p>
           ) : (
             <details className="money-sess card">
               <summary>
-                <span>Sessions in {m.label}</span>
+                <span>Games in {m.label}</span>
               </summary>
-              <ul className="rows" aria-label={`Sessions in ${m.label}`}>
+              <ul className="rows" aria-label={`Games in ${m.label}`}>
               {m.sessions.map((s) => (
                 <li key={s.id}>
                   <span className="who">

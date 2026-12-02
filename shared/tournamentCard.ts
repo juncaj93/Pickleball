@@ -3,6 +3,7 @@
 // the screen shows. Organizer only (the player download never imports it).
 import { type AdminTournamentView, formatName, MAX_SPOTS, shortClock, styleAtClose } from './tournament';
 import { AMERICANO_MIN_GAMES, MIN_PLAYERS, nightPlan, type NightPlan } from './tournamentPlan';
+import { partnerPlan } from './partnerSchedule';
 import { suggestionWords, tierCostCents, topTier } from './tournamentMoney';
 import { payByLabel } from './tournamentTickets';
 import { boxCostCents, boxWords, prizesOfRow, type StylePrizes } from './tournamentPrizes';
@@ -62,6 +63,8 @@ export function statusWords(t: AdminTournamentView, nowIso: string, tz: string, 
     return `Payments · ${lockedNumOf(t)} locked in`;
   }
   if (t.status === 'rescheduled') return 'Sign up · rescheduled';
+  // Zip 115 (ADMIN 1): Pick your partner's sign up step.
+  if (t.pickPartner && t.status === 'signup') return 'Sign up · pairs forming';
   if (t.status === 'date_picked') return 'Sign up · date picked';
   const close = t.notSignedUp?.closeAt ?? signupCloseDefault(Date.parse(nowIso), tz);
   return `Sign up · ends ${shortDay(close, tz).split(' ')[0]}`;
@@ -80,7 +83,8 @@ export function prizeWordsFor(style: 'doubles' | 'americano', championCents: num
 }
 
 /** The style words on the When block ("Locked doubles", "Players vote"). */
-export const styleShort = (t: Pick<AdminTournamentView, 'format' | 'formatPending'>): string => (t.formatPending ? 'Players vote' : formatName(t.format));
+export const styleShort = (t: Pick<AdminTournamentView, 'format' | 'formatPending' | 'pickPartner'>): string =>
+  t.pickPartner ? 'Pick your partner' : t.formatPending ? 'Players vote' : formatName(t.format);
 
 export interface MoneySheet {
   /** RIGHT NOW: tickets paid (players with a spot and a price, the organizer's $0 seat not one), their money, the courts, the prizes set (null:
@@ -227,7 +231,8 @@ export type ButtonTone = 'solid' | 'soft' | 'amber' | 'red' | 'plain' | 'quiet';
 export type SubTone = 'green' | 'amber' | 'red' | 'gray' | 'white';
 
 export interface CardButton {
-  key: 'tickets' | 'remind' | 'teams' | 'rounds' | 'prizes' | 'money';
+  /** Zip 115: Pick your partner's card has Pairs in Players' place, Text group in Remind's, and on game day Teams and Courts. */
+  key: 'tickets' | 'remind' | 'teams' | 'rounds' | 'prizes' | 'money' | 'pairs' | 'textgroup' | 'courts';
   title: string;
   sub: string;
   tone: ButtonTone;
@@ -244,7 +249,7 @@ export interface CardButton {
  * Prizes: plain "Not set yet"; on game day amber "Set before tonight"; once set soft green ("$14 each to winners"), never solid.
  * Money: plain; the line green at 0 or more ("+$42 if all pay"), red below ("−$6 if all pay"); on game day with prizes set "You keep +$14".
  */
-export function cardButtons(t: AdminTournamentView, nowIso: string, tz: string): CardButton[] {
+export function cardButtons(t: AdminTournamentView, nowIso: string, tz: string, pairs?: string): CardButton[] {
   const now = Date.parse(nowIso);
   const gameDay = isGameDay(t, nowIso, tz);
   const count = ticketCount(t);
@@ -253,7 +258,23 @@ export function cardButtons(t: AdminTournamentView, nowIso: string, tz: string):
   const solid = all && !t.startNow;
   const out: CardButton[] = [{ key: 'tickets', title: 'Players', sub: ticketWords(count), tone: solid ? 'solid' : 'soft', subTone: solid ? 'white' : 'green' }];
   const start = shortClock(t.start).replace(/ [AP]M$/, '');
-  if (gameDay) {
+  // Zip 115 (ADMIN 1 and 5): Pick your partner. Before game day: Pairs ("4 pairs · 2 waiting · 1 looking", the line `pairs` the card counts)
+  // and Text group (Messages with everyone's number and the invite). Game day: Teams ("Lock before 7:30" until the pairs are locked, then
+  // "4 teams · locked") and Courts (the venue's numbers: "15 and 16", amber "Set courts" until set).
+  if (t.pickPartner) {
+    out.length = 0;
+    if (gameDay) {
+      const d = t.day;
+      const done = !!d && d.phase === 'published';
+      out.push(done ? { key: 'teams', title: 'Teams', sub: `${d!.teams.length} teams · locked`, tone: 'soft', subTone: 'green' } : { key: 'teams', title: 'Teams', sub: `Lock before ${start}`, tone: 'amber', subTone: 'amber' });
+      const nums = d?.courtNumbers ?? null;
+      out.push(nums && nums.length ? { key: 'courts', title: 'Courts', sub: nums.join(' and '), tone: 'plain', subTone: 'amber' } : { key: 'courts', title: 'Courts', sub: 'Set courts', tone: 'amber', subTone: 'amber' });
+    } else {
+      out.push({ key: 'pairs', title: 'Pairs', sub: pairs ?? '', tone: 'soft', subTone: 'green' });
+      out.push({ key: 'textgroup', title: 'Text group', sub: 'Invite everyone', tone: 'plain', subTone: 'amber' });
+    }
+  }
+  if (gameDay && !t.pickPartner) {
     if (t.format === 'americano') {
       // Alex (round 2): Americano has no draft; the rounds are made by the site, so there is nothing to do: always soft, the real count.
       const n = t.rounds?.plan.rounds;
@@ -263,7 +284,7 @@ export function cardButtons(t: AdminTournamentView, nowIso: string, tz: string):
       const done = !!d && d.phase === 'published';
       out.push(done ? { key: 'teams', title: 'Teams', sub: `${d!.teams.length} teams set`, tone: 'soft', subTone: 'green' } : { key: 'teams', title: 'Teams', sub: `Draft before ${start}`, tone: 'amber', subTone: 'amber' });
     }
-  } else {
+  } else if (!t.pickPartner) {
     const due = dueOf(t).length;
     const passed = !!t.payBy && now >= Date.parse(t.payBy);
     if (due === 0) {
@@ -315,12 +336,13 @@ export function pillOf(t: AdminTournamentView): { words: string; unpaid: boolean
  * Bookings are tried in 30 minute steps, 1.5 to 4 hours. A suggestion only: nothing is booked, moved or charged. Null below 6 locked in.
  * Drawn from what the card already has (no server call).
  */
-export function courtTimeLine(t: Pick<AdminTournamentView, 'finalDate' | 'signups' | 'tickets' | 'lockedIn' | 'courts' | 'start' | 'minutes' | 'format'>): string | null {
+export function courtTimeLine(t: Pick<AdminTournamentView, 'finalDate' | 'signups' | 'tickets' | 'lockedIn' | 'courts' | 'start' | 'minutes' | 'format' | 'pickPartner'>): string | null {
   const n = ticketCount(t).locked;
   if (!t.finalDate || n < MIN_PLAYERS) return null;
-  const style = styleAtClose(t.format === 'americano' ? 'americano' : 'doubles', n);
+  const style = styleAtClose(t.format === 'americano' ? 'americano' : 'doubles', n, !!t.pickPartner);
   const full = (minutes: number) => {
-    const plan = nightPlan(n, t.courts, minutes, style);
+    // Zip 115: Pick your partner plans its pairs with its spare time rule (the regular games count the repeats).
+    const plan = t.pickPartner ? partnerPlan(n - (n % 2), t.courts, minutes) : nightPlan(n, t.courts, minutes, style);
     const each = plan.style === 'americano' ? Math.floor((plan.rounds * (plan.onCourt ?? 4)) / Math.min(n, MAX_SPOTS)) : regularGames(plan);
     const min = plan.style === 'americano' ? AMERICANO_MIN_GAMES : 3;
     return { ok: plan.fits && plan.gameTo === 11 && each >= min, each, shorter: plan.fits && plan.gameTo < 11 && each >= min };

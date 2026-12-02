@@ -194,14 +194,15 @@ async function main() {
   await stage('none');
   for (const scheme of SCHEMES)
     for (const width of SIZES)
-      await check(`A Create: Let players vote is the default, three choices, none wraps (${width} ${scheme})`, async () => {
+      await check(`A Create: Let players vote is the default, four choices (Zip 115), none wraps (${width} ${scheme})`, async () => {
         const a = await adminPage({ width, scheme });
         await openSchedule(a);
         await a.page.locator('[data-tm-form="create"]').waitFor();
         assert((await a.page.locator('[data-format="vote"]').getAttribute('aria-pressed')) === 'true', 'the vote is the default');
         assert((await a.page.locator('[data-format="doubles"]').getAttribute('aria-pressed')) === 'false', 'doubles is not');
         const words = flat(await a.page.locator('[data-tm-card="format"]').innerText()).toUpperCase();
-        assert(words === 'FORMAT LET PLAYERS VOTE LOCKED DOUBLES SAME PARTNER ALL NIGHT AMERICANO NEW PARTNER EVERY ROUND', words);
+        // Zip 115: the fourth choice, Pick your partner.
+        assert(words === 'FORMAT LET PLAYERS VOTE LOCKED DOUBLES SAME PARTNER ALL NIGHT AMERICANO NEW PARTNER EVERY ROUND PICK YOUR PARTNER PLAYERS CHOOSE WHO THEY PLAY WITH', words);
         await oneLine(a.page, '[data-tm-card="format"] .tm-format-name');
         await fits(a.page, 'dialog[open]');
         // Zip 87: Create has no prize boxes any more (prizes live only in Prizes); none on the form.
@@ -304,6 +305,11 @@ async function main() {
     assert((await v.page.locator('[data-vote="americano"]').getAttribute('aria-checked')) === 'true', 'Americano picked');
     assert((await v.page.locator('[data-vote="either"]').getAttribute('aria-checked')) === 'false', 'Either let go');
     await v.page.locator('[data-tm-submit]').click();
+    // Zip 115 (every style): 2 dates or fewer of several ask first; Sign up anyway signs up.
+    if (await v.page.locator('[data-tm-few-dates]').waitFor({ timeout: 3000 }).then(() => true, () => false)) {
+      await v.page.waitForTimeout(500);
+      await v.page.locator('[data-confirm-go]').click();
+    }
     await v.page.locator('.tc[data-tc="listed"]').waitFor({ timeout: 10000 });
     assert(JSON.stringify((await dash()).tournament.votes) === JSON.stringify({ locked: 1, americano: 2, either: 1 }), JSON.stringify((await dash()).tournament.votes));
     // Edit sign-up: the vote shows as picked; changing only the vote saves.

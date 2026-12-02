@@ -10,7 +10,7 @@ import { zip9Allowed } from '../shared/zip9';
 import { bookingHoursAllowed } from '../shared/bookingHours';
 import { lateFeeKind, lateFeePriceCents } from '../shared/lateFees';
 import { OPEN_FEE } from './lateFees';
-import { guestWaiting, headCount, seatUnits } from '../shared/guestSpot';
+import { headCount, seatUnits } from '../shared/guestSpot';
 import type { D1Database, D1PreparedStatement } from './db';
 
 export interface GroupRow {
@@ -26,8 +26,7 @@ export interface GroupRow {
   short_games?: boolean;
   /** NOT a column: this request's Booking hours row answer (server/bookingHours.ts longGamesOn, set by withShortGames), carried to settingsOf(group).longGames. */
   long_games?: boolean;
-  /** NOT a column: this request's "Card cleanup" answer (server/zip10.ts withCardCleanup), carried to settingsOf(group).noCap. */
-  card_cleanup?: boolean;
+
   organizer_name: string | null;
   venue_name: string | null;
   venue_address: string | null;
@@ -162,8 +161,6 @@ export function settingsOf(group: GroupRow): GroupSettings {
   if (group.short_games === true) out.shortGames = true;
   // "Booking hours" row on for everyone (Zip 24): the 2.5 and 3 hour length rows price those games. Only there while on, so off the settings are exactly as before.
   if (group.long_games === true) out.longGames = true;
-  // "Card cleanup" on for this request (server/zip10.ts): no Max players cap and no waitlist (capOf, shared/settings.ts). Off: not there.
-  if (group.card_cleanup === true) out.noCap = true;
   return out;
 }
 
@@ -488,17 +485,12 @@ export async function loadRoster(db: D1Database, sessionId: string): Promise<Ros
 }
 
 const byConfirmed = (a: RosterRow, b: RosterRow) => (a.confirm_seq ?? 0) - (b.confirm_seq ?? 0) || a.id.localeCompare(b.id);
-const byClaimed = (a: RosterRow, b: RosterRow) => a.claim_seq - b.claim_seq || a.id.localeCompare(b.id);
 
 /** Confirmed players in the order they got their spot. */
 export function confirmedOf(roster: RosterRow[]): RosterRow[] {
   return roster.filter((r) => r.status === 'confirmed').sort(byConfirmed);
 }
 
-/** Waitlisted players, first come first served. */
-export function waitlistOf(roster: RosterRow[]): RosterRow[] {
-  return roster.filter((r) => r.status === 'waitlisted').sort(byClaimed);
-}
 
 /**
  * Each confirmed player's price for a session, before any credit: the flat
@@ -530,19 +522,6 @@ export function pricesFor(session: SessionRow, roster: RosterRow[], settings: Gr
   return out;
 }
 
-/** Zip 42: one place in line on the waitlist, a player's own seat or a guest waiting behind their host. */
-export interface WaitEntry {
-  row: RosterRow;
-  guest: boolean;
-  seq: number;
-}
-
-/** Zip 42: the whole waitlist in join order, waiting guests included. With no guest it is waitlistOf, one entry per row. */
-export function waitQueue(roster: RosterRow[]): WaitEntry[] {
-  const out: WaitEntry[] = waitlistOf(roster).map((row) => ({ row, guest: false, seq: row.claim_seq }));
-  for (const r of roster) if (guestWaiting(r)) out.push({ row: r, guest: true, seq: r.guest_seq ?? Number.MAX_SAFE_INTEGER });
-  return out.sort((a, b) => a.seq - b.seq || Number(a.guest) - Number(b.guest) || a.row.id.localeCompare(b.row.id));
-}
 
 /** What the venue charges for a session: the cost on the booking, else the typical court cost (a 1.5 hour game's row with "Short games" on). */
 export function courtCostOf(session: PricedGame & Pick<SessionRow, 'court_cost_cents'>, settings: GroupSettings): number {
@@ -566,7 +545,7 @@ export function statusInput(session: SessionRow, roster: RosterRow[]): StatusInp
     adminDecision: session.admin_decision,
     // Zip 42: guests count like players (headCount is confirmed.length when no game has a guest).
     confirmedCount: headCount(confirmed),
-    waitlistCount: waitQueue(roster).length,
+
     unconfirmedAttendanceCount: confirmed.filter((r) => !r.attendance_confirmed_at).length,
   };
 }

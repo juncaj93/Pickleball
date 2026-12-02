@@ -86,8 +86,6 @@ export interface Env {
   SHORT_GAMES?: string;
   /** "Card time and buttons" (Zip 9, time line under the date tile and the joined Calendar | Directions button): the kill switch. Who gets it: Settings > Feature switches, ?cardtime=on. Display only. */
   CARD_TIME_BUTTONS?: string;
-  /** "Card cleanup" (Zip 10: cards without count text, people icon and names, tinted Later cards; no waitlist and no Max players cap): the kill switch, allowed unless "off". Who gets it: Settings > Feature switches, ?cardcleanup=on (server/zip10.ts). */
-  CARD_CLEANUP?: string;
   /** "Alert cards" (Zip 11: one action-card look for every player and organizer alert): the kill switch, allowed unless "off". Who gets it: Settings > Feature switches, ?alertcards=on (server/zip11.ts). Display only. */
   ALERT_CARDS?: string;
   /** Zip 12 "Fewer database trips" (server/speed.ts): the kill switch, allowed unless "off". Who gets it: Settings > Feature switches, ?fewerqueries=on. Changes how the server reads, never what it answers. */

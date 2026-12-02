@@ -8,7 +8,7 @@
 // This file is its own download (src/TournamentSlot.tsx loads it): a phone fetches it only when the server sends a tournament for it, so with
 // the switch off (or a tournament on Only me) a player's download is exactly main's.
 import { theName } from '../../shared/credit';
-import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FormatVote, PlayerTicketsView, PlayerTournamentView } from '../../shared/tournament';
 import { DEFAULT_FORMAT_VOTE, dayShort, formatLine, formatName, monthsBetween, monthSpan, shortClock, startLabel, stubParts } from '../../shared/tournament';
 import { payByLabel, payCountdown, placeWord } from '../../shared/tournamentTickets';
@@ -29,11 +29,18 @@ import { RoundsBody } from './RoundsView';
 import { DirectionsArrowIcon } from '../CardButtons';
 import { COURT_NAME, directionsUrl } from '../../shared/zip9';
 import { dateKeyOf } from '../../shared/bookingHours';
+import { firstName, PARTNER_NAME } from '../../shared/partner';
+import { FindPartnerSheet, NameTeamSheet, nameIn, PartnerCard, PartnerStep, PartnerWho, pickable, type Roster } from './Partner';
 
 /** Zip 60: the format line on the cards. While the players' vote is open it is "Tournament style TBD" (no other words). */
-const formatText = (t: PlayerTournamentView): string => (t.formatTbd || t.styleTbd ? 'Tournament style TBD' : formatLine(t.format));
+const formatText = (t: PlayerTournamentView): string => {
+  // Zip 115: Pick your partner is decided when it is created (no vote): "Pick your partner", and "· with Parker" once you are a pair.
+  if (t.partner) return t.partner.state === 'pair' && t.partner.partner?.name ? `${PARTNER_NAME} · with ${firstName(t.partner.partner.name)}` : PARTNER_NAME;
+  return t.formatTbd || t.styleTbd ? 'Tournament style TBD' : formatLine(t.format);
+};
 /** The card's label for screen readers. */
-const cardLabel = (t: PlayerTournamentView): string => (t.formatTbd || t.styleTbd ? `${t.name}, style to be decided` : `${t.name}, ${formatName(t.format)} tournament`);
+const cardLabel = (t: PlayerTournamentView): string =>
+  t.partner ? `${t.name}, ${PARTNER_NAME} tournament` : t.formatTbd || t.styleTbd ? `${t.name}, style to be decided` : `${t.name}, ${formatName(t.format)} tournament`;
 
 function errorText(err: unknown): string {
   if (err instanceof ApiError) return err.status === 403 && /view only/i.test(err.message) ? VIEW_ONLY_MESSAGE : err.message;
@@ -66,7 +73,14 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
   const look = usePoolsLook();
   const t = look ? { ...real, day: look } : real;
   const toast = useToast();
-  const [sheet, setSheet] = useState<null | 'signup' | 'edit' | 'who' | 'overlay'>(null);
+  const [sheet, setSheet] = useState<null | 'signup' | 'edit' | 'who' | 'overlay' | 'find' | 'change' | 'name'>(null);
+  // Zip 115 (Alex, after testing): a sheet that opens another (Change > Edit my dates, Who's in > the pencil) closes itself first, and that close
+  // must not close the one it just opened: each sheet clears only itself.
+  const closeSheet = (which: NonNullable<typeof sheet>) => () => setSheet((cur) => (cur === which ? null : cur));
+  // Zip 115: Pick your partner. Agree on an ask before signing up opens Sign up with that partner picked (step 2 shows it).
+  const [presetPartner, setPresetPartner] = useState<string | null>(null);
+  const roster: Roster = pay.roster ?? [];
+  const pp = t.partner;
   const [askOut, setAskOut] = useState(false);
   const [askShow, setAskShow] = useState(false);
   const [paying, setPaying] = useState<number | null>(null);
@@ -172,6 +186,34 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
     if (ok) setSheet('overlay');
   }
 
+  // ---- Zip 115: Pick your partner's taps (server/partner.ts) ----
+  const partnerShown = pp?.partner ? nameIn(roster, pp.partner.id, pp.partner.name) : '';
+  async function partnerTap(body: Record<string, unknown>, done: string | ((res: any) => string)) {
+    return run(() => api('POST', '/api/tournament/partner', { tournamentId: t.id, ...body }), done);
+  }
+  /** Agree on an ask: on the list, they are a pair at once; not on the list yet, Sign up opens with that partner picked. */
+  function agree(id: string) {
+    if (!signed) {
+      setPresetPartner(id);
+      setSheet('signup');
+      return;
+    }
+    void partnerTap({ action: 'agree', partnerId: id }, 'You’re a team');
+  }
+  /** Pick someone else on an ask: Find a partner (on the list) or Sign up (not yet). */
+  function pickElse() {
+    if (!signed) {
+      setPresetPartner(null);
+      setSheet('signup');
+      return;
+    }
+    setSheet('find');
+  }
+  async function sendAsk(id: string, name: string) {
+    const ok = await partnerTap({ action: 'ask', partnerId: id }, (r: { result?: string }) => (r?.result === 'pair' ? 'You’re a team' : `Ask sent to ${firstName(name)}`));
+    if (ok) setSheet(null);
+  }
+
   // Back out: what the sheet says comes back is what the server checks (credit and confirmed cash on the ticket, an I paid that waits).
   const mine = k?.mine ?? null;
   const backCents = mine ? mine.creditCents + mine.paidCents + mine.claimCents : 0;
@@ -221,6 +263,21 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
           </button>
         </div>
       )}
+      {/* Zip 115: Pick your partner's one card (someone picked you, waiting, still need a partner, you're a team), right above the ticket. */}
+      {pp && !t.day?.today && !t.reveal && (
+        <PartnerCard
+          t={t}
+          p={pp}
+          roster={roster}
+          meName={pay.meName}
+          org={org}
+          busy={busy}
+          onAgree={agree}
+          onPickElse={pickElse}
+          onName={() => setSheet('name')}
+          onFind={signed && pp.state === 'open' && ticketStateOf(t) === 'lock' ? () => setSheet('find') : undefined}
+        />
+      )}
       {/* Zip 57: on game night (the live window) the live view takes the ticket's place; before it the ticket stays as it is (zip 66's one row). */}
       {t.day?.today || t.reveal ? null : (
         <TicketCard
@@ -228,7 +285,13 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
           org={org}
           busy={busy}
           punch={punch}
-          onSignUp={() => setSheet('signup')}
+          partnerName={partnerShown}
+          onFind={() => setSheet('find')}
+          onChange={() => setSheet('change')}
+          onSignUp={() => {
+            setPresetPartner(null);
+            setSheet('signup');
+          }}
           onWho={() => setSheet(t.status === 'tickets' ? 'overlay' : 'who')}
           onEdit={() => setSheet('edit')}
           onDropOut={() => setAskOut(true)}
@@ -246,6 +309,7 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
             t={t}
             k={k}
             busy={busy}
+            who={pp ? <PartnerWho key="in" p={pp} onName={pp.canName && pp.state === 'pair' ? () => setSheet('name') : undefined} /> : undefined}
             onHold={() => void lock('hold')}
             onKeep={() => {
               setSheet(null);
@@ -269,13 +333,16 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
       )}
       <SignUpSheet
         org={org}
-        key={`signup-${sheet === 'signup'}`}
+        key={`signup-${sheet === 'signup'}-${presetPartner ?? ''}`}
         t={t}
         open={sheet === 'signup'}
         busy={busy}
-        onClose={() => setSheet(null)}
-        onSubmit={async (level, dates, vote) => {
-          const save = () => api('POST', '/api/tournament/signup', { tournamentId: t.id, level, dates, ...(vote ? { formatVote: vote } : {}) });
+        roster={roster}
+        meId={pay.meId ?? null}
+        preset={presetPartner}
+        onClose={closeSheet('signup')}
+        onSubmit={async (level, dates, vote, partnerId) => {
+          const save = () => api('POST', '/api/tournament/signup', { tournamentId: t.id, level, dates, ...(vote ? { formatVote: vote } : {}), ...(partnerId ? { partnerId } : {}) });
           // Reduced motion: no punch, straight to "You're on the list" (the toast and the card).
           if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) {
             const ok = await run(save, "You’re on the list");
@@ -298,7 +365,7 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
           t={t}
           open={sheet === 'edit'}
           busy={busy}
-          onClose={() => setSheet(null)}
+          onClose={closeSheet('edit')}
           onBackOut={() => {
             setSheet(null);
             setAskOut(true);
@@ -310,7 +377,69 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
           }}
         />
       )}
-      <WhoSheet t={t} open={sheet === 'who'} onClose={() => setSheet(null)} />
+      <WhoSheet t={t} open={sheet === 'who'} onClose={closeSheet('who')} onName={pp?.canName && pp.state === 'pair' ? () => setSheet('name') : undefined} />
+      {pp && signed && (
+        <>
+          {/* Zip 115 (PLAYER 7): Find a partner, the open players only. Change: anyone not in a pair, while waiting on someone. */}
+          <FindPartnerSheet
+            key={`find-${sheet === 'find'}`}
+            open={sheet === 'find'}
+            mode="find"
+            people={pp.open.filter((x) => !x.me && !x.asking).map((x) => ({ id: x.id, name: x.name }))}
+            busy={busy}
+            onClose={closeSheet('find')}
+            onSend={(id, name) => void sendAsk(id, name)}
+          />
+          <FindPartnerSheet
+            key={`change-${sheet === 'change'}`}
+            open={sheet === 'change'}
+            mode="change"
+            people={pickable(roster, pp, pay.meId ?? null)}
+            current={pp.state === 'asked' ? (pp.partner?.id ?? null) : null}
+            busy={busy}
+            onClose={closeSheet('change')}
+            onSend={(id, name) => void sendAsk(id, name)}
+            onOpenList={async () => {
+              const ok = await partnerTap({ action: 'open' }, 'You’re on the open list');
+              if (ok) setSheet(null);
+            }}
+            extra={
+              <>
+                {t.openDates.length > 1 && (
+                  <button type="button" className="tm-quiet-link" onClick={() => setSheet('edit')} data-pp-edit-dates>
+                    Edit my dates
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="tm-quiet-link"
+                  onClick={() => {
+                    setSheet(null);
+                    setAskOut(true);
+                  }}
+                  data-tm-backout
+                >
+                  Drop out of tournament
+                </button>
+              </>
+            }
+          />
+          {pp.state === 'pair' && (
+            <NameTeamSheet
+              key={`name-${sheet === 'name'}`}
+              open={sheet === 'name'}
+              names={`${firstName(pay.meName ?? 'You')} + ${firstName(partnerShown)}`}
+              current={pp.teamName ?? null}
+              busy={busy}
+              onClose={closeSheet('name')}
+              onSave={async (name) => {
+                const ok = await partnerTap({ action: 'name', name }, 'Team name saved');
+                if (ok) setSheet(null);
+              }}
+            />
+          )}
+        </>
+      )}
       <ConfirmDialog
         open={askOut}
         title={`Drop out of ${theName(t.name)}?`}
@@ -696,9 +825,16 @@ export function TicketCard({
   onHold,
   onJoin,
   tz = 'America/Detroit',
+  partnerName = '',
+  onFind,
+  onChange,
 }: {
   t: PlayerTournamentView;
   org: string;
+  /** Zip 115: Pick your partner: the partner's name (the phone fills one the server left out), Find a partner and Change. */
+  partnerName?: string;
+  onFind?: () => void;
+  onChange?: () => void;
   /** Zip 94: the group's time zone (the early bird's "Pay by Mon 7 PM"). */
   tz?: string;
   busy: boolean;
@@ -723,6 +859,8 @@ export function TicketCard({
 
   // ---- Zip 56: the plain Canceled card (no balls, no buttons): the kicker in gray, what came back in the bar ----
   if (t.status === 'canceled') {
+    // Zip 114: downgraded to a regular game: the notice above says it (and the game's own card shows the money), so no Canceled card.
+    if (t.downgraded || t.downgrade) return null;
     const c = t.canceled ?? { backCents: 0, claimCents: 0 };
     const money =
       c.claimCents > 0 ? `Your ${formatPrice(c.claimCents + c.backCents)} comes back as credit.` : c.backCents > 0 ? `Your ${formatPrice(c.backCents)} is back as credit.` : 'This tournament is canceled.';
@@ -739,6 +877,36 @@ export function TicketCard({
       {label}
     </button>
   );
+
+  // ---- Zip 115 (PLAYER 4 and 6): Pick your partner, on the list with no partner yet: the row says so. No partner: Find a partner (lime), Who's
+  // in, Drop out. Waiting on someone: "Waiting on Parker", Who's in, Change. Only while it is the next thing to do: before tickets, or once
+  // locked in (a player who still has to pay keeps Lock in here; the partner card above has Find a partner then). Teams locked: as before. ----
+  const pState = signed && t.partner && !t.partner.locked ? t.partner.state : null;
+  if ((pState === 'open' || pState === 'asked') && (!s || s === 'in') && !(k && k.closed && s !== 'in')) {
+    const canDrop = !k || (!k.started && !k.dropClosed);
+    const who = gray('Who’s in', onWho, 'data-tc-who');
+    const bar =
+      pState === 'open' ? (
+        <>
+          {lime('Find a partner', onFind ?? (() => undefined), 'data-pp-find')}
+          {who}
+          {canDrop && (
+            <button type="button" className="tc-link tc-row-drop" onClick={onDropOut} data-tc-drop>
+              Drop out
+            </button>
+          )}
+        </>
+      ) : (
+        <>
+          {/* (Alex, after testing: one row, the card as tall as every ticket card; when the row is tight only the name ends in "…".) */}
+          <WaitWords name={firstName(partnerName) || 'your partner'} />
+          {who}
+          {gray('Change', onChange ?? (() => undefined), 'data-pp-change')}
+        </>
+      );
+    // (Before tickets open the card's own buttons are 44 px, as the signed-up card's; with tickets open 48 px, as Locked in: `-tix`.)
+    return <CardShell t={t} data={`partner-${pState}${k ? '-tix' : ''}`} punch={punch} balls bar={bar} row />;
+  }
 
   // ---- Zip 66b (pictures A1, A2): tickets open: ONE row in every state. On the left the lime button (Lock in · $16, Join standby) or the
   // state's short words centered in its place (Locked in, Spot held, 2nd on standby, Tickets closed, Started); then the gray Who's in (the
@@ -810,7 +978,7 @@ export function TicketCard({
     // Mock 01: the narrower gray button on the left; Edit and Drop out as plain underlined words on the right, wide apart (no mis-taps).
     bar = (
       <>
-        {gray('See who’s signed up', onWho, 'data-tc-who')}
+        {gray(t.partner ? 'Who’s in' : 'See who’s signed up', onWho, 'data-tc-who')}
         <span className="tc-bar-links">
         <button type="button" className="tc-link" onClick={onEdit} data-tc-edit>
           Edit
@@ -828,6 +996,38 @@ export function TicketCard({
   return <CardShell t={t} data={state} punch={punch} balls bar={bar} kicker={kicker} />;
 }
 
+/**
+ * Zip 115 (Alex after testing): "Waiting on Parker" on the ticket's one row. When the words cannot fit beside Who's in and Change (320 px, or
+ * big text), the label shortens to the name alone, which ends in "…" only if even that is too long; never a second line. Measured here (a
+ * hidden copy of the full words against the room the row leaves), again whenever either changes size (text size, rotation, a new name).
+ */
+function WaitWords({ name }: { name: string }) {
+  const box = useRef<HTMLSpanElement>(null);
+  const full = useRef<HTMLSpanElement>(null);
+  const [short, setShort] = useState(false);
+  useLayoutEffect(() => {
+    const el = box.current;
+    const probe = full.current;
+    if (!el || !probe) return;
+    const check = () => setShort(probe.getBoundingClientRect().width > el.getBoundingClientRect().width + 0.5);
+    check();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    ro.observe(probe);
+    return () => ro.disconnect();
+  }, [name]);
+  return (
+    <span ref={box} className="tc-state pp-wait" data-tc-sub data-pp-waiting data-short={short ? '' : undefined} title={`Waiting on ${name}`} aria-label={`Waiting on ${name}`}>
+      {!short && <span className="pp-wait-lead">Waiting on&nbsp;</span>}
+      <span className="pp-wait-name">{name}</span>
+      <span ref={full} className="pp-wait-probe" aria-hidden="true">
+        Waiting on&nbsp;{name}
+      </span>
+    </span>
+  );
+}
+
 /** Zip 64: "2nd on standby" (the bar's short words next to Hold my spot). */
 const shortStandby = (place: number) => (place > 0 ? `${placeWord(place)} on standby` : 'On standby');
 
@@ -842,12 +1042,15 @@ function Overlay({
   busy,
   onHold,
   onKeep,
+  who,
 }: {
   t: PlayerTournamentView;
   k: PlayerTicketsView;
   busy: boolean;
   onHold: () => void;
   onKeep: () => void;
+  /** Zip 115: Pick your partner's Who's in (the pairs) in place of the plain list. */
+  who?: ReactNode;
 }) {
   // Zip 66b: the Who's in sheet (the card's gray Who's in). The card copy, its button, Edit sign-up and Drop out are gone from here (the card's
   // one row has Lock in, Who's in and Drop out). What only this sheet had stays: on standby, the place in line, Hold my spot or Just keep me on
@@ -858,7 +1061,7 @@ function Overlay({
   const mine = k.mine;
   const paid = !!mine && mine.creditCents + mine.paidCents >= k.priceCents;
   const claim = !!mine && mine.claimCents > 0;
-  const lists = [<WhoIn key="in" t={t} />, k.line.length > 0 ? <Waitlist key="line" k={k} /> : null];
+  const lists = [who ?? <WhoIn key="in" t={t} />, k.line.length > 0 ? <Waitlist key="line" k={k} /> : null];
   return (
     <div className="tc-tw stack" data-tw={s}>
       {s === 'line' && (
@@ -1009,6 +1212,12 @@ function VoteBlock({ vote, onPick }: { vote: FormatVote; onPick: (v: FormatVote)
 /** Zip 64 (mock 02): the line under "Your dates" in Sign up and Edit sign-up. */
 const DATES_HELP = 'Tap every date you can make. We pick the one that works for the most people.';
 
+/**
+ * Zip 115 (Alex, every tournament style from now on): Sign up with 2 dates or fewer picked asks first, when more dates are offered than picked
+ * (one offered date, or the date already picked, has nothing more to pick). "Pick more dates" keeps the sheet; "Sign up anyway" signs up.
+ */
+export const fewDates = (picked: number, offered: number): boolean => picked > 0 && picked <= 2 && offered > picked;
+
 function SignUpSheet({
   t,
   org,
@@ -1016,6 +1225,9 @@ function SignUpSheet({
   busy,
   onClose,
   onSubmit,
+  roster = [],
+  meId = null,
+  preset = null,
 }: {
   t: PlayerTournamentView;
   /** The organizer's first name, for "Not sure? Ask Alex." */
@@ -1023,8 +1235,16 @@ function SignUpSheet({
   open: boolean;
   busy: boolean;
   onClose: () => void;
-  onSubmit: (level: number, dates: string[], vote: FormatVote | null) => void;
+  onSubmit: (level: number, dates: string[], vote: FormatVote | null, partnerId: string | null) => void;
+  /** Zip 115: Pick your partner's roster (the group's players) and who this phone is; `preset`: Agree on an ask picked that partner. */
+  roster?: Roster;
+  meId?: string | null;
+  preset?: string | null;
 }) {
+  // Zip 115: Pick your partner has a step for the partner between the level and the dates (all three bars on one line).
+  const partnerOn = !!t.partner;
+  const [partner, setPartner] = useState<string | null>(preset);
+  const [askFew, setAskFew] = useState(false);
   // Zip 60: "Format you'd like" (only while the players' vote is open); Either is fine is preselected.
   const [vote, setVote] = useState<FormatVote>(DEFAULT_FORMAT_VOTE);
   // Alex: a level is picked once. Someone signing up again (after Drop out or Back out) keeps their first level: no level step.
@@ -1034,7 +1254,13 @@ function SignUpSheet({
   // Zip 95 (pictures 3 and 4): the level the organizer recommended after that tournament: a green "RECOMMENDED" tag on its row. The previous
   // level stays picked; the player chooses (picking it plays the level up like any higher level).
   const recommended = previous !== null && t.recommendedLevel !== undefined && t.recommendedLevel > previous ? t.recommendedLevel : null;
-  const [step, setStep] = useState<1 | 2>(locked === null ? 1 : 2);
+  // Steps: 1 level, 2 partner (Pick your partner only), 3 dates. A level picked before skips step 1 (Alex: a level is picked once).
+  const firstStep: 1 | 2 | 3 = locked === null ? 1 : partnerOn ? 2 : 3;
+  const [step, setStep] = useState<1 | 2 | 3>(firstStep);
+  const steps = [...(locked === null ? [1] : []), ...(partnerOn ? [2] : []), 3] as const;
+  const stepNo = (n: number) => steps.indexOf(n as never) + 1;
+  const stepWords = (n: number, words: string) => (steps.length > 1 ? `Step ${stepNo(n)} of ${steps.length} · ${words}` : words);
+  const afterLevel = () => setStep(partnerOn ? 2 : 3);
   const [level, setLevel] = useState<number | null>(locked ?? previous);
   // Zip 79: Next on a level HIGHER than the previous one plays the level up first (once per level reached in this sheet: going Back and Next
   // again on the same level does not play it again; picking higher still does).
@@ -1047,23 +1273,26 @@ function SignUpSheet({
       setLevelUp({ from: previous, to: level });
       return;
     }
-    setStep(2);
+    afterLevel();
   }
   // Once the date is picked there is one date to pick: it starts picked.
   const [pickedRaw, setPicked] = useState<string[]>(t.openDates.length === 1 ? [...t.openDates] : []);
   // Only the dates still open count: one that closed while the sheet was open (the date was picked, midnight passed) drops out, never sent.
   const picked = pickedRaw.filter((d) => t.openDates.includes(d));
+  const send = () => level !== null && onSubmit(level, picked, t.formatTbd ? vote : null, partnerOn ? partner : null);
+  const people = partnerOn ? pickable(roster, t.partner, meId) : [];
   return (
     <Sheet calmFocus open={open} title="Sign up" onClose={onClose} className="tm-sheet">
-      {locked === null && (
-        <div className="tm-steps" aria-hidden="true">
-          <span className="on" />
-          <span className={step === 2 ? 'on' : undefined} />
+      {steps.length > 1 && (
+        <div className={steps.length === 3 ? 'tm-steps tm-steps-3' : 'tm-steps'} aria-hidden="true">
+          {steps.map((n) => (
+            <span key={n} className={stepNo(n) <= stepNo(step) ? 'on' : undefined} />
+          ))}
         </div>
       )}
       {step === 1 ? (
         <div data-tm-step="1">
-          <p className="tm-eyebrow">Step 1 of 2 · Your level</p>
+          <p className="tm-eyebrow">{stepWords(1, 'Your level')}</p>
           <LevelList value={level} onPick={setLevel} previous={previous ?? undefined} recommended={recommended ?? undefined} />
           <p className="tm-help tm-level-note" data-tm-level-note>
             Not sure? Ask {org}.
@@ -1079,32 +1308,80 @@ function SignUpSheet({
               to={levelUp.to}
               onDone={() => {
                 setLevelUp(null);
-                setStep(2);
-                // Review: Next is gone with step 1, so focus moves to the dates step (not lost on the page).
-                requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-tm-step="2"] button, [data-tm-step="2"]')?.focus({ preventScroll: true }));
+                afterLevel();
+                // Review: Next is gone with step 1, so focus moves to the next step (not lost on the page).
+                requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-tm-step="partner"] button, [data-tm-step="2"] button, [data-tm-step="2"]')?.focus({ preventScroll: true }));
               }}
             />
           )}
         </div>
-      ) : (
-        <div data-tm-step="2">
-          {/* Zip 64 (mock 02): the clearer words; the start time is on the ticket. */}
-          <p className="tm-eyebrow">{locked === null ? 'Step 2 of 2 · Your dates' : 'Your dates'}</p>
-          {!t.finalDate && <p className="tm-help" data-tm-dates-help>{DATES_HELP}</p>}
-          <DatesPicker t={t} picked={picked} setPicked={setPicked} />
-          {t.formatTbd && <VoteBlock vote={vote} onPick={setVote} />}
+      ) : step === 2 ? (
+        <div data-tm-step="partner">
+          <p className="tm-eyebrow">{stepWords(2, 'Your partner')}</p>
+          <PartnerStep
+            people={people}
+            picked={partner}
+            onPick={setPartner}
+            onOpen={() => {
+              setPartner(null);
+              setStep(3);
+            }}
+          />
           <SheetBottom>
             {locked === null && (
               <button type="button" className="btn secondary" onClick={() => setStep(1)} data-tm-back>
                 Back
               </button>
             )}
-            <button type="button" className="btn" disabled={busy || picked.length === 0 || level === null} onClick={() => level !== null && onSubmit(level, picked, t.formatTbd ? vote : null)} data-tm-submit>
+            <button type="button" className="btn" disabled={!partner} onClick={() => setStep(3)} data-tm-next>
+              Next
+            </button>
+          </SheetBottom>
+        </div>
+      ) : (
+        <div data-tm-step="2">
+          {/* Zip 64 (mock 02): the clearer words; the start time is on the ticket. */}
+          <p className="tm-eyebrow">{stepWords(3, 'Your dates')}</p>
+          {!t.finalDate && <p className="tm-help" data-tm-dates-help>{DATES_HELP}</p>}
+          <DatesPicker t={t} picked={picked} setPicked={setPicked} />
+          {t.formatTbd && <VoteBlock vote={vote} onPick={setVote} />}
+          <SheetBottom>
+            {steps.length > 1 && (
+              <button type="button" className="btn secondary" onClick={() => setStep(partnerOn ? 2 : 1)} data-tm-back>
+                Back
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn"
+              disabled={busy || picked.length === 0 || level === null}
+              onClick={() => (fewDates(picked.length, t.openDates.length) ? setAskFew(true) : send())}
+              data-tm-submit
+            >
               {busy ? 'Signing up…' : 'Sign up'}
             </button>
           </SheetBottom>
         </div>
       )}
+      {/* Zip 115 (PLAYER 3b, every style): 2 dates or fewer picked, more offered. */}
+      <ConfirmDialog
+        open={askFew && open}
+        title={`Only ${picked.length} ${picked.length === 1 ? 'date' : 'dates'} picked`}
+        body={
+          <p className="tm-confirm-text" data-tm-few-dates>
+            Pick every date you can make. More dates means more players, and a better shot at a full night.
+          </p>
+        }
+        cancelLabel="Pick more dates"
+        confirmLabel="Sign up anyway"
+        danger
+        busy={busy}
+        onCancel={() => setAskFew(false)}
+        onConfirm={() => {
+          setAskFew(false);
+          send();
+        }}
+      />
     </Sheet>
   );
 }
@@ -1167,7 +1444,16 @@ function EditSheet({
   );
 }
 
-function WhoSheet({ t, open, onClose }: { t: PlayerTournamentView; open: boolean; onClose: () => void }) {
+function WhoSheet({ t, open, onClose, onName }: { t: PlayerTournamentView; open: boolean; onClose: () => void; onName?: () => void }) {
+  // Zip 115 (PLAYER 8 and 9): Pick your partner's Who's in: the pairs joined, then the open players, the page-colored sheet like Who's in.
+  if (t.partner)
+    return (
+      <Sheet calmFocus open={open} title={t.name} onClose={onClose} className="tc-tw-overlay">
+        <div className="tc-tw stack">
+          <PartnerWho p={t.partner} onName={onName} />
+        </div>
+      </Sheet>
+    );
   return (
     <Sheet calmFocus open={open} title="Who’s signed up" onClose={onClose} className="tm-sheet">
       <ol className="tm-who" aria-label="Signed up">

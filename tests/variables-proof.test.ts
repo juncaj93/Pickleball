@@ -36,7 +36,9 @@ const BEFORE = JSON.parse(readFileSync(join(ROOT, 'tests/fixtures/cloudflare-var
 const TOML = readFileSync(join(ROOT, 'wrangler.toml'), 'utf8');
 
 const AFTER: Record<EnvName, Vars> = { production: tomlSection('[vars]', TOML), preview: tomlSection('[env.preview.vars]', TOML) };
-const removed = (env: EnvName) => Object.keys(BEFORE[env].plain).filter((k) => !(k in AFTER[env]));
+/** Zip 113: the switch behind this variable is gone (Card cleanup is the only look; no kill switch), so nothing reads it any more. */
+const RETIRED = new Set(['CARD_CLEANUP']);
+const removed = (env: EnvName) => Object.keys(BEFORE[env].plain).filter((k) => !(k in AFTER[env]) && !RETIRED.has(k));
 
 /** Never removed, whatever their value (START_HERE, Zip 45): GO_LINKS, the two motion switches and the preview-only switches. */
 const PROTECTED: Record<EnvName, string[]> = {
@@ -142,7 +144,7 @@ function findReads(): Read[] {
 }
 
 const READS = findReads();
-const PLAIN_NAMES = new Set(ENVS.flatMap((e) => [...Object.keys(BEFORE[e].plain), ...Object.keys(AFTER[e])]));
+const PLAIN_NAMES = new Set(ENVS.flatMap((e) => [...Object.keys(BEFORE[e].plain), ...Object.keys(AFTER[e])]).filter((k) => !RETIRED.has(k)));
 const SECRET_NAMES = new Set(ENVS.flatMap((e) => BEFORE[e].secretNames));
 
 describe('Zip 45: Cloudflare variables (the reduced set)', () => {

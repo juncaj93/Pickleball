@@ -24,7 +24,7 @@ function HistoryTabClassic({ ctx }: { ctx: AdminCtx }) {
   const [view, setView] = useState<'sessions' | 'activity' | 'tournaments' | 'skills'>(r2 ? 'activity' : 'sessions');
   const sessionsChip = (
     <button aria-pressed={view === 'sessions'} onClick={() => setView('sessions')}>
-      Sessions
+      Games
     </button>
   );
   const activityChip = (
@@ -96,10 +96,10 @@ function PastSessions({ ctx }: { ctx: AdminCtx }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const past = ctx.d.sessions.filter((s) => Date.parse(s.endsAt) <= nowMs).reverse();
   const open = past.find((s) => s.id === openId) ?? null;
-  if (past.length === 0) return <Empty>No played sessions yet.</Empty>;
+  if (past.length === 0) return <Empty>No played games yet.</Empty>;
   return (
     <>
-      <ul className="card history-list" aria-label="Past sessions">
+      <ul className="card history-list" aria-label="Past games">
         {past.map((s) => {
           // Once finalized, the people who actually played; until then everyone who was in.
           // Zip 42: "Rowan + Sam (guest)" (no guest: the names, as before).

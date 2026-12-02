@@ -52,28 +52,6 @@ describe('fresh C: I\'m in on another game drops a held drop that never reached 
 });
 
 // Not reachable on the screen: Leave the waitlist is sent at once (never held for Undo), so it never leaves a note.
-describe('fresh C: Leave the waitlist, then moved in before the note is finished', () => {
-  it('the promotion changes the sign-up time, so the note is forgotten and the player stays IN (owing)', async () => {
-    const ctx = await group({ maxPlayers: 4 });
-    const tue = await on(ctx, '2026-10-27');
-    const phones = await Promise.all(['Alex', 'Blair', 'Casey', 'Devon', 'Emery'].map((n) => playerPhone(ctx, n)));
-    for (const p of phones) expect((await p.call('POST', `/api/sessions/${tue.id}/join`, {})).status).toBe(200);
-    const emery = phones[4];
-    const before = (await emery.call('GET', '/api/group')).data;
-    const seat = before.sessions.find((x: any) => x.id === tue.id).mine;
-    expect(seat.status).toBe('waitlisted');
-    // Emery taps Leave the waitlist; the send fails with no signal while the page goes away, the note stays.
-    const note = { sessionId: tue.id, at: Date.now() - 30_000, playerId: before.me.id, signupAt: seat.signupAt };
-    // Meanwhile Devon drops: Emery moves in (confirmed_at = now, so signupAt changes).
-    ctx.app.advance(1_000);
-    expect((await phones[3].call('POST', `/api/sessions/${tue.id}/withdraw`, {})).status).toBe(200);
-    const fresh = (await emery.call('GET', '/api/group')).data;
-    expect(fresh.sessions.find((x: any) => x.id === tue.id).mine.status).toBe('confirmed');
-    // Before today the note was sent (they were still "in or waiting"). Now: forgotten.
-    expect(pendingDropAction(note, Date.now(), () => noteStillApplies(note, fresh), () => false)).toEqual({ do: 'forget' });
-  });
-});
-
 describe('fresh C: Add my name with accent folding', () => {
   // NFD + removing every \p{M} also strips vowel signs that are letters' meaning in Indic scripts.
   it('FIXED: two different Hindi names (Ram, Rama) are both allowed; Jose still finds José', async () => {

@@ -12,7 +12,9 @@ import * as tickets from './tournamentTickets';
 import * as earlyBird from './earlyBird';
 import { poolsLook, tournamentTestStage } from './tournamentTest';
 import * as tournamentDay from './tournamentDay';
+import * as partner from './partner';
 import * as tournamentEnd from './tournamentEnd';
+import * as downgrade from './tournamentDowngrade';
 import { saveLevelCheck } from './levelCheck';
 import { refundCreditBalance, resolveRefundRequest } from './creditActions';
 import { finalizeSession, reopenFinalize } from './finalize';
@@ -87,6 +89,8 @@ route('POST', '/api/tournament/waitlist', player.tournamentWaitlist);
 // Zip 57 (server/tournamentDay.ts): Tournaments, piece 3. A player's result on game night.
 route('POST', '/api/tournament/game', player.tournamentGame);
 route('POST', '/api/tournament/team-name', player.tournamentTeamName);
+// Zip 115: Pick your partner (a player's ask, agree, the open list, the team name before the teams lock).
+route('POST', '/api/tournament/partner', player.tournamentPartner);
 // Zip 58 (server/tournamentDay.ts): Tournaments, piece 4. The team with the best record outside a three-way tie spins the wheel.
 route('POST', '/api/tournament/spin', player.tournamentSpin);
 route('POST', '/api/tournament/award-seen', player.tournamentAwardSeen);
@@ -154,7 +158,6 @@ route('PUT', '/api/admin/sessions/:id/court-number', admin.setCourtNumber);
 route('POST', '/api/admin/sessions/:id/hide', admin.hideFromPlayers);
 route('POST', '/api/admin/sessions/:id/holiday-hours', admin.holidayHours);
 route('POST', '/api/admin/sessions/:id/card-done', admin.cardDone);
-route('POST', '/api/admin/sessions/:id/told', admin.markTold);
 route('GET', '/api/admin/export', (ctx) => admin.exportData(ctx));
 route('GET', '/api/admin/backup', (ctx) => admin.backupFile(ctx));
 // Zip 18: what the View as copy needs besides the backup (the switch rows and the on/off settings), read only. server/zip18.ts.
@@ -178,7 +181,6 @@ route('PUT', '/api/admin/home-collapse-switch', admin.setHomeCollapseSwitch);
 route('PUT', '/api/admin/last-call-switch', admin.setLastCallSwitch);
 route('PUT', '/api/admin/short-games-switch', admin.setShortGamesSwitch);
 route('PUT', '/api/admin/card-time-switch', admin.setCardTimeSwitch);
-route('PUT', '/api/admin/card-cleanup-switch', admin.setCardCleanupSwitch);
 route('PUT', '/api/admin/alert-cards-switch', admin.setAlertCardsSwitch);
 route('PUT', '/api/admin/speed-fewer-queries-switch', admin.setSpeedFewerQueriesSwitch);
 route('PUT', '/api/admin/speed-direct-load-switch', admin.setSpeedDirectLoadSwitch);
@@ -239,6 +241,9 @@ route('PUT', '/api/admin/tournament/:id/plan', tournament.saveTournamentPlan);
 // Zip 60: the Finalize screen's facts for one date (reads only).
 route('GET', '/api/admin/tournament/:id/finalize', tournament.finalizeView);
 route('POST', '/api/admin/tournament/:id/cancel', (ctx) => tournament.cancelTournament(ctx));
+// Zip 114 (server/tournamentDowngrade.ts): "Downgrade to normal night": the confirm's numbers (read only, on the tap), then the downgrade.
+route('GET', '/api/admin/tournament/:id/downgrade', (ctx) => downgrade.downgradeQuoteView(ctx));
+route('POST', '/api/admin/tournament/:id/downgrade', downgrade.downgradeTournament);
 // Zip 59: Hide (and Restore) a canceled tournament.
 route('POST', '/api/admin/tournament/:id/hide', tournament.hideTournament);
 // Zip 56 (server/tournamentTickets.ts): Tournaments, piece 2. Pay by, the answers on one ticket, Reschedule. (Tickets open when the date is
@@ -252,6 +257,9 @@ route('POST', '/api/admin/tournament/:id/reschedule', (ctx) => tickets.reschedul
 // Zip 57 (server/tournamentDay.ts): Tournaments, piece 3. Draft, swap, name and publish teams, the courts' numbers; results, Time check, Pause,
 // Player left.
 route('POST', '/api/admin/tournament/:id/teams', tournamentDay.teamsAction);
+// Zip 115: Pick your partner's Pairs sheet (its ratings load only when it opens) and the organizer's taps (approve, pair with someone else, a name).
+route('GET', '/api/admin/tournament/:id/pairs', (ctx) => partner.adminPairs(ctx));
+route('POST', '/api/admin/tournament/:id/pairs', partner.adminPairsAction);
 route('POST', '/api/admin/tournament/:id/games', tournamentDay.gamesAction);
 // Zip 58 (server/tournamentEnd.ts): Tournaments, piece 4. Edit awards and Confirm winners and end; History > Tournaments.
 route('POST', '/api/admin/tournament/:id/awards', tournamentEnd.awardsAction);

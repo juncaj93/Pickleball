@@ -91,7 +91,7 @@ describe('a game stored on the old court waitlist', () => {
     expect(await join(ctx, 'Alex', s.id)).toEqual({ result: 'confirmed' });
     expect(await join(ctx, 'Blair', s.id)).toEqual({ result: 'confirmed' });
     const x = await adminSession(ctx, s.id);
-    expect(x).toMatchObject({ bookingStatus: 'needs_booking', courtState: null, confirmedCount: 2, waitlistCount: 0 });
+    expect(x).toMatchObject({ bookingStatus: 'needs_booking', courtState: null, confirmedCount: 2 });
     expect(x.state.label).not.toBe('court_waitlist');
     expect(x.state.text).not.toBe('Waiting on the court');
     expect(x.state.flags.needsBooking).toBe(plain);
@@ -101,27 +101,27 @@ describe('a game stored on the old court waitlist', () => {
     expect(row).toMatchObject({ bookingStatus: 'needs_booking', courtState: null, countText: '2 of 4 in', mine: { status: 'confirmed' } });
     // The screen draws it as any game with no court: no money prompt, no waiting words.
     const shown = courtDisplay(alex).sessions.find((v: any) => v.id === s.id)!;
-    expect(shown).toMatchObject({ joinAs: 'in', courtState: null, waitlist: [], mine: { status: 'confirmed', oweCents: 0 } });
+    expect(shown).toMatchObject({ courtState: null, mine: { status: 'confirmed', oweCents: 0 } });
     expect(courtDisplay(alex).payDue.some((o: any) => o.sessionId === s.id)).toBe(false);
     // Leaving frees the seat: nobody else is touched.
     await (await playerPhone(ctx, 'Alex')).call('POST', `/api/sessions/${s.id}/withdraw`, {});
     expect((await adminSession(ctx, s.id)).confirmedCount).toBe(1);
   });
 
-  it('booking it ("court booked", never "court opened") changes nobody\'s seat; every seat owes the flat $14 once it is booked; only a full game has a real waitlist', async () => {
+  it('booking it ("court booked", never "court opened") changes nobody\'s seat; every seat owes the flat $14 once it is booked', async () => {
     const ctx = await withGale(await setupGroup());
     await ctx.organizer.call('PUT', '/api/admin/group', { settings: { maxPlayers: 6 } });
     const s = await waiting(ctx);
     for (const n of [...NAMES, 'Gale']) await join(ctx, n, s.id);
     const before = await adminSession(ctx, s.id);
-    expect(before).toMatchObject({ confirmedCount: 6, waitlistCount: 1 });
-    expect(before.roster.find((r: any) => r.status === 'waitlisted').name).toBe('Gale');
+    // Zip 113: no waitlist: with Max players at 6, Gale is simply the 7th.
+    expect(before).toMatchObject({ confirmedCount: 7 });
     const res = await ctx.organizer.call('POST', `/api/admin/sessions/${s.id}/booked`, {});
     expect(res.data).toEqual({ ok: true, promoted: 0 });
     const x = await adminSession(ctx, s.id);
-    expect(x).toMatchObject({ courtState: null, bookingStatus: 'booked', confirmedCount: 6, waitlistCount: 1 });
+    expect(x).toMatchObject({ courtState: null, bookingStatus: 'booked', confirmedCount: 7 });
     expect((ctx.app.db.raw.prepare('SELECT court_state AS c FROM sessions WHERE id = ?').get(s.id) as { c: string | null }).c).toBeNull();
-    expect(x.roster.filter((r: any) => r.status === 'confirmed').map((r: any) => r.name)).toEqual(NAMES);
+    expect(x.roster.filter((r: any) => r.status === 'confirmed').map((r: any) => r.name)).toEqual([...NAMES, 'Gale']);
     expect(x.roster.map((r: any) => [r.name, r.status, r.confirmSeq, r.promotedAt])).toEqual(before.roster.map((r: any) => [r.name, r.status, r.confirmSeq, r.promotedAt]));
     expect((await dash(ctx)).audit[0]).toMatchObject({ action: 'court_booked', details: { promoted: 0 } });
     expect((await dash(ctx)).audit.some((a: any) => a.action === 'court_opened')).toBe(false);
@@ -129,17 +129,16 @@ describe('a game stored on the old court waitlist', () => {
     expect(alex.owed.find((o: any) => o.sessionId === s.id)).toMatchObject({ amountCents: 1400, finalized: false });
     expect((await asPlayer(ctx, 'Frankie')).owed.find((o: any) => o.sessionId === s.id)).toMatchObject({ amountCents: 1400, finalized: false });
     expect(x.roster.filter((r: any) => r.status === 'confirmed').every((r: any) => r.shareCents === 1400)).toBe(true);
-    expect(await join(ctx, 'Gale', s.id)).toMatchObject({ result: 'waitlisted' });
+    expect(await join(ctx, 'Gale', s.id)).toMatchObject({ result: 'already_confirmed' });
   });
 
-  it('with 5 signing up on an old Waitlist game all 5 are in; with the max at 4 the 5th waits (a real waitlist, because it is full)', async () => {
+  it('with 5 signing up on an old Waitlist game all 5 are in; with the max at 4 the 5th is in too (no waitlist since Zip 113)', async () => {
     const ctx = await setupGroup();
     const s = await waiting(ctx);
     for (const n of NAMES.slice(0, 5)) await join(ctx, n, s.id);
     await ctx.organizer.call('POST', `/api/admin/sessions/${s.id}/booked`, {});
     let x = await adminSession(ctx, s.id);
     expect(x.confirmedCount).toBe(5);
-    expect(x.waitlistCount).toBe(0);
     expect((await asPlayer(ctx, 'Emery')).sessions.find((v: any) => v.id === s.id).countText).toBe('5 in');
 
     await ctx.organizer.call('PUT', '/api/admin/group', { settings: { maxPlayers: 4 } });
@@ -147,12 +146,10 @@ describe('a game stored on the old court waitlist', () => {
     oldWaitlist(ctx, t.id);
     for (const n of NAMES.slice(0, 5)) await join(ctx, n, t.id);
     x = await adminSession(ctx, t.id);
-    expect(x.confirmedCount).toBe(4);
-    expect(x.roster.find((r: any) => r.status === 'waitlisted').name).toBe('Emery');
+    expect(x.confirmedCount).toBe(5);
     await ctx.organizer.call('POST', `/api/admin/sessions/${t.id}/booked`, {});
     x = await adminSession(ctx, t.id);
-    expect(x.confirmedCount).toBe(4);
-    expect(x.roster.find((r: any) => r.status === 'waitlisted').name).toBe('Emery');
+    expect(x.confirmedCount).toBe(5);
   });
 
   // Zip 86 round 2 (Alex): no court Waitlist; "Didn't open" (which canceled the game as court_not_opened) was removed.
@@ -194,14 +191,14 @@ describe('a game stored on the old court waitlist', () => {
 });
 
 describe('player schedule data', () => {
-  it('lists only people who are in (and waiting separately), never everyone', async () => {
+  it('lists only people who are in, never everyone', async () => {
     const ctx = await setupGroup();
     await ctx.organizer.call('PUT', '/api/admin/group', { settings: { maxPlayers: 4 } });
     const s = await firstSession(ctx);
     for (const n of ['Alex', 'Blair', 'Casey', 'Devon', 'Emery']) await join(ctx, n, s.id);
     const row = (await asPlayer(ctx, 'Frankie')).sessions.find((v: any) => v.id === s.id);
-    expect(row.confirmed.map((c: any) => c.name)).toEqual(['Alex', 'Blair', 'Casey', 'Devon']);
-    expect(row.waitlist.map((c: any) => c.name)).toEqual(['Emery']);
+    expect(row.confirmed.map((c: any) => c.name)).toEqual(['Alex', 'Blair', 'Casey', 'Devon', 'Emery']);
+    expect(row.waitlist ?? []).toEqual([]); // Zip 113: [] only for a page open across the deploy
     expect(JSON.stringify(row)).not.toContain('Frankie');
   });
 

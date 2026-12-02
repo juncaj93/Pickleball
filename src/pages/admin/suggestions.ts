@@ -10,7 +10,7 @@ import { formatShortDate, formatTimeRange, localParts } from '../../../shared/ti
 import { nightLastCallMs } from '../../../shared/tasks';
 import { owedGames, owesLateFee, remindAllText, reminderText, sessionTexts, type TextItem } from './textMenu';
 
-export type SuggestionKind = 'promoted' | 'need' | 'checkin' | 'final' | 'pay';
+export type SuggestionKind = 'need' | 'checkin' | 'final' | 'pay';
 
 export interface Suggestion {
   /** Names this card: the kind, the game, and for one person's text, who. */
@@ -67,7 +67,7 @@ function from(s: AdminSessionView, tz: string, kind: SuggestionKind, item: Pick<
   };
 }
 
-const PRIORITY: SuggestionKind[] = ['promoted', 'need', 'checkin'];
+const PRIORITY: SuggestionKind[] = ['need', 'checkin'];
 
 /**
  * Every text worth suggesting right now, whether or not it was already
@@ -88,15 +88,10 @@ export function suggestions(d: AdminDashboard, nowMs: number): Suggestion[] {
       const items = sessionTexts(d, s, nowMs);
       const one = (id: TextItem['id']) => items.find((i) => i.id === id);
       const here: Suggestion[] = [];
-      for (const p of items.filter((i) => i.id === 'promoted')) {
-        const card = from(s, tz, 'promoted', p, p.who, `:${p.label}`);
-        card.who = `1 player (${p.label.replace(/^Spot opened: /, '')})`;
-        here.push(card);
-      }
       const need = one('need');
       if (need && start - nowMs <= NEED_WITHIN_HOURS * 3600_000) here.push(from(s, tz, 'need', need, String(n)));
       const checkin = one('checkin');
-      if (checkin && nowMs >= checkInOpensMs(s.startsAt, tz)) here.push(from(s, tz, 'checkin', checkin, `${n}+${s.waitlistCount}`));
+      if (checkin && nowMs >= checkInOpensMs(s.startsAt, tz)) here.push(from(s, tz, 'checkin', checkin, `${n}+0`)); // "+0": the old waitlist count, kept so a card hidden before Zip 113 stays hidden
       here.sort((a, b) => PRIORITY.indexOf(a.kind) - PRIORITY.indexOf(b.kind));
       upcoming.push(...here);
     } else if (!canceled && s.finalized && daysSince(s.startsAt, nowMs, tz) < PAY_AFTER_DAYS) {

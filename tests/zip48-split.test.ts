@@ -174,13 +174,14 @@ describe('Zip 48: /admin', () => {
       `<link rel="modulepreload" crossorigin href="/assets/${js}">`,
       // The server code the organizer file and View as's copy share (Zip 81: now named venueHours, the venue hours code moved into it out of the
       // player's file; named zip11 until Zip 57; the build now names the same shared file after
-      // shared/tournamentSchedule.ts, one of the modules in it).
-      `<link rel="modulepreload" crossorigin href="/assets/${asset(split, /^(zip11|tournamentSchedule|venueHours)-.*\.js$/)}">`,
+      // shared/tournamentSchedule.ts, one of the modules in it; Zip 114: the same shared file, now named after shared/tournamentClash.ts, which the
+      // downgrade's server code also reads).
+      `<link rel="modulepreload" crossorigin href="/assets/${asset(split, /^(zip11|tournamentSchedule|venueHours|tournamentClash)-.*\.js$/)}">`,
       // Zip 56: the ticket rules (shared/tournamentTickets.ts), shared by the organizer file, the player's tournament file and View as's copy of
       // the server, so the build keeps them in one small file of their own (no style). Zip 66: that file also holds the new shared helpers
       // (shared/tournamentNudge.ts), so the build names it after them. Zip 72: the score words (shared/scores.ts) join the same file, and the
-      // build names it after them.
-      `<link rel="modulepreload" crossorigin href="/assets/${asset(split, /^(tournament(Tickets|Nudge)|scores)-.*\.js$/)}">`,
+      // build names it after them. Zip 115: Pick your partner's pair rules (shared/partner.ts) join it too, and the build names it after them.
+      `<link rel="modulepreload" crossorigin href="/assets/${asset(split, /^(tournament(Tickets|Nudge)|scores|partner)-.*\.js$/)}">`,
       // Zip 55: the tournament calendar and level list, shared with the player's tournament file (src/tournament/parts.tsx), and its style.
       `<link rel="modulepreload" crossorigin href="/assets/${asset(split, /^parts-.*\.js$/)}">`,
       `<link rel="stylesheet" crossorigin href="/assets/${asset(split, /^parts-.*\.css$/)}">`,

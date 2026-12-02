@@ -28,7 +28,7 @@ async function join(ctx: Ctx, sessionId: string, names: string[]) {
 
 /** What this player's Home would draw as the top card (the field the screen reads), or null. */
 async function card(ctx: Ctx, name: string) {
-  return (await (await playerPhone(ctx, name)).call('GET', '/api/group')).data.suggestion as null | { sessionId: string; confirmedCount: number; joinAs: string };
+  return (await (await playerPhone(ctx, name)).call('GET', '/api/group')).data.suggestion as null | { sessionId: string; confirmedCount: number };
 }
 
 const ALL = ['Alex', 'Blair', 'Casey', 'Devon', 'Emery', 'Frankie', ...EXTRA];
@@ -39,9 +39,9 @@ describe("Alex's example: Tuesday has 2 in, Thursday has 4 in", () => {
     await join(ctx, tue.id, ['Alex', 'Blair']);
     await join(ctx, thu.id, ['Casey', 'Devon', 'Emery', 'Frankie']);
     // In neither game: the same card for all, Tuesday, 2 in (the screen says "needs 2 more").
-    for (const n of EXTRA) expect(await card(ctx, n), n).toMatchObject({ sessionId: tue.id, confirmedCount: 2, joinAs: 'in' });
+    for (const n of EXTRA) expect(await card(ctx, n), n).toMatchObject({ sessionId: tue.id, confirmedCount: 2 });
     // In Tuesday: no card for Tuesday, the next game that qualifies is Thursday ("Thursday has 4 in", "You'd make it 5").
-    for (const n of ['Alex', 'Blair']) expect(await card(ctx, n), n).toMatchObject({ sessionId: thu.id, confirmedCount: 4, joinAs: 'in' });
+    for (const n of ['Alex', 'Blair']) expect(await card(ctx, n), n).toMatchObject({ sessionId: thu.id, confirmedCount: 4 });
     // In Thursday only: Tuesday still needs players.
     for (const n of ['Casey', 'Devon', 'Emery', 'Frankie']) expect(await card(ctx, n), n).toMatchObject({ sessionId: tue.id, confirmedCount: 2 });
   });
@@ -93,24 +93,22 @@ describe('which game the card picks', () => {
     const { ctx, tue, thu } = await world();
     await join(ctx, tue.id, ['Alex', 'Blair', 'Casey', 'Devon']);
     await join(ctx, thu.id, ['Alex', 'Blair', 'Casey', 'Devon', 'Emery']);
-    for (const n of ['Frankie', 'Gale', 'Harper']) expect(await card(ctx, n), n).toMatchObject({ sessionId: tue.id, confirmedCount: 4, joinAs: 'in' });
+    for (const n of ['Frankie', 'Gale', 'Harper']) expect(await card(ctx, n), n).toMatchObject({ sessionId: tue.id, confirmedCount: 4 });
     // A player in Tuesday gets Thursday instead; a player in both gets nothing.
     expect(await card(ctx, 'Alex')).toBeNull();
     await join(ctx, thu.id, ['Frankie']);
     expect(await card(ctx, 'Frankie')).toMatchObject({ sessionId: tue.id });
   });
 
-  it('nobody needs players and the soonest is full: the next game with room; all full: no card', async () => {
+  it('Max players no longer makes a game full (Zip 113): with 4 in each and Max players 4, the soonest still has room and is the card', async () => {
     const { ctx, tue, thu } = await world();
     await ctx.organizer.call('PUT', '/api/admin/group', { settings: { maxPlayers: 4 } });
-    await join(ctx, tue.id, ['Alex', 'Blair', 'Casey', 'Devon']); // full at 4
+    await join(ctx, tue.id, ['Alex', 'Blair', 'Casey', 'Devon']);
     await join(ctx, thu.id, ['Alex', 'Blair', 'Casey']);
     // Thursday still needs one: that is the card.
     expect(await card(ctx, 'Gale')).toMatchObject({ sessionId: thu.id, confirmedCount: 3 });
-    await join(ctx, thu.id, ['Devon']); // both full at 4
-    expect(await card(ctx, 'Gale')).toBeNull();
-    // Two spots free up on Thursday (max 6): Tuesday and Thursday both have room, Tuesday (soonest) wins.
-    await ctx.organizer.call('PUT', '/api/admin/group', { settings: { maxPlayers: 6 } });
+    await join(ctx, thu.id, ['Devon']);
+    // Nobody needs players: the soonest game with room for a 5th (only the database's 12 makes a game full).
     expect(await card(ctx, 'Gale')).toMatchObject({ sessionId: tue.id, confirmedCount: 4 });
   });
 

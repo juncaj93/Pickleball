@@ -189,19 +189,6 @@ const CONFIRM = /UPDATE session_players SET self_paid_at = NULL, payment_updated
   });
 });
 
-describe('F3: Unmark on a claimed seat the organizer moved to the waitlist (cash on top of credit)', () => {
-  it('the credit stays on a waitlist seat that owes nothing (today: $3 stuck, no claim card, Finalize never returns it)', async () => {
-    const { ctx } = await group();
-    const { g } = await claimed(ctx, { credit: 300 }); // $3 credit + $11 I paid
-    expect((await ctx.organizer.call('POST', `/api/admin/sessions/${g.id}/roster`, { playerId: ctx.byName.Blair, action: 'waitlist' })).status).toBe(200);
-    expect((await dash(ctx)).paymentClaims).toEqual([expect.objectContaining({ name: 'Blair', cents: 1100 })]);
-    const r = await rowOf(ctx, g.id, 'Blair');
-    expect((await ctx.organizer.call('POST', `/api/admin/sessions/${g.id}/payment`, { playerId: ctx.byName.Blair, paid: false, seen: r.moneySeen })).status).toBe(200);
-    // Same as Didn't pay: the I paid is gone and the credit on the seat is hers again.
-    expect({ pot: potOf(ctx, 'Blair'), onSeat: usedOnSeat(ctx, g.id, 'Blair') }).toEqual({ pot: 300, onSeat: 0 });
-  });
-});
-
 // ---------------------------------------------------------------- F4: the held drop's left-over note (PlayerHome)
 //
 // PlayerHome's look() at a left-over drop note, step for step (src/pages/PlayerHome.tsx, the effect after
@@ -757,36 +744,6 @@ describe('sound: credit always has a way on, and booking an old waitlist game us
     });
   }
 
-  it('Use credit is refused on a real waitlist seat (full game, old Waitlist court row), canceled, the organizer, and a did-not-play seat', async () => {
-    const { ctx } = await group();
-    await ctx.organizer.call('PUT', '/api/admin/group', { settings: { maxPlayers: 4 } });
-    const old = await on(ctx, '2026-10-29');
-    for (const n of ['Blair', 'Alex', 'Casey']) givePot(ctx, n, 1400, old.id);
-    const g = await on(ctx, '2026-11-05');
-    oldWaitlist(ctx, g.id);
-    // The organizer holds a seat and three others fill the game (max 4); Blair is the first real waiter.
-    await ctx.organizer.call('POST', `/api/admin/sessions/${g.id}/roster`, { playerId: ctx.byName.Alex, action: 'confirm' });
-    for (const n of ['Devon', 'Emery', 'Frankie']) expect((await (await playerPhone(ctx, n)).call('POST', `/api/sessions/${g.id}/join`, {})).data).toMatchObject({ result: 'confirmed' });
-    const blair = await playerPhone(ctx, 'Blair');
-    expect((await blair.call('POST', `/api/sessions/${g.id}/join`, {})).data).toMatchObject({ result: 'waitlisted', position: 1 });
-    expect(seatRow(ctx, g.id, 'Blair').status).toBe('waitlisted');
-    const mine = (await blair.call('GET', '/api/group')).data.sessions.find((x: any) => x.id === g.id).mine;
-    expect(mine.useCreditCents).toBe(0);
-    expect((await blair.call('POST', `/api/sessions/${g.id}/use-credit`, {})).status).toBe(409);
-    const alex = await playerPhone(ctx, 'Alex');
-    expect((await alex.call('POST', `/api/sessions/${g.id}/use-credit`, {})).status).toBe(409);
-    await ctx.organizer.call('POST', `/api/admin/sessions/${g.id}/decision`, { decision: 'cancel', confirm: true });
-    expect((await blair.call('POST', `/api/sessions/${g.id}/use-credit`, {})).status).toBe(409);
-    expect([potOf(ctx, 'Blair'), potOf(ctx, 'Alex')]).toEqual([1400, 1400]);
-    // Did not play on a finalized game: no price, nothing to use credit on.
-    const h = await on(ctx, '2026-11-03');
-    await ctx.organizer.call('POST', `/api/admin/sessions/${h.id}/booked`, {});
-    const casey = await playerPhone(ctx, 'Casey');
-    for (const n of ['Devon', 'Emery', 'Frankie', 'Blair']) await (await playerPhone(ctx, n)).call('POST', `/api/sessions/${h.id}/join`, {});
-    ctx.app.now = Date.parse(h.endsAt) + HOUR;
-    await ctx.organizer.call('POST', `/api/admin/sessions/${h.id}/finalize`, { played: ['Devon', 'Emery', 'Frankie', 'Blair'].map((n) => ctx.byName[n]) });
-    expect((await casey.call('POST', `/api/sessions/${h.id}/use-credit`, {})).status).toBe(409);
-  });
 
   it('finalized and reopened seats that owe with credit always show a way (part credit, held cash)', async () => {
     const { ctx } = await group();
@@ -897,34 +854,6 @@ describe('second pass: the fixes do not refuse normal taps or promote twice', ()
     expect((await dash(ctx)).paymentClaims).toEqual([expect.objectContaining({ name: 'Blair' })]);
   });
 
-  it("join on an old Waitlist row whose court is switched meanwhile goes straight in with credit; a full game answers waitlisted", async () => {
-    for (const to of ['not_booked', 'booked'] as const) {
-      const { ctx, db } = await group();
-      const old = await on(ctx, '2026-10-29');
-      givePot(ctx, 'Casey', 1400, old.id);
-      const g = await on(ctx, '2026-11-05');
-      oldWaitlist(ctx, g.id);
-      const casey = await playerPhone(ctx, 'Casey');
-      const gate = db.pauseBefore(SEAT_INSERT, async () => {
-        expect((await ctx.organizer.call('POST', `/api/admin/sessions/${g.id}/court-status`, { status: to })).status).toBe(200);
-      });
-      const res = (await casey.call('POST', `/api/sessions/${g.id}/join`, {})).data;
-      expect(gate.used, to).toBe(true);
-      expect(res, to).toMatchObject({ result: 'confirmed', creditCents: 1400 });
-      expect([seatRow(ctx, g.id, 'Casey').status, potOf(ctx, 'Casey'), usedOnSeat(ctx, g.id, 'Casey')]).toEqual(['confirmed', 0, 1400]);
-    }
-    // Full (max 4) when the court opens mid-tap: waitlisted, nothing used.
-    const { ctx, db } = await group();
-    await ctx.organizer.call('PUT', '/api/admin/group', { settings: { maxPlayers: 4 } });
-    const old = await on(ctx, '2026-10-29');
-    givePot(ctx, 'Frankie', 1400, old.id);
-    const g = await on(ctx, '2026-11-05');
-    oldWaitlist(ctx, g.id);
-    for (const n of ['Blair', 'Casey', 'Devon', 'Emery']) await (await playerPhone(ctx, n)).call('POST', `/api/sessions/${g.id}/join`, {});
-    db.pauseBefore(/VALUES \(\?3, \?1, \?4, 'waitlisted'/, async () => void (await ctx.organizer.call('POST', `/api/admin/sessions/${g.id}/booked`, {})));
-    expect((await (await playerPhone(ctx, 'Frankie')).call('POST', `/api/sessions/${g.id}/join`, {})).data).toMatchObject({ result: 'waitlisted', position: 1 });
-    expect(potOf(ctx, 'Frankie')).toBe(1400);
-  });
 
   it('two joins on an old Waitlist row racing Booked: each in once, credit once each', async () => {
     const { ctx, db } = await group();
@@ -939,26 +868,6 @@ describe('second pass: the fixes do not refuse normal taps or promote twice', ()
     expect((raw(ctx).prepare("SELECT COUNT(*) AS n FROM credit_ledger WHERE kind = 'used' AND session_id = ? AND ended_at IS NULL").get(g.id) as any).n).toBe(2);
   });
 
-  it("Unmark on an organizer-paid seat moved to the waitlist: the payment goes and the credit on it comes back (nothing left on the seat)", async () => {
-    const { ctx } = await group();
-    const old = await on(ctx, '2026-10-29');
-    givePot(ctx, 'Blair', 300, old.id);
-    const g = await on(ctx, '2026-11-05');
-    await ctx.organizer.call('POST', `/api/admin/sessions/${g.id}/booked`, {});
-    const blair = await playerPhone(ctx, 'Blair');
-    await blair.call('POST', `/api/sessions/${g.id}/join`, {});
-    let r = await rowOf(ctx, g.id, 'Blair');
-    await ctx.organizer.call('POST', `/api/admin/sessions/${g.id}/payment`, { playerId: ctx.byName.Blair, paid: true, seen: r.moneySeen, cents: r.owesCents });
-    await ctx.organizer.call('POST', `/api/admin/sessions/${g.id}/roster`, { playerId: ctx.byName.Blair, action: 'waitlist' });
-    r = await rowOf(ctx, g.id, 'Blair');
-    expect((await ctx.organizer.call('POST', `/api/admin/sessions/${g.id}/payment`, { playerId: ctx.byName.Blair, paid: false, seen: r.moneySeen })).status).toBe(200);
-    expect({ pot: potOf(ctx, 'Blair'), onSeat: usedOnSeat(ctx, g.id, 'Blair'), ps: seatRow(ctx, g.id, 'Blair').payment_status }).toEqual({ pot: 300, onSeat: 0, ps: 'not_applicable' });
-    // Moved back in: owes the full $14 again, and auto credit does not re-apply on a promotion back in (Use credit shows).
-    await ctx.organizer.call('POST', `/api/admin/sessions/${g.id}/roster`, { playerId: ctx.byName.Blair, action: 'confirm' });
-    const mine = (await blair.call('GET', '/api/group')).data.sessions.find((s: any) => s.id === g.id).mine;
-    expect(mine.oweCents + mine.creditCents).toBe(1400);
-    expect(mine.oweCents === 1400 ? mine.useCreditCents : 0).toBe(mine.oweCents === 1400 ? 300 : 0);
-  });
 
   it('dashboard moneySeen equals the server for every seat across finalize, reopen, redo, a price change and a cancel', async () => {
     const { ctx } = await group();

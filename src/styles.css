@@ -2311,10 +2311,6 @@ body:has(.tabbar) .pop {
   font-size: 0.86rem;
 }
 
-.in-count {
-  flex: none;
-  color: var(--ink-2);
-}
 
 .dots {
   flex: 0 1 auto;
@@ -2628,12 +2624,6 @@ body:has(.tabbar) .pop {
 .players-top .players-after {
   flex: none;
   margin-left: auto;
-}
-.players-count {
-  flex: none;
-  white-space: nowrap;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
 }
 
 .spots {

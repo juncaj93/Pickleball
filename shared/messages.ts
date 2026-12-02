@@ -88,11 +88,6 @@ export function checkInMessage(s: SessionLike, tz: string, nowMs: number, link: 
 }
 
 
-/** A waitlisted player moved into the 4 after a drop. */
-export function promotedMessage(s: SessionLike, tz: string, nowMs: number, link: string): string {
-  return `A spot opened and you’re in for pickleball ${textWhenAt(s.startsAt, tz, nowMs)}. ${link}`;
-}
-
 /** One optional line from the organizer, ending with a period. */
 function withReason(text: string, reason?: string | null): string {
   const r = (reason ?? '').replace(/\s+/g, ' ').trim();

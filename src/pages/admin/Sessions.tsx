@@ -133,14 +133,10 @@ function SessionCardClassic({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSess
             <PlayersLine
               {...(() => {
                 // Zip 42 "Guest spot": each guest right after its host (no guest: the plain names, as before).
-                const a = rosterLine(s.roster, 'confirmed');
-                const b = rosterLine(s.roster, 'waitlisted');
-                return { names: a.names, waitlist: b.names, ...(a.guestAt ? { guestAt: a.guestAt } : {}), ...(b.guestAt ? { waitGuestAt: b.guestAt } : {}) };
+                const a = rosterLine(s.roster);
+                return { names: a.names, ...(a.guestAt ? { guestAt: a.guestAt } : {}) };
               })()}
-              waitLabel="Waitlist"
               everyone={ctx.d.players.map((p) => p.name)}
-              maxPlayers={ctx.d.group.settings.maxPlayers}
-              cleanup={ctx.d.cardCleanup === true}
               after={live ? <OrganizerInOut ctx={ctx} s={s} /> : undefined}
             />
           )}
@@ -680,16 +676,15 @@ export function useRosterOps(ctx: AdminCtx, s: AdminSessionView) {
   const act = (playerId: string, action: string, msg: string) =>
     // Undo on admin toasts (ADMIN_UNDO): adding someone (Give spot) waits 5 seconds too; Remove already has its own Undo above.
     run(() => api('POST', `/api/admin/sessions/${s.id}/roster`, { playerId, action }), msg, { key: `roster:${playerId}`, ...(ctx.d.adminUndo === true ? { undo: true } : {}) });
-  const inRoster = new Set(s.roster.filter((r) => r.status === 'confirmed' || r.status === 'waitlisted').map((r) => r.playerId));
+  const inRoster = new Set(s.roster.filter((r) => r.status === 'confirmed').map((r) => r.playerId));
   const others = ctx.d.players.filter((p) => p.isActive && !p.adminHidden && !inRoster.has(p.id));
-  // "Card cleanup" (Zip 10): no Max players cap and no waitlist; only the database's 12 stops a Give spot.
-  const cleanup = ctx.d.cardCleanup === true;
-  const full = s.confirmedCount >= (cleanup ? MAX_PLAYERS_LIMIT : ctx.d.group.settings.maxPlayers);
-  return { busy, run, removing, setRemoving, held, removeHeld, live, act, inRoster, others, cleanup, full };
+  // No Max players cap and no waitlist (Zip 113); only the database's 12 stops a Give spot.
+  const full = s.confirmedCount >= MAX_PLAYERS_LIMIT;
+  return { busy, run, removing, setRemoving, held, removeHeld, live, act, inRoster, others, full };
 }
 
 function RosterManager({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
-  const { busy, removing, setRemoving, held, removeHeld, live, act, others, cleanup, full } = useRosterOps(ctx, s);
+  const { busy, removing, setRemoving, held, removeHeld, live, act, others, full } = useRosterOps(ctx, s);
 
   return (
     <div className="stack">
@@ -701,24 +696,19 @@ function RosterManager({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
               <div>
                 <strong>{r.name}</strong>
                 <div className="small muted">
-                  {held.has(r.playerId) ? 'Removed' : r.status === 'waitlisted' ? `#${r.waitlistPosition} on waitlist` : ROSTER_LABEL[r.status]}
+                  {held.has(r.playerId) ? 'Removed' : ROSTER_LABEL[r.status]}
                 </div>
               </div>
-              <Chip tone={held.has(r.playerId) ? 'muted' : r.status === 'confirmed' ? 'ok' : r.status === 'waitlisted' ? 'info' : 'muted'}>{held.has(r.playerId) ? 'Removed' : ROSTER_LABEL[r.status]}</Chip>
+              <Chip tone={held.has(r.playerId) ? 'muted' : r.status === 'confirmed' ? 'ok' : 'muted'}>{held.has(r.playerId) ? 'Removed' : ROSTER_LABEL[r.status]}</Chip>
             </div>
             {live && !held.has(r.playerId) && (
               <div className="btn-row">
-                {r.status === 'confirmed' && !cleanup && (
-                  <button className="btn small secondary" disabled={busy} onClick={() => act(r.playerId, 'waitlist', `${r.name} moved to waitlist`)}>
-                    To waitlist
-                  </button>
-                )}
                 {r.status !== 'confirmed' && (
                   <button className="btn small secondary" disabled={busy || full} onClick={() => act(r.playerId, 'confirm', `${r.name} got a spot`)}>
                     Give spot
                   </button>
                 )}
-                {(r.status === 'confirmed' || r.status === 'waitlisted') && (
+                {r.status === 'confirmed' && (
                   <button className="btn small danger" disabled={busy} onClick={() => setRemoving(r)}>
                     Remove
                   </button>
@@ -742,11 +732,7 @@ function RosterManager({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
                     <button className="btn small secondary" disabled={busy || full} onClick={() => act(p.id, 'confirm', `${p.name} got a spot`)}>
                       Give spot
                     </button>
-                    {!cleanup && (
-                      <button className="btn small ghost" disabled={busy} onClick={() => act(p.id, 'waitlist', `${p.name} added to waitlist`)}>
-                        Waitlist
-                      </button>
-                    )}
+
                   </div>
                 </li>
               ))}

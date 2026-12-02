@@ -19,7 +19,7 @@ const PORT = Number(process.env.E2E_PORT) || 5232;
 const BASE = `http://localhost:${PORT}`;
 const SETUP_TOKEN = 'round2-setup-token-0123456789';
 const PIN = '482913';
-const FILLERS = ['Fa', 'Fb', 'Fc', 'Fd', 'Fe', 'Ff', 'Fg'];
+const FILLERS = ['Fa', 'Fb', 'Fc', 'Fd', 'Fe', 'Ff', 'Fg', 'Fh'];
 const NAMES = ['Alex', 'Ryan', 'Julian', 'Nathan', 'Mitchel', 'Brandon', 'Sam', 'Blair', 'Emery', 'Wren', 'Zed', 'Pia', ...FILLERS];
 const WIDTHS = [360, 375, 390, 430];
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
@@ -116,7 +116,7 @@ async function main() {
   // More states for the "right column is centered" check (later rows):
   //   Wren: $14 credit unused, owing on game 4 (Use credit + Pay)
   //   Zed: part credit on game 5 ("Credit $9 used" + "$5 due" + Pay $5)
-  //   game 7 is full (10 in): Pia is on its waitlist (Leave waitlist), everyone else sees Join waitlist
+  //   game 7 is full (Zip 113: 12 in, the only cap now; no waitlist)
   //   game 8 is canceled
   // Wren and Zed sign up for games 4 and 5 before their credit comes back, so the credit is not used by itself at
   // sign-up (credit at sign-up is automatic now) and Use credit is still theirs to tap.
@@ -240,9 +240,10 @@ async function main() {
           ['this', true, /due/, 250, 'THIS WEEK joined and owing'],
           ['next', true, /Paid/, 205, 'NEXT WEEK joined and paid'],
           ['next', true, /due/, 215, 'NEXT WEEK joined and owing'],
-          ['later', true, /due/, 145, 'LATER joined and owing'],
-          ['later', true, /Paid/, 150, 'LATER joined and paid'],
-          ['later', false, null, 120, 'LATER not joined'],
+          // Zip 113: LATER games are the Card cleanup look's smaller tinted card (no more flat rows), so they are a little taller.
+          ['later', true, /due/, 200, 'LATER joined and owing'],
+          ['later', true, /Paid/, 200, 'LATER joined and paid'],
+          ['later', false, null, 170, 'LATER not joined'],
         ];
         for (const [tier, joined, text, limit, label] of limits) {
           const list = tall(tier, joined, text);
@@ -273,21 +274,19 @@ async function main() {
   // The right column is the exact vertical middle of the whole LATER row, in every state.
   for (const width of WIDTHS) {
     for (const scheme of ['light', 'dark']) {
-      await check(`${width}px ${scheme}: LATER right column centered on the row (I'm in, due chip + Pay, part credit, Use credit, Paid, Leave waitlist, Join waitlist); canceled has none`, async () => {
+      // Zip 113: the flat LATER row (a right column centered on the row) is gone with the old look, and so are Join / Leave waitlist. What is
+      // left of this check: THIS / NEXT WEEK chips beside their button, no waitlist word, and a canceled card has no controls.
+      await check(`${width}px ${scheme}: chip and button on one line, no waitlist words; canceled has no controls`, async () => {
         const seen = new Set();
         for (const name of ['Ryan', 'Wren', 'Zed', 'Pia', 'Sam']) {
           const { ctx, page } = await open(name, width, scheme);
           const facts = await cardFacts(page);
           for (const c of facts) {
-            if (c.tier !== 'later') {
-              // THIS / NEXT WEEK: the chip and its button share one line (centers within 2px).
-              if (c.chipBtn) assert(Math.abs((c.chipBtn[0].t + c.chipBtn[0].b) / 2 - (c.chipBtn[1].t + c.chipBtn[1].b) / 2) <= 2, `${name} ${c.tier}: chip and button are not on one line`);
-              continue;
-            }
-            if (!c.right) continue;
-            const row = (c.box.t + c.box.b) / 2;
-            const col = (c.right.t + c.right.b) / 2;
-            assert(Math.abs(col - row) <= 2, `${name} later row "${c.money}" (${c.label.slice(0, 30)}): right column center is ${col.toFixed(1)}, row center ${row.toFixed(1)}`);
+            // The chip and its button share one line (centers within 2px).
+            // Zip 113: a LATER card is the smaller tinted card; a wide chip ("$14 due · $14 credit") sits on its own line above the button there.
+            if (c.chipBtn && c.tier === 'later' && c.chipBtn[0].b <= c.chipBtn[1].t + 1) assert(Math.abs(c.chipBtn[0].l - c.chipBtn[1].l) <= 2, `${name} later: the chip and the button below it do not line up`);
+            else if (c.chipBtn) assert(Math.abs((c.chipBtn[0].t + c.chipBtn[0].b) / 2 - (c.chipBtn[1].t + c.chipBtn[1].b) / 2) <= 2, `${name} ${c.tier}: chip and button are not on one line ${JSON.stringify(c.chipBtn)} "${c.money}"`);
+            assert(!/waitlist/i.test(c.money), `${name}: "${c.money}"`);
             const kind = /Credit \$\d+ used \$\d+ due/.test(c.money) ? 'part credit' : /Use credit/.test(c.money) ? 'use credit' : /due/.test(c.money) ? 'due + Pay' : /^Paid/.test(c.money) ? 'paid' : /Leave/.test(c.money) ? 'leave waitlist' : /Join/.test(c.money) ? 'join waitlist' : /I’m in/.test(c.money) ? "I’m in" : c.money;
             seen.add(kind);
           }
@@ -298,7 +297,7 @@ async function main() {
           }
           await ctx.close();
         }
-        for (const k of ['due + Pay', 'paid', "I’m in", 'part credit', 'use credit', 'leave waitlist', 'join waitlist']) assert(seen.has(k), `state "${k}" was not on screen (saw ${[...seen]})`);
+        for (const k of ['due + Pay', 'paid', "I’m in", 'part credit', 'use credit']) assert(seen.has(k), `state "${k}" was not on screen (saw ${[...seen]})`);
       });
     }
   }

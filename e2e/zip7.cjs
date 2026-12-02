@@ -509,28 +509,14 @@ async function main() {
   });
   await check('C: game notes and the Court number pill stay; ONE small "On the waitlist" label only for the player on the list', async () => {
     const g = byNote(d0, 'Mixed payments');
-    const full = d0.sessions.find((s) => s.confirmedCount >= 10 && s.waitlistCount === 1);
-    if (d0.cardCleanupForAll) {
-      // Zip 10 "Card cleanup" is on in the fake world: there is no waitlist at all (the seed moved Gray in), so no label anywhere.
+    // Zip 113: no waitlist at all (Card cleanup for good), so no label anywhere.
+    {
       const p = await openPlayer('Gray', { query: 'playercards=on&homecollapse=on' });
       assert((await p.page.locator(`#row-${g.id} .game-note`).innerText()).trim() === 'Mixed payments', 'the admin note is kept');
       assert((await p.page.locator('.on-waitlist').count()) === 0, 'no waitlist label with Card cleanup on');
       assert(!/in line|if someone drops|Standby|Waitlist:|On the waitlist/i.test(await p.page.locator('.schedule').innerText()), 'no waitlist words');
       await p.ctx.close();
-      return;
     }
-    const p = await openPlayer('Gray', { query: `playercards=on&homecollapse=on&s=${full.id}` });
-    assert((await p.page.locator(`#row-${g.id} .game-note`).innerText()).trim() === 'Mixed payments', 'the admin note is kept');
-    const row = p.page.locator(`#row-${full.id}`);
-    assert((await row.locator('.on-waitlist').count()) === 1 && (await row.locator('.on-waitlist').innerText()).trim() === 'On the waitlist', 'Gray: the label');
-    assert((await p.page.locator('.on-waitlist').count()) === 1, 'only one label on the whole screen');
-    const t = (await row.innerText()).replace(/\s+/g, ' ');
-    assert(!/in line|if someone drops|Standby|Waitlist:/i.test(t), `no other waitlist words (${t})`);
-    await p.ctx.close();
-    const q = await openPlayer('Casey', { query: `playercards=on&homecollapse=on&s=${full.id}` });
-    assert((await q.page.locator('.on-waitlist').count()) === 0, 'Casey (not on a list) sees no label');
-    assert(!/Waitlist:|On the waitlist/.test(await q.page.locator(`#row-${full.id}`).innerText()), 'and no list of waiting names');
-    await q.ctx.close();
   });
   await check("C: tapping I'm in instantly makes the You're in card with the calendar icon (even with a slow server)", async () => {
     const p = await openPlayer('Casey', { query: 'playercards=on&instanttaps=on' });

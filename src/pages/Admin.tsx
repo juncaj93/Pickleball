@@ -864,7 +864,7 @@ function SessionsSection({ ctx }: { ctx: AdminCtx }) {
   return (
     <section className="stack" aria-labelledby="sessions-title">
       <h2 id="sessions-title" className="sr-only">
-        Sessions
+        Games
       </h2>
       {list.length === 0 && (
         <div className="week-break">

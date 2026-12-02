@@ -69,6 +69,7 @@ import {
   type OwedTicketView,
 } from '../shared/tournament';
 import { LEVEL_CHECK_TASK, savedLevel } from '../shared/levelCheck';
+import { DOWNGRADE_TASK, downgradeNotice, readDowngradeMark } from '../shared/tournamentDowngrade';
 import { EXPECT_MAX, EXPECT_MIN, expectedPlayers, planMoney, savedExpect, timeMoveWords } from '../shared/tournamentMoney';
 import { columnsOf, prizesOfRow, readPrizes, withPrizes } from '../shared/tournamentPrizes';
 import { defaultPayBy, payByLabel, salesCutoffMs, startMsOf, ticketOwed } from '../shared/tournamentTickets';
@@ -79,6 +80,9 @@ import { type NotSignedUpView, recentFrom } from '../shared/tournamentNudge';
 import { adminDayView, courtNumbersOf, type DayRows, gamesSqlFor, LIVE_AFTER_MS, LIVE_BEFORE_MS, loadDay, playerDayView, teamsSqlFor, tiesFromJson } from './tournamentDay';
 import { adminRoundsView, americanoStarted, freezeAmericanoNight, playerRoundsView } from './americanoDay';
 import { fitWords, nightPlan } from '../shared/tournamentPlan';
+import { partnerPlan } from '../shared/partnerSchedule';
+import { TURNED_DOWN } from '../shared/partner';
+import { checkSignupPick, isPartner, leaveStatements, pickStatements, playerPartnerView } from './partner';
 import { adminEndView, type AwardsPre, awardsFrom, awardsReads } from './tournamentEnd';
 import { fillSpotsStatements, KEPT, keptOff, LATE_DROP_FLOOR, releaseKeptStatements, loadTickets, offListBack, organizerSeatStatement, sqlText, ticketBackStatements, ticketOf, ticketsSqlFor, type TicketWithName, tournamentCanceled } from './tournamentMoney';
 
@@ -170,6 +174,10 @@ export interface TournamentRow {
   early_until?: string | null;
   /** Zip 94: the Early bird pricing switch row (1: on), when the read carried it (every read with START_COL does). */
   early_on?: number | null;
+  /** Zip 115 (migration 0031): 1 = Pick your partner (format 'doubles'; the teams are the pairs players picked). Missing before 0031. */
+  pick_partner?: number | null;
+  /** Zip 114: the "Downgrade to normal night" marker, when the read carried it (organizer: its detail; player: its detail and their seat, JSON). */
+  downgraded?: string | null;
 }
 
 /**
@@ -180,6 +188,11 @@ export function startNowOpen(t: TournamentRow, format: TournamentFormat, tz: str
   if (statusOf(t) !== 'tickets' || !t.final_date || t.final_date !== todayKey(nowMs, tz) || nowMs >= nightStartMs(t, tz) || nightOver(t, tz, nowMs)) return false;
   if (!styleDecided(t, nowMs) || !courtNumbersOf(t)) return false;
   return format === 'americano' || !!t.teams_at;
+}
+
+/** Zip 114: "Downgrade to normal night" can be offered: a date is set (tickets open on it) and the night has not started (its start, or Start now). */
+export function downgradeOpen(t: TournamentRow, tz: string, nowMs: number): boolean {
+  return (statusOf(t) === 'tickets' || statusOf(t) === 'date_picked') && !!t.final_date && nowMs < nightStartMs(t, tz);
 }
 
 /**
@@ -211,6 +224,11 @@ export interface SignupRow {
   is_active: number;
   /** The level the player picked first for this tournament (the level history), or null for none: it stays theirs (Alex). */
   first_level: number | null;
+  /** Zip 115 (migration 0031): Pick your partner. Who they picked (or 'no:<id>' in partner_at: an ask turned down), the pair's name, the OK. */
+  partner_id?: string | null;
+  partner_at?: string | null;
+  team_name?: string | null;
+  pair_ok?: string | null;
 }
 
 /** SQL over a sign-up alias: the level this player picked first for this tournament (their own picks in the level history, oldest first). */
@@ -301,9 +319,10 @@ export async function shownTournament(db: D1Database, group: GroupRow, nowMs: nu
 // A canceled one with an I paid still waiting stays until the organizer answers it (only confirmed money becomes credit), whatever its age.
 const WAITING = 'EXISTS (SELECT 1 FROM tournament_tickets k WHERE k.tournament_id = tournaments.id AND k.claim_cents > 0)';
 /** The organizer's pick (?1 the group, ?2 the canceled cutoff): the open tournament, else one canceled lately, else one with an I paid waiting. */
-const SHOWN_WHERE = `group_id = ?1 AND (status IN ${OPEN} OR ${shownCanceled()} OR (status = 'canceled' AND ${WAITING}))
+const SHOWN_WHERE = `group_id = ?1 AND (status IN ${OPEN} OR (${shownCanceled()} AND ${markDetailSql(DOWNGRADE_TASK, 'tournaments.id')} IS NULL) OR (status = 'canceled' AND ${WAITING}))
        ORDER BY CASE WHEN status = 'canceled' THEN 1 ELSE 0 END, created_at DESC, id LIMIT 1`;
-const SHOWN_SQL = `SELECT *, (status = 'canceled' AND ${WAITING}) AS claims_waiting, ${tiesJsonSql('tournaments')}, ${markDetailSql(EXPECT_TASK, 'tournaments.id')} AS expect_saved, ${START_COL('tournaments.id')} FROM tournaments
+const SHOWN_SQL = `SELECT *, (status = 'canceled' AND ${WAITING}) AS claims_waiting, ${tiesJsonSql('tournaments')}, ${markDetailSql(EXPECT_TASK, 'tournaments.id')} AS expect_saved, ${START_COL('tournaments.id')},
+         CASE WHEN status = 'canceled' THEN ${markDetailSql(DOWNGRADE_TASK, 'tournaments.id')} ELSE NULL END AS downgraded FROM tournaments
        WHERE ${SHOWN_WHERE}`;
 type ShownRow = TournamentRow & { claims_waiting: number; ties_json?: string };
 
@@ -313,6 +332,8 @@ function shownFrom(row: ShownRow | null, group: GroupRow, nowMs: number): Tourna
   const { claims_waiting: claims, ties_json: _ties, ...t } = row;
   void _ties;
   if (t.status === 'canceled' && !claims && datePassed(t, todayKey(nowMs, group.timezone))) return null;
+  // Zip 114: a tournament downgraded to a regular game shows no Canceled card: the game it became is on Home.
+  if (t.status === 'canceled' && !claims && t.downgraded) return null;
   return t;
 }
 
@@ -352,13 +373,23 @@ type ActiveRow = TournamentRow & { org_saved: string | null; viewer_name: string
 /** Zip 77: a reveal's board can play for this long after the tap. */
 export const REVEAL_SHOW_HOURS = 6;
 const shownEnded = (t = '') => `(${t}status = 'ended' AND ${t}ended_at IS NOT NULL AND ${t}final_date >= date(?2, '+${CANCELED_DAYS - 1} days', '-5 hours'))`;
+/**
+ * Zip 114: on a canceled tournament, the downgrade marker, this player's seat (?4) and the game it became (its start now, canceled or not), as one JSON column of the row's own
+ * statement (the task_log_once index; nothing at all is looked up for a tournament that is not canceled): no new trip.
+ */
+const DOWNGRADE_FOR_PLAYER = (idRef: string) =>
+  `(SELECT json_object('d', h.detail, 'seat', (SELECT sp.status FROM session_players sp WHERE sp.session_id = json_extract(h.detail, '$.s') AND sp.player_id = ?4),
+      'game', json((SELECT json_object('at', g.starts_at, 'status', g.status) FROM sessions g WHERE g.id = json_extract(h.detail, '$.s'))))
+    FROM task_log h WHERE h.session_id IS NULL AND h.task = '${DOWNGRADE_TASK}' || ${idRef} AND h.kind IN ('mark', 'sent') AND h.kind = 'mark' LIMIT 1)`;
+
 /** A player's pick (?1 the group, ?2 the canceled cutoff): the open tournament, else one ended in the last two days, else one canceled lately. */
 const ACTIVE_WHERE = `t.group_id = ?1 AND (t.status IN ${OPEN} OR ${shownEnded('t.')} OR ${shownCanceled('t.')})
        ORDER BY CASE WHEN t.status = 'canceled' THEN 2 WHEN t.status = 'ended' THEN 1 ELSE 0 END, t.created_at DESC, t.id LIMIT 1`;
 const ACTIVE_FOR_PLAYER_SQL = `SELECT t.*, ${tiesJsonSql('t')}, ${markDetailSql(TIME_TASK, 't.id')} AS time_moved, ${START_COL('t.id')},
          CASE WHEN t.visibility = 'all' THEN NULL ELSE (SELECT id FROM players WHERE id = ?3 AND group_id = t.group_id) END AS org_saved,
          CASE WHEN t.visibility = 'all' THEN NULL ELSE (SELECT display_name FROM players WHERE id = ?4 AND group_id = t.group_id) END AS viewer_name,
-         CASE WHEN t.status = 'canceled' THEN (SELECT status FROM tournament_signups WHERE tournament_id = t.id AND player_id = ?4) ELSE NULL END AS my_signup
+         CASE WHEN t.status = 'canceled' THEN (SELECT status FROM tournament_signups WHERE tournament_id = t.id AND player_id = ?4) ELSE NULL END AS my_signup,
+         CASE WHEN t.status = 'canceled' THEN ${DOWNGRADE_FOR_PLAYER('t.id')} ELSE NULL END AS downgraded
        FROM tournaments t WHERE ${ACTIVE_WHERE}`;
 
 /** Zip 77: a tournament's saved results with the names (the reveal board). Only an ended tournament has any. */
@@ -387,7 +418,7 @@ const PREVIOUS_LEVEL_SQL = `SELECT COALESCE(r.approved_level, r.picked_level) AS
 const signupsSqlFor = (idSql: string) => `SELECT s.*, p.display_name, p.is_active, ${FIRST_LEVEL_SQL('s')} AS first_level FROM tournament_signups s JOIN players p ON p.id = s.player_id
        WHERE s.tournament_id = ${idSql} ORDER BY s.joined_at, s.rowid`;
 
-async function signupRows(db: D1Database, tournamentId: string): Promise<SignupRow[]> {
+export async function signupRows(db: D1Database, tournamentId: string): Promise<SignupRow[]> {
   const { results } = await db.prepare(signupsSqlFor('?')).bind(tournamentId).all<SignupRow>();
   return results;
 }
@@ -757,7 +788,8 @@ async function settleStyle(ctx: Ctx, group: GroupRow, t: TournamentRow, tickets:
   if (!styleDecided(t, ctx.nowMs) || salesClosed(t, group.timezone, ctx.nowMs)) return t;
   const n = lockedInCount(tickets);
   // Zip 92 (Alex): an odd count, 12 or 14 plays Americano (playsAmericano, the fairness rule); 8, 10 and 16 keep Locked doubles.
-  if (!playsAmericano(n) || formatOf(t) !== 'doubles') return t;
+  // Zip 115: Pick your partner never switches (the players picked their partners).
+  if (!playsAmericano(n) || formatOf(t) !== 'doubles' || isPartner(t)) return t;
   if (upkeep) upkeep.tried = true;
   const source = `odd:${ctx.nowIso}`;
   try {
@@ -892,6 +924,9 @@ const shownDate = (t: TournamentRow): string | null => (statusOf(t) === 'date_pi
  * creating it: just "Format: Locked doubles", no vote claim). `key` is new for every date pick (a re-pick or a reschedule shows a fresh
  * alert) and carries the player, so a dismissed alert stays dismissed for that player only. No vote counts, ever.
  */
+/** Zip 113: added to "Most players voted ..." while the style can still change (tickets not closed yet). */
+export const STYLE_AT_PAY_BY = 'Style is set at Pay by.';
+
 function formatAlertFor(t: TournamentRow, group: GroupRow, playerId: string, nowMs: number, styleTbd = false, signups: readonly SignupRow[] = []): { key: string; title: string; sub: string } | null {
   // Every tournament gets it when its date is locked (Alex, pass 2); only a real vote majority says "Most players voted". A format chosen when
   // creating it (no source), changed by hand, or decided by the tie rule shows the date and the format only.
@@ -907,8 +942,11 @@ function formatAlertFor(t: TournamentRow, group: GroupRow, playerId: string, now
   const counts = tallyVotes(signups.filter((r) => r.status === 'in' && r.is_active === 1 && storedDays(r.dates).includes(date)).map((r) => r.format_vote));
   const words = formatAlertWords(t.name, t.final_date, formatOf(t), source, counts, tomorrow);
   // Zip 64: the style is not final until tickets close: the alert says the vote's result only when it was a real majority, else "TBD".
-  // (A real majority's "Most players voted Americano." stays: it is a fact about the vote, not the final style.)
-  if (styleTbd && !words.sub.startsWith('Most players')) words.sub = 'Tournament style TBD';
+  // Zip 113 (audit 109): a real majority's "Most players voted Locked doubles." sat right above the card's "Tournament style TBD" and read
+  // as a contradiction; it now says when the style is decided.
+  if (styleTbd) words.sub = words.sub.startsWith('Most players') ? `${words.sub} ${STYLE_AT_PAY_BY}` : 'Tournament style TBD';
+  // Zip 115: Pick your partner was decided when it was created (no vote, no switch).
+  if (isPartner(t)) words.sub = 'Pick your partner';
   return { key: `fmt:${t.id}:${t.date_picked_at ?? t.final_date}:${playerId}`, ...words };
 }
 
@@ -1023,7 +1061,8 @@ export async function playerTournamentFor(
   const decided = styleDecided(t2, ctx.nowMs);
   // Once the night starts the style is frozen as stored (no switch after the start; review).
   const live = decided && !salesClosed(t2, group.timezone, ctx.nowMs);
-  const styleTbd = !tbd && !decided && (statusOf(t) === 'tickets' || statusOf(t) === 'date_picked') && !!t.final_date;
+  // Zip 115: Pick your partner is never TBD (it never switches).
+  const styleTbd = !tbd && !decided && (statusOf(t) === 'tickets' || statusOf(t) === 'date_picked') && !!t.final_date && !isPartner(t);
   const banner = decided ? styleBannerWords(t2.format_source) : null;
   const real = startSetOf(t) ? realTimes(t) : null;
   const alert = formatAlertFor(t2, group, playerId, ctx.nowMs, styleTbd, all);
@@ -1033,7 +1072,7 @@ export async function playerTournamentFor(
   const base: PlayerTournamentView = {
     id: t.id,
     name: t.name,
-    format: live ? styleAtClose(formatOf(t2), lockedInCount(tickets)) : formatOf(t2),
+    format: live ? styleAtClose(formatOf(t2), lockedInCount(tickets), isPartner(t2)) : formatOf(t2),
     status: statusOf(t),
     start: real ? real.start : plan.start,
     minutes: real ? real.minutes : plan.minutes,
@@ -1056,8 +1095,17 @@ export async function playerTournamentFor(
     ...(!mine && !before && statusOf(t) !== 'canceled' ? await previousLevelOf(ctx, group, playerId, pre) : {}),
     ...(onlyMe ? { onlyMe: true as const } : {}),
   };
+  // Zip 115: Pick your partner: the pairs as this player sees them (names only), from the rows already read (and the group's players, by id).
+  // A player asked who is not on the list has no name here: the phone fills it from the group's players it already has (no new read).
+  if (isPartner(t) && statusOf(t) !== 'canceled') base.partner = playerPartnerView(t2, all, tickets, playerId, new Map(all.map((r) => [r.player_id, r.display_name])));
   // Zip 56: the plain Canceled card, with what came back to this player (Zip 62: from the screen's batch when it read this very row).
-  if (statusOf(t) === 'canceled') return { ...base, canceled: (readTickets && pre?.canceledMoney) || (await canceledMoneyOf(ctx.db, t.id, playerId)) };
+  if (statusOf(t) === 'canceled') {
+    const canceled = (readTickets && pre?.canceledMoney) || (await canceledMoneyOf(ctx.db, t.id, playerId));
+    // Zip 114: downgraded to a regular game: the notice (for everyone still in that game) takes the Canceled card's place.
+    const down = downgradeNoteOf(t, canceled.backCents, playerId, group.timezone);
+    // Once downgraded the Canceled card never shows (its "$18 is back" would be wrong once the game took $14): the notice, or nothing.
+    return { ...base, canceled, ...(t.downgraded ? { downgraded: true as const } : {}), ...(down ? { downgrade: down } : {}) };
+  }
   // Piece 1's stage (tickets never opened) sends what it did.
   if (!ticketsEverOpened(t)) return base;
   // Zip 57: the teams and game day, once the organizer published the teams, while the style is Locked doubles (an Americano night has no teams).
@@ -1266,6 +1314,24 @@ async function playerTicketsView(
 const placeOf = (k: { place: string }): TicketPlaceView => (k.place === 'spot' || k.place === 'line' ? k.place : 'none');
 
 /**
+ * Zip 114: the notice for a player still in the regular game a downgraded tournament became (null for anyone else: off the list, never in that
+ * game, or out of it since). `backCents`: what their ticket gave back (the game then took its price from it).
+ */
+function downgradeNoteOf(t: TournamentRow, backCents: number, playerId: string, tz: string): { key: string; title: string; sub: string } | null {
+  if (!t.downgraded) return null;
+  let read: { d?: string | null; seat?: string | null; game?: { at?: string; status?: string } | null };
+  try {
+    read = JSON.parse(t.downgraded) as typeof read;
+  } catch {
+    return null;
+  }
+  const mark = readDowngradeMark(read.d);
+  // Only while they are still in it and it is still on; the time as the game has it now (it may have been moved since).
+  if (!mark || read.seat !== 'confirmed' || !read.game || read.game.status === 'canceled') return null;
+  return { key: `down:${t.id}:${playerId}`, ...downgradeNotice(t.name, read.game.at ?? mark.at, tz, backCents, mark.p) };
+}
+
+/**
  * Zip 56: what a cancel gave back to this player (the plain Canceled card): the cash that became credit and the credit that went back to the
  * pot, both written by the cancel, and an I paid still waiting for the organizer. One small read, only on a canceled tournament's card.
  */
@@ -1379,6 +1445,7 @@ export async function adminTournamentFor(
   // check) by the style the expected count really plays, the one shared function Finalize and the boxes call too (shared/tournamentMoney.ts).
   const money = planMoney({
     format: formatOf(ts),
+    partner: isPartner(ts),
     closed: salesClosed(t, tz, ctx.nowMs),
     expected,
     courts,
@@ -1397,14 +1464,14 @@ export async function adminTournamentFor(
     !nightOver(t, tz, ctx.nowMs) &&
     !t.teams_at &&
     !(real && t.final_date && ctx.nowMs >= Math.min(startMsOf(t.final_date, real.start, tz) - LIVE_BEFORE_MS, nightStartMs(t, tz)));
-  const shownFormat: TournamentFormat = decided && !salesClosed(t, tz, ctx.nowMs) ? styleAtClose(formatOf(ts), nIn) : formatOf(ts);
+  const shownFormat: TournamentFormat = decided && !salesClosed(t, tz, ctx.nowMs) ? styleAtClose(formatOf(ts), nIn, isPartner(ts)) : formatOf(ts);
   // Zip 57: the check when tickets close, with the players really locked in (amber): under 6, too tight, or a court no longer needed.
   let closeCheck: AdminTournamentView['closeCheck'] = null;
   if (decided && real && statusOf(t) === 'tickets' && !nightOver(t, tz, ctx.nowMs)) {
-    const fit = nightPlan(nIn, courts, real.minutes, shownFormat);
+    const fit = isPartner(ts) ? partnerPlan(Math.max(6, nIn - (nIn % 2)), courts, real.minutes) : nightPlan(nIn, courts, real.minutes, shownFormat);
     const nums = courtNumbersOf(t);
     if (nIn < 6) closeCheck = { kind: 'few', text: `Only ${nIn} locked in. Cancel or reschedule?` };
-    else if (!fit.fits) closeCheck = { kind: 'tight', text: fitWords(fit, real.start).text };
+    else if (!fit.fits) closeCheck = { kind: 'tight', text: fitWords(fit, real.start, isPartner(ts)).text };
     else if (courts === 2 && nIn <= 7) closeCheck = { kind: 'extra_court', text: `${nIn} locked in: 1 court is enough. Call the venue to cancel court ${nums?.[1] ?? 2}.` };
   }
   const dayRows = statusOf(t) === 'tickets' && t.final_date ? (readTickets && pre?.day ? pre.day : await loadDay(ctx.db, t.id)) : null;
@@ -1422,8 +1489,9 @@ export async function adminTournamentFor(
     startSet: !!real,
     styleDecided: decided,
     lockedIn: nIn,
-    oddSwitch: oddNow && playsAmericano(nIn) ? { key: `odd:${t.id}:${ts.format_source}` } : null,
-    switchBack: oddNow && !playsAmericano(nIn) && !salesClosed(t, tz, ctx.nowMs) ? { key: `back:${t.id}:${ts.format_source}:${nIn}` } : null,
+    oddSwitch: oddNow && playsAmericano(nIn) && !isPartner(ts) ? { key: `odd:${t.id}:${ts.format_source}` } : null,
+    switchBack: oddNow && !playsAmericano(nIn) && !salesClosed(t, tz, ctx.nowMs) && !isPartner(ts) ? { key: `back:${t.id}:${ts.format_source}:${nIn}` } : null,
+    ...(isPartner(t) ? { pickPartner: true as const } : {}),
     // Zip 60: the vote, with the counts (organizer only): while the date is not locked every player on the list, then the players who can make the picked date.
     ...(pending ? { formatPending: true } : {}),
     ...(votesSent ? { formatSource: sourceOf(ts.format_source), votes: tallyVotes(voters.map((r) => r.format_vote)) } : {}),
@@ -1433,6 +1501,7 @@ export async function adminTournamentFor(
       statusOf(t) === 'tickets' ? (t.pay_by ?? null) : statusOf(t) === 'date_picked' && t.final_date ? defaultPayBy(t.final_date, NIGHT_START_MINUTES, tz, ctx.nowMs) : null,
     closed: salesClosed(t, tz, ctx.nowMs),
     over: nightOver(t, tz, ctx.nowMs),
+    ...(downgradeOpen(t, tz, ctx.nowMs) ? { downgradeOpen: true } : {}),
     tickets: tickets.map(
       (k): AdminTicketView => ({
         playerId: k.player_id,
@@ -1502,6 +1571,15 @@ export async function adminTournamentFor(
         at: r.joined_at,
         // Zip 66: each player's vote, with the counts (the card's Votes row lists the names). A missing vote counts as Either.
         ...(votesSent ? { vote: isFormatVote(r.format_vote) ? r.format_vote : ('either' as const) } : {}),
+        // Zip 115: Pick your partner's pick, the pair's name and the organizer's OK (the Pairs button counts them; no new read).
+        ...(isPartner(t)
+          ? {
+              partnerId: r.partner_id ?? null,
+              partnerAt: r.partner_at && !r.partner_at.startsWith(TURNED_DOWN) ? r.partner_at : null,
+              teamName: r.team_name ?? null,
+              pairOk: r.pair_ok ?? null,
+            }
+          : {}),
       })),
     backedOut: rows
       .filter((r) => r.status !== 'in')
@@ -1696,11 +1774,13 @@ export async function createTournament(ctx: Ctx, body: Record<string, unknown>) 
     await ctx.db
       .prepare(
         `INSERT INTO tournaments (id, group_id, name, size, courts, minutes, start_minutes, ticket_cents, champion_credit_cents, offered_dates, final_date,
-           status, visibility, created_at, updated_at, shown_at, format, second_credit_cents, format_source)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'signup', ?, ?, ?, ?, ?, ?, ?)`,
+           status, visibility, created_at, updated_at, shown_at, format, second_credit_cents, format_source${s.format === 'partner' ? ', pick_partner' : ''})
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'signup', ?, ?, ?, ?, ?, ?, ?${s.format === 'partner' ? ', 1' : ''})`,
       )
       // The size and plan columns are NOT NULL; no screen asks for them now: they hold harmless defaults (the 12-spot cap and the whole night).
-      .bind(id, group.id, s.name, STORED_PLAN.size, STORED_PLAN.courts, STORED_PLAN.minutes, STORED_PLAN.start, s.ticketCents, s.creditCents, JSON.stringify(s.dates), s.visibility, ctx.nowIso, ctx.nowIso, s.visibility === 'all' ? ctx.nowIso : null, s.format === 'vote' ? DEFAULT_FORMAT : s.format, s.secondCreditCents, s.format === 'vote' ? 'vote' : null)
+      // Zip 115: Pick your partner is stored as Locked doubles with pick_partner = 1 (the column is only written for it, so a database before
+      // migration 0031 still takes every other style).
+      .bind(id, group.id, s.name, STORED_PLAN.size, STORED_PLAN.courts, STORED_PLAN.minutes, STORED_PLAN.start, s.ticketCents, s.creditCents, JSON.stringify(s.dates), s.visibility, ctx.nowIso, ctx.nowIso, s.visibility === 'all' ? ctx.nowIso : null, s.format === 'vote' ? DEFAULT_FORMAT : s.format === 'partner' ? 'doubles' : s.format, s.secondCreditCents, s.format === 'vote' ? 'vote' : null)
       .run();
   } catch (err) {
     if (tablesMissing(err)) throw notReady();
@@ -1732,7 +1812,16 @@ export async function updateTournament(ctx: Ctx, body: Record<string, unknown>) 
   const wasSource = t.format_source ?? null;
   let nextFormat = formatOf(t);
   let nextSource: string | null = wasSource;
-  if (body.format !== undefined) {
+  // Zip 115: Pick your partner on or off (stored as Locked doubles plus the flag). It can change only before tickets open (players pick their
+  // partners at sign up; once tickets are open the pairs are what players paid for).
+  const wasPartner = isPartner(t);
+  const nextPartner = body.format === undefined ? wasPartner : s.format === 'partner';
+  if (nextPartner !== wasPartner && (ticketsEverOpened(t) || held)) throw new HttpError(409, 'format_locked', 'Tickets are open. The style stays.');
+  if (s.format === 'partner') {
+    s.format = 'doubles';
+    nextSource = null;
+    nextFormat = 'doubles';
+  } else if (body.format !== undefined) {
     if (s.format === 'vote') {
       if (!isVoteSource(wasSource)) {
         if (t.final_date) {
@@ -1756,7 +1845,7 @@ export async function updateTournament(ctx: Ctx, body: Record<string, unknown>) 
   }
   // Zip 64 (Alex): the style can change at any time before the tournament starts, tickets or not. Once tickets have closed, Locked doubles needs
   // an even number locked in; switching back to it from an odd switch says so to players ("back to Locked doubles").
-  if (nextFormat !== formatOf(t) || nextSource !== wasSource) {
+  if (nextFormat !== formatOf(t) || nextSource !== wasSource || nextPartner !== wasPartner) {
     if (salesClosed(t, group.timezone, ctx.nowMs)) throw new HttpError(409, 'format_locked', 'The tournament has started. The style stays.');
     if (styleDecided(t, ctx.nowMs) && nextFormat !== formatOf(t)) {
       const n = lockedInCount(await loadTickets(ctx.db, t.id));
@@ -1806,7 +1895,7 @@ export async function updateTournament(ctx: Ctx, body: Record<string, unknown>) 
       .prepare(
         `UPDATE tournaments SET name = ?, ticket_cents = ?, champion_credit_cents = ?, offered_dates = ?,
            visibility = ?, shown_at = CASE WHEN ? = 'all' THEN COALESCE(shown_at, ?) ELSE shown_at END, updated_at = ?, format = ?, second_credit_cents = ?, format_source = ?,
-           award_pick = ?
+           award_pick = ?${nextPartner !== wasPartner ? `, pick_partner = ${nextPartner ? 1 : 'NULL'}` : ''}
          WHERE id = ? AND group_id = ? ${OPEN_GUARD} AND (final_date IS NULL OR final_date IN (SELECT value FROM json_each(?)))
            AND format_source IS ?
            AND (NOT ${playersHoldTicketsSql(org)} OR (ticket_cents = ? AND ? = 'all'))
@@ -1828,7 +1917,8 @@ export async function updateTournament(ctx: Ctx, body: Record<string, unknown>) 
   ]);
   changedOrLookAgain(res);
   await audit(ctx.db, group.id, null, 'tournament_edited', { tournament: s.name, ...(trimmed ? { trimmed } : {}) }, ctx.nowIso);
-  if (nextFormat !== formatOf(t) || nextSource !== wasSource) {
+  if (nextPartner !== wasPartner) await audit(ctx.db, group.id, null, 'tournament_format', { tournament: s.name, format: nextPartner ? 'partner' : nextFormat, how: 'admin' }, ctx.nowIso);
+  else if (nextFormat !== formatOf(t) || nextSource !== wasSource) {
     await audit(ctx.db, group.id, null, 'tournament_format', { tournament: s.name, format: nextFormat, how: nextSource === 'vote' ? (t.final_date ? 'vote' : 'vote_open') : nextSource === 'tie' ? 'tie' : 'admin' }, ctx.nowIso);
   }
   if (s.visibility !== (t.visibility === 'all' ? 'all' : 'me')) await audit(ctx.db, group.id, null, s.visibility === 'all' ? 'tournament_shown' : 'tournament_hidden', { tournament: s.name }, ctx.nowIso);
@@ -2200,7 +2290,8 @@ export async function lockDate(ctx: Ctx, group: GroupRow, t: TournamentRow, body
   // 'admin', and the alert never claims a vote). Picking the winner itself, or "Let players vote", changes nothing.
   let setFormat: TournamentFormat | null = decided?.format ?? null;
   let setSource: string | null = decided?.source ?? null;
-  if (choice === 'doubles' || choice === 'americano') {
+  // Zip 115: Pick your partner keeps its style at Finalize (the pairs were picked for it).
+  if ((choice === 'doubles' || choice === 'americano') && !isPartner(t)) {
     const cur = decided ? decided.format : formatOf(t);
     if (choice !== cur) {
       // Zip 64: the style may change until the tournament starts (players who hold tickets after a Reschedule too).
@@ -2369,6 +2460,9 @@ export async function playerTournamentSignup(ctx: Ctx, who: TournamentActor, bod
   if (before?.status === KEPT && statusOf(t) === 'tickets' && dropClosedAt(t, who.group.timezone, ctx.nowMs)) throw new HttpError(409, 'tickets_closed', 'Tickets are closed.');
   // A second tap of Sign up (or another phone) with exactly the same answers: nothing to save, nothing to write in History.
   if (before && before.status === 'in' && JSON.stringify(storedDays(before.dates)) === JSON.stringify(dates) && sameVote(before.format_vote, vote)) return { ok: true, result: 'signed_up' };
+  // Zip 115: Pick your partner's step 2: the partner picked (none: the open list), checked as an ask is, written in the same batch.
+  const partnerId = isPartner(t) && typeof body.partnerId === 'string' && body.partnerId ? v.id(body.partnerId, 'partnerId') : null;
+  if (partnerId) await checkSignupPick(ctx.db, t, who.group.id, playerId, partnerId);
   const [, listRow] = await ctx.db.batch([
     // The level history gets the pick only the first time (first in the batch, so the list row below reads it).
     ctx.db
@@ -2409,8 +2503,15 @@ export async function playerTournamentSignup(ctx: Ctx, who: TournamentActor, bod
           ...fillSpotsStatements(ctx.db, who.group.id, t.id, ctx.nowIso),
         ]
       : []),
+    ...(partnerId ? pickStatements(ctx.db, t.id, playerId, partnerId, ctx.nowIso) : []),
   ]);
   changedOrLookAgain(listRow);
+  // (The pick is its own statement: refused when the partner paired with someone meanwhile; the sign-up stands, on the open list.)
+  if (partnerId && (await ctx.db.prepare('SELECT 1 AS x FROM tournament_signups WHERE tournament_id = ? AND player_id = ? AND partner_id = ?').bind(t.id, playerId, partnerId).first())) {
+    const pair = await ctx.db.prepare("SELECT 1 AS x FROM tournament_signups WHERE tournament_id = ? AND player_id = ? AND partner_id = ? AND status = 'in'").bind(t.id, partnerId, playerId).first();
+    const nm = await ctx.db.prepare('SELECT display_name FROM players WHERE id = ?').bind(partnerId).first<{ display_name: string }>();
+    await logPlayer(ctx, who.group, playerId, pair ? 'tournament_partner_agreed' : 'tournament_partner_asked', { tournament: t.name, partner: nm?.display_name ?? 'A player' });
+  }
   if (!before || before.status !== 'in') {
     // The level as it landed (a first pick from another phone that landed just before this one wins).
     const stored = first ? null : await mySignup(ctx.db, t.id, playerId);
@@ -2486,6 +2587,8 @@ export async function playerTournamentBackOut(ctx: Ctx, who: TournamentActor, bo
           ...fillSpotsStatements(ctx.db, who.group.id, t.id, ctx.nowIso),
         ]
       : []),
+    // Zip 115: off the list, off their pair: the partner and everyone who asked them are open again ("Parker dropped out").
+    ...(isPartner(t) ? leaveStatements(ctx.db, t.id, playerId, ctx.nowIso) : []),
   ]);
   if ((res[0].meta?.changes ?? 0) === 0) {
     // Zip 70 (review): the sheet said one thing about the money and the rule now says the other (someone else dropped, Pay by passed): nothing

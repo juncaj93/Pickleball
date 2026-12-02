@@ -102,8 +102,12 @@ button.tc-tie-spin:disabled {
 .tc-gd-through {
   white-space: nowrap;
 }
-/* One line at every width (320 included): the label tightens on narrow phones. */
+/* One line where it fits (the label tightens on narrow phones); with larger text it wraps at a dot, each part whole (Zip 113: at 320 px and
+   150 % text "3RD PLACE" was cut off). */
 .tc-also > .tc-gd-label {
+  white-space: normal;
+}
+.tc-also-seg {
   white-space: nowrap;
 }
 @media (max-width: 389px) {

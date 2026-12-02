@@ -104,7 +104,7 @@ const norm = (xs) => xs.map((x) => x.replace(/\s+/g, ''));
             assert((await page.locator('.tm87 [data-tm-cancel-or-reschedule], .tm87 .tm86-change').count()) === 0, 'no Change button, no Cancel or reschedule link');
             // The date row: the time on one line at 390 and wider; the plan line too.
             if (width >= 390) {
-              for (const sel of ['.tm87-when .tm86-when-main', '.tm87-when .tm86-when-sub']) {
+              for (const sel of ['.tm87-when .tm86-when-main', '.tm87-when .tm86-when-sub[data-tm-home-plan]'] /* Zip 113: Zip 92 added a second sub line (the court time), so the plan line by its own mark */) {
                 const lines = await page.locator(sel).evaluate((e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)));
                 assert(lines === 1, `${stage} ${width}: ${sel} on ${lines} lines`);
               }
@@ -207,8 +207,9 @@ const norm = (xs) => xs.map((x) => x.replace(/\s+/g, ''));
         await page.waitForTimeout(600);
         const sheet = page.locator('[data-tm86-change-sheet]');
         const row = sheet.locator('[data-tm87-plans]');
-        assert(flat(await row.textContent()) === 'Plans changed?RescheduleCancel', flat(await row.textContent()));
-        const tops = await row.locator('.tm86-label, button').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2)));
+        // Zip 114: Downgrade to normal night joins the row before the night (it wraps under Reschedule and Cancel on a phone).
+        assert(flat(await row.textContent()) === 'Plans changed?RescheduleCancelDowngrade to normal night', flat(await row.textContent()));
+        const tops = await row.locator('.tm86-label, button:not([data-tm-downgrade])').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2)));
         assert(Math.max(...tops) - Math.min(...tops) <= 3, `one line: ${tops}`);
         // The plain box style (no red), 44 px.
         for (const c of await row.locator('button').evaluateAll((els) => els.map((e) => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor, e.getBoundingClientRect().height]))) assert(c[2] >= 44, `button ${c}`);

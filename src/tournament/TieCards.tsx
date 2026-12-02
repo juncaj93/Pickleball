@@ -143,8 +143,17 @@ export function AlsoNowCard({ a }: { a: NonNullable<PlayerDayView['alsoNow']> })
   const where = a.court !== null ? ` · Court ${a.court}` : '';
   return (
     <section className="tc-gd-card tc-also" aria-label={`Also now${where} · ${a.label}`} data-tc-also-now>
+      {/* Zip 113: one line when it fits; with large text it wraps at a dot, never inside "Court 2" or "3rd place" (it was cut off). */}
       <h3 className="tc-gd-label tc-tie-head">
-        Also now{where} · {a.label}
+        <span className="tc-also-seg">Also now</span>
+        {a.court !== null && (
+          <>
+            {' · '}
+            <span className="tc-also-seg">Court {a.court}</span>
+          </>
+        )}
+        {' · '}
+        <span className="tc-also-seg">{a.label}</span>
       </h3>
       <p className="tc-also-body">
         <b>

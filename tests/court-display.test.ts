@@ -27,6 +27,8 @@ const raw = async (ctx: Ctx, name: string): Promise<GroupView> => (await (await 
 const shown = async (ctx: Ctx, name: string) => courtDisplay(await raw(ctx, name));
 const post = async (ctx: Ctx, name: string, path: string, body: unknown = {}) => (await playerPhone(ctx, name)).call('POST', path, body);
 
+const sOf = (g: GroupView, id: string) => g.sessions.find((x) => x.id === id) as PlayerSessionView;
+
 /** The player's card for one game, as text (screen-reader text included). */
 function card(g: GroupView, id: string): string {
   const s = g.sessions.find((x) => x.id === id) as PlayerSessionView;
@@ -72,14 +74,14 @@ describe('(a) no words about waiting on a game with no court', () => {
     const g = await shown(ctx, 'Devon');
     if (g.suggestion) expect(JSON.stringify(g.suggestion)).not.toMatch(FORBIDDEN);
   });
-  it('the count reads "3 of 4 in" with everyone who tapped I\'m in counted, never "0 on standby"', async () => {
+  it('everyone who tapped I\'m in is counted (a ball each, the count read out), never "0 on standby"', async () => {
     const { ctx, waitlisted } = await scene();
     let g = await shown(ctx, 'Devon');
-    expect(card(g, waitlisted.id)).toContain('3 of 4 in');
+    expect(sOf(g, waitlisted.id).countText).toBe('3 of 4 in');
     await post(ctx, 'Emery', `/api/sessions/${waitlisted.id}/join`);
     await post(ctx, 'Frankie', `/api/sessions/${waitlisted.id}/join`);
     g = await shown(ctx, 'Devon');
-    expect(card(g, waitlisted.id)).toContain('5 in');
+    expect(sOf(g, waitlisted.id).countText).toBe('5 in');
     expect(card(g, waitlisted.id)).toMatch(/Alex.*Blair.*Casey.*Emery.*Frankie/);
     expect(card(g, waitlisted.id)).not.toMatch(/on standby/i);
   });
@@ -171,21 +173,16 @@ describe('(f) dropping out and joining again on a game with no court', () => {
     expect(text).toMatch(/You’re in.*Drop out/);
     expect(text).not.toMatch(FORBIDDEN);
   });
-  it('on a game that is not on any list the same words work, and a booked, full game keeps its waitlist words', async () => {
+  it('on a game that is not on any list the same words work; past the old Max players a booked game is simply in (no waitlist since Zip 113)', async () => {
     const { ctx, noCourt, booked } = await scene();
     expect(joinedText({ result: 'confirmed' }, true)).toBe("You’re in");
-    // Zip 93: the court standby is gone (the server never answers 'standby'), so there are no standby words to say.
-    expect(joinedText({ result: 'waitlisted', position: 1 }, false)).toBe("You’re 1st on the waitlist");
-    // A really full game with no court booked has a real waitlist too: the banner says so, not "You're in".
-    expect(joinedText({ result: 'waitlisted', position: 1 }, true)).toBe("You’re 1st on the waitlist");
     expect(card(await shown(ctx, 'Devon'), noCourt.id)).toMatch(/I’m in/);
-    // A booked game that is full still says waitlist.
-    const max = (await ctx.organizer.call('GET', '/api/admin/dashboard')).data.group.settings.maxPlayers;
-    expect(max).toBeGreaterThanOrEqual(4);
     await ctx.organizer.call('PUT', '/api/admin/group', { settings: { ...(await ctx.organizer.call('GET', '/api/admin/dashboard')).data.group.settings, maxPlayers: 4 } });
     for (const n of ['Alex', 'Blair', 'Casey', 'Devon']) await post(ctx, n, `/api/sessions/${booked.id}/join`);
+    expect((await post(ctx, 'Emery', `/api/sessions/${booked.id}/join`)).data.result).toBe('confirmed');
     const text = card(await shown(ctx, 'Emery'), booked.id);
-    expect(text).toMatch(/Join waitlist/);
+    expect(text).not.toMatch(/waitlist|in line/i);
+    expect(text).toMatch(/You’re in/);
   });
 });
 

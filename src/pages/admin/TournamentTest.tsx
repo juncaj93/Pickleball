@@ -56,6 +56,96 @@ const STAGES = [
     label: '116: The Cold Open canceled',
     line: 'The Cold Open canceled before the night (nobody paid). Money > this month: no tournament rows; Owed to venue is the membership and the games only. Home: no venue card.',
   },
+  // Zip 115 (🎾115.partner): Pick your partner, one stage per picture's moment. "View as" the name in each line.
+  {
+    stage: 'zip115_signup',
+    label: '115: partner, sign up (start here)',
+    line: 'Sign up open, Pick your partner. View as Quinn: “Sage picked you as a partner” with Agree / Pick someone else; Sign up has 3 steps (level, partner, dates); pick 1 or 2 dates for the “Only 1 date picked” question. View as Wren: “Waiting on Parker”, Change. View as Vic: Find a partner (open players only, Send ask). Who’s in: Rowan + Zoe joined as Kitchen Crew.',
+  },
+  {
+    stage: 'zip115_tickets',
+    label: '115: partner, tickets open, Pairs',
+    line: 'Tickets open a week out. Your card: Pairs “4 pairs · 2 waiting · 1 looking” and Text group. Pairs: strongest total first; tap Alex + Sage to Approve, tap Quinn + Christopher for Pair with someone else. View as Wren: “Parker said yes. You’re a team.” and Name your team; Who’s in with the pencil on your pill. View as Christopher: Quinn’s ask.',
+  },
+  {
+    stage: 'zip115_gameday',
+    label: '115: partner, game day, lock teams',
+    line: 'Game day: 4 approved pairs, all paid, courts 15 and 16. Your card: Teams “Lock before …” (amber); tap it, then Lock teams. Then Start now.',
+  },
+  {
+    stage: 'zip115_before',
+    label: '115: partner night, before',
+    line: '4 teams locked, two days out, 3 hours. View as Vic: Your rounds, Round 1 to 3, Round 4 the Rematch, then Semifinal and Final under the dotted line.',
+  },
+  { stage: 'zip115_round2', label: '115: partner night, Round 2 now', line: 'Tonight, Round 1 in. View as Vic: ROUND 2 OF 6, Round 2 blue with Enter score.' },
+  { stage: 'zip115_rematch', label: '115: partner night, rematch now', line: 'Rounds 1 to 3 in. View as Vic: Round 4 is a Rematch (the card and the row say so).' },
+  { stage: 'zip115_semis', label: '115: partner night, semifinals now', line: 'The round robin and the rematch in. View as Vic: SEMIFINAL, 1st v 4th on Court 15; as Parker, 2nd v 3rd.' },
+  { stage: 'zip115_final', label: '115: partner night, Final and 3rd place', line: 'The semifinals in. View as Vic: the Final; as Rowan: 3rd place.' },
+  { stage: 'zip115_break', label: '115: partner night, a break (5 teams)', line: '5 teams, Rounds 1 to 4 in. View as Wren: Round 5 is her Break (the dark break card, the Break row blue).' },
+  { stage: 'zip115_pools8', label: '115: partner night, 8 teams in pools', line: '8 teams (16 players), two pools balanced by total, Round 2 now. View as Vic: Your rounds with Round rows and Breaks.' },
+  { stage: 'zip115_done', label: '115: partner night, done', line: 'Every game in. Your card: the End card (Confirm winners), then Done.' },
+  // Zip 114 (🎾114.downgrade): "Downgrade to normal night" in the tournament's gear. $18 tickets, the preview's names, a day with no game.
+  {
+    stage: 'zip114_five',
+    label: '114: downgrade, 5 paid (start here)',
+    line: 'Winter Classic, 5 locked in and paid $18 (Vic and Wren with credit, Rowan, Parker and Quinn by Venmo), 8 days out. Home: the tournament’s gear > Plans changed? > Downgrade to normal night. The confirm shows the game (7:30 to 9:30 PM, $14 each) and “Paid $18 · $4 back” for each; tap Downgrade. Then /?as=Vic: the notice on Home, the game card paid, $4 credit.',
+  },
+  {
+    stage: 'zip114_unpaid',
+    label: '114: downgrade, someone unpaid',
+    line: 'The same, but Quinn never paid (“Not paid · owes $14”) and Reese signed up with $20 credit and no ticket (“Not paid · $14 from credit”). After the downgrade /?as=Quinn: in, $14 due; /?as=Reese: paid with credit, $6 left.',
+  },
+  {
+    stage: 'zip114_drop_early',
+    label: '114: drop out, outside 12 hours',
+    line: 'Already downgraded, the game 3 days out. /?as=Vic: Drop out. The $14 comes back on top of the $4: $18 credit, the whole ticket.',
+  },
+  {
+    stage: 'zip114_drop_late',
+    label: '114: drop out, inside 12 hours',
+    line: 'Already downgraded, the game 3 hours from now with 4 in (Vic, Wren, Rowan, Parker). /?as=Wren: Drop out leaves 3, so the regular late rule keeps the $14 on the game (the usual words and the usual Find a sub card). Wren keeps the $4.',
+  },
+  {
+    stage: 'zip114_played',
+    label: '114: all 5 played, finalize',
+    line: 'Already downgraded, the game ended an hour ago, 5 in. Home: finalize it with everyone played: $11 each, so each paid player gets $3 more ($7 back in all from the $18 ticket).',
+  },
+  {
+    stage: 'zip114_started',
+    label: '114: night started, no button',
+    line: 'A night that has started (106’s started night). Settings > Schedule > the tournament’s row opens its settings: Plans changed? has Reschedule and Cancel as before, no Downgrade.',
+  },
+  // Zip 113 (🎾113.cleanup): the Teams card that folds, and the polish items (each a wrapper over an older stage).
+  {
+    stage: 'zip113_teams_set',
+    label: '113: Teams card folded (start here)',
+    line: 'Teams published, before the night. Home: the Teams card is one line, “TEAMS · 4 teams · published” with Edit at the end. Tap it: the whole card as before (names, pencils, courts, Edit teams), Hide on its head folds it again. Leave and come back: folded again.',
+  },
+  {
+    stage: 'zip113_teams_draft',
+    label: '113: Teams still being set (open)',
+    line: 'Teams drafted, not published. Home: Draft teams is open as always (Swap, Redo the draw, Publish teams); nothing folds while the teams are being set.',
+  },
+  {
+    stage: 'zip113_also_now',
+    label: '113: Also now line at big text',
+    line: 'The Final is on. View as Vic, phone text at its largest: “ALSO NOW · COURT 2 · 3RD PLACE” wraps at a dot instead of being cut off at 320 px.',
+  },
+  {
+    stage: 'zip113_team',
+    label: '113: Your team and Your rounds at big text',
+    line: 'Teams published. View as Vic at 320 px with larger text: Your team reads “Net Ninjas” whole (Edit name drops under it), Your rounds’ “vs Kitchen Crew” never splits inside a word.',
+  },
+  {
+    stage: 'zip113_skills',
+    label: '113: Skills sort',
+    line: 'History > Skills: the Level / Improved / Name switch keeps “Improved” whole at 320 px and at larger text. Dates read “AUG”, or “AUG 3” and “AUG 17” for two in one month (Zip 93, unchanged).',
+  },
+  {
+    stage: 'zip113_vote',
+    label: '113: vote result before Pay by',
+    line: 'Date set, style not final yet. View as Vic: the top card says “Most players voted … Style is set at Pay by.” above the ticket card’s “Tournament style TBD”, so the two no longer read as a contradiction.',
+  },
   // Zip 112 (🎾112.break rows): Your rounds with the Break row, the break card, the header, the Final and 3rd place lines. 5 teams, 2 courts.
   {
     stage: 'zip112_before',

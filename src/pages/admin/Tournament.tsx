@@ -46,6 +46,8 @@ import { evensWarning, payByAt, payByDays, payByLabel, payByParts, salesCutoffMs
 import { siteAddress, smsHref } from '../../../shared/messages';
 import { signupCloseDefault, signupReminderText } from '../../../shared/tournamentNudge';
 import { nightOnAt } from './nightCardData';
+import { partnerPlan } from '../../../shared/partnerSchedule';
+import { PairsSheet, pairsButtonLine, textGroupHref, waitingCount } from './Pairs';
 import { type ButtonTone, cardButtons, clockShort, courtTimeLine, dueOf, isGameDay, moneyAllPaid, moneyButtonWords, moneySheet, pillOf, plannedStyle, prizesOf, STEPS, statusWords, stepOf, styleShort, type SubTone, ticketCount, ticketWords } from '../../../shared/tournamentCard';
 import { DateTile } from '../PlayerHome';
 import { tileDay } from '../../../shared/zip7';
@@ -58,6 +60,7 @@ import { ConfirmDialog, GearIcon, Pickleball, Sheet, useToast } from '../../ui';
 import { type DayLook, LevelList, MonthCalendar } from '../../tournament/parts';
 import type { AdminCtx } from '../Admin';
 import { TournamentDayCards } from './TournamentDay';
+import { DowngradeConfirm } from './Downgrade';
 import { fitWords, nightPlan } from '../../../shared/tournamentPlan';
 import { type ProjectedTeam, projectedTeams } from '../../../shared/projectedTeams';
 import { totalLabel } from '../../../shared/tournamentSchedule';
@@ -341,7 +344,7 @@ function HomeCard({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
   const [askStart, setAskStart] = useState(false);
   const [starting, setStarting] = useState(false);
   // Zip 87 round 2: the Players sheet (Tickets renamed) and Pick the date; no tournament page or Edit page any more.
-  const [page, setPage] = useState<null | 'dates' | 'players'>(null);
+  const [page, setPage] = useState<null | 'dates' | 'players' | 'pairs'>(null);
   const toast = useToast();
   // Zip 81: the Home card "the venue closes at noon" asks to open Time (Change time): the card opens with the Change sheet showing.
   const cardRef = useRef<HTMLElement | null>(null);
@@ -372,9 +375,13 @@ function HomeCard({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
   const due = dueOf(t);
   // The pill (picture A3): "8 signed up" before tickets; once they are open "3 unpaid" (amber) while anyone has not paid, else "7 locked in".
   const tp = pillOf(t);
+  // Zip 115 (ADMIN 1): Pick your partner, before the night: "2 waiting" (amber) while a pair waits for the OK or an ask is not answered.
+  const waiting = t.pickPartner && !gameDay && t.status !== 'canceled' ? waitingCount(t) : 0;
   const pill = canceled
     ? { words: 'Canceled', cls: 'tm-chip tm-hc-pill' }
-    : t.status === 'tickets'
+    : waiting > 0
+      ? { words: `${waiting} waiting`, cls: 'tm-chip tm-chip-unpaid tm-hc-pill' }
+      : t.status === 'tickets'
       ? { words: tp.words, cls: tp.unpaid ? 'tm-chip tm-chip-unpaid tm-hc-pill' : 'tm-chip tm-chip-ok tm-hc-pill' }
       : { words: `${t.signups.length} signed up`, cls: 'tm-chip tm-chip-ok tm-hc-pill' };
   const before = step === 0 || step === 1 || (step === 2 && !t.closed);
@@ -388,6 +395,11 @@ function HomeCard({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
   }
   // Zip 87: Teams / Rounds open the night's own card above this one (the team draft, or the rounds).
   function openDay() {
+    // Zip 115: Pick your partner's Teams before the lock opens the Pairs sheet (Lock teams is at its bottom).
+    if (t.pickPartner && t.day?.phase !== 'published') {
+      setPage('pairs');
+      return;
+    }
     const el = document.querySelector<HTMLElement>('[data-tm-draft-prompt], [data-tm-draft-card], [data-tm-fix], [data-tm-published], [data-tm-am-rounds]');
     if (!el) {
       toast(t.format === 'americano' ? 'The site makes the rounds. They show here once the style is set.' : 'The draft opens once tickets close.');
@@ -396,6 +408,15 @@ function HomeCard({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
     el.scrollIntoView({ block: 'start', behavior: 'smooth' });
     el.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
   }
+  /** Zip 115 (ADMIN 5): Courts scrolls to the venue's court numbers (on the locked teams' card); before the lock it says so. */
+  function openCourts() {
+    const el = document.querySelector<HTMLElement>('[data-tm-published] [data-tm-courts], [data-tm-published]');
+    if (!el) {
+      toast('Lock the teams first. The courts are set on their card.');
+      return;
+    }
+    el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
   const money = m ? <BigButton title="Money" sub={moneyButtonWords(m.youCents, moneyAllPaid(t))} subTone={m.youCents >= 0 ? 'green' : 'red'} onClick={() => setSheet('money')} data="data-tm86-money" /> : null;
   // The gear: Change (time, courts, players expected) and, while it can still be called off, Plans changed? (Reschedule, Cancel).
   // Zip 87 round 2: the gear is every setting, so it is always there before the night (nothing to change on a canceled one).
@@ -403,7 +424,7 @@ function HomeCard({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
   const tileIso = t.finalDate ? new Date(startMsOf(t.finalDate, t.start, tz)).toISOString() : null;
   const tile = tileIso ? (ctx.d.tonightGlow === true ? (tileDay(tileIso, tz, Date.parse(ctx.d.now), !canceled) ?? undefined) : undefined) : undefined;
   return (
-    <section ref={cardRef} className={open ? 'tm-hc tm86 tm87 tm-hc-open' : 'tm-hc tm86 tm87'} aria-label={`${t.name}, ${formatName(t.format)} tournament`} data-tm-home={ticketsStage ? t.status : true} data-tm-open={open}>
+    <section ref={cardRef} className={open ? 'tm-hc tm86 tm87 tm-hc-open' : 'tm-hc tm86 tm87'} aria-label={`${t.name}, ${styleShort(t)} tournament`} data-tm-home={ticketsStage ? t.status : true} data-tm-open={open}>
       <h2 className={t.startNow ? 'tm-hc-head tm88-head' : 'tm-hc-head'}>
         <button type="button" className="tm-hc-top" aria-expanded={open} aria-controls={open ? bodyId : undefined} onClick={() => setOpen((o) => !o)} data-tm-home-toggle>
           <span className="tm-hc-ball" aria-hidden="true">
@@ -512,8 +533,14 @@ function HomeCard({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
               </div>
               <div className="tm86-grid">
                 {step === 1 || step === 2 ? (
-                  cardButtons(t, ctx.d.now, tz).map((b) =>
-                    b.key === 'tickets' ? (
+                  cardButtons(t, ctx.d.now, tz, t.pickPartner ? pairsButtonLine(t) : undefined).map((b) =>
+                    b.key === 'pairs' ? (
+                      <BigButton key={b.key} title={b.title} sub={b.sub} tone={b.tone} subTone={b.subTone} onClick={() => setPage('pairs')} data="data-pr-open" />
+                    ) : b.key === 'textgroup' ? (
+                      <TextGroupButton key={b.key} ctx={ctx} t={t} />
+                    ) : b.key === 'courts' ? (
+                      <BigButton key={b.key} title={b.title} sub={b.sub} tone={b.tone} subTone={b.subTone} onClick={openCourts} data="data-pr-courts" />
+                    ) : b.key === 'tickets' ? (
                       <BigButton key={b.key} title={b.title} sub={b.sub} tone={b.tone} subTone={b.subTone} onClick={() => setPage('players')} data="data-tm-tickets" />
                     ) : b.key === 'remind' ? (
                       b.tone === 'quiet' ? (
@@ -532,8 +559,15 @@ function HomeCard({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
                 ) : (
                   <>
                     {/* Sign up: today's actions in the same frame (Who's signed up, Remind not signed up, Dates), then Money. */}
-                    <BigButton title="Who’s signed up" sub={`${t.signups.length} signed up`} tone="solid" subTone="white" onClick={() => setPage('players')} data="data-tm-open-edit" />
-                    {ns ? (
+                    {/* Zip 115 (ADMIN 1): Pick your partner: Pairs and Text group in their places. */}
+                    {t.pickPartner ? (
+                      <BigButton title="Pairs" sub={pairsButtonLine(t)} tone="soft" subTone="green" onClick={() => setPage('pairs')} data="data-pr-open" />
+                    ) : (
+                      <BigButton title="Who’s signed up" sub={`${t.signups.length} signed up`} tone="solid" subTone="white" onClick={() => setPage('players')} data="data-tm-open-edit" />
+                    )}
+                    {t.pickPartner ? (
+                      <TextGroupButton ctx={ctx} t={t} />
+                    ) : ns ? (
                       <BigButton title="Remind" sub={`${ns.players.length} not signed up`} subTone="amber" onClick={() => void copyMissing()} data="data-tm-missing-copy" />
                     ) : (
                       <BigButton title="Remind" sub="Everyone signed up" tone="quiet" data="data-tm86-remind" />
@@ -555,8 +589,13 @@ function HomeCard({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
           )}
         </div>
       )}
-      <PlayersSheet ctx={ctx} t={t} open={page === 'players'} onClose={() => setPage(null)} />
-      <DatesSheet ctx={ctx} t={t} open={page === 'dates'} onClose={() => setPage(null)} />
+      {/* Zip 115 (Alex, after testing): "Tickets and levels" switches the page from Pairs to Players. Closing a sheet fires its own close, so each
+          sheet clears the page only while it is still the one showing (else the Players sheet it opened closed again at once: the flash). */}
+      <PlayersSheet ctx={ctx} t={t} open={page === 'players'} onClose={() => setPage((cur) => (cur === 'players' ? null : cur))} />
+      {t.pickPartner && (
+        <PairsSheet ctx={ctx} t={t} open={page === 'pairs'} onClose={() => setPage((cur) => (cur === 'pairs' ? null : cur))} onPlayers={() => setPage('players')} />
+      )}
+      <DatesSheet ctx={ctx} t={t} open={page === 'dates'} onClose={() => setPage((cur) => (cur === 'dates' ? null : cur))} />
       <SettingsSheet ctx={ctx} t={t} open={sheet === 'change'} onClose={() => setSheet((cur) => (cur === 'change' ? null : cur))} />
       <Sheet calmFocus open={sheet === 'money'} title="Money" onClose={() => setSheet((cur) => (cur === 'money' ? null : cur))} className="tm86-sheet">
         {sheet === 'money' && <MoneyBody t={t} onPrizes={() => setSheet('prizes')} />}
@@ -572,6 +611,26 @@ function HomeCard({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
  * Zip 86: Remind ("4 haven't paid", amber words) is today's "Remind all unpaid" (Zip 63, mock 14): it opens Messages with every unpaid person's
  * number and a ready text; the organizer taps Send. The site never sends a text. A missing number is said in a toast after the tap.
  */
+/** Zip 115 (ADMIN 1): Text group, Remind's place on a Pick your partner card: Messages with everyone's number and the invite. */
+function TextGroupButton({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
+  const toast = useToast();
+  const g = textGroupHref(ctx, t, siteAddress(ctx.d.group.playerLink));
+  return (
+    <a
+      className="tm86-btn tm87-plain"
+      href={g.href}
+      onClick={() => {
+        if (g.missing.length) toast(`No number for ${g.missing.join(', ')}`);
+      }}
+      aria-label="Text group: invite everyone. Opens Messages."
+      data-pr-textgroup
+    >
+      <span className="tm86-btn-title">Text group</span>
+      <span className="tm86-btn-sub tm87-sub-amber">Invite everyone</span>
+    </a>
+  );
+}
+
 function RemindButton({ ctx, t, unpaid, sub, tone }: { ctx: AdminCtx; t: AdminTournamentView; unpaid: TournamentSignupView[]; sub: string; tone: ButtonTone }) {
   const now = useNow(60_000);
   const toast = useToast();
@@ -727,7 +786,7 @@ function ChangeBody({ ctx, t, plans, onDone, onDates }: { ctx: AdminCtx; t: Admi
   const today = todayKeyOf(ctx.d.now, tz);
   const [ask, setAsk] = useState(false);
   // Zip 87 (picture 2): Plans changed? Reschedule or Cancel, each "Are you sure?" first, then today's reschedule or cancel.
-  const [sure, setSure] = useState<null | 'reschedule' | 'cancel'>(null);
+  const [sure, setSure] = useState<null | 'reschedule' | 'cancel' | 'downgrade'>(null);
   const back = (t.tickets ?? []).filter((k) => !k.out && k.claimCents === 0 && k.creditCents + k.paidCents > 0);
   const backCents = back.reduce((n, k) => n + k.creditCents + k.paidCents, 0);
   const canReschedule = t.status === 'date_picked' || t.status === 'tickets';
@@ -745,7 +804,9 @@ function ChangeBody({ ctx, t, plans, onDone, onDates }: { ctx: AdminCtx; t: Admi
   const outside = timeOn ? venueHoursProblem(ctx, t.finalDate, start, end) : null;
   // The old Edit page's settings.
   const autoNow = !!t.finalDate && (t.formatSource === 'vote' || t.formatSource === 'tie') && !t.styleDecided;
-  const startFormat: FormatChoice = t.formatPending || autoNow ? 'vote' : t.format;
+  const startFormat: FormatChoice = t.pickPartner ? 'partner' : t.formatPending || autoNow ? 'vote' : t.format;
+  // Zip 115: Pick your partner can be picked (or left) only before tickets open.
+  const partnerLocked = t.status === 'tickets' || !!t.settingsLocked;
   const [format, setFormat] = useState<FormatChoice>(startFormat);
   const canVote = !t.finalDate || t.formatPending === true || t.formatSource === 'vote' || t.formatSource === 'tie';
   const autoLabel = !!t.finalDate && t.formatPending !== true;
@@ -771,7 +832,10 @@ function ChangeBody({ ctx, t, plans, onDone, onDates }: { ctx: AdminCtx; t: Admi
   const payTimes = PAY_TIMES.includes(payMin) ? PAY_TIMES : [...PAY_TIMES, payMin].sort((a, b) => a - b);
   // Zip 92: before tickets close the fit line names the style the count will play (an odd count or 12 is Americano).
   const fitStyle = format === 'americano' ? 'americano' : t.format;
-  const fit = fitWords(nightPlan(n, courts, minutes, t.closed || t.styleDecided ? fitStyle : styleAtClose(fitStyle, n)), timeOn ? start : t.start);
+  // Zip 115: Pick your partner plans its pairs (an odd one out is paired by the organizer), with its spare time rule.
+  const fit = t.pickPartner
+    ? fitWords(partnerPlan(n - (n % 2), courts, minutes), timeOn ? start : t.start, true)
+    : fitWords(nightPlan(n, courts, minutes, t.closed || t.styleDecided ? fitStyle : styleAtClose(fitStyle, n)), timeOn ? start : t.start);
   const timeChanged = timeOn && (start !== t.start || end !== t.start + t.minutes);
   const planChanged = planOn && (n !== (t.expected ?? t.size) || courts !== t.courts);
   const payChanged = payOn && (payDay !== payStart.day || payMin !== payStart.minutes);
@@ -980,10 +1044,14 @@ function ChangeBody({ ctx, t, plans, onDone, onDates }: { ctx: AdminCtx; t: Admi
             </button>
           )}
           {(['doubles', 'americano'] as const).map((f) => (
-            <button key={f} type="button" aria-pressed={format === f} disabled={busy || formatLocked} onClick={() => setFormat(f)} data-format={f}>
+            <button key={f} type="button" aria-pressed={format === f} disabled={busy || formatLocked || (partnerLocked && !!t.pickPartner)} onClick={() => setFormat(f)} data-format={f}>
               {formatName(f)}
             </button>
           ))}
+          {/* Zip 115: Pick your partner, only before tickets open (players pick their partner at sign up). */}
+          <button type="button" aria-pressed={format === 'partner'} disabled={busy || formatLocked || partnerLocked} onClick={() => setFormat('partner')} data-format="partner">
+            Pick your partner
+          </button>
         </span>
       </div>
       <div className="tm86-field" data-tm87-ticket>
@@ -1108,7 +1176,7 @@ function ChangeBody({ ctx, t, plans, onDone, onDates }: { ctx: AdminCtx; t: Admi
       {plans && (
         <div className="tm86-field tm87-plans" data-tm87-plans>
           <span className="tm86-label">Plans changed?</span>
-          <span className="tm87-plans-btns">
+          <span className={t.downgradeOpen ? 'tm87-plans-btns dg-plans' : 'tm87-plans-btns'}>
             {canReschedule && (
               <button type="button" className="tm86-box" disabled={busy} onClick={() => setSure('reschedule')} data-tm-reschedule>
                 Reschedule
@@ -1117,6 +1185,12 @@ function ChangeBody({ ctx, t, plans, onDone, onDates }: { ctx: AdminCtx; t: Admi
             <button type="button" className="tm86-box" disabled={busy} onClick={() => setSure('cancel')} data-tm-cancel-tournament>
               Cancel
             </button>
+            {/* Zip 114: a tournament that is not filling becomes a regular game (src/pages/admin/Downgrade.tsx), until the night starts. */}
+            {t.downgradeOpen && (
+              <button type="button" className="tm86-box" disabled={busy} onClick={() => setSure('downgrade')} data-tm-downgrade>
+                Downgrade to normal night
+              </button>
+            )}
           </span>
         </div>
       )}
@@ -1163,6 +1237,7 @@ function ChangeBody({ ctx, t, plans, onDone, onDates }: { ctx: AdminCtx; t: Admi
           if (ok) onDone();
         }}
       />
+      {t.downgradeOpen && <DowngradeConfirm ctx={ctx} id={t.id} open={sure === 'downgrade'} onClose={() => setSure(null)} onDone={() => { setSure(null); onDone(); }} />}
       <ConfirmDialog
         open={ask}
         title="Change the date?"
@@ -1732,6 +1807,11 @@ function CreateForm({ ctx, onDone }: { ctx: AdminCtx; onDone: () => void }) {
               <span className="tm-format-rule">{formatRule(f)}</span>
             </button>
           ))}
+          {/* Zip 115: the third style. Players pick their partner at sign up; the night plays like Locked doubles. */}
+          <button type="button" aria-pressed={format === 'partner'} onClick={() => setFormat('partner')} data-format="partner">
+            <span className="tm-format-name">Pick your partner</span>
+            <span className="tm-format-rule">Players choose who they play with</span>
+          </button>
         </div>
       </Card>
 
@@ -1793,7 +1873,8 @@ function PlayersBody({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
   const showTickets = (t.tickets ?? []).length > 0 || t.status === 'tickets';
   const who = t.signups.find((s) => s.playerId === levelFor) ?? null;
   // Zip 71: worked out from the levels on this screen each time it draws, so a level saved with the pencil shows in the open list at once.
-  const projected = useMemo(() => projectedTeams(t), [t]);
+  // Zip 115: Pick your partner has no projected teams (the players pick their pairs).
+  const projected = useMemo(() => (t.pickPartner ? null : projectedTeams(t)), [t]);
   return (
     <div className="tm-form stack" data-tm-page="players">
       {showTickets && <TicketsCard ctx={ctx} t={t} />}
@@ -2104,11 +2185,12 @@ function FinalizeBody({ ctx, t, day, onClose }: { ctx: AdminCtx; t: AdminTournam
   // Zip 70: the count the Plan expects (Alex's saved Expect number, else who can make this date); the fit line names the style really played,
   // and the money line (THE money line) follows Time and Courts as they change (picture 4).
   const count = t.expectSaved && t.expected ? t.expected : view.players.length;
-  const plan = nightPlan(count, courts, end - start, styleAtClose(picked === 'vote' ? autoFormat : picked, count));
-  const fit = count >= 6 ? fitWords(plan, start) : { fits: false, text: `${view.players.length} can play. A tournament needs at least 6.` };
+  const plan = t.pickPartner ? partnerPlan(count - (count % 2), courts, end - start) : nightPlan(count, courts, end - start, styleAtClose(picked === 'vote' ? autoFormat : picked, count));
+  const fit = count >= 6 ? fitWords(plan, start, !!t.pickPartner) : { fits: false, text: `${view.players.length} can play. A tournament needs at least 6.` };
   // Zip 85: the same shared function as the Time and Plan boxes and the card (the style picked here, then the odd-count rule).
   const money = planMoney({
     format: picked === 'vote' ? autoFormat : picked,
+    partner: !!t.pickPartner,
     closed: false,
     expected: expectedPlayers({ saved: t.expectSaved ? (t.expected ?? null) : null, suggested: view.players.length, locked: 0 }),
     courts,
@@ -2134,7 +2216,11 @@ function FinalizeBody({ ctx, t, day, onClose }: { ctx: AdminCtx; t: AdminTournam
           </p>
         )}
       </section>
-      <section className="tm-fin-style-block" aria-label="Style" data-tm-fin-format>
+{/* Zip 115: Pick your partner keeps its style at Finalize (no choice here). */}
+      {t.pickPartner ? (
+        <p className="tm-fin-votes" data-tm-fin-partner>Style: Pick your partner</p>
+      ) : (
+            <section className="tm-fin-style-block" aria-label="Style" data-tm-fin-format>
         <h3 className="tm-label">Style</h3>
         <div className="segmented tm-fin-style" role="group" aria-label="Style">
           {styles.map((x) => (
@@ -2150,6 +2236,7 @@ function FinalizeBody({ ctx, t, day, onClose }: { ctx: AdminCtx; t: AdminTournam
           </p>
         )}
       </section>
+      )}
       <div className="tm-fin-rows" data-tm-fin-settings>
         <div className="tm-fin-row" role="group" aria-label="Time">
           <span className="tm-fin-row-label">Time</span>

@@ -67,7 +67,7 @@ import {
 import { type CreditEntryView } from '../shared/api';
 import { balanceAfterEntry, CHARGE_ASK_HOURS, theName, isPaymentClaim, moneySeen, potBalance, seatCredit, usableCredit, visibleEntries } from '../shared/credit';
 import { adjustCreditEntry, holdShortCashStatements, creditBackLeft, loadLedger, creditBackStatements, repriceStatements, splitSeatStatements, type SplitSeat, unsplitStatements, creditReturnedAt, hasPendingRequest, moneyBackAt, moneyPicture, returnSeatCredit, returnSeatCreditStatements, seatMoneyBackStatements, undoSeatBackStatements, TRIM_BACK_LIVE, trimBackLeft, moneyPictureFirstReads, pendingRequestsRead, tourFields, tourNamesOf, tourNamesRead, ledgerRead } from './credit';
-import { auditLateFeeOwed, clearLateDrop, confirmAttendance, joinSession, moveToWaitlist, recordLateDrop, setCourtPaid, settle, withdraw } from './roster';
+import { auditLateFeeOwed, clearLateDrop, confirmAttendance, joinSession, recordLateDrop, setCourtPaid, withdraw } from './roster';
 import { adminPlayerView, adminSessionView } from './views';
 import * as v from './validate';
 import { loadMarks, marksRead, recordCourtBooked, resetTasksForNewDay, smartAlertsOffRead } from './tasks';
@@ -80,7 +80,6 @@ import { cardTimeFor, cardTimeForAll, setCardTimeForAll, setShortGamesForAll, sh
 import { zip9Allowed } from '../shared/zip9';
 import { gameMinutes, isShortGame, LONG_MINUTES } from '../shared/gameLength';
 import { bookingHoursAllowed, venueHoursOf } from '../shared/bookingHours';
-import { cardCleanupForAll, cardCleanupLook, setCardCleanupForAll } from './zip10';
 import { alertCardsFor, alertCardsForAll, setAlertCardsForAll } from './zip11';
 import { seatDotsFor, seatDotsForAll, setSeatDotsForAll } from './seatDots';
 import { gameDayCardFlags, gameDayCardFor, setGameDayCardForAll } from './gameDay';
@@ -117,7 +116,7 @@ import { courtOrNull } from '../shared/gameDay';
 import { setZip13ForAll, zip13Flags } from './zip13';
 import { monthPlayedCounts, monthPlayedRead } from './playersRedo';
 import type { Zip13Switch } from '../shared/zip13';
-import { DB_LIMIT_MESSAGE, zip10Allowed } from '../shared/zip10';
+import { DB_LIMIT_MESSAGE } from '../shared/zip10';
 import { NIGHT_START_MINUTES } from '../shared/tournament';
 import { startMsOf } from '../shared/tournamentTickets';
 import { historyNewCount, historyNewRead, seenParam } from './historyBadge';
@@ -516,10 +515,6 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     shortGamesForAll: await shortGamesForAll(ctx.db, group.id),
     ...((await cardTimeFor(ctx, group.id)) ? { cardTimeButtons: true } : {}),
     cardTimeButtonsForAll: await cardTimeForAll(ctx.db, group.id),
-    // Zip 10. "Card cleanup" for this screen is what requireAdmin put on the group (the same answer every join on it used).
-    // The look: the Settings row, or this phone's private link (look only; seats follow the row alone).
-    ...(group.card_cleanup === true || (await cardCleanupLook(ctx, group.id)) ? { cardCleanup: true } : {}),
-    cardCleanupForAll: await cardCleanupForAll(ctx.db, group.id),
     // Zip 11. "Alert cards": the one action-card look for every alert (display only).
     ...((await alertCardsFor(ctx, group.id)) ? { alertCards: true } : {}),
     alertCardsForAll: await alertCardsForAll(ctx.db, group.id),
@@ -721,7 +716,7 @@ export async function decide(ctx: Ctx, body: Record<string, unknown>) {
   }
   if (decision === 'reopen') {
     if (session.status !== 'canceled') return { ok: true, changed: false };
-    if (ctx.nowMs >= Date.parse(session.starts_at)) throw new HttpError(409, 'session_started', 'This session already started.');
+    if (ctx.nowMs >= Date.parse(session.starts_at)) throw new HttpError(409, 'session_started', 'This game already started.');
     // One batch: the game opens again, and a payment that became credit is credit now, so they owe for the
     // reopened game again (and can use that credit).
     // A game canceled with the fee split (LATE_FEE_SPLIT) is a normal game at the flat price again: the split price goes
@@ -1063,7 +1058,7 @@ export async function clearLateFee(ctx: Ctx, body: Record<string, unknown>) {
   const organizerId = await organizerIdOf(ctx.db, group);
   const roster = await loadRoster(ctx.db, session.id);
   const row = roster.find((r) => r.player_id === playerId);
-  if (!row) throw new HttpError(404, 'not_in_session', 'That player is not in this session.');
+  if (!row) throw new HttpError(404, 'not_in_session', 'That player is not in this game.');
   const kind = lateFeeKind(row, session, playerId === organizerId);
   if (!kind) {
     if (row.status === 'withdrawn' && row.late_drop_at && !row.late_drop_done_at) {
@@ -1141,7 +1136,7 @@ export async function clearLateFee(ctx: Ctx, body: Record<string, unknown>) {
 export async function markBooked(ctx: Ctx, body: Record<string, unknown>) {
   const { group, session } = await adminSession(ctx);
   if (session.status === 'canceled') throw new HttpError(409, 'session_canceled', 'This game was canceled.');
-  if (ctx.nowMs >= Date.parse(session.ends_at)) throw new HttpError(409, 'session_over', 'This session is over.');
+  if (ctx.nowMs >= Date.parse(session.ends_at)) throw new HttpError(409, 'session_over', 'This game is over.');
   const reference = body.reservationReference === undefined ? session.reservation_reference : v.optionalText(body.reservationReference, 'reservationReference', 80);
   const cost = body.courtCostCents === undefined ? session.court_cost_cents : v.cents(body.courtCostCents, 'courtCostCents');
   const booked = await ctx.db
@@ -1173,7 +1168,7 @@ export async function courtAnswer(ctx: Ctx, body: Record<string, unknown>) {
   if (booked) return markBooked(ctx, {});
   const { group, session } = await adminSession(ctx);
   if (session.status === 'canceled') throw new HttpError(409, 'session_canceled', 'This game was canceled.');
-  if (ctx.nowMs >= Date.parse(session.ends_at)) throw new HttpError(409, 'session_over', 'This session is over.');
+  if (ctx.nowMs >= Date.parse(session.ends_at)) throw new HttpError(409, 'session_over', 'This game is over.');
   const r = await ctx.db
     .prepare("UPDATE sessions SET booking_status = 'needs_booking', status = 'planned', court_state = CASE WHEN court_state IN ('waitlist', 'opened') THEN NULL ELSE court_state END, updated_at = ? WHERE id = ? AND status <> 'canceled'")
     .bind(ctx.nowIso, session.id)
@@ -1195,7 +1190,7 @@ export async function setCourtStatus(ctx: Ctx, body: Record<string, unknown>) {
   const { group, session } = await adminSession(ctx);
   const to = v.oneOf(body.status, 'status', ['not_booked', 'booked'] as const);
   if (session.status === 'canceled') throw new HttpError(409, 'session_canceled', 'This game was canceled.');
-  if (ctx.nowMs >= Date.parse(session.ends_at)) throw new HttpError(409, 'session_over', 'This session is over.');
+  if (ctx.nowMs >= Date.parse(session.ends_at)) throw new HttpError(409, 'session_over', 'This game is over.');
   const from = courtSwitchOf({ bookingStatus: session.booking_status });
   if (from === to && session.court_state !== 'waitlist' && session.booking_status !== 'unavailable') return { ok: true, changed: false, status: to };
   if (to === 'booked') {
@@ -1262,7 +1257,7 @@ export async function cardDone(ctx: Ctx, body: Record<string, unknown>) {
 export async function reschedule(ctx: Ctx, body: Record<string, unknown>, whileCanceled = false, restoring = false) {
   const { group, session } = await adminSession(ctx);
   if (session.status === 'canceled' && !whileCanceled) throw new HttpError(409, 'session_canceled', 'This game was canceled.');
-  if (ctx.nowMs >= Date.parse(session.starts_at)) throw new HttpError(409, 'session_started', 'This session already started.');
+  if (ctx.nowMs >= Date.parse(session.starts_at)) throw new HttpError(409, 'session_started', 'This game already started.');
   const startsAt = v.isoTime(body.startsAt, 'startsAt');
   const endsAt = v.isoTime(body.endsAt, 'endsAt');
   if (!startsAt || !endsAt) throw new HttpError(400, 'invalid_time', 'Pick a date, start time, and end time.');
@@ -1375,7 +1370,7 @@ async function clearLateDebtsOnMove(ctx: Ctx, group: GroupRow, session: SessionR
 export async function editRoster(ctx: Ctx, body: Record<string, unknown>) {
   const { group, session } = await adminSession(ctx);
   const playerId = v.id(body.playerId, 'playerId');
-  const action = v.oneOf(body.action, 'action', ['confirm', 'waitlist', 'withdraw', 'confirm_attendance'] as const);
+  const action = v.oneOf(body.action, 'action', ['confirm', 'withdraw', 'confirm_attendance'] as const);
   const player = await ctx.db
     .prepare('SELECT id, display_name FROM players WHERE id = ? AND group_id = ?')
     .bind(playerId, group.id)
@@ -1386,25 +1381,14 @@ export async function editRoster(ctx: Ctx, body: Record<string, unknown>) {
     // Zip 51b "Money change note": was this seat's late drop still owed before the organizer's In? (Read only while the switch is on.)
     const owedLate = (await moneyNoteForAll(ctx.db, group.id)) && (await lateDropStillOwed(ctx, group, session, playerId));
     const r = await joinSession(ctx.db, session, playerId, ctx.nowMs, 'organizer', settingsOf(group));
-    // "Card cleanup" (Zip 10): no cap, only the database's 12; never the word "full".
-    if (r.result === 'spot_taken') throw settingsOf(group).noCap === true ? new HttpError(409, 'game_limit', DB_LIMIT_MESSAGE) : new HttpError(409, 'session_full', `The game is full (${settingsOf(group).maxPlayers} in).`);
+    // No cap, only the database's 12; never the word "full".
+    if (r.result === 'spot_taken') throw new HttpError(409, 'game_limit', DB_LIMIT_MESSAGE);
     result = r.result;
     // Zip 51 (audit F-15): back in from the organizer's In after a late drop, the same as the player's own I'm in: the late-drop mark goes
     // (the Players tab count, and a later normal drop never reads as late). The money already followed the player's own path (joinSession).
     if (r.result === 'confirmed') await clearLateDrop(ctx.db, session.id, playerId);
     // Zip 51b: "You're back in. Your late drop is cleared." on that player's screen (only while the switch is on).
     if (r.result === 'confirmed' && owedLate) await recordBackIn(ctx.db, group.id, session.id, playerId, ctx.nowIso);
-    // Zip 49 (audit F-6): giving a host back their spot after To waitlist leaves their guest waiting behind them; with room, the guest (and
-    // anyone else waiting) moves in now, the same moves a drop makes. Nothing moves while the game is full or nobody waits.
-    if (r.result === 'confirmed') await settle(ctx.db, session, ctx.nowIso, settingsOf(group));
-  } else if (action === 'waitlist') {
-    // "Card cleanup" (Zip 10): there is no waitlist to move anyone to.
-    if (settingsOf(group).noCap === true) throw new HttpError(409, 'no_waitlist', 'There is no waitlist anymore. Use Out instead.');
-    await moveToWaitlist(ctx.db, session, playerId, ctx.nowMs);
-    // Zip 51 (F-15): a late dropper (who owes nothing: moveToWaitlist refuses an open debt) put on the waitlist keeps no mark either, like the
-    // player's own I'm in that lands on the waitlist.
-    await clearLateDrop(ctx.db, session.id, playerId);
-    result = 'waitlisted';
   } else if (action === 'withdraw') {
     const r = await withdraw(ctx.db, group, session, playerId, ctx.nowMs);
     result = r.changed ? 'withdrawn' : 'not_in_session';
@@ -1607,7 +1591,7 @@ export async function applyPayment(
     return applyCourtPayment(ctx, group, session, playerId, paid);
   }
   const row = roster.find((r) => r.player_id === playerId);
-  if (!row) throw new HttpError(404, 'not_in_session', 'That player is not in this session.');
+  if (!row) throw new HttpError(404, 'not_in_session', 'That player is not in this game.');
   if (seen !== null) {
     const now = seatCredit((await moneyPictureOf(ctx, group)).ledger, session.id, playerId, { paymentStatus: row.payment_status, paidAt: row.paid_at, refundedAt: row.refunded_at });
     const summary = (selfPaid: boolean) =>
@@ -1997,20 +1981,6 @@ export async function removePlayer(ctx: Ctx) {
   return { result: 'deleted' };
 }
 
-/** The organizer sent the "Good news, you're in" text to someone moved off the waitlist. */
-export async function markTold(ctx: Ctx, body: Record<string, unknown>) {
-  const { session } = await adminSession(ctx);
-  const playerId = v.id(body.playerId, 'playerId');
-  await ctx.db
-    .prepare(
-      `UPDATE session_players SET promotion_notified_at = ?, updated_at = ?
-       WHERE session_id = ? AND player_id = ? AND promoted_at IS NOT NULL AND promotion_notified_at IS NULL`,
-    )
-    .bind(ctx.nowIso, ctx.nowIso, session.id, playerId)
-    .run();
-  return { ok: true };
-}
-
 export async function generateSessions(ctx: Ctx) {
   const group = await requireAdmin(ctx);
   const created = await ensureSessions(ctx.db, group, ctx.nowMs);
@@ -2172,9 +2142,6 @@ export async function updateGroup(ctx: Ctx, body: Record<string, unknown>) {
       await lockFinalizedGames(ctx.db, group.id, await everyoneSettings(ctx, group), ctx.nowIso);
     }
   }
-  // The room before this save, from the saved setting (a "Card cleanup" test link on this phone must not change that). With the switch on
-  // for everyone nobody is waiting, so a move-in below finds nobody.
-  const oldMax = settingsOf(group).maxPlayers;
   await ctx.db
     .prepare(
       // Zip 81: venueHours is taken from the row AT the write (a venue hours save that landed while this request ran is never undone).
@@ -2214,16 +2181,6 @@ export async function updateGroup(ctx: Ctx, body: Record<string, unknown>) {
     for (const s of open) {
       if (flatOf(s, after) !== flatOf(s, before)) await ctx.db.batch(repriceStatements(ctx.db, s.id, flatOf(s, after), ctx.nowIso, await hasGuestColumns(ctx.db)));
     }
-  }
-  if (settings.maxPlayers > oldMax) {
-    // More room: people already waiting move in, first in line first, exactly as after a drop (their credit goes on the
-    // same way). Without this the next new I'm in would take the seat ahead of them.
-    const { results: open } = await ctx.db
-      .prepare("SELECT * FROM sessions WHERE group_id = ? AND status <> 'canceled' AND starts_at > ? ORDER BY starts_at")
-      .bind(group.id, ctx.nowIso)
-      .all<SessionRow>();
-    // The saved settings plus this request's "Short games" answer (normalizeSettings drops it), so a move-in pays the game's own price.
-    for (const s of open) await settle(ctx.db, s, ctx.nowIso, { ...settings, ...(group.short_games === true ? { shortGames: true as const } : {}), ...(group.long_games === true ? { longGames: true as const } : {}) });
   }
   return { ok: true };
 }
@@ -3205,41 +3162,6 @@ export async function setSpeedLastScreenSwitch(ctx: Ctx, body: Record<string, un
   await setLastScreenForAll(ctx.db, group.id, on, ctx.nowIso);
   await audit(ctx.db, group.id, null, on ? 'speed_last_screen_on' : 'speed_last_screen_off', {}, ctx.nowIso);
   return { ok: true, on };
-}
-
-/**
- * PUT /api/admin/card-cleanup-switch { on }: Settings > Feature switches > "Card cleanup" (Zip 10). Switching it on for everyone also
- * ends the waitlist: anyone still waiting on an open game moves in at once, first in line first, as a normal player (their credit
- * goes on like at I'm in; no "spot opened" notice, text card or Telegram line). Off moves nobody back.
- */
-export async function setCardCleanupSwitch(ctx: Ctx, body: Record<string, unknown>) {
-  const group = await requireAdmin(ctx);
-  const on = v.bool(body.on, 'on');
-  await setCardCleanupForAll(ctx.db, group.id, on, ctx.nowIso);
-  await audit(ctx.db, group.id, null, on ? 'card_cleanup_on' : 'card_cleanup_off', {}, ctx.nowIso);
-  const movedIn = on && zip10Allowed(ctx.env.CARD_CLEANUP) ? await endWaitlists(ctx, group) : 0;
-  return { ok: true, on, movedIn };
-}
-
-/** Everyone waiting on an open game moves in (no cap: up to the database's 12). Returns how many moved. */
-async function endWaitlists(ctx: Ctx, group: GroupRow): Promise<number> {
-  const settings = { ...settingsOf(group), noCap: true as const };
-  const { results: open } = await ctx.db
-    .prepare(
-      `SELECT * FROM sessions s WHERE s.group_id = ? AND s.status <> 'canceled' AND s.starts_at > ?
-         AND EXISTS (SELECT 1 FROM session_players sp WHERE sp.session_id = s.id AND sp.status = 'waitlisted') ORDER BY s.starts_at`,
-    )
-    .bind(group.id, ctx.nowIso)
-    .all<SessionRow>();
-  let moved = 0;
-  for (const s of open) {
-    moved += (await settle(ctx.db, s, ctx.nowIso, settings)).length;
-    // Still waiting = the game already holds 12 (the database's limit). There is no waitlist anymore, so they come off it (their
-    // money, if any, comes back the way a drop does); they can tap I'm in again if a spot opens.
-    const { results: left } = await ctx.db.prepare("SELECT player_id FROM session_players WHERE session_id = ? AND status = 'waitlisted'").bind(s.id).all<{ player_id: string }>();
-    for (const r of left) await withdraw(ctx.db, { ...group, card_cleanup: true }, s, r.player_id, ctx.nowMs);
-  }
-  return moved;
 }
 
 /** PUT /api/admin/players-redo-switch, /swap-button-switch, /admin-undo-switch { on }: the Zip 13 Settings rows. Nothing else moves. */

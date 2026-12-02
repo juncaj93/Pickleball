@@ -419,7 +419,7 @@ async function books(w: World, label = '') {
     }
     for (const s of v.sessions) {
       if (s.canceled || !s.mine) continue;
-      for (const other of [...s.confirmed, ...s.waitlist]) {
+      for (const other of s.confirmed) {
         for (const k of Object.keys(other)) expect(/pay|credit|owe|cents|paid/i.test(k), at(`${name} sees another player’s ${k}`)).toBe(false);
       }
       const m = s.mine;

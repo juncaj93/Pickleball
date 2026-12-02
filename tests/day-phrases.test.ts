@@ -48,27 +48,18 @@ describe('how a player sentence names an upcoming game (Eastern days, Monday to 
 describe('the "Want in?" titles', () => {
   const now = at('2026-11-02T09:00:00-05:00'); // Mon Nov 2
   it('normal titles', () => {
-    expect(wantInTitle(game('2026-11-02'), TZ, now, false)).toBe('Want in tonight?');
-    expect(wantInTitle(game('2026-11-03'), TZ, now, false)).toBe('Want in tomorrow?');
-    expect(wantInTitle(game('2026-11-05'), TZ, now, false)).toBe('Want in Thursday?');
-    expect(wantInTitle(game('2026-11-10'), TZ, now, false)).toBe('Want in next Tuesday?');
-    expect(wantInTitle(game('2026-11-12'), TZ, now, false)).toBe('Want in next Thursday?');
-    expect(wantInTitle(game('2026-11-19'), TZ, now, false)).toBe('Want in on Thu, Nov 19?');
-    expect(wantInTitle(game('2026-11-19'), TZ, at('2026-11-02T09:00:00-05:00'), false)).toBe('Want in on Thu, Nov 19?'); // 17 days out: the date
-  });
-  it('waitlist titles', () => {
-    expect(wantInTitle(game('2026-11-02'), TZ, now, true)).toBe("Want in on tonight’s waitlist?");
-    expect(wantInTitle(game('2026-11-03'), TZ, now, true)).toBe("Want in on tomorrow’s waitlist?");
-    expect(wantInTitle(game('2026-11-05'), TZ, now, true)).toBe("Want in on Thursday’s waitlist?");
-    expect(wantInTitle(game('2026-11-10'), TZ, now, true)).toBe("Want in on next Tuesday’s waitlist?");
-    expect(wantInTitle(game('2026-11-12'), TZ, now, true)).toBe("Want in on next Thursday’s waitlist?");
-    expect(wantInTitle(game('2026-11-19'), TZ, now, true)).toBe('Want in on the Nov 19 waitlist?');
-    expect(wantInTitle(game('2026-11-19'), TZ, at('2026-11-02T09:00:00-05:00'), true)).toBe('Want in on the Nov 19 waitlist?');
+    expect(wantInTitle(game('2026-11-02'), TZ, now)).toBe('Want in tonight?');
+    expect(wantInTitle(game('2026-11-03'), TZ, now)).toBe('Want in tomorrow?');
+    expect(wantInTitle(game('2026-11-05'), TZ, now)).toBe('Want in Thursday?');
+    expect(wantInTitle(game('2026-11-10'), TZ, now)).toBe('Want in next Tuesday?');
+    expect(wantInTitle(game('2026-11-12'), TZ, now)).toBe('Want in next Thursday?');
+    expect(wantInTitle(game('2026-11-19'), TZ, now)).toBe('Want in on Thu, Nov 19?');
+    expect(wantInTitle(game('2026-11-19'), TZ, at('2026-11-02T09:00:00-05:00'))).toBe('Want in on Thu, Nov 19?'); // 17 days out: the date
   });
 });
 
 describe('"next" only when the game is 7 or more days away (Eastern calendar days)', () => {
-  const t = (date: string, now: string, tz = TZ) => wantInTitle(game(date, date < '2026-11-01' ? '-04:00' : '-05:00'), tz, at(now), false);
+  const t = (date: string, now: string, tz = TZ) => wantInTitle(game(date, date < '2026-11-01' ? '-04:00' : '-05:00'), tz, at(now));
   it('Friday (Oct 30): Tue Nov 3 is 4 days, Thu Nov 5 is 6 days, Tue Nov 10 is 11 days', () => {
     const now = '2026-10-30T09:00:00-04:00';
     expect(t('2026-11-03', now)).toBe('Want in Tuesday?');
@@ -106,10 +97,6 @@ describe('"next" only when the game is 7 or more days away (Eastern calendar day
     expect(t('2026-11-03', '2026-10-31T23:30:00-04:00')).toBe('Want in Tuesday?'); // Tue Nov 3 is 3 days from Sat Oct 31
     expect(t('2026-11-05', '2026-10-30T23:30:00-04:00')).toBe('Want in Thursday?'); // Fri night: still 6 days
   });
-  it('the waitlist title follows the same rule', () => {
-    expect(wantInTitle(game('2026-11-05'), TZ, at('2026-10-30T09:00:00-04:00'), true)).toBe("Want in on Thursday’s waitlist?");
-    expect(wantInTitle(game('2026-11-12'), TZ, at('2026-10-30T09:00:00-04:00'), true)).toBe("Want in on next Thursday’s waitlist?");
-  });
 });
 
 describe('the second line, by how many are in', () => {
@@ -125,11 +112,10 @@ describe('the second line, by how many are in', () => {
       "9 are in. You’d make it 10.",
     ]);
   });
-  it('at the max: the waitlist, whatever the max is', () => {
-    expect(wantInSubline(10, 10)).toBe("10 are in. You’d be on the waitlist.");
-    expect(wantInSubline(6, 6)).toBe("6 are in. You’d be on the waitlist.");
-    expect(wantInSubline(4, 4)).toBe("4 are in. You’d be on the waitlist.");
-    expect(wantInSubline(3, 4)).toBe('Needs 1 more to play');
+  it('at the database\u2019s 12 (Zip 113: no waitlist): only the count', () => {
+    expect(wantInSubline(12, 12)).toBe('12 are in.');
+    expect(wantInSubline(11, 12)).toBe("11 are in. You’d make it 12.");
+    expect(wantInSubline(3, 12)).toBe('Needs 1 more to play');
   });
 });
 

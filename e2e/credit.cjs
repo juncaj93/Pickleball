@@ -53,7 +53,8 @@ async function tidy(locator, what) {
     const outEls = [...el.querySelectorAll('*')].filter((x) => {
       const b = x.getBoundingClientRect();
       // The calendar icon hangs a few pixels outside on purpose (it is a bigger tap area than it looks).
-      return b.width > 0 && !x.classList.contains('cal-icon-link') && !x.closest('.cal-icon-link') && (b.right > box.right + 1 || b.left < box.left - 1);
+      // Zip 113: the Card cleanup ball strip (the only look now) tucks its balls a little on purpose; it is checked in circles.cjs.
+      return b.width > 0 && !x.classList.contains('cal-icon-link') && !x.closest('.cal-icon-link') && !x.closest('.dots') && (b.right > box.right + 1 || b.left < box.left - 1);
     });
     const out = outEls.length;
     const outInfo = outEls.slice(0, 3).map((x) => `${x.tagName}.${x.className} ${Math.round(x.getBoundingClientRect().left)}-${Math.round(x.getBoundingClientRect().right)} in ${Math.round(box.left)}-${Math.round(box.right)}`).join('; ');

@@ -516,7 +516,7 @@ async function main() {
   });
 
   // ---------------------------------------------------------------- 12, 13. rolls
-  await check('12, 13. money numbers and counts roll when they change, never on first load', async () => {
+  await check('12, 13. money numbers roll when they change, never on first load; a card gets its new ball', async () => {
     const { ctx, page } = await openAdmin();
     await settle(page);
     await page.locator('.tabbar button', { hasText: 'Money' }).click();
@@ -529,14 +529,13 @@ async function main() {
     assert(hit.dir === 'up' || hit.dir === 'down', `a number rolled ${JSON.stringify(hit)}`);
     await post(areq, `/api/admin/sessions/${A.id}/payment`, { playerId: ryan.playerId, paid: false });
     await page.waitForTimeout(500);
-    // The "N of 4 in" count rolls on a card too.
+    // Zip 113: no count text on a card any more; the new ball shows (the balls' own motion is checked in circles.cjs and motion.cjs).
     await page.locator('.tabbar button', { hasText: 'Home' }).click();
     await page.waitForSelector('article.scard');
     await settle(page);
     await join('Brandon', A);
-    const roll = await (await page.waitForFunction((id) => { const r = document.querySelector(`#${id} .players-count .m-roll`); return r ? { old: r.dataset.old, now: r.textContent } : null; }, `session-${A.id}`, { timeout: 12000, polling: 50 })).jsonValue();
-    assert(roll.old === '3' && roll.now === '4', `count rolls 3 to 4 (${JSON.stringify(roll)})`);
-    assert(/4 in|4 of 4/.test(squash(await card(page, A).locator('.players-count').innerText())), 'the text is the new count');
+    await page.waitForFunction((id) => document.querySelectorAll(`#${id} .players-top .dots .ball`).length === 4, `session-${A.id}`, { timeout: 12000, polling: 50 });
+    assert((await card(page, A).locator('.players-count').count()) === 0, 'count text is back');
     await leave('Brandon', A);
     await ctx.close();
   });
@@ -666,7 +665,13 @@ async function main() {
       const b = await geometry(on.page);
       assert(!b.sideways, 'no sideways scroll');
       assert(a.small === b.small, `tap targets: ${a.small} small with it off, ${b.small} with it on`);
-      assert(JSON.stringify(a) === JSON.stringify(b), `layout differs:\n off ${JSON.stringify(a)}\n on  ${JSON.stringify(b)}`);
+      // Zip 113: within 1 px (with the motion on the paid pill's rolling number can round 1 px wider; nothing moves).
+      const near = (x, y) => {
+        const nx = String(x).match(/-?\d+/g) || [];
+        const ny = String(y).match(/-?\d+/g) || [];
+        return nx.length === ny.length && nx.every((v, i) => Math.abs(Number(v) - Number(ny[i])) <= 1);
+      };
+      assert(near(JSON.stringify(a), JSON.stringify(b)), `layout differs:\n off ${JSON.stringify(a)}\n on  ${JSON.stringify(b)}`);
       await on.page.screenshot({ path: path.join(SHOTS, `admin-motion-${width}-${scheme}.png`), fullPage: true });
       await on.ctx.close();
     });

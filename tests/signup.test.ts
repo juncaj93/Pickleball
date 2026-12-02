@@ -60,22 +60,22 @@ describe('claiming spots and the waitlist', () => {
     expect(rows.n).toBe(1);
   });
 
-  it('lets exactly one of three simultaneous sign-ups win the last spot', async () => {
+  it('lets exactly one of three simultaneous sign-ups win the last spot (the database\u2019s 12; no waitlist since Zip 113)', async () => {
     const ctx = await setupGroup();
-    await ctx.organizer.call('PUT', '/api/admin/group', { settings: { maxPlayers: 4 } });
+    for (const name of ['Gale', 'Harper', 'Indy', 'Jules', 'Kai', 'Lane', 'Max', 'Nico']) ctx.byName[name] = (await ctx.organizer.call('POST', '/api/admin/players', { name, phone: null })).data.id;
     const s = await firstSession(ctx);
-    for (const name of ['Alex', 'Blair', 'Casey']) {
-      await (await playerPhone(ctx, name)).call('POST', `/api/sessions/${s.id}/join`, {});
+    for (const name of ['Alex', 'Blair', 'Casey', 'Devon', 'Emery', 'Gale', 'Harper', 'Indy', 'Jules', 'Kai', 'Lane']) {
+      expect((await (await playerPhone(ctx, name)).call('POST', `/api/sessions/${s.id}/join`, {})).data.result).toBe('confirmed');
     }
-    const results = await Promise.all(
-      ['Emery', 'Frankie', 'Devon'].map(async (name) => (await playerPhone(ctx, name)).call('POST', `/api/sessions/${s.id}/join`, {})),
-    );
-    const outcomes = results.map((r) => r.data.result).sort();
-    expect(outcomes).toEqual(['confirmed', 'waitlisted', 'waitlisted']);
+    const results = await Promise.all(['Frankie', 'Max', 'Nico'].map(async (name) => (await playerPhone(ctx, name)).call('POST', `/api/sessions/${s.id}/join`, {})));
+    expect(results.filter((r) => r.data.result === 'confirmed')).toHaveLength(1);
+    for (const r of results.filter((x) => x.data.result !== 'confirmed')) expect([r.status, r.data.error]).toEqual([409, 'game_limit']);
     const n = ctx.app.db.raw
       .prepare("SELECT COUNT(*) AS n FROM session_players WHERE session_id = ? AND status = 'confirmed'")
       .get(s.id) as { n: number };
-    expect(n.n).toBe(4);
+    expect(n.n).toBe(12);
+    const w = ctx.app.db.raw.prepare("SELECT COUNT(*) AS n FROM session_players WHERE status = 'waitlisted'").get() as { n: number };
+    expect(w.n).toBe(0);
   });
 
   it('does not let anyone join a canceled or started session', async () => {

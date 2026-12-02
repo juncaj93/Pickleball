@@ -3,7 +3,7 @@
 // back out; and game night (mocks 48 to 50; Zip 72: every Locked doubles game has a score): the round's results ("Net Ninjas 11 to 7 Third Shot
 // Gang") with Set and Fix (picture pair-5: the two team names with − and +, Save; any game, also when nobody in it has a phone), the Time check
 // with one tap, Pause and Player left. Nothing waits for a Yes (Zip 71). Only drawn while the switch is on and a tournament has tickets open.
-import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AdminDayGame, AdminDayTeam, AdminDayView, AdminTournamentView } from '../../../shared/tournament';
 import { levelShort } from '../../../shared/tournament';
 import { groupName, totalLabel } from '../../../shared/tournamentSchedule';
@@ -67,7 +67,7 @@ export function TournamentDayCards({ ctx, t }: { ctx: AdminCtx; t: AdminTourname
   return (
     <>
       {t.closeCheck && <CloseCheckCard ctx={ctx} t={t} />}
-      {d && d.phase === 'none' && d.canDraft && <DraftPrompt ctx={ctx} t={t} d={d} />}
+      {d && d.phase === 'none' && d.canDraft && (t.pickPartner ? <LockPrompt ctx={ctx} t={t} d={d} /> : <DraftPrompt ctx={ctx} t={t} d={d} />)}
       {d && d.phase === 'draft' && <DraftCard ctx={ctx} t={t} d={d} />}
       {d && d.phase === 'published' && d.fix && <FixTeamsCard ctx={ctx} t={t} d={d} />}
       {/* Zip 58: once the Final (or the last round) is in, End tournament replaces the round results, Pause and Player left. */}
@@ -125,6 +125,26 @@ function DraftPrompt({ ctx, t, d }: { ctx: AdminCtx; t: AdminTournamentView; d: 
       action={
         <button type="button" className="ac-btn" disabled={busy} onClick={() => void save(() => teamsCall(t, { action: 'draft' }), 'Teams drafted')} data-tm-draft>
           Draft teams
+        </button>
+      }
+    />
+  );
+}
+
+/** Zip 115: Pick your partner, tickets closed: one tap locks the approved pairs as the night's teams (no draw). */
+function LockPrompt({ ctx, t, d }: { ctx: AdminCtx; t: AdminTournamentView; d: AdminDayView }) {
+  const { busy, save } = useSave(ctx);
+  return (
+    <AlertCard
+      as="section"
+      tone="green"
+      icon="person"
+      label="Teams"
+      title={`${d.lockedIn} locked in. Lock the pairs as teams.`}
+      data={{ 'data-tm-draft-prompt': true, 'data-pr-lock-prompt': true }}
+      action={
+        <button type="button" className="ac-btn" disabled={busy} onClick={() => void save(() => teamsCall(t, { action: 'pairs' }), 'Teams locked')} data-pr-lock>
+          Lock teams
         </button>
       }
     />
@@ -245,7 +265,7 @@ function DraftCard({ ctx, t, d }: { ctx: AdminCtx; t: AdminTournamentView; d: Ad
       >
         Publish teams
       </button>
-      <button
+      {!t.pickPartner && <button
         type="button"
         className="btn block big secondary tm-gd-redo"
         disabled={busy || !d.canDraft}
@@ -256,7 +276,7 @@ function DraftCard({ ctx, t, d }: { ctx: AdminCtx; t: AdminTournamentView; d: Ad
         data-tm-redo
       >
         Redo the draw
-      </button>
+      </button>}
       {!d.canDraft && d.why && (
         <p className="tm-gd-note" role="status" data-tm-draft-why>
           {d.why}
@@ -349,8 +369,50 @@ function TeamList({ ctx, t, d }: { ctx: AdminCtx; t: AdminTournamentView; d: Adm
   );
 }
 
-/** Published, before the night: the teams, the venue's court numbers and Edit teams (back to the draft, before any result). */
+/** Zip 113: "5 teams" (the folded Teams line). */
+export const teamsCountWords = (n: number): string => `${n} ${n === 1 ? 'team' : 'teams'}`;
+
+/**
+ * Published, before the night: the teams, the venue's court numbers and Edit teams (back to the draft, before any result).
+ * Zip 113 (Alex): the card takes too much room once the teams are set, so it starts FOLDED to one line ("Teams · 5 teams · published"); a tap
+ * opens it (the same card as before, everything editable), a tap on its head folds it again. Nothing is remembered: every visit starts folded.
+ * The draft (teams still being set) is a different card and is always open. On the night NightControls replaces this card, as before.
+ */
 function PublishedCard({ ctx, t, d }: { ctx: AdminCtx; t: AdminTournamentView; d: AdminDayView }) {
+  const [open, setOpen] = useState(false);
+  // After a tap the toggle is a new element (folded and open are two cards): focus goes to it, not back to the page (keyboard, VoiceOver).
+  const toggled = useRef(false);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!toggled.current) return;
+    toggled.current = false;
+    toggleRef.current?.focus();
+  }, [open]);
+  const flip = (next: boolean) => {
+    toggled.current = true;
+    setOpen(next);
+  };
+  const line = `${teamsCountWords(d.teams.length)} · published`;
+  if (!open) {
+    return (
+      <section className="tm-card tm-gd-card tm-gd-fold" aria-label="Teams" data-tm-published={d.teams.length} data-tm-teams-fold="closed">
+        <h3 className="tm-gd-foldh">
+          <button ref={toggleRef} type="button" className="tm-gd-foldbtn" aria-expanded="false" onClick={() => flip(true)} data-tm-teams-toggle>
+            <span className="tm-label">Teams</span>
+            <span className="tm-gd-fold-line">· {line}</span>
+            {/* Zip 78: no chevrons or carets on the site; the word says what a tap does. */}
+            <span className="tm-gd-fold-act" aria-hidden="true">
+              Edit
+            </span>
+          </button>
+        </h3>
+      </section>
+    );
+  }
+  return <PublishedCardOpen ctx={ctx} t={t} d={d} onFold={() => flip(false)} toggleRef={toggleRef} />;
+}
+
+function PublishedCardOpen({ ctx, t, d, onFold, toggleRef }: { ctx: AdminCtx; t: AdminTournamentView; d: AdminDayView; onFold: () => void; toggleRef: React.RefObject<HTMLButtonElement | null> }) {
   const { busy, save } = useSave(ctx);
   const [nums, setNums] = useState<(number | null)[]>(() => Array.from({ length: d.courts }, (_, i) => d.courtNumbers?.[i] ?? null));
   const setCourt = (i: number, n: number | null) => {
@@ -360,11 +422,18 @@ function PublishedCard({ ctx, t, d }: { ctx: AdminCtx; t: AdminTournamentView; d
     if (next.every((x): x is number => x !== null) && new Set(next).size === next.length) void save(() => teamsCall(t, { action: 'courts', numbers: next }), `Courts ${next.join(' and ')}`);
   };
   return (
-    <section className="tm-card tm-gd-card" aria-label="Teams" data-tm-published={d.teams.length}>
-      <div className="tm-card-head tm-head-line tm-gd-head">
-        <h3 className="tm-label">Teams</h3>
-        <span className="tm-chip tm-chip-ok">Published</span>
-      </div>
+    <section className="tm-card tm-gd-card" aria-label="Teams" data-tm-published={d.teams.length} data-tm-teams-fold="open">
+      <h3 className="tm-gd-foldh">
+        <button ref={toggleRef} type="button" className="tm-card-head tm-head-line tm-gd-head tm-gd-foldhead" aria-expanded="true" onClick={onFold} data-tm-teams-toggle>
+          <span className="tm-label">Teams</span>
+          <span className="tm-gd-foldhead-end">
+            <span className="tm-chip tm-chip-ok">Published</span>
+            <span className="tm-gd-fold-act" aria-hidden="true">
+              Hide
+            </span>
+          </span>
+        </button>
+      </h3>
       <TeamList ctx={ctx} t={t} d={d} />
       <div className="tm-gd-courts" data-tm-courts>
         <Suspense fallback={null}>
@@ -412,7 +481,7 @@ function NightControls({ ctx, t, d }: { ctx: AdminCtx; t: AdminTournamentView; d
   const rounds = Math.max(1, ...d.games.map((g) => g.round));
   const round = d.round ?? (d.games.every((g) => g.winner || g.skipped) ? rounds : 1);
   const tc = d.timeCheck && !tcSeen(d.timeCheck.key) ? d.timeCheck : null;
-  const m = doublesNightModel(d);
+  const m = doublesNightModel(d, !!t.pickPartner);
   return (
     <>
       {d.paused && (

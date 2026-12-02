@@ -194,7 +194,8 @@ async function main() {
     for (const name of add) await confirm(tue, name);
     const { ctx, page } = await open('light', 390);
     await check(`${n} in: the menu is still Share the game and Check-in; the Check-in goes to everyone signed up; no Down to 5 or Now 6`, async () => {
-      await page.locator(`#session-${tue.id} .players-count`, { hasText: new RegExp(`^${n} in$`) }).waitFor();
+      // Zip 113: no count text; the card has a ball per person.
+      await page.waitForFunction(([id, k]) => document.querySelectorAll(`#session-${id} .dots .ball`).length === k, [tue.id, n]);
       const menu = await menuOf(page, tue);
       const list = await names(menu);
       assert(JSON.stringify(list) === JSON.stringify(['Share the game', 'Check-in']), `menu: ${list}`);

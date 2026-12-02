@@ -16,19 +16,6 @@ export function iPaidPatch(sessionIds: string[]): (g: GroupView) => GroupView {
   });
 }
 
-/** Leave the waitlist: off the list at once, the seat reads "withdrawn" the way the server sends it. Nothing is paid on a
- * waiting seat, so no money line moves. */
-export function leaveWaitlistPatch(sessionId: string, name: string): (g: GroupView) => GroupView {
-  return (g) => ({
-    ...g,
-    sessions: g.sessions.map((s) =>
-      s.id === sessionId && s.mine && s.mine.status === 'waitlisted'
-        ? { ...s, mine: { ...s.mine, status: 'withdrawn', waitlistPosition: null, paymentStatus: 'not_applicable', selfPaid: false, oweCents: 0 }, waitlist: s.waitlist.filter((w) => w.name !== name) }
-        : s,
-    ),
-  });
-}
-
 /** "Want in?" No: the question goes away at once. */
 export function declinePatch(sessionId: string): (g: GroupView) => GroupView {
   return (g) => (g.suggestion && g.suggestion.sessionId === sessionId ? { ...g, suggestion: null } : g);

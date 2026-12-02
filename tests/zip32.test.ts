@@ -108,7 +108,7 @@ describe('Players sheet redo: the facts the sheet draws from', () => {
     expect(s.payableCount).toBe(2);
   });
 
-  it('a declined player can be given a spot again; a full game refuses with the exact words the sheet shows when it already knows', async () => {
+  it('a declined player can be given a spot again; Max players no longer caps a game (Zip 113)', async () => {
     const w = await setupGroup();
     const id = await game(w);
     // Max players 4 (Card cleanup, the no-cap rule, is off here, so the plain "The game is full" words apply).
@@ -120,10 +120,9 @@ describe('Players sheet redo: the facts the sheet draws from', () => {
     expect((await w.organizer.call('POST', `/api/admin/sessions/${id}/roster`, { playerId: w.byName.Casey, action: 'confirm' })).status).toBe(200);
     expect(await seatOf(w, id, 'Casey')).toMatchObject({ status: 'confirmed' });
     for (const n of ['Blair', 'Devon', 'Emery']) expect((await w.organizer.call('POST', `/api/admin/sessions/${id}/roster`, { playerId: w.byName[n], action: 'confirm' })).status).toBe(200);
-    const full = await w.organizer.call('POST', `/api/admin/sessions/${id}/roster`, { playerId: w.byName.Frankie, action: 'confirm' });
-    expect(full.status).toBe(409);
-    expect(full.data.message ?? full.text).toContain('The game is full (4 in).');
-    // With the no-cap rule the words are the database limit's (the sheet shows the same text without asking).
+    // Zip 113: Max players (4 here) no longer caps a game: the 5th spot is given like any other.
+    expect((await w.organizer.call('POST', `/api/admin/sessions/${id}/roster`, { playerId: w.byName.Frankie, action: 'confirm' })).status).toBe(200);
+    // At the database's 12 the words are the database limit's (the sheet shows the same text without asking).
     // Zip 76: the organizer's own sheet has no name in it; a player's refusal adds "Ask <first name>." (tests/zip76-small.test.ts).
     expect(DB_LIMIT_MESSAGE).toBe('12 is the most one game can hold right now.');
   });

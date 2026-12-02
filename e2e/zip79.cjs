@@ -292,7 +292,7 @@ async function check(name, fn) {
           await skills.waitFor({ timeout: 10000 });
           // Words never broken: each option on one line.
           const opts = await a.page.locator('.tm-hist-seg button').evaluateAll((els) => els.map((e) => ({ t: e.textContent, h: e.scrollHeight, w: e.scrollWidth, cw: e.clientWidth })));
-          assert(opts.length === 4 && opts.map((o) => o.t).join(',') === 'Activity,Sessions,Tournaments,Skills', JSON.stringify(opts.map((o) => o.t)));
+          assert(opts.length === 4 && opts.map((o) => o.t).join(',') === 'Activity,Games,Tournaments,Skills', JSON.stringify(opts.map((o) => o.t)));
           assert(opts.every((o) => o.w <= o.cw + 1 && o.h <= 50), `a broken option ${JSON.stringify(opts)}`);
           await skills.click();
           await a.page.locator('[data-skills-levels]').waitFor({ timeout: 10000 });

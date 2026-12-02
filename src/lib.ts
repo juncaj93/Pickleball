@@ -211,8 +211,7 @@ export async function api<T>(method: string, path: string, body?: unknown, opts:
   // Zip 9 private test switches for this phone (?shortgames=on, ?cardtime=on; also on /admin, see server/zip9.ts).
   if (zip9Test('shortgames')) headers['X-Short-Games'] = 'on';
   if (zip9Test('cardtime')) headers['X-Card-Time'] = 'on';
-  // Zip 10 private test switch for this phone (?cardcleanup=on; also on /admin, see server/zip10.ts).
-  if (zip10Test()) headers['X-Card-Cleanup'] = 'on';
+
   // Zip 11 private test switch for this phone (?alertcards=on; also on /admin, see server/zip11.ts).
   if (zip11Test()) headers['X-Alert-Cards'] = 'on';
   // Zip 12 private test switches for this phone (?fewerqueries=on, ?directload=on, ?lastscreen=on; see server/speed.ts).
@@ -912,19 +911,8 @@ if (typeof window !== 'undefined') {
   else if (want === 'off') storageRemove('pb_alertcards');
 }
 
-/**
- * "Card cleanup" (Zip 10) on this phone only, before it is on for everyone: open the site once with ?cardcleanup=on (=off turns it back
- * off; works on /admin too). Remembered in this browser. It also lifts the Max players cap and the waitlist for that phone's taps (up
- * to 12, the database's limit), so test it on the fake-data preview, or on live only with test players on an extra game.
- */
-export function zip10Test(): boolean {
-  return storageGet('pb_cardcleanup') === 'on';
-}
-if (typeof window !== 'undefined') {
-  const want = new URLSearchParams(window.location.search).get('cardcleanup');
-  if (want === 'on') storageSet('pb_cardcleanup', 'on');
-  else if (want === 'off') storageRemove('pb_cardcleanup');
-}
+// Zip 113: "Card cleanup" is the only look; its old ?cardcleanup test link is gone. A phone that still holds the old key drops it.
+if (typeof window !== 'undefined') storageRemove('pb_cardcleanup');
 
 /**
  * Zip 7 switches on this phone only, before they are on for everyone: open the site once with ?tonightglow=on, ?colorcleanup=on or

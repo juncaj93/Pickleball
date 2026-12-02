@@ -16,7 +16,13 @@ import { refetchFailedStyles } from './adminRecover';
 import './tournament-slot.css';
 
 /** Zip 56: the three group facts the ticket's Pay sheet reads (the site's own sheet, src/PaySheet.tsx), and the player's name for the Venmo note. */
-export type TournamentPayInfo = { group: Pick<GroupView['group'], 'organizerName' | 'venmoUrl' | 'zelleNumber'>; meName: string | null };
+export type TournamentPayInfo = {
+  group: Pick<GroupView['group'], 'organizerName' | 'venmoUrl' | 'zelleNumber'>;
+  meName: string | null;
+  /** Zip 115 (Pick your partner): who this phone is, and the group's players (the sign up roster; names the server left out). */
+  meId?: string | null;
+  roster?: { id: string; name: string }[];
+};
 
 /** `notice`: Zip 63: the date alert (Zip 60), drawn right under the pay countdown and above the card. */
 type HomeProps = { t: PlayerTournamentView; onChanged: () => Promise<unknown>; pay: TournamentPayInfo; notice?: ReactNode };

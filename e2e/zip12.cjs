@@ -346,8 +346,8 @@ async function main() {
         return [e.id, { top: Math.round(r.top + scrollY), h: Math.round(r.height), words: w ? Math.round(w.top - r.top) : null }];
       })),
     );
-  // Card cleanup is on in this fake world; live has it off (Alex, Sat Nov 7), so the older card look is checked too.
-  for (const [scheme, width, cleanupOff] of [['light', 390], ['dark', 390], ['light', 360], ['dark', 320], ['light', 390, true], ['dark', 390, true]]) {
+  // Zip 113: Card cleanup is the only look (no switch), so the older card look is no longer checked.
+  for (const [scheme, width, cleanupOff] of [['light', 390], ['dark', 390], ['light', 360], ['dark', 320]]) {
     await check(`quiet swap, ${scheme}, ${width} px${cleanupOff ? ', Card cleanup off (as on live)' : ''}: the saved cards keep their size and place, nothing slides, only changed parts fade in`, async () => {
       if (cleanupOff) await setRow('/api/admin/card-cleanup-switch', false);
       try {

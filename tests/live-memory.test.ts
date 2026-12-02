@@ -13,14 +13,11 @@ const session = (id: string, names: string[], mine: 'confirmed' | 'waitlisted' |
     canceled: false,
     started: false,
     confirmed: names.map((name) => ({ name, attendanceConfirmed: false })),
-    waitlist: [],
     countText: '',
-    full: names.length >= 10,
-    joinAs: names.length >= 10 ? 'waitlist' : 'in',
     courtState: null,
     openSpots: Math.max(0, 10 - names.length),
     mine: mine
-      ? { status: mine, waitlistPosition: null, attendanceConfirmed: false, promotion: null, shareCents: 1400, paymentStatus: 'unpaid', selfPaid: false, signupAt: 'x', oweCents: 1400, creditCents: 0, paidEarlierCents: 0, paidWithCredit: false, useCreditCents: 0, creditBackCents: 0 }
+      ? { status: mine, attendanceConfirmed: false, shareCents: 1400, paymentStatus: 'unpaid', selfPaid: false, signupAt: 'x', oweCents: 1400, creditCents: 0, paidEarlierCents: 0, paidWithCredit: false, useCreditCents: 0, creditBackCents: 0 }
       : null,
     ...extra,
   }) as unknown as PlayerSessionView;
