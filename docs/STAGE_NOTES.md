@@ -9579,3 +9579,43 @@ https://claude-new-session-hw2aof.pickleball-club-9h0.pages.dev (fake database).
   tc-gd-brk, tc-gd-po-line and the card overlay, no script errors, no overflow at 320 and 390, light and dark. The Cold Open after (read-only
   query): tickets, doubles, Tue Dec 1 7:30 PM, 150 min, 2 courts, $18, 10 signed up, 5 teams drafted (not published), 0 games, last changed
   Mon 4:19 PM (before this deploy).
+
+## 🎾116.venue money (Wed Dec 2, 2026): a tournament adds to the month like any game; "Paid to the venue" (PREVIEW ONLY, not merged)
+
+### How it worked before (read on live, read only, Dec 2 12:00 AM)
+- The Home card "The Northville Pickleball Club should have charged you $120 / The Cold Open (2 courts) = $120" with Mark paid is the Venue
+  charge alert's monthly COURT card (Zip 43; Zip 80 added tournament nights to it), not a tournament alert. Its period billed the games ON its
+  charge day too. Live moved "Court costs charged on" from Last day to the 1st on Mon Nov 30, 8:15 PM (settings_json venueDays, history kept),
+  after November's two cards were marked paid (membership $30; Nov 30 courts $384, marked Tue Dec 1 6:30 PM). So the Dec 1 card held only
+  Dec 1's games: The Cold Open, once its night started. A regular game on Dec 1 would have landed there the same way.
+- Mark paid writes one task_log row per charge (`venue_paid:court:2026-12`, detail {cents, date}) and one History line; nothing else (no money,
+  credit or ticket). Nobody tapped it for the $120 card (no row on live).
+- Money > Totals counted an ended tournament as one net row ("The Cold Open tournament", tickets − courts − prizes, tap to open), outside
+  "Owed to venue"; the venue line never said whether it was paid.
+
+### The change
+- shared/venueAlert.ts billsThrough: a court charge on a day of the month bills the games BEFORE it (the 1st bills the month before); a charge
+  from the Last day setting bills its own month as before. Mark paid now keeps the card's days ({from, to}) on its row; older rows bill through
+  their own day. A card left unpaid while a later card was paid before this change keeps its own day (review fix). Live after deploy: no Dec 1
+  card; Jan 1: December's games + The Cold Open ($120) on one card.
+- Money > Totals (src/pages/admin/TotalsRefresh.tsx, shared/totalsRefresh.ts): "The Cold Open 2 courts · 2.5 hrs $120" above the venue line
+  (which includes it), "The Cold Open tickets 9 x $18 −$162" under Players paid, "The Cold Open prizes credit $14"; the total is the same
+  number as before. "Paid to the venue" (green) when every charge of the month is marked paid (shared/venueMonthPaid.ts), else "Owed to venue".
+- Player download: src/lib.ts imported one constant each from shared/venueAlert.ts and shared/totalsRefresh.ts, which put both whole files in
+  the player's first file (this zip's code pushed it 0.2 KB over the Zip 48 budget). The constants now have their own files: the player's main
+  script 147.1 KB (main) -> 144.0 KB gzipped; the admin's first load +0.4 KB (this zip's code), same files and preloads.
+- No migration, no new switch, no stored row changed.
+
+### Admin load (scripts/zip82-speed.ts, scripts/zip80-speed.ts, scripts/zip116-check.ts)
+- Before and after: dashboard 4 trips / 65 statements (all_locked, mid, final_done), the 5 second check 2 / 16; local 8 to 11 ms both.
+  On the 116 stage the dashboard is 5 / 66 with the old rule and the new one (a due charge day loads its games, as on live today).
+- Money month: 3 trips / 11 -> 3 trips / 13 statements (the alert's two reads ride the same trip); an older month 2 / 8 -> 2 / 10. Players
+  summary unchanged (it skips the venue read).
+
+### Preview
+https://claude-new-session-ahbf7i.pickleball-club-9h0.pages.dev (fake database, seeded Tue Dec 1 11:56 PM). Tournament test page: 116 (three
+stages). Integrity checks on the preview after each stage (and a real Mark paid): 22 + 8 + 14 columns, all 0.
+
+### Shared with other channels
+- 🎾113 (going live): shared/api.ts (different part), tests/zip51-edgecases.test.ts (different tests), and once merged both touch
+  src/pages/admin/TournamentTest.tsx and server/tournamentTest.ts (THIS_ZIP and the stage lists). 🎾114, 🎾115: no shared file.
