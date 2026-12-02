@@ -671,6 +671,10 @@ export interface PlayerTournamentView {
   tickets?: PlayerTicketsView;
   /** Zip 56: the canceled tournament's plain card (only for players who were on the list): what came back to this player. */
   canceled?: { backCents: number; claimCents: number };
+  /** Zip 114: downgraded to a regular game: the notice for a player still in that game (it takes the Canceled card's place). */
+  downgrade?: { key: string; title: string; sub: string };
+  /** Zip 114: this tournament became a regular game: no Canceled card (the notice above, or nothing). */
+  downgraded?: true;
   /** Zip 57: Locked doubles teams and game day, once the organizer published the teams (and the style is Locked doubles). Zip 61: the Americano
    *  night (`kind: 'americano'`), once tickets close on Americano, for a player in it. */
   day?: PlayerDayView | PlayerRoundsView;
@@ -1420,6 +1424,8 @@ export interface AdminTournamentView {
   closed?: boolean;
   /** Zip 56: the tournament night is over (10:00 PM on the date): played, so it cannot be canceled or moved any more. */
   over?: boolean;
+  /** Zip 114: "Downgrade to normal night" can be offered (a date is set, the night has not started). */
+  downgradeOpen?: boolean;
   /** Zip 56: every ticket, spots first (in the order they were taken), then the waitlist, then the rest. */
   tickets?: AdminTicketView[];
   /** Zip 56: when it was canceled (the Canceled card). */

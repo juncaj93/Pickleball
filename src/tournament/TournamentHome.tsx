@@ -859,6 +859,8 @@ export function TicketCard({
 
   // ---- Zip 56: the plain Canceled card (no balls, no buttons): the kicker in gray, what came back in the bar ----
   if (t.status === 'canceled') {
+    // Zip 114: downgraded to a regular game: the notice above says it (and the game's own card shows the money), so no Canceled card.
+    if (t.downgraded || t.downgrade) return null;
     const c = t.canceled ?? { backCents: 0, claimCents: 0 };
     const money =
       c.claimCents > 0 ? `Your ${formatPrice(c.claimCents + c.backCents)} comes back as credit.` : c.backCents > 0 ? `Your ${formatPrice(c.backCents)} is back as credit.` : 'This tournament is canceled.';

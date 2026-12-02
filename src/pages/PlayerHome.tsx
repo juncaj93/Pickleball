@@ -969,12 +969,14 @@ export function PlayerHome({
                 onChanged={load.reload}
                 pay={{ group: g.group, meName: g.me?.name ?? null, meId: g.me?.id ?? null, roster: g.players }}
                 notice={
-                  view!.tournament.formatAlert || view!.tournament.styleNote || view!.tournament.timeNote || dayAlerts.length ? (
+                  view!.tournament.formatAlert || view!.tournament.styleNote || view!.tournament.timeNote || view!.tournament.downgrade || dayAlerts.length ? (
                     <>
                       {/* Zip 74 (pictures pair-3 and pair-5): game night first: the Final alert for the 4 players in it (blue, a trophy),
                           then shorter games (amber, filled). Each dismissed per phone; a new shortening (to 7) is a new alert. */}
                       {dayAlerts}
                       {/* Zip 70 (picture 6): the organizer moved the start or the end: first, dismissed per player. */}
+                      {/* Zip 114: the tournament became a regular game: one notice for everyone still in it, dismissed per phone. */}
+                      {view!.tournament.downgrade && <FormatAlertCard a={view!.tournament.downgrade} label="Regular game" data="data-downgrade-note" />}
                       {view!.tournament.timeNote && <FormatAlertCard a={view!.tournament.timeNote} label="Time changed" data="data-time-note" />}
                       {/* Zip 64: the style changed after tickets closed: one short banner, dismissed per player. Zip 71: while the date alert is
                           still showing, the style news is ITS second line (one card, not two saying the same thing); its X hides both. */}

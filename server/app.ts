@@ -14,6 +14,7 @@ import { poolsLook, tournamentTestStage } from './tournamentTest';
 import * as tournamentDay from './tournamentDay';
 import * as partner from './partner';
 import * as tournamentEnd from './tournamentEnd';
+import * as downgrade from './tournamentDowngrade';
 import { saveLevelCheck } from './levelCheck';
 import { refundCreditBalance, resolveRefundRequest } from './creditActions';
 import { finalizeSession, reopenFinalize } from './finalize';
@@ -240,6 +241,9 @@ route('PUT', '/api/admin/tournament/:id/plan', tournament.saveTournamentPlan);
 // Zip 60: the Finalize screen's facts for one date (reads only).
 route('GET', '/api/admin/tournament/:id/finalize', tournament.finalizeView);
 route('POST', '/api/admin/tournament/:id/cancel', (ctx) => tournament.cancelTournament(ctx));
+// Zip 114 (server/tournamentDowngrade.ts): "Downgrade to normal night": the confirm's numbers (read only, on the tap), then the downgrade.
+route('GET', '/api/admin/tournament/:id/downgrade', (ctx) => downgrade.downgradeQuoteView(ctx));
+route('POST', '/api/admin/tournament/:id/downgrade', downgrade.downgradeTournament);
 // Zip 59: Hide (and Restore) a canceled tournament.
 route('POST', '/api/admin/tournament/:id/hide', tournament.hideTournament);
 // Zip 56 (server/tournamentTickets.ts): Tournaments, piece 2. Pay by, the answers on one ticket, Reschedule. (Tickets open when the date is

@@ -69,6 +69,7 @@ import {
   type OwedTicketView,
 } from '../shared/tournament';
 import { LEVEL_CHECK_TASK, savedLevel } from '../shared/levelCheck';
+import { DOWNGRADE_TASK, downgradeNotice, readDowngradeMark } from '../shared/tournamentDowngrade';
 import { EXPECT_MAX, EXPECT_MIN, expectedPlayers, planMoney, savedExpect, timeMoveWords } from '../shared/tournamentMoney';
 import { columnsOf, prizesOfRow, readPrizes, withPrizes } from '../shared/tournamentPrizes';
 import { defaultPayBy, payByLabel, salesCutoffMs, startMsOf, ticketOwed } from '../shared/tournamentTickets';
@@ -175,6 +176,8 @@ export interface TournamentRow {
   early_on?: number | null;
   /** Zip 115 (migration 0031): 1 = Pick your partner (format 'doubles'; the teams are the pairs players picked). Missing before 0031. */
   pick_partner?: number | null;
+  /** Zip 114: the "Downgrade to normal night" marker, when the read carried it (organizer: its detail; player: its detail and their seat, JSON). */
+  downgraded?: string | null;
 }
 
 /**
@@ -185,6 +188,11 @@ export function startNowOpen(t: TournamentRow, format: TournamentFormat, tz: str
   if (statusOf(t) !== 'tickets' || !t.final_date || t.final_date !== todayKey(nowMs, tz) || nowMs >= nightStartMs(t, tz) || nightOver(t, tz, nowMs)) return false;
   if (!styleDecided(t, nowMs) || !courtNumbersOf(t)) return false;
   return format === 'americano' || !!t.teams_at;
+}
+
+/** Zip 114: "Downgrade to normal night" can be offered: a date is set (tickets open on it) and the night has not started (its start, or Start now). */
+export function downgradeOpen(t: TournamentRow, tz: string, nowMs: number): boolean {
+  return (statusOf(t) === 'tickets' || statusOf(t) === 'date_picked') && !!t.final_date && nowMs < nightStartMs(t, tz);
 }
 
 /**
@@ -311,9 +319,10 @@ export async function shownTournament(db: D1Database, group: GroupRow, nowMs: nu
 // A canceled one with an I paid still waiting stays until the organizer answers it (only confirmed money becomes credit), whatever its age.
 const WAITING = 'EXISTS (SELECT 1 FROM tournament_tickets k WHERE k.tournament_id = tournaments.id AND k.claim_cents > 0)';
 /** The organizer's pick (?1 the group, ?2 the canceled cutoff): the open tournament, else one canceled lately, else one with an I paid waiting. */
-const SHOWN_WHERE = `group_id = ?1 AND (status IN ${OPEN} OR ${shownCanceled()} OR (status = 'canceled' AND ${WAITING}))
+const SHOWN_WHERE = `group_id = ?1 AND (status IN ${OPEN} OR (${shownCanceled()} AND ${markDetailSql(DOWNGRADE_TASK, 'tournaments.id')} IS NULL) OR (status = 'canceled' AND ${WAITING}))
        ORDER BY CASE WHEN status = 'canceled' THEN 1 ELSE 0 END, created_at DESC, id LIMIT 1`;
-const SHOWN_SQL = `SELECT *, (status = 'canceled' AND ${WAITING}) AS claims_waiting, ${tiesJsonSql('tournaments')}, ${markDetailSql(EXPECT_TASK, 'tournaments.id')} AS expect_saved, ${START_COL('tournaments.id')} FROM tournaments
+const SHOWN_SQL = `SELECT *, (status = 'canceled' AND ${WAITING}) AS claims_waiting, ${tiesJsonSql('tournaments')}, ${markDetailSql(EXPECT_TASK, 'tournaments.id')} AS expect_saved, ${START_COL('tournaments.id')},
+         CASE WHEN status = 'canceled' THEN ${markDetailSql(DOWNGRADE_TASK, 'tournaments.id')} ELSE NULL END AS downgraded FROM tournaments
        WHERE ${SHOWN_WHERE}`;
 type ShownRow = TournamentRow & { claims_waiting: number; ties_json?: string };
 
@@ -323,6 +332,8 @@ function shownFrom(row: ShownRow | null, group: GroupRow, nowMs: number): Tourna
   const { claims_waiting: claims, ties_json: _ties, ...t } = row;
   void _ties;
   if (t.status === 'canceled' && !claims && datePassed(t, todayKey(nowMs, group.timezone))) return null;
+  // Zip 114: a tournament downgraded to a regular game shows no Canceled card: the game it became is on Home.
+  if (t.status === 'canceled' && !claims && t.downgraded) return null;
   return t;
 }
 
@@ -362,13 +373,23 @@ type ActiveRow = TournamentRow & { org_saved: string | null; viewer_name: string
 /** Zip 77: a reveal's board can play for this long after the tap. */
 export const REVEAL_SHOW_HOURS = 6;
 const shownEnded = (t = '') => `(${t}status = 'ended' AND ${t}ended_at IS NOT NULL AND ${t}final_date >= date(?2, '+${CANCELED_DAYS - 1} days', '-5 hours'))`;
+/**
+ * Zip 114: on a canceled tournament, the downgrade marker, this player's seat (?4) and the game it became (its start now, canceled or not), as one JSON column of the row's own
+ * statement (the task_log_once index; nothing at all is looked up for a tournament that is not canceled): no new trip.
+ */
+const DOWNGRADE_FOR_PLAYER = (idRef: string) =>
+  `(SELECT json_object('d', h.detail, 'seat', (SELECT sp.status FROM session_players sp WHERE sp.session_id = json_extract(h.detail, '$.s') AND sp.player_id = ?4),
+      'game', json((SELECT json_object('at', g.starts_at, 'status', g.status) FROM sessions g WHERE g.id = json_extract(h.detail, '$.s'))))
+    FROM task_log h WHERE h.session_id IS NULL AND h.task = '${DOWNGRADE_TASK}' || ${idRef} AND h.kind IN ('mark', 'sent') AND h.kind = 'mark' LIMIT 1)`;
+
 /** A player's pick (?1 the group, ?2 the canceled cutoff): the open tournament, else one ended in the last two days, else one canceled lately. */
 const ACTIVE_WHERE = `t.group_id = ?1 AND (t.status IN ${OPEN} OR ${shownEnded('t.')} OR ${shownCanceled('t.')})
        ORDER BY CASE WHEN t.status = 'canceled' THEN 2 WHEN t.status = 'ended' THEN 1 ELSE 0 END, t.created_at DESC, t.id LIMIT 1`;
 const ACTIVE_FOR_PLAYER_SQL = `SELECT t.*, ${tiesJsonSql('t')}, ${markDetailSql(TIME_TASK, 't.id')} AS time_moved, ${START_COL('t.id')},
          CASE WHEN t.visibility = 'all' THEN NULL ELSE (SELECT id FROM players WHERE id = ?3 AND group_id = t.group_id) END AS org_saved,
          CASE WHEN t.visibility = 'all' THEN NULL ELSE (SELECT display_name FROM players WHERE id = ?4 AND group_id = t.group_id) END AS viewer_name,
-         CASE WHEN t.status = 'canceled' THEN (SELECT status FROM tournament_signups WHERE tournament_id = t.id AND player_id = ?4) ELSE NULL END AS my_signup
+         CASE WHEN t.status = 'canceled' THEN (SELECT status FROM tournament_signups WHERE tournament_id = t.id AND player_id = ?4) ELSE NULL END AS my_signup,
+         CASE WHEN t.status = 'canceled' THEN ${DOWNGRADE_FOR_PLAYER('t.id')} ELSE NULL END AS downgraded
        FROM tournaments t WHERE ${ACTIVE_WHERE}`;
 
 /** Zip 77: a tournament's saved results with the names (the reveal board). Only an ended tournament has any. */
@@ -397,7 +418,7 @@ const PREVIOUS_LEVEL_SQL = `SELECT COALESCE(r.approved_level, r.picked_level) AS
 const signupsSqlFor = (idSql: string) => `SELECT s.*, p.display_name, p.is_active, ${FIRST_LEVEL_SQL('s')} AS first_level FROM tournament_signups s JOIN players p ON p.id = s.player_id
        WHERE s.tournament_id = ${idSql} ORDER BY s.joined_at, s.rowid`;
 
-async function signupRows(db: D1Database, tournamentId: string): Promise<SignupRow[]> {
+export async function signupRows(db: D1Database, tournamentId: string): Promise<SignupRow[]> {
   const { results } = await db.prepare(signupsSqlFor('?')).bind(tournamentId).all<SignupRow>();
   return results;
 }
@@ -1078,7 +1099,13 @@ export async function playerTournamentFor(
   // A player asked who is not on the list has no name here: the phone fills it from the group's players it already has (no new read).
   if (isPartner(t) && statusOf(t) !== 'canceled') base.partner = playerPartnerView(t2, all, tickets, playerId, new Map(all.map((r) => [r.player_id, r.display_name])));
   // Zip 56: the plain Canceled card, with what came back to this player (Zip 62: from the screen's batch when it read this very row).
-  if (statusOf(t) === 'canceled') return { ...base, canceled: (readTickets && pre?.canceledMoney) || (await canceledMoneyOf(ctx.db, t.id, playerId)) };
+  if (statusOf(t) === 'canceled') {
+    const canceled = (readTickets && pre?.canceledMoney) || (await canceledMoneyOf(ctx.db, t.id, playerId));
+    // Zip 114: downgraded to a regular game: the notice (for everyone still in that game) takes the Canceled card's place.
+    const down = downgradeNoteOf(t, canceled.backCents, playerId, group.timezone);
+    // Once downgraded the Canceled card never shows (its "$18 is back" would be wrong once the game took $14): the notice, or nothing.
+    return { ...base, canceled, ...(t.downgraded ? { downgraded: true as const } : {}), ...(down ? { downgrade: down } : {}) };
+  }
   // Piece 1's stage (tickets never opened) sends what it did.
   if (!ticketsEverOpened(t)) return base;
   // Zip 57: the teams and game day, once the organizer published the teams, while the style is Locked doubles (an Americano night has no teams).
@@ -1287,6 +1314,24 @@ async function playerTicketsView(
 const placeOf = (k: { place: string }): TicketPlaceView => (k.place === 'spot' || k.place === 'line' ? k.place : 'none');
 
 /**
+ * Zip 114: the notice for a player still in the regular game a downgraded tournament became (null for anyone else: off the list, never in that
+ * game, or out of it since). `backCents`: what their ticket gave back (the game then took its price from it).
+ */
+function downgradeNoteOf(t: TournamentRow, backCents: number, playerId: string, tz: string): { key: string; title: string; sub: string } | null {
+  if (!t.downgraded) return null;
+  let read: { d?: string | null; seat?: string | null; game?: { at?: string; status?: string } | null };
+  try {
+    read = JSON.parse(t.downgraded) as typeof read;
+  } catch {
+    return null;
+  }
+  const mark = readDowngradeMark(read.d);
+  // Only while they are still in it and it is still on; the time as the game has it now (it may have been moved since).
+  if (!mark || read.seat !== 'confirmed' || !read.game || read.game.status === 'canceled') return null;
+  return { key: `down:${t.id}:${playerId}`, ...downgradeNotice(t.name, read.game.at ?? mark.at, tz, backCents, mark.p) };
+}
+
+/**
  * Zip 56: what a cancel gave back to this player (the plain Canceled card): the cash that became credit and the credit that went back to the
  * pot, both written by the cancel, and an I paid still waiting for the organizer. One small read, only on a canceled tournament's card.
  */
@@ -1456,6 +1501,7 @@ export async function adminTournamentFor(
       statusOf(t) === 'tickets' ? (t.pay_by ?? null) : statusOf(t) === 'date_picked' && t.final_date ? defaultPayBy(t.final_date, NIGHT_START_MINUTES, tz, ctx.nowMs) : null,
     closed: salesClosed(t, tz, ctx.nowMs),
     over: nightOver(t, tz, ctx.nowMs),
+    ...(downgradeOpen(t, tz, ctx.nowMs) ? { downgradeOpen: true } : {}),
     tickets: tickets.map(
       (k): AdminTicketView => ({
         playerId: k.player_id,

@@ -60,6 +60,7 @@ import { ConfirmDialog, GearIcon, Pickleball, Sheet, useToast } from '../../ui';
 import { type DayLook, LevelList, MonthCalendar } from '../../tournament/parts';
 import type { AdminCtx } from '../Admin';
 import { TournamentDayCards } from './TournamentDay';
+import { DowngradeConfirm } from './Downgrade';
 import { fitWords, nightPlan } from '../../../shared/tournamentPlan';
 import { type ProjectedTeam, projectedTeams } from '../../../shared/projectedTeams';
 import { totalLabel } from '../../../shared/tournamentSchedule';
@@ -785,7 +786,7 @@ function ChangeBody({ ctx, t, plans, onDone, onDates }: { ctx: AdminCtx; t: Admi
   const today = todayKeyOf(ctx.d.now, tz);
   const [ask, setAsk] = useState(false);
   // Zip 87 (picture 2): Plans changed? Reschedule or Cancel, each "Are you sure?" first, then today's reschedule or cancel.
-  const [sure, setSure] = useState<null | 'reschedule' | 'cancel'>(null);
+  const [sure, setSure] = useState<null | 'reschedule' | 'cancel' | 'downgrade'>(null);
   const back = (t.tickets ?? []).filter((k) => !k.out && k.claimCents === 0 && k.creditCents + k.paidCents > 0);
   const backCents = back.reduce((n, k) => n + k.creditCents + k.paidCents, 0);
   const canReschedule = t.status === 'date_picked' || t.status === 'tickets';
@@ -1175,7 +1176,7 @@ function ChangeBody({ ctx, t, plans, onDone, onDates }: { ctx: AdminCtx; t: Admi
       {plans && (
         <div className="tm86-field tm87-plans" data-tm87-plans>
           <span className="tm86-label">Plans changed?</span>
-          <span className="tm87-plans-btns">
+          <span className={t.downgradeOpen ? 'tm87-plans-btns dg-plans' : 'tm87-plans-btns'}>
             {canReschedule && (
               <button type="button" className="tm86-box" disabled={busy} onClick={() => setSure('reschedule')} data-tm-reschedule>
                 Reschedule
@@ -1184,6 +1185,12 @@ function ChangeBody({ ctx, t, plans, onDone, onDates }: { ctx: AdminCtx; t: Admi
             <button type="button" className="tm86-box" disabled={busy} onClick={() => setSure('cancel')} data-tm-cancel-tournament>
               Cancel
             </button>
+            {/* Zip 114: a tournament that is not filling becomes a regular game (src/pages/admin/Downgrade.tsx), until the night starts. */}
+            {t.downgradeOpen && (
+              <button type="button" className="tm86-box" disabled={busy} onClick={() => setSure('downgrade')} data-tm-downgrade>
+                Downgrade to normal night
+              </button>
+            )}
           </span>
         </div>
       )}
@@ -1230,6 +1237,7 @@ function ChangeBody({ ctx, t, plans, onDone, onDates }: { ctx: AdminCtx; t: Admi
           if (ok) onDone();
         }}
       />
+      {t.downgradeOpen && <DowngradeConfirm ctx={ctx} id={t.id} open={sure === 'downgrade'} onClose={() => setSure(null)} onDone={() => { setSure(null); onDone(); }} />}
       <ConfirmDialog
         open={ask}
         title="Change the date?"
