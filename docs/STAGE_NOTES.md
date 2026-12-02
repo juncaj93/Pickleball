@@ -9616,6 +9616,16 @@ https://claude-new-session-hw2aof.pickleball-club-9h0.pages.dev (fake database).
 https://claude-new-session-ahbf7i.pickleball-club-9h0.pages.dev (fake database, seeded Tue Dec 1 11:56 PM). Tournament test page: 116 (three
 stages). Integrity checks on the preview after each stage (and a real Mark paid): 22 + 8 + 14 columns, all 0.
 
+### Tests
+- Unit: 257 files, 4766 passed, 13 skipped, 0 failed (new tests/zip116.test.ts, 21: exact dollars for the live case, Jan 1 = $432 + $120 =
+  $552, a $120 card paid before the change keeps Jan 1 at $432, Last day unchanged, the 28th in February, cards paid out of order, Paid to
+  the venue, the Totals card to the cent, a canceled tournament, the real server end to end). Six of them fail with the old rule. tsc clean.
+- Browser: e2e/zip116.cjs (new, in the suite): 320 / 375 / 390 / 420 / 440, light and dark, text 100 / 125 / 150 %. Full run: 101 of 101
+  green, 3315 checks. zip76 (not in the suite, already stale on main) check A follows the new rows; zip56 and zip84-audit follow them too.
+- Fresh reviewer: no double billing or lost game in a day-by-day simulation (old code before a deploy day, new after, several day moves).
+  Taken: the 28th on Feb 28 is not Last day; a card paid out of order across the change keeps its own day; Paid to the venue reads the saved
+  days; the Players screen skips the venue read; an empty champions list in the preview stage.
+
 ### Shared with other channels
 - 🎾113 (going live): shared/api.ts (different part), tests/zip51-edgecases.test.ts (different tests), and once merged both touch
   src/pages/admin/TournamentTest.tsx and server/tournamentTest.ts (THIS_ZIP and the stage lists). 🎾114, 🎾115: no shared file.
