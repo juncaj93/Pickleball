@@ -9780,6 +9780,87 @@ Rollback: Production deployment `e9cfab20` (no table change, nothing to undo in 
    no question, no Pick your partner, sign ups go through.
 Rollback: Production deployment `e4a1d2ef` (114). 0031 needs no undo for a code rollback (old code never reads the 5 columns).
 
+## 🎾116.venue money (Wed Dec 2, 2026): a tournament adds to the month like any game; "Paid to the venue" (PREVIEW ONLY, not merged)
+
+### How it worked before (read on live, read only, Dec 2 12:00 AM)
+- The Home card "The Northville Pickleball Club should have charged you $120 / The Cold Open (2 courts) = $120" with Mark paid is the Venue
+  charge alert's monthly COURT card (Zip 43; Zip 80 added tournament nights to it), not a tournament alert. Its period billed the games ON its
+  charge day too. Live moved "Court costs charged on" from Last day to the 1st on Mon Nov 30, 8:15 PM (settings_json venueDays, history kept),
+  after November's two cards were marked paid (membership $30; Nov 30 courts $384, marked Tue Dec 1 6:30 PM). So the Dec 1 card held only
+  Dec 1's games: The Cold Open, once its night started. A regular game on Dec 1 would have landed there the same way.
+- Mark paid writes one task_log row per charge (`venue_paid:court:2026-12`, detail {cents, date}) and one History line; nothing else (no money,
+  credit or ticket). Nobody tapped it for the $120 card (no row on live).
+- Money > Totals counted an ended tournament as one net row ("The Cold Open tournament", tickets − courts − prizes, tap to open), outside
+  "Owed to venue"; the venue line never said whether it was paid.
+
+### The change
+- shared/venueAlert.ts billsThrough: a court charge on the 1st bills the whole month before it (Round 2, Alex Dec 2: the 1st ONLY; every other
+  charge day, 2 to 28 and Last day, bills exactly as on main, its own day included). Mark paid now keeps the card's days ({from, to}) on its
+  row; older rows bill through their own day. A card never bills days a Zip 116 row says it billed; an unpaid card on the 1st keeps its own day
+  when a later card was paid before this change. Live after deploy: no Dec 1 card; Jan 1: December's games + The Cold Open ($120) on one card.
+- Money > Totals (src/pages/admin/TotalsRefresh.tsx, shared/totalsRefresh.ts): "The Cold Open 2 courts · 2.5 hrs $120" above the venue line
+  (which includes it), "The Cold Open tickets 9 x $18 −$162" under Players paid, "The Cold Open prizes credit $14"; the total is the same
+  number as before. "Paid to the venue" (green) when every charge of the month is marked paid (shared/venueMonthPaid.ts), else "Owed to venue".
+- Player download: src/lib.ts imported one constant each from shared/venueAlert.ts and shared/totalsRefresh.ts, which put both whole files in
+  the player's first file (this zip's code pushed it 0.2 KB over the Zip 48 budget). The constants now have their own files: the player's main
+  script 147.1 KB (main) -> 144.0 KB gzipped; the admin's first load +0.4 KB (this zip's code), same files and preloads.
+- No migration, no new switch, no stored row changed.
+
+### Admin load (scripts/zip82-speed.ts, scripts/zip80-speed.ts, scripts/zip116-check.ts)
+- Before and after: dashboard 4 trips / 65 statements (all_locked, mid, final_done), the 5 second check 2 / 16; local 8 to 11 ms both.
+  On the 116 stage the dashboard is 5 / 66 with the old rule and the new one (a due charge day loads its games, as on live today).
+- Money month: 3 trips / 11 -> 3 trips / 13 statements (the alert's two reads ride the same trip); an older month 2 / 8 -> 2 / 10. Players
+  summary unchanged (it skips the venue read).
+
+### Preview
+https://claude-new-session-ahbf7i.pickleball-club-9h0.pages.dev (fake database, seeded Tue Dec 1 11:56 PM). Tournament test page: 116 (three
+stages). Integrity checks on the preview after each stage (and a real Mark paid): 22 + 8 + 14 columns, all 0.
+
+### Tests
+- Unit: 257 files, 4766 passed, 13 skipped, 0 failed (new tests/zip116.test.ts, 21: exact dollars for the live case, Jan 1 = $432 + $120 =
+  $552, a $120 card paid before the change keeps Jan 1 at $432, Last day unchanged, the 28th in February, cards paid out of order, Paid to
+  the venue, the Totals card to the cent, a canceled tournament, the real server end to end). Six of them fail with the old rule. tsc clean.
+- Browser: e2e/zip116.cjs (new, in the suite): 320 / 375 / 390 / 420 / 440, light and dark, text 100 / 125 / 150 %. Full run: 101 of 101
+  green, 3315 checks. zip76 (not in the suite, already stale on main) check A follows the new rows; zip56 and zip84-audit follow them too.
+- Fresh reviewer: no double billing or lost game in a day-by-day simulation (old code before a deploy day, new after, several day moves).
+  Taken: the 28th on Feb 28 is not Last day; a card paid out of order across the change keeps its own day; Paid to the venue reads the saved
+  days; the Players screen skips the venue read; an empty champions list in the preview stage.
+
+### Shared with other channels
+- 🎾113 (going live): shared/api.ts (different part), tests/zip51-edgecases.test.ts (different tests), and once merged both touch
+  src/pages/admin/TournamentTest.tsx and server/tournamentTest.ts (THIS_ZIP and the stage lists). 🎾114, 🎾115: no shared file.
+
+### Round 2 (Wed Dec 2, Alex): the new rule for a charge on the 1st only
+- billsThrough: the 1st bills through the last day of the month before; every other day through itself (main). The round 1 rule for days 2 to
+  28 and the Last day tracking are gone. main's own venue tests (tests/venue-alert-dates, dst-2027, zip51-edgecases) run unchanged except the
+  one line about a charge on the 1st (Oct 2 to Nov 1 -> Oct 1 to 31).
+- New guard (found by the round 2 simulation): a card never bills days a card marked paid since Zip 116 says it billed. Without it, Last day ->
+  the 1st -> the 28th within two months could bill April twice (the empty Apr 1 card is never paid, then April gets the 28th too).
+- tests/zip116.test.ts: day 1 (Jan 1 bills Dec 1 to 31, $144; Feb 1 takes the Jan 1 game, $48), day 15 as on main (Oct 16 to Nov 15 own day
+  included, $144), the 28th and Last day as on main, a move from the 15th to the 1st ($96, then $48), a simulation over six moves with games on
+  every 1st (each game on exactly one card), the real server with courts on the 1st (no card after Dec 1; Jan 1 = games + $120; Paid to the
+  venue) and on the 12th (main's card "The Cold Open (2 courts) = $120" on Nov 12, as before).
+
+- Round 2 results: unit 257 files, 4770 passed, 13 skipped, 0 failed; browser 101 of 101 scripts green, 3315 checks, 0 failed (zip116 5/5).
+  Preview redeployed (fake database only): zip116_cold_open no Home card, Dec Owed to venue $150 (The Cold Open courts $120, tickets 9 x $18
+  = $162, prize $14); mark_paid card "1 game x $48 = $48", then Nov "Paid to the venue $78"; canceled Dec $30; integrity checks 0 after each.
+
+### Live (Wed Dec 2, 2:15 PM Eastern, Alex: "GO")
+- Before: live was 184aa686 (🎾115, fe81e7c), the newest production deployment, nothing else building. Latest main (113, 114, 115) merged
+  in 7bf62183 (conflicts only where both sides added lines: stage lists, suite list, rules and notes).
+- Unit after the merge: 259 files, 4741 passed, 13 skipped, 0 failed. Browser: 103 of 103 scripts green, 3326 checks (admin-motion failed under
+  load in the full run, green alone). Fresh reviewer: no blocking bug; the merge resolved right.
+- Backup: export-20261202191408 in pickleball-backups (checked against the file). Time Travel bookmark
+  000028b0-00000000-00005135-fca0412bd216416702bb84130f92a338.
+- Integrity checks before and after: 22 + 8 + 14 columns, all 0. The two venue paid rows (membership:2026-11, court:2026-11) identical before
+  and after. No migration, no Worker change. Nothing marked paid on live.
+- Deployment a95414b8 (main 7bf6218), rollback 184aa686 (🎾115).
+- Read-only live look: page 200, new bundle index-DiKPv4Z_.js, no script errors, no overflow at 320 and 390, light and dark, 0 writes. The
+  deployed code on a fresh read-only copy of live (in memory, deleted after): Home has no venue card; November "Paid to the venue $414"
+  ($30 + 8 games $384); December "Owed to venue $150" so far ($30 + The Cold Open $120; tickets 9 x $18 = $162, prizes $28). On Jan 1:
+  "6 games x $48 + The Cold Open (2 courts) = $408" (the December games Booked with the venue today; more join as they are booked) and
+  December's $30 membership card. Main's code on the same copy showed the "$120 / The Cold Open (2 courts)" card.
+
 ## 🎾117.create tourney (Wed Dec 2): Early price and Regular price on Create tournament; no cup in the admin header (PREVIEW ONLY, not live)
 
 ### How it worked before (read from the code)

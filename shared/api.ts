@@ -854,6 +854,8 @@ export interface MonthTournament {
   prizeCents: number;
   /** ticketsCents - courtCents - prizeCents. */
   resultCents: number;
+  /** Zip 116: the ticket price, for "9 x $18" on Money > Totals. */
+  ticketCents?: number;
 }
 
 export interface MonthlyMoney {
@@ -938,5 +940,10 @@ export interface MonthlyMoney {
      * month it is given, so the credit spent later as "Players paid" balances. Missing when 0.
      */
     handCreditCents?: number;
+    /**
+     * Zip 116: every venue charge of the month (its membership, and the court charge for each of its game days and tournament nights) is marked
+     * paid on the Venue charge alert's cards: Totals says "Paid to the venue". Missing when not (or the alert is off).
+     */
+    venuePaid?: true;
   };
 }
