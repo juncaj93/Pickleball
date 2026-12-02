@@ -26,34 +26,36 @@ const base = (over: Partial<PaceInput> = {}): PaceInput => ({
 const doneUpTo = (k: number, each: number) => [1, 2, 3, 4, 5, 6].map((round) => ({ round, planned: true, done: round <= k, ...(round <= k ? { doneAt: START + round * each } : {}) }));
 
 describe('zip 89: the base plan (one place for the numbers)', () => {
-  it('20 / 16 / 13 minutes a round, 20 minutes kept free, a tie game 10', () => {
-    expect(ROUND_MINUTES).toEqual({ 11: 20, 9: 16, 7: 13 });
+  it('Zip 118: 16 / 13 / 10 minutes a round (Zip 89 to 105: 20 / 16 / 13), 20 minutes kept free, a tie game 7', () => {
+    expect(ROUND_MINUTES).toEqual({ 11: 16, 9: 13, 7: 10 });
     expect(END_BUFFER).toBe(20);
     expect(BONUS_SPARE).toBe(END_BUFFER);
-    expect(TIE_MINUTES).toBe(10);
+    expect(TIE_MINUTES).toBe(7);
   });
-  it('Dec 1 (10 players, 2 courts, 2.5 hours): Locked doubles 5 round robin rounds to 11 + Final and 3rd place; Americano 6 rounds to 11', () => {
-    // Zip 89 (Alex): 10 minutes of warm-up, then the rounds: done 9:40 PM, 20 minutes before the end. Someone sits every round: no breaks.
+  it('Dec 1 (10 players, 2 courts, 2.5 hours): Locked doubles 5 round robin rounds to 11 + the semifinals + Final and 3rd place; Americano 7 rounds to 11', () => {
+    // Zip 118: 10 minutes of warm-up, then the rounds: Locked doubles done 9:40 PM (the semifinals built in), Americano 9:32 PM. Someone sits
+    // every round: no breaks.
     const ld = nightPlan(10, 2, 150, 'doubles');
-    expect([ld.doubles!.poolRounds, ld.doubles!.playoffRounds, ld.doubles!.third, ld.gameTo, ld.rounds, ld.minutesUsed, ld.fits, ld.breaks]).toEqual([5, 1, true, 11, 6, 130, true, 0]);
+    expect([ld.doubles!.poolRounds, ld.doubles!.playoffRounds, ld.doubles!.third, ld.gameTo, ld.rounds, ld.minutesUsed, ld.fits, ld.breaks]).toEqual([5, 1, true, 11, 7, 130, true, 0]);
     const am = nightPlan(10, 2, 150, 'americano');
-    expect([am.rounds, am.gameTo, am.minutesUsed, am.fits, am.breaks]).toEqual([6, 11, 130, true, 0]);
+    expect([am.rounds, am.gameTo, am.minutesUsed, am.fits, am.breaks]).toEqual([7, 11, 122, true, 0]);
   });
   it('Dec 1 for 8 to 12 locked in: every plan done at least 20 minutes before 10 PM with the warm-up; breaks only when nobody sits', () => {
     // [players, style, rounds, to, breaks, minutes from 7:30 to the planned end]
+    // Zip 118 (16 minute rounds).
     const want: [number, 'doubles' | 'americano', number, number, number, number][] = [
-      [8, 'doubles', 5, 11, 2, 120],
-      [8, 'americano', 5, 11, 2, 120],
-      [9, 'americano', 6, 11, 0, 130],
-      [10, 'doubles', 6, 11, 0, 130],
-      [10, 'americano', 6, 11, 0, 130],
-      [11, 'americano', 6, 11, 0, 130],
-      [12, 'doubles', 5, 11, 0, 110],
-      [12, 'americano', 6, 11, 0, 130],
+      [8, 'doubles', 5, 11, 2, 108],
+      [8, 'americano', 6, 11, 2, 116],
+      [9, 'americano', 7, 11, 0, 122],
+      [10, 'doubles', 7, 11, 0, 130],
+      [10, 'americano', 7, 11, 0, 122],
+      [11, 'americano', 7, 11, 0, 122],
+      [12, 'doubles', 5, 11, 0, 98],
+      [12, 'americano', 7, 11, 0, 122],
     ];
-    // Alex, "build in what fits": 8 Locked doubles gets its semifinals in the plan (3 round robin + semis + Final and 3rd place, done 9:30).
-    expect(nightPlan(8, 2, 150, 'doubles').builtIn).toEqual({ semis: true, bestOf3: false });
-    for (const n of [10, 12]) expect(nightPlan(n, 2, 150, 'doubles').builtIn).toEqual({ semis: false, bestOf3: false });
+    // Alex, "build in what fits": 8 and (Zip 118) 10 Locked doubles get their semifinals in the plan; 12 (pools) has them anyway.
+    for (const n of [8, 10]) expect(nightPlan(n, 2, 150, 'doubles').builtIn).toEqual({ semis: true, bestOf3: false });
+    expect(nightPlan(12, 2, 150, 'doubles').builtIn).toEqual({ semis: false, bestOf3: false });
     for (const [n, style, rounds, to, breaks, used] of want) {
       const p = nightPlan(n, 2, 150, style);
       expect([p.rounds, p.gameTo, p.breaks, p.minutesUsed], `${n} ${style}`).toEqual([rounds, to, breaks, used]);
@@ -64,7 +66,7 @@ describe('zip 89: the base plan (one place for the numbers)', () => {
     expect(nightPlan(8, 2, 150, 'doubles').noSit).toBe(true);
     expect(nightPlan(6, 1, 150, 'americano').noSit).toBe(false);
   });
-  it('only three sizes (all Americano: 8 on 2 courts for 2.5 and 3 hours, 9 on 1 court for 3 hours) play fewer rounds or shorter games than today (the warm-up and breaks)', () => {
+  it('Zip 118: only one size (Americano 9 on 1 court for 3 hours) plays fewer rounds or shorter games than the plan before Zip 89 (Zip 89: three)', () => {
     const shorter: string[] = [];
     const old = { 11: 23, 9: 19, 7: 16 } as const;
     for (const style of ['doubles', 'americano'] as const)
@@ -87,39 +89,36 @@ describe('zip 89: the base plan (one place for the numbers)', () => {
             }
             if (now.rounds < was.rounds || now.gameTo < was.gameTo) shorter.push(`${now.style} ${n} ${c} ${m}`);
           }
-    expect([...new Set(shorter)].sort()).toEqual(['americano 8 2 150', 'americano 8 2 180', 'americano 9 1 180']);
+    expect([...new Set(shorter)].sort()).toEqual(['americano 9 1 180']);
   });
 });
 
 describe('zip 89: the pace and the offer (pure)', () => {
-  it('the pace is the average round from the real start, never under 14 minutes', () => {
+  it('the old measure (kept for its own tests; the servers read nightPace since Zip 118): the average round from the real start, never under 12 minutes', () => {
     expect(measuredPace(doneUpTo(0, 15), START).pace).toBeNull();
     expect(measuredPace(doneUpTo(2, 15), START)).toMatchObject({ done: 2, pace: 15 });
     expect(measuredPace(doneUpTo(2, 10), START).pace).toBe(PACE_FLOOR);
-    // A round to 9 counts against its own table time (16): 12.8 minutes for it is a 16 minute pace for a round to 11.
-    expect(measuredPace([{ round: 1, planned: true, done: true, doneAt: START + 12.8, minutes: 16 }], START).pace).toBeCloseTo(16);
+    // A round to 9 counts against its own table time (13): 13 minutes for it is a 16 minute pace for a round to 11.
+    expect(measuredPace([{ round: 1, planned: true, done: true, doneAt: START + 13, minutes: 13 }], START).pace).toBeCloseTo(16);
     // Rounds after a round still open do not count yet.
     const gap = [{ round: 1, planned: true, done: true, doneAt: START + 15 }, { round: 2, planned: true, done: false }, { round: 3, planned: true, done: true, doneAt: START + 30 }];
     expect(measuredPace(gap, START).done).toBe(1);
   });
-  it('offers after a fast round when the rest + the bonus ends 20 minutes early; nothing when it would not', () => {
-    // 15 a round: Round 1 done at 7:45, 5 left x 15 = 75, the bonus round at the table's 20 at least (it can never be shortened as it is
-    // the night's new last round... and the review's rule): 9:20 PM, 40 minutes to spare.
+  it('offers after a fast round when the rest + the bonus ends 20 + 5 minutes early; nothing when it would not (Zip 118 numbers)', () => {
+    // 15 a round (16 at the table): Round 1 done at 7:45, 5 left x 15 = 75, the bonus round at the table's 16 at least: 9:16 PM.
     const fast = pacing(base({ rounds: doneUpTo(1, 15), nowMin: START + 15 }));
     expect(fast.offer).toEqual({ kind: 'round', key: 'round:1:6' });
-    expect(fast.finishWithBonus).toBe(START + 110);
-    // 20 a round: 20 + 5 x 20 + 20 = 140 > 130: no offer.
+    expect(fast.finishWithBonus).toBe(START + 106);
+    // 20 a round: 20 + 5 x 20 + 20 = 140 > 125: no offer.
     expect(pacing(base({ rounds: doneUpTo(1, 20), nowMin: START + 20 })).offer).toBeNull();
-    // Exactly 20 to spare is enough; 19 is not.
+    // Over 16 a round, everything at the night's speed: 7 rounds' worth must end by 125 minutes (150 - 20 kept free - 5 margin).
     const edge = (each: number) => pacing(base({ rounds: doneUpTo(1, each), nowMin: START + each })).offer;
-    // each + 5 x each + 20 <= 130: each <= 18.33.
-    expect(edge(109.9 / 6)).not.toBeNull();
-    expect(edge(110.1 / 6)).toBeNull();
+    expect(edge(124.9 / 7)).not.toBeNull();
+    expect(edge(125.1 / 7)).toBeNull();
   });
-  it('a round in progress counts as at most half done', () => {
+  it('Zip 118: the pace from the whole night: start to now (Round 1 at 15, nothing more by 50 minutes: 50 a round): no offer', () => {
     const late = pacing(base({ rounds: doneUpTo(1, 15), nowMin: START + 50 }));
-    // From 50 - 7.5 = 42.5 minutes in: 42.5 + 75 + 20 = 137.5 > 130: no offer.
-    expect(late.finishWithBonus).toBe(START + 137.5);
+    expect(late.pace).toBeCloseTo(50, 6);
     expect(late.offer).toBeNull();
   });
   it('never inside the last 2 planned rounds (a bonus round is never counted as planned)', () => {
@@ -139,14 +138,13 @@ describe('zip 89: the pace and the offer (pure)', () => {
     expect(pacing(base({ ...at, lastBonusAt: START + 29 })).offer).toBeNull();
     expect(pacing(base({ rounds: doneUpTo(3, 14), nowMin: START + 42, lastBonusAt: START + 29 })).offer).not.toBeNull();
   });
-  it('the Time check gets the pace only with a bonus in the night or when it runs slower than the table', () => {
+  it('the Time check: the night\u2019s pace with a bonus in it; the table on a night on time or ahead (Zip 118: from now); a slow night eased in over 2 rounds', () => {
     expect(paceForCheck(false, null)).toBeUndefined();
-    expect(paceForCheck(false, 15)).toBeUndefined();
+    expect(paceForCheck(false, 15)).toBe(16);
     expect(paceForCheck(true, 15)).toBe(15);
-    // Zip 92: a slow night eases in (a third of the way after Round 1, two thirds after Round 2, all of it from Round 3).
     expect(paceForCheck(false, 24, 3)).toBe(24);
-    expect(paceForCheck(false, 26, 1)).toBeCloseTo(22, 6);
-    expect(paceForCheck(false, 24, 2)).toBeCloseTo(20 + (4 * 2) / 3, 6);
+    expect(paceForCheck(false, 26, 1)).toBe(21);
+    expect(paceForCheck(false, 24, 2)).toBe(24);
     expect(paceForCheck(false, 55, 0)).toBeUndefined();
   });
 });
@@ -180,41 +178,40 @@ describe('zip 89: the Americano bonus round (pure)', () => {
 describe('zip 89: Americano on the real server (10 players, the Dec 1 night)', () => {
   it('a fast night offers Add a round after Round 1; a stale key is refused; Yes adds Round 7 at once; one bonus per scored round', async () => {
     const ctx = await world(10, { format: 'americano' });
-    // 13 minutes a game (Alex's night): stop as soon as the offer shows.
-    await playPaced(ctx, 13, false, ({ v }) => !!v.bonus);
+    // 10 minutes a game (Zip 118: a 16 minute plan; at 13 the night runs about on plan): stop as soon as the offer shows.
+    await playPaced(ctx, 10, false, ({ v }) => !!v.bonus);
     let { v } = await night(ctx);
     expect(v.bonus).toMatchObject({ kind: 'round' });
-    expect(v.plannedRounds).toBe(6);
+    expect(v.plannedRounds).toBe(7);
     // Players never see an offer (it is the organizer's).
     const phone = await card(ctx, 'Blair');
     expect(JSON.stringify(phone)).not.toContain('"bonus"');
-    expect((await call(ctx, { action: 'bonus', key: 'round:0:6' })).status).toBe(409);
+    expect((await call(ctx, { action: 'bonus', key: 'round:0:7' })).status).toBe(409);
     const ok = await call(ctx, { action: 'bonus', key: v.bonus.key });
     expect(ok.status, ok.text).toBe(200);
-    expect(ok.data.round).toBe(7);
+    expect(ok.data.round).toBe(8);
     // The same tap again (a second phone) is refused; no second offer before another round is in.
     expect((await call(ctx, { action: 'bonus', key: v.bonus.key })).status).toBe(409);
     ({ v } = await night(ctx));
     expect(v.bonus).toBeUndefined();
-    expect(Math.max(...v.games.map((g: any) => g.round))).toBe(7);
-    // Round 7: 8 on court, two sit; the bars and the players' phones include it.
-    const r7 = v.games.filter((g: any) => g.round === 7);
+    expect(Math.max(...v.games.map((g: any) => g.round))).toBe(8);
+    // Round 8: 8 on court, two sit; the bars and the players' phones include it.
+    const r7 = v.games.filter((g: any) => g.round === 8);
     expect(r7).toHaveLength(2);
-    expect(v.sits.find((s: any) => s.round === 7).names).toHaveLength(2);
+    expect(v.sits.find((s: any) => s.round === 8).names).toHaveLength(2);
     const mine = await card(ctx, r7[0].a.names[0]);
-    expect(mine.day.rounds.some((r: any) => r.round === 7)).toBe(true);
-    expect(mine.day.progress.total).toBe(7);
+    expect(mine.day.rounds.some((r: any) => r.round === 8)).toBe(true);
+    expect(mine.day.progress.total).toBe(8);
   }, 60_000);
   it('the offer goes when the window closes; paused: none; a whole night with every offer taken: books zero, the reveal credits once', async () => {
     const ctx = await world(10, { format: 'americano' });
-    await playPaced(ctx, 13, false, ({ v }) => !!v.bonus);
+    await playPaced(ctx, 10, false, ({ v }) => !!v.bonus);
     expect((await call(ctx, { action: 'pause' })).status).toBe(200);
     expect((await night(ctx)).v.bonus).toBeUndefined();
     expect((await call(ctx, { action: 'resume' })).status).toBe(200);
     expect((await night(ctx)).v.bonus).toBeTruthy();
-    // Ignored: Rounds 2 to 4 go by with the offer showing after each, then no offer with 2 planned rounds left... wait, 2 left still offers;
-    // with 1 left (after Round 5) none.
-    await playPaced(ctx, 13, false, ({ v }) => v.games.filter((g: any) => g.round <= 5).every((g: any) => g.status === 'done'), false);
+    // Ignored: the next rounds go by; with 1 round left to play (after Round 6 of 7) none.
+    await playPaced(ctx, 13, false, ({ v }) => v.games.filter((g: any) => g.round <= 6).every((g: any) => g.status === 'done'), false);
     expect((await night(ctx)).v.bonus).toBeUndefined();
     const run = await playPaced(ctx, 13, true, undefined, false);
     const t = await adminTour(ctx);
@@ -229,30 +226,24 @@ describe('zip 89: Americano on the real server (10 players, the Dec 1 night)', (
 });
 
 describe('zip 89: Locked doubles on the real server', () => {
-  it('10 players (5 teams, 2.5 hours, the semis do not fit the plan): a fast night is offered Semifinals (1 vs 4, 2 vs 3, both courts after the round robin)', async () => {
-    const ctx = await world(10, { format: 'doubles', minutes: 150 });
+  it('10 players (5 teams, 2 hours 20, the semis do not fit the plan): Zip 118: a fast night is offered one more round robin round FIRST (the playoffs are the last offers); Yes puts it before the Final', async () => {
+    const ctx = await world(10, { format: 'doubles', minutes: 140 });
     await draftAndPublish(ctx);
     await playPaced(ctx, 10, false, ({ v }) => !!v.bonus);
     let { v } = await night(ctx);
-    expect(v.bonus.kind).toBe('semis');
+    expect(v.bonus.kind).toBe('round');
     const before = v.games.map((g: any) => `${g.num}:${g.stage}:${g.round}`);
     expect(before.slice(-2)).toEqual(['11:final:6', '12:third:6']);
     expect((await call(ctx, { action: 'bonus', key: v.bonus.key })).status).toBe(200);
     ({ v } = await night(ctx));
-    expect(v.games.slice(-4).map((g: any) => `${g.num}:${g.stage}:${g.round}:${g.court}:${g.waitA}-${g.waitB}`)).toEqual([
-      '11:semi:6:1:1st-4th',
-      '12:semi:6:2:2nd-3rd',
-      '13:final:7:1:Winner of game 11-Winner of game 12',
-      '14:third:7:2:Loser of game 11-Loser of game 12',
-    ]);
+    expect(v.games.slice(-4).map((g: any) => `${g.num}:${g.stage}:${g.round}`)).toEqual(['11:pool:6', '12:pool:6', '13:final:7', '14:third:7']);
     allThree(ctx);
   }, 120_000);
-  it('10 players on 3 hours: the semifinals are built in from the start; a fast night is offered the Final best of 3, played to 1-1 and game 3', async () => {
-    const ctx = await world(10, { format: 'doubles', minutes: 180 });
+  it('8 players on 1 court, 3 hours (no extra round on 1 court): a fast night is offered the Final best of 3, played to 1-1 and game 3', async () => {
+    // Zip 118: on 2 courts one more round comes first while it fits, so the best of 3 is offered where no round can be (1 court).
+    const ctx = await world(8, { format: 'doubles', minutes: 180, courts: 1 });
     await draftAndPublish(ctx);
     let { v } = await night(ctx);
-    // Alex: the semifinals fit at the table's pace, so they are part of the plan (published with the teams), not an offer.
-    expect(v.games.filter((g: any) => g.stage === 'semi')).toHaveLength(2);
     await playPaced(ctx, 10, false, ({ v }) => !!v.bonus);
     ({ v } = await night(ctx));
     expect(v.bonus.kind).toBe('bestOf3');
@@ -300,8 +291,10 @@ describe('zip 89: Locked doubles on the real server', () => {
     await draftAndPublish(ctx);
     expect((await night(ctx)).v.games.filter((g: any) => g.stage === 'semi')).toHaveLength(2);
     const run = await playPaced(ctx, 12);
-    // A best of 3 needs 3 planned rounds still to play: never on 3 round robin rounds. Zip 92: one more round robin round instead.
-    expect(run.offers.map((o: any) => o.kind ?? o)).toEqual(['round']);
+    // A best of 3 needs 3 planned rounds still to play: never on 3 round robin rounds. Zip 92: one more round robin round instead (Zip 118: as
+    // often as it fits).
+    expect(run.offers.length).toBeGreaterThanOrEqual(1);
+    expect(run.offers.every((o: any) => (o.kind ?? o) === 'round')).toBe(true);
     const { v } = await night(ctx);
     expect(v.games.filter((g: any) => g.stage === 'semi')).toHaveLength(2);
     expect(v.bestOf3).toBeUndefined();
@@ -309,20 +302,22 @@ describe('zip 89: Locked doubles on the real server', () => {
   }, 60_000);
   // Zip 92: 12 and 14 play Americano now (shared/tournament.ts playsAmericano: their pools have a group of three), so the groups nights here
   // are 16 players (two groups of 4: 6 pool rounds, then the semifinals, then the Final and 3rd place).
-  it('16 players (groups of 4) on 2.5 hours: never a best of 3 (it needs 3 planned rounds still to play after a round is in); Zip 92: 12 and 14 play Americano', async () => {
+  it('16 players (groups of 4) on 2.5 hours: never a best of 3 (it needs 3 planned rounds still to play after a round is in); Zip 118: one more game in each group instead; Zip 92: 12 and 14 play Americano', async () => {
     const ctx = await world(16, { format: 'doubles' });
     await draftAndPublish(ctx);
     const run = await playPaced(ctx, 10);
-    expect(run.offers).toEqual([]);
+    expect(run.offers.every((o: any) => o.kind === 'round')).toBe(true);
   }, 60_000);
   // Zip 92: 16, not 14; at 16 the best of 3 Final fits from 4 hours (3.5 hours plays the pools to 11 with a single Final).
-  it('16 players (groups) on 4 hours: the best of 3 Final fits the plan, so it is built in from the start (no offer)', async () => {
+  it('16 players (groups) on 4 hours: the best of 3 Final fits the plan, so it is built in from the start (no best of 3 offer)', async () => {
     const ctx = await world(16, { format: 'doubles', minutes: 240 });
     await draftAndPublish(ctx);
-    expect(nightPlan(16, 2, 210, 'doubles').builtIn).toEqual({ semis: false, bestOf3: false });
+    // Zip 118: it fits from 3.5 hours (Zip 92: 4).
+    expect(nightPlan(16, 2, 180, 'doubles').builtIn).toEqual({ semis: false, bestOf3: false });
+    expect(nightPlan(16, 2, 210, 'doubles').builtIn).toEqual({ semis: false, bestOf3: true });
     expect(nightPlan(16, 2, 240, 'doubles').builtIn).toEqual({ semis: false, bestOf3: true });
     const run = await playPaced(ctx, 12);
-    expect(run.offers).toEqual([]);
+    expect(run.offers.every((o: any) => o.kind === 'round')).toBe(true);
     const { v, t } = await night(ctx);
     const fin = v.games.filter((g: any) => g.stage === 'final');
     // The simulation's scores: side a wins games whose number is not a multiple of 3.
@@ -358,22 +353,23 @@ describe('zip 89: the preview stages (the preview’s fixed names)', () => {
     const games = (id: string, body: Record<string, unknown>) => ctx.organizer.call('POST', `/api/admin/tournament/${id}/games`, body);
     return { ctx, stage, tour, games };
   }
-  it('Americano ahead: the offer shows; Yes adds Round 7', async () => {
+  it('Americano ahead: the offer shows; Yes adds a round after the last (Zip 118: Round 8)', async () => {
     const { stage, tour, games } = await preview();
     const id = await stage('zip89_am_ahead');
     const t = await tour();
     expect(t.rounds.bonus).toMatchObject({ kind: 'round' });
     expect(t.rounds.timeCheck ?? null).toBeNull();
     expect((await games(id, { action: 'bonus', key: t.rounds.bonus.key })).status).toBe(200);
-    expect(Math.max(...(await tour()).rounds.games.map((g: any) => g.round))).toBe(7);
+    const rounds = (await tour()).rounds.games.map((g: any) => g.round);
+    expect(Math.max(...rounds)).toBe(8);
   });
-  it('Locked doubles ahead: the semis offer; Yes puts SEMIS before the FINAL', async () => {
+  it('Locked doubles ahead (Zip 118: one more round first, the playoffs last): Yes puts another round robin round before the FINAL', async () => {
     const { stage, tour, games } = await preview();
     const id = await stage('zip89_ld_semis');
     const t = await tour();
-    expect(t.day.bonus).toMatchObject({ kind: 'semis' });
+    expect(t.day.bonus).toMatchObject({ kind: 'round' });
     expect((await games(id, { action: 'bonus', key: t.day.bonus.key })).status).toBe(200);
-    expect((await tour()).day.games.map((g: any) => g.stage)).toEqual(['pool', 'pool', 'pool', 'pool', 'pool', 'pool', 'semi', 'semi', 'final', 'third']);
+    expect((await tour()).day.games.map((g: any) => g.stage)).toEqual(['pool', 'pool', 'pool', 'pool', 'pool', 'pool', 'pool', 'pool', 'final', 'third']);
   });
   it('best-of-3 Final in play: Game 1 in, Game 2 and 3rd place on the courts; 1-1 brings Game 3; 2-1 ends it', async () => {
     const { stage, tour, games } = await preview();
