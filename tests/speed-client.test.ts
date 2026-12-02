@@ -163,10 +163,10 @@ describe('saved copy: when it is thrown away', () => {
     expect(asOfText(Date.parse('2026-11-06T19:14:00.000Z'), tz, Date.parse('2026-11-07T13:00:00.000Z'))).toBe('as of Fri 2:14 PM');
   });
   it('sanitize never carries the switches that change money or taps', () => {
-    const v = { group: { name: 'G', timezone: 'America/Detroit', venmoUrl: 'https://venmo.com/u/x', organizerName: 'Alex', zelleNumber: '555', priceCents: 1400, maxPlayers: 10, usualMinutes: 120 }, players: [{ id: '1', name: 'A' }], me: { id: '1', name: 'A' }, viewingAs: false, payAlways: true, payNote: true, paySheet: true, instantTaps: true, lateFees: true, shortGames: true, cardCleanup: true, now: new Date(AT).toISOString(), sessions: [], owed: [], payDue: [], credit: { balanceCents: 500, usableCents: 500, pending: null, history: [] }, suggestion: null, version: 'v' } as unknown as GroupView;
+    const v = { group: { name: 'G', timezone: 'America/Detroit', venmoUrl: 'https://venmo.com/u/x', organizerName: 'Alex', zelleNumber: '555', priceCents: 1400, maxPlayers: 10, usualMinutes: 120 }, players: [{ id: '1', name: 'A' }], me: { id: '1', name: 'A' }, viewingAs: false, payAlways: true, payNote: true, paySheet: true, instantTaps: true, lateFees: true, shortGames: true, alertCards: true, now: new Date(AT).toISOString(), sessions: [], owed: [], payDue: [], credit: { balanceCents: 500, usableCents: 500, pending: null, history: [] }, suggestion: null, version: 'v' } as unknown as GroupView;
     const s = sanitize(v, AT);
     expect(JSON.stringify(s)).not.toMatch(/payAlways|payNote|paySheet|instantTaps|lateFees|shortGames|zelle|venmo\.com|Alex|1400|500/);
-    expect(s.cardCleanup).toBe(true);
+    expect(s.alertCards).toBe(true);
   });
 });
 

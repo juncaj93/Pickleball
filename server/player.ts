@@ -6,7 +6,7 @@ import { claimShares, extendedTimeFor, extRowsOf, followSeat, hasViaShares, myEx
 import { headCount } from '../shared/guestSpot';
 import { sessionCalendar } from '../shared/calendar';
 import { DEFAULT_VENUE_NAME, zelleNumberOf } from '../shared/settings';
-import { joinOutcome } from '../shared/spots';
+import { MAX_PLAYERS_LIMIT } from '../shared/spots';
 import { pickNeedsCardSession } from './needsCard';
 import { localParts, zonedTimeToUtc } from '../shared/time';
 import { PAY_FROM_HOUR } from '../shared/money';
@@ -110,7 +110,7 @@ import { motionFor, motionSettingRead } from './motion';
 import { payAlwaysFor } from './payAlways';
 import { phoneTagOf } from './phoneTag';
 import { flatOf, organizerIdRead, playersRead, priceOf, type ReadSpec, type RosterRow, type SessionRow, sessionStartsRead, specialFlatOf } from './repo';
-import { capOf, type GroupSettings } from '../shared/settings';
+import type { GroupSettings } from '../shared/settings';
 import { payNoteFor } from './payNote';
 import { playerFix1For } from './playerFix1';
 import { instantTapsFor } from './instantTaps';
@@ -128,7 +128,7 @@ import { afterTap, watchTap } from './alerts';
 import { changeStamp, changeStampAndTour } from './stamp';
 import { hiddenFromPlayers } from './hideGame';
 import { cardTimeFor } from './zip9';
-import { cardCleanupLook } from './zip10';
+
 import { dbLimitMessage } from '../shared/zip10';
 import { alertCardsFor } from './zip11';
 import { seatDotsFor } from './seatDots';
@@ -316,14 +316,14 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
     }
     // The "needs people" card at the top of Home: the same rule for every player (server/needsCard.ts). Zip 53: it no longer
     // depends on any Tuesday/Thursday preference.
-    const pick = pickNeedsCardSession(sessions, rosters, me.id, ctx.nowMs, capOf(settings), hiddenIds);
+    const pick = pickNeedsCardSession(sessions, rosters, me.id, ctx.nowMs, MAX_PLAYERS_LIMIT, hiddenIds);
     if (pick) {
       const roster = rosters.get(pick.id) ?? [];
       suggestion = {
         sessionId: pick.id,
         startsAt: pick.starts_at,
         endsAt: pick.ends_at,
-        joinAs: joinOutcome(headCount(confirmedOf(roster)), capOf(settings)),
+
         holiday: holidayFor(pick.starts_at, tz),
         confirmedCount: headCount(confirmedOf(roster)),
         courtState: pick.court_state === 'waitlist' ? null : pick.court_state,
@@ -361,8 +361,8 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
       // The Apple Pay / Zelle number on the Pay sheet (Settings > Money).
       ...(paySheetOn && me ? { zelleNumber: zelleNumberOf(group.settings_json) } : {}),
       priceCents: settings.pricePerPlayerCents,
-      // "Card cleanup" (Zip 10): no cap, so the screen's notes count to the database's 12 (capOf); off: the setting, as before.
-      maxPlayers: capOf(settings),
+      // No Max players cap (Zip 113, for good): the screen's notes count to the database's 12.
+      maxPlayers: MAX_PLAYERS_LIMIT,
       // The usual game length (Settings > Schedule): a card shows only the start time unless a game runs a different length.
       usualMinutes: settings.defaultEndMinutes - settings.defaultStartMinutes,
     },
@@ -390,9 +390,6 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
     // Zip 9. "Short games" for this screen is what requireGroupKey put on the group (the same answer every price on it used).
     ...(group.short_games === true ? { shortGames: true } : {}),
     ...((await cardTimeFor(ctx, group.id)) ? { cardTimeButtons: true } : {}),
-    // Zip 10. "Card cleanup" for this screen is what requireGroupKey put on the group (the same answer every join on it used).
-    // A player's phone with the private link gets the look only (cardCleanupLook); seats follow the group row's answer.
-    ...(group.card_cleanup === true || (await cardCleanupLook(ctx, group.id)) ? { cardCleanup: true } : {}),
     // Zip 11. "Alert cards": the one action-card look for every alert (display only).
     ...((await alertCardsFor(ctx, group.id)) ? { alertCards: true } : {}),
     // "Seat dots": every empty seat a dashed ring (display only).

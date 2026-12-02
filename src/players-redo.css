@@ -21,12 +21,14 @@
   border-radius: var(--card-r);
   overflow: hidden;
 }
-/* Zip 92 (zip18): on a list narrower than 17 em (320 px at 125% text, 360 and 390 px at 150%) the name and the chips cannot share one line:
-   the chips go under the name instead of past the card's edge. At the usual text sizes every row stays one line, as before. */
+/* Zip 92 (zip18): on a narrow list the name and the chips cannot share one line: the chips go under the name instead of past the card's
+   edge. At the usual text sizes every row stays one line, as before. Zip 113 (the Nov 27 audit): 18 rem, not 17 em: the list's own type is
+   fixed at 16 to 17 px, so 17 em did not grow with the phone's text size and at 320 px and 150 % "Owes $118 +1" ran 8 px past the card.
+   18 rem is the same 288 px at the usual size, 360 px at 125 % and 432 px at 150 %. */
 .pr-list {
   container: pr-list / inline-size;
 }
-@container pr-list (max-width: 17em) {
+@container pr-list (max-width: 18rem) {
   .pr-row {
     flex-wrap: wrap;
     row-gap: 2px;

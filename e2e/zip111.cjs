@@ -8,7 +8,7 @@
  * "111: check rule", View as Rowan.
  *   A   Game day card ON and OFF x 320 / 375 / 390 / 420 / 440 x light and dark x Christmas on and off x text 100 / 125 / 150 %:
  *       THIS WEEK: joined TODAY, TONIGHT, tomorrow (weekday, no strip, no day-tomorrow class) and a plain card, one not joined (no check);
- *       NEXT WEEK and LATER joined. Every THIS WEEK and NEXT WEEK badge's center on the tile's corner (within 1 px); LATER where it was.
+ *       NEXT WEEK and LATER joined. Every badge's center on the tile's corner (within 1 px; LATER since Zip 113).
  *       TODAY: the badge never touches a letter. TONIGHT: reported (Alex approved its end sitting against the badge). 26 px, drawn on top,
  *       never cut; the page is never wider than the screen; no script errors.
  *   B   Tonight glow OFF, Game day card ON (the old TONIGHT strip): every THIS WEEK badge on the corner.
@@ -141,9 +141,9 @@ function judge(facts, tag, saved = false) {
     assert(Math.abs(b.dx) <= 1 && Math.abs(b.dy) <= 1, `${tag} ${name}: the badge's center is off the corner (dx ${b.dx}, dy ${b.dy})`);
     if (f.word === 'TODAY') assert(b.clearOfWord, `${tag} TODAY: the badge touches a letter (gap ${b.gap})`);
   }
-  // LATER is left exactly as it was (Card cleanup's 85 % badge, scaled from its top right: 1.8 px out and up before and after).
+  // Zip 113: LATER's 85 % badge now shrinks around its own center, so it sits on the corner like every other tile (it was 1.8 px out and up).
   for (const f of facts.filter((x) => x.badge && x.tier === 'later')) {
-    assert(Math.abs(f.badge.dx - 1.8) <= 0.3 && Math.abs(f.badge.dy + 1.8) <= 0.3, `${tag} LATER moved (dx ${f.badge.dx}, dy ${f.badge.dy})`);
+    assert(Math.abs(f.badge.dx) <= 0.75 && Math.abs(f.badge.dy) <= 0.75, `${tag} LATER off the corner (dx ${f.badge.dx}, dy ${f.badge.dy})`);
   }
 }
 

@@ -188,6 +188,11 @@ async function autoSet(field, value, { pause = false } = {}) {
 
 
 /** What counts as a "thing" on a card or a Settings row for the overlap checks. */
+/** Zip 113: no count text on a card any more; wait until the card shows exactly `n` balls. */
+const ballsIn = async (loc, n) => {
+  await loc.locator('.dots .ball').nth(n - 1).waitFor();
+  await loc.locator('.dots .ball').nth(n).waitFor({ state: 'detached' });
+};
 const CARD_ITEMS = 'button, a[href], input, .court-status, .court-switch, .paid-pill, .cancel-by-soon, [data-card-time], .tile, .sched-time, .late-tag, .holiday, .holiday-text, .court-sub, .players-line, .in-count, .names-line, .dots, .pchip, .tonight-tag, .sched-status, .credit-note, .sched-sub';
 const SETTINGS_ITEMS = 'summary > span, .set-label, .set-input, .set-row input, .field-label, .auto-field input, .check, .set-body > button, .set-line button, .save-retry, .field-error';
 
@@ -743,9 +748,9 @@ async function main() {
       await admin.locator('details[data-section="schedule"] > summary').click();
       await admin.getByLabel(/Day-before check-in/).waitFor();
       await admin.locator('details[data-section="advanced"] > summary').click();
-      await admin.getByLabel(/Plan sessions ahead/).waitFor();
+      await admin.getByLabel(/Plan games ahead/).waitFor();
       await admin.locator('details[data-section="advanced"] > summary').click();
-      assert(!(await admin.getByLabel(/Plan sessions ahead/).isVisible()), 'Advanced should close again');
+      assert(!(await admin.getByLabel(/Plan games ahead/).isVisible()), 'Advanced should close again');
       // The phone remembers it as soon as the section finishes closing.
       await admin.waitForFunction(() => !JSON.parse(localStorage.getItem('pb_settings_open') || '[]').includes('advanced'));
       await admin.reload();
@@ -779,7 +784,7 @@ async function main() {
       await name.blur();
       await autoSet(admin.getByLabel(/Day-before check-in/), '24');
       assert((await admin.getByText('Warn before cancellation deadline').count()) === 0, 'old setting still shown');
-      await admin.getByLabel(/Plan sessions ahead/).waitFor();
+      await admin.getByLabel(/Plan games ahead/).waitFor();
     });
 
     await check('Settings autosave: an invalid value shows its error and is not saved; a failed save offers a retry', async () => {
@@ -898,11 +903,11 @@ async function main() {
       const p = await openAs('Emery');
       const card = firstCard(p);
       // Under 4 it reads "3 of 4 in"; from 4 on just the number.
-      await card.locator('.in-count', { hasText: /^4 in$/ }).waitFor();
+      await ballsIn(card, 4);
       assert((await card.getByRole('button', { name: 'Join waitlist' }).count()) === 0, 'the 5th person should not be sent to a waitlist');
       await card.getByRole('button', { name: "I’m in" }).click();
       await card.locator('.tile-check').waitFor();
-      await card.locator('.in-count', { hasText: /^5 in$/ }).waitFor();
+      await ballsIn(card, 5);
       assert((await card.locator('.dots .ball').count()) === 5, `five balls, got ${await card.locator('.dots .ball').count()}`);
       assert((await card.locator('.dots .dot').count()) === 0, 'no empty circles past 4');
       assert((await card.locator('.waitlist-line').count()) === 0, 'nobody waits below the max');
@@ -949,11 +954,11 @@ async function main() {
       const card = firstCard(p);
       await card.getByRole('button', { name: "I’m in" }).click();
       await card.locator('.tile-check').waitFor();
-      await card.locator('.in-count', { hasText: /^6 in$/ }).waitFor();
+      await ballsIn(card, 6);
       assert((await card.locator('.dots .ball').count()) === 6 && (await card.locator('.dots .dot').count()) === 0, 'six balls, no empty circles');
       assert((await p.locator('.toast', { hasText: /Good news/ }).count()) === 0, 'no "Good news" toast');
       await players.Emery.reload();
-      await firstCard(players.Emery).locator('.in-count', { hasText: /^6 in$/ }).waitFor();
+      await ballsIn(firstCard(players.Emery), 6);
       assert((await players.Emery.getByText(/Good news, we now have|even number/).count()) === 0, 'the "Good news, we now have 6" line is gone');
       assert((await players.Emery.locator('.waitlist-line').count()) === 0, 'nobody waits below the max');
       await players.Emery.screenshot({ path: path.join(SHOTS, 'player-six.png'), fullPage: true });
@@ -962,7 +967,7 @@ async function main() {
     await check('organizer Home with 6 in: the card counts "6 in" with six balls; no Now 6 card; the Text menu is Share the game and Check-in (no Down to 5 or Now 6)', async () => {
       await admin.reload();
       const card = sessionCards(admin).first();
-      await card.locator('.players-line .players-count', { hasText: /^6 in$/ }).waitFor();
+      await ballsIn(card, 6);
       assert((await card.locator('.players-line .dots .ball').count()) === 6 && (await card.locator('.players-line .dots .dot').count()) === 0, 'six balls, no empty circles');
       assert((await admin.locator('article[data-suggest="now6"], article[data-suggest="down5"]').count()) === 0, 'Now 6 / Down to 5 cards are gone');
       assert((await admin.getByText(/Good news, we have 6/).count()) === 0, 'old Now 6 wording still on Home');
@@ -999,10 +1004,10 @@ async function main() {
       await card.getByRole('button', { name: 'Drop out' }).click();
       await confirmDrop(players.Casey);
       await card.getByRole('button', { name: "I’m in" }).waitFor();
-      await card.locator('.in-count', { hasText: /^5 in$/ }).waitFor();
+      await ballsIn(card, 5);
       assert((await card.locator('[data-credit-back]').count()) === 0, 'an unpaid drop gives no credit line');
       await admin.reload();
-      await sessionCards(admin).first().locator('.players-line .players-count', { hasText: /^5 in$/ }).waitFor();
+      await ballsIn(sessionCards(admin).first(), 5);
       for (const gone of [/5 going/, /need 4 or 6/, /Was 6, now/, /Refund needed/]) assert((await admin.getByRole('article', { name: gone }).count()) === 0, `old card ${gone} still on Home`);
       assert((await admin.getByRole('button', { name: /Back to 4|Done, I sorted it out/ }).count()) === 0, 'old sort-it-out buttons still on Home');
       assert((await admin.locator('[data-finalize]').count()) === 0, 'no Finalize card before the game');
@@ -1059,14 +1064,11 @@ async function main() {
         // A live card has the always-visible switch; a canceled, started or played one keeps the gray reason line.
         assert((await c.locator('.court-switch, .court-status').count()) >= 1, 'every card needs a court switch or a court line');
         if ((await c.getAttribute('data-court')) !== 'off') {
-          const line = (await c.locator('.players-line .players-count').innerText()).trim();
-          // "3 of 4 in" under 4, then "5 in", and "10 in, full" at the max.
-          const m = line.match(/^(\d+)( of 4)? in(, full)?$/);
-          assert(m, `players line was ${line}`);
-          const filled = Number(m[1]);
-          assert(!!m[2] === filled < 4, `"of 4" only under 4: ${line}`);
-          // A pickleball per person, empty circles only up to the first 4, never more.
+          // Zip 113: no count text ("3 of 4 in"); a pickleball per person, empty circles only up to the first 4, never more.
+          assert((await c.locator('.players-line .players-count').count()) === 0, 'count text is back');
           const balls = await c.locator('.players-line .dots .ball').count();
+          const filled = balls;
+          const line = `${balls} balls`;
           const empties = await c.locator('.players-line .dots .dot').count();
           assert(balls === filled, `expected a ball per player, got ${balls} for "${line}"`);
           assert(empties === Math.max(0, 4 - filled), `expected ${Math.max(0, 4 - filled)} empty circles, got ${empties} for "${line}"`);
@@ -2012,7 +2014,9 @@ async function main() {
     await check('coming back to the page after 30 seconds quietly shows the latest (no reload, no spinner)', async () => {
       const a = players.Alex;
       await a.reload();
-      const before = await a.locator('article').nth(1).locator('.in-line').textContent();
+      // Zip 113: the one look draws the count as balls (no words), so "what the card shows" is the names line plus how many balls.
+      const shows = (el) => `${el?.querySelector('.names-line')?.textContent ?? ''}|${el?.querySelectorAll('.dots .ball').length ?? 0}`;
+      const before = await a.locator('article').nth(1).evaluate(shows);
       // The phone goes to another app...
       const away = (state) =>
         a.evaluate((st) => {
@@ -2024,14 +2028,17 @@ async function main() {
       const sid = (await a.locator('article').nth(1).locator('[id^="s-"]').first().getAttribute('id')).slice(2);
       const c = players.Casey;
       const res = await c.evaluate((id) => fetch(`/api/sessions/${id}/join`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((r) => r.json()), sid);
-      assert(res.result === 'confirmed' || res.result === 'waitlisted', `Casey's sign-up: ${JSON.stringify(res)}`);
+      assert(res.result === 'confirmed', `Casey's sign-up: ${JSON.stringify(res)}`);
       // ...and 31 seconds later the phone comes back.
       await a.evaluate(() => {
         const real = Date.now;
         Date.now = () => real() + 31_000;
       });
       await away('visible');
-      await a.waitForFunction((was) => document.querySelectorAll('article')[1]?.querySelector('.in-line')?.textContent !== was, before, { timeout: 5000 });
+      await a.waitForFunction((was) => {
+        const el = document.querySelectorAll('article')[1];
+        return `${el?.querySelector('.names-line')?.textContent ?? ''}|${el?.querySelectorAll('.dots .ball').length ?? 0}` !== was;
+      }, before, { timeout: 5000 });
       assert((await a.locator('.spinner').count()) === 0, 'no spinner on a quiet refresh');
       // Casey goes back out so the next checks start as before.
       await c.evaluate((id) => fetch(`/api/sessions/${id}/withdraw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }), sid);
@@ -2054,9 +2061,9 @@ async function main() {
       for (const name of ['Alex', 'Casey', 'Frankie']) {
         await players[name].reload();
         const card = players[name].locator('article').nth(1);
-        await card.locator('.in-line .in-count').waitFor();
+        await card.locator('.in-line .dots').waitFor();
         // Stop at 4 (nobody waits any more: a 5th would simply be in).
-        if ((await card.locator('.in-line .in-count').innerText()).trim() === '4 in') break;
+        if ((await card.locator('.in-line .dots .ball').count()) === 4) break;
         const btn = card.getByRole('button', { name: "I’m in" });
         if (await btn.count()) {
           await btn.click();
@@ -2633,7 +2640,7 @@ async function main() {
       const ends = await admin.evaluate(async () => (await (await fetch('/api/admin/dashboard')).json()).sessions.map((x) => [x.id, x.endsAt]));
       const shownIds = await sessionCards(admin).evaluateAll((cs) => cs.map((c) => c.id.replace('session-', '')));
       for (const id of shownIds) assert(Date.parse(ends.find((e) => e[0] === id)[1]) > now, 'Home should only show upcoming sessions');
-      assert((await admin.getByRole('heading', { name: 'Sessions', exact: true }).evaluate((h) => h.getBoundingClientRect().width <= 1)), '"Sessions" heading should be hidden');
+      assert((await admin.getByRole('heading', { name: 'Games', exact: true }).evaluate((h) => h.getBoundingClientRect().width <= 1)), '"Games" heading should be hidden');
       // The pill sits at the right end of the first divider and adds no height to it.
       const first = admin.locator('.week-break').first();
       const pill = first.getByRole('link', { name: /^Book a court/ });
@@ -2650,10 +2657,10 @@ async function main() {
       // A card with nobody in yet: "0 of 4 in" and four small circles on one line.
       const all = admin.getByRole('button', { name: /^Show all/ });
       if (await all.count()) await all.click();
-      const card = sessionCards(admin).filter({ hasText: '0 of 4 in' }).first();
-      const count = await card.locator('.players-count').boundingBox();
-      const spot = await card.locator('.players-line .dot').first().boundingBox();
-      assert(Math.abs(count.y + count.height / 2 - (spot.y + spot.height / 2)) < 6, 'count and spots should share a line');
+      // Zip 113: no count text; the empty card is the one with four empty circles and no ball.
+      const card = sessionCards(admin).filter({ has: admin.locator('.players-line .dots .dot') }).filter({ hasNot: admin.locator('.players-line .dots .ball') }).first();
+      const spots = await card.locator('.players-line .dots > *').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+      assert(spots.length === 4 && new Set(spots).size === 1, `four circles on one line: ${spots}`);
       const open = card.locator('.players-line .dot:not(.in):not(.me)');
       if (await open.count()) {
         const o = await open.first().boundingBox();
@@ -3134,8 +3141,8 @@ async function main() {
           await p.goto(`${BASE}/admin`);
           await tab(p, 'History').click();
           const chips = p.getByRole('group', { name: 'Show' });
-          assert((await chips.getByRole('button', { name: 'Sessions' }).getAttribute('aria-pressed')) === 'true', 'Sessions is the default');
-          const list = p.getByRole('list', { name: 'Past sessions' });
+          assert((await chips.getByRole('button', { name: 'Games' }).getAttribute('aria-pressed')) === 'true', 'Games is the default');
+          const list = p.getByRole('list', { name: 'Past games' });
           await list.waitFor();
           const rows = list.locator('li');
           assert((await rows.count()) >= 1, 'no past sessions listed');
@@ -3171,7 +3178,7 @@ async function main() {
           assert(!/\bsent\b/i.test(await p.locator('main').innerText()), 'never say sent');
           assert((await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 0, 'sideways scrolling');
           await p.screenshot({ path: path.join(SHOTS, `history-${width}-${scheme}.png`) });
-          await chips.getByRole('button', { name: 'Sessions' }).click();
+          await chips.getByRole('button', { name: 'Games' }).click();
           await list.waitFor();
           await p.close();
         } finally {
@@ -3410,7 +3417,7 @@ async function main() {
         const devon = rows.filter({ has: p.locator('.p-name', { hasText: /^Devon$/ }) });
         await devon.locator('.player-open').click();
         const sheet = p.locator('dialog[open]');
-        await sheet.getByRole('list', { name: 'Sessions' }).waitFor();
+        await sheet.getByRole('list', { name: 'Games' }).waitFor();
         await sheet.getByText(/played$/).first().waitFor();
         assert((await sheet.getByRole('button', { name: /^(Mark paid|Unmark)$/ }).count()) >= 1, 'Mark paid or Unmark in the breakdown');
         await p.keyboard.press('Escape');
@@ -3422,7 +3429,7 @@ async function main() {
           return { sum: y('.money-sum'), sess: y('details.money-sess[data-session]') };
         });
         assert(order.sum < order.sess, 'summary first');
-        for (const k of ['Collected', 'Court costs', 'Membership', 'Sessions played']) await p.locator('.money-sum dt', { hasText: k }).waitFor();
+        for (const k of ['Collected', 'Court costs', 'Membership', 'Games played']) await p.locator('.money-sum dt', { hasText: k }).waitFor();
         await p.getByRole('heading', { name: 'Who paid' }).waitFor();
         const open = p.locator('details.money-sess[data-session]').first();
         await open.evaluate((el) => (el.open = true));
@@ -3535,7 +3542,7 @@ async function main() {
         const cards = sessionCards(p).filter({ has: p.getByRole('button', { name: /^I’m in for / }) });
         const pickId = await cards.nth(Math.min(3, (await cards.count()) - 1)).getAttribute('id');
         const card = p.locator(`#${pickId}`);
-        const before = Number((await card.locator('.players-count').innerText()).match(/^(\d+)/)[1]);
+        const before = await card.locator('.players-line .dots .ball').count();
         // My I'm in sits at the right end of the "0 of 4 in" row, on every card, in every state.
         const onRow = () =>
           p.evaluate(() =>
@@ -3543,7 +3550,7 @@ async function main() {
               const mine = a.querySelector('.me-in, .me-state');
               if (!mine) return [];
               const line = mine.closest('.players-line');
-              const count = line?.querySelector('.players-count')?.getBoundingClientRect();
+              const count = line?.querySelector('.players-top')?.getBoundingClientRect();
               const r = mine.getBoundingClientRect();
               const ok = !!line && Math.abs(r.top + r.height / 2 - (count.top + count.height / 2)) < 4 && a.getBoundingClientRect().right - r.right < 20;
               return ok ? [] : [`${a.querySelector('h2')?.textContent} (${a.dataset.court})`];
@@ -3561,7 +3568,7 @@ async function main() {
         assert((await onRow()).length === 0, `You're in is off the players row: ${await onRow()}`);
         if (inNow) {
           await card.locator('.players-line .names-line[title*="Robin"]').waitFor();
-          const after = Number((await card.locator('.players-count').innerText()).match(/^(\d+)/)[1]);
+          const after = await card.locator('.players-line .dots .ball').count();
           assert(after === before + 1, `count went ${before} to ${after}`);
         }
         const rep = await p.evaluate(layoutReport, { roots: 'main article', items: CARD_ITEMS + ', .me-in-text, .names-line' });
@@ -4025,7 +4032,7 @@ async function main() {
           if (!(mp[0][1] <= mp[1][0] + 0.5 && mp[1][1] <= mp[2][0] + 0.5)) issues.push(`month picker overlaps: ${JSON.stringify(mp)}`);
           const line = await p.locator('.bottom-line').evaluate((el) => el.getClientRects().length && Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)));
           if (width >= 375 && line > 1) issues.push(`the Money sentence wraps to ${line} lines`);
-          if ((await p.locator('main').getByText('Sessions played').count()) !== 1) issues.push('"Sessions played" should show once on Money');
+          if ((await p.locator('main').getByText('Games played').count()) !== 1) issues.push('"Games played" should show once on Money');
           await tab(p, 'History').click();
           await p.getByRole('group', { name: 'Show' }).waitFor();
           await look('History');
@@ -4129,7 +4136,7 @@ async function main() {
       const card = firstCard(players.Casey);
       await card.getByRole('button', { name: "I’m in" }).click();
       await card.locator('.tile-check').waitFor();
-      await card.locator('.in-count', { hasText: /^5 in$/ }).waitFor();
+      await ballsIn(card, 5);
       let d = await dashboard();
       const ids = Object.fromEntries(d.players.map((p) => [p.name, p.id]));
       const tue = d.sessions.find((s) => new Date(s.startsAt).toLocaleDateString('en-CA', { timeZone: 'America/Detroit' }) === '2026-10-27');
@@ -4425,8 +4432,8 @@ async function main() {
       await admin.locator(`[data-finalize="${wedFour.id}"] [data-everyone-played]`).waitFor();
       assert((await admin.locator(`article[data-suggest="final"][data-session="${wedFour.id}"]`).count()) === 0, 'no final text while reopened');
       await tab(admin, 'History').click();
-      await admin.getByRole('button', { name: 'Sessions' }).click();
-      const rows = admin.getByRole('list', { name: 'Past sessions' }).locator('li');
+      await admin.getByRole('button', { name: 'Games' }).click();
+      const rows = admin.getByRole('list', { name: 'Past games' }).locator('li');
       await rows.filter({ hasText: 'Tue, Oct 27' }).locator('.h-who', { hasText: /^5 played · \$11 each/ }).waitFor();
       await rows.filter({ hasText: '5:00 to 7:00 PM' }).locator('.h-who', { hasText: /^4 in/ }).waitFor();
       await tab(admin, 'Home').click();

@@ -17,11 +17,11 @@ import { audit, flatOf, getSession, type GroupRow, loadRoster, organizerIdOf, or
 import { applyPayment } from './admin';
 import { moneyPicture } from './credit';
 import { seatCredit } from '../shared/credit';
-import { auditSubClears, settle, subClearStatements, subCleared } from './roster';
+import { auditSubClears, subClearStatements, subCleared } from './roster';
 import { confirmedHeads, guestSpotFlags, hasGuestColumns, nextClaimSeq, setGuestSpotForAll, trimSeatStatements } from './guestSpot';
-import { capOf } from '../shared/settings';
+import { MAX_PLAYERS_LIMIT } from '../shared/spots';
 import { dbLimitMessage } from '../shared/zip10';
-import { cleanGuestName, GUEST_NAME_MAX, guestIn, guestOwed, guestWaiting, headCount, seatUnits, sharesPaid } from '../shared/guestSpot';
+import { cleanGuestName, GUEST_NAME_MAX, guestIn, guestOwed, headCount, seatUnits, sharesPaid } from '../shared/guestSpot';
 import { FEE_MIN_PLAYERS, lateFeeCutoffMs } from '../shared/lateFees';
 import { LEAVES_SHORT, lateFeesFor } from './lateFees';
 import { connected, deliver, prefsOfGroup } from './alerts';
@@ -69,13 +69,13 @@ export async function addGuest(ctx: Ctx, body: Record<string, unknown>) {
   const roster = await loadRoster(ctx.db, session.id);
   const host = roster.find((r) => r.player_id === playerId);
   if (!host || (host.status !== 'confirmed' && host.status !== 'waitlisted')) throw new HttpError(409, 'not_in_session', 'Only someone who is in this game can bring a guest.');
-  if (guestIn(host) || guestWaiting(host)) throw new HttpError(409, 'has_guest', `${host.display_name} already has a guest for this game.`);
+  if (guestIn(host)) throw new HttpError(409, 'has_guest', `${host.display_name} already has a guest for this game.`);
   if (host.payment_status === 'paid' && !host.refunded_at && host.self_paid_at)
     throw new HttpError(409, 'unconfirmed_paid', `${host.display_name} tapped I paid, not confirmed yet. Confirm it (Mark paid) or clear it first.`);
   const settings = settingsOf(group);
-  const max = capOf(settings);
-  const noWaitlist = settings.noCap === true;
-  if (noWaitlist && headCount(confirmedOf(roster)) >= max) throw new HttpError(409, 'game_limit', dbLimitMessage(orgFirstName(group)));
+  // No waitlist (Zip 113): the guest takes a real spot now or the add is refused at the database's 12.
+  const max = MAX_PLAYERS_LIMIT;
+  if (headCount(confirmedOf(roster)) >= max) throw new HttpError(409, 'game_limit', dbLimitMessage(orgFirstName(group)));
   const flat = flatOf(session, settings);
   const organizerId = await organizerIdOf(ctx.db, group);
   const now = ctx.nowIso;
@@ -88,7 +88,7 @@ export async function addGuest(ctx: Ctx, body: Record<string, unknown>) {
            guest_seq = ${nextClaimSeq(true)}, guest_at = ?3, updated_at = ?3
          WHERE id = ?5 AND session_id = ?1 AND status IN ('confirmed', 'waitlisted') AND (guest_status IS NULL OR guest_status = 'late')
            AND NOT (payment_status = 'paid' AND refunded_at IS NULL AND self_paid_at IS NOT NULL)
-           ${noWaitlist ? `AND status = 'confirmed' AND ${confirmedHeads(true)} < ?4` : ''}
+           AND status = 'confirmed' AND ${confirmedHeads(true)} < ?4
            AND (SELECT status FROM sessions WHERE id = ?1) <> 'canceled' AND (SELECT finalized_at FROM sessions WHERE id = ?1) IS NULL`,
       )
       .bind(session.id, name, now, max, host.id),
@@ -107,9 +107,8 @@ export async function addGuest(ctx: Ctx, body: Record<string, unknown>) {
   ]);
   if (out[0].meta.changes !== 1) {
     const fresh = (await loadRoster(ctx.db, session.id)).find((r) => r.player_id === playerId);
-    if (fresh && (guestIn(fresh) || guestWaiting(fresh))) throw new HttpError(409, 'has_guest', `${host.display_name} already has a guest for this game.`);
-    if (noWaitlist) throw new HttpError(409, 'game_limit', dbLimitMessage(orgFirstName(group)));
-    throw new HttpError(409, 'changed', 'This game just changed. Look again.');
+    if (fresh && guestIn(fresh)) throw new HttpError(409, 'has_guest', `${host.display_name} already has a guest for this game.`);
+    throw new HttpError(409, 'game_limit', dbLimitMessage(orgFirstName(group)));
   }
   if (!ownSpot && subCleared(out, out.length - 6, true)) await auditSubClears(ctx.db, group.id, session.id, playerId, now, flat);
   const after = (await loadRoster(ctx.db, session.id)).find((r) => r.player_id === playerId);
@@ -130,7 +129,7 @@ export async function removeGuestCore(ctx: Ctx, group: GroupRow, session: Sessio
   const host = roster.find((r) => r.player_id === playerId);
   // Round 3: the organizer can also take off a guest whose spot is still owed (removed late): that clears the $14 like a Clear would.
   const owedSpot = !!host && by === 'organizer' && guestOwed(host);
-  if (!host || !(guestIn(host) || guestWaiting(host) || owedSpot)) throw new HttpError(409, 'no_guest', 'There is no guest to remove.');
+  if (!host || !(guestIn(host) || owedSpot)) throw new HttpError(409, 'no_guest', 'There is no guest to remove.');
   if (host.payment_status === 'paid' && !host.refunded_at && host.self_paid_at)
     throw new HttpError(
       409,
@@ -188,7 +187,7 @@ export async function removeGuestCore(ctx: Ctx, group: GroupRow, session: Sessio
   );
   // Zip 49 (F-3): "(guest removed)", not "(dropped out)": the host is still in.
   if (back > 0) await audit(ctx.db, group.id, session.id, 'credit_back', { player: host.display_name, playerId, amountCents: back, reason: 'guest_removed' }, now);
-  if (wasIn) await settle(ctx.db, session, now, settings);
+
   if (by === 'host') await notifyGuestRemoved(ctx, group, session, host.display_name, guest);
   return { ok: true, guest, creditBackCents: back, ...(owed ? { lateOwesCents: owedCents } : {}) };
 }

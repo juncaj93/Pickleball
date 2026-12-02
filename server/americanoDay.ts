@@ -27,7 +27,7 @@ import { type RoundState, timeCheck, timeCheckWords } from '../shared/tournament
 import { breakStarts, breakState, livePace, paceForCheck, pacing, type PaceResult, type PaceRound } from '../shared/smartPacing';
 import { startMsOf } from '../shared/tournamentTickets';
 import type { TicketWithName } from './tournamentMoney';
-import { breakView, courtNumbersOf, type GameRow, LIVE_AFTER_MS, LIVE_BEFORE_MS, loadDay, lockedInIds, skipBreakWrite } from './tournamentDay';
+import { breakView, courtNumbersOf, type GameRow, LIVE_AFTER_MS, LIVE_BEFORE_MS, loadDay, lockedInIds, organizerShorterNote, skipBreakWrite } from './tournamentDay';
 import { firstName, logPlayer, nightOver, nightStartMs, organizerOn, openById, realTimes, todayKey, type SignupRow, type TournamentActor, type TournamentRow } from './tournament';
 
 /** Zip 88: the answer to a score for a game still waiting for a court (it was "Finish Round N first" before rolling courts). */
@@ -560,7 +560,8 @@ export function adminRoundsView(t: TournamentRow, signups: readonly SignupRow[],
   const table = tableOf(f);
   const tied = table.filter((r) => r.tied).map((r) => nameOf(f, r.id));
   const sug = f.check?.suggest ?? null;
-  const note = shorterNote(f);
+  // Zip 113 (audit 109): the organizer's gray line goes once the night ends on time again.
+  const note = organizerShorterNote(shorterNote(f), f.check, f.end);
   return {
     kind: 'americano',
     lockedIn: lockedInIds(tickets as TicketWithName[]).length,

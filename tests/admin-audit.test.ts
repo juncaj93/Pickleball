@@ -253,7 +253,7 @@ describe('16: the court card for a game never marked Booked', () => {
 
 describe('15: the X on notice cards', () => {
   it('X8: money and decision cards never get an X; text notices do', () => {
-    expect([...DISMISSIBLE].sort()).toEqual(['checkin', 'final', 'need', 'promoted']);
+    expect([...DISMISSIBLE].sort()).toEqual(['checkin', 'final', 'need']);
     expect(DISMISSIBLE.has('pay')).toBe(false);
   });
 

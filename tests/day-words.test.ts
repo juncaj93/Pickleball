@@ -7,7 +7,6 @@ import {
   movedMessage,
   needPlayersMessage,
   paymentMessage,
-  promotedMessage,
   shareMessage,
 } from '../shared/messages';
 
@@ -79,11 +78,6 @@ describe('every text that names a game date uses the day word', () => {
     expect(checkInMessage(TUE, TZ, tonightNow, L)).toBe(`Pickleball tonight, 8:00 PM. Can’t make it? Update here: ${L}`);
     expect(checkInMessage(TUE, TZ, farNow, L)).toBe(`Pickleball Tue Nov 3, 8:00 PM. Can’t make it? Update here: ${L}`);
   });
-  it('Spot opened', () => {
-    expect(promotedMessage(TUE, TZ, tomorrowNow, L)).toBe(`A spot opened and you’re in for pickleball tomorrow, 8:00 PM. ${L}`);
-    expect(promotedMessage(TUE, TZ, tonightNow, L)).toBe(`A spot opened and you’re in for pickleball tonight, 8:00 PM. ${L}`);
-    expect(promotedMessage(TUE, TZ, farNow, L)).toBe(`A spot opened and you’re in for pickleball Tue Nov 3, 8:00 PM. ${L}`);
-  });
   it('Canceled, with the credit wording', () => {
     const credit = "If you paid, it’s now your credit. You can request a cash out on the site.";
     expect(canceledMessage(TUE, TZ, tonightNow, L)).toBe(`Pickleball tonight is canceled. ${credit} ${L}`);
@@ -103,7 +97,7 @@ describe('every text that names a game date uses the day word', () => {
   });
   it('never shows UTC or a 24-hour clock', () => {
     for (const now of [tomorrowNow, tonightNow, farNow]) {
-      const all = [shareMessage(TUE, TZ, now, L), needPlayersMessage(TUE, TZ, now, 2, L), checkInMessage(TUE, TZ, now, L), canceledMessage(TUE, TZ, now, L), promotedMessage(TUE, TZ, now, L), finalMessage(TUE, TZ, 5, 1100, 1400, L)];
+      const all = [shareMessage(TUE, TZ, now, L), needPlayersMessage(TUE, TZ, now, 2, L), checkInMessage(TUE, TZ, now, L), canceledMessage(TUE, TZ, now, L), finalMessage(TUE, TZ, 5, 1100, 1400, L)];
       for (const m of all) expect(m).not.toMatch(/UTC|GMT|\b2[0-3]:\d\d\b|T\d\d:\d\d/);
     }
   });

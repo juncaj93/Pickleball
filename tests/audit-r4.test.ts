@@ -214,7 +214,6 @@ const reopen = (w: World, sid: string, org: Client = w.org) => org.call('POST', 
 const cancel = (w: World, sid: string) => w.org.call('POST', `/api/admin/sessions/${sid}/decision`, { decision: 'cancel', confirm: true });
 const uncancel = (w: World, sid: string) => w.org.call('POST', `/api/admin/sessions/${sid}/decision`, { decision: 'reopen' });
 const orgRemove = (w: World, name: string, sid: string) => w.org.call('POST', `/api/admin/sessions/${sid}/roster`, { playerId: w.ids[name], action: 'withdraw' });
-const orgWaitlist = (w: World, name: string, sid: string) => w.org.call('POST', `/api/admin/sessions/${sid}/roster`, { playerId: w.ids[name], action: 'waitlist' });
 const orgAdd = (w: World, name: string, sid: string) => w.org.call('POST', `/api/admin/sessions/${sid}/roster`, { playerId: w.ids[name], action: 'confirm' });
 const useCredit = async (w: World, name: string, sid: string) => (await phone(w, name)).call('POST', `/api/sessions/${sid}/use-credit`, {});
 
@@ -539,7 +538,7 @@ async function runSeq(seed: number, stats: { steps: number; seqs: number }, mode
     const a = r.pick(
       late
         ? ['mark', 'mark', 'unmark', 'claimY', 'claimN', 'claimY', 'claimN', 'final', 'final', 'final', 'reopen', 'reopen', 'unmark']
-        : ['mark', 'mark', 'unmark', 'claimY', 'claimN', 'remove', 'waitlist', 'add', 'cancel', 'uncancel', 'uncancel', 'booked', 'notbooked', 'final', 'reopen'],
+        : ['mark', 'mark', 'unmark', 'claimY', 'claimN', 'remove', 'add', 'cancel', 'uncancel', 'uncancel', 'booked', 'notbooked', 'final', 'reopen'],
     );
     const tagOf = (g: any) => `${dayOf(g.startsAt)}${org === w.org2 ? '@2' : ''}`;
     const withSeen = async (n: string, g: any, paid: boolean) => {
@@ -568,10 +567,6 @@ async function runSeq(seed: number, stats: { steps: number; seqs: number }, mode
     if (a === 'remove') {
       const [n, g] = pickSeat(IN);
       return { act: 'remove', label: `org remove ${n} ${tagOf(g)}`, kind: 'neutral', run: () => orgRemove(w, n, g.id) };
-    }
-    if (a === 'waitlist') {
-      const [n, g] = pickSeat("sp.status = 'confirmed'");
-      return { act: 'org waitlist', label: `org waitlist ${n} ${tagOf(g)}`, kind: 'neutral', run: () => orgWaitlist(w, n, g.id) };
     }
     if (a === 'add') {
       const n = pickName();
@@ -698,7 +693,8 @@ describe('random sequences: every step checked from scratch', () => {
 
 // ---------------------------------------------------------------- claims: every way in, every answer, twice / two devices / racing
 
-type Way = 'drop' | 'remove' | 'cancel' | 'notplayed' | 'waitlist';
+// Zip 113: no waitlist, so the organizer's To waitlist is no longer a way a seat leaves.
+type Way = 'drop' | 'remove' | 'cancel' | 'notplayed';
 type Answer = 'claimY' | 'claimN' | 'mark' | 'unmark' | 'didntpay';
 const PAIDLIKE: Answer[] = ['claimY', 'mark'];
 const OTHERS5 = ['Casey', 'Devon', 'Emery', 'Frankie', 'Gale'];
@@ -718,7 +714,6 @@ async function claimBy(way: Way, credit: number) {
   expect((await iPaid(w, 'Blair', g.id)).status).toBe(200);
   if (way === 'drop') expect((await drop(w, 'Blair', g.id)).status).toBe(200);
   if (way === 'remove') expect((await orgRemove(w, 'Blair', g.id)).status).toBe(200);
-  if (way === 'waitlist') expect((await orgWaitlist(w, 'Blair', g.id)).status).toBe(200);
   if (way === 'cancel') expect((await cancel(w, g.id)).status).toBe(200);
   if (way === 'notplayed') {
     after(w, g);
@@ -740,7 +735,7 @@ async function answer(w: World, g: any, a: Answer, dev: 0 | 1) {
 }
 
 describe('claims: every way in x every answer, twice, two devices at once, racing', () => {
-  const ways: Way[] = ['drop', 'remove', 'cancel', 'notplayed', 'waitlist'];
+  const ways: Way[] = ['drop', 'remove', 'cancel', 'notplayed'];
   const answers: Answer[] = ['claimY', 'claimN', 'mark', 'unmark', 'didntpay'];
   for (const way of ways)
     for (const credit of [0, 300])
@@ -851,39 +846,6 @@ describe('claims, then the game changes', () => {
 
   // Zip 86 round 2 (Alex): no court Waitlist; the second game is an old row stored on the court waitlist (acts as Not booked), "Court opened"
   // is a plain booking and "Didn't open" (removed) is replaced by the usual cancel.
-  it('waitlist claim: a spot opens and she moves in; on an old Waitlist-court game I\'m in is a normal seat with credit on, and Booked changes nothing', async () => {
-    const { w, g } = await claimBy('waitlist', 300);
-    expect((await drop(w, 'Casey', g.id)).status).toBe(200); // a spot opens; Blair moves in
-    await books(w, 'moved in');
-    expect(seatRow(w, g.id, 'Blair')).toMatchObject({ status: 'confirmed', payment_status: 'paid' });
-    // Old waitlist court game: I'm in is a normal seat, credit goes on at I'm in; Booked moves nobody and touches no credit
-    const g2 = await on(w, '2026-11-05');
-    expect((await w.org.call('POST', `/api/admin/sessions/${g2.id}/court`, { action: 'waitlist' })).status).toBe(404);
-    oldWaitlist(w, g2.id);
-    givePot(w, 'Devon', 500);
-    expect((await join(w, 'Devon', g2.id)).data).toMatchObject({ result: 'confirmed', creditCents: 500 });
-    await books(w, 'waitlist-court seat');
-    expect([seatRow(w, g2.id, 'Devon').status, potOf(w, 'Devon'), usedOn(w, g2.id, 'Devon')]).toEqual(['confirmed', 0, 500]);
-    expect((await orgRemove(w, 'Devon', g2.id)).status).toBe(200);
-    await books(w, 'seat removed');
-    expect([seatRow(w, g2.id, 'Devon').status, potOf(w, 'Devon'), usedOn(w, g2.id, 'Devon')]).toEqual(['withdrawn', 500, 0]);
-    expect((await join(w, 'Devon', g2.id)).data).toMatchObject({ result: 'confirmed', creditCents: 500 });
-    expect((await w.org.call('POST', `/api/admin/sessions/${g2.id}/booked`, {})).status).toBe(200);
-    await books(w, 'court booked');
-    // Booked moved nobody and used nothing more: the credit went on once, at I'm in.
-    expect([seatRow(w, g2.id, 'Devon').status, potOf(w, 'Devon'), usedOn(w, g2.id, 'Devon')]).toEqual(['confirmed', 0, 500]);
-    expect(raw(w).prepare('SELECT court_state AS c FROM sessions WHERE id = ?').get(g2.id)).toEqual({ c: null });
-    await iPaid(w, 'Devon', g2.id);
-    expect((await w.org.call('POST', `/api/admin/sessions/${g2.id}/court-status`, { status: 'not_booked' })).status).toBe(200);
-    await books(w, 'back to Not booked with a paid seat');
-    expect((await w.org.call('POST', `/api/admin/sessions/${g2.id}/court`, { action: 'not_opened' })).status).toBe(404);
-    expect((await cancel(w, g2.id)).status).toBe(200);
-    await books(w, "canceled with Devon’s unconfirmed I paid");
-    expect((await dash(w)).paymentClaims.some((c: any) => c.playerId === w.ids.Devon)).toBe(true);
-    await claim(w, 'Devon', g2.id, false);
-    await books(w, 'devon cleared');
-    expect(potOf(w, 'Devon')).toBe(500);
-  });
 });
 
 // ---------------------------------------------------------------- played with an unconfirmed I paid, N = 5..10
@@ -1176,12 +1138,12 @@ const tick = async (w: World, ms: number) => {
 };
 
 describe('claims on seats that left, then Finalize / Reopen around the answer', () => {
-  for (const way of ['drop', 'remove', 'waitlist'] as Way[])
+  for (const way of ['drop', 'remove'] as Way[])
     for (const a of ['claimY', 'claimN', 'mark', 'unmark', 'didntpay'] as Answer[])
       it(`${way} claim, Finalize (with and without her if still in), ${a}, Reopen, redo`, async () => {
         const { w, g } = await claimBy(way, 300);
         after(w, g);
-        const f = await finalize(w, g.id, way === 'waitlist' ? OTHERS5 : 'everyone');
+        const f = await finalize(w, g.id, 'everyone');
         expect(f.status, f.text).toBe(200);
         await books(w, 'finalized with the claim');
         await answer(w, g, a, 0);

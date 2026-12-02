@@ -79,7 +79,11 @@ describe('Zip 68: the organizer Home in a few trips', () => {
           const { plain, fast } = await w.plainAndFast(path);
           expect(fast.text, `${s} ${path}`).toBe(plain.text);
           // (PB_SPEED_FORCE=1 runs every request the fast way, so the plain one is fast too there: only the answers are compared.)
-          if (!forcedRun) expect(fast.trips).toBeLessThan(plain.trips);
+          // Zip 113: the Card cleanup switch read left the change stamp, so the plain 5 second check can now be as short as the fast one.
+          if (!forcedRun) {
+            if (path === '/api/admin/version') expect(fast.trips, `${s} ${path}`).toBeLessThanOrEqual(plain.trips);
+            else expect(fast.trips, `${s} ${path}`).toBeLessThan(plain.trips);
+          }
         }
       }
     });

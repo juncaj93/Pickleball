@@ -84,9 +84,9 @@ describe('the court switch', () => {
     oldWaitlist(ctx, s.id);
     expect(await join(ctx, 'Alex', s.id)).toEqual({ result: 'confirmed' });
     expect(await join(ctx, 'Blair', s.id)).toEqual({ result: 'confirmed' });
-    expect(await admin(ctx, s.id)).toMatchObject({ confirmedCount: 2, waitlistCount: 0 });
+    expect(await admin(ctx, s.id)).toMatchObject({ confirmedCount: 2 });
     await setCourt(ctx, s.id, 'not_booked');
-    expect(await admin(ctx, s.id)).toMatchObject({ confirmedCount: 2, waitlistCount: 0 });
+    expect(await admin(ctx, s.id)).toMatchObject({ confirmedCount: 2 });
   });
 
   it('never touches money: payments and credit are identical before and after any switch', async () => {
@@ -154,13 +154,13 @@ describe('an old Waitlist row reads as Not booked, for everyone', () => {
     const shape = async () => {
       const g = (await alex.call('GET', '/api/group')).data;
       const p = courtDisplay(g).sessions.find((v: any) => v.id === s.id)!;
-      return { noCourt: isNoCourt(g.sessions.find((v: any) => v.id === s.id)), joinAs: p.joinAs, countText: p.countText, courtState: p.courtState, waitlist: p.waitlist.length, text: courtStatus({ ...p, bookingOpen: true }).playerText };
+      return { noCourt: isNoCourt(g.sessions.find((v: any) => v.id === s.id)), countText: p.countText, courtState: p.courtState, text: courtStatus({ ...p, bookingOpen: true }).playerText };
     };
     const notBooked = await shape();
     oldWaitlist(ctx, s.id);
     const waitlisted = await shape();
     expect(waitlisted).toEqual(notBooked);
-    expect(waitlisted).toMatchObject({ noCourt: true, joinAs: 'in', courtState: null, text: 'Court not booked' });
+    expect(waitlisted).toMatchObject({ noCourt: true, courtState: null, text: 'Court not booked' });
     // Old row (third value only): the same.
     await setCourt(ctx, s.id, 'not_booked');
     ctx.app.db.raw.prepare("UPDATE sessions SET booking_status = 'unavailable' WHERE id = ?").run(s.id);
@@ -170,7 +170,7 @@ describe('an old Waitlist row reads as Not booked, for everyone', () => {
     await join(ctx, 'Blair', s.id);
     const g = courtDisplay((await alex.call('GET', '/api/group')).data);
     const p = g.sessions.find((v: any) => v.id === s.id)!;
-    expect(p.waitlist).toEqual([]);
+    expect(p.waitlist ?? []).toEqual([]); // Zip 113: [] only for a page open across the deploy
     expect(p.confirmed.map((c: any) => c.name)).toEqual(['Blair']);
     expect(JSON.stringify(p)).not.toMatch(/standby/i);
   });

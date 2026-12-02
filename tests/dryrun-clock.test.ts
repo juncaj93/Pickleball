@@ -251,11 +251,10 @@ describe('day words computed from the API on each day', () => {
   });
 
   it('"Want in?" titles on Sat Oct 31 and Sun Nov 1 night', () => {
-    expect(wantInTitle(tue3, TZ, T.satNoon, false)).toBe('Want in Tuesday?');
-    expect(wantInTitle(tue10, TZ, T.satNoon, false)).toBe('Want in next Tuesday?');
-    expect(wantInTitle(tue3, TZ, T.sun9pm, false)).toBe('Want in Tuesday?'); // 2 days, though 1 day in UTC
-    expect(wantInTitle(tue3, TZ, T.sun9pm, true)).toBe("Want in on Tuesday’s waitlist?");
-    expect(wantInTitle(tue3, TZ, T.mon11pm, false)).toBe('Want in tomorrow?');
+    expect(wantInTitle(tue3, TZ, T.satNoon)).toBe('Want in Tuesday?');
+    expect(wantInTitle(tue10, TZ, T.satNoon)).toBe('Want in next Tuesday?');
+    expect(wantInTitle(tue3, TZ, T.sun9pm)).toBe('Want in Tuesday?'); // 2 days, though 1 day in UTC
+    expect(wantInTitle(tue3, TZ, T.mon11pm)).toBe('Want in tomorrow?');
   });
 });
 

@@ -31,7 +31,7 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
   const tz = ctx.d.group.timezone;
   const toast = useToast();
   const ops = useRosterOps(ctx, s);
-  const { busy, run, removing, setRemoving, held, removeHeld, live, act, others, cleanup, full } = ops;
+  const { busy, run, removing, setRemoving, held, removeHeld, live, act, others, full } = ops;
   const [remind, setRemind] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   // Zip 42 "Guest spot": "Add a guest" (the host's row menu, while the switch is on) and the organizer's "Remove guest".
@@ -66,8 +66,8 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
     });
   const chosen = chips.filter((p) => picked.has(p.id));
 
-  const fullWords = cleanup ? DB_LIMIT_MESSAGE : `The game is full (${ctx.d.group.settings.maxPlayers} in).`;
-  const spotsLeft = Math.max(0, (cleanup ? MAX_PLAYERS_LIMIT : ctx.d.group.settings.maxPlayers) - s.confirmedCount);
+  const fullWords = DB_LIMIT_MESSAGE;
+  const spotsLeft = Math.max(0, MAX_PLAYERS_LIMIT - s.confirmedCount);
   async function add() {
     if (chosen.length === 0) return;
     // A full game says so, with the server's own words (the old Give spot was a grayed button with no word).
@@ -236,7 +236,7 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
                       {r.lateFee ? <span className="ps-fee"> · {lateFeeLine(r)?.split(' · ')[0]}</span> : null}
                     </span>
                   ) : (
-                    <span className="ps-sub">{r.status === 'waitlisted' ? `#${r.waitlistPosition} on waitlist` : payMoneyLine(r, s, tz) || 'Confirmed'}</span>
+                    <span className="ps-sub">{payMoneyLine(r, s, tz) || 'Confirmed'}</span>
                   )}
                 </div>
                 <div className="ps-acts">
@@ -287,11 +287,7 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
                       {ctx.d.venmoRequest === true && <RowRequest ctx={ctx} s={s} r={pm ? { ...r, owesCents: pm.hostOwesCents ?? pm.shareCents!, extCents: r.extCents } : r} />}
                     </>
                   )}
-                  {canEdit && r.status === 'waitlisted' && (
-                    <button type="button" className="ps-btn ps-amber" disabled={busy} data-ps-givespot={r.name} aria-label={`Give ${r.name} a spot`} onClick={() => (full ? toast(fullWords, 'error') : void act(r.playerId, 'confirm', `${r.name} got a spot`))}>
-                      Give spot
-                    </button>
-                  )}
+
                   {!isHeld && !late && !paid && !owes && chip && (
                     <span className={`ps-chip ps-${chip.tone}`}>{chip.label}</span>
                   )}
@@ -300,7 +296,7 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
                   <RowMenu
                     name={r.name}
                     onRemove={() => setRemoving(r)}
-                    onWaitlist={r.status === 'confirmed' && !cleanup ? () => void act(r.playerId, 'waitlist', `${r.name} moved to waitlist`) : undefined}
+
                     onAddGuest={guestOn && !r.guest ? () => setGuestFor(r) : undefined}
                     onUnpay={pm && pm.hostPaid ? () => void markShare(r, 'host', false) : undefined}
                     onClearGuest={r.guest?.status === 'late' && r.status === 'confirmed' ? { guest: r.guest.name, run: () => setUnGuest(r) } : undefined}
@@ -324,7 +320,7 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
                   <strong className="ps-name">{gst.name}</strong>
                   <span className="ps-sub" data-ps-guest-line>
                     <span className="ps-guest-of">Guest of {r.name}</span>
-                    {gst.status === 'waitlisted' && gst.waitlistPosition ? ` · #${gst.waitlistPosition} on waitlist` : ''}
+
                     {gst.played === false ? ' · did not play' : ''}
                     {latePair ? ' · late drop' : ''}
                     {pm && !gPaid ? (
@@ -518,11 +514,10 @@ function paidLine(r: AdminRosterEntry, tz: string): ReactNode {
   );
 }
 
-/** The small three-dot menu at the end of a row. It holds Remove (and To waitlist, the old sheet's other button, when the game has a waitlist). Opens under the dots, or above them when there is no room below. */
+/** The small three-dot menu at the end of a row. It holds Remove. Opens under the dots, or above them when there is no room below. */
 function RowMenu({
   name,
   onRemove,
-  onWaitlist,
   onAddGuest,
   onUnpay,
   onClearGuest,
@@ -530,7 +525,6 @@ function RowMenu({
 }: {
   name: string;
   onRemove: () => void;
-  onWaitlist?: () => void;
   onAddGuest?: () => void;
   /** Zip 42 round 2: "Didn't pay?" for one person of a pair (their $14 comes off the host's tab). */
   onUnpay?: () => void;
@@ -631,21 +625,7 @@ function RowMenu({
               Add a guest
             </button>
           )}
-          {onWaitlist && (
-            <button
-              type="button"
-              role="menuitem"
-              className="ps-pop-item ps-pop-plain"
-              data-ps-waitlist={name}
-              aria-label={`Move ${name} to the waitlist`}
-              onClick={() => {
-                setOpen(false);
-                onWaitlist();
-              }}
-            >
-              To waitlist
-            </button>
-          )}
+
           <button
             type="button"
             role="menuitem"

@@ -1,5 +1,5 @@
-import { capOf, type GroupSettings } from './settings';
-import { MIN_PLAYERS, openSpots as spotsOpen, playersNeeded } from './spots';
+import type { GroupSettings } from './settings';
+import { MAX_PLAYERS_LIMIT, MIN_PLAYERS, openSpots as spotsOpen, playersNeeded } from './spots';
 import { BOOKING_PROMPT_HOUR, bookingOpensMs, DEFAULT_TIMEZONE } from './time';
 
 export type SessionRecordStatus = 'planned' | 'booked' | 'canceled' | 'completed';
@@ -16,7 +16,6 @@ export interface StatusInput {
   /** 'opened', 'not_opened', or null (Zip 86: an old 'waitlist' value reads as none, see shared/court.ts shownCourt). */
   courtState?: 'opened' | 'not_opened' | null;
   confirmedCount: number;
-  waitlistCount: number;
   unconfirmedAttendanceCount: number; // confirmed players who haven't checked in yet
 }
 
@@ -70,12 +69,10 @@ export interface SessionFlags {
   bookingPromptDue: boolean;
   courtUnavailable: boolean;
   underfilled: boolean; // fewer than 4
-  /** Spots left before the game is full (the max in Settings). */
+  /** Spots left before the database's 12. */
   openSpots: number;
   /** How many more are needed to reach 4. */
   playersNeeded: number;
-  /** At the max: anyone else waits. */
-  full: boolean;
   /** The day-before check-in has started (default 24 hours before play). */
   inCheckIn: boolean;
   deadlinePassed: boolean;
@@ -111,8 +108,8 @@ export function computeSessionState(s: StatusInput, nowMs: number, settings: Gro
   const started = nowMs >= start;
   const live = !canceled && !started;
   const bookingWindowOpen = nowMs >= bookingOpensMs(s.startsAt, settings.bookingLeadDays, tz);
-  // "Card cleanup" (Zip 10): no Max players cap (capOf), and a game is never "full".
-  const openSpots = spotsOpen(s.confirmedCount, capOf(settings));
+  // No Max players cap (Zip 113): spots count to the database's 12, and a game is never "full".
+  const openSpots = spotsOpen(s.confirmedCount, MAX_PLAYERS_LIMIT);
   const underfilled = live && s.confirmedCount < MIN_PLAYERS;
   const deadline = s.cancellationDeadlineAt ? Date.parse(s.cancellationDeadlineAt) : null;
   const inCheckIn = live && nowMs >= start - settings.checkInHours * HOUR;
@@ -132,7 +129,7 @@ export function computeSessionState(s: StatusInput, nowMs: number, settings: Gro
     underfilled,
     openSpots: live ? openSpots : 0,
     playersNeeded: live ? playersNeeded(s.confirmedCount) : 0,
-    full: live && settings.noCap !== true && s.confirmedCount >= settings.maxPlayers,
+
     inCheckIn,
     deadlinePassed,
     shortOnPlayers,

@@ -6,7 +6,7 @@ export interface GroupSettings {
   checkInHours: number; // day-before check-in: texts and "short on players" start this long before play
   defaultDeadlineHours: number; // each session's cancellation deadline starts this many hours before play
   pricePerPlayerCents: number; // the flat price everyone pays up front ("$14 each"); the final price after the game comes from it
-  maxPlayers: number; // the most who can be in one game (4 to 12); beyond that people wait
+  maxPlayers: number; // saved, no longer used for seats (Zip 113: no cap, no waitlist; the database's 12 is the only limit)
   lastCallHours: number; // the last-call card starts this many hours before play
   typicalCourtCostCents: number; // organizer only: court cost used when a session has none entered
   monthlyMembershipCents: number; // organizer only: the club membership the surplus goes toward
@@ -16,16 +16,6 @@ export interface GroupSettings {
   shortGames?: true;
   /** Request-only (never saved): the Booking hours row is ON for everyone, so the 2.5 and 3 hour length rows price those games (shared/gameLength.ts, server/bookingHours.ts). */
   longGames?: true;
-  /** NOT saved: set by the server only while "Card cleanup" (CARD_CLEANUP, Zip 10) is on for this request: no Max players cap, no waitlist. Missing = off. */
-  noCap?: true;
-}
-
-/**
- * The most who can be in one game for this request: the organizer's "Max players" setting, or with "Card cleanup" on (Zip 10, no cap)
- * the database's own limit (12, the trigger from migration 0013). `maxPlayers` itself always stays the saved setting.
- */
-export function capOf(settings: Pick<GroupSettings, 'maxPlayers' | 'noCap'>): number {
-  return settings.noCap === true ? MAX_PLAYERS_LIMIT : settings.maxPlayers;
 }
 
 export const DEFAULT_SETTINGS: GroupSettings = {
@@ -42,8 +32,8 @@ export const DEFAULT_SETTINGS: GroupSettings = {
   defaultEndMinutes: 22 * 60,
 };
 
-/** The saved settings (every key but the request-only `shortGames` and `noCap`). */
-export type SettingKey = Exclude<keyof GroupSettings, 'shortGames' | 'longGames' | 'noCap'>;
+/** The saved settings (every key but the request-only `shortGames` and `longGames`). */
+export type SettingKey = Exclude<keyof GroupSettings, 'shortGames' | 'longGames'>;
 
 const LIMITS: Record<SettingKey, [number, number]> = {
   horizonWeeks: [1, 12],

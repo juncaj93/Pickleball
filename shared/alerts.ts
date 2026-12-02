@@ -45,8 +45,6 @@ export interface AlertInput {
   textsR2?: boolean;
   /** TEXTS_R2 only: what the person who dropped now owes (late fees on and the drop created the debt), in cents. */
   dropperOwesCents?: number | null;
-  /** "Card cleanup" (Zip 10) is on: there is no waitlist, so the "moved up from the waitlist" line never shows. */
-  noWaitlist?: boolean;
 }
 
 /** "Thu Nov 5, 8:00 PM" */
@@ -70,10 +68,6 @@ export function alertLead(ms: number): string {
   return `${Math.floor(hrs / 24)} days`;
 }
 
-function names(list: AlertPerson[]): string {
-  const n = list.map((p) => p.name);
-  return n.length <= 1 ? (n[0] ?? '') : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`;
-}
 
 /**
  * The one message for this tap, or null when nothing is worth a ping.
@@ -95,12 +89,12 @@ export function alertMessage(a: AlertInput): string | null {
   if (!dropSoon && !short) return null;
 
   const when = a.textsR2 === true ? alertGame(a.startsAt, a.timezone, a.nowMs, formatTime(a.startsAt, a.timezone)) : alertWhen(a.startsAt, a.timezone);
-  const newlyIn = a.after.filter((p) => !was.has(p.playerId));
+
   const lines: string[] = [];
   if (dropped) {
     const late = a.nowMs >= a.deadlineMs ? 'Late drop: ' : '';
     lines.push(`${late}${a.actor.name} dropped out of ${when} (${alertLead(left)} before).`);
-    if (newlyIn.length && a.noWaitlist !== true) lines.push(`${names(newlyIn)} moved up from the waitlist.`);
+
     lines.push(n < MIN_PLAYERS ? `${n} in now, under ${MIN_PLAYERS}.` : `${n} in now.`);
     if (a.textsR2 === true && a.dropperOwesCents && a.dropperOwesCents > 0) lines.push(`${a.actor.name} owes ${formatPrice(a.dropperOwesCents)}.`);
   }

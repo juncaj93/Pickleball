@@ -1,5 +1,5 @@
 import { actingWhoChanged, InstantContext, markPressed, useInstant, useInstantRoot, useInstantTracker } from '../InstantTaps';
-import { declinePatch, iPaidPatch, leaveWaitlistPatch } from '../playerPatches';
+import { declinePatch, iPaidPatch } from '../playerPatches';
 import { createContext, Fragment, lazy, type ReactNode, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { SITE_NAME } from '../../shared/settings';
 import { setSiteName } from '../siteName';
@@ -10,7 +10,7 @@ import { creditBackNote } from '../../shared/pricing';
 import { zonedTimeToUtc } from '../../shared/time';
 import { dayParts, planRange } from '../../shared/tournament';
 import { type TourRowAction, TourWeekRow } from '../TourWeekRow';
-import { formatTime, DEFAULT_TIMEZONE, isTodayWord, sameDayTag, sameDayWord, playerDay, shortDayWord, suggestDay, wantInSubline, wantInTitle, formatMonthDay, formatShortDate, cardTime, cardTimeText, formatTimeRange, formatWeekday, localParts, ordinal, weekTier, laterWeekLine, type WeekTier } from '../../shared/time';
+import { formatTime, DEFAULT_TIMEZONE, isTodayWord, sameDayTag, sameDayWord, playerDay, shortDayWord, suggestDay, wantInSubline, wantInTitle, formatMonthDay, formatShortDate, cardTime, cardTimeText, formatTimeRange, formatWeekday, localParts, weekTier, laterWeekLine, type WeekTier } from '../../shared/time';
 import { creditHintText, creditUsedMessage, droppedText, dropMoneyLine, joinedCreditText } from '../../shared/credit';
 import { adjustedPlayerLine, latestAdjustment, signedPrice } from '../../shared/adjustCredit';
 import { feeClearedNotice, lateDropDialogText, lateDropToast, lateFeeLabel } from '../../shared/lateFees';
@@ -21,13 +21,12 @@ import '../guest-spot.css';
 import { MIN_PLAYERS } from '../../shared/spots';
 import { CashOutPrompt } from './CashOutPrompt';
 import { CreditChip, CreditSheet } from './CreditSheet';
-import { api, ApiError, isDemo, demoOn, setGroupKey, setViewAs, storageGet, storageSet, useLoad, usePretend, setPretend, useRefreshOnReturn, copyText, openVenmo, holdRefreshLink, venmoHandsOffToApp, useDemoVersion, demoSessionNumber, viewingAs } from '../lib';
+import { api, ApiError, isDemo, demoOn, setGroupKey, setViewAs, storageGet, storageSet, useLoad, usePretend, setPretend, useRefreshOnReturn, copyText, openVenmo, holdRefreshLink, venmoHandsOffToApp, useDemoVersion, viewingAs } from '../lib';
 import { holdLive } from '../busy';
 import { cashOutSeen, celebratedIds, planCashOut, planCelebration, rememberCashOuts, rememberCelebrated } from '../celebrate';
 import { flushHold, holdPending, noteStillApplies, pendingDropAction, type PendingDropNote, settleHolds, startHold, undoHold, UNDO_MS } from '../hold';
 import { useLiveUpdates } from '../live';
 import { addNote, forgetGame, readNotes, removeNote, sameNote } from '../dropNotes';
-import { goodNewsKey, seeGoodNews } from '../goodNews';
 import { courtDisplay, isNoCourt } from '../courtDisplay';
 import { applyOverlay, canJoinInstantly, type Overlay } from '../optimistic';
 import { ModeButton, TopBar } from '../Shell';
@@ -79,8 +78,8 @@ const SHOW_FIRST = 6;
 
 const FILTER_KEY = 'pb_games_filter';
 type GameFilter = 'all' | 'mine';
-/** In the game or waiting for a spot. */
-const isMineGame = (s: PlayerSessionView) => !!s.mine && (s.mine.status === 'confirmed' || s.mine.status === 'waitlisted');
+/** In the game. */
+const isMineGame = (s: PlayerSessionView) => !!s.mine && s.mine.status === 'confirmed';
 const NOTICE_GAP_MS = 2400;
 /**
  * Finish the left-over drop notes that are due. Per note: younger than the hold, another tab may still be holding it
@@ -252,8 +251,7 @@ function WeekLine() {
 }
 
 type JoinResponse = {
-  result: 'confirmed' | 'already_confirmed' | 'waitlisted';
-  position?: number;
+  result: 'confirmed' | 'already_confirmed';
   /** Credit used on the seat at once (only when some was). */
   creditCents?: number;
   paidWithCredit?: boolean;
@@ -261,9 +259,6 @@ type JoinResponse = {
   cashOutOffer?: { cents: number; requestCents: number } | null;
 };
 
-const GOOD_NEWS = {
-  spot_opened: 'A spot opened. You’re in.',
-};
 
 /**
  * What the banner says after I'm in. With no court booked everyone who taps I'm in is simply in.
@@ -271,8 +266,6 @@ const GOOD_NEWS = {
  * booked court, "You're in. $3 credit used, $11 due." (`priceCents` is the flat price.)
  */
 export function joinedText(d: JoinResponse, noCourt = false, priceCents = 0, showDue = !noCourt): string {
-  // A really full game has a real waitlist, court or no court: say so.
-  if (d.result === 'waitlisted') return `You’re ${ordinal(d.position ?? 1)} on the waitlist`;
   // `showDue`: the card shows "$ due" for this game (a booked court, or "Ask for payment on every game" is on).
   return joinedCreditText("You’re in", d.result === 'confirmed' ? (d.creditCents ?? 0) : 0, priceCents, showDue);
 }
@@ -2436,13 +2429,9 @@ function SuggestionCard({
   // Zip 17, Unpaid nudge (null when off): the same block as the game cards' I'm in.
   const nudge = useNudge();
   const nudgeBlocked = !!nudge?.state.blocked;
-  // A game really full beyond the max has a real waitlist, court or no court (as its card says), so the prompt
-  // warns first. With room, a game with no court booked reads like a normal one.
-  // "Card cleanup" (Zip 10): no waitlist and no cap, so the popup never says waitlist ("12 are in. You'd make it 13.").
-  const cleanup = g.cardCleanup === true;
-  const waitlistForm = !cleanup && s.confirmedCount >= g.group.maxPlayers;
-  // At the database's 12 the popup only says how many are in (an I'm in there gets the plain refusal).
-  const subline = cleanup && s.confirmedCount >= g.group.maxPlayers ? `${s.confirmedCount} are in.` : wantInSubline(s.confirmedCount, cleanup ? Number.POSITIVE_INFINITY : g.group.maxPlayers);
+  // No waitlist and no cap (Zip 113): the popup never says waitlist. At the database's 12 it only says how many are in (an I'm in there
+  // gets the plain refusal).
+  const subline = wantInSubline(s.confirmedCount, g.group.maxPlayers);
 
   async function answer(yes: boolean) {
     if (instant && !yes) {
@@ -2493,8 +2482,8 @@ function SuggestionCard({
     const when = `${shortDayWord(s.startsAt, tz, Date.parse(g.now))} ${formatTime(s.startsAt, tz).replace(':00', '')}`;
     const title = short ? `${when} needs ${MIN_PLAYERS - n} more` : `${when} has ${n} in`;
     if (hidden) return null;
-    const atLimit = cleanup && n >= g.group.maxPlayers;
-    const sub = short ? <AcBalls inCount={n} /> : waitlistForm ? "You’d be on the waitlist" : atLimit ? undefined : `You’d make it ${n + 1}`;
+    const atLimit = n >= g.group.maxPlayers;
+    const sub = short ? <AcBalls inCount={n} /> : atLimit ? undefined : `You’d make it ${n + 1}`;
     return (
       <AlertCard
         as="section"
@@ -2515,7 +2504,7 @@ function SuggestionCard({
             disabled={busy}
             onClick={() => answer(true)}
           >
-            {waitlistForm ? 'Join waitlist' : "I’m in"}
+            I’m in
           </button>
         }
         onX={() => {
@@ -2529,7 +2518,7 @@ function SuggestionCard({
   }
   return (
     <section className="card stack suggest" aria-labelledby="suggest-title">
-      <h2 id="suggest-title">{wantInTitle(s.startsAt, tz, Date.parse(g.now), waitlistForm)}</h2>
+      <h2 id="suggest-title">{wantInTitle(s.startsAt, tz, Date.parse(g.now))}</h2>
       {/* Line 1: date and time. Line 2: spots left, or where they would be. */}
       <div className="suggest-when">
         <span className="muted small">
@@ -2651,10 +2640,6 @@ function PlayerTile({ iso, tz, mine, tonight, ts = '', day }: { iso: string; tz:
 /** A comment of this many characters or fewer is a pill; a longer one is a soft box. */
 const NOTE_PILL_MAX = 18;
 const noteLook = (text: string) => (text.trim().length <= NOTE_PILL_MAX ? 'note-pill' : 'note-box');
-
-function countLine(s: PlayerSessionView): string {
-  return s.countText;
-}
 
 /**
  * What this player owes on a card, in the compact look. At most two lines
@@ -2973,7 +2958,6 @@ export function ScheduleRow({
   const [fromNotice, setFromNotice] = useState(false);
   const mine = s.mine;
   const inSession = mine?.status === 'confirmed';
-  const waiting = mine?.status === 'waitlisted';
   const open = !s.canceled && !s.started;
   const nowMs = Date.parse(g.now);
   const motion = useMotion();
@@ -2984,12 +2968,12 @@ export function ScheduleRow({
   async function run(path: string, label: (data: any) => string, patch?: (v: GroupView) => GroupView, body: Record<string, unknown> = {}) {
     if (working.current) return;
     if (instantTaps) {
-      // Instant taps (INSTANT_TAPS): leaving the waitlist is certain (drawn at once); a drop sent now is the server's call (late
-      // fees, credit), so the tapped button shows it is working. A failed save puts the screen back with a plain toast.
+      // Instant taps (INSTANT_TAPS): a drop sent now is the server's call (late fees, credit), so the tapped button shows it is
+      // working. A failed save puts the screen back with a plain toast.
       working.current = true;
       setAskOut(false);
       const release = holdLive();
-      const what = path === 'withdraw' ? (waiting ? 'Leave the list' : 'Drop out') : undefined;
+      const what = path === 'withdraw' ? 'Drop out' : undefined;
       // Zip 51 (F-16): a drop whose money changed is not an error: the dialog comes back with the real words (no toast for it).
       const res = await instantTaps.run({ key: `seat:${s.id}`, patch: patch ?? null, save: () => api<any>('POST', `/api/sessions/${s.id}/${path}`, body), saved: label, what, quietFail: path === 'withdraw' });
       working.current = false;
@@ -3024,11 +3008,11 @@ export function ScheduleRow({
 
   // Zip 51 (F-16): a dialog asked again for a seat that is gone by then (someone else's tap took it out) closes for good.
   useEffect(() => {
-    if (askOut && !inSession && !waiting) {
+    if (askOut && !inSession) {
       setAskOut(false);
       setDropChanged(false);
     }
-  }, [askOut, inSession, waiting]);
+  }, [askOut, inSession]);
 
   /**
    * Zip 51 (F-16): Drop out tapped in the dialog. The screen holds its live updates while a sheet is open, so the dialog can be old: one quick
@@ -3195,9 +3179,6 @@ export function ScheduleRow({
       setAskOut(true);
     });
   }, [asking, s.id]);
-  // Shown only the first time this player sees this promotion on this phone (src/goodNews.ts).
-  const promoted = !held && inSession && !!mine.promotion && !!g.me && seeGoodNews(goodNewsKey(g.me.id, s.id, mine.signupAt), demoOn() ? demoSessionNumber() : null);
-  const goodNews = promoted ? GOOD_NEWS[mine.promotion!] : null;
 
   // Zip 42 "Guest spot": guestLine gives the same names when there is no guest.
   const line = guestLine(s.confirmed);
@@ -3222,10 +3203,9 @@ export function ScheduleRow({
   const simple = g.playerCardsSimple === true;
   // Zip 9, CARD_TIME_BUTTONS: the start and the length under the tile, and one joined Calendar | Directions button instead of the icon.
   const cardButtons = g.cardTimeButtons === true;
-  // Zip 10, CARD_CLEANUP: no count text (only the circles, one row), the people icon before the names, the content centered to the
-  // date tile, a filled I'm in, no waitlist words; a LATER game is a smaller tinted card with the same slots.
-  const cleanup = g.cardCleanup === true;
-  useTileCenter(rowRef, cleanup);
+  // Zip 10's card look (the only look since Zip 113): no count text (only the circles, one row), the people icon before the names, the
+  // content centered to the date tile, a filled I'm in; a LATER game is a smaller tinted card with the same slots.
+  useTileCenter(rowRef, true);
   // Zip 12, the saved copy: the words start where they started on the live card (the live card's buttons can make the words sit higher
   // than a card without them, which Card cleanup centers). Top-aligned, then moved down by what is missing.
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -3279,23 +3259,19 @@ export function ScheduleRow({
   );
   const payShows = !held && isIn && !!mine && (mine.paymentStatus === 'paid' || mine.oweCents > 0 || mine.creditCents > 0 || mine.useCreditCents > 0 || onTop);
 
-  // The gray "If 6 play, you get $5 back as credit." for someone who would be 5th or later (not joined, room left, not on a waitlist).
-  const notIn = !held && open && !(inSession || waiting);
-  // The flat LATER row (switch off) puts the note in the middle column; every card (and every Card cleanup card) puts it under the button.
-  const flatLater = tier === 'later' && !cleanup;
-  const note = notIn && s.joinAs === 'in' && !s.full ? s.shortGame
+  // The gray "If 6 play, you get $5 back as credit." for someone who would be 5th or later (not joined, room left). It sits under the button.
+  const notIn = !held && open && !inSession;
+  const note = notIn && !s.atLimit ? s.shortGame
         ? gameCreditBackNote(viewPrice(s, { pricePerPlayerCents: g.group.priceCents, typicalCourtCostCents: 0 }), s.confirmed.length, g.group.maxPlayers, formatPrice)
         : creditBackNote(g.group.priceCents, s.confirmed.length, g.group.maxPlayers, formatPrice)
       : null;
 
-  // The status line: "You're in · Court booked", the court word with a dot, the waitlist spot, or Canceled (with the organizer's reason).
+  // The status line: "You're in · Court booked", the court word with a dot, or Canceled (with the organizer's reason).
   const courtWord = <span>{court.playerText}</span>;
   let status: ReactNode;
   // A canceled game's reason is shown like a comment: a pill when the reason is short, a soft box when it is long (same words as before).
   const reasonShown = s.canceled && s.courtState !== 'not_opened' && !!s.cancelReason;
   if (s.canceled) status = <span className={`st-canceled${reasonShown ? ` ${noteLook(s.cancelReason!)}` : ''}`}>{s.courtState === 'not_opened' ? court.playerText : s.cancelReason ? `Canceled - ${s.cancelReason}` : 'Canceled'}</span>;
-  else if (waiting)
-    status = simple ? <span className="st-wait on-waitlist">On the waitlist</span> : <span className="st-wait">{ordinal(mine.waitlistPosition ?? 1)} on the waitlist</span>;
   else if (isIn && simple)
     // PLAYER_CARDS_SIMPLE: "You're in" and the calendar icon, nothing about the court.
     status = (
@@ -3335,7 +3311,7 @@ export function ScheduleRow({
     </button>
   ) : notIn && (
     <button
-      className={`btn sched-btn${flatLater ? ' outline' : ''}${nudgeBlocked ? ' nudge-dim' : ''}`}
+      className={`btn sched-btn${nudgeBlocked ? ' nudge-dim' : ''}`}
       data-join
       data-nudge-blocked={nudgeBlocked ? '' : undefined}
       aria-haspopup={nudgeBlocked ? 'dialog' : undefined}
@@ -3343,12 +3319,7 @@ export function ScheduleRow({
       aria-busy={busy}
       onClick={join}
     >
-      {busy ? 'Saving…' : cleanup && s.joinAs === 'in' ? "I’m in" : s.joinAs === 'in' ? "I’m in" : 'Join waitlist'}
-    </button>
-  );
-  const leaveBtn = !held && waiting && open && (
-    <button className="btn sched-btn outline" disabled={busy} aria-busy={busy} onClick={() => setAskOut(true)}>
-      Leave waitlist
+      {busy ? 'Saving…' : "I’m in"}
     </button>
   );
   const noteEl = note && (
@@ -3361,7 +3332,7 @@ export function ScheduleRow({
     <article
       ref={rowRef}
       id={`row-${s.id}`}
-      className={`sched ${cleanup && tier === 'later' ? 'tier-next cl-later' : `tier-${tier}`}${top && skinOn ? ' xs-top' : ''}${cleanup ? ' cl' : ''}${gameDay ? ' gd' : ''}${s.canceled ? ' off' : ''}${highlight ? ' highlight' : ''}${leaving ? ' leaving' : ''}${asking ? ' ts-asking' : ''}${moneyFresh ? ' m-fresh' : ''}${justJoined ? ' m-joined' : ''}${paidFresh ? ' m-paid' : ''}`}
+      className={`sched ${tier === 'later' ? 'tier-next cl-later' : `tier-${tier}`}${top && skinOn ? ' xs-top' : ''} cl${gameDay ? ' gd' : ''}${s.canceled ? ' off' : ''}${highlight ? ' highlight' : ''}${leaving ? ' leaving' : ''}${asking ? ' ts-asking' : ''}${moneyFresh ? ' m-fresh' : ''}${justJoined ? ' m-joined' : ''}${paidFresh ? ' m-paid' : ''}`}
       aria-hidden={leaving ? true : undefined}
       data-tier={tier}
       data-held={held ? 'yes' : undefined}
@@ -3423,25 +3394,13 @@ export function ScheduleRow({
         )}
         {gameDay && <GameDayButtons court={s.court ?? null} organizerName={g.group.organizerName} dayLabel={formatShortDate(s.startsAt, tz)} held={held} />}
         <div className="sched-main">
-          {showCount &&
-            (cleanup ? (
-              // Card cleanup: the circles alone (the same size as before; past 4 they keep coming on the same row), the count is read out.
-              <div className="in-line cl-balls">
-                <SpotDots names={names} me={g.me?.name} celebrate={celebrating && !gameDay} oneRow first={top} />
-              </div>
-            ) : (
-              <div className="in-line">
-                <span className="in-count">
-                  <RollText text={simple ? s.countText : countLine(s)} />
-                </span>
-                <SpotDots names={names} me={g.me?.name} celebrate={celebrating && !gameDay} first={top} />
-              </div>
-            ))}
-          {showCount && <NamesLine names={names} me={g.me?.name} everyone={everyone} icon={cleanup} {...(line.guestAt ? { guestAt: line.guestAt } : {})} />}
-          {!s.canceled && !waiting && !simple && !cleanup && (
-            <NamesLine {...guestLine(s.waitlist)} me={g.me?.name} everyone={everyone} label="Waitlist" />
+          {showCount && (
+            // The circles alone (past 4 they keep coming on the same row), the count is read out.
+            <div className="in-line cl-balls">
+              <SpotDots names={names} me={g.me?.name} celebrate={celebrating && !gameDay} oneRow first={top} />
+            </div>
           )}
-          {waiting && !s.canceled && !simple && !cleanup && <p className="sched-sub">You’re in if someone drops.</p>}
+          {showCount && <NamesLine names={names} me={g.me?.name} everyone={everyone} icon {...(line.guestAt ? { guestAt: line.guestAt } : {})} />}
           {/* Zip 42 round 3: a guest removed late whose spot is still owed. */}
           {isIn && mine?.guestOwed && (
             <p className="sched-sub" data-guest-owed>
@@ -3450,19 +3409,17 @@ export function ScheduleRow({
                 : `${mine.guestOwed.name}’s spot: ${formatPrice(mine.guestOwed.cents)} owed unless someone takes it.`}
             </p>
           )}
-          {/* Only for someone who was in (or waiting on) the game: nobody else paid for it. */}
-          {s.canceled && (inSession || waiting) && mine.lateFee?.kind === 'canceled_late' ? (
+          {/* Only for someone who was in the game: nobody else paid for it. */}
+          {s.canceled && inSession && mine.lateFee?.kind === 'canceled_late' ? (
             <p className="sched-sub" data-late-fee>
               Canceled late. {mine.lateFee.oweCents > 0 ? `You still owe ${formatPrice(mine.lateFee.oweCents)}.` : `Your ${formatPrice(mine.lateFee.priceCents ?? viewFlat(s, g.group.priceCents))} stays on this game.`}
             </p>
           ) : (
-            s.canceled && (inSession || waiting) && mine.paymentStatus !== 'not_applicable' && <p className="sched-sub">If you paid, it’s now your credit.</p>
+            s.canceled && inSession && mine.paymentStatus !== 'not_applicable' && <p className="sched-sub">If you paid, it’s now your credit.</p>
           )}
 
           {s.extra && <span className="sr-only">Extra game</span>}
           {s.note && (s.note.trim().length <= NOTE_PILL_MAX ? <span className="game-note note-pill">{s.note.trim()}</span> : <p className="game-note note-box">{s.note}</p>)}
-          {goodNews && g.previewCalm !== true && (g.alertCards === true ? <AlertCard as="div" tone="green" className="ac-inline" title={goodNews} data={{ 'data-good-news': true }} /> : <Notice tone="ok">{goodNews}</Notice>)}
-          {flatLater && noteEl}
         </div>
 
         {payShows && <RowPay g={g} s={s} onTop={onTop} onChanged={onChanged} drop={dropLink} />}
@@ -3471,15 +3428,15 @@ export function ScheduleRow({
             <span className="inline-links">{dropLink}</span>
           </div>
         )}
-        {(joinBtn || leaveBtn) && <div className="sched-money">{joinBtn}{leaveBtn}</div>}
-        {!flatLater && noteEl}
+        {joinBtn && <div className="sched-money">{joinBtn}</div>}
+        {noteEl}
       </div>
 
       {celebrating && motion && !gameDay && <Burst />}
       <ConfirmDialog
-        open={askOut && (inSession || waiting)}
-        title={waiting ? 'Leave the waitlist?' : `Out for ${suggestDay(s.startsAt, tz, nowMs).word}?`}
-        {...(myGuest && !waiting ? { cancelLabel: 'Stay in' } : {})}
+        open={askOut && inSession}
+        title={`Out for ${suggestDay(s.startsAt, tz, nowMs).word}?`}
+        {...(myGuest ? { cancelLabel: 'Stay in' } : {})}
         body={
           <>
           {/* Zip 51 (F-16): opened again because the money changed after the dialog was first drawn: the words below are the real ones now. */}
@@ -3488,20 +3445,7 @@ export function ScheduleRow({
               This just changed.{' '}
             </strong>
           )}
-          {waiting
-            ? myGuest
-              ? `You lose your place in line. Your guest ${myGuest.name} comes off too.`
-              : 'You lose your place in line.'
-            : myGuest && myGuest.status === 'waitlisted' && mine?.lateDrop
-              ? // Round 3 review: a guest still waiting takes no spot, so the host's own late-drop words apply, and the guest comes off the line.
-                `${lateDropDialogText(
-                  formatTime(mine.lateDrop.cancelByAt, tz),
-                  mine.lateDrop.owes,
-                  formatPrice(mine.lateDrop.feeCents),
-                  mine.dropCreditCents + mine.dropCashCents > 0 ? `your ${formatPrice(mine.dropCreditCents + mine.dropCashCents)} comes back as credit` : null,
-                  mine.lateDrop.paid,
-                )} Your guest ${myGuest.name} comes off the waitlist too.`
-            : myGuest
+          {myGuest
               ? // Zip 42: the guest drops out too. "You still owe $28 if no one takes your 2 spots" only inside the 12 hours (mocks 4 and 5).
                 // Round 3: the wording follows how many spots the game would be short (2, 1 or none).
                 hostDropText(
@@ -3525,16 +3469,13 @@ export function ScheduleRow({
                 `Your spot opens up for someone else.${mine ? dropMoneyLine(mine.dropCreditCents, mine.dropCashCents, mine.dropClaimCents ?? 0, firstNameOf(g.group.organizerName)) : ''}`}
           </>
         }
-        confirmLabel={waiting ? 'Leave waitlist' : fromNotice ? "Can’t make it" : myGuest ? 'Drop out both' : 'Drop out'}
+        confirmLabel={fromNotice ? "Can’t make it" : myGuest ? 'Drop out both' : 'Drop out'}
         danger
         busy={busy}
         onConfirm={() => {
           // From the notice the banner never says "dropped out": "You're out. $14 credit returned." (same money words).
           const lead = fromNotice ? "You’re out." : undefined;
-          if (waiting) {
-            setFromNotice(false);
-            void run('withdraw', () => "You’re off the list", g.me ? leaveWaitlistPatch(s.id, g.me.name) : undefined);
-          } else void confirmDrop(lead);
+          void confirmDrop(lead);
         }}
         onCancel={() => {
           setFromNotice(false);
@@ -3547,17 +3488,13 @@ export function ScheduleRow({
           open={askGuest}
           title={`Remove ${myGuest.name}?`}
           cancelLabel={`Keep ${myGuest.name}`}
-          body={
-            myGuest.status === 'waitlisted'
-              ? `${myGuest.name} comes off the waitlist.`
-              : removeGuestText(
-                  myGuest.name,
-                  myGuest.shareCents,
-                  mine?.paymentStatus === 'paid',
-                  formatPrice,
-                  mine?.lateDrop?.removeOwes ? { cancelBy: formatTime(mine.lateDrop.cancelByAt, tz) } : null,
-                )
-          }
+          body={removeGuestText(
+            myGuest.name,
+            myGuest.shareCents,
+            mine?.paymentStatus === 'paid',
+            formatPrice,
+            mine?.lateDrop?.removeOwes ? { cancelBy: formatTime(mine.lateDrop.cancelByAt, tz) } : null,
+          )}
           confirmLabel={`Remove ${myGuest.name}`}
           danger
           busy={busy}

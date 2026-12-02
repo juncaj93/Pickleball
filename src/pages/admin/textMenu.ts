@@ -14,7 +14,6 @@ import {
   movedMessage,
   needPlayersMessage,
   paymentMessage,
-  promotedMessage,
   remindAllMessage,
   shareMessage,
   siteAddress,
@@ -28,7 +27,6 @@ import {
   movedTextR2,
   needPlayersTextR2,
   paymentTextR2,
-  promotedTextR2,
   remindAllTextR2,
   shareTextR2,
 } from '../../../shared/textsR2';
@@ -37,7 +35,7 @@ import { checkInBody, signedUpOwe } from '../../../shared/checkInPay';
 import { viewFlat } from '../../../shared/gameLength';
 
 export interface TextItem {
-  id: 'share' | 'need' | 'checkin' | 'promoted' | 'canceled' | 'moved' | 'final';
+  id: 'share' | 'need' | 'checkin' | 'canceled' | 'moved' | 'final';
   /** Menu name. */
   label: string;
   body: string;
@@ -92,7 +90,6 @@ export function sessionTexts(d: AdminDashboard, s: AdminSessionView, nowMs: numb
     return items;
   }
   const n = s.confirmedCount;
-  const confirmed = s.roster.filter((r) => r.status === 'confirmed');
 
   if (s.moved && s.plannedStartsAt) {
     const body = r2 ? movedTextR2(s, s.plannedStartsAt, tz, nowMs, link) : movedMessage(s, s.plannedStartsAt, tz, nowMs, link);
@@ -120,10 +117,6 @@ export function sessionTexts(d: AdminDashboard, s: AdminSessionView, nowMs: numb
     });
     if (r2) items.push({ id: 'checkin', label: 'Check-in', body, ...GROUP });
     else items.push({ id: 'checkin', label: 'Check-in', body, ...toNumbers('Everyone signed up', signed, me), who: 'Everyone signed up' });
-  }
-  // A waitlisted player who moved in after a drop (above the max, someone left).
-  for (const r of confirmed.filter((x) => x.promotionReason === 'spot_opened' && x.promotedAt && !x.promotionNotifiedAt && x.playerId !== me)) {
-    items.push({ id: 'promoted', label: `Spot opened: ${r.name}`, body: r2 ? promotedTextR2(s, tz, nowMs, link) : promotedMessage(s, tz, nowMs, link), ...toNumbers(r.name, [r], me) });
   }
   return items;
 }

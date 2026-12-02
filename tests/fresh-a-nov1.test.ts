@@ -2,7 +2,7 @@
 // A test that fails here describes a finding; see the report for the plain-English story.
 import { describe, expect, it } from 'vitest';
 import { noteStillApplies, pendingDropAction } from '../src/hold';
-import { HOUR, playerPhone, setupGroup, TestApp } from './harness';
+import { playerPhone, setupGroup, TestApp } from './harness';
 
 const TZ = 'America/Detroit';
 
@@ -68,23 +68,6 @@ describe('fresh A: a left-over drop note belongs to the name and seat that made 
     expect(noteStillApplies(note, bv)).toBe(true);
     // Casey is untouched.
     expect((await casey.call('GET', '/api/group')).data.sessions.find((x: any) => x.id === tue.id).mine.status).toBe('confirmed');
-  });
-});
-
-describe('fresh A: raising Max players', () => {
-  it('moves the first waiting player in on a future game, never on one that started', async () => {
-    const ctx = await group({ maxPlayers: 4 });
-    const tue = await on(ctx, '2026-10-27');
-    for (const n of ['Alex', 'Blair', 'Casey', 'Devon', 'Emery', 'Frankie']) {
-      const r = await (await playerPhone(ctx, n)).call('POST', `/api/sessions/${tue.id}/join`, {});
-      expect(r.status, r.text).toBe(200);
-    }
-    // Game started: raising the max must not move Emery in.
-    ctx.app.now = Date.parse(tue.startsAt) + HOUR / 2;
-    expect((await ctx.organizer.call('PUT', '/api/admin/group', { settings: { maxPlayers: 6 } })).status).toBe(200);
-    const d = (await ctx.organizer.call('GET', '/api/admin/dashboard')).data;
-    const s = d.sessions.find((x: any) => x.id === tue.id) ?? null;
-    if (s) expect(s.roster.filter((r: any) => r.status === 'confirmed').length).toBe(4);
   });
 });
 

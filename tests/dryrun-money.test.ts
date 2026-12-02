@@ -194,7 +194,7 @@ describe('dry run: 4 to 10 play, the organizer among them, mixed ways of paying'
 });
 
 describe('dry run: edge cases', () => {
-  it('drops before and after the cutoff (cash, credit, unpaid), then a no-show, with the waitlist moving in', async () => {
+  it('drops before and after the cutoff (cash, credit, unpaid), then a no-show (no waitlist since Zip 113)', async () => {
     const d = await dry();
     await d.ctx.organizer.call('PUT', '/api/admin/group', { settings: { maxPlayers: 6 } });
     const [g1, g2] = await games(d);
@@ -205,16 +205,17 @@ describe('dry run: edge cases', () => {
     await venmoAndMark(d, 'Blair', g1.id);
     await d.ctx.organizer.call('POST', `/api/admin/sessions/${g1.id}/decision`, { decision: 'cancel', confirm: true });
 
+    // Zip 113: no waitlist: with Max players at 6, Gale is simply the 7th, owing $14.
     let v = await view(d, g2.id);
-    expect(v.confirmedCount).toBe(6);
-    expect(row(v, 'Gale').status).toBe('waitlisted');
-    expect(await owes(d, 'Gale', g2.id)).toBe(0);
+    expect(v.confirmedCount).toBe(7);
+    expect(row(v, 'Gale').status).toBe('confirmed');
+    expect(await owes(d, 'Gale', g2.id)).toBe(1400);
     for (const x of ['Alex', 'Casey', 'Devon', 'Emery']) await venmoAndMark(d, x, g2.id);
     expect(await useCredit(d, 'Blair', g2.id)).toMatchObject({ ok: true, usedCents: 1400, paid: true });
     expect((await view(d, g2.id)).roster.find((r: any) => r.name === 'Blair')).toMatchObject({ paymentStatus: 'paid', paymentAmountCents: 1400, creditCents: 1400 });
-    await balanced(d, 'all paid but Frankie');
+    await balanced(d, 'all paid but Frankie and Gale');
 
-    // Early drop, cash paid: Alex. Gale moves in owing $14.
+    // Early drop, cash paid: Alex. Nobody moves (Gale is already in, still owing $14).
     expect((await (await d.phone('Alex')).call('POST', `/api/sessions/${g2.id}/withdraw`, {})).data).toMatchObject({ creditBackCents: 1400 });
     v = await view(d, g2.id);
     expect(row(v, 'Gale').status).toBe('confirmed');

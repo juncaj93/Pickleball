@@ -75,7 +75,7 @@ describe('signing up never depends on the court', () => {
     expect(before.bookingStatus).toBe('needs_booking');
     const alex = await playerPhone(ctx, 'Alex');
     const view = (await alex.call('GET', '/api/group')).data.sessions.find((x: any) => x.id === s.id);
-    expect(view).toMatchObject({ bookingStatus: 'needs_booking', joinAs: 'in' });
+    expect(view).toMatchObject({ bookingStatus: 'needs_booking' });
     expect((await alex.call('POST', `/api/sessions/${s.id}/join`, {})).data).toEqual({ result: 'confirmed' });
   });
 });

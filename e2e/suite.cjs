@@ -29,7 +29,7 @@ module.exports = {
   'auto-credit',
   'money-visible',
   'admin-cleanup',
-  'good-news',
+  // good-news retired in Zip 113 (no waitlist, so no "a spot opened" notice); run by hand only for history.
   'audit-player-flows',
   'audit-player-look',
   'admin-audit',
@@ -105,6 +105,7 @@ module.exports = {
   // zip110 retired by zip111 (Zip 111: one place for the badge, no TOMORROW on player tiles); run by hand only for history.
   'zip111',
   'zip112',
+  'zip113',
   'zip114',
   ],
 };

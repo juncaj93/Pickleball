@@ -15,7 +15,7 @@ import { lateFeesForAll } from './lateFees';
 import { hiddenGameIds, hiddenGameIdsRead } from './hideGame';
 import { cardTimeForAll, shortGamesForAll } from './zip9';
 import { longGamesOn } from './bookingHours';
-import { cardCleanupForAll } from './zip10';
+
 import { alertCardsForAll } from './zip11';
 import { seatDotsForAll } from './seatDots';
 import { gameDayCardForAll } from './gameDay';
@@ -160,8 +160,6 @@ export async function changeStampAndTour(
     // Zip 24: the 2.5 and 3 hour price rows turn on with the Booking hours row (for everyone, kill switch allowing it): a segment only while on, so off the stamp is exactly what it was.
     ...((await longGamesOn(ctx, group.id)) ? ['lg'] : []),
     ...((await cardTimeForAll(ctx.db, group.id)) ? ['ct'] : []),
-    // Zip 10: the same rule.
-    ...((await cardCleanupForAll(ctx.db, group.id)) ? ['cl'] : []),
     // Zip 11: the same rule.
     ...((await alertCardsForAll(ctx.db, group.id)) ? ['ac'] : []),
     // Seat dots: the same rule.

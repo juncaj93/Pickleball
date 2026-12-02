@@ -20,7 +20,8 @@ import { audit, defaultDeadline, flatOf, type GroupRow, organizerIdOf, settingsO
 import { auditAutoCredit, autoCreditStatements, USABLE } from './credit';
 import { enforceBookingHours } from './bookingHours';
 import { recordCourtBooked } from './tasks';
-import { capOf, DEFAULT_VENUE_NAME } from '../shared/settings';
+import { DEFAULT_VENUE_NAME } from '../shared/settings';
+import { MAX_PLAYERS_LIMIT } from '../shared/spots';
 import { downgradeOpen, OPEN_GUARD, openById, organizerOn, realTimes, signupRows, storedDays, type TournamentRow } from './tournament';
 import { KEPT, loadTickets, sqlText, ticketBackStatements, type TicketWithName, tournamentCanceled } from './tournamentMoney';
 import { startMsOf } from '../shared/tournamentTickets';
@@ -126,8 +127,8 @@ export async function planOf(ctx: Ctx, group: GroupRow, t: TournamentRow, opts: 
   const open = opts.sameDay === false ? undefined : sameDay.find((g) => g.status !== 'canceled');
   if (open) blockers.push(`${formatShortDate(open.starts_at, tz)} already has a game at ${formatTime(open.starts_at, tz)}. Cancel it first.`);
   if (!open && sameDay.some((g) => g.starts_at === startsAt)) blockers.push(`There’s already a canceled game at ${formatDateTime(startsAt, tz)}.`);
-  // A game holds at most the site's limit (Max players, or the database's 12 with no cap).
-  const cap = capOf(settings);
+  // A game holds at most the site's limit (Zip 113: always the database's 12; Card cleanup is locked on).
+  const cap = MAX_PLAYERS_LIMIT;
   if (list.length > cap) blockers.push(`A regular game holds ${cap}. ${list.length} are signed up.`);
   if (list.length === 0) blockers.push('Nobody is signed up for that date.');
   // The venue hours (Booking hours on): the game must fit that date's hours, like Add game.

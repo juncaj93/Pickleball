@@ -525,6 +525,10 @@
   align-items: center;
   gap: 12px;
   padding: 6px 16px 16px;
+  /* Zip 113 (audit 109): when the name and "Edit name" do not fit side by side (320 px at 125 % and 150 % text read "Net Ni…"), the button
+     drops under the name, which then wraps only between words. */
+  flex-wrap: wrap;
+  row-gap: 10px;
 }
 .tc-gd-yt-row > .tc-gd-tn {
   flex: 1 1 auto;
@@ -1025,6 +1029,8 @@
 }
 
 /* Zip 74 (the 🎾73 audit, 320 px): names wrap only between words; scores and times stay on one line.
+   Zip 113 (the Nov 27 audit): the widths are in rem (300 px and 340 px at the usual text size), so a phone with larger text (125 %, 150 %)
+   gets the narrow-card rules too: at 150 % on a 375 px phone "vs Kitchen Crew" broke inside "Kitchen" beside "Won 11–7".
    - Your games / Your rounds: on a narrow card the result tag ("Won 11–7") and the Play to 9 pill drop under the name when both do not fit
      beside it, so "vs Third Shot Gang" takes at most two lines. On wider cards the tag sits beside the name as before (Zip 72's picture).
    - Currently playing: on a narrow card the two sides stack (side, VS, side, all left), so a long name never breaks mid-word. */
@@ -1034,13 +1040,13 @@
 .tc-gd-game .tc-gd-main > b > .tc-gd-with {
   flex: 0 1 auto;
 }
-@container (max-width: 300px) {
+@container (max-width: 18.75rem) {
   .tc-gd-game .tc-gd-main > b {
     flex-wrap: wrap;
     row-gap: 4px;
   }
 }
-@container (max-width: 340px) {
+@container (max-width: 21.25rem) {
   .tc-gd-liverow .tc-gd-vs {
     grid-template-columns: minmax(0, 1fr);
     justify-items: start;
@@ -1093,7 +1099,7 @@
 
 /* Zip 74 (320 px): a standings row gives its name more room on a narrow card (tighter gaps, a narrower points chip), so a long first name
    ("Christopher") fits on its line and wraps only between words. */
-@container (max-width: 300px) {
+@container (max-width: 18.75rem) {
   .tc-gd-stand {
     gap: 8px;
   }
@@ -1111,7 +1117,7 @@
 .tc-gd-next {
   container-type: inline-size;
 }
-@container (max-width: 300px) {
+@container (max-width: 18.75rem) {
   [data-tc-americano] .tc-gd-next .tc-gd-vs {
     grid-template-columns: minmax(0, 1fr);
     justify-items: start;

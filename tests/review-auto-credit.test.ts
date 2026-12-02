@@ -896,32 +896,7 @@ describe('7. the Telegram line', () => {
 });
 
 describe('8. other rules from the spec', () => {
-  it('the organizer moving in from a waitlist uses no credit', async () => {
-    const ctx = await group({ maxPlayers: 4, book: ['2026-11-03'] });
-    await givePot(ctx, 'Alex', 1400);
-    const g = await on(ctx, '2026-11-03');
-    await joinAll(ctx, g.id, ['Blair', 'Casey', 'Devon', 'Emery']);
-    expect((await ctx.organizer.call('POST', `/api/admin/sessions/${g.id}/me`, { in: true })).data).toMatchObject({ result: 'waitlisted' });
-    await drop(ctx, g.id, 'Emery');
-    expect(seat(await dash(ctx), g.id, 'Alex').status).toBe('confirmed');
-    expect(liveUsed(ctx, g.id, 'Alex')).toBe(0);
-    inv(ctx);
-  });
 
-  it('organizer moves a part-credit player to the waitlist, then a spot opens: credit back, then used once again', async () => {
-    const ctx = await group({ maxPlayers: 4, book: ['2026-11-03'] });
-    await givePot(ctx, 'Casey', 500);
-    const g = await on(ctx, '2026-11-03');
-    await joinAll(ctx, g.id, ['Blair', 'Casey', 'Devon', 'Emery']);
-    await ctx.organizer.call('POST', `/api/admin/sessions/${g.id}/roster`, { playerId: ctx.byName.Casey, action: 'waitlist' });
-    expect(await pot(ctx, 'Casey')).toBe(500);
-    await books(ctx);
-    await join(ctx, g.id, 'Frankie'); // takes the open spot
-    await drop(ctx, g.id, 'Devon'); // Casey moves in
-    expect(seat(await dash(ctx), g.id, 'Casey')).toMatchObject({ status: 'confirmed', creditCents: 500, owesCents: 900 });
-    expect(usedRows(ctx, g.id, 'Casey').map((r) => r.ended_reason)).toEqual(['unmarked', null]);
-    await books(ctx);
-  });
 
   it('a full credit seat moved to the waitlist by the organizer, then removed: the $14 comes back once', async () => {
     const ctx = await group({ book: ['2026-11-03'] });
@@ -936,7 +911,7 @@ describe('8. other rules from the spec', () => {
     await books(ctx);
   });
 
-  it('Use it is refused on a canceled game, on a finalized game, and for a waitlisted player', async () => {
+  it('Use it is refused on a finalized game, and on a game the player is not in', async () => {
     const ctx = await group({ maxPlayers: 4, book: ['2026-11-03', '2026-11-05'] });
     const a = await on(ctx, '2026-11-03');
     const b = await on(ctx, '2026-11-05');
@@ -944,7 +919,6 @@ describe('8. other rules from the spec', () => {
     await askCashOut(ctx, 'Casey', 1000);
     await joinAll(ctx, a.id, ['Blair', 'Casey', 'Devon', 'Emery']);
     await joinAll(ctx, b.id, ['Blair', 'Devon', 'Emery', 'Frankie']);
-    expect(await join(ctx, b.id, 'Casey')).toMatchObject({ result: 'waitlisted' });
     expect((await useIt(ctx, b.id, 'Casey', 1000)).status).toBe(409);
     ctx.app.now = Date.parse(a.endsAt) + HOUR;
     await ctx.organizer.call('POST', `/api/admin/sessions/${a.id}/finalize`, { everyone: true });

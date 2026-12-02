@@ -66,18 +66,15 @@ describe('late drops', () => {
     expect(entry(await dash(ctx), s.id, 'Devon').lateDropAt).toBe(new Date(ctx.app.now).toISOString());
   });
 
-  it('organizer removals and waitlist drops are not late drops; coming back in clears it', async () => {
+  it('organizer removals are not late drops; coming back in clears it', async () => {
     const ctx = await setupGroup();
-    await ctx.organizer.call('PUT', '/api/admin/group', { settings: { maxPlayers: 4 } });
     const s = await on(ctx, '2026-10-27');
-    await join(ctx, s.id, ['Alex', 'Blair', 'Casey', 'Devon', 'Emery']); // Emery waits (the max is 4)
+    await join(ctx, s.id, ['Alex', 'Blair', 'Casey', 'Devon', 'Emery']);
     ctx.app.now = Date.parse(s.startsAt) - 2 * HOUR;
-    // Emery leaves the waitlist first (not a late drop), then the organizer removes Alex.
-    await out(ctx, s.id, 'Emery');
+    // The organizer removes Alex: not a late drop.
     await ctx.organizer.call('POST', `/api/admin/sessions/${s.id}/roster`, { playerId: ctx.byName.Alex, action: 'withdraw' });
     let d = await dash(ctx);
     expect(entry(d, s.id, 'Alex').lateDropAt).toBeNull();
-    expect(entry(d, s.id, 'Emery').lateDropAt).toBeNull();
     await out(ctx, s.id, 'Blair');
     await join(ctx, s.id, ['Blair']);
     d = await dash(ctx);

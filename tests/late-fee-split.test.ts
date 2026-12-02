@@ -289,19 +289,6 @@ describe('cases 8, 10, 11, 13: unchanged', () => {
     expect(health(w)).toEqual({});
   });
 
-  it('10. a waitlisted person never owes anything (and is not counted in N)', async () => {
-    const w = await world({ maxPlayers: 6 });
-    await alexIn(w);
-    await join(w, [...OTHERS, 'Gale']);
-    expect((await row(w, 'Gale')).status).toBe('waitlisted');
-    await markPaid(w, 'Casey');
-    late(w);
-    expect((await cancel(w, false)).status).toBe(200);
-    expect(await owes(w, 'Gale')).toBe(0);
-    expect(await pot(w, 'Gale')).toBe(0);
-    expect((await sess(w)).feeSplit).toEqual({ count: 6, priceCents: 900 });
-    expect(await pot(w, 'Casey')).toBe(500);
-  });
 
   it('11. late drops, then subs take the spots: the oldest debt clears, and the cancel prices the people in', async () => {
     const w = await world();

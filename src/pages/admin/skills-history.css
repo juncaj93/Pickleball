@@ -106,6 +106,14 @@
 /* The Levels card: the sort switch, then the table (it slides sideways on a very narrow phone; names never cut). */
 .tm-sk-sort {
   margin-bottom: 12px;
+  /* Zip 113 (the Nov 27 audit): each choice is as wide as its word, so "Improved" never splits (it did at 320 px from 125 % text, 375 px
+     at 150 %). The three still share the row; the longer word simply takes more of it. */
+  grid-auto-columns: auto;
+  grid-template-columns: repeat(3, minmax(max-content, 1fr));
+}
+.tm-sk-sort button {
+  white-space: nowrap;
+  padding-inline: 8px;
 }
 .tm-sk-empty {
   margin: 4px 0 0;

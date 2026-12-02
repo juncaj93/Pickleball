@@ -168,7 +168,7 @@ describe('Tournament style TBD until tickets close', () => {
     expect(before.styleTbd).toBe(true);
     expect(before.formatTbd).toBeUndefined();
     // The date alert claims only a real vote majority (all four voted Locked doubles).
-    expect(before.formatAlert.sub).toBe('Most players voted Locked doubles.');
+    expect(before.formatAlert.sub).toBe('Most players voted Locked doubles. Style is set at Pay by.');
     await lockIn(ctx, ['Blair', 'Casey', 'Devon', 'Emery']);
     ctx.app.now = PAY_BY_MS;
     const after = await card(ctx, 'Blair');

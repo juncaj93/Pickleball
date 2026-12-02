@@ -157,12 +157,12 @@ async function main() {
   // ---------- Live updates ----------
   await check('another player joining shows up by itself: name and ball, no banner, no reload, no layout jump above', async () => {
     const { ctx, page, seen } = await open('Ryan');
-    const before = await card(page, 3).locator('.in-count').innerText();
+    const before = await card(page, 3).locator('.in-line .dots .ball').count();
     const topY = (await card(page, 0).boundingBox()).y;
     await join('Julian', 3);
     await page.waitForFunction(() => /Julian/.test(document.querySelectorAll('.schedule article')[3].innerText), null, { timeout: 15000 });
-    const after = await card(page, 3).locator('.in-count').innerText();
-    assert(before !== after, `count unchanged: ${before}`);
+    const after = await card(page, 3).locator('.in-line .dots .ball').count();
+    assert(after === before + 1, `balls ${before} to ${after}`);
     assert((await banner(page).count()) === 0, 'a banner appeared');
     assert(Math.abs((await card(page, 0).boundingBox()).y - topY) < 1, 'cards above moved');
     assert(seen.version >= 1 && seen.group >= 2, `requests: ${JSON.stringify(seen)}`);
@@ -223,7 +223,8 @@ async function main() {
     await banner(page).waitFor();
     assert((await bannerText(page)) === 'Game on!', await bannerText(page));
     assert((await banner(page).locator('.ball').count()) === 1, 'no pickleball in the banner');
-    await page.waitForFunction(() => /4 in/.test(document.querySelectorAll('.schedule article')[0].innerText));
+    // Zip 113: no count text; the 4th ball.
+    await page.waitForFunction(() => document.querySelectorAll('.schedule article')[0].querySelectorAll('.in-line .dots .ball').length === 4);
     const cardAfter = squash(await card(page, 0).innerText());
     assert(!/game on/i.test(cardAfter), `card text: ${cardAfter}`);
     assert(cardBefore !== cardAfter, 'card did not change');
@@ -260,7 +261,7 @@ async function main() {
     const { ctx, page } = await open('Mitchel');
     await sleep(2500);
     await withdraw('Nathan', 1);
-    await page.waitForFunction(() => /3 of 4 in/.test(document.querySelectorAll('.schedule article')[1].innerText), null, { timeout: 15000 });
+    await page.waitForFunction(() => document.querySelectorAll('.schedule article')[1].querySelectorAll('.in-line .dots .ball').length === 3, null, { timeout: 15000 });
     await join('Nathan', 1);
     await banner(page).waitFor({ timeout: 15000 });
     assert(/^Game on! 4 in$/.test(await bannerText(page)), await bannerText(page));

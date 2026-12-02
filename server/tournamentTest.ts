@@ -557,6 +557,9 @@ const TEST_CREDIT = 'adjusted:Ticket stage credit';
 export async function tournamentTestStage(ctx: Ctx, body: Record<string, unknown>): Promise<unknown> {
   const group = await requireAdmin(ctx);
   if (!previewSiteFor(ctx)) throw new HttpError(404, 'not_found', 'Not found.');
+  // Zip 113 (🎾113.cleanup): wrappers over older stages that already show what this zip changed (see THIS_ZIP in TournamentTest.tsx).
+  const ZIP113: Record<string, string> = { zip113_teams_set: 'teams_published', zip113_teams_draft: 'teams_drafted', zip113_also_now: 'final_on', zip113_team: 'zip112_before', zip113_skills: 'zip79_skills', zip113_vote: 'vote_majority' };
+  if (typeof body.stage === 'string' && Object.hasOwn(ZIP113, body.stage)) return { ...((await tournamentTestStage(ctx, { ...body, stage: ZIP113[body.stage] })) as Record<string, unknown>), stage: body.stage };
   // Zip 93: the players' "scheduled" notice the day before ("The Cold Open is tomorrow.") and on game day (no notice): Zip 87's Pay by day
   // (the night tomorrow) and game day (the night today) stages, which already put the date there.
   if (body.stage === 'zip93_day_before') return { ...((await tournamentTestStage(ctx, { ...body, stage: 'zip87_payday' })) as Record<string, unknown>), stage: 'zip93_day_before' };

@@ -71,6 +71,37 @@ const STAGES = [
     label: '114: night started, no button',
     line: 'A night that has started (106’s started night). Settings > Schedule > the tournament’s row opens its settings: Plans changed? has Reschedule and Cancel as before, no Downgrade.',
   },
+  // Zip 113 (🎾113.cleanup): the Teams card that folds, and the polish items (each a wrapper over an older stage).
+  {
+    stage: 'zip113_teams_set',
+    label: '113: Teams card folded (start here)',
+    line: 'Teams published, before the night. Home: the Teams card is one line, “TEAMS · 4 teams · published” with Edit at the end. Tap it: the whole card as before (names, pencils, courts, Edit teams), Hide on its head folds it again. Leave and come back: folded again.',
+  },
+  {
+    stage: 'zip113_teams_draft',
+    label: '113: Teams still being set (open)',
+    line: 'Teams drafted, not published. Home: Draft teams is open as always (Swap, Redo the draw, Publish teams); nothing folds while the teams are being set.',
+  },
+  {
+    stage: 'zip113_also_now',
+    label: '113: Also now line at big text',
+    line: 'The Final is on. View as Vic, phone text at its largest: “ALSO NOW · COURT 2 · 3RD PLACE” wraps at a dot instead of being cut off at 320 px.',
+  },
+  {
+    stage: 'zip113_team',
+    label: '113: Your team and Your rounds at big text',
+    line: 'Teams published. View as Vic at 320 px with larger text: Your team reads “Net Ninjas” whole (Edit name drops under it), Your rounds’ “vs Kitchen Crew” never splits inside a word.',
+  },
+  {
+    stage: 'zip113_skills',
+    label: '113: Skills sort',
+    line: 'History > Skills: the Level / Improved / Name switch keeps “Improved” whole at 320 px and at larger text. Dates read “AUG”, or “AUG 3” and “AUG 17” for two in one month (Zip 93, unchanged).',
+  },
+  {
+    stage: 'zip113_vote',
+    label: '113: vote result before Pay by',
+    line: 'Date set, style not final yet. View as Vic: the top card says “Most players voted … Style is set at Pay by.” above the ticket card’s “Tournament style TBD”, so the two no longer read as a contradiction.',
+  },
   // Zip 112 (🎾112.break rows): Your rounds with the Break row, the break card, the header, the Final and 3rd place lines. 5 teams, 2 courts.
   {
     stage: 'zip112_before',

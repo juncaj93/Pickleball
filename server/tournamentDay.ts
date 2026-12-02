@@ -679,6 +679,15 @@ function shorterNote(f: DayFacts): string | undefined {
   return timeCheckWords(f.check?.behind ?? 0, f.shorter.fromRound, f.shorter.to, clockLabel(f.end));
 }
 
+/**
+ * Zip 113 (audit 109): the organizer's gray line under the Time check. Once the shorter games are in and the night now ends by the courts'
+ * close, it is gone ("Running about 11 minutes behind" read as a problem that was already fixed). Still over: the same words as before.
+ */
+export function organizerShorterNote(note: string | undefined, check: { finish: number } | null, end: number): string | undefined {
+  if (!note || (check && check.finish <= end)) return undefined;
+  return note;
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // The organizer's view
 // ---------------------------------------------------------------------------------------------------------------------
@@ -818,7 +827,7 @@ export function adminDayView(
     timeCheck: sug
       ? { text: timeCheckWords(f.check!.behind, sug.fromRound, sug.to, clockLabel(f.end), sug.stillOver), fromRound: sug.fromRound, to: sug.to, key: `tc:${t.id}:r${f.check!.current ?? 0}` }
       : null,
-    ...(shorterNote(f) ? { timeNote: shorterNote(f) } : {}),
+    ...(organizerShorterNote(shorterNote(f), f.check, f.end) ? { timeNote: organizerShorterNote(shorterNote(f), f.check, f.end) } : {}),
     fix,
     spares,
     ...(ties.length ? { ties } : {}),

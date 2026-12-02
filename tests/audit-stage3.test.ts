@@ -604,7 +604,7 @@ describe('the Text menu and Home suggestion cards', () => {
 // 6. Settings
 
 describe('Settings', () => {
-  it('Max players: default 10, kept to 4..12; lowering it below the count moves nobody, joins wait, a drop promotes nobody until under the max', async () => {
+  it('Max players: default 10, kept to 4..12 as saved; it no longer caps a game (Zip 113)', async () => {
     const ctx = await group();
     expect((await dashboard(ctx)).group.settings.maxPlayers).toBe(10);
     for (const [ask, got] of [
@@ -617,27 +617,14 @@ describe('Settings', () => {
       expect((await dashboard(ctx)).group.settings.maxPlayers).toBe(got);
     }
     expect((await ctx.organizer.call('PUT', '/api/admin/group', { settings: { maxPlayers: 10 } })).status).toBe(200);
+    // Zip 113: Max players is kept as saved but no longer caps a game: with it at 6, an 8th and a 9th are simply in.
     const s = await nextSession(ctx);
-    const phones = await joinAll(ctx, s.id, ALL.slice(0, 8));
+    await joinAll(ctx, s.id, ALL.slice(0, 8));
     expect((await ctx.organizer.call('PUT', '/api/admin/group', { settings: { maxPlayers: 6 } })).status).toBe(200);
-    let d = await dashboard(ctx);
-    let ss = d.sessions.find((x: any) => x.id === s.id);
-    expect(ss.confirmedCount).toBe(8);
     const indy = await playerPhone(ctx, 'Indy');
-    expect((await indy.call('POST', `/api/sessions/${s.id}/join`, {})).data).toMatchObject({ result: 'waitlisted', position: 1 });
+    expect((await indy.call('POST', `/api/sessions/${s.id}/join`, {})).data).toMatchObject({ result: 'confirmed' });
     const view = (await mine(indy)).sessions.find((x: any) => x.id === s.id);
-    expect(view).toMatchObject({ countText: '8 in, full', full: true, openSpots: 0, joinAs: 'waitlist' });
-    await withdraw(phones.Alex, s.id);
-    await withdraw(phones.Blair, s.id);
-    d = await dashboard(ctx);
-    ss = d.sessions.find((x: any) => x.id === s.id);
-    expect(ss.confirmedCount).toBe(6);
-    expect(ss.waitlistCount).toBe(1);
-    await withdraw(phones.Casey, s.id);
-    d = await dashboard(ctx);
-    ss = d.sessions.find((x: any) => x.id === s.id);
-    expect(ss.confirmedCount).toBe(6);
-    expect(ss.roster.find((r: any) => r.name === 'Indy').status).toBe('confirmed');
+    expect(view).toMatchObject({ countText: '9 in', openSpots: 3 });
   });
 
   it('Refund requests switch defaults on and saves by itself', async () => {

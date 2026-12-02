@@ -802,7 +802,7 @@ async function main() {
       // Zip 13 (Nov 7) added Undo on admin toasts, Swap to Alex and Players redo on top (21 rows above the group now).
       // Zip 14 (Nov 8) added Game day card on top; Zip 15 (Nov 8) Second Chance above it; Zip 16 (Nov 8) After-game cards on top; Zip 17 (Nov 8) Unpaid nudge above it; Zip 21 (Nov 9) Error alerts on top; Zip 23 (Nov 9) Totals refresh above it; Zip 24 (Nov 9) Booking hours on top; Zip 27 (Nov 9) Spent matches Totals above it; Zip 30 (Nov 10) Acting for others and Zip 32 (Nov 12) Players sheet redo on top (31 rows above the group now).
       // Zip 51b's Money change note and the Tournaments switch are newer still, on top (42 rows above the group now).
-      assert(names.slice(0, 42).join('|') === 'Tournaments|Money change note|Guest spot|Venue charge alert|Christmas skin|Made cheaper after paying|Home Screen tip|Game day text|Tap guard fix|Extended time|Check-in pay line|Players sheet redo|Acting for others|Spent matches Totals|Booking hours|Totals refresh|Error alerts|Unpaid nudge|After-game cards|Second Chance|Game day card|Undo on admin toasts|Swap to Alex|Players redo|Instant admin|Seat dots|Show last screen at once|Load games at once|Fewer database trips|Alert cards|Card cleanup|Short games|Card time and buttons|Last call texts|Tonight glow|Color cleanup|Simpler player cards|Home collapse|Adjust credit|Venmo request|Instant taps|Money page rework', `newest first: ${names.slice(0, 42)}`);
+      assert(names.slice(0, 41).join('|') === 'Tournaments|Money change note|Guest spot|Venue charge alert|Christmas skin|Made cheaper after paying|Home Screen tip|Game day text|Tap guard fix|Extended time|Check-in pay line|Players sheet redo|Acting for others|Spent matches Totals|Booking hours|Totals refresh|Error alerts|Unpaid nudge|After-game cards|Second Chance|Game day card|Undo on admin toasts|Swap to Alex|Players redo|Instant admin|Seat dots|Show last screen at once|Load games at once|Fewer database trips|Alert cards|Short games|Card time and buttons|Last call texts|Tonight glow|Color cleanup|Simpler player cards|Home collapse|Adjust credit|Venmo request|Instant taps|Money page rework', `newest first: ${names.slice(0, 41)}`);
       // Every other switch is on for everyone on live (the fee split since Wed Nov 4), so they are all in the group, newest first.
       const group = page.locator('[data-live-stable]');
       assert((await group.count()) === 1, 'Live and stable group');
@@ -813,7 +813,8 @@ async function main() {
       assert(live.includes('Ask for payment on every game') && live.includes('Moved-game notice for everyone'), `oldest ones too: ${live}`);
       assert(!live.includes('Money page rework'), 'the newest switch stays out of the group');
       // This test server keeps the two animation switches dark, so those two rows sit above the group as well.
-      assert(names.length === 42 + 2 + live.length - live.filter((n) => /^Animations/.test(n)).length, `nothing else is listed (the fifteen newest sit above the group): ${names.length} vs ${live.length}`);
+      // Zip 113: the Card cleanup row is gone (the look is locked on), one fewer above the group.
+      assert(names.length === 41 + 2 + live.length - live.filter((n) => /^Animations/.test(n)).length, `nothing else is listed (the fifteen newest sit above the group): ${names.length} vs ${live.length}`);
       const m = await tidy.evaluate((el) => {
         const rows = [...el.querySelectorAll('.set-row')];
         return rows.map((r) => {

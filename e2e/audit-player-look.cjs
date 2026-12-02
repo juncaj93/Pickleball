@@ -182,6 +182,8 @@ function collectFacts() {
       allText: squash(a.textContent),
       status: squash((a.querySelector('.sched-status') || {}).textContent),
       count: squash((a.querySelector('.in-count') || {}).textContent),
+      // Zip 113: the one look shows the players as balls, no "N of 4 in" words.
+      balls: a.querySelectorAll('.dots .ball').length,
       tonight: !!a.querySelector('.tonight-tag'),
       tonightIn: (() => {
         const t = a.querySelector('.tonight-tag');
@@ -534,9 +536,9 @@ async function main() {
   for (const n of ['Ryan', 'Nathan', 'Wren', 'Mitchel']) await join(n, S[1], 'confirmed');
   for (const n of ['Ryan', 'Mitchel', 'Brandon']) await join(n, E.started, 'confirmed');
   for (const n of ['Julian', 'Nathan', 'Mitchel', 'Brandon']) await join(n, E.note, 'confirmed');
-  // Thu Nov 5 (S2): 10 in, long names and emoji; Brandon waits.
+  // Thu Nov 5 (S2): 11 in (no waitlist since Zip 113), long names and emoji.
   for (const n of ['Ryan', 'Wren', BMS, 'Bartholomew Montgomery', ZOE, "D'Angelo", 'Fe', 'Ff', 'Fg', 'Fh']) await join(n, S[2], 'confirmed');
-  await join('Brandon', S[2], 'waitlisted');
+  await join('Brandon', S[2], 'confirmed');
   await join('Ryan', E.sat, 'confirmed');
   await adminPaid('Ryan', E.sat);
   await join('Ryan', S[3], 'confirmed');
@@ -548,8 +550,9 @@ async function main() {
   for (const n of ['Ryan', 'Sam']) await join(n, S[8], 'confirmed');
   await adminPaid('Sam', S[8]);
   for (const n of [...FILL, 'Nathan', 'Mitchel']) await join(n, S[9], 'confirmed');
-  await join('Brandon', S[9], 'waitlisted');
-  await join('Ryan', S[9], 'waitlisted');
+  // Dec 1 (S9): 12 in, the most one game holds (Zip 113: no waitlist); Wren sees Full.
+  await join('Brandon', S[9], 'confirmed');
+  await join('Ryan', S[9], 'confirmed');
   await join('Ryan', S[10], 'confirmed');
   await join('Julian', S[12], 'confirmed');
   // Canceled: Thanksgiving (Sam paid: $14 credit), a 40-character reason, and no reason.
@@ -584,7 +587,7 @@ async function main() {
     const problems = [];
     if (by[E.fin]) problems.push('finished game still listed');
     if (!by[E.started]?.started) problems.push('started game not started');
-    if (by[S[9]]?.mine?.waitlistPosition !== 2) problems.push(`Ryan S9 position ${by[S[9]]?.mine?.waitlistPosition}`);
+    if (by[S[9]]?.mine?.status !== 'confirmed' || !by[S[9]]?.atLimit) problems.push(`Ryan S9 ${by[S[9]]?.mine?.status}, at limit ${by[S[9]]?.atLimit}`);
     if (w.credit.usableCents !== 900) problems.push(`Wren credit ${w.credit.usableCents}`);
     if (z.sessions.find((s) => s.id === S[3])?.mine?.creditCents !== 900) problems.push('Zed part credit');
     if (!sam.sessions.find((s) => s.id === S[3])?.mine?.paidWithCredit) problems.push('Sam paid with credit');
@@ -764,7 +767,9 @@ async function main() {
             continue;
           }
           if (s.started) continue;
-          if (!btns(c).some((x) => !x.disabled)) bad.push(`${where}: no control at all ("${c.text.slice(0, 60)}")`);
+          // Zip 113: a full game (12, no waitlist) has a gray Full button on purpose; it is the card's one control.
+          const fullOnly = s.atLimit && c.controls.some((x) => /^Full$/.test(x.text));
+          if (!fullOnly && !btns(c).some((x) => !x.disabled)) bad.push(`${where}: no control at all ("${c.text.slice(0, 60)}")`);
           const owes = / \$\d+ due|^\$\d+ due|\$\d+ due/.test(c.text);
           const onTop = g.payDue.some((o) => o.sessionId === c.id);
           if (owes && s.bookingStatus === 'booked') {
@@ -773,8 +778,7 @@ async function main() {
             } else if (!hasBtn(c, /^(Pay|Pay \$\d+|I paid|Use credit)$/)) bad.push(`${where}: owing on a booked court with no Pay / Use credit ("${c.text.slice(0, 80)}")`);
           }
           if (s.mine?.status === 'confirmed' && !hasBtn(c, /^Drop out$/)) bad.push(`${where}: in, but no Drop out`);
-          if (s.mine?.status === 'waitlisted' && !hasBtn(c, /^Leave waitlist$/)) bad.push(`${where}: waiting, no Leave waitlist`);
-          if (!s.mine || !['confirmed', 'waitlisted'].includes(s.mine.status)) if (!hasBtn(c, /^(I’m in|Join waitlist)$/)) bad.push(`${where}: not in, no I’m in`);
+          if (!s.mine || s.mine.status !== 'confirmed') if (!(s.atLimit ? c.controls.some((x) => /^Full$/.test(x.text)) : hasBtn(c, /^I’m in$/))) bad.push(`${where}: not in, no ${s.atLimit ? 'Full' : 'I’m in'}`);
           if (s.mine?.status === 'confirmed' && s.mine.paymentStatus !== 'paid' && s.mine.useCreditCents > 0 && !hasBtn(c, /Use .*credit/) && !onTop) bad.push(`${where}: has credit to use but no Use credit`);
         }
       }
@@ -791,7 +795,7 @@ async function main() {
           }
           if (/waitlist|waiting|standby/i.test(c.allText)) bad.push(`${name} ${lab(id)}: "${c.allText.slice(0, 90)}"`);
           if (!/Court not booked/.test(c.status)) bad.push(`${name} ${lab(id)}: status "${c.status}"`);
-          if (!/^\d+ of 4 in$/.test(c.count)) bad.push(`${name} ${lab(id)}: count "${c.count}"`);
+          if (!/^\d+ of 4 in$/.test(c.count) && !(c.balls > 0)) bad.push(`${name} ${lab(id)}: count "${c.count}"`);
           if (hasBtn(c, /^(Pay|Pay \$\d+|I paid)$/) || /\$\d+ due/.test(c.text)) bad.push(`${name} ${lab(id)}: pay prompt before the court is booked`);
         }
       }
@@ -919,12 +923,11 @@ async function main() {
     const c = fact('Ryan', S[2]);
     assert(/^You’re in\s*·\s*Court booked$/.test(c.status) && c.mine && !c.badgeCovered, c.status);
   });
-  await check('10 players in: "10 in, full", ten balls, every long name and emoji on the names line', async () => {
+  await check('11 players in: eleven balls on one row, every long name and emoji on the names line', async () => {
     const { ctx, page } = await open(ZOE, 320, 'light');
     const card = page.locator(`#row-${S[2]}`);
-    const count = await card.locator('.in-count').innerText();
-    assert(/^10 in/.test(count), count);
-    assert((await card.locator('.ball').count()) === 10, 'ten balls');
+    assert((await card.locator('.in-count').count()) === 0, 'count text is back');
+    assert((await card.locator('.ball').count()) === 11, 'eleven balls');
     const names = await card.locator('.names-line').innerText();
     // Names show as first names unless two share one ("Zoë 🏓" reads "Zoë"; the two Bartholomews in full).
     for (const n of ['Bartholomew Montgomery-Smythe', 'Bartholomew Montgomery', 'Zoë', "D'Angelo"]) assert(names.includes(n), `${n} missing from "${names}"`);
@@ -951,9 +954,9 @@ async function main() {
     const use = c.controls.find((x) => x.text === 'Use credit');
     assert(/outline/.test(pay.cls) && !/outline/.test(use.cls), `${pay.cls} / ${use.cls}`);
   });
-  await check('LATER owing with credit: chip, Use credit and Pay stacked on the right; credit words read out, not drawn (Wren, Nov 24)', async () => {
+  await check('LATER owing with credit: chip, Use credit and Pay; the one look writes the credit on the chip (Wren, Nov 24)', async () => {
     const c = fact('Wren', S[7]);
-    assert(c.tier === 'later' && /\$14 due/.test(c.text) && c.chipCreditDrawn === false && /\$9 credit/.test(c.allText) && hasBtn(c, /^Use credit$/) && hasBtn(c, /^Pay$/), `${c.text} | drawn ${c.chipCreditDrawn}`);
+    assert(c.tier === 'later' && /\$14 due · \$9 credit/.test(c.text) /* Zip 113: the one look draws it */ && hasBtn(c, /^Use credit$/) && hasBtn(c, /^Pay$/), `${c.text} | drawn ${c.chipCreditDrawn}`);
   });
   await check('Pay tapped: "I paid" shows next to Pay (credit player, remembered on this phone)', async () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, colorScheme: 'light' });
@@ -1000,12 +1003,11 @@ async function main() {
     const c = fact('Wren', S[4]);
     assert(hasBtn(c, /^Use \$9 credit$/) && !/due/.test(c.text), c.text);
   });
-  await check('waitlist: "2nd on the waitlist", "You\'re in if someone drops.", Leave waitlist (Ryan, Dec 1)', async () => {
+  await check('12 in (the most one game holds): Ryan is in; Wren reads Full, no I\'m in, never a waitlist word (Dec 1)', async () => {
     const c = fact('Ryan', S[9]);
-    assert(c.status === '2nd on the waitlist' && /You’re in if someone drops\./.test(c.text) && hasBtn(c, /^Leave waitlist$/), c.text);
-  });
-  await check('full booked game, not in: Join waitlist (Wren, Dec 1)', async () => {
-    assert(hasBtn(fact('Wren', S[9]), /^Join waitlist$/), fact('Wren', S[9]).text);
+    assert(/^You’re in/.test(c.status) && !/waitlist/i.test(c.text), c.text);
+    const w = fact('Wren', S[9]);
+    assert(w.controls.some((x) => /^Full$/.test(x.text) && x.disabled) /* Zip 113: Full is gray, it cannot be tapped */ && !hasBtn(w, /^I’m in$/) && !/waitlist/i.test(w.text), w.text);
   });
   await check('game-day Pay card, several games: "You owe $33 total", list, Pay with Venmo + I paid; tonight\'s row shows the chip only', async () => {
     const p = L.Ryan.facts.pay;

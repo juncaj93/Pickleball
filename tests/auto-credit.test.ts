@@ -312,15 +312,6 @@ describe('dropping out, Undo, Remove player', () => {
     await books(ctx);
   });
 
-  it('the organizer moving someone to the waitlist puts part credit back (a waitlist spot owes nothing)', async () => {
-    const ctx = await group();
-    await givePot(ctx, 'Casey', 500);
-    const g = await on(ctx, '2026-11-03');
-    await join(ctx, g.id, 'Casey');
-    await ctx.organizer.call('POST', `/api/admin/sessions/${g.id}/roster`, { playerId: ctx.byName.Casey, action: 'waitlist' });
-    expect(await pot(ctx, 'Casey')).toBe(500);
-    await books(ctx);
-  });
 });
 
 describe('two games, double taps, two phones', () => {
@@ -388,20 +379,6 @@ describe('two games, double taps, two phones', () => {
 });
 
 describe('waitlists', () => {
-  it('a full booked game: nothing is used on the waitlist tap; credit is used when they move in', async () => {
-    const ctx = await group({ maxPlayers: 4 });
-    await givePot(ctx, 'Frankie', 1400);
-    const g = await on(ctx, '2026-11-03');
-    await joinAll(ctx, g.id, ['Blair', 'Casey', 'Devon', 'Emery']);
-    expect(await join(ctx, g.id, 'Frankie')).toEqual({ result: 'waitlisted', position: 1 });
-    expect(ledger(ctx, 'Frankie').filter((r) => r.kind === 'used')).toEqual([]);
-    expect(await pot(ctx, 'Frankie')).toBe(1400);
-    await books(ctx);
-    await drop(ctx, g.id, 'Emery');
-    expect(await mine(ctx, 'Frankie', g.id)).toMatchObject({ status: 'confirmed', paymentStatus: 'paid', paidWithCredit: true });
-    expect(await pot(ctx, 'Frankie')).toBe(0);
-    await books(ctx);
-  });
 
   it('on a court set to Waitlist it is exactly like Not booked: a real seat and the credit goes on at I\'m in; Court opened changes nothing', async () => {
     const ctx = await group({ noCourt: true });
@@ -501,11 +478,6 @@ describe('a pending cash out', () => {
     const req = request(ctx, 'Emery');
     expect((await ctx.organizer.call('POST', `/api/admin/refund-requests/${req.id}`, { action: 'refunded', cents: 1000 })).status).toBe(200);
     expect(await join(ctx, b.id, 'Emery')).toEqual({ result: 'confirmed' });
-    // The waitlist: no prompt (there is no seat yet).
-    await ctx.organizer.call('PUT', '/api/admin/group', { settings: { maxPlayers: 4 } });
-    await joinAll(ctx, b.id, ['Blair', 'Frankie', 'Casey']);
-    await givePot(ctx, 'Devon', 1000);
-    expect(await join(ctx, b.id, 'Devon')).toEqual({ result: 'waitlisted', position: 1 });
     await books(ctx);
   });
 });

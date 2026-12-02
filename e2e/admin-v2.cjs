@@ -138,7 +138,7 @@ async function main() {
     assert((await page.locator('.money-v2').count()) === 0 && (await page.getByText('Monthly money').count()) === 1, 'old Money tab');
     await tab(page, 'History');
     assert((await page.locator('.history-v2').count()) === 0, 'old History');
-    assert((await page.locator('.history-head .segmented button[aria-pressed="true"]').innerText()) === 'Sessions', 'old History opens on Sessions');
+    assert((await page.locator('.history-head .segmented button[aria-pressed="true"]').innerText()) === 'Games', 'old History opens on Games (Zip 113)');
     await ctx.close();
   });
 
@@ -184,7 +184,7 @@ async function main() {
     assert((await page.locator('.history-head .segmented button[aria-pressed="true"]').innerText()) === 'Activity', 'opens on Activity');
     assert((await page.locator('ul.activity-list li').count()) > 5, 'activity rows');
     await page.locator('.history-head .segmented button', { hasText: 'Games' }).click();
-    assert((await page.getByText('No played sessions yet.').count()) + (await page.locator('ul.history-list').count()) === 1, 'the old sessions list');
+    assert((await page.getByText('No played games yet.').count()) + (await page.locator('ul.history-list').count()) === 1, 'the old sessions list');
     await ctx.close();
   });
 
@@ -405,14 +405,15 @@ async function main() {
       await page.locator('[data-totals]').waitFor();
       await page.waitForTimeout(400);
       const labels = (await page.locator('.mv2-cell dt').allInnerTexts()).map((t) => t.toLowerCase());
-      assert(JSON.stringify(labels) === JSON.stringify(['collected', 'court costs', 'credits owed', 'held', 'membership', 'sessions played']), `labels ${labels}`);
-      const p = new Date(Date.now());
-      const month = `${p.getFullYear()}-${String(p.getMonth() + 1).padStart(2, '0')}`;
+      assert(JSON.stringify(labels) === JSON.stringify(['collected', 'court costs', 'credits owed', 'held', 'membership', 'games played']), `labels ${labels}`);
+      // Zip 113: the month the screen shows is the SERVER's (its clock is pinned), not this machine's real date (the old stale-date failure).
+      const nowIso = (await (await ctx.request.get(`${BASE}/api/admin/dashboard`)).json()).now;
+      const month = new Date(nowIso).toLocaleDateString('en-CA', { timeZone: 'America/Detroit' }).slice(0, 7);
       const m = await (await ctx.request.get(`${BASE}/api/admin/money?month=${month}`)).json();
       const money = (c) => `$${(c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0 })}`;
       const cells = await page.locator('.mv2-cell dd').allInnerTexts();
       assert(cells[0].trim() === money(m.collectedCents) && cells[3].trim() === money(m.heldCents) && cells[4].trim() === money(m.membershipCents), `numbers ${cells} vs ${m.collectedCents}/${m.heldCents}/${m.membershipCents}`);
-      assert((await page.getByText(/Sessions in /).count()) === 1, 'Sessions row');
+      assert((await page.getByText(/Games in /).count()) === 1, 'Games row');
       // Everything (down to the Sessions row) sits above the tab bar with no scrolling.
       const sc = await page.evaluate(() => ({ bottom: document.querySelector('.money-sess').getBoundingClientRect().bottom, bar: document.querySelector('.tabbar').getBoundingClientRect().top, y: window.scrollY }));
       assert(sc.y === 0 && sc.bottom <= sc.bar, `fits one screen at ${w}x${h}: content ends ${Math.round(sc.bottom)}, tab bar starts ${Math.round(sc.bar)}`);
@@ -429,7 +430,8 @@ async function main() {
     assert((await rows.count()) >= 3, 'short rows');
     const r = rows.first();
     const t = (await r.innerText()).replace(/\s+/g, ' ');
-    assert(/\d+ (of 4 )?in · \d/.test(t) && /(Booked|Not booked)/.test(t), `row text "${t}"`);
+    // Zip 113: the folded row is the Card cleanup row: the time, then the balls and the names (no "3 of 4 in" words).
+    assert(/\d+ (AM|PM)/.test(t) && /(Booked|Not booked)/.test(t) && (await r.locator('.cl-balls').count()) === 1, `row text "${t}"`);
     // Retired in Zip 92: the chevron (.hv2-chev) was removed in Zip 78 (every chevron, caret and › gone); the tile stays.
     assert((await r.locator('.tile').count()) === 1, 'tile');
     // A card keeps everything it had.

@@ -5,14 +5,14 @@
 // is saved by this file: the ledger only changes when the server does it.
 
 import type { GroupView, PlayerSessionView } from '../shared/api';
-import { countText, joinOutcome } from '../shared/spots';
+import { countText } from '../shared/spots';
 
 export type Overlay = Record<string, 'join' | 'drop'>;
 
-/** Can a tap on "I'm in" be shown at once? Only a plain spot: not a waitlist, not standby, not canceled or started. */
+/** Can a tap on "I'm in" be shown at once? Only a plain spot: not standby, not canceled or started. */
 export function canJoinInstantly(s: PlayerSessionView): boolean {
-  // `openSpots`: "Card cleanup" (Zip 10) is never full, but at the database's 12 the server says no, so that tap is not drawn ahead (with the switch off a game that is not full always has spots).
-  return !s.canceled && !s.started && s.joinAs === 'in' && !s.full && s.openSpots > 0 && (!s.mine || (s.mine.status !== 'confirmed' && s.mine.status !== 'waitlisted'));
+  // `openSpots`: there is no cap (Zip 113), but at the database's 12 the server says no, so that tap is not drawn ahead.
+  return !s.canceled && !s.started && s.openSpots > 0 && (!s.mine || (s.mine.status !== 'confirmed' && s.mine.status !== 'waitlisted'));
 }
 
 function joined(s: PlayerSessionView, name: string, max: number): PlayerSessionView {
@@ -22,15 +22,11 @@ function joined(s: PlayerSessionView, name: string, max: number): PlayerSessionV
     ...s,
     confirmed,
     countText: countText(confirmed.length, max),
-    full: confirmed.length >= max,
-    joinAs: joinOutcome(confirmed.length, max),
     openSpots: Math.max(0, max - confirmed.length),
     // No money line yet: what they owe appears once the server has answered.
     mine: {
       status: 'confirmed',
-      waitlistPosition: null,
       attendanceConfirmed: false,
-      promotion: null,
       shareCents: null,
       paymentStatus: 'unpaid',
       selfPaid: false,
@@ -54,11 +50,7 @@ function dropped(s: PlayerSessionView, name: string, max: number): PlayerSession
   return {
     ...s,
     confirmed,
-    // Also off the waiting list (a game with no court booked shows those people as in).
-    waitlist: s.waitlist.filter((c) => (c.guestOf ? c.guestOf !== name : c.name !== name)),
     countText: countText(confirmed.length, max),
-    full: confirmed.length >= max,
-    joinAs: joinOutcome(confirmed.length, max),
     openSpots: s.canceled || s.started ? 0 : Math.max(0, max - confirmed.length),
     mine: null,
   };
@@ -103,8 +95,8 @@ export function applyOverlay(g: GroupView, overlay: Overlay, nowIso = new Date()
     sessions: g.sessions.map((s) => {
       const kind = overlay[s.id];
       if (!kind) return s;
-      // "Card cleanup" (Zip 10): no cap, so a game drawn ahead of the server's answer is never "full" or a waitlist.
-      const max = g.cardCleanup === true ? Number.POSITIVE_INFINITY : g.group.maxPlayers;
+      // No cap (Zip 113), so a game drawn ahead of the server's answer is never "full".
+      const max = Number.POSITIVE_INFINITY;
       return kind === 'join' ? joined(s, name, max) : dropped(s, name, max);
     }),
     // A held drop must not leave a Pay card for that game at the top.

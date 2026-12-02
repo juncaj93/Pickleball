@@ -20,7 +20,6 @@ function session(startsAt: string): StatusInput {
     cancellationDeadlineAt: null,
     adminDecision: null,
     confirmedCount: 4,
-    waitlistCount: 0,
     unconfirmedAttendanceCount: 4,
   };
 }
