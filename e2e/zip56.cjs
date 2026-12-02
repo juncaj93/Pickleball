@@ -823,7 +823,7 @@ async function main() {
     await totals.click();
     await a.page.locator('[data-card="so-far"]').waitFor({ timeout: 15000 });
     assert((await a.page.locator('[data-card="tournament-tickets"]').count()) === 0, 'no old line');
-    assert((await a.page.locator('[data-card="so-far"] [data-row="tournament"]').count()) === 0, 'not ended: nothing on So far');
+    assert((await a.page.locator('[data-card="so-far"] [data-row^="tour-"]').count()) === 0, 'not ended: nothing on So far');
     await shot(a.page, 'K-totals-tickets');
     await a.ctx.close();
   });

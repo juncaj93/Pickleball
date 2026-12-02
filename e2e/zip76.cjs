@@ -4,9 +4,8 @@
  *
  * The world is the preview's calm profile (e2e/zip74-boot.cjs) with the Tournament test page's "Tournament ended" stage: The Cold Open
  * ended tonight, $14 credit to each champion.
- *   A  Money > Totals (pictures totals-pair-1, 2): So far has "The Cold Open tournament" with its result; a tap opens Tickets / Courts /
- *      Prizes in place (no caret), a second tap closes it; the row is at least 44 px tall. 420/390/320, light and dark, nothing wider than
- *      the screen, no word cut.
+ *   A  Money > Totals: So far has The Cold Open's courts, tickets and prizes rows (Zip 116 replaced Zip 76's tap row); 420/390/320, light
+ *      and dark, nothing wider than the screen, no word cut.
  *   B  Running total: a "Tournaments 1" row; Month by month opens.
  *   C  a champion (award credit) taps I'm in (credit used), then Drop out: the dialog says "$14 comes back as credit." (MUST 2's money line).
  *   D  the Pay sheet button reads "Open Venmo".
@@ -57,35 +56,26 @@ const SCHEMES = ['light', 'dark'];
 
     for (const width of SIZES)
       for (const scheme of SCHEMES)
-        await check(`A Totals: The Cold Open tournament row, tap opens Tickets / Courts / Prizes, tap closes (${width} ${scheme})`, async () => {
+        await check(`A Totals: The Cold Open's courts, tickets and prizes rows add up to its result (Zip 116 layout) (${width} ${scheme})`, async () => {
           const a = await totals({ width, scheme });
-          const row = a.page.locator('[data-card="so-far"] [data-row="tournament"]');
-          await row.waitFor({ timeout: 15000 });
-          const words = flat(await row.innerText());
-          assert(/^The Cold Open tournament (−\$\d+|\$\d+)$/.test(words), `row words: ${words}`);
-          assert(!/the The/.test(words), words);
-          const box = await row.boundingBox();
-          assert(box && box.height >= 44, `row height ${box && box.height}`);
-          assert((await a.page.locator('[data-card="so-far"] .tr-tour .tr-chev').count()) === 0, 'no caret');
-          await row.locator('button').click();
-          const tickets = a.page.locator('[data-card="so-far"] [data-row="tour-tickets"]');
-          await tickets.waitFor({ timeout: 5000 });
-          const detail = flat(await a.page.locator('[data-card="so-far"]').innerText());
-          assert(/Tickets \d+ paid \$\d+/.test(detail) && /Courts 2 courts · 2\.5 hrs −\$120/.test(detail) && /Prizes credit −\$\d+/.test(detail), detail);
-          // The sum is right: tickets - courts - prizes = the result.
-          const n = (re) => Number((re.exec(detail) || [])[1]);
-          const t = n(/Tickets \d+ paid \$(\d+)/);
-          const p = n(/Prizes credit −\$(\d+)/);
-          const res = Number(await row.locator('dd').getAttribute('data-tournament-result')) / 100;
-          assert(t - 120 - p === res, `tickets ${t} - 120 - prizes ${p} = ${res}`);
+          await a.page.locator('[data-card="so-far"] [data-row="tour-courts"]').waitFor({ timeout: 15000 });
+          const so = flat(await a.page.locator('[data-card="so-far"]').innerText());
+          assert(!/the The/.test(so), so);
+          assert(/The Cold Open 2 courts · [\d.]+ hrs? \$\d+/.test(so) && /The Cold Open tickets \d+ (x \$\d+|paid) −\$\d+/.test(so) && /The Cold Open prizes credit \$\d+/.test(so), so);
+          // The venue line has the night's courts; the total is the venue line less what came in plus the prizes (no hand credit here).
+          const num = async (sel, attr) => Number(await a.page.locator(`[data-card="so-far"] ${sel}`).getAttribute(attr));
+          const courts = await num('[data-tour-courts]', 'data-tour-courts');
+          const venue = await num('[data-owed-total]', 'data-owed-total');
+          const tickets = await num('[data-tour-tickets]', 'data-tour-tickets');
+          const prizes = await num('[data-tour-prizes]', 'data-tour-prizes');
+          const players = Number((/Players paid −?\$(\d+)/.exec(so) || [])[1]) * 100;
+          const total = await num('[data-total]', 'data-total');
+          assert(/Membership monthly \$30/.test(so) && venue === 3000 + Number((/Court costs \d+ games? \$(\d+)/.exec(so) || [])[1]) * 100 + courts, `venue ${venue}: ${so}`);
+          assert(venue - players - tickets + prizes === total, `venue ${venue} - players ${players} - tickets ${tickets} + prizes ${prizes} = ${total}`);
           await b.noWider(a.page, 'Totals');
           const cut = await a.page.evaluate(() => [...document.querySelectorAll('.tr *')].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflow === 'hidden').length);
           assert(cut === 0, `${cut} cut boxes`);
-          await shot(a.page, `A-totals-open-${width}-${scheme}`);
-          await a.page.waitForTimeout(600); // past the page's double-tap guard (0.4 s)
-          await row.locator('button').click();
-          await a.page.waitForTimeout(300);
-          assert((await tickets.count()) === 0, 'a second tap closes it');
+          await shot(a.page, `A-totals-${width}-${scheme}`);
           assert(a.errors.length === 0, a.errors.join(' | '));
           await a.ctx.close();
         });

@@ -19,7 +19,7 @@ const noop = () => undefined;
  * Zip 83 (Alex, Nov 24; SITE_RULES "Tournament test list"): the page shows only the stages of the zip being tested. Every older stage, and the
  * older look tools (Ball look, Pools look), sit behind one small "All tests" link at the bottom. The next zip changes THIS_ZIP to its own.
  */
-const THIS_ZIP: readonly string[] = ['zip112_before', 'zip112_round2', 'zip112_round4', 'zip112_round5', 'zip112_final', 'zip112_third', 'zip112_am_before', 'zip112_am_break', 'zip112_am_after'];
+const THIS_ZIP: readonly string[] = ['zip116_cold_open', 'zip116_mark_paid', 'zip116_canceled'];
 
 /**
  * Zip 88: picture 2's moment as a LOOK (that page only): Court 1 started a Round 4 game early while Court 2 still plays Round 3 at Play to 9.
@@ -40,6 +40,22 @@ const EARLY_LOOK: NightModel = {
 };
 
 const STAGES = [
+  // Zip 116 (🎾116.venue money): The Cold Open's money in the month like any game; "Paid to the venue".
+  {
+    stage: 'zip116_cold_open',
+    label: '116: venue money, The Cold Open played (start here)',
+    line: 'The Cold Open played on the 1st (5 teams, 10 players, 2 courts, 7:30 to 10 PM, $18, 9 paid), ended. Courts charged on the 1st, last month marked paid. Home: no venue card. Money > Totals, this month: The Cold Open 2 courts · 2.5 hrs $120 in Owed to venue, its tickets 9 x $18 under Players paid, its prizes. Last month: Paid to the venue.',
+  },
+  {
+    stage: 'zip116_mark_paid',
+    label: '116: last month not marked paid yet',
+    line: 'The same, but last month’s court charge is not marked paid: Home shows its card (regular games only). Money > last month says Owed to venue; tap Mark paid on Home and it says Paid to the venue.',
+  },
+  {
+    stage: 'zip116_canceled',
+    label: '116: The Cold Open canceled',
+    line: 'The Cold Open canceled before the night (nobody paid). Money > this month: no tournament rows; Owed to venue is the membership and the games only. Home: no venue card.',
+  },
   // Zip 112 (🎾112.break rows): Your rounds with the Break row, the break card, the header, the Final and 3rd place lines. 5 teams, 2 courts.
   {
     stage: 'zip112_before',

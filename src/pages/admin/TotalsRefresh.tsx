@@ -134,7 +134,7 @@ function TotalsCardView({ kind, title, paidLabel, c }: { kind: 'sf' | 'pj'; titl
             <dd data-tour-courts={x.detail.courtCents}>{formatPrice(x.detail.courtCents)}</dd>
           </div>
         ))}
-        <div className="tr-ln sum" data-row="owed" data-venue-paid={c.venuePaid ? '' : undefined}>
+        <div className="tr-ln sum" data-row="owed" data-paid-to-venue={c.venuePaid ? '' : undefined}>
           <dt>{c.venuePaid ? 'Paid to the venue' : 'Owed to venue'}</dt>
           <dd className={c.venuePaid ? 'gr' : 'am'} data-owed-total={c.venueCents}>
             {formatPrice(c.venueCents)}
