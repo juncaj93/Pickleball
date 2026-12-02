@@ -19,19 +19,7 @@ const noop = () => undefined;
  * Zip 83 (Alex, Nov 24; SITE_RULES "Tournament test list"): the page shows only the stages of the zip being tested. Every older stage, and the
  * older look tools (Ball look, Pools look), sit behind one small "All tests" link at the bottom. The next zip changes THIS_ZIP to its own.
  */
-const THIS_ZIP: readonly string[] = [
-  'zip115_signup',
-  'zip115_tickets',
-  'zip115_gameday',
-  'zip115_before',
-  'zip115_round2',
-  'zip115_rematch',
-  'zip115_semis',
-  'zip115_final',
-  'zip115_break',
-  'zip115_pools8',
-  'zip115_done',
-];
+const THIS_ZIP: readonly string[] = ['zip118_fast1', 'zip118_fast2', 'zip118_fast3', 'zip118_slow', 'zip118_late', 'zip118_nudge', 'zip118_endtime'];
 
 /**
  * Zip 88: picture 2's moment as a LOOK (that page only): Court 1 started a Round 4 game early while Court 2 still plays Round 3 at Play to 9.
@@ -52,6 +40,42 @@ const EARLY_LOOK: NightModel = {
 };
 
 const STAGES = [
+  // Zip 118 (🎾118.more games): The Cold Open's shape (5 teams, Locked doubles, 2 courts, 2.5 hours; 16 minute rounds: the semifinals built in).
+  {
+    stage: 'zip118_fast1',
+    label: '118: Cold Open, fast night, after Round 1',
+    line: 'Tonight, Round 1 in at 11 minutes after the warm-up. Your night card: “Ahead of time” and Add a round (one more round robin round, before the semifinals). Tap it: Yes adds it.',
+  },
+  {
+    stage: 'zip118_fast2',
+    label: '118: fast night, after Round 2 (offered again)',
+    line: 'Rounds 1 and 2 in at 11 minutes each; one extra round already taken after Round 1. The offer comes again: Add a round. All rounds shows the extra rounds before the semifinals.',
+  },
+  {
+    stage: 'zip118_fast3',
+    label: '118: fast night, after Round 3 (full now)',
+    line: 'Rounds 1 to 3 in, two extra rounds taken. No third offer: the night is full (9 rounds, about 9:30 PM; 20 minutes kept free, 25 for an offer). Nothing is ever added by itself.',
+  },
+  {
+    stage: 'zip118_slow',
+    label: '118: slow night (games take 20)',
+    line: 'Round 1 still on both courts 22 minutes after the warm-up. The Time check asks for shorter games from Round 2 (Play to 9 or 7), before Round 1 is even scored. No offer.',
+  },
+  {
+    stage: 'zip118_late',
+    label: '118: a late score, then the pace',
+    line: 'Round 2’s Court 1 score came in 10 minutes late, 2 minutes ago; the next game there (played meanwhile) was scored a minute later. Still ahead: Add a round shows, no Time check.',
+  },
+  {
+    stage: 'zip118_nudge',
+    label: '118: the score nudge (players)',
+    line: 'Round 2’s Court 1 game has been on 18 minutes with no score. View as Rowan: the Enter score button is a little bigger with a soft ring that breathes. View as Vic on 118: fast night, after Round 1 for the plain button.',
+  },
+  {
+    stage: 'zip118_endtime',
+    label: '118: end time with 8 players',
+    line: 'Pay by day, 8 of 10 locked in, 7:30 to 10 PM on 2 courts. The card: “8 players fit in 2 hours, ends 9:30 PM. Saves about $24.” The gear, Time: the same line with Use (sets 7:30 to 9:30; Save confirms). Nothing changes by itself.',
+  },
   // Zip 115 (🎾115.partner): Pick your partner, one stage per picture's moment. "View as" the name in each line.
   {
     stage: 'zip115_signup',
@@ -334,7 +358,7 @@ const STAGES = [
   { stage: 'zip104_standby', label: 'Tournament day: on standby', line: 'As the first, Reese on standby. View as Reese: the card as before, no Directions.' },
   // Zip 89 (🎾89.smart pacing): the bonus offer and what it adds.
   { stage: 'zip89_am_ahead', label: 'Pacing: Americano ahead (offer showing)', line: 'Americano tonight, Rounds 1 and 2 in at 14 minutes a round. Home: the night card’s green “Ahead of time” line with Add a round, above All rounds. Tap it: “Add a round? Are you sure?”, Yes: RD7 joins the bars, All rounds and every phone (View as Vic).' },
-  { stage: 'zip89_ld_semis', label: 'Pacing: Locked doubles ahead (semis offer)', line: '4 teams tonight, Round 1 in at 14 minutes. “Ahead of time”, Add a round asks “Add semifinals?”. Yes: SEMIS joins the bars between RD3 and FINAL (1st vs 4th, 2nd vs 3rd after the round robin; the Final and 3rd place after them).' },
+  { stage: 'zip89_ld_semis', label: 'Pacing: Locked doubles ahead (one more round)', line: '4 teams tonight, Round 1 in at 14 minutes. Zip 118: “Ahead of time”, Add a round adds one more round robin round first (the semifinals and a best of 3 are the last offers).' },
   { stage: 'zip89_bo3', label: 'Pacing: best-of-3 Final in play', line: 'Semifinals in, the Final is best of 3: Net Ninjas won Game 1 11 to 8. Home: “Final · G2” on a court beside 3rd place, “Best of 3 · G1 11–8 · G2 –” under it. Score Game 2 for Third Shot Gang to see Game 3 appear at 1-1; win it for Net Ninjas to see End tournament.' },
   { stage: 'zip89_break', label: 'Pacing: 5 min break (nobody sits)', line: '4 teams tonight, so nobody sits: Rounds 1 and 2 are in, Round 2 a minute ago. Home: “5 min break”, “Round 3 in 3:59” ticking, Skip break (puts Round 3 on both courts now). View as Vic: the same break card. Earlier, Round 1 shows “Warm up 5 to 10 min, then play.”' },
   // Zip 88 (🎾88.rolling courts): the night card (pictures 1 to 3) and a sitting player's phone.
