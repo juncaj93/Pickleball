@@ -9611,3 +9611,16 @@ https://claude-new-session-hw2aof.pickleball-club-9h0.pages.dev (fake database).
 ### Preview
 https://claude-new-session-cr1bt8.pickleball-club-9h0.pages.dev (deployment 05496b28, fake database, integrity 22 + 8 + 14 all 0).
 Tournament test page: 113 (6 stages).
+
+### Live (Wed Dec 2, about 12:30 AM Eastern; Alex's GO after The Cold Open ended, quiet hours, no game on)
+- Main had not moved (b59cc71); the branch fast-forwarded main to 71a506c. Before the deploy: unit 255 files green, 4655 passed, tsc clean;
+  full browser suite 100 of 100 scripts green, 3305 checks, 0 failed (first pass, no reruns).
+- Backup: export-20261202052354 in pickleball-backups (checked against the file).
+  Time Travel bookmark 000027fd-00000000-00005135-93811287ce97fe7eff18bcc3e6ccdfae.
+- Integrity checks before: 22 + 8 + 14 columns, all 0. Live had 0 waitlisted rows (60 confirmed, 2 declined, 9 withdrawn).
+- No other deploy running. Deployment e9cfab20 (main 71a506c), rollback 1e26d925 (🎾112). No migration.
+- Integrity checks after: 22 + 8 + 14 columns, all 0.
+- Read-only live look (production pages.dev alias, the custom domain is blocked from the build machine; no name picked, 0 writes): page and
+  /admin 200, no script errors, no overflow, no waitlist word at 320 and 390, light and dark; the live AdminEntry bundle is this build's
+  (Teams fold, Games played). The read-only PIN was not in this session, so no signed-in organizer look. The Cold Open (read-only query):
+  ended Tue 9:49 PM, 5 teams, 14 games, last changed before this deploy.
