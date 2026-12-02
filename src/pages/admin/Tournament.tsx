@@ -1721,13 +1721,20 @@ export function CreateSheet({ ctx, open, onClose }: { ctx: AdminCtx; open: boole
 function CreateForm({ ctx, onDone }: { ctx: AdminCtx; onDone: () => void }) {
   const tz = ctx.d.group.timezone;
   const today = todayKeyOf(ctx.d.now, tz);
-  const nowMs = Date.parse(ctx.d.now);
+  // Zip 117 review: the clock moves while the form is open (the server's clock, as the dashboard last read it, plus the time since).
+  const [phoneNow, setPhoneNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setPhoneNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  const [loadedAt] = useState(() => ({ server: Date.parse(ctx.d.now), phone: Date.now() }));
+  const nowMs = Math.max(Date.parse(ctx.d.now), loadedAt.server + (phoneNow - loadedAt.phone));
   // Zip 117: with Early bird pricing on (or this phone's ?earlybird=on, as the gear sheet), Early price $18, Regular price $20 and Early until.
-  // Off: exactly as before (one "Each player pays" box, $16).
-  const [ebOn] = useState(() => ctx.d.earlyBirdForAll === true || earlyBirdLinkOn());
+  // Off (or the kill switch): exactly as before (one "Each player pays" box, $16). Read on every draw, so a switch flipped elsewhere shows.
+  const ebOn = ctx.d.earlyBirdKilled !== true && (ctx.d.earlyBirdForAll === true || earlyBirdLinkOn());
   const [name, setName] = useState('');
   const [dates, setDates] = useState<string[]>([]);
-  const [ticket, setTicket] = useState<number | null>(ebOn ? CREATE_REGULAR_CENTS : DEFAULT_TICKET_CENTS);
+  const [ticket, setTicket] = useState<number | null>(() => (ebOn ? CREATE_REGULAR_CENTS : DEFAULT_TICKET_CENTS));
   const [early, setEarly] = useState<number | null>(CREATE_EARLY_CENTS);
   // The early end follows the dates (3 days before the earliest date's Pay by, 7 PM) until the organizer picks a day or a time.
   const [untilPick, setUntilPick] = useState<{ day: string; minutes: number } | null>(null);
@@ -1738,8 +1745,16 @@ function CreateForm({ ctx, onDone }: { ctx: AdminCtx; onDone: () => void }) {
   const untilIso = untilDay ? payByAt(untilDay, untilMin, tz) : null;
   const dayChoices = ebOn ? earlyDays(dates, tz, nowMs) : [];
   const dayList = untilDay && !dayChoices.includes(untilDay) ? [untilDay, ...dayChoices] : dayChoices;
-  const timeList = PAY_TIMES.includes(untilMin) ? PAY_TIMES : [...PAY_TIMES, untilMin].sort((a, b) => a - b);
+  // Only times still to come and before Pay by on that day (the one picked always stays, so a stale pick is named by the check).
+  const limitMs = earlyLimitMs(dates, tz, nowMs);
+  const timeFits = (m: number) => {
+    const ms = Date.parse(payByAt(untilDay, m, tz));
+    return ms > nowMs && ms < limitMs;
+  };
+  const timeList = [...new Set([...PAY_TIMES.filter((m) => !untilDay || timeFits(m)), untilMin])].sort((a, b) => a - b);
   const sendEarly = ebOn && early !== null;
+  // No early window left (the earliest date is too close): say what to do.
+  const noRoom = ebOn && dates.length > 0 && !dayChoices.length;
   // Zip 60: a format, or "Let players vote" (the start for a new tournament).
   const [format, setFormat] = useState<FormatChoice>(DEFAULT_FORMAT_CHOICE);
   const [visibility, setVisibility] = useState<Visibility>('me');
@@ -1766,7 +1781,9 @@ function CreateForm({ ctx, onDone }: { ctx: AdminCtx; onDone: () => void }) {
                 ? 'Type a regular price.'
                 : 'Type a ticket price.'
               : sendEarly && early !== null
-                ? earlyCreateProblem({ earlyCents: early, untilIso }, ticket, nowMs, earlyLimitMs(dates, tz, nowMs), limitWordsOf(earlyLimitMs(dates, tz, nowMs), tz))
+                ? noRoom
+                  ? 'No time left for an early price. Clear Early price.'
+                  : earlyCreateProblem({ earlyCents: early, untilIso }, ticket, nowMs, limitMs, limitWordsOf(limitMs, tz))
                 : null;
     setError(problem);
     if (problem) return;
@@ -1861,7 +1878,7 @@ function CreateForm({ ctx, onDone }: { ctx: AdminCtx; onDone: () => void }) {
                   onChange={(e) => setUntilPick({ day: e.target.value, minutes: untilMin })}
                   data-tm117-day
                 >
-                  {!untilDay && <option value="">{dates.length ? 'Pick a day' : 'Pick dates first'}</option>}
+                  {!untilDay && <option value="">{!dates.length ? 'Pick dates first' : noRoom ? 'No time left' : 'Pick a day'}</option>}
                   {dayList.map((d) => (
                     <option key={d} value={d}>
                       {dayLong(d)}

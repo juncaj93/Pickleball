@@ -50,7 +50,7 @@ const STAGES = [
   {
     stage: 'zip117_bad',
     label: '117: create, a bad entry',
-    line: 'Early bird on. Settings > Schedule > Create tournament: type an early price of $20 (or more), or pick the last day at 8 PM. Open sign-up: a red line under the form, nothing saved.',
+    line: 'Early bird on. Settings > Schedule > Create tournament: type an early price of $20 (or more), or pick the last day at 7 PM (later times are not offered). Open sign-up: a red line under the form, nothing saved.',
   },
   { stage: 'zip117_gear', label: '117: edit the prices later', line: 'Winter Classic made by Create with $18 / $20, nobody locked in. Home: the tournament’s gear: Ticket price, Early price, Early price until; change them, Save.' },
   { stage: 'zip117_before', label: '117: lock in before the early end', line: 'Early price ends in 3 days. View as Vic: Lock in · $20 $18 (struck), “Save $2 for 3 more days”; Lock in asks $18.' },

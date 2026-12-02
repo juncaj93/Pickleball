@@ -188,6 +188,14 @@ describe('Create tournament with Early bird pricing off: exactly as before', () 
     expect(rows(base)[0]).toMatchObject({ ticket_cents: 1600, early_cents: null, early_until: null });
     expect((await dash(base)).early).toBeUndefined();
   });
+  it('the kill switch (EARLY_BIRD=off): the dashboard says so (Create shows no early rows) and the server refuses early fields', async () => {
+    const base = await group();
+    expect((await base.organizer.call('GET', '/api/admin/dashboard')).data.earlyBirdKilled).toBeUndefined();
+    base.app.env.EARLY_BIRD = 'off';
+    expect((await base.organizer.call('GET', '/api/admin/dashboard')).data.earlyBirdKilled).toBe(true);
+    expect((await create(base, { ...BASE, earlyCents: 1800, earlyUntil: UNTIL })).data.message).toBe('Early bird pricing is off. Look again.');
+    expect(rows(base)).toHaveLength(0);
+  });
   it('this phone’s private link (?earlybird=on, X-Early-Bird) shows the rows and saves them, as the gear sheet; prices wait for the switch', async () => {
     const base = await group({ switchOn: false });
     const made = await create(base, { ...BASE, earlyCents: 1800, earlyUntil: UNTIL }, { 'X-Early-Bird': 'on' });

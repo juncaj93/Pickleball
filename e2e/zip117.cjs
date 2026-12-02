@@ -6,7 +6,7 @@
  *       Dec 3: Sun, Nov 29 at 7 PM, 3 days before Pay by), in that order under Ticket price; Open sign-up saves $20 / $18 / Sun Nov 29 7 PM.
  *       Every width 320/375/390/420/440, text 100/125/150%, light and dark: nothing cut, nothing wider than the screen.
  *   B   Create with Early bird OFF (zip117_create_off): one box "Each player pays" $16, no early rows; it saves $16 and no early price.
- *   C   Bad entries (zip117_bad): $20 early on a $20 regular, then the last day at 8 PM: a red line each, nothing saved.
+ *   C   Bad entries (zip117_bad): $20 early on a $20 regular, then the last day at 7 PM (later times not offered): a red line each, nothing saved.
  *   D   Edit later (zip117_gear): the gear sheet shows Early price $18 under Ticket price $20; $17 and Save: saved.
  *   E   Lock in before (zip117_before) asks $18; after (zip117_after) the button says $20.
  *   F   The admin header (zip117_header): no cup, View as at its pre-cup width (14 px sides; 11 px to 380 px wide, 10 px to 340), the theme button and the date where they belong,
@@ -148,7 +148,7 @@ const overlap = (a, b) => a && b && a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0
       }
     });
 
-    await check('C bad entries: $20 early on $20, then the last day at 8 PM: a red line each, nothing saved', async () => {
+    await check('C bad entries: $20 early on $20, then the last day at 7 PM (later times not offered): a red line each, nothing saved', async () => {
       await b.stage('zip117_bad');
       const { page, ctx } = await b.adminHome({ width: 375 });
       await openCreate(page);
@@ -161,8 +161,12 @@ const overlap = (a, b) => a && b && a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0
       await page.locator('[data-tm-error]').scrollIntoViewIfNeeded();
       await page.screenshot({ path: path.join(SHOTS, 'C-bad-price.png') });
       await page.locator('#tm117-early').fill('18');
+      // The last day offers only times before Pay by (Wed Dec 2, 7 PM): 6:30 PM is the last; 7 PM and later can't be picked at all.
       await page.locator('[data-tm117-day]').selectOption('2026-12-02');
-      await page.locator('[data-tm117-time]').selectOption(String(20 * 60));
+      const times = await page.locator('[data-tm117-time] option').evaluateAll((os) => os.map((o) => Number(o.value)));
+      assert(times.filter((m) => m !== 19 * 60).every((m) => m < 19 * 60) && times.includes(18 * 60 + 30), `times ${times}`);
+      // The picked 7 PM (carried over from the default) is named by the check.
+      await page.locator('[data-tm117-time]').selectOption(String(19 * 60));
       await page.locator('[data-tm-open-signup]').click();
       await page.waitForTimeout(600);
       assert(flat(await page.locator('[data-tm-error]').textContent()) === 'The early price must end before Pay by (Wed, Dec 2, 7 PM).', 'the Pay by line');

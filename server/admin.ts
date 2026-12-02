@@ -11,6 +11,7 @@ import { directLoadForAll, fewerDb, fewerQueriesForAll, lastScreenAdminFlags, la
 import { pendingRequestViews, requestPlayersRead } from './creditActions';
 import { formatDateTime, formatShortDate, formatTimeRange, localParts, zonedTimeToUtc } from '../shared/time';
 import { earlyBirdForAll } from './earlyBird';
+import { earlyBirdAllowed } from '../shared/earlyBird';
 import { adminLogin, adminLogout, checkCurrentPinCounted, hashGroupWord, markKnownOrganizerPhone, requireAdmin, revokeAdminSessions, startAdminSession } from './auth';
 import { ADMIN_COOKIE, clearCookie, type Ctx } from './context';
 import { hashPin, newId, randomToken } from './crypto';
@@ -556,6 +557,8 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     ...(tour.forAll ? { tournamentsForAll: true as const } : {}),
     // Zip 94 (server/earlyBird.ts): Early bird pricing's Settings row, only while on (the one read of every switch row, no trip).
     ...((await earlyBirdForAll(ctx.db, group.id)) ? { earlyBirdForAll: true as const } : {}),
+    // Zip 117: the kill switch (EARLY_BIRD=off, no read): Create then shows no early rows, as the gear sheet.
+    ...(earlyBirdAllowed(ctx.env.EARLY_BIRD) ? {} : { earlyBirdKilled: true as const }),
     // Preview only (PREVIEW_CALM exists only in [env.preview.vars]): the Tournament test page, while the switch is on. Never on live.
     ...(tour.on && previewSiteFor(ctx) ? { tournamentTest: true as const } : {}),
     ...(playersSheet.on ? { playersSheetRedo: true as const } : {}),
