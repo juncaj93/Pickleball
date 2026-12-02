@@ -9610,3 +9610,12 @@ https://claude-new-session-hw2aof.pickleball-club-9h0.pages.dev (fake database).
   100 / 125 / 150 %.
 - Preview: Tournament test page, "115: partner" (11 stages; server/zip115Test.ts). The 8 teams stage uses Indy, Kai, Gale, Harper, Jules and
   Lee from the usual set, active only in that stage.
+
+### Results (Wed Dec 2)
+- Unit: 258 files green, 4780 passed (tsc clean). Browser: all 101 scripts green (zip55, zip56, zip59, zip60 follow the every-style date
+  question and the fourth style choice; admin-v2 green on its rerun alone, a busy-machine timing check).
+- Fresh reviewer: one bug (Pair with someone else could half-save on a stale screen) and four races, all fixed with tests.
+- Admin load (scripts/zip82-speed.ts, SEEN=1): dashboard 4 trips / 65 statements, the 5 second check 2 / 16, on main and on this branch
+  (all_locked, mid, zip115_tickets, zip115_round2). The Pairs sheet's ratings: its own read on open only.
+- Preview https://claude-new-session-5mygno.pickleball-club-9h0.pages.dev; migration 0031 on pickleball-preview only; integrity checks there
+  22 + 8 + 14 columns, all 0.
