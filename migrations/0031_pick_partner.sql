@@ -1,6 +1,7 @@
 -- Zip 115, "Pick your partner" (shared/partner.ts): the third tournament style. Players pick their own partner at sign up; the organizer
 -- approves each pair; the night is played exactly like Locked doubles (the format stays 'doubles', so every Locked doubles screen and rule
--- works unchanged). Alex OK'd this migration on the PREVIEW database only (Tue Dec 1, 2026). Live waits for his OK.
+-- works unchanged). Alex OK'd this migration on the PREVIEW database (Tue Dec 1, 2026) and on LIVE (Wed Dec 2, 2026; run before the
+-- Zip 115 code).
 --
 -- Additive only: ONE new nullable column on tournaments and FOUR new nullable columns on tournament_signups. Every row that exists today
 -- (The Cold Open included) gets NULL in all of them, which means "not Pick your partner, nobody picked anyone": every screen reads exactly as
