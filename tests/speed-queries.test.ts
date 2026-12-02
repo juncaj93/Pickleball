@@ -21,7 +21,7 @@ const MOMENTS = {
   duringGame: Date.parse('2026-11-11T01:30:00.000Z'), // Tue Nov 10, 8:30 PM Eastern
   morningAfter: Date.parse('2026-11-11T14:00:00.000Z'), // Wed Nov 11, 9:00 AM Eastern
 };
-const ZIP9_10 = ['short_games_on', 'card_time_buttons_on', 'card_cleanup_on'];
+const ZIP9_10 = ['short_games_on', 'card_time_buttons_on'];
 
 async function world(at: number, zip910: boolean, extraEnv: Record<string, string> = {}) {
   const { sql } = await buildSeed(at);
@@ -210,9 +210,9 @@ describe('SPEED_FEWER_QUERIES: the wrapper never answers from before a write', (
     const ctx = makeCtx(new Request('https://preview.example/api/x', { headers: ON }), { ...w.env, DB: w.raw }, MOMENTS.weekend);
     const { ctx: fast } = withFewerQueries(ctx);
     const gid = (w.raw.raw.prepare('SELECT id FROM groups').get() as { id: string }).id;
-    const ask = () => fast.db.prepare("SELECT 1 AS x FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark' LIMIT 1").bind(gid, 'card_cleanup_on').first();
+    const ask = () => fast.db.prepare("SELECT 1 AS x FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark' LIMIT 1").bind(gid, 'short_games_on').first();
     expect(await ask()).toEqual({ x: 1 });
-    await fast.db.prepare("DELETE FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark'").bind(gid, 'card_cleanup_on').run();
+    await fast.db.prepare("DELETE FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark'").bind(gid, 'short_games_on').run();
     expect(await ask()).toBeNull();
   });
 

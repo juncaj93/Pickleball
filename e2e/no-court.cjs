@@ -134,10 +134,11 @@ async function main() {
     });
   }
 
-  await check('the second not-booked game counts everyone who tapped I\'m in ("3 of 4 in", never "0 on standby") and offers I\'m in', async () => {
+  await check('the second not-booked game counts everyone who tapped I\'m in (three balls, never "0 on standby") and offers I\'m in', async () => {
     const { ctx, page } = await open('Brandon');
     const t = await text(page, B);
-    assert(/3 of 4 in/.test(t), `count line: ${t}`);
+    // Zip 113: no count text (one ball per person): 3 balls, 1 empty seat.
+    assert((await row(page, B).locator('.in-line .dots .ball').count()) === 3, `balls: ${t}`);
     assert(/Ryan, Julian, Nathan/.test(t), `names: ${t}`);
     assert((await row(page, B).getByRole('button', { name: "I’m in" }).count()) === 1, `I'm in button: ${t}`);
     assert((await row(page, B).getByRole('button', { name: /standby/i }).count()) === 0, 'a standby button is still there');
@@ -154,7 +155,7 @@ async function main() {
     assert(/^(You’re in|Game on!)/.test(bannerText) && !FORBIDDEN.test(bannerText), `banner after I'm in: "${bannerText}"`);
     await row(page, B).locator('.st-in', { hasText: "You’re in" }).waitFor();
     let t = await text(page, B);
-    assert(/4 in/.test(t) && /Drop out/.test(t) && !FORBIDDEN.test(t), `joined: ${t}`);
+    assert((await row(page, B).locator('.in-line .dots .ball').count()) === 4 && /Drop out/.test(t) && !FORBIDDEN.test(t), `joined: ${t}`);
     await pop.waitFor({ state: 'detached', timeout: 5000 });
     // Drop out: the confirm sheet and the Undo banner use no waiting words either.
     await row(page, B).getByRole('button', { name: 'Drop out' }).click();

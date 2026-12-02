@@ -115,7 +115,7 @@ describe('organizer Home', () => {
     await (await playerPhone(ctx, 'Frankie')).call('POST', `/api/sessions/${s.id}/withdraw`, {});
     ctx.app.now = Date.parse(s.startsAt) - 20 * HOUR;
     let d = await dash(ctx);
-    expect(d.sessions.find((x: any) => x.id === s.id)).toMatchObject({ confirmedCount: 5, state: { flags: { underfilled: false, openSpots: 5, playersNeeded: 0 } } });
+    expect(d.sessions.find((x: any) => x.id === s.id)).toMatchObject({ confirmedCount: 5, state: { flags: { underfilled: false, openSpots: 7, playersNeeded: 0 } } });
     let kinds = buildTodo(d).map((i) => i.kind);
     expect(kinds).not.toContain('five');
     // On game day the unpaid players show as "Mark paid tonight".

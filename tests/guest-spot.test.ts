@@ -217,45 +217,14 @@ describe('spots', () => {
     expect(s.countText).toBe('4 in');
     expect(s.confirmed).toHaveLength(4);
   });
-  it('full game: the guest waits behind the host, moves in when a spot opens, and the host then owes $28', async () => {
-    const w = await world({ maxPlayers: 5 });
-    const g = await game(w);
-    await join(w, g.id, ['Blair', 'Casey', 'Devon', 'Emery', 'Frankie']);
-    const r = await addGuest(w, g.id, 'Blair');
-    expect(r.data.guest.status).toBe('waitlisted');
-    // A later player waits behind the guest.
-    await join(w, g.id, ['Gale']);
-    let s = await mineOn(w, 'Gale', g.id);
-    expect(s.waitlist.map((x) => x.name)).toEqual(['Sam', 'Gale']);
-    expect(s.mine?.waitlistPosition).toBe(2);
-    const host = await mineOn(w, 'Blair', g.id);
-    expect(host.mine?.oweCents).toBe(1400);
-    expect(host.mine?.guest?.status).toBe('waitlisted');
-    // Casey drops: the guest takes the spot, not Gale.
-    expect((await call(w, 'Casey', 'POST', `/api/sessions/${g.id}/withdraw`, {})).status).toBe(200);
-    s = await mineOn(w, 'Gale', g.id);
-    expect(s.confirmed.map((x) => x.name)).toEqual(['Blair', 'Sam', 'Devon', 'Emery', 'Frankie']);
-    expect(s.waitlist.map((x) => x.name)).toEqual(['Gale']);
-    expect((await mineOn(w, 'Blair', g.id)).mine?.oweCents).toBe(2800);
-  });
-  it('waitlist promotion when a guest is removed: the first waiter moves in', async () => {
-    const w = await world({ maxPlayers: 5 });
+  it('no waitlist (Zip 113): past the old Max players a guest is simply in', async () => {
+    const w = await world({ maxPlayers: 4 });
     const g = await game(w);
     await join(w, g.id, ['Blair', 'Casey', 'Devon', 'Emery']);
-    await addGuest(w, g.id, 'Blair');
-    await join(w, g.id, ['Frankie']);
-    expect((await mineOn(w, 'Frankie', g.id)).mine?.status).toBe('waitlisted');
-    const r = await call(w, 'Blair', 'POST', `/api/sessions/${g.id}/remove-guest`, {});
+    const r = await addGuest(w, g.id, 'Blair');
     expect(r.status, r.text).toBe(200);
-    expect((await mineOn(w, 'Frankie', g.id)).mine?.status).toBe('confirmed');
-    expect((await mineOn(w, 'Blair', g.id)).mine?.oweCents).toBe(1400);
-  });
-  it('card cleanup on (no waitlist): a full game refuses a guest', async () => {
-    const w = await world();
-    expect((await admin(w, 'PUT', '/api/admin/zip10-switch', { on: true })).status).toBeLessThan(500);
-    const g = await game(w);
-    await join(w, g.id, ['Blair', 'Casey']);
-    expect((await addGuest(w, g.id, 'Blair')).status).toBe(200);
+    expect(r.data.guest.status).toBe('confirmed');
+    expect((await mineOn(w, 'Casey', g.id)).countText).toBe('5 in');
   });
 });
 
@@ -442,7 +411,7 @@ describe('a game with no guest is exactly as before', () => {
       await markPaid(w, g.id, 'Casey');
       const s = await mineOn(w, 'Blair', g.id);
       const a = await adminGame(w, g.id);
-      answers.push({ s, roster: a.roster, c: a.confirmedCount, w: a.waitlistCount, p: [a.paidCount, a.payableCount] });
+      answers.push({ s, roster: a.roster, c: a.confirmedCount, p: [a.paidCount, a.payableCount] });
     }
     expect(JSON.stringify(answers[1]).replace(/[0-9a-f-]{36}/g, 'ID')).toBe(JSON.stringify(answers[0]).replace(/[0-9a-f-]{36}/g, 'ID'));
     expect(DAY).toBeGreaterThan(0);
@@ -578,25 +547,6 @@ describe('more money and seats', () => {
     expect((await mineOn(w, 'Devon', g.id)).mine?.lateFee?.oweCents).toBe(900);
     expect((await mineOn(w, 'Blair', g.id)).mine?.shareCents).toBe(1800);
   });
-  it('a waitlisted host with a waitlisted guest: the host moves in first, then the guest, each on its own spot', async () => {
-    const w = await world({ maxPlayers: 4 });
-    const g = await game(w);
-    await join(w, g.id, ['Casey', 'Devon', 'Emery', 'Frankie', 'Blair']);
-    expect((await mineOn(w, 'Blair', g.id)).mine?.status).toBe('waitlisted');
-    const r = await addGuest(w, g.id, 'Blair');
-    expect(r.data.guest.status).toBe('waitlisted');
-    expect((await mineOn(w, 'Casey', g.id)).waitlist.map((x) => x.name)).toEqual(['Blair', 'Sam']);
-    await call(w, 'Casey', 'POST', `/api/sessions/${g.id}/withdraw`, {});
-    let s = await mineOn(w, 'Blair', g.id);
-    expect(s.mine?.status).toBe('confirmed');
-    expect(s.mine?.guest?.status).toBe('waitlisted');
-    expect(s.mine?.oweCents).toBe(1400);
-    await call(w, 'Devon', 'POST', `/api/sessions/${g.id}/withdraw`, {});
-    s = await mineOn(w, 'Blair', g.id);
-    expect(s.mine?.guest?.status).toBe('confirmed');
-    expect(s.mine?.oweCents).toBe(2800);
-    expect(s.countText).toBe('4 in, full');
-  });
   it('under 4 with the guest gone: removing the guest from a 4-player game leaves 3 (the game is short again)', async () => {
     const w = await world();
     const g = await game(w);
@@ -658,17 +608,6 @@ describe('fresh review fixes', () => {
     expect((await addGuest(w, g.id, 'Casey')).status).toBe(200);
     expect(await credit(w, 'Emery')).toBe(1400);
     expect((await mineOn(w, 'Emery', g.id)).mine?.lateFee ?? null).toBeNull();
-  });
-  it('a waiting guest moving in clears a late dropper\'s $14 too', async () => {
-    const w = await world({ lateFees: true, maxPlayers: 4 });
-    const g = await game(w);
-    await join(w, g.id, ['Blair', 'Casey', 'Devon', 'Emery']);
-    expect((await addGuest(w, g.id, 'Blair')).data.guest.status).toBe('waitlisted');
-    w.app.now = g.start - 6 * HOUR;
-    // Emery leaves 3 in plus Sam waiting: Sam moves in at once, so the game is not short and Emery owes nothing.
-    const d = await call(w, 'Emery', 'POST', `/api/sessions/${g.id}/withdraw`, {});
-    expect(d.data.lateFee).toBeUndefined();
-    expect((await mineOn(w, 'Blair', g.id)).mine?.guest?.status).toBe('confirmed');
   });
   it("the card's late-drop warning agrees with the server when the host's own guest is waiting", async () => {
     const w = await world({ lateFees: true, maxPlayers: 4 });
@@ -1176,17 +1115,6 @@ describe('round 3: a late pair owes only the spots the game is short', () => {
     expect((await mineOn(w, 'Casey', g.id)).mine?.lateFee?.oweCents).toBe(1400);
   });
 
-  it('review: To waitlist is refused while a guest spot is owed', async () => {
-    const w = await world({ lateFees: true });
-    const g = await game(w);
-    await join(w, g.id, ['Blair', 'Casey', 'Devon']);
-    await addGuest(w, g.id, 'Blair');
-    late(w, g);
-    await removeOwn(w, g.id, 'Blair');
-    const mv = await admin(w, 'POST', `/api/admin/sessions/${g.id}/roster`, { playerId: w.byName.Blair, action: 'waitlist' });
-    expect(mv.status).toBe(409);
-    expect((await mineOn(w, 'Blair', g.id)).mine?.guestOwed?.name).toBe('Sam');
-  });
 });
 
 describe('Zip 80 (the review): confirming a host\'s I paid after Finalize gives back what is above BOTH shares', () => {

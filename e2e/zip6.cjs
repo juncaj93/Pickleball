@@ -527,8 +527,8 @@ async function main() {
       // Today's Home lists the first six games and keeps the rest behind "More games (N)": open it.
       await p.page.locator('main button.btn.ghost.block', { hasText: /More games/ }).first().click();
       await p.page.waitForTimeout(500);
-      if (await p.page.evaluate(() => document.documentElement.hasAttribute('data-card-cleanup'))) {
-        // Zip 10 "Card cleanup" (on in the fake world): every LATER game is a small tinted card, the canceled one too, lined up with the others.
+      {
+        // Zip 10 "Card cleanup" (the only look since Zip 113, no html attribute): every LATER game is a small tinted card, the canceled one too, lined up with the others.
         const c = await p.page.evaluate(() => {
           const off = document.querySelector('.schedule > .sched.cl-later.off');
           const sib = [...document.querySelectorAll('.schedule > .sched.cl-later')].find((x) => !x.classList.contains('off'));

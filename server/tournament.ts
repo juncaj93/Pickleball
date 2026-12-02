@@ -903,6 +903,9 @@ const shownDate = (t: TournamentRow): string | null => (statusOf(t) === 'date_pi
  * creating it: just "Format: Locked doubles", no vote claim). `key` is new for every date pick (a re-pick or a reschedule shows a fresh
  * alert) and carries the player, so a dismissed alert stays dismissed for that player only. No vote counts, ever.
  */
+/** Zip 113: added to "Most players voted ..." while the style can still change (tickets not closed yet). */
+export const STYLE_AT_PAY_BY = 'Style is set at Pay by.';
+
 function formatAlertFor(t: TournamentRow, group: GroupRow, playerId: string, nowMs: number, styleTbd = false, signups: readonly SignupRow[] = []): { key: string; title: string; sub: string } | null {
   // Every tournament gets it when its date is locked (Alex, pass 2); only a real vote majority says "Most players voted". A format chosen when
   // creating it (no source), changed by hand, or decided by the tie rule shows the date and the format only.
@@ -918,8 +921,9 @@ function formatAlertFor(t: TournamentRow, group: GroupRow, playerId: string, now
   const counts = tallyVotes(signups.filter((r) => r.status === 'in' && r.is_active === 1 && storedDays(r.dates).includes(date)).map((r) => r.format_vote));
   const words = formatAlertWords(t.name, t.final_date, formatOf(t), source, counts, tomorrow);
   // Zip 64: the style is not final until tickets close: the alert says the vote's result only when it was a real majority, else "TBD".
-  // (A real majority's "Most players voted Americano." stays: it is a fact about the vote, not the final style.)
-  if (styleTbd && !words.sub.startsWith('Most players')) words.sub = 'Tournament style TBD';
+  // Zip 113 (audit 109): a real majority's "Most players voted Locked doubles." sat right above the card's "Tournament style TBD" and read
+  // as a contradiction; it now says when the style is decided.
+  if (styleTbd) words.sub = words.sub.startsWith('Most players') ? `${words.sub} ${STYLE_AT_PAY_BY}` : 'Tournament style TBD';
   // Zip 115: Pick your partner was decided when it was created (no vote, no switch).
   if (isPartner(t)) words.sub = 'Pick your partner';
   return { key: `fmt:${t.id}:${t.date_picked_at ?? t.final_date}:${playerId}`, ...words };

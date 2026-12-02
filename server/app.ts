@@ -157,7 +157,6 @@ route('PUT', '/api/admin/sessions/:id/court-number', admin.setCourtNumber);
 route('POST', '/api/admin/sessions/:id/hide', admin.hideFromPlayers);
 route('POST', '/api/admin/sessions/:id/holiday-hours', admin.holidayHours);
 route('POST', '/api/admin/sessions/:id/card-done', admin.cardDone);
-route('POST', '/api/admin/sessions/:id/told', admin.markTold);
 route('GET', '/api/admin/export', (ctx) => admin.exportData(ctx));
 route('GET', '/api/admin/backup', (ctx) => admin.backupFile(ctx));
 // Zip 18: what the View as copy needs besides the backup (the switch rows and the on/off settings), read only. server/zip18.ts.
@@ -181,7 +180,6 @@ route('PUT', '/api/admin/home-collapse-switch', admin.setHomeCollapseSwitch);
 route('PUT', '/api/admin/last-call-switch', admin.setLastCallSwitch);
 route('PUT', '/api/admin/short-games-switch', admin.setShortGamesSwitch);
 route('PUT', '/api/admin/card-time-switch', admin.setCardTimeSwitch);
-route('PUT', '/api/admin/card-cleanup-switch', admin.setCardCleanupSwitch);
 route('PUT', '/api/admin/alert-cards-switch', admin.setAlertCardsSwitch);
 route('PUT', '/api/admin/speed-fewer-queries-switch', admin.setSpeedFewerQueriesSwitch);
 route('PUT', '/api/admin/speed-direct-load-switch', admin.setSpeedDirectLoadSwitch);

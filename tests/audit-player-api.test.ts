@@ -191,7 +191,7 @@ async function books(w: W, label = '') {
   for (const s of d.sessions) {
     const price = s.finalized ? s.finalized.priceCents : PRICE;
     const confirmed = s.roster.filter((r: any) => r.status === 'confirmed').length;
-    if (s.status !== 'canceled') expect(confirmed, `${label} never above the max`).toBeLessThanOrEqual(d.group.settings.maxPlayers);
+    if (s.status !== 'canceled') expect(confirmed, `${label} never above 12 (no cap since Zip 113)`).toBeLessThanOrEqual(12);
     for (const r of s.roster) {
       const used = rows.filter((x) => x.kind === 'used' && x.session_id === s.id && x.player_id === r.playerId && !x.ended_at).reduce((n, x) => n + x.amount_cents, 0);
       if (r.isOrganizer) {
@@ -243,7 +243,6 @@ function wayForward(raw: GroupView, label: string) {
     if (r.mine.status === 'confirmed' && r.mine.paymentStatus === 'paid') {
       expect(m.oweCents, `${label}: paid owes nothing`).toBe(0);
     }
-    if (r.mine.status === 'waitlisted') expect(m.oweCents + m.useCreditCents, `${label}: a waitlist spot owes nothing`).toBe(0);
   }
   // Owed and the top Pay card only for booked games, at the card's amount.
   for (const o of g.owed) {
@@ -263,48 +262,25 @@ describe('1. Sign up', () => {
       const v = await view(w, 'Lane');
       const s = sOf(v, g.id);
       expect(s.confirmed.map((c) => c.name)).toEqual(names);
-      expect(s.countText).toBe(n < 4 ? `${n} of 4 in` : n >= 10 ? `${n} in, full` : `${n} in`);
-      expect(s.full).toBe(n >= 10);
-      expect(s.joinAs).toBe(n >= 10 ? 'waitlist' : 'in');
-      expect(s.openSpots).toBe(10 - n);
+      expect(s.countText).toBe(n < 4 ? `${n} of 4 in` : `${n} in`);
+      expect(s.openSpots).toBe(12 - n);
       for (const name of names) expect(await mine(w, name, g.id)).toMatchObject({ status: 'confirmed', paymentStatus: 'unpaid', oweCents: PRICE, shareCents: PRICE });
       await books(w);
     });
   }
 
-  it('over full on a booked court: 11th and 12th go on the real waitlist, in order, owing nothing', async () => {
+  it('past 10 on a booked court: the 11th and 12th are simply in, owing $14 like anyone (no waitlist since Zip 113)', async () => {
     const w = await world({ court: 'booked' });
     const g = await on(w, '2026-11-03');
     await joinAll(w, g.id, ['Alex', 'Blair', 'Casey', 'Devon', 'Emery', 'Frankie', 'Gale', 'Harper', 'Indy', 'Jules']);
-    givePot(w, 'Kai', 1400);
-    expect(await join(w, g.id, 'Kai')).toEqual({ result: 'waitlisted', position: 1 });
-    expect(await join(w, g.id, 'Lane')).toEqual({ result: 'waitlisted', position: 2 });
-    expect(await mine(w, 'Kai', g.id)).toMatchObject({ status: 'waitlisted', waitlistPosition: 1, oweCents: 0, useCreditCents: 0, paymentStatus: 'not_applicable' });
-    expect(await mine(w, 'Lane', g.id)).toMatchObject({ status: 'waitlisted', waitlistPosition: 2 });
-    expect(await pot(w, 'Kai')).toBe(1400);
+    expect((await join(w, g.id, 'Kai')).result).toBe('confirmed');
+    expect((await join(w, g.id, 'Lane')).result).toBe('confirmed');
+    expect(await mine(w, 'Kai', g.id)).toMatchObject({ status: 'confirmed', oweCents: PRICE });
     const s = sOf(await view(w, 'Lane'), g.id);
-    expect(s.waitlist.map((x) => x.name)).toEqual(['Kai', 'Lane']);
-    expect(s.countText).toBe('10 in, full');
-    expect((await shown(w, 'Kai')).owed.some((o) => o.sessionId === g.id)).toBe(false);
+    expect(s.countText).toBe('12 in');
+    expect(s.waitlist ?? []).toEqual([]); // Zip 113: [] only for a page open across the deploy
     await books(w);
   });
-
-  for (const max of [4, 5, 6, 7, 8, 9, 10]) {
-    it(`max players ${max}: ${max} in is full, the next one waits, never above the max`, async () => {
-      const w = await world({ court: 'booked', maxPlayers: max });
-      const g = await on(w, '2026-11-05');
-      const all = ['Blair', 'Casey', 'Devon', 'Emery', 'Frankie', ...EXTRA];
-      for (const [i, n] of all.slice(0, max + 1).entries()) {
-        const r = await join(w, g.id, n);
-        expect(r.result, `${n} (#${i + 1})`).toBe(i < max ? 'confirmed' : 'waitlisted');
-      }
-      const s = sOf(await view(w, 'Lane'), g.id);
-      expect(s.confirmed).toHaveLength(max);
-      expect(s.countText).toBe(`${max} in, full`);
-      expect(s.waitlist).toHaveLength(1);
-      await books(w);
-    });
-  }
 
   for (const court of ['not_booked', 'waitlist'] as const) {
     it(`${court === 'waitlist' ? 'old waitlist (raw SQL)' : court} court: I'm in gives a normal seat (never standby), 'Court not booked', no Pay`, async () => {
@@ -313,7 +289,7 @@ describe('1. Sign up', () => {
       if (court === 'waitlist') expect((await setCourt(w, g.id, 'waitlist')).status).toBe(200);
       for (const n of ['Blair', 'Casey', 'Devon', 'Emery', 'Frankie', 'Gale']) expect((await join(w, g.id, n)).result).toBe('confirmed');
       const raw = await view(w, 'Blair');
-      expect(sOf(raw, g.id).waitlist).toEqual([]);
+      expect(sOf(raw, g.id).waitlist ?? []).toEqual([]); // Zip 113: [] only for a page open across the deploy
       expect(courtStatus(sOf(raw, g.id)).playerText).toBe('Court not booked');
       const disp = sOf(courtDisplay(raw), g.id);
       expect(disp.mine).toMatchObject({ status: 'confirmed', oweCents: 0 });
@@ -324,15 +300,14 @@ describe('1. Sign up', () => {
       expect(text).not.toMatch(/waitlist|waiting|standby|\bPay\b|\$14 due/i);
       await books(w);
     });
-    it(`${court} court, max 4, full: the 5th really waits (a real waitlist, only when full)`, async () => {
+    it(`${court} court, max 4: the 5th is simply in (no waitlist since Zip 113)`, async () => {
       const w = await world({ maxPlayers: 4 });
       const g = await on(w, '2026-11-05');
       if (court === 'waitlist') await setCourt(w, g.id, 'waitlist');
       await joinAll(w, g.id, ['Blair', 'Casey', 'Devon', 'Emery']);
-      expect(await join(w, g.id, 'Frankie')).toEqual({ result: 'waitlisted', position: 1 });
+      expect((await join(w, g.id, 'Frankie')).result).toBe('confirmed');
       const disp = sOf(await shown(w, 'Frankie'), g.id);
-      expect(disp.mine!.status).toBe('waitlisted');
-      expect(disp.joinAs).toBe('waitlist');
+      expect(disp.mine!.status).toBe('confirmed');
       await books(w);
     });
   }
@@ -403,19 +378,6 @@ describe('1. Sign up', () => {
     await books(w);
   });
 
-  it('the last seat, two players tap at once: one in, one waits; the one who waits keeps all their credit', async () => {
-    const w = await world({ court: 'booked', maxPlayers: 4 });
-    const g = await on(w, '2026-11-03');
-    await joinAll(w, g.id, ['Blair', 'Casey', 'Devon']);
-    givePot(w, 'Emery', 1400);
-    givePot(w, 'Frankie', 1400);
-    const [a, b] = await Promise.all([joinRaw(w, g.id, 'Emery'), joinRaw(w, g.id, 'Frankie')]);
-    expect([a.data.result, b.data.result].sort()).toEqual(['confirmed', 'waitlisted']);
-    const waiter = a.data.result === 'waitlisted' ? 'Emery' : 'Frankie';
-    expect(await pot(w, waiter)).toBe(1400);
-    expect(sOf(await view(w, 'Blair'), g.id).confirmed).toHaveLength(4);
-    await books(w);
-  });
 
   it('already in, I\'m in again: already_confirmed, nothing new used', async () => {
     const w = await world({ court: 'booked' });
@@ -499,13 +461,11 @@ describe('1. Sign up', () => {
 // =====================================================================================================
 describe('2. Drop out', () => {
   /** A seat in one money state on Tue Nov 3 (booked). */
-  async function seatIn(state: 'cash' | 'credit' | 'part' | 'part_cash' | 'unpaid' | 'claim' | 'claim_part' | 'waitlisted') {
-    const w = await world({ court: 'booked', maxPlayers: state === 'waitlisted' ? 4 : 10 });
+  async function seatIn(state: 'cash' | 'credit' | 'part' | 'part_cash' | 'unpaid' | 'claim' | 'claim_part') {
+    const w = await world({ court: 'booked', maxPlayers: 10 });
     const g = await on(w, '2026-11-03');
-    if (state === 'waitlisted') await joinAll(w, g.id, ['Blair', 'Devon', 'Emery', 'Frankie']);
     if (state === 'credit') givePot(w, 'Casey', 1400);
     if (state === 'part' || state === 'part_cash' || state === 'claim_part') givePot(w, 'Casey', 300);
-    if (state === 'waitlisted') givePot(w, 'Casey', 500);
     await join(w, g.id, 'Casey');
     if (state === 'cash' || state === 'part_cash') expect((await markPaid(w, g.id, 'Casey')).status).toBe(200);
     if (state === 'claim' || state === 'claim_part') expect((await iPaid(w, g.id, 'Casey')).status).toBe(200);
@@ -519,7 +479,6 @@ describe('2. Drop out', () => {
     ['unpaid', { back: 0, returned: 0, pot: 0 }],
     ['claim', { back: 0, returned: 0, pot: 0, claim: 1400 }],
     ['claim_part', { back: 0, returned: 0, pot: 0, claim: 1400 }],
-    ['waitlisted', { back: 0, returned: 0, pot: 500 }],
   ];
   for (const [state, exp] of cases) {
     it(`drop out, seat ${state}: the card promised exactly what came back (credit $${exp.returned / 100}, cash as credit $${exp.back / 100})`, async () => {
@@ -542,7 +501,7 @@ describe('2. Drop out', () => {
   }
 
   /** The Oct 31 bug, every money state: after a drop and a rejoin of the same game the card must show credit used or $14 due with a way to pay. */
-  for (const [state] of cases.filter(([s]) => s !== 'waitlisted')) {
+  for (const [state] of cases) {
     for (const court of ['booked', 'not_booked', 'waitlist'] as const) {
       it(`Oct 31: drop and rejoin the same game, seat ${state}, court ${court}: the card shows a way forward`, async () => {
         const { w, g } = await seatIn(state);
@@ -822,16 +781,6 @@ describe('3. Payment states and buttons', () => {
     await books(w);
   });
 
-  it('waitlist: the card owes nothing, no Pay, no owed entry', async () => {
-    const w = await world({ court: 'booked', maxPlayers: 4 });
-    const g = await on(w, '2026-11-03');
-    await joinAll(w, g.id, ['Blair', 'Casey', 'Devon', 'Emery', 'Frankie']);
-    const v = await shown(w, 'Frankie');
-    expect(sOf(v, g.id).mine).toMatchObject({ status: 'waitlisted', oweCents: 0, useCreditCents: 0 });
-    expect(v.owed).toEqual([]);
-    expect(card(v, g.id)).not.toMatch(/\bPay\b|\$14 due/);
-    await books(w);
-  });
 
   it('canceled with a reason: "Canceled - Thanksgiving" data, credit back, no Pay, no owed, I\'m in refused', async () => {
     const w = await world({ court: 'booked', courtAll: true });
@@ -1161,114 +1110,22 @@ describe('4. Credit', () => {
 });
 
 // =====================================================================================================
-describe('5. Waitlist and promotion', () => {
-  async function full(max = 4) {
-    const w = await world({ court: 'booked', maxPlayers: max });
+describe('5. No waitlist (Zip 113): Max players never caps a game, 12 is the database\u2019s limit', () => {
+  it('Max players 4: the 5th to the 12th are simply in (credit on at I\u2019m in), a drop moves nobody (the 13th refusal: tests/zip113-no-waitlist)', async () => {
+    const w = await world({ court: 'booked', maxPlayers: 4 });
     const g = await on(w, '2026-11-03');
-    await joinAll(w, g.id, ['Blair', 'Casey', 'Devon', 'Emery'].slice(0, max));
-    return { w, g };
-  }
-
-  it('order: three wait in tap order; positions 1, 2, 3 on each phone', async () => {
-    const { w, g } = await full();
-    for (const [i, n] of ['Frankie', 'Gale', 'Harper'].entries()) expect(await join(w, g.id, n)).toEqual({ result: 'waitlisted', position: i + 1 });
-    for (const [i, n] of ['Frankie', 'Gale', 'Harper'].entries()) expect((await mine(w, n, g.id))!.waitlistPosition).toBe(i + 1);
-  });
-
-  it('promotion on a drop: the first waiting moves in with "spot_opened", the rest move up', async () => {
-    const { w, g } = await full();
-    await joinAll(w, g.id, ['Frankie', 'Gale']);
+    const all = ['Alex', 'Blair', 'Casey', 'Devon', 'Emery', 'Frankie', ...EXTRA];
+    givePot(w, 'Frankie', 1400);
+    for (const n of all) expect((await join(w, g.id, n)).result, n).toBe('confirmed');
+    expect(await mine(w, 'Frankie', g.id)).toMatchObject({ status: 'confirmed', paidWithCredit: true });
+    const s = sOf(await view(w, 'Lane'), g.id);
+    expect(s).toMatchObject({ countText: '12 in', atLimit: true, openSpots: 0 });
     await drop(w, g.id, 'Blair');
-    expect(await mine(w, 'Frankie', g.id)).toMatchObject({ status: 'confirmed', promotion: 'spot_opened', oweCents: 1400 });
-    expect(await mine(w, 'Gale', g.id)).toMatchObject({ status: 'waitlisted', waitlistPosition: 1 });
-    expect(card(await shown(w, 'Frankie'), g.id)).toMatch(/\$14 due.*Pay/);
+    expect(sOf(await view(w, 'Casey'), g.id).confirmed).toHaveLength(11);
     await books(w);
-  });
-
-  for (const [credit, exp] of [[1400, { paymentStatus: 'paid', paidWithCredit: true }], [300, { creditCents: 300, oweCents: 1100 }], [2000, { paymentStatus: 'paid', paidWithCredit: true }]] as const) {
-    it(`credit applied on promotion: pot $${credit / 100}`, async () => {
-      const { w, g } = await full();
-      givePot(w, 'Frankie', credit);
-      await join(w, g.id, 'Frankie');
-      expect(await pot(w, 'Frankie')).toBe(credit);
-      await drop(w, g.id, 'Casey');
-      expect(await mine(w, 'Frankie', g.id)).toMatchObject({ status: 'confirmed', promotion: 'spot_opened', ...exp });
-      expect(await pot(w, 'Frankie')).toBe(Math.max(0, credit - PRICE));
-      await books(w);
-    });
-  }
-
-  it('promotion with a pending cash out: the reserved amount is not used; the card shows $14 due', async () => {
-    const { w, g } = await full();
-    givePot(w, 'Frankie', 1400);
-    await askCashOut(w, 'Frankie', 1400);
-    await join(w, g.id, 'Frankie');
-    await drop(w, g.id, 'Casey');
-    expect(await mine(w, 'Frankie', g.id)).toMatchObject({ status: 'confirmed', oweCents: 1400, creditCents: 0, useCreditCents: 0 });
-    expect((await view(w, 'Frankie')).credit).toMatchObject({ balanceCents: 1400, usableCents: 0, pending: { cents: 1400 } });
-    await books(w);
-  });
-
-  it('a waitlisted player leaves: the others move up, nobody is promoted past the max', async () => {
-    const { w, g } = await full();
-    await joinAll(w, g.id, ['Frankie', 'Gale', 'Harper']);
-    await drop(w, g.id, 'Gale');
-    expect((await mine(w, 'Harper', g.id))!.waitlistPosition).toBe(2);
-    expect(sOf(await view(w, 'Blair'), g.id).confirmed).toHaveLength(4);
-  });
-
-  it('two drops at the same moment: two promotions, never above the max', async () => {
-    const { w, g } = await full();
-    givePot(w, 'Frankie', 1400);
-    givePot(w, 'Gale', 1400);
-    await joinAll(w, g.id, ['Frankie', 'Gale', 'Harper']);
-    await Promise.all([drop(w, g.id, 'Blair'), drop(w, g.id, 'Casey')]);
-    const s = sOf(await view(w, 'Harper'), g.id);
-    expect(s.confirmed.map((c) => c.name).sort()).toEqual(['Devon', 'Emery', 'Frankie', 'Gale']);
-    expect(s.waitlist.map((c) => c.name)).toEqual(['Harper']);
-    expect(await pot(w, 'Frankie')).toBe(0);
-    expect(await pot(w, 'Gale')).toBe(0);
-    await books(w);
-  });
-
-  it('promoted, then drops and rejoins: promotion note gone, credit used once again', async () => {
-    const { w, g } = await full();
-    givePot(w, 'Frankie', 1400);
-    await join(w, g.id, 'Frankie');
-    await drop(w, g.id, 'Casey');
-    await drop(w, g.id, 'Frankie');
-    expect(await pot(w, 'Frankie')).toBe(1400);
-    await join(w, g.id, 'Frankie');
-    expect(await mine(w, 'Frankie', g.id)).toMatchObject({ status: 'confirmed', promotion: null, paidWithCredit: true });
-    await books(w);
-  });
-
-  it('a waitlisted player taps I\'m in again: stays in line, nothing changes', async () => {
-    const { w, g } = await full();
-    await joinAll(w, g.id, ['Frankie', 'Gale']);
-    expect(await join(w, g.id, 'Gale')).toEqual({ result: 'waitlisted', position: 2 });
-  });
-
-  it('FIXED (Nov 1): the organizer raises Max players while people wait: the first waiting player moves in', async () => {
-    const { w, g } = await full();
-    givePot(w, 'Frankie', 1400);
-    await join(w, g.id, 'Frankie');
-    expect((await setMax(w, 6)).status).toBe(200);
-    const s = sOf(await view(w, 'Frankie'), g.id);
-    // Rule: a real waitlist exists only when the game is full beyond Max players; 4 of 6 is not full.
-    expect(s.mine!.status, 'Frankie still waits on a game with 2 open spots').toBe('confirmed');
-    expect(s.waitlist).toEqual([]);
-    await books(w);
-  });
-
-  it('FIXED (Nov 1): after Max players goes up, a newcomer\'s I\'m in does not jump ahead of someone already waiting', async () => {
-    const { w, g } = await full();
-    await join(w, g.id, 'Frankie');
-    await setMax(w, 5);
-    expect((await join(w, g.id, 'Gale')).result).toBe('waitlisted');
-    expect((await mine(w, 'Frankie', g.id))!.status, 'Frankie (waiting first) got the 5th spot').toBe('confirmed');
   });
 });
+
 
 // =====================================================================================================
 describe('6. Time edges (fake clock)', () => {
@@ -1437,7 +1294,6 @@ describe('7. Privacy', () => {
     for (const p of v.players) expect(Object.keys(p).sort()).toEqual(['id', 'name']);
     for (const s of v.sessions) {
       for (const c of s.confirmed) expect(Object.keys(c).sort()).toEqual(['attendanceConfirmed', 'name']);
-      for (const c of s.waitlist) expect(Object.keys(c)).toEqual(['name']);
     }
     // Blair's own history is only Blair's.
     expect(v.credit).toEqual({ balanceCents: 0, usableCents: 0, pending: null, history: [] });
@@ -1733,17 +1589,17 @@ describe('9. More edges a bored friend would poke', () => {
     await books(w);
   });
 
-  it('the organizer lowers Max players below who is in: nobody is bumped; the card says full; a newcomer waits', async () => {
+  it('the organizer lowers Max players below who is in: nobody is bumped, and a newcomer is simply in (Zip 113: no cap)', async () => {
     const w = await world({ court: 'booked' });
     const g = await on(w, '2026-11-03');
     await joinAll(w, g.id, ['Blair', 'Casey', 'Devon', 'Emery', 'Frankie', 'Gale']);
     await setMax(w, 4);
     const s = sOf(await view(w, 'Harper'), g.id);
     expect(s.confirmed).toHaveLength(6);
-    expect(s).toMatchObject({ full: true, joinAs: 'waitlist', openSpots: 0 });
-    expect(await join(w, g.id, 'Harper')).toEqual({ result: 'waitlisted', position: 1 });
+    expect(s).toMatchObject({ countText: '6 in', openSpots: 6 });
+    expect((await join(w, g.id, 'Harper')).result).toBe('confirmed');
     await drop(w, g.id, 'Blair');
-    expect((await mine(w, 'Harper', g.id))!.status).toBe('waitlisted');
+    expect((await mine(w, 'Harper', g.id))!.status).toBe('confirmed');
   });
 
   it('a removed player\'s credit stays theirs (books) and returns if they are added back', async () => {

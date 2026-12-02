@@ -85,17 +85,6 @@ describe('review: played, not finalized, projections', () => {
     const x = await comingUnbooked(w.organizer, monthOf(Date.parse(s0.startsAt)), [s0.id]);
     expect(t.projected).toMatchObject({ addedCourts: 1 + x, courtCostCents: 4800 + x * COURT, playersPayCents: 4200 + x * PLAYERS }); // 3 x $14 for the one court
   });
-  it('P2 waitlisted players are not counted in projected (max 4, fifth waits)', async () => {
-    const w = await world({ maxPlayers: 4 });
-    const s0 = await firstSession(w);
-    await fill(w, s0, ['Blair', 'Casey', 'Devon', 'Emery', 'Frankie'], []);
-    const sv = (await dash(w)).sessions.find((s: any) => s.id === s0.id);
-    expect(sv.roster.filter((r: any) => r.status === 'waitlisted' || r.status === 'waitlist').length).toBe(1);
-    const t = (await money(w, monthOf(Date.parse(s0.startsAt)))).rework;
-    // 4 confirmed x $14 = $56; the waitlisted fifth adds nothing.
-// (+ x: the month's other games still to come, not booked; Zip 13 counts them in Projected as if played.)
-    expect(t.projected.playersPayCents).toBe(4200 + (await comingUnbooked(w.organizer, monthOf(Date.parse(s0.startsAt)), [s0.id])) * PLAYERS); // 3 x $14 for the one court, whoever is in or waiting
-  });
   it('P3 organizer marked paid on a played game is never collected', async () => {
     const w = await world();
     const s0 = await firstSession(w);

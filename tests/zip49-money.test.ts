@@ -29,7 +29,6 @@ import {
   owedOf,
   PRICE,
   rowOf,
-  roster,
   selfPaid,
   sessOf,
   view,
@@ -297,57 +296,6 @@ describe('Item 3 (F-3): words say the real amount', () => {
   });
 });
 
-describe('Item 4 (F-4): I paid $14, then the guest moves in', () => {
-  it('before the confirm: "Paid $14 · $14 due", Sam unpaid; after: the seat owes $14 and nobody reads Paid for Sam', async () => {
-    const w = await world({ guests: true, maxPlayers: 5 });
-    const g = await game(w);
-    await join(w, g.id, ['Blair', 'Casey', 'Devon', 'Emery', 'Frankie']);
-    expect((await addGuest(w, g.id, 'Blair')).data.guest.status).toBe('waitlisted');
-    await selfPaid(w, g.id, 'Blair');
-    await drop(w, g.id, 'Casey');
-    const before = (await mineOn(w, 'Blair', g.id)).mine!;
-    expect(before).toMatchObject({ paymentStatus: 'paid', claimCents: 1400, oweCents: 1400, shareCents: 2800 });
-    let b = await rowOf(w, g.id, 'Blair');
-    expect(b.guest).toMatchObject({ status: 'confirmed', hostPaid: true, paid: false, hostOwesCents: 0, guestOwesCents: 1400 });
-    expect((await sessOf(w, g.id)).paidCount).toBe(1);
-    await markPaid(w, g.id, 'Blair');
-    b = await rowOf(w, g.id, 'Blair');
-    expect(b).toMatchObject({ paymentStatus: 'unpaid', owesCents: 1400, paidEarlierCents: 1400 });
-    expect(b.guest).toMatchObject({ hostPaid: true, paid: false, guestOwesCents: 1400 });
-    expect((await mineOn(w, 'Blair', g.id)).mine).toMatchObject({ paymentStatus: 'unpaid', oweCents: 1400 });
-    // Paying the rest settles it: $28 on the seat.
-    await markPaid(w, g.id, 'Blair');
-    expect(await rowOf(w, g.id, 'Blair')).toMatchObject({ paymentStatus: 'paid', paymentAmountCents: 2800, owesCents: 0 });
-    expect(health(w)).toEqual({});
-  });
-});
-
-describe('Item 5 (F-6): a guest is never left waiting while there is room', () => {
-  it('To waitlist then Give spot on a host with a guest: both are back in', async () => {
-    const w = await guests();
-    const g = await game(w);
-    await join(w, g.id, ['Blair', 'Casey', 'Devon', 'Emery']);
-    await addGuest(w, g.id, 'Blair');
-    expect((await roster(w, g.id, 'Blair', 'waitlist')).status).toBe(200);
-    expect((await roster(w, g.id, 'Blair', 'confirm')).status).toBe(200);
-    const s = await sessOf(w, g.id);
-    expect(s.confirmedCount).toBe(5);
-    expect((await rowOf(w, g.id, 'Blair')).guest).toMatchObject({ name: 'Sam', status: 'confirmed' });
-    expect((await rowOf(w, g.id, 'Blair')).owesCents).toBe(2800);
-  });
-
-  it('a full game: Give spot leaves the guest waiting (no room), and nobody goes over the max', async () => {
-    const w = await world({ guests: true, maxPlayers: 5 });
-    const g = await game(w);
-    await join(w, g.id, ['Blair', 'Casey', 'Devon', 'Emery']);
-    await addGuest(w, g.id, 'Blair');
-    await roster(w, g.id, 'Blair', 'waitlist');
-    await join(w, g.id, ['Frankie']);
-    expect((await roster(w, g.id, 'Blair', 'confirm')).status).toBe(200);
-    expect((await sessOf(w, g.id)).confirmedCount).toBe(5);
-    expect((await rowOf(w, g.id, 'Blair')).guest).toMatchObject({ status: 'waitlisted' });
-  });
-});
 
 describe('Item 6 (F-21): odd guest names', () => {
   it('the name rule, case by case', () => {

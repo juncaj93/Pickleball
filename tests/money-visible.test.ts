@@ -58,8 +58,7 @@ describe('the words', () => {
     expect(joinedText({ result: 'confirmed', creditCents: 300 }, false, 1400)).toBe("You’re in. $3 credit used, $11 due.");
     expect(joinedText({ result: 'confirmed', creditCents: 300 }, true, 1400)).toBe("You’re in. $3 credit used.");
     expect(joinedText({ result: 'confirmed' }, false, 1400)).toBe("You’re in");
-    // Waitlist and standby wording is unchanged, and a no-court game never says it.
-    expect(joinedText({ result: 'waitlisted', position: 2 }, false, 1400)).toBe("You’re 2nd on the waitlist");
+    // No waitlist (Zip 113); an old standby answer reads as in.
     expect(joinedText({ result: 'standby', position: 1 }, true, 1400)).toBe("You’re in");
   });
 

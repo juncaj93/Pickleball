@@ -104,7 +104,7 @@ const norm = (xs) => xs.map((x) => x.replace(/\s+/g, ''));
             assert((await page.locator('.tm87 [data-tm-cancel-or-reschedule], .tm87 .tm86-change').count()) === 0, 'no Change button, no Cancel or reschedule link');
             // The date row: the time on one line at 390 and wider; the plan line too.
             if (width >= 390) {
-              for (const sel of ['.tm87-when .tm86-when-main', '.tm87-when .tm86-when-sub']) {
+              for (const sel of ['.tm87-when .tm86-when-main', '.tm87-when .tm86-when-sub[data-tm-home-plan]'] /* Zip 113: Zip 92 added a second sub line (the court time), so the plan line by its own mark */) {
                 const lines = await page.locator(sel).evaluate((e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)));
                 assert(lines === 1, `${stage} ${width}: ${sel} on ${lines} lines`);
               }

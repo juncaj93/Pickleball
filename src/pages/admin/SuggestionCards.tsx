@@ -12,7 +12,6 @@ import '../../do-now-admin.css';
 import { AlertCard } from '../../AlertCard';
 
 const KIND_LABEL: Record<SuggestionKind, string> = {
-  promoted: 'Spot opened',
   need: 'Need players',
   checkin: 'Check-in',
   final: 'Final price',

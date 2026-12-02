@@ -58,7 +58,7 @@ describe('the Later card shade (item 1)', () => {
   const block = (re: RegExp) => (re.exec(css) ?? [])[1] ?? '';
   // Zip 78 (one look): the Later card is the site's second surface with the site line, light and dark (the tokens turn dark by themselves).
   it('light is barely off white (the site surface-2), with the site line', () => {
-    const light = block(/:root\[data-card-cleanup\] \{([^}]*)\}/);
+    const light = block(/^:root \{([^}]*)\}/m);
     expect(light).toContain('--cl-later-bg: var(--surface-2);');
     expect(light).toContain('--cl-later-line: var(--line);');
   });

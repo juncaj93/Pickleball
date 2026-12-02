@@ -244,7 +244,7 @@ describe('late drops owe only when the game goes below 4', () => {
     expect((await drop(w, g.id, 'Casey')).lateFee).toBeTruthy();
   });
 
-  it('a waitlist that fills the seat at once: no debt (the waiting player counts)', async () => {
+  it('a drop from 5 leaves 4: no debt', async () => {
     const w = await world({ maxPlayers: 4 });
     const g = await game(w);
     await join(w, g.id, ['Blair', 'Casey', 'Devon', 'Emery', 'Frankie']);
@@ -428,33 +428,7 @@ describe('retries', () => {
 // ---------- independent review findings (Nov 2) ----------
 
 describe('review fixes', () => {
-  it('cancel with the fee kept: a paid waitlist seat (not in) gets its $14 back as credit; everyone in still owes', async () => {
-    const w = await world();
-    const g = await game(w);
-    await join(w, g.id, ['Blair', 'Casey', 'Devon', 'Emery', 'Frankie']);
-    await markPaid(w, g.id, 'Frankie');
-    expect((await admin(w, 'POST', `/api/admin/sessions/${g.id}/roster`, { playerId: w.byName.Frankie, action: 'waitlist' })).status).toBe(200);
-    at(w, g.start, 4);
-    expect((await admin(w, 'POST', `/api/admin/sessions/${g.id}/decision`, { decision: 'cancel', confirm: true, venueWaived: false })).status).toBe(200);
-    expect(await pot(w, 'Frankie')).toBe(PRICE);
-    expect(await owedOf(w, 'Blair', g.id)).toMatchObject({ amountCents: PRICE, lateFee: 'canceled_late' });
-    expect(health(w)).toEqual({});
-  });
 
-  it('moving a late-drop debtor to the waitlist is refused (the debt and its money stay put)', async () => {
-    const w = await world();
-    const g = await game(w);
-    await join(w, g.id, ['Blair', 'Casey', 'Devon', 'Emery']);
-    await markPaid(w, g.id, 'Blair');
-    at(w, g.start, 4);
-    await drop(w, g.id, 'Blair');
-    expect((await admin(w, 'POST', `/api/admin/sessions/${g.id}/roster`, { playerId: w.byName.Blair, action: 'waitlist' })).status).toBe(409);
-    expect((await rowOf(w, g.id, 'Blair'))).toMatchObject({ status: 'withdrawn', lateFee: { kind: 'late_drop', paid: true } });
-    w.app.now = g.start + 3 * HOUR;
-    await admin(w, 'POST', `/api/admin/sessions/${g.id}/finalize`, { everyone: true });
-    expect(await pot(w, 'Blair')).toBe(0);
-    expect((await rowOf(w, g.id, 'Blair')).lateFee).toMatchObject({ kind: 'late_drop' });
-  });
 
   it('"No" on a game you owe a late fee for does not end the debt', async () => {
     const w = await world();
@@ -961,7 +935,7 @@ describe('1b. the organizer drops late and the game goes on: treated like any pl
 });
 
 describe('2. Text the players', () => {
-  it('goes only to the players confirmed in that game: not the organizer, not the waitlist, not hidden players', async () => {
+  it('goes only to the players confirmed in that game: not the organizer, not hidden players', async () => {
     const w = await world({ maxPlayers: 4 });
     const g = await game(w);
     expect((await admin(w, 'POST', `/api/admin/sessions/${g.id}/me`, { in: true })).status).toBe(200);
@@ -969,11 +943,12 @@ describe('2. Text the players', () => {
     expect((await w.organizer.call('POST', `/api/admin/players/${w.byName.Casey}/admin-hide`, { hidden: true }, { 'X-Admin-R2': 'on' })).status).toBe(200);
     const d = (await w.organizer.call('GET', '/api/admin/dashboard', undefined, { ...w.headers, 'X-Admin-R2': 'on' })).data;
     const s = d.sessions.find((x: any) => x.id === g.id);
-    expect(s.roster.find((r: any) => r.name === 'Emery').status).toBe('waitlisted');
+    // Zip 113: no waitlist: with Max players at 4, Emery is simply in too.
+    expect(s.roster.find((r: any) => r.name === 'Emery').status).toBe('confirmed');
     const who = confirmedReach(d, s, false);
     const phoneOf = (n: string) => s.roster.find((r: any) => r.name === n).phone;
-    expect(who.phones.sort()).toEqual([phoneOf('Blair'), phoneOf('Devon')].sort());
-    expect(who.count).toBe(2);
+    expect(who.phones.sort()).toEqual([phoneOf('Blair'), phoneOf('Devon'), phoneOf('Emery')].sort());
+    expect(who.count).toBe(3);
     expect(who.phones).not.toContain(phoneOf(ORG));
   });
   it('the two texts, word for word, in order, with the booking link and the courts\' number', () => {
@@ -1054,7 +1029,7 @@ describe('4. the text after a late cancel follows the venue answer', () => {
     const d = await dash(w);
     return { w, g, d, s: d.sessions.find((x: any) => x.id === g.id) };
   }
-  it('No: "Heads up: today\'s game is canceled ..." to the confirmed players only (not the waitlist); the Home card text matches', async () => {
+  it('No: "Heads up: today\'s game is canceled ..." to the confirmed players only; the Home card text matches', async () => {
     const { d, s } = await canceled(false);
     const t = lateCancelText(d, s, '')!;
     const link = String(d.group.playerLink).replace(/^https?:\/\//, '').replace(/\/$/, '');
@@ -1066,7 +1041,6 @@ describe('4. the text after a late cancel follows the venue answer', () => {
     expect(t.body).toContain(link.split('/')[0]);
     const confirmedPhones = s.roster.filter((r: any) => r.status === 'confirmed').map((r: any) => r.phone).sort();
     expect(t.reach.phones.sort()).toEqual(confirmedPhones);
-    expect(t.reach.phones).not.toContain(s.roster.find((r: any) => r.status === 'waitlisted').phone);
     // The Home "Do this now" card's text button uses the same words and people.
     const item = sessionTexts(d, s, Date.parse(d.now)).find((x) => x.id === 'canceled')!;
     expect(item.body).toBe(t.body);

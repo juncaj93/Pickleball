@@ -11,9 +11,8 @@ import { cardWindows, deadlineMs } from '../shared/cards';
 import { isPaymentClaim, moneySeen, NO_SEAT_CREDIT, type SeatCredit } from '../shared/credit';
 import { holidayFor } from '../shared/holidays';
 import { courtSplit, flatAtFinalize } from '../shared/pricing';
-import { capOf, type GroupSettings } from '../shared/settings';
-import { countText, joinOutcome, openSpots } from '../shared/spots';
-import { NO_CAP_MAX } from '../shared/zip10';
+import type { GroupSettings } from '../shared/settings';
+import { countText, MAX_PLAYERS_LIMIT, openSpots } from '../shared/spots';
 import { computeSessionState } from '../shared/status';
 import {
   confirmedOf,
@@ -25,8 +24,7 @@ import {
   pricesFor,
   type SessionRow,
   statusInput,
-  waitlistOf,
-  waitQueue,
+
 } from './repo';
 import { bookingOpensMs } from '../shared/time';
 import { agreedStart, isWaitingOnTime } from '../shared/timeShift';
@@ -75,12 +73,9 @@ export function playerSessionView(
   lateFees = false,
 ): PlayerSessionView {
   const confirmed = confirmedOf(roster);
-  // "Card cleanup" (Zip 10): players never see a waitlist. Someone still on one (only possible while the switch is on for a test phone
-  // alone; switching it on for everyone moves every waiter in) reads as not in yet: their I'm in takes a seat like anyone's.
-  const noWaitlist = settings.noCap === true;
-  const waitlist = noWaitlist ? [] : waitlistOf(roster);
+  // No waitlist (Zip 113, for good). An old waitlisted row (none on live) reads as not in yet: their I'm in takes a seat like anyone's.
   const prices = pricesFor(session, roster, settings);
-  const mine = meId ? roster.find((r) => r.player_id === meId && !(noWaitlist && r.status === 'waitlisted')) : undefined;
+  const mine = meId ? roster.find((r) => r.player_id === meId && r.status !== 'waitlisted') : undefined;
   const started = nowMs >= Date.parse(session.starts_at);
   const canceled = session.status === 'canceled';
   const owes = !!mine && mine.status === 'confirmed' && mine.payment_status === 'unpaid' && prices.has(mine.player_id);
@@ -94,12 +89,10 @@ export function playerSessionView(
   // Zip 42 "Guest spot": guests count like players, and a seat with its guest in pays (and drops) for two. No guest: as before.
   const heads = headCount(confirmed);
   const myUnits = mine ? seatUnits(mine) : 1;
-  const queue = noWaitlist ? [] : waitQueue(roster);
   const lateWindow =
     lateFees && !!mine && mine.status === 'confirmed' && !canceled && !started && nowMs >= lateFeeCutoffMs(session.starts_at);
-  // The real waitlist (also when hidden), the same count the server's late-drop rule uses.
-  // Zip 42: my own waiting guest leaves with me, so it is not someone who could take my spot (server/lateFees.ts LEAVES_SHORT says the same).
-  const waitersLeft = waitQueue(roster).filter((e) => !(e.guest && e.row.id === mine?.id)).length;
+  // Nobody waits anymore (Zip 113), so nobody can take a dropped spot by themselves.
+  const waitersLeft = 0;
   // Round 3 (Alex): a host and guest leaving owe only the spots the game is short: 4 minus everyone left, at most the spots they take.
   // A host who still owes a guest's spot removed late leaves 2 spots too (that one is already owed). No guest: exactly dropLeavesShort.
   const myHeads = mine && guestIn(mine) ? 2 : 1;
@@ -113,10 +106,10 @@ export function playerSessionView(
   const ownRow: PlayerSessionView['mine'] = mine
     ? {
         status: mine.status,
-        waitlistPosition: mine.status === 'waitlisted' ? queue.findIndex((e) => !e.guest && e.row.id === mine.id) + 1 : null,
         attendanceConfirmed: !!mine.attendance_confirmed_at,
-        // "Card cleanup" (Zip 10): no waitlist, so no "Good news, a spot opened up" either (also for an older move-in).
-        promotion: !noWaitlist && mine.status === 'confirmed' && mine.promotion_reason ? 'spot_opened' : null,
+        // Zip 113: the old page's fields (see LEGACY_SESSION_FIELDS).
+        waitlistPosition: null,
+        promotion: null,
         shareCents: prices.get(mine.player_id)?.cents ?? null,
         paymentStatus: mine.payment_status,
         selfPaid: !!mine.self_paid_at,
@@ -188,13 +181,13 @@ export function playerSessionView(
       { name: r.display_name, attendanceConfirmed: !!r.attendance_confirmed_at },
       ...(guestIn(r) ? [{ name: r.guest_name as string, attendanceConfirmed: !!r.attendance_confirmed_at, guestOf: r.display_name }] : []),
     ]),
-    waitlist: queue.length === waitlist.length ? waitlist.map((r) => ({ name: r.display_name })) : queue.map((e) => (e.guest ? { name: e.row.guest_name as string, guestOf: e.row.display_name } : { name: e.row.display_name })),
-    openSpots: canceled || started ? 0 : openSpots(heads, capOf(settings)),
-    countText: countText(heads, noWaitlist ? Number.POSITIVE_INFINITY : settings.maxPlayers),
-    full: !noWaitlist && heads >= settings.maxPlayers,
-    // Zip 76 (the 🎾75 audit): with no waitlist, a game at the database's limit (12) shows "Full" instead of an I'm in that always fails.
-    ...(noWaitlist && heads >= NO_CAP_MAX && !canceled && !started ? { atLimit: true } : {}),
-    joinAs: noWaitlist ? 'in' : joinOutcome(heads, settings.maxPlayers),
+    openSpots: canceled || started ? 0 : openSpots(heads, MAX_PLAYERS_LIMIT),
+    countText: countText(heads, Number.POSITIVE_INFINITY),
+    // Zip 113 (fresh review): a phone with the app open across the deploy still runs the old page, which reads these three without a guard
+    // (an unbooked game would crash on waitlist.slice). Always the same harmless values; remove a release or two after Zip 113 is live.
+    ...LEGACY_SESSION_FIELDS,
+    // Zip 76 (the 🎾75 audit): a game at the database's limit (12) shows "Full" instead of an I'm in that always fails.
+    ...(heads >= MAX_PLAYERS_LIMIT && !canceled && !started ? { atLimit: true } : {}),
     holiday: holidayFor(session.starts_at, tz),
     courtState: shownCourt(session.booking_status, session.court_state).courtState,
     extra: !!session.is_extra,
@@ -234,25 +227,19 @@ export function adminPlayerView(p: PlayerRow): AdminPlayer {
   };
 }
 
-/** Waitlisted players first (in order), then regulars, then everyone else. */
+/**
+ * Zip 113 (fresh review): fields of the old waitlist that a page still open across the deploy reads without a guard. They never change
+ * (nobody waits, nothing is full, I'm in is always "in"). Remove a release or two after Zip 113 is live.
+ */
+export const LEGACY_SESSION_FIELDS = { waitlist: [] as [], full: false as const, joinAs: 'in' as const };
+
+/** Regulars first, then everyone else (no waitlist since Zip 113). */
 export function eligibleSubstitutes(roster: RosterRow[], players: PlayerRow[]): EligibleSubstitute[] {
-  const byId = new Map(players.map((p) => [p.id, p]));
-  const out: EligibleSubstitute[] = [];
-  const seen = new Set<string>();
-  for (const r of waitlistOf(roster)) {
-    const p = byId.get(r.player_id);
-    if (!p || !p.is_active || !p.can_receive_substitute_invites) continue;
-    out.push({ playerId: p.id, name: p.display_name, phone: p.phone_number, source: 'waitlist' });
-    seen.add(p.id);
-  }
   const inSession = new Set(roster.filter((r) => r.status === 'confirmed').map((r) => r.player_id));
-  const rest = players
-    .filter((p) => p.is_active && p.can_receive_substitute_invites && !inSession.has(p.id) && !seen.has(p.id))
-    .sort((a, b) => b.is_regular - a.is_regular || a.sort_order - b.sort_order);
-  for (const p of rest) {
-    out.push({ playerId: p.id, name: p.display_name, phone: p.phone_number, source: p.is_regular ? 'regular' : 'substitute' });
-  }
-  return out;
+  return players
+    .filter((p) => p.is_active && p.can_receive_substitute_invites && !inSession.has(p.id))
+    .sort((a, b) => b.is_regular - a.is_regular || a.sort_order - b.sort_order)
+    .map((p) => ({ playerId: p.id, name: p.display_name, phone: p.phone_number, source: p.is_regular ? 'regular' : 'substitute' }));
 }
 
 export function adminSessionView(
@@ -274,14 +261,10 @@ export function adminSessionView(
   timeShift = false,
 ): AdminSessionView {
   const confirmed = confirmedOf(roster);
-  const waitlist = waitlistOf(roster);
-  // Zip 42: the whole line, waiting guests included (no guest: the same entries as waitlist).
-  const queue = waitQueue(roster);
   const prices = pricesFor(session, roster, settings);
   const state = computeSessionState(statusInput(session, roster), nowMs, settings, tz);
   const order = new Map<string, number>();
   confirmed.forEach((r, i) => order.set(r.id, i));
-  waitlist.forEach((r, i) => order.set(r.id, 100 + i));
   const over = nowMs >= Date.parse(session.ends_at);
 
   const entries: AdminRosterEntry[] = [...roster]
@@ -341,18 +324,20 @@ export function adminSessionView(
             : { kind: fee, paid: r.payment_status === 'paid' && !r.refunded_at, oweCents: owes }
           : null,
         isOrganizer: me,
-        waitlistPosition: r.status === 'waitlisted' ? queue.findIndex((e) => !e.guest && e.row.id === r.id) + 1 : null,
+        // Zip 113: an old organizer page open across the deploy reads these (see LEGACY_SESSION_FIELDS).
+        waitlistPosition: null,
+        promotionReason: null,
+        promotionNotifiedAt: null,
         ...(() => {
           const gv = guestViewOf(r);
           if (!gv) return {};
-          const at = queue.findIndex((e) => e.guest && e.row.id === r.id);
           // Round 2: each person's own paid line (the money is still one record on this seat).
           const p = gv.status === 'confirmed' && share !== null && seatUnits(r) === 2 ? pairPaid(r, share, me ? NO_SEAT_CREDIT : potFor(r)) : null;
           return {
             guest: {
               name: gv.name,
               status: gv.status,
-              ...(gv.status === 'waitlisted' ? { waitlistPosition: at >= 0 ? at + 1 : null } : {}),
+
               ...(p ? { shareCents: p.shareCents, paid: p.guest, hostPaid: p.host, hostOwesCents: p.hostOwesCents, guestOwesCents: p.guestOwesCents } : {}),
               ...(gv.status === 'confirmed' && session.finalized_at && r.played === 1 ? { played: r.guest_played !== 0 } : {}),
               // Zip 49 (review): how many people's shares the seat's price is for right now (2, or 1 once the guest is off it).
@@ -364,9 +349,7 @@ export function adminSessionView(
         refundedAt: r.payment_status === 'paid' ? r.refunded_at : null,
         lateDropAt: r.status === 'withdrawn' ? r.late_drop_at : null,
         lateDropDoneAt: r.status === 'withdrawn' ? r.late_drop_done_at : null,
-        // "Card cleanup" (Zip 10): no "Spot opened" text card on organizer Home (also for an older move-in).
-        promotionReason: settings.noCap !== true && r.status === 'confirmed' && r.promotion_reason ? 'spot_opened' : null,
-        promotionNotifiedAt: r.promotion_notified_at,
+
       };
     });
 
@@ -446,7 +429,7 @@ export function adminSessionView(
     state,
     roster: entries,
     confirmedCount: headCount(confirmed),
-    waitlistCount: queue.length,
+    waitlistCount: 0, // Zip 113: an old organizer page reads it (see LEGACY_SESSION_FIELDS)
     paidCount,
     payableCount: payable,
     court: hasCourt

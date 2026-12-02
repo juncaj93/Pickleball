@@ -1,4 +1,4 @@
-/* The pickleball circles on every session card, 0 to 10 in plus a waitlist,
+/* The pickleball circles on every session card, 0 to 11 in (Zip 113: no waitlist, no count text: the balls carry the number),
  * on the player screen and the organizer Home, at 360, 375, 390 and 430 px,
  * light and dark.
  *
@@ -49,7 +49,7 @@ const rowsOf = (page, rowSel, countSel) =>
         const card = getComputedStyle(row.closest('article'));
         const dot = row.querySelector('.dots .dot');
         return {
-          text: row.querySelector(countSel).textContent.trim(),
+          text: row.querySelector(countSel)?.textContent.trim() ?? null,
           balls: row.querySelectorAll('.dots .ball').length,
           empties: row.querySelectorAll('.dots .dot').length,
           ballRows: new Set(kids.map((k) => Math.round((k.top + k.bottom) / 20))).size,
@@ -79,14 +79,13 @@ function contrast(a, b) {
 }
 
 function expectRow(row, where) {
-  const m = row.text.match(/^(\d+)( of 4)? in(, full)?$/);
-  assert(m, `${where}: count text "${row.text}"`);
-  const n = Number(m[1]);
-  assert(row.balls === n, `${where}: ${n} in but ${row.balls} balls`);
+  // Zip 113: the Card cleanup look is the only look: no count text, one ball per person (the count is read out to screen readers).
+  assert(row.text === null, `${where}: count text "${row.text}" is back`);
+  const n = row.balls;
   assert(row.empties === Math.max(0, 4 - n), `${where}: ${row.empties} empty circles at ${n} in`);
   assert(!row.spills, `${where}: "${row.text}" spills past the card`);
   assert(row.ballRows <= 2, `${where}: balls on ${row.ballRows} rows`);
-  if (n <= 4) assert(row.ballRows === 1, `${where}: "${row.text}" wraps onto a second row`);
+  assert(row.ballRows === 1, `${where}: ${n} balls wrap onto a second row`);
   assert(row.afterOnLine, `${where}: "${row.text}": the I'm in button dropped to its own line`);
   assert(row.afterClear, `${where}: "${row.text}": the I'm in button covers the balls`);
   if (row.dotBorder) assert(contrast(row.dotBorder, row.cardBg) >= 3, `${where}: empty circle contrast ${contrast(row.dotBorder, row.cardBg).toFixed(2)} is under 3:1`);
@@ -137,7 +136,7 @@ async function main() {
   d = await (await areq.get(`${BASE}/api/admin/dashboard`)).json();
   const games = d.sessions.filter((s) => !s.state.flags.past);
   for (const s of games) await post(areq, `/api/admin/sessions/${s.id}/booked`, {});
-  // Game k gets k people (Alec first; the organizer Alex stays out), the 12th gets 11: 10 in, Jo waiting.
+  // Game k gets k people (Alec first; the organizer Alex stays out), the 12th gets 11 (all in: no waitlist since Zip 113).
   const phones = {};
   for (const n of NAMES.slice(1)) {
     const ctx = await browser.newContext();
@@ -159,7 +158,7 @@ async function main() {
 
   for (const width of [360, 375, 390, 430]) {
     for (const scheme of ['light', 'dark']) {
-      await check(`player at ${width}px (${scheme}): 0 to 10 in and the waitlist`, async () => {
+      await check(`player at ${width}px (${scheme}): 0 to 11 in, no waitlist`, async () => {
         const ctx = await browser.newContext(phone(width, scheme));
         await post(ctx.request, '/api/me', { playerId: d.players.find((p) => p.name === 'Ryan').id });
         const page = await ctx.newPage();
@@ -169,9 +168,8 @@ async function main() {
         if (await more.count()) await more.click();
         const rows = await rowsOf(page, '.schedule .in-line', '.in-count');
         const seen = rows.map((r, i) => expectRow(r, `card ${i + 1}`));
-        for (const n of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) assert(seen.includes(n), `no card with ${n} in (saw ${seen})`);
-        assert(rows.filter((r) => r.text === '10 in, full').length === 2, 'two full games (one with a waitlist)');
-        await page.getByText('Waitlist: Jo').waitFor();
+        for (const n of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) assert(seen.includes(n), `no card with ${n} in (saw ${seen})`);
+        assert(!(await page.getByText(/waitlist/i).count()), 'a waitlist word');
         await ctx.close();
       });
       await check(`organizer at ${width}px (${scheme}): 0 to 10 in, I'm in stays on the line`, async () => {
@@ -206,7 +204,7 @@ async function main() {
     await page.reload();
     await page.locator('section[aria-labelledby="sessions-title"] article').first().waitFor();
     if (await all.count()) await all.click();
-    await page.locator(`#session-${nine} .players-count`, { hasText: '10 in, full' }).waitFor();
+    await page.waitForFunction((id) => document.querySelectorAll(`#session-${id} .players-top .dots .ball`).length === 10, nine);
     const after = await heightOf();
     assert(Math.abs(after - before) <= 1, `row height went from ${before}px to ${after}px`);
     await ctx.close();

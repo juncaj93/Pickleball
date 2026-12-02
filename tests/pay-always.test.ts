@@ -471,34 +471,6 @@ for (const court of ['not_booked', 'old_waitlist'] as const) {
       await books(w, 0, PRICE);
     });
 
-    it('E8 standby for a full game owes nothing and uses no credit; promoted, they are asked to pay (credit first)', async () => {
-      const w = await world({ mode: 'settings', maxPlayers: 4 });
-      const [g] = await games(w);
-      if (court === 'old_waitlist') oldWaitlist(w, g.id);
-      for (const n of ['Blair', 'Casey', 'Devon', 'Emery']) await join_(w, g.id, n);
-      givePot(w, 'Frankie', 300);
-      const res = await join_(w, g.id, 'Frankie');
-      expect(res.result).toBe('waitlisted');
-      const raw = sOf(await view(w, 'Frankie'), g.id).mine!;
-      expect(raw.status).toBe('waitlisted');
-      expect(raw.oweCents).toBe(0);
-      expect(await pot(w, 'Frankie')).toBe(300);
-      w.app.now = Date.parse(g.startsAt) - 6 * HOUR;
-      const v = await shown(w, 'Frankie');
-      expect(card(v, g.id)).not.toMatch(/Pay \$|\$\d+ due|I paid/);
-      expect(v.payDue.some((o) => o.sessionId === g.id)).toBe(false);
-      // Someone drops: Frankie moves in, $3 credit goes on, $11 due.
-      await drop(w, g.id, 'Emery');
-      const m = sOf(await view(w, 'Frankie'), g.id).mine!;
-      expect(m.status).toBe('confirmed');
-      expect(m.oweCents).toBe(1100);
-      expect(await pot(w, 'Frankie')).toBe(0);
-      const after = await shown(w, 'Frankie');
-      // Game day: the Pay button sits on the Pay card at the top; the row keeps the chip (never two Pay buttons).
-      expect(card(after, g.id)).toContain('$11 due');
-      expect(after.payDue.some((o) => o.sessionId === g.id && o.amountCents === 1100)).toBe(true);
-      await books(w, 300, 0);
-    });
 
     it('E9 Undo on "Paid with credit": the credit goes back to the pot and $14 is due again (Pay shows)', async () => {
       const w = await world({ mode: 'settings' });

@@ -12,7 +12,6 @@ async function adminSession(ctx: Ctx, id: string) {
 }
 
 const confirmedNames = (s: any) => s.roster.filter((r: any) => r.status === 'confirmed').map((r: any) => r.name);
-const waitingNames = (s: any) => s.roster.filter((r: any) => r.status === 'waitlisted').map((r: any) => r.name);
 
 /** Extra names so a game can pass the default max of 10 (and the database cap of 12). */
 const MORE = ['Gale', 'Harper', 'Indy', 'Jules', 'Kit', 'Lee', 'Morgan'];
@@ -27,32 +26,23 @@ async function withMore(ctx: Ctx, count = MORE.length) {
 
 const setMax = (ctx: Ctx, maxPlayers: number) => ctx.organizer.call('PUT', '/api/admin/group', { settings: { maxPlayers } });
 
-describe('one court: any number from 4 to the max', () => {
-  it('the 5th, 6th and 7th are simply in; the 11th waits at the default max of 10', async () => {
+describe('one court: any number from 4 up (Zip 113: no cap, no waitlist, the database holds 12)', () => {
+  it('the 5th to the 12th are simply in; the 13th is refused with the plain words', async () => {
     const ctx = await withMore(await setupGroup());
     const s = await firstSession(ctx);
-    const ten = ['Alex', 'Blair', 'Casey', 'Devon', 'Emery', 'Frankie', 'Gale', 'Harper', 'Indy', 'Jules'];
-    for (const name of ten) expect(await join(ctx, name, s.id), name).toEqual({ result: 'confirmed' });
-    expect((await adminSession(ctx, s.id)).confirmedCount).toBe(10);
-
-    // Nobody was "moved in": they were all simply in.
+    const twelve = ['Alex', 'Blair', 'Casey', 'Devon', 'Emery', 'Frankie', 'Gale', 'Harper', 'Indy', 'Jules', 'Kit', 'Lee'];
+    for (const name of twelve) expect(await join(ctx, name, s.id), name).toEqual({ result: 'confirmed' });
     const full = await adminSession(ctx, s.id);
-    expect(confirmedNames(full)).toEqual(ten);
-    expect(full.roster.some((r: any) => r.promotionReason)).toBe(false);
-    expect(full.state.flags).toMatchObject({ full: true, openSpots: 0, playersNeeded: 0 });
-
-    // The 5th sees a plain count, no good-news line.
+    expect(confirmedNames(full)).toEqual(twelve);
+    expect(full.state.flags).toMatchObject({ openSpots: 0, playersNeeded: 0 });
     const emery = (await (await playerPhone(ctx, 'Emery')).call('GET', '/api/group')).data.sessions.find((x: any) => x.id === s.id);
-    expect(emery.mine).toMatchObject({ status: 'confirmed', promotion: null, shareCents: 1400 });
-    expect(emery.countText).toBe('10 in, full');
-    expect(emery.full).toBe(true);
-
-    // An 11th waits.
-    expect(await join(ctx, 'Kit', s.id)).toEqual({ result: 'waitlisted', position: 1 });
-    expect(waitingNames(await adminSession(ctx, s.id))).toEqual(['Kit']);
+    expect(emery.mine).toMatchObject({ status: 'confirmed', shareCents: 1400 });
+    expect(emery.countText).toBe('12 in');
+    const r = await (await playerPhone(ctx, 'Morgan')).call('POST', `/api/sessions/${s.id}/join`, {});
+    expect([r.status, r.data.error]).toEqual([409, 'game_limit']);
   });
 
-  it('counts read "3 of 4 in", then "5 in", then "10 in, full"', async () => {
+  it('counts read "3 of 4 in", then "5 in", then "10 in" (never "full")', async () => {
     const ctx = await withMore(await setupGroup());
     const s = await firstSession(ctx);
     const text = async () => (await (await playerPhone(ctx, 'Morgan')).call('GET', '/api/group')).data.sessions.find((x: any) => x.id === s.id).countText;
@@ -61,98 +51,38 @@ describe('one court: any number from 4 to the max', () => {
     for (const name of ['Devon', 'Emery']) await join(ctx, name, s.id);
     expect(await text()).toBe('5 in');
     for (const name of ['Frankie', 'Gale', 'Harper', 'Indy', 'Jules']) await join(ctx, name, s.id);
-    expect(await text()).toBe('10 in, full');
+    expect(await text()).toBe('10 in');
   });
 
-  it('prepares a message for each person moved in from the waitlist, until the organizer marks it sent', async () => {
-    const ctx = await setupGroup();
-    await setMax(ctx, 4);
-    const s = await firstSession(ctx);
-    for (const name of ['Alex', 'Blair', 'Casey', 'Devon', 'Emery', 'Frankie']) await join(ctx, name, s.id);
-    expect(waitingNames(await adminSession(ctx, s.id))).toEqual(['Emery', 'Frankie']);
-    for (const name of ['Alex', 'Blair']) await (await playerPhone(ctx, name)).call('POST', `/api/sessions/${s.id}/withdraw`, {});
-    let after = await adminSession(ctx, s.id);
-    expect(confirmedNames(after)).toEqual(['Casey', 'Devon', 'Emery', 'Frankie']);
-    expect(after.roster.filter((r: any) => r.promotedAt && !r.promotionNotifiedAt).map((r: any) => r.name)).toEqual(['Emery', 'Frankie']);
-    await ctx.organizer.call('POST', `/api/admin/sessions/${s.id}/told`, { playerId: ctx.byName.Emery });
-    after = await adminSession(ctx, s.id);
-    expect(after.roster.filter((r: any) => r.promotedAt && !r.promotionNotifiedAt).map((r: any) => r.name)).toEqual(['Frankie']);
-  });
-
-  it('moves the first waiting player in when someone drops out of a full game', async () => {
-    const ctx = await setupGroup();
-    await setMax(ctx, 4);
-    const s = await firstSession(ctx);
-    for (const name of ['Alex', 'Blair', 'Casey', 'Devon', 'Emery']) await join(ctx, name, s.id);
-    expect(waitingNames(await adminSession(ctx, s.id))).toEqual(['Emery']);
-    await (await playerPhone(ctx, 'Blair')).call('POST', `/api/sessions/${s.id}/withdraw`, {});
-    const after = await adminSession(ctx, s.id);
-    expect(confirmedNames(after)).toEqual(['Alex', 'Casey', 'Devon', 'Emery']);
-    expect(after.roster.find((r: any) => r.name === 'Emery')).toMatchObject({ promotionReason: 'spot_opened', promotionNotifiedAt: null });
-    expect(waitingNames(after)).toEqual([]);
-    // Now in, they owe $14 like everyone else.
-    const emery = (await (await playerPhone(ctx, 'Emery')).call('GET', '/api/group')).data.sessions.find((x: any) => x.id === s.id);
-    expect(emery.mine).toMatchObject({ status: 'confirmed', promotion: 'spot_opened', oweCents: 1400 });
-  });
-
-  it('a drop out of 6 leaves 5 in: nothing special happens, and the organizer can still move people by hand', async () => {
+  it('a drop out of 6 leaves 5 in: nothing special happens; Max players 4 caps nothing', async () => {
     const ctx = await withMore(await setupGroup(), 1);
-    await setMax(ctx, 6);
+    await setMax(ctx, 4);
     const s = await firstSession(ctx);
-    for (const name of ['Alex', 'Blair', 'Casey', 'Devon', 'Emery', 'Frankie', 'Gale']) await join(ctx, name, s.id);
-    expect(waitingNames(await adminSession(ctx, s.id))).toEqual(['Gale']);
-    // At the max, a drop moves the waiting player in by itself.
-    await (await playerPhone(ctx, 'Casey')).call('POST', `/api/sessions/${s.id}/withdraw`, {});
-    let six = await adminSession(ctx, s.id);
-    expect(six.confirmedCount).toBe(6);
-    expect(waitingNames(six)).toEqual([]);
-    expect(six.state.flags).toMatchObject({ full: true, openSpots: 0 });
-
-    // Nobody waiting: a drop simply leaves 5 in. No "5 going" state, no flag.
+    for (const name of ['Alex', 'Blair', 'Casey', 'Devon', 'Emery', 'Frankie']) expect(await join(ctx, name, s.id), name).toEqual({ result: 'confirmed' });
     await (await playerPhone(ctx, 'Alex')).call('POST', `/api/sessions/${s.id}/withdraw`, {});
     const five = await adminSession(ctx, s.id);
     expect(five.confirmedCount).toBe(5);
     expect(five.state.label).not.toMatch(/five|going/);
     expect(five.state.text).not.toMatch(/5 going|need 4 or 6/);
-    expect(five.state.flags).toMatchObject({ full: false, openSpots: 1, playersNeeded: 0, underfilled: false });
+    expect(five.state.flags).toMatchObject({ openSpots: 7, playersNeeded: 0, underfilled: false });
     expect('fiveGoing' in five.state.flags).toBe(false);
-
-    // The organizer can move someone to the waitlist; they stay there until confirmed again.
-    const path = `/api/admin/sessions/${s.id}/roster`;
-    await ctx.organizer.call('POST', path, { playerId: ctx.byName.Gale, action: 'waitlist' });
-    const four = await adminSession(ctx, s.id);
-    expect(four.confirmedCount).toBe(4);
-    expect(waitingNames(four)).toEqual(['Gale']);
-    expect((await ctx.organizer.call('POST', path, { playerId: ctx.byName.Gale, action: 'confirm' })).data.result).toBe('confirmed');
-    expect((await adminSession(ctx, s.id)).confirmedCount).toBe(5);
+    // The organizer's To waitlist is gone.
+    expect((await ctx.organizer.call('POST', `/api/admin/sessions/${s.id}/roster`, { playerId: ctx.byName.Blair, action: 'waitlist' })).status).toBe(400);
   });
 
-  it('lets a new person turn 5 into 6 when nobody is waiting', async () => {
-    const ctx = await withMore(await setupGroup(), 1);
-    const s = await firstSession(ctx);
-    for (const name of ['Alex', 'Blair', 'Casey', 'Devon', 'Emery', 'Frankie']) await join(ctx, name, s.id);
-    await (await playerPhone(ctx, 'Alex')).call('POST', `/api/sessions/${s.id}/withdraw`, {});
-    const gale = await playerPhone(ctx, 'Gale');
-    const view = (await gale.call('GET', '/api/group')).data.sessions.find((x: any) => x.id === s.id);
-    expect(view.joinAs).toBe('in');
-    expect((await gale.call('POST', `/api/sessions/${s.id}/join`, {})).data).toEqual({ result: 'confirmed' });
-    expect((await adminSession(ctx, s.id)).confirmedCount).toBe(6);
-  });
-
-  it('never goes above the max, even when everyone taps at once', async () => {
-    const eleven = ['Alex', 'Blair', 'Casey', 'Devon', 'Emery', 'Frankie', 'Gale', 'Harper', 'Indy', 'Jules', 'Kit'];
-    for (let round = 0; round < 5; round++) {
-      const ctx = await withMore(await setupGroup(), 5);
+  it('never goes above 12, even when everyone taps at once', async () => {
+    const thirteen = ['Alex', 'Blair', 'Casey', 'Devon', 'Emery', 'Frankie', 'Gale', 'Harper', 'Indy', 'Jules', 'Kit', 'Lee', 'Morgan'];
+    for (let round = 0; round < 3; round++) {
+      const ctx = await withMore(await setupGroup());
       const s = await firstSession(ctx);
-      const phones = await Promise.all(eleven.map((n) => playerPhone(ctx, n)));
+      const phones = await Promise.all(thirteen.map((n) => playerPhone(ctx, n)));
       await Promise.all(phones.map((p) => p.call('POST', `/api/sessions/${s.id}/join`, {})));
-      const after = await adminSession(ctx, s.id);
-      expect(after.confirmedCount).toBe(10);
-      expect(after.waitlistCount).toBe(1);
+      expect((await adminSession(ctx, s.id)).confirmedCount).toBe(12);
+      expect(ctx.app.db.raw.prepare("SELECT COUNT(*) AS n FROM session_players WHERE status = 'waitlisted'").get()).toMatchObject({ n: 0 });
     }
   });
 
-  it('blocks a 13th confirmed player at the database level (the widest max is 12)', async () => {
+  it('blocks a 13th confirmed player at the database level', async () => {
     const ctx = await withMore(await setupGroup());
     const s = await firstSession(ctx);
     const insert = ctx.app.db.raw.prepare(
@@ -163,24 +93,17 @@ describe('one court: any number from 4 to the max', () => {
     expect(() => insert.run('row-13', s.id, ctx.byName.Morgan)).toThrow(/session_full/);
   });
 
-  it('lets the organizer give spots up to the max, never more', async () => {
-    const ctx = await withMore(await setupGroup(), 5);
+  it('lets the organizer give spots up to 12, never more (Max players caps nothing)', async () => {
+    const ctx = await withMore(await setupGroup());
+    await setMax(ctx, 6);
     const s = await firstSession(ctx);
     const path = `/api/admin/sessions/${s.id}/roster`;
-    for (const name of ['Alex', 'Blair', 'Casey', 'Devon', 'Emery', 'Frankie', 'Gale', 'Harper', 'Indy', 'Jules']) {
+    for (const name of ['Alex', 'Blair', 'Casey', 'Devon', 'Emery', 'Frankie', 'Gale', 'Harper', 'Indy', 'Jules', 'Kit', 'Lee']) {
       expect((await ctx.organizer.call('POST', path, { playerId: ctx.byName[name], action: 'confirm' })).status, name).toBe(200);
     }
-    const eleventh = await ctx.organizer.call('POST', path, { playerId: ctx.byName.Kit, action: 'confirm' });
-    expect(eleventh.status).toBe(409);
-    expect(eleventh.data.message).toBe('The game is full (10 in).');
-    // A lower max from Settings is the limit too.
-    await setMax(ctx, 6);
-    const t = (await ctx.organizer.call('GET', '/api/admin/dashboard')).data.sessions.find((x: any) => x.id !== s.id && Date.parse(x.startsAt) > ctx.app.now);
-    const path2 = `/api/admin/sessions/${t.id}/roster`;
-    for (const name of ['Alex', 'Blair', 'Casey', 'Devon', 'Emery', 'Frankie']) {
-      expect((await ctx.organizer.call('POST', path2, { playerId: ctx.byName[name], action: 'confirm' })).status, name).toBe(200);
-    }
-    expect((await ctx.organizer.call('POST', path2, { playerId: ctx.byName.Gale, action: 'confirm' })).status).toBe(409);
+    const thirteenth = await ctx.organizer.call('POST', path, { playerId: ctx.byName.Morgan, action: 'confirm' });
+    expect(thirteenth.status).toBe(409);
+    expect(thirteenth.data.error).toBe('game_limit');
   });
 });
 
@@ -283,7 +206,7 @@ describe('players: remembered name, suggestions', () => {
     const casey = (await (await playerPhone(ctx, 'Casey')).call('GET', '/api/group')).data.suggestion;
     const devon = (await (await playerPhone(ctx, 'Devon')).call('GET', '/api/group')).data.suggestion;
     // Monday Oct 26 now: the soonest game is Tue Oct 27, 8 PM, with nobody in (it needs players).
-    expect(blair).toMatchObject({ startsAt: '2026-10-28T00:00:00.000Z', joinAs: 'in', confirmedCount: 0 });
+    expect(blair).toMatchObject({ startsAt: '2026-10-28T00:00:00.000Z', confirmedCount: 0 });
     expect(casey).toEqual(blair);
     expect(devon).toEqual(blair);
   });
@@ -299,7 +222,7 @@ describe('players: remembered name, suggestions', () => {
     expect(after.suggestion?.startsAt).toBe('2026-10-30T00:00:00.000Z'); // Thu Oct 29 is the next one that needs players
     // Saying no doesn't take a spot or join the waitlist.
     const s = await adminSession(ctx, g.suggestion.sessionId);
-    expect(s.confirmedCount + s.waitlistCount).toBe(0);
+    expect(s.confirmedCount).toBe(0);
     // Someone else still sees the first game.
     expect((await (await playerPhone(ctx, 'Casey')).call('GET', '/api/group')).data.suggestion.sessionId).toBe(g.suggestion.sessionId);
   });

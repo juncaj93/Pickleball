@@ -450,6 +450,8 @@
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: transform var(--fast) var(--ease);
+  /* Zip 113: Add a round, then No or Yes in the same spot are two taps, never a double-tap zoom that swallows the second. */
+  touch-action: manipulation;
 }
 .nc-ahead-add {
   border: 1.5px solid var(--ok-edge);

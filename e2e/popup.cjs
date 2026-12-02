@@ -108,7 +108,7 @@ async function main() {
     });
 
   // ---- Every count: the title and the second line, exactly. Under 4 it says how many more
-  // are needed; from 4 on "you'd make it N+1"; only at the organizer's max (set to 6 here) the waitlist.
+  // are needed; from 4 on "you'd make it N+1" (no waitlist since Zip 113, whatever Max players says).
   const WANT = [
     [0, 'Want in tomorrow?', '', 10],
     [1, 'Want in tomorrow?', 'Needs 3 more to play', 10],
@@ -118,9 +118,8 @@ async function main() {
     [5, 'Want in tomorrow?', "5 are in. You’d make it 6.", 10],
     [6, 'Want in tomorrow?', "6 are in. You’d make it 7.", 10],
     [5, 'Want in tomorrow?', "5 are in. You’d make it 6.", 6],
-    // Zip 53: a game that is full (6 of 6) is no longer offered on the top card at all (no room for a 5th, so no card for it): the card moves on to
-    // the next game with room, here Thursday (4 in).
-    [6, 'Want in Thursday?', "4 are in. You’d make it 5.", 6, 'next-game'],
+    // Zip 113: Max players no longer makes a game full (only the database's 12 does), so 6 of a max of 6 is still offered.
+    [6, 'Want in tomorrow?', "6 are in. You’d make it 7.", 6],
   ];
   let maxNow = 10;
   for (const [n, title, sub, max, nextGame] of WANT) {
@@ -146,8 +145,9 @@ async function main() {
       // The old "spots left" / "until a 6th joins" lines are gone everywhere; the session cards keep their own count.
       assert(!/spots? left|until a 6th|everyone plays|make it \d/.test(await page.locator('.schedule').innerText()), 'popup wording on a session card');
       assert(!/spots? left|until a 6th|everyone plays/.test(await card.innerText()), 'old wording in the popup');
-      const count = (await page.locator('.schedule article').first().locator('.in-count').innerText()).trim();
-      assert(count === (n < 4 ? `${n} of 4 in` : n >= max ? `${n} in, full` : `${n} in`), `count read "${count}" with ${n} in and a max of ${max}`);
+      // Zip 113: no count text on the card; one ball per person.
+      const balls = await page.locator('.schedule article').first().locator('.in-line .dots .ball').count();
+      assert(balls === n, `${balls} balls with ${n} in`);
     });
     await ctx.close();
   }

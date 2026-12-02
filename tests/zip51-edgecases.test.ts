@@ -487,13 +487,13 @@ describe('F-15 a late dropper Alex puts back In', () => {
     expect((await ldash(w)).sessions.find((x: any) => x.id === g.id).roster.find((r: any) => r.name === 'Blair').lateDropAt).toBeNull();
     expect(await lateDropsOf(w, 'Blair')).toBe(0);
   });
-  it('an open debt still cannot be moved to the waitlist (unchanged), and Finalize after Alex\'s In charges the normal price', async () => {
+  it('Finalize after Alex\'s In charges the normal price (To waitlist is gone since Zip 113)', async () => {
     const w = await lateWorld();
     const g = await nextGame(w);
     await join(w, g.id, ['Blair', 'Casey', 'Devon', 'Emery']);
     w.app.now = g.start - 4 * HOUR;
     await drop(w, g.id, 'Blair'); // owes $14
-    expect((await rosterAct(w, g.id, 'Blair', 'waitlist')).status).toBe(409);
+    expect((await rosterAct(w, g.id, 'Blair', 'waitlist')).status).toBe(400);
     expect((await rosterAct(w, g.id, 'Blair', 'confirm')).status).toBe(200);
     w.app.now = g.start + 3 * HOUR;
     expect((await w.organizer.call('POST', `/api/admin/sessions/${g.id}/finalize`, { everyone: true })).status).toBe(200);
@@ -604,19 +604,6 @@ describe('F-16 the Drop out dialog is checked again when the player taps it', ()
     expect((await drop(w, g.id, 'Devon', { quote: 'x'.repeat(500) })).data).toMatchObject({ result: 'withdrawn' });
   });
 
-  it('a seat the phone draws as in but the server has waiting (an unbooked game with room): Drop out works, not "look again" forever (reviewer)', async () => {
-    const w = await lateWorld();
-    const g = await nextGame(w);
-    await join(w, g.id, ['Blair', 'Casey']);
-    expect((await rosterAct(w, g.id, 'Blair', 'waitlist')).status).toBe(200);
-    const raw0 = await mineOf(w, 'Blair', g.id);
-    expect(raw0?.status).toBe('waitlisted');
-    // src/courtDisplay.ts redraws it as in; the quote is built from what the dialog shows.
-    const shown = { ...raw0!, status: 'confirmed' as const };
-    const r = await drop(w, g.id, 'Blair', { quote: dropQuote(shown) });
-    expect(r.status, r.text).toBe(200);
-    expect(seatRow(w, g.id, 'Blair').status).toBe('withdrawn');
-  });
 
   it('two drops in the same instant: the seat only leaves when its statement still finds what was shown (the race inside the server)', async () => {
     const w = await lateWorld();
