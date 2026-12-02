@@ -9625,7 +9625,7 @@ Tournament test page: 113 (6 stages).
   (Teams fold, Games played). The read-only PIN was not in this session, so no signed-in organizer look. The Cold Open (read-only query):
   ended Tue 9:49 PM, 5 teams, 14 games, last changed before this deploy.
 
-## 🎾114.downgrade (Tue Dec 1): "Downgrade to normal night" (PREVIEW ONLY, not merged, not live; Alex says go)
+## 🎾114.downgrade (Tue Dec 1): "Downgrade to normal night" (live Wed Dec 2)
 
 ### How it worked before (read from the code)
 - Tickets: tournament_tickets (credit_cents from the pot as 'used' rows 'tour:<id>', paid_cents confirmed cash, claim_cents an I paid waiting).
@@ -9691,3 +9691,18 @@ Overlap with 🎾113 (branch claude/new-session-cr1bt8): 9 shared files, code me
   more ($13), owes $5. Drop outs after the switch: a paid one the day before gets $18, a date-ticker owes $0; inside 12 hours a paid one gets
   $18 while 4+ stay, else (6 in, 3 left) $14 stays and $4 is theirs; Finalize then splits for who is left (3: $14, 5: $11, 7: $8). No code
   change was needed. A regular game has no courts setting; the players' money does not depend on 1 or 2 courts.
+
+### Live (Wed Dec 2, 8:45 AM Eastern; Alex's GO with 113 live, quiet hours, no game until Saturday)
+1. Main `e219353` (113 live) merged into the branch, both sides kept on the 3 one-line clashes (the test page stage lists, the browser
+   suite list, these notes); the game limit now follows 113's fixed 12 (`MAX_PLAYERS_LIMIT`). Unit 256 files, 4,681 passed, 0 failed;
+   browser suite 101 of 101 scripts green, 3,311 checks, 0 failed.
+2. Main fast-forwarded to `52a9054` and pushed. No deploy after `e9cfab20` and none running.
+3. Backup: export `export-20261202134207` in pickleball-backups (checked against the file); Time Travel bookmark
+   `00002863-00000000-00005135-45d5a8e85d57bc79f78c825b70bda480`. No migration.
+4. Integrity before: 22 + 8 + 14 columns, all 0.
+5. `npm run deploy` from main: deployment `e4a1d2ef-9d9b-4815-9a95-9549b0b19fd7` (code `52a9054`, bundle `index-CZNjgjzY.js`).
+6. Integrity after: 22 + 8 + 14 columns, all 0.
+7. Read-only live look (production pages.dev alias; no name picked, no PIN): page and /admin 200 at 320 and 390, light and dark, no script
+   errors, no overflow, 0 writes from the pages; the live AdminEntry chunk carries the Downgrade button; the downgrade read and the
+   downgrade tap both answer 401 without the PIN.
+Rollback: Production deployment `e9cfab20` (no table change, nothing to undo in the data).
