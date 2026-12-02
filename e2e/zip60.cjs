@@ -194,14 +194,15 @@ async function main() {
   await stage('none');
   for (const scheme of SCHEMES)
     for (const width of SIZES)
-      await check(`A Create: Let players vote is the default, three choices, none wraps (${width} ${scheme})`, async () => {
+      await check(`A Create: Let players vote is the default, four choices (Zip 115), none wraps (${width} ${scheme})`, async () => {
         const a = await adminPage({ width, scheme });
         await openSchedule(a);
         await a.page.locator('[data-tm-form="create"]').waitFor();
         assert((await a.page.locator('[data-format="vote"]').getAttribute('aria-pressed')) === 'true', 'the vote is the default');
         assert((await a.page.locator('[data-format="doubles"]').getAttribute('aria-pressed')) === 'false', 'doubles is not');
         const words = flat(await a.page.locator('[data-tm-card="format"]').innerText()).toUpperCase();
-        assert(words === 'FORMAT LET PLAYERS VOTE LOCKED DOUBLES SAME PARTNER ALL NIGHT AMERICANO NEW PARTNER EVERY ROUND', words);
+        // Zip 115: the fourth choice, Pick your partner.
+        assert(words === 'FORMAT LET PLAYERS VOTE LOCKED DOUBLES SAME PARTNER ALL NIGHT AMERICANO NEW PARTNER EVERY ROUND PICK YOUR PARTNER PLAYERS CHOOSE WHO THEY PLAY WITH', words);
         await oneLine(a.page, '[data-tm-card="format"] .tm-format-name');
         await fits(a.page, 'dialog[open]');
         // Zip 87: Create has no prize boxes any more (prizes live only in Prizes); none on the form.

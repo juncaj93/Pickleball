@@ -841,6 +841,10 @@ async function main() {
     assert((await p.page.locator('dialog[open] [data-tm-step="1"], dialog[open] [data-tm-back]').count()) === 0, 'no level step, no Back');
     await p.page.locator('dialog[open] button.tm-day.tm-open').first().click();
     await p.page.locator('dialog[open] [data-tm-submit]').click();
+    // Zip 115 (every style): 1 date picked of several asks first; Sign up anyway signs up.
+    await p.page.locator('[data-tm-few-dates]').waitFor({ timeout: 5000 });
+    await p.page.waitForTimeout(500);
+    await p.page.locator('[data-confirm-go]').click();
     await p.page.locator('dialog[open] [data-tm-submit]').waitFor({ state: 'detached', timeout: 10000 });
     await tapLink(p.page, 'data-tc-edit');
     await p.page.locator('dialog[open] [data-tm-save]').waitFor({ timeout: 10000 });

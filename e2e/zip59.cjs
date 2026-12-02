@@ -445,6 +445,8 @@ async function main() {
       await p.page.locator('[data-tm-next]').click();
       const open = await p.page.locator('dialog[open] button.tm-day.tm-open').evaluateAll((els) => els.map((e) => e.dataset.day));
       await p.page.locator(`dialog[open] [data-day="${open[2]}"]`).click();
+      // Zip 115 (every style): 2 dates or fewer ask first ("Only 1 date picked"); the punch test picks three, so Sign up signs up at once.
+      for (const d of open.filter((x) => x !== open[2]).slice(0, 2)) await p.page.locator(`dialog[open] [data-day="${d}"]`).click();
       await p.page.waitForTimeout(250);
     }
     // Motion on.
