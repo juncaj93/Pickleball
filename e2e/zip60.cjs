@@ -305,6 +305,11 @@ async function main() {
     assert((await v.page.locator('[data-vote="americano"]').getAttribute('aria-checked')) === 'true', 'Americano picked');
     assert((await v.page.locator('[data-vote="either"]').getAttribute('aria-checked')) === 'false', 'Either let go');
     await v.page.locator('[data-tm-submit]').click();
+    // Zip 115 (every style): 2 dates or fewer of several ask first; Sign up anyway signs up.
+    if (await v.page.locator('[data-tm-few-dates]').waitFor({ timeout: 3000 }).then(() => true, () => false)) {
+      await v.page.waitForTimeout(500);
+      await v.page.locator('[data-confirm-go]').click();
+    }
     await v.page.locator('.tc[data-tc="listed"]').waitFor({ timeout: 10000 });
     assert(JSON.stringify((await dash()).tournament.votes) === JSON.stringify({ locked: 1, americano: 2, either: 1 }), JSON.stringify((await dash()).tournament.votes));
     // Edit sign-up: the vote shows as picked; changing only the vote saves.

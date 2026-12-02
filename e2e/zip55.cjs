@@ -284,6 +284,10 @@ async function main() {
     await v.page.locator(`dialog[open] [data-day="${open[5]}"]`).click();
     assert(flat(await v.page.locator('[data-tm-picked]').innerText()).startsWith('2 picked'), 'two picked');
     await v.page.locator('[data-tm-submit]').click();
+    // Zip 115 (every style): 2 dates of several asks first ("Only 2 dates picked"); Sign up anyway signs up.
+    await v.page.locator('[data-tm-few-dates]').waitFor({ timeout: 5000 });
+    await v.page.waitForTimeout(500);
+    await v.page.locator('[data-confirm-go]').click();
     await v.page.locator('.tc[data-tc="listed"]').waitFor({ timeout: 10000 });
     const card = flat(await v.page.locator('.tc').innerText());
     // Zip 64 (mock 01): See who's signed up, Edit and Drop out in the bar.
@@ -531,9 +535,10 @@ async function main() {
     const days = await a.page.locator('[data-tm-card="name"] button.tm-day').evaluateAll((els) => els.map((e) => e.dataset.day).filter((x) => x >= '2026-12-01'));
     for (const day of days.slice(1, 4)) await a.page.locator(`[data-tm-card="name"] [data-day="${day}"]`).click();
     assert(flat(await a.page.locator('[data-tm-lit]').innerText()).toUpperCase() === '3 LIT', 'three lit');
-    // Pass 3 (Zip 60: a third choice, "Let players vote", is the start): big choices, the two formats each with its one rule.
+    // Pass 3 (Zip 60: a third choice, "Let players vote", is the start): big choices, the two formats each with its one rule. Zip 115: and
+    // Pick your partner, the fourth.
     assert((await a.page.locator('[data-format="vote"]').getAttribute('aria-pressed')) === 'true', 'Let players vote by default');
-    assert(flat(await a.page.locator('[data-tm-card="format"]').innerText()).toUpperCase() === 'FORMAT LET PLAYERS VOTE LOCKED DOUBLES SAME PARTNER ALL NIGHT AMERICANO NEW PARTNER EVERY ROUND', await a.page.locator('[data-tm-card="format"]').innerText());
+    assert(flat(await a.page.locator('[data-tm-card="format"]').innerText()).toUpperCase() === 'FORMAT LET PLAYERS VOTE LOCKED DOUBLES SAME PARTNER ALL NIGHT AMERICANO NEW PARTNER EVERY ROUND PICK YOUR PARTNER PLAYERS CHOOSE WHO THEY PLAY WITH', await a.page.locator('[data-tm-card="format"]').innerText());
     await a.page.locator('[data-format="doubles"]').click();
     const big = await a.page.locator('[data-format]').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
     assert(big.every((h) => h >= 56 && h < 90), `heights ${big}`);
