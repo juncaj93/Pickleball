@@ -1,0 +1,191 @@
+// Zip 121 "CourtReserve sync" (COURTRESERVE_SYNC, server/courtReserve.ts): the Home pieces, drawn only while the dashboard carries
+// `courtReserve` (the switch on). Off: none of this renders and every card looks exactly as before.
+//  - StatusCircle: the 34 px round, tinted, read-only court status (booked green check, no booking yet yellow hourglass, not open yet blue
+//    hourglass). It replaces the Booked / Not booked words on the game cards and rows. The override stays in Edit game's court switch.
+//  - CourtReserveCards: the court alert cards (the ac-* card look), at the top of Home: Time does not match (Fix time), No court booked
+//    (Cancel / Keep / Remind me), may run long (Got it), Court is gone (Keep / Cancel game), Two bookings, 2 courts, Court still booked.
+//  - On a preview only: the Telegrams the reads would have sent, in a dashed box (never sent).
+import type { ReactNode } from 'react';
+import type { AdminDashboard, AdminSessionView, CourtReserveView } from '../../../shared/api';
+import { COURTRESERVE_CANCEL_URL } from '../../../shared/settings';
+import { formatMonthDay, formatTime } from '../../../shared/time';
+import { api } from '../../lib';
+import { AlertCard, type AcIconName } from '../../AlertCard';
+import type { AdminCtx } from '../Admin';
+import { useAction } from './action';
+import { tapsHeld } from './tapGuard';
+import '../../alert-cards.css';
+import '../../courtreserve.css';
+
+type Card = CourtReserveView['cards'][number];
+
+/** The sync is on for this screen (the dashboard carried its part). */
+export const crOn = (d: AdminDashboard): boolean => d.courtReserve !== undefined;
+
+/** The three court states a circle can show (null: nothing to show, such as a played or canceled game). */
+export type CircleKind = 'booked' | 'needs' | 'later';
+
+export function circleKind(court: { kind: string }): CircleKind | null {
+  return court.kind === 'booked' || court.kind === 'needs' || court.kind === 'later' ? court.kind : null;
+}
+
+/** What a screen reader hears for each circle. */
+export function circleWords(kind: CircleKind, s: Pick<AdminSessionView, 'bookingOpensAt'>, tz: string): string {
+  if (kind === 'booked') return 'Court booked';
+  if (kind === 'later') return `Booking opens ${formatMonthDay(s.bookingOpensAt, tz)}`;
+  return 'No court booked yet';
+}
+
+/** The round, tinted, read-only court status. */
+export function StatusCircle({ kind, label, small }: { kind: CircleKind; label: string; small?: boolean }) {
+  return (
+    <span className={`cr-circle cr-${kind}${small ? ' cr-circle-sm' : ''}`} role="img" aria-label={label} data-cr-status={kind}>
+      {kind === 'booked' ? (
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path d="m5.2 10.4 3.2 3.2 6.6-7" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      ) : (
+        // A filled hourglass: two solid triangles that meet in the middle, with a cap and a base.
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M5 3.2h10M5 16.8h10" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M6.2 4.2h7.6c0 2.6-1.6 4.4-3.8 5.8-2.2-1.4-3.8-3.2-3.8-5.8zM10 10c2.2 1.4 3.8 3.2 3.8 5.8H6.2c0-2.6 1.6-4.4 3.8-5.8z" fill="currentColor" />
+        </svg>
+      )}
+    </span>
+  );
+}
+
+const ICON: Record<Card['kind'], AcIconName> = {
+  mismatch: 'clock',
+  long: 'clock',
+  nocourt: 'court',
+  two: 'court',
+  two_courts: 'court',
+  gone: 'court',
+  still_booked: 'court',
+};
+
+/** The court alert cards, at the top of Home. Nothing while the sync is off or nothing is wrong. */
+export function CourtReserveCards({ ctx }: { ctx: AdminCtx }) {
+  const view = ctx.d.courtReserve;
+  if (!view) return null;
+  // A game hidden from the lists (Money page rework) gets no court card, as the old "no court yet" card skipped it.
+  const hidden = new Set(ctx.d.sessions.filter((s) => s.hiddenFromList === true).map((s) => s.id));
+  const cards = view.cards.filter((c) => !('id' in c && c.id && hidden.has(c.id)));
+  if (cards.length === 0 && !view.wouldSend?.length) return null;
+  return (
+    <section className="ac-stack cr-cards" aria-label="CourtReserve" data-cr-cards>
+      {cards.map((c) => (
+        <CrCard key={c.key} ctx={ctx} c={c} />
+      ))}
+      {view.wouldSend && view.wouldSend.length > 0 && <WouldSend items={view.wouldSend} />}
+    </section>
+  );
+}
+
+function CrCard({ ctx, c }: { ctx: AdminCtx; c: Card }) {
+  const { busy, run } = useAction(ctx);
+  const tz = ctx.d.group.timezone;
+  const game = 'id' in c && c.id ? ctx.d.sessions.find((s) => s.id === c.id) : undefined;
+  const tap = (body: Record<string, unknown>, said: string) => () => {
+    if (tapsHeld()) return;
+    void run(() => api('POST', '/api/admin/courtreserve/card', body), said);
+  };
+  const cancelGame = () => game && !tapsHeld() && ctx.open('cancel', game.id);
+  const bookings = (words: string, key?: string) => (
+    <a key={key} className="ac-btn ac-out" data-ac-tone="red" href={COURTRESERVE_CANCEL_URL} target="_blank" rel="noopener noreferrer" data-cr-link="bookings">
+      {words}
+      <span className="sr-only"> (opens CourtReserve)</span>
+    </a>
+  );
+  let actions: ReactNode = null;
+  switch (c.kind) {
+    case 'mismatch': {
+      const fix = async () => {
+        if (!game || tapsHeld()) return;
+        // The usual Change time: the end moves with the start (the game keeps its length); a moved start opens the Moved text.
+        const length = Date.parse(game.endsAt) - Date.parse(game.startsAt);
+        const startsAt = c.crStart;
+        const endsAt = new Date(Date.parse(startsAt) + length).toISOString();
+        let moved = false;
+        const ok = await run(async () => {
+          moved = !!(await api<{ changed: boolean }>('PUT', `/api/admin/sessions/${game.id}/time`, { startsAt, endsAt })).changed;
+        }, `Time set to ${formatTime(startsAt, tz)}`);
+        if (ok && moved) ctx.open('moved_set', game.id);
+      };
+      actions = (
+        <button type="button" className="ac-btn cr-fix" data-ac-tone="green" disabled={busy || !game} onClick={() => void fix()} data-cr-action="fix_time">
+          Fix time
+        </button>
+      );
+      break;
+    }
+    case 'nocourt':
+      actions = (
+        <>
+          <button type="button" className="ac-btn ac-out" disabled={busy || !game} onClick={cancelGame} data-cr-action="cancel">
+            Cancel
+          </button>
+          <button type="button" className="ac-btn ac-out" disabled={busy} onClick={tap({ action: 'keep', sessionId: c.id }, 'Kept. No reminder until 3 days before.')} data-cr-action="keep">
+            Keep
+          </button>
+          <button type="button" className="ac-btn ac-out" disabled={busy} onClick={tap({ action: 'remind', sessionId: c.id }, 'OK, it comes back tomorrow.')} data-cr-action="remind">
+            Remind me
+          </button>
+        </>
+      );
+      break;
+    case 'long':
+      actions = (
+        <button type="button" className="ac-btn ac-out" disabled={busy} onClick={tap({ action: 'got_it', tournamentId: c.tourId, planEndMin: c.planEndMin }, 'Got it')} data-cr-action="got_it">
+          Got it
+        </button>
+      );
+      break;
+    case 'gone':
+      actions = (
+        <>
+          <button type="button" className="ac-btn ac-out" disabled={busy} onClick={tap({ action: 'keep', sessionId: c.id }, 'Kept the game')} data-cr-action="keep">
+            Keep
+          </button>
+          <button type="button" className="ac-btn ac-out" data-ac-tone="red" disabled={busy || !game} onClick={cancelGame} data-cr-action="cancel">
+            Cancel game
+          </button>
+        </>
+      );
+      break;
+    case 'two':
+      // One Cancel per booking: each opens CourtReserve's own bookings page, where the court is canceled.
+      actions = <>{c.starts.map((s) => bookings(`Cancel ${formatTime(s, tz)}`, s))}</>;
+      break;
+    case 'two_courts':
+    case 'still_booked':
+      actions = bookings(c.kind === 'two_courts' ? 'Cancel one' : 'Cancel court');
+      break;
+  }
+  return (
+    <AlertCard
+      tone="amber"
+      icon={ICON[c.kind]}
+      title={c.title}
+      sub={c.sub}
+      actions={actions}
+      className={`cr-card cr-${c.kind}`}
+      data={{ 'data-cr-card': c.kind, 'data-cr-key': c.key }}
+    />
+  );
+}
+
+/** Preview only: the Telegrams the reads would have sent (newest first). Never sent. */
+function WouldSend({ items }: { items: { text: string; at: string }[] }) {
+  return (
+    <div className="cr-would" data-cr-would>
+      <p className="cr-would-title">Telegram (preview, not sent)</p>
+      <ul>
+        {items.map((x) => (
+          <li key={`${x.at}${x.text}`}>{x.text}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}

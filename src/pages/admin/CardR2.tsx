@@ -29,6 +29,7 @@ import { isPlayed, lateDropsAll } from './todo';
 import '../../admin-r2.css';
 import '../../admin-card86.css';
 import { ShortGameTilePill } from './ShortGame';
+import { circleKind, circleWords, crOn, StatusCircle } from './CourtReserveCards';
 
 /**
  * One organizer game card, "Admin screens, round 2" (ADMIN_R2). Same data, same taps and same rules as the card it replaces;
@@ -81,7 +82,12 @@ export function SessionCardR2({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSe
   const paidFlash = useLiveChanged(s.paidCount);
   const blink = whoChanged || paidFlash;
   const timeFade = useJustChanged(start, 300);
-  const needsBook = !!courtNeed && !canceled;
+  // Zip 121 "CourtReserve sync" (only while on): the court status is a read-only circle by the gear, the time and length sit beside the
+  // tile, Book shows for every game in the booking window with no court, and "Opens Dec 15" takes Book's place before booking opens.
+  const cr = crOn(ctx.d);
+  const circle = cr ? circleKind(court) : null;
+  const needsBook = cr ? court.kind === 'needs' && !canceled : !!courtNeed && !canceled;
+  const opensPill = cr && later && !canceled;
   const length = lengthWords(gameMinutes(s.startsAt, s.endsAt));
   // Zip 29: the Court | arrow button is for today's game and the coming ones; a game on an earlier day keeps what it showed (the cancel-by clock / nothing).
   const dayNum = (ms: number) => {
@@ -108,16 +114,19 @@ export function SessionCardR2({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSe
         data-fade={weekFade(s.startsAt, now, tz) || undefined}
         data-remind={s.state.flags.bookingPromptDue || undefined}
         data-r2-card
+        data-cr={cr || undefined}
         aria-labelledby={`as-${s.id}`}
       >
         <div className="r2-top">
           <div className="scard-tilecol">
             <DateTile iso={s.startsAt} tz={tz} ts={tsClass(ts, flip)} day={adminTileDay(ctx.d, s)} />
-            <div className={`scard-time${tsClass(ts, flip)}${timeFade ? ' m-time-fade' : ''}`} data-card-time data-ts={ts ?? undefined} aria-hidden="true">
-              {tsTime(start, ts)}
-            </div>
+            {!cr && (
+              <div className={`scard-time${tsClass(ts, flip)}${timeFade ? ' m-time-fade' : ''}`} data-card-time data-ts={ts ?? undefined} aria-hidden="true">
+                {tsTime(start, ts)}
+              </div>
+            )}
             {/* Zip 29: the game's own length ("2 hours", "1.5 hours") in small gray under the time. */}
-            {length && (
+            {!cr && length && (
               <div className="scard-length" data-card-length aria-hidden="true">
                 {length}
               </div>
@@ -129,7 +138,17 @@ export function SessionCardR2({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSe
               {formatShortDate(s.startsAt, tz)}, {formatTime(s.startsAt, tz)}
             </h2>
             {/* Zip 86 (picture 10): the court status as ONE button (a tap flips Booked / Not booked, with Undo) and the organizer's In / Out beside it. */}
-            {showSwitch ? (
+            {cr && (
+              <div className="cr-when" aria-hidden="true">
+                <strong className={`${tsClass(ts, flip).trim()}${timeFade ? ' m-time-fade' : ''}`} data-card-time data-ts={ts ?? undefined}>
+                  {tsTime(start, ts)}
+                </strong>
+                {length && <span data-card-length>· {length}</span>}
+              </div>
+            )}
+            {cr ? (
+              !showSwitch && <div className="court-line top-line">{courtLine(court)}</div>
+            ) : showSwitch ? (
               <div className="r86-actions" data-r86-actions>
                 <StatusButton ctx={ctx} s={s} value={switchValue} onPicked={setPicked} />
                 {live && <InOut ctx={ctx} s={s} seat={seat} onSeat={setSeat} />}
@@ -137,7 +156,7 @@ export function SessionCardR2({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSe
             ) : (
               <div className="court-line top-line">{courtLine(court)}</div>
             )}
-            {showSwitch && later && <div className="court-sub small muted">{court.text}</div>}
+            {!cr && showSwitch && later && <div className="court-sub small muted">{court.text}</div>}
             {s.hiddenFromPlayers && canceled && ctx.d.adminV2 === true && (
               <div className="small muted hidden-tag" data-hidden-tag>
                 Not shown to players
@@ -168,7 +187,10 @@ export function SessionCardR2({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSe
             )}
             {s.timeCheck && ctx.d.timeShift !== false && <ConfirmLine ctx={ctx} s={s} />}
           </div>
-          <div className="r2-gear">
+          <div className={cr ? 'r2-gear cr-side' : 'r2-gear'}>
+            {/* Zip 121: "Out" only while the organizer is not in (a tap puts them in); no "In" pill. Then the court circle. */}
+            {cr && live && !meIn && ctx.d.me && <InOut ctx={ctx} s={s} seat={seat} onSeat={setSeat} out />}
+            {circle && <StatusCircle kind={circle} label={`${formatShortDate(s.startsAt, tz)}: ${circleWords(circle, s, tz)}`} />}
             {/* Zip 32 (bug fix): a played (finalized) game has no gear: its menu (Players, Cancel session) was clipped by the sheet, and Reopen is the way to change it. */}
             {!isPlayed(s) && <GameMenu ctx={ctx} s={s} />}
           </div>
@@ -200,9 +222,13 @@ export function SessionCardR2({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSe
                 <RollText text={`${s.paidCount} of ${inCount} paid`} />
               </span>
             </button>
-            {(needsBook || todayOrComing) && (
+            {(needsBook || todayOrComing || opensPill) && (
               <span className="r86-foot-end">
-                {needsBook ? (
+                {opensPill ? (
+                  <span className="cr-opens" data-cr-opens>
+                    Opens {formatMonthDay(s.bookingOpensAt, tz)}
+                  </span>
+                ) : needsBook ? (
                   <span className="r2-book r86-book" data-court-need>
                     <span className="sr-only">Court still needs to be booked. </span>
                     <CourtReserveLink href={COURTRESERVE_BOOKING_URL} small>
@@ -386,7 +412,7 @@ function DirectionsButton({ dayLabel }: { dayLabel: string }) {
  * court status; off, the save goes out at once and the toast shows when the server answers. If the server refuses or cannot be reached,
  * everything snaps back and says so. Quick taps are sent in order and the last one wins. Same request and same rules as before.
  */
-function InOut({ ctx, s, seat, onSeat }: { ctx: AdminCtx; s: AdminSessionView; seat: boolean | null; onSeat: (v: boolean | null) => void }) {
+function InOut({ ctx, s, seat, onSeat, out }: { ctx: AdminCtx; s: AdminSessionView; seat: boolean | null; onSeat: (v: boolean | null) => void; out?: boolean }) {
   const toast = useToast();
   const me = ctx.d.me;
   const mine = me ? s.roster.find((r) => r.playerId === me.id && (r.status === 'confirmed' || r.status === 'waitlisted')) : undefined;
@@ -459,7 +485,7 @@ function InOut({ ctx, s, seat, onSeat }: { ctx: AdminCtx; s: AdminSessionView; s
   return (
     <button
       type="button"
-      className={isIn ? 'r86-inout r86-in' : 'r86-inout'}
+      className={out ? 'cr-out' : isIn ? 'r86-inout r86-in' : 'r86-inout'}
       aria-pressed={isIn}
       aria-label={isIn ? `You’re in for ${day}${waiting ? ' (on the waitlist)' : ''}. Tap to go out.` : `You’re out of ${day}. Tap to go in.`}
       onClick={() => send(!isIn)}

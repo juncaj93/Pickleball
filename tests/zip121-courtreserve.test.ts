@@ -216,7 +216,7 @@ describe('the rules (syncPlan, courtIssues, crAlerts)', () => {
     const after = input([], [game('g1', tue, { booked: false, court: 4, inCount: 3 })], { marks: marks({ gone: new Set(['g1']) }) });
     const issues = courtIssues(after);
     expect(issues).toEqual([{ kind: 'gone', id: 'g1', date: '2026-12-08', start: tue, inCount: 3 }]);
-    expect(issueWords(issues[0], TZ).title).toBe('Court is gone for Tue Dec 8');
+    expect(issueWords(issues[0], TZ).title).toBe('Court is gone for Tue Dec 8, 3 in');
     expect(crAlerts(after, syncPlan(after), issues, LINKS)).toEqual([
       { sessionId: 'g1', task: 'cr_gone', text: 'Court is gone for Tue Dec 8, 3 in. CourtReserve no longer shows the booking. Keep the game or cancel it on Home.' },
     ]);

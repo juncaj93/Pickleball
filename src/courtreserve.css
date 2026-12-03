@@ -1,0 +1,131 @@
+/* Zip 121 "CourtReserve sync" (src/pages/admin/CourtReserveCards.tsx). Every rule hangs off a class or attribute only drawn while the sync
+ * is on (cr-*, [data-cr]), so with it off nothing here applies. Colors are the site's own tokens (light and dark follow the theme). */
+
+/* ---------- The status circle: 34 px, round, tinted, read-only ---------- */
+.cr-circle {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+}
+.cr-circle svg {
+  width: 18px;
+  height: 18px;
+}
+.cr-circle.cr-booked {
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+}
+.cr-circle.cr-needs {
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+}
+.cr-circle.cr-later {
+  background: var(--info-bg);
+  color: var(--info-fg);
+}
+
+/* ---------- The open game card: "8 PM · 2 hours" beside the tile, then the circle, then the gear ---------- */
+.scard86[data-cr] .cr-when {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 0.3em;
+  min-height: 44px;
+  align-content: center;
+  font-size: 1.05rem;
+  line-height: 1.2;
+  color: var(--ink-2);
+}
+.scard86[data-cr] .cr-when strong {
+  color: var(--ink);
+  font-weight: 800;
+}
+.scard86[data-cr] .cr-side {
+  /* The circle's center on the gear's center (both in a 44 px row). */
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+}
+.scard86[data-cr] .r2-mid {
+  gap: 4px;
+}
+.cr-out {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.cr-out::after {
+  /* 44 px to tap. */
+  content: '';
+  position: absolute;
+  inset: -5px -2px;
+}
+.cr-out {
+  position: relative;
+}
+.cr-out:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* "Opens Dec 15": the Book button's place before booking opens. Not a button: nothing to tap. */
+.cr-opens {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--btn-r, 14px);
+  background: var(--info-bg);
+  color: var(--info-fg);
+  font-weight: 800;
+  font-size: 0.95rem;
+  white-space: nowrap;
+}
+
+/* ---------- The folded row: the circle at the far right edge ---------- */
+.hv2-short[data-cr] > .hv2-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hv2-short[data-cr] .cr-out-tag {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
+/* ---------- The cards ---------- */
+html[data-alert-cards] .cr-card .ac-actions > .ac-btn.cr-fix {
+  flex-basis: 100%;
+}
+.cr-would {
+  border: 1.5px dashed var(--line);
+  border-radius: var(--radius);
+  padding: 10px 14px;
+  color: var(--ink-2);
+  font-size: 0.86rem;
+}
+.cr-would-title {
+  margin: 0 0 4px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.cr-would ul {
+  margin: 0;
+  padding-left: 1.1em;
+}
+.cr-would li {
+  overflow-wrap: anywhere;
+}

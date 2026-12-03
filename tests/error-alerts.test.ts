@@ -541,6 +541,9 @@ describe('OFF equals main', () => {
   it('off (the shipped setup: box bound, Telegram connected): a tick answers exactly as with no error alerts; the box hears "off" at most once an hour', async () => {
     const a = await world({ on: false });
     const b = await world({ box: false });
+    // Zip 121: with CourtReserve sync's kill switch off the tick's trip is exactly main's (its switch row adds one question otherwise).
+    a.app.env.COURTRESERVE_SYNC = 'off';
+    b.app.env.COURTRESERVE_SYNC = 'off';
     const calls = a.box.calls;
     const batches: number[] = [];
     const inner = a.app.env.DB as any;
@@ -583,6 +586,8 @@ describe('OFF equals main', () => {
     for (const env of [{ box: false }, { kill: true }]) {
       const w = await world(env.box === false ? { box: false } : { on: true });
       if (env.kill) w.app.env.ERROR_ALERTS = 'off';
+      // Zip 121: CourtReserve sync's kill switch off too, so the tick asks exactly what main asked (tests/zip121-poll.test.ts counts its one question).
+      w.app.env.COURTRESERVE_SYNC = 'off';
       const seen: string[] = [];
       const db = w.app.env.DB as any;
       w.app.env.DB = new Proxy(db, {

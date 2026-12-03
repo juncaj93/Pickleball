@@ -19,7 +19,7 @@ const noop = () => undefined;
  * Zip 83 (Alex, Nov 24; SITE_RULES "Tournament test list"): the page shows only the stages of the zip being tested. Every older stage, and the
  * older look tools (Ball look, Pools look), sit behind one small "All tests" link at the bottom. The next zip changes THIS_ZIP to its own.
  */
-const THIS_ZIP: readonly string[] = ['zip118_fast1', 'zip118_fast2', 'zip118_fast3', 'zip118_slow', 'zip118_late', 'zip118_nudge', 'zip118_endtime'];
+const THIS_ZIP: readonly string[] = ['zip121_icons', 'zip121_created', 'zip121_fixtime', 'zip121_nocourt', 'zip121_alerts', 'zip121_long', 'zip121_broken'];
 
 /**
  * Zip 88: picture 2's moment as a LOOK (that page only): Court 1 started a Round 4 game early while Court 2 still plays Round 3 at Play to 9.
@@ -40,6 +40,23 @@ const EARLY_LOOK: NightModel = {
 };
 
 const STAGES = [
+  // Zip 121 (🎾121.courtreserve): a FAKE CourtReserve calendar made from this preview's games (never the real link), read at once. The
+  // Telegrams it would send show on Home in a dashed box, never sent. Each stage puts the games back as the first 121 stage found them.
+  {
+    stage: 'zip121_icons',
+    label: '121: courtreserve, status icons',
+    line: 'Home: the next game booked on the calendar (green check, Court 4), the one after it not booked yet (yellow hourglass, Book), games past the 14 days blue (Opens and the date instead of Book). No Booked words, no In pill; Out only where you are not in.',
+  },
+  { stage: 'zip121_created', label: '121: courtreserve, game made for you', line: 'A booking on a day with no game (7 PM, Court 6): the game is made, Booked, Court 6, you are in. No Telegram.' },
+  { stage: 'zip121_fixtime', label: '121: courtreserve, Fix time', line: 'CourtReserve has the yellow game 30 minutes later. Time does not match: tap Fix time (the usual Change time: the end moves too, then the Moved text).' },
+  { stage: 'zip121_nocourt', label: '121: courtreserve, no court within 14 days', line: 'No court booked for the yellow game: Cancel (the usual cancel), Keep (quiet until 3 days before), Remind me (back tomorrow).' },
+  {
+    stage: 'zip121_alerts',
+    label: '121: courtreserve, vanished, two games, 2 courts, still booked',
+    line: 'Four cards: Court is gone (Keep / Cancel game), Two bookings (one Cancel per booking), 2 courts booked (Cancel one), Court still booked on a canceled game. Each opens CourtReserve to cancel; nothing is canceled by itself.',
+  },
+  { stage: 'zip121_long', label: '121: courtreserve, tournament may run long', line: 'The Cold Open is booked until 15 minutes before its plan ends: “may run long” with Got it.' },
+  { stage: 'zip121_broken', label: '121: courtreserve, broken calendar', line: 'The calendar reads, then answers with nothing: every game keeps its status, and one “CourtReserve calendar can’t be read” (in the dashed box).' },
   // Zip 118 (🎾118.more games): The Cold Open's shape (5 teams, Locked doubles, 2 courts, 2.5 hours; 16 minute rounds: the semifinals built in).
   {
     stage: 'zip118_fast1',

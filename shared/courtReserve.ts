@@ -438,7 +438,7 @@ export function issueWords(x: CrIssue, tz: string): CardWords {
     case 'two_courts':
       return { title: `${x.courts.length} courts booked for ${crDay(x.start, tz)}`, sub: `${andList(x.courts.map((c) => `Court ${c}`))}. Cancel one?` };
     case 'gone':
-      return { title: `Court is gone for ${crDay(x.start, tz)}`, sub: `${x.inCount} in. CourtReserve no longer shows the booking.` };
+      return { title: `Court is gone for ${crDay(x.start, tz)}, ${x.inCount} in`, sub: 'CourtReserve no longer shows the booking. Keep the game or cancel it.' };
     case 'still_booked':
       return { title: `Court still booked for ${crDay(x.start, tz)}`, sub: `The game is canceled on the site. Cancel the ${crTime(x.start, tz)} court on CourtReserve.` };
     case 'nocourt':

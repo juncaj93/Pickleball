@@ -81,6 +81,30 @@ describe('Zip 121: the clock reads the calendar', () => {
     expect((await w.organizer.call('GET', '/api/admin/dashboard')).data.courtReserve).toBeUndefined();
   });
 
+  it('the clock: kill switch off asks exactly what main asks; allowed, one more question in the SAME first trip and no other trip while the row is off', async () => {
+    const count = async (env: Record<string, unknown>) => {
+      const w = await world({ switchOn: false, env });
+      const batches: number[] = [];
+      let singles = 0;
+      const db = w.app.env.DB as any;
+      w.app.env.DB = new Proxy(db, {
+        get(t, k) {
+          if (k === 'batch') return (list: any[]) => (batches.push(list.length), t.batch(list));
+          if (k === 'prepare') return (sql: string) => (singles++, t.prepare(sql));
+          return Reflect.get(t, k);
+        },
+      });
+      await w.tick();
+      expect(w.feed.reads).toBe(0);
+      return { first: batches[0], batches: batches.length, prepares: singles };
+    };
+    const main = await count({ COURTRESERVE_SYNC: 'off' });
+    const allowed = await count({});
+    expect(allowed.first).toBe(main.first + 1);
+    expect(allowed.batches).toBe(main.batches);
+    expect(allowed.prepares).toBe(main.prepares + 1);
+  });
+
   it('a booking marks the game Booked with its court, quietly (more than 24 hours away)', async () => {
     const w = await world();
     w.feed.now = { status: 200, body: cal(ev(TUE, TUE_END, 'Court #4 - JPMorgan Chase')) };

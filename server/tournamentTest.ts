@@ -18,6 +18,7 @@ import { endPlan, type EndRow, readNight, writeEnd } from './tournamentEnd';
 import { withPrizes } from '../shared/tournamentPrizes';
 import { LEVEL_CHECK_NO, LEVEL_CHECK_TASK, levelCheckTask } from '../shared/levelCheck';
 import { addDays, PAID_PREFIX, paidTask, VENUE_ALERT } from '../shared/venueAlert';
+import { isZip121Stage, zip121Stage } from './zip121Test';
 import { isZip115Stage, ZIP115_EXTRA, ZIP115_STAGES, zip115Stage } from './zip115Test';
 import { downgradeLeftovers, isZip114Stage, zip114Stage, ZIP114_STAGES } from './zip114Test';
 import { isZip117Stage, zip117Stage } from './zip117Test';
@@ -594,6 +595,8 @@ const TEST_CREDIT = 'adjusted:Ticket stage credit';
 export async function tournamentTestStage(ctx: Ctx, body: Record<string, unknown>): Promise<unknown> {
   const group = await requireAdmin(ctx);
   if (!previewSiteFor(ctx)) throw new HttpError(404, 'not_found', 'Not found.');
+  // Zip 121 (🎾121.courtreserve): the fake CourtReserve calendar stages (server/zip121Test.ts).
+  if (isZip121Stage(body.stage)) return zip121Stage(ctx, group, body.stage, (stage) => tournamentTestStage(ctx, { ...body, stage }));
   // Zip 117 (🎾117.create tourney): Create's early rows, the gear, lock in before and after, the admin header (server/zip117Test.ts).
   if (isZip117Stage(body.stage)) return zip117Stage(ctx, group, body.stage, (stage) => tournamentTestStage(ctx, { ...body, stage }));
   // Zip 113 (🎾113.cleanup): wrappers over older stages that already show what this zip changed (see THIS_ZIP in TournamentTest.tsx).
