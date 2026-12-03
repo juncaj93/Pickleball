@@ -1553,6 +1553,25 @@ a.tm-hc-copy {
   border-radius: 6px;
 }
 
+/* Zip 117: Create's Early until row: the label, then the day and the time side by side under it (the gear sheet's Pay by boxes); when the
+   two never fit whole (320 px at large text), the time goes under the day, so the day is never cut. */
+.tm-row.tm117-until {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding-block: 10px;
+}
+.tm117-until .tm87-pay {
+  display: flex;
+  flex-wrap: wrap;
+}
+.tm117-until .tm87-pay > select {
+  flex: 1 1 0;
+  min-width: max-content;
+}
+.tm117-until .tm87-pay > select:first-child {
+  flex-grow: 1.3;
+
 /* ---------- Zip 118 (🎾118.more games): the end time from the player count, on Finalize and the Change sheet ---------- */
 /* One quiet gray line, the same body font; "Use" (only when the line differs from the Time boxes) sits after it and wraps under it on a
    narrow phone or at large text. */

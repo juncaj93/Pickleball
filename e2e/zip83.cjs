@@ -156,22 +156,19 @@ const DATE_RE = /^[A-Z][a-z]{2} [A-Z][a-z]{2} \d{1,2}, \d{4}$/;
     }
   });
 
-  await check('C Organizer Home: the cup and the wall', async () => {
+  // Zip 117 (Alex): the organizer's header has no cup any more (players keep theirs; e2e/zip117.cjs F checks the header at every size).
+  await check('C Organizer Home: no cup, light/dark and the date on the title line', async () => {
     await h.stage('history');
     for (const { width, scheme } of SIZES) {
       const a = await h.adminHome({ width, scheme });
-      await cupLook(a.page, `admin ${width} ${scheme}`);
-      // 390 and wider: the logo, Admin, View as, the cup, light/dark and the date stay on one line (as before the cup).
+      assert((await a.page.locator('.topbar [data-cup]').count()) === 0, `admin ${width} ${scheme}: a cup`);
+      assert((await a.page.locator('.topbar .mode-btn').count()) === 1, `admin ${width} ${scheme}: light/dark`);
       if (width >= 390) {
-        const rows = await a.page.evaluate(() => [document.querySelector('.topbar h1').getBoundingClientRect().top, document.querySelector('[data-cup]').getBoundingClientRect().bottom]);
-        assert(rows[1] > rows[0], `admin ${width}: the cup dropped under the title`);
+        const rows = await a.page.evaluate(() => [document.querySelector('.topbar h1').getBoundingClientRect().top, document.querySelector('.topbar .mode-btn').getBoundingClientRect().bottom]);
+        assert(rows[1] > rows[0], `admin ${width}: light/dark dropped under the title`);
       }
       await h.noWider(a.page, `admin ${width} ${scheme}`);
-      if (width === 390) {
-        await shot(a.page, `C-admin-${scheme}`);
-        await wallLook(a.page, `admin ${scheme}`);
-        await shot(a.page, `C-admin-wall-${scheme}`);
-      }
+      if (width === 390) await shot(a.page, `C-admin-${scheme}`);
       assert(!a.errors.length, a.errors.join('; '));
       await a.ctx.close();
     }

@@ -838,6 +838,8 @@ if (typeof window !== 'undefined') {
 export function gameDayTest(link: string): boolean {
   return storageGet(`pb_${link}`) === 'on';
 }
+/** Zip 117: this organizer phone has the Early bird private link on (/admin?earlybird=on): Create shows the early rows, like the gear sheet. */
+export const earlyBirdLinkOn = (): boolean => gameDayTest(EARLY_BIRD_LINK);
 if (typeof window !== 'undefined') {
   // Zip 15 too: ?secondchance=on and the preview-only ?noontest=on (the same word with =off ends it).
   // Zip 16 too: ?aftergame=on.

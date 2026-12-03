@@ -20,7 +20,6 @@ import '../admin-held.css';
 import { useLiveUpdates } from '../live';
 import { DemoBar, PretendPicker } from './admin/Pretend';
 import { ModeButton, TopBar } from '../Shell';
-import { CupButton } from '../Champions';
 import { CourtReserveLink, DollarIcon, Empty, ErrorState, GearIcon, HistoryIcon, HomeIcon, Notice, PeopleIcon, Sheet, useToast } from '../ui';
 import { useZip7Root } from '../zip7';
 import { setSiteName } from '../siteName';
@@ -389,13 +388,12 @@ function Dashboard({ d, reload, quiet, live }: { d: AdminDashboard; reload: () =
         titleExtra={d.viewOnly ? <span className="view-only-pill" data-view-only>View only</span> : undefined}
         action={
           r2 ? (
-            // Round 2: View as… first, then the Light/Dark button, so the button sits right next to the calendar tile.
+            // Round 2: View as… first, then the Light/Dark button, so the button sits right next to the calendar tile. Zip 117 (Alex): no cup
+            // here any more (Zip 83 put it left of light/dark); players keep theirs, and so does View as (it is the player's own page).
             <span className="r2-hdr-actions">
               <button className="topbar-btn" onClick={() => setPickViewAs(true)}>
                 {swap ? 'View as' : 'View as…'}
               </button>
-              {/* Zip 83: the gold cup left of light/dark, only when a champion players see exists (the dashboard says so; no trip of its own). */}
-              {d.champions === true && <CupButton path="/api/admin/champions" />}
               <ModeButton />
             </span>
           ) : (

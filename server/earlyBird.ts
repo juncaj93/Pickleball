@@ -15,10 +15,10 @@ import { audit } from './repo';
 import { requireAdmin } from './auth';
 import { EARLY_BIRD, earlyBirdAllowed } from '../shared/earlyBird';
 import { formatPrice } from '../shared/money';
-import { defaultPayBy, payByLabel } from '../shared/tournamentTickets';
-import { NIGHT_START_MINUTES } from '../shared/tournament';
+import { payByLabel } from '../shared/tournamentTickets';
 import { changedOrLookAgain, openById, organizerOn, OPEN_GUARD, statusOf, storedDays, type TournamentRow } from './tournament';
 import { sqlText } from './tournamentMoney';
+import { earlyCreateProblem, earlyLimitMs, limitWordsOf } from '../shared/earlyCreate';
 
 /** The one switch question (server/speed.ts answers it from the one read of every switch row). */
 const SWITCH_READ = "SELECT 1 AS x FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark' LIMIT 1";
@@ -71,7 +71,34 @@ export const earlyLocked = (tickets: readonly { price_cents: number; place: stri
 export function earlyLatestMs(t: TournamentRow, tz: string, nowMs: number): number {
   if (t.pay_by) return Date.parse(t.pay_by);
   const days = t.final_date ? [t.final_date] : storedDays(t.offered_dates);
-  return days.length ? Math.min(...days.map((d) => Date.parse(defaultPayBy(d, NIGHT_START_MINUTES, tz, nowMs)))) : Infinity;
+  // Zip 117: the same rule Create uses (shared/earlyCreate.ts earlyLimitMs), one place for it.
+  return earlyLimitMs(days, tz, nowMs);
+}
+
+/**
+ * Zip 117 (🎾117.create tourney): Create tournament's Early price and Early until (POST /api/admin/tournament { earlyCents, earlyUntil }). Both
+ * left out (or null): no early bird, exactly as before. Sent: only while the gear sheet's rows would show (Early bird pricing on, or this
+ * phone's private link; the kill switch allows it), and with the gear sheet's rules (shared/earlyCreate.ts earlyCreateProblem): whole dollars,
+ * lower than the regular price, still to come, before the Pay by that picking the earliest date would set. Nothing is saved on a refusal.
+ */
+export async function readCreateEarly(
+  ctx: Ctx,
+  groupId: string,
+  body: Record<string, unknown>,
+  regularCents: number,
+  dates: readonly string[],
+  tz: string,
+): Promise<{ cents: number; until: string } | null> {
+  const none = (x: unknown) => x === null || x === undefined || x === '';
+  if (none(body.earlyCents) && none(body.earlyUntil)) return null;
+  if (none(body.earlyCents)) throw new HttpError(400, 'invalid_early', 'Type an early price, or clear the day.');
+  const cents = v.cents(body.earlyCents, 'earlyCents') as number; // not null: checked just above
+  const until = none(body.earlyUntil) ? null : v.isoTime(body.earlyUntil, 'earlyUntil');
+  if (!(await earlyBirdFlags(ctx, groupId)).rows) throw new HttpError(409, 'early_off', 'Early bird pricing is off. Look again.');
+  const limit = earlyLimitMs(dates, tz, ctx.nowMs);
+  const problem = earlyCreateProblem({ earlyCents: cents, untilIso: until }, regularCents, ctx.nowMs, limit, limitWordsOf(limit, tz));
+  if (problem) throw new HttpError(400, 'invalid_early', problem);
+  return { cents, until: until as string };
 }
 
 /**
