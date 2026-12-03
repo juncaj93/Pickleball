@@ -9895,6 +9895,7 @@ stages). Integrity checks on the preview after each stage (and a real Mark paid)
 
 ### Admin speed (scripts/zip82-speed.ts, SEEN=1; all_locked, mid, history, zip94_three)
 Dashboard 4 trips / 65 statements before, 4 / 64 after (the champions read is gone); the 5 second check 2 / 16 both.
+After merging 116's live main (1559a605): main 4 / 65, this branch 4 / 64; the 5 second check 2 / 16 both.
 
 ### Tests
 - Unit: tests/zip117-create.test.ts (13: the numbers and the limit across the clock change, the words, Create on / off / private link /
@@ -9904,10 +9905,14 @@ Dashboard 4 trips / 65 statements before, 4 / 64 after (the champions read is go
 - Browser: e2e/zip117.cjs (A to F, in the suite) at 320 / 375 / 390 / 420 / 440, light and dark, 100 / 125 / 150 %. zip83 C and zip90 I follow
   the header without the cup. zip83 I fails exactly as on main (it lists Zip 83's own stages, replaced by every later zip since Zip 90).
 - Pictures: docs/screenshots/zip117 (header before / after, light and dark; the preview's Home and Create).
+- Final run on the merged code: unit 4754 passed, 13 skipped, 0 failed (tsc clean); browser 104 of 104 scripts, 3326 checks, ALL GREEN
+  (admin-motion 4 checks failed only in the busy full run, green alone).
 
 ### Preview
 https://claude-new-session-b9bnr5.pickleball-club-9h0.pages.dev (fake database, PIN in docs/PREVIEW_FAKE_DB.md). Every 117 stage run through
 the real API; Create on the preview refused $20 on $20 and an end at Pay by, saved $18 / $20; integrity checks 22 + 8 + 14 columns, all 0.
-No migration, no new switch. Shared with 🎾116 (branch claude/new-session-ahbf7i): server/tournamentTest.ts, shared/api.ts, src/lib.ts,
-src/pages/admin/TournamentTest.tsx, plus docs/SITE_RULES.md, docs/STAGE_NOTES.md, e2e/suite.cjs; a trial merge clashes only on the three
-lists (suite, THIS_ZIP, the end of SITE_RULES): keep both sides.
+No migration, no new switch. Shared with 🎾116 (live since 1559a605): server/tournamentTest.ts, shared/api.ts, src/lib.ts,
+src/pages/admin/TournamentTest.tsx, plus docs/SITE_RULES.md, docs/STAGE_NOTES.md, e2e/suite.cjs. Merged into this branch (6406147e): the
+clashes were only the lists (suite, THIS_ZIP and STAGES, the ends of SITE_RULES and these notes), kept both sides.
+Redeployed on the merged code (deployment 680e9c02, Thu Dec 3): all 7 stages again through the API, ending on "create, early bird on";
+integrity 22 + 8 + 14 columns, no problems; Home and Create load with no errors and no cup in the admin header.
