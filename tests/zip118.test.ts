@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lateCarry, liveMinutes, nightPace, OFFER_MARGIN, PACE_FLOOR, pacing, paceForCheck, type PaceRound } from '../shared/smartPacing';
+import { lateCarry, liveMinutes, nightPace, OFFER_MARGIN, PACE_FLOOR, pacing, paceForCheck, type PaceRound, SAFE_PACE } from '../shared/smartPacing';
 import { nextRepeatRound } from '../shared/partnerSchedule';
 import { endTimeLine } from '../shared/tournamentCard';
 import { PLAYOFF_MINUTES, ROUND_MINUTES, TIE_MINUTES } from '../shared/tournamentPlan';
@@ -16,6 +16,7 @@ describe('zip 118: the slot table', () => {
     expect(PLAYOFF_MINUTES).toBe(20);
     expect(TIE_MINUTES).toBe(7);
     expect(PACE_FLOOR).toBe(12);
+    expect(SAFE_PACE).toBe(22);
   });
 });
 
@@ -114,13 +115,16 @@ describe('zip 118: the offer repeats, and keeps 25 minutes free', () => {
     round(7 + extra, { planned: false, fixed: true, minutes: 20 }),
   ].map((r) => ({ ...r, ...(r.done ? {} : {}) })) as PaceRound[];
   const base = { startMin: 1170, endMin: 1320, kind: 'round' as const, bonusMinutes: 16, minLeft: 0, started: true, over: false, paused: false, behind: false, leftOpen: false };
-  it('after Round 1 and again after Round 2 (one taken) on a 12 minute night', () => {
-    const one = pacing({ ...base, rounds: night(1, 1192), nowMin: 1192 });
-    expect(one.offer?.kind).toBe('round');
-    const two = pacing({ ...base, rounds: night(2, 1204, 1), nowMin: 1204, lastBonusAt: 1193 });
-    expect(two.offer?.kind).toBe('round');
-    // The same moment with the bonus taken after it: none until another round is fully scored.
-    expect(pacing({ ...base, rounds: night(2, 1204, 1), nowMin: 1204, lastBonusAt: 1205 }).offer).toBeNull();
+  it('the safer option (Alex, Dec 3): an offer that fits at the night\u2019s pace must ALSO fit if the rest slowed to 20 minutes a game', () => {
+    // Rounds 1 to 4 in at 10 minutes each (pace floor 12): at the pace the night with one more round ends 1273, 47 minutes early.
+    const rounds = night(4, 1221);
+    const fits = pacing({ ...base, rounds, nowMin: 1221 });
+    expect(fits.finishWithBonus).toBeCloseTo(1273, 0);
+    expect(fits.offer?.kind).toBe('round');
+    // Slowed to 20 (a round of 22): Round 5 22 (the Time check cannot catch it in time), the semifinals and the Final 27.5 each, the extra round
+    // to 7 (13.75): 1221 + 90.75 = 1311.75. With the courts closing at 1310 the pace still says yes (1273 by 1285), the slow-down test says no.
+    expect(pacing({ ...base, rounds, nowMin: 1221, endMin: 1310 }).offer).toBeNull();
+    expect(pacing({ ...base, rounds, nowMin: 1221, endMin: 1312 }).offer?.kind).toBe('round');
   });
   it('never when the night with it would end inside the last 20 + 5 minutes', () => {
     const r = pacing({ ...base, rounds: night(3, 1216, 2), nowMin: 1216, lastBonusAt: 1205 });
@@ -206,7 +210,7 @@ describe('zip 118: the preview stages ("118: more games")', () => {
     const tour = async () => (await ctx.organizer.call('GET', '/api/admin/dashboard')).data.tournament;
     return { ctx, id: r.data.id as string, tour };
   }
-  it('fast night: the offer after Round 1, again after Round 2 (one taken), none after Round 3 (two taken: the night is full)', async () => {
+  it('fast night: an offer during Round 3, again during Round 6 (one taken), none once the round robin is in (two taken)', async () => {
     const a = await preview('zip118_fast1');
     expect((await a.tour()).day.bonus).toMatchObject({ kind: 'round' });
     expect((await a.tour()).day.timeCheck ?? null).toBeNull();
@@ -240,10 +244,10 @@ describe('zip 118: the preview stages ("118: more games")', () => {
     const due = await playerPhone(ctx, first(r2c1, 'a'));
     const dueGame = (await due.call('GET', '/api/group')).data.tournament.day.games.find((g: any) => g.num === r2c1.num);
     expect(dueGame).toMatchObject({ onNow: true, scoreDue: true });
-    // zip118_fast1: Round 2's games went on a minute ago: Enter score as always, no nudge.
+    // zip118_fast1: Round 3's games have been on 8 minutes (inside their 16): Enter score as always, no nudge.
     const f = await preview('zip118_fast1');
     const fd = (await f.tour()).day;
-    const r2 = fd.games.find((g: any) => g.round === 2 && fd.courtsNow.some((c: any) => c.num === g.num));
+    const r2 = fd.games.find((g: any) => !g.winner && fd.courtsNow.some((c: any) => c.num === g.num));
     const plain = (await (await playerPhone(f.ctx, first(r2, 'a'))).call('GET', '/api/group')).data.tournament.day.games.find((g: any) => g.num === r2.num);
     expect(plain.onNow).toBe(true);
     expect(plain.scoreDue).toBeUndefined();

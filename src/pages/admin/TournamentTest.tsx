@@ -43,18 +43,18 @@ const STAGES = [
   // Zip 118 (🎾118.more games): The Cold Open's shape (5 teams, Locked doubles, 2 courts, 2.5 hours; 16 minute rounds: the semifinals built in).
   {
     stage: 'zip118_fast1',
-    label: '118: Cold Open, fast night, after Round 1',
-    line: 'Tonight, Round 1 in at 11 minutes after the warm-up. Your night card: “Ahead of time” and Add a round (one more round robin round, before the semifinals). Tap it: Yes adds it.',
+    label: '118: Cold Open, fast night, first offer',
+    line: 'Tonight, 10 minutes a round: Rounds 1 and 2 in, Round 3 well along. Your night card: “Ahead of time” and Add a round (one more round robin round, before the semifinals). Tap it: Yes adds it.',
   },
   {
     stage: 'zip118_fast2',
-    label: '118: fast night, after Round 2 (offered again)',
-    line: 'Rounds 1 and 2 in at 11 minutes each; one extra round already taken after Round 1. The offer comes again: Add a round. All rounds shows the extra rounds before the semifinals.',
+    label: '118: fast night, offered again',
+    line: 'Rounds 1 to 5 in, one extra round already taken; the extra round (Round 6) well along. The offer comes again: Add a round. All rounds shows the extra rounds before the semifinals.',
   },
   {
     stage: 'zip118_fast3',
-    label: '118: fast night, after Round 3 (full now)',
-    line: 'Rounds 1 to 3 in, two extra rounds taken. No third offer: the night is full (9 rounds, about 9:30 PM; 20 minutes kept free, 25 for an offer). Nothing is ever added by itself.',
+    label: '118: fast night, full now',
+    line: 'Every round robin round in, two extra rounds taken. No third offer: each offer must still fit if the rest slowed to 20 minutes a game, and leave 25 minutes free. Nothing is ever added by itself.',
   },
   {
     stage: 'zip118_slow',
@@ -64,12 +64,12 @@ const STAGES = [
   {
     stage: 'zip118_late',
     label: '118: a late score, then the pace',
-    line: 'Round 2’s Court 1 score came in 10 minutes late, 2 minutes ago; the next game there (played meanwhile) was scored a minute later. Still ahead: Add a round shows, no Time check.',
+    line: 'A fast night: Round 2’s Court 1 score came in 8 minutes late; the next game there (played meanwhile) was scored a minute later. Still ahead: Add a round shows, no Time check.',
   },
   {
     stage: 'zip118_nudge',
     label: '118: the score nudge (players)',
-    line: 'Round 2’s Court 1 game has been on 18 minutes with no score. View as Rowan: the Enter score button is a little bigger with a soft ring that breathes. View as Vic on 118: fast night, after Round 1 for the plain button.',
+    line: 'Round 2’s Court 1 game has been on 18 minutes with no score. View as Rowan: the Enter score button is a little bigger with a soft ring that breathes. View as Vic on 118: fast night, first offer for the plain button.',
   },
   {
     stage: 'zip118_endtime',

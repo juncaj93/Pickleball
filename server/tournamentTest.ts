@@ -384,14 +384,14 @@ const isZip88Stage = (s: string): s is Zip88Stage => (ZIP88_STAGES as readonly s
 /**
  * Zip 118 (🎾118.more games), on the fake database only: The Cold Open's shape (the 5 teams of Zip 112, Locked doubles, 2 courts, 2.5 hours;
  * with 16 minute rounds the plan builds in the semifinals: 5 round robin rounds, the semifinals, the Final and 3rd place, done about 9:40 PM).
- *   zip118_fast1   fast night, Round 1 in at 11 minutes after the warm-up: "Ahead of time" offers one more round (the first offer).
- *   zip118_fast2   Rounds 1 and 2 in at 11 minutes each, one extra round taken after Round 1: the offer comes again (the second).
- *   zip118_fast3   Rounds 1 to 3 in, two extra rounds taken (after Rounds 1 and 2): the night is full now (9 rounds, done about 9:30 PM): no
- *                  third offer, the 20 minutes kept free (25 for an offer).
+ *   zip118_fast1   fast night (10 minutes a round), Rounds 1 and 2 in, Round 3 8 minutes along: "Ahead of time" offers one more round.
+ *   zip118_fast2   Rounds 1 to 5 in (one extra round taken after Round 2), Round 6 9 minutes along: the offer comes again (the second).
+ *   zip118_fast3   Every round robin round in, two extra rounds taken: no third offer, the semifinals next (each offer must still fit
+ *                  if the rest slowed to 20 minutes a game, and leave 25 minutes free at the night's pace).
  *   zip118_slow    games take 20 minutes: Round 1 still on both courts 22 minutes after the warm-up: the Time check asks for games to 9 (or
  *                  7) from Round 2, while Round 1 is played.
- *   zip118_late    Round 2's Court 1 score typed 10 minutes late, 2 minutes ago; Round 3's Court 1 game (played meanwhile) scored a
- *                  minute later: the pace still reads the night as fast: the offer shows, no Time check.
+ *   zip118_late    a fast night (about 10 minutes a round): Round 2's Court 1 score typed 8 minutes late; Round 3's Court 1 game (played
+ *                  meanwhile) scored a minute later; Round 4 on for 4 minutes: still ahead: the offer shows, no Time check.
  *   zip118_nudge   Round 2's Court 1 game on its court 18 minutes, no score (past its 16): its 4 players' Enter score breathes; Round 3's
  *                  Court 2 game, on for 5 minutes, is plain.
  *   zip118_endtime Zip 87's Pay by day (8 of 10 locked in, 7:30 to 10 PM, 2 courts): the card's line "8 players fit in 2 hours, ends 9:30 PM.
@@ -1127,7 +1127,17 @@ async function zip118Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdm
   const nowMin = now.hour * 60 + now.minute;
   const iso = (ms: number) => new Date(ms).toISOString();
   // How long ago the night started (minutes), by stage: the warm-up is 10, a round 11 on the fast nights.
-  const ago: Record<Exclude<Zip118Stage, 'zip118_endtime'>, number> = { zip118_fast1: 22, zip118_fast2: 33, zip118_fast3: 44, zip118_slow: 32, zip118_late: 44, zip118_nudge: 40 };
+  // Zip 118 (the safer option): the fast nights play a round in 10 minutes (an 8 minute game and the change), so the offers fit even if the
+  // rest slowed to 20 minutes a game: during Round 3, again during Round 6 (one taken after Round 2), then the night is full.
+  const FAST: Partial<Record<Zip118Stage, { k: number; after: number[]; w: number }>> = {
+    zip118_fast1: { k: 2, after: [], w: 8 },
+    zip118_fast2: { k: 5, after: [2], w: 9 },
+    zip118_fast3: { k: 7, after: [2, 5], w: 3 },
+  };
+  const fast = FAST[stage];
+  const ago: Record<Exclude<Zip118Stage, 'zip118_endtime'>, number> = { zip118_fast1: 0, zip118_fast2: 0, zip118_fast3: 0, zip118_slow: 32, zip118_late: 44, zip118_nudge: 40 };
+  // `w`: minutes into the next round (the offer fits once that round is well under way at the night's speed).
+  if (fast) ago[stage as 'zip118_fast1'] = 10 + 10 * fast.k + 1 + fast.w;
   const made = await dayStage(ctx, group, 'game1', undefined, USUAL_SCORE, ZIP112_TEAMS);
   const id = made.id!;
   // The start on the minute (not the 5), so the rounds' times read exactly as described.
@@ -1149,29 +1159,33 @@ async function zip118Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdm
     const t = (await ctx.db.prepare('SELECT * FROM tournaments WHERE id = ?').bind(id).first<TournamentRow>())!;
     if (!(await writePoolRound(ctx.db, t, await loadDay(ctx.db, id), at(m)))) throw new HttpError(500, 'stage_failed', 'The extra round was not written.');
   };
-  if (stage === 'zip118_fast1' || stage === 'zip118_fast2' || stage === 'zip118_fast3') {
-    const k = stage === 'zip118_fast1' ? 1 : stage === 'zip118_fast2' ? 2 : 3;
-    for (let r = 1; r <= k; r++) {
+  if (fast) {
+    for (let r = 1; r <= fast.k; r++) {
       const [c1, c2] = await numsOf(r);
-      await score(c1, 10 + 11 * r - 1);
-      await score(c2, 10 + 11 * r);
-      // The offer after this round taken (Alex's tap a minute after it), for every round before the last one scored.
-      if (r < k) await addRound(10 + 11 * r + 1);
+      await score(c1, 10 + 10 * r - 1);
+      await score(c2, 10 + 10 * r);
+      // The offers taken (Alex's tap a minute after the round), after the rounds listed.
+      if (fast.after.includes(r)) await addRound(10 + 10 * r + 1);
     }
-  } else if (stage === 'zip118_late' || stage === 'zip118_nudge') {
+  } else if (stage === 'zip118_late') {
+    // A fast night (about 10 minutes a round) with one late score: Round 2's Court 1 game really ended at 30, its score came in at 38; Round 3's
+    // Court 1 game (played meanwhile) was scored a minute later, its Court 2 game at 40; Round 4 has been on for 4 minutes.
+    const [a1, a2] = await numsOf(1);
+    await score(a1, 19);
+    await score(a2, 20);
+    const [b1, b2] = await numsOf(2);
+    await score(b2, 30);
+    await score(b1, 38);
+    const [c1, c2] = await numsOf(3);
+    await score(c1, 39);
+    await score(c2, 40);
+  } else if (stage === 'zip118_nudge') {
     const [a1, a2] = await numsOf(1);
     await score(a1, 21);
     await score(a2, 22);
-    const [b1, b2] = await numsOf(2);
-    // Court 2's Round 2 game in at 33; Round 3's Court 2 game goes on then.
+    const [, b2] = await numsOf(2);
+    // Court 2's Round 2 game in at 33; Court 1's has been on since 22 with no score.
     await score(b2, 33);
-    // zip118_late: Court 1's Round 2 game really ended at 32 but its score came in at 42 (a minute ago). zip118_nudge: still no score.
-    // zip118_late: then Round 3's Court 1 game (played while the score waited) is scored a minute after it went on: the proof of a late score.
-    if (stage === 'zip118_late') {
-      await score(b1, 42);
-      const [c1] = await numsOf(3);
-      await score(c1, 43);
-    }
   }
   return { ...made, stage };
 }

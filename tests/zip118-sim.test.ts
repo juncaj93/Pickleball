@@ -52,8 +52,9 @@ describe('zip 118: The Cold Open shape (10 players, Locked doubles, 5 teams, 2 c
       line(`COLD OPEN ${pace} min`, r);
       hard(r, `cold open ${pace}`);
       if (pace <= 10) {
-        // Repeated offers: one after each of several scored rounds, every one an extra round robin round before the playoffs.
-        expect(r.offers.length, 'offers keep coming').toBeGreaterThanOrEqual(2);
+        // Offers on a fast night (Zip 118, the safer option: each must still fit if the rest slows to 20 minutes a game): at 8 minutes a game
+        // they repeat (2), at 10 one; every one an extra round robin round before the playoffs.
+        expect(r.offers.length, 'offers come').toBeGreaterThanOrEqual(pace <= 8 ? 2 : 1);
         expect(new Set(r.offers.map((o) => o.afterRound)).size, 'after different rounds').toBe(r.offers.length);
         expect(r.offers.every((o) => o.kind === 'round')).toBe(true);
       }
@@ -134,10 +135,10 @@ describe('zip 118: nights that change speed (The Cold Open shape), every offer a
       await draftAndPublish(ctx);
       const r = await playPaced(ctx, pace, true, undefined, true, false, { stepMin: 1 });
       line(`CHANGES ${what}`, r);
-      // Twice as slow after taking two extra rounds (10 then 20 minutes a game) cannot be saved once the rounds are in: reported to Alex (ANYTHING
-      // RISKY, with the safer option), not asserted. Every other change stays inside the booked end.
-      if (what === '10 for 3 rounds, then 20') over.push(`${what}: ${-minsLeft(r)} min past 10 PM`);
-      else expect(r.finish, 'never past the booked end').toBeLessThanOrEqual(END_MS);
+      // Zip 118 (Alex, the safer option): every offer must still fit if the rest of the night slows to 20 minutes a game, so even 10 then 20
+      // stays inside the booked end (it went 12 minutes past before).
+      expect(r.finish, 'never past the booked end').toBeLessThanOrEqual(END_MS);
+      if (r.finish > END_MS) over.push(`${what}: ${-minsLeft(r)} min past 10 PM`);
       await finishNight(ctx);
     }, 300_000);
 });

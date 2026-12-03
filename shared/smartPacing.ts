@@ -39,6 +39,9 @@ export const BONUS_SPARE = END_BUFFER;
 /** Zip 118: an offer also leaves this many minutes on top of the spare, so the Time check (which keeps the 20) never asks for shorter games right
  *  after an offer was taken, when the pace moves a little. */
 export const OFFER_MARGIN = 5;
+/** Zip 118 (Alex, Dec 3, the safer option): an offer must also fit if every game still to play slows to 20 minutes a game to 11: a round of
+ *  22 with the score and the court change (the table's 16 counts them too). */
+export const SAFE_PACE = 22;
 /** Planned pool / round robin rounds that must still be left to play for an offer (Americano; Locked doubles' semifinals and best of 3 need
  *  more, below). Zip 97 (Alex): Locked doubles' ONE MORE ROUND ROBIN ROUND needs none: it can come after any fully scored pool round until the
  *  playoffs start (PaceInput.minLeft 0; the server offers it only while no playoff game has started). */
@@ -116,6 +119,8 @@ export interface PaceInput {
   onBreak?: number;
   /** Zip 118 (Americano's repeating offers): `minLeft` counts every round still to play (added rounds too), not only the planned ones. */
   countAdded?: boolean;
+  /** Zip 118: the planned length of the night's shortest games (the Time check may shorten every pool round not yet on a court to it). */
+  shortest?: number;
 }
 
 export interface PaceResult {
@@ -413,8 +418,36 @@ export function pacing(p: PaceInput): PaceResult {
   // play, so a night that slows down afterwards still has pool games to shorten (review): semifinals 2, a best of 3 Final 3.
   const need = p.minLeft ?? Math.max(BONUS_MIN_LEFT, p.fixedBonus ? BONUS_ROUNDS[p.kind!] + 1 : 0);
   const have = p.countAdded ? list.filter((r) => !isDone(r)).length : plannedLeft;
-  const ok = open && have >= need && finishWithBonus <= p.endMin - BONUS_SPARE - OFFER_MARGIN;
+  const ok = open && have >= need && finishWithBonus <= p.endMin - BONUS_SPARE - OFFER_MARGIN && fitsIfSlow(list, share, p, total, firstOpen);
   return { done, pace, finishWithBonus, plannedLeft, offer: ok ? { kind: p.kind!, key: `${p.kind}:${done}:${list.length}` } : null };
+}
+
+/**
+ * Zip 118 (Alex, Dec 3: the safer option): THE SLOW-DOWN TEST. The night with the bonus in it must still end by the booked end if every game
+ * still to play slowed to SAFE_PACE (20 minutes a game to 11) from now on, with the Time check doing its part: every pool round not yet on a court
+ * (the bonus round too) played to 7, the rounds on a court and the playoffs as they are (a playoff at its 20 scaled to 25). Breaks counted. So a
+ * fast night that takes extra rounds and then slows down to 20 still finishes inside the courts' time.
+ */
+function fitsIfSlow(list: readonly PaceRound[], share: ReadonlyMap<number, number>, p: PaceInput, total: number, firstOpen: number): boolean {
+  if (!p.kind) return false;
+  const short = p.shortest ?? ROUND_MINUTES[7];
+  const at = (minutes: number) => (minutes * SAFE_PACE) / FULL;
+  let left = 0;
+  // The Time check sees a slow-down only once a round runs long: the next round that has not started yet goes on at its length too.
+  let lag = true;
+  for (const r of list) {
+    const s = share.get(r.round)!;
+    if (s >= 1) continue;
+    // A pool round nothing has started in can go to 7 (after the lag round); anything already on a court, and the playoffs, cannot.
+    const fixed = r.fixed || s > 0 || lag;
+    if (!r.fixed && s === 0) lag = false;
+    left += fixed ? at(tableOf(r)) * (1 - s) : at(Math.min(tableOf(r), short));
+  }
+  // The bonus round: to 7 too, unless it is the next round to go on (the lag round).
+  const bonus = p.kind === 'round' ? at(lag ? (p.bonusMinutes ?? FULL) : Math.min(p.bonusMinutes ?? FULL, short)) : BONUS_ROUNDS[p.kind] * at(PLAYOFF_MINUTES);
+  let breaksLeft = 0;
+  if (p.breaks) for (let r = firstOpen; r < total; r++) if (r % 2 === 0) breaksLeft++;
+  return p.nowMin + left + bonus + breaksLeft * BREAK_MINUTES + (p.onBreak ?? 0) <= p.endMin;
 }
 
 /**
