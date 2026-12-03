@@ -5,7 +5,7 @@ import { OWED_MARK, startMsOf } from '../shared/tournamentTickets';
 import { requireAdmin } from './auth';
 import * as v from './validate';
 import { hiddenTask, lockDate, setTournamentsForAll, type SignupRow, todayKey, type TournamentRow } from './tournament';
-import { adminDayView, gamesFor, type GameRow, loadDay, playerDayView, spinTie, type TeamRow, writeBestOf3, writeSemis, writeTeamsAndGames } from './tournamentDay';
+import { adminDayView, gamesFor, type GameRow, loadDay, playerDayView, spinTie, type TeamRow, writeBestOf3, writePoolRound, writeSemis, writeTeamsAndGames } from './tournamentDay';
 import { americanoNight, pairSlot } from '../shared/americanoSchedule';
 import { americanoPlan } from '../shared/tournamentPlan';
 import { previewSiteFor } from './secondChance';
@@ -387,6 +387,25 @@ const isZip88Stage = (s: string): s is Zip88Stage => (ZIP88_STAGES as readonly s
  * zip119_am_late, zip119_nudge, zip119_maybe, zip119_players).
  */
 /**
+ * Zip 118 (🎾118.more games), on the fake database only: The Cold Open's shape (the 5 teams of Zip 112, Locked doubles, 2 courts, 2.5 hours;
+ * with 16 minute rounds the plan builds in the semifinals: 5 round robin rounds, the semifinals, the Final and 3rd place, done about 9:40 PM).
+ *   zip118_fast1   fast night (10 minutes a round), Rounds 1 and 2 in, Round 3 8 minutes along: "Ahead of time" offers one more round.
+ *   zip118_fast2   Rounds 1 to 5 in (one extra round taken after Round 2), Round 6 9 minutes along: the offer comes again (the second).
+ *   zip118_fast3   Every round robin round in, two extra rounds taken: no third offer, the semifinals next (each offer must still fit
+ *                  if the rest slowed to 20 minutes a game, and leave 25 minutes free at the night's pace).
+ *   zip118_slow    games take 20 minutes: Round 1 still on both courts 22 minutes after the warm-up: the Time check asks for games to 9 (or
+ *                  7) from Round 2, while Round 1 is played.
+ *   zip118_late    a fast night (about 10 minutes a round): Round 2's Court 1 score typed 8 minutes late; Round 3's Court 1 game (played
+ *                  meanwhile) scored a minute later; Round 4 on for 4 minutes: still ahead: the offer shows, no Time check.
+ *   zip118_nudge   Round 2's Court 1 game on its court 18 minutes, no score (past its 16): its 4 players' Enter score breathes; Round 3's
+ *                  Court 2 game, on for 5 minutes, is plain.
+ *   zip118_endtime Zip 87's Pay by day (8 of 10 locked in, 7:30 to 10 PM, 2 courts): the card's line "8 players fit in 2 hours, ends 9:30 PM.
+ *                  Saves about $24."; the gear, Time: the same line with Use (sets 7:30 to 9:30; Save confirms).
+ */
+export const ZIP118_STAGES = ['zip118_fast1', 'zip118_fast2', 'zip118_fast3', 'zip118_slow', 'zip118_late', 'zip118_nudge', 'zip118_endtime'] as const;
+type Zip118Stage = (typeof ZIP118_STAGES)[number];
+const isZip118Stage = (s: string): s is Zip118Stage => (ZIP118_STAGES as readonly string[]).includes(s);
+/**
  * Zip 116 (🎾116.venue money): The Cold Open played on the 1st of this month (on the 1st itself: yesterday), ended: 5 teams, 10 players, 2 courts,
  * 7:30 to 10 PM ($120 of courts), $18 tickets (9 paid, Alex free), Wren's $14 champion credit (Alex, the other champion, gets none). The venue as
  * on live: the alert on since the 1st of last month, courts charged on the 1st since the last day of last month (Last day before that),
@@ -429,7 +448,7 @@ const isZip86Stage = (s: string): s is Zip86Stage => (ZIP86_STAGES as readonly s
 export const ZIP87_STAGES = ['zip87_early', 'zip87_payday', 'zip87_past', 'zip87_paid', 'zip87_gameday', 'zip87_allset', 'zip87_prizes'] as const;
 type Zip87Stage = (typeof ZIP87_STAGES)[number];
 const isZip87Stage = (s: string): s is Zip87Stage => (ZIP87_STAGES as readonly string[]).includes(s);
-export const TEST_STAGES = [...ZIP119_STAGES, ...ZIP116_STAGES, ...ZIP115_STAGES, ...ZIP114_STAGES, ...ZIP112_STAGES, ...ZIP107_STAGES, ...ZIP106_STAGES, ...ZIP104_STAGES, ...ZIP97_STAGES, ...ZIP95_STAGES, ...ZIP94_STAGES, ...ZIP92_STAGES, ...ZIP90_STAGES, ...ZIP89_STAGES, ...ZIP88_STAGES, ...ZIP87_STAGES, ...ZIP86_STAGES, ...ZIP85_STAGES, ...ZIP83_STAGES, ...VENUE_STAGES, ...ZIP79_STAGES, ...ZIP77_STAGES, ...ZIP74_STAGES, ...ZIP70_STAGES, ...ZIP58_STAGES, ...AM_STAGES, ...DAY_STAGES, 'none', 'signup', 'date_picked', 'tickets_open', 'all_locked', 'odd', 'canceled', 'rescheduled', 'closed', 'hidden', 'vote_open', 'vote_majority', 'vote_tie', 'vote_finalize', 'speed_check', ...COUNTDOWN_STAGES, ...STYLE_STAGES, ...ZIP66_STAGES, 'zip71_teams'] as const;
+export const TEST_STAGES = [...ZIP119_STAGES, ...ZIP118_STAGES, ...ZIP116_STAGES, ...ZIP115_STAGES, ...ZIP114_STAGES, ...ZIP112_STAGES, ...ZIP107_STAGES, ...ZIP106_STAGES, ...ZIP104_STAGES, ...ZIP97_STAGES, ...ZIP95_STAGES, ...ZIP94_STAGES, ...ZIP92_STAGES, ...ZIP90_STAGES, ...ZIP89_STAGES, ...ZIP88_STAGES, ...ZIP87_STAGES, ...ZIP86_STAGES, ...ZIP85_STAGES, ...ZIP83_STAGES, ...VENUE_STAGES, ...ZIP79_STAGES, ...ZIP77_STAGES, ...ZIP74_STAGES, ...ZIP70_STAGES, ...ZIP58_STAGES, ...AM_STAGES, ...DAY_STAGES, 'none', 'signup', 'date_picked', 'tickets_open', 'all_locked', 'odd', 'canceled', 'rescheduled', 'closed', 'hidden', 'vote_open', 'vote_majority', 'vote_tie', 'vote_finalize', 'speed_check', ...COUNTDOWN_STAGES, ...STYLE_STAGES, ...ZIP66_STAGES, 'zip71_teams'] as const;
 const isStyleStage = (s: string): boolean => (STYLE_STAGES as readonly string[]).includes(s);
 type CountdownStage = (typeof COUNTDOWN_STAGES)[number];
 const isCountdown = (s: string): s is CountdownStage => (COUNTDOWN_STAGES as readonly string[]).includes(s);
@@ -640,6 +659,7 @@ export async function tournamentTestStage(ctx: Ctx, body: Record<string, unknown
       teams: DAY_TEAMS,
       americanoNames: AM_NAMES,
     });
+  if (isZip118Stage(stage)) return zip118Stage(ctx, group, stage, () => tournamentTestStage(ctx, { ...body, stage: 'zip87_payday' }));
   if (isZip116Stage(stage)) return zip116Stage(ctx, group, stage);
   if (isZip115Stage(stage)) return zip115Stage(ctx, group, stage);
   if (isZip114Stage(stage)) return zip114Stage(ctx, group, stage, () => tournamentTestStage(ctx, { ...body, stage: 'zip106_started' }));
@@ -993,6 +1013,8 @@ async function dayStage(
   win?: (a: number, b: number) => number,
   score: StageScore = USUAL_SCORE,
   list: readonly { name: string; a: string; b: string; la: number; lb: number }[] = DAY_TEAMS,
+  /** Zip 118: the court time (minutes) when not the usual for the size. */
+  minutesAsked?: number,
 ) {
   const { results: players } = await ctx.db.prepare('SELECT id, display_name FROM players WHERE group_id = ? AND is_active = 1').bind(group.id).all<{ id: string; display_name: string }>();
   const idOf = new Map(players.map((p) => [p.display_name, p.id]));
@@ -1009,7 +1031,7 @@ async function dayStage(
   // Zip 89 (Alex, "build in what fits"): the 4 teams' stages show a 2 hour night (the round robin, then the Final, as the pictures): on 2.5 hours
   // the plan would build in the semifinals.
   // Zip 112: the 5 teams' night is The Cold Open's 2.5 hours (games to 11, the Final and 3rd place, no semifinals built in).
-  const minutes = list.length === 5 ? 150 : 120;
+  const minutes = minutesAsked ?? (list.length === 5 ? 150 : 120);
   const id = newId();
   const t0 = ctx.nowMs - 3 * 86_400_000;
   const at = (m: number) => new Date(t0 + m * 60_000).toISOString();
@@ -1109,6 +1131,77 @@ const ZIP112_TEAMS: { name: string; a: string; b: string; la: number; lb: number
   { name: 'Dink Dynasty', a: 'Reese', b: 'Alex', la: 300, lb: 340 },
 ];
 
+/** Zip 118's stages (ZIP118_STAGES above). */
+async function zip118Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmin>>, stage: Zip118Stage, payday: () => Promise<unknown>) {
+  if (stage === 'zip118_endtime') return { ...((await payday()) as Record<string, unknown>), stage };
+  const tz = group.timezone;
+  const now = localParts(ctx.nowMs, tz);
+  const nowMin = now.hour * 60 + now.minute;
+  const iso = (ms: number) => new Date(ms).toISOString();
+  // How long ago the night started (minutes), by stage: the warm-up is 10, a round 11 on the fast nights.
+  // Zip 118 (the safer option): the fast nights play a round in 10 minutes (an 8 minute game and the change), so the offers fit even if the
+  // rest slowed to 20 minutes a game: during Round 3, again during Round 6 (one taken after Round 2), then the night is full.
+  const FAST: Partial<Record<Zip118Stage, { k: number; after: number[]; w: number }>> = {
+    zip118_fast1: { k: 2, after: [], w: 8 },
+    zip118_fast2: { k: 5, after: [2], w: 9 },
+    zip118_fast3: { k: 7, after: [2, 5], w: 3 },
+  };
+  const fast = FAST[stage];
+  const ago: Record<Exclude<Zip118Stage, 'zip118_endtime'>, number> = { zip118_fast1: 0, zip118_fast2: 0, zip118_fast3: 0, zip118_slow: 32, zip118_late: 44, zip118_nudge: 40 };
+  // `w`: minutes into the next round (the offer fits once that round is well under way at the night's speed).
+  if (fast) ago[stage as 'zip118_fast1'] = 10 + 10 * fast.k + 1 + fast.w;
+  const made = await dayStage(ctx, group, 'game1', undefined, USUAL_SCORE, ZIP112_TEAMS);
+  const id = made.id!;
+  // The start on the minute (not the 5), so the rounds' times read exactly as described.
+  const start = Math.max(0, nowMin - ago[stage]);
+  const startMs = startMsOf(made.date!, start, tz);
+  await ctx.db.prepare('UPDATE tournaments SET start_minutes = ?, minutes = 150, updated_at = ? WHERE id = ?').bind(start, ctx.nowIso, id).run();
+  const at = (m: number) => iso(startMs + m * 60_000);
+  /** Scores a game (11 to a few, side a) at `m` minutes after the start, as a player's first score writes it. */
+  const score = async (num: number, m: number) => {
+    const g = (await ctx.db.prepare('SELECT slot_a, slot_b FROM tournament_games WHERE tournament_id = ? AND num = ?').bind(id, num).first<{ slot_a: string; slot_b: string }>())!;
+    await ctx.db
+      .prepare("UPDATE tournament_games SET winner = 'a', score_a = 11, score_b = ?, result_at = ?, result_by = 'players', seat_a = ?, seat_b = ?, updated_at = ? WHERE tournament_id = ? AND num = ?")
+      .bind(4 + (num % 5), at(m), Number(g.slot_a.slice(1)), Number(g.slot_b.slice(1)), at(m), id, num)
+      .run();
+  };
+  const numsOf = async (round: number) =>
+    (await ctx.db.prepare("SELECT num FROM tournament_games WHERE tournament_id = ? AND stage = 'pool' AND round = ? ORDER BY court").bind(id, round).all<{ num: number }>()).results.map((g) => g.num);
+  const addRound = async (m: number) => {
+    const t = (await ctx.db.prepare('SELECT * FROM tournaments WHERE id = ?').bind(id).first<TournamentRow>())!;
+    if (!(await writePoolRound(ctx.db, t, await loadDay(ctx.db, id), at(m)))) throw new HttpError(500, 'stage_failed', 'The extra round was not written.');
+  };
+  if (fast) {
+    for (let r = 1; r <= fast.k; r++) {
+      const [c1, c2] = await numsOf(r);
+      await score(c1, 10 + 10 * r - 1);
+      await score(c2, 10 + 10 * r);
+      // The offers taken (Alex's tap a minute after the round), after the rounds listed.
+      if (fast.after.includes(r)) await addRound(10 + 10 * r + 1);
+    }
+  } else if (stage === 'zip118_late') {
+    // A fast night (about 10 minutes a round) with one late score: Round 2's Court 1 game really ended at 30, its score came in at 38; Round 3's
+    // Court 1 game (played meanwhile) was scored a minute later, its Court 2 game at 40; Round 4 has been on for 4 minutes.
+    const [a1, a2] = await numsOf(1);
+    await score(a1, 19);
+    await score(a2, 20);
+    const [b1, b2] = await numsOf(2);
+    await score(b2, 30);
+    await score(b1, 38);
+    const [c1, c2] = await numsOf(3);
+    await score(c1, 39);
+    await score(c2, 40);
+  } else if (stage === 'zip118_nudge') {
+    const [a1, a2] = await numsOf(1);
+    await score(a1, 21);
+    await score(a2, 22);
+    const [, b2] = await numsOf(2);
+    // Court 2's Round 2 game in at 33; Court 1's has been on since 22 with no score.
+    await score(b2, 33);
+  }
+  return { ...made, stage };
+}
+
 /** Zip 112's stages (ZIP112_STAGES above). */
 async function zip112Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmin>>, stage: Zip112Stage) {
   if (stage === 'zip112_am_before') return { ...(await americanoStage(ctx, group, 'am_before')), stage };
@@ -1124,13 +1217,15 @@ async function zip112Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdm
     }
     return { ...made, stage };
   }
-  if (stage === 'zip112_before') return { ...(await dayStage(ctx, group, 'teams_published', undefined, USUAL_SCORE, ZIP112_TEAMS)), stage };
+  // Zip 118: 2 hours 20 keeps Zip 112's night (the round robin, then the Final and 3rd place): with 16 minute rounds 2.5 hours builds in the
+  // semifinals (the 118 stages show that night).
+  if (stage === 'zip112_before') return { ...(await dayStage(ctx, group, 'teams_published', undefined, USUAL_SCORE, ZIP112_TEAMS, 140)), stage };
   // Tonight: Round `on` is being played, the rounds before it in. Each round took 19 minutes after the 5 minute warm-up (Court 2 a minute after
   // Court 1); the night started that long ago (on the 5 minutes).
   const on = stage === 'zip112_round2' ? 2 : stage === 'zip112_round4' ? 4 : stage === 'zip112_round5' ? 5 : 6;
   // The finish (seats, best first): the better seat wins each game. Final: Net Ninjas (2) 4-0, Dill With It (4) 3-1. 3rd place: Net Ninjas 2-2.
   const finish = stage === 'zip112_third' ? [3, 4, 2, 1, 5] : [2, 4, 3, 1, 5];
-  const made = await dayStage(ctx, group, 'game1', undefined, USUAL_SCORE, ZIP112_TEAMS);
+  const made = await dayStage(ctx, group, 'game1', undefined, USUAL_SCORE, ZIP112_TEAMS, 140);
   const id = made.id!;
   const tz = group.timezone;
   const now = localParts(ctx.nowMs, tz);

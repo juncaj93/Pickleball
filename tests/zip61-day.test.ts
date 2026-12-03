@@ -122,14 +122,15 @@ describe('zip 61: before the night', () => {
     expect((await dash(ctx)).rounds).toBeUndefined();
     ctx.app.now = PAY_BY_MS + 60_000;
     const d = (await dash(ctx)).rounds;
-    expect(d).toMatchObject({ kind: 'americano', lockedIn: 10, plan: { gameTo: 11, rounds: 6, fits: true, onCourt: 8 } });
-    expect(d.games).toHaveLength(12);
+    // Zip 118: 10 players on 2.5 hours play 7 rounds to 11 (16 minute rounds; 6 at 20).
+    expect(d).toMatchObject({ kind: 'americano', lockedIn: 10, plan: { gameTo: 11, rounds: 7, fits: true, onCourt: 8 } });
+    expect(d.games).toHaveLength(14);
     expect(d.sits.every((s: any) => s.names.length === 2)).toBe(true);
     for (const name of ALL.slice(0, 10)) {
       const v = (await card(ctx, name)).day;
       expect(v.kind).toBe('americano');
       expect(v.me).toBe(name);
-      expect(v.rounds).toHaveLength(6);
+      expect(v.rounds).toHaveLength(7);
       expect(v.today).toBe(false);
       // Every round: a game with a partner and two opponents (never themselves), or a break.
       for (const r of v.rounds) {
@@ -149,7 +150,7 @@ describe('zip 61: before the night', () => {
 
   it('a back out before the night gives a new schedule for who is in (9 players: one sits each round)', async () => {
     const ctx = await world(10);
-    expect((await dash(ctx)).rounds.games).toHaveLength(12);
+    expect((await dash(ctx)).rounds.games).toHaveLength(14);
     expect((await (await playerPhone(ctx, 'Jules')).call('POST', '/api/tournament/back-out', { tournamentId: ctx.tid })).status).toBe(200);
     const d = (await dash(ctx)).rounds;
     expect(d.lockedIn).toBe(9);
@@ -199,15 +200,15 @@ describe('zip 61: game night, scores', () => {
     ctx.app.now = START_MS + 60_000;
     const v0 = (await card(ctx, a)).day;
     expect(v0.today).toBe(true);
-    expect(v0.progress.label).toBe('Round 1 of 6');
+    expect(v0.progress.label).toBe('Round 1 of 7');
     expect(myRound(v0, 1)).toMatchObject({ state: 'next', onNow: true, court: g.court });
     const before = moneyRows(ctx);
     const r = await play(ctx, a, { num: g.num, key, action: 'score', mine: 11, theirs: 8 });
     expect(r.status, r.text).toBe(200);
-    expect(rowCount(ctx)).toBe(12);
+    expect(rowCount(ctx)).toBe(14);
     const mine = (await card(ctx, a2)).day;
     expect(myRound(mine, 1)).toMatchObject({ state: 'done', won: true, score: { mine: 11, theirs: 8 } });
-    expect(mine.progress.label).toBe('Round 2 of 6');
+    expect(mine.progress.label).toBe('Round 2 of 7');
     // Zip 77: a player's answer carries no table before the reveal (no names, records or points: the reveal shows them).
     expect(mine.standings).toEqual([]);
     expect(mine.standingsHidden).toBe(true);
@@ -282,9 +283,9 @@ describe('zip 61: game night, scores', () => {
     expect(d.games[0]).toMatchObject({ status: 'done' });
     expect(d.games[0].late).toBeUndefined();
     expect(d.games[1].late).toBeUndefined();
-    // Zip 89: Round 1 starts after the 10 minute warm-up and a round to 11 is 20 minutes (was 23), so 38 minutes in, the game still playing is
-    // 8 minutes past its round's time.
-    ctx.app.now = START_MS + 38 * 60_000;
+    // Zip 118: Round 1 starts after the 10 minute warm-up and a round to 11 is 16 minutes (Zip 89 to 105: 20), so 34 minutes in, the game still
+    // playing is 8 minutes past its round's time.
+    ctx.app.now = START_MS + 34 * 60_000;
     expect((await dash(ctx)).rounds.games[1].late).toBe('8 min over');
   });
 
@@ -292,9 +293,9 @@ describe('zip 61: game night, scores', () => {
     const ctx = await world(8, { courts: 2, minutes: 120 });
     ctx.app.now = START_MS + 60_000;
     let d = (await dash(ctx)).rounds;
-    // Zip 89: 2 hours less the 10 minute warm-up and the 20 minute buffer is 90 minutes; nobody sits (8 on 2 courts), so a 5 minute break
-    // after every 2nd round: 4 rounds of 20 to 11 and 1 break (85 minutes; 5 rounds and 2 breaks would be 110).
-    expect(d.plan).toMatchObject({ gameTo: 11, rounds: 4 });
+    // Zip 118: 2 hours less the 10 minute warm-up and the 20 minute buffer is 90 minutes; nobody sits (8 on 2 courts), so a 5 minute break
+    // after every 2nd round: 5 rounds of 16 to 11 and 2 breaks (90 minutes; Zip 89 to 105 had 4 rounds of 20).
+    expect(d.plan).toMatchObject({ gameTo: 11, rounds: 5 });
     for (const g of d.games) {
       // Side a always wins 11 to 5: everybody ends 2-2 with the same points somewhere. Round 3 waits for the break after Round 2.
       const fresh = (await dash(ctx)).rounds.games.find((x: any) => x.num === g.num);
@@ -320,12 +321,13 @@ describe('zip 61: game night, scores', () => {
 describe('zip 61: Time check, Pause, Player left, back outs', () => {
   it('the Time check counts in rounds and never shortens the last round', async () => {
     const ctx = await world(10, { minutes: 150 });
-    // 7:30 PM, 6 rounds to 11 (Zip 105: 20 a round, 120 minutes after the warm-up; Zip 97 had 7 at 17). 45 minutes in and nothing entered:
-    // well behind, and shorter games before the last round are enough.
-    ctx.app.now = START_MS + 45 * 60_000;
+    // 7:30 PM, 7 rounds to 11 (Zip 118: 16 a round, 112 of the 120 minutes after the warm-up; Zip 105 had 6 at 20). 45 minutes in and nothing
+    // entered: well behind, and shorter games before the last round are enough. (Zip 118: 32 minutes in, Round 1 has run 22 of its 16; the pace
+    // from the whole night reads that at once, so 45 minutes in, as before, is already the last resort below.)
+    ctx.app.now = START_MS + 32 * 60_000;
     const d = (await dash(ctx)).rounds;
     const last = Math.max(...d.games.map((g: any) => g.round));
-    expect(last).toBe(6);
+    expect(last).toBe(7);
     expect(d.timeCheck).toBeTruthy();
     expect(d.timeCheck.text).toMatch(/^Running about \d+ minutes behind\. From Round \d on, play to (9|7)/);
     const r = await admin(ctx, { action: 'apply', fromRound: d.timeCheck.fromRound, to: d.timeCheck.to });
@@ -421,11 +423,12 @@ describe('zip 61: the switch from Locked doubles, and back', () => {
     const ctx = await world(9, { format: 'doubles' });
     const d = await dash(ctx);
     expect(d.format).toBe('americano');
-    expect(d.rounds).toMatchObject({ kind: 'americano', lockedIn: 9, plan: { rounds: 6 } });
+    // Zip 118: 9 players on 2.5 hours play 7 rounds (6 at 20 minutes).
+    expect(d.rounds).toMatchObject({ kind: 'americano', lockedIn: 9, plan: { rounds: 7 } });
     const v = await card(ctx, 'Blair');
     expect(v.styleNote.text).toBe('Tournament style is now Americano.');
     expect(v.day.kind).toBe('americano');
-    expect(v.day.rounds).toHaveLength(6);
+    expect(v.day.rounds).toHaveLength(7);
   });
 
   it('a back out after the teams were published (odd) switches to Americano rounds; Switch back gives zip 57 teams again; no switch back once a score is in', async () => {
@@ -503,14 +506,15 @@ describe('zip 61: the preview test page, the Americano stages', () => {
     await stage('am_before');
     let v = (await card(c, 'Vic')).day;
     expect(v).toMatchObject({ kind: 'americano', today: false });
-    expect(v.rounds.map((r: any) => (r.num === null ? 'Break' : 'Game'))).toEqual(['Game', 'Game', 'Game', 'Break', 'Game', 'Game']);
+    // Zip 118: 7 rounds (16 minute rounds); Vic still sits only Round 4.
+    expect(v.rounds.map((r: any) => (r.num === null ? 'Break' : 'Game'))).toEqual(['Game', 'Game', 'Game', 'Break', 'Game', 'Game', 'Game']);
     await stage('am_round1');
     v = (await card(c, 'Vic')).day;
-    expect(v).toMatchObject({ today: true, started: true, progress: { label: 'Round 1 of 6' } });
+    expect(v).toMatchObject({ today: true, started: true, progress: { label: 'Round 1 of 7' } });
     expect(v.rounds[0]).toMatchObject({ state: 'next', onNow: true });
     await stage('am_round3');
     v = (await card(c, 'Vic')).day;
-    expect(v.progress.label).toBe('Round 3 of 6');
+    expect(v.progress.label).toBe('Round 3 of 7');
     expect(v.rounds[2]).toMatchObject({ state: 'next', onNow: true });
     expect(v.rounds.slice(0, 2).every((r: any) => r.state === 'done' && r.score)).toBe(true);
     const d = (await dash(c)).rounds;
@@ -526,12 +530,12 @@ describe('zip 61: the preview test page, the Americano stages', () => {
     expect(opp.rounds.find((r: any) => r.round === 3)).toMatchObject({ state: 'done', won: false, score: { mine: 8, theirs: 11 } });
     await stage('am_break');
     v = (await card(c, 'Vic')).day;
-    expect(v.progress.label).toBe('Round 4 of 6');
+    expect(v.progress.label).toBe('Round 4 of 7');
     expect(v.rounds[3]).toMatchObject({ num: null, state: 'next' });
     expect(v.live).toHaveLength(2);
     await stage('am_standings');
     v = (await card(c, 'Vic')).day;
-    expect(v.progress.label).toBe('Round 6 of 6');
+    expect(v.progress.label).toBe('Round 7 of 7');
     // Zip 77: the table stays on the server until Alex reveals it.
     expect(v.standings).toEqual([]);
     expect(v.standingsHidden).toBe(true);
@@ -539,7 +543,7 @@ describe('zip 61: the preview test page, the Americano stages', () => {
     const s = await card(c, 'Vic');
     expect(s.format).toBe('americano');
     expect(s.styleNote.text).toBe('Tournament style is now Americano.');
-    expect(s.day.rounds).toHaveLength(6);
+    expect(s.day.rounds).toHaveLength(7);
     books(c);
   }, 60_000);
 });
@@ -595,7 +599,7 @@ describe('zip 61: the independent review, each finding', () => {
       for (const id of Object.values(ctx.byName)) expect(text).not.toContain(id);
     }
     const own = (await card(ctx, leaver.name)).day;
-    expect(own.progress).toEqual({ label: 'Round 2 of 6', done: 1, total: 6 });
+    expect(own.progress).toEqual({ label: 'Round 2 of 7', done: 1, total: 7 });
   });
 
   it('Player left with nothing left to play changes nothing and says so; organizer taps wait for the night', async () => {

@@ -49,7 +49,9 @@ export function paceModel(name: PaceName, seed: number) {
       started++;
       if (name === 'fast') return { mins: 12 + r() * 1, overtime: false };
       if (name === 'normal') return { mins: 18 + r() * 2, overtime: false };
-      if (name === 'slow') return { mins: 24 + r() * 2, overtime: false };
+      // Zip 118: slow is a quarter over the plan's 16 minute round (Alex's "a night planned at 16 that runs at 20"); it was 24 to 26 against the
+      // 20 minute table. 25 minute games on a 16 minute plan are past what the night can win back (reported to Alex, tests/zip118-sim.test.ts).
+      if (name === 'slow') return { mins: 19.5 + r() * 1.5, overtime: false };
       // Mixed: Court 1 consistently faster (about 14), Court 2 slower (about 20), each game 10 to 25; the 5th game started is a 12-10 overtime.
       if (overtimeAt < 0 && started === 5) {
         overtimeAt = started;

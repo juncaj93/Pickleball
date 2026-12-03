@@ -133,9 +133,10 @@ describe('THE money line (one function everywhere)', () => {
   });
 
   it('the fit line names the style really played (picture 4)', () => {
-    // Zip 89 (20 a round to 11; 10 minutes of warm-up and 20 kept free, so 120 minutes to plan in; somebody sits each round, so no breaks): 9
-    // plays Americano, 6 rounds to 11; 10 plays a round robin of 5 rounds and the Final, 6 rounds to 11. Both 10 + 120 minutes from 7:30 PM.
-    expect(fitWords(nightPlan(9, 2, 150, 'doubles'), 1170).text).toBe('Americano for 9: games to 11, done about 9:40 PM.');
+    // Zip 118 (16 a round to 11, playoffs 20; 10 minutes of warm-up and 20 kept free, so 120 minutes to plan in; somebody sits each round, so no
+    // breaks): 9 plays Americano, 7 rounds to 11 (10 + 112 = 9:32, about 9:30); 10 plays a round robin of 5 rounds, the semifinals and the Final
+    // (10 + 80 + 40 = 130, 9:40).
+    expect(fitWords(nightPlan(9, 2, 150, 'doubles'), 1170).text).toBe('Americano for 9: games to 11, done about 9:30 PM.');
     expect(fitWords(nightPlan(10, 2, 150, 'doubles'), 1170).text).toBe('Locked doubles for 10: games to 11, done about 9:40 PM.');
   });
 });

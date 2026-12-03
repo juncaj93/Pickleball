@@ -30,28 +30,33 @@ function checks(r: NightRun, pace: number, left: number, what: string, cut?: () 
   // Zip 89 (warm-up): 15 and 16 players on 2.5 hours play every game to 7 from the start (4 games each needs it); at 20 minutes a game a round
   // to 7 runs past its 13 table minutes and nothing is left to shorten: allowed only then, recorded (ANYTHING RISKY).
   const planAt7 = cut?.() ?? false;
-  if (pace <= 20 && !(planAt7 && /^AM 1[56]p|^LD 16p/.test(what))) expect(r.finish, `${what}: never past the booked end`).toBeLessThanOrEqual(END_MS);
-  else if (pace <= 20 && left < 10) over.push(`${what}: ${left < 0 ? `${-left} min over` : `${left} min before`} (every game already at 7)`);
-  if (pace > 20 && r.finish > END_MS) {
+  if (pace <= ON_PLAN && !(planAt7 && /^AM 1[56]p|^LD 16p/.test(what))) expect(r.finish, `${what}: never past the booked end`).toBeLessThanOrEqual(END_MS);
+  else if (pace <= ON_PLAN && left < 10) over.push(`${what}: ${left < 0 ? `${-left} min over` : `${left} min before`} (every game already at 7)`);
+  if (pace > ON_PLAN && r.finish > END_MS) {
     // 25 minutes a game: only when nothing is left to shorten (every pool game after Round 2 already at 7), and never by more than 30 minutes.
     expect(cut?.() ?? false, `${what}: over the end with games still to shorten`).toBe(true);
     expect(-left, `${what}: minutes over`).toBeLessThanOrEqual(30);
     over.push(`${what}: ${-left} min over (every game the Time check may shorten is at 7)`);
   }
-  if (pace <= 20 && !(planAt7 && /^AM 1[56]p|^LD 16p/.test(what))) expect(left, `${what}: at least 10 minutes before the end`).toBeGreaterThanOrEqual(10);
-  if (pace <= 20 && left > 30) misses.push(`${what}: ${left} min early`);
+  if (pace <= ON_PLAN && !(planAt7 && /^AM 1[56]p|^LD 16p/.test(what))) expect(left, `${what}: at least 10 minutes before the end`).toBeGreaterThanOrEqual(10);
+  if (pace <= ON_PLAN && left > 30) misses.push(`${what}: ${left} min early`);
   // Zip 97 (kept by Zip 105): Locked doubles' one more round robin round may come with fewer than 2 planned rounds left (until the playoffs start).
   for (const o of r.offers) if (!(/^LD/.test(what) && o.kind === 'round')) expect(o.plannedLeft, 'no offer inside the last 2 planned rounds').toBeGreaterThanOrEqual(2);
 }
 
-const PACES = [12, 15, 20, 25];
+// Zip 118: the paces scaled from the 20 minute table to the 16 minute plan (x 0.8), so each keeps its meaning against the plan: well ahead,
+// ahead, on the plan, a quarter slow. (Against the plan's 16, the old 20 and 25 are a quarter and a half slow: tests/zip118-sim.test.ts reports
+// them.) The clock is looked at every minute, as Alex's phone does (every 5 seconds).
+const SCALE = 0.8;
+const PACES = [12, 15, 20, 25].map((p) => p * SCALE);
+const ON_PLAN = 20 * SCALE;
 
-describe('zip 89: Americano nights at 12, 15, 20 and 25 minutes a game (2 courts, 2.5 hours), Alex accepts every offer', () => {
+describe('zip 89: Americano nights at 12, 15, 20 and 25 minutes a game scaled to the 16 minute plan (9.6, 12, 16, 20) (2 courts, 2.5 hours), Alex accepts every offer', () => {
   for (const n of [8, 9, 10, 11, 12, 13, 14, 15, 16])
     it(`${n} players`, async () => {
       for (const pace of PACES) {
         const ctx = await world(n, { format: 'americano', minutes: 150 });
-        const r = await playPaced(ctx, pace);
+        const r = await playPaced(ctx, pace, true, undefined, true, false, { stepMin: 1 });
         const games = (await night(ctx)).games;
         const last = Math.max(...games.map((g) => g.round));
         checks(r, pace, line('AM', n, pace, r), `AM ${n}p pace ${pace}`, () => games.every((g) => g.round <= 2 || g.round === last || g.playTo === 7));
@@ -72,14 +77,14 @@ async function switchedToAmericano(ctx: World, n: number) {
   expect(d.data.message).toBe('Americano night: no teams.');
 }
 
-describe('zip 89: Locked doubles nights at 12, 15, 20 and 25 minutes a game (2 courts, 2.5 hours), Alex accepts every offer', () => {
+describe('zip 89: Locked doubles nights at 12, 15, 20 and 25 minutes a game scaled to the 16 minute plan (9.6, 12, 16, 20) (2 courts, 2.5 hours), Alex accepts every offer', () => {
   // Zip 92: 12 and 14 are no Locked doubles nights any more (pools with a group of three); a Locked doubles vote there plays Americano, below.
   for (const n of [8, 10, 16])
     it(`${n} players`, async () => {
       for (const pace of PACES) {
         const ctx = await world(n, { format: 'doubles', minutes: 150 });
         await draftAndPublish(ctx);
-        const r = await playPaced(ctx, pace);
+        const r = await playPaced(ctx, pace, true, undefined, true, false, { stepMin: 1 });
         const games = (await night(ctx)).games;
         checks(r, pace, line('LD', n, pace, r), `LD ${n}p pace ${pace}`, () => games.every((g) => g.stage !== 'pool' || g.round <= 2 || g.playTo === 7));
         const t = await adminTour(ctx);
@@ -93,7 +98,7 @@ describe('zip 89: Locked doubles nights at 12, 15, 20 and 25 minutes a game (2 c
       for (const pace of PACES) {
         const ctx = await world(n, { format: 'doubles', minutes: 150 });
         await switchedToAmericano(ctx, n);
-        const r = await playPaced(ctx, pace);
+        const r = await playPaced(ctx, pace, true, undefined, true, false, { stepMin: 1 });
         const games = (await night(ctx)).games;
         const last = Math.max(...games.map((g) => g.round));
         checks(r, pace, line('AM', n, pace, r), `AM ${n}p pace ${pace} (voted Locked doubles)`, () => games.every((g) => g.round <= 2 || g.round === last || g.playTo === 7));
@@ -105,7 +110,7 @@ describe('zip 89: Locked doubles nights at 12, 15, 20 and 25 minutes a game (2 c
     }, 600_000);
 });
 
-describe('zip 89: Dec 1 at Alex’s 13 minutes a game (7:30 to 10 PM, 2 courts, 8 to 12 locked in), every offer accepted', () => {
+describe('zip 89: Dec 1 at Alex’s 13 minutes a game scaled to the 16 minute plan (10.4) (7:30 to 10 PM, 2 courts, 8 to 12 locked in), every offer accepted', () => {
   // Odd counts play Americano; even counts Locked doubles, and Americano too (in case Alex switches). Zip 92: 12 plays Americano whatever the
   // vote (the "12 doubles" night is switched at Pay by and plays as Americano).
   const cases: [number, 'americano' | 'doubles'][] = [
@@ -123,7 +128,7 @@ describe('zip 89: Dec 1 at Alex’s 13 minutes a game (7:30 to 10 PM, 2 courts, 
       const ctx = await world(n, { format, minutes: 150 });
       if (format === 'doubles' && n === 12) await switchedToAmericano(ctx, n);
       else if (format === 'doubles') await draftAndPublish(ctx);
-      const r = await playPaced(ctx, 13);
+      const r = await playPaced(ctx, 13 * SCALE, true, undefined, true, false, { stepMin: 1 });
       const left = Math.round((END_MS - r.finish) / 60_000);
       expect(r.finish).toBeLessThanOrEqual(END_MS);
       expect(left).toBeGreaterThanOrEqual(10);
@@ -154,7 +159,7 @@ describe('zip 89 (review): a night that starts fast, takes every bonus, then slo
     it(`${format}: ${fast} minutes for ${n} rounds, then ${slow}`, async () => {
       const ctx = await world(10, { format, minutes: 150 });
       if (format === 'doubles') await draftAndPublish(ctx);
-      const r = await playPaced(ctx, (round) => (round <= n ? fast : slow));
+      const r = await playPaced(ctx, (round) => (round <= n ? fast : slow) * SCALE, true, undefined, true, false, { stepMin: 1 });
       const left = Math.round((END_MS - r.finish) / 60_000);
       rows.push(`SLOWS ${format === 'doubles' ? 'LD' : 'AM'} 10p ${fast} x${n} then ${slow}: offers ${r.offers.map((o) => `${o.kind}@R${o.afterRound}`).join(' ') || '-'}, ends ${clock(r.finish)} (${left} min before 10 PM), time check ${r.timeChecks}x`);
       expect(r.finish, 'never past the booked end').toBeLessThanOrEqual(END_MS);

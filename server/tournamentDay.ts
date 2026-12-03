@@ -38,7 +38,7 @@ import { about, BREAK_MINUTES, clockLabel, doublesNoSit, doublesStructure, type 
 import { nextRepeatRound, partnerPlan, partnerSchedule, rematchNums } from '../shared/partnerSchedule';
 import { pairState, teamsFromPairs } from '../shared/partner';
 import { isPartner, partnerRowsOf } from './partner';
-import { BONUS_ROUNDS, type BonusKind, breakStarts, breakState, livePace, paceForCheck, pacing, type PaceResult, type PaceRound } from '../shared/smartPacing';
+import { BONUS_ROUNDS, type BonusKind, breakStarts, breakState, lateCarry, nightPace, pendingLate, provisionalCarry, paceForCheck, pacing, type PaceResult, type PaceRound } from '../shared/smartPacing';
 import {
   draftNote,
   draftTeams,
@@ -325,6 +325,8 @@ function minuteOf(t: TournamentRow, tz: string, ms: number): number {
 /** Everything the screens need, worked out once from the rows. */
 interface DayFacts {
   teams: TeamRow[];
+  /** Zip 118: games on a court past their table time with no score yet (the players' Enter score nudge). */
+  dueNums: ReadonlySet<number>;
   /** The night's games in play order (Zip 58: with only the tie games of ties that still stand). */
   games: GameRow[];
   /** Zip 58: the ties that matter (settled or not), and their stored answers. */
@@ -498,11 +500,68 @@ function facts(t: TournamentRow, teams: TeamRow[], all: GameRow[], tz: string, n
   const rounds = new Map<number, GameRow[]>();
   for (const g of games) rounds.set(g.round, [...(rounds.get(g.round) ?? []), g]);
   const nowMin = minuteOf(t, tz, nowMs);
+  // Zip 118: the minutes an undecided game has been on a court (Round 1 after the warm-up), or null when it is not on one.
+  const nightAt = nightStartMs(t, tz);
+  const tableMin = (g: GameRow) => (g.stage === 'pool' ? (ROUND_MINUTES[g.play_to as GameTo] ?? ROUND_MINUTES[11]) : g.stage === 'tie' ? TIE_MINUTES : PLAYOFF_MINUTES);
+  // (Rolling courts start the night's first games at -Infinity: they count from the night's start.)
+  const playFrom = (g: GameRow, at: number) => (g.round === 1 ? Math.max(at, nightAt + WARM_UP * 60_000) : Number.isFinite(at) ? at : nightAt);
+  // A game put on a court right after a late score there counts from when that court was due free (lateCarry).
+  const courtGames = games.flatMap((g) => {
+    const at = roll.startAt.get(g.num);
+    const court = roll.court.get(g.num);
+    if (at === undefined || Number.isNaN(at) || court === undefined || (!decided(g) && !startedNums.has(g.num))) return [];
+    const end = g.result_at ? Date.parse(g.result_at) : null;
+    return [{ num: g.num, round: g.round, court, start: playFrom(g, at), end: decided(g) && end !== null && Number.isFinite(end) ? end : null, table: tableMin(g) }];
+  });
+  const carry = lateCarry(courtGames);
+  // The Time check's benefit of the doubt (never the offer's): a score that may just not be typed yet (the next round's game its players are
+  // on counts from when the round really ended), and the game put on a court the minute a late score came in, until its own score.
+  const pending = pendingLate(courtGames, nowMs);
+  const provisional = provisionalCarry(courtGames, nowMs);
+  const onCourtMin = (g: GameRow): number | null => {
+    if (decided(g)) return null;
+    const at = roll.startAt.get(g.num);
+    if (at === undefined || Number.isNaN(at) || !startedNums.has(g.num)) return null;
+    return Math.max(0, (nowMs - Math.min(playFrom(g, at), carry.get(g.num) ?? Infinity)) / 60_000);
+  };
+  // The recent pace's spans: from when each game counts, and its result (minutes after midnight of the night).
+  const spanOf = (g: GameRow): { from: number; end: number | null }[] => {
+    const at = roll.startAt.get(g.num);
+    if (at === undefined || Number.isNaN(at) || !startedNums.has(g.num)) return [];
+    const end = decided(g) && g.result_at ? Date.parse(g.result_at) : null;
+    return [{ from: minuteOf(t, tz, Math.min(playFrom(g, at), carry.get(g.num) ?? Infinity)), end: end !== null && Number.isFinite(end) ? minuteOf(t, tz, end) : null }];
+  };
+  const gamesOf = new Map<number, PaceRound['games']>();
   const states: RoundState[] = [...rounds.entries()].map(([round, all]) => {
     // Zip 80: a tie's Game A and Game B (to 5) are stored with the first playoff round's number, but they are played as soon as the wheel
     // spins: the round's own games wait for them (tiesEnd), and they never count as that round's playoff minutes.
     const tieList = all.filter((g) => g.stage === 'tie');
     const list = tieList.length && tieList.length < all.length ? all.filter((g) => g.stage !== 'tie') : all;
+    // Zip 118: the round's games as the pace from the whole night reads them.
+    const on = list.map(onCourtMin).filter((m): m is number => m !== null);
+    const spans = list.flatMap(spanOf);
+    const decidedN = list.filter(decided).length;
+    const lenOn = list.flatMap((g) => {
+      const m = onCourtMin(g);
+      const p = provisional.get(g.num);
+      return m === null ? [] : [p === undefined ? m : Math.max(m, (nowMs - p) / 60_000)];
+    });
+    const lenSpans = list.flatMap((g) => spanOf(g).map((x) => (provisional.has(g.num) ? { ...x, from: Math.min(x.from, minuteOf(t, tz, provisional.get(g.num)!)) } : x)));
+    for (const p of pending.filter((x) => x.round === round)) {
+      if (decidedN + lenOn.length >= list.length) break;
+      lenOn.push(Math.max(0, (nowMs - p.from) / 60_000));
+      lenSpans.push({ from: minuteOf(t, tz, p.from), end: null });
+    }
+    // (Review: skipped games take no court time; tie games beside the round take time that is no round's work.)
+    gamesOf.set(round, {
+      total: list.length,
+      decided: decidedN,
+      onCourt: on,
+      spans,
+      played: list.filter((g) => !g.skipped).length,
+      ties: list === all ? [] : tieList.flatMap(spanOf),
+      lenient: { onCourt: lenOn, spans: lenSpans },
+    });
     const times = all.map((g) => g.result_at ?? claimTime(g.claim_at)).filter((x): x is string => !!x);
     const tieTimes = tieList.map((g) => g.result_at ?? claimTime(g.claim_at)).filter((x): x is string => !!x);
     const tiesEnd =
@@ -546,18 +605,17 @@ function facts(t: TournamentRow, teams: TeamRow[], all: GameRow[], tz: string, n
   // The bonuses the night could get next, in order: semifinals (4 or 5 teams on 2 courts), a best of 3 Final, then (Zip 92) ONE MORE ROUND
   // ROBIN ROUND, the offer when the semifinals and the best of 3 are already in the night (the plan's or an earlier offer's) or cannot be
   // offered now (a best of 3 needs 3 planned rounds left; it costs two games). Round robin nights only (4 or 5 teams); none while a team is out.
+  // Zip 118 (Alex): Locked doubles offers ONE MORE ROUND FIRST, again after every fully scored round while the night is ahead, until the
+  // playoffs start (round robin nights, and pools nights on 2 courts: one more game in each pool); the semifinals and a best of 3 Final are the
+  // last offers (when no round can be offered). Pick your partner keeps Zip 115's order exactly (semifinals, best of 3, then a round).
   const canBonus = !!series.nums.length && !gone.size && plan.fits;
   // Zip 97: a playoff game has started (on a court, or anything happened to it): no more round robin rounds can go before the playoffs.
   const playoffStarted = games.some((g) => g.stage !== 'pool' && (startedNums.has(g.num) || g.winner !== null || g.claim !== null || !!g.skipped || (g.claim_at ?? '').startsWith('on:')));
-  const kinds: BonusKind[] = !canBonus
-    ? []
-    : [
-        ...(shape.shape === 'rr' && shape.courtsUsed === 2 && !semisIn ? (['semis'] as const) : []),
-        ...(!series.bestOf3 ? (['bestOf3'] as const) : []),
-        // (Review: not on 1 court, where a "round" is one game and would leave two teams a game ahead.) Zip 97: until the playoffs start (no
-        // playoff game on a court, scored or skipped: writePoolRound's own guard), a pool round fully scored before it.
-        ...(shape.shape === 'rr' && shape.courtsUsed === 2 && !games.some((g) => g.stage === 'tie') && !playoffStarted ? (['round'] as const) : []),
-      ];
+  const partner = isPartner(t);
+  // (Review: not on 1 court, where a "round" is one game and would leave two teams a game ahead.)
+  const roundOk = (shape.shape === 'rr' || (!partner && shape.shape === 'pools')) && shape.courtsUsed === 2 && !games.some((g) => g.stage === 'tie') && !playoffStarted;
+  const playoffKinds: BonusKind[] = [...(shape.shape === 'rr' && shape.courtsUsed === 2 && !semisIn ? (['semis'] as const) : []), ...(!series.bestOf3 ? (['bestOf3'] as const) : [])];
+  const kinds: BonusKind[] = !canBonus ? [] : partner ? [...playoffKinds, ...(roundOk ? (['round'] as const) : [])] : [...(roundOk ? (['round'] as const) : []), ...playoffKinds];
   const startMin = t.final_date ? minuteOf(t, tz, nightStartMs(t, tz)) : real.start;
   // Zip 89: Round 1 is measured from the start + the warm-up; a round after a break from the break's end (the pace never counts either).
   const paceRounds: PaceRound[] = states.map((r) => ({
@@ -569,12 +627,16 @@ function facts(t: TournamentRow, teams: TeamRow[], all: GameRow[], tz: string, n
     minutes: r.pool ? (ROUND_MINUTES[r.playTo] ?? TIE_MINUTES) : PLAYOFF_MINUTES,
     ...(r.pool ? {} : { fixed: true }),
     ...(r.round === 1 ? { pauseBefore: WARM_UP } : r.gap ? { pauseBefore: r.gap } : {}),
+    ...(gamesOf.has(r.round) ? { games: gamesOf.get(r.round) } : {}),
   }));
-  // Zip 92: the Time check reads the pace live (a round running long counts as it goes), eased in over the first rounds (paceForCheck).
-  const measured = livePace(paceRounds, startMin, nowMin);
+  // Zip 118: the Time check reads THE PACE FROM THE WHOLE NIGHT (start to now against the work done; a round running long counts as it goes, a
+  // late score never freezes it), eased in over the first rounds on a slow night (paceForCheck).
+  const measured = nightPace(paceRounds, startMin, nowMin, true);
+  // The Time check counts each round by the same share played.
+  const shared = states.map((r) => (measured.share.has(r.round) && !r.done ? { ...r, credit: measured.share.get(r.round)! } : r));
   const check =
     started && !over && !t.paused_at && games.length && t.final_date
-      ? timeCheck(states, real.start + WARM_UP, real.start + real.minutes, nowMin, paceForCheck(bonusIn, measured.pace, measured.done, measured.latest))
+      ? timeCheck(shared, real.start + WARM_UP, real.start + real.minutes, nowMin, paceForCheck(bonusIn, measured.pace, measured.counted))
       : null;
   const lowered = games.filter((g) => g.stage === 'pool' && !decided(g) && g.play_to < plan.gameTo);
   const shorter = lowered.length ? { fromRound: Math.min(...lowered.map((g) => g.round)), to: Math.min(...lowered.map((g) => g.play_to)) as GameTo } : null;
@@ -626,7 +688,10 @@ function facts(t: TournamentRow, teams: TeamRow[], all: GameRow[], tz: string, n
     const team = teams.find((x) => x.id === m.u && !x.out_at);
     return team ? [{ mark: m, seat: team.seat }] : [];
   });
-  return { teams, games, blocks, records, tieLabel, spunAt, bySeat, gone, results, resolved, out, plan, anyResult, started, over, check, shorter, tiesEnd, start: real.start, end: real.start + real.minutes, roll, startedNums, liveNums, series, pace, warmUp, breakNow, lateMarks, lateNow };
+  // Zip 118: games on a court past their table time with no score yet (the players' card nudges Enter score).
+  const dueNums = new Set(t.paused_at ? [] : games.filter((g) => (onCourtMin(g) ?? -1) >= tableMin(g)).map((g) => g.num));
+  // Zip 119 (Alex, Dec 3): no offer while a team is late (their held game keeps a round open; the offer comes back on They're here or Not coming).
+  return { teams, games, blocks, records, tieLabel, spunAt, bySeat, gone, results, resolved, out, plan, anyResult, started, over, check, shorter, tiesEnd, start: real.start, end: real.start + real.minutes, roll, startedNums, liveNums, series, pace: lateNow.length ? { ...pace, offer: null } : pace, warmUp, breakNow, lateMarks, lateNow, dueNums };
 }
 
 /** Zip 89: the break on now as the screens get it (the round after it, when it ends, and the server's clock for the countdown). */
@@ -1060,6 +1125,8 @@ export function playerDayView(
       // Zip 71: an old disputed game (from before no confirming) is the organizer's to settle: no buttons on it.
       // Zip 88: Enter score as soon as the game is on a court (rolling courts).
       ...(!done && opp && f.started && !g.disputed_at && f.startedNums.has(g.num) ? { onNow: true as const } : {}),
+      // Zip 118: on a court past its table time and no score yet: Enter score shows more prominently (a gentle nudge, nothing else).
+      ...(!done && opp && f.started && !g.disputed_at && f.dueNums.has(g.num) ? { scoreDue: true as const } : {}),
       ...(rematch.has(g.num) ? { rematch: true as const } : {}),
       // Zip 119: the other team is late now (the small "Late" tag).
       ...(!done && other && lateSeats.has(other) ? { late: true as const } : {}),
@@ -1986,17 +2053,23 @@ export async function writePoolRound(db: D1Database, t: TournamentRow, day: DayR
   const shape = doublesStructure(day.teams.length, courtsOf(t));
   const pool = day.games.filter((g) => g.stage === 'pool');
   const rest = day.games.filter((g) => g.stage !== 'pool');
-  if (shape.shape !== 'rr' || !pool.length || rest.some((g) => g.stage === 'tie' || !(g.winner === null && g.claim === null && g.skipped === 0 && !(g.claim_at ?? '').startsWith('on:'))))
+  const partner = isPartner(t);
+  // Zip 118: pools nights (2 courts) get one more game in each pool too (Locked doubles; Pick your partner keeps round robin nights only).
+  if ((shape.shape !== 'rr' && (partner || shape.shape !== 'pools' || shape.courtsUsed !== 2)) || !pool.length || rest.some((g) => g.stage === 'tie' || !(g.winner === null && g.claim === null && g.skipped === 0 && !(g.claim_at ?? '').startsWith('on:'))))
     return false;
   const R = Math.max(...pool.map((g) => g.round));
-  let tmpl: { court: number; pool: string | null; slot_a: string; slot_b: string }[] = pool.filter((g) => g.round === (R % shape.poolRounds) + 1).sort((a, b) => a.num - b.num);
-  // Zip 115: Pick your partner's extra round is the next repeat round (similar team totals first), as the plan's own repeat rounds are.
-  if (isPartner(t)) {
-    const { results } = await db.prepare('SELECT player_id, COALESCE(approved_level, picked_level) AS level FROM tournament_signups WHERE tournament_id = ?').bind(t.id).all<{ player_id: string; level: number }>();
-    const lv = new Map(results.map((r) => [r.player_id, Number(r.level) || 300]));
-    const totals = [...day.teams].sort((a, b) => a.seat - b.seat).map((x) => (lv.get(x.player_a ?? '') ?? 300) + (lv.get(x.player_b ?? '') ?? 300));
-    tmpl = nextRepeatRound(pool.map(asPlanned), day.teams.length, courtsOf(t), totals).map((g) => ({ court: g.court, pool: g.pool, slot_a: g.a, slot_b: g.b }));
-  }
+  // Zip 115: Pick your partner's extra round is the next repeat round (similar team totals first), as the plan's own repeat rounds are. Zip 118
+  // (Alex): Locked doubles' extra rounds use the same repeat rule (fewest games first, then fewest meetings, then similar team totals, then not
+  // two rounds in a row), and never the same two teams back to back (Locked doubles only; Pick your partner's rule is unchanged).
+  const { results } = await db.prepare('SELECT player_id, COALESCE(approved_level, picked_level) AS level FROM tournament_signups WHERE tournament_id = ?').bind(t.id).all<{ player_id: string; level: number }>();
+  const lv = new Map(results.map((r) => [r.player_id, Number(r.level) || 300]));
+  const totals = [...day.teams].sort((a, b) => a.seat - b.seat).map((x) => (lv.get(x.player_a ?? '') ?? 300) + (lv.get(x.player_b ?? '') ?? 300));
+  const tmpl: { court: number; pool: string | null; slot_a: string; slot_b: string }[] = nextRepeatRound(pool.map(asPlanned), day.teams.length, courtsOf(t), totals, { notBackToBack: !partner }).map((g) => ({
+    court: g.court,
+    pool: g.pool,
+    slot_a: g.a,
+    slot_b: g.b,
+  }));
   if (!tmpl.length) return false;
   const lastTo = Math.min(...pool.filter((g) => g.round === R).map((g) => g.play_to));
   const P = rest.length ? Math.min(...rest.map((g) => g.num)) : Math.max(...pool.map((g) => g.num)) + 1;

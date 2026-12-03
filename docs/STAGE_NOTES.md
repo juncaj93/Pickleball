@@ -9931,6 +9931,85 @@ integrity 22 + 8 + 14 columns, no problems; Home and Create load with no errors 
 - For the audit: e2e/zip83.cjs check I fails on main too (it lists Zip 83's own test page stages, replaced by every later zip since Zip 90);
   not caused by 117.
 
+## 🎾118.more games (Wed Dec 2 to Thu Dec 3): 16 minute slots, repeating offers, the pace from the whole night, the score nudge, the end time from the player count (PREVIEW ONLY, not live)
+
+### What was found (phase 1, read from the code; the live rows of The Cold Open were not read: the read-only database look was blocked here)
+- One table: 20 / 16 / 13 a round, playoffs 20, warm-up 10, 20 minutes kept free. The Cold Open (5 teams, 2.5 hours) was planned 130 of 130
+  minutes (5 round robin rounds + Final and 3rd place, 9:40 PM).
+- Offers: one per fully scored round, in the order semifinals, best of 3, one more round (repeatable since Zip 97, but only once the first
+  two were in or blocked). Why one offer: (1) the pace counted only rounds fully scored in order from Round 1, so one missing score froze it
+  while the estimate grew every minute; (2) with a bonus in, the Time check read the LATEST round alone, so a score typed a round late made
+  that round look 25+ minutes and "behind" stopped every offer; (3) the floor (14 of 20) and playoffs and the bonus counted at the table's
+  time at least on a fast night; (4) a best of 3 needs 3 planned rounds left.
+
+### The change (the code is the truth; SITE_RULES "More games per night")
+- shared/tournamentPlan.ts ROUND_MINUTES 16 / 13 / 10 (PLAYOFF_MINUTES 20 kept; TIE 7). tests/fixtures/GAME_PLAN_TABLE.md made again.
+- shared/smartPacing.ts: nightPace (start to now against the work done; games on a court at the night's own speed), recentPace (last 32
+  minutes; the slower counts), pacing from now with liveMinutes (a playoff like a regular round on a night on time or ahead, its full 20 scaled
+  once a quarter slow), OFFER_MARGIN 5, the extra round at its table time at least, countAdded (Americano), PACE_FLOOR 12, EASE_ROUNDS 2,
+  lateCarry (proof), pendingLate and provisionalCarry (the Time check's benefit of the doubt only; the offer never reads it).
+- shared/tournamentSchedule.ts timeCheck: from now by the share played; CHECK_GRACE 5 unless clearly slow (SLOW_NIGHT 1.15: from the first
+  round that can change).
+- server/tournamentDay.ts: offers 'round' first for Locked doubles (pools nights on 2 courts too), Pick your partner keeps its order;
+  writePoolRound pairs with nextRepeatRound (notBackToBack, Locked doubles only); dueNums / scoreDue. server/americanoDay.ts: the same pace,
+  countAdded, dueNums / scoreDue. shared/partnerSchedule.ts: Pick your partner repeat counts keep every team within one regular game (12 on 1
+  court for 4 hours would have left a team 2 behind).
+- shared/tournamentCard.ts endTimeLine (courtTimeLine reads it); Finalize and the Change sheet's Time show it with Use (sets the boxes only).
+- The nudge: src/tournament/GameDayView.tsx, RoundsView.tsx, gameday-tour.css .tc118-due.
+- Preview: the Tournament test page's "118: more games" (zip118_fast1, fast2, fast3, slow, late, nudge, endtime; server/tournamentTest.ts).
+- No migration, no new switch, no stored setting. Admin load (scripts/zip82-speed.ts, SEEN=1): dashboard 4 trips / 65 statements, the 5 second
+  check 2 / 16, before (main) and after (all_locked, mid, am_round3, zip97_ld_fast, zip118_fast1, zip118_late).
+
+### Tests
+- New: tests/zip118.test.ts (19), tests/zip118-sim.test.ts (whole nights: The Cold Open shape at 8 to 20 minutes a game, late scores,
+  speed changes, 8 and 16 Locked doubles, 6 / 8 / 10 / 12 Americano, 1 court), e2e/zip118.cjs (in the suite).
+- Older tests moved to the 16 minute table with the arithmetic in their comments (zip57, 61, 70, 72, 74, 80, 88, 89, 92, 97, 112, 115). The
+  89 and 92 simulations' paces are scaled to the plan (x 0.8) so each keeps its meaning; the 92 dry run's "slow" is 19.5 to 21 a game.
+- Unit (after merging main with 116): 261 files, 4784 passed, 0 failed.
+- Fresh reviewer: one medium finding (a skipped game or a tie game beside a round made the recent pace read up to twice as slow: a false
+  "play to 9"), fixed with tests; one low (the score nudge kept breathing on a paused night), fixed with a test; one for Alex (Pick your
+  partner's repeat count now keeps every team within one regular game, which can lower planned repeats on 1 court).
+- Browser: all 104 scripts green. First pass 98; credit, suggest and admin-motion green alone (busy machine); run green alone (229 of 229; its
+  first retry broke on a hot reload while I edited a page); zip112 and zip115 followed the 16 minute plan (the 112 stages keep 2 hours 20;
+  the 115 semifinals and Final stages one round later), then green alone (8 of 8, 10 of 10). zip118 8 of 8.
+- Preview integrity (pickleball-preview, read-only): 22 + 8 + 14 columns, all 0. No stage was run on the shared preview data (117 may be
+  testing there).
+- Final run (after merging main with 117, Thu Dec 3): unit 262 files, 4800 passed, 0 failed; browser 105 of 105 scripts green, 3334 checks
+  (admin-audit green alone: busy machine). The 117 merge had dropped one closing brace in tournament-admin.css (the 118 styles were nested in
+  117's last rule): caught by zip48-split's style order check, fixed. Admin load against the new main: dashboard 4 trips / 64 statements, the
+  5 second check 2 / 16, before and after.
+- Files shared with 116 / 117: docs/SITE_RULES.md, docs/STAGE_NOTES.md, e2e/suite.cjs, server/tournamentTest.ts, src/pages/admin/
+  TournamentTest.tsx (stage lists, both kept), src/pages/admin/Tournament.tsx (117: Create and the gear's early rows; 118: Finalize and the
+  Change sheet's end time line: different places), src/pages/admin/tournament-admin.css (both kept).
+- Preview: https://claude-new-session-yaca3c.pickleball-club-9h0.pages.dev (pickleball-preview; no migration; not reseeded).
+
+### Round 2 (Alex, Thu Dec 3)
+- RISKY item 1, the SAFER option: an extra round is offered only if it would still fit when the rest of the night slows to 20 minutes a game
+  (shared/smartPacing.ts fitsIfSlow, SAFE_PACE 22 a round with the change; the round on a court and the next one at that, later pool rounds to
+  7, a playoff game at 20 too, breaks). The 10-then-20 night now ends 9:56 PM (was 10:12). The Cold Open shape: 8 minute games 2 offers (was 3), 10
+  minutes 1 (was 2), 11 minutes 1 (same), 12 and slower 0 (same). The 118 preview stages re-timed (10 minutes a round; the offers show a few
+  minutes into the next round).
+- Pick your partner: Alex keeps the cap (every team within one regular game).
+
+- Round 2 results: unit 262 files, 4800 passed, 0 failed; browser 105 of 105 scripts green, 3334 checks (admin-motion green alone: busy
+  machine). Main had not moved (117 live).
+- For 🎾119 (rebases after 118): src/pages/admin/NightCard.tsx, src/pages/admin/nightCardData.ts and shared/rollingCourts.ts NOT touched
+  (118 reads roll.startAt / roll.court / roll.onCourt as they are, -Infinity starts included). server/tournamentDay.ts: imports, interface
+  DayFacts (+dueNums), facts() (gameShare inputs, lateCarry / pendingLate / provisionalCarry, gamesOf, nightPace, the offer kinds order,
+  dueNums), playerDayView() (one scoreDue line), writePoolRound() (nextRepeatRound pairing, pools). server/americanoDay.ts: imports, interface
+  AmFacts (+dueNums), amFacts() (the same pace inputs, countAdded, dueNums), playerRoundsView() (one scoreDue line).
+
+### Live (Thu Dec 3, about 12:17 PM Eastern; Alex's GO and his direct OK for --override-loud-hours: no game before Sat Dec 5, 4:30 PM)
+- Main had not moved after 117; the branch fast-forwarded main to fa24aa5e and pushed. Shared-file tests before: unit 282 of 282 (zip112 to
+  118, zip48-split, zip57-plan, zip92-fairness); browser zip112, zip115, zip116, zip117, zip118 all green.
+- Backup: export-20261203171503 in pickleball-backups (checked against the file); Time Travel bookmark
+  000029cb-00000000-00005136-0058de36b896076bdd80c737fbeeba3c. Integrity before and after: 22 + 8 + 14 columns, all 0. No migration.
+- Deployment 25866448-5033-4110-809d-7a910dc898b5 (fa24aa5e). Rollback: b58552dd-47d3-4cb7-a094-2cf6a7b144d6 (117). Nothing to undo in data.
+- Read-only live look (production pages.dev alias, no name picked, no PIN, 0 writes): / and /admin 200 at 320 and 390, light and dark, no
+  script errors, no overflow. The live code: the 16 / 13 / 10 table, the end time line ("fit in", "Saves about") in AdminEntry, the nudge
+  class; the Tournament test page not wired in (preview builds only; its stage names sit in an unreachable chunk, as in 117's live build).
+  Organizer screens not opened (no read-only PIN in this session).
+
 ## 🎾119.late arrivals (Wed Dec 2, 2026; branch `claude/new-session-9pppv9`, from main `1559a60` (🎾116 live); PREVIEW ONLY, not merged)
 
 ### Phase 1: how it works today (read from the code)
@@ -9988,6 +10067,11 @@ integrity 22 + 8 + 14 columns, no problems; Home and Create load with no errors 
 - Found on the preview the morning after: once the clock passed the night's end (10 PM) the amber line disappeared while its court still
   said Waiting. Now an open mark keeps its line (They're here, Not coming) past the end; only a new Running late is closed then (test seen
   failing on the old code).
+
+- With 🎾118 live (merged main ba92229b, Thu Dec 3): kept both sides (118's score nudge next to 119's Late tag; 118's stages next to 119's;
+  the test page shows 119's). Alex: no offer while someone is late: the offer (one more round, semifinals, best of 3) is held while any
+  Running late mark is open and comes back on They're here or Not coming (tests/zip119-offers.test.ts, Locked doubles on 118's fast night and
+  Americano ahead; seen failing without it). A held game is never "on a court", so 118's score nudge never fires for it.
 
 ### Checks
 - Unit: tests/zip119-late-rule.test.ts (59: identity with main, the 5 team example, uneven courts, pools, Americano), zip119-late-night (13,

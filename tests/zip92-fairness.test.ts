@@ -27,9 +27,11 @@ describe('the fairness rule', () => {
         }
     for (const n of [8, 10, 16]) expect(fairnessOf(n, 2, 150, 'doubles').pass).toBe(true);
   });
-  it('2 hours on 2 courts is too tight for 13 to 16 (more court time fixes it: the card suggests it), never a style switch', () => {
+  it('2 hours on 2 courts: 13 to 16 Americano pass at games to 7 (Zip 118: 9 rounds of 10 minutes; Zip 92 to 105 too tight); Locked doubles 16 still does not fit', () => {
     for (const n of [13, 14, 15, 16]) {
-      expect(fairnessOf(n, 2, 120, 'americano').pass).toBe(false);
+      const two = fairnessOf(n, 2, 120, 'americano');
+      expect(two.pass).toBe(true);
+      expect(two.plan.gameTo).toBe(7);
       expect(fairnessOf(n, 2, 150, 'americano').pass).toBe(true);
     }
     expect(fairnessOf(16, 2, 120, 'doubles').fits).toBe(false);
@@ -59,14 +61,17 @@ describe('the fairness rule', () => {
 describe('the court time line (Alex)', () => {
   const card = (n: number, o: { courts?: number; start?: number; minutes?: number; format?: 'doubles' | 'americano' } = {}) =>
     courtTimeLine({ finalDate: '2026-12-01', signups: [], tickets: [], lockedIn: n, courts: o.courts ?? 2, start: o.start ?? 19 * 60 + 30, minutes: o.minutes ?? 150, format: o.format ?? 'doubles' } as never);
-  it("Alex's three examples on The Cold Open (7:30 to 10 PM, 2 courts)", () => {
-    expect(card(10)).toBe('10 locked in: 2 courts, 7:30 to 10 fits.');
-    expect(card(8)).toBe('8 locked in: 9:30 is enough, you could cancel 30 min.');
-    expect(card(14)).toBe('14 locked in: add 30 min so everyone plays 4 to 11 (7 to 10).');
+  it("Alex's examples on The Cold Open (7:30 to 10 PM, 2 courts; Zip 118: the end time from the player count, 16 minute rounds)", () => {
+    expect(card(10)).toBe('10 players fit in 2.5 hours, ends 10 PM.');
+    expect(card(8)).toBe('8 players fit in 2 hours, ends 9:30 PM. Saves about $24.');
+    expect(card(14)).toBe('14 players fit in 2.5 hours, ends 10 PM.');
+    expect(card(16)).toBe('16 players need 3 hours, 7 to 10 PM. About $24 more.');
+    expect(card(8, { courts: 1 })).not.toContain('Saves about $24');
   });
   it('the end moves later while it stays by 10 PM; a short booking; nothing below 6; no style switch of its own', () => {
-    expect(card(10, { minutes: 120 })).toBe('10 locked in: add 30 min so everyone plays 4 to 11 (7:30 to 10).');
-    expect(card(9, { format: 'americano' })).toBe('9 locked in: 2 courts, 7:30 to 10 fits.');
+    expect(card(10, { minutes: 120 })).toBe('10 players need 2.5 hours, 7:30 to 10 PM. About $24 more.');
+    expect(card(9, { format: 'americano' })).toBe('9 players fit in 2 hours, ends 9:30 PM. Saves about $24.');
+    expect(card(16, { minutes: 120 })).toBe('16 players need 3 hours, 7 to 10 PM. About $48 more.');
     expect(card(5)).toBeNull();
   });
 });

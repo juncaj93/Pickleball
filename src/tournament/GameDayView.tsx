@@ -905,7 +905,14 @@ function UpNext({
           <Matchup a={{ name: mine.name, players: mine.players }} b={g.opponent} big lit={lit} />
           {(g.onNow || lit) && (
             <div className={lit === 'mine' ? 'tc-gd-next-btns tc-gd-next-lit' : lit === 'theirs' ? 'tc-gd-next-btns tc-gd-next-lost' : 'tc-gd-next-btns'}>
-              <button type="button" className={lit === 'theirs' ? 'tc-gd-theywon' : 'tc-gd-wewon'} disabled={busy || !!lit} onClick={onEnter} data-tc-enter-score>
+              <button
+                type="button"
+                className={lit === 'theirs' ? 'tc-gd-theywon' : `tc-gd-wewon${g.scoreDue && !lit ? ' tc118-due' : ''}`}
+                disabled={busy || !!lit}
+                onClick={onEnter}
+                data-tc-enter-score
+                {...(g.scoreDue && !lit ? { 'data-tc118-due': '' } : {})}
+              >
                 {lit === 'mine' ? '✓ Let’s go!' : lit === 'theirs' ? 'Onto the next!' : 'Enter score'}
               </button>
             </div>

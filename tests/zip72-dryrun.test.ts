@@ -100,10 +100,10 @@ describe('zip 72 audit: the dry run nights, to the end, money to the cent', () =
     expect(st.map((r: any) => r.record)).toEqual(['4-0', '2-2', '2-2', '1-3', '1-3']);
     // Alex's games carry his name as the one who set them; the others the player who entered them.
     expect(d.games.filter((g: any) => g.stage === 'pool' && (g.a.seat === 5 || g.b.seat === 5)).every((g: any) => g.resultBy === 'organizer')).toBe(true);
-    // Every Locked doubles game has a score: pool, Final, 3rd place.
+    // Every Locked doubles game has a score: pool, the semifinals (Zip 118: the 16 minute plan builds them in on 2.5 hours), Final, 3rd place.
     const rows = raw(ctx).prepare('SELECT stage, score_a, score_b, winner FROM tournament_games WHERE tournament_id = ?').all(ctx.tid) as any[];
     expect(rows.every((r) => r.score_a !== null && r.score_b !== null && r.winner !== null)).toBe(true);
-    expect(rows.map((r) => r.stage).sort()).toEqual([...Array(10).fill('pool'), 'final', 'third'].sort());
+    expect(rows.map((r) => r.stage).sort()).toEqual([...Array(10).fill('pool'), 'semi', 'semi', 'final', 'third'].sort());
     // The money did not move during the night; End grants the champion credit to the Final's winners, once.
     expect(moneyPrint(ctx)).toBe(before);
     const { end, rows: award } = await endNight(ctx);

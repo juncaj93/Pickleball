@@ -152,7 +152,14 @@ function RoundCard({ r, day, busy, lit, onEnter }: { r: PlayerRound; day: Player
       <Matchup a={{ name: pair('You', r.partner!), players: [] }} b={{ name: pair(r.opponents![0], r.opponents![1]), players: [] }} big lit={lit} />
       {(r.onNow || lit) && (
         <div className={lit === 'mine' ? 'tc-gd-next-btns tc-gd-next-lit' : lit === 'theirs' ? 'tc-gd-next-btns tc-gd-next-lost' : 'tc-gd-next-btns'}>
-          <button type="button" className={lit === 'theirs' ? 'tc-gd-theywon' : 'tc-gd-wewon'} disabled={busy || !!lit} onClick={onEnter} data-tc-enter-score>
+          <button
+                type="button"
+                className={lit === 'theirs' ? 'tc-gd-theywon' : `tc-gd-wewon${r.scoreDue && !lit ? ' tc118-due' : ''}`}
+                disabled={busy || !!lit}
+                onClick={onEnter}
+                data-tc-enter-score
+                {...(r.scoreDue && !lit ? { 'data-tc118-due': '' } : {})}
+              >
             {lit === 'mine' ? '✓ Let’s go!' : lit === 'theirs' ? 'Onto the next!' : 'Enter score'}
           </button>
         </div>

@@ -1161,3 +1161,28 @@
   background: var(--fill);
   color: var(--ink-2);
 }
+
+/* Zip 118 (🎾118.more games): THE SCORE NUDGE. The game has been on its court longer than its planned time and has no score yet: the same
+   Enter score button, a little taller, with a soft white ring that breathes every 2.4 seconds (still with reduced motion: a steady ring).
+   No new words, no alert, no sound. */
+.tc-gd-wewon.tc118-due {
+  min-height: 60px;
+  font-size: 1.2rem;
+  box-shadow: 0 0 0 4px rgb(255 255 255 / 70%);
+  animation: tc-nudge-breathe 2.4s ease-in-out infinite;
+}
+@keyframes tc-nudge-breathe {
+  0%,
+  100% {
+    box-shadow: 0 0 0 4px rgb(255 255 255 / 70%);
+  }
+  50% {
+    box-shadow: 0 0 0 10px rgb(255 255 255 / 0%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tc-gd-wewon.tc118-due {
+    animation: none;
+    box-shadow: 0 0 0 4px rgb(255 255 255 / 75%);
+  }
+}

@@ -20,7 +20,9 @@ const TEAMS: [string, string, string][] = [
   ['Dink Dynasty', 'Reese', 'Alex'],
 ];
 
-function night(teamCount: number, courts: 1 | 2 = 2, minutes = 150) {
+// Zip 118: with 16 minute rounds the 5 teams' 2.5 hour plan builds in the semifinals; 2 hours 20 minutes keeps Zip 112's night (the round robin,
+// then the Final and 3rd place), which these rows are about.
+function night(teamCount: number, courts: 1 | 2 = 2, minutes = 140) {
   const t = {
     id: 't1',
     group_id: 'g1',

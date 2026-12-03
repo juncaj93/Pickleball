@@ -15,10 +15,15 @@
  * Americano rounds) 17 to 11 (was 20), 14 to 9 (was 16), 11 to 7 (was 13). Playoff games keep PLAYOFF_MINUTES (20), never shortened.
  * Zip 105 (Alex, Nov 29: 2 hours with 5 people was 6 games, about 20 minutes a game; 17 was too hopeful): back to Zip 89's honest 20 to 11, 16
  * to 9, 13 to 7. Playoff games stay 20 (now the same as a regular round to 11).
+ * Zip 118 (Alex, Dec 1, The Cold Open: 10 players finished about an hour early on a 20 minute plan; a tournament is an event, idle court time
+ * is wasted money): 16 to 11, 13 to 9, 10 to 7 (the same 3 and 3 minute steps). Games stay to 11 by default. What protects the end now: the live
+ * Time check (a night that really runs at 20 is asked for games to 9, then 7, early), playoffs kept at 20, and the 20 minutes kept free.
  */
-export const ROUND_MINUTES = { 11: 20, 9: 16, 7: 13 } as const;
+export const ROUND_MINUTES = { 11: 16, 9: 13, 7: 10 } as const;
 /** Zip 97: one PLAYOFF game or round (semifinals, the Final, 3rd place, a best of 3's games), always to 11: still planned at 20 minutes (a playoff
- *  game is closer and the night's last; the Time check never shortens it). Zip 105: equal to a regular round to 11 again; kept as its own name. */
+ *  game is closer and the night's last; the Time check never shortens it). Zip 105: equal to a regular round to 11 again; kept as its own name.
+ *  Zip 118: kept at 20 while regular rounds go to 16: the playoffs are the one part of the night the Time check can never shorten, so they keep
+ *  the honest time (a slow night then only has pool games to win the minutes back from, and they are planned short). */
 export const PLAYOFF_MINUTES = 20;
 export type GameTo = keyof typeof ROUND_MINUTES;
 /** Longest first: the plan uses the longest game that fits. */
@@ -40,7 +45,7 @@ export const PLAYOFF_TO: GameTo = 11;
  * Zip 80: minutes one tie game takes (Game A or Game B, played to 5; the wheel's games). ROUND_MINUTES's step from 9 to 7 carried down to 5 (Zip
  * 89: 13 at 7, 16 at 9, so 10 at 5; it was 13 with the old table). A tie is not in the plan made before the night (nobody knows there will be
  * one); once its games exist the Time check and the night's times count them. Zip 97: with 17 / 14 / 11, 8 minutes. Zip 105: 20 / 16 / 13
- * again, so 10.
+ * again, so 10. Zip 118: 16 / 13 / 10, so 7.
  */
 export const TIE_MINUTES = ROUND_MINUTES[7] - (ROUND_MINUTES[9] - ROUND_MINUTES[7]);
 /** Americano: every player gets at least this many games. */

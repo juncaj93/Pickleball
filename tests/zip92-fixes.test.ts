@@ -100,26 +100,33 @@ describe('fix 10: Locked doubles one more round robin round', () => {
       play_to: number;
     }[];
 
-  it('8 players on a fast night: offered after Round 1 (the semifinals are in the plan, a best of 3 needs 3 rounds left); Yes adds Round 4 = Round 1 again, before the semifinals; once only; nothing past 10 PM; money to the cent', async () => {
+  it('8 players on a fast night: offered after Round 1 and (Zip 118) again while ahead; each Yes adds a round robin round before the semifinals, never the same two teams back to back; nothing past 10 PM; money to the cent', async () => {
     const { ctx } = await coldOpen({ n: 8, style: 'vote', courts: 2, log: [] });
     const run = await playNight(ctx, 'fast', 811, true);
-    expect(run.offers.map((o) => [o.kind, o.afterRound, o.plannedLeft])).toEqual([['round', 1, 2]]);
+    expect(run.offers.length).toBeGreaterThanOrEqual(1);
+    expect(run.offers.every((o) => o.kind === 'round')).toBe(true);
+    expect(run.offers[0].afterRound).toBe(1);
+    expect(new Set(run.offers.map((o) => o.afterRound)).size).toBe(run.offers.length);
     const g = rows(ctx);
     const pool = g.filter((x) => x.stage === 'pool');
-    expect(Math.max(...pool.map((x) => x.round))).toBe(4);
-    const r1 = pool.filter((x) => x.round === 1).map((x) => `${x.court}:${x.slot_a}-${x.slot_b}`);
-    const r4 = pool.filter((x) => x.round === 4).map((x) => `${x.court}:${x.slot_a}-${x.slot_b}`);
-    expect(r4).toEqual(r1);
-    // The playoffs moved one round later and two numbers on; the Final and 3rd place still point at the semifinals.
+    const last = Math.max(...pool.map((x) => x.round));
+    expect(last).toBe(3 + run.offers.length);
+    // Every extra round: all 4 teams play (2 games), and no game repeats a pairing of the round just before it.
+    const pairs = (r: number) => pool.filter((x) => x.round === r).map((x) => [x.slot_a, x.slot_b].sort().join('-'));
+    for (let r = 4; r <= last; r++) {
+      expect(new Set(pool.filter((x) => x.round === r).flatMap((x) => [x.slot_a, x.slot_b])).size).toBe(4);
+      expect(pairs(r).some((p) => pairs(r - 1).includes(p))).toBe(false);
+    }
+    // The playoffs moved on by the extra rounds; the Final and 3rd place still point at the semifinals.
     const semis = g.filter((x) => x.stage === 'semi');
     expect(semis.map((x) => [x.round, x.slot_a, x.slot_b])).toEqual([
-      [5, 'P1', 'P4'],
-      [5, 'P2', 'P3'],
+      [last + 1, 'P1', 'P4'],
+      [last + 1, 'P2', 'P3'],
     ]);
     const fin = g.find((x) => x.stage === 'final')!;
     const third = g.find((x) => x.stage === 'third')!;
-    expect([fin.round, fin.slot_a, fin.slot_b]).toEqual([6, `W${semis[0].num}`, `W${semis[1].num}`]);
-    expect([third.round, third.slot_a, third.slot_b]).toEqual([6, `L${semis[0].num}`, `L${semis[1].num}`]);
+    expect([fin.round, fin.slot_a, fin.slot_b]).toEqual([last + 2, `W${semis[0].num}`, `W${semis[1].num}`]);
+    expect([third.round, third.slot_a, third.slot_b]).toEqual([last + 2, `L${semis[0].num}`, `L${semis[1].num}`]);
     expect(g.map((x) => x.num)).toEqual(g.map((_, i) => i + 1));
     expect(run.finish).toBeLessThanOrEqual(END_MS);
     expect(run.end?.status).toBe(200);
@@ -137,7 +144,7 @@ describe('fix 10: Locked doubles one more round robin round', () => {
     expect(run.money.startsWith('0')).toBe(true);
   }, 60_000);
 
-  it('5 teams: the next round robin round again (its sitter sits again, never the team that sat the round before); a stale second tap writes nothing', async () => {
+  it('5 teams: the next repeat round (Zip 118: as Pick your partner, never the same two teams back to back; the team that sat the round before plays); a stale second tap writes nothing', async () => {
     const { ctx } = await coldOpen({ n: 10, style: 'vote', courts: 2, log: [] });
     const t = ctx.app.db.raw.prepare('SELECT * FROM tournaments WHERE id = ?').get(ctx.tid) as unknown as TournamentRow;
     const day = await loadDay(ctx.app.db as never, ctx.tid);
@@ -153,12 +160,14 @@ describe('fix 10: Locked doubles one more round robin round', () => {
     const seats = (r: number) => new Set(pool.filter((x) => x.round === r).flatMap((x) => [x.slot_a, x.slot_b]));
     const sitter = (r: number) => ['T1', 'T2', 'T3', 'T4', 'T5'].find((s) => !seats(r).has(s));
     expect(Math.max(...pool.map((x) => x.round))).toBe(6);
-    expect(pool.filter((x) => x.round === 6).map((x) => `${x.slot_a}-${x.slot_b}`)).toEqual(pool.filter((x) => x.round === 1).map((x) => `${x.slot_a}-${x.slot_b}`));
-    expect(sitter(6)).toBe(sitter(1));
+    const pairs = (r: number) => pool.filter((x) => x.round === r).map((x) => [x.slot_a, x.slot_b].sort().join('-'));
+    expect(pairs(6)).toHaveLength(2);
+    expect(pairs(6).some((p) => pairs(5).includes(p))).toBe(false);
     expect(sitter(6)).not.toBe(sitter(5));
     const fin = g.find((x) => x.stage === 'final')!;
     const third = g.find((x) => x.stage === 'third')!;
-    expect([fin.round, third.round]).toEqual([7, 7]);
+    // Zip 118: the semifinals are built in on 2.5 hours (round 7), the Final and 3rd place round 8.
+    expect([fin.round, third.round]).toEqual([8, 8]);
     expect(g.map((x) => x.num)).toEqual(g.map((_, i) => i + 1));
   }, 60_000);
 
@@ -187,13 +196,12 @@ describe('fix 10: Locked doubles one more round robin round', () => {
 });
 
 describe('fix 11: the Time check', () => {
-  it('a slow night eases into its pace: a third after Round 1, two thirds after Round 2, all of it from Round 3', () => {
-    expect(EASE_ROUNDS).toBe(3);
-    expect(paceForCheck(false, 26, 1)).toBeCloseTo(22, 5);
-    expect(paceForCheck(false, 26, 2)).toBeCloseTo(24, 5);
-    expect(paceForCheck(false, 26, 3)).toBe(26);
+  it('Zip 118: a slow night eases into its pace over 2 rounds (Zip 92: 3): half after Round 1, all of it from Round 2; on time or ahead: the table', () => {
+    expect(EASE_ROUNDS).toBe(2);
+    expect(paceForCheck(false, 26, 1)).toBe(21);
+    expect(paceForCheck(false, 26, 2)).toBe(26);
     expect(paceForCheck(false, 26, 0)).toBeUndefined();
-    expect(paceForCheck(false, 18, 2)).toBeUndefined();
+    expect(paceForCheck(false, 14, 2)).toBe(16);
     expect(paceForCheck(true, 15)).toBe(15);
   });
 

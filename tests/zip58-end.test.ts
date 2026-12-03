@@ -190,7 +190,8 @@ describe('zip 58: End tournament, Americano', () => {
       expect(r.status, r.text).toBe(200);
     }
     const end = (await adminTour(ctx)).end;
-    expect(end).toMatchObject({ format: 'americano', hero: 'Round 4 of 4', championCents: 1400, secondCents: 700, done: { kicker: 'Round 4 is done' } });
+    // Zip 118: 8 players on 2 hours play 5 rounds (16 minute rounds; 4 at 20).
+    expect(end).toMatchObject({ format: 'americano', hero: 'Round 5 of 5', championCents: 1400, secondCents: 700, done: { kicker: 'Round 5 is done' } });
     expect(end.done.title).toBe(`${end.first.name} finished first`);
     expect(end.done.sub).toBe(`${end.second.name} was second.`);
     const first = end.first.name;

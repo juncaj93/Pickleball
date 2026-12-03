@@ -35,6 +35,8 @@ export interface NightRun {
   games: Map<string, number>;
   rounds: number;
   timeChecks: number;
+  /** Zip 118: each Time check applied: when, from which round, to what. */
+  checks: { at: number; fromRound: number; to: number }[];
   /** Zip 89: breaks the night had. */
   breaks: number;
   played: { num: number; label: string; a: string[]; b: string[]; start: number; end: number; score: string }[];
@@ -49,7 +51,16 @@ export async function playPaced(
   stopWhen?: (s: { t: any; v: any; games: any[] }) => boolean,
   fresh = true,
   skipBreaks = false,
+  opts: {
+    /** Zip 118: a game's score typed this many minutes after it really ended (0: on time). The court looks busy on the screens meanwhile, but the
+     *  players already play the next game there: the next game on that court really started when the late one ended. */
+    late?: (g: any) => number;
+    /** Zip 118: look at the night at least every this many minutes (Alex's phone checks every 5 seconds), so the Time check can ask while a
+     *  round runs long, before its score. Default: only when a game ends (as before). */
+    stepMin?: number;
+  } = {},
 ): Promise<NightRun> {
+  const { late, stepMin } = opts;
   let breaks = 0;
   if (fresh) ctx.app.now = START_MS;
   const ends = new Map<number, number>();
@@ -57,12 +68,16 @@ export async function playPaced(
   const offers: NightRun['offers'] = [];
   const seenOffer = new Set<string>();
   let timeChecks = 0;
+  const checks: NightRun['checks'] = [];
   let finish = START_MS;
+  // Zip 118: per court, how many minutes the next game there really started before the screens put it on (after a late score).
+  const lag = new Map<number, number>();
   for (let step = 0; step < 400; step++) {
     const { t, v, games, courts } = await night(ctx);
     if (stopWhen?.({ t, v, games })) break;
     if (v.timeCheck) {
       timeChecks++;
+      checks.push({ at: ctx.app.now, fromRound: v.timeCheck.fromRound, to: v.timeCheck.to });
       expect((await call(ctx, { action: 'apply', fromRound: v.timeCheck.fromRound, to: v.timeCheck.to })).status).toBe(200);
       continue;
     }
@@ -112,11 +127,17 @@ export async function playPaced(
       const entry = 1 + ((g.num * 7 + court) % 3);
       const p = typeof pace === 'number' ? pace : pace(g.round);
       // Zip 89: Round 1's games start with the 10 minute warm-up on court.
-      ends.set(g.num, ctx.app.now + (Math.round((p * to) / 11) + entry + (g.round === 1 ? WARM_UP : 0)) * 60_000);
-      starts.set(g.num, ctx.app.now);
+      const play = (Math.round((p * to) / 11) + (g.round === 1 ? WARM_UP : 0)) * 60_000;
+      const ahead = (lag.get(court) ?? 0) * 60_000;
+      lag.delete(court);
+      const really = ctx.app.now - ahead + play;
+      const slow = late?.(g) ?? 0;
+      if (slow > 0) lag.set(court, slow);
+      ends.set(g.num, Math.max(ctx.app.now + 60_000, really + (slow > 0 ? slow * 60_000 : entry * 60_000)));
+      starts.set(g.num, ctx.app.now - ahead);
     }
     const next = Math.min(...live.map(({ g }) => ends.get(g.num)!));
-    ctx.app.now = Math.max(ctx.app.now, next);
+    ctx.app.now = Math.max(ctx.app.now, stepMin ? Math.min(next, ctx.app.now + stepMin * 60_000) : next);
     for (const { g } of live) {
       if (ends.get(g.num)! > ctx.app.now) continue;
       const winA = g.num % 3 !== 0;
@@ -137,7 +158,7 @@ export async function playPaced(
     const label = g.stage ? (g.finalGame ? `Final G${g.finalGame}` : g.stage === 'pool' ? `RD${g.round}` : g.stage) : `RD${g.round}`;
     played.push({ num: g.num, label, a: sc(g).a, b: sc(g).b, start: starts.get(g.num) ?? 0, end: ends.get(g.num) ?? 0, score: `${g.scoreA}-${g.scoreB}` });
   }
-  return { offers, finish, games: count, rounds: Math.max(...games.map((g) => g.round)), timeChecks, played, breaks };
+  return { offers, finish, games: count, rounds: Math.max(...games.map((g) => g.round)), timeChecks, checks, played, breaks };
 }
 
 

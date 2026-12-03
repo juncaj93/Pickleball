@@ -228,7 +228,8 @@ describe('zip 115: Pay by, Lock teams and the night', () => {
     const day = (await dash(ctx)).day;
     expect(day.phase).toBe('published');
     expect(day.teams.map((x: any) => `${x.name}:${x.total}`)).toEqual(['Net Ninjas:710', expect.stringMatching(/:660$/), expect.stringMatching(/:620$/), expect.stringMatching(/:525$/)]);
-    // The plan's games: 3 round robin rounds, the repeats, then the semifinals and the Final / 3rd place (3 hours: semis + 1 repeat).
+    // The plan's games: 3 round robin rounds, the repeats, then the semifinals and the Final / 3rd place (3 hours: semis + 2 repeats since Zip
+    // 118's 16 minute rounds; Zip 115 had 1).
     const plan = partnerPlan(8, 2, 180);
     expect(day.games.filter((g: any) => g.stage === 'pool').length).toBe((3 + plan.repeats) * 2);
     expect(day.games.filter((g: any) => g.stage === 'semi').length).toBe(2);
@@ -236,7 +237,7 @@ describe('zip 115: Pay by, Lock teams and the night', () => {
     ctx.app.now = Date.parse('2026-11-13T00:00:00.000Z');
     const mine = (await card(ctx, 'Blair')).day;
     expect(mine.roundRows).toBe(true);
-    expect(mine.games.filter((g: any) => g.rematch).map((g: any) => g.round)).toEqual([4]);
+    expect(mine.games.filter((g: any) => g.rematch).map((g: any) => g.round)).toEqual([4, 5]);
     expect((await partnerTap(ctx, 'Blair', { action: 'name', name: 'Other' })).status).toBe(409);
     books(ctx);
   });

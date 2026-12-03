@@ -814,6 +814,8 @@ export interface PlayerDayGame {
   skipped?: boolean;
   /** Its round is being played now: Enter score shows on it (Zip 72). */
   onNow?: boolean;
+  /** Zip 118: on a court longer than its planned time and no score yet: Enter score shows more prominently. */
+  scoreDue?: true;
   /** Zip 115 (Pick your partner): a regular game against a team they already played tonight ("Rematch"). */
   rematch?: true;
   /** Zip 119: the other team is marked Running late now (the small "Late" tag on the row). */
@@ -1119,6 +1121,8 @@ export interface PlayerRound {
   skipped?: true;
   /** Its round is being played now: Enter score shows on it. */
   onNow?: true;
+  /** Zip 118: on a court longer than its planned time and no score yet: Enter score shows more prominently. */
+  scoreDue?: true;
   /** A break: the others sitting that round (names). */
   alsoOff?: string[];
   /** Zip 119: someone in this game is marked Running late now (the small "Late" tag; not on the late player's own row). */
