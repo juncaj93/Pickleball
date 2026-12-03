@@ -457,3 +457,27 @@ describe('zip 119 review: Americano Not coming before Player left opens', () => 
     expect((await night(ctx)).v.late.now).toEqual([]);
   });
 });
+
+describe('zip 119: past the end time with a team still late', () => {
+  for (const format of ['doubles', 'americano'] as const) {
+    it(`${format}: the amber line stays (They are here, Not coming work); nobody new can be marked`, async () => {
+      const ctx = await world(10, { format });
+      if (format === 'doubles') await draftAndPublish(ctx);
+      ctx.app.now = START_MS + MIN;
+      const n = await night(ctx);
+      const [first, second] = n.v.late.choices.map((x: any) => x.unit);
+      expect((await tap(ctx, { action: 'late', unit: first })).status).toBe(200);
+      ctx.app.now = START_MS + 5 * 60 * MIN;
+      const after = await night(ctx);
+      expect(after.v.over).toBe(true);
+      expect(after.v.late.now.map((x: any) => x.unit)).toEqual([first]);
+      expect(after.v.late.choices).toEqual([]);
+      const again = await tap(ctx, { action: 'late', unit: second });
+      expect(again.status).toBe(409);
+      expect(again.text).toContain('The night is over');
+      expect((await tap(ctx, { action: 'here', unit: first })).status).toBe(200);
+      expect((await night(ctx)).v.late).toBeUndefined();
+      books(ctx);
+    }, 60_000);
+  }
+});

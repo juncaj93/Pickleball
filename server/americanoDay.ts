@@ -653,7 +653,7 @@ export function adminRoundsView(t: TournamentRow, signups: readonly SignupRow[],
     plannedRounds: f.plannedRounds,
     ...(f.warmUp ? { warmUp: true as const } : {}),
     ...(f.breakNow ? { breakNow: breakView(f.breakNow, nowMs) } : {}),
-    ...(f.games.length && !f.over ? { late: amLateView(f, nowMs) } : {}),
+    ...(f.games.length && (!f.over || f.lateNow.length) ? { late: amLateView(f, nowMs) } : {}),
     ...(maybe ? { maybe } : {}),
   };
 }
@@ -682,7 +682,7 @@ export function amLateView(f: AmFacts, nowMs: number): LateView {
       const nudge = nudgeWords(m.at, nowIso);
       return { unit: m.u, players: [nameOf(f, m.u)], at: m.at, ...(nudge ? { nudge } : {}) };
     }),
-    choices: f.roster
+    choices: (f.over ? [] : f.roster)
       .filter((id) => !f.gone.has(id) && !lateIds.has(id) && toStart.has(id))
       .map((id) => ({ unit: id, players: [nameOf(f, id)] }))
       .sort((a, b) => a.players[0].localeCompare(b.players[0])),

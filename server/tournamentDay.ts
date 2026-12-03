@@ -877,7 +877,8 @@ export function adminDayView(
     ...(phase === 'published' && f.warmUp ? { warmUp: true as const } : {}),
     ...(phase === 'published' && f.breakNow ? { breakNow: breakView(f.breakNow, nowMs) } : {}),
     ...(f.series.bestOf3 ? { bestOf3: { wins: f.series.wins, winner: f.series.winner } } : {}),
-    ...(phase === 'published' && f.games.length && !f.over ? { late: lateViewOf(f, names, nowMs) } : {}),
+    // After the end time an open mark keeps its line (They're here, Not coming); only a new Running late is closed then.
+    ...(phase === 'published' && f.games.length && (!f.over || f.lateNow.length) ? { late: lateViewOf(f, names, nowMs) } : {}),
     ...(phase === 'published' ? maybeOf(t, rows, tz, nowMs) : {}),
   };
 }
@@ -919,7 +920,7 @@ function lateViewOf(f: DayFacts, names: ReadonlyMap<string, string>, nowMs: numb
       const nudge = nudgeWords(mark.at, nowIso);
       return { unit: mark.u, players: playersOf(f.bySeat.get(seat)!), at: mark.at, ...(nudge ? { nudge } : {}) };
     }),
-    choices: f.teams.filter((x) => !x.out_at && !lateIds.has(x.id) && toStart.has(x.seat)).map((x) => ({ unit: x.id, players: playersOf(x) })),
+    choices: f.over ? [] : f.teams.filter((x) => !x.out_at && !lateIds.has(x.id) && toStart.has(x.seat)).map((x) => ({ unit: x.id, players: playersOf(x) })),
   };
 }
 
@@ -2100,7 +2101,7 @@ async function lateTap(ctx: Ctx, group: Awaited<ReturnType<typeof organizerOn>>,
   if (am) {
     const night = await readNight(ctx.db, t);
     const f = amFacts(t, night.signups, night.tickets, night.games, tz, ctx.nowMs);
-    if (f.over) bad('tournament_changed', 'The night is over.');
+    if (f.over && action === 'late') bad('tournament_changed', 'The night is over.');
     view = amLateView(f, ctx.nowMs);
     who = [...view.now, ...view.choices].find((x) => x.unit === unit)?.players[0] ?? 'A player';
     onCourt = f.games.filter((g) => g.started && !g.winner && !g.claim && !g.skipped && g.row && [...g.a, ...g.b].includes(unit)).map((g) => g.row!);
@@ -2109,7 +2110,7 @@ async function lateTap(ctx: Ctx, group: Awaited<ReturnType<typeof organizerOn>>,
     if (!t.teams_at) bad('tournament_changed', 'The teams are not published.');
     const day = await loadDay(ctx.db, t.id);
     const f = facts(t, day.teams, day.games, tz, ctx.nowMs, day.ties ?? []);
-    if (f.over) bad('tournament_changed', 'The night is over.');
+    if (f.over && action === 'late') bad('tournament_changed', 'The night is over.');
     view = lateViewOf(f, new Map(), ctx.nowMs);
     const team = day.teams.find((x) => x.id === unit);
     who = team?.name ?? 'A team';
