@@ -9952,3 +9952,51 @@ integrity 22 + 8 + 14 columns, no problems; Home and Create load with no errors 
 - 5 teams on 2 courts (circle method): R1 T1-T4 (Court 1), T2-T3 (Court 2), T5 sits; R2 T1-T2, T3-T5; R3 T2-T4, T1-T5 ... With Cold Open
   names (seats 1 Net Ninjas, 2 Third Shot Gang, 3 Kitchen Crew, 4 Dill With It, 5 Dink Dynasty), Kitchen Crew vs Dink Dynasty is R2.
 - Locked doubles writes its game rows at Publish; Americano works its rounds out live until the night's first save (Zip 61/106).
+
+### What was built (phases 2 to 5)
+- THE ORDER RULE (shared/rollingCourts.ts, the replay): a Running late mark is a span (from the tap until They're here or Not coming). While it
+  is open, the late team's (Americano: the late player's) games that have not started wait; every free court takes the next game whose players
+  are all here, so everyone else plays. A game on a court with no score when the mark is made steps off (it was waiting for them anyway) and is
+  shown "Waiting" on that court. On They're here the held game is the earliest open game, so it goes on the next free court first. Games on a
+  court never move; who plays whom never changes. Semifinals wait for every pool game. With NO mark the rule is the old one exactly: a frozen
+  copy of main's rollCourts is replayed step by step against the new one (Americano 4 to 16 players and Locked doubles 4 to 8 teams, 1 to 3
+  courts, saved courts, breaks, tie games): identical at every step.
+- MARKS: one task_log row per tournament ('tournament_late:<id>', JSON [{u, at, here?, out?}]), read as a column of the tournament row's own
+  statement (START_COL), so no new database trip and no migration. Only the organizer marks (players get 401/403). Every write is guarded on the
+  marks as read; a tap that raced another says "This just changed. Look again." and changes nothing.
+- NOT COMING is the existing Player left (Locked doubles: Remove, no swap in; Americano: the player's games still to play are skipped), then
+  the mark is closed. Americano's Player left opens 15 minutes before the start, so Not coming says so before then (Running late opens 30).
+- MIGHT BE LATE (before the night only, nothing played): 5 teams on 2 courts: the round robin's rounds are put in an order where each tagged
+  team sits first (then Round 2 for a second tag); who plays whom, courts within a round and every count unchanged. 4 teams on 2 courts: every
+  team plays every round, so there is no break to give and NO chip. Americano with sit-outs: the tagged player's first sit moves to Round 1 only
+  if every rule of the night's order still holds (shared/americanoSchedule.ts endsFair).
+- Organizer (pictures 1 to 3, 7): the quiet row "Pause | Running late | Player left" (it wraps to two lines only on a narrow phone with large
+  text, never inside a word); "Who is running late?" with a button per team (or player, three a row) and Never mind; the amber "Running late:
+  Parker + Quinn" with They're here and Not coming (Are you sure?); the gray "Waiting" court, "Starts when they arrive"; after 15 minutes
+  "Still waiting. 15 min." on that line only (no push, no text). Running late stays in the row while someone is late, so a second team can be
+  marked. The players of a waiting game are not listed under Sitting.
+- Players (pictures 5 and 6): the late team's card "Round 1 · Running late / Your game waits for you / Next: vs Net Ninjas on Court 1."; the
+  opponent's "Waiting on Third Shot Gang / Your game starts when they arrive." and a Late tag on that game in Your rounds. A team with another
+  game it can play plays it instead (the 5 team example: Kitchen Crew plays Round 2 at once).
+- PACE (read only, 🎾118 owns it): shared/smartPacing.ts measures whole rounds. A held game keeps its round open, so while a team is late the
+  live pace reads slower minute by minute (the Time check may ask for shorter games) and no bonus is offered until that round is in. On 4 teams
+  a waiting court is an idle court, so the night ends about as much later as the wait; on 5 teams and Americano with sit-outs nothing idles.
+- Review (fresh reviewer): two Might be late taps at the same moment could strand game numbers at 100001 and up (reproduced; fixed: each row
+  moves only as it was read; test added and seen failing on the old code). Not coming now always closes its mark (re-reads on a race).
+  Americano Not coming before Player left opens now says when it opens.
+
+### Checks
+- Unit: tests/zip119-late-rule.test.ts (59: identity with main, the 5 team example, uneven courts, pools, Americano), zip119-late-night (11,
+  real server), zip119-stages (6). Browser: e2e/zip119.cjs (A to H, in the suite) at 320 / 375 / 390 / 420 / 440, light and dark, 100 / 125 /
+  150 %: nothing wider than the screen, every button 44 px or taller, no word broken, no script errors. Pictures: docs/screenshots/zip119.
+- Admin speed (scripts/zip82-speed.ts, before on 1559a60 / after): dashboard 4 trips / 64 statements both; 5 second check 2 / 16 both (mid,
+  am_round3, game1, and the 119 stages after).
+- No migration, no new switch (nothing changes unless the organizer taps Running late or Might be late; with nobody marked the night is the
+  old one exactly). Shared with 🎾117 (merged in): server/tournament.ts, server/tournamentTest.ts, src/pages/admin/TournamentTest.tsx,
+  docs/STAGE_NOTES.md, e2e/suite.cjs. Likely shared with 🎾118 (not pushed yet): src/pages/admin/NightCard.tsx, nightCardData.ts,
+  server/tournamentDay.ts, server/americanoDay.ts, shared/rollingCourts.ts.
+
+### Preview
+https://claude-new-session-9pppv9.pickleball-club-9h0.pages.dev (fake database, PIN in docs/PREVIEW_FAKE_DB.md). Every 119 stage run through
+the real API; They're here and Running late tapped for real (Court 1 then played Net Ninjas vs Third Shot Gang); ends on "4 teams, one team
+late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked game numbers. Not merged, not live.
