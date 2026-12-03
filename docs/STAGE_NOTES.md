@@ -9985,13 +9985,18 @@ integrity 22 + 8 + 14 columns, no problems; Home and Create load with no errors 
 - Review (fresh reviewer): two Might be late taps at the same moment could strand game numbers at 100001 and up (reproduced; fixed: each row
   moves only as it was read; test added and seen failing on the old code). Not coming now always closes its mark (re-reads on a race).
   Americano Not coming before Player left opens now says when it opens.
+- Found on the preview the morning after: once the clock passed the night's end (10 PM) the amber line disappeared while its court still
+  said Waiting. Now an open mark keeps its line (They're here, Not coming) past the end; only a new Running late is closed then (test seen
+  failing on the old code).
 
 ### Checks
-- Unit: tests/zip119-late-rule.test.ts (59: identity with main, the 5 team example, uneven courts, pools, Americano), zip119-late-night (11,
+- Unit: tests/zip119-late-rule.test.ts (59: identity with main, the 5 team example, uneven courts, pools, Americano), zip119-late-night (13,
   real server), zip119-stages (6). Browser: e2e/zip119.cjs (A to H, in the suite) at 320 / 375 / 390 / 420 / 440, light and dark, 100 / 125 /
   150 %: nothing wider than the screen, every button 44 px or taller, no word broken, no script errors. Pictures: docs/screenshots/zip119.
-- Admin speed (scripts/zip82-speed.ts, before on 1559a60 / after): dashboard 4 trips / 64 statements both; 5 second check 2 / 16 both (mid,
-  am_round3, game1, and the 119 stages after).
+- Admin speed (scripts/zip82-speed.ts, before / after): on 1559a60 dashboard 4 trips / 64 statements both; again on today's main 3c248dd7
+  (🎾117 in, one statement fewer) 4 / 63 and the branch 4 / 63; 5 second check 2 / 16 always (mid, am_round3, game1, the 119 stages).
+- Full browser suite: 105 of 105 scripts green, 3334 checks, 0 failed (admin-audit, admin-motion, admin-v2 each slipped once on the busy
+  machine and passed alone).
 - No migration, no new switch (nothing changes unless the organizer taps Running late or Might be late; with nobody marked the night is the
   old one exactly). Shared with 🎾117 (merged in): server/tournament.ts, server/tournamentTest.ts, src/pages/admin/TournamentTest.tsx,
   docs/STAGE_NOTES.md, e2e/suite.cjs. Likely shared with 🎾118 (not pushed yet): src/pages/admin/NightCard.tsx, nightCardData.ts,
@@ -10000,4 +10005,5 @@ integrity 22 + 8 + 14 columns, no problems; Home and Create load with no errors 
 ### Preview
 https://claude-new-session-9pppv9.pickleball-club-9h0.pages.dev (fake database, PIN in docs/PREVIEW_FAKE_DB.md). Every 119 stage run through
 the real API; They're here and Running late tapped for real (Court 1 then played Net Ninjas vs Third Shot Gang); ends on "4 teams, one team
-late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked game numbers. Not merged, not live.
+late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked game numbers. Redeployed after the end time fix
+(deployment abf78ac8, Thu Dec 3), every stage run again, integrity again clean. Not merged, not live.
