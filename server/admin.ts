@@ -113,7 +113,7 @@ import { levelCheckAdmin, levelCheckRead } from './levelCheck';
 import { fromNote } from '../shared/actingForOthers';
 import { bookingHoursFlags, bookingHoursForAll, enforceBookingHours, enforceUsualTime, setBookingHoursForAll } from './bookingHours';
 import { autoInGames, autoInNew } from './autoIn';
-import { courtReserveCard, courtReserveFlags, courtReserveHome, crNotBookedStatements, crRowsFor, crRowsRead, setCourtReserveForAll } from './courtReserve';
+import { courtReserveCard, courtReserveFlags, courtReserveHome, courtReserveOn, crNotBookedStatements, crRowsFor, crRowsRead, setCourtReserveForAll } from './courtReserve';
 import { previewCalmFor, previewSiteFor, secondChanceAction, secondChanceFlags, secondChanceMarksRead, secondChanceView, setSecondChanceForAll } from './secondChance';
 import { courtOrNull } from '../shared/gameDay';
 import { setZip13ForAll, zip13Flags } from './zip13';
@@ -2483,7 +2483,8 @@ export async function organizerInOut(ctx: Ctx, body: Record<string, unknown>) {
   }
   // Zip 121 auto-in, "Out, keep court" (the gear, only while the CourtReserve sync is on): off this game's roster only. The game and its court
   // stay as they are; an organizer tap: no late drop, no late fee, no credit change, and (as for every organizer tap) no drop Telegram.
-  const keepCourt = body.keepCourt === true;
+  // Only while the sync is on (the gear shows it only then): a stale page's tap with the sync off is a plain Out, late fee rules and all.
+  const keepCourt = body.keepCourt === true && (await courtReserveOn(ctx, group.id));
   // Late fees: the organizer's own late drop counts like any player's (it can leave them owing $14, cleared in one tap).
   const lateFees = keepCourt ? false : await lateFeesFor(ctx, group.id);
   const res = await withdraw(ctx.db, group, session, me.id, ctx.nowMs, { lateFees });

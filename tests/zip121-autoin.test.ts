@@ -185,4 +185,38 @@ describe('Zip 121 auto-in', () => {
     expect((await w.organizer.call('PUT', '/api/admin/courtreserve-switch', { on: false })).status).toBe(200);
     expect('autoIn' in (await alexPhone.call('GET', '/api/group')).data).toBe(false);
   });
+  it('review fixes: keep court only while the sync is on; auto-in writes History; a game with a late drop on it is left alone', async () => {
+    const { autoInBackfill } = await import('../server/autoIn');
+    const w = await world();
+    expect((await w.organizer.call('PUT', '/api/admin/late-fees', { on: true })).status).toBe(200);
+    const games = await w.ahead();
+    // Blair joins game 0 and drops late: a late drop sits on it. Auto-in must not clear it (his join would count as her sub).
+    const blair = await playerPhone(w, 'Blair');
+    for (const name of ['Casey', 'Devon', 'Emery']) expect((await (await playerPhone(w, name)).call('POST', `/api/sessions/${games[0].id}/join`, {})).status).toBe(200);
+    expect((await blair.call('POST', `/api/sessions/${games[0].id}/join`, {})).status).toBe(200);
+    const keep = w.app.now;
+    w.app.now = Date.parse(games[0].starts_at) - 3 * HOUR;
+    expect((await blair.call('POST', `/api/sessions/${games[0].id}/withdraw`, {})).status).toBe(200);
+    const lateBefore = await w.rows(games[0].id, w.byName.Blair);
+    expect(lateBefore[0].late_drop_at).not.toBeNull();
+    const group = await w.app.db.prepare('SELECT * FROM groups').first<any>();
+    const ctx: any = { db: w.app.db, env: w.app.env, nowMs: w.app.now, nowIso: new Date(w.app.now).toISOString(), req: new Request('https://x.test') };
+    const run = await autoInBackfill(ctx, group, true);
+    expect(run.ids).not.toContain(games[0].id);
+    expect(await w.rows(games[0].id)).toEqual([]);
+    expect(await w.rows(games[0].id, w.byName.Blair)).toEqual(lateBefore);
+    // History: one player_join line per game he was put in, marked auto_in.
+    const lines = (await w.app.db.prepare("SELECT session_id, details_json FROM admin_audit_log WHERE action = 'player_join'").all<any>()).results.filter((r: any) => JSON.parse(r.details_json).source === 'auto_in');
+    expect(lines.length).toBe(run.joined);
+    expect(new Set(lines.map((l: any) => l.session_id)).size).toBe(run.joined);
+    // Sync off: a stale page's keepCourt tap is a plain Out, late fee and all.
+    w.app.now = keep;
+    const g = games[1];
+    for (const name of ['Casey', 'Devon', 'Emery']) expect((await (await playerPhone(w, name)).call('POST', `/api/sessions/${g.id}/join`, {})).status).toBe(200);
+    expect((await w.organizer.call('PUT', '/api/admin/courtreserve-switch', { on: false })).status).toBe(200);
+    w.app.now = Date.parse(g.starts_at) - 3 * HOUR;
+    const out = await w.organizer.call('POST', `/api/admin/sessions/${g.id}/me`, { in: false, keepCourt: true });
+    expect(out.data.lateFee).toBeDefined();
+    expect((await w.rows(g.id))[0].late_drop_at).not.toBeNull();
+  });
 });

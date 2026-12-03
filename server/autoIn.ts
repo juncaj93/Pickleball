@@ -9,15 +9,21 @@
 import type { Ctx } from './context';
 import { courtReserveOn } from './courtReserve';
 import { HIDDEN_GAME_TASK } from './moneyRework';
-import { getSession, type GroupRow, organizerIdOf, settingsOf } from './repo';
+import { audit, getSession, type GroupRow, organizerIdOf, settingsOf } from './repo';
 import { joinSession } from './roster';
 
 /** Auto-in is on for this request (the sync's own switch: its kill switch, then its Settings row). */
 export const autoInOn = (ctx: Ctx, groupId: string) => courtReserveOn(ctx, groupId);
 
-/** Does he have a row on this game already (in, out, anything)? */
-async function hasRow(ctx: Ctx, sessionId: string, playerId: string): Promise<boolean> {
-  return !!(await ctx.db.prepare('SELECT 1 AS x FROM session_players WHERE session_id = ? AND player_id = ?').bind(sessionId, playerId).first());
+/**
+ * Leave this game alone? He has a row on it already (in, out, anything), or someone's late drop is on it: his join would count as their sub
+ * and clear their late fee, and nobody tapped anything (a money change auto-in never makes; his own In still can, as today).
+ */
+async function leaveAlone(ctx: Ctx, sessionId: string, playerId: string): Promise<boolean> {
+  return !!(await ctx.db
+    .prepare('SELECT 1 AS x FROM session_players WHERE session_id = ?1 AND (player_id = ?2 OR late_drop_at IS NOT NULL) LIMIT 1')
+    .bind(sessionId, playerId)
+    .first());
 }
 
 /** Put him in each of these games (only while on, only games still ahead and open, never a second row). Returns how many he joined. */
@@ -28,13 +34,17 @@ export async function autoInGames(ctx: Ctx, group: GroupRow, sessionIds: readonl
     const me = await organizerIdOf(ctx.db, group);
     if (!me) return 0;
     const settings = settingsOf(group);
+    const name = (await ctx.db.prepare('SELECT display_name FROM players WHERE id = ?').bind(me).first<{ display_name: string }>())?.display_name ?? null;
     let joined = 0;
     for (const id of sessionIds) {
       const session = await getSession(ctx.db, group.id, id);
       if (!session || session.status === 'canceled' || session.finalized_at || Date.parse(session.starts_at) <= ctx.nowMs) continue;
-      if (await hasRow(ctx, id, me)) continue;
+      if (await leaveAlone(ctx, id, me)) continue;
       const res = await joinSession(ctx.db, session, me, ctx.nowMs, 'organizer', settings).catch(() => null);
-      if (res?.result === 'confirmed') joined++;
+      if (res?.result !== 'confirmed') continue;
+      joined++;
+      // History, like his own In (marked as auto-in).
+      await audit(ctx.db, group.id, id, 'player_join', { player: name ?? 'Organizer', result: res.result, organizer: true, source: 'auto_in' }, ctx.nowIso, name ?? 'organizer').catch(() => undefined);
     }
     return joined;
   } catch {
@@ -48,7 +58,8 @@ export const autoInNew = (ctx: Ctx, group: GroupRow) => (ids: readonly string[])
 
 /**
  * The games already there that auto-in would put him in: still ahead, not canceled, not finalized, not hidden from the organizer's lists
- * (a game he hid stays as he left it), and no row of his at all (a game he left by choice is left alone). `run`: put him in them.
+ * (a game he hid stays as he left it), no row of his at all (a game he left by choice is left alone), and no late drop on it (his join
+ * would clear someone's late fee). `run`: put him in them.
  */
 export async function autoInBackfill(ctx: Ctx, group: GroupRow, run: boolean): Promise<{ games: number; joined: number; ids: string[] }> {
   const me = await organizerIdOf(ctx.db, group);
@@ -57,7 +68,7 @@ export async function autoInBackfill(ctx: Ctx, group: GroupRow, run: boolean): P
     .prepare(
       `SELECT s.id FROM sessions s
        WHERE s.group_id = ?1 AND s.status <> 'canceled' AND s.finalized_at IS NULL AND s.starts_at > ?2
-         AND NOT EXISTS (SELECT 1 FROM session_players sp WHERE sp.session_id = s.id AND sp.player_id = ?3)
+         AND NOT EXISTS (SELECT 1 FROM session_players sp WHERE sp.session_id = s.id AND (sp.player_id = ?3 OR sp.late_drop_at IS NOT NULL))
          AND NOT EXISTS (SELECT 1 FROM task_log t WHERE t.session_id = s.id AND t.task = ?4 AND t.kind = 'mark')
        ORDER BY s.starts_at`,
     )
