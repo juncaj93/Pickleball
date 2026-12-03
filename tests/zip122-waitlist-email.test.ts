@@ -444,3 +444,123 @@ describe('the clock Worker email handler', () => {
     expect(typeof worker.fetch).toBe('function');
   });
 });
+
+// ---------- the real MIME parser (postal-mime) on raw forwarded messages built from the sample email ----------
+
+/** Quoted-printable like a mail server writes it: =XX for non-ASCII and "=", lines cut at 76 with a soft break ("=" at the end). */
+function qp(text: string): string {
+  const bytes = new TextEncoder().encode(text.replace(/\r?\n/g, '\r\n'));
+  let out = '';
+  let line = '';
+  const flush = (hard: boolean) => {
+    out += line + (hard ? '\r\n' : '=\r\n');
+    line = '';
+  };
+  for (let i = 0; i < bytes.length; i++) {
+    const b = bytes[i];
+    if (b === 13 && bytes[i + 1] === 10) {
+      flush(true);
+      i++;
+      continue;
+    }
+    const piece = (b >= 33 && b <= 126 && b !== 61) || b === 32 ? String.fromCharCode(b) : `=${b.toString(16).toUpperCase().padStart(2, '0')}`;
+    if (line.length + piece.length > 75) flush(false);
+    line += piece;
+  }
+  return out + line;
+}
+
+const b64 = (text: string) => Buffer.from(text, 'utf8').toString('base64').replace(/(.{76})/g, '$1\r\n');
+
+/** The headers Gmail's forward carries: his Gmail as the forwarder, the original sender and date kept. */
+const FORWARD_HEADERS = [
+  'Delivered-To: waitlist@juncaj.net',
+  'X-Forwarded-For: juncaj93@gmail.com waitlist@juncaj.net',
+  'From: The Northville Pickleball Club <noreply@courtreserve.com>',
+  'To: juncaj93@gmail.com',
+  'Reply-To: hello@northvillepickleball.net',
+  `Subject: ${SUBJECT}`,
+  'Date: Wed, 18 Nov 2026 12:29:00 -0500',
+  'Message-ID: <abc@courtreserve.test>',
+  'MIME-Version: 1.0',
+].join('\r\n');
+
+const alternative = (enc: (s: string) => string, label: string) =>
+  `${FORWARD_HEADERS}\r\nContent-Type: multipart/alternative; boundary="BOUND1"\r\n\r\n` +
+  `--BOUND1\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: ${label}\r\n\r\n${enc(TEXT)}\r\n` +
+  `--BOUND1\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: ${label}\r\n\r\n${enc(HTML)}\r\n--BOUND1--\r\n`;
+
+const mixed = (inner: string) => {
+  const [headers, ...body] = inner.split('\r\n\r\n');
+  const kept = headers.split('\r\n').filter((h) => !/^Content-Type/i.test(h));
+  const ct = /Content-Type:[^\r]*/i.exec(headers)![0];
+  return `${kept.join('\r\n')}\r\nContent-Type: multipart/mixed; boundary="OUTER"\r\n\r\n--OUTER\r\n${ct}\r\n\r\n${body.join('\r\n\r\n')}\r\n--OUTER\r\nContent-Type: text/plain\r\n\r\nsent from a phone\r\n--OUTER--\r\n`;
+};
+
+async function through(raw: string, from = FROM_GMAIL) {
+  const { postalMimeParser } = await import('../worker/waitlistMail');
+  const site = fakeSite();
+  const bytes = new TextEncoder().encode(raw);
+  const message = { from, raw: new ReadableStream<Uint8Array>({ start: (c) => (c.enqueue(bytes), c.close()) }), rawSize: bytes.byteLength };
+  const out = await handleEmail(message, { SITE_URL: SITE, CRON_SECRET: SECRET }, postalMimeParser, site.doFetch);
+  return { out, calls: site.calls };
+}
+
+const SLOT_BODY = { kind: 'slot', weekday: 'Wed', month: 12, day: 2, hour: 19, minute: 30, court: 'Court #8', link: RESERVE, emailDateMs: NOV_18 };
+
+describe('the real parser (postal-mime) on raw messages', () => {
+  it('multipart/alternative, quoted-printable (soft line breaks, =3D in the link, curly apostrophes)', async () => {
+    const raw = alternative(qp, 'quoted-printable');
+    // The fixture really is quoted-printable: the link carries "=3D"-style escapes and soft breaks.
+    expect(raw).toContain('=3D');
+    expect(raw).toMatch(/=\r\n/);
+    const r = await through(raw);
+    expect(r.out).toBe('sent');
+    expect(JSON.parse(r.calls[0].body)).toEqual(SLOT_BODY);
+    expect(r.calls[0].body).not.toContain('abc123token');
+  });
+  it('multipart/alternative, base64', async () => {
+    const r = await through(alternative(b64, 'base64'));
+    expect(JSON.parse(r.calls[0].body)).toEqual(SLOT_BODY);
+  });
+  it('multipart/mixed wrapping the alternative (a phone note attached), quoted-printable', async () => {
+    const r = await through(mixed(alternative(qp, 'quoted-printable')));
+    expect(JSON.parse(r.calls[0].body)).toEqual(SLOT_BODY);
+  });
+  it('HTML only (no plain part), quoted-printable', async () => {
+    const raw = `${FORWARD_HEADERS}\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n${qp(HTML)}\r\n`;
+    expect(JSON.parse((await through(raw)).calls[0].body)).toEqual(SLOT_BODY);
+  });
+  it('plain text only (the fallback), 7bit', async () => {
+    const raw = `${FORWARD_HEADERS}\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n${TEXT.replace(/\n/g, '\r\n')}\r\n`;
+    expect(JSON.parse((await through(raw)).calls[0].body)).toEqual(SLOT_BODY);
+  });
+  it('the sender check works on real headers: the X-Forwarded-For header alone, the envelope alone, and neither (dropped)', async () => {
+    const raw = alternative(qp, 'quoted-printable');
+    expect((await through(raw, 'bounce@elsewhere.example')).out).toBe('sent');
+    const noHeader = raw.replace(/X-Forwarded-For:[^\r]*\r\n/, '');
+    expect((await through(noHeader, FROM_GMAIL)).out).toBe('sent');
+    const neither = await through(noHeader, 'bounce@elsewhere.example');
+    expect(neither.out).toBe('dropped');
+    expect(neither.calls).toHaveLength(0);
+  });
+  it('a wrong subject, or no waitlist words, is dropped on the real parser too', async () => {
+    expect((await through(alternative(qp, 'quoted-printable').replace(`Subject: ${SUBJECT}`, 'Subject: Weekly newsletter'))).calls).toHaveLength(0);
+  });
+  it("Google's forwarding confirmation as a raw message (quoted-printable HTML with the code and both links)", async () => {
+    const html = `<p>juncaj93@gmail.com has requested to automatically forward mail to your email address waitlist@juncaj.net.</p><p>Confirmation code: 123456</p><p><a href="https://mail-settings.google.com/mail/vf-%5BANGjdJA%5D-abcdef">Click the link below to confirm</a></p><p><a href="https://mail-settings.google.com/mail/uf-%5BANGjdJB%5D-ghijkl">reject</a></p>`;
+    const raw = ['From: Gmail Team <forwarding-noreply@google.com>', 'To: waitlist@juncaj.net', 'Subject: Gmail Forwarding Confirmation - Receive Mail from juncaj93@gmail.com', 'MIME-Version: 1.0', 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: quoted-printable', '', qp(html), ''].join('\r\n');
+    const r = await through(raw, 'forwarding-noreply@google.com');
+    expect(JSON.parse(r.calls[0].body)).toEqual({ kind: 'gmail_code', code: '123456', link: 'https://mail-settings.google.com/mail/vf-%5BANGjdJA%5D-abcdef' });
+    expect(r.calls[0].body).not.toContain('uf-');
+  });
+  it('an unreadable waitlist email through the real parser is told as unreadable', async () => {
+    const r = await through(alternative((s) => qp(s.replace('7:30 PM', 'later')), 'quoted-printable'));
+    expect(r.calls[0].body).toBe('{"kind":"unreadable"}');
+  });
+  it('garbage bytes are dropped, not thrown', async () => {
+    const r = await through('\u0000\u0001 not a mail at all');
+    expect(r.out).toBe('dropped');
+    expect(r.calls).toHaveLength(0);
+  });
+});
