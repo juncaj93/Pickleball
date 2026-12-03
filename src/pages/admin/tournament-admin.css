@@ -1571,6 +1571,7 @@ a.tm-hc-copy {
 }
 .tm117-until .tm87-pay > select:first-child {
   flex-grow: 1.3;
+}
 
 /* ---------- Zip 118 (🎾118.more games): the end time from the player count, on Finalize and the Change sheet ---------- */
 /* One quiet gray line, the same body font; "Use" (only when the line differs from the Time boxes) sits after it and wraps under it on a

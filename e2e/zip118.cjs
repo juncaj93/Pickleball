@@ -142,7 +142,7 @@ async function sweep(b, name, open, { admin = false, who = null, clip = null } =
         const s = getComputedStyle(el);
         return { h: el.getBoundingClientRect().height, anim: s.animationName, font: s.fontFamily };
       });
-      assert(look.h >= 59 && look.anim === 'tc118-breathe', `taller and breathing: ${JSON.stringify(look)}`);
+      assert(look.h >= 59 && look.anim === 'tc-nudge-breathe', `taller and breathing: ${JSON.stringify(look)}`);
       // With reduced motion: a steady ring, no animation.
       const calm = await b.playerPage('Rowan', { width: 390, height: 900 });
       await calm.page.locator('[data-tc118-due]').first().waitFor({ timeout: 10000 });
