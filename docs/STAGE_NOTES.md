@@ -9991,3 +9991,10 @@ integrity 22 + 8 + 14 columns, no problems; Home and Create load with no errors 
   minutes into the next round).
 - Pick your partner: Alex keeps the cap (every team within one regular game).
 
+- Round 2 results: unit 262 files, 4800 passed, 0 failed; browser 105 of 105 scripts green, 3334 checks (admin-motion green alone: busy
+  machine). Main had not moved (117 live).
+- For 🎾119 (rebases after 118): src/pages/admin/NightCard.tsx, src/pages/admin/nightCardData.ts and shared/rollingCourts.ts NOT touched
+  (118 reads roll.startAt / roll.court / roll.onCourt as they are, -Infinity starts included). server/tournamentDay.ts: imports, interface
+  DayFacts (+dueNums), facts() (gameShare inputs, lateCarry / pendingLate / provisionalCarry, gamesOf, nightPace, the offer kinds order,
+  dueNums), playerDayView() (one scoreDue line), writePoolRound() (nextRepeatRound pairing, pools). server/americanoDay.ts: imports, interface
+  AmFacts (+dueNums), amFacts() (the same pace inputs, countAdded, dueNums), playerRoundsView() (one scoreDue line).
