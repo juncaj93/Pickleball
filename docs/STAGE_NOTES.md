@@ -9995,6 +9995,7 @@ integrity 22 + 8 + 14 columns, no problems; Home and Create load with no errors 
   150 %: nothing wider than the screen, every button 44 px or taller, no word broken, no script errors. Pictures: docs/screenshots/zip119.
 - Admin speed (scripts/zip82-speed.ts, before / after): on 1559a60 dashboard 4 trips / 64 statements both; again on today's main 3c248dd7
   (🎾117 in, one statement fewer) 4 / 63 and the branch 4 / 63; 5 second check 2 / 16 always (mid, am_round3, game1, the 119 stages).
+- Full unit suite on the final code: 4832 passed, 0 failed, 13 skipped (skipped on purpose, as on main). Typecheck clean.
 - Full browser suite: 105 of 105 scripts green, 3334 checks, 0 failed (admin-audit, admin-motion, admin-v2 each slipped once on the busy
   machine and passed alone).
 - No migration, no new switch (nothing changes unless the organizer taps Running late or Might be late; with nobody marked the night is the
