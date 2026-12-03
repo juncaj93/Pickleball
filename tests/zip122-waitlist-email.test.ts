@@ -1,0 +1,446 @@
+// Zip 122 (🎾122.waitlist email): a CourtReserve waitlist email, forwarded from Alex's Gmail to the clock Worker, becomes one Telegram.
+// The email is the sample from sample/ (Wed, Dec 2nd / 7:30 PM / Court #8 - Pickleball). Nothing here sends a real message or touches the network:
+// Telegram is a stand-in, the Worker's fetch is a stand-in, and the MIME parser is a stand-in except in the one block that needs the real package.
+import { describe, expect, it } from 'vitest';
+import { classifyMail, codeMessage, slotMessage, slotYear, UNREADABLE_MESSAGE, type MailFacts } from '../shared/waitlistEmail';
+import { bodyOf, factsOf, handleEmail, MAX_RAW_BYTES, tellSite, type MimeParser, type ParsedMime } from '../worker/waitlistMail';
+import worker from '../worker/cron';
+import { localParts } from '../shared/time';
+import { PIN, sentText, setupGroup, TestApp } from './harness';
+import { readFileSync } from 'node:fs';
+
+const SECRET = 'cron-secret-for-tests-0123456789abcdef';
+const SITE = 'https://club.example';
+const RESERVE = 'https://app.courtreserve.com/Online/Reservations/Bookings/13765?sId=19442&start=2026-12-02T19:30';
+const REMOVE = 'https://app.courtreserve.com/Online/Waitlist/Remove/abc123token';
+const PREFS = 'https://app.courtreserve.com/Online/Notifications/Preferences/zzz';
+// Wed Nov 18, 2026, 12:29 PM Eastern: when the sample email arrived (the sample's date is the next-but-one Wednesday, Dec 2).
+const NOV_18 = Date.parse('2026-11-18T17:29:00Z');
+const DEC_2_NOON = Date.parse('2026-12-02T17:00:00Z');
+
+/** The sample email's HTML, built like the screenshots: logo, "Spaces are Available", Details, Reserve Now, the note, Remove, the footer. */
+const HTML = `<!DOCTYPE html><html><head><title>Waitlist</title><style>a{color:blue}</style></head><body>
+<table><tr><td><img src="https://example.com/logo.png" alt="Northville Pickleball Club"></td></tr>
+<tr><td><h1>Spaces are Available</h1><p>Reservation slots are currently available</p></td></tr>
+<tr><td><h3>Details</h3><hr>
+<p>Wed, Dec 2nd<br><u>7:30 PM</u><br>Court #8 - Pickleball</p>
+<p><a href="${RESERVE.replace(/&/g, '&amp;')}" target="_blank">Reserve Now</a></p>
+<p><b>NOTE:</b> This email doesn&rsquo;t guarantee your Reservation. Please complete click RESERVE NOW to confirm your booking.</p>
+<p><a href="${REMOVE}">Remove from Waitlist</a></p></td></tr>
+<tr><td style="background:#4a72b8"><h2>Northville Pickleball Club</h2><p>&copy; 2026 All Rights Reserved</p><a href="${PREFS}">Notification Preferences</a></td></tr></table></body></html>`;
+
+const TEXT = `Spaces are Available
+Reservation slots are currently available
+
+Details
+Wed, Dec 2nd
+7:30 PM
+Court #8 - Pickleball
+
+Reserve Now: ${RESERVE}
+
+NOTE: This email doesn't guarantee your Reservation. Please complete click RESERVE NOW to confirm your booking.
+
+Remove from Waitlist: ${REMOVE}
+
+Notification Preferences: ${PREFS}`;
+
+const SUBJECT = 'Waitlist Notification - Reservation Slot Available!';
+
+/** What Gmail's forward looks like to the Worker: the envelope sender is his Gmail with a +caf_ tag, and Gmail's X-Forwarded-For header. */
+const mail = (over: Partial<MailFacts> = {}): MailFacts => ({
+  envelopeFrom: 'juncaj93+caf_=waitlist=juncaj.net@gmail.com',
+  fromAddress: 'noreply@courtreserve.com',
+  forwardedHeaders: ['juncaj93@gmail.com waitlist@juncaj.net'],
+  subject: SUBJECT,
+  html: HTML,
+  text: TEXT,
+  dateMs: NOV_18,
+  ...over,
+});
+
+const GMAIL_BODY = `juncaj93@gmail.com has requested to automatically forward mail to your email address waitlist@juncaj.net.
+Confirmation code: 123456
+To allow juncaj93@gmail.com to automatically forward mail to your address, please click the link below to confirm the request:
+https://mail-settings.google.com/mail/vf-%5BANGjdJA%5D-abcdef
+If you do not approve this request, click the link below to reject it:
+https://mail-settings.google.com/mail/uf-%5BANGjdJB%5D-ghijkl`;
+const confirmation = (over: Partial<MailFacts> = {}): MailFacts => ({
+  envelopeFrom: 'forwarding-noreply@google.com',
+  fromAddress: 'forwarding-noreply@google.com',
+  forwardedHeaders: [],
+  subject: 'Gmail Forwarding Confirmation - Receive Mail from juncaj93@gmail.com',
+  html: '',
+  text: GMAIL_BODY,
+  dateMs: NOV_18,
+  ...over,
+});
+
+describe('reading the waitlist email', () => {
+  it('HTML: date, time, court and the Reserve Now link (the sample)', () => {
+    const r = classifyMail(mail());
+    expect(r).toEqual({
+      kind: 'slot',
+      slot: { weekday: 'Wed', month: 12, day: 2, hour: 19, minute: 30, court: 'Court #8', link: RESERVE, emailDateMs: NOV_18 },
+    });
+  });
+  it('the Remove from Waitlist and Notification Preferences links are never in the result, even listed first', () => {
+    const swapped = HTML.replace(/<p><a href="[^"]*" target="_blank">Reserve Now<\/a><\/p>/, '').replace('<h3>Details</h3>', `<h3>Details</h3><a href="${REMOVE}">Remove from Waitlist</a>`) + `<a href="${RESERVE.replace(/&/g, '&amp;')}">Reserve Now</a>`;
+    for (const m of [mail(), mail({ html: swapped })]) {
+      const json = JSON.stringify(classifyMail(m));
+      expect(json).not.toContain('abc123token');
+      expect(json).not.toContain('Preferences');
+    }
+    expect(JSON.stringify(classifyMail(mail({ html: swapped })))).toContain('13765');
+  });
+  it('plain-text fallback (no HTML part) gives the same slot', () => {
+    expect(classifyMail(mail({ html: '' }))).toEqual(classifyMail(mail()));
+    const noRemove = JSON.stringify(classifyMail(mail({ html: '' })));
+    expect(noRemove).not.toContain('abc123token');
+  });
+  it('plain text with the address on the next line, or in angle brackets', () => {
+    const next = TEXT.replace(`Reserve Now: ${RESERVE}`, `Reserve Now\n${RESERVE}`);
+    const angle = TEXT.replace(`Reserve Now: ${RESERVE}`, `Reserve Now <${RESERVE}>`);
+    for (const text of [next, angle]) expect(classifyMail(mail({ html: '', text }))).toMatchObject({ kind: 'slot', slot: { link: RESERVE } });
+  });
+  it('quoted-printable text that was already decoded by the parser reads the same (soft breaks gone, =3D back to =)', () => {
+    const qp = HTML.replace(/https:\/\/app\.courtreserve\.com\/Online\/Reservations/, 'https://app.courtreserve.com/Online/Reservations');
+    expect(classifyMail(mail({ html: qp }))).toMatchObject({ kind: 'slot', slot: { court: 'Court #8' } });
+  });
+  it('a different court, a morning time and a 12:00 PM', () => {
+    const swap = (from: string, to: string) => mail({ html: HTML.replace(from, to), text: '' });
+    expect(classifyMail(swap('Court #8 - Pickleball', 'Court #12 - Pickleball'))).toMatchObject({ slot: { court: 'Court #12' } });
+    expect(classifyMail(swap('7:30 PM', '9:00 AM'))).toMatchObject({ slot: { hour: 9, minute: 0 } });
+    expect(classifyMail(swap('7:30 PM', '12:00 PM'))).toMatchObject({ slot: { hour: 12 } });
+    expect(classifyMail(swap('7:30 PM', '12:15 AM'))).toMatchObject({ slot: { hour: 0, minute: 15 } });
+    expect(classifyMail(mail({ html: HTML.replace('Wed, Dec 2nd', 'Thu, Dec 3rd'), text: '' }))).toMatchObject({ slot: { weekday: 'Thu', day: 3 } });
+  });
+  it('wrong sender is dropped: no Gmail forward marks at all, another Gmail account, a look-alike', () => {
+    expect(classifyMail(mail({ envelopeFrom: 'someone@evil.example', forwardedHeaders: [] }))).toBeNull();
+    expect(classifyMail(mail({ envelopeFrom: 'other93@gmail.com', forwardedHeaders: ['other93@gmail.com waitlist@juncaj.net'] }))).toBeNull();
+    expect(classifyMail(mail({ envelopeFrom: 'juncaj93@gmail.com.evil.example', forwardedHeaders: [] }))).toBeNull();
+    expect(classifyMail(mail({ envelopeFrom: 'xjuncaj93@gmail.com', forwardedHeaders: [] }))).toBeNull();
+  });
+  it('his Gmail is accepted by the envelope sender alone or by the X-Forwarded-For header alone', () => {
+    expect(classifyMail(mail({ forwardedHeaders: [] }))).toMatchObject({ kind: 'slot' });
+    expect(classifyMail(mail({ envelopeFrom: 'bounces@somewhere.example' }))).toMatchObject({ kind: 'slot' });
+  });
+  it('wrong subject is dropped; a right subject on a body that is not the waitlist email is dropped', () => {
+    expect(classifyMail(mail({ subject: 'Your receipt' }))).toBeNull();
+    expect(classifyMail(mail({ subject: 'Fwd: lunch' }))).toBeNull();
+    expect(classifyMail(mail({ html: '<p>Hello there</p>', text: 'Hello there, nothing to see' }))).toBeNull();
+  });
+  it('a waitlist email whose fields cannot be read is "unreadable"', () => {
+    expect(classifyMail(mail({ html: HTML.replace('7:30 PM', 'evening'), text: '' }))).toEqual({ kind: 'unreadable' });
+    expect(classifyMail(mail({ html: HTML.replace('Court #8 - Pickleball', 'TBD'), text: '' }))).toEqual({ kind: 'unreadable' });
+    expect(classifyMail(mail({ html: HTML.replace('Wed, Dec 2nd', 'soon'), text: '' }))).toEqual({ kind: 'unreadable' });
+    expect(classifyMail(mail({ html: HTML.replace('Reserve Now</a>', 'Click here</a>').replace('RESERVE NOW', 'the button'), text: '' }))).toEqual({ kind: 'unreadable' });
+  });
+  it('a Reserve Now link that is not on CourtReserve (or not https) is never used', () => {
+    for (const evil of ['https://evil.example/book', 'https://courtreserve.com.evil.example/x', 'http://app.courtreserve.com/x', 'https://notcourtreserve.com/x', 'https://user:pw@app.courtreserve.com/x', 'javascript:alert(1)']) {
+      expect(classifyMail(mail({ html: HTML.replace(RESERVE.replace(/&/g, '&amp;'), evil), text: '' }))).toEqual({ kind: 'unreadable' });
+    }
+  });
+  it('Gmail forwarding confirmation: the code and the confirm link (never the reject link)', () => {
+    const r = classifyMail(confirmation());
+    expect(r).toEqual({ kind: 'gmail_code', code: '123456', link: 'https://mail-settings.google.com/mail/vf-%5BANGjdJA%5D-abcdef' });
+    expect(JSON.stringify(r)).not.toContain('uf-');
+    // The same message as HTML.
+    const html = `<p>juncaj93@gmail.com has requested to automatically forward mail to your email address waitlist@juncaj.net.</p><p>Confirmation code: 123456</p><p><a href="https://mail-settings.google.com/mail/vf-%5BANGjdJA%5D-abcdef">confirm</a></p><p><a href="https://mail-settings.google.com/mail/uf-%5BANGjdJB%5D-ghijkl">reject</a></p>`;
+    expect(classifyMail(confirmation({ html, text: '' }))).toMatchObject({ kind: 'gmail_code', code: '123456' });
+  });
+  it('only that one message type from Google\'s forwarding sender, for his own account', () => {
+    expect(classifyMail(confirmation({ envelopeFrom: 'x@evil.example', fromAddress: 'x@evil.example' }))).toBeNull();
+    expect(classifyMail(confirmation({ subject: 'Security alert' }))).toBeNull();
+    expect(classifyMail(confirmation({ subject: 'Gmail Forwarding Confirmation - Receive Mail from someoneelse@gmail.com', text: GMAIL_BODY.replace(/juncaj93@gmail.com/g, 'someoneelse@gmail.com') }))).toBeNull();
+    expect(classifyMail(confirmation({ text: 'Confirmation code: none' }))).toBeNull();
+    // A confirm link that is not Google's is left out, the code still goes.
+    expect(classifyMail(confirmation({ text: GMAIL_BODY.replace('mail-settings.google.com', 'evil.example') }))).toEqual({ kind: 'gmail_code', code: '123456', link: null });
+  });
+  it('the year comes from the weekday: Wed Dec 2 is 2026; a date right after New Year can be last year', () => {
+    const y = (slot: { weekday: string; month: number; day: number }, at: number) => slotYear(slot, at, 'America/Detroit', (ms, z) => localParts(ms, z).year);
+    expect(y({ weekday: 'Wed', month: 12, day: 2 }, NOV_18)).toBe(2026);
+    expect(y({ weekday: 'Wed', month: 12, day: 30 }, Date.parse('2026-12-28T15:00:00Z'))).toBe(2026);
+    expect(y({ weekday: 'Sat', month: 1, day: 2 }, Date.parse('2026-12-28T15:00:00Z'))).toBe(2027);
+    expect(y({ weekday: 'Thu', month: 12, day: 31 }, Date.parse('2027-01-01T15:00:00Z'))).toBe(2026);
+    expect(y({ weekday: 'Mon', month: 12, day: 2 }, NOV_18)).toBeNull();
+  });
+  it('the words', () => {
+    expect(slotMessage({ weekday: 'Wed', month: 12, day: 2, hour: 19, minute: 30, court: 'Court #8', link: 'https://x.test/b' })).toBe('Court opened: Wed Dec 2, 7:30 PM, Court #8. Book now: https://x.test/b');
+    expect(slotMessage({ weekday: 'Thu', month: 1, day: 7, hour: 0, minute: 5, court: 'Court #1', link: 'L' })).toBe('Court opened: Thu Jan 7, 12:05 AM, Court #1. Book now: L');
+    expect(codeMessage('123456', null)).toBe('Gmail forwarding code: 123456');
+  });
+});
+
+// ---------- the site's side ----------
+
+async function world(opts: { telegram?: (n: number) => Response; connected?: boolean } = {}) {
+  const app = new TestApp();
+  app.now = NOV_18;
+  const messages: { text: string; entities?: { type: string; offset: number; length: number; url: string }[]; reply_markup?: unknown }[] = [];
+  let calls = 0;
+  app.env = {
+    ...app.env,
+    SITE_URL: SITE,
+    CRON_SECRET: SECRET,
+    ...(opts.connected === false ? {} : { TELEGRAM_BOT_TOKEN: '123456:FAKE-test-token-never-real', TELEGRAM_CHAT_ID: '9988776655' }),
+    TELEGRAM_FETCH: (async (_url: string, init: RequestInit) => {
+      calls++;
+      const res = opts.telegram?.(calls);
+      if (res) return res;
+      messages.push(JSON.parse(String(init.body)));
+      return new Response('{"ok":true}', { status: 200 });
+    }) as typeof fetch,
+  };
+  const g = await setupGroup(app);
+  const post = async (body: unknown, secret: string | null = SECRET) => {
+    const r = await g.organizer.call('POST', '/api/cron/waitlist-email', body, secret === null ? {} : { 'X-Cron-Secret': secret });
+    await app.settle();
+    return r;
+  };
+  const slot = (over: Record<string, unknown> = {}) => ({ kind: 'slot', weekday: 'Wed', month: 12, day: 2, hour: 19, minute: 30, court: 'Court #8', link: RESERVE, emailDateMs: NOV_18, ...over });
+  return { app, g, messages, post, slot };
+}
+
+describe('the site endpoint /api/cron/waitlist-email', () => {
+  it('wrong or missing secret: 401 and nothing else, no Telegram, nothing stored', async () => {
+    const w = await world();
+    const rows = async () => (await w.app.db.prepare("SELECT COUNT(*) AS n FROM task_log WHERE task LIKE 'waitlist%'").first<{ n: number }>())!.n;
+    for (const secret of [null, '', 'wrong', SECRET.slice(0, -1), SECRET + 'x']) {
+      const r = await w.post(w.slot(), secret);
+      expect(r.status).toBe(401);
+      expect(JSON.stringify(r.data)).not.toContain('courtreserve');
+    }
+    expect(w.messages).toHaveLength(0);
+    expect(await rows()).toBe(0);
+  });
+  it('a slot sends one Telegram in the words asked for, "Book now" as the tappable link', async () => {
+    const w = await world();
+    const r = await w.post(w.slot());
+    expect(r.status).toBe(200);
+    expect(r.data).toEqual({ ok: true, sent: true });
+    expect(w.messages).toHaveLength(1);
+    const m = w.messages[0];
+    expect(m.text).toBe('Court opened: Wed Dec 2, 7:30 PM, Court #8. Book now');
+    expect(m.entities).toEqual([{ type: 'text_link', offset: m.text.indexOf('Book now'), length: 'Book now'.length, url: RESERVE }]);
+    expect(sentText(m)).toBe(`Court opened: Wed Dec 2, 7:30 PM, Court #8. Book now: ${RESERVE}`);
+    // Nothing from the email's other links.
+    expect(JSON.stringify(m)).not.toContain('abc123token');
+    expect(JSON.stringify(m)).not.toContain('Preferences');
+  });
+  it('only a hash, the plain date, time and court are kept: never the link', async () => {
+    const w = await world();
+    await w.post(w.slot());
+    const rows = (await w.app.db.prepare("SELECT * FROM task_log WHERE task LIKE 'waitlist%'").all<Record<string, unknown>>()).results;
+    expect(rows).toHaveLength(1);
+    expect(rows[0].session_id).toBeNull();
+    expect(rows[0].kind).toBe('mark');
+    expect(String(rows[0].task)).toMatch(/^waitlist_slot:[0-9a-f]{24}$/);
+    expect(rows[0].detail).toBe('2026-12-02 19:30 court #8');
+    expect(JSON.stringify(rows)).not.toContain('courtreserve');
+    const all = JSON.stringify((await w.app.db.prepare('SELECT * FROM task_log').all()).results);
+    expect(all).not.toContain('13765');
+  });
+  it('the same slot twice within 6 hours sends once; 6 hours later (still ahead) it goes again; another court is its own slot', async () => {
+    const w = await world();
+    await w.post(w.slot());
+    const second = await w.post(w.slot());
+    expect(second.data).toEqual({ ok: true, sent: false, skipped: 'duplicate' });
+    w.app.advance(5 * 3600_000 + 59 * 60_000);
+    expect((await w.post(w.slot())).data).toMatchObject({ sent: false, skipped: 'duplicate' });
+    expect((await w.post(w.slot({ court: 'Court #9' }))).data).toMatchObject({ sent: true });
+    expect((await w.post(w.slot({ hour: 20 }))).data).toMatchObject({ sent: true });
+    w.app.advance(2 * 60_000);
+    expect((await w.post(w.slot())).data).toMatchObject({ sent: true });
+    expect(w.messages).toHaveLength(4);
+  });
+  it('two at the same moment still send once', async () => {
+    const w = await world();
+    const both = await Promise.all([w.post(w.slot()), w.post(w.slot())]);
+    expect(both.filter((r) => r.data.sent === true)).toHaveLength(1);
+    expect(w.messages).toHaveLength(1);
+  });
+  it('a slot that has already started sends nothing, and keeps nothing', async () => {
+    const w = await world();
+    w.app.now = DEC_2_NOON + 8 * 3600_000; // 8 PM Eastern, after the 7:30 slot
+    const r = await w.post(w.slot({ emailDateMs: DEC_2_NOON }));
+    expect(r.data).toEqual({ ok: true, sent: false, skipped: 'past' });
+    expect(w.messages).toHaveLength(0);
+    expect((await w.app.db.prepare("SELECT COUNT(*) AS n FROM task_log WHERE task LIKE 'waitlist%'").first<{ n: number }>())!.n).toBe(0);
+    // A slot an hour from now is fine.
+    w.app.now = DEC_2_NOON + 6.5 * 3600_000; // 6:30 PM Eastern
+    expect((await w.post(w.slot({ emailDateMs: DEC_2_NOON }))).data).toMatchObject({ sent: true });
+  });
+  it('a date no year fits (Monday Dec 2) sends nothing', async () => {
+    const w = await world();
+    expect((await w.post(w.slot({ weekday: 'Mon' }))).data).toEqual({ ok: true, sent: false, skipped: 'bad_date' });
+    expect(w.messages).toHaveLength(0);
+  });
+  it('unreadable: one short Telegram, no link; a second within the hour is not sent', async () => {
+    const w = await world();
+    expect((await w.post({ kind: 'unreadable' })).data).toEqual({ ok: true, sent: true });
+    expect(w.messages).toHaveLength(1);
+    expect(w.messages[0].text).toBe(UNREADABLE_MESSAGE);
+    expect(w.messages[0].entities).toBeUndefined();
+    expect((await w.post({ kind: 'unreadable' })).data).toMatchObject({ sent: false, skipped: 'duplicate' });
+    w.app.advance(61 * 60_000);
+    expect((await w.post({ kind: 'unreadable' })).data).toMatchObject({ sent: true });
+  });
+  it('the Gmail forwarding code: "Gmail forwarding code: 123456" with the confirm link tappable', async () => {
+    const w = await world();
+    const link = 'https://mail-settings.google.com/mail/vf-%5BANGjdJA%5D-abcdef';
+    expect((await w.post({ kind: 'gmail_code', code: '123456', link })).data).toEqual({ ok: true, sent: true });
+    const m = w.messages[0];
+    expect(m.text).toBe('Gmail forwarding code: 123456. Confirm it');
+    expect(m.entities).toEqual([{ type: 'text_link', offset: m.text.indexOf('Confirm it'), length: 'Confirm it'.length, url: link }]);
+    // Nothing about the code is kept anywhere.
+    const all = JSON.stringify((await w.app.db.prepare('SELECT * FROM task_log').all()).results) + JSON.stringify((await w.app.db.prepare('SELECT * FROM rate_events').all()).results);
+    expect(all).not.toContain('123456');
+    expect(all).not.toContain('mail-settings');
+    // Without a link it is the code alone; a link that is not Google's is refused by the site.
+    expect((await w.post({ kind: 'gmail_code', code: '654321', link: null })).data).toMatchObject({ sent: true });
+    expect(w.messages[1].text).toBe('Gmail forwarding code: 654321');
+    expect((await w.post({ kind: 'gmail_code', code: '111111', link: 'https://evil.example/mail/vf-x' })).data).toMatchObject({ sent: true });
+    expect(w.messages[2].entities).toBeUndefined();
+    expect(JSON.stringify(w.messages[2])).not.toContain('evil.example');
+  });
+  it('the main "Telegram alerts to me" switch off: nothing is sent, for every kind, and nothing is kept', async () => {
+    const w = await world();
+    expect((await w.g.organizer.call('PUT', '/api/admin/alerts', { enabled: false })).status).toBe(200);
+    for (const body of [w.slot(), { kind: 'unreadable' }, { kind: 'gmail_code', code: '123456', link: null }]) {
+      expect((await w.post(body)).data).toEqual({ ok: true, sent: false, skipped: 'alerts_off' });
+    }
+    expect(w.messages).toHaveLength(0);
+    expect((await w.app.db.prepare("SELECT COUNT(*) AS n FROM task_log WHERE task LIKE 'waitlist%'").first<{ n: number }>())!.n).toBe(0);
+    // Back on: the same slot goes (it was never marked as sent).
+    await w.g.organizer.call('PUT', '/api/admin/alerts', { enabled: true });
+    expect((await w.post(w.slot())).data).toMatchObject({ sent: true });
+  });
+  it('not connected, the demo and Pretend send nothing', async () => {
+    const off = await world({ connected: false });
+    expect((await off.post(off.slot())).data).toEqual({ ok: true, sent: false, skipped: 'not_connected' });
+    const demo = await world();
+    demo.app.env.SANDBOX = true;
+    expect((await demo.post(demo.slot())).data).toEqual({ ok: true, sent: false, skipped: 'demo' });
+    expect(demo.messages).toHaveLength(0);
+    // Pretend (a look-only copy of the database): the wrapper is what isPretend() sees.
+    const { readOnly } = await import('../server/pretend');
+    const pre = await world();
+    pre.app.env = { ...pre.app.env, DB: readOnly(pre.app.env.DB) };
+    expect((await pre.g.organizer.call('POST', '/api/cron/waitlist-email', pre.slot(), { 'X-Cron-Secret': SECRET })).data).toEqual({ ok: true, sent: false, skipped: 'demo' });
+    expect(pre.messages).toHaveLength(0);
+  });
+  it('the 20 an hour limit holds: the 21st slot is not sent and does not stay marked', async () => {
+    const w = await world();
+    const sentFlags: boolean[] = [];
+    for (let court = 1; court <= 21; court++) sentFlags.push((await w.post(w.slot({ court: `Court #${court}` }))).data.sent);
+    expect(sentFlags.filter(Boolean)).toHaveLength(20);
+    expect(sentFlags[20]).toBe(false);
+    // An hour later it is sent (its claim was given back).
+    w.app.advance(61 * 60_000);
+    expect((await w.post(w.slot({ court: 'Court #21' }))).data).toMatchObject({ sent: true });
+  });
+  it('a failed Telegram gives the claim back so the next forward tries again', async () => {
+    const w = await world({ telegram: (n) => (n === 1 ? new Response('{"ok":false}', { status: 500 }) : (undefined as unknown as Response)) });
+    expect((await w.post(w.slot())).data).toEqual({ ok: true, sent: false, skipped: 'send_failed' });
+    expect((await w.post(w.slot())).data).toEqual({ ok: true, sent: true });
+    expect(w.messages).toHaveLength(1);
+  });
+  it('a body that is off shape is refused with the right secret (400), nothing sent', async () => {
+    const w = await world();
+    for (const bad of [{}, { kind: 'other' }, w.slot({ link: 'https://evil.example/x' }), w.slot({ court: '<b>x</b>' }), w.slot({ hour: 25 }), w.slot({ weekday: 'Funday' }), w.slot({ month: '12' }), { kind: 'gmail_code', code: 'abc' }]) {
+      expect((await w.post(bad)).status).toBe(400);
+    }
+    expect(w.messages).toHaveLength(0);
+  });
+  it('the other site routes still answer as before (the tick with the secret is fine, without it is Not found)', async () => {
+    const w = await world();
+    expect((await w.g.organizer.call('POST', '/api/cron/tick', {}, { 'X-Cron-Secret': SECRET })).status).toBe(200);
+    expect((await w.g.organizer.call('POST', '/api/cron/tick', {})).status).toBe(404);
+    expect(PIN).toBeTruthy();
+  });
+});
+
+// ---------- the Worker's side ----------
+
+function rawOf(text: string) {
+  const bytes = new TextEncoder().encode(text);
+  return { raw: new ReadableStream<Uint8Array>({ start: (c) => (c.enqueue(bytes), c.close()) }), rawSize: bytes.byteLength };
+}
+
+const parserFor = (mime: Partial<ParsedMime>): MimeParser => async () => ({ headers: [], ...mime });
+const SAMPLE_MIME: Partial<ParsedMime> = { subject: SUBJECT, date: 'Wed, 18 Nov 2026 12:29:00 -0500', from: { address: 'noreply@courtreserve.com' }, html: HTML, text: TEXT, headers: [{ key: 'X-Forwarded-For', value: 'juncaj93@gmail.com waitlist@juncaj.net' }] };
+const FROM_GMAIL = 'juncaj93+caf_=waitlist=juncaj.net@gmail.com';
+
+function fakeSite(statuses: number[] = [200]) {
+  const calls: { url: string; headers: Headers; body: string }[] = [];
+  const doFetch = (async (url: string, init: RequestInit) => {
+    calls.push({ url: String(url), headers: new Headers(init.headers), body: String(init.body) });
+    return new Response('{"ok":true}', { status: statuses[Math.min(calls.length - 1, statuses.length - 1)] });
+  }) as typeof fetch;
+  return { calls, doFetch };
+}
+
+describe('the clock Worker email handler', () => {
+  const env = { SITE_URL: SITE + '/', CRON_SECRET: SECRET };
+  it('posts ONLY the parsed facts to the site with the clock secret, like the tick', async () => {
+    const site = fakeSite();
+    const m = rawOf('x');
+    expect(await handleEmail({ from: FROM_GMAIL, ...m }, env, parserFor(SAMPLE_MIME), site.doFetch)).toBe('sent');
+    expect(site.calls).toHaveLength(1);
+    expect(site.calls[0].url).toBe(`${SITE}/api/cron/waitlist-email`);
+    expect(site.calls[0].headers.get('X-Cron-Secret')).toBe(SECRET);
+    expect(JSON.parse(site.calls[0].body)).toEqual({ kind: 'slot', weekday: 'Wed', month: 12, day: 2, hour: 19, minute: 30, court: 'Court #8', link: RESERVE, emailDateMs: NOV_18 });
+    // No email words, headers, addresses or the other links went along.
+    for (const s of ['abc123token', 'Preferences', 'Spaces are', 'Reservation slots', 'juncaj93', 'gmail', 'NOTE']) expect(site.calls[0].body).not.toContain(s);
+  });
+  it('drops everything else without calling the site: wrong sender, wrong subject, too big, a parser that fails', async () => {
+    const site = fakeSite();
+    const run = (from: string, mime: Partial<ParsedMime>, size?: number, parse?: MimeParser) => {
+      const m = rawOf('x');
+      return handleEmail({ from, raw: m.raw, rawSize: size ?? m.rawSize }, env, parse ?? parserFor(mime), site.doFetch);
+    };
+    expect(await run('spam@evil.example', { ...SAMPLE_MIME, headers: [] })).toBe('dropped');
+    expect(await run(FROM_GMAIL, { ...SAMPLE_MIME, subject: 'Lunch?' })).toBe('dropped');
+    expect(await run(FROM_GMAIL, SAMPLE_MIME, MAX_RAW_BYTES + 1)).toBe('dropped');
+    expect(await run(FROM_GMAIL, SAMPLE_MIME, undefined, async () => { throw new Error('bad mime'); })).toBe('dropped');
+    expect(await handleEmail({ from: FROM_GMAIL, ...rawOf('x') }, { SITE_URL: '', CRON_SECRET: SECRET }, parserFor(SAMPLE_MIME), site.doFetch)).toBe('dropped');
+    expect(site.calls).toHaveLength(0);
+  });
+  it('an unreadable waitlist email is told as "unreadable" with nothing from it; the Gmail confirmation goes with its code', async () => {
+    const site = fakeSite();
+    await handleEmail({ from: FROM_GMAIL, ...rawOf('x') }, env, parserFor({ ...SAMPLE_MIME, html: HTML.replace('7:30 PM', 'later'), text: '' }), site.doFetch);
+    expect(site.calls[0].body).toBe('{"kind":"unreadable"}');
+    await handleEmail({ from: 'forwarding-noreply@google.com', ...rawOf('x') }, env, parserFor({ subject: confirmation().subject, from: { address: 'forwarding-noreply@google.com' }, text: GMAIL_BODY, headers: [] }), site.doFetch);
+    expect(JSON.parse(site.calls[1].body)).toEqual({ kind: 'gmail_code', code: '123456', link: 'https://mail-settings.google.com/mail/vf-%5BANGjdJA%5D-abcdef' });
+    expect(site.calls[1].body).not.toContain('uf-');
+  });
+  it('one retry when the site does not answer or errors; none for a 401', async () => {
+    const parsed = classifyMail(mail())!;
+    const flaky = fakeSite([502, 200]);
+    expect(await tellSite(env, parsed, flaky.doFetch)).toBe(200);
+    expect(flaky.calls).toHaveLength(2);
+    const down = fakeSite([500, 500]);
+    expect(await tellSite(env, parsed, down.doFetch)).toBe(500);
+    expect(down.calls).toHaveLength(2);
+    const nope = fakeSite([401]);
+    expect(await tellSite(env, parsed, nope.doFetch)).toBe(401);
+    expect(nope.calls).toHaveLength(1);
+    const thrown = (async () => { throw new Error('network'); }) as unknown as typeof fetch;
+    expect(await tellSite(env, parsed, thrown)).toBe(0);
+  });
+  it('factsOf reads the forward header, the envelope and the email date', () => {
+    const f = factsOf(FROM_GMAIL, { ...SAMPLE_MIME, headers: [{ key: 'x-forwarded-for', value: 'a b' }, { key: 'Subject', value: 'no' }] } as ParsedMime);
+    expect(f.forwardedHeaders).toEqual(['a b']);
+    expect(f.dateMs).toBe(NOV_18);
+    expect(factsOf('', { headers: [] }).dateMs).toBeNull();
+    expect(bodyOf({ kind: 'unreadable' })).toEqual({ kind: 'unreadable' });
+  });
+  it('the Worker still has its tick: the same single 5-minute cron, the scheduled() handler, and now an email() handler', () => {
+    const toml = readFileSync('worker/wrangler.toml', 'utf8');
+    expect(toml).toContain('crons = ["*/5 * * * *"]');
+    expect(typeof worker.scheduled).toBe('function');
+    expect(typeof worker.email).toBe('function');
+    expect(typeof worker.fetch).toBe('function');
+  });
+});

@@ -25,6 +25,7 @@ import { PRETEND_HEADER, parsePretend, readOnly } from './pretend';
 import * as alerts from './alerts';
 import * as tasks from './tasks';
 import * as errorAlerts from './errorAlerts';
+import { cronWaitlistEmail } from './waitlistEmail';
 import { goText } from './go';
 import { gameDayTextPage } from './gameDayText';
 import { afterTap as secondChanceAfterTap, tapWatch as secondChanceWatch } from './secondChance';
@@ -303,6 +304,8 @@ route('POST', '/api/gdt', gameDayTextPage);
 route('POST', '/api/cron/tick', (ctx) => tasks.cronTick(ctx));
 // Zip 21: the clock Worker's own reports for the error alerts (the backup, or no answer from the site). Same secret.
 route('POST', '/api/cron/report', (ctx, body) => errorAlerts.cronReport(ctx, body, tasks.cronSecretOk(ctx)));
+// Zip 122: a CourtReserve waitlist email, read by the clock Worker's email handler, becomes one Telegram. Same secret; wrong or missing: 401.
+route('POST', '/api/cron/waitlist-email', cronWaitlistEmail);
 
 export async function handleApi(req: Request, env: Env, nowMs = Date.now(), waitUntil?: (work: Promise<unknown>) => void): Promise<Response> {
   let ctx = makeCtx(req, env, nowMs, waitUntil);

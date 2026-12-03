@@ -59,6 +59,8 @@ describe('CourtReserve', () => {
     expect(COURTRESERVE_CANCEL_URL).toBe('https://mobileapp.courtreserve.com/Online/Bookings/List/13765?type=1');
     expect(COURT_PUBLIC_BOOKING_URL).toBe('https://app.courtreserve.com/Online/publicbookings/13765?tab=reserve&step=initial');
     for (const p of files(ROOT)) {
+      // Zip 122: the waitlist email's test holds fake CourtReserve addresses (a made-up Reserve Now link and look-alikes that must be refused), never used by the app.
+      if (p.endsWith('tests/zip122-waitlist-email.test.ts')) continue;
       const text = readFileSync(p, 'utf8');
       const links = text.match(/https?:\/\/[a-z.]*courtreserve\.com[^\s'"`)<]*/g) ?? [];
       // The third: the public booking page in the players' "Court canceled" text (Alex, Nov 2; shared/settings.ts).

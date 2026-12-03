@@ -11,6 +11,7 @@
 import type { D1Database } from '../server/db';
 import { checkThisTick, finishCopy, type Finish, maybeWeeklyBackup, planCopy, type PlanResult, type Runners, runStep, type BackupResult, type StepBody, type StepRunner } from './backup';
 import { viewOnlyDb } from '../server/viewOnly';
+import { handleEmail, type IncomingEmail } from './waitlistMail';
 
 /** The Worker's binding to itself (worker/wrangler.toml [[services]] SELF). */
 interface SelfBinding {
@@ -175,6 +176,14 @@ export async function selfCall(req: Request, env: Env): Promise<Response> {
 
 export default {
   fetch: selfCall,
+  /**
+   * Zip 122: mail sent to the one private Email Routing address (a CourtReserve waitlist email forwarded from Alex's Gmail, or Google's
+   * forwarding confirmation) is read and turned into one Telegram by the site. Anything else is dropped without a word
+   * (worker/waitlistMail.ts). Runs separately from the 5-minute tick and never touches it.
+   */
+  async email(message: IncomingEmail, env: Env) {
+    await handleEmail(message, env).catch(() => 'dropped');
+  },
   scheduled(_event: unknown, env: Env, ctx: ScheduledCtx) {
     // The knock first and on its own; the weekly copy only starts once the knock has its answer, so it can never cut the knock short.
     ctx.waitUntil(
