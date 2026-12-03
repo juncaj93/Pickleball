@@ -365,11 +365,23 @@ describe('zip 119: Might be late (before the night)', () => {
       const key = (g: any) => [g.a.ids.slice().sort().join('+'), g.b.ids.slice().sort().join('+')].sort().join('|');
       const planned = r.games.map(key).sort();
       const sitsOf = (rr: any) => new Map(rr.sits.map((s: any) => [s.round, s.names]));
-      // A player who does not sit Round 1 now.
+      // A player who does not sit Round 1 now. Some players' first sit cannot move without breaking a rule of the night's order (about 1 in
+      // 4 at 10 players, the night is random): their chip says "no sit to give" and nothing moves; untag and try the next one.
       const first = sitsOf(r).get(1) as string[];
-      const p = r.players.find((x: any) => !first.includes(x.name));
-      expect((await tap(ctx, { action: 'maybe', unit: p.id })).status).toBe(200);
-      r = (await adminTour(ctx)).rounds;
+      const sitsBefore = JSON.stringify(r.sits);
+      let p: any = null;
+      for (const x of r.players.filter((y: any) => !first.includes(y.name))) {
+        expect((await tap(ctx, { action: 'maybe', unit: x.id })).status).toBe(200);
+        r = (await adminTour(ctx)).rounds;
+        if (r.maybe.tagged[0].words === 'sits first') {
+          p = x;
+          break;
+        }
+        expect(r.maybe.tagged).toEqual([{ unit: x.id, words: 'no sit to give' }]);
+        expect(JSON.stringify(r.sits)).toBe(sitsBefore);
+        expect((await tap(ctx, { action: 'maybe', unit: x.id })).status).toBe(200);
+      }
+      expect(p).not.toBeNull();
       expect(r.maybe.tagged).toEqual([{ unit: p.id, words: 'sits first' }]);
       expect((sitsOf(r).get(1) as string[]).includes(p.name)).toBe(true);
       expect(r.games.map(key).sort()).toEqual(planned);

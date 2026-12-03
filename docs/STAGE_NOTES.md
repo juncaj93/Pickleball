@@ -9969,7 +9969,8 @@ integrity 22 + 8 + 14 columns, no problems; Home and Create load with no errors 
 - MIGHT BE LATE (before the night only, nothing played): 5 teams on 2 courts: the round robin's rounds are put in an order where each tagged
   team sits first (then Round 2 for a second tag); who plays whom, courts within a round and every count unchanged. 4 teams on 2 courts: every
   team plays every round, so there is no break to give and NO chip. Americano with sit-outs: the tagged player's first sit moves to Round 1 only
-  if every rule of the night's order still holds (shared/americanoSchedule.ts endsFair).
+  if every rule of the night's order still holds (shared/americanoSchedule.ts endsFair). Measured on 200 random nights each: 10 players 75%
+  of players can be given it, 9 players 63%, 11 players 100%; the others' chip says "no sit to give" and nothing moves.
 - Organizer (pictures 1 to 3, 7): the quiet row "Pause | Running late | Player left" (it wraps to two lines only on a narrow phone with large
   text, never inside a word); "Who is running late?" with a button per team (or player, three a row) and Never mind; the amber "Running late:
   Parker + Quinn" with They're here and Not coming (Are you sure?); the gray "Waiting" court, "Starts when they arrive"; after 15 minutes
