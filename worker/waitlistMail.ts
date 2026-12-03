@@ -89,11 +89,20 @@ export function bodyOf(parsed: Parsed): Record<string, unknown> {
   return { kind: 'unreadable' };
 }
 
-/** Tell the site. One retry on a network error or a 5xx; never throws (a dropped email is only a log line with no words from it). */
-export async function tellSite(env: MailEnv, parsed: Parsed, doFetch: typeof fetch = fetch): Promise<number> {
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** Waits (ms) before the 2nd and 3rd try. */
+const RETRY_WAITS = [2000, 5000];
+
+/**
+ * Tell the site. Up to 3 tries, a few seconds apart, when the site does not answer, errors, or says it could not send (5xx):
+ * CourtReserve sends one email per opening, so a lost Telegram is not made up by a later one. Never throws; a dropped email is only a
+ * log line with the status and none of its words.
+ */
+export async function tellSite(env: MailEnv, parsed: Parsed, doFetch: typeof fetch = fetch, wait: (ms: number) => Promise<void> = sleep): Promise<number> {
   const url = `${env.SITE_URL.replace(/\/$/, '')}/api/cron/waitlist-email`;
   let status = 0;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt <= RETRY_WAITS.length; attempt++) {
+    if (attempt > 0) await wait(RETRY_WAITS[attempt - 1]);
     try {
       const res = await doFetch(url, {
         method: 'POST',
@@ -112,14 +121,14 @@ export async function tellSite(env: MailEnv, parsed: Parsed, doFetch: typeof fet
 }
 
 /** One incoming message: read it, and if it is one of the two kinds, tell the site. Returns what it did, for the tests. */
-export async function handleEmail(message: IncomingEmail, env: MailEnv, parse: MimeParser = postalMimeParser, doFetch: typeof fetch = fetch): Promise<'sent' | 'dropped'> {
+export async function handleEmail(message: IncomingEmail, env: MailEnv, parse: MimeParser = postalMimeParser, doFetch: typeof fetch = fetch, wait?: (ms: number) => Promise<void>): Promise<'sent' | 'dropped'> {
   try {
     if (!env.SITE_URL || !env.CRON_SECRET || message.rawSize > MAX_RAW_BYTES) return 'dropped';
     const raw = await readAll(message.raw, MAX_RAW_BYTES);
     if (!raw) return 'dropped';
     const parsed = classifyMail(factsOf(message.from, await parse(raw)));
     if (!parsed) return 'dropped';
-    await tellSite(env, parsed, doFetch);
+    await tellSite(env, parsed, doFetch, wait);
     return 'sent';
   } catch {
     // An unreadable message is dropped like any other: no bounce, nothing said.

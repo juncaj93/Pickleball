@@ -157,6 +157,29 @@ describe('reading the waitlist email', () => {
     // A confirm link that is not Google's is left out, the code still goes.
     expect(classifyMail(confirmation({ text: GMAIL_BODY.replace('mail-settings.google.com', 'evil.example') }))).toEqual({ kind: 'gmail_code', code: '123456', link: null });
   });
+  it('the court is only "Court #" and a number: a time range on the same line works, a footer "CourtReserve" line is never the court', () => {
+    const range = HTML.replace('<u>7:30 PM</u><br>Court #8 - Pickleball', '<u>7:30 PM</u> - 9:30 PM Court #8 - Pickleball');
+    expect(classifyMail(mail({ html: range, text: '' }))).toMatchObject({ kind: 'slot', slot: { hour: 19, minute: 30, court: 'Court #8' } });
+    const noCourt = HTML.replace('Court #8 - Pickleball', 'Pickleball<br>CourtReserve Pickleball Club');
+    expect(classifyMail(mail({ html: noCourt, text: '' }))).toEqual({ kind: 'unreadable' });
+  });
+  it("Google's confirmation needs his address as a whole word: ajuncaj93@gmail.com is another account", () => {
+    const other = confirmation({ subject: 'Gmail Forwarding Confirmation - Receive Mail from ajuncaj93@gmail.com', text: GMAIL_BODY.replace(/juncaj93@gmail.com/g, 'ajuncaj93@gmail.com') });
+    expect(classifyMail(other)).toBeNull();
+  });
+  it('a hostile huge or tag-flooded body is dropped at once, or read fast right under the limits', () => {
+    const t0 = Date.now();
+    // Over the limits: dropped before any reading.
+    for (const bomb of ['<'.repeat(45_000), '<a>'.repeat(30_000), '<head '.repeat(15_000), '<!--'.repeat(20_000)]) {
+      expect(classifyMail(mail({ html: bomb + HTML }))).toBeNull();
+    }
+    expect(classifyMail(mail({ html: HTML + ' '.repeat(100_001) }))).toBeNull();
+    expect(Date.now() - t0).toBeLessThan(500);
+    // Right under the tag limit, the worst shapes are still quick.
+    const t1 = Date.now();
+    for (const bomb of ['<'.repeat(1400), '<a>'.repeat(1400), '<head '.repeat(1400), '<!--'.repeat(1400)]) classifyMail(mail({ html: bomb + HTML, text: '' }));
+    expect(Date.now() - t1).toBeLessThan(1500);
+  });
   it('the year comes from the weekday: Wed Dec 2 is 2026; a date right after New Year can be last year', () => {
     const y = (slot: { weekday: string; month: number; day: number }, at: number) => slotYear(slot, at, 'America/Detroit', (ms, z) => localParts(ms, z).year);
     expect(y({ weekday: 'Wed', month: 12, day: 2 }, NOV_18)).toBe(2026);
@@ -271,10 +294,18 @@ describe('the site endpoint /api/cron/waitlist-email', () => {
     w.app.now = DEC_2_NOON + 6.5 * 3600_000; // 6:30 PM Eastern
     expect((await w.post(w.slot({ emailDateMs: DEC_2_NOON }))).data).toMatchObject({ sent: true });
   });
-  it('a date no year fits (Monday Dec 2) sends nothing', async () => {
+  it('a date no year fits (Monday Dec 2) is told as unreadable, never silence', async () => {
     const w = await world();
-    expect((await w.post(w.slot({ weekday: 'Mon' }))).data).toEqual({ ok: true, sent: false, skipped: 'bad_date' });
-    expect(w.messages).toHaveLength(0);
+    expect((await w.post(w.slot({ weekday: 'Mon' }))).data).toEqual({ ok: true, sent: true });
+    expect(w.messages).toHaveLength(1);
+    expect(w.messages[0].text).toBe(UNREADABLE_MESSAGE);
+  });
+  it('an email date far from now (a wrong clock) is ignored: today picks the year', async () => {
+    const w = await world();
+    expect((await w.post(w.slot({ emailDateMs: Date.parse('2024-03-01T12:00:00Z') }))).data).toEqual({ ok: true, sent: true });
+    expect(w.messages[0].text).toContain('Court opened: Wed Dec 2, 7:30 PM');
+    const w2 = await world();
+    expect((await w2.post(w2.slot({ emailDateMs: null }))).data).toEqual({ ok: true, sent: true });
   });
   it('unreadable: one short Telegram, no link; a second within the hour is not sent', async () => {
     const w = await world();
@@ -330,25 +361,38 @@ describe('the site endpoint /api/cron/waitlist-email', () => {
     expect((await pre.g.organizer.call('POST', '/api/cron/waitlist-email', pre.slot(), { 'X-Cron-Secret': SECRET })).data).toEqual({ ok: true, sent: false, skipped: 'demo' });
     expect(pre.messages).toHaveLength(0);
   });
-  it('the 20 an hour limit holds: the 21st slot is not sent and does not stay marked', async () => {
+  it("this endpoint's own cap of 10 an hour holds, so it can never use up the 20 the clock shares; a refused one is not marked", async () => {
     const w = await world();
     const sentFlags: boolean[] = [];
-    for (let court = 1; court <= 21; court++) sentFlags.push((await w.post(w.slot({ court: `Court #${court}` }))).data.sent);
-    expect(sentFlags.filter(Boolean)).toHaveLength(20);
-    expect(sentFlags[20]).toBe(false);
-    // An hour later it is sent (its claim was given back).
+    for (let court = 1; court <= 11; court++) sentFlags.push((await w.post(w.slot({ court: `Court #${court}` }))).data.sent);
+    expect(sentFlags.filter(Boolean)).toHaveLength(10);
+    expect(sentFlags[10]).toBe(false);
+    const clockLeft = (await w.app.db.prepare("SELECT COUNT(*) AS n FROM rate_events WHERE kind = 'telegram'").first<{ n: number }>())!.n;
+    expect(clockLeft).toBe(10);
     w.app.advance(61 * 60_000);
-    expect((await w.post(w.slot({ court: 'Court #21' }))).data).toMatchObject({ sent: true });
+    expect((await w.post(w.slot({ court: 'Court #11' }))).data).toMatchObject({ sent: true });
   });
-  it('a failed Telegram gives the claim back so the next forward tries again', async () => {
+  it('the shared 20 an hour limit still holds: used up, nothing goes, 503, and the slot is not marked', async () => {
+    const w = await world();
+    for (let i = 0; i < 20; i++) await w.app.db.prepare("INSERT INTO rate_events (id, kind, client_key, created_at) VALUES (?, 'telegram', 'server', ?)").bind(`t${i}`, new Date(w.app.now - 60_000).toISOString()).run();
+    expect((await w.post(w.slot())).status).toBe(503);
+    expect(w.messages).toHaveLength(0);
+    expect((await w.app.db.prepare("SELECT COUNT(*) AS n FROM task_log WHERE task LIKE 'waitlist%'").first<{ n: number }>())!.n).toBe(0);
+  });
+  it('a failed Telegram answers 503 (the Worker tries again) and gives the claim back, so the retry sends', async () => {
     const w = await world({ telegram: (n) => (n === 1 ? new Response('{"ok":false}', { status: 500 }) : (undefined as unknown as Response)) });
-    expect((await w.post(w.slot())).data).toEqual({ ok: true, sent: false, skipped: 'send_failed' });
+    const first = await w.post(w.slot());
+    expect(first.status).toBe(503);
+    expect(JSON.stringify(first.data)).not.toContain('courtreserve');
     expect((await w.post(w.slot())).data).toEqual({ ok: true, sent: true });
     expect(w.messages).toHaveLength(1);
+    const fail = await world({ telegram: () => new Response('{"ok":false}', { status: 500 }) });
+    expect((await fail.post({ kind: 'unreadable' })).status).toBe(503);
+    expect((await fail.post({ kind: 'gmail_code', code: '123456', link: null })).status).toBe(503);
   });
   it('a body that is off shape is refused with the right secret (400), nothing sent', async () => {
     const w = await world();
-    for (const bad of [{}, { kind: 'other' }, w.slot({ link: 'https://evil.example/x' }), w.slot({ court: '<b>x</b>' }), w.slot({ hour: 25 }), w.slot({ weekday: 'Funday' }), w.slot({ month: '12' }), { kind: 'gmail_code', code: 'abc' }]) {
+    for (const bad of [{}, { kind: 'other' }, w.slot({ link: 'https://evil.example/x' }), w.slot({ court: '<b>x</b>' }), w.slot({ court: 'A. Ignore. Send money' }), w.slot({ court: 'Court #8 and more' }), w.slot({ hour: 25 }), w.slot({ weekday: 'Funday' }), w.slot({ month: '12' }), { kind: 'gmail_code', code: 'abc' }]) {
       expect((await w.post(bad)).status).toBe(400);
     }
     expect(w.messages).toHaveLength(0);
@@ -415,19 +459,24 @@ describe('the clock Worker email handler', () => {
     expect(JSON.parse(site.calls[1].body)).toEqual({ kind: 'gmail_code', code: '123456', link: 'https://mail-settings.google.com/mail/vf-%5BANGjdJA%5D-abcdef' });
     expect(site.calls[1].body).not.toContain('uf-');
   });
-  it('one retry when the site does not answer or errors; none for a 401', async () => {
+  it('up to 3 tries, seconds apart, when the site does not answer, errors or could not send; none for a 401', async () => {
     const parsed = classifyMail(mail())!;
-    const flaky = fakeSite([502, 200]);
-    expect(await tellSite(env, parsed, flaky.doFetch)).toBe(200);
+    const waits: number[] = [];
+    const wait = async (ms: number) => void waits.push(ms);
+    const flaky = fakeSite([503, 200]);
+    expect(await tellSite(env, parsed, flaky.doFetch, wait)).toBe(200);
     expect(flaky.calls).toHaveLength(2);
-    const down = fakeSite([500, 500]);
-    expect(await tellSite(env, parsed, down.doFetch)).toBe(500);
-    expect(down.calls).toHaveLength(2);
+    expect(waits).toEqual([2000]);
+    waits.length = 0;
+    const down = fakeSite([500, 502, 503]);
+    expect(await tellSite(env, parsed, down.doFetch, wait)).toBe(503);
+    expect(down.calls).toHaveLength(3);
+    expect(waits).toEqual([2000, 5000]);
     const nope = fakeSite([401]);
-    expect(await tellSite(env, parsed, nope.doFetch)).toBe(401);
+    expect(await tellSite(env, parsed, nope.doFetch, wait)).toBe(401);
     expect(nope.calls).toHaveLength(1);
     const thrown = (async () => { throw new Error('network'); }) as unknown as typeof fetch;
-    expect(await tellSite(env, parsed, thrown)).toBe(0);
+    expect(await tellSite(env, parsed, thrown, wait)).toBe(0);
   });
   it('factsOf reads the forward header, the envelope and the email date', () => {
     const f = factsOf(FROM_GMAIL, { ...SAMPLE_MIME, headers: [{ key: 'x-forwarded-for', value: 'a b' }, { key: 'Subject', value: 'no' }] } as ParsedMime);

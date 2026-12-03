@@ -8,10 +8,21 @@
 //   2. Google's "Gmail Forwarding Confirmation"          -> the code and the confirm link
 // The "Remove from Waitlist" and "Notification Preferences" links (and Google's reject link) are never read into any result.
 
+/** An email body (html or text) longer than this is dropped unread. */
+export const MAX_BODY_CHARS = 100_000;
+/** ... and one with more than this many "<" is not an email a person's club sent (the sample has a few hundred). */
+export const MAX_TAGS = 1500;
+
 /** The only Gmail account whose forwards are believed. */
 export const ALLOWED_GMAIL = 'juncaj93@gmail.com';
 /** Google's sender for the forwarding confirmation. */
 export const GOOGLE_FORWARDING_SENDER = 'forwarding-noreply@google.com';
+
+function countChar(s: string, ch: string): number {
+  let n = 0;
+  for (let i = s.indexOf(ch); i >= 0; i = s.indexOf(ch, i + 1)) n++;
+  return n;
+}
 
 /** What the Worker reads out of a message (the parser's job). */
 export interface MailFacts {
@@ -95,10 +106,10 @@ export function decodeEntities(s: string): string {
 export function htmlToLines(html: string): string[] {
   const text = decodeEntities(
     html
-      .replace(/<!--[\s\S]*?-->/g, ' ')
-      .replace(/<(script|style|head)\b[\s\S]*?<\/\1\s*>/gi, ' ')
+      .replace(/<!--[\s\S]{0,3000}?-->/g, ' ')
+      .replace(/<(script|style|head)\b[\s\S]{0,3000}?<\/\1\s*>/gi, ' ')
       .replace(/<br\s*\/?>|<\/(p|div|tr|li|h[1-6]|table|td|th|section|article)\s*>/gi, '\n')
-      .replace(/<[^>]*>/g, ' '),
+      .replace(/<[^>]{0,1000}>/g, ' '),
   );
   return textToLines(text);
 }
@@ -119,10 +130,10 @@ interface Anchor {
 /** Every <a href> with its words (tags inside removed). Hrefs are entity-decoded (&amp; -> &). */
 export function anchors(html: string): Anchor[] {
   const out: Anchor[] = [];
-  for (const m of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi)) {
+  for (const m of html.matchAll(/<a\b([^>]{0,2000})>([\s\S]{0,2000}?)<\/a\s*>/gi)) {
     const href = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(m[1]);
     if (!href) continue;
-    out.push({ href: decodeEntities((href[1] ?? href[2] ?? href[3] ?? '').trim()), text: decodeEntities(m[2].replace(/<[^>]*>/g, ' ')).replace(/[\s\u00a0]+/g, ' ').trim() });
+    out.push({ href: decodeEntities((href[1] ?? href[2] ?? href[3] ?? '').trim()), text: decodeEntities(m[2].replace(/<[^>]{0,2000}>/g, ' ')).replace(/[\s\u00a0]+/g, ' ').trim() });
   }
   return out;
 }
@@ -197,15 +208,14 @@ function slotLines(lines: string[]): { date: RegExpExecArray; time: RegExpExecAr
   if (ti < 0 || ti > 3) return null;
   const time = TIME_RE.exec(rest[ti]) as RegExpExecArray;
   const after = [rest[ti].slice(time.index + time[0].length), ...rest.slice(ti + 1, ti + 4)];
-  const courtLine = after.find((l) => /court/i.test(l));
-  if (!courtLine) return null;
-  // "Court #8 - Pickleball" -> "Court #8": the words up to the first dash that has spaces around it.
-  const court = (courtLine.split(/\s[-\u2013\u2014]\s/)[0] ?? '').replace(/^[\s\-\u2013\u2014,:|]+|[\s\-\u2013\u2014,:|]+$/g, '').trim();
-  return { date, time, court };
+  // "Court #8 - Pickleball" (or "7:30 PM - 9:00 PM Court #8") -> "Court #8": the court's number, wherever it sits on the line.
+  const found = after.map((l) => /\bcourt\s*#?\s*(\d{1,3})\b/i.exec(l)).find((x) => x);
+  if (!found) return null;
+  return { date, time, court: `Court #${Number(found[1])}` };
 }
 
-/** What the site accepts as a court name: short, plain words and numbers. */
-export const COURT_OK = /^[A-Za-z0-9][A-Za-z0-9 #.'&()/]{0,38}$/;
+/** What the site accepts as a court: "Court #" and a number, nothing else (no free text can reach the Telegram). */
+export const COURT_OK = /^Court #\d{1,3}$/;
 
 /** The waitlist email's slot, or null when any of the date, time, court or Reserve Now link cannot be read. */
 export function readSlot(m: Pick<MailFacts, 'html' | 'text' | 'dateMs'>): SlotFacts | null {
@@ -218,7 +228,7 @@ export function readSlot(m: Pick<MailFacts, 'html' | 'text' | 'dateMs'>): SlotFa
   const minute = Number(found.time[2]);
   if (month < 1 || day < 1 || day > 31 || hour < 1 || hour > 12 || minute > 59) return null;
   hour = (hour % 12) + (found.time[3].toLowerCase() === 'p' ? 12 : 0);
-  const court = found.court.replace(/^court\s*#?\s*(\d+)$/i, 'Court #$1');
+  const court = found.court;
   if (!COURT_OK.test(court)) return null;
   const weekday = SHORT_DAY[WEEKDAYS.indexOf(found.date[1].toLowerCase())];
   return { weekday, month, day, hour, minute, court, link, emailDateMs: m.dateMs };
@@ -232,7 +242,8 @@ export function isGmailConfirmation(m: MailFacts): boolean {
   if (!sender.includes(GOOGLE_FORWARDING_SENDER)) return false;
   if (!/^\s*gmail forwarding confirmation\b/i.test(m.subject)) return false;
   // Only for Alex's own account asking: another Gmail account forwarding here is not his.
-  return `${m.subject}\n${m.html}\n${m.text}`.toLowerCase().includes(ALLOWED_GMAIL);
+  // The address as a whole word: "ajuncaj93@gmail.com" (another account) does not count.
+  return /(^|[^a-z0-9._+-])juncaj93@gmail\.com(?![a-z0-9._-])/i.test(`${m.subject}\n${m.html}\n${m.text}`);
 }
 
 /** The confirmation code (digits only) and the confirm link (Google's "vf-" page; never the reject "uf-" link). */
@@ -252,6 +263,8 @@ export function readConfirmation(m: Pick<MailFacts, 'html' | 'text'>): { code: s
  * anything that is neither of the two kinds). Pure: the same mail always gives the same answer.
  */
 export function classifyMail(m: MailFacts): Parsed | null {
+  // A real waitlist or Google email is a few KB. Anything this big is dropped unread (keeps the reading fast on a hostile message).
+  if (m.html.length > MAX_BODY_CHARS || m.text.length > MAX_BODY_CHARS || countChar(m.html, '<') > MAX_TAGS) return null;
   if (isGmailConfirmation(m)) {
     const c = readConfirmation(m);
     // A confirmation we cannot read is dropped (the code is the point); Alex can ask Gmail to resend it.

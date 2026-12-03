@@ -33,27 +33,40 @@ async function sha256Hex(text: string): Promise<string> {
 }
 
 /**
- * Take the one claim for `task` within `windowMs`, or say it is already taken. Written first and re-checked, so two emails at the same
- * moment cannot both go (the earliest row wins and the other deletes its own). Returns the claim's id, or null when someone has it.
+ * Take the one claim for `task` within `windowMs`, or say it is already taken. One statement (insert only when no live row exists), so two
+ * emails at the same moment cannot both win whatever order their clocks say. Returns the claim's id, or null when someone has it.
  */
 async function claim(ctx: Ctx, groupId: string, task: string, detail: string | null, windowMs: number): Promise<string | null> {
   const since = new Date(ctx.nowMs - windowMs).toISOString();
-  const taken = await ctx.db
-    .prepare("SELECT 1 AS x FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark' AND at > ? LIMIT 1")
-    .bind(groupId, task, since)
-    .first();
-  if (taken) return null;
   const id = newId();
-  await ctx.db.prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) VALUES (?, ?, NULL, ?, 'mark', ?, ?)").bind(id, groupId, task, detail, ctx.nowIso).run();
-  const first = await ctx.db
-    .prepare("SELECT id FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark' AND at > ? ORDER BY at, id LIMIT 1")
-    .bind(groupId, task, since)
-    .first<{ id: string }>();
-  if (first?.id !== id) {
-    await release(ctx, id);
-    return null;
+  const res = await ctx.db
+    .prepare(
+      `INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at)
+       SELECT ?1, ?2, NULL, ?3, 'mark', ?4, ?5
+       WHERE NOT EXISTS (SELECT 1 FROM task_log WHERE group_id = ?2 AND session_id IS NULL AND task = ?3 AND kind = 'mark' AND at > ?6)`,
+    )
+    .bind(id, groupId, task, detail, ctx.nowIso, since)
+    .run();
+  return res.meta.changes > 0 ? id : null;
+}
+
+/** This endpoint's own hourly cap, so a flood at the private address can never use up the 20 an hour the clock's own alerts share. */
+export const MAX_WAITLIST_PER_HOUR = 10;
+const CAP_KIND = 'waitlist_mail';
+
+/** Take one of this endpoint's hourly places (written first, counted after); false when they are used up. */
+async function takePlace(ctx: Ctx): Promise<boolean> {
+  const id = newId();
+  await ctx.db.prepare("INSERT INTO rate_events (id, kind, client_key, created_at) VALUES (?, ?, 'server', ?)").bind(id, CAP_KIND, ctx.nowIso).run();
+  const row = await ctx.db
+    .prepare('SELECT COUNT(*) AS n FROM rate_events WHERE kind = ? AND created_at > ?')
+    .bind(CAP_KIND, new Date(ctx.nowMs - 3600_000).toISOString())
+    .first<{ n: number }>();
+  if ((row?.n ?? 0) > MAX_WAITLIST_PER_HOUR) {
+    await ctx.db.prepare('DELETE FROM rate_events WHERE id = ?').bind(id).run();
+    return false;
   }
-  return id;
+  return true;
 }
 
 async function release(ctx: Ctx, id: string): Promise<void> {
@@ -67,6 +80,7 @@ async function cleanUp(ctx: Ctx, groupId: string): Promise<void> {
     .bind(groupId, `${SLOT_TASK}%`, UNREADABLE_TASK, new Date(ctx.nowMs - KEEP_MS).toISOString())
     .run()
     .catch(() => {});
+  await ctx.db.prepare('DELETE FROM rate_events WHERE kind = ? AND created_at < ?').bind(CAP_KIND, new Date(ctx.nowMs - KEEP_MS).toISOString()).run().catch(() => {});
 }
 
 /** POST /api/cron/waitlist-email { kind: 'slot' | 'unreadable' | 'gmail_code', ... }. The secret, or 401 and nothing else. */
@@ -82,24 +96,32 @@ export async function cronWaitlistEmail(ctx: Ctx, body: Record<string, unknown>)
   const row = await ctx.db.prepare('SELECT * FROM organizer_alerts WHERE group_id = ?').bind(group.id).first<AlertRow>();
   if (!prefsOf(row).enabled) return { ok: true, sent: false, skipped: 'alerts_off' };
 
+  if (!(await takePlace(ctx))) return { ok: true, sent: false, skipped: 'limit' };
+
   if (facts.kind === 'gmail_code') {
-    // Nothing is remembered for the code: it is sent once, and the hourly limit bounds a repeat.
+    // Nothing is remembered for the code: it is sent once, and the hourly cap bounds a repeat.
     const sent = await deliver(ctx, group.id, codeMessage(facts.code, facts.link), false, facts.link ?? undefined);
-    return { ok: true, sent: sent.ok, ...(sent.ok ? {} : { skipped: 'send_failed' }) };
+    if (!sent.ok) throw new HttpError(503, 'send_failed', 'Not sent.');
+    return { ok: true, sent: true };
   }
 
   let id: string | null;
   let text: string;
   let link: string | undefined;
-  if (facts.kind === 'unreadable') {
+  // A waitlist email whose date makes no sense (a Monday Dec 2, a Feb 30) is told as unreadable, never silence.
+  let year: number | null = null;
+  if (facts.kind === 'slot') {
+    const s = facts.slot;
+    // The email's own date picks the year, unless it is far from now (a clock gone wrong): then today does.
+    const around = s.emailDateMs !== null && Math.abs(s.emailDateMs - ctx.nowMs) <= 45 * 86_400_000 ? s.emailDateMs : ctx.nowMs;
+    year = slotYear(s, around, group.timezone, (ms, z) => localParts(ms, z).year);
+  }
+  if (facts.kind === 'unreadable' || year === null) {
     id = await claim(ctx, group.id, UNREADABLE_TASK, null, UNREADABLE_DEDUPE_MS);
     text = UNREADABLE_MESSAGE;
   } else {
-    const s = facts.slot;
+    const s = (facts as Extract<typeof facts, { kind: 'slot' }>).slot;
     const tz = group.timezone;
-    // The email gives no year: pick the one that makes that weekday true, nearest the email's own date (else now).
-    const year = slotYear(s, s.emailDateMs ?? ctx.nowMs, tz, (ms, z) => localParts(ms, z).year);
-    if (year === null) return { ok: true, sent: false, skipped: 'bad_date' };
     const startsMs = zonedTimeToUtc(year, s.month, s.day, s.hour, s.minute, tz);
     // A slot that has already started is no use.
     if (startsMs <= ctx.nowMs) return { ok: true, sent: false, skipped: 'past' };
@@ -111,9 +133,9 @@ export async function cronWaitlistEmail(ctx: Ctx, body: Record<string, unknown>)
   if (!id) return { ok: true, sent: false, skipped: 'duplicate' };
   const sent = await deliver(ctx, group.id, text, false, link);
   if (!sent.ok) {
-    // Not sent (Telegram down, or the hour's limit): give the claim back so the next forward can try again.
+    // Not sent (Telegram down, or the hour's limit): give the claim back and answer 503, so the Worker tries again a few seconds later.
     await release(ctx, id);
-    return { ok: true, sent: false, skipped: 'send_failed' };
+    throw new HttpError(503, 'send_failed', 'Not sent.');
   }
   ctx.waitUntil(cleanUp(ctx, group.id));
   return { ok: true, sent: true };
