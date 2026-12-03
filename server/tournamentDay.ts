@@ -535,7 +535,16 @@ function facts(t: TournamentRow, teams: TeamRow[], all: GameRow[], tz: string, n
       lenOn.push(Math.max(0, (nowMs - p.from) / 60_000));
       lenSpans.push({ from: minuteOf(t, tz, p.from), end: null });
     }
-    gamesOf.set(round, { total: list.length, decided: decidedN, onCourt: on, spans, lenient: { onCourt: lenOn, spans: lenSpans } });
+    // (Review: skipped games take no court time; tie games beside the round take time that is no round's work.)
+    gamesOf.set(round, {
+      total: list.length,
+      decided: decidedN,
+      onCourt: on,
+      spans,
+      played: list.filter((g) => !g.skipped).length,
+      ties: list === all ? [] : tieList.flatMap(spanOf),
+      lenient: { onCourt: lenOn, spans: lenSpans },
+    });
     const times = all.map((g) => g.result_at ?? claimTime(g.claim_at)).filter((x): x is string => !!x);
     const tieTimes = tieList.map((g) => g.result_at ?? claimTime(g.claim_at)).filter((x): x is string => !!x);
     const tiesEnd =
@@ -658,7 +667,7 @@ function facts(t: TournamentRow, teams: TeamRow[], all: GameRow[], tz: string, n
   const warmUp = started && !over && firstOpen === 1;
   const breakNow = started && !over && !t.paused_at ? brk.now : null;
   // Zip 118: games on a court past their table time with no score yet (the players' card nudges Enter score).
-  const dueNums = new Set(games.filter((g) => (onCourtMin(g) ?? -1) >= tableMin(g)).map((g) => g.num));
+  const dueNums = new Set(t.paused_at ? [] : games.filter((g) => (onCourtMin(g) ?? -1) >= tableMin(g)).map((g) => g.num));
   return { teams, games, blocks, records, tieLabel, spunAt, bySeat, gone, results, resolved, out, plan, anyResult, started, over, check, shorter, tiesEnd, start: real.start, end: real.start + real.minutes, roll, startedNums, liveNums, series, pace, warmUp, breakNow, dueNums };
 }
 

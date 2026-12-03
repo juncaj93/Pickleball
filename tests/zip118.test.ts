@@ -83,6 +83,29 @@ describe('zip 118: the pace from the whole night', () => {
   });
 });
 
+describe('zip 118 (review): the recent pace and court time that is no round\u2019s work', () => {
+  // 2 courts, every round from Round 2 on has one game skipped (a team left): its one real game takes 16 minutes, one after another.
+  const night = (n: number, nowMin: number): PaceRound[] =>
+    Array.from({ length: n }, (_, i) => {
+      const r = i + 1;
+      const from = 1180 + 16 * i;
+      const end = from + 16 <= nowMin ? from + 16 : null;
+      return round(r, {
+        ...(end !== null ? { done: true, doneAt: end } : {}),
+        games: { total: 2, decided: end !== null ? 2 : 1, onCourt: end === null ? [nowMin - from] : [], spans: [{ from, end }], played: r === 1 ? 2 : 1 },
+      });
+    });
+  it('a skipped game never doubles the pace (the reviewer\u2019s probe: 32 before the fix)', () => {
+    const m = nightPace(night(6, 1180 + 16 * 4 + 8), 1170, 1180 + 16 * 4 + 8);
+    expect(m.pace!).toBeLessThan(17);
+  });
+  it('a tie game on a court in the window: the recent pace is not read (the whole night\u2019s is)', () => {
+    const rs = night(6, 1180 + 16 * 4 + 8).map((r) => (r.round === 5 ? { ...r, games: { ...r.games!, ties: [{ from: 1180 + 16 * 4, end: null }] } } : r));
+    const m = nightPace(rs, 1170, 1180 + 16 * 4 + 8);
+    expect(m.pace).toBe(m.whole);
+  });
+});
+
 describe('zip 118: the offer repeats, and keeps 25 minutes free', () => {
   // The Cold Open shape (7:30 to 10 PM): 5 round robin rounds, the semifinals and the Final (playoffs), every round to 11.
   const night = (done: number, at: number, extra = 0): PaceRound[] => [
@@ -224,6 +247,15 @@ describe('zip 118: the preview stages ("118: more games")', () => {
     const plain = (await (await playerPhone(f.ctx, first(r2, 'a'))).call('GET', '/api/group')).data.tournament.day.games.find((g: any) => g.num === r2.num);
     expect(plain.onNow).toBe(true);
     expect(plain.scoreDue).toBeUndefined();
+  }, 30_000);
+  it('the nudge stops while the night is paused (review)', async () => {
+    const { ctx, id, tour } = await preview('zip118_nudge');
+    expect((await ctx.organizer.call('POST', `/api/admin/tournament/${id}/games`, { action: 'pause' })).status).toBe(200);
+    const d = (await tour()).day;
+    const r2c1 = d.games.find((g: any) => g.stage === 'pool' && g.round === 2 && !g.winner && d.courtsNow.some((c: any) => c.num === g.num));
+    const phone = await playerPhone(ctx, sc(r2c1).a[0] as string);
+    const g = (await phone.call('GET', '/api/group')).data.tournament.day.games.find((x: any) => x.num === r2c1.num);
+    expect(g.scoreDue).toBeUndefined();
   }, 30_000);
   it('the end time line with 8 locked in (7:30 to 10 PM, 2 courts)', async () => {
     const { tour } = await preview('zip118_endtime');

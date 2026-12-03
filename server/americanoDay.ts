@@ -330,7 +330,7 @@ export function amFacts(t: TournamentRow, signups: readonly SignupRow[], tickets
         lenOn.push(Math.max(0, (nowMs - p.from) / 60_000));
         if (t.final_date) lenSpans.push({ from: minuteOf(t, tz, p.from), end: null });
       }
-      gamesOf.set(r, { total: list.length, decided: decidedN, onCourt: on, spans, lenient: { onCourt: lenOn, spans: lenSpans } });
+      gamesOf.set(r, { total: list.length, decided: decidedN, onCourt: on, spans, played: list.filter((g) => !g.skipped).length, lenient: { onCourt: lenOn, spans: lenSpans } });
     }
     states.push({
       round: r,
@@ -408,7 +408,7 @@ export function amFacts(t: TournamentRow, signups: readonly SignupRow[], tickets
   // Zip 89: Round 1's warm-up line, and the break on now.
   const warmUp = started && !over && roundNow === 1;
   // Zip 118: games on a court past their table time with no score yet (the players' card nudges Enter score).
-  const dueNums = new Set(games.filter((g) => (onCourtMin(g) ?? -1) >= (ROUND_MINUTES[g.playTo as GameTo] ?? ROUND_MINUTES[11])).map((g) => g.num));
+  const dueNums = new Set(t.paused_at ? [] : games.filter((g) => (onCourtMin(g) ?? -1) >= (ROUND_MINUTES[g.playTo as GameTo] ?? ROUND_MINUTES[11])).map((g) => g.num));
   return { dueNums, stored: stored.length > 0, games, rounds, roster, names, levels, gone, sits, plan, started, over, roundNow, anyResult, check, shorter, start: real.start, end: real.start + real.minutes, roundStart, courtsNow, plannedRounds, pace, warmUp, breakNow: started && !over && !t.paused_at ? brk.now : null };
 }
 

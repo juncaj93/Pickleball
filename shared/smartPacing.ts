@@ -72,6 +72,12 @@ export interface PaceRound {
     /** Every game of the round that has been on a court: from when it counts (minutes after midnight; Round 1 after the warm-up, a late score's
      *  next game from when the court was due free) and its result (null while it is played). The recent pace reads them. */
     spans?: readonly { from: number; end: number | null }[];
+    /** Zip 118 (review): the games of the round that are really played (not skipped: a team left). The recent pace shares a round's work among
+     *  them only (a skipped game never takes court time). Missing: `total`. */
+    played?: number;
+    /** Zip 118 (review): tie games (Game A, Game B) played beside this round: court time that is no round's work. While one was on a court in
+     *  the recent window, the recent pace is not read (the whole night's is). */
+    ties?: readonly { from: number; end: number | null }[];
     /** Zip 118: the same, read leniently for the Time check only (a late score's benefit of the doubt: pendingLate, provisional carries). */
     lenient?: { onCourt: readonly number[]; spans: readonly { from: number; end: number | null }[] };
   };
@@ -204,9 +210,11 @@ export function recentPace(rounds: readonly PaceRound[], startMin: number, nowMi
     sp.end !== null && sp.end <= at ? 1 : sp.from <= at ? Math.min(1, (at - sp.from) / (table * Math.max(0.01, scale))) : 0;
   for (const r of rounds) {
     const g = r.games;
-    if (!g?.spans || !g.total) continue;
+    if (g?.ties?.some((x) => x.from < nowMin && (x.end === null || x.end > from))) return null;
+    const n = g?.played ?? g?.total ?? 0;
+    if (!g?.spans || !n) continue;
     any = true;
-    for (const sp of g.spans) work += ((shareAtT(sp, tableOf(r), nowMin) - shareAtT(sp, tableOf(r), from)) * tableOf(r)) / g.total;
+    for (const sp of g.spans) work += ((shareAtT(sp, tableOf(r), nowMin) - shareAtT(sp, tableOf(r), from)) * tableOf(r)) / n;
   }
   if (!any || work <= 0.5) return null;
   // The breaks taken inside the window are not play (a break before round r runs from the round before it fully scored).

@@ -9860,3 +9860,39 @@ stages). Integrity checks on the preview after each stage (and a real Mark paid)
   ($30 + 8 games $384); December "Owed to venue $150" so far ($30 + The Cold Open $120; tickets 9 x $18 = $162, prizes $28). On Jan 1:
   "6 games x $48 + The Cold Open (2 courts) = $408" (the December games Booked with the venue today; more join as they are booked) and
   December's $30 membership card. Main's code on the same copy showed the "$120 / The Cold Open (2 courts)" card.
+
+## 🎾118.more games (Wed Dec 2 to Thu Dec 3): 16 minute slots, repeating offers, the pace from the whole night, the score nudge, the end time from the player count (PREVIEW ONLY, not live)
+
+### What was found (phase 1, read from the code; the live rows of The Cold Open were not read: the read-only database look was blocked here)
+- One table: 20 / 16 / 13 a round, playoffs 20, warm-up 10, 20 minutes kept free. The Cold Open (5 teams, 2.5 hours) was planned 130 of 130
+  minutes (5 round robin rounds + Final and 3rd place, 9:40 PM).
+- Offers: one per fully scored round, in the order semifinals, best of 3, one more round (repeatable since Zip 97, but only once the first
+  two were in or blocked). Why one offer: (1) the pace counted only rounds fully scored in order from Round 1, so one missing score froze it
+  while the estimate grew every minute; (2) with a bonus in, the Time check read the LATEST round alone, so a score typed a round late made
+  that round look 25+ minutes and "behind" stopped every offer; (3) the floor (14 of 20) and playoffs and the bonus counted at the table's
+  time at least on a fast night; (4) a best of 3 needs 3 planned rounds left.
+
+### The change (the code is the truth; SITE_RULES "More games per night")
+- shared/tournamentPlan.ts ROUND_MINUTES 16 / 13 / 10 (PLAYOFF_MINUTES 20 kept; TIE 7). tests/fixtures/GAME_PLAN_TABLE.md made again.
+- shared/smartPacing.ts: nightPace (start to now against the work done; games on a court at the night's own speed), recentPace (last 32
+  minutes; the slower counts), pacing from now with liveMinutes (a playoff like a regular round on a night on time or ahead, its full 20 scaled
+  once a quarter slow), OFFER_MARGIN 5, the extra round at its table time at least, countAdded (Americano), PACE_FLOOR 12, EASE_ROUNDS 2,
+  lateCarry (proof), pendingLate and provisionalCarry (the Time check's benefit of the doubt only; the offer never reads it).
+- shared/tournamentSchedule.ts timeCheck: from now by the share played; CHECK_GRACE 5 unless clearly slow (SLOW_NIGHT 1.15: from the first
+  round that can change).
+- server/tournamentDay.ts: offers 'round' first for Locked doubles (pools nights on 2 courts too), Pick your partner keeps its order;
+  writePoolRound pairs with nextRepeatRound (notBackToBack, Locked doubles only); dueNums / scoreDue. server/americanoDay.ts: the same pace,
+  countAdded, dueNums / scoreDue. shared/partnerSchedule.ts: Pick your partner repeat counts keep every team within one regular game (12 on 1
+  court for 4 hours would have left a team 2 behind).
+- shared/tournamentCard.ts endTimeLine (courtTimeLine reads it); Finalize and the Change sheet's Time show it with Use (sets the boxes only).
+- The nudge: src/tournament/GameDayView.tsx, RoundsView.tsx, gameday-tour.css .tc118-due.
+- Preview: the Tournament test page's "118: more games" (zip118_fast1, fast2, fast3, slow, late, nudge, endtime; server/tournamentTest.ts).
+- No migration, no new switch, no stored setting. Admin load (scripts/zip82-speed.ts, SEEN=1): dashboard 4 trips / 65 statements, the 5 second
+  check 2 / 16, before (main) and after (all_locked, mid, am_round3, zip97_ld_fast, zip118_fast1, zip118_late).
+
+### Tests
+- New: tests/zip118.test.ts (19), tests/zip118-sim.test.ts (whole nights: The Cold Open shape at 8 to 20 minutes a game, late scores,
+  speed changes, 8 and 16 Locked doubles, 6 / 8 / 10 / 12 Americano, 1 court), e2e/zip118.cjs (in the suite).
+- Older tests moved to the 16 minute table with the arithmetic in their comments (zip57, 61, 70, 72, 74, 80, 88, 89, 92, 97, 112, 115). The
+  89 and 92 simulations' paces are scaled to the plan (x 0.8) so each keeps its meaning; the 92 dry run's "slow" is 19.5 to 21 a game.
+- Unit (after merging main with 116): 261 files, 4784 passed, 0 failed.
