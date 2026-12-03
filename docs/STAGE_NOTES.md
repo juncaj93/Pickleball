@@ -9959,8 +9959,8 @@ integrity 22 + 8 + 14 columns, no problems; Home and Create load with no errors 
   are all here, so everyone else plays. A game on a court with no score when the mark is made steps off (it was waiting for them anyway) and is
   shown "Waiting" on that court. On They're here the held game is the earliest open game, so it goes on the next free court first. Games on a
   court never move; who plays whom never changes. Semifinals wait for every pool game. With NO mark the rule is the old one exactly: a frozen
-  copy of main's rollCourts is replayed step by step against the new one (Americano 4 to 16 players and Locked doubles 4 to 8 teams, 1 to 3
-  courts, saved courts, breaks, tie games): identical at every step.
+  copy of main's rollCourts is replayed step by step against the new one (Americano 6 to 16 players and Locked doubles 3 to 8 teams, on 1
+  and 2 courts, plus saved courts, breaks and a tie game): identical at every step.
 - MARKS: one task_log row per tournament ('tournament_late:<id>', JSON [{u, at, here?, out?}]), read as a column of the tournament row's own
   statement (START_COL), so no new database trip and no migration. Only the organizer marks (players get 401/403). Every write is guarded on the
   marks as read; a tap that raced another says "This just changed. Look again." and changes nothing.
