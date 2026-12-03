@@ -9986,7 +9986,7 @@ integrity 22 + 8 + 14 columns, no problems; Home and Create load with no errors 
 ### Round 2 (Alex, Thu Dec 3)
 - RISKY item 1, the SAFER option: an extra round is offered only if it would still fit when the rest of the night slows to 20 minutes a game
   (shared/smartPacing.ts fitsIfSlow, SAFE_PACE 22 a round with the change; the round on a court and the next one at that, later pool rounds to
-  7, playoffs 27.5, breaks). The 10-then-20 night now ends 9:49 PM (was 10:12). The Cold Open shape: 8 minute games 2 offers (was 3), 10
+  7, a playoff game at 20 too, breaks). The 10-then-20 night now ends 9:56 PM (was 10:12). The Cold Open shape: 8 minute games 2 offers (was 3), 10
   minutes 1 (was 2), 11 minutes 1 (same), 12 and slower 0 (same). The 118 preview stages re-timed (10 minutes a round; the offers show a few
   minutes into the next round).
 - Pick your partner: Alex keeps the cap (every team within one regular game).

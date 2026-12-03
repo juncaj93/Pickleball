@@ -425,7 +425,8 @@ export function pacing(p: PaceInput): PaceResult {
 /**
  * Zip 118 (Alex, Dec 3: the safer option): THE SLOW-DOWN TEST. The night with the bonus in it must still end by the booked end if every game
  * still to play slowed to SAFE_PACE (20 minutes a game to 11) from now on, with the Time check doing its part: every pool round not yet on a court
- * (the bonus round too) played to 7, the rounds on a court and the playoffs as they are (a playoff at its 20 scaled to 25). Breaks counted. So a
+ * (the bonus round too) played to 7, the rounds on a court and the next round as they are (the Time check sees a slow-down a round late), a
+ * playoff game at a 20 minute game too (22 with the change). Breaks counted. So a
  * fast night that takes extra rounds and then slows down to 20 still finishes inside the courts' time.
  */
 function fitsIfSlow(list: readonly PaceRound[], share: ReadonlyMap<number, number>, p: PaceInput, total: number, firstOpen: number): boolean {
@@ -441,10 +442,11 @@ function fitsIfSlow(list: readonly PaceRound[], share: ReadonlyMap<number, numbe
     // A pool round nothing has started in can go to 7 (after the lag round); anything already on a court, and the playoffs, cannot.
     const fixed = r.fixed || s > 0 || lag;
     if (!r.fixed && s === 0) lag = false;
-    left += fixed ? at(tableOf(r)) * (1 - s) : at(Math.min(tableOf(r), short));
+    // (A playoff round at a 20 minute game too: SAFE_PACE itself, not its planned 20 scaled up.)
+    left += r.fixed ? SAFE_PACE * (1 - s) : fixed ? at(tableOf(r)) * (1 - s) : at(Math.min(tableOf(r), short));
   }
   // The bonus round: to 7 too, unless it is the next round to go on (the lag round).
-  const bonus = p.kind === 'round' ? at(lag ? (p.bonusMinutes ?? FULL) : Math.min(p.bonusMinutes ?? FULL, short)) : BONUS_ROUNDS[p.kind] * at(PLAYOFF_MINUTES);
+  const bonus = p.kind === 'round' ? at(lag ? (p.bonusMinutes ?? FULL) : Math.min(p.bonusMinutes ?? FULL, short)) : BONUS_ROUNDS[p.kind] * SAFE_PACE;
   let breaksLeft = 0;
   if (p.breaks) for (let r = firstOpen; r < total; r++) if (r % 2 === 0) breaksLeft++;
   return p.nowMin + left + bonus + breaksLeft * BREAK_MINUTES + (p.onBreak ?? 0) <= p.endMin;

@@ -121,10 +121,11 @@ describe('zip 118: the offer repeats, and keeps 25 minutes free', () => {
     const fits = pacing({ ...base, rounds, nowMin: 1221 });
     expect(fits.finishWithBonus).toBeCloseTo(1273, 0);
     expect(fits.offer?.kind).toBe('round');
-    // Slowed to 20 (a round of 22): Round 5 22 (the Time check cannot catch it in time), the semifinals and the Final 27.5 each, the extra round
-    // to 7 (13.75): 1221 + 90.75 = 1311.75. With the courts closing at 1310 the pace still says yes (1273 by 1285), the slow-down test says no.
-    expect(pacing({ ...base, rounds, nowMin: 1221, endMin: 1310 }).offer).toBeNull();
-    expect(pacing({ ...base, rounds, nowMin: 1221, endMin: 1312 }).offer?.kind).toBe('round');
+    // Slowed to 20 minute games (a round of 22): Round 5 22 (the Time check cannot catch it in time), the semifinals and the Final 22 each, the
+    // extra round to 7 (13.75): 1221 + 79.75 = 1300.75. With the courts closing at 1300 the pace still says yes (1273 by 1275), the slow-down
+    // test says no.
+    expect(pacing({ ...base, rounds, nowMin: 1221, endMin: 1300 }).offer).toBeNull();
+    expect(pacing({ ...base, rounds, nowMin: 1221, endMin: 1301 }).offer?.kind).toBe('round');
   });
   it('never when the night with it would end inside the last 20 + 5 minutes', () => {
     const r = pacing({ ...base, rounds: night(3, 1216, 2), nowMin: 1216, lastBonusAt: 1205 });
