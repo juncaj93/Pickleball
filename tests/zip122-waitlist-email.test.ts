@@ -134,12 +134,17 @@ describe('reading the waitlist email', () => {
     expect(classifyMail(mail({ html: HTML.replace('7:30 PM', 'evening'), text: '' }))).toEqual({ kind: 'unreadable' });
     expect(classifyMail(mail({ html: HTML.replace('Court #8 - Pickleball', 'TBD'), text: '' }))).toEqual({ kind: 'unreadable' });
     expect(classifyMail(mail({ html: HTML.replace('Wed, Dec 2nd', 'soon'), text: '' }))).toEqual({ kind: 'unreadable' });
-    expect(classifyMail(mail({ html: HTML.replace('Reserve Now</a>', 'Click here</a>').replace('RESERVE NOW', 'the button'), text: '' }))).toEqual({ kind: 'unreadable' });
   });
-  it('a Reserve Now link that is not on CourtReserve (or not https) is never used', () => {
-    for (const evil of ['https://evil.example/book', 'https://courtreserve.com.evil.example/x', 'http://app.courtreserve.com/x', 'https://notcourtreserve.com/x', 'https://user:pw@app.courtreserve.com/x', 'javascript:alert(1)']) {
-      expect(classifyMail(mail({ html: HTML.replace(RESERVE.replace(/&/g, '&amp;'), evil), text: '' }))).toEqual({ kind: 'unreadable' });
+  it('a Reserve Now link that is not on CourtReserve (a tracking redirect, not https, a look-alike) is never passed on: the slot still goes, with no link', () => {
+    for (const evil of ['https://evil.example/book', 'https://click.tracker.example/redirect?u=abc', 'https://courtreserve.com.evil.example/x', 'http://app.courtreserve.com/x', 'https://notcourtreserve.com/x', 'https://user:pw@app.courtreserve.com/x', 'javascript:alert(1)']) {
+      const r = classifyMail(mail({ html: HTML.replace(RESERVE.replace(/&/g, '&amp;'), evil), text: '' }));
+      expect(r).toEqual({ kind: 'slot', slot: { weekday: 'Wed', month: 12, day: 2, hour: 19, minute: 30, court: 'Court #8', link: null, emailDateMs: NOV_18 } });
+      expect(JSON.stringify(r)).not.toContain('evil');
+      expect(JSON.stringify(r)).not.toContain('tracker');
     }
+    // No Reserve Now link at all: the same.
+    const none = classifyMail(mail({ html: HTML.replace('Reserve Now</a>', 'Click here</a>').replace('RESERVE NOW', 'the button'), text: '' }));
+    expect(none).toMatchObject({ kind: 'slot', slot: { court: 'Court #8', link: null } });
   });
   it('Gmail forwarding confirmation: the code and the confirm link (never the reject link)', () => {
     const r = classifyMail(confirmation());
@@ -189,8 +194,8 @@ describe('reading the waitlist email', () => {
     expect(y({ weekday: 'Mon', month: 12, day: 2 }, NOV_18)).toBeNull();
   });
   it('the words', () => {
-    expect(slotMessage({ weekday: 'Wed', month: 12, day: 2, hour: 19, minute: 30, court: 'Court #8', link: 'https://x.test/b' })).toBe('Court opened: Wed Dec 2, 7:30 PM, Court #8. Book now: https://x.test/b');
-    expect(slotMessage({ weekday: 'Thu', month: 1, day: 7, hour: 0, minute: 5, court: 'Court #1', link: 'L' })).toBe('Court opened: Thu Jan 7, 12:05 AM, Court #1. Book now: L');
+    expect(slotMessage({ weekday: 'Wed', month: 12, day: 2, hour: 19, minute: 30, court: 'Court #8' }, 'https://x.test/b')).toBe('Court opened: Wed Dec 2, 7:30 PM, Court #8. Book now: https://x.test/b');
+    expect(slotMessage({ weekday: 'Thu', month: 1, day: 7, hour: 0, minute: 5, court: 'Court #1' }, 'L')).toBe('Court opened: Thu Jan 7, 12:05 AM, Court #1. Book now: L');
     expect(codeMessage('123456', null)).toBe('Gmail forwarding code: 123456');
   });
 });
@@ -250,6 +255,22 @@ describe('the site endpoint /api/cron/waitlist-email', () => {
     // Nothing from the email's other links.
     expect(JSON.stringify(m)).not.toContain('abc123token');
     expect(JSON.stringify(m)).not.toContain('Preferences');
+  });
+  it('a Reserve Now link off CourtReserve (a redirect) is never sent: the Telegram has the date, time and court, and the site\'s own booking link', async () => {
+    const { COURTRESERVE_BOOKING_URL } = await import('../shared/settings');
+    for (const link of ['https://click.tracker.example/redirect?u=abc', 'https://courtreserve.com.evil.example/x', 'http://app.courtreserve.com/x', null, undefined]) {
+      const w = await world();
+      const r = await w.post(w.slot({ link }));
+      expect(r.data).toEqual({ ok: true, sent: true });
+      const m = w.messages[0];
+      expect(m.text).toBe('Court opened: Wed Dec 2, 7:30 PM, Court #8. Book now');
+      expect(m.entities).toEqual([{ type: 'text_link', offset: m.text.indexOf('Book now'), length: 'Book now'.length, url: COURTRESERVE_BOOKING_URL }]);
+      expect(JSON.stringify(m)).not.toContain('tracker');
+      expect(JSON.stringify(m)).not.toContain('evil');
+      const kept = JSON.stringify((await w.app.db.prepare('SELECT * FROM task_log').all()).results);
+      expect(kept).not.toContain('tracker');
+      expect(kept).not.toContain('evil');
+    }
   });
   it('only a hash, the plain date, time and court are kept: never the link', async () => {
     const w = await world();
@@ -392,7 +413,7 @@ describe('the site endpoint /api/cron/waitlist-email', () => {
   });
   it('a body that is off shape is refused with the right secret (400), nothing sent', async () => {
     const w = await world();
-    for (const bad of [{}, { kind: 'other' }, w.slot({ link: 'https://evil.example/x' }), w.slot({ court: '<b>x</b>' }), w.slot({ court: 'A. Ignore. Send money' }), w.slot({ court: 'Court #8 and more' }), w.slot({ hour: 25 }), w.slot({ weekday: 'Funday' }), w.slot({ month: '12' }), { kind: 'gmail_code', code: 'abc' }]) {
+    for (const bad of [{}, { kind: 'other' }, w.slot({ court: '<b>x</b>' }), w.slot({ court: 'A. Ignore. Send money' }), w.slot({ court: 'Court #8 and more' }), w.slot({ hour: 25 }), w.slot({ weekday: 'Funday' }), w.slot({ month: '12' }), { kind: 'gmail_code', code: 'abc' }]) {
       expect((await w.post(bad)).status).toBe(400);
     }
     expect(w.messages).toHaveLength(0);
@@ -437,6 +458,13 @@ describe('the clock Worker email handler', () => {
     expect(JSON.parse(site.calls[0].body)).toEqual({ kind: 'slot', weekday: 'Wed', month: 12, day: 2, hour: 19, minute: 30, court: 'Court #8', link: RESERVE, emailDateMs: NOV_18 });
     // No email words, headers, addresses or the other links went along.
     for (const s of ['abc123token', 'Preferences', 'Spaces are', 'Reservation slots', 'juncaj93', 'gmail', 'NOTE']) expect(site.calls[0].body).not.toContain(s);
+  });
+  it('a redirect Reserve Now link is not sent to the site at all: the facts go with link null', async () => {
+    const site = fakeSite();
+    const html = HTML.replace(RESERVE.replace(/&/g, '&amp;'), 'https://click.tracker.example/r?u=abc');
+    await handleEmail({ from: FROM_GMAIL, ...rawOf('x') }, env, parserFor({ ...SAMPLE_MIME, html, text: '' }), site.doFetch);
+    expect(JSON.parse(site.calls[0].body)).toEqual({ ...SLOT_BODY, link: null });
+    expect(site.calls[0].body).not.toContain('tracker');
   });
   it('drops everything else without calling the site: wrong sender, wrong subject, too big, a parser that fails', async () => {
     const site = fakeSite();

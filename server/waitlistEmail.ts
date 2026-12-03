@@ -12,6 +12,7 @@ import { HttpError } from './http';
 import { isPretend } from './pretend';
 import { getGroup } from './repo';
 import { cronSecretOk } from './tasks';
+import { COURTRESERVE_BOOKING_URL } from '../shared/settings';
 import { codeMessage, slotMessage, slotYear, UNREADABLE_MESSAGE, verifyBody } from '../shared/waitlistEmail';
 import { localParts, zonedTimeToUtc } from '../shared/time';
 
@@ -127,8 +128,9 @@ export async function cronWaitlistEmail(ctx: Ctx, body: Record<string, unknown>)
     if (startsMs <= ctx.nowMs) return { ok: true, sent: false, skipped: 'past' };
     const key = `${year}-${String(s.month).padStart(2, '0')}-${String(s.day).padStart(2, '0')} ${String(s.hour).padStart(2, '0')}:${String(s.minute).padStart(2, '0')} ${s.court.toLowerCase().replace(/\s+/g, ' ')}`;
     id = await claim(ctx, group.id, `${SLOT_TASK}${(await sha256Hex(key)).slice(0, 24)}`, key, SLOT_DEDUPE_MS);
-    text = slotMessage(s);
-    link = s.link;
+    // The email's own Reserve Now link when it is on CourtReserve, else the site's normal CourtReserve booking link (never a redirect address).
+    link = s.link ?? COURTRESERVE_BOOKING_URL;
+    text = slotMessage(s, link);
   }
   if (!id) return { ok: true, sent: false, skipped: 'duplicate' };
   const sent = await deliver(ctx, group.id, text, false, link);

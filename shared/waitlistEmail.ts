@@ -52,8 +52,8 @@ export interface SlotFacts {
   minute: number;
   /** 'Court #8' */
   court: string;
-  /** The "Reserve Now" address, https only, on CourtReserve. */
-  link: string;
+  /** The "Reserve Now" address, https only, on CourtReserve. null when the email's link is not on CourtReserve (a tracking redirect) or there is none: the site then uses its own CourtReserve booking link. A redirect address is never passed on. */
+  link: string | null;
   /** The email's own date, used to pick the year. */
   emailDateMs: number | null;
 }
@@ -217,11 +217,11 @@ function slotLines(lines: string[]): { date: RegExpExecArray; time: RegExpExecAr
 /** What the site accepts as a court: "Court #" and a number, nothing else (no free text can reach the Telegram). */
 export const COURT_OK = /^Court #\d{1,3}$/;
 
-/** The waitlist email's slot, or null when any of the date, time, court or Reserve Now link cannot be read. */
+/** The waitlist email's slot, or null when the date, time or court cannot be read. A Reserve Now link that is missing or not on CourtReserve is not a reason to go quiet: the slot goes with link null. */
 export function readSlot(m: Pick<MailFacts, 'html' | 'text' | 'dateMs'>): SlotFacts | null {
   const found = slotLines(bodyLines(m));
   const link = reserveNowLink(m);
-  if (!found || !link) return null;
+  if (!found) return null;
   const month = MONTHS.indexOf(found.date[2].toLowerCase()) + 1;
   const day = Number(found.date[3]);
   let hour = Number(found.time[1]);
@@ -295,7 +295,8 @@ export function verifyBody(body: Record<string, unknown>): Parsed | null {
   const court = typeof body.court === 'string' ? body.court : '';
   const link = typeof body.link === 'string' ? safeHttps(body.link, isCourtReserveHost) : null;
   if (!(month >= 1 && month <= 12 && day >= 1 && day <= 31 && hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59)) return null;
-  if (!SHORT_DAY.includes(weekday) || !COURT_OK.test(court) || !link) return null;
+  // A link that is not on CourtReserve is null here too (the site's own booking link is used then); it is never passed on.
+  if (!SHORT_DAY.includes(weekday) || !COURT_OK.test(court)) return null;
   const emailDateMs = typeof body.emailDateMs === 'number' && Number.isFinite(body.emailDateMs) ? body.emailDateMs : null;
   return { kind: 'slot', slot: { weekday, month, day, hour, minute, court, link, emailDateMs } };
 }
@@ -318,11 +319,11 @@ export function slotYear(slot: Pick<SlotFacts, 'weekday' | 'month' | 'day'>, aro
 }
 
 /** "Court opened: Wed Dec 2, 7:30 PM, Court #8. Book now: <link>" (the linker turns "Book now" into the tappable words). */
-export function slotMessage(slot: Pick<SlotFacts, 'weekday' | 'month' | 'day' | 'hour' | 'minute' | 'court' | 'link'>): string {
+export function slotMessage(slot: Pick<SlotFacts, 'weekday' | 'month' | 'day' | 'hour' | 'minute' | 'court'>, link: string): string {
   const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][slot.month - 1];
   const h12 = slot.hour % 12 === 0 ? 12 : slot.hour % 12;
   const time = `${h12}:${String(slot.minute).padStart(2, '0')} ${slot.hour >= 12 ? 'PM' : 'AM'}`;
-  return `Court opened: ${slot.weekday} ${month} ${slot.day}, ${time}, ${slot.court}. Book now: ${slot.link}`;
+  return `Court opened: ${slot.weekday} ${month} ${slot.day}, ${time}, ${slot.court}. Book now: ${link}`;
 }
 
 export const UNREADABLE_MESSAGE = 'A CourtReserve waitlist email came in but I could not read it. Check your email.';
