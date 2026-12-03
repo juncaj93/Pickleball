@@ -9861,7 +9861,7 @@ stages). Integrity checks on the preview after each stage (and a real Mark paid)
   "6 games x $48 + The Cold Open (2 courts) = $408" (the December games Booked with the venue today; more join as they are booked) and
   December's $30 membership card. Main's code on the same copy showed the "$120 / The Cold Open (2 courts)" card.
 
-## 🎾117.create tourney (Wed Dec 2): Early price and Regular price on Create tournament; no cup in the admin header (PREVIEW ONLY, not live)
+## 🎾117.create tourney (Wed Dec 2): Early price and Regular price on Create tournament; no cup in the admin header (live Wed Dec 2)
 
 ### How it worked before (read from the code)
 - Create tournament (src/pages/admin/Tournament.tsx CreateForm) had one box, "Each player pays", starting at $16 (shared/tournament.ts
@@ -9916,3 +9916,17 @@ src/pages/admin/TournamentTest.tsx, plus docs/SITE_RULES.md, docs/STAGE_NOTES.md
 clashes were only the lists (suite, THIS_ZIP and STAGES, the ends of SITE_RULES and these notes), kept both sides.
 Redeployed on the merged code (deployment 680e9c02, Thu Dec 3): all 7 stages again through the API, ending on "create, early bird on";
 integrity 22 + 8 + 14 columns, no problems; Home and Create load with no errors and no cup in the admin header.
+
+### Live (Wed Dec 2, 7:25 PM Eastern; Alex: "Go", admin-only change, loud hours overridden on purpose, no game until Sat Dec 5 4:30 PM)
+- Before: live was a95414b8 (🎾116, 7bf6218), the newest production deployment, nothing else building. No game in progress or open
+  tournament (read only). Main fast-forwarded to b8c8224 (116's live main already merged in) and pushed.
+- Backup: export-20261203002028 in pickleball-backups (checked against the file). Time Travel bookmark
+  000028f2-00000000-00005136-7be62bdfcc097c84507bf5491968f28d. No migration, no Worker change, no switch changed.
+- Integrity checks before and after: 22 + 8 + 14 columns, all 0.
+- Deployment b58552dd (main b8c8224, `npm run deploy -- --override-loud-hours`), rollback a95414b8 (🎾116).
+- Read-only live look (pages.dev alias, no PIN): /admin 200 at 320 and 390, light and dark, no script errors, no overflow, 0 writes; the
+  live AdminEntry-D5KYiF0v.js carries Early until. The deployed code on a fresh copy of live (local only, PIN swapped in the copy, deleted
+  after): Early bird on for everyone, Create shows Early price $18, Regular price $20, Early until Fri, Dec 4, 7 PM (for a Tue, Dec 8 date);
+  no cup in the admin header; View as 81 px wide with 14 px sides at 390 (73 px before), 10 px sides at 320; header one line; no errors.
+- For the audit: e2e/zip83.cjs check I fails on main too (it lists Zip 83's own test page stages, replaced by every later zip since Zip 90);
+  not caused by 117.
