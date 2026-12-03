@@ -6,7 +6,7 @@
 //   Boxes: the game on each court now (Playing), or, while a court waits, the last game it finished (Done). The round pill (RD3 green, RD4
 //   purple when it started early; Final / 3rd place / Semifinal / Game A in the green style) and the target (Play to 11 quiet, anything else
 //   a yellow pill).
-import type { AdminDayGame, AdminDayView, AdminRoundsView, CourtNow } from '../../../shared/tournament';
+import type { AdminDayGame, AdminDayView, AdminRoundsView, CourtNow, LateView } from '../../../shared/tournament';
 import { startMsOf } from '../../../shared/tournamentTickets';
 
 export type BarState = 'done' | 'now' | 'early' | 'later';
@@ -29,7 +29,8 @@ export interface NightBox {
   where: string;
   playTo: number;
   pill: { text: string; tone: 'green' | 'purple' };
-  status: 'playing' | 'done';
+  /** Zip 119: 'waiting': a free court's game held for a late team or player (gray, "Starts when they arrive"). */
+  status: 'playing' | 'done' | 'waiting';
   a: string;
   b: string;
   scoreA: number | null;
@@ -48,6 +49,9 @@ export interface NightModel {
   /** Scores in among the games shown on the courts now ("1 of 2 in"). */
   inCount: number;
   sitting: string[];
+  /** Zip 119: each team (or player) running late now ("Parker + Quinn", the 15 minute nudge), and who can be marked. */
+  late: { unit: string; label: string; nudge?: string }[];
+  lateChoices: { unit: string; label: string }[];
   /** Every game of the night is in (the boxes give way to Reveal standings / End tournament). */
   allIn: boolean;
 }
@@ -75,8 +79,16 @@ const pairOf = (names: readonly string[]) => names.map(cardName).join(' + ');
 
 const players = (n: number) => `${n} ${n === 1 ? 'player' : 'players'}`;
 const whereOf = (court: number, numbers: number[] | null) => `Court ${numbers?.[court - 1] ?? court}`;
-/** The box for each court: the game on it now, else the last game it finished. */
-const shownOn = (courts: CourtNow[] | undefined) => (courts ?? []).map((c) => ({ court: c.court, num: c.num ?? c.last, playing: c.num !== null })).filter((c): c is { court: number; num: number; playing: boolean } => c.num !== null);
+/** The box for each court: the game on it now, else (Zip 119) the held game waiting for a late team, else the last game it finished. */
+const shownOn = (courts: CourtNow[] | undefined) =>
+  (courts ?? [])
+    .map((c) => ({ court: c.court, num: c.num ?? c.waiting ?? c.last, playing: c.num !== null, waiting: c.num === null && c.waiting != null }))
+    .filter((c): c is { court: number; num: number; playing: boolean; waiting: boolean } => c.num !== null);
+/** Zip 119: Running late as the card shows it (names as on the boxes: "Christopher V."). */
+const lateOf = (late: LateView | undefined) => ({
+  late: (late?.now ?? []).map((x) => ({ unit: x.unit, label: pairOf(x.players), ...(x.nudge ? { nudge: x.nudge } : {}) })),
+  lateChoices: (late?.choices ?? []).map((x) => ({ unit: x.unit, label: pairOf(x.players) })),
+});
 
 export function americanoNightModel(r: AdminRoundsView): NightModel {
   const rounds = [...new Set(r.games.map((g) => g.round))].sort((a, b) => a - b);
@@ -87,7 +99,7 @@ export function americanoNightModel(r: AdminRoundsView): NightModel {
   }));
   const bars: NightBar[] = rounds.map((n, i) => ({ key: `r${n}`, label: `RD${n}`, state: states[i], rounds: [n] }));
   const nowRound = rounds[states.indexOf('now')] ?? Infinity;
-  const boxes: NightBox[] = shownOn(r.courtsNow).map(({ court, num }) => {
+  const boxes: NightBox[] = shownOn(r.courtsNow).map(({ court, num, waiting }) => {
     const g = r.games.find((x) => x.num === num)!;
     const scored = g.scoreA !== null && g.scoreB !== null;
     return {
@@ -97,7 +109,7 @@ export function americanoNightModel(r: AdminRoundsView): NightModel {
       playTo: g.playTo,
       pill: { text: `RD${g.round}`, tone: g.round > nowRound ? 'purple' : 'green' },
       // A score cleared on a waiting court's last game: it needs one (Score), it is not in.
-      status: !isIn(g.status) ? 'playing' : 'done',
+      status: waiting ? 'waiting' : !isIn(g.status) ? 'playing' : 'done',
       a: pairOf(g.a.names),
       b: pairOf(g.b.names),
       scoreA: g.scoreA,
@@ -112,6 +124,7 @@ export function americanoNightModel(r: AdminRoundsView): NightModel {
     boxes,
     inCount: boxes.filter((b) => b.status === 'done').length,
     sitting: (r.sittingNow ?? []).map(cardName),
+    ...lateOf(r.late),
     allIn: r.games.length > 0 && r.games.every((g) => isIn(g.status)),
   };
 }
@@ -134,7 +147,7 @@ export function doublesNightModel(d: AdminDayView, partner = false): NightModel 
   const states = barStates(groups.map((x) => ({ done: x.games.every(done), started: x.games.some((g) => !!g.started || !!g.winner) })));
   const bars: NightBar[] = groups.map((x, i) => ({ key: x.key, label: x.label, state: states[i], rounds: [...new Set(x.games.map((g) => g.round))].sort((a, b) => a - b), ...(x.wide ? { wide: true as const } : {}) }));
   const nowIndex = states.indexOf('now');
-  const boxes: NightBox[] = shownOn(d.courtsNow).map(({ court, num }) => {
+  const boxes: NightBox[] = shownOn(d.courtsNow).map(({ court, num, waiting }) => {
     const g = d.games.find((x) => x.num === num)!;
     const barIndex = groups.findIndex((x) => x.games.includes(g));
     const text = g.tieLabel ?? (g.stage === 'pool' ? `RD${g.round}` : g.finalGame ? `Final · G${g.finalGame}` : (PLAYOFF_PILL[g.stage] ?? 'Playoff'));
@@ -152,7 +165,7 @@ export function doublesNightModel(d: AdminDayView, partner = false): NightModel 
       where: whereOf(court, d.courtNumbers),
       playTo: g.playTo,
       pill: { text, tone: g.stage === 'pool' && nowIndex >= 0 && barIndex > nowIndex ? 'purple' : 'green' },
-      status: !done(g) ? 'playing' : 'done',
+      status: waiting ? 'waiting' : !done(g) ? 'playing' : 'done',
       a: (g.a?.players.length ? pairOf(g.a.players) : g.a?.name) || g.waitA || 'Not decided',
       b: (g.b?.players.length ? pairOf(g.b.players) : g.b?.name) || g.waitB || 'Not decided',
       scoreA: g.skipped ? null : g.scoreA,
@@ -170,6 +183,7 @@ export function doublesNightModel(d: AdminDayView, partner = false): NightModel 
     boxes,
     inCount: boxes.filter((b) => b.status === 'done').length,
     sitting: (d.sittingNow ?? []).map(cardName),
+    ...lateOf(d.late),
     allIn: d.games.length > 0 && d.games.every(done),
   };
 }

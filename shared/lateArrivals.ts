@@ -9,8 +9,8 @@
 //   'tournament_maybe:<id>'  Might be late before the night: the units tagged, in the order they were tagged (["teamId", ...]).
 // The rule that uses Running late is shared/rollingCourts.ts (the replay); the order of the first sits is shared/firstSit.ts.
 
-export const LATE_TASK = 'tournament_late:';
-export const MAYBE_TASK = 'tournament_maybe:';
+export const LATE_TASK = "tournament_late:";
+export const MAYBE_TASK = "tournament_maybe:";
 
 /** One Running late mark. */
 export interface LateMark {
@@ -20,7 +20,8 @@ export interface LateMark {
   out?: string;
 }
 
-const isIso = (x: unknown): x is string => typeof x === 'string' && Number.isFinite(Date.parse(x));
+const isIso = (x: unknown): x is string =>
+  typeof x === "string" && Number.isFinite(Date.parse(x));
 
 /** The stored marks (bad or missing JSON: none). */
 export function parseLate(json: string | null | undefined): LateMark[] {
@@ -29,8 +30,20 @@ export function parseLate(json: string | null | undefined): LateMark[] {
     const v = JSON.parse(json);
     if (!Array.isArray(v)) return [];
     return v
-      .filter((x) => x && typeof x === 'object' && typeof x.u === 'string' && x.u && isIso(x.at))
-      .map((x) => ({ u: x.u as string, at: x.at as string, ...(isIso(x.here) ? { here: x.here as string } : {}), ...(isIso(x.out) ? { out: x.out as string } : {}) }));
+      .filter(
+        (x) =>
+          x &&
+          typeof x === "object" &&
+          typeof x.u === "string" &&
+          x.u &&
+          isIso(x.at),
+      )
+      .map((x) => ({
+        u: x.u as string,
+        at: x.at as string,
+        ...(isIso(x.here) ? { here: x.here as string } : {}),
+        ...(isIso(x.out) ? { out: x.out as string } : {}),
+      }));
   } catch {
     return [];
   }
@@ -41,7 +54,13 @@ export function parseMaybe(json: string | null | undefined): string[] {
   if (!json) return [];
   try {
     const v = JSON.parse(json);
-    return Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && x.length > 0))] : [];
+    return Array.isArray(v)
+      ? [
+          ...new Set(
+            v.filter((x): x is string => typeof x === "string" && x.length > 0),
+          ),
+        ]
+      : [];
   } catch {
     return [];
   }
@@ -53,17 +72,28 @@ export const isOpen = (m: LateMark): boolean => !m.here && !m.out;
 /** The marks still open (one per unit: a unit is never marked twice at once). */
 export function openMarks(marks: readonly LateMark[]): LateMark[] {
   const seen = new Set<string>();
-  return marks.filter((m) => isOpen(m) && !seen.has(m.u) && (seen.add(m.u), true));
+  return marks.filter(
+    (m) => isOpen(m) && !seen.has(m.u) && (seen.add(m.u), true),
+  );
 }
 
 /** The marks as the rule's spans, keyed by what the replay calls the players (`keyOf`: a team id -> "T3"; a player id as it is). */
-export function lateSpans(marks: readonly LateMark[], keyOf: (u: string) => string | null = (u) => u): { key: string; from: number; until: number | null }[] {
+export function lateSpans(
+  marks: readonly LateMark[],
+  keyOf: (u: string) => string | null = (u) => u,
+): { key: string; from: number; until: number | null }[] {
   const out: { key: string; from: number; until: number | null }[] = [];
   for (const m of marks) {
     const key = keyOf(m.u);
     if (!key) continue;
-    const ends = [m.here, m.out].filter((x): x is string => !!x).map((x) => Date.parse(x));
-    out.push({ key, from: Date.parse(m.at), until: ends.length ? Math.min(...ends) : null });
+    const ends = [m.here, m.out]
+      .filter((x): x is string => !!x)
+      .map((x) => Date.parse(x));
+    out.push({
+      key,
+      from: Date.parse(m.at),
+      until: ends.length ? Math.min(...ends) : null,
+    });
   }
   return out;
 }
@@ -72,7 +102,8 @@ export function lateSpans(marks: readonly LateMark[], keyOf: (u: string) => stri
 export const NUDGE_MINUTES = 15;
 
 /** Whole minutes since the mark (never below 0). */
-export const minutesLate = (at: string, nowIso: string): number => Math.max(0, Math.floor((Date.parse(nowIso) - Date.parse(at)) / 60_000));
+export const minutesLate = (at: string, nowIso: string): number =>
+  Math.max(0, Math.floor((Date.parse(nowIso) - Date.parse(at)) / 60_000));
 
 /** The nudge line: "Still waiting. 15 min." from 15 minutes on (the minutes keep counting), else null. */
 export function nudgeWords(at: string, nowIso: string): string | null {
@@ -88,8 +119,15 @@ export const lateLine = (label: string): string => `Running late: ${label}`;
  * before the round before it ended. Only a late hold does that (a held game finishes its round late while later games played on): that round
  * has begun, so no break is owed and its other games are not kept waiting for one nobody sees. With no Running late mark: never (as before).
  */
-export function dropBrokenBreaks(breaks: Map<number, number>, breakMs: number, anyLate: boolean, startsOf: (round: number) => number[]): Map<number, number> {
+export function dropBrokenBreaks(
+  breaks: Map<number, number>,
+  breakMs: number,
+  anyLate: boolean,
+  startsOf: (round: number) => number[],
+): Map<number, number> {
   if (!anyLate) return breaks;
-  for (const [round, until] of [...breaks]) if (startsOf(round).some((ms) => ms < until - breakMs)) breaks.delete(round);
+  for (const [round, until] of [...breaks])
+    if (startsOf(round).some((ms) => ms < until - breakMs))
+      breaks.delete(round);
   return breaks;
 }

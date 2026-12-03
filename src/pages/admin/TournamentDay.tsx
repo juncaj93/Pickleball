@@ -18,6 +18,7 @@ import { AdminTieCards, EndCards } from './TournamentEnd';
 import { ScoreboardSheet } from './Scoreboard';
 import { boardGame, firstOpenRound } from './scoreboardData';
 import { NightCard as NightCardView } from './NightCard';
+import { MaybeChip } from './MaybeChip';
 import { doublesNightModel, nightOnAt } from './nightCardData';
 import { StandingsList } from './StandingsList';
 
@@ -343,6 +344,7 @@ function FixTeamsCard({ ctx, t, d }: { ctx: AdminCtx; t: AdminTournamentView; d:
 /** The published teams: each name with its players under it, and a pencil (the organizer renames any team, any time). */
 function TeamList({ ctx, t, d }: { ctx: AdminCtx; t: AdminTournamentView; d: AdminDayView }) {
   const [rename, setRename] = useState<AdminDayTeam | null>(null);
+  const { busy, save } = useSave(ctx);
   return (
     <>
       <ol className="tm-gd-teams" data-tm-team-list>
@@ -355,6 +357,14 @@ function TeamList({ ctx, t, d }: { ctx: AdminCtx; t: AdminTournamentView; d: Adm
                 {team.pool && <span className="tm-gd-poolmark"> · {groupName(team.pool, true)}</span>}
               </span>
               <span className="tm-gd-tplayers">{team.players.map((p) => p.name).join(' + ')}</span>
+              {d.maybe && (
+                <MaybeChip
+                  tag={d.maybe.tagged.find((x) => x.unit === team.id)}
+                  name={team.name}
+                  busy={busy}
+                  onTap={(on) => void save(() => gamesCall(t, { action: 'maybe', unit: team.id }), on ? `${team.name} sits first if they are late` : 'Might be late is off')}
+                />
+              )}
             </span>
             <button type="button" className="tm-gd-pencil" aria-label={`Rename ${team.name}`} onClick={() => setRename(team)} data-tm-rename={team.seat}>
               <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -523,6 +533,9 @@ function NightControls({ ctx, t, d }: { ctx: AdminCtx; t: AdminTournamentView; d
         warmUp={!!d.warmUp}
         breakNow={d.breakNow ?? null}
         onSkipBreak={() => void save(() => gamesCall(t, { action: 'skipBreak' }), 'Break skipped')}
+        onLate={(unit) => void save(() => gamesCall(t, { action: 'late', unit }), 'Marked running late')}
+        onHere={(unit) => void save(() => gamesCall(t, { action: 'here', unit }), 'Their game goes next')}
+        onNotComing={(unit) => void save(() => gamesCall(t, { action: 'notComing', unit }), 'Not coming: their games are off')}
         holdBonus={left || !!d.fix}
         onBonus={(key) => void save(() => gamesCall(t, { action: 'bonus', key }), d.bonus?.kind === 'semis' ? 'Semifinals added' : d.bonus?.kind === 'bestOf3' ? 'The Final is best of 3' : 'Round added')}
       />

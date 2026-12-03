@@ -36,6 +36,8 @@ const EARLY_LOOK: NightModel = {
   ],
   inCount: 0,
   sitting: ['Wren', 'Christopher V.'],
+  late: [],
+  lateChoices: [],
   allIn: false,
 };
 
