@@ -6,7 +6,8 @@
 //                    days (yellow hourglass, Book), and the games past the 14 days (blue hourglass, "Opens Dec 15" instead of Book). Every other
 //                    game inside the 14 days is booked on the calendar, so only those three looks show. Nobody's seat is touched.
 //   zip121_created   a booking on a day with no game (Court 6): the game is made, Booked, Alex in, no Telegram.
-//   zip121_fixtime   the yellow game's day is booked 30 minutes later on CourtReserve: "Time does not match" with Fix time.
+//   zip121_fixtime   the yellow game's day is booked 30 minutes earlier on CourtReserve (later would run past the
+//                    venue's 10 PM close, which Change time refuses): "Time does not match" with Fix time.
 //   zip121_nocourt   the yellow game alone: "No court booked for ..." with Cancel / Keep / Remind me.
 //   zip121_alerts    rules 6 to 9 at once: a booking that vanished from a game with people in, two bookings on one day, two courts on a regular
 //                    night, and a game canceled on the site whose court is still booked.
@@ -177,7 +178,7 @@ export async function zip121Stage(ctx: Ctx, group: Group, stage: Zip121Stage, ot
     return { ok: true, stage, made };
   }
   if (stage === 'zip121_fixtime') {
-    await read(ctx, group, [booking(first, 4), ev(plus(second.starts_at, 30 * 60_000), plus(second.ends_at, 30 * 60_000), [5], uidOf(second.id)), ...background([])]);
+    await read(ctx, group, [booking(first, 4), ev(plus(second.starts_at, -30 * 60_000), plus(second.ends_at, -30 * 60_000), [5], uidOf(second.id)), ...background([])]);
     return { ok: true, stage, game: second.id };
   }
   if (stage === 'zip121_alerts') {

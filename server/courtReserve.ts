@@ -486,7 +486,9 @@ export function courtReserveHome(
 ): CourtReserveView {
   const { copy, at } = copyOf(rows);
   const stale = !at || ctx.nowMs - Date.parse(at) > STALE_AFTER_MS;
-  if (stale && !ctx.env.SANDBOX && !isPretend(ctx.db) && !viewOnlyCookie(ctx)) {
+  // Nothing to read (a preview with no fake calendar saved, or no feed link set): no read starts, so Home costs no trip at all.
+  const feed = courtReservePreview(ctx) ? rows.some((r) => r.session_id === null && r.task === CR_FAKE_TASK && r.kind === 'mark') : !!(ctx.env.COURTRESERVE_FEED_URL ?? '').trim();
+  if (stale && feed && !ctx.env.SANDBOX && !isPretend(ctx.db) && !viewOnlyCookie(ctx)) {
     ctx.waitUntil(pollCourtReserve(ctx, group, 'check'));
   }
   const marks = marksFrom(rows.filter((r) => r.kind === 'mark'));

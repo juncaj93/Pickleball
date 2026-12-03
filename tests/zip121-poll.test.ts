@@ -290,6 +290,39 @@ describe('Zip 121: the clock reads the calendar', () => {
     expect(d.courtReserve.cards.map((c: any) => c.kind)).toContain('gone');
   });
 
+  it('Home: on asks the same number of database trips as off (its one read rides the shared trip); no calendar to read starts no read', async () => {
+    const trips = async (env: Record<string, unknown>) => {
+      const w = await world({ env: { ...env, COURTRESERVE_FEED_URL: '' } });
+      // Fewer database trips on, as on live.
+      expect((await w.organizer.call('PUT', '/api/admin/speed-fewer-queries-switch', { on: true })).status).toBe(200);
+      await w.organizer.call('GET', '/api/admin/dashboard');
+      await w.app.settle();
+      let n = 0;
+      const db = w.app.env.DB as any;
+      w.app.env.DB = new Proxy(db, {
+        get(t, k) {
+          if (k === 'batch') return (list: any[]) => (n++, t.batch(list));
+          if (k === 'prepare')
+            return (sql: string) => {
+              const s = t.prepare(sql);
+              const wrap = (x: any): any => new Proxy(x, { get: (o, m) => (m === 'bind' ? (...v: unknown[]) => wrap(o.bind(...v)) : m === 'first' || m === 'all' || m === 'run' ? (...a: unknown[]) => (n++, o[m](...a)) : Reflect.get(o, m)) });
+              return wrap(s);
+            };
+          return Reflect.get(t, k);
+        },
+      });
+      const d = (await w.organizer.call('GET', '/api/admin/dashboard')).data;
+      await w.app.settle();
+      return { n, cr: d.courtReserve !== undefined, reads: w.feed.reads };
+    };
+    const off = await trips({ COURTRESERVE_SYNC: 'off' });
+    const on = await trips({});
+    expect(off.cr).toBe(false);
+    expect(on.cr).toBe(true);
+    expect(on.n).toBe(off.n);
+    expect(on.reads).toBe(0);
+  });
+
   it('Home starts a fresh read only when the last one is over 10 minutes old', async () => {
     const w = await world();
     w.feed.now = { status: 200, body: cal(ev(TUE, TUE_END, 'Court #4')) };
