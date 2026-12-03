@@ -1156,6 +1156,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Zip 119 (picture 6): "Late" on the row of a game that waits for a late team or player: the quiet gray tag, at the row's right like a result. */
+.tc-gd-tag-late {
+  background: var(--fill);
+  color: var(--ink-2);
+}
+
 /* Zip 118 (🎾118.more games): THE SCORE NUDGE. The game has been on its court longer than its planned time and has no score yet: the same
    Enter score button, a little taller, with a soft white ring that breathes every 2.4 seconds (still with reduced motion: a steady ring).
    No new words, no alert, no sound. */

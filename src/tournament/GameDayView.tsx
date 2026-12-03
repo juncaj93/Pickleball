@@ -8,7 +8,7 @@
 // No clock times except "Game 1 begins at" (and The night's times with pools, as mock 51 draws them). Names only.
 import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 import { BreakLeft } from './parts';
-import type { PlayerDayBreak, PlayerDayGame, PlayerDayView, PlayerTournamentView } from '../../shared/tournament';
+import type { LateCard, PlayerDayBreak, PlayerDayGame, PlayerDayView, PlayerTournamentView } from '../../shared/tournament';
 import { api, ApiError, storageGet, storageSet, VIEW_ONLY_MESSAGE } from '../lib';
 import { CourtMap } from '../GameDay';
 import { Sheet, useToast } from '../ui';
@@ -172,6 +172,12 @@ export function GamesCard({ day }: { day: PlayerDayView }) {
                 <b>
                   <span className="tc-gd-with">{w.title}</span>
                   {g.state !== 'done' && g.opponent && !g.skipped && g.playTo < 11 && <PlayToPill to={g.playTo} />}
+                  {/* Zip 119 (picture 6): the other team is running late. */}
+                  {g.late && g.state !== 'done' && (
+                    <span className="tc-gd-tag tc-gd-tag-late" data-tc-day-late>
+                      Late
+                    </span>
+                  )}
                   {g.state === 'done' && g.won !== undefined && (
                     <span className={g.won ? 'tc-gd-tag tc-gd-tag-won' : 'tc-gd-tag'} data-tc-day-result>
                       {resultTag(g.won, g.score)}
@@ -191,6 +197,21 @@ export function GamesCard({ day }: { day: PlayerDayView }) {
           </li>
         )}
       </ul>
+    </section>
+  );
+}
+
+/**
+ * Zip 119 (pictures 5 and 6): this team's current game waits for a late team, in the big card's place. Their own team is late: "Round 1 ·
+ * Running late" / "Your game waits for you" / "Next: vs Net Ninjas on Court 1."; the other side: "Round 1" / "Waiting on Third Shot Gang" /
+ * "Your game starts when they arrive." The same dark card as the break card; the same body font.
+ */
+export function LateWaitCard({ c }: { c: LateCard }) {
+  return (
+    <section className="tc-gd-hero tc-gd-breakcard tc-gd-latecard" aria-label={`${c.kicker}. ${c.title}`} data-tc-late-card={c.me ? 'me' : 'other'}>
+      <p className="tc-gd-next-kicker">{c.kicker}</p>
+      <h3 className="tc-gd-next-title">{c.title}</h3>
+      <p className="tc-gd-next-sub">{c.sub}</p>
     </section>
   );
 }
@@ -754,7 +775,13 @@ export function DayBody({ t, day: real, org, onChanged }: { t: PlayerTournamentV
           <TeamBreakCard b={brk} day={day} />
         </Slide>
       )}
-      {!brk && next && (tiePhase === null || (tiePhase === 'playoff' && next.stage === 'tie')) && (
+      {/* Zip 119: the current game waits for a late team: the dark card in the big card's place. */}
+      {!brk && !litGame && day.lateCard && tiePhase === null && (
+        <Slide k={`late-${next?.num ?? 0}`}>
+          <LateWaitCard c={day.lateCard} />
+        </Slide>
+      )}
+      {!brk && next && !(day.lateCard && !litGame && tiePhase === null) && (tiePhase === null || (tiePhase === 'playoff' && next.stage === 'tie')) && (
         <Slide k={next.num}>
           <UpNext
             g={next}

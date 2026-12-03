@@ -73,10 +73,12 @@ import {
 } from '../shared/tournamentSchedule';
 import { startMsOf, ticketOwed } from '../shared/tournamentTickets';
 import { claimTime, isPinText, pinOf, pinText, rollCourts, type RollResult } from '../shared/rollingCourts';
+import { reorderRoundRobin, sitWords } from '../shared/firstSit';
+import { dropBrokenBreaks, isOpen, LATE_TASK, lateSpans, type LateMark, MAYBE_TASK, nudgeWords, openMarks, parseLate, parseMaybe } from '../shared/lateArrivals';
 import { diffLabel } from '../shared/scores';
-import type { CourtNow } from '../shared/tournament';
+import type { CourtNow, LateCard, LateView, MaybeView } from '../shared/tournament';
 import type { TicketWithName } from './tournamentMoney';
-import { americanoGameAction, americanoGamesAction, lastAddedAt, NOT_ON_COURT, readPair, saveAmericanoCourts } from './americanoDay';
+import { americanoGameAction, americanoGamesAction, amFacts, amLateView, amMaybeView, lastAddedAt, NOT_ON_COURT, readNight, readPair, saveAmericanoCourts } from './americanoDay';
 import {
   firstName,
   logPlayer,
@@ -362,6 +364,9 @@ interface DayFacts {
   /** Zip 89: Round 1 is being played ("Warm up 5 to 10 min, then play."), and the break on now (the round after it, until when: ms). */
   warmUp: boolean;
   breakNow: { round: number; until: number } | null;
+  /** Zip 119: every Running late mark of the night, and the teams late right now (their seat). Held games and waiting courts: `roll`. */
+  lateMarks: LateMark[];
+  lateNow: { mark: LateMark; seat: number }[];
 }
 
 /** Zip 89: the Final as a series. One game (as always), or best of 3: the games so far, the wins of side a and side b, and the winner's side. */
@@ -374,6 +379,8 @@ export interface FinalSeries {
 
 function facts(t: TournamentRow, teams: TeamRow[], all: GameRow[], tz: string, nowMs: number, tieRows: readonly TieRow[] = []): DayFacts {
   const bySeat = new Map(teams.map((x) => [x.seat, x]));
+  // Zip 119: Running late marks (shared/lateArrivals.ts), read with the tournament row.
+  const lateMarks = parseLate(t.late_json);
   // Teams that left: all of them never play again (`gone`); the ones that left during pool play (a pool game of theirs skipped) also drop below
   // every team still playing (`out`). A team that left after its pool was done keeps its place, and a playoff it cannot play is a walkover.
   const gone = new Set(teams.filter((x) => x.out_at).map((x) => x.seat));
@@ -437,6 +444,10 @@ function facts(t: TournamentRow, teams: TeamRow[], all: GameRow[], tz: string, n
     courtsOf(t),
     noSit,
   );
+  // Zip 119: a round a late hold already began (a game of it on a court before the round before it ended) owes no break.
+  dropBrokenBreaks(breaks, BREAK_MINUTES * 60_000, lateMarks.length > 0, (r) =>
+    (plannedRounds.get(r) ?? []).map((g) => pinOf(g.claim_at, g.court)?.at).filter((x): x is number => x !== undefined),
+  );
   const roll = rollCourts(
     planned.map((g) => {
       const r = resolved.get(g.num);
@@ -462,6 +473,12 @@ function facts(t: TournamentRow, teams: TeamRow[], all: GameRow[], tz: string, n
     }),
     courtsOf(t),
     nowMs,
+    // Zip 119: Running late (a team is the unit: its seat is what the replay calls it). Kept after the team leaves (Not coming): the night's past
+    // replays the same (its held game never went back on a court; its games still to play are off).
+    lateSpans(lateMarks, (u) => {
+      const team = teams.find((x) => x.id === u);
+      return team ? `T${team.seat}` : null;
+    }),
   );
   const roundBegan = new Map<number, number>();
   for (const [num, ms] of roll.startAt) {
@@ -666,9 +683,15 @@ function facts(t: TournamentRow, teams: TeamRow[], all: GameRow[], tz: string, n
   const firstOpen = Math.min(...games.filter((g) => !decided(g)).map((g) => g.round));
   const warmUp = started && !over && firstOpen === 1;
   const breakNow = started && !over && !t.paused_at ? brk.now : null;
+  // Zip 119: the teams still late (open marks of teams still in the night), with the seat the replay knows them by.
+  const lateNow = openMarks(lateMarks).flatMap((m) => {
+    const team = teams.find((x) => x.id === m.u && !x.out_at);
+    return team ? [{ mark: m, seat: team.seat }] : [];
+  });
   // Zip 118: games on a court past their table time with no score yet (the players' card nudges Enter score).
   const dueNums = new Set(t.paused_at ? [] : games.filter((g) => (onCourtMin(g) ?? -1) >= tableMin(g)).map((g) => g.num));
-  return { teams, games, blocks, records, tieLabel, spunAt, bySeat, gone, results, resolved, out, plan, anyResult, started, over, check, shorter, tiesEnd, start: real.start, end: real.start + real.minutes, roll, startedNums, liveNums, series, pace, warmUp, breakNow, dueNums };
+  // Zip 119 (Alex, Dec 3): no offer while a team is late (their held game keeps a round open; the offer comes back on They're here or Not coming).
+  return { teams, games, blocks, records, tieLabel, spunAt, bySeat, gone, results, resolved, out, plan, anyResult, started, over, check, shorter, tiesEnd, start: real.start, end: real.start + real.minutes, roll, startedNums, liveNums, series, pace: lateNow.length ? { ...pace, offer: null } : pace, warmUp, breakNow, lateMarks, lateNow, dueNums };
 }
 
 /** Zip 89: the break on now as the screens get it (the round after it, when it ends, and the server's clock for the countdown). */
@@ -847,6 +870,7 @@ export function adminDayView(
       ...(g.claim_by && g.result_by === 'players' ? { by: names.get(g.claim_by) ?? 'A player' } : {}),
       ...(f.tieLabel.get(g.num) ? { tieLabel: f.tieLabel.get(g.num) } : {}),
       started: f.startedNums.has(g.num),
+      ...(f.roll.held.has(g.num) ? { held: true as const } : {}),
       ...(f.series.bestOf3 && g.stage === 'final' ? { finalGame: f.series.nums.indexOf(g.num) + 1 } : {}),
     };
   });
@@ -918,6 +942,50 @@ export function adminDayView(
     ...(phase === 'published' && f.warmUp ? { warmUp: true as const } : {}),
     ...(phase === 'published' && f.breakNow ? { breakNow: breakView(f.breakNow, nowMs) } : {}),
     ...(f.series.bestOf3 ? { bestOf3: { wins: f.series.wins, winner: f.series.winner } } : {}),
+    // After the end time an open mark keeps its line (They're here, Not coming); only a new Running late is closed then.
+    ...(phase === 'published' && f.games.length && (!f.over || f.lateNow.length) ? { late: lateViewOf(f, names, nowMs) } : {}),
+    ...(phase === 'published' ? maybeOf(t, rows, tz, nowMs) : {}),
+  };
+}
+
+/** Zip 119: the schedule's games as the Might be late reorder reads them. */
+const slotGames = (games: readonly GameRow[]) => games.map((g) => ({ num: g.num, round: g.round, court: g.court, stage: g.stage, a: g.slot_a, b: g.slot_b, id: g.id }));
+/** Zip 119: nothing of the night has happened yet (no result, no saved court, nothing called off): the schedule's order may still change. */
+const untouched = (games: readonly GameRow[]) => games.every((g) => !g.winner && !g.claim && !g.skipped && !isPinText(g.claim_at));
+
+/**
+ * Zip 119: Might be late on the teams card (published, before the night starts, nothing played): only on a schedule with a round robin to
+ * reorder (5 teams on 2 courts). Each tagged team and the round it now sits.
+ */
+function maybeOf(t: TournamentRow, rows: DayRows, tz: string, nowMs: number): { maybe?: MaybeView } {
+  if (!t.final_date || nowMs >= nightStartMs(t, tz) || !untouched(rows.games)) return {};
+  const tags = parseMaybe(t.maybe_json);
+  const seatOf = new Map(rows.teams.map((x) => [x.id, x.seat]));
+  const r = reorderRoundRobin(slotGames(rows.games), rows.teams.length, tags.flatMap((u) => (seatOf.has(u) ? [seatOf.get(u)!] : [])));
+  if (!r) return {};
+  return { maybe: { can: true, tagged: tags.filter((u) => seatOf.has(u)).map((u) => ({ unit: u, words: r.gave.has(seatOf.get(u)!) ? sitWords(r.gave.get(seatOf.get(u)!)!) : 'no sit to give' })) } };
+}
+
+/**
+ * Zip 119: Running late on the organizer's night card. The teams late now (mark order) with the 15 minute nudge, and who can be marked: a team
+ * still in the night, not late now, with a game still to start (a team on a court, or done for the night, has nothing to hold).
+ */
+function lateViewOf(f: DayFacts, names: ReadonlyMap<string, string>, nowMs: number): LateView {
+  const playersOf = (x: TeamRow) => [x.player_a, x.player_b].filter((id): id is string => !!id).map((id) => names.get(id) ?? 'A player');
+  const nowIso = new Date(nowMs).toISOString();
+  const lateIds = new Set(f.lateNow.map((x) => x.mark.u));
+  const toStart = new Set(
+    f.games
+      .filter((g) => !decided(g) && !f.startedNums.has(g.num))
+      .flatMap((g) => [f.resolved.get(g.num)?.a, f.resolved.get(g.num)?.b])
+      .filter((x): x is number => typeof x === 'number'),
+  );
+  return {
+    now: f.lateNow.map(({ mark, seat }) => {
+      const nudge = nudgeWords(mark.at, nowIso);
+      return { unit: mark.u, players: playersOf(f.bySeat.get(seat)!), at: mark.at, ...(nudge ? { nudge } : {}) };
+    }),
+    choices: f.over ? [] : f.teams.filter((x) => !x.out_at && !lateIds.has(x.id) && toStart.has(x.seat)).map((x) => ({ unit: x.id, players: playersOf(x) })),
   };
 }
 
@@ -961,7 +1029,8 @@ export async function saveDoublesCourts(ctx: Ctx, t: TournamentRow, tz: string):
 }
 
 /** Zip 88: each court now (the game on it, the last game it finished). */
-const courtsNowOf = (f: DayFacts): CourtNow[] => f.roll.onCourt.map((num, i) => ({ court: i + 1, num, last: f.roll.lastOn[i] }));
+const courtsNowOf = (f: DayFacts): CourtNow[] =>
+  f.roll.onCourt.map((num, i) => ({ court: i + 1, num, last: f.roll.lastOn[i], ...(f.roll.waiting[i] != null ? { waiting: f.roll.waiting[i]! } : {}) }));
 
 /** Zip 88: the players of the teams that sit now (teams still in the night, seat order): not on a court, not in a waiting court's Done box. */
 function sittingNowOf(f: DayFacts, names: ReadonlyMap<string, string>): string[] {
@@ -1012,6 +1081,7 @@ export function playerDayView(
     return r?.a === seat ? 'a' : r?.b === seat ? 'b' : null;
   };
   let firstOpen = true;
+  const lateSeats = new Set(f.lateNow.map((x) => x.seat));
   // The round being played: the first with a game still to play.
   const roundNow = Math.min(f.check?.current ?? Infinity, ...f.games.filter((g) => !decided(g)).map((g) => g.round));
   // Zip 112 (Alex): a round robin night on 2 courts (4 or 5 teams; Pick your partner later too) says "Round 1" ... on every row, and a team's
@@ -1039,7 +1109,8 @@ export function playerDayView(
       stage: g.stage as PlayerDayGame['stage'],
       round: g.round,
       // Zip 88: a game's court is known once it is on one (rolling courts).
-      court: f.startedNums.has(g.num) ? courtNo(t, g.court) : null,
+      // Zip 119: a held game waiting on a free court shows that court (picture 6).
+      court: f.startedNums.has(g.num) ? courtNo(t, g.court) : f.roll.waiting.includes(g.num) ? courtNo(t, f.roll.waiting.indexOf(g.num) + 1) : null,
       opponent: opp ? { name: opp.name, players: playersOf(opp) } : null,
       ...(opp ? {} : { pending: r.tied ? 'Decided by the tie' : 'Not decided yet' }),
       state: done ? 'done' : firstOpen ? 'next' : 'later',
@@ -1057,6 +1128,8 @@ export function playerDayView(
       // Zip 118: on a court past its table time and no score yet: Enter score shows more prominently (a gentle nudge, nothing else).
       ...(!done && opp && f.started && !g.disputed_at && f.dueNums.has(g.num) ? { scoreDue: true as const } : {}),
       ...(rematch.has(g.num) ? { rematch: true as const } : {}),
+      // Zip 119: the other team is late now (the small "Late" tag).
+      ...(!done && other && lateSeats.has(other) ? { late: true as const } : {}),
     };
     if (!done) firstOpen = false;
     games.push(entry);
@@ -1137,6 +1210,20 @@ export function playerDayView(
     const inTie = f.blocks.some((b) => !b.order && b.seats.includes(seat));
     doneNight = poolIn && !inTie && !games.some((g) => g.stage !== 'pool') && games.every((g) => g.state === 'done');
   }
+  // Zip 119: a held game never keeps the current row from a game of theirs that is on a court now (the 5 team example: Kitchen Crew plays
+  // Round 2 while Round 1 waits for Third Shot Gang). And while their current game waits for a late team: the dark card (pictures 5 and 6).
+  const onMine = games.find((g) => g.state !== 'done' && f.liveNums.has(g.num));
+  if (onMine && onMine.state !== 'next') {
+    for (const g of games) if (g.state === 'next') g.state = 'later';
+    for (const b of breaks) if (b.state === 'next') b.state = 'later';
+    onMine.state = 'next';
+  }
+  const heldNow = !onMine && seat !== null ? games.find((g) => g.state === 'next' && f.roll.held.has(g.num)) : undefined;
+  const lateCard: LateCard | undefined = heldNow
+    ? lateSeats.has(seat!)
+      ? { me: true, kicker: `${heldNow.label} · Running late`, title: 'Your game waits for you', sub: `Next: vs ${heldNow.opponent?.name ?? 'your opponent'}${heldNow.court ? ` on Court ${heldNow.court}` : ''}.` }
+      : { me: false, kicker: heldNow.label, title: `Waiting on ${heldNow.opponent?.name ?? 'the other team'}`, sub: 'Your game starts when they arrive.' }
+    : undefined;
   // The header: "Game 2 of 3" (or "Pool play · Round 1 of 3" with pools), "Semifinal", "Final", "Done".
   const poolGames = games.filter((g) => g.stage === 'pool');
   const poolDone = poolGames.filter((g) => g.state === 'done').length;
@@ -1322,6 +1409,7 @@ export function playerDayView(
           },
         }
       : {}),
+    ...(lateCard && !t.paused_at ? { lateCard } : {}),
   };
 }
 
@@ -1370,6 +1458,13 @@ export function writeTeamsAndGames(
   when: string,
   whenValues: unknown[],
 ) {
+  // Zip 119: Might be late: the tagged teams' sits first (only the order of the round robin's rounds; with no tag, the games as planned).
+  const tags = parseMaybe(t.maybe_json);
+  const tagSeats = tags.flatMap((u) => {
+    const i = teams.findIndex((x) => x.id === u);
+    return i >= 0 ? [i + 1] : [];
+  });
+  if (games && tagSeats.length) games = reorderRoundRobin(games.map((g) => ({ ...g, a: g.a, b: g.b })), teams.length, tagSeats)?.games ?? games;
   const out = [
     db.prepare(`DELETE FROM tournament_games WHERE tournament_id = ? AND ${when}`).bind(t.id, ...whenValues),
     db.prepare(`DELETE FROM tournament_teams WHERE tournament_id = ? AND ${when}`).bind(t.id, ...whenValues),
@@ -1654,6 +1749,10 @@ export async function gamesAction(ctx: Ctx, body: Record<string, unknown>) {
     else await saveDoublesCourts(ctx, t, group.timezone);
     return out;
   }
+  // Zip 119: Might be late (before the night; both styles).
+  if (body.action === 'maybe') return maybeTap(ctx, group, t, body);
+  // Zip 119: Running late, They're here, Not coming (both styles).
+  if (body.action === 'late' || body.action === 'here' || body.action === 'notComing') return lateTap(ctx, group, t, body);
   // Zip 61: an Americano night has its own controls (scores, not who won), server/americanoDay.ts.
   if (t.format === 'americano') return americanoGamesAction(ctx, body);
   if (!t.teams_at) bad('tournament_changed', 'The teams are not published.');
@@ -2049,6 +2148,194 @@ export async function writeBestOf3(db: D1Database, t: TournamentRow, day: DayRow
  * Locked doubles, the courts' numbers set). Writes one task_log row (START_TASK) with this moment; a second tap (two phones) changes nothing.
  * Money never moves: the planned start and end, the court cost, the tickets and the prizes stay as they are.
  */
+/**
+ * Zip 119 (🎾119.late arrivals): the organizer's three taps for a team (Locked doubles, Pick your partner) or a player (Americano):
+ *   late { unit }       Running late: their games wait (shared/rollingCourts.ts holds them); everyone else keeps playing. A game of theirs on a
+ *                       court with no score steps off (its saved court is cleared, so its real start is saved when it goes on again).
+ *   here { unit }       They're here: their held games go first as courts free up.
+ *   notComing { unit }  Not coming: exactly Player left (Locked doubles: the team sits out, no swap in; Americano: their games still to play are
+ *                       off), then the mark is closed.
+ * Never automatic. The marks are one task_log row (shared/lateArrivals.ts), each write guarded on the marks as read. No money, no scores.
+ */
+async function lateTap(ctx: Ctx, group: Awaited<ReturnType<typeof organizerOn>>, t: TournamentRow, body: Record<string, unknown>) {
+  const action = v.oneOf(body.action, 'action', ['late', 'here', 'notComing'] as const);
+  const unit = v.id(body.unit, 'unit');
+  const tz = group.timezone;
+  const nowIso = ctx.nowIso;
+  if (t.status !== 'tickets' || !t.final_date || ctx.nowMs < nightStartMs(t, tz) - LIVE_BEFORE_MS) bad('not_started', 'Running late opens 30 minutes before the start.');
+  const am = t.format === 'americano';
+  // The courts are saved with the marks as they are at that moment (after the mark is written: the tournament row with the new marks).
+  const save = (row: TournamentRow = t) => (am ? saveAmericanoCourts(ctx, row, tz) : saveDoublesCourts(ctx, row, tz));
+  // The night as it is now: who can be marked, who is late, and (for Running late) the unit's games on a court with no score.
+  let view: LateView;
+  let who: string;
+  let onCourt: GameRow[] = [];
+  let leftId: string | null = null;
+  if (am) {
+    const night = await readNight(ctx.db, t);
+    const f = amFacts(t, night.signups, night.tickets, night.games, tz, ctx.nowMs);
+    if (f.over && action === 'late') bad('tournament_changed', 'The night is over.');
+    view = amLateView(f, ctx.nowMs);
+    who = [...view.now, ...view.choices].find((x) => x.unit === unit)?.players[0] ?? 'A player';
+    onCourt = f.games.filter((g) => g.started && !g.winner && !g.claim && !g.skipped && g.row && [...g.a, ...g.b].includes(unit)).map((g) => g.row!);
+    leftId = unit;
+  } else {
+    if (!t.teams_at) bad('tournament_changed', 'The teams are not published.');
+    const day = await loadDay(ctx.db, t.id);
+    const f = facts(t, day.teams, day.games, tz, ctx.nowMs, day.ties ?? []);
+    if (f.over && action === 'late') bad('tournament_changed', 'The night is over.');
+    view = lateViewOf(f, new Map(), ctx.nowMs);
+    const team = day.teams.find((x) => x.id === unit);
+    who = team?.name ?? 'A team';
+    onCourt = team ? f.games.filter((g) => f.startedNums.has(g.num) && !decided(g) && (f.resolved.get(g.num)?.a === team.seat || f.resolved.get(g.num)?.b === team.seat)) : [];
+    leftId = team?.player_a ?? team?.player_b ?? null;
+  }
+  const marks = parseLate(t.late_json);
+  const isLate = view.now.some((x) => x.unit === unit);
+  if (action === 'late') {
+    if (isLate) return { ok: true, already: true };
+    if (!view.choices.some((x) => x.unit === unit)) bad('tournament_changed', 'They cannot be marked late now. Look again.');
+  } else if (!isLate) bad('tournament_changed', 'They are not marked late. Look again.');
+  if (action === 'notComing') {
+    // Exactly Player left (no swap in), then the mark is closed (a team or player that left is never held again, closed or not).
+    if (!leftId) bad('tournament_changed', 'They are on no team.');
+    // Americano's Player left opens 15 minutes before the start (its rows are written then); before that the mark stays as it is.
+    if (am && ctx.nowMs < nightStartMs(t, tz) - 15 * 60_000) bad('not_started', 'Not coming opens 15 minutes before the start. Until then they stay Running late.');
+    if (am) await americanoGamesAction(ctx, { action: 'left', playerId: leftId });
+    else {
+      await saveDoublesCourts(ctx, t, tz);
+      await doublesGamesAction(ctx, { action: 'left', playerId: leftId }, group, t, 'left');
+    }
+    // Player left is done, so the mark must close: when another tap changed the marks in between, read them again and close it there.
+    let row = t;
+    let json: string | null = null;
+    for (let i = 0; i < 3 && json === null; i++) {
+      json = await writeLateMarks(ctx, group.id, row, closeMark(parseLate(row.late_json), unit, 'out', nowIso)).catch(() => null);
+      if (json === null) {
+        const now = await ctx.db.prepare("SELECT detail FROM task_log WHERE session_id IS NULL AND task = ? AND kind = 'mark'").bind(LATE_TASK + t.id).first<{ detail: string }>();
+        row = { ...t, late_json: now?.detail ?? null };
+      }
+    }
+    await save({ ...t, late_json: json ?? row.late_json ?? null });
+    return { ok: true };
+  }
+  // The courts as they are, saved before the mark (everything up to now stays as it was).
+  await save();
+  const json = await writeLateMarks(ctx, group.id, t, action === 'late' ? [...marks, { u: unit, at: nowIso }] : closeMark(marks, unit, 'here', nowIso));
+  if (action === 'late' && onCourt.length) {
+    // Their game on a court with no score steps off (it goes first when they arrive, and its real start is saved then).
+    await ctx.db.batch(
+      onCourt.map((g) =>
+        ctx.db.prepare("UPDATE tournament_games SET claim_at = NULL WHERE id = ? AND winner IS NULL AND claim IS NULL AND skipped = 0 AND claim_at LIKE 'on:%'").bind(g.id),
+      ),
+    );
+  }
+  await audit(ctx.db, group.id, null, action === 'late' ? 'tournament_late' : 'tournament_here', { tournament: t.name, who }, nowIso);
+  // The games that start now (the other court's next game; on They're here, the held game) get their courts saved.
+  await save({ ...t, late_json: json });
+  return { ok: true };
+}
+
+/**
+ * Zip 119: MIGHT BE LATE, the organizer's chip (before the night starts, nothing played): tag or untag a team (Locked doubles, Pick your
+ * partner: 5 teams on 2 courts) or a player (Americano, a night with sit-outs). Locked doubles: the round robin's rounds are written in the new
+ * order (shared/firstSit.ts: who plays whom never changes) in the same batch as the tags, each write guarded on nothing having happened.
+ * Americano: only the tags are written; the night (computed until its rows are written) reads them.
+ */
+async function maybeTap(ctx: Ctx, group: Awaited<ReturnType<typeof organizerOn>>, t: TournamentRow, body: Record<string, unknown>) {
+  const unit = v.id(body.unit, 'unit');
+  const tz = group.timezone;
+  if (t.status !== 'tickets' || !t.final_date || ctx.nowMs >= nightStartMs(t, tz)) bad('tournament_changed', 'The night has started. Might be late is for before it.');
+  const tags = parseMaybe(t.maybe_json);
+  const on = !tags.includes(unit);
+  const next = on ? [...tags, unit] : tags.filter((x) => x !== unit);
+  const task = MAYBE_TASK + t.id;
+  const json = JSON.stringify(next);
+  const fresh = "NOT EXISTS (SELECT 1 FROM tournament_games x WHERE x.tournament_id = ? AND (x.winner IS NOT NULL OR x.claim IS NOT NULL OR x.skipped = 1 OR x.claim_at LIKE 'on:%'))";
+  const markWrite =
+    t.maybe_json == null
+      ? ctx.db
+          .prepare(`INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) SELECT ?, ?, NULL, ?, 'mark', ?, ? WHERE NOT EXISTS (SELECT 1 FROM task_log WHERE session_id IS NULL AND task = ? AND kind = 'mark') AND ${fresh}`)
+          .bind(newId(), group.id, task, json, ctx.nowIso, task, t.id)
+      : ctx.db.prepare(`UPDATE task_log SET detail = ? WHERE session_id IS NULL AND task = ? AND kind = 'mark' AND detail = ? AND ${fresh}`).bind(json, task, t.maybe_json, t.id);
+  let who = 'a player';
+  const writes = [markWrite];
+  if (t.format === 'americano') {
+    const night = await readNight(ctx.db, t);
+    const f = amFacts(t, night.signups, night.tickets, night.games, tz, ctx.nowMs);
+    if (!amMaybeView(t, f, night.signups, night.tickets, tz, ctx.nowMs)) bad('tournament_changed', 'Might be late is not open now. Look again.');
+    if (!f.roster.includes(unit)) bad('tournament_changed', 'They are not in the night.');
+    who = f.names.get(unit) ?? 'a player';
+  } else {
+    if (!t.teams_at) bad('tournament_changed', 'The teams are not published.');
+    const day = await loadDay(ctx.db, t.id);
+    if (!maybeOf(t, day, tz, ctx.nowMs).maybe) bad('tournament_changed', 'Might be late is not open now. Look again.');
+    const team = day.teams.find((x) => x.id === unit);
+    if (!team) bad('tournament_changed', 'That team is not in the night.');
+    who = team!.name;
+    const seatOf = new Map(day.teams.map((x) => [x.id, x.seat]));
+    const r = reorderRoundRobin(slotGames(day.games), day.teams.length, next.flatMap((u) => (seatOf.has(u) ? [seatOf.get(u)!] : [])))!;
+    const moved = r.games.filter((g) => {
+      const old = day.games.find((x) => x.id === g.id)!;
+      return old.num !== g.num || old.round !== g.round;
+    });
+    // Only once the tags are written (the statement before), and only on rows exactly as read (numbers parked out of the way first: each
+    // game's number is unique in its night).
+    const PARK = 100_000;
+    const tagged = "EXISTS (SELECT 1 FROM task_log WHERE session_id IS NULL AND task = ? AND kind = 'mark' AND detail = ?)";
+    if (moved.length) {
+      // Each row parks only as it was read (number, round and last change): a second tap that raced this one (the same tags, so `tagged`
+      // holds for it too) finds the rows already moved and parks nothing (review: a shared park stranded rows at 100001 and up).
+      writes.push(
+        ...moved.map((g) => {
+          const old = day.games.find((x) => x.id === g.id)!;
+          return ctx.db
+            .prepare(`UPDATE tournament_games SET num = num + ${PARK} WHERE id = ? AND tournament_id = ? AND num = ? AND round = ? AND updated_at = ? AND ${tagged} AND ${fresh}`)
+            .bind(g.id, t.id, old.num, old.round, old.updated_at, task, json, t.id);
+        }),
+        ...moved.map((g) => {
+          const old = day.games.find((x) => x.id === g.id)!;
+          return ctx.db
+            .prepare(`UPDATE tournament_games SET num = ?, round = ?, updated_at = ? WHERE id = ? AND num = ? AND updated_at = ? AND ${tagged}`)
+            .bind(g.num, g.round, ctx.nowIso, g.id, old.num + PARK, old.updated_at, task, json);
+        }),
+      );
+    }
+  }
+  const res = await ctx.db.batch(writes);
+  if ((res[0].meta?.changes ?? 0) === 0) bad('tournament_changed', 'This just changed. Look again.');
+  await audit(ctx.db, group.id, null, 'tournament_maybe', { tournament: t.name, who, on }, ctx.nowIso);
+  return { ok: true, on };
+}
+
+/** Zip 119, PREVIEW ONLY (server/zip119Test.ts): the organizer's Might be late tap, for the "119: late arrivals" stage. */
+export const maybeTapForStage = (ctx: Ctx, group: { id: string; timezone: string }, t: TournamentRow, body: Record<string, unknown>) =>
+  maybeTap(ctx, group as Awaited<ReturnType<typeof organizerOn>>, t, body);
+
+/** Zip 119: the marks with this unit's open mark closed (They're here, Not coming). */
+const closeMark = (marks: readonly LateMark[], unit: string, field: 'here' | 'out', at: string): LateMark[] => {
+  let done = false;
+  return marks.map((m) => (!done && m.u === unit && isOpen(m) ? ((done = true), { ...m, [field]: at }) : m));
+};
+
+/** Zip 119: the marks written over the ones read (one task_log row; a tap that raced another changes nothing and says so). */
+async function writeLateMarks(ctx: Ctx, groupId: string, t: TournamentRow, marks: readonly LateMark[]): Promise<string> {
+  const task = LATE_TASK + t.id;
+  const json = JSON.stringify(marks);
+  const res =
+    t.late_json == null
+      ? await ctx.db
+          .prepare(
+            `INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) SELECT ?, ?, NULL, ?, 'mark', ?, ?
+               WHERE NOT EXISTS (SELECT 1 FROM task_log WHERE session_id IS NULL AND task = ? AND kind = 'mark')`,
+          )
+          .bind(newId(), groupId, task, json, ctx.nowIso, task)
+          .run()
+      : await ctx.db.prepare("UPDATE task_log SET detail = ? WHERE session_id IS NULL AND task = ? AND kind = 'mark' AND detail = ?").bind(json, task, t.late_json).run();
+  if ((res.meta?.changes ?? 0) === 0) bad('tournament_changed', 'This just changed. Look again.');
+  return json;
+}
+
 async function startNow(ctx: Ctx, group: { id: string; timezone: string }, t: TournamentRow) {
   const tz = group.timezone;
   if (t.started_early && Date.parse(t.started_early) <= ctx.nowMs) return { ok: true, started: t.started_early, already: true };

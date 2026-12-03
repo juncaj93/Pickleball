@@ -20,6 +20,7 @@ import { LEVEL_CHECK_NO, LEVEL_CHECK_TASK, levelCheckTask } from '../shared/leve
 import { addDays, PAID_PREFIX, paidTask, VENUE_ALERT } from '../shared/venueAlert';
 import { isZip115Stage, ZIP115_EXTRA, ZIP115_STAGES, zip115Stage } from './zip115Test';
 import { downgradeLeftovers, isZip114Stage, zip114Stage, ZIP114_STAGES } from './zip114Test';
+import { isZip119Stage, zip119Stage, ZIP119_STAGES } from './zip119Test';
 import { isZip117Stage, zip117Stage } from './zip117Test';
 
 // Zip 55, PREVIEW ONLY: the "Tournament test" page's server half. POST /api/admin/tournament-test { stage } puts the fake tournament back to a
@@ -382,6 +383,10 @@ const isZip88Stage = (s: string): s is Zip88Stage => (ZIP88_STAGES as readonly s
  *   zip112_am_before, zip112_am_break, zip112_am_after: Americano, Vic sits Round 4: before the night, Round 4 on, Round 5 on.
  */
 /**
+ * Zip 119 (🎾119.late arrivals): Running late and Might be late, the stages in server/zip119Test.ts (zip119_four_late, zip119_five,
+ * zip119_am_late, zip119_nudge, zip119_maybe, zip119_players).
+ */
+/**
  * Zip 118 (🎾118.more games), on the fake database only: The Cold Open's shape (the 5 teams of Zip 112, Locked doubles, 2 courts, 2.5 hours;
  * with 16 minute rounds the plan builds in the semifinals: 5 round robin rounds, the semifinals, the Final and 3rd place, done about 9:40 PM).
  *   zip118_fast1   fast night (10 minutes a round), Rounds 1 and 2 in, Round 3 8 minutes along: "Ahead of time" offers one more round.
@@ -443,7 +448,7 @@ const isZip86Stage = (s: string): s is Zip86Stage => (ZIP86_STAGES as readonly s
 export const ZIP87_STAGES = ['zip87_early', 'zip87_payday', 'zip87_past', 'zip87_paid', 'zip87_gameday', 'zip87_allset', 'zip87_prizes'] as const;
 type Zip87Stage = (typeof ZIP87_STAGES)[number];
 const isZip87Stage = (s: string): s is Zip87Stage => (ZIP87_STAGES as readonly string[]).includes(s);
-export const TEST_STAGES = [...ZIP118_STAGES, ...ZIP116_STAGES, ...ZIP115_STAGES, ...ZIP114_STAGES, ...ZIP112_STAGES, ...ZIP107_STAGES, ...ZIP106_STAGES, ...ZIP104_STAGES, ...ZIP97_STAGES, ...ZIP95_STAGES, ...ZIP94_STAGES, ...ZIP92_STAGES, ...ZIP90_STAGES, ...ZIP89_STAGES, ...ZIP88_STAGES, ...ZIP87_STAGES, ...ZIP86_STAGES, ...ZIP85_STAGES, ...ZIP83_STAGES, ...VENUE_STAGES, ...ZIP79_STAGES, ...ZIP77_STAGES, ...ZIP74_STAGES, ...ZIP70_STAGES, ...ZIP58_STAGES, ...AM_STAGES, ...DAY_STAGES, 'none', 'signup', 'date_picked', 'tickets_open', 'all_locked', 'odd', 'canceled', 'rescheduled', 'closed', 'hidden', 'vote_open', 'vote_majority', 'vote_tie', 'vote_finalize', 'speed_check', ...COUNTDOWN_STAGES, ...STYLE_STAGES, ...ZIP66_STAGES, 'zip71_teams'] as const;
+export const TEST_STAGES = [...ZIP119_STAGES, ...ZIP118_STAGES, ...ZIP116_STAGES, ...ZIP115_STAGES, ...ZIP114_STAGES, ...ZIP112_STAGES, ...ZIP107_STAGES, ...ZIP106_STAGES, ...ZIP104_STAGES, ...ZIP97_STAGES, ...ZIP95_STAGES, ...ZIP94_STAGES, ...ZIP92_STAGES, ...ZIP90_STAGES, ...ZIP89_STAGES, ...ZIP88_STAGES, ...ZIP87_STAGES, ...ZIP86_STAGES, ...ZIP85_STAGES, ...ZIP83_STAGES, ...VENUE_STAGES, ...ZIP79_STAGES, ...ZIP77_STAGES, ...ZIP74_STAGES, ...ZIP70_STAGES, ...ZIP58_STAGES, ...AM_STAGES, ...DAY_STAGES, 'none', 'signup', 'date_picked', 'tickets_open', 'all_locked', 'odd', 'canceled', 'rescheduled', 'closed', 'hidden', 'vote_open', 'vote_majority', 'vote_tie', 'vote_finalize', 'speed_check', ...COUNTDOWN_STAGES, ...STYLE_STAGES, ...ZIP66_STAGES, 'zip71_teams'] as const;
 const isStyleStage = (s: string): boolean => (STYLE_STAGES as readonly string[]).includes(s);
 type CountdownStage = (typeof COUNTDOWN_STAGES)[number];
 const isCountdown = (s: string): s is CountdownStage => (COUNTDOWN_STAGES as readonly string[]).includes(s);
@@ -637,7 +642,7 @@ export async function tournamentTestStage(ctx: Ctx, body: Record<string, unknown
     ctx.db.prepare('DELETE FROM tournaments WHERE group_id = ?').bind(group.id),
     ctx.db.prepare("DELETE FROM task_log WHERE group_id = ? AND kind = 'mark' AND task LIKE 'tournament_hidden:%'").bind(group.id),
     // Zip 70: the Plan's saved Expect number and the time card of the last stage's tournament.
-    ctx.db.prepare("DELETE FROM task_log WHERE group_id = ? AND kind = 'mark' AND (task LIKE 'tournament_expect:%' OR task LIKE 'tournament_time:%' OR task LIKE 'tournament_start:%')").bind(group.id),
+    ctx.db.prepare("DELETE FROM task_log WHERE group_id = ? AND kind = 'mark' AND (task LIKE 'tournament_expect:%' OR task LIKE 'tournament_time:%' OR task LIKE 'tournament_start:%' OR task LIKE 'tournament_late:%' OR task LIKE 'tournament_maybe:%')").bind(group.id),
     // Zip 95: the Level check card's answers of the last stage's tournament.
     ctx.db.prepare("DELETE FROM task_log WHERE group_id = ? AND kind = 'mark' AND task LIKE ?").bind(group.id, `${LEVEL_CHECK_TASK}%`),
     // Zip 107: the 11th player of zip107_eleventh is put away again (the preview's world is its 10 names).
@@ -647,6 +652,13 @@ export async function tournamentTestStage(ctx: Ctx, body: Record<string, unknown
     ctx.db.prepare(`UPDATE players SET is_active = 0 WHERE group_id = ? AND display_name IN (${ZIP115_EXTRA.map((n) => `'${n}'`).join(', ')}) AND phone_number LIKE '%555-022%'`).bind(group.id),
   ]);
   if (stage === 'none') return { ok: true, stage };
+  if (isZip119Stage(stage))
+    return zip119Stage(ctx, group, stage, {
+      day: (s, teams) => dayStage(ctx, group, s, undefined, USUAL_SCORE, teams),
+      americano: () => americanoStage(ctx, group, 'am_round1'),
+      teams: DAY_TEAMS,
+      americanoNames: AM_NAMES,
+    });
   if (isZip118Stage(stage)) return zip118Stage(ctx, group, stage, () => tournamentTestStage(ctx, { ...body, stage: 'zip87_payday' }));
   if (isZip116Stage(stage)) return zip116Stage(ctx, group, stage);
   if (isZip115Stage(stage)) return zip115Stage(ctx, group, stage);

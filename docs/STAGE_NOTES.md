@@ -10009,3 +10009,97 @@ integrity 22 + 8 + 14 columns, no problems; Home and Create load with no errors 
   script errors, no overflow. The live code: the 16 / 13 / 10 table, the end time line ("fit in", "Saves about") in AdminEntry, the nudge
   class; the Tournament test page not wired in (preview builds only; its stage names sit in an unreachable chunk, as in 117's live build).
   Organizer screens not opened (no read-only PIN in this session).
+
+## 🎾119.late arrivals (Wed Dec 2, 2026; branch `claude/new-session-9pppv9`, from main `1559a60` (🎾116 live); LIVE Thu Dec 3, 2026, deployment 28788cea)
+
+### Phase 1: how it works today (read from the code)
+- ROLLING COURTS (shared/rollingCourts.ts `rollCourts`, Zip 88): a pure replay. Games in play order; the moments are each finish (`result_at`),
+  each saved court (`claim_at` "on:<when>") and each `from` (a tie's wheel, a break's end). After each moment the free courts take the earliest
+  game whose players are all free AND at their own next game (`isNext`: every earlier game of that player is done or started). Nothing waits
+  for a person: a game with a missing team starts the moment a court is free. Saved courts (pins) are written after every write of the night
+  (saveDoublesCourts / saveAmericanoCourts), so a game that went on a court never moves.
+- Today a late team's Round 1 game goes on its court at the start like any other; the court stands idle until someone scores it or Alex
+  uses Player left. There is no "late" anywhere in the code.
+- PLAYER LEFT, Locked doubles and Pick your partner (server/tournamentDay.ts doublesGamesAction 'left'): Swap in a spare, or Remove: the team
+  gets `out_at`, its games still to play are skipped (result_by 'skipped', result_at now). A team out during pool play drops below every team
+  still in; one out after its pool keeps its place (a playoff it cannot play is a walkover).
+- PLAYER LEFT, Americano (server/americanoDay.ts 'left'): the player's games still to play are skipped (claim_by = who left); the three others
+  in each of those games sit that round and get a note. It does NOT rebuild the remaining rounds: partners stay as saved. Only a bonus round
+  (Zip 89 bonusRound) is made fresh from the players still in. Ranking by win % when game counts differ (unchanged).
+- Small per-night facts live in task_log 'mark' rows read as a column of the tournament row's own statement (Start now: START_COL), so no
+  screen makes an extra trip and nothing needs a migration. Late marks can be kept the same way.
+- 5 teams on 2 courts (circle method): R1 T1-T4 (Court 1), T2-T3 (Court 2), T5 sits; R2 T1-T2, T3-T5; R3 T2-T4, T1-T5 ... With Cold Open
+  names (seats 1 Net Ninjas, 2 Third Shot Gang, 3 Kitchen Crew, 4 Dill With It, 5 Dink Dynasty), Kitchen Crew vs Dink Dynasty is R2.
+- Locked doubles writes its game rows at Publish; Americano works its rounds out live until the night's first save (Zip 61/106).
+
+### What was built (phases 2 to 5)
+- THE ORDER RULE (shared/rollingCourts.ts, the replay): a Running late mark is a span (from the tap until They're here or Not coming). While it
+  is open, the late team's (Americano: the late player's) games that have not started wait; every free court takes the next game whose players
+  are all here, so everyone else plays. A game on a court with no score when the mark is made steps off (it was waiting for them anyway) and is
+  shown "Waiting" on that court. On They're here the held game is the earliest open game, so it goes on the next free court first. Games on a
+  court never move; who plays whom never changes. Semifinals wait for every pool game. With NO mark the rule is the old one exactly: a frozen
+  copy of main's rollCourts is replayed step by step against the new one (Americano 6 to 16 players and Locked doubles 3 to 8 teams, on 1
+  and 2 courts, plus saved courts, breaks and a tie game): identical at every step.
+- MARKS: one task_log row per tournament ('tournament_late:<id>', JSON [{u, at, here?, out?}]), read as a column of the tournament row's own
+  statement (START_COL), so no new database trip and no migration. Only the organizer marks (players get 401/403). Every write is guarded on the
+  marks as read; a tap that raced another says "This just changed. Look again." and changes nothing.
+- NOT COMING is the existing Player left (Locked doubles: Remove, no swap in; Americano: the player's games still to play are skipped), then
+  the mark is closed. Americano's Player left opens 15 minutes before the start, so Not coming says so before then (Running late opens 30).
+- MIGHT BE LATE (before the night only, nothing played): 5 teams on 2 courts: the round robin's rounds are put in an order where each tagged
+  team sits first (then Round 2 for a second tag); who plays whom, courts within a round and every count unchanged. 4 teams on 2 courts: every
+  team plays every round, so there is no break to give and NO chip. Americano with sit-outs: the tagged player's first sit moves to Round 1 only
+  if every rule of the night's order still holds (shared/americanoSchedule.ts endsFair). Measured on 200 random nights each: 10 players 75%
+  of players can be given it, 9 players 63%, 11 players 100%; the others' chip says "no sit to give" and nothing moves.
+- Organizer (pictures 1 to 3, 7): the quiet row "Pause | Running late | Player left" (it wraps to two lines only on a narrow phone with large
+  text, never inside a word); "Who is running late?" with a button per team (or player, three a row) and Never mind; the amber "Running late:
+  Parker + Quinn" with They're here and Not coming (Are you sure?); the gray "Waiting" court, "Starts when they arrive"; after 15 minutes
+  "Still waiting. 15 min." on that line only (no push, no text). Running late stays in the row while someone is late, so a second team can be
+  marked. The players of a waiting game are not listed under Sitting.
+- Players (pictures 5 and 6): the late team's card "Round 1 · Running late / Your game waits for you / Next: vs Net Ninjas on Court 1."; the
+  opponent's "Waiting on Third Shot Gang / Your game starts when they arrive." and a Late tag on that game in Your rounds. A team with another
+  game it can play plays it instead (the 5 team example: Kitchen Crew plays Round 2 at once).
+- PACE (read only, 🎾118 owns it): shared/smartPacing.ts measures whole rounds. A held game keeps its round open, so while a team is late the
+  live pace reads slower minute by minute (the Time check may ask for shorter games) and no bonus is offered until that round is in. On 4 teams
+  a waiting court is an idle court, so the night ends about as much later as the wait; on 5 teams and Americano with sit-outs nothing idles.
+- Review (fresh reviewer): two Might be late taps at the same moment could strand game numbers at 100001 and up (reproduced; fixed: each row
+  moves only as it was read; test added and seen failing on the old code). Not coming now always closes its mark (re-reads on a race).
+  Americano Not coming before Player left opens now says when it opens.
+- Found on the preview the morning after: once the clock passed the night's end (10 PM) the amber line disappeared while its court still
+  said Waiting. Now an open mark keeps its line (They're here, Not coming) past the end; only a new Running late is closed then (test seen
+  failing on the old code).
+
+- With 🎾118 live (merged main ba92229b, Thu Dec 3): kept both sides (118's score nudge next to 119's Late tag; 118's stages next to 119's;
+  the test page shows 119's). Alex: no offer while someone is late: the offer (one more round, semifinals, best of 3) is held while any
+  Running late mark is open and comes back on They're here or Not coming (tests/zip119-offers.test.ts, Locked doubles on 118's fast night and
+  Americano ahead; seen failing without it). A held game is never "on a court", so 118's score nudge never fires for it.
+
+### Checks
+- Unit: tests/zip119-late-rule.test.ts (59: identity with main, the 5 team example, uneven courts, pools, Americano), zip119-late-night (13,
+  real server), zip119-stages (6). Browser: e2e/zip119.cjs (A to H, in the suite) at 320 / 375 / 390 / 420 / 440, light and dark, 100 / 125 /
+  150 %: nothing wider than the screen, every button 44 px or taller, no word broken, no script errors. Pictures: docs/screenshots/zip119.
+- Admin speed (scripts/zip82-speed.ts, before / after): on 1559a60 dashboard 4 trips / 64 statements both; again on today's main 3c248dd7
+  (🎾117 in, one statement fewer) 4 / 63 and the branch 4 / 63; 5 second check 2 / 16 always (mid, am_round3, game1, the 119 stages).
+- Full unit suite on the final code: 4832 passed, 0 failed, 13 skipped (skipped on purpose, as on main). Typecheck clean.
+- Full browser suite: 105 of 105 scripts green, 3334 checks, 0 failed (admin-audit, admin-motion, admin-v2 each slipped once on the busy
+  machine and passed alone).
+- No migration, no new switch (nothing changes unless the organizer taps Running late or Might be late; with nobody marked the night is the
+  old one exactly). Shared with 🎾117 (merged in): server/tournament.ts, server/tournamentTest.ts, src/pages/admin/TournamentTest.tsx,
+  docs/STAGE_NOTES.md, e2e/suite.cjs. Likely shared with 🎾118 (not pushed yet): src/pages/admin/NightCard.tsx, nightCardData.ts,
+  server/tournamentDay.ts, server/americanoDay.ts, shared/rollingCourts.ts.
+
+### Preview
+https://claude-new-session-9pppv9.pickleball-club-9h0.pages.dev (fake database, PIN in docs/PREVIEW_FAKE_DB.md). Every 119 stage run through
+the real API; They're here and Running late tapped for real (Court 1 then played Net Ninjas vs Third Shot Gang); ends on "4 teams, one team
+late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked game numbers. Redeployed after the end time fix
+(deployment abf78ac8, Thu Dec 3), every stage run again, integrity again clean.
+
+### Live (Thu Dec 3, 2026, 3:22 PM Eastern)
+- Main fast-forwarded ba92229b to 3699d4e9 (the 118 merge plus the offer rule). Deployed with --override-loud-hours on Alex's OK (no game
+  until Sat Dec 5, 4:30 PM). Deployment 28788cea (source 3699d4e). ROLLBACK: 25866448 (🎾118, source fa24aa5).
+- Backup export-20261203202011 (19 pieces, checked). Time Travel bookmark 000029f5-00000000-00005136-70422db5171c9c2e99e2df2c26e826b3.
+- Tests after merging 118: unit 4880 passed, 0 failed, 13 skipped (on purpose); typecheck clean. Browser 106 of 106 scripts green, 3341
+  checks (admin-motion and zip108 slipped on the busy machine and passed alone; admin-audit failed twice in this folder while the dev server
+  rebuilt its cache after the merge, then passed alone here and on fresh copies of both main ba92229b and the branch). Admin speed unchanged:
+  Home 4 trips / 63 statements, 5 second check 2 / 16. Fresh reviewer: no bugs.
+- Live integrity 22 + 8 + 14 columns before and after: all zero. Read-only live look (pages.dev alias, no PIN): /, /admin, /api/status 200;
+  /admin at 320 and 390, light and dark: no script errors, no overflow, 0 writes. Live serves the new admin build (AdminEntry-DfaBIBn0).

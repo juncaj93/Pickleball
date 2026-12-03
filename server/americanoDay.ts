@@ -17,11 +17,13 @@ import { HttpError } from './http';
 import { newId } from './crypto';
 import * as v from './validate';
 import { audit } from './repo';
-import { type AdminRoundGame, type AdminRoundsView, type CourtNow, type PlayerRound, type PlayerRoundsView, shortAlertOf } from '../shared/tournament';
+import { type AdminRoundGame, type AdminRoundsView, type CourtNow, type LateCard, type LateView, type MaybeView, type PlayerRound, type PlayerRoundsView, shortAlertOf } from '../shared/tournament';
 import { claimTime, isPinText, pinOf, pinText, rollCourts } from '../shared/rollingCourts';
+import { dropBrokenBreaks, lateSpans, type LateMark, nudgeWords, openMarks, parseLate, parseMaybe } from '../shared/lateArrivals';
+import { reorderAmericano, sitWords } from '../shared/firstSit';
 import { firstAnswer, saidScore } from '../shared/partnerTaps';
 import { MAX_SCORE } from '../shared/scores';
-import { americanoNight, bonusRound, gamesDiffer, isAmericanoSlot, type Levels, pairSlot, pointsTable, slotPair, winLoss } from '../shared/americanoSchedule';
+import { americanoNight, bonusRound, onCourtFor, gamesDiffer, isAmericanoSlot, type Levels, pairSlot, pointsTable, slotPair, winLoss } from '../shared/americanoSchedule';
 import { americanoPlan, BREAK_MINUTES, clockLabel, type GameTo, ROUND_MINUTES, WARM_UP } from '../shared/tournamentPlan';
 import { type RoundState, timeCheck, timeCheckWords } from '../shared/tournamentSchedule';
 import { breakStarts, breakState, lateCarry, nightPace, pendingLate, provisionalCarry, paceForCheck, pacing, type PaceResult, type PaceRound } from '../shared/smartPacing';
@@ -165,6 +167,11 @@ export interface AmFacts {
   /** Zip 89: Round 1 is being played ("Warm up 5 to 10 min, then play."), and the break on now (the round after it, until when: ms). */
   warmUp: boolean;
   breakNow: { round: number; until: number } | null;
+  /** Zip 119: every Running late mark, the players late right now, the games held now, and court -> the held game waiting there. */
+  lateMarks: LateMark[];
+  lateNow: LateMark[];
+  held: Set<number>;
+  waiting: (number | null)[];
 }
 
 /**
@@ -175,11 +182,26 @@ export function levelsOf(signups: readonly SignupRow[]): Map<string, number> {
   return new Map(signups.map((s) => [s.player_id, s.approved_level ?? s.picked_level]));
 }
 
+/**
+ * The night before its rows are written: the fair seats (Zip 106), then (Zip 119, Might be late) the tagged players' first sits moved to the
+ * front (shared/firstSit.ts: only the order of the rounds; nothing else). With no tag: exactly americanoNight.
+ */
+export function nightFor(t: TournamentRow, locked: readonly string[], levels: ReturnType<typeof levelsOf>) {
+  const night = americanoNight(locked, courtsOf(t), realTimes(t).minutes, t.id, levels);
+  const tags = parseMaybe(t.maybe_json).filter((id) => locked.includes(id));
+  if (!tags.length) return { ...night, gave: new Map<string, number>() };
+  const n = new Set(locked).size;
+  const r = reorderAmericano(night, tags, [...new Set(locked)], onCourtFor(n, courtsOf(t)));
+  return { ...night, games: r.games, sits: r.sits, gave: r.gave };
+}
+
 export function amFacts(t: TournamentRow, signups: readonly SignupRow[], tickets: readonly TicketWithName[], rows: readonly GameRow[], tz: string, nowMs: number): AmFacts {
   const names = new Map<string, string>();
   for (const s of signups) names.set(s.player_id, s.display_name);
   for (const k of tickets) names.set(k.player_id, k.display_name);
   const locked = lockedInIds(tickets as TicketWithName[]);
+  // Zip 119: Running late marks (shared/lateArrivals.ts), read with the tournament row.
+  const lateMarks = parseLate(t.late_json);
   const levels = levelsOf(signups);
   const real = realTimes(t);
   const stored = americanoRows(rows);
@@ -187,7 +209,7 @@ export function amFacts(t: TournamentRow, signups: readonly SignupRow[], tickets
   // Zip 106: once the rows are written they are the night (the seats are never worked out again, whatever the levels say now).
   if (stored.length) games = stored.map(fromRow).sort((x, y) => x.num - y.num);
   else {
-    const night = americanoNight(locked, courtsOf(t), real.minutes, t.id, levels);
+    const night = nightFor(t, locked, levels);
     games = night.games.map((g) => ({
       num: g.num,
       round: g.round,
@@ -232,7 +254,12 @@ export function amFacts(t: TournamentRow, signups: readonly SignupRow[], tickets
   const byRound = new Map<number, AmGame[]>();
   for (const g of games) byRound.set(g.round, [...(byRound.get(g.round) ?? []), g]);
   const noSit = americanoPlan(Math.max(4, (stored.length ? inGames : locked).length), courtsOf(t), real.minutes).noSit && !gone.size;
-  const breaks = breakStarts(new Map([...byRound].map(([r, list]) => [r, { games: list.length, doneMs: doneMsOf(list) }])), courtsOf(t), noSit);
+  const breaks = dropBrokenBreaks(
+    breakStarts(new Map([...byRound].map(([r, list]) => [r, { games: list.length, doneMs: doneMsOf(list) }])), courtsOf(t), noSit),
+    BREAK_MINUTES * 60_000,
+    lateMarks.length > 0,
+    (r) => (byRound.get(r) ?? []).map((g) => (g.row ? pinOf(g.row.claim_at, g.row.court)?.at : undefined)).filter((x): x is number => x !== undefined),
+  );
   const roll = rollCourts(
     games.map((g) => {
       const at = g.resultAt ?? claimTime(g.claimAt);
@@ -253,6 +280,8 @@ export function amFacts(t: TournamentRow, signups: readonly SignupRow[], tickets
     }),
     courtsOf(t),
     nowMs,
+    // Zip 119: Running late (the player is the unit). A player who left is never held (their games are off).
+    lateSpans(lateMarks), // Zip 119: kept after the player leaves (Not coming), so the night's past replays the same.
   );
   const roundBegan = new Map<number, number>();
   for (const [num, ms] of roll.startAt) {
@@ -262,7 +291,7 @@ export function amFacts(t: TournamentRow, signups: readonly SignupRow[], tickets
   const brk = breakState(breaks, roundBegan, nowMs);
   const liveNow = new Set(roll.onCourt.filter((x): x is number => x !== null));
   games = games.map((g) => (roll.court.has(g.num) ? { ...g, court: roll.court.get(g.num)!, started: true, live: liveNow.has(g.num), startMs: roll.startAt.get(g.num)! } : g));
-  const courtsNow: CourtNow[] = roll.onCourt.map((num, i) => ({ court: i + 1, num, last: roll.lastOn[i] }));
+  const courtsNow: CourtNow[] = roll.onCourt.map((num, i) => ({ court: i + 1, num, last: roll.lastOn[i], ...(roll.waiting[i] != null ? { waiting: roll.waiting[i]! } : {}) }));
   const byName = (x: string, y: string) => (names.get(x) ?? '').localeCompare(names.get(y) ?? '') || x.localeCompare(y);
   const roster = (stored.length ? inGames : locked).sort(byName);
   const rounds = Math.max(0, ...games.map((g) => g.round));
@@ -407,9 +436,20 @@ export function amFacts(t: TournamentRow, signups: readonly SignupRow[], tickets
   }
   // Zip 89: Round 1's warm-up line, and the break on now.
   const warmUp = started && !over && roundNow === 1;
+  // Zip 119: the players late right now (still in the night), the games held, and the held game shown waiting on each free court.
+  const lateNow = openMarks(lateMarks).filter((m) => roster.includes(m.u) && !gone.has(m.u));
   // Zip 118: games on a court past their table time with no score yet (the players' card nudges Enter score).
   const dueNums = new Set(t.paused_at ? [] : games.filter((g) => (onCourtMin(g) ?? -1) >= (ROUND_MINUTES[g.playTo as GameTo] ?? ROUND_MINUTES[11])).map((g) => g.num));
-  return { dueNums, stored: stored.length > 0, games, rounds, roster, names, levels, gone, sits, plan, started, over, roundNow, anyResult, check, shorter, start: real.start, end: real.start + real.minutes, roundStart, courtsNow, plannedRounds, pace, warmUp, breakNow: started && !over && !t.paused_at ? brk.now : null };
+  // Zip 119 (Alex, Dec 3): no offer while a player is late (the offer comes back on They're here or Not coming).
+  return {
+    dueNums,
+    stored: stored.length > 0, games, rounds, roster, names, levels, gone, sits, plan, started, over, roundNow, anyResult, check, shorter, start: real.start, end: real.start + real.minutes, roundStart, courtsNow, plannedRounds, pace: lateNow.length ? { ...pace, offer: null } : pace, warmUp,
+    breakNow: started && !over && !t.paused_at ? brk.now : null,
+    lateMarks,
+    lateNow,
+    held: roll.held,
+    waiting: roll.waiting,
+  };
 }
 
 /** Zip 89: the latest of these save times, in minutes after midnight of the night (null: none). */
@@ -490,6 +530,7 @@ export function playerRoundsView(
   // shows whatever the clock says (src/tournament/RoundsView.tsx checks the reveal first). Zip 88: from Start now's tap too, when earlier.
   const today = nowMs >= Math.min(startMs - LIVE_BEFORE_MS, nightStartMs(t, tz)) && nowMs < startMs + real.minutes * 60_000 + LIVE_AFTER_MS;
   const me = nameOf(f, playerId);
+  const lateIds = new Set(f.lateNow.map((m) => m.u));
   const rounds: PlayerRound[] = [];
   let first = true;
   for (let r = 1; r <= f.rounds; r++) {
@@ -514,7 +555,8 @@ export function playerRoundsView(
       num: g.num,
       key: gameKey(g),
       // Zip 88: a game's court is known once it is on one (rolling courts can move a game to the court that frees up first).
-      court: g.started ? courtNo(t, g.court) : null,
+      // Zip 119: a held game waiting on a free court shows that court.
+      court: g.started ? courtNo(t, g.court) : f.waiting.includes(g.num) ? courtNo(t, f.waiting.indexOf(g.num) + 1) : null,
       partner: nameOf(f, partner),
       opponents: [nameOf(f, opp[0]), nameOf(f, opp[1])],
       state: done ? 'done' : first ? 'next' : 'later',
@@ -523,11 +565,32 @@ export function playerRoundsView(
       ...(g.skipped ? { skipped: true as const } : {}),
       // Zip 88: Enter score as soon as the game is on a court (a score cleared by the organizer can be entered again).
       ...(!done && f.started && g.started ? { onNow: true as const } : {}),
+      // Zip 119: someone else in this game is late now (the small "Late" tag).
+      ...(!done && [...g.a, ...g.b].some((id) => id !== playerId && lateIds.has(id)) ? { late: true as const } : {}),
       // Zip 118: on a court past its table time and no score yet: Enter score shows more prominently (a gentle nudge, nothing else).
       ...(!done && f.started && f.dueNums.has(g.num) ? { scoreDue: true as const } : {}),
     });
     if (!done) first = false;
   }
+  // Zip 119: a held game never keeps the current row from a game of theirs on a court now; while their current game waits, the dark card.
+  const onMine = rounds.find((x) => x.state !== 'done' && x.num !== null && f.games.some((g) => g.num === x.num && g.live));
+  if (onMine && onMine.state !== 'next') {
+    for (const x of rounds) if (x.state === 'next') x.state = 'later';
+    onMine.state = 'next';
+  }
+  const heldNow = !onMine ? rounds.find((x) => x.state === 'next' && x.num !== null && f.held.has(x.num)) : undefined;
+  const heldGame = heldNow ? f.games.find((g) => g.num === heldNow.num) : undefined;
+  const waitingOn = heldGame ? [...heldGame.a, ...heldGame.b].filter((id) => id !== playerId && lateIds.has(id)).map((id) => nameOf(f, id)) : [];
+  const lateCard: LateCard | undefined = heldNow
+    ? lateIds.has(playerId)
+      ? {
+          me: true,
+          kicker: `Round ${heldNow.round} · Running late`,
+          title: 'Your game waits for you',
+          sub: `Next: with ${heldNow.partner} vs ${heldNow.opponents!.join(' + ')}${heldNow.court ? ` on Court ${heldNow.court}` : ''}.`,
+        }
+      : { me: false, kicker: `Round ${heldNow.round}`, title: `Waiting on ${waitingOn.length ? list(waitingOn) : 'a late player'}`, sub: 'Your game starts when they arrive.' }
+    : undefined;
   // The header: "Round 3 of 6": the round this player is on (their next game or break), or Done.
   const next = rounds.find((x) => x.state === 'next');
   // No round left for them (every game in, or they left): Done when the night is in, else the round the night is on.
@@ -581,6 +644,7 @@ export function playerRoundsView(
           },
         }
       : {}),
+    ...(lateCard && mode !== 'final' && !t.paused_at ? { lateCard } : {}),
   };
 }
 
@@ -616,6 +680,7 @@ export function adminRoundsView(t: TournamentRow, signups: readonly SignupRow[],
       ...(g.skipped && g.leftBy ? { by: nameOf(f, g.leftBy) } : g.claimBy ? { by: nameOf(f, g.claimBy) } : {}),
       ...(late ? { late } : {}),
       stamp: stampOf(g),
+      ...(f.held.has(g.num) ? { held: true as const } : {}),
     };
   });
   const table = tableOf(f);
@@ -623,6 +688,7 @@ export function adminRoundsView(t: TournamentRow, signups: readonly SignupRow[],
   const sug = f.check?.suggest ?? null;
   // Zip 113 (audit 109): the organizer's gray line goes once the night ends on time again.
   const note = organizerShorterNote(shorterNote(f), f.check, f.end);
+  const maybe = amMaybeView(t, f, signups, tickets, tz, nowMs);
   return {
     kind: 'americano',
     lockedIn: lockedInIds(tickets as TicketWithName[]).length,
@@ -650,6 +716,39 @@ export function adminRoundsView(t: TournamentRow, signups: readonly SignupRow[],
     plannedRounds: f.plannedRounds,
     ...(f.warmUp ? { warmUp: true as const } : {}),
     ...(f.breakNow ? { breakNow: breakView(f.breakNow, nowMs) } : {}),
+    ...(f.games.length && (!f.over || f.lateNow.length) ? { late: amLateView(f, nowMs) } : {}),
+    ...(maybe ? { maybe } : {}),
+  };
+}
+
+/**
+ * Zip 119: Might be late on the Americano rounds card: before the night starts and before its rows are written, on a night where someone sits
+ * (everyone playing every round has no sit to give: no chips). Each tagged player and the round they now sit first.
+ */
+export function amMaybeView(t: TournamentRow, f: AmFacts, signups: readonly SignupRow[], tickets: readonly TicketWithName[], tz: string, nowMs: number): MaybeView | undefined {
+  if (f.stored || f.started || f.anyResult || !t.final_date || nowMs >= nightStartMs(t, tz)) return undefined;
+  if (![...f.sits.values()].some((x) => x.length)) return undefined;
+  const locked = lockedInIds(tickets as TicketWithName[]);
+  const night = nightFor(t, locked, levelsOf(signups));
+  const tags = parseMaybe(t.maybe_json).filter((id) => locked.includes(id));
+  return { can: true, tagged: tags.map((u) => ({ unit: u, words: night.gave.has(u) ? sitWords(night.gave.get(u)!) : 'no sit to give' })) };
+}
+
+/** Zip 119: Running late on the organizer's Americano night card: the players late now (mark order, the 15 minute nudge) and who can be marked
+ *  (still in the night, not late now, with a game still to start), in name order. */
+export function amLateView(f: AmFacts, nowMs: number): LateView {
+  const nowIso = new Date(nowMs).toISOString();
+  const lateIds = new Set(f.lateNow.map((m) => m.u));
+  const toStart = new Set(f.games.filter((g) => !decided(g) && !g.started).flatMap((g) => [...g.a, ...g.b]));
+  return {
+    now: f.lateNow.map((m) => {
+      const nudge = nudgeWords(m.at, nowIso);
+      return { unit: m.u, players: [nameOf(f, m.u)], at: m.at, ...(nudge ? { nudge } : {}) };
+    }),
+    choices: (f.over ? [] : f.roster)
+      .filter((id) => !f.gone.has(id) && !lateIds.has(id) && toStart.has(id))
+      .map((id) => ({ unit: id, players: [nameOf(f, id)] }))
+      .sort((a, b) => a.players[0].localeCompare(b.players[0])),
   };
 }
 
@@ -669,7 +768,7 @@ const bad = (code: string, message: string): never => {
 };
 
 /** Sign-ups, tickets and games, read fresh for a write. */
-async function readNight(db: D1Database, t: TournamentRow) {
+export async function readNight(db: D1Database, t: TournamentRow) {
   const [s, k] = await db.batch([
     db.prepare(`SELECT s.*, p.display_name, p.is_active, NULL AS first_level FROM tournament_signups s JOIN players p ON p.id = s.player_id WHERE s.tournament_id = ?`).bind(t.id),
     db
@@ -696,7 +795,7 @@ async function ensureRows(ctx: Ctx, t: TournamentRow, n: Awaited<ReturnType<type
   const locked = lockedInIds(n.tickets);
   if (locked.length < 4) bad('few_players', 'Needs at least 4 locked in.');
   // Zip 106: the same fair seats every screen showed (the same sign-up rows' levels).
-  const night = americanoNight(locked, courtsOf(t), realTimes(t).minutes, t.id, levelsOf(n.signups));
+  const night = nightFor(t, locked, levelsOf(n.signups));
   // Guarded on "no Americano row written by anyone else" (this batch's own rows carry its own time), so two saves at once write the night once;
   // the UNIQUE (tournament_id, num) on the table refuses a second copy too, and then the rows already there are used.
   const none = "NOT EXISTS (SELECT 1 FROM tournament_games WHERE tournament_id = ? AND slot_a LIKE '%+%' AND created_at <> ?)";

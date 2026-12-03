@@ -13,6 +13,7 @@ import { ScoreboardSheet } from './Scoreboard';
 import { afterRoundWords, roundGame } from './scoreboardData';
 import { NightCard as NightCardView } from './NightCard';
 import { americanoNightModel, nightOnAt } from './nightCardData';
+import './maybe-chip119.css';
 import { StandingsList } from './StandingsList';
 import './tournament-day.css';
 
@@ -100,7 +101,7 @@ export function AmericanoCards({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentVi
 
 /** Before the night: the rounds (who plays and sits each round), the courts' numbers, the plan line. */
 function RoundsCard({ ctx, t, r }: { ctx: AdminCtx; t: AdminTournamentView; r: AdminRoundsView }) {
-  const { save } = useSave(ctx);
+  const { busy, save } = useSave(ctx);
   const [all, setAll] = useState(false);
   const [nums, setNums] = useState<(number | null)[]>(() => Array.from({ length: r.courts }, (_, i) => r.courtNumbers?.[i] ?? null));
   const setCourt = (i: number, n: number | null) => {
@@ -121,6 +122,35 @@ function RoundsCard({ ctx, t, r }: { ctx: AdminCtx; t: AdminTournamentView; r: A
         {r.lockedIn} locked in. {r.plan.rounds} rounds to {r.plan.gameTo}
         {sitEach ? `, ${sitEach} sit${sitEach === 1 ? 's' : ''} each round` : ''}.{r.plan.fits ? '' : ' Too tight: games to 7.'} New partner every round.
       </p>
+      {/* Zip 119 (picture 4, Americano): Might be late, one chip per player; a tagged player sits first (only the rounds' order moves). */}
+      {r.maybe && (
+        <div className="mb-am" role="group" aria-labelledby="mb-am-q" data-mb-am>
+          <p className="mb-am-q" id="mb-am-q">
+            Might be late? Tap a name: they sit first.
+          </p>
+          <div className="mb-am-list">
+            {r.players
+              .filter((p) => !p.left)
+              .map((p) => {
+                const tag = r.maybe!.tagged.find((x) => x.unit === p.id);
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={tag ? 'mb-chip mb-on mb-am-chip' : 'mb-chip mb-am-chip'}
+                    aria-pressed={!!tag}
+                    aria-label={tag ? `${p.name} might be late, ${tag.words}. Tap to turn off.` : `${p.name} might be late`}
+                    disabled={busy}
+                    onClick={() => void save(() => gamesCall(t, { action: 'maybe', unit: p.id }), tag ? 'Might be late is off' : `${p.name} sits first if they are late`)}
+                    data-mb-chip={tag ? tag.words : 'off'}
+                  >
+                    {tag ? `${p.name} · ${tag.words}` : p.name}
+                  </button>
+                );
+              })}
+          </div>
+        </div>
+      )}
       <div className="tm-gd-courts" data-tm-courts>
         <Suspense fallback={null}>
           {nums.map((n, i) => (
@@ -219,6 +249,9 @@ function NightCard({ ctx, t, r }: { ctx: AdminCtx; t: AdminTournamentView; r: Ad
         warmUp={!!r.warmUp}
         breakNow={r.breakNow ?? null}
         onSkipBreak={() => void save(() => gamesCall(t, { action: 'skipBreak' }), 'Break skipped')}
+        onLate={(unit) => void save(() => gamesCall(t, { action: 'late', unit }), 'Marked running late')}
+        onHere={(unit) => void save(() => gamesCall(t, { action: 'here', unit }), 'Their game goes next')}
+        onNotComing={(unit) => void save(() => gamesCall(t, { action: 'notComing', unit }), 'Not coming: their games are off')}
         holdBonus={left}
         onBonus={(key) => void save(() => gamesCall(t, { action: 'bonus', key }), `Round ${Math.max(0, ...r.games.map((g) => g.round)) + 1} added`)}
       />
