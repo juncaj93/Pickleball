@@ -19,7 +19,7 @@ const noop = () => undefined;
  * Zip 83 (Alex, Nov 24; SITE_RULES "Tournament test list"): the page shows only the stages of the zip being tested. Every older stage, and the
  * older look tools (Ball look, Pools look), sit behind one small "All tests" link at the bottom. The next zip changes THIS_ZIP to its own.
  */
-const THIS_ZIP: readonly string[] = ['zip121_icons', 'zip121_created', 'zip121_fixtime', 'zip121_nocourt', 'zip121_alerts', 'zip121_long', 'zip121_broken'];
+const THIS_ZIP: readonly string[] = ['zip121_icons', 'zip121_created', 'zip121_fixtime', 'zip121_nocourt', 'zip121_alerts', 'zip121_long', 'zip121_broken', 'zip121_autoin'];
 
 /**
  * Zip 88: picture 2's moment as a LOOK (that page only): Court 1 started a Round 4 game early while Court 2 still plays Round 3 at Play to 9.
@@ -59,6 +59,11 @@ const STAGES = [
   },
   { stage: 'zip121_long', label: '121: courtreserve, tournament may run long', line: 'The Cold Open is booked until 15 minutes before its plan ends: “may run long” with Got it.' },
   { stage: 'zip121_broken', label: '121: courtreserve, broken calendar', line: 'The calendar reads, then answers with nothing: every game keeps its status, and one “CourtReserve calendar can’t be read” (in the dashed box).' },
+  {
+    stage: 'zip121_autoin',
+    label: '121: auto-in',
+    line: 'You are in every game by yourself (the games already here too: the count is in the answer). A game with only your name: no In or Out on the row or the card. Its gear: Out, keep court (the game and the court stay). Then the gear shows a small Back in.',
+  },
   // Zip 119 (🎾119.late arrivals): Running late on the night card, Might be late before it. "View as" the name in each line.
   {
     stage: 'zip119_four_late',

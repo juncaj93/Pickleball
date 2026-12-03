@@ -5,7 +5,7 @@
  *
  * The preview's calm world on a local server, the clock on Thu Dec 3, 2026, 10:00 AM Eastern. The calendar is the stages' FAKE one (made from
  * the world's own games); the Telegrams are the preview's visible fake.
- *   A  status circles: green check, yellow hourglass, blue hourglass; no Booked words, no In; Out where the organizer is not in; the open card's
+ *   A  status circles: green check, yellow hourglass, blue hourglass; no Booked words, no In or Out for him (auto-in); the open card's
  *      "8 PM · 2 hours" line; Book on the yellow game, "Opens <date>" on the blue one
  *   B  a game made from a booking: Booked, its court, Alex in
  *   C  Fix time: the usual Change time (the end moves too), then the Moved text; the card goes
@@ -13,6 +13,8 @@
  *   E  vanished, two bookings, 2 courts, still booked: each Cancel opens CourtReserve's bookings page in a new tab; Keep hides "gone"
  *   F  may run long: Got it hides it
  *   G  broken calendar: the statuses stay, one fake Telegram
+ *   I  auto-in (stage 8): his row shows only his name, no In or Out anywhere; the gear has "Out, keep court"; after it, the gear has "Back in"
+ *      and the court stays as it was (pictures at 420 first, light and dark)
  *   H  the sweep: nothing wider than the screen, no script errors, every width, scheme and text size (and light and dark pictures of each card)
  * Screenshots: .data/zip121-shots (not in git).
  */
@@ -89,7 +91,7 @@ async function sweep(b, name, { clips = [] } = {}) {
       assert((await count(page, '[data-cr-status="later"]')) >= 1, 'a blue hourglass past the window');
       assert((await count(page, '.hv2-pill.sw-booked, .hv2-pill.sw-not_booked, [data-status]')) === 0, 'no Booked / Not booked words, no court switch');
       assert((await count(page, '.hv2-in, [data-inout="in"]')) === 0, 'no In pill');
-      assert((await count(page, '.cr-out-tag, [data-inout="out"]')) >= 1, 'Out where the organizer is not in');
+      assert((await count(page, '.cr-out-tag, [data-inout="out"], [data-inout]')) === 0, 'no In or Out for him at all (auto-in)');
       // The open card: "8 PM · 2 hours" beside the tile, the circle, then the gear.
       const open = page.locator('[data-r2-card][data-cr]').first();
       const when = flat(await open.locator('.cr-when').innerText());
@@ -220,6 +222,68 @@ async function sweep(b, name, { clips = [] } = {}) {
       await ctx.close();
     });
 
+    await check('I auto-in: only his name on the row, Out, keep court in the gear, then Back in; the court as it was', async () => {
+      const r = await b.stage('zip121_autoin');
+      assert(r.ok && r.game, `stage: ${JSON.stringify(r)}`);
+      const shot = async (page, name, width, scheme, el) => {
+        const file = path.join(SHOTS, `autoin-${name}-${width}-${scheme}.png`);
+        if (el) { await el.evaluate((n) => n.scrollIntoView({ block: 'center' })); await el.screenshot({ path: file, animations: 'disabled' }); }
+        else await page.screenshot({ path: file });
+      };
+      // Air width (420) first, then the rest.
+      const widths = ALL ? [420, 320, 375, 390, 440] : [420, 390];
+      for (const width of widths) {
+        for (const scheme of ['light', 'dark']) {
+          await b.stage('zip121_autoin');
+          const { page, errors, ctx } = await b.adminHome({ width, scheme, height: 1100 });
+          const row = page.locator(`.hv2-short[data-session="${r.game}"]`);
+          if (await row.count()) {
+            const t = flat(await row.innerText());
+            assert(/Alex/.test(t), `his name on the row: ${t}`);
+            assert(!/\b(In|Out|I’m in|Drop out)\b/.test(t.replace(/Alex/g, '')), `no In or Out words on the row: ${t}`);
+            assert((await row.locator('[data-inout], .cr-out-tag, .hv2-in').count()) === 0, 'no In or Out pill on the row');
+            await shot(page, 'row', width, scheme, row);
+          }
+          const g = await openRow(page, r.game);
+          const card = flat(await g.innerText());
+          assert(/Alex/.test(card), 'his name on the card');
+          assert((await g.locator('[data-inout], .cr-out-tag, .hv2-in').count()) === 0, 'no In or Out pill on the card');
+          const before = await g.locator('[data-cr-status]').first().getAttribute('data-cr-status');
+          await g.locator('button.icon-round[aria-haspopup="menu"]').first().click();
+          const menu = page.locator('.menu-pop');
+          await menu.waitFor();
+          assert((await menu.locator('[data-auto-out]').count()) === 1 && /Out, keep court/.test(flat(await menu.locator('[data-auto-out]').innerText())), 'Out, keep court in the gear');
+          assert((await menu.locator('[data-auto-back]').count()) === 0, 'no Back in while he is in');
+          await shot(page, 'gear', width, scheme, menu);
+          const posts = [];
+          page.on('request', (q) => q.method() === 'POST' && posts.push([q.url(), q.postData()]));
+          await menu.locator('[data-auto-out]').click();
+          await page.waitForTimeout(900);
+          assert(posts.some(([u, d]) => u.endsWith(`/api/admin/sessions/${r.game}/me`) && JSON.parse(d).keepCourt === true && JSON.parse(d).in === false), `one Out, keep court: ${JSON.stringify(posts)}`);
+          const g2 = page.locator(`#session-${r.game}`);
+          if (!(await g2.count())) await openRow(page, r.game);
+          const after = await page.locator(`#session-${r.game} [data-cr-status], .hv2-short[data-session="${r.game}"] [data-cr-status]`).first().getAttribute('data-cr-status');
+          assert(after === before, `the court as it was: ${before} then ${after}`);
+          assert((await page.locator(`#session-${r.game} [data-inout], .hv2-short[data-session="${r.game}"] [data-inout]`).count()) === 0, 'nothing on the row while he is out');
+          await page.locator(`#session-${r.game} button.icon-round[aria-haspopup="menu"]`).first().click();
+          await menu.waitFor();
+          assert((await menu.locator('[data-auto-back]').count()) === 1 && /Back in/.test(flat(await menu.locator('[data-auto-back]').innerText())), 'Back in in the gear while he is out');
+          assert((await menu.locator('[data-auto-out]').count()) === 0, 'no Out, keep court while he is out');
+          await shot(page, 'gear-out', width, scheme, menu);
+          await b.noWider(page, `auto-in at ${width} ${scheme}`);
+          if (width === 420 && scheme === 'light') {
+            await menu.locator('[data-auto-back]').click();
+            await page.waitForTimeout(900);
+            await page.locator(`#session-${r.game} button.icon-round[aria-haspopup="menu"]`).first().click();
+            await menu.waitFor();
+            assert((await menu.locator('[data-auto-out]').count()) === 1, 'Back in puts him back (Out, keep court again)');
+          }
+          assert(!errors.length, errors.join('; '));
+          await ctx.close();
+        }
+      }
+    });
+
     await check('H sweep: every stage, width, scheme and text size; light and dark pictures of each card', async () => {
       const clips = [
         { name: 'nocourt', sel: '[data-cr-card="nocourt"]' },
@@ -232,7 +296,7 @@ async function sweep(b, name, { clips = [] } = {}) {
         { name: 'open-card', sel: '[data-r2-card][data-cr]' },
         { name: 'rows', sel: '.hv2-short[data-cr]' },
       ];
-      for (const st of ['zip121_icons', 'zip121_created', 'zip121_fixtime', 'zip121_nocourt', 'zip121_alerts', 'zip121_long', 'zip121_broken']) {
+      for (const st of ['zip121_icons', 'zip121_created', 'zip121_fixtime', 'zip121_nocourt', 'zip121_alerts', 'zip121_long', 'zip121_broken', 'zip121_autoin']) {
         await b.stage(st);
         await sweep(b, st.replace('zip121_', ''), { clips });
       }

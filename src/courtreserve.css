@@ -53,32 +53,6 @@
 .scard86[data-cr] .r2-mid {
   gap: 4px;
 }
-.cr-out {
-  min-height: 34px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--fill);
-  color: var(--ink);
-  font: inherit;
-  font-size: 0.86rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-.cr-out::after {
-  /* 44 px to tap. */
-  content: '';
-  position: absolute;
-  inset: -5px -2px;
-}
-.cr-out {
-  position: relative;
-}
-.cr-out:focus-visible {
-  outline: 3px solid var(--ink);
-  outline-offset: 2px;
-}
-
 /* "Opens Dec 15": the Book button's place before booking opens. Not a button: nothing to tap. */
 .cr-opens {
   display: inline-flex;
@@ -99,11 +73,6 @@
   display: flex;
   align-items: center;
   gap: 8px;
-}
-.hv2-short[data-cr] .cr-out-tag {
-  font-size: 0.78rem;
-  font-weight: 700;
-  color: var(--ink-2);
 }
 
 /* ---------- The cards ---------- */
@@ -128,4 +97,14 @@ html[data-alert-cards] .cr-card .ac-actions > .ac-btn.cr-fix {
 }
 .cr-would li {
   overflow-wrap: anywhere;
+}
+
+/* ---------- Auto-in: the gear's small "Back in" (src/pages/admin/GameMenu.tsx), only drawn while the sync is on ---------- */
+.menu-row.menu-small {
+  font-size: 0.86rem;
+  color: var(--ink-2);
+}
+.menu-row.menu-small svg {
+  width: 16px;
+  height: 16px;
 }

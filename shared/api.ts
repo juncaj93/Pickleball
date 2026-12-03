@@ -230,6 +230,11 @@ export interface GroupView {
    * name (Zip 18): the title "Alex" + swap icon goes to Admin. Missing for everyone else, and always in View as.
    */
   goToAdmin?: true;
+  /**
+   * Zip 121 auto-in (COURTRESERVE_SYNC on): only on the organizer's own player answer. He is in every game by himself, so his cards draw no
+   * I'm in, Drop out or "You're in" (his one way out is the gear's "Out, keep court" on the organizer's Home). Absent for every other player.
+   */
+  autoIn?: true;
   /** Zip 14 "Game day card" is on for this screen (server/gameDay.ts): the game day card, court numbers on the games. Missing: exactly as before. */
   /** Preview only (shared/previewCalm.ts): hide the alert cards (?alerts=all shows them). Never on live. */
   previewCalm?: true;

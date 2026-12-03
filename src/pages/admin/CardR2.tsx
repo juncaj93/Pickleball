@@ -188,8 +188,8 @@ export function SessionCardR2({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSe
             {s.timeCheck && ctx.d.timeShift !== false && <ConfirmLine ctx={ctx} s={s} />}
           </div>
           <div className={cr ? 'r2-gear cr-side' : 'r2-gear'}>
-            {/* Zip 121: "Out" only while the organizer is not in (a tap puts them in); no "In" pill. Then the court circle. */}
-            {cr && live && !meIn && ctx.d.me && <InOut ctx={ctx} s={s} seat={seat} onSeat={setSeat} out />}
+            {/* Zip 121 auto-in (Alex, Dec 3): no In or Out here at all (he is in every game; his one way out is the gear's "Out, keep court").
+                The court circle, then the gear. */}
             {circle && <StatusCircle kind={circle} label={`${formatShortDate(s.startsAt, tz)}: ${circleWords(circle, s, tz)}`} />}
             {/* Zip 32 (bug fix): a played (finalized) game has no gear: its menu (Players, Cancel session) was clipped by the sheet, and Reopen is the way to change it. */}
             {!isPlayed(s) && <GameMenu ctx={ctx} s={s} />}
@@ -412,7 +412,7 @@ function DirectionsButton({ dayLabel }: { dayLabel: string }) {
  * court status; off, the save goes out at once and the toast shows when the server answers. If the server refuses or cannot be reached,
  * everything snaps back and says so. Quick taps are sent in order and the last one wins. Same request and same rules as before.
  */
-function InOut({ ctx, s, seat, onSeat, out }: { ctx: AdminCtx; s: AdminSessionView; seat: boolean | null; onSeat: (v: boolean | null) => void; out?: boolean }) {
+function InOut({ ctx, s, seat, onSeat }: { ctx: AdminCtx; s: AdminSessionView; seat: boolean | null; onSeat: (v: boolean | null) => void }) {
   const toast = useToast();
   const me = ctx.d.me;
   const mine = me ? s.roster.find((r) => r.playerId === me.id && (r.status === 'confirmed' || r.status === 'waitlisted')) : undefined;
@@ -485,7 +485,7 @@ function InOut({ ctx, s, seat, onSeat, out }: { ctx: AdminCtx; s: AdminSessionVi
   return (
     <button
       type="button"
-      className={out ? 'cr-out' : isIn ? 'r86-inout r86-in' : 'r86-inout'}
+      className={isIn ? 'r86-inout r86-in' : 'r86-inout'}
       aria-pressed={isIn}
       aria-label={isIn ? `You’re in for ${day}${waiting ? ' (on the waitlist)' : ''}. Tap to go out.` : `You’re out of ${day}. Tap to go in.`}
       onClick={() => send(!isIn)}

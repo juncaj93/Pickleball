@@ -10109,7 +10109,7 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
   logged, stored or answered) and keeps the games in step. Switch `COURTRESERVE_SYNC` (Settings, first row), ships OFF. NO migration: the
   calendar's copy, its version and every mark and claim live in `task_log` (`cr_*` tasks). Code: `shared/courtReserve.ts` (reader and pure
   rules), `server/courtReserve.ts` (read, Home, card taps), `server/tasks.ts` (the clock), `src/pages/admin/CourtReserveCards.tsx` (circles
-  and cards), `server/zip121Test.ts` (7 preview stages, "121: courtreserve").
+  and cards), `server/zip121Test.ts` (8 preview stages, "121: courtreserve" and "121: auto-in").
 - Automatic: Booked and the court from the calendar; a missing game made (Booked, its court, Alex in, no Telegram; never in the past, never
   on a day with a game or a tournament, 3 a read at most); a vanished booking is Not booked (never canceled) with a card and one Telegram
   when players are in. One tap: Fix time (the usual Change time). Cards and Telegrams: time does not match, no court (Cancel / Keep /
@@ -10124,3 +10124,13 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
   off, preview ignored its row, two races, TZID / all-day times); the 7th (an empty calendar counts as broken) is Alex's call.
 - Preview: https://claude-new-session-11k2fl.pickleball-club-9h0.pages.dev, every Settings switch on; all 7 stages run; integrity 22 + 8 + 14
   columns, no problems before and after.
+- Auto-in (Alex's Thu Dec 3 change, replaces START_HERE's In/Out rule; rides the same switch, so OFF on live): the organizer's own player
+  is in every NEW game by himself (weekly upkeep, Add game, a game the calendar makes), the same seat as his own In (no credit used, never
+  owes, never "paid"). Never a second row: a game where he has any row (in, or out by his own choice) is left alone. No In, Out, I'm in or
+  Drop out for him anywhere (admin rows and cards, his player screen: `autoIn` on his answer only). One way out: the gear's "Out, keep
+  court" (an organizer tap: no drop Telegram, no late fee, no credit change, court status unchanged, counts and alerts move as usual); while
+  out the gear shows a small "Back in". Games already there: `autoInBackfill` (`server/autoIn.ts`), skips hidden games and games he has a
+  row on. Run on the PREVIEW only by stage 8 "121: auto-in"; live waits for Alex's go. Code: `server/autoIn.ts`, `server/repo.ts`
+  (`ensureSessions` hook), `server/admin.ts` (`keepCourt`), `src/pages/admin/GameMenu.tsx`. Tests: `tests/zip121-autoin.test.ts`, e2e check I.
+  Money question for Alex: his own seat is priced and shown exactly as before, but a game with only him in now counts as "has money", so
+  Hide from list goes away for it and it waits for Finalize like any played game.

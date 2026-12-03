@@ -112,6 +112,7 @@ import { ticketsOwedAdmin, ticketsOwedRead } from './tournamentEnd';
 import { levelCheckAdmin, levelCheckRead } from './levelCheck';
 import { fromNote } from '../shared/actingForOthers';
 import { bookingHoursFlags, bookingHoursForAll, enforceBookingHours, enforceUsualTime, setBookingHoursForAll } from './bookingHours';
+import { autoInGames, autoInNew } from './autoIn';
 import { courtReserveCard, courtReserveFlags, courtReserveHome, crNotBookedStatements, crRowsFor, crRowsRead, setCourtReserveForAll } from './courtReserve';
 import { previewCalmFor, previewSiteFor, secondChanceAction, secondChanceFlags, secondChanceMarksRead, secondChanceView, setSecondChanceForAll } from './secondChance';
 import { courtOrNull } from '../shared/gameDay';
@@ -246,7 +247,8 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
   // Taken before the data is read, so a change in between shows up as a newer stamp on the next check.
   // Zip 62: it also brings the tournament view it built (its reads rode in the stamp's own trip), so the view is not read and built twice.
   const { stamp: version, tour: stampTour } = await adminChangeStampAndTour(ctx, group);
-  await ensureSessions(ctx.db, group, ctx.nowMs);
+  // Zip 121 auto-in: only when the upkeep makes a game (server/autoIn.ts; nothing is asked otherwise).
+  await ensureSessions(ctx.db, group, ctx.nowMs, autoInNew(ctx, group));
   // SPEED_FEWER_QUERIES (server/speed.ts): the reads below that do not depend on each other, in ONE trip (nothing when it is off). Zip 68:
   // already sent above, so this sends nothing (unless the upkeep wrote in between).
   await fewerDb(ctx)?.prefetch(screenReads ?? [
@@ -2004,7 +2006,7 @@ export async function removePlayer(ctx: Ctx) {
 
 export async function generateSessions(ctx: Ctx) {
   const group = await requireAdmin(ctx);
-  const created = await ensureSessions(ctx.db, group, ctx.nowMs);
+  const created = await ensureSessions(ctx.db, group, ctx.nowMs, autoInNew(ctx, group));
   return { created };
 }
 
@@ -2183,7 +2185,8 @@ export async function updateGroup(ctx: Ctx, body: Record<string, unknown>) {
     { name, venmoUrl, organizerName, venueName, venueAddress, firstSessionDate, openAccess, groupWordSet: !!wordHash, settings, ...(zelleRaw === undefined ? {} : { zelleNumber: zelleRaw }), ...(body.venueDays !== undefined ? { venueDays } : {}) },
     ctx.nowIso,
   );
-  await ensureSessions(ctx.db, { ...group, settings_json: JSON.stringify(storedSettings), first_session_date: firstSessionDate }, ctx.nowMs);
+  const upkept = { ...group, settings_json: JSON.stringify(storedSettings), first_session_date: firstSessionDate };
+  await ensureSessions(ctx.db, upkept, ctx.nowMs, autoInNew(ctx, upkept));
   // Zip 39, Audit A item A-18 ("Made cheaper after paying", server/cheaperFix.ts; off: nothing here, exactly main's): a new "Price per player"
   // changes the flat price of every open game that follows it, so their seats are repriced now, the way the Short games and Booking hours
   // switches already do it: an unpaid seat whose credit now covers the price is paid with it, a seat paid with credit that is now short owes
@@ -2422,6 +2425,8 @@ export async function addGame(ctx: Ctx, body: Record<string, unknown>) {
     throw err;
   }
   await audit(ctx.db, group.id, id, 'session_added', { startsAt, note, ...(court !== null ? { court } : {}) }, ctx.nowIso);
+  // Zip 121 auto-in (only while the CourtReserve sync is on): he is in the game he just added.
+  await autoInGames(ctx, group, [id]);
   return { id };
 }
 
@@ -2476,11 +2481,14 @@ export async function organizerInOut(ctx: Ctx, body: Record<string, unknown>) {
     if (res.result !== 'already_confirmed') await audit(ctx.db, group.id, session.id, 'player_join', { player: me.name, result: res.result, organizer: true }, ctx.nowIso, me.name);
     return res;
   }
+  // Zip 121 auto-in, "Out, keep court" (the gear, only while the CourtReserve sync is on): off this game's roster only. The game and its court
+  // stay as they are; an organizer tap: no late drop, no late fee, no credit change, and (as for every organizer tap) no drop Telegram.
+  const keepCourt = body.keepCourt === true;
   // Late fees: the organizer's own late drop counts like any player's (it can leave them owing $14, cleared in one tap).
-  const lateFees = await lateFeesFor(ctx, group.id);
+  const lateFees = keepCourt ? false : await lateFeesFor(ctx, group.id);
   const res = await withdraw(ctx.db, group, session, me.id, ctx.nowMs, { lateFees });
-  const late = res.freedSpot ? await recordLateDrop(ctx.db, session, me.id, ctx.nowMs, settingsOf(group), lateFees) : false;
-  if (res.changed) await audit(ctx.db, group.id, session.id, 'player_withdraw', { player: me.name, result: 'withdrawn', late, organizer: true, ...(res.lateFee ? { owes: true } : {}) }, ctx.nowIso, me.name);
+  const late = res.freedSpot && !keepCourt ? await recordLateDrop(ctx.db, session, me.id, ctx.nowMs, settingsOf(group), lateFees) : false;
+  if (res.changed) await audit(ctx.db, group.id, session.id, 'player_withdraw', { player: me.name, result: 'withdrawn', late, organizer: true, ...(keepCourt ? { keepCourt: true } : {}), ...(res.lateFee ? { owes: true } : {}) }, ctx.nowIso, me.name);
   if (res.lateFee) await auditLateFeeOwed(ctx.db, group.id, session.id, me.id, 'late_drop', ctx.nowIso, me.name, specialFlatOf(session, settingsOf(group)));
   return { result: res.changed ? 'withdrawn' : 'not_in_session', ...(res.lateFee ? { lateFee: { cents: flatOf(session, settingsOf(group)) } } : {}) };
 }

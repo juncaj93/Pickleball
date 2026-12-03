@@ -141,11 +141,10 @@ function ShortRow({ ctx, s, fx, onToggle }: { ctx: AdminCtx; s: AdminSessionView
   // Zip 9 "Short games": a 1.5 hour game's row says so on its second line ("1.5 hr game · $11 each"); the names show when it opens.
   const tag = canceled ? null : shortGameLine(ctx, s);
   const second = canceled ? (s.cancelReason ?? 'Canceled') : tag ? tag : court.kind === 'later' ? court.text : names.length > 0 ? lineText(inLine) : 'Nobody in yet';
-  // Zip 121 "CourtReserve sync" (only while on): the court circle at the far right instead of the Booked / Not booked words, and no "In":
-  // "Out" shows only while the organizer is not in a game still to come.
+  // Zip 121 "CourtReserve sync" (only while on): the court circle at the far right instead of the Booked / Not booked words. Auto-in (Alex,
+  // Dec 3): no In or Out on the row at all (his one way out is the gear's "Out, keep court").
   const cr = crOn(ctx.d);
   const circle = cr && !canceled ? circleKind(court) : null;
-  const showOut = cr && !canceled && !!me && !mine && !s.state.flags.started && !s.state.flags.past;
   const key = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget) return;
     if (e.key === 'Enter' || e.key === ' ') {
@@ -161,7 +160,7 @@ function ShortRow({ ctx, s, fx, onToggle }: { ctx: AdminCtx; s: AdminSessionView
         role="button"
         tabIndex={0}
         aria-expanded="false"
-        aria-label={`${date}, ${canceled ? 'canceled' : `${countText(names.length, Number.POSITIVE_INFINITY)}, ${circle ? circleWords(circle, s, tz) : cr ? court.text : SWITCH_LABEL[switchValue]}`}${mine ? ", you’re in" : showOut ? ', you’re out' : ''}. Open.`}
+        aria-label={`${date}, ${canceled ? 'canceled' : `${countText(names.length, Number.POSITIVE_INFINITY)}, ${circle ? circleWords(circle, s, tz) : cr ? court.text : SWITCH_LABEL[switchValue]}`}${mine && !cr ? ", you’re in" : ''}. Open.`}
         data-session={s.id}
         data-court={court.kind}
         data-switch={switchValue}
@@ -201,7 +200,6 @@ function ShortRow({ ctx, s, fx, onToggle }: { ctx: AdminCtx; s: AdminSessionView
         }
         {cr ? (
           <div className="hv2-side" aria-hidden="true">
-            {showOut && <span className="cr-out-tag">Out</span>}
             {canceled ? <span className="hv2-pill off">Canceled</span> : circle && <StatusCircle kind={circle} label={circleWords(circle, s, tz)} />}
           </div>
         ) : (

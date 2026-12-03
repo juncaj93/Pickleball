@@ -1,3 +1,5 @@
+import { autoInNew } from './autoIn';
+import { courtReserveOn } from './courtReserve';
 import { awardSeen, playerAwardsFor, playerChampions, playerWins } from './tournamentEnd';
 import { playerPartnerAction } from './partner';
 import type { CreditEntryView, GroupView, PlayerSessionView } from '../shared/api';
@@ -194,7 +196,8 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
   // Taken before the data is read, so a change in between shows up as a newer stamp on the next check.
   // Zip 62: it also brings the tournament card it built for this phone (its reads rode in the stamp's own trip), so it is not built twice.
   const { stamp: version, tour: stampTour, awards: stampAwards, owed: stampOwed } = await changeStampAndTour(ctx, group, meId);
-  await ensureSessions(ctx.db, group, ctx.nowMs);
+  // Zip 121 auto-in: only when the upkeep makes a game (nothing is asked otherwise).
+  await ensureSessions(ctx.db, group, ctx.nowMs, autoInNew(ctx, group));
   // SPEED_FEWER_QUERIES (server/speed.ts): the reads below that do not depend on each other, in ONE trip (nothing when it is off).
   // Their own player's reads only when there is one (and it is not the organizer's own, who has no credit).
   const ownReads = meId && meId !== group.organizer_player_id;
@@ -398,6 +401,8 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
     // Swap to Alex (Zip 13; Zip 18 moved it into the header): "Alex" + the swap icon goes to Admin. Only on a phone signed in as the
     // organizer (real PIN) showing the organizer's own name; never in View as, never for a player (players: no trip, never there).
     ...(meIsOrganizer && !viewAsName && (await goToAdminFor(ctx, group.id)) ? { goToAdmin: true as const } : {}),
+    // Zip 121 auto-in: the organizer's own player only (asked only for him: no other player's answer or trip changes).
+    ...(meIsOrganizer && (await courtReserveOn(ctx, group.id)) ? { autoIn: true as const } : {}),
     ...(gameDay ? { gameDayCard: true as const } : {}),
     // Zip 38 "Christmas skin" (3-way: Off, Just me, Everyone). Everyone: one true flag, only inside the window (the phone keeps its own theme choice).
     // Just me: only for the organizer's own player, never in View as: their theme choice (the logo stays the normal one). Never in admin answers. Off: exactly main's.

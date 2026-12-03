@@ -373,7 +373,13 @@ export function plannedStartsRead(group: GroupRow, nowMs: number): ReadSpec | nu
   return { sql: 'SELECT planned_starts_at FROM sessions WHERE group_id = ? AND planned_starts_at >= ?', values: [group.id, new Date(Date.parse(planned[0].startsAt) - 86_400_000).toISOString()] };
 }
 
-export async function ensureSessions(db: D1Database, group: GroupRow, nowMs: number): Promise<number> {
+export async function ensureSessions(
+  db: D1Database,
+  group: GroupRow,
+  nowMs: number,
+  /** Zip 121 auto-in (server/autoIn.ts): told the ids of the games just made, after they are saved. Only runs when a game was made. */
+  onCreated?: (ids: string[]) => Promise<void>,
+): Promise<number> {
   const settings = settingsOf(group);
   const planned = plannedSlots(group, nowMs);
   if (planned.length === 0) return 0;
@@ -392,16 +398,18 @@ export async function ensureSessions(db: D1Database, group: GroupRow, nowMs: num
   const missing = planned.filter((p) => !existing.has(dayOf(p.startsAt)));
   if (missing.length === 0) return 0;
   const now = new Date(nowMs).toISOString();
+  const ids = missing.map(() => newId());
   await db.batch(
-    missing.map((p) =>
+    missing.map((p, i) =>
       db
         .prepare(
           `INSERT OR IGNORE INTO sessions (id, group_id, starts_at, ends_at, planned_starts_at, cancellation_deadline_at, created_at, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .bind(newId(), group.id, p.startsAt, p.endsAt, p.startsAt, defaultDeadline(p.startsAt, settings), now, now),
+        .bind(ids[i], group.id, p.startsAt, p.endsAt, p.startsAt, defaultDeadline(p.startsAt, settings), now, now),
     ),
   );
+  if (onCreated) await onCreated(ids);
   return missing.length;
 }
 

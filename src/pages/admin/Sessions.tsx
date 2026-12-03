@@ -1,4 +1,5 @@
 import { MAX_PLAYERS_LIMIT } from '../../../shared/spots';
+import { crOn } from './CourtReserveCards';
 import { dateKeyOf } from '../../../shared/bookingHours';
 import { holidayCovered } from '../../../shared/venueHours';
 import { useEffect, useState } from 'react';
@@ -137,7 +138,7 @@ function SessionCardClassic({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSess
                 return { names: a.names, ...(a.guestAt ? { guestAt: a.guestAt } : {}) };
               })()}
               everyone={ctx.d.players.map((p) => p.name)}
-              after={live ? <OrganizerInOut ctx={ctx} s={s} /> : undefined}
+              after={live && !crOn(ctx.d) ? <OrganizerInOut ctx={ctx} s={s} /> : undefined}
             />
           )}
           {s.timeCheck && ctx.d.timeShift !== false && <TimeCheck ctx={ctx} s={s} />}

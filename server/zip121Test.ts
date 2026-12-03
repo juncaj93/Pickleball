@@ -17,14 +17,15 @@ import type { Ctx } from './context';
 import type { D1PreparedStatement } from './db';
 import { newId } from './crypto';
 import type { requireAdmin } from './auth';
+import { autoInBackfill } from './autoIn';
 import { courtReserveForAll, pollCourtReserve, setCourtReserveForAll } from './courtReserve';
 import { courtOpensMs, CR_FAKE_TASK, dayKey } from '../shared/courtReserve';
 import { HIDDEN_GAME_TASK } from './moneyRework';
 import { ensureSessions, getSession, settingsOf } from './repo';
-import { joinSession } from './roster';
+import { clearLateDrop, joinSession } from './roster';
 import { zonedTimeToUtc } from '../shared/time';
 
-export const ZIP121_STAGES = ['zip121_icons', 'zip121_created', 'zip121_fixtime', 'zip121_nocourt', 'zip121_alerts', 'zip121_long', 'zip121_broken'] as const;
+export const ZIP121_STAGES = ['zip121_icons', 'zip121_created', 'zip121_fixtime', 'zip121_nocourt', 'zip121_alerts', 'zip121_long', 'zip121_broken', 'zip121_autoin'] as const;
 export type Zip121Stage = (typeof ZIP121_STAGES)[number];
 export const isZip121Stage = (s: unknown): s is Zip121Stage => typeof s === 'string' && (ZIP121_STAGES as readonly string[]).includes(s);
 
@@ -38,6 +39,7 @@ const SEATS = 'zip121_seats';
 const DAY = 86_400_000;
 
 type Snap = { id: string; b: string; st: string; c: number | null; s: string; e: string; x: string | null; ca: string | null }[];
+/** `n`: how many OTHER players are in (auto-in puts the organizer in every game). */
 type Game = { id: string; starts_at: string; ends_at: string; status: string; booking_status: string; n: number; hid: number };
 
 const z = (iso: string) => iso.replace(/[-:]/g, '').replace(/\.\d{3}/, '');
@@ -110,7 +112,8 @@ async function games(ctx: Ctx, group: Group): Promise<Game[]> {
   const { results } = await ctx.db
     .prepare(
       `SELECT s.id, s.starts_at, s.ends_at, s.status, s.booking_status,
-         (SELECT COUNT(*) FROM session_players sp WHERE sp.session_id = s.id AND sp.status = 'confirmed') AS n,
+         (SELECT COUNT(*) FROM session_players sp WHERE sp.session_id = s.id AND sp.status = 'confirmed'
+            AND sp.player_id IS NOT (SELECT organizer_player_id FROM groups WHERE id = s.group_id)) AS n,
          EXISTS (SELECT 1 FROM task_log h WHERE h.session_id = s.id AND h.task = ? AND h.kind = 'mark') AS hid
        FROM sessions s WHERE s.group_id = ? AND s.starts_at > ? AND s.status <> 'canceled' AND s.finalized_at IS NULL
        ORDER BY s.starts_at`,
@@ -158,6 +161,22 @@ export async function zip121Stage(ctx: Ctx, group: Group, stage: Zip121Stage, ot
   await notBooked(second);
   const alex = await ctx.db.prepare('SELECT organizer_player_id AS id FROM groups WHERE id = ?').bind(group.id).first<{ id: string | null }>();
 
+  if (stage === 'zip121_autoin') {
+    // Zip 121 auto-in: Home as the first stage (the next game booked, the rest of the two weeks booked), then the backfill of the games already
+    // there (this preview only): first counted, then run. The game to look at: the first one still ahead where he is the only one in; if a
+    // last run left him out of it (Out, keep court), he is put back in first.
+    await read(ctx, group, [booking(first, 4), ...background([])]);
+    const would = await autoInBackfill(ctx, group, false);
+    const done = await autoInBackfill(ctx, group, true);
+    const target = (await games(ctx, group)).find((g) => g.n === 0 && !g.hid);
+    if (!alex?.id || !target) return { ok: false, stage, note: 'No game with nobody else in on this preview.', backfill: { games: would.games, joined: done.joined } };
+    const session = await getSession(ctx.db, group.id, target.id);
+    if (session) {
+      await joinSession(ctx.db, session, alex.id, ctx.nowMs, 'organizer', settingsOf(group)).catch(() => null);
+      await clearLateDrop(ctx.db, session.id, alex.id);
+    }
+    return { ok: true, stage, game: target.id, organizer: alex.id, backfill: { games: would.games, joined: done.joined } };
+  }
   if (stage === 'zip121_icons' || stage === 'zip121_nocourt') {
     await read(ctx, group, [booking(first, 4), ...background([])]);
     return { ok: true, stage, yellow: second.id, organizer: alex?.id ?? null };
