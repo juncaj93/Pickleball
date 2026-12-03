@@ -10010,7 +10010,7 @@ integrity 22 + 8 + 14 columns, no problems; Home and Create load with no errors 
   class; the Tournament test page not wired in (preview builds only; its stage names sit in an unreachable chunk, as in 117's live build).
   Organizer screens not opened (no read-only PIN in this session).
 
-## 🎾119.late arrivals (Wed Dec 2, 2026; branch `claude/new-session-9pppv9`, from main `1559a60` (🎾116 live); PREVIEW ONLY, not merged)
+## 🎾119.late arrivals (Wed Dec 2, 2026; branch `claude/new-session-9pppv9`, from main `1559a60` (🎾116 live); LIVE Thu Dec 3, 2026, deployment 28788cea)
 
 ### Phase 1: how it works today (read from the code)
 - ROLLING COURTS (shared/rollingCourts.ts `rollCourts`, Zip 88): a pure replay. Games in play order; the moments are each finish (`result_at`),
@@ -10091,4 +10091,15 @@ integrity 22 + 8 + 14 columns, no problems; Home and Create load with no errors 
 https://claude-new-session-9pppv9.pickleball-club-9h0.pages.dev (fake database, PIN in docs/PREVIEW_FAKE_DB.md). Every 119 stage run through
 the real API; They're here and Running late tapped for real (Court 1 then played Net Ninjas vs Third Shot Gang); ends on "4 teams, one team
 late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked game numbers. Redeployed after the end time fix
-(deployment abf78ac8, Thu Dec 3), every stage run again, integrity again clean. Not merged, not live.
+(deployment abf78ac8, Thu Dec 3), every stage run again, integrity again clean.
+
+### Live (Thu Dec 3, 2026, 3:22 PM Eastern)
+- Main fast-forwarded ba92229b to 3699d4e9 (the 118 merge plus the offer rule). Deployed with --override-loud-hours on Alex's OK (no game
+  until Sat Dec 5, 4:30 PM). Deployment 28788cea (source 3699d4e). ROLLBACK: 25866448 (🎾118, source fa24aa5).
+- Backup export-20261203202011 (19 pieces, checked). Time Travel bookmark 000029f5-00000000-00005136-70422db5171c9c2e99e2df2c26e826b3.
+- Tests after merging 118: unit 4880 passed, 0 failed, 13 skipped (on purpose); typecheck clean. Browser 106 of 106 scripts green, 3341
+  checks (admin-motion and zip108 slipped on the busy machine and passed alone; admin-audit failed twice in this folder while the dev server
+  rebuilt its cache after the merge, then passed alone here and on fresh copies of both main ba92229b and the branch). Admin speed unchanged:
+  Home 4 trips / 63 statements, 5 second check 2 / 16. Fresh reviewer: no bugs.
+- Live integrity 22 + 8 + 14 columns before and after: all zero. Read-only live look (pages.dev alias, no PIN): /, /admin, /api/status 200;
+  /admin at 320 and 390, light and dark: no script errors, no overflow, 0 writes. Live serves the new admin build (AdminEntry-DfaBIBn0).
