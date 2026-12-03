@@ -10,7 +10,7 @@
 //   rule of the night's order still holds (endsFair: the sit limit in a row, fair sit-outs, partners, the last lap). A tag that cannot be given
 //   without breaking one is left as it is ("no sit to give").
 
-import { endsFair, type SeatRound, sitLimit } from "./americanoSchedule";
+import { endsFair, type SeatRound, sitLimit } from './americanoSchedule';
 
 /** One round in play order: its number and who sits it (team ids or player ids). */
 export interface SitRound {
@@ -60,18 +60,10 @@ export function firstSitOrder(
       gave.set(u, already + 1);
       continue;
     }
-    const movable = order.slice(
-      front,
-      Math.max(front, order.length - keepLast),
-    );
+    const movable = order.slice(front, Math.max(front, order.length - keepLast));
     for (const c of movable.filter((r) => sits(r, u))) {
-      const trial = [
-        ...order.slice(0, front),
-        c,
-        ...order.slice(front).filter((r) => r !== c),
-      ];
-      if (longestSitRun(trial.map((r) => byNum.get(r)!)) > cap || !ok(trial))
-        continue;
+      const trial = [...order.slice(0, front), c, ...order.slice(front).filter((r) => r !== c)];
+      if (longestSitRun(trial.map((r) => byNum.get(r)!)) > cap || !ok(trial)) continue;
       order = trial;
       front++;
       gave.set(u, front);
@@ -82,8 +74,7 @@ export function firstSitOrder(
 }
 
 /** The words on the chip: "sits first", "sits Round 2". */
-export const sitWords = (position: number): string =>
-  position === 1 ? "sits first" : `sits Round ${position}`;
+export const sitWords = (position: number): string => (position === 1 ? 'sits first' : `sits Round ${position}`);
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Locked doubles / Pick your partner: the stored schedule's round robin (5 teams on 2 courts).
@@ -99,16 +90,12 @@ export interface SlotGame {
   b: string;
 }
 
-const seatOf = (slot: string): number | null =>
-  /^T\d+$/.test(slot) ? Number(slot.slice(1)) : null;
+const seatOf = (slot: string): number | null => (/^T\d+$/.test(slot) ? Number(slot.slice(1)) : null);
 
 /** The round robin the tags can reorder: 5 teams, rounds 1 to 5 of the pool games, two games each, one team sitting each. Else null. */
-export function roundRobinOf(
-  games: readonly SlotGame[],
-  teamCount: number,
-): SitRound[] | null {
+export function roundRobinOf(games: readonly SlotGame[], teamCount: number): SitRound[] | null {
   if (teamCount !== 5) return null;
-  const pool = games.filter((g) => g.stage === "pool");
+  const pool = games.filter((g) => g.stage === 'pool');
   const out: SitRound[] = [];
   for (let r = 1; r <= 5; r++) {
     const list = pool.filter((g) => g.round === r);
@@ -136,29 +123,18 @@ export function reorderRoundRobin<G extends SlotGame>(
 } | null {
   const rr = roundRobinOf(games, teamCount);
   if (!rr) return null;
-  const planned = [...rr].sort(
-    (x, y) => Number(y.sit[0].slice(1)) - Number(x.sit[0].slice(1)),
-  );
+  const planned = [...rr].sort((x, y) => Number(y.sit[0].slice(1)) - Number(x.sit[0].slice(1)));
   const { order, gave } = firstSitOrder(
     planned,
     tagSeats.map((s) => `T${s}`),
   );
   const newRound = new Map(order.map((r, i) => [r, i + 1]));
-  const moved = games.filter(
-    (g) => g.stage === "pool" && newRound.has(g.round),
-  );
+  const moved = games.filter((g) => g.stage === 'pool' && newRound.has(g.round));
   const nums = moved.map((g) => g.num).sort((x, y) => x - y);
-  const inOrder = [...moved].sort(
-    (x, y) =>
-      newRound.get(x.round)! - newRound.get(y.round)! || x.court - y.court,
-  );
+  const inOrder = [...moved].sort((x, y) => newRound.get(x.round)! - newRound.get(y.round)! || x.court - y.court);
   const numOf = new Map(inOrder.map((g, i) => [g, nums[i]]));
   return {
-    games: games.map((g) =>
-      numOf.has(g)
-        ? { ...g, round: newRound.get(g.round)!, num: numOf.get(g)! }
-        : { ...g },
-    ),
+    games: games.map((g) => (numOf.has(g) ? { ...g, round: newRound.get(g.round)!, num: numOf.get(g)! } : { ...g })),
     gave: new Map([...gave].map(([k, v]) => [Number(k.slice(1)), v])),
   };
 }
@@ -213,7 +189,7 @@ export function reorderAmericano<
             court: g.court,
             a: [seat.get(g.a[0])!, seat.get(g.a[1])!],
             b: [seat.get(g.b[0])!, seat.get(g.b[1])!],
-          }) as SeatRound["games"][number],
+          }) as SeatRound['games'][number],
       ),
   });
   const n = ids.length;
@@ -222,15 +198,8 @@ export function reorderAmericano<
     onCourt,
     rounds.map((r) => seatRound(r.round)),
   );
-  const ok = (order: number[]) =>
-    !fairNow || endsFair(n, onCourt, order.map(seatRound));
-  const { order, gave } = firstSitOrder(
-    rounds,
-    tags,
-    0,
-    sitLimit(n, onCourt),
-    ok,
-  );
+  const ok = (order: number[]) => !fairNow || endsFair(n, onCourt, order.map(seatRound));
+  const { order, gave } = firstSitOrder(rounds, tags, 0, sitLimit(n, onCourt), ok);
   if (order.every((r, i) => r === i + 1)) return { ...none, gave };
   const newRound = new Map(order.map((r, i) => [r, i + 1]));
   const games = night.games

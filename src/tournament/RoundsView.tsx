@@ -11,7 +11,7 @@ import { useState } from 'react';
 import { BreakLeft } from './parts';
 import type { PlayerRound, PlayerRoundsView, PlayerTournamentView } from '../../shared/tournament';
 import { resultTag } from '../../shared/scores';
-import { Court, DayHero, glue, type HeldScore, Matchup, PlayToPill, ScoreSheet, Slide, useHeldResult, useSeen } from './GameDayView';
+import { Court, DayHero, glue, type HeldScore, LateWaitCard, Matchup, PlayToPill, ScoreSheet, Slide, useHeldResult, useSeen } from './GameDayView';
 import './gameday-tour.css';
 import { DoneHero, RevealNight, StandingsLater, StartsSoonCard, WaitingCard } from './Reveal';
 import { ResultsRow } from './Results';
@@ -57,6 +57,12 @@ function RoundRow({ r, set, plain }: { r: PlayerRound; set: boolean; plain?: boo
             <b>
               <span className="tc-gd-with">With {r.partner}</span>
               {r.state !== 'done' && !r.skipped && r.playTo < 11 && <PlayToPill to={r.playTo} />}
+              {/* Zip 119: someone in this game is running late. */}
+              {r.late && r.state !== 'done' && !r.skipped && (
+                <span className="tc-gd-tag tc-gd-tag-late" data-tc-day-late>
+                  Late
+                </span>
+              )}
               {r.state === 'done' && r.won !== undefined && (
                 <span className={r.won ? 'tc-gd-tag tc-gd-tag-won' : 'tc-gd-tag'} data-tc-day-result>
                   {resultTag(r.won, r.score)}
@@ -237,7 +243,13 @@ export function RoundsBody({ t, day: real, onChanged }: { t: PlayerTournamentVie
         )
       )}
       {shown.waiting && !next && <WaitingCard />}
-      {next && (
+      {/* Zip 119: the current game waits for a late player: the dark card in the big card's place. */}
+      {next && !litRound && shown.lateCard && (
+        <Slide k={`late-${next.round}`}>
+          <LateWaitCard c={shown.lateCard} />
+        </Slide>
+      )}
+      {next && !(shown.lateCard && !litRound) && (
         <Slide k={`${next.round}`}>
           {next.num === null ? (
             <BreakCard r={next} total={shown.progress.total} />

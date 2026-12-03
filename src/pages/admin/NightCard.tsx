@@ -10,20 +10,16 @@
 // amber line, "Running late: Parker + Quinn", with They're here (green) and Not coming (red outline: Player left, after "Are you sure?"); from
 // 15 minutes on a second line, "Still waiting. 15 min." (this card only: no push, no text). A held game shows on a free court as a gray
 // Waiting box, "Starts when they arrive". Running late stays in the quiet row while someone is late, so a second team can be marked.
-import { useState } from "react";
-import type { BonusOffer, BreakNow } from "../../../shared/tournament";
-import { BreakLeft } from "../../tournament/parts";
-import { Pickleball } from "../../ui";
-import type { NightBox, NightModel } from "./nightCardData";
+import { useState } from 'react';
+import type { BonusOffer, BreakNow } from '../../../shared/tournament';
+import { BreakLeft } from '../../tournament/parts';
+import { Pickleball } from '../../ui';
+import type { NightBox, NightModel } from './nightCardData';
 
 /** The question for each bonus (the button always says Add a round). */
-const BONUS_ASK: Record<BonusOffer["kind"], string> = {
-  round: "Add a round?",
-  semis: "Add semifinals?",
-  bestOf3: "Make the Final best of 3?",
-};
-import "./night-card88.css";
-import "./night-card119.css";
+const BONUS_ASK: Record<BonusOffer['kind'], string> = { round: 'Add a round?', semis: 'Add semifinals?', bestOf3: 'Make the Final best of 3?' };
+import './night-card88.css';
+import './night-card119.css';
 
 export function NightCard({
   name,
@@ -71,7 +67,7 @@ export function NightCard({
   onHere?: (unit: string) => void;
   onNotComing?: (unit: string) => void;
 }) {
-  const [ask, setAsk] = useState<null | "pause" | "left" | "late">(null);
+  const [ask, setAsk] = useState<null | 'pause' | 'left' | 'late'>(null);
   const [askBonus, setAskBonus] = useState<string | null>(null);
   const [askOut, setAskOut] = useState<string | null>(null);
   const offer = bonus && onBonus && !ask && !holdBonus ? bonus : null;
@@ -82,7 +78,7 @@ export function NightCard({
       aria-label={`${name}, ${m.inCount} of ${m.boxes.length} in`}
       data-nc={m.kind}
       data-tm-night
-      data-tm-am-night={m.kind === "americano" ? true : undefined}
+      data-tm-am-night={m.kind === 'americano' ? true : undefined}
     >
       <div className="nc-head">
         <span className="nc-ball" aria-hidden="true">
@@ -103,15 +99,12 @@ export function NightCard({
       <div className="nc-body">
         <ol className="nc-bars" aria-label="Rounds">
           {m.bars.map((b) => (
-            <li
-              key={b.key}
-              className={b.wide ? "nc-bar-li nc-wide" : "nc-bar-li"}
-            >
+            <li key={b.key} className={b.wide ? 'nc-bar-li nc-wide' : 'nc-bar-li'}>
               <button
                 type="button"
                 className={`nc-bar nc-${b.state}`}
                 onClick={() => onBar(b.rounds[0] ?? 1)}
-                aria-label={`${b.label}: ${b.state === "done" ? "done" : b.state === "now" ? "being played" : b.state === "early" ? "started early" : "not started"}. Opens All rounds.`}
+                aria-label={`${b.label}: ${b.state === 'done' ? 'done' : b.state === 'now' ? 'being played' : b.state === 'early' ? 'started early' : 'not started'}. Opens All rounds.`}
                 data-nc-bar={b.key}
                 data-state={b.state}
               >
@@ -122,23 +115,13 @@ export function NightCard({
           ))}
         </ol>
         {breakNow ? (
-          <div
-            className="nc-break"
-            role="status"
-            data-nc-break={breakNow.round}
-          >
+          <div className="nc-break" role="status" data-nc-break={breakNow.round}>
             <span className="nc-break-words">
               <b className="nc-break-title">5 min break</b>
               <BreakLeft b={breakNow} />
             </span>
             {onSkipBreak && (
-              <button
-                type="button"
-                className="nc-quiet nc-break-skip"
-                disabled={busy}
-                onClick={onSkipBreak}
-                data-nc-skip-break
-              >
+              <button type="button" className="nc-quiet nc-break-skip" disabled={busy} onClick={onSkipBreak} data-nc-skip-break>
                 Skip break
               </button>
             )}
@@ -152,12 +135,7 @@ export function NightCard({
         )}
         <>
           {m.boxes.map((b) => (
-            <CourtBox
-              key={b.court}
-              b={b}
-              busy={busy}
-              onScore={() => onScore(b.num)}
-            />
+            <CourtBox key={b.court} b={b} busy={busy} onScore={() => onScore(b.num)} />
           ))}
           {m.sitting.length > 0 && (
             <p className="nc-sit" data-nc-sitting={m.sitting.length}>
@@ -167,19 +145,13 @@ export function NightCard({
                   <Pickleball key={i} />
                 ))}
               </span>
-              <span className="nc-sit-names">{m.sitting.join(", ")}</span>
+              <span className="nc-sit-names">{m.sitting.join(', ')}</span>
             </p>
           )}
         </>
         {onHere &&
           m.late.map((x) => (
-            <div
-              key={x.unit}
-              className="nc-late"
-              role="group"
-              aria-label={`Running late: ${x.label}`}
-              data-nc-late={x.unit}
-            >
+            <div key={x.unit} className="nc-late" role="group" aria-label={`Running late: ${x.label}`} data-nc-late={x.unit}>
               <p className="nc-late-words">
                 <b className="nc-late-name">Running late: {x.label}</b>
                 {x.nudge && (
@@ -190,9 +162,7 @@ export function NightCard({
               </p>
               {askOut === x.unit ? (
                 <>
-                  <p className="nc-late-q">
-                    Not coming? Their games still to play are off. Are you sure?
-                  </p>
+                  <p className="nc-late-q">Not coming? Their games still to play are off. Are you sure?</p>
                   <span className="nc-late-btns">
                     <button
                       type="button"
@@ -206,34 +176,17 @@ export function NightCard({
                     >
                       Yes
                     </button>
-                    <button
-                      type="button"
-                      className="nc-late-back"
-                      onClick={() => setAskOut(null)}
-                      data-nc-out-no
-                    >
+                    <button type="button" className="nc-late-back" onClick={() => setAskOut(null)} data-nc-out-no>
                       No
                     </button>
                   </span>
                 </>
               ) : (
                 <span className="nc-late-btns">
-                  <button
-                    type="button"
-                    className="nc-late-here"
-                    disabled={busy}
-                    onClick={() => onHere(x.unit)}
-                    data-nc-here
-                  >
+                  <button type="button" className="nc-late-here" disabled={busy} onClick={() => onHere(x.unit)} data-nc-here>
                     They&rsquo;re here
                   </button>
-                  <button
-                    type="button"
-                    className="nc-late-out"
-                    disabled={busy}
-                    onClick={() => setAskOut(x.unit)}
-                    data-nc-out
-                  >
+                  <button type="button" className="nc-late-out" disabled={busy} onClick={() => setAskOut(x.unit)} data-nc-out>
                     Not coming
                   </button>
                 </span>
@@ -242,12 +195,7 @@ export function NightCard({
           ))}
         {offer &&
           (askBonus === offer.key ? (
-            <div
-              className="nc-ahead nc-ahead-ask"
-              role="group"
-              aria-label={`${BONUS_ASK[offer.kind]} Are you sure?`}
-              data-nc-bonus-ask={offer.kind}
-            >
+            <div className="nc-ahead nc-ahead-ask" role="group" aria-label={`${BONUS_ASK[offer.kind]} Are you sure?`} data-nc-bonus-ask={offer.kind}>
               <span className="nc-ahead-q">
                 {BONUS_ASK[offer.kind]} Are you sure?
               </span>
@@ -264,12 +212,7 @@ export function NightCard({
                 >
                   Yes
                 </button>
-                <button
-                  type="button"
-                  className="nc-ahead-no"
-                  onClick={() => setAskBonus(null)}
-                  data-nc-bonus-no
-                >
+                <button type="button" className="nc-ahead-no" onClick={() => setAskBonus(null)} data-nc-bonus-no>
                   No
                 </button>
               </span>
@@ -277,52 +220,25 @@ export function NightCard({
           ) : (
             <div className="nc-ahead" data-nc-bonus={offer.kind}>
               <span className="nc-ahead-word">Ahead of time</span>
-              <button
-                type="button"
-                className="nc-ahead-add"
-                disabled={busy}
-                onClick={() => setAskBonus(offer.key)}
-                data-nc-bonus-add
-              >
+              <button type="button" className="nc-ahead-add" disabled={busy} onClick={() => setAskBonus(offer.key)} data-nc-bonus-add>
                 Add a round
               </button>
             </div>
           ))}
         <div className="nc-btns">
-          <button
-            type="button"
-            className="nc-btn"
-            onClick={onAll}
-            data-nc-all
-            data-tm-am-all
-          >
+          <button type="button" className="nc-btn" onClick={onAll} data-nc-all data-tm-am-all>
             All rounds
           </button>
-          <button
-            type="button"
-            className="nc-btn"
-            onClick={onStandings}
-            data-nc-standings
-            data-tm-am-standings
-          >
+          <button type="button" className="nc-btn" onClick={onStandings} data-nc-standings data-tm-am-standings>
             Standings
           </button>
         </div>
-        {ask === "late" ? (
-          <div
-            className="nc-who"
-            role="group"
-            aria-labelledby="nc-who-q"
-            data-nc-who={m.kind}
-          >
+        {ask === 'late' ? (
+          <div className="nc-who" role="group" aria-labelledby="nc-who-q" data-nc-who={m.kind}>
             <h3 className="nc-who-q" id="nc-who-q">
               Who is running late?
             </h3>
-            <div
-              className={
-                m.kind === "americano" ? "nc-who-grid nc-who-3" : "nc-who-grid"
-              }
-            >
+            <div className={m.kind === 'americano' ? 'nc-who-grid nc-who-3' : 'nc-who-grid'}>
               {m.lateChoices.map((x) => (
                 <button
                   key={x.unit}
@@ -339,26 +255,13 @@ export function NightCard({
                 </button>
               ))}
             </div>
-            <button
-              type="button"
-              className="nc-quiet nc-who-never"
-              onClick={() => setAsk(null)}
-              data-nc-who-never
-            >
+            <button type="button" className="nc-quiet nc-who-never" onClick={() => setAsk(null)} data-nc-who-never>
               Never mind
             </button>
           </div>
         ) : ask ? (
-          <div
-            className="nc-ask"
-            role="group"
-            aria-label="Are you sure?"
-            data-nc-ask={ask}
-          >
-            <span className="nc-ask-q">
-              {ask === "pause" ? "Pause the night?" : "Did a player leave?"} Are
-              you sure?
-            </span>
+          <div className="nc-ask" role="group" aria-label="Are you sure?" data-nc-ask={ask}>
+            <span className="nc-ask-q">{ask === 'pause' ? 'Pause the night?' : 'Did a player leave?'} Are you sure?</span>
             <span className="nc-ask-btns">
               <button
                 type="button"
@@ -367,53 +270,30 @@ export function NightCard({
                 onClick={() => {
                   const was = ask;
                   setAsk(null);
-                  if (was === "pause") onPause();
+                  if (was === 'pause') onPause();
                   else onLeft();
                 }}
                 data-nc-yes
               >
                 Yes
               </button>
-              <button
-                type="button"
-                className="nc-quiet"
-                onClick={() => setAsk(null)}
-                data-nc-no
-              >
+              <button type="button" className="nc-quiet" onClick={() => setAsk(null)} data-nc-no>
                 No
               </button>
             </span>
           </div>
         ) : (
-          <div className={canLate ? "nc-quiet-row nc-quiet-3" : "nc-quiet-row"}>
+          <div className={canLate ? 'nc-quiet-row nc-quiet-3' : 'nc-quiet-row'}>
             {/* Resume needs no question: it only puts the night back on. */}
-            <button
-              type="button"
-              className="nc-quiet"
-              disabled={busy}
-              onClick={() => (paused ? onPause() : setAsk("pause"))}
-              data-tm-pause
-            >
-              {paused ? "Resume" : "Pause"}
+            <button type="button" className="nc-quiet" disabled={busy} onClick={() => (paused ? onPause() : setAsk('pause'))} data-tm-pause>
+              {paused ? 'Resume' : 'Pause'}
             </button>
             {canLate && (
-              <button
-                type="button"
-                className="nc-quiet"
-                disabled={busy}
-                onClick={() => setAsk("late")}
-                data-nc-running-late
-              >
+              <button type="button" className="nc-quiet" disabled={busy} onClick={() => setAsk('late')} data-nc-running-late>
                 Running late
               </button>
             )}
-            <button
-              type="button"
-              className="nc-quiet"
-              disabled={busy}
-              onClick={() => setAsk("left")}
-              data-tm-player-left
-            >
+            <button type="button" className="nc-quiet" disabled={busy} onClick={() => setAsk('left')} data-tm-player-left>
               Player left
             </button>
           </div>
@@ -424,26 +304,13 @@ export function NightCard({
 }
 
 /** One court: "Court 1", the target, the round pill and the status chip; then the two sides with Score (or the score) between them. */
-function CourtBox({
-  b,
-  busy,
-  onScore,
-}: {
-  b: NightBox;
-  busy: boolean;
-  onScore: () => void;
-}) {
+function CourtBox({ b, busy, onScore }: { b: NightBox; busy: boolean; onScore: () => void }) {
   const scored = b.scoreA !== null && b.scoreB !== null;
-  const side = (s: "a" | "b") =>
-    b.winner === null
-      ? "nc-side"
-      : b.winner === s
-        ? "nc-side nc-win"
-        : "nc-side nc-lose";
+  const side = (s: 'a' | 'b') => (b.winner === null ? 'nc-side' : b.winner === s ? 'nc-side nc-win' : 'nc-side nc-lose');
   return (
     <article
       className={`nc-box nc-box-${b.status}`}
-      aria-label={`${b.where}, ${b.pill.text}, ${b.status === "playing" ? "Playing" : b.status === "waiting" ? "Waiting" : "Done"}`}
+      aria-label={`${b.where}, ${b.pill.text}, ${b.status === 'playing' ? 'Playing' : b.status === 'waiting' ? 'Waiting' : 'Done'}`}
       data-nc-court={b.court}
       data-nc-game={b.num}
       data-status={b.status}
@@ -462,42 +329,26 @@ function CourtBox({
           )}
         </span>
         <span className="nc-box-right">
-          <span
-            className={`nc-pill nc-pill-${b.pill.tone}`}
-            data-nc-pill={b.pill.text}
-            data-tone={b.pill.tone}
-          >
+          <span className={`nc-pill nc-pill-${b.pill.tone}`} data-nc-pill={b.pill.text} data-tone={b.pill.tone}>
             {b.pill.text}
           </span>
           <span className={`nc-pill nc-chip-${b.status}`} data-nc-status>
-            {b.status === "playing"
-              ? "Playing"
-              : b.status === "waiting"
-                ? "Waiting"
-                : "Done"}
+            {b.status === 'playing' ? 'Playing' : b.status === 'waiting' ? 'Waiting' : 'Done'}
           </span>
         </span>
       </div>
-      {b.status === "waiting" ? (
+      {b.status === 'waiting' ? (
         <div className="nc-wait" data-nc-waiting={b.num}>
           <p className="nc-wait-teams">
-            <span className="nc-wait-side">{b.a}</span> vs{" "}
-            <span className="nc-wait-side">{b.b}</span>
+            <span className="nc-wait-side">{b.a}</span> vs <span className="nc-wait-side">{b.b}</span>
           </p>
           <p className="nc-wait-note">Starts when they arrive</p>
         </div>
       ) : (
         <div className="nc-row">
-          <span className={`${side("a")} nc-side-a`}>{b.a}</span>
-          {b.status === "playing" && !scored ? (
-            <button
-              type="button"
-              className="nc-score-btn"
-              disabled={busy}
-              onClick={onScore}
-              data-nc-score={b.num}
-              data-tm-am-fix={b.num}
-            >
+          <span className={`${side('a')} nc-side-a`}>{b.a}</span>
+          {b.status === 'playing' && !scored ? (
+            <button type="button" className="nc-score-btn" disabled={busy} onClick={onScore} data-nc-score={b.num} data-tm-am-fix={b.num}>
               Score
             </button>
           ) : (
@@ -506,17 +357,13 @@ function CourtBox({
               className="nc-score-box"
               disabled={busy}
               onClick={onScore}
-              aria-label={
-                scored
-                  ? `${b.scoreA} to ${b.scoreB}. Fix the score.`
-                  : "Off. Fix."
-              }
+              aria-label={scored ? `${b.scoreA} to ${b.scoreB}. Fix the score.` : 'Off. Fix.'}
               data-nc-fix={b.num}
             >
-              {scored ? `${b.scoreA} – ${b.scoreB}` : "Off"}
+              {scored ? `${b.scoreA} – ${b.scoreB}` : 'Off'}
             </button>
           )}
-          <span className={`${side("b")} nc-side-b`}>{b.b}</span>
+          <span className={`${side('b')} nc-side-b`}>{b.b}</span>
         </div>
       )}
       {b.series && (

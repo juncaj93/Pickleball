@@ -1155,3 +1155,9 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+
+/* Zip 119 (picture 6): "Late" on the row of a game that waits for a late team or player: the quiet gray tag, at the row's right like a result. */
+.tc-gd-tag-late {
+  background: var(--fill);
+  color: var(--ink-2);
+}
