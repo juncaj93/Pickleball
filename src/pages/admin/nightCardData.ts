@@ -123,10 +123,20 @@ export function americanoNightModel(r: AdminRoundsView): NightModel {
     bars,
     boxes,
     inCount: boxes.filter((b) => b.status === 'done').length,
-    sitting: (r.sittingNow ?? []).map(cardName),
+    // Zip 119 (picture 3): the players of a game that waits for a late player are waiting, not sitting.
+    sitting: notWaiting(r.sittingNow, r.courtsNow, (num) => {
+      const g = r.games.find((x) => x.num === num);
+      return g ? [...g.a.names, ...g.b.names] : [];
+    }),
     ...lateOf(r.late),
     allIn: r.games.length > 0 && r.games.every((g) => isIn(g.status)),
   };
+}
+
+/** The names sitting now, on the card, less the players of a game that waits on a court (Zip 119: they are waiting for a late player). */
+function notWaiting(sitting: readonly string[] | undefined, courts: readonly { waiting?: number }[] | undefined, playersOf: (num: number) => readonly string[] | undefined): string[] {
+  const held = new Set((courts ?? []).flatMap((c) => (c.waiting != null ? (playersOf(c.waiting) ?? []) : [])));
+  return (sitting ?? []).filter((n) => !held.has(n)).map(cardName);
 }
 
 const PLAYOFF_PILL: Record<string, string> = { semi: 'Semifinal', final: 'Final', third: '3rd place' };
@@ -182,7 +192,10 @@ export function doublesNightModel(d: AdminDayView, partner = false): NightModel 
     bars,
     boxes,
     inCount: boxes.filter((b) => b.status === 'done').length,
-    sitting: (d.sittingNow ?? []).map(cardName),
+    sitting: notWaiting(d.sittingNow, d.courtsNow, (num) => {
+      const g = d.games.find((x) => x.num === num);
+      return [...(g?.a?.players ?? []), ...(g?.b?.players ?? [])];
+    }),
     ...lateOf(d.late),
     allIn: d.games.length > 0 && d.games.every(done),
   };

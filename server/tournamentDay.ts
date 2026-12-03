@@ -2218,6 +2218,10 @@ async function maybeTap(ctx: Ctx, group: Awaited<ReturnType<typeof organizerOn>>
   return { ok: true, on };
 }
 
+/** Zip 119, PREVIEW ONLY (server/zip119Test.ts): the organizer's Might be late tap, for the "119: late arrivals" stage. */
+export const maybeTapForStage = (ctx: Ctx, group: { id: string; timezone: string }, t: TournamentRow, body: Record<string, unknown>) =>
+  maybeTap(ctx, group as Awaited<ReturnType<typeof organizerOn>>, t, body);
+
 /** Zip 119: the marks with this unit's open mark closed (They're here, Not coming). */
 const closeMark = (marks: readonly LateMark[], unit: string, field: 'here' | 'out', at: string): LateMark[] => {
   let done = false;

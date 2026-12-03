@@ -19,7 +19,7 @@ const noop = () => undefined;
  * Zip 83 (Alex, Nov 24; SITE_RULES "Tournament test list"): the page shows only the stages of the zip being tested. Every older stage, and the
  * older look tools (Ball look, Pools look), sit behind one small "All tests" link at the bottom. The next zip changes THIS_ZIP to its own.
  */
-const THIS_ZIP: readonly string[] = ['zip116_cold_open', 'zip116_mark_paid', 'zip116_canceled'];
+const THIS_ZIP: readonly string[] = ['zip119_four_late', 'zip119_five', 'zip119_am_late', 'zip119_nudge', 'zip119_maybe', 'zip119_players'];
 
 /**
  * Zip 88: picture 2's moment as a LOOK (that page only): Court 1 started a Round 4 game early while Court 2 still plays Round 3 at Play to 9.
@@ -42,6 +42,37 @@ const EARLY_LOOK: NightModel = {
 };
 
 const STAGES = [
+  // Zip 119 (🎾119.late arrivals): Running late on the night card, Might be late before it. "View as" the name in each line.
+  {
+    stage: 'zip119_four_late',
+    label: '119: late arrivals, 4 teams, one team late (start here)',
+    line: 'Tonight, 4 teams, a few minutes in. Third Shot Gang (Parker, Quinn) is running late: Court 1 is gray, Waiting, Starts when they arrive. Court 2 plays. The amber line has They’re here and Not coming. Tap They’re here and their game goes on Court 1.',
+  },
+  {
+    stage: 'zip119_five',
+    label: '119: 5 teams, one team late',
+    line: 'Tonight, 5 teams (Dink Dynasty, Reese and Alex, is the 5th). Third Shot Gang is late, so a later game moves up and both courts play. Nothing waits.',
+  },
+  {
+    stage: 'zip119_am_late',
+    label: '119: Americano, one player late',
+    line: 'Americano tonight, Round 1. One player is running late (the amber line names them). Their game waits; the other court plays. View as that player: Your game waits for you.',
+  },
+  {
+    stage: 'zip119_nudge',
+    label: '119: still waiting after 15 minutes',
+    line: 'Tonight, 4 teams. Third Shot Gang was marked late 15 minutes ago: the amber line adds “Still waiting. 15 min.” Only on your card. No texts, no pushes.',
+  },
+  {
+    stage: 'zip119_maybe',
+    label: '119: Might be late, before the night',
+    line: '5 teams, published, two days from now. Teams card: Third Shot Gang is tagged Might be late and sits first. Tap another team’s chip: it sits Round 2. Tap again to take it off.',
+  },
+  {
+    stage: 'zip119_players',
+    label: '119: the players’ screens',
+    line: 'The same night as the first 119 stage. View as Parker: Your game waits for you. View as Vic: Waiting on Third Shot Gang.',
+  },
   // Zip 116 (🎾116.venue money): The Cold Open's money in the month like any game; "Paid to the venue".
   {
     stage: 'zip116_cold_open',

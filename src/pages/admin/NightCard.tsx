@@ -251,7 +251,8 @@ export function NightCard({
                   }}
                   data-nc-who-pick={x.unit}
                 >
-                  {x.label}
+                  {/* "Christopher V." may take two lines here (the name, then the initial), never break before the dot. */}
+                  {x.label.replace(/\u00a0/g, ' ')}
                 </button>
               ))}
             </div>
