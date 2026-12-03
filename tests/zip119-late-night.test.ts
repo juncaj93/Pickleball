@@ -392,3 +392,56 @@ describe('zip 119: Might be late (before the night)', () => {
     }, 120_000);
   }
 });
+
+describe('zip 119 review: two taps at once', () => {
+  it('two Might be late taps on the same team at the same moment: one wins, the rows keep their numbers 1 to 12', async () => {
+    const ctx = await world(10, { format: 'doubles' });
+    await draftAndPublish(ctx);
+    ctx.app.now = START_MS - 3 * 3_600_000;
+    const d0 = (await adminTour(ctx)).day;
+    const tsg = d0.teams.find((x: any) => x.seat === 2);
+    const db = (ctx.app as any).db;
+    const orig = db.batch.bind(db);
+    let release: (() => void) | null = null;
+    let n = 0;
+    // Hold the first tap's batch until the second tap's batch has run: both read the same (untagged) night.
+    db.batch = async (stmts: any[]) => {
+      const isMaybe = stmts.length > 1 && JSON.stringify(stmts.map((s: any) => s.sql ?? s.query ?? s.statement ?? '')).includes('100000');
+      if (isMaybe) {
+        n++;
+        if (n === 1) await new Promise<void>((r) => (release = r));
+        else if (release) {
+          const res = await orig(stmts);
+          (release as () => void)();
+          return res;
+        }
+      }
+      return orig(stmts);
+    };
+    const [a, b] = await Promise.all([tap(ctx, { action: 'maybe', unit: tsg.id }), tap(ctx, { action: 'maybe', unit: tsg.id })]);
+    db.batch = orig;
+    expect(n).toBe(2);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    const nums = (db.raw.prepare('SELECT num FROM tournament_games WHERE tournament_id = ? ORDER BY num').all(ctx.tid) as { num: number }[]).map((x) => x.num);
+    expect(nums).toEqual(Array.from({ length: nums.length }, (_, i) => i + 1));
+    const d = (await adminTour(ctx)).day;
+    expect(d.maybe.tagged.map((x: any) => x.words)).toEqual(['sits first']);
+    expect(d.games.filter((g: any) => g.stage === 'pool' && g.round === 1).flatMap((g: any) => [g.a?.name, g.b?.name])).not.toContain(tsg.name);
+  });
+});
+
+describe('zip 119 review: Americano Not coming before Player left opens', () => {
+  it('marked 20 minutes before the start: Not coming says when it opens and changes nothing; 15 minutes before, it works', async () => {
+    const ctx = await world(10, { format: 'americano' });
+    ctx.app.now = START_MS - 20 * MIN;
+    const who = (await night(ctx)).v.late.choices[0].unit;
+    expect((await tap(ctx, { action: 'late', unit: who })).status).toBe(200);
+    const early = await tap(ctx, { action: 'notComing', unit: who });
+    expect(early.status).toBe(409);
+    expect(early.text).toContain('Not coming opens 15 minutes before the start');
+    expect((await night(ctx)).v.late.now.map((x: any) => x.unit)).toEqual([who]);
+    ctx.app.now = START_MS - 14 * MIN;
+    expect((await tap(ctx, { action: 'notComing', unit: who })).status).toBe(200);
+    expect((await night(ctx)).v.late.now).toEqual([]);
+  });
+});

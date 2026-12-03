@@ -2125,13 +2125,24 @@ async function lateTap(ctx: Ctx, group: Awaited<ReturnType<typeof organizerOn>>,
   if (action === 'notComing') {
     // Exactly Player left (no swap in), then the mark is closed (a team or player that left is never held again, closed or not).
     if (!leftId) bad('tournament_changed', 'They are on no team.');
+    // Americano's Player left opens 15 minutes before the start (its rows are written then); before that the mark stays as it is.
+    if (am && ctx.nowMs < nightStartMs(t, tz) - 15 * 60_000) bad('not_started', 'Not coming opens 15 minutes before the start. Until then they stay Running late.');
     if (am) await americanoGamesAction(ctx, { action: 'left', playerId: leftId });
     else {
       await saveDoublesCourts(ctx, t, tz);
       await doublesGamesAction(ctx, { action: 'left', playerId: leftId }, group, t, 'left');
     }
-    const json = await writeLateMarks(ctx, group.id, t, closeMark(marks, unit, 'out', nowIso)).catch(() => t.late_json ?? null);
-    await save({ ...t, late_json: json });
+    // Player left is done, so the mark must close: when another tap changed the marks in between, read them again and close it there.
+    let row = t;
+    let json: string | null = null;
+    for (let i = 0; i < 3 && json === null; i++) {
+      json = await writeLateMarks(ctx, group.id, row, closeMark(parseLate(row.late_json), unit, 'out', nowIso)).catch(() => null);
+      if (json === null) {
+        const now = await ctx.db.prepare("SELECT detail FROM task_log WHERE session_id IS NULL AND task = ? AND kind = 'mark'").bind(LATE_TASK + t.id).first<{ detail: string }>();
+        row = { ...t, late_json: now?.detail ?? null };
+      }
+    }
+    await save({ ...t, late_json: json ?? row.late_json ?? null });
     return { ok: true };
   }
   // The courts as they are, saved before the mark (everything up to now stays as it was).
@@ -2199,10 +2210,15 @@ async function maybeTap(ctx: Ctx, group: Awaited<ReturnType<typeof organizerOn>>
     const PARK = 100_000;
     const tagged = "EXISTS (SELECT 1 FROM task_log WHERE session_id IS NULL AND task = ? AND kind = 'mark' AND detail = ?)";
     if (moved.length) {
+      // Each row parks only as it was read (number, round and last change): a second tap that raced this one (the same tags, so `tagged`
+      // holds for it too) finds the rows already moved and parks nothing (review: a shared park stranded rows at 100001 and up).
       writes.push(
-        ctx.db
-          .prepare(`UPDATE tournament_games SET num = num + ${PARK} WHERE tournament_id = ? AND id IN (${moved.map(() => '?').join(', ')}) AND num < ${PARK} AND ${tagged} AND ${fresh}`)
-          .bind(t.id, ...moved.map((g) => g.id), task, json, t.id),
+        ...moved.map((g) => {
+          const old = day.games.find((x) => x.id === g.id)!;
+          return ctx.db
+            .prepare(`UPDATE tournament_games SET num = num + ${PARK} WHERE id = ? AND tournament_id = ? AND num = ? AND round = ? AND updated_at = ? AND ${tagged} AND ${fresh}`)
+            .bind(g.id, t.id, old.num, old.round, old.updated_at, task, json, t.id);
+        }),
         ...moved.map((g) => {
           const old = day.games.find((x) => x.id === g.id)!;
           return ctx.db
