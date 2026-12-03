@@ -368,6 +368,13 @@ function lineText(e: ActivityEntry, tz: string, organizer: string, opts: { names
     // Zip 88: Start now on game day.
     case 'tournament_started_now':
       return `${who} started ${theTour(d)} early`;
+    // Zip 119: Running late on the night, and Might be late before it.
+    case 'tournament_late':
+      return `${who} marked ${typeof d.who === 'string' ? d.who : 'a team'} running late (${tourName(d)})`;
+    case 'tournament_here':
+      return `${who}: ${typeof d.who === 'string' ? d.who : 'a late team'} arrived (${tourName(d)})`;
+    case 'tournament_maybe':
+      return `${who} ${d.on === false ? 'took off' : 'set'} Might be late for ${typeof d.who === 'string' ? d.who : 'a team'} (${tourName(d)})`;
     case 'tournament_player_left':
       return typeof d.swapIn === 'string'
         ? `${who}: ${typeof d.player === 'string' ? d.player : 'a player'} left ${theTour(d)}, ${d.swapIn} took over on ${typeof d.team === 'string' ? d.team : 'the team'}${d.holdToSpot === true ? ' (their standby hold is their spot now)' : d.holdToSpot === false ? ' (every spot is taken: their hold stays on standby)' : ''}`

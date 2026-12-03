@@ -1,3 +1,4 @@
+import { LATE_TASK, MAYBE_TASK } from '../shared/lateArrivals';
 import type { Ctx } from './context';
 import type { D1Database } from './db';
 import { HttpError } from './http';
@@ -176,6 +177,9 @@ export interface TournamentRow {
   early_on?: number | null;
   /** Zip 115 (migration 0031): 1 = Pick your partner (format 'doubles'; the teams are the pairs players picked). Missing before 0031. */
   pick_partner?: number | null;
+  /** Zip 119: the Running late marks and the Might be late tags (task_log details, JSON; shared/lateArrivals.ts), when the read carried them. */
+  late_json?: string | null;
+  maybe_json?: string | null;
   /** Zip 114: the "Downgrade to normal night" marker, when the read carried it (organizer: its detail; player: its detail and their seat, JSON). */
   downgraded?: string | null;
 }
@@ -257,7 +261,9 @@ export const TIME_TASK = 'tournament_time:';
  * start; the planned start and end, the court cost, the tickets and the prizes stay exactly as they are.
  */
 export const START_TASK = 'tournament_start:';
-const START_COL = (idRef: string) => `${markDetailSql(START_TASK, idRef)} AS started_early, ${EARLY_ON_COL(idRef)}`;
+// Zip 119: Running late (the night) and Might be late (before it), two more marks read the same way (shared/lateArrivals.ts).
+const START_COL = (idRef: string) =>
+  `${markDetailSql(START_TASK, idRef)} AS started_early, ${EARLY_ON_COL(idRef)}, ${markDetailSql(LATE_TASK, idRef)} AS late_json, ${markDetailSql(MAYBE_TASK, idRef)} AS maybe_json`;
 /** Zip 94: the Early bird pricing switch row, read in the row's own statement (no trip of its own, in any mode): 1 on, NULL off. */
 const EARLY_ON_COL = (idRef: string) =>
   `(SELECT 1 FROM task_log eb WHERE eb.group_id = (SELECT g.group_id FROM tournaments g WHERE g.id = ${idRef}) AND eb.session_id IS NULL AND eb.task = '${EARLY_BIRD.task}' AND eb.kind = 'mark' LIMIT 1) AS early_on`;

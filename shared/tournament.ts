@@ -816,6 +816,34 @@ export interface PlayerDayGame {
   onNow?: boolean;
   /** Zip 115 (Pick your partner): a regular game against a team they already played tonight ("Rematch"). */
   rematch?: true;
+  /** Zip 119: the other team is marked Running late now (the small "Late" tag on the row). */
+  late?: true;
+}
+
+/** Zip 119 (pictures 5 and 6): the dark card above Your rounds while this player's game waits for a late team or player. `me`: this player is
+ *  the late one ("Round 1 · Running late" / "Your game waits for you"); else the other side ("Round 1" / "Waiting on Third Shot Gang"). */
+export interface LateCard {
+  me: boolean;
+  kicker: string;
+  title: string;
+  sub: string;
+}
+
+/** Zip 119: Running late on the organizer's night card. `now`: each team (or player) still late, in mark order (its players' names: the card
+ *  writes "Parker + Quinn"), when it was marked, and from 15 minutes on the nudge ("Still waiting. 15 min."). `choices`: who can be marked
+ *  (still in the night, not late now), in seat (or name) order. */
+export interface LateView {
+  now: { unit: string; players: string[]; at: string; nudge?: string }[];
+  choices: { unit: string; players: string[] }[];
+}
+
+/** Zip 119: Might be late (before the night): each team (or player) that can be tagged, tagged or not, and what the tag does now. */
+export interface MaybeView {
+  /** The chips show only when a tag can change who sits first (5 teams on 2 courts; Americano with sit-outs). Else the reason, in words. */
+  can: boolean;
+  why?: string;
+  /** The units tagged, in tag order, with what each gets ("sits first", "sits Round 2"). */
+  tagged: { unit: string; words: string }[];
 }
 
 /** Zip 112 (Alex): a round of the round robin in which this team has no game (5 teams on 2 courts: one team sits each round). `state` as a
@@ -925,6 +953,8 @@ export interface PlayerDayView {
   breakNow?: BreakNow;
   /** A partner changed after the teams were published: a one-time note ("Your new partner is Rowan."). */
   partnerNote?: { key: string; text: string };
+  /** Zip 119: this team's game waits for a late team (theirs or the other side's). */
+  lateCard?: LateCard;
 }
 
 /** Zip 57: one team on the organizer's screens (levels shown to the organizer only). */
@@ -944,6 +974,8 @@ export interface CourtNow {
   court: number;
   num: number | null;
   last: number | null;
+  /** Zip 119: a free court's game that waits for a late team or player (the gray "Waiting" box: "Starts when they arrive"). */
+  waiting?: number;
 }
 
 export interface AdminDayGame {
@@ -974,6 +1006,8 @@ export interface AdminDayGame {
   started?: boolean;
   /** Zip 89: a best of 3 Final: which game of it this is (1, 2 or 3; game 3 shows only at 1-1). */
   finalGame?: number;
+  /** Zip 119: it waits for a late team (not on a court; it goes first when they arrive). */
+  held?: true;
 }
 
 /** Zip 89 (🎾89.smart pacing): the bonus offer on the organizer's night card (shared/smartPacing.ts). `key` goes back with the tap. */
@@ -1053,6 +1087,9 @@ export interface AdminDayView {
   warmUp?: true;
   /** Zip 89: a 5 minute break is on (nobody sits): the round after it, when it ends, the server's clock (the countdown). */
   breakNow?: BreakNow;
+  /** Zip 119: Running late (once the night card shows) and Might be late (published, before the first game). */
+  late?: LateView;
+  maybe?: MaybeView;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1084,6 +1121,8 @@ export interface PlayerRound {
   onNow?: true;
   /** A break: the others sitting that round (names). */
   alsoOff?: string[];
+  /** Zip 119: someone in this game is marked Running late now (the small "Late" tag; not on the late player's own row). */
+  late?: true;
 }
 
 export interface PlayerRoundsView {
@@ -1121,6 +1160,8 @@ export interface PlayerRoundsView {
   breakNow?: BreakNow;
   /** Someone left: a plain note for each player whose later game is off ("Zoe left. Your Round 5 game is off."). */
   leftNote?: { key: string; text: string };
+  /** Zip 119: this player's game waits for a late player (theirs or someone else's in it). */
+  lateCard?: LateCard;
 }
 
 /** Zip 61: one Americano game on the organizer's screens. */
@@ -1142,6 +1183,8 @@ export interface AdminRoundGame {
   late?: string;
   /** What the screen showed (sent back with Fix, so a change in between is caught). */
   stamp: string;
+  /** Zip 119: it waits for a late player (not on a court; it goes first when they arrive). */
+  held?: true;
 }
 
 /** Zip 61: the organizer's Americano night (AdminTournamentView.rounds). */
@@ -1180,6 +1223,9 @@ export interface AdminRoundsView {
   /** Zip 88: each court now (rolling courts) and who is not on a court now (names). */
   courtsNow: CourtNow[];
   sittingNow: string[];
+  /** Zip 119: Running late (once the night card shows) and Might be late (before the first game). */
+  late?: LateView;
+  maybe?: MaybeView;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

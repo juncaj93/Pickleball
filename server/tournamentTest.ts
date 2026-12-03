@@ -615,7 +615,7 @@ export async function tournamentTestStage(ctx: Ctx, body: Record<string, unknown
     ctx.db.prepare('DELETE FROM tournaments WHERE group_id = ?').bind(group.id),
     ctx.db.prepare("DELETE FROM task_log WHERE group_id = ? AND kind = 'mark' AND task LIKE 'tournament_hidden:%'").bind(group.id),
     // Zip 70: the Plan's saved Expect number and the time card of the last stage's tournament.
-    ctx.db.prepare("DELETE FROM task_log WHERE group_id = ? AND kind = 'mark' AND (task LIKE 'tournament_expect:%' OR task LIKE 'tournament_time:%' OR task LIKE 'tournament_start:%')").bind(group.id),
+    ctx.db.prepare("DELETE FROM task_log WHERE group_id = ? AND kind = 'mark' AND (task LIKE 'tournament_expect:%' OR task LIKE 'tournament_time:%' OR task LIKE 'tournament_start:%' OR task LIKE 'tournament_late:%' OR task LIKE 'tournament_maybe:%')").bind(group.id),
     // Zip 95: the Level check card's answers of the last stage's tournament.
     ctx.db.prepare("DELETE FROM task_log WHERE group_id = ? AND kind = 'mark' AND task LIKE ?").bind(group.id, `${LEVEL_CHECK_TASK}%`),
     // Zip 107: the 11th player of zip107_eleventh is put away again (the preview's world is its 10 names).
