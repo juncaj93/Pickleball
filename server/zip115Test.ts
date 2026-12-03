@@ -10,7 +10,7 @@
 //   zip115_before    4 teams locked, two days from now, 3 hours: Your rounds (Round 1 to 4: Round 4 the rematch), Semifinal, Final.
 //   zip115_round2    tonight, Round 1 in, Round 2 on.
 //   zip115_rematch   Rounds 1 to 3 in, Round 4 (the repeat round, "Rematch") on.
-//   zip115_semis     the round robin and the repeat in, the semifinals on.
+//   zip115_semis     the round robin and the repeats in (Zip 118: two), the semifinals on.
 //   zip115_final     the semifinals in: the Final and 3rd place on (view as Vic, Final; as Quinn, 3rd place).
 //   zip115_break     5 teams (all 10 names), 2.5 hours, Rounds 1 to 4 in, Round 5 on: Net Ninjas sits (view as Wren: the break card).
 //   zip115_pools8    8 teams (16 players: the 10 names and Indy, Kai, Gale, Harper, Jules and Lee from the usual set, active only in this stage),
@@ -280,10 +280,11 @@ export async function zip115Stage(ctx: Ctx, group: Group, stage: Zip115Stage) {
         return nightStage(ctx, group, FOUR, { minutes: 180, on: 2 });
       case 'zip115_rematch':
         return nightStage(ctx, group, FOUR, { minutes: 180, on: 4 });
+      // Zip 118 (16 minute rounds): 3 hours fits two repeat rounds (4 and 5), so the semifinals are Round 6 and the Final Round 7.
       case 'zip115_semis':
-        return nightStage(ctx, group, FOUR, { minutes: 180, on: 5 });
-      case 'zip115_final':
         return nightStage(ctx, group, FOUR, { minutes: 180, on: 6 });
+      case 'zip115_final':
+        return nightStage(ctx, group, FOUR, { minutes: 180, on: 7 });
       case 'zip115_break':
         return nightStage(ctx, group, FIVE, { minutes: 150, on: 5 });
       case 'zip115_pools8':

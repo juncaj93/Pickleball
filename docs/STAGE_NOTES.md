@@ -9896,3 +9896,11 @@ stages). Integrity checks on the preview after each stage (and a real Mark paid)
 - Older tests moved to the 16 minute table with the arithmetic in their comments (zip57, 61, 70, 72, 74, 80, 88, 89, 92, 97, 112, 115). The
   89 and 92 simulations' paces are scaled to the plan (x 0.8) so each keeps its meaning; the 92 dry run's "slow" is 19.5 to 21 a game.
 - Unit (after merging main with 116): 261 files, 4784 passed, 0 failed.
+- Fresh reviewer: one medium finding (a skipped game or a tie game beside a round made the recent pace read up to twice as slow: a false
+  "play to 9"), fixed with tests; one low (the score nudge kept breathing on a paused night), fixed with a test; one for Alex (Pick your
+  partner's repeat count now keeps every team within one regular game, which can lower planned repeats on 1 court).
+- Browser: all 104 scripts green. First pass 98; credit, suggest and admin-motion green alone (busy machine); run green alone (229 of 229; its
+  first retry broke on a hot reload while I edited a page); zip112 and zip115 followed the 16 minute plan (the 112 stages keep 2 hours 20;
+  the 115 semifinals and Final stages one round later), then green alone (8 of 8, 10 of 10). zip118 8 of 8.
+- Preview integrity (pickleball-preview, read-only): 22 + 8 + 14 columns, all 0. No stage was run on the shared preview data (117 may be
+  testing there).

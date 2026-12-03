@@ -244,9 +244,10 @@ async function sweep(b, name, open, { admin = false, who = null } = {}) {
     await check('E the night: the zip 112 look on every stage, Rematch, the semifinals, Final, 3rd place, a break, 8 teams in pools, done', async () => {
       const rowsOf = (page) => page.evaluate(() => [...document.querySelectorAll('[data-tc-day-games] .tc-gd-rows > li')].map((li) => ({ text: li.innerText.replace(/\s+/g, ' ').trim(), state: li.dataset.state || '', brk: li.classList.contains('tc-gd-brk'), po: li.classList.contains('tc-gd-po') })));
       const cases = [
-        ['zip115_before', 'Vic', (r) => r.slice(0, 4).map((x) => x.text.split(' ').slice(0, 2).join(' ')).join() === 'Round 1,Round 2,Round 3,Round 4' && r[3].text.includes('(rematch)') && r[4].po],
-        ['zip115_round2', 'Vic', (r, hero) => hero === 'Round 2 of 6' && r.filter((x) => x.state === 'next').length === 1],
-        ['zip115_rematch', 'Vic', (r, hero, next) => hero === 'Round 4 of 6' && /rematch/i.test(next)],
+        // Zip 118 (16 minute rounds): 3 hours fits two repeat rounds (Rounds 4 and 5) before the semifinals.
+        ['zip115_before', 'Vic', (r) => r.slice(0, 5).map((x) => x.text.split(' ').slice(0, 2).join(' ')).join() === 'Round 1,Round 2,Round 3,Round 4,Round 5' && r[3].text.includes('(rematch)') && r[4].text.includes('(rematch)') && r[5].po],
+        ['zip115_round2', 'Vic', (r, hero) => hero === 'Round 2 of 7' && r.filter((x) => x.state === 'next').length === 1],
+        ['zip115_rematch', 'Vic', (r, hero, next) => hero === 'Round 4 of 7' && /rematch/i.test(next)],
         ['zip115_semis', 'Parker', (r, hero) => hero === 'Semifinal'],
         ['zip115_final', 'Vic', (r, hero) => hero === 'Final'],
         ['zip115_final', 'Rowan', (r, hero) => hero === '3rd place'],

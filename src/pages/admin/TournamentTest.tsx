@@ -113,7 +113,7 @@ const STAGES = [
     label: '115: partner night, before',
     line: '4 teams locked, two days out, 3 hours. View as Vic: Your rounds, Round 1 to 3, Round 4 the Rematch, then Semifinal and Final under the dotted line.',
   },
-  { stage: 'zip115_round2', label: '115: partner night, Round 2 now', line: 'Tonight, Round 1 in. View as Vic: ROUND 2 OF 6, Round 2 blue with Enter score.' },
+  { stage: 'zip115_round2', label: '115: partner night, Round 2 now', line: 'Tonight, Round 1 in. View as Vic: ROUND 2 OF 7, Round 2 blue with Enter score.' },
   { stage: 'zip115_rematch', label: '115: partner night, rematch now', line: 'Rounds 1 to 3 in. View as Vic: Round 4 is a Rematch (the card and the row say so).' },
   { stage: 'zip115_semis', label: '115: partner night, semifinals now', line: 'The round robin and the rematch in. View as Vic: SEMIFINAL, 1st v 4th on Court 15; as Parker, 2nd v 3rd.' },
   { stage: 'zip115_final', label: '115: partner night, Final and 3rd place', line: 'The semifinals in. View as Vic: the Final; as Rowan: 3rd place.' },

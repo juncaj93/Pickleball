@@ -998,6 +998,8 @@ async function dayStage(
   win?: (a: number, b: number) => number,
   score: StageScore = USUAL_SCORE,
   list: readonly { name: string; a: string; b: string; la: number; lb: number }[] = DAY_TEAMS,
+  /** Zip 118: the court time (minutes) when not the usual for the size. */
+  minutesAsked?: number,
 ) {
   const { results: players } = await ctx.db.prepare('SELECT id, display_name FROM players WHERE group_id = ? AND is_active = 1').bind(group.id).all<{ id: string; display_name: string }>();
   const idOf = new Map(players.map((p) => [p.display_name, p.id]));
@@ -1014,7 +1016,7 @@ async function dayStage(
   // Zip 89 (Alex, "build in what fits"): the 4 teams' stages show a 2 hour night (the round robin, then the Final, as the pictures): on 2.5 hours
   // the plan would build in the semifinals.
   // Zip 112: the 5 teams' night is The Cold Open's 2.5 hours (games to 11, the Final and 3rd place, no semifinals built in).
-  const minutes = list.length === 5 ? 150 : 120;
+  const minutes = minutesAsked ?? (list.length === 5 ? 150 : 120);
   const id = newId();
   const t0 = ctx.nowMs - 3 * 86_400_000;
   const at = (m: number) => new Date(t0 + m * 60_000).toISOString();
@@ -1186,13 +1188,15 @@ async function zip112Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdm
     }
     return { ...made, stage };
   }
-  if (stage === 'zip112_before') return { ...(await dayStage(ctx, group, 'teams_published', undefined, USUAL_SCORE, ZIP112_TEAMS)), stage };
+  // Zip 118: 2 hours 20 keeps Zip 112's night (the round robin, then the Final and 3rd place): with 16 minute rounds 2.5 hours builds in the
+  // semifinals (the 118 stages show that night).
+  if (stage === 'zip112_before') return { ...(await dayStage(ctx, group, 'teams_published', undefined, USUAL_SCORE, ZIP112_TEAMS, 140)), stage };
   // Tonight: Round `on` is being played, the rounds before it in. Each round took 19 minutes after the 5 minute warm-up (Court 2 a minute after
   // Court 1); the night started that long ago (on the 5 minutes).
   const on = stage === 'zip112_round2' ? 2 : stage === 'zip112_round4' ? 4 : stage === 'zip112_round5' ? 5 : 6;
   // The finish (seats, best first): the better seat wins each game. Final: Net Ninjas (2) 4-0, Dill With It (4) 3-1. 3rd place: Net Ninjas 2-2.
   const finish = stage === 'zip112_third' ? [3, 4, 2, 1, 5] : [2, 4, 3, 1, 5];
-  const made = await dayStage(ctx, group, 'game1', undefined, USUAL_SCORE, ZIP112_TEAMS);
+  const made = await dayStage(ctx, group, 'game1', undefined, USUAL_SCORE, ZIP112_TEAMS, 140);
   const id = made.id!;
   const tz = group.timezone;
   const now = localParts(ctx.nowMs, tz);
