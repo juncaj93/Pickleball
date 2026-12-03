@@ -9998,3 +9998,14 @@ integrity 22 + 8 + 14 columns, no problems; Home and Create load with no errors 
   DayFacts (+dueNums), facts() (gameShare inputs, lateCarry / pendingLate / provisionalCarry, gamesOf, nightPace, the offer kinds order,
   dueNums), playerDayView() (one scoreDue line), writePoolRound() (nextRepeatRound pairing, pools). server/americanoDay.ts: imports, interface
   AmFacts (+dueNums), amFacts() (the same pace inputs, countAdded, dueNums), playerRoundsView() (one scoreDue line).
+
+### Live (Thu Dec 3, about 12:17 PM Eastern; Alex's GO and his direct OK for --override-loud-hours: no game before Sat Dec 5, 4:30 PM)
+- Main had not moved after 117; the branch fast-forwarded main to fa24aa5e and pushed. Shared-file tests before: unit 282 of 282 (zip112 to
+  118, zip48-split, zip57-plan, zip92-fairness); browser zip112, zip115, zip116, zip117, zip118 all green.
+- Backup: export-20261203171503 in pickleball-backups (checked against the file); Time Travel bookmark
+  000029cb-00000000-00005136-0058de36b896076bdd80c737fbeeba3c. Integrity before and after: 22 + 8 + 14 columns, all 0. No migration.
+- Deployment 25866448-5033-4110-809d-7a910dc898b5 (fa24aa5e). Rollback: b58552dd-47d3-4cb7-a094-2cf6a7b144d6 (117). Nothing to undo in data.
+- Read-only live look (production pages.dev alias, no name picked, no PIN, 0 writes): / and /admin 200 at 320 and 390, light and dark, no
+  script errors, no overflow. The live code: the 16 / 13 / 10 table, the end time line ("fit in", "Saves about") in AdminEntry, the nudge
+  class; the Tournament test page not wired in (preview builds only; its stage names sit in an unreachable chunk, as in 117's live build).
+  Organizer screens not opened (no read-only PIN in this session).
