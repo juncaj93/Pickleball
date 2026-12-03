@@ -66,7 +66,7 @@ async function sweep(b, name, { clips = [] } = {}) {
           // The cards on their own (light AND dark: rules 6 to 9 have no mockup).
           for (const c of clips) {
             const el = p.page.locator(c.sel).first();
-            if (await el.count()) await el.screenshot({ path: path.join(SHOTS, `${name}-${c.name}-${width}-${scheme}-${size.replace('%', '')}.png`), animations: 'disabled' });
+            if (await el.count()) { await el.evaluate((n) => n.scrollIntoView({ block: "center" })); await el.screenshot({ path: path.join(SHOTS, `${name}-${c.name}-${width}-${scheme}-${size.replace('%', '')}.png`), animations: 'disabled' }); }
           }
         }
       }

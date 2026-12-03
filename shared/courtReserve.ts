@@ -66,15 +66,30 @@ export interface CrEvent {
   courts: number[];
 }
 
-export type FeedRead = { ok: true; events: CrEvent[] } | { ok: false; why: 'empty' | 'not_ical' };
+export type FeedRead = { ok: true; events: CrEvent[] } | { ok: false; why: 'empty' | 'not_ical' | 'cut' | 'unreadable' };
 
-/** "20261208T003000Z" (UTC) to ms. A time with no Z (never seen in this feed) is read on the Eastern wall clock. */
-function icalTime(value: string, tz: string): number | null {
-  const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z?))?$/.exec(value.trim());
+/** A real time zone name (TZID=America/Chicago), else null. */
+function zoneOf(params: string): string | null {
+  const m = /;TZID=("?)([^;:"]+)\1/i.exec(params);
   if (!m) return null;
-  const [y, mo, d, h = '0', mi = '0', , z] = m.slice(1);
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: m[2] });
+    return m[2];
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * "20261208T003000Z" (UTC) to ms. A time with TZID= is read on that zone's wall clock; a time with neither (never seen in this feed) on the
+ * group's. A date with no time (an all-day event, VALUE=DATE) is not a court booking: null.
+ */
+function icalTime(value: string, params: string, tz: string): number | null {
+  const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})?(Z?)$/.exec(value.trim());
+  if (!m || /;VALUE=DATE(?!-)/i.test(params)) return null;
+  const [y, mo, d, h, mi, , z] = m.slice(1);
   if (z === 'Z') return Date.UTC(+y, +mo - 1, +d, +h, +mi);
-  return zonedTimeToUtc(+y, +mo, +d, +h, +mi, tz);
+  return zonedTimeToUtc(+y, +mo, +d, +h, +mi, zoneOf(params) ?? tz);
 }
 
 /** iCal text escapes: \, \; \n \\. */
@@ -93,11 +108,13 @@ export function courtsOf(description: string): number[] {
 }
 
 /**
- * The feed's text to bookings. Only events titled "Pickleball" count (every booking is). Not a calendar at all: not_ical. A calendar with no
- * event in it: empty (the site then keeps the last good copy: an empty read never changes or deletes anything).
+ * The feed's text to bookings. Only events titled "Pickleball" count (every booking is). Every failure below is a BROKEN read: the site keeps
+ * the last good copy and changes nothing. Not a calendar at all: not_ical. Cut off (no END:VCALENDAR): cut. No event: empty. Events, but not
+ * one of them a readable "Pickleball" booking (CourtReserve renamed the title, or changed how times are written): unreadable.
  */
 export function parseFeed(text: string, tz = 'America/Detroit'): FeedRead {
   if (typeof text !== 'string' || !/BEGIN:VCALENDAR/i.test(text)) return { ok: false, why: 'not_ical' };
+  if (!/^END:VCALENDAR\s*$/im.test(text)) return { ok: false, why: 'cut' };
   // Unfold: a line that starts with a space or a tab continues the one before it.
   const lines = text.replace(/\r\n|\r/g, '\n').replace(/\n[ \t]/g, '').split('\n');
   const events: CrEvent[] = [];
@@ -109,6 +126,7 @@ export function parseFeed(text: string, tz = 'America/Detroit'): FeedRead {
       any = true;
       continue;
     }
+    if (/^END:VCALENDAR\s*$/i.test(line)) break;
     if (/^END:VEVENT\s*$/i.test(line)) {
       if (cur) {
         const ev = eventOf(cur, tz);
@@ -120,18 +138,24 @@ export function parseFeed(text: string, tz = 'America/Detroit'): FeedRead {
     if (!cur) continue;
     const colon = line.indexOf(':');
     if (colon < 0) continue;
-    const name = line.slice(0, colon).split(';')[0].trim().toUpperCase();
-    if (!(name in cur)) cur[name] = line.slice(colon + 1);
+    const head = line.slice(0, colon);
+    const name = head.split(';')[0].trim().toUpperCase();
+    if (!(name in cur)) {
+      cur[name] = line.slice(colon + 1);
+      // The parameters (";TZID=America/Chicago", ";VALUE=DATE"), kept for the times.
+      cur[`${name};`] = head.slice(head.split(';')[0].length);
+    }
   }
   if (!any) return { ok: false, why: 'empty' };
+  if (events.length === 0) return { ok: false, why: 'unreadable' };
   events.sort((a, b) => Date.parse(a.start) - Date.parse(b.start) || a.uid.localeCompare(b.uid));
   return { ok: true, events };
 }
 
 function eventOf(raw: Record<string, string>, tz: string): CrEvent | null {
   if (unescapeText(raw.SUMMARY ?? '').trim().toLowerCase() !== 'pickleball') return null;
-  const start = icalTime(raw.DTSTART ?? '', tz);
-  const end = icalTime(raw.DTEND ?? '', tz);
+  const start = icalTime(raw.DTSTART ?? '', raw['DTSTART;'] ?? '', tz);
+  const end = icalTime(raw.DTEND ?? '', raw['DTEND;'] ?? '', tz);
   if (start === null || end === null || end <= start) return null;
   const uid = unescapeText(raw.UID ?? '').trim() || `t${start}`;
   return { uid: uid.slice(0, 120), start: new Date(start).toISOString(), end: new Date(end).toISOString(), courts: courtsOf(unescapeText(raw.DESCRIPTION ?? '')) };
@@ -280,11 +304,14 @@ export interface SyncPlan {
 export function syncPlan(i: CrInput): SyncPlan {
   const out: SyncPlan = { book: [], unbook: [], create: [], waiting: 0, seen: [], dropHold: [], forget: [], back: [] };
   for (const d of daysOf(i)) {
-    for (const g of d.live) {
+    // A tournament night's bookings belong to the tournament (rule 3), never to a game on that date: such a game is left exactly as it is
+    // (never booked, never unbooked, its marks kept).
+    for (const g of d.tour ? [] : d.live) {
       const p = d.pair.get(g.id);
-      // A tournament night's bookings belong to the tournament (rule 3), never to a game on that date.
-      const ev = d.tour ? undefined : p?.ev;
-      const hold = i.marks.hold.get(g.id);
+      const ev = p?.ev;
+      // A hold only means something while the game is Not booked: Booked by hand since then drops it (no write at the tap itself).
+      const hold = g.booked ? undefined : i.marks.hold.get(g.id);
+      if (g.booked && i.marks.hold.has(g.id)) out.dropHold.push(g.id);
       if (ev) {
         if (hold !== undefined && hold === ev.uid) continue;
         if (hold !== undefined) out.dropHold.push(g.id);
@@ -380,7 +407,7 @@ export function courtIssues(i: CrInput): CrIssue[] {
     for (const g of d.live) {
       const p = d.pair.get(g.id);
       // Rule 5: one game and one booking that day at different times.
-      if (p && !p.exact && i.marks.hold.get(g.id) !== p.ev.uid) out.push({ kind: 'mismatch', id: g.id, date: d.date, siteStart: g.startsAt, crStart: p.ev.start, crEnd: p.ev.end });
+      if (p && !p.exact && (g.booked || i.marks.hold.get(g.id) !== p.ev.uid)) out.push({ kind: 'mismatch', id: g.id, date: d.date, siteStart: g.startsAt, crStart: p.ev.start, crEnd: p.ev.end });
       // Rule 8: the booking vanished with players in (the mark is written by the read that saw it go), until it comes back or Keep.
       if (!p && i.marks.gone.has(g.id) && g.inCount > 0 && !g.booked && !i.marks.keep.has(g.id) && !g.hiddenFromList) {
         out.push({ kind: 'gone', id: g.id, date: d.date, start: g.startsAt, inCount: g.inCount });

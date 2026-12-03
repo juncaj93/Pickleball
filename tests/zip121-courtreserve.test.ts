@@ -109,8 +109,31 @@ describe('the feed reader', () => {
     expect(parseFeed('', TZ)).toEqual({ ok: false, why: 'not_ical' });
     expect(parseFeed('<html>Server error</html>', TZ)).toEqual({ ok: false, why: 'not_ical' });
     expect(parseFeed(feed(), TZ)).toEqual({ ok: false, why: 'empty' });
-    // A booking with a broken time is skipped; the calendar itself still reads.
-    expect(parseFeed(feed(vevent(et(2026, 12, 8, 19), et(2026, 12, 8, 21), 'Court #1').replace(/DTSTART:\S+/, 'DTSTART:garbage')), TZ)).toEqual({ ok: true, events: [] });
+    // A booking with a broken time is skipped; with no readable booking left, the whole read is broken (nothing is unbooked).
+    const good = vevent(et(2026, 12, 10, 19), et(2026, 12, 10, 21), 'Court #2');
+    const badTime = vevent(et(2026, 12, 8, 19), et(2026, 12, 8, 21), 'Court #1').replace(/DTSTART:\S+/, 'DTSTART:garbage');
+    expect(parseFeed(feed(badTime), TZ)).toEqual({ ok: false, why: 'unreadable' });
+    expect(events(feed(badTime, good))).toHaveLength(1);
+  });
+
+  it('junk that looks like a calendar is a broken read, never "no bookings" (Zip 121 review)', () => {
+    const two = [vevent(et(2026, 12, 8, 20), et(2026, 12, 8, 22), 'Court #4'), vevent(et(2026, 12, 10, 19), et(2026, 12, 10, 21), 'Court #2')];
+    // CourtReserve renames the title: not one booking reads.
+    expect(parseFeed(feed(...two.map((e) => e.replace('SUMMARY:Pickleball', 'SUMMARY:Pickleball Reservation'))), TZ)).toEqual({ ok: false, why: 'unreadable' });
+    // Cut off in the middle of a booking, or before the end of the calendar.
+    const whole = feed(...two);
+    expect(parseFeed(whole.slice(0, whole.indexOf('Court #2')), TZ)).toEqual({ ok: false, why: 'cut' });
+    expect(parseFeed(whole.replace('END:VCALENDAR', ''), TZ)).toEqual({ ok: false, why: 'cut' });
+  });
+
+  it('a time with its own zone (TZID) is read on that clock; an all-day event is not a booking', () => {
+    const chicago = vevent(et(2026, 12, 10, 19), et(2026, 12, 10, 21), 'Court #2').replace(/DTSTART:\S+/, 'DTSTART;TZID=America/Chicago:20261210T190000').replace(/DTEND:\S+/, 'DTEND;TZID="America/Chicago":20261210T210000');
+    // 7 PM Chicago is 8 PM Eastern.
+    expect(events(feed(chicago))[0].start).toBe(et(2026, 12, 10, 20));
+    const local = vevent(et(2026, 12, 10, 19), et(2026, 12, 10, 21), 'Court #2').replace(/DTSTART:\S+/, 'DTSTART:20261210T190000').replace(/DTEND:\S+/, 'DTEND:20261210T210000');
+    expect(events(feed(local))[0].start).toBe(et(2026, 12, 10, 19));
+    const allDay = vevent(et(2026, 12, 11, 0), et(2026, 12, 12, 0), 'Court #3').replace(/DTSTART:\S+/, 'DTSTART;VALUE=DATE:20261211').replace(/DTEND:\S+/, 'DTEND;VALUE=DATE:20261212');
+    expect(events(feed(allDay, local)).map((e) => e.start)).toEqual([et(2026, 12, 10, 19)]);
   });
 
   it('the version moves only when the bookings move', () => {
@@ -298,5 +321,23 @@ describe('the rules (syncPlan, courtIssues, crAlerts)', () => {
     expect(fresh.book).toHaveLength(1);
     // The held booking is canceled on CourtReserve: the hold goes, the game stays Not booked (nothing to tell: Alex already said so).
     expect(syncPlan(input([], [game('g1', tue)], { marks: held }))).toMatchObject({ dropHold: ['g1'], forget: ['g1'], unbook: [] });
+  });
+
+  it('Booked by hand since: the next read drops the hold (the tap writes nothing of its own)', () => {
+    const held = marks({ hold: new Map([['g1', 'CR_13765@1']]), seen: new Map([['g1', 'CR_13765@1']]) });
+    expect(syncPlan(input(one(), [game('g1', tue, { booked: true, court: 4 })], { marks: held }))).toMatchObject({ dropHold: ['g1'], book: [], unbook: [] });
+    // And the booking then going away unbooks it as usual (the hold no longer counts).
+    expect(syncPlan(input([], [game('g1', tue, { booked: true, court: 4, inCount: 2 })], { marks: held })).unbook).toEqual([{ id: 'g1', gone: true }]);
+  });
+
+  it('a tournament set on the night of a calendar-booked game leaves the game exactly as it is (Zip 121 review)', () => {
+    const seen = marks({ seen: new Map([['g1', 'CR_13765@1']]) });
+    const tour = { id: 't1', name: 'The Cold Open', date: '2026-12-08', planEndMin: 22 * 60 };
+    // With the booking still there, and with it gone: never unbooked, never "Court is gone".
+    for (const evs of [one(), []]) {
+      const i = input(evs, [game('g1', tue, { booked: true, court: 4, inCount: 3 })], { marks: seen, tours: [tour] });
+      expect(syncPlan(i)).toMatchObject({ book: [], unbook: [], create: [], forget: [], dropHold: [] });
+      expect(courtIssues(i).filter((x) => x.kind === 'gone')).toEqual([]);
+    }
   });
 });

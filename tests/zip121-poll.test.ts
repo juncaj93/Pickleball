@@ -273,6 +273,48 @@ describe('Zip 121: the clock reads the calendar', () => {
     expect((await w.game(TUE)).court).toBe(7);
   });
 
+  it('the court taps: Booked and Not booked take the same database trips as main with the row off (the hold rides in the same trip)', async () => {
+    const taps = async (env: Record<string, unknown>, rowOn: boolean) => {
+      const w = await world({ env, switchOn: rowOn });
+      const id = (await w.game(TUE)).id;
+      let n = 0;
+      const db = w.app.env.DB as any;
+      w.app.env.DB = new Proxy(db, {
+        get(t, k) {
+          if (k === 'batch') return (list: any[]) => (n++, t.batch(list));
+          if (k === 'prepare') {
+            const wrap = (x: any): any => new Proxy(x, { get: (o, m) => (m === 'bind' ? (...v: unknown[]) => wrap(o.bind(...v)) : m === 'first' || m === 'all' || m === 'run' ? (...a: unknown[]) => (n++, o[m](...a)) : Reflect.get(o, m)) });
+            return (sql: string) => wrap(t.prepare(sql));
+          }
+          return Reflect.get(t, k);
+        },
+      });
+      const out: number[] = [];
+      for (const status of ['booked', 'not_booked']) {
+        n = 0;
+        expect((await w.organizer.call('POST', `/api/admin/sessions/${id}/court-status`, { status })).status).toBe(200);
+        await w.app.settle();
+        out.push(n);
+      }
+      return out;
+    };
+    const main = await taps({ COURTRESERVE_SYNC: 'off' }, false);
+    expect(await taps({}, false)).toEqual(main);
+    expect(await taps({}, true)).toEqual(main);
+  });
+
+  it('two reads at once (the clock and a Home read): the game is booked once, one History line', async () => {
+    const w = await world();
+    w.feed.now = { status: 200, body: cal(ev(TUE, TUE_END, 'Court #4')) };
+    await Promise.all([w.tick(), w.tick(), w.tick()]);
+    expect((await w.game(TUE)).booking_status).toBe('booked');
+    const id = (await w.game(TUE)).id;
+    const lines = await w.app.db.prepare("SELECT action FROM admin_audit_log WHERE session_id = ? AND action IN ('court_booked', 'session_court_changed')").bind(id).all<any>();
+    const actions = lines.results.map((r: any) => r.action);
+    expect(actions.filter((a: string) => a === 'court_booked')).toHaveLength(1);
+    expect(new Set(actions).size).toBe(actions.length);
+  });
+
   it('a booking that vanishes with players in: Not booked, one Telegram, a card; never canceled', async () => {
     const w = await world();
     w.feed.now = { status: 200, body: cal(ev(TUE, TUE_END, 'Court #4')) };
@@ -359,8 +401,11 @@ describe('Zip 121: the clock reads the calendar', () => {
       await w.app.settle();
       return d;
     };
+    // The preview follows its own Settings row, like live: off, Home is main's (no CourtReserve part, nothing read).
+    expect((await home()).courtReserve).toBeUndefined();
+    expect((await w.organizer.call('PUT', '/api/admin/courtreserve-switch', { on: true })).status).toBe(200);
     // No fake saved yet: nothing read at all.
-    await home();
+    expect((await home()).courtReserve).toBeDefined();
     expect(w.feed.reads).toBe(0);
     await w.app.db
       .prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) VALUES ('fake1', (SELECT id FROM groups), NULL, 'cr_fake_feed', 'mark', ?, ?)")

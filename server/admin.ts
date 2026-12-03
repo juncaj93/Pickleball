@@ -112,7 +112,7 @@ import { ticketsOwedAdmin, ticketsOwedRead } from './tournamentEnd';
 import { levelCheckAdmin, levelCheckRead } from './levelCheck';
 import { fromNote } from '../shared/actingForOthers';
 import { bookingHoursFlags, bookingHoursForAll, enforceBookingHours, enforceUsualTime, setBookingHoursForAll } from './bookingHours';
-import { courtReserveCard, courtReserveFlags, courtReserveHome, courtReserveManual, crRowsFor, crRowsRead, setCourtReserveForAll } from './courtReserve';
+import { courtReserveCard, courtReserveFlags, courtReserveHome, crNotBookedStatements, crRowsFor, crRowsRead, setCourtReserveForAll } from './courtReserve';
 import { previewCalmFor, previewSiteFor, secondChanceAction, secondChanceFlags, secondChanceMarksRead, secondChanceView, setSecondChanceForAll } from './secondChance';
 import { courtOrNull } from '../shared/gameDay';
 import { setZip13ForAll, zip13Flags } from './zip13';
@@ -1219,27 +1219,25 @@ export async function setCourtStatus(ctx: Ctx, body: Record<string, unknown>) {
       return { ok: true, changed: false, status: to };
     }
     await markBooked(ctx, {});
-    // Zip 121: Booked by hand drops a "Not booked" hold (only while the sync is on; never fails the tap).
-    await courtReserveManual(ctx, group.id, session.id, 'booked');
     return { ok: true, changed: true, status: to };
   }
   // A cancel that lands between the read and the write leaves the game alone: say so instead of "changed".
   const gone = () => new HttpError(409, 'changed', 'This game just changed. Look again.');
   {
-    const r = await ctx.db
+    const update = ctx.db
       .prepare(
         `UPDATE sessions SET booking_status = 'needs_booking', status = 'planned',
            court_state = CASE WHEN court_state IN ('waitlist', 'opened') THEN NULL ELSE court_state END, updated_at = ?
          WHERE id = ? AND status <> 'canceled'`,
       )
-      .bind(ctx.nowIso, session.id)
-      .run();
+      .bind(ctx.nowIso, session.id);
+    // Zip 121: the CourtReserve hold rides in the same trip as the change (nothing extra with its kill switch off: exactly main's one write).
+    const hold = crNotBookedStatements(ctx, group.id, session.id);
+    const r = hold.length ? (await ctx.db.batch([update, ...hold]))[0] : await update.run();
     if (r.meta.changes !== 1) throw gone();
     await audit(ctx.db, group.id, session.id, 'court_not_booked', {}, ctx.nowIso);
   }
   await recordCourtBooked(ctx.db, group.id, session.id, false, ctx.nowIso);
-  // Zip 121: Not booked by hand while the calendar shows this game's booking holds until that booking changes (only while the sync is on).
-  await courtReserveManual(ctx, group.id, session.id, 'not_booked');
   return { ok: true, changed: true, status: to };
 }
 

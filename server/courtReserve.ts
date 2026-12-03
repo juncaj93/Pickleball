@@ -46,7 +46,7 @@ import type { CourtReserveView } from '../shared/api';
 import { type AlertRow, connected, deliver, PAUSED_PREFIX, prefsOf, TIMEOUT_ERROR } from './alerts';
 import type { Ctx } from './context';
 import { newId } from './crypto';
-import type { D1Database } from './db';
+import type { D1Database, D1PreparedStatement } from './db';
 import { HttpError } from './http';
 import { isPretend } from './pretend';
 import { audit, defaultDeadline, getSession, type GroupRow, organizerIdOf, type SessionRow, settingsOf, visibleFrom } from './repo';
@@ -74,26 +74,27 @@ export async function setCourtReserveForAll(db: D1Database, groupId: string, on:
 }
 
 /**
- * Preview only: PREVIEW_CALM is "on" (only [env.preview.vars] has it; the live site never does). Then the sync is on whatever the shared
- * preview database says, it reads ONLY the fake calendar the 121 test stages saved (none saved: it reads nothing), and every Telegram is a
+ * Preview only: PREVIEW_CALM is "on" (only [env.preview.vars] has it; the live site never does). Then the sync (on by the preview's own
+ * Settings row, like live) reads ONLY the fake calendar the 121 test stages saved (none saved: it reads nothing), and every Telegram is a
  * visible "would send" on Home, never sent. No new Cloudflare variable (Zip 45's rule).
  */
 export function courtReservePreview(ctx: Pick<Ctx, 'env'>): boolean {
   return (ctx.env.PREVIEW_CALM ?? '').trim().toLowerCase() === 'on';
 }
 
-/** On: the kill switch allows it and the Settings row is on (or this is a preview with its own switch on). */
+/** On: the kill switch allows it and the Settings row is on (the preview too: its own Settings row, in its own database). */
 export async function courtReserveOn(ctx: Ctx, groupId: string): Promise<boolean> {
   if (!courtReserveSyncAllowed(ctx.env.COURTRESERVE_SYNC)) return false;
-  if (courtReservePreview(ctx)) return true;
   return forAll(ctx.db, groupId);
 }
 
 /** Settings: the row and whether it can be switched (the kill switch). */
 export async function courtReserveFlags(ctx: Ctx, groupId: string): Promise<{ on: boolean; forAll: boolean; allowed: boolean }> {
   const allowed = courtReserveSyncAllowed(ctx.env.COURTRESERVE_SYNC);
+  // The kill switch off: the row is not even asked (no trip: exactly main's).
+  if (!allowed) return { on: false, forAll: false, allowed };
   const all = await forAll(ctx.db, groupId);
-  return { on: allowed && (courtReservePreview(ctx) || all), forAll: all, allowed };
+  return { on: all, forAll: all, allowed };
 }
 
 // ---------- What the calendar rules read from the database: ONE trip ----------
@@ -264,16 +265,21 @@ async function pollInner(ctx: Ctx, group: GroupRow, alerts: AlertGate): Promise<
   for (const b of plan.book) {
     const s = byId.get(b.id);
     if (!s) continue;
+    // Only while the row is still as this read found it: not Booked yet, or still on another court.
+    const parts = [...(!b.wasBooked ? ["booking_status <> 'booked'"] : []), ...(b.court !== null ? ['court IS NOT ?'] : [])];
+    const still = parts.length ? `(${parts.join(' OR ')})` : '1';
+    const stillValues = b.court !== null ? [b.court] : [];
     const r = await ctx.db
       .prepare(
         `UPDATE sessions SET booking_status = 'booked', status = 'booked', venue_name = COALESCE(venue_name, ?),
            cancellation_deadline_at = COALESCE(cancellation_deadline_at, ?),
            court_state = CASE WHEN court_state = 'waitlist' THEN NULL ELSE court_state END,
            ${b.court !== null ? 'court = ?,' : ''} updated_at = ?
-         WHERE id = ? AND status <> 'canceled'`,
+         WHERE id = ? AND status <> 'canceled' AND ${still}`,
       )
-      .bind(group.venue_name || DEFAULT_VENUE_NAME, defaultDeadline(s.starts_at, settingsOf(group)), ...(b.court !== null ? [b.court] : []), ctx.nowIso, s.id)
+      .bind(group.venue_name || DEFAULT_VENUE_NAME, defaultDeadline(s.starts_at, settingsOf(group)), ...(b.court !== null ? [b.court] : []), ctx.nowIso, s.id, ...stillValues)
       .run();
+    // Another read (the clock and a Home read at once) got there first: nothing changes, nothing is written to History twice.
     if (r.meta.changes !== 1) continue;
     if (!b.wasBooked) {
       result.booked++;
@@ -550,19 +556,23 @@ export async function courtReserveCard(ctx: Ctx, body: Record<string, unknown>, 
 }
 
 /**
- * The override (server/admin.ts setCourtStatus, the switch in Edit game): Not booked by hand while the calendar shows this game's booking
- * holds until that booking changes; Booked by hand drops any hold. Only while the sync is on. Never fails the tap.
+ * Not booked by hand: the statements that ride in the SAME batch as the status change (no trip of their own, and no gap a read could land in).
+ * While the calendar shows this game's booking (its "seen" mark), the hold keeps Alex's choice until that booking changes. They do anything
+ * only while the Settings row is on (checked inside the statement); the kill switch off: none at all, the tap is exactly main's.
+ * Booked by hand needs nothing here: the next read drops a hold on a Booked game (shared/courtReserve.ts syncPlan).
  */
-export async function courtReserveManual(ctx: Ctx, groupId: string, sessionId: string, to: 'booked' | 'not_booked'): Promise<void> {
-  try {
-    if (!(await courtReserveOn(ctx, groupId))) return;
-    await ctx.db.prepare("DELETE FROM task_log WHERE session_id = ? AND task = ? AND kind = 'mark'").bind(sessionId, CR_HOLD).run();
-    if (to === 'booked') return;
-    const seen = await ctx.db.prepare("SELECT detail FROM task_log WHERE session_id = ? AND task = ? AND kind = 'mark'").bind(sessionId, CR_SEEN).first<{ detail: string | null }>();
-    if (seen?.detail) {
-      await ctx.db.prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) VALUES (?, ?, ?, ?, 'mark', ?, ?)").bind(newId(), groupId, sessionId, CR_HOLD, seen.detail, ctx.nowIso).run();
-    }
-  } catch {
-    // Only fine-tunes the sync; never worth failing the tap over.
-  }
+export function crNotBookedStatements(ctx: Ctx, groupId: string, sessionId: string): D1PreparedStatement[] {
+  if (!courtReserveSyncAllowed(ctx.env.COURTRESERVE_SYNC)) return [];
+  return [
+    ctx.db.prepare("DELETE FROM task_log WHERE session_id = ? AND task = ? AND kind = 'mark'").bind(sessionId, CR_HOLD),
+    ctx.db
+      .prepare(
+        `INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at)
+         SELECT ?, ?, ?, ?, 'mark', detail, ? FROM task_log WHERE session_id = ? AND task = ? AND kind = 'mark' AND detail IS NOT NULL
+           AND EXISTS (SELECT 1 FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark')
+           AND EXISTS (SELECT 1 FROM sessions WHERE id = ? AND status <> 'canceled' AND booking_status <> 'booked')
+         LIMIT 1`,
+      )
+      .bind(newId(), groupId, sessionId, CR_HOLD, ctx.nowIso, sessionId, CR_SEEN, groupId, COURTRESERVE_SYNC.task, sessionId),
+  ];
 }

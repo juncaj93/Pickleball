@@ -17,7 +17,7 @@ import type { Ctx } from './context';
 import type { D1PreparedStatement } from './db';
 import { newId } from './crypto';
 import type { requireAdmin } from './auth';
-import { pollCourtReserve } from './courtReserve';
+import { courtReserveForAll, pollCourtReserve, setCourtReserveForAll } from './courtReserve';
 import { courtOpensMs, CR_FAKE_TASK, dayKey } from '../shared/courtReserve';
 import { HIDDEN_GAME_TASK } from './moneyRework';
 import { ensureSessions, getSession, settingsOf } from './repo';
@@ -144,6 +144,8 @@ export async function zip121Stage(ctx: Ctx, group: Group, stage: Zip121Stage, ot
   // The weeks ahead exist even if nobody opened Home yet (the dashboard's own upkeep), before the games are put back and noted.
   await ensureSessions(ctx.db, group, ctx.nowMs);
   await reset(ctx, group);
+  // The preview follows its own Settings row, like live: a 121 stage switches it on (preview data only) if it was off.
+  if (!(await courtReserveForAll(ctx.db, group.id))) await setCourtReserveForAll(ctx.db, group.id, true, ctx.nowIso);
   const all = await games(ctx, group);
   const near = all.filter((g) => inWindow(ctx, g, group.timezone));
   const first = near[0];
