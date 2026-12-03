@@ -222,7 +222,7 @@ export async function zip121Stage(ctx: Ctx, group: Group, stage: Zip121Stage, ot
       .prepare("SELECT final_date, start_minutes, minutes FROM tournaments WHERE group_id = ? AND final_date IS NOT NULL AND status NOT IN ('canceled', 'ended') ORDER BY created_at DESC LIMIT 1")
       .bind(group.id)
       .first<{ final_date: string; start_minutes: number; minutes: number }>();
-    if (!t) return { ok: false, stage, note: 'No tournament night on this preview.' };
+    if (!t) return { ok: false, stage, note: 'This preview has no tournament night.' };
     const [y, m, d] = t.final_date.split('-').map(Number);
     const start = new Date(zonedTimeToUtc(y, m, d, Math.floor(t.start_minutes / 60), t.start_minutes % 60, group.timezone)).toISOString();
     const end = plus(start, (t.minutes - 15) * 60_000);

@@ -23,7 +23,7 @@ const { boot, assert, flat, ROOT } = require('./zip74-boot.cjs');
 const SHOTS = path.join(ROOT, '.data', 'zip121-shots');
 const ALL = process.env.ZIP121_SHOTS === 'all';
 const NOW = Date.parse('2026-12-03T15:00:00.000Z'); // Thu Dec 3, 10:00 AM Eastern
-const BOOKINGS = 'https://mobileapp.courtreserve.com/Online/Bookings/List/13765';
+const BOOKINGS = 'https://mobileapp.courtreserve.com/Online/Bookings/List/13765?type=1';
 let passed = 0;
 let failed = 0;
 async function check(name, fn) {
@@ -186,7 +186,7 @@ async function sweep(b, name, { clips = [] } = {}) {
       assert((await card(page, 'two').locator('[data-cr-link]').count()) === 2, 'one Cancel per booking');
       assert(/^2 courts booked for /.test(await text(page, '[data-cr-card="two_courts"] .ac-title')), '2 courts title');
       for (const a of await page.locator('[data-cr-link]').all()) {
-        assert((await a.getAttribute('href')).startsWith(BOOKINGS) && (await a.getAttribute('target')) === '_blank', 'opens CourtReserve bookings in a new tab');
+        assert((await a.getAttribute('href')) === BOOKINGS && (await a.getAttribute('target')) === '_blank', 'opens CourtReserve bookings in a new tab');
       }
       assert((await count(page, '[data-cr-would] li')) === 4, 'four fake Telegrams');
       await card(page, 'gone').locator('[data-cr-action="keep"]').click();
