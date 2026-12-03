@@ -9861,6 +9861,76 @@ stages). Integrity checks on the preview after each stage (and a real Mark paid)
   "6 games x $48 + The Cold Open (2 courts) = $408" (the December games Booked with the venue today; more join as they are booked) and
   December's $30 membership card. Main's code on the same copy showed the "$120 / The Cold Open (2 courts)" card.
 
+## 🎾117.create tourney (Wed Dec 2): Early price and Regular price on Create tournament; no cup in the admin header (live Wed Dec 2)
+
+### How it worked before (read from the code)
+- Create tournament (src/pages/admin/Tournament.tsx CreateForm) had one box, "Each player pays", starting at $16 (shared/tournament.ts
+  DEFAULT_TICKET_CENTS = 1600). Create never remembered a price between tournaments (no storage; a fresh form each time). The early price
+  and its end existed only in the gear sheet after Create (Zip 94, PUT /api/admin/tournament/:id/early), shown while Early bird pricing is on
+  (or the phone's ?earlybird=on).
+- The admin header (src/pages/Admin.tsx) had Zip 83's gold cup left of light/dark whenever a champion existed (one read in the dashboard's
+  batch, championsAnyRead); with it, View as was made narrower (10 px sides everywhere, src/champions.css). At 320 px the buttons already
+  dropped under the title.
+
+### The change
+- shared/earlyCreate.ts (admin and server only; the player download is the same size): $18 / $20 starting numbers, the limit (the Pay by the
+  EARLIEST offered date would get: the server's earlyLatestMs now calls the same function), the default end (3 days before that Pay by, 7 PM;
+  then 2, then 1 day while that has passed), the day list, and the words (one function for the phone and the server).
+- server/earlyBird.ts readCreateEarly + server/tournament.ts createTournament: early_cents and early_until in the same INSERT, checked first
+  (nothing saved on a refusal); only while the gear's rows would show (switch on or the private link, the kill switch allowing). The row is
+  identical to Create + the gear's Early price (unit test compares every column). History: the same "opened sign-up" line.
+- CreateForm: with Early bird on (and not killed: the dashboard's new `earlyBirdKilled`, no read): Early price $18, Regular price $20,
+  Early until (day + time; "Pick dates first" until a date is lit; follows the dates until the organizer picks; only times still to come and
+  before Pay by; the two boxes wrap at large text). Off: exactly as before.
+- Admin header: no cup (Admin.tsx), the cup-only CSS gone (View as back to 14 px sides, 11 px to 380 px, 10 px to 340); the dashboard's
+  champions read and `champions` field removed. Players and View as keep the cup.
+- Preview: server/zip117Test.ts, the "117: create" stages (THIS_ZIP); each sets Early bird ON (as live) except "create, early bird off".
+
+### Review (fresh reviewer)
+- No money bug; the Create row equals the old two-step row; nothing that reads prices for existing tournaments changed; the dashboard's read
+  lists stay consistent; the stages are preview-only (404 on live). Fixed: the form now follows the kill switch and a switch flipped while
+  it is open, its clock moves, only valid times are offered, and "No time left for an early price. Clear Early price." when no window is left.
+- For Alex: the private link (?earlybird=on) lets Create save an early price with the switch off, exactly as the gear sheet does (prices wait
+  for the switch).
+
+### Admin speed (scripts/zip82-speed.ts, SEEN=1; all_locked, mid, history, zip94_three)
+Dashboard 4 trips / 65 statements before, 4 / 64 after (the champions read is gone); the 5 second check 2 / 16 both.
+After merging 116's live main (1559a605): main 4 / 65, this branch 4 / 64; the 5 second check 2 / 16 both.
+
+### Tests
+- Unit: tests/zip117-create.test.ts (13: the numbers and the limit across the clock change, the words, Create on / off / private link /
+  kill switch, bad entries save nothing, the row equals the old way, gear edits after, lock in $18 before and $20 after, Mark paid $20, the
+  money line $176 and paid $76, drop out $18 back, downgrade $4 back on $18 and $6 on $20; integrity files 0 after each). zip83-champions
+  follows (no `champions` on the dashboard).
+- Browser: e2e/zip117.cjs (A to F, in the suite) at 320 / 375 / 390 / 420 / 440, light and dark, 100 / 125 / 150 %. zip83 C and zip90 I follow
+  the header without the cup. zip83 I fails exactly as on main (it lists Zip 83's own stages, replaced by every later zip since Zip 90).
+- Pictures: docs/screenshots/zip117 (header before / after, light and dark; the preview's Home and Create).
+- Final run on the merged code: unit 4754 passed, 13 skipped, 0 failed (tsc clean); browser 104 of 104 scripts, 3326 checks, ALL GREEN
+  (admin-motion 4 checks failed only in the busy full run, green alone).
+
+### Preview
+https://claude-new-session-b9bnr5.pickleball-club-9h0.pages.dev (fake database, PIN in docs/PREVIEW_FAKE_DB.md). Every 117 stage run through
+the real API; Create on the preview refused $20 on $20 and an end at Pay by, saved $18 / $20; integrity checks 22 + 8 + 14 columns, all 0.
+No migration, no new switch. Shared with 🎾116 (live since 1559a605): server/tournamentTest.ts, shared/api.ts, src/lib.ts,
+src/pages/admin/TournamentTest.tsx, plus docs/SITE_RULES.md, docs/STAGE_NOTES.md, e2e/suite.cjs. Merged into this branch (6406147e): the
+clashes were only the lists (suite, THIS_ZIP and STAGES, the ends of SITE_RULES and these notes), kept both sides.
+Redeployed on the merged code (deployment 680e9c02, Thu Dec 3): all 7 stages again through the API, ending on "create, early bird on";
+integrity 22 + 8 + 14 columns, no problems; Home and Create load with no errors and no cup in the admin header.
+
+### Live (Wed Dec 2, 7:25 PM Eastern; Alex: "Go", admin-only change, loud hours overridden on purpose, no game until Sat Dec 5 4:30 PM)
+- Before: live was a95414b8 (🎾116, 7bf6218), the newest production deployment, nothing else building. No game in progress or open
+  tournament (read only). Main fast-forwarded to b8c8224 (116's live main already merged in) and pushed.
+- Backup: export-20261203002028 in pickleball-backups (checked against the file). Time Travel bookmark
+  000028f2-00000000-00005136-7be62bdfcc097c84507bf5491968f28d. No migration, no Worker change, no switch changed.
+- Integrity checks before and after: 22 + 8 + 14 columns, all 0.
+- Deployment b58552dd (main b8c8224, `npm run deploy -- --override-loud-hours`), rollback a95414b8 (🎾116).
+- Read-only live look (pages.dev alias, no PIN): /admin 200 at 320 and 390, light and dark, no script errors, no overflow, 0 writes; the
+  live AdminEntry-D5KYiF0v.js carries Early until. The deployed code on a fresh copy of live (local only, PIN swapped in the copy, deleted
+  after): Early bird on for everyone, Create shows Early price $18, Regular price $20, Early until Fri, Dec 4, 7 PM (for a Tue, Dec 8 date);
+  no cup in the admin header; View as 81 px wide with 14 px sides at 390 (73 px before), 10 px sides at 320; header one line; no errors.
+- For the audit: e2e/zip83.cjs check I fails on main too (it lists Zip 83's own test page stages, replaced by every later zip since Zip 90);
+  not caused by 117.
+
 ## 🎾119.late arrivals (Wed Dec 2, 2026; branch `claude/new-session-9pppv9`, from main `1559a60` (🎾116 live); PREVIEW ONLY, not merged)
 
 ### Phase 1: how it works today (read from the code)

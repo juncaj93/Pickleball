@@ -11,6 +11,7 @@ import { directLoadForAll, fewerDb, fewerQueriesForAll, lastScreenAdminFlags, la
 import { pendingRequestViews, requestPlayersRead } from './creditActions';
 import { formatDateTime, formatShortDate, formatTimeRange, localParts, zonedTimeToUtc } from '../shared/time';
 import { earlyBirdForAll } from './earlyBird';
+import { earlyBirdAllowed } from '../shared/earlyBird';
 import { adminLogin, adminLogout, checkCurrentPinCounted, hashGroupWord, markKnownOrganizerPhone, requireAdmin, revokeAdminSessions, startAdminSession } from './auth';
 import { ADMIN_COOKIE, clearCookie, type Ctx } from './context';
 import { hashPin, newId, randomToken } from './crypto';
@@ -107,7 +108,7 @@ import { removeGuestCore } from './guestActions';
 import { guestIn, guestOwed, headCount, seatUnits } from '../shared/guestSpot';
 import { phoneTagOf } from './phoneTag';
 import { adminTournamentFor, hiddenTournamentsRead, hiddenTournamentsView, setTournamentsForAll, tournamentsFlags } from './tournament';
-import { championsAny, championsAnyRead, ticketsOwedAdmin, ticketsOwedRead } from './tournamentEnd';
+import { ticketsOwedAdmin, ticketsOwedRead } from './tournamentEnd';
 import { levelCheckAdmin, levelCheckRead } from './levelCheck';
 import { fromNote } from '../shared/actingForOthers';
 import { bookingHoursFlags, bookingHoursForAll, enforceBookingHours, enforceUsualTime, setBookingHoursForAll } from './bookingHours';
@@ -185,7 +186,7 @@ async function dashboardReads(ctx: Ctx, group: GroupRow, tourOn: boolean): Promi
     { kind: 'first', ...motionSettingRead(group.id, 'admin') },
     { kind: 'first', ...motionSettingRead(group.id, 'player') },
     { kind: 'first', ...motionSettingRead(group.id, 'player') },
-    ...(tourOn ? [{ kind: 'all' as const, ...hiddenTournamentsRead(group) }, { kind: 'all' as const, ...tourNamesRead(group.id) }, { kind: 'all' as const, ...championsAnyRead(group.id) }, { kind: 'all' as const, ...ticketsOwedRead(group.id) }, { kind: 'all' as const, ...levelCheckRead(group.id, ctx.nowMs) }] : []),
+    ...(tourOn ? [{ kind: 'all' as const, ...hiddenTournamentsRead(group) }, { kind: 'all' as const, ...tourNamesRead(group.id) }, { kind: 'all' as const, ...ticketsOwedRead(group.id) }, { kind: 'all' as const, ...levelCheckRead(group.id, ctx.nowMs) }] : []),
     // Zip 108: the History tab's green number, only when the phone sent its last-seen time.
     ...historyNewReads(ctx, group.id),
     // Zip 68: the rest of the screen's reads, in the order the screen asks them.
@@ -252,8 +253,8 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     { kind: 'first', ...motionSettingRead(group.id, 'player') },
     { kind: 'first', ...motionSettingRead(group.id, 'player') },
     // Zip 62: Settings > Advanced > Hidden tournaments, and the tournament names ticket credit entries show (both only while on).
-    // Zip 83: is there a champion (the cup in the header)? One tiny read in this same trip.
-    ...(tour.on ? [{ kind: 'all' as const, ...hiddenTournamentsRead(group) }, { kind: 'all' as const, ...tourNamesRead(group.id) }, { kind: 'all' as const, ...championsAnyRead(group.id) }, { kind: 'all' as const, ...ticketsOwedRead(group.id) }, { kind: 'all' as const, ...levelCheckRead(group.id, ctx.nowMs) }] : []),
+    // Zip 117: no cup in the organizer's header, so no "is there a champion" read here any more (Zip 83 asked it in this trip).
+    ...(tour.on ? [{ kind: 'all' as const, ...hiddenTournamentsRead(group) }, { kind: 'all' as const, ...tourNamesRead(group.id) }, { kind: 'all' as const, ...ticketsOwedRead(group.id) }, { kind: 'all' as const, ...levelCheckRead(group.id, ctx.nowMs) }] : []),
     // Zip 108: the History tab's green number (only with the phone's last-seen time), in this same trip.
     ...historyNewReads(ctx, group.id),
   ]);
@@ -383,8 +384,6 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
   // Zip 55 "Tournaments": the view the stamp built above (Zip 62), else (it could not be built there) built here as before.
   const tourView = tour.on ? (stampTour !== undefined ? stampTour : await adminTournamentFor(ctx, group)) : null;
   const hiddenTournaments = tour.on ? await hiddenTournamentsView(ctx.db, group) : null;
-  // Zip 83 (🎾83.champions): the cup left of the light/dark button, only when a champion players can see exists (the read rode the trip above).
-  const champions = tour.on ? await championsAny(ctx, group.id) : false;
   // Zip 85: tournament tickets owed after a Didn't pay on the night, and an I paid on one waiting (Money and Home; rode the trip above).
   const ticketsOwed = tour.on ? await ticketsOwedAdmin(ctx, group.id) : [];
   // Zip 95 (🎾95.level check): after a tournament ends, who played above their level (the card at the top of Home; the read rode the trip above).
@@ -552,13 +551,14 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     ...(tour.on ? { tournaments: true as const } : {}),
     ...(tourView ? { tournament: tourView } : {}),
     ...(hiddenTournaments ? { hiddenTournaments } : {}),
-    ...(champions ? { champions: true as const } : {}),
     ...(ticketsOwed.length ? { ticketsOwed } : {}),
     ...(levelCheck ? { levelCheck } : {}),
     ...(seen && historyNew !== null ? { historyNew, historySeen: seen } : {}),
     ...(tour.forAll ? { tournamentsForAll: true as const } : {}),
     // Zip 94 (server/earlyBird.ts): Early bird pricing's Settings row, only while on (the one read of every switch row, no trip).
     ...((await earlyBirdForAll(ctx.db, group.id)) ? { earlyBirdForAll: true as const } : {}),
+    // Zip 117: the kill switch (EARLY_BIRD=off, no read): Create then shows no early rows, as the gear sheet.
+    ...(earlyBirdAllowed(ctx.env.EARLY_BIRD) ? {} : { earlyBirdKilled: true as const }),
     // Preview only (PREVIEW_CALM exists only in [env.preview.vars]): the Tournament test page, while the switch is on. Never on live.
     ...(tour.on && previewSiteFor(ctx) ? { tournamentTest: true as const } : {}),
     ...(playersSheet.on ? { playersSheetRedo: true as const } : {}),

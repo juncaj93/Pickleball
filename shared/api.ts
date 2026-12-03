@@ -696,10 +696,8 @@ export interface AdminDashboard {
   tournament?: AdminTournamentView;
   /** Zip 59: canceled tournaments the organizer hid (Settings > Advanced > Hidden tournaments, each with Restore). Only while Tournaments is on. */
   hiddenTournaments?: { id: string; name: string; finalDate: string | null; canceledAt: string | null }[];
-  /** Zip 83 (🎾83.champions): a champion players can see exists: the cup shows left of the light/dark button. Left out otherwise (and while Tournaments is off). */
   /** Zip 85: tournament tickets owed after a Didn't pay on the night, and an I paid waiting on one (Money's Tournament tickets card). */
   ticketsOwed?: import('./tournament').AdminOwedTicket[];
-  champions?: true;
   /** Zip 95 (🎾95.level check): after a tournament ends, the players who played above their level, still to answer (the card at the top of Home). */
   levelCheck?: import('./levelCheck').AdminLevelCheck;
   /**
@@ -712,6 +710,8 @@ export interface AdminDashboard {
   tournamentsForAll?: true;
   /** Zip 94: Settings > Feature switches > Early bird pricing is on for everyone (server/earlyBird.ts). */
   earlyBirdForAll?: true;
+  /** Zip 117: the EARLY_BIRD kill switch says off (Create shows no early rows; the server refuses them anyway). */
+  earlyBirdKilled?: true;
   /** Zip 55, PREVIEW ONLY: this is a preview where the Tournament test page works (PREVIEW_CALM is set). Never on live. */
   tournamentTest?: true;
   /** Zip 37 "Home Screen tip" and "Game day text" (shared/homeScreenTip.ts, shared/gameDayText.ts): their Settings rows, only while on. */

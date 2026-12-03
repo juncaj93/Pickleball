@@ -21,6 +21,7 @@ import { addDays, PAID_PREFIX, paidTask, VENUE_ALERT } from '../shared/venueAler
 import { isZip115Stage, ZIP115_EXTRA, ZIP115_STAGES, zip115Stage } from './zip115Test';
 import { downgradeLeftovers, isZip114Stage, zip114Stage, ZIP114_STAGES } from './zip114Test';
 import { isZip119Stage, zip119Stage, ZIP119_STAGES } from './zip119Test';
+import { isZip117Stage, zip117Stage } from './zip117Test';
 
 // Zip 55, PREVIEW ONLY: the "Tournament test" page's server half. POST /api/admin/tournament-test { stage } puts the fake tournament back to a
 // stage, using only the preview's fixed fake names (docs/PREVIEW_FAKE_DB.md), and turns the Tournaments row on (a re-seed from another branch
@@ -579,6 +580,8 @@ const TEST_CREDIT = 'adjusted:Ticket stage credit';
 export async function tournamentTestStage(ctx: Ctx, body: Record<string, unknown>): Promise<unknown> {
   const group = await requireAdmin(ctx);
   if (!previewSiteFor(ctx)) throw new HttpError(404, 'not_found', 'Not found.');
+  // Zip 117 (🎾117.create tourney): Create's early rows, the gear, lock in before and after, the admin header (server/zip117Test.ts).
+  if (isZip117Stage(body.stage)) return zip117Stage(ctx, group, body.stage, (stage) => tournamentTestStage(ctx, { ...body, stage }));
   // Zip 113 (🎾113.cleanup): wrappers over older stages that already show what this zip changed (see THIS_ZIP in TournamentTest.tsx).
   const ZIP113: Record<string, string> = { zip113_teams_set: 'teams_published', zip113_teams_draft: 'teams_drafted', zip113_also_now: 'final_on', zip113_team: 'zip112_before', zip113_skills: 'zip79_skills', zip113_vote: 'vote_majority' };
   if (typeof body.stage === 'string' && Object.hasOwn(ZIP113, body.stage)) return { ...((await tournamentTestStage(ctx, { ...body, stage: ZIP113[body.stage] })) as Record<string, unknown>), stage: body.stage };

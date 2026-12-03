@@ -73,6 +73,22 @@ const STAGES = [
     label: '119: the players’ screens',
     line: 'The same night as the first 119 stage. View as Parker: Your game waits for you. View as Vic: Waiting on Third Shot Gang.',
   },
+  // Zip 117 (🎾117.create tourney): Early price and Regular price on Create tournament; the admin header without the cup.
+  {
+    stage: 'zip117_create_on',
+    label: '117: create, early bird on (start here)',
+    line: 'No tournament, Early bird pricing on (as live). Settings > Schedule > Create tournament: Early price $18, Regular price $20, Early until (3 days before Pay by, 7 PM). Light some dates; Open sign-up. The gear then shows the same three.',
+  },
+  { stage: 'zip117_create_off', label: '117: create, early bird off', line: 'Early bird pricing off. Settings > Schedule > Create tournament as before: one box, Each player pays $16.' },
+  {
+    stage: 'zip117_bad',
+    label: '117: create, a bad entry',
+    line: 'Early bird on. Settings > Schedule > Create tournament: type an early price of $20 (or more), or pick the last day at 7 PM (later times are not offered). Open sign-up: a red line under the form, nothing saved.',
+  },
+  { stage: 'zip117_gear', label: '117: edit the prices later', line: 'Winter Classic made by Create with $18 / $20, nobody locked in. Home: the tournament’s gear: Ticket price, Early price, Early price until; change them, Save.' },
+  { stage: 'zip117_before', label: '117: lock in before the early end', line: 'Early price ends in 3 days. View as Vic: Lock in · $20 $18 (struck), “Save $2 for 3 more days”; Lock in asks $18.' },
+  { stage: 'zip117_after', label: '117: lock in after the early end', line: 'The early price ended 2 hours ago. View as Vic: Lock in · $20. View as Parker: locked in at $18, nothing new.' },
+  { stage: 'zip117_header', label: '117: admin header', line: 'A champion exists. The admin header: View as, light/dark and the date, no cup. View as Vic: the cup is there.' },
   // Zip 116 (🎾116.venue money): The Cold Open's money in the month like any game; "Paid to the venue".
   {
     stage: 'zip116_cold_open',

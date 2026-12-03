@@ -845,27 +845,7 @@ export async function adminChampions(ctx: Ctx): Promise<ChampionsView> {
   return championsOf(ctx, group.id, false);
 }
 
-/**
- * The organizer's Home: is there a champion to show (the cup)? One tiny read that rides the dashboard's shared trip (no trip of its own while
- * "Fewer database trips" is on, as on live), only while Tournaments is on: an ended Everyone tournament with a gold medal. No reveal hold for
- * the organizer (the same rows as GET /api/admin/champions).
- */
-export const championsAnyRead = (groupId: string): ReadSpec => ({
-  sql: `SELECT 1 AS yes FROM tournament_results r JOIN tournaments t ON t.id = r.tournament_id JOIN players p ON p.id = r.player_id
-        WHERE t.group_id = ? AND p.group_id = t.group_id AND t.status = 'ended' AND t.visibility = 'all' AND r.medal = 1 LIMIT 1`,
-  values: [groupId],
-});
-
-export async function championsAny(ctx: Ctx, groupId: string): Promise<boolean> {
-  const q = championsAnyRead(groupId);
-  const rows = await ctx.db
-    .prepare(q.sql)
-    .bind(...q.values)
-    .all<{ yes: number }>()
-    .then((r) => r.results)
-    .catch(() => []);
-  return rows.length > 0;
-}
+// Zip 117: championsAny / championsAnyRead (the organizer's header cup, Zip 83) are gone with the cup; players' cups read their own view.
 
 /**
  * Zip 85 (🎾84 dry run): the organizer's tournament tickets still to settle after a Didn't pay on the night: owed (OWED_MARK, Mark paid on

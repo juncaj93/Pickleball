@@ -75,7 +75,7 @@ import { EXPECT_MAX, EXPECT_MIN, expectedPlayers, planMoney, savedExpect, timeMo
 import { columnsOf, prizesOfRow, readPrizes, withPrizes } from '../shared/tournamentPrizes';
 import { defaultPayBy, payByLabel, salesCutoffMs, startMsOf, ticketOwed } from '../shared/tournamentTickets';
 import { EARLY_BIRD, earlyLive, lockedAdjustCents, priceNow, ticketPrice } from '../shared/earlyBird';
-import { earlyBirdFlags, earlyBirdOn, earlyLocked } from './earlyBird';
+import { earlyBirdFlags, earlyBirdOn, earlyLocked, readCreateEarly } from './earlyBird';
 import { notifyTournament } from './alerts';
 import { type NotSignedUpView, recentFrom } from '../shared/tournamentNudge';
 import { adminDayView, courtNumbersOf, type DayRows, gamesSqlFor, LIVE_AFTER_MS, LIVE_BEFORE_MS, loadDay, playerDayView, teamsSqlFor, tiesFromJson } from './tournamentDay';
@@ -1773,6 +1773,8 @@ const notReady = () => new HttpError(409, 'tournaments_not_ready', 'Tournaments 
 export async function createTournament(ctx: Ctx, body: Record<string, unknown>) {
   const group = await organizerOn(ctx);
   const s = readSettings(body, group, ctx.nowMs);
+  // Zip 117: Create's Early price and Early until (server/earlyBird.ts readCreateEarly; left out: none, exactly as before).
+  const early = await readCreateEarly(ctx, group.id, body, s.ticketCents, s.dates, group.timezone);
   if (await activeTournament(ctx.db, group.id)) throw new HttpError(409, 'tournament_open', 'A tournament is already open.');
   if (await canceledClaimWaiting(ctx.db, group.id)) throw new HttpError(409, 'claim_waiting', 'Answer the I paid waiting on the canceled tournament first.');
   const id = newId();
@@ -1780,13 +1782,13 @@ export async function createTournament(ctx: Ctx, body: Record<string, unknown>) 
     await ctx.db
       .prepare(
         `INSERT INTO tournaments (id, group_id, name, size, courts, minutes, start_minutes, ticket_cents, champion_credit_cents, offered_dates, final_date,
-           status, visibility, created_at, updated_at, shown_at, format, second_credit_cents, format_source${s.format === 'partner' ? ', pick_partner' : ''})
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'signup', ?, ?, ?, ?, ?, ?, ?${s.format === 'partner' ? ', 1' : ''})`,
+           status, visibility, created_at, updated_at, shown_at, format, second_credit_cents, format_source${s.format === 'partner' ? ', pick_partner' : ''}${early ? ', early_cents, early_until' : ''})
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'signup', ?, ?, ?, ?, ?, ?, ?${s.format === 'partner' ? ', 1' : ''}${early ? ', ?, ?' : ''})`,
       )
       // The size and plan columns are NOT NULL; no screen asks for them now: they hold harmless defaults (the 12-spot cap and the whole night).
       // Zip 115: Pick your partner is stored as Locked doubles with pick_partner = 1 (the column is only written for it, so a database before
       // migration 0031 still takes every other style).
-      .bind(id, group.id, s.name, STORED_PLAN.size, STORED_PLAN.courts, STORED_PLAN.minutes, STORED_PLAN.start, s.ticketCents, s.creditCents, JSON.stringify(s.dates), s.visibility, ctx.nowIso, ctx.nowIso, s.visibility === 'all' ? ctx.nowIso : null, s.format === 'vote' ? DEFAULT_FORMAT : s.format === 'partner' ? 'doubles' : s.format, s.secondCreditCents, s.format === 'vote' ? 'vote' : null)
+      .bind(id, group.id, s.name, STORED_PLAN.size, STORED_PLAN.courts, STORED_PLAN.minutes, STORED_PLAN.start, s.ticketCents, s.creditCents, JSON.stringify(s.dates), s.visibility, ctx.nowIso, ctx.nowIso, s.visibility === 'all' ? ctx.nowIso : null, s.format === 'vote' ? DEFAULT_FORMAT : s.format === 'partner' ? 'doubles' : s.format, s.secondCreditCents, s.format === 'vote' ? 'vote' : null, ...(early ? [early.cents, early.until] : []))
       .run();
   } catch (err) {
     if (tablesMissing(err)) throw notReady();
@@ -1794,7 +1796,8 @@ export async function createTournament(ctx: Ctx, body: Record<string, unknown>) 
     if (err instanceof Error && /unique/i.test(err.message)) throw new HttpError(409, 'tournament_open', 'A tournament is already open.');
     throw err;
   }
-  await audit(ctx.db, group.id, null, 'tournament_created', { tournament: s.name, visibility: s.visibility, format: s.format }, ctx.nowIso);
+  // Zip 117: the early price rides the same History entry's details (its line reads as before: "Alex opened sign-up for ...").
+  await audit(ctx.db, group.id, null, 'tournament_created', { tournament: s.name, visibility: s.visibility, format: s.format, ...(early ? { priceCents: s.ticketCents, earlyCents: early.cents, earlyUntil: early.until } : {}) }, ctx.nowIso);
   return { ok: true, id };
 }
 
