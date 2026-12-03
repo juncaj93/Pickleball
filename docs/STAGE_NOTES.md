@@ -10103,3 +10103,24 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
   Home 4 trips / 63 statements, 5 second check 2 / 16. Fresh reviewer: no bugs.
 - Live integrity 22 + 8 + 14 columns before and after: all zero. Read-only live look (pages.dev alias, no PIN): /, /admin, /api/status 200;
   /admin at 320 and 390, light and dark: no script errors, no overflow, 0 writes. Live serves the new admin build (AdminEntry-DfaBIBn0).
+
+## 🎾121.courtreserve (Thu Dec 3, 2026; branch `claude/new-session-11k2fl`; PREVIEW ONLY, not merged, not live)
+- What: the 5 minute clock reads Alex's CourtReserve calendar (Cloudflare secret `COURTRESERVE_FEED_URL`, server side only, never printed,
+  logged, stored or answered) and keeps the games in step. Switch `COURTRESERVE_SYNC` (Settings, first row), ships OFF. NO migration: the
+  calendar's copy, its version and every mark and claim live in `task_log` (`cr_*` tasks). Code: `shared/courtReserve.ts` (reader and pure
+  rules), `server/courtReserve.ts` (read, Home, card taps), `server/tasks.ts` (the clock), `src/pages/admin/CourtReserveCards.tsx` (circles
+  and cards), `server/zip121Test.ts` (7 preview stages, "121: courtreserve").
+- Automatic: Booked and the court from the calendar; a missing game made (Booked, its court, Alex in, no Telegram; never in the past, never
+  on a day with a game or a tournament, 3 a read at most); a vanished booking is Not booked (never canceled) with a card and one Telegram
+  when players are in. One tap: Fix time (the usual Change time). Cards and Telegrams: time does not match, no court (Cancel / Keep /
+  Remind me), may run long (Got it), court gone (Keep / Cancel game), two bookings, 2 courts, court still booked, one "calendar can't be
+  read" per outage. Old "booking opens" alerts stay quiet for games the calendar booked.
+- Broken read (not a calendar, cut off, empty, no readable "Pickleball" booking, HTTP error, 8 s timeout): nothing changes, one Telegram,
+  quiet recovery. Override: Not booked by hand holds against the same booking (the hold rides in the same trip as the change); Booked by
+  hand on a game the calendar never showed is left alone.
+- Speed: Home with the sync on 4 trips / 65 statements (off: 4 / 64), 5 second check 2 / 16 either way. A steady clock tick on: 3 more
+  trips, 1 fetch, 2 rows rewritten; off: the tick's first trip asks one more question, no new trip.
+- Fresh reviewer: 7 findings, 6 fixed and re-verified (junk feed read as good, tournament night unbooked a game, one extra trip with the row
+  off, preview ignored its row, two races, TZID / all-day times); the 7th (an empty calendar counts as broken) is Alex's call.
+- Preview: https://claude-new-session-11k2fl.pickleball-club-9h0.pages.dev, every Settings switch on; all 7 stages run; integrity 22 + 8 + 14
+  columns, no problems before and after.
