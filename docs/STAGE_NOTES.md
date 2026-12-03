@@ -9974,3 +9974,11 @@ integrity 22 + 8 + 14 columns, no problems; Home and Create load with no errors 
   the 115 semifinals and Final stages one round later), then green alone (8 of 8, 10 of 10). zip118 8 of 8.
 - Preview integrity (pickleball-preview, read-only): 22 + 8 + 14 columns, all 0. No stage was run on the shared preview data (117 may be
   testing there).
+- Final run (after merging main with 117, Thu Dec 3): unit 262 files, 4800 passed, 0 failed; browser 105 of 105 scripts green, 3334 checks
+  (admin-audit green alone: busy machine). The 117 merge had dropped one closing brace in tournament-admin.css (the 118 styles were nested in
+  117's last rule): caught by zip48-split's style order check, fixed. Admin load against the new main: dashboard 4 trips / 64 statements, the
+  5 second check 2 / 16, before and after.
+- Files shared with 116 / 117: docs/SITE_RULES.md, docs/STAGE_NOTES.md, e2e/suite.cjs, server/tournamentTest.ts, src/pages/admin/
+  TournamentTest.tsx (stage lists, both kept), src/pages/admin/Tournament.tsx (117: Create and the gear's early rows; 118: Finalize and the
+  Change sheet's end time line: different places), src/pages/admin/tournament-admin.css (both kept).
+- Preview: https://claude-new-session-yaca3c.pickleball-club-9h0.pages.dev (pickleball-preview; no migration; not reseeded).
