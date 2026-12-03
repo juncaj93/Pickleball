@@ -5,6 +5,11 @@
 // Zip 89 (🎾89.smart pacing): when the server offers a bonus (shared/smartPacing.ts), a slim green line above All rounds / Standings: "Ahead of
 // time" and Add a round (44 px). A tap asks "Are you sure?" in place (two equal buttons: Yes green, No red outline); Yes adds it at once. Ignored,
 // nothing changes; the line goes when the offer does. Hidden while Pause or Player left is asking, or the Player left sheet is open.
+// Zip 119 (🎾119.late arrivals, pictures 1 to 3 and 7): a third quiet button, "Pause | Running late | Player left" on one line. Running late
+// asks "Who is running late?" (a button per team, or per player on an Americano night, then Never mind). Each team (or player) late gets an
+// amber line, "Running late: Parker + Quinn", with They're here (green) and Not coming (red outline: Player left, after "Are you sure?"); from
+// 15 minutes on a second line, "Still waiting. 15 min." (this card only: no push, no text). A held game shows on a free court as a gray
+// Waiting box, "Starts when they arrive". Running late stays in the quiet row while someone is late, so a second team can be marked.
 import { useState } from 'react';
 import type { BonusOffer, BreakNow } from '../../../shared/tournament';
 import { BreakLeft } from '../../tournament/parts';
@@ -14,6 +19,7 @@ import type { NightBox, NightModel } from './nightCardData';
 /** The question for each bonus (the button always says Add a round). */
 const BONUS_ASK: Record<BonusOffer['kind'], string> = { round: 'Add a round?', semis: 'Add semifinals?', bestOf3: 'Make the Final best of 3?' };
 import './night-card88.css';
+import './night-card119.css';
 
 export function NightCard({
   name,
@@ -32,6 +38,9 @@ export function NightCard({
   warmUp,
   breakNow,
   onSkipBreak,
+  onLate,
+  onHere,
+  onNotComing,
 }: {
   name: string;
   m: NightModel;
@@ -53,10 +62,16 @@ export function NightCard({
   warmUp?: boolean;
   breakNow?: BreakNow | null;
   onSkipBreak?: () => void;
+  /** Zip 119: Running late (a team or player), They're here, Not coming (absent: no Running late button). */
+  onLate?: (unit: string) => void;
+  onHere?: (unit: string) => void;
+  onNotComing?: (unit: string) => void;
 }) {
-  const [ask, setAsk] = useState<null | 'pause' | 'left'>(null);
+  const [ask, setAsk] = useState<null | 'pause' | 'left' | 'late'>(null);
   const [askBonus, setAskBonus] = useState<string | null>(null);
+  const [askOut, setAskOut] = useState<string | null>(null);
   const offer = bonus && onBonus && !ask && !holdBonus ? bonus : null;
+  const canLate = !!onLate && m.lateChoices.length > 0;
   return (
     <section
       className="nc"
@@ -134,6 +149,50 @@ export function NightCard({
             </p>
           )}
         </>
+        {onHere &&
+          m.late.map((x) => (
+            <div key={x.unit} className="nc-late" role="group" aria-label={`Running late: ${x.label}`} data-nc-late={x.unit}>
+              <p className="nc-late-words">
+                <b className="nc-late-name">Running late: {x.label}</b>
+                {x.nudge && (
+                  <span className="nc-late-nudge" data-nc-nudge>
+                    {x.nudge}
+                  </span>
+                )}
+              </p>
+              {askOut === x.unit ? (
+                <>
+                  <p className="nc-late-q">Not coming? Their games still to play are off. Are you sure?</p>
+                  <span className="nc-late-btns">
+                    <button
+                      type="button"
+                      className="nc-late-out"
+                      disabled={busy}
+                      onClick={() => {
+                        setAskOut(null);
+                        onNotComing?.(x.unit);
+                      }}
+                      data-nc-out-yes
+                    >
+                      Yes
+                    </button>
+                    <button type="button" className="nc-late-back" onClick={() => setAskOut(null)} data-nc-out-no>
+                      No
+                    </button>
+                  </span>
+                </>
+              ) : (
+                <span className="nc-late-btns">
+                  <button type="button" className="nc-late-here" disabled={busy} onClick={() => onHere(x.unit)} data-nc-here>
+                    They&rsquo;re here
+                  </button>
+                  <button type="button" className="nc-late-out" disabled={busy} onClick={() => setAskOut(x.unit)} data-nc-out>
+                    Not coming
+                  </button>
+                </span>
+              )}
+            </div>
+          ))}
         {offer &&
           (askBonus === offer.key ? (
             <div className="nc-ahead nc-ahead-ask" role="group" aria-label={`${BONUS_ASK[offer.kind]} Are you sure?`} data-nc-bonus-ask={offer.kind}>
@@ -174,7 +233,34 @@ export function NightCard({
             Standings
           </button>
         </div>
-        {ask ? (
+        {ask === 'late' ? (
+          <div className="nc-who" role="group" aria-labelledby="nc-who-q" data-nc-who={m.kind}>
+            <h3 className="nc-who-q" id="nc-who-q">
+              Who is running late?
+            </h3>
+            <div className={m.kind === 'americano' ? 'nc-who-grid nc-who-3' : 'nc-who-grid'}>
+              {m.lateChoices.map((x) => (
+                <button
+                  key={x.unit}
+                  type="button"
+                  className="nc-who-btn"
+                  disabled={busy}
+                  onClick={() => {
+                    setAsk(null);
+                    onLate?.(x.unit);
+                  }}
+                  data-nc-who-pick={x.unit}
+                >
+                  {/* "Christopher V." may take two lines here (the name, then the initial), never break before the dot. */}
+                  {x.label.replace(/\u00a0/g, ' ')}
+                </button>
+              ))}
+            </div>
+            <button type="button" className="nc-quiet nc-who-never" onClick={() => setAsk(null)} data-nc-who-never>
+              Never mind
+            </button>
+          </div>
+        ) : ask ? (
           <div className="nc-ask" role="group" aria-label="Are you sure?" data-nc-ask={ask}>
             <span className="nc-ask-q">{ask === 'pause' ? 'Pause the night?' : 'Did a player leave?'} Are you sure?</span>
             <span className="nc-ask-btns">
@@ -198,11 +284,16 @@ export function NightCard({
             </span>
           </div>
         ) : (
-          <div className="nc-quiet-row">
+          <div className={canLate ? 'nc-quiet-row nc-quiet-3' : 'nc-quiet-row'}>
             {/* Resume needs no question: it only puts the night back on. */}
             <button type="button" className="nc-quiet" disabled={busy} onClick={() => (paused ? onPause() : setAsk('pause'))} data-tm-pause>
               {paused ? 'Resume' : 'Pause'}
             </button>
+            {canLate && (
+              <button type="button" className="nc-quiet" disabled={busy} onClick={() => setAsk('late')} data-nc-running-late>
+                Running late
+              </button>
+            )}
             <button type="button" className="nc-quiet" disabled={busy} onClick={() => setAsk('left')} data-tm-player-left>
               Player left
             </button>
@@ -220,7 +311,7 @@ function CourtBox({ b, busy, onScore }: { b: NightBox; busy: boolean; onScore: (
   return (
     <article
       className={`nc-box nc-box-${b.status}`}
-      aria-label={`${b.where}, ${b.pill.text}, ${b.status === 'playing' ? 'Playing' : 'Done'}`}
+      aria-label={`${b.where}, ${b.pill.text}, ${b.status === 'playing' ? 'Playing' : b.status === 'waiting' ? 'Waiting' : 'Done'}`}
       data-nc-court={b.court}
       data-nc-game={b.num}
       data-status={b.status}
@@ -243,30 +334,39 @@ function CourtBox({ b, busy, onScore }: { b: NightBox; busy: boolean; onScore: (
             {b.pill.text}
           </span>
           <span className={`nc-pill nc-chip-${b.status}`} data-nc-status>
-            {b.status === 'playing' ? 'Playing' : 'Done'}
+            {b.status === 'playing' ? 'Playing' : b.status === 'waiting' ? 'Waiting' : 'Done'}
           </span>
         </span>
       </div>
-      <div className="nc-row">
-        <span className={`${side('a')} nc-side-a`}>{b.a}</span>
-        {b.status === 'playing' && !scored ? (
-          <button type="button" className="nc-score-btn" disabled={busy} onClick={onScore} data-nc-score={b.num} data-tm-am-fix={b.num}>
-            Score
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="nc-score-box"
-            disabled={busy}
-            onClick={onScore}
-            aria-label={scored ? `${b.scoreA} to ${b.scoreB}. Fix the score.` : 'Off. Fix.'}
-            data-nc-fix={b.num}
-          >
-            {scored ? `${b.scoreA} – ${b.scoreB}` : 'Off'}
-          </button>
-        )}
-        <span className={`${side('b')} nc-side-b`}>{b.b}</span>
-      </div>
+      {b.status === 'waiting' ? (
+        <div className="nc-wait" data-nc-waiting={b.num}>
+          <p className="nc-wait-teams">
+            <span className="nc-wait-side">{b.a}</span> vs <span className="nc-wait-side">{b.b}</span>
+          </p>
+          <p className="nc-wait-note">Starts when they arrive</p>
+        </div>
+      ) : (
+        <div className="nc-row">
+          <span className={`${side('a')} nc-side-a`}>{b.a}</span>
+          {b.status === 'playing' && !scored ? (
+            <button type="button" className="nc-score-btn" disabled={busy} onClick={onScore} data-nc-score={b.num} data-tm-am-fix={b.num}>
+              Score
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="nc-score-box"
+              disabled={busy}
+              onClick={onScore}
+              aria-label={scored ? `${b.scoreA} to ${b.scoreB}. Fix the score.` : 'Off. Fix.'}
+              data-nc-fix={b.num}
+            >
+              {scored ? `${b.scoreA} – ${b.scoreB}` : 'Off'}
+            </button>
+          )}
+          <span className={`${side('b')} nc-side-b`}>{b.b}</span>
+        </div>
+      )}
       {b.series && (
         <p className="nc-series" data-nc-series>
           Best of 3 · {b.series}

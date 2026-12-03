@@ -36,6 +36,8 @@ const EARLY_LOOK: NightModel = {
   ],
   inCount: 0,
   sitting: ['Wren', 'Christopher V.'],
+  late: [],
+  lateChoices: [],
   allIn: false,
 };
 
@@ -57,6 +59,37 @@ const STAGES = [
   },
   { stage: 'zip121_long', label: '121: courtreserve, tournament may run long', line: 'The Cold Open is booked until 15 minutes before its plan ends: “may run long” with Got it.' },
   { stage: 'zip121_broken', label: '121: courtreserve, broken calendar', line: 'The calendar reads, then answers with nothing: every game keeps its status, and one “CourtReserve calendar can’t be read” (in the dashed box).' },
+  // Zip 119 (🎾119.late arrivals): Running late on the night card, Might be late before it. "View as" the name in each line.
+  {
+    stage: 'zip119_four_late',
+    label: '119: late arrivals, 4 teams, one team late (start here)',
+    line: 'Tonight, 4 teams, a few minutes in. Third Shot Gang (Parker, Quinn) is running late: Court 1 is gray, Waiting, Starts when they arrive. Court 2 plays. The amber line has They’re here and Not coming. Tap They’re here and their game goes on Court 1.',
+  },
+  {
+    stage: 'zip119_five',
+    label: '119: 5 teams, one team late',
+    line: 'Tonight, 5 teams (Dink Dynasty, Reese and Alex, is the 5th). Third Shot Gang is late, so a later game moves up and both courts play. Nothing waits.',
+  },
+  {
+    stage: 'zip119_am_late',
+    label: '119: Americano, one player late',
+    line: 'Americano tonight, Round 1. One player is running late (the amber line names them). Their game waits; the other court plays. View as that player: Your game waits for you.',
+  },
+  {
+    stage: 'zip119_nudge',
+    label: '119: still waiting after 15 minutes',
+    line: 'Tonight, 4 teams. Third Shot Gang was marked late 15 minutes ago: the amber line adds “Still waiting. 15 min.” Only on your card. No texts, no pushes.',
+  },
+  {
+    stage: 'zip119_maybe',
+    label: '119: Might be late, before the night',
+    line: '5 teams, published, two days from now. Teams card: Third Shot Gang is tagged Might be late and sits first. Tap another team’s chip: it sits Round 2. Tap again to take it off.',
+  },
+  {
+    stage: 'zip119_players',
+    label: '119: the players’ screens',
+    line: 'The same night as the first 119 stage. View as Parker: Your game waits for you. View as Vic: Waiting on Third Shot Gang.',
+  },
   // Zip 118 (🎾118.more games): The Cold Open's shape (5 teams, Locked doubles, 2 courts, 2.5 hours; 16 minute rounds: the semifinals built in).
   {
     stage: 'zip118_fast1',

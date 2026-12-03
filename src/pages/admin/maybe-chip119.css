@@ -1,0 +1,71 @@
+/* ---------- Zip 119 (picture 4): the Might be late chip ---------- */
+/* Tokens only (docs/DESIGN.md): off a quiet outline, on amber (warn). 44 px tall to tap; the words wrap at large text. */
+.mb-chip {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  max-width: 100%;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 4px 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 750;
+  line-height: 1.2;
+  text-align: left;
+  overflow-wrap: break-word;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--fast) var(--ease);
+}
+.mb-chip.mb-on {
+  border-color: var(--warn-edge);
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+}
+.mb-chip:active {
+  transform: scale(0.97);
+}
+.mb-chip:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.mb-chip:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mb-chip {
+    transition: none;
+  }
+}
+
+/* Americano (the Rounds card before the night): the players as chips, the tagged ones amber with the round they sit. */
+.mb-am {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 0 8px;
+}
+.mb-am-q {
+  margin: 0;
+  color: var(--ink);
+  font-weight: 700;
+  line-height: 1.3;
+}
+.mb-am-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+.mb-chip.mb-am-chip {
+  color: var(--ink);
+}
+.mb-chip.mb-am-chip.mb-on {
+  color: var(--warn-fg);
+}

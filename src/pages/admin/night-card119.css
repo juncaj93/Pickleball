@@ -1,0 +1,218 @@
+/* ---------- Zip 119 (🎾119.late arrivals, pictures 1 to 3 and 7): Running late on the organizer's night card ---------- */
+/* Colors only from the tokens (docs/DESIGN.md), so light and dark both follow them. Amber (warn) for a late team's line; the site green for
+   They're here; a red outline for Not coming; gray (fill) for a court that waits. Every button 44 px or more; one body font. */
+
+/* Pause | Running late | Player left: three quiet buttons on one line, the same smaller text. */
+/* Each button is at least as wide as its longest word, so a word never breaks in the middle; on a narrow phone with large text the row
+   wraps to two lines instead. */
+.nc-quiet-row.nc-quiet-3 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.nc-quiet-3 .nc-quiet {
+  flex: 1 1 0;
+  min-width: min-content;
+  padding: 4px 6px;
+  line-height: 1.2;
+  overflow-wrap: normal;
+}
+
+/* Who is running late? A button per team (two a row) or per player (three a row), then Never mind across the width. */
+.nc-who {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.nc-who-q {
+  margin: 4px 0 0;
+  color: var(--ink);
+  font-size: 1.15rem;
+  font-weight: 800;
+  line-height: 1.25;
+}
+.nc-who-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+/* Americano: three names a row (picture 7). A button is never narrower than its longest word ("Christopher"), so a long first name moves to
+   the next row rather than break; large text on a narrow phone gives two (or one) a row. */
+.nc-who-grid.nc-who-3 {
+  display: flex;
+  flex-wrap: wrap;
+}
+.nc-who-3 .nc-who-btn {
+  flex: 0 1 calc((100% - 16px) / 3);
+  min-width: min-content;
+  padding: 6px 4px;
+}
+.nc-who-btn {
+  min-height: var(--btn-h-sm);
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--btn-r, 14px);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1.2;
+  overflow-wrap: break-word;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.nc-who-never {
+  width: 100%;
+}
+
+/* A team (or player) running late: the amber line, its nudge, They're here and Not coming. */
+.nc-late {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 10px 10px;
+  border: 1.5px solid var(--warn-edge);
+  border-radius: 14px;
+  background: var(--warn-bg);
+}
+.nc-late-words {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0 4px;
+  min-width: 0;
+}
+.nc-late-name {
+  color: var(--warn-fg);
+  font-size: 1.08rem;
+  font-weight: 800;
+  line-height: 1.3;
+  overflow-wrap: break-word;
+}
+.nc-late-nudge {
+  color: var(--warn-fg);
+  font-size: 0.95rem;
+  font-weight: 650;
+  line-height: 1.3;
+}
+.nc-late-q {
+  margin: 0;
+  padding: 0 4px;
+  color: var(--ink);
+  font-weight: 700;
+  line-height: 1.3;
+}
+.nc-late-btns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.nc-late-here,
+.nc-late-out,
+.nc-late-back {
+  min-height: var(--btn-h-sm);
+  padding: 4px 10px;
+  border-radius: 12px;
+  font: inherit;
+  font-size: 1.02rem;
+  font-weight: 800;
+  line-height: 1.2;
+  overflow-wrap: break-word;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: transform var(--fast) var(--ease);
+}
+.nc-late-here {
+  border: 1.5px solid var(--primary);
+  background: var(--primary);
+  color: var(--primary-ink);
+}
+.nc-late-out {
+  border: 1.5px solid var(--danger-edge);
+  background: var(--surface);
+  color: var(--danger-fg);
+}
+.nc-late-back {
+  border: 1.5px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+.nc-who-btn:active,
+.nc-late-here:active,
+.nc-late-out:active,
+.nc-late-back:active {
+  transform: scale(0.97);
+}
+.nc-who-btn:focus-visible,
+.nc-late-here:focus-visible,
+.nc-late-out:focus-visible,
+.nc-late-back:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.nc-who-btn:disabled,
+.nc-late-here:disabled,
+.nc-late-out:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* A court that waits for a late team: gray, the two sides on one centered line, "Starts when they arrive". */
+.nc-box-waiting {
+  border-color: var(--line);
+  background: var(--fill);
+}
+.nc-chip-waiting {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--ink-2);
+}
+.nc-wait {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+  padding: 2px 4px 4px;
+}
+.nc-wait-teams {
+  margin: 0;
+  color: var(--ink);
+  font-size: 1.08rem;
+  font-weight: 800;
+  line-height: 1.3;
+  overflow-wrap: break-word;
+}
+.nc-wait-side {
+  white-space: nowrap;
+}
+.nc-wait-note {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 1rem;
+  line-height: 1.3;
+}
+
+/* Narrow phones: a smaller quiet text and two names a row in the picker. */
+@media (max-width: 359px) {
+  .nc-quiet-3 .nc-quiet {
+    font-size: 0.88rem;
+  }
+  .nc-who-3 .nc-who-btn {
+    flex-basis: calc((100% - 8px) / 2);
+  }
+  .nc-wait-side {
+    white-space: normal;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nc-who-btn,
+  .nc-late-here,
+  .nc-late-out,
+  .nc-late-back {
+    transition: none;
+  }
+}
