@@ -230,3 +230,94 @@ describe('zip 119: Americano with a late player', () => {
     }, 120_000);
   }
 });
+
+describe('zip 119: Might be late (before the night)', () => {
+  const pairsOf = (gs: any[]) => gs.filter((g) => g.stage === 'pool').map((g) => [g.a.seat, g.b.seat].sort().join('v')).sort();
+  const sitterOf = (gs: any[], round: number) => [1, 2, 3, 4, 5].find((s) => !gs.some((g) => g.stage === 'pool' && g.round === round && (g.a.seat === s || g.b.seat === s)));
+
+  it('5 teams: the tagged team sits Round 1, a second tag sits Round 2, who plays whom never changes, untag puts it back', async () => {
+    const ctx = await world(10, { format: 'doubles' });
+    await draftAndPublish(ctx);
+    ctx.app.now = START_MS - 3 * 3_600_000;
+    let d = (await adminTour(ctx)).day;
+    const planned = pairsOf(d.games);
+    expect(d.maybe).toEqual({ can: true, tagged: [] });
+    expect(sitterOf(d.games, 1)).toBe(5);
+    const tsg = d.teams.find((x: any) => x.seat === 2);
+    const kc = d.teams.find((x: any) => x.seat === 3);
+    { const rr = await tap(ctx, { action: "maybe", unit: tsg.id }); expect(rr.status, rr.text).toBe(200); }
+    d = (await adminTour(ctx)).day;
+    expect(d.maybe.tagged).toEqual([{ unit: tsg.id, words: 'sits first' }]);
+    expect(sitterOf(d.games, 1)).toBe(2);
+    expect(pairsOf(d.games)).toEqual(planned);
+    expect(d.games.map((g: any) => g.num)).toEqual([...d.games.map((g: any) => g.num)].sort((a: number, b: number) => a - b));
+    expect((await tap(ctx, { action: 'maybe', unit: kc.id })).status).toBe(200);
+    d = (await adminTour(ctx)).day;
+    expect(d.maybe.tagged).toEqual([{ unit: tsg.id, words: 'sits first' }, { unit: kc.id, words: 'sits Round 2' }]);
+    expect([sitterOf(d.games, 1), sitterOf(d.games, 2)]).toEqual([2, 3]);
+    expect(pairsOf(d.games)).toEqual(planned);
+    // The players' cards follow (Third Shot Gang's Round 1 is a Break).
+    const c = await card(ctx, tsg.players[0].name);
+    expect(c.day.breaks?.[0]?.round).toBe(1);
+    // Untag both: the planned order again.
+    await tap(ctx, { action: 'maybe', unit: tsg.id });
+    await tap(ctx, { action: 'maybe', unit: kc.id });
+    d = (await adminTour(ctx)).day;
+    expect([1, 2, 3, 4, 5].map((r) => sitterOf(d.games, r))).toEqual([5, 4, 3, 2, 1]);
+    // Once the night starts: no chips, and a tap is refused.
+    await tap(ctx, { action: 'maybe', unit: tsg.id });
+    ctx.app.now = START_MS + 60_000;
+    d = (await adminTour(ctx)).day;
+    expect(d.maybe).toBeUndefined();
+    expect(sitterOf(d.games, 1)).toBe(2);
+    expect((await tap(ctx, { action: 'maybe', unit: kc.id })).status).toBe(409);
+    // The night plays through with the tagged order.
+    await playOn(ctx);
+    books(ctx);
+  }, 120_000);
+
+  it('4 teams: every team plays every round, no chip', async () => {
+    const ctx = await world(8, { format: 'doubles' });
+    await draftAndPublish(ctx);
+    ctx.app.now = START_MS - 3 * 3_600_000;
+    const d = (await adminTour(ctx)).day;
+    expect(d.maybe).toBeUndefined();
+    expect((await tap(ctx, { action: 'maybe', unit: d.teams[0].id })).status).toBe(409);
+  }, 60_000);
+
+  for (const size of [9, 10]) {
+    it(`Americano ${size} players: the tagged player sits first, partners and opponents unchanged`, async () => {
+      const ctx = await world(size, { format: 'americano' });
+      ctx.app.now = START_MS - 3 * 3_600_000;
+      let r = (await adminTour(ctx)).rounds;
+      expect(r.maybe).toEqual({ can: true, tagged: [] });
+      const key = (g: any) => [g.a.ids.slice().sort().join('+'), g.b.ids.slice().sort().join('+')].sort().join('|');
+      const planned = r.games.map(key).sort();
+      const sitsOf = (rr: any) => new Map(rr.sits.map((s: any) => [s.round, s.names]));
+      // A player who does not sit Round 1 now.
+      const first = sitsOf(r).get(1) as string[];
+      const p = r.players.find((x: any) => !first.includes(x.name));
+      expect((await tap(ctx, { action: 'maybe', unit: p.id })).status).toBe(200);
+      r = (await adminTour(ctx)).rounds;
+      expect(r.maybe.tagged).toEqual([{ unit: p.id, words: 'sits first' }]);
+      expect((sitsOf(r).get(1) as string[]).includes(p.name)).toBe(true);
+      expect(r.games.map(key).sort()).toEqual(planned);
+      // Nobody sits more rounds in a row than the plan allows (2).
+      const rounds = [...sitsOf(r).entries()].sort((a: any, b: any) => a[0] - b[0]).map((x: any) => x[1] as string[]);
+      for (const name of r.players.map((x: any) => x.name)) {
+        let run = 0;
+        for (const s of rounds) {
+          run = s.includes(name) ? run + 1 : 0;
+          expect(run).toBeLessThanOrEqual(2);
+        }
+      }
+      // The night is played in that order; rows are written as shown.
+      ctx.app.now = START_MS + 60_000;
+      expect((await adminTour(ctx)).rounds.maybe).toBeUndefined();
+      await playOn(ctx);
+      const after = (await adminTour(ctx)).rounds;
+      expect((sitsOf(after).get(1) as string[]).includes(p.name)).toBe(true);
+      books(ctx);
+    }, 120_000);
+  }
+});

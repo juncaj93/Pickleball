@@ -73,11 +73,12 @@ import {
 } from '../shared/tournamentSchedule';
 import { startMsOf, ticketOwed } from '../shared/tournamentTickets';
 import { claimTime, isPinText, pinOf, pinText, rollCourts, type RollResult } from '../shared/rollingCourts';
-import { dropBrokenBreaks, isOpen, LATE_TASK, lateSpans, type LateMark, nudgeWords, openMarks, parseLate } from '../shared/lateArrivals';
+import { reorderRoundRobin, sitWords } from '../shared/firstSit';
+import { dropBrokenBreaks, isOpen, LATE_TASK, lateSpans, type LateMark, MAYBE_TASK, nudgeWords, openMarks, parseLate, parseMaybe } from '../shared/lateArrivals';
 import { diffLabel } from '../shared/scores';
-import type { CourtNow, LateCard, LateView } from '../shared/tournament';
+import type { CourtNow, LateCard, LateView, MaybeView } from '../shared/tournament';
 import type { TicketWithName } from './tournamentMoney';
-import { americanoGameAction, americanoGamesAction, amFacts, amLateView, lastAddedAt, NOT_ON_COURT, readNight, readPair, saveAmericanoCourts } from './americanoDay';
+import { americanoGameAction, americanoGamesAction, amFacts, amLateView, amMaybeView, lastAddedAt, NOT_ON_COURT, readNight, readPair, saveAmericanoCourts } from './americanoDay';
 import {
   firstName,
   logPlayer,
@@ -877,7 +878,26 @@ export function adminDayView(
     ...(phase === 'published' && f.breakNow ? { breakNow: breakView(f.breakNow, nowMs) } : {}),
     ...(f.series.bestOf3 ? { bestOf3: { wins: f.series.wins, winner: f.series.winner } } : {}),
     ...(phase === 'published' && f.games.length && !f.over ? { late: lateViewOf(f, names, nowMs) } : {}),
+    ...(phase === 'published' ? maybeOf(t, rows, tz, nowMs) : {}),
   };
+}
+
+/** Zip 119: the schedule's games as the Might be late reorder reads them. */
+const slotGames = (games: readonly GameRow[]) => games.map((g) => ({ num: g.num, round: g.round, court: g.court, stage: g.stage, a: g.slot_a, b: g.slot_b, id: g.id }));
+/** Zip 119: nothing of the night has happened yet (no result, no saved court, nothing called off): the schedule's order may still change. */
+const untouched = (games: readonly GameRow[]) => games.every((g) => !g.winner && !g.claim && !g.skipped && !isPinText(g.claim_at));
+
+/**
+ * Zip 119: Might be late on the teams card (published, before the night starts, nothing played): only on a schedule with a round robin to
+ * reorder (5 teams on 2 courts). Each tagged team and the round it now sits.
+ */
+function maybeOf(t: TournamentRow, rows: DayRows, tz: string, nowMs: number): { maybe?: MaybeView } {
+  if (!t.final_date || nowMs >= nightStartMs(t, tz) || !untouched(rows.games)) return {};
+  const tags = parseMaybe(t.maybe_json);
+  const seatOf = new Map(rows.teams.map((x) => [x.id, x.seat]));
+  const r = reorderRoundRobin(slotGames(rows.games), rows.teams.length, tags.flatMap((u) => (seatOf.has(u) ? [seatOf.get(u)!] : [])));
+  if (!r) return {};
+  return { maybe: { can: true, tagged: tags.filter((u) => seatOf.has(u)).map((u) => ({ unit: u, words: r.gave.has(seatOf.get(u)!) ? sitWords(r.gave.get(seatOf.get(u)!)!) : 'no sit to give' })) } };
 }
 
 /**
@@ -1370,6 +1390,13 @@ export function writeTeamsAndGames(
   when: string,
   whenValues: unknown[],
 ) {
+  // Zip 119: Might be late: the tagged teams' sits first (only the order of the round robin's rounds; with no tag, the games as planned).
+  const tags = parseMaybe(t.maybe_json);
+  const tagSeats = tags.flatMap((u) => {
+    const i = teams.findIndex((x) => x.id === u);
+    return i >= 0 ? [i + 1] : [];
+  });
+  if (games && tagSeats.length) games = reorderRoundRobin(games.map((g) => ({ ...g, a: g.a, b: g.b })), teams.length, tagSeats)?.games ?? games;
   const out = [
     db.prepare(`DELETE FROM tournament_games WHERE tournament_id = ? AND ${when}`).bind(t.id, ...whenValues),
     db.prepare(`DELETE FROM tournament_teams WHERE tournament_id = ? AND ${when}`).bind(t.id, ...whenValues),
@@ -1654,6 +1681,8 @@ export async function gamesAction(ctx: Ctx, body: Record<string, unknown>) {
     else await saveDoublesCourts(ctx, t, group.timezone);
     return out;
   }
+  // Zip 119: Might be late (before the night; both styles).
+  if (body.action === 'maybe') return maybeTap(ctx, group, t, body);
   // Zip 119: Running late, They're here, Not coming (both styles).
   if (body.action === 'late' || body.action === 'here' || body.action === 'notComing') return lateTap(ctx, group, t, body);
   // Zip 61: an Americano night has its own controls (scores, not who won), server/americanoDay.ts.
@@ -2120,6 +2149,73 @@ async function lateTap(ctx: Ctx, group: Awaited<ReturnType<typeof organizerOn>>,
   // The games that start now (the other court's next game; on They're here, the held game) get their courts saved.
   await save({ ...t, late_json: json });
   return { ok: true };
+}
+
+/**
+ * Zip 119: MIGHT BE LATE, the organizer's chip (before the night starts, nothing played): tag or untag a team (Locked doubles, Pick your
+ * partner: 5 teams on 2 courts) or a player (Americano, a night with sit-outs). Locked doubles: the round robin's rounds are written in the new
+ * order (shared/firstSit.ts: who plays whom never changes) in the same batch as the tags, each write guarded on nothing having happened.
+ * Americano: only the tags are written; the night (computed until its rows are written) reads them.
+ */
+async function maybeTap(ctx: Ctx, group: Awaited<ReturnType<typeof organizerOn>>, t: TournamentRow, body: Record<string, unknown>) {
+  const unit = v.id(body.unit, 'unit');
+  const tz = group.timezone;
+  if (t.status !== 'tickets' || !t.final_date || ctx.nowMs >= nightStartMs(t, tz)) bad('tournament_changed', 'The night has started. Might be late is for before it.');
+  const tags = parseMaybe(t.maybe_json);
+  const on = !tags.includes(unit);
+  const next = on ? [...tags, unit] : tags.filter((x) => x !== unit);
+  const task = MAYBE_TASK + t.id;
+  const json = JSON.stringify(next);
+  const fresh = "NOT EXISTS (SELECT 1 FROM tournament_games x WHERE x.tournament_id = ? AND (x.winner IS NOT NULL OR x.claim IS NOT NULL OR x.skipped = 1 OR x.claim_at LIKE 'on:%'))";
+  const markWrite =
+    t.maybe_json == null
+      ? ctx.db
+          .prepare(`INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) SELECT ?, ?, NULL, ?, 'mark', ?, ? WHERE NOT EXISTS (SELECT 1 FROM task_log WHERE session_id IS NULL AND task = ? AND kind = 'mark') AND ${fresh}`)
+          .bind(newId(), group.id, task, json, ctx.nowIso, task, t.id)
+      : ctx.db.prepare(`UPDATE task_log SET detail = ? WHERE session_id IS NULL AND task = ? AND kind = 'mark' AND detail = ? AND ${fresh}`).bind(json, task, t.maybe_json, t.id);
+  let who = 'a player';
+  const writes = [markWrite];
+  if (t.format === 'americano') {
+    const night = await readNight(ctx.db, t);
+    const f = amFacts(t, night.signups, night.tickets, night.games, tz, ctx.nowMs);
+    if (!amMaybeView(t, f, night.signups, night.tickets, tz, ctx.nowMs)) bad('tournament_changed', 'Might be late is not open now. Look again.');
+    if (!f.roster.includes(unit)) bad('tournament_changed', 'They are not in the night.');
+    who = f.names.get(unit) ?? 'a player';
+  } else {
+    if (!t.teams_at) bad('tournament_changed', 'The teams are not published.');
+    const day = await loadDay(ctx.db, t.id);
+    if (!maybeOf(t, day, tz, ctx.nowMs).maybe) bad('tournament_changed', 'Might be late is not open now. Look again.');
+    const team = day.teams.find((x) => x.id === unit);
+    if (!team) bad('tournament_changed', 'That team is not in the night.');
+    who = team!.name;
+    const seatOf = new Map(day.teams.map((x) => [x.id, x.seat]));
+    const r = reorderRoundRobin(slotGames(day.games), day.teams.length, next.flatMap((u) => (seatOf.has(u) ? [seatOf.get(u)!] : [])))!;
+    const moved = r.games.filter((g) => {
+      const old = day.games.find((x) => x.id === g.id)!;
+      return old.num !== g.num || old.round !== g.round;
+    });
+    // Only once the tags are written (the statement before), and only on rows exactly as read (numbers parked out of the way first: each
+    // game's number is unique in its night).
+    const PARK = 100_000;
+    const tagged = "EXISTS (SELECT 1 FROM task_log WHERE session_id IS NULL AND task = ? AND kind = 'mark' AND detail = ?)";
+    if (moved.length) {
+      writes.push(
+        ctx.db
+          .prepare(`UPDATE tournament_games SET num = num + ${PARK} WHERE tournament_id = ? AND id IN (${moved.map(() => '?').join(', ')}) AND num < ${PARK} AND ${tagged} AND ${fresh}`)
+          .bind(t.id, ...moved.map((g) => g.id), task, json, t.id),
+        ...moved.map((g) => {
+          const old = day.games.find((x) => x.id === g.id)!;
+          return ctx.db
+            .prepare(`UPDATE tournament_games SET num = ?, round = ?, updated_at = ? WHERE id = ? AND num = ? AND updated_at = ? AND ${tagged}`)
+            .bind(g.num, g.round, ctx.nowIso, g.id, old.num + PARK, old.updated_at, task, json);
+        }),
+      );
+    }
+  }
+  const res = await ctx.db.batch(writes);
+  if ((res[0].meta?.changes ?? 0) === 0) bad('tournament_changed', 'This just changed. Look again.');
+  await audit(ctx.db, group.id, null, 'tournament_maybe', { tournament: t.name, who, on }, ctx.nowIso);
+  return { ok: true, on };
 }
 
 /** Zip 119: the marks with this unit's open mark closed (They're here, Not coming). */

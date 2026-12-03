@@ -17,12 +17,13 @@ import { HttpError } from './http';
 import { newId } from './crypto';
 import * as v from './validate';
 import { audit } from './repo';
-import { type AdminRoundGame, type AdminRoundsView, type CourtNow, type LateCard, type LateView, type PlayerRound, type PlayerRoundsView, shortAlertOf } from '../shared/tournament';
+import { type AdminRoundGame, type AdminRoundsView, type CourtNow, type LateCard, type LateView, type MaybeView, type PlayerRound, type PlayerRoundsView, shortAlertOf } from '../shared/tournament';
 import { claimTime, isPinText, pinOf, pinText, rollCourts } from '../shared/rollingCourts';
-import { dropBrokenBreaks, lateSpans, type LateMark, nudgeWords, openMarks, parseLate } from '../shared/lateArrivals';
+import { dropBrokenBreaks, lateSpans, type LateMark, nudgeWords, openMarks, parseLate, parseMaybe } from '../shared/lateArrivals';
+import { reorderAmericano, sitWords } from '../shared/firstSit';
 import { firstAnswer, saidScore } from '../shared/partnerTaps';
 import { MAX_SCORE } from '../shared/scores';
-import { americanoNight, bonusRound, gamesDiffer, isAmericanoSlot, type Levels, pairSlot, pointsTable, slotPair, winLoss } from '../shared/americanoSchedule';
+import { americanoNight, bonusRound, onCourtFor, gamesDiffer, isAmericanoSlot, type Levels, pairSlot, pointsTable, slotPair, winLoss } from '../shared/americanoSchedule';
 import { americanoPlan, BREAK_MINUTES, clockLabel, type GameTo, ROUND_MINUTES, WARM_UP } from '../shared/tournamentPlan';
 import { type RoundState, timeCheck, timeCheckWords } from '../shared/tournamentSchedule';
 import { breakStarts, breakState, livePace, paceForCheck, pacing, type PaceResult, type PaceRound } from '../shared/smartPacing';
@@ -179,6 +180,19 @@ export function levelsOf(signups: readonly SignupRow[]): Map<string, number> {
   return new Map(signups.map((s) => [s.player_id, s.approved_level ?? s.picked_level]));
 }
 
+/**
+ * The night before its rows are written: the fair seats (Zip 106), then (Zip 119, Might be late) the tagged players' first sits moved to the
+ * front (shared/firstSit.ts: only the order of the rounds; nothing else). With no tag: exactly americanoNight.
+ */
+export function nightFor(t: TournamentRow, locked: readonly string[], levels: ReturnType<typeof levelsOf>) {
+  const night = americanoNight(locked, courtsOf(t), realTimes(t).minutes, t.id, levels);
+  const tags = parseMaybe(t.maybe_json).filter((id) => locked.includes(id));
+  if (!tags.length) return { ...night, gave: new Map<string, number>() };
+  const n = new Set(locked).size;
+  const r = reorderAmericano(night, tags, [...new Set(locked)], onCourtFor(n, courtsOf(t)));
+  return { ...night, games: r.games, sits: r.sits, gave: r.gave };
+}
+
 export function amFacts(t: TournamentRow, signups: readonly SignupRow[], tickets: readonly TicketWithName[], rows: readonly GameRow[], tz: string, nowMs: number): AmFacts {
   const names = new Map<string, string>();
   for (const s of signups) names.set(s.player_id, s.display_name);
@@ -193,7 +207,7 @@ export function amFacts(t: TournamentRow, signups: readonly SignupRow[], tickets
   // Zip 106: once the rows are written they are the night (the seats are never worked out again, whatever the levels say now).
   if (stored.length) games = stored.map(fromRow).sort((x, y) => x.num - y.num);
   else {
-    const night = americanoNight(locked, courtsOf(t), real.minutes, t.id, levels);
+    const night = nightFor(t, locked, levels);
     games = night.games.map((g) => ({
       num: g.num,
       round: g.round,
@@ -611,6 +625,7 @@ export function adminRoundsView(t: TournamentRow, signups: readonly SignupRow[],
   const sug = f.check?.suggest ?? null;
   // Zip 113 (audit 109): the organizer's gray line goes once the night ends on time again.
   const note = organizerShorterNote(shorterNote(f), f.check, f.end);
+  const maybe = amMaybeView(t, f, signups, tickets, tz, nowMs);
   return {
     kind: 'americano',
     lockedIn: lockedInIds(tickets as TicketWithName[]).length,
@@ -639,7 +654,21 @@ export function adminRoundsView(t: TournamentRow, signups: readonly SignupRow[],
     ...(f.warmUp ? { warmUp: true as const } : {}),
     ...(f.breakNow ? { breakNow: breakView(f.breakNow, nowMs) } : {}),
     ...(f.games.length && !f.over ? { late: amLateView(f, nowMs) } : {}),
+    ...(maybe ? { maybe } : {}),
   };
+}
+
+/**
+ * Zip 119: Might be late on the Americano rounds card: before the night starts and before its rows are written, on a night where someone sits
+ * (everyone playing every round has no sit to give: no chips). Each tagged player and the round they now sit first.
+ */
+export function amMaybeView(t: TournamentRow, f: AmFacts, signups: readonly SignupRow[], tickets: readonly TicketWithName[], tz: string, nowMs: number): MaybeView | undefined {
+  if (f.stored || f.started || f.anyResult || !t.final_date || nowMs >= nightStartMs(t, tz)) return undefined;
+  if (![...f.sits.values()].some((x) => x.length)) return undefined;
+  const locked = lockedInIds(tickets as TicketWithName[]);
+  const night = nightFor(t, locked, levelsOf(signups));
+  const tags = parseMaybe(t.maybe_json).filter((id) => locked.includes(id));
+  return { can: true, tagged: tags.map((u) => ({ unit: u, words: night.gave.has(u) ? sitWords(night.gave.get(u)!) : 'no sit to give' })) };
 }
 
 /** Zip 119: Running late on the organizer's Americano night card: the players late now (mark order, the 15 minute nudge) and who can be marked
@@ -703,7 +732,7 @@ async function ensureRows(ctx: Ctx, t: TournamentRow, n: Awaited<ReturnType<type
   const locked = lockedInIds(n.tickets);
   if (locked.length < 4) bad('few_players', 'Needs at least 4 locked in.');
   // Zip 106: the same fair seats every screen showed (the same sign-up rows' levels).
-  const night = americanoNight(locked, courtsOf(t), realTimes(t).minutes, t.id, levelsOf(n.signups));
+  const night = nightFor(t, locked, levelsOf(n.signups));
   // Guarded on "no Americano row written by anyone else" (this batch's own rows carry its own time), so two saves at once write the night once;
   // the UNIQUE (tournament_id, num) on the table refuses a second copy too, and then the rows already there are used.
   const none = "NOT EXISTS (SELECT 1 FROM tournament_games WHERE tournament_id = ? AND slot_a LIKE '%+%' AND created_at <> ?)";
