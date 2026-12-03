@@ -206,7 +206,7 @@ describe('the rules (syncPlan, courtIssues, crAlerts)', () => {
     expect(issues).toEqual([{ kind: 'two_courts', date: '2026-12-08', id: 'g1', start: tue, courts: [3, 4] }]);
     expect(issueWords(issues[0], TZ)).toEqual({ title: '2 courts booked for Tue Dec 8', sub: 'Court 3 and Court 4. Cancel one?' });
     expect(syncPlan(i).book[0].court).toBe(3);
-    expect(crAlerts(i, syncPlan(i), issues, LINKS)).toEqual([{ sessionId: 'g1', task: 'cr_2c', text: '2 courts booked for Tue Dec 8. Cancel one: https://example.test/bookings' }]);
+    expect(crAlerts(i, syncPlan(i), issues, LINKS)).toEqual([{ sessionId: null, task: 'cr_2c:2026-12-08', text: '2 courts booked for Tue Dec 8. Cancel one: https://example.test/bookings' }]);
   });
 
   it('rule 8: the calendar\'s booking vanished with players in: Not booked (never canceled), card and Telegram; back again clears it', () => {

@@ -910,6 +910,8 @@ export function adminDayView(
       ? { text: timeCheckWords(f.check!.behind, sug.fromRound, sug.to, clockLabel(f.end), sug.stillOver), fromRound: sug.fromRound, to: sug.to, key: `tc:${t.id}:r${f.check!.current ?? 0}` }
       : null,
     ...(organizerShorterNote(shorterNote(f), f.check, f.end) ? { timeNote: organizerShorterNote(shorterNote(f), f.check, f.end) } : {}),
+    // Zip 121: the night's own end estimate (the CourtReserve "may run long" card).
+    ...(f.check ? { finishMin: f.check.finish } : {}),
     fix,
     spares,
     ...(ties.length ? { ties } : {}),

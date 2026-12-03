@@ -171,6 +171,15 @@ export interface Env {
   ORGANIZER_READONLY_PIN?: string;
   /** Tests only: a stand-in for fetch, so no real message is ever sent. */
   TELEGRAM_FETCH?: typeof fetch;
+  /** Zip 121 "CourtReserve sync" (shared/courtReserve.ts): the kill switch, allowed unless "off". Who gets it: Settings > Feature switches. */
+  COURTRESERVE_SYNC?: string;
+  /**
+   * Zip 121: Alex's read-only CourtReserve calendar link (a Cloudflare secret, production and preview). Read on the server only; never
+   * printed, logged, stored, sent to a phone or put in a report. A preview (PREVIEW_CALM on) never reads it.
+   */
+  COURTRESERVE_FEED_URL?: string;
+  /** Tests only: a stand-in for fetch when the feed is read. */
+  COURTRESERVE_FETCH?: typeof fetch;
 }
 
 /** True when a write was rejected by one of the schema's RAISE(ABORT, ...) triggers. */

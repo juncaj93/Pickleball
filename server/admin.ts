@@ -112,13 +112,14 @@ import { ticketsOwedAdmin, ticketsOwedRead } from './tournamentEnd';
 import { levelCheckAdmin, levelCheckRead } from './levelCheck';
 import { fromNote } from '../shared/actingForOthers';
 import { bookingHoursFlags, bookingHoursForAll, enforceBookingHours, enforceUsualTime, setBookingHoursForAll } from './bookingHours';
+import { courtReserveCard, courtReserveFlags, courtReserveHome, courtReserveManual, crRowsFor, crRowsRead, setCourtReserveForAll } from './courtReserve';
 import { previewCalmFor, previewSiteFor, secondChanceAction, secondChanceFlags, secondChanceMarksRead, secondChanceView, setSecondChanceForAll } from './secondChance';
 import { courtOrNull } from '../shared/gameDay';
 import { setZip13ForAll, zip13Flags } from './zip13';
 import { monthPlayedCounts, monthPlayedRead } from './playersRedo';
 import type { Zip13Switch } from '../shared/zip13';
 import { DB_LIMIT_MESSAGE } from '../shared/zip10';
-import { NIGHT_START_MINUTES } from '../shared/tournament';
+import { type AdminTournamentView, NIGHT_START_MINUTES } from '../shared/tournament';
 import { startMsOf } from '../shared/tournamentTickets';
 import { historyNewCount, historyNewRead, seenParam } from './historyBadge';
 
@@ -171,6 +172,7 @@ async function dashboardReads(ctx: Ctx, group: GroupRow, tourOn: boolean): Promi
   const acting = await actingOthersFlags(ctx, group.id);
   const redo = await zip13Flags(ctx, group.id, 'playersRedo');
   const saved = organizerPlayerRead(group);
+  const cr = await courtReserveFlags(ctx, group.id);
   return [
     { kind: 'all', ...playersRead(group.id) },
     ...moneyPictureFirstReads(group, ctx.nowMs),
@@ -198,6 +200,8 @@ async function dashboardReads(ctx: Ctx, group: GroupRow, tourOn: boolean): Promi
     ...(venue.on ? venueAlertReads(group.id, venue.forAll) : []),
     ...(acting.on ? [all(taggedLinesRead(group.id, ctx.nowMs))] : []),
     ...(redo.on ? [all(monthPlayedRead(group, ctx.nowMs, ctx.nowIso))] : []),
+    // Zip 121 "CourtReserve sync": the calendar's copy and marks (one read, only while on).
+    ...(cr.on ? [all(crRowsRead(group.id, ctx.nowMs))] : []),
     all(hiddenSessionsRead(group, ctx.nowMs)),
     // The cash out cards' names (only asked when a request is pending).
     all(requestPlayersRead(group.id)),
@@ -215,6 +219,13 @@ async function dashboardReads(ctx: Ctx, group: GroupRow, tourOn: boolean): Promi
 function historyNewReads(ctx: Ctx, groupId: string): { kind: 'first'; sql: string; values: unknown[] }[] {
   const seen = seenParam(ctx);
   return seen ? [{ kind: 'first', ...historyNewRead(groupId, seen) }] : [];
+}
+
+/** Zip 121: the tournament night's planned end, for "may run long" (the day's own finish once teams are set, else the plan's). */
+function crTourOf(t: AdminTournamentView | null): { id: string; name: string; date: string; planEndMin: number } | null {
+  if (!t || !t.finalDate || t.status === 'canceled' || t.status === 'ended' || t.status === 'signup') return null;
+  const end = t.day?.finishMin ?? t.rounds?.finishMin ?? t.start + t.minutes;
+  return { id: t.id, name: t.name, date: t.finalDate, planEndMin: end };
 }
 
 export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
@@ -412,6 +423,12 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
   }));
   // Zip 15 (server/secondChance.ts): the Home cards, only while on (off: this answer is exactly main's).
   const secondChance = await secondChanceFlags(ctx, group.id);
+  // Zip 121 "CourtReserve sync" (server/courtReserve.ts): the court alert cards, only while on (off: this answer is exactly main's). Its one
+  // read rode the shared trip above; a read older than 10 minutes starts a fresh one after this answer is sent.
+  const cr = await courtReserveFlags(ctx, group.id);
+  const crView = cr.on
+    ? courtReserveHome(ctx, group, await crRowsFor(ctx.db, group.id, ctx.nowMs), sessions, new Map(sessionViews.map((s) => [s.id, s.confirmedCount])), crTourOf(tourView))
+    : null;
   // Zip 31 "Extended time": while on, the game each player's extra time rides on (the same rule as their own screen, server/player.ts
   // extRideOn), so the organizer's row for that game shows "$17 (incl. $3 extension)" and its Mark paid takes both. From the rows loaded above.
   const extOnSeats = (await extendedTimeFor(ctx, group.id)) ? extRideOnSeats(sessions, rosters, ledger, reserved, settings, group.timezone, ctx.nowMs, timeShift, await lateFeesFor(ctx, group.id)) : null;
@@ -581,6 +598,8 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     ...((await gameDayTextForAll(ctx.db, group.id)) ? { gameDayTextForAll: true as const } : {}),
     ...(secondChance.on ? { secondChance: await secondChanceView(ctx, group, sessions, rosters, organizerId, sessionViews, playerLinkFor(ctx, group)) } : {}),
     ...(secondChance.forAll ? { secondChanceForAll: true as const } : {}),
+    ...(crView ? { courtReserve: crView } : {}),
+    ...(cr.forAll ? { courtReserveForAll: true as const } : {}),
     // Zip 21 (server/errorAlerts.ts): the Settings row only (no screen changes; the alerts go to Telegram).
     ...((await errorAlertsForAll(ctx.db, group.id)) ? { errorAlertsForAll: true as const } : {}),
     // Zip 17 (server/unpaidNudge.ts): the Settings row only (admin screens do not change).
@@ -1200,6 +1219,8 @@ export async function setCourtStatus(ctx: Ctx, body: Record<string, unknown>) {
       return { ok: true, changed: false, status: to };
     }
     await markBooked(ctx, {});
+    // Zip 121: Booked by hand drops a "Not booked" hold (only while the sync is on; never fails the tap).
+    await courtReserveManual(ctx, group.id, session.id, 'booked');
     return { ok: true, changed: true, status: to };
   }
   // A cancel that lands between the read and the write leaves the game alone: say so instead of "changed".
@@ -1217,6 +1238,8 @@ export async function setCourtStatus(ctx: Ctx, body: Record<string, unknown>) {
     await audit(ctx.db, group.id, session.id, 'court_not_booked', {}, ctx.nowIso);
   }
   await recordCourtBooked(ctx.db, group.id, session.id, false, ctx.nowIso);
+  // Zip 121: Not booked by hand while the calendar shows this game's booking holds until that booking changes (only while the sync is on).
+  await courtReserveManual(ctx, group.id, session.id, 'not_booked');
   return { ok: true, changed: true, status: to };
 }
 
@@ -2805,6 +2828,20 @@ function courtBody(value: unknown): number | null {
   const court = courtOrNull(value);
   if (court === null) throw new HttpError(400, 'invalid_court', 'Pick a court from 1 to 16.');
   return court;
+}
+
+/** PUT /api/admin/courtreserve-switch { on }: Settings > Feature switches > "CourtReserve sync" (Zip 121). */
+export async function setCourtReserveSwitch(ctx: Ctx, body: Record<string, unknown>) {
+  const group = await requireAdmin(ctx);
+  const on = v.bool(body.on, 'on');
+  await setCourtReserveForAll(ctx.db, group.id, on, ctx.nowIso);
+  await audit(ctx.db, group.id, null, on ? 'courtreserve_sync_on' : 'courtreserve_sync_off', {}, ctx.nowIso);
+  return { ok: true, on };
+}
+
+/** POST /api/admin/courtreserve/card { action, ... } (server/courtReserve.ts): Keep, Remind me and Got it on the court cards. */
+export function courtReserveCardTap(ctx: Ctx, body: Record<string, unknown>) {
+  return courtReserveCard(ctx, body, requireAdmin);
 }
 
 /** PUT /api/admin/second-chance-switch { on }: Settings > Feature switches > "Second Chance" (Zip 15). */

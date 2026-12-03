@@ -491,7 +491,8 @@ export function crAlerts(i: CrInput, plan: SyncPlan, issues: readonly CrIssue[],
       out.push({ sessionId: null, task: `cr_two:${x.date}`, text: `Two bookings ${crDay(x.starts[0], tz)}: ${andList(x.starts.map((s) => crTime(s, tz)))}. Cancel one: ${links.bookings}` });
     } else if (x.kind === 'two_courts') {
       const text = `${x.courts.length} courts booked for ${crDay(x.start, tz)}. Cancel one: ${links.bookings}`;
-      out.push(x.id ? { sessionId: x.id, task: 'cr_2c', text } : { sessionId: null, task: `cr_2c:${x.date}`, text });
+      // Keyed by the day, never by the game: the read that creates the game sends it before the game exists, and must not send it again after.
+      out.push({ sessionId: null, task: `cr_2c:${x.date}`, text });
     } else if (x.kind === 'gone') {
       out.push({ sessionId: x.id, task: CR_GONE, text: `Court is gone for ${crDay(x.start, tz)}, ${x.inCount} in. CourtReserve no longer shows the booking. Keep the game or cancel it on Home.` });
     } else if (x.kind === 'still_booked') {

@@ -25,6 +25,8 @@ import { HIDDEN_GAME_TASK, MONEY_REWORK_TASK, sessionHasMoney } from './moneyRew
 import { moneyReworkAllowed } from '../shared/moneyRework';
 import * as v from './validate';
 import { tickPings } from './secondChance';
+import { pollCourtReserve } from './courtReserve';
+import { COURTRESERVE_SYNC, courtReserveSyncAllowed } from '../shared/courtReserve';
 import { tickGameText } from './gameDayText';
 import { afterTick, tickFailed, tickSwitchSql, tickWatch, type TickWatch } from './errorAlerts';
 
@@ -251,7 +253,8 @@ async function tickJobs(ctx: Ctx, watch: TickWatch): Promise<TickResult> {
   // One trip to the database for the group, both switches and the games: each separate call costs CPU on Cloudflare.
   // Each query finds the group the way getGroup does; the checks run in the same order as before.
   const theGroup = '(SELECT id FROM groups ORDER BY created_at LIMIT 1)';
-  const [groupRows, alertRows, offRows, sessionRows, textsR2Rows, reworkRows, errorAlertRows] = await ctx.db.batch([
+  const crAllowed = courtReserveSyncAllowed(ctx.env.COURTRESERVE_SYNC);
+  const [groupRows, alertRows, offRows, sessionRows, textsR2Rows, reworkRows, errorAlertRows, crRows] = await ctx.db.batch([
     ctx.db.prepare('SELECT * FROM groups ORDER BY created_at LIMIT 1'),
     ctx.db.prepare(`SELECT * FROM organizer_alerts WHERE group_id = ${theGroup}`),
     ctx.db.prepare(`SELECT 1 AS x FROM task_log WHERE group_id = ${theGroup} AND kind = 'off' LIMIT 1`),
@@ -263,11 +266,25 @@ async function tickJobs(ctx: Ctx, watch: TickWatch): Promise<TickResult> {
     ctx.db.prepare(`SELECT 1 AS x FROM task_log WHERE group_id = ${theGroup} AND session_id IS NULL AND task = '${MONEY_REWORK_TASK}' AND kind = 'mark' LIMIT 1`),
     // Zip 21 "Error alerts", same trip, only while set up (not set up: the trip is exactly as before).
     ...(watch.ready ? [ctx.db.prepare(tickSwitchSql(theGroup))] : []),
+    // Zip 121 "CourtReserve sync" "on for everyone", same trip (its kill switch off: the trip is exactly as before). Last, so the slots above
+    // keep their places; with Error alerts not set up its answer sits one slot earlier.
+    ...(crAllowed ? [ctx.db.prepare(`SELECT 1 AS x FROM task_log WHERE group_id = ${theGroup} AND session_id IS NULL AND task = '${COURTRESERVE_SYNC.task}' AND kind = 'mark' LIMIT 1`)] : []),
   ]);
   if (watch.ready) watch.on = (errorAlertRows?.results.length ?? 0) > 0;
   watch.job = 'smart alerts';
   const group = (groupRows.results[0] as unknown as GroupRow | undefined) ?? null;
   if (!group) return { ok: true, sent: 0, failed: 0, skipped: 'no_group' };
+  // Zip 121 (server/courtReserve.ts): read the calendar first (statuses and missing games stay right even with Telegram off or not set up),
+  // then the old booking alerts below read the Booked it just set, so a booked game stays quiet. Never throws.
+  const crSwitch = crAllowed ? (watch.ready ? crRows : errorAlertRows) : undefined;
+  if (crSwitch && crSwitch.results.length > 0) {
+    const may = connected(ctx.env) && prefsOf((alertRows.results[0] as unknown as AlertRow | undefined) ?? null).enabled && offRows.results.length === 0;
+    const cr = await pollCourtReserve(ctx, group, may);
+    for (const s of sessionRows.results as unknown as SessionRow[]) {
+      const st = cr.status.get(s.id);
+      if (st) Object.assign(s, { booking_status: st, status: st === 'booked' ? 'booked' : 'planned' });
+    }
+  }
   if (!connected(ctx.env)) return { ok: true, sent: 0, failed: 0, skipped: 'not_connected' };
   if (!prefsOf((alertRows.results[0] as unknown as AlertRow | undefined) ?? null).enabled) return { ok: true, sent: 0, failed: 0, skipped: 'alerts_off' };
   // Zip 76 (the 🎾75 audit): Smart alerts OFF pauses the Second Chance Telegrams too, so the check comes first.

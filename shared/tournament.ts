@@ -1034,6 +1034,8 @@ export interface AdminDayView {
   paused: boolean;
   /** Time check: the words and what Apply does. */
   timeCheck?: { text: string; fromRound: number; to: number; key: string } | null;
+  /** Zip 121: when the night ends as it is going now (minutes after midnight), once it is known (the CourtReserve "may run long" card). */
+  finishMin?: number;
   /** Shorter games already in force (the players' banner). */
   timeNote?: string;
   /** After publishing: the teams no longer match the players locked in (a back out, a late join). */
@@ -1167,6 +1169,8 @@ export interface AdminRoundsView {
   paused: boolean;
   anyResult: boolean;
   timeCheck?: { text: string; fromRound: number; to: number; key: string } | null;
+  /** Zip 121: when the night ends as it is going now (minutes after midnight), once it is known (the CourtReserve "may run long" card). */
+  finishMin?: number;
   timeNote?: string;
   /** Every game is in and players are still level on every rule: "Tied" (the names). */
   tied?: string[];

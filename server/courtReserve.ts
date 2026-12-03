@@ -1,0 +1,566 @@
+// Zip 121 (🎾121.courtreserve): COURTRESERVE_SYNC, the server side of shared/courtReserve.ts. Ships OFF (Settings > Feature switches).
+//  - The 5 minute clock (server/tasks.ts cronTick) reads Alex's CourtReserve calendar on every tick while the switch is on, BEFORE the old
+//    booking alerts, so they read Booked from the calendar. Opening admin Home reads it too when the last read is older than 10 minutes (after
+//    the answer is sent, so Home is never slower).
+//  - The calendar link is the Cloudflare secret COURTRESERVE_FEED_URL. It is read here only, never logged, stored, sent or shown. A preview
+//    (PREVIEW_CALM = "on", which only [env.preview.vars] has; no new Cloudflare variable, Zip 45's rule) never reads it: it reads the fake feed the test stages saved, and each Telegram is
+//    a visible "would send" on Home instead of a message.
+//  - Everything kept lives in task_log (no new table): the last good copy, the per-game marks, the Telegram claims (shared/courtReserve.ts).
+//  - A broken or empty read keeps the last good copy and every status as it was, and sends ONE Telegram until a read works again.
+//  - Never cancels, deletes or moves a game; never changes money, seats, tickets, scores or tournament data. It sets a game's court status
+//    and court (as Edit game does), and creates a missing game (as Add game does) with Alex in (as his own In does).
+import {
+  BROKEN_TASK,
+  BROKEN_TEXT,
+  COURTRESERVE_SYNC,
+  CR_FAKE_TASK,
+  CR_FEED_TASK,
+  CR_GONE,
+  CR_HOLD,
+  CR_KEEP,
+  CR_LONG_PREFIX,
+  CR_REMIND,
+  CR_SEEN,
+  CR_VERSION_PREFIX,
+  courtIssues,
+  courtReserveSyncAllowed,
+  crAlerts,
+  type CrAlert,
+  type CrGame,
+  type CrInput,
+  type CrIssue,
+  type CrTour,
+  dayKey,
+  type FeedCopy,
+  feedVersion,
+  issueWords,
+  marksFrom,
+  MAX_ALERTS_PER_POLL,
+  parseFeed,
+  readCopy,
+  STALE_AFTER_MS,
+  syncPlan,
+} from '../shared/courtReserve';
+import { COURTRESERVE_CANCEL_URL, DEFAULT_VENUE_NAME } from '../shared/settings';
+import type { CourtReserveView } from '../shared/api';
+import { type AlertRow, connected, deliver, PAUSED_PREFIX, prefsOf, TIMEOUT_ERROR } from './alerts';
+import type { Ctx } from './context';
+import { newId } from './crypto';
+import type { D1Database } from './db';
+import { HttpError } from './http';
+import { isPretend } from './pretend';
+import { audit, defaultDeadline, getSession, type GroupRow, organizerIdOf, type SessionRow, settingsOf, visibleFrom } from './repo';
+import { joinSession } from './roster';
+import { hasGuestColumns, SEAT_HEADS } from './guestSpot';
+import { viewOnlyCookie } from './viewOnly';
+import * as v from './validate';
+
+/** The one switch question every feature switch asks, word for word (server/speed.ts answers it from one read when it can). */
+const SWITCH_READ = "SELECT 1 AS x FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark' LIMIT 1";
+
+async function forAll(db: D1Database, groupId: string): Promise<boolean> {
+  const row = await db.prepare(SWITCH_READ).bind(groupId, COURTRESERVE_SYNC.task).first().catch(() => null);
+  return !!row;
+}
+
+/** The Settings row alone. */
+export const courtReserveForAll = (db: D1Database, groupId: string) => forAll(db, groupId);
+
+export async function setCourtReserveForAll(db: D1Database, groupId: string, on: boolean, nowIso: string): Promise<void> {
+  await db.prepare("DELETE FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark'").bind(groupId, COURTRESERVE_SYNC.task).run();
+  if (on) {
+    await db.prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, at) VALUES (?, ?, NULL, ?, 'mark', ?)").bind(newId(), groupId, COURTRESERVE_SYNC.task, nowIso).run();
+  }
+}
+
+/**
+ * Preview only: PREVIEW_CALM is "on" (only [env.preview.vars] has it; the live site never does). Then the sync is on whatever the shared
+ * preview database says, it reads ONLY the fake calendar the 121 test stages saved (none saved: it reads nothing), and every Telegram is a
+ * visible "would send" on Home, never sent. No new Cloudflare variable (Zip 45's rule).
+ */
+export function courtReservePreview(ctx: Pick<Ctx, 'env'>): boolean {
+  return (ctx.env.PREVIEW_CALM ?? '').trim().toLowerCase() === 'on';
+}
+
+/** On: the kill switch allows it and the Settings row is on (or this is a preview with its own switch on). */
+export async function courtReserveOn(ctx: Ctx, groupId: string): Promise<boolean> {
+  if (!courtReserveSyncAllowed(ctx.env.COURTRESERVE_SYNC)) return false;
+  if (courtReservePreview(ctx)) return true;
+  return forAll(ctx.db, groupId);
+}
+
+/** Settings: the row and whether it can be switched (the kill switch). */
+export async function courtReserveFlags(ctx: Ctx, groupId: string): Promise<{ on: boolean; forAll: boolean; allowed: boolean }> {
+  const allowed = courtReserveSyncAllowed(ctx.env.COURTRESERVE_SYNC);
+  const all = await forAll(ctx.db, groupId);
+  return { on: allowed && (courtReservePreview(ctx) || all), forAll: all, allowed };
+}
+
+// ---------- What the calendar rules read from the database: ONE trip ----------
+
+/** The look-back for games: an hour before now (a game that just started still counts for the day). */
+const fromIso = (nowMs: number) => new Date(nowMs - 3600_000).toISOString();
+
+/**
+ * Every CourtReserve row the rules need, word for word (the dashboard sends it in its shared trip): the group's own rows (the copy, the
+ * version, the switch-like marks and claims), the marks and claims of games still ahead, and any failed tries. Three parts, each on an
+ * index that already exists (idx_task_log_switch_rows, task_log_once, task_log_group), so the rows read stay small however long the log grows.
+ */
+export const crRowsRead = (groupId: string, nowMs: number) => ({
+  sql: `SELECT session_id, task, kind, detail, at FROM task_log WHERE group_id = ?1 AND session_id IS NULL AND task LIKE 'cr\\_%' ESCAPE '\\'
+    UNION ALL SELECT session_id, task, kind, detail, at FROM task_log WHERE session_id IN (SELECT id FROM sessions WHERE group_id = ?1 AND starts_at > ?2)
+      AND task >= 'cr_' AND task < 'cr\`' AND kind IN ('mark', 'sent')
+    UNION ALL SELECT session_id, task, kind, detail, at FROM task_log WHERE group_id = ?1 AND kind = 'failed' AND session_id IS NOT NULL AND task >= 'cr_' AND task < 'cr\`'`,
+  values: [groupId, fromIso(nowMs)] as unknown[],
+});
+
+type CrRow = { session_id: string | null; task: string; kind: string; detail: string | null; at: string };
+
+/** The rows above, for Home (answered from the dashboard's shared trip when "Fewer database trips" is on). */
+export async function crRowsFor(db: D1Database, groupId: string, nowMs: number): Promise<CrRow[]> {
+  const q = crRowsRead(groupId, nowMs);
+  const { results } = await db.prepare(q.sql).bind(...q.values).all<CrRow>();
+  return results;
+}
+
+interface Loaded {
+  rows: CrRow[];
+  sessions: SessionRow[];
+  counts: Map<string, number>;
+  tours: CrTour[];
+}
+
+/** Games still ahead (and canceled ones: rule 9), their people in, the tournament nights with a date, and every CourtReserve row. */
+async function load(ctx: Ctx, group: GroupRow): Promise<Loaded> {
+  const from = fromIso(ctx.nowMs);
+  const heads = (await hasGuestColumns(ctx.db)) ? `SUM(${SEAT_HEADS('sp')})` : 'COUNT(*)';
+  const q = crRowsRead(group.id, ctx.nowMs);
+  const [rows, sessions, counts, tours] = await ctx.db.batch([
+    ctx.db.prepare(q.sql).bind(...q.values),
+    ctx.db.prepare('SELECT * FROM sessions WHERE group_id = ? AND starts_at > ? ORDER BY starts_at').bind(group.id, from),
+    ctx.db
+      .prepare(
+        `SELECT sp.session_id, ${heads} AS n FROM session_players sp JOIN sessions s ON s.id = sp.session_id
+         WHERE s.group_id = ? AND s.starts_at > ? AND sp.status = 'confirmed' GROUP BY sp.session_id`,
+      )
+      .bind(group.id, from),
+    ctx.db
+      .prepare("SELECT id, name, final_date, start_minutes, minutes FROM tournaments WHERE group_id = ? AND final_date IS NOT NULL AND status NOT IN ('canceled', 'ended', 'signup')")
+      .bind(group.id),
+  ]);
+  return {
+    rows: rows.results as unknown as CrRow[],
+    sessions: sessions.results as unknown as SessionRow[],
+    counts: new Map((counts.results as { session_id: string; n: number }[]).map((r) => [r.session_id, Number(r.n)])),
+    tours: (tours.results as { id: string; name: string; final_date: string; start_minutes: number; minutes: number }[]).map((t) => ({
+      id: t.id,
+      name: t.name,
+      date: t.final_date,
+      planEndMin: Number(t.start_minutes) + Number(t.minutes),
+    })),
+  };
+}
+
+const gameOf = (s: SessionRow, counts: ReadonlyMap<string, number>): CrGame => ({
+  id: s.id,
+  startsAt: s.starts_at,
+  endsAt: s.ends_at,
+  canceled: s.status === 'canceled',
+  canceledAt: s.canceled_at,
+  booked: s.booking_status === 'booked',
+  court: typeof s.court === 'number' ? s.court : null,
+  inCount: counts.get(s.id) ?? 0,
+  finalized: !!s.finalized_at,
+});
+
+const copyOf = (rows: readonly CrRow[]): { copy: FeedCopy | null; at: string | null } => {
+  const r = rows.find((x) => x.session_id === null && x.task === CR_FEED_TASK && x.kind === 'mark');
+  return { copy: readCopy(r?.detail), at: r?.at ?? null };
+};
+
+// ---------- Reading the feed ----------
+
+const FEED_TIMEOUT_MS = 8000;
+
+/** The feed's text, or null when it could not be read. A preview reads only the fake feed the test stages saved (null: none saved). */
+async function feedText(ctx: Ctx, rows: readonly CrRow[]): Promise<{ text: string } | { error: true } | { none: true }> {
+  if (courtReservePreview(ctx)) {
+    const fake = rows.find((r) => r.session_id === null && r.task === CR_FAKE_TASK && r.kind === 'mark');
+    return fake ? { text: fake.detail ?? '' } : { none: true };
+  }
+  const url = (ctx.env.COURTRESERVE_FEED_URL ?? '').trim();
+  if (!url) return { none: true };
+  try {
+    const doFetch = ctx.env.COURTRESERVE_FETCH ?? fetch;
+    const res = await doFetch(url, { headers: { Accept: 'text/calendar' }, signal: AbortSignal.timeout(FEED_TIMEOUT_MS) });
+    if (!res.ok) return { error: true };
+    return { text: await res.text() };
+  } catch {
+    // Never the error's words: they could hold the address.
+    return { error: true };
+  }
+}
+
+// ---------- The poll ----------
+
+export interface PollResult {
+  read: 'ok' | 'broken' | 'none' | 'off';
+  created: number;
+  booked: number;
+  unbooked: number;
+  sent: number;
+  /** Games whose court status this read changed, and to what (the clock's old alerts then read the new status). */
+  status: Map<string, 'booked' | 'needs_booking'>;
+}
+
+const EMPTY = (read: PollResult['read']): PollResult => ({ read, created: 0, booked: 0, unbooked: 0, sent: 0, status: new Map() });
+
+/** Who may get the Telegrams now: the clock passes its own answer; a Home read works it out (never from the demo, Pretend or view only). */
+export type AlertGate = boolean | 'check';
+
+/**
+ * Read the calendar and apply it. Never throws (a failure is a quiet "broken" for this read only). `alerts`: may this read send Telegrams.
+ */
+export async function pollCourtReserve(ctx: Ctx, group: GroupRow, alerts: AlertGate): Promise<PollResult> {
+  try {
+    return await pollInner(ctx, group, alerts);
+  } catch {
+    return EMPTY('broken');
+  }
+}
+
+async function pollInner(ctx: Ctx, group: GroupRow, alerts: AlertGate): Promise<PollResult> {
+  if (ctx.env.SANDBOX || isPretend(ctx.db) || viewOnlyCookie(ctx)) return EMPTY('off');
+  const loaded = await load(ctx, group);
+  const got = await feedText(ctx, loaded.rows);
+  if ('none' in got) return EMPTY('none');
+  const { copy } = copyOf(loaded.rows);
+  const read = 'text' in got ? parseFeed(got.text, group.timezone) : null;
+  const sendOk = await gate(ctx, group, alerts);
+  if (!read || !read.ok) {
+    // Broken, empty or not a calendar: keep the last good copy and every status; one Telegram until it reads again.
+    await writeCopy(ctx, group, copy ?? { v: 1, events: [], goodAt: null }, false);
+    const sent = sendOk ? await send(ctx, group, [{ sessionId: null, task: BROKEN_TASK, text: BROKEN_TEXT }], loaded.rows) : 0;
+    return { ...EMPTY('broken'), sent };
+  }
+  // It reads again: the broken Telegram may go again next time.
+  if (loaded.rows.some((r) => r.session_id === null && r.task === BROKEN_TASK && r.kind === 'sent')) {
+    await ctx.db.prepare("DELETE FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind IN ('sent', 'failed')").bind(group.id, BROKEN_TASK).run();
+  }
+  const changedCopy = !copy || feedVersion(copy.events) !== feedVersion(read.events);
+  await writeCopy(ctx, group, { v: 1, events: read.events, goodAt: ctx.nowIso }, changedCopy);
+
+  const marks = marksFrom(loaded.rows.filter((r) => r.kind === 'mark'));
+  const games = loaded.sessions.map((s) => gameOf(s, loaded.counts));
+  const input: CrInput = { nowMs: ctx.nowMs, tz: group.timezone, events: read.events, games, tours: loaded.tours, marks, bookingLeadDays: settingsOf(group).bookingLeadDays };
+  const plan = syncPlan(input);
+  const result: PollResult = { read: 'ok', created: 0, booked: 0, unbooked: 0, sent: 0, status: new Map() };
+  const byId = new Map(loaded.sessions.map((s) => [s.id, s]));
+  const markOps: ReturnType<D1Database['prepare']>[] = [];
+  const delMark = (id: string, task: string) => ctx.db.prepare("DELETE FROM task_log WHERE session_id = ? AND task = ? AND kind = 'mark'").bind(id, task);
+  const addMark = (id: string, task: string, detail: string | null) =>
+    ctx.db.prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) VALUES (?, ?, ?, ?, 'mark', ?, ?)").bind(newId(), group.id, id, task, detail, ctx.nowIso);
+
+  for (const b of plan.book) {
+    const s = byId.get(b.id);
+    if (!s) continue;
+    const r = await ctx.db
+      .prepare(
+        `UPDATE sessions SET booking_status = 'booked', status = 'booked', venue_name = COALESCE(venue_name, ?),
+           cancellation_deadline_at = COALESCE(cancellation_deadline_at, ?),
+           court_state = CASE WHEN court_state = 'waitlist' THEN NULL ELSE court_state END,
+           ${b.court !== null ? 'court = ?,' : ''} updated_at = ?
+         WHERE id = ? AND status <> 'canceled'`,
+      )
+      .bind(group.venue_name || DEFAULT_VENUE_NAME, defaultDeadline(s.starts_at, settingsOf(group)), ...(b.court !== null ? [b.court] : []), ctx.nowIso, s.id)
+      .run();
+    if (r.meta.changes !== 1) continue;
+    if (!b.wasBooked) {
+      result.booked++;
+      result.status.set(s.id, 'booked');
+      await audit(ctx.db, group.id, s.id, 'court_booked', { promoted: 0, source: 'courtreserve' }, ctx.nowIso);
+      // The same "booked at" the switch saves, so alerts whose time already passed stay quiet (shared/tasks.ts alertIf).
+      markOps.push(delMark(s.id, 'court_booked'), addMark(s.id, 'court_booked', null));
+    }
+    if (b.court !== null) await audit(ctx.db, group.id, s.id, 'session_court_changed', { from: b.courtFrom, to: b.court, source: 'courtreserve' }, ctx.nowIso);
+  }
+  for (const u of plan.unbook) {
+    const s = byId.get(u.id);
+    if (!s) continue;
+    if (s.booking_status === 'booked') {
+      const r = await ctx.db
+        .prepare(
+          `UPDATE sessions SET booking_status = 'needs_booking', status = 'planned',
+             court_state = CASE WHEN court_state IN ('waitlist', 'opened') THEN NULL ELSE court_state END, updated_at = ?
+           WHERE id = ? AND status <> 'canceled' AND booking_status = 'booked'`,
+        )
+        .bind(ctx.nowIso, s.id)
+        .run();
+      if (r.meta.changes === 1) {
+        result.unbooked++;
+        result.status.set(s.id, 'needs_booking');
+        await audit(ctx.db, group.id, s.id, 'court_not_booked', { source: 'courtreserve' }, ctx.nowIso);
+        markOps.push(delMark(s.id, 'court_booked'));
+      }
+    }
+    markOps.push(delMark(s.id, CR_SEEN));
+    if (u.gone) markOps.push(delMark(s.id, CR_GONE), delMark(s.id, CR_KEEP), addMark(s.id, CR_GONE, null));
+  }
+  for (const x of plan.seen) markOps.push(delMark(x.id, CR_SEEN), addMark(x.id, CR_SEEN, x.uid));
+  for (const id of plan.dropHold) markOps.push(delMark(id, CR_HOLD));
+  for (const id of plan.forget) markOps.push(delMark(id, CR_SEEN));
+  for (const id of plan.back) {
+    markOps.push(delMark(id, CR_GONE), ctx.db.prepare("DELETE FROM task_log WHERE session_id = ? AND task = ? AND kind IN ('sent', 'failed')").bind(id, CR_GONE));
+  }
+  if (markOps.length) await ctx.db.batch(markOps);
+  for (const c of plan.create) if (await createGame(ctx, group, c)) result.created++;
+
+  // The Telegrams, from the games as they are now (this read's changes applied).
+  if (sendOk) {
+    const nowGames = games.map((g) => {
+      const st = result.status.get(g.id);
+      return st ? { ...g, booked: st === 'booked' } : g;
+    });
+    const nowMarks = marksFrom(
+      loaded.rows
+        .filter((r) => r.kind === 'mark' && !(r.task === CR_GONE && plan.back.includes(r.session_id ?? '')))
+        .concat(plan.unbook.filter((u) => u.gone).map((u) => ({ session_id: u.id, task: CR_GONE, kind: 'mark', detail: null, at: ctx.nowIso }))),
+    );
+    const now: CrInput = { ...input, games: nowGames, marks: { ...nowMarks, keep: new Map([...nowMarks.keep].filter(([id]) => !plan.unbook.some((u) => u.gone && u.id === id))) } };
+    const list = crAlerts(now, plan, courtIssues(now), { bookings: COURTRESERVE_CANCEL_URL });
+    result.sent = await send(ctx, group, list, loaded.rows.filter((r) => !(r.task === CR_GONE && plan.back.includes(r.session_id ?? ''))));
+  }
+  return result;
+}
+
+/** The copy and the "last read" time. The version row (the screen's 5 second check sees its name) changes only with the bookings. */
+async function writeCopy(ctx: Ctx, group: GroupRow, copy: FeedCopy, changed: boolean): Promise<void> {
+  const stmts = [
+    ctx.db.prepare("DELETE FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark'").bind(group.id, CR_FEED_TASK),
+    ctx.db.prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) VALUES (?, ?, NULL, ?, 'mark', ?, ?)").bind(newId(), group.id, CR_FEED_TASK, JSON.stringify(copy), ctx.nowIso),
+  ];
+  if (changed) {
+    stmts.push(
+      ctx.db.prepare("DELETE FROM task_log WHERE group_id = ? AND session_id IS NULL AND task LIKE 'cr\\_v:%' ESCAPE '\\' AND kind = 'mark'").bind(group.id),
+      ctx.db.prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, at) VALUES (?, ?, NULL, ?, 'mark', ?)").bind(newId(), group.id, `${CR_VERSION_PREFIX}${feedVersion(copy.events)}`, ctx.nowIso),
+    );
+  }
+  await ctx.db.batch(stmts);
+}
+
+/** Rule 1: the missing game, as Add game makes it (the default cancel-by, shown early before the first date), Booked, its court, Alex in. */
+async function createGame(ctx: Ctx, group: GroupRow, c: { startsAt: string; endsAt: string; court: number | null; uid: string }): Promise<boolean> {
+  if (Date.parse(c.startsAt) <= ctx.nowMs) return false;
+  const id = newId();
+  const settings = settingsOf(group);
+  const early = c.startsAt < visibleFrom(group) ? 1 : 0;
+  const plannedTaken = await ctx.db.prepare('SELECT 1 AS x FROM sessions WHERE group_id = ? AND planned_starts_at = ?').bind(group.id, c.startsAt).first();
+  // Never a second game that day (checked again here, at the moment of writing), never at a time already taken (UNIQUE group + start).
+  const day = dayKey(Date.parse(c.startsAt), group.timezone);
+  const { results: near } = await ctx.db
+    .prepare('SELECT starts_at FROM sessions WHERE group_id = ? AND starts_at > ? AND starts_at < ?')
+    .bind(group.id, new Date(Date.parse(c.startsAt) - 86_400_000).toISOString(), new Date(Date.parse(c.startsAt) + 86_400_000).toISOString())
+    .all<{ starts_at: string }>();
+  if (near.some((r) => dayKey(Date.parse(r.starts_at), group.timezone) === day)) return false;
+  try {
+    await ctx.db
+      .prepare(
+        `INSERT INTO sessions (id, group_id, starts_at, ends_at, planned_starts_at, cancellation_deadline_at, is_extra, shown_early, status, booking_status, venue_name, created_at, updated_at${c.court !== null ? ', court' : ''})
+         VALUES (?, ?, ?, ?, ?, ?, 1, ?, 'booked', 'booked', ?, ?, ?${c.court !== null ? ', ?' : ''})`,
+      )
+      .bind(id, group.id, c.startsAt, c.endsAt, plannedTaken ? null : c.startsAt, defaultDeadline(c.startsAt, settings), early, group.venue_name || DEFAULT_VENUE_NAME, ctx.nowIso, ctx.nowIso, ...(c.court !== null ? [c.court] : []))
+      .run();
+  } catch {
+    return false; // the time is taken (UNIQUE): a game is already there
+  }
+  await audit(ctx.db, group.id, id, 'session_added', { startsAt: c.startsAt, ...(c.court !== null ? { court: c.court } : {}), source: 'courtreserve' }, ctx.nowIso);
+  await ctx.db
+    .batch([
+      ctx.db.prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, at) VALUES (?, ?, ?, 'court_booked', 'mark', ?)").bind(newId(), group.id, id, ctx.nowIso),
+      ctx.db.prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) VALUES (?, ?, ?, ?, 'mark', ?, ?)").bind(newId(), group.id, id, CR_SEEN, c.uid, ctx.nowIso),
+    ])
+    .catch(() => {});
+  // Alex is in, as his own In does (the organizer never pays the group).
+  const me = await organizerIdOf(ctx.db, group).catch(() => null);
+  const session = me ? await getSession(ctx.db, group.id, id) : null;
+  if (me && session) {
+    try {
+      const res = await joinSession(ctx.db, session, me, ctx.nowMs, 'auto', settings);
+      const name = await ctx.db.prepare('SELECT display_name FROM players WHERE id = ?').bind(me).first<{ display_name: string }>();
+      if (res.result !== 'already_confirmed') await audit(ctx.db, group.id, id, 'player_join', { player: name?.display_name ?? 'Organizer', result: res.result, organizer: true, source: 'courtreserve' }, ctx.nowIso, name?.display_name ?? 'organizer');
+    } catch {
+      // The game stands without the seat; Alex can tap In.
+    }
+  }
+  return true;
+}
+
+/** May this read send: the clock says so itself; a Home read checks Telegram is set up and the alert switches are on. */
+async function gate(ctx: Ctx, group: GroupRow, alerts: AlertGate): Promise<boolean> {
+  if (courtReservePreview(ctx)) return alerts !== false;
+  if (alerts !== 'check') return alerts;
+  if (!connected(ctx.env)) return false;
+  const [row, off] = await ctx.db.batch([
+    ctx.db.prepare('SELECT * FROM organizer_alerts WHERE group_id = ?').bind(group.id),
+    ctx.db.prepare("SELECT 1 AS x FROM task_log WHERE group_id = ? AND kind = 'off' LIMIT 1").bind(group.id),
+  ]);
+  return prefsOf((row.results[0] as unknown as AlertRow | undefined) ?? null).enabled && off.results.length === 0;
+}
+
+const RETRY_AFTER_MS = 15 * 60_000;
+const MAX_TRIES = 3;
+
+/**
+ * Claim, then send, each alert at most once (the same rule as the clock's alerts: the claim row is written first; a game's claim is unique
+ * in task_log, a group one is written only while none exists). A preview writes the claim with the words and sends nothing (Home shows it).
+ */
+async function send(ctx: Ctx, group: GroupRow, list: readonly CrAlert[], rows: readonly CrRow[]): Promise<number> {
+  const sentKeys = new Set(rows.filter((r) => r.kind === 'sent').map((r) => `${r.session_id ?? ''}|${r.task}`));
+  const tries = new Map<string, { n: number; last: number }>();
+  for (const r of rows.filter((x) => x.kind === 'failed')) {
+    const k = `${r.session_id ?? ''}|${r.task}`;
+    const t = tries.get(k) ?? { n: 0, last: 0 };
+    tries.set(k, { n: t.n + 1, last: Math.max(t.last, Date.parse(r.at)) });
+  }
+  const preview = courtReservePreview(ctx);
+  let sent = 0;
+  for (const a of list.filter((x) => !sentKeys.has(`${x.sessionId ?? ''}|${x.task}`)).slice(0, MAX_ALERTS_PER_POLL)) {
+    const t = tries.get(`${a.sessionId ?? ''}|${a.task}`);
+    if (t && (t.n >= MAX_TRIES || ctx.nowMs - t.last < RETRY_AFTER_MS)) continue;
+    const claimId = newId();
+    const claim = a.sessionId
+      ? await ctx.db
+          .prepare(
+            // Only while the game exists (a canceled one is fine: rule 9 is about canceled games).
+            `INSERT OR IGNORE INTO task_log (id, group_id, session_id, task, kind, detail, at)
+             SELECT ?1, ?2, ?3, ?4, 'sent', ?5, ?6 WHERE EXISTS (SELECT 1 FROM sessions WHERE id = ?3 AND finalized_at IS NULL)`,
+          )
+          .bind(claimId, group.id, a.sessionId, a.task, preview ? a.text : null, ctx.nowIso)
+          .run()
+      : await ctx.db
+          .prepare(
+            `INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at)
+             SELECT ?1, ?2, NULL, ?3, 'sent', ?4, ?5 WHERE NOT EXISTS (SELECT 1 FROM task_log WHERE group_id = ?2 AND session_id IS NULL AND task = ?3 AND kind = 'sent')`,
+          )
+          .bind(claimId, group.id, a.task, preview ? a.text : null, ctx.nowIso)
+          .run();
+    if (!claim.meta.changes) continue;
+    if (preview) {
+      sent++;
+      continue;
+    }
+    const result = await deliver(ctx, group.id, a.text);
+    if (result.ok) {
+      sent++;
+      continue;
+    }
+    if (result.error.startsWith(PAUSED_PREFIX)) {
+      // The hour's 20 are used up: not Telegram's fault, not a try. The next read tries again.
+      await ctx.db.prepare('DELETE FROM task_log WHERE id = ?').bind(claimId).run();
+      break;
+    }
+    const logFailure = ctx.db
+      .prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) VALUES (?, ?, ?, ?, 'failed', ?, ?)")
+      .bind(newId(), group.id, a.sessionId, a.task, result.error.slice(0, 200), ctx.nowIso);
+    // Too slow to answer: it may have arrived, so the claim stays (a missed alert beats a double one).
+    if (result.error === TIMEOUT_ERROR) await logFailure.run();
+    else await ctx.db.batch([ctx.db.prepare('DELETE FROM task_log WHERE id = ?').bind(claimId), logFailure]);
+    break;
+  }
+  return sent;
+}
+
+// ---------- Home ----------
+
+/**
+ * Home's part, from rows already read in the dashboard's shared trip (no trip of its own). When the last read is older than 10 minutes (or
+ * there is none), a fresh read starts AFTER the answer is sent: its changes reach the open screen with the next 5 second check.
+ */
+export function courtReserveHome(
+  ctx: Ctx,
+  group: GroupRow,
+  rows: readonly CrRow[],
+  sessions: readonly SessionRow[],
+  counts: ReadonlyMap<string, number>,
+  tourEnd: CrTour | null,
+): CourtReserveView {
+  const { copy, at } = copyOf(rows);
+  const stale = !at || ctx.nowMs - Date.parse(at) > STALE_AFTER_MS;
+  if (stale && !ctx.env.SANDBOX && !isPretend(ctx.db) && !viewOnlyCookie(ctx)) {
+    ctx.waitUntil(pollCourtReserve(ctx, group, 'check'));
+  }
+  const marks = marksFrom(rows.filter((r) => r.kind === 'mark'));
+  const games = sessions.filter((s) => Date.parse(s.starts_at) > ctx.nowMs).map((s) => gameOf(s, counts));
+  const issues = courtIssues({ nowMs: ctx.nowMs, tz: group.timezone, events: copy?.events ?? [], games, tours: tourEnd ? [tourEnd] : [], marks, bookingLeadDays: settingsOf(group).bookingLeadDays });
+  const view: CourtReserveView = { cards: issues.map((x) => ({ ...x, ...issueWords(x, group.timezone), key: issueKey(x) })) };
+  if (courtReservePreview(ctx)) {
+    // The visible fake: what the last reads would have sent on Telegram (newest first), never sent.
+    view.wouldSend = rows
+      .filter((r) => r.kind === 'sent' && !!r.detail)
+      .sort((a, b) => b.at.localeCompare(a.at))
+      .slice(0, 6)
+      .map((r) => ({ text: r.detail!, at: r.at }));
+  }
+  return view;
+}
+
+export function issueKey(x: CrIssue): string {
+  switch (x.kind) {
+    case 'two':
+    case 'two_courts':
+      return `${x.kind}:${x.date}`;
+    case 'long':
+      return `long:${x.tourId}`;
+    default:
+      return `${x.kind}:${x.id}`;
+  }
+}
+
+// ---------- The card taps ----------
+
+/**
+ * POST /api/admin/courtreserve/card { action, sessionId?, tournamentId?, planEndMin? }: Keep or Remind me (No court), Keep (Court is gone),
+ * Got it (may run long). Each only hides a card; nothing else changes. Cancel and Fix time use the existing Cancel and Change time flows.
+ */
+export async function courtReserveCard(ctx: Ctx, body: Record<string, unknown>, requireAdmin: (ctx: Ctx) => Promise<GroupRow>) {
+  const group = await requireAdmin(ctx);
+  if (!(await courtReserveOn(ctx, group.id))) throw new HttpError(404, 'not_found', 'Not found.');
+  const action = v.oneOf(body.action, 'action', ['keep', 'remind', 'got_it'] as const);
+  if (action === 'got_it') {
+    const tid = v.id(body.tournamentId, 'tournament');
+    const end = Number(body.planEndMin);
+    if (!Number.isInteger(end) || end < 0 || end > 2880) throw new HttpError(400, 'invalid', 'Pick a card.');
+    const task = `${CR_LONG_PREFIX}${tid}`;
+    await ctx.db.batch([
+      ctx.db.prepare("DELETE FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark'").bind(group.id, task),
+      ctx.db.prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) VALUES (?, ?, NULL, ?, 'mark', ?, ?)").bind(newId(), group.id, task, String(end), ctx.nowIso),
+    ]);
+    return { ok: true };
+  }
+  const session = await getSession(ctx.db, group.id, v.id(body.sessionId, 'session'));
+  if (!session) throw new HttpError(404, 'session_not_found', 'Session not found.');
+  const task = action === 'keep' ? CR_KEEP : CR_REMIND;
+  await ctx.db.batch([
+    ctx.db.prepare("DELETE FROM task_log WHERE session_id = ? AND task = ? AND kind = 'mark'").bind(session.id, task),
+    ctx.db.prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, at) VALUES (?, ?, ?, ?, 'mark', ?)").bind(newId(), group.id, session.id, task, ctx.nowIso),
+  ]);
+  return { ok: true };
+}
+
+/**
+ * The override (server/admin.ts setCourtStatus, the switch in Edit game): Not booked by hand while the calendar shows this game's booking
+ * holds until that booking changes; Booked by hand drops any hold. Only while the sync is on. Never fails the tap.
+ */
+export async function courtReserveManual(ctx: Ctx, groupId: string, sessionId: string, to: 'booked' | 'not_booked'): Promise<void> {
+  try {
+    if (!(await courtReserveOn(ctx, groupId))) return;
+    await ctx.db.prepare("DELETE FROM task_log WHERE session_id = ? AND task = ? AND kind = 'mark'").bind(sessionId, CR_HOLD).run();
+    if (to === 'booked') return;
+    const seen = await ctx.db.prepare("SELECT detail FROM task_log WHERE session_id = ? AND task = ? AND kind = 'mark'").bind(sessionId, CR_SEEN).first<{ detail: string | null }>();
+    if (seen?.detail) {
+      await ctx.db.prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) VALUES (?, ?, ?, ?, 'mark', ?, ?)").bind(newId(), groupId, sessionId, CR_HOLD, seen.detail, ctx.nowIso).run();
+    }
+  } catch {
+    // Only fine-tunes the sync; never worth failing the tap over.
+  }
+}

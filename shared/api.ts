@@ -569,6 +569,13 @@ export interface RefundRequestView {
   venmo: string | null;
 }
 
+/** Zip 121: Home's CourtReserve part (server/courtReserve.ts courtReserveHome). */
+export interface CourtReserveView {
+  cards: (import('./courtReserve').CrIssue & { title: string; sub: string; key: string })[];
+  /** Preview only: what the reads would have sent on Telegram (never sent). */
+  wouldSend?: { text: string; at: string }[];
+}
+
 export interface AdminDashboard {
   /** Signed in with the read-only organizer PIN (server/viewOnly.ts): every save is refused. Missing for the real PIN. */
   viewOnly?: true;
@@ -754,6 +761,12 @@ export interface AdminDashboard {
     pretendNoon?: true;
   };
   secondChanceForAll?: true;
+  /**
+   * Zip 121 "CourtReserve sync" (shared/courtReserve.ts), only while on (off: the answer is exactly as before): the court alert cards due now,
+   * and on a preview the visible fake of the Telegrams it would have sent. And its Settings row's flag.
+   */
+  courtReserve?: CourtReserveView;
+  courtReserveForAll?: true;
   /** Zip 17: Settings > Feature switches > "Unpaid nudge" is on for everyone. */
   unpaidNudgeForAll?: true;
   /** Zip 31 "Extended time" (shared/extension.ts): the Settings row; the flag for this phone; and while on, every share still owed or waiting for a confirm. */

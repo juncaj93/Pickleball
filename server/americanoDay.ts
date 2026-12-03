@@ -639,6 +639,8 @@ export function adminRoundsView(t: TournamentRow, signups: readonly SignupRow[],
     anyResult: f.anyResult,
     timeCheck: sug ? { text: timeCheckWords(f.check!.behind, sug.fromRound, sug.to, clockLabel(f.end), sug.stillOver), fromRound: sug.fromRound, to: sug.to, key: `tc:${t.id}:r${f.check!.current ?? 0}` } : null,
     ...(note ? { timeNote: note } : {}),
+    // Zip 121: the night's own end estimate (the CourtReserve "may run long" card).
+    ...(f.check ? { finishMin: f.check.finish } : {}),
     ...(tied.length ? { tied } : {}),
     byPercent: gamesDiffer(table),
     // Zip 82 (picture 2): the organizer's Standings sheet during the night, the reveal board's rows as they stand (organizer only: a player's

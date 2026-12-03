@@ -1,0 +1,340 @@
+// Zip 121 (🎾121.courtreserve): the 5 minute clock reading the CourtReserve calendar, end to end through /api/cron/tick and Home, with a fake
+// calendar and a fake Telegram. Never the real link: COURTRESERVE_FEED_URL here is a made-up address the fake fetch answers.
+import { describe, expect, it } from 'vitest';
+import { DAY, HOUR, sentText, setupGroup, TestApp } from './harness';
+import { BROKEN_TEXT, COURTRESERVE_SYNC } from '../shared/courtReserve';
+
+const SECRET = 'zip121-cron-secret-0123456789abcdef0123456789';
+const FAKE_URL = 'https://calendar.example.test/fake.ics';
+const z = (iso: string) => iso.replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+let seq = 1;
+const ev = (start: string, end: string, court: string, uid = `CR_13765@${seq++}`) =>
+  ['BEGIN:VEVENT', `DTSTART:${z(start)}`, `DTEND:${z(end)}`, 'SUMMARY:Pickleball', 'LOCATION:Northville Pickleball Club', `DESCRIPTION:${court}`, `UID:${uid}`, 'END:VEVENT'].join('\r\n');
+const cal = (...events: string[]) => ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//ical.net//EN', ...events, 'END:VCALENDAR', ''].join('\r\n');
+
+// Tue Oct 27, 8:00 to 10:00 PM Eastern (the group's usual Tuesday game).
+const TUE = '2026-10-28T00:00:00.000Z';
+const TUE_END = '2026-10-28T02:00:00.000Z';
+// Wed Oct 28, 7:00 to 9:00 PM Eastern: no game that day.
+const WED = '2026-10-28T23:00:00.000Z';
+const WED_END = '2026-10-29T01:00:00.000Z';
+
+type Feed = { status: number; body: string } | 'throw';
+
+async function world(o: { telegram?: boolean; env?: Record<string, unknown>; switchOn?: boolean } = {}) {
+  const app = new TestApp();
+  const sent: string[] = [];
+  const feed: { now: Feed; reads: number; urls: string[] } = { now: { status: 200, body: cal() }, reads: 0, urls: [] };
+  Object.assign(app.env, {
+    CRON_SECRET: SECRET,
+    COURTRESERVE_FEED_URL: FAKE_URL,
+    COURTRESERVE_FETCH: (async (url: string) => {
+      feed.reads++;
+      feed.urls.push(url);
+      if (feed.now === 'throw') throw new Error(`fetch failed for ${url}`);
+      return new Response(feed.now.body, { status: feed.now.status });
+    }) as typeof fetch,
+    ...(o.telegram === false
+      ? {}
+      : {
+          TELEGRAM_BOT_TOKEN: 'bot-token',
+          TELEGRAM_CHAT_ID: '12345',
+          TELEGRAM_FETCH: (async (_url: string, init: RequestInit) => {
+            sent.push(sentText(JSON.parse(String(init.body))));
+            return new Response(JSON.stringify({ ok: true }), { status: 200 });
+          }) as typeof fetch,
+        }),
+    ...o.env,
+  });
+  const w = await setupGroup(app);
+  await w.organizer.call('PUT', '/api/admin/group', { organizerName: 'Alex' });
+  if (o.switchOn !== false) expect((await w.organizer.call('PUT', '/api/admin/courtreserve-switch', { on: true })).status).toBe(200);
+  const tick = async () => {
+    const r = await w.organizer.call('POST', '/api/cron/tick', {}, { 'X-Cron-Secret': SECRET });
+    await app.settle();
+    expect(r.status).toBe(200);
+    return r.data;
+  };
+  const game = (startsAt: string) => app.db.prepare('SELECT * FROM sessions WHERE starts_at = ?').bind(startsAt).first<any>();
+  const games = async () => (await app.db.prepare('SELECT starts_at, booking_status, court, status FROM sessions ORDER BY starts_at').all<any>()).results;
+  const crSent = () => sent.filter((t) => /CourtReserve|Court changed|Two bookings|courts booked|Court is gone|still booked/i.test(t));
+  return { ...w, sent, feed, tick, game, games, crSent };
+}
+
+describe('Zip 121: the clock reads the calendar', () => {
+  it('switch off: the clock never reads the calendar and Home has no CourtReserve part', async () => {
+    const w = await world({ switchOn: false });
+    w.feed.now = { status: 200, body: cal(ev(TUE, TUE_END, 'Court #4 - JPMorgan Chase')) };
+    await w.tick();
+    expect(w.feed.reads).toBe(0);
+    expect((await w.game(TUE)).booking_status).toBe('needs_booking');
+    const d = (await w.organizer.call('GET', '/api/admin/dashboard')).data;
+    expect(d.courtReserve).toBeUndefined();
+    expect(d.courtReserveForAll).toBeUndefined();
+  });
+
+  it('kill switch off (COURTRESERVE_SYNC=off): nothing reads even with the Settings row on', async () => {
+    const w = await world({ env: { COURTRESERVE_SYNC: 'off' } });
+    w.feed.now = { status: 200, body: cal(ev(TUE, TUE_END, 'Court #4 - JPMorgan Chase')) };
+    await w.tick();
+    expect(w.feed.reads).toBe(0);
+    expect((await w.organizer.call('GET', '/api/admin/dashboard')).data.courtReserve).toBeUndefined();
+  });
+
+  it('a booking marks the game Booked with its court, quietly (more than 24 hours away)', async () => {
+    const w = await world();
+    w.feed.now = { status: 200, body: cal(ev(TUE, TUE_END, 'Court #4 - JPMorgan Chase')) };
+    await w.tick();
+    const g = await w.game(TUE);
+    expect(g.booking_status).toBe('booked');
+    expect(g.court).toBe(4);
+    expect(w.sent).toEqual([]);
+    const d = (await w.organizer.call('GET', '/api/admin/dashboard')).data;
+    expect(d.courtReserve).toBeDefined();
+    expect(d.courtReserveForAll).toBe(true);
+  });
+
+  it('a missing game is created once: Booked, its court, Alex in, no Telegram; never a duplicate on the next reads', async () => {
+    const w = await world();
+    w.feed.now = { status: 200, body: cal(ev(WED, WED_END, 'Court #15 - JPMorgan Chase')) };
+    await w.tick();
+    await w.tick();
+    w.app.advance(10 * 60_000);
+    await w.tick();
+    const rows = (await w.app.db.prepare('SELECT * FROM sessions WHERE starts_at = ?').bind(WED).all<any>()).results;
+    expect(rows).toHaveLength(1);
+    expect(rows[0].booking_status).toBe('booked');
+    expect(rows[0].court).toBe(15);
+    expect(rows[0].ends_at).toBe(WED_END);
+    const alex = await w.app.db.prepare("SELECT status FROM session_players WHERE session_id = ? AND player_id = ?").bind(rows[0].id, w.byName.Alex).first<any>();
+    expect(alex?.status).toBe('confirmed');
+    expect(w.sent).toEqual([]);
+  });
+
+  it('two courts on a regular night: the game is made with the first court, ONE "2 courts" Telegram (not again once the game exists)', async () => {
+    const w = await world();
+    w.feed.now = { status: 200, body: cal(ev(WED, WED_END, 'Court #15, Court #16')) };
+    for (let i = 0; i < 3; i++) {
+      await w.tick();
+      w.app.advance(5 * 60_000);
+    }
+    expect((await w.game(WED)).court).toBe(15);
+    expect(w.crSent()).toEqual([expect.stringMatching(/^2 courts booked for Wed Oct 28\. Cancel one: https:/)]);
+    // Spots are never raised.
+    expect((await w.game(WED)).max_players).toBe((await w.game(TUE)).max_players);
+  });
+
+  it('never creates a game in the past', async () => {
+    const w = await world();
+    const past = new Date(w.app.now - 3 * HOUR).toISOString();
+    const pastEnd = new Date(w.app.now - HOUR).toISOString();
+    w.feed.now = { status: 200, body: cal(ev(past, pastEnd, 'Court #2')) };
+    await w.tick();
+    expect(await w.game(past)).toBeNull();
+  });
+
+  for (const [name, f] of [
+    ['an error answer', { status: 500, body: 'oops' }],
+    ['an empty answer', { status: 200, body: '' }],
+    ['not a calendar', { status: 200, body: '<html>Sign in</html>' }],
+    ['no connection', 'throw'],
+  ] as [string, Feed][]) {
+    it(`broken feed (${name}): no game changes, the last good copy stays, ONE Telegram until it reads again`, async () => {
+      const w = await world();
+      w.feed.now = { status: 200, body: cal(ev(TUE, TUE_END, 'Court #4 - JPMorgan Chase')) };
+      await w.tick();
+      const before = await w.games();
+      w.feed.now = f;
+      for (let i = 0; i < 4; i++) {
+        w.app.advance(5 * 60_000);
+        await w.tick();
+      }
+      expect(await w.games()).toEqual(before);
+      expect(w.crSent()).toEqual([BROKEN_TEXT]);
+      // Never the address, never the error's words.
+      expect(w.sent.join('\n')).not.toContain(FAKE_URL);
+      // Home still has its copy (the Tue game is still booked, no "gone" card).
+      const d = (await w.organizer.call('GET', '/api/admin/dashboard')).data;
+      expect(d.courtReserve.cards.filter((c: any) => c.kind === 'gone')).toEqual([]);
+      // It reads again: quiet. Broken again later: one more Telegram.
+      w.feed.now = { status: 200, body: cal(ev(TUE, TUE_END, 'Court #4 - JPMorgan Chase')) };
+      w.app.advance(5 * 60_000);
+      await w.tick();
+      w.feed.now = f;
+      w.app.advance(5 * 60_000);
+      await w.tick();
+      expect(w.crSent()).toEqual([BROKEN_TEXT, BROKEN_TEXT]);
+    });
+  }
+
+  it('a broken first read (never read before) changes nothing either', async () => {
+    const w = await world();
+    const before = await w.games();
+    w.feed.now = { status: 200, body: '' };
+    await w.tick();
+    expect(await w.games()).toEqual(before);
+    expect(w.crSent()).toEqual([BROKEN_TEXT]);
+  });
+
+  it('court changed within 24 hours: one Telegram, never twice', async () => {
+    const w = await world();
+    w.feed.now = { status: 200, body: cal(ev(TUE, TUE_END, 'Court #4 - JPMorgan Chase', 'CR_13765@900')) };
+    await w.tick();
+    w.app.now = Date.parse('2026-10-27T13:00:00Z'); // Tue 9:00 AM
+    w.feed.now = { status: 200, body: cal(ev(TUE, TUE_END, 'Court #6 - JPMorgan Chase', 'CR_13765@900')) };
+    await w.tick();
+    await w.tick();
+    expect((await w.game(TUE)).court).toBe(6);
+    expect(w.crSent()).toEqual([expect.stringMatching(/^Court changed: Court 4 to Court 6/)]);
+    expect(w.crSent()[0]).toContain('8:00 PM');
+  });
+
+  it('two bookings the same day: no second game, one Telegram with a Cancel link', async () => {
+    const w = await world();
+    const late = '2026-10-28T02:00:00.000Z'; // Tue 10:00 PM
+    const lateEnd = '2026-10-28T04:00:00.000Z';
+    w.feed.now = { status: 200, body: cal(ev(TUE, TUE_END, 'Court #4'), ev(late, lateEnd, 'Court #5')) };
+    await w.tick();
+    await w.tick();
+    expect(await w.game(late)).toBeNull();
+    expect(w.crSent()).toHaveLength(1);
+    expect(w.crSent()[0]).toMatch(/^Two bookings Tue Oct 27: 8:00 PM and 10:00 PM/);
+  });
+
+  it('Telegram not set up: the calendar is still applied, nothing is sent', async () => {
+    const w = await world({ telegram: false });
+    w.feed.now = { status: 200, body: cal(ev(TUE, TUE_END, 'Court #4')) };
+    await w.tick();
+    expect((await w.game(TUE)).booking_status).toBe('booked');
+    w.feed.now = { status: 500, body: '' };
+    await w.tick();
+    expect(w.sent).toEqual([]);
+  });
+
+  it('20 an hour: a full hour holds the Telegram back (not lost), it goes once the hour frees up', async () => {
+    const w = await world();
+    const at = new Date(w.app.now).toISOString();
+    for (let i = 0; i < 20; i++) await w.app.db.prepare("INSERT INTO rate_events (id, kind, client_key, created_at) VALUES (?, 'telegram', 'server', ?)").bind(`full-${i}`, at).run();
+    w.feed.now = { status: 500, body: '' };
+    await w.tick();
+    expect(w.crSent()).toEqual([]);
+    w.app.advance(HOUR + 60_000);
+    await w.tick();
+    expect(w.crSent()).toEqual([BROKEN_TEXT]);
+  });
+
+  it('the demo never reads or sends', async () => {
+    const w = await world({ env: { SANDBOX: 'on' } });
+    w.feed.now = { status: 200, body: cal(ev(TUE, TUE_END, 'Court #4')) };
+    const r = await w.organizer.call('POST', '/api/cron/tick', {}, { 'X-Cron-Secret': SECRET });
+    expect(r.data.skipped).toBe('demo');
+    expect(w.feed.reads).toBe(0);
+    expect(w.sent).toEqual([]);
+  });
+
+  it('Not booked by hand holds against the same booking; a changed booking books it again', async () => {
+    const w = await world();
+    w.feed.now = { status: 200, body: cal(ev(TUE, TUE_END, 'Court #4', 'CR_13765@700')) };
+    await w.tick();
+    const id = (await w.game(TUE)).id;
+    expect((await w.organizer.call('POST', `/api/admin/sessions/${id}/court-status`, { status: 'not_booked' })).status).toBe(200);
+    await w.tick();
+    expect((await w.game(TUE)).booking_status).toBe('needs_booking');
+    // No "gone" card for a hold.
+    const d = (await w.organizer.call('GET', '/api/admin/dashboard')).data;
+    expect(d.courtReserve.cards.filter((c: any) => c.kind === 'gone')).toEqual([]);
+    w.feed.now = { status: 200, body: cal(ev(TUE, TUE_END, 'Court #7', 'CR_13765@701')) };
+    await w.tick();
+    expect((await w.game(TUE)).booking_status).toBe('booked');
+    expect((await w.game(TUE)).court).toBe(7);
+  });
+
+  it('a booking that vanishes with players in: Not booked, one Telegram, a card; never canceled', async () => {
+    const w = await world();
+    w.feed.now = { status: 200, body: cal(ev(TUE, TUE_END, 'Court #4')) };
+    await w.tick();
+    const id = (await w.game(TUE)).id;
+    await w.organizer.call('POST', `/api/admin/sessions/${id}/me`, { in: true });
+    w.feed.now = { status: 200, body: cal(ev(WED, WED_END, 'Court #2')) };
+    await w.tick();
+    await w.tick();
+    const g = await w.game(TUE);
+    expect(g.status).not.toBe('canceled');
+    expect(g.booking_status).toBe('needs_booking');
+    expect(w.crSent().filter((t) => t.startsWith('Court is gone'))).toHaveLength(1);
+    const d = (await w.organizer.call('GET', '/api/admin/dashboard')).data;
+    expect(d.courtReserve.cards.map((c: any) => c.kind)).toContain('gone');
+  });
+
+  it('Home starts a fresh read only when the last one is over 10 minutes old', async () => {
+    const w = await world();
+    w.feed.now = { status: 200, body: cal(ev(TUE, TUE_END, 'Court #4')) };
+    await w.tick();
+    const n = w.feed.reads;
+    await w.organizer.call('GET', '/api/admin/dashboard');
+    await w.app.settle();
+    expect(w.feed.reads).toBe(n);
+    w.app.advance(11 * 60_000);
+    await w.organizer.call('GET', '/api/admin/dashboard');
+    await w.app.settle();
+    expect(w.feed.reads).toBe(n + 1);
+  });
+
+  it('the old booking Telegrams stay quiet for a game the calendar booked (and, as a control, fire without the sync)', async () => {
+    const walk = async (w: Awaited<ReturnType<typeof world>>) => {
+      // Thu Nov 12, 8:00 PM (EST): already on the calendar.
+      w.feed.now = { status: 200, body: cal(ev('2026-11-13T01:00:00.000Z', '2026-11-13T03:00:00.000Z', 'Court #4')) };
+      // Monday noon to Thursday Oct 29 noon: the old "Booking for Thu Nov 12 opens" and its reminder would go for an unbooked game.
+      for (let t = w.app.now; t < Date.parse('2026-10-29T16:00:00.000Z'); t += 30 * 60_000) {
+        w.app.now = t;
+        await w.tick();
+      }
+      return w.sent.filter((s) => /Thu Nov 12/.test(s));
+    };
+    expect(await walk(await world({ switchOn: false }))).not.toEqual([]);
+    expect(await walk(await world())).toEqual([]);
+  });
+
+  it('preview: reads only the fake calendar saved in the database (never the link), and sends nothing', async () => {
+    const w = await world({ env: { PREVIEW_CALM: 'on' }, switchOn: false });
+    const home = async () => {
+      const d = (await w.organizer.call('GET', '/api/admin/dashboard')).data;
+      await w.app.settle();
+      return d;
+    };
+    // No fake saved yet: nothing read at all.
+    await home();
+    expect(w.feed.reads).toBe(0);
+    await w.app.db
+      .prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) VALUES ('fake1', (SELECT id FROM groups), NULL, 'cr_fake_feed', 'mark', ?, ?)")
+      .bind(cal(ev(TUE, TUE_END, 'Court #3')), new Date(w.app.now).toISOString())
+      .run();
+    await home();
+    expect(w.feed.reads).toBe(0);
+    expect((await w.game(TUE)).booking_status).toBe('booked');
+    // Broken fake: the Telegram is a visible fake on Home, never sent.
+    await w.app.db.prepare("UPDATE task_log SET detail = '' WHERE id = 'fake1'").run();
+    w.app.advance(11 * 60_000);
+    await home();
+    expect(w.sent).toEqual([]);
+    expect(w.feed.reads).toBe(0);
+    const d = await home();
+    expect(d.courtReserve.wouldSend.map((x: any) => x.text)).toContain(BROKEN_TEXT);
+  });
+
+  it('the switch is a Settings row that ships off', () => {
+    expect(COURTRESERVE_SYNC.task).toBe('courtreserve_sync_on');
+  });
+
+  it('the feed is only read server side: no page or answer ever holds the address', async () => {
+    const w = await world();
+    w.feed.now = { status: 200, body: cal(ev(TUE, TUE_END, 'Court #4')) };
+    await w.tick();
+    const d = await w.organizer.call('GET', '/api/admin/dashboard');
+    expect(d.text).not.toContain(FAKE_URL);
+    const logs = (await w.app.db.prepare('SELECT detail FROM task_log WHERE detail IS NOT NULL').all<any>()).results;
+    expect(JSON.stringify(logs)).not.toContain(FAKE_URL);
+    expect(w.feed.urls.every((u) => u === FAKE_URL)).toBe(true);
+    void DAY;
+  });
+});
