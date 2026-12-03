@@ -160,7 +160,7 @@ describe('reading the waitlist email', () => {
   it('the court is only "Court #" and a number: a time range on the same line works, a footer "CourtReserve" line is never the court', () => {
     const range = HTML.replace('<u>7:30 PM</u><br>Court #8 - Pickleball', '<u>7:30 PM</u> - 9:30 PM Court #8 - Pickleball');
     expect(classifyMail(mail({ html: range, text: '' }))).toMatchObject({ kind: 'slot', slot: { hour: 19, minute: 30, court: 'Court #8' } });
-    const noCourt = HTML.replace('Court #8 - Pickleball', 'Pickleball<br>CourtReserve Pickleball Club');
+    const noCourt = HTML.replace('Court #8 - Pickleball', 'Pickleball<br>CourtReserve Northville Pickleball Club');
     expect(classifyMail(mail({ html: noCourt, text: '' }))).toEqual({ kind: 'unreadable' });
   });
   it("Google's confirmation needs his address as a whole word: ajuncaj93@gmail.com is another account", () => {
