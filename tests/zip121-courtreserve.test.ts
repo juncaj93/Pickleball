@@ -1,0 +1,302 @@
+// Zip 121 (🎾121.courtreserve): the feed reader and the matching rules (shared/courtReserve.ts), with a fake feed. Never the real link.
+import { describe, expect, it } from 'vitest';
+import {
+  courtIssues,
+  courtOpensMs,
+  courtsOf,
+  crAlerts,
+  type CrEvent,
+  type CrGame,
+  type CrInput,
+  type CrMarks,
+  dayKey,
+  feedVersion,
+  issueWords,
+  MAX_CREATES_PER_POLL,
+  NO_MARKS,
+  noCourtHidden,
+  parseFeed,
+  remindUntil,
+  syncPlan,
+} from '../shared/courtReserve';
+import { zonedTimeToUtc } from '../shared/time';
+
+const TZ = 'America/Detroit';
+const LINKS = { bookings: 'https://example.test/bookings' };
+const HOUR = 3600_000;
+const DAY = 24 * HOUR;
+
+/** Eastern wall time to ISO. */
+const et = (y: number, mo: number, d: number, h: number, mi = 0) => new Date(zonedTimeToUtc(y, mo, d, h, mi, TZ)).toISOString();
+/** The feed's own UTC stamp ("20261209T000000Z") for an ISO time. */
+const z = (iso: string) => iso.replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+
+let seq = 13765_000;
+/** One VEVENT the way ical.net writes it (CRLF, the court in DESCRIPTION, the venue in LOCATION). */
+function vevent(start: string, end: string, description: string, o: { uid?: string; summary?: string } = {}): string {
+  return [
+    'BEGIN:VEVENT',
+    `DTEND:${z(end)}`,
+    `DTSTAMP:20261203T120000Z`,
+    `DTSTART:${z(start)}`,
+    'LOCATION:Northville Pickleball Club',
+    'SEQUENCE:0',
+    `SUMMARY:${o.summary ?? 'Pickleball'}`,
+    `DESCRIPTION:${description}`,
+    `UID:${o.uid ?? `CR_13765@${seq++}`}`,
+    'END:VEVENT',
+  ].join('\r\n');
+}
+const feed = (...events: string[]) => ['BEGIN:VCALENDAR', 'PRODID:-//github.com/rianjs/ical.net//NONSGML ical.net 4.0//EN', 'VERSION:2.0', ...events, 'END:VCALENDAR', ''].join('\r\n');
+
+function events(text: string): CrEvent[] {
+  const r = parseFeed(text, TZ);
+  if (!r.ok) throw new Error(`not read: ${r.why}`);
+  return r.events;
+}
+
+const NOW = Date.parse(et(2026, 12, 3, 12)); // Thu Dec 3, noon Eastern
+
+function game(id: string, startsAt: string, o: Partial<CrGame> = {}): CrGame {
+  return { id, startsAt, endsAt: new Date(Date.parse(startsAt) + 2 * HOUR).toISOString(), canceled: false, booked: false, court: null, inCount: 3, ...o };
+}
+function input(evs: CrEvent[], games: CrGame[], o: Partial<CrInput> = {}): CrInput {
+  return { nowMs: NOW, tz: TZ, events: evs, games, tours: [], marks: NO_MARKS, ...o };
+}
+const marks = (m: Partial<CrMarks>): CrMarks => ({ ...NO_MARKS, ...m });
+
+describe('the feed reader', () => {
+  it('one court: "Court #1 - JPMorgan Chase" keeps the number only; UTC becomes the Eastern evening', () => {
+    const e = events(feed(vevent(et(2026, 12, 8, 19), et(2026, 12, 8, 21), 'Court #1 - JPMorgan Chase', { uid: 'CR_13765@900001' })));
+    expect(e).toHaveLength(1);
+    expect(e[0].courts).toEqual([1]);
+    expect(e[0].uid).toBe('CR_13765@900001');
+    expect(e[0].start).toBe('2026-12-09T00:00:00.000Z');
+    expect(dayKey(Date.parse(e[0].start), TZ)).toBe('2026-12-08'); // UTC says Dec 9; Eastern says Tue Dec 8
+  });
+
+  it('two courts are one event with a comma list: both courts, one booking', () => {
+    const e = events(feed(vevent(et(2026, 12, 10, 19), et(2026, 12, 10, 21), 'Court #15, Court #16')));
+    expect(e).toHaveLength(1);
+    expect(e[0].courts).toEqual([15, 16]);
+    expect(courtsOf('Court #3 - JPMorgan Chase, Court #4 - JPMorgan Chase')).toEqual([3, 4]);
+    expect(courtsOf('Court #12\\, Court #13')).toEqual([12, 13]);
+    expect(courtsOf('No court here')).toEqual([]);
+  });
+
+  it('folded lines, escaped commas and other titles: only "Pickleball" counts', () => {
+    const folded = vevent(et(2026, 12, 8, 19), et(2026, 12, 8, 21), 'Court #1\\, Court #2 - JPMorgan\r\n  Chase').replace('SUMMARY:Pickleball', 'SUMMARY:Pickle\r\n ball');
+    const other = vevent(et(2026, 12, 9, 19), et(2026, 12, 9, 21), 'Court #5', { summary: 'Tennis' });
+    const e = events(feed(folded, other));
+    expect(e).toHaveLength(1);
+    expect(e[0].courts).toEqual([1, 2]);
+  });
+
+  it('both clock changes: Sun Mar 8 and Sun Nov 1, 2026 (an evening game stays 7:00 PM Eastern either side)', () => {
+    const before = events(feed(vevent(et(2026, 3, 7, 19), et(2026, 3, 7, 21), 'Court #2')))[0];
+    const after = events(feed(vevent(et(2026, 3, 10, 19), et(2026, 3, 10, 21), 'Court #2')))[0];
+    expect(before.start).toBe('2026-03-08T00:00:00.000Z'); // EST: +5
+    expect(after.start).toBe('2026-03-10T23:00:00.000Z'); // EDT: +4
+    const fallBefore = events(feed(vevent(et(2026, 10, 31, 19), et(2026, 10, 31, 21), 'Court #2')))[0];
+    const fallAfter = events(feed(vevent(et(2026, 11, 3, 19), et(2026, 11, 3, 21), 'Court #2')))[0];
+    expect(fallBefore.start).toBe('2026-10-31T23:00:00.000Z');
+    expect(fallAfter.start).toBe('2026-11-04T00:00:00.000Z');
+    for (const e of [before, after, fallBefore, fallAfter]) expect(issueWords({ kind: 'nocourt', id: 'x', date: '', start: e.start }, TZ).title).toMatch(/^No court booked for /);
+    expect(new Date(fallAfter.start).toLocaleTimeString('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' })).toBe('7:00 PM');
+  });
+
+  it('empty, broken and not iCal', () => {
+    expect(parseFeed('', TZ)).toEqual({ ok: false, why: 'not_ical' });
+    expect(parseFeed('<html>Server error</html>', TZ)).toEqual({ ok: false, why: 'not_ical' });
+    expect(parseFeed(feed(), TZ)).toEqual({ ok: false, why: 'empty' });
+    // A booking with a broken time is skipped; the calendar itself still reads.
+    expect(parseFeed(feed(vevent(et(2026, 12, 8, 19), et(2026, 12, 8, 21), 'Court #1').replace(/DTSTART:\S+/, 'DTSTART:garbage')), TZ)).toEqual({ ok: true, events: [] });
+  });
+
+  it('the version moves only when the bookings move', () => {
+    const a = events(feed(vevent(et(2026, 12, 8, 19), et(2026, 12, 8, 21), 'Court #1', { uid: 'u1' })));
+    const b = events(feed(vevent(et(2026, 12, 8, 19), et(2026, 12, 8, 21), 'Court #1', { uid: 'u1' })));
+    const c = events(feed(vevent(et(2026, 12, 8, 19), et(2026, 12, 8, 21), 'Court #4', { uid: 'u1' })));
+    expect(feedVersion(a)).toBe(feedVersion(b));
+    expect(feedVersion(a)).not.toBe(feedVersion(c));
+  });
+});
+
+describe('the rules (syncPlan, courtIssues, crAlerts)', () => {
+  const tue = et(2026, 12, 8, 19);
+  const one = (start = tue, desc = 'Court #4 - JPMorgan Chase', uid = 'CR_13765@1') => events(feed(vevent(start, new Date(Date.parse(start) + 2 * HOUR).toISOString(), desc, { uid })));
+
+  it('rule 1: a booking with no game that day makes one (Booked, its court); past bookings are ignored', () => {
+    const past = events(feed(vevent(et(2026, 12, 1, 19), et(2026, 12, 1, 21), 'Court #2', { uid: 'old' })));
+    const plan = syncPlan(input([...past, ...one()], []));
+    expect(plan.create).toEqual([{ startsAt: tue, endsAt: new Date(Date.parse(tue) + 2 * HOUR).toISOString(), court: 4, uid: 'CR_13765@1' }]);
+    expect(plan.book).toEqual([]);
+  });
+
+  it('rule 1: a second read creates nothing twice (the game is there now: it is matched)', () => {
+    const plan = syncPlan(input(one(), [game('g1', tue, { booked: true, court: 4 })], { marks: marks({ seen: new Map([['g1', 'CR_13765@1']]) }) }));
+    expect(plan).toMatchObject({ create: [], book: [], unbook: [], seen: [] });
+  });
+
+  it('rule 1: never next to a game already that day (it is matched instead), never on a canceled game day, never on a tournament night', () => {
+    expect(syncPlan(input(one(), [game('g1', tue)])).create).toEqual([]);
+    expect(syncPlan(input(one(), [game('g1', tue, { canceled: true })])).create).toEqual([]);
+    expect(syncPlan(input(one(et(2026, 12, 12, 19), 'Court #15, Court #16'), [], { tours: [{ id: 't1', name: 'The Cold Open', date: '2026-12-12', planEndMin: 21 * 60 + 30 }] })).create).toEqual([]);
+  });
+
+  it('rule 1: the cap per read; the rest wait for the next read', () => {
+    const many = events(feed(...[8, 9, 10, 11, 14].map((d, k) => vevent(et(2026, 12, d, 19), et(2026, 12, d, 21), `Court #${k + 1}`, { uid: `u${d}` }))));
+    const plan = syncPlan(input(many, []));
+    expect(plan.create).toHaveLength(MAX_CREATES_PER_POLL);
+    expect(plan.waiting).toBe(5 - MAX_CREATES_PER_POLL);
+    expect(plan.create.map((c) => dayKey(Date.parse(c.startsAt), TZ))).toEqual(['2026-12-08', '2026-12-09', '2026-12-10']);
+  });
+
+  it('rule 2: fill the court and Booked; a court change within 24 hours is told, later ones are not', () => {
+    const fill = syncPlan(input(one(), [game('g1', tue)]));
+    expect(fill.book).toEqual([{ id: 'g1', uid: 'CR_13765@1', court: 4, courtFrom: null, wasBooked: false }]);
+    expect(crAlerts(input(one(), [game('g1', tue)]), fill, [], LINKS)).toEqual([]);
+    const far = input(one(tue, 'Court #6'), [game('g1', tue, { booked: true, court: 4 })]);
+    const farPlan = syncPlan(far);
+    expect(farPlan.book).toEqual([{ id: 'g1', uid: 'CR_13765@1', court: 6, courtFrom: 4, wasBooked: true }]);
+    expect(crAlerts(far, farPlan, [], LINKS)).toEqual([]);
+    const near = { ...far, nowMs: Date.parse(tue) - 20 * HOUR };
+    expect(crAlerts(near, syncPlan(near), [], LINKS)).toEqual([{ sessionId: 'g1', task: 'cr_court:6', text: 'Court changed: Court 4 to Court 6, tomorrow at 7:00 PM.' }]);
+    const tonight = { ...far, nowMs: Date.parse(tue) - 3 * HOUR };
+    expect(crAlerts(tonight, syncPlan(tonight), [], LINKS)[0].text).toBe('Court changed: Court 4 to Court 6, tonight at 7:00 PM.');
+  });
+
+  it('rule 3: a two-court booking on a tournament night pairs to the tournament: no game, no 2 courts card, no Telegram', () => {
+    const sat = et(2026, 12, 12, 19, 30);
+    const evs = one(sat, 'Court #15, Court #16');
+    const i = input(evs, [game('reg', sat, { canceled: true })], { tours: [{ id: 't1', name: 'The Cold Open', date: '2026-12-12', planEndMin: 21 * 60 + 30 }] });
+    const plan = syncPlan(i);
+    expect(plan).toMatchObject({ create: [], book: [], unbook: [] });
+    expect(courtIssues(i)).toEqual([]);
+    expect(crAlerts(i, plan, courtIssues(i), LINKS)).toEqual([]);
+  });
+
+  it('rule 5: a different time that day: Time does not match (the court still fills); Fix time clears it', () => {
+    const i = input(one(et(2026, 12, 8, 19, 30)), [game('g1', tue)]);
+    expect(courtIssues(i)).toEqual([{ kind: 'mismatch', id: 'g1', date: '2026-12-08', siteStart: tue, crStart: et(2026, 12, 8, 19, 30), crEnd: et(2026, 12, 8, 21, 30) }]);
+    expect(issueWords(courtIssues(i)[0], TZ)).toEqual({ title: 'Time does not match', sub: 'Tue Dec 8: site says 7:00 PM, CourtReserve says 7:30 PM' });
+    expect(syncPlan(i).book).toEqual([{ id: 'g1', uid: 'CR_13765@1', court: 4, courtFrom: null, wasBooked: false }]);
+    expect(crAlerts(i, syncPlan(i), courtIssues(i), LINKS)).toEqual([]);
+    const fixed = input(one(et(2026, 12, 8, 19, 30)), [game('g1', et(2026, 12, 8, 19, 30), { booked: true, court: 4 })]);
+    expect(courtIssues(fixed)).toEqual([]);
+  });
+
+  it('rule 6: two bookings the same day: the first makes the game, the second never does; card and one Telegram', () => {
+    const evs = events(feed(vevent(et(2026, 12, 8, 19), et(2026, 12, 8, 21), 'Court #4', { uid: 'a' }), vevent(et(2026, 12, 8, 21), et(2026, 12, 8, 22), 'Court #5', { uid: 'b' })));
+    const empty = input(evs, []);
+    expect(syncPlan(empty).create.map((c) => c.uid)).toEqual(['a']);
+    const withGame = input(evs, [game('g1', tue)]);
+    expect(syncPlan(withGame).create).toEqual([]);
+    const issues = courtIssues(withGame);
+    expect(issues).toEqual([{ kind: 'two', date: '2026-12-08', starts: [et(2026, 12, 8, 19), et(2026, 12, 8, 21)] }]);
+    expect(issueWords(issues[0], TZ).title).toBe('Two bookings Tue Dec 8');
+    expect(crAlerts(withGame, syncPlan(withGame), issues, LINKS)).toEqual([
+      { sessionId: null, task: 'cr_two:2026-12-08', text: 'Two bookings Tue Dec 8: 7:00 PM and 9:00 PM. Cancel one: https://example.test/bookings' },
+    ]);
+  });
+
+  it('rule 7: a regular night with 2 courts: card and Telegram; the first court fills, spots never change', () => {
+    const i = input(one(tue, 'Court #3, Court #4'), [game('g1', tue)]);
+    const issues = courtIssues(i);
+    expect(issues).toEqual([{ kind: 'two_courts', date: '2026-12-08', id: 'g1', start: tue, courts: [3, 4] }]);
+    expect(issueWords(issues[0], TZ)).toEqual({ title: '2 courts booked for Tue Dec 8', sub: 'Court 3 and Court 4. Cancel one?' });
+    expect(syncPlan(i).book[0].court).toBe(3);
+    expect(crAlerts(i, syncPlan(i), issues, LINKS)).toEqual([{ sessionId: 'g1', task: 'cr_2c', text: '2 courts booked for Tue Dec 8. Cancel one: https://example.test/bookings' }]);
+  });
+
+  it('rule 8: the calendar\'s booking vanished with players in: Not booked (never canceled), card and Telegram; back again clears it', () => {
+    const seen = marks({ seen: new Map([['g1', 'CR_13765@1']]) });
+    const i = input([], [game('g1', tue, { booked: true, court: 4, inCount: 3 })], { marks: seen });
+    expect(syncPlan(i).unbook).toEqual([{ id: 'g1', gone: true }]);
+    const after = input([], [game('g1', tue, { booked: false, court: 4, inCount: 3 })], { marks: marks({ gone: new Set(['g1']) }) });
+    const issues = courtIssues(after);
+    expect(issues).toEqual([{ kind: 'gone', id: 'g1', date: '2026-12-08', start: tue, inCount: 3 }]);
+    expect(issueWords(issues[0], TZ).title).toBe('Court is gone for Tue Dec 8');
+    expect(crAlerts(after, syncPlan(after), issues, LINKS)).toEqual([
+      { sessionId: 'g1', task: 'cr_gone', text: 'Court is gone for Tue Dec 8, 3 in. CourtReserve no longer shows the booking. Keep the game or cancel it on Home.' },
+    ]);
+    // Keep: the card goes (the No court card waits until 3 days before).
+    expect(courtIssues({ ...after, marks: marks({ gone: new Set(['g1']), keep: new Map([['g1', new Date(NOW).toISOString()]]) }) })).toEqual([]);
+    // Back: booked again and the card is gone.
+    const back = syncPlan(input(one(), [game('g1', tue, { booked: false, court: 4 })], { marks: marks({ gone: new Set(['g1']) }) }));
+    expect(back.back).toEqual(['g1']);
+    expect(back.book).toEqual([{ id: 'g1', uid: 'CR_13765@1', court: null, courtFrom: null, wasBooked: false }]);
+    // A game Booked by hand that the calendar never showed is left alone.
+    expect(syncPlan(input([], [game('g2', tue, { booked: true })])).unbook).toEqual([]);
+    // Nobody in: Not booked, quietly.
+    expect(syncPlan(input([], [game('g1', tue, { booked: true, inCount: 0 })], { marks: seen })).unbook).toEqual([{ id: 'g1', gone: false }]);
+  });
+
+  it('rule 9: canceled on the site with the court still booked: right away, and again 18 hours before if canceled before that', () => {
+    const i = input(one(), [game('g1', tue, { canceled: true, canceledAt: new Date(NOW - HOUR).toISOString() })]);
+    const issues = courtIssues(i);
+    expect(issues).toEqual([{ kind: 'still_booked', id: 'g1', date: '2026-12-08', start: tue, canceledAt: new Date(NOW - HOUR).toISOString() }]);
+    expect(crAlerts(i, syncPlan(i), issues, LINKS).map((a) => a.task)).toEqual(['cr_cxl']);
+    const at18 = { ...i, nowMs: Date.parse(tue) - 18 * HOUR + 60_000 };
+    expect(crAlerts(at18, syncPlan(at18), courtIssues(at18), LINKS).map((a) => a.task)).toEqual(['cr_cxl', 'cr_cxl18']);
+    const lateCancel = input(one(), [game('g1', tue, { canceled: true, canceledAt: new Date(Date.parse(tue) - 10 * HOUR).toISOString() })], { nowMs: Date.parse(tue) - 9 * HOUR });
+    expect(crAlerts(lateCancel, syncPlan(lateCancel), courtIssues(lateCancel), LINKS).map((a) => a.task)).toEqual(['cr_cxl']);
+    // The court canceled on CourtReserve: the card clears.
+    expect(courtIssues(input([], [game('g1', tue, { canceled: true })]))).toEqual([]);
+  });
+
+  it('rule 10: no booking at 13 and 14 days out: No court card; 15 days: never (courts not open yet); a Booked game: never', () => {
+    const at = (days: number) => new Date(NOW + days * DAY).toISOString();
+    expect(courtIssues(input([], [game('g13', at(13))])).map((x) => x.kind)).toEqual(['nocourt']);
+    // 14 days out: once the court opened at 7:00 AM today.
+    expect(courtIssues(input([], [game('g14', at(14))])).map((x) => x.kind)).toEqual(['nocourt']);
+    expect(courtIssues(input([], [game('g14', at(14))], { nowMs: courtOpensMs(NOW + 14 * DAY, TZ) - 60_000 }))).toEqual([]);
+    expect(courtIssues(input([], [game('g15', at(15))]))).toEqual([]);
+    expect(courtIssues(input([], [game('gb', at(5), { booked: true })]))).toEqual([]);
+    // At most 2 cards, soonest first.
+    expect(courtIssues(input([], [game('a', at(9)), game('b', at(4)), game('c', at(6))])).map((x) => (x as { id: string }).id)).toEqual(['b', 'c']);
+  });
+
+  it('rule 10: Keep (quiet until 3 days before) and Remind me (tomorrow; sooner when the game is close)', () => {
+    const start = NOW + 10 * DAY;
+    const kept = new Date(NOW).toISOString();
+    expect(noCourtHidden(start, NOW + DAY, kept, undefined)).toBe(true);
+    expect(noCourtHidden(start, start - 3 * DAY - 60_000, kept, undefined)).toBe(true);
+    expect(noCourtHidden(start, start - 3 * DAY, kept, undefined)).toBe(false);
+    // Keep tapped inside the last 3 days: quiet for good.
+    expect(noCourtHidden(start, start - HOUR, new Date(start - 2 * DAY).toISOString(), undefined)).toBe(true);
+    expect(remindUntil(NOW, start)).toBe(NOW + DAY);
+    expect(remindUntil(NOW, NOW + 3.5 * DAY)).toBe(NOW + 0.5 * DAY);
+    expect(remindUntil(NOW, NOW + 2 * DAY)).toBe(NOW + 3 * HOUR);
+    expect(noCourtHidden(start, NOW + DAY - 60_000, undefined, kept)).toBe(true);
+    expect(noCourtHidden(start, NOW + DAY, undefined, kept)).toBe(false);
+    const i = input([], [game('g', new Date(start).toISOString())], { marks: marks({ remind: new Map([['g', kept]]) }) });
+    expect(courtIssues(i)).toEqual([]);
+    expect(courtIssues({ ...i, nowMs: NOW + DAY })).toHaveLength(1);
+  });
+
+  it('rule 11: a tournament plan that ends after the booked court time: may run long; Got it; clears when it fits', () => {
+    const sat = et(2026, 12, 12, 19, 30);
+    const evs = events(feed(vevent(sat, et(2026, 12, 12, 22), 'Court #15, Court #16')));
+    const tour = { id: 't1', name: 'The Cold Open', date: '2026-12-12', planEndMin: 22 * 60 + 15 };
+    const i = input(evs, [], { tours: [tour] });
+    const issues = courtIssues(i);
+    expect(issues).toEqual([{ kind: 'long', tourId: 't1', name: 'The Cold Open', date: '2026-12-12', planEndMin: 1335, bookedUntilMin: 1320 }]);
+    expect(issueWords(issues[0], TZ)).toEqual({ title: 'The Cold Open may run long', sub: 'Plan ends about 10:15 PM, court is booked until 10:00 PM' });
+    expect(courtIssues({ ...i, marks: marks({ gotIt: new Map([['t1', 1335]]) }) })).toEqual([]);
+    // Later again after Got it: back.
+    expect(courtIssues({ ...i, tours: [{ ...tour, planEndMin: 1350 }], marks: marks({ gotIt: new Map([['t1', 1335]]) }) })).toHaveLength(1);
+    expect(courtIssues({ ...i, tours: [{ ...tour, planEndMin: 1320 }] })).toEqual([]);
+    expect(crAlerts(i, syncPlan(i), issues, LINKS)).toEqual([]);
+  });
+
+  it('the override: Not booked by hand holds while the same booking shows; a new booking takes over again', () => {
+    const held = marks({ hold: new Map([['g1', 'CR_13765@1']]), seen: new Map([['g1', 'CR_13765@1']]) });
+    expect(syncPlan(input(one(), [game('g1', tue)], { marks: held }))).toMatchObject({ book: [], dropHold: [], unbook: [] });
+    const fresh = syncPlan(input(one(tue, 'Court #4', 'CR_13765@2'), [game('g1', tue)], { marks: held }));
+    expect(fresh.dropHold).toEqual(['g1']);
+    expect(fresh.book).toHaveLength(1);
+    // The held booking is canceled on CourtReserve: the hold goes, the game stays Not booked (nothing to tell: Alex already said so).
+    expect(syncPlan(input([], [game('g1', tue)], { marks: held }))).toMatchObject({ dropHold: ['g1'], forget: ['g1'], unbook: [] });
+  });
+});
