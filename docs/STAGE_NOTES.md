@@ -10213,3 +10213,13 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
 - Integrity checks (22 + 14 tournament + 8 extension) all 0 before, after the migration, and after the deploy.
 - Site: production deployment `84f537a6-ea20-4d25-8a34-5509d6673fd9`, branch main, commit eec43f56. Rollback: `5e569dec-8810-49b4-9558-055c5a71c100` (🎾124, commit e15db3f).
 - Tests: unit 4,967 passed, 0 failed. Browser: zip126, alerts, auto-credit, money-visible, money-rework, pay-sheet, pay-always, late-fees, late-fee-split, zip119, zip115 all green (200 checks). The full browser suite had held, credit and admin-r3 failing on untouched main too: their games sit on fixed Oct and Nov 2026 dates that are now past, so admin Home shows no upcoming games (needs its own fix).
+
+## 🎾121.courtreserve + auto-in + 121b layout: live, switch OFF (Fri Dec 4, 2026, about 1:20 PM Eastern, Alex said GO LIVE after 126)
+- Order: waited for 🎾126 (main had migration 0032 at 12:43 PM, live on eec43f5, `wrangler d1 migrations list` showed nothing left to apply), then merged main into the branch (two list conflicts in e2e/suite.cjs and the preview test page: both channels kept) and the branch into main (3eced24a).
+- Restore point first: live export saved in `pickleball-backups` as `export-20261204181726` and checked, local copy deleted. Time Travel bookmark `00002b14-00000000-00005137-659c6cb8b5a065d4ca8bb35505de1bac`.
+- Database: no migration (everything new is in `task_log`).
+- Integrity checks (22 + 8 extension + 14 tournament) all 0 before and after the deploy. The CourtReserve sync switch is OFF on live (no `courtreserve_sync_on` mark) before and after; the live auto-in fill was NOT run (Alex does both after confirming).
+- Site: production deployment `51995ffe-98d1-48c6-a678-96b77fd3c4e6`, branch main, commit 3eced24a. Rollback: `84f537a6-ea20-4d25-8a34-5509d6673fd9` (🎾126, commit eec43f5). No Worker deploy (no `worker/` change).
+- Tests: unit 5,047 passed, 0 failed. Browser: zip121, zip126, zip10, audit-player-look, audit-player-flows, player-fix1, zip111, zip32, layout-polish, run, texts all green.
+- After: public read-only check on the Pages address (player Home drawn, admin PIN screen, /api/status 200, no page errors). No read-only PIN was available, so the signed-in organizer screens were not checked.
+- With the switch off every screen is main's as before; the 121 look, the sync and auto-in all wait for the Settings row.
