@@ -3,6 +3,7 @@
 // 30 KB of the raw message is looked at, its headers and the one text part are decoded by hand, and Alex reads the code and the confirm
 // link himself in the Telegram (the subject, plus the first 600 characters of the text). The code is NOT hunted for in the body.
 // Pure functions: no packages, no clock, no network. Nothing here is stored; the Worker sends the result on and forgets it.
+import { cut, collect, decodeWords, latin1, split, tidy, clean } from './lightMime';
 import { bareAddress, GOOGLE_FORWARDING_SENDER, htmlToLines } from './waitlistEmail';
 
 /** How much of the raw message is read. */
@@ -20,128 +21,6 @@ export interface GoogleConfirmation {
   code: string | null;
 }
 
-const latin1 = (bytes: Uint8Array) => {
-  let s = '';
-  for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));
-  return s;
-};
-
-function decodeBytes(bytes: Uint8Array, charset: string): string {
-  try {
-    return new TextDecoder(charset.trim().replace(/^"|"$/g, '').toLowerCase() || 'utf-8').decode(bytes);
-  } catch {
-    return new TextDecoder('utf-8').decode(bytes);
-  }
-}
-
-/** Quoted-printable text (as latin1 characters) to its bytes: "=3D" is "=", a "=" at the end of a line joins the lines. */
-export function qpBytes(s: string): Uint8Array {
-  const joined = s.replace(/=\r?\n/g, '');
-  const out: number[] = [];
-  for (let i = 0; i < joined.length; i++) {
-    const c = joined.charCodeAt(i);
-    if (c === 61 && /^[0-9a-fA-F]{2}$/.test(joined.slice(i + 1, i + 3))) {
-      out.push(parseInt(joined.slice(i + 1, i + 3), 16));
-      i += 2;
-    } else out.push(c & 0xff);
-  }
-  return Uint8Array.from(out);
-}
-
-function base64Bytes(s: string): Uint8Array {
-  try {
-    const t = s.replace(/[^A-Za-z0-9+/]/g, '');
-    return Uint8Array.from(atob(t.padEnd(Math.ceil(t.length / 4) * 4, '=')), (ch) => ch.charCodeAt(0));
-  } catch {
-    return new Uint8Array();
-  }
-}
-
-/** RFC 2047 words in a header ("=?UTF-8?B?...?=" and "=?UTF-8?Q?...?=") to text. */
-export function decodeWords(value: string): string {
-  return value
-    .replace(/\?=\s+=\?/g, '?==?')
-    .replace(/=\?([^?\s]+)\?([bBqQ])\?([^?\s]*)\?=/g, (_all, cs: string, enc: string, data: string) =>
-      decodeBytes(enc.toLowerCase() === 'b' ? base64Bytes(data) : qpBytes(data.replace(/_/g, ' ')), cs),
-    );
-}
-
-interface Headers {
-  get(name: string): string;
-}
-
-/** The header block and the body of a message or part (split at the first blank line), headers unfolded and looked up by lower-case name. */
-function split(raw: string): { headers: Headers; body: string } {
-  const m = /\r?\n\r?\n/.exec(raw);
-  const head = m ? raw.slice(0, m.index) : raw;
-  const body = m ? raw.slice(m.index + m[0].length) : '';
-  const map = new Map<string, string>();
-  for (const line of head.replace(/\r?\n[ \t]+/g, ' ').split(/\r?\n/)) {
-    const i = line.indexOf(':');
-    if (i > 0) {
-      const k = line.slice(0, i).trim().toLowerCase();
-      if (!map.has(k)) map.set(k, line.slice(i + 1).trim());
-    }
-  }
-  return { headers: { get: (n) => map.get(n) ?? '' }, body };
-}
-
-const param = (value: string, name: string): string => {
-  const m = new RegExp(`${name}\\s*=\\s*(?:"([^"]*)"|([^;\\s]+))`, 'i').exec(value);
-  return m ? (m[1] ?? m[2] ?? '') : '';
-};
-
-/** The decoded text of one part, or '' (not text, or nothing readable). */
-function partText(headers: Headers, body: string): { plain: string; html: string } {
-  const type = headers.get('content-type').toLowerCase();
-  const enc = headers.get('content-transfer-encoding').toLowerCase();
-  const charset = param(headers.get('content-type'), 'charset') || 'utf-8';
-  const bytes = enc.includes('quoted-printable') ? qpBytes(body) : enc.includes('base64') ? base64Bytes(body) : Uint8Array.from(body, (c) => c.charCodeAt(0) & 0xff);
-  if (type.startsWith('text/html')) return { plain: '', html: decodeBytes(bytes, charset) };
-  if (type === '' || type.startsWith('text/plain')) return { plain: decodeBytes(bytes, charset), html: '' };
-  return { plain: '', html: '' };
-}
-
-/** Walk the parts (up to 3 levels of multipart) and keep the first text part and the first html part. */
-function collect(headers: Headers, body: string, depth: number, found: { plain: string; html: string }): void {
-  const type = headers.get('content-type');
-  if (/^\s*multipart\//i.test(type) && depth < 3) {
-    const boundary = param(type, 'boundary');
-    if (!boundary) return;
-    const marker = `--${boundary}`;
-    const pieces = body.split(marker).slice(1);
-    for (const piece of pieces) {
-      if (piece.startsWith('--')) break; // the closing marker
-      const p = split(piece.replace(/^\r?\n/, ''));
-      collect(p.headers, p.body, depth + 1, found);
-    }
-    return;
-  }
-  const t = partText(headers, body);
-  if (t.plain && !found.plain) found.plain = t.plain;
-  if (t.html && !found.html) found.html = t.html;
-}
-
-const clean = (s: string) =>
-  // eslint-disable-next-line no-control-regex
-  s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f​-‏‪-‮⁦-⁩﻿]/g, '');
-
-/** At most `n` characters, never cutting a character in half. */
-export function cut(s: string, n: number): string {
-  const t = s.length > n ? s.slice(0, n) : s;
-  return /[\ud800-\udbff]$/.test(t) ? t.slice(0, -1) : t;
-}
-
-/** Text lines tidied for a message: line ends unified, trailing spaces and runs of blank lines gone. */
-export function tidy(text: string): string {
-  return clean(text.replace(/\r\n?/g, '\n'))
-    .split('\n')
-    .map((l) => l.replace(/[ \t ]+$/g, ''))
-    .join('\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-}
-
 /** Is it from Google's forwarding sender, and about Alex's own account? Cheap, decided on the headers (and the subject) alone first. */
 function fromGoogle(envelopeFrom: string, fromHeader: string): boolean {
   return bareAddress(envelopeFrom) === GOOGLE_FORWARDING_SENDER || bareAddress(fromHeader) === GOOGLE_FORWARDING_SENDER;
@@ -155,6 +34,8 @@ function fromGoogle(envelopeFrom: string, fromHeader: string): boolean {
  */
 export function readGoogleConfirmation(envelopeFrom: string, raw: Uint8Array): GoogleConfirmation | null {
   const text = latin1(raw.subarray(0, LIGHT_READ_BYTES));
+  // Cheap first look (one pass, nothing split yet): a message that never names Google's sender is not this one.
+  if (bareAddress(envelopeFrom) !== GOOGLE_FORWARDING_SENDER && !/forwarding-noreply@google\.com/i.test(text)) return null;
   const top = split(text);
   if (!fromGoogle(envelopeFrom, decodeWords(top.headers.get('from')))) return null;
   const subject = clean(decodeWords(top.headers.get('subject'))).trim();

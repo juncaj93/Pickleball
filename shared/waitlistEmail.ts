@@ -10,7 +10,7 @@
 /** An email body (html or text) longer than this is dropped unread. */
 export const MAX_BODY_CHARS = 100_000;
 /** ... and one with more than this many "<" is not an email a person's club sent (the sample has a few hundred). */
-export const MAX_TAGS = 1500;
+export const MAX_TAGS = 2000;
 
 /** The only Gmail account whose forwards are believed. */
 export const ALLOWED_GMAIL = 'juncaj93@gmail.com';
@@ -236,9 +236,14 @@ export function readSlot(m: Pick<MailFacts, 'html' | 'text' | 'dateMs'>): SlotFa
  * What to do with a message: a Parsed result to send to the site, or null to drop it silently (wrong sender, wrong subject,
  * anything that is neither of the two kinds). Pure: the same mail always gives the same answer.
  */
+/** Too big or too many tags to read (a hostile message): dropped unread, keeping the reading fast. */
+export function overCaps(m: Pick<MailFacts, 'html' | 'text'>): boolean {
+  return m.html.length > MAX_BODY_CHARS || m.text.length > MAX_BODY_CHARS || countChar(m.html, '<') > MAX_TAGS;
+}
+
 export function classifyMail(m: MailFacts): Parsed | null {
-  // A real waitlist or Google email is a few KB. Anything this big is dropped unread (keeps the reading fast on a hostile message).
-  if (m.html.length > MAX_BODY_CHARS || m.text.length > MAX_BODY_CHARS || countChar(m.html, '<') > MAX_TAGS) return null;
+  // A real waitlist email is a few KB. Anything this big is dropped unread (keeps the reading fast on a hostile message).
+  if (overCaps(m)) return null;
   if (!forwardedByAlex(m) || !looksLikeWaitlist(m)) return null;
   const slot = readSlot(m);
   return slot ? { kind: 'slot', slot } : { kind: 'unreadable' };
