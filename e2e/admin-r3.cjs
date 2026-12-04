@@ -102,7 +102,8 @@ async function main() {
   await join('Mitchel', B);
   await join('Nathan', B);
   await markPaid(B, 'Mitchel');
-  await fetch(`${BASE}/__dev/clock`, { method: 'POST', body: JSON.stringify({ atMs: Date.parse(A.endsAt) + 3600_000 }) });
+  const devNow = Date.parse(A.endsAt) + 3600_000;
+  await fetch(`${BASE}/__dev/clock`, { method: 'POST', body: JSON.stringify({ atMs: devNow }) });
   const fin = await post(areq, `/api/admin/sessions/${A.id}/finalize`, { everyone: true });
   if (!fin.ok()) throw new Error(`finalize failed: ${await fin.text()}`);
   await put(areq, `/api/admin/players/${idOf('Test')}`, { name: 'Test', isActive: false });
@@ -114,6 +115,21 @@ async function main() {
   const phone = (width, scheme = 'light', extra = {}, height = 640) => ({ viewport: { width, height }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: scheme, userAgent: UA, ...extra });
   async function openAdmin({ width = 360, height = 640, scheme = 'light', r3 = true, extra = {} } = {}) {
     const ctx = await browser.newContext(phone(width, scheme, extra, height));
+    // Dec 4 fix: the phone's own clock follows the test's clock (the list reads the phone's clock; with the real date days before game A
+    // ends, no game was "next" and no card opened). The same shift as e2e/held.cjs and e2e/zip74-boot.cjs.
+    await ctx.addInitScript((delta) => {
+      const Real = Date;
+      class Shifted extends Real {
+        constructor(...x) {
+          if (x.length === 0) super(Real.now() + delta);
+          else super(...x);
+        }
+        static now() {
+          return Real.now() + delta;
+        }
+      }
+      window.Date = Shifted;
+    }, devNow - Date.now());
     await post(ctx.request, '/api/admin/login', { pin: PIN });
     const page = await ctx.newPage();
     await page.goto(`${BASE}/admin?adminr2=on&adminr3=${r3 ? 'on' : 'off'}`);

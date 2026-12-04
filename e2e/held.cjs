@@ -78,7 +78,28 @@ async function main() {
   }
   // Mon Oct 26, 2026, 12:00 PM Eastern.
   const MON = Date.parse('2026-10-26T12:00:00-04:00');
-  const clock = (atMs) => fetch(`${BASE}/__dev/clock`, { method: 'POST', body: JSON.stringify({ atMs }) });
+  let devNow = Date.now();
+  const clock = (atMs) => {
+    devNow = atMs;
+    return fetch(`${BASE}/__dev/clock`, { method: 'POST', body: JSON.stringify({ atMs }) });
+  };
+
+  // Dec 4 fix: the browser's own clock follows the test's clock (the games are in October and November 2026; once those dates passed in real
+  // life, the organizer's list, which reads the phone's clock, showed no games). The same shift as e2e/zip74-boot.cjs.
+  const pretend = (ctx) =>
+    ctx.addInitScript((delta) => {
+      const Real = Date;
+      class Shifted extends Real {
+        constructor(...x) {
+          if (x.length === 0) super(Real.now() + delta);
+          else super(...x);
+        }
+        static now() {
+          return Real.now() + delta;
+        }
+      }
+      window.Date = Shifted;
+    }, devNow - Date.now());
   await clock(MON);
 
   const browser = await chromium.launch();
@@ -106,6 +127,7 @@ async function main() {
 
   const open = async (scheme, width) => {
     const ctx = await browser.newContext({ viewport: { width, height: 860 }, isMobile: true, hasTouch: true, colorScheme: scheme });
+    await pretend(ctx);
     await ctx.route(/venmo\.com/, (r) => r.abort());
     const page = await ctx.newPage();
     const errors = [];
@@ -341,6 +363,7 @@ async function main() {
   // ---- Players never see any of it.
   await check('player screens carry no held money, refund card or Venmo handle; only their own credit and a way to ask for it back', async () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 860 }, isMobile: true, hasTouch: true });
+    await pretend(ctx);
     await call(ctx.request, 'POST', '/api/me', { playerId: id.Mitchel });
     const page = await ctx.newPage();
     await page.goto(BASE + '/');

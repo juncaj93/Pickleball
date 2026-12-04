@@ -5,6 +5,8 @@
 // The two Telegrams follow the Settings row ONLY (never a phone's private link), so trying it on live with the link sends nothing.
 // "On for everyone" is one row in task_log (kind 'mark', no game): no schema change, the same way the other switches are stored.
 // Card steps and sent Telegrams are task_log rows on the game (the table's unique index keeps each to one per game).
+import { onlyOrganizerIn } from '../shared/autoIn';
+import { soloIdFor } from './autoIn';
 import type { AdminDashboard, AdminSessionView } from '../shared/api';
 import { headCount } from '../shared/guestSpot';
 import { MIN_PLAYERS } from '../shared/spots';
@@ -156,7 +158,9 @@ async function marksFor(db: D1Database, groupId: string, ids: string[]): Promise
 }
 
 /** Who is in, who has paid (the organizer's own seat counts as covered), who still owes. */
-export function factsOf(roster: readonly RosterRow[], organizerId: string | null, owes: ReadonlyMap<string, number> = new Map()) {
+export function factsOf(roster: readonly RosterRow[], organizerId: string | null, owes: ReadonlyMap<string, number> = new Map(), soloId: string | null = null) {
+  // Zip 121b only-me rule (shared/autoIn.ts): the organizer's seat alone is nobody in (no Telegram 1 or 2 for it).
+  if (onlyOrganizerIn(roster, soloId)) return { inCount: 0, paidCount: 0, unpaid: [] as ScUnpaid[], unconfirmed: 0 };
   const inRows = confirmedOf([...roster]);
   const others = inRows.filter((r) => r.player_id !== organizerId);
   const paid = others.filter((r) => r.payment_status === 'paid').length + (inRows.length > others.length ? 1 : 0);
@@ -204,6 +208,8 @@ export async function secondChanceView(
   organizerId: string | null,
   views: readonly AdminSessionView[],
   playerLink: string,
+  /** Zip 121b only-me rule: the organizer's id while auto-in is on, else null. */
+  soloId: string | null = null,
 ): Promise<NonNullable<AdminDashboard['secondChance']>> {
   const nowMs = await scNowMs(ctx, group);
   const tz = group.timezone;
@@ -212,7 +218,7 @@ export async function secondChanceView(
   const games = today.map((s) => {
     const view = views.find((x) => x.id === s.id);
     const owes = new Map((view?.roster ?? []).map((r) => [r.playerId, r.owesCents]));
-    return gameOf(s, factsOf(rosters.get(s.id) ?? [], organizerId, owes), marks);
+    return gameOf(s, factsOf(rosters.get(s.id) ?? [], organizerId, owes, soloId), marks);
   });
   const alsoToday = pretendNoon(ctx) ? dayKey(ctx.nowMs, tz) : null;
   const cards = secondChanceCards(games, nowMs, tz, siteAddress(playerLink), alsoToday);
@@ -265,7 +271,7 @@ export async function secondChanceAction(
   const tz = group.timezone;
   const organizerId = await organizerIdOf(ctx.db, group);
   const rows = await marksFor(ctx.db, group.id, [session.id]);
-  const game = gameOf(session, factsOf(await loadRoster(ctx.db, session.id), organizerId), rows);
+  const game = gameOf(session, factsOf(await loadRoster(ctx.db, session.id), organizerId, new Map(), await soloIdFor(ctx, group)), rows);
   const sentMarks = new Set(rows.filter((m) => m.kind === 'sent').map((m) => m.task));
 
   if (action === 'booking' || action === 'dismiss') {
@@ -431,11 +437,12 @@ export async function checkPings(ctx: Ctx, sessionId: string | null, group: Grou
   const live = rows.filter((s) => counts({ startsAt: s.starts_at, canceled: s.status === 'canceled', booked: s.booking_status === 'booked' }, nowMs, tz));
   if (live.length === 0) return 0;
   const organizerId = await organizerIdOf(ctx.db, g);
+  const soloId = await soloIdFor(ctx, g);
   const site = (ctx.env.SITE_URL || ctx.url.origin).replace(/\/$/, '');
   let sent = 0;
   for (const s of live) {
     const roster = await loadRoster(ctx.db, s.id);
-    const facts = factsOf(roster, organizerId);
+    const facts = factsOf(roster, organizerId, new Map(), soloId);
     const { results: logRows } = await ctx.db
       .prepare(`SELECT task, kind FROM task_log WHERE session_id = ? AND task IN (?, ?) AND kind IN ('sent', 'failed')`)
       .bind(s.id, SC.pingIn, SC.pingPaid)

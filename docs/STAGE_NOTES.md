@@ -10104,6 +10104,67 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
 - Live integrity 22 + 8 + 14 columns before and after: all zero. Read-only live look (pages.dev alias, no PIN): /, /admin, /api/status 200;
   /admin at 320 and 390, light and dark: no script errors, no overflow, 0 writes. Live serves the new admin build (AdminEntry-DfaBIBn0).
 
+## 🎾121.courtreserve (Thu Dec 3, 2026; branch `claude/new-session-11k2fl`; PREVIEW ONLY, not merged, not live)
+- What: the 5 minute clock reads Alex's CourtReserve calendar (Cloudflare secret `COURTRESERVE_FEED_URL`, server side only, never printed,
+  logged, stored or answered) and keeps the games in step. Switch `COURTRESERVE_SYNC` (Settings, first row), ships OFF. NO migration: the
+  calendar's copy, its version and every mark and claim live in `task_log` (`cr_*` tasks). Code: `shared/courtReserve.ts` (reader and pure
+  rules), `server/courtReserve.ts` (read, Home, card taps), `server/tasks.ts` (the clock), `src/pages/admin/CourtReserveCards.tsx` (circles
+  and cards), `server/zip121Test.ts` (8 preview stages, "121: courtreserve" and "121: auto-in").
+- Automatic: Booked and the court from the calendar; a missing game made (Booked, its court, Alex in, no Telegram; never in the past, never
+  on a day with a game or a tournament, 3 a read at most); a vanished booking is Not booked (never canceled) with a card and one Telegram
+  when players are in. One tap: Fix time (the usual Change time). Cards and Telegrams: time does not match, no court (Cancel / Keep /
+  Remind me), may run long (Got it), court gone (Keep / Cancel game), two bookings, 2 courts, court still booked, one "calendar can't be
+  read" per outage. Old "booking opens" alerts stay quiet for games the calendar booked.
+- Broken read (not a calendar, cut off, empty, no readable "Pickleball" booking, HTTP error, 8 s timeout): nothing changes, one Telegram,
+  quiet recovery. Override: Not booked by hand holds against the same booking (the hold rides in the same trip as the change); Booked by
+  hand on a game the calendar never showed is left alone.
+- Speed: Home with the sync on 4 trips / 65 statements (off: 4 / 64), 5 second check 2 / 16 either way. A steady clock tick on: 3 more
+  trips, 1 fetch, 2 rows rewritten; off: the tick's first trip asks one more question, no new trip.
+- Fresh reviewer: 7 findings, 6 fixed and re-verified (junk feed read as good, tournament night unbooked a game, one extra trip with the row
+  off, preview ignored its row, two races, TZID / all-day times); the 7th (an empty calendar counts as broken) is Alex's call.
+- Preview: https://claude-new-session-11k2fl.pickleball-club-9h0.pages.dev, every Settings switch on; all 7 stages run; integrity 22 + 8 + 14
+  columns, no problems before and after.
+- Auto-in (Alex's Thu Dec 3 change, replaces START_HERE's In/Out rule; rides the same switch, so OFF on live): the organizer's own player
+  is in every NEW game by himself (weekly upkeep, Add game, a game the calendar makes), the same seat as his own In (no credit used, never
+  owes, never "paid"). Never a second row: a game where he has any row (in, or out by his own choice) is left alone. No In, Out, I'm in or
+  Drop out for him anywhere (admin rows and cards, his player screen: `autoIn` on his answer only). One way out: the gear's "Out, keep
+  court" (an organizer tap: no drop Telegram, no late fee, no credit change, court status unchanged, counts and alerts move as usual); while
+  out the gear shows a small "Back in". Games already there: `autoInBackfill` (`server/autoIn.ts`), skips hidden games and games he has a
+  row on. Run on the PREVIEW only by stage 8 "121: auto-in"; live waits for Alex's go. Code: `server/autoIn.ts`, `server/repo.ts`
+  (`ensureSessions` hook), `server/admin.ts` (`keepCourt`), `src/pages/admin/GameMenu.tsx`. Tests: `tests/zip121-autoin.test.ts`, e2e check I.
+  Money question for Alex: his own seat is priced and shown exactly as before, but a game with only him in now counts as "has money", so
+  Hide from list goes away for it and it waits for Finalize like any played game.
+- Zip 121b (Fri Dec 4, Alex's preview test): Tue Dec 15 and Thu Dec 24 (and 6 more) had no Alex. Root cause: the backfill skipped games
+  marked "Hide from list", and the preview's starter data (scripts/preview-world-small.ts) marks every empty upcoming game that way; his
+  player card shows the check badge and the calendar and send buttons only on a game he is in, so those cards looked bare. Fixed: auto-in
+  skips nothing but games he already has a row on (hidden games and games with a late drop included; his seat is never a sub, so nobody's
+  late fee is cleared). Every path: the weekly upkeep, Add game, the calendar, a tournament that became a game (new hook), and the 5 minute
+  clock's catch-up for any game made since the switch went on (server/autoIn.ts autoInCatchUp). Stage 8 shows "Upcoming games: N · Games I
+  am in: N". The only-me rule (shared/autoIn.ts): while on, a game with only his seat counts as nobody in for money (Hide from list stays, no
+  Finalize ask, Money says not played), player-facing counts, Second Chance, the cancel warnings and the calendar's cards and Telegrams; a
+  second person in makes it a normal game. His seat, its price and all money unchanged. Tests: tests/zip121b-onlyme.test.ts, e2e check J.
+- Zip 121b layout polish (Alex's final design, Dec 3; only while the sync is on, off is main's card): the round status circle is gone. A
+  22 px badge (2 px ring in the card color) sits on the date tile's top right corner, on folded rows and open cards alike, read-only, the
+  screen-reader words unchanged: green check (booked), BLUE hourglass inside the 14 days with no court (the Book button's blue; yellow is
+  retired), GRAY hourglass before booking opens (the Opens button's gray). Open card (src/pages/admin/CardR2.tsx, src/courtreserve.css):
+  the folded row's tile (58 px, nothing resizes when a row opens) with the time and "2 HR" (src/crBadge.ts shortLength) under it, the block
+  centered top to bottom; then [paid pill] [court button] [gear] (two equal columns and a 44 px gray rounded square, all 44 px tall), the
+  balls, the names, each starting at the pill's left edge. The pill keeps its "$" and says "3 of 4" (the label still reads "3 of 4 paid.
+  Open the players list."). "Court 4" green (still opens the court map), "Book" blue (the arrow the word's size), "Opens 12/8" gray at half
+  strength and not a button. No directions button on the open admin card (player screens untouched). Fit (CrTop measures the real words at
+  the real text size): one row at 390 and up; narrower or bigger text, the pill over the button beside the tile with the gear top right and
+  the balls and names across the card; Larger Text at 320, each on its own row. Heights at 420 (before / after): tonight 344 / 318, a game
+  with 4 names 177 / 123, an empty one 146 / 109. Admin Home load unchanged (no server change). Tests: tests/zip121b-layout.test.ts, e2e
+  checks A and K (320 / 375 / 390 / 420 / 440, light and dark, 100 / 125 / 150 / 200 %: nothing cut, nothing overlapping).
+  Fresh reviewer (8 points, all fixed): the folded badge was inside the tile, which a TONIGHT / TOMORROW tile clips (now beside it, in
+  .cr-tilebox, as on the open card); the open gear lost its dark fill; the badge reached 3 px into the pill (now 8 px out, inside the gap);
+  odd lengths ("1 HR 40 MIN") wrap inside the tile column; the fit check also follows a text-size change; the heading comes first for
+  screen readers; "Opens 12/8" reads "Booking opens Dec 8"; e2e/credit.cjs shifted one clock twice. The held and credit browser tests
+  (October and November games) now give the browser the test's clock: they failed on main too once those dates had passed.
+  The same 0 in: the Money tab's Court row (an unbooked game with only him has none), the phone's count on an unbooked game (the server
+  sends `soloOrganizer`, src/courtDisplay.ts; an instant I'm in drops it), the drop Telegram ("0 in now"), the night-before text link and
+  the guest-removed note. Left as it was: "Back in" from the gear is his own In (it can still take a late drop's place, as today).
+
 ## 🎾122.waitlist email (Thu Dec 3, 2026)
 ### Live (Thu Dec 3, 2026, about 6:00 PM Eastern)
 - Deployed with --override-loud-hours on Alex's OK for this deploy only (no game until Sat Dec 5, 4:30 PM). Main b164f2c (🎾119 merged in).
@@ -10152,3 +10213,13 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
 - Integrity checks (22 + 14 tournament + 8 extension) all 0 before, after the migration, and after the deploy.
 - Site: production deployment `84f537a6-ea20-4d25-8a34-5509d6673fd9`, branch main, commit eec43f56. Rollback: `5e569dec-8810-49b4-9558-055c5a71c100` (🎾124, commit e15db3f).
 - Tests: unit 4,967 passed, 0 failed. Browser: zip126, alerts, auto-credit, money-visible, money-rework, pay-sheet, pay-always, late-fees, late-fee-split, zip119, zip115 all green (200 checks). The full browser suite had held, credit and admin-r3 failing on untouched main too: their games sit on fixed Oct and Nov 2026 dates that are now past, so admin Home shows no upcoming games (needs its own fix).
+
+## 🎾121.courtreserve + auto-in + 121b layout: live, switch OFF (Fri Dec 4, 2026, about 1:20 PM Eastern, Alex said GO LIVE after 126)
+- Order: waited for 🎾126 (main had migration 0032 at 12:43 PM, live on eec43f5, `wrangler d1 migrations list` showed nothing left to apply), then merged main into the branch (two list conflicts in e2e/suite.cjs and the preview test page: both channels kept) and the branch into main (3eced24a).
+- Restore point first: live export saved in `pickleball-backups` as `export-20261204181726` and checked, local copy deleted. Time Travel bookmark `00002b14-00000000-00005137-659c6cb8b5a065d4ca8bb35505de1bac`.
+- Database: no migration (everything new is in `task_log`).
+- Integrity checks (22 + 8 extension + 14 tournament) all 0 before and after the deploy. The CourtReserve sync switch is OFF on live (no `courtreserve_sync_on` mark) before and after; the live auto-in fill was NOT run (Alex does both after confirming).
+- Site: production deployment `51995ffe-98d1-48c6-a678-96b77fd3c4e6`, branch main, commit 3eced24a. Rollback: `84f537a6-ea20-4d25-8a34-5509d6673fd9` (🎾126, commit eec43f5). No Worker deploy (no `worker/` change).
+- Tests: unit 5,047 passed, 0 failed. Browser: zip121, zip126, zip10, audit-player-look, audit-player-flows, player-fix1, zip111, zip32, layout-polish, run, texts all green.
+- After: public read-only check on the Pages address (player Home drawn, admin PIN screen, /api/status 200, no page errors). No read-only PIN was available, so the signed-in organizer screens were not checked.
+- With the switch off every screen is main's as before; the 121 look, the sync and auto-in all wait for the Settings row.

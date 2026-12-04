@@ -184,8 +184,10 @@ describe('Zip 45: Cloudflare variables (the reduced set)', () => {
     GUEST_SPOT_PREVIEW: { missing: false, off: false }, // Zip 42, preview only: on only when it says "on"
     TOURNAMENTS: { missing: true, off: false }, // Zip 55, allowed unless "off"
     EARLY_BIRD: { missing: true, off: false }, // Zip 94, allowed unless "off"
+    COURTRESERVE_SYNC: { missing: true, off: false }, // Zip 121, allowed unless "off"
   };
-  const NOT_SETTINGS = ['DB', 'ERROR_BOX', 'SANDBOX', 'TELEGRAM_FETCH']; // the database, the error box binding, View as, a test hook
+  // Zip 121: COURTRESERVE_FEED_URL is a secret added after Zip 45 (the calendar link, never in wrangler.toml); COURTRESERVE_FETCH a test hook.
+  const NOT_SETTINGS = ['DB', 'ERROR_BOX', 'SANDBOX', 'TELEGRAM_FETCH', 'COURTRESERVE_FEED_URL', 'COURTRESERVE_FETCH']; // the database, the error box binding, View as, a test hook
   it('every variable the code reads is known: in the Zip 45 lists, a newer switch (checked), or a binding (F-14)', () => {
     const unknown = [...new Set(READS.map((r) => r.name))].filter((n) => !PLAIN_NAMES.has(n) && !SECRET_NAMES.has(n) && !(n in NEWER_SWITCHES) && !NOT_SETTINGS.includes(n)).sort();
     expect(unknown).toEqual([]);

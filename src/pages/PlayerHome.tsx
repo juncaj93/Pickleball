@@ -1057,7 +1057,7 @@ export function PlayerHome({
               </section>
             ) : (
               // The court-display view: a game with no court reads like a normal one here too (suggestion.noCourt is set there).
-              view!.suggestion && <SuggestionCard key={view!.suggestion.sessionId} g={view!} onChanged={load.reload} onJoined={setAnswered} joinToast={joinToast} />
+              view!.suggestion && !view!.autoIn && <SuggestionCard key={view!.suggestion.sessionId} g={view!} onChanged={load.reload} onJoined={setAnswered} joinToast={joinToast} />
             )}
             </>
             )}
@@ -3190,6 +3190,9 @@ export function ScheduleRow({
   const everyone = g.players.map((p) => p.name);
   const onTop = g.payDue.some((o) => o.sessionId === s.id);
   const isIn = inSession && !s.canceled;
+  // Zip 121 auto-in (only on the organizer's own answer, while the CourtReserve sync is on): he is in every game by himself, so no I'm in
+  // or Drop out here (Zip 121b, Alex Dec 4: "You're in" stays, as before) (his one way out is the gear's "Out, keep court" on his Home).
+  const autoIn = g.autoIn === true;
   // Both only after a real change (never on the first draw of the page): you just got in / the money line changed.
   const justJoined = useJustChanged(isIn, 700);
   // Coarse on purpose (yes or no, not the amounts), so a changed amount alone never re-pops the buttons.
@@ -3230,6 +3233,7 @@ export function ScheduleRow({
   const calLink =
     !held &&
     !gameDay &&
+    !autoIn && // Zip 121b (Alex, Dec 4): no Calendar or Directions on the organizer's own auto-in cards
     isIn &&
     open &&
     (cardButtons ? (
@@ -3248,7 +3252,7 @@ export function ScheduleRow({
       Remove guest
     </button>
   );
-  const dropOnly = !held && isIn && open && (
+  const dropOnly = !held && isIn && open && !autoIn && (
     <button className="link-btn quiet-link drop-link" disabled={busy} aria-busy={busy} onClick={() => setAskOut(true)}>
       Drop out
     </button>
@@ -3277,7 +3281,7 @@ export function ScheduleRow({
   const reasonShown = s.canceled && s.courtState !== 'not_opened' && !!s.cancelReason;
   if (s.canceled) status = <span className={`st-canceled${reasonShown ? ` ${noteLook(s.cancelReason!)}` : ''}`}>{s.courtState === 'not_opened' ? court.playerText : s.cancelReason ? `Canceled - ${s.cancelReason}` : 'Canceled'}</span>;
   else if (isIn && simple)
-    // PLAYER_CARDS_SIMPLE: "You're in" and the calendar icon, nothing about the court.
+    // PLAYER_CARDS_SIMPLE: "You're in" and the calendar icon, nothing about the court (Zip 121b: also on the organizer's auto-in games).
     status = (
       <>
         <span className="st-lead">
@@ -3309,7 +3313,7 @@ export function ScheduleRow({
     );
 
   // Zip 76: a game at the most it can hold (12, no waitlist) says Full; the I'm in it replaces would always be refused.
-  const joinBtn = notIn && s.atLimit ? (
+  const joinBtn = autoIn ? null : notIn && s.atLimit ? (
     <button className="btn sched-btn outline" data-full disabled>
       Full
     </button>
@@ -3344,6 +3348,7 @@ export function ScheduleRow({
       {...swapMarks(prev, s, names)}
       data-mine={isIn ? 'in' : undefined}
       data-extra={s.extra ? 'yes' : undefined}
+      data-autoin={autoIn && !s.canceled && !gameDay ? 'yes' : undefined}
       data-game-day={gameDay ? (s.court ?? 'tbd') : undefined}
       aria-labelledby={`s-${s.id}`}
     >

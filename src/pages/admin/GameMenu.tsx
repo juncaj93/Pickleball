@@ -14,6 +14,7 @@ import { sessionTexts } from './textMenu';
 import { noteMenuDismissed } from './menuDismiss';
 import { HideConfirm } from './MoneyReworkParts';
 import { canHide } from './moneyRework';
+import { crOn } from './CourtReserveCards';
 
 /**
  * The gear's small pop-up, anchored next to the gear (not a full sheet):
@@ -170,6 +171,17 @@ export function GameMenu({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
     }
   };
 
+  // Zip 121 auto-in (Alex, Dec 3; only while the CourtReserve sync is on): he is in every game by himself. His one way out of THIS game is here:
+  // "Out, keep court" takes him off its roster only (the game and its court stay as they are; no late fee, no credit change, no Telegram). While
+  // he is out, a small "Back in". Nothing about it on the card or the row. A game still to come only.
+  const me = ctx.d.me;
+  const autoIn = crOn(ctx.d) && !!me && !canceled && !s.state.flags.started && !s.state.flags.past && !s.finalized;
+  const meIn = !!me && s.roster.some((r) => r.playerId === me.id && r.status === 'confirmed');
+  const seatAct = useAction(ctx);
+  const outKeepCourt = () =>
+    void seatAct.run(() => api('POST', `/api/admin/sessions/${s.id}/me`, { in: false, keepCourt: true }), `You’re out of ${day}. The game and the court stay as they are.`, { key: `seat:${s.id}` });
+  const backIn = () => void seatAct.run(() => api('POST', `/api/admin/sessions/${s.id}/me`, { in: true }), `You’re back in for ${day}`, { key: `seat:${s.id}` });
+
   // Round 2 (ADMIN_R2): the holiday note's Undo lives here, not on the card.
   const undoHours = async () => {
     if (instantOn) return void (await instantAct.run(() => api('POST', `/api/admin/sessions/${s.id}/holiday-hours`, { ok: false }), 'Undone', { key: `hours:${s.id}`, what: 'Undo hours' }));
@@ -227,6 +239,18 @@ export function GameMenu({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
               Edit game
             </button>
           )}
+          {autoIn &&
+            (meIn ? (
+              <button role="menuitem" className="menu-row" data-auto-out disabled={seatAct.busy} onClick={pick(outKeepCourt)}>
+                <OutIcon />
+                Out, keep court
+              </button>
+            ) : (
+              <button role="menuitem" className="menu-row menu-small" data-auto-back disabled={seatAct.busy} onClick={pick(backIn)}>
+                <BackIcon />
+                Back in
+              </button>
+            ))}
           {/* Zip 87 (Alex): no Players row (the paid pill opens it) and no Add to calendar. Review fix: a canceled game has no paid pill, so
               its Players list (view only, late fees) stays reachable here. */}
           {canceled && (
@@ -331,6 +355,26 @@ function UndoIcon() {
     <svg {...ICON}>
       <path d="M9 14 4 9l5-5" />
       <path d="M4 9h10a6 6 0 0 1 0 12h-3" />
+    </svg>
+  );
+}
+/** A person stepping out of a door. */
+function OutIcon() {
+  return (
+    <svg {...ICON}>
+      <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" />
+      <path d="M9 16l-4-4 4-4" />
+      <path d="M5 12h10" />
+    </svg>
+  );
+}
+/** An arrow going back in. */
+function BackIcon() {
+  return (
+    <svg {...ICON}>
+      <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" />
+      <path d="M10 8l4 4-4 4" />
+      <path d="M4 12h10" />
     </svg>
   );
 }

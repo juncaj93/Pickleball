@@ -184,6 +184,8 @@ async function tryConfirm(
   ownTap = true,
   /** Set when this batch cleared a late-drop debt as a sub (so the History line is written once, by this request only). */
   sub: { cleared: boolean } = { cleared: false },
+  /** Zip 121b: auto-in's seat is never a sub (the only-me rule: it is not a real player), so nobody's late-drop debt is cleared by it. */
+  noSub = false,
 ) {
   const withCredit = auto ? autoCreditStatements(db, auto, session.id, playerId, nowIso) : [];
   const g = await hasGuestColumns(db);
@@ -193,7 +195,7 @@ async function tryConfirm(
     const existing = await existingRow(db, session.id, playerId);
     if (existing?.status === 'confirmed') return 'already';
     // A sub clears the oldest open late-drop debt in the same batch; a debtor coming back settles only their own.
-    const subs = auto && !isOpenLateDrop(existing) ? subClearStatements(db, auto, session.id, playerId, nowIso, g) : [];
+    const subs = auto && !noSub && !isOpenLateDrop(existing) ? subClearStatements(db, auto, session.id, playerId, nowIso, g) : [];
     if (existing) {
       const out = await db.batch([
         db
@@ -277,6 +279,8 @@ export async function joinSession(
   mode: 'auto' | 'claim_only' | 'organizer',
   /** The group's settings for this request (the price: "Short games" rides on it). */
   settings: GroupSettings,
+  /** Zip 121b auto-in (server/autoIn.ts): his seat clears nobody's late-drop debt (it is not a real player until someone else is in). */
+  opts: { noSub?: boolean } = {},
 ): Promise<JoinResult> {
   // Zip 113: no Max players cap and no waitlist, for good. The one limit is the database's own (12, migration 0013's trigger).
   const maxPlayers = MAX_PLAYERS_LIMIT;
@@ -289,7 +293,7 @@ export async function joinSession(
   // Their credit goes on the seat in the same step as the seat itself (never for the organizer).
   const auto = await autoCreditFor(db, session, settings);
   const sub = { cleared: false };
-  const got = await tryConfirm(db, session, playerId, nowIso, maxPlayers, auto, mode !== 'organizer', sub);
+  const got = await tryConfirm(db, session, playerId, nowIso, maxPlayers, auto, mode !== 'organizer', sub, opts.noSub === true);
   if (got) {
     if (got === 'new' && auto && sub.cleared) await auditSubClears(db, auto.groupId, session.id, playerId, nowIso, auto.priceCents);
     // Zip 49 (M-1): a host who dropped late with a guest and comes back alone holds one seat now: guest shares above it come back as credit

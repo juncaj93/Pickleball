@@ -18,8 +18,10 @@ export function canJoinInstantly(s: PlayerSessionView): boolean {
 function joined(s: PlayerSessionView, name: string, max: number): PlayerSessionView {
   if (s.confirmed.some((c) => c.name === name && !c.guestOf)) return s;
   const confirmed = [...s.confirmed, { name, attendanceConfirmed: false }];
+  // Zip 121b: a second person in makes an only-the-organizer game a normal one, so its count is real again.
+  const { soloOrganizer: _solo, ...rest } = s;
   return {
-    ...s,
+    ...rest,
     confirmed,
     countText: countText(confirmed.length, max),
     openSpots: Math.max(0, max - confirmed.length),

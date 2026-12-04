@@ -193,6 +193,9 @@ route('PUT', '/api/admin/unpaid-nudge-switch', admin.setUnpaidNudgeSwitch);
 route('PUT', '/api/admin/error-alerts-switch', admin.setErrorAlertsSwitch);
 route('POST', '/api/admin/error-alerts/test', (ctx) => errorAlerts.errorAlertTest(ctx));
 route('PUT', '/api/admin/after-game-card-switch', admin.setAfterGameCardSwitch);
+// Zip 121 (server/courtReserve.ts): CourtReserve sync.
+route('PUT', '/api/admin/courtreserve-switch', admin.setCourtReserveSwitch);
+route('POST', '/api/admin/courtreserve/card', admin.courtReserveCardTap);
 // Zip 15 (server/secondChance.ts): Second Chance.
 route('PUT', '/api/admin/second-chance-switch', admin.setSecondChanceSwitch);
 route('PUT', '/api/admin/totals-refresh-switch', admin.setTotalsRefreshSwitch);
