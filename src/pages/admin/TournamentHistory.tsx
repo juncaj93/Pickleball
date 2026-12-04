@@ -1,13 +1,15 @@
 // Zip 58 (🎾58.tourney4), picture 46: History > Tournaments (the third chip, only while the Tournaments switch is on): Tournament history (each
 // finished tournament: name, date, format, players; 1st and 2nd, or the winning team and its players) and Wins by player. Hidden tournaments
-// stay out. Read only.
-import { useEffect, useState } from 'react';
+// stay out. Read only. Zip 125: a tap on a tournament opens its detail page (src/pages/admin/TournamentDetail.tsx: standings, games, prizes; its
+// own request, only on the tap); Back returns here at the same scroll spot. The list keeps its data while the detail is open (no new load).
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { TournamentHistoryView } from '../../../shared/tournament';
 import { formatName } from '../../../shared/tournament';
 import { api } from '../../lib';
 import { Medals } from '../../Medals';
 import { WinsProvider } from '../../WinsSheet';
 import type { AdminCtx } from '../Admin';
+import { TournamentDetail } from './TournamentDetail';
 import './tournament-history.css';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -28,11 +30,30 @@ export function TournamentHistory({ ctx }: { ctx: AdminCtx }) {
       live = false;
     };
   }, [ctx.d.tournament?.id]);
+  // Zip 125: the tournament open on its detail page (null: the list). The list stays mounted underneath (hidden), so it keeps its data.
+  const [open, setOpen] = useState<string | null>(null);
+  const spot = useRef<{ y: number; id: string } | null>(null);
+  const opening = (id: string) => {
+    spot.current = { y: window.scrollY, id };
+    setOpen(id);
+  };
+  useLayoutEffect(() => {
+    if (open) {
+      window.scrollTo(0, 0);
+      return;
+    }
+    const s = spot.current;
+    if (!s) return;
+    spot.current = null;
+    window.scrollTo(0, s.y);
+    document.querySelector<HTMLButtonElement>(`[data-th-open-id="${s.id}"]`)?.focus({ preventScroll: true });
+  }, [open]);
   if (error) return <p className="muted">Could not load the tournaments. Pull down to try again.</p>;
   if (!view) return <div className="card skel th-skel" aria-hidden="true" />;
   return (
     <WinsProvider path="/api/admin/tournament-wins">
-    <div className="stack th" data-th>
+    {open && <TournamentDetail id={open} onBack={() => setOpen(null)} />}
+    <div className="stack th" data-th hidden={!!open}>
       <section className="tm-card th-card" aria-label="Tournament history" data-th-list>
         <div className="tm-card-head tm-head-line">
           <h3 className="tm-label">Tournament history</h3>
@@ -44,16 +65,21 @@ export function TournamentHistory({ ctx }: { ctx: AdminCtx }) {
           <ul className="th-rows">
             {view.tournaments.map((x) => (
               <li key={x.id} className="th-row" data-th-row={x.name}>
-                <span className="th-main">
-                  <b>{x.name}</b>
-                  <span>
-                    {[longDate(x.date), formatName(x.format), `${x.players} players`].filter(Boolean).join(' · ')}
+                <button type="button" className="th-open" onClick={() => opening(x.id)} data-th-open={x.name} data-th-open-id={x.id}>
+                  <span className="th-main">
+                    <b>{x.name}</b>
+                    <span>
+                      {[longDate(x.date), formatName(x.format), `${x.players} players`].filter(Boolean).join(' · ')}
+                    </span>
                   </span>
-                </span>
-                <span className="th-side">
-                  {x.first && <b>1st {x.first.name}</b>}
-                  {x.format === 'doubles' && x.first?.players ? <span>{x.first.players.join(' + ')}</span> : x.second ? <span>2nd {x.second.name}</span> : null}
-                </span>
+                  <span className="th-side">
+                    {x.first && <b>1st {x.first.name}</b>}
+                    {x.format === 'doubles' && x.first?.players ? <span>{x.first.players.join(' + ')}</span> : x.second ? <span>2nd {x.second.name}</span> : null}
+                  </span>
+                  <svg className="th-chev" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M9 5l7 7-7 7" />
+                  </svg>
+                </button>
               </li>
             ))}
           </ul>

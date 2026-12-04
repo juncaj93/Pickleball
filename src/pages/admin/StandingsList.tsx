@@ -6,7 +6,7 @@ import type { EndStanding } from '../../../shared/tournament';
 import { MedalIcon } from '../../Medals';
 import './standings-list.css';
 
-export function StandingsList({ rows, note, data }: { rows: EndStanding[]; note: string; data: string }) {
+export function StandingsList({ rows, note, data }: { rows: (EndStanding & { detail?: string })[]; note: string; data: string }) {
   if (!rows.length) return null;
   return (
     <div className="sl" data-sl={data}>
@@ -28,11 +28,17 @@ export function StandingsList({ rows, note, data }: { rows: EndStanding[]; note:
             <span className="sl-name">
               <b>{r.name}</b>
               {r.players && r.players.length > 0 && <span className="sl-players">{r.players.join(' + ')}</span>}
+              {/* Zip 125: History's detail page adds the other tiebreaker number as one small gray line ("62 points scored"). */}
+              {r.detail && (
+                <span className="sl-players sl-detail" data-sl-detail>
+                  {r.detail}
+                </span>
+              )}
             </span>
             <b className="sl-rec" aria-label={`${r.record.split('-')[0]} wins, ${r.record.split('-')[1]} losses`}>
               {r.record}
             </b>
-            <span className="sl-chip">{r.chip}</span>
+            {r.chip ? <span className="sl-chip">{r.chip}</span> : <span aria-hidden="true" />}
           </li>
         ))}
       </ol>

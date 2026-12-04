@@ -1,0 +1,236 @@
+/* Zip 125 (🎾125.tourney drilldown): History > Tournaments > one tournament. Tokens only (light and dark follow them); the cards are the
+   organizer's tm-card, the standings the End card's list, the games the night's scoreboard cards. Names wrap at spaces, never cut. */
+.thd {
+  --thd-gap: 12px;
+  gap: var(--thd-gap);
+}
+.thd-back {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  margin: -6px 0 -4px -8px;
+  padding: 0 12px 0 4px;
+  border: 0;
+  border-radius: var(--btn-r);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+}
+.thd-back:active {
+  background: var(--fill);
+}
+.thd-back-ico {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.thd-skel {
+  min-height: 320px;
+}
+.thd-head {
+  gap: 6px;
+}
+.thd-title {
+  margin: 0;
+  font-family: var(--body);
+  font-size: 1.35rem;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--ink);
+  overflow-wrap: break-word;
+}
+.thd-title:focus {
+  outline: none;
+}
+.thd-title:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+/* "Tue Dec 1, 2026 · Locked doubles · 8 players": each piece stays whole; the line breaks between pieces. */
+.thd-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  margin: 0;
+  color: var(--ink-2);
+}
+.thd-facts span {
+  white-space: nowrap;
+}
+.thd-facts span + span::before {
+  content: '·';
+  margin-right: 6px;
+}
+.thd-winner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--btn-r);
+  background: var(--fill);
+}
+.thd-winner > span:not(.sr-only) {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.thd-winner b {
+  font-size: 1.1rem;
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--ink);
+  overflow-wrap: break-word;
+}
+.thd-winner-players {
+  font-size: 0.92rem;
+  color: var(--ink-2);
+}
+.thd-medal {
+  display: block;
+  flex: none;
+  width: 24px;
+  height: 31px;
+}
+.thd-medal-sm {
+  width: 18px;
+  height: 23px;
+}
+.thd-plain {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+.thd-retry {
+  align-self: flex-start;
+  min-height: 44px;
+  margin-top: 12px;
+}
+.thd-games {
+  gap: 12px;
+}
+.thd-games .sb-round:first-child .sb-round-label {
+  margin-top: 0;
+}
+.thd-plain + .thd-games {
+  margin-top: 12px;
+}
+.thd-prizes,
+.thd-people {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.thd-prize + .thd-prize {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+.thd-place {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0 0 4px;
+}
+.thd-place b {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--ink);
+}
+.thd-team {
+  color: var(--ink-2);
+  overflow-wrap: break-word;
+}
+.thd-person {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+}
+.thd-person-name {
+  min-width: 0;
+  font-weight: 700;
+  color: var(--ink);
+  overflow-wrap: break-word;
+}
+.thd-amount {
+  flex: none;
+  font-weight: 800;
+  color: var(--ok-fg);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.thd-none {
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.thd-prizes + .thd-total {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+/* The list's rows open the detail page: the whole row is the button (44 px or more), a chevron at the right. */
+.th-open {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.th-open:active {
+  background: var(--fill);
+}
+.th-open:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 4px;
+}
+.th-open .th-main {
+  flex: 1;
+}
+.th-chev {
+  flex: none;
+  align-self: center;
+  width: 20px;
+  height: 20px;
+  margin-right: -4px;
+  fill: none;
+  stroke: var(--ink-2);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@media (max-width: 339px) {
+  .thd-title {
+    font-size: 1.2rem;
+  }
+  .thd-winner {
+    padding: 10px;
+  }
+}
+/* The list stays mounted (its data kept) while a tournament is open. */
+.th[hidden] {
+  display: none;
+}

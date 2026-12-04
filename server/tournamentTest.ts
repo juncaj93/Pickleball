@@ -21,6 +21,7 @@ import { addDays, PAID_PREFIX, paidTask, VENUE_ALERT } from '../shared/venueAler
 import { isZip115Stage, ZIP115_EXTRA, ZIP115_STAGES, zip115Stage } from './zip115Test';
 import { downgradeLeftovers, isZip114Stage, zip114Stage, ZIP114_STAGES } from './zip114Test';
 import { isZip119Stage, zip119Stage, ZIP119_STAGES } from './zip119Test';
+import { isZip125Stage, zip125Stage, ZIP125_STAGES } from './zip125Test';
 import { isZip117Stage, zip117Stage } from './zip117Test';
 
 // Zip 55, PREVIEW ONLY: the "Tournament test" page's server half. POST /api/admin/tournament-test { stage } puts the fake tournament back to a
@@ -448,7 +449,7 @@ const isZip86Stage = (s: string): s is Zip86Stage => (ZIP86_STAGES as readonly s
 export const ZIP87_STAGES = ['zip87_early', 'zip87_payday', 'zip87_past', 'zip87_paid', 'zip87_gameday', 'zip87_allset', 'zip87_prizes'] as const;
 type Zip87Stage = (typeof ZIP87_STAGES)[number];
 const isZip87Stage = (s: string): s is Zip87Stage => (ZIP87_STAGES as readonly string[]).includes(s);
-export const TEST_STAGES = [...ZIP119_STAGES, ...ZIP118_STAGES, ...ZIP116_STAGES, ...ZIP115_STAGES, ...ZIP114_STAGES, ...ZIP112_STAGES, ...ZIP107_STAGES, ...ZIP106_STAGES, ...ZIP104_STAGES, ...ZIP97_STAGES, ...ZIP95_STAGES, ...ZIP94_STAGES, ...ZIP92_STAGES, ...ZIP90_STAGES, ...ZIP89_STAGES, ...ZIP88_STAGES, ...ZIP87_STAGES, ...ZIP86_STAGES, ...ZIP85_STAGES, ...ZIP83_STAGES, ...VENUE_STAGES, ...ZIP79_STAGES, ...ZIP77_STAGES, ...ZIP74_STAGES, ...ZIP70_STAGES, ...ZIP58_STAGES, ...AM_STAGES, ...DAY_STAGES, 'none', 'signup', 'date_picked', 'tickets_open', 'all_locked', 'odd', 'canceled', 'rescheduled', 'closed', 'hidden', 'vote_open', 'vote_majority', 'vote_tie', 'vote_finalize', 'speed_check', ...COUNTDOWN_STAGES, ...STYLE_STAGES, ...ZIP66_STAGES, 'zip71_teams'] as const;
+export const TEST_STAGES = [...ZIP125_STAGES, ...ZIP119_STAGES, ...ZIP118_STAGES, ...ZIP116_STAGES, ...ZIP115_STAGES, ...ZIP114_STAGES, ...ZIP112_STAGES, ...ZIP107_STAGES, ...ZIP106_STAGES, ...ZIP104_STAGES, ...ZIP97_STAGES, ...ZIP95_STAGES, ...ZIP94_STAGES, ...ZIP92_STAGES, ...ZIP90_STAGES, ...ZIP89_STAGES, ...ZIP88_STAGES, ...ZIP87_STAGES, ...ZIP86_STAGES, ...ZIP85_STAGES, ...ZIP83_STAGES, ...VENUE_STAGES, ...ZIP79_STAGES, ...ZIP77_STAGES, ...ZIP74_STAGES, ...ZIP70_STAGES, ...ZIP58_STAGES, ...AM_STAGES, ...DAY_STAGES, 'none', 'signup', 'date_picked', 'tickets_open', 'all_locked', 'odd', 'canceled', 'rescheduled', 'closed', 'hidden', 'vote_open', 'vote_majority', 'vote_tie', 'vote_finalize', 'speed_check', ...COUNTDOWN_STAGES, ...STYLE_STAGES, ...ZIP66_STAGES, 'zip71_teams'] as const;
 const isStyleStage = (s: string): boolean => (STYLE_STAGES as readonly string[]).includes(s);
 type CountdownStage = (typeof COUNTDOWN_STAGES)[number];
 const isCountdown = (s: string): s is CountdownStage => (COUNTDOWN_STAGES as readonly string[]).includes(s);
@@ -652,6 +653,13 @@ export async function tournamentTestStage(ctx: Ctx, body: Record<string, unknown
     ctx.db.prepare(`UPDATE players SET is_active = 0 WHERE group_id = ? AND display_name IN (${ZIP115_EXTRA.map((n) => `'${n}'`).join(', ')}) AND phone_number LIKE '%555-022%'`).bind(group.id),
   ]);
   if (stage === 'none') return { ok: true, stage };
+  // Zip 125 (🎾125.tourney drilldown): History > Tournaments with one finished tournament of every kind (server/zip125Test.ts).
+  if (isZip125Stage(stage))
+    return zip125Stage(ctx, group, stage, {
+      ldEnded: () => zip58Stage(ctx, group, 'ended'),
+      amDone: () => americanoStage(ctx, group, 'am_done'),
+      partnerDone: () => zip115Stage(ctx, group, 'zip115_done'),
+    });
   if (isZip119Stage(stage))
     return zip119Stage(ctx, group, stage, {
       day: (s, teams) => dayStage(ctx, group, s, undefined, USUAL_SCORE, teams),

@@ -625,7 +625,7 @@ export async function awardSeen(ctx: Ctx, who: TournamentActor, body: Record<str
 // ---------------------------------------------------------------------------------------------------------------------
 
 /** Hidden tournaments (Zip 59) stay out of the records too. */
-const NOT_HIDDEN = `NOT EXISTS (SELECT 1 FROM task_log h WHERE h.session_id IS NULL AND h.task = 'tournament_hidden:' || t.id AND h.kind IN ('mark', 'sent') AND h.kind = 'mark')`;
+export const NOT_HIDDEN = `NOT EXISTS (SELECT 1 FROM task_log h WHERE h.session_id IS NULL AND h.task = 'tournament_hidden:' || t.id AND h.kind IN ('mark', 'sent') AND h.kind = 'mark')`;
 
 /** GET /api/admin/tournament-history: finished tournaments (newest first) and wins by player. */
 export async function tournamentHistory(ctx: Ctx): Promise<TournamentHistoryView> {

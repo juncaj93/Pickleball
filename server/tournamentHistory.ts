@@ -1,0 +1,162 @@
+// Zip 125 (🎾125.tourney drilldown): GET /api/admin/tournament-history/:id, one finished tournament for History > Tournaments' detail page.
+// Organizer only, read only, loaded only when the organizer taps a tournament in the list: ONE database trip (one batch). The list
+// (GET /api/admin/tournament-history, server/tournamentEnd.ts tournamentHistory) is unchanged and never carries any of this.
+//
+// What it reuses (nothing is ranked or priced twice):
+//   - the standings: End's saved order through the board's one function (shared/results.ts boardRows), the same rows players see after End and
+//     the End card showed; Locked doubles' point difference from doublesOutcome (the End card's "+4 pts"), Americano's points as saved.
+//   - the games: the organizer's own night views (server/tournamentDay.ts adminDayView, server/americanoDay.ts adminRoundsView), so a game's
+//     labels ("Final · Court 1", "Game A · Court 1") and scores read exactly as on the night's All rounds scoreboard.
+//   - the prizes: the ledger rows End wrote (reason 'tour:<id>:champion' / ':second'), who got which finish from the saved results.
+// Hidden tournaments stay out (the list's own rule). An old tournament (no games, no scores, no teams) answers with what it has.
+import type { Ctx } from './context';
+import { HttpError } from './http';
+import * as v from './validate';
+import { organizerIdRead } from './repo';
+import { organizerOn, type SignupRow, type TournamentRow } from './tournament';
+import { NOT_HIDDEN } from './tournamentEnd';
+import { adminDayView, doublesOutcome, type DayRows, type GameRow, gamesSqlFor, type TeamRow, type TieRow, teamsSqlFor, tiesSqlFor } from './tournamentDay';
+import { adminRoundsView } from './americanoDay';
+import { ticketsSqlFor, type TicketWithName } from './tournamentMoney';
+import { boardRows, type ResultSource } from '../shared/results';
+import { diffLabel } from '../shared/scores';
+import { formatName, type TournamentFormat } from '../shared/tournament';
+import { PARTNER_NAME } from '../shared/partner';
+import {
+  americanoDiffs,
+  doublesScored,
+  type HistoryStanding,
+  type PrizeLedgerRow,
+  prizeReasons,
+  prizesOf,
+  type PrizeResult,
+  signedNumber,
+  type TournamentDetailView,
+} from '../shared/tournamentHistory';
+
+type ResultRow = ResultSource & PrizeResult;
+
+/** The tournament's rows, in one batch. Everything but the tournament itself is keyed by its id; the first read decides whether it may be shown. */
+function detailReads(ctx: Ctx, groupId: string, id: string, orgRead: { sql: string; values: unknown[] } | null) {
+  const db = ctx.db;
+  const [champ, second] = prizeReasons(id);
+  return [
+    db.prepare(`SELECT t.* FROM tournaments t WHERE t.id = ? AND t.group_id = ? AND t.status = 'ended' AND ${NOT_HIDDEN}`).bind(id, groupId),
+    db
+      .prepare(
+        `SELECT r.player_id, r.finish, r.wins, r.losses, r.points, r.team_name, r.partner_id, r.medal, r.award, p.display_name FROM tournament_results r
+         JOIN players p ON p.id = r.player_id WHERE r.tournament_id = ? ORDER BY r.rowid`,
+      )
+      .bind(id),
+    db.prepare(teamsSqlFor('?')).bind(id),
+    db.prepare(gamesSqlFor('?')).bind(id),
+    db.prepare(tiesSqlFor('?')).bind(id),
+    db.prepare(`SELECT s.*, p.display_name, p.is_active, NULL AS first_level FROM tournament_signups s JOIN players p ON p.id = s.player_id WHERE s.tournament_id = ? ORDER BY s.joined_at, s.rowid`).bind(id),
+    db.prepare(ticketsSqlFor('?')).bind(id),
+    db
+      .prepare(`SELECT l.player_id, l.amount_cents, l.reason, p.display_name FROM credit_ledger l LEFT JOIN players p ON p.id = l.player_id WHERE l.group_id = ? AND l.reason IN (?, ?) ORDER BY l.rowid`)
+      .bind(groupId, champ, second),
+    ...(orgRead ? [db.prepare(orgRead.sql).bind(...orgRead.values)] : []),
+  ];
+}
+
+export async function tournamentHistoryDetail(ctx: Ctx): Promise<TournamentDetailView> {
+  const group = await organizerOn(ctx);
+  const id = v.id(ctx.params.id, 'tournament');
+  const res = await ctx.db.batch(detailReads(ctx, group.id, id, group.organizer_player_id ? organizerIdRead(group) : null));
+  const t = (res[0].results as unknown as TournamentRow[])[0];
+  if (!t) throw new HttpError(404, 'not_found', 'This tournament is not in History.');
+  const results = res[1].results as unknown as ResultRow[];
+  const day: DayRows = { teams: res[2].results as unknown as TeamRow[], games: res[3].results as unknown as GameRow[], ties: res[4].results as unknown as TieRow[] };
+  const signups = res[5].results as unknown as SignupRow[];
+  const tickets = res[6].results as unknown as TicketWithName[];
+  const ledger = res[7].results as unknown as PrizeLedgerRow[];
+  // The organizer's own player (server/repo.ts organizerIdOf's two ways, with no trip of its own): the linked player, else the organizer's name.
+  const orgName = (group.organizer_name ?? '').trim().toLowerCase();
+  const orgId = (res[8]?.results as { id: string }[] | undefined)?.[0]?.id ?? (orgName ? (results.find((r) => r.display_name.trim().toLowerCase() === orgName)?.player_id ?? null) : null);
+  const format: TournamentFormat = t.format === 'americano' ? 'americano' : 'doubles';
+  const partner = format === 'doubles' && (t as TournamentRow & { pick_partner?: number | null }).pick_partner === 1;
+  const tz = group.timezone;
+
+  // The games, through the night's own views. Only rows that were saved: an old night with none says so (never a schedule worked out now).
+  let games: TournamentDetailView['games'] = format === 'doubles' ? { kind: 'doubles', list: [] } : { kind: 'americano', list: [], sits: [] };
+  let diff: ReadonlyMap<number, number> = new Map();
+  try {
+    if (format === 'doubles' && day.teams.length && day.games.length) {
+      games = { kind: 'doubles', list: adminDayView(t, 'doubles', signups, tickets, day, tz, ctx.nowMs).games };
+      diff = doublesOutcome(t, day, tz, ctx.nowMs).diff;
+    } else if (format === 'americano' && day.games.some((g) => g.slot_a.includes('+'))) {
+      const r = adminRoundsView(t, signups, tickets, day.games, tz, ctx.nowMs);
+      games = { kind: 'americano', list: r.games, sits: r.sits };
+    }
+  } catch {
+    // An old row the night's rules cannot read: the page still opens, with the standings and prizes.
+    games = format === 'doubles' ? { kind: 'doubles', list: [] } : { kind: 'americano', list: [], sits: [] };
+    diff = new Map();
+  }
+  const scored = games.list.some((g) => g.scoreA !== null && g.scoreB !== null);
+
+  // The standings: End's saved order (the board's one function), the End card's chip, and the other tiebreaker number as a small line.
+  const board = boardRows(format, results, null);
+  let standings: HistoryStanding[];
+  if (format === 'doubles') {
+    const seatByName = new Map(day.teams.map((x) => [x.name, x.seat]));
+    const pointsFor = games.kind === 'doubles' ? doublesScored(games.list) : new Map<number, number>();
+    standings = board.map((r) => {
+      const seat = seatByName.get(r.name);
+      const show = scored && seat !== undefined;
+      return {
+        name: r.name,
+        ...(r.players?.length ? { players: r.players } : {}),
+        record: r.record,
+        chip: show ? diffLabel(diff.get(seat) ?? 0) : '',
+        ...(show ? { detail: `${pointsFor.get(seat) ?? 0} points scored` } : {}),
+        ...(r.medal ? { medal: true as const } : {}),
+        ...(r.out ? { out: true as const } : {}),
+      };
+    });
+  } else {
+    const diffs = games.kind === 'americano' ? americanoDiffs(games.list) : new Map<string, number>();
+    const idOf = new Map(results.map((r) => [r.display_name, r.player_id]));
+    standings = board.map((r) => {
+      const pid = idOf.get(r.name);
+      return {
+        name: r.name,
+        record: r.record,
+        chip: `${r.points ?? 0} pts`,
+        ...(scored && pid !== undefined ? { detail: `${signedNumber(diffs.get(pid) ?? 0)} point difference` } : {}),
+        ...(r.medal ? { medal: true as const } : {}),
+        ...(r.out ? { out: true as const } : {}),
+      };
+    });
+  }
+  const top = board.find((r) => r.medal);
+  // Americano ranks by the share of games won when the schedule gave players different game counts (the night's own rule), else by wins.
+  const counts = new Set(results.filter((r) => r.finish !== null).map((r) => r.wins + r.losses));
+  const standingsNote =
+    format === 'americano'
+      ? counts.size > 1
+        ? 'Ranked by share of games won, then total points.'
+        : 'Ranked by wins, then total points.'
+      : scored
+        ? 'The Final’s winners first. W-L and point difference over every game.'
+        : 'The Final’s winners first. W-L over every game.';
+  const gamesNote = !games.list.length ? 'No games were saved for this tournament.' : !scored ? 'Scores were not saved for these games, only who won.' : undefined;
+  const { prizes, paidCents } = prizesOf(t.id, results, ledger, orgId);
+  return {
+    id: t.id,
+    name: t.name,
+    date: t.final_date,
+    format,
+    style: partner ? 'partner' : format,
+    styleName: partner ? PARTNER_NAME : formatName(format),
+    players: results.length,
+    winner: top ? { name: top.name, ...(top.players?.length ? { players: top.players } : {}) } : null,
+    standings,
+    standingsNote,
+    games,
+    ...(gamesNote ? { gamesNote } : {}),
+    prizes,
+    paidCents,
+  };
+}
