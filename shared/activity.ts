@@ -276,6 +276,9 @@ function lineText(e: ActivityEntry, tz: string, organizer: string, opts: { names
     // Zip 95: the Level check card's Yes (Save) and No. Only the organizer sees Activity; the player never sees the No.
     case 'tournament_level_check':
       return typeof d.level === 'string' ? `${who} suggested ${d.level} for ${player} next time (after ${tourName(d)})` : `${who} kept ${player}’s level after ${tourName(d)}`;
+    // Zip 126: the Skills table's Rec (one recommended level per player). Only the organizer sees Activity.
+    case 'player_rec':
+      return typeof d.level === 'string' ? `${who} set ${player}’s Rec to ${d.level}` : `${who} cleared ${player}’s Rec`;
     case 'tournament_date':
       return typeof d.date === 'string' ? `${who} picked ${d.date} for ${theTour(d)}` : `${who} took back the date for ${theTour(d)}`;
     // Zip 60: how the format was set. The players' vote (with the counts), the tie rule, or the organizer.

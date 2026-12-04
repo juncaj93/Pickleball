@@ -15,7 +15,7 @@ import * as tournamentDay from './tournamentDay';
 import * as partner from './partner';
 import * as tournamentEnd from './tournamentEnd';
 import * as downgrade from './tournamentDowngrade';
-import { saveLevelCheck } from './levelCheck';
+import { saveLevelCheck, saveRec } from './levelCheck';
 import { refundCreditBalance, resolveRefundRequest } from './creditActions';
 import { finalizeSession, reopenFinalize } from './finalize';
 import { enterGroupWord, runSetup, setupStatus } from './setup';
@@ -269,6 +269,8 @@ route('GET', '/api/admin/tournament-wins', tournamentEnd.adminWins);
 route('GET', '/api/admin/champions', tournamentEnd.adminChampions);
 // Zip 95 (server/levelCheck.ts): the Level check card's Save and No (one task_log row per answer, no migration).
 route('POST', '/api/admin/level-check', saveLevelCheck);
+// Zip 126 (server/levelCheck.ts): the Skills table's Rec column (one recommended level per player; set or clear).
+route('POST', '/api/admin/rec', saveRec);
 // Zip 79: History > Skills (every finalized level per ended tournament; its own request, only when the tab opens).
 route('GET', '/api/admin/skills', tournamentEnd.skillsHistory);
 // Zip 55, PREVIEW ONLY (server/tournamentTest.ts): the Tournament test page's stage buttons. Not found wherever PREVIEW_CALM is not on (live),

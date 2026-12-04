@@ -48,6 +48,7 @@ import { doublesOutcome, type DayRows, loadDay } from './tournamentDay';
 import { KEPT, keptOff, loadTickets, sqlText, ticketBackStatements, type TicketWithName } from './tournamentMoney';
 import { logPlayer, organizerOn, openById, realTimes, styleDecided, type SignupRow, todayKey, type TournamentActor, type TournamentRow, tournamentsFlags } from './tournament';
 import type { SkillsView } from '../shared/skills';
+import { recOf } from '../shared/levelCheck';
 import { type ChampionRow, type ChampionsView, championsFrom } from '../shared/champions';
 import { organizerSignedIn } from './zip13';
 import { ADMIN_COOKIE } from './context';
@@ -733,7 +734,7 @@ export async function skillsHistory(ctx: Ctx): Promise<SkillsView> {
       .bind(group.id),
     ctx.db
       .prepare(
-        `SELECT r.tournament_id, r.player_id, COALESCE(r.approved_level, r.picked_level) AS level, p.display_name, t.final_date
+        `SELECT r.tournament_id, r.player_id, COALESCE(r.approved_level, r.picked_level) AS level, p.display_name, p.rec_level, t.final_date
          FROM tournament_results r JOIN tournaments t ON t.id = r.tournament_id JOIN players p ON p.id = r.player_id
          WHERE t.group_id = ? AND t.status = 'ended' AND t.final_date IS NOT NULL AND p.is_active = 1 AND COALESCE(r.approved_level, r.picked_level) IS NOT NULL AND ${NOT_HIDDEN}
          ORDER BY t.final_date, t.ended_at, t.id`,
@@ -742,8 +743,9 @@ export async function skillsHistory(ctx: Ctx): Promise<SkillsView> {
   ]);
   const tournaments = (ts.results as { id: string; name: string; final_date: string }[]).map((t) => ({ id: t.id, name: t.name, date: t.final_date }));
   const by = new Map<string, SkillsView['players'][number]>();
-  for (const r of rs.results as { tournament_id: string; player_id: string; level: number; display_name: string; final_date: string }[]) {
-    const p = by.get(r.player_id) ?? { id: r.player_id, name: r.display_name, levels: [] };
+  // Zip 126: each player's Rec rides this same row (players.rec_level): no new trip, no new statement.
+  for (const r of rs.results as { tournament_id: string; player_id: string; level: number; display_name: string; rec_level: number | null; final_date: string }[]) {
+    const p = by.get(r.player_id) ?? { id: r.player_id, name: r.display_name, rec: recOf(r.rec_level), levels: [] };
     p.levels.push({ tournamentId: r.tournament_id, date: r.final_date, level: r.level });
     by.set(r.player_id, p);
   }
