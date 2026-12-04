@@ -49,8 +49,11 @@ import {
   cleanDays,
   dayKey,
   dayLong,
-  isLevel,
   levelShort,
+  SNAP_LEVEL_SQL,
+  snapLevel,
+  levelCountsOf,
+  levelPick,
   MAX_DATES,
   MAX_PRICE_CENTS,
   MAX_SPOTS,
@@ -367,7 +370,7 @@ async function activeTournamentForPlayer(db: D1Database, group: GroupRow, player
     .catch(() => null);
 }
 
-type ActiveRow = TournamentRow & { org_saved: string | null; viewer_name: string | null; my_signup: string | null; ties_json?: string; ended_at?: string | null };
+type ActiveRow = TournamentRow & { org_saved: string | null; viewer_name: string | null; my_signup: string | null; ties_json?: string; ended_at?: string | null; level_counts?: string | null };
 /**
  * Zip 79 (was Zip 77's Americano-only 6 hours): an ended tournament (either style) whose date is at most 2 days back, so its results card can
  * show on the night and the whole next day (shared/results.ts resultsShowing decides to the day, Eastern). Worked out from ?2 (the canceled
@@ -391,11 +394,29 @@ const DOWNGRADE_FOR_PLAYER = (idRef: string) =>
 /** A player's pick (?1 the group, ?2 the canceled cutoff): the open tournament, else one ended in the last two days, else one canceled lately. */
 const ACTIVE_WHERE = `t.group_id = ?1 AND (t.status IN ${OPEN} OR ${shownEnded('t.')} OR ${shownCanceled('t.')})
        ORDER BY CASE WHEN t.status = 'canceled' THEN 2 WHEN t.status = 'ended' THEN 1 ELSE 0 END, t.created_at DESC, t.id LIMIT 1`;
+/**
+ * Zip 127: Sign up, step 1's pickleballs: how many players have each level as their LATEST level, as one JSON column ('{"300":3,"350":6}') ON the
+ * tournament row the player's screen already reads (no new trip, no new statement). The latest level is History > Skills' own: each active
+ * player's finalized level (the organizer's, else their pick) at their last ended tournament that is not hidden; an old level (3.2) counts on
+ * the nearest of the five. Only while the tournament takes sign-ups (not ended, not canceled); else NULL and nothing is looked up.
+ */
+const LEVEL_COUNTS_COL = `CASE WHEN t.status IN ('ended', 'canceled') THEN NULL ELSE (
+         SELECT json_group_object(lv, n) FROM (
+           SELECT ${SNAP_LEVEL_SQL('x.level')} AS lv, COUNT(*) AS n FROM (
+             SELECT (SELECT COALESCE(r.approved_level, r.picked_level) FROM tournament_results r JOIN tournaments t3 ON t3.id = r.tournament_id
+                      WHERE r.player_id = p.id AND t3.group_id = p.group_id AND t3.status = 'ended' AND t3.final_date IS NOT NULL
+                        AND COALESCE(r.approved_level, r.picked_level) IS NOT NULL
+                        AND ${notHiddenSql('t3.id')}
+                      ORDER BY t3.final_date DESC, t3.ended_at DESC, t3.id DESC LIMIT 1) AS level
+             FROM players p WHERE p.group_id = t.group_id AND p.is_active = 1) x
+           WHERE x.level IS NOT NULL GROUP BY lv)) END AS level_counts`;
+
 const ACTIVE_FOR_PLAYER_SQL = `SELECT t.*, ${tiesJsonSql('t')}, ${markDetailSql(TIME_TASK, 't.id')} AS time_moved, ${START_COL('t.id')},
          CASE WHEN t.visibility = 'all' THEN NULL ELSE (SELECT id FROM players WHERE id = ?3 AND group_id = t.group_id) END AS org_saved,
          CASE WHEN t.visibility = 'all' THEN NULL ELSE (SELECT display_name FROM players WHERE id = ?4 AND group_id = t.group_id) END AS viewer_name,
          CASE WHEN t.status = 'canceled' THEN (SELECT status FROM tournament_signups WHERE tournament_id = t.id AND player_id = ?4) ELSE NULL END AS my_signup,
-         CASE WHEN t.status = 'canceled' THEN ${DOWNGRADE_FOR_PLAYER('t.id')} ELSE NULL END AS downgraded
+         CASE WHEN t.status = 'canceled' THEN ${DOWNGRADE_FOR_PLAYER('t.id')} ELSE NULL END AS downgraded,
+         ${LEVEL_COUNTS_COL}
        FROM tournaments t WHERE ${ACTIVE_WHERE}`;
 
 /** Zip 77: a tournament's saved results with the names (the reveal board). Only an ended tournament has any. */
@@ -895,20 +916,20 @@ async function visibleTo(
   viewAs: boolean,
   pre?: TourPre<ActiveRow>,
   orgOf: () => Promise<string | null> = () => organizerIdOf(ctx.db, group),
-): Promise<{ t: TournamentRow; onlyMe: boolean } | null> {
+): Promise<{ t: TournamentRow; onlyMe: boolean; counts?: string | null } | null> {
   // Zip 62: a screen's batch reads the rows only after this same switch question said on (playerTourReads), so it is not asked twice.
   if (!pre && !(await tournamentsFlags(ctx, group.id)).on) return null;
   // Zip 62: the row the screen's batch already read, else the one read of before.
   const row = pre ? pre.row : await activeTournamentForPlayer(ctx.db, group, playerId, ctx.nowMs);
   if (!row) return null;
-  const { org_saved: orgSaved, viewer_name: viewerName, my_signup: mySignupStatus, ties_json: _ties, ...t } = row;
+  const { org_saved: orgSaved, viewer_name: viewerName, my_signup: mySignupStatus, ties_json: _ties, level_counts: counts, ...t } = row;
   void _ties;
   // Zip 56: a canceled tournament's plain card is only for the players who were on its list, and only until its date has passed.
   if (statusOf(t) === 'canceled' && (mySignupStatus !== 'in' || datePassed(t, todayKey(ctx.nowMs, group.timezone)))) return null;
   // Every offered date has passed with none picked: hidden from every player (Alex, Zip 55 feedback), the same as none open. The organizer's
   // Home card says "Dates have passed. Add dates."; Edit settings with new dates shows it again.
   if (statusOf(t) === 'signup' && openDatesOf(t, todayKey(ctx.nowMs, group.timezone)).length === 0) return null;
-  if (t.visibility === 'all') return { t, onlyMe: false };
+  if (t.visibility === 'all') return { t, onlyMe: false, counts };
   // Only me: the organizer's own player, on the organizer's own signed-in phone (or the organizer's View as of their own player). Any other
   // player is answered from the one read above (organizerIdOf's own rule: the saved player if it still exists, else the name in Settings), so
   // the Only me path costs exactly the trips of "no tournament open". Only a phone that passes this is checked further.
@@ -919,7 +940,7 @@ async function visibleTo(
   if (!viewAs && !(await organizerSignedIn(ctx, group.id))) return null;
   // Only the organizer's own signed-in phone (or View as) gets here: two players with the organizer's name, only the first is theirs.
   if (!orgSaved && playerId !== (await orgOf())) return null;
-  return { t, onlyMe: true };
+  return { t, onlyMe: true, counts };
 }
 
 /** The picked date as the screens show it: once picked, while tickets are open on it, and on a canceled tournament's card. */
@@ -1097,9 +1118,12 @@ export async function playerTournamentFor(
     me: mine ? { level: mine.picked_level, dates: storedDays(mine.dates), ...(tbd ? { formatVote: isFormatVote(mine.format_vote) ? mine.format_vote : ('either' as const) } : {}) } : null,
     ...(tbd ? { formatTbd: true as const } : {}),
     ...(alert ? { formatAlert: alert } : {}),
-    ...(before ? { lockedLevel: before.first_level ?? before.picked_level } : {}),
+    // Zip 127: an old level (3.2) snaps to the nearest of the five (the sign-up skips the level step on it).
+    ...(before ? { lockedLevel: snapLevel(before.first_level ?? before.picked_level) } : {}),
     // Zip 79: never on the list of this one: Sign up starts on the level agreed at their last tournament (and picking higher plays the level up).
     ...(!mine && !before && statusOf(t) !== 'canceled' ? await previousLevelOf(ctx, group, playerId, pre) : {}),
+    // Zip 127: the pickleballs on each level (counts only), with the level step.
+    ...(!mine && !before && statusOf(t) !== 'canceled' ? { levelCounts: levelCountsOf(seen.counts) } : {}),
     ...(onlyMe ? { onlyMe: true as const } : {}),
   };
   // Zip 115: Pick your partner: the pairs as this player sees them (names only), from the rows already read (and the group's players, by id).
@@ -1142,7 +1166,8 @@ type PreviousRow = { level?: number | null; rec?: number | null; since?: number 
  * player's Rec, shown when it DIFFERS from the previous level (higher or lower; shared/levelCheck.ts recDiffers), never when it is the same.
  */
 export function previousFrom(row: PreviousRow | undefined): { previousLevel: number | null; recommendedLevel: number | null } {
-  const previous = typeof row?.level === 'number' && row.level > 0 ? row.level : null;
+  // Zip 127: an old level (3.2) starts the sign-up on the nearest of the five (3.0).
+  const previous = typeof row?.level === 'number' && row.level > 0 ? snapLevel(row.level) : null;
   const rec = recOf(row?.rec);
   return { previousLevel: previous, recommendedLevel: recDiffers(rec, previous) && !row?.since ? rec : null };
 }
@@ -2123,8 +2148,10 @@ export async function setTournamentLevel(ctx: Ctx, body: Record<string, unknown>
   const group = await organizerOn(ctx);
   const t = await openById(ctx, group);
   const playerId = v.id(body.playerId, 'playerId');
-  if (!isLevel(body.level)) bad('invalid_level', 'Pick a level.');
-  const level = body.level as number;
+  // Zip 127: one of the five; a level from the old list (a page open from before) is saved snapped to the nearest of the five.
+  const picked = levelPick(body.level);
+  if (picked === null) bad('invalid_level', 'Pick a level.');
+  const level = picked as number;
   const row = await ctx.db
     .prepare("SELECT s.id, p.display_name FROM tournament_signups s JOIN players p ON p.id = s.player_id WHERE s.tournament_id = ? AND s.player_id = ? AND s.status = 'in'")
     .bind(t.id, playerId)
@@ -2463,8 +2490,11 @@ export async function playerTournamentSignup(ctx: Ctx, who: TournamentActor, bod
     .prepare("SELECT level FROM tournament_level_history WHERE tournament_id = ? AND player_id = ? AND set_by = 'player' ORDER BY created_at, rowid LIMIT 1")
     .bind(t.id, playerId)
     .first<{ level: number }>();
-  if (!first && !isLevel(body.level)) bad('invalid_level', 'Pick your level.');
-  const level = first ? first.level : (body.level as number);
+  // Zip 127: one of the five; a level from the old list (a sheet open from before) is saved snapped to the nearest of the five. A first pick
+  // on the old list (3.2, in the level history) comes back as the nearest of the five.
+  const sent = levelPick(body.level);
+  if (!first && sent === null) bad('invalid_level', 'Pick your level.');
+  const level = first ? snapLevel(first.level) : (sent as number);
   const dates = readDates(body, openDatesOf(t, todayKey(ctx.nowMs, who.group.timezone)));
   const before = await mySignup(ctx.db, t.id, playerId);
   const vote = readVote(body, await votePending(ctx, who.group, t), before?.format_vote);
@@ -2490,7 +2520,7 @@ export async function playerTournamentSignup(ctx: Ctx, who: TournamentActor, bod
       .prepare(
         `INSERT INTO tournament_signups (id, tournament_id, player_id, status, picked_level, approved_level, dates, joined_at, created_at, updated_at, backed_out_at, format_vote)
          SELECT ?1, ?2, ?3, 'in',
-           COALESCE((SELECT level FROM tournament_level_history WHERE tournament_id = ?2 AND player_id = ?3 AND set_by = 'player' ORDER BY created_at, rowid LIMIT 1), ?4),
+           COALESCE(${SNAP_LEVEL_SQL("(SELECT level FROM tournament_level_history WHERE tournament_id = ?2 AND player_id = ?3 AND set_by = 'player' ORDER BY created_at, rowid LIMIT 1)")}, ?4),
            NULL, ?5, ?6, ?6, ?6, NULL, ?11 WHERE EXISTS (SELECT 1 FROM tournaments WHERE id = ?7 AND status = ?8 AND offered_dates = ?9 AND final_date IS ?10)
          ON CONFLICT (tournament_id, player_id) DO UPDATE SET
            joined_at = CASE WHEN tournament_signups.status = 'in' THEN tournament_signups.joined_at ELSE excluded.joined_at END,

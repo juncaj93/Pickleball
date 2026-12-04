@@ -12,7 +12,7 @@
 
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { RecSaved } from '../../../shared/levelCheck';
-import { levelShort } from '../../../shared/tournament';
+import { levelShort, snapLevelOrNull } from '../../../shared/tournament';
 import {
   CHART_LEVELS,
   changeText,
@@ -203,7 +203,8 @@ function RecSheet({ row, onClose, onSaved }: { row: LevelRow | null; onClose: ()
   const [pick, setPick] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const toast = useToast();
-  const value = pick ?? row?.rec ?? row?.current ?? null;
+  // Zip 127: an old latest level (3.2) starts the picker on the nearest of the five.
+  const value = pick ?? row?.rec ?? snapLevelOrNull(row?.current);
   const first = (row?.name ?? '').split(' ')[0];
   const close = () => {
     setPick(null);

@@ -195,7 +195,8 @@ describe('zip 79 part 2: previous level and the level up', () => {
     expect(vic.me).toBeNull();
     // Vic picked 3.2 last time and the organizer set 3.0: 3.0.
     expect(vic.previousLevel).toBe(300);
-    expect((await group('Reese')).tournament.previousLevel).toBe(275);
+    // Zip 127: Reese's old 2.7 starts the sign-up on the nearest of the five (a tie goes up: 3.0).
+    expect((await group('Reese')).tournament.previousLevel).toBe(300);
     expect((await group('Kai')).tournament.previousLevel).toBeUndefined();
     // Parker is on the list (his own pick stands): no previous level.
     expect((await group('Parker')).tournament.previousLevel).toBeUndefined();
@@ -206,10 +207,12 @@ describe('zip 79 part 2: previous level and the level up', () => {
   it('the count: 0.1 steps from the previous level, the last on the new level’s own label; big jumps skip steps; the ticks speed up and land at 1.8 s', () => {
     expect(countSteps(300, 340)).toEqual(['3.0', '3.1', '3.2', '3.3', '3.4']);
     expect(countSteps(275, 300)).toEqual(['2.7', '2.8', '2.9', '3.0']);
-    expect(countSteps(340, 360)).toEqual(['3.4', '3.5', '3.6+']);
-    const big = countSteps(250, 360);
+    // Zip 127: the five levels (an old 3.6 is a plain number now; the top is 4.0).
+    expect(countSteps(340, 360)).toEqual(['3.4', '3.5', '3.6']);
+    expect(countSteps(300, 350)).toEqual(['3.0', '3.1', '3.2', '3.3', '3.4', '3.5']);
+    const big = countSteps(250, 400);
     expect(big[0]).toBe('2.5');
-    expect(big[big.length - 1]).toBe('3.6+');
+    expect(big[big.length - 1]).toBe('4.0');
     expect(big.length).toBeLessThanOrEqual(7);
     const t = tickTimes(4);
     expect(t[t.length - 1]).toBeCloseTo(1800, 5);

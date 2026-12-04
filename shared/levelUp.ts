@@ -14,7 +14,7 @@ const MOST_TICKS = 6;
 
 /**
  * The numbers the count shows, from the previous level to the new one in 0.1 steps ("3.0", "3.1", ... "3.4"; the last one is the new level's
- * own label, so 3.6+ ends on "3.6+"). A jump of more than MOST_TICKS steps keeps the first, the last and evenly spread steps between.
+ * own label: 3.0 to 3.5 counts 3.0, 3.1, 3.2, 3.3, 3.4, 3.5). A jump of more than MOST_TICKS steps keeps the first, the last and evenly spread steps between.
  */
 export function countSteps(from: number, to: number): string[] {
   const a = Math.round(Number(levelShort(from)) * 10);

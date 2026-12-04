@@ -10,7 +10,7 @@
 import { theName } from '../../shared/credit';
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FormatVote, PlayerTicketsView, PlayerTournamentView } from '../../shared/tournament';
-import { DEFAULT_FORMAT_VOTE, dayShort, formatLine, formatName, monthsBetween, monthSpan, shortClock, startLabel, stubParts } from '../../shared/tournament';
+import { DEFAULT_FORMAT_VOTE, dayShort, formatLine, formatName, monthsBetween, monthSpan, shortClock, snapLevelOrNull, startLabel, stubParts } from '../../shared/tournament';
 import { payByLabel, payCountdown, placeWord } from '../../shared/tournamentTickets';
 import { earlyCardOf } from '../../shared/earlyBird';
 import { recDiffers } from '../../shared/levelCheck';
@@ -22,7 +22,7 @@ import { TOUR_ROW_ACTION, type TourRowAction } from '../TourWeekRow';
 import { ConfirmDialog, Pickleball, Sheet, useToast } from '../ui';
 import { PaySheet } from '../PaySheet';
 import type { TournamentPayInfo } from '../TournamentSlot';
-import { type DayLook, LevelList, MonthCalendar, useMoreBelow, VoteList } from './parts';
+import { type DayLook, LevelKey, LevelList, MonthCalendar, useMoreBelow, VoteList } from './parts';
 import { DayBody, GamesCard } from './GameDayView';
 import { ResultsRow } from './Results';
 import { LevelUp } from './LevelUp';
@@ -1251,7 +1251,8 @@ function SignUpSheet({
   // Alex: a level is picked once. Someone signing up again (after Drop out or Back out) keeps their first level: no level step.
   const locked = t.lockedLevel ?? null;
   // Zip 79: a player who played before starts on the level agreed at their last tournament ("PREVIOUS RATING"). First-timers: as before.
-  const previous = locked === null ? (t.previousLevel ?? null) : null;
+  // Zip 127: an old level (3.2) starts on the nearest of the five (the server snaps it too).
+  const previous = locked === null ? snapLevelOrNull(t.previousLevel) : null;
   // Zip 95 (pictures 3 and 4): the level the organizer recommended: a green "RECOMMENDED" tag on its row. The previous level stays picked;
   // the player chooses (picking a higher one plays the level up like any higher level). Zip 126: the player's Rec, shown when it DIFFERS from
   // the previous level (higher or lower; a lower Rec never lowers anything by itself).
@@ -1295,10 +1296,14 @@ function SignUpSheet({
       {step === 1 ? (
         <div data-tm-step="1">
           <p className="tm-eyebrow">{stepWords(1, 'Your level')}</p>
-          <LevelList value={level} onPick={setLevel} previous={previous ?? undefined} recommended={recommended ?? undefined} />
-          <p className="tm-help tm-level-note" data-tm-level-note>
-            Not sure? Ask {org}.
-          </p>
+          <LevelList value={level} onPick={setLevel} previous={previous ?? undefined} recommended={recommended ?? undefined} counts={t.levelCounts} />
+          {/* Zip 127 (mockups/1): one row, "Not sure?" on the left, the boxed key on the right (its own right-aligned line when it does not fit). */}
+          <div className={t.levelCounts ? 'tm-level-foot' : undefined}>
+            <p className="tm-help tm-level-note" data-tm-level-note>
+              Not sure? Ask {org}.
+            </p>
+            {t.levelCounts && <LevelKey />}
+          </div>
           <SheetBottom>
             <button type="button" className="btn" disabled={level === null || levelUp !== null} onClick={next} data-tm-next>
               Next

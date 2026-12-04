@@ -59,25 +59,27 @@ describe('zip 126: the rules', () => {
     expect(recToneOf(null, 300)).toBe('none');
     expect(recToneOf(undefined, 300)).toBe('none');
     expect(recToneOf(300, 300)).toBe('same');
-    expect(recToneOf(320, 300)).toBe('differs');
-    expect(recToneOf(275, 300)).toBe('differs');
-    expect(recDiffers(320, 300)).toBe(true);
-    expect(recDiffers(275, 300)).toBe(true);
+    // Zip 127: the five levels.
+    expect(recToneOf(350, 300)).toBe('differs');
+    expect(recToneOf(250, 300)).toBe('differs');
+    expect(recDiffers(350, 300)).toBe(true);
+    expect(recDiffers(250, 300)).toBe(true);
     expect(recDiffers(300, 300)).toBe(false);
     expect(recDiffers(null, 300)).toBe(false);
-    expect(recDiffers(320, null)).toBe(false);
+    expect(recDiffers(350, null)).toBe(false);
   });
 
   it('the player: the tag only when Rec differs from the previous level, never while locked in for a later one', () => {
-    expect(previousFrom({ level: 300, rec: 320 })).toEqual({ previousLevel: 300, recommendedLevel: 320 });
-    expect(previousFrom({ level: 300, rec: 275 })).toEqual({ previousLevel: 300, recommendedLevel: 275 });
+    expect(previousFrom({ level: 300, rec: 350 })).toEqual({ previousLevel: 300, recommendedLevel: 350 });
+    expect(previousFrom({ level: 300, rec: 250 })).toEqual({ previousLevel: 300, recommendedLevel: 250 });
     expect(previousFrom({ level: 300, rec: 300 })).toEqual({ previousLevel: 300, recommendedLevel: null });
     expect(previousFrom({ level: 300, rec: null })).toEqual({ previousLevel: 300, recommendedLevel: null });
-    expect(previousFrom({ level: 300, rec: 320, since: 1 })).toEqual({ previousLevel: 300, recommendedLevel: null });
-    // Not a level (a hand-edited row): nothing.
+    expect(previousFrom({ level: 300, rec: 350, since: 1 })).toEqual({ previousLevel: 300, recommendedLevel: null });
+    // Not a level (a hand-edited row, or an old one): nothing.
     expect(previousFrom({ level: 300, rec: 333 })).toEqual({ previousLevel: 300, recommendedLevel: null });
+    expect(previousFrom({ level: 300, rec: 320 })).toEqual({ previousLevel: 300, recommendedLevel: null });
     // A first-timer has no previous level: nothing to differ from.
-    expect(previousFrom({ level: null, rec: 320 })).toEqual({ previousLevel: null, recommendedLevel: null });
+    expect(previousFrom({ level: null, rec: 350 })).toEqual({ previousLevel: null, recommendedLevel: null });
     expect(previousFrom(undefined)).toEqual({ previousLevel: null, recommendedLevel: null });
   });
 
@@ -92,7 +94,7 @@ describe('zip 126: the rules', () => {
       ],
       players: [
         { id: 'v', name: 'Vic', rec: 300, levels: [{ tournamentId: 'a', date: '2026-03-01', level: 275 }, { tournamentId: 'c', date: '2026-11-20', level: 300 }] },
-        { id: 's', name: 'Sage', rec: 350, levels: [{ tournamentId: 'b', date: '2026-06-01', level: 340 }] },
+        { id: 's', name: 'Sage', rec: 400, levels: [{ tournamentId: 'b', date: '2026-06-01', level: 340 }] },
         { id: 'z', name: 'Zoe', levels: [{ tournamentId: 'old', date: '2025-11-01', level: 300 }, { tournamentId: 'a', date: '2026-03-01', level: 275 }] },
       ],
     };
@@ -118,16 +120,17 @@ describe('zip 126: Rec save and clear', () => {
     expect(before.players.every((p) => p.rec === null)).toBe(true);
     const levelsBefore = JSON.stringify(w.all('SELECT * FROM tournament_results ORDER BY id'));
 
-    const set = await w.rec('Sage', 350);
+    // Zip 127: Sage's latest 3.4 counts as 3.5, so a 4.0 Rec differs.
+    const set = await w.rec('Sage', 400);
     expect(set.status, set.text).toBe(200);
-    expect(set.data).toMatchObject({ ok: true, rec: 350, changed: true });
-    expect(w.recOfName('Sage')).toBe(350);
+    expect(set.data).toMatchObject({ ok: true, rec: 400, changed: true });
+    expect(w.recOfName('Sage')).toBe(400);
     const v = await w.skills();
-    expect(v.players.find((p) => p.name === 'Sage')!.rec).toBe(350);
+    expect(v.players.find((p) => p.name === 'Sage')!.rec).toBe(400);
     expect(levelsTable(v, 'level').rows.find((r) => r.name === 'Sage')!.recTone).toBe('differs');
 
     // The same value again writes nothing (no second Activity line).
-    expect((await w.rec('Sage', 350)).data).toMatchObject({ changed: false });
+    expect((await w.rec('Sage', 400)).data).toMatchObject({ changed: false });
     // A Rec equal to the latest level: plain.
     expect((await w.rec('Vic', 300)).status).toBe(200);
     expect(levelsTable(await w.skills(), 'level').rows.find((r) => r.name === 'Vic')!.recTone).toBe('same');
@@ -151,7 +154,7 @@ describe('zip 126: Rec save and clear', () => {
     const lines = ((await w.ctx.organizer.call('GET', '/api/admin/activity')).data.entries as ActivityEntry[])
       .filter((e) => e.action === 'player_rec')
       .map((e) => activityText(e, 'America/Detroit', 'Alex'));
-    expect(lines).toEqual(['Alex cleared Sage’s Rec', 'Alex set Vic’s Rec to 3.0', 'Alex set Sage’s Rec to 3.5']);
+    expect(lines).toEqual(['Alex cleared Sage’s Rec', 'Alex set Vic’s Rec to 3.0', 'Alex set Sage’s Rec to 4.0']);
 
     // No level, result, money or sign-up moved.
     expect(JSON.stringify(w.all('SELECT * FROM tournament_results ORDER BY id'))).toBe(levelsBefore);
@@ -163,20 +166,20 @@ describe('zip 126: the Level check card writes Rec', () => {
     const w = await previewWorld();
     const id = await w.stage('zip95_check');
     // Wren already has a Rec from earlier: No keeps it.
-    w.sql('UPDATE players SET rec_level = 340 WHERE id = ?', w.byName.Wren);
-    const yes = await w.ctx.organizer.call('POST', '/api/admin/level-check', { tournamentId: id, playerId: w.byName.Vic, level: 340 });
+    w.sql('UPDATE players SET rec_level = 350 WHERE id = ?', w.byName.Wren);
+    const yes = await w.ctx.organizer.call('POST', '/api/admin/level-check', { tournamentId: id, playerId: w.byName.Vic, level: 350 });
     expect(yes.status, yes.text).toBe(200);
-    expect(w.recOfName('Vic')).toBe(340);
+    expect(w.recOfName('Vic')).toBe(350);
     const no = await w.ctx.organizer.call('POST', '/api/admin/level-check', { tournamentId: id, playerId: w.byName.Wren, level: null });
     expect(no.status, no.text).toBe(200);
-    expect(w.recOfName('Wren')).toBe(340);
+    expect(w.recOfName('Wren')).toBe(350);
     // A second phone's Save for Vic: refused, Rec untouched.
-    const again = await w.ctx.organizer.call('POST', '/api/admin/level-check', { tournamentId: id, playerId: w.byName.Vic, level: 320 });
+    const again = await w.ctx.organizer.call('POST', '/api/admin/level-check', { tournamentId: id, playerId: w.byName.Vic, level: 400 });
     expect(again.status).toBe(409);
-    expect(w.recOfName('Vic')).toBe(340);
+    expect(w.recOfName('Vic')).toBe(350);
     // The Skills table shows it (Vic's latest is The Cold Open's 3.0: blue).
     const row = levelsTable(await w.skills(), 'level').rows.find((r) => r.name === 'Vic')!;
-    expect(row.rec).toBe(340);
+    expect(row.rec).toBe(350);
     expect(row.recTone).toBe('differs');
   });
 });
@@ -203,12 +206,12 @@ describe('zip 126: migration 0032', () => {
     // As live is today before 0032: the answers exist, Rec is empty.
     w.sql('UPDATE players SET rec_level = NULL');
     w.sql(COPY);
-    expect(w.recOfName('Vic')).toBe(320);
+    expect(w.recOfName('Vic')).toBe(350);
     expect(w.recOfName('Wren')).toBeNull();
     expect(w.all('SELECT COUNT(*) AS n FROM players WHERE rec_level IS NOT NULL')[0].n).toBe(1);
     // Running it again changes nothing.
     w.sql(COPY);
-    expect(w.recOfName('Vic')).toBe(320);
+    expect(w.recOfName('Vic')).toBe(350);
     // Used: Vic locked in (a spot) for Winter Classic, created after The Cold Open ended: not copied.
     w.sql('UPDATE players SET rec_level = NULL');
     w.sql(
@@ -233,27 +236,27 @@ describe('zip 126: the player’s next sign-up', () => {
     const vic = await w.tour('Vic');
     expect(vic.status).toBe('signup');
     expect(vic.previousLevel).toBe(300);
-    expect(vic.recommendedLevel).toBe(320);
+    expect(vic.recommendedLevel).toBe(350);
     // Same as the latest level: nothing.
     w.sql('UPDATE players SET rec_level = 300 WHERE id = ?', w.byName.Vic);
     expect((await w.tour('Vic')).recommendedLevel).toBeUndefined();
     // Lower: the tag on the lower level; the previous level stays the one sent to pick.
-    w.sql('UPDATE players SET rec_level = 275 WHERE id = ?', w.byName.Vic);
+    w.sql('UPDATE players SET rec_level = 250 WHERE id = ?', w.byName.Vic);
     const lower = await w.tour('Vic');
     expect(lower.previousLevel).toBe(300);
-    expect(lower.recommendedLevel).toBe(275);
+    expect(lower.recommendedLevel).toBe(250);
     // None.
     w.sql('UPDATE players SET rec_level = NULL WHERE id = ?', w.byName.Vic);
     expect((await w.tour('Vic')).recommendedLevel).toBeUndefined();
-    // The stage's others (off the list, so they see the level step): Parker's Rec is his level (nothing); Rowan's is lower (the tag on 3.4,
+    // The stage's others (off the list, so they see the level step): Parker's Rec is his level (nothing); Rowan's is lower (the tag on 3.0,
     // 3.5 still the previous level); a first-timer (Kai) never gets one.
     const parker = await w.tour('Parker');
-    expect(parker.previousLevel).toBe(360);
+    expect(parker.previousLevel).toBe(350);
     expect(parker.recommendedLevel).toBeUndefined();
     const rowan = await w.tour('Rowan');
     expect(rowan.previousLevel).toBe(350);
-    expect(rowan.recommendedLevel).toBe(340);
-    w.sql('UPDATE players SET rec_level = 320 WHERE id = ?', w.byName.Kai);
+    expect(rowan.recommendedLevel).toBe(300);
+    w.sql('UPDATE players SET rec_level = 350 WHERE id = ?', w.byName.Kai);
     expect((await w.tour('Kai')).recommendedLevel).toBeUndefined();
     // Nobody's Rec reaches anyone else's screen.
     w.sql('UPDATE players SET rec_level = 350 WHERE id = ?', w.byName.Sage);
@@ -263,16 +266,16 @@ describe('zip 126: the player’s next sign-up', () => {
   it('a Rec saved on Skills reaches the sign-up; locked in for a later tournament: nothing (Zip 95’s rule)', async () => {
     const w = await previewWorld();
     const winter = await w.stage('zip126_signup');
-    expect((await w.rec('Vic', 340)).status).toBe(200);
-    expect((await w.tour('Vic')).recommendedLevel).toBe(340);
-    // Vic signs up (picking 3.4) and pays: on Winter Classic's list, no level step, so nothing is sent.
+    expect((await w.rec('Vic', 400)).status).toBe(200);
+    expect((await w.tour('Vic')).recommendedLevel).toBe(400);
+    // Vic signs up (picking 4.0) and pays: on Winter Classic's list, no level step, so nothing is sent.
     const vic = await playerPhone(w.c, 'Vic');
     const t = (await vic.call('GET', '/api/group')).data.tournament;
-    const up = await vic.call('POST', '/api/tournament/signup', { tournamentId: winter, level: 340, dates: [t.openDates[0]] });
+    const up = await vic.call('POST', '/api/tournament/signup', { tournamentId: winter, level: 400, dates: [t.openDates[0]] });
     expect(up.status, up.text).toBe(200);
     expect((await w.tour('Vic')).recommendedLevel).toBeUndefined();
     // Rec itself is never changed by a sign-up.
-    expect(w.recOfName('Vic')).toBe(340);
+    expect(w.recOfName('Vic')).toBe(400);
   });
 });
 
