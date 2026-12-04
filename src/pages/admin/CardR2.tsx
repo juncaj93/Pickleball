@@ -5,7 +5,7 @@ import { type CourtSwitch as CourtSwitchValue, courtStatus, courtSwitchOf } from
 import { rosterLine } from '../../../shared/guestSpot';
 import { COURTRESERVE_BOOKING_URL } from '../../../shared/settings';
 import { cancelByIso, cardTime, formatMonthDay, formatShortDate, formatTime, localParts, ordinal, weekFade } from '../../../shared/time';
-import { useRef, useState } from 'react';
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { api, ApiError, isIOS, useNow } from '../../lib';
 import { siteAddress, smsHref } from '../../../shared/messages';
 import { stillInTextR2 } from '../../../shared/textsR2';
@@ -29,7 +29,8 @@ import { isPlayed, lateDropsAll } from './todo';
 import '../../admin-r2.css';
 import '../../admin-card86.css';
 import { ShortGameTilePill } from './ShortGame';
-import { circleKind, circleWords, crOn, StatusCircle } from './CourtReserveCards';
+import { circleKind, circleWords, crOn, TileBadge } from './CourtReserveCards';
+import { opensShort, paidShort, shortLength } from '../../crBadge';
 
 /**
  * One organizer game card, "Admin screens, round 2" (ADMIN_R2). Same data, same taps and same rules as the card it replaces;
@@ -102,6 +103,123 @@ export function SessionCardR2({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSe
   // Zip 86: the court-cancel deadline, one small gray line under the names, only on the day it falls (and before it passes).
   const cancelBy = live ? cancelByFoot(s.startsAt, now, tz) : null;
   const cancelToday = !!cancelBy && dayNum(Date.parse(cancelByIso(s.startsAt))) === dayNum(now);
+  if (cr) {
+    // Zip 121b layout polish (Alex, Dec 3; only while the sync is on): the tile (the folded row's size) with its court badge, the time and the
+    // short length under it, centered on the card; to its right [paid pill] [court button] [gear], then the balls, then the names, each row
+    // starting at the pill's left edge. No directions button here (the court button opens the map). Narrow: CrTop puts the pill and the
+    // button on their own row (two equal halves) and the gear stays top right. Same data, same taps, same rules as the card above.
+    const dayLabel = formatShortDate(s.startsAt, tz);
+    const courtShown = opensPill || needsBook || (todayOrComing && (ctx.d.gameDayCard === true || s.courtNum !== undefined));
+    const crLength = shortLength(gameMinutes(s.startsAt, s.endsAt));
+    return (
+      <div className="r2-wrap">
+        <article
+          id={`session-${s.id}`}
+          tabIndex={-1}
+          className={`card scard scard-r2 scard86 cr86 court-${court.kind}${blink ? ' m-blink' : ''}`}
+          data-court={court.kind}
+          data-switch={switchValue}
+          data-me-in={meIn ? 'yes' : undefined}
+          data-fade={weekFade(s.startsAt, now, tz) || undefined}
+          data-remind={s.state.flags.bookingPromptDue || undefined}
+          data-r2-card
+          data-cr
+          aria-labelledby={`as-${s.id}`}
+        >
+          <CrTop foot={!canceled} court={!canceled && courtShown} fit={`${s.paidCount}/${inCount}/${court.kind}/${s.courtNum ?? ''}/${s.bookingOpensAt ?? ''}`}>
+            <div className="scard-tilecol cr-tilecol">
+              <div className="cr-tilebox">
+                <DateTile iso={s.startsAt} tz={tz} ts={tsClass(ts, flip)} day={adminTileDay(ctx.d, s)} />
+                {circle && !canceled && <TileBadge kind={circle} label={`${dayLabel}: ${circleWords(circle, s, tz)}`} />}
+              </div>
+              <div className={`scard-time${tsClass(ts, flip)}${timeFade ? ' m-time-fade' : ''}`} data-card-time data-ts={ts ?? undefined} aria-hidden="true">
+                {tsTime(start, ts)}
+              </div>
+              {crLength && (
+                <div className="scard-length" data-card-length aria-hidden="true">
+                  {crLength}
+                </div>
+              )}
+              <ShortGameTilePill ctx={ctx} s={s} />
+            </div>
+            {!canceled && (
+              <span className="cr-pair">
+                <button
+                  type="button"
+                  className={`r86-paid cr-paid${paidFlash ? ' m-flash' : ''}`}
+                  data-paid-cell
+                  data-paid-state={paidState}
+                  data-all-paid={inCount > 0 && s.paidCount === inCount ? 'yes' : undefined}
+                  aria-label={`${s.paidCount} of ${inCount} paid. Open the players list.`}
+                  onClick={() => ctx.open('roster', s.id)}
+                >
+                  <span className="r86-paid-mark" aria-hidden="true">
+                    {/* Zip 121b: the "$" stays in every state (all paid shows in the pill's own color). */}$
+                  </span>
+                  <span className="r86-paid-text">
+                    <RollText text={paidShort(s.paidCount, inCount)} />
+                  </span>
+                </button>
+                {courtShown && (
+                  <span className="cr-court">
+                    {opensPill ? (
+                      <span className="cr-opens" data-cr-opens>
+                        {opensShort(s.bookingOpensAt!, tz)}
+                      </span>
+                    ) : needsBook ? (
+                      <span className="r2-book r86-book" data-court-need>
+                        <span className="sr-only">Court still needs to be booked. </span>
+                        <CourtReserveLink href={COURTRESERVE_BOOKING_URL} small>
+                          Book
+                        </CourtReserveLink>
+                      </span>
+                    ) : (
+                      <CourtButton ctx={ctx} s={s} dayLabel={dayLabel} />
+                    )}
+                  </span>
+                )}
+              </span>
+            )}
+            <div className="r2-gear cr-gear">
+              {/* Zip 32: a played (finalized) game has no gear. Zip 121 auto-in: no In or Out here at all. */}
+              {!isPlayed(s) && <GameMenu ctx={ctx} s={s} />}
+            </div>
+            <div className="r2-mid cr-body">
+              <h2 id={`as-${s.id}`} className="sr-only">
+                {dayLabel}, {formatTime(s.startsAt, tz)}
+              </h2>
+              {!showSwitch && <div className="court-line top-line">{courtLine(court)}</div>}
+              {s.hiddenFromPlayers && canceled && ctx.d.adminV2 === true && (
+                <div className="small muted hidden-tag" data-hidden-tag>
+                  Not shown to players
+                </div>
+              )}
+              {(s.extra || s.note) && (
+                <div className="game-note">
+                  {s.extra && <span className="extra-tag">Extra game</span>}
+                  {s.note}
+                </div>
+              )}
+              {lateDropsAll(s).length > 0 && (
+                <div className="late-line">
+                  <span className="late-tag">Late drop</span> {lateDropsAll(s).map((r) => `${r.name} ${formatTime(r.lateDropAt!, tz)}`).join(', ')}
+                </div>
+              )}
+              {!canceled && <PlayersLine names={confirmedNames} {...(guestAt ? { guestAt } : {})} everyone={ctx.d.players.map((p) => p.name)} />}
+              {cancelToday && (
+                <p className="r86-cancel-by" data-cancel-by>
+                  Cancel the court by {cancelBy!.text}
+                </p>
+              )}
+              {s.timeCheck && ctx.d.timeShift !== false && <ConfirmLine ctx={ctx} s={s} />}
+            </div>
+          </CrTop>
+          {s.state.flags.shortOnPlayers && <ShortPanel ctx={ctx} s={s} />}
+        </article>
+        {s.holiday && <HolidayTab ctx={ctx} s={s} />}
+      </div>
+    );
+  }
   return (
     <div className="r2-wrap">
       <article
@@ -114,19 +232,16 @@ export function SessionCardR2({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSe
         data-fade={weekFade(s.startsAt, now, tz) || undefined}
         data-remind={s.state.flags.bookingPromptDue || undefined}
         data-r2-card
-        data-cr={cr || undefined}
         aria-labelledby={`as-${s.id}`}
       >
         <div className="r2-top">
           <div className="scard-tilecol">
             <DateTile iso={s.startsAt} tz={tz} ts={tsClass(ts, flip)} day={adminTileDay(ctx.d, s)} />
-            {!cr && (
-              <div className={`scard-time${tsClass(ts, flip)}${timeFade ? ' m-time-fade' : ''}`} data-card-time data-ts={ts ?? undefined} aria-hidden="true">
-                {tsTime(start, ts)}
-              </div>
-            )}
+            <div className={`scard-time${tsClass(ts, flip)}${timeFade ? ' m-time-fade' : ''}`} data-card-time data-ts={ts ?? undefined} aria-hidden="true">
+              {tsTime(start, ts)}
+            </div>
             {/* Zip 29: the game's own length ("2 hours", "1.5 hours") in small gray under the time. */}
-            {!cr && length && (
+            {length && (
               <div className="scard-length" data-card-length aria-hidden="true">
                 {length}
               </div>
@@ -138,17 +253,7 @@ export function SessionCardR2({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSe
               {formatShortDate(s.startsAt, tz)}, {formatTime(s.startsAt, tz)}
             </h2>
             {/* Zip 86 (picture 10): the court status as ONE button (a tap flips Booked / Not booked, with Undo) and the organizer's In / Out beside it. */}
-            {cr && (
-              <div className="cr-when" aria-hidden="true">
-                <strong className={`${tsClass(ts, flip).trim()}${timeFade ? ' m-time-fade' : ''}`} data-card-time data-ts={ts ?? undefined}>
-                  {tsTime(start, ts)}
-                </strong>
-                {length && <span data-card-length>· {length}</span>}
-              </div>
-            )}
-            {cr ? (
-              !showSwitch && <div className="court-line top-line">{courtLine(court)}</div>
-            ) : showSwitch ? (
+            {showSwitch ? (
               <div className="r86-actions" data-r86-actions>
                 <StatusButton ctx={ctx} s={s} value={switchValue} onPicked={setPicked} />
                 {live && <InOut ctx={ctx} s={s} seat={seat} onSeat={setSeat} />}
@@ -156,7 +261,7 @@ export function SessionCardR2({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSe
             ) : (
               <div className="court-line top-line">{courtLine(court)}</div>
             )}
-            {!cr && showSwitch && later && <div className="court-sub small muted">{court.text}</div>}
+            {showSwitch && later && <div className="court-sub small muted">{court.text}</div>}
             {s.hiddenFromPlayers && canceled && ctx.d.adminV2 === true && (
               <div className="small muted hidden-tag" data-hidden-tag>
                 Not shown to players
@@ -187,10 +292,7 @@ export function SessionCardR2({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSe
             )}
             {s.timeCheck && ctx.d.timeShift !== false && <ConfirmLine ctx={ctx} s={s} />}
           </div>
-          <div className={cr ? 'r2-gear cr-side' : 'r2-gear'}>
-            {/* Zip 121 auto-in (Alex, Dec 3): no In or Out here at all (he is in every game; his one way out is the gear's "Out, keep court").
-                The court circle, then the gear. */}
-            {circle && <StatusCircle kind={circle} label={`${formatShortDate(s.startsAt, tz)}: ${circleWords(circle, s, tz)}`} />}
+          <div className="r2-gear">
             {/* Zip 32 (bug fix): a played (finalized) game has no gear: its menu (Players, Cancel session) was clipped by the sheet, and Reopen is the way to change it. */}
             {!isPlayed(s) && <GameMenu ctx={ctx} s={s} />}
           </div>
@@ -222,13 +324,9 @@ export function SessionCardR2({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSe
                 <RollText text={`${s.paidCount} of ${inCount} paid`} />
               </span>
             </button>
-            {(needsBook || todayOrComing || opensPill) && (
+            {(needsBook || todayOrComing) && (
               <span className="r86-foot-end">
-                {opensPill ? (
-                  <span className="cr-opens" data-cr-opens>
-                    Opens {formatMonthDay(s.bookingOpensAt, tz)}
-                  </span>
-                ) : needsBook ? (
+                {needsBook ? (
                   <span className="r2-book r86-book" data-court-need>
                     <span className="sr-only">Court still needs to be booked. </span>
                     <CourtReserveLink href={COURTRESERVE_BOOKING_URL} small>
@@ -247,6 +345,62 @@ export function SessionCardR2({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSe
         {s.state.flags.shortOnPlayers && <ShortPanel ctx={ctx} s={s} />}
       </article>
       {s.holiday && <HolidayTab ctx={ctx} s={s} />}
+    </div>
+  );
+}
+
+/**
+ * Zip 121b: the open card's grid (src/courtreserve.css). It measures, in the browser, how wide the paid pill and the court button are at
+ * their natural width (their real words, at the phone's real text size) and picks the first layout where both fit, never cut, never
+ * overlapping:
+ *  - wide: [pill] [button] [gear] beside the tile (two equal columns), the balls and the names under them (iPhone Air, 390);
+ *  - stack: the pill over the button beside the tile (still the same width), the gear top right, the balls and names across the card under
+ *    the tile (320 to 375, bigger text);
+ *  - full: each on its own row across the card (Larger Text on the narrowest phones).
+ * `fit`: what the words depend on (the check runs again when it changes, and on every width change).
+ */
+function CrTop({ foot, court, fit, children }: { foot: boolean; court: boolean; fit: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [mode, setMode] = useState<'wide' | 'stack' | 'full'>('wide');
+  useLayoutEffect(() => {
+    const top = ref.current;
+    if (!top || !foot) return;
+    // Its width with nothing squeezing it (its own words on one line), then back as it was.
+    const natural = (el: HTMLElement | null) => {
+      if (!el) return 0;
+      const was = el.style.cssText;
+      el.style.width = 'max-content';
+      el.style.minWidth = 'max-content';
+      el.style.flex = 'none';
+      const n = el.getBoundingClientRect().width;
+      el.style.cssText = was;
+      return n;
+    };
+    const check = () => {
+      const gap = parseFloat(getComputedStyle(top).columnGap) || 0;
+      const tile = top.querySelector<HTMLElement>('.cr-tilecol')?.getBoundingClientRect().width ?? 58;
+      const gear = top.querySelector<HTMLElement>('.cr-gear')?.getBoundingClientRect().width ?? 44;
+      const need = Math.max(natural(top.querySelector<HTMLElement>('[data-paid-cell]')), natural(top.querySelector<HTMLElement>('.cr-court > :is(.r86-court, .r86-book, .cr-opens)')));
+      const beside = top.clientWidth - tile - gear - 2 * gap;
+      const wide = court ? (beside - gap) / 2 : beside;
+      setMode(need <= wide + 0.5 ? 'wide' : need <= beside + 0.5 ? 'stack' : 'full');
+    };
+    check();
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(check);
+    ro?.observe(top);
+    // The site's font arrives after the first paint: check again with its real widths.
+    document.fonts?.ready.then(check).catch(() => {});
+    return () => ro?.disconnect();
+  }, [foot, court, fit]);
+  return (
+    <div
+      ref={ref}
+      className="cr-top"
+      data-foot={foot ? undefined : 'none'}
+      data-court-cell={court ? undefined : 'none'}
+      data-fit={foot && mode !== 'wide' ? mode : undefined}
+    >
+      {children}
     </div>
   );
 }

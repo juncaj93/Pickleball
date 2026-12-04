@@ -12,7 +12,7 @@ import { SessionCard } from './Sessions';
 import { menuJustDismissed } from './menuDismiss';
 import { shortGameLine } from './ShortGame';
 import { PeopleIcon, SpotDots } from '../../ui';
-import { circleKind, circleWords, crOn, StatusCircle } from './CourtReserveCards';
+import { circleKind, circleWords, crOn, TileBadge } from './CourtReserveCards';
 
 /** Things inside a card that do their own job when tapped: a tap on them never folds the game. */
 const OWN_TAP =
@@ -171,7 +171,8 @@ function ShortRow({ ctx, s, fx, onToggle }: { ctx: AdminCtx; s: AdminSessionView
         }}
         onKeyDown={key}
       >
-        <DateTile iso={s.startsAt} tz={tz} day={adminTileDay(ctx.d, s)} />
+        {/* Zip 121b: the court status badge sits on the tile's corner (the row's label says its words). */}
+        <DateTile iso={s.startsAt} tz={tz} day={adminTileDay(ctx.d, s)} badge={cr && !canceled && circle ? <TileBadge kind={circle} /> : undefined} />
         {
           // Zip 10's card look (the only one since Zip 113): the time on the left of the first line, the circles to its right; the people icon before the names.
           <div className="hv2-main">
@@ -199,9 +200,12 @@ function ShortRow({ ctx, s, fx, onToggle }: { ctx: AdminCtx; s: AdminSessionView
           </div>
         }
         {cr ? (
-          <div className="hv2-side" aria-hidden="true">
-            {canceled ? <span className="hv2-pill off">Canceled</span> : circle && <StatusCircle kind={circle} label={circleWords(circle, s, tz)} />}
-          </div>
+          // Zip 121b: the status moved to the tile's badge; only Canceled stays here.
+          canceled ? (
+            <div className="hv2-side" aria-hidden="true">
+              <span className="hv2-pill off">Canceled</span>
+            </div>
+          ) : null
         ) : (
         <div className="hv2-side">
           {canceled ? <span className="hv2-pill off">Canceled</span> : <span className={`hv2-pill sw-${switchValue}`}>{SWITCH_LABEL[switchValue]}</span>}

@@ -47,11 +47,11 @@ const STAGES = [
   {
     stage: 'zip121_icons',
     label: '121: courtreserve, status icons',
-    line: 'Home: the next game booked on the calendar (green check, Court 4), the one after it not booked yet (yellow hourglass, Book), games past the 14 days blue (Opens and the date instead of Book). No Booked words, no In pill; Out only where you are not in.',
+    line: 'Home: a small badge on each date tile: the next game booked on the calendar (green check, green Court 4), the one after it not booked yet (blue hourglass, blue Book), games past the 14 days gray (gray hourglass, a faded "Opens 12/8"). Open a game: tile with the time and "2 HR" under it, then [0 of 4] [Court] [gear], the balls, the names. No Booked words, no In pill.',
   },
   { stage: 'zip121_created', label: '121: courtreserve, game made for you', line: 'A booking on a day with no game (7 PM, Court 6): the game is made, Booked, Court 6, you are in. No Telegram.' },
-  { stage: 'zip121_fixtime', label: '121: courtreserve, Fix time', line: 'CourtReserve has the yellow game 30 minutes earlier. Time does not match: tap Fix time (the usual Change time: the end moves too, then the Moved text).' },
-  { stage: 'zip121_nocourt', label: '121: courtreserve, no court within 14 days', line: 'No court booked for the yellow game: Cancel (the usual cancel), Keep (quiet until 3 days before), Remind me (back tomorrow).' },
+  { stage: 'zip121_fixtime', label: '121: courtreserve, Fix time', line: 'CourtReserve has the blue game 30 minutes earlier. Time does not match: tap Fix time (the usual Change time: the end moves too, then the Moved text).' },
+  { stage: 'zip121_nocourt', label: '121: courtreserve, no court within 14 days', line: 'No court booked for the blue game: Cancel (the usual cancel), Keep (quiet until 3 days before), Remind me (back tomorrow).' },
   {
     stage: 'zip121_alerts',
     label: '121: courtreserve, vanished, two games, 2 courts, still booked',

@@ -2575,7 +2575,8 @@ const TILE_DOW = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
  * calendar: red weekday, big dark day, small gray month. `mine` adds a small
  * green check in the corner (you're in).
  */
-export function DateTile({ iso, tz, mine, ts = '', day, alwaysTonight }: { iso: string; tz: string; mine?: boolean; ts?: string; day?: TileDay; alwaysTonight?: boolean }) {
+/** `badge` (Zip 121b, the organizer's folded rows only): drawn on the tile's corner; no badge, the tile is exactly as before. */
+export function DateTile({ iso, tz, mine, ts = '', day, alwaysTonight, badge }: { iso: string; tz: string; mine?: boolean; ts?: string; day?: TileDay; alwaysTonight?: boolean; badge?: ReactNode }) {
   const p = localParts(Date.parse(iso), tz);
   const month = formatMonthDay(iso, tz).split(' ')[0].toUpperCase();
   return (
@@ -2593,6 +2594,7 @@ export function DateTile({ iso, tz, mine, ts = '', day, alwaysTonight }: { iso: 
           </svg>
         </span>
       )}
+      {badge}
     </div>
   );
 }

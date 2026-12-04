@@ -1,7 +1,9 @@
 // Zip 121 "CourtReserve sync" (COURTRESERVE_SYNC, server/courtReserve.ts): the Home pieces, drawn only while the dashboard carries
 // `courtReserve` (the switch on). Off: none of this renders and every card looks exactly as before.
-//  - StatusCircle: the 34 px round, tinted, read-only court status (booked green check, no booking yet yellow hourglass, not open yet blue
-//    hourglass). It replaces the Booked / Not booked words on the game cards and rows. The override stays in Edit game's court switch.
+//  - TileBadge (Zip 121b layout polish, Alex Dec 3; it replaced the 34 px status circle): a 22 px round, read-only court status on the date
+//    tile's top right corner, on the folded rows and the open cards alike (booked green check, inside the booking window with no court a
+//    blue hourglass, booking not open yet a gray hourglass; src/crBadge.ts). It stands for the Booked / Not booked words on the game cards
+//    and rows. The override stays in Edit game's court switch.
 //  - CourtReserveCards: the court alert cards (the ac-* card look), at the top of Home: Time does not match (Fix time), No court booked
 //    (Cancel / Keep / Remind me), may run long (Got it), Court is gone (Keep / Cancel game), Two bookings, 2 courts, Court still booked.
 //  - On a preview only: the Telegrams the reads would have sent, in a dashed box (never sent).
@@ -11,6 +13,7 @@ import { COURTRESERVE_CANCEL_URL } from '../../../shared/settings';
 import { formatMonthDay, formatTime } from '../../../shared/time';
 import { api } from '../../lib';
 import { AlertCard, type AcIconName } from '../../AlertCard';
+import { badgeTone } from '../../crBadge';
 import type { AdminCtx } from '../Admin';
 import { useAction } from './action';
 import { tapsHeld } from './tapGuard';
@@ -36,18 +39,24 @@ export function circleWords(kind: CircleKind, s: Pick<AdminSessionView, 'booking
   return 'No court booked yet';
 }
 
-/** The round, tinted, read-only court status. */
-export function StatusCircle({ kind, label, small }: { kind: CircleKind; label: string; small?: boolean }) {
+/** The court status badge on the date tile's corner: round, tinted, read-only (tapping it does nothing). `label`: what a screen reader hears;
+ *  without one the badge is hidden from screen readers (the folded row says the same words in its own label). */
+export function TileBadge({ kind, label }: { kind: CircleKind; label?: string }) {
   return (
-    <span className={`cr-circle cr-${kind}${small ? ' cr-circle-sm' : ''}`} role="img" aria-label={label} data-cr-status={kind}>
+    <span
+      className={`cr-badge cr-${kind} tone-${badgeTone(kind)}`}
+      {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
+      data-cr-status={kind}
+      data-cr-badge
+    >
       {kind === 'booked' ? (
         <svg viewBox="0 0 20 20" aria-hidden="true">
-          <path d="m5.2 10.4 3.2 3.2 6.6-7" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="m5.2 10.4 3.2 3.2 6.6-7" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       ) : (
         // A filled hourglass: two solid triangles that meet in the middle, with a cap and a base.
         <svg viewBox="0 0 20 20" aria-hidden="true">
-          <path d="M5 3.2h10M5 16.8h10" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M5 3.2h10M5 16.8h10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
           <path d="M6.2 4.2h7.6c0 2.6-1.6 4.4-3.8 5.8-2.2-1.4-3.8-3.2-3.8-5.8zM10 10c2.2 1.4 3.8 3.2 3.8 5.8H6.2c0-2.6 1.6-4.4 3.8-5.8z" fill="currentColor" />
         </svg>
       )}

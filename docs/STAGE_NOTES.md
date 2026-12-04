@@ -10143,6 +10143,19 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
   am in: N". The only-me rule (shared/autoIn.ts): while on, a game with only his seat counts as nobody in for money (Hide from list stays, no
   Finalize ask, Money says not played), player-facing counts, Second Chance, the cancel warnings and the calendar's cards and Telegrams; a
   second person in makes it a normal game. His seat, its price and all money unchanged. Tests: tests/zip121b-onlyme.test.ts, e2e check J.
+- Zip 121b layout polish (Alex's final design, Dec 3; only while the sync is on, off is main's card): the round status circle is gone. A
+  22 px badge (2 px ring in the card color) sits on the date tile's top right corner, on folded rows and open cards alike, read-only, the
+  screen-reader words unchanged: green check (booked), BLUE hourglass inside the 14 days with no court (the Book button's blue; yellow is
+  retired), GRAY hourglass before booking opens (the Opens button's gray). Open card (src/pages/admin/CardR2.tsx, src/courtreserve.css):
+  the folded row's tile (58 px, nothing resizes when a row opens) with the time and "2 HR" (src/crBadge.ts shortLength) under it, the block
+  centered top to bottom; then [paid pill] [court button] [gear] (two equal columns and a 44 px gray rounded square, all 44 px tall), the
+  balls, the names, each starting at the pill's left edge. The pill keeps its "$" and says "3 of 4" (the label still reads "3 of 4 paid.
+  Open the players list."). "Court 4" green (still opens the court map), "Book" blue (the arrow the word's size), "Opens 12/8" gray at half
+  strength and not a button. No directions button on the open admin card (player screens untouched). Fit (CrTop measures the real words at
+  the real text size): one row at 390 and up; narrower or bigger text, the pill over the button beside the tile with the gear top right and
+  the balls and names across the card; Larger Text at 320, each on its own row. Heights at 420 (before / after): tonight 344 / 318, a game
+  with 4 names 177 / 123, an empty one 146 / 109. Admin Home load unchanged (no server change). Tests: tests/zip121b-layout.test.ts, e2e
+  checks A and K (320 / 375 / 390 / 420 / 440, light and dark, 100 / 125 / 150 / 200 %: nothing cut, nothing overlapping).
   The same 0 in: the Money tab's Court row (an unbooked game with only him has none), the phone's count on an unbooked game (the server
   sends `soloOrganizer`, src/courtDisplay.ts; an instant I'm in drops it), the drop Telegram ("0 in now"), the night-before text link and
   the guest-removed note. Left as it was: "Back in" from the gear is his own In (it can still take a late drop's place, as today).

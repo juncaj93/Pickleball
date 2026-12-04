@@ -2,13 +2,13 @@
 // on the same preview-only route; nothing here runs on live). Each stage puts the games back the way the first 121 stage found them, saves a
 // FAKE CourtReserve calendar (task_log 'cr_fake_feed', made from the preview's own games; never the real link) and reads it at once, so Home
 // shows the result with no wait. The Telegrams are the preview's visible fake ("Telegram (preview, not sent)" on Home).
-//   zip121_icons     the status circles: the next game booked on the calendar (green check, Court 4), the one after it not booked inside the 14
-//                    days (yellow hourglass, Book), and the games past the 14 days (blue hourglass, "Opens Dec 15" instead of Book). Every other
+//   zip121_icons     the tile badges (Zip 121b): the next game booked on the calendar (green check, Court 4), the one after it not booked inside
+//                    the 14 days (blue hourglass, Book), and the games past the 14 days (gray hourglass, a faded "Opens 12/15"). Every other
 //                    game inside the 14 days is booked on the calendar, so only those three looks show. Nobody's seat is touched.
 //   zip121_created   a booking on a day with no game (Court 6): the game is made, Booked, Alex in, no Telegram.
-//   zip121_fixtime   the yellow game's day is booked 30 minutes earlier on CourtReserve (later would run past the
+//   zip121_fixtime   the blue game's day is booked 30 minutes earlier on CourtReserve (later would run past the
 //                    venue's 10 PM close, which Change time refuses): "Time does not match" with Fix time.
-//   zip121_nocourt   the yellow game alone: "No court booked for ..." with Cancel / Keep / Remind me.
+//   zip121_nocourt   the blue game alone: "No court booked for ..." with Cancel / Keep / Remind me.
 //   zip121_alerts    rules 6 to 9 at once: a booking that vanished from a game with people in, two bookings on one day, two courts on a regular
 //                    night, and a game canceled on the site whose court is still booked.
 //   zip121_long      The Cold Open (Zip 87's Pay by day night) booked 15 minutes shorter than its plan: "may run long" with Got it.
@@ -136,7 +136,7 @@ async function read(ctx: Ctx, group: Group, events: string[]): Promise<void> {
   await pollCourtReserve(ctx, group, true);
 }
 
-/** Booking is open for this game (14 days before, 7 AM Eastern): the window the No court card and the yellow hourglass use. */
+/** Booking is open for this game (14 days before, 7 AM Eastern): the window the No court card and the blue hourglass use. */
 const inWindow = (ctx: Ctx, g: Game, tz: string) => courtOpensMs(Date.parse(g.starts_at), tz) <= ctx.nowMs;
 const booking = (g: Game, court: number, n = 0) => ev(g.starts_at, g.ends_at, [court], uidOf(g.id, n));
 
