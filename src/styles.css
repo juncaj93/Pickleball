@@ -1977,6 +1977,12 @@ body:has(.tabbar) .pop {
 .tile .dow {
   color: var(--cal-red);
 }
+/* Zip 124: a game on any day but Tuesday or Thursday gets a blue day word (the site's info blue: the court chip and Book pill family).
+   The extra specificity beats the per-row colors above; a canceled player tile (zip7.css, higher still) keeps its plain ink. */
+html:root .tile .dow.dow-off,
+html:root .r2m-tile:not(.closed) i.dow-off {
+  color: var(--info-fg);
+}
 /* You're in: a small green check on the tile's corner. */
 .tile-check {
   position: absolute;
@@ -2580,26 +2586,6 @@ body:has(.tabbar) .pop {
   margin-top: 6px;
 }
 
-/* A one-off game: a small tag by the time. */
-.extra-tag {
-  display: inline-block;
-  margin-left: 8px;
-  padding: 1px 8px;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--holiday-fg) 40%, transparent);
-  color: var(--holiday-fg);
-  background: var(--holiday-bg);
-  font-family: var(--body);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0;
-  vertical-align: 2px;
-  white-space: nowrap;
-}
-.sched-when .extra-tag {
-  margin-left: 0;
-  vertical-align: baseline;
-}
 
 /* ---------- Who's in: a name pill per spot, open spots as small circles ---------- */
 
@@ -2843,9 +2829,6 @@ body:has(.tabbar) .pop {
   flex-wrap: wrap;
   align-items: center;
   column-gap: 6px;
-}
-.scard-top .sched-time .extra-tag {
-  margin-left: 0;
 }
 
 /* Round icon buttons at the top right: Add to calendar, then the gear. */

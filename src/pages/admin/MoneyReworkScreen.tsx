@@ -3,6 +3,7 @@ import { useInstant } from '../../InstantTaps';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AdminSessionView, MonthlyMoney } from '../../../shared/api';
 import { formatPrice } from '../../../shared/money';
+import { isUsualDay } from '../../../shared/schedule';
 import { formatShortDate, formatTime, localParts } from '../../../shared/time';
 import { api, useDemoVersion, useLoad, usePretend } from '../../lib';
 import { zonedTimeToUtc } from '../../../shared/time';
@@ -141,7 +142,7 @@ const Tile = ({ iso, tz, closed }: { iso: string; tz: string; closed?: boolean }
   const p = localParts(Date.parse(iso), tz);
   return (
     <span className={`r2m-tile${closed ? ' closed' : ''}`} aria-hidden="true">
-      <i>{DOW[p.weekday]}</i>
+      <i className={isUsualDay(iso, tz) ? undefined : 'dow-off'}>{DOW[p.weekday]}</i>
       <b>{p.day}</b>
     </span>
   );
