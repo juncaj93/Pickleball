@@ -2,9 +2,10 @@
 // The email is the sample from sample/ (Wed, Dec 2nd / 7:30 PM / Court #8 - Pickleball). Nothing here sends a real message or touches the network:
 // Telegram is a stand-in, the Worker's fetch is a stand-in, and the MIME parser is a stand-in except in the one block that needs the real package.
 import { describe, expect, it } from 'vitest';
-import { classifyMail, codeMessage, GMAIL_UNREADABLE_MESSAGE, slotMessage, slotYear, UNREADABLE_MESSAGE, type MailFacts } from '../shared/waitlistEmail';
+import { classifyMail, slotMessage, slotYear, UNREADABLE_MESSAGE, type MailFacts } from '../shared/waitlistEmail';
 import { bodyOf, factsOf, handleEmail, MAX_RAW_BYTES, tellSite, type MimeParser, type ParsedMime } from '../worker/waitlistMail';
 import worker from '../worker/cron';
+import { BODY_CHARS, googleConfirmationMessage, LIGHT_READ_BYTES, readGoogleConfirmation, verifyGoogleConfirmation } from '../shared/googleConfirm';
 import { localParts } from '../shared/time';
 import { PIN, sentText, setupGroup, TestApp } from './harness';
 import { readFileSync } from 'node:fs';
@@ -59,22 +60,6 @@ const mail = (over: Partial<MailFacts> = {}): MailFacts => ({
   ...over,
 });
 
-const GMAIL_BODY = `juncaj93@gmail.com has requested to automatically forward mail to your email address waitlist@juncaj.net.
-Confirmation code: 123456
-To allow juncaj93@gmail.com to automatically forward mail to your address, please click the link below to confirm the request:
-https://mail-settings.google.com/mail/vf-%5BANGjdJA%5D-abcdef
-If you do not approve this request, click the link below to reject it:
-https://mail-settings.google.com/mail/uf-%5BANGjdJB%5D-ghijkl`;
-const confirmation = (over: Partial<MailFacts> = {}): MailFacts => ({
-  envelopeFrom: 'forwarding-noreply@google.com',
-  fromAddress: 'forwarding-noreply@google.com',
-  forwardedHeaders: [],
-  subject: 'Gmail Forwarding Confirmation - Receive Mail from juncaj93@gmail.com',
-  html: '',
-  text: GMAIL_BODY,
-  dateMs: NOV_18,
-  ...over,
-});
 
 describe('reading the waitlist email', () => {
   it('HTML: date, time, court and the Reserve Now link (the sample)', () => {
@@ -146,56 +131,11 @@ describe('reading the waitlist email', () => {
     const none = classifyMail(mail({ html: HTML.replace('Reserve Now</a>', 'Click here</a>').replace('RESERVE NOW', 'the button'), text: '' }));
     expect(none).toMatchObject({ kind: 'slot', slot: { court: 'Court #8', link: null } });
   });
-  it('Gmail forwarding confirmation: the code and the confirm link (never the reject link)', () => {
-    const r = classifyMail(confirmation());
-    expect(r).toEqual({ kind: 'gmail_code', code: '123456', link: 'https://mail-settings.google.com/mail/vf-%5BANGjdJA%5D-abcdef' });
-    expect(JSON.stringify(r)).not.toContain('uf-');
-    // The same message as HTML.
-    const html = `<p>juncaj93@gmail.com has requested to automatically forward mail to your email address waitlist@juncaj.net.</p><p>Confirmation code: 123456</p><p><a href="https://mail-settings.google.com/mail/vf-%5BANGjdJA%5D-abcdef">confirm</a></p><p><a href="https://mail-settings.google.com/mail/uf-%5BANGjdJB%5D-ghijkl">reject</a></p>`;
-    expect(classifyMail(confirmation({ html, text: '' }))).toMatchObject({ kind: 'gmail_code', code: '123456' });
-  });
-  it("Google's real layouts: the code in the subject as \"(#123456789) Gmail Forwarding Confirmation ...\", or only in a sentence, or only as a lone number", () => {
-    const link = 'https://mail-settings.google.com/mail/vf-%5BANGjdJA%5D-abcdef';
-    const subject = '(#123456789) Gmail Forwarding Confirmation - Receive Mail from juncaj93@gmail.com';
-    const want = { kind: 'gmail_code', code: '123456789', link };
-    // The code in the subject (the body then has no "Confirmation code:" line at all).
-    expect(classifyMail(confirmation({ subject, text: GMAIL_BODY.replace('Confirmation code: 123456\n', '') }))).toEqual(want);
-    // Subject with the code in front and the body's own "Confirmation code: N" line.
-    expect(classifyMail(confirmation({ subject, text: GMAIL_BODY.replace('123456', '123456789') }))).toEqual(want);
-    // "...you can send the following confirmation code to juncaj93@gmail.com: 123456789" (the address, with digits of its own, sits between).
-    const sentence = `juncaj93@gmail.com has requested to automatically forward mail to your email address waitlist@juncaj.net.\n\nTo allow juncaj93@gmail.com to automatically forward mail to your address, please click the link below to confirm the request:\n\n${link}\n\nIf you click the link and it appears to be broken, please copy and paste it into a new browser window. If you aren't able to access the link, you can send the following confirmation code to juncaj93@gmail.com:\n\n123456789\n\nThanks for using Gmail!\n\nThe reject link: https://mail-settings.google.com/mail/uf-%5BANGjdJB%5D-ghijkl`;
-    expect(classifyMail(confirmation({ subject: 'Gmail Forwarding Confirmation - Receive Mail from juncaj93@gmail.com', text: sentence }))).toEqual(want);
-    // Only a lone number and no "code" words at all.
-    expect(classifyMail(confirmation({ text: sentence.replace('confirmation code', 'number') }))).toEqual(want);
-    // The same as HTML, the code in its own paragraph.
-    const html = `<p>juncaj93@gmail.com has requested to automatically forward mail to your email address waitlist@juncaj.net.</p><p><a href="${link}">Click here</a></p><p>or send the following confirmation code to juncaj93@gmail.com: <b>123456789</b></p>`;
-    expect(classifyMail(confirmation({ subject, html, text: '' }))).toEqual(want);
-    expect(JSON.stringify(classifyMail(confirmation({ subject, text: sentence })))).not.toContain('uf-');
-  });
-  it("Google's confirmation for his account whose code cannot be read is told as gmail_unreadable (never silence); two different numbers do not guess", () => {
-    expect(classifyMail(confirmation({ text: GMAIL_BODY.replace('Confirmation code: 123456\n', '') }))).toEqual({ kind: 'gmail_unreadable' });
-    expect(classifyMail(confirmation({ text: GMAIL_BODY.replace('Confirmation code: 123456', 'numbers 1234567 and 7654321') }))).toEqual({ kind: 'gmail_unreadable' });
-    // Still nothing for another sender, another account, or a different subject.
-    expect(classifyMail(confirmation({ fromAddress: 'x@evil.example', envelopeFrom: 'x@evil.example', text: 'nothing' }))).toBeNull();
-    expect(classifyMail(confirmation({ subject: 'Gmail something else', text: 'nothing' }))).toBeNull();
-  });
-  it('only that one message type from Google\'s forwarding sender, for his own account', () => {
-    expect(classifyMail(confirmation({ envelopeFrom: 'x@evil.example', fromAddress: 'x@evil.example' }))).toBeNull();
-    expect(classifyMail(confirmation({ subject: 'Security alert' }))).toBeNull();
-    expect(classifyMail(confirmation({ subject: 'Gmail Forwarding Confirmation - Receive Mail from someoneelse@gmail.com', text: GMAIL_BODY.replace(/juncaj93@gmail.com/g, 'someoneelse@gmail.com') }))).toBeNull();
-    expect(classifyMail(confirmation({ text: 'Confirmation code: none' }))).toEqual({ kind: 'gmail_unreadable' });
-    // A confirm link that is not Google's is left out, the code still goes.
-    expect(classifyMail(confirmation({ text: GMAIL_BODY.replace('mail-settings.google.com', 'evil.example') }))).toEqual({ kind: 'gmail_code', code: '123456', link: null });
-  });
   it('the court is only "Court #" and a number: a time range on the same line works, a footer "CourtReserve" line is never the court', () => {
     const range = HTML.replace('<u>7:30 PM</u><br>Court #8 - Pickleball', '<u>7:30 PM</u> - 9:30 PM Court #8 - Pickleball');
     expect(classifyMail(mail({ html: range, text: '' }))).toMatchObject({ kind: 'slot', slot: { hour: 19, minute: 30, court: 'Court #8' } });
     const noCourt = HTML.replace('Court #8 - Pickleball', 'Pickleball<br>CourtReserve Northville Pickleball Club');
     expect(classifyMail(mail({ html: noCourt, text: '' }))).toEqual({ kind: 'unreadable' });
-  });
-  it("Google's confirmation needs his address as a whole word: ajuncaj93@gmail.com is another account", () => {
-    const other = confirmation({ subject: 'Gmail Forwarding Confirmation - Receive Mail from ajuncaj93@gmail.com', text: GMAIL_BODY.replace(/juncaj93@gmail.com/g, 'ajuncaj93@gmail.com') });
-    expect(classifyMail(other)).toBeNull();
   });
   it('a hostile huge or tag-flooded body is dropped at once, or read fast right under the limits', () => {
     const t0 = Date.now();
@@ -221,7 +161,98 @@ describe('reading the waitlist email', () => {
   it('the words', () => {
     expect(slotMessage({ weekday: 'Wed', month: 12, day: 2, hour: 19, minute: 30, court: 'Court #8' }, 'https://x.test/b')).toBe('Court opened: Wed Dec 2, 7:30 PM, Court #8. Book now: https://x.test/b');
     expect(slotMessage({ weekday: 'Thu', month: 1, day: 7, hour: 0, minute: 5, court: 'Court #1' }, 'L')).toBe('Court opened: Thu Jan 7, 12:05 AM, Court #1. Book now: L');
-    expect(codeMessage('123456', null)).toBe('Gmail forwarding code: 123456');
+  });
+});
+
+// ---------- Google's forwarding confirmation (the light reader) ----------
+
+const G_LINK = 'https://mail-settings.google.com/mail/vf-%5BANGjdJA%5D-abcdef';
+const G_TEXT = `juncaj93@gmail.com has requested to automatically forward mail to your email address waitlist@juncaj.net.\r\n\r\nTo allow juncaj93@gmail.com to automatically forward mail to your address, please click the link below to confirm the request:\r\n\r\n${G_LINK}\r\n\r\nIf you click the link and it appears to be broken, please copy and paste it into a new browser window. If you aren't able to access the link, you can send the following confirmation code to juncaj93@gmail.com:\r\n\r\n987654321\r\n\r\nThanks for using Gmail!\r\n`;
+const G_HTML = `<p>juncaj93@gmail.com has requested to automatically forward mail to your email address waitlist@juncaj.net.</p><p><a href="${G_LINK}">${G_LINK}</a></p><p>confirmation code: 987654321</p>`;
+const G_SUBJECT = '(#987654321) Gmail Forwarding Confirmation - Receive Mail from juncaj93@gmail.com';
+const G_HEAD = (subject = G_SUBJECT) => ['From: Gmail Team <forwarding-noreply@google.com>', 'To: waitlist@juncaj.net', `Subject: ${subject}`, 'MIME-Version: 1.0'];
+/** A fake copy of the email: plain and HTML parts, quoted-printable. */
+const gAlternative = (text = G_TEXT, html = G_HTML, subject = G_SUBJECT) =>
+  [...G_HEAD(subject), 'Content-Type: multipart/alternative; boundary="G1"', '', '--G1', 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: quoted-printable', '', qp(text), '--G1', 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: quoted-printable', '', qp(html), '--G1--', ''].join('\r\n');
+const bytesOf = (raw: string) => new TextEncoder().encode(raw);
+const GOOGLE_POST = { kind: 'gmail_text', subject: G_SUBJECT, body: 'Hello', code: null };
+
+describe("Google's forwarding confirmation: the light reader", () => {
+  it('the subject, the first 600 characters of the text, and the code from "(#...)" on its own first line', () => {
+    const r = readGoogleConfirmation('forwarding-noreply@google.com', bytesOf(gAlternative()))!;
+    expect(r.subject).toBe(G_SUBJECT);
+    expect(r.code).toBe('987654321');
+    expect(r.body.startsWith('juncaj93@gmail.com has requested to automatically forward mail')).toBe(true);
+    expect(r.body).toContain(G_LINK);
+    expect(r.body.length).toBeLessThanOrEqual(BODY_CHARS);
+    const text = googleConfirmationMessage(r);
+    expect(text.split('\n')[0]).toBe('Gmail forwarding code: 987654321');
+    expect(text.split('\n')[1]).toBe(G_SUBJECT);
+  });
+  it('no number in the subject: no code line, the subject comes first', () => {
+    const r = readGoogleConfirmation('forwarding-noreply@google.com', bytesOf(gAlternative(G_TEXT, G_HTML, 'Gmail Forwarding Confirmation - Receive Mail from juncaj93@gmail.com')))!;
+    expect(r.code).toBeNull();
+    expect(googleConfirmationMessage(r).startsWith('Gmail Forwarding Confirmation - Receive Mail from juncaj93@gmail.com\n')).toBe(true);
+    expect(googleConfirmationMessage(r)).not.toContain('Gmail forwarding code');
+  });
+  it('cut at 600 characters of text, never more, even from a long body', () => {
+    const long = readGoogleConfirmation('forwarding-noreply@google.com', bytesOf(gAlternative(`juncaj93@gmail.com ${'word '.repeat(2000)}`)))!;
+    expect(long.body).toHaveLength(BODY_CHARS);
+    const emoji = readGoogleConfirmation('forwarding-noreply@google.com', bytesOf(gAlternative(`juncaj93@gmail.com ${'x'.repeat(BODY_CHARS - 20)}${'😀'.repeat(30)}`)))!;
+    expect(emoji.body).not.toMatch(/[\ud800-\udbff]$/);
+  });
+  it('no text part: the HTML with its tags stripped; base64 and a bounce-style envelope sender work too', () => {
+    const raw = [...G_HEAD(), 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', b64(G_HTML), ''].join('\r\n');
+    const r = readGoogleConfirmation('3abc-xyz@gaia.bounces.google.com', bytesOf(raw))!;
+    expect(r.body).not.toContain('<');
+    expect(r.body).toContain('has requested to automatically forward mail');
+    expect(r.body).toContain(G_LINK);
+  });
+  it('an encoded subject (base64 words) is decoded', () => {
+    const word = `=?UTF-8?B?${Buffer.from(G_SUBJECT).toString('base64')}?=`;
+    expect(readGoogleConfirmation('forwarding-noreply@google.com', bytesOf(gAlternative(G_TEXT, G_HTML, word)))!.subject).toBe(G_SUBJECT);
+  });
+  it('reads at most the first 30 KB: a huge message is not read past that, and still works', () => {
+    const padded = gAlternative(`juncaj93@gmail.com has requested to forward.\r\n\r\n${G_LINK}\r\n`, G_HTML) + 'x'.repeat(5_000_000);
+    const t0 = Date.now();
+    const r = readGoogleConfirmation('forwarding-noreply@google.com', bytesOf(padded))!;
+    expect(Date.now() - t0).toBeLessThan(200);
+    expect(r.code).toBe('987654321');
+    // Text that only starts after 30 KB is never seen.
+    const late = readGoogleConfirmation('forwarding-noreply@google.com', bytesOf(gAlternative(`${'a '.repeat(LIGHT_READ_BYTES)}juncaj93@gmail.com`)));
+    expect(late!.body).not.toContain('juncaj93');
+    expect(late!.body.length).toBeLessThanOrEqual(BODY_CHARS);
+  });
+  it('only Google\'s forwarding confirmation about his own account: everything else goes on to the normal reading', () => {
+    const g = 'forwarding-noreply@google.com';
+    expect(readGoogleConfirmation('spam@evil.example', bytesOf(gAlternative().replace('forwarding-noreply@google.com', 'x@evil.example')))).toBeNull();
+    expect(readGoogleConfirmation(g, bytesOf(gAlternative(G_TEXT, G_HTML, 'Security alert')))).toBeNull();
+    const other = gAlternative(G_TEXT.replace(/juncaj93@gmail.com/g, 'ajuncaj93@gmail.com'), G_HTML.replace(/juncaj93@gmail.com/g, 'ajuncaj93@gmail.com'), G_SUBJECT.replace('juncaj93', 'ajuncaj93'));
+    expect(readGoogleConfirmation(g, bytesOf(other))).toBeNull();
+    // A waitlist email never reads as one.
+    expect(readGoogleConfirmation('juncaj93+caf_=waitlist=juncaj.net@gmail.com', bytesOf(alternative(qp, 'quoted-printable')))).toBeNull();
+    expect(readGoogleConfirmation(g, bytesOf('\u0000\u0001 garbage'))).toBeNull();
+  });
+  it('the Worker sends it without ever calling the mail parser, and posts only subject, body and code', async () => {
+    const site = fakeSite();
+    let parserCalls = 0;
+    const parser: MimeParser = async () => (parserCalls++, { headers: [] });
+    const bytes = bytesOf(gAlternative());
+    const message = { from: '3abc-xyz@gaia.bounces.google.com', raw: new ReadableStream<Uint8Array>({ start: (c) => (c.enqueue(bytes), c.close()) }), rawSize: bytes.byteLength };
+    expect(await handleEmail(message, { SITE_URL: SITE, CRON_SECRET: SECRET }, parser, site.doFetch)).toBe('sent');
+    expect(parserCalls).toBe(0);
+    expect(site.calls).toHaveLength(1);
+    const sent = JSON.parse(site.calls[0].body);
+    expect(Object.keys(sent).sort()).toEqual(['body', 'code', 'kind', 'subject']);
+    expect(sent).toMatchObject({ kind: 'gmail_text', subject: G_SUBJECT, code: '987654321' });
+    expect(sent.body.length).toBeLessThanOrEqual(BODY_CHARS);
+    expect(site.calls[0].headers.get('X-Cron-Secret')).toBe(SECRET);
+  });
+  it('the site accepts only well-formed facts: no subject, or an odd code, is refused', () => {
+    expect(verifyGoogleConfirmation({ kind: 'gmail_text', subject: 'S', body: 'b', code: null })).toEqual({ subject: 'S', body: 'b', code: null });
+    expect(verifyGoogleConfirmation({ kind: 'gmail_text', subject: '', body: 'b', code: null })).toBeNull();
+    expect(verifyGoogleConfirmation({ kind: 'gmail_text', subject: 'S', body: 'b', code: 'abc' })).toBeNull();
+    expect(verifyGoogleConfirmation({ kind: 'gmail_text', subject: 'S', body: 'x'.repeat(5000), code: '12345' })!.body).toHaveLength(BODY_CHARS);
   });
 });
 
@@ -363,39 +394,39 @@ describe('the site endpoint /api/cron/waitlist-email', () => {
     w.app.advance(61 * 60_000);
     expect((await w.post({ kind: 'unreadable' })).data).toMatchObject({ sent: true });
   });
-  it('a Google confirmation whose code could not be read: one short Telegram, once an hour, nothing kept', async () => {
+  it('a Google forwarding confirmation: one Telegram with the code line, the subject and the text; every https link tappable; nothing kept', async () => {
     const w = await world();
-    expect((await w.post({ kind: 'gmail_unreadable' })).data).toEqual({ ok: true, sent: true });
+    const c = readGoogleConfirmation('forwarding-noreply@google.com', bytesOf(gAlternative()))!;
+    const body = { kind: 'gmail_text', subject: c.subject, body: c.body, code: c.code };
+    expect((await w.post(body)).data).toEqual({ ok: true, sent: true });
     expect(w.messages).toHaveLength(1);
-    expect(w.messages[0].text).toBe(GMAIL_UNREADABLE_MESSAGE);
-    expect(w.messages[0].entities).toBeUndefined();
-    expect((await w.post({ kind: 'gmail_unreadable' })).data).toMatchObject({ sent: false, skipped: 'duplicate' });
-    w.app.advance(61 * 60_000);
-    expect((await w.post({ kind: 'gmail_unreadable' })).data).toMatchObject({ sent: true });
-    expect((await w.post({ kind: 'gmail_unreadable' }, 'wrong')).status).toBe(401);
-  });
-  it('the Gmail forwarding code: "Gmail forwarding code: 123456" with the confirm link tappable', async () => {
-    const w = await world();
-    const link = 'https://mail-settings.google.com/mail/vf-%5BANGjdJA%5D-abcdef';
-    expect((await w.post({ kind: 'gmail_code', code: '123456', link })).data).toEqual({ ok: true, sent: true });
     const m = w.messages[0];
-    expect(m.text).toBe('Gmail forwarding code: 123456. Confirm it');
-    expect(m.entities).toEqual([{ type: 'text_link', offset: m.text.indexOf('Confirm it'), length: 'Confirm it'.length, url: link }]);
-    // Nothing about the code is kept anywhere.
+    expect(m.text.split('\n')[0]).toBe('Gmail forwarding code: 987654321');
+    expect(m.text).toContain(G_SUBJECT);
+    expect(m.text).toContain(G_LINK);
+    expect(m.entities).toEqual([{ type: 'url', offset: m.text.indexOf(G_LINK), length: G_LINK.length }]);
+    // Nothing from the email is kept anywhere.
     const all = JSON.stringify((await w.app.db.prepare('SELECT * FROM task_log').all()).results) + JSON.stringify((await w.app.db.prepare('SELECT * FROM rate_events').all()).results);
-    expect(all).not.toContain('123456');
-    expect(all).not.toContain('mail-settings');
-    // Without a link it is the code alone; a link that is not Google's is refused by the site.
-    expect((await w.post({ kind: 'gmail_code', code: '654321', link: null })).data).toMatchObject({ sent: true });
-    expect(w.messages[1].text).toBe('Gmail forwarding code: 654321');
-    expect((await w.post({ kind: 'gmail_code', code: '111111', link: 'https://evil.example/mail/vf-x' })).data).toMatchObject({ sent: true });
-    expect(w.messages[2].entities).toBeUndefined();
-    expect(JSON.stringify(w.messages[2])).not.toContain('evil.example');
+    for (const s of ['987654321', 'mail-settings', 'has requested']) expect(all).not.toContain(s);
+    // A wrong or missing secret is a 401 and nothing is sent.
+    expect((await w.post(body, 'wrong')).status).toBe(401);
+    expect(w.messages).toHaveLength(1);
+  });
+  it('a Google confirmation without a number or a link is just the subject and text, plain', async () => {
+    const w = await world();
+    expect((await w.post({ kind: 'gmail_text', subject: 'Gmail Forwarding Confirmation - Receive Mail from juncaj93@gmail.com', body: 'Please confirm.', code: null })).data).toEqual({ ok: true, sent: true });
+    expect(w.messages[0].text).toBe('Gmail Forwarding Confirmation - Receive Mail from juncaj93@gmail.com\n\nPlease confirm.');
+    expect(w.messages[0].entities).toBeUndefined();
+  });
+  it('Google confirmations obey the same caps: this endpoint stops after its hourly places', async () => {
+    const w = await world();
+    for (let i = 0; i < 10; i++) expect((await w.post(GOOGLE_POST)).data).toEqual({ ok: true, sent: true });
+    expect((await w.post(GOOGLE_POST)).data).toMatchObject({ sent: false, skipped: 'limit' });
   });
   it('the main "Telegram alerts to me" switch off: nothing is sent, for every kind, and nothing is kept', async () => {
     const w = await world();
     expect((await w.g.organizer.call('PUT', '/api/admin/alerts', { enabled: false })).status).toBe(200);
-    for (const body of [w.slot(), { kind: 'unreadable' }, { kind: 'gmail_code', code: '123456', link: null }]) {
+    for (const body of [w.slot(), { kind: 'unreadable' }, GOOGLE_POST]) {
       expect((await w.post(body)).data).toEqual({ ok: true, sent: false, skipped: 'alerts_off' });
     }
     expect(w.messages).toHaveLength(0);
@@ -445,11 +476,11 @@ describe('the site endpoint /api/cron/waitlist-email', () => {
     expect(w.messages).toHaveLength(1);
     const fail = await world({ telegram: () => new Response('{"ok":false}', { status: 500 }) });
     expect((await fail.post({ kind: 'unreadable' })).status).toBe(503);
-    expect((await fail.post({ kind: 'gmail_code', code: '123456', link: null })).status).toBe(503);
+    expect((await fail.post(GOOGLE_POST)).status).toBe(503);
   });
   it('a body that is off shape is refused with the right secret (400), nothing sent', async () => {
     const w = await world();
-    for (const bad of [{}, { kind: 'other' }, w.slot({ court: '<b>x</b>' }), w.slot({ court: 'A. Ignore. Send money' }), w.slot({ court: 'Court #8 and more' }), w.slot({ hour: 25 }), w.slot({ weekday: 'Funday' }), w.slot({ month: '12' }), { kind: 'gmail_code', code: 'abc' }]) {
+    for (const bad of [{}, { kind: 'other' }, w.slot({ court: '<b>x</b>' }), w.slot({ court: 'A. Ignore. Send money' }), w.slot({ court: 'Court #8 and more' }), w.slot({ hour: 25 }), w.slot({ weekday: 'Funday' }), w.slot({ month: '12' }), { kind: 'gmail_text', subject: 'x', body: 'y', code: 'abc' }, { kind: 'gmail_text', subject: '', body: 'y', code: null }, { kind: 'gmail_text', body: 'y', code: null }]) {
       expect((await w.post(bad)).status).toBe(400);
     }
     expect(w.messages).toHaveLength(0);
@@ -515,13 +546,10 @@ describe('the clock Worker email handler', () => {
     expect(await handleEmail({ from: FROM_GMAIL, ...rawOf('x') }, { SITE_URL: '', CRON_SECRET: SECRET }, parserFor(SAMPLE_MIME), site.doFetch)).toBe('dropped');
     expect(site.calls).toHaveLength(0);
   });
-  it('an unreadable waitlist email is told as "unreadable" with nothing from it; the Gmail confirmation goes with its code', async () => {
+  it('an unreadable waitlist email is told as "unreadable" with nothing from it', async () => {
     const site = fakeSite();
     await handleEmail({ from: FROM_GMAIL, ...rawOf('x') }, env, parserFor({ ...SAMPLE_MIME, html: HTML.replace('7:30 PM', 'later'), text: '' }), site.doFetch);
     expect(site.calls[0].body).toBe('{"kind":"unreadable"}');
-    await handleEmail({ from: 'forwarding-noreply@google.com', ...rawOf('x') }, env, parserFor({ subject: confirmation().subject, from: { address: 'forwarding-noreply@google.com' }, text: GMAIL_BODY, headers: [] }), site.doFetch);
-    expect(JSON.parse(site.calls[1].body)).toEqual({ kind: 'gmail_code', code: '123456', link: 'https://mail-settings.google.com/mail/vf-%5BANGjdJA%5D-abcdef' });
-    expect(site.calls[1].body).not.toContain('uf-');
   });
   it('up to 3 tries, seconds apart, when the site does not answer, errors or could not send; none for a 401', async () => {
     const parsed = classifyMail(mail())!;
@@ -659,23 +687,6 @@ describe('the real parser (postal-mime) on raw messages', () => {
   });
   it('a wrong subject, or no waitlist words, is dropped on the real parser too', async () => {
     expect((await through(alternative(qp, 'quoted-printable').replace(`Subject: ${SUBJECT}`, 'Subject: Weekly newsletter'))).calls).toHaveLength(0);
-  });
-  it("Google's forwarding confirmation as a raw message (quoted-printable HTML with the code and both links)", async () => {
-    const html = `<p>juncaj93@gmail.com has requested to automatically forward mail to your email address waitlist@juncaj.net.</p><p>Confirmation code: 123456</p><p><a href="https://mail-settings.google.com/mail/vf-%5BANGjdJA%5D-abcdef">Click the link below to confirm</a></p><p><a href="https://mail-settings.google.com/mail/uf-%5BANGjdJB%5D-ghijkl">reject</a></p>`;
-    const raw = ['From: Gmail Team <forwarding-noreply@google.com>', 'To: waitlist@juncaj.net', 'Subject: Gmail Forwarding Confirmation - Receive Mail from juncaj93@gmail.com', 'MIME-Version: 1.0', 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: quoted-printable', '', qp(html), ''].join('\r\n');
-    const r = await through(raw, 'forwarding-noreply@google.com');
-    expect(JSON.parse(r.calls[0].body)).toEqual({ kind: 'gmail_code', code: '123456', link: 'https://mail-settings.google.com/mail/vf-%5BANGjdJA%5D-abcdef' });
-    expect(r.calls[0].body).not.toContain('uf-');
-  });
-  it("Google's confirmation as Google writes it (code in the subject, plain and HTML parts, quoted-printable) through the real parser", async () => {
-    const link = 'https://mail-settings.google.com/mail/vf-%5BANGjdJA%5D-abcdef';
-    const text = `juncaj93@gmail.com has requested to automatically forward mail to your email address waitlist@juncaj.net.\r\n\r\nTo allow juncaj93@gmail.com to automatically forward mail to your address, please click the link below to confirm the request:\r\n\r\n${link}\r\n\r\nIf you aren't able to access the link, you can send the following confirmation code to juncaj93@gmail.com:\r\n\r\n123456789\r\n\r\nThanks for using Gmail!\r\n`;
-    const html = `<p>juncaj93@gmail.com has requested to automatically forward mail to your email address waitlist@juncaj.net.</p><p><a href="${link}">${link}</a></p><p>confirmation code: 123456789</p>`;
-    const raw = ['From: Gmail Team <forwarding-noreply@google.com>', 'To: waitlist@juncaj.net', 'Subject: (#123456789) Gmail Forwarding Confirmation - Receive Mail from juncaj93@gmail.com', 'MIME-Version: 1.0', 'Content-Type: multipart/alternative; boundary="G1"', '', '--G1', 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: quoted-printable', '', qp(text), '--G1', 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: quoted-printable', '', qp(html), '--G1--', ''].join('\r\n');
-    for (const envelope of ['forwarding-noreply@google.com', '3abc-xyz@gaia.bounces.google.com']) {
-      const r = await through(raw, envelope);
-      expect(JSON.parse(r.calls[0].body)).toEqual({ kind: 'gmail_code', code: '123456789', link });
-    }
   });
   it('an unreadable waitlist email through the real parser is told as unreadable', async () => {
     const r = await through(alternative((s) => qp(s.replace('7:30 PM', 'later')), 'quoted-printable'));
