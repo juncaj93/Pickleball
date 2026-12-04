@@ -98,6 +98,8 @@ export function SessionCardR2({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSe
   const todayOrComing = dayNum(Date.parse(s.startsAt)) >= dayNum(now);
   // Zip 29: everyone who is in has paid (a green check), or somebody still owes (amber $). Nobody in yet: the plain green $ as before.
   const paidState = inCount > 0 ? (s.paidCount >= inCount ? 'all' : 'owed') : 'none';
+  // The money pill opens the players list (one opener for the sync-on and sync-off cards).
+  const openPlayers = () => ctx.open('roster', s.id);
   // Zip 86: the green stripe on the left only when the organizer is In (the tap shows at once).
   const meIn = seat !== null ? seat : mineRow?.status === 'confirmed';
   // Zip 86: the court-cancel deadline, one small gray line under the names, only on the day it falls (and before it passes).
@@ -155,7 +157,7 @@ export function SessionCardR2({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSe
                   data-paid-state={paidState}
                   data-all-paid={inCount > 0 && s.paidCount === inCount ? 'yes' : undefined}
                   aria-label={`${s.paidCount} of ${inCount} paid. Open the players list.`}
-                  onClick={() => ctx.open('roster', s.id)}
+                  onClick={openPlayers}
                 >
                   <span className="r86-paid-mark" aria-hidden="true">
                     {/* Zip 121b: the "$" stays in every state (all paid shows in the pill's own color). */}$
@@ -311,7 +313,7 @@ export function SessionCardR2({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSe
               data-paid-state={paidState}
               data-all-paid={inCount > 0 && s.paidCount === inCount ? 'yes' : undefined}
               aria-label={`${s.paidCount} of ${inCount} paid. Open the players list.`}
-              onClick={() => ctx.open('roster', s.id)}
+              onClick={openPlayers}
             >
               <span className="r86-paid-mark" aria-hidden="true">
                 {paidState === 'all' ? (
