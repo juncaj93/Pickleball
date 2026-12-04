@@ -405,6 +405,31 @@ describe('zip 127: the one-time rewrite', () => {
     const r2 = read();
     expect(rewritePlan(r2.snapshot as never, r2.signups as never, r2.recs as never).changes).toEqual([]);
   });
+
+  it('review: a listed player who backs out and signs up again keeps Alex’s level (the first pick in the level history moves too)', async () => {
+    const w = await previewWorld();
+    const winter = await w.stage('zip127_signup');
+    // Wren is on Winter Classic's list; before Zip 127 she picked 3.4 (the history keeps it); Alex's list says 3.0 for her.
+    w.sql("UPDATE tournament_level_history SET level = 340 WHERE tournament_id = ? AND player_id = ? AND set_by = 'player'", winter, w.byName.Wren);
+    w.sql('UPDATE tournament_signups SET picked_level = 340 WHERE tournament_id = ? AND player_id = ?', winter, w.byName.Wren);
+    const list = { Wren: 300 };
+    const plan = rewritePlan([], w.all(SIGNUPS_SQL(w.groupId)) as never, [], list);
+    expect(plan.changes.filter((c) => c.name === 'Wren').map(changeLine)).toEqual(['[sign-up Winter Classic] Wren, 3.4, 3.0']);
+    for (const q of plan.sql) w.sql(q);
+    expect(rewritePlan([], w.all(SIGNUPS_SQL(w.groupId)) as never, [], list).changes).toEqual([]);
+    // She backs out and signs up again: the level step is skipped on 3.0 and the list says 3.0 (not 3.5, her old 3.4 snapped).
+    w.sql("UPDATE tournament_signups SET status = 'out' WHERE tournament_id = ? AND player_id = ?", winter, w.byName.Wren);
+    const back = await w.tour('Wren');
+    expect(back.lockedLevel).toBe(300);
+    const wren = await playerPhone(w.c, 'Wren');
+    const r = await wren.call('POST', '/api/tournament/signup', { tournamentId: winter, level: 400, dates: [back.openDates[0]] });
+    expect(r.status, r.text).toBe(200);
+    expect(w.all('SELECT picked_level FROM tournament_signups WHERE tournament_id = ? AND player_id = ?', winter, w.byName.Wren)).toEqual([{ picked_level: 300 }]);
+    // Someone not listed with an old first pick: it moves to its own nearest (what a re-sign-up already snaps to), nothing else.
+    w.sql("UPDATE tournament_level_history SET level = 275 WHERE tournament_id = ? AND player_id = ? AND set_by = 'player'", winter, w.byName.Quinn);
+    const p2 = rewritePlan([], w.all(SIGNUPS_SQL(w.groupId)) as never, [], list);
+    expect(p2.changes.map(changeLine)).toEqual(['[sign-up Winter Classic, first pick] Quinn, 2.7, 3.0 (nearest)']);
+  });
 });
 
 // ---------------------------------------------------------------------------------------------------------------------

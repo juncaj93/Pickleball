@@ -1,7 +1,9 @@
 -- Zip 127 (🎾127.five levels): FIVE levels instead of seven (2.0 2.5 3.0 3.5 4.0, stored 200 250 300 350 400). Migration 0032 locked the
 -- Rec column (players.rec_level) to the seven old levels, so a Rec of 2.0 or 4.0 could not be saved. This swaps that lock for the five levels.
 -- Approved by Alex (Option A, Dec 4, 2026). PREVIEW FIRST; on live only with Alex's typed go, backup and Time Travel bookmark first, and BEFORE
--- the Zip 127 code (the new code saves 2.0 and 4.0; the old code never reads anything this changes).
+-- the Zip 127 code (the new code saves 2.0 and 4.0). Deploy the code RIGHT AFTER: the Zip 126 code still offers 2.7, 3.2, 3.4 and 3.6 in the
+-- Rec picker and the Level check card, and saving one of those fails this lock (an error; the Level check Save fails whole) until the new code
+-- is live (review). A code rollback to Zip 126 needs the undo steps at the end of this file FIRST.
 --
 -- Only the players table, only its rec_level column. SQLite cannot change a CHECK in place, so the column is rebuilt inside players:
 --   1. copy every saved Rec aside (a helper column), snapped to the nearest of the five (a tie goes up: 2.75 -> 3.0; 3.4 -> 3.5; 3.6 -> 3.5);

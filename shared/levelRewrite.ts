@@ -6,7 +6,9 @@
 //      players Alex named get his level; everyone else snaps to the nearest of the five (a tie goes up). Written as the organizer's level
 //      (approved_level), so their own old pick stays on record. Older tournaments are never touched.
 //   2. OPEN SIGN-UPS (a tournament not ended and not canceled): the level picked (picked_level) and the organizer's level (approved_level, when
-//      set): Alex's list, else the nearest of the five.
+//      set): Alex's list, else the nearest of the five. Also the player's FIRST pick in that tournament's level history (tournament_level_history,
+//      set_by 'player'): a sign-up after a back out reads that row, not the sign-up's, so it gets the same level (review: else a re-sign-up would
+//      put back the old pick, snapped, over Alex's level).
 //   3. RECS (players.rec_level): any value not on the five snaps to the nearest (migration 0033 already did this; here only for safety). Alex's
 //      list is NOT used for a Rec: a Rec is a recommendation for NEXT time (Armen's 3.4 Rec becomes 3.5, the level Alex wants to recommend him).
 // Run twice, it changes nothing the second time. Names are matched exactly (trimmed); the report prints names and levels only.
@@ -42,6 +44,9 @@ export interface SignupLevelRow {
   tournament: string;
   picked: number;
   approved: number | null;
+  /** The player's first pick in this tournament's level history (what a sign-up after a back out reads), or null. */
+  firstId?: string | null;
+  first?: number | null;
 }
 export interface RecRow {
   playerId: string;
@@ -95,7 +100,16 @@ export function rewritePlan(
     const ta = s.approved === null ? null : target(s.name, s.approved, list);
     const pickMoves = tp.level !== s.picked;
     const approvedMoves = ta !== null && ta.level !== s.approved;
-    if (!pickMoves && !approvedMoves) continue;
+    // The first pick follows the sign-up's new level when Alex listed the name; otherwise its own nearest (what a re-sign-up already snaps to).
+    const hasFirst = typeof s.first === 'number' && !!s.firstId;
+    const firstTo = hasFirst ? (tp.listed ? tp.level : snapLevel(s.first!)) : null;
+    const firstMoves = hasFirst && firstTo !== s.first;
+    if (firstMoves)
+      sql.push(`UPDATE tournament_level_history SET level = ${firstTo} WHERE id = ${q(s.firstId!)} AND set_by = 'player' AND level = ${s.first};`);
+    if (!pickMoves && !approvedMoves) {
+      if (firstMoves) changes.push({ kind: 'signup', name: s.name, where: `${s.tournament}, first pick`, old: s.first!, new: firstTo!, listed: tp.listed });
+      continue;
+    }
     const old = s.approved ?? s.picked;
     const now = ta?.level ?? tp.level;
     changes.push({ kind: 'signup', name: s.name, where: s.tournament, old, new: now, listed: (ta ?? tp).listed });
@@ -135,8 +149,11 @@ export const SNAPSHOT_SQL = (groupId: string) => `SELECT r.id AS resultId, p.dis
   JOIN tournaments t ON t.id = r.tournament_id
  WHERE p.group_id = ${q(groupId)} AND p.is_active = 1
  ORDER BY p.display_name`;
-export const SIGNUPS_SQL = (groupId: string) => `SELECT s.id AS signupId, p.display_name AS name, t.name AS tournament, s.picked_level AS picked, s.approved_level AS approved
+export const SIGNUPS_SQL = (groupId: string) => `SELECT s.id AS signupId, p.display_name AS name, t.name AS tournament, s.picked_level AS picked, s.approved_level AS approved,
+       h.id AS firstId, h.level AS first
   FROM tournament_signups s JOIN tournaments t ON t.id = s.tournament_id JOIN players p ON p.id = s.player_id
+  LEFT JOIN tournament_level_history h ON h.id = (SELECT h1.id FROM tournament_level_history h1 WHERE h1.tournament_id = s.tournament_id
+       AND h1.player_id = s.player_id AND h1.set_by = 'player' ORDER BY h1.created_at, h1.rowid LIMIT 1)
  WHERE t.group_id = ${q(groupId)} AND t.status NOT IN ('ended', 'canceled')
  ORDER BY t.name, p.display_name`;
 export const RECS_SQL = (groupId: string) =>

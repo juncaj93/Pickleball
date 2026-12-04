@@ -7,7 +7,7 @@
 //   zip126_eight   the same Recs, 8 tournaments: the table slides; it opens at its right edge (the newest columns and Rec), Player stays pinned.
 //   zip126_signup  5 tournaments, then Winter Classic with sign-up open (Vic, Parker and Rowan not on its list). Vic's Rec 3.5 (his latest is 3.0): View as Vic, Sign up: 3.0 picked
 //                  ("PREVIOUS"), RECOMMENDED on 3.5. Parker's Rec is 3.5, the same as his latest (3.6 counts as 3.5): no tag. Rowan's 3.0 is below his
-//                  3.5: RECOMMENDED on 3.0, 3.5 still picked.
+//                  3.5: RECOMMENDED on 3.0 (Zip 127: 3.0 opens picked, 3.5 keeps PREVIOUS).
 import type { Ctx } from './context';
 import type { GroupRow } from './repo';
 

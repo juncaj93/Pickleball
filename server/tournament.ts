@@ -398,9 +398,12 @@ const ACTIVE_WHERE = `t.group_id = ?1 AND (t.status IN ${OPEN} OR ${shownEnded('
  * Zip 127: Sign up, step 1's pickleballs: how many players have each level as their LATEST level, as one JSON column ('{"300":3,"350":6}') ON the
  * tournament row the player's screen already reads (no new trip, no new statement). The latest level is History > Skills' own: each active
  * player's finalized level (the organizer's, else their pick) at their last ended tournament that is not hidden; an old level (3.2) counts on
- * the nearest of the five. Only while the tournament takes sign-ups (not ended, not canceled); else NULL and nothing is looked up.
+ * the nearest of the five. Only while the tournament takes sign-ups (not ended, not canceled) AND the viewer has no sign-up row for it (the
+ * view sends counts only with the level step: never on the list, never back after a back out); else NULL and nothing is looked up (review:
+ * the 5 second check of everyone already on the list skips the group-wide read). ?4 is the viewer.
  */
-const LEVEL_COUNTS_COL = `CASE WHEN t.status IN ('ended', 'canceled') THEN NULL ELSE (
+const LEVEL_COUNTS_COL = `CASE WHEN t.status IN ('ended', 'canceled') THEN NULL
+         WHEN EXISTS (SELECT 1 FROM tournament_signups s4 WHERE s4.tournament_id = t.id AND s4.player_id = ?4) THEN NULL ELSE (
          SELECT json_group_object(lv, n) FROM (
            SELECT ${SNAP_LEVEL_SQL('x.level')} AS lv, COUNT(*) AS n FROM (
              SELECT (SELECT COALESCE(r.approved_level, r.picked_level) FROM tournament_results r JOIN tournaments t3 ON t3.id = r.tournament_id

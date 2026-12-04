@@ -1251,7 +1251,7 @@ function SignUpSheet({
   const [vote, setVote] = useState<FormatVote>(DEFAULT_FORMAT_VOTE);
   // Alex: a level is picked once. Someone signing up again (after Drop out or Back out) keeps their first level: no level step.
   const locked = t.lockedLevel ?? null;
-  // Zip 79: a player who played before starts on the level agreed at their last tournament ("PREVIOUS RATING"). First-timers: as before.
+  // Zip 79: a player who played before starts on the level agreed at their last tournament ("PREVIOUS"). First-timers: as before.
   // Zip 127: an old level (3.2) starts on the nearest of the five (the server snaps it too).
   const previous = locked === null ? snapLevelOrNull(t.previousLevel) : null;
   // Zip 95 (pictures 3 and 4): the level the organizer recommended: a green "RECOMMENDED" tag on its row. Zip 126: the player's Rec, shown

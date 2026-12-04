@@ -2,7 +2,7 @@
 // (GET /api/admin/skills), never on Home or the 5 second check. Most improved (top 3, last 12 months; hidden when nobody improved), the Levels
 // table (sort by Level, Improved or Name; the last 3 tournament dates, each cell green when higher than that player's level before it, orange
 // when lower, gray when the same, a dash when they did not play; Current boxed; Change over 12 months), and a tap on a name opens the trend
-// sheet (the level big, "+0.7 past 3mo", a chart on the seven levels with the site's pickleball as the last point, then every tournament).
+// sheet (the level big, "+0.7 past 3mo", a chart on the levels (five since Zip 127) with the site's pickleball as the last point, then every tournament).
 // The math is shared/skills.ts. Names are never cut. Players never see any of it.
 // Zip 126 (🎾126.rec column): no Current column. Every tournament of the last 12 months is a column; the player's LATEST level is black, every
 // earlier one gray (the up/down/same tints stay). Rec at the far right: one recommended level per player (players.rec_level), editable any time:
