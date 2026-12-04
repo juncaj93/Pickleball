@@ -93,10 +93,11 @@ export function TournamentHistory({ ctx }: { ctx: AdminCtx }) {
                   <span className="th-side">
                     {x.first && <b>1st {x.first.name}</b>}
                     {x.format === 'doubles' && x.first?.players ? <span>{x.first.players.join(' + ')}</span> : x.second ? <span>2nd {x.second.name}</span> : null}
+                    {/* The row opens the detail page: said in words (docs/DESIGN.md: no chevrons). */}
+                    <span className="th-more" aria-hidden="true">
+                      Details
+                    </span>
                   </span>
-                  <svg className="th-chev" viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M9 5l7 7-7 7" />
-                  </svg>
                 </button>
               </li>
             ))}

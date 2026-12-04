@@ -460,7 +460,7 @@ async function main() {
       await a.page.locator('[data-th-list]').waitFor({ timeout: 15000 });
       const list = (await a.page.locator('[data-th-row]').allInnerTexts()).map(flat);
       assert(list.length === 3 && list[0].startsWith('The Cold Open'), list.join(' | '));
-      assert(/1st Net Ninjas Vic \+ Wren$/.test(list[0]), list[0]);
+      assert(/1st Net Ninjas Vic \+ Wren Details$/.test(list[0]), list[0]); // Zip 125: each row opens its detail page ("Details")
       const wins = (await a.page.locator('[data-th-win]').allInnerTexts()).map(flat);
       assert(wins[0].startsWith('1 Vic') && wins[0].includes('2 wins') && /3 played$/i.test(wins[0]), wins.join(' | '));
       for (const w of SIZES) {

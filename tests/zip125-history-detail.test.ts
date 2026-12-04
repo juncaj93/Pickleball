@@ -108,7 +108,7 @@ describe('zip 125: the detail page answer', () => {
     expect(d.standings.every((r) => /^\d+ points scored$/.test(r.detail ?? ''))).toBe(true);
     expect(d.standingsNote).toMatch(/point difference/);
     // Every saved game, in order, with the night's score and result.
-    expect(d.games.kind).toBe('doubles');
+    if (d.games.kind !== 'doubles') throw new Error('Locked doubles games');
     expect(d.games.list.map((g) => [g.num, g.scoreA, g.scoreB, g.winner])).toEqual(nightGames.map((g) => [g.num, g.scoreA, g.scoreB, g.winner]));
     const cards = historyCards(d);
     expect(cards.map((g) => g.head)).toEqual(expect.arrayContaining(['Final · Court 1', '3rd place · Court 2']));
@@ -161,6 +161,7 @@ describe('zip 125: the detail page answer', () => {
     const { stage, detail, raw } = await previewWorld();
     const made = await stage('zip125_history');
     const slam = await detail(made.ids!.slam);
+    if (slam.games.kind !== 'doubles') throw new Error('Summer Slam is Locked doubles');
     expect(slam.games.list).toHaveLength(8);
     expect(slam.games.list.every((g) => g.scoreA === null && g.scoreB === null && g.winner === 'a')).toBe(true);
     expect(slam.gamesNote).toBe('Scores were not saved for these games, only who won.');

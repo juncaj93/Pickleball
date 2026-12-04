@@ -6,32 +6,18 @@
 }
 .thd-back {
   align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
   min-height: 44px;
-  margin: -6px 0 -4px -8px;
-  padding: 0 12px 0 4px;
+  padding: 0 16px;
   border: 0;
   border-radius: var(--btn-r);
-  background: none;
+  background: var(--fill);
   color: var(--ink);
   font: inherit;
   font-weight: 750;
   cursor: pointer;
 }
 .thd-back:active {
-  background: var(--fill);
-}
-.thd-back-ico {
-  width: 24px;
-  height: 24px;
-  flex: none;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  filter: brightness(0.95);
 }
 .thd-skel {
   min-height: 320px;
@@ -177,7 +163,7 @@
   border-top: 1px solid var(--line);
 }
 
-/* The list's rows open the detail page: the whole row is the button (44 px or more), a chevron at the right. */
+/* The list's rows open the detail page: the whole row is the button (44 px or more), "Details" in green on the right. */
 .th-open {
   display: flex;
   align-items: flex-start;
@@ -205,17 +191,12 @@
 .th-open .th-main {
   flex: 1;
 }
-.th-chev {
-  flex: none;
-  align-self: center;
-  width: 20px;
-  height: 20px;
-  margin-right: -4px;
-  fill: none;
-  stroke: var(--ink-2);
-  stroke-width: 2.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+/* "Details" under the winners: the row's tap, said in words. */
+.th-open .th-more {
+  margin-top: 2px;
+  font-size: 0.9rem;
+  font-weight: 750;
+  color: var(--primary);
 }
 @media (max-width: 339px) {
   .thd-title {

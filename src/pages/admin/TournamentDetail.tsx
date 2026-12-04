@@ -40,10 +40,8 @@ export function TournamentDetail({ id, onBack }: { id: string; onBack: () => voi
   }, [view]);
   return (
     <div className="stack thd" data-thd={view?.style ?? 'loading'}>
+      {/* Words only (docs/DESIGN.md: no chevrons or carets). */}
       <button type="button" className="thd-back" onClick={onBack} data-thd-back>
-        <svg viewBox="0 0 24 24" aria-hidden="true" className="thd-back-ico">
-          <path d="M15 5l-7 7 7 7" />
-        </svg>
         Back to tournaments
       </button>
       {error ? (
