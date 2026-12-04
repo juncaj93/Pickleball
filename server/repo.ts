@@ -11,7 +11,7 @@ import { zip9Allowed } from '../shared/zip9';
 import { bookingHoursAllowed } from '../shared/bookingHours';
 import { lateFeeKind, lateFeePriceCents } from '../shared/lateFees';
 import { OPEN_FEE } from './lateFees';
-import { headCount, seatUnits } from '../shared/guestSpot';
+import { seatUnits } from '../shared/guestSpot';
 import type { D1Database, D1PreparedStatement } from './db';
 
 export interface GroupRow {
