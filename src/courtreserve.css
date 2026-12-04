@@ -6,8 +6,9 @@
 .cr-badge {
   position: absolute;
   z-index: 3;
-  top: -11px;
-  right: -11px;
+  /* Out past the corner by 8 px: inside the 8 px gap beside the tile, so it never touches the pill or the time. */
+  top: -9px;
+  right: -8px;
   display: grid;
   place-items: center;
   width: 22px;
@@ -23,21 +24,37 @@
 }
 /* Booked: the Court button's green. Inside the booking window with no court: the Book button's blue (yellow is retired here).
    Booking not open yet: the "Opens 12/8" button's gray. */
-.cr-badge.cr-booked {
+.cr-badge.tone-ok {
   background: var(--ok-bg);
   color: var(--ok-fg);
 }
-.cr-badge.cr-needs {
+.cr-badge.tone-info {
   background: var(--info-bg);
   color: var(--info-fg);
 }
-.cr-badge.cr-later {
+.cr-badge.tone-muted {
   background: var(--fill);
   color: var(--ink-2);
 }
-/* The folded row: the tile carries the badge; the row keeps room above and to the right of it. */
-.hv2-short[data-cr] {
-  overflow: visible;
+/* The folded row: the tile and its badge in one box, in the tile's place. */
+.hv2-short[data-cr] > .cr-tilebox {
+  position: relative;
+  align-self: center;
+  grid-area: auto;
+}
+/* No status on the right any more: no empty column (only a canceled row keeps its pill there). */
+.hv2-short[data-cr]:not(:has(> .hv2-side)) {
+  grid-template-columns: 58px minmax(0, 1fr);
+}
+@container pbwide (max-width: 17rem) {
+  .hv2-short[data-cr] > .cr-tilebox {
+    grid-area: tile;
+  }
+  /* Big text: the tile keeps its 58 px column, so neither it nor its badge runs over the words. */
+  .hv2-short[data-cr] {
+    grid-template-columns: 58px minmax(0, 1fr);
+    column-gap: 12px;
+  }
 }
 
 /* ---------- Zip 121b: the open game card (src/pages/admin/CardR2.tsx, sync on) ---------- */
@@ -148,6 +165,9 @@
 }
 .cr86 .cr-tilecol .scard-length {
   margin-top: -1px;
+  /* An odd length ("1 HR 40 MIN") wraps inside the tile column instead of running past it. */
+  white-space: normal;
+  max-width: 58px;
 }
 /* The short game's "1.5 HR" pill says what the length line now says: its words stay for screen readers only. */
 .cr86 .cr-tilecol .z9-len-pill {
@@ -251,6 +271,10 @@
   inset: 0;
   border-radius: 12px;
   background: var(--fill);
+}
+/* The menu is open: the dark fill, as on every other gear. */
+.cr86 .cr-gear .icon-round[aria-expanded='true']::after {
+  background: var(--ink);
 }
 
 /* Rows 2 and 3: the balls, then the names (one line when they fit, wrapping across the whole column when they truly do not). */

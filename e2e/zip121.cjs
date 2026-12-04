@@ -99,7 +99,15 @@ async function sweep(b, name, { clips = [] } = {}) {
       assert((await count(page, '[data-cr-status="booked"]')) >= 2, 'green checks');
       assert((await count(page, '[data-cr-status="needs"]')) === 1, 'one blue hourglass (the one game not booked inside the window)');
       assert((await count(page, '[data-cr-status="later"]')) >= 1, 'a gray hourglass past the window');
-      assert((await count(page, '.hv2-short[data-cr] .tile [data-cr-badge]')) >= 2, 'the folded rows carry the badge on the tile');
+      assert((await count(page, '.hv2-short[data-cr] .cr-tilebox > [data-cr-badge]')) >= 2, 'the folded rows carry the badge on the tile corner');
+      assert((await count(page, '.tile [data-cr-badge]')) === 0, 'never inside a tile (a TONIGHT or TOMORROW tile clips what is inside it)');
+      const fb = await page.locator('.hv2-short[data-cr] .cr-tilebox').first().evaluate((w) => {
+        const t = w.querySelector('.tile').getBoundingClientRect();
+        const b = w.querySelector('[data-cr-badge]').getBoundingClientRect();
+        const m = w.closest('.hv2-short').querySelector('.hv2-main').getBoundingClientRect();
+        return { w: b.width, out: b.right > t.right && b.top < t.top, clear: b.right <= m.left + 0.5 };
+      });
+      assert(Math.round(fb.w) === 22 && fb.out && fb.clear, `folded badge: 22 px, past the corner, clear of the words: ${JSON.stringify(fb)}`);
       assert((await count(page, '.hv2-short[data-cr] .hv2-side [data-cr-badge], .hv2-short[data-cr] .hv2-side')) === 0, 'nothing left at the right of a folded row');
       assert((await count(page, '.hv2-pill.sw-booked, .hv2-pill.sw-not_booked, [data-status]')) === 0, 'no Booked / Not booked words, no court switch');
       assert((await count(page, '.hv2-in, [data-inout="in"]')) === 0, 'no In pill');
@@ -130,7 +138,14 @@ async function sweep(b, name, { clips = [] } = {}) {
             len: c.querySelector('.cr-tilecol [data-card-length]')?.textContent?.trim(), paid: box('[data-paid-cell]'), court: box('.cr-court > :is(.r86-court, .r86-book, .cr-opens)'),
             gear: box('.cr-gear .icon-round'), balls: box('.cr-body .players-top'), names: box('.cr-body .names-line'),
             paidText: c.querySelector('[data-paid-cell] .r86-paid-text')?.textContent?.trim(), paidLabel: c.querySelector('[data-paid-cell]')?.getAttribute('aria-label'),
-            mark: c.querySelector('[data-paid-cell] .r86-paid-mark')?.textContent?.trim(), courtText: c.querySelector('.cr-court > :is(.r86-court, .r86-book, .cr-opens)')?.textContent?.replace(/\s+/g, ' ').trim(),
+            mark: c.querySelector('[data-paid-cell] .r86-paid-mark')?.textContent?.trim(),
+            // The words on the button (the screen-reader-only words left out).
+            courtText: (() => {
+              const e = c.querySelector('.cr-court > :is(.r86-court, .r86-book, .cr-opens)')?.cloneNode(true);
+              e?.querySelectorAll('.sr-only').forEach((x) => x.remove());
+              return e?.textContent?.replace(/\s+/g, ' ').trim();
+            })(),
+            opensSr: c.querySelector('.cr-opens .sr-only')?.textContent?.trim() ?? null,
             courtBg: cs('.cr-court .r86-court, .cr-court .btn, .cr-court .cr-opens', 'backgroundColor'), badgeBg: badge ? getComputedStyle(badge).backgroundColor : null,
             opensOpacity: cs('.cr-opens', 'opacity'), gearRadius: cs('.cr-gear .icon-round', 'borderTopLeftRadius'), dirs: c.querySelectorAll('[data-court-directions], .r86-dir').length,
             when: c.querySelectorAll('.cr-when').length, fit: c.querySelector('.cr-top')?.getAttribute('data-fit') ?? 'wide',
@@ -139,7 +154,7 @@ async function sweep(b, name, { clips = [] } = {}) {
       const folded = await page.locator('.hv2-short[data-cr] .tile').first().boundingBox();
       for (const [name, card, re, kind] of [
         ['green', green, /^Court \d+$/, 'booked'],
-        ['blue', book, /(^| )Book( |$)/, 'needs'],
+        ['blue', book, /^Book$/, 'needs'],
         ['gray', gray, /^Opens \d{1,2}\/\d{1,2}$/, 'later'],
       ]) {
         const g = await geo(card);
@@ -162,6 +177,9 @@ async function sweep(b, name, { clips = [] } = {}) {
         // The badge's color is the button's color: green Court, blue Book, gray Opens.
         assert(g.badgeBg === g.courtBg, `badge ${g.badgeBg} = button ${g.courtBg} (${at})`);
         assert(kind !== 'later' || Number(g.opensOpacity) <= 0.55, `Opens is faded (${at})`);
+        assert(kind !== 'later' || /^Booking opens [A-Z][a-z]{2} \d{1,2}$/.test(g.opensSr), `Opens reads "Booking opens Dec 8" (${at})`);
+        // The badge stays clear of the pill (it sticks out into the gap only).
+        assert(g.badge.r <= g.paid.x + 0.5, `the badge does not touch the pill (${at})`);
       }
       // Opens is not a button: not in the tab order, nothing to tap.
       assert((await gray.locator('.cr-opens').evaluate((e) => e.tagName === 'SPAN' && e.tabIndex < 0 && !e.closest('button, a'))), 'Opens is not tappable');
@@ -198,7 +216,7 @@ async function sweep(b, name, { clips = [] } = {}) {
               const out = [];
               for (const c of document.querySelectorAll('[data-r2-card][data-cr]')) {
                 const day = c.querySelector('.tile .day')?.textContent;
-                const els = [...c.querySelectorAll('[data-paid-cell], .cr-court > :is(.r86-court, .r86-book, .cr-opens), .cr-gear .icon-round, .cr-tilecol, .cr-body .players-top')];
+                const els = [...c.querySelectorAll('[data-paid-cell], .cr-court > :is(.r86-court, .r86-book, .cr-opens), .cr-gear .icon-round, .cr-tilecol, .cr-body .players-top, [data-cr-badge]')];
                 // Cut: any visible word or icon reaching past its box (the hidden screen-reader words do not count).
                 const cut = (e) => {
                   const box = e.getBoundingClientRect();
@@ -215,13 +233,22 @@ async function sweep(b, name, { clips = [] } = {}) {
                   }
                   return false;
                 };
-                for (const e of c.querySelectorAll('[data-paid-cell], .cr-court .r86-court, .cr-court .btn, .cr-court .cr-opens, .cr-tilecol [data-card-time], .cr-tilecol [data-card-length]'))
+                for (const e of c.querySelectorAll('[data-paid-cell], .cr-court .r86-court, .cr-court .btn, .cr-court .cr-opens'))
                   if (cut(e)) out.push(`${day}: ${e.className} cut`);
-                const rs = els.map((e) => [e.className, e.getBoundingClientRect()]);
+                // The time and the length stay inside the tile's 58 px column.
+                const col = c.querySelector('.cr-tilecol')?.getBoundingClientRect();
+                const range = document.createRange();
+                for (const e of c.querySelectorAll('.cr-tilecol [data-card-time], .cr-tilecol [data-card-length]')) {
+                  range.selectNodeContents(e);
+                  const r = range.getBoundingClientRect();
+                  if (col && (r.left < col.left - 0.5 || r.right > col.right + 0.5)) out.push(`${day}: ${e.className} runs past the tile column`);
+                }
+                const rs = els.map((e) => [e.className, e.getBoundingClientRect(), e]);
                 for (let i = 0; i < rs.length; i++)
                   for (let j = i + 1; j < rs.length; j++) {
-                    const [a, ra] = rs[i];
-                    const [bb, rb] = rs[j];
+                    const [a, ra, ea] = rs[i];
+                    const [bb, rb, eb] = rs[j];
+                    if (ea.contains(eb) || eb.contains(ea)) continue; // the badge belongs to the tile's block
                     if (ra.width && rb.width && ra.left < rb.right - 0.5 && rb.left < ra.right - 0.5 && ra.top < rb.bottom - 0.5 && rb.top < ra.bottom - 0.5) out.push(`${day}: ${a} overlaps ${bb}`);
                   }
                 const card = c.getBoundingClientRect();

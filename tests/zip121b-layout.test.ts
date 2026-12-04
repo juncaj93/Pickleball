@@ -25,10 +25,10 @@ describe('Zip 121b: the court badge', () => {
     expect(badgeTone('booked')).toBe('ok');
     expect(badgeTone('needs')).toBe('info');
     expect(badgeTone('later')).toBe('muted');
-    // The CSS paints exactly those: the Court button's green, the Book button's blue, the Opens button's gray.
-    expect(rule('.cr-badge.cr-booked')).toMatch(/background: var\(--ok-bg\);\s*color: var\(--ok-fg\)/);
-    expect(rule('.cr-badge.cr-needs')).toMatch(/background: var\(--info-bg\);\s*color: var\(--info-fg\)/);
-    expect(rule('.cr-badge.cr-later')).toMatch(/background: var\(--fill\);\s*color: var\(--ink-2\)/);
+    // The badge's class is tone-<that> (src/pages/admin/CourtReserveCards.tsx), and the CSS paints exactly the button's colors.
+    expect(rule(`.cr-badge.tone-${badgeTone('booked')}`)).toMatch(/background: var\(--ok-bg\);\s*color: var\(--ok-fg\)/);
+    expect(rule(`.cr-badge.tone-${badgeTone('needs')}`)).toMatch(/background: var\(--info-bg\);\s*color: var\(--info-fg\)/);
+    expect(rule(`.cr-badge.tone-${badgeTone('later')}`)).toMatch(/background: var\(--fill\);\s*color: var\(--ink-2\)/);
     expect(rule('.cr86 .cr-court .r86-court')).toMatch(/background: var\(--ok-bg\)/);
     expect(rule('.cr86 .cr-court .r86-book .btn')).toMatch(/background: var\(--info-bg\)/);
     expect(rule('.cr86 .cr-court .cr-opens')).toMatch(/background: var\(--fill\)[\s\S]*opacity: 0\.5/);

@@ -10156,6 +10156,11 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
   the balls and names across the card; Larger Text at 320, each on its own row. Heights at 420 (before / after): tonight 344 / 318, a game
   with 4 names 177 / 123, an empty one 146 / 109. Admin Home load unchanged (no server change). Tests: tests/zip121b-layout.test.ts, e2e
   checks A and K (320 / 375 / 390 / 420 / 440, light and dark, 100 / 125 / 150 / 200 %: nothing cut, nothing overlapping).
+  Fresh reviewer (8 points, all fixed): the folded badge was inside the tile, which a TONIGHT / TOMORROW tile clips (now beside it, in
+  .cr-tilebox, as on the open card); the open gear lost its dark fill; the badge reached 3 px into the pill (now 8 px out, inside the gap);
+  odd lengths ("1 HR 40 MIN") wrap inside the tile column; the fit check also follows a text-size change; the heading comes first for
+  screen readers; "Opens 12/8" reads "Booking opens Dec 8"; e2e/credit.cjs shifted one clock twice. The held and credit browser tests
+  (October and November games) now give the browser the test's clock: they failed on main too once those dates had passed.
   The same 0 in: the Money tab's Court row (an unbooked game with only him has none), the phone's count on an unbooked game (the server
   sends `soloOrganizer`, src/courtDisplay.ts; an instant I'm in drops it), the drop Telegram ("0 in now"), the night-before text link and
   the guest-removed note. Left as it was: "Back in" from the gear is his own In (it can still take a late drop's place, as today).

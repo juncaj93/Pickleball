@@ -44,7 +44,7 @@ export function circleWords(kind: CircleKind, s: Pick<AdminSessionView, 'booking
 export function TileBadge({ kind, label }: { kind: CircleKind; label?: string }) {
   return (
     <span
-      className={`cr-badge cr-${kind} tone-${badgeTone(kind)}`}
+      className={`cr-badge tone-${badgeTone(kind)}`}
       {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
       data-cr-status={kind}
       data-cr-badge

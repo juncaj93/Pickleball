@@ -171,8 +171,15 @@ function ShortRow({ ctx, s, fx, onToggle }: { ctx: AdminCtx; s: AdminSessionView
         }}
         onKeyDown={key}
       >
-        {/* Zip 121b: the court status badge sits on the tile's corner (the row's label says its words). */}
-        <DateTile iso={s.startsAt} tz={tz} day={adminTileDay(ctx.d, s)} badge={cr && !canceled && circle ? <TileBadge kind={circle} /> : undefined} />
+        {cr ? (
+          // Zip 121b: the court status badge on the tile's corner, beside the tile (a TONIGHT tile clips what is inside it); the row's label says its words.
+          <span className="cr-tilebox">
+            <DateTile iso={s.startsAt} tz={tz} day={adminTileDay(ctx.d, s)} />
+            {!canceled && circle && <TileBadge kind={circle} />}
+          </span>
+        ) : (
+          <DateTile iso={s.startsAt} tz={tz} day={adminTileDay(ctx.d, s)} />
+        )}
         {
           // Zip 10's card look (the only one since Zip 113): the time on the left of the first line, the circles to its right; the people icon before the names.
           <div className="hv2-main">

@@ -126,6 +126,10 @@ export function SessionCardR2({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSe
           data-cr
           aria-labelledby={`as-${s.id}`}
         >
+          {/* The card's heading first, as before (screen readers reach it before the buttons). */}
+          <h2 id={`as-${s.id}`} className="sr-only">
+            {dayLabel}, {formatTime(s.startsAt, tz)}
+          </h2>
           <CrTop foot={!canceled} court={!canceled && courtShown} fit={`${s.paidCount}/${inCount}/${court.kind}/${s.courtNum ?? ''}/${s.bookingOpensAt ?? ''}`}>
             <div className="scard-tilecol cr-tilecol">
               <div className="cr-tilebox">
@@ -164,7 +168,8 @@ export function SessionCardR2({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSe
                   <span className="cr-court">
                     {opensPill ? (
                       <span className="cr-opens" data-cr-opens>
-                        {opensShort(s.bookingOpensAt!, tz)}
+                        <span aria-hidden="true">{opensShort(s.bookingOpensAt!, tz)}</span>
+                        <span className="sr-only">Booking opens {formatMonthDay(s.bookingOpensAt, tz)}</span>
                       </span>
                     ) : needsBook ? (
                       <span className="r2-book r86-book" data-court-need>
@@ -185,9 +190,6 @@ export function SessionCardR2({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSe
               {!isPlayed(s) && <GameMenu ctx={ctx} s={s} />}
             </div>
             <div className="r2-mid cr-body">
-              <h2 id={`as-${s.id}`} className="sr-only">
-                {dayLabel}, {formatTime(s.startsAt, tz)}
-              </h2>
               {!showSwitch && <div className="court-line top-line">{courtLine(court)}</div>}
               {s.hiddenFromPlayers && canceled && ctx.d.adminV2 === true && (
                 <div className="small muted hidden-tag" data-hidden-tag>
@@ -386,8 +388,20 @@ function CrTop({ foot, court, fit, children }: { foot: boolean; court: boolean; 
       setMode(need <= wide + 0.5 ? 'wide' : need <= beside + 0.5 ? 'stack' : 'full');
     };
     check();
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(check);
+    // Only the card's width and the words' own size can change the answer (the card growing taller from its own layout does not), so the
+    // card is watched for a new width and the words for a new size (the text size changed), and nothing loops.
+    let width = top.clientWidth;
+    const ro =
+      typeof ResizeObserver === 'undefined'
+        ? null
+        : new ResizeObserver((entries) => {
+            const words = entries.some((e) => e.target !== top);
+            if (!words && top.clientWidth === width) return;
+            width = top.clientWidth;
+            check();
+          });
     ro?.observe(top);
+    for (const w of top.querySelectorAll('[data-paid-cell] .r86-paid-text, .cr-court .r86-court, .cr-court .btn, .cr-opens > [aria-hidden]')) ro?.observe(w);
     // The site's font arrives after the first paint: check again with its real widths.
     document.fonts?.ready.then(check).catch(() => {});
     return () => ro?.disconnect();

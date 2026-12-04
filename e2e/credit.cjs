@@ -193,7 +193,8 @@ async function main() {
   // Date is shifted to that moment, the same way the other scripts do it (e2e/zip30.cjs shift()).
   const open = async (scheme, width, at = null) => {
     const ctx = await browser.newContext({ viewport: { width, height: 860 }, isMobile: true, hasTouch: true, colorScheme: scheme });
-    await pretend(ctx);
+    // Its own clock when `at` is given (one shift only), else the test's clock.
+    if (!at) await pretend(ctx);
     if (at) {
       await ctx.addInitScript((delta) => {
         const Real = Date;
