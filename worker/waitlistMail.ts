@@ -4,6 +4,7 @@
 // few facts (date, time, court, the Reserve Now address; or the Gmail code and confirm address) to the site with the clock's X-Cron-Secret,
 // exactly like the tick. The site sends the Telegram. Everything else is dropped silently: no bounce, no log of its words, nothing stored.
 // No new secret: SITE_URL and CRON_SECRET are the clock's own.
+import { readGoogleConfirmation, type GoogleConfirmation } from '../shared/googleConfirm';
 import { classifyMail, type MailFacts, type Parsed } from '../shared/waitlistEmail';
 
 /** The parts of Cloudflare's ForwardableEmailMessage this Worker uses. */
@@ -85,7 +86,6 @@ export function bodyOf(parsed: Parsed): Record<string, unknown> {
     const { weekday, month, day, hour, minute, court, link, emailDateMs } = parsed.slot;
     return { kind: 'slot', weekday, month, day, hour, minute, court, link, emailDateMs };
   }
-  if (parsed.kind === 'gmail_code') return { kind: 'gmail_code', code: parsed.code, link: parsed.link };
   return { kind: 'unreadable' };
 }
 
@@ -98,7 +98,7 @@ const RETRY_WAITS = [2000, 5000];
  * CourtReserve sends one email per opening, so a lost Telegram is not made up by a later one. Never throws; a dropped email is only a
  * log line with the status and none of its words.
  */
-export async function tellSite(env: MailEnv, parsed: Parsed, doFetch: typeof fetch = fetch, wait: (ms: number) => Promise<void> = sleep): Promise<number> {
+export async function tellSite(env: MailEnv, parsed: Parsed | GoogleConfirmation, doFetch: typeof fetch = fetch, wait: (ms: number) => Promise<void> = sleep): Promise<number> {
   const url = `${env.SITE_URL.replace(/\/$/, '')}/api/cron/waitlist-email`;
   let status = 0;
   for (let attempt = 0; attempt <= RETRY_WAITS.length; attempt++) {
@@ -107,7 +107,7 @@ export async function tellSite(env: MailEnv, parsed: Parsed, doFetch: typeof fet
       const res = await doFetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Cron-Secret': env.CRON_SECRET ?? '' },
-        body: JSON.stringify(bodyOf(parsed)),
+        body: JSON.stringify('subject' in parsed ? { kind: 'gmail_text', subject: parsed.subject, body: parsed.body, code: parsed.code } : bodyOf(parsed)),
         signal: AbortSignal.timeout(15_000),
       });
       status = res.status;
@@ -126,6 +126,12 @@ export async function handleEmail(message: IncomingEmail, env: MailEnv, parse: M
     if (!env.SITE_URL || !env.CRON_SECRET || message.rawSize > MAX_RAW_BYTES) return 'dropped';
     const raw = await readAll(message.raw, MAX_RAW_BYTES);
     if (!raw) return 'dropped';
+    // Google's forwarding confirmation is read the light way (first 30 KB, no mail parser: it would use up the free CPU limit).
+    const confirmation = readGoogleConfirmation(message.from ?? '', new Uint8Array(raw));
+    if (confirmation) {
+      await tellSite(env, confirmation, doFetch, wait);
+      return 'sent';
+    }
     const parsed = classifyMail(factsOf(message.from, await parse(raw)));
     if (!parsed) return 'dropped';
     await tellSite(env, parsed, doFetch, wait);

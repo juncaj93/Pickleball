@@ -13,7 +13,8 @@ import { isPretend } from './pretend';
 import { getGroup } from './repo';
 import { cronSecretOk } from './tasks';
 import { COURTRESERVE_BOOKING_URL } from '../shared/settings';
-import { codeMessage, slotMessage, slotYear, UNREADABLE_MESSAGE, verifyBody } from '../shared/waitlistEmail';
+import { googleConfirmationMessage, verifyGoogleConfirmation } from '../shared/googleConfirm';
+import { slotMessage, slotYear, UNREADABLE_MESSAGE, verifyBody } from '../shared/waitlistEmail';
 import { localParts, zonedTimeToUtc } from '../shared/time';
 
 /** One Telegram per distinct slot (date + time + court) in this long (Gmail can forward the same email twice). */
@@ -84,11 +85,13 @@ async function cleanUp(ctx: Ctx, groupId: string): Promise<void> {
   await ctx.db.prepare('DELETE FROM rate_events WHERE kind = ? AND created_at < ?').bind(CAP_KIND, new Date(ctx.nowMs - KEEP_MS).toISOString()).run().catch(() => {});
 }
 
-/** POST /api/cron/waitlist-email { kind: 'slot' | 'unreadable' | 'gmail_code', ... }. The secret, or 401 and nothing else. */
+/** POST /api/cron/waitlist-email { kind: 'slot' | 'unreadable' | 'gmail_text', ... }. The secret, or 401 and nothing else. */
 export async function cronWaitlistEmail(ctx: Ctx, body: Record<string, unknown>): Promise<WaitlistResult> {
   if (!cronSecretOk(ctx)) throw new HttpError(401, 'unauthorized', 'Unauthorized.');
-  const facts = verifyBody(body);
-  if (!facts) throw new HttpError(400, 'bad_request', 'Bad request.');
+  // Zip 122: Google's forwarding confirmation is sent as it is (subject + first 600 characters), nothing looked for, nothing stored.
+  const confirmation = body.kind === 'gmail_text' ? verifyGoogleConfirmation(body) : null;
+  const facts = confirmation ? null : verifyBody(body);
+  if (!confirmation && !facts) throw new HttpError(400, 'bad_request', 'Bad request.');
   // Never from the demo or Pretend; never when Telegram is not connected or the main "Telegram alerts to me" switch is off.
   if (ctx.env.SANDBOX || isPretend(ctx.db)) return { ok: true, sent: false, skipped: 'demo' };
   const group = await getGroup(ctx.db);
@@ -99,12 +102,13 @@ export async function cronWaitlistEmail(ctx: Ctx, body: Record<string, unknown>)
 
   if (!(await takePlace(ctx))) return { ok: true, sent: false, skipped: 'limit' };
 
-  if (facts.kind === 'gmail_code') {
-    // Nothing is remembered for the code: it is sent once, and the hourly cap bounds a repeat.
-    const sent = await deliver(ctx, group.id, codeMessage(facts.code, facts.link), false, facts.link ?? undefined);
+  if (confirmation) {
+    // Nothing is remembered: it is sent once, and the hourly cap bounds a repeat. Every https address in it is tappable.
+    const sent = await deliver(ctx, group.id, googleConfirmationMessage(confirmation), false, undefined, true);
     if (!sent.ok) throw new HttpError(503, 'send_failed', 'Not sent.');
     return { ok: true, sent: true };
   }
+  if (!facts) throw new HttpError(400, 'bad_request', 'Bad request.');
 
   let id: string | null;
   let text: string;
