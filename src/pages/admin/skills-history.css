@@ -255,9 +255,6 @@
   color: var(--ink);
   font-weight: 700;
 }
-.tm-sk-th-rec abbr {
-  text-decoration: none;
-}
 .tm-sk-recnow {
   margin: 0;
   color: var(--ink-2);

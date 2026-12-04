@@ -126,9 +126,8 @@ export function SkillsHistory({ ctx }: { ctx: AdminCtx }) {
                     Change
                   </th>
                   <th scope="col" className="tm-sk-th-rec">
-                    <abbr title="Recommended level" aria-label="Rec, recommended level">
-                      Rec
-                    </abbr>
+                    <span aria-hidden="true">Rec</span>
+                    <span className="sr-only">Rec, recommended level</span>
                   </th>
                 </tr>
               </thead>

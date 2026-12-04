@@ -13,7 +13,7 @@ ALTER TABLE players ADD COLUMN rec_level INTEGER CHECK (rec_level IS NULL OR rec
 -- Keep what Alex already saved: the Level check answer (task_log 'level_check:<tournament>:<player>', detail a level) on the player's LAST
 -- ended tournament, still unused under the old rule (the player is not locked in for a later tournament that is not canceled: a spot, or a
 -- whole-ticket I paid still waiting, on a sign-up still 'in'). Exactly the old read (server/tournament.ts PREVIOUS_LEVEL_SQL before Zip 126).
--- A 'no' is not a level and is never copied. Live on Fri Dec 4, 2026 (read only): 2 saved levels, both unused, so 2 players get a Rec.
+-- Only a level ABOVE that tournament's level is copied (the old read showed nothing else). A 'no' is not a level and is never copied. Live on Fri Dec 4, 2026 (read only): 2 saved levels, both unused, so 2 players get a Rec.
 UPDATE players SET rec_level = (
   SELECT CAST(h.detail AS INTEGER)
   FROM tournament_results r JOIN tournaments t ON t.id = r.tournament_id
@@ -24,6 +24,7 @@ UPDATE players SET rec_level = (
                   AND COALESCE(r1.approved_level, r1.picked_level) IS NOT NULL
                 ORDER BY t1.final_date DESC, t1.ended_at DESC, t1.id LIMIT 1)
     AND h.detail IN ('250', '275', '300', '320', '340', '350', '360')
+    AND CAST(h.detail AS INTEGER) > COALESCE(r.approved_level, r.picked_level)
     AND NOT EXISTS (SELECT 1 FROM tournament_tickets k JOIN tournaments t2 ON t2.id = k.tournament_id
             JOIN tournament_signups s2 ON s2.tournament_id = k.tournament_id AND s2.player_id = k.player_id AND s2.status = 'in'
             WHERE k.player_id = players.id AND t2.group_id = t.group_id AND t2.id <> t.id AND t2.status <> 'canceled'
