@@ -5,8 +5,9 @@
 // carries no phone number. It needs no admin sign-in, so all it can ever
 // give out is the same words the group already gets (a game time and the
 // site address), and all it can save is that the text was opened.
+import { soloIdFor } from './autoIn';
+import { realHeads } from '../shared/autoIn';
 import { MIN_PLAYERS } from '../shared/spots';
-import { headCount } from '../shared/guestSpot';
 import { needPlayersMessage, siteAddress } from '../shared/messages';
 import { needPlayersTextR2 } from '../shared/textsR2';
 import { textsR2For } from './textsR2';
@@ -92,7 +93,8 @@ export async function goText(ctx: Ctx, body: Record<string, unknown>) {
   if (!group || !session) throw new HttpError(404, 'not_found', 'This link does not work.');
   if (session.status === 'canceled') throw new HttpError(410, 'session_canceled', 'This game was canceled. Open the organizer page instead.');
   if (ctx.nowMs >= Date.parse(session.starts_at)) throw new HttpError(410, 'link_expired', 'This link expired. Open the organizer page instead.');
-  const n = headCount(confirmedOf(await loadRoster(ctx.db, session.id)));
+  // Zip 121b only-me rule: the same count as the in-app Text menu (his seat alone is nobody in).
+  const n = realHeads(confirmedOf(await loadRoster(ctx.db, session.id)), await soloIdFor(ctx, group));
   const link = siteAddress(playerLinkFor(ctx, group));
   const s = { startsAt: session.starts_at, endsAt: session.ends_at };
   // TEXTS_R2 on (everyone, or this phone's private link): the new wording with line breaks. Off: the old words.

@@ -24,6 +24,9 @@ export function isNoCourt(s: PlayerSessionView): boolean {
   return kind === 'needs' || kind === 'later';
 }
 
+/** People in, as players see it: 0 when the only one in is the organizer's own auto-in seat (Zip 121b). */
+const inCount = (s: PlayerSessionView) => (s.soloOrganizer ? 0 : s.confirmed.length);
+
 /** One game, shown the normal way when its court is not booked. Other games are returned as they are. */
 function plainGame(s: PlayerSessionView, maxPlayers: number, payAlways = false): PlayerSessionView {
   if (!isNoCourt(s)) return s;
@@ -39,7 +42,8 @@ function plainGame(s: PlayerSessionView, maxPlayers: number, payAlways = false):
     : s.mine;
   return {
     ...s,
-    countText: countText(s.confirmed.length, Number.POSITIVE_INFINITY),
+    // Zip 121b only-me rule: the organizer's auto-in seat alone counts as nobody in (the server sends soloOrganizer).
+    countText: countText(inCount(s), Number.POSITIVE_INFINITY),
     openSpots: s.canceled || s.started ? 0 : Math.max(0, maxPlayers - s.confirmed.length),
     // The old third value must not leave a different look behind: to players it is plain Not booked.
     bookingStatus: s.bookingStatus === 'unavailable' ? 'needs_booking' : s.bookingStatus,
@@ -62,7 +66,7 @@ export function courtDisplay(g: GroupView): GroupView {
     owed: payAlways ? g.owed : g.owed.filter((o) => !noCourt.has(o.sessionId)),
     suggestion:
       g.suggestion && suggested
-        ? { ...g.suggestion, confirmedCount: suggested.confirmed.length, noCourt: true }
+        ? { ...g.suggestion, confirmedCount: inCount(suggested), noCourt: true }
         : g.suggestion,
   };
 }

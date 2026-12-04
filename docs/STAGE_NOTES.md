@@ -10143,6 +10143,9 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
   am in: N". The only-me rule (shared/autoIn.ts): while on, a game with only his seat counts as nobody in for money (Hide from list stays, no
   Finalize ask, Money says not played), player-facing counts, Second Chance, the cancel warnings and the calendar's cards and Telegrams; a
   second person in makes it a normal game. His seat, its price and all money unchanged. Tests: tests/zip121b-onlyme.test.ts, e2e check J.
+  The same 0 in: the Money tab's Court row (an unbooked game with only him has none), the phone's count on an unbooked game (the server
+  sends `soloOrganizer`, src/courtDisplay.ts; an instant I'm in drops it), the drop Telegram ("0 in now"), the night-before text link and
+  the guest-removed note. Left as it was: "Back in" from the gear is his own In (it can still take a late drop's place, as today).
 
 ## 🎾122.waitlist email (Thu Dec 3, 2026)
 ### Live (Thu Dec 3, 2026, about 6:00 PM Eastern)

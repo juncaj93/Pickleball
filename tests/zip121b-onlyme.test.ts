@@ -5,7 +5,10 @@
 //    the Money page calls it not played, 0 in every player-facing number, Second Chance and the cancel warnings see 0. A second person in
 //    makes it a normal game. Off: every count exactly main's. His seat itself never changes (unpaid, no credit, no share).
 import { describe, expect, it } from 'vitest';
+import { makeGoToken } from '../server/go';
 import { factsOf } from '../server/secondChance';
+import { courtDisplay } from '../src/courtDisplay';
+import { applyOverlay } from '../src/optimistic';
 import { onlyOrganizerIn, realHeads } from '../shared/autoIn';
 import { DAY, HOUR, playerPhone, sentText, setupGroup, TestApp } from './harness';
 
@@ -24,6 +27,7 @@ async function world(o: { on?: boolean; feed?: string } = {}) {
     CRON_SECRET: SECRET,
     COURTRESERVE_FEED_URL: 'https://calendar.example.test/fake.ics',
     COURTRESERVE_FETCH: (async () => new Response(o.feed ?? cal(), { status: 200 })) as typeof fetch,
+    GO_LINKS: 'on',
     TELEGRAM_BOT_TOKEN: 'bot-token',
     TELEGRAM_CHAT_ID: '12345',
     TELEGRAM_FETCH: (async (_url: string, init: RequestInit) => {
@@ -219,5 +223,64 @@ describe('Zip 121b: the only-me rule', () => {
     expect(alex).toEqual(nobody);
     // A real player in changes the warning's words, so the comparison above can tell the two apart.
     expect(blair).not.toEqual(nobody);
+  });
+});
+
+describe('Zip 121b: the only-me rule, everywhere a count shows', () => {
+  it('Money: an unbooked game with only him has no Court row (no money card); a second person brings it back', async () => {
+    const w = await world();
+    const [g] = await w.ahead();
+    expect((await w.meIn(g.id)).status).toBe(200);
+    w.app.now = Date.parse(g.ends_at) + HOUR;
+    expect((await w.view(g.id)).court).toBeNull();
+    w.app.now = Date.parse(g.starts_at) - DAY;
+    await w.join('Blair', g.id);
+    w.app.now = Date.parse(g.ends_at) + HOUR;
+    expect((await w.view(g.id)).court).not.toBeNull();
+  });
+
+  it('the phone: an unbooked game with only him says the empty-game count, the suggestion says 0 in, and a tap on I am in shows 2 in', () => {
+    const game = (id: string, names: string[], solo = false) =>
+      ({ id, bookingStatus: 'needs_booking', canceled: false, started: false, past: false, courtState: null, confirmed: names.map((name) => ({ name, attendanceConfirmed: false })), countText: '?', openSpots: 3, mine: null, ...(solo ? { soloOrganizer: true } : {}) }) as any;
+    const g = { group: { maxPlayers: 4 }, me: { name: 'Blair' }, credit: null, payDue: [], owed: [], suggestion: { sessionId: 'a', confirmedCount: 0 }, sessions: [game('a', ['Alex'], true), game('b', [])] } as any;
+    const out = courtDisplay(g);
+    expect(out.sessions[0].countText).toBe(out.sessions[1].countText);
+    expect(out.suggestion!.confirmedCount).toBe(0);
+    // Without the flag (switch off, or someone else in): his name counts, exactly as main.
+    expect(courtDisplay({ ...g, sessions: [game('a', ['Alex']), game('b', [])] }).sessions[0].countText).not.toBe(out.sessions[1].countText);
+    // Blair taps I'm in: drawn at once as a normal game of 2 (the flag goes with the tap).
+    const tapped = courtDisplay(applyOverlay(g, { a: 'join' }));
+    expect(tapped.sessions[0].soloOrganizer).toBeUndefined();
+    expect(tapped.sessions[0].countText).toBe(courtDisplay({ ...g, sessions: [game('a', ['Alex', 'Blair']), game('b', [])] }).sessions[0].countText);
+  });
+
+  it('the drop Telegram: the last real player out of a game with only him left says 0 in now, not 1', async () => {
+    const w = await world();
+    const [g] = await w.ahead();
+    expect((await w.meIn(g.id)).status).toBe(200);
+    await w.join('Blair', g.id);
+    w.app.now = Date.parse(g.starts_at) - 10 * HOUR;
+    const n = w.sent.length;
+    expect((await (await playerPhone(w, 'Blair')).call('POST', `/api/sessions/${g.id}/withdraw`, {})).status).toBe(200);
+    await w.app.settle();
+    const drop = w.sent.slice(n).find((t) => /dropped out/.test(t));
+    expect(drop).toMatch(/0 in now/);
+  });
+
+  it('the night-before text link: a game with only him reads exactly like a game with nobody in', async () => {
+    const w = await world();
+    const [g, h] = await w.ahead();
+    expect((await w.meIn(g.id)).status).toBe(200);
+    const go = async (s: any) => {
+      const res = await w.app.client().call('POST', '/api/go', { token: await makeGoToken(SECRET, s.id, s.starts_at, w.app.now) });
+      expect(res.status, res.text).toBe(200);
+      return (res.data as { body: string }).body;
+    };
+    // The first line names the day; the rest is the count and the ask.
+    w.app.now = Date.parse(g.starts_at) - 20 * HOUR;
+    const solo = (await go(g)).split('\n').slice(1);
+    w.app.now = Date.parse(h.starts_at) - 20 * HOUR;
+    const empty = (await go(h)).split('\n').slice(1);
+    expect(solo).toEqual(empty);
   });
 });

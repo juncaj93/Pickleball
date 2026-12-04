@@ -186,6 +186,8 @@ export function playerSessionView(
     ]),
     openSpots: canceled || started ? 0 : openSpots(heads, MAX_PLAYERS_LIMIT),
     countText: countText(realHeads(confirmed, soloId), Number.POSITIVE_INFINITY),
+    // Zip 121b: the phone redraws an unbooked game's count from the names (src/courtDisplay.ts); this tells it his name alone is 0 in.
+    ...(onlyOrganizerIn(roster, soloId) ? { soloOrganizer: true as const } : {}),
     // Zip 113 (fresh review): a phone with the app open across the deploy still runs the old page, which reads these three without a guard
     // (an unbooked game would crash on waitlist.slice). Always the same harmless values; remove a release or two after Zip 113 is live.
     ...LEGACY_SESSION_FIELDS,
@@ -379,7 +381,8 @@ export function adminSessionView(
   // cover (what they owe before finalizing, what the group kept after), and
   // whether the venue has been paid.
   const myRow = organizerId ? roster.find((r) => r.player_id === organizerId) : undefined;
-  const hasCourt = (session.status !== 'canceled' || feeKept) && (session.booking_status === 'booked' || confirmed.length > 0);
+  // Zip 121b only-me rule: his seat alone is nobody in, so an unbooked game with only him has no court row (not a money game).
+  const hasCourt = (session.status !== 'canceled' || feeKept) && (session.booking_status === 'booked' || (confirmed.length > 0 && !solo));
   const courtCost = courtCostOf(session, settings);
   const split = courtSplit(
     courtCost,
