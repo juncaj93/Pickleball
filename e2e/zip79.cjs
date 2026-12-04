@@ -301,16 +301,17 @@ async function check(name, fn) {
           assert(/\+0\.7/.test(flat(await a.page.locator('[data-skills-top="Sage"]').innerText())), 'Sage +0.7');
           const heads = await a.page.locator('.tm-sk-table thead th').allInnerTexts();
           // Zip 93: the dates read as months in caps ("AUG", or "AUG 3" for two in one month).
-          assert(heads.length === 6 && /^[A-Z]{3}( \d{1,2})?$/.test(flat(heads[1])), `heads ${heads}`);
+          // Zip 126: Player, the 5 tournaments of the last 12 months, Change, Rec (no Current).
+          assert(heads.length === 8 && /^[A-Z]{3}( \d{1,2})?$/.test(flat(heads[1])) && flat(heads[7]) === 'Rec', `heads ${heads}`);
           const zoe = await a.page.locator('[data-skills-row="Zoe"] .tm-sk-cell').evaluateAll((els) => els.map((e) => e.getAttribute('data-tone')));
-          assert(zoe[0] === 'down', `Zoe ${zoe}`);
+          assert(zoe[2] === 'down', `Zoe ${zoe}`);
           assert((await a.page.locator('[data-skills-row="Christopher Vanderberg"] .tm-sk-dash').count()) === 1, 'Christopher’s dash');
           const cut = await a.page.locator('.tm-sk-namebtn, .tm-sk-name').evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).length);
           assert(cut === 0, `${cut} names cut`);
           await h.noWider(a.page, `E ${width} ${scheme}`);
-          // The whole table shows at 390 and up (320 may slide sideways inside its card, the names pinned on the left).
-          const tw = await a.page.locator('.tm-sk-scroll').evaluate((el) => [el.scrollWidth, el.clientWidth]);
-          if (width >= 390) assert(tw[0] <= tw[1] + 1, `the table is ${tw[0]} px in ${tw[1]} px at ${width}`);
+          // Zip 126: the table may slide sideways inside its card (the names pinned on the left); it opens at its right edge (Rec showing).
+          const tw = await a.page.locator('.tm-sk-scroll').evaluate((el) => [el.scrollWidth, el.clientWidth, el.scrollLeft]);
+          assert(tw[2] + tw[1] >= tw[0] - 1, `the table opens at ${tw[2]} of ${tw[0]} (${tw[1]} wide) at ${width}`);
           if (width !== 420) await shot(a.page, `E-skills-${width}-${scheme}`, true);
           await a.page.locator('[data-skills-sort="name"]').click();
           const byName = await a.page.locator('[data-skills-row]').evaluateAll((els) => els.map((e) => e.getAttribute('data-skills-row')));

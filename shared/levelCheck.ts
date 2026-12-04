@@ -73,3 +73,25 @@ export interface AdminLevelCheck {
   until: string;
   rows: LevelCheckRow[];
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Zip 126 (🎾126.rec column): ONE recommended level ("Rec") per player, stored on players.rec_level (migration 0032), editable any time on
+// Admin > History > Skills (the far right column). The Level check card's Save writes it too. It replaces Zip 95's per-tournament read: the
+// player's next sign-up shows the green RECOMMENDED tag on the Rec's row ONLY when Rec differs from their latest level (higher OR lower). Their
+// latest level stays picked; a lower Rec never lowers anything by itself. Same "used up" rule as Zip 95: nothing while the player is locked in
+// for a later tournament.
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Rec differs from the player's latest level: blue on Skills, the RECOMMENDED tag at sign-up. No Rec or no latest level: false. */
+export const recDiffers = (rec: number | null | undefined, latest: number | null | undefined): boolean =>
+  typeof rec === 'number' && typeof latest === 'number' && rec !== latest;
+
+/** A stored rec_level as a level (null: no Rec, or anything that is not one of the seven levels). */
+export const recOf = (v: unknown): number | null => (typeof v === 'number' && LEVELS.some((l) => l.value === v) ? v : null);
+
+/** POST /api/admin/rec { playerId, level }: `level` one of the seven levels, or null to clear. */
+export interface RecSaved {
+  ok: true;
+  playerId: string;
+  rec: number | null;
+}

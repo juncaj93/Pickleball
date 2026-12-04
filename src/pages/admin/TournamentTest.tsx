@@ -19,7 +19,7 @@ const noop = () => undefined;
  * Zip 83 (Alex, Nov 24; SITE_RULES "Tournament test list"): the page shows only the stages of the zip being tested. Every older stage, and the
  * older look tools (Ball look, Pools look), sit behind one small "All tests" link at the bottom. The next zip changes THIS_ZIP to its own.
  */
-const THIS_ZIP: readonly string[] = ['zip121_icons', 'zip121_created', 'zip121_fixtime', 'zip121_nocourt', 'zip121_alerts', 'zip121_long', 'zip121_broken', 'zip121_autoin'];
+const THIS_ZIP: readonly string[] = ['zip126_two', 'zip126_five', 'zip126_eight', 'zip126_signup', 'zip121_icons', 'zip121_created', 'zip121_fixtime', 'zip121_nocourt', 'zip121_alerts', 'zip121_long', 'zip121_broken', 'zip121_autoin'];
 
 /**
  * Zip 88: picture 2's moment as a LOOK (that page only): Court 1 started a Round 4 game early while Court 2 still plays Round 3 at Play to 9.
@@ -42,6 +42,27 @@ const EARLY_LOOK: NightModel = {
 };
 
 const STAGES = [
+  // Zip 126 (🎾126.rec column): the Rec column on History > Skills, and the player's RECOMMENDED tag at sign-up.
+  {
+    stage: 'zip126_two',
+    label: '126: Rec column, 2 tournaments (start here)',
+    line: 'History > Skills. No Current column: the latest level is black, older ones gray. Rec on the far right: Vic 3.0 plain (same as his level), Sage 3.5 and Rowan 3.4 blue (different), a dash for the rest. Tap any Rec or dash: pick a level, Save, or Clear Rec.',
+  },
+  {
+    stage: 'zip126_five',
+    label: '126: Rec column, 5 tournaments',
+    line: 'The same Recs with 5 tournament columns. The table opens at its right edge: the newest columns and Rec first.',
+  },
+  {
+    stage: 'zip126_eight',
+    label: '126: Rec column, 8 tournaments',
+    line: 'The same Recs with 8 columns. Slide left for older ones; Player stays pinned.',
+  },
+  {
+    stage: 'zip126_signup',
+    label: '126: the player’s sign-up',
+    line: 'Winter Classic sign-up is open. View as Vic: 3.0 picked, RECOMMENDED on 3.2 (his Rec). View as Rowan: 3.5 picked, RECOMMENDED on 3.4 (a lower Rec). View as Parker: no tag (his Rec is his level).',
+  },
   // Zip 121 (🎾121.courtreserve): a FAKE CourtReserve calendar made from this preview's games (never the real link), read at once. The
   // Telegrams it would send show on Home in a dashed box, never sent. Each stage puts the games back as the first 121 stage found them.
   {

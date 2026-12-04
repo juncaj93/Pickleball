@@ -60,6 +60,8 @@ Zip 43 (Venue charge alert): no new names. The switch row is ON on the preview a
 
 Zip 116 (venue money): no new names. The Tournament test page's "116" stages (server/tournamentTest.ts zip116Stage) set the venue as on live (the alert on since the 1st of last month, courts charged on the 1st since 8:15 PM on the last day of last month, Last day before that; last month's membership marked paid), book next week's Tuesday and Thursday games with Parker, Rowan, Sage and Quinn in, and write The Cold Open ended on the 1st of this month (5 teams, 10 players, 2 courts, 7:30 to 10 PM, $18, 9 paid in cash, Alex free, Wren's $14 champion credit). "Played" also marks last month's court card paid (an older row with no "to"); "not marked paid yet" leaves it for Mark paid; "canceled" writes The Cold Open canceled before the night instead. Locally: `npx vite-node scripts/zip116-check.ts`.
 
+Zip 126 (Rec column): no new names. The Tournament test page's "126" stages (server/zip126Test.ts) build the Zip 79 Skills world with 2, 5 or 8 finished tournaments and set Recs: Vic 3.0 (his level: plain), Sage 3.5 and Rowan 3.4 (blue). "126: the player's sign-up" opens Winter Classic (Vic, Parker and Rowan off its list) with Vic 3.2 (RECOMMENDED on 3.2), Rowan 3.4 (a lower Rec: RECOMMENDED on 3.4) and Parker 3.6+ (his level: no tag). Every stage clears the fake group's Recs first. Needs migration 0032 on the preview database.
+
 Links (calm previews only; never on live): `/?as=Vic`, `/?as=Wren`, `/?as=Zoe`, `/?as=Quinn` and so on pick that name on the phone.
 Not on the small preview: games with 11 or 12 in (there are only 10 names; the local browser tests still have them).
 

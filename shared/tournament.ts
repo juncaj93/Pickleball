@@ -696,10 +696,10 @@ export interface PlayerTournamentView {
    */
   previousLevel?: number;
   /**
-   * Zip 95 (pictures 3 and 4): the level the organizer saved for this player on the Level check card after their last tournament, above
-   * `previousLevel`. Its row shows a small green "RECOMMENDED" tag with "Based on recent performance"; `previousLevel` stays picked. Only for
-   * the NEXT tournament they play: gone once they are locked in for a later tournament that is not canceled (a canceled one, or a back out
-   * before locking in, brings it back).
+   * Zip 95 (pictures 3 and 4): the level the organizer recommended for this player. Its row shows a small green "RECOMMENDED" tag with
+   * "Based on recent performance"; `previousLevel` stays picked. Not while they are locked in for a later tournament that is not canceled (a
+   * canceled one, or a back out before locking in, brings it back). Zip 126: the player's one Rec (Admin > History > Skills, or the Level
+   * check card's Save), sent only when it DIFFERS from `previousLevel` (higher or lower).
    */
   recommendedLevel?: number;
   /** Zip 115: Pick your partner (the night is Locked doubles; `format` is 'doubles'). The pairs as players see them: names only, never a level. */
