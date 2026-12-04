@@ -1,11 +1,13 @@
 // Zip 122: the clock Worker's email handler. Cloudflare Email Routing hands every message sent to the one private address (waitlist@juncaj.net)
-// to email() in worker/cron.ts, which calls handleEmail() here. It reads the message with a real MIME parser (postal-mime: multipart,
-// quoted-printable, base64, charsets), decides with shared/waitlistEmail.ts whether it is one of the two kinds it knows, and POSTs ONLY the
-// few facts (date, time, court, the Reserve Now address; or the Gmail code and confirm address) to the site with the clock's X-Cron-Secret,
-// exactly like the tick. The site sends the Telegram. Everything else is dropped silently: no bounce, no log of its words, nothing stored.
-// No new secret: SITE_URL and CRON_SECRET are the clock's own.
+// to email() in worker/cron.ts, which calls handleEmail() here. NO mail parser is used (the free plan allows 10 ms of CPU and the parser
+// alone took 7 to 8 ms): the first 40 KB of the raw message is read and decoded by hand, the light way (shared/lightMime.ts). Google's
+// forwarding confirmation (shared/googleConfirm.ts) goes as its subject + first 600 characters; the CourtReserve waitlist email
+// (shared/lightWaitlist.ts) goes as the few facts it holds (date, time, court, the Reserve Now address). They are POSTed to the site with the
+// clock's X-Cron-Secret, exactly like the tick, and the site sends the Telegram. Everything else is dropped silently: no bounce, no log of
+// its words, nothing stored. No new secret: SITE_URL and CRON_SECRET are the clock's own.
 import { readGoogleConfirmation, type GoogleConfirmation } from '../shared/googleConfirm';
-import { classifyMail, type MailFacts, type Parsed } from '../shared/waitlistEmail';
+import { readWaitlistMail, WAITLIST_READ_BYTES } from '../shared/lightWaitlist';
+import type { Parsed } from '../shared/waitlistEmail';
 
 /** The parts of Cloudflare's ForwardableEmailMessage this Worker uses. */
 export interface IncomingEmail {
@@ -23,61 +25,27 @@ export interface MailEnv {
 /** Messages bigger than this are dropped unread (a waitlist email is a few KB). */
 export const MAX_RAW_BYTES = 512 * 1024;
 
-/** The slice of postal-mime's result that is read. */
-export interface ParsedMime {
-  subject?: string;
-  date?: string;
-  from?: { address?: string };
-  html?: string;
-  text?: string;
-  headers: { key: string; value: string }[];
-}
-
-export type MimeParser = (raw: ArrayBuffer) => Promise<ParsedMime>;
-
-/** The real parser, loaded only when a message arrives (the 5-minute tick never pays for it). */
-export const postalMimeParser: MimeParser = async (raw) => {
-  const { default: PostalMime } = await import('postal-mime');
-  return (await PostalMime.parse(raw)) as unknown as ParsedMime;
-};
-
-/** Read the whole stream, giving up (null) past the size limit. */
-async function readAll(stream: ReadableStream<Uint8Array>, limit: number): Promise<ArrayBuffer | null> {
+/** The first `limit` bytes of the stream, then the rest is not read at all (the stream is cancelled). */
+export async function readFirst(stream: ReadableStream<Uint8Array>, limit: number): Promise<Uint8Array> {
   const reader = stream.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
-  for (;;) {
+  while (size < limit) {
     const { done, value } = await reader.read();
     if (done) break;
-    size += value.byteLength;
-    if (size > limit) {
-      await reader.cancel().catch(() => {});
-      return null;
-    }
     chunks.push(value);
+    size += value.byteLength;
   }
-  const out = new Uint8Array(size);
+  if (size >= limit) await reader.cancel().catch(() => {});
+  const out = new Uint8Array(Math.min(size, limit));
   let at = 0;
   for (const c of chunks) {
-    out.set(c, at);
-    at += c.byteLength;
+    const part = c.subarray(0, Math.min(c.byteLength, out.byteLength - at));
+    out.set(part, at);
+    at += part.byteLength;
+    if (at >= out.byteLength) break;
   }
-  return out.buffer;
-}
-
-/** What the classifier needs, out of the parser's result and the envelope. */
-export function factsOf(envelopeFrom: string, mime: ParsedMime): MailFacts {
-  const forwarded = mime.headers.filter((h) => h.key.toLowerCase() === 'x-forwarded-for').map((h) => h.value);
-  const when = mime.date ? Date.parse(mime.date) : NaN;
-  return {
-    envelopeFrom: envelopeFrom ?? '',
-    fromAddress: (mime.from?.address ?? '').toLowerCase(),
-    forwardedHeaders: forwarded,
-    subject: mime.subject ?? '',
-    html: mime.html ?? '',
-    text: mime.text ?? '',
-    dateMs: Number.isFinite(when) ? when : null,
-  };
+  return out;
 }
 
 /** The body the site gets: only the parsed facts. */
@@ -120,19 +88,18 @@ export async function tellSite(env: MailEnv, parsed: Parsed | GoogleConfirmation
   return status;
 }
 
-/** One incoming message: read it, and if it is one of the two kinds, tell the site. Returns what it did, for the tests. */
-export async function handleEmail(message: IncomingEmail, env: MailEnv, parse: MimeParser = postalMimeParser, doFetch: typeof fetch = fetch, wait?: (ms: number) => Promise<void>): Promise<'sent' | 'dropped'> {
+/** One incoming message: read the start of it, and if it is one of the two kinds, tell the site. Returns what it did, for the tests. */
+export async function handleEmail(message: IncomingEmail, env: MailEnv, doFetch: typeof fetch = fetch, wait?: (ms: number) => Promise<void>): Promise<'sent' | 'dropped'> {
   try {
     if (!env.SITE_URL || !env.CRON_SECRET || message.rawSize > MAX_RAW_BYTES) return 'dropped';
-    const raw = await readAll(message.raw, MAX_RAW_BYTES);
-    if (!raw) return 'dropped';
-    // Google's forwarding confirmation is read the light way (first 30 KB, no mail parser: it would use up the free CPU limit).
-    const confirmation = readGoogleConfirmation(message.from ?? '', new Uint8Array(raw));
+    const raw = await readFirst(message.raw, WAITLIST_READ_BYTES);
+    // Google's forwarding confirmation: the subject and the first 600 characters, nothing looked for.
+    const confirmation = readGoogleConfirmation(message.from ?? '', raw);
     if (confirmation) {
       await tellSite(env, confirmation, doFetch, wait);
       return 'sent';
     }
-    const parsed = classifyMail(factsOf(message.from, await parse(raw)));
+    const parsed = readWaitlistMail(message.from ?? '', raw);
     if (!parsed) return 'dropped';
     await tellSite(env, parsed, doFetch, wait);
     return 'sent';

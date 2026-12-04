@@ -3,7 +3,8 @@
 // Telegram is a stand-in, the Worker's fetch is a stand-in, and the MIME parser is a stand-in except in the one block that needs the real package.
 import { describe, expect, it } from 'vitest';
 import { classifyMail, slotMessage, slotYear, UNREADABLE_MESSAGE, type MailFacts } from '../shared/waitlistEmail';
-import { bodyOf, factsOf, handleEmail, MAX_RAW_BYTES, tellSite, type MimeParser, type ParsedMime } from '../worker/waitlistMail';
+import { bodyOf, handleEmail, MAX_RAW_BYTES, readFirst, tellSite } from '../worker/waitlistMail';
+import { readWaitlistMail, WAITLIST_READ_BYTES } from '../shared/lightWaitlist';
 import worker from '../worker/cron';
 import { BODY_CHARS, googleConfirmationMessage, LIGHT_READ_BYTES, readGoogleConfirmation, verifyGoogleConfirmation } from '../shared/googleConfirm';
 import { localParts } from '../shared/time';
@@ -233,14 +234,11 @@ describe("Google's forwarding confirmation: the light reader", () => {
     expect(readGoogleConfirmation('juncaj93+caf_=waitlist=juncaj.net@gmail.com', bytesOf(alternative(qp, 'quoted-printable')))).toBeNull();
     expect(readGoogleConfirmation(g, bytesOf('\u0000\u0001 garbage'))).toBeNull();
   });
-  it('the Worker sends it without ever calling the mail parser, and posts only subject, body and code', async () => {
+  it('the Worker posts only subject, body and code', async () => {
     const site = fakeSite();
-    let parserCalls = 0;
-    const parser: MimeParser = async () => (parserCalls++, { headers: [] });
     const bytes = bytesOf(gAlternative());
     const message = { from: '3abc-xyz@gaia.bounces.google.com', raw: new ReadableStream<Uint8Array>({ start: (c) => (c.enqueue(bytes), c.close()) }), rawSize: bytes.byteLength };
-    expect(await handleEmail(message, { SITE_URL: SITE, CRON_SECRET: SECRET }, parser, site.doFetch)).toBe('sent');
-    expect(parserCalls).toBe(0);
+    expect(await handleEmail(message, { SITE_URL: SITE, CRON_SECRET: SECRET }, site.doFetch)).toBe('sent');
     expect(site.calls).toHaveLength(1);
     const sent = JSON.parse(site.calls[0].body);
     expect(Object.keys(sent).sort()).toEqual(['body', 'code', 'kind', 'subject']);
@@ -500,8 +498,6 @@ function rawOf(text: string) {
   return { raw: new ReadableStream<Uint8Array>({ start: (c) => (c.enqueue(bytes), c.close()) }), rawSize: bytes.byteLength };
 }
 
-const parserFor = (mime: Partial<ParsedMime>): MimeParser => async () => ({ headers: [], ...mime });
-const SAMPLE_MIME: Partial<ParsedMime> = { subject: SUBJECT, date: 'Wed, 18 Nov 2026 12:29:00 -0500', from: { address: 'noreply@courtreserve.com' }, html: HTML, text: TEXT, headers: [{ key: 'X-Forwarded-For', value: 'juncaj93@gmail.com waitlist@juncaj.net' }] };
 const FROM_GMAIL = 'juncaj93+caf_=waitlist=juncaj.net@gmail.com';
 
 function fakeSite(statuses: number[] = [200]) {
@@ -515,40 +511,48 @@ function fakeSite(statuses: number[] = [200]) {
 
 describe('the clock Worker email handler', () => {
   const env = { SITE_URL: SITE + '/', CRON_SECRET: SECRET };
-  it('posts ONLY the parsed facts to the site with the clock secret, like the tick', async () => {
+  const send = (raw: string, from = FROM_GMAIL, e = env) => {
     const site = fakeSite();
-    const m = rawOf('x');
-    expect(await handleEmail({ from: FROM_GMAIL, ...m }, env, parserFor(SAMPLE_MIME), site.doFetch)).toBe('sent');
+    return handleEmail({ from, ...rawOf(raw) }, e, site.doFetch).then((out) => ({ out, site }));
+  };
+  it('posts ONLY the parsed facts to the site with the clock secret, like the tick', async () => {
+    const { out, site } = await send(alternative(qp, 'quoted-printable'));
+    expect(out).toBe('sent');
     expect(site.calls).toHaveLength(1);
     expect(site.calls[0].url).toBe(`${SITE}/api/cron/waitlist-email`);
     expect(site.calls[0].headers.get('X-Cron-Secret')).toBe(SECRET);
-    expect(JSON.parse(site.calls[0].body)).toEqual({ kind: 'slot', weekday: 'Wed', month: 12, day: 2, hour: 19, minute: 30, court: 'Court #8', link: RESERVE, emailDateMs: NOV_18 });
+    expect(JSON.parse(site.calls[0].body)).toEqual(SLOT_BODY);
     // No email words, headers, addresses or the other links went along.
     for (const s of ['abc123token', 'Preferences', 'Spaces are', 'Reservation slots', 'juncaj93', 'gmail', 'NOTE']) expect(site.calls[0].body).not.toContain(s);
   });
   it('a redirect Reserve Now link is not sent to the site at all: the facts go with link null', async () => {
-    const site = fakeSite();
     const html = HTML.replace(RESERVE.replace(/&/g, '&amp;'), 'https://click.tracker.example/r?u=abc');
-    await handleEmail({ from: FROM_GMAIL, ...rawOf('x') }, env, parserFor({ ...SAMPLE_MIME, html, text: '' }), site.doFetch);
+    const { site } = await send(altWith(html, null));
     expect(JSON.parse(site.calls[0].body)).toEqual({ ...SLOT_BODY, link: null });
     expect(site.calls[0].body).not.toContain('tracker');
   });
-  it('drops everything else without calling the site: wrong sender, wrong subject, too big, a parser that fails', async () => {
+  it('drops everything else without calling the site: wrong sender, wrong subject, too big, garbage, no site settings', async () => {
+    const fwd = alternative(qp, 'quoted-printable');
+    const noMarks = fwd.replace(/X-Forwarded-For:[^\r]*\r\n/, '');
+    const calls: number[] = [];
+    for (const [raw, from] of [
+      [noMarks, 'spam@evil.example'],
+      [fwd.replace(`Subject: ${SUBJECT}`, 'Subject: Lunch?'), FROM_GMAIL],
+      ['\u0000\u0001 not a mail at all', FROM_GMAIL],
+      ['', FROM_GMAIL],
+    ]) {
+      const { out, site } = await send(raw, from);
+      expect(out).toBe('dropped');
+      calls.push(site.calls.length);
+    }
     const site = fakeSite();
-    const run = (from: string, mime: Partial<ParsedMime>, size?: number, parse?: MimeParser) => {
-      const m = rawOf('x');
-      return handleEmail({ from, raw: m.raw, rawSize: size ?? m.rawSize }, env, parse ?? parserFor(mime), site.doFetch);
-    };
-    expect(await run('spam@evil.example', { ...SAMPLE_MIME, headers: [] })).toBe('dropped');
-    expect(await run(FROM_GMAIL, { ...SAMPLE_MIME, subject: 'Lunch?' })).toBe('dropped');
-    expect(await run(FROM_GMAIL, SAMPLE_MIME, MAX_RAW_BYTES + 1)).toBe('dropped');
-    expect(await run(FROM_GMAIL, SAMPLE_MIME, undefined, async () => { throw new Error('bad mime'); })).toBe('dropped');
-    expect(await handleEmail({ from: FROM_GMAIL, ...rawOf('x') }, { SITE_URL: '', CRON_SECRET: SECRET }, parserFor(SAMPLE_MIME), site.doFetch)).toBe('dropped');
-    expect(site.calls).toHaveLength(0);
+    const big = rawOf(fwd);
+    expect(await handleEmail({ from: FROM_GMAIL, raw: big.raw, rawSize: MAX_RAW_BYTES + 1 }, env, site.doFetch)).toBe('dropped');
+    expect(await handleEmail({ from: FROM_GMAIL, ...rawOf(fwd) }, { SITE_URL: '', CRON_SECRET: SECRET }, site.doFetch)).toBe('dropped');
+    expect(calls.concat(site.calls.length)).toEqual([0, 0, 0, 0, 0]);
   });
   it('an unreadable waitlist email is told as "unreadable" with nothing from it', async () => {
-    const site = fakeSite();
-    await handleEmail({ from: FROM_GMAIL, ...rawOf('x') }, env, parserFor({ ...SAMPLE_MIME, html: HTML.replace('7:30 PM', 'later'), text: '' }), site.doFetch);
+    const { site } = await send(altWith(HTML.replace('7:30 PM', 'later'), null));
     expect(site.calls[0].body).toBe('{"kind":"unreadable"}');
   });
   it('up to 3 tries, seconds apart, when the site does not answer, errors or could not send; none for a 401', async () => {
@@ -570,11 +574,10 @@ describe('the clock Worker email handler', () => {
     const thrown = (async () => { throw new Error('network'); }) as unknown as typeof fetch;
     expect(await tellSite(env, parsed, thrown, wait)).toBe(0);
   });
-  it('factsOf reads the forward header, the envelope and the email date', () => {
-    const f = factsOf(FROM_GMAIL, { ...SAMPLE_MIME, headers: [{ key: 'x-forwarded-for', value: 'a b' }, { key: 'Subject', value: 'no' }] } as ParsedMime);
-    expect(f.forwardedHeaders).toEqual(['a b']);
-    expect(f.dateMs).toBe(NOV_18);
-    expect(factsOf('', { headers: [] }).dateMs).toBeNull();
+  it('the email date and the forward header come from the headers (every X-Forwarded-For, the date as written)', () => {
+    const raw = alternative(qp, 'quoted-printable').replace('X-Forwarded-For:', 'X-Forwarded-For: someone@else.example x\r\nX-Forwarded-For:');
+    const r = readWaitlistMail('bounce@elsewhere.example', new TextEncoder().encode(raw));
+    expect(r).toMatchObject({ kind: 'slot', slot: { emailDateMs: NOV_18, court: 'Court #8' } });
     expect(bodyOf({ kind: 'unreadable' })).toEqual({ kind: 'unreadable' });
   });
   it('the Worker still has its tick: the same single 5-minute cron, the scheduled() handler, and now an email() handler', () => {
@@ -586,7 +589,7 @@ describe('the clock Worker email handler', () => {
   });
 });
 
-// ---------- the real MIME parser (postal-mime) on raw forwarded messages built from the sample email ----------
+// ---------- the light reader on raw forwarded messages built from the sample email ----------
 
 /** Quoted-printable like a mail server writes it: =XX for non-ASCII and "=", lines cut at 76 with a soft break ("=" at the end). */
 function qp(text: string): string {
@@ -626,10 +629,13 @@ const FORWARD_HEADERS = [
   'MIME-Version: 1.0',
 ].join('\r\n');
 
-const alternative = (enc: (s: string) => string, label: string) =>
+/** The forwarded message: Gmail's headers, then a multipart/alternative with the given HTML and plain parts (null leaves one out). */
+const altWith = (html: string | null, text: string | null, enc: (s: string) => string = qp, label = 'quoted-printable') =>
   `${FORWARD_HEADERS}\r\nContent-Type: multipart/alternative; boundary="BOUND1"\r\n\r\n` +
-  `--BOUND1\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: ${label}\r\n\r\n${enc(TEXT)}\r\n` +
-  `--BOUND1\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: ${label}\r\n\r\n${enc(HTML)}\r\n--BOUND1--\r\n`;
+  (text === null ? '' : `--BOUND1\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: ${label}\r\n\r\n${enc(text)}\r\n`) +
+  (html === null ? '' : `--BOUND1\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: ${label}\r\n\r\n${enc(html)}\r\n`) +
+  '--BOUND1--\r\n';
+const alternative = (enc: (s: string) => string, label: string) => altWith(HTML, TEXT, enc, label);
 
 const mixed = (inner: string) => {
   const [headers, ...body] = inner.split('\r\n\r\n');
@@ -639,17 +645,14 @@ const mixed = (inner: string) => {
 };
 
 async function through(raw: string, from = FROM_GMAIL) {
-  const { postalMimeParser } = await import('../worker/waitlistMail');
   const site = fakeSite();
-  const bytes = new TextEncoder().encode(raw);
-  const message = { from, raw: new ReadableStream<Uint8Array>({ start: (c) => (c.enqueue(bytes), c.close()) }), rawSize: bytes.byteLength };
-  const out = await handleEmail(message, { SITE_URL: SITE, CRON_SECRET: SECRET }, postalMimeParser, site.doFetch);
+  const out = await handleEmail({ from, ...rawOf(raw) }, { SITE_URL: SITE, CRON_SECRET: SECRET }, site.doFetch);
   return { out, calls: site.calls };
 }
 
 const SLOT_BODY = { kind: 'slot', weekday: 'Wed', month: 12, day: 2, hour: 19, minute: 30, court: 'Court #8', link: RESERVE, emailDateMs: NOV_18 };
 
-describe('the real parser (postal-mime) on raw messages', () => {
+describe('the light waitlist reader on raw messages', () => {
   it('multipart/alternative, quoted-printable (soft line breaks, =3D in the link, curly apostrophes)', async () => {
     const raw = alternative(qp, 'quoted-printable');
     // The fixture really is quoted-printable: the link carries "=3D"-style escapes and soft breaks.
@@ -685,10 +688,10 @@ describe('the real parser (postal-mime) on raw messages', () => {
     expect(neither.out).toBe('dropped');
     expect(neither.calls).toHaveLength(0);
   });
-  it('a wrong subject, or no waitlist words, is dropped on the real parser too', async () => {
+  it('a wrong subject, or no waitlist words, is dropped here too', async () => {
     expect((await through(alternative(qp, 'quoted-printable').replace(`Subject: ${SUBJECT}`, 'Subject: Weekly newsletter'))).calls).toHaveLength(0);
   });
-  it('an unreadable waitlist email through the real parser is told as unreadable', async () => {
+  it('an unreadable waitlist email is told as unreadable', async () => {
     const r = await through(alternative((s) => qp(s.replace('7:30 PM', 'later')), 'quoted-printable'));
     expect(r.calls[0].body).toBe('{"kind":"unreadable"}');
   });
@@ -696,5 +699,97 @@ describe('the real parser (postal-mime) on raw messages', () => {
     const r = await through('\u0000\u0001 not a mail at all');
     expect(r.out).toBe('dropped');
     expect(r.calls).toHaveLength(0);
+  });
+  it('the light reader and the full mail parser (postal-mime) agree on every fixture shape', async () => {
+    const { default: PostalMime } = await import('postal-mime');
+    const shapes = [alternative(qp, 'quoted-printable'), alternative(b64, 'base64'), mixed(alternative(qp, 'quoted-printable')), `${FORWARD_HEADERS}\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n${qp(HTML)}\r\n`, `${FORWARD_HEADERS}\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n${TEXT.replace(/\n/g, '\r\n')}\r\n`];
+    for (const raw of shapes) {
+      const bytes = new TextEncoder().encode(raw);
+      const mime = (await PostalMime.parse(bytes)) as unknown as { subject?: string; date?: string; html?: string; text?: string; headers: { key: string; value: string }[] };
+      const full = classifyMail({ envelopeFrom: FROM_GMAIL, fromAddress: '', forwardedHeaders: mime.headers.filter((h) => h.key.toLowerCase() === 'x-forwarded-for').map((h) => h.value), subject: mime.subject ?? '', html: mime.html ?? '', text: mime.text ?? '', dateMs: Date.parse(mime.date ?? '') });
+      expect(readWaitlistMail(FROM_GMAIL, bytes)).toEqual(full);
+      expect(full).toMatchObject({ kind: 'slot' });
+    }
+  });
+  it('reads at most the first 40 KB: a 200 KB message is read only that far (the rest of the stream is never pulled) and still gives the slot', async () => {
+    const big = altWith(`${HTML}<!-- ${'filler '.repeat(30_000)} -->`, TEXT);
+    expect(big.length).toBeGreaterThan(200_000);
+    const bytes = new TextEncoder().encode(big);
+    let pulled = 0;
+    let at = 0;
+    const raw = new ReadableStream<Uint8Array>({
+      pull(c) {
+        if (at >= bytes.length) return c.close();
+        const chunk = bytes.subarray(at, at + 16_384);
+        at += chunk.length;
+        pulled += chunk.length;
+        c.enqueue(chunk);
+      },
+    });
+    const site = fakeSite();
+    expect(await handleEmail({ from: FROM_GMAIL, raw, rawSize: bytes.byteLength }, { SITE_URL: SITE, CRON_SECRET: SECRET }, site.doFetch)).toBe('sent');
+    expect(JSON.parse(site.calls[0].body)).toEqual(SLOT_BODY);
+    expect(pulled).toBeLessThanOrEqual(WAITLIST_READ_BYTES + 16_384 + 16_384);
+    expect(pulled).toBeLessThan(bytes.length / 3);
+  });
+  it('an HTML part that only starts after 40 KB is never seen: the "could not read it" Telegram goes, not silence', async () => {
+    const lateHtml = `${FORWARD_HEADERS}\r\nContent-Type: multipart/alternative; boundary="BOUND1"\r\n\r\n--BOUND1\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n${'nothing to see here\r\n'.repeat(3000)}\r\n--BOUND1\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n${qp(HTML)}\r\n--BOUND1--\r\n`;
+    expect(lateHtml.indexOf('<html')).toBeGreaterThan(WAITLIST_READ_BYTES);
+    const r = await through(lateHtml);
+    expect(r.out).toBe('sent');
+    expect(r.calls).toHaveLength(1);
+    expect(r.calls[0].body).toBe('{"kind":"unreadable"}');
+  });
+  it('the slot is early and the Reserve Now link is after 40 KB: the slot goes with link null (the site uses its own booking link)', async () => {
+    const html = HTML.replace('<p><a href=', `<p>${'x '.repeat(25_000)}</p><p><a href=`);
+    const r = await through(altWith(html, null));
+    expect(JSON.parse(r.calls[0].body)).toEqual({ ...SLOT_BODY, link: null });
+  });
+  it('a message cut in the middle of a quoted-printable or base64 part still reads the part it has', async () => {
+    const pad = '<!-- ' + 'z'.repeat(60_000) + ' -->';
+    for (const [enc, label] of [[qp, 'quoted-printable'], [b64, 'base64']] as const) {
+      const r = await through(altWith(HTML + pad, null, enc, label));
+      expect(JSON.parse(r.calls[0].body)).toEqual(SLOT_BODY);
+    }
+  });
+  it('a "Waitlist Notification" email from his Gmail that has none of the waitlist words is told as unreadable, never dropped; other subjects still are', async () => {
+    const r = await through(altWith('<p>Something else entirely</p>', 'Something else entirely'));
+    expect(r.calls[0].body).toBe('{"kind":"unreadable"}');
+    expect((await through(altWith('<p>Something else</p>', null).replace(`Subject: ${SUBJECT}`, 'Subject: Weekly newsletter'))).calls).toHaveLength(0);
+    // Not forwarded by him: still dropped, whatever it says.
+    const stranger = altWith(HTML, TEXT).replace(/X-Forwarded-For:[^\r]*\r\n/, '');
+    expect((await through(stranger, 'bounce@elsewhere.example')).calls).toHaveLength(0);
+  });
+  it('the Remove from Waitlist and Notification Preferences links are never sent, whatever order the links are in', async () => {
+    const html = HTML.replace('<p><a href=', `<p><a href="${REMOVE}">Remove from Waitlist</a></p><p><a href="${PREFS}">Notification Preferences</a></p><p><a href=`);
+    const r = await through(altWith(html, null));
+    expect(JSON.parse(r.calls[0].body)).toEqual(SLOT_BODY);
+    expect(r.calls[0].body).not.toContain('abc123token');
+    expect(r.calls[0].body).not.toContain('zzz');
+  });
+  it('a tag-heavy email under the limit (about 1800 tags) still reads; one over the limit is told as unreadable, quickly, never silence', async () => {
+    const heavy = HTML.replace('</table>', `${'<tr><td><span>x</span></td></tr>'.repeat(300)}</table>`);
+    expect(JSON.parse((await through(altWith(heavy, null))).calls[0].body)).toEqual(SLOT_BODY);
+    const t0 = Date.now();
+    for (const bomb of ['<'.repeat(5000), '<a>'.repeat(5000), '<head '.repeat(5000), '<!--'.repeat(5000)]) {
+      const r = await through(altWith(bomb + HTML, null));
+      expect(r.calls[0].body).toBe('{"kind":"unreadable"}');
+    }
+    expect(Date.now() - t0).toBeLessThan(1500);
+  });
+  it('readFirst: gives the first bytes across chunks, stops reading at the limit, and handles a short stream', async () => {
+    const stream = (parts: number[]) => {
+      let i = 0;
+      let cancelled = false;
+      const st = new ReadableStream<Uint8Array>({ pull(c) { if (i >= parts.length) return c.close(); c.enqueue(new Uint8Array(parts[i++]).fill(65)); }, cancel() { cancelled = true; } });
+      return { st, cancelled: () => cancelled, pulls: () => i };
+    };
+    const a = stream([10, 10, 10, 10]);
+    expect((await readFirst(a.st, 25)).byteLength).toBe(25);
+    expect(a.cancelled()).toBe(true);
+    expect(a.pulls()).toBe(3);
+    const b = stream([4, 3]);
+    expect((await readFirst(b.st, 100)).byteLength).toBe(7);
+    expect((await readFirst(stream([]).st, 100)).byteLength).toBe(0);
   });
 });
