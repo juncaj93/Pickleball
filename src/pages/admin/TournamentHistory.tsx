@@ -45,8 +45,26 @@ export function TournamentHistory({ ctx }: { ctx: AdminCtx }) {
     const s = spot.current;
     if (!s) return;
     spot.current = null;
-    window.scrollTo(0, s.y);
+    const back = () => window.scrollTo(0, s.y);
+    back();
     document.querySelector<HTMLButtonElement>(`[data-th-open-id="${s.id}"]`)?.focus({ preventScroll: true });
+    // The detail's history entry goes away right after this (src/backStack.ts), and the browser then puts back the scroll spot it saved when the
+    // entry was pushed (the top). Put the list's spot back once more after that, and after the phone's own Back the same way.
+    let done = false;
+    const again = () => {
+      if (done) return;
+      done = true;
+      requestAnimationFrame(back);
+    };
+    window.addEventListener('popstate', again, { once: true });
+    const frame = requestAnimationFrame(back);
+    const stop = setTimeout(() => window.removeEventListener('popstate', again), 3000);
+    return () => {
+      done = true;
+      cancelAnimationFrame(frame);
+      clearTimeout(stop);
+      window.removeEventListener('popstate', again);
+    };
   }, [open]);
   if (error) return <p className="muted">Could not load the tournaments. Pull down to try again.</p>;
   if (!view) return <div className="card skel th-skel" aria-hidden="true" />;

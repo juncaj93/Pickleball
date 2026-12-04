@@ -68,7 +68,14 @@ export async function tournamentHistoryDetail(ctx: Ctx): Promise<TournamentDetai
   if (!t) throw new HttpError(404, 'not_found', 'This tournament is not in History.');
   const results = res[1].results as unknown as ResultRow[];
   const day: DayRows = { teams: res[2].results as unknown as TeamRow[], games: res[3].results as unknown as GameRow[], ties: res[4].results as unknown as TieRow[] };
-  const signups = res[5].results as unknown as SignupRow[];
+  const saved = res[5].results as unknown as SignupRow[];
+  // An old tournament kept its results but not its sign-ups: the night's views name players from the sign-ups, so a finisher missing there is
+  // added by name only (no level, no ticket), never "A player" on a card.
+  const signed = new Set(saved.map((s) => s.player_id));
+  const signups: SignupRow[] = [
+    ...saved,
+    ...results.filter((r) => !signed.has(r.player_id)).map((r) => ({ player_id: r.player_id, display_name: r.display_name, picked_level: null, approved_level: null }) as unknown as SignupRow),
+  ];
   const tickets = res[6].results as unknown as TicketWithName[];
   const ledger = res[7].results as unknown as PrizeLedgerRow[];
   // The organizer's own player (server/repo.ts organizerIdOf's two ways, with no trip of its own): the linked player, else the organizer's name.
@@ -138,9 +145,7 @@ export async function tournamentHistoryDetail(ctx: Ctx): Promise<TournamentDetai
       ? counts.size > 1
         ? 'Ranked by share of games won, then total points.'
         : 'Ranked by wins, then total points.'
-      : scored
-        ? 'The Final’s winners first. W-L and point difference over every game.'
-        : 'The Final’s winners first. W-L over every game.';
+      : `${games.kind === 'doubles' && games.list.some((g) => g.stage === 'third') ? 'The Final and the 3rd place game set the top four.' : 'The Final’s winners first.'} ${scored ? 'W-L and point difference count every game.' : 'W-L counts every game.'}`;
   const gamesNote = !games.list.length ? 'No games were saved for this tournament.' : !scored ? 'Scores were not saved for these games, only who won.' : undefined;
   const { prizes, paidCents } = prizesOf(t.id, results, ledger, orgId);
   return {

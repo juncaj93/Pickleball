@@ -150,7 +150,11 @@ describe('zip 125: the detail page answer', () => {
     const d = await detail(made.ids!.trot);
     expect(d.paidCents).toBe(0);
     expect(d.prizes.flatMap((p) => p.people.map((x) => x.cents))).toEqual([0, 0]);
-    expect(d.prizes.flatMap((p) => p.people).filter((x) => x.organizer).map((x) => x.name)).toEqual(['Alex']);
+    // Who places changes with each run (an Americano night's seats follow its new id): the organizer (Alex), whenever placed, is the only one
+    // flagged. prizesOf's own test below pins the flag on a fixed case.
+    const people = d.prizes.flatMap((p) => p.people);
+    expect(people.length).toBe(2);
+    for (const x of people) expect(!!x.organizer).toBe(x.name === 'Alex');
   });
 
   it('old tournaments open: no scores (who won only), no games at all, no teams; each says what is missing', async () => {

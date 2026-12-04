@@ -73,10 +73,12 @@ function Body({ v, title }: { v: TournamentDetailView; title: RefObject<HTMLHead
         <h2 id="thd-title" className="thd-title" tabIndex={-1} ref={title}>
           {v.name}
         </h2>
+        {/* Two lines (the date, then the style and the count), so a narrow phone never starts a line with a dot. */}
         <p className="thd-facts">
-          {[winDate(v.date), v.styleName, `${v.players} ${v.players === 1 ? 'player' : 'players'}`].filter(Boolean).map((x, i) => (
-            <span key={i}>{x}</span>
-          ))}
+          {v.date && <span className="thd-date">{winDate(v.date)}</span>}
+          <span>
+            {v.styleName} · {v.players} {v.players === 1 ? 'player' : 'players'}
+          </span>
         </p>
         {v.winner && (
           <p className="thd-winner" data-thd-winner>
