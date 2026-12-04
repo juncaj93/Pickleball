@@ -118,9 +118,8 @@ function SessionCardClassic({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSess
               Court still needs to be booked
             </div>
           )}
-          {(s.extra || s.note) && (
+          {s.note && (
             <div className="game-note">
-              {s.extra && <span className="extra-tag">Extra game</span>}
               {s.note}
             </div>
           )}

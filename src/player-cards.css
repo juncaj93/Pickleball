@@ -945,24 +945,6 @@ a[href] {
   white-space: normal;
 }
 
-/* ---- A one-off (extra) game: the normal date tile, a small EXTRA tag under the time ---- */
-.sched-tilecol .extra-flag {
-  align-self: center;
-  padding: 1px 8px;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--holiday-fg) 40%, transparent);
-  background: var(--holiday-bg);
-  color: var(--holiday-fg);
-  font-size: max(11px, min(0.62rem, 15cqw));
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  line-height: 1.5;
-  white-space: nowrap;
-}
-.tier-later .sched-tilecol .extra-flag {
-  padding: 0 5px;
-}
-
 /* ---- A comment on a game (and a canceled game's reason): a pill when short, a soft tinted box when long ---- */
 .schedule .note-pill,
 .schedule .note-box {

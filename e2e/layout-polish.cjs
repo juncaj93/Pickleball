@@ -152,7 +152,7 @@ async function main() {
         if (!c) { bad.push(`${k}: card missing`); continue; }
         if (c.extraTile) bad.push(`${k}: still the special tile`);
         if (c.tileBg !== nrm.tileBg) bad.push(`${k}: tile color ${c.tileBg} is not the normal ${nrm.tileBg}`);
-        if (c.flag !== 'EXTRA' || !c.flagBelowTime || !c.flagInsideCol) bad.push(`${k}: EXTRA tag ${JSON.stringify([c.flag, c.flagBelowTime, c.flagInsideCol])}`);
+        if (c.flag) bad.push(`${k}: Zip 124: the EXTRA pill is gone, but one is shown ${JSON.stringify(c.flag)}`);
       }
       if (!f.short.noteClass || !/note-pill/.test(f.short.noteClass) || f.short.noteText !== 'Bring balls') bad.push(`short comment: ${JSON.stringify([f.short.noteClass, f.short.noteText])}`);
       else if (f.short.noteRadius < 14) bad.push(`short comment is not pill-shaped (${f.short.noteRadius})`);
@@ -161,7 +161,6 @@ async function main() {
       if (f.none.noteClass) bad.push('no comment, yet a note shows');
       if (f.rain && !/note-pill/.test(f.rain.stClass || '')) bad.push(`canceled reason "Rain" should be a pill: ${f.rain.stClass}`);
       if (!f.tokens.noteBgOk || !f.tokens.noteColorOk) bad.push(`comment colors are not the site’s accent tint/text: ${JSON.stringify(f.tokens)}`);
-      if (!f.tokens.flagBgOk || !f.tokens.flagColorOk) bad.push(`EXTRA tag colors are not the site’s existing extra/holiday chip colors: ${JSON.stringify(f.tokens)}`);
       if (nrm.flag || nrm.noteClass) bad.push(`a normal game shows an EXTRA tag or a note: ${JSON.stringify(nrm)}`);
       // The long canceled reason (20 characters, "Thanksgiving week") is a soft box.
       const tg = await a.page.evaluate(() => [...document.querySelectorAll('.st-canceled')].map((e) => [e.textContent.trim(), e.className]));
