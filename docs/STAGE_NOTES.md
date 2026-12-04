@@ -10200,7 +10200,7 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
 - Source 79d0fa0 (main). Worker only (the site code did not change): version eba2edc7-6f41-4c7b-8a92-1a1735a68c8d, rollback e62ab5e2-a590-48e6-84c8-49d52f2b63f4. Bundle 220 KiB -> 39 KiB (the mail parser is gone). Site stays 1c608768 (rollback fa070a6b). No data change, no backup needed.
 - Analytics before this deploy (eventType email): old full-parser 7.18 ms and 8.27 ms (Google), light Google path 2.1 ms, then two emails at 12:18 UTC (18.6 ms) and 12:33 UTC (6.2 ms) on the old waitlist path: neither reached the site (no rate_events, no marks, no Telegram) and no CourtReserve waitlist mail is in Alex's Gmail for the last 3 days, so they look like stray mail sent straight to the private address, dropped by the sender allow-list.
 
-## 🎾125.tourney drilldown (Fri Dec 4, 2026; PREVIEW ONLY, not merged, not deployed live)
+## 🎾125.tourney drilldown (Fri Dec 4, 2026; live, see the end of this entry)
 - History > Tournaments: a tap on a finished tournament opens its detail page (organizer only, read only, no switch of its own: it rides the
   Tournaments switch like the list). Top to bottom: Back to tournaments, the tournament (date; style and player count; the winner with the gold
   medal), Final standings, Games, Prizes.
@@ -10219,6 +10219,11 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
   prizes), adds 2 old ones (Summer Slam: winners but no scores; Spring Fling: results only) and 1 hidden (Leaf Bash). Preview only.
 - Tests: tests/zip125-history-detail.test.ts, e2e/zip125.cjs. e2e/zip58.cjs's list row now ends in "Details" (no chevrons, docs/DESIGN.md).
 - Known before this work: e2e/zip58.cjs fails 12 checks on main too (End, ticker, medals); not touched here.
+### Live (Fri Dec 4, 2026, about 2:50 PM Eastern; not loud hours, no game tonight, Alex's GO)
+- No database change. Main 5992c89 (121 and 126 merged in first). SITE: deployment 7f83fbe4-6d3b-4533-af64-ad24ff09381a. ROLLBACK: 51995ffe-98d1-48c6-a678-96b77fd3c4e6 (🎾121, source 3eced24).
+- Backup export-20261204194620 (20 pieces, checked). Time Travel bookmark 00002b28-00000002-00005137-909f8e1fc9e0d06befaa1f9a5385848a.
+- Integrity before and after: 22 + 8 + 14 columns, all 0. Tests after the merge: unit 5057 passed, 0 failed; e2e zip125 5 of 5, zip58 History checks green.
+- After the deploy (no sign-in): /api/status 200, / and /admin load with no page errors, the detail route answers 401 without a sign-in.
 
 ## Zip 124 (🎾124.extra look), live Fri Dec 4, 2026, not loud hours (Alex: no game tonight)
 - The gray EXTRA pill (player cards) and the "Extra game" chip (admin cards and lists) are gone. The day word on a date tile is blue (`--info-fg`, #1c4a85 light, #a8c7f4 dark; contrast 8.2 to 8.9 light, 9.2 dark) for any game that is not Tuesday or Thursday in the group's time zone (`isUsualDay`, `SESSION_DAYS` in shared/schedule.ts and shared/settings.ts; there is no usual-days setting). Player tiles, admin rows and cards, Money tiles. Tournament tiles, TONIGHT/TODAY tags and canceled/closed looks unchanged. `is_extra` keeps its other jobs; the screen-reader "Extra game" text stays.
