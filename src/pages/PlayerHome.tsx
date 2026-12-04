@@ -3190,8 +3190,8 @@ export function ScheduleRow({
   const everyone = g.players.map((p) => p.name);
   const onTop = g.payDue.some((o) => o.sessionId === s.id);
   const isIn = inSession && !s.canceled;
-  // Zip 121 auto-in (only on the organizer's own answer, while the CourtReserve sync is on): he is in every game by himself, so no I'm in,
-  // Drop out or "You're in" here (his one way out is the gear's "Out, keep court" on his Home).
+  // Zip 121 auto-in (only on the organizer's own answer, while the CourtReserve sync is on): he is in every game by himself, so no I'm in
+  // or Drop out here (Zip 121b, Alex Dec 4: "You're in" stays, as before) (his one way out is the gear's "Out, keep court" on his Home).
   const autoIn = g.autoIn === true;
   // Both only after a real change (never on the first draw of the page): you just got in / the money line changed.
   const justJoined = useJustChanged(isIn, 700);
@@ -3233,6 +3233,7 @@ export function ScheduleRow({
   const calLink =
     !held &&
     !gameDay &&
+    !autoIn && // Zip 121b (Alex, Dec 4): no Calendar or Directions on the organizer's own auto-in cards
     isIn &&
     open &&
     (cardButtons ? (
@@ -3280,14 +3281,12 @@ export function ScheduleRow({
   const reasonShown = s.canceled && s.courtState !== 'not_opened' && !!s.cancelReason;
   if (s.canceled) status = <span className={`st-canceled${reasonShown ? ` ${noteLook(s.cancelReason!)}` : ''}`}>{s.courtState === 'not_opened' ? court.playerText : s.cancelReason ? `Canceled - ${s.cancelReason}` : 'Canceled'}</span>;
   else if (isIn && simple)
-    // PLAYER_CARDS_SIMPLE: "You're in" and the calendar icon, nothing about the court. Zip 121 auto-in: the calendar icon only.
+    // PLAYER_CARDS_SIMPLE: "You're in" and the calendar icon, nothing about the court (Zip 121b: also on the organizer's auto-in games).
     status = (
       <>
-        {!autoIn && (
-          <span className="st-lead">
-            <strong className="st-in">You’re in</strong>
-          </span>
-        )}
+        <span className="st-lead">
+          <strong className="st-in">You’re in</strong>
+        </span>
         <span className="st-tail">{calLink}</span>
       </>
     );
@@ -3295,12 +3294,10 @@ export function ScheduleRow({
   else if (isIn)
     status = (
       <>
-        {!autoIn && (
-          <span className="st-lead">
-            <strong className="st-in">You’re in</strong>
-            <span className="st-sep">·</span>
-          </span>
-        )}
+        <span className="st-lead">
+          <strong className="st-in">You’re in</strong>
+          <span className="st-sep">·</span>
+        </span>
         <span className="st-tail">
           <span className="court-status">{courtWord}</span>
           {calLink}
@@ -3351,6 +3348,7 @@ export function ScheduleRow({
       {...swapMarks(prev, s, names)}
       data-mine={isIn ? 'in' : undefined}
       data-extra={s.extra ? 'yes' : undefined}
+      data-autoin={autoIn && !s.canceled && !gameDay ? 'yes' : undefined}
       data-game-day={gameDay ? (s.court ?? 'tbd') : undefined}
       aria-labelledby={`s-${s.id}`}
     >

@@ -393,20 +393,69 @@ async function sweep(b, name, { clips = [] } = {}) {
         await a.page.locator('[data-tm-stage="zip121_autoin"]').locator('xpath=..').screenshot({ path: path.join(SHOTS, `autoin-tally-420-${scheme}.png`) });
         assert(!a.errors.length, a.errors.join('; '));
         await a.ctx.close();
-        // His own player screen, every game shown: each card is his (the calendar button shows only on a game you are in).
+        // His own player screen, every game shown (Zip 121b, Alex Dec 4): each card is his (the green check on the tile) and says "You're in";
+        // no Calendar, no Directions, no Drop out and no I'm in on his regular cards; the three lines sit at the tile's top, middle and bottom.
         const p = await b.playerPage('Alex', { width: 420, scheme, height: 2600 });
         const more = p.page.getByRole('button', { name: /More games/ });
         if (await more.count()) await more.first().click();
         await p.page.waitForTimeout(600);
         const cards = await p.page.locator('article[id^="row-"]:not(.off)').evaluateAll((els) =>
-          // His: the green check on the date tile, and the calendar button (game day's card has Directions in its place).
-          els.map((e) => [e.id, !!e.querySelector('.tile-check') && !!e.querySelector('[data-card-calendar], .cal-icon-link, [data-card-directions], [aria-label="Directions"], a[href*="maps"]'), (e.innerText || '').replace(/\s+/g, ' ').slice(0, 40)]),
+          els.map((e) => {
+            const R = (x) => x && x.getBoundingClientRect();
+            const tile = R(e.querySelector('.tile-wrap'));
+            const st = R(e.querySelector('.st-in'));
+            const balls = R(e.querySelector('.cl-balls .dots') || e.querySelector('.cl-balls'));
+            const names = R(e.querySelector('.names-line'));
+            const lh = parseFloat(getComputedStyle(e.querySelector('.names-line')).lineHeight) || 17;
+            return {
+              id: e.id,
+              gameDay: e.hasAttribute('data-game-day'),
+              autoin: e.getAttribute('data-autoin'),
+              check: !!e.querySelector('.tile-check'),
+              youre: (e.querySelector('.st-in')?.textContent || '').trim(),
+              buttons: e.querySelectorAll('.z9-joined, .cal-icon-link, a[href*="calendar.ics"], [aria-label="Directions"], a[href*="maps"]').length,
+              drop: [...e.querySelectorAll('button, a')].map((x) => (x.textContent || '').trim()).filter((t) => /^(Drop out|I’m in|I'm in|Can’t make it|Can't make it)$/.test(t)),
+              top: st ? Math.round(st.top - tile.top) : 99,
+              mid: Math.round(balls.top + balls.height / 2 - (tile.top + tile.height / 2)),
+              bot: Math.round(names.bottom - tile.bottom),
+              wrapped: names.height > lh * 1.5,
+            };
+          }),
         );
         await p.page.screenshot({ path: path.join(SHOTS, `autoin-player-420-${scheme}.png`), fullPage: true });
-        const missing = cards.filter((c) => !c[1]);
-        assert(cards.length >= 4 && missing.length === 0, `cards not shown as his (check and calendar): ${JSON.stringify(missing)} of ${cards.length}`);
+        const regular = cards.filter((c) => !c.gameDay);
+        assert(regular.length >= 4, `his regular cards: ${regular.length}`);
+        const bad = regular.filter((c) => c.autoin !== 'yes' || !c.check || c.youre !== 'You’re in' || c.buttons || c.drop.length);
+        assert(bad.length === 0, `his cards (check, You're in, no Calendar, Directions or Drop out): ${JSON.stringify(bad)}`);
+        const off = regular.filter((c) => Math.abs(c.top) > 2 || Math.abs(c.mid) > 3 || (!c.wrapped && Math.abs(c.bot) > 2));
+        assert(off.length === 0, `his cards' lines not at the tile's top, middle and bottom: ${JSON.stringify(off)}`);
         assert(!p.errors.length, p.errors.join('; '));
         await p.ctx.close();
+      }
+    });
+
+    await check('I auto-in, game day (Alex, Dec 4): his game day card keeps Court and Directions and its look; no Drop out for him; Parker keeps his', async () => {
+      await b.stage('zip121_icons');
+      await b.stage('zip121_autoin');
+      const today = (await b.call('GET', '/api/admin/dashboard')).sessions.find((x) => x.startsAt.startsWith('2026-12-04T01'));
+      assert(today, 'tonight’s game (Thu Dec 3)');
+      await (await b.phone('Parker')).post(`/api/sessions/${today.id}/join`, {});
+      for (const who of ['Alex', 'Parker']) {
+        for (const scheme of ['light', 'dark']) {
+          const p = await b.playerPage(who, { width: 390, scheme, height: 1000 });
+          const card = p.page.locator(`#row-${today.id}`);
+          await card.waitFor();
+          assert((await card.getAttribute('data-game-day')) !== null, 'the game day card');
+          assert((await card.getAttribute('data-autoin')) === null, 'the game day card keeps its own layout');
+          const t = flat(await card.innerText());
+          assert(/You’re in/.test(t) && /Court \d/.test(t) && /Directions/.test(t), `You're in, Court and Directions: ${t}`);
+          const drop = await card.locator('button, a').evaluateAll((els) => els.map((e) => (e.textContent || '').trim()).filter((x) => /^(Drop out|Can’t make it|Can't make it)$/.test(x)));
+          if (who === 'Alex') assert(drop.length === 0, `no Drop out for him: ${drop}`);
+          else assert(drop.includes('Drop out'), `Parker keeps Drop out: ${t}`);
+          await card.screenshot({ path: path.join(SHOTS, `autoin-gameday-${who}-390-${scheme}.png`) });
+          assert(!p.errors.length, p.errors.join('; '));
+          await p.ctx.close();
+        }
       }
     });
 

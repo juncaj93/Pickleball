@@ -198,9 +198,8 @@ export function SessionCardR2({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSe
                   Not shown to players
                 </div>
               )}
-              {(s.extra || s.note) && (
+              {s.note && (
                 <div className="game-note">
-                  {s.extra && <span className="extra-tag">Extra game</span>}
                   {s.note}
                 </div>
               )}
