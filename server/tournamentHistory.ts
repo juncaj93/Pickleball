@@ -54,8 +54,12 @@ function detailReads(ctx: Ctx, groupId: string, id: string, orgRead: { sql: stri
     db.prepare(`SELECT s.*, p.display_name, p.is_active, NULL AS first_level FROM tournament_signups s JOIN players p ON p.id = s.player_id WHERE s.tournament_id = ? ORDER BY s.joined_at, s.rowid`).bind(id),
     db.prepare(ticketsSqlFor('?')).bind(id),
     db
-      .prepare(`SELECT l.player_id, l.amount_cents, l.reason, p.display_name FROM credit_ledger l LEFT JOIN players p ON p.id = l.player_id WHERE l.group_id = ? AND l.reason IN (?, ?) ORDER BY l.rowid`)
-      .bind(groupId, champ, second),
+      // Only the finishers' rows (End credits only them): the player index finds them, never a pass over the group's whole ledger.
+      .prepare(
+        `SELECT l.player_id, l.amount_cents, l.reason, p.display_name FROM credit_ledger l LEFT JOIN players p ON p.id = l.player_id
+         WHERE l.player_id IN (SELECT player_id FROM tournament_results WHERE tournament_id = ?) AND l.group_id = ? AND l.reason IN (?, ?) ORDER BY l.rowid`,
+      )
+      .bind(id, groupId, champ, second),
     ...(orgRead ? [db.prepare(orgRead.sql).bind(...orgRead.values)] : []),
   ];
 }
@@ -124,7 +128,10 @@ export async function tournamentHistoryDetail(ctx: Ctx): Promise<TournamentDetai
     });
   } else {
     const diffs = games.kind === 'americano' ? americanoDiffs(games.list) : new Map<string, number>();
-    const idOf = new Map(results.map((r) => [r.display_name, r.player_id]));
+    // By name (the board's rows carry names); two finishers with one name get no line rather than each other's.
+    const seen = new Map<string, number>();
+    for (const r of results) seen.set(r.display_name, (seen.get(r.display_name) ?? 0) + 1);
+    const idOf = new Map(results.filter((r) => seen.get(r.display_name) === 1).map((r) => [r.display_name, r.player_id]));
     standings = board.map((r) => {
       const pid = idOf.get(r.name);
       return {
