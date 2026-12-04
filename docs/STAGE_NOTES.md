@@ -10143,3 +10143,28 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
   am in: N". The only-me rule (shared/autoIn.ts): while on, a game with only his seat counts as nobody in for money (Hide from list stays, no
   Finalize ask, Money says not played), player-facing counts, Second Chance, the cancel warnings and the calendar's cards and Telegrams; a
   second person in makes it a normal game. His seat, its price and all money unchanged. Tests: tests/zip121b-onlyme.test.ts, e2e check J.
+
+## 🎾122.waitlist email (Thu Dec 3, 2026)
+### Live (Thu Dec 3, 2026, about 6:00 PM Eastern)
+- Deployed with --override-loud-hours on Alex's OK for this deploy only (no game until Sat Dec 5, 4:30 PM). Main b164f2c (🎾119 merged in).
+  SITE: deployment 42bbe75d (source b164f2c). ROLLBACK: 28788cea (🎾119, source 3699d4e).
+  CLOCK WORKER (pickleball-alerts-clock): version 623b8a39. ROLLBACK: c05c9385 (`npx wrangler rollback c05c9385-5a53-47cf-94db-5bef85a4ed1d --config worker/wrangler.toml`).
+- Backup export-20261203224948 (19 pieces, checked). Time Travel bookmark 00002a15-00000000-00005136-711303b57b908c0b2e0b1cc0a4ce3ac1.
+- Cloudflare: Email Routing was already on for juncaj.net (Cloudflare's own MX and SPF/DKIM records), so no DNS record was added or changed. ONE new
+  rule: waitlist@juncaj.net to the Worker pickleball-alerts-clock. The fantasy-news@juncaj.net rule (to fantasy-analyst) and the off catch-all were not touched.
+- Clock after the deploy: schedule `*/5 * * * *` unchanged; the Cloudflare analytics show a cron run every 5 minutes, all successful, before and after.
+- Tests: unit 4933 passed, 0 failed, 13 skipped (on purpose), typecheck clean; browser: the full run on the pre-merge branch 105 of 105 green (3334 checks),
+  after merging 🎾119 a focused set (alerts, names, gates, live, run) 5 of 5, 363 checks. Integrity 22 columns all zero before the deploy. Fresh reviewer: 7 findings,
+  5 fixed (retry, atomic dedupe, own hourly cap, court text, bodies cap), the sender-authentication gap and the unknown real-email checks are noted in SITE_RULES.
+- Live: /api/cron/waitlist-email answers 401 with no secret; /api/cron/tick 404 with no secret; /api/status 200.
+- Still to check on Alex's first real forward: the exact Authentication-Results header wording (to decide on requiring a DKIM pass), whether the Reserve Now
+  link is on courtreserve.com (else the booking link is used), and the Worker's CPU time per email.
+
+### 🎾122 fix: Google's forwarding confirmation (Fri Dec 4, 2026, about 9:05 PM Eastern on Thu Dec 3)
+- WHAT HAPPENED: Alex added waitlist@juncaj.net in Gmail at 8:50 PM. Cloudflare delivered the mail to the Worker (analytics: one `email` run at 8:51:58 PM, success, no error, 7.2 ms CPU) but the site
+  recorded nothing, so the Worker dropped it. Cause (strongly indicated, the email itself is not kept): the recognizer wanted the subject to START with "Gmail Forwarding Confirmation", and Google writes
+  "(#123456789) Gmail Forwarding Confirmation - Receive Mail from ...". Cloudflare's routing log could not be read (token lacks Zone Analytics Read).
+- FIX: the words may sit anywhere in the subject; the code is read from the subject's "(#...)", a "Confirmation code:" line, a sentence, or the one lone number; a confirmation whose code still cannot be read
+  sends ONE short Telegram instead of silence. Tests added (Google's layouts as raw quoted-printable mail through the real parser too). Deployed with --override-loud-hours on Alex's OK.
+  SITE deployment fa070a6b (source 8cc7db0), ROLLBACK 42bbe75d. WORKER version 67c40cf3, ROLLBACK 623b8a39. Backup export-20261204020020, bookmark 00002a3f-00000000-00005137-8be0d735cb3cd3a2ebd1f87b91db2631.
+- RISK: the email handler used 7.2 ms of the free plan's 10 ms CPU on a Google email (cold start; postal-mime is most of it). A bigger waitlist email could go over.
