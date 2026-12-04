@@ -378,23 +378,6 @@ async function main() {
   // =============================================================== B. COLOR CLEANUP
   // Retired in Zip 92: the court Waitlist status (and its gray / blue switch segment) was removed in Zip 86.
   for (const scheme of ['light', 'dark']) {
-    await check(`B: Extra game is a gray outline (${scheme})`, async () => {
-      const { ctx, page } = await openAdmin({ scheme, url: '/admin?colorcleanup=on' });
-      const extra = page.locator('.extra-tag').first();
-      assert((await css(extra, 'background-color')) === 'rgba(0, 0, 0, 0)', 'Extra game has no fill');
-      const col = (await css(extra, 'color')).match(/\d+/g).map(Number);
-      assert(Math.abs(col[0] - col[1]) < 14 && Math.abs(col[1] - col[2]) < 14, `Extra game text is gray (${col})`);
-      await shot(page, `admin-colors-${scheme}`);
-      await ctx.close();
-    });
-  }
-  await check('B: with the switch OFF, the Extra game tag is still purple', async () => {
-    const { ctx, page } = await openAdmin();
-    const col = (await css(page.locator('.extra-tag').first(), 'color')).match(/\d+/g).map(Number);
-    assert(col[2] > col[1] + 30, `purple Extra game (${col})`);
-    await ctx.close();
-  });
-  for (const scheme of ['light', 'dark']) {
     await check(`B: the Canceled pill is neutral GRAY (it was green), the canceled row and its date tile are dimmed, no red on the row (${scheme}), before and after`, async () => {
       const q = await openPlayer('Jordan', { scheme, query: 'colorcleanup=on&homecollapse=on' });
       await q.page.locator('[data-later-toggle]').click().catch(() => {});

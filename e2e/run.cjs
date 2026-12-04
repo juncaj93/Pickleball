@@ -299,7 +299,9 @@ function designReport() {
   for (const d of dows) {
     const color = getComputedStyle(d).color;
     const [r, g, b] = rgb(color);
-    if (!(r > g + 50 && r > b + 40)) problems.push(`weekday "${d.textContent}" is not red: ${color}`);
+    // Zip 124: a day word that is not Tuesday or Thursday is blue (the site's info blue); the rest stay red.
+    const offDay = d.classList.contains('dow-off');
+    if (offDay ? !(b > r + 40) : !(r > g + 50 && r > b + 40)) problems.push(`weekday "${d.textContent}" is not ${offDay ? 'blue' : 'red'}: ${color}`);
     const c = contrast(color, bgOf(d));
     if (c < 4.5) problems.push(`weekday "${d.textContent}" contrast ${c.toFixed(2)}`);
   }
@@ -3470,7 +3472,7 @@ async function main() {
       await sheet.waitFor({ state: 'detached' });
       await showAll(admin);
       const card = sessionCards(admin).filter({ has: admin.locator('h2', { hasText: label }) }).first();
-      await card.locator('.extra-tag', { hasText: 'Extra game' }).waitFor();
+      assert((await card.locator('.extra-tag').count()) === 0, 'Zip 124: no Extra game chip on the admin card');
       // The card shows only the start under the date tile; the end (12:00 PM) is kept and shows in Edit game.
       await card.locator('[data-card-time]', { hasText: /^10 AM$/ }).waitFor();
       assert(!/12:00 PM|12 PM/.test(await card.locator('.scard-tilecol').innerText()), 'the card should not print the end time');
@@ -3509,7 +3511,7 @@ async function main() {
       await prow.waitFor();
       // Extra games use the normal date tile (Nov 2026, item 9) and a small EXTRA tag under the time; the words "Extra game" stay for screen readers.
       assert((await prow.locator('.tile.extra').count()) === 0, 'the extra game uses the normal date tile');
-      assert((await prow.locator('.extra-flag', { hasText: 'EXTRA' }).count()) === 1, 'a small EXTRA tag under the time');
+      assert((await prow.locator('.extra-flag').count()) === 0, 'Zip 124: no EXTRA pill under the time');
       assert((await prow.getByText('Extra game').count()) === 1 && (await prow.getByText('Extra game').first().evaluate((el) => el.classList.contains('sr-only'))), 'the words "Extra game" stay for screen readers only');
       await prow.getByText('Court 3').waitFor();
       assert((await prow.getByRole('button', { name: "I’m in" }).count()) === 1, 'players can sign up for it');

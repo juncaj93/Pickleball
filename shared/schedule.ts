@@ -35,3 +35,12 @@ export function planSessions(
   }
   return out;
 }
+
+/**
+ * Zip 124: is this game on one of the group's usual days (Tuesday or Thursday, SESSION_DAYS)? Decided from the weekday in the group's
+ * time zone (a Saturday night game is a Saturday even when it is already Sunday in UTC), never from the is_extra flag. The date tile's
+ * day word turns blue when this is false.
+ */
+export function isUsualDay(iso: string, tz: string): boolean {
+  return SESSION_DAYS.includes(localParts(Date.parse(iso), tz).weekday);
+}

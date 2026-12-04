@@ -443,9 +443,6 @@ html[data-kb] body:has(.tabbar) dialog.sheet {
     gap: 4px;
     min-width: 0;
   }
-  .schedule > .sched .sched-tilecol .extra-flag {
-    align-self: flex-start;
-  }
 }
 
 /* ---------- 12. New admin layout (ADMIN_V2), Home short rows at big text ---------- */

@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from 'react';
 import type { AdminSessionView } from '../../../shared/api';
 import { formatPrice } from '../../../shared/money';
+import { isUsualDay } from '../../../shared/schedule';
 import { formatShortDate, formatTime, localParts } from '../../../shared/time';
 import { useNow } from '../../lib';
 import { Chip, Sheet } from '../../ui';
@@ -111,7 +112,7 @@ function MoneyTile({ iso, tz, look }: { iso: string; tz: string; look?: 'waiting
   const p = localParts(Date.parse(iso), tz);
   return (
     <span className={`r2m-tile${look ? ` ${look}` : ''}`} aria-hidden="true">
-      <i>{DOW[p.weekday]}</i>
+      <i className={isUsualDay(iso, tz) ? undefined : 'dow-off'}>{DOW[p.weekday]}</i>
       <b>{p.day}</b>
     </span>
   );

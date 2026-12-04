@@ -10158,3 +10158,8 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
   prizes), adds 2 old ones (Summer Slam: winners but no scores; Spring Fling: results only) and 1 hidden (Leaf Bash). Preview only.
 - Tests: tests/zip125-history-detail.test.ts, e2e/zip125.cjs. e2e/zip58.cjs's list row now ends in "Details" (no chevrons, docs/DESIGN.md).
 - Known before this work: e2e/zip58.cjs fails 12 checks on main too (End, ticker, medals); not touched here.
+
+## Zip 124 (🎾124.extra look), live Fri Dec 4, 2026, not loud hours (Alex: no game tonight)
+- The gray EXTRA pill (player cards) and the "Extra game" chip (admin cards and lists) are gone. The day word on a date tile is blue (`--info-fg`, #1c4a85 light, #a8c7f4 dark; contrast 8.2 to 8.9 light, 9.2 dark) for any game that is not Tuesday or Thursday in the group's time zone (`isUsualDay`, `SESSION_DAYS` in shared/schedule.ts and shared/settings.ts; there is no usual-days setting). Player tiles, admin rows and cards, Money tiles. Tournament tiles, TONIGHT/TODAY tags and canceled/closed looks unchanged. `is_extra` keeps its other jobs; the screen-reader "Extra game" text stays.
+- Source e15db3f (main). Site deployment 5e569dec-8810-49b4-9558-055c5a71c100, rollback 1c608768-8f83-48f0-a5ec-97d48374a2df. No data change, no migration. Backup export-20261204143948, Time Travel bookmark 00002ae0-00000000-00005137-86790db0fb06cea13a6e955c7d5cfabb. Integrity checks all 0 before and after.
+- Tests: unit 269 files, 4957 tests green; browser suite green except held, credit and admin-r3, which fail the same way (16, 16, 15) on plain main (clock-dependent fixtures, not this zip).
