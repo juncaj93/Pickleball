@@ -124,9 +124,9 @@
   padding-left: 10px;
   padding-right: 10px;
 }
+/* Zip 126: the slide area ends at the card's inner edge (no bleed into its 10 px side space), so an older number sliding left goes under the
+   pinned names and never peeks out beside them. */
 .tm-sk-scroll {
-  margin: 0 -10px;
-  padding: 0 10px;
   overflow-x: auto;
 }
 .tm-sk-table {
@@ -154,9 +154,6 @@
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-}
-.tm-sk-table thead .tm-sk-th-now {
-  color: var(--ink);
 }
 .tm-sk-table tbody tr + tr {
   border-top: 1px solid var(--line);
@@ -187,7 +184,7 @@
   cursor: pointer;
 }
 .tm-sk-cell,
-.tm-sk-now {
+.tm-sk-rec {
   display: inline-grid;
   place-items: center;
   min-width: 38px;
@@ -210,12 +207,64 @@
   background: var(--fill);
   color: var(--ink);
 }
-.tm-sk-now {
-  min-width: 42px;
+/* Zip 126 (Alex): no Current column. The player's LATEST level is black (full strength); every earlier level is gray. The up/down/same tints
+   stay as the cell's background, so the trend still reads; only the number's color says old or latest. */
+.tm-sk-cell.tm-sk-older {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.tm-sk-cell.tm-sk-latest {
+  color: var(--ink);
+  font-weight: 800;
+}
+/* Zip 126: Rec, the far right column. A button (44 px tall to tap) holding the same cell shape: a dash when empty, the plain number when it is
+   the latest level again, the Book button's blue (--ext-bg / --ext-fg) when it differs. */
+.tm-sk-td-rec {
+  padding-left: 6px !important;
+}
+.tm-sk-rec {
+  min-width: 44px;
+  min-height: 44px;
+  height: auto;
+  border: 1.5px dashed var(--line-strong);
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 0.98rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.tm-sk-rec.tm-sk-rec-same {
   border: 1.5px solid var(--line-strong);
   background: var(--surface);
-  font-size: 1.05rem;
+  color: var(--ink);
+}
+.tm-sk-rec.tm-sk-rec-differs {
+  border: 1.5px solid transparent;
+  background: var(--ext-bg);
+  color: var(--ext-fg);
   font-weight: 800;
+}
+.tm-sk-rec:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.tm-sk-table thead .tm-sk-th-rec {
+  padding-left: 6px;
+  color: var(--ink);
+  font-weight: 700;
+}
+.tm-sk-th-rec abbr {
+  text-decoration: none;
+}
+.tm-sk-recnow {
+  margin: 0;
+  color: var(--ink-2);
+}
+.tm-sk-recnow b {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
 }
 .tm-sk-dash {
   color: var(--ink-2);
@@ -340,7 +389,7 @@
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
-/* The three dates: the smallest size the site allows, tight, so the table fits a 390 px phone. */
+/* The dates: the smallest size the site allows, tight, so more of them fit a 390 px phone before the table slides. */
 .tm-sk-table thead .tm-sk-th-date {
   padding: 0 2px 8px;
   font-size: 11px;

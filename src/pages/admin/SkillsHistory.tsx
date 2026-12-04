@@ -4,7 +4,14 @@
 // when lower, gray when the same, a dash when they did not play; Current boxed; Change over 12 months), and a tap on a name opens the trend
 // sheet (the level big, "+0.7 past 3mo", a chart on the seven levels with the site's pickleball as the last point, then every tournament).
 // The math is shared/skills.ts. Names are never cut. Players never see any of it.
-import { type CSSProperties, useEffect, useState } from 'react';
+// Zip 126 (🎾126.rec column): no Current column. Every tournament of the last 12 months is a column; the player's LATEST level is black, every
+// earlier one gray (the up/down/same tints stay). Rec at the far right: one recommended level per player (players.rec_level), editable any time:
+// a tap on the value (or the dash) opens the site's level picker sheet with Save and Clear Rec. Blue (the Book button's blue) when it differs from
+// the latest level, plain when the same, a dash when empty. The table opens scrolled to its right edge (the newest columns and Rec first; Player
+// stays pinned). Rec rides the Skills call (no new trip); the save is POST /api/admin/rec.
+
+import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { RecSaved } from '../../../shared/levelCheck';
 import { levelShort } from '../../../shared/tournament';
 import {
   CHART_LEVELS,
@@ -19,8 +26,9 @@ import {
   toneOf,
   trendOf,
 } from '../../../shared/skills';
-import { api } from '../../lib';
-import { Pickleball, Sheet } from '../../ui';
+import { api, ApiError } from '../../lib';
+import { LevelList } from '../../tournament/parts';
+import { Pickleball, Sheet, useToast } from '../../ui';
 import type { AdminCtx } from '../Admin';
 import './skills-history.css';
 
@@ -35,6 +43,16 @@ export function SkillsHistory({ ctx }: { ctx: AdminCtx }) {
   const [error, setError] = useState(false);
   const [sort, setSort] = useState<SkillsSort>('level');
   const [who, setWho] = useState<string | null>(null);
+  // Zip 126: whose Rec the picker sheet is open for.
+  const [recFor, setRecFor] = useState<string | null>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const columnCount = view ? levelsTable(view, sort).columns.length : 0;
+  // Zip 126: open scrolled to the right edge, so the newest columns and Rec show first (the Player column stays pinned). Once per load and
+  // when the column count changes; a sort or a Rec save never moves the table.
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (el) el.scrollLeft = el.scrollWidth;
+  }, [columnCount]);
   useEffect(() => {
     let live = true;
     api<SkillsView>('GET', '/api/admin/skills')
@@ -49,6 +67,10 @@ export function SkillsHistory({ ctx }: { ctx: AdminCtx }) {
   const top = mostImproved(view);
   const table = levelsTable(view, sort);
   const person = who ? (view.players.find((p) => p.id === who) ?? null) : null;
+  const recRow = recFor ? (table.rows.find((r) => r.id === recFor) ?? null) : null;
+  // A saved Rec lands in the view at once (the table recolors; nothing reloads).
+  const setRec = (playerId: string, rec: number | null) =>
+    setView((v) => (v ? { ...v, players: v.players.map((p) => (p.id === playerId ? { ...p, rec } : p)) } : v));
   // Zip 93: the columns' dates as "AUG" (the day too when two columns share a month).
   const colDate = skillsDates(table.columns.map((c) => c.date));
   return (
@@ -88,7 +110,7 @@ export function SkillsHistory({ ctx }: { ctx: AdminCtx }) {
         {table.rows.length === 0 ? (
           <p className="tm-sk-empty">No levels yet. They show here once a tournament ends.</p>
         ) : (
-          <div className="tm-sk-scroll">
+          <div className="tm-sk-scroll" ref={scroller} data-skills-scroll>
             <table className="tm-sk-table">
               <thead>
                 <tr>
@@ -100,17 +122,19 @@ export function SkillsHistory({ ctx }: { ctx: AdminCtx }) {
                       {colDate(c.date)}
                     </th>
                   ))}
-                  <th scope="col" className="tm-sk-th-now">
-                    Current
-                  </th>
                   <th scope="col" className="tm-sk-th-chg">
                     Change
+                  </th>
+                  <th scope="col" className="tm-sk-th-rec">
+                    <abbr title="Recommended level" aria-label="Rec, recommended level">
+                      Rec
+                    </abbr>
                   </th>
                 </tr>
               </thead>
               <tbody>
                 {table.rows.map((r) => (
-                  <LevelsRow key={r.id} r={r} onOpen={() => setWho(r.id)} />
+                  <LevelsRow key={r.id} r={r} onOpen={() => setWho(r.id)} onRec={() => setRecFor(r.id)} />
                 ))}
               </tbody>
             </table>
@@ -120,11 +144,12 @@ export function SkillsHistory({ ctx }: { ctx: AdminCtx }) {
       <Sheet calmFocus open={!!person} title={person?.name ?? ''} onClose={() => setWho(null)} className="tm-sk-sheet">
         {person && <TrendBody p={person} today={view.today} />}
       </Sheet>
+      <RecSheet row={recRow} onClose={() => setRecFor(null)} onSaved={setRec} />
     </div>
   );
 }
 
-function LevelsRow({ r, onOpen }: { r: LevelRow; onOpen: () => void }) {
+function LevelsRow({ r, onOpen, onRec }: { r: LevelRow; onOpen: () => void; onRec: () => void }) {
   return (
     <tr data-skills-row={r.name}>
       <th scope="row" className="tm-sk-td-name">
@@ -139,17 +164,91 @@ function LevelsRow({ r, onOpen }: { r: LevelRow; onOpen: () => void }) {
               –
             </span>
           ) : (
-            <span className={`tm-sk-cell tm-sk-${c.tone}`} data-tone={c.tone}>
+            <span
+              className={`tm-sk-cell tm-sk-${c.tone}${c.latest ? ' tm-sk-latest' : ' tm-sk-older'}`}
+              data-tone={c.tone}
+              data-skills-latest={c.latest ? '' : undefined}
+              aria-label={c.latest ? `${levelShort(c.level)}, latest level` : undefined}
+            >
               {levelShort(c.level)}
             </span>
           )}
         </td>
       ))}
-      <td className="tm-sk-td">
-        <span className="tm-sk-now">{levelShort(r.current)}</span>
-      </td>
       <td className={`tm-sk-td tm-sk-chg tm-sk-t-${toneOf(r.change)}`}>{changeText(r.change)}</td>
+      <td className="tm-sk-td tm-sk-td-rec">
+        <button
+          type="button"
+          className={`tm-sk-rec tm-sk-rec-${r.recTone}`}
+          onClick={onRec}
+          data-skills-rec={r.recTone}
+          aria-label={
+            r.rec === null
+              ? `Rec for ${r.name}: none. Set a Rec`
+              : r.recTone === 'differs'
+                ? `Rec for ${r.name}: ${levelShort(r.rec)}, changed from player’s level ${levelShort(r.current)}. Change Rec`
+                : `Rec for ${r.name}: ${levelShort(r.rec)}, same as latest level. Change Rec`
+          }
+        >
+          {r.rec === null ? '–' : levelShort(r.rec)}
+        </button>
+      </td>
     </tr>
+  );
+}
+
+/**
+ * Zip 126: one player's Rec. The site's level picker (the organizer's flat level list, as on a tournament's level sheet), their latest level
+ * named over it, Save (the site's green button) and, when they have a Rec, Clear Rec. A calm toast confirms; the sheet closes.
+ */
+function RecSheet({ row, onClose, onSaved }: { row: LevelRow | null; onClose: () => void; onSaved: (playerId: string, rec: number | null) => void }) {
+  const [pick, setPick] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  const value = pick ?? row?.rec ?? row?.current ?? null;
+  const first = (row?.name ?? '').split(' ')[0];
+  const close = () => {
+    setPick(null);
+    onClose();
+  };
+  async function save(level: number | null) {
+    if (!row || busy) return;
+    setBusy(true);
+    try {
+      const got = await api<RecSaved>('POST', '/api/admin/rec', { playerId: row.id, level });
+      onSaved(row.id, got.rec);
+      toast(got.rec === null ? `${first}’s Rec cleared` : `${first}’s Rec is ${levelShort(got.rec)}`);
+      close();
+    } catch (err) {
+      toast(err instanceof ApiError || err instanceof Error ? err.message : 'Could not save. Try again.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Sheet calmFocus open={!!row} title={row ? `${first}’s Rec` : 'Rec'} onClose={close} className="tm-level-sheet tm-sk-recsheet">
+      {row && (
+        <div className="stack" data-skills-recsheet={row.name}>
+          <p className="tm-sk-recnow" data-skills-recnow>
+            Latest level <b>{levelShort(row.current)}</b>
+            {row.rec !== null && (
+              <>
+                {' · '}Rec now <b>{levelShort(row.rec)}</b>
+              </>
+            )}
+          </p>
+          <LevelList flat value={value} onPick={setPick} />
+          <button type="button" className="btn block tm-go" disabled={busy || value === null} onClick={() => void save(value)} data-skills-rec-save>
+            {busy ? 'Saving…' : `Save ${value === null ? '' : levelShort(value)}`}
+          </button>
+          {row.rec !== null && (
+            <button type="button" className="btn block ghost" disabled={busy} onClick={() => void save(null)} data-skills-rec-clear>
+              Clear Rec
+            </button>
+          )}
+        </div>
+      )}
+    </Sheet>
   );
 }
 

@@ -19,6 +19,7 @@ import {
   levelCheckTask,
   levelsAbove,
   qualifies,
+  type RecSaved,
   TOP_LEVEL,
 } from '../shared/levelCheck';
 
@@ -134,15 +135,50 @@ export async function saveLevelCheck(ctx: Ctx, body: Record<string, unknown>) {
   if (!qualifies(f)) throw new HttpError(409, 'level_check_gone', 'This just changed. Look again.');
   if (level !== null && !levelsAbove(f.level!).includes(level as number)) throw new HttpError(400, 'invalid_level', 'Pick a level above theirs.');
   const detail = level === null ? LEVEL_CHECK_NO : String(level);
+  const answerId = newId();
   // Written once, whatever two taps or two phones send (the task_log_once index does not cover rows with no game).
-  const res = await ctx.db
+  const write = ctx.db
     .prepare(
       `INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at)
        SELECT ?, ?, NULL, ?, 'mark', ?, ? WHERE NOT EXISTS (SELECT 1 FROM task_log WHERE session_id IS NULL AND task = ? AND kind = 'mark')`,
     )
-    .bind(newId(), group.id, levelCheckTask(row.tid, playerId), detail, ctx.nowIso, levelCheckTask(row.tid, playerId))
-    .run();
+    .bind(answerId, group.id, levelCheckTask(row.tid, playerId), detail, ctx.nowIso, levelCheckTask(row.tid, playerId));
+  // Zip 126: Save also writes the player's ONE Rec (players.rec_level), in the same batch and only when THIS tap wrote the answer (the row with
+  // this id exists), so a second tap or phone never overwrites a Rec. No changes Rec (the player keeps whatever Rec they have).
+  const res =
+    level === null
+      ? await write.run()
+      : (
+          await ctx.db.batch([
+            write,
+            ctx.db
+              .prepare('UPDATE players SET rec_level = ? WHERE id = ? AND group_id = ? AND EXISTS (SELECT 1 FROM task_log WHERE id = ?)')
+              .bind(level, playerId, group.id, answerId),
+          ])
+        )[0];
   if (!res.meta?.changes) throw new HttpError(409, 'level_check_answered', `${row.display_name} was already answered. Look again.`);
   await audit(ctx.db, group.id, null, 'tournament_level_check', { tournament: row.tname, player: row.display_name, playerId, ...(level === null ? {} : { level: levelLabel(level as number) }) }, ctx.nowIso);
   return { ok: true, changed: true };
+}
+
+/**
+ * Zip 126: POST /api/admin/rec { playerId, level }: the Skills table's Rec (one per player, any time). `level` one of the seven levels, or null
+ * to clear it. Organizer only (the read-only PIN gets the usual 403). One statement; nothing else changes (no level, no money, no sign-up).
+ */
+export async function saveRec(ctx: Ctx, body: Record<string, unknown>): Promise<RecSaved & { changed: boolean }> {
+  const group = await organizerOn(ctx);
+  const playerId = v.id(body.playerId, 'playerId');
+  if (!('level' in body)) throw new HttpError(400, 'invalid_level', 'Pick a level.');
+  const level = body.level === null ? null : body.level;
+  if (level !== null && !isLevel(level)) throw new HttpError(400, 'invalid_level', 'Pick a level.');
+  // The player (and their Rec now): a tap that changes nothing writes nothing and adds no Activity line.
+  const before = await ctx.db
+    .prepare('SELECT display_name, rec_level FROM players WHERE id = ? AND group_id = ?')
+    .bind(playerId, group.id)
+    .first<{ display_name: string; rec_level: number | null }>();
+  if (!before) throw new HttpError(404, 'player_not_found', 'This player is not in the group.');
+  if ((before.rec_level ?? null) === level) return { ok: true, playerId, rec: level as number | null, changed: false };
+  await ctx.db.prepare('UPDATE players SET rec_level = ? WHERE id = ? AND group_id = ?').bind(level, playerId, group.id).run();
+  await audit(ctx.db, group.id, null, 'player_rec', { player: before.display_name, playerId, ...(level === null ? {} : { level: levelLabel(level as number) }) }, ctx.nowIso);
+  return { ok: true, playerId, rec: level as number | null, changed: true };
 }

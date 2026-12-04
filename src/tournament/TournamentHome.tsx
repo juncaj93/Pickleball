@@ -13,6 +13,7 @@ import type { FormatVote, PlayerTicketsView, PlayerTournamentView } from '../../
 import { DEFAULT_FORMAT_VOTE, dayShort, formatLine, formatName, monthsBetween, monthSpan, shortClock, startLabel, stubParts } from '../../shared/tournament';
 import { payByLabel, payCountdown, placeWord } from '../../shared/tournamentTickets';
 import { earlyCardOf } from '../../shared/earlyBird';
+import { recDiffers } from '../../shared/levelCheck';
 import { formatPrice, venmoPayUrl } from '../../shared/money';
 import { api, ApiError, useNow, VIEW_ONLY_MESSAGE } from '../lib';
 import { AlertCard } from '../AlertCard';
@@ -1251,9 +1252,10 @@ function SignUpSheet({
   const locked = t.lockedLevel ?? null;
   // Zip 79: a player who played before starts on the level agreed at their last tournament ("PREVIOUS RATING"). First-timers: as before.
   const previous = locked === null ? (t.previousLevel ?? null) : null;
-  // Zip 95 (pictures 3 and 4): the level the organizer recommended after that tournament: a green "RECOMMENDED" tag on its row. The previous
-  // level stays picked; the player chooses (picking it plays the level up like any higher level).
-  const recommended = previous !== null && t.recommendedLevel !== undefined && t.recommendedLevel > previous ? t.recommendedLevel : null;
+  // Zip 95 (pictures 3 and 4): the level the organizer recommended: a green "RECOMMENDED" tag on its row. The previous level stays picked;
+  // the player chooses (picking a higher one plays the level up like any higher level). Zip 126: the player's Rec, shown when it DIFFERS from
+  // the previous level (higher or lower; a lower Rec never lowers anything by itself).
+  const recommended = recDiffers(t.recommendedLevel, previous) ? t.recommendedLevel! : null;
   // Steps: 1 level, 2 partner (Pick your partner only), 3 dates. A level picked before skips step 1 (Alex: a level is picked once).
   const firstStep: 1 | 2 | 3 = locked === null ? 1 : partnerOn ? 2 : 3;
   const [step, setStep] = useState<1 | 2 | 3>(firstStep);

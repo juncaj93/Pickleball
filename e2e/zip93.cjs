@@ -361,7 +361,8 @@ const pixelDiff = (page, a, b) =>
         await page.locator('[data-history-skills]').click();
         await page.locator('[data-skills-levels]').waitFor({ timeout: 10000 });
         const heads = (await page.locator('.tm-sk-table thead .tm-sk-th-date').allInnerTexts()).map(flat);
-        assert(heads.length === 3 && heads.every((h) => /^[A-Z]{3}( \d{1,2})?$/.test(h)), `heads ${JSON.stringify(heads)}`);
+        // Zip 126: every tournament of the last 12 months is a column (5 in zip79_skills; Zip 93 had the last 3).
+        assert(heads.length === 5 && heads.every((h) => /^[A-Z]{3}( \d{1,2})?$/.test(h)), `heads ${JSON.stringify(heads)}`);
         const months = heads.map((h) => h.slice(0, 3));
         heads.forEach((h, i) => assert(/ \d/.test(h) === (months.filter((m) => m === months[i]).length > 1), `the day only when two share a month: ${JSON.stringify(heads)}`));
         await page.locator('[data-skills-top="Sage"]').click();

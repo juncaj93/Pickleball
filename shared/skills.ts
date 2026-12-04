@@ -4,6 +4,7 @@
 // each cell green when higher than that player's level before it, orange when lower, gray when the same; Current; Change over 12 months) and one
 // player's trend (the sheet). Levels are hundredths as stored (275 = 2.7); every change is worked out on the numbers players see (3.4 - 2.7 =
 // +0.7), so a 2.7 never makes a "+0.65". Pure functions, so the screen and the tests share them. Players never see any of it.
+import { recDiffers } from './levelCheck';
 import { LEVELS, levelShort } from './tournament';
 
 /** GET /api/admin/skills. */
@@ -12,8 +13,9 @@ export interface SkillsView {
   today: string;
   /** Every ended tournament (not hidden), oldest first. */
   tournaments: { id: string; name: string; date: string }[];
-  /** Every active player with at least one finalized level, each level oldest first. */
-  players: { id: string; name: string; levels: { tournamentId: string; date: string; level: number }[] }[];
+  /** Every active player with at least one finalized level, each level oldest first. Zip 126: `rec`, their one recommended level (null: none;
+   *  missing from a server before Zip 126). */
+  players: { id: string; name: string; rec?: number | null; levels: { tournamentId: string; date: string; level: number }[] }[];
 }
 
 export type SkillsSort = 'level' | 'improved' | 'name';
@@ -90,29 +92,47 @@ export interface LevelCell {
   /** Null: did not play that one (a dash). */
   level: number | null;
   tone: Tone;
+  /** Zip 126: this is the player's LATEST level (black text; every earlier cell is gray). */
+  latest: boolean;
 }
+/** Zip 126: the Rec cell. 'none': a dash. 'same': the latest level again (plain). 'differs': higher or lower than the latest level (blue). */
+export type RecTone = 'none' | 'same' | 'differs';
 export interface LevelRow {
   id: string;
   name: string;
   cells: LevelCell[];
+  /** Their latest level (the Current column until Zip 126; still the Level sort). */
   current: number;
   change: number;
+  /** Zip 126: their one recommended level (null: none). */
+  rec: number | null;
+  recTone: RecTone;
 }
 
-/** The Levels table: the last 3 tournaments (oldest first) and one row per player who played in the last 12 months, sorted. */
+/** Zip 126: the Rec cell's look (shared/levelCheck.ts recDiffers is the same rule the player's RECOMMENDED tag uses). */
+export const recToneOf = (rec: number | null | undefined, latest: number): RecTone => (typeof rec !== 'number' ? 'none' : recDiffers(rec, latest) ? 'differs' : 'same');
+
+/**
+ * The Levels table, oldest column first, and one row per player who played in the last 12 months, sorted. Zip 126 (Alex): every tournament of
+ * the last 12 months is a column (until Zip 126, the last 3, plus Current; Current is gone: the newest column is the latest level). The table
+ * slides sideways with the Player column pinned and opens scrolled to its right edge (the newest columns and Rec first).
+ */
 export function levelsTable(v: SkillsView, sort: SkillsSort): { columns: { id: string; date: string }[]; rows: LevelRow[] } {
-  const columns = v.tournaments.slice(-3).map((t) => ({ id: t.id, date: t.date }));
+  const from = yearBefore(v.today);
+  const columns = v.tournaments.filter((t) => t.date >= from && t.date <= v.today).map((t) => ({ id: t.id, date: t.date }));
   const rows = v.players
     .filter((p) => recent(p, v.today).length > 0)
     .map((p): LevelRow => {
       const cells = columns.map((c): LevelCell => {
         const i = p.levels.findIndex((l) => l.tournamentId === c.id);
-        if (i < 0) return { level: null, tone: 'same' };
+        if (i < 0) return { level: null, tone: 'same', latest: false };
         const level = p.levels[i].level;
         const before = i > 0 ? p.levels[i - 1].level : null;
-        return { level, tone: before === null ? 'same' : toneOf(tenths(levelNum(level) - levelNum(before))) };
+        return { level, tone: before === null ? 'same' : toneOf(tenths(levelNum(level) - levelNum(before))), latest: i === p.levels.length - 1 };
       });
-      return { id: p.id, name: p.name, cells, current: p.levels[p.levels.length - 1].level, change: change12(p, v.today) };
+      const current = p.levels[p.levels.length - 1].level;
+      const rec = typeof p.rec === 'number' ? p.rec : null;
+      return { id: p.id, name: p.name, cells, current, change: change12(p, v.today), rec, recTone: recToneOf(rec, current) };
     });
   const byName = (a: LevelRow, b: LevelRow) => a.name.localeCompare(b.name);
   rows.sort(
