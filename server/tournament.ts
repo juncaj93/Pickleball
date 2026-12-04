@@ -69,7 +69,7 @@ import {
   type Visibility,
   type OwedTicketView,
 } from '../shared/tournament';
-import { LEVEL_CHECK_TASK, savedLevel } from '../shared/levelCheck';
+import { recDiffers, recOf } from '../shared/levelCheck';
 import { DOWNGRADE_TASK, downgradeNotice, readDowngradeMark } from '../shared/tournamentDowngrade';
 import { EXPECT_MAX, EXPECT_MIN, expectedPlayers, planMoney, savedExpect, timeMoveWords } from '../shared/tournamentMoney';
 import { columnsOf, prizesOfRow, readPrizes, withPrizes } from '../shared/tournamentPrizes';
@@ -404,13 +404,14 @@ const resultsSqlFor = (idSql: string) =>
 
 /**
  * Zip 79: a player's (?1) finalized level at their last ended tournament in the group (?2): the organizer's level if he changed it, else their pick.
- * Zip 95: in the same row, the level the organizer saved on that tournament's Level check card (`recommended`, task_log detail; 'no' or none:
- * nothing), and whether the player is LOCKED IN for a later tournament that is not canceled (`since`: then the recommendation is used up). Alex:
- * a canceled sign-up never uses it up, and a back out before being locked in brings it back next time. Locked in is lockedInSql's rule: a spot,
- * or a whole-ticket I paid still waiting, on a sign-up still 'in'.
+ * Zip 95: in the same row, whether the player is LOCKED IN for a later tournament that is not canceled (`since`: then the recommendation is used
+ * up). Alex: a canceled sign-up never uses it up, and a back out before being locked in brings it back next time. Locked in is lockedInSql's
+ * rule: a spot, or a whole-ticket I paid still waiting, on a sign-up still 'in'.
+ * Zip 126: the recommendation is the player's ONE Rec (players.rec_level, migration 0032; a primary key lookup in this same row), no longer the
+ * Level check answer of that tournament (that per-tournament read is gone).
  */
 const PREVIOUS_LEVEL_SQL = `SELECT COALESCE(r.approved_level, r.picked_level) AS level,
-         (SELECT h.detail FROM task_log h WHERE h.session_id IS NULL AND h.task = '${LEVEL_CHECK_TASK}' || t.id || ':' || r.player_id AND h.kind IN ('mark', 'sent') AND h.kind = 'mark' LIMIT 1) AS recommended,
+         (SELECT p.rec_level FROM players p WHERE p.id = r.player_id) AS rec,
          (SELECT 1 FROM tournament_tickets k JOIN tournaments t2 ON t2.id = k.tournament_id
             JOIN tournament_signups s2 ON s2.tournament_id = k.tournament_id AND s2.player_id = k.player_id AND s2.status = 'in'
             WHERE k.player_id = r.player_id AND t2.group_id = t.group_id AND t2.id <> t.id AND t2.status <> 'canceled'
@@ -1135,17 +1136,20 @@ export async function playerTournamentFor(
   return { ...base, tickets: await playerTicketsView(ctx, t, tickets, playerId, group, orgOf, readTickets ? pre?.freed : undefined), ...(dayView ? { day: dayView } : {}) };
 }
 
-type PreviousRow = { level?: number | null; recommended?: string | null; since?: number | null };
-/** Zip 95: the previous level and, still unused and above it, the organizer's recommended one (PREVIOUS_LEVEL_SQL's row). */
-function previousFrom(row: PreviousRow | undefined): { previousLevel: number | null; recommendedLevel: number | null } {
+type PreviousRow = { level?: number | null; rec?: number | null; since?: number | null };
+/**
+ * Zip 95: the previous level and, still unused, the organizer's recommended one (PREVIOUS_LEVEL_SQL's row). Zip 126: the recommended one is the
+ * player's Rec, shown when it DIFFERS from the previous level (higher or lower; shared/levelCheck.ts recDiffers), never when it is the same.
+ */
+export function previousFrom(row: PreviousRow | undefined): { previousLevel: number | null; recommendedLevel: number | null } {
   const previous = typeof row?.level === 'number' && row.level > 0 ? row.level : null;
-  const saved = savedLevel(row?.recommended);
-  return { previousLevel: previous, recommendedLevel: previous !== null && saved !== null && saved > previous && !row?.since ? saved : null };
+  const rec = recOf(row?.rec);
+  return { previousLevel: previous, recommendedLevel: recDiffers(rec, previous) && !row?.since ? rec : null };
 }
 
 /**
  * Zip 79: `previousLevel` for the view (from the screen's batch when it read it; else one read), left out for a first-timer. Zip 95: and
- * `recommendedLevel` (the Level check card's Save), only when it is above the previous level and the player is not locked in for a later one.
+ * `recommendedLevel`, only when the player is not locked in for a later one. Zip 126: the player's Rec, only when it differs from the previous level.
  */
 async function previousLevelOf(ctx: Ctx, group: GroupRow, playerId: string, pre?: TourPre<ActiveRow>): Promise<{ previousLevel?: number; recommendedLevel?: number }> {
   const got =

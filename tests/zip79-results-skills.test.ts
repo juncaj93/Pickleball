@@ -232,13 +232,23 @@ describe('zip 79 part 2: History > Skills', () => {
       ['Wren', '+0.2'],
     ]);
     const t = levelsTable(v, 'level');
-    expect(t.columns).toHaveLength(3);
+    // Zip 126: every tournament of the last 12 months is a column (Zip 79 showed the last 3 and Current); the newest 3 are checked as before.
+    expect(t.columns).toHaveLength(5);
     const row = (n: string) => t.rows.find((x) => x.name === n)!;
-    expect(row('Christopher Vanderberg').cells[0].level).toBeNull();
-    expect(row('Zoe').cells[0]).toEqual({ level: 275, tone: 'down' });
+    const last3 = (n: string) => row(n).cells.slice(-3);
+    expect(last3('Christopher Vanderberg')[0].level).toBeNull();
+    expect(last3('Zoe')[0]).toMatchObject({ level: 275, tone: 'down' });
     expect(changeText(row('Zoe').change)).toBe('−0.3');
     expect(changeText(row('Parker').change)).toBe('same');
-    expect(row('Sage').cells.map((x) => x.tone)).toEqual(['same', 'up', 'up']);
+    expect(last3('Sage').map((x) => x.tone)).toEqual(['same', 'up', 'up']);
+    // Zip 126: one black (latest) cell per row, holding the latest level; every other cell is gray.
+    for (const x of t.rows) {
+      const latest = x.cells.filter((c) => c.latest);
+      expect(latest, x.name).toHaveLength(1);
+      expect(latest[0].level, x.name).toBe(x.current);
+      expect(x.rec, x.name).toBeNull();
+      expect(x.recTone, x.name).toBe('none');
+    }
     // Vic: the organizer's 3.0 (his own 3.2 pick does not count).
     expect(row('Vic').current).toBe(300);
     expect(levelsTable(v, 'name').rows.map((x) => x.name)).toEqual([...t.rows.map((x) => x.name)].sort((a, b) => a.localeCompare(b)));

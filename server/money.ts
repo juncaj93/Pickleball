@@ -8,6 +8,8 @@
 // who played). Credit owed is money that was never collected, so it is
 // shown but not taken off Left.
 
+import { onlyOrganizerIn } from '../shared/autoIn';
+import { courtReserveOn } from './courtReserve';
 import type { MonthlyMoney, MonthTournament } from '../shared/api';
 import { formatPrice } from '../shared/money';
 import { localParts, zonedTimeToUtc } from '../shared/time';
@@ -157,6 +159,8 @@ export async function monthMoneyOf(ctx: Ctx, group: GroupRow, year: number, mont
   const results = allResults;
   // The organizer pays the venue themselves: their own row is never money from players.
   const organizerId = await organizerIdOf(ctx.db, group);
+  // Zip 121b only-me rule (shared/autoIn.ts): while auto-in is on, a game with only the organizer's seat in is a game with nobody in.
+  const soloId = (await courtReserveOn(ctx, group.id)) ? organizerId : null;
   // Credit that came back from games, split by the month of the game it came from (the oldest credit is spent
   // first). The cash pairs (reason 'cash') net to nothing in the pot and are left out.
   const ledger = (await loadLedger(ctx.db, group.id)).filter((e) => e.playerId !== organizerId);
@@ -200,8 +204,8 @@ export async function monthMoneyOf(ctx: Ctx, group: GroupRow, year: number, mont
   for (const s of results) {
     const roster = await loadRoster(ctx.db, s.id);
     // A game hidden from the lists is out of Totals too, but only if it has no money in it (money is never hidden).
-    if (rework && listHidden.has(s.id) && !sessionHasMoney(s, roster, creditSessionIds, charges)) continue;
-    const confirmed = roster.filter((r) => r.status === 'confirmed').length;
+    if (rework && listHidden.has(s.id) && !sessionHasMoney(s, roster, creditSessionIds, charges, soloId)) continue;
+    const confirmed = onlyOrganizerIn(roster, soloId) ? 0 : roster.filter((r) => r.status === 'confirmed').length;
     const over = ctx.nowMs >= Date.parse(s.ends_at);
     const state: MonthlyMoney['sessions'][number]['state'] =
       s.status === 'canceled' ? 'canceled' : !over ? 'upcoming' : s.finalized_at ? 'played' : s.booking_status === 'booked' || confirmed > 0 ? 'not_finalized' : 'not_played';

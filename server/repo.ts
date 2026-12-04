@@ -1,3 +1,4 @@
+import { realHeads } from '../shared/autoIn';
 import { type SeatPrice, seatPrices } from '../shared/pricing';
 import { type GamePrice, gameMinutes, gamePrice, lengthRow } from '../shared/gameLength';
 import { planSessions } from '../shared/schedule';
@@ -10,7 +11,7 @@ import { zip9Allowed } from '../shared/zip9';
 import { bookingHoursAllowed } from '../shared/bookingHours';
 import { lateFeeKind, lateFeePriceCents } from '../shared/lateFees';
 import { OPEN_FEE } from './lateFees';
-import { headCount, seatUnits } from '../shared/guestSpot';
+import { seatUnits } from '../shared/guestSpot';
 import type { D1Database, D1PreparedStatement } from './db';
 
 export interface GroupRow {
@@ -373,7 +374,13 @@ export function plannedStartsRead(group: GroupRow, nowMs: number): ReadSpec | nu
   return { sql: 'SELECT planned_starts_at FROM sessions WHERE group_id = ? AND planned_starts_at >= ?', values: [group.id, new Date(Date.parse(planned[0].startsAt) - 86_400_000).toISOString()] };
 }
 
-export async function ensureSessions(db: D1Database, group: GroupRow, nowMs: number): Promise<number> {
+export async function ensureSessions(
+  db: D1Database,
+  group: GroupRow,
+  nowMs: number,
+  /** Zip 121 auto-in (server/autoIn.ts): told the ids of the games just made, after they are saved. Only runs when a game was made. */
+  onCreated?: (ids: string[]) => Promise<void>,
+): Promise<number> {
   const settings = settingsOf(group);
   const planned = plannedSlots(group, nowMs);
   if (planned.length === 0) return 0;
@@ -392,16 +399,18 @@ export async function ensureSessions(db: D1Database, group: GroupRow, nowMs: num
   const missing = planned.filter((p) => !existing.has(dayOf(p.startsAt)));
   if (missing.length === 0) return 0;
   const now = new Date(nowMs).toISOString();
+  const ids = missing.map(() => newId());
   await db.batch(
-    missing.map((p) =>
+    missing.map((p, i) =>
       db
         .prepare(
           `INSERT OR IGNORE INTO sessions (id, group_id, starts_at, ends_at, planned_starts_at, cancellation_deadline_at, created_at, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .bind(newId(), group.id, p.startsAt, p.endsAt, p.startsAt, defaultDeadline(p.startsAt, settings), now, now),
+        .bind(ids[i], group.id, p.startsAt, p.endsAt, p.startsAt, defaultDeadline(p.startsAt, settings), now, now),
     ),
   );
+  if (onCreated) await onCreated(ids);
   return missing.length;
 }
 
@@ -532,7 +541,7 @@ export function sharesFor(session: SessionRow, roster: RosterRow[], settings: Gr
   return new Map([...pricesFor(session, roster, settings)].map(([id, p]) => [id, p.cents]));
 }
 
-export function statusInput(session: SessionRow, roster: RosterRow[]): StatusInput {
+export function statusInput(session: SessionRow, roster: RosterRow[], soloId: string | null = null): StatusInput {
   const confirmed = confirmedOf(roster);
   return {
     startsAt: session.starts_at,
@@ -543,8 +552,8 @@ export function statusInput(session: SessionRow, roster: RosterRow[]): StatusInp
     courtState: session.court_state === 'waitlist' ? null : session.court_state,
     cancellationDeadlineAt: session.cancellation_deadline_at,
     adminDecision: session.admin_decision,
-    // Zip 42: guests count like players (headCount is confirmed.length when no game has a guest).
-    confirmedCount: headCount(confirmed),
+    // Zip 42: guests count like players (headCount is confirmed.length when no game has a guest). Zip 121b: the organizer's seat alone is 0.
+    confirmedCount: realHeads(confirmed, soloId),
 
     unconfirmedAttendanceCount: confirmed.filter((r) => !r.attendance_confirmed_at).length,
   };

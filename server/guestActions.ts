@@ -8,6 +8,8 @@
 // that opened goes to the first person waiting.
 // Refused while the host has an "I paid" the organizer has not confirmed: confirming it afterwards would record the wrong amount.
 
+import { soloIdFor } from './autoIn';
+import { realHeads } from '../shared/autoIn';
 import type { Ctx } from './context';
 import { requireAdmin } from './auth';
 import { HttpError } from './http';
@@ -224,7 +226,7 @@ async function notifyGuestRemoved(ctx: Ctx, group: GroupRow, session: SessionRow
     if (ctx.env.SANDBOX || isPretend(ctx.db) || !connected(ctx.env)) return;
     const prefs = await prefsOfGroup(ctx.db, group.id);
     if (!prefs.enabled) return;
-    const n = headCount(confirmedOf(await loadRoster(ctx.db, session.id)));
+    const n = realHeads(confirmedOf(await loadRoster(ctx.db, session.id)), await soloIdFor(ctx, group));
     ctx.waitUntil(deliver(ctx, group.id, guestRemovedMessage(host, guest, alertWhen(session.starts_at, group.timezone), n), true));
   } catch {
     // An alert is never worth failing a tap over.

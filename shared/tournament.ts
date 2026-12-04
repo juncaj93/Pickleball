@@ -696,10 +696,10 @@ export interface PlayerTournamentView {
    */
   previousLevel?: number;
   /**
-   * Zip 95 (pictures 3 and 4): the level the organizer saved for this player on the Level check card after their last tournament, above
-   * `previousLevel`. Its row shows a small green "RECOMMENDED" tag with "Based on recent performance"; `previousLevel` stays picked. Only for
-   * the NEXT tournament they play: gone once they are locked in for a later tournament that is not canceled (a canceled one, or a back out
-   * before locking in, brings it back).
+   * Zip 95 (pictures 3 and 4): the level the organizer recommended for this player. Its row shows a small green "RECOMMENDED" tag with
+   * "Based on recent performance"; `previousLevel` stays picked. Not while they are locked in for a later tournament that is not canceled (a
+   * canceled one, or a back out before locking in, brings it back). Zip 126: the player's one Rec (Admin > History > Skills, or the Level
+   * check card's Save), sent only when it DIFFERS from `previousLevel` (higher or lower).
    */
   recommendedLevel?: number;
   /** Zip 115: Pick your partner (the night is Locked doubles; `format` is 'doubles'). The pairs as players see them: names only, never a level. */
@@ -1068,6 +1068,8 @@ export interface AdminDayView {
   paused: boolean;
   /** Time check: the words and what Apply does. */
   timeCheck?: { text: string; fromRound: number; to: number; key: string } | null;
+  /** Zip 121: when the night ends as it is going now (minutes after midnight), once it is known (the CourtReserve "may run long" card). */
+  finishMin?: number;
   /** Shorter games already in force (the players' banner). */
   timeNote?: string;
   /** After publishing: the teams no longer match the players locked in (a back out, a late join). */
@@ -1210,6 +1212,8 @@ export interface AdminRoundsView {
   paused: boolean;
   anyResult: boolean;
   timeCheck?: { text: string; fromRound: number; to: number; key: string } | null;
+  /** Zip 121: when the night ends as it is going now (minutes after midnight), once it is known (the CourtReserve "may run long" card). */
+  finishMin?: number;
   timeNote?: string;
   /** Every game is in and players are still level on every rule: "Tied" (the names). */
   tied?: string[];

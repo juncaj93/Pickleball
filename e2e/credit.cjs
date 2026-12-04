@@ -123,7 +123,28 @@ async function main() {
     } catch {}
     await new Promise((r) => setTimeout(r, 500));
   }
-  const clock = (iso) => fetch(`${BASE}/__dev/clock`, { method: 'POST', body: JSON.stringify({ atMs: Date.parse(iso) }) });
+  let devNow = Date.now();
+  const clock = (iso) => {
+    devNow = Date.parse(iso);
+    return fetch(`${BASE}/__dev/clock`, { method: 'POST', body: JSON.stringify({ atMs: Date.parse(iso) }) });
+  };
+
+  // Dec 4 fix: the browser's own clock follows the test's clock (the games are in October and November 2026; once those dates passed in real
+  // life, the organizer's list, which reads the phone's clock, showed no games). The same shift as e2e/zip74-boot.cjs.
+  const pretend = (ctx) =>
+    ctx.addInitScript((delta) => {
+      const Real = Date;
+      class Shifted extends Real {
+        constructor(...x) {
+          if (x.length === 0) super(Real.now() + delta);
+          else super(...x);
+        }
+        static now() {
+          return Real.now() + delta;
+        }
+      }
+      window.Date = Shifted;
+    }, devNow - Date.now());
   // Mon Oct 26, 2026, 12:00 PM Eastern.
   const MON = '2026-10-26T12:00:00-04:00';
   await clock(MON);
@@ -172,6 +193,8 @@ async function main() {
   // Date is shifted to that moment, the same way the other scripts do it (e2e/zip30.cjs shift()).
   const open = async (scheme, width, at = null) => {
     const ctx = await browser.newContext({ viewport: { width, height: 860 }, isMobile: true, hasTouch: true, colorScheme: scheme });
+    // Its own clock when `at` is given (one shift only), else the test's clock.
+    if (!at) await pretend(ctx);
     if (at) {
       await ctx.addInitScript((delta) => {
         const Real = Date;
@@ -197,6 +220,7 @@ async function main() {
   };
   const player = async (name, scheme, width) => {
     const ctx = await browser.newContext({ viewport: { width, height: 860 }, isMobile: true, hasTouch: true, colorScheme: scheme });
+    await pretend(ctx);
     await ctx.route(/venmo\.com/, (r) => r.abort());
     await call(ctx.request, 'POST', '/api/me', { playerId: id[name] });
     const page = await ctx.newPage();
