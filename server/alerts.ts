@@ -18,7 +18,7 @@ import { COURTRESERVE_BOOKING_URL, COURTRESERVE_CANCEL_URL } from '../shared/set
 import { confirmedOf, type GroupRow, loadRoster, type SessionRow, settingsOf, visibleFrom } from './repo';
 import * as v from './validate';
 import { setSmartAlerts, smartAlertsOn } from './tasks';
-import { isAdminPage, linkText, ourAddress, type TextLink } from './telegram-links';
+import { isAdminPage, linkText, ourAddress } from './telegram-links';
 import { textsR2ForAlerts } from './textsR2';
 
 /** A bug can't send more than this many alerts in an hour (test alerts count too). */
@@ -155,14 +155,22 @@ function telegramProblem(status: number, description: string): string {
 
 /** Send one message to the organizer's chat, with an "Open site" button. */
 /** The message with each "words: address" shown as tappable words, and the /admin page (the Open site button) as plain words (see telegram-links.ts). */
-function telegramText(text: string, siteUrl: string, alsoLink?: string): { text: string; entities?: TextLink[] } {
+function telegramText(text: string, siteUrl: string, alsoLink?: string, urlEntities = false): { text: string; entities?: { type: string; offset: number; length: number; url?: string }[] } {
+  // Zip 122: Google's forwarding confirmation is sent as it came (no "words: address" linking), with every https address marked tappable.
+  if (urlEntities) {
+    const entities = [...text.matchAll(/https:\/\/[^\s<>"'\])]+/g)].map((m) => {
+      const url = m[0].replace(/[.,;:!?]+$/, '');
+      return { type: 'url', offset: m.index, length: url.length };
+    });
+    return entities.length ? { text, entities } : { text };
+  }
   const ours = ourAddress(siteUrl, [COURTRESERVE_BOOKING_URL, COURTRESERVE_CANCEL_URL]);
   // Zip 122: one more exact address a message may link (the waitlist email's Book now link), never a pattern.
   const linked = linkText(text, isAdminPage, alsoLink ? (url) => url === alsoLink || ours(url) : ours);
   return linked.entities.length ? linked : { text: linked.text };
 }
 
-async function sendTelegram(env: Env, siteUrl: string, text: string, links: boolean, alsoLink?: string): Promise<{ ok: true } | { ok: false; error: string }> {
+async function sendTelegram(env: Env, siteUrl: string, text: string, links: boolean, alsoLink?: string, urlEntities = false): Promise<{ ok: true } | { ok: false; error: string }> {
   const doFetch = env.TELEGRAM_FETCH ?? fetch;
   let res: Response;
   try {
@@ -171,7 +179,7 @@ async function sendTelegram(env: Env, siteUrl: string, text: string, links: bool
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         chat_id: env.TELEGRAM_CHAT_ID,
-        ...(links ? telegramText(text, siteUrl, alsoLink) : { text }),
+        ...(links ? telegramText(text, siteUrl, alsoLink, urlEntities) : { text }),
         link_preview_options: { is_disabled: true },
         reply_markup: { inline_keyboard: [[{ text: 'Open site', url: `${siteUrl}/admin` }]] },
       }),
@@ -196,7 +204,7 @@ function siteUrl(ctx: Ctx): string {
  * sent with no links at all (nothing in a name can turn into one), and it stops at
  * MAX_PLAYER_ALERTS_PER_HOUR so one player can't use up the hour and silence the clock's alerts.
  */
-export async function deliver(ctx: Ctx, groupId: string, text: string, fromPlayer = false, alsoLink?: string): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function deliver(ctx: Ctx, groupId: string, text: string, fromPlayer = false, alsoLink?: string, urlEntities = false): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
     const max = fromPlayer ? MAX_PLAYER_ALERTS_PER_HOUR : MAX_ALERTS_PER_HOUR;
     if (!(await takeSlot(ctx, max, fromPlayer))) {
@@ -204,7 +212,7 @@ export async function deliver(ctx: Ctx, groupId: string, text: string, fromPlaye
       await recordResult(ctx, groupId, false, error);
       return { ok: false, error };
     }
-    const sent = await sendTelegram(ctx.env, siteUrl(ctx), text, !fromPlayer, alsoLink);
+    const sent = await sendTelegram(ctx.env, siteUrl(ctx), text, !fromPlayer, alsoLink, urlEntities);
     // Once Telegram took it, it counts as sent even if writing down the result fails (so it is never sent twice).
     await recordResult(ctx, groupId, sent.ok, sent.ok ? null : sent.error).catch(() => {});
     return sent;
