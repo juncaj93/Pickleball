@@ -737,7 +737,7 @@ export interface PlayerTournamentView {
   previousLevel?: number;
   /**
    * Zip 95 (pictures 3 and 4): the level the organizer recommended for this player. Its row shows a small green "RECOMMENDED" tag with
-   * "Based on recent performance"; `previousLevel` stays picked. Not while they are locked in for a later tournament that is not canceled (a
+   * "Based on recent performance". Zip 127: the Sign up sheet opens with it SELECTED (`previousLevel` keeps the PREVIOUS pill). Not while they are locked in for a later tournament that is not canceled (a
    * canceled one, or a back out before locking in, brings it back). Zip 126: the player's one Rec (Admin > History > Skills, or the Level
    * check card's Save), sent only when it DIFFERS from `previousLevel` (higher or lower).
    */

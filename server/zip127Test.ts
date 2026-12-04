@@ -4,10 +4,13 @@
 // Latest levels: 3.5 Parker, Rowan, Sage, Alex, Christopher Vanderberg, Wren (6); 3.0 Vic, Quinn, Reese (3); 2.5 Zoe (1); nobody on 2.0 or 4.0.
 //   zip127_two     2 tournaments. Admin > History > Skills: the newest column on the five levels, the older one as recorded (3.2, 2.7, 3.6).
 //   zip127_five    the same, 5 tournaments. Tap a name: the chart's five levels (2.0 to 4.0).
-//   zip127_signup  5 tournaments, then Winter Classic with sign-up open (Vic, Parker and Rowan not on its list; its list on the five levels).
-//                  Vic's Rec is 3.5. View as Vic, Sign up: 3.0 picked with the gray PREVIOUS pill, RECOMMENDED on 3.5, six balls on 3.5, three
-//                  on 3.0, one on 2.5, a dashed circle on 2.0 and 4.0, the key under the list. Pick 3.5, Next: the level up from 3.0 to 3.5.
-//                  View as Parker: 3.5 picked (PREVIOUS), pick 4.0 for the level up to the top.
+//   zip127_signup  5 tournaments, then Winter Classic with sign-up open (Vic, Parker, Rowan and Sage not on its list; its list on the five
+//                  levels). The four Rec cases (Alex, Dec 4: a Rec that differs opens SELECTED):
+//                    Vic    latest 3.0, Rec 3.5 (higher): 3.5 picked with RECOMMENDED, 3.0 keeps the gray PREVIOUS pill; Next: the level up 3.0 to 3.5.
+//                    Rowan  latest 3.5, Rec 3.0 (lower): 3.0 picked with RECOMMENDED; Next goes straight to the dates (no level up).
+//                    Sage   latest 3.5, Rec 3.5 (equal): as before, 3.5 picked (PREVIOUS), no RECOMMENDED.
+//                    Parker latest 3.5, no Rec: as before; pick 4.0 for the level up to the top.
+//                  Six balls on 3.5, three on 3.0, one on 2.5, a dashed circle on 2.0 and 4.0, the key under the list.
 import type { Ctx } from './context';
 import type { GroupRow } from './repo';
 import { lastOf } from './zip126Test';
@@ -30,8 +33,8 @@ export const ZIP127_LATEST: Readonly<Record<string, number>> = {
   Reese: 300,
   Zoe: 250,
 };
-/** The sign-up stage's Rec: Vic 3.5 (his latest is 3.0: RECOMMENDED on 3.5). */
-const SIGNUP_RECS: Record<string, number> = { Vic: 350 };
+/** The sign-up stage's Recs: Vic higher (3.0 to 3.5), Rowan lower (3.5 to 3.0), Sage equal (3.5); Parker none. */
+export const ZIP127_SIGNUP_RECS: Readonly<Record<string, number>> = { Vic: 350, Rowan: 300, Sage: 350 };
 
 export interface Zip127Helpers {
   past: (list: readonly { name: string; days: number }[], levels: Record<string, (number | null)[]>) => Promise<void>;
@@ -59,18 +62,18 @@ export async function zip127Stage(ctx: Ctx, group: GroupRow, stage: Zip127Stage,
       )
       .bind(group.id),
     ...(stage === 'zip127_signup'
-      ? Object.entries(SIGNUP_RECS).map(([name, level]) =>
+      ? Object.entries(ZIP127_SIGNUP_RECS).map(([name, level]) =>
           ctx.db.prepare('UPDATE players SET rec_level = ? WHERE group_id = ? AND display_name = ?').bind(level, group.id, name),
         )
       : []),
     ...(made.id
       ? [
-          // Winter Classic's list on the five levels (the rewrite's open sign-ups: the nearest of the five), and Parker and Rowan off it.
+          // Winter Classic's list on the five levels (the rewrite's open sign-ups: the nearest of the five), and Parker, Rowan and Sage off it.
           ctx.db
             .prepare(`UPDATE tournament_signups SET picked_level = ${SNAP_LEVEL_SQL('picked_level')}, approved_level = ${SNAP_LEVEL_SQL('approved_level')} WHERE tournament_id = ?`)
             .bind(made.id),
           ctx.db
-            .prepare(`DELETE FROM tournament_signups WHERE tournament_id = ? AND player_id IN (SELECT id FROM players WHERE group_id = ? AND display_name IN ('Parker', 'Rowan'))`)
+            .prepare(`DELETE FROM tournament_signups WHERE tournament_id = ? AND player_id IN (SELECT id FROM players WHERE group_id = ? AND display_name IN ('Parker', 'Rowan', 'Sage'))`)
             .bind(made.id, group.id),
         ]
       : []),

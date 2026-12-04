@@ -46,7 +46,7 @@ const STAGES = [
   {
     stage: 'zip127_signup',
     label: '127: five levels, the sign-up (start here)',
-    line: 'Winter Classic sign-up is open. View as Vic: 3.0 picked with the gray PREVIOUS pill, RECOMMENDED on 3.5, six balls on 3.5, a dashed circle on 2.0 and 4.0, the key under the list. Pick 3.5 and Next: the level up. View as Parker: pick 4.0.',
+    line: 'Winter Classic sign-up is open. View as Vic (Rec higher): 3.5 already picked with RECOMMENDED, 3.0 keeps the gray PREVIOUS pill; six balls on 3.5, a dashed circle on 2.0 and 4.0, the key under the list; Next plays the level up (tap 3.0 first: none). Rowan (Rec lower): 3.0 picked, no level up. Sage (Rec equal) and Parker (no Rec): as before; Parker picks 4.0 for the level up.',
   },
   {
     stage: 'zip127_two',
@@ -389,7 +389,7 @@ const STAGES = [
   {
     stage: 'zip95_signup',
     label: '95: next sign-up with a recommendation',
-    line: 'You said Yes, 3.5 for Vic (and No for Wren) after The Cold Open; Winter Classic is open. View as Vic, Sign up: 3.0 stays picked (Previous), 3.5 says Recommended. Tap 3.5, then Next: the level up plays. View as Wren: no Recommended tag.',
+    line: 'You said Yes, 3.5 for Vic (and No for Wren) after The Cold Open; Winter Classic is open. View as Vic, Sign up: 3.5 says Recommended and is already picked (Zip 127), 3.0 keeps the Previous pill. Next: the level up plays. View as Wren: no Recommended tag.',
   },
   // Zip 94 (🎾94.early bird): The Cold Open as an early bird night: $20 ticket, $18 early price, Early bird pricing on. View as Vic for the card.
   {

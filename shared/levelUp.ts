@@ -38,3 +38,28 @@ export function tickTimes(n: number): number[] {
   return w.map((x) => (at += (COUNT_MS * x) / sum));
 }
 
+
+/**
+ * Zip 127 (Alex, Dec 4; replaces Zip 126's "the previous level stays picked"): the level the Sign up sheet opens on.
+ *   - Locked (a level picked once for this tournament): that level (the level step is skipped anyway).
+ *   - A Rec that DIFFERS from the previous level (higher or lower): the Rec is preselected. The previous level keeps its gray PREVIOUS pill and
+ *     one tap switches back.
+ *   - No Rec, a Rec equal to the previous level, or no previous level (a first-timer): the previous level, or nothing.
+ * `recommended` is the Rec the server sent (it only sends one that differs); the sheet checks it again.
+ */
+export function signupStartLevel(locked: number | null, previous: number | null, recommended: number | null): number | null {
+  if (locked !== null) return locked;
+  if (previous !== null && recommended !== null && recommended !== previous) return recommended;
+  return previous;
+}
+
+/**
+ * Zip 79 / Zip 127: Next on step 1 plays the level up when the level picked is HIGHER than the previous one, once per level reached in this
+ * sheet (Back and Next again on the same level does not play it again; a higher one still does). The same moment whether the player tapped
+ * the level or the sheet opened on it (a higher Rec). Tapping back to Previous, or a lower level: none.
+ */
+export function levelUpOnNext(previous: number | null, level: number | null, celebrated: number | null): { from: number; to: number } | null {
+  if (previous === null || level === null || level <= previous) return null;
+  if (celebrated !== null && level <= celebrated) return null;
+  return { from: previous, to: level };
+}

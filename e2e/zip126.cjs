@@ -7,10 +7,10 @@
  *       for the rest; the screen-reader words name Rec and the latest level.
  *   B   zip126_five and zip126_eight at 420 and 390, light and dark: the table opens at its right edge (the newest column and Rec in view), the
  *       Player column stays pinned when it slides back to the oldest.
- *   C   Edit: tap Zoe's dash: the level picker (her latest named), pick 3.0, Save: a calm toast, blue at once; reload: still 3.0. Tap it again:
+ *   C   Edit: tap Zoe's dash: the level picker (her latest named), pick 3.5, Save: a calm toast, blue at once; reload: still 3.5 (Zip 127: her 2.7 snaps to 3.0, so 3.0 would be the same as her level). Tap it again:
  *       Clear Rec: a dash again. The picker open is a picture. Every Rec is 44 px to tap.
  *   D   320 wide and 125/150% text at 390: nothing cut, nothing past its box, no word broken, the page never wider than the phone.
- *   E   zip126_signup: View as Vic: Sign up, 3.0 picked (PREVIOUS RATING), RECOMMENDED on 3.2. Rowan: 3.5 picked, RECOMMENDED on 3.4 (a lower
+ *   E   zip126_signup: View as Vic: Sign up, 3.0 PREVIOUS, RECOMMENDED on 3.5 (picked: Zip 127). Rowan: previous 3.5, RECOMMENDED and picked on 3.0 (a lower
  *       Rec). Parker (Rec is his level): no tag. 420 and 390, light and dark.
  * Screenshots: .data/zip126-shots (not in git); the pictures for Alex at 2x.
  */
@@ -119,8 +119,8 @@ const tokenColor = (page, prop, token) =>
           const extFg = await tokenColor(page, 'color', '--ext-fg');
           for (const [name, tone, text] of [
             ['Vic', 'same', '3.0'],
-            ['Sage', 'differs', '3.5'],
-            ['Rowan', 'differs', '3.4'],
+            ['Sage', 'differs', '4.0'],
+            ['Rowan', 'differs', '3.0'],
             ['Zoe', 'none', '–'],
             ['Parker', 'none', '–'],
           ]) {
@@ -189,13 +189,13 @@ const tokenColor = (page, prop, token) =>
         await sheet.waitFor({ timeout: 5000 });
         assert(/Latest level 2\.7/.test(flat(await sheet.locator('[data-skills-recnow]').innerText())), 'her latest named');
         assert((await sheet.locator('[data-skills-rec-clear]').count()) === 0, 'no Clear without a Rec');
-        await sheet.locator('[data-level="300"]').click();
+        await sheet.locator('[data-level="350"]').click();
         await page.waitForTimeout(250);
         await shot(page, `C-picker-420-${scheme}`);
-        assert(flat(await sheet.locator('[data-skills-rec-save]').innerText()) === 'Save 3.0', 'Save 3.0');
+        assert(flat(await sheet.locator('[data-skills-rec-save]').innerText()) === 'Save 3.5', 'Save 3.5');
         await sheet.locator('[data-skills-rec-save]').click();
         await page.locator('[data-skills-recsheet]').waitFor({ state: 'detached', timeout: 5000 });
-        await page.getByText('Zoe’s Rec is 3.0').first().waitFor({ timeout: 5000 });
+        await page.getByText('Zoe’s Rec is 3.5').first().waitFor({ timeout: 5000 });
         assert((await recOf(page, 'Zoe').getAttribute('data-skills-rec')) === 'differs', 'blue at once');
         await page.waitForTimeout(400);
         await toLevels(page);
@@ -204,7 +204,7 @@ const tokenColor = (page, prop, token) =>
         await page.getByRole('button', { name: 'History' }).first().click();
         await page.locator('[data-history-skills]').click();
         await page.locator('[data-skills-levels]').waitFor({ timeout: 10000 });
-        assert(flat(await recOf(page, 'Zoe').innerText()) === '3.0' && (await recOf(page, 'Zoe').getAttribute('data-skills-rec')) === 'differs', 'kept after a reload');
+        assert(flat(await recOf(page, 'Zoe').innerText()) === '3.5' && (await recOf(page, 'Zoe').getAttribute('data-skills-rec')) === 'differs', 'kept after a reload');
         await recOf(page, 'Zoe').click();
         await page.locator('[data-skills-rec-clear]').click();
         await page.locator('[data-skills-recsheet]').waitFor({ state: 'detached', timeout: 5000 });
@@ -256,23 +256,24 @@ const tokenColor = (page, prop, token) =>
       };
       for (const width of [420, 390]) {
         for (const scheme of ['light', 'dark']) {
-          for (const [who, picked, rec] of [
-            ['Vic', '300', '320'],
-            ['Rowan', '350', '340'],
-            ['Parker', '360', null],
+          for (const [who, previous, rec] of [
+            ['Vic', '300', '350'],
+            ['Rowan', '350', '300'],
+            ['Parker', '350', null],
           ]) {
             const { page, ctx, errors } = await b.playerPage(who, { width, scheme, dsf: 2, reducedMotion: 'no-preference' });
             await openSignup(page);
             const on = await page.locator('[data-tm-step="1"] [aria-checked="true"]').getAttribute('data-level');
-            assert(on === picked, `${who}: ${on} picked`);
-            assert((await page.locator('[data-tm-previous]').getAttribute('data-level')) === picked, `${who}: previous rating on ${picked}`);
+            // Zip 127 (Alex, Dec 4): a Rec that differs opens SELECTED; the previous level keeps its PREVIOUS pill.
+            assert(on === (rec ?? previous), `${who}: ${on} picked`);
+            assert((await page.locator('[data-tm-previous]').getAttribute('data-level')) === previous, `${who}: previous on ${previous}`);
             const tags = await page.locator('[data-tm-recommended]').evaluateAll((els) => els.map((e) => e.getAttribute('data-level')));
             assert(JSON.stringify(tags) === JSON.stringify(rec ? [rec] : []), `${who}: RECOMMENDED on ${tags}`);
             if (rec) assert(/Recommended/i.test(await page.locator('[data-tm-recommended] .tm-level-rectag').innerText()), 'the tag words');
             const bad = await scan(page, '[data-tm-step="1"] .tm-level-text, [data-tm-step="1"] .tm-level-num');
             assert(!bad.length, `${who} ${width}: ${bad.join(', ')}`);
             if (who !== 'Parker' || width === 390) {
-              const row = page.locator(`[data-tm-step="1"] [data-level="${rec ?? picked}"]`);
+              const row = page.locator(`[data-tm-step="1"] [data-level="${rec ?? previous}"]`);
               await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
               await page.waitForTimeout(200);
               await shot(page, `E-${who}-${width}-${scheme}`);

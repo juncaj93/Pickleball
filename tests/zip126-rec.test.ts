@@ -240,7 +240,7 @@ describe('zip 126: the player’s next sign-up', () => {
     // Same as the latest level: nothing.
     w.sql('UPDATE players SET rec_level = 300 WHERE id = ?', w.byName.Vic);
     expect((await w.tour('Vic')).recommendedLevel).toBeUndefined();
-    // Lower: the tag on the lower level; the previous level stays the one sent to pick.
+    // Lower: the tag on the lower level (Zip 127: the sheet opens on it); the previous level still sent for the PREVIOUS pill.
     w.sql('UPDATE players SET rec_level = 250 WHERE id = ?', w.byName.Vic);
     const lower = await w.tour('Vic');
     expect(lower.previousLevel).toBe(300);

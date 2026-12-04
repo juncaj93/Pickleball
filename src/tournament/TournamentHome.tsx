@@ -14,6 +14,7 @@ import { DEFAULT_FORMAT_VOTE, dayShort, formatLine, formatName, monthsBetween, m
 import { payByLabel, payCountdown, placeWord } from '../../shared/tournamentTickets';
 import { earlyCardOf } from '../../shared/earlyBird';
 import { recDiffers } from '../../shared/levelCheck';
+import { levelUpOnNext, signupStartLevel } from '../../shared/levelUp';
 import { formatPrice, venmoPayUrl } from '../../shared/money';
 import { api, ApiError, useNow, VIEW_ONLY_MESSAGE } from '../lib';
 import { AlertCard } from '../AlertCard';
@@ -1253,9 +1254,9 @@ function SignUpSheet({
   // Zip 79: a player who played before starts on the level agreed at their last tournament ("PREVIOUS RATING"). First-timers: as before.
   // Zip 127: an old level (3.2) starts on the nearest of the five (the server snaps it too).
   const previous = locked === null ? snapLevelOrNull(t.previousLevel) : null;
-  // Zip 95 (pictures 3 and 4): the level the organizer recommended: a green "RECOMMENDED" tag on its row. The previous level stays picked;
-  // the player chooses (picking a higher one plays the level up like any higher level). Zip 126: the player's Rec, shown when it DIFFERS from
-  // the previous level (higher or lower; a lower Rec never lowers anything by itself).
+  // Zip 95 (pictures 3 and 4): the level the organizer recommended: a green "RECOMMENDED" tag on its row. Zip 126: the player's Rec, shown
+  // when it DIFFERS from the previous level (higher or lower). Zip 127 (Alex, Dec 4; replaces "the previous level stays picked"): the sheet
+  // opens with that Rec SELECTED; the previous level keeps its gray PREVIOUS pill and one tap switches back.
   const recommended = recDiffers(t.recommendedLevel, previous) ? t.recommendedLevel! : null;
   // Steps: 1 level, 2 partner (Pick your partner only), 3 dates. A level picked before skips step 1 (Alex: a level is picked once).
   const firstStep: 1 | 2 | 3 = locked === null ? 1 : partnerOn ? 2 : 3;
@@ -1264,16 +1265,18 @@ function SignUpSheet({
   const stepNo = (n: number) => steps.indexOf(n as never) + 1;
   const stepWords = (n: number, words: string) => (steps.length > 1 ? `Step ${stepNo(n)} of ${steps.length} · ${words}` : words);
   const afterLevel = () => setStep(partnerOn ? 2 : 3);
-  const [level, setLevel] = useState<number | null>(locked ?? previous);
+  const [level, setLevel] = useState<number | null>(() => signupStartLevel(locked, previous, recommended));
   // Zip 79: Next on a level HIGHER than the previous one plays the level up first (once per level reached in this sheet: going Back and Next
-  // again on the same level does not play it again; picking higher still does).
+  // again on the same level does not play it again; picking higher still does). Zip 127: the same moment for a higher Rec the sheet opened on;
+  // back on Previous (or a lower level): none. shared/levelUp.ts levelUpOnNext.
   const [levelUp, setLevelUp] = useState<{ from: number; to: number } | null>(null);
   const celebrated = useRef<number | null>(null);
   function next() {
     if (level === null) return;
-    if (previous !== null && level > previous && (celebrated.current === null || level > celebrated.current)) {
-      celebrated.current = level;
-      setLevelUp({ from: previous, to: level });
+    const up = levelUpOnNext(previous, level, celebrated.current);
+    if (up) {
+      celebrated.current = up.to;
+      setLevelUp(up);
       return;
     }
     afterLevel();

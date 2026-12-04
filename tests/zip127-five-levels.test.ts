@@ -23,7 +23,7 @@ import {
   type PlayerTournamentView,
 } from '../shared/tournament';
 import { levelsAbove, qualifies, recDiffers, TOP_LEVEL } from '../shared/levelCheck';
-import { countSteps } from '../shared/levelUp';
+import { countSteps, levelUpOnNext, signupStartLevel } from '../shared/levelUp';
 import { CHART_LEVELS, levelStep, levelsTable, recToneOf, type SkillsView } from '../shared/skills';
 import { changeLine, missingNames, RECS_SQL, rewritePlan, SIGNUPS_SQL, SNAPSHOT_SQL, ZIP127_LIST } from '../shared/levelRewrite';
 import { americanoNight, endsOf, teamGaps } from '../shared/americanoSchedule';
@@ -183,6 +183,71 @@ describe('zip 127: migration 0033', () => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
+describe('zip 127: a Rec that differs opens SELECTED (Alex, Dec 4)', () => {
+  it('the level the sheet opens on: Rec higher, Rec lower, no Rec, Rec equal, locked, first-timer', () => {
+    expect(signupStartLevel(null, 300, 350)).toBe(350); // higher: the Rec
+    expect(signupStartLevel(null, 350, 300)).toBe(300); // lower: the Rec too
+    expect(signupStartLevel(null, 350, null)).toBe(350); // no Rec: the previous level, as before
+    expect(signupStartLevel(null, 350, 350)).toBe(350); // equal: as before
+    expect(signupStartLevel(400, null, null)).toBe(400); // a level picked once: that one
+    expect(signupStartLevel(null, null, null)).toBeNull(); // a first-timer picks
+    expect(signupStartLevel(null, null, 350)).toBeNull(); // no previous level: a Rec alone picks nothing
+    // Every pair of the five levels: a different Rec is picked, the same one changes nothing.
+    for (const p of LEVELS) for (const r of LEVELS) expect(signupStartLevel(null, p.value, r.value)).toBe(r.value);
+  });
+
+  it('the level up plays on Next only for a HIGHER selection, preselected or tapped; back on Previous or lower: none', () => {
+    expect(levelUpOnNext(300, 350, null)).toEqual({ from: 300, to: 350 }); // the higher Rec as it opened
+    expect(levelUpOnNext(350, 400, null)).toEqual({ from: 350, to: 400 }); // to the top
+    expect(levelUpOnNext(300, 300, null)).toBeNull(); // tapped back to Previous
+    expect(levelUpOnNext(350, 300, null)).toBeNull(); // a lower Rec
+    expect(levelUpOnNext(null, 350, null)).toBeNull(); // a first-timer
+    expect(levelUpOnNext(300, null, null)).toBeNull();
+    // Once per level reached in the sheet: Back and Next again on 3.5 does not replay it; going on to 4.0 does.
+    expect(levelUpOnNext(300, 350, 350)).toBeNull();
+    expect(levelUpOnNext(300, 400, 350)).toEqual({ from: 300, to: 400 });
+    // Opened on the higher Rec, tapped back to Previous, Next: none (it is only the level picked when Next is tapped that counts).
+    const opened = signupStartLevel(null, 300, 350);
+    expect(levelUpOnNext(300, opened, null)).not.toBeNull();
+    expect(levelUpOnNext(300, 300, null)).toBeNull();
+    // The count it plays reads on the five levels: 3.0 up to 3.5, landing on 3.5.
+    expect(countSteps(300, 350).at(-1)).toBe('3.5');
+    expect(countSteps(350, 400).at(-1)).toBe('4.0');
+  });
+
+  it('the preview stage: Vic higher, Rowan lower, Sage equal, Parker none; the sheet opens on 3.5, 3.0, 3.5, 3.5; no money or list change', async () => {
+    const w = await previewWorld();
+    const winter = await w.stage('zip127_signup');
+    const before = w.all('SELECT player_id, status, picked_level, approved_level FROM tournament_signups WHERE tournament_id = ? ORDER BY player_id', winter);
+    const want: [string, number, number | undefined, number, boolean][] = [
+      ['Vic', 300, 350, 350, true],
+      ['Rowan', 350, 300, 300, false],
+      ['Sage', 350, undefined, 350, false],
+      ['Parker', 350, undefined, 350, false],
+    ];
+    for (const [name, prev, rec, opens, up] of want) {
+      const t = await w.tour(name);
+      expect(t.me, name).toBeNull();
+      expect(t.lockedLevel, name).toBeUndefined();
+      expect(t.previousLevel, name).toBe(prev);
+      expect(t.recommendedLevel ?? undefined, name).toBe(rec);
+      expect(t.levelCounts, name).toEqual({ '250': 1, '300': 3, '350': 6 });
+      const start = signupStartLevel(null, t.previousLevel ?? null, t.recommendedLevel ?? null);
+      expect(start, name).toBe(opens);
+      expect(levelUpOnNext(t.previousLevel ?? null, start, null) !== null, name).toBe(up);
+    }
+    // Reading the sheet changes nothing: the same list, nobody signed up by it.
+    expect(w.all('SELECT player_id, status, picked_level, approved_level FROM tournament_signups WHERE tournament_id = ? ORDER BY player_id', winter)).toEqual(before);
+    // Vic signs up on the preselected 3.5: saved as his pick; his Rec stays.
+    const vic = await playerPhone(w.c, 'Vic');
+    const t = (await vic.call('GET', '/api/group')).data.tournament;
+    const r = await vic.call('POST', '/api/tournament/signup', { tournamentId: winter, level: 350, dates: [t.openDates[0]] });
+    expect(r.status, r.text).toBe(200);
+    expect(w.all('SELECT picked_level FROM tournament_signups WHERE tournament_id = ? AND player_id = ?', winter, w.byName.Vic)).toEqual([{ picked_level: 350 }]);
+    expect(w.all('SELECT rec_level FROM players WHERE id = ?', w.byName.Vic)).toEqual([{ rec_level: 350 }]);
+  });
+});
+
 describe('zip 127: the sign-up’s pickleballs', () => {
   it('players per level (their latest level), counts only; the mockup’s 0, 1, 3, 6, 0; PREVIOUS and RECOMMENDED as before', async () => {
     const w = await previewWorld();

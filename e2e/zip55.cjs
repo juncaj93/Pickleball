@@ -9,7 +9,7 @@
  *   B  The Tournament test page from organizer Home: Sign-up open.
  *   C  A player signs up (level, then dates): "You're on the list", See who's signed up (names only).
  *   D  Edit sign-up (level and dates); E  Back out (Are you sure: Stay, then Yes).
- *   F  The level list: Sage's pick, the organizer sets 3.4. G  Pick the date: tickets open at once (Alex, Zip 56).
+ *   F  The level list: Sage's pick, the organizer sets 3.5 (Zip 127: five levels). G  Pick the date: tickets open at once (Alex, Zip 56).
  *   H  Changes after the date is picked: a new sign-up (only that date), an edit, a back out.
  *   I  Create tournament (No tournament first): a 32-letter name, 10 players, $0 credit, Only me.
  *   J  Every screen at 390, 360 and 320 wide, light and dark: nothing wider than the screen, no clipped button, the level rows on one line.
@@ -262,8 +262,8 @@ async function main() {
         await v.page.locator('[data-tm-step="1"]').waitFor();
         assert(await v.page.locator('[data-tm-next]').isDisabled(), 'Next waits for a level');
         const labels = await v.page.locator('[data-tm-step="1"] .tm-level-num').allInnerTexts();
-        assert(labels.join(',') === '2.5,2.7,3.0,3.2,3.4,3.5,3.6+', labels.join(','));
-        await v.page.locator('[data-level="340"]').click();
+        assert(labels.join(',') === '2.0,2.5,3.0,3.5,4.0', labels.join(','));
+        await v.page.locator('[data-level="350"]').click();
         await fits(v.page, 'dialog[open]');
         await shot(v.page, `C2-step1-${width}-${scheme}`);
         await v.page.locator('[data-tm-next]').click();
@@ -273,10 +273,10 @@ async function main() {
         await shot(v.page, `C3-step2-${width}-${scheme}`);
         await v.ctx.close();
       });
-  await check('C Vic signs up: level 3.4, two dates; "You\'re on the list"; See who\'s signed up lists names only', async () => {
+  await check('C Vic signs up: level 3.5, two dates; "You\'re on the list"; See who\'s signed up lists names only', async () => {
     const v = await playerPage('Vic');
     await v.page.locator('[data-tc-signup]').click();
-    await v.page.locator('[data-level="340"]').click();
+    await v.page.locator('[data-level="350"]').click();
     await v.page.locator('[data-tm-next]').click();
     const open = await v.page.locator('dialog[open] button.tm-day.tm-open').evaluateAll((els) => els.map((e) => e.dataset.day));
     assert(open.length > 20, `open dates: ${open.length}`);
@@ -309,7 +309,7 @@ async function main() {
     await v.ctx.close();
     d = await dash();
     const me = d.tournament.signups.find((s) => s.name === 'Vic');
-    assert(me && me.pickedLevel === 340 && me.dates.join(',') === [open[2], open[5]].join(','), JSON.stringify(me));
+    assert(me && me.pickedLevel === 350 && me.dates.join(',') === [open[2], open[5]].join(','), JSON.stringify(me));
   });
 
   // ---------------------------------------------------------------- D  edit, E back out
@@ -343,7 +343,7 @@ async function main() {
     await v.ctx.close();
     d = await dash();
     const me = d.tournament.signups.find((s) => s.name === 'Vic');
-    assert(me.pickedLevel === 340 && me.dates.length === 3, JSON.stringify(me));
+    assert(me.pickedLevel === 350 && me.dates.length === 3, JSON.stringify(me));
   });
   await check('E Back out: Stay signed up keeps Vic on; Yes, drop out takes Vic off; the card goes back to Sign up', async () => {
     const v = await playerPage('Vic');
@@ -383,16 +383,16 @@ async function main() {
         await shot(a.page, `F-level-sheet-${width}-${scheme}`);
         await a.ctx.close();
       });
-  await check("F the organizer sets Sage to 3.4: the row shows 3.4, Picked 3.0; Sage's own phone still shows her pick", async () => {
+  await check("F the organizer sets Sage to 3.5: the row shows 3.5, Picked 3.0; Sage's own phone still shows her pick", async () => {
     const a = await adminPage();
     await a.page.locator('[data-tm-open-edit]').click();
     await a.page.locator('[data-tm-level-row="Sage"] [data-tm-pencil]').click();
-    await a.page.locator('[data-tm-level-sheet] [data-level="340"]').click();
-    assert(flat(await a.page.locator('[data-tm-level-save]').innerText()) === 'Save 3.4', 'Save 3.4');
+    await a.page.locator('[data-tm-level-sheet] [data-level="350"]').click();
+    assert(flat(await a.page.locator('[data-tm-level-save]').innerText()) === 'Save 3.5', 'Save 3.5');
     await a.page.locator('[data-tm-level-save]').click();
     await a.page.waitForTimeout(800);
     const row = flat(await a.page.locator('[data-tm-level-row="Sage"]').innerText());
-    assert(row.includes('Picked 3.0') && row.includes('3.4'), row);
+    assert(row.includes('Picked 3.0') && row.includes('3.5'), row);
     await a.ctx.close();
     const { data } = await playerAnswer('Sage');
     assert(data.tournament.me.level === 300, 'Sage still sees her own pick');
@@ -470,7 +470,7 @@ async function main() {
   await check('H after the date is picked: Zoe signs up (only that date, already picked), Parker opens Edit (dates only), Quinn backs out', async () => {
     const z = await playerPage('Zoe');
     await z.page.locator('[data-tc-signup]').click();
-    await z.page.locator('[data-level="275"]').click();
+    await z.page.locator('[data-level="250"]').click();
     await z.page.locator('[data-tm-next]').click();
     const open = await z.page.locator('dialog[open] button.tm-day.tm-open, dialog[open] button.tm-day.tm-on').evaluateAll((els) => els.map((e) => e.dataset.day));
     assert(open.length === 1 && open[0] === finalDay, `open: ${open.join(',')}`);
