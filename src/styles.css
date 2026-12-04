@@ -1978,7 +1978,7 @@ body:has(.tabbar) .pop {
   color: var(--cal-red);
 }
 /* Zip 124: a game on any day but Tuesday or Thursday gets a blue day word (the site's info blue: the court chip and Book pill family).
-   The extra specificity beats the per-row colors above; a canceled player tile (zip7.css, higher still) keeps its plain ink. */
+   The extra specificity beats the per-row colors above; with the color cleanup switch on, a canceled player tile (zip7.css, higher still) keeps its plain ink; with it off, a canceled tile is dimmed and its day word stays blue. */
 html:root .tile .dow.dow-off,
 html:root .r2m-tile:not(.closed) i.dow-off {
   color: var(--info-fg);
