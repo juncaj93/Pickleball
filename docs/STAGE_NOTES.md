@@ -10103,3 +10103,19 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
   Home 4 trips / 63 statements, 5 second check 2 / 16. Fresh reviewer: no bugs.
 - Live integrity 22 + 8 + 14 columns before and after: all zero. Read-only live look (pages.dev alias, no PIN): /, /admin, /api/status 200;
   /admin at 320 and 390, light and dark: no script errors, no overflow, 0 writes. Live serves the new admin build (AdminEntry-DfaBIBn0).
+
+## 🎾122.waitlist email (Thu Dec 3, 2026)
+### Live (Thu Dec 3, 2026, about 6:00 PM Eastern)
+- Deployed with --override-loud-hours on Alex's OK for this deploy only (no game until Sat Dec 5, 4:30 PM). Main b164f2c (🎾119 merged in).
+  SITE: deployment 42bbe75d (source b164f2c). ROLLBACK: 28788cea (🎾119, source 3699d4e).
+  CLOCK WORKER (pickleball-alerts-clock): version 623b8a39. ROLLBACK: c05c9385 (`npx wrangler rollback c05c9385-5a53-47cf-94db-5bef85a4ed1d --config worker/wrangler.toml`).
+- Backup export-20261203224948 (19 pieces, checked). Time Travel bookmark 00002a15-00000000-00005136-711303b57b908c0b2e0b1cc0a4ce3ac1.
+- Cloudflare: Email Routing was already on for juncaj.net (Cloudflare's own MX and SPF/DKIM records), so no DNS record was added or changed. ONE new
+  rule: waitlist@juncaj.net to the Worker pickleball-alerts-clock. The fantasy-news@juncaj.net rule (to fantasy-analyst) and the off catch-all were not touched.
+- Clock after the deploy: schedule `*/5 * * * *` unchanged; the Cloudflare analytics show a cron run every 5 minutes, all successful, before and after.
+- Tests: unit 4933 passed, 0 failed, 13 skipped (on purpose), typecheck clean; browser: the full run on the pre-merge branch 105 of 105 green (3334 checks),
+  after merging 🎾119 a focused set (alerts, names, gates, live, run) 5 of 5, 363 checks. Integrity 22 columns all zero before the deploy. Fresh reviewer: 7 findings,
+  5 fixed (retry, atomic dedupe, own hourly cap, court text, bodies cap), the sender-authentication gap and the unknown real-email checks are noted in SITE_RULES.
+- Live: /api/cron/waitlist-email answers 401 with no secret; /api/cron/tick 404 with no secret; /api/status 200.
+- Still to check on Alex's first real forward: the exact Authentication-Results header wording (to decide on requiring a DKIM pass), whether the Reserve Now
+  link is on courtreserve.com (else the booking link is used), and the Worker's CPU time per email.
