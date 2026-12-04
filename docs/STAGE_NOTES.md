@@ -10128,3 +10128,8 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
   sends ONE short Telegram instead of silence. Tests added (Google's layouts as raw quoted-printable mail through the real parser too). Deployed with --override-loud-hours on Alex's OK.
   SITE deployment fa070a6b (source 8cc7db0), ROLLBACK 42bbe75d. WORKER version 67c40cf3, ROLLBACK 623b8a39. Backup export-20261204020020, bookmark 00002a3f-00000000-00005137-8be0d735cb3cd3a2ebd1f87b91db2631.
 - RISK: the email handler used 7.2 ms of the free plan's 10 ms CPU on a Google email (cold start; postal-mime is most of it). A bigger waitlist email could go over.
+
+## Zip 122 deploy #3 (Fri Dec 4, 2026, ~10:25 PM Eastern; --override-loud-hours approved by Alex for this deploy only)
+- Google's forwarding confirmation now sent as the subject + first 600 characters of the text, read the light way (shared/googleConfirm.ts, first 30 KB, no mail parser). Waitlist emails unchanged.
+- Source c124bab (main). Site deployment 1c608768-8f83-48f0-a5ec-97d48374a2df (rollback fa070a6b-3d16-4865-b335-fc6bed1d1530). Worker version e62ab5e2-a590-48e6-84c8-49d52f2b63f4 (rollback 67c40cf3). Backup export-20261204032507 (Time Travel bookmark 00002a55-00000000-00005137-33ca4841c3e7c142846ef991f2edc7a0).
+- Verified: wrong secret on /api/cron/waitlist-email answers 401; the clock's 03:25 UTC tick ran after the deploy (cron, success); schedule still */5 * * * *.
