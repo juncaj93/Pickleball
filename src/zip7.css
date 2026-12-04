@@ -220,12 +220,6 @@
   --holiday-fg: var(--z7-gray-ink);
   --holiday-bg: transparent;
 }
-:root[data-color-cleanup] .extra-tag,
-:root[data-color-cleanup] .sched-tilecol .extra-flag {
-  background: transparent;
-  border: 1.5px solid var(--z7-gray-line);
-  color: var(--z7-gray-ink);
-}
 
 /* Canceled is a neutral gray pill (it was green; red is kept for deadlines, cancel actions and errors): light #4b5563 on a soft gray, dark #aab2ac on
    #262c28, the same gray family as Waitlist. The whole canceled row is dimmed: the date tile (weekday, number, month, time) to about 58 percent, and

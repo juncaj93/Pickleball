@@ -8,6 +8,7 @@ import { formatPrice, venmoNote, venmoPayUrl } from '../../shared/money';
 import { NO_VENMO_STAY_MS, noVenmoMessage, watchVenmoLaunch } from '../venmoFallback';
 import { creditBackNote } from '../../shared/pricing';
 import { zonedTimeToUtc } from '../../shared/time';
+import { isUsualDay } from '../../shared/schedule';
 import { dayParts, planRange } from '../../shared/tournament';
 import { type TourRowAction, TourWeekRow } from '../TourWeekRow';
 import { formatTime, DEFAULT_TIMEZONE, isTodayWord, sameDayTag, sameDayWord, playerDay, shortDayWord, suggestDay, wantInSubline, wantInTitle, formatMonthDay, formatShortDate, cardTime, cardTimeText, formatTimeRange, formatWeekday, localParts, weekTier, laterWeekLine, type WeekTier } from '../../shared/time';
@@ -2578,12 +2579,14 @@ const TILE_DOW = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 export function DateTile({ iso, tz, mine, ts = '', day, alwaysTonight }: { iso: string; tz: string; mine?: boolean; ts?: string; day?: TileDay; alwaysTonight?: boolean }) {
   const p = localParts(Date.parse(iso), tz);
   const month = formatMonthDay(iso, tz).split(' ')[0].toUpperCase();
+  // Zip 124: the day word is blue on any day but Tuesday and Thursday. A tournament tile (alwaysTonight) keeps its look.
+  const offDay = !alwaysTonight && !isUsualDay(iso, tz);
   return (
     <div className={`tile${mine ? ' mine' : ''}${ts}${day ? ` day-${day}` : ''}`} aria-hidden="true">
       {ts && <TileBorders />}
       {/* TONIGHT_GLOW on: `day` is set on game day and the day before; otherwise (and always with the switch off) the weekday. */}
       {/* Zip 103: TODAY for a game before 5 PM. A tournament tile (alwaysTonight) keeps its words exactly as before. */}
-      {day ? <DayBanner day={day} today={alwaysTonight ? 'TONIGHT' : sameDayTag(iso, tz)} /> : <span className="dow">{TILE_DOW[p.weekday]}</span>}
+      {day ? <DayBanner day={day} today={alwaysTonight ? 'TONIGHT' : sameDayTag(iso, tz)} /> : <span className={`dow${offDay ? ' dow-off' : ''}`}>{TILE_DOW[p.weekday]}</span>}
       <span className="day">{p.day}</span>
       <span className="mon">{month}</span>
       {mine && (
@@ -2611,18 +2614,19 @@ const CHECK = (
 function PlayerTile({ iso, tz, mine, tonight, ts = '', day }: { iso: string; tz: string; mine: boolean; tonight: boolean; ts?: string; day?: TileDay }) {
   const p = localParts(Date.parse(iso), tz);
   const month = formatMonthDay(iso, tz).split(' ')[0].toUpperCase();
+  const dowClass = isUsualDay(iso, tz) ? 'dow' : 'dow dow-off'; // Zip 124: blue day word off Tuesday and Thursday
   // TONIGHT_GLOW on: `day` is given (tonight or null; Zip 111: never tomorrow on player tiles) and decides the tag; off, `day` is undefined and the old blue TONIGHT strip is drawn.
   const tag =
     day !== undefined ? (
       day ? (
         <DayBanner day={day} today={sameDayTag(iso, tz)} />
       ) : (
-        <span className="dow">{TILE_DOW[p.weekday]}</span>
+        <span className={dowClass}>{TILE_DOW[p.weekday]}</span>
       )
     ) : tonight ? (
       <span className="tonight-tag">{sameDayTag(iso, tz)}</span>
     ) : (
-      <span className="dow">{TILE_DOW[p.weekday]}</span>
+      <span className={dowClass}>{TILE_DOW[p.weekday]}</span>
     );
   return (
     <div className="tile-wrap" aria-hidden="true">
@@ -3372,12 +3376,6 @@ export function ScheduleRow({
             </div>
           );
         })()}
-        {/* A one-off game: the usual date tile, and a small EXTRA tag under the time. */}
-        {s.extra && (
-          <span className="extra-flag" aria-hidden="true">
-            EXTRA
-          </span>
-        )}
         </div>
       </div>
       <h2 id={`s-${s.id}`} className="sr-only">
