@@ -86,6 +86,7 @@ export function bodyOf(parsed: Parsed): Record<string, unknown> {
     return { kind: 'slot', weekday, month, day, hour, minute, court, link, emailDateMs };
   }
   if (parsed.kind === 'gmail_code') return { kind: 'gmail_code', code: parsed.code, link: parsed.link };
+  if (parsed.kind === 'gmail_unreadable') return { kind: 'gmail_unreadable' };
   return { kind: 'unreadable' };
 }
 

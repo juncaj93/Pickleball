@@ -61,7 +61,9 @@ export interface SlotFacts {
 export type Parsed =
   | { kind: 'slot'; slot: SlotFacts }
   | { kind: 'unreadable' }
-  | { kind: 'gmail_code'; code: string; link: string | null };
+  | { kind: 'gmail_code'; code: string; link: string | null }
+  /** Google's confirmation for Alex's account arrived but no code could be read in it (told once, so the fault is never silent). */
+  | { kind: 'gmail_unreadable' };
 
 // ---------- addresses and the sender allow-list ----------
 
@@ -236,24 +238,44 @@ export function readSlot(m: Pick<MailFacts, 'html' | 'text' | 'dateMs'>): SlotFa
 
 // ---------- Google's forwarding confirmation ----------
 
-/** Google's one message type: from forwarding-noreply@google.com, "Gmail Forwarding Confirmation", asking on behalf of Alex's own account. */
+/**
+ * Google's one message type: from forwarding-noreply@google.com, "Gmail Forwarding Confirmation" in the subject (Google writes
+ * "(#123456789) Gmail Forwarding Confirmation - Receive Mail from ..." with the code in front, so the words may sit anywhere in the
+ * subject), and asking on behalf of Alex's own account.
+ */
 export function isGmailConfirmation(m: MailFacts): boolean {
   const sender = [bareAddress(m.envelopeFrom), m.fromAddress.toLowerCase()];
   if (!sender.includes(GOOGLE_FORWARDING_SENDER)) return false;
-  if (!/^\s*gmail forwarding confirmation\b/i.test(m.subject)) return false;
+  if (!/gmail\s+forwarding\s+confirmation/i.test(m.subject)) return false;
   // Only for Alex's own account asking: another Gmail account forwarding here is not his.
   // The address as a whole word: "ajuncaj93@gmail.com" (another account) does not count.
   return /(^|[^a-z0-9._+-])juncaj93@gmail\.com(?![a-z0-9._-])/i.test(`${m.subject}\n${m.html}\n${m.text}`);
 }
 
-/** The confirmation code (digits only) and the confirm link (Google's "vf-" page; never the reject "uf-" link). */
-export function readConfirmation(m: Pick<MailFacts, 'html' | 'text'>): { code: string; link: string | null } | null {
+/**
+ * The confirmation code (digits only) and the confirm link (Google's "vf-" page; never the reject "uf-" link). The code is looked for in
+ * the layouts Google has used, most reliable first: the subject's "(#123456789)"; "Confirmation code: 123456789" in the body; a 6 to 10
+ * digit number after the words "confirmation code" (also "send the following confirmation code to <address>: 123456789"); and last, the
+ * one lone 6 to 10 digit number in the body (outside any address).
+ */
+export function readConfirmation(m: Pick<MailFacts, 'subject' | 'html' | 'text'>): { code: string; link: string | null } | null {
   const text = `${bodyLines(m).join('\n')}\n${m.text}`;
-  const code = /confirmation\s+code\s*:?\s*(\d{4,10})\b/i.exec(text)?.[1];
+  const noUrls = text.replace(/https?:\/\/\S+/gi, ' ').replace(/[^\s<>"']+@[^\s<>"']+/g, ' ');
+  const code =
+    /\(#\s*(\d{4,10})\s*\)/.exec(m.subject)?.[1] ??
+    /confirmation\s+code\s*:?\s*(\d{4,10})\b/i.exec(noUrls)?.[1] ??
+    /confirmation\s+code[^\d]{0,200}?(?<![\d])(\d{6,10})(?![\d])/i.exec(text.replace(/https?:\/\/\S+/gi, ' '))?.[1] ??
+    lone(noUrls);
   if (!code) return null;
   const urls = [...anchors(m.html).map((a) => a.href), ...(text.match(/https:\/\/[^\s<>()[\]"']+/g) ?? [])];
   const vf = urls.map((u) => safeHttps(u, isGoogleSettingsHost)).find((u): u is string => !!u && /^\/mail\/vf-/.test(new URL(u).pathname));
   return { code, link: vf ?? null };
+}
+
+/** The only 6 to 10 digit number in the text, or undefined (none, or more than one different one). */
+function lone(text: string): string | undefined {
+  const found = [...new Set(text.match(/(?<![\d])\d{6,10}(?![\d])/g) ?? [])];
+  return found.length === 1 ? found[0] : undefined;
 }
 
 // ---------- the whole decision ----------
@@ -267,8 +289,8 @@ export function classifyMail(m: MailFacts): Parsed | null {
   if (m.html.length > MAX_BODY_CHARS || m.text.length > MAX_BODY_CHARS || countChar(m.html, '<') > MAX_TAGS) return null;
   if (isGmailConfirmation(m)) {
     const c = readConfirmation(m);
-    // A confirmation we cannot read is dropped (the code is the point); Alex can ask Gmail to resend it.
-    return c ? { kind: 'gmail_code', code: c.code, link: c.link } : null;
+    // Google's confirmation for his account whose code cannot be read is told once, never silence (he removes the address and adds it again).
+    return c ? { kind: 'gmail_code', code: c.code, link: c.link } : { kind: 'gmail_unreadable' };
   }
   if (!forwardedByAlex(m) || !looksLikeWaitlist(m)) return null;
   const slot = readSlot(m);
@@ -280,6 +302,7 @@ export function classifyMail(m: MailFacts): Parsed | null {
 /** What the site accepts from the Worker's POST. Anything off shape is refused (null). */
 export function verifyBody(body: Record<string, unknown>): Parsed | null {
   if (body.kind === 'unreadable') return { kind: 'unreadable' };
+  if (body.kind === 'gmail_unreadable') return { kind: 'gmail_unreadable' };
   if (body.kind === 'gmail_code') {
     if (typeof body.code !== 'string' || !/^\d{4,10}$/.test(body.code)) return null;
     const link = typeof body.link === 'string' ? safeHttps(body.link, isGoogleSettingsHost) : null;
@@ -326,6 +349,7 @@ export function slotMessage(slot: Pick<SlotFacts, 'weekday' | 'month' | 'day' | 
   return `Court opened: ${slot.weekday} ${month} ${slot.day}, ${time}, ${slot.court}. Book now: ${link}`;
 }
 
+export const GMAIL_UNREADABLE_MESSAGE = 'Gmail sent the forwarding confirmation but I could not read the code. In Gmail, remove the address and add it again.';
 export const UNREADABLE_MESSAGE = 'A CourtReserve waitlist email came in but I could not read it. Check your email.';
 
 export function codeMessage(code: string, link: string | null): string {
