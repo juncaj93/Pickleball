@@ -13,6 +13,7 @@
 // From then on it is an ordinary game: Drop out, the 12 hour window and late fees, Finalize's cost split. Nothing new.
 // One task_log row marks the tournament as downgraded (no migration): the players' notice and the organizer's Home read it in the tournament
 // row's own statement (no new trip).
+import { autoInGames } from './autoIn';
 import type { Ctx } from './context';
 import { HttpError } from './http';
 import { newId } from './crypto';
@@ -297,5 +298,7 @@ export async function runDowngrade(ctx: Ctx, group: GroupRow, t: TournamentRow, 
     await audit(db, group.id, sessionId, 'roster_confirm', { player: r.name, playerId: r.playerId }, now);
     if (!r.organizer) await auditAutoCredit(db, group.id, sessionId, r.playerId, now);
   }
+  // Zip 121b auto-in (server/autoIn.ts): while the sync is on, the organizer is in the game this made too (already in: nothing changes).
+  await autoInGames(ctx, group, [sessionId]);
   return { ok: true as const, sessionId, players: plan.rows.length };
 }

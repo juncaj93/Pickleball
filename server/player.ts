@@ -1,10 +1,12 @@
+import { realHeads } from '../shared/autoIn';
+import { autoInNew } from './autoIn';
+import { courtReserveOn } from './courtReserve';
 import { awardSeen, playerAwardsFor, playerChampions, playerWins } from './tournamentEnd';
 import { playerPartnerAction } from './partner';
 import type { CreditEntryView, GroupView, PlayerSessionView } from '../shared/api';
 import type { OwedTicketView } from '../shared/tournament';
 import { DROP_CHANGED, DROP_CHANGED_MESSAGE, dropQuote, quoteOfBody } from '../shared/dropQuote';
 import { claimShares, extendedTimeFor, extRowsOf, followSeat, hasViaShares, myExtShares, playerExtensionPaid, playerExtensionSeen, seatIdOf, undoClaimAt } from './extension';
-import { headCount } from '../shared/guestSpot';
 import { sessionCalendar } from '../shared/calendar';
 import { DEFAULT_VENUE_NAME, zelleNumberOf } from '../shared/settings';
 import { MAX_PLAYERS_LIMIT } from '../shared/spots';
@@ -194,7 +196,8 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
   // Taken before the data is read, so a change in between shows up as a newer stamp on the next check.
   // Zip 62: it also brings the tournament card it built for this phone (its reads rode in the stamp's own trip), so it is not built twice.
   const { stamp: version, tour: stampTour, awards: stampAwards, owed: stampOwed } = await changeStampAndTour(ctx, group, meId);
-  await ensureSessions(ctx.db, group, ctx.nowMs);
+  // Zip 121 auto-in: only when the upkeep makes a game (nothing is asked otherwise).
+  await ensureSessions(ctx.db, group, ctx.nowMs, autoInNew(ctx, group));
   // SPEED_FEWER_QUERIES (server/speed.ts): the reads below that do not depend on each other, in ONE trip (nothing when it is off).
   // Their own player's reads only when there is one (and it is not the organizer's own, who has no credit).
   const ownReads = meId && meId !== group.organizer_player_id;
@@ -219,7 +222,10 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
   const { sessions, rosters, ledger, reserved } = await moneyPicture(ctx.db, group, ctx.nowMs);
   const me = (viewAsName ? allPlayers : players).find((p) => p.id === meId) ?? null;
   // The organizer pays the venue, so they never owe, pay or earn credit as a player.
-  const meIsOrganizer = !!me && me.id === (await organizerIdOf(ctx.db, group));
+  const organizerId = await organizerIdOf(ctx.db, group);
+  const meIsOrganizer = !!me && me.id === organizerId;
+  // Zip 121b only-me rule (shared/autoIn.ts): while auto-in is on, a game with only the organizer's seat in shows 0 in every player's numbers.
+  const soloId = (await courtReserveOn(ctx, group.id)) ? organizerId : null;
   // Zip 38 "Christmas skin": one read for the organizer's own player only (the test mark); every other player's answer is as it was.
   const skin = await christmasSkinFor(ctx, group.id, meIsOrganizer && !viewAsName, !!viewAsName);
   // Zip 55 "Tournaments" (server/tournament.ts): the pinned card's data, only while the switch is on AND the tournament is visible to this
@@ -326,7 +332,7 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
         endsAt: pick.ends_at,
 
         holiday: holidayFor(pick.starts_at, tz),
-        confirmedCount: headCount(confirmedOf(roster)),
+        confirmedCount: realHeads(confirmedOf(roster), soloId),
         courtState: pick.court_state === 'waitlist' ? null : pick.court_state,
       };
     }
@@ -343,7 +349,7 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
   const upcoming = sessions
     .filter((s) => Date.parse(s.ends_at) > ctx.nowMs && !hiddenIds.has(s.id))
     .map((s) => {
-      const view = playerSessionView(s, rosters.get(s.id) ?? [], me?.id ?? null, ctx.nowMs, settings, tz, meIsOrganizer, { usableCents: credit.usableCents, hasCredit: credit.balanceCents > 0 || !!credit.pending, seat: mySeat(s.id) }, timeShift, lateFees);
+      const view = playerSessionView(s, rosters.get(s.id) ?? [], me?.id ?? null, ctx.nowMs, settings, tz, meIsOrganizer, { usableCents: credit.usableCents, hasCredit: credit.balanceCents > 0 || !!credit.pending, seat: mySeat(s.id) }, timeShift, lateFees, soloId);
       const court = gameDay ? courtOrNull(s.court) : null;
       return court !== null ? { ...view, court } : view;
     });
@@ -398,6 +404,8 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
     // Swap to Alex (Zip 13; Zip 18 moved it into the header): "Alex" + the swap icon goes to Admin. Only on a phone signed in as the
     // organizer (real PIN) showing the organizer's own name; never in View as, never for a player (players: no trip, never there).
     ...(meIsOrganizer && !viewAsName && (await goToAdminFor(ctx, group.id)) ? { goToAdmin: true as const } : {}),
+    // Zip 121 auto-in: the organizer's own player only (asked only for him: no other player's answer or trip changes).
+    ...(meIsOrganizer && soloId !== null ? { autoIn: true as const } : {}),
     ...(gameDay ? { gameDayCard: true as const } : {}),
     // Zip 38 "Christmas skin" (3-way: Off, Just me, Everyone). Everyone: one true flag, only inside the window (the phone keeps its own theme choice).
     // Just me: only for the organizer's own player, never in View as: their theme choice (the logo stays the normal one). Never in admin answers. Off: exactly main's.

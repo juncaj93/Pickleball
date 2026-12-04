@@ -19,7 +19,7 @@ const noop = () => undefined;
  * Zip 83 (Alex, Nov 24; SITE_RULES "Tournament test list"): the page shows only the stages of the zip being tested. Every older stage, and the
  * older look tools (Ball look, Pools look), sit behind one small "All tests" link at the bottom. The next zip changes THIS_ZIP to its own.
  */
-const THIS_ZIP: readonly string[] = ['zip126_two', 'zip126_five', 'zip126_eight', 'zip126_signup'];
+const THIS_ZIP: readonly string[] = ['zip126_two', 'zip126_five', 'zip126_eight', 'zip126_signup', 'zip121_icons', 'zip121_created', 'zip121_fixtime', 'zip121_nocourt', 'zip121_alerts', 'zip121_long', 'zip121_broken', 'zip121_autoin'];
 
 /**
  * Zip 88: picture 2's moment as a LOOK (that page only): Court 1 started a Round 4 game early while Court 2 still plays Round 3 at Play to 9.
@@ -62,6 +62,28 @@ const STAGES = [
     stage: 'zip126_signup',
     label: '126: the player’s sign-up',
     line: 'Winter Classic sign-up is open. View as Vic: 3.0 picked, RECOMMENDED on 3.2 (his Rec). View as Rowan: 3.5 picked, RECOMMENDED on 3.4 (a lower Rec). View as Parker: no tag (his Rec is his level).',
+  },
+  // Zip 121 (🎾121.courtreserve): a FAKE CourtReserve calendar made from this preview's games (never the real link), read at once. The
+  // Telegrams it would send show on Home in a dashed box, never sent. Each stage puts the games back as the first 121 stage found them.
+  {
+    stage: 'zip121_icons',
+    label: '121: courtreserve, status icons',
+    line: 'Home: a small badge on each date tile: the next game booked on the calendar (green check, green Court 4), the one after it not booked yet (blue hourglass, blue Book), games past the 14 days gray (gray hourglass, a faded "Opens 12/8"). Open a game: tile with the time and "2 HR" under it, then [0 of 4] [Court] [gear], the balls, the names. No Booked words, no In pill.',
+  },
+  { stage: 'zip121_created', label: '121: courtreserve, game made for you', line: 'A booking on a day with no game (7 PM, Court 6): the game is made, Booked, Court 6, you are in. No Telegram.' },
+  { stage: 'zip121_fixtime', label: '121: courtreserve, Fix time', line: 'CourtReserve has the blue game 30 minutes earlier. Time does not match: tap Fix time (the usual Change time: the end moves too, then the Moved text).' },
+  { stage: 'zip121_nocourt', label: '121: courtreserve, no court within 14 days', line: 'No court booked for the blue game: Cancel (the usual cancel), Keep (quiet until 3 days before), Remind me (back tomorrow).' },
+  {
+    stage: 'zip121_alerts',
+    label: '121: courtreserve, vanished, two games, 2 courts, still booked',
+    line: 'Four cards: Court is gone (Keep / Cancel game), Two bookings (one Cancel per booking), 2 courts booked (Cancel one), Court still booked on a canceled game. Each opens CourtReserve to cancel; nothing is canceled by itself.',
+  },
+  { stage: 'zip121_long', label: '121: courtreserve, tournament may run long', line: 'The Cold Open is booked until 15 minutes before its plan ends: “may run long” with Got it.' },
+  { stage: 'zip121_broken', label: '121: courtreserve, broken calendar', line: 'The calendar reads, then answers with nothing: every game keeps its status, and one “CourtReserve calendar can’t be read” (in the dashed box).' },
+  {
+    stage: 'zip121_autoin',
+    label: '121: auto-in',
+    line: 'You are in every upcoming game by yourself, hidden ones too (the line below checks it). A game with only your name counts as nobody in: no Finalize, Hide from list stays. No In or Out on the row or the card. Its gear: Out, keep court (the game and the court stay). Then the gear shows a small Back in.',
   },
   // Zip 119 (🎾119.late arrivals): Running late on the night card, Might be late before it. "View as" the name in each line.
   {
@@ -623,6 +645,8 @@ function TestBody({ ctx }: { ctx: AdminCtx }) {
   const [allTests, setAllTests] = useState(false);
   // Zip 88: picture 2's look shows under its stage once tapped.
   const [look, setLook] = useState(false);
+  // Zip 121b: stage 8's own check line ("Upcoming games: 13 · Games I am in: 13"), under its button once it ran.
+  const [tally, setTally] = useState<string | null>(null);
   const now = t
     ? `${t.formatPending ? 'Players vote' : t.format === 'americano' ? 'Americano' : 'Locked doubles'} · ${nowWords[t.status] ?? 'Sign-up open'}${t.finalDate && (t.status === 'date_picked' || t.status === 'tickets') ? `: ${dayLong(t.finalDate)}` : ''}`
     : 'No tournament';
@@ -631,7 +655,8 @@ function TestBody({ ctx }: { ctx: AdminCtx }) {
     if (stage === 'zip88_early') setLook(true);
     setBusy(stage);
     try {
-      const made = await api<{ seen?: string }>('POST', '/api/admin/tournament-test', { stage, format });
+      const made = await api<{ seen?: string; tally?: string }>('POST', '/api/admin/tournament-test', { stage, format });
+      if (stage === 'zip121_autoin') setTally(typeof made?.tally === 'string' ? made.tally : null);
       // Zip 108: the History badge's stages set this phone's History last-seen time (the dashboard below then counts from it).
       if (typeof made?.seen === 'string') storageSet(HISTORY_SEEN_KEY, made.seen);
       await ctx.reload();
@@ -678,6 +703,11 @@ function TestBody({ ctx }: { ctx: AdminCtx }) {
         {busy === s.stage ? 'Working…' : s.label}
       </button>
       <p className="tm-card-note">{s.line}</p>
+      {s.stage === 'zip121_autoin' && tally && (
+        <p className="tm-card-note" data-autoin-tally>
+          <b>{tally}</b>
+        </p>
+      )}
     </div>
   );
   return (

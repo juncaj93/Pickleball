@@ -1,6 +1,7 @@
 import type { Ctx } from './context';
 import type { D1Database } from './db';
 import { newId } from './crypto';
+import { onlyOrganizerIn } from '../shared/autoIn';
 import { gameHasMoney, MONEY_REWORK_HEADER, moneyReworkAllowed } from '../shared/moneyRework';
 import { lateFeeKind } from '../shared/lateFees';
 import type { RosterRow, SessionRow } from './repo';
@@ -76,11 +77,12 @@ export async function setAdminHiddenGame(db: D1Database, groupId: string, sessio
  * Does this game have money in it (shared/moneyRework.ts gameHasMoney)? `creditSessionIds` is every game that has a credit entry
  * (read once from the ledger), `charges` is loadCancelCharges. One answer for the hide button, the hide endpoint, the lists and Totals.
  */
-export function sessionHasMoney(session: SessionRow, roster: RosterRow[], creditSessionIds: Set<string>, charges: Map<string, number>): boolean {
+export function sessionHasMoney(session: SessionRow, roster: RosterRow[], creditSessionIds: Set<string>, charges: Map<string, number>, soloId: string | null = null): boolean {
   return gameHasMoney({
     canceled: session.status === 'canceled',
     booked: session.booking_status === 'booked',
-    confirmed: roster.filter((r) => r.status === 'confirmed').length,
+    // Zip 121b only-me rule (shared/autoIn.ts): the organizer's seat alone is nobody in. `soloId` null (auto-in off): as before.
+    confirmed: onlyOrganizerIn(roster, soloId) ? 0 : roster.filter((r) => r.status === 'confirmed').length,
     finalized: !!session.finalized_at,
     chargedCents: session.status === 'canceled' ? (charges.get(session.id) ?? 0) : 0,
     creditEntries: creditSessionIds.has(session.id) ? 1 : 0,

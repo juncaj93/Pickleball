@@ -1,0 +1,333 @@
+/* Zip 121 "CourtReserve sync" (src/pages/admin/CourtReserveCards.tsx). Every rule hangs off a class or attribute only drawn while the sync
+ * is on (cr-*, [data-cr]), so with it off nothing here applies. Colors are the site's own tokens (light and dark follow the theme). */
+
+/* ---------- Zip 121b: the court status badge on the date tile's top right corner (folded rows and open cards) ---------- */
+/* 22 px, a 2 px ring in the card's own color, sticking out past the corner like the check on the player cards. Read-only. */
+.cr-badge {
+  position: absolute;
+  z-index: 3;
+  /* Out past the corner by 8 px: inside the 8 px gap beside the tile, so it never touches the pill or the time. */
+  top: -9px;
+  right: -8px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--surface);
+  box-sizing: border-box;
+  pointer-events: none;
+}
+.cr-badge svg {
+  width: 12px;
+  height: 12px;
+}
+/* Booked: the Court button's green. Inside the booking window with no court: the Book button's blue (yellow is retired here).
+   Booking not open yet: the "Opens 12/8" button's gray. */
+.cr-badge.tone-ok {
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+}
+.cr-badge.tone-info {
+  background: var(--info-bg);
+  color: var(--info-fg);
+}
+.cr-badge.tone-muted {
+  background: var(--fill);
+  color: var(--ink-2);
+}
+/* The folded row: the tile and its badge in one box, in the tile's place. */
+.hv2-short[data-cr] > .cr-tilebox {
+  position: relative;
+  align-self: center;
+  grid-area: auto;
+}
+/* No status on the right any more: no empty column (only a canceled row keeps its pill there). */
+.hv2-short[data-cr]:not(:has(> .hv2-side)) {
+  grid-template-columns: 58px minmax(0, 1fr);
+}
+@container pbwide (max-width: 17rem) {
+  .hv2-short[data-cr] > .cr-tilebox {
+    grid-area: tile;
+  }
+  /* Big text: the tile keeps its 58 px column, so neither it nor its badge runs over the words. */
+  .hv2-short[data-cr] {
+    grid-template-columns: 58px minmax(0, 1fr);
+    column-gap: 12px;
+  }
+}
+
+/* ---------- Zip 121b: the open game card (src/pages/admin/CardR2.tsx, sync on) ---------- */
+/* [tile + time + length] | [paid pill] [court button] [gear]
+                           | balls
+                           | names
+   The pill and the button share two equal columns; the gear is a 44 px gray rounded square. The tile block is centered top to bottom. */
+.card.scard.scard-r2.scard86.cr86 {
+  padding: 12px;
+}
+.cr86 .cr-top {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) minmax(0, 1fr) 44px;
+  grid-template-areas:
+    'tile paid court gear'
+    'tile body body body';
+  grid-template-rows: auto 1fr;
+  column-gap: 8px;
+  row-gap: 8px;
+  align-items: start;
+}
+.cr86 .cr-pair {
+  display: contents;
+}
+.cr86 .cr-top[data-court-cell='none'] {
+  grid-template-areas:
+    'tile paid paid gear'
+    'tile body body body';
+}
+.cr86 .cr-top[data-foot='none'] {
+  grid-template-areas:
+    'tile body body gear'
+    'tile body body .';
+}
+/* Narrower (CardR2.tsx CrTop measures the real words): the pill over the button beside the tile (the same width), the gear top right, the
+   balls and the names across the whole card under the tile, so they never wrap into a narrow column. */
+.cr86 .cr-top[data-fit='stack'] {
+  grid-template-columns: 58px minmax(0, 1fr) 44px;
+  grid-template-areas:
+    'tile paid gear'
+    'tile court .'
+    'body body body';
+  grid-template-rows: auto auto auto;
+}
+.cr86 .cr-top[data-fit='stack'][data-court-cell='none'] {
+  grid-template-areas:
+    'tile paid gear'
+    'body body body';
+}
+/* Larger Text on the narrowest phones: the pill and the button each take a row across the card. */
+.cr86 .cr-top[data-fit='full'] {
+  grid-template-columns: 58px minmax(0, 1fr) 44px;
+  grid-template-areas:
+    'tile . gear'
+    'paid paid paid'
+    'court court court'
+    'body body body';
+  grid-template-rows: auto auto auto auto;
+}
+.cr86 .cr-top[data-fit='full'][data-court-cell='none'] {
+  grid-template-areas:
+    'tile . gear'
+    'paid paid paid'
+    'body body body';
+}
+.cr86 .cr-top[data-fit] .cr-body {
+  align-self: start;
+}
+
+/* The tile block: the folded row's tile (58 px, same words, same sizes) with the badge, then the time and the short length. */
+.cr86 .cr-tilecol {
+  grid-area: tile;
+  align-self: center;
+  /* Always a column (the older big-text rule turns the tile column into a row; here the tile keeps its time under it at every size). */
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: center;
+  width: 58px;
+  min-width: 0;
+  gap: 0;
+}
+.cr86 .cr-tilecol .scard-time {
+  text-align: center;
+  font-size: max(11px, min(0.9rem, 21cqw));
+}
+.cr86 .cr-tilebox {
+  position: relative;
+}
+.card.scard.cr86 .cr-tilecol .tile {
+  width: 58px;
+  max-width: 58px;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 3px 0 4px;
+  border-radius: 10px;
+}
+.card.scard.cr86 .cr-tilecol .tile .dow,
+.card.scard.cr86 .cr-tilecol .tile .mon {
+  font-size: max(11px, 0.56rem);
+}
+.card.scard.cr86 .cr-tilecol .tile .day {
+  font-size: 1.12rem;
+  margin: 1px 0;
+}
+.cr86 .cr-tilecol .scard-time {
+  margin-top: 7px;
+}
+.cr86 .cr-tilecol .scard-length {
+  margin-top: -1px;
+  /* An odd length ("1 HR 40 MIN") wraps inside the tile column instead of running past it. */
+  white-space: normal;
+  max-width: 58px;
+}
+/* The short game's "1.5 HR" pill says what the length line now says: its words stay for screen readers only. */
+.cr86 .cr-tilecol .z9-len-pill {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* The paid pill: the "$" circle in every state, "3 of 4", 44 px, the buttons' rounding. */
+.cr86 .cr-paid {
+  grid-area: paid;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  min-height: 44px;
+  box-sizing: border-box;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 0 10px;
+  border-radius: 12px;
+}
+.cr86 .cr-paid .r86-paid-mark {
+  width: 26px;
+  height: 26px;
+  font-size: 0.85rem;
+}
+
+/* The court button: "Court 4" green, "Book" blue, "Opens 12/8" gray and faded (not a button). Text only, centered, as wide as the pill. */
+.cr86 .cr-court {
+  grid-area: court;
+  display: flex;
+  min-width: 0;
+}
+.cr86 .cr-court > :is(.r86-court, .r86-book, .cr-opens),
+.cr86 .cr-court .r86-book .btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  min-height: 44px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 12px;
+  font-size: 1rem;
+  font-weight: 750;
+  white-space: nowrap;
+  text-decoration: none;
+  box-shadow: none;
+}
+.cr86 .cr-court .r86-court {
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+}
+.cr86 .cr-court .r86-court.r86-court-none {
+  background: var(--fill);
+  color: var(--ink-2);
+}
+.cr86 .cr-court .r86-book {
+  padding: 0;
+  background: none;
+}
+.cr86 .cr-court .r86-book .btn {
+  background: var(--info-bg);
+  color: var(--info-fg);
+}
+/* The arrow the same size as the word. */
+.cr86 .cr-court .r86-book .btn .ext-icon {
+  width: 1em;
+  height: 1em;
+}
+.cr86 .cr-court .cr-opens {
+  background: var(--fill);
+  color: var(--ink-2);
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* The gear: a 44 px gray rounded square, the same height and rounding as the pill and the button. */
+.cr86 .cr-gear {
+  grid-area: gear;
+  min-height: 44px;
+}
+.cr86 .cr-gear .icon-round {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+.cr86 .cr-gear .icon-round::before {
+  inset: 0;
+}
+.cr86 .cr-gear .icon-round::after {
+  inset: 0;
+  border-radius: 12px;
+  background: var(--fill);
+}
+/* The menu is open: the dark fill, as on every other gear. */
+.cr86 .cr-gear .icon-round[aria-expanded='true']::after {
+  background: var(--ink);
+}
+
+/* Rows 2 and 3: the balls, then the names (one line when they fit, wrapping across the whole column when they truly do not). */
+.cr86 .cr-body {
+  grid-area: body;
+  gap: 8px;
+  padding-bottom: 0;
+  min-width: 0;
+}
+.cr86 .cr-body .players-line.cl-players {
+  flex-direction: column;
+  align-items: flex-start;
+  row-gap: 8px;
+}
+.cr86 .cr-body .players-line.cl-players .names-line {
+  flex: none;
+  width: 100%;
+  line-height: 1.25;
+}
+.cr86 .cr-body .court-line.top-line {
+  min-height: 44px;
+}
+
+/* ---------- The cards ---------- */
+html[data-alert-cards] .cr-card .ac-actions > .ac-btn.cr-fix {
+  flex-basis: 100%;
+}
+.cr-would {
+  border: 1.5px dashed var(--line);
+  border-radius: var(--radius);
+  padding: 10px 14px;
+  color: var(--ink-2);
+  font-size: 0.86rem;
+}
+.cr-would-title {
+  margin: 0 0 4px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.cr-would ul {
+  margin: 0;
+  padding-left: 1.1em;
+}
+.cr-would li {
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Auto-in: the gear's small "Back in" (src/pages/admin/GameMenu.tsx), only drawn while the sync is on ---------- */
+.menu-row.menu-small {
+  font-size: 0.86rem;
+  color: var(--ink-2);
+}
+.menu-row.menu-small svg {
+  width: 16px;
+  height: 16px;
+}

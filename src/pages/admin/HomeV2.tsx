@@ -12,6 +12,7 @@ import { SessionCard } from './Sessions';
 import { menuJustDismissed } from './menuDismiss';
 import { shortGameLine } from './ShortGame';
 import { PeopleIcon, SpotDots } from '../../ui';
+import { circleKind, circleWords, crOn, TileBadge } from './CourtReserveCards';
 
 /** Things inside a card that do their own job when tapped: a tap on them never folds the game. */
 const OWN_TAP =
@@ -140,6 +141,10 @@ function ShortRow({ ctx, s, fx, onToggle }: { ctx: AdminCtx; s: AdminSessionView
   // Zip 9 "Short games": a 1.5 hour game's row says so on its second line ("1.5 hr game · $11 each"); the names show when it opens.
   const tag = canceled ? null : shortGameLine(ctx, s);
   const second = canceled ? (s.cancelReason ?? 'Canceled') : tag ? tag : court.kind === 'later' ? court.text : names.length > 0 ? lineText(inLine) : 'Nobody in yet';
+  // Zip 121 "CourtReserve sync" (only while on): the court circle at the far right instead of the Booked / Not booked words. Auto-in (Alex,
+  // Dec 3): no In or Out on the row at all (his one way out is the gear's "Out, keep court").
+  const cr = crOn(ctx.d);
+  const circle = cr && !canceled ? circleKind(court) : null;
   const key = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget) return;
     if (e.key === 'Enter' || e.key === ' ') {
@@ -155,17 +160,26 @@ function ShortRow({ ctx, s, fx, onToggle }: { ctx: AdminCtx; s: AdminSessionView
         role="button"
         tabIndex={0}
         aria-expanded="false"
-        aria-label={`${date}, ${canceled ? 'canceled' : `${countText(names.length, Number.POSITIVE_INFINITY)}, ${SWITCH_LABEL[switchValue]}`}${mine ? ", you’re in" : ''}. Open.`}
+        aria-label={`${date}, ${canceled ? 'canceled' : `${countText(names.length, Number.POSITIVE_INFINITY)}, ${circle ? circleWords(circle, s, tz) : cr ? court.text : SWITCH_LABEL[switchValue]}`}${mine && !cr ? ", you’re in" : ''}. Open.`}
         data-session={s.id}
         data-court={court.kind}
         data-switch={switchValue}
+        data-cr={cr || undefined}
         onClick={() => {
           if (window.getSelection()?.toString()) return;
           onToggle();
         }}
         onKeyDown={key}
       >
-        <DateTile iso={s.startsAt} tz={tz} day={adminTileDay(ctx.d, s)} />
+        {cr ? (
+          // Zip 121b: the court status badge on the tile's corner, beside the tile (a TONIGHT tile clips what is inside it); the row's label says its words.
+          <span className="cr-tilebox">
+            <DateTile iso={s.startsAt} tz={tz} day={adminTileDay(ctx.d, s)} />
+            {!canceled && circle && <TileBadge kind={circle} />}
+          </span>
+        ) : (
+          <DateTile iso={s.startsAt} tz={tz} day={adminTileDay(ctx.d, s)} />
+        )}
         {
           // Zip 10's card look (the only one since Zip 113): the time on the left of the first line, the circles to its right; the people icon before the names.
           <div className="hv2-main">
@@ -192,6 +206,14 @@ function ShortRow({ ctx, s, fx, onToggle }: { ctx: AdminCtx; s: AdminSessionView
             </div>
           </div>
         }
+        {cr ? (
+          // Zip 121b: the status moved to the tile's badge; only Canceled stays here.
+          canceled ? (
+            <div className="hv2-side" aria-hidden="true">
+              <span className="hv2-pill off">Canceled</span>
+            </div>
+          ) : null
+        ) : (
         <div className="hv2-side">
           {canceled ? <span className="hv2-pill off">Canceled</span> : <span className={`hv2-pill sw-${switchValue}`}>{SWITCH_LABEL[switchValue]}</span>}
           {mine && !canceled && (
@@ -203,6 +225,7 @@ function ShortRow({ ctx, s, fx, onToggle }: { ctx: AdminCtx; s: AdminSessionView
             </span>
           )}
         </div>
+        )}
       </div>
     </div>
   );

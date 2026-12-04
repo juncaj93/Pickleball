@@ -84,7 +84,9 @@ export function DoNowCard({ ctx, hideBook }: { ctx: AdminCtx; hideBook?: boolean
   const tasks = all.filter((t) => !(t.kind === 'night' && dismissed[t.id] === nightToken(ctx, t)));
   // Games never marked Booked: one court card each ("Court still needs to be booked", or after the game day "Did you guys play?").
   // hideBook (new layout): "Court still needs to be booked" lives on its game's own card instead of up here.
-  const courts = courtCards(ctx.d, nowMs, adminUrl).filter((c) => !(hideBook && c.kind === 'book'));
+  // Zip 121 "CourtReserve sync" (only while on): its own No court booked card (Cancel / Keep / Remind me) replaces this one.
+  const crSync = ctx.d.courtReserve !== undefined;
+  const courts = courtCards(ctx.d, nowMs, adminUrl).filter((c) => !((hideBook || crSync) && c.kind === 'book'));
   if (tasks.length === 0 && courts.length === 0) return null;
   const [first, ...rest] = tasks;
   const cards = ctx.d.alertCards === true;

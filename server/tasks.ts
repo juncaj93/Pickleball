@@ -18,13 +18,16 @@ import type { D1Database } from './db';
 import { makeGoToken } from './go';
 import { HttpError } from './http';
 import { isPretend } from './pretend';
-import { getSession, type GroupRow, loadCancelCharges, loadRoster, PRICE_LOCK_TASK, type SessionRow, settingsOf, visibleFrom } from './repo';
+import { getSession, type GroupRow, loadCancelCharges, loadRoster, organizerIdOf, PRICE_LOCK_TASK, type SessionRow, settingsOf, visibleFrom } from './repo';
 import { loadLedger } from './credit';
 import { TEXTS_R2_TASK, textsR2ForAlerts } from './textsR2';
 import { HIDDEN_GAME_TASK, MONEY_REWORK_TASK, sessionHasMoney } from './moneyRework';
 import { moneyReworkAllowed } from '../shared/moneyRework';
 import * as v from './validate';
 import { tickPings } from './secondChance';
+import { pollCourtReserve } from './courtReserve';
+import { autoInCatchUp } from './autoIn';
+import { COURTRESERVE_SYNC, courtReserveSyncAllowed } from '../shared/courtReserve';
 import { tickGameText } from './gameDayText';
 import { afterTick, tickFailed, tickSwitchSql, tickWatch, type TickWatch } from './errorAlerts';
 
@@ -251,7 +254,8 @@ async function tickJobs(ctx: Ctx, watch: TickWatch): Promise<TickResult> {
   // One trip to the database for the group, both switches and the games: each separate call costs CPU on Cloudflare.
   // Each query finds the group the way getGroup does; the checks run in the same order as before.
   const theGroup = '(SELECT id FROM groups ORDER BY created_at LIMIT 1)';
-  const [groupRows, alertRows, offRows, sessionRows, textsR2Rows, reworkRows, errorAlertRows] = await ctx.db.batch([
+  const crAllowed = courtReserveSyncAllowed(ctx.env.COURTRESERVE_SYNC);
+  const [groupRows, alertRows, offRows, sessionRows, textsR2Rows, reworkRows, errorAlertRows, crRows] = await ctx.db.batch([
     ctx.db.prepare('SELECT * FROM groups ORDER BY created_at LIMIT 1'),
     ctx.db.prepare(`SELECT * FROM organizer_alerts WHERE group_id = ${theGroup}`),
     ctx.db.prepare(`SELECT 1 AS x FROM task_log WHERE group_id = ${theGroup} AND kind = 'off' LIMIT 1`),
@@ -263,11 +267,27 @@ async function tickJobs(ctx: Ctx, watch: TickWatch): Promise<TickResult> {
     ctx.db.prepare(`SELECT 1 AS x FROM task_log WHERE group_id = ${theGroup} AND session_id IS NULL AND task = '${MONEY_REWORK_TASK}' AND kind = 'mark' LIMIT 1`),
     // Zip 21 "Error alerts", same trip, only while set up (not set up: the trip is exactly as before).
     ...(watch.ready ? [ctx.db.prepare(tickSwitchSql(theGroup))] : []),
+    // Zip 121 "CourtReserve sync" "on for everyone", same trip (its kill switch off: the trip is exactly as before). Last, so the slots above
+    // keep their places; with Error alerts not set up its answer sits one slot earlier.
+    ...(crAllowed ? [ctx.db.prepare(`SELECT 1 AS x FROM task_log WHERE group_id = ${theGroup} AND session_id IS NULL AND task = '${COURTRESERVE_SYNC.task}' AND kind = 'mark' LIMIT 1`)] : []),
   ]);
   if (watch.ready) watch.on = (errorAlertRows?.results.length ?? 0) > 0;
   watch.job = 'smart alerts';
   const group = (groupRows.results[0] as unknown as GroupRow | undefined) ?? null;
   if (!group) return { ok: true, sent: 0, failed: 0, skipped: 'no_group' };
+  // Zip 121 (server/courtReserve.ts): read the calendar first (statuses and missing games stay right even with Telegram off or not set up),
+  // then the old booking alerts below read the Booked it just set, so a booked game stays quiet. Never throws.
+  const crSwitch = crAllowed ? (watch.ready ? crRows : errorAlertRows) : undefined;
+  if (crSwitch && crSwitch.results.length > 0) {
+    const may = connected(ctx.env) && prefsOf((alertRows.results[0] as unknown as AlertRow | undefined) ?? null).enabled && offRows.results.length === 0;
+    const cr = await pollCourtReserve(ctx, group, may);
+    for (const s of sessionRows.results as unknown as SessionRow[]) {
+      const st = cr.status.get(s.id);
+      if (st) Object.assign(s, { booking_status: st, status: st === 'booked' ? 'booked' : 'planned' });
+    }
+    // Zip 121b auto-in (server/autoIn.ts): any game made since the switch went on that the organizer is not on yet, however it was made.
+    await autoInCatchUp(ctx, group);
+  }
   if (!connected(ctx.env)) return { ok: true, sent: 0, failed: 0, skipped: 'not_connected' };
   if (!prefsOf((alertRows.results[0] as unknown as AlertRow | undefined) ?? null).enabled) return { ok: true, sent: 0, failed: 0, skipped: 'alerts_off' };
   // Zip 76 (the 🎾75 audit): Smart alerts OFF pauses the Second Chance Telegrams too, so the check comes first.
@@ -289,11 +309,16 @@ async function tickJobs(ctx: Ctx, watch: TickWatch): Promise<TickResult> {
   const rowIds = rows.map((s) => s.id);
   // Zip 42 "Guest spot": once migration 0021 ran, a guest in counts as a person (no guest: the same numbers).
   const guests = await hasGuestColumns(ctx.db);
+  // Zip 121b only-me rule (shared/autoIn.ts): while auto-in is on, a game with only the organizer's seat in counts 0 (the same cancel
+  // warnings as a game with nobody in). Off: soloId is null and this is exactly main's count.
+  const soloId = crSwitch && crSwitch.results.length > 0 ? await organizerIdOf(ctx.db, group) : null;
   const counts = await ctx.db
-    .prepare(`SELECT session_id, ${guests ? `SUM(${SEAT_HEADS('session_players')})` : 'COUNT(*)'} AS n FROM session_players WHERE status = 'confirmed' AND session_id IN (${rowIds.map(() => '?').join(',')}) GROUP BY session_id`)
-    .bind(...rowIds)
-    .all<{ session_id: string; n: number }>();
-  const countOf = new Map(counts.results.map((r) => [r.session_id, Number(r.n)]));
+    .prepare(
+      `SELECT session_id, ${guests ? `SUM(${SEAT_HEADS('session_players')})` : 'COUNT(*)'} AS n${soloId ? ', SUM(CASE WHEN player_id = ? THEN 0 ELSE 1 END) AS others' : ''} FROM session_players WHERE status = 'confirmed' AND session_id IN (${rowIds.map(() => '?').join(',')}) GROUP BY session_id`,
+    )
+    .bind(...(soloId ? [soloId] : []), ...rowIds)
+    .all<{ session_id: string; n: number; others?: number }>();
+  const countOf = new Map(counts.results.map((r) => [r.session_id, soloId && Number(r.n) === 1 && Number(r.others) === 0 ? 0 : Number(r.n)]));
   const shownFrom = visibleFrom(group);
   const shown = rows.filter((s) => (s.starts_at >= shownFrom || Number(s.shown_early) === 1) && mayAlertSoon(rowFacts(s), countOf.get(s.id) ?? 0, ctx.nowMs, o));
   if (shown.length === 0) return { ok: true, sent: 0, failed: 0 };
@@ -308,7 +333,7 @@ async function tickJobs(ctx: Ctx, watch: TickWatch): Promise<TickResult> {
   // money in it: a player joining, a court booked or a payment makes it a normal game again at once. Un-hiding does the same.
   const hiddenQuiet =
     reworkRows.results.length > 0 && moneyReworkAllowed(ctx.env.MONEY_REWORK)
-      ? await quietHiddenGames(ctx.db, group.id, shown.filter((s) => markSet.has(`${s.id}:${HIDDEN_GAME_TASK}`)))
+      ? await quietHiddenGames(ctx.db, group.id, shown.filter((s) => markSet.has(`${s.id}:${HIDDEN_GAME_TASK}`)), soloId)
       : new Set<string>();
   const sessions = shown.filter((s) => !hiddenQuiet.has(s.id));
   if (sessions.length === 0) return { ok: true, sent: 0, failed: 0 };
@@ -379,12 +404,12 @@ async function tickJobs(ctx: Ctx, watch: TickWatch): Promise<TickResult> {
 }
 
 /** Of these games (all marked hidden from the lists), the ones with no money in them: they stay quiet. Reads only when one is hidden. */
-async function quietHiddenGames(db: D1Database, groupId: string, hidden: SessionRow[]): Promise<Set<string>> {
+async function quietHiddenGames(db: D1Database, groupId: string, hidden: SessionRow[], soloId: string | null): Promise<Set<string>> {
   const quiet = new Set<string>();
   if (hidden.length === 0) return quiet;
   const credit = new Set((await loadLedger(db, groupId)).map((e) => e.sessionId).filter((x): x is string => !!x));
   const charges = await loadCancelCharges(db, groupId);
-  for (const s of hidden) if (!sessionHasMoney(s, await loadRoster(db, s.id), credit, charges)) quiet.add(s.id);
+  for (const s of hidden) if (!sessionHasMoney(s, await loadRoster(db, s.id), credit, charges, soloId)) quiet.add(s.id);
   return quiet;
 }
 
