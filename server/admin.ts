@@ -112,7 +112,7 @@ import { ticketsOwedAdmin, ticketsOwedRead } from './tournamentEnd';
 import { levelCheckAdmin, levelCheckRead } from './levelCheck';
 import { fromNote } from '../shared/actingForOthers';
 import { bookingHoursFlags, bookingHoursForAll, enforceBookingHours, enforceUsualTime, setBookingHoursForAll } from './bookingHours';
-import { autoInGames, autoInNew } from './autoIn';
+import { autoInGames, autoInNew, soloIdFor } from './autoIn';
 import { courtReserveCard, courtReserveFlags, courtReserveHome, courtReserveOn, crNotBookedStatements, crRowsFor, crRowsRead, setCourtReserveForAll } from './courtReserve';
 import { previewCalmFor, previewSiteFor, secondChanceAction, secondChanceFlags, secondChanceMarksRead, secondChanceView, setSecondChanceForAll } from './secondChance';
 import { courtOrNull } from '../shared/gameDay';
@@ -275,6 +275,9 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
   const players = await getPlayers(ctx.db, group.id);
   const { sessions, rosters, ledger, reserved } = await moneyPictureOf(ctx, group);
   const organizerId = await organizerIdOf(ctx.db, group);
+  // Zip 121b only-me rule (shared/autoIn.ts): while auto-in is on (the sync's switch), a game with only the organizer in counts as nobody in.
+  const cr = await courtReserveFlags(ctx, group.id);
+  const soloId = cr.on ? organizerId : null;
   const timeShift = await timeShiftFor(ctx, group.id);
   // "Admin screens, round 2": on for this screen, and the names the organizer hid from the Players list and pickers (only read when on).
   const adminR2 = await adminR2For(ctx, group.id);
@@ -299,7 +302,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
   const listHidden = new Set(
     [...markedHidden].filter((id) => {
       const row = sessions.find((s) => s.id === id);
-      return row ? !sessionHasMoney(row, rosters.get(id) ?? [], creditSessionIds, charges) : true;
+      return row ? !sessionHasMoney(row, rosters.get(id) ?? [], creditSessionIds, charges, soloId) : true;
     }),
   );
   const starts = sessionStartsRead(group.id);
@@ -418,7 +421,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
   const gameDay = await gameDayCardFlags(ctx, group.id);
   const month = redo.on ? await monthPlayedCounts(ctx, group) : null;
   const sessionViews = sessions.map((s) => ({
-    ...adminSessionView(s, rosters.get(s.id) ?? [], players, ctx.nowMs, settings, group.timezone, organizerId, potFor(s.id), s.status === 'canceled' ? (charges.get(s.id) ?? null) : null, blockers.get(s.id) ?? { spent: [], requested: [] }, timeShift),
+    ...adminSessionView(s, rosters.get(s.id) ?? [], players, ctx.nowMs, settings, group.timezone, organizerId, potFor(s.id), s.status === 'canceled' ? (charges.get(s.id) ?? null) : null, blockers.get(s.id) ?? { spent: [], requested: [] }, timeShift, soloId),
     hiddenFromPlayers: hiddenIds.has(s.id),
     ...(moneyRework && listHidden.has(s.id) ? { hiddenFromList: true } : {}),
     ...(gameDay.on && courtOrNull(s.court) !== null ? { courtNum: courtOrNull(s.court)! } : {}),
@@ -427,7 +430,6 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
   const secondChance = await secondChanceFlags(ctx, group.id);
   // Zip 121 "CourtReserve sync" (server/courtReserve.ts): the court alert cards, only while on (off: this answer is exactly main's). Its one
   // read rode the shared trip above; a read older than 10 minutes starts a fresh one after this answer is sent.
-  const cr = await courtReserveFlags(ctx, group.id);
   const crView = cr.on
     ? courtReserveHome(ctx, group, await crRowsFor(ctx.db, group.id, ctx.nowMs), sessions, new Map(sessionViews.map((s) => [s.id, s.confirmedCount])), crTourOf(tourView))
     : null;
@@ -598,7 +600,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     // Zip 37 (server/homeScreenTip.ts, server/gameDayText.ts): the two Settings rows only, only while on (the admin screens do not change).
     ...((await homeScreenTipForAll(ctx.db, group.id)) ? { homeScreenTipForAll: true as const } : {}),
     ...((await gameDayTextForAll(ctx.db, group.id)) ? { gameDayTextForAll: true as const } : {}),
-    ...(secondChance.on ? { secondChance: await secondChanceView(ctx, group, sessions, rosters, organizerId, sessionViews, playerLinkFor(ctx, group)) } : {}),
+    ...(secondChance.on ? { secondChance: await secondChanceView(ctx, group, sessions, rosters, organizerId, sessionViews, playerLinkFor(ctx, group), soloId) } : {}),
     ...(secondChance.forAll ? { secondChanceForAll: true as const } : {}),
     ...(crView ? { courtReserve: crView } : {}),
     ...(cr.forAll ? { courtReserveForAll: true as const } : {}),
@@ -618,7 +620,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     })(),
     // Preview only (shared/previewCalm.ts): never on live.
     ...(previewCalmFor(ctx) ? { previewCalm: true as const } : {}),
-    ...(moneyRework ? { hiddenGames: await hiddenGamesView(ctx, group.id, markedHidden, creditSessionIds, charges), gameMonthCounts: await gameMonthCounts(ctx, group, listHidden) } : {}),
+    ...(moneyRework ? { hiddenGames: await hiddenGamesView(ctx, group.id, markedHidden, creditSessionIds, charges, soloId), gameMonthCounts: await gameMonthCounts(ctx, group, listHidden) } : {}),
   };
 }
 
@@ -2641,6 +2643,7 @@ export async function monthGames(ctx: Ctx): Promise<{ month: string; sessions: A
   const rows = results.filter((s) => s.starts_at >= shownFrom || Number(s.shown_early) === 1);
   const players = await getPlayers(ctx.db, group.id);
   const organizerId = await organizerIdOf(ctx.db, group);
+  const soloId = (await courtReserveOn(ctx, group.id)) ? organizerId : null; // Zip 121b only-me rule
   const timeShift = await timeShiftFor(ctx, group.id);
   const ledger = await loadLedger(ctx.db, group.id);
   const charges = await loadCancelCharges(ctx.db, group.id);
@@ -2654,9 +2657,9 @@ export async function monthGames(ctx: Ctx): Promise<{ month: string; sessions: A
   for (const s of rows) {
     const roster = await loadRoster(ctx.db, s.id);
     const blockers = s.finalized_at ? await reopenBlockers(ctx, s.id) : { spent: [], requested: [] };
-    const hidden = marked.has(s.id) && !sessionHasMoney(s, roster, creditSessionIds, charges);
+    const hidden = marked.has(s.id) && !sessionHasMoney(s, roster, creditSessionIds, charges, soloId);
     sessions.push({
-      ...adminSessionView(s, roster, players, ctx.nowMs, settings, tz, organizerId, potFor(s.id), s.status === 'canceled' ? (charges.get(s.id) ?? null) : null, blockers, timeShift),
+      ...adminSessionView(s, roster, players, ctx.nowMs, settings, tz, organizerId, potFor(s.id), s.status === 'canceled' ? (charges.get(s.id) ?? null) : null, blockers, timeShift, soloId),
       hiddenFromPlayers: hiddenIds.has(s.id),
       ...(hidden ? { hiddenFromList: true } : {}),
     });
@@ -2671,7 +2674,7 @@ export async function monthGames(ctx: Ctx): Promise<{ month: string; sessions: A
 /** hiddenGamesView's games read, word for word (Zip 68: the dashboard sends it in its shared trip, and each hidden game's roster in a later one). */
 const allGamesNewestFirstRead = (groupId: string): ReadSpec => ({ sql: 'SELECT * FROM sessions WHERE group_id = ? ORDER BY starts_at DESC', values: [groupId] });
 
-async function hiddenGamesView(ctx: Ctx, groupId: string, hidden: Set<string>, creditSessionIds: Set<string>, charges: Map<string, number>): Promise<NonNullable<AdminDashboard['hiddenGames']>> {
+async function hiddenGamesView(ctx: Ctx, groupId: string, hidden: Set<string>, creditSessionIds: Set<string>, charges: Map<string, number>, soloId: string | null): Promise<NonNullable<AdminDashboard['hiddenGames']>> {
   if (hidden.size === 0) return [];
   const q = allGamesNewestFirstRead(groupId);
   const { results } = await ctx.db
@@ -2682,7 +2685,7 @@ async function hiddenGamesView(ctx: Ctx, groupId: string, hidden: Set<string>, c
   for (const r of results) {
     if (!hidden.has(r.id)) continue;
     // A marked game that has money in it is not hidden (money is never hidden): it is back in the lists, so it is not listed here.
-    if (sessionHasMoney(r, await loadRoster(ctx.db, r.id), creditSessionIds, charges)) continue;
+    if (sessionHasMoney(r, await loadRoster(ctx.db, r.id), creditSessionIds, charges, soloId)) continue;
     out.push({ id: r.id, startsAt: r.starts_at, label: r.status === 'canceled' ? (r.cancel_reason ? `Canceled - ${r.cancel_reason}` : 'Canceled') : (r.note ?? 'Game') });
   }
   return out;
@@ -2700,7 +2703,7 @@ export async function hideFromList(ctx: Ctx, body: Record<string, unknown>) {
   // Money is never hidden: a game with a payment, credit from it, somebody owing, a court to pay for, a late fee or a venue charge stays in Money.
   if (hidden) {
     const creditIds = new Set((await loadLedger(ctx.db, group.id)).map((e) => e.sessionId).filter((x): x is string => !!x));
-    if (sessionHasMoney(session, await loadRoster(ctx.db, session.id), creditIds, await loadCancelCharges(ctx.db, group.id))) throw new HttpError(409, 'has_money', HAS_MONEY_MESSAGE);
+    if (sessionHasMoney(session, await loadRoster(ctx.db, session.id), creditIds, await loadCancelCharges(ctx.db, group.id), await soloIdFor(ctx, group))) throw new HttpError(409, 'has_money', HAS_MONEY_MESSAGE);
   }
   const was = (await adminHiddenGameIds(ctx.db, group.id)).has(session.id);
   if (was === hidden) return { ok: true, changed: false, hidden };

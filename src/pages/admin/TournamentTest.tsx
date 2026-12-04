@@ -62,7 +62,7 @@ const STAGES = [
   {
     stage: 'zip121_autoin',
     label: '121: auto-in',
-    line: 'You are in every game by yourself (the games already here too: the count is in the answer). A game with only your name: no In or Out on the row or the card. Its gear: Out, keep court (the game and the court stay). Then the gear shows a small Back in.',
+    line: 'You are in every upcoming game by yourself, hidden ones too (the line below checks it). A game with only your name counts as nobody in: no Finalize, Hide from list stays. No In or Out on the row or the card. Its gear: Out, keep court (the game and the court stay). Then the gear shows a small Back in.',
   },
   // Zip 119 (🎾119.late arrivals): Running late on the night card, Might be late before it. "View as" the name in each line.
   {
@@ -624,6 +624,8 @@ function TestBody({ ctx }: { ctx: AdminCtx }) {
   const [allTests, setAllTests] = useState(false);
   // Zip 88: picture 2's look shows under its stage once tapped.
   const [look, setLook] = useState(false);
+  // Zip 121b: stage 8's own check line ("Upcoming games: 13 · Games I am in: 13"), under its button once it ran.
+  const [tally, setTally] = useState<string | null>(null);
   const now = t
     ? `${t.formatPending ? 'Players vote' : t.format === 'americano' ? 'Americano' : 'Locked doubles'} · ${nowWords[t.status] ?? 'Sign-up open'}${t.finalDate && (t.status === 'date_picked' || t.status === 'tickets') ? `: ${dayLong(t.finalDate)}` : ''}`
     : 'No tournament';
@@ -632,7 +634,8 @@ function TestBody({ ctx }: { ctx: AdminCtx }) {
     if (stage === 'zip88_early') setLook(true);
     setBusy(stage);
     try {
-      const made = await api<{ seen?: string }>('POST', '/api/admin/tournament-test', { stage, format });
+      const made = await api<{ seen?: string; tally?: string }>('POST', '/api/admin/tournament-test', { stage, format });
+      if (stage === 'zip121_autoin') setTally(typeof made?.tally === 'string' ? made.tally : null);
       // Zip 108: the History badge's stages set this phone's History last-seen time (the dashboard below then counts from it).
       if (typeof made?.seen === 'string') storageSet(HISTORY_SEEN_KEY, made.seen);
       await ctx.reload();
@@ -679,6 +682,11 @@ function TestBody({ ctx }: { ctx: AdminCtx }) {
         {busy === s.stage ? 'Working…' : s.label}
       </button>
       <p className="tm-card-note">{s.line}</p>
+      {s.stage === 'zip121_autoin' && tally && (
+        <p className="tm-card-note" data-autoin-tally>
+          <b>{tally}</b>
+        </p>
+      )}
     </div>
   );
   return (

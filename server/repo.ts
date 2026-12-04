@@ -1,3 +1,4 @@
+import { realHeads } from '../shared/autoIn';
 import { type SeatPrice, seatPrices } from '../shared/pricing';
 import { type GamePrice, gameMinutes, gamePrice, lengthRow } from '../shared/gameLength';
 import { planSessions } from '../shared/schedule';
@@ -540,7 +541,7 @@ export function sharesFor(session: SessionRow, roster: RosterRow[], settings: Gr
   return new Map([...pricesFor(session, roster, settings)].map(([id, p]) => [id, p.cents]));
 }
 
-export function statusInput(session: SessionRow, roster: RosterRow[]): StatusInput {
+export function statusInput(session: SessionRow, roster: RosterRow[], soloId: string | null = null): StatusInput {
   const confirmed = confirmedOf(roster);
   return {
     startsAt: session.starts_at,
@@ -551,8 +552,8 @@ export function statusInput(session: SessionRow, roster: RosterRow[]): StatusInp
     courtState: session.court_state === 'waitlist' ? null : session.court_state,
     cancellationDeadlineAt: session.cancellation_deadline_at,
     adminDecision: session.admin_decision,
-    // Zip 42: guests count like players (headCount is confirmed.length when no game has a guest).
-    confirmedCount: headCount(confirmed),
+    // Zip 42: guests count like players (headCount is confirmed.length when no game has a guest). Zip 121b: the organizer's seat alone is 0.
+    confirmedCount: realHeads(confirmed, soloId),
 
     unconfirmedAttendanceCount: confirmed.filter((r) => !r.attendance_confirmed_at).length,
   };

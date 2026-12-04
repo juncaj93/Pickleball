@@ -147,7 +147,7 @@ describe('Zip 121 auto-in', () => {
     expect(w.sent.length).toBeGreaterThan(n0);
   });
 
-  it('the backfill: counts the games already there without him, puts him in each once; skips a game he left and a hidden one', async () => {
+  it('the backfill: counts the games already there without him, puts him in each once (a hidden one too, Zip 121b); skips a game he left', async () => {
     const { autoInBackfill } = await import('../server/autoIn');
     const w = await world();
     const games = await w.ahead();
@@ -162,13 +162,16 @@ describe('Zip 121 auto-in', () => {
     const group = await w.app.db.prepare('SELECT * FROM groups').first<any>();
     const ctx: any = { db: w.app.db, env: w.app.env, nowMs: w.app.now, nowIso: new Date(w.app.now).toISOString(), req: new Request('https://x.test') };
     const dry = await autoInBackfill(ctx, group, false);
-    expect(dry.games).toBe(games.length - 2);
-    for (const g of games.slice(2)) expect(await w.rows(g.id)).toEqual([]);
+    expect(dry.games).toBe(games.length - 1);
+    for (const g of games.slice(1)) expect(await w.rows(g.id)).toEqual([]);
     const run = await autoInBackfill(ctx, group, true);
-    expect(run.joined).toBe(games.length - 2);
-    for (const g of games.slice(2)) expect((await w.rows(g.id)).map((r: any) => r.status)).toEqual(['confirmed']);
+    expect(run.joined).toBe(games.length - 1);
+    for (const g of games.slice(1)) expect((await w.rows(g.id)).map((r: any) => r.status)).toEqual(['confirmed']);
     expect((await w.rows(games[0].id)).map((r: any) => r.status)).toEqual(['withdrawn']);
-    expect(await w.rows(games[1].id)).toEqual([]);
+    // The hidden game: he is in, and with only him in it stays hidden (the only-me rule: no money).
+    expect((await w.organizer.call('PUT', '/api/admin/money-rework', { on: true })).status).toBe(200);
+    const d = (await w.organizer.call('GET', '/api/admin/dashboard')).data;
+    expect(d.sessions.find((s: any) => s.id === games[1].id).hiddenFromList).toBe(true);
     // Again: nothing left to do, never a second row.
     expect((await autoInBackfill(ctx, group, true)).games).toBe(0);
     for (const g of games) expect((await w.rows(g.id)).length).toBeLessThanOrEqual(1);
@@ -185,7 +188,7 @@ describe('Zip 121 auto-in', () => {
     expect((await w.organizer.call('PUT', '/api/admin/courtreserve-switch', { on: false })).status).toBe(200);
     expect('autoIn' in (await alexPhone.call('GET', '/api/group')).data).toBe(false);
   });
-  it('review fixes: keep court only while the sync is on; auto-in writes History; a game with a late drop on it is left alone', async () => {
+  it('review fixes: keep court only while the sync is on; auto-in writes History; a game with a late drop gets him too, and the late fee stays (his seat is never a sub)', async () => {
     const { autoInBackfill } = await import('../server/autoIn');
     const w = await world();
     expect((await w.organizer.call('PUT', '/api/admin/late-fees', { on: true })).status).toBe(200);
@@ -201,10 +204,13 @@ describe('Zip 121 auto-in', () => {
     expect(lateBefore[0].late_drop_at).not.toBeNull();
     const group = await w.app.db.prepare('SELECT * FROM groups').first<any>();
     const ctx: any = { db: w.app.db, env: w.app.env, nowMs: w.app.now, nowIso: new Date(w.app.now).toISOString(), req: new Request('https://x.test') };
+    const creditBefore = await w.credit();
     const run = await autoInBackfill(ctx, group, true);
-    expect(run.ids).not.toContain(games[0].id);
-    expect(await w.rows(games[0].id)).toEqual([]);
+    expect(run.ids).toContain(games[0].id);
+    expect((await w.rows(games[0].id)).map((r: any) => r.status)).toEqual(['confirmed']);
+    // Blair's late drop is untouched: same row, still owing, no credit moved (his auto-in seat is not a sub).
     expect(await w.rows(games[0].id, w.byName.Blair)).toEqual(lateBefore);
+    expect(await w.credit()).toEqual(creditBefore);
     // History: one player_join line per game he was put in, marked auto_in.
     const lines = (await w.app.db.prepare("SELECT session_id, details_json FROM admin_audit_log WHERE action = 'player_join'").all<any>()).results.filter((r: any) => JSON.parse(r.details_json).source === 'auto_in');
     expect(lines.length).toBe(run.joined);

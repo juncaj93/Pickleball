@@ -17,7 +17,7 @@ import type { Ctx } from './context';
 import type { D1PreparedStatement } from './db';
 import { newId } from './crypto';
 import type { requireAdmin } from './auth';
-import { autoInBackfill } from './autoIn';
+import { autoInBackfill, autoInTally } from './autoIn';
 import { courtReserveForAll, pollCourtReserve, setCourtReserveForAll } from './courtReserve';
 import { courtOpensMs, CR_FAKE_TASK, dayKey } from '../shared/courtReserve';
 import { HIDDEN_GAME_TASK } from './moneyRework';
@@ -162,20 +162,35 @@ export async function zip121Stage(ctx: Ctx, group: Group, stage: Zip121Stage, ot
   const alex = await ctx.db.prepare('SELECT organizer_player_id AS id FROM groups WHERE id = ?').bind(group.id).first<{ id: string | null }>();
 
   if (stage === 'zip121_autoin') {
-    // Zip 121 auto-in: Home as the first stage (the next game booked, the rest of the two weeks booked), then the backfill of the games already
-    // there (this preview only): first counted, then run. The game to look at: the first one still ahead where he is the only one in; if a
-    // last run left him out of it (Out, keep court), he is put back in first.
+    // Zip 121 auto-in: Home as the first stage (the next game booked, the rest of the two weeks booked), then the backfill of EVERY game already
+    // there (this preview only; Zip 121b: hidden games and games with a late drop too): first counted, then run. A game a last run left him
+    // out of (Out, keep court) is put back first, so the picture starts clean. Then the check line: upcoming games against games he is in.
     await read(ctx, group, [booking(first, 4), ...background([])]);
+    let restored = 0;
+    if (alex?.id) {
+      const { results: left } = await ctx.db
+        .prepare(
+          `SELECT s.id FROM sessions s JOIN session_players sp ON sp.session_id = s.id AND sp.player_id = ?
+           WHERE s.group_id = ? AND s.status <> 'canceled' AND s.finalized_at IS NULL AND s.starts_at > ? AND sp.status <> 'confirmed'`,
+        )
+        .bind(alex.id, group.id, ctx.nowIso)
+        .all<{ id: string }>();
+      for (const r of left) {
+        const session = await getSession(ctx.db, group.id, r.id);
+        if (!session) continue;
+        const res = await joinSession(ctx.db, session, alex.id, ctx.nowMs, 'organizer', settingsOf(group), { noSub: true }).catch(() => null);
+        await clearLateDrop(ctx.db, session.id, alex.id);
+        if (res?.result === 'confirmed') restored++;
+      }
+    }
     const would = await autoInBackfill(ctx, group, false);
     const done = await autoInBackfill(ctx, group, true);
+    const t = await autoInTally(ctx, group);
+    const tally = `Upcoming games: ${t.upcoming} · Games I am in: ${t.in}${t.out ? ` · Left by Out, keep court: ${t.out}` : ''}${t.upcoming === t.in ? ' ✓' : ' ✗'}`;
     const target = (await games(ctx, group)).find((g) => g.n === 0 && !g.hid);
-    if (!alex?.id || !target) return { ok: false, stage, note: 'No game with nobody else in on this preview.', backfill: { games: would.games, joined: done.joined } };
-    const session = await getSession(ctx.db, group.id, target.id);
-    if (session) {
-      await joinSession(ctx.db, session, alex.id, ctx.nowMs, 'organizer', settingsOf(group)).catch(() => null);
-      await clearLateDrop(ctx.db, session.id, alex.id);
-    }
-    return { ok: true, stage, game: target.id, organizer: alex.id, backfill: { games: would.games, joined: done.joined } };
+    const backfill = { games: would.games, joined: done.joined, restored };
+    if (!alex?.id || !target) return { ok: false, stage, note: 'No game with nobody else in on this preview.', backfill, tally, upcoming: t.upcoming, in: t.in };
+    return { ok: t.upcoming === t.in, stage, game: target.id, organizer: alex.id, backfill, tally, upcoming: t.upcoming, in: t.in };
   }
   if (stage === 'zip121_icons' || stage === 'zip121_nocourt') {
     await read(ctx, group, [booking(first, 4), ...background([])]);

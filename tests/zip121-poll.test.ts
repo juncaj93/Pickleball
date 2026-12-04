@@ -1,7 +1,7 @@
 // Zip 121 (🎾121.courtreserve): the 5 minute clock reading the CourtReserve calendar, end to end through /api/cron/tick and Home, with a fake
 // calendar and a fake Telegram. Never the real link: COURTRESERVE_FEED_URL here is a made-up address the fake fetch answers.
 import { describe, expect, it } from 'vitest';
-import { DAY, HOUR, sentText, setupGroup, TestApp } from './harness';
+import { DAY, HOUR, playerPhone, sentText, setupGroup, TestApp } from './harness';
 import { BROKEN_TEXT, COURTRESERVE_SYNC } from '../shared/courtReserve';
 
 const SECRET = 'zip121-cron-secret-0123456789abcdef0123456789';
@@ -321,6 +321,8 @@ describe('Zip 121: the clock reads the calendar', () => {
     await w.tick();
     const id = (await w.game(TUE)).id;
     await w.organizer.call('POST', `/api/admin/sessions/${id}/me`, { in: true });
+    // Zip 121b: a real player in too (the organizer's seat alone counts as nobody in: see the next test).
+    expect((await (await playerPhone(w, 'Blair')).call('POST', `/api/sessions/${id}/join`, {})).status).toBe(200);
     w.feed.now = { status: 200, body: cal(ev(WED, WED_END, 'Court #2')) };
     await w.tick();
     await w.tick();
@@ -330,6 +332,21 @@ describe('Zip 121: the clock reads the calendar', () => {
     expect(w.crSent().filter((t) => t.startsWith('Court is gone'))).toHaveLength(1);
     const d = (await w.organizer.call('GET', '/api/admin/dashboard')).data;
     expect(d.courtReserve.cards.map((c: any) => c.kind)).toContain('gone');
+  });
+
+  it('Zip 121b only-me rule: a booking that vanishes with ONLY the organizer in is a game with nobody in: no "Court is gone" Telegram', async () => {
+    const w = await world();
+    w.feed.now = { status: 200, body: cal(ev(TUE, TUE_END, 'Court #4')) };
+    await w.tick();
+    const id = (await w.game(TUE)).id;
+    await w.organizer.call('POST', `/api/admin/sessions/${id}/me`, { in: true });
+    w.feed.now = { status: 200, body: cal(ev(WED, WED_END, 'Court #2')) };
+    await w.tick();
+    await w.tick();
+    const g = await w.game(TUE);
+    expect(g.status).not.toBe('canceled');
+    expect(g.booking_status).toBe('needs_booking');
+    expect(w.crSent().filter((t) => t.startsWith('Court is gone'))).toHaveLength(0);
   });
 
   it('Home: on asks the same number of database trips as off (its one read rides the shared trip); no calendar to read starts no read', async () => {

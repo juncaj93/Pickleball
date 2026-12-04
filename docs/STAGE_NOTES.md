@@ -10134,3 +10134,12 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
   (`ensureSessions` hook), `server/admin.ts` (`keepCourt`), `src/pages/admin/GameMenu.tsx`. Tests: `tests/zip121-autoin.test.ts`, e2e check I.
   Money question for Alex: his own seat is priced and shown exactly as before, but a game with only him in now counts as "has money", so
   Hide from list goes away for it and it waits for Finalize like any played game.
+- Zip 121b (Fri Dec 4, Alex's preview test): Tue Dec 15 and Thu Dec 24 (and 6 more) had no Alex. Root cause: the backfill skipped games
+  marked "Hide from list", and the preview's starter data (scripts/preview-world-small.ts) marks every empty upcoming game that way; his
+  player card shows the check badge and the calendar and send buttons only on a game he is in, so those cards looked bare. Fixed: auto-in
+  skips nothing but games he already has a row on (hidden games and games with a late drop included; his seat is never a sub, so nobody's
+  late fee is cleared). Every path: the weekly upkeep, Add game, the calendar, a tournament that became a game (new hook), and the 5 minute
+  clock's catch-up for any game made since the switch went on (server/autoIn.ts autoInCatchUp). Stage 8 shows "Upcoming games: N · Games I
+  am in: N". The only-me rule (shared/autoIn.ts): while on, a game with only his seat counts as nobody in for money (Hide from list stays, no
+  Finalize ask, Money says not played), player-facing counts, Second Chance, the cancel warnings and the calendar's cards and Telegrams; a
+  second person in makes it a normal game. His seat, its price and all money unchanged. Tests: tests/zip121b-onlyme.test.ts, e2e check J.

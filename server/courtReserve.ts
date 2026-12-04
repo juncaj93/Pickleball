@@ -141,7 +141,10 @@ async function load(ctx: Ctx, group: GroupRow): Promise<Loaded> {
     ctx.db.prepare('SELECT * FROM sessions WHERE group_id = ? AND starts_at > ? ORDER BY starts_at').bind(group.id, from),
     ctx.db
       .prepare(
-        `SELECT sp.session_id, ${heads} AS n FROM session_players sp JOIN sessions s ON s.id = sp.session_id
+        // Zip 121b only-me rule (shared/autoIn.ts; the sync is on whenever this runs): a game with only the organizer's own seat (no guest)
+        // counts as nobody in, for every card and Telegram that asks whether players are in.
+        `SELECT sp.session_id, CASE WHEN COUNT(*) = 1 AND ${heads} = 1 AND MAX(sp.player_id) = (SELECT g.organizer_player_id FROM groups g WHERE g.id = s.group_id) THEN 0 ELSE ${heads} END AS n
+         FROM session_players sp JOIN sessions s ON s.id = sp.session_id
          WHERE s.group_id = ? AND s.starts_at > ? AND sp.status = 'confirmed' GROUP BY sp.session_id`,
       )
       .bind(group.id, from),

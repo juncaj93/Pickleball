@@ -15,6 +15,8 @@
  *   G  broken calendar: the statuses stay, one fake Telegram
  *   I  auto-in (stage 8): his row shows only his name, no In or Out anywhere; the gear has "Out, keep court"; after it, the gear has "Back in"
  *      and the court stays as it was (pictures at 420 first, light and dark)
+ *   J  every game has him: the stage's line "Upcoming games: N · Games I am in: N" (also on the test page), and his own player screen shows a
+ *      calendar button on every game (it shows only on a game you are in)
  *   H  the sweep: nothing wider than the screen, no script errors, every width, scheme and text size (and light and dark pictures of each card)
  * Screenshots: .data/zip121-shots (not in git).
  */
@@ -220,6 +222,40 @@ async function sweep(b, name, { clips = [] } = {}) {
       assert((await count(page, '[data-cr-status="booked"]')) >= 2, 'the booked games stay booked');
       assert(!errors.length, errors.join('; '));
       await ctx.close();
+    });
+
+    await check('J every game has him: the stage line "Upcoming games: N · Games I am in: N", and his own screen shows each game as his (badge, calendar)', async () => {
+      const r = await b.stage('zip121_autoin');
+      assert(r.ok && r.upcoming > 0 && r.upcoming === r.in, `upcoming ${r.upcoming} vs in ${r.in}: ${JSON.stringify(r)}`);
+      assert(r.tally === `Upcoming games: ${r.upcoming} · Games I am in: ${r.in} ✓`, `the line: ${r.tally}`);
+      for (const scheme of ['light', 'dark']) {
+        // The test page: tapping the stage shows the line under its button.
+        const a = await b.adminHome({ width: 420, scheme, height: 1100 });
+        await a.page.locator('[data-tm-test-row="home"]').click();
+        await a.page.locator('[data-tm-stage="zip121_autoin"]').click();
+        const line = a.page.locator('[data-autoin-tally]');
+        await line.waitFor({ timeout: 15000 });
+        const t = flat(await line.innerText());
+        assert(/^Upcoming games: (\d+) · Games I am in: \1 ✓$/.test(t), `the line on the page: ${t}`);
+        await line.evaluate((n) => n.scrollIntoView({ block: 'center' }));
+        await a.page.locator('[data-tm-stage="zip121_autoin"]').locator('xpath=..').screenshot({ path: path.join(SHOTS, `autoin-tally-420-${scheme}.png`) });
+        assert(!a.errors.length, a.errors.join('; '));
+        await a.ctx.close();
+        // His own player screen, every game shown: each card is his (the calendar button shows only on a game you are in).
+        const p = await b.playerPage('Alex', { width: 420, scheme, height: 2600 });
+        const more = p.page.getByRole('button', { name: /More games/ });
+        if (await more.count()) await more.first().click();
+        await p.page.waitForTimeout(600);
+        const cards = await p.page.locator('article[id^="row-"]:not(.off)').evaluateAll((els) =>
+          // His: the green check on the date tile, and the calendar button (game day's card has Directions in its place).
+          els.map((e) => [e.id, !!e.querySelector('.tile-check') && !!e.querySelector('[data-card-calendar], .cal-icon-link, [data-card-directions], [aria-label="Directions"], a[href*="maps"]'), (e.innerText || '').replace(/\s+/g, ' ').slice(0, 40)]),
+        );
+        await p.page.screenshot({ path: path.join(SHOTS, `autoin-player-420-${scheme}.png`), fullPage: true });
+        const missing = cards.filter((c) => !c[1]);
+        assert(cards.length >= 4 && missing.length === 0, `cards not shown as his (check and calendar): ${JSON.stringify(missing)} of ${cards.length}`);
+        assert(!p.errors.length, p.errors.join('; '));
+        await p.ctx.close();
+      }
     });
 
     await check('I auto-in: only his name on the row, Out, keep court in the gear, then Back in; the court as it was', async () => {

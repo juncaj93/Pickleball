@@ -28,6 +28,7 @@ import {
 } from './repo';
 import { bookingOpensMs } from '../shared/time';
 import { agreedStart, isWaitingOnTime } from '../shared/timeShift';
+import { onlyOrganizerIn, realHeads } from '../shared/autoIn';
 import { guestIn, guestOwed, guestViewOf, headCount, lateShortSpots, seatUnits, sharesPaid } from '../shared/guestSpot';
 import { dropLeavesShort, FEE_KEPT, FEE_MIN_PLAYERS, feeSplitOf, lateFeeCutoffMs, lateFeeKind, lateFeePriceCents } from '../shared/lateFees';
 
@@ -71,6 +72,8 @@ export function playerSessionView(
   timeShift = false,
   /** The LATE_FEES switch for this screen (server/lateFees.ts): the drop dialog and banner say what a late drop costs. */
   lateFees = false,
+  /** Zip 121b only-me rule (shared/autoIn.ts): the organizer's id while auto-in is on (his seat alone shows as nobody in), else null. */
+  soloId: string | null = null,
 ): PlayerSessionView {
   const confirmed = confirmedOf(roster);
   // No waitlist (Zip 113, for good). An old waitlisted row (none on live) reads as not in yet: their I'm in takes a seat like anyone's.
@@ -182,7 +185,7 @@ export function playerSessionView(
       ...(guestIn(r) ? [{ name: r.guest_name as string, attendanceConfirmed: !!r.attendance_confirmed_at, guestOf: r.display_name }] : []),
     ]),
     openSpots: canceled || started ? 0 : openSpots(heads, MAX_PLAYERS_LIMIT),
-    countText: countText(heads, Number.POSITIVE_INFINITY),
+    countText: countText(realHeads(confirmed, soloId), Number.POSITIVE_INFINITY),
     // Zip 113 (fresh review): a phone with the app open across the deploy still runs the old page, which reads these three without a guard
     // (an unbooked game would crash on waitlist.slice). Always the same harmless values; remove a release or two after Zip 113 is live.
     ...LEGACY_SESSION_FIELDS,
@@ -259,10 +262,13 @@ export function adminSessionView(
   reopen: { spent: string[]; requested: string[] } = { spent: [], requested: [] },
   /** The TIME_SHIFT switch: "Confirmed 2 of 3 · Waiting on Dan". */
   timeShift = false,
+  /** Zip 121b only-me rule (shared/autoIn.ts): the organizer's id while auto-in is on (his seat alone counts as nobody in), else null. */
+  soloId: string | null = null,
 ): AdminSessionView {
   const confirmed = confirmedOf(roster);
   const prices = pricesFor(session, roster, settings);
-  const state = computeSessionState(statusInput(session, roster), nowMs, settings, tz);
+  const solo = onlyOrganizerIn(roster, soloId);
+  const state = computeSessionState(statusInput(session, roster, soloId), nowMs, settings, tz);
   const order = new Map<string, number>();
   confirmed.forEach((r, i) => order.set(r.id, i));
   const over = nowMs >= Date.parse(session.ends_at);
@@ -428,7 +434,7 @@ export function adminSessionView(
     cancelReason: session.status === 'canceled' ? session.cancel_reason : null,
     state,
     roster: entries,
-    confirmedCount: headCount(confirmed),
+    confirmedCount: realHeads(confirmed, soloId),
     waitlistCount: 0, // Zip 113: an old organizer page reads it (see LEGACY_SESSION_FIELDS)
     paidCount,
     payableCount: payable,
@@ -458,7 +464,7 @@ export function adminSessionView(
       settings,
     ),
     finalized,
-    needsFinalize: session.status !== 'canceled' && !session.finalized_at && over && roster.some((r) => r.status === 'confirmed' || (r.payment_status === 'paid' && !r.refunded_at && r.player_id !== organizerId)),
+    needsFinalize: session.status !== 'canceled' && !session.finalized_at && over && roster.some((r) => (r.status === 'confirmed' && !solo) || (r.payment_status === 'paid' && !r.refunded_at && r.player_id !== organizerId)),
     reopenBlockedBy: reopen.spent,
     reopenRequestedBy: reopen.requested,
     eligibleSubstitutes: state.flags.openSpots > 0 ? eligibleSubstitutes(roster, players) : [],
