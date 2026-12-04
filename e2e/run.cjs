@@ -299,7 +299,9 @@ function designReport() {
   for (const d of dows) {
     const color = getComputedStyle(d).color;
     const [r, g, b] = rgb(color);
-    if (!(r > g + 50 && r > b + 40)) problems.push(`weekday "${d.textContent}" is not red: ${color}`);
+    // Zip 124: a day word that is not Tuesday or Thursday is blue (the site's info blue); the rest stay red.
+    const offDay = d.classList.contains('dow-off');
+    if (offDay ? !(b > r + 40) : !(r > g + 50 && r > b + 40)) problems.push(`weekday "${d.textContent}" is not ${offDay ? 'blue' : 'red'}: ${color}`);
     const c = contrast(color, bgOf(d));
     if (c < 4.5) problems.push(`weekday "${d.textContent}" contrast ${c.toFixed(2)}`);
   }
