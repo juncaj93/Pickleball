@@ -153,6 +153,11 @@ html[data-game-day] .schedule > .sched.gd .dots.one-row {
   width: 14px;
   height: 14px;
 }
+/* Zip 131: the court icon on the player's Court button is 19 px at every width (centered with the words by measurement, e2e/zip131.cjs). */
+.gd-btn svg.gd-court-ic {
+  width: 19px;
+  height: 19px;
+}
 /* A 44 px tall tap area around the 30 px drawing. */
 .gd-btn::before {
   content: '';
