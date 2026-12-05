@@ -166,8 +166,8 @@ export function LevelList({
   flat?: boolean;
   theirPick?: number;
   theirName?: string;
-  /** Zip 79 (picture skills/01): the level agreed at the player's last tournament: a small gray "PREVIOUS" pill over its words (Zip 127); grayed
-   *  while another level is picked (the label stays). */
+  /** Zip 79 (picture skills/01): the level agreed at the player's last tournament: a small gray "PREVIOUS" pill over its words (Zip 127). While
+   *  another level is picked the row looks like any unpicked row; only the pill marks it (Alex, Dec 5). */
   previous?: number;
   /** Zip 95 (pictures 3 and 4): the level the organizer recommended after their last tournament: a small green "RECOMMENDED" tag and
    *  "Based on recent performance" over its words. Zip 127: the Sign up sheet opens with it picked (the tag stays). */

@@ -16,6 +16,8 @@
  *       tapping 3.0 and Next goes straight to the dates. Rowan (3.5, Rec 3.0 lower) opens on 3.0, Next: no level up. Sage (Rec equal) and Parker
  *       (no Rec): 3.5 picked, no RECOMMENDED. The balls and the key on every one. Pictures of Vic and Rowan at 420 and 390, light and dark,
  *       and the level up light and dark.
+ *   G   (Alex, Dec 5) the PREVIOUS row, not picked, has the same background, border and text colors as any unpicked row; only its PREVIOUS
+ *       pill is gray. 320, 390 and 420, light and dark.
  * Screenshots: .data/zip127-shots (not in git); the pictures for Alex at 2x, numbered.
  */
 const path = require('node:path');
@@ -417,6 +419,53 @@ const sheetFacts = (page) =>
       await page.locator('[data-tm-levelup]').waitFor({ timeout: 2000 });
       assert(!errors.length, errors.join(' | '));
       await ctx.close();
+    });
+
+    await check('G the PREVIOUS row looks like any unpicked row (background, border, text); only the pill is gray; 320, 390, 420, light and dark', async () => {
+      await b.stage('zip127_signup');
+      let n = 33;
+      for (const [who, prev, plain] of [
+        ['Vic', '300', '200'],
+        ['Rowan', '350', '400'],
+      ]) {
+        for (const width of [420, 390, 320]) {
+          for (const scheme of ['light', 'dark']) {
+            const { page, ctx, errors } = await b.playerPage(who, { width, scheme, dsf: who === 'Vic' ? 2 : 1 });
+            await openSignup(page);
+            const look = (lv) =>
+              page.locator(`[data-tm-step="1"] [data-level="${lv}"]`).evaluate((el) => {
+                const cs = getComputedStyle(el);
+                const num = getComputedStyle(el.querySelector('.tm-level-num'));
+                const text = el.querySelector('.tm-level-text');
+                const words = [...text.childNodes].find((x) => x.nodeType === 3);
+                const range = document.createRange();
+                range.selectNodeContents(text);
+                return {
+                  bg: cs.backgroundColor,
+                  border: `${cs.borderTopWidth} ${cs.borderTopStyle} ${cs.borderTopColor}`,
+                  opacity: cs.opacity,
+                  num: num.color,
+                  text: getComputedStyle(text).color,
+                  hasWords: !!words,
+                };
+              });
+            const p = await look(prev);
+            const q = await look(plain);
+            assert((await page.locator(`[data-tm-step="1"] [data-level="${prev}"]`).getAttribute('aria-checked')) === 'false', `${who}: previous not picked`);
+            for (const k of ['bg', 'border', 'opacity', 'num', 'text']) assert(p[k] === q[k], `${who} ${width} ${scheme}: ${k} ${p[k]} vs ${q[k]}`);
+            const pill = await page.locator('[data-tm-previous] .tm-level-prevtag').evaluate((e) => [getComputedStyle(e).backgroundColor, getComputedStyle(e).color]);
+            assert(pill[0] !== 'rgba(0, 0, 0, 0)' && pill[0] !== p.bg, `${who}: the pill keeps its gray (${pill} on ${p.bg})`);
+            await b.noWider(page, `G ${who} ${width} ${scheme}`);
+            if (who === 'Vic') {
+              await page.locator(`[data-tm-step="1"] [data-level="${prev}"]`).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+              await page.waitForTimeout(200);
+              await shot(page, `${n++}-previous-plain-${width}-${scheme}`);
+            }
+            assert(!errors.length, errors.join(' | '));
+            await ctx.close();
+          }
+        }
+      }
     });
   } finally {
     await b.close();
