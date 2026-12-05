@@ -58,7 +58,7 @@ describe('Need players: fewer than 4 in, game within 48 hours', () => {
     expect(c.chat).toBe(true);
     expect(c.phones).toEqual([]);
     expect(c.who).toBe('Group chat');
-    expect(c.body).toBe(`Need 2 more for pickleball Tue Nov 3, 8:00 PM. In? ${LINK}`);
+    expect(c.body).toMatch(new RegExp(`^Pickleball Tue Nov 3 @ 8pm!\\nOnly 2 in\\. We need 2 more or we cancel the court (tonight|now|soon)\\.\\n\\n${LINK}$`));
     expect(smsHref(null, c.body, true)).toBe(`sms:&body=${encodeURIComponent(c.body)}`);
   });
 
@@ -67,9 +67,9 @@ describe('Need players: fewer than 4 in, game within 48 hours', () => {
     const s = await on(ctx, '2026-11-03');
     await join(ctx, s.id, ['Alex', 'Blair', 'Casey']);
     ctx.app.now = Date.parse(s.startsAt) - 30 * HOUR; // Mon 2:00 PM
-    expect((await now(ctx)).all.find((x) => x.kind === 'need')!.body).toBe(`Need 1 more for pickleball tomorrow, 8:00 PM. In? ${LINK}`);
+    expect((await now(ctx)).all.find((x) => x.kind === 'need')!.body).toBe(`Pickleball tomorrow @ 8pm!\nOnly 3 in. We need 1 more or we cancel the court tonight.\n\n${LINK}`);
     ctx.app.now = Date.parse(s.startsAt) - 5 * HOUR;
-    expect((await now(ctx)).all.find((x) => x.kind === 'need')!.body).toBe(`Need 1 more for pickleball tonight, 8:00 PM. In? ${LINK}`);
+    expect((await now(ctx)).all.find((x) => x.kind === 'need')!.body).toBe(`Pickleball tonight @ 8pm!\nOnly 3 in. We need 1 more or we cancel the court tonight.\n\n${LINK}`);
     await join(ctx, s.id, ['Devon']);
     expect(kinds((await now(ctx)).all)).not.toContain('need');
   });
@@ -104,7 +104,7 @@ describe('Check-in: 4 or more in, from the night-before last call (25 hours befo
     const { d, all } = await now(ctx);
     const c = all.find((x) => x.kind === 'checkin')!;
     expect(c).toBeDefined();
-    expect(c.body).toBe(`Pickleball tomorrow, 8:00 PM. Can’t make it? Update here: ${LINK}`);
+    expect(c.body).toBe(`Pickleball tomorrow @ 8pm!\nCan’t make it? Let me know.\n\n${LINK}`);
     // To the players who are in (numbers), not the waitlist.
     expect(c.chat).toBe(false);
     expect(c.who).toBe('4 players');
@@ -112,7 +112,7 @@ describe('Check-in: 4 or more in, from the night-before last call (25 hours befo
     expect(c.missing).toEqual([]);
     // Still there on game day (words change to tonight), until the game starts.
     at(ctx, '2026-11-03T20:00:00Z');
-    expect((await now(ctx)).all.find((x) => x.kind === 'checkin')!.body).toBe(`Pickleball tonight, 8:00 PM. Can’t make it? Update here: ${LINK}`);
+    expect((await now(ctx)).all.find((x) => x.kind === 'checkin')!.body).toBe(`Pickleball tonight @ 8pm!\nCan’t make it? Let me know.\n\n${LINK}`);
     at(ctx, '2026-11-04T01:00:00Z');
     expect(kinds((await now(ctx)).all)).not.toContain('checkin');
   });
