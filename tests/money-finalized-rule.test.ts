@@ -41,9 +41,12 @@ describe('Money: fully paid games go to Previous only once finalized (real serve
     d = await dash();
     v = splitGames(d.sessions, month(s.startsAt), app.now, TZ);
     expect(ids(v.main)).toContain(s.id);
-    // Finalized (4 played, $14 each, everyone paid): Previous games.
+    // Finalized (4 played, $14 each, everyone paid): still first while it is today (Zip 131 round 4), then Previous games the next day.
     expect((await w.organizer.call('POST', `/api/admin/sessions/${s.id}/finalize`, { everyone: true })).status).toBe(200);
     d = await dash();
+    v = splitGames(d.sessions, month(s.startsAt), app.now, TZ);
+    if (new Date(app.now - 5 * HOUR).toISOString().slice(0, 10) === new Date(Date.parse(s.startsAt) - 5 * HOUR).toISOString().slice(0, 10)) expect(ids(v.main)[0]).toBe(s.id);
+    app.now = Date.parse(s.startsAt) + 24 * HOUR;
     v = splitGames(d.sessions, month(s.startsAt), app.now, TZ);
     expect(ids(v.previous)).toContain(s.id);
     expect(ids(v.main)).not.toContain(s.id);

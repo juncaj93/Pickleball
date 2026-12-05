@@ -115,11 +115,14 @@ describe('review-final: instant taps', () => {
     const before = splitGames(d.sessions, '2026-11', Date.parse(NOW), 'America/Detroit');
     expect(before.main.map((g) => g.s.id)).toEqual(['A', 'B']);
     const after = splitGames(applyOps(d, [{ kind: 'paid', sessionId: 'A', playerId: 'a2' }]).sessions, '2026-11', Date.parse(NOW), 'America/Detroit');
-    // A is fully paid but not finalized: it stays in the list (after B, which still owes); nothing moves to Previous.
-    expect(after.main.map((g) => g.s.id)).toEqual(['B', 'A']);
+    // A is fully paid but not finalized: it stays in the list; nothing moves to Previous. Zip 131 round 4: A is today's game, so it stays first.
+    expect(after.main.map((g) => g.s.id)).toEqual(['A', 'B']);
     expect(after.previous).toHaveLength(0);
-    // Once finalized, it goes to Previous games.
-    const done = splitGames(applyOps({ ...d, sessions: d.sessions.map((s: any) => (s.id === 'A' ? { ...s, finalized: { priceCents: 1400 } } : s)) }, [{ kind: 'paid', sessionId: 'A', playerId: 'a2' }]).sessions, '2026-11', Date.parse(NOW), 'America/Detroit');
+    // Once finalized: still first until the day ends (Zip 131 round 4), then Previous games.
+    const finalized = applyOps({ ...d, sessions: d.sessions.map((s: any) => (s.id === 'A' ? { ...s, finalized: { priceCents: 1400 } } : s)) }, [{ kind: 'paid', sessionId: 'A', playerId: 'a2' }]).sessions;
+    const tonight = splitGames(finalized, '2026-11', Date.parse(NOW), 'America/Detroit');
+    expect(tonight.main.map((g) => g.s.id)).toEqual(['A', 'B']);
+    const done = splitGames(finalized, '2026-11', Date.parse('2026-11-05T05:01:00.000Z'), 'America/Detroit'); // Thu 12:01 AM
     expect(done.main.map((g) => g.s.id)).toEqual(['B']);
     expect(done.previous.map((g) => g.s.id)).toEqual(['A']);
   });
