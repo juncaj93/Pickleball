@@ -214,6 +214,11 @@ describe('zip 130: on', () => {
     expect((await w.awards({ overPick: 'none' })).status).toBe(200);
     e = (await w.tour()).end;
     expect(e.over).toMatchObject({ names: '', picked: 'none', winners: [] });
+    // null: back to the computed winner.
+    expect((await w.awards({ overPick: null as unknown as string })).status).toBe(200);
+    e = (await w.tour()).end;
+    expect(e.over.picked).toBeUndefined();
+    expect(e.over.winners).toEqual(computed);
     // Back to a player, then Reveal: End pays exactly Alex's choice.
     expect((await w.awards({ overPick: last.key, over: 700 })).status).toBe(200);
     e = (await w.tour()).end;
@@ -278,6 +283,29 @@ describe('zip 130: on', () => {
     const later = (await w.tour()).overachiever.rows as { name: string; games: number }[];
     expect(later.find((x) => x.name === 'Kai')).toMatchObject({ games: 1 });
     expect(later.find((x) => x.name === leaving.name)).toMatchObject({ games: left.games });
+    // The swap is written down with the team's games already on a court or done.
+    const sw = JSON.parse((raw.prepare('SELECT award_pick FROM tournaments WHERE id = ?').get(made.id) as { award_pick: string }).award_pick).overSwaps;
+    expect(sw).toHaveLength(1);
+    expect(sw[0]).toMatchObject({ seat, out: one.player_a, in: w.c.byName.Kai });
+    expect(sw[0].before.length).toBeGreaterThan(0);
+  });
+
+  it('switch off: a swap writes nothing for the award', async () => {
+    const w = await previewWorld();
+    const made = await w.stage('zip130_doubles');
+    const raw = w.raw;
+    const one = raw.prepare('SELECT player_a FROM tournament_teams WHERE tournament_id = ? ORDER BY seat LIMIT 1').get(made.id) as { player_a: string };
+    for (const table of ['tournament_signups', 'tournament_tickets']) {
+      const row = raw.prepare(`SELECT * FROM ${table} WHERE tournament_id = ? AND player_id = ?`).get(made.id, one.player_a) as Record<string, unknown> | undefined;
+      if (!row) continue;
+      const copy: Record<string, unknown> = { ...row, id: `kai-${table}`, player_id: w.c.byName.Kai };
+      const cols = Object.keys(copy);
+      raw.prepare(`INSERT INTO ${table} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).run(...cols.map((k) => copy[k] as never));
+    }
+    const before = (raw.prepare('SELECT award_pick FROM tournaments WHERE id = ?').get(made.id) as { award_pick: string | null }).award_pick;
+    const r = await w.ctx.organizer.call('POST', `/api/admin/tournament/${made.id}/games`, { action: 'left', playerId: one.player_a, swapIn: w.c.byName.Kai });
+    expect(r.status, r.text).toBe(200);
+    expect((raw.prepare('SELECT award_pick FROM tournaments WHERE id = ?').get(made.id) as { award_pick: string | null }).award_pick).toBe(before);
   });
 });
 

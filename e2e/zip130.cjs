@@ -43,13 +43,21 @@ const scan = (page, sel) =>
   page.evaluate((s) => {
     const out = [];
     for (const el of document.querySelectorAll(s)) {
-      if (!el.getClientRects().length) continue;
+      // Screen-reader-only text is 1 px on purpose.
+      if (el.closest('.sr-only') || !el.getClientRects().length) continue;
       const cs = getComputedStyle(el);
       if (el.scrollWidth > el.clientWidth + 1 && cs.textOverflow !== 'ellipsis' && cs.overflowX !== 'visible') out.push(`cut: "${el.textContent.trim().slice(0, 30)}"`);
       const r = el.getBoundingClientRect();
-      const range = document.createRange();
-      range.selectNodeContents(el);
-      const tr = range.getBoundingClientRect();
+      // The text's own box, without the screen-reader-only parts.
+      let tr = { width: 0, left: Infinity, right: -Infinity };
+      for (const n of el.childNodes) {
+        if (n.nodeType === 1 && n.closest('.sr-only')) continue;
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        const b = n.nodeType === 3 ? range.getBoundingClientRect() : n.getBoundingClientRect();
+        if (!b.width) continue;
+        tr = { width: 1, left: Math.min(tr.left, b.left), right: Math.max(tr.right, b.right) };
+      }
       // A long single word ending in "…" is the site's rule for names (Zip 93), not a cut.
       if (tr.width && cs.textOverflow !== 'ellipsis' && (tr.right > r.right + 1 || tr.left < r.left - 1)) out.push(`past its box: "${el.textContent.trim().slice(0, 30)}"`);
     }

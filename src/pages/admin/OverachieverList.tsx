@@ -22,6 +22,16 @@ export interface OverListRow {
 const gamesWords = (n: number) => `${n} ${n === 1 ? 'game' : 'games'}`;
 const avgLabel = (r: OverListRow) => (r.games ? `${avgWords(r.avg).replace('−', 'minus ')} points a game above expected` : 'No games yet');
 
+/** The average as seen ("+2.2") and as heard (a visually hidden line; aria-label is not read on a <b>). */
+function Avg({ r }: { r: OverListRow }) {
+  return (
+    <b className="sl-rec" data-ol-avg={r.avg}>
+      <span aria-hidden="true">{r.games ? avgWords(r.avg) : '–'}</span>
+      <span className="sr-only">{avgLabel(r)}</span>
+    </b>
+  );
+}
+
 /** The read-only list (the Standings sheet). */
 export function OverachieverList({ cents, rows, data }: { cents: number; rows: OverListRow[]; data: string }) {
   if (!rows.length) return null;
@@ -35,9 +45,7 @@ export function OverachieverList({ cents, rows, data }: { cents: number; rows: O
           <li key={`${i}-${r.name}`} className="sl-row" data-ol-row={r.name} data-ol-top={r.top || undefined}>
             <Rank i={i} />
             <Name r={r} />
-            <b className="sl-rec" aria-label={avgLabel(r)} data-ol-avg={r.avg}>
-              {r.games ? avgWords(r.avg) : '–'}
-            </b>
+            <Avg r={r} />
             <span className="sl-chip">{gamesWords(r.games)}</span>
           </li>
         ))}
@@ -77,10 +85,9 @@ export function OverachieverPick({ rows, value, onChange }: { rows: OverListRow[
             <label className="ol-label">
               <Rank i={i} />
               <Name r={r} />
-              <b className="sl-rec" aria-label={avgLabel(r)} data-ol-avg={r.avg}>
-                {r.games ? avgWords(r.avg) : '–'}
-              </b>
+              <Avg r={r} />
               <span className="sl-chip">{gamesWords(r.games)}</span>
+              {r.org && <span className="sr-only">Organizer, not eligible</span>}
               <input
                 type="radio"
                 name={name}
@@ -89,7 +96,6 @@ export function OverachieverPick({ rows, value, onChange }: { rows: OverListRow[
                 checked={value === r.key}
                 disabled={!!r.org}
                 onChange={() => r.key && onChange(r.key)}
-                aria-label={r.org ? `${r.name}, organizer` : r.name}
                 data-ol-pick={r.name}
               />
             </label>

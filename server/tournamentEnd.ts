@@ -403,24 +403,27 @@ export async function awardsAction(ctx: Ctx, body: Record<string, unknown>) {
         : null;
     const weeks = Number(body.weeks);
     if (!(BANNER_WEEKS as readonly number[]).includes(weeks)) throw new HttpError(400, 'invalid_weeks', 'Pick 1 to 4 weeks.');
-    // Round 2 (Finalize): the Overachiever winner, only when this save sends one: a player of the list (never the organizer: he is skipped) or
-    // 'none' (nobody gets it). What is saved here is what End pays and records.
+    // Round 2 (Finalize): the Overachiever winner, only when this save sends one: a player of the list (never the organizer: he is skipped),
+    // 'none' (nobody gets it) or null (back to the computed winner). What is saved here is what End pays and records.
     const overKeys = view.over?.rows.map((r) => r.key) ?? [];
     const overPick =
       body.overPick === undefined
         ? undefined
-        : body.overPick === 'none' || (typeof body.overPick === 'string' && overKeys.includes(body.overPick) && body.overPick !== orgId)
-          ? (body.overPick as string)
-          : bad('invalid_pick', 'Pick the Overachiever again.');
+        : body.overPick === null
+          ? null
+          : body.overPick === 'none' || (typeof body.overPick === 'string' && overKeys.includes(body.overPick) && body.overPick !== orgId)
+            ? (body.overPick as string)
+            : bad('invalid_pick', 'Pick the Overachiever again.');
     const pickJson = (() => {
       const j = withPrizes(withPicks(t.award_pick, { first, second }), boxes);
       return overPick === undefined ? j : withOverPick(j, overPick);
     })();
     const res = await ctx.db
       .prepare(
-        "UPDATE tournaments SET champion_credit_cents = ?, second_credit_cents = ?, banner_weeks = ?, award_pick = ?, updated_at = ? WHERE id = ? AND status = 'tickets' AND end_key IS NULL",
+        "UPDATE tournaments SET champion_credit_cents = ?, second_credit_cents = ?, banner_weeks = ?, award_pick = ?, updated_at = ? WHERE id = ? AND status = 'tickets' AND end_key IS NULL AND award_pick IS ?",
       )
-      .bind(champion, secondCents, weeks, pickJson, nowIso, t.id)
+      // Zip 130 (round 2, review): the award settings as read (a swap written in between is never lost: "look again").
+      .bind(champion, secondCents, weeks, pickJson, nowIso, t.id, t.award_pick ?? null)
       .run();
     if ((res.meta?.changes ?? 0) === 0) bad('tournament_changed', 'This just changed. Look again.');
     const nameOf = (k: string | null) => view.choices.find((c) => c.key === k)?.name ?? '';
@@ -432,7 +435,13 @@ export async function awardsAction(ctx: Ctx, body: Record<string, unknown>) {
       ...('over' in boxes && typeof boxes.over === 'number' && boxes.over !== overSavedOf(t.award_pick) ? [boxes.over > 0 ? `Overachiever award ${formatPrice(boxes.over)}` : 'Overachiever award off'] : []),
       // Round 2: the Overachiever winner, when this save changed it.
       ...(overPick !== undefined && overPick !== overPickOf(t.award_pick)
-        ? [overPick === 'none' ? 'Overachiever award to nobody' : `Overachiever award to ${view.over?.rows.find((r) => r.key === overPick)?.name ?? 'a player'}`]
+        ? [
+            overPick === null
+              ? 'Overachiever award to the top player'
+              : overPick === 'none'
+                ? 'Overachiever award to nobody'
+                : `Overachiever award to ${view.over?.rows.find((r) => r.key === overPick)?.name ?? 'a player'}`,
+          ]
         : []),
     ].join(', ');
     await audit(ctx.db, group.id, null, 'tournament_awards', { tournament: t.name, words }, nowIso);

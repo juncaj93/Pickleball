@@ -259,4 +259,12 @@ describe('zip 130 round 2: the organizer is skipped, the Finalize choice, the sw
     expect(playedBy(2, ['W', 'Z'], '2026-11-13T02:30:00.000Z', two)).toEqual(['W', 'Z']);
     expect(overSwapsOf(withPicks(withOverSwap(null, swaps[0]), { first: 'A' }))).toEqual(swaps);
   });
+
+  it('a swap that lists the games already on a court or done: those count for the player who left, whenever the score came in', () => {
+    const swaps = [{ seat: 2, out: 'X', in: 'Y', at: '2026-11-13T01:00:00.000Z', before: [3, 5] }];
+    // Game 5 was being played at the swap; its score came in after it: still X's.
+    expect(playedBy(2, ['Y', 'Z'], '2026-11-13T01:05:00.000Z', swaps, 5)).toEqual(['X', 'Z']);
+    // Game 7 started after the swap: Y's.
+    expect(playedBy(2, ['Y', 'Z'], '2026-11-13T01:30:00.000Z', swaps, 7)).toEqual(['Y', 'Z']);
+  });
 });

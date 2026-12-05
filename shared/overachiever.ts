@@ -244,13 +244,22 @@ export interface OverSwap {
   out: string;
   in: string;
   at: string;
+  /** The team's games already on a court or done at the swap (they count for the player who left). Older swaps: by time. */
+  before?: number[];
 }
 
 export function overSwapsOf(awardPick: string | null | undefined): OverSwap[] {
   const list = json(awardPick)?.overSwaps;
   if (!Array.isArray(list)) return [];
   return list.filter(
-    (x): x is OverSwap => !!x && typeof x === 'object' && Number.isInteger(x.seat) && typeof x.out === 'string' && typeof x.in === 'string' && typeof x.at === 'string',
+    (x): x is OverSwap =>
+      !!x &&
+      typeof x === 'object' &&
+      Number.isInteger(x.seat) &&
+      typeof x.out === 'string' &&
+      typeof x.in === 'string' &&
+      typeof x.at === 'string' &&
+      (x.before === undefined || (Array.isArray(x.before) && x.before.every((n: unknown) => Number.isInteger(n)))),
   );
 }
 
@@ -260,10 +269,13 @@ export function withOverSwap(awardPick: string | null | undefined, swap: OverSwa
 }
 
 /** Who really played a game for a team: the team's players now, with every swap made after the game undone (latest first). */
-export function playedBy(seat: number, now: readonly string[], gameAt: string, swaps: readonly OverSwap[]): string[] {
+export function playedBy(seat: number, now: readonly string[], gameAt: string, swaps: readonly OverSwap[], gameNum?: number): string[] {
   let ids = [...now];
   for (const s of [...swaps].sort((x, y) => y.at.localeCompare(x.at))) {
-    if (s.seat !== seat || s.at <= gameAt) continue;
+    if (s.seat !== seat) continue;
+    // After the swap: the game was not yet on a court (or, an older swap, it got its first answer after it).
+    const after = Array.isArray(s.before) && gameNum !== undefined ? !s.before.includes(gameNum) : s.at <= gameAt;
+    if (after) continue;
     ids = ids.map((id) => (id === s.in ? s.out : id));
   }
   return ids;

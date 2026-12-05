@@ -2017,11 +2017,11 @@ export async function updateTournament(ctx: Ctx, body: Record<string, unknown>) 
            visibility = ?, shown_at = CASE WHEN ? = 'all' THEN COALESCE(shown_at, ?) ELSE shown_at END, updated_at = ?, format = ?, second_credit_cents = ?, format_source = ?,
            award_pick = ?${nextPartner !== wasPartner ? `, pick_partner = ${nextPartner ? 1 : 'NULL'}` : ''}
          WHERE id = ? AND group_id = ? ${OPEN_GUARD} AND (final_date IS NULL OR final_date IN (SELECT value FROM json_each(?)))
-           AND format_source IS ?
+           AND format_source IS ? AND award_pick IS ?
            AND (NOT ${playersHoldTicketsSql(org)} OR (ticket_cents = ? AND ? = 'all'))
            AND (early_cents IS NULL OR early_cents < ${Number(s.ticketCents) | 0})`,
       )
-      .bind(s.name, s.ticketCents, s.creditCents, offer, s.visibility, s.visibility, ctx.nowIso, ctx.nowIso, nextFormat, s.secondCreditCents, nextSource, awardPick, t.id, group.id, offer, wasSource, s.ticketCents, s.visibility),
+      .bind(s.name, s.ticketCents, s.creditCents, offer, s.visibility, s.visibility, ctx.nowIso, ctx.nowIso, nextFormat, s.secondCreditCents, nextSource, awardPick, t.id, group.id, offer, wasSource, t.award_pick ?? null, s.ticketCents, s.visibility),
     // Every player's dates lose only the days taken off the offer, read from the row as it is now, and only when the save above landed (the
     // tournament holds exactly the new offer and is still open).
     ctx.db

@@ -312,6 +312,9 @@ function AwardsForm({ ctx, t, end, onClose }: { ctx: AdminCtx; t: AdminTournamen
   // Zip 130 (round 2): the Overachiever winner. Preselected: Alex's earlier choice, else the computed winner (a tie: none ticked, they share it).
   const overStart = end.over ? (end.over.picked ?? (end.over.winners.length === 1 ? end.over.winners[0] : null)) : null;
   const [overPick, setOverPick] = useState<string | null>(overStart);
+  // The computed winner (one, not a tie): ticking it again after an earlier choice clears that choice (null), so a later score fix still decides.
+  const overTops = end.over ? end.over.rows.filter((r) => r.top).map((r) => r.key) : [];
+  const overSend = overPick === null || overPick === overStart ? undefined : end.over?.picked && overTops.length === 1 && overPick === overTops[0] ? null : overPick;
   return (
     <div className="stack tm-awards" data-tm-awards>
       <PickRow
@@ -381,7 +384,7 @@ function AwardsForm({ ctx, t, end, onClose }: { ctx: AdminCtx; t: AdminTournamen
                 secondCents: p.second,
                 prizes: sendable,
                 weeks,
-                ...(overPick !== null && overPick !== overStart ? { overPick } : {}),
+                ...(overSend !== undefined ? { overPick: overSend } : {}),
               }),
             'Awards saved',
           );
