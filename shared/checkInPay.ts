@@ -1,19 +1,19 @@
 // Zip 34 (Nov 2026): CHECKIN_PAY_LINE ("Check-in pay line"), ships OFF. Words only.
-//  - The night-before Check-in text (4 or more in) gets a soft pay nudge, but only while a signed-up player (not the organizer) still owes:
-//        Pickleball tomorrow @ 7:30pm!
-//        5 in. Still in? Pay $14 to confirm.
-//        Need out? Tell me tonight.
+//  - The night-before Check-in text (4 or more in) gets a soft pay nudge, but only while a signed-up player (not the organizer) still owes
+//    (Zip 131, Alex's final words; no count, no amount):
+//        Pickleball tomorrow @ 4:30pm!
+//        Still in? Pay to confirm.
+//        Can't make it? Let me know.
 //
 //        pickleball.juncaj.net
 //    When everyone signed up has paid (or the switch is off, or Texts round 2 is off) the text is exactly what it was.
-//  - ONE builder (checkInBody below) picks between the four Check-in wordings. The gear menu, the Home card (src/pages/admin/textMenu.ts)
+//  - ONE builder (checkInBody below) picks between the Check-in wordings and, under 4 in, the Need players wordings (Zip 131). The gear menu, the Home card (src/pages/admin/textMenu.ts)
 //    and the Telegram link (server/go.ts) all call it, so the words can never differ between them.
 //  - "Owes" is the money card's meaning (the owesCents the server worked out: price minus credit used, minus cash paid earlier), restricted to
 //    people who are signed up and in (never the waitlist, never the organizer). No money rule, price, seat or database change.
-import { formatPrice } from './money';
-import { checkInMessage } from './messages';
-import { byWhen, checkInTextR2, whenR2 } from './textsR2';
-import { checkInTextLastCall } from './lastCall';
+import { checkInMessage, needPlayersMessage } from './messages';
+import { checkInTextR2, needPlayersTextR2, whenR2 } from './textsR2';
+import { checkInTextLastCall, needPlayersTextLastCall } from './lastCall';
 
 export const CHECKIN_PAY_LINE = { task: 'checkin_pay_line_on', header: 'X-Checkin-Pay', link: 'checkinpay', env: 'CHECKIN_PAY_LINE', name: 'Check-in pay line' } as const;
 
@@ -46,15 +46,11 @@ interface SessionLike {
 // When to tell Alex: "tonight" for a game tomorrow or this evening, "now" for a daytime game today, "early" further out (textsR2 byWhen).
 
 /**
- * The Check-in with the pay line (4 or more in, somebody signed up still owes). `priceCents` is the standard price the site shows players for
- * that game; people with credit may owe less, but the text always names the standard price. Opens with no recipients (the group chat).
+ * The Check-in with the pay line (4 or more in, somebody signed up still owes). Zip 131: no count and no amount. Opens with no recipients
+ * (the group chat).
  */
-export function checkInTextPayLine(s: SessionLike, tz: string, nowMs: number, signedUp: number, priceCents: number, link: string): string {
-  const body = [
-    `Pickleball ${whenR2(s.startsAt, tz, nowMs)}!`,
-    `${signedUp} in. Still in? Pay ${formatPrice(priceCents)} to confirm.`,
-    `Need out? Tell me ${byWhen(s.startsAt, tz, nowMs)}.`,
-  ];
+export function checkInTextPayLine(s: SessionLike, tz: string, nowMs: number, link: string): string {
+  const body = [`Pickleball ${whenR2(s.startsAt, tz, nowMs)}!`, 'Still in? Pay to confirm.', 'Can’t make it? Let me know.'];
   return `${body.join('\n')}\n\n${link}`;
 }
 
@@ -62,7 +58,7 @@ export interface CheckInChoice {
   s: SessionLike;
   tz: string;
   nowMs: number;
-  /** Confirmed players in the game (4 or more for a Check-in). */
+  /** Confirmed players in the game (4 or more: a Check-in; under 4: Need players). */
   signedUp: number;
   link: string;
   /** TEXTS_R2 is on for this screen (the line only exists on top of it, like Last call texts). */
@@ -73,13 +69,17 @@ export interface CheckInChoice {
   payLine: boolean;
   /** Does somebody signed up (not the organizer) still owe? See signedUpOwe. */
   someoneOwes: boolean;
-  /** The standard price the site shows players for this game. */
-  priceCents: number;
 }
 
-/** THE Check-in text. Every place that builds it calls this, so the words can never differ between them. */
+/** THE Check-in text (and, under 4 in, THE Need players text). Every place that builds them calls this, so the words can never differ. */
 export function checkInBody(c: CheckInChoice): string {
-  if (c.r2 && c.payLine && c.someoneOwes) return checkInTextPayLine(c.s, c.tz, c.nowMs, c.signedUp, c.priceCents, c.link);
+  if (c.signedUp < 4) {
+    const need = 4 - c.signedUp;
+    if (c.r2 && c.lastCall) return needPlayersTextLastCall(c.s, c.tz, c.nowMs, c.signedUp, need, c.link);
+    if (c.r2) return needPlayersTextR2(c.s, c.tz, c.nowMs, c.signedUp, need, c.link);
+    return needPlayersMessage(c.s, c.tz, c.nowMs, need, c.link);
+  }
+  if (c.r2 && c.payLine && c.someoneOwes) return checkInTextPayLine(c.s, c.tz, c.nowMs, c.link);
   if (c.r2) return c.lastCall ? checkInTextLastCall(c.s, c.tz, c.nowMs, c.signedUp, c.link) : checkInTextR2(c.s, c.tz, c.nowMs, c.signedUp, c.link);
   return checkInMessage(c.s, c.tz, c.nowMs, c.link);
 }

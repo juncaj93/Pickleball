@@ -11,9 +11,9 @@ How the samples were made: a fake clock, "now" = Fri Nov 13, 2026, 12:00 PM East
 | Share the game (new) | Gear menu > Text the group | Pickleball tonight @ 8pm! / In or out here: | ...tomorrow @ 8pm! ... | ...Tue Nov 17 @ 8pm! ... |
 | Share the game (old) | same | Pickleball tonight, 8:00 PM. In or out here: | ...tomorrow, 8:00 PM. | ...Tue Nov 17, 8:00 PM. |
 | Need players (new) | Text the group, fewer than 4 in | ...3 in, need 1 more. / Want in? Join tonight, otherwise we'll have to cancel. | same | ...Join early, otherwise we'll have to cancel. |
-| Need players (last call) | same, Last call texts on | ...We need 1 more or tonight's game is canceled to avoid fees. / Want in? Join tonight. | ...tomorrow's game... | ...or the Tue Nov 17 game is canceled... Join early. |
+| Need players (last call) | same, Last call texts on (Zip 131 words) | ...Only 3 in. We need 1 more or we cancel the court tonight. | same | ...or we cancel the court soon. |
 | Check-in (new) | Text the group, 4 or more in | ...5 in so far. Want in? Join now. / Need to back out? Do it tonight to avoid cancel fees. | same | ...Do it early to avoid cancel fees. |
-| Check-in with pay line | same, Check-in pay line on, someone owes | ...5 in. Still in? Pay $14 to confirm. / Need out? Tell me tonight. | same | ...Tell me early. |
+| Check-in with pay line | same, Check-in pay line on, someone owes (Zip 131 words) | ...Still in? Pay to confirm. / Can't make it? Let me know. | same | same |
 | Spot opened (promoted) | Text the group, a waitlisted player moved in | A spot opened and you're in for pickleball tonight @ 8pm! | ...tomorrow @ 8pm! | ...Tue Nov 17 @ 8pm! |
 | Canceled (credit) | After Cancel session | Pickleball tonight is canceled. | ...tomorrow is canceled. | ...Tue Nov 17 is canceled. |
 | Canceled, fee kept (new) | Late cancel, venue did not waive | Heads up: today's game is canceled... | tomorrow's game... | the Tue Nov 17 game... |

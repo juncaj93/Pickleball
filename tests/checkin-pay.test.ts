@@ -20,42 +20,35 @@ const tue8 = { startsAt: '2026-11-04T01:00:00.000Z', endsAt: '2026-11-04T03:00:0
 const wedNoon = Date.parse('2026-11-11T17:00:00Z'); // the day before Thu Nov 12
 const thuNoon = Date.parse('2026-11-12T17:00:00Z'); // game day
 
-describe('the words', () => {
-  it("Alex's wording, line for line: 5 in, tomorrow, 7:30pm, $14", () => {
-    expect(checkInTextPayLine(thu730, TZ, wedNoon, 5, 1400, LINK)).toBe(
-      'Pickleball tomorrow @ 7:30pm!\n5 in. Still in? Pay $14 to confirm.\nNeed out? Tell me tonight.\n\npickleball.juncaj.net',
-    );
-  });
-  it('4, 5 and 10 players: the real count', () => {
-    for (const n of [4, 5, 10]) {
-      expect(checkInTextPayLine(thu730, TZ, wedNoon, n, 1400, LINK).split('\n')[1]).toBe(`${n} in. Still in? Pay $14 to confirm.`);
-    }
-  });
-  it('the price is the one the game shows: a 1.5 hour game says $11, a 2.5 hour game $18', () => {
-    expect(checkInTextPayLine(thu730, TZ, wedNoon, 4, 1100, LINK).split('\n')[1]).toBe('4 in. Still in? Pay $11 to confirm.');
-    expect(checkInTextPayLine(thu730, TZ, wedNoon, 4, 1800, LINK).split('\n')[1]).toBe('4 in. Still in? Pay $18 to confirm.');
+describe('the words (Zip 131, Alex\'s final wording)', () => {
+  it("4 or more in and somebody owes: line for line, no count, no amount", () => {
+    expect(checkInTextPayLine(thu730, TZ, wedNoon, LINK)).toBe('Pickleball tomorrow @ 7:30pm!\nStill in? Pay to confirm.\nCan’t make it? Let me know.\n\npickleball.juncaj.net');
   });
   it('uses the day word the other Check-in texts use: tonight, today, a date', () => {
-    expect(checkInTextPayLine(thu730, TZ, thuNoon, 5, 1400, LINK).split('\n')[0]).toBe('Pickleball tonight @ 7:30pm!');
-    expect(checkInTextPayLine({ startsAt: '2026-11-12T15:00:00.000Z', endsAt: '2026-11-12T17:00:00.000Z' }, TZ, Date.parse('2026-11-12T11:00:00Z'), 5, 1400, LINK).split('\n')[0]).toBe('Pickleball today @ 10am!');
-    const far = checkInTextPayLine(thu730, TZ, Date.parse('2026-11-06T17:00:00Z'), 5, 1400, LINK).split('\n');
-    expect(far[0]).toBe('Pickleball Thu Nov 12 @ 7:30pm!');
-    expect(far[2]).toBe('Need out? Tell me early.'); // "tonight" would be wrong a week out
-    // A daytime game today: "tonight" would be wrong, so it says now.
-    expect(checkInTextPayLine({ startsAt: '2026-11-12T15:00:00.000Z', endsAt: '2026-11-12T17:00:00.000Z' }, TZ, Date.parse('2026-11-12T11:00:00Z'), 5, 1400, LINK).split('\n')[2]).toBe('Need out? Tell me now.');
+    expect(checkInTextPayLine(thu730, TZ, thuNoon, LINK).split('\n')[0]).toBe('Pickleball tonight @ 7:30pm!');
+    expect(checkInTextPayLine({ startsAt: '2026-11-12T15:00:00.000Z', endsAt: '2026-11-12T17:00:00.000Z' }, TZ, Date.parse('2026-11-12T11:00:00Z'), LINK).split('\n')[0]).toBe('Pickleball today @ 10am!');
+    expect(checkInTextPayLine(thu730, TZ, Date.parse('2026-11-06T17:00:00Z'), LINK).split('\n')[0]).toBe('Pickleball Thu Nov 12 @ 7:30pm!');
   });
-  it('is soft: no dashes, no threat, never says anyone is dropped, the address alone on the last line', () => {
-    for (const t of [checkInTextPayLine(thu730, TZ, wedNoon, 6, 1400, LINK), checkInTextPayLine(thu730, TZ, Date.parse('2026-11-06T17:00:00Z'), 6, 1100, LINK)]) {
-      expect(t).not.toMatch(/[–—]/);
-      expect(t).not.toMatch(/drop|remove|cancel|lose|kicked|fee|unpaid|owe/i);
+  it('under 4 in: "Only N in. We need X more or we cancel the court tonight."', () => {
+    const b = (n: number, now = wedNoon, s = thu730) => checkInBody({ s, tz: TZ, nowMs: now, signedUp: n, link: LINK, r2: true, lastCall: true, payLine: true, someoneOwes: true });
+    expect(b(3)).toBe('Pickleball tomorrow @ 7:30pm!\nOnly 3 in. We need 1 more or we cancel the court tonight.\n\npickleball.juncaj.net');
+    expect(b(2).split('\n')[1]).toBe('Only 2 in. We need 2 more or we cancel the court tonight.');
+    expect(b(1).split('\n')[1]).toBe('Only 1 in. We need 3 more or we cancel the court tonight.');
+    // A game this evening: tonight. A daytime game today: now. Further out: soon.
+    expect(b(3, thuNoon).split('\n')[1]).toBe('Only 3 in. We need 1 more or we cancel the court tonight.');
+    expect(b(3, Date.parse('2026-11-12T11:00:00Z'), { startsAt: '2026-11-12T15:00:00.000Z', endsAt: '2026-11-12T17:00:00.000Z' }).split('\n')[1]).toBe('Only 3 in. We need 1 more or we cancel the court now.');
+    expect(b(3, Date.parse('2026-11-06T17:00:00Z')).split('\n')[1]).toBe('Only 3 in. We need 1 more or we cancel the court soon.');
+  });
+  it('no dashes, no ASAP, the address alone on the last line', () => {
+    for (const t of [checkInTextPayLine(thu730, TZ, wedNoon, LINK), checkInBody({ s: thu730, tz: TZ, nowMs: wedNoon, signedUp: 2, link: LINK, r2: true, lastCall: true, payLine: false, someoneOwes: false })]) {
+      expect(t).not.toMatch(/[–—]|ASAP|\$/);
       expect(t.endsWith('\n\npickleball.juncaj.net')).toBe(true);
-      expect(t.split('\n').length).toBe(5);
     }
   });
 });
 
 describe('the one builder (checkInBody)', () => {
-  const base = { s: tue8, tz: TZ, nowMs: Date.parse('2026-11-02T23:00:00Z'), signedUp: 5, link: LINK, priceCents: 1400 };
+  const base = { s: tue8, tz: TZ, nowMs: Date.parse('2026-11-02T23:00:00Z'), signedUp: 5, link: LINK };
   it('switch off: exactly the old words, whoever owes (every wording: oldest, round 2, last call)', () => {
     expect(checkInBody({ ...base, r2: false, lastCall: false, payLine: false, someoneOwes: true })).toBe(checkInMessage(tue8, TZ, base.nowMs, LINK));
     expect(checkInBody({ ...base, r2: true, lastCall: false, payLine: false, someoneOwes: true })).toBe(checkInTextR2(tue8, TZ, base.nowMs, 5, LINK));
@@ -66,7 +59,7 @@ describe('the one builder (checkInBody)', () => {
     expect(checkInBody({ ...base, r2: true, lastCall: true, payLine: true, someoneOwes: false })).toBe(checkInTextLastCall(tue8, TZ, base.nowMs, 5, LINK));
   });
   it('switch on and somebody owes: the pay line, over round 2 and over last call alike', () => {
-    const want = 'Pickleball tomorrow @ 8pm!\n5 in. Still in? Pay $14 to confirm.\nNeed out? Tell me tonight.\n\npickleball.juncaj.net';
+    const want = 'Pickleball tomorrow @ 8pm!\nStill in? Pay to confirm.\nCan’t make it? Let me know.\n\npickleball.juncaj.net';
     expect(checkInBody({ ...base, r2: true, lastCall: false, payLine: true, someoneOwes: true })).toBe(want);
     expect(checkInBody({ ...base, r2: true, lastCall: true, payLine: true, someoneOwes: true })).toBe(want);
   });
@@ -134,7 +127,7 @@ async function go(w: W, id: string, startsAt: string, h: Record<string, string> 
   expect(res.status, res.text).toBe(200);
   return res.data as { body: string; kind: string };
 }
-const PAY_LINE = 'Pickleball tomorrow @ 8pm!\n5 in. Still in? Pay $14 to confirm.\nNeed out? Tell me tonight.\n\npickleball.juncaj.net';
+const PAY_LINE = 'Pickleball tomorrow @ 8pm!\nStill in? Pay to confirm.\nCan’t make it? Let me know.\n\npickleball.juncaj.net';
 const PLAIN = 'Pickleball tomorrow @ 8pm!\n5 in so far. Want in? Join now.\nNeed to drop out? Do it tonight to avoid cancel fees.\n\npickleball.juncaj.net';
 const LAST = 'Pickleball tomorrow @ 8pm!\n5 in so far. Is everyone still in? Anyone else in?\nNeed to drop out? Do it tonight to avoid cancel fees.\n\npickleball.juncaj.net';
 
@@ -193,10 +186,10 @@ describe('the switch', () => {
     const w = await world();
     await w.organizer.call('PUT', '/api/admin/checkin-pay-switch', { on: true });
     await join(w, w.tue.id, ['Blair', 'Casey', 'Devon', 'Emery']);
-    expect((await gear(w, w.tue.id)).body).toBe('Pickleball tomorrow @ 8pm!\n4 in. Still in? Pay $14 to confirm.\nNeed out? Tell me tonight.\n\npickleball.juncaj.net');
+    expect((await gear(w, w.tue.id)).body).toBe('Pickleball tomorrow @ 8pm!\nStill in? Pay to confirm.\nCan’t make it? Let me know.\n\npickleball.juncaj.net');
     await join(w, w.tue.id, ['Frankie', 'Alex']);
     const six = await gear(w, w.tue.id);
-    expect(six.body!.split('\n')[1]).toBe('6 in. Still in? Pay $14 to confirm.');
+    expect(six.body!.split('\n')[1]).toBe('Still in? Pay to confirm.');
     expect((await go(w, w.tue.id, w.tue.startsAt)).body).toBe(six.body);
   });
 
@@ -205,7 +198,7 @@ describe('the switch', () => {
     await w.organizer.call('PUT', '/api/admin/checkin-pay-switch', { on: true });
     await join(w, w.tue.id, ['Blair', 'Casey', 'Devon', 'Emery', 'Frankie']);
     for (const n of ['Blair', 'Casey', 'Devon', 'Emery']) await pay(w, w.tue.id, n);
-    expect((await gear(w, w.tue.id)).body).toContain('Pay $14 to confirm');
+    expect((await gear(w, w.tue.id)).body).toContain('Pay to confirm');
     expect((await (await playerPhone(w, 'Frankie')).call('POST', `/api/sessions/${w.tue.id}/withdraw`, {})).status).toBe(200);
     w.app.now += 10_000; // Drop out holds for a moment so Undo can take it back
     const after = await gear(w, w.tue.id);
@@ -216,9 +209,9 @@ describe('the switch', () => {
     const three = await gear(w, w.tue.id);
     expect(three.item).toBeUndefined();
     const need = sessionTexts(three.d, three.s, w.app.now).find((i) => i.id === 'need')!;
-    expect(need.body).not.toContain('Pay $');
+    expect(need.body).not.toContain('Pay to confirm');
     expect((await go(w, w.tue.id, w.tue.startsAt)).kind).toBe('need');
-    expect((await go(w, w.tue.id, w.tue.startsAt)).body).not.toContain('Pay $');
+    expect((await go(w, w.tue.id, w.tue.startsAt)).body).not.toContain('Pay to confirm');
   });
 
   it('credit that covers the price is not owing: no pay line while only credit-covered players are unpaid', async () => {
@@ -258,7 +251,7 @@ describe('the switch', () => {
     expect(g.body).toBe(PAY_LINE);
   });
 
-  it('a 1.5 hour game with Short games on says $11 in the gear menu and in the Telegram link', async () => {
+  it('a 1.5 hour game with Short games on: owes $11, the text names no amount (Zip 131), the gear menu and the Telegram link agree', async () => {
     const w = await world();
     await w.organizer.call('PUT', '/api/admin/checkin-pay-switch', { on: true });
     expect((await w.organizer.call('PUT', '/api/admin/short-games-switch', { on: true })).status).toBe(200);
@@ -271,12 +264,12 @@ describe('the switch', () => {
     await join(w, s.id, ['Blair', 'Casey', 'Devon', 'Emery']);
     const g = await gear(w, s.id);
     expect(g.s.roster.find((r: any) => r.name === 'Blair').owesCents).toBe(1100);
-    expect(g.body!.split('\n')[1]).toBe('4 in. Still in? Pay $11 to confirm.');
+    expect(g.body!.split('\n')[1]).toBe('Still in? Pay to confirm.');
     const telegram = await go(w, s.id, s.startsAt);
     expect(telegram.body).toBe(g.body);
   });
 
-  it('2.5 and 3 hour games (Booking hours on) say $18 and $21 in the gear menu and in the Telegram link; with Booking hours off they say $14', async () => {
+  it('2.5 and 3 hour games (Booking hours on) owe $18 and $21; the text names no amount (Zip 131); the gear menu and the Telegram link agree', async () => {
     const w = await world();
     await w.organizer.call('PUT', '/api/admin/checkin-pay-switch', { on: true });
     w.app.now = Date.parse('2026-11-06T15:00:00Z');
@@ -293,11 +286,11 @@ describe('the switch', () => {
     const g180 = await make(4, 180);
     for (const g of [g150, g180]) await join(w, g.id, ['Blair', 'Casey', 'Devon', 'Emery']);
     // Booking hours off: the longer lengths are priced like a normal game.
-    expect((await gear(w, g150.id)).body!.split('\n')[1]).toBe('4 in. Still in? Pay $14 to confirm.');
-    expect((await go(w, g150.id, g150.startsAt)).body.split('\n')[1]).toBe('4 in. Still in? Pay $14 to confirm.');
+    expect((await gear(w, g150.id)).body!.split('\n')[1]).toBe('Still in? Pay to confirm.');
+    expect((await go(w, g150.id, g150.startsAt)).body.split('\n')[1]).toBe('Still in? Pay to confirm.');
     expect((await w.organizer.call('PUT', '/api/admin/booking-hours-switch', { on: true })).status).toBe(200);
     for (const [g, price] of [[g150, 18], [g180, 21]] as const) {
-      const line = `4 in. Still in? Pay $${price} to confirm.`;
+      const line = 'Still in? Pay to confirm.';
       const menu = await gear(w, g.id);
       expect(menu.s.roster.find((r: any) => r.name === 'Blair').owesCents).toBe(price * 100);
       expect(menu.body!.split('\n')[1]).toBe(line);

@@ -1,6 +1,6 @@
 // "Last call texts" (LAST_CALL_TEXTS, Zip 8): the night-before last call text says what Alex's rules ask for.
 //  - 4 or more in: a text for the WHOLE group chat (no recipients) asking if everyone is still in and if anyone else is in.
-//  - 3 or fewer in: a group chat text "we need X more or tomorrow's game is canceled to avoid fees".
+//  - 3 or fewer in: a group chat text "Only 3 in. We need 1 more or we cancel the court tonight." (Zip 131 wording).
 // It replaces only the words of the Check-in and Need players texts (the same texts the night-before Telegram alert's direct
 // link opens), and only on top of "Texts and alerts, round 2" (TEXTS_R2), which already opens both with no recipients.
 // Off: the round 2 words exactly as before. Nothing is sent by the site; it only opens Messages with the words ready.
@@ -36,10 +36,16 @@ export function checkInTextLastCall(s: SessionLike, tz: string, nowMs: number, s
   );
 }
 
-/** 3 or fewer in: we need X more or the game is canceled to avoid fees. Opens with no recipients (the group chat). */
+/** "tonight" (a game tomorrow or this evening), "now" (a daytime game today), "soon" (further out): when the court gets canceled. */
+export function cancelWhen(iso: string, tz: string, nowMs: number): 'tonight' | 'now' | 'soon' {
+  const w = byWhen(iso, tz, nowMs);
+  return w === 'early' ? 'soon' : w;
+}
+
+/**
+ * 3 or fewer in (Zip 131, Alex's words): "Only 3 in. We need 1 more or we cancel the court tonight." Opens with no recipients (the group
+ * chat). Built only through checkInBody (shared/checkInPay.ts), so the gear menu, the Home card and the Telegram link never differ.
+ */
 export function needPlayersTextLastCall(s: SessionLike, tz: string, nowMs: number, signedUp: number, need: number, link: string): string {
-  return lines(
-    [`Pickleball ${whenR2(s.startsAt, tz, nowMs)}!`, `${signedUp} in. We need ${need} more or ${whichGame(s.startsAt, tz, nowMs)} is canceled to avoid fees.`, `Want in? Join ${byWhen(s.startsAt, tz, nowMs)}.`],
-    link,
-  );
+  return lines([`Pickleball ${whenR2(s.startsAt, tz, nowMs)}!`, `Only ${signedUp} in. We need ${need} more or we cancel the court ${cancelWhen(s.startsAt, tz, nowMs)}.`], link);
 }

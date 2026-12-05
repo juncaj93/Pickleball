@@ -60,8 +60,8 @@ describe('every place that names today’s game', () => {
     const s = { startsAt: iso, endsAt: iso };
     const by = word === 'tonight' ? 'tonight' : 'now';
     expect(checkInTextLastCall(s, TZ, NOW, 5, 'x')).toContain(`Do it ${by} to avoid cancel fees.`);
-    expect(needPlayersTextLastCall(s, TZ, NOW, 2, 2, 'x')).toContain(`Join ${by}.`);
-    expect(checkInTextPayLine(s, TZ, NOW, 5, 1400, 'x')).toContain(`Tell me ${by}.`);
+    expect(needPlayersTextLastCall(s, TZ, NOW, 2, 2, 'x')).toContain(`we cancel the court ${by}.`);
+    expect(checkInTextPayLine(s, TZ, NOW, 'x').split('\n')[0]).toMatch(new RegExp(`^Pickleball ${word} @ `));
   });
 
   it('tomorrow is unchanged, daytime or evening', () => {
