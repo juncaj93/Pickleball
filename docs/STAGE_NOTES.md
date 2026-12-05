@@ -10297,3 +10297,15 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
 - Tests: unit 5,104 passed, 0 failed. Browser: 111 of 111 scripts green, 3,361 checks (admin-v2 had 1 check fail under load, green alone).
 - After (no sign-in, production Pages address; the custom domain is not reachable from the build machine): / and /admin 200, light and dark, no
   page errors; /api/status 200; the live build carries the new code. The switch was NOT turned on (Alex does it).
+
+## 🎾133.guest: PREVIEW ONLY, not merged, not deployed live (Sat Dec 5, 2026)
+- Why Alex could not add a guest: the server already allowed it (Add a guest has no organizer block, and Guest spot is on live), but the
+  Players sheet left the organizer's own row out of its list, so there were no three dots to tap.
+- Now: Alex's row is first ("Alex (you) · Pays the venue"). Its three dots hold only Add a guest, and they hide once he has one. The guest row
+  reads "Guest of Alex · You cover $X" with Remove guest. The guest takes a real spot and counts for the price, the minimum of 4, the cap, extra
+  time and the late-fee rule. Others pay the normal price for the real total. Alex's seat is skipped by every money path, as before, so the
+  guest is never owed, never in Remind and never moves money onto anyone else. His own add and remove send no Telegram.
+- No database change. No change to any Telegram text.
+- Preview stage "133: organizer guest (start here)" (server/zip133Test.ts, fixed ids 00000133-...). The seed runs it on the calm preview and
+  now turns on Alerts cleanup, CourtReserve sync and Early bird, so every switch is on there.
+- Tests: tests/zip133-org-guest.test.ts (15), e2e/zip133.cjs (8 checks), scripts/zip133-speed.ts (admin Home trips unchanged).
