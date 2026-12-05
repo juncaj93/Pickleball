@@ -10,6 +10,7 @@
  *   C  the organizer's TONIGHT / TOM tile: the band flush under the tile's top edge, at least 3 px of air above the number, the tile 62 px;
  *      320 / 390 / 420, light and dark
  *   D  the team names on the player's night screen (the big Next game names) never cut at 320 with text 125 and 150 %
+ *   G  Tournament test: only this zip's start-here stage, its six steps; tapping it sets up tonight's game (Parker, Quinn, Vic, Court 4)
  *   F  Settings: every section closed each time the page opens, a tap opens and closes in place, nothing remembered (phone or server)
  *   E  the gear menu's Check-in text: 4+ in with someone owing reads "Still in? Pay to confirm."; under 4 reads "Only N in. We need ..."
  * Screenshots: .data/zip131-shots (not in git).
@@ -241,6 +242,45 @@ async function cardsAndCourt() {
           await a.ctx.close();
         }
       }
+    });
+
+    await check('G Tournament test: only "131: cleanup (start here)"; tapping it sets up tonight (Parker, Quinn, Vic, Court 4) with the steps; 320/420 light and dark', async () => {
+      for (const [width, scheme] of [[420, 'light'], [420, 'dark'], [320, 'light'], [320, 'dark']]) {
+        const a = await b.adminHome({ width, scheme, height: 1400 });
+        await a.page.locator('[data-tm-test-row="home"]').click();
+        await a.page.locator('[data-tm-test-current]').waitFor({ timeout: 10000 });
+        const now = await a.page.locator('[data-tm-test-current] [data-tm-stage]').evaluateAll((els) => els.map((e) => e.getAttribute('data-tm-stage')));
+        assert(now.join(',') === 'zip131_start', `the short list: ${now}`);
+        assert((await a.page.locator('[data-tm-stage]').count()) === 1, 'another stage before All tests');
+        const btn = a.page.locator('[data-tm-stage="zip131_start"]');
+        assert(flat(await btn.innerText()) === '131: cleanup (start here)', 'the label');
+        assert((await a.page.locator('[data-tm-steps] li').count()) === 6, 'six steps');
+        await btn.click();
+        await a.page.locator('.toast-msg', { hasText: '131: cleanup (start here): ready' }).waitFor({ timeout: 20000 });
+        await b.noWider(a.page, `G ${width} ${scheme}`);
+        await a.page.locator('[data-tm-test-current]').screenshot({ path: path.join(SHOTS, `G-start-here-${width}-${scheme}.png`) });
+        assert(!a.errors.length, a.errors.join('; '));
+        await a.ctx.close();
+      }
+      // What the stage set up: Parker's game day card with Court 4, and the Check-in with the pay line.
+      const p = await b.playerPage('Parker', { width: 390 });
+      const court = p.page.locator('[data-gd-court="4"]');
+      await court.waitFor({ timeout: 10000 });
+      assert((await court.locator('svg[data-icon="court"]').count()) === 1, 'no court icon on Parker’s card');
+      await p.ctx.close();
+      const made = await b.stage('zip131_start');
+      assert(made.ok && made.joined === 3 && made.game, `the stage: ${JSON.stringify(made)}`);
+      const tonight = { id: made.game };
+      const a = await b.adminHome({ width: 390, height: 1400 });
+      const card = a.page.locator(`article[id="session-${tonight.id}"]`);
+      await card.scrollIntoViewIfNeeded();
+      await card.getByRole('button', { name: /^Game menu for/ }).click();
+      await a.page.getByRole('menuitem', { name: 'Text the group', exact: true }).click();
+      const href = await a.page.locator('[data-text="checkin"] a').getAttribute('href');
+      const body = decodeURIComponent(/[?&]body=([^&]*)/.exec(href)[1]);
+      assert(/^Pickleball (tonight|tomorrow) @ 8pm!\nStill in\? Pay to confirm\.\nCan’t make it\? Let me know\.\n\n\S+$/.test(body), `the Check-in: ${JSON.stringify(body)}`);
+      assert(!a.errors.length, a.errors.join('; '));
+      await a.ctx.close();
     });
   } finally {
     await b.close();

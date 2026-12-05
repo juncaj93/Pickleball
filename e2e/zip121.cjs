@@ -384,6 +384,9 @@ async function sweep(b, name, { clips = [] } = {}) {
         // The test page: tapping the stage shows the line under its button.
         const a = await b.adminHome({ width: 420, scheme, height: 1100 });
         await a.page.locator('[data-tm-test-row="home"]').click();
+        // A later zip's own stages lead the page; this one may sit behind All tests.
+        await a.page.locator('[data-tm-stage]').first().waitFor({ timeout: 10000 });
+        if (!(await a.page.locator('[data-tm-stage="zip121_autoin"]').count())) await a.page.locator('[data-tm-test-all-link]').click();
         await a.page.locator('[data-tm-stage="zip121_autoin"]').click();
         const line = a.page.locator('[data-autoin-tally]');
         await line.waitFor({ timeout: 15000 });

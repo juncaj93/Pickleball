@@ -19,12 +19,8 @@ const noop = () => undefined;
  * Zip 83 (Alex, Nov 24; SITE_RULES "Tournament test list"): the page shows only the stages of the zip being tested. Every older stage, and the
  * older look tools (Ball look, Pools look), sit behind one small "All tests" link at the bottom. The next zip changes THIS_ZIP to its own.
  */
-// Zip 123 first, then Zip 127 (live Dec 5); then 121's (live Dec 4, merged from main), which its browser check (e2e/zip121.cjs) taps on this short list.
-const THIS_ZIP: readonly string[] = [
-  'zip123_done', 'zip123_prizes',
-  'zip127_signup', 'zip127_two', 'zip127_five', 'zip95_check',
-  'zip121_icons', 'zip121_created', 'zip121_fixtime', 'zip121_nocourt', 'zip121_alerts', 'zip121_long', 'zip121_broken', 'zip121_autoin',
-];
+// Zip 131 (🎾131.cleanup): only this zip's one stage (Alex's rule: the page shows the zip being tested; 123, 127 and 121 sit behind All tests).
+const THIS_ZIP: readonly string[] = ['zip131_start'];
 
 /**
  * Zip 88: picture 2's moment as a LOOK (that page only): Court 1 started a Round 4 game early while Court 2 still plays Round 3 at Play to 9.
@@ -47,6 +43,20 @@ const EARLY_LOOK: NightModel = {
 };
 
 const STAGES = [
+  // Zip 131 (🎾131.cleanup): one stage, what to tap for each item (server/zip121Test.ts zip131Start).
+  {
+    stage: 'zip131_start',
+    label: '131: cleanup (start here)',
+    line: 'You are in every game. Tonight at 8 PM (tomorrow once it is past 7:30) has Parker, Quinn and Vic in, not paid, on Court 4.',
+    steps: [
+      'View as Alex, then More games: your Later cards are as tall as the others, the words centered, the pill only as wide as its words.',
+      'View as Parker: tonight’s game day card. The Court 4 button has the court icon, centered with the words.',
+      'Back to Admin, Home: the TONIGHT (or TOM) tile on tonight’s card has its band at the very top.',
+      'That game’s gear, Text the group, Check-in: “Still in? Pay to confirm.” Any game with only you in, Need players: “Only 1 in. We need 3 more or we cancel the court …”',
+      'Settings: open any sections, go to Home and back (or reload): all closed again.',
+      'Money, Totals, and Home: nothing changed. The venue charge card stays for now (see the report).',
+    ],
+  },
   // Zip 123 (🎾123.alerts cleanup): the two new admin Home cards (each stage turns the Alerts cleanup row on).
   {
     stage: 'zip123_done',
@@ -741,6 +751,13 @@ function TestBody({ ctx }: { ctx: AdminCtx }) {
         {busy === s.stage ? 'Working…' : s.label}
       </button>
       <p className="tm-card-note">{s.line}</p>
+      {'steps' in s && (
+        <ol className="tm-card-note tm-test-steps" data-tm-steps>
+          {s.steps.map((x: string) => (
+            <li key={x}>{x}</li>
+          ))}
+        </ol>
+      )}
       {s.stage === 'zip121_autoin' && tally && (
         <p className="tm-card-note" data-autoin-tally>
           <b>{tally}</b>
