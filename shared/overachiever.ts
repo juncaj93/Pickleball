@@ -85,6 +85,7 @@ const okScore = (x: unknown): x is number => typeof x === 'number' && Number.isI
  * minus theirs. Expected margin (points) = 8 x (sumUs - sumThem) / 200 = (sumUs - sumThem) / 25.
  */
 export function surplus25(sumUs: number, sumThem: number, margin: number): number {
+  // Whole numbers only while EXPECT_PER_LEVEL is 8 (its fixed value: "Fixed 8, never re-fitted"); a test pins it.
   const raw = 25 * margin - (EXPECT_PER_LEVEL / 8) * (sumUs - sumThem);
   const cap = SURPLUS_CAP * 25;
   return Math.max(-cap, Math.min(cap, raw));

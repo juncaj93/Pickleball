@@ -168,7 +168,7 @@ export function PrizeBoxes({
           className="pz-use"
           disabled={same}
           onClick={() => {
-            onChange({ doubles: { ...suggested.doubles }, americano: { ...suggested.americano } });
+            onChange({ ...value, doubles: { ...suggested.doubles }, americano: { ...suggested.americano } });
             setFill((n) => n + 1);
           }}
           data-pz-use

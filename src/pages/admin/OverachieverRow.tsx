@@ -2,7 +2,7 @@
 // says what a tap does, Zip 78). Off ($0 or not set): "Overachiever · Off", and open shows only the amount. Open: the award's amount (a box like the Prizes sheet's, Save; $0 or empty turns it off) and every player of the
 // night, best first: the name, the points above expected per game, the games with a score; the leader marked. It follows the scores on every
 // refresh (the table rides the organizer's tournament view; players never get it). The math: shared/overachiever.ts.
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { AdminTournamentView } from '../../../shared/tournament';
 import { avgWords } from '../../../shared/overachiever';
 import { formatPrice } from '../../../shared/money';
@@ -42,6 +42,7 @@ const gamesWords = (n: number) => `${n} ${n === 1 ? 'game' : 'games'}`;
 export function OverachieverRow({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
   const o = t.overachiever;
   const [open, setOpen] = useState(false);
+  const inputId = useId();
   const [text, setText] = useState<string | null>(null);
   const { busy, save } = useSave(ctx);
   if (!o) return null;
@@ -71,13 +72,13 @@ export function OverachieverRow({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentV
       {open && (
         <div className="oa-body" data-oa-body>
           <div className="oa-amount">
-            <label className="oa-amount-words" htmlFor="oa-cents">
+            <label className="oa-amount-words" htmlFor={inputId}>
               Award
             </label>
             <span className="oa-money">
               <span aria-hidden="true">$</span>
               <input
-                id="oa-cents"
+                id={inputId}
                 type="text"
                 inputMode="numeric"
                 enterKeyHint="done"

@@ -1293,7 +1293,7 @@ export interface AdminEndView {
    */
   standings: EndStanding[];
   /** Zip 130: the Overachiever award End will pay and record ("Vic", $7 in cents, "+4.2"); absent when it is off or nobody has a score. */
-  over?: { names: string; cents: number; avg: number };
+  over?: { names: string; cents: number; avg: number; noCredit?: string };
   /** Zip 82: the night's real money for the prize suggestion: tickets in (as Totals counts them) and the courts (final time and courts). */
   money: { ticketsCents: number; courtCents: number };
 }

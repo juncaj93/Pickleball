@@ -39,7 +39,7 @@ import {
 } from '../shared/tournament';
 import { adminRoundsView, americanoOutcome } from './americanoDay';
 import { overAtEnd, overCentsOf, overNight } from './overachiever';
-import { namesWords, type OverWon, withOverWon } from '../shared/overachiever';
+import { namesWords, overSavedOf, type OverWon, withOverWon } from '../shared/overachiever';
 import { boardRows } from '../shared/results';
 import { diffLabel } from '../shared/scores';
 import { type AdminOwedTicket, courtCentsOf } from '../shared/tournament';
@@ -99,20 +99,31 @@ export interface EndPlan {
 }
 
 /** Zip 130: the award End pays, from the stored games and the levels, and its line on the card. */
-function overOf(t: EndRow, format: TournamentFormat, signups: readonly SignupRow[], tickets: readonly TicketWithName[], day: DayRows, tz: string, nowMs: number, orgId: string | null) {
+/**
+ * Zip 130: what the card can pass in so the award reads exactly what Confirm reads (every sign-up, as readNight has them, players made inactive
+ * since included) and the Americano games the organizer's view already worked out (no second pass on a 5 second refresh).
+ */
+export interface OverInputs {
+  signups?: readonly SignupRow[];
+  rounds?: ReturnType<typeof adminRoundsView>['games'];
+}
+
+function overOf(t: EndRow, format: TournamentFormat, signups: readonly SignupRow[], tickets: readonly TicketWithName[], day: DayRows, tz: string, nowMs: number, orgId: string | null, given: OverInputs = {}) {
   const cents = overCentsOf(t, format);
   if (cents <= 0) return { over: null, card: {} };
-  const rounds = format === 'americano' ? adminRoundsView(t, signups, tickets, day.games, tz, nowMs).games : undefined;
+  if (given.signups) signups = given.signups;
+  const rounds = format === 'americano' ? (given.rounds ?? adminRoundsView(t, signups, tickets, day.games, tz, nowMs).games) : undefined;
   const n = overNight(t, format, signups, tickets, day, tz, nowMs, rounds);
   const over = overAtEnd(cents, n.table, n.names, orgId);
-  return { over, card: over ? { over: { names: namesWords(over.winners.map((w) => w.name)), cents, avg: over.avg } } : {} };
+  const free = over?.winners.find((w) => w.id === orgId)?.name;
+  return { over, card: over ? { over: { names: namesWords(over.winners.map((w) => w.name)), cents, avg: over.avg, ...(free ? { noCredit: free } : {}) } } : {} };
 }
 
 /**
  * The End card (null until the Final, or every round, is in). `format`: the style the night is played in. `orgId`: the organizer's own player
  * (a medal, never credit).
  */
-export function endPlan(t: EndRow, format: TournamentFormat, signups: readonly SignupRow[], tickets: readonly TicketWithName[], day: DayRows, tz: string, nowMs: number, orgId: string | null): EndPlan | null {
+export function endPlan(t: EndRow, format: TournamentFormat, signups: readonly SignupRow[], tickets: readonly TicketWithName[], day: DayRows, tz: string, nowMs: number, orgId: string | null, over: OverInputs = {}): EndPlan | null {
   if (t.status !== 'tickets' || !t.final_date || !styleDecided(t, nowMs)) return null;
   // Admin speed rule: nothing more is worked out until the rows say the night could be over (the Final has a result, or, Americano, every
   // stored game has one). The full check follows.
@@ -137,7 +148,7 @@ export function endPlan(t: EndRow, format: TournamentFormat, signups: readonly S
   const credit = (id: string, cents: number) => (id === orgId ? 0 : cents);
   // Zip 130: the Overachiever award (worked out only once the night could be over, like everything here). What the card showed: who and how
   // much, so a score fixed in between is caught by Confirm.
-  const ov = overOf(t, format, signups, tickets, day, tz, nowMs, orgId);
+  const ov = overOf(t, format, signups, tickets, day, tz, nowMs, orgId, over);
   const overSeen = ov.over ? [ov.over.cents, ov.over.winners.map((w) => `${w.id}:${w.cents}`).join(',')] : [];
 
   if (format === 'doubles') {
@@ -387,6 +398,8 @@ export async function awardsAction(ctx: Ctx, body: Record<string, unknown>) {
       !doubles ? `1st ${nameOf(first)}, 2nd ${nameOf(second)}` : `winners ${nameOf(first)}${second ? `, 2nd ${nameOf(second)}` : ''}`,
       `${formatPrice(champion)}${!doubles ? ` and ${formatPrice(secondCents)}` : secondCents > 0 ? ` and ${formatPrice(secondCents)} each` : ' each'}`,
       `banner ${bannerLabel(weeks)}`,
+      // Zip 130: the Overachiever amount, when this save changed it.
+      ...('over' in boxes && typeof boxes.over === 'number' && boxes.over !== overSavedOf(t.award_pick) ? [boxes.over > 0 ? `Overachiever award ${formatPrice(boxes.over)}` : 'Overachiever award off'] : []),
     ].join(', ');
     await audit(ctx.db, group.id, null, 'tournament_awards', { tournament: t.name, words }, nowIso);
     return { ok: true };
@@ -755,8 +768,8 @@ export async function playerTournamentsFor(ctx: Ctx, groupId: string, playerId: 
 }
 
 /** The organizer's End card for the dashboard view (null until the Final or the last round is in). */
-export function adminEndView(t: TournamentRow, format: TournamentFormat, signups: readonly SignupRow[], tickets: readonly TicketWithName[], day: DayRows, tz: string, nowMs: number, orgId: string | null): AdminEndView | null {
-  return endPlan(t as EndRow, format, signups, tickets, day, tz, nowMs, orgId)?.view ?? null;
+export function adminEndView(t: TournamentRow, format: TournamentFormat, signups: readonly SignupRow[], tickets: readonly TicketWithName[], day: DayRows, tz: string, nowMs: number, orgId: string | null, over: OverInputs = {}): AdminEndView | null {
+  return endPlan(t as EndRow, format, signups, tickets, day, tz, nowMs, orgId, over)?.view ?? null;
 }
 
 

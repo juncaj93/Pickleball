@@ -239,6 +239,9 @@ const scan = (page, sel) =>
         assert(/Overachiever award/.test(flat(await over.innerText())), 'the row name');
         if (scheme === 'light') {
           await over.locator('input').fill('6');
+          // "Use these" fills the prize boxes and keeps the typed Overachiever amount (review fix).
+          if (await page.locator('[data-pz-use]').isEnabled()) await page.locator('[data-pz-use]').click();
+          assert((await over.locator('input').inputValue()) === '6', 'Use these kept $6');
           await page.locator('[data-tm86-prizes-save]').click();
           await page.locator('[data-tm86-prize-sheet]').waitFor({ state: 'detached', timeout: 8000 });
           const t = (await dash()).tournament;

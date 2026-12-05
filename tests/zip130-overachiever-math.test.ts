@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   avgOf,
   avgWords,
+  EXPECT_PER_LEVEL,
+  SURPLUS_CAP,
   namesWords,
   OVER_DEFAULT_CENTS,
   type OverGame,
@@ -59,6 +61,13 @@ describe('the hand-checked cases', () => {
     expect(by.get('A')).toBeCloseTo(-3.6, 10);
     expect(by.get('B')).toBeCloseTo(-2.4, 10);
     expect(by.get('C')).toBeCloseTo(3, 10);
+  });
+});
+
+describe('the fixed numbers', () => {
+  it('8 points per 1.0 of team rating gap and a cap of 6 (never re-fitted; the exact arithmetic needs the 8)', () => {
+    expect(EXPECT_PER_LEVEL).toBe(8);
+    expect(SURPLUS_CAP).toBe(6);
   });
 });
 

@@ -230,7 +230,7 @@ export function EndCards({ ctx, t, end }: { ctx: AdminCtx; t: AdminTournamentVie
               <EndRow label="Winners banner" value={bannerLabel(end.weeks)} data="banner" />
             </>
           )}
-          {end.over && <EndRow label="Overachiever award" value={end.over.names} sub={`${formatPrice(end.over.cents)} · ${avgWords(end.over.avg)} a game`} data="over" />}
+          {end.over && <EndRow label="Overachiever award" value={end.over.names} sub={`${formatPrice(end.over.cents)} · ${avgWords(end.over.avg)} a game${end.over.noCredit ? ` · ${end.over.noCredit}: no credit` : ''}`} data="over" />}
         </div>
         {end.blocked && (
           <p className="tm-end-blocked" role="status" data-tm-end-blocked>

@@ -1204,7 +1204,8 @@ export async function adminCookieHash(ctx: Ctx): Promise<string | null> {
  * and the medals). Nothing when the award was off. Only the winner's name and their own line: no one else's score.
  */
 function overLineOf(t: ActiveRow, format: TournamentFormat, nowMs: number): { over?: { names: string; amount: string; reason: string } } {
-  if (!t.over_on || !t.ended_at || (format === 'americano' && revealHolding(t.ended_at, nowMs))) return {};
+  // What End recorded decides (not today's switch): an award already paid keeps its line, as History keeps its row.
+  if (!t.ended_at || (format === 'americano' && revealHolding(t.ended_at, nowMs))) return {};
   const w = overWonOf((t as { award_pick?: string | null }).award_pick);
   if (!w) return {};
   return { over: { names: namesWords(w.winners.map((x) => x.name)), amount: formatPrice(w.cents), reason: reasonWords(w.avg) } };
@@ -1582,7 +1583,7 @@ export async function adminTournamentFor(
     ...(roundsView ? { rounds: roundsView } : {}),
     // Zip 58: End tournament, once the Final (or the last round) is in.
     ...(() => {
-      const end = dayRows && decided ? adminEndView(ts, shownFormat, rows, tickets, dayRows, tz, ctx.nowMs, orgId ?? null) : null;
+      const end = dayRows && decided ? adminEndView(ts, shownFormat, rows, tickets, dayRows, tz, ctx.nowMs, orgId ?? null, { signups: allSignups, rounds: roundsView?.games }) : null;
       return end ? { end } : {};
     })(),
     ticketCents: t.ticket_cents,
