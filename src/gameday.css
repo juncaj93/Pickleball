@@ -157,6 +157,13 @@ html[data-game-day] .schedule > .sched.gd .dots.one-row {
 .gd-btn svg.gd-court-ic {
   width: 19px;
   height: 19px;
+  /* Measured in the browser: the icon box sat 0.75 px below the center of the words' box (0.5 px at 340 px and under). */
+  transform: translateY(-0.75px);
+}
+@media (max-width: 340px) {
+  .gd-btn svg.gd-court-ic {
+    transform: translateY(-0.5px);
+  }
 }
 /* A 44 px tall tap area around the 30 px drawing. */
 .gd-btn::before {
