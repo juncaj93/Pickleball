@@ -14,6 +14,7 @@ import { poolsLook, tournamentTestStage } from './tournamentTest';
 import * as tournamentDay from './tournamentDay';
 import * as partner from './partner';
 import * as tournamentEnd from './tournamentEnd';
+import { tournamentHistoryDetail } from './tournamentHistory';
 import * as downgrade from './tournamentDowngrade';
 import { saveLevelCheck, saveRec } from './levelCheck';
 import { refundCreditBalance, resolveRefundRequest } from './creditActions';
@@ -269,6 +270,8 @@ route('POST', '/api/admin/tournament/:id/games', tournamentDay.gamesAction);
 // Zip 58 (server/tournamentEnd.ts): Tournaments, piece 4. Edit awards and Confirm winners and end; History > Tournaments.
 route('POST', '/api/admin/tournament/:id/awards', tournamentEnd.awardsAction);
 route('GET', '/api/admin/tournament-history', tournamentEnd.tournamentHistory);
+// Zip 125 (server/tournamentHistory.ts): one finished tournament's detail page (standings, games, prizes), only on the tap; one trip.
+route('GET', '/api/admin/tournament-history/:id', tournamentHistoryDetail);
 route('GET', '/api/admin/tournament-wins', tournamentEnd.adminWins);
 route('GET', '/api/admin/champions', tournamentEnd.adminChampions);
 // Zip 95 (server/levelCheck.ts): the Level check card's Save and No (one task_log row per answer, no migration).

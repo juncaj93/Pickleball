@@ -85,6 +85,12 @@ const STAGES = [
     label: '121: auto-in',
     line: 'You are in every upcoming game by yourself, hidden ones too (the line below checks it). A game with only your name counts as nobody in: no Finalize, Hide from list stays. No In or Out on the row or the card. Its gear: Out, keep court (the game and the court stay). Then the gear shows a small Back in.',
   },
+  // Zip 125 (🎾125.tourney drilldown): History > Tournaments, tap one: standings, every game, prizes (organizer only, read only).
+  {
+    stage: 'zip125_history',
+    label: '125: tournament history, tap one (start here)',
+    line: 'Then History > Tournaments. Six finished: The Cold Open (Locked doubles, tonight, $14 each), Winter Classic (Pick your partner), Harvest Cup (Americano, $14 and $7), Turkey Trot (Americano, medals only, no prize money), and two old ones: Summer Slam (before scores were kept) and Spring Fling (before games were kept). Leaf Bash is hidden: not listed. Tap any row; Back to tournaments returns to the same spot.',
+  },
   // Zip 119 (🎾119.late arrivals): Running late on the night card, Might be late before it. "View as" the name in each line.
   {
     stage: 'zip119_four_late',
