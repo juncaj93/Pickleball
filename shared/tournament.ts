@@ -1523,6 +1523,8 @@ export interface AdminTournamentView {
   overOn?: true;
   /** Zip 130: the night's Overachiever table (organizer only), while the night is played; `cents` 0 = off (no rows: the row shows "Off"). */
   overachiever?: AdminOverachiever;
+  /** Zip 123: the prizes set now cost more than the confirmed ticket money collected, after someone got a refund (the admin card; nothing moves). */
+  prizesOver?: { prizeCents: number; ticketsCents: number };
   offeredDates: string[];
   finalDate: string | null;
   createdAt: string;

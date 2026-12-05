@@ -544,6 +544,9 @@ describe('OFF equals main', () => {
     // Zip 121: with CourtReserve sync's kill switch off the tick's trip is exactly main's (its switch row adds one question otherwise).
     a.app.env.COURTRESERVE_SYNC = 'off';
     b.app.env.COURTRESERVE_SYNC = 'off';
+    // Zip 123: the same for Alerts cleanup (its switch row is one more question in the same trip otherwise).
+    a.app.env.ALERTS_CLEANUP = 'off';
+    b.app.env.ALERTS_CLEANUP = 'off';
     const calls = a.box.calls;
     const batches: number[] = [];
     const inner = a.app.env.DB as any;
@@ -588,6 +591,7 @@ describe('OFF equals main', () => {
       if (env.kill) w.app.env.ERROR_ALERTS = 'off';
       // Zip 121: CourtReserve sync's kill switch off too, so the tick asks exactly what main asked (tests/zip121-poll.test.ts counts its one question).
       w.app.env.COURTRESERVE_SYNC = 'off';
+      w.app.env.ALERTS_CLEANUP = 'off';
       const seen: string[] = [];
       const db = w.app.env.DB as any;
       w.app.env.DB = new Proxy(db, {

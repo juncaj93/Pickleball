@@ -10266,7 +10266,37 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
 - Database: `0033_rec_five_levels` (the only pending migration). Recs before: 3.4 x1, 3.5 x1; after: 3.5 x2.
 - Site: production deployment `bd6c513a-5daa-42ff-82fc-cf46cd662003`, commit 9e276b0 (main). Rollback: `7f83fbe4-6d3b-4533-af64-ad24ff09381a` (🎾125, 5992c89); a rollback to it needs the 0033 undo SQL first.
 - Integrity checks (22 + 8 + 14) all 0 before and after. Public pages on pickleball-club-9h0.pages.dev load with no page errors; /api/status 200. The read-only PIN check is NOT done (no read-only PIN in this session).
-- December rewrite: NOT run yet (waiting on the read-only check). Live dry run: 4 changes, Brandon 3.4 to 3.0, Joe 2.7 to 2.5, Julian 3.2 to 3.5, Nathan 3.2 to 3.0; Alec, Alex (3.5 already set by the organizer), Armen, Mitchel, Peter (organizer 3.5), Ryan already match; no open sign-ups or Recs to change.
+- December rewrite: RUN on live after Alex's second GO (read-only PIN check skipped by Alex; checked with database reads instead). 4 written, as organizer's levels on The Cold Open (Dec 1): Brandon 3.4 to 3.0, Joe 2.7 to 2.5, Julian 3.2 to 3.5, Nathan 3.2 to 3.0; their own picks stay on record. A second run: 0 changes. Tournaments, tickets, credits, sign-ups and level history: every row identical before and after. Integrity all 0. Public pages load, no page errors. Before this step: Live dry run: 4 changes, Brandon 3.4 to 3.0, Joe 2.7 to 2.5, Julian 3.2 to 3.5, Nathan 3.2 to 3.0; Alec, Alex (3.5 already set by the organizer), Armen, Mitchel, Peter (organizer 3.5), Ryan already match; no open sign-ups or Recs to change.
+
+## 🎾123.alerts cleanup: PREVIEW ONLY, not merged, not deployed live (Sat Dec 5, 2026)
+- Behind a new Settings row "Alerts cleanup" (`ALERTS_CLEANUP`, ships OFF, docs/FEATURE_SWITCHES.md). With it off every Telegram is main's.
+- With it on (docs/SMART_ALERTS.md, "With "Alerts cleanup" on"): booking pings silent once the calendar shows the court booked; no "no court yet"
+  and no finalize Telegram (their cards stay); a drop pings only when it leaves the game under 4; the cancel warning comes in three steps (24 h
+  before the game's own cancel-by, last call 10 h before, a follow-up 30 min later if still under 4 and not canceled); a tournament waiting-list
+  promotion sends ONE Telegram with ready-to-paste text, only when a phone is saved (the phone is never shown); pings for one game in one clock
+  run go out as one message. The 20 per hour cap and the dedupe are unchanged.
+- Admin Home: "<tournament>: every score is in" (Finish it scrolls to End tournament) and "Prizes are more than the ticket money" (Change
+  prizes opens the Prizes sheet), first on Home, only with the row on. Nothing moves money.
+- Not coming: no drop Telegram, no late fee (tests/alerts-cleanup.test.ts).
+- No database change (everything new is in `task_log`). Admin Home: 4 trips / 64 statements before and after with the row off (65 with it on).
+- Preview stages on the Tournament test page: "123: every score is in (start here)" and "123: prizes over the ticket money" (server/zip123Test.ts).
+- Tests: unit 5,082 passed, 0 failed. Browser: all 110 scripts green (11 older scripts now skip the new Settings row when they look for their own
+  row on top, the same edit earlier zips made). New: tests/alerts-cleanup.test.ts, e2e/zip123.cjs.
+
+## 🎾123.alerts cleanup: LIVE, switch OFF (Sat Dec 5, 2026, about 2:25 AM Eastern; Alex's typed GO, no game until 4:30 PM)
+- Order: merged main (🎾127 live; three list conflicts in server/tournamentTest.ts, the preview test page and these notes, both sides kept), the
+  Prizes fix below, unit and the full browser suite, then the branch into main (b1239ca).
+- Fix in this deploy (Alex): the Prizes card's tickets number is now EXACTLY the Prizes sheet's Tickets number: the tickets expected before the
+  night (never under 6 players, or the saved Expect), the tickets paid once sales close. The card says "prizes $X, tickets $Y". Because the
+  expected tickets only drop on a refund when more than 6 (or the saved Expect) are in, the card shows less often than with "paid" money.
+- Restore point: `export-20261205072057` in `pickleball-backups` (20 pieces, checked). Time Travel bookmark
+  `00002bb8-00000002-00005138-7cf040aa9df64b2167dd678a4882a590`.
+- Database: no change. Integrity checks (22 + 8 + 14) all 0 before and after. The `alerts_cleanup_on` row: none before and after (switch OFF).
+- Site: production deployment `0fa3d7c3-feed-40f7-9b5d-10dc228867b6`, commit b1239ca. Rollback: `bd6c513a-5daa-42ff-82fc-cf46cd662003`
+  (🎾127, commit 9e276b0). No Worker or error box deploy (no `worker/` change).
+- Tests: unit 5,104 passed, 0 failed. Browser: 111 of 111 scripts green, 3,361 checks (admin-v2 had 1 check fail under load, green alone).
+- After (no sign-in, production Pages address; the custom domain is not reachable from the build machine): / and /admin 200, light and dark, no
+  page errors; /api/status 200; the live build carries the new code. The switch was NOT turned on (Alex does it).
 
 ## 🎾130.overachiever: preview (Sat Dec 5, 2026; NOT live, waiting for Alex's GO)
 - What: the Overachiever award, a hidden tournament prize for the player who beats their rating the most (math: `shared/overachiever.ts`, fixed 8 points per 1.0 of team rating gap, +/-6 cap, 60/40 split to the lower rated partner, average over scored games). Settings > Feature switches > "Overachiever award" ships OFF on live, ON on the preview.

@@ -6,6 +6,7 @@ import { theName } from '../../../shared/credit';
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { checkDay, dayRule } from '../../../shared/bookingHours';
 import { OPEN_TOURNAMENT_TIME } from './VenueHours';
+import { OPEN_TOURNAMENT_PRIZES } from './AlertsCleanupCards';
 import {
   type AdminTicketView,
   type AdminTournamentView,
@@ -357,7 +358,16 @@ function HomeCard({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
       requestAnimationFrame(() => cardRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
     };
     window.addEventListener(OPEN_TOURNAMENT_TIME, openTime);
-    return () => window.removeEventListener(OPEN_TOURNAMENT_TIME, openTime);
+    // Zip 123: the "Prizes are more than the ticket money" Home card's one button opens this card's own Prizes sheet.
+    const openPrizes = () => {
+      setOpen(true);
+      setSheet('prizes');
+    };
+    window.addEventListener(OPEN_TOURNAMENT_PRIZES, openPrizes);
+    return () => {
+      window.removeEventListener(OPEN_TOURNAMENT_TIME, openTime);
+      window.removeEventListener(OPEN_TOURNAMENT_PRIZES, openPrizes);
+    };
   }, []);
   const tz = ctx.d.group.timezone;
   const canceled = t.status === 'canceled';

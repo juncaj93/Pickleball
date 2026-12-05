@@ -114,6 +114,7 @@ import { levelCheckAdmin, levelCheckRead } from './levelCheck';
 import { fromNote } from '../shared/actingForOthers';
 import { bookingHoursFlags, bookingHoursForAll, enforceBookingHours, enforceUsualTime, setBookingHoursForAll } from './bookingHours';
 import { autoInGames, autoInNew, soloIdFor } from './autoIn';
+import { alertsCleanupOn, setAlertsCleanupForAll } from './alertsCleanup';
 import { courtReserveCard, courtReserveFlags, courtReserveHome, courtReserveOn, crNotBookedStatements, crRowsFor, crRowsRead, setCourtReserveForAll } from './courtReserve';
 import { previewCalmFor, previewSiteFor, secondChanceAction, secondChanceFlags, secondChanceMarksRead, secondChanceView, setSecondChanceForAll } from './secondChance';
 import { courtOrNull } from '../shared/gameDay';
@@ -607,6 +608,8 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     ...(secondChance.forAll ? { secondChanceForAll: true as const } : {}),
     ...(crView ? { courtReserve: crView } : {}),
     ...(cr.forAll ? { courtReserveForAll: true as const } : {}),
+    // Zip 123 (server/alertsCleanup.ts): the Settings row, and the two new Home cards and the cancel card's early start while on.
+    ...((await alertsCleanupOn(ctx, group.id)) ? { alertsCleanup: true as const } : {}),
     // Zip 21 (server/errorAlerts.ts): the Settings row only (no screen changes; the alerts go to Telegram).
     ...((await errorAlertsForAll(ctx.db, group.id)) ? { errorAlertsForAll: true as const } : {}),
     // Zip 17 (server/unpaidNudge.ts): the Settings row only (admin screens do not change).
@@ -2849,6 +2852,15 @@ export async function setCourtReserveSwitch(ctx: Ctx, body: Record<string, unkno
   const on = v.bool(body.on, 'on');
   await setCourtReserveForAll(ctx.db, group.id, on, ctx.nowIso);
   await audit(ctx.db, group.id, null, on ? 'courtreserve_sync_on' : 'courtreserve_sync_off', {}, ctx.nowIso);
+  return { ok: true, on };
+}
+
+/** PUT /api/admin/alerts-cleanup-switch { on }: Settings > Feature switches > "Alerts cleanup" (Zip 123). */
+export async function setAlertsCleanupSwitch(ctx: Ctx, body: Record<string, unknown>) {
+  const group = await requireAdmin(ctx);
+  const on = v.bool(body.on, 'on');
+  await setAlertsCleanupForAll(ctx.db, group.id, on, ctx.nowIso);
+  await audit(ctx.db, group.id, null, on ? 'alerts_cleanup_on' : 'alerts_cleanup_off', {}, ctx.nowIso);
   return { ok: true, on };
 }
 

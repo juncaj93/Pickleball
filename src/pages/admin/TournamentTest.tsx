@@ -53,6 +53,17 @@ const STAGES = [
   { stage: 'zip130_off', label: '130: award off ($0)', line: 'The same night with the award cleared before End. No line under the board, no Overachiever in History or the End rows, no money.' },
   { stage: 'zip130_doubles', label: '130: Locked doubles', line: 'Mid pool play. No Overachiever row (Locked doubles starts with none). Open Prizes, set Overachiever award $5, Save: the row shows on the night card.' },
   { stage: 'zip130_partner', label: '130: Pick your partner', line: 'Semifinals on. The same as Locked doubles: no row until an amount is set in Prizes.' },
+  // Zip 123 (🎾123.alerts cleanup): the two new admin Home cards (each stage turns the Alerts cleanup row on).
+  {
+    stage: 'zip123_done',
+    label: '123: every score is in (start here)',
+    line: 'Admin Home: "The Cold Open: every score is in" at the very top. Finish it scrolls to End tournament. Confirm winners and end there and the card is gone.',
+  },
+  {
+    stage: 'zip123_prizes',
+    label: '123: prizes over the ticket money',
+    line: 'Tickets open, everyone paid; Parker was taken off (his $16 back as credit). Admin Home: "Prizes are more than the ticket money" at the very top. Change prizes opens the Prizes sheet. Nothing moves by itself.',
+  },
   // Zip 127 (🎾127.five levels): five levels, the balls on the sign-up sheet, the newest Skills column on the five levels.
   {
     stage: 'zip127_signup',
