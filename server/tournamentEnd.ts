@@ -39,10 +39,10 @@ import {
 } from '../shared/tournament';
 import { adminRoundsView, americanoOutcome } from './americanoDay';
 import { overAtEnd, overCentsOf, overNight, overRowsOf } from './overachiever';
-import { namesWords, overPickOf, overSavedOf, type OverWon, withOverPick, withOverWon } from '../shared/overachiever';
+import { namesWords, overPickOf, overSavedOf, type OverWon, overWonOf, withOverPick, withOverWon } from '../shared/overachiever';
 import { boardRows } from '../shared/results';
 import { diffLabel } from '../shared/scores';
-import { type AdminOwedTicket, courtCentsOf } from '../shared/tournament';
+import { type AdminOwedTicket, type CongratsView, courtCentsOf } from '../shared/tournament';
 import { revealHolding } from '../shared/reveal';
 import { prizesOfRow, readPrizes, withPicks, withPrizes } from '../shared/tournamentPrizes';
 import { isOwedClaim, OWED_MARK } from '../shared/tournamentTickets';
@@ -550,16 +550,21 @@ export async function writeEnd(ctx: Ctx, group: GroupRow, t: EndRow, night: Awai
 // ---------------------------------------------------------------------------------------------------------------------
 
 /** The three small reads (in the screen's own batch while the switch is on): the banners up now, their winners, and every medal. */
+/** Zip 130 round 3: the result row is one of the Overachiever's winners as End recorded them (their row carries the prize card's Nice). */
+const OVER_WINNER_SQL = `SELECT 1 FROM tournaments ot, json_each(CASE WHEN json_valid(ot.award_pick) THEN ot.award_pick ELSE '{}' END, '$.overWon.winners') ow
+  WHERE ot.id = r.tournament_id AND json_extract(ow.value, '$.id') = r.player_id AND COALESCE(json_extract(ow.value, '$.cents'), 0) > 0`;
+
 export function awardsReads(groupId: string, nowMs: number): ReadSpec[] {
   const now = new Date(nowMs).toISOString();
   return [
     {
-      sql: "SELECT id, name, format, visibility, ended_at FROM tournaments WHERE group_id = ? AND status = 'ended' AND banner_until > ? ORDER BY ended_at DESC, id LIMIT 3",
+      // Zip 130 round 3: award_pick too (the Overachiever End recorded: the winner's prize card, and the longer hold of a night that has one).
+      sql: "SELECT id, name, format, visibility, ended_at, award_pick FROM tournaments WHERE group_id = ? AND status = 'ended' AND banner_until > ? ORDER BY ended_at DESC, id LIMIT 3",
       values: [groupId, now],
     },
     {
       sql: `SELECT r.tournament_id, r.player_id, r.award, r.medal, r.team_name, r.credit_cents, r.seen_at, p.display_name FROM tournament_results r JOIN players p ON p.id = r.player_id
-            WHERE r.award IS NOT NULL AND r.tournament_id IN (SELECT id FROM tournaments WHERE group_id = ? AND status = 'ended' AND banner_until > ?) ORDER BY r.rowid`,
+            WHERE (r.award IS NOT NULL OR EXISTS (${OVER_WINNER_SQL})) AND r.tournament_id IN (SELECT id FROM tournaments WHERE group_id = ? AND status = 'ended' AND banner_until > ?) ORDER BY r.rowid`,
       values: [groupId, now],
     },
     {
@@ -572,8 +577,9 @@ export function awardsReads(groupId: string, nowMs: number): ReadSpec[] {
 }
 
 export interface AwardsPre {
-  banners: { id: string; name: string; format: string; visibility: string; ended_at: string }[];
-  winners: { tournament_id: string; player_id: string; award: string; medal: number; team_name: string | null; credit_cents: number; seen_at: string | null; display_name: string }[];
+  banners: { id: string; name: string; format: string; visibility: string; ended_at: string; award_pick?: string | null }[];
+  /** `award` is null on a row that is only an Overachiever's (round 3). */
+  winners: { tournament_id: string; player_id: string; award: string | null; medal: number; team_name: string | null; credit_cents: number; seen_at: string | null; display_name: string }[];
   medals: { name: string; n: number }[];
 }
 
@@ -598,7 +604,8 @@ async function readAwards(db: D1Database, groupId: string, nowMs: number): Promi
  * check, as before (the change stamp carries them, so the moment the hold ends is a change).
  */
 export function withoutRevealing(a: AwardsPre, nowMs: number): AwardsPre {
-  const held = new Set(a.banners.filter((b) => b.format === 'americano' && revealHolding(b.ended_at, nowMs)).map((b) => b.id));
+  // Zip 130 round 3: a night with an Overachiever holds until its secondary reveal is over too (the winner's prize card shows it).
+  const held = new Set(a.banners.filter((b) => b.format === 'americano' && revealHolding(b.ended_at, nowMs, hasOverWinner(b.award_pick))).map((b) => b.id));
   if (!held.size) return a;
   const medals = a.medals.map((m) => ({ ...m }));
   // The medal counts are of tournaments everyone could see (awardsReads), so only those give one back.
@@ -614,6 +621,9 @@ export function withoutRevealing(a: AwardsPre, nowMs: number): AwardsPre {
     medals: medals.filter((m) => Number(m.n) > 0),
   };
 }
+
+/** Zip 130 round 3: End recorded an Overachiever who got credit. */
+const hasOverWinner = (awardPick: string | null | undefined): boolean => !!overWonOf(awardPick)?.winners.some((w) => w.cents > 0);
 
 /** Only me: the organizer's own player on the organizer's own signed-in phone (or the organizer's View as of their own player). */
 async function onlyMeOk(ctx: Ctx, group: GroupRow, playerId: string, viewAs: boolean): Promise<boolean> {
@@ -663,36 +673,45 @@ export async function playerAwardsFor(ctx: Ctx, group: GroupRow, playerId: strin
   }
   // The congratulations card: this player's own award, from any tournament whose banner is still up, until they tap Nice.
   // Zip 90: a champion (either style; the medal), or a 2nd place (either style, Locked doubles too since Zip 87) only when they got credit: a
-  // 2nd place with $0 has no prize to reveal, so no card.
-  const mine = a.winners.find(
-    (w) => w.player_id === playerId && !w.seen_at && (w.award === 'champion' || (w.award === 'second' && Number(w.credit_cents) > 0)) && banners.some((x) => x.id === w.tournament_id),
-  );
+  // 2nd place with $0 has no prize to reveal, so no card. Zip 130 round 3: the Overachiever's credit is one more card (last in the stack), and
+  // a player who won only that gets a card of their own.
+  const overOf = (w: AwardsPre['winners'][number]): number => {
+    const t = banners.find((x) => x.id === w.tournament_id);
+    return t ? (overWonOf(t.award_pick)?.winners.find((x) => x.id === w.player_id)?.cents ?? 0) : 0;
+  };
+  const placeCredit = (w: AwardsPre['winners'][number]) => w.award === 'champion' || (w.award === 'second' && Number(w.credit_cents) > 0);
+  const hasPrize = (w: AwardsPre['winners'][number]) =>
+    w.player_id === playerId && !w.seen_at && (placeCredit(w) || overOf(w) > 0) && banners.some((x) => x.id === w.tournament_id);
+  const mine = a.winners.find(hasPrize);
   if (mine) {
     const t = banners.find((x) => x.id === mine.tournament_id)!;
-    const cents = Number(mine.credit_cents) || 0;
+    const cents = placeCredit(mine) ? Number(mine.credit_cents) || 0 : 0;
+    const over = overOf(mine);
     const money = cents > 0 ? `${formatPrice(cents)} credit toward your next game` : '';
-    const champion = mine.award === 'champion';
+    const award: CongratsView['award'] = mine.award === 'champion' ? 'champion' : mine.award === 'second' && cents > 0 ? 'second' : 'over';
+    const champion = award === 'champion';
     const format: TournamentFormat = t.format === 'americano' ? 'americano' : 'doubles';
     const partner =
       champion && format === 'doubles' ? a.winners.find((w) => w.tournament_id === t.id && w.award === 'champion' && w.player_id !== playerId)?.display_name : undefined;
     out.congrats = {
       ...(champion
         ? { key: `won:${t.id}`, tournamentId: t.id, title: `You won ${t.name}`, sub: money ? `${money}, plus a medal next to your name.` : 'A medal next to your name.' }
-        : { key: `second:${t.id}`, tournamentId: t.id, title: `Second place, ${t.name}`, sub: money ? `${money}.` : '' }),
-      award: champion ? 'champion' : 'second',
+        : award === 'second'
+          ? { key: `second:${t.id}`, tournamentId: t.id, title: `Second place, ${t.name}`, sub: money ? `${money}.` : '' }
+          : { key: `over:${t.id}`, tournamentId: t.id, title: `Overachiever, ${t.name}`, sub: `${formatPrice(over)} credit toward your next game.` }),
+      award,
       format,
       tournament: t.name,
       ...(partner ? { partner } : {}),
       creditCents: cents,
       medal: champion,
       medalCounted: champion && Number(mine.medal) === 1 && t.visibility === 'all',
+      ...(over > 0 ? { overCents: over } : {}),
     };
     // Another unclaimed prize of this player (a second tournament whose banner is still up): its card comes after this one's Nice, so the
     // header keeps its credit and medal back too.
-    const later = a.winners.filter(
-      (w) => w !== mine && w.player_id === playerId && !w.seen_at && (w.award === 'champion' || (w.award === 'second' && Number(w.credit_cents) > 0)) && banners.some((x) => x.id === w.tournament_id),
-    );
-    const laterCredit = later.reduce((sum, w) => sum + (Number(w.credit_cents) || 0), 0);
+    const later = a.winners.filter((w) => w !== mine && hasPrize(w));
+    const laterCredit = later.reduce((sum, w) => sum + (placeCredit(w) ? Number(w.credit_cents) || 0 : 0) + overOf(w), 0);
     const laterMedals = later.filter((w) => w.award === 'champion' && Number(w.medal) === 1 && banners.find((x) => x.id === w.tournament_id)?.visibility === 'all').length;
     if (laterCredit > 0) out.congrats.laterCreditCents = laterCredit;
     if (laterMedals > 0) out.congrats.laterMedals = laterMedals;

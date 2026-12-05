@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { playerPhone, setupGroup } from './harness';
-import { REVEAL_HOLD_MS } from '../shared/reveal';
+import { REVEAL_HOLD_MS, REVEAL_OVER_HOLD_MS } from '../shared/reveal';
 import type { TournamentDetailView } from '../shared/tournamentHistory';
 
 // Zip 130 (🎾130.overachiever): the Overachiever award on the real server code, with the preview's own stages and fixed names.
@@ -135,18 +135,18 @@ describe('zip 130: on', () => {
     for (const n of NAMES.slice(1)) {
       const t = (await w.group(n)).tournament;
       expect(t.reveal?.tapMs, n).toBe(tapMs);
-      expect(t.results.over, n).toMatchObject({ names: winner, amount: '$7' });
-      expect(!!t.results.over.mine, n).toBe(n === winner);
+      // Round 3: the name only (the secondary reveal), never money.
+      expect(t.results.over, n).toEqual({ names: winner, ...(n === winner ? { mine: true } : {}) });
     }
     expect(w.overCredit(night.id)).toEqual([{ name: winner, cents: 700 }]);
-    // The hold ends: one line for everyone, the name, $7 and why.
+    // The board's hold ends: a player who was not in the night gets the board, but not the Overachiever until its moment is over too.
     w.ctx.app.now = tapMs + REVEAL_HOLD_MS;
-    expect((await w.group('Kai')).tournament?.results?.over).toMatchObject({ names: winner, amount: '$7' });
+    expect((await w.group('Kai')).tournament?.results?.over).toBeUndefined();
+    w.ctx.app.now = tapMs + REVEAL_OVER_HOLD_MS;
+    expect((await w.group('Kai')).tournament?.results?.over).toEqual({ names: winner });
     const g = await w.group('Parker');
-    expect(g.tournament.results.over).toMatchObject({ names: winner, amount: '$7' });
-    expect(g.tournament.results.over.reason).toMatch(/^(Beat expectations by \d+\.\d points per game\.|Matched expectations\.|Came closest to expectations\.)$/);
-    // No other score: no averages, no table.
-    expect(Object.keys(g.tournament.results.over).sort()).toEqual(['amount', 'names', 'reason', ...(winner === 'Parker' ? ['mine'] : [])].sort());
+    // No other score: no averages, no table, no money.
+    expect(g.tournament.results.over).toEqual({ names: winner, ...(winner === 'Parker' ? { mine: true } : {}) });
     if (winner !== 'Alex') expect((await w.group(winner)).credit.history.some((h: { tourWhy?: string; cents: number }) => h.tourWhy === 'overachiever' && h.cents === 700)).toBe(true);
     // History shows the winner under the prizes, from what End recorded.
     const d = (await w.ctx.organizer.call('GET', `/api/admin/tournament-history/${night.id}`)).data as TournamentDetailView;
@@ -224,8 +224,8 @@ describe('zip 130: on', () => {
     e = (await w.tour()).end;
     expect((await w.ctx.organizer.call('POST', `/api/admin/tournament/${made.id}/awards`, { action: 'end', seen: e.seen })).status).toBe(200);
     expect(w.overCredit(made.id)).toEqual(last.name === 'Alex' ? [] : [{ name: last.name, cents: 700 }]);
-    w.ctx.app.now += REVEAL_HOLD_MS;
-    expect((await w.group('Kai')).tournament.results.over).toMatchObject({ names: last.name, amount: '$7' });
+    w.ctx.app.now += REVEAL_OVER_HOLD_MS;
+    expect((await w.group('Kai')).tournament.results.over).toEqual({ names: last.name });
   });
 
   it('Finalize: Nobody pays nothing and shows no line', async () => {
@@ -342,5 +342,73 @@ describe('zip 130 with zip 123: the prizes-over-money alert counts the Overachie
     // The switch off: the award is not paid, so it does not count.
     await w.sw(false);
     expect((await w.tour()).prizesOver).toBeUndefined();
+  });
+});
+
+describe('zip 130 round 3: the secondary reveal and the winner’s prize card', () => {
+  const NO_MONEY = /\$|cents|amount/i;
+  const cases = [
+    ['zip130_sr_only', 'over', ['over']],
+    ['zip130_sr_first', 'champion', ['medal', 'credit', 'over']],
+    ['zip130_sr_second', 'second', ['credit', 'over']],
+  ] as const;
+  for (const [stage, award, kinds] of cases) {
+    it(`${stage}: everyone in the night gets the name with the board (no money); the winner’s cards (${kinds.join(', ')}) come after the moment`, async () => {
+      const w = await previewWorld();
+      await w.sw(true);
+      const made = (await w.stage(stage)) as { id: string; tapMs: number; who: { over: string; nobody: string } };
+      const { over, nobody } = made.who;
+      expect(over).toBeTruthy();
+      expect(nobody).toBeTruthy();
+      expect(over).not.toBe('Alex');
+      expect(nobody).not.toBe(over);
+      // End paid exactly the Finalize choice.
+      expect(w.overCredit(made.id)).toEqual([{ name: over, cents: 700 }]);
+      const tap = made.tapMs;
+      // The board plays: the name with it for everyone in the night (theirs to draw at the moment), never money, nothing for Kai.
+      w.ctx.app.now = tap + 1000;
+      for (const n of NAMES.slice(1)) {
+        const g = await w.group(n);
+        expect(g.tournament.results.over, n).toEqual({ names: over, ...(n === over ? { mine: true } : {}) });
+        expect(JSON.stringify(g.tournament.results.over), n).not.toMatch(NO_MONEY);
+        expect(g.tourAwards?.congrats, n).toBeUndefined();
+      }
+      expect(JSON.stringify(await w.group('Kai'))).not.toMatch(LEAK);
+      // The board's hold is over but the Overachiever's moment is not: still no card, and the award credit still held on the winner's screen.
+      w.ctx.app.now = tap + REVEAL_HOLD_MS + 500;
+      const mid = await w.group(over);
+      expect(mid.tourAwards?.congrats).toBeUndefined();
+      expect(mid.credit.history.some((h: { tourWhy?: string }) => h.tourWhy === 'overachiever')).toBe(false);
+      expect((await w.group('Kai')).tournament?.results?.over).toBeUndefined();
+      // After it: the winner's face-down cards, the Overachiever's last; nobody else gets an Overachiever card or its amount.
+      w.ctx.app.now = tap + REVEAL_OVER_HOLD_MS;
+      const g = await w.group(over);
+      const c = g.tourAwards.congrats;
+      expect(c).toMatchObject({ award, overCents: 700, tournamentId: made.id });
+      expect([...(c.medal ? ['medal'] : []), ...(c.creditCents > 0 ? ['credit'] : []), ...(c.overCents > 0 ? ['over'] : [])]).toEqual(kinds);
+      expect(g.credit.history.some((h: { tourWhy?: string; cents: number }) => h.tourWhy === 'overachiever' && h.cents === 700)).toBe(true);
+      for (const n of NAMES.slice(1).filter((x) => x !== over)) {
+        const o = await w.group(n);
+        expect(o.tourAwards?.congrats?.overCents, n).toBeUndefined();
+        expect(JSON.stringify(o.tournament.results.over), n).not.toMatch(NO_MONEY);
+      }
+      expect((await w.group(nobody)).tourAwards?.congrats).toBeUndefined();
+      expect((await w.group('Kai')).tournament?.results?.over).toEqual({ names: over });
+      // Nice: the card is gone for good.
+      const phone = await playerPhone(w.c, over);
+      expect((await phone.call('POST', '/api/tournament/award-seen', { tournamentId: made.id })).status).toBe(200);
+      expect((await w.group(over)).tourAwards?.congrats).toBeUndefined();
+    });
+  }
+
+  it('Nobody, $0 or the switch off: no moment (no name with the board) and no card', async () => {
+    const w = await previewWorld();
+    await w.sw(false);
+    const made = (await w.stage('zip130_sr_only')) as { id: string; tapMs: number };
+    w.ctx.app.now = made.tapMs + 1000;
+    expect(w.overCredit(made.id)).toEqual([]);
+    for (const n of ['Parker', 'Vic', 'Wren']) expect((await w.group(n)).tournament.results.over, n).toBeUndefined();
+    w.ctx.app.now = made.tapMs + REVEAL_OVER_HOLD_MS;
+    for (const n of NAMES.slice(1)) expect((await w.group(n)).tourAwards?.congrats?.overCents, n).toBeUndefined();
   });
 });

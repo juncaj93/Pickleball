@@ -445,190 +445,41 @@
   outline-offset: 2px;
 }
 
-/* Zip 130 (🎾130.overachiever): one line under the final standings once the reveal is over (and on the Standings board after). The card's own
-   colors (the dark tournament card in both themes); the normal body font. */
-.tc-ov {
+/* Zip 130 round 3 (🎾130.overachiever): the Overachiever's secondary reveal under the board (and its final state under the later Standings
+   board). The board's own pieces: the caps label of "Revealing in", one board row (its empty slot, its drumroll, 2nd place's drop), "YOU". */
+.tc-rv-over {
   position: relative;
   z-index: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 12px 2px 0;
-  padding: 10px 0 0;
-  border-top: 1px solid var(--tour-line);
-  font-family: var(--body);
-  overflow-wrap: break-word;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid rgb(255 255 255 / 12%);
 }
-.tc-ov-main {
-  font-size: 1rem;
-  font-weight: 800;
-  line-height: 1.3;
-  color: var(--tour-ink);
-}
-.tc-ov-why {
-  font-size: 0.92rem;
-  font-weight: 600;
-  line-height: 1.3;
-  color: var(--tour-sub);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .tc-rv-board .tc-ov {
-    animation: tc-ov-in 0.4s ease both;
-  }
-}
-@keyframes tc-ov-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-/* Zip 130 round 2, the "130: reveal looks" page. B: its own small card below the board (the site's card, a ball-colored edge). */
-.tc-ovb {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-top: 12px;
-  padding: 14px 16px;
-  border-radius: var(--card-r);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  box-shadow: inset 6px 0 0 var(--ball-lo, var(--ball)), var(--shadow);
-  padding-left: 20px;
-  font-family: var(--body);
-  color: var(--ink);
-}
-.tc-ovb p {
+.tc-rv-over-kick {
+  display: grid;
   margin: 0;
+  text-align: left;
 }
-.tc-ovb-kick {
-  font-size: max(11px, 0.72rem);
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--ink-2);
+.tc-rv-over-kick > span {
+  grid-area: 1 / 1;
 }
-.tc-ovb-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
+.tc-rv-over-k {
+  opacity: 0;
 }
-.tc-ovb-name {
-  min-width: 0;
-  font-size: 1.25rem;
-  font-weight: 800;
-  line-height: 1.2;
-  overflow-wrap: break-word;
+.tc-rv-over-done .tc-rv-over-k {
+  opacity: 1;
 }
-.tc-ovb-amt {
-  flex: none;
-  padding: 2px 10px;
-  border-radius: 999px;
-  background: var(--fill);
-  font-size: 0.95rem;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
+.tc-rv-over-list {
+  margin-top: 10px;
 }
-.tc-ovb-why {
-  font-size: 0.95rem;
-  font-weight: 600;
-  line-height: 1.3;
-  color: var(--ink-2);
+.tc-rv-over-ico {
+  display: block;
+  width: 22px;
+  height: 22px;
 }
-
-/* C: its own short moment inside the board's dark stage, after the last place lands. */
-.tc-ovc {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  margin: 16px 0 2px;
-  padding: 18px 14px 16px;
-  border-radius: 16px;
-  background: radial-gradient(120% 120% at 50% 0%, color-mix(in srgb, var(--ball) 18%, transparent) 0%, transparent 62%), var(--tour-bg-deep);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ball) 45%, transparent);
-  text-align: center;
-  font-family: var(--body);
-  overflow: hidden;
+.tc-rv-over-row.tc-rv-over-won {
+  background: rgb(255 255 255 / 11%);
+  box-shadow: inset 0 0 0 2px var(--ball);
 }
-.tc-ovc p {
-  position: relative;
-  margin: 0;
-}
-.tc-ovc-burst {
-  position: absolute;
-  inset: 0;
-  background: repeating-conic-gradient(from 0deg at 50% 0%, color-mix(in srgb, var(--ball) 10%, transparent) 0deg 6deg, transparent 6deg 18deg);
-  pointer-events: none;
-}
-.tc-ovc-kick {
-  font-size: max(11px, 0.72rem);
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+.tc-rv-over-won .tc-rv-rk {
   color: var(--ball);
-}
-.tc-ovc-name {
-  font-size: 1.6rem;
-  font-weight: 850;
-  line-height: 1.15;
-  color: var(--tour-ink);
-  overflow-wrap: break-word;
-}
-.tc-ovc-amt {
-  margin-top: 2px;
-  padding: 2px 12px;
-  border-radius: 999px;
-  background: var(--ball);
-  color: var(--ball-ink);
-  font-size: 0.95rem;
-  font-weight: 850;
-  font-variant-numeric: tabular-nums;
-}
-.tc-ovc-why {
-  margin-top: 4px;
-  font-size: 0.92rem;
-  font-weight: 600;
-  line-height: 1.3;
-  color: var(--tour-sub);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .tc-ovc {
-    animation: tc-ovc-in 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
-  }
-  .tc-ovc-name {
-    animation: tc-ovc-name 0.6s 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
-  }
-  .tc-ovc-amt,
-  .tc-ovc-why {
-    animation: tc-ov-in 0.4s 0.7s ease both;
-  }
-  .tc-ovb {
-    animation: tc-ov-in 0.4s ease both;
-  }
-}
-@keyframes tc-ovc-in {
-  from {
-    opacity: 0;
-    transform: translateY(14px) scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-@keyframes tc-ovc-name {
-  from {
-    opacity: 0;
-    transform: scale(1.35);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
 }

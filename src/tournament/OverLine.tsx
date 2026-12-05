@@ -1,55 +1,71 @@
-// Zip 130 (🎾130.overachiever): the Overachiever award for players, once the board has landed. The server sends it only with the reveal board
-// (players in the night) or after the reveal, and only when the award was on; nobody else's score.
-//   A (live): ONE line under the final standings: "Overachiever award: Vic, $7" and the reason.
-//   B (look): its own small card below the board: the name, the amount, the reason.
-//   C (look): its own short moment after the board: the name lands with the ball's color, then the amount and the reason.
-// Round 2: B and C are drawn only on the "130: reveal looks" page until Alex picks one.
-import type { PlayerTournamentView } from '../../shared/tournament';
+// Zip 130 (🎾130.overachiever), round 3 (Alex): the Overachiever for players is its OWN moment after the board, never a line on it, and never
+// money (the amount shows only on the winner's own phone, on their face-down prize card: src/TourAwards.tsx).
+//   OverReveal: the secondary reveal, inside the board's stage (src/tournament/Reveal.tsx draws it frame by frame on the board's clock): the
+//     board's caps label ("And the Overachiever is..."), then one of the board's own rows: its empty slot drums, then the name drops in.
+//   OverStatic: the same block in its final state ("Overachiever" and the name), under the later Standings board (src/tournament/Results.tsx).
+// The server sends the name only when someone won it (switch on, an amount, a winner; never for $0 or Nobody), so nothing draws otherwise.
+import type { CSSProperties } from 'react';
+import type { PlayerOverLine } from '../../shared/tournament';
 
-type Over = NonNullable<NonNullable<PlayerTournamentView['results']>['over']>;
-
-export function OverLine({ t }: { t: PlayerTournamentView }) {
-  const o = t.results?.over;
-  if (!o) return null;
+/** A small rising arrow in the place column (they did better than expected), the board's place-number color. */
+function RiseIcon() {
   return (
-    <p className="tc-ov" data-tc-over>
-      <span className="tc-ov-main">
-        Overachiever award: {o.names}, {o.amount}
-      </span>
-      <span className="tc-ov-why">{o.reason}</span>
-    </p>
+    <svg className="tc-rv-over-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 17l6-6 4 4 6-7" />
+      <path d="M14 8h6v6" />
+    </svg>
   );
 }
 
-/** B: its own small card below the board. */
-export function OverCard({ o }: { o: Over }) {
+function Name({ o }: { o: PlayerOverLine }) {
   return (
-    <section className="tc-ovb" aria-label="Overachiever award" data-tc-over="card">
-      <p className="tc-ovb-kick">Overachiever award</p>
-      <p className="tc-ovb-row">
-        <span className="tc-ovb-name">
-          {o.names}
-          {o.mine && <span className="tc-rv-you">YOU</span>}
-        </span>
-        <span className="tc-ovb-amt">{o.amount}</span>
-      </p>
-      <p className="tc-ovb-why">{o.reason}</p>
-    </section>
+    <span className="tc-rv-name">
+      {o.names}
+      {o.mine && <span className="tc-rv-you">YOU</span>}
+    </span>
   );
 }
 
-/** C: its own short moment after the board (inside the board's dark stage, so it reads as part of the reveal). */
-export function OverMoment({ o }: { o: Over }) {
+/** The secondary reveal (hidden until its moment: Reveal.tsx shows and moves it from the clock alone). */
+export function OverReveal({ o }: { o: PlayerOverLine }) {
   return (
-    <section className="tc-ovc" aria-label="Overachiever award" data-tc-over="moment">
-      <span className="tc-ovc-burst" aria-hidden="true" />
-      <p className="tc-ovc-kick">Overachiever award</p>
-      <p className="tc-ovc-name">
-        {o.names}
-        {o.mine && <span className="tc-rv-you">YOU</span>}
+    <div className="tc-rv-over" data-tc-over-reveal style={{ display: 'none' }}>
+      <p className="tc-rv-cl tc-rv-over-kick" aria-hidden="true">
+        <span className="tc-rv-over-q">And the Overachiever is...</span>
+        <span className="tc-rv-over-k">Overachiever</span>
       </p>
-      <p className="tc-ovc-amt">{o.amount}</p>
-      <p className="tc-ovc-why">{o.reason}</p>
-    </section>
+      <ul className="tc-rv-list tc-rv-over-list" aria-label="Overachiever">
+        <li className="tc-rv-row tc-rv-over-row" data-tc-over={o.names}>
+          <span className="tc-rv-rk">
+            <RiseIcon />
+          </span>
+          <span className="tc-rv-ph" aria-hidden="true" />
+          <span className="tc-rv-in" style={{ opacity: 0 } as CSSProperties}>
+            <Name o={o} />
+          </span>
+        </li>
+      </ul>
+    </div>
+  );
+}
+
+/** The final state, under the later Standings board: "Overachiever" and the name. */
+export function OverStatic({ o }: { o: PlayerOverLine }) {
+  return (
+    <div className="tc-rv-over tc-rv-over-done" data-tc-over-static>
+      <p className="tc-rv-cl tc-rv-over-kick" aria-hidden="true">
+        <span className="tc-rv-over-k">Overachiever</span>
+      </p>
+      <ul className="tc-rv-list tc-rv-over-list" aria-label="Overachiever">
+        <li className="tc-rv-row tc-rv-over-row tc-rv-over-won" data-tc-over={o.names}>
+          <span className="tc-rv-rk">
+            <RiseIcon />
+          </span>
+          <span className="tc-rv-in">
+            <Name o={o} />
+          </span>
+        </li>
+      </ul>
+    </div>
   );
 }

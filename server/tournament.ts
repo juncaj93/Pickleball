@@ -77,7 +77,7 @@ import { recDiffers, recOf } from '../shared/levelCheck';
 import { DOWNGRADE_TASK, downgradeNotice, readDowngradeMark } from '../shared/tournamentDowngrade';
 import { EXPECT_MAX, EXPECT_MIN, expectedPlayers, planMoney, savedExpect, timeMoveWords } from '../shared/tournamentMoney';
 import { boxCostCents, columnsOf, prizesOfRow, readPrizes, withPrizes } from '../shared/tournamentPrizes';
-import { namesWords, OVERACHIEVER, overCentsFor, overSavedOf, overWonOf, reasonWords } from '../shared/overachiever';
+import { namesWords, OVERACHIEVER, overCentsFor, overSavedOf, overWonOf } from '../shared/overachiever';
 import { adminOver, overNight } from './overachiever';
 import { defaultPayBy, payByLabel, salesCutoffMs, startMsOf, ticketOwed } from '../shared/tournamentTickets';
 import { EARLY_BIRD, earlyLive, lockedAdjustCents, priceNow, ticketPrice } from '../shared/earlyBird';
@@ -1253,19 +1253,20 @@ export async function adminCookieHash(ctx: Ctx): Promise<string | null> {
  * winner before the board does). Null once the row's time is over.
  */
 /**
- * Zip 130: the Overachiever award's one line for players ("Vic", "$7", "Beat expectations by 4.2 points per game."), from what End recorded.
- * Never before the reveal: nothing exists before End. On an Americano night it travels WITH the board (round 2, Alex: the line did not show at
- * the reveal): during the hold only a player who was in the night gets the night at all (endedViewFor returns nothing to anyone else), and their
- * phone shows the line only when the board has finished. Nothing when the award was off. Only the winner's name and their line, no one's score.
+ * Zip 130: the Overachiever for players, from what End recorded: the name only (round 3, Alex: prizes never show the amount to everyone; it
+ * shows on the winner's own prize card). Never before the reveal: nothing exists before End. On an Americano night it travels WITH the board
+ * for a player who was in the night (their phone plays it as the secondary reveal, on the board's clock, after every place has landed);
+ * everyone else waits until that moment is over on the longest board (REVEAL_OVER_HOLD_MS). Nothing when nobody won it ($0, Nobody, off).
  * `mine`: the phone's own player won it.
  */
 function overLineOf(t: ActiveRow, format: TournamentFormat, nowMs: number, inIt: boolean, playerId: string): { over?: PlayerOverLine } {
-  // What End recorded decides (not today's switch): an award already paid keeps its line, as History keeps its row.
-  if (!t.ended_at || (format === 'americano' && revealHolding(t.ended_at, nowMs) && !inIt)) return {};
+  // What End recorded decides (not today's switch): an award already paid keeps its name, as History keeps its row.
+  if (!t.ended_at) return {};
   const w = overWonOf((t as { award_pick?: string | null }).award_pick);
-  if (!w) return {};
+  if (!w || !w.winners.length) return {};
+  if (format === 'americano' && !inIt && revealHolding(t.ended_at, nowMs, true)) return {};
   const mine = w.winners.some((x) => x.id === playerId);
-  return { over: { names: namesWords(w.winners.map((x) => x.name)), amount: formatPrice(w.cents), reason: reasonWords(w.avg), ...(mine ? { mine: true as const } : {}) } };
+  return { over: { names: namesWords(w.winners.map((x) => x.name)), ...(mine ? { mine: true as const } : {}) } };
 }
 
 async function endedViewFor(ctx: Ctx, group: GroupRow, t: ActiveRow, playerId: string, pre?: TourPre<ActiveRow>): Promise<PlayerTournamentView | null> {

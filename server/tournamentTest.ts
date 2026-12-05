@@ -26,7 +26,7 @@ import { isZip125Stage, zip125Stage, ZIP125_STAGES } from './zip125Test';
 import { isZip126Stage, zip126Stage, ZIP126_STAGES } from './zip126Test';
 import { isZip123Stage, zip123Stage } from './zip123Test';
 import { isZip127Stage, zip127Stage, ZIP127_STAGES } from './zip127Test';
-import { isZip130Stage, zip130Stage, ZIP130_STAGES } from './zip130Test';
+import { type BeforeEnd, isZip130Stage, zip130Stage, ZIP130_STAGES } from './zip130Test';
 import { isZip117Stage, zip117Stage } from './zip117Test';
 
 // Zip 55, PREVIEW ONLY: the "Tournament test" page's server half. POST /api/admin/tournament-test { stage } puts the fake tournament back to a
@@ -681,6 +681,9 @@ export async function tournamentTestStage(ctx: Ctx, body: Record<string, unknown
     return zip130Stage(ctx, group, stage, {
       americano: (s) => americanoStage(ctx, group, s),
       revealed: (beforeEnd) => zip77Stage(ctx, group, 'zip77_revealed', beforeEnd),
+      running: (beforeEnd) => zip77Stage(ctx, group, 'zip77_running', beforeEnd),
+      names: async () => new Map(((await ctx.db.prepare('SELECT id, display_name FROM players WHERE group_id = ?').bind(group.id).all<{ id: string; display_name: string }>()).results ?? []).map((p) => [p.id, p.display_name])),
+      organizer: () => organizerIdOf(ctx.db, group),
       doubles: () => dayStage(ctx, group, 'mid'),
       partner: () => zip115Stage(ctx, group, 'zip115_semis'),
     });
@@ -2032,10 +2035,16 @@ async function zip90Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmi
  * Zip 77's stages (see ZIP77_STAGES): Zip 61's night, then Reveal standings by the real code (endPlan and writeEnd, exactly what the organizer's
  * tap runs), moved in time only by its ended_at (the reveal's clock): 6 seconds after the stage tap, or 10 minutes before it.
  */
-async function zip77Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmin>>, stage: Zip77Stage, beforeEnd?: (id: string) => Promise<void>) {
+async function zip77Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmin>>, stage: Zip77Stage, beforeEnd?: BeforeEnd) {
   const made = await americanoStage(ctx, group, stage === 'zip77_last' ? 'am_standings' : 'am_done');
   if (stage === 'zip77_last' || stage === 'zip77_allin') return { ...made, stage };
-  if (beforeEnd) await beforeEnd(made.id);
+  if (beforeEnd) {
+    // Zip 130 round 3: the places End will write, so a stage can set the Finalize choice by place first.
+    const t0 = (await ctx.db.prepare(ROW_WITH_SWITCHES_SQL).bind(made.id).first<EndRow>())!;
+    const night0 = await readNight(ctx, t0);
+    const plan0 = endPlan(t0, 'americano', night0.signups, night0.tickets, night0.day, group.timezone, ctx.nowMs, await organizerIdOf(ctx.db, group));
+    await beforeEnd(made.id, (plan0?.results ?? []).map((r) => ({ playerId: r.playerId, finish: r.finish })));
+  }
   // Zip 130: only its own stages (they pass beforeEnd) read the row with the Overachiever switch, as the real End does; every older stage
   // ends exactly as it always did (no award), whatever the preview's switch says.
   const t = (await ctx.db.prepare(beforeEnd ? ROW_WITH_SWITCHES_SQL : 'SELECT * FROM tournaments WHERE id = ?').bind(made.id).first<EndRow>())!;

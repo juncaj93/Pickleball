@@ -5,28 +5,39 @@
 //                    under them: every player, best first, the top marked (never Alex). Score a game: the list moves.
 //   zip130_end       every round in: the End card has the Overachiever list and an "Overachiever award" row. Edit awards: the same list as
 //                    choices (the computed winner ticked, Nobody last) and the amount. Reveal standings pays what is saved.
-//   zip130_revealed  revealed 10 minutes ago: View as any player: the final board, then one line under it: "Overachiever award: <name>, $7" and why.
-//   zip130_off       the same revealed night with the award cleared ($0) before End: no line anywhere, no money.
+//   zip130_revealed  revealed 10 minutes ago: View as any player: the final board and, under it, the Overachiever's name (no money; round 3).
+//   zip130_off       the same revealed night with the award cleared ($0) before End: nothing about it anywhere, no money.
 //   zip130_doubles   Locked doubles, mid pool play: no list (Locked doubles starts with none). Set an amount in Prizes: the list shows.
 //   zip130_partner   Pick your partner, the semifinals on: the same as Locked doubles (none until set).
-//   zip130_looks     nothing changes: the test page draws the three reveal looks (A, B, C) with the real board (src/pages/admin/RevealLooks.tsx).
+//   zip130_sr_only / zip130_sr_first / zip130_sr_second   round 3, "130: secondary reveal": every round in, then Reveal standings by the
+//                    real code, timed 6 seconds after the stage tap, with the Overachiever set at Finalize (Edit awards' choice) to a player who
+//                    won nothing else / to 1st place / to 2nd place. View as anyone in the night: the board, then "And the Overachiever is..."
+//                    and the name. View as the Overachiever: after it, Home's face-down prize cards. The answer names who to view as (`who`).
 import type { Ctx } from './context';
 import type { requireAdmin } from './auth';
-import { withOver } from '../shared/overachiever';
+import { withOver, withOverPick } from '../shared/overachiever';
 
-export const ZIP130_STAGES = ['zip130_night', 'zip130_end', 'zip130_revealed', 'zip130_off', 'zip130_doubles', 'zip130_partner', 'zip130_looks'] as const;
+export const ZIP130_STAGES = ['zip130_night', 'zip130_end', 'zip130_revealed', 'zip130_off', 'zip130_doubles', 'zip130_partner', 'zip130_sr_only', 'zip130_sr_first', 'zip130_sr_second'] as const;
 export type Zip130Stage = (typeof ZIP130_STAGES)[number];
 export const isZip130Stage = (s: unknown): s is Zip130Stage => typeof s === 'string' && (ZIP130_STAGES as readonly string[]).includes(s);
 
 type Group = Awaited<ReturnType<typeof requireAdmin>>;
 type Made = { id: string } & Record<string, unknown>;
+/** The places End will write (player, finish), before it writes them. */
+export type BeforeEnd = (id: string, places: { playerId: string; finish: number | null }[]) => Promise<void>;
 
 export interface Zip130Deps {
   /** Zip 61's Americano night at an older stage (am_round3, am_done). */
   americano: (stage: 'am_round3' | 'am_done') => Promise<Made>;
-  /** Zip 77's revealed night; `beforeEnd` runs on the night before End is confirmed (so a $0 is in place first). Passing it also makes End
-   * read the Overachiever switch (older stages never do). */
-  revealed: (beforeEnd?: (id: string) => Promise<void>) => Promise<Made>;
+  /** Zip 77's revealed night; `beforeEnd` runs on the night before End is confirmed (so a $0 is in place first), with the places End will
+   * write. Passing it also makes End read the Overachiever switch (older stages never do). */
+  revealed: (beforeEnd?: BeforeEnd) => Promise<Made>;
+  /** Round 3: the same night, its reveal timed 6 seconds after the stage tap (Zip 77's running stage). */
+  running: (beforeEnd: BeforeEnd) => Promise<Made>;
+  /** Player names by id (the fake group's). */
+  names: () => Promise<Map<string, string>>;
+  /** The organizer's player (never the Overachiever). */
+  organizer: () => Promise<string | null>;
   /** Locked doubles mid pool play. */
   doubles: () => Promise<Made>;
   /** Pick your partner, semifinals on. */
@@ -53,7 +64,26 @@ export async function zip130Stage(ctx: Ctx, group: Group, stage: Zip130Stage, de
       return { ...(await deps.doubles()), stage };
     case 'zip130_partner':
       return { ...(await deps.partner()), stage };
-    case 'zip130_looks':
-      return { ok: true, stage };
+    case 'zip130_sr_only':
+    case 'zip130_sr_first':
+    case 'zip130_sr_second': {
+      const org = await deps.organizer();
+      let over: string | null = null;
+      let nobody: string | null = null;
+      const made = await deps.running(async (id, places) => {
+        const ranked = places.filter((p) => p.finish !== null && p.playerId !== org).sort((a, b) => (a.finish ?? 0) - (b.finish ?? 0));
+        const top = (n: number) => ranked.find((p) => p.finish === n) ?? null;
+        // Only the award: the middle of the table (no 1st or 2nd place prize).
+        const rest = ranked.filter((p) => (p.finish ?? 0) >= 3);
+        const pick = stage === 'zip130_sr_first' ? top(1) : stage === 'zip130_sr_second' ? top(2) : (rest[Math.floor(rest.length / 2)] ?? null);
+        over = pick?.playerId ?? null;
+        nobody = rest.find((p) => p.playerId !== over)?.playerId ?? null;
+        const row = await ctx.db.prepare('SELECT award_pick FROM tournaments WHERE id = ? AND group_id = ?').bind(id, group.id).first<{ award_pick: string | null }>();
+        await ctx.db.prepare('UPDATE tournaments SET award_pick = ? WHERE id = ?').bind(withOverPick(row?.award_pick ?? null, over), id).run();
+      });
+      const names = await deps.names();
+      const nameOf = (id: string | null) => (id ? (names.get(id) ?? null) : null);
+      return { ...made, stage, who: { over: nameOf(over), nobody: nameOf(nobody) } };
+    }
   }
 }

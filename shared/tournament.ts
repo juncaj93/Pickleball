@@ -725,7 +725,7 @@ export interface PlayerTournamentView {
   results?: {
     night: boolean;
     rows: ResultBoardRow[];
-    /** Zip 130: the Overachiever award as End recorded it ("Vic", "$7", the reason line). After End only (with the board for players in a revealed Americano night); only when it was on. */
+    /** Zip 130: the Overachiever as End recorded it, the name only ("Vic"). After End only (with the board for players in a revealed Americano night); only when someone won it. */
     over?: PlayerOverLine;
   };
   /**
@@ -1297,11 +1297,12 @@ export interface AwardPick {
   players?: string[];
 }
 
-/** Zip 130: the Overachiever award's line for players, after End (with the board on a revealed Americano night). `mine`: this phone's player won it. */
+/**
+ * Zip 130: the Overachiever for players, after End (with the board on a revealed Americano night, for its secondary reveal). Round 3 (Alex):
+ * the name only, never money (the amount shows only on the winner's own phone, on their face-down prize card). `mine`: this phone's player won it.
+ */
 export interface PlayerOverLine {
   names: string;
-  amount: string;
-  reason: string;
   mine?: true;
 }
 
@@ -1394,7 +1395,8 @@ export interface CongratsView {
   tournamentId: string;
   title: string;
   sub: string;
-  award: 'champion' | 'second';
+  /** Zip 130 round 3: 'over', the Overachiever only (no 1st or 2nd place prize). */
+  award: 'champion' | 'second' | 'over';
   format: TournamentFormat;
   /** The tournament's name ("The Cold Open"). */
   tournament: string;
@@ -1404,6 +1406,8 @@ export interface CongratsView {
   creditCents: number;
   /** 1st place: the gold medal card. */
   medal: boolean;
+  /** Zip 130 round 3: the Overachiever's credit (one more face-down card, last in the stack; left out when this player did not win it). */
+  overCents?: number;
   /** The medal counts in the medals by name (a tournament everyone could see), so the header holds it back until the slam. */
   medalCounted: boolean;
   /** This player's other unclaimed prizes (their cards come after this one's Nice): held back from the header too. Left out at 0. */
