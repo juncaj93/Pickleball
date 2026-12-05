@@ -581,6 +581,8 @@ export interface CourtReserveView {
   cards: (import('./courtReserve').CrIssue & { title: string; sub: string; key: string })[];
   /** Preview only: what the reads would have sent on Telegram (never sent). */
   wouldSend?: { text: string; at: string }[];
+  /** Zip 131 round 4: the site holds a good copy of the calendar (a read went through), so it can answer "Is the court booked for the new time?". */
+  read?: true;
 }
 
 export interface AdminDashboard {

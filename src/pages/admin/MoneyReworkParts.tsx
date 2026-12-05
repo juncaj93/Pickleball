@@ -8,7 +8,7 @@ import { ConfirmDialog, Sheet, useToast } from '../../ui';
 import type { AdminCtx } from '../Admin';
 import { useReworkBusy, useReworkRun } from './ReworkOps';
 import { CreditBackList, useAction } from './Sessions';
-import { owedCentsOf, remindRows, unpaidRows } from './moneyList';
+import { owedCentsOf, remindRows } from './moneyList';
 import { canTextAll, groupRemindText, missingNumberNote, textAllRecipients } from './moneyRework';
 import { reminderText } from './textMenu';
 import { RequestPair } from './VenmoLink';

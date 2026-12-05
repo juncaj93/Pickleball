@@ -1,5 +1,6 @@
 import { MAX_PLAYERS_LIMIT } from '../../../shared/spots';
 import { crOn } from './CourtReserveCards';
+import { calendarHasNewTime } from './courtAsk';
 import { dateKeyOf } from '../../../shared/bookingHours';
 import { holidayCovered } from '../../../shared/venueHours';
 import { useEffect, useState } from 'react';
@@ -566,10 +567,14 @@ function ChangeText({ ctx, s, canceled, askCourt }: { ctx: AdminCtx; s: AdminSes
   );
 }
 
-/** After a move: "Is the court booked for the new time? Yes / No" sets the court status from the answer. */
+/**
+ * After a move: "Is the court booked for the new time? Yes / No" sets the court status from the answer. Zip 131 round 4: with the sync on, it
+ * only asks while the calendar shows no booking for the new time, and goes away by itself once the sync sees it booked (Yes / No still work).
+ */
 function CourtForNewTime({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
   const { busy, run } = useAction(ctx);
   const [answer, setAnswer] = useState<boolean | null>(null);
+  if (calendarHasNewTime(ctx.d, s) === true) return null;
   const pick = async (booked: boolean) => {
     const ok = await run(() => api('POST', `/api/admin/sessions/${s.id}/court-answer`, { booked }), booked ? 'Court marked booked' : 'Court marked not booked');
     if (ok) setAnswer(booked);

@@ -12,6 +12,10 @@
  *   D  the team names on the player's night screen (the big Next game names) never cut at 320 with text 125 and 150 %
  *   G  Tournament test: only this zip's start-here stage, its six steps; tapping it sets up tonight's game (Parker, Quinn, Vic, Court 4)
  *   F  Settings: every section closed each time the page opens, a tap opens and closes in place, nothing remembered (phone or server)
+ *   H  round 4: an open late drop (Vic: $14 less $3 credit = $11) is on the Late drop card only: not on "N hasn't paid", not in its Remind;
+ *      Money's roster row keeps Mark paid (and it works)
+ *   I  round 4: Money > Games: tonight's game first, also once everyone paid; 320 / 420, light and dark
+ *   J  round 4: after a move the CourtReserve sync answers "Is the court booked for the new time?": asks at 7:30 PM (calendar 8 PM), not at 8 PM
  *   E  the gear menu's Check-in text: 4+ in with someone owing reads "Still in? Pay to confirm."; under 4 reads "Only N in. We need ..."
  * Screenshots: .data/zip131-shots (not in git).
  */
@@ -250,11 +254,11 @@ async function cardsAndCourt() {
         await a.page.locator('[data-tm-test-row="home"]').click();
         await a.page.locator('[data-tm-test-current]').waitFor({ timeout: 10000 });
         const now = await a.page.locator('[data-tm-test-current] [data-tm-stage]').evaluateAll((els) => els.map((e) => e.getAttribute('data-tm-stage')));
-        assert(now.join(',') === 'zip131_start', `the short list: ${now}`);
-        assert((await a.page.locator('[data-tm-stage]').count()) === 1, 'another stage before All tests');
+        assert(now.join(',') === 'zip131_start,zip131_late_drop', `the short list: ${now}`);
+        assert((await a.page.locator('[data-tm-stage]').count()) === 2, 'another stage before All tests');
         const btn = a.page.locator('[data-tm-stage="zip131_start"]');
         assert(flat(await btn.innerText()) === '131: cleanup (start here)', 'the label');
-        assert((await a.page.locator('[data-tm-steps] li').count()) === 6, 'six steps');
+        assert((await a.page.locator('[data-tm-steps] li').count()) === 9, 'six steps for start here, three for the late drop');
         await btn.click();
         await a.page.locator('.toast-msg', { hasText: '131: cleanup (start here): ready' }).waitFor({ timeout: 20000 });
         await b.noWider(a.page, `G ${width} ${scheme}`);
@@ -281,6 +285,118 @@ async function cardsAndCourt() {
       assert(/^Pickleball (tonight|tomorrow) @ 8pm!\nStill in\? Pay to confirm\.\nCan’t make it\? Let me know\.\n\n\S+$/.test(body), `the Check-in: ${JSON.stringify(body)}`);
       assert(!a.errors.length, a.errors.join('; '));
       await a.ctx.close();
+    });
+  } finally {
+    await b.close();
+  }
+}
+
+async function round4() {
+  // Sat Dec 5, 2:00 PM Eastern: tonight's game at 8 PM.
+  const b = await boot({ name: 'zip131c', port: PORT + 2, seedIso: '2026-12-05T14:00:00.000Z', nowMs: Date.parse('2026-12-05T19:00:00.000Z') });
+  const moneyTab = async (page) => {
+    await page.getByRole('navigation', { name: 'Organizer sections' }).getByRole('button', { name: /^Money/ }).click();
+    await page.locator('.mrw-game').first().waitFor({ timeout: 10000 });
+  };
+  try {
+    await check('H an open late drop is on the Late drop card only; Remind leaves it out; Money keeps Mark paid', async () => {
+      const st = await b.stage('zip131_late_drop');
+      assert(st.game && st.vic, `the stage: ${JSON.stringify(st)}`);
+      const v = await b.phone('Vic');
+      assert((await v.post(`/api/sessions/${st.game}/use-credit`, {})).body.usedCents === 300, 'the $3 credit');
+      const out = await v.post(`/api/sessions/${st.game}/withdraw`, {});
+      assert(out.body.lateFee && out.body.lateFee.cents === 1100 && out.body.lateFee.paid === false, `the drop: ${JSON.stringify(out.body)}`);
+      await v.ctx.close();
+      for (const [width, scheme] of [[390, 'light'], [390, 'dark'], [320, 'light'], [420, 'dark']]) {
+        const a = await b.adminHome({ width, scheme, height: 1600 });
+        await a.page.goto(a.page.url().split('?')[0] + '?alerts=all');
+        const owed = a.page.locator(`[data-vr-card="${st.game}"]`);
+        await owed.waitFor({ timeout: 10000 });
+        const owedText = flat(await owed.innerText());
+        assert(/2 haven’t paid/.test(owedText) && !/Vic/.test(owedText), `the hasn't paid card: ${owedText}`);
+        const late = a.page.locator('article', { hasText: 'owes $11 unless someone takes the spot' });
+        assert((await late.count()) === 1 && /Vic/.test(await late.innerText()), 'the Late drop card shows Vic owing $11');
+        await b.noWider(a.page, `H ${width} ${scheme}`);
+        if (width === 390) {
+          await owed.scrollIntoViewIfNeeded();
+          await a.page.screenshot({ path: path.join(SHOTS, `H-home-${scheme}.png`), fullPage: true });
+          await owed.locator('[data-vr-remind]').click();
+          const rows = await a.page.locator('dialog[open] [data-remind-row]').evaluateAll((els) => els.map((e) => e.getAttribute('data-remind-row')));
+          assert(rows.length > 0 && !rows.includes('Vic'), `Remind rows: ${rows}`);
+          await a.page.keyboard.press('Escape');
+          await moneyTab(a.page);
+          const game = a.page.locator(`.mrw-game[data-session="${st.game}"]`);
+          if ((await game.getAttribute('data-open')) !== 'yes') await game.locator('button').first().click();
+          const remind = flat(await game.locator('[data-remind]').innerText());
+          assert(remind === 'Remind (2)', `Money Remind: ${remind}`);
+          const vic = game.locator('li', { hasText: 'Vic' }).filter({ hasText: 'owes $11' });
+          assert((await vic.getByRole('button', { name: /Mark paid/ }).count()) === 1, 'Vic keeps Mark paid on Money');
+          await a.page.screenshot({ path: path.join(SHOTS, `H-money-${scheme}.png`), fullPage: true });
+          if (scheme === 'dark') {
+            await vic.getByRole('button', { name: /Mark paid/ }).click();
+            await a.page.waitForFunction(async ([id]) => {
+              const d = await (await fetch('/api/admin/dashboard')).json();
+              const r = d.sessions.find((x) => x.id === id).roster.find((x) => x.name === 'Vic');
+              return r && r.paymentStatus === 'paid';
+            }, [st.game], { timeout: 10000 });
+          }
+        }
+        assert(!a.errors.length, a.errors.join('; '));
+        await a.ctx.close();
+      }
+    });
+
+    await check('I Money > Games: tonight first, and still first once everyone paid', async () => {
+      const st = await b.stage('zip131_start');
+      for (const [width, scheme] of [[420, 'light'], [420, 'dark'], [320, 'light'], [320, 'dark']]) {
+        const a = await b.adminHome({ width, scheme, height: 1400 });
+        await moneyTab(a.page);
+        const first = await a.page.locator('.mrw-games .mrw-game').first().getAttribute('data-session');
+        assert(first === st.game, `the first game: ${first}`);
+        if (width === 420 && scheme === 'light') {
+          const game = a.page.locator(`.mrw-game[data-session="${st.game}"]`);
+          if ((await game.getAttribute('data-open')) !== 'yes') await game.locator('button').first().click();
+          for (let i = 0; i < 6; i++) {
+            const btn = game.getByRole('button', { name: /^Mark paid/ }).first();
+            if (!(await btn.count())) break;
+            await btn.click();
+            await a.page.waitForTimeout(700);
+          }
+          await a.page.reload();
+          await moneyTab(a.page);
+          const g2 = a.page.locator(`.mrw-game[data-session="${st.game}"]`);
+          assert((await a.page.locator('.mrw-games .mrw-game').first().getAttribute('data-session')) === st.game, 'tonight is still first once paid');
+          assert((await g2.getAttribute('data-kind')) !== null, 'tonight is in the main list');
+        }
+        await b.noWider(a.page, `I ${width} ${scheme}`);
+        await a.page.screenshot({ path: path.join(SHOTS, `I-money-${width}-${scheme}.png`) });
+        assert(!a.errors.length, a.errors.join('; '));
+        await a.ctx.close();
+      }
+    });
+
+    await check('J the sync answers "Is the court booked for the new time?": asks at 7:30 PM (calendar says 8 PM), not when moved back to 8 PM', async () => {
+      const st = await b.stage('zip131_start');
+      for (const [t, asks, scheme] of [['19:30', 1, 'light'], ['20:00', 0, 'dark']]) {
+        const a = await b.adminHome({ width: 390, scheme, height: 1200 });
+        await a.page.locator(`#session-${st.game}`).getByRole('button', { name: /^Game menu for/ }).click();
+        await a.page.getByRole('menuitem', { name: 'Edit game' }).click();
+        const sheet = a.page.locator('dialog[open]');
+        await sheet.locator('[data-bh-start]').click();
+        const grid = a.page.locator('.bh-grid-sheet [data-bh-grid]');
+        await grid.waitFor({ timeout: 5000 });
+        await grid.locator(`[data-chip="${t}"]`).click();
+        await grid.waitFor({ state: 'detached', timeout: 5000 });
+        await a.page.waitForTimeout(450);
+        await sheet.getByRole('button', { name: 'Save', exact: true }).click();
+        await a.page.waitForFunction(() => /^Moved/.test(document.querySelector('dialog[open] h2')?.textContent || ''), null, { timeout: 15000 });
+        await a.page.waitForTimeout(800);
+        const q = await a.page.locator('dialog[open]').getByText('Is the court booked for the new time?').count();
+        assert(q === asks, `${t}: the question shows ${q} times`);
+        await a.page.screenshot({ path: path.join(SHOTS, `J-moved-${t.replace(':', '')}-${scheme}.png`) });
+        assert(!a.errors.length, a.errors.join('; '));
+        await a.ctx.close();
+      }
     });
   } finally {
     await b.close();
@@ -317,6 +433,7 @@ async function teamNames() {
 
 (async () => {
   await cardsAndCourt();
+  await round4();
   await teamNames();
   console.log(`\nzip131: ${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

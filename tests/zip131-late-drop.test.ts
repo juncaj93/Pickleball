@@ -12,7 +12,7 @@ const game = (roster: AdminRosterEntry[]): AdminSessionView =>
   ({ id: 'g1', startsAt: '2026-12-06T01:00:00.000Z', endsAt: '2026-12-06T03:00:00.000Z', hiddenFromList: false, state: { flags: { canceled: false } }, roster }) as unknown as AdminSessionView;
 const dash = (s: AdminSessionView): AdminDashboard => ({ now: NOW, group: { timezone: 'America/Detroit', settings: { checkInHours: 24 } }, sessions: [s] }) as unknown as AdminDashboard;
 
-const peter = row('Peter', { status: 'dropped', owesCents: 1100, lateFee: { kind: 'late_drop', oweCents: 1100 } } as Partial<AdminRosterEntry>);
+const peter = row('Peter', { status: 'withdrawn', owesCents: 1100, lateFee: { kind: 'late_drop', oweCents: 1100 } } as unknown as Partial<AdminRosterEntry>);
 const parker = row('Parker', {});
 
 describe('Zip 131: an open late drop is on the Late drop card only', () => {
@@ -30,8 +30,26 @@ describe('Zip 131: an open late drop is on the Late drop card only', () => {
   });
 
   it('still in the game with a late fee of another kind, or paid: not this rule', () => {
-    expect(openLateDropOnly(row('Kai', { lateFee: { kind: 'late_drop', oweCents: 1400 } } as Partial<AdminRosterEntry>))).toBe(false); // still confirmed
-    expect(openLateDropOnly(row('Kai', { status: 'dropped', lateFee: { kind: 'canceled_late', oweCents: 1400 } } as Partial<AdminRosterEntry>))).toBe(false);
-    expect(openLateDropOnly(row('Kai', { status: 'dropped', paymentStatus: 'paid', lateFee: { kind: 'late_drop', oweCents: 0 } } as Partial<AdminRosterEntry>))).toBe(false);
+    expect(openLateDropOnly(row('Kai', { lateFee: { kind: 'late_drop', oweCents: 1400 } } as unknown as Partial<AdminRosterEntry>))).toBe(false); // still confirmed
+    expect(openLateDropOnly(row('Kai', { status: 'withdrawn', lateFee: { kind: 'canceled_late', oweCents: 1400 } } as unknown as Partial<AdminRosterEntry>))).toBe(false);
+    expect(openLateDropOnly(row('Kai', { status: 'withdrawn', paymentStatus: 'paid', lateFee: { kind: 'late_drop', oweCents: 0 } } as unknown as Partial<AdminRosterEntry>))).toBe(false);
+  });
+});
+
+import { calendarHasNewTime } from '../src/pages/admin/courtAsk';
+
+describe('Zip 131: the CourtReserve sync answers "Is the court booked for the new time?"', () => {
+  const mismatch = { kind: 'mismatch', id: 'g1', title: '', sub: '', key: 'k' };
+  const d = (cr: unknown) => ({ courtReserve: cr }) as unknown as AdminDashboard;
+  it('sync off, or no calendar read yet: the question asks as before (null)', () => {
+    expect(calendarHasNewTime(d(undefined), { id: 'g1', bookingStatus: 'booked' })).toBeNull();
+    expect(calendarHasNewTime(d({ cards: [] }), { id: 'g1', bookingStatus: 'booked' })).toBeNull();
+  });
+  it('booked at the new time: answered, the question goes; booked at another time (Time does not match) or not booked: it asks', () => {
+    expect(calendarHasNewTime(d({ cards: [], read: true }), { id: 'g1', bookingStatus: 'booked' })).toBe(true);
+    expect(calendarHasNewTime(d({ cards: [mismatch], read: true }), { id: 'g1', bookingStatus: 'booked' })).toBe(false);
+    expect(calendarHasNewTime(d({ cards: [], read: true }), { id: 'g1', bookingStatus: 'needs_booking' })).toBe(false);
+    // Another game's mismatch does not count.
+    expect(calendarHasNewTime(d({ cards: [{ ...mismatch, id: 'g2' }], read: true }), { id: 'g1', bookingStatus: 'booked' })).toBe(true);
   });
 });

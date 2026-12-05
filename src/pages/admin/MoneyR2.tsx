@@ -9,7 +9,7 @@ import { RollText } from '../../motion';
 import type { AdminCtx } from '../Admin';
 import { shiftMonth } from './MonthlyMoney';
 import { currentMonth, GameBody, RemindList, shortMonth, Totals } from './MoneyV2';
-import { moneyGames, owedCentsOf, remindRows, unpaidRows } from './moneyList';
+import { moneyGames, owedCentsOf, remindRows } from './moneyList';
 import '../../credit-admin.css';
 import '../../admin-r2.css';
 
