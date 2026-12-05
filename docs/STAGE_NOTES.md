@@ -10259,3 +10259,11 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
 - Tests: unit 5,068 passed, 0 failed (13 skipped on purpose); typecheck clean. Browser: the full run 109 of 109 green (3,351 counted checks); zip59, zip126 and zip121 failed in it on real issues fixed during the run (the note 12 px under the cards, the Rec picker's tag at 390 px and 150% text, 121's stage buttons back on the test page) and passed alone after, with zip127 and zip55.
 - Reviewer (fresh): 3 findings fixed (the rewrite now moves the first pick in the level history so a re-sign-up keeps Alex's level; counts only for a viewer not on the list; the migration and DEPLOY note that the code must follow the migration right away and a rollback needs the undo SQL first), stale words fixed.
 - Live order when Alex gives the typed go: backup and Time Travel bookmark, migration 0033, the code right after, then the rewrite as its own step (dry run list first, then --apply --live-go).
+
+## 🎾127.five levels: LIVE (Sat Dec 5, 2026, 12:21 AM Eastern; Alex's typed GO, no game running)
+- Times: migration 0033 applied 05:21:10 UTC, site deployed 05:21:31 UTC (a 21 second gap).
+- Restore point first: export `export-20261205052034` in `pickleball-backups` (checked against the file). Time Travel bookmark `00002b9f-00000002-00005138-8e9cc0415ffc5fe2031d96d0bf186fc0`.
+- Database: `0033_rec_five_levels` (the only pending migration). Recs before: 3.4 x1, 3.5 x1; after: 3.5 x2.
+- Site: production deployment `bd6c513a-5daa-42ff-82fc-cf46cd662003`, commit 9e276b0 (main). Rollback: `7f83fbe4-6d3b-4533-af64-ad24ff09381a` (🎾125, 5992c89); a rollback to it needs the 0033 undo SQL first.
+- Integrity checks (22 + 8 + 14) all 0 before and after. Public pages on pickleball-club-9h0.pages.dev load with no page errors; /api/status 200. The read-only PIN check is NOT done (no read-only PIN in this session).
+- December rewrite: NOT run yet (waiting on the read-only check). Live dry run: 4 changes, Brandon 3.4 to 3.0, Joe 2.7 to 2.5, Julian 3.2 to 3.5, Nathan 3.2 to 3.0; Alec, Alex (3.5 already set by the organizer), Armen, Mitchel, Peter (organizer 3.5), Ryan already match; no open sign-ups or Recs to change.
