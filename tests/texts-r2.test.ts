@@ -510,8 +510,8 @@ describe('TEXTS_R2: #5 booking heads-up at 6:55 AM, #6 reminder only while not b
   it('the words are unchanged and it is sent once, at 6:55 AM on a 5-minute clock', () => {
     const list = day(R2, nov17());
     expect(list.map((a) => [when(a.at), a.id, a.text])).toEqual([
-      ['Tue, 6:55 AM', 'book', `Booking for Tue Nov 17 opens at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}\nThen set it to Booked: ${ADMIN}`],
-      ['Tue, 7:30 AM', 'book_followup', `Reminder: Booking for Tue Nov 17 opened at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}\nThen set it to Booked: ${ADMIN}`],
+      ['Tue, 6:55 AM', 'book', `Booking for Tue Nov 17 opens at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}`],
+      ['Tue, 7:30 AM', 'book_followup', `Reminder: Booking for Tue Nov 17 opened at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}`],
     ]);
     expect(day(OFF, nov17()).map((a) => when(a.at))).toEqual(['Tue, 6:45 AM', 'Tue, 7:30 AM']);
   });
@@ -710,8 +710,8 @@ describe('TEXTS_R2: the real tick endpoint', () => {
       `Tomorrow: 3 players in, need a 4th. Text the group: ${GO}`,
       `Tomorrow: only 3 players in. Cancel court: ${COURTRESERVE_CANCEL_URL}`,
       `Tomorrow: court canceled? Now cancel the game and text everyone`,
-      `Booking for Tue Nov 17 opens at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}\nThen set it to Booked`,
-      `Reminder: Booking for Tue Nov 17 opened at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}\nThen set it to Booked`,
+      `Booking for Tue Nov 17 opens at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}`,
+      `Reminder: Booking for Tue Nov 17 opened at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}`,
     ]);
   });
   it('OFF (the default): the same 48 hours send the old five, word for word (the old game-day check is gone, Zip 11)', async () => {
@@ -721,8 +721,8 @@ describe('TEXTS_R2: the real tick endpoint', () => {
       `Tuesday: 3 players in, need a 4th. Text the group: ${GO}`,
       `Tuesday: only 3 players in. Cancel court: ${COURTRESERVE_CANCEL_URL}`,
       `Tuesday: court canceled? Now cancel the game and text everyone`,
-      `Booking for Tue Nov 17 opens at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}\nThen set it to Booked`,
-      `Reminder: Booking for Tue Nov 17 opened at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}\nThen set it to Booked`,
+      `Booking for Tue Nov 17 opens at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}`,
+      `Reminder: Booking for Tue Nov 17 opened at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}`,
     ]);
   });
   it('the kill switch (TEXTS_R2 = off) sends the old alerts even with Settings on', async () => {
@@ -749,20 +749,20 @@ describe('TEXTS_R2: the real tick endpoint', () => {
     expect((await g.tick()).data).toMatchObject({ sent: 0 });
     g.app.now += 5 * MIN;
     expect((await g.tick()).data).toMatchObject({ sent: 0 });
-    expect(g.sent).toEqual([`Booking for Tue Nov 17 opens at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}\nThen set it to Booked`]);
+    expect(g.sent).toEqual([`Booking for Tue Nov 17 opens at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}`]);
   });
   it('a tick that missed the 6:55 AM slot by less than an hour still sends the heads-up; an hour late does not', async () => {
     const g = await setup();
     g.app.now = at('2026-11-03T12:50:00Z'); // 7:50 AM: the 6:55 AM heads-up is 55 minutes late
     await g.tick();
     expect(g.sent).toEqual([
-      `Booking for Tue Nov 17 opens at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}\nThen set it to Booked`,
-      `Reminder: Booking for Tue Nov 17 opened at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}\nThen set it to Booked`,
+      `Booking for Tue Nov 17 opens at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}`,
+      `Reminder: Booking for Tue Nov 17 opened at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}`,
     ]);
     const late = await setup();
     late.app.now = at('2026-11-03T13:00:00Z'); // 8:00 AM: both are an hour or more late
     await late.tick();
-    expect(late.sent).toEqual([`Reminder: Booking for Tue Nov 17 opened at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}\nThen set it to Booked`]);
+    expect(late.sent).toEqual([`Reminder: Booking for Tue Nov 17 opened at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}`]);
   });
   it('the reminder does not go out once the game was set to Booked (through the real court switch); Waitlist is refused', async () => {
     const g = await setup();
@@ -785,8 +785,8 @@ describe('TEXTS_R2: the real tick endpoint', () => {
     g.app.now = at('2026-11-03T12:30:00Z');
     await g.tick();
     expect(g.sent).toEqual([
-      `Booking for Tue Nov 17 opens at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}\nThen set it to Booked`,
-      `Reminder: Booking for Tue Nov 17 opened at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}\nThen set it to Booked`,
+      `Booking for Tue Nov 17 opens at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}`,
+      `Reminder: Booking for Tue Nov 17 opened at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}`,
     ]);
   });
   it('nothing fires for a canceled game', async () => {

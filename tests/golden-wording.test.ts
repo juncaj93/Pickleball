@@ -15,21 +15,24 @@ import { MARKS, OPTS, SCENARIO, ticks } from './tick-scenarios';
 // one-off check ran the old brain (main, fb44afc) and the new one at all 12,684 ticks of both sweeps: the new cards and alerts were the old
 // ones minus exactly those two things. tick-golden.json lost only its 9 ":gameday" lines. Fingerprints recomputed then (the Zip 8 ones
 // were 5ce16421... and c3237a05...).
+// Zip 131 (Dec 5): the booking alerts end at the Book link ("Then set it to Booked" went: the CourtReserve sync fills the court). The
+// fingerprint test puts that line back too, so the stored fingerprint still proves nothing else moved.
 const OLD_CARDS = { noMarks: '9a8288652c1e57b35f60be6e6c45b04e03f9e390f73048ec3392977864d3520e', withMarks: '840b89744515811fae5434564fed85eb05f703cf39967c3f0092ad9f1277f8af' };
 
 describe('booking alert wording', () => {
   for (const [name, marks] of [['noMarks', new Set<string>()], ['withMarks', MARKS]] as const) {
-    it(`only "Then tap I booked it" became "Then set it to Booked" (${name})`, { timeout: 30_000 }, () => {
+    it(`only "Then tap I booked it" went, the alerts end at the Book link (${name})`, { timeout: 30_000 }, () => {
       const back = createHash('sha256');
       let seen = 0;
       for (const now of ticks()) {
         const json = JSON.stringify(nextTasks(now, SCENARIO, marks, OPTS));
-        seen += json.split('Then set it to Booked').length - 1;
+        seen += json.split('. Book: ').length - 1;
+        expect(json).not.toContain('Then set it to Booked');
         expect(json).not.toContain('Then tap I booked it');
         // Zip 78 (one look): "Booking for Tue Nov 17 opens at 7:00 AM.", "Now cancel the game" and the curly apostrophe are the only other
         // word changes since; put them back too, so the old fingerprint still proves nothing else moved.
         const old = json
-          .replaceAll('Then set it to Booked', 'Then tap I booked it')
+          .replace(/(\. Book: [^"\\]+)"/g, `$1\\nThen tap I booked it: ${OPTS.links.admin}"`)
           .replaceAll('Booking for ', '')
           .replaceAll('Now cancel the game', 'Now cancel the session')
           .replaceAll('’', "'");
@@ -42,7 +45,8 @@ describe('booking alert wording', () => {
 
   it('the golden file holds the new words', () => {
     const golden = readFileSync(new URL('./fixtures/tick-golden.json', import.meta.url), 'utf8');
-    expect(golden).toContain('Then set it to Booked');
+    expect(golden).toContain('. Book: ');
+    expect(golden).not.toContain('Then set it to Booked');
     expect(golden).not.toContain('tap I booked it');
   });
 });
