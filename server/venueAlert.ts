@@ -156,12 +156,12 @@ export async function venueAlertsNow(ctx: Ctx, group: GroupRow, rowOn: boolean):
   const results = sessionsRes.results as unknown as SessionRow[];
   // The same per-game cost Money > Totals uses (the game's own court cost, else the Typical court cost, priced by its length).
   const games: VenueGame[] = results.map((s) => ({ startsAt: s.starts_at, booked: s.booking_status === 'booked', canceled: s.status === 'canceled', costCents: courtCostOf(s, settings) }));
-  // Zip 80: a tournament night counts its courts (the night's real courts and hours, priced as Money > Totals prices it), once its night has
-  // started (a night later today is not charged yet).
+  // Zip 80: a tournament night counts its courts (the night's real courts and hours, priced as Money > Totals prices it). Zip 131 (Alex: the
+  // venue bills a tournament's courts like any other court): the night counts exactly as a booked game does, on the same monthly card, from
+  // 12:00 AM of its own day (it used to wait for the night to start, so a charge day on the night's date grew, or got, a card right after it).
   for (const t of toursRes.results as unknown as TourNight[]) {
     const real = realTimes(t);
     const courts = Math.max(1, Math.min(4, Number(t.courts) || 1));
-    if (startMsOf(t.final_date, real.start, tz) > ctx.nowMs) continue;
     games.push({ startsAt: new Date(startMsOf(t.final_date, real.start, tz)).toISOString(), booked: true, canceled: false, costCents: courtCentsOf({ courts, minutes: real.minutes }), tournament: { name: t.name, courts } });
   }
   const alerts = dueAlerts({ ...base, games });

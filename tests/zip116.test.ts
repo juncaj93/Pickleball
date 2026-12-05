@@ -407,6 +407,34 @@ describe('Zip 116 on the real server', () => {
     expect((await money(ctx, '2026-11')).rework!.venuePaid).toBe(true);
   });
 
+  it('Zip 131: a tournament night counts like a booked game: on its own charge day from 12:00 AM (not only once it starts), on the same card as the games', async () => {
+    const ctx = await world(10);
+    expect((await ctx.organizer.call('PUT', '/api/admin/money-rework', { on: true })).status).toBe(200);
+    expect((await ctx.organizer.call('PUT', '/api/admin/venue-alert-switch', { on: true })).status).toBe(200);
+    expect((await ctx.organizer.call('PUT', '/api/admin/group', { venueDays: { membershipDay: 26, courtDay: 12 } })).status).toBe(200);
+    // Thu Nov 12, 9 AM: the night is at 7:30 PM. A regular game booked that evening is already on the card, and so is the night.
+    const booked = book(ctx, '2026-11-12', '2026-11-12');
+    await jump(ctx, et(2026, 11, 12, 9));
+    const total = booked.length * 4800 + 12000;
+    const morning = (await dashboard(ctx)).venueAlerts.filter((a: any) => a.keys.includes('court:2026-11'));
+    expect(morning).toMatchObject([{ date: '2026-11-12', cents: total, line: booked.length ? gamesLine(booked.length, total) : 'The Cold Open (2 courts) = $120' }]);
+    // After the night: the same one card, the same amount (nothing new shows up when the night ends).
+    await jump(ctx, et(2026, 11, 12, 23));
+    expect((await dashboard(ctx)).venueAlerts.filter((a: any) => a.keys.includes('court:2026-11'))).toMatchObject([{ cents: total }]);
+  });
+
+  it('Zip 131: courts charged on the 1st, the night on Tue Dec 1: no card at any hour of Dec 1 (it waits for Jan 1 with the month)', async () => {
+    const ctx = await world(10);
+    expect((await ctx.organizer.call('PUT', '/api/admin/money-rework', { on: true })).status).toBe(200);
+    expect((await ctx.organizer.call('PUT', '/api/admin/venue-alert-switch', { on: true })).status).toBe(200);
+    expect((await ctx.organizer.call('PUT', '/api/admin/group', { venueDays: { membershipDay: 26, courtDay: 1 } })).status).toBe(200);
+    raw(ctx).prepare('UPDATE tournaments SET final_date = ?, offered_dates = ? WHERE id = ?').run('2026-12-01', JSON.stringify(['2026-12-01']), ctx.tid);
+    for (const h of [0, 9, 21, 23]) {
+      await jump(ctx, et(2026, 12, 1, h, h === 0 ? 5 : 0));
+      expect((await dashboard(ctx)).venueAlerts.filter((a: any) => a.kinds.includes('court') && a.line.includes('Cold Open'))).toEqual([]);
+    }
+  });
+
   it('(5) a canceled tournament counts nothing: no tournament on Totals, no court charge on the venue card', async () => {
     const ctx = await world(10);
     expect((await ctx.organizer.call('PUT', '/api/admin/money-rework', { on: true })).status).toBe(200);
