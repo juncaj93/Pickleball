@@ -160,6 +160,16 @@
   font-size: 1.12rem;
   margin: 1px 0;
 }
+/* Zip 131 (Alex): a TONIGHT / TODAY / TOM tile has no white gap above its green band (the 3 px top padding above is for a plain tile's
+   weekday), and that room goes between the band and the date number instead, so the tile keeps its height. */
+:root[data-tonight-glow] .card.scard.cr86 .cr-tilecol .tile.day-tonight,
+:root[data-tonight-glow] .card.scard.cr86 .cr-tilecol .tile.day-tomorrow {
+  padding-top: 0;
+}
+:root[data-tonight-glow] .card.scard.cr86 .cr-tilecol .tile.day-tonight .day,
+:root[data-tonight-glow] .card.scard.cr86 .cr-tilecol .tile.day-tomorrow .day {
+  margin-top: 4px;
+}
 .cr86 .cr-tilecol .scard-time {
   margin-top: 7px;
 }
