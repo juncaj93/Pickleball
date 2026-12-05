@@ -444,3 +444,43 @@
   outline: 3px solid var(--ball);
   outline-offset: 2px;
 }
+
+/* Zip 130 (🎾130.overachiever): one line under the final standings once the reveal is over (and on the Standings board after). The card's own
+   colors (the dark tournament card in both themes); the normal body font. */
+.tc-ov {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 12px 2px 0;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--tour-line);
+  font-family: var(--body);
+  overflow-wrap: break-word;
+}
+.tc-ov-main {
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1.3;
+  color: var(--tour-ink);
+}
+.tc-ov-why {
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--tour-sub);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tc-rv-board .tc-ov {
+    animation: tc-ov-in 0.4s ease both;
+  }
+}
+@keyframes tc-ov-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

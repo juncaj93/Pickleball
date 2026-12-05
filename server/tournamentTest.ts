@@ -4,7 +4,7 @@ import { newId } from './crypto';
 import { OWED_MARK, startMsOf } from '../shared/tournamentTickets';
 import { requireAdmin } from './auth';
 import * as v from './validate';
-import { hiddenTask, lockDate, setTournamentsForAll, type SignupRow, todayKey, type TournamentRow } from './tournament';
+import { hiddenTask, lockDate, ROW_WITH_SWITCHES_SQL, setTournamentsForAll, type SignupRow, todayKey, type TournamentRow } from './tournament';
 import { adminDayView, gamesFor, type GameRow, loadDay, playerDayView, spinTie, type TeamRow, writeBestOf3, writePoolRound, writeSemis, writeTeamsAndGames } from './tournamentDay';
 import { americanoNight, pairSlot } from '../shared/americanoSchedule';
 import { americanoPlan } from '../shared/tournamentPlan';
@@ -24,6 +24,7 @@ import { downgradeLeftovers, isZip114Stage, zip114Stage, ZIP114_STAGES } from '.
 import { isZip119Stage, zip119Stage, ZIP119_STAGES } from './zip119Test';
 import { isZip125Stage, zip125Stage, ZIP125_STAGES } from './zip125Test';
 import { isZip126Stage, zip126Stage, ZIP126_STAGES } from './zip126Test';
+import { isZip130Stage, zip130Stage, ZIP130_STAGES } from './zip130Test';
 import { isZip117Stage, zip117Stage } from './zip117Test';
 
 // Zip 55, PREVIEW ONLY: the "Tournament test" page's server half. POST /api/admin/tournament-test { stage } puts the fake tournament back to a
@@ -451,7 +452,7 @@ const isZip86Stage = (s: string): s is Zip86Stage => (ZIP86_STAGES as readonly s
 export const ZIP87_STAGES = ['zip87_early', 'zip87_payday', 'zip87_past', 'zip87_paid', 'zip87_gameday', 'zip87_allset', 'zip87_prizes'] as const;
 type Zip87Stage = (typeof ZIP87_STAGES)[number];
 const isZip87Stage = (s: string): s is Zip87Stage => (ZIP87_STAGES as readonly string[]).includes(s);
-export const TEST_STAGES = [...ZIP126_STAGES, ...ZIP125_STAGES, ...ZIP119_STAGES, ...ZIP118_STAGES, ...ZIP116_STAGES, ...ZIP115_STAGES, ...ZIP114_STAGES, ...ZIP112_STAGES, ...ZIP107_STAGES, ...ZIP106_STAGES, ...ZIP104_STAGES, ...ZIP97_STAGES, ...ZIP95_STAGES, ...ZIP94_STAGES, ...ZIP92_STAGES, ...ZIP90_STAGES, ...ZIP89_STAGES, ...ZIP88_STAGES, ...ZIP87_STAGES, ...ZIP86_STAGES, ...ZIP85_STAGES, ...ZIP83_STAGES, ...VENUE_STAGES, ...ZIP79_STAGES, ...ZIP77_STAGES, ...ZIP74_STAGES, ...ZIP70_STAGES, ...ZIP58_STAGES, ...AM_STAGES, ...DAY_STAGES, 'none', 'signup', 'date_picked', 'tickets_open', 'all_locked', 'odd', 'canceled', 'rescheduled', 'closed', 'hidden', 'vote_open', 'vote_majority', 'vote_tie', 'vote_finalize', 'speed_check', ...COUNTDOWN_STAGES, ...STYLE_STAGES, ...ZIP66_STAGES, 'zip71_teams'] as const;
+export const TEST_STAGES = [...ZIP130_STAGES, ...ZIP126_STAGES, ...ZIP125_STAGES, ...ZIP119_STAGES, ...ZIP118_STAGES, ...ZIP116_STAGES, ...ZIP115_STAGES, ...ZIP114_STAGES, ...ZIP112_STAGES, ...ZIP107_STAGES, ...ZIP106_STAGES, ...ZIP104_STAGES, ...ZIP97_STAGES, ...ZIP95_STAGES, ...ZIP94_STAGES, ...ZIP92_STAGES, ...ZIP90_STAGES, ...ZIP89_STAGES, ...ZIP88_STAGES, ...ZIP87_STAGES, ...ZIP86_STAGES, ...ZIP85_STAGES, ...ZIP83_STAGES, ...VENUE_STAGES, ...ZIP79_STAGES, ...ZIP77_STAGES, ...ZIP74_STAGES, ...ZIP70_STAGES, ...ZIP58_STAGES, ...AM_STAGES, ...DAY_STAGES, 'none', 'signup', 'date_picked', 'tickets_open', 'all_locked', 'odd', 'canceled', 'rescheduled', 'closed', 'hidden', 'vote_open', 'vote_majority', 'vote_tie', 'vote_finalize', 'speed_check', ...COUNTDOWN_STAGES, ...STYLE_STAGES, ...ZIP66_STAGES, 'zip71_teams'] as const;
 const isStyleStage = (s: string): boolean => (STYLE_STAGES as readonly string[]).includes(s);
 type CountdownStage = (typeof COUNTDOWN_STAGES)[number];
 const isCountdown = (s: string): s is CountdownStage => (COUNTDOWN_STAGES as readonly string[]).includes(s);
@@ -665,6 +666,14 @@ export async function tournamentTestStage(ctx: Ctx, body: Record<string, unknown
       ldEnded: () => zip58Stage(ctx, group, 'ended'),
       amDone: () => americanoStage(ctx, group, 'am_done'),
       partnerDone: () => zip115Stage(ctx, group, 'zip115_done'),
+    });
+  // Zip 130 (🎾130.overachiever): older nights with the Overachiever award as each stage needs it (server/zip130Test.ts).
+  if (isZip130Stage(stage))
+    return zip130Stage(ctx, group, stage, {
+      americano: (s) => americanoStage(ctx, group, s),
+      revealed: (beforeEnd) => zip77Stage(ctx, group, 'zip77_revealed', beforeEnd),
+      doubles: () => dayStage(ctx, group, 'mid'),
+      partner: () => zip115Stage(ctx, group, 'zip115_semis'),
     });
   if (isZip126Stage(stage))
     return zip126Stage(ctx, group, stage, {
@@ -991,7 +1000,7 @@ async function voteStage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmin
   await ctx.db.batch(statements);
   const locks = stage === 'vote_majority' || stage === 'vote_tie' || stage === 'missed_date';
   if (locks) {
-    const row = await ctx.db.prepare('SELECT * FROM tournaments WHERE id = ?').bind(id).first<TournamentRow>();
+    const row = await ctx.db.prepare(ROW_WITH_SWITCHES_SQL).bind(id).first<TournamentRow>();
     await lockDate(ctx, group, row!, { date: best });
   }
   return { ok: true, stage, id, signedUp: n, date: locks ? best : null, firstDate: dates[0] ?? dayKey(2026, 1, 1) };
@@ -1090,7 +1099,7 @@ async function dayStage(
   }
   await ctx.db.batch(statements);
   if (stage === 'day_ready') return { ok: true, stage, id, date };
-  const row = (await ctx.db.prepare('SELECT * FROM tournaments WHERE id = ?').bind(id).first<TournamentRow>())!;
+  const row = (await ctx.db.prepare(ROW_WITH_SWITCHES_SQL).bind(id).first<TournamentRow>())!;
   const teams = list.map((x) => ({ id: newId(), name: x.name, a: idOf.get(x.a) ?? null, b: idOf.get(x.b) ?? null, pool: null, changed: false, out: null }));
   const plan = gamesFor(row, teams.length);
   // Draft (not published): the same rows Draft teams writes. Published: the same rows Publish writes, games and all.
@@ -1187,7 +1196,7 @@ async function zip118Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdm
   const numsOf = async (round: number) =>
     (await ctx.db.prepare("SELECT num FROM tournament_games WHERE tournament_id = ? AND stage = 'pool' AND round = ? ORDER BY court").bind(id, round).all<{ num: number }>()).results.map((g) => g.num);
   const addRound = async (m: number) => {
-    const t = (await ctx.db.prepare('SELECT * FROM tournaments WHERE id = ?').bind(id).first<TournamentRow>())!;
+    const t = (await ctx.db.prepare(ROW_WITH_SWITCHES_SQL).bind(id).first<TournamentRow>())!;
     if (!(await writePoolRound(ctx.db, t, await loadDay(ctx.db, id), at(m)))) throw new HttpError(500, 'stage_failed', 'The extra round was not written.');
   };
   if (fast) {
@@ -1605,7 +1614,7 @@ async function zip97Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmi
   const start = Math.max(0, Math.floor((nowMin - 45) / 5) * 5);
   const startMs = startMsOf(made.date!, start, tz);
   await ctx.db.prepare('UPDATE tournaments SET start_minutes = ?, minutes = 150, updated_at = ? WHERE id = ?').bind(start, ctx.nowIso, id).run();
-  const t = (await ctx.db.prepare('SELECT * FROM tournaments WHERE id = ?').bind(id).first<TournamentRow>())!;
+  const t = (await ctx.db.prepare(ROW_WITH_SWITCHES_SQL).bind(id).first<TournamentRow>())!;
   if (!(await writeSemis(ctx.db, t, await loadDay(ctx.db, id), iso(startMs - 60 * 60_000)))) throw new HttpError(500, 'stage_failed', 'The semifinal rows were not written.');
   const { results } = await ctx.db
     .prepare('SELECT num, round, court, slot_a, slot_b FROM tournament_games WHERE tournament_id = ? AND stage = ? AND round <= 2')
@@ -1636,7 +1645,7 @@ async function zip92Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmi
     const start = Math.max(0, Math.floor((nowMin - 25) / 5) * 5);
     const startMs = startMsOf(made.date!, start, tz);
     await ctx.db.prepare('UPDATE tournaments SET start_minutes = ?, minutes = 150, updated_at = ? WHERE id = ?').bind(start, ctx.nowIso, id).run();
-    const t = (await ctx.db.prepare('SELECT * FROM tournaments WHERE id = ?').bind(id).first<TournamentRow>())!;
+    const t = (await ctx.db.prepare(ROW_WITH_SWITCHES_SQL).bind(id).first<TournamentRow>())!;
     if (!(await writeSemis(ctx.db, t, await loadDay(ctx.db, id), iso(startMs - 60 * 60_000)))) throw new HttpError(500, 'stage_failed', 'The semifinal rows were not written.');
     const { results } = await ctx.db.prepare('SELECT num, court, slot_a, slot_b FROM tournament_games WHERE tournament_id = ? AND round = 1').bind(id).all<{ num: number; court: number; slot_a: string; slot_b: string }>();
     await ctx.db.batch(
@@ -1724,7 +1733,7 @@ async function zip89Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmi
   // code, the semifinals in (1st and 2nd win), the Final's Game 1 in (Net Ninjas 11 to 8, 5 minutes ago): Game 2 and 3rd place on the courts.
   const made = await dayStage(ctx, group, 'pools_done', BY_ORDER);
   const id = made.id!;
-  const t = (await ctx.db.prepare('SELECT * FROM tournaments WHERE id = ?').bind(id).first<TournamentRow>())!;
+  const t = (await ctx.db.prepare(ROW_WITH_SWITCHES_SQL).bind(id).first<TournamentRow>())!;
   const wrote = (await writeSemis(ctx.db, t, await loadDay(ctx.db, id), iso(ctx.nowMs - 40 * 60_000))) && (await writeBestOf3(ctx.db, t, await loadDay(ctx.db, id), iso(ctx.nowMs - 25 * 60_000)));
   if (!wrote) throw new HttpError(500, 'stage_failed', 'The bonus rows were not written.');
   const day = await loadDay(ctx.db, id);
@@ -1852,7 +1861,7 @@ async function zip58Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmi
   if (stage === 'tie3' || stage === 'final_on') return { ...made, stage };
   if (stage === 'zip82_tie') {
     // The organizer's spin, the real code (the wheel's answer is random): Game A and Game B are written.
-    const t = (await ctx.db.prepare('SELECT * FROM tournaments WHERE id = ?').bind(id).first<EndRow>())!;
+    const t = (await ctx.db.prepare(ROW_WITH_SWITCHES_SQL).bind(id).first<EndRow>())!;
     const night = await readNight(ctx, t);
     const key = adminDayView(t, 'doubles', night.signups, night.tickets, night.day, group.timezone, ctx.nowMs).ties?.[0]?.key;
     if (!key) throw new HttpError(500, 'stage_failed', 'No tie to spin.');
@@ -1871,7 +1880,7 @@ async function zip58Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmi
   );
   if (stage === 'final_done') return { ...made, stage };
   // Confirm winners and end, by the real code (the awards as the card shows them: $14 each, a medal each, 1 week).
-  const t = (await ctx.db.prepare('SELECT * FROM tournaments WHERE id = ?').bind(id).first<EndRow>())!;
+  const t = (await ctx.db.prepare(ROW_WITH_SWITCHES_SQL).bind(id).first<EndRow>())!;
   const night = await readNight(ctx, t);
   const plan = endPlan(t, 'doubles', night.signups, night.tickets, night.day, group.timezone, ctx.nowMs, await organizerIdOf(ctx.db, group));
   if (!plan) throw new HttpError(500, 'stage_failed', 'The Final is not in.');
@@ -1971,7 +1980,7 @@ async function zip90Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmi
     .prepare('UPDATE tournaments SET award_pick = ?, champion_credit_cents = ?, second_credit_cents = ? WHERE id = ?')
     .bind(pick, am ? 0 : 1400, am ? 0 : boxes.doubles.second, id)
     .run();
-  const t = (await ctx.db.prepare('SELECT * FROM tournaments WHERE id = ?').bind(id).first<EndRow>())!;
+  const t = (await ctx.db.prepare(ROW_WITH_SWITCHES_SQL).bind(id).first<EndRow>())!;
   const night = await readNight(ctx, t);
   const plan = endPlan(t, am ? 'americano' : 'doubles', night.signups, night.tickets, night.day, group.timezone, ctx.nowMs, await organizerIdOf(ctx.db, group));
   if (!plan) throw new HttpError(500, 'stage_failed', 'The night is not over.');
@@ -2014,10 +2023,11 @@ async function zip90Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmi
  * Zip 77's stages (see ZIP77_STAGES): Zip 61's night, then Reveal standings by the real code (endPlan and writeEnd, exactly what the organizer's
  * tap runs), moved in time only by its ended_at (the reveal's clock): 6 seconds after the stage tap, or 10 minutes before it.
  */
-async function zip77Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmin>>, stage: Zip77Stage) {
+async function zip77Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmin>>, stage: Zip77Stage, beforeEnd?: (id: string) => Promise<void>) {
   const made = await americanoStage(ctx, group, stage === 'zip77_last' ? 'am_standings' : 'am_done');
   if (stage === 'zip77_last' || stage === 'zip77_allin') return { ...made, stage };
-  const t = (await ctx.db.prepare('SELECT * FROM tournaments WHERE id = ?').bind(made.id).first<EndRow>())!;
+  if (beforeEnd) await beforeEnd(made.id);
+  const t = (await ctx.db.prepare(ROW_WITH_SWITCHES_SQL).bind(made.id).first<EndRow>())!;
   const night = await readNight(ctx, t);
   const plan = endPlan(t, 'americano', night.signups, night.tickets, night.day, group.timezone, ctx.nowMs, await organizerIdOf(ctx.db, group));
   if (!plan) throw new HttpError(500, 'stage_failed', 'The last round is not in.');

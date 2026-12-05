@@ -14,7 +14,7 @@ import type { GroupRow } from './repo';
 import { organizerIdOf } from './repo';
 import { HttpError } from './http';
 import { newId } from './crypto';
-import { hiddenTask, todayKey } from './tournament';
+import { hiddenTask, ROW_WITH_SWITCHES_SQL, todayKey } from './tournament';
 import { type EndRow, endPlan, readNight, writeEnd } from './tournamentEnd';
 import { dayPlus } from '../shared/results';
 import { STORED_PLAN } from '../shared/tournament';
@@ -45,7 +45,7 @@ async function endNow(ctx: Ctx, group: GroupRow, id: string, format: 'doubles' |
     const box = boxes[format];
     await ctx.db.prepare('UPDATE tournaments SET award_pick = ?, champion_credit_cents = ?, second_credit_cents = ? WHERE id = ?').bind(withPrizes(row.award_pick, boxes), box.first, box.second, id).run();
   }
-  const t = (await ctx.db.prepare('SELECT * FROM tournaments WHERE id = ?').bind(id).first<EndRow>())!;
+  const t = (await ctx.db.prepare(ROW_WITH_SWITCHES_SQL).bind(id).first<EndRow>())!;
   const night = await readNight(ctx, t);
   const plan = endPlan(t, format, night.signups, night.tickets, night.day, group.timezone, ctx.nowMs, await organizerIdOf(ctx.db, group));
   if (!plan) throw new HttpError(500, 'stage_failed', 'The night is not over.');

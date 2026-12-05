@@ -1,0 +1,177 @@
+/* Zip 130 (🎾130.overachiever): the night card's last row (organizer only). Folded like the Teams row (Zip 113): the small caps label, the
+   line, the action word in green; no caret. Colors only from the tokens (docs/DESIGN.md). Normal body font. */
+
+.oa {
+  margin: 2px -16px -16px;
+  border-top: 1px solid var(--line);
+}
+.oa-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 16px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.oa-head:focus-visible {
+  outline: 2.5px solid var(--primary);
+  outline-offset: -3px;
+}
+.oa-label {
+  flex: none;
+  font-family: var(--body);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.oa-line {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: break-word;
+}
+.oa-act {
+  flex: none;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.oa-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 16px 14px;
+}
+.oa-amount {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.oa-amount-words {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 1rem;
+  font-weight: 650;
+  color: var(--ink);
+}
+.oa-money {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  width: 5.6em;
+  min-height: var(--btn-h-sm);
+  padding: 0 12px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-weight: 750;
+}
+.oa-money input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 1.06rem;
+  font-weight: 800;
+  text-align: right;
+}
+.oa-money input:focus {
+  outline: none;
+}
+.oa-money:focus-within {
+  outline: 3px solid var(--focus);
+  outline-offset: 1px;
+}
+.oa-save {
+  flex: 0 0 auto;
+  min-height: var(--btn-h-sm);
+  min-width: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--btn-r, 14px);
+  background: var(--fill);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.oa-save:disabled {
+  cursor: default;
+  color: var(--ink-2);
+}
+.oa-save:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.oa-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.oa-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 4.6em;
+  align-items: baseline;
+  gap: 10px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+  font-size: 0.98rem;
+  color: var(--ink);
+}
+.oa-row:first-child {
+  border-top: 0;
+}
+.oa-name {
+  min-width: 0;
+  font-weight: 650;
+  overflow-wrap: break-word;
+}
+.oa-top .oa-name {
+  font-weight: 800;
+}
+.oa-lead {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--ok-bg, color-mix(in srgb, var(--primary) 16%, transparent));
+  color: var(--ok-fg, var(--primary));
+  font-size: max(11px, 0.72rem);
+  font-weight: 800;
+  vertical-align: 1px;
+}
+.oa-avg {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.oa-games {
+  color: var(--ink-2);
+  font-size: 0.9rem;
+  text-align: right;
+  white-space: nowrap;
+}

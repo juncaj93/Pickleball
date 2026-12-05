@@ -3,6 +3,7 @@
 import { courtCentsOf, MAX_SPOTS, prizeCentsOf, shortClock, styleAtClose, type TournamentFormat, WINNERS } from './tournament';
 import { formatPrice } from './money';
 import { boxCostCents, type StylePrizes } from './tournamentPrizes';
+import { overCentsFor } from './overachiever';
 
 /** The Plan box's Expect stepper runs 6 to 16. */
 export const EXPECT_MIN = 6;
@@ -33,6 +34,8 @@ export interface MoneyLine {
   closed?: boolean;
   /** Zip 85: the style saved (or the vote's leader), before any odd-count switch: what the boxes start from as the count changes. */
   baseStyle?: TournamentFormat;
+  /** Zip 130: the Overachiever award counted in the prizes (0: off, or an older server). */
+  overCents?: number;
   /** Courts x hours x the court rate ($24 per court per hour). */
   courtCents: number;
   /** (expected players minus the organizer, who plays free) x the ticket price. */
@@ -156,11 +159,14 @@ export function planMoney(o: {
   prizes?: Omit<StylePrizes, 'saved'>;
   /** Zip 94: the tickets locked in at another price than ticketCents (the price now): their real cost beyond it (moneyLine). */
   adjustCents?: number;
-}): MoneyLine & { style: TournamentFormat; afterFullCents: number; closed: boolean; baseStyle: TournamentFormat } {
+  /** Zip 130: the Overachiever award's saved amount (null: the style's default, $7 on Americano). Counted with the prizes. Left out: none. */
+  overSaved?: number | null;
+}): MoneyLine & { style: TournamentFormat; afterFullCents: number; closed: boolean; baseStyle: TournamentFormat; overCents: number } {
   const style = expectedStyle(o.format, o.expected, o.closed, o.partner);
-  const prizeCents = o.prizes ? boxCostCents(style, o.prizes[style]) : prizeCentsOf(style, o.championCents, o.secondCents);
+  const overCents = o.overSaved === undefined ? 0 : overCentsFor(o.overSaved, style, o.partner);
+  const prizeCents = (o.prizes ? boxCostCents(style, o.prizes[style]) : prizeCentsOf(style, o.championCents, o.secondCents)) + overCents;
   const line = moneyLine({ expected: o.expected, courts: o.courts, minutes: o.minutes, ticketCents: o.ticketCents, prizeCents, adjustCents: o.adjustCents });
-  return { ...line, style, afterFullCents: afterFullCents(line.ticketsCents, line.courtCents, style), closed: o.closed, baseStyle: o.format };
+  return { ...line, style, afterFullCents: afterFullCents(line.ticketsCents, line.courtCents, style), closed: o.closed, baseStyle: o.format, overCents };
 }
 
 /** Zip 87 (picture 9): "Suggested for both styles": each style's best tier the money left can pay (Alex's caps; Locked doubles 2nd place $0). */

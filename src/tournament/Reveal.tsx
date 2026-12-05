@@ -16,6 +16,7 @@ import { Pickleball } from '../ui';
 import { MedalIcon } from '../Medals';
 import { clockKnown, serverNow, syncServerClock } from '../serverClock';
 import { openLayer } from '../backStack';
+import { OverLine } from './OverLine';
 import { DirectionsArrowIcon } from '../CardButtons';
 import { COURT_NAME, directionsUrl } from '../../shared/zip9';
 import './reveal.css';
@@ -371,6 +372,8 @@ function Board({ t, standings, tapMs, onDone, onClose }: { t: PlayerTournamentVi
   const xRef = useRef<HTMLButtonElement>(null);
   const [xIn, setXIn] = useState(false);
   const [folding, setFolding] = useState(false);
+  // Zip 130: the Overachiever line shows under the board only once every place has landed.
+  const [ended, setEnded] = useState(false);
   const doneRef = useRef(onDone);
   doneRef.current = onDone;
   const calm = useRef(reduced()).current;
@@ -418,6 +421,7 @@ function Board({ t, standings, tapMs, onDone, onClose }: { t: PlayerTournamentVi
       if (T >= plan.end + 0.2) {
         if (!finished) {
           finished = true;
+          setEnded(true);
           doneRef.current();
         }
         return;
@@ -474,6 +478,7 @@ function Board({ t, standings, tapMs, onDone, onClose }: { t: PlayerTournamentVi
               <BoardRow key={r.name} r={r} p={i + 1} />
             ))}
           </ol>
+          {ended && <OverLine t={t} />}
           {!calm && (
             <div className="tc-rv-fx" aria-hidden="true">
               {([1, 2, 3] as const).flatMap((p) => [

@@ -504,6 +504,7 @@ export function SettingsTab({ ctx }: { ctx: AdminCtx }) {
           ) : (
             <>
               <CourtReserveRow ctx={ctx} auto={auto} />
+              <OverachieverSwitchRow ctx={ctx} auto={auto} />
               <EarlyBirdRow ctx={ctx} auto={auto} />
               <EarlyBirdRow ctx={ctx} auto={auto} />
       <TournamentsRow ctx={ctx} auto={auto} />
@@ -1508,6 +1509,14 @@ function EarlyBirdRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
   return <Zip7Row ctx={ctx} auto={auto} rowKey="earlyBirdAll" path="/api/admin/early-bird-switch" name="Early bird pricing" hint="A tournament can have a lower price for players who lock in before a day you pick (the tournament’s gear). Only tournaments set up with one. Moves money" flag={!!ctx.d.earlyBirdForAll} dataAttr="data-early-bird-all" />;
 }
 
+/** Zip 130, "Overachiever award" (OVERACHIEVER, server/overachiever.ts): a hidden tournament prize for the player who beats their rating the most
+ *  (Prizes row, the night card's row, End pays it, one line after the reveal). Moves money (a credit at End). Ships off; off: nothing anywhere.
+ *  Private test: /admin?overachiever=on shows the Prizes row and the night row on that phone only (End and money follow this row alone). */
+function OverachieverSwitchRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
+  if (!ctx.d.tournamentsForAll && !ctx.d.tournaments) return null;
+  return <Zip7Row ctx={ctx} auto={auto} rowKey="overachieverAll" path="/api/admin/overachiever-switch" name="Overachiever award" hint="A hidden tournament prize for the player who beats their rating the most. Set it in Prizes. Moves money" flag={!!ctx.d.overachieverForAll} dataAttr="data-overachiever-all" />;
+}
+
 /** Zip 121, "CourtReserve sync" (COURTRESERVE_SYNC, server/courtReserve.ts): reads Alex's CourtReserve calendar every 5 minutes. Ships off. */
 function CourtReserveRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
   return <Zip7Row ctx={ctx} auto={auto} rowKey="courtReserveAll" path="/api/admin/courtreserve-switch" name="CourtReserve sync" hint="Reads your CourtReserve bookings every 5 minutes: Booked and the court fill in, missing games get added, and court problems show up as cards on Home" flag={!!ctx.d.courtReserveForAll} dataAttr="data-courtreserve-all" />;
@@ -1827,6 +1836,7 @@ function TidySwitches({ ctx, auto, r3 }: { ctx: AdminCtx; auto: Autosave; r3: bo
   return (
     <div className="switches-tidy" data-switches-tidy>
       <CourtReserveRow ctx={ctx} auto={auto} />
+      <OverachieverSwitchRow ctx={ctx} auto={auto} />
       <EarlyBirdRow ctx={ctx} auto={auto} />
       <TournamentsRow ctx={ctx} auto={auto} />
       <MoneyNoteRow ctx={ctx} auto={auto} />

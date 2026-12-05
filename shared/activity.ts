@@ -393,6 +393,11 @@ function lineText(e: ActivityEntry, tz: string, organizer: string, opts: { names
       return `${who} edited ${theTour(d)} awards${typeof d.words === 'string' && d.words ? ` (${d.words})` : ''}`;
     case 'tournament_ended':
       return `${who} confirmed the winners and ended ${theTour(d)}${typeof d.words === 'string' && d.words ? `: ${d.words}` : ''}`;
+    // Zip 130 "Overachiever award" (server/overachiever.ts): the switch.
+    case 'overachiever_on':
+      return `${who} switched “Overachiever award” on`;
+    case 'overachiever_off':
+      return `${who} switched “Overachiever award” off`;
     case 'tournament_award_seen':
       return `${player} saw their ${tourName(d)} award`;
     case 'guest_spot_on':

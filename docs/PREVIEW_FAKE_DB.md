@@ -62,6 +62,8 @@ Zip 116 (venue money): no new names. The Tournament test page's "116" stages (se
 
 Zip 126 (Rec column): no new names. The Tournament test page's "126" stages (server/zip126Test.ts) build the Zip 79 Skills world with 2, 5 or 8 finished tournaments and set Recs: Vic 3.0 (his level: plain), Sage 3.5 and Rowan 3.4 (blue). "126: the player's sign-up" opens Winter Classic (Vic, Parker and Rowan off its list) with Vic 3.2 (RECOMMENDED on 3.2), Rowan 3.4 (a lower Rec: RECOMMENDED on 3.4) and Parker 3.6+ (his level: no tag). Every stage clears the fake group's Recs first. Needs migration 0032 on the preview database.
 
+Zip 130 (Overachiever award): no new names. The switch is ON in the preview (BUILDING_ON). The Tournament test page's "130" stages wrap older nights: zip130_night (Americano Round 3 on, $7 default), zip130_end (every round in, End card), zip130_revealed (revealed 10 minutes ago: the line under the board, History), zip130_off (the same with $0: nothing), zip130_doubles (Locked doubles mid pool play) and zip130_partner (Pick your partner semifinals): no row until an amount is set in Prizes. No migration.
+
 Links (calm previews only; never on live): `/?as=Vic`, `/?as=Wren`, `/?as=Zoe`, `/?as=Quinn` and so on pick that name on the phone.
 Not on the small preview: games with 11 or 12 in (there are only 10 names; the local browser tests still have them).
 

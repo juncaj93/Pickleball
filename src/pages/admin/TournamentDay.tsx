@@ -18,6 +18,7 @@ import { AdminTieCards, EndCards } from './TournamentEnd';
 import { ScoreboardSheet } from './Scoreboard';
 import { boardGame, firstOpenRound } from './scoreboardData';
 import { NightCard as NightCardView } from './NightCard';
+import { OverachieverRow } from './OverachieverRow';
 import { MaybeChip } from './MaybeChip';
 import { doublesNightModel, nightOnAt } from './nightCardData';
 import { StandingsList } from './StandingsList';
@@ -538,6 +539,7 @@ function NightControls({ ctx, t, d }: { ctx: AdminCtx; t: AdminTournamentView; d
         onNotComing={(unit) => void save(() => gamesCall(t, { action: 'notComing', unit }), 'Not coming: their games are off')}
         holdBonus={left || !!d.fix}
         onBonus={(key) => void save(() => gamesCall(t, { action: 'bonus', key }), d.bonus?.kind === 'semis' ? 'Semifinals added' : d.bonus?.kind === 'bestOf3' ? 'The Final is best of 3' : 'Round added')}
+        footer={t.overachiever ? <OverachieverRow ctx={ctx} t={t} /> : null}
       />
       <FixSheet ctx={ctx} t={t} g={fix} onClose={() => setFix(null)} />
       {/* Zip 82 (picture 3): every game as a scoreboard; Enter score and Fix open the same score sheet. Zip 88: "All rounds" on both styles. */}

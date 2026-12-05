@@ -1,0 +1,224 @@
+// Zip 130 (🎾130.overachiever): the Overachiever award, a hidden prize for the player who beats what their rating predicts. Organizer and server
+// only (the player download never imports it: players get the winner's line from the server, and only after the reveal).
+//
+// The math (Alex, final):
+//   1. A player's rating is their level for that tournament (the level that counts: the organizer's when set, else their own pick; the same value
+//      the team balancing reads, server/americanoDay.ts levelsOf), in hundredths (300 = 3.0). A player with no level counts as the median of the
+//      rated players; nobody rated: everyone the same.
+//   2. A team's rating is the average of its two partners'.
+//   3. Expected margin = 8 x (team rating gap): the higher rated team is expected to win by that many points. Fixed 8, never re-fitted.
+//   4. A team's surplus for a game = actual margin minus expected margin (from that team's side; the other team gets the negative), capped at
+//      +/-6 points for scoring.
+//   5. Partners split it 50/50 on equal ratings; otherwise the LOWER rated partner gets 60% and the higher 40% (wins and losses alike).
+//   6. A player's score is the AVERAGE of their shares over the games they played with a final score. Sit-outs add nothing.
+//   7. Winner: the highest score; then the higher total of points scored in the night; then the LOWER rated player; still tied: they share.
+//
+// Exact arithmetic: with team sums in hundredths (sumA = levelA1 + levelA2), the expected margin is (sumA - sumB) / 25 points, so 25 x surplus is
+// a whole number and a share (x 0.6, 0.5 or 0.4) is a whole number of 1/250 points. Scores are compared by cross multiplying (no rounding), so a
+// tie is a real tie.
+
+/**
+ * The switch (Settings > Feature switches > "Overachiever award", ships OFF): off, nothing anywhere (no default, no row, no money, End pays
+ * nothing new; an award End already recorded still shows in History). The private link (/admin?overachiever=on) shows the Prizes row and the
+ * night row on that organizer phone only; money and End follow the Settings row alone.
+ */
+export const OVERACHIEVER = { task: 'overachiever_on', header: 'X-Overachiever', link: 'overachiever', name: 'Overachiever award' } as const;
+
+/** Points of margin expected per 1.0 of team rating gap. */
+export const EXPECT_PER_LEVEL = 8;
+/** A game's surplus counts at most this many points either way. */
+export const SURPLUS_CAP = 6;
+/** Americano starts with a $7 award; Locked doubles and Pick your partner start with none (off). */
+export const OVER_DEFAULT_CENTS = 700;
+
+/** One game with a final score: the two sides' players and their points. */
+export interface OverGame {
+  a: readonly string[];
+  b: readonly string[];
+  scoreA: number;
+  scoreB: number;
+}
+
+/** One player's line: games played (with a final score), the share total in 1/250 points, the points their side scored, the rating used. */
+export interface OverRow {
+  id: string;
+  games: number;
+  units: number;
+  points: number;
+  level: number;
+}
+
+/** 1 point = 250 units. */
+export const UNITS = 250;
+
+/** The average points above expected per game (a number, for words). 0 games: 0. */
+export const avgOf = (r: Pick<OverRow, 'units' | 'games'>): number => (r.games ? r.units / UNITS / r.games : 0);
+
+/** "+4.2", "−1.3", "0.0" (one decimal, a real minus sign). */
+export function avgWords(avg: number): string {
+  const v = Math.round(avg * 10) / 10;
+  if (v === 0) return '0.0';
+  return v > 0 ? `+${v.toFixed(1)}` : `−${(-v).toFixed(1)}`;
+}
+
+/** The reason line under the award: "Beat expectations by 4.2 points per game." */
+export function reasonWords(avg: number): string {
+  const v = Math.round(avg * 10) / 10;
+  if (v > 0) return `Beat expectations by ${v.toFixed(1)} points per game.`;
+  if (v === 0) return 'Matched expectations.';
+  return 'Came closest to expectations.';
+}
+
+/** The median of the rated levels (rounded to a whole hundredth), or 300 when nobody is rated. */
+function medianOf(levels: number[]): number {
+  if (!levels.length) return 300;
+  const s = [...levels].sort((x, y) => x - y);
+  const m = s.length >> 1;
+  return Math.round(s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2);
+}
+
+const okLevel = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x > 0;
+const okScore = (x: unknown): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 0;
+
+/**
+ * A team's surplus for a game in 1/25 points, capped. `sumUs` and `sumThem`: the two partners' levels added (hundredths); `margin`: our points
+ * minus theirs. Expected margin (points) = 8 x (sumUs - sumThem) / 200 = (sumUs - sumThem) / 25.
+ */
+export function surplus25(sumUs: number, sumThem: number, margin: number): number {
+  const raw = 25 * margin - (EXPECT_PER_LEVEL / 8) * (sumUs - sumThem);
+  const cap = SURPLUS_CAP * 25;
+  return Math.max(-cap, Math.min(cap, raw));
+}
+
+/** Each partner's share of the team surplus (in 1/250 points): equal 50/50, else the lower rated 60% and the higher 40%. */
+export function shares250(levelX: number, levelY: number, s25: number): [number, number] {
+  if (levelX === levelY) return [5 * s25, 5 * s25];
+  return levelX < levelY ? [6 * s25, 4 * s25] : [4 * s25, 6 * s25];
+}
+
+/**
+ * Every player's line, best first. `games`: the games with a final score (anything else is skipped here too). `levels`: each player's level in
+ * hundredths (null or missing: the median of the rated players). `players`: everyone to list, also with no game yet (they come last). Ties in the
+ * order keep `players` order.
+ */
+export function overTable(games: readonly OverGame[], levels: ReadonlyMap<string, number | null | undefined>, players: readonly string[] = []): OverRow[] {
+  const rated = [...levels.values()].filter(okLevel);
+  const median = medianOf(rated);
+  const levelOf = (id: string) => {
+    const l = levels.get(id);
+    return okLevel(l) ? l : median;
+  };
+  const rows = new Map<string, OverRow>();
+  const row = (id: string) => {
+    let r = rows.get(id);
+    if (!r) rows.set(id, (r = { id, games: 0, units: 0, points: 0, level: levelOf(id) }));
+    return r;
+  };
+  for (const id of players) row(id);
+  for (const g of games) {
+    if (g.a.length !== 2 || g.b.length !== 2 || !okScore(g.scoreA) || !okScore(g.scoreB) || g.scoreA === g.scoreB) continue;
+    const sumA = levelOf(g.a[0]) + levelOf(g.a[1]);
+    const sumB = levelOf(g.b[0]) + levelOf(g.b[1]);
+    const sA = surplus25(sumA, sumB, g.scoreA - g.scoreB);
+    for (const [side, s25, pts] of [
+      [g.a, sA, g.scoreA],
+      [g.b, -sA, g.scoreB],
+    ] as const) {
+      const [x, y] = shares250(levelOf(side[0]), levelOf(side[1]), s25);
+      for (const [id, share] of [
+        [side[0], x],
+        [side[1], y],
+      ] as const) {
+        const r = row(id);
+        r.games++;
+        r.units += share;
+        r.points += pts;
+      }
+    }
+  }
+  const order = [...players, ...[...rows.keys()].filter((id) => !players.includes(id))];
+  return order.map((id) => rows.get(id)!).sort(compareRows);
+}
+
+/** Best first: played before not played; the higher average (exact); the more points scored; the LOWER rated. 0 when tied on all three. */
+export function compareRows(x: OverRow, y: OverRow): number {
+  if (!x.games || !y.games) return (y.games ? 1 : 0) - (x.games ? 1 : 0);
+  const byAvg = y.units * x.games - x.units * y.games;
+  if (byAvg !== 0) return byAvg;
+  if (y.points !== x.points) return y.points - x.points;
+  return x.level - y.level;
+}
+
+/** The winners: every player tied with the top row on all the tie rules (usually one). None before any game has a score. */
+export function overWinners(table: readonly OverRow[]): OverRow[] {
+  const top = table[0];
+  if (!top || !top.games) return [];
+  return table.filter((r) => r.games > 0 && compareRows(r, top) === 0);
+}
+
+/** A shared prize, split in whole cents (the first names get the odd cents). */
+export function splitCents(cents: number, n: number): number[] {
+  if (n <= 0) return [];
+  const each = Math.floor(cents / n);
+  return Array.from({ length: n }, (_, i) => each + (i < cents - each * n ? 1 : 0));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The amount and the record End keeps: no migration. Both live in the tournament's award settings JSON (tournaments.award_pick), next to the
+// prize boxes: {"prizes": {..., "over": 700}} (the amount Alex saved; missing = the style's default) and {"overWon": {...}} (written by End).
+// ---------------------------------------------------------------------------------------------------------------------
+
+function json(awardPick: string | null | undefined): Record<string, unknown> | null {
+  if (!awardPick) return null;
+  try {
+    const v = JSON.parse(awardPick);
+    return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+const okCents = (x: unknown): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 0 && x <= 20_000 && x % 100 === 0;
+
+/** The amount Alex saved (cents; 0 = off), or null when he never set it (the style's default applies). */
+export function overSavedOf(awardPick: string | null | undefined): number | null {
+  const p = json(awardPick)?.prizes;
+  const o = p && typeof p === 'object' ? (p as Record<string, unknown>).over : undefined;
+  return okCents(o) ? o : null;
+}
+
+/** The award in force: the saved amount, else $7 on an Americano night (Pick your partner and Locked doubles: none). 0 = off. */
+export const overCentsFor = (saved: number | null | undefined, style: 'doubles' | 'americano', partner = false): number =>
+  typeof saved === 'number' ? saved : style === 'americano' && !partner ? OVER_DEFAULT_CENTS : 0;
+
+/** award_pick with the amount written in (everything else kept). */
+export function withOver(awardPick: string | null | undefined, cents: number): string {
+  const v = json(awardPick) ?? {};
+  const p = v.prizes && typeof v.prizes === 'object' && !Array.isArray(v.prizes) ? (v.prizes as Record<string, unknown>) : {};
+  return JSON.stringify({ ...v, prizes: { ...p, over: cents } });
+}
+
+/** What End recorded: the amount, each winner (name and credit; the organizer's is 0) and their average. */
+export interface OverWon {
+  cents: number;
+  avg: number;
+  games: number;
+  winners: { id: string; name: string; cents: number }[];
+}
+
+export function overWonOf(awardPick: string | null | undefined): OverWon | null {
+  const w = json(awardPick)?.overWon as OverWon | undefined;
+  if (!w || typeof w !== 'object' || !okCents(w.cents) || !Array.isArray(w.winners) || !w.winners.length) return null;
+  const winners = w.winners.filter((x) => x && typeof x.id === 'string' && typeof x.name === 'string' && Number.isInteger(x.cents));
+  return winners.length ? { cents: w.cents, avg: Number(w.avg) || 0, games: Number(w.games) || 0, winners } : null;
+}
+
+export function withOverWon(awardPick: string | null | undefined, won: OverWon): string {
+  return JSON.stringify({ ...(json(awardPick) ?? {}), overWon: won });
+}
+
+/** "Vic" / "Vic and Wren" / "Vic, Wren and Zoe". */
+export function namesWords(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}

@@ -12,6 +12,7 @@ import type { AdminCtx } from '../Admin';
 import { ScoreboardSheet } from './Scoreboard';
 import { afterRoundWords, roundGame } from './scoreboardData';
 import { NightCard as NightCardView } from './NightCard';
+import { OverachieverRow } from './OverachieverRow';
 import { americanoNightModel, nightOnAt } from './nightCardData';
 import './maybe-chip119.css';
 import { StandingsList } from './StandingsList';
@@ -254,6 +255,7 @@ function NightCard({ ctx, t, r }: { ctx: AdminCtx; t: AdminTournamentView; r: Ad
         onNotComing={(unit) => void save(() => gamesCall(t, { action: 'notComing', unit }), 'Not coming: their games are off')}
         holdBonus={left}
         onBonus={(key) => void save(() => gamesCall(t, { action: 'bonus', key }), `Round ${Math.max(0, ...r.games.map((g) => g.round)) + 1} added`)}
+        footer={t.overachiever ? <OverachieverRow ctx={ctx} t={t} /> : null}
       />
       <FixSheet ctx={ctx} t={t} g={fix} onClose={() => setFix(null)} />
       <AllRoundsSheet r={r} open={all !== null} focusRound={all || undefined} onClose={() => setAll(null)} busy={busy} onFix={(g) => setFix(g)} />

@@ -7,6 +7,7 @@ import type { AdminDayView, AdminEndView, AdminTieView, AdminTournamentView, Awa
 import { BANNER_WEEKS, bannerLabel } from '../../../shared/tournament';
 import { groupName } from '../../../shared/scores';
 import { formatPrice } from '../../../shared/money';
+import { avgWords } from '../../../shared/overachiever';
 import { api, ApiError, VIEW_ONLY_MESSAGE } from '../../lib';
 import { Sheet, useToast } from '../../ui';
 import { Wheel } from '../../tournament/parts';
@@ -229,6 +230,7 @@ export function EndCards({ ctx, t, end }: { ctx: AdminCtx; t: AdminTournamentVie
               <EndRow label="Winners banner" value={bannerLabel(end.weeks)} data="banner" />
             </>
           )}
+          {end.over && <EndRow label="Overachiever award" value={end.over.names} sub={`${formatPrice(end.over.cents)} · ${avgWords(end.over.avg)} a game`} data="over" />}
         </div>
         {end.blocked && (
           <p className="tm-end-blocked" role="status" data-tm-end-blocked>
@@ -326,7 +328,18 @@ function AwardsForm({ ctx, t, end, onClose }: { ctx: AdminCtx; t: AdminTournamen
           data="second"
         />
       )}
-      {end.money && <PrizeBoxes tickets={end.money.ticketsCents} courts={end.money.courtCents} planned={end.format} tag="Tonight" value={draft} onChange={setDraft} />}
+      {end.money && (
+        <PrizeBoxes
+          tickets={end.money.ticketsCents}
+          courts={end.money.courtCents}
+          planned={end.format}
+          tag="Tonight"
+          value={draft}
+          onChange={setDraft}
+          over={t.overRows ? { saved: t.overSaved ?? null, counts: !!t.overOn } : undefined}
+          partner={!!t.pickPartner}
+        />
+      )}
       <div className="tm-awards-banner">
         <span>Banner stays up</span>
         <div className="tm-awards-weeks" role="radiogroup" aria-label="Banner stays up">

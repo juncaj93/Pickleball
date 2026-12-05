@@ -293,7 +293,7 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
       const tourNames = await tourNamesOf(ctx.db, tourOn ? mineOnly : [], { everyoneOnly: true, nowMs: ctx.nowMs, ...(tourOn ? { groupId: group.id } : {}) });
       // Zip 77: while an Americano night's reveal is playing, its award credit (granted at the tap, as before) waits on this screen: the chip and
       // the history would tell the winner (and 2nd) before the board does. Display only; from the end of the hold it shows as always.
-      const revealing = mineOnly.filter((e) => e.kind === 'kept' && !!e.tourId && (e.tourWhy === 'champion' || e.tourWhy === 'second') && tourNames.get(e.tourId)?.revealing);
+      const revealing = mineOnly.filter((e) => e.kind === 'kept' && !!e.tourId && (e.tourWhy === 'champion' || e.tourWhy === 'second' || e.tourWhy === 'overachiever') && tourNames.get(e.tourId)?.revealing);
       if (revealing.length) {
         const heldCents = revealing.reduce((sum, e) => sum + e.cents, 0);
         credit.balanceCents = Math.max(0, credit.balanceCents - heldCents);

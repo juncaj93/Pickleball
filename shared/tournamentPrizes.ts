@@ -52,15 +52,22 @@ export function prizesOfRow(row: { award_pick?: string | null; champion_credit_c
 }
 
 /** award_pick with the boxes written in (the picks it holds stay as they are). */
-export function withPrizes(awardPick: string | null | undefined, prizes: Omit<StylePrizes, 'saved'>): string {
+export function withPrizes(awardPick: string | null | undefined, prizes: Omit<StylePrizes, 'saved'> & { over?: number }): string {
   const v = pickJson(awardPick) ?? {};
-  return JSON.stringify({ ...v, prizes: { doubles: [prizes.doubles.first, prizes.doubles.second], americano: [prizes.americano.first, prizes.americano.second] } });
+  // Zip 130: the Overachiever award's amount rides in the same object ("over"); a save that does not send it keeps the one saved.
+  const had = v.prizes && typeof v.prizes === 'object' ? (v.prizes as Record<string, unknown>).over : undefined;
+  const over = prizes.over !== undefined ? prizes.over : had;
+  return JSON.stringify({
+    ...v,
+    prizes: { doubles: [prizes.doubles.first, prizes.doubles.second], americano: [prizes.americano.first, prizes.americano.second], ...(over !== undefined ? { over } : {}) },
+  });
 }
 
 /** award_pick with new picks (Edit awards' winners), the saved boxes kept. */
 export function withPicks(awardPick: string | null | undefined, picks: { first: string; second?: string | null }): string {
   const v = pickJson(awardPick);
-  return JSON.stringify({ first: picks.first, ...(picks.second ? { second: picks.second } : {}), ...(v && v.prizes ? { prizes: v.prizes } : {}) });
+  // Zip 130: End's Overachiever record (overWon) is kept too.
+  return JSON.stringify({ first: picks.first, ...(picks.second ? { second: picks.second } : {}), ...(v && v.prizes ? { prizes: v.prizes } : {}), ...(v && v.overWon ? { overWon: v.overWon } : {}) });
 }
 
 /** Players paid per place: Locked doubles pays each of the team's two players, Americano one. */
@@ -73,7 +80,7 @@ export const boxCostCents = (style: TournamentFormat, p: PlacePrizes): number =>
 export const columnsOf = (p: PlacePrizes): { championCents: number; secondCents: number } => ({ championCents: p.first, secondCents: p.second });
 
 /** Both boxes as sent by a screen ({doubles: {first, second}, americano: {first, second}}), checked. Null when anything is off. */
-export function readPrizes(x: unknown): Omit<StylePrizes, 'saved'> | null {
+export function readPrizes(x: unknown): (Omit<StylePrizes, 'saved'> & { over?: number }) | null {
   if (!x || typeof x !== 'object') return null;
   const o = x as Record<string, unknown>;
   const one = (y: unknown): PlacePrizes | null => {
@@ -83,7 +90,9 @@ export function readPrizes(x: unknown): Omit<StylePrizes, 'saved'> | null {
   };
   const d = one(o.doubles);
   const a = one(o.americano);
-  return d && a ? { doubles: d, americano: a } : null;
+  // Zip 130: the Overachiever award's amount, only when the screen sends it (untouched: left out, the saved one or the style's default stays).
+  if (o.over !== undefined && !(okCents(o.over) && o.over % 100 === 0)) return null;
+  return d && a ? { doubles: d, americano: a, ...(o.over !== undefined ? { over: o.over as number } : {}) } : null;
 }
 
 /** The prize words for a style's box: "$14 each to winners" / "1st $14 · 2nd $7 each" (Locked doubles), "1st $14 · 2nd $7" (Americano). */

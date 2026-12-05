@@ -2672,3 +2672,26 @@ export async function playerTeamName(ctx: Ctx, who: TournamentActor, body: Recor
   await logPlayer(ctx, who.group, playerId, 'tournament_team_named', { tournament: t.name, team: name, was: team!.name });
   return { ok: true, name };
 }
+
+/**
+ * Zip 130 (🎾130.overachiever): the Locked doubles (and Pick your partner) night's games with a final score, as the Overachiever award reads them:
+ * each game's two teams by their players (the team as it stands: a swapped-in player counts for the team's games), and every player on a team.
+ */
+export function doublesOverGames(t: TournamentRow, rows: DayRows, tz: string, nowMs: number): { games: { a: string[]; b: string[]; scoreA: number; scoreB: number }[]; players: string[] } {
+  const f = facts(t, rows.teams, rows.games, tz, nowMs, rows.ties ?? []);
+  const pair = (seat: number | null) => {
+    const tm = seat === null ? undefined : f.bySeat.get(seat);
+    return tm && tm.player_a && tm.player_b ? [tm.player_a, tm.player_b] : null;
+  };
+  const games: { a: string[]; b: string[]; scoreA: number; scoreB: number }[] = [];
+  for (const g of f.games) {
+    const r = f.resolved.get(g.num);
+    const res = f.results.get(g.num);
+    if (!r || !res || res.skipped || !res.winner || typeof res.scoreA !== 'number' || typeof res.scoreB !== 'number') continue;
+    const a = pair(r.a);
+    const b = pair(r.b);
+    if (a && b) games.push({ a, b, scoreA: res.scoreA, scoreB: res.scoreB });
+  }
+  const players = rows.teams.flatMap((x) => [x.player_a, x.player_b]).filter((id): id is string => !!id);
+  return { games, players };
+}

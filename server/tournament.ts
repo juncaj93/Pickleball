@@ -73,6 +73,8 @@ import { recDiffers, recOf } from '../shared/levelCheck';
 import { DOWNGRADE_TASK, downgradeNotice, readDowngradeMark } from '../shared/tournamentDowngrade';
 import { EXPECT_MAX, EXPECT_MIN, expectedPlayers, planMoney, savedExpect, timeMoveWords } from '../shared/tournamentMoney';
 import { columnsOf, prizesOfRow, readPrizes, withPrizes } from '../shared/tournamentPrizes';
+import { namesWords, OVERACHIEVER, overCentsFor, overSavedOf, overWonOf, reasonWords } from '../shared/overachiever';
+import { adminOver, overNight } from './overachiever';
 import { defaultPayBy, payByLabel, salesCutoffMs, startMsOf, ticketOwed } from '../shared/tournamentTickets';
 import { EARLY_BIRD, earlyLive, lockedAdjustCents, priceNow, ticketPrice } from '../shared/earlyBird';
 import { earlyBirdFlags, earlyBirdOn, earlyLocked, readCreateEarly } from './earlyBird';
@@ -175,6 +177,8 @@ export interface TournamentRow {
   early_until?: string | null;
   /** Zip 94: the Early bird pricing switch row (1: on), when the read carried it (every read with START_COL does). */
   early_on?: number | null;
+  /** Zip 130: the Overachiever award switch row (START_COL): 1 on, null off. */
+  over_on?: number | null;
   /** Zip 115 (migration 0031): 1 = Pick your partner (format 'doubles'; the teams are the pairs players picked). Missing before 0031. */
   pick_partner?: number | null;
   /** Zip 119: the Running late marks and the Might be late tags (task_log details, JSON; shared/lateArrivals.ts), when the read carried them. */
@@ -263,7 +267,12 @@ export const TIME_TASK = 'tournament_time:';
 export const START_TASK = 'tournament_start:';
 // Zip 119: Running late (the night) and Might be late (before it), two more marks read the same way (shared/lateArrivals.ts).
 const START_COL = (idRef: string) =>
-  `${markDetailSql(START_TASK, idRef)} AS started_early, ${EARLY_ON_COL(idRef)}, ${markDetailSql(LATE_TASK, idRef)} AS late_json, ${markDetailSql(MAYBE_TASK, idRef)} AS maybe_json`;
+  `${markDetailSql(START_TASK, idRef)} AS started_early, ${EARLY_ON_COL(idRef)}, ${OVER_ON_COL(idRef)}, ${markDetailSql(LATE_TASK, idRef)} AS late_json, ${markDetailSql(MAYBE_TASK, idRef)} AS maybe_json`;
+/** Zip 130: the Overachiever award switch row, read the same way (no trip of its own): 1 on, NULL off. */
+const OVER_ON_COL = (idRef: string) =>
+  `(SELECT 1 FROM task_log oa WHERE oa.group_id = (SELECT g.group_id FROM tournaments g WHERE g.id = ${idRef}) AND oa.session_id IS NULL AND oa.task = '${OVERACHIEVER.task}' AND oa.kind = 'mark' LIMIT 1) AS over_on`;
+/** Zip 130: one tournament row with its Overachiever switch column (the preview's test stages read the row this way before End, as the real End does). */
+export const ROW_WITH_SWITCHES_SQL = `SELECT *, ${OVER_ON_COL('tournaments.id')} FROM tournaments WHERE id = ?`;
 /** Zip 94: the Early bird pricing switch row, read in the row's own statement (no trip of its own, in any mode): 1 on, NULL off. */
 const EARLY_ON_COL = (idRef: string) =>
   `(SELECT 1 FROM task_log eb WHERE eb.group_id = (SELECT g.group_id FROM tournaments g WHERE g.id = ${idRef}) AND eb.session_id IS NULL AND eb.task = '${EARLY_BIRD.task}' AND eb.kind = 'mark' LIMIT 1) AS early_on`;
@@ -1189,6 +1198,18 @@ export async function adminCookieHash(ctx: Ctx): Promise<string | null> {
  * clock, then shows the one row. Someone who was not in an Americano night gets nothing until the reveal's hold is over (nothing tells the
  * winner before the board does). Null once the row's time is over.
  */
+/**
+ * Zip 130: the Overachiever award's one line for players ("Vic", "$7", "Beat expectations by 4.2 points per game."), from what End recorded.
+ * Never before the reveal: nothing exists before End; on an Americano night it waits until the board has had its time (the hold, as the ticker
+ * and the medals). Nothing when the award was off. Only the winner's name and their own line: no one else's score.
+ */
+function overLineOf(t: ActiveRow, format: TournamentFormat, nowMs: number): { over?: { names: string; amount: string; reason: string } } {
+  if (!t.over_on || !t.ended_at || (format === 'americano' && revealHolding(t.ended_at, nowMs))) return {};
+  const w = overWonOf((t as { award_pick?: string | null }).award_pick);
+  if (!w) return {};
+  return { over: { names: namesWords(w.winners.map((x) => x.name)), amount: formatPrice(w.cents), reason: reasonWords(w.avg) } };
+}
+
 async function endedViewFor(ctx: Ctx, group: GroupRow, t: ActiveRow, playerId: string, pre?: TourPre<ActiveRow>): Promise<PlayerTournamentView | null> {
   if (!t.ended_at || !t.final_date) return null;
   if (!resultsShowing(t.final_date, todayKey(ctx.nowMs, group.timezone))) return null;
@@ -1220,7 +1241,7 @@ async function endedViewFor(ctx: Ctx, group: GroupRow, t: ActiveRow, playerId: s
     finalDate: t.final_date,
     names: [],
     me: null,
-    results: { night, rows: boardRows(format, results, playerId) },
+    results: { night, rows: boardRows(format, results, playerId), ...overLineOf(t, format, ctx.nowMs) },
   };
   // Americano: the reveal keeps Zip 77's own window too (6 hours from the tap), so a reveal tapped late (the next morning, after fixing a score)
   // still plays its board on every phone that was in the night.
@@ -1466,6 +1487,8 @@ export async function adminTournamentFor(
     // Zip 87: the box of the style priced (both styles are set on the Prizes sheet).
     prizes,
     adjustCents,
+    // Zip 130: the Overachiever award counts with the prizes ($7 on Americano unless Alex changed it).
+    ...(shown.over_on ? { overSaved: overSavedOf(t.award_pick) } : {}),
   });
   const prize = money.ticketsCents - money.courtCents - money.youCents;
   // Zip 70: Time and Plan can change until the night starts: the teams are published, or the night window opens (30 minutes before the start).
@@ -1490,6 +1513,9 @@ export async function adminTournamentFor(
   const votesSent = !!sourceOf(ts.format_source);
   // Zip 66: the "Not signed up" row (organizer only).
   const notSignedUp = await notSignedUpOf(ctx, group, t, listed, tickets, orgOf, pre);
+  const overRows = !!shown.over_on || (ctx.req.headers.get(OVERACHIEVER.header) ?? '').trim().toLowerCase() === 'on';
+  // Zip 61: the Americano night's rounds (worked out once: the view and, Zip 130, the Overachiever table read the same games).
+  const roundsView = dayRows && decided && shownFormat === 'americano' ? adminRoundsView(ts, allSignups, tickets, dayRows.games, tz, ctx.nowMs) : null;
   return {
     id: t.id,
     name: t.name,
@@ -1553,7 +1579,7 @@ export async function adminTournamentFor(
     ...(dayRows ? { day: adminDayView(ts, shownFormat, rows, tickets, dayRows, tz, ctx.nowMs) } : {}),
     // Zip 61: the Americano night (once tickets close on Americano): the rounds, the scores, the Time check, Player left.
     // Zip 106: every sign-up row (the player screens' list), so the fair seats are worked out from the same levels on every screen.
-    ...(dayRows && decided && shownFormat === 'americano' ? { rounds: adminRoundsView(ts, allSignups, tickets, dayRows.games, tz, ctx.nowMs) } : {}),
+    ...(roundsView ? { rounds: roundsView } : {}),
     // Zip 58: End tournament, once the Final (or the last round) is in.
     ...(() => {
       const end = dayRows && decided ? adminEndView(ts, shownFormat, rows, tickets, dayRows, tz, ctx.nowMs, orgId ?? null) : null;
@@ -1566,6 +1592,19 @@ export async function adminTournamentFor(
     championCreditCents: t.champion_credit_cents,
     secondCreditCents: t.second_credit_cents ?? 0,
     prizes,
+    // Zip 130: the Overachiever award's rows (the switch on, or this organizer phone's private link): the saved amount for the Prizes row, and
+    // the night's table (organizer only), while the night is played (from the rows read above).
+    ...(overRows ? { overSaved: overSavedOf(t.award_pick), overRows: true as const, ...(shown.over_on ? { overOn: true as const } : {}) } : {}),
+    ...(() => {
+      if (!overRows || !dayRows || !decided || statusOf(t) !== 'tickets') return {};
+      if (shownFormat === 'doubles' && !t.teams_at) return {};
+      const cents = overCentsFor(overSavedOf(t.award_pick), shownFormat, isPartner(ts));
+      // Off ($0, or Locked doubles and Pick your partner before an amount is set): the row stays, folded "Off", so the award can be set mid-night
+      // (the night card has no Prizes button); no table is worked out and nobody's line shows.
+      if (cents <= 0) return { overachiever: { cents: 0, rows: [] } };
+      const n = overNight(ts, shownFormat, allSignups, tickets, dayRows, tz, ctx.nowMs, roundsView?.games);
+      return { overachiever: adminOver(cents, n.table, n.names) };
+    })(),
     offeredDates: storedDays(t.offered_dates),
     finalDate: shownDate(t),
     createdAt: t.created_at,

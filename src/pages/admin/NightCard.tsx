@@ -10,7 +10,7 @@
 // amber line, "Running late: Parker + Quinn", with They're here (green) and Not coming (red outline: Player left, after "Are you sure?"); from
 // 15 minutes on a second line, "Still waiting. 15 min." (this card only: no push, no text). A held game shows on a free court as a gray
 // Waiting box, "Starts when they arrive". Running late stays in the quiet row while someone is late, so a second team can be marked.
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import type { BonusOffer, BreakNow } from '../../../shared/tournament';
 import { BreakLeft } from '../../tournament/parts';
 import { Pickleball } from '../../ui';
@@ -41,6 +41,7 @@ export function NightCard({
   onLate,
   onHere,
   onNotComing,
+  footer,
 }: {
   name: string;
   m: NightModel;
@@ -66,6 +67,8 @@ export function NightCard({
   onLate?: (unit: string) => void;
   onHere?: (unit: string) => void;
   onNotComing?: (unit: string) => void;
+  /** Zip 130: the folded Overachiever row (organizer only), the card's last row. */
+  footer?: ReactNode;
 }) {
   const [ask, setAsk] = useState<null | 'pause' | 'left' | 'late'>(null);
   const [askBonus, setAskBonus] = useState<string | null>(null);
@@ -299,6 +302,7 @@ export function NightCard({
             </button>
           </div>
         )}
+        {footer}
       </div>
     </section>
   );

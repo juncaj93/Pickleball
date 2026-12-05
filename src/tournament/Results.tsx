@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { PlayerTournamentView, ResultBoardRow } from '../../shared/tournament';
 import { MedalIcon } from '../Medals';
 import { openLayer } from '../backStack';
+import { OverLine } from './OverLine';
 import './reveal.css';
 import './results.css';
 
@@ -97,6 +98,7 @@ export function ResultsRow({ t }: { t: PlayerTournamentView }) {
             <StaticRow key={`${r.rank}-${r.name}`} r={r} p={i + 1} />
           ))}
         </ol>
+        <OverLine t={t} />
       </div>
     </section>
   );
