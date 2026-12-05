@@ -1528,14 +1528,15 @@ export async function adminTournamentFor(
     !t.teams_at &&
     !(real && t.final_date && ctx.nowMs >= Math.min(startMsOf(t.final_date, real.start, tz) - LIVE_BEFORE_MS, nightStartMs(t, tz)));
   const shownFormat: TournamentFormat = decided && !salesClosed(t, tz, ctx.nowMs) ? styleAtClose(formatOf(ts), nIn, isPartner(ts)) : formatOf(ts);
-  // Zip 123 (the prizes card, drawn only with Alerts cleanup on): the prizes set for the style shown, against the confirmed ticket money on tickets
-  // of players still on the list (never the organizer's $0 seat, never an I paid that waits), once someone who had paid got money back.
+  // Zip 123 (the prizes card, drawn only with Alerts cleanup on): the prizes set for the style shown, against EXACTLY the Tickets number the Prizes
+  // sheet shows (src/pages/admin/Tournament.tsx PrizesBody): the tickets expected before the night, the tickets paid once sales close (Alex,
+  // Dec 5: the card and the sheet say the same kind of number). Only once someone who had paid got money back.
   const prizeCostNow = boxCostCents(shownFormat, prizes[shownFormat]);
-  const collectedNow = tickets.filter((k) => k.signup_status === 'in' && k.player_id !== orgId).reduce((n, k) => n + k.credit_cents + k.paid_cents, 0);
+  const ticketsNow = salesClosed(t, tz, ctx.nowMs) ? paidNowCents : money.ticketsCents;
   // The switch question costs no trip (the sign-in check's switch rows answer it); off, nothing below reads anything.
-  const overBefore = statusOf(t) === 'tickets' && prizeCostNow > 0 && prizeCostNow > collectedNow && (await alertsCleanupOn(ctx, t.group_id));
+  const overBefore = statusOf(t) === 'tickets' && prizeCostNow > 0 && prizeCostNow > ticketsNow && (await alertsCleanupOn(ctx, t.group_id));
   const refunded = overBefore ? (pre?.refunded ?? !!(await ctx.db.prepare(refundedSqlFor('?')).bind(t.id).first().catch(() => null))) : false;
-  const prizesOverNow = overBefore && prizesOver({ prizeCents: prizeCostNow, collectedCents: collectedNow, refunded });
+  const prizesOverNow = overBefore && prizesOver({ prizeCents: prizeCostNow, ticketsCents: ticketsNow, refunded });
   // Zip 57: the check when tickets close, with the players really locked in (amber): under 6, too tight, or a court no longer needed.
   let closeCheck: AdminTournamentView['closeCheck'] = null;
   if (decided && real && statusOf(t) === 'tickets' && !nightOver(t, tz, ctx.nowMs)) {
@@ -1627,7 +1628,7 @@ export async function adminTournamentFor(
     championCreditCents: t.champion_credit_cents,
     secondCreditCents: t.second_credit_cents ?? 0,
     prizes,
-    ...(prizesOverNow ? { prizesOver: { prizeCents: prizeCostNow, collectedCents: collectedNow } } : {}),
+    ...(prizesOverNow ? { prizesOver: { prizeCents: prizeCostNow, ticketsCents: ticketsNow } } : {}),
     offeredDates: storedDays(t.offered_dates),
     finalDate: shownDate(t),
     createdAt: t.created_at,

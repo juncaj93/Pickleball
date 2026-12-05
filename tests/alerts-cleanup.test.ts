@@ -173,11 +173,11 @@ describe('items 6, 8 and 9: the words', () => {
 
   it('the two cards\' words', () => {
     expect(tourDoneWords('The Cold Open')).toEqual({ title: 'The Cold Open: every score is in', sub: 'Finish it: who played, winners, standings and prizes.' });
-    expect(prizesOver({ prizeCents: 6000, collectedCents: 4800, refunded: true })).toBe(true);
-    expect(prizesOver({ prizeCents: 6000, collectedCents: 4800, refunded: false })).toBe(false);
-    expect(prizesOver({ prizeCents: 4800, collectedCents: 4800, refunded: true })).toBe(false);
-    expect(prizesOver({ prizeCents: 0, collectedCents: 0, refunded: true })).toBe(false);
-    expect(prizesOverWords(6000, 4850)).toEqual({ title: 'Prizes are more than the ticket money', sub: 'After a refund: prizes $60, tickets paid $48.50. Nothing changes until you do.' });
+    expect(prizesOver({ prizeCents: 6000, ticketsCents: 4800, refunded: true })).toBe(true);
+    expect(prizesOver({ prizeCents: 6000, ticketsCents: 4800, refunded: false })).toBe(false);
+    expect(prizesOver({ prizeCents: 4800, ticketsCents: 4800, refunded: true })).toBe(false);
+    expect(prizesOver({ prizeCents: 0, ticketsCents: 0, refunded: true })).toBe(false);
+    expect(prizesOverWords(6000, 4850)).toEqual({ title: 'Prizes are more than the ticket money', sub: 'After a refund: prizes $60, tickets $48.50. Nothing changes until you do.' });
   });
 });
 
@@ -470,21 +470,34 @@ describe('item 6: a paid player moves up from the tournament line: ONE Telegram 
 });
 
 describe('item 9: after a refund, prizes over the ticket money show on the organizer\'s view (a card only, nothing moves)', () => {
-  it('4 paid at $16, champion prize $30 each ($60): fine at $64; one backs out (refund as credit) and the view says $60 over $48', async () => {
+  it('8 paid at $16, champion prize $50 each ($100): fine at Tickets $112; one backs out (refund as credit), Tickets $96, and the card shows', async () => {
+    // Alex (Dec 5): the card says the same kind of number as the Prizes sheet: the tickets expected (never under 6 players, or the saved Expect).
+    const eight = ['Blair', 'Casey', 'Devon', 'Emery', 'Frankie', 'Gale', 'Harper', 'Indy'];
+    const { ctx } = await tourWorld({ signUp: eight, creditCents: 5000 });
+    for (const n of eight) await tPay(ctx, n);
+    const before = (await tDash(ctx)).tournament;
+    expect(before.money.ticketsCents).toBe(11200);
+    expect(before.prizesOver).toBeUndefined();
+    const potBefore = tPot(ctx, 'Indy');
+    ctx.app.advance(60_000);
+    expect((await tBackOut(ctx, 'Indy')).status).toBe(200);
+    const after = (await tDash(ctx)).tournament;
+    expect(after.closed).toBe(false);
+    expect(after.money.ticketsCents).toBe(9600);
+    expect(after.prizesOver).toEqual({ prizeCents: 10000, ticketsCents: 9600 });
+    // A warning only: the refund is the back-out's own credit, nothing else moved.
+    expect(tPot(ctx, 'Indy') - potBefore).toBe(1600);
+  }, 120_000);
+
+  it('4 paid: the expected tickets stay at 6 players ($80), so a back-out with $60 of prizes shows no card', async () => {
     const four = ['Blair', 'Casey', 'Devon', 'Emery'];
     const { ctx } = await tourWorld({ signUp: four, creditCents: 3000 });
     for (const n of four) await tPay(ctx, n);
-    const before = (await tDash(ctx)).tournament;
-    expect(before.prizesOver).toBeUndefined();
-    const potBefore = tPot(ctx, 'Emery');
     ctx.app.advance(60_000);
-    expect((await tBackOut(ctx, 'Emery')).status).toBe(200);
+    await tBackOut(ctx, 'Emery');
     const after = (await tDash(ctx)).tournament;
-    expect(after.prizesOver).toBeDefined();
-    expect(after.prizesOver.collectedCents).toBe(4800);
-    expect(after.prizesOver.prizeCents).toBeGreaterThan(4800);
-    // A warning only: the refund is the back-out's own credit, nothing else moved.
-    expect(tPot(ctx, 'Emery') - potBefore).toBe(1600);
+    expect(after.money.ticketsCents).toBe(8000);
+    expect(after.prizesOver).toBeUndefined();
   }, 120_000);
 
   it('switch off: never on the view', async () => {
@@ -528,6 +541,7 @@ describe('zip 123: the preview stages open on the two new cards', () => {
     const d = await dash();
     expect(d.alertsCleanup).toBe(true);
     expect(d.tournament.prizesOver).toBeDefined();
-    expect(d.tournament.prizesOver.prizeCents).toBeGreaterThan(d.tournament.prizesOver.collectedCents);
+    expect(d.tournament.prizesOver.ticketsCents).toBe(d.tournament.money.ticketsCents);
+    expect(d.tournament.prizesOver.prizeCents).toBeGreaterThan(d.tournament.prizesOver.ticketsCents);
   }, 120_000);
 });

@@ -1504,7 +1504,7 @@ export interface AdminTournamentView {
   /** Zip 87: both styles' prize boxes (shared/tournamentPrizes.ts): the night pays the box of the style played. */
   prizes?: import('./tournamentPrizes').StylePrizes;
   /** Zip 123: the prizes set now cost more than the confirmed ticket money collected, after someone got a refund (the admin card; nothing moves). */
-  prizesOver?: { prizeCents: number; collectedCents: number };
+  prizesOver?: { prizeCents: number; ticketsCents: number };
   offeredDates: string[];
   finalDate: string | null;
   createdAt: string;

@@ -3,14 +3,15 @@
 // and opens admin Home on one of the two new cards:
 //   zip123_done    the Final and 3rd place are in (the older final_done stage): "The Cold Open: every score is in" at the very top; Finish it
 //                  scrolls to End tournament. Confirm winners and end there and the card is gone.
-//   zip123_prizes  tickets open, everyone paid (the older pay_2d stage); the prizes set to just under the ticket money; then Parker is taken off
-//                  the list with the real Take off (his $16 back as credit): "Prizes are more than the ticket money" at the very top; Change
-//                  prizes opens the Prizes sheet. Nothing else moves.
+//   zip123_prizes  tickets open, everyone paid (the older pay_2d stage); Parker is taken off the list with the real Take off (his $16 back
+//                  as credit), then the prizes set just over the Tickets number the Prizes sheet shows: "Prizes are more than the ticket money"
+//                  at the very top, with the same Tickets number as the sheet; Change prizes opens the Prizes sheet. Nothing else moves.
 import type { Ctx } from './context';
 import type { GroupRow } from './repo';
 import { setAlertsCleanupForAll } from './alertsCleanup';
 import { adminTicket } from './tournamentTickets';
-import { withPrizes } from '../shared/tournamentPrizes';
+import { boxCostCents, withPrizes } from '../shared/tournamentPrizes';
+import { adminTournamentFor } from './tournament';
 
 export const ZIP123_STAGES = ['zip123_done', 'zip123_prizes'] as const;
 export type Zip123Stage = (typeof ZIP123_STAGES)[number];
@@ -34,16 +35,18 @@ export async function zip123Stage(ctx: Ctx, group: GroupRow, stage: Zip123Stage,
     .all<{ player_id: string; display_name: string; paid: number }>();
   const off = results[0];
   if (!off) return { ...made, ok: true, stage };
-  const collected = results.reduce((n, r) => n + Number(r.paid), 0);
-  // Locked doubles prizes are paid to both players of a team: 2 x (1st + 2nd). Set 1st so the prizes cost $4 less than the money now, then
-  // the refund takes the ticket money under it (whole dollars, 2nd place none).
-  const first = Math.max(100, Math.floor((collected - 400) / 2 / 100) * 100);
+  // The real Take off first: the money back as credit, exactly as the organizer's own tap does it.
+  await adminTicket({ ...ctx, params: { ...ctx.params, id } } as Ctx, { playerId: off.player_id, action: 'take_off' });
+  // Then the prizes just over the Tickets number the Prizes sheet now shows (Alex, Dec 5: the card and the sheet say the same number), whole
+  // dollars, 2nd place none, the same 1st in both styles.
+  const view = await adminTournamentFor(ctx, group);
+  const tickets = view?.money?.ticketsCents ?? 0;
+  let first = 100;
+  while (first < 100_000 && (boxCostCents('doubles', { first, second: 0 }) <= tickets || boxCostCents('americano', { first, second: 0 }) <= tickets)) first += 100;
   const row = await ctx.db.prepare('SELECT award_pick FROM tournaments WHERE id = ?').bind(id).first<{ award_pick: string | null }>();
   await ctx.db
     .prepare('UPDATE tournaments SET champion_credit_cents = ?, second_credit_cents = 0, award_pick = ? WHERE id = ?')
     .bind(first, withPrizes(row?.award_pick, { doubles: { first, second: 0 }, americano: { first, second: 0 } }), id)
     .run();
-  // The real Take off: the money back as credit, exactly as the organizer's own tap does it.
-  await adminTicket({ ...ctx, params: { ...ctx.params, id } } as Ctx, { playerId: off.player_id, action: 'take_off' });
   return { ...made, ok: true, stage };
 }

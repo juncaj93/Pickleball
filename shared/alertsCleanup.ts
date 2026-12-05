@@ -129,16 +129,16 @@ export function tourDoneWords(name: string): { title: string; sub: string } {
 }
 
 /**
- * Item 9: prizes now cost more than the ticket money collected, after a refund. Only a warning: nothing moves and nothing changes by itself.
- * `prizeCents`: what the prizes set cost (each place, times the players paid for it); `collectedCents`: the confirmed ticket money on tickets
- * now (credit and cash, never an I paid that waits, never the organizer's $0 seat); `refunded`: someone who had paid got money back as credit
+ * Item 9: prizes now cost more than the ticket money, after a refund. Only a warning: nothing moves and nothing changes by itself.
+ * `prizeCents`: what the prizes set cost (each place, times the players paid for it); `ticketsCents`: the Tickets number the Prizes sheet shows
+ * (the tickets expected before the night, the tickets paid once sales close); `refunded`: someone who had paid got money back as credit
  * (backed out or taken off).
  */
-export function prizesOver(o: { prizeCents: number; collectedCents: number; refunded: boolean }): boolean {
-  return o.refunded && o.prizeCents > 0 && o.prizeCents > o.collectedCents;
+export function prizesOver(o: { prizeCents: number; ticketsCents: number; refunded: boolean }): boolean {
+  return o.refunded && o.prizeCents > 0 && o.prizeCents > o.ticketsCents;
 }
 
-export function prizesOverWords(prizeCents: number, collectedCents: number): { title: string; sub: string } {
+export function prizesOverWords(prizeCents: number, ticketsCents: number): { title: string; sub: string } {
   const d = (c: number) => `$${(c / 100).toFixed(c % 100 === 0 ? 0 : 2)}`;
-  return { title: 'Prizes are more than the ticket money', sub: `After a refund: prizes ${d(prizeCents)}, tickets paid ${d(collectedCents)}. Nothing changes until you do.` };
+  return { title: 'Prizes are more than the ticket money', sub: `After a refund: prizes ${d(prizeCents)}, tickets ${d(ticketsCents)}. Nothing changes until you do.` };
 }

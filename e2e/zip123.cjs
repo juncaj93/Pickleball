@@ -93,7 +93,7 @@ const firstCard = (page) =>
     await card.waitFor({ timeout: 20000 });
     const text = await card.innerText();
     assert(text.includes('Prizes are more than the ticket money'), `card text: ${text}`);
-    assert(/prizes \$\d+, tickets paid \$\d+/.test(text), `card amounts: ${text}`);
+    assert(/prizes \$\d+, tickets \$\d+/.test(text), `card amounts: ${text}`);
     assert((await card.locator('button').count()) === 1, 'one button');
     await card.locator('[data-ac-prizes-over-go]').click();
     await a.page.getByRole('dialog').filter({ hasText: 'Prizes' }).first().waitFor({ timeout: 10000 });

@@ -48,7 +48,7 @@ export function TourDoneCard({ ctx }: { ctx: AdminCtx }) {
 export function PrizesOverCard({ ctx }: { ctx: AdminCtx }) {
   const t = ctx.d.tournament;
   if (ctx.d.alertsCleanup !== true || !t || !t.prizesOver || t.status === 'ended' || t.status === 'canceled') return null;
-  const w = prizesOverWords(t.prizesOver.prizeCents, t.prizesOver.collectedCents);
+  const w = prizesOverWords(t.prizesOver.prizeCents, t.prizesOver.ticketsCents);
   return (
     <AlertCard
       tone="amber"
