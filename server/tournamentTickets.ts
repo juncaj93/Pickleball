@@ -12,6 +12,7 @@
 //   POST /api/admin/tournament/:id/reschedule                    Reschedule: back to the date step; every ticket stays as it is
 // Every money statement is guarded by the rows as they were read, so a double tap, a refresh, a second phone or a retry never charges or
 // credits twice: the second one finds nothing to do and changes nothing (or is told to look again).
+import { peekLine, tellPromoted } from './alertsCleanup';
 import type { Ctx } from './context';
 import { isPartner, leaveStatements } from './partner';
 import type { D1PreparedStatement } from './db';
@@ -370,6 +371,8 @@ export async function adminTicket(ctx: Ctx, body: Record<string, unknown>, marke
   const name = player.display_name;
   const k = await ticketOf(ctx.db, t.id, playerId);
   const signup = await mySignup(ctx.db, t.id, playerId);
+  // Zip 123 (Alerts cleanup on): who is in line before this answer, so a paid player who moves up into a spot gets Alex a text to send.
+  const peek = await peekLine(ctx, group.id, t.id);
   // Zip 88: taking a player off an Americano night that has its games: the courts as they are, saved first (a started game never moves).
   if (action === 'take_off' && t.format === 'americano' && t.status === 'tickets') await saveAmericanoCourts(ctx, t, group.timezone);
   const night = nightOf(t, group.timezone);
@@ -426,6 +429,7 @@ export async function adminTicket(ctx: Ctx, body: Record<string, unknown>, marke
     // Zip 85: an owed ticket keeps nothing to give back (its debt is the claim), so no money-back statement runs with that answer.
     const res = await ctx.db.batch([answer, ...(owes ? [] : back), ...fillSpotsStatements(ctx.db, group.id, t.id, ctx.nowIso)]).catch(lookAgainOn);
     if ((res[0].meta?.changes ?? 0) !== 1) throw new HttpError(409, 'tournament_changed', `${name}’s ticket just changed. Look again.`);
+    await tellPromoted(ctx, group, peek);
     const after = await ticketOf(ctx.db, t.id, playerId);
     // What came back as credit at once (the ticket was settled because they left, a cancel, or the night is over).
     const credited = after && after.credit_cents + after.paid_cents === 0 ? k.credit_cents + k.paid_cents + (action === 'confirm' ? k.claim_cents : 0) : 0;
@@ -472,6 +476,7 @@ export async function adminTicket(ctx: Ctx, body: Record<string, unknown>, marke
           .bind(newId(), t.id, playerId, ctx.nowIso, price);
     const res = await ctx.db.batch([write, ...fillSpotsStatements(ctx.db, group.id, t.id, ctx.nowIso)]).catch(lookAgainOn);
     if ((res[0].meta?.changes ?? 0) !== 1) throw new HttpError(409, 'tournament_changed', `${name}’s ticket just changed. Look again.`);
+    await tellPromoted(ctx, group, peek);
     await audit(ctx.db, group.id, null, 'tournament_ticket_marked_paid', { tournament: t.name, player: name, playerId, amountCents: owed }, ctx.nowIso);
     return { ok: true, changed: true, ...answerOf(await ticketOf(ctx.db, t.id, playerId)) };
   }
@@ -494,6 +499,7 @@ export async function adminTicket(ctx: Ctx, body: Record<string, unknown>, marke
     ])
     .catch(lookAgainOn);
   if ((res[0].meta?.changes ?? 0) === 0) return { ok: true, changed: false };
+  await tellPromoted(ctx, group, peek);
   const moved = await movedBack(ctx.db, t.id, playerId, 'off', 'dropped', ctx.nowIso);
   const creditCents = moved.cash + moved.credit;
   await audit(

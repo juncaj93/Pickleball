@@ -26,6 +26,7 @@ import {
   courtReserveSyncAllowed,
   crAlerts,
   type CrAlert,
+  type CrEvent,
   type CrGame,
   type CrInput,
   type CrIssue,
@@ -54,6 +55,7 @@ import { joinSession } from './roster';
 import { hasGuestColumns, SEAT_HEADS } from './guestSpot';
 import { viewOnlyCookie } from './viewOnly';
 import * as v from './validate';
+import type { GameOutbox } from './alertsCleanup';
 
 /** The one switch question every feature switch asks, word for word (server/speed.ts answers it from one read when it can). */
 const SWITCH_READ = "SELECT 1 AS x FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark' LIMIT 1";
@@ -217,6 +219,8 @@ export interface PollResult {
   sent: number;
   /** Games whose court status this read changed, and to what (the clock's old alerts then read the new status). */
   status: Map<string, 'booked' | 'needs_booking'>;
+  /** Zip 123: the bookings this read went by (the good read, else the last good copy), so the clock can keep booking pings quiet. */
+  events?: readonly CrEvent[];
 }
 
 const EMPTY = (read: PollResult['read']): PollResult => ({ read, created: 0, booked: 0, unbooked: 0, sent: 0, status: new Map() });
@@ -227,15 +231,15 @@ export type AlertGate = boolean | 'check';
 /**
  * Read the calendar and apply it. Never throws (a failure is a quiet "broken" for this read only). `alerts`: may this read send Telegrams.
  */
-export async function pollCourtReserve(ctx: Ctx, group: GroupRow, alerts: AlertGate): Promise<PollResult> {
+export async function pollCourtReserve(ctx: Ctx, group: GroupRow, alerts: AlertGate, outbox: GameOutbox | null = null): Promise<PollResult> {
   try {
-    return await pollInner(ctx, group, alerts);
+    return await pollInner(ctx, group, alerts, outbox);
   } catch {
     return EMPTY('broken');
   }
 }
 
-async function pollInner(ctx: Ctx, group: GroupRow, alerts: AlertGate): Promise<PollResult> {
+async function pollInner(ctx: Ctx, group: GroupRow, alerts: AlertGate, outbox: GameOutbox | null): Promise<PollResult> {
   if (ctx.env.SANDBOX || isPretend(ctx.db) || viewOnlyCookie(ctx)) return EMPTY('off');
   const loaded = await load(ctx, group);
   const got = await feedText(ctx, loaded.rows);
@@ -247,7 +251,7 @@ async function pollInner(ctx: Ctx, group: GroupRow, alerts: AlertGate): Promise<
     // Broken, empty or not a calendar: keep the last good copy and every status; one Telegram until it reads again.
     await writeCopy(ctx, group, copy ?? { v: 1, events: [], goodAt: null }, false);
     const sent = sendOk ? await send(ctx, group, [{ sessionId: null, task: BROKEN_TASK, text: BROKEN_TEXT }], loaded.rows) : 0;
-    return { ...EMPTY('broken'), sent };
+    return { ...EMPTY('broken'), sent, ...(copy ? { events: copy.events } : {}) };
   }
   // It reads again: the broken Telegram may go again next time.
   if (loaded.rows.some((r) => r.session_id === null && r.task === BROKEN_TASK && r.kind === 'sent')) {
@@ -260,7 +264,7 @@ async function pollInner(ctx: Ctx, group: GroupRow, alerts: AlertGate): Promise<
   const games = loaded.sessions.map((s) => gameOf(s, loaded.counts));
   const input: CrInput = { nowMs: ctx.nowMs, tz: group.timezone, events: read.events, games, tours: loaded.tours, marks, bookingLeadDays: settingsOf(group).bookingLeadDays };
   const plan = syncPlan(input);
-  const result: PollResult = { read: 'ok', created: 0, booked: 0, unbooked: 0, sent: 0, status: new Map() };
+  const result: PollResult = { read: 'ok', created: 0, booked: 0, unbooked: 0, sent: 0, status: new Map(), events: read.events };
   const byId = new Map(loaded.sessions.map((s) => [s.id, s]));
   const markOps: ReturnType<D1Database['prepare']>[] = [];
   const delMark = (id: string, task: string) => ctx.db.prepare("DELETE FROM task_log WHERE session_id = ? AND task = ? AND kind = 'mark'").bind(id, task);
@@ -339,7 +343,9 @@ async function pollInner(ctx: Ctx, group: GroupRow, alerts: AlertGate): Promise<
     );
     const now: CrInput = { ...input, games: nowGames, marks: { ...nowMarks, keep: new Map([...nowMarks.keep].filter(([id]) => !plan.unbook.some((u) => u.gone && u.id === id))) } };
     const list = crAlerts(now, plan, courtIssues(now), { bookings: COURTRESERVE_CANCEL_URL });
-    result.sent = await send(ctx, group, list, loaded.rows.filter((r) => !(r.task === CR_GONE && plan.back.includes(r.session_id ?? ''))));
+    // Zip 123: a game's own Telegram (Court changed, Court is gone, still booked) waits in the clock's outbox, to go with that game's others.
+    const startOf = new Map(loaded.sessions.map((s) => [s.id, s.starts_at]));
+    result.sent = await send(ctx, group, list, loaded.rows.filter((r) => !(r.task === CR_GONE && plan.back.includes(r.session_id ?? ''))), outbox, startOf);
   }
   return result;
 }
@@ -425,7 +431,7 @@ const MAX_TRIES = 3;
  * Claim, then send, each alert at most once (the same rule as the clock's alerts: the claim row is written first; a game's claim is unique
  * in task_log, a group one is written only while none exists). A preview writes the claim with the words and sends nothing (Home shows it).
  */
-async function send(ctx: Ctx, group: GroupRow, list: readonly CrAlert[], rows: readonly CrRow[]): Promise<number> {
+async function send(ctx: Ctx, group: GroupRow, list: readonly CrAlert[], rows: readonly CrRow[], outbox: GameOutbox | null = null, startOf: ReadonlyMap<string, string> = new Map()): Promise<number> {
   const sentKeys = new Set(rows.filter((r) => r.kind === 'sent').map((r) => `${r.session_id ?? ''}|${r.task}`));
   const tries = new Map<string, { n: number; last: number }>();
   for (const r of rows.filter((x) => x.kind === 'failed')) {
@@ -458,6 +464,11 @@ async function send(ctx: Ctx, group: GroupRow, list: readonly CrAlert[], rows: r
     if (!claim.meta.changes) continue;
     if (preview) {
       sent++;
+      continue;
+    }
+    const startsAt = a.sessionId ? startOf.get(a.sessionId) : undefined;
+    if (outbox && a.sessionId && startsAt) {
+      outbox.add({ sessionId: a.sessionId, startsAt, text: a.text, claimId, task: a.task });
       continue;
     }
     const result = await deliver(ctx, group.id, a.text);

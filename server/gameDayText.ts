@@ -1,4 +1,5 @@
 import { dayLabelR2, shortTime } from '../shared/textsR2';
+import type { GameOutbox } from './alertsCleanup';
 import { siteAddress } from '../shared/messages';
 import { headCount } from '../shared/guestSpot';
 import { DEFAULT_VENUE_NAME } from '../shared/settings';
@@ -201,7 +202,7 @@ export function reminderMessage(startsAt: string, tz: string, nowMs: number, inC
  * look at its switch row, and only while "Game day text" is on does it go on: for each such game with 2 or more in and at least one player with
  * a number, claim the alert (once per game), then send it. Never breaks the tick. Never from the demo or Pretend.
  */
-export async function tickGameText(ctx: Ctx, group: GroupRow, games: SessionRow[]): Promise<void> {
+export async function tickGameText(ctx: Ctx, group: GroupRow, games: SessionRow[], outbox: GameOutbox | null = null): Promise<void> {
   try {
     if (!gameDayTextAllowed(ctx.env.GAME_DAY_TEXT) || ctx.env.SANDBOX || isPretend(ctx.db)) return;
     const results = games.filter((s) => s.status !== 'canceled' && s.booking_status === 'booked' && !s.finalized_at && reminderDue(Date.parse(s.starts_at), ctx.nowMs));
@@ -236,6 +237,11 @@ export async function tickGameText(ctx: Ctx, group: GroupRow, games: SessionRow[
         .bind(claimId, group.id, s.id, GAME_TEXT_TASK, ctx.nowIso)
         .run();
       if (!claim.meta.changes) continue;
+      // Zip 123 (Alerts cleanup on): sent at the end of the clock's run, merged with this game's other pings.
+      if (outbox) {
+        outbox.add({ sessionId: s.id, startsAt: s.starts_at, text, claimId, task: GAME_TEXT_TASK });
+        continue;
+      }
       const result = await deliver(ctx, group.id, text);
       if (result.ok) continue;
       // The same rules as the clock's own alerts: the hour's limit is not a try (the claim goes back); Telegram too slow to answer may have

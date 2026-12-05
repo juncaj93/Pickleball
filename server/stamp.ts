@@ -1,3 +1,4 @@
+import { alertsCleanupOn } from './alertsCleanup';
 import { sha256 } from './crypto';
 import type { Ctx } from './context';
 import type { GroupRow } from './repo';
@@ -242,7 +243,7 @@ export function adminStampReads(group: GroupRow, nowMs: number, withMarks = true
 
 /** Zip 68: every read of the organizer fingerprint's one trip (its own and, while the switch is on, the tournament view's), for a prefetch list. */
 export async function adminStampTripReads(ctx: Ctx, group: GroupRow): Promise<{ kind: 'all'; sql: string; values: unknown[] }[]> {
-  const tour = (await tournamentsFlags(ctx, group.id)).on ? adminTourReads(group, ctx.nowMs) : null;
+  const tour = (await tournamentsFlags(ctx, group.id)).on ? adminTourReads(group, ctx.nowMs, await alertsCleanupOn(ctx, group.id)) : null;
   return [...adminStampReads(group, ctx.nowMs), ...(tour ? tour.reads : [])].map((r) => ({ kind: 'all' as const, ...r }));
 }
 
@@ -253,7 +254,7 @@ export async function adminStampTripReads(ctx: Ctx, group: GroupRow): Promise<{ 
 export async function adminChangeStampAndTour(ctx: Ctx, group: GroupRow): Promise<{ stamp: string; tour?: AdminTournamentView | null }> {
   // Zip 62: while the switch is on for this phone, the tournament view's reads ride in this same trip (off: none, the batch is exactly main's).
   // The switch question is answered from the switch rows the sign-in check already read (no trip).
-  const tour = (await tournamentsFlags(ctx, group.id)).on ? adminTourReads(group, ctx.nowMs) : null;
+  const tour = (await tournamentsFlags(ctx, group.id)).on ? adminTourReads(group, ctx.nowMs, await alertsCleanupOn(ctx, group.id)) : null;
   // withTime: the "Still in" answers (migration 0016). Both extras are left out, one at a time, if missing.
   const queries = (withMarks: boolean, withTime = withMarks) => adminStampReads(group, ctx.nowMs, withMarks, withTime).map((r) => ctx.db.prepare(r.sql).bind(...r.values));
   const { results, pre } = await batchWithTour(

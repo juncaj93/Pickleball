@@ -616,6 +616,8 @@ export interface AdminDashboard {
   textsR2?: boolean;
   /** Settings > Feature switches > "Texts and alerts, round 2" is on (for everyone). */
   textsR2ForAll?: boolean;
+  /** Zip 123 "Alerts cleanup" (shared/alertsCleanup.ts) is on: the Settings row, the cancel card from the early warning, the tournament done and prizes cards. Missing: off. */
+  alertsCleanup?: boolean;
   /** "Late-cancel fee split" for this screen (server/lateFeeSplit.ts; the switch alone: it also needs lateFees). Missing: off. */
   lateFeeSplit?: boolean;
   /** "Late-cancel fee split" is on for everyone (Settings > Feature switches). */

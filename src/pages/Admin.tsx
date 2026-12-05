@@ -6,6 +6,7 @@ import type { AdminDashboard, AdminSessionView } from '../../shared/api';
 import { SuggestionCards } from './admin/SuggestionCards';
 import { courtCards } from './admin/doNow';
 import { CourtReserveCards } from './admin/CourtReserveCards';
+import { PrizesOverCard, SpotTextSheet, TourDoneCard } from './admin/AlertsCleanupCards';
 import { formatPrice } from '../../shared/money';
 import { formatDateTime, formatShortDate, formatTimeRange, fromLocalInputValue, isEveningGame, localParts, weekLabel, weekStart, zonedTimeToUtc } from '../../shared/time';
 import { gameDayKey } from '../../shared/tournamentClash';
@@ -517,6 +518,10 @@ function HomeTab({ ctx, onHistory }: { ctx: AdminCtx; onHistory?: () => void }) 
   if (ctx.d.previewCalm === true) {
     return (
       <>
+        {/* Zip 123 "Alerts cleanup" (only while on): every score is in, and prizes over the ticket money, at the very top. */}
+        <TourDoneCard ctx={ctx} />
+        <PrizesOverCard ctx={ctx} />
+        <SpotTextSheet ctx={ctx} />
         {/* Zip 121 "CourtReserve sync" (only while on): the court cards, at the very top (this zip's cards). */}
         <CourtReserveCards ctx={ctx} />
         {/* Zip 95: after a tournament ends, who played above their level (this zip's card), at the very top. */}
@@ -541,6 +546,11 @@ function HomeTab({ ctx, onHistory }: { ctx: AdminCtx; onHistory?: () => void }) 
   }
   return (
     <>
+      {/* Zip 123 "Alerts cleanup" (only while on): the tournament is done (every score in) and prizes over the ticket money, at the very top,
+          and the sheet a "moved up from the waiting list" Telegram opens. */}
+      <TourDoneCard ctx={ctx} />
+      <PrizesOverCard ctx={ctx} />
+      <SpotTextSheet ctx={ctx} />
       {/* Zip 121 "CourtReserve sync" (only while on): Time does not match, No court booked, may run long and the other court cards, at the very top. */}
       <CourtReserveCards ctx={ctx} />
       {/* Zip 95 (🎾95.level check): after a tournament ends, who played above their level (Yes / No), at the very top (only while Tournaments is on). */}
