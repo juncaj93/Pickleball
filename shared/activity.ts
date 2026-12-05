@@ -401,10 +401,13 @@ function lineText(e: ActivityEntry, tz: string, organizer: string, opts: { names
       return `${who} switched “Guest spot” off`;
     // Zip 42 "Guest spot": the guest's first name is in the line, never anything else about them.
     case 'guest_added':
+      // Zip 133: the organizer's own guest ("Alex added Sam as a guest"); every other line exactly as before.
+      if (d.organizer === true) return `${who} added ${typeof d.guest === 'string' ? d.guest : 'a guest'} as a guest${forDay}`;
       return `${who} added ${typeof d.guest === 'string' ? d.guest : 'a guest'} as ${player}’s guest${d.waitlisted === true ? ' (waitlist)' : ''}${forDay}`;
     case 'guest_removed':
       // Round 3: a late removal that left the game short ("$14 still owed"), and the organizer clearing that owed spot.
       if (d.clearedLate === true) return `${who} cleared ${player}’s owed spot for guest${typeof d.guest === 'string' ? ` ${d.guest}` : ''}${forDay}`;
+      if (d.organizer === true) return `${d.by === 'host' ? player : who} removed guest${typeof d.guest === 'string' ? ` ${d.guest}` : ''}${forDay}`;
       return `${d.by === 'host' ? `${player} removed their` : `${who} removed ${player}’s`} guest${typeof d.guest === 'string' ? ` ${d.guest}` : ''}${forDay}${
         typeof d.lateOwesCents === 'number' && d.lateOwesCents > 0 ? ` (late: ${formatPrice(d.lateOwesCents)} owed unless someone takes the spot)` : ''
       }`;

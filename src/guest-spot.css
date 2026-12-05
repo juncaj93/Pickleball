@@ -131,3 +131,10 @@
 .guest-played-row input:disabled {
   opacity: 0.45;
 }
+
+/* Zip 133: the organizer's own row on the Players sheet ("Alex (you)"), the "(you)" in the sub line's gray, never bold. */
+.ps-you {
+  color: var(--ps-sub);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
