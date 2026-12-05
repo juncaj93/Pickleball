@@ -365,7 +365,28 @@ function BoardRow({ r, p }: { r: Standing; p: number }) {
  * The board inside the tournament card (picture 3). `startT`: where the timeline is when the board first shows (0 at T0; later for a phone that
  * joins mid-reveal; past the end for one that opens after it finished). It then follows the server's clock frame by frame.
  */
-function Board({ t, standings, tapMs, onDone, onClose }: { t: PlayerTournamentView; standings: Standing[]; tapMs: number; onDone: () => void; onClose: () => void }) {
+function Board({
+  t,
+  standings,
+  tapMs,
+  onDone,
+  onClose,
+  look = false,
+  overLine = true,
+  moment,
+}: {
+  t: PlayerTournamentView;
+  standings: Standing[];
+  tapMs: number;
+  onDone: () => void;
+  onClose: () => void;
+  /** Zip 130 (round 2): the "130: reveal looks" page draws this same board, finished, several at once: no back-button layer of its own. */
+  look?: boolean;
+  /** Variant A (live): the Overachiever line under the board. The looks of B and C draw theirs outside it. */
+  overLine?: boolean;
+  /** Variant C (look): the award's own moment, inside the board's stage once every place has landed. */
+  moment?: ReactNode;
+}) {
   const plan = revealPlan(standings.length);
   const heroRef = useRef<HTMLElement>(null);
   const boardRef = useRef<HTMLDivElement>(null);
@@ -382,9 +403,11 @@ function Board({ t, standings, tapMs, onDone, onClose }: { t: PlayerTournamentVi
   const releaseRef = useRef<() => void>(() => undefined);
   const foldRef = useRef<() => void>(() => undefined);
   useEffect(() => {
+    if (look) return undefined;
     const release = openLayer(() => foldRef.current());
     releaseRef.current = release;
     return release;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useLayoutEffect(() => {
@@ -478,7 +501,8 @@ function Board({ t, standings, tapMs, onDone, onClose }: { t: PlayerTournamentVi
               <BoardRow key={r.name} r={r} p={i + 1} />
             ))}
           </ol>
-          {ended && <OverLine t={t} />}
+          {ended && overLine && <OverLine t={t} />}
+          {ended && moment}
           {!calm && (
             <div className="tc-rv-fx" aria-hidden="true">
               {([1, 2, 3] as const).flatMap((p) => [
@@ -491,6 +515,12 @@ function Board({ t, standings, tapMs, onDone, onClose }: { t: PlayerTournamentVi
       </div>
     </section>
   );
+}
+
+/** Zip 130 (round 2): the finished board for the "130: reveal looks" page (the real board, its clock far past the end: every place landed). */
+export function BoardLook({ t, standings, overLine, moment }: { t: PlayerTournamentView; standings: Standing[]; overLine: boolean; moment?: ReactNode }) {
+  const [tapMs] = useState(() => serverNow() - 10 * 60_000);
+  return <Board t={t} standings={standings} tapMs={tapMs} onDone={() => undefined} onClose={() => undefined} look overLine={overLine} moment={moment} />;
 }
 
 /**

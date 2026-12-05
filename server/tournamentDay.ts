@@ -11,6 +11,7 @@
 // Who sees what: everything rides on the tournament view, which a player gets only while the tournament is visible to them (Only me, the switch
 // and Who can see it, server/tournament.ts visibleTo). A player gets names only: their own games, the games being played now, the standings and the
 // night's times. No money, no levels, no other player's phone. No money moves anywhere in this file.
+import { overSwapsOf, playedBy, withOverSwap } from '../shared/overachiever';
 import type { Ctx } from './context';
 import type { D1Database } from './db';
 import { HttpError } from './http';
@@ -1901,6 +1902,14 @@ async function doublesGamesAction(
       .bind(a, b, nowIso, nowIso, team!.id, team!.updated_at, t.id, swapIn, swapIn)
       .run();
     if ((res.meta?.changes ?? 0) === 0) bad('tournament_changed', 'This just changed. Look again.');
+    // Zip 130 (round 2): the swap written down for the Overachiever award (the games before it count for the player who left). The award
+    // settings as they are now (a fresh read; a change in between is tried again).
+    for (let i = 0; i < 3; i++) {
+      const cur = await ctx.db.prepare('SELECT award_pick FROM tournaments WHERE id = ?').bind(t.id).first<{ award_pick: string | null }>();
+      const next = withOverSwap(cur?.award_pick ?? null, { seat: team!.seat, out: playerId, in: swapIn, at: nowIso });
+      const w = await ctx.db.prepare('UPDATE tournaments SET award_pick = ? WHERE id = ? AND award_pick IS ?').bind(next, t.id, cur?.award_pick ?? null).run();
+      if ((w.meta?.changes ?? 0) > 0) break;
+    }
     // Alex: a paid standby player who takes over plays for their hold, so it becomes their spot (it no longer comes back as credit at the end of the
     // night). No money moves: the hold is already paid in full (a spot needs that, the ticket's own check), only its place changes. At the 16-spot
     // cap the hold stays on standby (the cap trigger would refuse it).
@@ -2683,6 +2692,9 @@ export function doublesOverGames(t: TournamentRow, rows: DayRows, tz: string, no
     const tm = seat === null ? undefined : f.bySeat.get(seat);
     return tm && tm.player_a && tm.player_b ? [tm.player_a, tm.player_b] : null;
   };
+  // Round 2: a swapped-in player gets only the games played after the swap; the games before count for the player who left.
+  const swaps = overSwapsOf((t as { award_pick?: string | null }).award_pick);
+  const byGame = new Map(rows.games.map((g) => [g.num, g]));
   const games: { a: string[]; b: string[]; scoreA: number; scoreB: number }[] = [];
   for (const g of f.games) {
     const r = f.resolved.get(g.num);
@@ -2690,8 +2702,12 @@ export function doublesOverGames(t: TournamentRow, rows: DayRows, tz: string, no
     if (!r || !res || res.skipped || !res.winner || typeof res.scoreA !== 'number' || typeof res.scoreB !== 'number') continue;
     const a = pair(r.a);
     const b = pair(r.b);
-    if (a && b) games.push({ a, b, scoreA: res.scoreA, scoreB: res.scoreB });
+    if (!a || !b) continue;
+    // When it was played: its first answer (a players' claim, else the result; a later Fix does not move it).
+    const row = byGame.get(g.num);
+    const at = [row?.claim_at, row?.result_at, row?.updated_at].filter((x): x is string => !!x).sort()[0] ?? '';
+    games.push({ a: swaps.length ? playedBy(r.a!, a, at, swaps) : a, b: swaps.length ? playedBy(r.b!, b, at, swaps) : b, scoreA: res.scoreA, scoreB: res.scoreB });
   }
-  const players = rows.teams.flatMap((x) => [x.player_a, x.player_b]).filter((id): id is string => !!id);
+  const players = [...new Set([...rows.teams.flatMap((x) => [x.player_a, x.player_b]), ...swaps.map((s) => s.out)].filter((id): id is string => !!id))];
   return { games, players };
 }

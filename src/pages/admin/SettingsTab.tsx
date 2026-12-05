@@ -1512,7 +1512,7 @@ function EarlyBirdRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
 
 /** Zip 130, "Overachiever award" (OVERACHIEVER, server/overachiever.ts): a hidden tournament prize for the player who beats their rating the most
  *  (Prizes row, the night card's row, End pays it, one line after the reveal). Moves money (a credit at End). Ships off; off: nothing anywhere.
- *  Private test: /admin?overachiever=on shows the Prizes row and the night row on that phone only (End and money follow this row alone). */
+ *  Private test: /admin?overachiever=on shows the Prizes row and the Standings list on that phone only (End and money follow this row alone). */
 function OverachieverSwitchRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
   if (!ctx.d.tournamentsForAll && !ctx.d.tournaments) return null;
   return <Zip7Row ctx={ctx} auto={auto} rowKey="overachieverAll" path="/api/admin/overachiever-switch" name="Overachiever award" hint="A hidden tournament prize for the player who beats their rating the most. Set it in Prizes. Moves money" flag={!!ctx.d.overachieverForAll} dataAttr="data-overachiever-all" />;

@@ -66,8 +66,8 @@ export function withPrizes(awardPick: string | null | undefined, prizes: Omit<St
 /** award_pick with new picks (Edit awards' winners), the saved boxes kept. */
 export function withPicks(awardPick: string | null | undefined, picks: { first: string; second?: string | null }): string {
   const v = pickJson(awardPick);
-  // Zip 130: End's Overachiever record (overWon) is kept too.
-  return JSON.stringify({ first: picks.first, ...(picks.second ? { second: picks.second } : {}), ...(v && v.prizes ? { prizes: v.prizes } : {}), ...(v && v.overWon ? { overWon: v.overWon } : {}) });
+  // Zip 130: End's Overachiever record (overWon), the organizer's choice (overPick) and the night's swaps (overSwaps) are kept too.
+  return JSON.stringify({ first: picks.first, ...(picks.second ? { second: picks.second } : {}), ...(v && v.prizes ? { prizes: v.prizes } : {}), ...(v && v.overWon ? { overWon: v.overWon } : {}), ...(v && typeof v.overPick === 'string' ? { overPick: v.overPick } : {}), ...(v && Array.isArray(v.overSwaps) ? { overSwaps: v.overSwaps } : {}) });
 }
 
 /** Players paid per place: Locked doubles pays each of the team's two players, Americano one. */

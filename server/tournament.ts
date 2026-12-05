@@ -65,6 +65,7 @@ import {
   planCount,
   planRange,
   STORED_PLAN,
+  type PlayerOverLine,
   type PlayerTournamentView,
   TOURNAMENTS,
   tournamentsAllowed,
@@ -1253,15 +1254,18 @@ export async function adminCookieHash(ctx: Ctx): Promise<string | null> {
  */
 /**
  * Zip 130: the Overachiever award's one line for players ("Vic", "$7", "Beat expectations by 4.2 points per game."), from what End recorded.
- * Never before the reveal: nothing exists before End; on an Americano night it waits until the board has had its time (the hold, as the ticker
- * and the medals). Nothing when the award was off. Only the winner's name and their own line: no one else's score.
+ * Never before the reveal: nothing exists before End. On an Americano night it travels WITH the board (round 2, Alex: the line did not show at
+ * the reveal): during the hold only a player who was in the night gets the night at all (endedViewFor returns nothing to anyone else), and their
+ * phone shows the line only when the board has finished. Nothing when the award was off. Only the winner's name and their line, no one's score.
+ * `mine`: the phone's own player won it.
  */
-function overLineOf(t: ActiveRow, format: TournamentFormat, nowMs: number): { over?: { names: string; amount: string; reason: string } } {
+function overLineOf(t: ActiveRow, format: TournamentFormat, nowMs: number, inIt: boolean, playerId: string): { over?: PlayerOverLine } {
   // What End recorded decides (not today's switch): an award already paid keeps its line, as History keeps its row.
-  if (!t.ended_at || (format === 'americano' && revealHolding(t.ended_at, nowMs))) return {};
+  if (!t.ended_at || (format === 'americano' && revealHolding(t.ended_at, nowMs) && !inIt)) return {};
   const w = overWonOf((t as { award_pick?: string | null }).award_pick);
   if (!w) return {};
-  return { over: { names: namesWords(w.winners.map((x) => x.name)), amount: formatPrice(w.cents), reason: reasonWords(w.avg) } };
+  const mine = w.winners.some((x) => x.id === playerId);
+  return { over: { names: namesWords(w.winners.map((x) => x.name)), amount: formatPrice(w.cents), reason: reasonWords(w.avg), ...(mine ? { mine: true as const } : {}) } };
 }
 
 async function endedViewFor(ctx: Ctx, group: GroupRow, t: ActiveRow, playerId: string, pre?: TourPre<ActiveRow>): Promise<PlayerTournamentView | null> {
@@ -1295,7 +1299,7 @@ async function endedViewFor(ctx: Ctx, group: GroupRow, t: ActiveRow, playerId: s
     finalDate: t.final_date,
     names: [],
     me: null,
-    results: { night, rows: boardRows(format, results, playerId), ...overLineOf(t, format, ctx.nowMs) },
+    results: { night, rows: boardRows(format, results, playerId), ...overLineOf(t, format, ctx.nowMs, inIt, playerId) },
   };
   // Americano: the reveal keeps Zip 77's own window too (6 hours from the tap), so a reveal tapped late (the next morning, after fixing a score)
   // still plays its board on every phone that was in the night.
@@ -1555,7 +1559,8 @@ export async function adminTournamentFor(
   // Zip 123 (the prizes card, drawn only with Alerts cleanup on): the prizes set for the style shown, against EXACTLY the Tickets number the Prizes
   // sheet shows (src/pages/admin/Tournament.tsx PrizesBody): the tickets expected before the night, the tickets paid once sales close (Alex,
   // Dec 5: the card and the sheet say the same kind of number). Only once someone who had paid got money back.
-  const prizeCostNow = boxCostCents(shownFormat, prizes[shownFormat]);
+  // Zip 130 (round 2): with the Overachiever award on, its amount is a prize too (the Prizes sheet counts it the same way).
+  const prizeCostNow = boxCostCents(shownFormat, prizes[shownFormat]) + (shown.over_on ? overCentsFor(overSavedOf(t.award_pick), shownFormat, isPartner(ts)) : 0);
   const ticketsNow = salesClosed(t, tz, ctx.nowMs) ? paidNowCents : money.ticketsCents;
   // The switch question costs no trip (the sign-in check's switch rows answer it); off, nothing below reads anything.
   const overBefore = statusOf(t) === 'tickets' && prizeCostNow > 0 && prizeCostNow > ticketsNow && (await alertsCleanupOn(ctx, t.group_id));
@@ -1656,17 +1661,16 @@ export async function adminTournamentFor(
     secondCreditCents: t.second_credit_cents ?? 0,
     prizes,
     // Zip 130: the Overachiever award's rows (the switch on, or this organizer phone's private link): the saved amount for the Prizes row, and
-    // the night's table (organizer only), while the night is played (from the rows read above).
+    // the night's table for the list under the Standings (organizer only), while the night is played (from the rows read above).
     ...(overRows ? { overSaved: overSavedOf(t.award_pick), overRows: true as const, ...(shown.over_on ? { overOn: true as const } : {}) } : {}),
     ...(() => {
       if (!overRows || !dayRows || !decided || statusOf(t) !== 'tickets') return {};
       if (shownFormat === 'doubles' && !t.teams_at) return {};
       const cents = overCentsFor(overSavedOf(t.award_pick), shownFormat, isPartner(ts));
-      // Off ($0, or Locked doubles and Pick your partner before an amount is set): the row stays, folded "Off", so the award can be set mid-night
-      // (the night card has no Prizes button); no table is worked out and nobody's line shows.
-      if (cents <= 0) return { overachiever: { cents: 0, rows: [] } };
+      // Off ($0, or Locked doubles and Pick your partner before an amount is set in Prizes): no list under the Standings, nothing worked out.
+      if (cents <= 0) return {};
       const n = overNight(ts, shownFormat, allSignups, tickets, dayRows, tz, ctx.nowMs, roundsView?.games);
-      return { overachiever: adminOver(cents, n.table, n.names) };
+      return { overachiever: adminOver(cents, n.table, n.names, orgId ?? null) };
     })(),
     ...(prizesOverNow ? { prizesOver: { prizeCents: prizeCostNow, ticketsCents: ticketsNow } } : {}),
     offeredDates: storedDays(t.offered_dates),

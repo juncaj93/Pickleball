@@ -1,6 +1,7 @@
-// Zip 130 (🎾130.overachiever): the Overachiever award on the server. ORGANIZER ONLY until End / Reveal standings: the night's table rides the
-// organizer's tournament view (no new trip: worked out from the rows that view already read), the Prizes sheet and Edit awards save the amount,
-// End pays it (one credit row each, like the champion's) and records the winner; players get one line only after the reveal.
+// Zip 130 (🎾130.overachiever): the Overachiever award on the server. ORGANIZER ONLY until the reveal: the night's table rides the organizer's
+// tournament view (no new trip: worked out from the rows that view already read) and shows under the Standings; the amount is saved only in the
+// Prizes sheet and Edit awards (round 2); Edit awards can also change the winner (or pick nobody); End pays it (one credit row each, like the
+// champion's) and records the winner; players get one line with the reveal board.
 // The math is shared/overachiever.ts.
 import type { Ctx } from './context';
 import type { D1Database } from './db';
@@ -8,15 +9,13 @@ import { newId } from './crypto';
 import * as v from './validate';
 import { requireAdmin } from './auth';
 import { SWITCH_READ } from './speed';
-import { HttpError } from './http';
 import { audit } from './repo';
-import { formatPrice } from '../shared/money';
 import type { AdminOverachiever, TournamentFormat } from '../shared/tournament';
-import { avgOf, OVERACHIEVER, overCentsFor, overSavedOf, overTable, overWinners, type OverRow, type OverWon, splitCents, withOver } from '../shared/overachiever';
+import { avgOf, OVERACHIEVER, overCentsFor, overSavedOf, overTable, overWinners, type OverRow, type OverWon, splitCents } from '../shared/overachiever';
 import type { AdminRoundGame } from '../shared/tournament';
 import { doublesOverGames, type DayRows } from './tournamentDay';
 import { levelsOf } from './americanoDay';
-import { OPEN_GUARD, openById, organizerOn, type SignupRow, type TournamentRow } from './tournament';
+import type { SignupRow, TournamentRow } from './tournament';
 import { isPartner } from './partner';
 import type { TicketWithName } from './tournamentMoney';
 
@@ -53,22 +52,33 @@ export function overNight(
 
 const sortByName = (ids: string[], names: Map<string, string>) => [...ids].sort((x, y) => (names.get(x) ?? '').localeCompare(names.get(y) ?? ''));
 
-/** The organizer's night row: every player (name, average above expected, games), best first, the leader(s) marked. */
-export function adminOver(cents: number, table: readonly OverRow[], names: Map<string, string>): AdminOverachiever {
-  const top = new Set(overWinners(table).map((r) => r.id));
-  return {
-    cents,
-    rows: table.map((r) => ({ name: names.get(r.id) ?? 'A player', avg: Math.round(avgOf(r) * 10) / 10, games: r.games, ...(top.has(r.id) ? { top: true as const } : {}) })),
-  };
+/** The rows of the list under the organizer's Standings (and Finalize's): every player, best first, the winner(s) marked. The organizer is never
+ * marked (Alex, round 2: skipped, the next player wins). */
+export function overRowsOf(table: readonly OverRow[], names: Map<string, string>, orgId: string | null) {
+  const top = new Set(overWinners(table, orgId).map((r) => r.id));
+  return table.map((r) => ({
+    key: r.id,
+    name: names.get(r.id) ?? 'A player',
+    avg: Math.round(avgOf(r) * 10) / 10,
+    games: r.games,
+    ...(top.has(r.id) ? { top: true as const } : {}),
+    ...(r.id === orgId ? { org: true as const } : {}),
+  }));
+}
+
+/** The organizer's list under the Standings: every player (name, average above expected, games), best first, the leader(s) marked. */
+export function adminOver(cents: number, table: readonly OverRow[], names: Map<string, string>, orgId: string | null): AdminOverachiever {
+  return { cents, rows: overRowsOf(table, names, orgId).map(({ key: _k, org: _o, ...r }) => r) };
 }
 
 /**
- * What End records and pays: the winners (a tie shares the amount), the organizer's share 0 (he never holds credit). Null when the award is
- * off or nobody has a scored game.
+ * What End records and pays. `pick`: the organizer's choice at Finalize (a player, or 'none': nobody); else the computed winners (a tie shares
+ * the amount; the organizer is skipped). Null when the award is off, nobody has a scored game, or the organizer picked nobody.
  */
-export function overAtEnd(cents: number, table: readonly OverRow[], names: Map<string, string>, orgId: string | null): OverWon | null {
-  if (cents <= 0) return null;
-  const won = overWinners(table);
+export function overAtEnd(cents: number, table: readonly OverRow[], names: Map<string, string>, orgId: string | null, pick: string | null = null): OverWon | null {
+  if (cents <= 0 || pick === 'none') return null;
+  const chosen = pick ? table.find((r) => r.id === pick && r.id !== orgId) : undefined;
+  const won = chosen ? [chosen] : overWinners(table, orgId);
   if (!won.length) return null;
   const split = splitCents(cents, won.length);
   return {
@@ -77,24 +87,6 @@ export function overAtEnd(cents: number, table: readonly OverRow[], names: Map<s
     games: won[0].games,
     winners: won.map((r, i) => ({ id: r.id, name: names.get(r.id) ?? 'A player', cents: r.id === orgId ? 0 : split[i] })),
   };
-}
-
-/**
- * POST /api/admin/tournament/:id/overachiever { cents }: the night row's own amount box (any time until End / Reveal standings). $0 turns it off.
- * Only the amount in the award settings changes: no money moves until End.
- */
-export async function overachieverAction(ctx: Ctx, body: Record<string, unknown>) {
-  const group = await organizerOn(ctx);
-  const t = (await openById(ctx, group)) as TournamentRow & { award_pick?: string | null; end_key?: string | null };
-  const cents = Number(body.cents);
-  if (!Number.isInteger(cents) || cents < 0 || cents > 20_000 || cents % 100 !== 0) throw new HttpError(400, 'invalid_cents', 'Type whole dollars ($0 to turn it off).');
-  const res = await ctx.db
-    .prepare(`UPDATE tournaments SET award_pick = ?, updated_at = ? WHERE id = ? AND group_id = ? ${OPEN_GUARD} AND end_key IS NULL AND award_pick IS ?`)
-    .bind(withOver(t.award_pick, cents), ctx.nowIso, t.id, group.id, t.award_pick ?? null)
-    .run();
-  if ((res.meta?.changes ?? 0) === 0) throw new HttpError(409, 'tournament_changed', 'This just changed. Look again.');
-  await audit(ctx.db, group.id, null, 'tournament_awards', { tournament: t.name, words: cents > 0 ? `Overachiever award ${formatPrice(cents)}` : 'Overachiever award off' }, ctx.nowIso);
-  return { ok: true };
 }
 
 /** The Settings row: on for everyone (the one switch question; server/speed.ts answers it from the one read of every switch row). */

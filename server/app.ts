@@ -270,8 +270,7 @@ route('POST', '/api/admin/tournament/:id/pairs', partner.adminPairsAction);
 route('POST', '/api/admin/tournament/:id/games', tournamentDay.gamesAction);
 // Zip 58 (server/tournamentEnd.ts): Tournaments, piece 4. Edit awards and Confirm winners and end; History > Tournaments.
 route('POST', '/api/admin/tournament/:id/awards', tournamentEnd.awardsAction);
-// Zip 130 (server/overachiever.ts): the night row's Overachiever award amount (organizer only; $0 turns it off).
-route('POST', '/api/admin/tournament/:id/overachiever', overachiever.overachieverAction);
+// Zip 130 (server/overachiever.ts): Settings > Feature switches > Overachiever award.
 route('PUT', '/api/admin/overachiever-switch', overachiever.setOverachieverSwitch);
 route('GET', '/api/admin/tournament-history', tournamentEnd.tournamentHistory);
 // Zip 125 (server/tournamentHistory.ts): one finished tournament's detail page (standings, games, prizes), only on the tap; one trip.

@@ -1,0 +1,94 @@
+/* Zip 130 (🎾130.overachiever), round 2: the Overachiever standings in the Standings list's own rows (standings-list.css). Tokens only. */
+.ol {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.ol-head {
+  margin: 0;
+  padding: 0;
+  font-size: 0.92rem;
+  color: var(--ink-2);
+}
+.ol-head b {
+  color: var(--ink);
+  font-weight: 800;
+}
+/* "1 game" and "2 games" take the same width, so the averages line up down the list. */
+.ol .sl-chip {
+  box-sizing: border-box;
+  min-width: 5.2em;
+  text-align: center;
+}
+.ol .ol-name {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+}
+.ol .ol-name > b {
+  flex: 0 1 auto;
+}
+.ol-top {
+  flex: none;
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--ok-bg, color-mix(in srgb, var(--primary) 16%, transparent));
+  color: var(--ok-fg, var(--primary));
+  font-size: max(11px, 0.72rem);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+/* Edit awards: each row is a choice. The label carries the row's grid so the whole row is the tap target (44px tall at least). */
+fieldset.ol-pick {
+  min-width: 0;
+  margin-inline: 0;
+  padding-inline: 0;
+  padding-bottom: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.ol-pick .sl-row.ol-choice {
+  display: block;
+  padding: 0;
+}
+.ol-label {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto auto 24px;
+  align-items: center;
+  column-gap: 10px;
+  min-height: 44px;
+  padding: 6px 0;
+  cursor: pointer;
+}
+.ol-radio {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  justify-self: end;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+.ol-radio:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+.ol-choice:has(.ol-radio:disabled) .ol-label {
+  cursor: default;
+}
+.ol-choice:has(.ol-radio:checked) .sl-name b {
+  color: var(--primary-ink, var(--ink));
+}
+.ol-choice:has(.ol-radio:focus-visible) {
+  outline: 2px solid var(--focus, var(--primary));
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+@media (max-width: 339px) {
+  .ol-label {
+    grid-template-columns: 24px minmax(0, 1fr) auto auto 22px;
+    column-gap: 7px;
+  }
+}

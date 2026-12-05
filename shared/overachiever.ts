@@ -20,7 +20,7 @@
 /**
  * The switch (Settings > Feature switches > "Overachiever award", ships OFF): off, nothing anywhere (no default, no row, no money, End pays
  * nothing new; an award End already recorded still shows in History). The private link (/admin?overachiever=on) shows the Prizes row and the
- * night row on that organizer phone only; money and End follow the Settings row alone.
+ * Standings list on that organizer phone only; money and End follow the Settings row alone.
  */
 export const OVERACHIEVER = { task: 'overachiever_on', header: 'X-Overachiever', link: 'overachiever', name: 'Overachiever award' } as const;
 
@@ -150,11 +150,15 @@ export function compareRows(x: OverRow, y: OverRow): number {
   return x.level - y.level;
 }
 
-/** The winners: every player tied with the top row on all the tie rules (usually one). None before any game has a score. */
-export function overWinners(table: readonly OverRow[]): OverRow[] {
-  const top = table[0];
+/**
+ * The winners: every player tied with the top row on all the tie rules (usually one). None before any game has a score. `skip`: the organizer
+ * (Alex, round 2: when he is on top he is skipped and the next player wins).
+ */
+export function overWinners(table: readonly OverRow[], skip?: string | null): OverRow[] {
+  const rows = skip ? table.filter((r) => r.id !== skip) : table;
+  const top = rows[0];
   if (!top || !top.games) return [];
-  return table.filter((r) => r.games > 0 && compareRows(r, top) === 0);
+  return rows.filter((r) => r.games > 0 && compareRows(r, top) === 0);
 }
 
 /** A shared prize, split in whole cents (the first names get the odd cents). */
@@ -212,6 +216,57 @@ export function overWonOf(awardPick: string | null | undefined): OverWon | null 
   if (!w || typeof w !== 'object' || !okCents(w.cents) || !Array.isArray(w.winners) || !w.winners.length) return null;
   const winners = w.winners.filter((x) => x && typeof x.id === 'string' && typeof x.name === 'string' && Number.isInteger(x.cents));
   return winners.length ? { cents: w.cents, avg: Number(w.avg) || 0, games: Number(w.games) || 0, winners } : null;
+}
+
+/**
+ * Round 2 (Finalize): the organizer's own choice in Edit awards, a player's id or 'none' (nobody gets it). Null: not changed (the computed
+ * winner). It is what End pays and records.
+ */
+export function overPickOf(awardPick: string | null | undefined): string | null {
+  const p = json(awardPick)?.overPick;
+  return typeof p === 'string' && p ? p : null;
+}
+
+/** award_pick with the organizer's choice written in (null takes it out: the computed winner again). */
+export function withOverPick(awardPick: string | null | undefined, pick: string | null): string {
+  const { overPick: _drop, ...rest } = json(awardPick) ?? {};
+  void _drop;
+  return JSON.stringify(pick ? { ...rest, overPick: pick } : rest);
+}
+
+/**
+ * Round 2 (Alex: "a player who swapped in only gets credit for the games they played"): Locked doubles' Player left > Swap in changes the team
+ * row in place, so each swap is written down here (the seat, who left, who came in, when). A game with a result from before the swap counts for
+ * the player who left, not the one who came in.
+ */
+export interface OverSwap {
+  seat: number;
+  out: string;
+  in: string;
+  at: string;
+}
+
+export function overSwapsOf(awardPick: string | null | undefined): OverSwap[] {
+  const list = json(awardPick)?.overSwaps;
+  if (!Array.isArray(list)) return [];
+  return list.filter(
+    (x): x is OverSwap => !!x && typeof x === 'object' && Number.isInteger(x.seat) && typeof x.out === 'string' && typeof x.in === 'string' && typeof x.at === 'string',
+  );
+}
+
+export function withOverSwap(awardPick: string | null | undefined, swap: OverSwap): string {
+  const v = json(awardPick) ?? {};
+  return JSON.stringify({ ...v, overSwaps: [...overSwapsOf(awardPick), swap] });
+}
+
+/** Who really played a game for a team: the team's players now, with every swap made after the game undone (latest first). */
+export function playedBy(seat: number, now: readonly string[], gameAt: string, swaps: readonly OverSwap[]): string[] {
+  let ids = [...now];
+  for (const s of [...swaps].sort((x, y) => y.at.localeCompare(x.at))) {
+    if (s.seat !== seat || s.at <= gameAt) continue;
+    ids = ids.map((id) => (id === s.in ? s.out : id));
+  }
+  return ids;
 }
 
 export function withOverWon(awardPick: string | null | undefined, won: OverWon): string {

@@ -725,8 +725,8 @@ export interface PlayerTournamentView {
   results?: {
     night: boolean;
     rows: ResultBoardRow[];
-    /** Zip 130: the Overachiever award as End recorded it ("Vic", "$7", the reason line). Sent only after the reveal, and only when it was on. */
-    over?: { names: string; amount: string; reason: string };
+    /** Zip 130: the Overachiever award as End recorded it ("Vic", "$7", the reason line). After End only (with the board for players in a revealed Americano night); only when it was on. */
+    over?: PlayerOverLine;
   };
   /**
    * Zip 127: how many players have each level as their LATEST level (the same levels as History > Skills: each active player's finalized level
@@ -1297,13 +1297,24 @@ export interface AwardPick {
   players?: string[];
 }
 
-/** Zip 58 (pictures 37, 41 to 43): the organizer's End tournament card, once the Final (or the last round) is in. */
-/** Zip 130: the organizer's night row: every player (name, points above expected per game, games with a score), best first; `top`: leads. */
+/** Zip 130: the Overachiever award's line for players, after End (with the board on a revealed Americano night). `mine`: this phone's player won it. */
+export interface PlayerOverLine {
+  names: string;
+  amount: string;
+  reason: string;
+  mine?: true;
+}
+
+/**
+ * Zip 130 (round 2): the organizer's Overachiever list under the Standings: every player (name, points above expected per game, games with a
+ * score), best first; `top`: leads (never the organizer: skipped).
+ */
 export interface AdminOverachiever {
   cents: number;
   rows: { name: string; avg: number; games: number; top?: true }[];
 }
 
+/** Zip 58 (pictures 37, 41 to 43): the organizer's End tournament card, once the Final (or the last round) is in. */
 export interface AdminEndView {
   format: TournamentFormat;
   /** The slim bar's words ("Final", "Round 6 of 6"). */
@@ -1333,7 +1344,19 @@ export interface AdminEndView {
    */
   standings: EndStanding[];
   /** Zip 130: the Overachiever award End will pay and record ("Vic", $7 in cents, "+4.2"); absent when it is off or nobody has a score. */
-  over?: { names: string; cents: number; avg: number; noCredit?: string };
+  over?: {
+    /** Who gets it ("Vic", "Vic and Wren"); '' when nobody does (the organizer picked nobody, or no score). */
+    names: string;
+    cents: number;
+    avg: number;
+    noCredit?: string;
+    /** Round 2 (Finalize): the Overachiever standings to check (every player, best first, the computed winner(s) marked, the organizer marked). */
+    rows: { key: string; name: string; avg: number; games: number; top?: true; org?: true }[];
+    /** The keys End pays now (a tie: several; none: nobody). */
+    winners: string[];
+    /** The organizer's own choice in Edit awards (a key, or 'none'); absent: the computed winner. */
+    picked?: string;
+  };
   /** Zip 82: the night's real money for the prize suggestion: tickets in (as Totals counts them) and the courts (final time and courts). */
   money: { ticketsCents: number; courtCents: number };
 }

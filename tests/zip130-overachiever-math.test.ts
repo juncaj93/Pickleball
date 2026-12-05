@@ -10,6 +10,11 @@ import {
   overCentsFor,
   overSavedOf,
   overTable,
+  overPickOf,
+  overSwapsOf,
+  playedBy,
+  withOverPick,
+  withOverSwap,
   overWinners,
   overWonOf,
   reasonWords,
@@ -21,6 +26,7 @@ import {
   withOverWon,
 } from '../shared/overachiever';
 import { withPicks, withPrizes } from '../shared/tournamentPrizes';
+import { overAtEnd, overRowsOf } from '../server/overachiever';
 
 // Zip 130 (🎾130.overachiever): the math, checked by hand. Levels in hundredths (300 = 3.0). Units: 1 point = 250.
 
@@ -200,5 +206,57 @@ describe('the amount: on, off, defaults', () => {
     expect(avgWords(0.01)).toBe('0.0');
     expect(reasonWords(0)).toBe('Matched expectations.');
     expect(reasonWords(-1)).toBe('Came closest to expectations.');
+  });
+});
+
+describe('zip 130 round 2: the organizer is skipped, the Finalize choice, the swaps', () => {
+  // A beats expectations most, then C; A is the organizer.
+  const table = () => overTable([g(['A', 'B'], ['C', 'D'], 11, 2), g(['A', 'C'], ['B', 'D'], 11, 3)], lv({ A: 300, B: 350, C: 300, D: 350 }));
+  const names = new Map([
+    ['A', 'Alex'],
+    ['B', 'Bo'],
+    ['C', 'Cy'],
+    ['D', 'Di'],
+  ]);
+
+  it('the organizer on top is skipped: the next player wins (in the list and at End)', () => {
+    const t = table();
+    expect(t[0].id).toBe('A');
+    expect(overWinners(t).map((r) => r.id)).toEqual(['A']);
+    expect(overWinners(t, 'A').map((r) => r.id)).toEqual([t[1].id]);
+    const rows = overRowsOf(t, names, 'A');
+    expect(rows.find((r) => r.key === 'A')).toMatchObject({ org: true });
+    expect(rows.find((r) => r.key === 'A')?.top).toBeUndefined();
+    expect(rows.find((r) => r.key === t[1].id)?.top).toBe(true);
+    expect(overAtEnd(700, t, names, 'A')!.winners).toEqual([{ id: t[1].id, name: names.get(t[1].id), cents: 700 }]);
+  });
+
+  it('the Finalize choice: any player (the whole amount), nobody (nothing), never the organizer (the computed winner instead)', () => {
+    const t = table();
+    expect(overAtEnd(700, t, names, 'A', 'D')).toMatchObject({ cents: 700, games: 2, winners: [{ id: 'D', name: 'Di', cents: 700 }] });
+    expect(overAtEnd(700, t, names, 'A', 'none')).toBeNull();
+    expect(overAtEnd(700, t, names, 'A', 'A')!.winners.map((w) => w.id)).toEqual([t[1].id]);
+    expect(overAtEnd(0, t, names, 'A', 'D')).toBeNull();
+  });
+
+  it('the choice is stored with the award settings and kept by every other save', () => {
+    const j = withOverPick(withOver(null, 700), 'D');
+    expect(overPickOf(j)).toBe('D');
+    expect(overSavedOf(j)).toBe(700);
+    expect(overPickOf(withPicks(j, { first: 'A', second: 'B' }))).toBe('D');
+    expect(overPickOf(withOverPick(j, null))).toBeNull();
+  });
+
+  it('a swap: games before it count for the player who left, games after it for the player who came in', () => {
+    const swaps = [{ seat: 2, out: 'X', in: 'Y', at: '2026-11-13T01:00:00.000Z' }];
+    expect(playedBy(2, ['Y', 'Z'], '2026-11-13T00:30:00.000Z', swaps)).toEqual(['X', 'Z']);
+    expect(playedBy(2, ['Y', 'Z'], '2026-11-13T01:30:00.000Z', swaps)).toEqual(['Y', 'Z']);
+    expect(playedBy(3, ['Y', 'Z'], '2026-11-13T00:30:00.000Z', swaps)).toEqual(['Y', 'Z']);
+    // Two swaps on one team: X out for Y, then Y out for W.
+    const two = [...swaps, { seat: 2, out: 'Y', in: 'W', at: '2026-11-13T02:00:00.000Z' }];
+    expect(playedBy(2, ['W', 'Z'], '2026-11-13T00:30:00.000Z', two)).toEqual(['X', 'Z']);
+    expect(playedBy(2, ['W', 'Z'], '2026-11-13T01:30:00.000Z', two)).toEqual(['Y', 'Z']);
+    expect(playedBy(2, ['W', 'Z'], '2026-11-13T02:30:00.000Z', two)).toEqual(['W', 'Z']);
+    expect(overSwapsOf(withPicks(withOverSwap(null, swaps[0]), { first: 'A' }))).toEqual(swaps);
   });
 });

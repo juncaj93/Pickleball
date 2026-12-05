@@ -11,6 +11,7 @@ import { dayLong, oddSwitchSub, oddSwitchWords } from '../../../shared/tournamen
 import { AlertCard } from '../../AlertCard';
 import './tournament-admin.css';
 import { NightCard } from './NightCard';
+import { RevealLooks } from './RevealLooks';
 import type { NightModel } from './nightCardData';
 
 const noop = () => undefined;
@@ -19,7 +20,7 @@ const noop = () => undefined;
  * Zip 83 (Alex, Nov 24; SITE_RULES "Tournament test list"): the page shows only the stages of the zip being tested. Every older stage, and the
  * older look tools (Ball look, Pools look), sit behind one small "All tests" link at the bottom. The next zip changes THIS_ZIP to its own.
  */
-const THIS_ZIP: readonly string[] = ['zip130_night', 'zip130_end', 'zip130_revealed', 'zip130_off', 'zip130_doubles', 'zip130_partner'];
+const THIS_ZIP: readonly string[] = ['zip130_night', 'zip130_end', 'zip130_revealed', 'zip130_off', 'zip130_doubles', 'zip130_partner', 'zip130_looks'];
 
 /**
  * Zip 88: picture 2's moment as a LOOK (that page only): Court 1 started a Round 4 game early while Court 2 still plays Round 3 at Play to 9.
@@ -45,14 +46,19 @@ const STAGES = [
   // Zip 130 (🎾130.overachiever): the Overachiever award (Settings > Feature switches > Overachiever award, ON in the preview).
   {
     stage: 'zip130_night',
-    label: '130: Overachiever row (start here)',
-    line: 'Americano, Round 3 on. Home: the last row of the night card, OVERACHIEVER and who leads. Tap it: every player, best first, the top marked. Score a game on the card: the list moves. View as any player: nothing about it.',
+    label: '130: Overachiever standings (start here)',
+    line: 'Americano, Round 3 on. Home: tap Standings on the night card. Under the standings: Overachiever, every player best first, the top marked (never you). Score a game: the list moves. View as any player: nothing about it.',
   },
-  { stage: 'zip130_end', label: '130: End card', line: 'Every round in. The End card has an Overachiever award row with the leader and $7. Edit awards has the amount too. Confirm pays it with the other prizes.' },
+  {
+    stage: 'zip130_end',
+    label: '130: Finalize',
+    line: 'Every round in. The End card: the Overachiever list and the award row. Edit awards: pick any player or Nobody (the computed one is ticked) and the amount. Reveal standings pays what you saved.',
+  },
   { stage: 'zip130_revealed', label: '130: the reveal line', line: 'Revealed 10 minutes ago. View as any player: the final board, then one line under it: Overachiever award, the name and $7, and why. History > Tournaments > the night: the winner under Prizes.' },
   { stage: 'zip130_off', label: '130: award off ($0)', line: 'The same night with the award cleared before End. No line under the board, no Overachiever in History or the End rows, no money.' },
-  { stage: 'zip130_doubles', label: '130: Locked doubles', line: 'Mid pool play. No Overachiever row (Locked doubles starts with none). Open Prizes, set Overachiever award $5, Save: the row shows on the night card.' },
-  { stage: 'zip130_partner', label: '130: Pick your partner', line: 'Semifinals on. The same as Locked doubles: no row until an amount is set in Prizes.' },
+  { stage: 'zip130_doubles', label: '130: Locked doubles', line: 'Mid pool play. No Overachiever list under Standings (Locked doubles starts with none). Set it in Prizes or at Finalize.' },
+  { stage: 'zip130_partner', label: '130: Pick your partner', line: 'Semifinals on. The same as Locked doubles: no list until an amount is set.' },
+  { stage: 'zip130_looks', label: '130: reveal looks', line: 'Nothing changes. A, B, C on three phones: only the award, 1st place too, 2nd place too.' },
   // Zip 123 (🎾123.alerts cleanup): the two new admin Home cards (each stage turns the Alerts cleanup row on).
   {
     stage: 'zip123_done',
@@ -689,6 +695,7 @@ function TestBody({ ctx }: { ctx: AdminCtx }) {
   const [allTests, setAllTests] = useState(false);
   // Zip 88: picture 2's look shows under its stage once tapped.
   const [look, setLook] = useState(false);
+  const [looks130, setLooks130] = useState(false);
   // Zip 121b: stage 8's own check line ("Upcoming games: 13 · Games I am in: 13"), under its button once it ran.
   const [tally, setTally] = useState<string | null>(null);
   const now = t
@@ -697,6 +704,7 @@ function TestBody({ ctx }: { ctx: AdminCtx }) {
   async function go(stage: string, label: string) {
     if (busy) return;
     if (stage === 'zip88_early') setLook(true);
+    if (stage === 'zip130_looks') setLooks130(true);
     setBusy(stage);
     try {
       const made = await api<{ seen?: string; tally?: string }>('POST', '/api/admin/tournament-test', { stage, format });
@@ -747,6 +755,7 @@ function TestBody({ ctx }: { ctx: AdminCtx }) {
         {busy === s.stage ? 'Working…' : s.label}
       </button>
       <p className="tm-card-note">{s.line}</p>
+      {s.stage === 'zip130_looks' && looks130 && <RevealLooks />}
       {s.stage === 'zip121_autoin' && tally && (
         <p className="tm-card-note" data-autoin-tally>
           <b>{tally}</b>

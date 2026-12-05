@@ -14,6 +14,7 @@ import { Wheel } from '../../tournament/parts';
 import { prizesOf } from '../../../shared/tournamentCard';
 import { type BoxesDraft, draftOf, PrizeBoxes, sendOf } from './PrizeBoxes';
 import { StandingsList } from './StandingsList';
+import { OverachieverList, OverachieverPick } from './OverachieverList';
 import type { AdminCtx } from '../Admin';
 import './tournament-end.css';
 import { prizeWords } from '../../../shared/tournamentCard';
@@ -193,6 +194,8 @@ export function EndCards({ ctx, t, end }: { ctx: AdminCtx; t: AdminTournamentVie
         {end.standings?.length > 0 && (
           <div className="tm-end-standings">
             <StandingsList rows={end.standings} note="Only you see this until the reveal." data="end" />
+            {/* Zip 130 (round 2): the Overachiever standings to check before the reveal (Edit awards changes the winner). */}
+            {end.over && <OverachieverList cents={end.over.cents} rows={end.over.rows} data="end" />}
           </div>
         )}
         <div className="tm-rows tm-end-rows">
@@ -230,7 +233,14 @@ export function EndCards({ ctx, t, end }: { ctx: AdminCtx; t: AdminTournamentVie
               <EndRow label="Winners banner" value={bannerLabel(end.weeks)} data="banner" />
             </>
           )}
-          {end.over && <EndRow label="Overachiever award" value={end.over.names} sub={`${formatPrice(end.over.cents)} · ${avgWords(end.over.avg)} a game${end.over.noCredit ? ` · ${end.over.noCredit}: no credit` : ''}`} data="over" />}
+          {end.over && (
+            <EndRow
+              label="Overachiever award"
+              value={end.over.names || 'Nobody'}
+              sub={end.over.names ? `${formatPrice(end.over.cents)} · ${avgWords(end.over.avg)} a game${end.over.noCredit ? ` · ${end.over.noCredit}: no credit` : ''}` : undefined}
+              data="over"
+            />
+          )}
         </div>
         {end.blocked && (
           <p className="tm-end-blocked" role="status" data-tm-end-blocked>
@@ -299,6 +309,9 @@ function AwardsForm({ ctx, t, end, onClose }: { ctx: AdminCtx; t: AdminTournamen
   const box = draft[end.format];
   const hasSecond = !doubles || (box.second ?? 0) > 0;
   const ok = !!sendable && (!hasSecond || (second !== null && second !== first));
+  // Zip 130 (round 2): the Overachiever winner. Preselected: Alex's earlier choice, else the computed winner (a tie: none ticked, they share it).
+  const overStart = end.over ? (end.over.picked ?? (end.over.winners.length === 1 ? end.over.winners[0] : null)) : null;
+  const [overPick, setOverPick] = useState<string | null>(overStart);
   return (
     <div className="stack tm-awards" data-tm-awards>
       <PickRow
@@ -328,6 +341,7 @@ function AwardsForm({ ctx, t, end, onClose }: { ctx: AdminCtx; t: AdminTournamen
           data="second"
         />
       )}
+      {end.over && <OverachieverPick rows={end.over.rows} value={overPick} onChange={setOverPick} />}
       {end.money && (
         <PrizeBoxes
           tickets={end.money.ticketsCents}
@@ -367,6 +381,7 @@ function AwardsForm({ ctx, t, end, onClose }: { ctx: AdminCtx; t: AdminTournamen
                 secondCents: p.second,
                 prizes: sendable,
                 weeks,
+                ...(overPick !== null && overPick !== overStart ? { overPick } : {}),
               }),
             'Awards saved',
           );

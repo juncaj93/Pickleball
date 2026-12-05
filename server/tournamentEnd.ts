@@ -38,8 +38,8 @@ import {
   type WinsView,
 } from '../shared/tournament';
 import { adminRoundsView, americanoOutcome } from './americanoDay';
-import { overAtEnd, overCentsOf, overNight } from './overachiever';
-import { namesWords, overSavedOf, type OverWon, withOverWon } from '../shared/overachiever';
+import { overAtEnd, overCentsOf, overNight, overRowsOf } from './overachiever';
+import { namesWords, overPickOf, overSavedOf, type OverWon, withOverPick, withOverWon } from '../shared/overachiever';
 import { boardRows } from '../shared/results';
 import { diffLabel } from '../shared/scores';
 import { type AdminOwedTicket, courtCentsOf } from '../shared/tournament';
@@ -114,9 +114,27 @@ function overOf(t: EndRow, format: TournamentFormat, signups: readonly SignupRow
   if (given.signups) signups = given.signups;
   const rounds = format === 'americano' ? (given.rounds ?? adminRoundsView(t, signups, tickets, day.games, tz, nowMs).games) : undefined;
   const n = overNight(t, format, signups, tickets, day, tz, nowMs, rounds);
-  const over = overAtEnd(cents, n.table, n.names, orgId);
+  // Round 2 (Finalize): the organizer's own choice in Edit awards (a player, or nobody) wins over the computed one; a choice no longer in the
+  // table (cannot happen once the night is over) falls back to the computed winner.
+  const saved = overPickOf(t.award_pick);
+  const pick = saved === 'none' || (saved && saved !== orgId && n.table.some((r) => r.id === saved)) ? saved : null;
+  const over = overAtEnd(cents, n.table, n.names, orgId, pick);
+  if (!n.table.length) return { over, card: {} };
   const free = over?.winners.find((w) => w.id === orgId)?.name;
-  return { over, card: over ? { over: { names: namesWords(over.winners.map((w) => w.name)), cents, avg: over.avg, ...(free ? { noCredit: free } : {}) } } : {} };
+  return {
+    over,
+    card: {
+      over: {
+        names: over ? namesWords(over.winners.map((w) => w.name)) : '',
+        cents,
+        avg: over?.avg ?? 0,
+        ...(free ? { noCredit: free } : {}),
+        rows: overRowsOf(n.table, n.names, orgId),
+        winners: over ? over.winners.map((w) => w.id) : [],
+        ...(pick ? { picked: pick } : {}),
+      },
+    },
+  };
 }
 
 /**
@@ -385,7 +403,19 @@ export async function awardsAction(ctx: Ctx, body: Record<string, unknown>) {
         : null;
     const weeks = Number(body.weeks);
     if (!(BANNER_WEEKS as readonly number[]).includes(weeks)) throw new HttpError(400, 'invalid_weeks', 'Pick 1 to 4 weeks.');
-    const pickJson = withPrizes(withPicks(t.award_pick, { first, second }), boxes);
+    // Round 2 (Finalize): the Overachiever winner, only when this save sends one: a player of the list (never the organizer: he is skipped) or
+    // 'none' (nobody gets it). What is saved here is what End pays and records.
+    const overKeys = view.over?.rows.map((r) => r.key) ?? [];
+    const overPick =
+      body.overPick === undefined
+        ? undefined
+        : body.overPick === 'none' || (typeof body.overPick === 'string' && overKeys.includes(body.overPick) && body.overPick !== orgId)
+          ? (body.overPick as string)
+          : bad('invalid_pick', 'Pick the Overachiever again.');
+    const pickJson = (() => {
+      const j = withPrizes(withPicks(t.award_pick, { first, second }), boxes);
+      return overPick === undefined ? j : withOverPick(j, overPick);
+    })();
     const res = await ctx.db
       .prepare(
         "UPDATE tournaments SET champion_credit_cents = ?, second_credit_cents = ?, banner_weeks = ?, award_pick = ?, updated_at = ? WHERE id = ? AND status = 'tickets' AND end_key IS NULL",
@@ -400,6 +430,10 @@ export async function awardsAction(ctx: Ctx, body: Record<string, unknown>) {
       `banner ${bannerLabel(weeks)}`,
       // Zip 130: the Overachiever amount, when this save changed it.
       ...('over' in boxes && typeof boxes.over === 'number' && boxes.over !== overSavedOf(t.award_pick) ? [boxes.over > 0 ? `Overachiever award ${formatPrice(boxes.over)}` : 'Overachiever award off'] : []),
+      // Round 2: the Overachiever winner, when this save changed it.
+      ...(overPick !== undefined && overPick !== overPickOf(t.award_pick)
+        ? [overPick === 'none' ? 'Overachiever award to nobody' : `Overachiever award to ${view.over?.rows.find((r) => r.key === overPick)?.name ?? 'a player'}`]
+        : []),
     ].join(', ');
     await audit(ctx.db, group.id, null, 'tournament_awards', { tournament: t.name, words }, nowIso);
     return { ok: true };

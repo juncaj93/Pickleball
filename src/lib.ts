@@ -253,7 +253,7 @@ export async function api<T>(method: string, path: string, body?: unknown, opts:
   // Zip 94 "Early bird pricing" private test switch for this phone (/admin?earlybird=on, =off ends it): the gear sheet's Early price rows on this
   // organizer phone only; prices follow the Settings row alone. See server/earlyBird.ts.
   if (gameDayTest(EARLY_BIRD_LINK)) headers['X-Early-Bird'] = 'on';
-  // Zip 130 "Overachiever award" private test switch for this phone (/admin?overachiever=on, =off ends it): the Prizes row and the night row on
+  // Zip 130 "Overachiever award" private test switch for this phone (/admin?overachiever=on, =off ends it): the Prizes row and the Standings list on
   // this organizer phone only; End and money follow the Settings row alone. See server/overachiever.ts.
   if (gameDayTest(OVERACHIEVER_LINK)) headers['X-Overachiever'] = 'on';
   // Zip 34 "Check-in pay line" private test switch for this phone (/admin?checkinpay=on, =off ends it). See server/checkInPay.ts.
