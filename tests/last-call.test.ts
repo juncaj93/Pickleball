@@ -16,18 +16,18 @@ const tue7 = { startsAt: '2026-11-04T00:00:00.000Z', endsAt: '2026-11-04T02:00:0
 const mon6pm = Date.parse('2026-11-02T23:00:00Z'); // the night before, 6:00 PM (the last call)
 
 describe('the words', () => {
-  it('4 or more in: is everyone still in, anyone else in (old words kept for comparison)', () => {
+  it('4 or more in: round 2 words; Last call (Zip 131 round 2): Still in? Can’t make it? Tell me tonight', () => {
     expect(checkInTextR2(tue7, TZ, mon6pm, 5, LINK)).toBe(
       'Pickleball tomorrow @ 7pm!\n5 in so far. Want in? Join now.\nNeed to drop out? Do it tonight to avoid cancel fees.\n\npickleball.juncaj.net',
     );
     expect(checkInTextLastCall(tue7, TZ, mon6pm, 5, LINK)).toBe(
-      'Pickleball tomorrow @ 7pm!\n5 in so far. Is everyone still in? Anyone else in?\nNeed to drop out? Do it tonight to avoid cancel fees.\n\npickleball.juncaj.net',
+      'Pickleball tomorrow @ 7pm!\nStill in? Can’t make it? Tell me tonight to avoid cancel fees.\n\npickleball.juncaj.net',
     );
   });
 
   it('3 or fewer in: Only N in. We need X more or we cancel the court tonight (Zip 131)', () => {
     expect(needPlayersTextR2(tue7, TZ, mon6pm, 3, 1, LINK)).toBe(
-      "Pickleball tomorrow @ 7pm!\n3 in, need 1 more.\nWant in? Join tonight, otherwise we’ll have to cancel.\n\npickleball.juncaj.net",
+      "Pickleball tomorrow @ 7pm!\nOnly 3 in. We need 1 more or we cancel the court tonight.\n\npickleball.juncaj.net",
     );
     expect(needPlayersTextLastCall(tue7, TZ, mon6pm, 3, 1, LINK)).toBe(
       "Pickleball tomorrow @ 7pm!\nOnly 3 in. We need 1 more or we cancel the court tonight.\n\npickleball.juncaj.net",
@@ -72,16 +72,16 @@ async function goBody(w: Awaited<ReturnType<typeof world>>, headers: Record<stri
 }
 
 describe('the switch', () => {
-  it('ships off: the dashboard has no flag, the alert link and the Text menu give the old words', async () => {
+  it('ships off: the dashboard has no flag; Need players has the same words either way (Zip 131 round 2)', async () => {
     const w = await world();
     for (const n of ['Blair', 'Casey', 'Devon']) await (await playerPhone(w, n)).call('POST', `/api/sessions/${w.tue.id}/join`, {});
     w.app.now = Date.parse('2026-11-02T23:05:00Z');
     const d = await w.dash();
     expect(d.lastCallTexts).toBeUndefined();
     expect(d.lastCallTextsForAll).toBe(false);
-    expect(await goBody(w)).toContain('3 in, need 1 more.');
+    expect(await goBody(w)).toContain('Only 3 in. We need 1 more or we cancel the court tonight.');
     const s = d.sessions.find((x: any) => x.id === w.tue.id);
-    expect(sessionTexts(d, s, w.app.now).find((i) => i.id === 'need')!.body).toContain("otherwise we’ll have to cancel");
+    expect(sessionTexts(d, s, w.app.now).find((i) => i.id === 'need')!.body).toContain('We need 1 more or we cancel the court tonight.');
   });
 
   it('this phone only (/admin?lastcall=on header): the new words on the alert link and in the Text menu, no recipients', async () => {
@@ -98,17 +98,17 @@ describe('the switch', () => {
     expect(need.phones ?? []).toEqual([]);
     // A 4th joins: the check-in, still to the group chat with no recipients.
     await (await playerPhone(w, 'Emery')).call('POST', `/api/sessions/${w.tue.id}/join`, {});
-    expect(await goBody(w, H)).toContain('4 in so far. Is everyone still in? Anyone else in?');
+    expect(await goBody(w, H)).toContain('Still in? Can’t make it? Tell me tonight to avoid cancel fees.');
     d = await w.dash(H);
     const check = sessionTexts(d, d.sessions.find((x: any) => x.id === w.tue.id), w.app.now).find((i) => i.id === 'checkin')!;
-    expect(check.body).toContain('Is everyone still in? Anyone else in?');
+    expect(check.body).toContain('Still in? Can’t make it? Tell me tonight');
     expect(check.chat).toBe(true);
     expect(check.phones ?? []).toEqual([]);
     // Other phones are unchanged.
     expect(await goBody(w)).toContain('4 in so far. Want in? Join now.');
   });
 
-  it('Settings row: on for everyone with no deploy, logged in Activity; off again gives the old words', async () => {
+  it('Settings row: on for everyone with no deploy, logged in Activity; off again: Need players unchanged', async () => {
     const w = await world();
     expect((await w.organizer.call('PUT', '/api/admin/last-call-switch', { on: true })).status).toBe(200);
     w.app.now = Date.parse('2026-11-02T23:05:00Z');
@@ -117,7 +117,7 @@ describe('the switch', () => {
     const act = (await w.organizer.call('GET', '/api/admin/activity')).data.entries.map((e: any) => e.action);
     expect(act).toContain('last_call_texts_on');
     expect((await w.organizer.call('PUT', '/api/admin/last-call-switch', { on: false })).status).toBe(200);
-    expect(await goBody(w)).toContain('0 in, need 4 more.');
+    expect(await goBody(w)).toContain('Only 0 in. We need 4 more or we cancel the court tonight.');
   });
 
   it('the kill switch (LAST_CALL_TEXTS = "off") wins over the Settings row and the private link', async () => {
@@ -125,14 +125,14 @@ describe('the switch', () => {
     await w.organizer.call('PUT', '/api/admin/last-call-switch', { on: true });
     w.app.now = Date.parse('2026-11-02T23:05:00Z');
     expect((await w.dash({ 'X-Last-Call': 'on' })).lastCallTexts).toBeUndefined();
-    expect(await goBody(w, { 'X-Last-Call': 'on' })).toContain('0 in, need 4 more.');
+    expect(await goBody(w, { 'X-Last-Call': 'on' })).toContain('Only 0 in. We need 4 more or we cancel the court tonight.');
   });
 
-  it('needs round 2 texts on: with TEXTS_R2 off the oldest words stay', async () => {
+  it('with TEXTS_R2 off: Need players has the same words too (Zip 131 round 2)', async () => {
     const w = await world();
     await w.organizer.call('PUT', '/api/admin/texts-r2', { on: false });
     await w.organizer.call('PUT', '/api/admin/last-call-switch', { on: true });
     w.app.now = Date.parse('2026-11-02T23:05:00Z');
-    expect(await goBody(w)).toMatch(/^Need 4 more for pickleball/);
+    expect(await goBody(w)).toBe('Pickleball tomorrow @ 8pm!\nOnly 0 in. We need 4 more or we cancel the court tonight.\n\npickleball.juncaj.net');
   });
 });

@@ -10,9 +10,10 @@ How the samples were made: a fake clock, "now" = Fri Nov 13, 2026, 12:00 PM East
 |---|---|---|---|---|
 | Share the game (new) | Gear menu > Text the group | Pickleball tonight @ 8pm! / In or out here: | ...tomorrow @ 8pm! ... | ...Tue Nov 17 @ 8pm! ... |
 | Share the game (old) | same | Pickleball tonight, 8:00 PM. In or out here: | ...tomorrow, 8:00 PM. | ...Tue Nov 17, 8:00 PM. |
-| Need players (new) | Text the group, fewer than 4 in | ...3 in, need 1 more. / Want in? Join tonight, otherwise we'll have to cancel. | same | ...Join early, otherwise we'll have to cancel. |
-| Need players (last call) | same, Last call texts on (Zip 131 words) | ...Only 3 in. We need 1 more or we cancel the court tonight. | same | ...or we cancel the court soon. |
-| Check-in (new) | Text the group, 4 or more in | ...5 in so far. Want in? Join now. / Need to back out? Do it tonight to avoid cancel fees. | same | ...Do it early to avoid cancel fees. |
+| Need players | Text the group, fewer than 4 in, every switch setting (Zip 131 round 2) | ...Only 3 in. We need 1 more or we cancel the court tonight. ("now" for a daytime game today) | same | ...or we cancel the court soon. |
+| Check-in (new) | Text the group, 4 or more in, Last call texts off | ...5 in so far. Want in? Join now. / Need to back out? Do it tonight to avoid cancel fees. | same | ...Do it early to avoid cancel fees. |
+| Check-in (last call) | same, Last call texts on, nobody owes (Zip 131 round 2) | ...Still in? Can't make it? Tell me tonight to avoid cancel fees. | same | ...Tell me early to avoid cancel fees. |
+| Check-in (plain) | same, Texts round 2 off (Zip 131 round 2) | Pickleball tonight @ 8pm! / Can't make it? Let me know. | ...tomorrow @ 8pm! ... | ...Tue Nov 17 @ 8pm! ... |
 | Check-in with pay line | same, Check-in pay line on, someone owes (Zip 131 words) | ...Still in? Pay to confirm. / Can't make it? Let me know. | same | same |
 | Spot opened (promoted) | Text the group, a waitlisted player moved in | A spot opened and you're in for pickleball tonight @ 8pm! | ...tomorrow @ 8pm! | ...Tue Nov 17 @ 8pm! |
 | Canceled (credit) | After Cancel session | Pickleball tonight is canceled. | ...tomorrow is canceled. | ...Tue Nov 17 is canceled. |

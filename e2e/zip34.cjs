@@ -175,7 +175,8 @@ async function main() {
     assert((await setSwitch(false)).ok, 'switch off');
     const { ctx, page } = await openAdmin();
     const off = await gearCheckIn(page, mixed.id);
-    assert(/^Pickleball .+ @ .+!\n4 in so far\./.test(off), `old words expected: ${JSON.stringify(off)}`);
+    // Round 2's words, or (Zip 131 round 2) Last call's "Still in? Can’t make it? Tell me ...": never the pay line.
+    assert(/^Pickleball .+ @ .+!\n(4 in so far\.|Still in\? Can’t make it\? Tell me )/.test(off), `old words expected: ${JSON.stringify(off)}`);
     assert(!/Pay \$/.test(off), 'no pay line with the switch off');
     await ctx.close();
   });

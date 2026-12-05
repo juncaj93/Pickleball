@@ -157,14 +157,13 @@ async function main() {
   for (const n of ['Ryan', 'Julian']) await join(n, TWO);
   for (const id of [FOUR, TWO]) await post(areq, `/api/admin/sessions/${id}/court-status`, { status: 'booked' });
 
-  await check('off (the ship state): the check-in is the old words, one line, to the 4 numbers; "Text this alert to yourself" is still there', async () => {
+  await check('off (the ship state): the plain check-in (Zip 131 round 2: the same first line), to the 4 numbers; "Text this alert to yourself" is still there', async () => {
     const { ctx, page } = await openAdmin();
     const list = await textList(page, 'Four in');
     const checkin = list.find((t) => t.id === 'checkin');
     assert(checkin, `no check-in: ${JSON.stringify(list)}`);
     const body = bodyOf(checkin.href);
-    assert(/^Pickleball (tomorrow|today|tonight|\w{3} \w{3} \d+), \d{1,2}:\d{2} (AM|PM)\. Can’t make it\? Update here: \S+$/.test(body), `old words: ${body}`);
-    assert(!body.includes('\n'), 'old words have line breaks');
+    assert(/^Pickleball (tomorrow|today|tonight|\w{3} \w{3} \d+) @ \d{1,2}(:\d{2})?(am|pm)!\nCan’t make it\? Let me know\.\n\n\S+$/.test(body), `plain words: ${JSON.stringify(body)}`);
     assert(/^sms:\+?\d/.test(checkin.href) || /^sms:\/\/open\?addresses=/.test(checkin.href), `old check-in goes to the numbers: ${checkin.href}`);
     assert(/Everyone signed up/.test(checkin.who), `who: ${checkin.who}`);
     await ctx.close();
@@ -205,7 +204,7 @@ async function main() {
       const b = await openAdmin({ scheme, width, query: '?textsr2=on' });
       const need = (await textList(b.page, 'Two in')).find((t) => t.id === 'need');
       const nb = bodyOf(need.href).split('\n');
-      assert(nb[1] === '2 in, need 2 more.' && nb[2] === "Want in? Join tonight, otherwise we’ll have to cancel." && nb[3] === '' && nb.length === 5, `need: ${JSON.stringify(nb)}`);
+      assert(nb[1] === 'Only 2 in. We need 2 more or we cancel the court tonight.' && nb[2] === '' && nb.length === 4, `need: ${JSON.stringify(nb)}`);
       assert(/^sms:&body=/.test(need.href), 'need players has recipients');
       await b.ctx.close();
     });

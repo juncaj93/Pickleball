@@ -2174,7 +2174,8 @@ async function main() {
         const href = await open.getAttribute('href');
         assert(/^sms:[&?]body=/.test(href), `should open with no numbers: ${href}`);
         // The game is 20 hours away, so later the same day: "tonight".
-        const want = `Pickleball tonight, 8:00 PM. Can’t make it? Update here: ${SITE}`;
+        // Zip 131 round 2: the plain Check-in opens with the same first line as the others.
+        const want = `Pickleball tonight @ 8pm!\nCan’t make it? Let me know.\n\n${SITE}`;
         assert(smsOf(href).body === want, `Messages opens with: ${smsOf(href).body}`);
         assert(!/\bsent\b/i.test(await card.innerText()), 'card must never say sent');
         await admin.screenshot({ path: path.join(SHOTS, 'admin-check-in-card.png'), fullPage: true });
@@ -2509,7 +2510,8 @@ async function main() {
         await sug.waitFor();
         // Whichever fits the game now: the spot opened for someone moved in, need players, or the check-in once it is back to 4 or 6.
         const spot = smsOf(await sug.getByRole('link', { name: /^Text/ }).getAttribute('href'));
-        assert(/^(A spot opened and you’re in for pickleball [^.]+, \d{1,2}:\d{2} PM\.|Need \d+ more for pickleball (tonight|today|tomorrow|(Tue|Thu) [A-Z][a-z]{2} \d{1,2}), \d{1,2}:\d{2} PM\. In\?|Pickleball [^.]+, \d{1,2}:\d{2} PM\. Can’t make it\? Update here:) [a-z0-9.:]+$/.test(spot.body), `spot text was: ${spot.body}`);
+        // Zip 131 round 2: Need players and the plain Check-in in Alex's words (first line, then the link after a blank line).
+        assert(/^(A spot opened and you’re in for pickleball [^.]+, \d{1,2}:\d{2} PM\. [a-z0-9.:]+|Pickleball [^!\n]+!\n(Only \d+ in\. We need \d+ more or we cancel the court (tonight|now|soon)\.|Can’t make it\? Let me know\.)\n\n[a-z0-9.:]+)$/.test(spot.body), `spot text was: ${spot.body}`);
         assert(!/ASAP|text me/i.test(spot.body), 'no "text me ASAP"');
         assert((await sug.getByRole('button', { name: /^Copy/ }).count()) === 0, 'no Copy on the card');
         assert(!/\bsent\b/i.test(await sug.innerText()), 'never say sent');

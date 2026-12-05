@@ -160,7 +160,8 @@ async function main() {
         const ci = menu.locator('[data-text="checkin"]');
         const c = smsOf(await ci.locator('a').getAttribute('href'));
         assert(JSON.stringify(c.to.sort()) === JSON.stringify([phone('Ryan'), phone('Brandon')].sort()), `check-in numbers: ${c.to}`);
-        assert(/^Pickleball (tomorrow|today|tonight), 8:00 PM\. Can’t make it\? Update here: \S+$/.test(c.body), `check-in: ${c.body}`);
+        // Zip 131 round 2: the plain Check-in opens with the same first line as the others.
+        assert(/^Pickleball (tomorrow|today|tonight) @ 8pm!\nCan’t make it\? Let me know\.\n\n\S+$/.test(c.body), `check-in: ${c.body}`);
         assert(!/ASAP|text me|\bsent\b/i.test(c.body), 'bad words');
         assert((await ci.locator('.text-who').innerText()).trim() === 'Everyone signed up', 'check-in who');
         await ci.getByText('Missing numbers: Nathan').waitFor();
@@ -173,7 +174,7 @@ async function main() {
         const list = await names(menu);
         assert(JSON.stringify(list) === JSON.stringify(['Share the game', 'Need players']), `menu: ${list}`);
         const need = smsOf(await menu.locator('[data-text="need"] a').getAttribute('href'));
-        assert(need.to.length === 0 && /^Need 2 more for pickleball Thu Oct 29, 8:00 PM\. In\? \S+$/.test(need.body), `need: ${need.body}`);
+        assert(need.to.length === 0 && /^Pickleball [^!\n]+!\nOnly 2 in\. We need 2 more or we cancel the court (tonight|now|soon)\.\n\n\S+$/.test(need.body), `need: ${need.body}`);
         const f = await fits(menu);
         assert(f.tall && f.cut === 0 && f.out === 0 && !f.overlap && f.sideways <= 0, `layout ${JSON.stringify(f)}`);
       });

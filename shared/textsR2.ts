@@ -98,12 +98,13 @@ export function checkInTextR2(s: SessionLike, tz: string, nowMs: number, signedU
   );
 }
 
-/** 2. NEED PLAYERS, under 4 in (also FIND A SUB). Opens with no recipients. */
+/**
+ * 2. NEED PLAYERS, under 4 in (also FIND A SUB). Opens with no recipients. Zip 131 round 2 (Alex): the same words with Last call texts on or
+ * off: "Only 3 in. We need 1 more or we cancel the court tonight." ("now" for a daytime game today, "soon" further out).
+ */
 export function needPlayersTextR2(s: SessionLike, tz: string, nowMs: number, signedUp: number, need: number, link: string): string {
-  return lines(
-    [`Pickleball ${whenR2(s.startsAt, tz, nowMs)}!`, `${signedUp} in, need ${need} more.`, `Want in? Join ${byWhen(s.startsAt, tz, nowMs)}, otherwise we’ll have to cancel.`],
-    link,
-  );
+  const w = byWhen(s.startsAt, tz, nowMs);
+  return lines([`Pickleball ${whenR2(s.startsAt, tz, nowMs)}!`, `Only ${signedUp} in. We need ${need} more or we cancel the court ${w === 'early' ? 'soon' : w}.`], link);
 }
 
 /** 3. SHARE THE GAME. */

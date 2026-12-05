@@ -270,3 +270,45 @@ export async function zip121Stage(ctx: Ctx, group: Group, stage: Zip121Stage, ot
   await pollCourtReserve(ctx, group, true);
   return { ok: true, stage };
 }
+
+/**
+ * Zip 131 (🎾131.cleanup), PREVIEW ONLY: "131: cleanup (start here)". Zip 121's auto-in picture first (Alex in every game, the fake calendar
+ * read), then one game TONIGHT at 8 PM (tomorrow at 8 PM once it is past 7:30 PM) booked on Court 4 on the fake calendar, with Parker, Quinn
+ * and Vic in and not paid: the TONIGHT tile on admin Home, Parker's game day card with the Court button, and a Check-in with the pay line.
+ * The other games keep only Alex (Need players, under 4). What this stage adds goes again at the next 121 or 131 stage (reset above).
+ */
+export async function zip131Start(ctx: Ctx, group: Group, other: (stage: string) => Promise<unknown>): Promise<unknown> {
+  const base = (await zip121Stage(ctx, group, 'zip121_autoin', other)) as { ok?: boolean };
+  const tz = group.timezone;
+  const today = dayKey(ctx.nowMs, tz);
+  const [y, m, d] = today.split('-').map(Number);
+  const late = ctx.nowMs >= zonedTimeToUtc(y, m, d, 19, 30, tz);
+  const key = late ? dayKey(ctx.nowMs + DAY, tz) : today;
+  const [yy, mm, dd] = key.split('-').map(Number);
+  const start = new Date(zonedTimeToUtc(yy, mm, dd, 20, 0, tz)).toISOString();
+  const all = await games(ctx, group);
+  const near = all.filter((g) => inWindow(ctx, g, tz));
+  const there = all.find((g) => dayKey(Date.parse(g.starts_at), tz) === key);
+  const before = new Set((await ctx.db.prepare('SELECT id FROM sessions WHERE group_id = ?').bind(group.id).all<{ id: string }>()).results.map((r) => r.id));
+  // Every game inside the 14 days booked (Courts 1, 2, ...), tonight's on Court 4: a game made from its booking when the day had none.
+  const events = near.filter((g) => g !== there).map((g, i) => booking(g, 1 + (i % 12)));
+  events.push(there ? booking(there, 4) : ev(start, plus(start, 2 * 3600_000), [4], '9131004'));
+  await read(ctx, group, events);
+  const made = (await ctx.db.prepare('SELECT id FROM sessions WHERE group_id = ?').bind(group.id).all<{ id: string }>()).results.map((r) => r.id).filter((id) => !before.has(id));
+  const gameId = there?.id ?? made[0];
+  if (!gameId) return { ok: false, stage: 'zip131_start', note: 'Could not make tonight’s game on this preview.' };
+  const writes: D1PreparedStatement[] = [ctx.db.prepare("UPDATE sessions SET booking_status = 'booked', court = 4 WHERE id = ? AND group_id = ?").bind(gameId, group.id)];
+  if (made.length) writes.push(ctx.db.prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) VALUES (?, ?, NULL, ?, 'mark', ?, ?)").bind(newId(), group.id, MADE, JSON.stringify(made), ctx.nowIso));
+  await ctx.db.batch(writes);
+  // Parker, Quinn and Vic join as players do (fake database only), not paid: 4 in with Alex, someone owes.
+  const session = await getSession(ctx.db, group.id, gameId);
+  const added: { s: string; p: string }[] = [];
+  for (const name of ['Parker', 'Quinn', 'Vic']) {
+    const p = await ctx.db.prepare('SELECT id FROM players WHERE group_id = ? AND display_name = ? AND is_active = 1').bind(group.id, name).first<{ id: string }>();
+    if (!session || !p) continue;
+    const res = await joinSession(ctx.db, session, p.id, ctx.nowMs, 'auto', settingsOf(group)).catch(() => null);
+    if (res?.result === 'confirmed') added.push({ s: gameId, p: p.id });
+  }
+  await ctx.db.prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) VALUES (?, ?, NULL, ?, 'mark', ?, ?)").bind(newId(), group.id, SEATS, JSON.stringify(added), ctx.nowIso).run();
+  return { ok: base.ok !== false && added.length === 3, stage: 'zip131_start', game: gameId, tonight: !late, joined: added.length };
+}

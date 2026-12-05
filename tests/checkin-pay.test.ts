@@ -4,8 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeGoToken } from '../server/go';
 import { ADJUST_CREDIT_HEADER } from '../shared/adjustCredit';
-import { CHECKIN_PAY_LINE, checkInBody, checkInPayAllowed, checkInTextPayLine, signedUpOwe, type PayRow } from '../shared/checkInPay';
-import { checkInMessage } from '../shared/messages';
+import { CHECKIN_PAY_LINE, checkInBody, checkInPayAllowed, checkInTextPayLine, checkInTextPlain, signedUpOwe, type PayRow } from '../shared/checkInPay';
 import { checkInTextR2 } from '../shared/textsR2';
 import { checkInTextLastCall } from '../shared/lastCall';
 import { fillTexts, sessionTexts } from '../src/pages/admin/textMenu';
@@ -50,7 +49,7 @@ describe('the words (Zip 131, Alex\'s final wording)', () => {
 describe('the one builder (checkInBody)', () => {
   const base = { s: tue8, tz: TZ, nowMs: Date.parse('2026-11-02T23:00:00Z'), signedUp: 5, link: LINK };
   it('switch off: exactly the old words, whoever owes (every wording: oldest, round 2, last call)', () => {
-    expect(checkInBody({ ...base, r2: false, lastCall: false, payLine: false, someoneOwes: true })).toBe(checkInMessage(tue8, TZ, base.nowMs, LINK));
+    expect(checkInBody({ ...base, r2: false, lastCall: false, payLine: false, someoneOwes: true })).toBe(checkInTextPlain(tue8, TZ, base.nowMs, LINK));
     expect(checkInBody({ ...base, r2: true, lastCall: false, payLine: false, someoneOwes: true })).toBe(checkInTextR2(tue8, TZ, base.nowMs, 5, LINK));
     expect(checkInBody({ ...base, r2: true, lastCall: true, payLine: false, someoneOwes: true })).toBe(checkInTextLastCall(tue8, TZ, base.nowMs, 5, LINK));
   });
@@ -63,8 +62,8 @@ describe('the one builder (checkInBody)', () => {
     expect(checkInBody({ ...base, r2: true, lastCall: false, payLine: true, someoneOwes: true })).toBe(want);
     expect(checkInBody({ ...base, r2: true, lastCall: true, payLine: true, someoneOwes: true })).toBe(want);
   });
-  it('needs Texts round 2: with it off the oldest words stay, nobody is added', () => {
-    expect(checkInBody({ ...base, r2: false, lastCall: false, payLine: true, someoneOwes: true })).toBe(checkInMessage(tue8, TZ, base.nowMs, LINK));
+  it('needs Texts round 2: with it off the plain Check-in (Zip 131 round 2: the same first line), no pay line', () => {
+    expect(checkInBody({ ...base, r2: false, lastCall: false, payLine: true, someoneOwes: true })).toBe('Pickleball tomorrow @ 8pm!\nCan’t make it? Let me know.\n\npickleball.juncaj.net');
   });
   it('the kill switch reads "off" only', () => {
     expect(checkInPayAllowed(undefined)).toBe(true);
@@ -129,7 +128,7 @@ async function go(w: W, id: string, startsAt: string, h: Record<string, string> 
 }
 const PAY_LINE = 'Pickleball tomorrow @ 8pm!\nStill in? Pay to confirm.\nCan’t make it? Let me know.\n\npickleball.juncaj.net';
 const PLAIN = 'Pickleball tomorrow @ 8pm!\n5 in so far. Want in? Join now.\nNeed to drop out? Do it tonight to avoid cancel fees.\n\npickleball.juncaj.net';
-const LAST = 'Pickleball tomorrow @ 8pm!\n5 in so far. Is everyone still in? Anyone else in?\nNeed to drop out? Do it tonight to avoid cancel fees.\n\npickleball.juncaj.net';
+const LAST = 'Pickleball tomorrow @ 8pm!\nStill in? Can’t make it? Tell me tonight to avoid cancel fees.\n\npickleball.juncaj.net';
 
 describe('the switch', () => {
   it('ships off: no flag on the dashboard, and an unpaid game gives the old words in the gear menu, the Home card and the Telegram link', async () => {
@@ -300,13 +299,13 @@ describe('the switch', () => {
     }
   });
 
-  it('Texts round 2 off: the oldest words stay, with or without the switch', async () => {
+  it('Texts round 2 off: the plain Check-in (no pay line), with or without the switch', async () => {
     const w = await world();
     await w.organizer.call('PUT', '/api/admin/checkin-pay-switch', { on: true });
     await w.organizer.call('PUT', '/api/admin/texts-r2', { on: false });
     await join(w, w.tue.id, ['Alex', 'Blair', 'Casey', 'Devon', 'Emery']);
-    expect((await go(w, w.tue.id, w.tue.startsAt)).body).toMatch(/^Pickleball tomorrow, 8:00 PM\. Can’t make it\?/);
-    expect((await gear(w, w.tue.id)).body).toMatch(/^Pickleball tomorrow, 8:00 PM\. Can’t make it\?/);
+    expect((await go(w, w.tue.id, w.tue.startsAt)).body).toBe('Pickleball tomorrow @ 8pm!\nCan’t make it? Let me know.\n\npickleball.juncaj.net');
+    expect((await gear(w, w.tue.id)).body).toBe('Pickleball tomorrow @ 8pm!\nCan’t make it? Let me know.\n\npickleball.juncaj.net');
   });
 
   it('Last call texts on: unpaid -> the pay line; everyone paid -> the last call words as before', async () => {

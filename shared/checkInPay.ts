@@ -11,8 +11,7 @@
 //    and the Telegram link (server/go.ts) all call it, so the words can never differ between them.
 //  - "Owes" is the money card's meaning (the owesCents the server worked out: price minus credit used, minus cash paid earlier), restricted to
 //    people who are signed up and in (never the waitlist, never the organizer). No money rule, price, seat or database change.
-import { checkInMessage, needPlayersMessage } from './messages';
-import { checkInTextR2, needPlayersTextR2, whenR2 } from './textsR2';
+import { checkInTextR2, whenR2 } from './textsR2';
 import { checkInTextLastCall, needPlayersTextLastCall } from './lastCall';
 
 export const CHECKIN_PAY_LINE = { task: 'checkin_pay_line_on', header: 'X-Checkin-Pay', link: 'checkinpay', env: 'CHECKIN_PAY_LINE', name: 'Check-in pay line' } as const;
@@ -75,11 +74,18 @@ export interface CheckInChoice {
 export function checkInBody(c: CheckInChoice): string {
   if (c.signedUp < 4) {
     const need = 4 - c.signedUp;
-    if (c.r2 && c.lastCall) return needPlayersTextLastCall(c.s, c.tz, c.nowMs, c.signedUp, need, c.link);
-    if (c.r2) return needPlayersTextR2(c.s, c.tz, c.nowMs, c.signedUp, need, c.link);
-    return needPlayersMessage(c.s, c.tz, c.nowMs, need, c.link);
+    // Zip 131 round 2 (Alex): one Need players wording whichever switches are on.
+    return needPlayersTextLastCall(c.s, c.tz, c.nowMs, c.signedUp, need, c.link);
   }
   if (c.r2 && c.payLine && c.someoneOwes) return checkInTextPayLine(c.s, c.tz, c.nowMs, c.link);
   if (c.r2) return c.lastCall ? checkInTextLastCall(c.s, c.tz, c.nowMs, c.signedUp, c.link) : checkInTextR2(c.s, c.tz, c.nowMs, c.signedUp, c.link);
-  return checkInMessage(c.s, c.tz, c.nowMs, c.link);
+  return checkInTextPlain(c.s, c.tz, c.nowMs, c.link);
+}
+
+/**
+ * Zip 131 round 2 (Alex): the plain Check-in (Texts round 2 off) opens with the same first line as the others. It replaces the old one-line
+ * shared/messages.ts checkInMessage on every screen (that one stays only for the day-word tests).
+ */
+export function checkInTextPlain(s: SessionLike, tz: string, nowMs: number, link: string): string {
+  return `${[`Pickleball ${whenR2(s.startsAt, tz, nowMs)}!`, 'Can’t make it? Let me know.'].join('\n')}\n\n${link}`;
 }
