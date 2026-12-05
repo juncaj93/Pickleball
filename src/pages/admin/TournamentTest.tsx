@@ -19,7 +19,12 @@ const noop = () => undefined;
  * Zip 83 (Alex, Nov 24; SITE_RULES "Tournament test list"): the page shows only the stages of the zip being tested. Every older stage, and the
  * older look tools (Ball look, Pools look), sit behind one small "All tests" link at the bottom. The next zip changes THIS_ZIP to its own.
  */
-const THIS_ZIP: readonly string[] = ['zip123_done', 'zip123_prizes', 'zip126_two', 'zip126_five', 'zip126_eight', 'zip126_signup', 'zip121_icons', 'zip121_created', 'zip121_fixtime', 'zip121_nocourt', 'zip121_alerts', 'zip121_long', 'zip121_broken', 'zip121_autoin'];
+// Zip 123 first, then Zip 127 (live Dec 5); then 121's (live Dec 4, merged from main), which its browser check (e2e/zip121.cjs) taps on this short list.
+const THIS_ZIP: readonly string[] = [
+  'zip123_done', 'zip123_prizes',
+  'zip127_signup', 'zip127_two', 'zip127_five', 'zip95_check',
+  'zip121_icons', 'zip121_created', 'zip121_fixtime', 'zip121_nocourt', 'zip121_alerts', 'zip121_long', 'zip121_broken', 'zip121_autoin',
+];
 
 /**
  * Zip 88: picture 2's moment as a LOOK (that page only): Court 1 started a Round 4 game early while Court 2 still plays Round 3 at Play to 9.
@@ -52,6 +57,22 @@ const STAGES = [
     stage: 'zip123_prizes',
     label: '123: prizes over the ticket money',
     line: 'Tickets open, everyone paid; Parker was taken off (his $16 back as credit). Admin Home: "Prizes are more than the ticket money" at the very top. Change prizes opens the Prizes sheet. Nothing moves by itself.',
+  },
+  // Zip 127 (🎾127.five levels): five levels, the balls on the sign-up sheet, the newest Skills column on the five levels.
+  {
+    stage: 'zip127_signup',
+    label: '127: five levels, the sign-up (start here)',
+    line: 'Winter Classic sign-up is open. View as Vic (Rec higher): 3.5 already picked with RECOMMENDED, 3.0 keeps the gray PREVIOUS pill; six balls on 3.5, a dashed circle on 2.0 and 4.0, the key under the list; Next plays the level up (tap 3.0 first: none). Rowan (Rec lower): 3.0 picked, no level up. Sage (Rec equal) and Parker (no Rec): as before; Parker picks 4.0 for the level up.',
+  },
+  {
+    stage: 'zip127_two',
+    label: '127: Skills, 2 tournaments',
+    line: 'History > Skills. The newest column on the five levels; the older one keeps what was recorded (3.2, 2.7, 3.6).',
+  },
+  {
+    stage: 'zip127_five',
+    label: '127: Skills, 5 tournaments',
+    line: 'The same with 5 columns. Tap a name: the chart runs 2.0 to 4.0.',
   },
   // Zip 126 (🎾126.rec column): the Rec column on History > Skills, and the player's RECOMMENDED tag at sign-up.
   {
@@ -407,12 +428,12 @@ const STAGES = [
   {
     stage: 'zip95_check',
     label: '95: level check after a tournament',
-    line: 'The Cold Open (Locked doubles) ended last night. Top of Home: “Level check · The Cold Open”, Vic “3.0 · won all 5 games” and Wren “3.2 · won 4 of 5, champion”. Rowan and Zoe went 3-2: not listed. Parker (3.6+) and you are never listed. Tap Yes on Vic: 3.2 is picked, then Save. Tap No on Wren. The card is gone.',
+    line: 'The Cold Open (Locked doubles) ended last night. Top of Home: “Level check · The Cold Open”, Vic “3.0 · won all 5 games” and Wren “3.0 · won 4 of 5, champion”. Rowan and Zoe went 3-2: not listed. Parker (4.0, the top) and you are never listed. Tap Yes on Vic: 3.5 is picked (4.0 next to it), then Save. Tap No on Wren. The card is gone.',
   },
   {
     stage: 'zip95_signup',
     label: '95: next sign-up with a recommendation',
-    line: 'You said Yes, 3.2 for Vic (and No for Wren) after The Cold Open; Winter Classic is open. View as Vic, Sign up: 3.0 stays picked (Previous rating), 3.2 says Recommended. Tap 3.2, then Next: the level up plays. View as Wren: no Recommended tag.',
+    line: 'You said Yes, 3.5 for Vic (and No for Wren) after The Cold Open; Winter Classic is open. View as Vic, Sign up: 3.5 says Recommended and is already picked (Zip 127), 3.0 keeps the Previous pill. Next: the level up plays. View as Wren: no Recommended tag.',
   },
   // Zip 94 (🎾94.early bird): The Cold Open as an early bird night: $20 ticket, $18 early price, Early bird pricing on. View as Vic for the card.
   {
@@ -528,7 +549,7 @@ const STAGES = [
   { stage: 'zip79_next_day_ld', label: 'Results: the day after (Locked doubles)', line: 'The Locked doubles night, yesterday: the row alone at the top of Home; Standings lists the teams.' },
   { stage: 'zip79_gone', label: 'Results: two days after (gone)', line: 'The night two days ago: no row on Home. The winners ticker keeps its own week.' },
   { stage: 'zip79_skills', label: 'Skills history', line: 'Five finished tournaments over eight months. History > Skills: Most improved (Sage +0.7, Quinn +0.5, Wren +0.2), the Levels table (sort Level, Improved, Name). Tap a name: the trend.' },
-  { stage: 'zip79_prev', label: 'Sign-up with a previous rating', line: 'Skills history plus Winter Classic, sign-up open. View as Vic, Sign up: 3.0 is picked, PREVIOUS RATING. Pick 3.4 and tap Next: the level up, then the dates.' },
+  { stage: 'zip79_prev', label: 'Sign-up with a previous rating', line: 'Skills history plus Winter Classic, sign-up open. View as Vic, Sign up: 3.0 is picked, PREVIOUS. Pick 3.5 and tap Next: the level up, then the dates.' },
   // Zip 77 (🎾77.reveal): Americano's hidden standings and the standings reveal, on the 10 player Americano night (Vic sits Round 4).
   { stage: 'zip77_last', label: 'Americano: last round (standings hidden)', line: 'Tonight, Rounds 1 to 5 in, Round 6 on. View as Vic: no Standings card, “Standings will be revealed at the end of the night.” at the bottom. Home: the scores as before.' },
   { stage: 'zip77_allin', label: 'Americano: all games in', line: 'Every round in, Vic first. View as Vic: no kicker, a thin divider, “Final standings coming soon” with three bouncing balls. Home: Edit awards, then Reveal standings (it plays on every phone).' },

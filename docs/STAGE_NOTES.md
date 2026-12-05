@@ -10249,6 +10249,25 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
 - After: public read-only check on the Pages address (player Home drawn, admin PIN screen, /api/status 200, no page errors). No read-only PIN was available, so the signed-in organizer screens were not checked.
 - With the switch off every screen is main's as before; the 121 look, the sync and auto-in all wait for the Settings row.
 
+## 🎾127.five levels: PREVIEW ONLY (Sat Dec 5, 2026; NOT merged, NOT deployed to live)
+
+- Ships on the branch preview: five levels (2.0 2.5 3.0 3.5 4.0, stored 200 to 400, Alex's exact words); old saved numbers show as their plain number and snap to the nearest of the five (a tie goes up) wherever a pick starts. Sign up, step 1 per mockups/1: 5 px between cards, 15 px pickleballs per level (players whose LATEST level is that level), a faint dashed circle on an empty level, the gray PREVIOUS pill, the boxed key "= players signed up" beside "Not sure? Ask Alex.". Alex's Dec 4 change: a Rec that differs from the latest level opens SELECTED (higher or lower), PREVIOUS stays tappable; a higher selection plays the level up when Next is tapped on step 1 (the moment it always played); back on Previous or a lower Rec: none.
+- Database: migration `0033_rec_five_levels` on the PREVIEW database only (Dec 4): the Rec lock now allows the five levels; Recs snapped. Live untouched.
+- Rewrite on the PREVIEW (scripts/zip127-rewrite.ts --apply, Dec 5): 7 changes (Alex 3.4 to 3.5 from the list; Parker 3.6 to 3.5, Reese 2.7 to 3.0, Sage 3.4 to 3.5, Wren 3.2 to 3.0, Zoe 2.7 to 3.0 nearest; Wren's Winter Classic sign-up 3.2 to 3.0); a second look found 0. The preview has the fake names, so 9 of Alex's 10 names are not there. Live: not run (a live dry run comes with Alex's typed go).
+- Branch preview: https://claude-new-session-9i3vdw.pickleball-club-9h0.pages.dev (smoke as Vic: 3.5 picked, PREVIOUS on 3.0, balls 0/1/3/6/0, key, level up to 3.5, no errors).
+- Speed: the player's page 9 trips and 44 statements, the check 4 and 26 (same as main); admin Home 4 trips and 63 statements, its check 2 and 16, Skills 2 and 4 (same as main). The counts are skipped for anyone already on the list.
+- Tests: unit 5,068 passed, 0 failed (13 skipped on purpose); typecheck clean. Browser: the full run 109 of 109 green (3,351 counted checks); zip59, zip126 and zip121 failed in it on real issues fixed during the run (the note 12 px under the cards, the Rec picker's tag at 390 px and 150% text, 121's stage buttons back on the test page) and passed alone after, with zip127 and zip55.
+- Reviewer (fresh): 3 findings fixed (the rewrite now moves the first pick in the level history so a re-sign-up keeps Alex's level; counts only for a viewer not on the list; the migration and DEPLOY note that the code must follow the migration right away and a rollback needs the undo SQL first), stale words fixed.
+- Live order when Alex gives the typed go: backup and Time Travel bookmark, migration 0033, the code right after, then the rewrite as its own step (dry run list first, then --apply --live-go).
+
+## 🎾127.five levels: LIVE (Sat Dec 5, 2026, 12:21 AM Eastern; Alex's typed GO, no game running)
+- Times: migration 0033 applied 05:21:10 UTC, site deployed 05:21:31 UTC (a 21 second gap).
+- Restore point first: export `export-20261205052034` in `pickleball-backups` (checked against the file). Time Travel bookmark `00002b9f-00000002-00005138-8e9cc0415ffc5fe2031d96d0bf186fc0`.
+- Database: `0033_rec_five_levels` (the only pending migration). Recs before: 3.4 x1, 3.5 x1; after: 3.5 x2.
+- Site: production deployment `bd6c513a-5daa-42ff-82fc-cf46cd662003`, commit 9e276b0 (main). Rollback: `7f83fbe4-6d3b-4533-af64-ad24ff09381a` (🎾125, 5992c89); a rollback to it needs the 0033 undo SQL first.
+- Integrity checks (22 + 8 + 14) all 0 before and after. Public pages on pickleball-club-9h0.pages.dev load with no page errors; /api/status 200. The read-only PIN check is NOT done (no read-only PIN in this session).
+- December rewrite: RUN on live after Alex's second GO (read-only PIN check skipped by Alex; checked with database reads instead). 4 written, as organizer's levels on The Cold Open (Dec 1): Brandon 3.4 to 3.0, Joe 2.7 to 2.5, Julian 3.2 to 3.5, Nathan 3.2 to 3.0; their own picks stay on record. A second run: 0 changes. Tournaments, tickets, credits, sign-ups and level history: every row identical before and after. Integrity all 0. Public pages load, no page errors. Before this step: Live dry run: 4 changes, Brandon 3.4 to 3.0, Joe 2.7 to 2.5, Julian 3.2 to 3.5, Nathan 3.2 to 3.0; Alec, Alex (3.5 already set by the organizer), Armen, Mitchel, Peter (organizer 3.5), Ryan already match; no open sign-ups or Recs to change.
+
 ## 🎾123.alerts cleanup: PREVIEW ONLY, not merged, not deployed live (Sat Dec 5, 2026)
 - Behind a new Settings row "Alerts cleanup" (`ALERTS_CLEANUP`, ships OFF, docs/FEATURE_SWITCHES.md). With it off every Telegram is main's.
 - With it on (docs/SMART_ALERTS.md, "With "Alerts cleanup" on"): booking pings silent once the calendar shows the court booked; no "no court yet"

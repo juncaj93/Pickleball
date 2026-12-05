@@ -8,7 +8,7 @@ import { newId } from './crypto';
 import * as v from './validate';
 import { audit, type GroupRow, type ReadSpec } from './repo';
 import { organizerOn } from './tournament';
-import { isLevel, levelLabel } from '../shared/tournament';
+import { levelLabel, levelPick } from '../shared/tournament';
 import {
   type AdminLevelCheck,
   LEVEL_CHECK_DAYS,
@@ -117,8 +117,9 @@ export async function saveLevelCheck(ctx: Ctx, body: Record<string, unknown>) {
   const playerId = v.id(body.playerId, 'playerId');
   // Only an explicit null is No (a request without `level` is refused, never stored as a No).
   if (!('level' in body)) throw new HttpError(400, 'invalid_level', 'Pick a level.');
-  const level = body.level === null ? null : body.level;
-  if (level !== null && !isLevel(level)) throw new HttpError(400, 'invalid_level', 'Pick a level.');
+  // Zip 127: one of the five; a level from the old list (a page open from before) counts as the nearest of the five.
+  const level = body.level === null ? null : levelPick(body.level);
+  if (body.level !== null && level === null) throw new HttpError(400, 'invalid_level', 'Pick a level.');
   const row = await ctx.db
     .prepare(
       `SELECT t.id AS tid, t.name AS tname, t.ended_at, r.player_id, p.display_name, COALESCE(r.approved_level, r.picked_level) AS level, r.medal,
@@ -162,15 +163,16 @@ export async function saveLevelCheck(ctx: Ctx, body: Record<string, unknown>) {
 }
 
 /**
- * Zip 126: POST /api/admin/rec { playerId, level }: the Skills table's Rec (one per player, any time). `level` one of the seven levels, or null
+ * Zip 126: POST /api/admin/rec { playerId, level }: the Skills table's Rec (one per player, any time). `level` one of the five levels (Zip 127), or null
  * to clear it. Organizer only (the read-only PIN gets the usual 403). One statement; nothing else changes (no level, no money, no sign-up).
  */
 export async function saveRec(ctx: Ctx, body: Record<string, unknown>): Promise<RecSaved & { changed: boolean }> {
   const group = await organizerOn(ctx);
   const playerId = v.id(body.playerId, 'playerId');
   if (!('level' in body)) throw new HttpError(400, 'invalid_level', 'Pick a level.');
-  const level = body.level === null ? null : body.level;
-  if (level !== null && !isLevel(level)) throw new HttpError(400, 'invalid_level', 'Pick a level.');
+  // Zip 127: one of the five; a level from the old list (a page open from before) counts as the nearest of the five.
+  const level = body.level === null ? null : levelPick(body.level);
+  if (body.level !== null && level === null) throw new HttpError(400, 'invalid_level', 'Pick a level.');
   // The player (and their Rec now): a tap that changes nothing writes nothing and adds no Activity line.
   const before = await ctx.db
     .prepare('SELECT display_name, rec_level FROM players WHERE id = ? AND group_id = ?')

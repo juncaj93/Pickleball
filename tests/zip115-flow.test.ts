@@ -126,12 +126,12 @@ describe('zip 115: the organizer Pairs list, Approve, Pair with someone else, a 
     await signUp(ctx, 'Blair', 350);
     await signUp(ctx, 'Casey', 350, 'Blair');
     await partnerTap(ctx, 'Blair', { action: 'agree', partnerId: ctx.byName.Casey });
-    await signUp(ctx, 'Devon', 340, 'Gale'); // Gale not on the list: a stale level from nowhere ("?")
+    await signUp(ctx, 'Devon', 350, 'Gale'); // Gale not on the list: a stale level from nowhere ("?")
     await signUp(ctx, 'Emery', 300);
     let list = await pairs(ctx);
     expect(list.rows.map((r: any) => [r.key.includes('>') ? 'ask' : r.b ? 'pair' : 'alone', r.status, r.total])).toEqual([
       ['pair', 'pending', 700],
-      ['ask', 'asked', 640],
+      ['ask', 'asked', 650],
       ['alone', 'looking', 300],
     ]);
     expect(list.rows[1].b).toMatchObject({ name: 'Gale', level: null, from: null });
@@ -158,9 +158,9 @@ describe('zip 115: races the fresh review found (nothing half-written)', () => {
   it('Pair with someone else on a player who just left or just paired: refused, and no row changed', async () => {
     const ctx = await world();
     await signUp(ctx, 'Blair', 350);
-    await signUp(ctx, 'Casey', 340, 'Blair');
+    await signUp(ctx, 'Casey', 350, 'Blair');
     await partnerTap(ctx, 'Blair', { action: 'agree', partnerId: ctx.byName.Casey });
-    await signUp(ctx, 'Devon', 320);
+    await signUp(ctx, 'Devon', 300);
     await signUp(ctx, 'Emery', 300);
     await signUp(ctx, 'Frankie', 300);
     expect((await (await playerPhone(ctx, 'Devon')).call('POST', '/api/tournament/back-out', { tournamentId: ctx.tid })).status).toBe(200);
@@ -178,8 +178,8 @@ describe('zip 115: races the fresh review found (nothing half-written)', () => {
   it('Agree after the asker switched to someone else: refused, nothing saved; the open list never breaks a pair', async () => {
     const ctx = await world();
     await signUp(ctx, 'Blair', 350);
-    await signUp(ctx, 'Casey', 340, 'Blair');
-    await signUp(ctx, 'Devon', 320);
+    await signUp(ctx, 'Casey', 350, 'Blair');
+    await signUp(ctx, 'Devon', 300);
     // Casey switches to Devon; Blair's screen still shows Casey's ask.
     await partnerTap(ctx, 'Casey', { action: 'ask', partnerId: ctx.byName.Devon });
     expect((await partnerTap(ctx, 'Blair', { action: 'agree', partnerId: ctx.byName.Casey })).status).toBe(409);
@@ -189,7 +189,8 @@ describe('zip 115: races the fresh review found (nothing half-written)', () => {
 
 describe('zip 115: Pay by, Lock teams and the night', () => {
   async function eight(ctx: Ctx, opts: { minutes?: number } = {}) {
-    const lv: Record<string, number> = { Blair: 360, Casey: 350, Devon: 340, Emery: 320, Frankie: 320, Gale: 300, Harper: 275, Indy: 250 };
+    // Zip 127: the five levels.
+    const lv: Record<string, number> = { Blair: 400, Casey: 350, Devon: 350, Emery: 300, Frankie: 300, Gale: 300, Harper: 250, Indy: 200 };
     const order = Object.keys(lv);
     for (let i = 0; i < order.length; i += 2) {
       expect((await signUp(ctx, order[i], lv[order[i]])).status).toBe(200);
@@ -227,7 +228,7 @@ describe('zip 115: Pay by, Lock teams and the night', () => {
     expect(lock.status, lock.text).toBe(200);
     const day = (await dash(ctx)).day;
     expect(day.phase).toBe('published');
-    expect(day.teams.map((x: any) => `${x.name}:${x.total}`)).toEqual(['Net Ninjas:710', expect.stringMatching(/:660$/), expect.stringMatching(/:620$/), expect.stringMatching(/:525$/)]);
+    expect(day.teams.map((x: any) => `${x.name}:${x.total}`)).toEqual(['Net Ninjas:750', expect.stringMatching(/:650$/), expect.stringMatching(/:600$/), expect.stringMatching(/:450$/)]);
     // The plan's games: 3 round robin rounds, the repeats, then the semifinals and the Final / 3rd place (3 hours: semis + 2 repeats since Zip
     // 118's 16 minute rounds; Zip 115 had 1).
     const plan = partnerPlan(8, 2, 180);

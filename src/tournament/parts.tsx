@@ -3,6 +3,7 @@
 import { type CSSProperties, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { type BreakNow, type CalMonth, type FormatVote, LEVELS, monthTitle, VOTE_ROWS } from '../../shared/tournament';
 import { countdownText } from '../../shared/reveal';
+import { Pickleball } from '../ui';
 import './tournament.css';
 
 const WEEK = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -158,18 +159,22 @@ export function LevelList({
   theirName,
   previous,
   recommended,
+  counts,
 }: {
   value: number | null;
   onPick: (v: number) => void;
   flat?: boolean;
   theirPick?: number;
   theirName?: string;
-  /** Zip 79 (picture skills/01): the level agreed at the player's last tournament: a small gray "PREVIOUS RATING" over its words; grayed
-   *  while another level is picked (the label stays). */
+  /** Zip 79 (picture skills/01): the level agreed at the player's last tournament: a small gray "PREVIOUS" pill over its words (Zip 127). While
+   *  another level is picked the row looks like any unpicked row; only the pill marks it (Alex, Dec 5). */
   previous?: number;
   /** Zip 95 (pictures 3 and 4): the level the organizer recommended after their last tournament: a small green "RECOMMENDED" tag and
-   *  "Based on recent performance" over its words. Never picked by itself. */
+   *  "Based on recent performance" over its words. Zip 127: the Sign up sheet opens with it picked (the tag stays). */
   recommended?: number;
+  /** Zip 127 (mockups/1): players per level (their latest level), one pickleball each before the round mark, tucked in one row; a level with
+   *  nobody shows a faint dashed circle. Left out (the organizer's flat list): no balls. */
+  counts?: Record<string, number>;
 }) {
   return (
     <div className={flat ? 'tm-levels tm-levels-flat' : 'tm-levels'} role="radiogroup" aria-label="Level">
@@ -195,7 +200,7 @@ export function LevelList({
             <span className="tm-level-num">{l.label}</span>
             {prev ? (
               <span className="tm-level-text tm-level-prevwrap">
-                <span className="tm-level-prevtag">Previous rating</span>
+                <span className="tm-level-prevtag">Previous</span>
                 {l.text}
               </span>
             ) : rec ? (
@@ -213,6 +218,11 @@ export function LevelList({
               ) : on ? (
                 <span className="tm-level-tag tm-tag-mine">Your pick</span>
               ) : null
+            ) : counts ? (
+              <span className="tm-level-end">
+                <LevelBalls n={counts[String(l.value)] ?? 0} />
+                <span className="tm-radio" aria-hidden="true" />
+              </span>
             ) : (
               <span className="tm-radio" aria-hidden="true" />
             )}
@@ -220,6 +230,41 @@ export function LevelList({
         );
       })}
     </div>
+  );
+}
+
+/** Zip 127: the most room the balls take (px): a crowded level tucks its balls tighter instead of growing (15 px balls, 5 px over each other). */
+const BALLS_MAX_W = 65;
+const BALL_W = 15;
+/** Zip 127: one pickleball per player on a level, tucked in one row (about 5 px over each other); nobody: a faint dashed circle. */
+function LevelBalls({ n }: { n: number }) {
+  const words = `${n} ${n === 1 ? 'player' : 'players'} signed up`;
+  if (n <= 0)
+    return (
+      <span className="tm-level-balls" data-tm-balls="0">
+        <i className="tm-level-none" aria-hidden="true" />
+        <span className="sr-only">, {words}</span>
+      </span>
+    );
+  // The step between balls: 10 px (a 5 px tuck) until the row would pass BALLS_MAX_W, then tighter.
+  const step = n > 1 ? Math.min(BALL_W - 5, (BALLS_MAX_W - BALL_W) / (n - 1)) : 0;
+  return (
+    <span className="tm-level-balls" data-tm-balls={n} style={{ '--tm-tuck': `${step - BALL_W}px` } as CSSProperties}>
+      {Array.from({ length: n }, (_, i) => (
+        <Pickleball key={i} />
+      ))}
+      <span className="sr-only">, {words}</span>
+    </span>
+  );
+}
+
+/** Zip 127 (mockups/1): the key under the level list: a pickleball "= players signed up", in a small box. */
+export function LevelKey() {
+  return (
+    <span className="tm-level-key" data-tm-level-key>
+      <Pickleball />
+      <span>= players signed up</span>
+    </span>
   );
 }
 

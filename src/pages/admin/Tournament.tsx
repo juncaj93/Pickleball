@@ -22,6 +22,7 @@ import {
   DEFAULT_TICKET_CENTS,
   levelOf,
   levelShort,
+  snapLevelOrNull,
   MAX_DATES,
   MAX_PRICE_CENTS,
   monthsBetween,
@@ -2127,7 +2128,8 @@ function ProjectedTeams({ teams }: { teams: ProjectedTeam[] }) {
 function LevelSheet({ ctx, t, who, onClose }: { ctx: AdminCtx; t: AdminTournamentView; who: AdminTournamentView['signups'][number] | null; onClose: () => void }) {
   const { busy, save } = useSave(ctx);
   const [pick, setPick] = useState<number | null>(null);
-  const value = pick ?? who?.level ?? null;
+  // Zip 127: an old level (3.2) starts on the nearest of the five (Save then sends one of the five).
+  const value = pick ?? snapLevelOrNull(who?.level);
   const first = (who?.name ?? '').split(' ')[0];
   return (
     <Sheet
@@ -2155,7 +2157,7 @@ function LevelSheet({ ctx, t, who, onClose }: { ctx: AdminCtx; t: AdminTournamen
               ))
             )}
           </div>
-          <LevelList flat value={value} onPick={setPick} theirPick={who.pickedLevel} theirName={who.name} />
+          <LevelList flat value={value} onPick={setPick} theirPick={snapLevelOrNull(who.pickedLevel) ?? undefined} theirName={who.name} />
           <button
             type="button"
             className="btn block tm-go"

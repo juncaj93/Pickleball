@@ -260,7 +260,7 @@ async function main() {
         await fits(v.page, '.tc');
         await shot(v.page, `B-card-${width}-${scheme}`);
         await v.page.locator('[data-tc-signup]').click();
-        await v.page.locator('[data-level="340"]').click();
+        await v.page.locator('[data-level="350"]').click();
         await v.page.locator('[data-tm-next]').click();
         await v.page.locator('[data-tm-step="2"]').waitFor();
         const head = v.page.locator('[data-tm-vote-head]');
@@ -296,7 +296,7 @@ async function main() {
     await stage('vote_open');
     const v = await playerPage('Vic');
     await v.page.locator('[data-tc-signup]').click();
-    await v.page.locator('[data-level="340"]').click();
+    await v.page.locator('[data-level="350"]').click();
     await v.page.locator('[data-tm-next]').click();
     const open = await v.page.locator('dialog[open] button.tm-day.tm-open').evaluateAll((els) => els.map((e) => e.dataset.day));
     const best = (await dash()).tournament.signups[0].dates.find((d) => open.includes(d));

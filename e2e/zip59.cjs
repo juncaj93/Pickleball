@@ -441,7 +441,7 @@ async function main() {
     const id = (await dash()).tournament.id;
     async function signUp(p) {
       await p.page.locator('[data-tc-signup]').click();
-      await p.page.locator('[data-level="340"]').click();
+      await p.page.locator('[data-level="350"]').click();
       await p.page.locator('[data-tm-next]').click();
       const open = await p.page.locator('dialog[open] button.tm-day.tm-open').evaluateAll((els) => els.map((e) => e.dataset.day));
       await p.page.locator(`dialog[open] [data-day="${open[2]}"]`).click();
@@ -539,26 +539,24 @@ async function main() {
     await call('PUT', '/api/admin/tournaments-switch', { on: true });
   });
 
-  await check('L the level list: the seven new descriptions, and "Not sure? Ask Alex." under it', async () => {
+  await check('L the level list: the five levels’ words (Zip 127), and "Not sure? Ask Alex." under it', async () => {
     await stage('signup');
     const p = await homeOf('Vic');
     await p.page.locator('[data-tc-signup]').click();
     await p.page.locator('dialog[open] [data-tm-step="1"]').waitFor();
     const texts = await p.page.locator('dialog[open] .tm-level-text').allInnerTexts();
     const want = [
-      'Learning the rules and serve. Short rallies.',
-      'Keeps short rallies going. Avoids the backhand.',
-      'Steady rallies. Still learning to dink.',
-      'Dinks work about half the time. Learning drop shots.',
-      "Steady dinks. Drop shots don’t always land. Misses easy ones sometimes.",
-      'Steady dinks. Drop shots usually land. Smart about speed. Few easy misses.',
-      'Reliable dinks and drop shots. Smart about speed. Almost no easy misses.',
+      'Brand new. Learning rules and serving.',
+      'Holds short rallies. Working on backhand/serve.',
+      'Longer rallies, but learning strategy/control.',
+      'Strategic hits, anticipating opponent’s shots.',
+      'Plays extremely consistently and strategically.',
     ];
     assert(JSON.stringify(texts.map(flat)) === JSON.stringify(want), JSON.stringify(texts));
     assert(flat(await p.page.locator('[data-tm-level-note]').innerText()) === 'Not sure? Ask Alex.', 'the note');
     await shot(p.page, 'L-levels');
     assert(!flat(await p.page.locator('dialog[open]').innerText()).includes('2.75'), 'no 2.75 on the sheet');
-    assert((await p.page.locator('dialog[open] .tm-level-num').allInnerTexts()).map(flat).join(',') === '2.5,2.7,3.0,3.2,3.4,3.5,3.6+', 'the labels');
+    assert((await p.page.locator('dialog[open] .tm-level-num').allInnerTexts()).map(flat).join(',') === '2.0,2.5,3.0,3.5,4.0', 'the labels');
     await p.ctx.close();
     // Every level line fits on two lines or fewer, and the note sits 12 px under the last card, at every width, light and dark.
     for (const width of SIZES) {

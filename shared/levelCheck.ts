@@ -3,12 +3,12 @@
 // the screens:
 //   - Who qualifies: won 80% or more of their REGULAR games (Locked doubles: the round robin / pool games, an extra round too; Americano: every
 //     round), with at least 3 such games, OR the champion (the gold medal). Semifinals, the Final, 3rd place and tie games (Game A, Game B)
-//     never count. Never someone already at the top level (3.6+), and never the organizer's own player.
+//     never count. Never someone already at the top level (4.0 since Zip 127; 3.6+ before), and never the organizer's own player.
 //   - The level is the one the organizer approved for that tournament (approved_level), else the player's pick (picked_level), as End saved it.
 //   - The card shows for 3 days after the tournament ends (ended_at), or until every row is answered.
 // Stored with no migration: one task_log row per answer (kind 'mark', no game), task 'level_check:<tournament>:<player>', detail the level in
 // hundredths ('320') or 'no'. The same way a hidden tournament or the Plan's saved number is kept (server/tournament.ts).
-import { LEVELS, levelLabel } from './tournament';
+import { LEVELS, levelLabel, snapLevel } from './tournament';
 
 /** task_log's task for one answer: 'level_check:<tournament id>:<player id>'. */
 export const LEVEL_CHECK_TASK = 'level_check:';
@@ -77,19 +77,21 @@ export interface AdminLevelCheck {
 // ---------------------------------------------------------------------------------------------------------------------
 // Zip 126 (🎾126.rec column): ONE recommended level ("Rec") per player, stored on players.rec_level (migration 0032), editable any time on
 // Admin > History > Skills (the far right column). The Level check card's Save writes it too. It replaces Zip 95's per-tournament read: the
-// player's next sign-up shows the green RECOMMENDED tag on the Rec's row ONLY when Rec differs from their latest level (higher OR lower). Their
-// latest level stays picked; a lower Rec never lowers anything by itself. Same "used up" rule as Zip 95: nothing while the player is locked in
+// player's next sign-up shows the green RECOMMENDED tag on the Rec's row ONLY when Rec differs from their latest level (higher OR lower). Zip 127
+// (Alex, Dec 4): the sheet opens with that Rec SELECTED (higher or lower), the latest level keeps its gray PREVIOUS pill and one tap switches
+// back; a higher one plays the level up on Next (shared/levelUp.ts signupStartLevel, levelUpOnNext). Same "used up" rule as Zip 95: nothing while the player is locked in
 // for a later tournament.
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** Rec differs from the player's latest level: blue on Skills, the RECOMMENDED tag at sign-up. No Rec or no latest level: false. */
+/** Rec differs from the player's latest level: blue on Skills, the RECOMMENDED tag at sign-up. No Rec or no latest level: false. Zip 127: an
+ *  old latest level (3.2) counts as the level it snaps to (3.0), the one the sign-up starts on. */
 export const recDiffers = (rec: number | null | undefined, latest: number | null | undefined): boolean =>
-  typeof rec === 'number' && typeof latest === 'number' && rec !== latest;
+  typeof rec === 'number' && typeof latest === 'number' && Number.isFinite(latest) && rec !== snapLevel(latest);
 
-/** A stored rec_level as a level (null: no Rec, or anything that is not one of the seven levels). */
+/** A stored rec_level as a level (null: no Rec, or anything that is not one of the five levels; migration 0033 snapped the old ones). */
 export const recOf = (v: unknown): number | null => (typeof v === 'number' && LEVELS.some((l) => l.value === v) ? v : null);
 
-/** POST /api/admin/rec { playerId, level }: `level` one of the seven levels, or null to clear. */
+/** POST /api/admin/rec { playerId, level }: `level` one of the five levels, or null to clear. */
 export interface RecSaved {
   ok: true;
   playerId: string;

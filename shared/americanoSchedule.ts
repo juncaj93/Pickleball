@@ -580,7 +580,7 @@ export function seatOrder(players: readonly string[], key: string): string[] {
 // A player with no level counts as the middle (the median) of the rated players. Nobody rated: the seats exactly as before (seatOrder).
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** A player's level in hundredths (shared/tournament.ts LEVELS: 250 = 2.5 ... 360 = 3.6+), by player id. */
+/** A player's level in hundredths (shared/tournament.ts LEVELS: 200 = 2.0 ... 400 = 4.0; older saved levels such as 320 still work, any number does), by player id. */
 export type Levels = ReadonlyMap<string, number>;
 
 /** The cost of two of the strongest (or the weakest) as partners, in the gap's units (hundredths, squared): about a 0.6 gap. */

@@ -998,21 +998,21 @@ describe('second review fixes (Zip 56)', () => {
   it('two first sign-ups at once (two phones, two levels): the list keeps the level that landed first, the same as the level history', async () => {
     const ctx = await world({ open: false });
     const undo = raceAt(ctx, /INSERT INTO tournament_level_history/, () => {
-      // The other phone's sign-up at 3.6 lands first.
+      // The other phone's sign-up at 4.0 lands first.
       ctx.app.db.raw
-        .prepare("INSERT INTO tournament_level_history (id, tournament_id, player_id, level, set_by, created_at) VALUES ('race-h', ?, ?, 360, 'player', ?)")
+        .prepare("INSERT INTO tournament_level_history (id, tournament_id, player_id, level, set_by, created_at) VALUES ('race-h', ?, ?, 400, 'player', ?)")
         .run(ctx.tid, ctx.byName.Blair, NOW_ISO);
       ctx.app.db.raw
-        .prepare("INSERT INTO tournament_signups (id, tournament_id, player_id, status, picked_level, approved_level, dates, joined_at, created_at, updated_at) VALUES ('race-s', ?, ?, 'in', 360, NULL, ?, ?, ?, ?)")
+        .prepare("INSERT INTO tournament_signups (id, tournament_id, player_id, status, picked_level, approved_level, dates, joined_at, created_at, updated_at) VALUES ('race-s', ?, ?, 'in', 400, NULL, ?, ?, ?, ?)")
         .run(ctx.tid, ctx.byName.Blair, JSON.stringify([DATE]), NOW_ISO, NOW_ISO, NOW_ISO);
     });
     const r = await (await playerPhone(ctx, 'Blair')).call('POST', '/api/tournament/signup', { tournamentId: ctx.tid, level: 250, dates: [DATES[0]] });
     undo();
     expect(r.status, r.text).toBe(200);
-    expect(ctx.app.db.raw.prepare('SELECT picked_level FROM tournament_signups WHERE tournament_id = ? AND player_id = ?').get(ctx.tid, ctx.byName.Blair)).toMatchObject({ picked_level: 360 });
+    expect(ctx.app.db.raw.prepare('SELECT picked_level FROM tournament_signups WHERE tournament_id = ? AND player_id = ?').get(ctx.tid, ctx.byName.Blair)).toMatchObject({ picked_level: 400 });
     expect(ctx.app.db.raw.prepare("SELECT COUNT(*) AS n FROM tournament_level_history WHERE tournament_id = ? AND player_id = ? AND set_by = 'player'").get(ctx.tid, ctx.byName.Blair)).toMatchObject({ n: 1 });
     const line = ((await ctx.organizer.call('GET', '/api/admin/activity')).data.entries as { action: string; details: Record<string, unknown> }[]).find((e) => e.action === 'tournament_signup');
-    expect(line?.details).toMatchObject({ level: '3.6' });
+    expect(line?.details).toMatchObject({ level: '4.0' });
   });
 
   it("a player's credit history never names an Only me tournament", async () => {

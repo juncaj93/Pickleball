@@ -17,7 +17,8 @@ const PAY_BY_MS = Date.parse('2026-11-12T00:00:00.000Z'); // Wed Nov 11, 7:00 PM
 const START_MS = Date.parse('2026-11-13T00:30:00.000Z'); // Thu Nov 12, 7:30 PM EST
 const TOUR_SQL = readFileSync(join(process.cwd(), 'scripts/integrity-checks-tournament.sql'), 'utf8');
 const OLD_SQL = readFileSync(join(process.cwd(), 'scripts/integrity-checks.sql'), 'utf8');
-const LEVELS = [360, 350, 340, 320, 320, 300, 275, 250];
+// Zip 127: the five levels (Blair 4.0 ... Indy 2.0).
+const LEVELS = [400, 350, 350, 300, 300, 250, 250, 200];
 
 type Ctx = Awaited<ReturnType<typeof setupGroup>> & { tid: string; byName: Record<string, string> };
 
@@ -114,8 +115,12 @@ describe('zip 57: draft, swap, name, publish', () => {
     expect((await teams(ctx, { action: 'draft' })).status).toBe(200);
     const d = (await dash(ctx)).day;
     expect(d.phase).toBe('draft');
-    expect(d.teams.map((x: any) => x.players.map((p: any) => p.name).join('+'))).toEqual(['Blair+Indy', 'Casey+Harper', 'Devon+Gale', expect.stringMatching(/Emery\+Frankie|Frankie\+Emery/)]);
-    expect(d.teams.map((x: any) => x.total)).toEqual([610, 625, 640, 640]);
+    // Zip 127: on the five levels two players share each middle level, so which 3.5 meets which 2.5 is a coin toss; every team totals 6.0.
+    const names = d.teams.map((x: any) => x.players.map((p: any) => p.name).sort().join('+'));
+    expect(names[0]).toBe('Blair+Indy');
+    expect(names.slice(1, 3).sort()).toEqual(expect.arrayContaining([expect.stringMatching(/^(Casey|Devon)\+(Gale|Harper)$|^(Gale|Harper)\+(Casey|Devon)$/)]));
+    expect(names[3]).toBe('Emery+Frankie');
+    expect(d.teams.map((x: any) => x.total)).toEqual([600, 600, 600, 600]);
     expect(d.teams.map((x: any) => x.name)).toEqual(['Net Ninjas', 'Dill With It', 'Kitchen Crew', 'Third Shot Gang']);
     // Not published: a player gets no teams at all.
     const c = await card(ctx, 'Blair');
@@ -126,7 +131,7 @@ describe('zip 57: draft, swap, name, publish', () => {
     expect(sw.status, sw.text).toBe(200);
     const d2 = (await dash(ctx)).day;
     expect(d2.teams[0].players.map((p: any) => p.name)).toEqual(['Blair', 'Harper']);
-    expect(d2.teams[0].total).toBe(360 + 275);
+    expect(d2.teams[0].total).toBe(400 + 250);
     // A name typed by the organizer.
     expect((await teams(ctx, { action: 'rename', teamId: d2.teams[0].id, name: 'Blair Force' })).status).toBe(200);
     expect((await teams(ctx, { action: 'rename', teamId: d2.teams[1].id, name: 'blair force' })).status).toBe(400);
