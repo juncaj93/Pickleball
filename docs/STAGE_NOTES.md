@@ -10248,3 +10248,18 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
 - Tests: unit 5,047 passed, 0 failed. Browser: zip121, zip126, zip10, audit-player-look, audit-player-flows, player-fix1, zip111, zip32, layout-polish, run, texts all green.
 - After: public read-only check on the Pages address (player Home drawn, admin PIN screen, /api/status 200, no page errors). No read-only PIN was available, so the signed-in organizer screens were not checked.
 - With the switch off every screen is main's as before; the 121 look, the sync and auto-in all wait for the Settings row.
+
+## 🎾123.alerts cleanup: PREVIEW ONLY, not merged, not deployed live (Sat Dec 5, 2026)
+- Behind a new Settings row "Alerts cleanup" (`ALERTS_CLEANUP`, ships OFF, docs/FEATURE_SWITCHES.md). With it off every Telegram is main's.
+- With it on (docs/SMART_ALERTS.md, "With "Alerts cleanup" on"): booking pings silent once the calendar shows the court booked; no "no court yet"
+  and no finalize Telegram (their cards stay); a drop pings only when it leaves the game under 4; the cancel warning comes in three steps (24 h
+  before the game's own cancel-by, last call 10 h before, a follow-up 30 min later if still under 4 and not canceled); a tournament waiting-list
+  promotion sends ONE Telegram with ready-to-paste text, only when a phone is saved (the phone is never shown); pings for one game in one clock
+  run go out as one message. The 20 per hour cap and the dedupe are unchanged.
+- Admin Home: "<tournament>: every score is in" (Finish it scrolls to End tournament) and "Prizes are more than the ticket money" (Change
+  prizes opens the Prizes sheet), first on Home, only with the row on. Nothing moves money.
+- Not coming: no drop Telegram, no late fee (tests/alerts-cleanup.test.ts).
+- No database change (everything new is in `task_log`). Admin Home: 4 trips / 64 statements before and after with the row off (65 with it on).
+- Preview stages on the Tournament test page: "123: every score is in (start here)" and "123: prizes over the ticket money" (server/zip123Test.ts).
+- Tests: unit 5,082 passed, 0 failed. Browser: all 110 scripts green (11 older scripts now skip the new Settings row when they look for their own
+  row on top, the same edit earlier zips made). New: tests/alerts-cleanup.test.ts, e2e/zip123.cjs.
