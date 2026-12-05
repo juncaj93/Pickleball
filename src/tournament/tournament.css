@@ -2117,7 +2117,8 @@ dialog.sheet.tc-tw-overlay {
   align-items: center;
   justify-content: space-between;
   gap: 4px 10px;
-  margin: 10px 0 12px;
+  /* Zip 59: the note sits 12 px under the last card. */
+  margin: 12px 0 12px;
 }
 .tm-level-foot .tm-level-note {
   margin: 0;
@@ -2150,9 +2151,13 @@ dialog.sheet.tc-tw-overlay {
     grid-template-columns: minmax(34px, max-content) minmax(0, 1fr) auto;
   }
 }
-/* Zip 127: the five levels' words have longer words ("consistently", "strategically."): on a narrow phone the organizer's flat list puts
-   "YOUR PICK" / "SAGE PICKED" under the words instead of beside them, so no word is squeezed past its box (320 px at 125% text). */
-@media (max-width: 359px) {
+/* Zip 127: the five levels' words have longer words ("consistently", "strategically."): when the organizer's flat list is narrow for its
+   text size (320 px at 125% text, 390 px at 150%) it puts "YOUR PICK" / "SAGE PICKED" under the words instead of beside them, so no word is
+   squeezed past its box. Measured on the list itself in rem, so bigger text stacks sooner. */
+.tm-levels-flat {
+  container-type: inline-size;
+}
+@container (max-width: 20rem) {
   .tm-levels-flat .tm-level {
     grid-template-columns: 3.7em minmax(0, 1fr);
   }

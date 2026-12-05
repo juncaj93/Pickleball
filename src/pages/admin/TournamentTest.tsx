@@ -19,7 +19,11 @@ const noop = () => undefined;
  * Zip 83 (Alex, Nov 24; SITE_RULES "Tournament test list"): the page shows only the stages of the zip being tested. Every older stage, and the
  * older look tools (Ball look, Pools look), sit behind one small "All tests" link at the bottom. The next zip changes THIS_ZIP to its own.
  */
-const THIS_ZIP: readonly string[] = ['zip127_signup', 'zip127_two', 'zip127_five', 'zip95_check'];
+// Zip 127 first; then 121's (live Dec 4, merged from main), which its browser check (e2e/zip121.cjs) taps on this short list.
+const THIS_ZIP: readonly string[] = [
+  'zip127_signup', 'zip127_two', 'zip127_five', 'zip95_check',
+  'zip121_icons', 'zip121_created', 'zip121_fixtime', 'zip121_nocourt', 'zip121_alerts', 'zip121_long', 'zip121_broken', 'zip121_autoin',
+];
 
 /**
  * Zip 88: picture 2's moment as a LOOK (that page only): Court 1 started a Round 4 game early while Court 2 still plays Round 3 at Play to 9.
