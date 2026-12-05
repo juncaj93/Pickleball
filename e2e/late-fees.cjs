@@ -210,18 +210,22 @@ async function main() {
     ['light', 360],
     ['dark', 430],
   ]) {
-    await check(`${scheme} ${width}px: Money > Remind lists Ryan (late drop) and his Text opens "you owe $14", never $0`, async () => {
+    // Zip 131 round 4 (Alex): Remind never nudges an open late drop while a sub is looked for. Ryan stays on Money's roster, owing $14, with Mark paid.
+    await check(`${scheme} ${width}px: Money keeps Ryan (late drop, owes $14) with Mark paid; Remind leaves him out`, async () => {
       const { ctx, page } = await openAdmin({ scheme, width });
       await tab(page, 'Money');
       const game = page.locator(`[data-session="${A.id}"]`).first();
-      if ((await game.getAttribute('data-open')) !== 'yes') await game.locator('.r2m-toggle').click();
-      await game.locator('[data-remind]').click();
-      const row = page.locator('[data-remind-row="Ryan"]');
-      await row.waitFor({ timeout: 8000 });
-      const href = decodeURIComponent(await row.getByRole('link', { name: /^Text/ }).getAttribute('href'));
-      assert(/Hey Ryan, you owe \$14 for pickleball \w{3} \w{3} \d+\. Pay here: /.test(href) && !/\$0/.test(href), `Ryan's reminder: ${href}`);
-      assert(/owes \$14/.test(squash(await row.innerText())), `row: ${await row.innerText()}`);
-      await noSideScroll(page, 'Remind list');
+      if ((await game.getAttribute('data-open')) !== 'yes') await game.locator('.r2m-toggle, .mrw-head button, button').first().click();
+      const ryan = game.locator('li', { hasText: 'Ryan' }).first();
+      await ryan.waitFor({ timeout: 8000 });
+      assert(/owes \$14/.test(squash(await ryan.innerText())), `Ryan's row: ${await ryan.innerText()}`);
+      assert((await ryan.getByRole('button', { name: /Mark paid/ }).count()) === 1, 'Ryan keeps Mark paid on Money');
+      if (await game.locator('[data-remind]').count()) {
+        await game.locator('[data-remind]').click();
+        await page.locator('dialog[open]').waitFor({ timeout: 8000 });
+        assert((await page.locator('[data-remind-row="Ryan"]').count()) === 0, 'Remind lists Ryan');
+      }
+      await noSideScroll(page, 'Money');
       await ctx.close();
     });
   }

@@ -372,6 +372,17 @@
   font-weight: 750;
   overflow-wrap: anywhere;
 }
+/* Zip 131 round 4: with "Request ↗" the two buttons travel as one group and drop below the name together when the name would not fit
+   (a 320 px phone with large text), instead of breaking the name mid-word. The 4.5em basis keeps the usual one-line row everywhere else. */
+.mrw-row.has-request .mrw-line {
+  flex-wrap: wrap;
+}
+.mrw-row.has-request .mrw-who {
+  flex: 1 1 4.5em;
+}
+.mrw-row.has-request .mrw-acts {
+  margin-left: auto;
+}
 .mrw-sub {
   color: var(--ink-2);
   font-size: 0.78rem;

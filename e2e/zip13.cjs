@@ -416,9 +416,21 @@ async function main() {
       await ctx.close();
     });
   const moneyRow = (page, name) => page.locator('article.mrw-game li').filter({ hasText: name }).filter({ has: page.getByRole('button', { name: /Mark paid/ }) }).first();
+  // Zip 131 round 4: today's game is first (and the one open) on Money, so the game holding this player may be folded: open the folded games
+  // one at a time until the row shows.
+  const openRow = async (page, name) => {
+    await page.locator('article.mrw-game').first().waitFor();
+    for (let i = 0; i < 12 && !(await moneyRow(page, name).count()); i++) {
+      const shut = page.locator('article.mrw-game[data-open="no"]');
+      if (!(await shut.count())) break;
+      await shut.first().locator('button').first().click();
+      await page.waitForTimeout(400);
+    }
+    return moneyRow(page, name);
+  };
   await undoCase('Mark paid (Money)', async (page) => {
     await tab(page, 'Money');
-    await moneyRow(page, 'Kai').getByRole('button', { name: /Mark paid/ }).click();
+    await (await openRow(page, 'Kai')).getByRole('button', { name: /Mark paid/ }).click();
   });
   // Alex, Nov 7: Mark paid on Home (the "Who owes you" / "Mark paid tonight" card) showed no Undo; it has one now.
   await undoCase('Mark paid (Home, Who owes you / Mark paid tonight)', async (page) => {
@@ -564,7 +576,7 @@ async function main() {
   await check('Undo: left alone, Mark paid saves once after 5 seconds; polls in the meantime never flip the row back', async () => {
     const { ctx, page, sent } = await openAdmin();
     await tab(page, 'Money');
-    const row = moneyRow(page, 'Gray');
+    const row = await openRow(page, 'Gray');
     const label = await row.innerText();
     const t0 = Date.now();
     await row.getByRole('button', { name: /Mark paid/ }).click();
