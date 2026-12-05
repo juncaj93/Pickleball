@@ -276,7 +276,9 @@ const scan = (page, sel) =>
         await pick.waitFor({ timeout: 5000 });
         // Every player and Nobody; the computed winner ticked; the organizer cannot be picked.
         assert((await pick.locator('[data-ol-pick]').count()) === NAMES.length + 1, 'every player and Nobody');
-        assert(await pick.locator(`[data-ol-pick="${computed.name}"]`).isChecked(), 'the computed winner is ticked');
+        // Light comes first and changes the pick: dark then opens with that choice ticked (Alex's earlier choice is preselected).
+        const ticked = scheme === 'light' ? computed.name : other.name;
+        assert(await pick.locator(`[data-ol-pick="${ticked}"]`).isChecked(), `${ticked} is ticked`);
         assert(await pick.locator('[data-ol-pick="Alex"]').isDisabled(), 'the organizer cannot be picked');
         assert((await pick.locator('[data-ol-pick="Nobody"]').count()) === 1, 'Nobody');
         const bad = await scan(page, '[data-ol="pick"] .ol-label > :not(.sl-name), [data-ol="pick"] .sl-name > *');
