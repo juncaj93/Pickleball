@@ -100,16 +100,21 @@ function Board({ games, sits, busy, onScore, data, focusRound }: { games: BoardG
   );
 }
 
-function GameCard({ g, busy, onScore }: { g: BoardGame; busy: boolean; onScore: () => void }) {
+/**
+ * One game card. Zip 125: also read only, on History > Tournaments' detail page (no `onScore`: no Enter score or Fix, and no "Done" chip on a
+ * game that is simply done; the night's sheets are unchanged).
+ */
+export function GameCard({ g, busy = false, onScore }: { g: BoardGame; busy?: boolean; onScore?: () => void }) {
   const label = `${g.head}, ${CHIP[g.status]}: ${g.sides[0].name}${g.scores[0] !== null ? ` ${g.scores[0]}` : ''}, ${g.sides[1].name}${g.scores[1] !== null ? ` ${g.scores[1]}` : ''}`;
+  const chip = !!onScore || g.status !== 'done';
   return (
     <article className={`sb-game sb-${g.status}`} aria-label={label} data-sb-game={g.key} data-status={g.status}>
       <div className="sb-head">
         <span className="sb-where">
           <b>{g.head}</b>
-          <span className={`sb-chip sb-chip-${g.status}`}>{CHIP[g.status]}</span>
+          {chip && <span className={`sb-chip sb-chip-${g.status}`}>{CHIP[g.status]}</span>}
         </span>
-        {g.needs ? (
+        {!onScore ? null : g.needs ? (
           <button type="button" className="sb-btn sb-enter" disabled={busy} onClick={onScore} data-sb-enter={g.key}>
             Enter score
           </button>
