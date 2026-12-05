@@ -6,7 +6,10 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+// The components are .tsx (the tests' own tsconfig has no JSX setting; vitest compiles them), as tests/court-display.test.ts does.
+// @ts-ignore
 import { OverachieverPick } from '../src/pages/admin/OverachieverList';
+// @ts-ignore
 import { OverReveal, OverStatic } from '../src/tournament/OverLine';
 import { prizeKinds, prizeWords } from '../shared/prizeReveal';
 import type { CongratsView } from '../shared/tournament';

@@ -552,7 +552,7 @@ export async function writeEnd(ctx: Ctx, group: GroupRow, t: EndRow, night: Awai
 /** The three small reads (in the screen's own batch while the switch is on): the banners up now, their winners, and every medal. */
 /** Zip 130 round 3: the result row is one of the Overachiever's winners as End recorded them (their row carries the prize card's Nice). */
 const OVER_WINNER_SQL = `SELECT 1 FROM tournaments ot, json_each(CASE WHEN json_valid(ot.award_pick) THEN ot.award_pick ELSE '{}' END, '$.overWon.winners') ow
-  WHERE ot.id = r.tournament_id AND json_extract(ow.value, '$.id') = r.player_id AND COALESCE(json_extract(ow.value, '$.cents'), 0) > 0`;
+  WHERE ot.id = r.tournament_id AND ow.type = 'object' AND json_extract(ow.value, '$.id') = r.player_id AND COALESCE(json_extract(ow.value, '$.cents'), 0) > 0`;
 
 export function awardsReads(groupId: string, nowMs: number): ReadSpec[] {
   const now = new Date(nowMs).toISOString();
@@ -749,7 +749,7 @@ export async function tournamentHistory(ctx: Ctx): Promise<TournamentHistoryView
     ctx.db.prepare(`SELECT t.id, t.name, t.final_date, t.format, t.ended_at FROM tournaments t WHERE t.group_id = ? AND t.status = 'ended' AND ${NOT_HIDDEN} ORDER BY t.final_date DESC, t.ended_at DESC`).bind(group.id),
     ctx.db
       .prepare(
-        `SELECT r.tournament_id, r.player_id, r.finish, r.medal, r.award, r.team_name, p.display_name, t.visibility, t.format, t.ended_at FROM tournament_results r JOIN tournaments t ON t.id = r.tournament_id JOIN players p ON p.id = r.player_id
+        `SELECT r.tournament_id, r.player_id, r.finish, r.medal, r.award, r.team_name, p.display_name, t.visibility, t.format, t.ended_at, t.award_pick FROM tournament_results r JOIN tournaments t ON t.id = r.tournament_id JOIN players p ON p.id = r.player_id
          WHERE t.group_id = ? AND t.status = 'ended' AND ${NOT_HIDDEN} ORDER BY r.rowid`,
       )
       .bind(group.id),
@@ -799,7 +799,7 @@ export async function tournamentHistory(ctx: Ctx): Promise<TournamentHistoryView
 /** The admin Players sheet's TOURNAMENTS card for one player (null when they have played none, or the switch is off). */
 /** Zip 80: a player's finished tournaments, one read, word for word (the player summary sends it in its prefetch). */
 export const playerTournamentsRead = (groupId: string, playerId: string) => ({
-  sql: `SELECT t.name, t.final_date, t.format, r.finish, p2.display_name AS partner, r.medal, t.visibility, t.ended_at FROM tournament_results r JOIN tournaments t ON t.id = r.tournament_id
+  sql: `SELECT t.name, t.final_date, t.format, r.finish, p2.display_name AS partner, r.medal, t.visibility, t.ended_at, t.award_pick FROM tournament_results r JOIN tournaments t ON t.id = r.tournament_id
        LEFT JOIN players p2 ON p2.id = r.partner_id
        WHERE r.player_id = ? AND t.group_id = ? AND t.status = 'ended' AND ${NOT_HIDDEN} ORDER BY t.final_date DESC, t.ended_at DESC`,
   values: [playerId, groupId] as unknown[],
@@ -875,14 +875,15 @@ export async function skillsHistory(ctx: Ctx): Promise<SkillsView> {
  * and not an Americano night whose reveal is still playing (the board shows the winner first). The same rule as awardsReads' medal counts and
  * withoutRevealing, so a sheet's rows always match the medals on screen.
  */
-export const shownMedal = (r: { medal: number; visibility: string; format: string; ended_at: string | null }, nowMs: number): boolean =>
-  !!r.medal && r.visibility === 'all' && !(r.format === 'americano' && revealHolding(r.ended_at, nowMs));
+export const shownMedal = (r: { medal: number; visibility: string; format: string; ended_at: string | null; award_pick?: string | null }, nowMs: number): boolean =>
+  // Zip 130 round 3: a night with an Overachiever holds until its secondary reveal is over too (as withoutRevealing does).
+  !!r.medal && r.visibility === 'all' && !(r.format === 'americano' && revealHolding(r.ended_at, nowMs, hasOverWinner(r.award_pick)));
 
 /** One player's medals, newest first: one small read, only on the tap (nothing on any page load). */
 export async function winsOf(ctx: Ctx, groupId: string, name: string): Promise<WinsView> {
   const { results } = await ctx.db
     .prepare(
-      `SELECT t.name, t.final_date, t.format, t.visibility, t.ended_at, r.medal, p2.display_name AS partner
+      `SELECT t.name, t.final_date, t.format, t.visibility, t.ended_at, t.award_pick, r.medal, p2.display_name AS partner
        FROM tournament_results r JOIN tournaments t ON t.id = r.tournament_id JOIN players p ON p.id = r.player_id LEFT JOIN players p2 ON p2.id = r.partner_id
        WHERE p.group_id = ? AND p.display_name = ? AND t.group_id = ? AND t.status = 'ended' AND t.visibility = 'all' AND r.medal = 1
        ORDER BY t.final_date DESC, t.ended_at DESC, t.id`,
@@ -933,7 +934,7 @@ export async function adminWins(ctx: Ctx): Promise<WinsView> {
 export async function championsOf(ctx: Ctx, groupId: string, holdReveal = true): Promise<ChampionsView> {
   const { results } = await ctx.db
     .prepare(
-      `SELECT t.id AS tournament_id, t.name, t.final_date, t.format, t.visibility, t.ended_at, r.medal, r.team_name, p.display_name
+      `SELECT t.id AS tournament_id, t.name, t.final_date, t.format, t.visibility, t.ended_at, t.award_pick, r.medal, r.team_name, p.display_name
        FROM tournament_results r JOIN tournaments t ON t.id = r.tournament_id JOIN players p ON p.id = r.player_id
        WHERE t.group_id = ? AND p.group_id = ? AND t.status = 'ended' AND t.visibility = 'all' AND r.medal = 1
        ORDER BY t.final_date DESC, t.ended_at DESC, t.id, r.rowid`,
