@@ -184,8 +184,12 @@ const scan = (page, sel) =>
       for (const width of [420, 390, 320]) {
         for (const scheme of ['light', 'dark']) {
           const { page, ctx, errors } = await b.playerPage('Parker', { width, scheme, dsf: 2, height: 1100 });
+          // A phone that already saw the board (the helper loads the page twice, and the first load marks it seen) opens on the folded results
+          // row: its Standings button opens the board, and the line is under it. A phone that did not, gets the finished board with the line.
           const line = page.locator('[data-tc-over]').first();
-          await line.waitFor({ timeout: 30000 });
+          await page.locator('[data-tc-over], [data-tc-results-open]').first().waitFor({ timeout: 30000 });
+          if (!(await line.count())) await page.locator('[data-tc-results-open]').click();
+          await line.waitFor({ timeout: 10000 });
           const text = flat(await line.innerText());
           assert(/^Overachiever award: .+, \$7 (Beat expectations by \d+\.\d points per game\.|Matched expectations\.|Came closest to expectations\.)$/.test(text), `line: ${text}`);
           const [fam, bodyFam] = await line.evaluate((el) => [getComputedStyle(el).fontFamily, getComputedStyle(document.body).fontFamily]);
