@@ -13,9 +13,12 @@
 //                    real code, timed 6 seconds after the stage tap, with the Overachiever set at Finalize (Edit awards' choice) to a player who
 //                    won nothing else / to 1st place / to 2nd place. View as anyone in the night: the board, then "And the Overachiever is..."
 //                    and the name. View as the Overachiever: after it, Home's face-down prize cards. The answer names who to view as (`who`).
+// The three secondary reveal stages first turn the award's switch on if its row is missing: the preview database is shared, and a re-seed from another channel
+// drops the row (it happened twice in this zip), which would make End record no award. This is the preview-only test route; live never runs it.
 import type { Ctx } from './context';
 import type { requireAdmin } from './auth';
-import { withOver, withOverPick } from '../shared/overachiever';
+import { OVERACHIEVER, withOver, withOverPick } from '../shared/overachiever';
+import { newId } from './crypto';
 
 export const ZIP130_STAGES = ['zip130_night', 'zip130_end', 'zip130_revealed', 'zip130_off', 'zip130_doubles', 'zip130_partner', 'zip130_sr_only', 'zip130_sr_first', 'zip130_sr_second'] as const;
 export type Zip130Stage = (typeof ZIP130_STAGES)[number];
@@ -45,6 +48,12 @@ export interface Zip130Deps {
 }
 
 export async function zip130Stage(ctx: Ctx, group: Group, stage: Zip130Stage, deps: Zip130Deps): Promise<unknown> {
+  if (stage.startsWith('zip130_sr_')) await ctx.db
+    .prepare(
+      "INSERT INTO task_log (id, group_id, session_id, task, kind, at) SELECT ?, ?, NULL, ?, 'mark', ? WHERE NOT EXISTS (SELECT 1 FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark')",
+    )
+    .bind(newId(), group.id, OVERACHIEVER.task, ctx.nowIso, group.id, OVERACHIEVER.task)
+    .run();
   switch (stage) {
     case 'zip130_night':
       return { ...(await deps.americano('am_round3')), stage };

@@ -408,11 +408,18 @@ describe('zip 130 round 3: the secondary reveal and the winner’s prize card', 
   it('Nobody, $0 or the switch off: no moment (no name with the board) and no card', async () => {
     const w = await previewWorld();
     await w.sw(false);
-    const made = (await w.stage('zip130_sr_only')) as { id: string; tapMs: number };
-    w.ctx.app.now = made.tapMs + 1000;
+    // The sr stages turn the switch back on (a re-seed from another channel drops its row), so the off case runs on the revealed stage.
+    const made = await w.stage('zip130_revealed');
     expect(w.overCredit(made.id)).toEqual([]);
     for (const n of ['Parker', 'Vic', 'Wren']) expect((await w.group(n)).tournament.results.over, n).toBeUndefined();
-    w.ctx.app.now = made.tapMs + REVEAL_OVER_HOLD_MS;
     for (const n of NAMES.slice(1)) expect((await w.group(n)).tourAwards?.congrats?.overCents, n).toBeUndefined();
+  });
+
+  it('a secondary reveal stage turns the award switch on when a re-seed dropped it, and pays the award', async () => {
+    const w = await previewWorld();
+    await w.sw(false);
+    const made = (await w.stage('zip130_sr_only')) as { id: string; tapMs: number };
+    expect((await w.ctx.organizer.call('GET', '/api/admin/dashboard')).data.overachieverForAll).toBe(true);
+    expect(w.overCredit(made.id).length).toBeGreaterThan(0);
   });
 });
