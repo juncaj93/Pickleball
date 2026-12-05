@@ -303,12 +303,14 @@ export async function zip131Start(ctx: Ctx, group: Group, other: (stage: string)
   // Parker, Quinn and Vic join as players do (fake database only), not paid: 4 in with Alex, someone owes.
   const session = await getSession(ctx.db, group.id, gameId);
   const added: { s: string; p: string }[] = [];
+  let already = 0;
   for (const name of ['Parker', 'Quinn', 'Vic']) {
     const p = await ctx.db.prepare('SELECT id FROM players WHERE group_id = ? AND display_name = ? AND is_active = 1').bind(group.id, name).first<{ id: string }>();
     if (!session || !p) continue;
     const res = await joinSession(ctx.db, session, p.id, ctx.nowMs, 'auto', settingsOf(group)).catch(() => null);
     if (res?.result === 'confirmed') added.push({ s: gameId, p: p.id });
+    else if (res?.result === 'already_confirmed') already += 1;
   }
   await ctx.db.prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) VALUES (?, ?, NULL, ?, 'mark', ?, ?)").bind(newId(), group.id, SEATS, JSON.stringify(added), ctx.nowIso).run();
-  return { ok: base.ok !== false && added.length === 3, stage: 'zip131_start', game: gameId, tonight: !late, joined: added.length };
+  return { ok: base.ok !== false && added.length + already === 3, stage: 'zip131_start', game: gameId, tonight: !late, joined: added.length + already };
 }

@@ -10306,3 +10306,10 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
 - Checked only, no change: Time check and the amber Running late line both show while someone is late; 6a done in Zip 113; 6c ("Tournament style TBD") left as is.
 - Tests: postal-mime moved to dev packages (only tests use it). Stale browser checks brought up to date (admin-r3, admin-v2, zip58, zip79, zip83, zip121 J, dead Extra selectors). New e2e/zip131.cjs in the suite.
 - No database, money or settings change. Admin load unchanged (Home 4 trips / 64 statements, check 2 / 16).
+
+### 🎾131 round 2 (preview only)
+- Tournament test: the short list holds only "131: cleanup (start here)" with six tap steps; it books tonight on Court 4 and joins Parker, Quinn, Vic (fake database only, undone by the 121 reset). The 127 stages sit under All tests.
+- Texts: Last call (nobody owes) reads "Pickleball <when>! / Still in? Can’t make it? Tell me <tonight|now> to avoid cancel fees."; plain Check-in opens with the same first line; Need players reads "Only N in. We need X more or we cancel the court <tonight|now|soon>." Tournament style TBD and the Telegram alert line unchanged.
+- Settings: every section starts closed each visit; the old saved key `pb_settings_open` is cleared; no link points at one section.
+- Venue charge alert: NOT removed. Mark paid writes the venue_paid rows that Money > Totals "Paid to the venue" reads (Zip 116), tournament nights included. Waiting on Alex.
+- Merged main f88722c (🎾123 b1239ca). Admin load unchanged: Home 4 trips / 64 statements, 5-second check 2 / 16.
