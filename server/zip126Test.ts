@@ -1,13 +1,13 @@
 // Zip 126 (🎾126.rec column), PREVIEW ONLY: the "126: Rec column" stages of the Tournament test page (server/tournamentTest.ts calls these;
 // the same preview-only route, nothing on live). Each builds finished tournaments with the preview's names (the Zip 79 Skills world, with 2, 5
 // or 8 columns) and sets a few Recs exactly as the Skills table's Save writes them (players.rec_level):
-//   zip126_two     2 tournaments. Admin > History > Skills: Rec plain for Vic (3.0, his latest), blue for Sage (3.5, above her 3.4) and Rowan
-//                  (3.4, below his 3.5), a dash for everyone else. Tap a Rec (or a dash) to pick, Save or Clear Rec.
+//   zip126_two     2 tournaments. Admin > History > Skills: Rec plain for Vic (3.0, his latest), blue for Sage (4.0, above her 3.4) and Rowan
+//                  (3.0, below his 3.5), a dash for everyone else. Tap a Rec (or a dash) to pick, Save or Clear Rec. (Zip 127: Recs on the five levels.)
 //   zip126_five    the same Recs, 5 tournaments (Zip 79's world).
 //   zip126_eight   the same Recs, 8 tournaments: the table slides; it opens at its right edge (the newest columns and Rec), Player stays pinned.
-//   zip126_signup  5 tournaments, then Winter Classic with sign-up open (Vic, Parker and Rowan not on its list). Vic's Rec 3.2 (his latest is 3.0): View as Vic, Sign up: 3.0 picked
-//                  ("PREVIOUS RATING"), RECOMMENDED on 3.2. Parker's Rec is 3.6+, the same as his latest: no tag. Rowan's 3.4 is below his
-//                  3.5: RECOMMENDED on 3.4, 3.5 still picked.
+//   zip126_signup  5 tournaments, then Winter Classic with sign-up open (Vic, Parker and Rowan not on its list). Vic's Rec 3.5 (his latest is 3.0): View as Vic, Sign up: 3.0 picked
+//                  ("PREVIOUS"), RECOMMENDED on 3.5. Parker's Rec is 3.5, the same as his latest (3.6 counts as 3.5): no tag. Rowan's 3.0 is below his
+//                  3.5: RECOMMENDED on 3.0 (Zip 127: 3.0 opens picked, 3.5 keeps PREVIOUS).
 import type { Ctx } from './context';
 import type { GroupRow } from './repo';
 
@@ -39,15 +39,16 @@ const LEVELS8: Record<string, (number | null)[]> = {
   Alex: [340, 340, 340, 340, 340, 340, 340, 340],
   Reese: [null, null, null, null, null, null, null, 275],
 };
-const lastOf = (n: number) => ({
+export const lastOf = (n: number) => ({
   past: EIGHT.slice(-n),
   levels: Object.fromEntries(Object.entries(LEVELS8).map(([k, v]) => [k, v.slice(-n)])),
 });
 
-/** The Skills stages' Recs: Vic the same as his latest (plain), Sage above hers and Rowan below his (both blue). */
-const SKILLS_RECS: Record<string, number> = { Vic: 300, Sage: 350, Rowan: 340 };
-/** The sign-up stage's Recs: Vic above (the tag on 3.2), Parker the same (no tag), Rowan below (the tag on 3.4). */
-const SIGNUP_RECS: Record<string, number> = { Vic: 320, Parker: 360, Rowan: 340 };
+/** The Skills stages' Recs: Vic the same as his latest (plain), Sage above hers and Rowan below his (both blue). Zip 127: on the five levels
+ *  (Sage's 3.4 counts as 3.5, so her Rec is 4.0; Rowan's is 3.0). */
+const SKILLS_RECS: Record<string, number> = { Vic: 300, Sage: 400, Rowan: 300 };
+/** The sign-up stage's Recs: Vic above (the tag on 3.5), Parker the same (his 3.6 counts as 3.5: no tag), Rowan below (the tag on 3.0). */
+const SIGNUP_RECS: Record<string, number> = { Vic: 350, Parker: 350, Rowan: 300 };
 
 export interface Zip126Helpers {
   /** Zip 79's builder: these tournaments (ended, Everyone) and each player's finalized level at them. */

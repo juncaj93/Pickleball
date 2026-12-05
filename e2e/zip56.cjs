@@ -828,12 +828,12 @@ async function main() {
     await shot(a.page, 'K-totals-tickets');
     await a.ctx.close();
   });
-  await check('K a level is picked once: Vic signs up at 3.4, backs out; signing up again skips the level (it stays 3.4); Edit sign-up is dates only', async () => {
+  await check('K a level is picked once: Vic signs up at 3.5, backs out; signing up again skips the level (it stays 3.5); Edit sign-up is dates only', async () => {
     await stage('signup');
     const id = (await dash()).tournament.id;
     const v = await phone('Vic');
     const open = (await v.answer()).data.tournament.openDates;
-    assert((await v.post('/api/tournament/signup', { tournamentId: id, level: 340, dates: [open[0]] })).status === 200, 'Vic signs up');
+    assert((await v.post('/api/tournament/signup', { tournamentId: id, level: 350, dates: [open[0]] })).status === 200, 'Vic signs up');
     assert((await v.post('/api/tournament/back-out', { tournamentId: id })).data.result === 'backed_out', 'Vic backs out');
     await v.close();
     const p = await playerPage('Vic');
@@ -853,7 +853,7 @@ async function main() {
     await shot(p.page, 'K-edit-dates-only');
     await p.ctx.close();
     d = await dash();
-    assert(d.tournament.signups.find((s) => s.name === 'Vic').pickedLevel === 340, 'still 3.4');
+    assert(d.tournament.signups.find((s) => s.name === 'Vic').pickedLevel === 350, 'still 3.5');
   });
   await check('K the soft fade shows only while there is more to scroll: the Create calendar at the top, not at its end; the sign-up sheet', async () => {
     await stage('none');

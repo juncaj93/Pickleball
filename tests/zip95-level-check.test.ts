@@ -51,37 +51,40 @@ async function previewWorld(extra: string[] = []) {
 describe('zip 95: the rules', () => {
   it('80% or more of at least 3 regular games, or the champion; never the top level', () => {
     expect(qualifies({ played: 5, won: 5, champion: false, level: 300 })).toBe(true);
-    expect(qualifies({ played: 5, won: 4, champion: false, level: 320 })).toBe(true);
-    expect(qualifies({ played: 5, won: 3, champion: false, level: 320 })).toBe(false);
+    expect(qualifies({ played: 5, won: 4, champion: false, level: 300 })).toBe(true);
+    expect(qualifies({ played: 5, won: 3, champion: false, level: 300 })).toBe(false);
     expect(qualifies({ played: 3, won: 3, champion: false, level: 300 })).toBe(true);
     expect(qualifies({ played: 2, won: 2, champion: false, level: 300 })).toBe(false);
     expect(qualifies({ played: 5, won: 2, champion: true, level: 300 })).toBe(true);
-    expect(qualifies({ played: 5, won: 5, champion: true, level: 360 })).toBe(false);
+    // Zip 127: 4.0 is the top.
+    expect(qualifies({ played: 5, won: 5, champion: true, level: 400 })).toBe(false);
     expect(qualifies({ played: 5, won: 5, champion: true, level: null })).toBe(false);
     expect(qualifies({ played: 10, won: 8, champion: false, level: 350 })).toBe(true);
     expect(qualifies({ played: 9, won: 7, champion: false, level: 350 })).toBe(false);
   });
   it('the gray line and the levels above', () => {
     expect(levelCheckLine({ played: 5, won: 5, champion: false, level: 300 })).toBe('3.0 · won all 5 games');
-    expect(levelCheckLine({ played: 5, won: 4, champion: true, level: 320 })).toBe('3.2 · won 4 of 5, champion');
+    expect(levelCheckLine({ played: 5, won: 4, champion: true, level: 350 })).toBe('3.5 · won 4 of 5, champion');
+    // An old level still reads as its number.
     expect(levelCheckLine({ played: 0, won: 0, champion: true, level: 275 })).toBe('2.7 · champion');
-    expect(levelsAbove(300)).toEqual([320, 340, 350, 360]);
-    expect(levelsAbove(350)).toEqual([360]);
-    expect(savedLevel('320')).toBe(320);
+    expect(levelsAbove(300)).toEqual([350, 400]);
+    expect(levelsAbove(350)).toEqual([400]);
+    expect(savedLevel('350')).toBe(350);
+    expect(savedLevel('320')).toBeNull();
     expect(savedLevel('no')).toBeNull();
     expect(savedLevel('333')).toBeNull();
   });
 });
 
 describe('zip 95 part 1: the Level check card', () => {
-  it('Locked doubles: Vic 5-0 and Wren 4-1 champion; not Parker (3.6+), Alex (the organizer), Rowan and Zoe (3-2); until 3 days after the end', async () => {
+  it('Locked doubles: Vic 5-0 and Wren 4-1 champion; not Parker (4.0, the top), Alex (the organizer), Rowan and Zoe (3-2); until 3 days after the end', async () => {
     const w = await previewWorld();
     const id = await w.stage('zip95_check');
     const card = await w.card();
     expect(card).toMatchObject({ tournamentId: id, name: 'The Cold Open' });
     expect(card.rows.map((r: any) => [r.name, r.level, r.line])).toEqual([
       ['Vic', 300, '3.0 · won all 5 games'],
-      ['Wren', 320, '3.2 · won 4 of 5, champion'],
+      ['Wren', 300, '3.0 · won 4 of 5, champion'],
     ]);
     const ended = w.all('SELECT ended_at FROM tournaments WHERE id = ?', id)[0].ended_at as string;
     expect(card.until).toBe(new Date(Date.parse(ended) + 3 * DAY).toISOString());
@@ -90,7 +93,7 @@ describe('zip 95 part 1: the Level check card', () => {
     // Three days after the end: gone, and a late answer is refused.
     w.ctx.app.now = Date.parse(ended) + 3 * DAY + 60_000;
     expect(await w.card()).toBeUndefined();
-    expect((await w.save(id, 'Vic', 320)).status).toBe(409);
+    expect((await w.save(id, 'Vic', 350)).status).toBe(409);
     w.ctx.app.now = Date.parse(ended) + 3 * DAY - 60_000;
     expect((await w.card()).rows).toHaveLength(2);
   });
@@ -101,14 +104,14 @@ describe('zip 95 part 1: the Level check card', () => {
     // Not a level above theirs, not a level, a player the card does not ask about.
     expect((await w.save(id, 'Vic', 300)).status).toBe(400);
     expect((await w.save(id, 'Vic', 310)).status).toBe(400);
-    expect((await w.save(id, 'Rowan', 360)).status).toBe(409);
+    expect((await w.save(id, 'Rowan', 400)).status).toBe(409);
     expect((await w.save(id, 'Parker', null)).status).toBe(409);
-    const yes = await w.save(id, 'Vic', 320);
+    const yes = await w.save(id, 'Vic', 350);
     expect(yes.status, yes.text).toBe(200);
     expect(yes.data.changed).toBe(true);
     expect((await w.card()).rows.map((r: any) => r.name)).toEqual(['Wren']);
     // A second tap (or another phone) changes nothing: the first answer stands.
-    const again = await w.save(id, 'Vic', 360);
+    const again = await w.save(id, 'Vic', 400);
     expect(again.status).toBe(409);
     expect(again.data.message).toBe('Vic was already answered. Look again.');
     expect((await w.save(id, 'Wren', undefined as never)).status).toBe(400);
@@ -116,14 +119,14 @@ describe('zip 95 part 1: the Level check card', () => {
     expect(await w.card()).toBeUndefined();
     const rows = w.all("SELECT task, detail, session_id FROM task_log WHERE task LIKE 'level_check:%' ORDER BY detail");
     expect(rows).toEqual([
-      { task: `level_check:${id}:${w.byName.Vic}`, detail: '320', session_id: null },
+      { task: `level_check:${id}:${w.byName.Vic}`, detail: '350', session_id: null },
       { task: `level_check:${id}:${w.byName.Wren}`, detail: 'no', session_id: null },
     ]);
     // Activity says what was done, in words.
     const act = ((await w.ctx.organizer.call('GET', '/api/admin/activity')).data.entries as ActivityEntry[])
       .filter((e) => e.action === 'tournament_level_check')
       .map((e) => activityText(e, 'America/Detroit', 'Alex'));
-    expect(act).toEqual(['Alex kept Wren’s level after The Cold Open', 'Alex suggested 3.2 for Vic next time (after The Cold Open)']);
+    expect(act).toEqual(['Alex kept Wren’s level after The Cold Open', 'Alex suggested 3.5 for Vic next time (after The Cold Open)']);
     // Money untouched: the stage and the answers wrote no credit and no ticket.
     expect(w.all('SELECT COUNT(*) AS n FROM credit_ledger')[0].n).toBe(0);
     expect(w.all('SELECT COUNT(*) AS n FROM tournament_tickets')[0].n).toBe(0);
@@ -158,14 +161,14 @@ describe('zip 95 part 1: the Level check card', () => {
   it('a level the organizer changed is the one used; an Only me tournament never asks; nothing at all after a canceled one', async () => {
     const w = await previewWorld();
     const id = await w.stage('zip95_check');
-    // Alex set Vic to 3.6+ on the night: the top level, so not asked.
-    w.sql('UPDATE tournament_results SET approved_level = 360 WHERE tournament_id = ? AND player_id = ?', id, w.byName.Vic);
+    // Alex set Vic to 4.0 on the night: the top level, so not asked.
+    w.sql('UPDATE tournament_results SET approved_level = 400 WHERE tournament_id = ? AND player_id = ?', id, w.byName.Vic);
     expect((await w.card()).rows.map((r: any) => r.name)).toEqual(['Wren']);
-    w.sql('UPDATE tournament_results SET approved_level = 340 WHERE tournament_id = ? AND player_id = ?', id, w.byName.Vic);
-    expect((await w.card()).rows[0]).toMatchObject({ name: 'Vic', level: 340, line: '3.4 · won all 5 games' });
+    w.sql('UPDATE tournament_results SET approved_level = 350 WHERE tournament_id = ? AND player_id = ?', id, w.byName.Vic);
+    expect((await w.card()).rows[0]).toMatchObject({ name: 'Vic', level: 350, line: '3.5 · won all 5 games' });
     w.sql("UPDATE tournaments SET visibility = 'me' WHERE id = ?", id);
     expect(await w.card()).toBeUndefined();
-    expect((await w.save(id, 'Wren', 340)).status).toBe(409);
+    expect((await w.save(id, 'Wren', 350)).status).toBe(409);
   });
 
   it('Americano: each player’s own rounds, from the saved scores; the 1st place medal is the champion', async () => {
@@ -196,24 +199,24 @@ describe('zip 95 part 1: the Level check card', () => {
     expect((card?.rows ?? []).map((r: any) => [r.name, r.line]).sort()).toEqual(expected);
     // The 1st place medal holder is asked whatever their rounds (unless at the top or the organizer).
     const gold = results.find((r) => r.medal === 1)!;
-    if (gold.level < 360 && gold.player_id !== organizer) expect(card.rows.some((r: any) => r.name === gold.name)).toBe(true);
+    if (gold.level < 400 && gold.player_id !== organizer) expect(card.rows.some((r: any) => r.name === gold.name)).toBe(true);
   });
 });
 
 describe('zip 95 part 2: the next sign-up', () => {
-  it('Vic: 3.0 picked (previous), 3.2 recommended; Wren (No): nothing new; nobody else’s answer reaches anyone', async () => {
+  it('Vic: 3.0 picked (previous), 3.5 recommended; Wren (No): nothing new; nobody else’s answer reaches anyone', async () => {
     const w = await previewWorld(['Kai']);
     await w.stage('zip95_signup');
     const vic = await w.tour('Vic');
     expect(vic.status).toBe('signup');
     expect(vic.me).toBeNull();
     expect(vic.previousLevel).toBe(300);
-    expect(vic.recommendedLevel).toBe(320);
-    // Wren is on Winter Classic's list (no level step); off it, she starts on 3.2 with nothing new (Alex said No).
+    expect(vic.recommendedLevel).toBe(350);
+    // Wren is on Winter Classic's list (no level step); off it, she starts on 3.0 with nothing new (Alex said No).
     expect((await w.tour('Wren')).previousLevel).toBeUndefined();
     w.sql("DELETE FROM tournament_signups WHERE player_id = ? AND tournament_id = (SELECT id FROM tournaments WHERE name = 'Winter Classic')", w.byName.Wren);
     const wren = await w.tour('Wren');
-    expect(wren.previousLevel).toBe(320);
+    expect(wren.previousLevel).toBe(300);
     expect(wren.recommendedLevel).toBeUndefined();
     expect(JSON.stringify(wren)).not.toMatch(/"no"|level_check/);
     expect((await w.tour('Kai')).recommendedLevel).toBeUndefined();
@@ -226,9 +229,9 @@ describe('zip 95 part 2: the next sign-up', () => {
     const winter = await w.stage('zip95_signup');
     const vic = await playerPhone(w.c, 'Vic');
     const t = (await vic.call('GET', '/api/group')).data.tournament;
-    expect(t.recommendedLevel).toBe(320);
-    // He signs up for Winter Classic (picking 3.2: the level up, a screen thing only); then Winter Classic is canceled and Spring Fling opens.
-    const up = await vic.call('POST', '/api/tournament/signup', { tournamentId: winter, level: 320, dates: [t.openDates[0]] });
+    expect(t.recommendedLevel).toBe(350);
+    // He signs up for Winter Classic (picking 3.5: the level up, a screen thing only); then Winter Classic is canceled and Spring Fling opens.
+    const up = await vic.call('POST', '/api/tournament/signup', { tournamentId: winter, level: 350, dates: [t.openDates[0]] });
     expect(up.status, up.text).toBe(200);
     expect((await w.ctx.organizer.call('POST', `/api/admin/tournament/${winter}/cancel`, {})).status).toBe(200);
     const made = await w.ctx.organizer.call('POST', '/api/admin/tournament', {
@@ -247,11 +250,11 @@ describe('zip 95 part 2: the next sign-up', () => {
     // A canceled sign-up never uses it up.
     expect((await view()).name).toBe('Spring Fling');
     expect((await view()).previousLevel).toBe(300);
-    expect((await view()).recommendedLevel).toBe(320);
+    expect((await view()).recommendedLevel).toBe(350);
     // Signed up but never locked in (Winter Classic as if it went ahead and he did not pay): still there.
     w.sql("UPDATE tournaments SET status = 'ended', ended_at = ?, canceled_at = NULL WHERE id = ?", new Date(MORNING - 3_600_000).toISOString(), winter);
     w.sql("UPDATE tournament_signups SET status = 'in' WHERE tournament_id = ? AND player_id = ?", winter, w.byName.Vic);
-    expect((await view()).recommendedLevel).toBe(320);
+    expect((await view()).recommendedLevel).toBe(350);
     // An I paid for the whole ticket still waiting counts as locked in (as everyone sees it): used up.
     w.sql(
       `INSERT INTO tournament_tickets (id, tournament_id, player_id, place, place_at, price_cents, credit_cents, paid_cents, claim_cents, claim_at, created_at, updated_at)
@@ -266,21 +269,21 @@ describe('zip 95 part 2: the next sign-up', () => {
     // A back out (the sign-up 'out', the spot given back): it shows again.
     w.sql("UPDATE tournament_tickets SET place = 'none', paid_cents = 0 WHERE id = 'z95k'");
     w.sql("UPDATE tournament_signups SET status = 'out' WHERE tournament_id = ? AND player_id = ?", winter, w.byName.Vic);
-    expect((await view()).recommendedLevel).toBe(320);
+    expect((await view()).recommendedLevel).toBe(350);
     // Locked in, but that tournament canceled: it shows again.
     w.sql("UPDATE tournament_tickets SET place = 'spot', paid_cents = 1600 WHERE id = 'z95k'");
     w.sql("UPDATE tournament_signups SET status = 'in' WHERE tournament_id = ? AND player_id = ?", winter, w.byName.Vic);
     expect((await view()).recommendedLevel).toBeUndefined();
     w.sql("UPDATE tournaments SET status = 'canceled', canceled_at = ? WHERE id = ?", new Date(MORNING).toISOString(), winter);
-    expect((await view()).recommendedLevel).toBe(320);
+    expect((await view()).recommendedLevel).toBe(350);
   });
 
   it('nothing new when the recommended level IS the previous one (Alex already raised him)', async () => {
     const w = await previewWorld();
     await w.stage('zip95_signup');
-    w.sql("UPDATE tournament_results SET approved_level = 320 WHERE player_id = ? AND tournament_id = (SELECT id FROM tournaments WHERE name = 'The Cold Open')", w.byName.Vic);
+    w.sql("UPDATE tournament_results SET approved_level = 350 WHERE player_id = ? AND tournament_id = (SELECT id FROM tournaments WHERE name = 'The Cold Open')", w.byName.Vic);
     const vic = await w.tour('Vic');
-    expect(vic.previousLevel).toBe(320);
+    expect(vic.previousLevel).toBe(350);
     expect(vic.recommendedLevel).toBeUndefined();
   });
 });

@@ -20,7 +20,7 @@ export interface SkillsView {
 
 export type SkillsSort = 'level' | 'improved' | 'name';
 
-/** 275 -> 2.7, 360 -> 3.6 (the number on the list; 3.6+ counts as 3.6). */
+/** 350 -> 3.5, 400 -> 4.0; an old value keeps its number (275 -> 2.7, 360 -> 3.6, 320 -> 3.2). */
 export const levelNum = (v: number): number => Number(levelShort(v));
 /** A change in tenths, rounded (no 0.30000000000000004). */
 const tenths = (x: number): number => Math.round(x * 10) / 10;
@@ -173,9 +173,9 @@ export function trendOf(p: Player, today: string): Trend {
   return { current: p.levels[p.levels.length - 1].level, pill, points, list };
 }
 
-/** The chart's y axis, bottom to top: the seven levels, evenly spaced ("3.6+" on top). */
+/** The chart's y axis, bottom to top: the five levels, evenly spaced ("4.0" on top; Zip 127). An old value (3.2) sits between its steps. */
 export const CHART_LEVELS = LEVELS.map((l) => ({ value: l.value, label: l.label }));
-/** A level's step on the y axis (0 = 2.5); a value between steps sits between them. */
+/** A level's step on the y axis (0 = 2.0); a value between steps sits between them. */
 export function levelStep(v: number): number {
   const i = LEVELS.findIndex((l) => l.value === v);
   if (i >= 0) return i;

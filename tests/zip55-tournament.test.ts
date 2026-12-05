@@ -39,11 +39,11 @@ async function organizerPhone(ctx: Ctx) {
 }
 
 describe('the shared rules (words from the pictures)', () => {
-  it('levels copied word for word from mock 05, 3.6+ shown as 3.6 on the level list', () => {
-    expect(LEVELS.map((l) => l.label)).toEqual(['2.5', '2.7', '3.0', '3.2', '3.4', '3.5', '3.6+']);
-    expect(LEVELS[0].text).toBe('Learning the rules and serve. Short rallies.');
-    expect(LEVELS[6].text).toBe('Reliable dinks and drop shots. Smart about speed. Almost no easy misses.');
-    expect(levelLabel(360)).toBe('3.6+');
+  it('levels: Zip 127’s five, word for word from Alex (an old 3.6 shows as 3.6)', () => {
+    expect(LEVELS.map((l) => l.label)).toEqual(['2.0', '2.5', '3.0', '3.5', '4.0']);
+    expect(LEVELS[0].text).toBe('Brand new. Learning rules and serving.');
+    expect(LEVELS[4].text).toBe('Plays extremely consistently and strategically.');
+    expect(levelLabel(360)).toBe('3.6');
     expect(levelShort(360)).toBe('3.6');
     expect(levelShort(300)).toBe('3.0');
   });
@@ -234,23 +234,23 @@ describe('sign up, Edit sign-up, back out', () => {
     const ctx = await world();
     const id = await open(ctx);
     const blair = await playerPhone(ctx, 'Blair');
-    const r = await blair.call('POST', '/api/tournament/signup', { tournamentId: id, level: 340, dates: [DATES[1], DATES[0]] });
+    const r = await blair.call('POST', '/api/tournament/signup', { tournamentId: id, level: 350, dates: [DATES[1], DATES[0]] });
     expect(r.status, r.text).toBe(200);
-    await (await playerPhone(ctx, 'Casey')).call('POST', '/api/tournament/signup', { tournamentId: id, level: 275, dates: [DATES[0]] });
+    await (await playerPhone(ctx, 'Casey')).call('POST', '/api/tournament/signup', { tournamentId: id, level: 250, dates: [DATES[0]] });
     const b = (await blair.call('GET', '/api/group')).data.tournament;
-    expect(b.me).toEqual({ level: 340, dates: [DATES[0], DATES[1]], formatVote: 'either' });
+    expect(b.me).toEqual({ level: 350, dates: [DATES[0], DATES[1]], formatVote: 'either' });
     expect(b.names).toEqual(['Blair', 'Casey']);
     const devon = (await group(ctx, 'Devon')).tournament;
     expect(devon.me).toBeNull();
     expect(devon.names).toEqual(['Blair', 'Casey']);
     // Never anyone's level to another player. (The random id is left out of the look: it can hold those digits by chance.)
     const seen = JSON.stringify({ ...devon, id: undefined });
-    expect(seen).not.toContain('340');
-    expect(seen).not.toContain('275');
+    expect(seen).not.toContain('350');
+    expect(seen).not.toContain('250');
     const t = (await dash(ctx)).tournament;
     expect(t.signups.map((s: any) => [s.name, s.pickedLevel, s.level, s.reviewed])).toEqual([
-      ['Blair', 340, 340, false],
-      ['Casey', 275, 275, false],
+      ['Blair', 350, 350, false],
+      ['Casey', 250, 250, false],
     ]);
   });
 
@@ -269,13 +269,13 @@ describe('sign up, Edit sign-up, back out', () => {
     const id = await open(ctx);
     const blair = await playerPhone(ctx, 'Blair');
     const casey = await playerPhone(ctx, 'Casey');
-    await blair.call('POST', '/api/tournament/signup', { tournamentId: id, level: 320, dates: [DATES[0]] });
+    await blair.call('POST', '/api/tournament/signup', { tournamentId: id, level: 250, dates: [DATES[0]] });
     ctx.app.advance(60_000);
     await casey.call('POST', '/api/tournament/signup', { tournamentId: id, level: 300, dates: [DATES[1]] });
     ctx.app.advance(60_000);
     // A level sent with the edit (an older screen) is ignored: only the dates change.
-    expect((await blair.call('PUT', '/api/tournament/signup', { tournamentId: id, level: 340, dates: [DATES[2], DATES[3]] })).status).toBe(200);
-    expect((await blair.call('GET', '/api/group')).data.tournament.me).toEqual({ level: 320, dates: [DATES[2], DATES[3]], formatVote: 'either' });
+    expect((await blair.call('PUT', '/api/tournament/signup', { tournamentId: id, level: 350, dates: [DATES[2], DATES[3]] })).status).toBe(200);
+    expect((await blair.call('GET', '/api/group')).data.tournament.me).toEqual({ level: 250, dates: [DATES[2], DATES[3]], formatVote: 'either' });
     // Back out: off the list for everyone.
     ctx.app.advance(60_000);
     expect((await blair.call('POST', '/api/tournament/back-out', { tournamentId: id })).data.result).toBe('backed_out');
@@ -287,14 +287,14 @@ describe('sign up, Edit sign-up, back out', () => {
     // Edit after backing out is refused.
     expect((await blair.call('PUT', '/api/tournament/signup', { tournamentId: id, dates: [DATES[0]] })).status).toBe(409);
     // Off the list, their card knows the level they picked first (Sign up skips the level step).
-    expect((await blair.call('GET', '/api/group')).data.tournament.lockedLevel).toBe(320);
+    expect((await blair.call('GET', '/api/group')).data.tournament.lockedLevel).toBe(250);
     // Sign up again: at the end of the list, with the FIRST level, whatever this tap sends (the loophole is closed).
     ctx.app.advance(60_000);
-    await blair.call('POST', '/api/tournament/signup', { tournamentId: id, level: 340, dates: [DATES[0]] });
+    await blair.call('POST', '/api/tournament/signup', { tournamentId: id, level: 350, dates: [DATES[0]] });
     expect((await casey.call('GET', '/api/group')).data.tournament.names).toEqual(['Casey', 'Blair']);
-    expect((await blair.call('GET', '/api/group')).data.tournament.me).toEqual({ level: 320, dates: [DATES[0]], formatVote: 'either' });
+    expect((await blair.call('GET', '/api/group')).data.tournament.me).toEqual({ level: 250, dates: [DATES[0]], formatVote: 'either' });
     const history = ctx.app.db.raw.prepare("SELECT level, set_by FROM tournament_level_history WHERE player_id = ? ORDER BY created_at").all(ctx.byName.Blair);
-    expect(history).toEqual([{ level: 320, set_by: 'player' }]);
+    expect(history).toEqual([{ level: 250, set_by: 'player' }]);
     const lines = (await ctx.organizer.call('GET', '/api/admin/activity')).data.entries.map((e: any) => e.action);
     expect(lines.filter((a: string) => a.startsWith('tournament_'))).toEqual(expect.arrayContaining(['tournament_signup', 'tournament_signup_edited', 'tournament_back_out', 'tournament_created']));
   });
@@ -314,14 +314,14 @@ describe('the level list and picking the date', () => {
     const id = await create(ctx, { visibility: 'all' });
     const sage = await playerPhone(ctx, 'Casey');
     await sage.call('POST', '/api/tournament/signup', { tournamentId: id, level: 300, dates: [DATES[0]] });
-    const r = await ctx.organizer.call('PUT', `/api/admin/tournament/${id}/level`, { playerId: ctx.byName.Casey, level: 340 });
+    const r = await ctx.organizer.call('PUT', `/api/admin/tournament/${id}/level`, { playerId: ctx.byName.Casey, level: 350 });
     expect(r.status, r.text).toBe(200);
-    expect((await dash(ctx)).tournament.signups[0]).toMatchObject({ name: 'Casey', pickedLevel: 300, level: 340, reviewed: true });
+    expect((await dash(ctx)).tournament.signups[0]).toMatchObject({ name: 'Casey', pickedLevel: 300, level: 350, reviewed: true });
     expect((await sage.call('GET', '/api/group')).data.tournament.me.level).toBe(300);
     expect((await ctx.organizer.call('PUT', `/api/admin/tournament/${id}/level`, { playerId: ctx.byName.Devon, level: 340 })).status).toBe(409);
     expect((await ctx.organizer.call('PUT', `/api/admin/tournament/${id}/level`, { playerId: ctx.byName.Casey, level: 310 })).status).toBe(400);
     const lines = (await ctx.organizer.call('GET', '/api/admin/activity')).data.entries;
-    expect(lines.find((e: any) => e.action === 'tournament_level').details).toMatchObject({ player: 'Casey', level: '3.4', tournament: 'Winter Classic' });
+    expect(lines.find((e: any) => e.action === 'tournament_level').details).toMatchObject({ player: 'Casey', level: '3.5', tournament: 'Winter Classic' });
   });
 
   it('pick the date: tickets open at once (Alex); sign-up then only offers that date; Edit changes dates only; the date stays (Reschedule moves it)', async () => {
@@ -476,28 +476,28 @@ describe('review fixes (fresh reviewer, Zip 55)', () => {
     const id = await create(ctx, { visibility: 'all' });
     const blair = await playerPhone(ctx, 'Blair');
     await blair.call('POST', '/api/tournament/signup', { tournamentId: id, level: 300, dates: [DATES[0]] });
-    await ctx.organizer.call('PUT', `/api/admin/tournament/${id}/level`, { playerId: ctx.byName.Blair, level: 340 });
+    await ctx.organizer.call('PUT', `/api/admin/tournament/${id}/level`, { playerId: ctx.byName.Blair, level: 400 });
     const row = async () => (await dash(ctx)).tournament.signups.find((s: any) => s.name === 'Blair');
-    expect(await row()).toMatchObject({ pickedLevel: 300, level: 340, reviewed: true });
+    expect(await row()).toMatchObject({ pickedLevel: 300, level: 400, reviewed: true });
     // Dates only: the organizer's level stays.
     await blair.call('PUT', '/api/tournament/signup', { tournamentId: id, dates: [DATES[0], DATES[1]] });
-    expect(await row()).toMatchObject({ pickedLevel: 300, level: 340, reviewed: true });
+    expect(await row()).toMatchObject({ pickedLevel: 300, level: 400, reviewed: true });
     // A level sent with an edit is ignored: still the first pick, still the organizer's level.
-    await blair.call('PUT', '/api/tournament/signup', { tournamentId: id, level: 320 });
-    expect(await row()).toMatchObject({ pickedLevel: 300, level: 340, reviewed: true });
+    await blair.call('PUT', '/api/tournament/signup', { tournamentId: id, level: 250 });
+    expect(await row()).toMatchObject({ pickedLevel: 300, level: 400, reviewed: true });
     // Back out and sign up again with another level: the FIRST pick stays, and so does the organizer's level. Only the organizer changes it.
     await ctx.organizer.call('PUT', `/api/admin/tournament/${id}/level`, { playerId: ctx.byName.Blair, level: 350 });
     await blair.call('POST', '/api/tournament/back-out', { tournamentId: id });
     await blair.call('POST', '/api/tournament/signup', { tournamentId: id, level: 250, dates: [DATES[0]] });
     expect(await row()).toMatchObject({ pickedLevel: 300, level: 350, reviewed: true });
     await blair.call('POST', '/api/tournament/back-out', { tournamentId: id });
-    await blair.call('POST', '/api/tournament/signup', { tournamentId: id, level: 360, dates: [DATES[0]] });
+    await blair.call('POST', '/api/tournament/signup', { tournamentId: id, level: 400, dates: [DATES[0]] });
     expect(await row()).toMatchObject({ pickedLevel: 300, level: 350, reviewed: true });
     // The level history: the one pick, and the organizer's two.
     const h = ctx.app.db.raw.prepare('SELECT level, set_by FROM tournament_level_history WHERE player_id = ? ORDER BY rowid').all(ctx.byName.Blair);
     expect(h).toEqual([
       { level: 300, set_by: 'player' },
-      { level: 340, set_by: 'organizer' },
+      { level: 400, set_by: 'organizer' },
       { level: 350, set_by: 'organizer' },
     ]);
   });

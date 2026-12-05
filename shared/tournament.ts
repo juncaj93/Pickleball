@@ -29,34 +29,68 @@ export function tournamentsAllowed(flag: string | undefined | null): boolean {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Levels (copied word for word from the sign-up picture, mock 05). Stored in hundredths: 250 = 2.5, 360 = 3.6+.
+// Levels. Zip 127 (Alex, Dec 4): FIVE levels, the words exactly as Alex wrote them (until Zip 127 there were seven: 2.5 2.7 3.0 3.2 3.4 3.5
+// 3.6+). Stored in hundredths: 200 = 2.0 ... 400 = 4.0. A stored value that is not one of the five (an old 3.2, a 2.7) is never a crash: it
+// shows as its plain number ("3.2") and snaps to the nearest of the five wherever a pick is needed (snapLevel).
 // ---------------------------------------------------------------------------------------------------------------------
 
 export interface Level {
   value: number;
-  /** As the sign-up list shows it ("3.6+"). */
+  /** As the sign-up list shows it ("4.0"). */
   label: string;
-  /** As the organizer's level list shows it ("3.6"). */
+  /** As the organizer's level list shows it ("4.0"; the same as `label` since Zip 127, which dropped "3.6+"). */
   short: string;
   text: string;
 }
 
 export const LEVELS: readonly Level[] = [
-  { value: 250, label: '2.5', short: '2.5', text: 'Learning the rules and serve. Short rallies.' },
-  { value: 275, label: '2.7', short: '2.7', text: 'Keeps short rallies going. Avoids the backhand.' },
-  { value: 300, label: '3.0', short: '3.0', text: 'Steady rallies. Still learning to dink.' },
-  { value: 320, label: '3.2', short: '3.2', text: 'Dinks work about half the time. Learning drop shots.' },
-  { value: 340, label: '3.4', short: '3.4', text: "Steady dinks. Drop shots don’t always land. Misses easy ones sometimes." },
-  { value: 350, label: '3.5', short: '3.5', text: 'Steady dinks. Drop shots usually land. Smart about speed. Few easy misses.' },
-  { value: 360, label: '3.6+', short: '3.6', text: 'Reliable dinks and drop shots. Smart about speed. Almost no easy misses.' },
+  { value: 200, label: '2.0', short: '2.0', text: 'Brand new. Learning rules and serving.' },
+  { value: 250, label: '2.5', short: '2.5', text: 'Holds short rallies. Working on backhand/serve.' },
+  { value: 300, label: '3.0', short: '3.0', text: 'Longer rallies, but learning strategy/control.' },
+  { value: 350, label: '3.5', short: '3.5', text: 'Strategic hits, anticipating opponent’s shots.' },
+  { value: 400, label: '4.0', short: '4.0', text: 'Plays extremely consistently and strategically.' },
 ];
 
 export const isLevel = (v: unknown): v is number => typeof v === 'number' && LEVELS.some((l) => l.value === v);
 export const levelOf = (v: number): Level | null => LEVELS.find((l) => l.value === v) ?? null;
-/** "3.6+" (the sign-up list), or the plain number for a value that is not on the list. */
-export const levelLabel = (v: number): string => levelOf(v)?.label ?? (v / 100).toFixed(2).replace(/0$/, '');
-/** "3.6" (the organizer's level list). */
-export const levelShort = (v: number): string => levelOf(v)?.short ?? (v / 100).toFixed(2).replace(/0$/, '');
+/** The plain number of a stored value that is not one of the five: the old list's 2.7 (275) and 3.6+ (360) keep the number they showed. */
+const plainLevel = (v: number): string => (v === 275 ? '2.7' : v === 360 ? '3.6' : (Math.round(v) / 100).toFixed(2).replace(/0$/, ''));
+/** "3.5" (the sign-up list), or the plain number for a value that is not on the list ("3.2"). */
+export const levelLabel = (v: number): string => levelOf(v)?.label ?? plainLevel(v);
+/** "3.5" (the organizer's level list), or the plain number. */
+export const levelShort = (v: number): string => levelOf(v)?.short ?? plainLevel(v);
+/** Zip 127: the nearest of the five levels (a tie goes up: 2.75 -> 3.0); below 2.0 -> 2.0, above 4.0 -> 4.0. A level is returned as it is. */
+export function snapLevel(v: number): number {
+  let best = LEVELS[0].value;
+  for (const l of LEVELS) if (Math.abs(l.value - v) <= Math.abs(best - v)) best = l.value;
+  return best;
+}
+/** Zip 127: the seven levels before Zip 127 (hundredths). A phone still showing the old list can send one: it is saved snapped (levelPick). */
+export const OLD_LEVELS: readonly number[] = [250, 275, 300, 320, 340, 350, 360];
+/** Zip 127: a level a tap sent, as it is saved: one of the five as it is, one of the OLD seven snapped to the nearest of the five; anything
+ *  else null (refused). */
+export const levelPick = (v: unknown): number | null =>
+  isLevel(v) ? v : typeof v === 'number' && OLD_LEVELS.includes(v) ? snapLevel(v) : null;
+/** Zip 127: snapLevel in SQL over a column or expression (the same cut points: a tie goes up). NULL stays NULL. */
+export const SNAP_LEVEL_SQL = (x: string): string =>
+  `(CASE WHEN ${x} IS NULL THEN NULL WHEN ${x} < 225 THEN 200 WHEN ${x} < 275 THEN 250 WHEN ${x} < 325 THEN 300 WHEN ${x} < 375 THEN 350 ELSE 400 END)`;
+/** Zip 127: a level_counts column ('{"300":3,"350":6}') as counts per level of the five (anything else is dropped; none: {}). */
+export function levelCountsOf(json: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (typeof json !== 'string' || !json) return out;
+  try {
+    const o = JSON.parse(json) as Record<string, unknown>;
+    for (const l of LEVELS) {
+      const n = Number(o?.[String(l.value)]);
+      if (Number.isFinite(n) && n > 0) out[String(l.value)] = Math.floor(n);
+    }
+  } catch {
+    /* a broken value shows no balls */
+  }
+  return out;
+}
+/** snapLevel for a value that may be missing (null stays null). */
+export const snapLevelOrNull = (v: number | null | undefined): number | null => (typeof v === 'number' && Number.isFinite(v) ? snapLevel(v) : null);
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Sizes and court plans (the approved pictures 01, 02 and 03). The plan sets the court time; the ticket is the same for every size.
@@ -695,6 +729,12 @@ export interface PlayerTournamentView {
     over?: { names: string; amount: string; reason: string };
   };
   /**
+   * Zip 127: how many players have each level as their LATEST level (the same levels as History > Skills: each active player's finalized level
+   * at their last ended tournament; an old level counts on the nearest of the five). Counts only, never names: Sign up, step 1 shows one
+   * pickleball per player on each level's row. Only with the level step (no `lockedLevel`, not on the list). Keys are the five levels' values.
+   */
+  levelCounts?: Record<string, number>;
+  /**
    * Zip 79: a player who played a tournament before: the level agreed for them at their LAST tournament (the organizer's level if he changed
    * it, else their own pick). Sign up starts with it picked ("PREVIOUS RATING"); picking higher plays the level up. Only on a sign-up still open
    * to them, and never with `lockedLevel` (that one skips the level step).
@@ -702,7 +742,7 @@ export interface PlayerTournamentView {
   previousLevel?: number;
   /**
    * Zip 95 (pictures 3 and 4): the level the organizer recommended for this player. Its row shows a small green "RECOMMENDED" tag with
-   * "Based on recent performance"; `previousLevel` stays picked. Not while they are locked in for a later tournament that is not canceled (a
+   * "Based on recent performance". Zip 127: the Sign up sheet opens with it SELECTED (`previousLevel` keeps the PREVIOUS pill). Not while they are locked in for a later tournament that is not canceled (a
    * canceled one, or a back out before locking in, brings it back). Zip 126: the player's one Rec (Admin > History > Skills, or the Level
    * check card's Save), sent only when it DIFFERS from `previousLevel` (higher or lower).
    */

@@ -24,6 +24,7 @@ import { downgradeLeftovers, isZip114Stage, zip114Stage, ZIP114_STAGES } from '.
 import { isZip119Stage, zip119Stage, ZIP119_STAGES } from './zip119Test';
 import { isZip125Stage, zip125Stage, ZIP125_STAGES } from './zip125Test';
 import { isZip126Stage, zip126Stage, ZIP126_STAGES } from './zip126Test';
+import { isZip127Stage, zip127Stage, ZIP127_STAGES } from './zip127Test';
 import { isZip130Stage, zip130Stage, ZIP130_STAGES } from './zip130Test';
 import { isZip117Stage, zip117Stage } from './zip117Test';
 
@@ -341,10 +342,10 @@ const isZip92Stage = (s: string): s is Zip92Stage => (ZIP92_STAGES as readonly s
 // Zip 95 (🎾95.level check), on the fake database only (no ticket, credit or money row is written):
 //   zip95_check    "95: level check after a tournament": The Cold Open, a Locked doubles night that ended last night (10 PM): Net Ninjas (Vic +
 //                  Parker) 5-0 in the round robin and its extra round, Third Shot Gang (Wren + Alex) 4-1 and the Final, Kitchen Crew (Rowan + Zoe)
-//                  3-2 and 3rd place. Home: the Level check card with Vic ("3.0 · won all 5 games") and Wren ("3.2 · won 4 of 5, champion").
-//                  Not on it: Parker (3.6+, the top), Alex (the organizer), Rowan and Zoe (3-2: 60%).
-//   zip95_signup   "95: next sign-up with a recommendation": the same night five days back, answered (Vic: Yes, 3.2; Wren: No), and Winter Classic
-//                  with sign-up open (Vic not on the list). View as Vic, Sign up: 3.0 picked (PREVIOUS RATING), 3.2 RECOMMENDED; pick 3.2 and
+//                  3-2 and 3rd place. Home: the Level check card with Vic ("3.0 · won all 5 games") and Wren ("3.0 · won 4 of 5, champion").
+//                  Not on it: Parker (4.0, the top), Alex (the organizer), Rowan and Zoe (3-2: 60%). (Zip 127: the five levels.)
+//   zip95_signup   "95: next sign-up with a recommendation": the same night five days back, answered (Vic: Yes, 3.5; Wren: No), and Winter Classic
+//                  with sign-up open (Vic not on the list). View as Vic, Sign up: 3.0 picked (PREVIOUS), 3.5 RECOMMENDED; pick 3.5 and
 //                  Next: the level up. View as Wren: no tag.
 export const ZIP95_STAGES = ['zip95_check', 'zip95_signup'] as const;
 type Zip95Stage = (typeof ZIP95_STAGES)[number];
@@ -452,7 +453,7 @@ const isZip86Stage = (s: string): s is Zip86Stage => (ZIP86_STAGES as readonly s
 export const ZIP87_STAGES = ['zip87_early', 'zip87_payday', 'zip87_past', 'zip87_paid', 'zip87_gameday', 'zip87_allset', 'zip87_prizes'] as const;
 type Zip87Stage = (typeof ZIP87_STAGES)[number];
 const isZip87Stage = (s: string): s is Zip87Stage => (ZIP87_STAGES as readonly string[]).includes(s);
-export const TEST_STAGES = [...ZIP130_STAGES, ...ZIP126_STAGES, ...ZIP125_STAGES, ...ZIP119_STAGES, ...ZIP118_STAGES, ...ZIP116_STAGES, ...ZIP115_STAGES, ...ZIP114_STAGES, ...ZIP112_STAGES, ...ZIP107_STAGES, ...ZIP106_STAGES, ...ZIP104_STAGES, ...ZIP97_STAGES, ...ZIP95_STAGES, ...ZIP94_STAGES, ...ZIP92_STAGES, ...ZIP90_STAGES, ...ZIP89_STAGES, ...ZIP88_STAGES, ...ZIP87_STAGES, ...ZIP86_STAGES, ...ZIP85_STAGES, ...ZIP83_STAGES, ...VENUE_STAGES, ...ZIP79_STAGES, ...ZIP77_STAGES, ...ZIP74_STAGES, ...ZIP70_STAGES, ...ZIP58_STAGES, ...AM_STAGES, ...DAY_STAGES, 'none', 'signup', 'date_picked', 'tickets_open', 'all_locked', 'odd', 'canceled', 'rescheduled', 'closed', 'hidden', 'vote_open', 'vote_majority', 'vote_tie', 'vote_finalize', 'speed_check', ...COUNTDOWN_STAGES, ...STYLE_STAGES, ...ZIP66_STAGES, 'zip71_teams'] as const;
+export const TEST_STAGES = [...ZIP130_STAGES, ...ZIP127_STAGES, ...ZIP126_STAGES, ...ZIP125_STAGES, ...ZIP119_STAGES, ...ZIP118_STAGES, ...ZIP116_STAGES, ...ZIP115_STAGES, ...ZIP114_STAGES, ...ZIP112_STAGES, ...ZIP107_STAGES, ...ZIP106_STAGES, ...ZIP104_STAGES, ...ZIP97_STAGES, ...ZIP95_STAGES, ...ZIP94_STAGES, ...ZIP92_STAGES, ...ZIP90_STAGES, ...ZIP89_STAGES, ...ZIP88_STAGES, ...ZIP87_STAGES, ...ZIP86_STAGES, ...ZIP85_STAGES, ...ZIP83_STAGES, ...VENUE_STAGES, ...ZIP79_STAGES, ...ZIP77_STAGES, ...ZIP74_STAGES, ...ZIP70_STAGES, ...ZIP58_STAGES, ...AM_STAGES, ...DAY_STAGES, 'none', 'signup', 'date_picked', 'tickets_open', 'all_locked', 'odd', 'canceled', 'rescheduled', 'closed', 'hidden', 'vote_open', 'vote_majority', 'vote_tie', 'vote_finalize', 'speed_check', ...COUNTDOWN_STAGES, ...STYLE_STAGES, ...ZIP66_STAGES, 'zip71_teams'] as const;
 const isStyleStage = (s: string): boolean => (STYLE_STAGES as readonly string[]).includes(s);
 type CountdownStage = (typeof COUNTDOWN_STAGES)[number];
 const isCountdown = (s: string): s is CountdownStage => (COUNTDOWN_STAGES as readonly string[]).includes(s);
@@ -660,6 +661,11 @@ export async function tournamentTestStage(ctx: Ctx, body: Record<string, unknown
     ctx.db.prepare(`UPDATE players SET is_active = 0 WHERE group_id = ? AND display_name IN (${ZIP115_EXTRA.map((n) => `'${n}'`).join(', ')}) AND phone_number LIKE '%555-022%'`).bind(group.id),
   ]);
   if (stage === 'none') return { ok: true, stage };
+  if (isZip127Stage(stage))
+    return zip127Stage(ctx, group, stage, {
+      past: (list, levels) => pastLevels(ctx, group, list, levels),
+      signup: () => tournamentTestStage(ctx, { ...body, stage: 'signup' }) as Promise<{ id?: string }>,
+    });
   // Zip 125 (🎾125.tourney drilldown): History > Tournaments with one finished tournament of every kind (server/zip125Test.ts).
   if (isZip125Stage(stage))
     return zip125Stage(ctx, group, stage, {
@@ -2068,11 +2074,12 @@ async function zip79Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmi
 
 /** Zip 95: the five teams of The Cold Open (Locked doubles), each player's level (hundredths), seat 1 to 5. */
 const ZIP95_TEAMS: { name: string; players: [string, number][] }[] = [
-  { name: 'Net Ninjas', players: [['Vic', 300], ['Parker', 360]] },
-  { name: 'Third Shot Gang', players: [['Wren', 320], ['Alex', 340]] },
-  { name: 'Kitchen Crew', players: [['Rowan', 350], ['Zoe', 275]] },
+  // Zip 127: on the five levels (Parker 4.0 is the top, so never on the card; Wren 3.0).
+  { name: 'Net Ninjas', players: [['Vic', 300], ['Parker', 400]] },
+  { name: 'Third Shot Gang', players: [['Wren', 300], ['Alex', 350]] },
+  { name: 'Kitchen Crew', players: [['Rowan', 350], ['Zoe', 250]] },
   { name: 'Dill With It', players: [['Sage', 300], ['Quinn', 250]] },
-  { name: 'Dink Dynasty', players: [['Christopher Vanderberg', 300], ['Reese', 275]] },
+  { name: 'Dink Dynasty', players: [['Christopher Vanderberg', 300], ['Reese', 250]] },
 ];
 /**
  * The night's regular games (round, court, seats, winner side): the round robin in 5 rounds, then an extra round of 3 games, so the records are
@@ -2105,10 +2112,10 @@ async function zip95Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmi
   // Last night (the sign-up stage: five nights back).
   const { id, endedAt, idOf } = await endedColdOpen(ctx, group, todayKeyMinus(ctx.nowMs, group.timezone, signup ? 5 : 1));
   if (signup) {
-    // Alex's answers on the card, saved the way the card saves them: Vic Yes at 3.2, Wren No.
+    // Alex's answers on the card, saved the way the card saves them: Vic Yes at 3.5 (Zip 127: the five levels), Wren No.
     await ctx.db.batch(
       [
-        ['Vic', '320'],
+        ['Vic', '350'],
         ['Wren', LEVEL_CHECK_NO],
       ].map(([name, detail]) =>
         ctx.db
@@ -2116,7 +2123,7 @@ async function zip95Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmi
           .bind(newId(), group.id, levelCheckTask(id, idOf.get(name) ?? ''), detail, new Date(Date.parse(endedAt) + 12 * 3_600_000).toISOString()),
       ).concat(
         // Zip 126: Vic's Save also wrote his Rec (the card's Save writes both); Wren's No leaves hers empty.
-        ctx.db.prepare('UPDATE players SET rec_level = 320 WHERE id = ? AND group_id = ?').bind(idOf.get('Vic') ?? '', group.id),
+        ctx.db.prepare('UPDATE players SET rec_level = 350 WHERE id = ? AND group_id = ?').bind(idOf.get('Vic') ?? '', group.id),
       ),
     );
     return { ...made, ok: true, stage };

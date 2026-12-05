@@ -1983,7 +1983,7 @@ dialog.sheet.tc-tw-overlay {
 
 
 /* Zip 79 (picture skills/01): the level agreed at the player's last tournament. A small gray caps "PREVIOUS RATING" over its words; while
-   another level is picked the row grays (gray fill, gray number and words; the label stays). Picked again, it is the usual green row. */
+   another level is picked it looks like any unpicked row (Zip 127); picked, it is the usual green row. */
 .tm-level-prevwrap {
   display: block;
 }
@@ -1997,14 +1997,8 @@ dialog.sheet.tc-tw-overlay {
   text-transform: uppercase;
   color: var(--ink-2);
 }
-.tm-level-prev-off {
-  background: var(--fill);
-  border-color: var(--fill);
-}
-.tm-level-prev-off .tm-level-num,
-.tm-level-prev-off .tm-level-text {
-  color: var(--ink-2);
-}
+/* Zip 127 (Alex, Dec 5): while another level is picked the PREVIOUS row looks exactly like the other unpicked rows (same background, border
+   and text color); only its small gray PREVIOUS pill marks it. (The tm-level-prev-off class stays as a hook; it has no look of its own.) */
 
 /* Zip 95 (pictures 3 and 4): the level the organizer recommended after the player's last tournament. A small green caps pill "RECOMMENDED",
    then "Based on recent performance" in small green words, over the level's words. Never picked by itself: the previous level stays picked.
@@ -2058,4 +2052,110 @@ dialog.sheet.tc-tw-overlay {
 }
 .tc-early-foot.tc-early-gold {
   color: var(--gold);
+}
+
+/* ---------- Zip 127 (🎾127.five levels, mockups/1): five levels, pickleballs per level, the PREVIOUS pill, the key ---------- */
+/* The player's level cards sit 5 px apart (was 8). The format vote list keeps its 8. */
+.tm-levels:not(.tm-levels-flat):not(.tm-votes) {
+  gap: 5px;
+}
+/* The right end of a card: the balls, then the round mark (8 px apart). */
+.tm-level-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+/* One pickleball per player on that level, in ONE row, each about 5 px over the one before (tighter when crowded: --tm-tuck). */
+.tm-level-balls {
+  display: flex;
+  align-items: center;
+  flex: none;
+  margin-right: 2px;
+}
+.tm-level-balls .ball {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+.tm-level-balls .ball + .ball {
+  margin-left: var(--tm-tuck, -5px);
+}
+/* Nobody on that level: a faint dashed circle the size of a ball, so the rows stay even. */
+.tm-level-none {
+  display: block;
+  box-sizing: border-box;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 1.5px dashed var(--line-strong);
+  opacity: 0.7;
+}
+/* "PREVIOUS": a small gray pill, the same shape and size as the green RECOMMENDED pill (replaces Zip 79's "PREVIOUS RATING" caps). */
+.tm-level-prevtag {
+  display: table;
+  margin-bottom: 2px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--fill);
+  line-height: 1.4;
+}
+.tm-level-on .tm-level-prevtag {
+  background: color-mix(in srgb, var(--ink-2) 16%, transparent);
+}
+/* One row under the list: "Not sure? Ask Alex." on the left, the boxed key on the right; the key drops to its own right-aligned line when the
+   row is too narrow. Both 28 px high, the same size and gray. */
+.tm-level-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+  /* Zip 59: the note sits 12 px under the last card. */
+  margin: 12px 0 12px;
+}
+.tm-level-foot .tm-level-note {
+  margin: 0;
+  line-height: 28px;
+}
+.tm-level-key {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: 28px;
+  margin-left: auto;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  line-height: 1;
+  white-space: nowrap;
+}
+.tm-level-key .ball {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+/* 320 px: the round mark is hidden (Zip 59), but the balls stay on the right in its place, never under the words. */
+@media (max-width: 339px) {
+  .tm-levels:not(.tm-levels-flat):not(.tm-votes) .tm-level:has(.tm-level-end) {
+    grid-template-columns: minmax(34px, max-content) minmax(0, 1fr) auto;
+  }
+}
+/* Zip 127: the five levels' words have longer words ("consistently", "strategically."): when the organizer's flat list is narrow for its
+   text size (320 px at 125% text, 390 px at 150%) it puts "YOUR PICK" / "SAGE PICKED" under the words instead of beside them, so no word is
+   squeezed past its box. Measured on the list itself in rem, so bigger text stacks sooner. */
+.tm-levels-flat {
+  container-type: inline-size;
+}
+@container (max-width: 20rem) {
+  .tm-levels-flat .tm-level {
+    grid-template-columns: 3.7em minmax(0, 1fr);
+  }
+  .tm-levels-flat .tm-level-tag {
+    grid-column: 2;
+    justify-self: start;
+  }
 }
