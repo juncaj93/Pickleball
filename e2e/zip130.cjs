@@ -11,6 +11,7 @@
  *   E   zip130_doubles and zip130_partner: the row is "Off" and has no list; type 5, Save: the list shows, "$5". Clear it: Off again.
  *   F   The amount everywhere: the Prizes sheet before the night (Overachiever award row, saved with Save), the row during it, Edit awards at
  *       End (the End card row follows). History > Tournaments > the night: "Overachiever award" under Prizes.
+ *   G   Settings > Feature switches > Overachiever award: ON in the preview; off hides the night row, on brings it back.
  * Screenshots: .data/zip130-shots (not in git); the pictures for Alex at 2x.
  */
 const path = require('node:path');
@@ -246,8 +247,8 @@ const scan = (page, sel) =>
           await over.waitFor({ timeout: 8000 });
           assert((await over.locator('input').inputValue()) === '6', 'kept $6');
         }
-        await over.scrollIntoViewIfNeeded();
-        await page.waitForTimeout(250);
+        await over.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+        await page.waitForTimeout(300);
         await shot(page, `5-prizes-row-390-${scheme}`);
         assert(!errors.length, errors.join(' | '));
         await ctx.close();
@@ -282,6 +283,34 @@ const scan = (page, sel) =>
       await page.getByText('Overachiever award').first().waitFor({ timeout: 10000 });
       await page.getByText('Overachiever award').first().scrollIntoViewIfNeeded();
       await shot(page, '7-history-prizes-390-light');
+      assert(!errors.length, errors.join(' | '));
+      await ctx.close();
+    });
+
+    await check('G Settings > Feature switches: the Overachiever award row is on (preview); off hides the night row, on brings it back', async () => {
+      await b.stage('zip130_night');
+      const { page, ctx, errors } = await b.adminHome({ width: 390 });
+      await page.getByRole('button', { name: 'Settings' }).first().click();
+      const sect = page.locator('details[data-section="switches"]');
+      await sect.waitFor({ state: 'attached', timeout: 10000 });
+      if (!(await sect.evaluate((e) => e.open))) await sect.locator('summary').first().click();
+      // The row may sit in a folded group inside (Live and stable, and so on): open the one that holds it.
+      await page.locator('[data-overachiever-all]').evaluate((el) => {
+        for (let d = el.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;
+      });
+      const sw = page.locator('[data-overachiever-all]');
+      await sw.waitFor({ timeout: 10000 });
+      await sw.scrollIntoViewIfNeeded();
+      assert((await sect.getByText('Overachiever award').count()) >= 1, 'the row name');
+      assert(await sw.isChecked(), 'ON in the preview');
+      await sw.uncheck();
+      await page.waitForFunction(() => !document.querySelector('[data-overachiever-all]')?.checked, null, { timeout: 8000 });
+      await page.waitForTimeout(1200);
+      assert(!(await dash()).tournament.overachiever, 'no row with the switch off');
+      await sw.check();
+      await page.waitForFunction(() => !!document.querySelector('[data-overachiever-all]')?.checked, null, { timeout: 8000 });
+      await page.waitForTimeout(1200);
+      assert((await dash()).tournament.overachiever, 'the row is back');
       assert(!errors.length, errors.join(' | '));
       await ctx.close();
     });

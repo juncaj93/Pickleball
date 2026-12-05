@@ -10248,3 +10248,10 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
 - Tests: unit 5,047 passed, 0 failed. Browser: zip121, zip126, zip10, audit-player-look, audit-player-flows, player-fix1, zip111, zip32, layout-polish, run, texts all green.
 - After: public read-only check on the Pages address (player Home drawn, admin PIN screen, /api/status 200, no page errors). No read-only PIN was available, so the signed-in organizer screens were not checked.
 - With the switch off every screen is main's as before; the 121 look, the sync and auto-in all wait for the Settings row.
+
+## 🎾130.overachiever: preview (Sat Dec 5, 2026; NOT live, waiting for Alex's GO)
+- What: the Overachiever award, a hidden tournament prize for the player who beats their rating the most (math: `shared/overachiever.ts`, fixed 8 points per 1.0 of team rating gap, +/-6 cap, 60/40 split to the lower rated partner, average over scored games). Settings > Feature switches > "Overachiever award" ships OFF on live, ON on the preview.
+- Where: Prizes row "Overachiever award" (Americano $7 to start; Locked doubles and Pick your partner empty), the night card's last row "Overachiever" (organizer only), the End card row and Edit awards, one line under the reveal for everyone after the hold, History > the tournament > Prizes.
+- Money: End pays the amount as game credit (one more `credit_ledger` row, reason `tour:<id>:overachiever`, in End's one batch). The Money sheet and the Prizes boxes count it as a prize. No migration (amount and winner in `tournaments.award_pick`).
+- Admin speed: admin Home 4 trips, 63 statements before and after (scripts/zip82-speed.ts); the switch rides the tournament row's own read.
+- Test stages: "130" on the Tournament test page (server/zip130Test.ts). Tests: tests/zip130-overachiever-math.test.ts, tests/zip130-overachiever-server.test.ts, e2e/zip130.cjs.
