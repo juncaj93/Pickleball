@@ -10282,3 +10282,18 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
 - Preview stages on the Tournament test page: "123: every score is in (start here)" and "123: prizes over the ticket money" (server/zip123Test.ts).
 - Tests: unit 5,082 passed, 0 failed. Browser: all 110 scripts green (11 older scripts now skip the new Settings row when they look for their own
   row on top, the same edit earlier zips made). New: tests/alerts-cleanup.test.ts, e2e/zip123.cjs.
+
+## 🎾123.alerts cleanup: LIVE, switch OFF (Sat Dec 5, 2026, about 2:25 AM Eastern; Alex's typed GO, no game until 4:30 PM)
+- Order: merged main (🎾127 live; three list conflicts in server/tournamentTest.ts, the preview test page and these notes, both sides kept), the
+  Prizes fix below, unit and the full browser suite, then the branch into main (b1239ca).
+- Fix in this deploy (Alex): the Prizes card's tickets number is now EXACTLY the Prizes sheet's Tickets number: the tickets expected before the
+  night (never under 6 players, or the saved Expect), the tickets paid once sales close. The card says "prizes $X, tickets $Y". Because the
+  expected tickets only drop on a refund when more than 6 (or the saved Expect) are in, the card shows less often than with "paid" money.
+- Restore point: `export-20261205072057` in `pickleball-backups` (20 pieces, checked). Time Travel bookmark
+  `00002bb8-00000002-00005138-7cf040aa9df64b2167dd678a4882a590`.
+- Database: no change. Integrity checks (22 + 8 + 14) all 0 before and after. The `alerts_cleanup_on` row: none before and after (switch OFF).
+- Site: production deployment `0fa3d7c3-feed-40f7-9b5d-10dc228867b6`, commit b1239ca. Rollback: `bd6c513a-5daa-42ff-82fc-cf46cd662003`
+  (🎾127, commit 9e276b0). No Worker or error box deploy (no `worker/` change).
+- Tests: unit 5,104 passed, 0 failed. Browser: 111 of 111 scripts green, 3,361 checks (admin-v2 had 1 check fail under load, green alone).
+- After (no sign-in, production Pages address; the custom domain is not reachable from the build machine): / and /admin 200, light and dark, no
+  page errors; /api/status 200; the live build carries the new code. The switch was NOT turned on (Alex does it).
