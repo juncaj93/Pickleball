@@ -10313,3 +10313,13 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
 - Settings: every section starts closed each visit; the old saved key `pb_settings_open` is cleared; no link points at one section.
 - Venue charge alert: NOT removed. Mark paid writes the venue_paid rows that Money > Totals "Paid to the venue" reads (Zip 116), tournament nights included. Waiting on Alex.
 - Merged main f88722c (🎾123 b1239ca). Admin load unchanged: Home 4 trips / 64 statements, 5-second check 2 / 16.
+
+### 🎾131 round 3 (preview only)
+- Venue charge: a tournament night counts on the monthly court card exactly like a booked game, from 12:00 AM of its own day (it used to wait
+  for the night to start, so a card could appear or grow right after the night). Same card, same Mark paid, same Money total; 2-court nights
+  stay courts x hours x $24 (two regular games' worth). Money Dec in zip116_cold_open reads the same before and after (court $120 inside
+  Owed to venue $150, tickets −$162, SO FAR $2, PROJECTED Owed $342, $26). With courts charged on the 1st the night waits for the next 1st.
+- Booking ping: "Booking for <day> opens at 7:00 AM. Book: <link>" (and the 7:30 AM Reminder). "Then set it to Booked" is gone everywhere:
+  the CourtReserve sync fills the court. Golden fixture card fingerprints refreshed; the wording fingerprint test proves nothing else moved.
+- Wording sweep: nothing else was wrong because of the sync. Suggestions only (not changed): the cancel checklist's "Court canceled" button
+  and "Court canceled? Now cancel the game" follow-up; "Is the court booked for the new time?" after a move.
