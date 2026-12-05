@@ -10327,3 +10327,4 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
 - Server: the name only for players (`{ names, mine? }`); a night with an Overachiever holds the ticker, the prize cards, the award credit and the name for players outside the night until the longest board's moment is over (REVEAL_OVER_HOLD_MS, 41.7 s); a night without one keeps the old hold (35.75 s) exactly.
 - Finalize: a tie offers "Share it" (the tied names under it) besides any player and Nobody.
 - Stages: "130: secondary reveal: only the award / 1st place too / 2nd place too" (the button's note names who to view as, and a player who won nothing). "130: reveal looks" removed.
+- The three secondary reveal stages turn the Overachiever switch on first if its row is missing: another channel's re-seed of the shared preview database dropped the row twice in this zip, and End then records no award.
