@@ -14,6 +14,7 @@ import { localParts, zonedTimeToUtc } from '../shared/time';
 import { holidayFor } from '../shared/holidays';
 import { testDates } from '../server/tournamentTest';
 import { todayKey } from '../server/tournament';
+import { ZIP133_IDS } from '../server/zip133Test';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -109,7 +110,7 @@ export async function buildSmallPreview(
   /** `zip63`: Zip 60's profile, then the Tournament test page's "Countdown: 2 days left" stage (tickets open, 6 paid; Vic sees the pay countdown). */
   /** `zip60`: Zip 60's profile (the players vote the format): the Zip 55 profile with NO tournament open (Alex taps Create, the default is "Let players vote"; the Tournament test page has the vote stages). */
   /** `zip66`: one more of last month's games, played by Vic, Reese, Rowan and Wren (Zip 66's "Not signed up" row: who played lately). */
-  opts: { calm?: boolean; zip49?: boolean; zip51?: boolean; zip55?: boolean; zip56?: boolean; zip60?: boolean; zip63?: boolean; zip66?: boolean } = {},
+  opts: { calm?: boolean; zip49?: boolean; zip51?: boolean; zip55?: boolean; zip56?: boolean; zip60?: boolean; zip63?: boolean; zip66?: boolean; zip133?: boolean } = {},
 ): Promise<Seed> {
   const keep: string[] = [];
   /** Zip 38 (Christmas skin): the games the player screens need to show it (tonight, tomorrow); kept in the calm profile, hidden from the organizer's lists. */
@@ -767,6 +768,20 @@ export async function buildSmallPreview(
     summary.push('Zip 58 (one tap away): "The Cold Open", Locked doubles, the four teams, tonight, every pool game in: Kitchen Crew 3-0, Net Ninjas, Third Shot Gang and Dill With It tied 1-2 in a circle (the wheel on organizer Home). The Tournament test page has Final, Final done, Tournament ended, History and Americano: last round in');
     summary.push('Zip 61 Americano (one tap away): "The Cold Open", Americano, all 10 names locked in, tonight at Round 3 (rounds 1 and 2 in, every score in the moment it was entered), courts 1 and 2; View as Vic: Enter score. The Tournament test page has every Americano stage and zip 57\'s');
     summary.push('Zip 57 game day (one tap away): "The Cold Open", Locked doubles, 8 locked in (Net Ninjas Vic and Wren, Dill With It Sage and Christopher, Kitchen Crew Rowan and Zoe, Third Shot Gang Parker and Quinn), tonight, started 10 minutes before the seed, courts 1 and 2; organizer Home: Draft teams. The Tournament test page puts it back to tonight (Game night, no teams yet) or any other stage');
+  }
+
+  // 31. Zip 133 (🎾133.guest): the calm preview also has the Tournament test page's "133: organizer guest" stage (server/zip133Test.ts): tomorrow's
+  //     game with Alex and four paid (Players > Alex's three dots > Add a guest), and two games that ended today, Alex + Sam and no guest, each
+  //     ready to Finalize ($9 and $11 each). Only the real preview seed asks for it (scripts/seed-preview.ts), so other zips' worlds are as before.
+  if (opts.zip133) {
+    w.env.PREVIEW_CALM = 'on';
+    try {
+      await w.org.ok('POST', '/api/admin/tournament-test', { stage: 'zip133_org_guest' });
+    } finally {
+      delete w.env.PREVIEW_CALM;
+    }
+    keep.push(...Object.values(ZIP133_IDS));
+    summary.unshift('Zip 133 (start here): tomorrow 5 PM, Alex + Parker, Rowan, Sage, Wren paid: Players > Alex’s three dots > Add a guest. Two games that ended today (Alex + Sam, and no guest) wait for Finalize on Home: $9 and $11 each');
   }
 
   await refresh();

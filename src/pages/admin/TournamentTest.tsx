@@ -19,8 +19,9 @@ const noop = () => undefined;
  * Zip 83 (Alex, Nov 24; SITE_RULES "Tournament test list"): the page shows only the stages of the zip being tested. Every older stage, and the
  * older look tools (Ball look, Pools look), sit behind one small "All tests" link at the bottom. The next zip changes THIS_ZIP to its own.
  */
-// Zip 123 first, then Zip 127 (live Dec 5); then 121's (live Dec 4, merged from main), which its browser check (e2e/zip121.cjs) taps on this short list.
+// Zip 133 first (🎾133.guest); then Zip 123, then Zip 127 (live Dec 5); then 121's (live Dec 4, merged from main), which its browser check (e2e/zip121.cjs) taps on this short list.
 const THIS_ZIP: readonly string[] = [
+  'zip133_org_guest',
   'zip123_done', 'zip123_prizes',
   'zip127_signup', 'zip127_two', 'zip127_five', 'zip95_check',
   'zip121_icons', 'zip121_created', 'zip121_fixtime', 'zip121_nocourt', 'zip121_alerts', 'zip121_long', 'zip121_broken', 'zip121_autoin',
@@ -47,6 +48,12 @@ const EARLY_LOOK: NightModel = {
 };
 
 const STAGES = [
+  // Zip 133 (🎾133.guest): the organizer brings a guest under his own name (server/zip133Test.ts).
+  {
+    stage: 'zip133_org_guest',
+    label: '133: organizer guest (start here)',
+    line: 'Three games, Alex plus Parker, Rowan, Sage and Wren paid. Tomorrow 5 PM: Players > Alex’s three dots > Add a guest. Earlier today, Alex + Sam: Finalize, $9 each. Earlier today, no guest: Finalize, $11 each. Then Money.',
+  },
   // Zip 123 (🎾123.alerts cleanup): the two new admin Home cards (each stage turns the Alerts cleanup row on).
   {
     stage: 'zip123_done',
