@@ -746,19 +746,18 @@ async function main() {
       const rows = await admin.locator('details.set-sect > summary').evaluateAll((s) => s.map((x) => x.getBoundingClientRect().height));
       assert(rows.every((h) => h >= 44), `section rows too short to tap: ${rows}`);
       await admin.screenshot({ path: path.join(SHOTS, 'settings-closed.png'), fullPage: true });
-      // Open and close; open ones are remembered after a reload.
+      // Open and close in place. Zip 131 (Alex): nothing is remembered, so after a reload every section is closed again.
       await admin.locator('details[data-section="schedule"] > summary').click();
       await admin.getByLabel(/Day-before check-in/).waitFor();
       await admin.locator('details[data-section="advanced"] > summary').click();
       await admin.getByLabel(/Plan games ahead/).waitFor();
       await admin.locator('details[data-section="advanced"] > summary').click();
       assert(!(await admin.getByLabel(/Plan games ahead/).isVisible()), 'Advanced should close again');
-      // The phone remembers it as soon as the section finishes closing.
-      await admin.waitForFunction(() => !JSON.parse(localStorage.getItem('pb_settings_open') || '[]').includes('advanced'));
       await admin.reload();
       await tab(admin, 'Settings').click();
-      await admin.locator('details[data-section="schedule"][open]').waitFor();
-      assert((await admin.locator('details[data-section="advanced"][open]').count()) === 0, 'closed sections stay closed');
+      await admin.locator('details.set-sect').first().waitFor();
+      assert((await admin.locator('details.set-sect[open]').count()) === 0, 'a section stayed open after a reload');
+      assert((await admin.evaluate(() => localStorage.getItem('pb_settings_open'))) === null, 'open sections saved on the phone');
     });
 
     await check('Settings autosave: change a number, leave the box, "Saved", reload, it stuck; no Save settings button', async () => {

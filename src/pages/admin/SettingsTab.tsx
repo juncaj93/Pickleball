@@ -9,7 +9,7 @@ import { checkUsualTime, hoursMessageAnyDay } from '../../../shared/bookingHours
 import { COURT_DAY_MAX, COURT_LAST_DAY, dayLabel, DEFAULT_VENUE_DAYS, MEMBERSHIP_DAY_MAX } from '../../../shared/venueAlert';
 import '../../venue-alert.css';
 import '../../booking-hours.css';
-import { setPretend, api, ApiError, copyText, getTheme, navigate, setTheme, storageGet, storageSet, type ThemeChoice, VIEW_ONLY_MESSAGE } from '../../lib';
+import { setPretend, api, ApiError, copyText, getTheme, navigate, setTheme, storageRemove, type ThemeChoice, VIEW_ONLY_MESSAGE } from '../../lib';
 import { ConfirmDialog, Notice, parseWhole, Sheet, useToast } from '../../ui';
 import { formatDateTime, formatShortDate, formatTime, localParts } from '../../../shared/time';
 import { type Autosave, AutoInput, SaveMark, SaveProblem, useAutosave } from './autosave';
@@ -81,15 +81,15 @@ const textBox =
     <input id={id} type={extra.type ?? 'text'} {...extra} value={value} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} aria-invalid={invalid || undefined} />
   );
 
-/** Which collapsed Settings sections are open, remembered on this phone. */
-const OPEN_KEY = 'pb_settings_open';
+/**
+ * Which collapsed Settings sections are open. Zip 131 (Alex): every section starts closed each time the page opens, so nothing is remembered,
+ * on the phone or the server; a tap still opens and closes a section in place. The key older builds saved is cleared once.
+ */
+const OLD_OPEN_KEY = 'pb_settings_open';
 function useOpenSections() {
   const [open, setOpen] = useState<Set<string>>(() => {
-    try {
-      return new Set(JSON.parse(storageGet(OPEN_KEY) || '[]') as string[]);
-    } catch {
-      return new Set();
-    }
+    storageRemove(OLD_OPEN_KEY);
+    return new Set();
   });
   function set(id: string, isOpen: boolean) {
     setOpen((cur) => {
@@ -97,7 +97,6 @@ function useOpenSections() {
       const next = new Set(cur);
       if (isOpen) next.add(id);
       else next.delete(id);
-      storageSet(OPEN_KEY, JSON.stringify([...next]));
       return next;
     });
   }

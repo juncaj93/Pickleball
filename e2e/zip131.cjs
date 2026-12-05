@@ -10,6 +10,7 @@
  *   C  the organizer's TONIGHT / TOM tile: the band flush under the tile's top edge, at least 3 px of air above the number, the tile 62 px;
  *      320 / 390 / 420, light and dark
  *   D  the team names on the player's night screen (the big Next game names) never cut at 320 with text 125 and 150 %
+ *   F  Settings: every section closed each time the page opens, a tap opens and closes in place, nothing remembered (phone or server)
  *   E  the gear menu's Check-in text: 4+ in with someone owing reads "Still in? Pay to confirm."; under 4 reads "Only N in. We need ..."
  * Screenshots: .data/zip131-shots (not in git).
  */
@@ -195,6 +196,51 @@ async function cardsAndCourt() {
       assert(Object.keys(seen).length >= 1, 'no Check-in text in any gear menu');
       assert(!a.errors.length, a.errors.join('; '));
       await a.ctx.close();
+    });
+
+    await check('F Settings: every section closed each time it opens; a tap opens and closes in place; nothing remembered; 320/420, light and dark', async () => {
+      for (const width of [420, 320]) {
+        for (const scheme of ['light', 'dark']) {
+          const a = await b.adminHome({ width, scheme, height: 1000 });
+          // An older build's saved list: cleared, and it opens nothing.
+          await a.page.evaluate(() => localStorage.setItem('pb_settings_open', JSON.stringify(['schedule', 'advanced'])));
+          const toSettings = async () => {
+            await a.page.getByRole('navigation', { name: 'Organizer sections' }).getByRole('button', { name: /^Settings/ }).click();
+            await a.page.locator('details.set-sect').first().waitFor({ timeout: 10000 });
+          };
+          const openCount = () => a.page.locator('details.set-sect[open]').count();
+          await toSettings();
+          assert((await openCount()) === 0, `${width} ${scheme}: a section opened by itself`);
+          assert((await a.page.evaluate(() => localStorage.getItem('pb_settings_open'))) === null, 'the old saved list is still on the phone');
+          const sect = a.page.locator('details.set-sect').first();
+          const id = await sect.getAttribute('data-section');
+          const y0 = (await sect.boundingBox()).y;
+          await sect.locator('> summary').click();
+          await a.page.waitForTimeout(300);
+          assert((await sect.getAttribute('open')) !== null, `${id} did not open`);
+          assert(Math.abs((await sect.boundingBox()).y - y0) <= 1, `${id} moved when it opened`);
+          if (width === 420 || scheme === 'light') await a.page.screenshot({ path: path.join(SHOTS, `F-settings-open-${width}-${scheme}.png`) });
+          await sect.locator('> summary').click();
+          await a.page.waitForTimeout(300);
+          assert((await openCount()) === 0, `${id} did not close`);
+          // Open one, leave the page and come back: closed. Open one and reload: closed.
+          await sect.locator('> summary').click();
+          await a.page.getByRole('navigation', { name: 'Organizer sections' }).getByRole('button', { name: /^Home/ }).click();
+          await a.page.waitForTimeout(400);
+          await toSettings();
+          assert((await openCount()) === 0, `${width} ${scheme}: open again after leaving the page`);
+          await a.page.locator('details.set-sect').first().locator('> summary').click();
+          await a.page.reload();
+          await a.page.locator('.tab-bar, nav').first().waitFor({ timeout: 30000 });
+          await toSettings();
+          assert((await openCount()) === 0, `${width} ${scheme}: open again after a reload`);
+          assert((await a.page.evaluate(() => Object.keys(localStorage).filter((k) => /settings_open|section/i.test(k)))).length === 0, 'something saved on the phone');
+          await a.page.screenshot({ path: path.join(SHOTS, `F-settings-closed-${width}-${scheme}.png`) });
+          await b.noWider(a.page, `F ${width} ${scheme}`);
+          assert(!a.errors.length, a.errors.join('; '));
+          await a.ctx.close();
+        }
+      }
     });
   } finally {
     await b.close();
