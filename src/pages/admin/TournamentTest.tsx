@@ -19,8 +19,9 @@ const noop = () => undefined;
  * Zip 83 (Alex, Nov 24; SITE_RULES "Tournament test list"): the page shows only the stages of the zip being tested. Every older stage, and the
  * older look tools (Ball look, Pools look), sit behind one small "All tests" link at the bottom. The next zip changes THIS_ZIP to its own.
  */
-// Zip 127 first; then 121's (live Dec 4, merged from main), which its browser check (e2e/zip121.cjs) taps on this short list.
+// Zip 123 first, then Zip 127 (live Dec 5); then 121's (live Dec 4, merged from main), which its browser check (e2e/zip121.cjs) taps on this short list.
 const THIS_ZIP: readonly string[] = [
+  'zip123_done', 'zip123_prizes',
   'zip127_signup', 'zip127_two', 'zip127_five', 'zip95_check',
   'zip121_icons', 'zip121_created', 'zip121_fixtime', 'zip121_nocourt', 'zip121_alerts', 'zip121_long', 'zip121_broken', 'zip121_autoin',
 ];
@@ -46,6 +47,17 @@ const EARLY_LOOK: NightModel = {
 };
 
 const STAGES = [
+  // Zip 123 (🎾123.alerts cleanup): the two new admin Home cards (each stage turns the Alerts cleanup row on).
+  {
+    stage: 'zip123_done',
+    label: '123: every score is in (start here)',
+    line: 'Admin Home: "The Cold Open: every score is in" at the very top. Finish it scrolls to End tournament. Confirm winners and end there and the card is gone.',
+  },
+  {
+    stage: 'zip123_prizes',
+    label: '123: prizes over the ticket money',
+    line: 'Tickets open, everyone paid; Parker was taken off (his $16 back as credit). Admin Home: "Prizes are more than the ticket money" at the very top. Change prizes opens the Prizes sheet. Nothing moves by itself.',
+  },
   // Zip 127 (🎾127.five levels): five levels, the balls on the sign-up sheet, the newest Skills column on the five levels.
   {
     stage: 'zip127_signup',

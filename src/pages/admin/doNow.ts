@@ -32,6 +32,8 @@ export function dashboardTasks(d: AdminDashboard, nowMs: number, adminUrl: strin
     defaultDeadlineHours: CANCEL_BY_HOURS, // Zip 76: one clock, start minus 12 hours (as the server)
     links: { admin: adminUrl, book: COURTRESERVE_BOOKING_URL, cancel: COURTRESERVE_CANCEL_URL },
     ...(d.textsR2 === true ? { textsR2: true } : {}),
+    // Zip 123: the cancel card opens with the early warning (the same moment its first Telegram goes).
+    ...(d.alertsCleanup === true ? { cleanup: true } : {}),
   });
 }
 

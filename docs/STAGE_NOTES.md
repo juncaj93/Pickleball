@@ -10267,3 +10267,18 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
 - Site: production deployment `bd6c513a-5daa-42ff-82fc-cf46cd662003`, commit 9e276b0 (main). Rollback: `7f83fbe4-6d3b-4533-af64-ad24ff09381a` (🎾125, 5992c89); a rollback to it needs the 0033 undo SQL first.
 - Integrity checks (22 + 8 + 14) all 0 before and after. Public pages on pickleball-club-9h0.pages.dev load with no page errors; /api/status 200. The read-only PIN check is NOT done (no read-only PIN in this session).
 - December rewrite: RUN on live after Alex's second GO (read-only PIN check skipped by Alex; checked with database reads instead). 4 written, as organizer's levels on The Cold Open (Dec 1): Brandon 3.4 to 3.0, Joe 2.7 to 2.5, Julian 3.2 to 3.5, Nathan 3.2 to 3.0; their own picks stay on record. A second run: 0 changes. Tournaments, tickets, credits, sign-ups and level history: every row identical before and after. Integrity all 0. Public pages load, no page errors. Before this step: Live dry run: 4 changes, Brandon 3.4 to 3.0, Joe 2.7 to 2.5, Julian 3.2 to 3.5, Nathan 3.2 to 3.0; Alec, Alex (3.5 already set by the organizer), Armen, Mitchel, Peter (organizer 3.5), Ryan already match; no open sign-ups or Recs to change.
+
+## 🎾123.alerts cleanup: PREVIEW ONLY, not merged, not deployed live (Sat Dec 5, 2026)
+- Behind a new Settings row "Alerts cleanup" (`ALERTS_CLEANUP`, ships OFF, docs/FEATURE_SWITCHES.md). With it off every Telegram is main's.
+- With it on (docs/SMART_ALERTS.md, "With "Alerts cleanup" on"): booking pings silent once the calendar shows the court booked; no "no court yet"
+  and no finalize Telegram (their cards stay); a drop pings only when it leaves the game under 4; the cancel warning comes in three steps (24 h
+  before the game's own cancel-by, last call 10 h before, a follow-up 30 min later if still under 4 and not canceled); a tournament waiting-list
+  promotion sends ONE Telegram with ready-to-paste text, only when a phone is saved (the phone is never shown); pings for one game in one clock
+  run go out as one message. The 20 per hour cap and the dedupe are unchanged.
+- Admin Home: "<tournament>: every score is in" (Finish it scrolls to End tournament) and "Prizes are more than the ticket money" (Change
+  prizes opens the Prizes sheet), first on Home, only with the row on. Nothing moves money.
+- Not coming: no drop Telegram, no late fee (tests/alerts-cleanup.test.ts).
+- No database change (everything new is in `task_log`). Admin Home: 4 trips / 64 statements before and after with the row off (65 with it on).
+- Preview stages on the Tournament test page: "123: every score is in (start here)" and "123: prizes over the ticket money" (server/zip123Test.ts).
+- Tests: unit 5,082 passed, 0 failed. Browser: all 110 scripts green (11 older scripts now skip the new Settings row when they look for their own
+  row on top, the same edit earlier zips made). New: tests/alerts-cleanup.test.ts, e2e/zip123.cjs.

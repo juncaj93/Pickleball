@@ -90,6 +90,22 @@ The Home "no court yet" card and the booking card appear at the same new times a
 withdrawals are unchanged. Every alert is still sent once per game (whichever wording was live when it went), a missed one still
 goes out if it is less than an hour late, a tick sends at most 5, and nothing is sent for a canceled game.
 
+## With "Alerts cleanup" on (ALERTS_CLEANUP, Zip 123, ships OFF; code: shared/alertsCleanup.ts, server/alertsCleanup.ts)
+Fewer, smarter Telegrams. Off: every Telegram is exactly as above. On (the code is the truth):
+- **Booking pings quiet when the calendar shows the court.** The booking-day heads-up and reminder, and Second Chance's "Book it now", are not sent for a game whose Eastern date has a booking in the last good CourtReserve calendar copy (only while CourtReserve sync is on). This covers "Not booked" set by hand while the calendar still shows the booking. The copy is at most one clock run (5 minutes) old.
+- **Removed:** "No court yet" and "Finalize who played" send no Telegram. Their Home cards stay.
+- **Drops:** a drop (a tap, the organizer removing a guest) pings only when it leaves the game under 4 (the only-me rule: a game with only the organizer counts 0). 5 to 4 and 6 to 5 say nothing.
+- **Cancel warning in steps** for a booked game under 4, from the game's own cancel-by (start minus 12 hours, or the time saved on the booking):
+  - early, 24 hours before cancel-by: "Tue Dec 8, 7:30 PM: only 3 in. Cancel by Tue 7:30 AM to avoid the fee. Cancel court: <CourtReserve>"
+  - last call, 10 hours before cancel-by (the old warning's time): "Last call. " then the same words
+  - follow-up, 30 minutes after the last call, only while the game is not canceled and still under 4: "Tue Dec 8, 7:30 PM: still only 3 in. Court canceled? Now cancel the game and text everyone: <admin>"
+  - Never for a canceled game, a game back to 4 or more, a past game, or an early or last call once "Court canceled" is tapped. The cancel card on Home opens with the early step.
+- **One message per game per clock run.** Pings for the same game due on the same run (a smart alert, a Second Chance ping, a game-day text, a CourtReserve game alert) go out as one Telegram: "Tue Dec 8, 7:30 PM, 2 things open:" then each ping on its own line. Never two games in one message. Each ping keeps its own once-only claim; the 20 an hour cap counts the one message. Pings due at different times of day are separate messages.
+- **Tournament waiting list:** when a paid player moves up into a spot (someone backed out, was taken off, or Alex confirmed or marked a payment), one Telegram per move up: "The Cold Open: Rowan moved up from the waiting list into a spot.\nText to send: Hi Rowan, a spot opened for The Cold Open on Thu Dec 10 at 7:30 PM, you’re in\nOpen it in Messages: <link>". Only with a phone saved; the phone is never in the Telegram. The link opens admin Home's sheet (/admin?spot=<tournament>.<player>), which opens Messages to that player. Not sent for the player's own tap.
+- **No Telegram, two admin Home cards** (very top): "<name>: every score is in" (Finish it scrolls to End tournament; gone once ended) and "Prizes are more than the ticket money" once a paid player got a refund and the prizes set now cost more than the confirmed ticket money (Change prizes opens the Prizes sheet; nothing moves by itself).
+- **Not coming** on a tournament night (Player left) sends no Telegram and charges no late fee (tests/alerts-cleanup.test.ts).
+- Cost: the clock reads the switch row in its one existing trip (one more question; none with the kill switch off). Admin Home and the 5 second check: the same trips; one more small read (did anyone get ticket money back) only while the switch is on.
+
 ## How it runs
 
 ```

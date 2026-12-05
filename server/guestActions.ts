@@ -8,6 +8,8 @@
 // that opened goes to the first person waiting.
 // Refused while the host has an "I paid" the organizer has not confirmed: confirming it afterwards would record the wrong amount.
 
+import { alertsCleanupOn } from './alertsCleanup';
+import { dropWorthPing } from '../shared/alertsCleanup';
 import { soloIdFor } from './autoIn';
 import { realHeads } from '../shared/autoIn';
 import type { Ctx } from './context';
@@ -227,6 +229,8 @@ async function notifyGuestRemoved(ctx: Ctx, group: GroupRow, session: SessionRow
     const prefs = await prefsOfGroup(ctx.db, group.id);
     if (!prefs.enabled) return;
     const n = realHeads(confirmedOf(await loadRoster(ctx.db, session.id)), await soloIdFor(ctx, group));
+    // Zip 123 (Alerts cleanup on): a guest leaving is a drop like any other: a ping only when it leaves fewer than 4 in.
+    if (!dropWorthPing(n) && (await alertsCleanupOn(ctx, group.id))) return;
     ctx.waitUntil(deliver(ctx, group.id, guestRemovedMessage(host, guest, alertWhen(session.starts_at, group.timezone), n), true));
   } catch {
     // An alert is never worth failing a tap over.

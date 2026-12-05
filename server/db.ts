@@ -173,6 +173,8 @@ export interface Env {
   TELEGRAM_FETCH?: typeof fetch;
   /** Zip 121 "CourtReserve sync" (shared/courtReserve.ts): the kill switch, allowed unless "off". Who gets it: Settings > Feature switches. */
   COURTRESERVE_SYNC?: string;
+  /** Zip 123 "Alerts cleanup" (shared/alertsCleanup.ts): the kill switch, allowed unless "off". Who gets it: Settings > Feature switches. */
+  ALERTS_CLEANUP?: string;
   /**
    * Zip 121: Alex's read-only CourtReserve calendar link (a Cloudflare secret, production and preview). Read on the server only; never
    * printed, logged, stored, sent to a phone or put in a report. A preview (PREVIEW_CALM on) never reads it.

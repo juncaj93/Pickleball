@@ -24,6 +24,7 @@ import { downgradeLeftovers, isZip114Stage, zip114Stage, ZIP114_STAGES } from '.
 import { isZip119Stage, zip119Stage, ZIP119_STAGES } from './zip119Test';
 import { isZip125Stage, zip125Stage, ZIP125_STAGES } from './zip125Test';
 import { isZip126Stage, zip126Stage, ZIP126_STAGES } from './zip126Test';
+import { isZip123Stage, zip123Stage } from './zip123Test';
 import { isZip127Stage, zip127Stage, ZIP127_STAGES } from './zip127Test';
 import { isZip117Stage, zip117Stage } from './zip117Test';
 
@@ -603,6 +604,8 @@ const TEST_CREDIT = 'adjusted:Ticket stage credit';
 export async function tournamentTestStage(ctx: Ctx, body: Record<string, unknown>): Promise<unknown> {
   const group = await requireAdmin(ctx);
   if (!previewSiteFor(ctx)) throw new HttpError(404, 'not_found', 'Not found.');
+  // Zip 123 (🎾123.alerts cleanup): the two new admin Home cards (server/zip123Test.ts).
+  if (isZip123Stage(body.stage)) return zip123Stage(ctx, group, body.stage, (stage) => tournamentTestStage(ctx, { ...body, stage }));
   // Zip 121 (🎾121.courtreserve): the fake CourtReserve calendar stages (server/zip121Test.ts).
   if (isZip121Stage(body.stage)) return zip121Stage(ctx, group, body.stage, (stage) => tournamentTestStage(ctx, { ...body, stage }));
   // Zip 117 (🎾117.create tourney): Create's early rows, the gear, lock in before and after, the admin header (server/zip117Test.ts).
