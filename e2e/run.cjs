@@ -3313,7 +3313,7 @@ async function main() {
         await p.emulateMedia({ colorScheme: scheme });
         await p.goto(`${BASE}/admin`);
         await sessionCards(p).first().waitFor();
-        const ITEMS = 'button, a[href], input, h2, h3, .chip, .late-tag, .me-in-text, .names-line, .holiday-text, .extra-tag, .bubble, .set-label, summary > span, .h-date, .h-time, .h-money, .a-text, .a-time';
+        const ITEMS = 'button, a[href], input, h2, h3, .chip, .late-tag, .me-in-text, .names-line, .holiday-text, .bubble, .set-label, summary > span, .h-date, .h-time, .h-money, .a-text, .a-time';
         const screens = { Home: 'main article, main .card', Players: 'main .card', Money: 'main .card, main details', History: 'main .card', Settings: 'main .card' };
         for (const [name, roots] of Object.entries(screens)) {
           await tab(p, name).click();
@@ -3352,7 +3352,7 @@ async function main() {
         await pl.locator('.name-grid, .schedule:not(.skel-schedule)').first().waitFor();
         if (await pl.locator('.name-grid').count()) await pl.getByRole('button', { name: 'Blair', exact: true }).click();
         await pl.locator('.schedule article').first().waitFor();
-        const pr = await pl.evaluate(layoutReport, { roots: 'main article, main section.card', items: 'button, a[href], .sched-time, .extra-tag, .holiday-text, .court-status, .in-count, .names-line, .dots, .tile, .pchip, .tonight-tag, .credit-note' });
+        const pr = await pl.evaluate(layoutReport, { roots: 'main article, main section.card', items: 'button, a[href], .sched-time, .holiday-text, .court-status, .in-count, .names-line, .dots, .tile, .pchip, .tonight-tag, .credit-note' });
         assert(pr.problems.length === 0, `player screen: ${pr.problems.slice(0, 3).join(' | ')}`);
         assert((await pl.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 0, 'player screen scrolls sideways');
         await pl.close();

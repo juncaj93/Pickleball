@@ -288,8 +288,10 @@ const DATE_RE = /^[A-Z][a-z]{2} [A-Z][a-z]{2} \d{1,2}, \d{4}$/;
     await a.page.locator('[data-tm-test-row="home"]').click();
     await a.page.locator('[data-tm-test-current]').waitFor({ timeout: 10000 });
     const now = await a.page.locator('[data-tm-test-current] [data-tm-stage]').evaluateAll((els) => els.map((e) => e.getAttribute('data-tm-stage')));
-    assert(now.join() === 'history,zip83_none', `this zip: ${now}`);
-    assert((await a.page.locator('[data-tm-stage]').count()) === 2, 'no older stage before the link');
+    // Zip 131: the short list belongs to whichever zip is being built (src/pages/admin/TournamentTest.tsx THIS_ZIP), so this checks the rule,
+    // not Zip 83's own two names: a short list, no older stage on it, and nothing else before the link.
+    assert(now.length > 0 && now.length < 20 && !now.includes('signup') && !now.includes('zip83_none'), `this zip: ${now}`);
+    assert((await a.page.locator('[data-tm-stage]').count()) === now.length, 'no older stage before the link');
     assert((await a.page.locator('[data-tm-test-balls], [data-tm-test-pools]').count()) === 0, 'older look tools hidden');
     const link = a.page.locator('[data-tm-test-all-link]');
     assert((await link.innerText()).trim() === 'All tests', 'the link');

@@ -1,0 +1,240 @@
+/* Zip 131 (🎾131.cleanup): the look fixes in a real browser.
+ *
+ *   node e2e/zip131.cjs        (also run by npm run test:e2e)
+ *
+ * The preview's calm world on a local server (e2e/zip74-boot.cjs).
+ *   A  Alex's own Later cards (auto-in, Zip 121): the same height as Parker's (no buttons) card for the same game, the three short lines centered on the
+ *      tile, the status pill at its natural width (not the card's whole width); 320 / 390 / 420, light and dark
+ *   B  the Court button on the player's game day card: the court icon (19 px) centered with "Court 4" (within 0.5 px), 320 / 390 / 420,
+ *      light and dark, text 100 / 125 / 150 %
+ *   C  the organizer's TONIGHT / TOM tile: the band flush under the tile's top edge, at least 3 px of air above the number, the tile 62 px;
+ *      320 / 390 / 420, light and dark
+ *   D  the team names on the player's night screen (the big Next game names) never cut at 320 with text 125 and 150 %
+ *   E  the gear menu's Check-in text: 4+ in with someone owing reads "Still in? Pay to confirm."; under 4 reads "Only N in. We need ..."
+ * Screenshots: .data/zip131-shots (not in git).
+ */
+const path = require('node:path');
+const { mkdirSync } = require('node:fs');
+const { boot, assert, flat, ROOT } = require('./zip74-boot.cjs');
+
+const SHOTS = path.join(ROOT, '.data', 'zip131-shots');
+mkdirSync(SHOTS, { recursive: true });
+let passed = 0;
+let failed = 0;
+async function check(name, fn) {
+  if (process.env.ONLY && !name.startsWith(process.env.ONLY)) return;
+  const t0 = Date.now();
+  try {
+    await fn();
+    passed++;
+    console.log(`  ✓ ${name} (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+  } catch (err) {
+    failed++;
+    console.log(`  ✗ ${name}\n        ${String(err && err.stack ? err.stack : err).split('\n').slice(0, 5).join('\n        ')}`);
+  }
+}
+const PORT = Number(process.env.E2E_PORT) || 5531;
+
+async function cardsAndCourt() {
+  const b = await boot({ name: 'zip131a', port: PORT, seedIso: '2026-12-03T14:00:00.000Z', nowMs: Date.parse('2026-12-03T15:00:00.000Z') });
+  try {
+    await check('A Alex’s Later cards: Parker’s height, the lines centered on the tile, the pill at its natural width; 320/390/420 light and dark', async () => {
+      await b.stage('zip121_autoin');
+      const dash = await b.call('GET', '/api/admin/dashboard');
+      // Parker is out of this game, so his card has no buttons either (Alex's auto-in cards have none).
+      const game = dash.sessions.find((x) => x.startsAt.startsWith('2026-12-18T01'));
+      assert(game, 'the Dec 17 game');
+      for (const width of [420, 390, 320]) {
+        for (const scheme of ['light', 'dark']) {
+          const m = {};
+          for (const who of ['Alex', 'Parker']) {
+            const p = await b.playerPage(who, { width, scheme, height: 1600 });
+            const more = p.page.getByRole('button', { name: /More games/ });
+            if (await more.count()) {
+              await more.first().click();
+              await p.page.waitForTimeout(600);
+            }
+            const card = p.page.locator(`#row-${game.id}`);
+            await card.waitFor();
+            m[who] = await card.evaluate((e) => {
+              const R = (x) => (x ? x.getBoundingClientRect() : null);
+              const c = R(e);
+              const body = e.querySelector('.sched-body');
+              const kids = [...body.querySelectorAll('.sched-status, .cl-balls, .names-line, button')].map(R).filter(Boolean);
+              const top = Math.min(...kids.map((k) => k.top));
+              const bot = Math.max(...kids.map((k) => k.bottom));
+              const tile = R(e.querySelector('.sched-tilecol'));
+              return {
+                autoin: e.getAttribute('data-autoin'),
+                h: Math.round(c.height),
+                mid: Math.round((top + bot) / 2 - (tile.top + tile.bottom) / 2),
+                pillW: e.querySelector('.sched-status') ? Math.round(R(e.querySelector('.sched-status')).width) : null,
+                bodyW: Math.round(R(body).width),
+              };
+            });
+            if (who === 'Alex' && width !== 320) await card.screenshot({ path: path.join(SHOTS, `A-alex-later-${width}-${scheme}.png`) });
+            assert(!p.errors.length, p.errors.join('; '));
+            await p.ctx.close();
+          }
+          const a = m.Alex;
+          const tag = `${width} ${scheme} ${JSON.stringify(m)}`;
+          assert(a.autoin === 'yes', `not his auto-in card: ${tag}`);
+          assert(Math.abs(a.h - m.Parker.h) <= 1, `not Parker's height: ${tag}`);
+          assert(Math.abs(a.mid) <= 2, `the lines not centered on the tile: ${tag}`);
+          assert(a.pillW < a.bodyW - 20, `the pill is the card's width: ${tag}`);
+        }
+      }
+    });
+
+    await check('B the Court button: the court icon centered with "Court N"; 320/390/420, light and dark, text 100/125/150%', async () => {
+      await b.stage('zip121_icons');
+      const dash = await b.call('GET', '/api/admin/dashboard');
+      const today = dash.sessions.find((x) => x.startsAt.startsWith('2026-12-04T01'));
+      await (await b.phone('Parker')).post(`/api/sessions/${today.id}/join`, {});
+      for (const width of [420, 390, 320]) {
+        for (const scheme of ['light', 'dark']) {
+          const p = await b.playerPage('Parker', { width, scheme, height: 1000 });
+          const btn = p.page.locator('[data-gd-court]').first();
+          await btn.waitFor({ timeout: 10000 });
+          for (const size of ['100%', '125%', '150%']) {
+            await p.page.evaluate((s) => (document.documentElement.style.fontSize = s), size);
+            await p.page.waitForTimeout(250);
+            const m = await btn.evaluate((e) => {
+              const svg = e.querySelector('svg[data-icon="court"]');
+              if (!svg) return null;
+              const s = svg.getBoundingClientRect();
+              const tns = [...e.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim());
+              const r = document.createRange();
+              r.setStart(tns[0], 0);
+              r.setEnd(tns[tns.length - 1], tns[tns.length - 1].length);
+              const t = r.getBoundingClientRect();
+              return { w: s.width, dY: (s.top + s.bottom) / 2 - (t.top + t.bottom) / 2, gap: t.left - s.right, text: e.textContent.trim() };
+            });
+            const tag = `${width} ${scheme} ${size} ${JSON.stringify(m)}`;
+            assert(m, `no court icon: ${width} ${scheme}`);
+            assert(/^Court \d+$/.test(m.text), `the words: ${tag}`);
+            assert(Math.abs(m.w - 19) < 0.5, `not 19 px: ${tag}`);
+            assert(Math.abs(m.dY) <= 0.5, `not centered: ${tag}`);
+            assert(m.gap >= 2, `touches the words: ${tag}`);
+          }
+          await p.page.evaluate(() => (document.documentElement.style.fontSize = ''));
+          if (width !== 320) await p.page.locator('[data-game-day-buttons]').first().screenshot({ path: path.join(SHOTS, `B-court-${width}-${scheme}.png`) });
+          assert(!p.errors.length, p.errors.join('; '));
+          await p.ctx.close();
+        }
+      }
+    });
+
+    await check('C the TONIGHT / TOM tile: the band flush at the top, air above the number, 62 px; 320/390/420, light and dark', async () => {
+      await b.stage('zip121_autoin');
+      for (const [label, clock] of [['TONIGHT', null], ['TOM', '2026-12-02T15:00:00.000Z']]) {
+        if (clock) await b.setClock(Date.parse(clock));
+        for (const width of [420, 390, 320]) {
+          for (const scheme of ['light', 'dark']) {
+            const a = await b.adminHome({ width, scheme, height: 1000 });
+            const tile = a.page.locator('.cr-tilecol .tile.day-tonight, .cr-tilecol .tile.day-tomorrow').first();
+            await tile.waitFor({ timeout: 10000 });
+            const m = await tile.evaluate((t) => {
+              const r = t.getBoundingClientRect();
+              const tag = t.querySelector('.day-tag').getBoundingClientRect();
+              const day = t.querySelector('.day').getBoundingClientRect();
+              return { text: t.innerText.replace(/\s+/g, ' '), h: Math.round(r.height), top: +(tag.top - r.top).toFixed(1), air: +(day.top - tag.bottom).toFixed(1) };
+            });
+            const tag = `${label} ${width} ${scheme} ${JSON.stringify(m)}`;
+            assert(new RegExp(label).test(m.text), `not the ${label} tile: ${tag}`);
+            assert(m.top <= 1, `the band is not flush at the top: ${tag}`);
+            assert(m.air >= 3, `no air above the number: ${tag}`);
+            assert(m.h === 62, `the tile height changed: ${tag}`);
+            await tile.screenshot({ path: path.join(SHOTS, `C-tile-${label}-${width}-${scheme}.png`) });
+            assert(!a.errors.length, a.errors.join('; '));
+            await a.ctx.close();
+          }
+        }
+      }
+      await b.setClock(Date.parse('2026-12-03T15:00:00.000Z'));
+    });
+
+    await check('E the gear menu’s Check-in: 4+ with someone owing says Pay to confirm; under 4 says Only N in', async () => {
+      await b.stage('zip121_autoin');
+      const a = await b.adminHome({ width: 390, height: 1400 });
+      const cards = a.page.locator('article[id^="session-"]');
+      const n = await cards.count();
+      const seen = {};
+      for (let i = 0; i < n && Object.keys(seen).length < 2; i++) {
+        const card = cards.nth(i);
+        const menu = card.getByRole('button', { name: /^Game menu for/ });
+        if (!(await menu.count())) continue;
+        await card.scrollIntoViewIfNeeded();
+        await menu.click();
+        const tg = a.page.getByRole('menuitem', { name: 'Text the group', exact: true });
+        if (!(await tg.count())) {
+          await a.page.keyboard.press('Escape');
+          continue;
+        }
+        await tg.click();
+        const link = a.page.locator('[data-text="checkin"] a, [data-text="need"] a').first();
+        if (await link.count()) {
+          const body = decodeURIComponent(/[?&]body=([^&]*)/.exec(await link.getAttribute('href'))[1]);
+          const kind = /^Pickleball .+!\nOnly \d+ in\. We need \d+ more or we cancel the court (tonight|now|soon)\.\n\n\S+$/.test(body)
+            ? 'B'
+            : /^Pickleball .+!\nStill in\? Pay to confirm\.\nCan’t make it\? Let me know\.\n\n\S+$/.test(body)
+              ? 'A'
+              : /Only \d+ in|Pay to confirm/.test(body)
+                ? 'bad'
+                : 'other';
+          assert(kind !== 'bad', `a Check-in text off the new words: ${JSON.stringify(body)}`);
+          assert(!/ASAP/.test(body), `ASAP: ${JSON.stringify(body)}`);
+          if ((kind === 'A' || kind === 'B') && !seen[kind]) {
+            seen[kind] = body;
+            await a.page.locator('.menu-texts').screenshot({ path: path.join(SHOTS, `E-checkin-${kind}-390.png`) }).catch(() => {});
+          }
+        }
+        await a.page.keyboard.press('Escape');
+        await a.page.waitForTimeout(250);
+      }
+      assert(Object.keys(seen).length >= 1, 'no Check-in text in any gear menu');
+      assert(!a.errors.length, a.errors.join('; '));
+      await a.ctx.close();
+    });
+  } finally {
+    await b.close();
+  }
+}
+
+async function teamNames() {
+  const b = await boot({ name: 'zip131b', port: PORT + 1, seedIso: '2026-11-30T14:00:00.000Z', nowMs: Date.parse('2026-12-01T01:00:00.000Z') });
+  try {
+    await check('D the big team names on the night screen never cut at 320, text 125 and 150%', async () => {
+      for (const st of ['zip112_round2', 'zip112_round4']) {
+        await b.stage(st);
+        for (const who of ['Reese', 'Alex', 'Vic']) {
+          const p = await b.playerPage(who, { width: 320, height: 2000 });
+          for (const size of ['125%', '150%']) {
+            await p.page.evaluate((s) => (document.documentElement.style.fontSize = s), size);
+            await p.page.waitForTimeout(300);
+            const cut = await p.page.evaluate(() =>
+              [...document.querySelectorAll('.tc-gd-vs-big .tc-gd-tn, .tc-gd-vs-big .tc-gd-tn *')]
+                .filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflow !== 'visible')
+                .map((e) => e.textContent.trim()),
+            );
+            assert(cut.length === 0, `${st} ${who} ${size}: cut ${JSON.stringify(cut)}`);
+          }
+          assert(!p.errors.length, p.errors.join('; '));
+          await p.ctx.close();
+        }
+      }
+    });
+  } finally {
+    await b.close();
+  }
+}
+
+(async () => {
+  await cardsAndCourt();
+  await teamNames();
+  console.log(`\nzip131: ${passed} passed, ${failed} failed`);
+  process.exit(failed ? 1 : 0);
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
