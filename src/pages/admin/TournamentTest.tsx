@@ -54,7 +54,7 @@ const STAGES = [
       'Back to Admin, Home: the TONIGHT (or TOM) tile on tonight’s card has its band at the very top.',
       'That game’s gear, Text the group, Check-in: “Still in? Pay to confirm.” Any game with only you in, Need players: “Only 1 in. We need 3 more or we cancel the court …”',
       'Settings: open any sections, go to Home and back (or reload): all closed again.',
-      'Money, Totals, and Home: nothing changed. The venue charge card stays for now (see the report).',
+      'All tests, “116: venue money, The Cold Open played”: Money, Totals, Dec shows The Cold Open 2 courts $120 inside Owed to venue $150, tickets −$162, and Home has no card for the night. “116: last month not marked paid yet”: one monthly card with Mark paid.',
     ],
   },
   // Zip 123 (🎾123.alerts cleanup): the two new admin Home cards (each stage turns the Alerts cleanup row on).
