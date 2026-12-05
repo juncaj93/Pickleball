@@ -15,6 +15,7 @@ import { prizesOf } from '../../../shared/tournamentCard';
 import { type BoxesDraft, draftOf, PrizeBoxes, sendOf } from './PrizeBoxes';
 import { StandingsList } from './StandingsList';
 import { OverachieverList, OverachieverPick } from './OverachieverList';
+import { namesWords } from '../../../shared/overachiever';
 import type { AdminCtx } from '../Admin';
 import './tournament-end.css';
 import { prizeWords } from '../../../shared/tournamentCard';
@@ -310,11 +311,16 @@ function AwardsForm({ ctx, t, end, onClose }: { ctx: AdminCtx; t: AdminTournamen
   const hasSecond = !doubles || (box.second ?? 0) > 0;
   const ok = !!sendable && (!hasSecond || (second !== null && second !== first));
   // Zip 130 (round 2): the Overachiever winner. Preselected: Alex's earlier choice, else the computed winner (a tie: none ticked, they share it).
-  const overStart = end.over ? (end.over.picked ?? (end.over.winners.length === 1 ? end.over.winners[0] : null)) : null;
+  // Zip 130 round 3 (Alex): a tie offers "Share it" too (the tied players share the amount, as End pays a tie when nothing is picked).
+  const overTops = end.over ? end.over.rows.filter((r) => r.top).map((r) => r.key) : [];
+  const overTie = overTops.length > 1;
+  const overStart = end.over ? (end.over.picked ?? (overTie ? 'share' : (end.over.winners[0] ?? null))) : null;
   const [overPick, setOverPick] = useState<string | null>(overStart);
   // The computed winner (one, not a tie): ticking it again after an earlier choice clears that choice (null), so a later score fix still decides.
-  const overTops = end.over ? end.over.rows.filter((r) => r.top).map((r) => r.key) : [];
-  const overSend = overPick === null || overPick === overStart ? undefined : end.over?.picked && overTops.length === 1 && overPick === overTops[0] ? null : overPick;
+  // What Save sends: nothing when unchanged; null (back to the computed winner, or the tie shared) for "Share it", or for the computed one
+  // winner picked again after an earlier choice; else the choice.
+  const overSend =
+    overPick === null || overPick === overStart ? undefined : overPick === 'share' ? null : end.over?.picked && overTops.length === 1 && overPick === overTops[0] ? null : overPick;
   return (
     <div className="stack tm-awards" data-tm-awards>
       <PickRow
@@ -344,7 +350,9 @@ function AwardsForm({ ctx, t, end, onClose }: { ctx: AdminCtx; t: AdminTournamen
           data="second"
         />
       )}
-      {end.over && <OverachieverPick rows={end.over.rows} value={overPick} onChange={setOverPick} />}
+      {end.over && (
+        <OverachieverPick rows={end.over.rows} value={overPick} onChange={setOverPick} share={overTie ? namesWords(end.over.rows.filter((r) => r.top).map((r) => r.name)) : undefined} />
+      )}
       {end.money && (
         <PrizeBoxes
           tickets={end.money.ticketsCents}

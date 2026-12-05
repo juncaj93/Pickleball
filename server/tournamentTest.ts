@@ -2039,11 +2039,14 @@ async function zip77Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmi
   const made = await americanoStage(ctx, group, stage === 'zip77_last' ? 'am_standings' : 'am_done');
   if (stage === 'zip77_last' || stage === 'zip77_allin') return { ...made, stage };
   if (beforeEnd) {
-    // Zip 130 round 3: the places End will write, so a stage can set the Finalize choice by place first.
-    const t0 = (await ctx.db.prepare(ROW_WITH_SWITCHES_SQL).bind(made.id).first<EndRow>())!;
-    const night0 = await readNight(ctx, t0);
-    const plan0 = endPlan(t0, 'americano', night0.signups, night0.tickets, night0.day, group.timezone, ctx.nowMs, await organizerIdOf(ctx.db, group));
-    await beforeEnd(made.id, (plan0?.results ?? []).map((r) => ({ playerId: r.playerId, finish: r.finish })));
+    // Zip 130 round 3: the places End would write now, so a stage can set the Finalize choice by place first.
+    const places = async () => {
+      const t0 = (await ctx.db.prepare(ROW_WITH_SWITCHES_SQL).bind(made.id).first<EndRow>())!;
+      const night0 = await readNight(ctx, t0);
+      const plan0 = endPlan(t0, 'americano', night0.signups, night0.tickets, night0.day, group.timezone, ctx.nowMs, await organizerIdOf(ctx.db, group));
+      return (plan0?.results ?? []).map((r) => ({ playerId: r.playerId, finish: r.finish }));
+    };
+    await beforeEnd(made.id, places);
   }
   // Zip 130: only its own stages (they pass beforeEnd) read the row with the Overachiever switch, as the real End does; every older stage
   // ends exactly as it always did (no award), whatever the preview's switch says.

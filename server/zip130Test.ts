@@ -24,7 +24,7 @@ export const isZip130Stage = (s: unknown): s is Zip130Stage => typeof s === 'str
 type Group = Awaited<ReturnType<typeof requireAdmin>>;
 type Made = { id: string } & Record<string, unknown>;
 /** The places End will write (player, finish), before it writes them. */
-export type BeforeEnd = (id: string, places: { playerId: string; finish: number | null }[]) => Promise<void>;
+export type BeforeEnd = (id: string, places: () => Promise<{ playerId: string; finish: number | null }[]>) => Promise<void>;
 
 export interface Zip130Deps {
   /** Zip 61's Americano night at an older stage (am_round3, am_done). */
@@ -70,7 +70,22 @@ export async function zip130Stage(ctx: Ctx, group: Group, stage: Zip130Stage, de
       const org = await deps.organizer();
       let over: string | null = null;
       let nobody: string | null = null;
-      const made = await deps.running(async (id, places) => {
+      const made = await deps.running(async (id, placesNow) => {
+        // The night's schedule comes from its random id, so the organizer sometimes finishes 1st or 2nd (no prize for him): his wins in games
+        // without Vic (whose side wins every game) become losses, so 1st and 2nd are players with prizes, as the three cases need.
+        let places = await placesNow();
+        if (org && places.some((p) => p.playerId === org && (p.finish === 1 || p.finish === 2))) {
+          const vic = places.find((p) => p.finish === 1)?.playerId ?? '';
+          await ctx.db
+            .prepare(
+              `UPDATE tournament_games SET winner = CASE winner WHEN 'a' THEN 'b' ELSE 'a' END, score_a = score_b, score_b = score_a
+               WHERE tournament_id = ? AND winner IS NOT NULL AND instr(slot_a || ',' || slot_b, ?) = 0
+                 AND ((winner = 'a' AND instr(slot_a, ?) > 0) OR (winner = 'b' AND instr(slot_b, ?) > 0))`,
+            )
+            .bind(id, vic === org ? '\u0000' : vic, org, org)
+            .run();
+          places = await placesNow();
+        }
         const ranked = places.filter((p) => p.finish !== null && p.playerId !== org).sort((a, b) => (a.finish ?? 0) - (b.finish ?? 0));
         const top = (n: number) => ranked.find((p) => p.finish === n) ?? null;
         // Only the award: the middle of the table (no 1st or 2nd place prize).

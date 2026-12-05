@@ -362,8 +362,12 @@ describe('zip 130 round 3: the secondary reveal and the winner’s prize card', 
       expect(nobody).toBeTruthy();
       expect(over).not.toBe('Alex');
       expect(nobody).not.toBe(over);
-      // End paid exactly the Finalize choice.
+      // End paid exactly the Finalize choice, and the winner holds the place the case says (the organizer is never 1st or 2nd here).
       expect(w.overCredit(made.id)).toEqual([{ name: over, cents: 700 }]);
+      const finish = (name: string) =>
+        (w.raw.prepare('SELECT r.finish FROM tournament_results r JOIN players p ON p.id = r.player_id WHERE r.tournament_id = ? AND p.display_name = ?').get(made.id, name) as { finish: number }).finish;
+      expect(award === 'over' ? finish(over) >= 3 : finish(over)).toBe(award === 'over' ? true : award === 'champion' ? 1 : 2);
+      expect(finish('Alex')).toBeGreaterThan(2);
       const tap = made.tapMs;
       // The board plays: the name with it for everyone in the night (theirs to draw at the moment), never money, nothing for Kai.
       w.ctx.app.now = tap + 1000;

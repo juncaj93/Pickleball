@@ -6,13 +6,16 @@
  *       every player (10), best first, the top marked (never the organizer), in the standings' own rows. 420, 390, 320, light and dark.
  *   B   The list follows the scores: a game scored changes it on the next refresh.
  *   C   Players never get it before the reveal: every answer a player's phone loads during the night and on the End card has no "overachiev".
- *   D   zip130_revealed: the line under the final board "Overachiever award: <name>, $7" and why; light and dark, 420, 390, 320. zip130_off: no line.
+ *   D   zip130_revealed (round 3): the Overachiever's name under the final board (no money), light and dark, 420, 390, 320. zip130_off: nothing.
  *   E   zip130_doubles and zip130_partner: no list until an amount is set (in Prizes), then the list under the teams' standings.
  *   F   Finalize: the End card shows the Overachiever list and row; Edit awards: the list as choices (the computed winner ticked, Nobody last,
  *       the organizer not pickable) and the amount; a change is what the End card shows and Reveal pays. Prizes before the night; History.
  *   G   Settings > Feature switches > Overachiever award: ON in the preview; off hides the list, on brings it back.
- *   H   The reveal bug (round 2): played in real time, the line shows the moment the board finishes (not on the next refresh 10 s later).
- *   I   "130: reveal looks": A, B, C for the three phones, light and dark, 420 and 390 (numbered pictures).
+ *   H   Round 3, the secondary reveal in real time: phones in step, "And the Overachiever is..." after the board, then the name; no money
+ *       anywhere; reduced motion: the same order with a fade; a phone that opens later sees the final state once; the winner's prize card.
+ *   I   Round 3 pictures (R01 to R12): the moment and the winner's prize cards for "only the award", "1st place too", "2nd place too" and a
+ *       player who won nothing; light and dark, 420 and 390.
+ *   J   Round 3 videos (V1 to V4, MP4): the whole sequence on one phone per case (the board, the moment, the X, the prize cards).
  * Screenshots: .data/zip130-shots (not in git); the pictures for Alex at 2x.
  */
 const path = require('node:path');
@@ -177,29 +180,29 @@ const scan = (page, sel) =>
       void made;
     });
 
-    await check('D the reveal line after the reveal; none when off', async () => {
+    await check('D the Overachiever after the reveal: the name under the board, no money; nothing when off', async () => {
       await b.stage('zip130_revealed');
-      const winner = (await dash()).tournament;
-      void winner;
       for (const width of [420, 390, 320]) {
         for (const scheme of ['light', 'dark']) {
           const { page, ctx, errors } = await b.playerPage('Parker', { width, scheme, dsf: 2, height: 1100 });
           // A phone that already saw the board (the helper loads the page twice, and the first load marks it seen) opens on the folded results
-          // row: its Standings button opens the board, and the line is under it. A phone that did not, gets the finished board with the line.
-          const line = page.locator('[data-tc-over]').first();
-          await page.locator('[data-tc-over], [data-tc-results-open]').first().waitFor({ timeout: 30000 });
-          if (!(await line.count())) await page.locator('[data-tc-results-open]').click();
-          await line.waitFor({ timeout: 10000 });
-          const text = flat(await line.innerText());
-          assert(/^Overachiever award: .+, \$7 (Beat expectations by \d+\.\d points per game\.|Matched expectations\.|Came closest to expectations\.)$/.test(text), `line: ${text}`);
-          const [fam, bodyFam] = await line.evaluate((el) => [getComputedStyle(el).fontFamily, getComputedStyle(document.body).fontFamily]);
+          // row: its Standings button opens the board, the Overachiever under it. A phone that did not gets the finished board with it.
+          await page.locator('[data-tc-over-reveal], [data-tc-results-open]').first().waitFor({ timeout: 30000 });
+          if (!(await page.locator('[data-tc-over-reveal]').count())) await page.locator('[data-tc-results-open]').click();
+          const box = page.locator('[data-tc-over-reveal], [data-tc-over-static]').first();
+          await box.waitFor({ state: 'visible', timeout: 10000 });
+          const row = box.locator('[data-tc-over]');
+          const name = await row.getAttribute('data-tc-over');
+          assert(NAMES.includes(name), `a player: ${name}`);
+          assert(flat(await row.innerText()).replace(/ YOU$/, '') === name, `the name only: ${await row.innerText()}`);
+          const card = flat(await page.locator('[data-tc-reveal], [data-tc-results="board"]').first().innerText());
+          assert(!/\$\d/.test(card), `no money on the board: ${card.slice(-80)}`);
+          assert(/overachiever/i.test(flat(await box.locator('.tc-rv-over-k').innerText())), 'the label');
+          const [fam, bodyFam] = await row.evaluate((el) => [getComputedStyle(el).fontFamily, getComputedStyle(document.body).fontFamily]);
           assert(fam === bodyFam, `body font: ${fam}`);
           const bad = await scan(page, '[data-tc-over], [data-tc-over] *');
           assert(!bad.length, bad.join(', '));
           await b.noWider(page, `D ${width} ${scheme}`);
-          await line.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-          await page.waitForTimeout(250);
-          if (width !== 320) await shot(page, `07-reveal-line-${width}-${scheme}`);
           assert(!errors.length, errors.join(' | '));
           await ctx.close();
         }
@@ -207,7 +210,7 @@ const scan = (page, sel) =>
       await b.stage('zip130_off');
       const { page, ctx } = await b.playerPage('Parker', { width: 390 });
       await page.waitForTimeout(1500);
-      assert((await page.locator('[data-tc-over]').count()) === 0, 'no line when off');
+      assert((await page.locator('[data-tc-over], [data-tc-over-reveal]').count()) === 0, 'nothing when off');
       assert(!/overachiev/i.test(await page.locator('body').innerText()), 'nothing when off');
       await ctx.close();
     });
@@ -367,74 +370,268 @@ const scan = (page, sel) =>
       await ctx.close();
     });
 
-    await check('H the reveal bug: in real time, the line shows when the board finishes (with the board, not 10 s later)', async () => {
-      const made = await b.stage('zip130_end');
-      const p = await b.playerPage('Parker', { width: 390, reducedMotion: 'no-preference' });
-      const d = await dash();
+    // ---------------------------------------------------------------------------------------------------------------------------------
+    // Round 3: the secondary reveal. Seconds after the tap for 10 players (shared/reveal.ts revealTimes(10, true), the 3 s lead included).
+    // ---------------------------------------------------------------------------------------------------------------------------------
+    const R3 = { ask: 32.35, at: 34.95, land: 35.17, x: 36.37, overHold: 41.72 };
+    const serverOffset = async () => {
       const t0 = Date.now();
-      await b.call('POST', `/api/admin/tournament/${made.id}/awards`, { action: 'end', seen: d.tournament.end.seen });
-      let boardAt = null;
-      let lineAt = null;
-      while (lineAt === null && Date.now() - t0 < 60000) {
-        await p.page.waitForTimeout(250);
-        const s2 = (Date.now() - t0) / 1000;
-        if (boardAt === null && (await p.page.locator('[data-tc-reveal]').count())) boardAt = s2;
-        if (await p.page.locator('[data-tc-reveal] [data-tc-over]').count()) lineAt = s2;
+      const g = await b.call('GET', '/api/group');
+      return Date.parse(g.now) - (t0 + Date.now()) / 2;
+    };
+    /** Where the moment is on a phone: the block in, the name in (fully), landed (its outline), the X in; the name's transform (motion). */
+    const overState = (page) =>
+      page.evaluate(() => {
+        const box = document.querySelector('[data-tc-reveal] [data-tc-over-reveal]');
+        const li = box && box.querySelector('.tc-rv-over-row');
+        const inEl = li && li.querySelector('.tc-rv-in');
+        const x = document.querySelector('[data-tc-reveal-x]');
+        const r = box && box.getBoundingClientRect();
+        return {
+          board: !!document.querySelector('[data-tc-reveal]'),
+          ask: !!box && getComputedStyle(box).display !== 'none',
+          name: !!inEl && Number(getComputedStyle(inEl).opacity) > 0.98,
+          landed: !!li && li.classList.contains('tc-rv-over-won'),
+          x: !!x && Number(getComputedStyle(x).opacity) > 0.5,
+          tf: inEl ? inEl.style.transform : '',
+          inView: !!r && r.bottom <= window.innerHeight + 1 && r.top >= -1,
+        };
+      });
+    const heroText = async (page) => flat(await page.locator('[data-tc-reveal]').innerText().catch(() => ''));
+    /** Plays the moment on these phones (real time) and notes when each step first shows, in seconds after the tap. */
+    async function playMoment(pages, tap, off, ms = 75000) {
+      const seen = Object.fromEntries(Object.keys(pages).map((k) => [k, {}]));
+      const start = Date.now();
+      while (Date.now() - start < ms) {
+        for (const [k, page] of Object.entries(pages)) {
+          const st = await overState(page);
+          const T = (Date.now() + off - tap) / 1000;
+          for (const e of ['board', 'ask', 'name', 'landed', 'x']) if (st[e] && seen[k][e] === undefined) seen[k][e] = T;
+          if (st.x && seen[k].inView === undefined) seen[k].inView = st.inView;
+        }
+        if (Object.values(seen).every((s) => s.x !== undefined)) break;
+        await new Promise((r) => setTimeout(r, 50));
       }
-      assert(boardAt !== null, 'the board showed');
-      assert(lineAt !== null, 'the line showed on the board');
-      // The board ends about 31 s after the tap (10 players); before the fix the line waited for the next refresh (about 41 s).
-      assert(lineAt < 34, `the line at ${lineAt.toFixed(1)} s (board at ${boardAt.toFixed(1)} s)`);
-      console.log(`        board at ${boardAt.toFixed(1)} s, line at ${lineAt.toFixed(1)} s`);
-      await p.page.locator('[data-tc-reveal] [data-tc-over]').scrollIntoViewIfNeeded();
-      assert(!p.errors.length, p.errors.join(' | '));
-      await p.ctx.close();
+      return seen;
+    }
+
+    await check('H the secondary reveal in real time: phones in step, the question then the name, no money, reduced motion, a late phone', async () => {
+      const made = await b.stage('zip130_sr_only');
+      const { over, nobody } = made.who;
+      const tap = made.tapMs;
+      const off = await serverOffset();
+      const others = NAMES.filter((n) => n !== 'Alex' && n !== over && n !== nobody);
+      const A = await b.playerPage(nobody, { width: 390, reducedMotion: 'no-preference' });
+      const B = await b.pickedPage(over, { width: 390, reducedMotion: 'no-preference' });
+      const C = await b.playerPage(others[0], { width: 390, reducedMotion: 'reduce' });
+      // Whether the name ever moved (a transform on it, motion only), noted inside each page on every style change.
+      for (const p of [A, C])
+        await p.page.evaluate(() => {
+          const mo = new MutationObserver(() => {
+            const el = document.querySelector('[data-tc-over-reveal] .tc-rv-in');
+            if (el && /translate/.test(el.style.transform)) window.__ovMoved = el.style.transform;
+          });
+          mo.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['style'] });
+        });
+      const seen = await playMoment({ A: A.page, B: B.page, C: C.page }, tap, off);
+      seen.A.moved = await A.page.evaluate(() => window.__ovMoved || null);
+      seen.C.moved = await C.page.evaluate(() => window.__ovMoved || null);
+      const f = (x) => (x === undefined ? '-' : x.toFixed(2));
+      for (const [k, s] of Object.entries(seen)) console.log(`        ${k}: board ${f(s.board)} s, question ${f(s.ask)} s, name ${f(s.name)} s, landed ${f(s.landed)} s, X ${f(s.x)} s`);
+      for (const [k, s] of Object.entries(seen)) {
+        for (const e of ['board', 'ask', 'name', 'landed', 'x']) assert(s[e] !== undefined, `${k}: ${e} never showed`);
+        // (Reduced motion: the name's fade ends 0.45 s after it starts, a little after the outline lands.)
+        assert(s.ask > s.board && s.ask < s.name && s.name <= s.landed + (k === 'C' ? 0.45 : 0.15) && s.x > s.name, `${k}: the order (${JSON.stringify(s)})`);
+        assert(Math.abs(s.ask - R3.ask) < 0.8, `${k}: the question at ${f(s.ask)} s (${R3.ask})`);
+        assert(Math.abs(s.landed - R3.land) < 0.9, `${k}: landed at ${f(s.landed)} s (${R3.land})`);
+        assert(s.inView, `${k}: the moment is on screen`);
+      }
+      // Every phone on the same frame.
+      assert(Math.abs(seen.A.ask - seen.B.ask) < 0.4 && Math.abs(seen.A.landed - seen.B.landed) < 0.4, 'A and B in step');
+      assert(Math.abs(seen.A.ask - seen.C.ask) < 0.4, 'the calm phone in step');
+      // Motion: the name drops in; reduced motion: it only fades.
+      assert(seen.A.moved, 'the name moved in (motion)');
+      assert(!seen.C.moved, `reduced motion: a fade only (${seen.C.moved})`);
+      // The name only: "YOU" on the winner's phone; no money anywhere on any board.
+      for (const [k, p] of Object.entries({ A, B, C })) {
+        const t = await heroText(p.page);
+        assert(!/\$\d/.test(t), `${k}: no money (${t.slice(-90)})`);
+        assert(t.includes(over), `${k}: the name`);
+      }
+      assert((await B.page.locator('[data-tc-over] .tc-rv-you').count()) === 1, 'YOU on the winner');
+      assert((await A.page.locator('[data-tc-over] .tc-rv-you').count()) === 0, 'no YOU for someone else');
+      // A phone that opens after it: the final state once (the board, "Overachiever" and the name), then the folded row.
+      const D = await b.pickedPage(others[1], { width: 390 });
+      await D.page.locator('[data-tc-over-reveal]').waitFor({ timeout: 15000 });
+      const kOp = await D.page.locator('[data-tc-over-reveal] .tc-rv-over-k').evaluate((el) => Number(getComputedStyle(el).opacity));
+      assert(kOp > 0.98, 'the final label');
+      assert((await D.page.locator('[data-tc-over-reveal] .tc-rv-over-won').count()) === 1, 'the final state');
+      await D.page.reload();
+      await D.page.locator('[data-tc-results-open]').waitFor({ timeout: 20000 });
+      await D.page.locator('[data-tc-results-open]').click();
+      assert(flat(await D.page.locator('[data-tc-over-static] [data-tc-over]').innerText()) === over, 'the later Standings: the name only');
+      // The winner's own phone: after the moment, the face-down card (no amount until the tap), then $7; nobody else gets a card.
+      await B.page.locator('[data-pz-card="over"]').waitFor({ timeout: 30000 });
+      assert((await B.page.locator('[data-pz-card]').count()) === 1, 'one card');
+      assert((await B.page.locator('[data-pz-card="over"] .rvl-front').getAttribute('aria-label')) === 'Tap to reveal your prize', 'the front');
+      await B.page.locator('[data-pz-card="over"] .rvl-front').click();
+      await B.page.locator('[data-pz-card="over"][data-pz-flipped]').waitFor({ timeout: 5000 });
+      await B.page.waitForTimeout(1800);
+      assert(flat(await B.page.locator('[data-pz-card="over"] .rvl-back').innerText()).includes('$7'), 'the $7 after the tap');
+      await B.page.locator('[data-tour-nice]').waitFor({ timeout: 5000 });
+      assert((await A.page.locator('[data-pz-card]').count()) === 0, 'no card for someone who won nothing');
+      for (const p of [A, B, C, D]) {
+        assert(!p.errors.length, p.errors.join(' | '));
+        await p.ctx.close();
+      }
     });
 
-    await check('I 130: reveal looks: A, B, C on three phones, light and dark, 420 and 390', async () => {
-      const WHO = { only: 'only the award', first: '1st place too', second: '2nd place too' };
-      let n = 0;
-      for (const variant of ['A', 'B', 'C']) {
-        for (const who of Object.keys(WHO)) {
-          for (const width of [420, 390]) {
-            for (const scheme of ['light', 'dark']) {
-              n++;
-              const { page, ctx, errors } = await b.adminHome({ width, scheme, dsf: 2, height: 1200 });
-              await page.locator('[data-tm-test-row="home"]').click();
-              await page.locator('[data-tm-stage="zip130_looks"]').waitFor({ timeout: 15000 });
-              await page.locator('[data-tm-stage="zip130_looks"]').click();
-              await page.locator('[data-rl]').waitFor({ timeout: 10000 });
-              await page.locator(`[data-rl-variant="${variant}"]`).click();
-              await page.locator(`[data-rl-who="${who}"]`).click();
-              const look = page.locator(`[data-rl-look="${variant}-${who}"]`);
-              await look.waitFor({ timeout: 5000 });
-              const over = look.locator('[data-tc-over]');
-              await over.waitFor({ timeout: 5000 });
-              const text = flat(await over.innerText());
-              const name = { only: 'Wren', first: 'Parker', second: 'Rowan' }[who];
-              assert(text.includes(name) && text.includes('$7'), `${variant} ${who}: ${text}`);
-              if (variant === 'A') assert((await look.locator('[data-tc-reveal] [data-tc-over]').count()) === 1, 'A: under the board');
-              if (variant === 'B') assert((await look.locator('[data-tc-reveal] [data-tc-over]').count()) === 0, 'B: its own card, below the board');
-              if (variant === 'C') assert((await look.locator('[data-tc-reveal] [data-tc-over="moment"]').count()) === 1, 'C: the moment in the board');
-              // Every place landed (the real board, finished), the phone's own row marked.
-              assert((await look.locator('[data-tc-reveal-row]').count()) === 10, 'ten places');
-              const [fam, bodyFam] = await over.evaluate((el) => [getComputedStyle(el).fontFamily, getComputedStyle(document.body).fontFamily]);
-              assert(fam === bodyFam, `body font: ${fam}`);
-              const bad = await scan(page, '[data-rl-look] [data-tc-over], [data-rl-look] [data-tc-over] *');
-              assert(!bad.length, bad.join(', '));
-              await b.noWider(page, `I ${variant} ${who} ${width} ${scheme}`);
-              // The stage's "ready" toast would sit over the look: hidden for the picture.
-              await page.addStyleTag({ content: '.toast, [role="status"].toast, .toast-icon { display: none !important; }' });
-              await page.waitForTimeout(900);
-              const num = String(n).padStart(2, '0');
-              await look.screenshot({ path: path.join(SHOTS, `L${num}-${variant}-${who}-${width}-${scheme}.png`) });
-              assert(!errors.length, errors.join(' | '));
-              await ctx.close();
-            }
+    await check('I round 3 pictures: the moment and the prize cards (only the award, 1st place too, 2nd place too, won nothing), light and dark, 420 and 390', async () => {
+      const SIZES = [
+        [420, 'light'],
+        [420, 'dark'],
+        [390, 'light'],
+        [390, 'dark'],
+      ];
+      const CASES = [
+        ['only', 'zip130_sr_only', '02', '06', '07'],
+        ['first', 'zip130_sr_first', '03', '08', '09'],
+        ['second', 'zip130_sr_second', '04', '10', '11'],
+      ];
+      const hero = (page) => page.locator('[data-tc-reveal]');
+      const shotEl = (loc, name) => loc.screenshot({ path: path.join(SHOTS, `${name}.png`) });
+      const waitAll = async (pages, fn, ms = 60000) => {
+        const t0 = Date.now();
+        while (Date.now() - t0 < ms) {
+          const st = await Promise.all(pages.map((p) => overState(p.page)));
+          if (st.every(fn)) return;
+          await new Promise((r) => setTimeout(r, 60));
+        }
+        throw new Error('the moment did not come');
+      };
+      for (const [who, stage, nameNo, closedNo, openNo] of CASES) {
+        const made = await b.stage(stage);
+        const { over, nobody } = made.who;
+        const win = [];
+        const none = [];
+        for (const [width, scheme] of SIZES) win.push({ width, scheme, ...(await b.pickedPage(over, { width, scheme, dsf: 2, height: 1500, reducedMotion: 'no-preference' })) });
+        if (who === 'only') for (const [width, scheme] of SIZES) none.push({ width, scheme, ...(await b.pickedPage(nobody, { width, scheme, dsf: 2, height: 1500, reducedMotion: 'no-preference' })) });
+        const all = [...win, ...none];
+        // "And the Overachiever is..." (drumming), once, on the phones of a player who won nothing.
+        await waitAll(all, (s) => s.ask);
+        if (none.length) {
+          await new Promise((r) => setTimeout(r, 1100));
+          await Promise.all(none.map((p) => shotEl(hero(p.page), `R01-moment-question-${p.width}-${p.scheme}`)));
+        }
+        // The name landed.
+        await waitAll(all, (s) => s.landed && s.x);
+        await new Promise((r) => setTimeout(r, 900));
+        await Promise.all(win.map((p) => shotEl(hero(p.page), `R${nameNo}-moment-${who}-${p.width}-${p.scheme}`)));
+        await Promise.all(none.map((p) => shotEl(hero(p.page), `R05-moment-nobody-${p.width}-${p.scheme}`)));
+        for (const p of all) {
+          const t = await heroText(p.page);
+          assert(!/\$\d/.test(t), `${who}: no money on the board`);
+        }
+        // The winner's prize cards, face down, then turned (one tap each, in order).
+        await Promise.all(win.map((p) => p.page.locator('[data-pz-card="over"]').waitFor({ timeout: 40000 })));
+        for (const p of win) {
+          await p.page.evaluate(() => window.scrollTo(0, 0));
+          await p.page.addStyleTag({ content: '.toast { display: none !important; }' });
+        }
+        await new Promise((r) => setTimeout(r, 700));
+        const want = { only: ['over'], first: ['medal', 'credit', 'over'], second: ['credit', 'over'] }[who];
+        for (const p of win) {
+          const kinds = await p.page.locator('[data-pz-card]').evaluateAll((els) => els.map((e) => e.getAttribute('data-pz-card')));
+          assert(JSON.stringify(kinds) === JSON.stringify(want), `${who}: cards ${kinds}`);
+          if (want.length > 1) assert((await p.page.locator('[data-pz-card="over"] .rvl-front').getAttribute('aria-label')) === `Tap to reveal prize ${want.length} of ${want.length}`, 'prize n of n');
+          const bad = await scan(p.page, '.rvl-kicker, .rvl-title, .rvl-what, .rvl-why, .rvl-tap');
+          assert(!bad.length, `${who} ${p.width} ${p.scheme}: ${bad.join(', ')}`);
+          await b.noWider(p.page, `I ${who} ${p.width} ${p.scheme}`);
+        }
+        await Promise.all(win.map((p) => p.page.screenshot({ path: path.join(SHOTS, `R${closedNo}-cards-${who}-closed-${p.width}-${p.scheme}.png`) })));
+        for (const k of want) {
+          await Promise.all(win.map((p) => p.page.locator(`[data-pz-card="${k}"] .rvl-front`).click()));
+          await new Promise((r) => setTimeout(r, 2600));
+        }
+        await Promise.all(win.map((p) => p.page.locator('[data-tour-nice]').waitFor({ timeout: 8000 })));
+        for (const p of win) {
+          const back = flat(await p.page.locator('[data-pz-card="over"] .rvl-back').innerText());
+          assert(back.includes('$7') && back.includes('Overachiever'), `${who}: the card says ${back}`);
+          await p.page.evaluate(() => window.scrollTo(0, 0));
+        }
+        await new Promise((r) => setTimeout(r, 400));
+        await Promise.all(win.map((p) => p.page.screenshot({ path: path.join(SHOTS, `R${openNo}-cards-${who}-open-${p.width}-${p.scheme}.png`) })));
+        // The later Standings (a phone that saw it): the name only, no money.
+        if (none.length) {
+          for (const p of none) {
+            await p.page.reload();
+            await p.page.locator('[data-tc-results-open]').waitFor({ timeout: 20000 });
+            await p.page.locator('[data-tc-results-open]').click();
+            await p.page.locator('[data-tc-over-static]').waitFor({ timeout: 5000 });
+            await p.page.addStyleTag({ content: '.toast { display: none !important; }' });
+            await p.page.waitForTimeout(300);
+            await shotEl(p.page.locator('[data-tc-results="board"]'), `R12-standings-later-${p.width}-${p.scheme}`);
           }
+        }
+        for (const p of all) {
+          assert(!p.errors.length, p.errors.join(' | '));
+          await p.ctx.close();
         }
       }
     });
+
+    await check('J round 3 videos: the whole sequence on one phone per case (MP4)', async () => {
+      const { execFileSync } = require('node:child_process');
+      const { readdirSync, rmSync } = require('node:fs');
+      const VID = path.join(ROOT, '.data', 'zip130-video');
+      rmSync(VID, { recursive: true, force: true });
+      mkdirSync(VID, { recursive: true });
+      const CASES = [
+        ['V1', 'only', 'zip130_sr_only'],
+        ['V2', 'first', 'zip130_sr_first'],
+        ['V3', 'second', 'zip130_sr_second'],
+      ];
+      const save = async (p, name, from) => {
+        const v = p.page.video();
+        await p.ctx.close();
+        const webm = await v.path();
+        const out = path.join(SHOTS, `${name}.mp4`);
+        execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', from.toFixed(2), '-i', webm, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '24', '-preset', 'veryfast', '-movflags', '+faststart', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', out]);
+        return out;
+      };
+      for (const [no, who, stage] of CASES) {
+        const made = await b.stage(stage);
+        const { over, nobody } = made.who;
+        const t0 = Date.now();
+        const W = await b.pickedPage(over, { width: 390, scheme: 'light', dsf: 2, reducedMotion: 'no-preference', video: VID });
+        const t1 = Date.now();
+        const N = who === 'only' ? await b.pickedPage(nobody, { width: 390, scheme: 'light', dsf: 2, reducedMotion: 'no-preference', video: VID }) : null;
+        const phones = N ? [W, N] : [W];
+        // Start each film about 2 seconds before the board opens.
+        await W.page.locator('[data-tc-reveal]').waitFor({ timeout: 30000 });
+        const from = Math.max(0, (Date.now() - t0) / 1000 - 2.5);
+        await Promise.all(phones.map((p) => p.page.locator('[data-tc-reveal] .tc-rv-over-won').waitFor({ timeout: 60000 })));
+        await new Promise((r) => setTimeout(r, 2600));
+        // The X, then (the winner) the prize cards when they come, one tap each.
+        await Promise.all(phones.map((p) => p.page.locator('[data-tc-reveal-x]').click()));
+        if (N) await new Promise((r) => setTimeout(r, 2500));
+        if (N) await save(N, 'V4-nobody-390-light', Math.max(0, from - (t1 - t0) / 1000));
+        await W.page.locator('[data-pz-card="over"]').waitFor({ timeout: 40000 });
+        await W.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
+        await new Promise((r) => setTimeout(r, 1200));
+        const kinds = await W.page.locator('[data-pz-card]').evaluateAll((els) => els.map((e) => e.getAttribute('data-pz-card')));
+        for (const k of kinds) {
+          await W.page.locator(`[data-pz-card="${k}"] .rvl-front`).click();
+          await new Promise((r) => setTimeout(r, 2800));
+        }
+        await new Promise((r) => setTimeout(r, 1500));
+        assert(!W.errors.length, W.errors.join(' | '));
+        await save(W, `${no}-${who}-390-light`, from);
+      }
+      const made = readdirSync(SHOTS).filter((f) => f.endsWith('.mp4'));
+      assert(made.length === 4, `4 films: ${made}`);
+    });
+
   } finally {
     await b.close();
   }

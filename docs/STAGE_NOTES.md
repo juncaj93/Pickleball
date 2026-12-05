@@ -10316,3 +10316,14 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
 - Zip 123's "Prizes are more than the ticket money" card counts the award when the switch is on.
 - Stage "130: reveal looks": A (line under the board, live), B (own card below the board), C (own moment inside the board), each for 3 phones; drawn with the real board.
 - Admin Home: 4 trips, 63 statements before and after (scripts/zip82-speed.ts). No migration.
+
+## 🎾130.overachiever round 3: preview
+
+- Alex turned down looks A, B and C (round 2): the line was an afterthought and showed the money to everyone. Prizes never show the amount to everyone.
+- The board and the later Standings show no Overachiever line and no money. The later Standings board shows the name only, under "Overachiever".
+- The secondary reveal: on every phone in the night, 1.6 s after the board is complete, the board's own row slot comes in under it with "And the Overachiever is..." (the "Revealing in" caps style) and 1st place's drumroll, then the name drops in the way 2nd place does (2.6 s later) and lands with a lime outline; the label settles to "Overachiever"; the X waits for it. Same server clock, every phone on the same frame; a phone that opens later lands in step or sees the final state once; reduced motion: the same order, fades only. For 10 players: the question at 32.4 s after the tap, the name at 35.2 s, the X at 36.4 s.
+- Nobody, $0 or the switch off: no moment at all.
+- The winner's money: a face-down prize card on their own Home (the real PrizeReveal), last in the stack: 1st place 3 cards (prize 3 of 3), 2nd place 2, only the award 1 ("Congrats, Overachiever!"). The credit chip holds each card's credit until it lands ($14 + $7 = $21 for 1st place).
+- Server: the name only for players (`{ names, mine? }`); a night with an Overachiever holds the ticker, the prize cards, the award credit and the name for players outside the night until the longest board's moment is over (REVEAL_OVER_HOLD_MS, 41.7 s); a night without one keeps the old hold (35.75 s) exactly.
+- Finalize: a tie offers "Share it" (the tied names under it) besides any player and Nobody.
+- Stages: "130: secondary reveal: only the award / 1st place too / 2nd place too" (the button's note names who to view as, and a player who won nothing). "130: reveal looks" removed.

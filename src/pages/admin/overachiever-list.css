@@ -41,6 +41,16 @@
   letter-spacing: 0.02em;
 }
 
+/* Round 3: "Share it" (a tie): the tied names under it, small and gray. */
+.ol-share {
+  flex-direction: column;
+  align-items: flex-start;
+}
+.ol-share-who {
+  font-size: 0.82rem;
+  color: var(--ink-2);
+}
+
 /* Edit awards: each row is a choice. The label carries the row's grid so the whole row is the tap target (44px tall at least). */
 fieldset.ol-pick {
   min-width: 0;

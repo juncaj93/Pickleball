@@ -69,10 +69,10 @@ function Name({ r }: { r: OverListRow }) {
 }
 
 /**
- * Edit awards (Finalize): the same rows as choices, "Nobody" last. `value`: the chosen key, 'none', or null when the computed winners share it
- * (a tie: every tied row is marked Top and none is ticked until the organizer picks one).
+ * Edit awards (Finalize): the same rows as choices, then "Share it" on a tie (round 3, `share`: the tied names; value 'share'), "Nobody" last.
+ * `value`: the chosen key, 'share', 'none', or null (nothing ticked).
  */
-export function OverachieverPick({ rows, value, onChange }: { rows: OverListRow[]; value: string | null; onChange: (key: string) => void }) {
+export function OverachieverPick({ rows, value, onChange, share }: { rows: OverListRow[]; value: string | null; onChange: (key: string) => void; share?: string }) {
   const name = useId();
   return (
     <fieldset className="sl ol ol-pick" data-ol="pick">
@@ -101,6 +101,22 @@ export function OverachieverPick({ rows, value, onChange }: { rows: OverListRow[
             </label>
           </li>
         ))}
+        {share && (
+          <li className="sl-row ol-choice" data-ol-row="Share it">
+            <label className="ol-label">
+              <span className="sl-rank" aria-hidden="true">
+                –
+              </span>
+              <span className="sl-name ol-share">
+                <b>Share it</b>
+                <span className="ol-share-who">{share}</span>
+              </span>
+              <span aria-hidden="true" />
+              <span aria-hidden="true" />
+              <input type="radio" name={name} className="ol-radio" value="share" checked={value === 'share'} onChange={() => onChange('share')} data-ol-pick="Share it" />
+            </label>
+          </li>
+        )}
         <li className="sl-row ol-choice" data-ol-row="Nobody">
           <label className="ol-label">
             <span className="sl-rank" aria-hidden="true">
