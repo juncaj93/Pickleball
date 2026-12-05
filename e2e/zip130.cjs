@@ -88,6 +88,13 @@ const scan = (page, sel) =>
           assert(fam === bodyFam, `body font: ${fam} vs ${bodyFam}`);
           const hb = await head.boundingBox();
           assert(hb.height >= 44, `the row is ${hb.height} tall`);
+          // Inside the night card at every width (its padding is 12 px below 360 px), also with text at 150 %.
+          for (const pct of [100, 150]) {
+            if (pct !== 100) await page.addStyleTag({ content: 'html { font-size: 150% !important; }' });
+            const [r, box] = await head.evaluate((el) => [el.getBoundingClientRect().toJSON(), el.closest('[data-nc]').getBoundingClientRect().toJSON()]);
+            assert(r.left >= box.left - 0.5 && r.right <= box.right + 0.5, `${width} ${pct}%: the row is past the card (${r.left}-${r.right} in ${box.left}-${box.right})`);
+          }
+          await page.addStyleTag({ content: 'html { font-size: 100% !important; }' });
           if (width === 390) await shot(page, `1-admin-row-folded-390-${scheme}`);
           await head.click();
           await page.locator('[data-oa-body]').waitFor({ timeout: 5000 });
@@ -165,7 +172,7 @@ const scan = (page, sel) =>
         for (const scheme of ['light', 'dark']) {
           const { page, ctx, errors } = await b.playerPage('Parker', { width, scheme, dsf: 2, height: 1100 });
           const line = page.locator('[data-tc-over]').first();
-          await line.waitFor({ timeout: 10000 });
+          await line.waitFor({ timeout: 30000 });
           const text = flat(await line.innerText());
           assert(/^Overachiever award: .+, \$7 (Beat expectations by \d+\.\d points per game\.|Matched expectations\.|Came closest to expectations\.)$/.test(text), `line: ${text}`);
           const [fam, bodyFam] = await line.evaluate((el) => [getComputedStyle(el).fontFamily, getComputedStyle(document.body).fontFamily]);

@@ -617,9 +617,10 @@ async function main() {
   await check('K the smart plan: 9 expected, 2 courts, 2.5 hours (the real hours); Money: -$6 if all pay (9 play Americano), So far = paid - courts - prizes with 6 paid; all locked in: -$4', async () => {
     await stage('tickets_open');
     const a = await adminPage();
-    // 9 expected (Americano): 8 x $16 - $120 - $14 = -$6.
+    // 9 expected (Americano): 8 x $16 - $120 - $14 = -$6. Zip 130: the Overachiever award (ON in the preview world) adds its $7 Americano
+    // default to the prizes: -$13.
     assert(flat(await a.page.locator('[data-tm-home-plan]').innerText()).startsWith('2 courts · '), 'the plan line');
-    assert(flat(await a.page.locator('[data-tm86-money] .tm86-btn-sub').innerText()) === '−$6 if all pay', flat(await a.page.locator('[data-tm86-money] .tm86-btn-sub').innerText()));
+    assert(flat(await a.page.locator('[data-tm86-money] .tm86-btn-sub').innerText()) === '−$13 if all pay', flat(await a.page.locator('[data-tm86-money] .tm86-btn-sub').innerText()));
     await a.page.waitForTimeout(600);
     await a.page.locator('[data-tm86-money]').click();
     const sheet = a.page.locator('dialog[open] [data-tm86-money-sheet]');

@@ -7,8 +7,9 @@
 }
 .oa-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 2px 6px;
   width: 100%;
   min-height: 52px;
   padding: 10px 16px;
@@ -26,7 +27,9 @@
   outline-offset: -3px;
 }
 .oa-label {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-family: var(--body);
   font-size: 0.78rem;
   font-weight: 700;
@@ -36,7 +39,7 @@
   color: var(--ink-2);
 }
 .oa-line {
-  flex: 1 1 auto;
+  flex: 1 1 8em;
   min-width: 0;
   font-size: 0.95rem;
   font-weight: 600;
@@ -45,6 +48,7 @@
 }
 .oa-act {
   flex: none;
+  margin-left: auto;
   font-size: 0.9rem;
   font-weight: 700;
   color: var(--primary);
@@ -174,4 +178,15 @@
   font-size: 0.9rem;
   text-align: right;
   white-space: nowrap;
+}
+
+/* The night card's body is 12 px in from its sides below 360 px wide (night-card88.css): the row reaches the same edges. */
+@media (max-width: 359px) {
+  .oa {
+    margin-inline: -12px;
+  }
+  .oa-head,
+  .oa-body {
+    padding-inline: 12px;
+  }
 }

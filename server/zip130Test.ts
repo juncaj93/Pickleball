@@ -22,7 +22,8 @@ type Made = { id: string } & Record<string, unknown>;
 export interface Zip130Deps {
   /** Zip 61's Americano night at an older stage (am_round3, am_done). */
   americano: (stage: 'am_round3' | 'am_done') => Promise<Made>;
-  /** Zip 77's revealed night; `beforeEnd` runs on the night before End is confirmed (so a $0 is in place first). */
+  /** Zip 77's revealed night; `beforeEnd` runs on the night before End is confirmed (so a $0 is in place first). Passing it also makes End
+   * read the Overachiever switch (older stages never do). */
   revealed: (beforeEnd?: (id: string) => Promise<void>) => Promise<Made>;
   /** Locked doubles mid pool play. */
   doubles: () => Promise<Made>;
@@ -37,7 +38,7 @@ export async function zip130Stage(ctx: Ctx, group: Group, stage: Zip130Stage, de
     case 'zip130_end':
       return { ...(await deps.americano('am_done')), stage };
     case 'zip130_revealed':
-      return { ...(await deps.revealed()), stage };
+      return { ...(await deps.revealed(async () => undefined)), stage };
     case 'zip130_off':
       return {
         ...(await deps.revealed(async (id) => {
