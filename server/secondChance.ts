@@ -43,6 +43,8 @@ import { confirmedOf, getSession, type GroupRow, loadRoster, organizerIdOf, type
 import { viewOnlyCookie } from './viewOnly';
 import { PREVIEW_CALM } from '../shared/previewCalm';
 import * as v from './validate';
+import { alertsCleanupOn, calendarShowsDay, type GameOutbox } from './alertsCleanup';
+import { dayKey as crDayKey } from '../shared/courtReserve';
 
 /** The one switch question every feature switch asks, word for word (server/speed.ts answers it from one read when it can). */
 const SWITCH_READ = "SELECT 1 AS x FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark' LIMIT 1";
@@ -400,17 +402,29 @@ export async function afterTap(ctx: Ctx, sessionId: string | null): Promise<void
 }
 
 /** The 5-minute clock: today's games (Telegrams for taps that came in another way, like a link from a text). */
-export async function tickPings(ctx: Ctx, group: GroupRow): Promise<void> {
+export async function tickPings(ctx: Ctx, group: GroupRow, outbox: GameOutbox | null = null, calendarDays: ReadonlySet<string> | null = null): Promise<void> {
   try {
     if (!secondChanceAllowed(ctx.env.SECOND_CHANCE)) return;
-    await checkPings(ctx, null, group);
+    await checkPings(ctx, null, group, false, outbox, calendarDays);
   } catch {
     // Never breaks the tick.
   }
 }
 
 /** Check one game (a tap) or every game today (the clock), and send what is due. Returns how many went out (or were faked). */
-export async function checkPings(ctx: Ctx, sessionId: string | null, group: GroupRow | null = null, background = false): Promise<number> {
+/**
+ * Zip 123 (Alerts cleanup on): `outbox` holds the clock's claimed pings to go out as one message per game; `calendarDays` the dates the
+ * calendar shows a booking on ("Book it now" stays quiet there). A tap passes neither: with the switch on it reads the calendar's copy itself,
+ * only when "Book it now" is due.
+ */
+export async function checkPings(
+  ctx: Ctx,
+  sessionId: string | null,
+  group: GroupRow | null = null,
+  background = false,
+  outbox: GameOutbox | null = null,
+  calendarDays: ReadonlySet<string> | null = null,
+): Promise<number> {
   if (ctx.env.SANDBOX || isPretend(ctx.db)) return 0;
   const g = group ?? (await ctx.db.prepare('SELECT * FROM groups ORDER BY created_at LIMIT 1').first<GroupRow>());
   if (!g || !(await secondChanceForAll(ctx.db, g.id))) return 0;
@@ -452,6 +466,13 @@ export async function checkPings(ctx: Ctx, sessionId: string | null, group: Grou
     if (!due) continue;
     const task = due === 'in' ? SC.pingIn : SC.pingPaid;
     if (has(task, 'failed') >= MAX_TRIES) continue;
+    // Zip 123 item 1: "Book it now" never goes while the calendar shows a booking that day (the clock passes the dates it read; a tap with the
+    // switch on reads the calendar's last good copy).
+    if (due === 'paid') {
+      if (calendarDays) {
+        if (calendarDays.has(crDayKey(Date.parse(s.starts_at), tz))) continue;
+      } else if (!outbox && !fake && (await alertsCleanupOn(ctx, g.id)) && (await calendarShowsDay(ctx, g.id, s.starts_at, tz))) continue;
+    }
     const text =
       due === 'in'
         ? pingInMessage(s.starts_at, facts.inCount, facts.paidCount, facts.unpaid, tz, nowMs, facts.unpaid.some((u) => !!u.phone) ? `${site}/admin?unpaid=${s.id}` : null)
@@ -468,6 +489,12 @@ export async function checkPings(ctx: Ctx, sessionId: string | null, group: Grou
       .run();
     if (claim.meta.changes !== 1) continue;
     if (fake) {
+      sent++;
+      continue;
+    }
+    if (outbox) {
+      // Zip 123: sent at the end of the clock's run, merged with this game's other pings.
+      outbox.add({ sessionId: s.id, startsAt: s.starts_at, text, claimId, task });
       sent++;
       continue;
     }

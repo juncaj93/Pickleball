@@ -195,6 +195,7 @@ route('POST', '/api/admin/error-alerts/test', (ctx) => errorAlerts.errorAlertTes
 route('PUT', '/api/admin/after-game-card-switch', admin.setAfterGameCardSwitch);
 // Zip 121 (server/courtReserve.ts): CourtReserve sync.
 route('PUT', '/api/admin/courtreserve-switch', admin.setCourtReserveSwitch);
+route('PUT', '/api/admin/alerts-cleanup-switch', admin.setAlertsCleanupSwitch);
 route('POST', '/api/admin/courtreserve/card', admin.courtReserveCardTap);
 // Zip 15 (server/secondChance.ts): Second Chance.
 route('PUT', '/api/admin/second-chance-switch', admin.setSecondChanceSwitch);

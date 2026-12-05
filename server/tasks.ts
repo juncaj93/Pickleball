@@ -30,6 +30,9 @@ import { autoInCatchUp } from './autoIn';
 import { COURTRESERVE_SYNC, courtReserveSyncAllowed } from '../shared/courtReserve';
 import { tickGameText } from './gameDayText';
 import { afterTick, tickFailed, tickSwitchSql, tickWatch, type TickWatch } from './errorAlerts';
+import { alertsCleanupAllowed } from '../shared/alertsCleanup';
+import { dayKey } from '../shared/courtReserve';
+import { bookedDays, cleanupTickSql, GameOutbox } from './alertsCleanup';
 
 const DAY_MS = 86_400_000;
 /** Sessions the tick looks at: ended up to this long ago (the post-game note), up to the booking window ahead. */
@@ -255,7 +258,8 @@ async function tickJobs(ctx: Ctx, watch: TickWatch): Promise<TickResult> {
   // Each query finds the group the way getGroup does; the checks run in the same order as before.
   const theGroup = '(SELECT id FROM groups ORDER BY created_at LIMIT 1)';
   const crAllowed = courtReserveSyncAllowed(ctx.env.COURTRESERVE_SYNC);
-  const [groupRows, alertRows, offRows, sessionRows, textsR2Rows, reworkRows, errorAlertRows, crRows] = await ctx.db.batch([
+  const cleanupAllowed = alertsCleanupAllowed(ctx.env.ALERTS_CLEANUP);
+  const [groupRows, alertRows, offRows, sessionRows, textsR2Rows, reworkRows, ...more] = await ctx.db.batch([
     ctx.db.prepare('SELECT * FROM groups ORDER BY created_at LIMIT 1'),
     ctx.db.prepare(`SELECT * FROM organizer_alerts WHERE group_id = ${theGroup}`),
     ctx.db.prepare(`SELECT 1 AS x FROM task_log WHERE group_id = ${theGroup} AND kind = 'off' LIMIT 1`),
@@ -267,24 +271,57 @@ async function tickJobs(ctx: Ctx, watch: TickWatch): Promise<TickResult> {
     ctx.db.prepare(`SELECT 1 AS x FROM task_log WHERE group_id = ${theGroup} AND session_id IS NULL AND task = '${MONEY_REWORK_TASK}' AND kind = 'mark' LIMIT 1`),
     // Zip 21 "Error alerts", same trip, only while set up (not set up: the trip is exactly as before).
     ...(watch.ready ? [ctx.db.prepare(tickSwitchSql(theGroup))] : []),
-    // Zip 121 "CourtReserve sync" "on for everyone", same trip (its kill switch off: the trip is exactly as before). Last, so the slots above
-    // keep their places; with Error alerts not set up its answer sits one slot earlier.
+    // Zip 121 "CourtReserve sync" "on for everyone", same trip (its kill switch off: the trip is exactly as before).
     ...(crAllowed ? [ctx.db.prepare(`SELECT 1 AS x FROM task_log WHERE group_id = ${theGroup} AND session_id IS NULL AND task = '${COURTRESERVE_SYNC.task}' AND kind = 'mark' LIMIT 1`)] : []),
+    // Zip 123 "Alerts cleanup" "on for everyone", same trip (its kill switch off: the trip is exactly as before). Last, so the slots above keep their places.
+    ...(cleanupAllowed ? [ctx.db.prepare(cleanupTickSql(theGroup))] : []),
   ]);
+  // The optional answers, in the order they were asked.
+  const errorAlertRows = watch.ready ? more.shift() : undefined;
+  const crRows = crAllowed ? more.shift() : undefined;
+  const cleanupRows = cleanupAllowed ? more.shift() : undefined;
   if (watch.ready) watch.on = (errorAlertRows?.results.length ?? 0) > 0;
   watch.job = 'smart alerts';
   const group = (groupRows.results[0] as unknown as GroupRow | undefined) ?? null;
   if (!group) return { ok: true, sent: 0, failed: 0, skipped: 'no_group' };
+  // Zip 123: with Alerts cleanup on, every game ping due on this run waits in one outbox and goes out as ONE message per game at the end
+  // (server/alertsCleanup.ts GameOutbox). Off: null, and every source sends as it always did.
+  const outbox = (cleanupRows?.results.length ?? 0) > 0 ? new GameOutbox() : null;
+  try {
+    const result = await tickRest(ctx, group, { alertRows, offRows, sessionRows, textsR2Rows, reworkRows, crRows }, outbox);
+    if (outbox && outbox.size > 0) {
+      const f = await outbox.flush(ctx, group.id, group.timezone);
+      return { ...result, sent: result.sent + f.sent, failed: result.failed + f.failed };
+    }
+    return result;
+  } finally {
+    // A run that stopped early still sends (or gives back) what it claimed.
+    if (outbox && outbox.size > 0) await outbox.flush(ctx, group.id, group.timezone).catch(() => undefined);
+  }
+}
+
+type BatchRows = Awaited<ReturnType<D1Database['batch']>>[number];
+
+async function tickRest(
+  ctx: Ctx,
+  group: GroupRow,
+  r: { alertRows: BatchRows; offRows: BatchRows; sessionRows: BatchRows; textsR2Rows: BatchRows; reworkRows: BatchRows; crRows: BatchRows | undefined },
+  outbox: GameOutbox | null,
+): Promise<TickResult> {
+  const { alertRows, offRows, sessionRows, textsR2Rows, reworkRows } = r;
+  const crSwitch = r.crRows;
+  // Zip 123 item 1: the Eastern dates the calendar shows a booking on (only with Alerts cleanup on and the sync on): booking pings stay quiet.
+  let calendarDays: Set<string> | null = null;
   // Zip 121 (server/courtReserve.ts): read the calendar first (statuses and missing games stay right even with Telegram off or not set up),
   // then the old booking alerts below read the Booked it just set, so a booked game stays quiet. Never throws.
-  const crSwitch = crAllowed ? (watch.ready ? crRows : errorAlertRows) : undefined;
   if (crSwitch && crSwitch.results.length > 0) {
     const may = connected(ctx.env) && prefsOf((alertRows.results[0] as unknown as AlertRow | undefined) ?? null).enabled && offRows.results.length === 0;
-    const cr = await pollCourtReserve(ctx, group, may);
+    const cr = await pollCourtReserve(ctx, group, may, outbox);
     for (const s of sessionRows.results as unknown as SessionRow[]) {
       const st = cr.status.get(s.id);
       if (st) Object.assign(s, { booking_status: st, status: st === 'booked' ? 'booked' : 'planned' });
     }
+    if (outbox && cr.events) calendarDays = bookedDays(cr.events, group.timezone);
     // Zip 121b auto-in (server/autoIn.ts): any game made since the switch went on that the organizer is not on yet, however it was made.
     await autoInCatchUp(ctx, group);
   }
@@ -293,14 +330,21 @@ async function tickJobs(ctx: Ctx, watch: TickWatch): Promise<TickResult> {
   // Zip 76 (the 🎾75 audit): Smart alerts OFF pauses the Second Chance Telegrams too, so the check comes first.
   if (offRows.results.length > 0) return { ok: true, sent: 0, failed: 0, skipped: 'smart_off' };
   // Zip 15 (server/secondChance.ts): today's not-booked games, Telegram 1 (4 in) and 2 (4 paid), each once. Off: one switch read.
-  await tickPings(ctx, group);
+  await tickPings(ctx, group, outbox, calendarDays);
   // Zip 37 (server/gameDayText.ts): the hour-before "Text the players" Telegram. It looks only at the games this tick already read, and asks for
   // its switch row only while a booked game is 15 to 60 minutes from its start, so every other tick asks the database exactly what it did before.
-  await tickGameText(ctx, group, sessionRows.results as unknown as SessionRow[]);
+  await tickGameText(ctx, group, sessionRows.results as unknown as SessionRow[], outbox);
 
   const settings = settingsOf(group);
   const textsR2 = textsR2Allowed(ctx.env.TEXTS_R2) && textsR2Rows.results.length > 0;
-  const o = { tz: group.timezone, bookingLeadDays: settings.bookingLeadDays, defaultDeadlineHours: CANCEL_BY_HOURS, ...(textsR2 ? { textsR2: true } : {}) }; // Zip 76: one clock, start minus 12 hours
+  const cleanup = outbox !== null;
+  const o = {
+    tz: group.timezone,
+    bookingLeadDays: settings.bookingLeadDays,
+    defaultDeadlineHours: CANCEL_BY_HOURS, // Zip 76: one clock, start minus 12 hours
+    ...(textsR2 ? { textsR2: true } : {}),
+    ...(cleanup ? { cleanup: true } : {}),
+  };
   // Quick check first (plain arithmetic, see mayAlertSoon): only games that could have an alert due now go on.
   const rows = (sessionRows.results as unknown as SessionRow[]).filter(
     (s) => Date.parse(s.starts_at) <= ctx.nowMs + (settings.bookingLeadDays + 1) * DAY_MS && mayAlertSoon(rowFacts(s), null, ctx.nowMs, o),
@@ -355,12 +399,16 @@ async function tickJobs(ctx: Ctx, watch: TickWatch): Promise<TickResult> {
     ctx.nowMs,
     sessions.map((s) => taskSessionOf(s, countOf.get(s.id) ?? 0, group.timezone, bookedAt.get(s.id) ?? null)),
     markSet,
-    { ...(await goLinks(ctx, taskOptions(ctx, group), sessions)), ...(textsR2 ? { textsR2: true } : {}) },
+    { ...(await goLinks(ctx, taskOptions(ctx, group), sessions)), ...(textsR2 ? { textsR2: true } : {}), ...(cleanup ? { cleanup: true } : {}) },
   );
+  const startOf = new Map(sessions.map((s) => [s.id, s.starts_at]));
+  // Zip 123 item 1: a booking ping (the heads-up and the reminder) never goes for a game whose date the calendar shows a booking on.
+  const calendarQuiet = (a: { key: string; id: string }) =>
+    calendarDays !== null && (a.id === 'book' || a.id === 'book_followup') && calendarDays.has(dayKey(Date.parse(startOf.get(a.key.split(':')[0]) ?? ''), group.timezone));
   let sent = 0;
   let failed = 0;
   const began = Date.now();
-  for (const alert of dueAlerts(tasks, ctx.nowMs, sentSet).filter((a) => !waiting(a.key)).slice(0, MAX_PER_TICK)) {
+  for (const alert of dueAlerts(tasks, ctx.nowMs, sentSet).filter((a) => !waiting(a.key) && !calendarQuiet(a)).slice(0, MAX_PER_TICK)) {
     if (Date.now() - began > TICK_BUDGET_MS) break;
     const [sessionId, task] = alert.key.split(':');
     const claimId = newId();
@@ -374,6 +422,11 @@ async function tickJobs(ctx: Ctx, watch: TickWatch): Promise<TickResult> {
       .bind(claimId, group.id, sessionId, task, ctx.nowIso)
       .run();
     if (!claim.meta.changes) continue;
+    if (outbox) {
+      // Zip 123: sent at the end of the run, merged with this game's other pings.
+      outbox.add({ sessionId, startsAt: startOf.get(sessionId) ?? '', text: alert.text, claimId, task });
+      continue;
+    }
     const result = await deliver(ctx, group.id, alert.text);
     if (result.ok) {
       sent++;
@@ -394,7 +447,7 @@ async function tickJobs(ctx: Ctx, watch: TickWatch): Promise<TickResult> {
     // One failure is enough for this tick; the rest wait for the next one.
     break;
   }
-  if (failed === 0 && sent > 0) {
+  if (failed === 0 && (sent > 0 || (outbox?.size ?? 0) > 0)) {
     await ctx.db
       .prepare("DELETE FROM task_log WHERE group_id = ? AND kind = 'failed' AND at < ?")
       .bind(group.id, new Date(ctx.nowMs - FAILED_KEEP_MS).toISOString())

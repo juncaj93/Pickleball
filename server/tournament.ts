@@ -72,11 +72,13 @@ import {
 import { recDiffers, recOf } from '../shared/levelCheck';
 import { DOWNGRADE_TASK, downgradeNotice, readDowngradeMark } from '../shared/tournamentDowngrade';
 import { EXPECT_MAX, EXPECT_MIN, expectedPlayers, planMoney, savedExpect, timeMoveWords } from '../shared/tournamentMoney';
-import { columnsOf, prizesOfRow, readPrizes, withPrizes } from '../shared/tournamentPrizes';
+import { boxCostCents, columnsOf, prizesOfRow, readPrizes, withPrizes } from '../shared/tournamentPrizes';
 import { defaultPayBy, payByLabel, salesCutoffMs, startMsOf, ticketOwed } from '../shared/tournamentTickets';
 import { EARLY_BIRD, earlyLive, lockedAdjustCents, priceNow, ticketPrice } from '../shared/earlyBird';
 import { earlyBirdFlags, earlyBirdOn, earlyLocked, readCreateEarly } from './earlyBird';
 import { notifyTournament } from './alerts';
+import { alertsCleanupOn, peekLine, tellPromoted } from './alertsCleanup';
+import { prizesOver } from '../shared/alertsCleanup';
 import { type NotSignedUpView, recentFrom } from '../shared/tournamentNudge';
 import { adminDayView, courtNumbersOf, type DayRows, gamesSqlFor, LIVE_AFTER_MS, LIVE_BEFORE_MS, loadDay, playerDayView, teamsSqlFor, tiesFromJson } from './tournamentDay';
 import { adminRoundsView, americanoStarted, freezeAmericanoNight, playerRoundsView } from './americanoDay';
@@ -456,6 +458,8 @@ export interface TourPre<Row> {
   recent?: { id: string; display_name: string }[];
   /** Zip 57: the teams and games of the picked tournament (empty before any draft). Zip 58: and the ties' answers. */
   day?: DayRows;
+  /** Zip 123, the organizer's card: someone who had paid got ticket money back as credit (refundedRead). Missing: not read in the batch. */
+  refunded?: boolean;
   /** Zip 58: a player's screen: the winners banners up now, their winners, and every medal (server/tournamentEnd.ts). */
   awards?: AwardsPre;
   /** Zip 77: a player's screen: the saved results of the picked tournament (only an ended one has any; Zip 79: either style). */
@@ -606,7 +610,18 @@ export const recentPlayersRead = (groupId: string, nowMs: number): ReadSpec => (
 });
 
 /** The organizer's screens (the dashboard and its 5-second check): the same row shownTournament reads, its sign-ups and tickets. */
-export function adminTourReads(group: GroupRow, nowMs: number): TourReads<ShownRow> {
+/**
+ * Zip 123: SQL, one row when someone who had paid a ticket of the tournament `pick` got money back as credit because they backed out or were
+ * taken off (cash: a 'kept' entry 'tour:<id>:back' or ':off'; credit used: its 'used' entry ended 'dropped'). Read through each ticket's
+ * player (the ledger's player index), never a scan of the ledger.
+ */
+export const refundedSqlFor = (pick: string) => `SELECT 1 AS x FROM tournament_tickets k JOIN credit_ledger c ON c.player_id = k.player_id
+  WHERE k.tournament_id = ${pick}
+    AND ((c.kind = 'kept' AND c.reason IN ('tour:' || k.tournament_id || ':back', 'tour:' || k.tournament_id || ':off'))
+      OR (c.kind = 'used' AND c.reason = 'tour:' || k.tournament_id AND c.ended_reason = 'dropped'))
+  LIMIT 1`;
+
+export function adminTourReads(group: GroupRow, nowMs: number, cleanup = false): TourReads<ShownRow> {
   const values = [group.id, canceledFrom(nowMs)];
   const pick = `(SELECT id FROM tournaments WHERE ${SHOWN_WHERE})`;
   const org = orgReads(group);
@@ -620,10 +635,20 @@ export function adminTourReads(group: GroupRow, nowMs: number): TourReads<ShownR
       recentPlayersRead(group.id, nowMs),
       { sql: teamsSqlFor(pick), values },
       { sql: gamesSqlFor(pick), values },
+      // Zip 123 (only while Alerts cleanup is on): did anyone get ticket money back (the prizes card)? One small read in the same trip.
+      ...(cleanup ? [{ sql: refundedSqlFor(pick), values }] : []),
     ],
     from: (res) => {
       const rows = (i: number) => (res[i]?.results ?? []) as never[];
-      return { row: (rows(0)[0] as ShownRow | undefined) ?? null, signups: rows(1), tickets: rows(2), org: org.from(rows(3)), recent: rows(4), day: { teams: rows(5), games: rows(6), ties: tiesFromJson((rows(0)[0] as { ties_json?: string } | undefined)?.ties_json) } };
+      return {
+        row: (rows(0)[0] as ShownRow | undefined) ?? null,
+        signups: rows(1),
+        tickets: rows(2),
+        org: org.from(rows(3)),
+        recent: rows(4),
+        day: { teams: rows(5), games: rows(6), ties: tiesFromJson((rows(0)[0] as { ties_json?: string } | undefined)?.ties_json) },
+        ...(cleanup ? { refunded: rows(7).length > 0 } : {}),
+      };
     },
   };
 }
@@ -1475,6 +1500,14 @@ export async function adminTournamentFor(
     !t.teams_at &&
     !(real && t.final_date && ctx.nowMs >= Math.min(startMsOf(t.final_date, real.start, tz) - LIVE_BEFORE_MS, nightStartMs(t, tz)));
   const shownFormat: TournamentFormat = decided && !salesClosed(t, tz, ctx.nowMs) ? styleAtClose(formatOf(ts), nIn, isPartner(ts)) : formatOf(ts);
+  // Zip 123 (the prizes card, drawn only with Alerts cleanup on): the prizes set for the style shown, against the confirmed ticket money on tickets
+  // of players still on the list (never the organizer's $0 seat, never an I paid that waits), once someone who had paid got money back.
+  const prizeCostNow = boxCostCents(shownFormat, prizes[shownFormat]);
+  const collectedNow = tickets.filter((k) => k.signup_status === 'in' && k.player_id !== orgId).reduce((n, k) => n + k.credit_cents + k.paid_cents, 0);
+  // The switch question costs no trip (the sign-in check's switch rows answer it); off, nothing below reads anything.
+  const overBefore = statusOf(t) === 'tickets' && prizeCostNow > 0 && prizeCostNow > collectedNow && (await alertsCleanupOn(ctx, t.group_id));
+  const refunded = overBefore ? (pre?.refunded ?? !!(await ctx.db.prepare(refundedSqlFor('?')).bind(t.id).first().catch(() => null))) : false;
+  const prizesOverNow = overBefore && prizesOver({ prizeCents: prizeCostNow, collectedCents: collectedNow, refunded });
   // Zip 57: the check when tickets close, with the players really locked in (amber): under 6, too tight, or a court no longer needed.
   let closeCheck: AdminTournamentView['closeCheck'] = null;
   if (decided && real && statusOf(t) === 'tickets' && !nightOver(t, tz, ctx.nowMs)) {
@@ -1566,6 +1599,7 @@ export async function adminTournamentFor(
     championCreditCents: t.champion_credit_cents,
     secondCreditCents: t.second_credit_cents ?? 0,
     prizes,
+    ...(prizesOverNow ? { prizesOver: { prizeCents: prizeCostNow, collectedCents: collectedNow } } : {}),
     offeredDates: storedDays(t.offered_dates),
     finalDate: shownDate(t),
     createdAt: t.created_at,
@@ -2580,6 +2614,8 @@ export async function playerTournamentBackOut(ctx: Ctx, who: TournamentActor, bo
   // its money come back (review, Zip 56). Never after a Cancel: that already gave every ticket back.
   // Zip 70 (review): what the Drop out sheet said about the money (`keeps`); when sent, the drop lands only if the rule still says the same.
   const shownKeeps = typeof body.keeps === 'boolean' ? body.keeps : null;
+  // Zip 123 (Alerts cleanup on): who is in line now, so a paid player who takes the freed spot gets Alex one Telegram with a text to send.
+  const peek = ticketsEverOpened(t) ? await peekLine(ctx, who.group.id, t.id) : null;
   // Zip 70 (Alex, the late drop rule): after Pay by, a drop that takes the number locked in below 8 on a 2 court night gives no credit back
   // (the sign-up becomes 'kept': off the list, the money stays on the ticket) until the spots are back to 8. Worked out IN the statement from the
   // rows as they are when it lands (lateDropKeepsSql), so two taps or a join landing at the same moment can never both win.
@@ -2623,6 +2659,7 @@ export async function playerTournamentBackOut(ctx: Ctx, who: TournamentActor, bo
     ...(waiting && !keptNow ? { waitingCents: waiting } : {}),
     ...(keptNow ? { keptCents: keptNow } : {}),
   });
+  await tellPromoted(ctx, who.group, peek, playerId);
   // creditBackCents: cash that became credit; creditReturnedCents: credit that went back; waitingCents: held until the organizer answers an I paid.
   // Zip 70: keptCents: kept by the late drop rule (comes back as credit if the spots are back to 8).
   if (keptNow) return { ok: true, result: 'backed_out', creditBackCents: 0, creditReturnedCents: 0, waitingCents: 0, keptCents: keptNow };
