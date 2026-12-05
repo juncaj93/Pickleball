@@ -151,7 +151,7 @@ export interface LinePeek {
 }
 
 /**
- * Call just before a change that can fill a spot (a back out, a take off, an answer to an I paid, a lock or hold, a plan change). One small read
+ * Call just before a change that can fill a spot (hooked: a back out, and the organizer's take off, confirm, reject and mark paid. Not hooked: re-picking a date after a reschedule, the player's own lock or hold). One small read
  * of who is in line, only while the switch is on. Never throws.
  */
 export async function peekLine(ctx: Ctx, groupId: string, tournamentId: string): Promise<LinePeek | null> {
@@ -179,6 +179,8 @@ export async function tellPromoted(ctx: Ctx, group: GroupRow, peek: LinePeek | n
   if (!peek) return;
   try {
     if (!connected(ctx.env)) return;
+    // The preview never sends this one (its stages take players off for real; the fake world has no one to text).
+    if ((ctx.env.PREVIEW_CALM ?? '').trim().toLowerCase() === 'on') return;
     const { results } = await ctx.db
       .prepare(
         `SELECT k.player_id, k.place_at, p.display_name, (p.phone_number IS NOT NULL AND TRIM(p.phone_number) <> '') AS has_phone,
@@ -207,8 +209,18 @@ export async function tellPromoted(ctx: Ctx, group: GroupRow, peek: LinePeek | n
       const startsAt = new Date(startMsOf(r.final_date!, r.start_minutes ?? 19 * 60 + 30, group.timezone)).toISOString();
       const link = `${siteOf(ctx)}/admin?spot=${spotParam(peek.tournamentId, r.player_id)}`;
       const text = promotedMessage(r.display_name, r.tour_name, startsAt, group.timezone, link);
-      // A player's tap caused it (a back out): the player-caused hourly limit, with its one link made tappable (names never turn into links).
-      ctx.waitUntil(deliver(ctx, group.id, text, true, link, false, true));
+      // The organizer's own hourly limit (20), not the player-caused one: only a PAID player in line can cause it, and nothing else would ever
+      // tell Alex (the player is no longer in line, so no later tap catches it). Its one link made tappable (names never turn into links).
+      // Not sent (the hour is full, or Telegram failed): the claim gives way to a 'failed' row, so History of the log says so plainly.
+      ctx.waitUntil(
+        deliver(ctx, group.id, text, false, link, false, true).then(async (r) => {
+          if (r.ok) return;
+          await ctx.db.batch([
+            ctx.db.prepare("DELETE FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'sent'").bind(group.id, task),
+            ctx.db.prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) VALUES (?, ?, NULL, ?, 'failed', ?, ?)").bind(newId(), group.id, task, r.error.slice(0, 200), ctx.nowIso),
+          ]);
+        }).catch(() => undefined),
+      );
     }
   } catch {
     // Never worth failing a tap over.

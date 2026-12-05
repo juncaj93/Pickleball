@@ -84,10 +84,10 @@ export function SpotTextSheet({ ctx }: { ctx: AdminCtx }) {
   const body = match && name && startsAt ? spotOpenedText(name, match.name, startsAt, tz) : '';
   const href = body && player?.phone ? smsHref(player.phone, body, isIOS) : null;
   useEffect(() => {
-    if (!href || tried || ctx.d.previewCalm === true) return;
+    if (!href || tried || ctx.d.previewCalm === true || ctx.d.alertsCleanup !== true) return;
     setTried(true);
     window.location.href = href;
-  }, [href, tried, ctx.d.previewCalm]);
+  }, [href, tried, ctx.d.previewCalm, ctx.d.alertsCleanup]);
   const close = () => {
     setSpot(null);
     const u = new URL(window.location.href);

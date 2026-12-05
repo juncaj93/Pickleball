@@ -467,11 +467,11 @@ export async function checkPings(
     const task = due === 'in' ? SC.pingIn : SC.pingPaid;
     if (has(task, 'failed') >= MAX_TRIES) continue;
     // Zip 123 item 1: "Book it now" never goes while the calendar shows a booking that day (the clock passes the dates it read; a tap with the
-    // switch on reads the calendar's last good copy).
+    // switch on reads the calendar's last good copy; the clock with the switch off reads nothing more).
     if (due === 'paid') {
       if (calendarDays) {
         if (calendarDays.has(crDayKey(Date.parse(s.starts_at), tz))) continue;
-      } else if (!outbox && !fake && (await alertsCleanupOn(ctx, g.id)) && (await calendarShowsDay(ctx, g.id, s.starts_at, tz))) continue;
+      } else if (sessionId !== null && !outbox && !fake && (await alertsCleanupOn(ctx, g.id)) && (await calendarShowsDay(ctx, g.id, s.starts_at, tz))) continue;
     }
     const text =
       due === 'in'
