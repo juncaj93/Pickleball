@@ -19,7 +19,7 @@ const noop = () => undefined;
  * Zip 83 (Alex, Nov 24; SITE_RULES "Tournament test list"): the page shows only the stages of the zip being tested. Every older stage, and the
  * older look tools (Ball look, Pools look), sit behind one small "All tests" link at the bottom. The next zip changes THIS_ZIP to its own.
  */
-const THIS_ZIP: readonly string[] = ['zip126_two', 'zip126_five', 'zip126_eight', 'zip126_signup', 'zip121_icons', 'zip121_created', 'zip121_fixtime', 'zip121_nocourt', 'zip121_alerts', 'zip121_long', 'zip121_broken', 'zip121_autoin'];
+const THIS_ZIP: readonly string[] = ['zip123_done', 'zip123_prizes', 'zip126_two', 'zip126_five', 'zip126_eight', 'zip126_signup', 'zip121_icons', 'zip121_created', 'zip121_fixtime', 'zip121_nocourt', 'zip121_alerts', 'zip121_long', 'zip121_broken', 'zip121_autoin'];
 
 /**
  * Zip 88: picture 2's moment as a LOOK (that page only): Court 1 started a Round 4 game early while Court 2 still plays Round 3 at Play to 9.
@@ -42,6 +42,17 @@ const EARLY_LOOK: NightModel = {
 };
 
 const STAGES = [
+  // Zip 123 (🎾123.alerts cleanup): the two new admin Home cards (each stage turns the Alerts cleanup row on).
+  {
+    stage: 'zip123_done',
+    label: '123: every score is in (start here)',
+    line: 'Admin Home: "The Cold Open: every score is in" at the very top. Finish it scrolls to End tournament. Confirm winners and end there and the card is gone.',
+  },
+  {
+    stage: 'zip123_prizes',
+    label: '123: prizes over the ticket money',
+    line: 'Tickets open, everyone paid; Parker was taken off (his $16 back as credit). Admin Home: "Prizes are more than the ticket money" at the very top. Change prizes opens the Prizes sheet. Nothing moves by itself.',
+  },
   // Zip 126 (🎾126.rec column): the Rec column on History > Skills, and the player's RECOMMENDED tag at sign-up.
   {
     stage: 'zip126_two',

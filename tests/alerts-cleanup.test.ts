@@ -496,3 +496,38 @@ describe('item 9: after a refund, prizes over the ticket money show on the organ
     expect((await tDash(ctx)).tournament.prizesOver).toBeUndefined();
   }, 120_000);
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The preview's "123" stages (Tournament test page), with the preview's fixed names only.
+// ---------------------------------------------------------------------------------------------------------------------
+describe('zip 123: the preview stages open on the two new cards', () => {
+  const NAMES = ['Alex', 'Parker', 'Rowan', 'Sage', 'Christopher Vanderberg', 'Vic', 'Wren', 'Zoe', 'Quinn', 'Reese'];
+  async function previewWorld() {
+    const ctx = await setupGroup();
+    await ctx.organizer.call('PUT', '/api/admin/group', { organizerName: 'Alex' });
+    ctx.app.env.PREVIEW_CALM = 'on';
+    for (const n of NAMES) await ctx.organizer.call('POST', '/api/admin/players', { name: n });
+    const stage = async (s: string) => {
+      const r = await ctx.organizer.call('POST', '/api/admin/tournament-test', { stage: s });
+      expect(r.status, r.text).toBe(200);
+    };
+    const dash = async () => (await ctx.organizer.call('GET', '/api/admin/dashboard')).data;
+    return { stage, dash };
+  }
+  it('zip123_done: switch on, every score in, not ended', async () => {
+    const { stage, dash } = await previewWorld();
+    await stage('zip123_done');
+    const d = await dash();
+    expect(d.alertsCleanup).toBe(true);
+    expect(d.tournament.end).toBeTruthy();
+    expect(d.tournament.status).not.toBe('ended');
+  }, 120_000);
+  it('zip123_prizes: switch on, prizes over the ticket money after a real take off', async () => {
+    const { stage, dash } = await previewWorld();
+    await stage('zip123_prizes');
+    const d = await dash();
+    expect(d.alertsCleanup).toBe(true);
+    expect(d.tournament.prizesOver).toBeDefined();
+    expect(d.tournament.prizesOver.prizeCents).toBeGreaterThan(d.tournament.prizesOver.collectedCents);
+  }, 120_000);
+});
