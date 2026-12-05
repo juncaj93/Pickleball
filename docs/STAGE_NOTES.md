@@ -10304,3 +10304,14 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
 - Money: End pays the amount as game credit (one more `credit_ledger` row, reason `tour:<id>:overachiever`, in End's one batch). The Money sheet and the Prizes boxes count it as a prize. No migration (amount and winner in `tournaments.award_pick`).
 - Admin speed: admin Home 4 trips, 63 statements before and after (scripts/zip82-speed.ts); the switch rides the tournament row's own read.
 - Test stages: "130" on the Tournament test page (server/zip130Test.ts). Tests: tests/zip130-overachiever-math.test.ts, tests/zip130-overachiever-server.test.ts, e2e/zip130.cjs.
+
+## 🎾130.overachiever round 2: preview (Sat Dec 5, 2026; NOT live)
+- Merged main after 🎾127 and 🎾123 (b1239ca); conflicts in list files only, both sides kept.
+- The night card's Overachiever row (and its amount endpoint) is gone. The amount is set only in Prizes before the night and in Edit awards at Finalize.
+- Standings sheet (Americano and Locked doubles), organizer only: the Overachiever list under the standings, every player best first, the average above expected, games, the leader marked "Top". The organizer is never the winner: skipped, the next player wins.
+- Finalize: the End card shows the list; Edit awards lists every player as a choice plus Nobody, the computed winner ticked (`award_pick.overPick`). What is saved is what End pays and records. Ticking the computed winner again clears an earlier choice.
+- Reveal bug: the server held the line until the reveal hold ended (about 36 s after the tap) while the board finishes at about 31 s, so the phone got it only on its next refresh (about 41 s), or only inside the folded results row. Players in the night now get it with the board; others still wait for the hold.
+- Locked doubles: a swap (Player left > Swap in) is written in `award_pick.overSwaps` with the team's games already on a court or done; those count for the player who left. Only with the switch on.
+- Zip 123's "Prizes are more than the ticket money" card counts the award when the switch is on.
+- Stage "130: reveal looks": A (line under the board, live), B (own card below the board), C (own moment inside the board), each for 3 phones; drawn with the real board.
+- Admin Home: 4 trips, 63 statements before and after (scripts/zip82-speed.ts). No migration.
