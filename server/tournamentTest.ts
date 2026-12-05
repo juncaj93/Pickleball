@@ -18,7 +18,7 @@ import { endPlan, type EndRow, readNight, writeEnd } from './tournamentEnd';
 import { withPrizes } from '../shared/tournamentPrizes';
 import { LEVEL_CHECK_NO, LEVEL_CHECK_TASK, levelCheckTask } from '../shared/levelCheck';
 import { addDays, PAID_PREFIX, paidTask, VENUE_ALERT } from '../shared/venueAlert';
-import { isZip121Stage, zip121Stage, zip131Start } from './zip121Test';
+import { isZip121Stage, zip121Stage, zip131LateDrop, zip131Start } from './zip121Test';
 import { isZip115Stage, ZIP115_EXTRA, ZIP115_STAGES, zip115Stage } from './zip115Test';
 import { downgradeLeftovers, isZip114Stage, zip114Stage, ZIP114_STAGES } from './zip114Test';
 import { isZip119Stage, zip119Stage, ZIP119_STAGES } from './zip119Test';
@@ -607,6 +607,7 @@ export async function tournamentTestStage(ctx: Ctx, body: Record<string, unknown
   // Zip 123 (🎾123.alerts cleanup): the two new admin Home cards (server/zip123Test.ts).
   if (isZip123Stage(body.stage)) return zip123Stage(ctx, group, body.stage, (stage) => tournamentTestStage(ctx, { ...body, stage }));
   // Zip 131 (🎾131.cleanup): one start-here stage (server/zip121Test.ts zip131Start).
+  if (body.stage === 'zip131_late_drop') return zip131LateDrop(ctx, group, (stage) => tournamentTestStage(ctx, { ...body, stage }));
   if (body.stage === 'zip131_start') return zip131Start(ctx, group, (stage) => tournamentTestStage(ctx, { ...body, stage }));
   // Zip 121 (🎾121.courtreserve): the fake CourtReserve calendar stages (server/zip121Test.ts).
   if (isZip121Stage(body.stage)) return zip121Stage(ctx, group, body.stage, (stage) => tournamentTestStage(ctx, { ...body, stage }));

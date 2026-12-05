@@ -8,7 +8,7 @@ import { ConfirmDialog, Sheet, useToast } from '../../ui';
 import type { AdminCtx } from '../Admin';
 import { useReworkBusy, useReworkRun } from './ReworkOps';
 import { CreditBackList, useAction } from './Sessions';
-import { owedCentsOf, unpaidRows } from './moneyList';
+import { owedCentsOf, remindRows, unpaidRows } from './moneyList';
 import { canTextAll, groupRemindText, missingNumberNote, textAllRecipients } from './moneyRework';
 import { reminderText } from './textMenu';
 import { RequestPair } from './VenmoLink';
@@ -307,7 +307,7 @@ export function ReworkRemind({ ctx, s, open, onClose }: { ctx: AdminCtx; s: Admi
   const latest = useRef(s);
   latest.current = s;
   const again = useRef(false);
-  const rows = s ? unpaidRows(s) : [];
+  const rows = s ? remindRows(s) : [];
   const day = s ? formatShortDate(s.startsAt, ctx.d.group.timezone) : '';
   const allHref = (g: AdminSessionView) => smsHref(textAllRecipients(g).phones, groupRemindText(ctx.d, g), isIOS);
   return (

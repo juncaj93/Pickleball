@@ -36,6 +36,9 @@ const SNAP = 'zip121_snap';
 const MADE = 'zip121_made';
 /** The seats a stage added to a game with nobody in (Vic, Wren, Zoe), taken away again before the next stage. */
 const SEATS = 'zip121_seats';
+/** Zip 131 round 4: the late drop stage's own credit row (reason) and the game's deadline before the stage moved it (task_log detail {id, was}). */
+const LATE_CREDIT = 'adjusted:131 late drop stage credit';
+const LATE_DEADLINE = 'zip131_deadline';
 const DAY = 86_400_000;
 
 type Snap = { id: string; b: string; st: string; c: number | null; s: string; e: string; x: string | null; ca: string | null }[];
@@ -67,6 +70,10 @@ async function reset(ctx: Ctx, group: Group): Promise<void> {
   const seats = `(SELECT json_extract(value, '$.p') FROM json_each((SELECT detail FROM task_log WHERE group_id = ?1 AND session_id IS NULL AND task = '${SEATS}' AND kind = 'mark')))`;
   const seatGame = `(SELECT json_extract(value, '$.s') FROM json_each((SELECT detail FROM task_log WHERE group_id = ?1 AND session_id IS NULL AND task = '${SEATS}' AND kind = 'mark')))`;
   const stmts: D1PreparedStatement[] = [
+    // Zip 131 round 4: the late drop stage's $3 credit, and any credit the stage's players used or got back on the stage's game.
+    ctx.db.prepare(`DELETE FROM credit_ledger WHERE group_id = ?1 AND (reason = '${LATE_CREDIT}' OR (session_id IN ${seatGame} AND player_id IN ${seats}))`).bind(group.id),
+    ctx.db.prepare(`UPDATE sessions SET cancellation_deadline_at = (SELECT json_extract(detail, '$.was') FROM task_log WHERE group_id = ?1 AND session_id IS NULL AND task = '${LATE_DEADLINE}' AND kind = 'mark') WHERE group_id = ?1 AND id = (SELECT json_extract(detail, '$.id') FROM task_log WHERE group_id = ?1 AND session_id IS NULL AND task = '${LATE_DEADLINE}' AND kind = 'mark')`).bind(group.id),
+    ctx.db.prepare("DELETE FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark'").bind(group.id, LATE_DEADLINE),
     ctx.db.prepare(`DELETE FROM session_players WHERE session_id IN ${seatGame} AND player_id IN ${seats}`).bind(group.id),
     ctx.db.prepare("DELETE FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark'").bind(group.id, SEATS),
     ctx.db.prepare(`DELETE FROM session_players WHERE session_id IN ${made}`).bind(group.id),
@@ -313,4 +320,23 @@ export async function zip131Start(ctx: Ctx, group: Group, other: (stage: string)
   }
   await ctx.db.prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) VALUES (?, ?, NULL, ?, 'mark', ?, ?)").bind(newId(), group.id, SEATS, JSON.stringify(added), ctx.nowIso).run();
   return { ok: base.ok !== false && added.length + already === 3, stage: 'zip131_start', game: gameId, tonight: !late, joined: added.length + already };
+}
+
+/**
+ * Zip 131 round 4, PREVIEW ONLY: "131: late drop". The start-here picture (tonight on Court 4, Parker, Quinn and Vic in, not paid), plus $3 of
+ * credit for Vic and the game's cancel-by moved to a minute ago, so a drop now is a late drop. Then, as a player would: /?as=Vic, Use credit
+ * ($14 less $3 = $11 to pay), Drop out: 3 left, Vic owes $11 unless someone takes the spot. Everything goes again at the next 121 or 131 stage.
+ */
+export async function zip131LateDrop(ctx: Ctx, group: Group, other: (stage: string) => Promise<unknown>): Promise<unknown> {
+  const made = (await zip131Start(ctx, group, other)) as { ok?: boolean; game?: string };
+  if (!made.game) return { ...made, stage: 'zip131_late_drop' };
+  const vic = await ctx.db.prepare("SELECT id FROM players WHERE group_id = ? AND display_name = 'Vic' AND is_active = 1").bind(group.id).first<{ id: string }>();
+  const game = await ctx.db.prepare('SELECT cancellation_deadline_at AS was FROM sessions WHERE id = ? AND group_id = ?').bind(made.game, group.id).first<{ was: string | null }>();
+  if (!vic || !game) return { ok: false, stage: 'zip131_late_drop', note: 'No Vic on this preview.' };
+  await ctx.db.batch([
+    ctx.db.prepare("INSERT INTO credit_ledger (id, group_id, player_id, kind, amount_cents, five_cents, session_id, created_at, reason) VALUES (?, ?, ?, 'kept', 300, 0, NULL, ?, ?)").bind(newId(), group.id, vic.id, ctx.nowIso, LATE_CREDIT),
+    ctx.db.prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) VALUES (?, ?, NULL, ?, 'mark', ?, ?)").bind(newId(), group.id, LATE_DEADLINE, JSON.stringify({ id: made.game, was: game.was }), ctx.nowIso),
+    ctx.db.prepare('UPDATE sessions SET cancellation_deadline_at = ? WHERE id = ? AND group_id = ?').bind(new Date(ctx.nowMs - 60_000).toISOString(), made.game, group.id),
+  ]);
+  return { ...made, stage: 'zip131_late_drop', vic: vic.id };
 }

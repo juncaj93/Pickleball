@@ -9,7 +9,7 @@ import { RollText } from '../../motion';
 import type { AdminCtx } from '../Admin';
 import { shiftMonth } from './MonthlyMoney';
 import { currentMonth, GameBody, RemindList, shortMonth, Totals } from './MoneyV2';
-import { moneyGames, owedCentsOf, unpaidRows } from './moneyList';
+import { moneyGames, owedCentsOf, remindRows, unpaidRows } from './moneyList';
 import '../../credit-admin.css';
 import '../../admin-r2.css';
 
@@ -144,7 +144,7 @@ function GameR2({ ctx, s, open, onToggle, onRemind, sameDay }: { ctx: AdminCtx; 
   const date = formatShortDate(s.startsAt, tz);
   const canceled = s.state.flags.canceled;
   const sub = summary(s);
-  const owedRows = unpaidRows(s);
+  const owedRows = remindRows(s);
   const owedCents = owedCentsOf(s);
   let status: ReactNode = null;
   if (canceled && owedCents === 0) status = <span className="r2m-closed">Closed</span>;
