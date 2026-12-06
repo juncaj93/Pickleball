@@ -84,8 +84,18 @@ async function boot({ port = Number(process.env.E2E_PORT) || 5476, seedIso = '20
     return { ctx, post, group, id: p.id };
   }
   async function newPage(opts = {}) {
-    const { width = 390, scheme = 'light', height = 844, organizer = false, reducedMotion = 'reduce', userAgent = UA, dsf = 1 } = opts;
-    const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: dsf, colorScheme: scheme, isMobile: true, hasTouch: true, userAgent, reducedMotion });
+    const { width = 390, scheme = 'light', height = 844, organizer = false, reducedMotion = 'reduce', userAgent = UA, dsf = 1, video = null } = opts;
+    // `video` (Zip 130 round 3): a folder to record this phone's screen into (a .webm per page, at the device's pixels).
+    const ctx = await browser.newContext({
+      viewport: { width, height },
+      deviceScaleFactor: dsf,
+      colorScheme: scheme,
+      isMobile: true,
+      hasTouch: true,
+      userAgent,
+      reducedMotion,
+      ...(video ? { recordVideo: { dir: video, size: { width: width * dsf, height: height * dsf } } } : {}),
+    });
     await shift(ctx);
     if (organizer) await ctx.addCookies(adminCookies.map((c) => ({ ...c })));
     const page = await ctx.newPage();

@@ -10297,6 +10297,57 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
 - Tests: unit 5,104 passed, 0 failed. Browser: 111 of 111 scripts green, 3,361 checks (admin-v2 had 1 check fail under load, green alone).
 - After (no sign-in, production Pages address; the custom domain is not reachable from the build machine): / and /admin 200, light and dark, no
   page errors; /api/status 200; the live build carries the new code. The switch was NOT turned on (Alex does it).
+
+## 🎾130.overachiever: preview (Sat Dec 5, 2026; NOT live, waiting for Alex's GO)
+- What: the Overachiever award, a hidden tournament prize for the player who beats their rating the most (math: `shared/overachiever.ts`, fixed 8 points per 1.0 of team rating gap, +/-6 cap, 60/40 split to the lower rated partner, average over scored games). Settings > Feature switches > "Overachiever award" ships OFF on live, ON on the preview.
+- Where: Prizes row "Overachiever award" (Americano $7 to start; Locked doubles and Pick your partner empty), the night card's last row "Overachiever" (organizer only), the End card row and Edit awards, one line under the reveal for everyone after the hold, History > the tournament > Prizes.
+- Money: End pays the amount as game credit (one more `credit_ledger` row, reason `tour:<id>:overachiever`, in End's one batch). The Money sheet and the Prizes boxes count it as a prize. No migration (amount and winner in `tournaments.award_pick`).
+- Admin speed: admin Home 4 trips, 63 statements before and after (scripts/zip82-speed.ts); the switch rides the tournament row's own read.
+- Test stages: "130" on the Tournament test page (server/zip130Test.ts). Tests: tests/zip130-overachiever-math.test.ts, tests/zip130-overachiever-server.test.ts, e2e/zip130.cjs.
+
+## 🎾130.overachiever round 2: preview (Sat Dec 5, 2026; NOT live)
+- Merged main after 🎾127 and 🎾123 (b1239ca); conflicts in list files only, both sides kept.
+- The night card's Overachiever row (and its amount endpoint) is gone. The amount is set only in Prizes before the night and in Edit awards at Finalize.
+- Standings sheet (Americano and Locked doubles), organizer only: the Overachiever list under the standings, every player best first, the average above expected, games, the leader marked "Top". The organizer is never the winner: skipped, the next player wins.
+- Finalize: the End card shows the list; Edit awards lists every player as a choice plus Nobody, the computed winner ticked (`award_pick.overPick`). What is saved is what End pays and records. Ticking the computed winner again clears an earlier choice.
+- Reveal bug: the server held the line until the reveal hold ended (about 36 s after the tap) while the board finishes at about 31 s, so the phone got it only on its next refresh (about 41 s), or only inside the folded results row. Players in the night now get it with the board; others still wait for the hold.
+- Reveal bug, part two (found Dec 5 on the preview): the preview's Overachiever switch was OFF in its database. The private link (?overachiever=on) still shows the award on that one phone, but End pays and records only when the switch itself is on, so the reveal had nothing to show. Switched back ON (the preview runs with every switch on); the revealed stage then sent Parker the line, and a browser on the deployed preview showed it under the board.
+- Locked doubles: a swap (Player left > Swap in) is written in `award_pick.overSwaps` with the team's games already on a court or done; those count for the player who left. Only with the switch on.
+- Zip 123's "Prizes are more than the ticket money" card counts the award when the switch is on.
+- Stage "130: reveal looks": A (line under the board, live), B (own card below the board), C (own moment inside the board), each for 3 phones; drawn with the real board.
+- Admin Home: 4 trips, 63 statements before and after (scripts/zip82-speed.ts). No migration.
+
+## 🎾130.overachiever round 3: preview
+
+- Alex turned down looks A, B and C (round 2): the line was an afterthought and showed the money to everyone. Prizes never show the amount to everyone.
+- The board and the later Standings show no Overachiever line and no money. The later Standings board shows the name only, under "Overachiever".
+- The secondary reveal: on every phone in the night, 1.6 s after the board is complete, the board's own row slot comes in under it with "And the Overachiever is..." (the "Revealing in" caps style) and 1st place's drumroll, then the name drops in the way 2nd place does (2.6 s later) and lands with a lime outline; the label settles to "Overachiever"; the X waits for it. Same server clock, every phone on the same frame; a phone that opens later lands in step or sees the final state once; reduced motion: the same order, fades only. For 10 players: the question at 32.4 s after the tap, the name at 35.2 s, the X at 36.4 s.
+- Nobody, $0 or the switch off: no moment at all.
+- The winner's money: a face-down prize card on their own Home (the real PrizeReveal), last in the stack: 1st place 3 cards (prize 3 of 3), 2nd place 2, only the award 1 ("Congrats, Overachiever!"). The credit chip holds each card's credit until it lands ($14 + $7 = $21 for 1st place).
+- Server: the name only for players (`{ names, mine? }`); a night with an Overachiever holds the ticker, the prize cards, the award credit and the name for players outside the night until the longest board's moment is over (REVEAL_OVER_HOLD_MS, 41.7 s); a night without one keeps the old hold (35.75 s) exactly.
+- Finalize: a tie offers "Share it" (the tied names under it) besides any player and Nobody.
+- Stages: "130: secondary reveal: only the award / 1st place too / 2nd place too" (the button's note names who to view as, and a player who won nothing). "130: reveal looks" removed.
+- The three secondary reveal stages turn the Overachiever switch on first if its row is missing: another channel's re-seed of the shared preview database dropped the row twice in this zip, and End then records no award.
+
+## 🎾130.overachiever round 4: preview
+
+- The Overachiever row shows the winner's points above expected per game, the number the award is scored on, in the board's pill on the right ("+3.4 / game"; one decimal, always a + sign). It drops in with the name (no animation of its own) and shows under the later Standings too. A shared award: one row per winner, each with their own number. No money.
+- The number follows the name's rules: players get it only with the name, the phone keeps it hidden until its moment, players outside the night get nothing until the hold ends. A number of 0 or below: nothing about the Overachiever (the money and the winner's card are unchanged).
+- End now records each winner's own number with the award (an older record uses its one average). Scoring, ranking and pay are unchanged.
+- "130: secondary reveal: only the award" picks the best number among 3rd place and below (it was the middle of the table, whose number can be below 0).
+
+## 🎾130.overachiever round 5: preview
+
+- Alex: a Finalize pick at 0 or below points above expected is still revealed: the $7, the face-down card AND the full "And the Overachiever is..." moment with the name for everyone. Only the pill is left out (the number never reaches a phone, so no negative number on screen). A shared award: a row for each winner, the pill only on those above 0. Nobody and $0: nothing, as before.
+- Privacy unchanged: the name (and the pill when it exists) only in the name's own data, hidden until the reveal clock, nothing outside the night until the hold ends.
+- New stage "130: pick with no number" (zip130_sr_nonum): the Finalize pick is a player at 0 or below (3rd place or lower first). Pictures R13 (the moment) and R14 (the later Standings).
+
+## 🎾130.overachiever: LIVE (Alex's GO, Sat Dec 5, 10:25 PM Eastern)
+
+- Deployment a81d4ab9 (main 35b47e3). Rollback: 0fa3d7c3 (b1239ca, the 123 deploy). No migration.
+- Backup before: export-20261206032507 in pickleball-backups; Time Travel bookmark 00002cc6-00000000-00005139-dc36ee6e0bcd000c9b05151852e0bba6.
+- The Overachiever switch on live was OFF before the deploy and was left OFF (Alex: set it only if it was already ON). Settings > Feature switches > Overachiever award turns it on.
+- Read on live after the deploy (read-only queries): no tournament has an Overachiever pick or award, no Overachiever credit rows, no new tournament (5, the newest from Nov 18). Cold Open untouched.
 ## 🎾131.cleanup: PREVIEW ONLY (Sat Dec 5, 2026; NOT merged, NOT deployed to live)
 - Check-in texts (one builder, shared/checkInPay.ts `checkInBody`, used by the gear menu and server/go.ts): 4+ in with someone owing: "Pickleball tomorrow @ 4:30pm! / Still in? Pay to confirm. / Can’t make it? Let me know." + link. Under 4: "Pickleball tomorrow @ 4:30pm! / Only 3 in. We need 1 more or we cancel the court tonight." (tonight / now / soon) + link. No ASAP. docs/TEXT_AUDIT.md and FEATURE_SWITCHES.md updated.
 - Alex's own auto-in Later cards: Zip 121b's three-lines grid removed; same layout as every card, the lines centered on the date column, the pill at its natural width (src/zip10.css).

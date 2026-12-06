@@ -21,6 +21,7 @@ import { NightCard as NightCardView } from './NightCard';
 import { MaybeChip } from './MaybeChip';
 import { doublesNightModel, nightOnAt } from './nightCardData';
 import { StandingsList } from './StandingsList';
+import { OverachieverList } from './OverachieverList';
 
 // The court picker (the site's court map) is loaded when the published card draws it, not with this file: a static import here would pull
 // src/GameDay.tsx (and its styles) in ahead of the other organizer screens in the one-file build, changing the style order (tests/zip48-split).
@@ -561,6 +562,8 @@ function NightControls({ ctx, t, d }: { ctx: AdminCtx; t: AdminTournamentView; d
             {(d.standings ?? []).map((grp) => (
               <StandingsList key={grp.pool ?? 'P'} rows={grp.rows} note={grp.pool ? `${groupName(grp.pool)} · W-L, then point difference.` : 'W-L, then point difference.'} data={`ld-${grp.pool ?? 'P'}`} />
             ))}
+            {/* Zip 130 (round 2): the Overachiever standings under the teams' (organizer only; absent while the award is off). */}
+            {t.overachiever && <OverachieverList cents={t.overachiever.cents} rows={t.overachiever.rows} data="ld" />}
             <button
               type="button"
               className="tm-gd-all"

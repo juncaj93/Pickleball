@@ -146,7 +146,7 @@ export interface CreditEntryView {
   balanceAfterCents?: number;
   /** Zip 56, a tournament ticket (reason 'tournament'): the tournament's name, why its cash came back, and whether it was canceled. Missing on every other entry. */
   tournamentName?: string;
-  tourWhy?: 'back' | 'off' | 'cancel' | 'unused' | 'champion' | 'second' | null;
+  tourWhy?: 'back' | 'off' | 'cancel' | 'unused' | 'champion' | 'second' | 'overachiever' | null;
   tourCanceled?: true;
 }
 
@@ -728,6 +728,8 @@ export interface AdminDashboard {
   tournamentsForAll?: true;
   /** Zip 94: Settings > Feature switches > Early bird pricing is on for everyone (server/earlyBird.ts). */
   earlyBirdForAll?: true;
+  /** Zip 130: Settings > Feature switches > Overachiever award is on for everyone. */
+  overachieverForAll?: true;
   /** Zip 117: the EARLY_BIRD kill switch says off (Create shows no early rows; the server refuses them anyway). */
   earlyBirdKilled?: true;
   /** Zip 55, PREVIEW ONLY: this is a preview where the Tournament test page works (PREVIEW_CALM is set). Never on live. */

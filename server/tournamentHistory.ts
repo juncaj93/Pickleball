@@ -10,6 +10,7 @@
 //   - the prizes: the ledger rows End wrote (reason 'tour:<id>:champion' / ':second'), who got which finish from the saved results.
 // Hidden tournaments stay out (the list's own rule). An old tournament (no games, no scores, no teams) answers with what it has.
 import type { Ctx } from './context';
+import { overWonOf } from '../shared/overachiever';
 import { HttpError } from './http';
 import * as v from './validate';
 import { organizerIdRead } from './repo';
@@ -42,7 +43,7 @@ type ResultRow = ResultSource & PrizeResult;
 /** The tournament's rows, in one batch. Everything but the tournament itself is keyed by its id; the first read decides whether it may be shown. */
 function detailReads(ctx: Ctx, groupId: string, id: string, orgRead: { sql: string; values: unknown[] } | null) {
   const db = ctx.db;
-  const [champ, second] = prizeReasons(id);
+  const [champ, second, over] = prizeReasons(id);
   return [
     db.prepare(`SELECT t.* FROM tournaments t WHERE t.id = ? AND t.group_id = ? AND t.status = 'ended' AND ${NOT_HIDDEN}`).bind(id, groupId),
     db
@@ -60,9 +61,9 @@ function detailReads(ctx: Ctx, groupId: string, id: string, orgRead: { sql: stri
       // Only the finishers' rows (End credits only them): the player index finds them, never a pass over the group's whole ledger.
       .prepare(
         `SELECT l.player_id, l.amount_cents, l.reason, p.display_name FROM credit_ledger l LEFT JOIN players p ON p.id = l.player_id
-         WHERE l.player_id IN (SELECT player_id FROM tournament_results WHERE tournament_id = ?) AND l.group_id = ? AND l.reason IN (?, ?) ORDER BY l.rowid`,
+         WHERE l.player_id IN (SELECT player_id FROM tournament_results WHERE tournament_id = ?) AND l.group_id = ? AND l.reason IN (?, ?, ?) ORDER BY l.rowid`,
       )
-      .bind(id, groupId, champ, second),
+      .bind(id, groupId, champ, second, over),
     ...(orgRead ? [db.prepare(orgRead.sql).bind(...orgRead.values)] : []),
   ];
 }
@@ -156,7 +157,7 @@ export async function tournamentHistoryDetail(ctx: Ctx): Promise<TournamentDetai
       ? `Ranked by ${counts.size > 1 ? 'share of games won' : 'wins'}, then ${t.final_date && t.final_date < AMERICANO_DIFF_FROM ? 'total points' : 'point difference, then total points'}.`
       : `${games.kind === 'doubles' && games.list.some((g) => g.stage === 'third') ? 'The Final and the 3rd place game set the top four.' : 'The Final’s winners first.'} ${scored ? 'W-L and point difference count every game.' : 'W-L counts every game.'}`;
   const gamesNote = !games.list.length ? 'No games were saved for this tournament.' : !scored ? 'Scores were not saved for these games, only who won.' : undefined;
-  const { prizes, paidCents } = prizesOf(t.id, results, ledger, orgId);
+  const { prizes, paidCents } = prizesOf(t.id, results, ledger, orgId, overWonOf((t as { award_pick?: string | null }).award_pick));
   return {
     id: t.id,
     name: t.name,

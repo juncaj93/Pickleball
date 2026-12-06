@@ -113,7 +113,9 @@ main.page > .rvl:has(+ .tc-wrap) {
   gap: 10px;
   margin-top: 11px;
 }
-.rvl-one .rvl-card {
+/* Zip 130 round 3: a third card (the Overachiever's) sits centered under the first two, the same size. */
+.rvl-one .rvl-card,
+.rvl-three .rvl-card:last-child {
   grid-column: 1 / -1;
   justify-self: center;
   width: calc((100% - 10px) / 2);
@@ -318,7 +320,8 @@ main.page > .rvl:has(+ .tc-wrap) {
   width: 100%;
   height: 100%;
 }
-.rvl-ghost-credit {
+.rvl-ghost-credit,
+.rvl-ghost-over {
   font-family: var(--body);
   font-size: 2.6rem;
   font-weight: 900;
