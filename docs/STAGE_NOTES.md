@@ -10394,3 +10394,14 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
 - One sort (`pointsTable` in shared/americanoSchedule.ts) feeds admin Standings, the board, the reveal, Finalize and awards, so all follow it.
 - History's note says the new order from Dec 6 on; earlier nights keep "then total points", since their finishes were saved under the old rule.
 - Locked doubles and Pick your partner unchanged. No database change.
+
+## 🎾131.cleanup: LIVE (Sun Dec 6, 2026, about 12:55 AM Eastern; Alex's typed GO, no game until Tue Dec 8 7:30 PM)
+- Waited for 🎾130 to be live (a81d4ab9, 35b47e3), then merged main. List-file conflicts kept both sides; the test page keeps 131's top list and both
+  stage lines; e2e/zip121 took 130's wait (Alex's OK). No migration (`migrations list --remote`: none to apply). No Worker change.
+- Tests on the merged result: unit 5166 passed, 0 failed; browser 113 of 113 green (admin-motion failed 1 check under load, green alone).
+- Backup: export-20261206054922 in pickleball-backups; Time Travel bookmark 00002ce4-00000000-00005139-bcf139e0f739de3a57b962b8a539ffe0.
+- Deployment 115ba2c4 (commit 047c7c4). Rollback: a81d4ab9 (🎾130).
+- After: integrity 22 + 8 + 14 all 0 before and after; 15 data tables hashed before and after, identical (no record changed). Public pages on
+  pickleball-club-9h0.pages.dev load (player Home, admin PIN screen, /api/status 200); the one 401 is the signed-out check, same on 130.
+  No read-only PIN in this session, so the signed-in organizer screens (Home, Money, Settings) were not opened. No Americano night has finished on
+  live, so the new order first shows on the next Americano night. No tournament created.
