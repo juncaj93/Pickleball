@@ -10323,3 +10323,17 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
   the CourtReserve sync fills the court. Golden fixture card fingerprints refreshed; the wording fingerprint test proves nothing else moved.
 - Wording sweep: nothing else was wrong because of the sync. Suggestions only (not changed): the cancel checklist's "Court canceled" button
   and "Court canceled? Now cancel the game" follow-up; "Is the court booked for the new time?" after a move.
+
+### 🎾131 round 4 (preview only)
+- Late drop vs hasn't paid: a player out of the game whose only debt is an open late drop (owes unless someone takes the spot) is left off
+  Home's "N hasn't paid" card and out of every Remind (Home card, Money Remind (N) and its sheet). The Late drop card is the one Home place;
+  Mark paid stays on Money > Games > that game's roster row ("Vic late drop · owes $11 … Mark paid"). Clear unchanged. Display only.
+  Before: "Sat game: 3 haven't paid … Vic $11 Mark paid Request", Remind (3). After: "2 haven't paid" (Parker, Quinn), Remind (2).
+  The automatic unpaid nudge already skipped anyone not in the game (server/unpaidNudge.ts), unchanged.
+- Money > Games: today's game (current month) is first until 12:00 AM, even fully paid and finalized; then the usual order (unpaid first,
+  then date) and Previous games once finalized and fully paid. Money rows wrap their buttons under the name when it would not fit.
+- Moved game: with CourtReserve sync on and a calendar copy read, "Is the court booked for the new time?" shows only while the calendar has
+  no booking for the new time (not booked, or a "Time does not match" card for it), and goes once the sync sees it. Sync off or no read yet:
+  as before. CourtReserveView.read added (no extra trip).
+- New preview stage "131: late drop" (server/zip121Test.ts zip131LateDrop): $3 credit for Vic, tonight's cancel-by a minute ago; undone by
+  the next 121/131 stage (credit rows, seats, the deadline).
