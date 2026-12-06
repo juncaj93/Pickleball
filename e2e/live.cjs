@@ -231,40 +231,51 @@ async function main() {
     await sleep(2500);
     await ctx.close();
   });
-  await check('seeing it live: a game I am in reaches 4 -> one pulse and "Game on! 4 in" once; never again on this device', async () => {
-    const { ctx, page } = await open('Mitchel');
-    // Game 0 already had 4 when this device first looked: that one celebrates first. Let it finish.
-    await banner(page).waitFor({ timeout: 5000 });
-    await page.waitForFunction(() => document.querySelectorAll('.pop').length === 0, null, { timeout: 8000 });
-    await join('Nathan', 1);
-    await banner(page).waitFor({ timeout: 15000 });
-    assert((await bannerText(page)) === 'Game on! 4 in', await bannerText(page));
-    assert((await card(page, 1).locator('.dots-celebrate').count()) === 1, 'no ripple on the circles');
+  // Zip 134 (Alex, Dec 6): only the tapper's own phone celebrates, right at the tap. Two phones: Nathan taps the 4th, Mitchel watches.
+  await check('two phones: Nathan’s tap makes the 4th -> "Game on!" and the burst on HIS phone; Mitchel (already in, watching live) gets nothing', async () => {
+    const watcher = await open('Mitchel');
+    // Game 0 already had 4 when this device first looked: no banner at all on page load any more.
     await sleep(2500);
-    await page.reload();
-    await page.locator('.schedule article').first().waitFor();
+    assert((await banner(watcher.page).count()) === 0, `banner on page load: ${await bannerText(watcher.page).catch(() => '')}`);
+    const tapper = await open('Nathan');
     await sleep(1500);
-    assert((await banner(page).count()) === 0, 'celebrated again after a reload');
-    // Mitchel is also in game 0, which reached 4: that one was celebrated on first look.
-    await ctx.close();
+    assert((await banner(tapper.page).count()) === 0, 'tapper: banner on page load');
+    await card(tapper.page, 1).getByRole('button', { name: "I’m in" }).click();
+    await banner(tapper.page).waitFor({ timeout: 8000 });
+    assert((await bannerText(tapper.page)) === 'Game on!', await bannerText(tapper.page));
+    // The watcher sees the 4th ball arrive live, and no banner, no burst.
+    await watcher.page.waitForFunction(() => document.querySelectorAll('.schedule article')[1].querySelectorAll('.in-line .dots .ball').length === 4, null, { timeout: 15000 });
+    await sleep(1500);
+    assert((await banner(watcher.page).count()) === 0, `watcher banner: ${await bannerText(watcher.page).catch(() => '')}`);
+    assert((await watcher.page.locator('.dots-celebrate').count()) === 0, 'watcher burst');
+    // A reload on either phone: nothing.
+    await sleep(2500);
+    await tapper.page.reload();
+    await tapper.page.locator('.schedule article').first().waitFor();
+    await sleep(1500);
+    assert((await banner(tapper.page).count()) === 0, 'celebrated again after a reload');
+    await tapper.ctx.close();
+    await watcher.ctx.close();
   });
-  await check('first look after a game reached 4 celebrates once on a new device; with storage blocked the page still works', async () => {
+  await check('a new device opening after games reached 4 gets no banner; with storage blocked the page still works', async () => {
     const { ctx, page } = await open('Brandon', 390, 'light', {}, () => {
       Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } });
     });
-    await banner(page).waitFor({ timeout: 5000 });
-    assert(/^Game on! \d+ in$/.test(await bannerText(page)), await bannerText(page));
+    await page.locator('.schedule article').first().waitFor();
+    await sleep(2000);
+    assert((await banner(page).count()) === 0, `banner: ${await bannerText(page).catch(() => '')}`);
     assert((await page.locator('.schedule article').count()) > 0, 'page broke');
     await ctx.close();
   });
-  await check('dropping under 4 and reaching 4 again may celebrate again', async () => {
-    const { ctx, page } = await open('Mitchel');
-    await sleep(2500);
+  await check('the same game never celebrates twice: Nathan drops to 3 and taps the 4th again -> plain "You’re in"', async () => {
+    const { ctx, page } = await open('Nathan');
     await withdraw('Nathan', 1);
     await page.waitForFunction(() => document.querySelectorAll('.schedule article')[1].querySelectorAll('.in-line .dots .ball').length === 3, null, { timeout: 15000 });
-    await join('Nathan', 1);
-    await banner(page).waitFor({ timeout: 15000 });
-    assert(/^Game on! 4 in$/.test(await bannerText(page)), await bannerText(page));
+    await sleep(1500);
+    await card(page, 1).getByRole('button', { name: "I’m in" }).click();
+    await banner(page).waitFor({ timeout: 8000 });
+    assert(!/Game on/.test(await bannerText(page)), await bannerText(page));
+    await sleep(2500);
     await ctx.close();
   });
   await check('reduce motion: banner only, no ripple animation', async () => {
@@ -461,9 +472,8 @@ async function main() {
   // ---------- Cash out sent ----------
   await check('Mark refunded: that player sees one banner "Alex sent your $14" live, and never again on this device', async () => {
     const { ctx, page } = await open('Blair');
-    // Game 1 reached 4 earlier: that first-look celebration comes and goes first.
-    await banner(page).waitFor({ timeout: 5000 });
-    await page.waitForFunction(() => document.querySelectorAll('.pop').length === 0, null, { timeout: 8000 });
+    // Zip 134: no first-look "Game on!" any more; the page simply loads.
+    await page.locator('.schedule article').first().waitFor();
     const dash = await (await areq.get(`${BASE}/api/admin/dashboard`)).json();
     const rq = dash.refundRequests.find((r) => r.name === 'Blair');
     assert(rq, 'no request');

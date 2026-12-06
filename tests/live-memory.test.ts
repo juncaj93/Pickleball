@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CreditEntryView, PlayerSessionView } from '../shared/api';
-import { planCashOut, planCelebration } from '../src/celebrate';
+import { planCashOut, planCelebration, tapCelebrates } from '../src/celebrate';
 import { applyOverlay, canJoinInstantly } from '../src/optimistic';
 
 // Game on, the cash out notice and the instant I'm in / Drop out: the pure rules.
@@ -22,34 +22,52 @@ const session = (id: string, names: string[], mine: 'confirmed' | 'waitlisted' |
     ...extra,
   }) as unknown as PlayerSessionView;
 
-describe('game on celebration', () => {
-  it('celebrates a game I am in at 4 or more, once', () => {
+describe('game on celebration (Zip 134: only my own tap that made the 4th)', () => {
+  const tap = (o: Partial<Parameters<typeof tapCelebrates>[0]> = {}) =>
+    tapCelebrates({ id: 'a', before: 3, result: 'confirmed', viewAs: false, celebrated: new Set(), ...o });
+  it('my tap made the 4th: yes', () => {
+    expect(tap()).toBe(true);
+  });
+  it('my tap made the 5th, or the 3rd: no', () => {
+    expect(tap({ before: 4 })).toBe(false);
+    expect(tap({ before: 2 })).toBe(false);
+  });
+  it('a tap the server answered "already in": no; View as: no', () => {
+    expect(tap({ result: 'already_confirmed' })).toBe(false);
+    expect(tap({ viewAs: true })).toBe(false);
+  });
+  it('opening the page later, a refresh or a live update never celebrates, and marks the game seen', () => {
     const s = [session('a', ['Me', 'B', 'C', 'D'], 'confirmed')];
     const first = planCelebration(s, new Set());
-    expect(first.now.map((x) => x.id)).toEqual(['a']);
-    const again = planCelebration(s, first.next);
-    expect(again.now).toEqual([]);
+    expect(first.now).toEqual([]);
+    expect(first.next.has('a')).toBe(true);
+    expect(planCelebration(s, first.next).now).toEqual([]);
   });
-  it('is only for games I am in', () => {
-    expect(planCelebration([session('a', ['B', 'C', 'D', 'E'], null)], new Set()).now).toEqual([]);
-    expect(planCelebration([session('a', ['B', 'C', 'D', 'E'], 'waitlisted')], new Set()).now).toEqual([]);
-  });
-  it('not under 4, not canceled, not started', () => {
-    expect(planCelebration([session('a', ['Me', 'B', 'C'], 'confirmed')], new Set()).now).toEqual([]);
-    expect(planCelebration([session('a', ['Me', 'B', 'C', 'D'], 'confirmed', { canceled: true })], new Set()).now).toEqual([]);
-    expect(planCelebration([session('a', ['Me', 'B', 'C', 'D'], 'confirmed', { started: true })], new Set()).now).toEqual([]);
-  });
-  it('dropping under 4 and reaching 4 again may celebrate again', () => {
-    const four = [session('a', ['Me', 'B', 'C', 'D'], 'confirmed')];
+  it('another player on the page live (I was already in, someone else made 4): nothing, and seen', () => {
     const three = [session('a', ['Me', 'B', 'C'], 'confirmed')];
-    const p1 = planCelebration(four, new Set());
-    const p2 = planCelebration(three, p1.next);
-    expect(p2.next.has('a')).toBe(false);
-    expect(planCelebration(four, p2.next).now).toHaveLength(1);
+    const four = [session('a', ['Me', 'B', 'C', 'D'], 'confirmed')];
+    const p1 = planCelebration(three, new Set());
+    expect(p1.next.has('a')).toBe(false);
+    const p2 = planCelebration(four, p1.next);
+    expect(p2.now).toEqual([]);
+    expect(tap({ celebrated: p2.next })).toBe(false);
   });
-  it('5th, 6th person joining a game already celebrated stays quiet', () => {
-    const p1 = planCelebration([session('a', ['Me', 'B', 'C', 'D'], 'confirmed')], new Set());
-    expect(planCelebration([session('a', ['Me', 'B', 'C', 'D', 'E'], 'confirmed')], p1.next).now).toEqual([]);
+  it('a waiting-list promotion fills the 4th spot: the promoted player made no tap, the page shows nothing', () => {
+    const promoted = [session('a', ['B', 'C', 'D', 'Me'], 'confirmed')];
+    expect(planCelebration(promoted, new Set()).now).toEqual([]);
+  });
+  it('the same game twice: no (my tap made 4, it fell to 3, my tap makes 4 again)', () => {
+    const celebrated = new Set<string>();
+    expect(tap({ celebrated })).toBe(true);
+    celebrated.add('a'); // what markCelebrated does right after
+    const three = planCelebration([session('a', ['Me', 'B', 'C'], 'confirmed')], celebrated);
+    expect(three.next.has('a')).toBe(true);
+    expect(tap({ celebrated: three.next })).toBe(false);
+  });
+  it('games that reached 4 before this page ever looked are marked seen without showing anything', () => {
+    const p = planCelebration([session('a', ['B', 'C', 'D', 'E'], null), session('b', ['Me', 'B', 'C', 'D'], 'confirmed'), session('c', ['Me', 'B'], 'confirmed')], new Set());
+    expect(p.now).toEqual([]);
+    expect([...p.next].sort()).toEqual(['a', 'b']);
   });
 });
 

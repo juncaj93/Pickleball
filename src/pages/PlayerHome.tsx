@@ -24,7 +24,7 @@ import { CashOutPrompt } from './CashOutPrompt';
 import { CreditChip, CreditSheet } from './CreditSheet';
 import { api, ApiError, isDemo, demoOn, setGroupKey, setViewAs, storageGet, storageSet, useLoad, usePretend, setPretend, useRefreshOnReturn, copyText, openVenmo, holdRefreshLink, venmoHandsOffToApp, useDemoVersion, viewingAs } from '../lib';
 import { holdLive } from '../busy';
-import { cashOutSeen, celebratedIds, planCashOut, planCelebration, rememberCashOuts, rememberCelebrated } from '../celebrate';
+import { cashOutSeen, celebratedIds, planCashOut, planCelebration, rememberCashOuts, rememberCelebrated, tapCelebrates } from '../celebrate';
 import { flushHold, holdPending, noteStillApplies, pendingDropAction, type PendingDropNote, settleHolds, startHold, undoHold, UNDO_MS } from '../hold';
 import { useLiveUpdates } from '../live';
 import { addNote, forgetGame, readNotes, removeNote, sameNote } from '../dropNotes';
@@ -38,7 +38,7 @@ import { extAlerts, inclNote } from '../../shared/extension';
 import '../extended-time.css';
 import { afterGameCard, oweMoreText } from '../../shared/afterGame';
 import { playerTileDay, type TileDay } from '../../shared/zip7';
-import { canMove, motionOn, rememberedMotion, rememberMotion, RollText, setMotion, useJustChanged, useLingering, useMotion, usePullToRefresh, useStatusMorph } from '../motion';
+import { canMove, rememberedMotion, rememberMotion, RollText, setMotion, useJustChanged, useLingering, useMotion, usePullToRefresh, useStatusMorph } from '../motion';
 import { courtStatus } from '../../shared/court';
 import { OrganizerLink } from './SiteHome';
 import '../credit-player.css';
@@ -551,8 +551,6 @@ export function PlayerHome({
   const celebrated = useRef<Set<string> | null>(null);
   if (!celebrated.current) celebrated.current = celebratedIds();
   const [celebrating, setCelebrating] = useState<Set<string>>(new Set());
-  // Game on burst (motion): never on page load, so the first look at the page never bursts.
-  const firstPlan = useRef(true);
   /** The 8 little balls pop out of this game's card once. */
   const burst = useCallback((id: string) => {
     if (!canMove()) return;
@@ -573,18 +571,11 @@ export function PlayerHome({
     if (cash.show) rememberCashOuts(cash.next);
     const notices: { msg: string; ball?: boolean; ok?: boolean }[] = [];
     if (cash.show) notices.push({ msg: `${upFirst(firstNameOf(g.group.organizerName))} sent your ${formatPrice(cash.show.cents)}`, ...(g.alertCards === true ? { ok: true } : {}) });
-    if (plan.now.length) notices.push({ msg: `Game on! ${plan.now[0].confirmed.length} in`, ball: true });
+    // Zip 134: no "Game on!" here any more (page load, refresh, live update): planCelebration only marks games at 4 as seen.
     // Zip 11, Alert cards: "Alex sent your $10" carries an OK (it only closes the banner, which still goes by itself).
     const optsOf = (n: { ball?: boolean; ok?: boolean }) => (n.ok ? { ball: n.ball, action: { label: 'OK', onClick: () => {} } } : { ball: n.ball });
     // Not cleaned up on purpose: the memory above is already saved, so a repeat of this effect must not cancel them.
     notices.forEach((n, i) => (i === 0 ? toast(n.msg, 'ok', optsOf(n)) : setTimeout(() => toast(n.msg, 'ok', optsOf(n)), i * NOTICE_GAP_MS)));
-    const first = firstPlan.current;
-    firstPlan.current = false;
-    if (plan.now.length && !(motionOn() && first)) {
-      const ids = new Set(plan.now.map((x) => x.id));
-      setCelebrating(ids);
-      setTimeout(() => setCelebrating((cur) => (cur === ids ? new Set() : cur)), CELEBRATE_MS);
-    }
   }, [g, switching, viewAs, toast]);
   // Zip 17, Unpaid nudge (shared/unpaidNudge.ts): null when off (every line below then does exactly what it did). Counted from the
   // screen's own owed money, the same numbers as the owe card; the server refuses a sign-up at the limit by itself too.
@@ -627,9 +618,11 @@ export function PlayerHome({
       const owes = nudgeRef.current;
       const nudgeNow = !offer && res.result === 'confirmed' && !!owes && owes.count > 0 && !owes.blocked;
       if (res.result === 'confirmed' && before + 1 >= MIN_PLAYERS) {
+        // Zip 134: only MY tap that made the 4th celebrates, once per game on this phone, never in View as.
+        const mine = tapCelebrates({ id: sessionId, before, result: res.result, viewAs: !!viewAs, celebrated: celebrated.current! });
         // I was there for it, so the card does not celebrate again later.
         markCelebrated(sessionId);
-        if (before + 1 === MIN_PLAYERS && !offer) {
+        if (mine && !offer) {
           burst(sessionId);
           if (!nudgeNow) return toast(joinedCreditText('Game on!', res.creditCents ?? 0, flatOfGame(g, sessionId), showDue), 'ok', { ball: true });
         }
@@ -642,7 +635,7 @@ export function PlayerHome({
       }
       toast(joinedText(res, noCourt, flatOfGame(g, sessionId), showDue));
     },
-    [toast, markCelebrated, burst, g, g?.payAlways],
+    [toast, markCelebrated, burst, g, g?.payAlways, viewAs],
   );
 
   // A drop that was held for Undo when the page closed (or lost signal): finish it. A note younger than the hold

@@ -42,26 +42,23 @@ export function rememberCelebrated(ids: Set<string>, keep?: Set<string>) {
 }
 
 /**
- * Which games should celebrate now. A game celebrates once when this person is
- * in and the game is at 4 or more. Dropping under 4 resets it, so reaching 4
- * again may celebrate again. Returns the new memory too.
+ * Zip 134 (Alex, Dec 6): "Game on!" and the ball burst belong ONLY to the one person whose own I'm in tap took the game from 3 to 4, on
+ * their own phone, right then. Page loads, refreshes and live updates never celebrate: they only remember every game at 4 or more as
+ * seen, so it can never celebrate later on this phone. The memory never forgets a game while it is on the schedule (a game that fell
+ * back to 3 and is filled again does not celebrate twice). `now` is always empty; it stays for the callers' shape.
  */
 export function planCelebration(sessions: PlayerSessionView[], celebrated: Set<string>): { now: PlayerSessionView[]; next: Set<string> } {
   const next = new Set(celebrated);
-  const now: PlayerSessionView[] = [];
   for (const s of sessions) {
-    if (s.canceled || s.started) continue;
-    const n = s.confirmed.length;
-    if (n < MIN_PLAYERS) {
-      next.delete(s.id);
-      continue;
-    }
-    if (s.mine?.status === 'confirmed' && !next.has(s.id)) {
-      next.add(s.id);
-      now.push(s);
-    }
+    if (s.canceled) continue;
+    if (s.confirmed.length >= MIN_PLAYERS) next.add(s.id);
   }
-  return { now, next };
+  return { now: [], next };
+}
+
+/** My own I'm in tap: it celebrates when it made the 4th (3 in before it, now in), never in View as, never for a game already seen at 4. */
+export function tapCelebrates(o: { id: string; before: number; result: string; viewAs: boolean; celebrated: Set<string> }): boolean {
+  return !o.viewAs && o.result === 'confirmed' && o.before + 1 === MIN_PLAYERS && !o.celebrated.has(o.id);
 }
 
 export const cashOutSeen = () => new Set(read(CASHOUT_SEEN));
