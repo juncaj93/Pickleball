@@ -111,14 +111,16 @@ async function check(name, fn) {
     assert(s.finalized && s.finalized.playedCount === 6 && s.finalized.priceCents === 900, `finalized ${JSON.stringify(s.finalized)}`);
     await a.page.getByRole('button', { name: /^Money/ }).first().click();
     await a.page.waitForTimeout(1500);
-    // A finalized game with everyone paid sits under Previous games.
-    await a.page.getByText('Previous games').first().click();
-    await a.page.waitForTimeout(1200);
+    // A finalized game with everyone paid sits under Previous games (since Zip 131, only once its day ends: today's stay on top).
+    if (await a.page.getByText('Previous games').count()) {
+      await a.page.getByText('Previous games').first().click();
+      await a.page.waitForTimeout(1200);
+    }
     // The guest game (11:30 AM with the fixed clock) opens on a tap.
     await a.page.getByText(/11:30 AM/).last().click();
     await a.page.waitForTimeout(1000);
     const prev = (await a.page.locator('main').innerText()).replace(/\s+/g, ' ');
-    assert(/11:30 AM · 4 of 4 paid Paid \$20 back as credit/.test(prev), `Money previous games: ${prev.slice(0, 500)}`);
+    assert(/11:30 AM · 4 of 4 paid (Paid )?\$20 back as credit .*\$9\/person Court \$48/.test(prev), `Money previous games: ${prev.slice(0, 500)}`);
     await a.page.screenshot({ path: path.join(SHOTS, '05-money-games-390-light.png'), fullPage: true });
     await a.page.getByRole('button', { name: 'Totals' }).first().click();
     await a.page.waitForTimeout(1500);
