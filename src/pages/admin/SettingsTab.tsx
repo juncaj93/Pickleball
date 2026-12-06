@@ -9,7 +9,7 @@ import { checkUsualTime, hoursMessageAnyDay } from '../../../shared/bookingHours
 import { COURT_DAY_MAX, COURT_LAST_DAY, dayLabel, DEFAULT_VENUE_DAYS, MEMBERSHIP_DAY_MAX } from '../../../shared/venueAlert';
 import '../../venue-alert.css';
 import '../../booking-hours.css';
-import { setPretend, api, ApiError, copyText, getTheme, navigate, setTheme, storageGet, storageSet, type ThemeChoice, VIEW_ONLY_MESSAGE } from '../../lib';
+import { setPretend, api, ApiError, copyText, getTheme, navigate, setTheme, storageRemove, type ThemeChoice, VIEW_ONLY_MESSAGE } from '../../lib';
 import { ConfirmDialog, Notice, parseWhole, Sheet, useToast } from '../../ui';
 import { formatDateTime, formatShortDate, formatTime, localParts } from '../../../shared/time';
 import { type Autosave, AutoInput, SaveMark, SaveProblem, useAutosave } from './autosave';
@@ -81,15 +81,15 @@ const textBox =
     <input id={id} type={extra.type ?? 'text'} {...extra} value={value} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} aria-invalid={invalid || undefined} />
   );
 
-/** Which collapsed Settings sections are open, remembered on this phone. */
-const OPEN_KEY = 'pb_settings_open';
+/**
+ * Which collapsed Settings sections are open. Zip 131 (Alex): every section starts closed each time the page opens, so nothing is remembered,
+ * on the phone or the server; a tap still opens and closes a section in place. The key older builds saved is cleared once.
+ */
+const OLD_OPEN_KEY = 'pb_settings_open';
 function useOpenSections() {
   const [open, setOpen] = useState<Set<string>>(() => {
-    try {
-      return new Set(JSON.parse(storageGet(OPEN_KEY) || '[]') as string[]);
-    } catch {
-      return new Set();
-    }
+    storageRemove(OLD_OPEN_KEY);
+    return new Set();
   });
   function set(id: string, isOpen: boolean) {
     setOpen((cur) => {
@@ -97,7 +97,6 @@ function useOpenSections() {
       const next = new Set(cur);
       if (isOpen) next.add(id);
       else next.delete(id);
-      storageSet(OPEN_KEY, JSON.stringify([...next]));
       return next;
     });
   }
@@ -505,6 +504,7 @@ export function SettingsTab({ ctx }: { ctx: AdminCtx }) {
             <>
               <AlertsCleanupRow ctx={ctx} auto={auto} />
               <CourtReserveRow ctx={ctx} auto={auto} />
+              <OverachieverSwitchRow ctx={ctx} auto={auto} />
               <EarlyBirdRow ctx={ctx} auto={auto} />
               <EarlyBirdRow ctx={ctx} auto={auto} />
       <TournamentsRow ctx={ctx} auto={auto} />
@@ -1509,6 +1509,14 @@ function EarlyBirdRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
   return <Zip7Row ctx={ctx} auto={auto} rowKey="earlyBirdAll" path="/api/admin/early-bird-switch" name="Early bird pricing" hint="A tournament can have a lower price for players who lock in before a day you pick (the tournament’s gear). Only tournaments set up with one. Moves money" flag={!!ctx.d.earlyBirdForAll} dataAttr="data-early-bird-all" />;
 }
 
+/** Zip 130, "Overachiever award" (OVERACHIEVER, server/overachiever.ts): a hidden tournament prize for the player who beats their rating the most
+ *  (Prizes row, the night card's row, End pays it, one line after the reveal). Moves money (a credit at End). Ships off; off: nothing anywhere.
+ *  Private test: /admin?overachiever=on shows the Prizes row and the Standings list on that phone only (End and money follow this row alone). */
+function OverachieverSwitchRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
+  if (!ctx.d.tournamentsForAll && !ctx.d.tournaments) return null;
+  return <Zip7Row ctx={ctx} auto={auto} rowKey="overachieverAll" path="/api/admin/overachiever-switch" name="Overachiever award" hint="A hidden tournament prize for the player who beats their rating the most. Set it in Prizes. Moves money" flag={!!ctx.d.overachieverForAll} dataAttr="data-overachiever-all" />;
+}
+
 /** Zip 123, "Alerts cleanup" (ALERTS_CLEANUP, server/alertsCleanup.ts): fewer, smarter Telegrams and two Home cards. Ships off. */
 function AlertsCleanupRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
   return <Zip7Row ctx={ctx} auto={auto} rowKey="alertsCleanupAll" path="/api/admin/alerts-cleanup-switch" name="Alerts cleanup" hint="Fewer Telegrams: no more no court yet or finalize pings, drops only when a game falls under 4, cancel warnings in steps, one message per game, and a text to send when someone moves up from a waiting list" flag={!!ctx.d.alertsCleanup} dataAttr="data-alerts-cleanup-all" />;
@@ -1834,6 +1842,7 @@ function TidySwitches({ ctx, auto, r3 }: { ctx: AdminCtx; auto: Autosave; r3: bo
     <div className="switches-tidy" data-switches-tidy>
       <AlertsCleanupRow ctx={ctx} auto={auto} />
       <CourtReserveRow ctx={ctx} auto={auto} />
+      <OverachieverSwitchRow ctx={ctx} auto={auto} />
       <EarlyBirdRow ctx={ctx} auto={auto} />
       <TournamentsRow ctx={ctx} auto={auto} />
       <MoneyNoteRow ctx={ctx} auto={auto} />

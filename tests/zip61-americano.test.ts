@@ -258,10 +258,10 @@ describe('zip 61: the saved patterns', () => {
 });
 
 describe('zip 61: the points table', () => {
-  // Alex, Nov 19: win percentage whenever players have played different numbers of games, then total points; equal games: wins, then points.
+  // Alex, Nov 19 / Dec 6: win percentage whenever players have played different numbers of games, then point difference, then total points; equal games: wins, then difference, then points.
   const names = ['Alex', 'Christopher', 'Parker', 'Quinn', 'Reese', 'Rowan', 'Sage', 'Vic', 'Wren', 'Zoe'];
   const g = (a: [string, string], b: [string, string], scoreA: number, scoreB: number) => ({ a, b, scoreA, scoreB });
-  it('equal games: wins first, then total points; "Tied" only once every game is in', () => {
+  it('equal games: wins first, then point difference, then total points; "Tied" only once every game is in', () => {
     const four = ['A', 'B', 'C', 'D'];
     const list = [g(['A', 'B'], ['C', 'D'], 11, 9), g(['A', 'C'], ['B', 'D'], 11, 5), g(['A', 'D'], ['B', 'C'], 7, 11)];
     // Everyone played 3: C 2-1 31 pts, A 2-1 29, B 2-1 27, D 0-3 21.
@@ -275,17 +275,17 @@ describe('zip 61: the points table', () => {
     expect(pointsTable(['X', 'Y', 'Z', 'W'], [g(['X', 'Y'], ['Z', 'W'], 11, 5), g(['X', 'Z'], ['Y', 'W'], 5, 11)], { final: false }).some((r) => r.tied)).toBe(false);
   });
 
-  it('different numbers of games (picture 32: two players sat Round 1): win percentage first, then total points', () => {
+  it('different numbers of games (picture 32: two players sat Round 1): win percentage first, then point difference, then total points', () => {
     const real = [g(['Vic', 'Christopher'], ['Wren', 'Sage'], 11, 9), g(['Parker', 'Reese'], ['Alex', 'Quinn'], 11, 7), g(['Vic', 'Wren'], ['Parker', 'Christopher'], 11, 9), g(['Rowan', 'Zoe'], ['Reese', 'Sage'], 11, 6)];
     const rows = pointsTable(names, real, { final: false });
     expect(gamesDiffer(rows)).toBe(true);
-    // 100%: Vic 2-0 (22), then Rowan and Zoe 1-0 (11 each, name order); 50%: Christopher 20, Parker 20, Wren 20, Reese 17; 0%: Sage 15, Alex 7, Quinn 7.
-    expect(rows.map((r) => r.id).slice(0, 3)).toEqual(['Vic', 'Rowan', 'Zoe']);
+    // 100%: Rowan and Zoe 1-0 (11-6, +5 each, name order) above Vic 2-0 (22-18, +4), since difference now comes before total points; 50%: Christopher 20, Parker 20, Wren 20, Reese 17; 0%: Sage 15, Alex 7, Quinn 7.
+    expect(rows.map((r) => r.id).slice(0, 3)).toEqual(['Rowan', 'Zoe', 'Vic']);
     expect(rows.findIndex((r) => r.id === 'Rowan')).toBeLessThan(rows.findIndex((r) => r.id === 'Christopher'));
-    const half = rows.filter((r) => r.wins === 1 && r.losses === 1).map((r) => r.points);
+    const half = rows.filter((r) => r.wins === 1 && r.losses === 1).map((r) => r.diff);
     expect(half).toEqual([...half].sort((x, y) => y - x));
     expect(rows.slice(-3).map((r) => r.wins)).toEqual([0, 0, 0]);
-    // Same percentage over different counts (2 of 4 and 1 of 2): total points decides. Y 2-2 with 30 points is above X 1-1 with 20.
+    // Same percentage over different counts (2 of 4 and 1 of 2): point difference decides before total points. X 1-1 (20 for, 11 against, +9) is above Y 2-2 (30 for, 23 against, +7).
     const same = pointsTable(
       ['X', 'Y', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6'],
       [
@@ -300,7 +300,44 @@ describe('zip 61: the points table', () => {
     );
     const at = (id: string) => same.findIndex((r) => r.id === id);
     expect([winLoss(same[at('Y')]), same[at('Y')].points, winLoss(same[at('X')]), same[at('X')].points]).toEqual(['2-2', 30, '1-1', 20]);
-    expect(at('Y')).toBeLessThan(at('X'));
+    expect(at('X')).toBeLessThan(at('Y'));
+  });
+
+  it('Dec 6 order: 1 most wins, 2 best point difference, 3 most total points', () => {
+    // Same wins, different difference: A 1-1 scores 20 and allows 12 (+8); B 1-1 scores 22 and allows 21 (+1). A ranks above B despite fewer points.
+    const diff = pointsTable(
+      ['A', 'B', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6'],
+      [g(['A', 'F1'], ['F2', 'F3'], 11, 1), g(['F2', 'F3'], ['A', 'F4'], 11, 9), g(['B', 'F5'], ['F6', 'F1'], 12, 10), g(['F6', 'F1'], ['B', 'F5'], 11, 10)],
+      { final: false },
+    );
+    const at = (rows: ReturnType<typeof pointsTable>, id: string) => rows.find((r) => r.id === id)!;
+    const a = at(diff, 'A'), b = at(diff, 'B');
+    expect([winLoss(a), a.points, a.diff, winLoss(b), b.points, b.diff]).toEqual(['1-1', 20, 8, '1-1', 22, 1]);
+    expect(a.diff).toBeGreaterThan(b.diff);
+    expect(a.points).toBeLessThan(b.points);
+    expect(diff.indexOf(a)).toBeLessThan(diff.indexOf(b));
+
+    // Same wins and same difference, different total points. C: 11-5, 5-11 (16 for, 16 against). D: 11-9, 9-11 (20 for, 20 against). Both 1-1, +0, D has more points.
+    const pts = pointsTable(
+      ['C', 'D', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6'],
+      [g(['C', 'F1'], ['F2', 'F3'], 11, 5), g(['F2', 'F3'], ['C', 'F1'], 11, 5), g(['D', 'F4'], ['F5', 'F6'], 11, 9), g(['F5', 'F6'], ['D', 'F4'], 11, 9)],
+      { final: false },
+    );
+    const c = at(pts, 'C'), d = at(pts, 'D');
+    expect([c.wins, c.diff, d.wins, d.diff]).toEqual([1, 0, 1, 0]);
+    expect([c.points, d.points]).toEqual([16, 20]);
+    expect(pts.indexOf(d)).toBeLessThan(pts.indexOf(c));
+
+    // Uneven games played: win percentage still comes first. E 1-0 (100%, +1) is above G 2-1 (67%, +20) even with fewer wins and a worse difference.
+    const uneven = pointsTable(
+      ['E', 'G', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6'],
+      [g(['E', 'F1'], ['F2', 'F3'], 11, 10), g(['G', 'F4'], ['F5', 'F6'], 11, 0), g(['G', 'F4'], ['F5', 'F6'], 11, 0), g(['F5', 'F6'], ['G', 'F4'], 11, 9)],
+      { final: false },
+    );
+    const e = at(uneven, 'E'), gg = at(uneven, 'G');
+    expect([winLoss(e), winLoss(gg)]).toEqual(['1-0', '2-1']);
+    expect(gg.diff).toBeGreaterThan(e.diff);
+    expect(uneven.indexOf(e)).toBeLessThan(uneven.indexOf(gg));
   });
 
   it('players with no games yet: 0-0, in the order they came (names), nobody tied', () => {

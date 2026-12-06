@@ -58,7 +58,7 @@ export interface CreditRow {
 }
 
 /** Zip 56: why a ticket's cash came back as credit: they backed out, the organizer took them off, it was canceled, or it never got a spot. */
-export type TourWhy = 'back' | 'off' | 'cancel' | 'unused' | 'champion' | 'second';
+export type TourWhy = 'back' | 'off' | 'cancel' | 'unused' | 'champion' | 'second' | 'overachiever';
 
 /**
  * Zip 74: a tournament's name after "of", "from", "for": "the Winter Classic", but "The Cold Open" as it is (never "the The Cold Open").
@@ -70,6 +70,8 @@ function tourText(e: Pick<CreditEntryView, 'kind' | 'cents' | 'tournamentName' |
   const name = e.tournamentName ? theName(e.tournamentName) : 'a tournament';
   if (e.kind === 'used') return `${money} used for ${name}`;
   // Zip 58: an award ("$14 Tournament champion, The Cold Open").
+  // Zip 130: "$7 Overachiever award, The Cold Open".
+  if (e.tourWhy === 'overachiever') return `${money} Overachiever award${e.tournamentName ? `, ${e.tournamentName}` : ''}`;
   if (e.tourWhy === 'champion' || e.tourWhy === 'second') return `${money} Tournament ${e.tourWhy === 'champion' ? 'champion' : '2nd place'}${e.tournamentName ? `, ${e.tournamentName}` : ''}`;
   const why = e.tourWhy === 'back' ? 'you dropped out' : e.tourWhy === 'off' ? 'taken off the list' : e.tourWhy === 'cancel' ? 'canceled' : 'no spot opened';
   return `${money} back from ${name} (${why})`;

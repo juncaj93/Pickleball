@@ -12,7 +12,7 @@ import type { AdminCtx } from '../Admin';
 import { minus, monthName } from './MonthlyMoney';
 import { currentMonth, GameBody } from './MoneyV2';
 import { ReworkRemind } from './MoneyReworkParts';
-import { unpaidRows, owedCentsOf } from './moneyList';
+import { remindRows, owedCentsOf } from './moneyList';
 import { creditPerPlayerCents, fullyPaid, monthBoxLabel, monthChoices, monthRowLabel, monthRows, type RwGame, splitGames } from './moneyRework';
 import { ReworkOpsProvider, useReworkPatch } from './ReworkOps';
 import { TotalsRefresh } from './TotalsRefresh';
@@ -229,7 +229,8 @@ function GameCard({ ctx, g, open, onToggle, onRemind, sameDay }: { ctx: AdminCtx
   const tz = ctx.d.group.timezone;
   const date = formatShortDate(s.startsAt, tz);
   const closed = g.kind === 'closed';
-  const owedRows = unpaidRows(s);
+  // Zip 131 round 4: Remind counts only who it would nudge (an open late drop is left out).
+  const owedRows = remindRows(s);
   const owed = owedCentsOf(s);
   const title = titleOf(s);
   const price = s.finalized ? s.finalized.priceCents : viewFlat(s, ctx.d.group.settings.pricePerPlayerCents);

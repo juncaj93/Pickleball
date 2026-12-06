@@ -708,13 +708,25 @@ async function main() {
     await post(ctx.request, '/api/admin/login', { pin: PIN });
     const page = await ctx.newPage();
     await page.addInitScript(() => localStorage.setItem('pb_motion_admin_test', 'on'));
+    // Zip 131: the page itself notes when the loading screen and the first placeholder appear (a count taken after the fact missed the
+    // 250 ms window when 3 scripts ran at once; the check failed only in the full run).
+    await page.addInitScript(() => {
+      window.__skelTimes = {};
+      new MutationObserver(() => {
+        const t = window.__skelTimes;
+        if (t.loading === undefined && document.querySelector('.admin-loading')) t.loading = performance.now();
+        if (t.skel === undefined && document.querySelector('.skel')) t.skel = performance.now();
+      }).observe(document, { childList: true, subtree: true });
+    });
     await ctx.route('**/api/admin/dashboard*', async (route) => {
       await sleep(1500);
       await route.continue();
     });
     await page.goto(`${BASE}/admin`);
     await page.locator('.admin-loading').waitFor({ state: 'attached' });
-    assert((await page.locator('.skel').count()) === 0, 'nothing drawn in the first 250 ms');
+    await page.locator('.skel').first().waitFor({ state: 'attached', timeout: 5000 });
+    const times = await page.evaluate(() => window.__skelTimes);
+    assert(times.loading !== undefined && times.skel - times.loading >= 200, `nothing drawn in the first 250 ms: ${JSON.stringify(times)}`);
     await page.waitForTimeout(500);
     assert((await page.locator('.skel').count()) > 3, 'placeholders after 250 ms');
     assert((await page.locator('.m-loading-ball').count()) === 0, 'no bouncing ball');

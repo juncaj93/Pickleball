@@ -15,6 +15,7 @@ import { NightCard as NightCardView } from './NightCard';
 import { americanoNightModel, nightOnAt } from './nightCardData';
 import './maybe-chip119.css';
 import { StandingsList } from './StandingsList';
+import { OverachieverList } from './OverachieverList';
 import './tournament-day.css';
 
 const CourtRow = lazy(() => import('../../GameDay').then((m) => ({ default: m.CourtRow })));
@@ -187,13 +188,15 @@ function AllRoundsSheet({ r, open, onClose, onFix, busy, focusRound }: { r: Admi
 }
 
 /** Zip 82 (picture 2): the Standings sheet during the night (organizer only): the reveal board's rows as they stand. */
-function StandingsSheet({ r, open, onClose }: { r: AdminRoundsView; open: boolean; onClose: () => void }) {
+function StandingsSheet({ t, r, open, onClose }: { t: AdminTournamentView; r: AdminRoundsView; open: boolean; onClose: () => void }) {
   // Review: the gold only once a score is in (before that everyone is level).
   const scored = r.games.some((g) => g.status === 'done');
   const rows = (r.standings ?? []).map((x, i) => ({ name: x.name, record: x.record, chip: `${x.points} pts`, ...(i === 0 && scored ? { medal: true as const } : {}), ...(x.out ? { out: true as const } : {}) }));
   return (
     <Sheet calmFocus open={open} title="Standings" onClose={onClose} className="tm-gd-sheet">
       {open && <StandingsList rows={rows} note={`${afterRoundWords(r.games)} Only you see this until the reveal.`} data="night" />}
+      {/* Zip 130 (round 2): the Overachiever standings under the night's (organizer only; absent while the award is off). */}
+      {open && t.overachiever && <OverachieverList cents={t.overachiever.cents} rows={t.overachiever.rows} data="night" />}
     </Sheet>
   );
 }
@@ -257,7 +260,7 @@ function NightCard({ ctx, t, r }: { ctx: AdminCtx; t: AdminTournamentView; r: Ad
       />
       <FixSheet ctx={ctx} t={t} g={fix} onClose={() => setFix(null)} />
       <AllRoundsSheet r={r} open={all !== null} focusRound={all || undefined} onClose={() => setAll(null)} busy={busy} onFix={(g) => setFix(g)} />
-      <StandingsSheet r={r} open={standings} onClose={() => setStandings(false)} />
+      <StandingsSheet t={t} r={r} open={standings} onClose={() => setStandings(false)} />
       <LeftSheet ctx={ctx} t={t} r={r} open={left} onClose={() => setLeft(false)} round={round} />
     </>
   );

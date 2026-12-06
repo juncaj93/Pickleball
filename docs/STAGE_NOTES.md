@@ -10298,6 +10298,114 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
 - After (no sign-in, production Pages address; the custom domain is not reachable from the build machine): / and /admin 200, light and dark, no
   page errors; /api/status 200; the live build carries the new code. The switch was NOT turned on (Alex does it).
 
+## 🎾130.overachiever: preview (Sat Dec 5, 2026; NOT live, waiting for Alex's GO)
+- What: the Overachiever award, a hidden tournament prize for the player who beats their rating the most (math: `shared/overachiever.ts`, fixed 8 points per 1.0 of team rating gap, +/-6 cap, 60/40 split to the lower rated partner, average over scored games). Settings > Feature switches > "Overachiever award" ships OFF on live, ON on the preview.
+- Where: Prizes row "Overachiever award" (Americano $7 to start; Locked doubles and Pick your partner empty), the night card's last row "Overachiever" (organizer only), the End card row and Edit awards, one line under the reveal for everyone after the hold, History > the tournament > Prizes.
+- Money: End pays the amount as game credit (one more `credit_ledger` row, reason `tour:<id>:overachiever`, in End's one batch). The Money sheet and the Prizes boxes count it as a prize. No migration (amount and winner in `tournaments.award_pick`).
+- Admin speed: admin Home 4 trips, 63 statements before and after (scripts/zip82-speed.ts); the switch rides the tournament row's own read.
+- Test stages: "130" on the Tournament test page (server/zip130Test.ts). Tests: tests/zip130-overachiever-math.test.ts, tests/zip130-overachiever-server.test.ts, e2e/zip130.cjs.
+
+## 🎾130.overachiever round 2: preview (Sat Dec 5, 2026; NOT live)
+- Merged main after 🎾127 and 🎾123 (b1239ca); conflicts in list files only, both sides kept.
+- The night card's Overachiever row (and its amount endpoint) is gone. The amount is set only in Prizes before the night and in Edit awards at Finalize.
+- Standings sheet (Americano and Locked doubles), organizer only: the Overachiever list under the standings, every player best first, the average above expected, games, the leader marked "Top". The organizer is never the winner: skipped, the next player wins.
+- Finalize: the End card shows the list; Edit awards lists every player as a choice plus Nobody, the computed winner ticked (`award_pick.overPick`). What is saved is what End pays and records. Ticking the computed winner again clears an earlier choice.
+- Reveal bug: the server held the line until the reveal hold ended (about 36 s after the tap) while the board finishes at about 31 s, so the phone got it only on its next refresh (about 41 s), or only inside the folded results row. Players in the night now get it with the board; others still wait for the hold.
+- Reveal bug, part two (found Dec 5 on the preview): the preview's Overachiever switch was OFF in its database. The private link (?overachiever=on) still shows the award on that one phone, but End pays and records only when the switch itself is on, so the reveal had nothing to show. Switched back ON (the preview runs with every switch on); the revealed stage then sent Parker the line, and a browser on the deployed preview showed it under the board.
+- Locked doubles: a swap (Player left > Swap in) is written in `award_pick.overSwaps` with the team's games already on a court or done; those count for the player who left. Only with the switch on.
+- Zip 123's "Prizes are more than the ticket money" card counts the award when the switch is on.
+- Stage "130: reveal looks": A (line under the board, live), B (own card below the board), C (own moment inside the board), each for 3 phones; drawn with the real board.
+- Admin Home: 4 trips, 63 statements before and after (scripts/zip82-speed.ts). No migration.
+
+## 🎾130.overachiever round 3: preview
+
+- Alex turned down looks A, B and C (round 2): the line was an afterthought and showed the money to everyone. Prizes never show the amount to everyone.
+- The board and the later Standings show no Overachiever line and no money. The later Standings board shows the name only, under "Overachiever".
+- The secondary reveal: on every phone in the night, 1.6 s after the board is complete, the board's own row slot comes in under it with "And the Overachiever is..." (the "Revealing in" caps style) and 1st place's drumroll, then the name drops in the way 2nd place does (2.6 s later) and lands with a lime outline; the label settles to "Overachiever"; the X waits for it. Same server clock, every phone on the same frame; a phone that opens later lands in step or sees the final state once; reduced motion: the same order, fades only. For 10 players: the question at 32.4 s after the tap, the name at 35.2 s, the X at 36.4 s.
+- Nobody, $0 or the switch off: no moment at all.
+- The winner's money: a face-down prize card on their own Home (the real PrizeReveal), last in the stack: 1st place 3 cards (prize 3 of 3), 2nd place 2, only the award 1 ("Congrats, Overachiever!"). The credit chip holds each card's credit until it lands ($14 + $7 = $21 for 1st place).
+- Server: the name only for players (`{ names, mine? }`); a night with an Overachiever holds the ticker, the prize cards, the award credit and the name for players outside the night until the longest board's moment is over (REVEAL_OVER_HOLD_MS, 41.7 s); a night without one keeps the old hold (35.75 s) exactly.
+- Finalize: a tie offers "Share it" (the tied names under it) besides any player and Nobody.
+- Stages: "130: secondary reveal: only the award / 1st place too / 2nd place too" (the button's note names who to view as, and a player who won nothing). "130: reveal looks" removed.
+- The three secondary reveal stages turn the Overachiever switch on first if its row is missing: another channel's re-seed of the shared preview database dropped the row twice in this zip, and End then records no award.
+
+## 🎾130.overachiever round 4: preview
+
+- The Overachiever row shows the winner's points above expected per game, the number the award is scored on, in the board's pill on the right ("+3.4 / game"; one decimal, always a + sign). It drops in with the name (no animation of its own) and shows under the later Standings too. A shared award: one row per winner, each with their own number. No money.
+- The number follows the name's rules: players get it only with the name, the phone keeps it hidden until its moment, players outside the night get nothing until the hold ends. A number of 0 or below: nothing about the Overachiever (the money and the winner's card are unchanged).
+- End now records each winner's own number with the award (an older record uses its one average). Scoring, ranking and pay are unchanged.
+- "130: secondary reveal: only the award" picks the best number among 3rd place and below (it was the middle of the table, whose number can be below 0).
+
+## 🎾130.overachiever round 5: preview
+
+- Alex: a Finalize pick at 0 or below points above expected is still revealed: the $7, the face-down card AND the full "And the Overachiever is..." moment with the name for everyone. Only the pill is left out (the number never reaches a phone, so no negative number on screen). A shared award: a row for each winner, the pill only on those above 0. Nobody and $0: nothing, as before.
+- Privacy unchanged: the name (and the pill when it exists) only in the name's own data, hidden until the reveal clock, nothing outside the night until the hold ends.
+- New stage "130: pick with no number" (zip130_sr_nonum): the Finalize pick is a player at 0 or below (3rd place or lower first). Pictures R13 (the moment) and R14 (the later Standings).
+
+## 🎾130.overachiever: LIVE (Alex's GO, Sat Dec 5, 10:25 PM Eastern)
+
+- Deployment a81d4ab9 (main 35b47e3). Rollback: 0fa3d7c3 (b1239ca, the 123 deploy). No migration.
+- Backup before: export-20261206032507 in pickleball-backups; Time Travel bookmark 00002cc6-00000000-00005139-dc36ee6e0bcd000c9b05151852e0bba6.
+- The Overachiever switch on live was OFF before the deploy and was left OFF (Alex: set it only if it was already ON). Settings > Feature switches > Overachiever award turns it on.
+- Read on live after the deploy (read-only queries): no tournament has an Overachiever pick or award, no Overachiever credit rows, no new tournament (5, the newest from Nov 18). Cold Open untouched.
+## 🎾131.cleanup: PREVIEW ONLY (Sat Dec 5, 2026; NOT merged, NOT deployed to live)
+- Check-in texts (one builder, shared/checkInPay.ts `checkInBody`, used by the gear menu and server/go.ts): 4+ in with someone owing: "Pickleball tomorrow @ 4:30pm! / Still in? Pay to confirm. / Can’t make it? Let me know." + link. Under 4: "Pickleball tomorrow @ 4:30pm! / Only 3 in. We need 1 more or we cancel the court tonight." (tonight / now / soon) + link. No ASAP. docs/TEXT_AUDIT.md and FEATURE_SWITCHES.md updated.
+- Alex's own auto-in Later cards: Zip 121b's three-lines grid removed; same layout as every card, the lines centered on the date column, the pill at its natural width (src/zip10.css).
+- Court icon (19 px) on the player's game day Court button, centered with the words by measurement; under 340 px the button row gap is 4 px and padding 2 px so "Court 13" and "Directions" stay side by side.
+- Admin TONIGHT / TOM tile (CourtReserve card): band flush under the top edge, 4 px above the number, tile still 62 px.
+- Big team names on the night screen wrap instead of "…" at 320 with big text (src/tournament/gameday-tour.css).
+- Checked only, no change: Time check and the amber Running late line both show while someone is late; 6a done in Zip 113; 6c ("Tournament style TBD") left as is.
+- Tests: postal-mime moved to dev packages (only tests use it). Stale browser checks brought up to date (admin-r3, admin-v2, zip58, zip79, zip83, zip121 J, dead Extra selectors). New e2e/zip131.cjs in the suite.
+- No database, money or settings change. Admin load unchanged (Home 4 trips / 64 statements, check 2 / 16).
+
+### 🎾131 round 2 (preview only)
+- Tournament test: the short list holds only "131: cleanup (start here)" with six tap steps; it books tonight on Court 4 and joins Parker, Quinn, Vic (fake database only, undone by the 121 reset). The 127 stages sit under All tests.
+- Texts: Last call (nobody owes) reads "Pickleball <when>! / Still in? Can’t make it? Tell me <tonight|now> to avoid cancel fees."; plain Check-in opens with the same first line; Need players reads "Only N in. We need X more or we cancel the court <tonight|now|soon>." Tournament style TBD and the Telegram alert line unchanged.
+- Settings: every section starts closed each visit; the old saved key `pb_settings_open` is cleared; no link points at one section.
+- Venue charge alert: NOT removed. Mark paid writes the venue_paid rows that Money > Totals "Paid to the venue" reads (Zip 116), tournament nights included. Waiting on Alex.
+- Merged main f88722c (🎾123 b1239ca). Admin load unchanged: Home 4 trips / 64 statements, 5-second check 2 / 16.
+
+### 🎾131 round 3 (preview only)
+- Venue charge: a tournament night counts on the monthly court card exactly like a booked game, from 12:00 AM of its own day (it used to wait
+  for the night to start, so a card could appear or grow right after the night). Same card, same Mark paid, same Money total; 2-court nights
+  stay courts x hours x $24 (two regular games' worth). Money Dec in zip116_cold_open reads the same before and after (court $120 inside
+  Owed to venue $150, tickets −$162, SO FAR $2, PROJECTED Owed $342, $26). With courts charged on the 1st the night waits for the next 1st.
+- Booking ping: "Booking for <day> opens at 7:00 AM. Book: <link>" (and the 7:30 AM Reminder). "Then set it to Booked" is gone everywhere:
+  the CourtReserve sync fills the court. Golden fixture card fingerprints refreshed; the wording fingerprint test proves nothing else moved.
+- Wording sweep: nothing else was wrong because of the sync. Suggestions only (not changed): the cancel checklist's "Court canceled" button
+  and "Court canceled? Now cancel the game" follow-up; "Is the court booked for the new time?" after a move.
+
+### 🎾131 round 4 (preview only)
+- Late drop vs hasn't paid: a player out of the game whose only debt is an open late drop (owes unless someone takes the spot) is left off
+  Home's "N hasn't paid" card and out of every Remind (Home card, Money Remind (N) and its sheet). The Late drop card is the one Home place;
+  Mark paid stays on Money > Games > that game's roster row ("Vic late drop · owes $11 … Mark paid"). Clear unchanged. Display only.
+  Before: "Sat game: 3 haven't paid … Vic $11 Mark paid Request", Remind (3). After: "2 haven't paid" (Parker, Quinn), Remind (2).
+  The automatic unpaid nudge already skipped anyone not in the game (server/unpaidNudge.ts), unchanged.
+- Money > Games: today's game (current month) is first until 12:00 AM, even fully paid and finalized; then the usual order (unpaid first,
+  then date) and Previous games once finalized and fully paid. Money rows wrap their buttons under the name when it would not fit.
+- Moved game: with CourtReserve sync on and a calendar copy read, "Is the court booked for the new time?" shows only while the calendar has
+  no booking for the new time (not booked, or a "Time does not match" card for it), and goes once the sync sees it. Sync off or no read yet:
+  as before. CourtReserveView.read added (no extra trip).
+- New preview stage "131: late drop" (server/zip121Test.ts zip131LateDrop): $3 credit for Vic, tonight's cancel-by a minute ago; undone by
+  the next 121/131 stage (credit rows, seats, the deadline).
+
+### Zip 131, Americano ranking order (Alex, Dec 6)
+- Americano order is now: 1 most wins (win % when game counts differ), 2 best point difference, 3 most total points. Before: wins (or win %), then total points.
+- One sort (`pointsTable` in shared/americanoSchedule.ts) feeds admin Standings, the board, the reveal, Finalize and awards, so all follow it.
+- History's note says the new order from Dec 6 on; earlier nights keep "then total points", since their finishes were saved under the old rule.
+- Locked doubles and Pick your partner unchanged. No database change.
+
+## 🎾131.cleanup: LIVE (Sun Dec 6, 2026, about 12:55 AM Eastern; Alex's typed GO, no game until Tue Dec 8 7:30 PM)
+- Waited for 🎾130 to be live (a81d4ab9, 35b47e3), then merged main. List-file conflicts kept both sides; the test page keeps 131's top list and both
+  stage lines; e2e/zip121 took 130's wait (Alex's OK). No migration (`migrations list --remote`: none to apply). No Worker change.
+- Tests on the merged result: unit 5166 passed, 0 failed; browser 113 of 113 green (admin-motion failed 1 check under load, green alone).
+- Backup: export-20261206054922 in pickleball-backups; Time Travel bookmark 00002ce4-00000000-00005139-bcf139e0f739de3a57b962b8a539ffe0.
+- Deployment 115ba2c4 (commit 047c7c4). Rollback: a81d4ab9 (🎾130).
+- After: integrity 22 + 8 + 14 all 0 before and after; 15 data tables hashed before and after, identical (no record changed). Public pages on
+  pickleball-club-9h0.pages.dev load (player Home, admin PIN screen, /api/status 200); the one 401 is the signed-out check, same on 130.
+  No read-only PIN in this session, so the signed-in organizer screens (Home, Money, Settings) were not opened. No Americano night has finished on
+  live, so the new order first shows on the next Americano night. No tournament created.
+
 ## 🎾133.guest: PREVIEW ONLY, not merged, not deployed live (Sat Dec 5, 2026)
 - Why Alex could not add a guest: the server already allowed it (Add a guest has no organizer block, and Guest spot is on live), but the
   Players sheet left the organizer's own row out of its list, so there were no three dots to tap.

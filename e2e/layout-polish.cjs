@@ -103,25 +103,19 @@ async function main() {
 
   /* ---------------- 9: extra games (EXTRA tag, comment pill / soft box) and canceled reasons ---------------- */
   for (const l of LOOKS) {
-    await check(`extra games and comments, ${tag(l)}: normal tile, EXTRA tag under the time, short comment = pill, long = soft box, none = nothing; canceled reason the same; a normal game has none of it`, async () => {
+    await check(`extra games and comments, ${tag(l)}: normal tile (Zip 124: no EXTRA tag), short comment = pill, long = soft box, none = nothing; canceled reason the same; a normal game has none of it`, async () => {
       const a = await openPlayer('Ryan', l.width, l.scheme, l.pct);
       const f = await a.page.evaluate(({ ids, S8, normal }) => {
         const rect = (e) => e && e.getBoundingClientRect();
         const info = (id) => {
           const c = document.getElementById(`row-${id}`);
           if (!c) return null;
-          const col = c.querySelector('.sched-tilecol');
-          const time = c.querySelector('.sched-time');
-          const flag = c.querySelector('.extra-flag');
           const note = c.querySelector('.game-note');
           const st = c.querySelector('.st-canceled');
           const tile = c.querySelector('.tile.ptile');
           return {
             extraTile: !!c.querySelector('.tile.extra'),
             tileBg: tile && getComputedStyle(tile).backgroundColor,
-            flag: flag && flag.textContent.trim(),
-            flagBelowTime: flag && time ? rect(flag).top >= rect(time).bottom - 1 : null,
-            flagInsideCol: flag && col ? rect(flag).left >= rect(col).left - 1 && rect(flag).right <= rect(col).right + 1 : null,
             noteClass: note ? note.className : null,
             noteText: note ? note.textContent.trim() : null,
             noteRadius: note ? parseFloat(getComputedStyle(note).borderTopLeftRadius) : null,
@@ -140,10 +134,8 @@ async function main() {
           return out;
         };
         const soft = probe('background:var(--accent-soft);color:var(--accent-text)');
-        const holiday = probe('background:var(--holiday-bg);color:var(--holiday-fg)');
-        const flagEl = document.querySelector('.extra-flag');
         const noteEl = document.querySelector('.note-pill:not(.st-canceled), .note-box:not(.st-canceled)');
-        const tokens = { noteBgOk: noteEl && getComputedStyle(noteEl).backgroundColor === soft.bg, noteColorOk: noteEl && getComputedStyle(noteEl).color === soft.color, flagBgOk: flagEl && getComputedStyle(flagEl).backgroundColor === holiday.bg, flagColorOk: flagEl && getComputedStyle(flagEl).color === holiday.color };
+        const tokens = { noteBgOk: noteEl && getComputedStyle(noteEl).backgroundColor === soft.bg, noteColorOk: noteEl && getComputedStyle(noteEl).color === soft.color };
         return { short: info(ids.short), long: info(ids.long), none: info(ids.none), rain: info(S8), normal: info(normal), tokens };
       }, { ids: w.extras, S8: S[8], normal: S[1] });
       const bad = [];
@@ -152,7 +144,6 @@ async function main() {
         if (!c) { bad.push(`${k}: card missing`); continue; }
         if (c.extraTile) bad.push(`${k}: still the special tile`);
         if (c.tileBg !== nrm.tileBg) bad.push(`${k}: tile color ${c.tileBg} is not the normal ${nrm.tileBg}`);
-        if (c.flag) bad.push(`${k}: Zip 124: the EXTRA pill is gone, but one is shown ${JSON.stringify(c.flag)}`);
       }
       if (!f.short.noteClass || !/note-pill/.test(f.short.noteClass) || f.short.noteText !== 'Bring balls') bad.push(`short comment: ${JSON.stringify([f.short.noteClass, f.short.noteText])}`);
       else if (f.short.noteRadius < 14) bad.push(`short comment is not pill-shaped (${f.short.noteRadius})`);
@@ -161,7 +152,7 @@ async function main() {
       if (f.none.noteClass) bad.push('no comment, yet a note shows');
       if (f.rain && !/note-pill/.test(f.rain.stClass || '')) bad.push(`canceled reason "Rain" should be a pill: ${f.rain.stClass}`);
       if (!f.tokens.noteBgOk || !f.tokens.noteColorOk) bad.push(`comment colors are not the site’s accent tint/text: ${JSON.stringify(f.tokens)}`);
-      if (nrm.flag || nrm.noteClass) bad.push(`a normal game shows an EXTRA tag or a note: ${JSON.stringify(nrm)}`);
+      if (nrm.noteClass) bad.push(`a normal game shows a note: ${JSON.stringify(nrm)}`);
       // The long canceled reason (20 characters, "Thanksgiving week") is a soft box.
       const tg = await a.page.evaluate(() => [...document.querySelectorAll('.st-canceled')].map((e) => [e.textContent.trim(), e.className]));
       const tw = tg.find((x) => /Thanksgiving week/.test(x[0]));

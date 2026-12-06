@@ -7,12 +7,15 @@ import type { AdminDayView, AdminEndView, AdminTieView, AdminTournamentView, Awa
 import { BANNER_WEEKS, bannerLabel } from '../../../shared/tournament';
 import { groupName } from '../../../shared/scores';
 import { formatPrice } from '../../../shared/money';
+import { avgWords } from '../../../shared/overachiever';
 import { api, ApiError, VIEW_ONLY_MESSAGE } from '../../lib';
 import { Sheet, useToast } from '../../ui';
 import { Wheel } from '../../tournament/parts';
 import { prizesOf } from '../../../shared/tournamentCard';
 import { type BoxesDraft, draftOf, PrizeBoxes, sendOf } from './PrizeBoxes';
 import { StandingsList } from './StandingsList';
+import { OverachieverList, OverachieverPick } from './OverachieverList';
+import { namesWords } from '../../../shared/overachiever';
 import type { AdminCtx } from '../Admin';
 import './tournament-end.css';
 import { prizeWords } from '../../../shared/tournamentCard';
@@ -192,6 +195,8 @@ export function EndCards({ ctx, t, end }: { ctx: AdminCtx; t: AdminTournamentVie
         {end.standings?.length > 0 && (
           <div className="tm-end-standings">
             <StandingsList rows={end.standings} note="Only you see this until the reveal." data="end" />
+            {/* Zip 130 (round 2): the Overachiever standings to check before the reveal (Edit awards changes the winner). */}
+            {end.over && <OverachieverList cents={end.over.cents} rows={end.over.rows} data="end" />}
           </div>
         )}
         <div className="tm-rows tm-end-rows">
@@ -228,6 +233,14 @@ export function EndCards({ ctx, t, end }: { ctx: AdminCtx; t: AdminTournamentVie
               <EndRow label="Credit" value={end.noCredit && end.noCredit === end.second?.name ? 'None' : money(end.secondCents)} data="credit" />
               <EndRow label="Winners banner" value={bannerLabel(end.weeks)} data="banner" />
             </>
+          )}
+          {end.over && (
+            <EndRow
+              label="Overachiever award"
+              value={end.over.names || 'Nobody'}
+              sub={end.over.names ? `${formatPrice(end.over.cents)} · ${avgWords(end.over.avg)} a game${end.over.noCredit ? ` · ${end.over.noCredit}: no credit` : ''}` : undefined}
+              data="over"
+            />
           )}
         </div>
         {end.blocked && (
@@ -297,6 +310,17 @@ function AwardsForm({ ctx, t, end, onClose }: { ctx: AdminCtx; t: AdminTournamen
   const box = draft[end.format];
   const hasSecond = !doubles || (box.second ?? 0) > 0;
   const ok = !!sendable && (!hasSecond || (second !== null && second !== first));
+  // Zip 130 (round 2): the Overachiever winner. Preselected: Alex's earlier choice, else the computed winner (a tie: none ticked, they share it).
+  // Zip 130 round 3 (Alex): a tie offers "Share it" too (the tied players share the amount, as End pays a tie when nothing is picked).
+  const overTops = end.over ? end.over.rows.filter((r) => r.top).map((r) => r.key) : [];
+  const overTie = overTops.length > 1;
+  const overStart = end.over ? (end.over.picked ?? (overTie ? 'share' : (end.over.winners[0] ?? null))) : null;
+  const [overPick, setOverPick] = useState<string | null>(overStart);
+  // The computed winner (one, not a tie): ticking it again after an earlier choice clears that choice (null), so a later score fix still decides.
+  // What Save sends: nothing when unchanged; null (back to the computed winner, or the tie shared) for "Share it", or for the computed one
+  // winner picked again after an earlier choice; else the choice.
+  const overSend =
+    overPick === null || overPick === overStart ? undefined : overPick === 'share' ? null : end.over?.picked && overTops.length === 1 && overPick === overTops[0] ? null : overPick;
   return (
     <div className="stack tm-awards" data-tm-awards>
       <PickRow
@@ -326,7 +350,21 @@ function AwardsForm({ ctx, t, end, onClose }: { ctx: AdminCtx; t: AdminTournamen
           data="second"
         />
       )}
-      {end.money && <PrizeBoxes tickets={end.money.ticketsCents} courts={end.money.courtCents} planned={end.format} tag="Tonight" value={draft} onChange={setDraft} />}
+      {end.over && (
+        <OverachieverPick rows={end.over.rows} value={overPick} onChange={setOverPick} share={overTie ? namesWords(end.over.rows.filter((r) => r.top).map((r) => r.name)) : undefined} />
+      )}
+      {end.money && (
+        <PrizeBoxes
+          tickets={end.money.ticketsCents}
+          courts={end.money.courtCents}
+          planned={end.format}
+          tag="Tonight"
+          value={draft}
+          onChange={setDraft}
+          over={t.overRows ? { saved: t.overSaved ?? null, counts: !!t.overOn } : undefined}
+          partner={!!t.pickPartner}
+        />
+      )}
       <div className="tm-awards-banner">
         <span>Banner stays up</span>
         <div className="tm-awards-weeks" role="radiogroup" aria-label="Banner stays up">
@@ -354,6 +392,7 @@ function AwardsForm({ ctx, t, end, onClose }: { ctx: AdminCtx; t: AdminTournamen
                 secondCents: p.second,
                 prizes: sendable,
                 weeks,
+                ...(overSend !== undefined ? { overPick: overSend } : {}),
               }),
             'Awards saved',
           );

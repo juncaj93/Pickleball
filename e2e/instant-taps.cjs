@@ -581,8 +581,9 @@ async function main() {
     await ctx.close();
   });
   await check('Money: Finalize moves a fully paid game to Previous games at once (instant taps), and it stays there', async () => {
-    // After the "All paid" game: it now waits to be finalized on Home.
-    const after = Date.parse(allPaid.endsAt) + 60 * 60_000;
+    // After the "All paid" game, the next afternoon: it now waits to be finalized on Home. (Zip 131 round 4: on its own day the game stays at the
+    // top of Money's list until 12:00 AM even once finalized, so the instant move to Previous games is checked the day after.)
+    const after = Date.parse(allPaid.startsAt) + 20 * 60 * 60_000;
     await fetch(`${BASE}/__dev/clock`, { method: 'POST', body: JSON.stringify({ atMs: after }) });
     const { ctx, page, errors } = await openAdmin({ atMs: after });
     const off = await network(page, /\/api\/admin\/sessions\/[^/]+\/finalize$/, 'slow');

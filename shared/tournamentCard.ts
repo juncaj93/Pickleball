@@ -117,28 +117,32 @@ export function moneySheet(t: AdminTournamentView): MoneySheet | null {
   const c = t.cost;
   if (!m || !c) return null;
   const style = m.style ?? t.format;
-  const setCents = m.ticketsCents - m.courtCents - m.youCents;
+  // Zip 130: the money line's prizes include the Overachiever award (its own line in the words); the boxes alone decide "set".
+  const over = m.overCents ?? 0;
+  const allSet = m.ticketsCents - m.courtCents - m.youCents;
+  const setCents = allSet - over;
   // Review fix: the words follow the style the money line prices by, so they always name the amount counted. Zip 87: from that style's box;
   // a saved box at $0 is set too ("Medals only").
   const prizes = prizesOf(t);
   const box = prizes[style];
   const set = prizes.saved || setCents > 0;
-  const words = boxWords(style, box, formatPrice);
+  const overWords = over > 0 ? ` · Overachiever ${formatPrice(over)}` : '';
+  const words = boxWords(style, box, formatPrice) + overWords;
   const full = topTier(style);
   const fullCents = tierCostCents(full, style);
-  const prizeAllCents = set ? setCents : fullCents;
+  const prizeAllCents = (set ? setCents : fullCents) + over;
   return {
     paidCount: c.paidNow,
     // Zip 94: what those tickets really cost (some early); without an early bird exactly the count times the price, as before.
     paidCents: c.paidNowCents ?? c.paidNow * t.ticketCents,
     courtCents: m.courtCents,
-    prizesNowCents: set ? setCents : null,
+    prizesNowCents: set ? allSet : over > 0 ? over : null,
     soFarCents: -c.nowCents,
     expected: t.expected ?? t.size,
     ticketsAllCents: m.ticketsCents,
     freeSeat: (t.tickets ?? []).some((k) => k.organizer && !k.out),
     prizeAllCents,
-    prizeAllWords: set ? words : suggestionWords(full, style).replace(/^Suggested: /, ''),
+    prizeAllWords: set ? words : suggestionWords(full, style).replace(/^Suggested: /, '') + overWords,
     prizeSuggested: !set,
     keepCents: m.ticketsCents - m.courtCents - prizeAllCents,
     buttonCents: m.youCents,

@@ -166,3 +166,9 @@
 .pz-keep.pz-short {
   color: var(--danger-fg);
 }
+
+/* Zip 130: the Overachiever award, one row in its own quiet box under the two styles. */
+.pz-over {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}

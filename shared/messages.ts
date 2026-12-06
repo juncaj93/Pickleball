@@ -76,13 +76,13 @@ export function shareMessage(s: SessionLike, tz: string, nowMs: number, link: st
   return `Pickleball ${textWhenAt(s.startsAt, tz, nowMs)}. In or out here: ${link}`;
 }
 
-/** Fewer than 4 in. */
+/** Fewer than 4 in. Zip 131: no screen uses this any more (shared/checkInPay.ts checkInBody); kept for the day-word tests. */
 export function needPlayersMessage(s: SessionLike, tz: string, nowMs: number, need: number, link: string): string {
   return `Need ${need} more for pickleball ${textWhenAt(s.startsAt, tz, nowMs)}. In? ${link}`;
 }
 
 
-/** 4 or more signed up: everyone who is signed up can update here if they can't make it. */
+/** 4 or more signed up. Zip 131: no screen uses this any more (shared/checkInPay.ts checkInTextPlain); kept for the day-word tests. */
 export function checkInMessage(s: SessionLike, tz: string, nowMs: number, link: string): string {
   return `Pickleball ${textWhenAt(s.startsAt, tz, nowMs)}. Can’t make it? Update here: ${link}`;
 }

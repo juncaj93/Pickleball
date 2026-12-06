@@ -514,6 +514,22 @@
 .tc-gd-vs-big .tc-gd-vs-mark {
   color: var(--ball);
 }
+/* Zip 131 (Alex: "Dink Dy…" at 320 px with 125 / 150 % text): on Up next the two teams sit side by side only while the card is wide for its
+   text size; narrower, they stack (team, VS, team), so a long word like "Dynasty" gets the whole width instead of ending in "…". */
+.tc-gd-next {
+  container-type: inline-size;
+}
+@container (max-width: 15rem) {
+  .tc-gd-vs-big {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+    row-gap: 4px;
+  }
+  .tc-gd-vs.tc-gd-vs-big > .tc-gd-tn:last-child {
+    text-align: left;
+    align-items: flex-start;
+  }
+}
 
 /* Your team (Alex's PM): the name big, the players under it, a round pencil and a round dice on the right. */
 .tc-gd-yourteam .tc-gd-label {
@@ -532,6 +548,9 @@
 }
 .tc-gd-yt-row > .tc-gd-tn {
   flex: 1 1 auto;
+  /* Zip 131 (Alex: "Dink Dy…" at 320 px with 125 / 150 % text): the name never shrinks below its longest word, so "Edit name" drops under it
+     and the name wraps between words instead of ending in "…" (a single word wider than the whole card still ends in "…"). */
+  min-width: min(min-content, 100%);
 }
 .tc-gd-round {
   display: grid;

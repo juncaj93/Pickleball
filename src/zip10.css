@@ -190,41 +190,15 @@ html:root .hv2-count.cl-row > .cl-balls {
   min-width: calc(13px + (var(--n, 4) - 1) * 6px);
 }
 
-/* Zip 121b (Alex, Dec 4): the organizer's own auto-in cards (no Calendar or Directions there). The words are one block exactly as tall as
-   the date tile and level with its top: "You're in" at the tile's top, the balls in its middle, the names at its bottom (spread top to
-   bottom). Names that do not fit wrap under the balls across the block's full width (the block then grows by that line only). Everyone else's cards are unchanged. */
+/* Zip 121b gave the organizer's own auto-in cards their own grid (the words spread over the date tile's height). Zip 131 (Alex): it pushed
+   the words up, stretched the status pill across the card and made his cards tighter than everyone else's, so his cards use the same layout
+   as every other card (only the I'm in and Drop out buttons are missing; src/pages/PlayerHome.tsx autoIn). */
+/* With no buttons his three short lines would sit level with the date box alone (the top of the card), so they center on the whole date
+   column (the box, the time and the length), the way a card with a button fills it. */
 html:root .schedule > .sched.cl[data-autoin='yes'] > .sched-body {
-  display: grid;
-  grid-template-rows: auto auto auto;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: space-between;
-  gap: 0;
-  min-height: var(--cl-tile-h, 0px);
+  align-self: stretch;
 }
-html:root .schedule > .sched.cl[data-autoin='yes'] > .sched-body > .sched-main {
-  display: contents;
-}
-html:root .schedule > .sched.cl[data-autoin='yes'] .sched-head,
-html:root .schedule > .sched.cl[data-autoin='yes'] .sched-status {
-  align-self: start;
-  margin: 0;
-  min-height: 0;
-  line-height: 1.2;
-}
-html:root .schedule > .sched.cl[data-autoin='yes'] .sched-main > .cl-balls {
-  align-self: center;
-  margin: 0;
-}
-html:root .schedule > .sched.cl[data-autoin='yes'] .sched-main > .names-line {
-  align-self: end;
-  margin: 0;
-  width: 100%;
-}
-html:root .schedule > .sched.cl[data-autoin='yes'] .names-line.with-icon {
-  display: block;
-}
-html:root .schedule > .sched.cl[data-autoin='yes'] .names-line.with-icon .people-icon {
-  height: auto;
-  margin-right: 6px;
-  vertical-align: -0.15em;
+html:root .schedule > .sched.cl[data-autoin='yes'] > .sched-body > .sched-head,
+html:root .schedule > .sched.cl[data-autoin='yes'] .sched-head > .sched-status {
+  flex: none;
 }

@@ -384,6 +384,9 @@ async function sweep(b, name, { clips = [] } = {}) {
         // The test page: tapping the stage shows the line under its button.
         const a = await b.adminHome({ width: 420, scheme, height: 1100 });
         await a.page.locator('[data-tm-test-row="home"]').click();
+        // A later zip's stages take the top list (THIS_ZIP): this one may sit behind the small "All tests" link.
+        await a.page.locator('[data-tm-test-all-link]').waitFor({ timeout: 15000 });
+        if (!(await a.page.locator('[data-tm-stage="zip121_autoin"]').count())) await a.page.locator('[data-tm-test-all-link]').click();
         await a.page.locator('[data-tm-stage="zip121_autoin"]').click();
         const line = a.page.locator('[data-autoin-tally]');
         await line.waitFor({ timeout: 15000 });
@@ -394,7 +397,8 @@ async function sweep(b, name, { clips = [] } = {}) {
         assert(!a.errors.length, a.errors.join('; '));
         await a.ctx.close();
         // His own player screen, every game shown (Zip 121b, Alex Dec 4): each card is his (the green check on the tile) and says "You're in";
-        // no Calendar, no Directions, no Drop out and no I'm in on his regular cards; the three lines sit at the tile's top, middle and bottom.
+        // no Calendar, no Directions, no Drop out and no I'm in on his regular cards. Zip 131 (Alex): his cards use every card's layout, the three
+        // short lines centered as one block on the tile, the status pill at its natural width (no longer pinned top, middle, bottom).
         const p = await b.playerPage('Alex', { width: 420, scheme, height: 2600 });
         const more = p.page.getByRole('button', { name: /More games/ });
         if (await more.count()) await more.first().click();
@@ -419,6 +423,9 @@ async function sweep(b, name, { clips = [] } = {}) {
               mid: Math.round(balls.top + balls.height / 2 - (tile.top + tile.height / 2)),
               bot: Math.round(names.bottom - tile.bottom),
               wrapped: names.height > lh * 1.5,
+              block: st ? Math.round((st.top + names.bottom) / 2 - (R(e.querySelector('.sched-tilecol')).top + R(e.querySelector('.sched-tilecol')).height / 2)) : 99,
+              pillW: Math.round(R(e.querySelector('.sched-status'))?.width ?? 999),
+              bodyW: Math.round(R(e.querySelector('.sched-body'))?.width ?? 0),
             };
           }),
         );
@@ -427,8 +434,8 @@ async function sweep(b, name, { clips = [] } = {}) {
         assert(regular.length >= 4, `his regular cards: ${regular.length}`);
         const bad = regular.filter((c) => c.autoin !== 'yes' || !c.check || c.youre !== 'You’re in' || c.buttons || c.drop.length);
         assert(bad.length === 0, `his cards (check, You're in, no Calendar, Directions or Drop out): ${JSON.stringify(bad)}`);
-        const off = regular.filter((c) => Math.abs(c.top) > 2 || Math.abs(c.mid) > 3 || (!c.wrapped && Math.abs(c.bot) > 2));
-        assert(off.length === 0, `his cards' lines not at the tile's top, middle and bottom: ${JSON.stringify(off)}`);
+        const off = regular.filter((c) => Math.abs(c.block) > 3 || c.pillW >= c.bodyW - 2);
+        assert(off.length === 0, `his cards' lines not centered on the tile, or the pill full width: ${JSON.stringify(off)}`);
         assert(!p.errors.length, p.errors.join('; '));
         await p.ctx.close();
       }

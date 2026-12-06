@@ -746,19 +746,18 @@ async function main() {
       const rows = await admin.locator('details.set-sect > summary').evaluateAll((s) => s.map((x) => x.getBoundingClientRect().height));
       assert(rows.every((h) => h >= 44), `section rows too short to tap: ${rows}`);
       await admin.screenshot({ path: path.join(SHOTS, 'settings-closed.png'), fullPage: true });
-      // Open and close; open ones are remembered after a reload.
+      // Open and close in place. Zip 131 (Alex): nothing is remembered, so after a reload every section is closed again.
       await admin.locator('details[data-section="schedule"] > summary').click();
       await admin.getByLabel(/Day-before check-in/).waitFor();
       await admin.locator('details[data-section="advanced"] > summary').click();
       await admin.getByLabel(/Plan games ahead/).waitFor();
       await admin.locator('details[data-section="advanced"] > summary').click();
       assert(!(await admin.getByLabel(/Plan games ahead/).isVisible()), 'Advanced should close again');
-      // The phone remembers it as soon as the section finishes closing.
-      await admin.waitForFunction(() => !JSON.parse(localStorage.getItem('pb_settings_open') || '[]').includes('advanced'));
       await admin.reload();
       await tab(admin, 'Settings').click();
-      await admin.locator('details[data-section="schedule"][open]').waitFor();
-      assert((await admin.locator('details[data-section="advanced"][open]').count()) === 0, 'closed sections stay closed');
+      await admin.locator('details.set-sect').first().waitFor();
+      assert((await admin.locator('details.set-sect[open]').count()) === 0, 'a section stayed open after a reload');
+      assert((await admin.evaluate(() => localStorage.getItem('pb_settings_open'))) === null, 'open sections saved on the phone');
     });
 
     await check('Settings autosave: change a number, leave the box, "Saved", reload, it stuck; no Save settings button', async () => {
@@ -2175,7 +2174,8 @@ async function main() {
         const href = await open.getAttribute('href');
         assert(/^sms:[&?]body=/.test(href), `should open with no numbers: ${href}`);
         // The game is 20 hours away, so later the same day: "tonight".
-        const want = `Pickleball tonight, 8:00 PM. Can’t make it? Update here: ${SITE}`;
+        // Zip 131 round 2: the plain Check-in opens with the same first line as the others.
+        const want = `Pickleball tonight @ 8pm!\nCan’t make it? Let me know.\n\n${SITE}`;
         assert(smsOf(href).body === want, `Messages opens with: ${smsOf(href).body}`);
         assert(!/\bsent\b/i.test(await card.innerText()), 'card must never say sent');
         await admin.screenshot({ path: path.join(SHOTS, 'admin-check-in-card.png'), fullPage: true });
@@ -2510,7 +2510,8 @@ async function main() {
         await sug.waitFor();
         // Whichever fits the game now: the spot opened for someone moved in, need players, or the check-in once it is back to 4 or 6.
         const spot = smsOf(await sug.getByRole('link', { name: /^Text/ }).getAttribute('href'));
-        assert(/^(A spot opened and you’re in for pickleball [^.]+, \d{1,2}:\d{2} PM\.|Need \d+ more for pickleball (tonight|today|tomorrow|(Tue|Thu) [A-Z][a-z]{2} \d{1,2}), \d{1,2}:\d{2} PM\. In\?|Pickleball [^.]+, \d{1,2}:\d{2} PM\. Can’t make it\? Update here:) [a-z0-9.:]+$/.test(spot.body), `spot text was: ${spot.body}`);
+        // Zip 131 round 2: Need players and the plain Check-in in Alex's words (first line, then the link after a blank line).
+        assert(/^(A spot opened and you’re in for pickleball [^.]+, \d{1,2}:\d{2} PM\. [a-z0-9.:]+|Pickleball [^!\n]+!\n(Only \d+ in\. We need \d+ more or we cancel the court (tonight|now|soon)\.|Can’t make it\? Let me know\.)\n\n[a-z0-9.:]+)$/.test(spot.body), `spot text was: ${spot.body}`);
         assert(!/ASAP|text me/i.test(spot.body), 'no "text me ASAP"');
         assert((await sug.getByRole('button', { name: /^Copy/ }).count()) === 0, 'no Copy on the card');
         assert(!/\bsent\b/i.test(await sug.innerText()), 'never say sent');
@@ -3313,7 +3314,7 @@ async function main() {
         await p.emulateMedia({ colorScheme: scheme });
         await p.goto(`${BASE}/admin`);
         await sessionCards(p).first().waitFor();
-        const ITEMS = 'button, a[href], input, h2, h3, .chip, .late-tag, .me-in-text, .names-line, .holiday-text, .extra-tag, .bubble, .set-label, summary > span, .h-date, .h-time, .h-money, .a-text, .a-time';
+        const ITEMS = 'button, a[href], input, h2, h3, .chip, .late-tag, .me-in-text, .names-line, .holiday-text, .bubble, .set-label, summary > span, .h-date, .h-time, .h-money, .a-text, .a-time';
         const screens = { Home: 'main article, main .card', Players: 'main .card', Money: 'main .card, main details', History: 'main .card', Settings: 'main .card' };
         for (const [name, roots] of Object.entries(screens)) {
           await tab(p, name).click();
@@ -3352,7 +3353,7 @@ async function main() {
         await pl.locator('.name-grid, .schedule:not(.skel-schedule)').first().waitFor();
         if (await pl.locator('.name-grid').count()) await pl.getByRole('button', { name: 'Blair', exact: true }).click();
         await pl.locator('.schedule article').first().waitFor();
-        const pr = await pl.evaluate(layoutReport, { roots: 'main article, main section.card', items: 'button, a[href], .sched-time, .extra-tag, .holiday-text, .court-status, .in-count, .names-line, .dots, .tile, .pchip, .tonight-tag, .credit-note' });
+        const pr = await pl.evaluate(layoutReport, { roots: 'main article, main section.card', items: 'button, a[href], .sched-time, .holiday-text, .court-status, .in-count, .names-line, .dots, .tile, .pchip, .tonight-tag, .credit-note' });
         assert(pr.problems.length === 0, `player screen: ${pr.problems.slice(0, 3).join(' | ')}`);
         assert((await pl.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 0, 'player screen scrolls sideways');
         await pl.close();

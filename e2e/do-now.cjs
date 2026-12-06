@@ -163,7 +163,8 @@ async function main() {
     const href = await night.getByRole('link', { name: /Text the group/ }).getAttribute('href');
     assert(href.startsWith('sms:&body='), `href should have no numbers: ${href}`);
     assert(!/2485550/.test(href), 'a phone number is in the link');
-    assert(/Need%201%20more%20for%20pickleball%20tomorrow/.test(href), `Need players text: ${decodeURIComponent(href)}`);
+    // Zip 131 round 2: Need players in Alex's words whichever switches are on.
+    assert(/Only%203%20in\.%20We%20need%201%20more%20or%20we%20cancel%20the%20court%20tonight\./.test(href), `Need players text: ${decodeURIComponent(href)}`);
     // Tapping saves the mark (Messages itself can't open in a test browser).
     await page.evaluate(() => document.addEventListener('click', (e) => e.target.closest('a[href^="sms:"]') && e.preventDefault(), true));
     await night.getByRole('link', { name: /Text the group/ }).click();
@@ -219,7 +220,7 @@ async function main() {
     const href = await open.getAttribute('href');
     assert(href.startsWith('sms:&body='), `no recipients: ${href}`);
     assert(!/2485550/.test(href), 'a phone number is in the link');
-    assert(/^Need 1 more for pickleball tomorrow, 8:00 PM\. In\? localhost/.test(squash(await page.locator('[data-go-body]').innerText())), await page.locator('[data-go-body]').innerText());
+    assert(/^Pickleball tomorrow @ 8pm! Only 3 in\. We need 1 more or we cancel the court tonight\. localhost/.test(squash(await page.locator('[data-go-body]').innerText())), await page.locator('[data-go-body]').innerText());
     const box = await open.boundingBox();
     assert(box.height >= 44 && box.width >= 300, `button ${box.width}x${box.height}`);
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'go-page-390-light.png') });

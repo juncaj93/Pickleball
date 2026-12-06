@@ -19,13 +19,8 @@ const noop = () => undefined;
  * Zip 83 (Alex, Nov 24; SITE_RULES "Tournament test list"): the page shows only the stages of the zip being tested. Every older stage, and the
  * older look tools (Ball look, Pools look), sit behind one small "All tests" link at the bottom. The next zip changes THIS_ZIP to its own.
  */
-// Zip 133 first (🎾133.guest); then Zip 123, then Zip 127 (live Dec 5); then 121's (live Dec 4, merged from main), which its browser check (e2e/zip121.cjs) taps on this short list.
-const THIS_ZIP: readonly string[] = [
-  'zip133_org_guest',
-  'zip123_done', 'zip123_prizes',
-  'zip127_signup', 'zip127_two', 'zip127_five', 'zip95_check',
-  'zip121_icons', 'zip121_created', 'zip121_fixtime', 'zip121_nocourt', 'zip121_alerts', 'zip121_long', 'zip121_broken', 'zip121_autoin',
-];
+// Zip 133 (🎾133.guest): only this zip's one stage (Alex's rule: the page shows the zip being tested; 131, 130, 123, 127 and 121 sit behind All tests).
+const THIS_ZIP: readonly string[] = ['zip133_org_guest'];
 
 /**
  * Zip 88: picture 2's moment as a LOOK (that page only): Court 1 started a Round 4 game early while Court 2 still plays Round 3 at Play to 9.
@@ -53,6 +48,49 @@ const STAGES = [
     stage: 'zip133_org_guest',
     label: '133: organizer guest (start here)',
     line: 'Three games, Alex plus Parker, Rowan, Sage and Wren paid. Tomorrow 5 PM: Players > Alex’s three dots > Add a guest. Earlier today, Alex + Sam: Finalize, $9 each. Earlier today, no guest: Finalize, $11 each. Then Money.',
+  },
+  // Zip 130 (🎾130.overachiever): the Overachiever award (Settings > Feature switches > Overachiever award, ON in the preview).
+  { stage: 'zip130_sr_only', label: '130: secondary reveal: only the award', line: 'The reveal starts 6 seconds after the tap. View as anyone in the night: the board, then "And the Overachiever is..." and the name.' },
+  { stage: 'zip130_sr_first', label: '130: secondary reveal: 1st place too', line: 'The same, the Overachiever is 1st place: three prize cards on their Home after it.' },
+  { stage: 'zip130_sr_second', label: '130: secondary reveal: 2nd place too', line: 'The same, the Overachiever is 2nd place: two prize cards on their Home after it.' },
+  { stage: 'zip130_sr_nonum', label: '130: pick with no number', line: 'The same, picked at Finalize with 0 or below: the name shows, no pill.' },
+  {
+    stage: 'zip130_night',
+    label: '130: Overachiever standings',
+    line: 'Americano, Round 3 on. Home: tap Standings on the night card. Under the standings: Overachiever, every player best first, the top marked (never you). Score a game: the list moves. View as any player: nothing about it.',
+  },
+  {
+    stage: 'zip130_end',
+    label: '130: Finalize',
+    line: 'Every round in. The End card: the Overachiever list and the award row. Edit awards: pick any player or Nobody (the computed one is ticked) and the amount. Reveal standings pays what you saved.',
+  },
+  { stage: 'zip130_revealed', label: '130: revealed', line: 'Revealed 10 minutes ago. View as any player: the final board, the Overachiever’s name under it, no money. History > Tournaments > the night: the winner under Prizes.' },
+  { stage: 'zip130_off', label: '130: award off ($0)', line: 'The same night with the award cleared before End. Nothing about it under the board, in History or the End rows, no money.' },
+  { stage: 'zip130_doubles', label: '130: Locked doubles', line: 'Mid pool play. No Overachiever list under Standings (Locked doubles starts with none). Set it in Prizes or at Finalize.' },
+  { stage: 'zip130_partner', label: '130: Pick your partner', line: 'Semifinals on. The same as Locked doubles: no list until an amount is set.' },
+  // Zip 131 (🎾131.cleanup): one stage, what to tap for each item (server/zip121Test.ts zip131Start).
+  {
+    stage: 'zip131_start',
+    label: '131: cleanup (start here)',
+    line: 'You are in every game. Tonight at 8 PM (tomorrow once it is past 7:30) has Parker, Quinn and Vic in, not paid, on Court 4.',
+    steps: [
+      'Money, Games: tonight’s game is first. Mark paid for Parker, Quinn and Vic: it stays first until midnight.',
+      'Home, tonight’s gear, Edit game, Start 7:30 PM, Save: the Moved sheet asks “Is the court booked for the new time?” (CourtReserve says 8 PM).',
+      'Edit game again, Start 8 PM, Save: no question this time (the calendar already has 8 PM).',
+      'Settings: every switch is on.',
+      'For the late drop, tap “131: late drop” below and follow its steps.',
+      'Earlier rounds: All tests, “116: venue money, The Cold Open played” (Money Dec $150 owed, no card for the night).',
+    ],
+  },
+  {
+    stage: 'zip131_late_drop',
+    label: '131: late drop',
+    line: 'The start-here picture, plus $3 of credit for Vic and tonight’s cancel-by a minute ago (a drop now is late).',
+    steps: [
+      'View as Vic: Use credit ($14 less $3 = $11), then Drop out.',
+      'Admin, open /admin?alerts=all: the Late drop card says Vic owes $11 unless someone takes the spot. “N hasn’t paid” lists Parker and Quinn only, and its Remind leaves Vic out.',
+      'Money, Games, tonight: Vic’s row says late drop, owes $11, with Mark paid (if Vic pays you). Clear on the Late drop card works as before.',
+    ],
   },
   // Zip 123 (🎾123.alerts cleanup): the two new admin Home cards (each stage turns the Alerts cleanup row on).
   {
@@ -690,6 +728,8 @@ function TestBody({ ctx }: { ctx: AdminCtx }) {
   const [allTests, setAllTests] = useState(false);
   // Zip 88: picture 2's look shows under its stage once tapped.
   const [look, setLook] = useState(false);
+  // Zip 130 round 3: who to view as after a "130: secondary reveal" stage (the Overachiever, and a player who won nothing).
+  const [who130, setWho130] = useState<{ stage: string; over: string | null; nobody: string | null } | null>(null);
   // Zip 121b: stage 8's own check line ("Upcoming games: 13 · Games I am in: 13"), under its button once it ran.
   const [tally, setTally] = useState<string | null>(null);
   const now = t
@@ -700,8 +740,9 @@ function TestBody({ ctx }: { ctx: AdminCtx }) {
     if (stage === 'zip88_early') setLook(true);
     setBusy(stage);
     try {
-      const made = await api<{ seen?: string; tally?: string }>('POST', '/api/admin/tournament-test', { stage, format });
+      const made = await api<{ seen?: string; tally?: string; who?: { over: string | null; nobody: string | null } }>('POST', '/api/admin/tournament-test', { stage, format });
       if (stage === 'zip121_autoin') setTally(typeof made?.tally === 'string' ? made.tally : null);
+      setWho130(made?.who ? { stage, ...made.who } : null);
       // Zip 108: the History badge's stages set this phone's History last-seen time (the dashboard below then counts from it).
       if (typeof made?.seen === 'string') storageSet(HISTORY_SEEN_KEY, made.seen);
       await ctx.reload();
@@ -748,6 +789,19 @@ function TestBody({ ctx }: { ctx: AdminCtx }) {
         {busy === s.stage ? 'Working…' : s.label}
       </button>
       <p className="tm-card-note">{s.line}</p>
+      {who130?.stage === s.stage && (
+        <p className="tm-card-note" data-who130>
+          <b>Overachiever: {who130.over ?? 'nobody'}</b>
+          {who130.nobody && <> · won nothing: {who130.nobody}</>}
+        </p>
+      )}
+      {'steps' in s && (
+        <ol className="tm-card-note tm-test-steps" data-tm-steps>
+          {s.steps.map((x: string) => (
+            <li key={x}>{x}</li>
+          ))}
+        </ol>
+      )}
       {s.stage === 'zip121_autoin' && tally && (
         <p className="tm-card-note" data-autoin-tally>
           <b>{tally}</b>

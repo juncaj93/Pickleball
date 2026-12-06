@@ -36,6 +36,9 @@ const SNAP = 'zip121_snap';
 const MADE = 'zip121_made';
 /** The seats a stage added to a game with nobody in (Vic, Wren, Zoe), taken away again before the next stage. */
 const SEATS = 'zip121_seats';
+/** Zip 131 round 4: the late drop stage's own credit row (reason) and the game's deadline before the stage moved it (task_log detail {id, was}). */
+const LATE_CREDIT = 'adjusted:131 late drop stage credit';
+const LATE_DEADLINE = 'zip131_deadline';
 const DAY = 86_400_000;
 
 type Snap = { id: string; b: string; st: string; c: number | null; s: string; e: string; x: string | null; ca: string | null }[];
@@ -67,6 +70,10 @@ async function reset(ctx: Ctx, group: Group): Promise<void> {
   const seats = `(SELECT json_extract(value, '$.p') FROM json_each((SELECT detail FROM task_log WHERE group_id = ?1 AND session_id IS NULL AND task = '${SEATS}' AND kind = 'mark')))`;
   const seatGame = `(SELECT json_extract(value, '$.s') FROM json_each((SELECT detail FROM task_log WHERE group_id = ?1 AND session_id IS NULL AND task = '${SEATS}' AND kind = 'mark')))`;
   const stmts: D1PreparedStatement[] = [
+    // Zip 131 round 4: the late drop stage's $3 credit, and any credit the stage's players used or got back on the stage's game.
+    ctx.db.prepare(`DELETE FROM credit_ledger WHERE group_id = ?1 AND (reason = '${LATE_CREDIT}' OR (session_id IN ${seatGame} AND player_id IN ${seats}))`).bind(group.id),
+    ctx.db.prepare(`UPDATE sessions SET cancellation_deadline_at = (SELECT json_extract(detail, '$.was') FROM task_log WHERE group_id = ?1 AND session_id IS NULL AND task = '${LATE_DEADLINE}' AND kind = 'mark') WHERE group_id = ?1 AND id = (SELECT json_extract(detail, '$.id') FROM task_log WHERE group_id = ?1 AND session_id IS NULL AND task = '${LATE_DEADLINE}' AND kind = 'mark')`).bind(group.id),
+    ctx.db.prepare("DELETE FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark'").bind(group.id, LATE_DEADLINE),
     ctx.db.prepare(`DELETE FROM session_players WHERE session_id IN ${seatGame} AND player_id IN ${seats}`).bind(group.id),
     ctx.db.prepare("DELETE FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark'").bind(group.id, SEATS),
     ctx.db.prepare(`DELETE FROM session_players WHERE session_id IN ${made}`).bind(group.id),
@@ -269,4 +276,67 @@ export async function zip121Stage(ctx: Ctx, group: Group, stage: Zip121Stage, ot
   await saveFeed(ctx, group, '');
   await pollCourtReserve(ctx, group, true);
   return { ok: true, stage };
+}
+
+/**
+ * Zip 131 (🎾131.cleanup), PREVIEW ONLY: "131: cleanup (start here)". Zip 121's auto-in picture first (Alex in every game, the fake calendar
+ * read), then one game TONIGHT at 8 PM (tomorrow at 8 PM once it is past 7:30 PM) booked on Court 4 on the fake calendar, with Parker, Quinn
+ * and Vic in and not paid: the TONIGHT tile on admin Home, Parker's game day card with the Court button, and a Check-in with the pay line.
+ * The other games keep only Alex (Need players, under 4). What this stage adds goes again at the next 121 or 131 stage (reset above).
+ */
+export async function zip131Start(ctx: Ctx, group: Group, other: (stage: string) => Promise<unknown>): Promise<unknown> {
+  const base = (await zip121Stage(ctx, group, 'zip121_autoin', other)) as { ok?: boolean };
+  const tz = group.timezone;
+  const today = dayKey(ctx.nowMs, tz);
+  const [y, m, d] = today.split('-').map(Number);
+  const late = ctx.nowMs >= zonedTimeToUtc(y, m, d, 19, 30, tz);
+  const key = late ? dayKey(ctx.nowMs + DAY, tz) : today;
+  const [yy, mm, dd] = key.split('-').map(Number);
+  const start = new Date(zonedTimeToUtc(yy, mm, dd, 20, 0, tz)).toISOString();
+  const all = await games(ctx, group);
+  const near = all.filter((g) => inWindow(ctx, g, tz));
+  const there = all.find((g) => dayKey(Date.parse(g.starts_at), tz) === key);
+  const before = new Set((await ctx.db.prepare('SELECT id FROM sessions WHERE group_id = ?').bind(group.id).all<{ id: string }>()).results.map((r) => r.id));
+  // Every game inside the 14 days booked (Courts 1, 2, ...), tonight's on Court 4: a game made from its booking when the day had none.
+  const events = near.filter((g) => g !== there).map((g, i) => booking(g, 1 + (i % 12)));
+  events.push(there ? booking(there, 4) : ev(start, plus(start, 2 * 3600_000), [4], '9131004'));
+  await read(ctx, group, events);
+  const made = (await ctx.db.prepare('SELECT id FROM sessions WHERE group_id = ?').bind(group.id).all<{ id: string }>()).results.map((r) => r.id).filter((id) => !before.has(id));
+  const gameId = there?.id ?? made[0];
+  if (!gameId) return { ok: false, stage: 'zip131_start', note: 'Could not make tonight’s game on this preview.' };
+  const writes: D1PreparedStatement[] = [ctx.db.prepare("UPDATE sessions SET booking_status = 'booked', court = 4 WHERE id = ? AND group_id = ?").bind(gameId, group.id)];
+  if (made.length) writes.push(ctx.db.prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) VALUES (?, ?, NULL, ?, 'mark', ?, ?)").bind(newId(), group.id, MADE, JSON.stringify(made), ctx.nowIso));
+  await ctx.db.batch(writes);
+  // Parker, Quinn and Vic join as players do (fake database only), not paid: 4 in with Alex, someone owes.
+  const session = await getSession(ctx.db, group.id, gameId);
+  const added: { s: string; p: string }[] = [];
+  let already = 0;
+  for (const name of ['Parker', 'Quinn', 'Vic']) {
+    const p = await ctx.db.prepare('SELECT id FROM players WHERE group_id = ? AND display_name = ? AND is_active = 1').bind(group.id, name).first<{ id: string }>();
+    if (!session || !p) continue;
+    const res = await joinSession(ctx.db, session, p.id, ctx.nowMs, 'auto', settingsOf(group)).catch(() => null);
+    if (res?.result === 'confirmed') added.push({ s: gameId, p: p.id });
+    else if (res?.result === 'already_confirmed') already += 1;
+  }
+  await ctx.db.prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) VALUES (?, ?, NULL, ?, 'mark', ?, ?)").bind(newId(), group.id, SEATS, JSON.stringify(added), ctx.nowIso).run();
+  return { ok: base.ok !== false && added.length + already === 3, stage: 'zip131_start', game: gameId, tonight: !late, joined: added.length + already };
+}
+
+/**
+ * Zip 131 round 4, PREVIEW ONLY: "131: late drop". The start-here picture (tonight on Court 4, Parker, Quinn and Vic in, not paid), plus $3 of
+ * credit for Vic and the game's cancel-by moved to a minute ago, so a drop now is a late drop. Then, as a player would: /?as=Vic, Use credit
+ * ($14 less $3 = $11 to pay), Drop out: 3 left, Vic owes $11 unless someone takes the spot. Everything goes again at the next 121 or 131 stage.
+ */
+export async function zip131LateDrop(ctx: Ctx, group: Group, other: (stage: string) => Promise<unknown>): Promise<unknown> {
+  const made = (await zip131Start(ctx, group, other)) as { ok?: boolean; game?: string };
+  if (!made.game) return { ...made, stage: 'zip131_late_drop' };
+  const vic = await ctx.db.prepare("SELECT id FROM players WHERE group_id = ? AND display_name = 'Vic' AND is_active = 1").bind(group.id).first<{ id: string }>();
+  const game = await ctx.db.prepare('SELECT cancellation_deadline_at AS was FROM sessions WHERE id = ? AND group_id = ?').bind(made.game, group.id).first<{ was: string | null }>();
+  if (!vic || !game) return { ok: false, stage: 'zip131_late_drop', note: 'No Vic on this preview.' };
+  await ctx.db.batch([
+    ctx.db.prepare("INSERT INTO credit_ledger (id, group_id, player_id, kind, amount_cents, five_cents, session_id, created_at, reason) VALUES (?, ?, ?, 'kept', 300, 0, NULL, ?, ?)").bind(newId(), group.id, vic.id, ctx.nowIso, LATE_CREDIT),
+    ctx.db.prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) VALUES (?, ?, NULL, ?, 'mark', ?, ?)").bind(newId(), group.id, LATE_DEADLINE, JSON.stringify({ id: made.game, was: game.was }), ctx.nowIso),
+    ctx.db.prepare('UPDATE sessions SET cancellation_deadline_at = ? WHERE id = ? AND group_id = ?').bind(new Date(ctx.nowMs - 60_000).toISOString(), made.game, group.id),
+  ]);
+  return { ...made, stage: 'zip131_late_drop', vic: vic.id };
 }

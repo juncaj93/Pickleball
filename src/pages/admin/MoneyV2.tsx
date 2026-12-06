@@ -14,7 +14,7 @@ import { opKey } from './reworkOptimistic';
 import { useInstant } from '../../InstantTaps';
 import { reminderText } from './textMenu';
 import { isPlayed } from './todo';
-import { unpaidRows } from './moneyList';
+import { remindRows, unpaidRows } from './moneyList';
 import { reopenRequestedReason } from '../../../shared/credit';
 import '../../credit-admin.css';
 import { CLEAR_CHOICES } from '../../../shared/lateFees';
@@ -506,7 +506,7 @@ function MoneyRow({
  */
 export function RemindList({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
   const [readied, setReadied] = useState<Set<string>>(new Set());
-  const rows = unpaidRows(s);
+  const rows = remindRows(s);
   if (rows.length === 0) return <p className="muted">Everyone has paid.</p>;
   return (
     <div className="stack">
