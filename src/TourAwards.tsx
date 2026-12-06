@@ -131,7 +131,8 @@ function burst(card: HTMLElement) {
 
 /** The header piece a prize lands on: a new piece still closed (`slot`), or the one already there. */
 function headerTarget(kind: PrizeKind): { slot: HTMLElement | null; el: HTMLElement | null } {
-  const slot = document.querySelector<HTMLElement>(`.topbar [data-rv-slot="${kind}"]`);
+  // Zip 130 round 3: the Overachiever's credit lands on the credit chip too.
+  const slot = document.querySelector<HTMLElement>(`.topbar [data-rv-slot="${kind === 'medal' ? 'medal' : 'credit'}"]`);
   if (kind === 'medal') return { slot, el: slot ? slot.querySelector<HTMLElement>('.md') : document.querySelector<HTMLElement>('.topbar .h1-badge .md') };
   const chip = (slot ?? document).querySelector<HTMLElement>('.topbar [data-credit-chip] .cc-amount');
   return { slot, el: chip };
@@ -152,7 +153,7 @@ async function slam(kind: PrizeKind, from: HTMLElement, ghost: HTMLElement, setP
   // of the date (its right edge stays), so the number inside it lands one chip width to the left of where it sits while closed.
   const w = slot ? slot.scrollWidth : 0;
   const t = el.getBoundingClientRect();
-  const dx = slot && kind === 'credit' ? -w : 0;
+  const dx = slot && kind !== 'medal' ? -w : 0;
   const to = { left: t.left + dx, top: t.top, width: t.width, height: t.height };
   const f = from.getBoundingClientRect();
   ghost.style.left = `${f.left}px`;
@@ -172,7 +173,7 @@ async function slam(kind: PrizeKind, from: HTMLElement, ghost: HTMLElement, setP
   );
   let opening: Animation | null = null;
   if (slot) {
-    const gap = kind === 'credit' ? getComputedStyle(slot.parentElement!).columnGap : '0px';
+    const gap = kind !== 'medal' ? getComputedStyle(slot.parentElement!).columnGap : '0px';
     opening = slot.animate(
       [
         { width: '0px', marginInlineStart: `calc(-1 * ${gap === 'normal' ? '0px' : gap})` },
@@ -296,6 +297,14 @@ function PrizeCard({ kind, c, flipped, onFlip, index, of }: { kind: PrizeKind; c
               <span className="rvl-what">Gold medal</span>
               <span className="rvl-why">Permanent clout</span>
             </>
+          ) : kind === 'over' ? (
+            <>
+              <span ref={art} className="rvl-art rvl-amount">
+                <Odometer cents={c.overCents ?? 0} strip={strip} />
+              </span>
+              <span className="rvl-what">Overachiever</span>
+              <span className="rvl-why">Towards next game</span>
+            </>
           ) : (
             <>
               <span ref={art} className="rvl-art rvl-amount">
@@ -355,7 +364,7 @@ export function PrizeReveal({ c, onChanged, onPhase }: { c: Congrats; onChanged:
   useEffect(() => {
     live.current = true;
     // The cards start face down each time they appear, so the header starts masked with them.
-    for (const k of ['medal', 'credit'] as const) onPhase?.(k, 'masked');
+    for (const k of ['medal', 'credit', 'over'] as const) onPhase?.(k, 'masked');
     return () => {
       live.current = false;
     };
@@ -374,13 +383,13 @@ export function PrizeReveal({ c, onChanged, onPhase }: { c: Congrats; onChanged:
       if (!still) await wait(FLIP_MS);
       if (!live.current) return;
       // The credit counts up right after the turn, then flies. Nice comes in only once the turn is over (nothing moves while one turns).
-      if (kind === 'credit' && !still) await countUp(art.querySelector<HTMLElement>('.rvl-odo-strip'));
+      if (kind !== 'medal' && !still) await countUp(art.querySelector<HTMLElement>('.rvl-odo-strip'));
       if (!live.current) return;
       setSettled((x) => (x.includes(kind) ? x : [...x, kind]));
       const ghost = document.createElement('div');
       ghost.className = `rvl-ghost rvl-ghost-${kind}`;
       ghost.setAttribute('aria-hidden', 'true');
-      ghost.innerHTML = kind === 'medal' ? art.innerHTML : formatPrice(c.creditCents);
+      ghost.innerHTML = kind === 'medal' ? art.innerHTML : formatPrice(kind === 'over' ? (c.overCents ?? 0) : c.creditCents);
       await slam(kind, art, ghost, setPhase, () => live.current);
     })();
   };
@@ -391,7 +400,7 @@ export function PrizeReveal({ c, onChanged, onPhase }: { c: Congrats; onChanged:
       <h2 ref={title} className="rvl-title">
         {words.title}
       </h2>
-      <div className={`rvl-cards${kinds.length === 1 ? ' rvl-one' : ''}`}>
+      <div className={`rvl-cards${kinds.length === 1 ? ' rvl-one' : kinds.length === 3 ? ' rvl-three' : ''}`}>
         {kinds.map((k, i) => (
           <PrizeCard key={k} kind={k} c={c} flipped={flipped.includes(k)} onFlip={flip(k)} index={i} of={kinds.length} />
         ))}

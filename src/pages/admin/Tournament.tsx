@@ -1378,7 +1378,16 @@ function PrizesBody({ ctx, t, onDone }: { ctx: AdminCtx; t: AdminTournamentView;
   }
   return (
     <div className="stack tm86-prizes" data-tm86-prize-sheet>
-      <PrizeBoxes tickets={tickets} courts={courts} planned={planned} tag={night ? 'Tonight' : 'Plan now'} value={draft} onChange={setDraft} />
+      <PrizeBoxes
+        tickets={tickets}
+        courts={courts}
+        planned={planned}
+        tag={night ? 'Tonight' : 'Plan now'}
+        value={draft}
+        onChange={setDraft}
+        over={t.overRows ? { saved: t.overSaved ?? null, counts: !!t.overOn } : undefined}
+        partner={!!t.pickPartner}
+      />
       <button type="button" className="btn block big" disabled={busy || !sendable} onClick={() => void go()} data-tm86-prizes-save>
         {busy ? 'Saving…' : 'Save'}
       </button>
@@ -2307,6 +2316,8 @@ function FinalizeBody({ ctx, t, day, onClose }: { ctx: AdminCtx; t: AdminTournam
     secondCents: t.secondCreditCents,
     // Zip 87: the box of the style the night would play.
     prizes: prizesOf(t),
+    // Zip 130: the Overachiever award, as on the card's money line.
+    ...(t.overOn ? { overSaved: t.overSaved ?? null } : {}),
   });
   const outside = venueHoursProblem(ctx, day, start, end);
   return (

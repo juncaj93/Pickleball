@@ -2,11 +2,12 @@
 // is over; Locked doubles: after End tournament) the tournament card is ONE ROW: the name on the left (it wraps; never cut), a lime Standings
 // button on the right (44 px; it never moves or shrinks). A tap opens the final board inside the card, in its final state with no animation
 // (Zip 77's board look), and the X closes it. The server decides how long it shows (shared/results.ts) and what is on it (names, records,
-// Americano points; never money or levels). Part of the tournament card's own download.
+// Americano points; never money or levels). Zip 130 round 3: the Overachiever's name under it (no money), when someone won it. Part of the tournament card's own download.
 import { useEffect, useRef, useState } from 'react';
 import type { PlayerTournamentView, ResultBoardRow } from '../../shared/tournament';
 import { MedalIcon } from '../Medals';
 import { openLayer } from '../backStack';
+import { OverStatic } from './OverLine';
 import './reveal.css';
 import './results.css';
 
@@ -97,6 +98,7 @@ export function ResultsRow({ t }: { t: PlayerTournamentView }) {
             <StaticRow key={`${r.rank}-${r.name}`} r={r} p={i + 1} />
           ))}
         </ol>
+        {t.results?.over && <OverStatic o={t.results.over} />}
       </div>
     </section>
   );

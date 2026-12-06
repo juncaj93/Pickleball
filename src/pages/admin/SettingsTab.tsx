@@ -505,6 +505,7 @@ export function SettingsTab({ ctx }: { ctx: AdminCtx }) {
             <>
               <AlertsCleanupRow ctx={ctx} auto={auto} />
               <CourtReserveRow ctx={ctx} auto={auto} />
+              <OverachieverSwitchRow ctx={ctx} auto={auto} />
               <EarlyBirdRow ctx={ctx} auto={auto} />
               <EarlyBirdRow ctx={ctx} auto={auto} />
       <TournamentsRow ctx={ctx} auto={auto} />
@@ -1509,6 +1510,14 @@ function EarlyBirdRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
   return <Zip7Row ctx={ctx} auto={auto} rowKey="earlyBirdAll" path="/api/admin/early-bird-switch" name="Early bird pricing" hint="A tournament can have a lower price for players who lock in before a day you pick (the tournament’s gear). Only tournaments set up with one. Moves money" flag={!!ctx.d.earlyBirdForAll} dataAttr="data-early-bird-all" />;
 }
 
+/** Zip 130, "Overachiever award" (OVERACHIEVER, server/overachiever.ts): a hidden tournament prize for the player who beats their rating the most
+ *  (Prizes row, the night card's row, End pays it, one line after the reveal). Moves money (a credit at End). Ships off; off: nothing anywhere.
+ *  Private test: /admin?overachiever=on shows the Prizes row and the Standings list on that phone only (End and money follow this row alone). */
+function OverachieverSwitchRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
+  if (!ctx.d.tournamentsForAll && !ctx.d.tournaments) return null;
+  return <Zip7Row ctx={ctx} auto={auto} rowKey="overachieverAll" path="/api/admin/overachiever-switch" name="Overachiever award" hint="A hidden tournament prize for the player who beats their rating the most. Set it in Prizes. Moves money" flag={!!ctx.d.overachieverForAll} dataAttr="data-overachiever-all" />;
+}
+
 /** Zip 123, "Alerts cleanup" (ALERTS_CLEANUP, server/alertsCleanup.ts): fewer, smarter Telegrams and two Home cards. Ships off. */
 function AlertsCleanupRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
   return <Zip7Row ctx={ctx} auto={auto} rowKey="alertsCleanupAll" path="/api/admin/alerts-cleanup-switch" name="Alerts cleanup" hint="Fewer Telegrams: no more no court yet or finalize pings, drops only when a game falls under 4, cancel warnings in steps, one message per game, and a text to send when someone moves up from a waiting list" flag={!!ctx.d.alertsCleanup} dataAttr="data-alerts-cleanup-all" />;
@@ -1834,6 +1843,7 @@ function TidySwitches({ ctx, auto, r3 }: { ctx: AdminCtx; auto: Autosave; r3: bo
     <div className="switches-tidy" data-switches-tidy>
       <AlertsCleanupRow ctx={ctx} auto={auto} />
       <CourtReserveRow ctx={ctx} auto={auto} />
+      <OverachieverSwitchRow ctx={ctx} auto={auto} />
       <EarlyBirdRow ctx={ctx} auto={auto} />
       <TournamentsRow ctx={ctx} auto={auto} />
       <MoneyNoteRow ctx={ctx} auto={auto} />

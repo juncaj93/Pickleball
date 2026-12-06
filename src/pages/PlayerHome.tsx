@@ -64,10 +64,13 @@ import { Medals, MedalsContext } from '../Medals';
 import { WinsProvider } from '../WinsSheet';
 import { CupButton } from '../Champions';
 import { hasChampions } from '../../shared/champions';
-import { REVEAL_HOLD_MS } from '../../shared/reveal';
+import { REVEAL_OVER_HOLD_MS } from '../../shared/reveal';
 // Zip 58: the ticker and the congratulations card are their own small file, fetched only when a tournament has winners to show.
 const TourAwards = lazy(() => import('../TourAwards'));
 import type { PrizeKind, PrizePhase } from '../../shared/prizeReveal';
+
+/** Zip 90: every prize card's header piece, held back (Zip 130 round 3: the Overachiever's credit too). */
+const PRIZES_MASKED: Record<PrizeKind, PrizePhase> = { medal: 'masked', credit: 'masked', over: 'masked' };
 
 /** The flat price of one game on this screen: a 1.5 hour game's own when the server priced it so ("Short games"), else the group's. */
 function flatOfGame(g: GroupView | null | undefined, sessionId: string): number {
@@ -350,7 +353,7 @@ export function PlayerHome({
   const lastBalance = useRef<number | null>(null);
   // Zip 90 (the prize reveal): where each prize card's medal and credit stand on this phone ('masked' until its card is flipped). Kept here so
   // the header can hold them back; a new visit starts masked again (nothing is saved until Nice).
-  const [prize, setPrize] = useState<{ key: string; medal: PrizePhase; credit: PrizePhase }>({ key: '', medal: 'masked', credit: 'masked' });
+  const [prize, setPrize] = useState<{ key: string } & Record<PrizeKind, PrizePhase>>({ key: '', ...PRIZES_MASKED });
 
   useEffect(() => {
     if (load.data && groupKey && !viewAs) storageSet('pb_group_key', groupKey);
@@ -527,7 +530,7 @@ export function PlayerHome({
   const tourNow = g?.tournament;
   const nightUntil = useMemo(() => {
     if (!tourNow || !g) return null;
-    if (tourNow.reveal) return tourNow.reveal.tapMs + REVEAL_HOLD_MS + 3 * 60_000;
+    if (tourNow.reveal) return tourNow.reveal.tapMs + REVEAL_OVER_HOLD_MS + 3 * 60_000;
     if (tourNow.results || tourNow.status === 'canceled' || tourNow.status === 'ended' || !tourNow.finalDate) return null;
     if (!tourNow.day && tourNow.tickets?.mine?.place !== 'spot') return null;
     const [y, m, d] = tourNow.finalDate.split('-').map(Number);
@@ -707,20 +710,23 @@ export function PlayerHome({
   // tournament's, whose card comes after this one's Nice) stay held back the whole time.
   const prizeCard = g && !choosing ? (view?.tourAwards?.congrats ?? null) : null;
   const prizeKey = prizeCard ? `${g?.me?.id ?? viewAs?.name ?? ''}:${prizeCard.key}` : '';
-  const pz = prizeCard && prize.key === prizeKey ? prize : { key: prizeKey, medal: 'masked' as PrizePhase, credit: 'masked' as PrizePhase };
-  const setPrizePhase = useCallback(
-    (key: string, k: PrizeKind, p: PrizePhase) => setPrize((x) => ({ ...(x.key === key ? x : { key, medal: 'masked' as PrizePhase, credit: 'masked' as PrizePhase }), [k]: p })),
-    [],
-  );
+  const pz = prizeCard && prize.key === prizeKey ? prize : { key: prizeKey, ...PRIZES_MASKED };
+  const setPrizePhase = useCallback((key: string, k: PrizeKind, p: PrizePhase) => setPrize((x) => ({ ...(x.key === key ? x : { key, ...PRIZES_MASKED }), [k]: p })), []);
   const realBalance = credit?.balanceCents ?? 0;
   const laterCredit = prizeCard?.laterCreditCents ?? 0;
-  const creditHeld = !!prizeCard && prizeCard.creditCents > 0 && pz.credit !== 'landed';
-  const heldBalance = prizeCard ? Math.max(0, realBalance - laterCredit - (creditHeld ? prizeCard.creditCents : 0)) : realBalance;
+  // Zip 130 round 3: two cards may land on the chip (the place's credit, then the Overachiever's): each is held back until its own lands.
+  const cardCents = (k: 'credit' | 'over') => (!prizeCard ? 0 : k === 'credit' ? prizeCard.creditCents : (prizeCard.overCents ?? 0));
+  const heldCredit = (['credit', 'over'] as const).reduce((sum, k) => sum + (pz[k] !== 'landed' ? cardCents(k) : 0), 0);
+  const creditHeld = heldCredit > 0;
+  const heldBalance = prizeCard ? Math.max(0, realBalance - laterCredit - heldCredit) : realBalance;
   // What the chip shows once this card's credit has landed (the real balance, less any later card's).
   const landedBalance = Math.max(0, realBalance - laterCredit);
+  // The card flying in now, and what the chip says once it lands.
+  const arriving = (['credit', 'over'] as const).find((k) => pz[k] === 'arriving' && cardCents(k) > 0);
+  const afterArriving = heldBalance + (arriving ? cardCents(arriving) : 0);
   // The chip as it was before the prize (or a cash out waiting); while the credit flies in, a new chip opens for it (closed until it lands).
   const chipBefore = heldBalance > 0 || !!credit?.pending;
-  const creditSlot = creditHeld && pz.credit === 'arriving' && !chipBefore && landedBalance > 0;
+  const creditSlot = !!arriving && !chipBefore && afterArriving > 0;
   const myMedals = g?.me ? (g.tourAwards?.medals?.[g.me.name] ?? 0) : 0;
   const laterMedals = Math.min(myMedals, prizeCard?.laterMedals ?? 0);
   const medalHeld = !!prizeCard?.medalCounted && pz.medal !== 'landed' && myMedals - laterMedals >= 1;
@@ -743,7 +749,7 @@ export function PlayerHome({
   const chipCredit = credit && prizeCard ? { ...credit, balanceCents: creditHeld ? heldBalance : landedBalance } : credit;
   // The amount the chip says now (it rolls up when this goes up); the chip's width is the landed amount's from the start. A chip that opens
   // for the prize already says the new total: the flying amount lands on it.
-  const chipHold = prizeCard ? (creditHeld && !creditSlot ? heldBalance : landedBalance) : undefined;
+  const chipHold = prizeCard ? (creditSlot ? afterArriving : creditHeld ? heldBalance : landedBalance) : undefined;
   const chipWidth = credit && prizeCard ? { ...credit, balanceCents: landedBalance } : credit;
   const chipShown = useLingering(chipOn ? chipCredit : null, 220);
   usePullToRefresh({ enabled: motion && canMove() && !!g && !choosing, onRefresh: load.quiet, ball: ptrBall, shift: mainRef });

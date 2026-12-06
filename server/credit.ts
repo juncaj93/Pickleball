@@ -11,6 +11,7 @@ import { extSessionOf } from '../shared/extension';
 import { newId } from './crypto';
 import type { D1Database, D1PreparedStatement } from './db';
 import { revealHolding } from '../shared/reveal';
+import { overWonOf } from '../shared/overachiever';
 import { HttpError } from './http';
 import { audit, flatOf, type GroupRow, loadRosters, loadSessions, lookbackIso, lookbackRead, organizerIdOf, type ReadSpec, rostersRead, type SessionRow, sessionsRead, visibleFrom } from './repo';
 import { asFewer } from './speed';
@@ -114,22 +115,32 @@ export async function tourNamesOf(
   const byGroup = opts.groupId ? tourNamesRead(opts.groupId) : null;
   const { results } = await (byGroup
     ? db.prepare(byGroup.sql).bind(...byGroup.values)
-    : db.prepare(`SELECT id, name, status, visibility, format, ended_at FROM tournaments WHERE id IN (${ids.map(() => '?').join(', ')})`).bind(...ids)
+    : db.prepare(`SELECT id, name, status, visibility, format, ended_at, award_pick FROM tournaments WHERE id IN (${ids.map(() => '?').join(', ')})`).bind(...ids)
   )
-    .all<{ id: string; name: string; status: string; visibility: string; format?: string; ended_at?: string | null }>()
-    .catch(() => ({ results: [] as { id: string; name: string; status: string; visibility: string; format?: string; ended_at?: string | null }[] }));
+    .all<TourNameRow>()
+    .catch(() => ({ results: [] as TourNameRow[] }));
   const wanted = new Set(ids);
   // `everyoneOnly` (a player's own answer): an Only me tournament is never named (review: no tournament data to a player who may not see it).
   return new Map(
     results
       .filter((t) => wanted.has(t.id) && (!opts.everyoneOnly || t.visibility === 'all'))
-      // Zip 77: an Americano night whose reveal is still playing (its award credit waits on the player's screen; shared/reveal.ts).
-      .map((t) => [t.id, { name: t.name, canceled: t.status === 'canceled', ...(t.status === 'ended' && t.format === 'americano' && revealHolding(t.ended_at, opts.nowMs ?? Date.now()) ? { revealing: true } : {}) }]),
+      // Zip 77: an Americano night whose reveal is still playing (its award credit waits on the player's screen; shared/reveal.ts). Zip 130
+      // round 3: a night with an Overachiever plays its secondary reveal too, so its award credit waits until that is over.
+      .map((t) => [
+        t.id,
+        {
+          name: t.name,
+          canceled: t.status === 'canceled',
+          ...(t.status === 'ended' && t.format === 'americano' && revealHolding(t.ended_at, opts.nowMs ?? Date.now(), !!overWonOf(t.award_pick)?.winners.some((w) => w.cents > 0)) ? { revealing: true } : {}),
+        },
+      ]),
   );
 }
 
 /** Zip 62: every tournament of the group (a handful of rows): tourNamesOf's read when the screen can send it early (SPEED_FEWER_QUERIES prefetch). */
-export const tourNamesRead = (groupId: string): ReadSpec => ({ sql: 'SELECT id, name, status, visibility, format, ended_at FROM tournaments WHERE group_id = ? ORDER BY created_at, id', values: [groupId] });
+export const tourNamesRead = (groupId: string): ReadSpec => ({ sql: 'SELECT id, name, status, visibility, format, ended_at, award_pick FROM tournaments WHERE group_id = ? ORDER BY created_at, id', values: [groupId] });
+
+type TourNameRow = { id: string; name: string; status: string; visibility: string; format?: string; ended_at?: string | null; award_pick?: string | null };
 
 /**
  * Zip 56: a ticket row's extra words for a CreditEntryView (nothing on any other row, so every other entry is exactly as before). The name only

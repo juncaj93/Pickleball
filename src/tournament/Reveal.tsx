@@ -10,12 +10,13 @@
 // The timeline's numbers are shared/reveal.ts (the server holds the ticker, the congratulations and the medals until the board is done).
 import { type CSSProperties, type ReactNode, type Ref, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PlayerRoundsView, PlayerTournamentView } from '../../shared/tournament';
-import { COUNTDOWN_MS, countdownText, REVEAL_COUNT_S, REVEAL_FLY_S, REVEAL_LEAD_MS, REVEAL_SLOTS_S, type RevealPlan, revealPlan } from '../../shared/reveal';
+import { COUNTDOWN_MS, countdownText, type OverPlan, REVEAL_COUNT_S, REVEAL_FLY_S, REVEAL_LEAD_MS, REVEAL_SLOTS_S, type RevealPlan, revealTimes } from '../../shared/reveal';
 import { storageGet, storageSet } from '../lib';
 import { Pickleball } from '../ui';
 import { MedalIcon } from '../Medals';
 import { clockKnown, serverNow, syncServerClock } from '../serverClock';
 import { openLayer } from '../backStack';
+import { OverReveal } from './OverLine';
 import { DirectionsArrowIcon } from '../CardButtons';
 import { COURT_NAME, directionsUrl } from '../../shared/zip9';
 import './reveal.css';
@@ -189,7 +190,7 @@ function drawFrame(root: HTMLElement, hero: HTMLElement, T: number, plan: Reveal
   }
   hero.style.transform = shake ? `translateX(${shake.toFixed(2)}px)` : '';
 
-  root.querySelectorAll<HTMLElement>('.tc-rv-row').forEach((li) => {
+  root.querySelectorAll<HTMLElement>('.tc-rv-row[data-p]').forEach((li) => {
     const p = Number(li.dataset.p);
     const slotIn = easeOut(clamp((T - REVEAL_SLOTS_S - (n - p) * 0.04) / 0.3));
     li.style.opacity = String(slotIn);
@@ -334,6 +335,73 @@ function drawFrame(root: HTMLElement, hero: HTMLElement, T: number, plan: Reveal
   }
 }
 
+/**
+ * Zip 130 round 3: the Overachiever's secondary reveal at T seconds (pure, like drawFrame; reduced motion: the same order, fades only).
+ *   ask    the block comes in under the board: "And the Overachiever is..." and the board's empty slot, drumming like 1st place's.
+ *   at     the name drops into the slot the way 2nd place does (calm: it fades in).
+ *   land   it lands with 2nd place's small pop and a lime outline; the label settles to "Overachiever".
+ */
+function drawOver(root: HTMLElement, T: number, o: OverPlan, calm: boolean) {
+  const box = root.querySelector<HTMLElement>('[data-tc-over-reveal]');
+  if (!box) return;
+  if (T < o.ask) {
+    box.style.display = 'none';
+    return;
+  }
+  box.style.display = '';
+  const inA = easeOut(clamp((T - o.ask) / 0.4));
+  box.style.opacity = String(inA);
+  box.style.translate = calm ? '' : `0 ${(10 * (1 - inA)).toFixed(2)}px`;
+  const q = box.querySelector<HTMLElement>('.tc-rv-over-q')!;
+  const k = box.querySelector<HTMLElement>('.tc-rv-over-k')!;
+  const land = T - o.land;
+  // The label: the question until the name has landed, then "Overachiever" (a short cross fade).
+  const sw = clamp((land - 0.5) / 0.35);
+  q.style.opacity = String(1 - sw);
+  k.style.opacity = String(sw);
+  // Every winner's row (a shared award has one each) moves together, on the same frame.
+  for (const li of box.querySelectorAll<HTMLElement>('.tc-rv-over-row')) drawOverRow(li, T, o, calm, land);
+}
+
+function drawOverRow(li: HTMLElement, T: number, o: OverPlan, calm: boolean, land: number) {
+  const inEl = li.querySelector<HTMLElement>('.tc-rv-in')!;
+  const ph = li.querySelector<HTMLElement>('.tc-rv-ph')!;
+  li.classList.toggle('tc-rv-over-won', land >= 0);
+  if (T < o.at) {
+    inEl.style.opacity = '0';
+    inEl.style.transform = '';
+    inEl.style.filter = '';
+    ph.style.opacity = '1';
+    li.style.scale = '';
+    const w = 0.5 + 0.5 * Math.sin((T - o.ask) * Math.PI * 2 * (1.6 + (T - o.ask) * 0.9));
+    li.style.boxShadow = calm
+      ? `inset 0 0 0 2px color-mix(in srgb, var(--ball) ${Math.round(100 * (0.35 + 0.4 * w))}%, transparent)`
+      : `inset 0 0 0 2px color-mix(in srgb, var(--ball) ${Math.round(100 * (0.25 + 0.65 * w))}%, transparent), 0 0 ${Math.round(8 + 22 * w)}px color-mix(in srgb, var(--ball) ${Math.round(100 * (0.12 + 0.3 * w))}%, transparent)`;
+    return;
+  }
+  if (calm) {
+    const a = clamp((T - o.at) / 0.45);
+    inEl.style.opacity = String(a);
+    ph.style.opacity = String(1 - a);
+    li.style.boxShadow = '';
+    return;
+  }
+  const f = clamp((T - o.at) / (o.land - o.at));
+  const e = easeIn(f);
+  inEl.style.opacity = String(Math.min(1, f * 3));
+  inEl.style.transform = land < 0 ? `translateY(${(-70 * (1 - e)).toFixed(1)}px) scale(${(1.12 - 0.12 * e).toFixed(3)})` : '';
+  inEl.style.filter = land < 0 ? `blur(${(1.5 * (1 - e)).toFixed(2)}px)` : '';
+  ph.style.opacity = land < 0 ? '1' : '0';
+  if (land < 0) {
+    li.style.boxShadow = `inset 0 0 0 2px color-mix(in srgb, var(--ball) 60%, transparent)`;
+    li.style.scale = '';
+    return;
+  }
+  const kk = clamp(land / 0.5);
+  li.style.scale = String(1 + 0.05 * Math.sin(Math.PI * kk) * (1 - kk * 0.3));
+  li.style.boxShadow = `inset 0 0 0 2px var(--ball), 0 0 ${Math.round(26 * Math.exp(-land * 1.6))}px color-mix(in srgb, var(--ball) ${Math.round(45 * Math.exp(-land * 1.6))}%, transparent)`;
+}
+
 /** The board's rows: the slot number (or the gold medal for 1st), the name (wraps, never cut), "YOU", the record and the points. No money. */
 function BoardRow({ r, p }: { r: Standing; p: number }) {
   return (
@@ -364,8 +432,23 @@ function BoardRow({ r, p }: { r: Standing; p: number }) {
  * The board inside the tournament card (picture 3). `startT`: where the timeline is when the board first shows (0 at T0; later for a phone that
  * joins mid-reveal; past the end for one that opens after it finished). It then follows the server's clock frame by frame.
  */
-function Board({ t, standings, tapMs, onDone, onClose }: { t: PlayerTournamentView; standings: Standing[]; tapMs: number; onDone: () => void; onClose: () => void }) {
-  const plan = revealPlan(standings.length);
+function Board({
+  t,
+  standings,
+  tapMs,
+  onDone,
+  onClose,
+}: {
+  t: PlayerTournamentView;
+  standings: Standing[];
+  tapMs: number;
+  onDone: () => void;
+  onClose: () => void;
+}) {
+  // Zip 130 round 3: with an Overachiever, the board's own clock runs on into its secondary reveal (and the X waits for it).
+  const over = t.results?.over ?? null;
+  const times = revealTimes(standings.length, !!over);
+  const plan = times.plan;
   const heroRef = useRef<HTMLElement>(null);
   const boardRef = useRef<HTMLDivElement>(null);
   const xRef = useRef<HTMLButtonElement>(null);
@@ -402,12 +485,23 @@ function Board({ t, standings, tapMs, onDone, onClose }: { t: PlayerTournamentVi
       fullH = full();
     };
     window.addEventListener('resize', onResize);
+    // Zip 130 round 3: a phone watching when the Overachiever's moment comes brings it into view once (one that opens later finds it there).
+    let shown = startT >= (times.over?.ask ?? Infinity);
     const tick = () => {
       const T = (serverNow() - tapMs - REVEAL_LEAD_MS) / 1000;
       const sp = slide ? easeOut(clamp(T / SLIDE_S)) : 1;
       root.style.height = sp >= 1 ? '' : `${(fullH * sp).toFixed(1)}px`;
       drawFrame(root, hero, Math.max(0, T), plan, calm);
-      const xo = clamp((T - plan.x) / 0.35);
+      if (times.over) {
+        drawOver(root, Math.max(0, T), times.over, calm);
+        if (!shown && T >= times.over.ask) {
+          shown = true;
+          const box = root.querySelector<HTMLElement>('[data-tc-over-reveal]');
+          const r = box?.getBoundingClientRect();
+          if (box && r && (r.bottom > window.innerHeight || r.top < 0)) box.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' });
+        }
+      }
+      const xo = clamp((T - times.x) / 0.35);
       const x = xRef.current;
       if (x) {
         x.style.opacity = String(xo);
@@ -415,7 +509,7 @@ function Board({ t, standings, tapMs, onDone, onClose }: { t: PlayerTournamentVi
         x.style.pointerEvents = xo > 0.5 ? '' : 'none';
       }
       if (xo > 0.5) setXIn(true);
-      if (T >= plan.end + 0.2) {
+      if (T >= times.end + 0.2) {
         if (!finished) {
           finished = true;
           doneRef.current();
@@ -474,6 +568,7 @@ function Board({ t, standings, tapMs, onDone, onClose }: { t: PlayerTournamentVi
               <BoardRow key={r.name} r={r} p={i + 1} />
             ))}
           </ol>
+          {over && <OverReveal o={over} />}
           {!calm && (
             <div className="tc-rv-fx" aria-hidden="true">
               {([1, 2, 3] as const).flatMap((p) => [
@@ -494,7 +589,8 @@ function Board({ t, standings, tapMs, onDone, onClose }: { t: PlayerTournamentVi
  */
 export function RevealNight({ t, day, rounds, after, done }: { t: PlayerTournamentView; day: PlayerRoundsView; rounds: ReactNode; after: ReactNode; done?: ReactNode }) {
   const reveal = t.reveal!;
-  const plan = revealPlan(reveal.players);
+  // Zip 130 round 3: the board's end includes the Overachiever's moment when there is one.
+  const plan = revealTimes(reveal.players, !!t.results?.over);
   const seen = () => storageGet(seenKey(t.id)) === '1';
   const phaseNow = (): 'before' | 'board' | 'closed' => {
     const T = (serverNow() - reveal.tapMs - REVEAL_LEAD_MS) / 1000;

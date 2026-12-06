@@ -722,7 +722,12 @@ export interface PlayerTournamentView {
    * Eastern of the day after its date. The card becomes one row (the name and Standings); a tap opens this board in its final state. Names,
    * records and Americano points only: never money or levels. `night`: still the night (Your rounds / Your games show under the row).
    */
-  results?: { night: boolean; rows: ResultBoardRow[] };
+  results?: {
+    night: boolean;
+    rows: ResultBoardRow[];
+    /** Zip 130: the Overachiever as End recorded it, the name only ("Vic"). After End only (with the board for players in a revealed Americano night); only when someone won it. */
+    over?: PlayerOverLine;
+  };
   /**
    * Zip 127: how many players have each level as their LATEST level (the same levels as History > Skills: each active player's finalized level
    * at their last ended tournament; an old level counts on the nearest of the five). Counts only, never names: Sign up, step 1 shows one
@@ -1292,6 +1297,27 @@ export interface AwardPick {
   players?: string[];
 }
 
+/**
+ * Zip 130: the Overachiever for players, after End (with the board on a revealed Americano night, for its secondary reveal). Round 3 (Alex):
+ * the name only, never money (the amount shows only on the winner's own phone, on their face-down prize card). `mine`: this phone's player won it.
+ */
+export interface PlayerOverLine {
+  names: string;
+  mine?: true;
+  /** Zip 130 round 4: each winner (one, or each of a shared award) with their average points above expected per game, one decimal. Round 5:
+   * `avg` only when above 0 (a Finalize pick at 0 or below shows the name without the pill). */
+  people: { name: string; avg?: number; mine?: true }[];
+}
+
+/**
+ * Zip 130 (round 2): the organizer's Overachiever list under the Standings: every player (name, points above expected per game, games with a
+ * score), best first; `top`: leads (never the organizer: skipped).
+ */
+export interface AdminOverachiever {
+  cents: number;
+  rows: { name: string; avg: number; games: number; top?: true }[];
+}
+
 /** Zip 58 (pictures 37, 41 to 43): the organizer's End tournament card, once the Final (or the last round) is in. */
 export interface AdminEndView {
   format: TournamentFormat;
@@ -1321,6 +1347,20 @@ export interface AdminEndView {
    * Locked doubles: the teams in End's saved order (shared/results.ts boardRows), with the point difference.
    */
   standings: EndStanding[];
+  /** Zip 130: the Overachiever award End will pay and record ("Vic", $7 in cents, "+4.2"); absent when it is off or nobody has a score. */
+  over?: {
+    /** Who gets it ("Vic", "Vic and Wren"); '' when nobody does (the organizer picked nobody, or no score). */
+    names: string;
+    cents: number;
+    avg: number;
+    noCredit?: string;
+    /** Round 2 (Finalize): the Overachiever standings to check (every player, best first, the computed winner(s) marked, the organizer marked). */
+    rows: { key: string; name: string; avg: number; games: number; top?: true; org?: true }[];
+    /** The keys End pays now (a tie: several; none: nobody). */
+    winners: string[];
+    /** The organizer's own choice in Edit awards (a key, or 'none'); absent: the computed winner. */
+    picked?: string;
+  };
   /** Zip 82: the night's real money for the prize suggestion: tickets in (as Totals counts them) and the courts (final time and courts). */
   money: { ticketsCents: number; courtCents: number };
 }
@@ -1358,7 +1398,8 @@ export interface CongratsView {
   tournamentId: string;
   title: string;
   sub: string;
-  award: 'champion' | 'second';
+  /** Zip 130 round 3: 'over', the Overachiever only (no 1st or 2nd place prize). */
+  award: 'champion' | 'second' | 'over';
   format: TournamentFormat;
   /** The tournament's name ("The Cold Open"). */
   tournament: string;
@@ -1368,6 +1409,8 @@ export interface CongratsView {
   creditCents: number;
   /** 1st place: the gold medal card. */
   medal: boolean;
+  /** Zip 130 round 3: the Overachiever's credit (one more face-down card, last in the stack; left out when this player did not win it). */
+  overCents?: number;
   /** The medal counts in the medals by name (a tournament everyone could see), so the header holds it back until the slam. */
   medalCounted: boolean;
   /** This player's other unclaimed prizes (their cards come after this one's Nice): held back from the header too. Left out at 0. */
@@ -1503,6 +1546,13 @@ export interface AdminTournamentView {
   secondCreditCents: number;
   /** Zip 87: both styles' prize boxes (shared/tournamentPrizes.ts): the night pays the box of the style played. */
   prizes?: import('./tournamentPrizes').StylePrizes;
+  /** Zip 130: the Overachiever award's saved amount (cents; 0 = off), or null when never set (Americano's $7 default, else off). */
+  overSaved?: number | null;
+  /** Zip 130: the award's rows show on this phone (the switch, or the private link); `overOn`: the switch is on (money and End follow it). */
+  overRows?: true;
+  overOn?: true;
+  /** Zip 130: the night's Overachiever table (organizer only), while the night is played; `cents` 0 = off (no rows: the row shows "Off"). */
+  overachiever?: AdminOverachiever;
   /** Zip 123: the prizes set now cost more than the confirmed ticket money collected, after someone got a refund (the admin card; nothing moves). */
   prizesOver?: { prizeCents: number; ticketsCents: number };
   offeredDates: string[];

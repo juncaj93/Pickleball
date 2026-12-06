@@ -69,7 +69,7 @@ async function tournamentsOf(ctx: Ctx, groupId: string, year: number, month: num
     const courts = Math.max(1, Math.min(4, Number(t.courts) || 1));
     const courtCents = courtCentsOf({ courts, minutes });
     const prizeCents = ledger
-      .filter((e) => e.kind === 'kept' && e.tourId === t.id && (e.tourWhy === 'champion' || e.tourWhy === 'second'))
+      .filter((e) => e.kind === 'kept' && e.tourId === t.id && (e.tourWhy === 'champion' || e.tourWhy === 'second' || e.tourWhy === 'overachiever'))
       .reduce((a, e) => a + e.cents, 0);
     const ticketsCents = Number(t.tickets) || 0;
     return { id: t.id, name: t.name, date: t.final_date, ticketsCents, paid: Number(t.paid) || 0, courtCents, courts, minutes, prizeCents, resultCents: ticketsCents - courtCents - prizeCents, ticketCents: Number(t.ticket_cents) || 0 };

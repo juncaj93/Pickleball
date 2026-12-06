@@ -8,18 +8,24 @@ import { formatPrice } from '../../../shared/money';
 import { MAX_PRICE_CENTS, type TournamentFormat } from '../../../shared/tournament';
 import { suggestedBoxes } from '../../../shared/tournamentMoney';
 import { boxCostCents, type PlacePrizes, type StylePrizes } from '../../../shared/tournamentPrizes';
+import { overCentsFor } from '../../../shared/overachiever';
 import './prize-boxes.css';
 
 /** The two boxes while the organizer types: a box that does not read as whole dollars is null. */
-export type BoxesDraft = { doubles: { first: number | null; second: number | null }; americano: { first: number | null; second: number | null } };
+export type BoxesDraft = {
+  doubles: { first: number | null; second: number | null };
+  americano: { first: number | null; second: number | null };
+  /** Zip 130: the Overachiever award as typed (cents; empty = $0, off). Left out: untouched (the saved amount, or the style's default, stays). */
+  over?: number | null;
+};
 
 export const draftOf = (p: StylePrizes): BoxesDraft => ({ doubles: { ...p.doubles }, americano: { ...p.americano } });
 
 /** The boxes to send, or null while one of them does not read as whole dollars. */
-export function sendOf(d: BoxesDraft): Omit<StylePrizes, 'saved'> | null {
+export function sendOf(d: BoxesDraft): (Omit<StylePrizes, 'saved'> & { over?: number }) | null {
   const all = [d.doubles.first, d.doubles.second, d.americano.first, d.americano.second];
-  if (all.some((x) => x === null)) return null;
-  return { doubles: d.doubles as PlacePrizes, americano: d.americano as PlacePrizes };
+  if (all.some((x) => x === null) || d.over === null) return null;
+  return { doubles: d.doubles as PlacePrizes, americano: d.americano as PlacePrizes, ...(d.over !== undefined ? { over: d.over } : {}) };
 }
 
 const sameBoxes = (d: BoxesDraft, s: Omit<StylePrizes, 'saved'>) =>
@@ -28,8 +34,9 @@ const sameBoxes = (d: BoxesDraft, s: Omit<StylePrizes, 'saved'>) =>
 const signed = (cents: number) => (cents >= 0 ? `+${formatPrice(cents)}` : `−${formatPrice(-cents)}`);
 
 /** A whole-dollar box ("$ 14"), null while it does not read as whole dollars from $0 to $200. */
-function Dollars({ cents, onChange, label, data }: { cents: number | null; onChange: (c: number | null) => void; label: string; data: string }) {
-  const [text, setText] = useState(cents === null ? '' : String(cents / 100));
+function Dollars({ cents, onChange, label, data, emptyIsZero = false }: { cents: number | null; onChange: (c: number | null) => void; label: string; data: string; emptyIsZero?: boolean }) {
+  // Zip 130: the Overachiever award's box reads empty as $0 (off), and shows $0 as empty.
+  const [text, setText] = useState(cents === null || (emptyIsZero && cents === 0) ? '' : String(cents / 100));
   return (
     <span className="pz-money">
       <span aria-hidden="true">$</span>
@@ -43,7 +50,7 @@ function Dollars({ cents, onChange, label, data }: { cents: number | null; onCha
         onChange={(e) => {
           setText(e.target.value);
           const v = e.target.value.trim();
-          const c = /^\d{1,3}$/.test(v) ? Number(v) * 100 : null;
+          const c = emptyIsZero && v === '' ? 0 : /^\d{1,3}$/.test(v) ? Number(v) * 100 : null;
           onChange(c !== null && c <= MAX_PRICE_CENTS ? c : null);
         }}
         onKeyDown={(e) => {
@@ -63,6 +70,7 @@ function Box({
   onChange,
   leftCents,
   fill,
+  overCents,
 }: {
   style: TournamentFormat;
   top: boolean;
@@ -71,11 +79,13 @@ function Box({
   onChange: (v: BoxesDraft['doubles']) => void;
   leftCents: number;
   fill: number;
+  /** Zip 130: the Overachiever award this style would pay (counted in Costs; null while its box does not read). */
+  overCents: number | null;
 }) {
   const doubles = style === 'doubles';
   const title = top ? (doubles ? 'Locked doubles' : 'Americano') : doubles ? 'If Locked doubles' : 'If Americano';
   const ok = value.first !== null && value.second !== null;
-  const cost = ok ? boxCostCents(style, value as PlacePrizes) : null;
+  const cost = ok && overCents !== null ? boxCostCents(style, value as PlacePrizes) + overCents : null;
   const keep = cost === null ? null : leftCents - cost;
   const row = (place: 'first' | 'second') => {
     const words = place === 'first' ? (doubles ? '1st place team' : '1st place') : doubles ? '2nd place team' : '2nd place';
@@ -122,6 +132,8 @@ export function PrizeBoxes({
   tag,
   value,
   onChange,
+  over,
+  partner = false,
 }: {
   tickets: number;
   courts: number;
@@ -129,12 +141,21 @@ export function PrizeBoxes({
   tag: string;
   value: BoxesDraft;
   onChange: (v: BoxesDraft) => void;
+  /**
+   * Zip 130: the Overachiever award row (left out: no row, nothing counted): its saved amount (null: never set; Americano's $7 default) and
+   * whether it counts in Costs (the switch is on; the private link only shows the row). `partner`: Pick your partner (no default).
+   */
+  over?: { saved: number | null; counts: boolean };
+  partner?: boolean;
 }) {
   const [fill, setFill] = useState(0);
   const left = tickets - courts;
   const suggested = suggestedBoxes(left);
   const same = sameBoxes(value, suggested);
   const other: TournamentFormat = planned === 'doubles' ? 'americano' : 'doubles';
+  // Zip 130: the award each style would pay: as typed, else the saved amount, else the style's default ($7 on Americano).
+  const overOf = (style: TournamentFormat): number | null => (!over ? 0 : value.over !== undefined ? value.over : overCentsFor(over.saved, style, partner));
+  const overCost = (style: TournamentFormat): number | null => (over && !over.counts ? 0 : overOf(style));
   return (
     <div className="pz" data-pz>
       <p className="pz-left" data-pz-left={left}>
@@ -147,7 +168,7 @@ export function PrizeBoxes({
           className="pz-use"
           disabled={same}
           onClick={() => {
-            onChange({ doubles: { ...suggested.doubles }, americano: { ...suggested.americano } });
+            onChange({ ...value, doubles: { ...suggested.doubles }, americano: { ...suggested.americano } });
             setFill((n) => n + 1);
           }}
           data-pz-use
@@ -156,8 +177,18 @@ export function PrizeBoxes({
         </button>
       </div>
       {[planned, other].map((style, i) => (
-        <Box key={style} style={style} top={i === 0} tag={tag} value={value[style]} onChange={(v) => onChange({ ...value, [style]: v })} leftCents={left} fill={fill} />
+        <Box key={style} style={style} top={i === 0} tag={tag} value={value[style]} onChange={(v) => onChange({ ...value, [style]: v })} leftCents={left} fill={fill} overCents={overCost(style)} />
       ))}
+      {over && (
+        <section className="pz-box pz-over" aria-label="Overachiever award" data-pz-over>
+          <div className="pz-row">
+            <span className="pz-row-words">
+              <span>Overachiever award</span>
+            </span>
+            <Dollars cents={overOf(planned)} onChange={(c) => onChange({ ...value, over: c })} label="Overachiever award" data="over" emptyIsZero />
+          </div>
+        </section>
+      )}
     </div>
   );
 }

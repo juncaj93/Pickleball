@@ -16,8 +16,8 @@ export interface HistoryStanding extends EndStanding {
 
 /** One finish that was awarded: 1st place (the champion credit and the medal) or 2nd place (the 2nd place credit). */
 export interface HistoryPrize {
-  award: 'champion' | 'second';
-  /** "1st place" / "2nd place". */
+  award: 'champion' | 'second' | 'overachiever';
+  /** "1st place" / "2nd place" / (Zip 130) "Overachiever award". */
   place: string;
   /** Locked doubles and Pick your partner: the team's name. */
   team?: string;
@@ -50,7 +50,7 @@ export interface TournamentDetailView {
 }
 
 /** The ledger reasons End writes (server/tournamentEnd.ts awardReason). */
-export const prizeReasons = (tournamentId: string): [string, string] => [`tour:${tournamentId}:champion`, `tour:${tournamentId}:second`];
+export const prizeReasons = (tournamentId: string): [string, string, string] => [`tour:${tournamentId}:champion`, `tour:${tournamentId}:second`, `tour:${tournamentId}:overachiever`];
 
 /** "+4", "0", "−4" (the site's minus sign, as diffLabel writes it). */
 export const signedNumber = (n: number): string => (n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : '0');
@@ -77,9 +77,16 @@ export interface PrizeLedgerRow {
  * credit the ledger holds for them. A ledger row whose player has no saved award (should not happen) still shows under its finish, so no
  * money row is ever left out. Nothing is worked out from prices or settings.
  */
-export function prizesOf(tournamentId: string, results: readonly PrizeResult[], ledger: readonly PrizeLedgerRow[], orgId: string | null): { prizes: HistoryPrize[]; paidCents: number } {
-  const [champ, second] = prizeReasons(tournamentId);
-  const ours = ledger.filter((l) => l.reason === champ || l.reason === second);
+export function prizesOf(
+  tournamentId: string,
+  results: readonly PrizeResult[],
+  ledger: readonly PrizeLedgerRow[],
+  orgId: string | null,
+  /** Zip 130: the Overachiever award End recorded (the winners and their ids), or null. */
+  overWon: { winners: { id: string; name: string }[] } | null = null,
+): { prizes: HistoryPrize[]; paidCents: number } {
+  const [champ, second, over] = prizeReasons(tournamentId);
+  const ours = ledger.filter((l) => l.reason === champ || l.reason === second || l.reason === over);
   const prizes: HistoryPrize[] = [];
   for (const award of ['champion', 'second'] as const) {
     const reason = award === 'champion' ? champ : second;
@@ -94,6 +101,15 @@ export function prizesOf(tournamentId: string, results: readonly PrizeResult[], 
     const team = who.find((r) => r.team_name)?.team_name ?? undefined;
     prizes.push({ award, place: award === 'champion' ? '1st place' : '2nd place', ...(team ? { team } : {}), medal: who.some((r) => r.medal === 1), people });
   }
+  // Zip 130: the Overachiever award, from End's record (who won) and the ledger (what each got; the organizer none).
+  const overRows = ours.filter((l) => l.reason === over);
+  const overPeople = (overWon?.winners ?? []).map((w) => ({
+    name: w.name,
+    cents: overRows.filter((l) => l.player_id === w.id).reduce((s, l) => s + l.amount_cents, 0),
+    ...(orgId && w.id === orgId ? { organizer: true as const } : {}),
+  }));
+  for (const l of overRows) if (!(overWon?.winners ?? []).some((w) => w.id === l.player_id)) overPeople.push({ name: l.display_name ?? 'A player', cents: l.amount_cents });
+  if (overPeople.length) prizes.push({ award: 'overachiever', place: 'Overachiever award', medal: false, people: overPeople });
   return { prizes, paidCents: ours.reduce((s, l) => s + l.amount_cents, 0) };
 }
 
