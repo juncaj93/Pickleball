@@ -1257,7 +1257,7 @@ export interface AdminRoundsView {
   timeNote?: string;
   /** Every game is in and players are still level on every rule: "Tied" (the names). */
   tied?: string[];
-  /** Players have played different numbers of games (a sit-out, someone left): the table ranks by win percentage, then total points. */
+  /** Players have played different numbers of games (a sit-out, someone left): the table ranks by win percentage, then point difference, then total points. */
   byPercent: boolean;
   /** Zip 82: the standings as they stand (the reveal board's rows, server/americanoDay.ts standingsOf). Organizer only. */
   standings: PlayerRoundsView['standings'];

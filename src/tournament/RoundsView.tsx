@@ -4,7 +4,7 @@
 // "Onto the next!" on a loss, the slide, the Undo banner).
 //   Before the night (31): Your rounds under the ticket.
 //   The night (32 to 36): the hero ("Round 3 of 6"), the VS card with Enter score (or the dark break card), the Time check, Your rounds,
-//   Standings (wins, then points), Currently playing. Enter score is the shared Final score sheet (GameDayView's ScoreSheet, Zip 72); Zip 71:
+//   Standings (wins, then point difference, then points), Currently playing. Enter score is the shared Final score sheet (GameDayView's ScoreSheet, Zip 72); Zip 71:
 //   the first score from any of the 4 players is the result.
 // Names only. No clock times except "Begins at" on Round 1.
 import { useState } from 'react';
