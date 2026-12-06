@@ -10337,3 +10337,9 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
   as before. CourtReserveView.read added (no extra trip).
 - New preview stage "131: late drop" (server/zip121Test.ts zip131LateDrop): $3 credit for Vic, tonight's cancel-by a minute ago; undone by
   the next 121/131 stage (credit rows, seats, the deadline).
+
+### Zip 131, Americano ranking order (Alex, Dec 6)
+- Americano order is now: 1 most wins (win % when game counts differ), 2 best point difference, 3 most total points. Before: wins (or win %), then total points.
+- One sort (`pointsTable` in shared/americanoSchedule.ts) feeds admin Standings, the board, the reveal, Finalize and awards, so all follow it.
+- History's note says the new order from Dec 6 on; earlier nights keep "then total points", since their finishes were saved under the old rule.
+- Locked doubles and Pick your partner unchanged. No database change.
