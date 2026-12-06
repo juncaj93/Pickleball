@@ -10328,3 +10328,10 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
 - Finalize: a tie offers "Share it" (the tied names under it) besides any player and Nobody.
 - Stages: "130: secondary reveal: only the award / 1st place too / 2nd place too" (the button's note names who to view as, and a player who won nothing). "130: reveal looks" removed.
 - The three secondary reveal stages turn the Overachiever switch on first if its row is missing: another channel's re-seed of the shared preview database dropped the row twice in this zip, and End then records no award.
+
+## 🎾130.overachiever round 4: preview
+
+- The Overachiever row shows the winner's points above expected per game, the number the award is scored on, in the board's pill on the right ("+3.4 / game"; one decimal, always a + sign). It drops in with the name (no animation of its own) and shows under the later Standings too. A shared award: one row per winner, each with their own number. No money.
+- The number follows the name's rules: players get it only with the name, the phone keeps it hidden until its moment, players outside the night get nothing until the hold ends. A number of 0 or below: nothing about the Overachiever (the money and the winner's card are unchanged).
+- End now records each winner's own number with the award (an older record uses its one average). Scoring, ranking and pay are unchanged.
+- "130: secondary reveal: only the award" picks the best number among 3rd place and below (it was the middle of the table, whose number can be below 0).

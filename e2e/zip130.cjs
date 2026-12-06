@@ -194,7 +194,14 @@ const scan = (page, sel) =>
           const row = box.locator('[data-tc-over]');
           const name = await row.getAttribute('data-tc-over');
           assert(NAMES.includes(name), `a player: ${name}`);
-          assert(flat(await row.innerText()).replace(/ YOU$/, '') === name, `the name only: ${await row.innerText()}`);
+          // Round 4: the name (and YOU), then the pill with the points above expected per game: one decimal, a + sign, one line, on the right.
+          const pill = row.locator('[data-tc-over-avg]');
+          const pillText = flat(await pill.innerText());
+          assert(/^\+\d+\.\d \/ game$/.test(pillText), `the pill: ${pillText}`);
+          assert(flat(await row.innerText()).replace(/ YOU/, '') === `${name} ${pillText}`, `the name and the pill only: ${await row.innerText()}`);
+          const [pb, nb, rb] = await Promise.all([pill.boundingBox(), row.locator('.tc-rv-name').boundingBox(), row.boundingBox()]);
+          assert(pb.height < 30, `the pill on one line (${pb.height})`);
+          assert(pb.x > nb.x + 20 && rb.x + rb.width - (pb.x + pb.width) < 24, 'the pill on the right');
           const card = flat(await page.locator('[data-tc-reveal], [data-tc-results="board"]').first().innerText());
           assert(!/\$\d/.test(card), `no money on the board: ${card.slice(-80)}`);
           assert(/overachiever/i.test(flat(await box.locator('.tc-rv-over-k').innerText())), 'the label');
@@ -385,6 +392,7 @@ const scan = (page, sel) =>
         const box = document.querySelector('[data-tc-reveal] [data-tc-over-reveal]');
         const li = box && box.querySelector('.tc-rv-over-row');
         const inEl = li && li.querySelector('.tc-rv-in');
+        const pill = li && li.querySelector('[data-tc-over-avg]');
         const x = document.querySelector('[data-tc-reveal-x]');
         const r = box && box.getBoundingClientRect();
         return {
@@ -394,6 +402,8 @@ const scan = (page, sel) =>
           landed: !!li && li.classList.contains('tc-rv-over-won'),
           x: !!x && Number(getComputedStyle(x).opacity) > 0.5,
           tf: inEl ? inEl.style.transform : '',
+          // Round 4: the pill shows only with the name (it is inside the name's row content: no animation of its own).
+          pill: !!pill && !!box && getComputedStyle(box).display !== 'none' && pill.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && inEl.contains(pill),
           inView: !!r && r.bottom <= window.innerHeight + 1 && r.top >= -1,
         };
       });
@@ -406,7 +416,7 @@ const scan = (page, sel) =>
         for (const [k, page] of Object.entries(pages)) {
           const st = await overState(page);
           const T = (Date.now() + off - tap) / 1000;
-          for (const e of ['board', 'ask', 'name', 'landed', 'x']) if (st[e] && seen[k][e] === undefined) seen[k][e] = T;
+          for (const e of ['board', 'ask', 'name', 'landed', 'x', 'pill']) if (st[e] && seen[k][e] === undefined) seen[k][e] = T;
           if (st.x && seen[k].inView === undefined) seen[k].inView = st.inView;
         }
         if (Object.values(seen).every((s) => s.x !== undefined)) break;
@@ -445,6 +455,7 @@ const scan = (page, sel) =>
         assert(Math.abs(s.ask - R3.ask) < 0.8, `${k}: the question at ${f(s.ask)} s (${R3.ask})`);
         assert(Math.abs(s.landed - R3.land) < 0.9, `${k}: landed at ${f(s.landed)} s (${R3.land})`);
         assert(s.inView, `${k}: the moment is on screen`);
+        assert(s.pill !== undefined && s.pill > s.ask && s.pill <= s.name + 0.05 && s.name - s.pill < 0.5, `${k}: the pill comes in with the name (${f(s.pill)} s, name ${f(s.name)} s)`);
       }
       // Every phone on the same frame.
       assert(Math.abs(seen.A.ask - seen.B.ask) < 0.4 && Math.abs(seen.A.landed - seen.B.landed) < 0.4, 'A and B in step');
@@ -469,7 +480,7 @@ const scan = (page, sel) =>
       await D.page.reload();
       await D.page.locator('[data-tc-results-open]').waitFor({ timeout: 20000 });
       await D.page.locator('[data-tc-results-open]').click();
-      assert(flat(await D.page.locator('[data-tc-over-static] [data-tc-over]').innerText()) === over, 'the later Standings: the name only');
+      assert(/^\S.* \+\d+\.\d \/ game$/.test(flat(await D.page.locator('[data-tc-over-static] [data-tc-over]').innerText())) && flat(await D.page.locator('[data-tc-over-static] [data-tc-over]').innerText()).startsWith(over), 'the later Standings: the name and the pill');
       // The winner's own phone: after the moment, the face-down card (no amount until the tap), then $7; nobody else gets a card.
       await B.page.locator('[data-pz-card="over"]').waitFor({ timeout: 30000 });
       assert((await B.page.locator('[data-pz-card]').count()) === 1, 'one card');

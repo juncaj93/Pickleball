@@ -1266,7 +1266,10 @@ function overLineOf(t: ActiveRow, format: TournamentFormat, nowMs: number, inIt:
   if (!w || !w.winners.length) return {};
   if (format === 'americano' && !inIt && revealHolding(t.ended_at, nowMs, true)) return {};
   const mine = w.winners.some((x) => x.id === playerId);
-  return { over: { names: namesWords(w.winners.map((x) => x.name)), ...(mine ? { mine: true as const } : {}) } };
+  // Round 4: each winner's own number (one decimal; an older record has the one shared average). Zero or below: nothing, as with no winner.
+  const people = w.winners.map((x) => ({ name: x.name, avg: Math.round((x.avg ?? w.avg) * 10) / 10, ...(x.id === playerId ? { mine: true as const } : {}) }));
+  if (people.some((x) => !(x.avg > 0))) return {};
+  return { over: { names: namesWords(w.winners.map((x) => x.name)), ...(mine ? { mine: true as const } : {}), people } };
 }
 
 async function endedViewFor(ctx: Ctx, group: GroupRow, t: ActiveRow, playerId: string, pre?: TourPre<ActiveRow>): Promise<PlayerTournamentView | null> {

@@ -1304,6 +1304,8 @@ export interface AwardPick {
 export interface PlayerOverLine {
   names: string;
   mine?: true;
+  /** Zip 130 round 4: each winner (one, or each of a shared award) with their average points above expected per game, one decimal. */
+  people: { name: string; avg: number; mine?: true }[];
 }
 
 /**

@@ -208,13 +208,19 @@ export interface OverWon {
   cents: number;
   avg: number;
   games: number;
-  winners: { id: string; name: string; cents: number }[];
+  /** Each winner's own average above expected, one decimal (Zip 130 round 4; missing on older records: `avg` then, the same number). */
+  winners: { id: string; name: string; cents: number; avg?: number }[];
 }
+
+/** The Overachiever's number as players see it: one decimal, always with a sign ("+3.4"). */
+export const overAvgWords = (avg: number) => `${avg >= 0 ? '+' : '−'}${Math.abs(avg).toFixed(1)}`;
 
 export function overWonOf(awardPick: string | null | undefined): OverWon | null {
   const w = json(awardPick)?.overWon as OverWon | undefined;
   if (!w || typeof w !== 'object' || !okCents(w.cents) || !Array.isArray(w.winners) || !w.winners.length) return null;
-  const winners = w.winners.filter((x) => x && typeof x.id === 'string' && typeof x.name === 'string' && Number.isInteger(x.cents));
+  const winners = w.winners
+    .filter((x) => x && typeof x.id === 'string' && typeof x.name === 'string' && Number.isInteger(x.cents))
+    .map((x) => (typeof x.avg === 'number' && Number.isFinite(x.avg) ? x : { id: x.id, name: x.name, cents: x.cents }));
   return winners.length ? { cents: w.cents, avg: Number(w.avg) || 0, games: Number(w.games) || 0, winners } : null;
 }
 

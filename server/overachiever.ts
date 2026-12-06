@@ -85,7 +85,7 @@ export function overAtEnd(cents: number, table: readonly OverRow[], names: Map<s
     cents,
     avg: Math.round(avgOf(won[0]) * 10) / 10,
     games: won[0].games,
-    winners: won.map((r, i) => ({ id: r.id, name: names.get(r.id) ?? 'A player', cents: r.id === orgId ? 0 : split[i] })),
+    winners: won.map((r, i) => ({ id: r.id, name: names.get(r.id) ?? 'A player', cents: r.id === orgId ? 0 : split[i], avg: Math.round(avgOf(r) * 10) / 10 })),
   };
 }
 

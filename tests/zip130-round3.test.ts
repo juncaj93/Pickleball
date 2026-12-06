@@ -12,6 +12,7 @@ import { OverachieverPick } from '../src/pages/admin/OverachieverList';
 // @ts-ignore
 import { OverReveal, OverStatic } from '../src/tournament/OverLine';
 import { prizeKinds, prizeWords } from '../shared/prizeReveal';
+import { overAvgWords } from '../shared/overachiever';
 import type { CongratsView } from '../shared/tournament';
 import { REVEAL_HOLD_MS, REVEAL_OVER_HOLD_MS, revealHolding, revealPlan, revealTimes } from '../shared/reveal';
 
@@ -38,12 +39,35 @@ describe('Edit awards: Share it on a tie', () => {
 describe('the secondary reveal: the name only', () => {
   it('the moment and the later Standings carry the name (and YOU on the winner), never money', () => {
     for (const el of [OverReveal, OverStatic]) {
-      const html = renderToStaticMarkup(createElement(el, { o: { names: 'Vic', mine: true } }));
+      const html = renderToStaticMarkup(createElement(el, { o: { names: 'Vic', mine: true, people: [{ name: 'Vic', avg: 3.4, mine: true }] } }));
       expect(html).toContain('Vic');
       expect(html).toContain('YOU');
       expect(html).not.toMatch(/\$\d|credit/i);
     }
-    expect(renderToStaticMarkup(createElement(OverReveal, { o: { names: 'Vic' } }))).toContain('And the Overachiever is...');
+    expect(renderToStaticMarkup(createElement(OverReveal, { o: { names: 'Vic', people: [{ name: 'Vic', avg: 3.4 }] } }))).toContain('And the Overachiever is...');
+  });
+});
+
+describe('round 4: the points above expected on the Overachiever row', () => {
+  it('one decimal, always signed', () => {
+    expect(overAvgWords(3.4)).toBe('+3.4');
+    expect(overAvgWords(3)).toBe('+3.0');
+    expect(overAvgWords(12.25)).toBe('+12.3');
+  });
+  it('the moment: the pill is on the row inside the hidden block (display none, the row content at opacity 0) until the clock shows it', () => {
+    const html = renderToStaticMarkup(createElement(OverReveal, { o: { names: 'Vic', people: [{ name: 'Vic', avg: 3.4 }] } }));
+    expect(html).toMatch(/^<div class="tc-rv-over" data-tc-over-reveal="true" style="display:none">/);
+    expect(html).toMatch(/<span class="tc-rv-in" style="opacity:0"><span class="tc-rv-name">Vic<\/span><span class="tc-rv-pts tc-rv-over-pts" data-tc-over-avg="true">\+3\.4 \/ game<\/span><\/span>/);
+    expect(html).not.toMatch(/\$\d|credit/i);
+  });
+  it('a shared award: one row per winner, each with their own number; the later Standings the same', () => {
+    const o = { names: 'Vic and Wren', mine: true as const, people: [{ name: 'Vic', avg: 2.5 }, { name: 'Wren', avg: 2.5, mine: true as const }] };
+    for (const el of [OverReveal, OverStatic]) {
+      const html = renderToStaticMarkup(createElement(el, { o }));
+      expect(html.match(/data-tc-over="/g)?.length).toBe(2);
+      expect(html.match(/\+2\.5 \/ game/g)?.length).toBe(2);
+      expect(html).toMatch(/data-tc-over="Wren".*YOU/);
+    }
   });
 });
 

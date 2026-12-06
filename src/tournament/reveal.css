@@ -483,3 +483,7 @@
 .tc-rv-over-won .tc-rv-rk {
   color: var(--ball);
 }
+/* Zip 130 round 4: the Overachiever's number in the board's own pill, on the right like the podium rows' points (never wraps). */
+.tc-rv-over-pts {
+  white-space: nowrap;
+}

@@ -27,7 +27,7 @@ export const isZip130Stage = (s: unknown): s is Zip130Stage => typeof s === 'str
 type Group = Awaited<ReturnType<typeof requireAdmin>>;
 type Made = { id: string } & Record<string, unknown>;
 /** The places End will write (player, finish), before it writes them. */
-export type BeforeEnd = (id: string, places: () => Promise<{ playerId: string; finish: number | null }[]>) => Promise<void>;
+export type BeforeEnd = (id: string, places: () => Promise<{ playerId: string; finish: number | null; avg: number | null }[]>) => Promise<void>;
 
 export interface Zip130Deps {
   /** Zip 61's Americano night at an older stage (am_round3, am_done). */
@@ -97,9 +97,11 @@ export async function zip130Stage(ctx: Ctx, group: Group, stage: Zip130Stage, de
         }
         const ranked = places.filter((p) => p.finish !== null && p.playerId !== org).sort((a, b) => (a.finish ?? 0) - (b.finish ?? 0));
         const top = (n: number) => ranked.find((p) => p.finish === n) ?? null;
-        // Only the award: the middle of the table (no 1st or 2nd place prize).
+        // Only the award: no 1st or 2nd place prize, and (round 4) the best number above expected among 3rd and below, so the moment shows it
+        // (a number of 0 or below shows nothing at all).
         const rest = ranked.filter((p) => (p.finish ?? 0) >= 3);
-        const pick = stage === 'zip130_sr_first' ? top(1) : stage === 'zip130_sr_second' ? top(2) : (rest[Math.floor(rest.length / 2)] ?? null);
+        const best = [...rest].sort((a, b) => (b.avg ?? -99) - (a.avg ?? -99))[0] ?? null;
+        const pick = stage === 'zip130_sr_first' ? top(1) : stage === 'zip130_sr_second' ? top(2) : best && (best.avg ?? 0) > 0 ? best : null;
         over = pick?.playerId ?? null;
         nobody = rest.find((p) => p.playerId !== over)?.playerId ?? null;
         const row = await ctx.db.prepare('SELECT award_pick FROM tournaments WHERE id = ? AND group_id = ?').bind(id, group.id).first<{ award_pick: string | null }>();

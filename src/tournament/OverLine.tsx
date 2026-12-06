@@ -1,10 +1,12 @@
 // Zip 130 (🎾130.overachiever), round 3 (Alex): the Overachiever for players is its OWN moment after the board, never a line on it, and never
 // money (the amount shows only on the winner's own phone, on their face-down prize card: src/TourAwards.tsx).
 //   OverReveal: the secondary reveal, inside the board's stage (src/tournament/Reveal.tsx draws it frame by frame on the board's clock): the
-//     board's caps label ("And the Overachiever is..."), then one of the board's own rows: its empty slot drums, then the name drops in.
-//   OverStatic: the same block in its final state ("Overachiever" and the name), under the later Standings board (src/tournament/Results.tsx).
+//     board's caps label ("And the Overachiever is..."), then the board's own row (one per winner): its empty slot drums, then the name drops
+//     in with its pill (round 4: the points above expected per game, "+3.4 / game", the number the award is scored on) already on the row.
+//   OverStatic: the same block in its final state ("Overachiever", the name and the number), under the later Standings board (src/tournament/Results.tsx).
 // The server sends the name only when someone won it (switch on, an amount, a winner; never for $0 or Nobody), so nothing draws otherwise.
 import type { CSSProperties } from 'react';
+import { overAvgWords } from '../../shared/overachiever';
 import type { PlayerOverLine } from '../../shared/tournament';
 
 /** A small rising arrow in the place column (they did better than expected), the board's place-number color. */
@@ -17,16 +19,24 @@ function RiseIcon() {
   );
 }
 
-function Name({ o }: { o: PlayerOverLine }) {
+type Person = PlayerOverLine['people'][number];
+
+/** One winner's row content: the name (and YOU) on the left, their points above expected per game in the board's pill on the right. */
+function Inner({ x }: { x: Person }) {
   return (
-    <span className="tc-rv-name">
-      {o.names}
-      {o.mine && <span className="tc-rv-you">YOU</span>}
-    </span>
+    <>
+      <span className="tc-rv-name">
+        {x.name}
+        {x.mine && <span className="tc-rv-you">YOU</span>}
+      </span>
+      <span className="tc-rv-pts tc-rv-over-pts" data-tc-over-avg>
+        {overAvgWords(x.avg)} / game
+      </span>
+    </>
   );
 }
 
-/** The secondary reveal (hidden until its moment: Reveal.tsx shows and moves it from the clock alone). */
+/** The secondary reveal (hidden until its moment: Reveal.tsx shows and moves it from the clock alone). One row per winner (a shared award). */
 export function OverReveal({ o }: { o: PlayerOverLine }) {
   return (
     <div className="tc-rv-over" data-tc-over-reveal style={{ display: 'none' }}>
@@ -35,21 +45,23 @@ export function OverReveal({ o }: { o: PlayerOverLine }) {
         <span className="tc-rv-over-k">Overachiever</span>
       </p>
       <ul className="tc-rv-list tc-rv-over-list" aria-label="Overachiever">
-        <li className="tc-rv-row tc-rv-over-row" data-tc-over={o.names}>
-          <span className="tc-rv-rk">
-            <RiseIcon />
-          </span>
-          <span className="tc-rv-ph" aria-hidden="true" />
-          <span className="tc-rv-in" style={{ opacity: 0 } as CSSProperties}>
-            <Name o={o} />
-          </span>
-        </li>
+        {o.people.map((x) => (
+          <li key={x.name} className="tc-rv-row tc-rv-over-row" data-tc-over={x.name}>
+            <span className="tc-rv-rk">
+              <RiseIcon />
+            </span>
+            <span className="tc-rv-ph" aria-hidden="true" />
+            <span className="tc-rv-in" style={{ opacity: 0 } as CSSProperties}>
+              <Inner x={x} />
+            </span>
+          </li>
+        ))}
       </ul>
     </div>
   );
 }
 
-/** The final state, under the later Standings board: "Overachiever" and the name. */
+/** The final state, under the later Standings board: "Overachiever" and each winner with their number. */
 export function OverStatic({ o }: { o: PlayerOverLine }) {
   return (
     <div className="tc-rv-over tc-rv-over-done" data-tc-over-static>
@@ -57,14 +69,16 @@ export function OverStatic({ o }: { o: PlayerOverLine }) {
         <span className="tc-rv-over-k">Overachiever</span>
       </p>
       <ul className="tc-rv-list tc-rv-over-list" aria-label="Overachiever">
-        <li className="tc-rv-row tc-rv-over-row tc-rv-over-won" data-tc-over={o.names}>
-          <span className="tc-rv-rk">
-            <RiseIcon />
-          </span>
-          <span className="tc-rv-in">
-            <Name o={o} />
-          </span>
-        </li>
+        {o.people.map((x) => (
+          <li key={x.name} className="tc-rv-row tc-rv-over-row tc-rv-over-won" data-tc-over={x.name}>
+            <span className="tc-rv-rk">
+              <RiseIcon />
+            </span>
+            <span className="tc-rv-in">
+              <Inner x={x} />
+            </span>
+          </li>
+        ))}
       </ul>
     </div>
   );

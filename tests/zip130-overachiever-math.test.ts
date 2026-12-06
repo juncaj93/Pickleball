@@ -228,7 +228,8 @@ describe('zip 130 round 2: the organizer is skipped, the Finalize choice, the sw
     expect(rows.find((r) => r.key === 'A')).toMatchObject({ org: true });
     expect(rows.find((r) => r.key === 'A')?.top).toBeUndefined();
     expect(rows.find((r) => r.key === t[1].id)?.top).toBe(true);
-    expect(overAtEnd(700, t, names, 'A')!.winners).toEqual([{ id: t[1].id, name: names.get(t[1].id), cents: 700 }]);
+    // Round 4: each winner also carries their own number (one decimal), the one players see; the pay is unchanged.
+    expect(overAtEnd(700, t, names, 'A')!.winners).toEqual([{ id: t[1].id, name: names.get(t[1].id), cents: 700, avg: Math.round(avgOf(t[1]) * 10) / 10 }]);
   });
 
   it('the Finalize choice: any player (the whole amount), nobody (nothing), never the organizer (the computed winner instead)', () => {

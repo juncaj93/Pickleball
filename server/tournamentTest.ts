@@ -2044,7 +2044,9 @@ async function zip77Stage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmi
       const t0 = (await ctx.db.prepare(ROW_WITH_SWITCHES_SQL).bind(made.id).first<EndRow>())!;
       const night0 = await readNight(ctx, t0);
       const plan0 = endPlan(t0, 'americano', night0.signups, night0.tickets, night0.day, group.timezone, ctx.nowMs, await organizerIdOf(ctx.db, group));
-      return (plan0?.results ?? []).map((r) => ({ playerId: r.playerId, finish: r.finish }));
+      // Round 4: each player's points above expected (End's own Overachiever table), so a stage picks a player whose number shows.
+      const avgs = new Map((plan0?.view.over?.rows ?? []).map((r) => [r.key, r.avg] as const));
+      return (plan0?.results ?? []).map((r) => ({ playerId: r.playerId, finish: r.finish, avg: avgs.get(r.playerId) ?? null }));
     };
     await beforeEnd(made.id, places);
   }

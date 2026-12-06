@@ -352,9 +352,6 @@ function drawOver(root: HTMLElement, T: number, o: OverPlan, calm: boolean) {
   const inA = easeOut(clamp((T - o.ask) / 0.4));
   box.style.opacity = String(inA);
   box.style.translate = calm ? '' : `0 ${(10 * (1 - inA)).toFixed(2)}px`;
-  const li = box.querySelector<HTMLElement>('.tc-rv-over-row')!;
-  const inEl = li.querySelector<HTMLElement>('.tc-rv-in')!;
-  const ph = li.querySelector<HTMLElement>('.tc-rv-ph')!;
   const q = box.querySelector<HTMLElement>('.tc-rv-over-q')!;
   const k = box.querySelector<HTMLElement>('.tc-rv-over-k')!;
   const land = T - o.land;
@@ -362,6 +359,13 @@ function drawOver(root: HTMLElement, T: number, o: OverPlan, calm: boolean) {
   const sw = clamp((land - 0.5) / 0.35);
   q.style.opacity = String(1 - sw);
   k.style.opacity = String(sw);
+  // Every winner's row (a shared award has one each) moves together, on the same frame.
+  for (const li of box.querySelectorAll<HTMLElement>('.tc-rv-over-row')) drawOverRow(li, T, o, calm, land);
+}
+
+function drawOverRow(li: HTMLElement, T: number, o: OverPlan, calm: boolean, land: number) {
+  const inEl = li.querySelector<HTMLElement>('.tc-rv-in')!;
+  const ph = li.querySelector<HTMLElement>('.tc-rv-ph')!;
   li.classList.toggle('tc-rv-over-won', land >= 0);
   if (T < o.at) {
     inEl.style.opacity = '0';
