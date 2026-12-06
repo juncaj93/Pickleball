@@ -75,7 +75,7 @@ export async function zip133Stage(ctx: Ctx, group: GroupRow, stage: Zip133Stage)
         ctx.db.prepare('DELETE FROM task_log WHERE session_id = ?').bind(slot.id),
         ctx.db
           .prepare(
-            "UPDATE sessions SET starts_at = ?, ends_at = ?, planned_starts_at = ?, cancellation_deadline_at = ?, status = 'planned', canceled_at = NULL, canceled_by = NULL, cancel_reason = NULL, finalized_at = NULL, final_price_cents = NULL, final_played_count = NULL, booking_status = 'needs_booking', court = NULL, updated_at = ? WHERE id = ?",
+            "UPDATE sessions SET starts_at = ?, ends_at = ?, planned_starts_at = ?, cancellation_deadline_at = ?, status = 'planned', canceled_at = NULL, canceled_by = NULL, cancel_reason = NULL, finalized_at = NULL, final_price_cents = NULL, final_played_count = NULL, extra_minutes = NULL, extra_cost_cents = NULL, booking_status = 'needs_booking', court = NULL, updated_at = ? WHERE id = ?",
           )
           .bind(startsAt, endsAt, startsAt, deadline, ctx.nowIso, slot.id),
       ]);

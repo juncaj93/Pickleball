@@ -181,7 +181,7 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
         <p className="ps-empty">Nobody has signed up yet.</p>
       ) : (
         <ul className="ps-card" aria-label="Players in this game" data-ps-list>
-          {orgRow && <OrgRows r={orgRow} live={live} guestOn={guestOn} shareCents={price} onAdd={() => setGuestFor(orgRow)} onRemove={() => setUnGuest(orgRow)} />}
+          {orgRow && <OrgRows r={orgRow} live={live} guestOn={guestOn} canceled={canceled} shareCents={price} onAdd={() => setGuestFor(orgRow)} onRemove={() => setUnGuest(orgRow)} />}
           {listed.map((r) => {
             const isHeld = held.has(r.playerId);
             // Zip 42 round 2 (Alex): a host and the guest are one group, each person with their own paid line (the money is still one record on
@@ -529,7 +529,7 @@ function paidLine(r: AdminRosterEntry, tz: string): ReactNode {
  * no Request: he pays the venue, and his guest's share is part of that. "Add a guest" in his three dots (one guest; hidden once he has one),
  * "Remove guest" in the guest's. No Remove for him: his own In / Out is on the game card.
  */
-function OrgRows({ r, live, guestOn, shareCents, onAdd, onRemove }: { r: AdminRosterEntry; live: boolean; guestOn: boolean; shareCents: number; onAdd: () => void; onRemove: () => void }) {
+function OrgRows({ r, live, guestOn, canceled, shareCents, onAdd, onRemove }: { r: AdminRosterEntry; live: boolean; guestOn: boolean; canceled: boolean; shareCents: number; onAdd: () => void; onRemove: () => void }) {
   const gst = r.guest?.status === 'confirmed' ? r.guest : null;
   const host = (
     <li key={r.playerId} className="ps-row" data-ps-row={r.name} data-ps-org data-ps-state="other">
@@ -558,7 +558,7 @@ function OrgRows({ r, live, guestOn, shareCents, onAdd, onRemove }: { r: AdminRo
         <strong className="ps-name">{gst.name}</strong>
         <span className="ps-sub" data-ps-guest-line>
           <span className="ps-guest-of">Guest of {r.name}</span>
-          {gst.played === false ? ' · did not play' : ` · You cover ${formatPrice(shareCents)}`}
+          {gst.played === false ? ' · did not play' : canceled ? '' : ` · You cover ${formatPrice(shareCents)}`}
         </span>
       </div>
       <div className="ps-acts" />

@@ -132,7 +132,7 @@
   opacity: 0.45;
 }
 
-/* Zip 133: the organizer's own row on the Players sheet ("Alex (you)"), the "(you)" in the sub line's gray, never bold. */
+/* Zip 133: the organizer's own row on the Players sheet ("Alex (you)"), the "(you)" in the sub line's gray and a lighter weight than the name. */
 .ps-you {
   color: var(--ps-sub);
   font-weight: 600;
