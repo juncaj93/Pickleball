@@ -19,7 +19,7 @@ const noop = () => undefined;
  * Zip 83 (Alex, Nov 24; SITE_RULES "Tournament test list"): the page shows only the stages of the zip being tested. Every older stage, and the
  * older look tools (Ball look, Pools look), sit behind one small "All tests" link at the bottom. The next zip changes THIS_ZIP to its own.
  */
-const THIS_ZIP: readonly string[] = ['zip130_sr_only', 'zip130_sr_first', 'zip130_sr_second', 'zip130_night', 'zip130_end', 'zip130_revealed', 'zip130_off', 'zip130_doubles', 'zip130_partner'];
+const THIS_ZIP: readonly string[] = ['zip130_sr_only', 'zip130_sr_first', 'zip130_sr_second', 'zip130_sr_nonum', 'zip130_night', 'zip130_end', 'zip130_revealed', 'zip130_off', 'zip130_doubles', 'zip130_partner'];
 
 /**
  * Zip 88: picture 2's moment as a LOOK (that page only): Court 1 started a Round 4 game early while Court 2 still plays Round 3 at Play to 9.
@@ -46,6 +46,7 @@ const STAGES = [
   { stage: 'zip130_sr_only', label: '130: secondary reveal: only the award', line: 'The reveal starts 6 seconds after the tap. View as anyone in the night: the board, then "And the Overachiever is..." and the name.' },
   { stage: 'zip130_sr_first', label: '130: secondary reveal: 1st place too', line: 'The same, the Overachiever is 1st place: three prize cards on their Home after it.' },
   { stage: 'zip130_sr_second', label: '130: secondary reveal: 2nd place too', line: 'The same, the Overachiever is 2nd place: two prize cards on their Home after it.' },
+  { stage: 'zip130_sr_nonum', label: '130: pick with no number', line: 'The same, picked at Finalize with 0 or below: the name shows, no pill.' },
   {
     stage: 'zip130_night',
     label: '130: Overachiever standings',

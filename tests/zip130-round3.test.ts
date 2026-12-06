@@ -60,6 +60,14 @@ describe('round 4: the points above expected on the Overachiever row', () => {
     expect(html).toMatch(/<span class="tc-rv-in" style="opacity:0"><span class="tc-rv-name">Vic<\/span><span class="tc-rv-pts tc-rv-over-pts" data-tc-over-avg="true">\+3\.4 \/ game<\/span><\/span>/);
     expect(html).not.toMatch(/\$\d|credit/i);
   });
+  it('round 5: a winner at 0 or below: the row and the name, no pill', () => {
+    for (const el of [OverReveal, OverStatic]) {
+      const html = renderToStaticMarkup(createElement(el, { o: { names: 'Vic and Wren', people: [{ name: 'Vic', avg: 1.2 }, { name: 'Wren' }] } }));
+      expect(html.match(/data-tc-over="/g)?.length).toBe(2);
+      expect(html.match(/data-tc-over-avg/g)?.length).toBe(1);
+      expect(html).toMatch(/data-tc-over="Wren"[^]*?<span class="tc-rv-name">Wren<\/span><\/span><\/li>/);
+    }
+  });
   it('a shared award: one row per winner, each with their own number; the later Standings the same', () => {
     const o = { names: 'Vic and Wren', mine: true as const, people: [{ name: 'Vic', avg: 2.5 }, { name: 'Wren', avg: 2.5, mine: true as const }] };
     for (const el of [OverReveal, OverStatic]) {

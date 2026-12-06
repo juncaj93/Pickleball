@@ -29,9 +29,11 @@ function Inner({ x }: { x: Person }) {
         {x.name}
         {x.mine && <span className="tc-rv-you">YOU</span>}
       </span>
-      <span className="tc-rv-pts tc-rv-over-pts" data-tc-over-avg>
-        {overAvgWords(x.avg)} / game
-      </span>
+      {x.avg !== undefined && x.avg > 0 && (
+        <span className="tc-rv-pts tc-rv-over-pts" data-tc-over-avg>
+          {overAvgWords(x.avg)} / game
+        </span>
+      )}
     </>
   );
 }

@@ -13,6 +13,7 @@
  *   G   Settings > Feature switches > Overachiever award: ON in the preview; off hides the list, on brings it back.
  *   H   Round 3, the secondary reveal in real time: phones in step, "And the Overachiever is..." after the board, then the name; no money
  *       anywhere; reduced motion: the same order with a fade; a phone that opens later sees the final state once; the winner's prize card.
+ *   K   Round 5: a Finalize pick at 0 or below (zip130_sr_nonum): the name, no pill, in the moment and the later Standings (R13, R14).
  *   I   Round 3 pictures (R01 to R12): the moment and the winner's prize cards for "only the award", "1st place too", "2nd place too" and a
  *       player who won nothing; light and dark, 420 and 390.
  *   J   Round 3 videos (V1 to V4, MP4): the whole sequence on one phone per case (the board, the moment, the X, the prize cards).
@@ -588,6 +589,50 @@ const scan = (page, sel) =>
           assert(!p.errors.length, p.errors.join(' | '));
           await p.ctx.close();
         }
+      }
+    });
+
+    await check('K round 5: a Finalize pick at 0 or below: the moment and the later Standings show the name, no pill (pictures R13, R14)', async () => {
+      const made = await b.stage('zip130_sr_nonum');
+      const { over, nobody } = made.who;
+      const SIZES = [
+        [420, 'light'],
+        [420, 'dark'],
+        [390, 'light'],
+        [390, 'dark'],
+      ];
+      const pages = [];
+      for (const [width, scheme] of SIZES) pages.push({ width, scheme, ...(await b.pickedPage(nobody, { width, scheme, dsf: 2, height: 1500, reducedMotion: 'no-preference' })) });
+      const t0 = Date.now();
+      while (Date.now() - t0 < 70000) {
+        const st = await Promise.all(pages.map((p) => overState(p.page)));
+        if (st.every((x) => x.landed && x.x)) break;
+        await new Promise((r) => setTimeout(r, 60));
+      }
+      await new Promise((r) => setTimeout(r, 900));
+      for (const p of pages) {
+        const row = p.page.locator('[data-tc-reveal] [data-tc-over]');
+        assert((await row.count()) === 1, `${p.width} ${p.scheme}: one row`);
+        assert(flat(await row.innerText()) === over, `the name only: ${await row.innerText()}`);
+        assert((await p.page.locator('[data-tc-over-avg]').count()) === 0, 'no pill');
+        const t = await heroText(p.page);
+        assert(!/\$\d/.test(t), `no money: ${t.slice(-60)}`);
+        assert(!/[−-]\d/.test(flat(await p.page.locator('[data-tc-reveal] [data-tc-over-reveal]').innerText())), 'no negative number on the Overachiever row');
+        await p.page.locator('[data-tc-reveal]').screenshot({ path: path.join(SHOTS, `R13-moment-nopill-${p.width}-${p.scheme}.png`) });
+      }
+      for (const p of pages) {
+        await p.page.reload();
+        await p.page.locator('[data-tc-results-open]').waitFor({ timeout: 20000 });
+        await p.page.locator('[data-tc-results-open]').click();
+        await p.page.locator('[data-tc-over-static]').waitFor({ timeout: 5000 });
+        assert(flat(await p.page.locator('[data-tc-over-static] [data-tc-over]').innerText()) === over, 'the later Standings: the name, no pill');
+        assert((await p.page.locator('[data-tc-over-avg]').count()) === 0, 'no pill later');
+        await p.page.addStyleTag({ content: '.toast { display: none !important; }' });
+        await p.page.waitForTimeout(300);
+        await p.page.locator('[data-tc-results="board"]').screenshot({ path: path.join(SHOTS, `R14-standings-nopill-${p.width}-${p.scheme}.png`) });
+        await b.noWider(p.page, `K ${p.width} ${p.scheme}`);
+        assert(!p.errors.length, p.errors.join(' | '));
+        await p.ctx.close();
       }
     });
 

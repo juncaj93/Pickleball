@@ -227,10 +227,10 @@ describe('zip 130: on', () => {
     expect((await w.ctx.organizer.call('POST', `/api/admin/tournament/${made.id}/awards`, { action: 'end', seen: e.seen })).status).toBe(200);
     expect(w.overCredit(made.id)).toEqual(last.name === 'Alex' ? [] : [{ name: last.name, cents: 700 }]);
     w.ctx.app.now += REVEAL_OVER_HOLD_MS;
-    // Round 4: players see the pick only with a number above 0 (the last of the list is usually below expected: then nothing about it at all).
+    // Round 4: the pick's number shows only when above 0.
     const seen = (await w.group('Kai')).tournament.results.over;
-    if (last.avg > 0) expect(seen).toEqual({ names: last.name, people: [{ name: last.name, avg: last.avg }] });
-    else expect(seen).toBeUndefined();
+    // Round 5: a pick at 0 or below is still revealed by name, without the number.
+    expect(seen).toEqual({ names: last.name, people: [{ name: last.name, ...(last.avg > 0 ? { avg: last.avg } : {}) }] });
   });
 
   it('Finalize: Nobody pays nothing and shows no line', async () => {
@@ -457,14 +457,58 @@ describe('zip 130 round 4: the winnerâ€™s points above expected follow the nameâ
     }
     w.ctx.app.now = made.tapMs + REVEAL_OVER_HOLD_MS;
     expect((await w.group('Kai')).tournament.results.over).toEqual({ names: over, people: [{ name: over, avg }] });
-    // 0 or below (it cannot happen by the scoring, but if it ever did): nothing about the Overachiever for anyone; the money is untouched.
+    // Round 5 (Alex): 0 or below (a Finalize pick): the name still shows for everyone, only the number is left out (never a negative on a phone).
     for (const bad of [0, -0.4, 0.04]) {
       const pick = JSON.parse((w.raw.prepare('SELECT award_pick FROM tournaments WHERE id = ?').get(made.id) as { award_pick: string }).award_pick);
       pick.overWon.winners[0].avg = bad;
       w.raw.prepare('UPDATE tournaments SET award_pick = ? WHERE id = ?').run(JSON.stringify(pick), made.id);
-      for (const n of [over, 'Kai', NAMES[1]]) expect((await w.group(n)).tournament?.results?.over, `${bad} ${n}`).toBeUndefined();
+      for (const n of [over, 'Kai', NAMES[1]]) {
+        const o = (await w.group(n)).tournament.results.over;
+        expect(o, `${bad} ${n}`).toEqual({ names: over, ...(n === over ? { mine: true } : {}), people: [{ name: over, ...(n === over ? { mine: true } : {}) }] });
+        expect(JSON.stringify(o)).not.toMatch(/avg|-\d/);
+      }
     }
     expect(w.overCredit(made.id)).toEqual([{ name: over, cents: 700 }]);
+  });
+});
+
+describe('zip 130 round 5: a Finalize pick at 0 or below is revealed by name, without the pill', () => {
+  it('zip130_sr_nonum: the name for everyone in the night (no number), the card and the $7 after the moment, nothing outside the night until the hold ends', async () => {
+    const w = await previewWorld();
+    const made = (await w.stage('zip130_sr_nonum')) as { id: string; tapMs: number; who: { over: string } };
+    const over = made.who.over;
+    expect(over).toBeTruthy();
+    const rec = JSON.parse((w.raw.prepare('SELECT award_pick FROM tournaments WHERE id = ?').get(made.id) as { award_pick: string }).award_pick).overWon;
+    expect(rec.winners[0].avg).toBeLessThanOrEqual(0);
+    expect(w.overCredit(made.id)).toEqual([{ name: over, cents: 700 }]);
+    w.ctx.app.now = made.tapMs + 1000;
+    for (const n of NAMES.slice(1)) {
+      const o = (await w.group(n)).tournament.results.over;
+      expect(o, n).toEqual({ names: over, ...(n === over ? { mine: true } : {}), people: [{ name: over, ...(n === over ? { mine: true } : {}) }] });
+      expect(JSON.stringify(o), n).not.toMatch(/avg|\$|cents|amount/i);
+    }
+    for (const at of [made.tapMs + 1000, made.tapMs + REVEAL_HOLD_MS + 500]) {
+      w.ctx.app.now = at;
+      expect(JSON.stringify(await w.group('Kai'))).not.toMatch(LEAK);
+    }
+    w.ctx.app.now = made.tapMs + REVEAL_OVER_HOLD_MS;
+    expect((await w.group('Kai')).tournament.results.over).toEqual({ names: over, people: [{ name: over }] });
+    expect((await w.group(over)).tourAwards.congrats).toMatchObject({ overCents: 700 });
+  });
+
+  it('a shared award: every winner gets a row; the pill only for a number above 0', async () => {
+    const w = await previewWorld();
+    const made = (await w.stage('zip130_sr_only')) as { id: string; tapMs: number; who: { over: string; nobody: string } };
+    const pick = JSON.parse((w.raw.prepare('SELECT award_pick FROM tournaments WHERE id = ?').get(made.id) as { award_pick: string }).award_pick);
+    const ids = w.raw.prepare('SELECT id, display_name FROM players WHERE display_name IN (?, ?)').all(made.who.over, made.who.nobody) as { id: string; display_name: string }[];
+    const id = (n: string) => ids.find((x) => x.display_name === n)!.id;
+    pick.overWon.winners = [
+      { id: id(made.who.over), name: made.who.over, cents: 350, avg: 1.2 },
+      { id: id(made.who.nobody), name: made.who.nobody, cents: 350, avg: -0.3 },
+    ];
+    w.raw.prepare('UPDATE tournaments SET award_pick = ? WHERE id = ?').run(JSON.stringify(pick), made.id);
+    w.ctx.app.now = made.tapMs + 1000;
+    expect((await w.group(made.who.nobody)).tournament.results.over.people).toEqual([{ name: made.who.over, avg: 1.2 }, { name: made.who.nobody, mine: true }]);
   });
 });
 

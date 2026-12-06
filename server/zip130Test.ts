@@ -13,6 +13,7 @@
 //                    real code, timed 6 seconds after the stage tap, with the Overachiever set at Finalize (Edit awards' choice) to a player who
 //                    won nothing else / to 1st place / to 2nd place. View as anyone in the night: the board, then "And the Overachiever is..."
 //                    and the name. View as the Overachiever: after it, Home's face-down prize cards. The answer names who to view as (`who`).
+//   zip130_sr_nonum  round 5, "130: pick with no number": the same, the Finalize pick a player at 0 or below: the name, no pill.
 // The three secondary reveal stages first turn the award's switch on if its row is missing: the preview database is shared, and a re-seed from another channel
 // drops the row (it happened twice in this zip), which would make End record no award. This is the preview-only test route; live never runs it.
 import type { Ctx } from './context';
@@ -20,7 +21,7 @@ import type { requireAdmin } from './auth';
 import { OVERACHIEVER, withOver, withOverPick } from '../shared/overachiever';
 import { newId } from './crypto';
 
-export const ZIP130_STAGES = ['zip130_night', 'zip130_end', 'zip130_revealed', 'zip130_off', 'zip130_doubles', 'zip130_partner', 'zip130_sr_only', 'zip130_sr_first', 'zip130_sr_second'] as const;
+export const ZIP130_STAGES = ['zip130_night', 'zip130_end', 'zip130_revealed', 'zip130_off', 'zip130_doubles', 'zip130_partner', 'zip130_sr_only', 'zip130_sr_first', 'zip130_sr_second', 'zip130_sr_nonum'] as const;
 export type Zip130Stage = (typeof ZIP130_STAGES)[number];
 export const isZip130Stage = (s: unknown): s is Zip130Stage => typeof s === 'string' && (ZIP130_STAGES as readonly string[]).includes(s);
 
@@ -75,7 +76,8 @@ export async function zip130Stage(ctx: Ctx, group: Group, stage: Zip130Stage, de
       return { ...(await deps.partner()), stage };
     case 'zip130_sr_only':
     case 'zip130_sr_first':
-    case 'zip130_sr_second': {
+    case 'zip130_sr_second':
+    case 'zip130_sr_nonum': {
       const org = await deps.organizer();
       let over: string | null = null;
       let nobody: string | null = null;
@@ -101,7 +103,10 @@ export async function zip130Stage(ctx: Ctx, group: Group, stage: Zip130Stage, de
         // (a number of 0 or below shows nothing at all).
         const rest = ranked.filter((p) => (p.finish ?? 0) >= 3);
         const best = [...rest].sort((a, b) => (b.avg ?? -99) - (a.avg ?? -99))[0] ?? null;
-        const pick = stage === 'zip130_sr_first' ? top(1) : stage === 'zip130_sr_second' ? top(2) : best && (best.avg ?? 0) > 0 ? best : null;
+        // Round 5, "pick with no number": Alex's Finalize pick is a player at 0 or below (3rd place or lower first): the name shows, no pill.
+        const low = [...rest, ...ranked.filter((p) => (p.finish ?? 0) < 3)].find((p) => p.avg !== null && p.avg <= 0) ?? null;
+        const pick =
+          stage === 'zip130_sr_first' ? top(1) : stage === 'zip130_sr_second' ? top(2) : stage === 'zip130_sr_nonum' ? low : best && (best.avg ?? 0) > 0 ? best : null;
         over = pick?.playerId ?? null;
         nobody = rest.find((p) => p.playerId !== over)?.playerId ?? null;
         const row = await ctx.db.prepare('SELECT award_pick FROM tournaments WHERE id = ? AND group_id = ?').bind(id, group.id).first<{ award_pick: string | null }>();
