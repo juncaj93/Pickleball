@@ -2,7 +2,7 @@
 // calendar and a fake Telegram. Never the real link: COURTRESERVE_FEED_URL here is a made-up address the fake fetch answers.
 import { describe, expect, it } from 'vitest';
 import { DAY, HOUR, playerPhone, sentText, setupGroup, TestApp } from './harness';
-import { BROKEN_TEXT, COURTRESERVE_SYNC } from '../shared/courtReserve';
+import { BACK_TEXT, BROKEN_TEXT, COURTRESERVE_SYNC } from '../shared/courtReserve';
 
 const SECRET = 'zip121-cron-secret-0123456789abcdef0123456789';
 const FAKE_URL = 'https://calendar.example.test/fake.ics';
@@ -180,14 +180,14 @@ describe('Zip 121: the clock reads the calendar', () => {
       // Home still has its copy (the Tue game is still booked, no "gone" card).
       const d = (await w.organizer.call('GET', '/api/admin/dashboard')).data;
       expect(d.courtReserve.cards.filter((c: any) => c.kind === 'gone')).toEqual([]);
-      // It reads again: quiet. Broken again later: one more Telegram.
+      // It reads again: one "calendar is back" (Zip 134). Broken again later: one more Telegram.
       w.feed.now = { status: 200, body: cal(ev(TUE, TUE_END, 'Court #4 - JPMorgan Chase')) };
       w.app.advance(5 * 60_000);
       await w.tick();
       w.feed.now = f;
       w.app.advance(5 * 60_000);
       await w.tick();
-      expect(w.crSent()).toEqual([BROKEN_TEXT, BROKEN_TEXT]);
+      expect(w.crSent()).toEqual([BROKEN_TEXT, BACK_TEXT, BROKEN_TEXT]);
     });
   }
 
@@ -455,5 +455,170 @@ describe('Zip 121: the clock reads the calendar', () => {
     expect(JSON.stringify(logs)).not.toContain(FAKE_URL);
     expect(w.feed.urls.every((u) => u === FAKE_URL)).toBe(true);
     void DAY;
+  });
+});
+
+// Zip 134 (🎾134.calendar-back): ONE "CourtReserve calendar is back." when a read works again, only after the can't-read Telegram went out.
+describe('Zip 134: calendar is back', () => {
+  const good = () => ({ status: 200, body: cal(ev(TUE, TUE_END, 'Court #4 - JPMorgan Chase')) });
+  const bad = () => ({ status: 500, body: 'oops' });
+  const step = async (w: Awaited<ReturnType<typeof world>>, f: Feed, minutes = 5) => {
+    w.feed.now = f;
+    w.app.advance(minutes * 60_000);
+    await w.tick();
+  };
+
+  it('fails then works: one can’t-read, then one back, in that order, never again on later good reads', async () => {
+    const w = await world();
+    await step(w, good());
+    for (let i = 0; i < 3; i++) await step(w, bad());
+    for (let i = 0; i < 3; i++) await step(w, good());
+    // A Home read after the clock's: nothing more.
+    await w.organizer.call('GET', '/api/admin/dashboard');
+    w.app.advance(11 * 60_000);
+    await w.organizer.call('GET', '/api/admin/dashboard');
+    await w.app.settle();
+    expect(w.crSent()).toEqual([BROKEN_TEXT, BACK_TEXT]);
+    // The same Open site button as every alert; never the feed address.
+    expect(w.sent.join('\n')).not.toContain(FAKE_URL);
+  });
+
+  it('works with no earlier alert: no back message', async () => {
+    const w = await world();
+    for (let i = 0; i < 4; i++) await step(w, good());
+    expect(w.crSent()).toEqual([]);
+  });
+
+  it('a blip that never sent the can’t-read alert (alerts off then) gets no back message', async () => {
+    const w = await world();
+    await step(w, good());
+    expect((await w.organizer.call('PUT', '/api/admin/alerts', { enabled: false })).status).toBe(200);
+    await step(w, bad());
+    expect((await w.organizer.call('PUT', '/api/admin/alerts', { enabled: true })).status).toBe(200);
+    await step(w, good());
+    await step(w, good());
+    expect(w.crSent()).toEqual([]);
+  });
+
+  it('two outages: two pairs', async () => {
+    const w = await world();
+    await step(w, good());
+    await step(w, bad());
+    await step(w, bad());
+    await step(w, good());
+    await step(w, good());
+    await step(w, bad());
+    await step(w, good());
+    expect(w.crSent()).toEqual([BROKEN_TEXT, BACK_TEXT, BROKEN_TEXT, BACK_TEXT]);
+  });
+
+  it('the back send fails: tried again 15 minutes later, at most 3 tries, then quiet', async () => {
+    const w = await world();
+    await step(w, good());
+    await step(w, bad());
+    expect(w.crSent()).toEqual([BROKEN_TEXT]);
+    let tries = 0;
+    const ok = w.app.env.TELEGRAM_FETCH;
+    w.app.env.TELEGRAM_FETCH = (async () => (tries++, new Response(JSON.stringify({ ok: false, description: 'down' }), { status: 500 }))) as typeof fetch;
+    await step(w, good());
+    expect(tries).toBe(1);
+    await step(w, good()); // 5 minutes later: too soon
+    expect(tries).toBe(1);
+    await step(w, good(), 15); // try 2 fails
+    expect(tries).toBe(2);
+    w.app.env.TELEGRAM_FETCH = ok;
+    await step(w, good(), 15); // try 3 works
+    expect(w.crSent()).toEqual([BROKEN_TEXT, BACK_TEXT]);
+    await step(w, good(), 15);
+    expect(w.crSent()).toEqual([BROKEN_TEXT, BACK_TEXT]);
+
+    // Three failures: it stops trying, and the next outage still gets its own pair.
+    await step(w, bad());
+    tries = 0;
+    w.app.env.TELEGRAM_FETCH = (async () => (tries++, new Response('{}', { status: 500 }))) as typeof fetch;
+    for (let i = 0; i < 5; i++) await step(w, good(), 15);
+    expect(tries).toBe(3);
+    w.app.env.TELEGRAM_FETCH = ok;
+    await step(w, good(), 15);
+    expect(w.crSent()).toEqual([BROKEN_TEXT, BACK_TEXT, BROKEN_TEXT]);
+    await step(w, bad());
+    await step(w, good());
+    expect(w.crSent()).toEqual([BROKEN_TEXT, BACK_TEXT, BROKEN_TEXT, BROKEN_TEXT, BACK_TEXT]);
+  });
+
+  it('review: after 3 failed tries, the clock pruning those tries 30 days later never brings it back with no outage', async () => {
+    const w = await world();
+    await step(w, good());
+    await step(w, bad());
+    const ok = w.app.env.TELEGRAM_FETCH;
+    w.app.env.TELEGRAM_FETCH = (async () => new Response('{}', { status: 500 })) as typeof fetch;
+    for (let i = 0; i < 5; i++) await step(w, good(), 15);
+    w.app.env.TELEGRAM_FETCH = ok;
+    const due = () => w.app.db.prepare("SELECT COUNT(*) AS n FROM task_log WHERE task = 'cr_back_due'").first<any>();
+    expect((await due()).n).toBe(0);
+    // What the 30 day prune does: the failed tries are gone.
+    await w.app.db.prepare("DELETE FROM task_log WHERE task = 'cr_back' AND kind = 'failed'").run();
+    for (let i = 0; i < 3; i++) await step(w, good());
+    expect(w.crSent()).toEqual([BROKEN_TEXT]);
+  });
+
+  it('a sent back message leaves no mark behind', async () => {
+    const w = await world();
+    await step(w, good());
+    await step(w, bad());
+    await step(w, good());
+    expect(w.crSent()).toEqual([BROKEN_TEXT, BACK_TEXT]);
+    expect((await w.app.db.prepare("SELECT COUNT(*) AS n FROM task_log WHERE task = 'cr_back_due'").first<any>()).n).toBe(0);
+  });
+
+  for (const [name, body] of [
+    ['Telegram alerts off', { enabled: false }],
+    ['Smart alerts off', { smartAlerts: false }],
+  ] as [string, Record<string, boolean>][]) {
+    it(`${name} when it reads again: nothing is sent, and nothing old goes out once they are back on`, async () => {
+      const w = await world();
+      await step(w, good());
+      await step(w, bad());
+      expect(w.crSent()).toEqual([BROKEN_TEXT]);
+      expect((await w.organizer.call('PUT', '/api/admin/alerts', body)).status).toBe(200);
+      await step(w, good());
+      await step(w, good());
+      const back = Object.fromEntries(Object.keys(body).map((k) => [k, true]));
+      expect((await w.organizer.call('PUT', '/api/admin/alerts', back)).status).toBe(200);
+      await step(w, good());
+      await step(w, good(), 20);
+      expect(w.crSent()).toEqual([BROKEN_TEXT]);
+    });
+  }
+
+  it('the preview shows it in the dashed box and sends nothing', async () => {
+    const w = await world({ env: { PREVIEW_CALM: 'on' } });
+    const home = async () => {
+      const d = (await w.organizer.call('GET', '/api/admin/dashboard')).data;
+      await w.app.settle();
+      return d;
+    };
+    const setFake = (body: string) =>
+      w.app.db
+        .prepare("INSERT OR REPLACE INTO task_log (id, group_id, session_id, task, kind, detail, at) VALUES ('fake1', (SELECT id FROM groups), NULL, 'cr_fake_feed', 'mark', ?, ?)")
+        .bind(body, new Date(w.app.now).toISOString())
+        .run();
+    await setFake(cal(ev(TUE, TUE_END, 'Court #3')));
+    await w.tick();
+    await setFake('');
+    w.app.advance(5 * 60_000);
+    await w.tick();
+    await setFake(cal(ev(TUE, TUE_END, 'Court #3')));
+    w.app.advance(5 * 60_000);
+    await w.tick();
+    const d = await home();
+    expect(d.courtReserve.wouldSend.map((x: any) => x.text)).toContain(BACK_TEXT);
+    expect(w.sent).toEqual([]);
+    expect(w.feed.reads).toBe(0);
+  });
+
+  it('the words: no em dash', () => {
+    expect(BACK_TEXT).toBe('CourtReserve calendar is back. Court statuses are up to date.');
+    expect(BACK_TEXT).not.toContain('—');
   });
 });

@@ -7,9 +7,13 @@
 //    a visible "would send" on Home instead of a message.
 //  - Everything kept lives in task_log (no new table): the last good copy, the per-game marks, the Telegram claims (shared/courtReserve.ts).
 //  - A broken or empty read keeps the last good copy and every status as it was, and sends ONE Telegram until a read works again.
+//    Zip 134: the read that works again sends ONE "CourtReserve calendar is back." only when that Telegram actually went out.
 //  - Never cancels, deletes or moves a game; never changes money, seats, tickets, scores or tournament data. It sets a game's court status
 //    and court (as Edit game does), and creates a missing game (as Add game does) with Alex in (as his own In does).
 import {
+  BACK_DUE_TASK,
+  BACK_TASK,
+  BACK_TEXT,
   BROKEN_TASK,
   BROKEN_TEXT,
   COURTRESERVE_SYNC,
@@ -254,8 +258,34 @@ async function pollInner(ctx: Ctx, group: GroupRow, alerts: AlertGate, outbox: G
     return { ...EMPTY('broken'), sent, ...(copy ? { events: copy.events } : {}) };
   }
   // It reads again: the broken Telegram may go again next time.
+  // Zip 134: when the can't-read Telegram went out, this same step makes the "calendar is back" one due (alerts allowed now; else nothing).
+  let backRows: readonly CrRow[] = loaded.rows;
+  let backDue = loaded.rows.some((r) => r.session_id === null && r.task === BACK_DUE_TASK && r.kind === 'mark');
   if (loaded.rows.some((r) => r.session_id === null && r.task === BROKEN_TASK && r.kind === 'sent')) {
-    await ctx.db.prepare("DELETE FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind IN ('sent', 'failed')").bind(group.id, BROKEN_TASK).run();
+    const brokenSent = "EXISTS (SELECT 1 FROM task_log WHERE group_id = ?1 AND session_id IS NULL AND task = ?2 AND kind = 'sent')";
+    const ops = sendOk
+      ? [
+          // Only while the claim is still there, so two reads at once make it due once: the last outage's "back" claim and tries go first.
+          ctx.db.prepare(`DELETE FROM task_log WHERE group_id = ?1 AND session_id IS NULL AND task = ?3 AND kind IN ('sent', 'failed') AND ${brokenSent}`).bind(group.id, BROKEN_TASK, BACK_TASK),
+          ctx.db
+            .prepare(
+              `INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) SELECT ?4, ?1, NULL, ?3, 'mark', NULL, ?5
+               WHERE ${brokenSent} AND NOT EXISTS (SELECT 1 FROM task_log WHERE group_id = ?1 AND session_id IS NULL AND task = ?3 AND kind = 'mark')`,
+            )
+            .bind(group.id, BROKEN_TASK, BACK_DUE_TASK, newId(), ctx.nowIso),
+        ]
+      : [];
+    const done = await ctx.db.batch([...ops, ctx.db.prepare("DELETE FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind IN ('sent', 'failed')").bind(group.id, BROKEN_TASK)]);
+    if (sendOk && (done[done.length - 1].meta?.changes ?? 0) > 0) {
+      // This read cleared the claim: the last outage's "back" rows are gone, so they no longer hold this one back.
+      backDue = true;
+      backRows = loaded.rows.filter((r) => !(r.session_id === null && r.task === BACK_TASK));
+    }
+  }
+  if (backDue && !sendOk) {
+    // The alerts are off (or Telegram is not set up): nothing is sent, and nothing old goes out later.
+    await ctx.db.prepare("DELETE FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark'").bind(group.id, BACK_DUE_TASK).run();
+    backDue = false;
   }
   const changedCopy = !copy || feedVersion(copy.events) !== feedVersion(read.events);
   await writeCopy(ctx, group, { v: 1, events: read.events, goodAt: ctx.nowIso }, changedCopy);
@@ -330,6 +360,19 @@ async function pollInner(ctx: Ctx, group: GroupRow, alerts: AlertGate, outbox: G
   if (markOps.length) await ctx.db.batch(markOps);
   for (const c of plan.create) if (await createGame(ctx, group, c)) result.created++;
 
+  // Zip 134: "calendar is back", first. The same claim and tries as the can't-read one (a claim already sent, or 3 failed tries, holds it back).
+  // Done once it went (or may have: a slow answer keeps its claim) or its 3 tries are used: the mark goes, so a failed try the clock prunes
+  // after 30 days can never bring it back with no outage (Zip 134 review).
+  const backFailed = backRows.filter((r) => r.session_id === null && r.task === BACK_TASK && r.kind === 'failed').length;
+  const backHeld = backRows.some((r) => r.session_id === null && r.task === BACK_TASK && r.kind === 'sent') || backFailed >= 3;
+  const dropDue = () => ctx.db.prepare("DELETE FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark'").bind(group.id, BACK_DUE_TASK).run();
+  if (backDue && sendOk && backHeld) await dropDue();
+  else if (backDue && sendOk) {
+    const n = await send(ctx, group, [{ sessionId: null, task: BACK_TASK, text: BACK_TEXT }], backRows);
+    result.sent += n;
+    if (n > 0) await dropDue();
+  }
+
   // The Telegrams, from the games as they are now (this read's changes applied).
   if (sendOk) {
     const nowGames = games.map((g) => {
@@ -345,7 +388,7 @@ async function pollInner(ctx: Ctx, group: GroupRow, alerts: AlertGate, outbox: G
     const list = crAlerts(now, plan, courtIssues(now), { bookings: COURTRESERVE_CANCEL_URL });
     // Zip 123: a game's own Telegram (Court changed, Court is gone, still booked) waits in the clock's outbox, to go with that game's others.
     const startOf = new Map(loaded.sessions.map((s) => [s.id, s.starts_at]));
-    result.sent = await send(ctx, group, list, loaded.rows.filter((r) => !(r.task === CR_GONE && plan.back.includes(r.session_id ?? ''))), outbox, startOf);
+    result.sent += await send(ctx, group, list, loaded.rows.filter((r) => !(r.task === CR_GONE && plan.back.includes(r.session_id ?? ''))), outbox, startOf);
   }
   return result;
 }
