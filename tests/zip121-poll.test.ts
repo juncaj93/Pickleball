@@ -546,6 +546,31 @@ describe('Zip 134: calendar is back', () => {
     expect(w.crSent()).toEqual([BROKEN_TEXT, BACK_TEXT, BROKEN_TEXT, BROKEN_TEXT, BACK_TEXT]);
   });
 
+  it('review: after 3 failed tries, the clock pruning those tries 30 days later never brings it back with no outage', async () => {
+    const w = await world();
+    await step(w, good());
+    await step(w, bad());
+    const ok = w.app.env.TELEGRAM_FETCH;
+    w.app.env.TELEGRAM_FETCH = (async () => new Response('{}', { status: 500 })) as typeof fetch;
+    for (let i = 0; i < 5; i++) await step(w, good(), 15);
+    w.app.env.TELEGRAM_FETCH = ok;
+    const due = () => w.app.db.prepare("SELECT COUNT(*) AS n FROM task_log WHERE task = 'cr_back_due'").first<any>();
+    expect((await due()).n).toBe(0);
+    // What the 30 day prune does: the failed tries are gone.
+    await w.app.db.prepare("DELETE FROM task_log WHERE task = 'cr_back' AND kind = 'failed'").run();
+    for (let i = 0; i < 3; i++) await step(w, good());
+    expect(w.crSent()).toEqual([BROKEN_TEXT]);
+  });
+
+  it('a sent back message leaves no mark behind', async () => {
+    const w = await world();
+    await step(w, good());
+    await step(w, bad());
+    await step(w, good());
+    expect(w.crSent()).toEqual([BROKEN_TEXT, BACK_TEXT]);
+    expect((await w.app.db.prepare("SELECT COUNT(*) AS n FROM task_log WHERE task = 'cr_back_due'").first<any>()).n).toBe(0);
+  });
+
   for (const [name, body] of [
     ['Telegram alerts off', { enabled: false }],
     ['Smart alerts off', { smartAlerts: false }],

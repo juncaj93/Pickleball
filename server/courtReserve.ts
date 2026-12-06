@@ -361,7 +361,17 @@ async function pollInner(ctx: Ctx, group: GroupRow, alerts: AlertGate, outbox: G
   for (const c of plan.create) if (await createGame(ctx, group, c)) result.created++;
 
   // Zip 134: "calendar is back", first. The same claim and tries as the can't-read one (a claim already sent, or 3 failed tries, holds it back).
-  if (backDue && sendOk) result.sent += await send(ctx, group, [{ sessionId: null, task: BACK_TASK, text: BACK_TEXT }], backRows);
+  // Done once it went (or may have: a slow answer keeps its claim) or its 3 tries are used: the mark goes, so a failed try the clock prunes
+  // after 30 days can never bring it back with no outage (Zip 134 review).
+  const backFailed = backRows.filter((r) => r.session_id === null && r.task === BACK_TASK && r.kind === 'failed').length;
+  const backHeld = backRows.some((r) => r.session_id === null && r.task === BACK_TASK && r.kind === 'sent') || backFailed >= 3;
+  const dropDue = () => ctx.db.prepare("DELETE FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark'").bind(group.id, BACK_DUE_TASK).run();
+  if (backDue && sendOk && backHeld) await dropDue();
+  else if (backDue && sendOk) {
+    const n = await send(ctx, group, [{ sessionId: null, task: BACK_TASK, text: BACK_TEXT }], backRows);
+    result.sent += n;
+    if (n > 0) await dropDue();
+  }
 
   // The Telegrams, from the games as they are now (this read's changes applied).
   if (sendOk) {
