@@ -10341,3 +10341,10 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
 - Alex: a Finalize pick at 0 or below points above expected is still revealed: the $7, the face-down card AND the full "And the Overachiever is..." moment with the name for everyone. Only the pill is left out (the number never reaches a phone, so no negative number on screen). A shared award: a row for each winner, the pill only on those above 0. Nobody and $0: nothing, as before.
 - Privacy unchanged: the name (and the pill when it exists) only in the name's own data, hidden until the reveal clock, nothing outside the night until the hold ends.
 - New stage "130: pick with no number" (zip130_sr_nonum): the Finalize pick is a player at 0 or below (3rd place or lower first). Pictures R13 (the moment) and R14 (the later Standings).
+
+## 🎾130.overachiever: LIVE (Alex's GO, Sat Dec 5, 10:25 PM Eastern)
+
+- Deployment a81d4ab9 (main 35b47e3). Rollback: 0fa3d7c3 (b1239ca, the 123 deploy). No migration.
+- Backup before: export-20261206032507 in pickleball-backups; Time Travel bookmark 00002cc6-00000000-00005139-dc36ee6e0bcd000c9b05151852e0bba6.
+- The Overachiever switch on live was OFF before the deploy and was left OFF (Alex: set it only if it was already ON). Settings > Feature switches > Overachiever award turns it on.
+- Read on live after the deploy (read-only queries): no tournament has an Overachiever pick or award, no Overachiever credit rows, no new tournament (5, the newest from Nov 18). Cold Open untouched.
