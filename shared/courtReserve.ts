@@ -538,6 +538,15 @@ export function crAlerts(i: CrInput, plan: SyncPlan, issues: readonly CrIssue[],
 export const BROKEN_TASK = 'cr_broken';
 export const BROKEN_TEXT = 'CourtReserve calendar can’t be read. Court statuses stay as they were until it works again.';
 
+/**
+ * Zip 134 (🎾134.calendar-back): the one Telegram when the calendar reads again, only after the can't-read one actually went out. The good
+ * read that clears the can't-read claim leaves a "due" mark (task_log, no game) in the same step; the claim BACK_TASK is sent with the same
+ * claim, retry (3 tries, 15 minutes apart) and alert switches as the can't-read one. A new outage's can't-read alert makes it due once more.
+ */
+export const BACK_TASK = 'cr_back';
+export const BACK_DUE_TASK = 'cr_back_due';
+export const BACK_TEXT = 'CourtReserve calendar is back. Court statuses are up to date.';
+
 /** The stored copy (CR_FEED_TASK detail). */
 export interface FeedCopy {
   v: 1;
