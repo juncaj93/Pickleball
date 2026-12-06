@@ -19,8 +19,8 @@ const noop = () => undefined;
  * Zip 83 (Alex, Nov 24; SITE_RULES "Tournament test list"): the page shows only the stages of the zip being tested. Every older stage, and the
  * older look tools (Ball look, Pools look), sit behind one small "All tests" link at the bottom. The next zip changes THIS_ZIP to its own.
  */
-// Zip 131 (🎾131.cleanup): only this zip's one stage (Alex's rule: the page shows the zip being tested; 123, 127 and 121 sit behind All tests).
-const THIS_ZIP: readonly string[] = ['zip131_start', 'zip131_late_drop'];
+// Zip 133 (🎾133.guest): only this zip's one stage (Alex's rule: the page shows the zip being tested; 131, 130, 123, 127 and 121 sit behind All tests).
+const THIS_ZIP: readonly string[] = ['zip133_org_guest'];
 
 /**
  * Zip 88: picture 2's moment as a LOOK (that page only): Court 1 started a Round 4 game early while Court 2 still plays Round 3 at Play to 9.
@@ -43,6 +43,12 @@ const EARLY_LOOK: NightModel = {
 };
 
 const STAGES = [
+  // Zip 133 (🎾133.guest): the organizer brings a guest under his own name (server/zip133Test.ts).
+  {
+    stage: 'zip133_org_guest',
+    label: '133: organizer guest (start here)',
+    line: 'Three games, Alex plus Parker, Rowan, Sage and Wren paid. Tomorrow 5 PM: Players > Alex’s three dots > Add a guest. Earlier today, Alex + Sam: Finalize, $9 each. Earlier today, no guest: Finalize, $11 each. Then Money.',
+  },
   // Zip 130 (🎾130.overachiever): the Overachiever award (Settings > Feature switches > Overachiever award, ON in the preview).
   { stage: 'zip130_sr_only', label: '130: secondary reveal: only the award', line: 'The reveal starts 6 seconds after the tap. View as anyone in the night: the board, then "And the Overachiever is..." and the name.' },
   { stage: 'zip130_sr_first', label: '130: secondary reveal: 1st place too', line: 'The same, the Overachiever is 1st place: three prize cards on their Home after it.' },

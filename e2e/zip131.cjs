@@ -254,11 +254,17 @@ async function cardsAndCourt() {
         await a.page.locator('[data-tm-test-row="home"]').click();
         await a.page.locator('[data-tm-test-current]').waitFor({ timeout: 10000 });
         const now = await a.page.locator('[data-tm-test-current] [data-tm-stage]').evaluateAll((els) => els.map((e) => e.getAttribute('data-tm-stage')));
-        assert(now.join(',') === 'zip131_start,zip131_late_drop', `the short list: ${now}`);
-        assert((await a.page.locator('[data-tm-stage]').count()) === 2, 'another stage before All tests');
-        const btn = a.page.locator('[data-tm-stage="zip131_start"]');
+        // A later zip takes the top list (THIS_ZIP; Zip 133 did): then 131's stages sit behind the small "All tests" link.
+        const later = now.join(',') !== 'zip131_start,zip131_late_drop';
+        if (later) {
+          assert(!now.includes('zip131_start'), `the short list: ${now}`);
+          await a.page.locator('[data-tm-test-all-link]').click();
+        } else {
+          assert((await a.page.locator('[data-tm-stage]').count()) === 2, 'another stage before All tests');
+          assert((await a.page.locator('[data-tm-steps] li').count()) === 9, 'six steps for start here, three for the late drop');
+        }
+        const btn = a.page.locator('[data-tm-stage="zip131_start"]').first();
         assert(flat(await btn.innerText()) === '131: cleanup (start here)', 'the label');
-        assert((await a.page.locator('[data-tm-steps] li').count()) === 9, 'six steps for start here, three for the late drop');
         await btn.click();
         await a.page.locator('.toast-msg', { hasText: '131: cleanup (start here): ready' }).waitFor({ timeout: 20000 });
         await b.noWider(a.page, `G ${width} ${scheme}`);
