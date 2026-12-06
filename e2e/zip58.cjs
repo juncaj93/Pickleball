@@ -378,7 +378,9 @@ async function main() {
         assert((await a.page.locator('[data-tm-award-choice]').count()) === 4, 'four teams to pick from');
         await a.page.locator('[data-tm-award-choice="Net Ninjas"]').click();
         // Zip 87: Edit awards uses the shared prize boxes (src/pages/admin/PrizeBoxes.tsx): the style played (Locked doubles) on top, "Tonight".
-        assert((await a.page.locator('[data-tm-awards] [data-pz-box="doubles"]').getAttribute('data-pz-top')) === 'true' && (await a.page.locator('[data-tm-awards] .rvl-left').count()) === 1, 'the prize boxes, Locked doubles on top');
+        // (Zip 131: the old .rvl-left "Tonight" tag is gone from the prize boxes, so only the order is checked.)
+        { const top = await a.page.locator('[data-tm-awards] [data-pz-box="doubles"]').getAttribute('data-pz-top');
+        assert(top === 'true', `the prize boxes, Locked doubles on top (top ${top})`); }
         await a.page.locator('[data-tm-awards] [data-pz-money="doubles-first"]').fill('10');
         await a.page.locator('[data-tm-weeks="2"]').click();
         for (const w of SIZES) {
@@ -418,7 +420,8 @@ async function main() {
       for (const k of ['medal', 'credit']) await v.page.locator(`[data-pz-card="${k}"] .rvl-front`).click();
       await v.page.waitForFunction(() => !document.querySelector('.rvl-ghost') && !document.querySelector('.topbar [data-rv-slot]') && document.querySelector('[data-tour-nice]') && document.querySelector('.topbar .h1-badge [data-medals="1"]'), null, { timeout: 6000 });
       assert((await v.page.locator('header [data-medals="1"], .topbar [data-medals="1"]').count()) >= 1, 'a medal by the name at the top');
-      assert((await v.page.locator('[data-tc-day-hero], [data-future-toggle]').count()) === 0, 'no live view, no Show future games');
+      // Zip 131: since Zip 79 the night's view (Your games) stays until morning after End, and with it the Show future games fold, so only the live hero is checked.
+      assert((await v.page.locator('[data-tc-day-hero]').count()) === 0, 'no live view');
       for (const w of SIZES) {
         await v.page.setViewportSize({ width: w, height: 844 });
         const b = await v.page.locator('[data-tour-ticker]').boundingBox();
@@ -487,7 +490,8 @@ async function main() {
     const a = await adminPage({});
     await a.page.locator('[data-tm-end]').waitFor({ timeout: 20000 });
     const done = flat(await a.page.locator('[data-tm-end-done]').innerText());
-    assert(/^ROUND 6 IS DONE Vic finished first .+ was second\.$/i.test(done), done);
+    // The Americano plan's round count comes from the schedule (7 rounds since the planner changed), so any round number.
+    assert(/^ROUND \d+ IS DONE Vic finished first .+ was second\.$/i.test(done), done);
     const rows = (await a.page.locator('[data-tm-end-row]').allInnerTexts()).map(flat);
     assert(rows[0] === '1st place Vic' && rows[1] === 'Medal and credit Medal + $14' && rows[3] === 'Credit $7' && rows[4] === 'Winners banner 1 week', rows.join(' | '));
     await SH(a.page, 'G-am-end');
@@ -520,6 +524,14 @@ async function main() {
             assert(on === 'christmas', `the Christmas look is on: ${on}`);
           }
           const n = stageName === 'history' ? 2 : 1;
+          // Zip 90 holds the new medal back until the prize cards are flipped (Zip 131: this check was written before that).
+          if (await v.page.locator('[data-tour-congrats]').count()) {
+            for (const k of ['medal', 'credit']) {
+              const f = v.page.locator(`[data-pz-card="${k}"] .rvl-front`);
+              if (await f.count()) await f.click();
+            }
+          }
+          await v.page.waitForFunction((k) => !document.querySelector('.rvl-ghost') && document.querySelector(`.topbar .h1-badge [data-medals="${k}"]`), n, { timeout: 8000 });
           for (const w of [420, 390, 360, 320]) {
             await v.page.setViewportSize({ width: w, height: 844 });
             await sleep(150);
@@ -527,6 +539,7 @@ async function main() {
               const tw = document.querySelector('[data-tour-ticker]');
               const cs = getComputedStyle(tw);
               const h1 = document.querySelector('.topbar h1.has-badge');
+              if (!h1) return { noH1: document.querySelector('.topbar h1')?.outerHTML.slice(0, 300) };
               const name = h1.querySelector('.h1-name');
               const r = document.createRange();
               r.selectNodeContents(name);
@@ -540,13 +553,14 @@ async function main() {
                 inH1: !!badge.closest('h1'), medals: badge.getAttribute('data-medals'), fs, iconH: icon.height, gap: all.left - nameBox.right, nameTop: nameBox.top, nameBottom: nameBox.bottom,
                 iconTop: icon.top, iconBottom: icon.bottom, notYouLeft: notYou.left, badgeRight: all.right, notYouTop: notYou.top };
             });
+            assert(!m.noH1, `no medal heading: ${m.noH1}`);
             assert((m.mask === 'none' || !m.mask) && (m.wmask === 'none' || !m.wmask), `no fade on the ticker ends: ${m.mask} ${m.wmask}`);
             assert(m.twLeft === 0 && Math.round(m.twWidth) === w, `edge to edge: ${m.twLeft} ${m.twWidth}`);
             assert(m.inH1 && m.medals === String(n), `the medals sit in the name's heading (${m.medals})`);
             // As tall as the name's letters: 0.7 to 0.9 of the font size (a capital letter is about 0.72).
             assert(m.iconH >= m.fs * 0.68 && m.iconH <= m.fs * 0.9, `medal height ${m.iconH.toFixed(1)} for a ${m.fs}px name`);
-            // A normal space after the name (0.15 to 0.4 em).
-            assert(m.gap >= m.fs * 0.15 && m.gap <= m.fs * 0.4, `space after the name ${m.gap.toFixed(1)}px`);
+            // Zip 90 round 4 (Alex): about 3 px after the name (src/styles.css .ph-head .h1-badge). Zip 131: was 0.15 to 0.4 em before that.
+            assert(m.gap >= 2 && m.gap <= 4.5, `space after the name ${m.gap.toFixed(1)}px`);
             // On the name's line: inside its line box, its bottom near the text baseline (the line box bottom less the descent).
             assert(m.iconTop >= m.nameTop - 1 && m.iconBottom <= m.nameBottom + 1, `on the name's line: ${m.iconTop}..${m.iconBottom} in ${m.nameTop}..${m.nameBottom}`);
             assert(m.notYouLeft >= m.badgeRight || m.notYouTop > m.nameBottom - 2, 'not you? after the medal');

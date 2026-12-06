@@ -59,9 +59,9 @@ describe('every place that names today’s game', () => {
     expect(body.split('\n')[0]).toMatch(new RegExp(`^Pickleball ${word} @ `));
     const s = { startsAt: iso, endsAt: iso };
     const by = word === 'tonight' ? 'tonight' : 'now';
-    expect(checkInTextLastCall(s, TZ, NOW, 5, 'x')).toContain(`Do it ${by} to avoid cancel fees.`);
-    expect(needPlayersTextLastCall(s, TZ, NOW, 2, 2, 'x')).toContain(`Join ${by}.`);
-    expect(checkInTextPayLine(s, TZ, NOW, 5, 1400, 'x')).toContain(`Tell me ${by}.`);
+    expect(checkInTextLastCall(s, TZ, NOW, 5, 'x')).toContain(`Tell me ${by} to avoid cancel fees.`);
+    expect(needPlayersTextLastCall(s, TZ, NOW, 2, 2, 'x')).toContain(`we cancel the court ${by}.`);
+    expect(checkInTextPayLine(s, TZ, NOW, 'x').split('\n')[0]).toMatch(new RegExp(`^Pickleball ${word} @ `));
   });
 
   it('tomorrow is unchanged, daytime or evening', () => {
@@ -69,7 +69,7 @@ describe('every place that names today’s game', () => {
       expect(playerDay(iso, TZ, NOW).word).toBe('tomorrow');
       expect(tileDay(iso, TZ, NOW, true)).toBe('tomorrow');
       expect(shortDayWord(iso, TZ, NOW)).toBe('Tomorrow');
-      expect(checkInTextLastCall({ startsAt: iso, endsAt: iso }, TZ, NOW, 5, 'x')).toContain('Do it tonight to avoid cancel fees.');
+      expect(checkInTextLastCall({ startsAt: iso, endsAt: iso }, TZ, NOW, 5, 'x')).toContain('Tell me tonight to avoid cancel fees.');
     }
   });
 });

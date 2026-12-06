@@ -477,10 +477,11 @@ describe('the Text menu and Home suggestion cards', () => {
       expect(ids.includes('need')).toBe(n < 4);
       expect(ids.includes('checkin')).toBe(n >= 4);
       for (const i of items) {
-        expect(i.body.endsWith(` ${LINK}`), i.body).toBe(true);
+        // Zip 131 round 2: the link ends every text, after a space or (the new words) a blank line.
+        expect(i.body.endsWith(LINK) && /\s$/.test(i.body.slice(0, -LINK.length)), i.body).toBe(true);
         expect(i.body).not.toMatch(/\bsent\b|ASAP|Down to 5|Now 6/i);
       }
-      if (n < 4) expect(items.find((i) => i.id === 'need')!.body).toBe(`Need ${4 - n} more for pickleball tomorrow, 8:00 PM. In? ${LINK}`);
+      if (n < 4) expect(items.find((i) => i.id === 'need')!.body).toBe(`Pickleball tomorrow @ 8pm!\nOnly ${n} in. We need ${4 - n} more or we cancel the court tonight.\n\n${LINK}`);
     }
   });
 
@@ -498,7 +499,7 @@ describe('the Text menu and Home suggestion cards', () => {
     const { d, all } = await at('2026-11-02T19:00:00-05:00');
     const c = all.find((x) => x.kind === 'checkin')!;
     expect(c).toBeDefined();
-    expect(c.body).toBe(`Pickleball tomorrow, 8:00 PM. Can’t make it? Update here: ${LINK}`);
+    expect(c.body).toBe(`Pickleball tomorrow @ 8pm!\nCan’t make it? Let me know.\n\n${LINK}`);
     const phonesOf = (names: string[]) => names.map((n) => d.players.find((p: any) => p.name === n).phone);
     expect([...c.phones].sort()).toEqual(phonesOf(ALL.slice(0, 6)).sort());
     // Still there right before the game; gone once it starts.

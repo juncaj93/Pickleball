@@ -43,7 +43,7 @@ describe('the Text menu shows only the texts that fit', () => {
     const { items } = await menu(ctx, s.id);
     expect(ids(items)).toEqual(['share', 'need']);
     expect(items[0].body).toBe(`Pickleball Tue Nov 3, 8:00 PM. In or out here: ${LINK}`);
-    expect(items[1].body).toBe(`Need 2 more for pickleball Tue Nov 3, 8:00 PM. In? ${LINK}`);
+    expect(items[1].body).toMatch(new RegExp(`^Pickleball Tue Nov 3 @ 8pm!\\nOnly 2 in\\. We need 2 more or we cancel the court (tonight|now|soon)\\.\\n\\n${LINK}$`));
     for (const i of items) expect([i.chat, i.phones, i.who]).toEqual([true, [], 'Group chat, you pick']);
   });
   it('3 in: Need players says need 1', async () => {
@@ -52,7 +52,7 @@ describe('the Text menu shows only the texts that fit', () => {
     await join(ctx, s.id, ['Blair', 'Casey', 'Devon']);
     const { items } = await menu(ctx, s.id);
     expect(ids(items)).toEqual(['share', 'need']);
-    expect(items[1].body).toBe(`Need 1 more for pickleball Tue Nov 3, 8:00 PM. In? ${LINK}`);
+    expect(items[1].body).toMatch(new RegExp(`^Pickleball Tue Nov 3 @ 8pm!\\nOnly 3 in\\. We need 1 more or we cancel the court (tonight|now|soon)\\.\\n\\n${LINK}$`));
   });
   it('exactly 4 in: Share and Check-in, Check-in to the 4 saved numbers (never the organizer), Missing numbers named', async () => {
     const ctx = await group();
@@ -68,7 +68,7 @@ describe('the Text menu shows only the texts that fit', () => {
     expect(c.phones).toEqual([phoneOf(ctx, d, 'Blair'), phoneOf(ctx, d, 'Casey')]);
     expect(c.missing).toEqual(['Devon']);
     expect(c.who).toBe('Everyone signed up');
-    expect(c.body).toMatch(/^Pickleball (tomorrow|Tue Nov 3), 8:00 PM\. Can’t make it\? Update here: pickleball\.juncaj\.net$/);
+    expect(c.body).toMatch(/^Pickleball (tomorrow|Tue Nov 3) @ 8pm!\nCan’t make it\? Let me know\.\n\npickleball\.juncaj\.net$/);
     // It opens one group text to those numbers.
     expect(smsHref(c.phones, c.body, true)).toContain('sms://open?addresses=');
   });
@@ -77,9 +77,9 @@ describe('the Text menu shows only the texts that fit', () => {
     const s = await on(ctx, '2026-11-03');
     await join(ctx, s.id, ['Alex', 'Blair', 'Casey', 'Devon']);
     ctx.app.now = Date.parse('2026-11-02T14:00:00Z'); // Mon 9:00 AM
-    expect((await menu(ctx, s.id)).items.find((i) => i.id === 'checkin')!.body).toBe(`Pickleball tomorrow, 8:00 PM. Can’t make it? Update here: ${LINK}`);
+    expect((await menu(ctx, s.id)).items.find((i) => i.id === 'checkin')!.body).toBe(`Pickleball tomorrow @ 8pm!\nCan’t make it? Let me know.\n\n${LINK}`);
     ctx.app.now = Date.parse('2026-11-03T14:00:00Z'); // Tue 9:00 AM
-    expect((await menu(ctx, s.id)).items.find((i) => i.id === 'checkin')!.body).toBe(`Pickleball tonight, 8:00 PM. Can’t make it? Update here: ${LINK}`);
+    expect((await menu(ctx, s.id)).items.find((i) => i.id === 'checkin')!.body).toBe(`Pickleball tonight @ 8pm!\nCan’t make it? Let me know.\n\n${LINK}`);
   });
   it('Check-in goes to everyone signed up, the waitlist too, with the new words', async () => {
     const ctx = await group();
@@ -90,7 +90,7 @@ describe('the Text menu shows only the texts that fit', () => {
     const c = items.find((i) => i.id === 'checkin')!;
     expect(c.who).toBe('Everyone signed up');
     expect(c.phones.sort()).toEqual(['Alex', 'Blair', 'Casey', 'Devon', 'Emery'].map((n) => phoneOf(ctx, d, n)).sort());
-    expect(c.body).toBe(`Pickleball tomorrow, 8:00 PM. Can’t make it? Update here: ${LINK}`);
+    expect(c.body).toBe(`Pickleball tomorrow @ 8pm!\nCan’t make it? Let me know.\n\n${LINK}`);
   });
   it('under 4 in: no Check-in, Need players instead', async () => {
     const ctx = await group();

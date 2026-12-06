@@ -394,8 +394,9 @@ function bookTask(s: TaskSession, nowMs: number, o: TaskOptions): Built | null {
   const holiday = s.holiday ? ` (${s.holiday})` : '';
   const opensAt = timeOf(t.courtOpens, o.tz);
   const text = `Booking for ${date} ${nowMs < t.courtOpens ? 'opens' : 'opened'} at ${opensAt}${holiday}.`;
-  // There is no "I booked it" button any more: the organizer moves the game's court switch to Booked.
-  const tail = `Book: ${o.links.book}\nThen set it to Booked: ${o.links.admin}`;
+  // Zip 131: only the Book link. The CourtReserve sync fills the court in once it is booked, so there is nothing to set by hand (this ping only
+  // goes while the calendar shows the game NOT booked).
+  const tail = `Book: ${o.links.book}`;
   const alerts: TaskAlert[] = [];
   alertIf(alerts, s, 'book', t.bookingHeadsUp, `Booking for ${date} opens at ${opensAt}${holiday}. ${tail}`);
   // Zip 86: no court Waitlist, so the reminder goes for every game still not booked.

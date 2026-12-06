@@ -135,7 +135,8 @@ async function main() {
         const text = card.getByRole('link', { name: /^Text/ });
         const { to, body } = smsOf(await text.getAttribute('href'));
         assert(to.length === 0, 'a group chat has no numbers');
-        assert(body === 'Need 2 more for pickleball Tue Nov 3, 8:00 PM. In? localhost:' + PORT, `body: ${body}`);
+        // Zip 131 round 2: Need players in Alex's words whichever switches are on.
+        assert(body === 'Pickleball Tue Nov 3 @ 8pm!\nOnly 2 in. We need 2 more or we cancel the court soon.\n\nlocalhost:' + PORT, `body: ${body}`);
         const m = await card.evaluate((el) => {
           const box = el.getBoundingClientRect();
           const btn = el.querySelector('a.btn').getBoundingClientRect();
@@ -193,7 +194,7 @@ async function main() {
       const card = cards(page).first();
       await card.waitFor();
       const { body } = smsOf(await card.getByRole('link', { name: /^Text/ }).getAttribute('href'));
-      assert(/^Need 1 more for pickleball/.test(body), body);
+      assert(/^Pickleball [^!]+!\nOnly 3 in\. We need 1 more or we cancel the court (tonight|now|soon)\./.test(body), body);
     });
     await check('with 4 in the Need card is gone; the last call (25 hours before, 7:00 PM for an 8:00 PM game) brings Check-in to the 4 who are in', async () => {
       await roster(thu, 'Julian');
@@ -208,7 +209,7 @@ async function main() {
       assert(/^Check-in: /.test(await card.getAttribute('aria-label')), await card.getAttribute('aria-label'));
       const { to, body } = smsOf(await card.getByRole('link', { name: /^Text/ }).getAttribute('href'));
       assert(to.length === 4, `numbers: ${to}`);
-      assert(body === 'Pickleball tomorrow, 8:00 PM. Can’t make it? Update here: localhost:' + PORT, body);
+      assert(body === 'Pickleball tomorrow @ 8pm!\nCan’t make it? Let me know.\n\nlocalhost:' + PORT, body);
       assert(/4 players/.test(await card.innerText()), 'who it goes to');
     });
     await ctx.close();

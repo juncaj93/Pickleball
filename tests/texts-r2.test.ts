@@ -94,11 +94,11 @@ describe('TEXTS_R2: the prefilled texts, exact words', () => {
   });
   it('2. need players (also Find a sub, with tonight / today)', () => {
     expect(needPlayersTextR2(TUE, TZ, MON_7PM, 3, 1, LINK)).toBe(
-      ['Pickleball tomorrow @ 8pm!', '3 in, need 1 more.', "Want in? Join tonight, otherwise we’ll have to cancel.", '', LINK].join('\n'),
+      ['Pickleball tomorrow @ 8pm!', 'Only 3 in. We need 1 more or we cancel the court tonight.', '', LINK].join('\n'),
     );
-    expect(needPlayersTextR2(TUE, TZ, at('2026-10-28T16:00:00Z'), 3, 1, LINK).split('\n').slice(0, 3)).toEqual(['Pickleball Tue Nov 3 @ 8pm!', '3 in, need 1 more.', "Want in? Join early, otherwise we’ll have to cancel."]);
-    expect(needPlayersTextR2(TUE, TZ, TUE_NOON, 2, 2, LINK).split('\n').slice(0, 2)).toEqual(['Pickleball tonight @ 8pm!', '2 in, need 2 more.']);
-    expect(needPlayersTextR2({ startsAt: '2026-11-03T17:00:00.000Z' }, TZ, at('2026-11-03T13:00:00Z'), 0, 4, LINK).split('\n').slice(0, 2)).toEqual(['Pickleball today @ 12pm!', '0 in, need 4 more.']);
+    expect(needPlayersTextR2(TUE, TZ, at('2026-10-28T16:00:00Z'), 3, 1, LINK).split('\n').slice(0, 2)).toEqual(['Pickleball Tue Nov 3 @ 8pm!', 'Only 3 in. We need 1 more or we cancel the court soon.']);
+    expect(needPlayersTextR2(TUE, TZ, TUE_NOON, 2, 2, LINK).split('\n').slice(0, 2)).toEqual(['Pickleball tonight @ 8pm!', 'Only 2 in. We need 2 more or we cancel the court tonight.']);
+    expect(needPlayersTextR2({ startsAt: '2026-11-03T17:00:00.000Z' }, TZ, at('2026-11-03T13:00:00Z'), 0, 4, LINK).split('\n').slice(0, 2)).toEqual(['Pickleball today @ 12pm!', 'Only 0 in. We need 4 more or we cancel the court now.']);
   });
   it('3. share the game', () => {
     expect(shareTextR2(TUE, TZ, MON_7PM, LINK)).toBe(['Pickleball tomorrow @ 8pm!', 'In or out here:', '', LINK].join('\n'));
@@ -287,15 +287,15 @@ describe('TEXTS_R2: the switch', () => {
 
 describe('TEXTS_R2: the Text menu', () => {
   const ON = { [TEXTS_R2_HEADER]: 'on' };
-  it('OFF: every text is exactly the old words', async () => {
+  it('OFF: the old one-line words, except Need players (Zip 131 round 2: one wording either way)', async () => {
     const w = await world();
     const d = await dash(w);
     const s = sessionOn(d, '2026-11-03');
     await joinAll(w, s.id, ['Blair', 'Casey']);
     const d2 = await dash(w);
     const items = sessionTexts(d2, sessionOn(d2, '2026-11-03'), Date.parse(d2.now));
-    expect(items.map((i) => i.body)).toEqual([`Pickleball Tue Nov 3, 8:00 PM. In or out here: ${LINK}`, `Need 2 more for pickleball Tue Nov 3, 8:00 PM. In? ${LINK}`]);
-    expect(items.some((i) => i.body.includes('\n'))).toBe(false);
+    expect(items.map((i) => i.body)).toEqual([`Pickleball Tue Nov 3, 8:00 PM. In or out here: ${LINK}`, `Pickleball Tue Nov 3 @ 8pm!\nOnly 2 in. We need 2 more or we cancel the court soon.\n\n${LINK}`]);
+    expect(items[0].body.includes('\n')).toBe(false);
   });
   it('ON, 2 in: share and need players, new words, both to a group chat', async () => {
     const w = await world();
@@ -305,7 +305,7 @@ describe('TEXTS_R2: the Text menu', () => {
     const items = sessionTexts(d, sessionOn(d, '2026-11-03'), Date.parse(d.now));
     expect(items.map((i) => i.id)).toEqual(['share', 'need']);
     expect(items[0].body).toBe(`Pickleball Tue Nov 3 @ 8pm!\nIn or out here:\n\n${LINK}`);
-    expect(items[1].body).toBe(`Pickleball Tue Nov 3 @ 8pm!\n2 in, need 2 more.\nWant in? Join early, otherwise we’ll have to cancel.\n\n${LINK}`);
+    expect(items[1].body).toBe(`Pickleball Tue Nov 3 @ 8pm!\nOnly 2 in. We need 2 more or we cancel the court soon.\n\n${LINK}`);
     for (const i of items) expect([i.chat, i.phones]).toEqual([true, []]);
   });
   it('ON, 4 in: the check-in opens with NO recipients (OFF it goes to the numbers)', async () => {
@@ -510,8 +510,8 @@ describe('TEXTS_R2: #5 booking heads-up at 6:55 AM, #6 reminder only while not b
   it('the words are unchanged and it is sent once, at 6:55 AM on a 5-minute clock', () => {
     const list = day(R2, nov17());
     expect(list.map((a) => [when(a.at), a.id, a.text])).toEqual([
-      ['Tue, 6:55 AM', 'book', `Booking for Tue Nov 17 opens at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}\nThen set it to Booked: ${ADMIN}`],
-      ['Tue, 7:30 AM', 'book_followup', `Reminder: Booking for Tue Nov 17 opened at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}\nThen set it to Booked: ${ADMIN}`],
+      ['Tue, 6:55 AM', 'book', `Booking for Tue Nov 17 opens at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}`],
+      ['Tue, 7:30 AM', 'book_followup', `Reminder: Booking for Tue Nov 17 opened at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}`],
     ]);
     expect(day(OFF, nov17()).map((a) => when(a.at))).toEqual(['Tue, 6:45 AM', 'Tue, 7:30 AM']);
   });
@@ -710,8 +710,8 @@ describe('TEXTS_R2: the real tick endpoint', () => {
       `Tomorrow: 3 players in, need a 4th. Text the group: ${GO}`,
       `Tomorrow: only 3 players in. Cancel court: ${COURTRESERVE_CANCEL_URL}`,
       `Tomorrow: court canceled? Now cancel the game and text everyone`,
-      `Booking for Tue Nov 17 opens at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}\nThen set it to Booked`,
-      `Reminder: Booking for Tue Nov 17 opened at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}\nThen set it to Booked`,
+      `Booking for Tue Nov 17 opens at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}`,
+      `Reminder: Booking for Tue Nov 17 opened at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}`,
     ]);
   });
   it('OFF (the default): the same 48 hours send the old five, word for word (the old game-day check is gone, Zip 11)', async () => {
@@ -721,8 +721,8 @@ describe('TEXTS_R2: the real tick endpoint', () => {
       `Tuesday: 3 players in, need a 4th. Text the group: ${GO}`,
       `Tuesday: only 3 players in. Cancel court: ${COURTRESERVE_CANCEL_URL}`,
       `Tuesday: court canceled? Now cancel the game and text everyone`,
-      `Booking for Tue Nov 17 opens at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}\nThen set it to Booked`,
-      `Reminder: Booking for Tue Nov 17 opened at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}\nThen set it to Booked`,
+      `Booking for Tue Nov 17 opens at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}`,
+      `Reminder: Booking for Tue Nov 17 opened at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}`,
     ]);
   });
   it('the kill switch (TEXTS_R2 = off) sends the old alerts even with Settings on', async () => {
@@ -749,20 +749,20 @@ describe('TEXTS_R2: the real tick endpoint', () => {
     expect((await g.tick()).data).toMatchObject({ sent: 0 });
     g.app.now += 5 * MIN;
     expect((await g.tick()).data).toMatchObject({ sent: 0 });
-    expect(g.sent).toEqual([`Booking for Tue Nov 17 opens at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}\nThen set it to Booked`]);
+    expect(g.sent).toEqual([`Booking for Tue Nov 17 opens at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}`]);
   });
   it('a tick that missed the 6:55 AM slot by less than an hour still sends the heads-up; an hour late does not', async () => {
     const g = await setup();
     g.app.now = at('2026-11-03T12:50:00Z'); // 7:50 AM: the 6:55 AM heads-up is 55 minutes late
     await g.tick();
     expect(g.sent).toEqual([
-      `Booking for Tue Nov 17 opens at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}\nThen set it to Booked`,
-      `Reminder: Booking for Tue Nov 17 opened at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}\nThen set it to Booked`,
+      `Booking for Tue Nov 17 opens at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}`,
+      `Reminder: Booking for Tue Nov 17 opened at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}`,
     ]);
     const late = await setup();
     late.app.now = at('2026-11-03T13:00:00Z'); // 8:00 AM: both are an hour or more late
     await late.tick();
-    expect(late.sent).toEqual([`Reminder: Booking for Tue Nov 17 opened at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}\nThen set it to Booked`]);
+    expect(late.sent).toEqual([`Reminder: Booking for Tue Nov 17 opened at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}`]);
   });
   it('the reminder does not go out once the game was set to Booked (through the real court switch); Waitlist is refused', async () => {
     const g = await setup();
@@ -785,8 +785,8 @@ describe('TEXTS_R2: the real tick endpoint', () => {
     g.app.now = at('2026-11-03T12:30:00Z');
     await g.tick();
     expect(g.sent).toEqual([
-      `Booking for Tue Nov 17 opens at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}\nThen set it to Booked`,
-      `Reminder: Booking for Tue Nov 17 opened at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}\nThen set it to Booked`,
+      `Booking for Tue Nov 17 opens at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}`,
+      `Reminder: Booking for Tue Nov 17 opened at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}`,
     ]);
   });
   it('nothing fires for a canceled game', async () => {
@@ -860,8 +860,8 @@ describe('TEXTS_R2: the real tick endpoint', () => {
     g.app.now = at('2026-11-03T00:00:00Z');
     const token = await makeGoToken(SECRET, tue.id, tue.startsAt, g.app.now);
     const open = (headers: Record<string, string> = {}) => g.ctx.organizer.call('POST', '/api/go', { token }, headers);
-    expect((await open()).data.body).toBe(`Need 1 more for pickleball tomorrow, 8:00 PM. In? ${LINK}`);
-    expect((await open({ [TEXTS_R2_HEADER]: 'on' })).data.body).toBe(`Pickleball tomorrow @ 8pm!\n3 in, need 1 more.\nWant in? Join tonight, otherwise we’ll have to cancel.\n\n${LINK}`);
+    expect((await open()).data.body).toBe(`Pickleball tomorrow @ 8pm!\nOnly 3 in. We need 1 more or we cancel the court tonight.\n\n${LINK}`);
+    expect((await open({ [TEXTS_R2_HEADER]: 'on' })).data.body).toBe(`Pickleball tomorrow @ 8pm!\nOnly 3 in. We need 1 more or we cancel the court tonight.\n\n${LINK}`);
     await joinAll(g.ctx, tue.id, ['Emery', 'Frankie']);
     await g.ctx.organizer.call('PUT', '/api/admin/texts-r2', { on: true });
     expect((await open()).data.body).toBe(`Pickleball tomorrow @ 8pm!\n5 in so far. Want in? Join now.\nNeed to drop out? Do it tonight to avoid cancel fees.\n\n${LINK}`);

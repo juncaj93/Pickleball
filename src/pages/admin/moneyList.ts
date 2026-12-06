@@ -6,6 +6,16 @@ export const unpaidRows = (s: AdminSessionView) =>
   // An open late fee (shared/lateFees.ts) owes too, also on a seat that left or a game canceled late.
   s.roster.filter((r) => !r.isOrganizer && (r.status === 'confirmed' || r.paymentStatus === 'paid' || !!r.lateFee) && r.paymentStatus === 'unpaid' && r.owesCents > 0);
 
+/**
+ * Zip 131 round 4 (Alex): out of the game, and the only thing owed is an open LATE DROP fee ("owes $11 unless someone takes the spot"). The
+ * Late drop card is the one place on Home that shows it, and Remind never nudges them while a sub is looked for. Mark paid stays on the Money
+ * page's roster row (unpaidRows still lists them), and Clear on the Late drop card is unchanged. Display only: no total changes.
+ */
+export const openLateDropOnly = (r: AdminRosterEntry): boolean => r.status !== 'confirmed' && r.lateFee?.kind === 'late_drop' && r.paymentStatus === 'unpaid';
+
+/** Who a Remind is for: unpaidRows without an open late drop. */
+export const remindRows = (s: AdminSessionView) => unpaidRows(s).filter((r) => !openLateDropOnly(r));
+
 /** What is still owed on a game, in cents: the people in unpaidRows, added up. */
 export const owedCentsOf = (s: AdminSessionView) => unpaidRows(s).reduce((sum, r) => sum + r.owesCents, 0);
 
@@ -53,7 +63,8 @@ export function owedHomeGames(d: AdminDashboard): { s: AdminSessionView; rows: A
     .filter((s) => s.hiddenFromList !== true && (dayNum(Date.parse(s.startsAt)) <= today || (!s.state.flags.canceled && nowMs >= Date.parse(s.startsAt) - checkInMs)))
     // A game that is still ahead (a later day) lists only the players who are in it, as the old second card did: somebody who dropped late from a coming game
     // and owes the fee was on neither old card until game day, and the merged card shows no one the old cards did not.
-    .map((s) => ({ s, rows: unpaidRows(s).filter((r) => dayNum(Date.parse(s.startsAt)) <= today || r.status === 'confirmed') }))
+    // Zip 131 round 4: an open late drop shows on the Late drop card only (openLateDropOnly).
+    .map((s) => ({ s, rows: unpaidRows(s).filter((r) => !openLateDropOnly(r) && (dayNum(Date.parse(s.startsAt)) <= today || r.status === 'confirmed')) }))
     .filter((g) => g.rows.length > 0)
     .sort((a, b) => a.s.startsAt.localeCompare(b.s.startsAt));
 }

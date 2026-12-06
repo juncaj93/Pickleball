@@ -175,7 +175,8 @@ async function main() {
     assert((await setSwitch(false)).ok, 'switch off');
     const { ctx, page } = await openAdmin();
     const off = await gearCheckIn(page, mixed.id);
-    assert(/^Pickleball .+ @ .+!\n4 in so far\./.test(off), `old words expected: ${JSON.stringify(off)}`);
+    // Round 2's words, or (Zip 131 round 2) Last call's "Still in? Can’t make it? Tell me ...": never the pay line.
+    assert(/^Pickleball .+ @ .+!\n(4 in so far\.|Still in\? Can’t make it\? Tell me )/.test(off), `old words expected: ${JSON.stringify(off)}`);
     assert(!/Pay \$/.test(off), 'no pay line with the switch off');
     await ctx.close();
   });
@@ -190,8 +191,8 @@ async function main() {
     assert((await setSwitch(true)).ok, 'switch on');
     const { ctx, page } = await openAdmin();
     const withLine = await gearCheckIn(page, mixed.id);
-    assert(/^Pickleball .+ @ .+!\n4 in\. Still in\? Pay \$14 to confirm\.\nNeed out\? Tell me (tonight|early)\.\n\npickleball\.juncaj\.net$/.test(withLine) || /\n\n[\w.:/-]+$/.test(withLine), `pay line expected: ${JSON.stringify(withLine)}`);
-    assert(/4 in\. Still in\? Pay \$14 to confirm\./.test(withLine), `pay line expected: ${JSON.stringify(withLine)}`);
+    assert(/^Pickleball .+ @ .+!\nStill in\? Pay to confirm\.\nCan’t make it\? Let me know\.\n\npickleball\.juncaj\.net$/.test(withLine) || /\n\n[\w.:/-]+$/.test(withLine), `pay line expected: ${JSON.stringify(withLine)}`);
+    assert(/Still in\? Pay to confirm\./.test(withLine), `pay line expected: ${JSON.stringify(withLine)}`);
     assert(!/drop|cancel|remove|owe|unpaid/i.test(withLine), 'soft words only');
     await closeMenus(page);
     const plain = await gearCheckIn(page, allPaid.id);
@@ -203,7 +204,7 @@ async function main() {
   await check('the private link for one phone: /admin?checkinpay=on shows the pay line with the row OFF; another phone does not', async () => {
     assert((await setSwitch(false)).ok, 'switch off');
     const a = await openAdmin({ url: '/admin?checkinpay=on' });
-    assert(/Pay \$14 to confirm/.test(await gearCheckIn(a.page, mixed.id)), 'the private link did not turn it on');
+    assert(/Pay to confirm/.test(await gearCheckIn(a.page, mixed.id)), 'the private link did not turn it on');
     await a.page.goto(BASE + '/admin?checkinpay=off');
     await a.page.locator('article[data-r2-card]').first().waitFor();
     await a.page.getByRole('button', { name: /^Show all/ }).first().click();
@@ -223,7 +224,7 @@ async function main() {
         for (const pct of [100, 150]) {
           const { ctx, page } = await openAdmin({ width, scheme, pct });
           const body = await gearCheckIn(page, mixed.id);
-          assert(/Pay \$14 to confirm/.test(body), `${scheme} ${width} ${pct}: pay line missing`);
+          assert(/Pay to confirm/.test(body), `${scheme} ${width} ${pct}: pay line missing`);
           const problems = await page.evaluate(findClipping, { root: '.menu-pop' });
           assert(problems.length === 0, `${scheme} ${width} ${pct}%: ${problems.join(' | ')}`);
           const box = await page.locator('.menu-pop').boundingBox();

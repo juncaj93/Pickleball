@@ -841,8 +841,10 @@ export interface PointsRow {
 }
 
 /**
- * The live points table (Alex, Nov 19). While everyone has played the same number of games: wins first, then total points (picture 32).
- * Whenever players have played different numbers of games (a sit-out, or someone left): win percentage first, then total points. Players still
+ * The live points table (Alex, Nov 19). While everyone has played the same number of games: wins first, then point difference (points scored
+ * minus points allowed), then total points (Zip 131, Alex Dec 6: difference before total points, since game counts can be uneven).
+ * Whenever players have played different numbers of games (a sit-out, or someone left): win percentage first, then point difference, then
+ * total points. Players still
  * level keep their order (the caller passes ids in name order) and, once the night's games are all in (`final`), are marked tied: the screens
  * say "Tied" and the organizer is told.
  */
@@ -870,8 +872,9 @@ export function pointsTable(ids: readonly string[], games: readonly ScoredGame[]
   const cmp = (x: string, y: string): number => {
     const a = rec.get(x)!;
     const b = rec.get(y)!;
-    if (!unequal) return b.wins - a.wins || b.points - a.points;
-    return b.wins * (a.played || 1) - a.wins * (b.played || 1) || b.points - a.points;
+    const rest = (b.points - b.against) - (a.points - a.against) || b.points - a.points;
+    if (!unequal) return b.wins - a.wins || rest;
+    return b.wins * (a.played || 1) - a.wins * (b.played || 1) || rest;
   };
   const order = [...ids].sort((x, y) => cmp(x, y) || ids.indexOf(x) - ids.indexOf(y));
   const rows: PointsRow[] = order.map((id, i) => {

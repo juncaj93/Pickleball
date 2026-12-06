@@ -67,6 +67,7 @@ export interface GamesView {
  *    "Previous games" (unless somebody still owes for one, which stays on top so nobody is forgotten).
  *  - Any other month: every game is in the main list, except fully paid finalized ones, which go to "Previous games".
  * A fully paid game goes to "Previous games" once it is FINALIZED; until then it stays in the main list (after the games somebody owes for).
+ * Zip 131 round 4: today's game (current month) is always first in the main list until 12:00 AM, then follows the rules above.
  */
 export function splitGames(sessions: AdminSessionView[], month: string, nowMs: number, tz: string): GamesView {
   const all = listedGames(sessions, nowMs).filter((g) => monthOf(Date.parse(g.s.startsAt), tz) === month);
@@ -76,17 +77,21 @@ export function splitGames(sessions: AdminSessionView[], month: string, nowMs: n
   const windowEnd = zonedTimeToUtc(p.year, p.month, p.day + 8, 0, 0, tz);
   const main: RwGame[] = [];
   const previous: RwGame[] = [];
+  // Zip 131 round 4 (Alex): today's game stays at the TOP of the main list until the day ends (12:00 AM), even fully paid and finalized.
+  const tomorrowStart = zonedTimeToUtc(p.year, p.month, p.day + 1, 0, 0, tz);
+  const isToday = (g: RwGame) => current && Date.parse(g.s.startsAt) >= todayStart && Date.parse(g.s.startsAt) < tomorrowStart;
   for (const g of all) {
     const start = Date.parse(g.s.startsAt);
-    if (fullyPaid(g.s) && finalizedForList(g.s)) previous.push(g);
+    if (isToday(g)) main.push(g);
+    else if (fullyPaid(g.s) && finalizedForList(g.s)) previous.push(g);
     else if (current && start >= windowEnd) continue; // beyond the 7 days: not on the Games tab (its money is in Totals)
     else if (fullyPaid(g.s)) main.push(g); // everyone paid, not finalized yet: stays in the main list
     else if (start < todayStart) (needsMoney(g.s) ? main : previous).push(g);
     else main.push(g);
   }
   const byDate = (a: RwGame, b: RwGame) => Date.parse(a.s.startsAt) - Date.parse(b.s.startsAt);
-  // Unpaid or partly paid sit on top; a game with nothing to pay follows, each group in date order.
-  main.sort((a, b) => Number(needsMoney(b.s)) - Number(needsMoney(a.s)) || byDate(a, b));
+  // Today's game first; then unpaid or partly paid; then a game with nothing to pay; each group in date order.
+  main.sort((a, b) => Number(isToday(b)) - Number(isToday(a)) || Number(needsMoney(b.s)) - Number(needsMoney(a.s)) || byDate(a, b));
   previous.sort((a, b) => byDate(b, a));
   return { main, previous };
 }

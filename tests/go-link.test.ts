@@ -78,7 +78,7 @@ describe('the /api/go endpoint', () => {
     expect(m).not.toBeNull();
     const r = await g.open(m![1]);
     expect(r.status).toBe(200);
-    expect(r.data).toEqual({ ok: true, kind: 'need', body: 'Need 1 more for pickleball tomorrow, 8:00 PM. In? pickleball.juncaj.net', test: false });
+    expect(r.data).toEqual({ ok: true, kind: 'need', body: 'Pickleball tomorrow @ 8pm!\nOnly 3 in. We need 1 more or we cancel the court tonight.\n\npickleball.juncaj.net', test: false });
     expect(r.text).not.toMatch(/555|\(313\)|\$|venmo|\/g\//i);
     expect((await g.dash()).taskMarks).toContain(`${g.tue.id}:night_text`);
   });
@@ -115,7 +115,7 @@ describe('the /api/go endpoint', () => {
     const g = await group();
     await (await playerPhone(g.ctx, 'Emery')).call('POST', `/api/sessions/${g.tue.id}/join`, {});
     const t = await makeGoToken(SECRET, g.tue.id, g.tue.startsAt, g.app.now);
-    expect((await g.open(t)).data).toMatchObject({ kind: 'checkin', body: "Pickleball tomorrow, 8:00 PM. Can’t make it? Update here: pickleball.juncaj.net" });
+    expect((await g.open(t)).data).toMatchObject({ kind: 'checkin', body: 'Pickleball tomorrow @ 8pm!\nCan’t make it? Let me know.\n\npickleball.juncaj.net' });
   });
 
   it('expired, canceled, unknown or forged links say so and save nothing', async () => {

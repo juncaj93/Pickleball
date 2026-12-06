@@ -35,6 +35,9 @@ import {
   type TournamentDetailView,
 } from '../shared/tournamentHistory';
 
+/** Zip 131 (Alex, Dec 6): from this date Americano ranks wins (or win %), then point difference, then total points. */
+const AMERICANO_DIFF_FROM = '2026-12-06';
+
 type ResultRow = ResultSource & PrizeResult;
 
 /** The tournament's rows, in one batch. Everything but the tournament itself is keyed by its id; the first read decides whether it may be shown. */
@@ -146,13 +149,12 @@ export async function tournamentHistoryDetail(ctx: Ctx): Promise<TournamentDetai
     });
   }
   const top = board.find((r) => r.medal);
+  // Zip 131 (Alex, Dec 6): point difference joined the Americano order. Earlier nights were finished under wins (or win %), then total points.
   // Americano ranks by the share of games won when the schedule gave players different game counts (the night's own rule), else by wins.
   const counts = new Set(results.filter((r) => r.finish !== null).map((r) => r.wins + r.losses));
   const standingsNote =
     format === 'americano'
-      ? counts.size > 1
-        ? 'Ranked by share of games won, then total points.'
-        : 'Ranked by wins, then total points.'
+      ? `Ranked by ${counts.size > 1 ? 'share of games won' : 'wins'}, then ${t.final_date && t.final_date < AMERICANO_DIFF_FROM ? 'total points' : 'point difference, then total points'}.`
       : `${games.kind === 'doubles' && games.list.some((g) => g.stage === 'third') ? 'The Final and the 3rd place game set the top four.' : 'The Final’s winners first.'} ${scored ? 'W-L and point difference count every game.' : 'W-L counts every game.'}`;
   const gamesNote = !games.list.length ? 'No games were saved for this tournament.' : !scored ? 'Scores were not saved for these games, only who won.' : undefined;
   const { prizes, paidCents } = prizesOf(t.id, results, ledger, orgId, overWonOf((t as { award_pick?: string | null }).award_pick));

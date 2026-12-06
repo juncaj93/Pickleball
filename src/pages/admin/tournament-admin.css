@@ -1612,3 +1612,11 @@ a.tm-hc-copy {
   outline: 3px solid var(--accent-text);
   outline-offset: 2px;
 }
+
+/* Zip 131: the start-here stage's numbered steps under its button. */
+.tm-test-steps {
+  padding-left: 1.25em;
+}
+.tm-test-steps li + li {
+  margin-top: 6px;
+}

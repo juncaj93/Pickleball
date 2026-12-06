@@ -207,7 +207,7 @@ function findClipping(opts) {
   // included: the TONIGHT strip's word touching the tile's curved corner looked cut off to Alex although nothing was outside the tile.
   // The text box is taken a little inside the font's own box (the space above capitals and below the baseline is not ink).
   const MARGIN = (opts && opts.margin) || 2;
-  const holders = '.tile, .ptile, .r2m-tile, .today, .extra-tag, .extra-flag, .hv2-pill, .pill, .pchip, .z9-len-pill, .holiday-pill';
+  const holders = '.tile, .ptile, .r2m-tile, .today, .hv2-pill, .pill, .pchip, .z9-len-pill, .holiday-pill';
   const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let n = tw.nextNode(); n; n = tw.nextNode()) {
     if (!n.textContent.trim()) continue;

@@ -10348,3 +10348,49 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
 - Backup before: export-20261206032507 in pickleball-backups; Time Travel bookmark 00002cc6-00000000-00005139-dc36ee6e0bcd000c9b05151852e0bba6.
 - The Overachiever switch on live was OFF before the deploy and was left OFF (Alex: set it only if it was already ON). Settings > Feature switches > Overachiever award turns it on.
 - Read on live after the deploy (read-only queries): no tournament has an Overachiever pick or award, no Overachiever credit rows, no new tournament (5, the newest from Nov 18). Cold Open untouched.
+## 🎾131.cleanup: PREVIEW ONLY (Sat Dec 5, 2026; NOT merged, NOT deployed to live)
+- Check-in texts (one builder, shared/checkInPay.ts `checkInBody`, used by the gear menu and server/go.ts): 4+ in with someone owing: "Pickleball tomorrow @ 4:30pm! / Still in? Pay to confirm. / Can’t make it? Let me know." + link. Under 4: "Pickleball tomorrow @ 4:30pm! / Only 3 in. We need 1 more or we cancel the court tonight." (tonight / now / soon) + link. No ASAP. docs/TEXT_AUDIT.md and FEATURE_SWITCHES.md updated.
+- Alex's own auto-in Later cards: Zip 121b's three-lines grid removed; same layout as every card, the lines centered on the date column, the pill at its natural width (src/zip10.css).
+- Court icon (19 px) on the player's game day Court button, centered with the words by measurement; under 340 px the button row gap is 4 px and padding 2 px so "Court 13" and "Directions" stay side by side.
+- Admin TONIGHT / TOM tile (CourtReserve card): band flush under the top edge, 4 px above the number, tile still 62 px.
+- Big team names on the night screen wrap instead of "…" at 320 with big text (src/tournament/gameday-tour.css).
+- Checked only, no change: Time check and the amber Running late line both show while someone is late; 6a done in Zip 113; 6c ("Tournament style TBD") left as is.
+- Tests: postal-mime moved to dev packages (only tests use it). Stale browser checks brought up to date (admin-r3, admin-v2, zip58, zip79, zip83, zip121 J, dead Extra selectors). New e2e/zip131.cjs in the suite.
+- No database, money or settings change. Admin load unchanged (Home 4 trips / 64 statements, check 2 / 16).
+
+### 🎾131 round 2 (preview only)
+- Tournament test: the short list holds only "131: cleanup (start here)" with six tap steps; it books tonight on Court 4 and joins Parker, Quinn, Vic (fake database only, undone by the 121 reset). The 127 stages sit under All tests.
+- Texts: Last call (nobody owes) reads "Pickleball <when>! / Still in? Can’t make it? Tell me <tonight|now> to avoid cancel fees."; plain Check-in opens with the same first line; Need players reads "Only N in. We need X more or we cancel the court <tonight|now|soon>." Tournament style TBD and the Telegram alert line unchanged.
+- Settings: every section starts closed each visit; the old saved key `pb_settings_open` is cleared; no link points at one section.
+- Venue charge alert: NOT removed. Mark paid writes the venue_paid rows that Money > Totals "Paid to the venue" reads (Zip 116), tournament nights included. Waiting on Alex.
+- Merged main f88722c (🎾123 b1239ca). Admin load unchanged: Home 4 trips / 64 statements, 5-second check 2 / 16.
+
+### 🎾131 round 3 (preview only)
+- Venue charge: a tournament night counts on the monthly court card exactly like a booked game, from 12:00 AM of its own day (it used to wait
+  for the night to start, so a card could appear or grow right after the night). Same card, same Mark paid, same Money total; 2-court nights
+  stay courts x hours x $24 (two regular games' worth). Money Dec in zip116_cold_open reads the same before and after (court $120 inside
+  Owed to venue $150, tickets −$162, SO FAR $2, PROJECTED Owed $342, $26). With courts charged on the 1st the night waits for the next 1st.
+- Booking ping: "Booking for <day> opens at 7:00 AM. Book: <link>" (and the 7:30 AM Reminder). "Then set it to Booked" is gone everywhere:
+  the CourtReserve sync fills the court. Golden fixture card fingerprints refreshed; the wording fingerprint test proves nothing else moved.
+- Wording sweep: nothing else was wrong because of the sync. Suggestions only (not changed): the cancel checklist's "Court canceled" button
+  and "Court canceled? Now cancel the game" follow-up; "Is the court booked for the new time?" after a move.
+
+### 🎾131 round 4 (preview only)
+- Late drop vs hasn't paid: a player out of the game whose only debt is an open late drop (owes unless someone takes the spot) is left off
+  Home's "N hasn't paid" card and out of every Remind (Home card, Money Remind (N) and its sheet). The Late drop card is the one Home place;
+  Mark paid stays on Money > Games > that game's roster row ("Vic late drop · owes $11 … Mark paid"). Clear unchanged. Display only.
+  Before: "Sat game: 3 haven't paid … Vic $11 Mark paid Request", Remind (3). After: "2 haven't paid" (Parker, Quinn), Remind (2).
+  The automatic unpaid nudge already skipped anyone not in the game (server/unpaidNudge.ts), unchanged.
+- Money > Games: today's game (current month) is first until 12:00 AM, even fully paid and finalized; then the usual order (unpaid first,
+  then date) and Previous games once finalized and fully paid. Money rows wrap their buttons under the name when it would not fit.
+- Moved game: with CourtReserve sync on and a calendar copy read, "Is the court booked for the new time?" shows only while the calendar has
+  no booking for the new time (not booked, or a "Time does not match" card for it), and goes once the sync sees it. Sync off or no read yet:
+  as before. CourtReserveView.read added (no extra trip).
+- New preview stage "131: late drop" (server/zip121Test.ts zip131LateDrop): $3 credit for Vic, tonight's cancel-by a minute ago; undone by
+  the next 121/131 stage (credit rows, seats, the deadline).
+
+### Zip 131, Americano ranking order (Alex, Dec 6)
+- Americano order is now: 1 most wins (win % when game counts differ), 2 best point difference, 3 most total points. Before: wins (or win %), then total points.
+- One sort (`pointsTable` in shared/americanoSchedule.ts) feeds admin Standings, the board, the reveal, Finalize and awards, so all follow it.
+- History's note says the new order from Dec 6 on; earlier nights keep "then total points", since their finishes were saved under the old rule.
+- Locked doubles and Pick your partner unchanged. No database change.

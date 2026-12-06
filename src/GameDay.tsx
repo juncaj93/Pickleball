@@ -42,6 +42,14 @@ export function isGameDayCard(g: GroupView, s: PlayerSessionView, today: boolean
   return test !== null && dateKey(s.startsAt, g.group.timezone) === test;
 }
 
+/** Zip 131: the small court drawn beside "Court 3" on the player's game day button (19 px, the admin side has none). */
+const CourtIcon = () => (
+  <svg className="gd-court-ic" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-icon="court">
+    <rect x="1.5" y="5" width="21" height="14" rx="1.2" />
+    <path d="M12 5v14M7.6 5v14M16.4 5v14M1.5 12h6.1M16.4 12h6.1" />
+  </svg>
+);
+
 /** The two buttons under "You're in" on the game day card. `held`: the saved copy of the last screen, drawn but never tappable. */
 export function GameDayButtons({ court, organizerName, dayLabel, held }: { court: number | null; organizerName: string | null; dayLabel: string; held?: boolean }) {
   const [mapOpen, setMapOpen] = useState(false);
@@ -59,6 +67,7 @@ export function GameDayButtons({ court, organizerName, dayLabel, held }: { court
     <div className="gd-btns" data-game-day-buttons>
       {court !== null ? (
         <button ref={courtRef} type="button" className="gd-btn" data-gd-court={court} aria-haspopup="dialog" aria-label={`Court ${court}, show it on the court map`} disabled={held} onClick={() => setMapOpen(true)}>
+          <CourtIcon />
           Court {court}
         </button>
       ) : (

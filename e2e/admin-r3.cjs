@@ -174,6 +174,8 @@ async function main() {
     await page.locator('dialog.sheet[open] .icon-btn').first().click();
     await page.waitForTimeout(300);
     await tab(page, 'Players');
+    // Zip 131: wait for the list itself (a fixed 300 ms was too short when 3 scripts run at once; the check failed only in the full run).
+    await page.locator('.player-row').first().waitFor({ timeout: 15000 });
     assert((await page.locator('[data-r3-players]').count()) === 0, 'old Players list');
     assert((await page.locator('.player-row .p-edit').count()) > 0, 'text Edit buttons');
     assert((await page.getByRole('button', { name: 'Add a person' }).count()) === 1, 'Add a person below the list');

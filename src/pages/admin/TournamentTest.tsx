@@ -19,7 +19,8 @@ const noop = () => undefined;
  * Zip 83 (Alex, Nov 24; SITE_RULES "Tournament test list"): the page shows only the stages of the zip being tested. Every older stage, and the
  * older look tools (Ball look, Pools look), sit behind one small "All tests" link at the bottom. The next zip changes THIS_ZIP to its own.
  */
-const THIS_ZIP: readonly string[] = ['zip130_sr_only', 'zip130_sr_first', 'zip130_sr_second', 'zip130_sr_nonum', 'zip130_night', 'zip130_end', 'zip130_revealed', 'zip130_off', 'zip130_doubles', 'zip130_partner'];
+// Zip 131 (🎾131.cleanup): only this zip's one stage (Alex's rule: the page shows the zip being tested; 123, 127 and 121 sit behind All tests).
+const THIS_ZIP: readonly string[] = ['zip131_start', 'zip131_late_drop'];
 
 /**
  * Zip 88: picture 2's moment as a LOOK (that page only): Court 1 started a Round 4 game early while Court 2 still plays Round 3 at Play to 9.
@@ -61,6 +62,30 @@ const STAGES = [
   { stage: 'zip130_off', label: '130: award off ($0)', line: 'The same night with the award cleared before End. Nothing about it under the board, in History or the End rows, no money.' },
   { stage: 'zip130_doubles', label: '130: Locked doubles', line: 'Mid pool play. No Overachiever list under Standings (Locked doubles starts with none). Set it in Prizes or at Finalize.' },
   { stage: 'zip130_partner', label: '130: Pick your partner', line: 'Semifinals on. The same as Locked doubles: no list until an amount is set.' },
+  // Zip 131 (🎾131.cleanup): one stage, what to tap for each item (server/zip121Test.ts zip131Start).
+  {
+    stage: 'zip131_start',
+    label: '131: cleanup (start here)',
+    line: 'You are in every game. Tonight at 8 PM (tomorrow once it is past 7:30) has Parker, Quinn and Vic in, not paid, on Court 4.',
+    steps: [
+      'Money, Games: tonight’s game is first. Mark paid for Parker, Quinn and Vic: it stays first until midnight.',
+      'Home, tonight’s gear, Edit game, Start 7:30 PM, Save: the Moved sheet asks “Is the court booked for the new time?” (CourtReserve says 8 PM).',
+      'Edit game again, Start 8 PM, Save: no question this time (the calendar already has 8 PM).',
+      'Settings: every switch is on.',
+      'For the late drop, tap “131: late drop” below and follow its steps.',
+      'Earlier rounds: All tests, “116: venue money, The Cold Open played” (Money Dec $150 owed, no card for the night).',
+    ],
+  },
+  {
+    stage: 'zip131_late_drop',
+    label: '131: late drop',
+    line: 'The start-here picture, plus $3 of credit for Vic and tonight’s cancel-by a minute ago (a drop now is late).',
+    steps: [
+      'View as Vic: Use credit ($14 less $3 = $11), then Drop out.',
+      'Admin, open /admin?alerts=all: the Late drop card says Vic owes $11 unless someone takes the spot. “N hasn’t paid” lists Parker and Quinn only, and its Remind leaves Vic out.',
+      'Money, Games, tonight: Vic’s row says late drop, owes $11, with Mark paid (if Vic pays you). Clear on the Late drop card works as before.',
+    ],
+  },
   // Zip 123 (🎾123.alerts cleanup): the two new admin Home cards (each stage turns the Alerts cleanup row on).
   {
     stage: 'zip123_done',
@@ -763,6 +788,13 @@ function TestBody({ ctx }: { ctx: AdminCtx }) {
           <b>Overachiever: {who130.over ?? 'nobody'}</b>
           {who130.nobody && <> · won nothing: {who130.nobody}</>}
         </p>
+      )}
+      {'steps' in s && (
+        <ol className="tm-card-note tm-test-steps" data-tm-steps>
+          {s.steps.map((x: string) => (
+            <li key={x}>{x}</li>
+          ))}
+        </ol>
       )}
       {s.stage === 'zip121_autoin' && tally && (
         <p className="tm-card-note" data-autoin-tally>

@@ -8,10 +8,8 @@
 import { soloIdFor } from './autoIn';
 import { realHeads } from '../shared/autoIn';
 import { MIN_PLAYERS } from '../shared/spots';
-import { needPlayersMessage, siteAddress } from '../shared/messages';
-import { needPlayersTextR2 } from '../shared/textsR2';
+import { siteAddress } from '../shared/messages';
 import { textsR2For } from './textsR2';
-import { needPlayersTextLastCall } from '../shared/lastCall';
 import { lastCallFor } from './lastCall';
 import { checkInBody } from '../shared/checkInPay';
 import { checkInPayFlags, signedUpOweOnGame } from './checkInPay';
@@ -19,7 +17,7 @@ import { withShortGames } from './zip9';
 import { playerLinkFor } from './admin';
 import type { Ctx } from './context';
 import { HttpError } from './http';
-import { confirmedOf, getGroup, getSession, loadRoster, priceOf, settingsOf } from './repo';
+import { confirmedOf, getGroup, getSession, loadRoster } from './repo';
 import { writeMark } from './tasks';
 import * as v from './validate';
 
@@ -104,22 +102,13 @@ export async function goText(ctx: Ctx, body: Record<string, unknown>) {
   // Zip 34 "Check-in pay line" on top of round 2: only a Check-in (4 or more in) can carry it, and only while somebody signed up still owes.
   // Off: only the one switch read runs, and the words are exactly what they were.
   let someoneOwes = false;
-  let priceCents = 0;
   const payLine = r2 && n >= MIN_PLAYERS && (await checkInPayFlags(ctx, group.id)).on;
   if (payLine) {
-    // The price the players see for this game: the same rules (Short games, Booking hours) as their own screen.
+    // Who owes follows the price the players see for this game: the same rules (Short games, Booking hours) as their own screen.
     await withShortGames(ctx, group);
     someoneOwes = await signedUpOweOnGame(ctx, group, session);
-    priceCents = priceOf(session, settingsOf(group)).flatCents;
   }
-  const text =
-    n < MIN_PLAYERS
-      ? lastCall
-        ? needPlayersTextLastCall(s, group.timezone, ctx.nowMs, n, MIN_PLAYERS - n, link)
-        : r2
-        ? needPlayersTextR2(s, group.timezone, ctx.nowMs, n, MIN_PLAYERS - n, link)
-        : needPlayersMessage(s, group.timezone, ctx.nowMs, MIN_PLAYERS - n, link)
-      : checkInBody({ s, tz: group.timezone, nowMs: ctx.nowMs, signedUp: n, link, r2, lastCall, payLine, someoneOwes, priceCents });
+  const text = checkInBody({ s, tz: group.timezone, nowMs: ctx.nowMs, signedUp: n, link, r2, lastCall, payLine, someoneOwes });
   // Opening it counts as the organizer's tap on "Text the group" (not from Pretend or the demo).
   if (!ctx.env.SANDBOX && !read.test) {
     try {

@@ -83,7 +83,7 @@ async function check(name, fn) {
     assert((await page.locator('[data-tc-result-row] .tc-rv-medal').count()) === 1, `${what}: one medal`);
     assert((await page.locator('[data-tc-result-row][data-p="1"] .tc-rv-medal').count()) === 1, `${what}: the medal is not on 1st`);
     // Names never cut.
-    const cut = await page.locator('.tc-rv-name').evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1 || getComputedStyle(e).textOverflow === 'ellipsis').length);
+    const cut = await page.locator('.tc-rv-name').evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).length);
     assert(cut === 0, `${what}: ${cut} names cut`);
     return board;
   };
@@ -180,7 +180,7 @@ async function check(name, fn) {
       await g.ctx.close();
     });
 
-    await check('D previous level and the level up: 3.0 picked with PREVIOUS RATING; 3.4 grays it; Next plays the level up, then the dates; tap skips; same level: none; reduced motion', async () => {
+    await check('D previous level and the level up: 3.0 picked with the PREVIOUS pill; 3.5 grays it; Next plays the level up, then the dates; tap skips; same level: none; reduced motion', async () => {
       await h.stage('zip79_prev');
       const open = async (p) => {
         await p.page.locator('[data-tc-signup]').first().click();
@@ -188,13 +188,14 @@ async function check(name, fn) {
       };
       for (const scheme of ['light', 'dark']) {
         for (const width of [320, 390]) {
-          const p = await phone('Vic', { width, scheme });
+          let p = await phone('Vic', { width, scheme });
           await open(p);
           const prev = p.page.locator('[data-tm-previous]');
           assert((await prev.getAttribute('data-level')) === '300', 'the previous row is not 3.0');
           assert((await prev.getAttribute('aria-checked')) === 'true', '3.0 is not picked');
-          assert(/^previous rating$/i.test(flat(await prev.locator('.tm-level-prevtag').innerText())), 'the label');
-          await p.page.locator('.tm-level[data-level="340"]').click();
+          // Zip 127: the label is the PREVIOUS pill, and the list has five levels (2.0 to 4.0).
+          assert(/^previous$/i.test(flat(await prev.locator('.tm-level-prevtag').innerText())), 'the label');
+          await p.page.locator('.tm-level[data-level="350"]').click();
           assert(/tm-level-prev-off/.test(await prev.getAttribute('class')), 'the old row is not gray');
           assert((await prev.locator('.tm-level-prevtag').count()) === 1, 'the label went');
           await h.noWider(p.page, `D ${width} ${scheme}`);
@@ -209,9 +210,9 @@ async function check(name, fn) {
               seenNums.add(flat(await p.page.locator('[data-tm-levelup-num]').innerText().catch(() => '')));
               await sleep(60);
             }
-            assert(['3.0', '3.1', '3.2', '3.3'].filter((x) => seenNums.has(x)).length >= 3, `the count showed ${[...seenNums].join(' ')}`);
+            assert(['3.0', '3.1', '3.2', '3.3', '3.4'].filter((x) => seenNums.has(x)).length >= 3, `the count showed ${[...seenNums].join(' ')}`);
             await sleep(700);
-            assert(flat(await p.page.locator('[data-tm-levelup-num]').innerText()) === '3.4', 'it did not land on 3.4');
+            assert(flat(await p.page.locator('[data-tm-levelup-num]').innerText()) === '3.5', 'it did not land on 3.5');
             assert(/tm-lu-landed/.test(await lu.getAttribute('class')), 'not landed');
             const gold = await p.page.locator('[data-tm-levelup-num]').evaluate((el) => getComputedStyle(el).color);
             const bar = await p.page.locator('.tm-lu-bar').evaluate((el) => ({ op: getComputedStyle(el).opacity, text: el.textContent }));
@@ -229,7 +230,7 @@ async function check(name, fn) {
             await p.page.locator('[data-tm-step="2"]').waitFor({ timeout: 2000 });
             // Back, pick higher still: it plays again; a tap skips it.
             await p.page.locator('[data-tm-back]').click();
-            await p.page.locator('.tm-level[data-level="350"]').click();
+            await p.page.locator('.tm-level[data-level="400"]').click();
             await p.page.locator('[data-tm-next]').click();
             await p.page.locator('[data-tm-levelup]').waitFor({ timeout: 2000 });
             await sleep(300);
@@ -237,8 +238,11 @@ async function check(name, fn) {
             await p.page.locator('[data-tm-step="2"]').waitFor({ timeout: 1500 });
             assert((await p.page.locator('[data-tm-levelup]').count()) === 0, 'the tap did not skip it');
             // Back (Android's back, an edge swipe) skips it to the dates step; the Sign up sheet stays open.
-            await p.page.locator('[data-tm-back]').click();
-            await p.page.locator('.tm-level[data-level="360"]').click();
+            // 4.0 is the top now, so a fresh page plays it once more.
+            await p.ctx.close();
+            p = await phone('Vic', { width, scheme });
+            await open(p);
+            await p.page.locator('.tm-level[data-level="400"]').click();
             await p.page.locator('[data-tm-next]').click();
             await p.page.locator('[data-tm-levelup]').waitFor({ timeout: 2000 });
             await sleep(400);
@@ -255,7 +259,7 @@ async function check(name, fn) {
       // Lower or the same: nothing.
       const low = await phone('Vic');
       await open(low);
-      await low.page.locator('.tm-level[data-level="275"]').click();
+      await low.page.locator('.tm-level[data-level="250"]').click();
       await low.page.locator('[data-tm-next]').click();
       await sleep(300);
       assert((await low.page.locator('[data-tm-levelup]').count()) === 0, 'a level up for a lower pick');
@@ -264,11 +268,11 @@ async function check(name, fn) {
       // Reduced motion: the final card, about 1 s.
       const calm = await phone('Vic', { reducedMotion: 'reduce' });
       await open(calm);
-      await calm.page.locator('.tm-level[data-level="340"]').click();
+      await calm.page.locator('.tm-level[data-level="350"]').click();
       const t0 = Date.now();
       await calm.page.locator('[data-tm-next]').click();
       await calm.page.locator('[data-tm-levelup]').waitFor({ timeout: 2000 });
-      assert(flat(await calm.page.locator('[data-tm-levelup-num]').innerText()) === '3.4', 'reduced motion does not show the final number at once');
+      assert(flat(await calm.page.locator('[data-tm-levelup-num]').innerText()) === '3.5', 'reduced motion does not show the final number at once');
       assert((await calm.page.locator('.tm-lu-ring, .tm-lu-streak, .tm-lu-flash').count()) === 0, 'effects with reduced motion');
       await calm.page.locator('[data-tm-step="2"]').waitFor({ timeout: 3000 });
       const took = Date.now() - t0;

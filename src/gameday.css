@@ -153,6 +153,20 @@ html[data-game-day] .schedule > .sched.gd .dots.one-row {
   width: 14px;
   height: 14px;
 }
+/* Zip 131: the court icon on the player's Court button is 19 px at every width (centered with the words by measurement, e2e/zip131.cjs). */
+.gd-btn svg.gd-court-ic {
+  width: 19px;
+  height: 19px;
+  /* Measured in the browser: the icon box sat 0.75 px below the center of the words' box (0.5 px at 340 px and under). */
+  transform: translateY(-0.75px);
+}
+@media (max-width: 340px) {
+  .gd-btn svg.gd-court-ic {
+    transform: translateY(-0.5px);
+    /* The drawing starts 0.5 px inside its 19 px box: a half pixel less on each side, nothing drawn moves closer than it looks. */
+    margin-inline: -0.5px;
+  }
+}
 /* A 44 px tall tap area around the 30 px drawing. */
 .gd-btn::before {
   content: '';
@@ -181,13 +195,15 @@ html[data-game-day] .schedule > .sched.gd .dots.one-row {
 /* A narrow phone (320 to 340 wide): a touch smaller, so "Directions" and its arrow still fit on one line. */
 @media (max-width: 340px) {
   .gd-btns {
-    gap: 6px;
+    /* Zip 131: 4 px (was 6) and 2 px inside each button (was 3): with the 19 px court icon, "Court 13" and "Directions" still sit side by
+       side at 320 (e2e/zip29.cjs item 2). */
+    gap: 4px;
   }
   .gd-btn {
     font-size: 13px;
     /* Zip 18 round 3: 3 px (was 4) so "Directions" and its arrow fit in half the row with room to spare: the two stay equal halves. */
     gap: 3px;
-    padding: 0 3px;
+    padding: 0 2px;
   }
   .gd-btn svg {
     width: 12px;

@@ -516,7 +516,7 @@ export function courtReserveHome(
   const marks = marksFrom(rows.filter((r) => r.kind === 'mark'));
   const games = sessions.filter((s) => Date.parse(s.starts_at) > ctx.nowMs).map((s) => gameOf(s, counts));
   const issues = courtIssues({ nowMs: ctx.nowMs, tz: group.timezone, events: copy?.events ?? [], games, tours: tourEnd ? [tourEnd] : [], marks, bookingLeadDays: settingsOf(group).bookingLeadDays });
-  const view: CourtReserveView = { cards: issues.map((x) => ({ ...x, ...issueWords(x, group.timezone), key: issueKey(x) })) };
+  const view: CourtReserveView = { cards: issues.map((x) => ({ ...x, ...issueWords(x, group.timezone), key: issueKey(x) })), ...(copy ? { read: true as const } : {}) };
   if (courtReservePreview(ctx)) {
     // The visible fake: what the last reads would have sent on Telegram (newest first), never sent.
     view.wouldSend = rows
