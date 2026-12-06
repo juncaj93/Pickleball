@@ -48,6 +48,10 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
   const isFee = (r: AdminRosterEntry) => !!r.lateFee && r.status !== 'confirmed' && r.status !== 'waitlisted';
   const listed = s.roster.filter((r) => !r.isOrganizer && (r.status === 'confirmed' || r.status === 'waitlisted' || isFee(r)));
   const declined = s.roster.filter((r) => !r.isOrganizer && r.status === 'declined');
+  // Zip 133 (Alex): the organizer brings ONE guest under his own name. His own row shows (first) only while he is in and Guest spot is on, or
+  // while his guest is in: its three dots hold "Add a guest", and the guest's row "Remove guest". No money on either row: he pays the venue,
+  // so the guest's share is his court cost, never owed by anyone. Guest spot off and no guest of his: this sheet is exactly as before.
+  const orgRow = s.roster.find((r) => r.isOrganizer && r.status === 'confirmed' && (guestOn || r.guest?.status === 'confirmed'));
   const owing = (r: AdminRosterEntry) => (r.lateFee ? !r.lateFee.paid && r.owesCents > 0 : !canceled && r.status === 'confirmed' && r.paymentStatus === 'unpaid' && r.owesCents > 0);
   const anyOwes = listed.some((r) => owing(r));
   const price = fin ? fin.priceCents : viewFlat(s, ctx.d.group.settings.pricePerPlayerCents);
@@ -97,7 +101,7 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
     let said = '';
     const ok = await run(async () => {
       const d = await api<{ guest: { name: string; status: string } }>('POST', `/api/admin/sessions/${s.id}/guest`, { playerId: host.playerId, name });
-      said = d.guest.status === 'waitlisted' ? `${d.guest.name} is on the waitlist behind ${host.name}` : `${d.guest.name} added to ${host.name}’s tab`;
+      said = d.guest.status === 'waitlisted' ? `${d.guest.name} is on the waitlist behind ${host.name}` : host.isOrganizer ? `${d.guest.name} added as your guest` : `${d.guest.name} added to ${host.name}’s tab`;
     });
     if (ok && said) toast(said);
   }
@@ -173,10 +177,11 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
         </p>
       )}
 
-      {listed.length === 0 ? (
+      {listed.length === 0 && !orgRow ? (
         <p className="ps-empty">Nobody has signed up yet.</p>
       ) : (
         <ul className="ps-card" aria-label="Players in this game" data-ps-list>
+          {orgRow && <OrgRows r={orgRow} live={live} guestOn={guestOn} canceled={canceled} shareCents={price} onAdd={() => setGuestFor(orgRow)} onRemove={() => setUnGuest(orgRow)} />}
           {listed.map((r) => {
             const isHeld = held.has(r.playerId);
             // Zip 42 round 2 (Alex): a host and the guest are one group, each person with their own paid line (the money is still one record on
@@ -435,7 +440,9 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
               <input type="text" data-ps-guest-input autoComplete="off" autoCapitalize="words" maxLength={20} value={guestName} onChange={(e) => setGuestName(e.target.value)} />
             </label>
             <p className="ps-guest-note">
-              {guestFor.paymentStatus === 'paid' && !guestFor.refundedAt
+              {guestFor.isOrganizer
+                ? `You cover their ${formatPrice(price)}. Nobody else pays for them.`
+                : guestFor.paymentStatus === 'paid' && !guestFor.refundedAt
                 ? `Their ${formatPrice(price)} goes on ${guestFor.name}’s tab. ${guestFor.name} will owe ${formatPrice(price)} more.`
                 : `Their ${formatPrice(price)} goes on ${guestFor.name}’s tab. ${guestFor.name} will owe ${formatPrice((guestFor.shareCents ?? price) + price)}.`}
             </p>
@@ -461,6 +468,8 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
             ? unGuest.paymentStatus === 'paid' && !unGuest.refundedAt
               ? `${unGuest.name} gets ${formatPrice(price)} back as credit for ${unGuest.guest.name}’s spot.`
               : `${unGuest.name} won’t owe ${formatPrice(price)} for ${unGuest.guest.name}’s spot any more.`
+            : unGuest?.guest?.status === 'confirmed' && unGuest.isOrganizer
+            ? `${unGuest.guest.name}’s spot opens up.`
             : unGuest?.guest?.status === 'confirmed'
             ? unGuest.paymentStatus === 'paid' && !unGuest.refundedAt
               ? `${unGuest.guest.name} comes off ${unGuest.name}’s tab. ${unGuest.guest.name}’s ${formatPrice(price)} goes to ${unGuest.name}’s credit.`
@@ -515,6 +524,57 @@ function paidLine(r: AdminRosterEntry, tz: string): ReactNode {
 }
 
 /** The small three-dot menu at the end of a row. It holds Remove. Opens under the dots, or above them when there is no room below. */
+/**
+ * Zip 133: the organizer's own row (and his guest's, right under it, as one tinted pair like any host and guest). No paid line, no Mark paid,
+ * no Request: he pays the venue, and his guest's share is part of that. "Add a guest" in his three dots (one guest; hidden once he has one),
+ * "Remove guest" in the guest's. No Remove for him: his own In / Out is on the game card.
+ */
+function OrgRows({ r, live, guestOn, canceled, shareCents, onAdd, onRemove }: { r: AdminRosterEntry; live: boolean; guestOn: boolean; canceled: boolean; shareCents: number; onAdd: () => void; onRemove: () => void }) {
+  const gst = r.guest?.status === 'confirmed' ? r.guest : null;
+  const host = (
+    <li key={r.playerId} className="ps-row" data-ps-row={r.name} data-ps-org data-ps-state="other">
+      <span className="ps-ball" aria-hidden="true">
+        <Pickleball />
+      </span>
+      <div className="ps-who">
+        <strong className="ps-name">
+          {r.name}
+          <span className="ps-you"> (you)</span>
+        </strong>
+        <span className="ps-sub">Pays the venue</span>
+      </div>
+      <div className="ps-acts" />
+      {live && guestOn && !r.guest ? <RowMenu name={r.name} onAddGuest={onAdd} /> : <span className="ps-dots-gap" aria-hidden="true" />}
+    </li>
+  );
+  if (!gst) return host;
+  const guest = (
+    <li key={`${r.playerId}:guest`} className="ps-row ps-guest-row" data-ps-guest={gst.name} data-ps-org-guest data-ps-state="guest">
+      <span className="ps-link" aria-hidden="true" />
+      <span className="ps-ball" aria-hidden="true">
+        <Pickleball />
+      </span>
+      <div className="ps-who">
+        <strong className="ps-name">{gst.name}</strong>
+        <span className="ps-sub" data-ps-guest-line>
+          <span className="ps-guest-of">Guest of {r.name}</span>
+          {gst.played === false ? ' · did not play' : canceled ? '' : ` · You cover ${formatPrice(shareCents)}`}
+        </span>
+      </div>
+      <div className="ps-acts" />
+      {live ? <RowMenu name={gst.name} removeLabel="Remove guest" onRemove={onRemove} /> : <span className="ps-dots-gap" aria-hidden="true" />}
+    </li>
+  );
+  return (
+    <li className="ps-pair" data-ps-pair={r.name}>
+      <ul className="ps-pair-rows" aria-label={`${r.name} and guest ${gst.name}`}>
+        {host}
+        {guest}
+      </ul>
+    </li>
+  );
+}
+
 function RowMenu({
   name,
   onRemove,
@@ -524,7 +584,8 @@ function RowMenu({
   removeLabel = 'Remove',
 }: {
   name: string;
-  onRemove: () => void;
+  /** Zip 133: missing on the organizer's own row (his In / Out is on the game card). */
+  onRemove?: () => void;
   onAddGuest?: () => void;
   /** Zip 42 round 2: "Didn't pay?" for one person of a pair (their $14 comes off the host's tab). */
   onUnpay?: () => void;
@@ -626,6 +687,7 @@ function RowMenu({
             </button>
           )}
 
+          {onRemove && (
           <button
             type="button"
             role="menuitem"
@@ -639,6 +701,7 @@ function RowMenu({
           >
             {removeLabel}
           </button>
+          )}
         </div>
       )}
     </span>

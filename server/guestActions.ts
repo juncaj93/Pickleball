@@ -117,7 +117,7 @@ export async function addGuest(ctx: Ctx, body: Record<string, unknown>) {
   if (!ownSpot && subCleared(out, out.length - 6, true)) await auditSubClears(ctx.db, group.id, session.id, playerId, now, flat);
   const after = (await loadRoster(ctx.db, session.id)).find((r) => r.player_id === playerId);
   const status = after?.guest_status === 'confirmed' ? 'confirmed' : 'waitlisted';
-  await audit(ctx.db, group.id, session.id, 'guest_added', { player: host.display_name, playerId, guest: name, ...(status === 'waitlisted' ? { waitlisted: true } : {}) }, now);
+  await audit(ctx.db, group.id, session.id, 'guest_added', { player: host.display_name, playerId, guest: name, ...(status === 'waitlisted' ? { waitlisted: true } : {}), ...(playerId === organizerId ? { organizer: true } : {}) }, now);
   return { ok: true, guest: { name, status } };
 }
 
@@ -185,14 +185,15 @@ export async function removeGuestCore(ctx: Ctx, group: GroupRow, session: Sessio
     group.id,
     session.id,
     'guest_removed',
-    { player: host.display_name, playerId, guest, by, ...(back > 0 ? { creditBackCents: back } : {}), ...(owed ? { lateOwesCents: owedCents } : {}), ...(owedSpot ? { clearedLate: true } : {}) },
+    { player: host.display_name, playerId, guest, by, ...(playerId === organizerId ? { organizer: true } : {}), ...(back > 0 ? { creditBackCents: back } : {}), ...(owed ? { lateOwesCents: owedCents } : {}), ...(owedSpot ? { clearedLate: true } : {}) },
     now,
     by === 'host' ? host.display_name : 'organizer',
   );
   // Zip 49 (F-3): "(guest removed)", not "(dropped out)": the host is still in.
   if (back > 0) await audit(ctx.db, group.id, session.id, 'credit_back', { player: host.display_name, playerId, amountCents: back, reason: 'guest_removed' }, now);
 
-  if (by === 'host') await notifyGuestRemoved(ctx, group, session, host.display_name, guest);
+  // Zip 133: the organizer removing his own guest (from his own player card) is his own tap: silent, like every organizer tap.
+  if (by === 'host' && playerId !== organizerId) await notifyGuestRemoved(ctx, group, session, host.display_name, guest);
   return { ok: true, guest, creditBackCents: back, ...(owed ? { lateOwesCents: owedCents } : {}) };
 }
 

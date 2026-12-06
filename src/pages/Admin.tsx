@@ -1,3 +1,4 @@
+import { calmStageGame } from '../../shared/previewCalm';
 import { ActingOthersCard } from './admin/ActingOthers';
 import { InstantContext, useInstant, useInstantRoot, useInstantTracker } from '../InstantTaps';
 import { type ActOptions, opTap, useAction } from './admin/action';
@@ -540,6 +541,17 @@ function HomeTab({ ctx, onHistory }: { ctx: AdminCtx; onHistory?: () => void }) 
         <ActingOthersCard ctx={ctx} onHistory={onHistory} />
         <SecondChanceHome ctx={ctx} />
         <UnpaidTextSheet ctx={ctx} />
+        {/* Zip 133: "Did you guys play?" and Finalize for the 133 stage's games only (shared/previewCalm.ts calmStageGame). */}
+        {ctx.d.sessions.some((x) => calmStageGame(x.id)) && <DoNowCard ctx={{ ...ctx, d: { ...ctx.d, sessions: ctx.d.sessions.filter((x) => calmStageGame(x.id)) } }} hideBook />}
+        {first.some((i) => 'session' in i && calmStageGame(i.session.id)) && (
+          <section className="stack" aria-label="After the game">
+            {first
+              .filter((i) => 'session' in i && calmStageGame(i.session.id))
+              .map((item) => (
+                <TodoCard key={key(item)} ctx={ctx} item={item} />
+              ))}
+          </section>
+        )}
         <SessionsSection ctx={ctx} />
       </>
     );

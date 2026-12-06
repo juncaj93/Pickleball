@@ -10405,3 +10405,28 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
   pickleball-club-9h0.pages.dev load (player Home, admin PIN screen, /api/status 200); the one 401 is the signed-out check, same on 130.
   No read-only PIN in this session, so the signed-in organizer screens (Home, Money, Settings) were not opened. No Americano night has finished on
   live, so the new order first shows on the next Americano night. No tournament created.
+
+## 🎾133.guest: PREVIEW ONLY, not merged, not deployed live (Sat Dec 5, 2026)
+- Why Alex could not add a guest: the server already allowed it (Add a guest has no organizer block, and Guest spot is on live), but the
+  Players sheet left the organizer's own row out of its list, so there were no three dots to tap.
+- Now: Alex's row is first ("Alex (you) · Pays the venue"). Its three dots hold only Add a guest, and they hide once he has one. The guest row
+  reads "Guest of Alex · You cover $X" with Remove guest. The guest takes a real spot and counts for the price, the minimum of 4, the cap, extra
+  time and the late-fee rule. Others pay the normal price for the real total. Alex's seat is skipped by every money path, as before, so the
+  guest is never owed, never in Remind and never moves money onto anyone else. His own add and remove send no Telegram.
+- No database change. No change to any Telegram text.
+- Preview stage "133: organizer guest (start here)" (server/zip133Test.ts, fixed ids 00000133-...). The seed runs it on the calm preview and
+  now turns on Alerts cleanup, CourtReserve sync and Early bird, so every switch is on there.
+- Tests: tests/zip133-org-guest.test.ts (15), e2e/zip133.cjs (8 checks), scripts/zip133-speed.ts (admin Home trips unchanged).
+
+## 🎾133.guest: LIVE (Sun Dec 6, 2026, about 12:45 PM Eastern; Alex's typed GO, no game until Tue Dec 8 7:30 PM)
+- Merged main (🎾130 and 🎾131 live). Conflicts only in list files (suite, these notes) and the preview test page (its top list is now 133's one
+  stage; 131's sit behind All tests). Two checks follow 131's changes: zip131 finds its stages behind All tests; zip133 reads Money with today's
+  games on top. No migration (`migrations list --remote`: none to apply). No Worker change.
+- Tests on the merged result: unit 5,181 passed, 0 failed; browser 115 scripts, all green. Under load: zip99 (1 check) and admin-audit (a page
+  reload timeout on its Cancel game check) failed in the full run and passed alone.
+- Backup: export-20261206174419 in pickleball-backups (20 pieces, checked); Time Travel bookmark
+  00002d74-00000000-00005139-12877ba6eba2148e0c59f69eec5e71a2.
+- Deployment 236d34d7 (commit affbfd5). Rollback: 115ba2c4 (🎾131, 047c7c4).
+- After (read only): integrity all 0 before and after; 16 data tables fingerprinted before and after, identical (no record changed). Guest spot
+  switch still ON (1 row). Public pages on pickleball-club-9h0.pages.dev: / and /admin 200, light and dark, no page errors; /api/status 200; the
+  live build carries the Players sheet's own-row code. No guest added, no tournament created, nothing changed on live.
