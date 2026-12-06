@@ -250,7 +250,7 @@ async function main() {
           });
   }
 
-  await check('the layout: header, "1 of 3 paid · $14 each" with Remind, one grey "Reese declined" line, ONE card of rows, ADD SOMEONE chips; Alex (the host) is not listed', async () => {
+  await check('the layout: header, "1 of 3 paid · $14 each" with Remind, one grey "Reese declined" line, ONE card of rows, ADD SOMEONE chips; Alex (the host) is first as "Alex (you)" (Zip 133: his row holds Add a guest)', async () => {
     const { ctx, page } = await openAdmin();
     await openByMoneyCell(page, g1.id);
     const dlg = sheet(page);
@@ -263,11 +263,11 @@ async function main() {
     assert((await dlg.locator('[data-ps-declined] button, [data-ps-declined] a').count()) === 0, 'no button on the notice');
     assert((await dlg.locator('ul[data-ps-list]').count()) === 1, 'one card');
     const names = await dlg.locator('[data-ps-row] .ps-name').allInnerTexts();
-    assert(JSON.stringify(names) === JSON.stringify(['Parker', 'Vic', 'Christopher Vanderberg']), `rows: ${names}`);
-    assert(!names.includes('Alex'), 'the host is listed');
-    // Every row has the pickleball and a three-dot menu.
-    assert((await dlg.locator('[data-ps-row] .ps-ball svg.ball').count()) === 3, 'pickleball icons');
-    assert((await dlg.locator('[data-ps-row] .ps-dots').count()) === 3, 'three-dot menus');
+    assert(JSON.stringify(names) === JSON.stringify(['Alex (you)', 'Parker', 'Vic', 'Christopher Vanderberg']), `rows: ${names}`);
+    assert((await dlg.locator('[data-ps-org] .ps-sub').innerText()) === 'Pays the venue', 'the host row says he pays the venue');
+    // Every row has the pickleball and a three-dot menu (Alex's holds only Add a guest).
+    assert((await dlg.locator('[data-ps-row] .ps-ball svg.ball').count()) === 4, 'pickleball icons');
+    assert((await dlg.locator('[data-ps-row] .ps-dots').count()) === 4, 'three-dot menus');
     // No big pink buttons, no "Confirmed" words, no Give spot buttons.
     assert((await dlg.getByRole('button', { name: 'Give spot' }).count()) === 0 && !/Confirmed/.test(await dlg.innerText()), 'old pieces still there');
     const chips = await dlg.locator('[data-ps-chip]').allInnerTexts();
@@ -400,9 +400,13 @@ async function main() {
     await wren.click();
     assert((await wren.getAttribute('aria-pressed')) === 'true' && (await wren.locator('svg').count()) === 1, 'selected look');
     assert((await dlg.locator('[data-ps-add-btn]').innerText()) === 'Add Wren', await dlg.locator('[data-ps-add-btn]').innerText());
+    // Zip 133: Alex's own row makes this sheet scroll, so the Add bar sliding in or out moves the chips for a moment; tap after it settles, like a finger.
+    await page.waitForTimeout(600);
     await wren.click();
     assert((await wren.getAttribute('aria-pressed')) === 'false' && (await dlg.locator('[data-ps-add-btn]').count()) === 0, 'unselect');
+    await page.waitForTimeout(600);
     await wren.click();
+    await page.waitForTimeout(600);
     await dlg.locator('[data-ps-chip="Reese"]').click();
     assert((await dlg.locator('[data-ps-add-btn]').innerText()) === 'Add 2 players', await dlg.locator('[data-ps-add-btn]').innerText());
     await dlg.locator('[data-ps-add-btn]').click();
