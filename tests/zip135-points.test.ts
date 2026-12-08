@@ -4,7 +4,7 @@ import { pointsTable, type ScoredGame, winLoss } from '../shared/americanoSchedu
 import { americanoRuleWords, recordsUneven } from '../shared/americanoRule';
 import { overTable, overWinners } from '../shared/overachiever';
 import { REVEAL_HOLD_MS } from '../shared/reveal';
-import { americanoNote } from '../server/tournamentHistory';
+import { americanoNote, americanoUneven } from '../server/tournamentHistory';
 import type { TournamentDetailView } from '../shared/tournamentHistory';
 
 // Zip 135 (🎾135.points, Alex Dec 6): real Americano ranks by TOTAL POINTS. The order (shared/americanoSchedule.ts pointsTable, the one sort
@@ -152,6 +152,14 @@ describe('zip 135: the Americano order', () => {
     expect(americanoNote(true, true)).toBe('Ranked by share of games won, then total points.');
     expect(recordsUneven(['2-1', '1-2', '0-3'])).toBe(false);
     expect(recordsUneven(['2-1', '1-1'])).toBe(true);
+    // History counts a player who left (saved with no finish place) like the sort does: their 2 games make the night per game.
+    const saved = [
+      { finish: 1, wins: 4, losses: 2 },
+      { finish: 2, wins: 3, losses: 3 },
+      { finish: null, wins: 1, losses: 1 },
+    ];
+    expect(americanoUneven(saved)).toBe(true);
+    expect(americanoUneven(saved.filter((r) => r.finish !== null))).toBe(false);
   });
 });
 
