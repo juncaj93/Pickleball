@@ -144,8 +144,9 @@ describe('zip 135: the Americano order', () => {
   });
 
   it('the words: one plain rule everywhere; History keeps the old words for nights before Dec 6', () => {
-    expect(americanoRuleWords(false)).toBe('Most total points. Tiebreakers: point differential, then wins.');
-    expect(americanoRuleWords(true)).toBe('Most points per game (players played different numbers of games). Tiebreakers: point differential per game, then share of games won.');
+    // Zip 139 (Alex, Dec 8): one sentence whatever the game counts (the board shows points per game).
+    expect(americanoRuleWords(false)).toBe('Ranked by points per game. Tiebreakers: point differential, then win percentage.');
+    expect(americanoRuleWords(true)).toBe(americanoRuleWords(false));
     expect(americanoNote(false, false)).toBe(americanoRuleWords(false));
     expect(americanoNote(true, false)).toBe(americanoRuleWords(true));
     expect(americanoNote(false, true)).toBe('Ranked by wins, then total points.');
@@ -253,6 +254,6 @@ describe('zip 135: the 8 player dry run', () => {
     // History.
     const d = (await ctx.organizer.call('GET', `/api/admin/tournament-history/${id}`)).data as TournamentDetailView;
     expect(d.standings.map((r) => r.name)).toEqual(names);
-    expect(d.standingsNote).toBe('Most total points. Tiebreakers: point differential, then wins.');
+    expect(d.standingsNote).toBe('Ranked by points per game. Tiebreakers: point differential, then win percentage.');
   });
 });

@@ -1205,3 +1205,33 @@
     box-shadow: 0 0 0 4px rgb(255 255 255 / 75%);
   }
 }
+
+/* Zip 139: an Americano standings row shows points per game (the record's size) and, only where a tiebreaker split two neighbors, a small
+   line under it ("+1.2 diff", "3 wins"). */
+.tc-gd-ppg {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+}
+.tc-gd-ppg-n {
+  font-family: var(--body);
+  font-size: 1.18rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tc-gd-ppg-u {
+  font-size: 0.74rem;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  color: var(--ink-2);
+}
+.tc-gd-tie {
+  font-size: 0.8rem;
+  line-height: 1.25;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

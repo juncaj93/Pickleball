@@ -8,7 +8,8 @@
 // same night again) where
 //   after Round 3  a player with FEWER games played ranks above one with more total points (per-game averages decide, "Uneven games"),
 //   after Round 5  every player has played 4 games; two neighbours are level on total points and the point difference splits them (the tie-break),
-//                  and a player with fewer wins ranks above one with more (wins and points disagree),
+//                  and a player with fewer wins ranks above one with more (wins and points disagree). Zip 139: Round 5 is now the night's last
+//                  (10 players on 2 courts plan 5 even rounds), so this is the final board: "10.0 PPG" twice with the "+0.8 diff" lines,
 //   at the end     Vic is first (never Alex), nobody is level at the top, wins and points disagree, and the Overachiever is a fourth player
 //                  (not 1st, not 2nd, not Alex) so the Overachiever line reads on its own.
 // Nothing here moves money, a switch or live data; the page answers 404 anywhere but a preview.
@@ -16,7 +17,7 @@ import type { Ctx } from './context';
 import type { requireAdmin } from './auth';
 import { americanoNight, pointsTable, slotPair, type PointsRow } from '../shared/americanoSchedule';
 import { localParts } from '../shared/time';
-import { ROUND_MINUTES, WARM_UP } from '../shared/tournamentPlan';
+import { americanoPlan, ROUND_MINUTES, WARM_UP } from '../shared/tournamentPlan';
 import { avgOf, OVERACHIEVER, overTable } from '../shared/overachiever';
 import { newId } from './crypto';
 
@@ -36,6 +37,9 @@ export const ZIP137_STAGES = [
 ] as const;
 export type Zip137Stage = (typeof ZIP137_STAGES)[number];
 export const isZip137Stage = (s: unknown): s is Zip137Stage => typeof s === 'string' && (ZIP137_STAGES as readonly string[]).includes(s);
+
+/** Zip 139: the walk night's planned rounds (10 players, 2 courts, 2.5 hours; steered to even games: 5, everyone plays 4). */
+export const WALK_ROUNDS = americanoPlan(10, 2, 150).rounds;
 
 /** The night's name through the walkthrough (the January night Alex is previewing). */
 export const WALK_NAME = 'Americano Classic';
@@ -109,10 +113,14 @@ export function tieBreakShows(rows: readonly PointsRow[], top = 5): boolean {
   return false;
 }
 
-/** The latest round (before the last) after which every player has played the same number of games; null when there is none. */
+/**
+ * The latest round after which every player has played the same number of games; null when there is none. Zip 139: the last round counts too
+ * (the walk night now plans 5 even rounds, so its only equal point is the end: the tie the boards explain shows on the End card, the reveal
+ * and History).
+ */
 export function equalRound(games: readonly WalkGame[], ids: readonly string[]): number | null {
   const last = Math.max(...games.map((g) => g.round));
-  for (let r = last - 1; r >= 2; r--) {
+  for (let r = last; r >= 2; r--) {
     const n = new Map(ids.map((id) => [id, 0]));
     for (const g of games) if (g.round <= r) for (const id of [...g.a, ...g.b]) n.set(id, (n.get(id) ?? 0) + 1);
     if (new Set(n.values()).size === 1) return r;
@@ -344,7 +352,7 @@ export async function zip137Stage(ctx: Ctx, group: Group, stage: Zip137Stage, de
     zip137_s04: 'am_round3',
     zip137_s05: 'zip89_am_ahead',
     zip137_s06: 'zip92_slow',
-    zip137_s07: 'am_standings', // run with walkDone 5: the round everyone has sat once
+    zip137_s07: 'am_standings', // Zip 139: all but the last round (Round 4 in, Round 5 playing; games played differ)
     zip137_s08: 'am_break',
     zip137_s09: 'zip77_last',
     zip137_s11: 'am_done',
@@ -368,7 +376,7 @@ export async function zip137Stage(ctx: Ctx, group: Group, stage: Zip137Stage, de
     );
     return { ...made, stage, who137: who };
   }
-  const made = await deps.run(FROM[stage]!, stage === 'zip137_s07' ? 5 : undefined, walkId);
+  const made = await deps.run(FROM[stage]!, undefined, walkId);
   if (!made.id) return { ...made, stage };
   await story(ctx, made.id);
   if (stage === 'zip137_s02') {
@@ -378,7 +386,8 @@ export async function zip137Stage(ctx: Ctx, group: Group, stage: Zip137Stage, de
   if (stage === 'zip137_s03') return { ...made, stage };
   const scored = await walkScores(ctx, made.id, org);
   // Rounds 1 and 2 at the plan's pace; the fast night (5) and the slow night (6) keep their own clocks.
-  const ON_PACE: Partial<Record<Zip137Stage, number>> = { zip137_s04: 2, zip137_s07: 5, zip137_s08: 3, zip137_s09: 6, zip137_s11: 7 };
+  // Zip 139: the walk night plans WALK_ROUNDS even rounds (5: everyone plays 4), so the stages after Round 3 follow that count.
+  const ON_PACE: Partial<Record<Zip137Stage, number>> = { zip137_s04: 2, zip137_s07: WALK_ROUNDS - 1, zip137_s08: 3, zip137_s09: WALK_ROUNDS - 1, zip137_s11: WALK_ROUNDS };
   const rounds = ON_PACE[stage];
   if (rounds) await onPace(ctx, group, made.id, rounds);
   return { ...made, stage, ...(stage === 'zip137_s11' ? { who137: scored?.who ?? null } : {}) };
@@ -408,7 +417,8 @@ async function signupStory(ctx: Ctx, group: Group, id: string) {
   const q = (n: number) => Array.from({ length: n }, () => '?').join(', ');
   await ctx.db.batch([
     ctx.db
-      .prepare('UPDATE tournaments SET final_date = ?, offered_dates = ?, pay_by = ?, early_until = ?, updated_at = ? WHERE id = ?')
+      // Zip 139 (Alex): Americano PICKED on Create (format_source 'admin'): no format vote, and the ticket shows Americano from the start.
+      .prepare("UPDATE tournaments SET final_date = ?, offered_dates = ?, pay_by = ?, early_until = ?, format = 'americano', format_source = 'admin', updated_at = ? WHERE id = ?")
       .bind(night.key, JSON.stringify([night.key]), at(payBy), at(early), ctx.nowIso, id),
     ctx.db.prepare('UPDATE tournament_signups SET dates = ? WHERE tournament_id = ?').bind(JSON.stringify([night.key]), id),
     ctx.db

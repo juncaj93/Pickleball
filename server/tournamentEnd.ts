@@ -303,11 +303,28 @@ export function endPlan(t: EndRow, format: TournamentFormat, signups: readonly S
       ...ov.card,
       // Zip 82: exactly the reveal board (shared/results.ts boardRows over the rows End will save, the board's one function), the gold medal on
       // 1st only.
+      // Zip 139: points per game and the tiebreak line (the table's own points against, as the board reads them from the games after End).
       standings: boardRows(
         'americano',
-        results.map((r) => ({ player_id: r.playerId, finish: r.finish, wins: r.wins, losses: r.losses, points: r.points, display_name: nameOf(r.playerId) })),
+        results.map((r) => ({
+          player_id: r.playerId,
+          finish: r.finish,
+          wins: r.wins,
+          losses: r.losses,
+          points: r.points,
+          display_name: nameOf(r.playerId),
+          against: (r.points ?? 0) - (o.table.find((x) => x.id === r.playerId)?.diff ?? 0),
+        })),
         null,
-      ).map((r) => ({ name: r.name, record: r.record, chip: `${r.points ?? 0} pts`, ...(r.medal ? { medal: true as const } : {}), ...(r.out ? { out: true as const } : {}) })),
+      ).map((r) => ({
+        name: r.name,
+        record: r.record,
+        chip: `${r.points ?? 0} pts`,
+        ...(r.ppg !== undefined ? { ppg: r.ppg } : {}),
+        ...(r.tie ? { tie: r.tie } : {}),
+        ...(r.medal ? { medal: true as const } : {}),
+        ...(r.out ? { out: true as const } : {}),
+      })),
       money: nightMoney(t, tickets, day),
     },
     results,

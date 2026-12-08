@@ -2,6 +2,8 @@
 // reveal.") and the Standings sheet during an Americano night. The rows come from the server's shared functions (the reveal board's rows for
 // Americano, End's saved order for Locked doubles), so the order and ties are the board's; this only draws them: the place (the site's gold
 // medal on 1st only), the name (wraps, never cut; a team's two players small under it), W-L, and a small gray "55 pts" chip.
+// Zip 139: an Americano row (one with `ppg`) shows points per game instead ("11.0 PPG") and, only where a tiebreaker split it from a neighbor
+// showing the same number, a small line under it ("+1.2 diff", "3 wins"). No record on Americano rows.
 import type { EndStanding } from '../../../shared/tournament';
 import { MedalIcon } from '../../Medals';
 import './standings-list.css';
@@ -41,10 +43,31 @@ export function StandingsList({ rows, note, rule, data }: { rows: (EndStanding &
                 </span>
               )}
             </span>
-            <b className="sl-rec" aria-label={`${r.record.split('-')[0]} wins, ${r.record.split('-')[1]} losses`}>
-              {r.record}
-            </b>
-            {r.chip ? <span className="sl-chip">{r.chip}</span> : <span aria-hidden="true" />}
+            {r.ppg !== undefined ? (
+              // Zip 139: Americano rows show one number, points per game, and the tiebreak line only where a tiebreaker split two neighbors.
+              <span className="sl-ppg" data-sl-ppg={r.ppg}>
+                <b className="sl-ppg-n">
+                  {r.ppg}
+                  <span className="sl-ppg-u" aria-hidden="true">
+                    {' '}
+                    PPG
+                  </span>
+                  <span className="sr-only"> points per game</span>
+                </b>
+                {r.tie && (
+                  <span className="sl-tie" data-sl-tie>
+                    {r.tie}
+                  </span>
+                )}
+              </span>
+            ) : (
+              <>
+                <b className="sl-rec" aria-label={`${r.record.split('-')[0]} wins, ${r.record.split('-')[1]} losses`}>
+                  {r.record}
+                </b>
+                {r.chip ? <span className="sl-chip">{r.chip}</span> : <span aria-hidden="true" />}
+              </>
+            )}
           </li>
         ))}
       </ol>

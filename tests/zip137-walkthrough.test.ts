@@ -110,15 +110,14 @@ describe('zip 137: the twelve stages', () => {
     void paid;
   });
 
-  it('stage 7: Round 5 in, everyone 4 games, a tie-break splits two, wins and points disagree', async () => {
+  it('stage 7 (Zip 139): Round 4 in, Round 5 (the last) playing, games played differ; the rows carry PPG', async () => {
     const { stage, dash } = await previewWorld();
     await stage('zip137_s07');
     const day = (await dash()).tournament.day;
-    expect(day.round).toBe(6);
+    expect(day.round).toBe(5);
     const ids = [...new Set(day.games.flatMap((g: any) => [...g.waitA.split('+'), ...g.waitB.split('+')]))] as string[];
     const rows = table(day, ids.sort());
-    expect(new Set(rows.map((r) => r.played))).toEqual(new Set([4]));
-    expect(tieBreakShows(rows)).toBe(true);
+    expect(new Set(rows.map((r) => r.played)).size).toBeGreaterThan(1);
     expect(winsDisagree(rows)).toBe(true);
   });
 
@@ -146,6 +145,9 @@ describe('zip 137: the twelve stages', () => {
     expect(rows.findIndex((r) => r.id === c.byName.Alex)).toBeGreaterThanOrEqual(3);
     expect(winsDisagree(rows, 4)).toBe(true);
     expect(rows.slice(0, 4).every((r) => !r.tied)).toBe(true);
+    // Zip 139: everyone played 4 (5 even rounds), and a tie-break splits two neighbors level on points (the board's "+x.x diff" lines).
+    expect(new Set(rows.map((r) => r.played))).toEqual(new Set([4]));
+    expect(tieBreakShows(rows)).toBe(true);
   });
 
   it('every stage is the same night: one id, and the scores of an earlier stage are the start of a later one', async () => {
@@ -169,12 +171,16 @@ describe('zip 137: the twelve stages', () => {
 
   it('a second tap of the same stage gives the same scores', async () => {
     const { stage, dash } = await previewWorld();
+    let first = '';
     for (let i = 0; i < 3; i++) {
-      await stage('zip137_s07');
+      await stage('zip137_s11');
       const day = (await dash()).tournament.day;
       const ids = ([...new Set(day.games.flatMap((g: any) => [...g.waitA.split('+'), ...g.waitB.split('+')]))] as string[]).sort();
       const rows = table(day, ids);
       expect(tieBreakShows(rows) && winsDisagree(rows)).toBe(true);
+      const sheet = JSON.stringify(day.games.map((g: any) => [g.num, g.scoreA, g.scoreB]));
+      if (i === 0) first = sheet;
+      else expect(sheet).toBe(first);
     }
   });
 });

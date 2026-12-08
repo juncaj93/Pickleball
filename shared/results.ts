@@ -4,6 +4,7 @@
 // everyone who can see the tournament; then it is gone. The board's rows come from tournament_results (End's saved order). Pure functions here,
 // so the server and the tests share them.
 import type { ResultBoardRow, TournamentFormat } from './tournament';
+import { ppgLines } from './ppg';
 
 /** The calendar date `n` days after `date` ('YYYY-MM-DD'). */
 export function dayPlus(date: string, n: number): string {
@@ -25,7 +26,20 @@ export interface ResultSource {
   display_name: string;
   team_name?: string | null;
   partner_id?: string | null;
+  /** Zip 139, Americano: points against in the games that counted (the saved rows keep only points; RESULT_AGAINST_SQL reads it from the
+   *  games, End passes the table's). With it the board shows each row's tiebreak line ("+1.2 diff"). */
+  against?: number | null;
 }
+
+/**
+ * Zip 139: a saved result's points AGAINST, from the night's stored games, as a column of the results read (no trip of its own): the games
+ * that count for the points table (shared/americanoSchedule.ts pointsTable through server/americanoDay.ts `counts`: not skipped, a result,
+ * both scores) where the player is on a side ("id1+id2"). Locked doubles' slots are team seats, so it reads NULL there. `r`: the results row.
+ */
+export const RESULT_AGAINST_SQL = `(SELECT SUM(CASE WHEN instr('+' || g.slot_a || '+', '+' || r.player_id || '+') > 0 THEN g.score_b ELSE g.score_a END)
+    FROM tournament_games g WHERE g.tournament_id = r.tournament_id AND g.skipped = 0 AND (g.winner IS NOT NULL OR g.claim IS NOT NULL)
+      AND g.score_a IS NOT NULL AND g.score_b IS NOT NULL
+      AND (instr('+' || g.slot_a || '+', '+' || r.player_id || '+') > 0 OR instr('+' || g.slot_b || '+', '+' || r.player_id || '+') > 0)) AS against`;
 
 const byFinish = <T extends { finish: number | null }>(a: T, b: T) => (a.finish ?? Infinity) - (b.finish ?? Infinity);
 
@@ -35,11 +49,21 @@ const byFinish = <T extends { finish: number | null }>(a: T, b: T) => (a.finish 
  */
 export function boardRows(format: TournamentFormat, results: readonly ResultSource[], playerId: string | null): ResultBoardRow[] {
   if (format !== 'doubles') {
-    return [...results].sort(byFinish).map((r, i) => ({
+    const sorted = [...results].sort(byFinish);
+    // Zip 139: the one number each row shows, points per game, and the tiebreak line where two neighbors show the same (shared/ppg.ts).
+    const shown = ppgLines(
+      sorted.map((r) => {
+        const points = r.points ?? 0;
+        return { points, played: r.wins + r.losses, diff: points - (Number(r.against) || 0), wins: r.wins, out: r.finish === null };
+      }),
+    );
+    return sorted.map((r, i) => ({
       rank: r.finish ?? i + 1,
       name: r.display_name,
       record: `${r.wins}-${r.losses}`,
       points: r.points ?? 0,
+      ppg: shown[i].ppg,
+      ...(shown[i].tie ? { tie: shown[i].tie } : {}),
       ...(r.player_id === playerId ? { me: true as const } : {}),
       ...(r.finish === 1 ? { medal: true as const } : {}),
       ...(r.finish === null ? { out: true as const } : {}),

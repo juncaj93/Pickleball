@@ -195,7 +195,13 @@ export function NightCard({
           ))}
         {offer &&
           (askBonus === offer.key ? (
-            <div className="nc-ahead nc-ahead-ask" role="group" aria-label={`${BONUS_ASK[offer.kind]} Are you sure?`} data-nc-bonus-ask={offer.kind}>
+            <div className="nc-ahead nc-ahead-ask" role="group" aria-label={`${offer.games ? `${offer.games} ` : ''}${BONUS_ASK[offer.kind]} Are you sure?`} data-nc-bonus-ask={offer.kind}>
+              {/* Zip 139: Americano's games line first ("Everyone plays 6 games." / "Some players will play one game more."). */}
+              {offer.games && (
+                <span className="nc-ahead-games" data-nc-bonus-games>
+                  {offer.games}
+                </span>
+              )}
               <span className="nc-ahead-q">
                 {BONUS_ASK[offer.kind]} Are you sure?
               </span>

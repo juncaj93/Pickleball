@@ -94,8 +94,9 @@ describe('Create and Edit', () => {
       expect((await card(ctx, 'Blair')).formatTbd).toBeUndefined();
       await pick(ctx, tid);
       expect(row(ctx, tid)).toMatchObject({ format, format_source: null });
-      // Zip 64: the style is "TBD" until tickets close (Pay by); only a real vote majority keeps its line.
-      expect((await card(ctx, 'Blair')).formatAlert).toMatchObject({ title: 'The Cold Open is scheduled for Thu Nov 12.', sub: 'Tournament style TBD' });
+      // Zip 139 (Alex): a format picked on Create is never TBD; the alert shows it right away (Zip 64 had "Tournament style TBD").
+      expect((await card(ctx, 'Blair')).formatAlert).toMatchObject({ title: 'The Cold Open is scheduled for Thu Nov 12.', sub: `Format: ${format === 'doubles' ? 'Locked doubles' : 'Americano'}` });
+      expect((await card(ctx, 'Blair')).styleTbd).toBeUndefined();
     }
   });
   it('the organizer can switch to a format by hand while the vote is open (source admin), and back to a vote', async () => {
@@ -266,7 +267,8 @@ describe('Pick date decides the format', () => {
     expect(row(ctx, tid)).toMatchObject({ format: 'doubles', format_source: 'admin' });
     const second = (await alex.call('GET', '/api/group')).data.tournament.formatAlert;
     expect(second.key).toBe(first.key);
-    expect(second.sub).toBe('Tournament style TBD');
+    // Zip 139: the organizer's own pick shows the format (no TBD).
+    expect(second.sub).toBe('Format: Locked doubles');
     expect((await dash(ctx)).formatSource).toBe('admin');
   });
   it('after the date is locked the vote is closed: a sent vote is ignored, the vote option cannot come back, and the card shows the format', async () => {
@@ -487,7 +489,7 @@ describe('pass 2: the Finalize screen (server half)', () => {
     expect(res.status, res.text).toBe(200);
     expect(row(ctx, tid)).toMatchObject({ format: 'doubles', format_source: 'admin', final_date: DATE });
     const alert = (await card(ctx, 'Blair')).formatAlert;
-    expect(alert).toMatchObject({ title: 'The Cold Open is scheduled for Thu Nov 12.', sub: 'Tournament style TBD' });
+    expect(alert).toMatchObject({ title: 'The Cold Open is scheduled for Thu Nov 12.', sub: 'Format: Locked doubles' });
     expect(JSON.stringify(await card(ctx, 'Blair'))).not.toMatch(/voted/);
     const line = raw(ctx).prepare("SELECT details_json FROM admin_audit_log WHERE action = 'tournament_format'").get() as { details_json: string };
     expect(JSON.parse(line.details_json)).toMatchObject({ format: 'doubles', how: 'admin', americano: 3, locked: 1 });
@@ -575,7 +577,7 @@ describe('pass 2: the Finalize screen (server half)', () => {
     expect((await fin(a.ctx, a.tid)).data.winner).toMatchObject({ format: 'doubles', rule: 'tie' });
     expect((await lock(a.ctx, a.tid, { format: 'americano' })).status).toBe(200);
     expect(row(a.ctx, a.tid)).toMatchObject({ format: 'americano', format_source: 'admin' });
-    expect((await card(a.ctx, 'Blair')).formatAlert.sub).toBe('Tournament style TBD');
+    expect((await card(a.ctx, 'Blair')).formatAlert.sub).toBe('Format: Americano');
     const b = await world({ format: 'doubles' });
     await signUp(b.ctx, b.tid, 'Blair');
     expect((await lock(b.ctx, b.tid, { format: 'americano' })).status).toBe(200);

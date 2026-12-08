@@ -32,7 +32,8 @@ describe('1. the pace', () => {
     expect([ld8.rounds, ld8.minutesUsed, ld8.builtIn.semis, ld8.breaks]).toEqual([5, 108, true, 2]);
     // 10 Americano: 7 rounds to 11 = 10 + 7 x 16 = 122, 5.6 games each; 11 Americano: 7 rounds, 5.1.
     const am = nightPlan(10, 2, 150, 'americano');
-    expect([am.rounds, am.gameTo, am.minutesUsed, am.gamesEach]).toEqual([7, 11, 122, 5.6]);
+    // Zip 139 (even games): 10 Americano plays 5 rounds to 11 = 10 + 5 x 16 = 90, 4 games each (was 7 rounds, 122, 5.6).
+    expect([am.rounds, am.gameTo, am.minutesUsed, am.gamesEach]).toEqual([5, 11, 90, 4]);
     const am11 = nightPlan(11, 2, 150, 'americano');
     expect([am11.rounds, am11.gameTo, am11.gamesEach]).toEqual([7, 11, 5.1]);
   });

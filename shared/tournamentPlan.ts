@@ -127,6 +127,8 @@ export interface NightPlan {
   /** Americano only: players on court each round, and the average games per player. */
   onCourt?: number;
   gamesEach?: number;
+  /** Zip 139, Americano only: every player plays the same number of games (rounds x players on court is a multiple of the players). */
+  even?: boolean;
 }
 
 /** Minutes for rounds at a length plus playoff rounds to 11. */
@@ -168,20 +170,47 @@ export function doublesPlan(players: number, courts: number, minutes: number): N
   };
 }
 
-/** AMERICANO (any count 6 to 16): 4 x the smaller of (courts, players / 4) on court; rounds = what fits; the longest length giving everyone 4 games. */
+/**
+ * Zip 139: the most rounds the steer to even games may give up (about 30 minutes of court time). Alex's own case, 10 on 2 courts in 2.5 hours,
+ * is 7 rounds to 5. Further (10 on 2 courts in 3 hours would be 9 to 5, an hour of booked court left idle) the night keeps what fits and some
+ * players play one game more.
+ */
+export const EVEN_MAX_DROP = 2;
+
+/** Zip 139: a round count gives everyone the same number of games (every seat on court is filled the same number of times by each player). */
+export const evenGames = (rounds: number, onCourt: number, players: number): boolean => players > 0 && (rounds * onCourt) % players === 0;
+
+/**
+ * AMERICANO (any count 6 to 16): 4 x the smaller of (courts, players / 4) on court; rounds = what fits; the longest length giving everyone 4 games.
+ * Zip 139 (Alex, Dec 8: "Steer to even rounds"): then the most rounds, never more than fit, that give EVERYONE THE SAME NUMBER OF GAMES (rounds x
+ * players on court a multiple of the players), still 4 or more each and at most EVEN_MAX_DROP rounds fewer than fit; at that count the longest game length that fits. When no such count fits
+ * (9 or 11 on 2 courts), exactly as before: some players play one game more (`even` false). 8 on 2 courts never sits, so it is always even.
+ */
 export function americanoPlan(players: number, courts: number, minutes: number): NightPlan {
   const onCourt = 4 * Math.max(1, Math.min(courts, Math.floor(players / 4)));
   const budget = planBudget(minutes);
   // Zip 89: nobody sits when everyone is on court every round (8 on 2 courts, 4 on 1): a break after every 2nd round, in the budget.
   const noSit = onCourt >= players;
+  const fitsAt = (rounds: number, l: GameTo) => rounds * ROUND_MINUTES[l] + breaksFor(rounds, noSit) * BREAK_MINUTES <= budget;
   const at = (l: GameTo) => {
     let rounds = Math.max(0, Math.floor(budget / ROUND_MINUTES[l]));
-    while (rounds > 0 && rounds * ROUND_MINUTES[l] + breaksFor(rounds, noSit) * BREAK_MINUTES > budget) rounds--;
+    while (rounds > 0 && !fitsAt(rounds, l)) rounds--;
     return { rounds, gamesEach: (rounds * onCourt) / players };
   };
   const len = GAME_LENGTHS.find((l) => at(l).gamesEach >= AMERICANO_MIN_GAMES);
-  const gameTo = len ?? 7;
+  let gameTo: GameTo = len ?? 7;
   const r = at(gameTo);
+  if (len) {
+    // Zip 139: the most rounds up to what fits that come out even, as long as everyone still gets the minimum.
+    let k = r.rounds;
+    while (k > 0 && !evenGames(k, onCourt, players)) k--;
+    if (k > 0 && k < r.rounds && r.rounds - k <= EVEN_MAX_DROP && (k * onCourt) / players >= AMERICANO_MIN_GAMES) {
+      r.rounds = k;
+      r.gamesEach = (k * onCourt) / players;
+      // Fewer rounds may leave room for longer games (never shorter than the length chosen above).
+      gameTo = GAME_LENGTHS.find((l) => fitsAt(k, l)) ?? gameTo;
+    }
+  }
   const breaks = breaksFor(r.rounds, noSit);
   return {
     style: 'americano',
@@ -198,7 +227,21 @@ export function americanoPlan(players: number, courts: number, minutes: number):
     builtIn: { semis: false, bestOf3: false },
     onCourt,
     gamesEach: Math.round(r.gamesEach * 10) / 10,
+    even: r.rounds > 0 && evenGames(r.rounds, onCourt, players),
   };
+}
+
+/**
+ * Zip 139: the Americano plan's one plain line about games: "Everyone plays 5 games." when the rounds come out even, else "Some players will
+ * play one game more. That’s fine." (9 or 11 on 2 courts, where no even count fits). Null for Locked doubles or a plan with no rounds.
+ */
+export function evenGamesLine(p: NightPlan): string | null {
+  if (p.style !== 'americano' || !p.rounds || !p.onCourt) return null;
+  if (p.even) {
+    const n = (p.rounds * p.onCourt) / p.players;
+    return `Everyone plays ${n} ${n === 1 ? 'game' : 'games'}.`;
+  }
+  return 'Some players will play one game more. That’s fine.';
 }
 
 /** The style a count really plays: Locked doubles needs an even number (an odd count plays Americano, zip 64's rule). */
@@ -237,5 +280,7 @@ export function fitWords(p: NightPlan, start: number, partner = false): { fits: 
   // Zip 74 (the 🎾73 audit): already on 2 courts, "Use 2 courts" was no help: the hint is a later end instead, in the same short style.
   if (!p.fits) return { fits: false, text: p.courts === 1 ? `${who}: too tight on 1 court. Use 2 courts or add court time.` : `${who}: too tight on 2 courts. Move the end later.` };
   const what = p.doubles?.shape === 'pools' ? 'pool games' : 'games';
-  return { fits: true, text: `${who}: ${what} to ${p.gameTo}, done about ${clock(about(start + p.minutesUsed))}.` };
+  // Zip 139: Americano adds its games line ("Everyone plays 5 games." / "Some players will play one game more. That’s fine.").
+  const games = partner ? null : evenGamesLine(p);
+  return { fits: true, text: `${who}: ${what} to ${p.gameTo}, done about ${clock(about(start + p.minutesUsed))}.${games ? ` ${games}` : ''}` };
 }

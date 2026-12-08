@@ -10483,3 +10483,42 @@ Deployment 541b4d3f, rollback d2f4164f, backup export-20261208041353 (Time Trave
 - Files: server/zip137Test.ts (new), server/tournamentTest.ts (dispatch, `walkDone` and the fixed night id in `americanoStage`),
   src/pages/admin/TournamentTest.tsx and tournament-admin.css (the list), tests/zip137-walkthrough.test.ts, e2e/zip137.cjs. No migration.
 
+
+## 🎾139.ppg: Americano boards show points per game, nights steer to even games (Tue Dec 8, 2026)
+- Boards (shared/ppg.ts, one function for every board): the organizer's Standings sheet, the player board, the reveal, the End card's final
+  standings and History show ONE number per Americano row, "11.0 PPG", and no W-L record. A small second line only where two neighbors show the
+  same PPG: the point differential per game ("+1.2 diff") when it split them, else the wins ("3 wins"; "75% wins" when the two played different
+  numbers of games, Alex's addition). Two different real values that round the same show more decimals ("10.33" and "10.25"). Rule sentence on
+  the Standings sheet, End card and History: "Ranked by points per game. Tiebreakers: point differential, then win percentage." Ranking order
+  unchanged (Zip 135). Overachiever, Locked doubles, Pick your partner and images unchanged. History keeps nights before Dec 6 as they were.
+- Points against are read from the saved games (shared/results.ts RESULT_AGAINST_SQL, a subquery on tournament_games); no new column, no migration.
+- Even games (shared/tournamentPlan.ts americanoPlan): when the planned rounds leave some players a game more, the plan uses the largest round
+  count up to 2 fewer where everyone plays the same number of games, as long as everyone still gets 4, then the longest game length that fits.
+  Never over the booked time. The plan line adds "Everyone plays N games." or "Some players will play one game more. That's fine."
+  Add a round (smart pacing offer) shows the same kind of line first: "Everyone plays N games." or "Some players will play one game more."
+  Running behind, late drops and swaps unchanged. tests/fixtures/GAME_PLAN_TABLE.md made again (Americano rows only).
+
+| Players | Courts | Even round counts (4+ games each) | 2 h: before -> now | 2.5 h: before -> now |
+| --- | --- | --- | --- | --- |
+| 6 | 1 | 6, 9, 12, 15 | 6 to 9 (all 4) -> 6 to 9 (all 4) | 7 to 11 (4-5) -> 6 to 11 (all 4) |
+| 7 | 1 | 7, 14 | 9 to 7 (5-6) -> 7 to 7 (all 4) | 7 to 11 (all 4) -> 7 to 11 (all 4) |
+| 8 | 1 | 8, 10, 12, 14 | 9 to 7 (4-5) -> 8 to 7 (all 4) | 9 to 9 (4-5) -> 8 to 9 (all 4) |
+| 9 | 1 | 9 | 9 to 7 (all 4) -> 9 to 7 (all 4) | 9 to 9 (all 4) -> 9 to 9 (all 4) |
+| 10 | 1 | 10, 15 | 9 to 7 (3-4) -> same, too tight | 12 to 7 (4-5) -> 10 to 7 (all 4) |
+| 11 | 1 | 11 | 9 to 7 (3-4) -> same, too tight | 12 to 7 (4-5) -> 11 to 7 (all 4) |
+| 12 | 1 | 12, 15 | 9 to 7 (all 3) -> same, too tight | 12 to 7 (all 4) -> 12 to 7 (all 4) |
+| 6 or 7 | 2 | plays 1 court (same as above) | | |
+| 8 | 2 | 4, 5, 6, 7 (nobody sits) | 5 to 11 (all 5) -> same | 6 to 11 (all 6) -> same |
+| 9 | 2 | 9 | 5 to 11 (4-5) -> same, uneven | 7 to 11 (6-7) -> same, uneven |
+| 10 | 2 | 5, 10, 15 | 5 to 11 (all 4) -> same | 7 to 11 (5-6) -> 5 to 11 (all 4) |
+| 11 | 2 | 11 | 6 to 9 (4-5) -> same, uneven | 7 to 11 (5-6) -> same, uneven |
+| 12 | 2 | 6, 9, 12, 15 | 6 to 9 (all 4) -> same | 7 to 11 (4-5) -> 6 to 11 (all 4) |
+
+- Format vote check: a format picked on Create (or by the organizer at Finalize) is never "Tournament style TBD"; only a vote (or a vote tie)
+  shows TBD until Pay by (server/tournament.ts styleTbd). The walkthrough's stage 2 was also seeded as a vote; it now saves Americano as the
+  organizer's pick.
+- Walkthrough (Zip 137 stages): PPG rows and tie lines everywhere; the night is now 5 even rounds (10 players, 2 courts, 2.5 h); one stage has
+  a tie the tie line explains, one has uneven games (after Round 3).
+- Tests: tests/zip139-ppg.test.ts (equal PPG order, uneven games, the tie line and win percentage, the plan table, Add a round lines),
+  tests/zip139-dryrun.test.ts (8, 10 and 12 players through End on the real server code: Standings, End card, finish, prizes, reveal and
+  History agree), e2e/zip139.cjs.

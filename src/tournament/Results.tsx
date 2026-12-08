@@ -8,6 +8,7 @@ import type { PlayerTournamentView, ResultBoardRow } from '../../shared/tourname
 import { MedalIcon } from '../Medals';
 import { openLayer } from '../backStack';
 import { OverStatic } from './OverLine';
+import { PpgCell } from './PpgCell';
 import './reveal.css';
 import './results.css';
 
@@ -31,8 +32,15 @@ function StaticRow({ r, p }: { r: ResultBoardRow; p: number }) {
           {r.me && <span className="tc-rv-you">YOU</span>}
           {r.players && r.players.length > 0 && <span className="tc-res-players">{r.players.join(' + ')}</span>}
         </span>
-        <span className="tc-rv-rec">{r.record}</span>
-        {r.points !== undefined && <span className="tc-rv-pts">{r.points} pts</span>}
+        {r.ppg !== undefined ? (
+          // Zip 139: Americano rows, points per game and the tiebreak line (the reveal board's cell).
+          <PpgCell ppg={r.ppg} tie={r.tie} />
+        ) : (
+          <>
+            <span className="tc-rv-rec">{r.record}</span>
+            {r.points !== undefined && <span className="tc-rv-pts">{r.points} pts</span>}
+          </>
+        )}
       </span>
     </li>
   );

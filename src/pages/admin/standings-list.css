@@ -100,3 +100,33 @@
   font-size: 0.84rem;
   line-height: 1.35;
 }
+/* Zip 139: Americano rows, points per game in the record's place (spanning the chip's column), the tiebreak line small under it. */
+.sl-ppg {
+  grid-column: 3 / span 2;
+  justify-self: end;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+  min-width: 0;
+}
+.sl-ppg-n {
+  font-weight: 800;
+  font-size: 1.05rem;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sl-ppg-u {
+  font-size: 0.72rem;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  color: var(--ink-2);
+}
+.sl-tie {
+  font-size: 0.8rem;
+  line-height: 1.25;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bonusRound, type PlayedGame } from '../shared/americanoSchedule';
 import { BONUS_SPARE, PACE_FLOOR, measuredPace, paceForCheck, pacing, type PaceInput } from '../shared/smartPacing';
-import { END_BUFFER, nightPlan, ROUND_MINUTES, TIE_MINUTES } from '../shared/tournamentPlan';
+import { END_BUFFER, evenGames, nightPlan, ROUND_MINUTES, TIE_MINUTES } from '../shared/tournamentPlan';
 import { playerPhone } from './harness';
 import { adminTour, awards, card, draftAndPublish, START_MS, world } from './zip58-world';
 import { allThree, call, night, playPaced, sc, score } from './zip89-world';
@@ -38,7 +38,8 @@ describe('zip 89: the base plan (one place for the numbers)', () => {
     const ld = nightPlan(10, 2, 150, 'doubles');
     expect([ld.doubles!.poolRounds, ld.doubles!.playoffRounds, ld.doubles!.third, ld.gameTo, ld.rounds, ld.minutesUsed, ld.fits, ld.breaks]).toEqual([5, 1, true, 11, 7, 130, true, 0]);
     const am = nightPlan(10, 2, 150, 'americano');
-    expect([am.rounds, am.gameTo, am.minutesUsed, am.fits, am.breaks]).toEqual([7, 11, 122, true, 0]);
+    // Zip 139 (even games): 10 on 2 courts level out every 5 rounds, so 5 rounds to 11 (4 games each), done 9:00 PM (was 7 rounds, 9:32 PM).
+    expect([am.rounds, am.gameTo, am.minutesUsed, am.fits, am.breaks]).toEqual([5, 11, 90, true, 0]);
   });
   it('Dec 1 for 8 to 12 locked in: every plan done at least 20 minutes before 10 PM with the warm-up; breaks only when nobody sits', () => {
     // [players, style, rounds, to, breaks, minutes from 7:30 to the planned end]
@@ -48,10 +49,10 @@ describe('zip 89: the base plan (one place for the numbers)', () => {
       [8, 'americano', 6, 11, 2, 116],
       [9, 'americano', 7, 11, 0, 122],
       [10, 'doubles', 7, 11, 0, 130],
-      [10, 'americano', 7, 11, 0, 122],
+      [10, 'americano', 5, 11, 0, 90], // Zip 139: even games (was 7 rounds, 122)
       [11, 'americano', 7, 11, 0, 122],
       [12, 'doubles', 5, 11, 0, 98],
-      [12, 'americano', 7, 11, 0, 122],
+      [12, 'americano', 6, 11, 0, 106], // Zip 139: even games (was 7 rounds, 122)
     ];
     // Alex, "build in what fits": 8 and (Zip 118) 10 Locked doubles get their semifinals in the plan; 12 (pools) has them anyway.
     for (const n of [8, 10]) expect(nightPlan(n, 2, 150, 'doubles').builtIn).toEqual({ semis: true, bestOf3: false });
@@ -68,6 +69,7 @@ describe('zip 89: the base plan (one place for the numbers)', () => {
   });
   it('Zip 118: only one size (Americano 9 on 1 court for 3 hours) plays fewer rounds or shorter games than the plan before Zip 89 (Zip 89: three)', () => {
     const shorter: string[] = [];
+    const evenCut: string[] = [];
     const old = { 11: 23, 9: 19, 7: 16 } as const;
     for (const style of ['doubles', 'americano'] as const)
       for (const c of [1, 2])
@@ -87,9 +89,12 @@ describe('zip 89: the base plan (one place for the numbers)', () => {
               const len = ([11, 9, 7] as const).find((l) => (at(l) * on) / n >= 4) ?? 7;
               was = { rounds: at(len), gameTo: len };
             }
-            if (now.rounds < was.rounds || now.gameTo < was.gameTo) shorter.push(`${now.style} ${n} ${c} ${m}`);
+            // Zip 139: an Americano night that gave up up to 2 rounds for even games is counted apart (evenCut).
+            if (now.rounds < was.rounds || now.gameTo < was.gameTo) (now.even && !evenGames(was.rounds, now.onCourt ?? 0, n) ? evenCut : shorter).push(`${now.style} ${n} ${c} ${m}`);
           }
-    expect([...new Set(shorter)].sort()).toEqual(['americano 9 1 180']);
+    // Zip 139: 9 on 1 court for 3 hours now plays 9 rounds, an even count, so it moves to the even-games list; nothing else is shorter.
+    expect([...new Set(shorter)].sort()).toEqual([]);
+    expect(evenCut).toContain('americano 9 1 180');
   });
 });
 
@@ -182,26 +187,28 @@ describe('zip 89: Americano on the real server (10 players, the Dec 1 night)', (
     await playPaced(ctx, 10, false, ({ v }) => !!v.bonus);
     let { v } = await night(ctx);
     expect(v.bonus).toMatchObject({ kind: 'round' });
-    expect(v.plannedRounds).toBe(7);
+    // Zip 139: 10 on 2 courts plans 5 rounds (even games); a 6th leaves some with one game more, and the offer says so first.
+    expect(v.plannedRounds).toBe(5);
+    expect(v.bonus.games).toBe('Some players will play one game more.');
     // Players never see an offer (it is the organizer's).
     const phone = await card(ctx, 'Blair');
     expect(JSON.stringify(phone)).not.toContain('"bonus"');
     expect((await call(ctx, { action: 'bonus', key: 'round:0:7' })).status).toBe(409);
     const ok = await call(ctx, { action: 'bonus', key: v.bonus.key });
     expect(ok.status, ok.text).toBe(200);
-    expect(ok.data.round).toBe(8);
+    expect(ok.data.round).toBe(6);
     // The same tap again (a second phone) is refused; no second offer before another round is in.
     expect((await call(ctx, { action: 'bonus', key: v.bonus.key })).status).toBe(409);
     ({ v } = await night(ctx));
     expect(v.bonus).toBeUndefined();
-    expect(Math.max(...v.games.map((g: any) => g.round))).toBe(8);
-    // Round 8: 8 on court, two sit; the bars and the players' phones include it.
-    const r7 = v.games.filter((g: any) => g.round === 8);
+    expect(Math.max(...v.games.map((g: any) => g.round))).toBe(6);
+    // Round 6: 8 on court, two sit; the bars and the players' phones include it.
+    const r7 = v.games.filter((g: any) => g.round === 6);
     expect(r7).toHaveLength(2);
-    expect(v.sits.find((s: any) => s.round === 8).names).toHaveLength(2);
+    expect(v.sits.find((s: any) => s.round === 6).names).toHaveLength(2);
     const mine = await card(ctx, r7[0].a.names[0]);
-    expect(mine.day.rounds.some((r: any) => r.round === 8)).toBe(true);
-    expect(mine.day.progress.total).toBe(8);
+    expect(mine.day.rounds.some((r: any) => r.round === 6)).toBe(true);
+    expect(mine.day.progress.total).toBe(6);
   }, 60_000);
   it('the offer goes when the window closes; paused: none; a whole night with every offer taken: books zero, the reveal credits once', async () => {
     const ctx = await world(10, { format: 'americano' });
@@ -353,7 +360,7 @@ describe('zip 89: the preview stages (the preview’s fixed names)', () => {
     const games = (id: string, body: Record<string, unknown>) => ctx.organizer.call('POST', `/api/admin/tournament/${id}/games`, body);
     return { ctx, stage, tour, games };
   }
-  it('Americano ahead: the offer shows; Yes adds a round after the last (Zip 118: Round 8)', async () => {
+  it('Americano ahead: the offer shows; Yes adds a round after the last (Zip 139: Round 6, the plan is 5 even rounds)', async () => {
     const { stage, tour, games } = await preview();
     const id = await stage('zip89_am_ahead');
     const t = await tour();
@@ -361,7 +368,7 @@ describe('zip 89: the preview stages (the preview’s fixed names)', () => {
     expect(t.rounds.timeCheck ?? null).toBeNull();
     expect((await games(id, { action: 'bonus', key: t.rounds.bonus.key })).status).toBe(200);
     const rounds = (await tour()).rounds.games.map((g: any) => g.round);
-    expect(Math.max(...rounds)).toBe(8);
+    expect(Math.max(...rounds)).toBe(6);
   });
   it('Locked doubles ahead (Zip 118: one more round first, the playoffs last): Yes puts another round robin round before the FINAL', async () => {
     const { stage, tour, games } = await preview();

@@ -13,7 +13,7 @@ import { VIEW_ONLY_COOKIE_PREFIX, VIEW_ONLY_SESSION_PREFIX } from './viewOnly';
 import { audit, type GroupRow, organizerIdOf, organizerIdRead, playersRead, type ReadSpec } from './repo';
 import { localParts } from '../shared/time';
 import { addDays } from '../shared/venueAlert';
-import { boardRows, resultsShowing } from '../shared/results';
+import { boardRows, RESULT_AGAINST_SQL, resultsShowing } from '../shared/results';
 import { revealHolding } from '../shared/reveal';
 import { formatPrice } from '../shared/money';
 import {
@@ -436,7 +436,7 @@ const ACTIVE_FOR_PLAYER_SQL = `SELECT t.*, ${tiesJsonSql('t')}, ${markDetailSql(
 
 /** Zip 77: a tournament's saved results with the names (the reveal board). Only an ended tournament has any. */
 const resultsSqlFor = (idSql: string) =>
-  `SELECT r.player_id, r.finish, r.wins, r.losses, r.points, r.team_name, r.partner_id, p.display_name FROM tournament_results r JOIN players p ON p.id = r.player_id WHERE r.tournament_id = ${idSql} ORDER BY r.rowid`;
+  `SELECT r.player_id, r.finish, r.wins, r.losses, r.points, r.team_name, r.partner_id, p.display_name, ${RESULT_AGAINST_SQL} FROM tournament_results r JOIN players p ON p.id = r.player_id WHERE r.tournament_id = ${idSql} ORDER BY r.rowid`;
 
 /**
  * Zip 79: a player's (?1) finalized level at their last ended tournament in the group (?2): the organizer's level if he changed it, else their pick.
@@ -525,6 +525,8 @@ export interface ResultRead {
   /** Zip 79: Locked doubles' team (the board lists teams). */
   team_name?: string | null;
   partner_id?: string | null;
+  /** Zip 139: Americano, points against in the games that counted (RESULT_AGAINST_SQL), for the board's tiebreak line. */
+  against?: number | null;
 }
 
 /** The reads (for the screen's batch) and how to read their answers back. Only while the switch is on for the request. */
@@ -1127,8 +1129,11 @@ export async function playerTournamentFor(
   const decided = styleDecided(t2, ctx.nowMs);
   // Once the night starts the style is frozen as stored (no switch after the start; review).
   const live = decided && !salesClosed(t2, group.timezone, ctx.nowMs);
-  // Zip 115: Pick your partner is never TBD (it never switches).
-  const styleTbd = !tbd && !decided && (statusOf(t) === 'tickets' || statusOf(t) === 'date_picked') && !!t.final_date && !isPartner(t);
+  // Zip 115: Pick your partner is never TBD (it never switches). Zip 139 (Alex): a style the organizer PICKED on Create is never TBD either:
+  // the card shows it from the start (a Locked doubles pick that an odd count turns into Americano at Pay by gets the usual style banner).
+  // Only a style left to the players' vote reads "Tournament style TBD" until Pay by.
+  const styleTbd =
+    !tbd && !decided && isVoteSource(t.format_source) && (statusOf(t) === 'tickets' || statusOf(t) === 'date_picked') && !!t.final_date && !isPartner(t);
   const banner = decided ? styleBannerWords(t2.format_source) : null;
   const real = startSetOf(t) ? realTimes(t) : null;
   const alert = formatAlertFor(t2, group, playerId, ctx.nowMs, styleTbd, all);
@@ -1325,6 +1330,9 @@ async function endedViewFor(ctx: Ctx, group: GroupRow, t: ActiveRow, playerId: s
       name: r.name,
       record: r.record,
       points: r.points ?? 0,
+      // Zip 139: the board shows points per game and, where a tiebreaker split two neighbors, why (shared/ppg.ts, inside boardRows).
+      ...(r.ppg !== undefined ? { ppg: r.ppg } : {}),
+      ...(r.tie ? { tie: r.tie } : {}),
       ...(r.me ? { me: true as const } : {}),
       ...(r.out ? { out: true as const } : {}),
     }));

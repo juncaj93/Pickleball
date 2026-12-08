@@ -23,21 +23,22 @@ const noop = () => undefined;
 // 133, 131, 130, 123, 127 and 121 sit behind All tests).
 /**
  * The Americano walkthrough: one night, start to finish, one tap per moment (server/zip137Test.ts). Each is an older stage reused, with the night
- * renamed Americano Classic and its seeded scores rewritten so every board follows the new ranking (total points, then point difference, then wins).
+ * renamed Americano Classic and its seeded scores rewritten so every board follows the ranking (points per game, then point difference, then wins).
+ * Zip 139: every Americano board shows PPG rows and tie lines; the night plans 5 even rounds (everyone plays 4).
  */
 const WALK = [
   { stage: 'zip137_s01', label: 'Create form: Americano, $20, early $18', line: 'No tournament. Settings > Schedule > Create tournament: pick a January date (the 9th), Format Americano, Early price $18, Regular price $20, Early until 12/31, Who can see it: Only me. Open sign-up.' },
-  { stage: 'zip137_s02', label: 'Sign-ups open: ticket, early price, Pay by', line: 'Five locked in, three signed up not paid, two out. View as Vic: Lock in $20 with $18 struck, “Save $2 for 23 more days”. View as Parker: locked in. Admin: Pay by Thu 7 PM, 3 unpaid. Style says TBD until Pay by, as today.' },
+  { stage: 'zip137_s02', label: 'Sign-ups open: ticket, early price, Pay by', line: 'Five locked in, three signed up not paid, two out. View as Vic: Lock in $20 with $18 struck, “Save $2 for 23 more days”. View as Parker: locked in. Admin: Pay by Thu 7 PM, 3 unpaid. Americano was picked on Create: no format vote, and the ticket says Americano (no TBD).' },
   { stage: 'zip137_s03', label: 'Night before Round 1: schedule and who sits', line: 'Two days out, ten locked in. Admin Home: the Rounds panel, then All rounds (courts, partners, who sits each round). View as Vic: Your rounds, Round 4 a break. All levels are equal, so no balance to see.' },
   { stage: 'zip137_s04', label: 'Round 3 in progress: board hidden from players', line: 'Rounds 1 and 2 in, on pace. Admin: night card, then Standings (only you). View as Vic: Enter score, YOUR ROUNDS, no standings.' },
-  { stage: 'zip137_s05', label: 'Running fast: Add a round for a bonus', line: 'Ahead of time. Admin Home: green “Ahead of time” with Add a round, tap it, Yes: Round 8 joins on every phone (View as Vic).' },
+  { stage: 'zip137_s05', label: 'Running fast: Add a round for a bonus', line: 'Ahead of time. Admin Home: green “Ahead of time” with Add a round, tap it, Yes: the confirm first says “Some players will play one game more.” (the night is 5 even rounds), Yes: Round 6 joins on every phone (View as Vic).' },
   { stage: 'zip137_s06', label: 'Running behind: Time check offers shorter games', line: 'Rounds 1 and 2 took 26 minutes each. Admin Home: the amber Time check offers play to 7 from Round 4; Not now keeps games to 11.' },
-  { stage: 'zip137_s07', label: 'Live standings after Round 5: tie-break shown', line: 'Admin: Standings. Everyone has 4 games. Two players level on points are split by point difference (the line under the title). Someone with fewer wins ranks higher.' },
-  { stage: 'zip137_s08', label: 'Uneven games after Round 3: averages decide', line: 'Admin: Standings. Some sat out a round, so it ranks points per game (the line says so). A player with fewer total points sits higher.' },
-  { stage: 'zip137_s09', label: 'Last round on: standings hidden from players', line: 'Round 7 playing. View as Vic: Enter score, no Standings card, “Standings will be revealed at the end of the night.” Admin: Standings, new order.' },
+  { stage: 'zip137_s07', label: 'Live standings after Round 4: uneven games', line: 'Admin: Standings. Round 5 playing; two players have not sat yet, so games differ. Each row shows points per game (“10.3 PPG”), no record. Rule line: “Ranked by points per game. Tiebreakers: point differential, then win percentage.”' },
+  { stage: 'zip137_s08', label: 'Uneven games after Round 3: PPG decides', line: 'Admin: Standings. Some sat out a round, so a player with fewer total points can sit higher: the PPG beside each name shows why.' },
+  { stage: 'zip137_s09', label: 'Last round on: standings hidden from players', line: 'Round 5 (the last) playing. View as Vic: Enter score, no Standings card, “Standings will be revealed at the end of the night.” Admin: Standings, new order.' },
   { stage: 'zip137_s10', label: 'Reveal running: as a player, then as organizer', line: 'The reveal starts 6 seconds after the tap. Tap View as Vic at once: the countdown, last place climbing to 1st. Then View as Alex (you, the organizer): the same board, no prize.' },
-  { stage: 'zip137_s11', label: 'End card: 1st, 2nd prizes, Overachiever', line: 'Every round in. Admin Home: “Vic finished first”, End card standings, 1st and 2nd prizes, Overachiever “+X.X” (never 1st or 2nd). Edit awards, then Reveal standings.' },
-  { stage: 'zip137_s12', label: 'History after the night: the new ranking note', line: 'Revealed 10 minutes ago. Admin: History > Tournaments > Americano Classic: ranking note, winner, standings with point difference. View as Vic: board and Overachiever.' },
+  { stage: 'zip137_s11', label: 'End card: PPG, a tie line, prizes', line: 'Every round in, everyone played 4. Admin Home: “Vic finished first”, End card standings in PPG; two rows show the same PPG, each with a small “+x.x diff” line (the tiebreaker). 1st and 2nd prizes, Overachiever “+X.X” (never 1st or 2nd). Edit awards, then Reveal standings.' },
+  { stage: 'zip137_s12', label: 'History after the night: the new ranking note', line: 'Revealed 10 minutes ago. Admin: History > Tournaments > Americano Classic: ranking note, winner, standings in PPG with the same tie lines. View as Vic: Standings board (PPG, tie lines) and Overachiever.' },
 ] as const;
 const THIS_ZIP: readonly string[] = WALK.map((w) => w.stage);
 

@@ -91,7 +91,8 @@ function RoundsCard({ day }: { day: PlayerRoundsView }) {
   );
 }
 
-/** Standings (picture 32): rank, name, wins-losses, the points chip; their own row highlighted; "Tied" once the night is in. */
+/** Standings (picture 32): rank, name, wins-losses, the points chip; their own row highlighted; "Tied" once the night is in. Zip 139: points
+ *  per game in place of the record and the chip, with the tiebreak line where a tiebreaker split two neighbors. */
 function PointsCard({ day }: { day: PlayerRoundsView }) {
   // Zip 77: players get no table before the reveal (the server sends none): no card at all, not even blank rows.
   if (day.standingsHidden || !day.standings.length) return null;
@@ -109,8 +110,29 @@ function PointsCard({ day }: { day: PlayerRoundsView }) {
               <b>{r.name}</b>
               {r.tied && <span className="tc-gd-tag">Tied</span>}
             </span>
-            <span className="tc-gd-rec">{r.record}</span>
-            <span className="tc-gd-chip tc-gd-pts">{r.points} pts</span>
+            {r.ppg !== undefined ? (
+              // Zip 139: points per game, the one number; the tiebreak line only where a tiebreaker split two neighbors.
+              <span className="tc-gd-ppg" data-tc-ppg={r.ppg}>
+                <b className="tc-gd-ppg-n">
+                  {r.ppg}
+                  <span className="tc-gd-ppg-u" aria-hidden="true">
+                    {' '}
+                    PPG
+                  </span>
+                  <span className="sr-only"> points per game</span>
+                </b>
+                {r.tie && (
+                  <span className="tc-gd-tie" data-tc-tie>
+                    {r.tie}
+                  </span>
+                )}
+              </span>
+            ) : (
+              <>
+                <span className="tc-gd-rec">{r.record}</span>
+                <span className="tc-gd-chip tc-gd-pts">{r.points} pts</span>
+              </>
+            )}
           </li>
         ))}
       </ol>

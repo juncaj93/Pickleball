@@ -179,7 +179,7 @@ describe('zip 95 part 1: the Level check card', () => {
       slot_b: string;
       winner: string;
     }[];
-    expect(games.length).toBeGreaterThan(10);
+    expect(games.length).toBeGreaterThanOrEqual(10); // Zip 139: 5 even rounds of 2 games
     const results = w.all(
       'SELECT r.player_id, p.display_name AS name, COALESCE(r.approved_level, r.picked_level) AS level, r.medal FROM tournament_results r JOIN players p ON p.id = r.player_id WHERE r.tournament_id = ?',
       id,

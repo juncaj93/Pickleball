@@ -28,7 +28,8 @@ describe('zip 74: the 7 player, 1 court Americano pattern', () => {
   it('the plan picks lengths the pattern covers (7 players, 1 court: 7 to 13 rounds for 2 to 4 hours, inside its 16)', () => {
     // Zip 118 (16 a round to 11, 13 to 9, 10 to 7; the court time less 10 minutes of warm-up and 20 kept free; 3 sit each round, so no breaks):
     // 2h (90 minutes) 9 rounds to 7, 2.5h 7 rounds to 11 (the fewest giving all 7 players 4 games), 3h 9 to 11, 3.5h 11 to 11, 4h 13 to 11.
-    expect([120, 150, 180, 210, 240].map((m) => americanoPlan(N, 1, m).rounds)).toEqual([9, 7, 9, 11, 13]);
+    // Zip 139 (even games: 7 players on 1 court level out every 7 rounds; at most 2 rounds fewer): 2h and 3h drop from 9 to 7 rounds.
+    expect([120, 150, 180, 210, 240].map((m) => americanoPlan(N, 1, m).rounds)).toEqual([7, 7, 7, 11, 13]);
     expect(Math.max(...[120, 150, 180, 210, 240].map((m) => americanoPlan(N, 1, m).rounds))).toBeLessThanOrEqual(PATTERN_ROUNDS);
     expect(planLengths.length).toBeGreaterThan(5);
   });

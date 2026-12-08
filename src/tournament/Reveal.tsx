@@ -19,6 +19,7 @@ import { openLayer } from '../backStack';
 import { OverReveal } from './OverLine';
 import { DirectionsArrowIcon } from '../CardButtons';
 import { COURT_NAME, directionsUrl } from '../../shared/zip9';
+import { PpgCell } from './PpgCell';
 import './reveal.css';
 
 type Standing = PlayerRoundsView['standings'][number];
@@ -402,7 +403,8 @@ function drawOverRow(li: HTMLElement, T: number, o: OverPlan, calm: boolean, lan
   li.style.boxShadow = `inset 0 0 0 2px var(--ball), 0 0 ${Math.round(26 * Math.exp(-land * 1.6))}px color-mix(in srgb, var(--ball) ${Math.round(45 * Math.exp(-land * 1.6))}%, transparent)`;
 }
 
-/** The board's rows: the slot number (or the gold medal for 1st), the name (wraps, never cut), "YOU", the record and the points. No money. */
+/** The board's rows: the slot number (or the gold medal for 1st), the name (wraps, never cut), "YOU", the record and the points. No money.
+ *  Zip 139: Americano rows show points per game instead of the record and the points (PpgCell). */
 function BoardRow({ r, p }: { r: Standing; p: number }) {
   return (
     <li className="tc-rv-row" data-p={p} data-tc-reveal-row={r.name} style={{ opacity: 0 } as CSSProperties}>
@@ -421,8 +423,14 @@ function BoardRow({ r, p }: { r: Standing; p: number }) {
           {r.name}
           {r.me && <span className="tc-rv-you">YOU</span>}
         </span>
-        <span className="tc-rv-rec">{r.record}</span>
-        <span className="tc-rv-pts">{r.points} pts</span>
+        {r.ppg !== undefined ? (
+          <PpgCell ppg={r.ppg} tie={r.tie} />
+        ) : (
+          <>
+            <span className="tc-rv-rec">{r.record}</span>
+            <span className="tc-rv-pts">{r.points} pts</span>
+          </>
+        )}
       </span>
     </li>
   );

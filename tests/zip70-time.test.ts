@@ -136,7 +136,8 @@ describe('THE money line (one function everywhere)', () => {
     // Zip 118 (16 a round to 11, playoffs 20; 10 minutes of warm-up and 20 kept free, so 120 minutes to plan in; somebody sits each round, so no
     // breaks): 9 plays Americano, 7 rounds to 11 (10 + 112 = 9:32, about 9:30); 10 plays a round robin of 5 rounds, the semifinals and the Final
     // (10 + 80 + 40 = 130, 9:40).
-    expect(fitWords(nightPlan(9, 2, 150, 'doubles'), 1170).text).toBe('Americano for 9: games to 11, done about 9:30 PM.');
+    // Zip 139: 9 on 2 courts cannot level out in time (9 rounds), so the line adds that one game more is fine.
+    expect(fitWords(nightPlan(9, 2, 150, 'doubles'), 1170).text).toBe('Americano for 9: games to 11, done about 9:30 PM. Some players will play one game more. That’s fine.');
     expect(fitWords(nightPlan(10, 2, 150, 'doubles'), 1170).text).toBe('Locked doubles for 10: games to 11, done about 9:40 PM.');
   });
 });

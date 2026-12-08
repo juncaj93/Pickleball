@@ -24,6 +24,7 @@ import { reorderAmericano, sitWords } from '../shared/firstSit';
 import { firstAnswer, saidScore } from '../shared/partnerTaps';
 import { MAX_SCORE } from '../shared/scores';
 import { americanoNight, bonusRound, onCourtFor, gamesDiffer, isAmericanoSlot, type Levels, pairSlot, pointsTable, slotPair, winLoss } from '../shared/americanoSchedule';
+import { ppgLines } from '../shared/ppg';
 import { americanoPlan, BREAK_MINUTES, clockLabel, type GameTo, ROUND_MINUTES, WARM_UP } from '../shared/tournamentPlan';
 import { type RoundState, timeCheck, timeCheckWords } from '../shared/tournamentSchedule';
 import { breakStarts, breakState, lateCarry, nightPace, pendingLate, provisionalCarry, paceForCheck, pacing, type PaceResult, type PaceRound } from '../shared/smartPacing';
@@ -483,11 +484,15 @@ export function americanoOutcome(t: TournamentRow, signups: readonly SignupRow[]
  * with Edit awards' 1st and 2nd on top.
  */
 export function standingsOf(f: AmFacts, playerId: string | null, table = tableOf(f)): PlayerRoundsView['standings'] {
-  return table.map((r) => ({
+  // Zip 139: the one number each row shows (points per game) and the tiebreak line where a tiebreaker split two neighbors (shared/ppg.ts).
+  const shown = ppgLines(table.map((r) => ({ points: r.points, played: r.played, diff: r.diff, wins: r.wins, out: f.gone.has(r.id) })));
+  return table.map((r, i) => ({
     rank: r.rank,
     name: nameOf(f, r.id),
     record: winLoss(r),
     points: r.points,
+    ppg: shown[i].ppg,
+    ...(shown[i].tie ? { tie: shown[i].tie } : {}),
     ...(playerId && r.id === playerId ? { me: true as const } : {}),
     ...(r.tied ? { tied: true as const } : {}),
     ...(f.gone.has(r.id) ? { out: true as const } : {}),
@@ -714,7 +719,7 @@ export function adminRoundsView(t: TournamentRow, signups: readonly SignupRow[],
     standings: standingsOf(f, null, table),
     courtsNow: f.courtsNow,
     sittingNow: sittingNow(f),
-    ...(f.pace.offer ? { bonus: f.pace.offer } : {}),
+    ...(f.pace.offer ? { bonus: withGamesLine(t, f, f.pace.offer) } : {}),
     plannedRounds: f.plannedRounds,
     ...(f.warmUp ? { warmUp: true as const } : {}),
     ...(f.breakNow ? { breakNow: breakView(f.breakNow, nowMs) } : {}),
@@ -1059,6 +1064,43 @@ export async function americanoGamesAction(ctx: Ctx, body: Record<string, unknow
   await audit(ctx.db, group.id, null, 'tournament_result', { tournament: t.name, game: num, round: g!.round, ...details, by: 'organizer' }, nowIso);
   await saveAmericanoCourts(ctx, t, group.timezone);
   return { ok: true };
+}
+
+/** Zip 139: the games line per offer, worked out once per server copy (the offer stands across many 5 second checks). */
+const gamesLineMemo = new Map<string, string | null>();
+
+/**
+ * Zip 139 (Alex, Dec 8: steer to even games): the line the Add a round confirm shows first. The round the tap would add (the same
+ * bonusRound addBonusRound writes), then every player still in counted over the games they play (not the ones taken off): all the same,
+ * "Everyone plays 6 games." (it keeps them even or brings them level); else "Some players will play one game more." Yes or No as before.
+ */
+export function bonusGamesLine(t: TournamentRow, f: AmFacts): string | null {
+  const still = f.roster.filter((id) => !f.gone.has(id));
+  const played = f.games.map((g) => ({ round: g.round, court: g.court, a: g.a, b: g.b, skipped: g.skipped }));
+  const round = bonusRound(played, f.roster, f.gone, courtsOf(t), t.id, f.levels);
+  if (!round || !round.length) return null;
+  const count = new Map(still.map((id) => [id, 0]));
+  const add = (ids: readonly string[]) => {
+    for (const id of ids) if (count.has(id)) count.set(id, count.get(id)! + 1);
+  };
+  for (const g of f.games) if (!g.skipped) add([...g.a, ...g.b]);
+  for (const g of round) add([...g.a, ...g.b]);
+  const n = new Set(count.values());
+  if (n.size !== 1) return 'Some players will play one game more.';
+  const each = [...n][0];
+  return `Everyone plays ${each} ${each === 1 ? 'game' : 'games'}.`;
+}
+
+function withGamesLine(t: TournamentRow, f: AmFacts, offer: NonNullable<PaceResult['offer']>) {
+  if (offer.kind !== 'round') return offer;
+  const memo = `${t.id}|${offer.key}|${f.games.length}|${f.games.filter((g) => g.skipped).length}|${[...f.gone].sort().join(',')}`;
+  let line = gamesLineMemo.get(memo);
+  if (line === undefined) {
+    line = bonusGamesLine(t, f);
+    if (gamesLineMemo.size >= 50) gamesLineMemo.delete(gamesLineMemo.keys().next().value!);
+    gamesLineMemo.set(memo, line);
+  }
+  return line ? { ...offer, games: line } : offer;
 }
 
 /**

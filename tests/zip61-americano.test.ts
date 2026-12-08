@@ -162,13 +162,14 @@ describe('zip 61: every size 6 to 16, every court count and court time', () => {
     // each. 16: 2.5h fits 9 rounds to 7 (7 to 9 is only 56 seats), 3h 9 rounds to 9 (7 to 11 is only 56); 9 x 8 = 72 = 4 each and 8 players
     // get a 5th.
     // Zip 118 (16 a round to 11, 13 to 9, 10 to 7): 14 on 2.5h 7 rounds to 11, on 3h 9 rounds to 11; 16 on 2.5h 9 rounds to 9, on 3h 9 to 11.
-    expect(report).toEqual(['14 players 2.5h: 7 rounds to 11, 4 games each', '14 players 3h: 9 rounds to 11, 5 to 6 games each', '16 players 2.5h: 9 rounds to 9, 4 to 5 games each', '16 players 3h: 9 rounds to 11, 4 to 5 games each']);
+    // Zip 139 (steer to even games, at most 2 rounds fewer): 14 on 3h 7 rounds (7 x 8 = 56 = 4 each), 16 on 8 rounds (64 = 4 each).
+    expect(report).toEqual(['14 players 2.5h: 7 rounds to 11, 4 games each', '14 players 3h: 7 rounds to 11, 4 games each', '16 players 2.5h: 8 rounds to 9, 4 games each', '16 players 3h: 8 rounds to 11, 4 games each']);
   });
 
-  it('the pictures: 10 players, 2 courts, 7:30 to 10 PM = 7 rounds to 11 (Zip 118; 6 at 20 minutes), 2 sit each round', () => {
+  it('the pictures: 10 players, 2 courts, 7:30 to 10 PM = 5 rounds to 11 (Zip 139: even games; Zip 118 had 7), 2 sit each round', () => {
     const night = americanoNight(ids(10), 2, 150, 'cold-open');
-    expect([night.rounds, night.plan.gameTo]).toEqual([7, 11]);
-    for (let r = 1; r <= 7; r++) expect(night.sits.get(r)).toHaveLength(2);
+    expect([night.rounds, night.plan.gameTo]).toEqual([5, 11]);
+    for (let r = 1; r <= 5; r++) expect(night.sits.get(r)).toHaveLength(2);
   });
 
   it('6 and 7 players use one court only (a second court is never used under 8)', () => {

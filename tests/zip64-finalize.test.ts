@@ -177,11 +177,11 @@ describe('Tournament style TBD until tickets close', () => {
     expect(after.styleNote).toBeUndefined();
     books(ctx);
   });
-  it("Alex's own pick says TBD in the alert too (no vote claim)", async () => {
+  it("Alex's own pick shows the format at once (Zip 139: no TBD, no vote claim)", async () => {
     const ctx = await world({ signUp: ['Blair', 'Casey'], finalize: { format: 'americano' } });
     const c = await card(ctx, 'Casey');
-    expect(c.styleTbd).toBe(true);
-    expect(c.formatAlert.sub).toBe('Tournament style TBD');
+    expect(c.styleTbd).toBeUndefined();
+    expect(c.formatAlert.sub).toBe('Format: Americano');
   });
 });
 

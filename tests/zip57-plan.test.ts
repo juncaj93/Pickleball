@@ -102,7 +102,8 @@ describe('zip 57: the starting suggestion, the plan line and the words', () => {
     // 8 on 2 courts (4 teams, nobody sits): 3 rounds to 11 = 48, the semifinals and the Final 40, 2 breaks 10, warm-up 10 = 108 from 7:30:
     // 9:18, about 9:20. 9 (Americano, one sits each round): 120 minutes to plan in = 7 rounds to 11 = 112 + 10 warm-up = 122: 9:32, about 9:30.
     expect(fitWords(nightPlan(8, 2, 150, 'doubles'), 19 * 60 + 30).text).toBe('Locked doubles for 8: games to 11, done about 9:20 PM.');
-    expect(fitWords(nightPlan(9, 2, 150, 'doubles'), 19 * 60 + 30).text).toBe('Americano for 9: games to 11, done about 9:30 PM.');
+    // Zip 139: 9 on 2 courts only levels out at 9 rounds (8 seats a round), which does not fit, so the line says one game more is fine.
+    expect(fitWords(nightPlan(9, 2, 150, 'doubles'), 19 * 60 + 30).text).toBe('Americano for 9: games to 11, done about 9:30 PM. Some players will play one game more. That’s fine.');
     // 14 and 16 (150 minutes to plan in): 14 is 5 pool rounds to 11 + 2 playoff rounds (80 + 40 + 10 warm-up = 130 from 7:00: 9:10). 16 is 6 +
     // 2 rounds, all to 11 (96 + 40 + 10 = 146: 9:26, about 9:25; Zip 105 had pool games to 9).
     expect(fitWords(nightPlan(14, 2, 180, 'doubles'), 19 * 60).text).toBe('Locked doubles for 14: pool games to 11, done about 9:10 PM.');

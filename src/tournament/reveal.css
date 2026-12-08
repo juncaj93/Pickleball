@@ -487,3 +487,38 @@
 .tc-rv-over-pts {
   white-space: nowrap;
 }
+
+/* Zip 139: an Americano row's one number, points per game, where the record and the points chip were; the tiebreak line small under it
+   ("+1.2 diff", "3 wins"), only where a tiebreaker split two neighbors. The row's own ink (white on the card, dark on the gold row). */
+.tc-rv-ppg {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+}
+.tc-rv-ppg-n {
+  font-size: 1.02rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tc-rv-ppg-u {
+  font-size: 0.7rem;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  opacity: 0.82;
+}
+.tc-rv-tie {
+  font-size: 0.76rem;
+  font-weight: 650;
+  line-height: 1.25;
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@container (max-width: 300px) {
+  .tc-rv-ppg-n {
+    font-size: 0.94rem;
+  }
+}

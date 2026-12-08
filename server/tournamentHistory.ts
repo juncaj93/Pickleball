@@ -20,7 +20,7 @@ import { NOT_HIDDEN } from './tournamentEnd';
 import { adminDayView, doublesOutcome, type DayRows, type GameRow, gamesSqlFor, type TeamRow, type TieRow, teamsSqlFor, tiesSqlFor } from './tournamentDay';
 import { adminRoundsView } from './americanoDay';
 import { ticketsSqlFor, type TicketWithName } from './tournamentMoney';
-import { boardRows, type ResultSource } from '../shared/results';
+import { boardRows, RESULT_AGAINST_SQL, type ResultSource } from '../shared/results';
 import { diffLabel } from '../shared/scores';
 import { formatName, type TournamentFormat } from '../shared/tournament';
 import { PARTNER_NAME } from '../shared/partner';
@@ -68,7 +68,7 @@ function detailReads(ctx: Ctx, groupId: string, id: string, orgRead: { sql: stri
     db.prepare(`SELECT t.* FROM tournaments t WHERE t.id = ? AND t.group_id = ? AND t.status = 'ended' AND ${NOT_HIDDEN}`).bind(id, groupId),
     db
       .prepare(
-        `SELECT r.player_id, r.finish, r.wins, r.losses, r.points, r.team_name, r.partner_id, r.medal, r.award, p.display_name FROM tournament_results r
+        `SELECT r.player_id, r.finish, r.wins, r.losses, r.points, r.team_name, r.partner_id, r.medal, r.award, p.display_name, ${RESULT_AGAINST_SQL} FROM tournament_results r
          JOIN players p ON p.id = r.player_id WHERE r.tournament_id = ? ORDER BY r.rowid`,
       )
       .bind(id),
@@ -156,8 +156,24 @@ export async function tournamentHistoryDetail(ctx: Ctx): Promise<TournamentDetai
     const seen = new Map<string, number>();
     for (const r of results) seen.set(r.display_name, (seen.get(r.display_name) ?? 0) + 1);
     const idOf = new Map(results.filter((r) => seen.get(r.display_name) === 1).map((r) => [r.display_name, r.player_id]));
+    // A night finished before Zip 135 was ranked by wins: its rows keep the record and the points (a PPG column would read out of order).
+    const beforePoints = !!t.final_date && t.final_date < AMERICANO_POINTS_FROM;
     standings = board.map((r) => {
       const pid = idOf.get(r.name);
+      // Zip 139: points per game with the tiebreak line where two neighbors show the same (the board's one function); the record and the
+      // point difference line only for a night without saved scores (nothing per game to show then).
+      if (scored && r.ppg !== undefined && !beforePoints) {
+        return {
+          name: r.name,
+          record: r.record,
+          // The same row the End card sends (the list shows the PPG, not the chip, when a row has one).
+          chip: `${r.points ?? 0} pts`,
+          ppg: r.ppg,
+          ...(r.tie ? { tie: r.tie } : {}),
+          ...(r.medal ? { medal: true as const } : {}),
+          ...(r.out ? { out: true as const } : {}),
+        };
+      }
       return {
         name: r.name,
         record: r.record,

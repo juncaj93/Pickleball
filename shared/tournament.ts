@@ -797,6 +797,10 @@ export interface ResultBoardRow {
   record: string;
   /** Americano only: total points. */
   points?: number;
+  /** Zip 139: Americano only, the one number the row shows: points per game ("11.0"; the screen adds "PPG"). */
+  ppg?: string;
+  /** Zip 139: Americano only, why a tiebreaker split this row from a neighbor showing the same PPG ("+1.2 diff", "3 wins"); absent otherwise. */
+  tie?: string;
   /** This phone's player (or their team). */
   me?: true;
   /** The gold medal: Americano 1st, Locked doubles the Final's winners (no other medals). */
@@ -1068,6 +1072,8 @@ export interface BreakNow {
 export interface BonusOffer {
   kind: 'round' | 'semis' | 'bestOf3';
   key: string;
+  /** Zip 139, Americano's Add a round: the confirm's first line, "Everyone plays 6 games." or "Some players will play one game more." */
+  games?: string;
 }
 
 /** Zip 58: a tie the organizer sees (the first card on game night until it is settled). */
@@ -1194,7 +1200,8 @@ export interface PlayerRoundsView {
   /** Games being played now that are not theirs (every court while they sit). */
   live: { round: number; court: number; a: string[]; b: string[] }[];
   /** The points table: rank, name, wins-losses, points. Zip 77: empty for players until the reveal (the server never sends it before). */
-  standings: { rank: number; name: string; record: string; points: number; me?: true; tied?: true; out?: true }[];
+  /** Zip 139: `ppg` and `tie` are the row's points per game and tiebreak line (shared/ppg.ts); the screens show them, not the record. */
+  standings: { rank: number; name: string; record: string; points: number; ppg?: string; tie?: string; me?: true; tied?: true; out?: true }[];
   /** Zip 77: the standings are kept for the reveal (players during the night): no Standings card, one line at the bottom instead. */
   standingsHidden?: true;
   /** Zip 77: every game is in and the organizer has not revealed yet: the "Final standings coming soon" card (phones check every 2 s). */
@@ -1374,6 +1381,10 @@ export interface EndStanding {
   record: string;
   /** "55 pts" (Americano points) or "+4 pts" (Locked doubles point difference). */
   chip: string;
+  /** Zip 139: Americano, the row's points per game ("11.0"); with it the row shows "11.0 PPG" and no record or chip. */
+  ppg?: string;
+  /** Zip 139: Americano, why a tiebreaker split this row from a neighbor ("+1.2 diff", "3 wins"); absent otherwise. */
+  tie?: string;
   /** The gold medal (1st place only). */
   medal?: true;
   /** Left the night. */

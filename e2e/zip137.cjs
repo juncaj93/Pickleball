@@ -7,7 +7,7 @@
  *       every button 44 px or taller.
  *   B   Every stage by its button on the page: "ready" toast, the screen the line promises (night card, standings, End card, History).
  *   C   Stage 2 as players: Vic sees Lock in with the early price struck and "Save $2", Parker is locked in.
- *   D   Stage 7 and 8: the Standings sheet follows the new rule and says so (total points, tie-break line / points per game line).
+ *   D   Stage 7 and 8: the Standings sheet follows the rule and says so (Zip 139: PPG rows, one rule sentence).
  *   E   Stage 9: as Vic, no Standings card, the hidden-standings line. Stage 10: as Vic, the reveal moment; stage 12: History > Tournaments.
  *   F   Every stage in light and dark at 420: no page error, no side scroll on the organizer's Home (pictures in .data/zip137-shots).
  * Screenshots: .data/zip137-shots (not in git).
@@ -104,6 +104,8 @@ const STAGE = (n) => `zip137_s${String(n).padStart(2, '0')}`;
       const t = flat(await v.page.locator('main, #root').first().innerText());
       assert(/Lock in\s*·\s*\$20\s*\$18/.test(t), `Vic: ${t.slice(0, 300)}`);
       assert(/Save \$2 for \d+ more days/.test(t), 'Save $2');
+      // Zip 139 (Alex): Americano picked on Create: no TBD, the ticket names the style.
+      assert(!/TBD/.test(t) && /Americano/.test(t), `no TBD: ${t.slice(0, 300)}`);
       await shot(v.page, 'C-vic-signup');
       await v.ctx.close();
       const p = await b.pickedPage('Parker', { width: 420 });
@@ -126,13 +128,15 @@ const STAGE = (n) => `zip137_s${String(n).padStart(2, '0')}`;
       await b.stage(STAGE(7));
       let a = await openStandings();
       let t = flat(await a.page.locator('[data-sl]').first().evaluate((el) => (el.closest('[role=dialog], .sheet') || el.parentElement).innerText));
-      assert(/After Round 5/.test(t) && /Most total points\. Tiebreakers: point differential, then wins\./.test(t), t.slice(0, 300));
+      // Zip 139: the night plans 5 even rounds, so stage 7 is after Round 4; every row shows PPG (no record), one rule sentence.
+      assert(/After Round 4/.test(t) && /Ranked by points per game\. Tiebreakers: point differential, then win percentage\./.test(t), t.slice(0, 300));
+      assert((await a.page.locator('[data-sl] [data-sl-ppg]').count()) === 10 && !/\b\d-\d\b/.test(t), `PPG rows, no record: ${t.slice(0, 300)}`);
       await shot(a.page, 'D-stage7');
       await a.ctx.close();
       await b.stage(STAGE(8));
       a = await openStandings();
       t = flat(await a.page.locator('[data-sl]').first().evaluate((el) => (el.closest('[role=dialog], .sheet') || el.parentElement).innerText));
-      assert(/After Round 3/.test(t) && /Most points per game/.test(t) && /Tiebreakers: point differential per game, then share of games won/.test(t), t.slice(0, 300));
+      assert(/After Round 3/.test(t) && /Ranked by points per game\. Tiebreakers: point differential, then win percentage\./.test(t) && /PPG/.test(t), t.slice(0, 300));
       await shot(a.page, 'D-stage8');
       await a.ctx.close();
     });
@@ -158,20 +162,22 @@ const STAGE = (n) => `zip137_s${String(n).padStart(2, '0')}`;
       await a.page.getByText('Americano Classic').first().click();
       await a.page.waitForTimeout(1200);
       t = flat(await a.page.locator('main, #root, [role=dialog]').last().innerText());
-      assert(/Most total points|Most points per game/.test(t), `the ranking note: ${t.slice(0, 400)}`);
+      assert(/Ranked by points per game/.test(t) && /PPG/.test(t), `the ranking note: ${t.slice(0, 400)}`);
       await shot(a.page, 'E-history');
       assert(!a.errors.length, a.errors.join('; '));
       await a.ctx.close();
     });
 
-    await check('G stages 5 and 6: the green Ahead of time offer adds Round 8; the Time check offers play to 7 from Round 4', async () => {
+    await check('G stages 5 and 6: the green Ahead of time offer adds Round 6 (with the games line); the Time check offers play to 7 from Round 4', async () => {
       await b.stage(STAGE(5));
       let a = await b.adminHome({ width: 420, height: 1500 });
       const home = flat(await a.page.locator('main, #root').first().innerText());
       assert(/Ahead of time/.test(home) && /Add a round/.test(home), home.slice(0, 500));
       await a.page.getByRole('button', { name: 'Add a round' }).first().click();
+      // Zip 139: 5 even rounds, so a 6th makes games uneven: the confirm says so first.
+      assert(flat(await a.page.locator('[data-nc-bonus-games]').innerText()) === 'Some players will play one game more.', 'the games line');
       await a.page.getByRole('button', { name: /^Yes/ }).first().click();
-      await a.page.getByText('RD8').first().waitFor({ timeout: 10000 });
+      await a.page.getByText('RD6').first().waitFor({ timeout: 10000 });
       await shot(a.page, 'G-stage5-added');
       await a.ctx.close();
       await b.stage(STAGE(6));

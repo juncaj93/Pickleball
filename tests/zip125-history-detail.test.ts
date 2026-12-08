@@ -134,7 +134,13 @@ describe('zip 125: the detail page answer', () => {
     // The point difference line is each player's own games, read from the saved scores.
     const diffs = americanoDiffs(d.games.kind === 'americano' ? d.games.list : []);
     const idOf = Object.fromEntries((raw.prepare('SELECT id, display_name FROM players').all() as { id: string; display_name: string }[]).map((p) => [p.display_name, p.id]));
-    for (const r of d.standings) expect(r.detail).toBe(`${signedNumber(diffs.get(idOf[r.name]) ?? 0)} point difference`);
+    // Zip 139: a scored Americano night shows points per game and the tiebreak line instead (no extra point difference line).
+    expect(diffs.size).toBeGreaterThan(0);
+    expect(Object.keys(idOf).length).toBeGreaterThan(0);
+    for (const r of d.standings) {
+      expect(r.detail).toBeUndefined();
+      expect(r.ppg).toMatch(/^\d+\.\d{1,3}$/);
+    }
     expect(d.games.kind === 'americano' && d.games.sits.length).toBeGreaterThan(0);
     expect(historyCards(d).every((g) => g.status === 'done')).toBe(true);
     const champ = d.prizes.find((p) => p.award === 'champion')!;
