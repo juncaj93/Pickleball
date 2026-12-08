@@ -10528,3 +10528,16 @@ Deployment 3e880ff6 (commit 8861027), rollback 541b4d3f (🎾136, fc98470), back
 - Tests: tests/zip139-ppg.test.ts (equal PPG order, uneven games, the tie line and win percentage, the plan table, Add a round lines),
   tests/zip139-dryrun.test.ts (8, 10 and 12 players through End on the real server code: Standings, End card, finish, prizes, reveal and
   History agree), e2e/zip139.cjs.
+- Fresh reviewer: one bug fixed (two PPG values could read equal or out of order at two decimals: now both get the decimals that split them),
+  two concerns fixed (rows level on all three tiebreakers get no tie line; Add a round says "more games than others" when the gap is over one
+  after a player left), two nits fixed (one wins format per board; the Add a round memo key covers courts and levels). Confirmed: the
+  against SQL, styleTbd, History's date gate, no money read or write, the plan never over time, no extra admin trips.
+- Dry runs (tests/zip139-dryrun.test.ts, real server code): 8, 10 and 12 players, even games each, through End: Standings, End card, saved
+  finish, prizes, reveal and History all agree.
+- ADMIN LOAD (scripts/zip139-speed.ts): Home 4 trips / 64 statements, 5 second check 2 trips / 16 statements, before and after alike.
+- Tests on the final code: unit 5,263 passed, 0 failed, tsc clean. Browser: every script green (run, texts, admin-motion green alone; zip55,
+  zip56, zip60 and zip63 moved to "a picked format is named, never TBD"; zip133 green alone after a port clash) except admin-r3's known 15,
+  as on plain main.
+- Risk: a 10 player, 2 court, 2.5 hour night now plans 5 rounds (all play 4) and ends about 9:00 PM, not 9:32; Add a round offers the spare
+  time. A night stored before this deploy would count its extra planned rounds as bonus (live has none open). Zip 137's preview-only code
+  ships with this (its test page answers Not found on live).
