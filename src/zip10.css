@@ -193,9 +193,10 @@ html:root .hv2-count.cl-row > .cl-balls {
 /* Zip 121b gave the organizer's own auto-in cards their own grid (the words spread over the date tile's height). Zip 131 (Alex): it pushed
    the words up, stretched the status pill across the card and made his cards tighter than everyone else's, so his cards use the same layout
    as every other card (only the I'm in and Drop out buttons are missing; src/pages/PlayerHome.tsx autoIn). */
-/* With no buttons his three short lines would sit level with the date box alone (the top of the card), so they center on the whole date
-   column (the box, the time and the length), the way a card with a button fills it. */
-html:root .schedule > .sched.cl[data-autoin='yes'] > .sched-body {
+/* Zip 140 (Alex): on THIS WEEK and NEXT WEEK cards (Tonight too) the details block is centered on the date tile itself (the box, not the box and
+   the time under it), his auto-in cards included: the general rule above (min-height = the tile's height, centered; taller content starts at the
+   top of the tile) covers them. The Later cards look right and keep Zip 131's centering on the whole date column. */
+html:root .schedule > .sched.cl.cl-later[data-autoin='yes'] > .sched-body {
   align-self: stretch;
 }
 html:root .schedule > .sched.cl[data-autoin='yes'] > .sched-body > .sched-head,

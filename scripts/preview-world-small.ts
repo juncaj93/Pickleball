@@ -110,7 +110,7 @@ export async function buildSmallPreview(
   /** `zip63`: Zip 60's profile, then the Tournament test page's "Countdown: 2 days left" stage (tickets open, 6 paid; Vic sees the pay countdown). */
   /** `zip60`: Zip 60's profile (the players vote the format): the Zip 55 profile with NO tournament open (Alex taps Create, the default is "Let players vote"; the Tournament test page has the vote stages). */
   /** `zip66`: one more of last month's games, played by Vic, Reese, Rowan and Wren (Zip 66's "Not signed up" row: who played lately). */
-  opts: { calm?: boolean; zip49?: boolean; zip51?: boolean; zip55?: boolean; zip56?: boolean; zip60?: boolean; zip63?: boolean; zip66?: boolean; zip133?: boolean } = {},
+  opts: { calm?: boolean; zip49?: boolean; zip51?: boolean; zip55?: boolean; zip56?: boolean; zip60?: boolean; zip63?: boolean; zip66?: boolean; zip133?: boolean; zip140?: boolean } = {},
 ): Promise<Seed> {
   const keep: string[] = [];
   /** Zip 38 (Christmas skin): the games the player screens need to show it (tonight, tomorrow); kept in the calm profile, hidden from the organizer's lists. */
@@ -119,6 +119,8 @@ export async function buildSmallPreview(
   const venueKeep: string[] = [];
   /** Zip 66: last month's game Vic and Reese played (kept in the calm profile, hidden from the organizer's lists). */
   const recentKeep: string[] = [];
+  /** Zip 140: tonight's games (Court and Directions buttons), kept for the player screens only. */
+  const tonightKeep: string[] = [];
   let lateMove: { id: string; startsAt: string; endsAt: string } | undefined;
   const w = new World();
   const summary: string[] = [];
@@ -422,6 +424,7 @@ export async function buildSmallPreview(
     if (eastDate(start) === tonightDate) {
       const tg = await makeAt(start, 120, 'Tonight test');
       skinKeep.push(tg.id);
+      tonightKeep.push(tg.id);
       await setCourt(tg, 'booked');
       for (const n of ['Parker', 'Rowan', SMALL_LONG]) await join(n, tg);
       summary.push('"Tonight test": Booked, 3 in (Parker, Rowan, Christopher Vanderberg)');
@@ -479,6 +482,7 @@ export async function buildSmallPreview(
         await refresh();
         const g = games().find((x) => x.id === res.id);
         skinKeep.push(g.id);
+        tonightKeep.push(g.id);
         await setCourt(g, 'booked');
         // (Not Vic, Wren or Quinn: tonight's money joins the owe card at once, and would change their cards.)
         for (const n of i === 0 ? ['Parker', 'Rowan', 'Sage', SMALL_LONG] : ['Parker', 'Rowan', SMALL_LONG]) await join(n, g);
@@ -782,6 +786,37 @@ export async function buildSmallPreview(
     }
     keep.push(...Object.values(ZIP133_IDS));
     summary.unshift('Zip 133 (start here): tomorrow 5 PM, Alex + Parker, Rowan, Sage, Wren paid: Players > Alex’s three dots > Add a guest. Two games that ended today (Alex + Sam, and no guest) wait for Finalize on Home: $9 and $11 each');
+  }
+
+
+  // 32. Zip 140 (🎾140.home-polish): look-only. Player Home (view as Parker) with the games the two fixes need, no alert cards:
+  //     tonight's games (Court and Directions buttons), THIS WEEK cards with 1 name, 4 names and a long name, a game label "Stuck on waitlist"
+  //     on a THIS WEEK card (1 name), a NEXT WEEK card and a LATER card, and the organizer's other labels ("Court 3" style) as plain outlined pills.
+  if (opts.zip140) {
+    const dayAt = (days: number, h: number, m = 0) => localAt(N + days * DAY, h, m);
+    const mk = async (days: number, h: number, note: string | null, names: string[]) => {
+      const g = await makeAt(dayAt(days, h), 120, note);
+      await setCourt(g, 'booked');
+      for (const n of names) await join(n, g);
+      return g;
+    };
+    const ids: string[] = [];
+    // Dated by Eastern weekday so the tiers are right on the day the seed runs: THIS WEEK is Monday to Sunday of the seed day.
+    const q0 = localParts(N, TZ);
+    const wd = (new Date(Date.UTC(q0.year, q0.month - 1, q0.day)).getUTCDay() + 6) % 7; // Monday = 0
+    const toThisWeek = (d: number) => Math.min(d, 6 - wd); // never past this Sunday
+    ids.push((await mk(Math.max(1, toThisWeek(2)), 18, 'Stuck on waitlist', ['Parker'])).id);
+    ids.push((await mk(Math.max(1, toThisWeek(2)), 20, null, ['Parker', 'Rowan', 'Sage', 'Quinn'])).id);
+    ids.push((await mk(Math.max(1, toThisWeek(3)), 19, null, ['Parker', SMALL_LONG, 'Rowan'])).id);
+    ids.push((await mk(7 - wd + 2, 19, 'Stuck on waitlist', ['Parker', 'Rowan', 'Sage', 'Quinn'])).id);
+    ids.push((await mk(7 - wd + 3, 18, 'Court 3', ['Rowan'])).id);
+    ids.push((await mk(14 - wd + 2, 19, 'Stuck on waitlist', ['Rowan', 'Sage'])).id);
+    keep.length = 0;
+    keep.push(...ids);
+    keep.push(...tonightKeep);
+    lateMove = undefined;
+    await refresh();
+    summary.unshift('Zip 140 (start here, view as Parker): Home shows tonight (Court and Directions), THIS WEEK cards with 1 name, 4 names and a long name, NEXT WEEK and LATER cards; three games carry the label "Stuck on waitlist" (outlined gray pill), one "Court 3"');
   }
 
   await refresh();
