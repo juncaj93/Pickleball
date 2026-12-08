@@ -11,6 +11,7 @@ import { inHeads } from '../shared/autoIn';
 import { needsCardWords } from '../shared/time';
 import { signupLevelCounts, type PlayerTournamentView } from '../shared/tournament';
 import { courtDisplay } from '../src/courtDisplay';
+import { canHide } from '../src/pages/admin/moneyRework';
 import { ZIP141_SAT, ZIP141_TOURNAMENT } from '../server/zip141Test';
 
 vi.setConfig({ testTimeout: 300_000 });
@@ -96,6 +97,8 @@ describe('zip 141 A: a game with only the organizer in, viewed as another player
     expect(g.soloOrganizer).toBe(true);
     expect(g.state.flags.playersNeeded).toBe(3);
     expect(g.state.flags.underfilled).toBe(true);
+    // The organizer's screens still offer Hide from list (the menu row and the Money page use canHide; fresh reviewer, Zip 141).
+    expect(canHide(g)).toBe(true);
     // After the game: nothing to finalize, nothing to ask.
     w.ctx.app.now = Date.parse(g.endsAt) + 26 * 3_600_000;
     const after = (await w.dash()).sessions.find((s: any) => s.id === ZIP141_SAT);
@@ -113,6 +116,7 @@ describe('zip 141 A: a game with only the organizer in, viewed as another player
     const g = (await w.dash()).sessions.find((s: any) => s.id === ZIP141_SAT);
     expect(g.confirmedCount).toBe(2);
     expect(g.soloOrganizer).toBeUndefined();
+    expect(canHide(g)).toBe(false);
     const v = await w.viewAs('Vic');
     expect(v.suggestion?.sessionId).toBe(ZIP141_SAT);
     expect(courtDisplay(v).suggestion!.confirmedCount).toBe(2);

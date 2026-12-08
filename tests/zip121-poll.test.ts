@@ -332,7 +332,7 @@ describe('Zip 121: the clock reads the calendar', () => {
     await w.tick();
     const id = (await w.game(TUE)).id;
     await w.organizer.call('POST', `/api/admin/sessions/${id}/me`, { in: true });
-    // Zip 121b: a real player in too (the organizer's seat alone counts as nobody in: see the next test).
+    // A real player in too (Zip 141: the organizer alone counts as in as well: see the next test).
     expect((await (await playerPhone(w, 'Blair')).call('POST', `/api/sessions/${id}/join`, {})).status).toBe(200);
     w.feed.now = { status: 200, body: cal(ev(WED, WED_END, 'Court #2')) };
     await w.tick();
@@ -345,7 +345,7 @@ describe('Zip 121: the clock reads the calendar', () => {
     expect(d.courtReserve.cards.map((c: any) => c.kind)).toContain('gone');
   });
 
-  it('Zip 121b only-me rule: a booking that vanishes with ONLY the organizer in is a game with nobody in: no "Court is gone" Telegram', async () => {
+  it('Zip 141 (was Zip 121b only-me): a booking that vanishes with ONLY the organizer in: he is in, so it is "Court is gone" like any game', async () => {
     const w = await world();
     w.feed.now = { status: 200, body: cal(ev(TUE, TUE_END, 'Court #4')) };
     await w.tick();
@@ -357,7 +357,9 @@ describe('Zip 121: the clock reads the calendar', () => {
     const g = await w.game(TUE);
     expect(g.status).not.toBe('canceled');
     expect(g.booking_status).toBe('needs_booking');
-    expect(w.crSent().filter((t) => t.startsWith('Court is gone'))).toHaveLength(0);
+    expect(w.crSent().filter((t) => t.startsWith('Court is gone'))).toHaveLength(1);
+    const d = (await w.organizer.call('GET', '/api/admin/dashboard')).data;
+    expect(d.courtReserve.cards.map((c: any) => c.kind)).toContain('gone');
   });
 
   it('Home: on asks the same number of database trips as off (its one read rides the shared trip); no calendar to read starts no read', async () => {

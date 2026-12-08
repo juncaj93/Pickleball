@@ -164,7 +164,8 @@ export function canHide(s: AdminSessionView): boolean {
   return !gameHasMoney({
     canceled: s.state.flags.canceled,
     booked: s.bookingStatus === 'booked',
-    confirmed: s.confirmedCount,
+    // Zip 141: the organizer alone counts as 1 in now, but for money a game with only him is still a game with nobody in (the server's rule).
+    confirmed: s.soloOrganizer ? 0 : s.confirmedCount,
     finalized: !!s.finalized,
     chargedCents: s.state.flags.canceled ? (s.chargedCents ?? 0) : 0,
     creditEntries: s.roster.some((r) => r.creditCents > 0 || r.creditBackCents > 0) ? 1 : 0,

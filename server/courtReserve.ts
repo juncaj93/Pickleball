@@ -148,20 +148,17 @@ async function load(ctx: Ctx, group: GroupRow): Promise<Loaded> {
   const from = fromIso(ctx.nowMs);
   const heads = (await hasGuestColumns(ctx.db)) ? `SUM(${SEAT_HEADS('sp')})` : 'COUNT(*)';
   const q = crRowsRead(group.id, ctx.nowMs);
-  // Zip 121b only-me rule: the organizer found the way every other screen finds him (his saved player, else his name in Settings).
-  const solo = (await organizerIdOf(ctx.db, group)) ?? '';
   const [rows, sessions, counts, tours] = await ctx.db.batch([
     ctx.db.prepare(q.sql).bind(...q.values),
     ctx.db.prepare('SELECT * FROM sessions WHERE group_id = ? AND starts_at > ? ORDER BY starts_at').bind(group.id, from),
     ctx.db
       .prepare(
-        // Zip 121b only-me rule (shared/autoIn.ts; the sync is on whenever this runs): a game with only the organizer's own seat (no guest)
-        // counts as nobody in, for every card and Telegram that asks whether players are in.
-        `SELECT sp.session_id, CASE WHEN COUNT(*) = 1 AND ${heads} = 1 AND MAX(sp.player_id) = ? THEN 0 ELSE ${heads} END AS n
+        // Zip 141: everyone actually in counts, the organizer too (the same head count as every card; the only-me rule is money only now).
+        `SELECT sp.session_id, ${heads} AS n
          FROM session_players sp JOIN sessions s ON s.id = sp.session_id
          WHERE s.group_id = ? AND s.starts_at > ? AND sp.status = 'confirmed' GROUP BY sp.session_id`,
       )
-      .bind(solo, group.id, from),
+      .bind(group.id, from),
     ctx.db
       .prepare("SELECT id, name, final_date, start_minutes, minutes FROM tournaments WHERE group_id = ? AND final_date IS NOT NULL AND status NOT IN ('canceled', 'ended', 'signup')")
       .bind(group.id),
