@@ -841,12 +841,12 @@ export interface PointsRow {
 }
 
 /**
- * The live points table (Alex, Nov 19). While everyone has played the same number of games: wins first, then point difference (points scored
- * minus points allowed), then total points (Zip 131, Alex Dec 6: difference before total points, since game counts can be uneven).
- * Whenever players have played different numbers of games (a sit-out, or someone left): win percentage first, then point difference, then
- * total points. Players still
- * level keep their order (the caller passes ids in name order) and, once the night's games are all in (`final`), are marked tied: the screens
- * say "Tied" and the organizer is told.
+ * The live points table (Alex, Nov 19; Zip 135, Alex Dec 6: real Americano ranks by points). While everyone has played the same number of games:
+ * most total points first, then best point difference (points scored minus points allowed), then most wins. Whenever players have played
+ * different numbers of games (a sit-out, a late player, someone left): the same three as averages per game (points per game, then point
+ * difference per game, then win percentage), so sitting out neither helps nor hurts. Players still level keep their order (the caller passes
+ * ids in name order) and, once the night's games are all in (`final`), are marked tied: the screens say "Tied" and the organizer is told.
+ * (Zip 131 had wins first, then difference, then points; no Americano night finished under it.)
  */
 export function pointsTable(ids: readonly string[], games: readonly ScoredGame[], opts: { final: boolean }): PointsRow[] {
   const rec = new Map(ids.map((id) => [id, { wins: 0, losses: 0, points: 0, against: 0, played: 0 }]));
@@ -867,14 +867,18 @@ export function pointsTable(ids: readonly string[], games: readonly ScoredGame[]
       }
     }
   }
-  // Different numbers of games: win percentage, compared as fractions (cross multiplied, so 2 of 3 and 4 of 6 are equal; no games is 0%).
+  // Different numbers of games: every rule is a per-game average, compared as fractions (cross multiplied, so 30 in 3 games and 20 in 2 are
+  // equal, with no rounding; no games is 0 per game). Equal games: plain totals (the same order, since every count is the same).
   const unequal = new Set([...rec.values()].map((r) => r.played)).size > 1;
   const cmp = (x: string, y: string): number => {
     const a = rec.get(x)!;
     const b = rec.get(y)!;
-    const rest = (b.points - b.against) - (a.points - a.against) || b.points - a.points;
-    if (!unequal) return b.wins - a.wins || rest;
-    return b.wins * (a.played || 1) - a.wins * (b.played || 1) || rest;
+    const aDiff = a.points - a.against;
+    const bDiff = b.points - b.against;
+    if (!unequal) return b.points - a.points || bDiff - aDiff || b.wins - a.wins;
+    const an = a.played || 1;
+    const bn = b.played || 1;
+    return b.points * an - a.points * bn || bDiff * an - aDiff * bn || b.wins * an - a.wins * bn;
   };
   const order = [...ids].sort((x, y) => cmp(x, y) || ids.indexOf(x) - ids.indexOf(y));
   const rows: PointsRow[] = order.map((id, i) => {
@@ -893,7 +897,7 @@ export function pointsTable(ids: readonly string[], games: readonly ScoredGame[]
 /** "2-0" (wins-losses), the same as the Locked doubles standings. */
 export const winLoss = (r: Pick<PointsRow, 'wins' | 'losses'>): string => `${r.wins}-${r.losses}`;
 
-/** Players have played different numbers of games (the table then ranks by win percentage). */
+/** Players have played different numbers of games (the table then ranks by averages per game: points, point difference, win percentage). */
 export const gamesDiffer = (rows: readonly Pick<PointsRow, 'played'>[]): boolean => new Set(rows.map((r) => r.played)).size > 1;
 
 // ---------------------------------------------------------------------------------------------------------------------

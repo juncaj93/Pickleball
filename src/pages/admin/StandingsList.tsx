@@ -6,13 +6,19 @@ import type { EndStanding } from '../../../shared/tournament';
 import { MedalIcon } from '../../Medals';
 import './standings-list.css';
 
-export function StandingsList({ rows, note, data }: { rows: (EndStanding & { detail?: string })[]; note: string; data: string }) {
+/** `rule` (Zip 135): the ranking in words, a second small line under the note (Americano only). */
+export function StandingsList({ rows, note, rule, data }: { rows: (EndStanding & { detail?: string })[]; note: string; rule?: string; data: string }) {
   if (!rows.length) return null;
   return (
     <div className="sl" data-sl={data}>
       <p className="sl-note" data-sl-note>
         {note}
       </p>
+      {rule && (
+        <p className="sl-note sl-rule" data-sl-rule>
+          {rule}
+        </p>
+      )}
       <ol className="sl-list" aria-label="Standings">
         {rows.map((r, i) => (
           <li key={`${i}-${r.name}`} className="sl-row" data-sl-row={r.name} data-sl-place={i + 1}>

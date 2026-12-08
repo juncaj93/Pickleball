@@ -15,6 +15,7 @@ import { NightCard as NightCardView } from './NightCard';
 import { americanoNightModel, nightOnAt } from './nightCardData';
 import './maybe-chip119.css';
 import { StandingsList } from './StandingsList';
+import { AMERICANO_TIED_WORDS, americanoRuleWords } from '../../../shared/americanoRule';
 import { OverachieverList } from './OverachieverList';
 import './tournament-day.css';
 
@@ -93,7 +94,7 @@ export function AmericanoCards({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentVi
   return (
     <>
       {r.tied && r.tied.length > 0 && (
-        <AlertCard as="section" tone="amber" icon="info" label="Tied" title={`Tied at the end: ${r.tied.join(', ')}.`} sub="Same wins and points. Settle it on the court." data={{ 'data-tm-am-tied': true }} />
+        <AlertCard as="section" tone="amber" icon="info" label="Tied" title={`Tied at the end: ${r.tied.join(', ')}.`} sub={AMERICANO_TIED_WORDS} data={{ 'data-tm-am-tied': true }} />
       )}
       {nightOn(ctx, t) ? <NightCard ctx={ctx} t={t} r={r} /> : <RoundsCard ctx={ctx} t={t} r={r} />}
     </>
@@ -194,7 +195,7 @@ function StandingsSheet({ t, r, open, onClose }: { t: AdminTournamentView; r: Ad
   const rows = (r.standings ?? []).map((x, i) => ({ name: x.name, record: x.record, chip: `${x.points} pts`, ...(i === 0 && scored ? { medal: true as const } : {}), ...(x.out ? { out: true as const } : {}) }));
   return (
     <Sheet calmFocus open={open} title="Standings" onClose={onClose} className="tm-gd-sheet">
-      {open && <StandingsList rows={rows} note={`${afterRoundWords(r.games)} Only you see this until the reveal.`} data="night" />}
+      {open && <StandingsList rows={rows} note={`${afterRoundWords(r.games)} Only you see this until the reveal.`} rule={americanoRuleWords(r.byPercent)} data="night" />}
       {/* Zip 130 (round 2): the Overachiever standings under the night's (organizer only; absent while the award is off). */}
       {open && t.overachiever && <OverachieverList cents={t.overachiever.cents} rows={t.overachiever.rows} data="night" />}
     </Sheet>

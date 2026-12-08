@@ -468,8 +468,8 @@ function tableOf(f: AmFacts) {
 }
 
 /**
- * Zip 58: how an Americano night ended (End tournament): every game is in (a score that counts, or not played), and the points table (win
- * percentage when game counts differ, then point difference, then total points). 1st place gets the champion credit and a medal, 2nd place the 2nd place credit.
+ * Zip 58: how an Americano night ended (End tournament): every game is in (a score that counts, or not played), and the points table (most
+ * total points, then point difference, then wins; averages per game when game counts differ). 1st place gets the champion credit and a medal, 2nd place the 2nd place credit.
  */
 export function americanoOutcome(t: TournamentRow, signups: readonly SignupRow[], tickets: readonly TicketWithName[], rows: readonly GameRow[], tz: string, nowMs: number) {
   const f = amFacts(t, signups, tickets, rows, tz, nowMs);
@@ -478,7 +478,7 @@ export function americanoOutcome(t: TournamentRow, signups: readonly SignupRow[]
 }
 
 /**
- * THE live standings rows: the points table (wins, or win % when game counts differ, then point difference, then points; ties keep name order), as the organizer's own
+ * THE live standings rows: the points table (most total points, then point difference, then wins; per game when game counts differ; ties keep name order), as the organizer's own
  * phone sees them during the night and (Zip 82) the organizer's Standings sheet. The order End saves (and the reveal board shows) is this table
  * with Edit awards' 1st and 2nd on top.
  */

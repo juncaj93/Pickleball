@@ -175,8 +175,9 @@ describe('Zip 48: /admin', () => {
       // The server code the organizer file and View as's copy share (Zip 81: now named venueHours, the venue hours code moved into it out of the
       // player's file; named zip11 until Zip 57; the build now names the same shared file after
       // shared/tournamentSchedule.ts, one of the modules in it; Zip 114: the same shared file, now named after shared/tournamentClash.ts, which the
-      // downgrade's server code also reads).
-      `<link rel="modulepreload" crossorigin href="/assets/${asset(split, /^(zip11|tournamentSchedule|venueHours|tournamentClash)-.*\.js$/)}">`,
+      // downgrade's server code also reads; Zip 135: the same shared file, now named after shared/americanoRule.ts, the Americano ranking words
+      // History's server code and the organizer's Standings both read).
+      `<link rel="modulepreload" crossorigin href="/assets/${asset(split, /^(zip11|tournamentSchedule|venueHours|tournamentClash|americanoRule)-.*\.js$/)}">`,
       // Zip 56: the ticket rules (shared/tournamentTickets.ts), shared by the organizer file, the player's tournament file and View as's copy of
       // the server, so the build keeps them in one small file of their own (no style). Zip 66: that file also holds the new shared helpers
       // (shared/tournamentNudge.ts), so the build names it after them. Zip 72: the score words (shared/scores.ts) join the same file, and the
