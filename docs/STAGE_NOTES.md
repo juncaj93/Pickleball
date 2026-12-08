@@ -10466,3 +10466,20 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
 
 ## 🎾136 live: Money page games in date order (Mon Dec 7, about 11:20 PM Eastern)
 Deployment 541b4d3f, rollback d2f4164f, backup export-20261208041353 (Time Travel bookmark 00002f36-00000000-0000513b-05104ad17212677629617b4b6b560ab8). No database change. Deployed inside Monday loud hours on Alex's typed go (override used on purpose).
+
+## 🎾137.walkthrough: PREVIEW ONLY (Tue Dec 8, 2026; branch only, not merged, no live write, no money, no switch)
+- The preview's Tournament test page now shows ONLY "Americano walkthrough": a short note (who to View as) and 12 numbered one-tap stages
+  (`zip137_s01` to `zip137_s12`). The older stages, with the Locked doubles / Americano format switch, sit behind the "All tests" link.
+- One fixed night for every stage ("Americano Classic", $20 early $18, the preview's 10 names, id `00000137-0000-4000-8000-...` picked by
+  `pickWalkNight`): same schedule on every tap, and the scores of an earlier stage are the start of a later one. Stages 3 to 9 and 11 reuse
+  `am_before`, `am_round3`, `zip89_am_ahead` (fast), `zip92_slow` (slow), `am_standings` (stopped after Round 5 with `walkDone`), `am_break`,
+  `zip77_last` and `am_done`; 10 and 12 reuse Zip 77's reveal (Overachiever on, as Zip 130). Stage 1 is "no tournament, Early bird on";
+  stage 2 is new (sign-ups open, 5 locked in at $18, 3 signed up unpaid, 2 out, Pay by Thu 7 PM, early until the 23rd day from the tap).
+- Scores: `findWalkSheet` (server/zip137Test.ts) searches a score sheet for the whole night, seeded by the night's id, that shows the Zip 135 order:
+  after Round 3 a player with fewer games ranks above one with more total points; after Round 5 everyone has played 4, two neighbours are level on
+  points (point difference splits them) and fewer wins rank higher; at the end Vic is 1st, Alex is outside the top 3, nobody is level at the top,
+  wins and points disagree, and the Overachiever is not 1st or 2nd. The page prints who is 1st, 2nd and Overachiever under stages 11 and 12.
+  Only the clocks (16 minutes a round after the 10 minute warm-up) and the scores of already scored games are rewritten; stages 5 and 6 keep their clocks.
+- Files: server/zip137Test.ts (new), server/tournamentTest.ts (dispatch, `walkDone` and the fixed night id in `americanoStage`),
+  src/pages/admin/TournamentTest.tsx and tournament-admin.css (the list), tests/zip137-walkthrough.test.ts, e2e/zip137.cjs. No migration.
+
