@@ -4,8 +4,8 @@
 // are equal).
 //
 // A row that a tiebreaker separated from a neighbor gets one small second line saying why: the point differential per game ("+1.2 diff") when
-// the differential split them, else the wins ("3 wins"; "75% wins" when the two played different numbers of games, since the rule then
-// compares win percentage). What counts as tied is what the screen shows: two neighbors showing the same PPG.
+// the differential split them, else the wins ("3 wins"; "75% wins" when the board's game counts differ, since the rule then compares win
+// percentage). Rows level on all three get no line. What counts as tied is what the screen shows: two neighbors showing the same PPG.
 // When their real values differ in a later decimal, those rows show more decimals ("10.33" and "10.25") instead, so the order is always
 // explained by a number on the screen. Rows nobody tied with show no extra line.
 //
@@ -67,8 +67,14 @@ export function ppgLines(rows: readonly PpgSource[]): PpgShown[] {
       changed = false;
       for (const [i, j] of only) {
         const d = Math.max(dec[i], dec[j]);
+        const m = Math.min(dec[i], dec[j]);
         if (!same(i, j) && fixed(value(i), d) === fixed(value(j), d) && d < MAX_DEC) {
           dec[i] = dec[j] = d + 1;
+          changed = true;
+        } else if (!same(i, j) && m < d && fixed(value(i), m) === fixed(value(j), m)) {
+          // Fresh review: a neighbor grown by the row on its other side ("10.80") next to one still at fewer decimals ("10.8") reads the
+          // same (or out of order); the pair shares the larger count ("10.80" and "10.75").
+          dec[i] = dec[j] = d;
           changed = true;
         } else if (same(i, j) && dec[i] !== dec[j]) {
           dec[i] = dec[j] = d;
@@ -83,18 +89,23 @@ export function ppgLines(rows: readonly PpgSource[]): PpgShown[] {
 
   // Tied on the screen (the same PPG shown): the differential split them, else the wins did (or nothing did: the night's "Tied").
   const tied = pairs.filter(([i, j]) => shown[i] === shown[j]);
+  const sameShare = (i: number, j: number) => sameRate(rows[i].wins, rows[i].played, rows[j].wins, rows[j].played);
   const byDiff = tied.filter(([i, j]) => !sameDiff(i, j));
-  const byWins = tied.filter(([i, j]) => sameDiff(i, j));
+  // Level on all three (fresh review): no line, since nothing split them (the night's "Tied" covers it at the end).
+  const byWins = tied.filter(([i, j]) => sameDiff(i, j) && !sameShare(i, j));
   const ddec = rows.map(() => 1);
   grow(ddec, dpg, sameDiff, byDiff);
   const diffOn = new Set(byDiff.flat());
   const winsOn = new Set(byWins.flat());
   // "3 wins" when the pair played the same number of games, else (Alex, Zip 139) the win percentage the rule compares: "75% wins". A
   // percentage that rounds the same for two different shares gets one decimal ("66.7% wins").
-  const winsShare = new Set(byWins.filter(([i, j]) => rows[i].played !== rows[j].played).flat());
+  // One format for the whole board (fresh review: a row tied both ways read "3 wins" next to "75% wins"): the percentage whenever the placed
+  // players' game counts differ, the plain count when everyone played the same number.
+  const unevenBoard = new Set(placed.map((i) => rows[i].played)).size > 1;
+  const winsShare = new Set(unevenBoard ? byWins.flat() : []);
   const pct = (i: number) => (rows[i].played > 0 ? (100 * rows[i].wins) / rows[i].played : 0);
   const pdec = rows.map(() => 0);
-  grow(pdec, pct, (i, j) => sameRate(rows[i].wins, rows[i].played, rows[j].wins, rows[j].played), byWins.filter(([i, j]) => winsShare.has(i) && winsShare.has(j)));
+  grow(pdec, pct, sameShare, byWins.filter(([i, j]) => winsShare.has(i) && winsShare.has(j)));
   return rows.map((r, i) => {
     const parts: string[] = [];
     if (diffOn.has(i)) parts.push(`${signed(dpg(i), ddec[i])} diff`);

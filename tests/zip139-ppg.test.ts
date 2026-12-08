@@ -66,6 +66,30 @@ describe('the PPG number and the tiebreak line', () => {
     expect(t.map((r) => r.id)).toEqual(['a', 'b']);
   });
 
+  it('fresh review: a row next to a grown neighbor never reads the same or out of order (10.83, 10.80, 10.75; 9.33, 9.29, 9.25)', () => {
+    const r = (points: number, played: number): PpgSource => ({ points, played, diff: 0, wins: 0 });
+    expect(ppgLines([r(65, 6), r(54, 5), r(43, 4)]).map((x) => x.ppg)).toEqual(['10.83', '10.80', '10.75']);
+    expect(ppgLines([r(56, 6), r(65, 7), r(74, 8)]).map((x) => x.ppg)).toEqual(['9.33', '9.29', '9.25']);
+    for (const rows of [[r(65, 6), r(54, 5), r(43, 4)], [r(56, 6), r(65, 7), r(74, 8)]]) {
+      const shown = ppgLines(rows).map((x) => Number(x.ppg));
+      for (let k = 1; k < shown.length; k++) expect(shown[k]).toBeLessThan(shown[k - 1]);
+    }
+  });
+  it('fresh review: level on all three (partners after Round 1) gets no line; one wins format for the whole board', () => {
+    const lines = ppgLines([
+      { points: 11, played: 1, diff: 4, wins: 1 },
+      { points: 11, played: 1, diff: 4, wins: 1 },
+      { points: 7, played: 1, diff: -4, wins: 0 },
+    ]);
+    expect(lines.map((x) => x.tie)).toEqual([undefined, undefined, undefined]);
+    // A and B (4 games, 3 wins) are level on everything; B and C (5 games) split by wins: the board's counts differ, so percentages only.
+    const mixed = ppgLines([
+      { points: 40, played: 4, diff: 8, wins: 3 },
+      { points: 40, played: 4, diff: 8, wins: 3 },
+      { points: 50, played: 5, diff: 10, wins: 3 },
+    ]);
+    expect(mixed.map((x) => x.tie)).toEqual([undefined, '75% wins', '60% wins']);
+  });
   it('a row that left the night is never compared with a neighbor', () => {
     expect(ppgLines([row(60, 6, 6, 3), row(30, 3, 3, 1, true), row(60, 6, 2, 3)])).toEqual([
       { ppg: '10.0', tie: '+1.0 diff' },

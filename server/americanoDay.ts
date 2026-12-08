@@ -1086,14 +1086,17 @@ export function bonusGamesLine(t: TournamentRow, f: AmFacts): string | null {
   for (const g of f.games) if (!g.skipped) add([...g.a, ...g.b]);
   for (const g of round) add([...g.a, ...g.b]);
   const n = new Set(count.values());
-  if (n.size !== 1) return 'Some players will play one game more.';
+  // Uneven by one game (the usual case), or by more after a Player left: the words say only what is true.
+  if (n.size !== 1) return Math.max(...n) - Math.min(...n) === 1 ? 'Some players will play one game more.' : 'Some players will play more games than others.';
   const each = [...n][0];
   return `Everyone plays ${each} ${each === 1 ? 'game' : 'games'}.`;
 }
 
 function withGamesLine(t: TournamentRow, f: AmFacts, offer: NonNullable<PaceResult['offer']>) {
   if (offer.kind !== 'round') return offer;
-  const memo = `${t.id}|${offer.key}|${f.games.length}|${f.games.filter((g) => g.skipped).length}|${[...f.gone].sort().join(',')}`;
+  // Everything bonusRound reads: the games, who left, the courts and the levels (fresh review: courts and levels were missing).
+  const lv = f.levels ? JSON.stringify([...f.levels].sort()) : '';
+  const memo = `${t.id}|${offer.key}|${f.games.length}|${f.games.filter((g) => g.skipped).length}|${[...f.gone].sort().join(',')}|${courtsOf(t)}|${lv}`;
   let line = gamesLineMemo.get(memo);
   if (line === undefined) {
     line = bonusGamesLine(t, f);
