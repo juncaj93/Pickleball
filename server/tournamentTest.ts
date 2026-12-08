@@ -25,6 +25,7 @@ import { isZip119Stage, zip119Stage, ZIP119_STAGES } from './zip119Test';
 import { isZip125Stage, zip125Stage, ZIP125_STAGES } from './zip125Test';
 import { isZip126Stage, zip126Stage, ZIP126_STAGES } from './zip126Test';
 import { isZip123Stage, zip123Stage } from './zip123Test';
+import { isZip137Stage, walkIdOf, withWalkId, zip137Stage } from './zip137Test';
 import { isZip133Stage, zip133Stage } from './zip133Test';
 import { isZip127Stage, zip127Stage, ZIP127_STAGES } from './zip127Test';
 import { type BeforeEnd, isZip130Stage, zip130Stage, ZIP130_STAGES } from './zip130Test';
@@ -606,6 +607,13 @@ const TEST_CREDIT = 'adjusted:Ticket stage credit';
 export async function tournamentTestStage(ctx: Ctx, body: Record<string, unknown>): Promise<unknown> {
   const group = await requireAdmin(ctx);
   if (!previewSiteFor(ctx)) throw new HttpError(404, 'not_found', 'Not found.');
+  // Zip 137 (🎾137.walkthrough): the 12 stages of the Americano walkthrough, older stages with the new ranking's scores (server/zip137Test.ts).
+  if (isZip137Stage(body.stage))
+    return zip137Stage(ctx, group, body.stage, {
+      run: (stage, walkDone, walkId) => tournamentTestStage(walkId ? withWalkId(ctx, walkId) : ctx, { ...body, stage, walkDone }) as Promise<{ id?: string }>,
+      reveal: async (stage, beforeEnd, walkId) => (await zip77Stage(withWalkId(ctx, walkId), group, stage, beforeEnd)) as { id?: string },
+      organizer: () => organizerIdOf(ctx.db, group),
+    });
   // Zip 133 (🎾133.guest): the organizer's own guest (server/zip133Test.ts).
   if (isZip133Stage(body.stage)) return zip133Stage(ctx, group, body.stage);
   // Zip 123 (🎾123.alerts cleanup): the two new admin Home cards (server/zip123Test.ts).
@@ -752,7 +760,8 @@ export async function tournamentTestStage(ctx: Ctx, body: Record<string, unknown
     return { ...made, stage };
   }
   if (isDayStage(stage)) return dayStage(ctx, group, stage);
-  if (isAmStage(stage)) return americanoStage(ctx, group, stage);
+  // Zip 137: `walkDone` puts the night after that many rounds (the walkthrough's Round 5 standings, where everyone has played the same number).
+  if (isAmStage(stage)) return americanoStage(ctx, group, stage, typeof body.walkDone === 'number' ? body.walkDone : undefined);
   if (stage === 'vote_open' || stage === 'vote_majority' || stage === 'vote_tie' || stage === 'vote_finalize' || stage === 'speed_check' || stage === 'zip64_start' || stage === 'zip66_start' || stage === 'missed_date' || stage === 'zip71_teams') return voteStage(ctx, group, stage);
 
   const { results: players } = await ctx.db.prepare('SELECT id, display_name FROM players WHERE group_id = ? AND is_active = 1').bind(group.id).all<{ id: string; display_name: string }>();
@@ -1391,7 +1400,7 @@ export async function poolsLook(ctx: Ctx) {
 /** The 10 names of an Americano stage (the preview's fixed names; Kai is not on the small preview). */
 const AM_NAMES = ['Alex', 'Parker', 'Rowan', 'Sage', 'Christopher Vanderberg', 'Vic', 'Wren', 'Zoe', 'Quinn', 'Reese'];
 
-async function americanoStage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmin>>, stage: AmStage) {
+async function americanoStage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmin>>, stage: AmStage, walkDone?: number) {
   const { results: players } = await ctx.db.prepare('SELECT id, display_name FROM players WHERE group_id = ? AND is_active = 1').bind(group.id).all<{ id: string; display_name: string }>();
   const idOf = new Map(players.map((p) => [p.display_name, p.id]));
   const org = await organizerIdOf(ctx.db, group);
@@ -1403,7 +1412,7 @@ async function americanoStage(ctx: Ctx, group: Awaited<ReturnType<typeof require
   // Rounds played before now: 0 (Round 1), 2 (Round 3), 3 (Round 4), all but the last (am_standings), all (am_done); each round 23 minutes, plus a
   // few minutes into the next one. Zip 97: the plan's own round count (6 at 20 minutes a round since Zip 105; 7 under Zip 97), so "every round in" stays true.
   const planRounds = americanoPlan(AM_NAMES.filter((n) => idOf.has(n)).length, 2, 150).rounds;
-  const done = stage === 'am_round3' ? 2 : stage === 'am_break' ? 3 : stage === 'am_standings' ? planRounds - 1 : stage === 'am_done' ? planRounds : 0;
+  const done = walkDone !== undefined && walkDone >= 0 && walkDone <= planRounds ? walkDone : stage === 'am_round3' ? 2 : stage === 'am_break' ? 3 : stage === 'am_standings' ? planRounds - 1 : stage === 'am_done' ? planRounds : 0;
   const ago = later ? 0 : stage === 'zip71_am' ? 20 : done * 23 + (done ? 6 : 1);
   const start = later ? 19 * 60 + 30 : Math.max(0, Math.floor((nowMin - ago) / 5) * 5);
   const switched = stage === 'am_switched';
@@ -1411,8 +1420,9 @@ async function americanoStage(ctx: Ctx, group: Awaited<ReturnType<typeof require
   const locked = names.map((n) => idOf.get(n)!);
   // Seats: a tournament id whose schedule has Vic playing Rounds 1 to 3, sitting Round 4 and playing 5 and 6 (the pictures' night).
   const vic = idOf.get('Vic');
-  let id = newId();
-  for (let i = 0; i < 4000 && vic && !switched; i++) {
+  // Zip 137: the walkthrough asks for its one fixed night (the same schedule on every stage; server/zip137Test.ts).
+  let id = walkIdOf(ctx) ?? newId();
+  for (let i = 0; i < 4000 && vic && !switched && !walkIdOf(ctx); i++) {
     const night = americanoNight(locked, 2, 150, id);
     const sits = [...night.sits.entries()].filter(([, ids]) => ids.includes(vic)).map(([r]) => r);
     if (sits.length === 1 && sits[0] === 4) break;

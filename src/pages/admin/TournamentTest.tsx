@@ -19,8 +19,27 @@ const noop = () => undefined;
  * Zip 83 (Alex, Nov 24; SITE_RULES "Tournament test list"): the page shows only the stages of the zip being tested. Every older stage, and the
  * older look tools (Ball look, Pools look), sit behind one small "All tests" link at the bottom. The next zip changes THIS_ZIP to its own.
  */
-// Zip 133 (🎾133.guest): only this zip's one stage (Alex's rule: the page shows the zip being tested; 131, 130, 123, 127 and 121 sit behind All tests).
-const THIS_ZIP: readonly string[] = ['zip133_org_guest'];
+// Zip 137 (🎾137.walkthrough): only the 12 stages of the Americano walkthrough, in order (WALK below; Alex's rule: the page shows the zip being tested;
+// 133, 131, 130, 123, 127 and 121 sit behind All tests).
+/**
+ * The Americano walkthrough: one night, start to finish, one tap per moment (server/zip137Test.ts). Each is an older stage reused, with the night
+ * renamed Americano Classic and its seeded scores rewritten so every board follows the new ranking (total points, then point difference, then wins).
+ */
+const WALK = [
+  { stage: 'zip137_s01', label: 'Create form: Americano, $20, early $18', line: 'No tournament. Settings > Schedule > Create tournament: pick a January date (the 9th), Format Americano, Early price $18, Regular price $20, Early until 12/31, Who can see it: Only me. Open sign-up.' },
+  { stage: 'zip137_s02', label: 'Sign-ups open: ticket, early price, Pay by', line: 'Five locked in, three signed up not paid, two out. View as Vic: Lock in $20 with $18 struck, “Save $2 for 23 more days”. View as Parker: locked in. Admin: Pay by Thu 7 PM, 3 unpaid. Style says TBD until Pay by, as today.' },
+  { stage: 'zip137_s03', label: 'Night before Round 1: schedule and who sits', line: 'Two days out, ten locked in. Admin Home: the Rounds panel, then All rounds (courts, partners, who sits each round). View as Vic: Your rounds, Round 4 a break. All levels are equal, so no balance to see.' },
+  { stage: 'zip137_s04', label: 'Round 3 in progress: board hidden from players', line: 'Rounds 1 and 2 in, on pace. Admin: night card, then Standings (only you). View as Vic: Enter score, YOUR ROUNDS, no standings.' },
+  { stage: 'zip137_s05', label: 'Running fast: Add a round for a bonus', line: 'Ahead of time. Admin Home: green “Ahead of time” with Add a round, tap it, Yes: Round 8 joins on every phone (View as Vic).' },
+  { stage: 'zip137_s06', label: 'Running behind: Time check offers shorter games', line: 'Rounds 1 and 2 took 26 minutes each. Admin Home: the amber Time check offers play to 7 from Round 4; Not now keeps games to 11.' },
+  { stage: 'zip137_s07', label: 'Live standings after Round 5: tie-break shown', line: 'Admin: Standings. Everyone has 4 games. Two players level on points are split by point difference (the line under the title). Someone with fewer wins ranks higher.' },
+  { stage: 'zip137_s08', label: 'Uneven games after Round 3: averages decide', line: 'Admin: Standings. Some sat out a round, so it ranks points per game (the line says so). A player with fewer total points sits higher.' },
+  { stage: 'zip137_s09', label: 'Last round on: standings hidden from players', line: 'Round 7 playing. View as Vic: Enter score, no Standings card, “Standings will be revealed at the end of the night.” Admin: Standings, new order.' },
+  { stage: 'zip137_s10', label: 'Reveal running: as a player, then as organizer', line: 'The reveal starts 6 seconds after the tap. Tap View as Vic at once: the countdown, last place climbing to 1st. Then View as Alex (you, the organizer): the same board, no prize.' },
+  { stage: 'zip137_s11', label: 'End card: 1st, 2nd prizes, Overachiever', line: 'Every round in. Admin Home: “Vic finished first”, End card standings, 1st and 2nd prizes, Overachiever “+X.X” (never 1st or 2nd). Edit awards, then Reveal standings.' },
+  { stage: 'zip137_s12', label: 'History after the night: the new ranking note', line: 'Revealed 10 minutes ago. Admin: History > Tournaments > Americano Classic: ranking note, winner, standings with point difference. View as Vic: board and Overachiever.' },
+] as const;
+const THIS_ZIP: readonly string[] = WALK.map((w) => w.stage);
 
 /**
  * Zip 88: picture 2's moment as a LOOK (that page only): Court 1 started a Round 4 game early while Court 2 still plays Round 3 at Play to 9.
@@ -43,6 +62,7 @@ const EARLY_LOOK: NightModel = {
 };
 
 const STAGES = [
+  ...WALK,
   // Zip 133 (🎾133.guest): the organizer brings a guest under his own name (server/zip133Test.ts).
   {
     stage: 'zip133_org_guest',
@@ -730,6 +750,8 @@ function TestBody({ ctx }: { ctx: AdminCtx }) {
   const [look, setLook] = useState(false);
   // Zip 130 round 3: who to view as after a "130: secondary reveal" stage (the Overachiever, and a player who won nothing).
   const [who130, setWho130] = useState<{ stage: string; over: string | null; nobody: string | null } | null>(null);
+  // Zip 137: who ends first, second and the Overachiever on the walkthrough's last stages (the names to look for).
+  const [who137, setWho137] = useState<{ stage: string; first: string | null; second: string | null; over: string | null } | null>(null);
   // Zip 121b: stage 8's own check line ("Upcoming games: 13 · Games I am in: 13"), under its button once it ran.
   const [tally, setTally] = useState<string | null>(null);
   const now = t
@@ -740,9 +762,11 @@ function TestBody({ ctx }: { ctx: AdminCtx }) {
     if (stage === 'zip88_early') setLook(true);
     setBusy(stage);
     try {
-      const made = await api<{ seen?: string; tally?: string; who?: { over: string | null; nobody: string | null } }>('POST', '/api/admin/tournament-test', { stage, format });
+      const made = await api<{ seen?: string; tally?: string; who?: { over: string | null; nobody: string | null }; who137?: { first: string | null; second: string | null; over: string | null } | null }>('POST', '/api/admin/tournament-test', { stage, format });
       if (stage === 'zip121_autoin') setTally(typeof made?.tally === 'string' ? made.tally : null);
       setWho130(made?.who ? { stage, ...made.who } : null);
+      // Not on the reveal stage (10): the names would spoil the countdown.
+      setWho137(made?.who137 && stage !== 'zip137_s10' ? { stage, ...made.who137 } : null);
       // Zip 108: the History badge's stages set this phone's History last-seen time (the dashboard below then counts from it).
       if (typeof made?.seen === 'string') storageSet(HISTORY_SEEN_KEY, made.seen);
       await ctx.reload();
@@ -767,7 +791,7 @@ function TestBody({ ctx }: { ctx: AdminCtx }) {
     }
   }
   const names = ctx.d.players.filter((p) => p.isActive).map((p) => p.name);
-  const stageRow = (s: (typeof STAGES)[number]) => (
+  const stageRow = (s: (typeof STAGES)[number], n?: number) => (
     <div key={s.stage} className="tm-test-stage">
       {s.stage === 'zip92_twelve' && (
         <div className="stack" data-tm92-look>
@@ -786,9 +810,14 @@ function TestBody({ ctx }: { ctx: AdminCtx }) {
         </div>
       )}
       <button type="button" className={`btn block${s.stage === 'none' ? ' secondary' : ''}`} disabled={!!busy} onClick={() => void go(s.stage, s.label)} data-tm-stage={s.stage}>
-        {busy === s.stage ? 'Working…' : s.label}
+        {busy === s.stage ? 'Working…' : n ? `${n}. ${s.label}` : s.label}
       </button>
       <p className="tm-card-note">{s.line}</p>
+      {who137?.stage === s.stage && (
+        <p className="tm-card-note" data-who137>
+          <b>1st: {who137.first ?? 'nobody'}</b> · 2nd: {who137.second ?? 'nobody'} · Overachiever: {who137.over ?? 'nobody'}
+        </p>
+      )}
       {who130?.stage === s.stage && (
         <p className="tm-card-note" data-who130>
           <b>Overachiever: {who130.over ?? 'nobody'}</b>
@@ -818,24 +847,32 @@ function TestBody({ ctx }: { ctx: AdminCtx }) {
             {now}
           </span>
         </div>
-        <div className="segmented tm-seg" role="group" aria-label="Format" data-tm-test-format>
-          <button type="button" aria-pressed={format === 'doubles'} disabled={!!busy} onClick={() => setFormat('doubles')} data-tm-test-fmt="doubles">
-            Locked doubles
-          </button>
-          <button type="button" aria-pressed={format === 'americano'} disabled={!!busy} onClick={() => setFormat('americano')} data-tm-test-fmt="americano">
-            Americano
-          </button>
-        </div>
-        <div className="stack" data-tm-test-current>
-          {STAGES.filter((s) => THIS_ZIP.includes(s.stage)).map(stageRow)}
-        </div>
+        <p className="tm-card-note" data-tm137-note>
+          <b>Americano walkthrough.</b> One night, start to finish, in order. Tap a stage, then use the View as buttons at the bottom: <b>Vic</b> is the player to
+          follow (he sits Round 4 and wins the night), <b>Parker</b> locked in early, <b>Alex</b> is you (no prizes), and Admin is the organizer.
+        </p>
+        <ol className="stack tm-walk-list" data-tm-test-current>
+          {STAGES.filter((s) => THIS_ZIP.includes(s.stage))
+            .map((s, i) => [s, i + 1] as const)
+            .map(([s, n]) => (
+              <li key={s.stage}>{stageRow(s, n)}</li>
+            ))}
+        </ol>
       </section>
       {allTests && (
         <section className="tm-card" aria-label="All tests" data-tm-test-all>
           <div className="tm-card-head">
             <h3 className="tm-label">All tests</h3>
           </div>
-          <div className="stack">{STAGES.filter((s) => !THIS_ZIP.includes(s.stage)).map(stageRow)}</div>
+          <div className="segmented tm-seg" role="group" aria-label="Format" data-tm-test-format>
+            <button type="button" aria-pressed={format === 'doubles'} disabled={!!busy} onClick={() => setFormat('doubles')} data-tm-test-fmt="doubles">
+              Locked doubles
+            </button>
+            <button type="button" aria-pressed={format === 'americano'} disabled={!!busy} onClick={() => setFormat('americano')} data-tm-test-fmt="americano">
+              Americano
+            </button>
+          </div>
+          <div className="stack">{STAGES.filter((s) => !THIS_ZIP.includes(s.stage)).map((s) => stageRow(s))}</div>
         </section>
       )}
       {t && (

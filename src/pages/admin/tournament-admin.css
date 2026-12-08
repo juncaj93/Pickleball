@@ -1620,3 +1620,10 @@ a.tm-hc-copy {
 .tm-test-steps li + li {
   margin-top: 6px;
 }
+
+/* Zip 137: the Americano walkthrough's numbered list on the Tournament test page. */
+.tm-walk-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
