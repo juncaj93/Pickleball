@@ -10541,3 +10541,8 @@ Deployment 3e880ff6 (commit 8861027), rollback 541b4d3f (🎾136, fc98470), back
 - Risk: a 10 player, 2 court, 2.5 hour night now plans 5 rounds (all play 4) and ends about 9:00 PM, not 9:32; Add a round offers the spare
   time. A night stored before this deploy would count its extra planned rounds as bonus (live has none open). Zip 137's preview-only code
   ships with this (its test page answers Not found on live).
+
+## 🎾139 live: Americano PPG boards and even games (Tue Dec 8, about 11:05 AM Eastern)
+Deployment 762df80e (commit 78eb2f2), rollback 3e880ff6 (🎾138, 8861027), backup export-20261208160327 in pickleball-backups (21 pieces, checked), Time Travel bookmark 00002fca-00000000-0000513b-d5cc3fbab58c6f14397523a98ca1763a. No migration, no money change, clock Worker not redeployed. Deployed inside Tuesday loud hours before 3 PM on Alex's typed go (override used on purpose; the game is 7:30 PM). Zip 137's preview-only walkthrough code ships with it (its test page is preview only).
+- Before (read only): no tournament open or running (newest: The Cold Open, ended Dec 1; the rest canceled).
+- After (read only): row counts in all 23 data tables identical before and after; / and /admin 200, light and dark at 390 px, no page errors; /api/status 200, /api/admin/dashboard 401 without a PIN; the live files carry "Ranked by points per game. Tiebreakers: point differential, then win percentage." and the PPG board. No read-only PIN in this session, so signed-in organizer screens were not opened. No tournament created.
