@@ -411,6 +411,8 @@ async function sweep(b, name, { clips = [] } = {}) {
             const balls = R(e.querySelector('.cl-balls .dots') || e.querySelector('.cl-balls'));
             const names = R(e.querySelector('.names-line'));
             const lh = parseFloat(getComputedStyle(e.querySelector('.names-line')).lineHeight) || 17;
+            // Zip 140: THIS WEEK and NEXT WEEK cards center on the date box itself; Later cards (Zip 131) on the box and the time under it.
+            const ref = R(e.querySelector(e.classList.contains('cl-later') ? '.sched-tilecol' : '.tile-wrap'));
             return {
               id: e.id,
               gameDay: e.hasAttribute('data-game-day'),
@@ -423,7 +425,7 @@ async function sweep(b, name, { clips = [] } = {}) {
               mid: Math.round(balls.top + balls.height / 2 - (tile.top + tile.height / 2)),
               bot: Math.round(names.bottom - tile.bottom),
               wrapped: names.height > lh * 1.5,
-              block: st ? Math.round((st.top + names.bottom) / 2 - (R(e.querySelector('.sched-tilecol')).top + R(e.querySelector('.sched-tilecol')).height / 2)) : 99,
+              block: st ? Math.round((st.top + names.bottom) / 2 - (ref.top + ref.height / 2)) : 99,
               pillW: Math.round(R(e.querySelector('.sched-status'))?.width ?? 999),
               bodyW: Math.round(R(e.querySelector('.sched-body'))?.width ?? 0),
             };
