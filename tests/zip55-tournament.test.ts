@@ -243,8 +243,10 @@ describe('sign up, Edit sign-up, back out', () => {
     const devon = (await group(ctx, 'Devon')).tournament;
     expect(devon.me).toBeNull();
     expect(devon.names).toEqual(['Blair', 'Casey']);
-    // Never anyone's level to another player. (The random id is left out of the look: it can hold those digits by chance.)
-    const seen = JSON.stringify({ ...devon, id: undefined });
+    // Never anyone's level to another player. (The random id is left out of the look: it can hold those digits by chance.) Zip 141: the
+    // sign-up sheet's balls are anonymous totals per level (no name on them); everything else carries no level.
+    expect(devon.levelCounts).toEqual({ '250': 1, '350': 1 });
+    const seen = JSON.stringify({ ...devon, id: undefined, levelCounts: undefined });
     expect(seen).not.toContain('350');
     expect(seen).not.toContain('250');
     const t = (await dash(ctx)).tournament;
