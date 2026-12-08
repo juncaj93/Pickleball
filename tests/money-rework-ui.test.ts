@@ -53,13 +53,13 @@ describe('Games tab: where each game sits', () => {
     expect([...v.main, ...v.previous].map((g) => g.s.id)).not.toContain(later.id);
     expect(ids(v.previous)).toEqual([past.id]);
   });
-  it('G2 a fully paid game goes to Previous only once it is finalized (Alex, Nov 5); not finalized it stays in the list, after the unpaid and partly paid', () => {
+  it('G2 a fully paid game goes to Previous only once it is finalized (Alex, Nov 5); not finalized it stays in the list in its date spot (Zip 136)', () => {
     const paid = game(at(11, 5), {}, [paidSeat(), paidSeat()]);
     const part = game(at(11, 6), {}, [paidSeat(), seat()]);
     const none = game(at(11, 7), {}, [seat(), seat()]);
     const v = splitGames([paid, part, none], '2026-11', NOW, TZ);
     expect(v.previous).toHaveLength(0);
-    expect(ids(v.main)).toEqual([part.id, none.id, paid.id]);
+    expect(ids(v.main)).toEqual([paid.id, part.id, none.id]);
     const done = game(at(11, 3), { finalized: { priceCents: 1400 } }, [paidSeat(), paidSeat()]);
     expect(ids(splitGames([done, paid], '2026-11', NOW, TZ).previous)).toEqual([done.id]);
     expect(fullyPaid(paid)).toBe(true);
@@ -73,17 +73,26 @@ describe('Games tab: where each game sits', () => {
     const v = splitGames([owes, finalized], '2026-11', NOW, TZ);
     expect(ids(v.main)).toEqual([finalized.id, owes.id]);
     expect(v.previous).toHaveLength(0);
-    // Thu Nov 5, 12:01 AM: the usual rule (finalized and fully paid: Previous; the unpaid game on top).
+    // Thu Nov 5, 12:01 AM: the usual rule (finalized and fully paid: Previous; the rest in date order, Zip 136).
     const next = Date.parse('2026-11-05T05:01:00.000Z');
-    expect(ids(splitGames([owes, today], '2026-11', next, TZ).main)).toEqual([owes.id, today.id]);
+    expect(ids(splitGames([owes, today], '2026-11', next, TZ).main)).toEqual([today.id, owes.id]);
     expect(ids(splitGames([owes, finalized], '2026-11', next, TZ).previous)).toEqual([finalized.id]);
   });
-  it('G3 an older game somebody still owes for stays on top so nobody is forgotten', () => {
+  it('G6 Zip 136: plain date order; the fully paid upcoming game is at the top, the older unpaid one first by date', () => {
+    const paidSoon = game(at(11, 5), {}, [paidSeat(), paidSeat()]);
+    const unpaidLater = game(at(11, 7), {}, [seat(), seat()]);
+    const older = game(at(11, 3), {}, [seat(), paidSeat()]);
+    const v = splitGames([unpaidLater, paidSoon, older], '2026-11', NOW, TZ);
+    expect(ids(v.main)).toEqual([older.id, paidSoon.id, unpaidLater.id]);
+    const v2 = splitGames([unpaidLater, paidSoon], '2026-11', NOW, TZ);
+    expect(ids(v2.main)).toEqual([paidSoon.id, unpaidLater.id]);
+  });
+  it('G3 an older game somebody still owes for stays in the main list (Zip 136: in date order, so before today\'s game)', () => {
     const owed = game(at(11, 3), {}, [seat(), paidSeat()]);
     const today = game(at(11, 4));
     const v = splitGames([today, owed], '2026-11', NOW, TZ);
-    // Zip 131 round 4: today's game first, then the older one somebody owes for.
-    expect(ids(v.main)).toEqual([today.id, owed.id]);
+    // Zip 136: plain date order, so the older game somebody owes for comes first.
+    expect(ids(v.main)).toEqual([owed.id, today.id]);
     expect(v.previous).toHaveLength(0);
   });
   it('G4 a canceled game with nobody owing: today it is in the list, before today it is Previous', () => {

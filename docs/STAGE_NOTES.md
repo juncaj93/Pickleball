@@ -2354,7 +2354,8 @@ fees, prices, credit, Finalize, court and roster changes) nothing is guessed: th
 
 ### Money page rule (Alex, Thu Nov 5, under MONEY_REWORK which is ON live; no new switch)
 A fully paid game moves to "Previous games" only once it is FINALIZED. Tonight's game where everyone already paid stays in the main Games list
-(after the games somebody owes for) until it is played and finalized. Finalize moves it at once with instant taps on (a screen-only
+until it is played and finalized. (Zip 136, Dec 7: the main list is now plain DATE ORDER, soonest first; a fully paid unfinalized game keeps its
+date spot, collapsed. The card that starts open is the first game in the list with someone owing; none owing, none open. The old "owing games first" rule is gone.) Finalize moves it at once with instant taps on (a screen-only
 `finalizing` mark, never sent by the server). Within a card, unpaid players stay above paid players (as before). Touches only the Money page
 (`splitGames` in `src/pages/admin/moneyRework.ts`) and, with instant taps on, the Home Finalize button (pressed look). This rule is NOT behind
 INSTANT_TAPS: it applies as soon as this is deployed (the Money page rework is on for everyone).

@@ -55,7 +55,7 @@ export function needsMoney(s: AdminSessionView): boolean {
 }
 
 export interface GamesView {
-  /** Games to look at now: today and the next 7 days, plus any older game somebody still owes for. Unpaid first, then by date. */
+  /** Games to look at now: today and the next 7 days, plus any older game somebody still owes for. Soonest first (Zip 136). */
   main: RwGame[];
   /** Fully paid games, canceled games with nothing owed, and anything before today with nothing owed. Most recent first. */
   previous: RwGame[];
@@ -66,7 +66,7 @@ export interface GamesView {
  *  - The current month: today and the next 7 days are the main list, games further out are not shown, games before today are
  *    "Previous games" (unless somebody still owes for one, which stays on top so nobody is forgotten).
  *  - Any other month: every game is in the main list, except fully paid finalized ones, which go to "Previous games".
- * A fully paid game goes to "Previous games" once it is FINALIZED; until then it stays in the main list (after the games somebody owes for).
+ * A fully paid game goes to "Previous games" once it is FINALIZED; until then it stays in the main list in its date spot (Zip 136).
  * Zip 131 round 4: today's game (current month) is always first in the main list until 12:00 AM, then follows the rules above.
  */
 export function splitGames(sessions: AdminSessionView[], month: string, nowMs: number, tz: string): GamesView {
@@ -90,8 +90,8 @@ export function splitGames(sessions: AdminSessionView[], month: string, nowMs: n
     else main.push(g);
   }
   const byDate = (a: RwGame, b: RwGame) => Date.parse(a.s.startsAt) - Date.parse(b.s.startsAt);
-  // Today's game first; then unpaid or partly paid; then a game with nothing to pay; each group in date order.
-  main.sort((a, b) => Number(isToday(b)) - Number(isToday(a)) || Number(needsMoney(b.s)) - Number(needsMoney(a.s)) || byDate(a, b));
+  // Zip 136 (Alex): plain date order, soonest first. A fully paid game that is not finalized yet keeps its date spot (collapsed).
+  main.sort(byDate);
   previous.sort((a, b) => byDate(b, a));
   return { main, previous };
 }

@@ -186,12 +186,12 @@ function GamesRework({ ctx, month }: { ctx: AdminCtx; month: string }) {
   const own = older && loaded.data?.month === month ? loaded.data.sessions : null;
   const sessions = older ? (own ? patch(own) : []) : ctx.d.sessions;
   const { main, previous } = splitGames(sessions, month, nowMs, tz);
-  // The first game in the list starts open; a tap opens or folds any card. (Overrides only, so a game never moves on its own.)
+  // Zip 136: the first game in the list that still has someone owing starts open (none owing: nothing starts open); a tap opens or folds any card. (Overrides only, so a game never moves on its own.)
   const [over, setOver] = useState<Record<string, boolean>>({});
   // Which game starts open is decided once for this month on screen. When the last Mark paid on a card moves it to Previous games, the next
   // game must not pop open under the finger.
   const firstRef = useRef<{ month: string; id: string | undefined } | null>(null);
-  if (!firstRef.current || firstRef.current.month !== month) firstRef.current = { month, id: main[0]?.s.id };
+  if (!firstRef.current || firstRef.current.month !== month) firstRef.current = { month, id: main.find((g) => owedCentsOf(g.s) > 0)?.s.id };
   const firstId = firstRef.current.id;
   const isOpen = (id: string) => over[id] ?? id === firstId;
   const toggle = (id: string) => setOver((cur) => ({ ...cur, [id]: !(cur[id] ?? id === firstId) }));
