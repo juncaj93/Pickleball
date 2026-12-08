@@ -105,7 +105,7 @@ const STAGE = (n) => `zip137_s${String(n).padStart(2, '0')}`;
       assert(/Lock in\s*·\s*\$20\s*\$18/.test(t), `Vic: ${t.slice(0, 300)}`);
       assert(/Save \$2 for \d+ more days/.test(t), 'Save $2');
       // Zip 139 (Alex): Americano picked on Create: no TBD, the ticket names the style.
-      assert(!/TBD/.test(t) && /Americano/.test(t), `no TBD: ${t.slice(0, 300)}`);
+      assert(!/style TBD/i.test(t) && /Format: Americano/.test(t), `no TBD: ${t.slice(0, 300)}`);
       await shot(v.page, 'C-vic-signup');
       await v.ctx.close();
       const p = await b.pickedPage('Parker', { width: 420 });

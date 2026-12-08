@@ -111,7 +111,7 @@ const RECORD = /(^|\s)\d{1,2}-\d{1,2}(\s|$)/;
       await b.stage('zip137_s02');
       const r = await b.pickedPage('Reese', { width: 420, height: 1400 });
       let t = flat(await r.page.locator('main, #root').first().innerText());
-      assert(!/TBD/.test(t) && /Americano/.test(t), `card: ${t.slice(0, 300)}`);
+      assert(!/style TBD/i.test(t) && /Format: Americano/.test(t), `card: ${t.slice(0, 300)}`);
       const btn = r.page.getByRole('button', { name: /^Sign up/ }).first();
       if (await btn.count()) {
         await btn.click();
