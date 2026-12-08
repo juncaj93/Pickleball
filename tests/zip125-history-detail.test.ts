@@ -100,7 +100,9 @@ describe('zip 125: the detail page answer', () => {
     expect(end.status, end.text).toBe(200);
     const d = await detail(id);
     // The End card's rows exactly (name, players, record, the point difference chip, the medal).
-    expect(d.standings.map(({ detail: _d, ...r }) => r)).toEqual(endCard.standings);
+    // Zip 139: this stage's night is Thu Nov 12, before the Zip 135 rule (Dec 6), so History keeps its old rows (record, points, difference);
+    // the End card shows PPG today. Same names, records and points, in the same order.
+    expect(d.standings.map((r) => [r.name, r.record, r.chip])).toEqual(endCard.standings.map((r: { name: string; record: string; chip: string }) => [r.name, r.record, r.chip]));
     // The board players get after End: the same order and records.
     const board = (await group('Vic')).tournament.results.rows as { name: string; record: string; players: string[] }[];
     expect(d.standings.map((r) => [r.name, r.record, r.players])).toEqual(board.map((r) => [r.name, r.record, r.players]));
@@ -127,20 +129,20 @@ describe('zip 125: the detail page answer', () => {
     const end = await ctx.organizer.call('POST', `/api/admin/tournament/${id}/awards`, { action: 'end', seen: endCard.seen });
     expect(end.status, end.text).toBe(200);
     const d = await detail(id);
-    expect(d.standings.map(({ detail: _d, ...r }) => r)).toEqual(endCard.standings);
+    // Zip 139: this stage's night is Thu Nov 12, before the Zip 135 rule (Dec 6), so History keeps its old rows (record, points, difference);
+    // the End card shows PPG today. Same names, records and points, in the same order.
+    expect(d.standings.map((r) => [r.name, r.record, r.chip])).toEqual(endCard.standings.map((r: { name: string; record: string; chip: string }) => [r.name, r.record, r.chip]));
     ctx.app.now += REVEAL_HOLD_MS + 10_000;
     const board = (await group('Vic')).tournament.results.rows as { name: string; record: string; points: number }[];
     expect(d.standings.map((r) => [r.name, r.record, r.chip])).toEqual(board.map((r) => [r.name, r.record, `${r.points} pts`]));
     // The point difference line is each player's own games, read from the saved scores.
     const diffs = americanoDiffs(d.games.kind === 'americano' ? d.games.list : []);
     const idOf = Object.fromEntries((raw.prepare('SELECT id, display_name FROM players').all() as { id: string; display_name: string }[]).map((p) => [p.display_name, p.id]));
-    // Zip 139: a scored Americano night shows points per game and the tiebreak line instead (no extra point difference line).
-    expect(diffs.size).toBeGreaterThan(0);
-    expect(Object.keys(idOf).length).toBeGreaterThan(0);
-    for (const r of d.standings) {
-      expect(r.detail).toBeUndefined();
-      expect(r.ppg).toMatch(/^\d+\.\d{1,3}$/);
-    }
+    for (const r of d.standings) expect(r.detail).toBe(`${signedNumber(diffs.get(idOf[r.name]) ?? 0)} point difference`);
+    // A night under the new rule (dated after Dec 6) shows points per game and the tiebreak line instead, as the End card does.
+    raw.prepare("UPDATE tournaments SET final_date = '2026-12-10' WHERE id = ?").run(id);
+    const after = await detail(id);
+    expect(after.standings.map((r) => [r.name, r.ppg, r.tie ?? null, r.detail ?? null])).toEqual(endCard.standings.map((r: { name: string; ppg?: string; tie?: string }) => [r.name, r.ppg, r.tie ?? null, null]));
     expect(d.games.kind === 'americano' && d.games.sits.length).toBeGreaterThan(0);
     expect(historyCards(d).every((g) => g.status === 'done')).toBe(true);
     const champ = d.prizes.find((p) => p.award === 'champion')!;
