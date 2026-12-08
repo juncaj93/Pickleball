@@ -770,7 +770,7 @@ describe('Zip 138: the can’t-read Telegram waits an hour', () => {
     expect(w.sent.filter((t) => t === BROKEN_TEXT)).toEqual([BROKEN_TEXT]);
   });
 
-  it('a gap of 2 hours (under the pause limit) does not restart a streak that is already over an hour', async () => {
+  it('a 2 hour gap between reads (under the 3 hour pause limit) still counts as one continuous streak, so it alerts', async () => {
     const w = await world();
     await step(w, good());
     await step(w, bad());
