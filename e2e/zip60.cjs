@@ -536,7 +536,8 @@ async function main() {
     const alert = v.page.locator('[data-format-alert]');
     await alert.waitFor({ timeout: 15000 });
     const words = flat(await alert.innerText());
-    assert(words.includes('is scheduled for') && words.includes('Tournament style TBD') && !/voted/i.test(words), words);
+    // Zip 139 (Alex): the organizer's pick (format_source 'admin') is never TBD: the alert names it.
+    assert(words.includes('is scheduled for') && words.includes('Format: Locked doubles') && !/style TBD|voted/i.test(words), words);
     assert(!/Locked doubles 4|Americano 6/.test(await v.page.evaluate(() => document.body.innerText)), 'no counts on a player screen');
     await shot(v.page, 'H-override-alert');
     await v.ctx.close();

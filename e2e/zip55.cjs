@@ -454,8 +454,8 @@ async function main() {
           // Zip 56 (Alex): picking the date opened tickets.
           await v.page.locator(who === 'Parker' ? '.tc[data-tc="lock"]' : '.tc[data-tc="date"]').waitFor({ timeout: 15000 });
           const card = flat(await v.page.locator('.tc').innerText());
-          // Zip 64: once the date is set the style says TBD until Pay by; Zoe (not on the list) has the one Sign up.
-          assert(who === 'Parker' ? card.includes('Lock in · $16') : card.includes('Sign up') && card.includes('Tournament style TBD'), card);
+          // Zip 139 (Alex): the organizer picked Locked doubles on Create, so the card names it (no "style TBD"); Zoe (not on the list) has the one Sign up.
+          assert(who === 'Parker' ? card.includes('Lock in · $16') : card.includes('Sign up') && card.includes('Locked doubles (same partner all night)') && !/style TBD/i.test(card), card);
           const [y, m, dd] = finalDay.split('-').map(Number);
           const wd = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][new Date(Date.UTC(y, m - 1, dd)).getUTCDay()];
           assert(card.includes(wd) && card.includes(String(dd)), `${card} (${finalDay})`);
@@ -627,12 +627,13 @@ async function main() {
         await check(`N Americano, ${st === 'signup' ? 'sign-up open' : 'date picked'}: Americano and "New partner every round" under the name, steps Vote, Tickets, Games, Winners; the admin card too (${width} ${scheme})`, async () => {
           const v = await playerPage('Parker', { width, scheme });
           // Zip 64: once the date is set the style says TBD until Pay by.
-          await v.page.locator(st === 'signup' ? '.tc[data-tc-format="americano"]' : '.tc[data-tc-format="tbd"]').waitFor({ timeout: 15000 });
+          await v.page.locator('.tc[data-tc-format="americano"]').waitFor({ timeout: 15000 });
           // Zip 56 (Alex): picking the date opens tickets; the format shows on the cards before that, in one line.
           if (st === 'signup') assert(flat(await v.page.locator('[data-tc-format-name]').innerText()) === 'Americano (new partner every round)' && (await v.page.locator('[data-tc-rule]').count()) === 0, 'format in one line');
           // Zip 63: the card has no steps any more (the zip63 mocks); the format line says Americano in every state.
           assert((await v.page.locator('.tc-step-label, .tc-track').count()) === 0, 'no steps (Zip 63)');
-          assert((st === 'signup' ? /^Americano \(new partner every round\)$/ : /^Tournament style TBD$/).test(flat(await v.page.locator('[data-tc-format-name]').innerText())), 'the format line');
+          // Zip 139 (Alex): a format picked on Create is never TBD, at any stage.
+          assert(/^Americano \(new partner every round\)$/.test(flat(await v.page.locator('[data-tc-format-name]').innerText())), 'the format line');
           await fits(v.page, '.tc');
           await shot(v.page, `N-americano-${st}-${width}-${scheme}`);
           await v.ctx.close();

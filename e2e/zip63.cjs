@@ -208,7 +208,9 @@ async function main() {
     await v.page.locator('.tc-short').first().waitFor({ timeout: 20000 });
     return v;
   }
-  const cardOneLine = async (page) => oneLine(page, '.tc-short .tc-kicker, .tc-short .tc-format, .tc-short .tc-btn, .tc-aside, .tc-short .tc-state, .tc-short .tc-link');
+  // Zip 139: the format line now names a picked format on these cards ("Locked doubles (same partner all night)"), which Zip 85 lets wrap
+  // between words at 360 and 320 (never cut); everything else stays on one line, and fits() still checks nothing sticks out.
+  const cardOneLine = async (page) => oneLine(page, '.tc-short .tc-kicker, .tc-short .tc-btn, .tc-aside, .tc-short .tc-state, .tc-short .tc-link');
   /** Every ball's top: one row means one top. */
   const ballRow = (page) =>
     page.evaluate(() => {

@@ -786,8 +786,6 @@ async function main() {
       await check(`K the format line on the ticket cards too: the player card, Who's in and the organizer's card, one line (${format}, ${width} ${scheme})`, async () => {
         await call('POST', '/api/admin/tournament-test', { stage: 'tickets_open', format });
         const want = format === 'americano' ? 'Americano (new partner every round)' : 'Locked doubles (same partner all night)';
-        // Zip 64: players see "Tournament style TBD" until Pay by; the organizer's card names the style as it stands.
-        const tbd = 'Tournament style TBD';
         const oneLine = (loc) =>
           loc.evaluate((el) => {
             const r = document.createRange();
@@ -797,7 +795,9 @@ async function main() {
         const p = await playerPage('Parker', { width, scheme });
         const line = p.page.locator('.tc [data-tc-format-name]').first();
         await line.waitFor({ timeout: 15000 });
-        assert(flat(await line.innerText()) === tbd && (await oneLine(line)) === 1, `card: ${flat(await line.innerText())}`);
+        // Zip 139 (Alex): the stage's format is the organizer's pick, so players see it named, never TBD. Zip 85: the long Locked doubles line
+        // may wrap between words at 320 (never cut).
+        assert(flat(await line.innerText()) === want && (await oneLine(line)) <= (width === 320 ? 2 : 1), `card: ${flat(await line.innerText())}`);
         await p.page.waitForTimeout(600);
         // Zip 66b: Who's in opens the list (no card copy in the sheet any more).
         await openOverlay(p.page);
