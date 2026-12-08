@@ -49,30 +49,28 @@ const STAGE = (n) => `zip137_s${String(n).padStart(2, '0')}`;
     return a;
   };
   try {
-    await check('A the page: a note and the 12 numbered stages; older ones behind All tests', async () => {
+    // Zip 141: the test page's top list is the newest zip's (its rule: "the next zip changes THIS_ZIP to its own"), so the walkthrough's 12
+    // stages now sit under All tests, in order, with their own labels (5 to 10 words), still 44 px buttons.
+    await check('A the page: the 12 walkthrough stages in order under All tests (Zip 141 on top)', async () => {
       for (const width of [420, 390]) {
         for (const scheme of ['light', 'dark']) {
           const a = await testPage({ width, scheme });
-          const ids = await a.page.locator('[data-tm-test-current] [data-tm-stage]').evaluateAll((els) => els.map((e) => e.getAttribute('data-tm-stage')));
-          assert(ids.join() === Array.from({ length: 12 }, (_, i) => STAGE(i + 1)).join(), `the 12 in order: ${ids}`);
-          assert((await a.page.locator('[data-tm-stage]').count()) === 12, 'no older stage before the link');
-          const labels = (await a.page.locator('[data-tm-test-current] [data-tm-stage]').allInnerTexts()).map(flat);
-          labels.forEach((l, i) => {
-            assert(l.startsWith(`${i + 1}. `), `numbered: ${l}`);
-            const words = l.replace(/^\d+\.\s*/, '').split(/\s+/).length;
-            assert(words >= 5 && words <= 10, `label length ${words}: ${l}`);
-          });
-          assert(/Americano walkthrough/.test(flat(await a.page.locator('[data-tm137-note]').innerText())), 'the note');
           assert((await a.page.locator('[data-tm-test-fmt]').count()) === 0, 'format switch hidden until All tests');
-          const heights = await a.page.locator('[data-tm-stage]').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
-          assert(heights.every((h) => h >= 44), `button heights ${heights}`);
+          await a.page.locator('[data-tm-test-all-link]').click();
+          const all = await a.page.locator('[data-tm-test-all] [data-tm-stage]').evaluateAll((els) => els.map((e) => e.getAttribute('data-tm-stage')));
+          const walk = all.filter((x) => /^zip137_s\d\d$/.test(x));
+          assert(walk.join() === Array.from({ length: 12 }, (_, i) => STAGE(i + 1)).join(), `the 12 in order: ${walk}`);
+          assert(all.length > 50, 'the older stages');
+          assert((await a.page.locator('[data-tm-test-fmt]').count()) === 2, 'the format switch with them');
+          for (let n = 1; n <= 12; n++) {
+            const btn = a.page.locator(`[data-tm-test-all] [data-tm-stage="${STAGE(n)}"]`);
+            const l = flat(await btn.innerText());
+            const words = l.split(/\s+/).length;
+            assert(words >= 5 && words <= 10, `label length ${words}: ${l}`);
+            assert((await btn.evaluate((e) => e.getBoundingClientRect().height)) >= 44, `${n}: button height`);
+          }
           await b.noWider(a.page, `test page ${width} ${scheme}`);
           await shot(a.page, `A-menu-${width}-${scheme}`);
-          await a.page.locator('[data-tm-test-all-link]').click();
-          assert((await a.page.locator('[data-tm-test-all] [data-tm-stage]').count()) > 50, 'the older stages');
-          assert((await a.page.locator('[data-tm-test-fmt]').count()) === 2, 'the format switch with them');
-          const older = (await a.page.locator('[data-tm-test-all] [data-tm-stage]').allInnerTexts()).map(flat);
-          assert(older.every((l) => !/^\d+\. /.test(l)), `older stages keep their own labels: ${older.slice(0, 3)}`);
           assert(!a.errors.length, a.errors.join('; '));
           await a.ctx.close();
         }
@@ -81,6 +79,7 @@ const STAGE = (n) => `zip137_s${String(n).padStart(2, '0')}`;
 
     await check('B every stage by its button: ready, and the screen it promises', async () => {
       const a = await testPage({ width: 420 });
+      await a.page.locator('[data-tm-test-all-link]').click();
       for (let n = 1; n <= 12; n++) {
         const btn = a.page.locator(`[data-tm-stage="${STAGE(n)}"]`);
         const label = flat(await btn.innerText()).replace(/^\d+\.\s*/, '');

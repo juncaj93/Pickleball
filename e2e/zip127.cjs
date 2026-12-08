@@ -372,7 +372,10 @@ const sheetFacts = (page) =>
             assert(same(st.prevOff, opens === prev ? [] : [prev]), `${who}: the previous row gray when another is picked: ${st.prevOff}`);
             assert(same(st.rec, rec ? [rec] : []) && same(st.recTag, rec ? [rec] : []), `${who}: RECOMMENDED on ${st.rec}`);
             if (rec) assert(same(st.why, ['Based on recent performance']), `${who}: the line under the pill`);
-            assert(same(st.balls, [0, 1, 3, 6, 0]) && st.key, `${who}: balls ${st.balls}, key ${st.key}`);
+            // Zip 141: the balls are this list's sign-ups by picked level (the server's count for this viewer), never the club's history.
+            const sent = (await (await b.phone(who)).group()).tournament.levelCounts ?? {};
+            const want = ['200', '250', '300', '350', '400'].map((lv) => sent[lv] ?? 0);
+            assert(same(st.balls, want) && st.key, `${who}: balls ${st.balls}, ${want} expected, key ${st.key}`);
             const bad = await scan(page, '[data-tm-step="1"] .tm-level-text, [data-tm-step="1"] .tm-level-num, [data-tm-step="1"] .tm-level-prevtag, [data-tm-step="1"] .tm-level-rectag, [data-tm-level-key]');
             assert(!bad.length, `${who} ${width} ${scheme}: ${bad.join(', ')}`);
             await b.noWider(page, `F ${who} ${width} ${scheme}`);

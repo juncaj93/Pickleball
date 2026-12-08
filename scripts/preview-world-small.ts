@@ -820,7 +820,7 @@ export async function buildSmallPreview(
     summary.unshift('Zip 140 (view as Parker): Home shows tonight (Court and Directions), THIS WEEK cards with 1 name, 4 names and a long name, NEXT WEEK and LATER cards; three games carry the label "Stuck on waitlist" (outlined gray pill), one "Court 3"');
   }
 
-  // 33. Zip 141 (🎾141.needs-count): the Tournament test page's "141: both counts" stage (server/zip141Test.ts). Auto-in on, Alex in every
+  // 33. Zip 141 (🎾141.needs-count): the Tournament test page's "Both counts" stage (server/zip141Test.ts). Auto-in on, Alex in every
   //     upcoming game; the next Saturday 12 PM has ONLY Alex (the banner game when viewed as Vic: "needs 3 more", one ball), every game
   //     before it has 4 in; and "The Americano Classic" open for sign-up with nobody signed up (five dashed circles on Sign up, step 1).
   if (opts.zip141) {

@@ -44,11 +44,11 @@ const WALK = [
 const ZIP141 = [
   {
     stage: 'zip141_start',
-    label: '141: both counts (start here)',
+    label: 'Both counts, the calm preview’s start',
     line: 'Saturday 12 PM has only Alex (auto-in); every game before it has 4. View as Vic: the top banner says “Sat 12 PM needs 3 more” with 1 filled ball, matching the card. And “The Americano Classic” with nobody signed up: View as Vic or Alex, Sign up: every level shows an empty dashed circle.',
   },
-  { stage: 'zip141_needs', label: '141: Saturday, only Alex in', line: 'Only the Saturday banner (games only). View as Vic: “Sat 12 PM needs 3 more”, 1 filled ball, Alex on the card.' },
-  { stage: 'zip141_levels', label: '141: sign-up, nobody signed up yet', line: 'The club has history (1 at 2.5, 3 at 3.0, 6 at 3.5) but nobody on this list. Sign up, step 1: all five circles empty. Sign up as Alex at 3.5, then View as Vic: one ball on 3.5 only.' },
+  { stage: 'zip141_needs', label: 'Saturday 12 PM with only Alex in', line: 'Only the Saturday banner (games only). View as Vic: “Sat 12 PM needs 3 more”, 1 filled ball, Alex on the card.' },
+  { stage: 'zip141_levels', label: 'Tournament sign-up with nobody signed up', line: 'The club has history (1 at 2.5, 3 at 3.0, 6 at 3.5) but nobody on this list. Sign up, step 1: all five circles empty. Sign up as Alex at 3.5, then View as Vic: one ball on 3.5 only.' },
 ] as const;
 const THIS_ZIP: readonly string[] = ZIP141.map((w) => w.stage);
 
@@ -859,9 +859,9 @@ function TestBody({ ctx }: { ctx: AdminCtx }) {
             {now}
           </span>
         </div>
-        <p className="tm-card-note" data-tm137-note>
-          <b>Americano walkthrough.</b> One night, start to finish, in order. Tap a stage, then use the View as buttons at the bottom: <b>Vic</b> is the player to
-          follow (he sits Round 4 and wins the night), <b>Parker</b> locked in early, <b>Alex</b> is you (no prizes), and Admin is the organizer.
+        <p className="tm-card-note" data-tm141-note>
+          <b>Two counts.</b> Tap a stage, then use the View as buttons at the bottom: <b>Vic</b> sees the Saturday banner and the sign-up levels,{' '}
+          <b>Alex</b> is you. The Americano walkthrough is under All tests.
         </p>
         <ol className="stack tm-walk-list" data-tm-test-current>
           {STAGES.filter((s) => THIS_ZIP.includes(s.stage))

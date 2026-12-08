@@ -10563,6 +10563,6 @@ Deployment 762df80e (commit 78eb2f2), rollback 3e880ff6 (🎾138, 8861027), back
 - PART B, the root cause: the sign-up sheet's level balls came from an SQL subquery that counted the whole roster's latest ended-tournament
   levels (1, 3, 6 balls with nobody signed up). Fix: shared/tournament.ts `signupLevelCounts` counts only this tournament's sign-ups at their
   picked level. RECOMMENDED is players.rec_level (the organizer's Rec), not the roster: unchanged. PREVIOUS and the key unchanged.
-- Preview: stages "141: both counts (start here)", "141: Saturday, only Alex in", "141: sign-up, nobody signed up yet" (server/zip141Test.ts,
+- Preview: test page stages "Both counts, the calm preview’s start", "Saturday 12 PM with only Alex in", "Tournament sign-up with nobody signed up" (server/zip141Test.ts,
   preview only). The calm seed opens on them (scripts/preview-world-small.ts opts.zip141).
 - No database change, no money change.
