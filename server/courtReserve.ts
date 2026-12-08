@@ -6,7 +6,8 @@
 //    (PREVIEW_CALM = "on", which only [env.preview.vars] has; no new Cloudflare variable, Zip 45's rule) never reads it: it reads the fake feed the test stages saved, and each Telegram is
 //    a visible "would send" on Home instead of a message.
 //  - Everything kept lives in task_log (no new table): the last good copy, the per-game marks, the Telegram claims (shared/courtReserve.ts).
-//  - A broken or empty read keeps the last good copy and every status as it was, and sends ONE Telegram until a read works again.
+//  - A broken or empty read keeps the last good copy and every status as it was. Zip 138: ONE Telegram, only once reads have failed for an hour in a row
+//    (a shorter blip sends nothing, and no "back" either), then quiet until a read works again.
 //    Zip 134: the read that works again sends ONE "CourtReserve calendar is back." only when that Telegram actually went out.
 //  - Never cancels, deletes or moves a game; never changes money, seats, tickets, scores or tournament data. It sets a game's court status
 //    and court (as Edit game does), and creates a missing game (as Add game does) with Alex in (as his own In does).
@@ -16,6 +17,7 @@ import {
   BACK_TEXT,
   BROKEN_TASK,
   BROKEN_TEXT,
+  brokenLongEnough,
   COURTRESERVE_SYNC,
   CR_FAKE_TASK,
   CR_FEED_TASK,
@@ -36,6 +38,7 @@ import {
   type CrIssue,
   type CrTour,
   dayKey,
+  DOWN_SINCE_TASK,
   type FeedCopy,
   feedVersion,
   issueWords,
@@ -74,6 +77,8 @@ export const courtReserveForAll = (db: D1Database, groupId: string) => forAll(db
 
 export async function setCourtReserveForAll(db: D1Database, groupId: string, on: boolean, nowIso: string): Promise<void> {
   await db.prepare("DELETE FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark'").bind(groupId, COURTRESERVE_SYNC.task).run();
+  // Zip 138: a streak of failed reads never carries across a time the sync was off.
+  await db.prepare("DELETE FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark'").bind(groupId, DOWN_SINCE_TASK).run();
   if (on) {
     await db.prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, at) VALUES (?, ?, NULL, ?, 'mark', ?)").bind(newId(), groupId, COURTRESERVE_SYNC.task, nowIso).run();
   }
@@ -254,8 +259,25 @@ async function pollInner(ctx: Ctx, group: GroupRow, alerts: AlertGate, outbox: G
   if (!read || !read.ok) {
     // Broken, empty or not a calendar: keep the last good copy and every status; one Telegram until it reads again.
     await writeCopy(ctx, group, copy ?? { v: 1, events: [], goodAt: null }, false);
-    const sent = sendOk ? await send(ctx, group, [{ sessionId: null, task: BROKEN_TASK, text: BROKEN_TEXT }], loaded.rows) : 0;
+    // Zip 138: the Telegram waits until this streak of failed reads is an hour old. The first failed read leaves the streak's start (kept in
+    // task_log, so a restart or redeploy never forgets it); a read that works removes it below. Two reads at once keep the earlier one.
+    const down = loaded.rows.find((r) => r.session_id === null && r.task === DOWN_SINCE_TASK && r.kind === 'mark');
+    if (!down) {
+      await ctx.db
+        .prepare(
+          `INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) SELECT ?1, ?2, NULL, ?3, 'mark', NULL, ?4
+           WHERE NOT EXISTS (SELECT 1 FROM task_log WHERE group_id = ?2 AND session_id IS NULL AND task = ?3 AND kind = 'mark')`,
+        )
+        .bind(newId(), group.id, DOWN_SINCE_TASK, ctx.nowIso)
+        .run();
+    }
+    const since = down ? Date.parse(down.at) : ctx.nowMs;
+    const sent = sendOk && brokenLongEnough(ctx.nowMs, since) ? await send(ctx, group, [{ sessionId: null, task: BROKEN_TASK, text: BROKEN_TEXT }], loaded.rows) : 0;
     return { ...EMPTY('broken'), sent, ...(copy ? { events: copy.events } : {}) };
+  }
+  // Zip 138: it reads, so the streak of failed reads (if any) is over; the next failure starts a new hour.
+  if (loaded.rows.some((r) => r.session_id === null && r.task === DOWN_SINCE_TASK && r.kind === 'mark')) {
+    await ctx.db.prepare("DELETE FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark'").bind(group.id, DOWN_SINCE_TASK).run();
   }
   // It reads again: the broken Telegram may go again next time.
   // Zip 134: when the can't-read Telegram went out, this same step makes the "calendar is back" one due (alerts allowed now; else nothing).

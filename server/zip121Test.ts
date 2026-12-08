@@ -12,14 +12,14 @@
 //   zip121_alerts    rules 6 to 9 at once: a booking that vanished from a game with people in, two bookings on one day, two courts on a regular
 //                    night, and a game canceled on the site whose court is still booked.
 //   zip121_long      The Cold Open (Zip 87's Pay by day night) booked 15 minutes shorter than its plan: "may run long" with Got it.
-//   zip121_broken    the calendar reads, then breaks: every status stays, one "CourtReserve calendar can't be read".
+//   zip121_broken    the calendar reads, then breaks (for over an hour, Zip 138): every status stays, one "CourtReserve calendar can't be read".
 import type { Ctx } from './context';
 import type { D1PreparedStatement } from './db';
 import { newId } from './crypto';
 import type { requireAdmin } from './auth';
 import { autoInBackfill, autoInTally } from './autoIn';
 import { courtReserveForAll, pollCourtReserve, setCourtReserveForAll } from './courtReserve';
-import { courtOpensMs, CR_FAKE_TASK, dayKey } from '../shared/courtReserve';
+import { courtOpensMs, CR_FAKE_TASK, dayKey, DOWN_SINCE_TASK } from '../shared/courtReserve';
 import { HIDDEN_GAME_TASK } from './moneyRework';
 import { ensureSessions, getSession, settingsOf } from './repo';
 import { clearLateDrop, joinSession } from './roster';
@@ -274,6 +274,12 @@ export async function zip121Stage(ctx: Ctx, group: Group, stage: Zip121Stage, ot
   // zip121_broken: a good read first (the statuses it sets stay), then the calendar answers with nothing.
   await read(ctx, group, [booking(first, 4), booking(second, 5), ...background([])]);
   await saveFeed(ctx, group, '');
+  // Zip 138: the can't-read Telegram waits for an hour of failed reads. This stage plays the calendar having been down since an hour and a
+  // minute ago (the streak's start, as the first failed read would have left it), so the one Telegram shows in the dashed box right away.
+  await ctx.db
+    .prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) VALUES (?, ?, NULL, ?, 'mark', NULL, ?)")
+    .bind(newId(), group.id, DOWN_SINCE_TASK, new Date(ctx.nowMs - 61 * 60_000).toISOString())
+    .run();
   await pollCourtReserve(ctx, group, true);
   return { ok: true, stage };
 }

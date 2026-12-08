@@ -534,7 +534,18 @@ export function crAlerts(i: CrInput, plan: SyncPlan, issues: readonly CrIssue[],
   return out;
 }
 
-/** The one Telegram when the calendar can't be read (then quiet until it reads again). */
+/**
+ * Zip 138 (🎾138.calendar-hour): the can't-read Telegram goes only after the calendar has been unreadable for an hour in a row. The first
+ * failed read of a streak leaves a mark (task_log, no game, no new column: its time is when that streak began); any good read removes it.
+ * A streak under an hour sends nothing at all (no can't-read, so no "back" either).
+ */
+export const DOWN_SINCE_TASK = 'cr_down';
+export const BROKEN_AFTER_MS = 60 * 60_000;
+
+/** True once the calendar has been unreadable continuously from `sinceMs` for an hour or more. */
+export const brokenLongEnough = (nowMs: number, sinceMs: number): boolean => Number.isFinite(sinceMs) && nowMs - sinceMs >= BROKEN_AFTER_MS;
+
+/** The one Telegram when the calendar can't be read for an hour (then quiet until it reads again). */
 export const BROKEN_TASK = 'cr_broken';
 export const BROKEN_TEXT = 'CourtReserve calendar can’t be read. Court statuses stay as they were until it works again.';
 

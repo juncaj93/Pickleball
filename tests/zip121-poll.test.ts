@@ -163,12 +163,18 @@ describe('Zip 121: the clock reads the calendar', () => {
     ['not a calendar', { status: 200, body: '<html>Sign in</html>' }],
     ['no connection', 'throw'],
   ] as [string, Feed][]) {
-    it(`broken feed (${name}): no game changes, the last good copy stays, ONE Telegram until it reads again`, async () => {
+    it(`broken feed (${name}): no game changes, the last good copy stays, ONE Telegram (after an hour) until it reads again`, async () => {
       const w = await world();
       w.feed.now = { status: 200, body: cal(ev(TUE, TUE_END, 'Court #4 - JPMorgan Chase')) };
       await w.tick();
       const before = await w.games();
       w.feed.now = f;
+      // Zip 138: nothing for the first hour of failed reads (12 reads, 5 minutes apart), then ONE Telegram, then quiet.
+      for (let i = 0; i < 12; i++) {
+        w.app.advance(5 * 60_000);
+        await w.tick();
+      }
+      expect(w.crSent()).toEqual([]);
       for (let i = 0; i < 4; i++) {
         w.app.advance(5 * 60_000);
         await w.tick();
@@ -185,8 +191,10 @@ describe('Zip 121: the clock reads the calendar', () => {
       w.app.advance(5 * 60_000);
       await w.tick();
       w.feed.now = f;
-      w.app.advance(5 * 60_000);
-      await w.tick();
+      for (let i = 0; i < 13; i++) {
+        w.app.advance(5 * 60_000);
+        await w.tick();
+      }
       expect(w.crSent()).toEqual([BROKEN_TEXT, BACK_TEXT, BROKEN_TEXT]);
     });
   }
@@ -197,6 +205,9 @@ describe('Zip 121: the clock reads the calendar', () => {
     w.feed.now = { status: 200, body: '' };
     await w.tick();
     expect(await w.games()).toEqual(before);
+    expect(w.crSent()).toEqual([]);
+    w.app.advance(HOUR);
+    await w.tick();
     expect(w.crSent()).toEqual([BROKEN_TEXT]);
   });
 
@@ -437,6 +448,10 @@ describe('Zip 121: the clock reads the calendar', () => {
     await home();
     expect(w.sent).toEqual([]);
     expect(w.feed.reads).toBe(0);
+    // Zip 138: the would-send waits for an hour of failed reads too.
+    expect((await home()).courtReserve.wouldSend ?? []).toEqual([]);
+    w.app.advance(61 * 60_000);
+    await home();
     const d = await home();
     expect(d.courtReserve.wouldSend.map((x: any) => x.text)).toContain(BROKEN_TEXT);
   });
@@ -468,10 +483,16 @@ describe('Zip 134: calendar is back', () => {
     await w.tick();
   };
 
+  // Zip 138: the can't-read goes after an hour of failed reads (the first one starts the hour), so an outage is two steps here.
+  const outage = async (w: Awaited<ReturnType<typeof world>>) => {
+    await step(w, bad());
+    await step(w, bad(), 60);
+  };
+
   it('fails then works: one can’t-read, then one back, in that order, never again on later good reads', async () => {
     const w = await world();
     await step(w, good());
-    for (let i = 0; i < 3; i++) await step(w, bad());
+    await outage(w);
     for (let i = 0; i < 3; i++) await step(w, good());
     // A Home read after the clock's: nothing more.
     await w.organizer.call('GET', '/api/admin/dashboard');
@@ -493,7 +514,7 @@ describe('Zip 134: calendar is back', () => {
     const w = await world();
     await step(w, good());
     expect((await w.organizer.call('PUT', '/api/admin/alerts', { enabled: false })).status).toBe(200);
-    await step(w, bad());
+    await outage(w);
     expect((await w.organizer.call('PUT', '/api/admin/alerts', { enabled: true })).status).toBe(200);
     await step(w, good());
     await step(w, good());
@@ -503,11 +524,10 @@ describe('Zip 134: calendar is back', () => {
   it('two outages: two pairs', async () => {
     const w = await world();
     await step(w, good());
-    await step(w, bad());
-    await step(w, bad());
+    await outage(w);
     await step(w, good());
     await step(w, good());
-    await step(w, bad());
+    await outage(w);
     await step(w, good());
     expect(w.crSent()).toEqual([BROKEN_TEXT, BACK_TEXT, BROKEN_TEXT, BACK_TEXT]);
   });
@@ -515,7 +535,7 @@ describe('Zip 134: calendar is back', () => {
   it('the back send fails: tried again 15 minutes later, at most 3 tries, then quiet', async () => {
     const w = await world();
     await step(w, good());
-    await step(w, bad());
+    await outage(w);
     expect(w.crSent()).toEqual([BROKEN_TEXT]);
     let tries = 0;
     const ok = w.app.env.TELEGRAM_FETCH;
@@ -533,7 +553,7 @@ describe('Zip 134: calendar is back', () => {
     expect(w.crSent()).toEqual([BROKEN_TEXT, BACK_TEXT]);
 
     // Three failures: it stops trying, and the next outage still gets its own pair.
-    await step(w, bad());
+    await outage(w);
     tries = 0;
     w.app.env.TELEGRAM_FETCH = (async () => (tries++, new Response('{}', { status: 500 }))) as typeof fetch;
     for (let i = 0; i < 5; i++) await step(w, good(), 15);
@@ -541,7 +561,7 @@ describe('Zip 134: calendar is back', () => {
     w.app.env.TELEGRAM_FETCH = ok;
     await step(w, good(), 15);
     expect(w.crSent()).toEqual([BROKEN_TEXT, BACK_TEXT, BROKEN_TEXT]);
-    await step(w, bad());
+    await outage(w);
     await step(w, good());
     expect(w.crSent()).toEqual([BROKEN_TEXT, BACK_TEXT, BROKEN_TEXT, BROKEN_TEXT, BACK_TEXT]);
   });
@@ -549,7 +569,7 @@ describe('Zip 134: calendar is back', () => {
   it('review: after 3 failed tries, the clock pruning those tries 30 days later never brings it back with no outage', async () => {
     const w = await world();
     await step(w, good());
-    await step(w, bad());
+    await outage(w);
     const ok = w.app.env.TELEGRAM_FETCH;
     w.app.env.TELEGRAM_FETCH = (async () => new Response('{}', { status: 500 })) as typeof fetch;
     for (let i = 0; i < 5; i++) await step(w, good(), 15);
@@ -565,7 +585,7 @@ describe('Zip 134: calendar is back', () => {
   it('a sent back message leaves no mark behind', async () => {
     const w = await world();
     await step(w, good());
-    await step(w, bad());
+    await outage(w);
     await step(w, good());
     expect(w.crSent()).toEqual([BROKEN_TEXT, BACK_TEXT]);
     expect((await w.app.db.prepare("SELECT COUNT(*) AS n FROM task_log WHERE task = 'cr_back_due'").first<any>()).n).toBe(0);
@@ -578,7 +598,7 @@ describe('Zip 134: calendar is back', () => {
     it(`${name} when it reads again: nothing is sent, and nothing old goes out once they are back on`, async () => {
       const w = await world();
       await step(w, good());
-      await step(w, bad());
+      await outage(w);
       expect(w.crSent()).toEqual([BROKEN_TEXT]);
       expect((await w.organizer.call('PUT', '/api/admin/alerts', body)).status).toBe(200);
       await step(w, good());
@@ -608,6 +628,8 @@ describe('Zip 134: calendar is back', () => {
     await setFake('');
     w.app.advance(5 * 60_000);
     await w.tick();
+    w.app.advance(60 * 60_000); // Zip 138: the can't-read waits an hour
+    await w.tick();
     await setFake(cal(ev(TUE, TUE_END, 'Court #3')));
     w.app.advance(5 * 60_000);
     await w.tick();
@@ -620,5 +642,122 @@ describe('Zip 134: calendar is back', () => {
   it('the words: no em dash', () => {
     expect(BACK_TEXT).toBe('CourtReserve calendar is back. Court statuses are up to date.');
     expect(BACK_TEXT).not.toContain('—');
+  });
+});
+
+// Zip 138 (🎾138.calendar-hour): the can't-read Telegram only after the calendar has been unreadable for an hour in a row. The streak's start
+// is kept in the database (a task_log mark, no new column), so a restart or redeploy never forgets it. The site's fake clock does the waiting.
+describe('Zip 138: the can’t-read Telegram waits an hour', () => {
+  const good = (): Feed => ({ status: 200, body: cal(ev(TUE, TUE_END, 'Court #4 - JPMorgan Chase')) });
+  const bad = (): Feed => ({ status: 500, body: 'oops' });
+  const step = async (w: Awaited<ReturnType<typeof world>>, f: Feed, minutes = 5) => {
+    w.feed.now = f;
+    w.app.advance(minutes * 60_000);
+    await w.tick();
+  };
+  const streakRows = (w: Awaited<ReturnType<typeof world>>) => w.app.db.prepare("SELECT at FROM task_log WHERE task = 'cr_down'").all<{ at: string }>().then((r) => r.results);
+
+  it('1. failing for under an hour: no can’t-read, and no "back" when it recovers', async () => {
+    const w = await world();
+    await step(w, good());
+    await step(w, bad()); // first failed read: the streak starts here
+    for (let i = 0; i < 10; i++) await step(w, bad()); // 55 minutes in
+    await step(w, bad(), 4); // 59 minutes in
+    expect(w.crSent()).toEqual([]);
+    await step(w, good());
+    await step(w, good());
+    expect(w.crSent()).toEqual([]);
+  });
+
+  it('2. an hour exactly (first failed read to now): one can’t-read, with today’s words', async () => {
+    const w = await world();
+    await step(w, good());
+    await step(w, bad());
+    await step(w, bad(), 59);
+    expect(w.crSent()).toEqual([]);
+    await step(w, bad(), 1); // 60 minutes after the first failed read
+    expect(w.crSent()).toEqual([BROKEN_TEXT]);
+    expect(BROKEN_TEXT).toBe('CourtReserve calendar can’t be read. Court statuses stay as they were until it works again.');
+  });
+
+  it('3. a long outage (a whole day): still ONE can’t-read, not one per read', async () => {
+    const w = await world();
+    await step(w, good());
+    for (let i = 0; i < 24 * 12; i++) await step(w, bad());
+    // (The site's own booking reminders, which a day of fake clock brings, are other Telegrams.)
+    expect(w.sent.filter((t) => t === BROKEN_TEXT)).toEqual([BROKEN_TEXT]);
+  });
+
+  it('4. recovery after the can’t-read went out: one "back"', async () => {
+    const w = await world();
+    await step(w, good());
+    await step(w, bad());
+    await step(w, bad(), 70);
+    await step(w, good());
+    await step(w, good());
+    expect(w.crSent()).toEqual([BROKEN_TEXT, BACK_TEXT]);
+  });
+
+  it('5. recovery after a blip: nothing at all (no can’t-read, no back)', async () => {
+    const w = await world();
+    await step(w, good());
+    await step(w, bad());
+    await step(w, bad());
+    await step(w, good());
+    await step(w, good());
+    expect(w.crSent()).toEqual([]);
+    expect(await streakRows(w)).toEqual([]);
+  });
+
+  it('6. two blips with a good read between: the hour starts over (55 + 55 minutes is not an outage)', async () => {
+    const w = await world();
+    await step(w, good());
+    await step(w, bad());
+    await step(w, bad(), 50); // 50 minutes in
+    expect(await streakRows(w)).toHaveLength(1);
+    await step(w, good());
+    expect(await streakRows(w)).toEqual([]);
+    await step(w, bad());
+    await step(w, bad(), 50); // 50 minutes into the second streak, 110 since the first failure
+    expect(w.crSent()).toEqual([]);
+    await step(w, bad(), 10);
+    expect(w.crSent()).toEqual([BROKEN_TEXT]);
+  });
+
+  it('7. a restart or redeploy in the middle of a streak: the start time is still remembered', async () => {
+    const w = await world();
+    await step(w, good());
+    await step(w, bad());
+    const [{ at: began }] = await streakRows(w);
+    expect(Date.parse(began)).toBe(w.app.now);
+    await step(w, bad(), 30);
+    // A restart or redeploy: the server holds nothing in memory, so a new copy of the environment over the same database is the same thing.
+    w.app.env = { ...w.app.env };
+    await step(w, bad(), 29);
+    expect(w.crSent()).toEqual([]);
+    expect(await streakRows(w)).toEqual([{ at: began }]); // not moved by later failed reads
+    await step(w, bad(), 1);
+    expect(w.crSent()).toEqual([BROKEN_TEXT]);
+  });
+
+  it('the alerts being off for the first hour: nothing is queued, and the streak keeps its start (it goes once alerts are on and the hour is up)', async () => {
+    const w = await world();
+    await step(w, good());
+    expect((await w.organizer.call('PUT', '/api/admin/alerts', { enabled: false })).status).toBe(200);
+    await step(w, bad());
+    await step(w, bad(), 70);
+    expect(w.crSent()).toEqual([]);
+    expect((await w.organizer.call('PUT', '/api/admin/alerts', { enabled: true })).status).toBe(200);
+    await step(w, bad());
+    expect(w.crSent()).toEqual([BROKEN_TEXT]);
+  });
+
+  it('turning the sync off clears a streak, so it never carries across', async () => {
+    const w = await world();
+    await step(w, good());
+    await step(w, bad());
+    expect(await streakRows(w)).toHaveLength(1);
+    expect((await w.organizer.call('PUT', '/api/admin/courtreserve-switch', { on: false })).status).toBe(200);
+    expect(await streakRows(w)).toEqual([]);
   });
 });

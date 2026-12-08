@@ -156,7 +156,7 @@ const STAGES = [
     line: 'Four cards: Court is gone (Keep / Cancel game), Two bookings (one Cancel per booking), 2 courts booked (Cancel one), Court still booked on a canceled game. Each opens CourtReserve to cancel; nothing is canceled by itself.',
   },
   { stage: 'zip121_long', label: '121: courtreserve, tournament may run long', line: 'The Cold Open is booked until 15 minutes before its plan ends: “may run long” with Got it.' },
-  { stage: 'zip121_broken', label: '121: courtreserve, broken calendar', line: 'The calendar reads, then answers with nothing: every game keeps its status, and one “CourtReserve calendar can’t be read” (in the dashed box).' },
+  { stage: 'zip121_broken', label: '121: courtreserve, broken calendar', line: 'The calendar reads, then answers with nothing for over an hour: every game keeps its status, and one “CourtReserve calendar can’t be read” (in the dashed box). A shorter outage sends nothing.' },
   {
     stage: 'zip121_autoin',
     label: '121: auto-in',
