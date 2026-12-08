@@ -10466,3 +10466,9 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
 
 ## 🎾136 live: Money page games in date order (Mon Dec 7, about 11:20 PM Eastern)
 Deployment 541b4d3f, rollback d2f4164f, backup export-20261208041353 (Time Travel bookmark 00002f36-00000000-0000513b-05104ad17212677629617b4b6b560ab8). No database change. Deployed inside Monday loud hours on Alex's typed go (override used on purpose).
+
+## 🎾138 live: CourtReserve "can't be read" waits one hour (Tue Dec 8, about 8:15 AM Eastern)
+Deployment 3e880ff6 (commit 8861027), rollback 541b4d3f (🎾136, fc98470), backup export-20261208131058 in pickleball-backups (21 pieces, checked), Time Travel bookmark 00002fa3-00000002-0000513b-62760e0231c61d5784a009ea15f08c9f. No migration (the streak start is a task_log mark, task `cr_down`), clock Worker not redeployed. Deployed inside Tuesday loud hours at 8 AM on Alex's typed go (override used on purpose; the game is 7:30 PM).
+- Rule: the Telegram goes only after reads have failed for 1 hour or more in a row from the first failed read; a good read resets; a blip sends nothing and no "back". Reads that stopped for over 3 hours restart the streak.
+- Fresh reviewer (Opus) found nothing important. Tests: unit 5,215 passed, 0 failed, tsc clean. Browser: first full run 112 of 114 (admin-audit, zip99, zip125, zip133 green alone; admin-motion green alone on main and on this branch; admin-r3 known); after the final change zip121, alerts, zip123, run, gates, money-visible all green (342 checks).
+- After (read only): integrity 22 columns all 0 before; pages.dev answers 200, /api/admin/dashboard 401 without a PIN. No read-only PIN in this session and the custom domain is not reachable from this container, so signed-in organizer screens were not opened.
