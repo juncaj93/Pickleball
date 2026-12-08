@@ -3,7 +3,7 @@
  *   node e2e/zip127.cjs                  (ZIP127_ONLY=A,B runs some)
  *
  *   A   zip127_signup, View as Vic, Sign up at 420 and 390, light and dark: five rows (2.0 to 4.0, Alex's exact words), 5 px between the cards;
- *       balls 0, 1, 3, 6, 0 (15 px, one row, before the radio), a dashed circle on 2.0 and 4.0; the gray PREVIOUS pill on 3.0 (picked); the green
+ *       balls: Zip 141, one per player on Winter Classic's list at the level they picked (never the club's 0, 1, 3, 6, 0) (15 px, one row, before the radio), a dashed circle on 2.0 and 4.0; the gray PREVIOUS pill on 3.0 (picked); the green
  *       RECOMMENDED pill and "Based on recent performance" on 3.5; under the list "Not sure? Ask …" on the left and the boxed key on the right
  *       (28 px high, 8 px corners, a 1 px line).
  *   B   320 wide (and 125% text at 390): the balls stay on the right in the radio's place, the key on the right (its own line is fine), nothing
@@ -82,7 +82,6 @@ const WORDS = [
   ['350', '3.5', 'Strategic hits, anticipating opponent’s shots.'],
   ['400', '4.0', 'Plays extremely consistently and strategically.'],
 ];
-const COUNTS = { 200: 0, 250: 1, 300: 3, 350: 6, 400: 0 };
 
 /** The level step's layout facts, read in one go. */
 const sheetFacts = (page) =>
@@ -150,8 +149,13 @@ const sheetFacts = (page) =>
     return p;
   };
   try {
-    await check('A the sign-up: five rows, the words, 5 px gaps, balls 0/1/3/6/0, PREVIOUS and RECOMMENDED, the key; 420 and 390, light and dark', async () => {
+    await check('A the sign-up: five rows, the words, 5 px gaps, balls = the list’s picks (Zip 141), PREVIOUS and RECOMMENDED, the key; 420 and 390, light and dark', async () => {
       await b.stage('zip127_signup');
+      // Zip 141: the balls are the sign-ups on THIS list by their picked level (the server's count, checked against the list in the unit tests).
+      const sent = (await (await b.phone('Vic')).group()).tournament.levelCounts;
+      const COUNTS = Object.fromEntries(['200', '250', '300', '350', '400'].map((lv) => [lv, sent[lv] ?? 0]));
+      assert(JSON.stringify(sent) !== JSON.stringify({ 250: 1, 300: 3, 350: 6 }), `the club's history again: ${JSON.stringify(sent)}`);
+      assert(Object.values(COUNTS).some((n) => n > 1), `no level with 2 or more balls to check the tuck: ${JSON.stringify(COUNTS)}`);
       let n = 1;
       for (const width of [420, 390]) {
         for (const scheme of ['light', 'dark']) {

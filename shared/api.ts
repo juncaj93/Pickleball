@@ -37,8 +37,6 @@ export interface PlayerSessionView {
   openSpots: number;
   /** "5 in" (no cap since Zip 113, so never "full") */
   countText: string;
-  /** Zip 121b only-me rule: auto-in is on and the organizer's own seat is the only one in, so every count shows 0 in. Absent otherwise. */
-  soloOrganizer?: true;
   /** Zip 76: the game holds the most it can (12, the database's limit): the card says "Full", no I'm in. */
   atLimit?: boolean;
   /** @deprecated Zip 113: always [], false and 'in', only for a page still open across the deploy (server/views.ts LEGACY_SESSION_FIELDS). */
@@ -452,7 +450,11 @@ export interface AdminSessionView {
   cancelReason: string | null;
   state: SessionState;
   roster: AdminRosterEntry[];
+  /** Everyone in, the organizer's own seat and guests included (Zip 141: shared/autoIn.ts inHeads). */
   confirmedCount: number;
+  /** Zip 141: auto-in is on and the organizer's own seat is the only one in. MONEY ONLY (no "Did you guys play?" ask, no Finalize, Hide from
+   *  list allowed); every count still counts him. Absent otherwise. */
+  soloOrganizer?: true;
   /** @deprecated Zip 113: always 0 (an old organizer page reads it). */
   waitlistCount?: 0;
   /** Other players only; the organizer is never counted. */

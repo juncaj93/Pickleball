@@ -74,18 +74,17 @@ export const levelPick = (v: unknown): number | null =>
 /** Zip 127: snapLevel in SQL over a column or expression (the same cut points: a tie goes up). NULL stays NULL. */
 export const SNAP_LEVEL_SQL = (x: string): string =>
   `(CASE WHEN ${x} IS NULL THEN NULL WHEN ${x} < 225 THEN 200 WHEN ${x} < 275 THEN 250 WHEN ${x} < 325 THEN 300 WHEN ${x} < 375 THEN 350 ELSE 400 END)`;
-/** Zip 127: a level_counts column ('{"300":3,"350":6}') as counts per level of the five (anything else is dropped; none: {}). */
-export function levelCountsOf(json: unknown): Record<string, number> {
+/**
+ * Zip 141 (Alex, Dec 8): Sign up, step 1's pickleballs: one ball per player SIGNED UP FOR THIS TOURNAMENT, on the level they picked in their
+ * sign-up (an old level, 3.2, on the nearest of the five). `rows`: the tournament's sign-ups still on the list (status 'in', player active).
+ * Nobody's history or roster level counts (Zip 127 counted every player's latest level, so the first person to sign up saw 10 balls). None: {}.
+ */
+export function signupLevelCounts(rows: readonly { picked_level: number | null }[]): Record<string, number> {
   const out: Record<string, number> = {};
-  if (typeof json !== 'string' || !json) return out;
-  try {
-    const o = JSON.parse(json) as Record<string, unknown>;
-    for (const l of LEVELS) {
-      const n = Number(o?.[String(l.value)]);
-      if (Number.isFinite(n) && n > 0) out[String(l.value)] = Math.floor(n);
-    }
-  } catch {
-    /* a broken value shows no balls */
+  for (const r of rows) {
+    if (typeof r.picked_level !== 'number' || !Number.isFinite(r.picked_level)) continue;
+    const k = String(snapLevel(r.picked_level));
+    out[k] = (out[k] ?? 0) + 1;
   }
   return out;
 }
@@ -729,9 +728,9 @@ export interface PlayerTournamentView {
     over?: PlayerOverLine;
   };
   /**
-   * Zip 127: how many players have each level as their LATEST level (the same levels as History > Skills: each active player's finalized level
-   * at their last ended tournament; an old level counts on the nearest of the five). Counts only, never names: Sign up, step 1 shows one
-   * pickleball per player on each level's row. Only with the level step (no `lockedLevel`, not on the list). Keys are the five levels' values.
+   * Zip 141: how many players SIGNED UP FOR THIS TOURNAMENT picked each level (signupLevelCounts; Zip 127 counted the whole roster's latest
+   * levels). Counts only, never names: Sign up, step 1 shows one pickleball per sign-up on each level's row ({} before anyone signs up: every
+   * circle dashed). Only with the level step (no `lockedLevel`, not on the list). Keys are the five levels' values.
    */
   levelCounts?: Record<string, number>;
   /**

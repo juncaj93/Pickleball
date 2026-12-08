@@ -109,7 +109,7 @@ function courtCardsFrom(d: AdminDashboard, nowMs: number, tasks: Task[]): CourtC
     if (nowMs < Date.parse(s.endsAt)) {
       // Waitlist and Not booked follow one rule: the card shows when the task list asks about the court.
       if (asked.has(s.id)) book.push({ kind: 'book', session: s });
-    } else if (daysSince(s.startsAt, nowMs, tz) >= 1 && daysSince(s.startsAt, nowMs, tz) <= PLAYED_ASK_DAYS && s.confirmedCount > 0 && !marks.has(markKey(s.id, 'played'))) {
+    } else if (daysSince(s.startsAt, nowMs, tz) >= 1 && daysSince(s.startsAt, nowMs, tz) <= PLAYED_ASK_DAYS && s.confirmedCount > 0 && !s.soloOrganizer && !marks.has(markKey(s.id, 'played'))) {
       played.push({ kind: 'played', session: s });
     }
   }

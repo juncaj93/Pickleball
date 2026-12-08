@@ -40,7 +40,17 @@ const WALK = [
   { stage: 'zip137_s11', label: 'End card: PPG, a tie line, prizes', line: 'Every round in, everyone played 4. Admin Home: “Vic finished first”, End card standings in PPG; two rows show the same PPG, each with a small “+x.x diff” line (the tiebreaker). 1st and 2nd prizes, Overachiever “+X.X” (never 1st or 2nd). Edit awards, then Reveal standings.' },
   { stage: 'zip137_s12', label: 'History after the night: the new ranking note', line: 'Revealed 10 minutes ago. Admin: History > Tournaments > Americano Classic: ranking note, winner, standings in PPG with the same tie lines. View as Vic: Standings board (PPG, tie lines) and Overachiever.' },
 ] as const;
-const THIS_ZIP: readonly string[] = WALK.map((w) => w.stage);
+/** Zip 141 (🎾141.needs-count): the two wrong counts (server/zip141Test.ts). The walkthrough sits behind All tests now. */
+const ZIP141 = [
+  {
+    stage: 'zip141_start',
+    label: '141: both counts (start here)',
+    line: 'Saturday 12 PM has only Alex (auto-in); every game before it has 4. View as Vic: the top banner says “Sat 12 PM needs 3 more” with 1 filled ball, matching the card. And “The Americano Classic” with nobody signed up: View as Vic or Alex, Sign up: every level shows an empty dashed circle.',
+  },
+  { stage: 'zip141_needs', label: '141: Saturday, only Alex in', line: 'Only the Saturday banner (games only). View as Vic: “Sat 12 PM needs 3 more”, 1 filled ball, Alex on the card.' },
+  { stage: 'zip141_levels', label: '141: sign-up, nobody signed up yet', line: 'The club has history (1 at 2.5, 3 at 3.0, 6 at 3.5) but nobody on this list. Sign up, step 1: all five circles empty. Sign up as Alex at 3.5, then View as Vic: one ball on 3.5 only.' },
+] as const;
+const THIS_ZIP: readonly string[] = ZIP141.map((w) => w.stage);
 
 /**
  * Zip 88: picture 2's moment as a LOOK (that page only): Court 1 started a Round 4 game early while Court 2 still plays Round 3 at Play to 9.
@@ -63,6 +73,7 @@ const EARLY_LOOK: NightModel = {
 };
 
 const STAGES = [
+  ...ZIP141,
   ...WALK,
   // Zip 133 (🎾133.guest): the organizer brings a guest under his own name (server/zip133Test.ts).
   {

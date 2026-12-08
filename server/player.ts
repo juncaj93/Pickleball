@@ -1,4 +1,4 @@
-import { realHeads } from '../shared/autoIn';
+import { inHeads } from '../shared/autoIn';
 import { autoInNew } from './autoIn';
 import { courtReserveOn } from './courtReserve';
 import { awardSeen, playerAwardsFor, playerChampions, playerWins } from './tournamentEnd';
@@ -224,7 +224,7 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
   // The organizer pays the venue, so they never owe, pay or earn credit as a player.
   const organizerId = await organizerIdOf(ctx.db, group);
   const meIsOrganizer = !!me && me.id === organizerId;
-  // Zip 121b only-me rule (shared/autoIn.ts): while auto-in is on, a game with only the organizer's seat in shows 0 in every player's numbers.
+  // Auto-in is on (the CourtReserve sync's switch): the organizer's own answer says so (no In / Out for him). Zip 141: no count depends on it.
   const soloId = (await courtReserveOn(ctx, group.id)) ? organizerId : null;
   // Zip 38 "Christmas skin": one read for the organizer's own player only (the test mark); every other player's answer is as it was.
   const skin = await christmasSkinFor(ctx, group.id, meIsOrganizer && !viewAsName, !!viewAsName);
@@ -332,7 +332,7 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
         endsAt: pick.ends_at,
 
         holiday: holidayFor(pick.starts_at, tz),
-        confirmedCount: realHeads(confirmedOf(roster), soloId),
+        confirmedCount: inHeads(confirmedOf(roster)),
         courtState: pick.court_state === 'waitlist' ? null : pick.court_state,
       };
     }
@@ -349,7 +349,7 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
   const upcoming = sessions
     .filter((s) => Date.parse(s.ends_at) > ctx.nowMs && !hiddenIds.has(s.id))
     .map((s) => {
-      const view = playerSessionView(s, rosters.get(s.id) ?? [], me?.id ?? null, ctx.nowMs, settings, tz, meIsOrganizer, { usableCents: credit.usableCents, hasCredit: credit.balanceCents > 0 || !!credit.pending, seat: mySeat(s.id) }, timeShift, lateFees, soloId);
+      const view = playerSessionView(s, rosters.get(s.id) ?? [], me?.id ?? null, ctx.nowMs, settings, tz, meIsOrganizer, { usableCents: credit.usableCents, hasCredit: credit.balanceCents > 0 || !!credit.pending, seat: mySeat(s.id) }, timeShift, lateFees);
       const court = gameDay ? courtOrNull(s.court) : null;
       return court !== null ? { ...view, court } : view;
     });

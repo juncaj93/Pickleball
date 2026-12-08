@@ -27,6 +27,7 @@ import { isZip126Stage, zip126Stage, ZIP126_STAGES } from './zip126Test';
 import { isZip123Stage, zip123Stage } from './zip123Test';
 import { isZip137Stage, walkIdOf, withWalkId, zip137Stage } from './zip137Test';
 import { isZip133Stage, zip133Stage } from './zip133Test';
+import { isZip141Stage, zip141Stage } from './zip141Test';
 import { isZip127Stage, zip127Stage, ZIP127_STAGES } from './zip127Test';
 import { type BeforeEnd, isZip130Stage, zip130Stage, ZIP130_STAGES } from './zip130Test';
 import { isZip117Stage, zip117Stage } from './zip117Test';
@@ -614,6 +615,8 @@ export async function tournamentTestStage(ctx: Ctx, body: Record<string, unknown
       reveal: async (stage, beforeEnd, walkId) => (await zip77Stage(withWalkId(ctx, walkId), group, stage, beforeEnd)) as { id?: string },
       organizer: () => organizerIdOf(ctx.db, group),
     });
+  // Zip 141 (🎾141.needs-count): Saturday with only Alex in, and a sign-up nobody has joined (server/zip141Test.ts).
+  if (isZip141Stage(body.stage)) return zip141Stage(ctx, group, body.stage, { levels: () => tournamentTestStage(ctx, { ...body, stage: 'zip127_signup' }) as Promise<{ id?: string }> });
   // Zip 133 (🎾133.guest): the organizer's own guest (server/zip133Test.ts).
   if (isZip133Stage(body.stage)) return zip133Stage(ctx, group, body.stage);
   // Zip 123 (🎾123.alerts cleanup): the two new admin Home cards (server/zip123Test.ts).

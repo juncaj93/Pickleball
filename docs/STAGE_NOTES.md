@@ -10551,3 +10551,18 @@ Deployment 762df80e (commit 78eb2f2), rollback 3e880ff6 (🎾138, 8861027), back
 - Game Label pill on player cards is an outlined gray pill (tokens --label-line, --label-ink in src/styles.css; rule in src/player-cards.css). This week, Next week and Tonight cards center the details on the date box; Later cards unchanged (src/zip10.css; auto-in cards on This week and Next week followed the box plus the time before).
 - Deployed Tue Dec 8, about 4:02 PM Eastern (Alex's go, loud hours overridden on purpose, game at 7:30 PM): deployment fdf86f90, rollback 762df80e. Backup export-20261208210111, Time Travel bookmark 0000300c-00000004-0000513b-dd5b47724cd0d3188aa84b05d266a27e.
 - Tests: tsc and full unit suite green (5263 passed); targeted browser scripts and smoke green; integrity checks all 0 before and after.
+
+## 🎾141.needs-count: two wrong counts (Tue Dec 8, 2026): PREVIEW, waiting for Alex's go
+- PART A, the root cause: Zip 121b's "only me" rule counted the organizer as 0 people when he was the only one in a game. With auto-in on, Alex
+  sits alone in many games, so the banner said "Sat 12 PM needs 4 more" with 4 empty balls while the card under it listed Alex. Fix: one
+  shared count (shared/autoIn.ts `inHeads`, the same head count the names use) everywhere a count is shown or sent. The "only me" rule is now
+  money only (`onlyOrganizerIn`): no Finalize ask, no "Did you guys play?", Hide from list allowed, Money "not played", quiet hidden games.
+- Same bad count, now fixed: player banner (server suggestion and the phone's redraw), player card text, admin confirmedCount / playersNeeded /
+  underfilled, the clock's Telegram and push alerts (last call, follow-up, no court, cancel warning), the drop alert, the guest-removed alert,
+  the night-before go text, Second Chance facts. Not affected: tournament cards (tickets), the game popup, Money (kept money only on purpose).
+- PART B, the root cause: the sign-up sheet's level balls came from an SQL subquery that counted the whole roster's latest ended-tournament
+  levels (1, 3, 6 balls with nobody signed up). Fix: shared/tournament.ts `signupLevelCounts` counts only this tournament's sign-ups at their
+  picked level. RECOMMENDED is players.rec_level (the organizer's Rec), not the roster: unchanged. PREVIOUS and the key unchanged.
+- Preview: stages "141: both counts (start here)", "141: Saturday, only Alex in", "141: sign-up, nobody signed up yet" (server/zip141Test.ts,
+  preview only). The calm seed opens on them (scripts/preview-world-small.ts opts.zip141).
+- No database change, no money change.

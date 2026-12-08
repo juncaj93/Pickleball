@@ -4,7 +4,6 @@
 // so a slow or broken Telegram can't slow down or break anyone's tap. The
 // bot token and chat ID are Cloudflare secrets: they never reach a browser
 // and the bot only ever messages that one chat.
-import { soloIdFor } from './autoIn';
 import { type AlertPerson, type AlertPrefs, alertMessage, cashOutUsedMessage, DEFAULT_ALERT_PREFS, refundRequestMessage } from '../shared/alerts';
 import { alertName, guestIn } from '../shared/guestSpot';
 import type { AdminDashboard } from '../shared/api';
@@ -357,16 +356,9 @@ export async function notifyCashOutUsed(ctx: Ctx, group: GroupRow, name: string,
 export async function afterTap(ctx: Ctx, watch: AlertWatch | null, dropperOwesCents: number | null = null): Promise<void> {
   if (!watch) return;
   try {
-    let after = people(await loadRoster(ctx.db, watch.session.id));
-    let before = watch.before;
-    // Zip 121b only-me rule (shared/autoIn.ts): a list that is only the organizer's own seat counts as nobody in ("0 in now"). Asked only
-    // when one person is left, so every other tap reads exactly what it did before.
-    const lone = (list: AlertPerson[]) => list.length === 1 && !list[0].playerId.startsWith('guest:');
-    if (lone(after) || lone(before)) {
-      const soloId = await soloIdFor(ctx, watch.group);
-      if (soloId && lone(after) && after[0].playerId === soloId) after = [];
-      if (soloId && lone(before) && before[0].playerId === soloId) before = [];
-    }
+    // Zip 141: everyone in counts, the organizer's own seat too ("1 in now" when only he is left; Zip 121b said 0).
+    const after = people(await loadRoster(ctx.db, watch.session.id));
+    const before = watch.before;
     const input = {
       actor: watch.actor,
       before,

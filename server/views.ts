@@ -28,7 +28,7 @@ import {
 } from './repo';
 import { bookingOpensMs } from '../shared/time';
 import { agreedStart, isWaitingOnTime } from '../shared/timeShift';
-import { onlyOrganizerIn, realHeads } from '../shared/autoIn';
+import { inHeads, onlyOrganizerIn } from '../shared/autoIn';
 import { guestIn, guestOwed, guestViewOf, headCount, lateShortSpots, seatUnits, sharesPaid } from '../shared/guestSpot';
 import { dropLeavesShort, FEE_KEPT, FEE_MIN_PLAYERS, feeSplitOf, lateFeeCutoffMs, lateFeeKind, lateFeePriceCents } from '../shared/lateFees';
 
@@ -72,8 +72,6 @@ export function playerSessionView(
   timeShift = false,
   /** The LATE_FEES switch for this screen (server/lateFees.ts): the drop dialog and banner say what a late drop costs. */
   lateFees = false,
-  /** Zip 121b only-me rule (shared/autoIn.ts): the organizer's id while auto-in is on (his seat alone shows as nobody in), else null. */
-  soloId: string | null = null,
 ): PlayerSessionView {
   const confirmed = confirmedOf(roster);
   // No waitlist (Zip 113, for good). An old waitlisted row (none on live) reads as not in yet: their I'm in takes a seat like anyone's.
@@ -185,9 +183,7 @@ export function playerSessionView(
       ...(guestIn(r) ? [{ name: r.guest_name as string, attendanceConfirmed: !!r.attendance_confirmed_at, guestOf: r.display_name }] : []),
     ]),
     openSpots: canceled || started ? 0 : openSpots(heads, MAX_PLAYERS_LIMIT),
-    countText: countText(realHeads(confirmed, soloId), Number.POSITIVE_INFINITY),
-    // Zip 121b: the phone redraws an unbooked game's count from the names (src/courtDisplay.ts); this tells it his name alone is 0 in.
-    ...(onlyOrganizerIn(roster, soloId) ? { soloOrganizer: true as const } : {}),
+    countText: countText(inHeads(confirmed), Number.POSITIVE_INFINITY),
     // Zip 113 (fresh review): a phone with the app open across the deploy still runs the old page, which reads these three without a guard
     // (an unbooked game would crash on waitlist.slice). Always the same harmless values; remove a release or two after Zip 113 is live.
     ...LEGACY_SESSION_FIELDS,
@@ -270,7 +266,7 @@ export function adminSessionView(
   const confirmed = confirmedOf(roster);
   const prices = pricesFor(session, roster, settings);
   const solo = onlyOrganizerIn(roster, soloId);
-  const state = computeSessionState(statusInput(session, roster, soloId), nowMs, settings, tz);
+  const state = computeSessionState(statusInput(session, roster), nowMs, settings, tz);
   const order = new Map<string, number>();
   confirmed.forEach((r, i) => order.set(r.id, i));
   const over = nowMs >= Date.parse(session.ends_at);
@@ -437,7 +433,8 @@ export function adminSessionView(
     cancelReason: session.status === 'canceled' ? session.cancel_reason : null,
     state,
     roster: entries,
-    confirmedCount: realHeads(confirmed, soloId),
+    confirmedCount: inHeads(confirmed),
+    ...(solo ? { soloOrganizer: true as const } : {}),
     waitlistCount: 0, // Zip 113: an old organizer page reads it (see LEGACY_SESSION_FIELDS)
     paidCount,
     payableCount: payable,

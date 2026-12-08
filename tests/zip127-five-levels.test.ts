@@ -1,6 +1,6 @@
 // Zip 127 (🎾127.five levels), on the real server code with the preview's own stages and fixed names:
 //   1. the five levels and their words; old values show as their plain number and snap to the nearest of the five (a tie goes up);
-//   2. the sign-up's pickleballs: players per level (their LATEST level, History > Skills' own), counts only, riding the tournament row;
+//   2. the sign-up's pickleballs: since Zip 141 the players SIGNED UP for this tournament per picked level (never the roster's history);
 //   3. a level from the old list (a phone open from before) is saved snapped; Rec takes 2.0 and 4.0 (migration 0033);
 //   4. the one-time rewrite (shared/levelRewrite.ts): Alex's list, else the nearest; only the latest level; idempotent; open sign-ups and Recs;
 //   5. Zip 126's Rec with five levels; the level up from 3.0 to 3.5; the Level check card's choices;
@@ -13,7 +13,7 @@ import { PIN, playerPhone, setupGroup } from './harness';
 import {
   isLevel,
   LEVELS,
-  levelCountsOf,
+  signupLevelCounts,
   levelLabel,
   levelPick,
   levelShort,
@@ -66,7 +66,14 @@ async function previewWorld(extra: string[] = []) {
   const sql = (q: string, ...args: unknown[]) => raw.prepare(q).run(...args);
   const all = (q: string, ...args: unknown[]) => raw.prepare(q).all(...args);
   const groupId = (raw.prepare('SELECT id FROM groups LIMIT 1').get() as { id: string }).id;
-  return { ctx, c, byName, stage, skills, tour, sql, all, raw, groupId };
+  /** Zip 141: the balls the sheet must show: this tournament's sign-ups still on the list (active players), per picked level. */
+  const listCounts = (tid: string) =>
+    signupLevelCounts(
+      raw
+        .prepare("SELECT s.picked_level FROM tournament_signups s JOIN players p ON p.id = s.player_id WHERE s.tournament_id = ? AND s.status = 'in' AND p.is_active = 1")
+        .all(tid) as { picked_level: number }[],
+    );
+  return { ctx, c, byName, stage, skills, tour, sql, all, raw, groupId, listCounts };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -149,11 +156,12 @@ describe('zip 127: the five levels', () => {
     expect(previousFrom({ level: 350, rec: 200 })).toEqual({ previousLevel: 350, recommendedLevel: 200 });
   });
 
-  it('the counts column reads back only the five levels (counts only, nothing else)', () => {
-    expect(levelCountsOf('{"300":3,"350":6,"250":1}')).toEqual({ '250': 1, '300': 3, '350': 6 });
-    expect(levelCountsOf('{"320":2,"350":"x","400":0}')).toEqual({});
-    expect(levelCountsOf(null)).toEqual({});
-    expect(levelCountsOf('not json')).toEqual({});
+  it('the counts are the sign-ups per picked level, on the five levels (counts only, nothing else)', () => {
+    const r = (picked_level: number | null) => ({ picked_level });
+    expect(signupLevelCounts([r(300), r(350), r(350), r(250)])).toEqual({ '250': 1, '300': 1, '350': 2 });
+    expect(signupLevelCounts([r(320), r(340)])).toEqual({ '300': 1, '350': 1 });
+    expect(signupLevelCounts([r(null)])).toEqual({});
+    expect(signupLevelCounts([])).toEqual({});
   });
 });
 
@@ -231,7 +239,7 @@ describe('zip 127: a Rec that differs opens SELECTED (Alex, Dec 4)', () => {
       expect(t.lockedLevel, name).toBeUndefined();
       expect(t.previousLevel, name).toBe(prev);
       expect(t.recommendedLevel ?? undefined, name).toBe(rec);
-      expect(t.levelCounts, name).toEqual({ '250': 1, '300': 3, '350': 6 });
+      expect(t.levelCounts, name).toEqual(w.listCounts(winter));
       const start = signupStartLevel(null, t.previousLevel ?? null, t.recommendedLevel ?? null);
       expect(start, name).toBe(opens);
       expect(levelUpOnNext(t.previousLevel ?? null, start, null) !== null, name).toBe(up);
@@ -249,12 +257,13 @@ describe('zip 127: a Rec that differs opens SELECTED (Alex, Dec 4)', () => {
 });
 
 describe('zip 127: the sign-up’s pickleballs', () => {
-  it('players per level (their latest level), counts only; the mockup’s 0, 1, 3, 6, 0; PREVIOUS and RECOMMENDED as before', async () => {
+  it('players SIGNED UP per picked level (Zip 141; never the roster’s 0, 1, 3, 6, 0), counts only; PREVIOUS and RECOMMENDED as before', async () => {
     const w = await previewWorld();
-    await w.stage('zip127_signup');
+    const winter = await w.stage('zip127_signup');
     const vic = await w.tour('Vic');
     expect(vic.status).toBe('signup');
-    expect(vic.levelCounts).toEqual({ '250': 1, '300': 3, '350': 6 });
+    expect(vic.levelCounts).toEqual(w.listCounts(winter));
+    expect(vic.levelCounts).not.toEqual({ '250': 1, '300': 3, '350': 6 });
     expect(vic.previousLevel).toBe(300);
     expect(vic.recommendedLevel).toBe(350);
     // Counts only: no names or ids ride along.
@@ -269,24 +278,20 @@ describe('zip 127: the sign-up’s pickleballs', () => {
     expect(wren.levelCounts).toBeUndefined();
   });
 
-  it('an old latest level counts on its nearest; a player put away or a hidden tournament does not count; a later one replaces an earlier', async () => {
+  it('Zip 141: history never adds a ball: a changed latest level, a hidden tournament or a player put away who is not on the list changes nothing', async () => {
     const w = await previewWorld();
-    await w.stage('zip127_signup');
+    const winter = await w.stage('zip127_signup');
+    const was = (await w.tour('Vic')).levelCounts;
     const newest = (w.all("SELECT id FROM tournaments WHERE status = 'ended' ORDER BY final_date DESC LIMIT 1") as { id: string }[])[0].id;
-    // Zoe's newest becomes an old 3.2: she counts on 3.0 now.
-    w.sql('UPDATE tournament_results SET picked_level = 320, approved_level = NULL WHERE tournament_id = ? AND player_id = ?', newest, w.byName.Zoe);
-    expect((await w.tour('Vic')).levelCounts).toEqual({ '300': 4, '350': 6 });
-    // Sage put away: one fewer on 3.5.
-    w.sql('UPDATE players SET is_active = 0 WHERE id = ?', w.byName.Sage);
-    expect((await w.tour('Vic')).levelCounts).toEqual({ '300': 4, '350': 5 });
-    // The newest tournament hidden: everyone falls back to the one before (the 126 world's older column, snapped).
+    w.sql('UPDATE tournament_results SET picked_level = 200, approved_level = NULL WHERE tournament_id = ? AND player_id = ?', newest, w.byName.Zoe);
     w.sql("INSERT INTO task_log (id, group_id, session_id, task, kind, at) VALUES ('h127', ?, NULL, ?, 'mark', '2026-12-01T00:00:00Z')", w.groupId, `tournament_hidden:${newest}`);
-    const hidden = (await w.tour('Vic')).levelCounts!;
-    const sv = await w.skills();
-    const latest = sv.players.map((p) => snapLevel(p.levels.at(-1)!.level));
-    const want: Record<string, number> = {};
-    for (const l of latest) want[String(l)] = (want[String(l)] ?? 0) + 1;
-    expect(hidden).toEqual(want);
+    w.sql('UPDATE players SET is_active = 0 WHERE id = ?', w.byName.Sage);
+    expect((await w.tour('Vic')).levelCounts).toEqual(was);
+    // A player on the list who is put away leaves the count (the list itself skips inactive players).
+    const onList = (w.all("SELECT player_id FROM tournament_signups WHERE tournament_id = ? AND status = 'in' LIMIT 1", winter) as { player_id: string }[])[0].player_id;
+    w.sql('UPDATE players SET is_active = 0 WHERE id = ?', onList);
+    expect((await w.tour('Vic')).levelCounts).toEqual(w.listCounts(winter));
+    expect((await w.tour('Vic')).levelCounts).not.toEqual(was);
   });
 
   it('a level from the old list (a sheet open from before) is saved snapped; anything else is refused', async () => {

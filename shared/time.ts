@@ -397,6 +397,14 @@ export function wantInTitle(iso: string, tz: string, nowMs: number): string {
   return `Want in ${d.isDate ? 'on ' : ''}${d.word}?`;
 }
 
+/**
+ * Zip 141: the alert card's title after the game's day and time ("Sat 12 PM needs 3 more", "Thu 7 PM has 5 in"). `inCount` is everyone in
+ * (shared/autoIn.ts inHeads: the organizer's own seat counts), so a game with a name in it never reads "needs 4 more".
+ */
+export function needsCardWords(inCount: number): string {
+  return inCount < 4 ? `needs ${4 - Math.max(0, inCount)} more` : `has ${inCount} in`;
+}
+
 /** The second line of the "Want in?" popup, by how many are in. Empty for 0 in. At the database's 12 (`limit`) only the count. */
 export function wantInSubline(confirmedCount: number, limit: number): string {
   if (confirmedCount <= 0) return '';

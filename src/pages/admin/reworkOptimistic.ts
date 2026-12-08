@@ -72,7 +72,7 @@ function applyOne(s: AdminSessionView, op: ReworkOp, now: string): AdminSessionV
     case 'clear':
       return patchRow(s, op.playerId, (r) => (r.lateFee ? { ...r, lateFee: null, owesCents: 0, paymentStatus: 'not_applicable' } : r), now);
     case 'reopen':
-      return s.finalized ? { ...s, finalized: null, needsFinalize: Date.parse(s.endsAt) <= Date.parse(now) && s.confirmedCount > 0 } : s;
+      return s.finalized ? { ...s, finalized: null, needsFinalize: Date.parse(s.endsAt) <= Date.parse(now) && s.confirmedCount > 0 && !s.soloOrganizer } : s;
     case 'hide':
       return s.hiddenFromList ? s : { ...s, hiddenFromList: true };
     case 'charge':

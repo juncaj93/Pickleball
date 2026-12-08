@@ -172,7 +172,7 @@ export function LevelList({
   /** Zip 95 (pictures 3 and 4): the level the organizer recommended after their last tournament: a small green "RECOMMENDED" tag and
    *  "Based on recent performance" over its words. Zip 127: the Sign up sheet opens with it picked (the tag stays). */
   recommended?: number;
-  /** Zip 127 (mockups/1): players per level (their latest level), one pickleball each before the round mark, tucked in one row; a level with
+  /** Zip 127 (mockups/1): players signed up for this tournament per level (the level each picked; Zip 141), one pickleball each before the round mark, tucked in one row; a level with
    *  nobody shows a faint dashed circle. Left out (the organizer's flat list): no balls. */
   counts?: Record<string, number>;
 }) {

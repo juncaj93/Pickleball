@@ -10,8 +10,7 @@
 
 import { alertsCleanupOn } from './alertsCleanup';
 import { dropWorthPing } from '../shared/alertsCleanup';
-import { soloIdFor } from './autoIn';
-import { realHeads } from '../shared/autoIn';
+import { inHeads } from '../shared/autoIn';
 import type { Ctx } from './context';
 import { requireAdmin } from './auth';
 import { HttpError } from './http';
@@ -229,7 +228,7 @@ async function notifyGuestRemoved(ctx: Ctx, group: GroupRow, session: SessionRow
     if (ctx.env.SANDBOX || isPretend(ctx.db) || !connected(ctx.env)) return;
     const prefs = await prefsOfGroup(ctx.db, group.id);
     if (!prefs.enabled) return;
-    const n = realHeads(confirmedOf(await loadRoster(ctx.db, session.id)), await soloIdFor(ctx, group));
+    const n = inHeads(confirmedOf(await loadRoster(ctx.db, session.id)));
     // Zip 123 (Alerts cleanup on): a guest leaving is a drop like any other: a ping only when it leaves fewer than 4 in.
     if (!dropWorthPing(n) && (await alertsCleanupOn(ctx, group.id))) return;
     ctx.waitUntil(deliver(ctx, group.id, guestRemovedMessage(host, guest, alertWhen(session.starts_at, group.timezone), n), true));

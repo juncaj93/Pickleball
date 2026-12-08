@@ -15,6 +15,7 @@ import { holidayFor } from '../shared/holidays';
 import { testDates } from '../server/tournamentTest';
 import { todayKey } from '../server/tournament';
 import { ZIP133_IDS } from '../server/zip133Test';
+import { ZIP141_SAT, ZIP141_TOURNAMENT } from '../server/zip141Test';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -110,7 +111,7 @@ export async function buildSmallPreview(
   /** `zip63`: Zip 60's profile, then the Tournament test page's "Countdown: 2 days left" stage (tickets open, 6 paid; Vic sees the pay countdown). */
   /** `zip60`: Zip 60's profile (the players vote the format): the Zip 55 profile with NO tournament open (Alex taps Create, the default is "Let players vote"; the Tournament test page has the vote stages). */
   /** `zip66`: one more of last month's games, played by Vic, Reese, Rowan and Wren (Zip 66's "Not signed up" row: who played lately). */
-  opts: { calm?: boolean; zip49?: boolean; zip51?: boolean; zip55?: boolean; zip56?: boolean; zip60?: boolean; zip63?: boolean; zip66?: boolean; zip133?: boolean; zip140?: boolean } = {},
+  opts: { calm?: boolean; zip49?: boolean; zip51?: boolean; zip55?: boolean; zip56?: boolean; zip60?: boolean; zip63?: boolean; zip66?: boolean; zip133?: boolean; zip140?: boolean; zip141?: boolean } = {},
 ): Promise<Seed> {
   const keep: string[] = [];
   /** Zip 38 (Christmas skin): the games the player screens need to show it (tonight, tomorrow); kept in the calm profile, hidden from the organizer's lists. */
@@ -816,7 +817,29 @@ export async function buildSmallPreview(
     keep.push(...tonightKeep);
     lateMove = undefined;
     await refresh();
-    summary.unshift('Zip 140 (start here, view as Parker): Home shows tonight (Court and Directions), THIS WEEK cards with 1 name, 4 names and a long name, NEXT WEEK and LATER cards; three games carry the label "Stuck on waitlist" (outlined gray pill), one "Court 3"');
+    summary.unshift('Zip 140 (view as Parker): Home shows tonight (Court and Directions), THIS WEEK cards with 1 name, 4 names and a long name, NEXT WEEK and LATER cards; three games carry the label "Stuck on waitlist" (outlined gray pill), one "Court 3"');
+  }
+
+  // 33. Zip 141 (🎾141.needs-count): the Tournament test page's "141: both counts" stage (server/zip141Test.ts). Auto-in on, Alex in every
+  //     upcoming game; the next Saturday 12 PM has ONLY Alex (the banner game when viewed as Vic: "needs 3 more", one ball), every game
+  //     before it has 4 in; and "The Americano Classic" open for sign-up with nobody signed up (five dashed circles on Sign up, step 1).
+  if (opts.zip141) {
+    w.env.PREVIEW_CALM = 'on';
+    let satAt = '';
+    try {
+      const r = (await w.org.ok('POST', '/api/admin/tournament-test', { stage: 'zip141_start' })) as { saturdayAt?: string };
+      satAt = String(r.saturdayAt ?? '');
+    } finally {
+      delete w.env.PREVIEW_CALM;
+    }
+    if (!satAt) throw new Error('zip141_start did not make the Saturday game');
+    // Only Saturday is kept (Zip 140's look-only games and tonight's late games go: with Alex auto-in they raise "venue closes" cards and
+    // would bury the banner). The stage runs once more after the calm cleanup (below) for the regular games.
+    keep.length = 0;
+    keep.push(ZIP141_SAT);
+    for (let i = summary.length - 1; i >= 0; i--) if (summary[i].startsWith('Zip 140 ')) summary.splice(i, 1);
+    await refresh();
+    summary.unshift(`Zip 141 (start here): View as Vic, the top banner is "Sat 12 PM needs 3 more" with one ball (Alex in); every game before Saturday has 4 in. "${ZIP141_TOURNAMENT}" is open with nobody signed up: Sign up, step 1 shows five empty dashed circles`);
   }
 
   await refresh();
@@ -828,6 +851,17 @@ export async function buildSmallPreview(
     // The calm profile keeps the zip's games (Zip 49's three with `zip49`, else Zip 42's guest games and late scenes) and Zip 43's two last-month
     // booked games the Venue charge alert adds up (hidden from the lists). The Zip 38 tonight and tomorrow player games stay in the full world (--full).
     calmSql = calmDown(w.db.raw, keep, N, lateMove, [...venueKeep, ...recentKeep]);
+    // Zip 141: the cleanup took out the regular games the stage had filled (they were not empty), and the site makes them again, empty. So
+    // the Saturday stage runs once more on the calm world: Alex in every game left (as on live), 4 in every game before Saturday, Saturday
+    // his alone. The regular games stay hidden from the organizer's lists (calmDown's marks).
+    if (opts.zip141) {
+      w.env.PREVIEW_CALM = 'on';
+      try {
+        await w.org.ok('POST', '/api/admin/tournament-test', { stage: 'zip141_needs' });
+      } finally {
+        delete w.env.PREVIEW_CALM;
+      }
+    }
     summary.push(
       opts.zip55
         ? `CALM profile (${opts.zip60 ? 'Zip 60' : 'Zip 55'}): no game of any zip is kept (only the empty regular games, hidden from the organizer lists), no payment, credit entry or cash-out request, and the Venue charge alert row is dated now (no card); npm run db:seed:preview -- --full builds the whole world`

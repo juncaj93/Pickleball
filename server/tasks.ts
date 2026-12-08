@@ -353,16 +353,16 @@ async function tickRest(
   const rowIds = rows.map((s) => s.id);
   // Zip 42 "Guest spot": once migration 0021 ran, a guest in counts as a person (no guest: the same numbers).
   const guests = await hasGuestColumns(ctx.db);
-  // Zip 121b only-me rule (shared/autoIn.ts): while auto-in is on, a game with only the organizer's seat in counts 0 (the same cancel
-  // warnings as a game with nobody in). Off: soloId is null and this is exactly main's count.
+  // Zip 141: everyone in counts, the organizer's own seat too (shared/autoIn.ts inHeads; Zip 121b counted his seat alone as 0, so the alerts
+  // said "no one in" over a game with his name on it). `soloId` (auto-in on) is now only the money question for hidden games below.
   const soloId = crSwitch && crSwitch.results.length > 0 ? await organizerIdOf(ctx.db, group) : null;
   const counts = await ctx.db
     .prepare(
-      `SELECT session_id, ${guests ? `SUM(${SEAT_HEADS('session_players')})` : 'COUNT(*)'} AS n${soloId ? ', SUM(CASE WHEN player_id = ? THEN 0 ELSE 1 END) AS others' : ''} FROM session_players WHERE status = 'confirmed' AND session_id IN (${rowIds.map(() => '?').join(',')}) GROUP BY session_id`,
+      `SELECT session_id, ${guests ? `SUM(${SEAT_HEADS('session_players')})` : 'COUNT(*)'} AS n FROM session_players WHERE status = 'confirmed' AND session_id IN (${rowIds.map(() => '?').join(',')}) GROUP BY session_id`,
     )
-    .bind(...(soloId ? [soloId] : []), ...rowIds)
-    .all<{ session_id: string; n: number; others?: number }>();
-  const countOf = new Map(counts.results.map((r) => [r.session_id, soloId && Number(r.n) === 1 && Number(r.others) === 0 ? 0 : Number(r.n)]));
+    .bind(...rowIds)
+    .all<{ session_id: string; n: number }>();
+  const countOf = new Map(counts.results.map((r) => [r.session_id, Number(r.n)]));
   const shownFrom = visibleFrom(group);
   const shown = rows.filter((s) => (s.starts_at >= shownFrom || Number(s.shown_early) === 1) && mayAlertSoon(rowFacts(s), countOf.get(s.id) ?? 0, ctx.nowMs, o));
   if (shown.length === 0) return { ok: true, sent: 0, failed: 0 };

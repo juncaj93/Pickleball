@@ -52,7 +52,7 @@ import {
   levelShort,
   SNAP_LEVEL_SQL,
   snapLevel,
-  levelCountsOf,
+  signupLevelCounts,
   levelPick,
   MAX_DATES,
   MAX_PRICE_CENTS,
@@ -382,7 +382,7 @@ async function activeTournamentForPlayer(db: D1Database, group: GroupRow, player
     .catch(() => null);
 }
 
-type ActiveRow = TournamentRow & { org_saved: string | null; viewer_name: string | null; my_signup: string | null; ties_json?: string; ended_at?: string | null; level_counts?: string | null };
+type ActiveRow = TournamentRow & { org_saved: string | null; viewer_name: string | null; my_signup: string | null; ties_json?: string; ended_at?: string | null };
 /**
  * Zip 79 (was Zip 77's Americano-only 6 hours): an ended tournament (either style) whose date is at most 2 days back, so its results card can
  * show on the night and the whole next day (shared/results.ts resultsShowing decides to the day, Eastern). Worked out from ?2 (the canceled
@@ -406,32 +406,11 @@ const DOWNGRADE_FOR_PLAYER = (idRef: string) =>
 /** A player's pick (?1 the group, ?2 the canceled cutoff): the open tournament, else one ended in the last two days, else one canceled lately. */
 const ACTIVE_WHERE = `t.group_id = ?1 AND (t.status IN ${OPEN} OR ${shownEnded('t.')} OR ${shownCanceled('t.')})
        ORDER BY CASE WHEN t.status = 'canceled' THEN 2 WHEN t.status = 'ended' THEN 1 ELSE 0 END, t.created_at DESC, t.id LIMIT 1`;
-/**
- * Zip 127: Sign up, step 1's pickleballs: how many players have each level as their LATEST level, as one JSON column ('{"300":3,"350":6}') ON the
- * tournament row the player's screen already reads (no new trip, no new statement). The latest level is History > Skills' own: each active
- * player's finalized level (the organizer's, else their pick) at their last ended tournament that is not hidden; an old level (3.2) counts on
- * the nearest of the five. Only while the tournament takes sign-ups (not ended, not canceled) AND the viewer has no sign-up row for it (the
- * view sends counts only with the level step: never on the list, never back after a back out); else NULL and nothing is looked up (review:
- * the 5 second check of everyone already on the list skips the group-wide read). ?4 is the viewer.
- */
-const LEVEL_COUNTS_COL = `CASE WHEN t.status IN ('ended', 'canceled') THEN NULL
-         WHEN EXISTS (SELECT 1 FROM tournament_signups s4 WHERE s4.tournament_id = t.id AND s4.player_id = ?4) THEN NULL ELSE (
-         SELECT json_group_object(lv, n) FROM (
-           SELECT ${SNAP_LEVEL_SQL('x.level')} AS lv, COUNT(*) AS n FROM (
-             SELECT (SELECT COALESCE(r.approved_level, r.picked_level) FROM tournament_results r JOIN tournaments t3 ON t3.id = r.tournament_id
-                      WHERE r.player_id = p.id AND t3.group_id = p.group_id AND t3.status = 'ended' AND t3.final_date IS NOT NULL
-                        AND COALESCE(r.approved_level, r.picked_level) IS NOT NULL
-                        AND ${notHiddenSql('t3.id')}
-                      ORDER BY t3.final_date DESC, t3.ended_at DESC, t3.id DESC LIMIT 1) AS level
-             FROM players p WHERE p.group_id = t.group_id AND p.is_active = 1) x
-           WHERE x.level IS NOT NULL GROUP BY lv)) END AS level_counts`;
-
 const ACTIVE_FOR_PLAYER_SQL = `SELECT t.*, ${tiesJsonSql('t')}, ${markDetailSql(TIME_TASK, 't.id')} AS time_moved, ${START_COL('t.id')},
          CASE WHEN t.visibility = 'all' THEN NULL ELSE (SELECT id FROM players WHERE id = ?3 AND group_id = t.group_id) END AS org_saved,
          CASE WHEN t.visibility = 'all' THEN NULL ELSE (SELECT display_name FROM players WHERE id = ?4 AND group_id = t.group_id) END AS viewer_name,
          CASE WHEN t.status = 'canceled' THEN (SELECT status FROM tournament_signups WHERE tournament_id = t.id AND player_id = ?4) ELSE NULL END AS my_signup,
-         CASE WHEN t.status = 'canceled' THEN ${DOWNGRADE_FOR_PLAYER('t.id')} ELSE NULL END AS downgraded,
-         ${LEVEL_COUNTS_COL}
+         CASE WHEN t.status = 'canceled' THEN ${DOWNGRADE_FOR_PLAYER('t.id')} ELSE NULL END AS downgraded
        FROM tournaments t WHERE ${ACTIVE_WHERE}`;
 
 /** Zip 77: a tournament's saved results with the names (the reveal board). Only an ended tournament has any. */
@@ -956,20 +935,20 @@ async function visibleTo(
   viewAs: boolean,
   pre?: TourPre<ActiveRow>,
   orgOf: () => Promise<string | null> = () => organizerIdOf(ctx.db, group),
-): Promise<{ t: TournamentRow; onlyMe: boolean; counts?: string | null } | null> {
+): Promise<{ t: TournamentRow; onlyMe: boolean } | null> {
   // Zip 62: a screen's batch reads the rows only after this same switch question said on (playerTourReads), so it is not asked twice.
   if (!pre && !(await tournamentsFlags(ctx, group.id)).on) return null;
   // Zip 62: the row the screen's batch already read, else the one read of before.
   const row = pre ? pre.row : await activeTournamentForPlayer(ctx.db, group, playerId, ctx.nowMs);
   if (!row) return null;
-  const { org_saved: orgSaved, viewer_name: viewerName, my_signup: mySignupStatus, ties_json: _ties, level_counts: counts, ...t } = row;
+  const { org_saved: orgSaved, viewer_name: viewerName, my_signup: mySignupStatus, ties_json: _ties, ...t } = row;
   void _ties;
   // Zip 56: a canceled tournament's plain card is only for the players who were on its list, and only until its date has passed.
   if (statusOf(t) === 'canceled' && (mySignupStatus !== 'in' || datePassed(t, todayKey(ctx.nowMs, group.timezone)))) return null;
   // Every offered date has passed with none picked: hidden from every player (Alex, Zip 55 feedback), the same as none open. The organizer's
   // Home card says "Dates have passed. Add dates."; Edit settings with new dates shows it again.
   if (statusOf(t) === 'signup' && openDatesOf(t, todayKey(ctx.nowMs, group.timezone)).length === 0) return null;
-  if (t.visibility === 'all') return { t, onlyMe: false, counts };
+  if (t.visibility === 'all') return { t, onlyMe: false };
   // Only me: the organizer's own player, on the organizer's own signed-in phone (or the organizer's View as of their own player). Any other
   // player is answered from the one read above (organizerIdOf's own rule: the saved player if it still exists, else the name in Settings), so
   // the Only me path costs exactly the trips of "no tournament open". Only a phone that passes this is checked further.
@@ -980,7 +959,7 @@ async function visibleTo(
   if (!viewAs && !(await organizerSignedIn(ctx, group.id))) return null;
   // Only the organizer's own signed-in phone (or View as) gets here: two players with the organizer's name, only the first is theirs.
   if (!orgSaved && playerId !== (await orgOf())) return null;
-  return { t, onlyMe: true, counts };
+  return { t, onlyMe: true };
 }
 
 /** The picked date as the screens show it: once picked, while tickets are open on it, and on a canceled tournament's card. */
@@ -1165,8 +1144,10 @@ export async function playerTournamentFor(
     ...(before ? { lockedLevel: snapLevel(before.first_level ?? before.picked_level) } : {}),
     // Zip 79: never on the list of this one: Sign up starts on the level agreed at their last tournament (and picking higher plays the level up).
     ...(!mine && !before && statusOf(t) !== 'canceled' ? await previousLevelOf(ctx, group, playerId, pre) : {}),
-    // Zip 127: the pickleballs on each level (counts only), with the level step.
-    ...(!mine && !before && statusOf(t) !== 'canceled' ? { levelCounts: levelCountsOf(seen.counts) } : {}),
+    // Zip 127: the pickleballs on each level (counts only), with the level step. Zip 141 (Alex): ONLY the players signed up for THIS tournament
+    // (on the list, active), one ball on the level each picked in their sign-up; nobody's history or roster level adds a ball, so the first
+    // person to open the sheet sees every circle empty. From the sign-ups this view already holds: no read of its own.
+    ...(!mine && !before && statusOf(t) !== 'canceled' ? { levelCounts: signupLevelCounts(rows) } : {}),
     ...(onlyMe ? { onlyMe: true as const } : {}),
   };
   // Zip 115: Pick your partner: the pairs as this player sees them (names only), from the rows already read (and the group's players, by id).

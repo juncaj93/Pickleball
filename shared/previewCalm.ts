@@ -16,4 +16,7 @@ export const ADMIN_CALM_SHOWS = ['secondChance'] as const;
  * (server/zip133Test.ts, ids starting with this), so the money walk-through is on Home and nothing else piles up.
  */
 export const CALM_STAGE_GAMES = '00000133-';
+/** Zip 141 (🎾141.needs-count): the calm player Home also shows the green "needs N more" banner, but ONLY for the 141 stage's Saturday game
+ *  (server/zip141Test.ts), so Alex sees the fixed count with no ?alerts=all. Preview only (PREVIEW_CALM is never on live). */
+export const calmShowsSuggestion = (id: string) => id.startsWith('00000141-');
 export const calmStageGame = (id: string) => id.startsWith(CALM_STAGE_GAMES);

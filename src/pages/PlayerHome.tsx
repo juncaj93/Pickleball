@@ -8,10 +8,11 @@ import { formatPrice, venmoNote, venmoPayUrl } from '../../shared/money';
 import { NO_VENMO_STAY_MS, noVenmoMessage, watchVenmoLaunch } from '../venmoFallback';
 import { creditBackNote } from '../../shared/pricing';
 import { zonedTimeToUtc } from '../../shared/time';
+import { calmShowsSuggestion } from '../../shared/previewCalm';
 import { isUsualDay } from '../../shared/schedule';
 import { dayParts, planRange } from '../../shared/tournament';
 import { type TourRowAction, TourWeekRow } from '../TourWeekRow';
-import { formatTime, DEFAULT_TIMEZONE, isTodayWord, sameDayTag, sameDayWord, playerDay, shortDayWord, suggestDay, wantInSubline, wantInTitle, formatMonthDay, formatShortDate, cardTime, cardTimeText, formatTimeRange, formatWeekday, localParts, weekTier, laterWeekLine, type WeekTier } from '../../shared/time';
+import { formatTime, DEFAULT_TIMEZONE, isTodayWord, sameDayTag, sameDayWord, playerDay, shortDayWord, suggestDay, wantInSubline, wantInTitle, needsCardWords, formatMonthDay, formatShortDate, cardTime, cardTimeText, formatTimeRange, formatWeekday, localParts, weekTier, laterWeekLine, type WeekTier } from '../../shared/time';
 import { creditHintText, creditUsedMessage, droppedText, dropMoneyLine, joinedCreditText } from '../../shared/credit';
 import { adjustedPlayerLine, latestAdjustment, signedPrice } from '../../shared/adjustCredit';
 import { feeClearedNotice, lateDropDialogText, lateDropToast, lateFeeLabel } from '../../shared/lateFees';
@@ -1059,6 +1060,10 @@ export function PlayerHome({
               view!.suggestion && !view!.autoIn && <SuggestionCard key={view!.suggestion.sessionId} g={view!} onChanged={load.reload} onJoined={setAnswered} joinToast={joinToast} />
             )}
             </>
+            )}
+            {/* Preview only (calm), Zip 141: the "needs N more" banner of the 141 stage's own game (shared/previewCalm.ts calmShowsSuggestion). */}
+            {g.previewCalm === true && !answered && view!.suggestion && !view!.autoIn && calmShowsSuggestion(view!.suggestion.sessionId) && (
+              <SuggestionCard key={view!.suggestion.sessionId} g={view!} onChanged={load.reload} onJoined={setAnswered} joinToast={joinToast} />
             )}
             {/* Preview only (calm): just the cards the zips being built change: the owe card (Unpaid nudge on, or it owes more after Finalize) and the after-game card. */}
             {g.previewCalm === true && view!.payDue.length > 0 && (nudge || (g.afterGameCard === true && view!.payDue.every((o) => !!o.more))) && <PayCard g={view!} onChanged={load.reload} enter={live} />}
@@ -2480,7 +2485,7 @@ function SuggestionCard({
     // Compact so it stays short on a phone: "Tonight 9:30 PM", "Sun 6 PM".
     // Zip 92: the game's own short weekday ("Wed 8 PM"), never the first letters of "next Wednesday" ("Nex").
     const when = `${shortDayWord(s.startsAt, tz, Date.parse(g.now))} ${formatTime(s.startsAt, tz).replace(':00', '')}`;
-    const title = short ? `${when} needs ${MIN_PLAYERS - n} more` : `${when} has ${n} in`;
+    const title = `${when} ${needsCardWords(n)}`;
     if (hidden) return null;
     const atLimit = n >= g.group.maxPlayers;
     const sub = short ? <AcBalls inCount={n} /> : atLimit ? undefined : `You’d make it ${n + 1}`;
