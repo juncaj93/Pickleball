@@ -45,6 +45,7 @@ import {
   marksFrom,
   MAX_ALERTS_PER_POLL,
   parseFeed,
+  PAUSE_RESTARTS_STREAK_MS,
   readCopy,
   STALE_AFTER_MS,
   syncPlan,
@@ -253,7 +254,7 @@ async function pollInner(ctx: Ctx, group: GroupRow, alerts: AlertGate, outbox: G
   const loaded = await load(ctx, group);
   const got = await feedText(ctx, loaded.rows);
   if ('none' in got) return EMPTY('none');
-  const { copy } = copyOf(loaded.rows);
+  const { copy, at: lastTryAt } = copyOf(loaded.rows);
   const read = 'text' in got ? parseFeed(got.text, group.timezone) : null;
   const sendOk = await gate(ctx, group, alerts);
   if (!read || !read.ok) {
@@ -261,15 +262,20 @@ async function pollInner(ctx: Ctx, group: GroupRow, alerts: AlertGate, outbox: G
     await writeCopy(ctx, group, copy ?? { v: 1, events: [], goodAt: null }, false);
     // Zip 138: the Telegram waits until this streak of failed reads is an hour old. The first failed read leaves the streak's start (kept in
     // task_log, so a restart or redeploy never forgets it); a read that works removes it below. Two reads at once keep the earlier one.
-    const down = loaded.rows.find((r) => r.session_id === null && r.task === DOWN_SINCE_TASK && r.kind === 'mark');
+    const found = loaded.rows.find((r) => r.session_id === null && r.task === DOWN_SINCE_TASK && r.kind === 'mark');
+    // Reads that stopped for hours (the sync paused, the clock down) end the old streak: this failed read starts a new hour.
+    const paused = !!found && !!lastTryAt && ctx.nowMs - Date.parse(lastTryAt) > PAUSE_RESTARTS_STREAK_MS;
+    const down = paused ? undefined : found;
     if (!down) {
-      await ctx.db
-        .prepare(
-          `INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) SELECT ?1, ?2, NULL, ?3, 'mark', NULL, ?4
-           WHERE NOT EXISTS (SELECT 1 FROM task_log WHERE group_id = ?2 AND session_id IS NULL AND task = ?3 AND kind = 'mark')`,
-        )
-        .bind(newId(), group.id, DOWN_SINCE_TASK, ctx.nowIso)
-        .run();
+      await ctx.db.batch([
+        ...(paused ? [ctx.db.prepare("DELETE FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark'").bind(group.id, DOWN_SINCE_TASK)] : []),
+        ctx.db
+          .prepare(
+            `INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) SELECT ?1, ?2, NULL, ?3, 'mark', NULL, ?4
+             WHERE NOT EXISTS (SELECT 1 FROM task_log WHERE group_id = ?2 AND session_id IS NULL AND task = ?3 AND kind = 'mark')`,
+          )
+          .bind(newId(), group.id, DOWN_SINCE_TASK, ctx.nowIso),
+      ]);
     }
     const since = down ? Date.parse(down.at) : ctx.nowMs;
     const sent = sendOk && brokenLongEnough(ctx.nowMs, since) ? await send(ctx, group, [{ sessionId: null, task: BROKEN_TASK, text: BROKEN_TEXT }], loaded.rows) : 0;

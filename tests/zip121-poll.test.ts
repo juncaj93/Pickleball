@@ -752,6 +752,32 @@ describe('Zip 138: the can’t-read Telegram waits an hour', () => {
     expect(w.crSent()).toEqual([BROKEN_TEXT]);
   });
 
+  it('reads that stopped for over 3 hours mid-streak: the old start is dropped, the next failed read starts a new hour (no instant alert)', async () => {
+    const w = await world();
+    await step(w, good());
+    await step(w, bad());
+    await step(w, bad(), 20);
+    expect(w.crSent()).toEqual([]);
+    // Nothing is read for 4 hours (the sync paused, the clock down), then it is still failing.
+    w.app.advance(4 * 60 * 60_000);
+    await step(w, bad(), 0);
+    expect(w.sent.filter((t) => t === BROKEN_TEXT)).toEqual([]);
+    expect(await streakRows(w)).toHaveLength(1);
+    expect(Date.parse((await streakRows(w))[0].at)).toBe(w.app.now);
+    await step(w, bad(), 59);
+    expect(w.sent.filter((t) => t === BROKEN_TEXT)).toEqual([]);
+    await step(w, bad(), 1);
+    expect(w.sent.filter((t) => t === BROKEN_TEXT)).toEqual([BROKEN_TEXT]);
+  });
+
+  it('a gap of 2 hours (under the pause limit) does not restart a streak that is already over an hour', async () => {
+    const w = await world();
+    await step(w, good());
+    await step(w, bad());
+    await step(w, bad(), 120);
+    expect(w.sent.filter((t) => t === BROKEN_TEXT)).toEqual([BROKEN_TEXT]);
+  });
+
   it('turning the sync off clears a streak, so it never carries across', async () => {
     const w = await world();
     await step(w, good());

@@ -541,6 +541,11 @@ export function crAlerts(i: CrInput, plan: SyncPlan, issues: readonly CrIssue[],
  */
 export const DOWN_SINCE_TASK = 'cr_down';
 export const BROKEN_AFTER_MS = 60 * 60_000;
+/**
+ * If no read at all (good or failed) was tried for this long, the reads stopped (the sync was paused or the clock was down), so a streak from
+ * before the pause is not "continuous": a failed read after the pause starts a new hour. Normal reads come every 5 minutes, so a real outage never gets near this.
+ */
+export const PAUSE_RESTARTS_STREAK_MS = 3 * 60 * 60_000;
 
 /** True once the calendar has been unreadable continuously from `sinceMs` for an hour or more. */
 export const brokenLongEnough = (nowMs: number, sinceMs: number): boolean => Number.isFinite(sinceMs) && nowMs - sinceMs >= BROKEN_AFTER_MS;
