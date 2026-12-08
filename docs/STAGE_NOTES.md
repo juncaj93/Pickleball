@@ -10437,3 +10437,17 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
 - Backup export-20261206184050, Time Travel bookmark 00002d7f-00000002-00005139-de84ec0a9e46099836f166549f2d4284. Integrity checks all 0 before and after. No migration, clock Worker not redeployed (worker/ unchanged; the alert runs in the site).
 - Tests: unit 5195 passed (13 skipped) after merging 🎾133; full browser suite 113 of 113 green (admin-audit and admin-motion green on their rerun alone); after the 133 merge live, zip133, run, round2, audit-player-flows, admin-audit, late-fees, zip38 green. Admin Home 4 trips / 64 statements, 5 second check 2 / 16, before and after.
 - Live check (read only, backup address; the custom domain is not reachable from the build machine): Home and /admin 200, no page errors; record counts and last-change times of sessions, seats, players, credit, tournaments, tickets identical before and after.
+
+## 🎾135.points: BUILT, NOT DEPLOYED (Mon Dec 7, 2026)
+- Americano order (Alex, Dec 6): 1 most total points, 2 best point differential, 3 most wins. Uneven game counts (sit-outs, a late player, a
+  player who left): the same three as averages per game, compared as exact fractions. Players level on all three: the existing "Tied".
+- One sort, `pointsTable` in shared/americanoSchedule.ts, feeds admin Standings, the board, the reveal, End (Finalize), the 1st and 2nd prizes and
+  History, so all follow it. Overachiever unchanged (its own math, never reads the order). Locked doubles and Pick your partner unchanged.
+- Words (shared/americanoRule.ts): "Most total points. Tiebreakers: point differential, then wins." as a small line under the organizer's
+  Standings sheet and the End card's standings, and as History's note. Uneven: "Most points per game (players played different numbers of
+  games). Tiebreakers: point differential per game, then share of games won." The Tied card: "Same points, point differential and wins."
+- History: nights before Dec 6 keep "Ranked by wins (or share of games won), then total points." Zip 131's wins-first words are gone: live
+  (read Dec 7) shows the newest tournament is The Cold Open (Locked doubles, ended Dec 1), so no Americano night finished under Zip 131.
+- Tests: tests/zip135-points.test.ts (the six cases a to f, the words, and an 8 player night through the real server code: Standings, End,
+  the saved finish, the prizes, the reveal board and History agree); zip61's ranking tests moved to the new order; zip48's split test takes
+  the shared file's new name (americanoRule). No migration, no money, no switch.
