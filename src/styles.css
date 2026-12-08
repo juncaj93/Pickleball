@@ -38,6 +38,8 @@
   --primary-ink: #ffffff;
   --accent-text: var(--ok-fg);
   --accent-soft: #e2efe7;
+  --label-line: #cdd0cc; /* Zip 140: a game label pill (outlined, gray) */
+  --label-ink: #686e68;
   --focus: var(--primary);
 
   /* The logo's ball yellow, used sparingly. */
@@ -206,6 +208,8 @@
     --primary: #237a52;
     --primary-press: #1d6845;
     --accent-soft: #17301f;
+    --label-line: #3a4a40;
+    --label-ink: #a3aea6;
     --focus: #c9e83c;
     --ok-fg: #8fe0ad;
     --ok-bg: #15301f;
@@ -270,6 +274,8 @@
   --primary: #237a52;
   --primary-press: #1d6845;
   --accent-soft: #17301f;
+  --label-line: #3a4a40;
+  --label-ink: #a3aea6;
   --focus: #c9e83c;
   --ok-fg: #8fe0ad;
   --ok-bg: #15301f;

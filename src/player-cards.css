@@ -976,22 +976,10 @@ a[href] {
    neutral gray border, muted gray text. The border is taken out of the padding, so the pill is the same size as before. A canceled
    game's reason (.st-canceled) and the long-label soft box are not this rule and keep their look. */
 .schedule .game-note.note-pill {
-  --label-line: #cdd0cc;
-  --label-ink: #686e68;
   background: transparent;
   color: var(--label-ink);
   border: 1.5px solid var(--label-line);
   padding: 1.5px 9.5px;
-}
-:root[data-theme='dark'] .schedule .game-note.note-pill {
-  --label-line: #3a4a40;
-  --label-ink: #a3aea6;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) .schedule .game-note.note-pill {
-    --label-line: #3a4a40;
-    --label-ink: #a3aea6;
-  }
 }
 
 /* The time and the EXTRA tag under it travel together (no change to the layout of a normal card). */
