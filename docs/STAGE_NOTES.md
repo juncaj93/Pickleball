@@ -10463,3 +10463,6 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
 - After (read only): integrity 22 + 8 + 14 all 0 before and after; 10 data tables (counts, last rowid, last change) identical before and after.
   / and /admin 200, light and dark at 390 px, no page errors; /api/status 200; the live organizer page loads americanoRule-*.js. No read-only
   PIN in this session, so signed-in organizer screens were not opened. No tournament created.
+
+## 🎾136 live: Money page games in date order (Mon Dec 7, about 11:20 PM Eastern)
+Deployment 541b4d3f, rollback d2f4164f, backup export-20261208041353 (Time Travel bookmark 00002f36-00000000-0000513b-05104ad17212677629617b4b6b560ab8). No database change. Deployed inside Monday loud hours on Alex's typed go (override used on purpose).
