@@ -10438,7 +10438,7 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
 - Tests: unit 5195 passed (13 skipped) after merging 🎾133; full browser suite 113 of 113 green (admin-audit and admin-motion green on their rerun alone); after the 133 merge live, zip133, run, round2, audit-player-flows, admin-audit, late-fees, zip38 green. Admin Home 4 trips / 64 statements, 5 second check 2 / 16, before and after.
 - Live check (read only, backup address; the custom domain is not reachable from the build machine): Home and /admin 200, no page errors; record counts and last-change times of sessions, seats, players, credit, tournaments, tickets identical before and after.
 
-## 🎾135.points: BUILT, NOT DEPLOYED (Mon Dec 7, 2026)
+## 🎾135.points: LIVE (Mon Dec 7, 2026, about 10:52 PM Eastern; Alex's typed GO for tonight, loud hours overridden on purpose; no game until Tue Dec 8 7:30 PM)
 - Americano order (Alex, Dec 6): 1 most total points, 2 best point differential, 3 most wins. Uneven game counts (sit-outs, a late player, a
   player who left): the same three as averages per game, compared as exact fractions. Players level on all three: the existing "Tied".
 - One sort, `pointsTable` in shared/americanoSchedule.ts, feeds admin Standings, the board, the reveal, End (Finalize), the 1st and 2nd prizes and
@@ -10451,3 +10451,14 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
 - Tests: tests/zip135-points.test.ts (the six cases a to f, the words, and an 8 player night through the real server code: Standings, End,
   the saved finish, the prizes, the reveal board and History agree); zip61's ranking tests moved to the new order; zip48's split test takes
   the shared file's new name (americanoRule). No migration, no money, no switch.
+- Fresh reviewer: no bugs; one concern fixed (5d9a947): End saves a player who left with no finish place, so History's per-game check now
+  counts every saved row, as the sort does.
+- Tests on the final code: unit 5,203 passed, 0 failed. Browser: 113 of 114 scripts green (zip121, zip130 and run green on a rerun alone after
+  a container restart and a stray dev server); admin-r3 fails its known 15, as on plain main. Admin Home trips unchanged (no new read).
+- Live (read Dec 7): only 5 tournaments ever; the one Americano ("Test Tourney") was canceled. No Americano night has finished on live.
+- Backup export-20261208034849 in pickleball-backups (21 pieces, checked); Time Travel bookmark
+  00002f30-00000000-0000513b-7cd88273ebe37129b66999b61e157e1f.
+- Deployment d2f4164f (commit 5d9a947). Rollback: 0db2a2fd (🎾134, b738ac0). No migration, clock Worker not redeployed.
+- After (read only): integrity 22 + 8 + 14 all 0 before and after; 10 data tables (counts, last rowid, last change) identical before and after.
+  / and /admin 200, light and dark at 390 px, no page errors; /api/status 200; the live organizer page loads americanoRule-*.js. No read-only
+  PIN in this session, so signed-in organizer screens were not opened. No tournament created.
