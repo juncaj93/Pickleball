@@ -95,3 +95,8 @@
     font-size: 0.98rem;
   }
 }
+/* Zip 135: the Americano ranking in words, a quieter second line under the note. */
+.sl-rule {
+  font-size: 0.84rem;
+  line-height: 1.35;
+}

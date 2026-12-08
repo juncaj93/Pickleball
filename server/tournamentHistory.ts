@@ -11,6 +11,7 @@
 // Hidden tournaments stay out (the list's own rule). An old tournament (no games, no scores, no teams) answers with what it has.
 import type { Ctx } from './context';
 import { overWonOf } from '../shared/overachiever';
+import { americanoRuleWords } from '../shared/americanoRule';
 import { HttpError } from './http';
 import * as v from './validate';
 import { organizerIdRead } from './repo';
@@ -35,8 +36,18 @@ import {
   type TournamentDetailView,
 } from '../shared/tournamentHistory';
 
-/** Zip 131 (Alex, Dec 6): from this date Americano ranks wins (or win %), then point difference, then total points. */
-const AMERICANO_DIFF_FROM = '2026-12-06';
+/**
+ * Zip 135 (Alex, Dec 6): from this date Americano ranks most total points, then point difference, then wins (averages per game when game counts
+ * differ). Nights before it were finished under wins (or win %), then total points. Zip 131's wins, then difference, then points (live Dec 6 to
+ * Zip 135) finished no Americano night on live, so no night carries it.
+ */
+const AMERICANO_POINTS_FROM = '2026-12-06';
+
+/** History's note under an Americano night's standings, in the words of the rule the night was finished under. */
+export function americanoNote(uneven: boolean, beforePoints: boolean): string {
+  if (beforePoints) return `Ranked by ${uneven ? 'share of games won' : 'wins'}, then total points.`;
+  return americanoRuleWords(uneven);
+}
 
 type ResultRow = ResultSource & PrizeResult;
 
@@ -149,12 +160,12 @@ export async function tournamentHistoryDetail(ctx: Ctx): Promise<TournamentDetai
     });
   }
   const top = board.find((r) => r.medal);
-  // Zip 131 (Alex, Dec 6): point difference joined the Americano order. Earlier nights were finished under wins (or win %), then total points.
-  // Americano ranks by the share of games won when the schedule gave players different game counts (the night's own rule), else by wins.
+  // Zip 135 (Alex, Dec 6): Americano ranks by total points, then point difference, then wins; per game when the schedule gave players different
+  // game counts (the night's own rule). Earlier nights were finished under wins (or the share of games won), then total points.
   const counts = new Set(results.filter((r) => r.finish !== null).map((r) => r.wins + r.losses));
   const standingsNote =
     format === 'americano'
-      ? `Ranked by ${counts.size > 1 ? 'share of games won' : 'wins'}, then ${t.final_date && t.final_date < AMERICANO_DIFF_FROM ? 'total points' : 'point difference, then total points'}.`
+      ? americanoNote(counts.size > 1, !!t.final_date && t.final_date < AMERICANO_POINTS_FROM)
       : `${games.kind === 'doubles' && games.list.some((g) => g.stage === 'third') ? 'The Final and the 3rd place game set the top four.' : 'The Final’s winners first.'} ${scored ? 'W-L and point difference count every game.' : 'W-L counts every game.'}`;
   const gamesNote = !games.list.length ? 'No games were saved for this tournament.' : !scored ? 'Scores were not saved for these games, only who won.' : undefined;
   const { prizes, paidCents } = prizesOf(t.id, results, ledger, orgId, overWonOf((t as { award_pick?: string | null }).award_pick));
