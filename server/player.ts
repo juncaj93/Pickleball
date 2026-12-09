@@ -20,6 +20,7 @@ import {
   audit,
   confirmedOf,
   ensureSessions,
+  plannedStartsRead,
   getPlayers,
   getSession,
   type GroupRow,
@@ -195,7 +196,10 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
   const { group, playerId: meId, viewAsName } = await viewer(ctx);
   // Taken before the data is read, so a change in between shows up as a newer stamp on the next check.
   // Zip 62: it also brings the tournament card it built for this phone (its reads rode in the stamp's own trip), so it is not built twice.
-  const { stamp: version, tour: stampTour, awards: stampAwards, owed: stampOwed } = await changeStampAndTour(ctx, group, meId);
+  // Zip 144: the weekly upkeep's read (next weeks' games, ensureSessions just below) rides in the stamp's trip, as on admin Home since Zip 68.
+  // Only while the trip-saver is on (off: nothing new is asked, exactly as before). The upkeep then answers from it; nothing writes in between.
+  const upkeep = fewerDb(ctx)?.isFast() ? plannedStartsRead(group, ctx.nowMs) : null;
+  const { stamp: version, tour: stampTour, awards: stampAwards, owed: stampOwed } = await changeStampAndTour(ctx, group, meId, upkeep ? [upkeep] : []);
   // Zip 121 auto-in: only when the upkeep makes a game (nothing is asked otherwise).
   await ensureSessions(ctx.db, group, ctx.nowMs, autoInNew(ctx, group));
   // SPEED_FEWER_QUERIES (server/speed.ts): the reads below that do not depend on each other, in ONE trip (nothing when it is off).
