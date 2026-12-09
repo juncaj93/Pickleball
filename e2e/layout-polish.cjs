@@ -133,9 +133,22 @@ async function main() {
           e.remove();
           return out;
         };
+        // Zip 140 (on purpose): a SHORT comment (the game label pill) is an outlined gray pill: no fill, gray text and a thin gray line (the
+        // --label-ink and --label-line colors). A LONG comment keeps the site's soft tint and its text color (--accent-soft, --accent-text).
         const soft = probe('background:var(--accent-soft);color:var(--accent-text)');
-        const noteEl = document.querySelector('.note-pill:not(.st-canceled), .note-box:not(.st-canceled)');
-        const tokens = { noteBgOk: noteEl && getComputedStyle(noteEl).backgroundColor === soft.bg, noteColorOk: noteEl && getComputedStyle(noteEl).color === soft.color };
+        const label = probe('background:transparent;color:var(--label-ink);border:1.5px solid var(--label-line)');
+        const lineOf = probe('color:var(--label-line)').color;
+        const pillEl = document.querySelector('.game-note.note-pill:not(.st-canceled)');
+        const boxEl = document.querySelector('.game-note.note-box:not(.st-canceled)');
+        const ps = pillEl && getComputedStyle(pillEl);
+        const bs = boxEl && getComputedStyle(boxEl);
+        const tokens = {
+          pillBgOk: !!ps && ps.backgroundColor === label.bg,
+          pillColorOk: !!ps && ps.color === label.color,
+          pillLineOk: !!ps && ps.borderTopColor === lineOf && ps.borderTopStyle === 'solid',
+          boxBgOk: !!bs && bs.backgroundColor === soft.bg,
+          boxColorOk: !!bs && bs.color === soft.color,
+        };
         return { short: info(ids.short), long: info(ids.long), none: info(ids.none), rain: info(S8), normal: info(normal), tokens };
       }, { ids: w.extras, S8: S[8], normal: S[1] });
       const bad = [];
@@ -151,7 +164,7 @@ async function main() {
       else if (f.long.noteRadius > 16 || f.long.noteBg === 'rgba(0, 0, 0, 0)') bad.push('long comment is not a tinted box');
       if (f.none.noteClass) bad.push('no comment, yet a note shows');
       if (f.rain && !/note-pill/.test(f.rain.stClass || '')) bad.push(`canceled reason "Rain" should be a pill: ${f.rain.stClass}`);
-      if (!f.tokens.noteBgOk || !f.tokens.noteColorOk) bad.push(`comment colors are not the site’s accent tint/text: ${JSON.stringify(f.tokens)}`);
+      if (Object.values(f.tokens).some((ok) => !ok)) bad.push(`comment colors: short = outlined gray label pill, long = the site’s accent tint/text: ${JSON.stringify(f.tokens)}`);
       if (nrm.noteClass) bad.push(`a normal game shows a note: ${JSON.stringify(nrm)}`);
       // The long canceled reason (20 characters, "Thanksgiving week") is a soft box.
       const tg = await a.page.evaluate(() => [...document.querySelectorAll('.st-canceled')].map((e) => [e.textContent.trim(), e.className]));
