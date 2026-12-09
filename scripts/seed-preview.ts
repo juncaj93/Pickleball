@@ -87,8 +87,8 @@ async function main() {
   const zip60 = !zip51 && !args.includes('--zip55') && !zip56;
   // Zip 133 (🎾133.guest): the default opens on the "133: organizer guest" games, WITHOUT Zip 83's ended tournament (its Level check card and the
   // players' night view would bury them). `--zip63` builds the older default (the ended tournament) instead; every stage is on the test page.
-  const zip133 = zip60 && !zip60only && !args.includes('--zip63');
-  const built = await buildSmallPreview(Date.now(), { calm: !args.includes('--full'), zip51, zip55: !zip51, zip56: !zip51 && !args.includes('--zip55') && zip56, zip60, zip63: zip60 && !zip60only && !zip133, zip66: zip60 && !zip60only, zip133: false, zip140: zip133, zip141: zip133 });
+  const zip133 = zip60 && !zip60only && !args.includes('--zip63') && !args.includes('--zip145');
+  const built = await buildSmallPreview(Date.now(), { calm: !args.includes('--full'), zip51, zip55: !zip51, zip56: !zip51 && !args.includes('--zip55') && zip56, zip60, zip63: zip60 && !zip60only && !zip133 && !args.includes('--zip145'), zip66: zip60 && !zip60only, zip133: false, zip140: zip133, zip141: zip133, zip145: args.includes('--zip145') });
   const { summary } = built;
   // PREVIEW SWITCHES RULE, Zip 56: five more rows are ON on live (read Tue Nov 17, 2026, switch rows only) that the lists in
   // scripts/preview-world-small.ts do not have. They go on the real preview only (a local e2e world keeps its lists, so other zips' browser

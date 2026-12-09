@@ -111,7 +111,7 @@ export async function buildSmallPreview(
   /** `zip63`: Zip 60's profile, then the Tournament test page's "Countdown: 2 days left" stage (tickets open, 6 paid; Vic sees the pay countdown). */
   /** `zip60`: Zip 60's profile (the players vote the format): the Zip 55 profile with NO tournament open (Alex taps Create, the default is "Let players vote"; the Tournament test page has the vote stages). */
   /** `zip66`: one more of last month's games, played by Vic, Reese, Rowan and Wren (Zip 66's "Not signed up" row: who played lately). */
-  opts: { calm?: boolean; zip49?: boolean; zip51?: boolean; zip55?: boolean; zip56?: boolean; zip60?: boolean; zip63?: boolean; zip66?: boolean; zip133?: boolean; zip140?: boolean; zip141?: boolean } = {},
+  opts: { calm?: boolean; zip49?: boolean; zip51?: boolean; zip55?: boolean; zip56?: boolean; zip60?: boolean; zip63?: boolean; zip66?: boolean; zip133?: boolean; zip140?: boolean; zip141?: boolean; zip145?: boolean } = {},
 ): Promise<Seed> {
   const keep: string[] = [];
   /** Zip 38 (Christmas skin): the games the player screens need to show it (tonight, tomorrow); kept in the calm profile, hidden from the organizer's lists. */
@@ -845,6 +845,27 @@ export async function buildSmallPreview(
   await refresh();
   const names = (dash.players as { name: string }[]).map((p) => p.name).sort();
   if (names.join('|') !== [...SMALL_NAMES].sort().join('|')) throw new Error(`the small preview must have exactly the fixed names, has: ${names.join(', ')}`);
+  // 32b. Zip 145 (🎾145.tmrw): the calm preview keeps ONE game tonight and ONE game tomorrow, Vic in both (View as Vic: the TONIGHT tile next to the
+  //      TMRW tile, each with the green check), plus one game tomorrow Vic is not in (TMRW with no check) and one two days out (weekday).
+  if (opts.zip145) {
+    const dayAt = (days: number, h: number, m = 0) => localAt(N + (days + dayShift) * DAY, h, m);
+    const mk = async (days: number, h: number, m: number, note: string | null, names: string[]) => {
+      const g = await makeAt(Math.max(dayAt(days, h, m), Math.ceil((N + 30 * 60_000) / 900_000) * 900_000), 120, note);
+      await setCourt(g, 'booked');
+      for (const n of names) await join(n, g);
+      return g;
+    };
+    const ids: string[] = [];
+    ids.push((await mk(0, 20, 15, 'Tonight (Vic in)', ['Vic', 'Parker', 'Rowan'])).id);
+    ids.push((await mk(1, 18, 45, 'Tomorrow (Vic in)', ['Vic', 'Sage', 'Parker'])).id);
+    ids.push((await mk(1, 20, 0, 'Tomorrow (Vic out)', ['Rowan', 'Quinn'])).id);
+    ids.push((await mk(2, 19, 0, 'Two days out', ['Parker', 'Sage'])).id);
+    keep.length = 0;
+    keep.push(...ids);
+    lateMove = undefined;
+    await refresh();
+    summary.unshift('Zip 145 (view as Vic): tonight 8:15 PM (Vic in, TONIGHT tile) and tomorrow 6:45 PM (Vic in, TMRW tile with the check), tomorrow 8:00 PM (Vic out, TMRW, no check), two days out (weekday)');
+  }
 
   let calmSql = '';
   if (opts.calm) {
