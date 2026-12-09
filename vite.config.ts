@@ -112,6 +112,30 @@ function adminPage(): Plugin {
 }
 
 /**
+ * Zip 144, the DEV SERVER only (`npm run dev` and every browser test in e2e/, never a build): the admin tab files (src/pages/admin/tabFiles.ts)
+ * come in with the organizer code at once, as before Zip 144. On the dev server each tab is dozens of separate module requests, so its first
+ * load can take seconds on a busy machine, and the browser scripts tap a tab and act on it at once. Built files (preview and live) keep the
+ * split; e2e/zip144-tabs.cjs checks the split on a built preview.
+ */
+function eagerTabsInDev(): Plugin {
+  return {
+    name: 'pb-eager-tabs-dev',
+    apply: 'serve',
+    transform(code, id) {
+      if (!/\/src\/pages\/admin\/tabFiles\.ts$/.test(id)) return null;
+      const names: string[] = [];
+      let out = code.replace(/import\(["']\.\/(\w+)(?:\.tsx)?["']\)/g, (_m, name: string) => {
+        names.push(name);
+        return `Promise.resolve(__eager_${name})`;
+      });
+      if (names.length !== 4) throw new Error(`pb-eager-tabs-dev: expected 4 tab imports in tabFiles.ts, found ${names.length}`);
+      out = names.map((n) => `import * as __eager_${n} from './${n}';`).join('\n') + '\n' + out + '\nfor (const id of PRELOAD_ORDER) void loadTab(id);\n';
+      return { code: out, map: null };
+    },
+  };
+}
+
+/**
  * Zip 48, tests only (PB_ONE_FILE=1, set by tests/zip48-split.test.ts, never by a deploy): builds the site's STYLE the way it was before
  * the split, the organizer styles inside the main style file at their old place (src/adminSlot.ts stands for src/pages/AdminEntry.tsx), and the two
  * order-keeping style copies switched back (do-now-admin.css is do-now.css itself; admin-late.css is empty). The test compares the style
@@ -137,7 +161,7 @@ function oneFile(): Plugin {
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   return {
-    plugins: [react(), localApi(env.SETUP_TOKEN || 'local-dev-setup-token'), adminPage(), ...(process.env.PB_ONE_FILE === '1' ? [oneFile()] : [])],
+    plugins: [react(), localApi(env.SETUP_TOKEN || 'local-dev-setup-token'), adminPage(), eagerTabsInDev(), ...(process.env.PB_ONE_FILE === '1' ? [oneFile()] : [])],
     // Zip 12: the app version a saved copy of the player screen belongs to (src/lastScreen.ts throws away any other).
     // Zip 55: preview-only code (the Tournament test page) is built only when PB_PREVIEW_BUILD=1 (npm run deploy:preview sets it; a live deploy
     // clears it). False: the page is not in the built files at all.
