@@ -150,8 +150,13 @@ describe('Zip 48: the player download', () => {
     const page = read(split, 'index.html');
     expect(page).not.toMatch(/AdminEntry|zip11-|tournamentSchedule-/);
     const script = read(split, `assets/${asset(split, /^index-.*\.js$/)}`);
-    const admin = read(split, `assets/${asset(split, /^AdminEntry-.*\.js$/)}`);
-    // Words only the organizer screens draw: in the organizer file, not in the player file.
+    // Zip 144: the organizer file plus its tab files (Players, Money, History, Settings: src/pages/admin/tabFiles.ts, fetched when opened).
+    const tabFiles = readdirSync(join(split, 'assets')).filter((f) => /^(PlayersTab|MoneyTab|HistoryTab|SettingsTab)-.*\.js$/.test(f));
+    expect(tabFiles.length, 'one file per tab').toBe(4);
+    const admin = [`assets/${asset(split, /^AdminEntry-.*\.js$/)}`, ...tabFiles.map((f) => `assets/${f}`)].map((f) => read(split, f)).join('\n');
+    // The player file names no tab file either: they are reached only through the organizer file.
+    for (const f of tabFiles) expect(script.includes(f), `${f} in the player file`).toBe(false);
+    // Words only the organizer screens draw: in the organizer files, not in the player file.
     for (const w of ['Feature switches', 'Cancel game', 'Mark refunded', 'Add game', 'Edit game', 'Venue charge']) {
       expect(admin.includes(w), `"${w}" in the organizer file`).toBe(true);
       expect(script.includes(w), `"${w}" in the player file`).toBe(false);

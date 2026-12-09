@@ -52,11 +52,19 @@ import { OwedVenmoCards } from './admin/VenmoRequest';
 import { ExtensionOwedCard } from './admin/ExtendedTime';
 import { RequestButton, SecondChanceHome, UnpaidTextSheet } from './admin/SecondChance';
 import { MarkPaidRows, type MpRow, sharedDate } from './admin/MarkPaidRows';
-import { PlayersTab } from './admin/PlayersTab';
-import { SettingsTab } from './admin/SettingsTab';
-import { MoneyTab } from './admin/MoneyTab';
+// Zip 144: Players, Money, History and Settings load their code when opened (src/pages/admin/tabFiles.ts).
+import { type LazyTab, loadTab, preloadTabsWhenIdle, tabCode } from './admin/tabFiles';
+import { siteAnswers } from '../adminRecover';
+// Their style files, at the place the tabs' imports reached them before (Players, then Settings, then Money; History after Home's games).
+import '../players-redo.css';
+import './admin/tournament-detail.css';
+import './admin/tournament-history.css';
+import '../adjust-credit.css';
+import '../venue-alert.css';
+import '../totals-refresh.css';
 import { HomeGame, useOpenGames } from './admin/HomeV2';
-import { HISTORY_SEEN_KEY, HistoryTab } from './admin/HistoryTab';
+import { HISTORY_SEEN_KEY } from './admin/historySeen';
+import './admin/skills-history.css';
 import { cleanSeen, HISTORY_SEEN_PARAM, historyBadgeSpoken, historyBadgeText } from '../../shared/historyBadge';
 import { ClearChoices, FindSubLink } from './admin/LateFees';
 import { boxMinutes, ShortGameHeadsUp } from './admin/ShortGame';
@@ -287,6 +295,33 @@ const TABS: { id: Tab; label: string; Icon: () => ReactElement }[] = [
   { id: 'settings', label: 'Settings', Icon: GearIcon },
 ];
 
+/**
+ * Zip 144: one of the tabs whose code loads when opened (src/pages/admin/tabFiles.ts). Its code is normally here already (fetched while the
+ * phone was idle, or before the tab was switched to), so it draws at once, exactly as before. Only when the fetch failed does it show the
+ * usual error with Try again, which fetches it again.
+ */
+function TabSlot({ id, ctx }: { id: LazyTab; ctx: AdminCtx }) {
+  const [, setGot] = useState(0);
+  const [failed, setFailed] = useState<ApiError | null>(null);
+  const Code = tabCode(id);
+  useEffect(() => {
+    if (Code) return undefined;
+    let live = true;
+    loadTab(id).then(
+      () => live && setGot((n) => n + 1),
+      () => live && setFailed(new ApiError(0, 'tab_load_failed', "This tab didn't load. Check your signal and try again.")),
+    );
+    return () => {
+      live = false;
+    };
+  }, [Code, id, failed]);
+  if (Code) return <Code ctx={ctx} />;
+  // Try again: the site answers, so the file name is stale (a deploy since this page opened): reload the page once, as src/adminChunk.ts
+  // does for the organizer file. No signal: just try the fetch again.
+  if (failed) return <ErrorState error={failed} onRetry={() => void siteAnswers().then((up) => (up ? window.location.reload() : setFailed(null)))} />;
+  return null;
+}
+
 function Dashboard({ d, reload, quiet, live }: { d: AdminDashboard; reload: () => Promise<void>; quiet: () => Promise<boolean>; live: boolean }) {
   const [tab, setTab] = useState<Tab>('home');
   const [sheet, setSheet] = useState<{ kind: SheetKind; sessionId: string } | null>(null);
@@ -342,12 +377,31 @@ function Dashboard({ d, reload, quiet, live }: { d: AdminDashboard; reload: () =
     return onTabBack((back) => {
       const id = TABS.find((x) => x.id === back)?.id;
       if (!id || id === tabRef.current) return;
-      scrollOf.current[tabRef.current] = window.scrollY;
-      restoreTo.current = scrollOf.current[id] ?? 0;
-      setTab(id);
+      const go = () => {
+        if (wanted.current !== id || id === tabRef.current) return;
+        scrollOf.current[tabRef.current] = window.scrollY;
+        restoreTo.current = scrollOf.current[id] ?? 0;
+        setTab(id);
+      };
+      wanted.current = id;
+      if (id === 'home' || tabCode(id)) go();
+      else loadTab(id).then(go, go);
     });
   }, []);
+  // Zip 144: a tab whose code is not here yet stays behind the current one until it lands (the last tab tapped wins).
+  const wanted = useRef<Tab>(tab);
+  useEffect(() => {
+    preloadTabsWhenIdle();
+  }, []);
   function pickTab(id: Tab) {
+    wanted.current = id;
+    if (id === 'home' || id === tab || tabCode(id)) return showTab(id);
+    loadTab(id).then(
+      () => wanted.current === id && showTab(id),
+      () => wanted.current === id && showTab(id), // shows Try again in the tab
+    );
+  }
+  function showTab(id: Tab) {
     if (id === tab) {
       setSheet(null);
       if (id !== 'settings') setFresh((n) => n + 1);
@@ -409,11 +463,11 @@ function Dashboard({ d, reload, quiet, live }: { d: AdminDashboard; reload: () =
       {tab !== 'settings' && !r2 && <UpdatedLine at={checkedAt} />}
       <main className={`page has-tabs stack-lg${tab === 'settings' ? '' : ' admin-page'}`}>
         {tab === 'home' && <HomeTab key={fresh} ctx={ctx} onHistory={() => pickTab('history')} />}
-        {tab === 'players' && <PlayersTab key={fresh} ctx={ctx} />}
-        {tab === 'money' && <MoneyTab key={fresh} ctx={ctx} />}
+        {tab === 'players' && <TabSlot key={fresh} id="players" ctx={ctx} />}
+        {tab === 'money' && <TabSlot key={fresh} id="money" ctx={ctx} />}
         {/* The new History keeps its NEW group when you tap the History tab again (that is not leaving the tab). */}
-        {tab === 'history' && <HistoryTab key={d.adminV2 === true ? 'v2' : fresh} ctx={ctx} />}
-        {tab === 'settings' && <SettingsTab ctx={ctx} />}
+        {tab === 'history' && <TabSlot key={d.adminV2 === true ? 'v2' : fresh} id="history" ctx={ctx} />}
+        {tab === 'settings' && <TabSlot id="settings" ctx={ctx} />}
       </main>
       <nav className="tabbar" aria-label="Organizer sections">
         <ul>

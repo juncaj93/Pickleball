@@ -9,6 +9,7 @@ import { SessionCard } from './Sessions';
 import { TournamentHistory } from './TournamentHistory';
 import { SkillsHistory } from './SkillsHistory';
 import { lateDropsAll } from './todo';
+import { HISTORY_SEEN_KEY } from './historySeen';
 
 /** History: played sessions, or everything anyone did, newest first. Organizer only. */
 export function HistoryTab({ ctx }: { ctx: AdminCtx }) {
@@ -187,8 +188,8 @@ function Activity({ ctx }: { ctx: AdminCtx }) {
 
 // ---------- The new layout (ADMIN_V2) ----------
 
-/** When this phone last left the History tab (an ISO time, kept in this browser only: no database). */
-export const HISTORY_SEEN_KEY = 'pb_history_seen';
+// When this phone last left the History tab: src/pages/admin/historySeen.ts (Zip 144: shared with Home's badge without this file).
+export { HISTORY_SEEN_KEY } from './historySeen';
 
 /** Newest "createdAt" among entries, as milliseconds (0 when none). */
 const newestMs = (entries: ActivityEntry[] | null) => (entries ?? []).reduce((m, e) => Math.max(m, Date.parse(e.createdAt) || 0), 0);

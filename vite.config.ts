@@ -81,7 +81,10 @@ function adminPage(): Plugin {
       outDir = path.resolve(c.root, c.build.outDir);
     },
     writeBundle(_opts, bundle) {
-      const entry = Object.values(bundle).find((c) => c.type === 'chunk' && c.isDynamicEntry && /\/src\/pages\/AdminEntry\.tsx$/.test(c.facadeModuleId ?? ''));
+      // Zip 144: the tab files (src/pages/admin/tabFiles.ts) share pieces with the organizer file, so it can be a chunk with no single
+      // "facade" module: found by the module it holds.
+      const isAdminEntry = (id: string | null) => /\/src\/pages\/AdminEntry\.tsx$/.test(id ?? '');
+      const entry = Object.values(bundle).find((c) => c.type === 'chunk' && c.isDynamicEntry && (isAdminEntry(c.facadeModuleId) || c.moduleIds.some(isAdminEntry)));
       if (process.env.PB_ONE_FILE === '1' || !entry || entry.type !== 'chunk') return; // the tests' old-layout build: no admin.html
       const main = Object.values(bundle).find((c) => c.type === 'chunk' && c.isEntry);
       const mainName = main?.type === 'chunk' ? main.fileName : '';
