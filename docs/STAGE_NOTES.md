@@ -10679,3 +10679,5 @@ and a theoretical wait if a tap asked the database nothing (now read before the 
 Browser: 118 of 118 green (3387 checks); admin-audit (the Cancel game reload races the dialog's history step; main fails it the same under
 load), admin-motion and zip6 failed under load and passed alone. e2e/zip144-tabs.cjs on the preview 5 of 5.
 Preview: https://claude-new-session-deqirr.pickleball-club-9h0.pages.dev (deployment 352b46a7), seeded calm Dec 9, all four speed rows on.
+Unit: full run 5283 passed, 2 failed: zip127's pinned player load (page 6 trips, now 5 on purpose, same 44 statements: pin updated) and the
+known zip125 flake; both files then 31 of 31. tsc clean.
