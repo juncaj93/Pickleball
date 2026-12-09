@@ -92,9 +92,10 @@ export interface FewerQueriesDb extends D1Database {
   firstWithSwitches<T = Record<string, unknown>>(stmt: D1PreparedStatement): Promise<T | null>;
   /**
    * Zip 143: firstWithSwitches with more reads in the SAME trip (a player's 5 second check: the group row, the switch rows and which player
-   * this phone picked, one trip instead of three). Each extra read is SENT as `send` (it may not know the first row yet, so it uses its own
-   * subquery) and kept for the question the code ASKS later, word for word, which only the first row can name (`asked(row)`; null keeps
-   * nothing). Kept exactly like a prefetch answer: handed out once, thrown away at any write, used only while the switch is on for the
+   * this phone picked, one trip instead of three). Each extra read is SENT as `send` (it cannot know the first row yet, so it picks that row
+   * with a subquery) and kept for the question the code ASKS later, word for word, which only the first row can name (`asked(row)`; null
+   * keeps nothing). `keep(sent, row)` turns what was sent into that question's answer, or undefined to keep nothing (it checks the sent read
+   * picked the very same row). Kept exactly like a prefetch answer: handed out once, thrown away at any write, used only while the switch is on for the
    * request. Whenever firstWithSwitches would not batch (off, look-only, switch rows already read), it is exactly firstWithSwitches.
    */
   firstWithSwitchesAnd<T = Record<string, unknown>>(stmt: D1PreparedStatement, extras: ExtraRead<T>[]): Promise<T | null>;
