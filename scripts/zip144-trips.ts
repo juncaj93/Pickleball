@@ -1,5 +1,5 @@
 // Zip 144 (🎾144.speed2): prints every database trip I'm in, Drop out and tournament sign-up make, in order, on the calm preview world.
-//   npx vite-node scripts/zip144-trips.ts [-- --seq]
+//   npx vite-node scripts/zip144-trips.ts [-- --seq --alerts --where --old (the old way, kill switch off) --stage=<name>]
 import { handleApi } from '../server/app';
 import { createNodeD1 } from '../dev/nodeD1';
 import { previewPin } from './seed-preview-world';
@@ -38,7 +38,7 @@ function tag() {
   const frames = (new Error().stack ?? '').split('\n').slice(3).map((l) => /at (?:async )?([\w.<>]+) .*?(server|shared)\/(\w+)\.ts:(\d+)/.exec(l)).filter(Boolean).map((m) => `${m![1]}@${m![3]}:${m![4]}`);
   c.seq?.push('      <- ' + frames.slice(0, 6).join(' < '));
 }
-const env: any = { DB: traced, PREVIEW_CALM: 'on', ...(alerts ? { TELEGRAM_BOT_TOKEN: 'test-token', TELEGRAM_CHAT_ID: '12345' } : {}) };
+const env: any = { DB: traced, PREVIEW_CALM: 'on', ...(process.argv.includes('--old') ? { SPEED_FEWER_QUERIES: 'off' } : {}), ...(alerts ? { TELEGRAM_BOT_TOKEN: 'test-token', TELEGRAM_CHAT_ID: '12345' } : {}) };
 async function call(method: string, path: string, cookie = '', body?: unknown) {
   const h = new Headers({ Origin: 'https://preview.example' });
   if (cookie) h.set('Cookie', cookie);
