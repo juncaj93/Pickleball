@@ -10646,7 +10646,7 @@ money change, no game on (next Thu Dec 10 8 PM). The 5 second check left exactly
   /api/status 200, /api/admin/dashboard 401 without a PIN; a new phone at 390 px light and dark: GET /api/status + GET /api/group, the name
   picker, no page errors. Admin trips on live not measured (needs the read-only PIN; the trips test pins them at 4).
 
-## 🎾144.speed2: PREVIEW, waiting for Alex's go (Wed Dec 9, 2026)
+## 🎾144.speed2: LIVE (Wed Dec 9, 2026, about 12:58 PM Eastern)
 How the server reads and how the admin page downloads; never what it answers. No screen, word, money rule, alert or timing change; no
 database change; no new switch (it all sits behind the existing "Fewer database trips" row, SPEED_FEWER_QUERIES kill switch = the old way).
 1. I'm in, Drop out, tournament sign-up: the reads that do not wait on each other go in one trip (server/player.ts joinReads, dropReads;
@@ -10681,3 +10681,14 @@ load), admin-motion and zip6 failed under load and passed alone. e2e/zip144-tabs
 Preview: https://claude-new-session-deqirr.pickleball-club-9h0.pages.dev (deployment 352b46a7), seeded calm Dec 9, all four speed rows on.
 Unit: full run 5283 passed, 2 failed: zip127's pinned player load (page 6 trips, now 5 on purpose, same 44 statements: pin updated) and the
 known zip125 flake; both files then 31 of 31. tsc clean.
+LIVE (Alex's go, Wed Dec 9): deployment 374fc236 (commit 58f700d, main merged with nothing new on it), rollback e39c4cc9 (🎾143, c459569),
+backup export-20261209175648 in pickleball-backups (22 pieces, checked), Time Travel bookmark
+00003125-00000000-0000513c-37ff45325efa4b457a39d2edbea28345. No migration, no Worker change, no game on (next Thu Dec 10 8 PM).
+- Before: tsc clean; speed, tap, split, loader, deploy-guard and zip127 tests 121 passed; the live build's size guard 178.8 kB and
+  359.5 kB, inside. Integrity checks (main 22, extension 8, tournament 14) all 0 before and after.
+- Live check (read only, no PIN, https://pickleball-club-9h0.pages.dev; NOTE pickleball-club.pages.dev WITHOUT -9h0 is someone else's
+  site): / and /admin 200, /admin starts the organizer files (4 modulepreload lines) and names no tab file, organizer style
+  AdminEntry-DJbLpsbg.css (the same file as before), /api/status 200, /api/admin/dashboard 401 without a PIN, /logo-header.png gone
+  (the page answers); a new phone at 390 px light and dark: GET /api/status + GET /api/group only, the name picker, no page errors, no
+  writes. Admin trips and the tabs on live not tapped (needs the read-only PIN; the trips test pins them at 4, e2e/zip144-tabs.cjs passed
+  5 of 5 on the preview build).
