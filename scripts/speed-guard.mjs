@@ -10,6 +10,9 @@
 // The limit is the budget plus MARGIN_PCT. The trips half of the guard (admin Home at most 4 database trips, player Home and the 5 second
 // checks never more than today) is tests/zip143-speed-guard.test.ts; the server calls a screen makes on load are counted by e2e/zip143.cjs.
 // To raise a budget on purpose (a real new feature): change the number in scripts/speed-budget.json in the same commit and say why there.
+// A PREVIEW build (PB_PREVIEW_BUILD=1, npm run deploy:preview) only prints: it carries the preview-only test pages, which change how the
+// organizer files are split, so it writes no dist/admin.html (vite.config.ts adminPage) and its sizes are not the live ones. The budget is
+// for what phones get on live: `npm run build` and `npm run deploy` still fail on it.
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -46,7 +49,9 @@ export function check(dist = DIST) {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
-  const print = process.argv.includes('--print');
+  const preview = process.env.PB_PREVIEW_BUILD === '1';
+  const print = process.argv.includes('--print') || preview;
+  if (preview) console.log('Speed guard: preview build, numbers only (the budget is checked on live builds).');
   const res = check();
   for (const r of res) console.log(`${r.ok ? 'Speed guard ok:' : 'SPEED GUARD FAILED:'} ${r.line}`);
   if (!print && res.some((r) => !r.ok)) {
