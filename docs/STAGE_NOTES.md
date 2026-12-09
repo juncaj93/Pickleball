@@ -10591,7 +10591,7 @@ Deployment d2e91d5c (commit f2529b6), rollback 502979fb (🎾141, 11d9a96), back
 - Tests: tsc clean; unit 5,270 passed, 0 failed (13 skipped). Browser suite not run (wording only; e2e/zip66.cjs text updated, not run). Integrity checks (main 22, extension 8, tournament 14) all 0 before and after.
 - Live check (read only, via the backup address because the proxy here blocks pickleball.juncaj.net): / and /admin 200, /api/status 200, /api/admin/dashboard 401 without a PIN, the live files carry the new words.
 
-## 🎾143.speed: PREVIEW, waiting for Alex's go (Wed Dec 9, 2026)
+## 🎾143.speed: LIVE (Wed Dec 9, 2026, 7:36 AM Eastern)
 Measured first (read only, calm preview world on the BUILT site, `scripts/zip143-measure.ts`; trips and server time `scripts/zip143-speed.ts`;
 one database trip costs about 40 ms on live, see Zip 62's note, so the trip count is the time a phone waits).
 - Player Home first open: 2 server calls side by side (/api/status 1 trip, /api/group 9 trips), 179 kB compressed of script and style on the
@@ -10637,3 +10637,11 @@ so the size guard only prints on a preview build; `npm run build` and `npm run d
 Preview: https://claude-new-session-ql5428.pickleball-club-9h0.pages.dev (deployment 0ab062f1), seeded calm Dec 9, all four speed rows on.
 Checked there at 390 px light and dark: player Home GET /api/status + GET /api/group, admin Home GET /api/admin/dashboard only, History
 GET /api/admin/activity (+ the version check); screens as before.
+LIVE (Alex's go, Wed Dec 9): deployment e39c4cc9 (commit c459569), rollback d2e91d5c (🎾142, f2529b6), backup export-20261209123533 in
+pickleball-backups (22 pieces, checked), Time Travel bookmark 000030da-00000002-0000513c-8879741e5bed04b57ce0081c8aa75464. No migration, no
+money change, no game on (next Thu Dec 10 8 PM). The 5 second check left exactly as it was (Alex: do not slow it). LEFT FOR LATER not started.
+- Before the deploy: main merged (no change since the test runs), tsc clean, the speed, split, build and deploy-guard tests 121 passed.
+  The live build's size guard: 178.7 kB and 404.0 kB, inside. Integrity checks (main 22, extension 8, tournament 14) all 0 before and after.
+- Live check (read only, no PIN; the backup address): / and /admin 200, /admin starts the organizer files (4 modulepreload lines),
+  /api/status 200, /api/admin/dashboard 401 without a PIN; a new phone at 390 px light and dark: GET /api/status + GET /api/group, the name
+  picker, no page errors. Admin trips on live not measured (needs the read-only PIN; the trips test pins them at 4).
