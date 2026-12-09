@@ -72,7 +72,7 @@ function show(name: string, r: Awaited<ReturnType<typeof call>>) {
 show("I'm in", await call('POST', `/api/sessions/${target.id}/join`, vic, {}));
 // The phone sends the quote its Drop out dialog showed (shared/dropQuote.ts), worked out from the seat as Home drew it.
 const seat = JSON.parse((await call('GET', '/api/group', vic)).text).sessions.find((s: any) => s.id === target.id)?.mine;
-show('Drop out', await call('POST', `/api/sessions/${target.id}/withdraw`, vic, { quote: dropQuote(seat) }));
+show('Drop out', await call('POST', `/api/sessions/${target.id}/withdraw`, vic, process.argv.includes('--no-quote') ? {} : { quote: dropQuote(seat) }));
 const stageName = process.argv.find((a) => a.startsWith('--stage='))?.slice(8) ?? 'zip127_signup';
 const st = await call('POST', '/api/admin/tournament-test', admin, { stage: stageName });
 console.log('\nstage', stageName, st.status);
