@@ -36,6 +36,12 @@ function listen(page) {
   return calls;
 }
 
+// The browser tests run the DEVELOPMENT server, where React's StrictMode (src/main.tsx) mounts every screen twice on purpose, so each
+// start-up call shows up twice here (the built site, as phones get it, makes each once: scripts/zip143-measure.ts). So these checks count
+// DIFFERENT calls, and no call may appear more than twice: a new call, or one made over and over, still fails.
+const kinds = (calls) => [...new Set(calls)];
+const atMostTwice = (calls) => kinds(calls).every((k) => calls.filter((c) => c === k).length <= 2);
+
 (async () => {
   const NOW = Date.parse('2026-12-09T15:05:00.000Z'); // Wed Dec 9, 10:05 AM Eastern
   const b = await boot({ name: 'zip143', port: Number(process.env.E2E_PORT) || 5543, seedIso: '2026-12-09T15:05:00.000Z', nowMs: NOW, flags: ['--zip140', '--zip141'] });
@@ -48,8 +54,8 @@ function listen(page) {
       await page.goto(b.BASE + '/');
       await page.locator('.schedule:not([data-saved-copy]) [data-tier]').first().waitFor({ timeout: 30000 });
       await page.waitForTimeout(2500);
-      assert(calls.length <= LIMITS.playerHome, `player Home made ${calls.length} calls: ${calls.join(', ')}`);
-      assert(calls.filter((c) => c === 'GET /api/group').length === 1, `the games answer once: ${calls.join(', ')}`);
+      assert(kinds(calls).length <= LIMITS.playerHome, `player Home made ${kinds(calls).length} different calls: ${calls.join(', ')}`);
+      assert(kinds(calls).includes('GET /api/group') && atMostTwice(calls), `the games answer once (twice under the dev server's practice run): ${calls.join(', ')}`);
       assert(errors.length === 0, `page errors: ${errors.join(' | ')}`);
       await ctx.close();
     });
@@ -60,14 +66,14 @@ function listen(page) {
       await page.goto(b.BASE + '/admin');
       await page.locator('nav.tabbar').waitFor({ timeout: 30000 });
       await page.waitForTimeout(2500);
-      assert(calls.length === LIMITS.adminHome && calls[0] === 'GET /api/admin/dashboard', `admin Home made ${calls.length} calls: ${calls.join(', ')}`);
+      assert(kinds(calls).length === LIMITS.adminHome && kinds(calls)[0] === 'GET /api/admin/dashboard' && atMostTwice(calls), `admin Home made ${kinds(calls).length} different calls: ${calls.join(', ')}`);
       for (const tab of ['Players', 'Money', 'History', 'Settings', 'Home']) {
         calls.length = 0;
         await page.locator('nav.tabbar button', { hasText: tab }).first().click();
         await page.waitForTimeout(1500);
         const extra = calls.filter((c) => c !== 'GET /api/admin/version');
         const limit = tab === 'History' ? LIMITS.historyTab : 0;
-        assert(extra.length <= limit, `${tab} tab made ${extra.length} calls: ${extra.join(', ')}`);
+        assert(kinds(extra).length <= limit && atMostTwice(extra), `${tab} tab made ${kinds(extra).length} different calls: ${extra.join(', ')}`);
       }
       assert(errors.length === 0, `page errors: ${errors.join(' | ')}`);
       await ctx.close();
