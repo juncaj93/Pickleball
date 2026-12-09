@@ -13,7 +13,7 @@ import type { D1Database, D1PreparedStatement } from './db';
 import { revealHolding } from '../shared/reveal';
 import { overWonOf } from '../shared/overachiever';
 import { HttpError } from './http';
-import { audit, flatOf, type GroupRow, loadRosters, loadSessions, lookbackIso, lookbackRead, organizerIdOf, type ReadSpec, rostersRead, type SessionRow, sessionsRead, visibleFrom } from './repo';
+import { audit, flatOf, type GroupRow, groupByIdRead, loadRosters, loadSessions, lookbackIso, lookbackRead, organizerIdOf, type ReadSpec, rostersRead, type SessionRow, sessionsRead, visibleFrom } from './repo';
 import { asFewer } from './speed';
 import type { GroupSettings } from '../shared/settings';
 import { OPEN_FEE } from './lateFees';
@@ -950,7 +950,8 @@ export interface AutoCredit {
  */
 export async function autoCreditFor(db: D1Database, session: SessionRow, settings: GroupSettings): Promise<AutoCredit | null> {
   if (session.status === 'canceled' || session.finalized_at) return null;
-  const group = await db.prepare('SELECT * FROM groups WHERE id = ?').bind(session.group_id).first<GroupRow>();
+  const gr = groupByIdRead(session.group_id);
+  const group = await db.prepare(gr.sql).bind(...gr.values).first<GroupRow>();
   if (!group) return null;
   // The price comes from the caller's settings (this request's "Short games" answer rides on them), not the row just read.
   return { groupId: group.id, organizerId: await organizerIdOf(db, group), priceCents: flatOf(session, settings) };
@@ -1001,15 +1002,20 @@ export function autoCreditStatements(db: D1Database, auto: AutoCredit, sessionId
  * What auto credit did on a seat at `nowIso` (0 when nothing), and whether it
  * paid the seat. Logs it in History > Activity under the player's name.
  */
-export async function auditAutoCredit(db: D1Database, groupId: string, sessionId: string, playerId: string, nowIso: string): Promise<{ cents: number; paid: boolean }> {
-  const row = await db
-    .prepare(
-      `SELECT COALESCE(SUM(l.amount_cents), 0) AS cents,
+/** auditAutoCredit's read, word for word (Zip 144: I'm in sends it with the cash out offer's read, one trip). */
+export const autoCreditAuditRead = (sessionId: string, playerId: string, nowIso: string): ReadSpec => ({
+  sql: `SELECT COALESCE(SUM(l.amount_cents), 0) AS cents,
          (SELECT payment_status FROM session_players WHERE session_id = ?1 AND player_id = ?2) AS status,
          (SELECT display_name FROM players WHERE id = ?2) AS name
        FROM credit_ledger l WHERE l.kind = 'used' AND l.reason = 'auto' AND l.session_id = ?1 AND l.player_id = ?2 AND l.created_at = ?3 AND l.ended_at IS NULL`,
-    )
-    .bind(sessionId, playerId, nowIso)
+  values: [sessionId, playerId, nowIso],
+});
+
+export async function auditAutoCredit(db: D1Database, groupId: string, sessionId: string, playerId: string, nowIso: string): Promise<{ cents: number; paid: boolean }> {
+  const r = autoCreditAuditRead(sessionId, playerId, nowIso);
+  const row = await db
+    .prepare(r.sql)
+    .bind(...r.values)
     .first<{ cents: number; status: string | null; name: string | null }>();
   const cents = row?.cents ?? 0;
   if (cents <= 0) return { cents: 0, paid: false };
@@ -1025,21 +1031,45 @@ export async function auditAutoCredit(db: D1Database, groupId: string, sessionId
  * game?". Only when it matters: the seat is confirmed and unpaid, still owes,
  * and a request is pending. `cents` is the part of the request it would take.
  */
-export async function cashOutOffer(db: D1Database, session: SessionRow, playerId: string, settings: GroupSettings): Promise<{ requestId: string; requestCents: number; cents: number; owedCents: number; usableCents: number } | null> {
-  if (session.status === 'canceled' || session.finalized_at) return null;
-  const row = await db
-    .prepare(
-      `SELECT r.id AS request_id, r.amount_cents AS request_cents,
+/** cashOutOffer's first read, word for word (Zip 144: I'm in sends it with auto credit's read, one trip). */
+export const cashOutOfferRead = (sessionId: string, playerId: string): ReadSpec => ({
+  sql: `SELECT r.id AS request_id, r.amount_cents AS request_cents,
          ${POT('?2')} - ${RESERVED('?2')} AS usable,
          (SELECT COALESCE(SUM(amount_cents), 0) FROM credit_ledger WHERE kind = 'used' AND session_id = ?1 AND player_id = ?2 AND ended_at IS NULL) AS used
        FROM refund_requests r
        WHERE r.player_id = ?2 AND r.status = 'pending'
          AND EXISTS (SELECT 1 FROM session_players WHERE session_id = ?1 AND player_id = ?2 AND status = 'confirmed' AND payment_status = 'unpaid')`,
-    )
-    .bind(session.id, playerId)
-    .first<{ request_id: string; request_cents: number; usable: number; used: number }>();
+  values: [sessionId, playerId],
+});
+
+type OfferRow = { request_id: string; request_cents: number; usable: number; used: number };
+
+/**
+ * Zip 144: cashOutOffer's first read on its own (I'm in reads it right after the seat is taken, in the same trip as auto credit's read, and hands
+ * it to cashOutOffer later). Nothing that runs in between writes what it reads (the late-drop marks and the History line only).
+ */
+export async function cashOutOfferRow(db: D1Database, session: SessionRow, playerId: string): Promise<OfferRow | null> {
+  if (session.status === 'canceled' || session.finalized_at) return null;
+  const r = cashOutOfferRead(session.id, playerId);
+  return db
+    .prepare(r.sql)
+    .bind(...r.values)
+    .first<OfferRow>();
+}
+
+export async function cashOutOffer(
+  db: D1Database,
+  session: SessionRow,
+  playerId: string,
+  settings: GroupSettings,
+  /** Zip 144: the first read, already made (cashOutOfferRow); undefined: read here, as before. */
+  read?: OfferRow | null,
+): Promise<{ requestId: string; requestCents: number; cents: number; owedCents: number; usableCents: number } | null> {
+  if (session.status === 'canceled' || session.finalized_at) return null;
+  const row = read !== undefined ? read : await cashOutOfferRow(db, session, playerId);
   if (!row) return null;
-  const group = await db.prepare('SELECT * FROM groups WHERE id = ?').bind(session.group_id).first<GroupRow>();
+  const gr = groupByIdRead(session.group_id);
+  const group = await db.prepare(gr.sql).bind(...gr.values).first<GroupRow>();
   if (!group || playerId === (await organizerIdOf(db, group))) return null;
   // Zip 42 "Guest spot": a seat with its guest in owes two shares (no guest: the flat price, as before).
   const owed = flatOf(session, settings) * (await seatUnitsOf(db, session.id, playerId)) - row.used;

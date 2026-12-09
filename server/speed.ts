@@ -99,6 +99,28 @@ export interface FewerQueriesDb extends D1Database {
    * request. Whenever firstWithSwitches would not batch (off, look-only, switch rows already read), it is exactly firstWithSwitches.
    */
   firstWithSwitchesAnd<T = Record<string, unknown>>(stmt: D1PreparedStatement, extras: ExtraRead<T>[]): Promise<T | null>;
+  /**
+   * Zip 144: a read that must come before anything else the request reads or writes (the Second Chance switch a tap reads before it runs,
+   * server/secondChance.ts tapWatch), sent INSIDE the request's first trip instead of a trip of its own. It rides the sign-in or group trip
+   * (firstWithSwitches / firstWithSwitchesAnd); if the request's first database call is anything else, it is read on its own just before that
+   * call, so it is still read before everything else, exactly as before. null when it cannot ride (off, look-only): then the caller reads it
+   * itself, as before.
+   */
+  rideFirst<T = Record<string, unknown>>(sql: string, values: unknown[]): Promise<T | null> | null;
+  /**
+   * Zip 144: more reads for the player's group trip (server/auth.ts groupWithPhone), given the SQL that picks the group's id and its values (the
+   * plain address or the private link). A tap names the game it is for before it knows the group: the game's row then rides that same trip.
+   * Used by the next groupWithPhone of the request only (then forgotten); nothing when off.
+   */
+  alsoInGroupTrip(build: (idSql: string, values: unknown[]) => ExtraRead<any>): void;
+  /** Zip 144: what alsoInGroupTrip queued (handed out once). */
+  takeGroupTripExtras(idSql: string, values: unknown[]): ExtraRead<any>[];
+  /**
+   * Zip 144: the database itself, for work sent off to run beside the request (a Telegram alert: its own rate rows and its last-sent mark). Its
+   * reads and writes then go straight to the database and never make the request forget the answers it read early (as if that work had run a
+   * moment later, which it may always have).
+   */
+  direct(): D1Database;
 }
 
 /** Zip 143: one extra read for firstWithSwitchesAnd. */
@@ -138,6 +160,21 @@ export function fewerQueriesDb(inner: D1Database, mode: 'fast' | 'decide'): Fewe
   // Zip 68: the switch rows read together with the sign-in check (firstWithSwitches), waiting for the first switch question. Only good for
   // the generation it was read in (a write after it means the question reads them again, as before).
   let primed: { rows: { group_id: string; task: string }[]; generation: number } | null = null;
+  // Zip 144: reads waiting to ride the request's first trip (rideFirst), and the group trip's extra reads (alsoInGroupTrip).
+  let riders: { stmt: D1PreparedStatement; resolve: (v: unknown) => void; reject: (e: unknown) => void }[] = [];
+  let groupExtras: ((idSql: string, values: unknown[]) => ExtraRead<any>)[] = [];
+  /** Riders still waiting when the request's first call is not a sign-in or group trip: read now, before that call (one trip, as before). */
+  const flushRiders = async (): Promise<void> => {
+    const list = riders;
+    riders = [];
+    if (list.length === 0) return;
+    const res = list.length === 1 ? null : await inner.batch(list.map((r) => r.stmt)).catch(() => null);
+    if (res && res.length === list.length) {
+      list.forEach((r, i) => r.resolve((res[i].results ?? [])[0] ?? null));
+      return;
+    }
+    for (const r of list) await r.stmt.first().then(r.resolve, r.reject);
+  };
   const forget = () => {
     generation++;
     known = null;
@@ -175,6 +212,7 @@ export function fewerQueriesDb(inner: D1Database, mode: 'fast' | 'decide'): Fewe
       return new Stmt(this.inner.bind(...values), this.sql, this.read, values);
     }
     first<T = Record<string, unknown>>(): Promise<T | null> {
+      if (riders.length) return flushRiders().then(() => this.first<T>());
       // Off for this request (or the answer was sent): the database's own call, untouched (not even an extra wait).
       if (state === 'plain') {
         this.plainWrite();
@@ -222,6 +260,7 @@ export function fewerQueriesDb(inner: D1Database, mode: 'fast' | 'decide'): Fewe
       if (!this.read && speedKnown && this.sql.includes('task_log')) speedKnown = null;
     }
     all<T = Record<string, unknown>>(): Promise<D1Result<T>> {
+      if (riders.length) return flushRiders().then(() => this.all<T>());
       if (state === 'plain') {
         this.plainWrite();
         return this.inner.all<T>();
@@ -230,6 +269,7 @@ export function fewerQueriesDb(inner: D1Database, mode: 'fast' | 'decide'): Fewe
       return remembered('all', this.sql, this.values, () => this.inner.all<T>());
     }
     run(): Promise<D1Result> {
+      if (riders.length) return flushRiders().then(() => this.run());
       if (state === 'plain') this.plainWrite();
       if (state === 'plain' || this.read) return this.inner.run();
       return writeDone(this.inner.run());
@@ -249,7 +289,8 @@ export function fewerQueriesDb(inner: D1Database, mode: 'fast' | 'decide'): Fewe
       }
       return new Stmt(inner.prepare(sql), sql, isReadSql(sql));
     },
-    batch: (statements: D1PreparedStatement[]) => {
+    batch: (statements: D1PreparedStatement[]): Promise<D1Result[]> => {
+      if (riders.length) return flushRiders().then(() => db.batch(statements));
       const plain = statements.map((s) => (s instanceof Stmt ? s.inner : s));
       if (state === 'plain') {
         if (speedKnown && statements.some((s) => s instanceof Stmt && !s.read && s.sql.includes('task_log'))) speedKnown = null;
@@ -271,34 +312,68 @@ export function fewerQueriesDb(inner: D1Database, mode: 'fast' | 'decide'): Fewe
       state = 'plain';
       speedKnown = null;
       forget();
+      groupExtras = [];
+      // A rider no call took (the request read nothing at all): read now, nothing was written before it.
+      const left = riders;
+      riders = [];
+      for (const r of left) r.stmt.first().then(r.resolve, r.reject);
+    },
+    rideFirst: <T>(sql: string, values: unknown[]): Promise<T | null> | null => {
+      if (state === 'plain' || lookOnly) return null;
+      return new Promise<T | null>((resolve, reject) => riders.push({ stmt: inner.prepare(sql).bind(...values), resolve: resolve as (v: unknown) => void, reject }));
+    },
+    alsoInGroupTrip: (build) => {
+      if (state !== 'plain' && !lookOnly) groupExtras.push(build);
+    },
+    direct: () => inner,
+    takeGroupTripExtras: (idSql, values) => {
+      const list = groupExtras;
+      groupExtras = [];
+      return list.map((b) => b(idSql, values));
     },
     isFast: () => state === 'fast' && !lookOnly,
     firstWithSwitches: async <T>(stmt: D1PreparedStatement): Promise<T | null> => {
       if (state === 'plain' || lookOnly || known || primed || !(stmt instanceof Stmt) || !stmt.read) return stmt.first<T>();
+      // Zip 144: reads waiting to ride the first trip go in it too (after the two, so their places never move).
+      const ride = riders;
+      riders = [];
       const startedAt = generation;
-      const results = await inner.batch([stmt.inner, inner.prepare(ALL_SWITCHES_READ)]).catch(() => null);
-      // A failed batch (no task_log table yet): the check on its own, and the switch rows later on their own, exactly as before.
-      if (!results || results.length !== 2) return stmt.first<T>();
+      const results = await inner.batch([stmt.inner, inner.prepare(ALL_SWITCHES_READ), ...ride.map((r) => r.stmt)]).catch(() => null);
+      // A failed batch (no task_log table yet): the riders and the check on their own, and the switch rows later on their own, exactly as before.
+      if (!results || results.length !== 2 + ride.length) {
+        riders = [...ride, ...riders];
+        return stmt.first<T>();
+      }
+      ride.forEach((r, i) => r.resolve((results[2 + i].results ?? [])[0] ?? null));
       if (generation === startedAt && (state as string) !== 'plain') primed = { rows: (results[1].results ?? []) as { group_id: string; task: string }[], generation };
       return ((results[0].results ?? [])[0] ?? null) as T | null;
     },
     firstWithSwitchesAnd: async <T>(stmt: D1PreparedStatement, extras: ExtraRead<T>[]): Promise<T | null> => {
-      if (extras.length === 0 || state === 'plain' || lookOnly || known || primed || !(stmt instanceof Stmt) || !stmt.read || !extras.every((e) => isReadSql(e.send.sql))) {
+      if (extras.length === 0 || state === 'plain' || lookOnly || !(stmt instanceof Stmt) || !stmt.read || !extras.every((e) => isReadSql(e.send.sql))) {
         return db.firstWithSwitches<T>(stmt);
       }
+      // Zip 144: the switch rows already read (and nothing written since): the extras still ride with the first read, without them.
+      const sw = !known && !primed;
+      const at = sw ? 2 : 1;
+      const ride = riders;
+      riders = [];
       const startedAt = generation;
       const results = await inner
-        .batch([stmt.inner, inner.prepare(ALL_SWITCHES_READ), ...extras.map((e) => inner.prepare(e.send.sql).bind(...e.send.values))])
+        .batch([stmt.inner, ...(sw ? [inner.prepare(ALL_SWITCHES_READ)] : []), ...extras.map((e) => inner.prepare(e.send.sql).bind(...e.send.values)), ...ride.map((r) => r.stmt)])
         .catch(() => null);
-      // A failed batch (a database without task_log yet): the first read on its own, as before.
-      if (!results || results.length !== 2 + extras.length) return stmt.first<T>();
+      // A failed batch (a database without task_log yet): the riders and the first read on their own, as before.
+      if (!results || results.length !== at + extras.length + ride.length) {
+        riders = [...ride, ...riders];
+        return stmt.first<T>();
+      }
+      ride.forEach((r, i) => r.resolve((results[at + extras.length + i].results ?? [])[0] ?? null));
       const row = ((results[0].results ?? [])[0] ?? null) as T | null;
       if (generation === startedAt && (state as string) !== 'plain') {
-        primed = { rows: (results[1].results ?? []) as { group_id: string; task: string }[], generation };
+        if (sw) primed = { rows: (results[1].results ?? []) as { group_id: string; task: string }[], generation };
         extras.forEach((e, i) => {
           const ask = e.asked(row);
           if (!ask) return;
-          const res = results[2 + i];
+          const res = results[at + i];
           const sent = e.kind === 'first' ? (res.results[0] ?? null) : { results: res.results, meta: res.meta };
           const value = e.keep ? e.keep(sent, row) : sent;
           if (value === undefined) return;
@@ -309,6 +384,7 @@ export function fewerQueriesDb(inner: D1Database, mode: 'fast' | 'decide'): Fewe
       return row;
     },
     prefetch: async (reads) => {
+      if (riders.length) await flushRiders();
       // Not on a look-only database ("Pretend it's...", the read-only PIN): their batches are not plain reads (server/pretend.ts).
       if (state !== 'fast' || lookOnly) return;
       // One entry per distinct read; `uses`: how many times the screen will ask it (listed that many times).

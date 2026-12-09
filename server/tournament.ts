@@ -10,7 +10,8 @@ import * as v from './validate';
 import { organizerSignedIn } from './zip13';
 import { ADMIN_COOKIE } from './context';
 import { VIEW_ONLY_COOKIE_PREFIX, VIEW_ONLY_SESSION_PREFIX } from './viewOnly';
-import { audit, type GroupRow, organizerIdOf, organizerIdRead, playersRead, type ReadSpec } from './repo';
+import { audit, type GroupRow, organizerIdOf, organizerIdRead, playerNameRead, playersRead, type ReadSpec } from './repo';
+import { asFewer } from './speed';
 import { localParts } from '../shared/time';
 import { addDays } from '../shared/venueAlert';
 import { boardRows, RESULT_AGAINST_SQL, resultsShowing } from '../shared/results';
@@ -2544,16 +2545,26 @@ function readDates(body: Record<string, unknown>, open: readonly string[]): stri
  * A player's own tap in History, under their own name. No phone code (Zip 30 "Acting for others" keeps to the game taps it was built for;
  * a tournament sign-up never shows on its Home card).
  */
-export async function logPlayer(ctx: Ctx, group: GroupRow, playerId: string, action: string, details: Record<string, unknown>) {
-  const p = await ctx.db.prepare('SELECT display_name FROM players WHERE id = ?').bind(playerId).first<{ display_name: string }>();
-  const name = p?.display_name ?? 'A player';
+export async function logPlayer(ctx: Ctx, group: GroupRow, playerId: string, action: string, details: Record<string, unknown>, known?: string) {
+  // Zip 144: `known` is the same read made earlier in the tap's own trip (a name never changes inside a tap); undefined: read here, as before.
+  const p = known === undefined ? await ctx.db.prepare('SELECT display_name FROM players WHERE id = ?').bind(playerId).first<{ display_name: string }>() : null;
+  const name = known ?? p?.display_name ?? 'A player';
   await audit(ctx.db, group.id, null, action, { player: name, playerId, ...details }, ctx.nowIso, name);
 }
 
+/** mySignup's read, word for word (Zip 144: Sign up sends it early, and once more at the end of its own save). */
+const mySignupRead = (tournamentId: string, playerId: string) => ({ sql: 'SELECT id, status, picked_level, dates, format_vote FROM tournament_signups WHERE tournament_id = ? AND player_id = ?', values: [tournamentId, playerId] as unknown[] });
+/** Sign up's first-pick read, word for word (Zip 144). */
+const firstPickRead = (tournamentId: string, playerId: string) => ({
+  sql: "SELECT level FROM tournament_level_history WHERE tournament_id = ? AND player_id = ? AND set_by = 'player' ORDER BY created_at, rowid LIMIT 1",
+  values: [tournamentId, playerId] as unknown[],
+});
+
 export async function mySignup(db: D1Database, tournamentId: string, playerId: string) {
+  const r = mySignupRead(tournamentId, playerId);
   return db
-    .prepare('SELECT id, status, picked_level, dates, format_vote FROM tournament_signups WHERE tournament_id = ? AND player_id = ?')
-    .bind(tournamentId, playerId)
+    .prepare(r.sql)
+    .bind(...r.values)
     .first<{ id: string; status: string; picked_level: number; dates: string; format_vote: string | null }>();
 }
 
@@ -2564,9 +2575,25 @@ export async function mySignup(db: D1Database, tournamentId: string, playerId: s
  */
 export async function playerTournamentSignup(ctx: Ctx, who: TournamentActor, body: Record<string, unknown>) {
   const { t, playerId } = await playerTarget(ctx, who, body);
+  // Zip 144: while "Fewer database trips" is on, the reads before the save go in ONE trip (the first pick, the sign-up as it is, the name the
+  // History line uses, and the organizer's id when the save or the vote asks it), and the sign-up as it landed rides the save's own batch.
+  // Each is answered exactly as if read on its own (server/speed.ts prefetch). Off: as before.
+  const fewer = asFewer(ctx.db);
+  const fast = !!fewer?.isFast();
+  if (fast) {
+    const org = who.group.organizer_player_id ? [{ kind: 'first' as const, ...organizerIdRead(who.group) }] : [];
+    await fewer!.prefetch([
+      { kind: 'first', ...firstPickRead(t.id, playerId) },
+      { kind: 'first', ...mySignupRead(t.id, playerId) },
+      { kind: 'first', ...playerNameRead(playerId) },
+      ...(statusOf(t) === 'tickets' || (isVoteSource(t.format_source) && !t.final_date && ticketsEverOpened(t)) ? org : []),
+    ]);
+  }
+  const knownName = fast ? ((await ctx.db.prepare(playerNameRead(playerId).sql).bind(playerId).first<{ display_name: string }>())?.display_name ?? 'A player') : undefined;
+  const fp = firstPickRead(t.id, playerId);
   const first = await ctx.db
-    .prepare("SELECT level FROM tournament_level_history WHERE tournament_id = ? AND player_id = ? AND set_by = 'player' ORDER BY created_at, rowid LIMIT 1")
-    .bind(t.id, playerId)
+    .prepare(fp.sql)
+    .bind(...fp.values)
     .first<{ level: number }>();
   // Zip 127: one of the five; a level from the old list (a sheet open from before) is saved snapped to the nearest of the five. A first pick
   // on the old list (3.2, in the level history) comes back as the nearest of the five.
@@ -2584,7 +2611,9 @@ export async function playerTournamentSignup(ctx: Ctx, who: TournamentActor, bod
   // Zip 115: Pick your partner's step 2: the partner picked (none: the open list), checked as an ask is, written in the same batch.
   const partnerId = isPartner(t) && typeof body.partnerId === 'string' && body.partnerId ? v.id(body.partnerId, 'partnerId') : null;
   if (partnerId) await checkSignupPick(ctx.db, t, who.group.id, playerId, partnerId);
-  const [, listRow] = await ctx.db.batch([
+  // Zip 144: the sign-up as it landed, read at the end of the same batch (nothing else writes in between): the History line's level below.
+  const landedRead = fast && !first && (!before || before.status !== 'in') ? mySignupRead(t.id, playerId) : null;
+  const saved = await ctx.db.batch([
     // The level history gets the pick only the first time (first in the batch, so the list row below reads it).
     ctx.db
       .prepare(
@@ -2625,7 +2654,10 @@ export async function playerTournamentSignup(ctx: Ctx, who: TournamentActor, bod
         ]
       : []),
     ...(partnerId ? pickStatements(ctx.db, t.id, playerId, partnerId, ctx.nowIso) : []),
+    ...(landedRead ? [ctx.db.prepare(landedRead.sql).bind(...landedRead.values)] : []),
   ]);
+  const listRow = saved[1];
+  const landed = landedRead ? ((saved[saved.length - 1].results ?? [])[0] ?? null) as Awaited<ReturnType<typeof mySignup>> : undefined;
   changedOrLookAgain(listRow);
   // (The pick is its own statement: refused when the partner paired with someone meanwhile; the sign-up stands, on the open list.)
   if (partnerId && (await ctx.db.prepare('SELECT 1 AS x FROM tournament_signups WHERE tournament_id = ? AND player_id = ? AND partner_id = ?').bind(t.id, playerId, partnerId).first())) {
@@ -2635,9 +2667,9 @@ export async function playerTournamentSignup(ctx: Ctx, who: TournamentActor, bod
   }
   if (!before || before.status !== 'in') {
     // The level as it landed (a first pick from another phone that landed just before this one wins).
-    const stored = first ? null : await mySignup(ctx.db, t.id, playerId);
-    await logPlayer(ctx, who.group, playerId, 'tournament_signup', { tournament: t.name, level: levelShort(stored?.picked_level ?? level) });
-  } else await logPlayer(ctx, who.group, playerId, 'tournament_signup_edited', { tournament: t.name });
+    const stored = first ? null : landed !== undefined ? landed : await mySignup(ctx.db, t.id, playerId);
+    await logPlayer(ctx, who.group, playerId, 'tournament_signup', { tournament: t.name, level: levelShort(stored?.picked_level ?? level) }, knownName);
+  } else await logPlayer(ctx, who.group, playerId, 'tournament_signup_edited', { tournament: t.name }, knownName);
   return { ok: true, result: 'signed_up' };
 }
 

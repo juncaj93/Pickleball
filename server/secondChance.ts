@@ -5,6 +5,7 @@
 // The two Telegrams follow the Settings row ONLY (never a phone's private link), so trying it on live with the link sends nothing.
 // "On for everyone" is one row in task_log (kind 'mark', no game): no schema change, the same way the other switches are stored.
 // Card steps and sent Telegrams are task_log rows on the game (the table's unique index keeps each to one per game).
+import { asFewer } from './speed';
 import type { AdminDashboard, AdminSessionView } from '../shared/api';
 import { headCount } from '../shared/guestSpot';
 import { MIN_PLAYERS } from '../shared/spots';
@@ -37,7 +38,8 @@ import { newId } from './crypto';
 import type { D1Database } from './db';
 import { HttpError } from './http';
 import { isPretend } from './pretend';
-import { confirmedOf, getSession, type GroupRow, loadRoster, organizerIdOf, type RosterRow, type SessionRow } from './repo';
+import { confirmedOf, getSession, GROUP_ID_SUB, GROUP_SQL, type GroupRow, loadRoster, organizerIdOf, organizerIdRead, rosterRead, type RosterRow, sessionInGroupTrip, type SessionRow } from './repo';
+import type { ExtraRead } from './speed';
 import { viewOnlyCookie } from './viewOnly';
 import { PREVIEW_CALM } from '../shared/previewCalm';
 import * as v from './validate';
@@ -370,17 +372,38 @@ const TAP = /^\/api\/(?:admin\/)?sessions\/([^/]+)\/(?:join|withdraw|paid|use-cr
  * database work as main). Never for the demo, Pretend, the read-only PIN, or a GET.
  */
 export async function tapWatch(ctx: Ctx, method: string, path: string): Promise<string | null> {
-  if (method === 'GET' || method === 'HEAD') return null;
+  return tapWatchStart(ctx, method, path).watched;
+}
+
+/**
+ * Zip 144: tapWatch, with `rides` true when its read was queued to ride the request's first trip (server/speed.ts rideFirst). Then the caller
+ * runs the tap without waiting for it (the read still lands before anything the tap reads or writes) and waits for `watched` after the tap.
+ * `rides` false: wait for `watched` BEFORE the tap, exactly as before.
+ */
+export function tapWatchStart(ctx: Ctx, method: string, path: string): { watched: Promise<string | null>; rides: boolean } {
+  const none = { watched: Promise.resolve(null), rides: false };
+  if (method === 'GET' || method === 'HEAD') return none;
   const m = TAP.exec(path);
-  if (!m) return null;
-  if (ctx.env.SANDBOX || isPretend(ctx.db) || viewOnlyCookie(ctx) || !secondChanceAllowed(ctx.env.SECOND_CHANCE)) return null;
+  if (!m) return none;
+  if (ctx.env.SANDBOX || isPretend(ctx.db) || viewOnlyCookie(ctx) || !secondChanceAllowed(ctx.env.SECOND_CHANCE)) return none;
+  // One read, no group needed (the site has one group): the Settings row. While "Fewer database trips" is on it rides the request's first trip;
+  // off, read here on its own as before.
+  const sql = "SELECT 1 AS x FROM task_log WHERE session_id IS NULL AND task = ? AND kind = 'mark' LIMIT 1";
+  let ride: Promise<unknown> | null = null;
   try {
-    // One read, no group needed (the site has one group): the Settings row.
-    const on = await ctx.db.prepare("SELECT 1 AS x FROM task_log WHERE session_id IS NULL AND task = ? AND kind = 'mark' LIMIT 1").bind(SECOND_CHANCE.task).first();
-    return on ? decodeURIComponent(m[1]) : null;
+    ride = asFewer(ctx.db)?.rideFirst(sql, [SECOND_CHANCE.task]) ?? null;
   } catch {
-    return null;
+    ride = null;
   }
+  const read = async (): Promise<string | null> => {
+    try {
+      const on = await (ride ?? ctx.db.prepare(sql).bind(SECOND_CHANCE.task).first());
+      return on ? decodeURIComponent(m[1]) : null;
+    } catch {
+      return null;
+    }
+  };
+  return { watched: read(), rides: ride !== null };
 }
 
 /**
@@ -406,6 +429,64 @@ export async function tickPings(ctx: Ctx, group: GroupRow, outbox: GameOutbox | 
   }
 }
 
+const ORG_ALERTS_SQL = 'SELECT * FROM organizer_alerts WHERE group_id = ?';
+const SMART_OFF_SQL = "SELECT 1 AS x FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = 'smart_alerts' AND kind = 'off' LIMIT 1";
+const pingLogRead = (sessionId: string) => ({
+  sql: `SELECT task, kind FROM task_log WHERE session_id = ? AND task IN (?, ?) AND kind IN ('sent', 'failed')`,
+  values: [sessionId, SC.pingIn, SC.pingPaid] as unknown[],
+});
+
+/**
+ * Zip 144: the group row a tap's check starts from. While "Fewer database trips" is on: with the switch rows in the SAME trip (the tap's writes
+ * made the request forget them, and the switch question below needs them), and, when alerts can go out (connected, or the preview's fake
+ * sends), every other read this check makes for the tapped game, in its order: the alert settings, Smart alerts off, the game, the organizer,
+ * the roster and the pings already sent. Each is kept only for the very question the code asks (read for the very group row of the trip).
+ * Off: the group read alone, as before.
+ */
+async function tapGroup(ctx: Ctx, sessionId: string): Promise<GroupRow | null> {
+  const stmt = ctx.db.prepare(GROUP_SQL);
+  const fewer = asFewer(ctx.db);
+  if (!fewer) return stmt.first<GroupRow>();
+  const sendsAny = isPreviewTest(ctx) || connected(ctx.env);
+  const byGroup = (sql: string, asked: (g: GroupRow) => { sql: string; values: unknown[] } | null, keep: (r: Record<string, unknown>) => unknown): ExtraRead<GroupRow> => ({
+    kind: 'first',
+    send: { sql, values: [] },
+    asked: (g) => (g ? asked(g) : null),
+    keep: (sent, g) => {
+      const r = sent as Record<string, unknown> | null;
+      if (!g || !r || r.pb_group_id !== g.id) return undefined;
+      return keep(r);
+    },
+  });
+  const extras: ExtraRead<GroupRow>[] = sendsAny
+    ? [
+        byGroup(
+          `SELECT a.*, g.id AS pb_group_id FROM ${GROUP_ID_SUB} g LEFT JOIN organizer_alerts a ON a.group_id = g.id`,
+          (g) => ({ sql: ORG_ALERTS_SQL, values: [g.id] }),
+          (r) => {
+            if (r.group_id === null || r.group_id === undefined) return null;
+            const { pb_group_id: _, ...row } = r;
+            return row;
+          },
+        ),
+        byGroup(
+          `SELECT g.id AS pb_group_id, (SELECT 1 FROM task_log WHERE group_id = g.id AND session_id IS NULL AND task = 'smart_alerts' AND kind = 'off' LIMIT 1) AS x FROM ${GROUP_ID_SUB} g`,
+          (g) => ({ sql: SMART_OFF_SQL, values: [g.id] }),
+          (r) => (r.x === 1 ? { x: 1 } : null),
+        ),
+        sessionInGroupTrip(GROUP_ID_SUB, [], sessionId),
+        byGroup(
+          `SELECT g.id AS pb_group_id, (SELECT p.id FROM players p WHERE p.id = g.organizer_player_id AND p.group_id = g.id) AS id FROM groups g WHERE g.id = ${GROUP_ID_SUB}`,
+          (g) => (g.organizer_player_id ? organizerIdRead(g) : null),
+          (r) => (r.id === null || r.id === undefined ? null : { id: r.id }),
+        ),
+        { kind: 'all', send: rosterRead(sessionId), asked: () => rosterRead(sessionId) },
+        { kind: 'all', send: pingLogRead(sessionId), asked: () => pingLogRead(sessionId) },
+      ]
+    : [];
+  return fewer.firstWithSwitchesAnd<GroupRow>(stmt, extras);
+}
+
 /** Check one game (a tap) or every game today (the clock), and send what is due. Returns how many went out (or were faked). */
 /**
  * Zip 123 (Alerts cleanup on): `outbox` holds the clock's claimed pings to go out as one message per game; `calendarDays` the dates the
@@ -421,16 +502,16 @@ export async function checkPings(
   calendarDays: ReadonlySet<string> | null = null,
 ): Promise<number> {
   if (ctx.env.SANDBOX || isPretend(ctx.db)) return 0;
-  const g = group ?? (await ctx.db.prepare('SELECT * FROM groups ORDER BY created_at LIMIT 1').first<GroupRow>());
+  const g = group ?? (sessionId ? await tapGroup(ctx, sessionId) : await ctx.db.prepare('SELECT * FROM groups ORDER BY created_at LIMIT 1').first<GroupRow>());
   if (!g || !(await secondChanceForAll(ctx.db, g.id))) return 0;
   const fake = isPreviewTest(ctx);
   if (!fake) {
     if (!connected(ctx.env)) return 0;
-    const prefs = prefsOf(await ctx.db.prepare('SELECT * FROM organizer_alerts WHERE group_id = ?').bind(g.id).first<AlertRow>());
+    const prefs = prefsOf(await ctx.db.prepare(ORG_ALERTS_SQL).bind(g.id).first<AlertRow>());
     if (!prefs.enabled) return 0;
   }
   // Zip 76 (the 🎾75 audit): Settings > Alerts > Smart alerts OFF pauses these Telegrams too (the tick already checked it; a tap checks here).
-  if (sessionId && (await ctx.db.prepare("SELECT 1 AS x FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = 'smart_alerts' AND kind = 'off' LIMIT 1").bind(g.id).first())) return 0;
+  if (sessionId && (await ctx.db.prepare(SMART_OFF_SQL).bind(g.id).first())) return 0;
   const nowMs = await scNowMs(ctx, g);
   const tz = g.timezone;
   // Never in the night: nothing before 7:00 AM (the 7:00 AM tick sends what came due overnight).
@@ -451,9 +532,10 @@ export async function checkPings(
   for (const s of live) {
     const roster = await loadRoster(ctx.db, s.id);
     const facts = factsOf(roster, organizerId);
+    const lr = pingLogRead(s.id);
     const { results: logRows } = await ctx.db
-      .prepare(`SELECT task, kind FROM task_log WHERE session_id = ? AND task IN (?, ?) AND kind IN ('sent', 'failed')`)
-      .bind(s.id, SC.pingIn, SC.pingPaid)
+      .prepare(lr.sql)
+      .bind(...lr.values)
       .all<{ task: string; kind: string }>();
     const has = (task: string, kind: string) => logRows.filter((r) => r.task === task && r.kind === kind).length;
     const due = duePing({ startsAt: s.starts_at, canceled: false, booked: false, inCount: facts.inCount, paidCount: facts.paidCount }, { in: has(SC.pingIn, 'sent') > 0, paid: has(SC.pingPaid, 'sent') > 0 }, nowMs, tz);

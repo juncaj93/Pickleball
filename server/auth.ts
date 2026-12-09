@@ -256,26 +256,28 @@ async function groupWithPhone(ctx: Ctx, groupSql: string, idSql: string, values:
   if (!fewer) return ctx.db.prepare(groupSql).bind(...values).first<GroupRow>();
   const token = ctx.cookies[PLAYER_COOKIE];
   const hash = token ? await sha256(token) : null;
-  return fewer.firstWithSwitchesAnd<GroupRow>(
-    ctx.db.prepare(groupSql).bind(...values),
-    hash
+  return fewer.firstWithSwitchesAnd<GroupRow>(ctx.db.prepare(groupSql).bind(...values), [
+    ...(hash
       ? [
           {
-            kind: 'first',
+            kind: 'first' as const,
             send: {
               sql: `SELECT g.id AS group_id, (SELECT d.player_id FROM player_devices d JOIN players p ON p.id = d.player_id
                      WHERE d.token_hash = ? AND d.group_id = g.id AND p.is_active = 1) AS player_id FROM ${idSql} g`,
               values: [hash, ...values],
             },
-            asked: (g) => (g ? { sql: PLAYER_DEVICE_SQL, values: [hash, g.id] } : null),
-            keep: (sent, g) => {
+            asked: (g: GroupRow | null) => (g ? { sql: PLAYER_DEVICE_SQL, values: [hash, g.id] } : null),
+            keep: (sent: unknown, g: GroupRow | null) => {
               const r = sent as { group_id: string; player_id: string | null } | null;
               if (!g || !r || r.group_id !== g.id) return undefined;
               return r.player_id === null ? null : { player_id: r.player_id };
             },
           },
         ]
-      : [],
+      : []),
+      // Zip 144: a tap's own reads that only need the group (its game row, server/player.ts actingOn), in this same trip.
+      ...fewer.takeGroupTripExtras(idSql, values),
+    ],
   );
 }
 
