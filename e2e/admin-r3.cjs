@@ -87,7 +87,19 @@ async function main() {
   }
   const join = (n, s) => post(phones[n], `/api/sessions/${s.id}/join`, {});
   const ahead = d.sessions.filter((s) => Date.parse(s.startsAt) > Date.now() + 36 * 3600_000);
-  const [A, B] = ahead;
+  // Zip 144 fix: A and B are two games of the SAME week (Monday to Sunday, the group's time zone, as shared/time.ts weekStart). Since Zip 86
+  // admin Home draws full cards (article.scard) only for this week's games; later weeks are slim rows. Taking simply the first two games
+  // made A a Thursday whenever the run started between about Monday 8 AM and Wednesday 8 AM Eastern: the clock then sat on Thursday night,
+  // nothing was left that week, no card was drawn, and all 15 checks timed out waiting for one (the "known 15").
+  const tz = d.group.timezone || 'America/New_York';
+  const weekOf = (iso) => {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short' }).formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
+    const monFirst = (['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(p.weekday) + 6) % 7;
+    return Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day)) / 86400_000 - monFirst;
+  };
+  const pairAt = ahead.findIndex((s, i) => ahead[i + 1] && weekOf(s.startsAt) === weekOf(ahead[i + 1].startsAt));
+  if (pairAt < 0) throw new Error('no two upcoming games in the same week');
+  const [A, B] = ahead.slice(pairAt, pairAt + 2);
   for (const s of [A, B]) await post(areq, `/api/admin/sessions/${s.id}/booked`, {});
   const payOf = async (s, name) => (await dash()).sessions.find((x) => x.id === s.id).roster.find((r) => r.name === name);
   const markPaid = async (s, name) => {
@@ -379,7 +391,10 @@ async function main() {
     await sheet.locator('select').nth(1).selectOption('21:30');
     await sheet.getByRole('button', { name: 'Add game' }).click();
     await page.waitForTimeout(900);
-    const added = (await dash()).sessions.find((s) => s.startsAt.startsWith(day.toISOString().slice(0, 7)) && new Date(s.startsAt).getTime() > Date.now() + 38 * 86400_000 && /T(23|00):30:00/.test(s.startsAt));
+    // Zip 144: matched on the group's own calendar day and time (7:30 PM Eastern is 00:30 the next day in UTC, so the UTC month was wrong on a
+    // month's last day).
+    const local = (at) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(at)).replace(',', '');
+    const added = (await dash()).sessions.find((s) => local(s.startsAt) === `${iso} 19:30` && local(s.endsAt) === `${iso} 21:30`);
     assert(added, '7:30 PM Eastern game exists');
     await ctx.close();
   });
