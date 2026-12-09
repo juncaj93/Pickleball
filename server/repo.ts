@@ -295,8 +295,11 @@ export function flatOf(session: PricedGame, settings: GroupSettings): number {
 }
 
 /** One group per deployment. */
+/** The site's one group (the first made). Zip 143: GROUP_ID_SUB picks the same row's id inside another read of the same trip. */
+export const GROUP_SQL = 'SELECT * FROM groups ORDER BY created_at LIMIT 1';
+export const GROUP_ID_SUB = '(SELECT id FROM groups ORDER BY created_at LIMIT 1)';
 export async function getGroup(db: D1Database): Promise<GroupRow | null> {
-  return db.prepare('SELECT * FROM groups ORDER BY created_at LIMIT 1').first<GroupRow>();
+  return db.prepare(GROUP_SQL).first<GroupRow>();
 }
 
 /** A read, word for word, so SPEED_FEWER_QUERIES can send it early together with others (server/speed.ts prefetch). */

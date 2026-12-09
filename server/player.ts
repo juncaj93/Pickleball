@@ -34,7 +34,7 @@ import { claimSlot, releaseSlot } from './rate';
 import { auditLateFeeOwed, clearLateDrop, confirmAttendance, decline, joinSession, recordLateDrop, withdraw } from './roster';
 import { lateFeesFor } from './lateFees';
 import { cheaperFixFor } from './cheaperFix';
-import { markMoneyNoteSeen, moneyNotesFor, type MoneyNote } from './moneyNote';
+import { markMoneyNoteSeen, moneyNoteForAll, moneyNoteOnAtRead, moneyNotesFor, type MoneyNote } from './moneyNote';
 
 /**
  * "Good news: someone took your spot for Tue, Nov 3. You no longer owe $14." The cleared late fees of THIS player only
@@ -204,6 +204,9 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
   // Zip 62: while the switch is on for this phone, the tournament names a ticket credit entry shows ride in this same trip too (asking the
   // switch costs no trip: the switch rows are already read).
   const tourNamesEarly = !!ownReads && (await tournamentsFlags(ctx, group.id)).on;
+  // Zip 143: the Money change note's start time (asked below for the player's own money) rides in the same trip while its row is on (the
+  // switch question is answered from the switch rows already read; asked only while the trip-saver is on, so off nothing new is asked).
+  const moneyNoteEarly = !!ownReads && !!fewerDb(ctx)?.isFast() && (await moneyNoteForAll(ctx.db, group.id));
   await fewerDb(ctx)?.prefetch([
     { kind: 'all', ...playersRead(group.id) },
     ...moneyPictureFirstReads(group, ctx.nowMs),
@@ -214,6 +217,7 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
     { kind: 'all', ...hiddenGameIdsRead(group.id) },
     { kind: 'first', ...motionSettingRead(group.id, 'player') },
     ...(tourNamesEarly ? [{ kind: 'all' as const, ...tourNamesRead(group.id) }] : []),
+    ...(moneyNoteEarly ? [{ kind: 'first' as const, ...moneyNoteOnAtRead(group.id) }] : []),
   ]);
   const settings = settingsOf(group);
   const tz = group.timezone;

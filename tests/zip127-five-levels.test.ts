@@ -513,4 +513,5 @@ describe('zip 127: the player’s screen makes no new trip or statement', () => 
   });
 });
 /** Measured on main before Zip 127 (b1a53f9, the same preview world and stage zip126_signup, as Vic): 9 trips and 44 statements, the check 4 and 26. */
-const PLAYER_LOAD = { page: [9, 44], check: [4, 26] };
+// Zip 143: the group, switch rows and name share one trip and the Money change note rides the shared read (page 9 -> 6, check 4 -> 2).
+const PLAYER_LOAD = { page: [6, 44], check: [2, 26] };

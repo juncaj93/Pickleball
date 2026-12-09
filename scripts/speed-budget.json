@@ -1,0 +1,5 @@
+{
+  "_why": "Zip 143 (Dec 9, 2026): gzip bytes of the files each page downloads first, measured on main's live build. scripts/speed-guard.mjs fails the build above budget + 5%. Raise a number only on purpose, in the same commit as the change that needs it, and say why here.",
+  "player": { "gzipBytes": 183018, "what": "dist/index.html: the player page's script and style (index-*.js, index-*.css)" },
+  "admin": { "gzipBytes": 413653, "what": "dist/admin.html: the player files plus the organizer files it starts at once (AdminEntry, americanoRule, tournamentNudge, parts, their styles)" }
+}

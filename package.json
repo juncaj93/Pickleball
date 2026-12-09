@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "node scripts/check-file-names.mjs && tsc -b && vite build",
+    "build": "node scripts/check-file-names.mjs && tsc -b && vite build && node scripts/speed-guard.mjs",
+    "speed:guard": "node scripts/speed-guard.mjs --print",
     "check:names": "node scripts/check-file-names.mjs",
     "typecheck": "tsc -b",
     "test": "vitest run",

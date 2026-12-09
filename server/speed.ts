@@ -90,6 +90,23 @@ export interface FewerQueriesDb extends D1Database {
    * (unless something wrote in between: then it reads them again, as before). Anything else (off, look-only, a failed batch): stmt.first().
    */
   firstWithSwitches<T = Record<string, unknown>>(stmt: D1PreparedStatement): Promise<T | null>;
+  /**
+   * Zip 143: firstWithSwitches with more reads in the SAME trip (a player's 5 second check: the group row, the switch rows and which player
+   * this phone picked, one trip instead of three). Each extra read is SENT as `send` (it may not know the first row yet, so it uses its own
+   * subquery) and kept for the question the code ASKS later, word for word, which only the first row can name (`asked(row)`; null keeps
+   * nothing). Kept exactly like a prefetch answer: handed out once, thrown away at any write, used only while the switch is on for the
+   * request. Whenever firstWithSwitches would not batch (off, look-only, switch rows already read), it is exactly firstWithSwitches.
+   */
+  firstWithSwitchesAnd<T = Record<string, unknown>>(stmt: D1PreparedStatement, extras: ExtraRead<T>[]): Promise<T | null>;
+}
+
+/** Zip 143: one extra read for firstWithSwitchesAnd. */
+export interface ExtraRead<T> {
+  kind: 'first' | 'all';
+  send: { sql: string; values: unknown[] };
+  asked: (row: T | null) => { sql: string; values: unknown[] } | null;
+  /** Optional: the answer as it was sent, turned into the answer the asked question would get, or undefined to keep nothing. */
+  keep?: (sent: unknown, row: T | null) => unknown;
 }
 
 /**
@@ -263,6 +280,32 @@ export function fewerQueriesDb(inner: D1Database, mode: 'fast' | 'decide'): Fewe
       if (!results || results.length !== 2) return stmt.first<T>();
       if (generation === startedAt && (state as string) !== 'plain') primed = { rows: (results[1].results ?? []) as { group_id: string; task: string }[], generation };
       return ((results[0].results ?? [])[0] ?? null) as T | null;
+    },
+    firstWithSwitchesAnd: async <T>(stmt: D1PreparedStatement, extras: ExtraRead<T>[]): Promise<T | null> => {
+      if (extras.length === 0 || state === 'plain' || lookOnly || known || primed || !(stmt instanceof Stmt) || !stmt.read || !extras.every((e) => isReadSql(e.send.sql))) {
+        return db.firstWithSwitches<T>(stmt);
+      }
+      const startedAt = generation;
+      const results = await inner
+        .batch([stmt.inner, inner.prepare(ALL_SWITCHES_READ), ...extras.map((e) => inner.prepare(e.send.sql).bind(...e.send.values))])
+        .catch(() => null);
+      // A failed batch (a database without task_log yet): the first read on its own, as before.
+      if (!results || results.length !== 2 + extras.length) return stmt.first<T>();
+      const row = ((results[0].results ?? [])[0] ?? null) as T | null;
+      if (generation === startedAt && (state as string) !== 'plain') {
+        primed = { rows: (results[1].results ?? []) as { group_id: string; task: string }[], generation };
+        extras.forEach((e, i) => {
+          const ask = e.asked(row);
+          if (!ask) return;
+          const res = results[2 + i];
+          const sent = e.kind === 'first' ? (res.results[0] ?? null) : { results: res.results, meta: res.meta };
+          const value = e.keep ? e.keep(sent, row) : sent;
+          if (value === undefined) return;
+          const key = keyOf(e.kind, ask.sql, ask.values);
+          memo.set(key, [...(memo.get(key) ?? []), value]);
+        });
+      }
+      return row;
     },
     prefetch: async (reads) => {
       // Not on a look-only database ("Pretend it's...", the read-only PIN): their batches are not plain reads (server/pretend.ts).

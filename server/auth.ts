@@ -2,7 +2,7 @@ import { ADMIN_COOKIE, type Ctx, PLAYER_COOKIE, setCookie } from './context';
 import { withShortGames } from './zip9';
 import { newId, randomToken, sha256, timingSafeEqual, verifyPin } from './crypto';
 import { HttpError } from './http';
-import { type GroupRow, getGroup } from './repo';
+import { GROUP_ID_SUB, GROUP_SQL, type GroupRow, getGroup } from './repo';
 import { asFewer } from './speed';
 import {
   isWrite,
@@ -229,14 +229,54 @@ export async function requireGroupKey(ctx: Ctx): Promise<GroupRow> {
   const key = ctx.req.headers.get('X-Group-Key') ?? '';
   if (key) {
     if (!/^[A-Za-z0-9_-]{20,64}$/.test(key)) throw new HttpError(404, 'group_not_found', 'This group link is not valid.');
-    const group = await ctx.db.prepare('SELECT * FROM groups WHERE group_key = ?').bind(key).first<GroupRow>();
+    const group = await groupWithPhone(ctx, 'SELECT * FROM groups WHERE group_key = ?', '(SELECT id FROM groups WHERE group_key = ?)', [key]);
     if (!group) throw new HttpError(404, 'group_not_found', 'This group link is not valid.');
     return withShortGames(ctx, group);
   }
-  const group = await getGroup(ctx.db);
+  const group = await groupWithPhone(ctx, GROUP_SQL, GROUP_ID_SUB, []);
   if (!group || !group.open_access) throw new HttpError(404, 'group_not_found', 'Open the link your organizer sent you.');
   if (!(await hasGroupAccess(ctx, group))) throw new HttpError(403, 'group_word_required', 'Enter the group word.');
   return withShortGames(ctx, group);
+}
+
+/** Which player a phone's cookie picked (the token's hash, the group's id). Zip 143: also sent early, see groupWithPhone. */
+export const PLAYER_DEVICE_SQL = `SELECT d.player_id FROM player_devices d JOIN players p ON p.id = d.player_id
+       WHERE d.token_hash = ? AND d.group_id = ? AND p.is_active = 1`;
+
+/**
+ * Zip 143 (speed): the group a player call is for. While "Fewer database trips" is on (as on live), the group row, the switch rows and which
+ * player this phone picked go in ONE trip (they were three, one after another, on every player screen, every 5 second check and every tap).
+ * `groupSql` reads the group row; `idSql` picks the same row's id (the plain address: the first group made; the private link: its key, which
+ * is unique). The phone's read is sent with that id and always answers it back, and it is kept for currentPlayerId's own question only when
+ * the id is the very group row read in the same trip, so it answers exactly what it always did (a phone token is unique: at most one row).
+ * Off: the group read alone, as before.
+ */
+async function groupWithPhone(ctx: Ctx, groupSql: string, idSql: string, values: unknown[]): Promise<GroupRow | null> {
+  const fewer = asFewer(ctx.db);
+  if (!fewer) return ctx.db.prepare(groupSql).bind(...values).first<GroupRow>();
+  const token = ctx.cookies[PLAYER_COOKIE];
+  const hash = token ? await sha256(token) : null;
+  return fewer.firstWithSwitchesAnd<GroupRow>(
+    ctx.db.prepare(groupSql).bind(...values),
+    hash
+      ? [
+          {
+            kind: 'first',
+            send: {
+              sql: `SELECT g.id AS group_id, (SELECT d.player_id FROM player_devices d JOIN players p ON p.id = d.player_id
+                     WHERE d.token_hash = ? AND d.group_id = g.id AND p.is_active = 1) AS player_id FROM ${idSql} g`,
+              values: [hash, ...values],
+            },
+            asked: (g) => (g ? { sql: PLAYER_DEVICE_SQL, values: [hash, g.id] } : null),
+            keep: (sent, g) => {
+              const r = sent as { group_id: string; player_id: string | null } | null;
+              if (!g || !r || r.group_id !== g.id) return undefined;
+              return r.player_id === null ? null : { player_id: r.player_id };
+            },
+          },
+        ]
+      : [],
+  );
 }
 
 /** Which saved name this phone picked. Comes from an HttpOnly cookie, not from the request body. */
@@ -244,10 +284,7 @@ export async function currentPlayerId(ctx: Ctx, group: GroupRow): Promise<string
   const token = ctx.cookies[PLAYER_COOKIE];
   if (!token) return null;
   const row = await ctx.db
-    .prepare(
-      `SELECT d.player_id FROM player_devices d JOIN players p ON p.id = d.player_id
-       WHERE d.token_hash = ? AND d.group_id = ? AND p.is_active = 1`,
-    )
+    .prepare(PLAYER_DEVICE_SQL)
     .bind(await sha256(token), group.id)
     .first<{ player_id: string }>();
   return row?.player_id ?? null;

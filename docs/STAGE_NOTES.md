@@ -10590,3 +10590,37 @@ Deployment d2e91d5c (commit f2529b6), rollback 502979fb (🎾141, 11d9a96), back
 - signupCloseDefault is no longer shown anywhere; the code stays (only a unit test uses it).
 - Tests: tsc clean; unit 5,270 passed, 0 failed (13 skipped). Browser suite not run (wording only; e2e/zip66.cjs text updated, not run). Integrity checks (main 22, extension 8, tournament 14) all 0 before and after.
 - Live check (read only, via the backup address because the proxy here blocks pickleball.juncaj.net): / and /admin 200, /api/status 200, /api/admin/dashboard 401 without a PIN, the live files carry the new words.
+
+## 🎾143.speed: PREVIEW, waiting for Alex's go (Wed Dec 9, 2026)
+Measured first (read only, calm preview world on the BUILT site, `scripts/zip143-measure.ts`; trips and server time `scripts/zip143-speed.ts`;
+one database trip costs about 40 ms on live, see Zip 62's note, so the trip count is the time a phone waits).
+- Player Home first open: 2 server calls side by side (/api/status 1 trip, /api/group 9 trips), 179 kB compressed of script and style on the
+  first visit after a deploy (then from the phone's cache), plus the tournament card's own files (about 52 kB) when a tournament is open.
+- Player 5 second check: 4 trips each. Rhythm (src/livecore.ts): every 5 s while touched, every 15 s after 2 quiet minutes, stops after 10;
+  only the tiny check, the full load only when something changed. 12 a minute per active phone. Not changed (it is the "who is in" timing).
+- Admin Home: 1 call, 4 trips, about 9 to 13 ms server; 404 kB compressed on the first open after a deploy. Its 5 second check 2 trips.
+  Tabs: Players, Money, Settings ask nothing new; History 1 call of 5 trips one after another.
+- Taps: I'm in 22 trips, Drop out 16, tournament sign-up 10 (each also brings a Home reload).
+- Lists: History pages 80 at a time; Money and month lists read one month. Nothing loads every row.
+- Files: system fonts (no font files); pictures only where shown (Home Screen tip pictures lazy); public/logo-header.png (20 kB) is used by
+  nothing and downloaded by nothing. The View as copy (load-*.js, about 1 MB, and sql-wasm) loads only when Alex opens View as.
+
+What changed (how the server reads, never what it answers; no screen, word, money, alert or database change):
+1. server/auth.ts groupWithPhone + server/speed.ts firstWithSwitchesAnd: the group row, the switch rows and which player this phone picked
+   go in ONE trip (were three in a row), on the plain address and the private /g/<key> link alike. The phone's read always answers its
+   group's id and is kept only when that is the very group row read in the same trip (a phone token is unique). Player 5 second check
+   4 -> 2 trips, player Home 9 -> 6 (with 3), I'm in 22 -> 20, Drop out 16 -> 14, tournament sign-up 10 -> 8. View as reads as before.
+2. server/admin.ts activity: History's list, the organizer's player and name and the phone codes in one trip: 5 -> 2.
+3. server/player.ts groupView: the Money change note's start time read rides the existing shared trip (1 trip less on player Home).
+Admin Home unchanged: 4 trips, check 2.
+
+SPEED GUARD (docs/SITE_RULES.md): tests/zip143-speed-guard.test.ts (npm test: admin Home 4, check 2, player Home 6, check 2, History 2, and
+byte for byte the same answers as the old way of reading), scripts/speed-guard.mjs (end of npm run build: the first download of the player
+page and the admin page may not grow more than 5% over scripts/speed-budget.json: 178.7 kB and 404.0 kB compressed), e2e/zip143.cjs
+(player Home opens with at most 2 calls, admin Home with 1, tabs ask nothing new except History 1, a quiet screen only checks).
+Tests changed on purpose: tests/speed-queries.test.ts (a player call with the trip-saver row off is now one fewer trip than the kill
+switch's path, as Zip 68's organizer calls), tests/zip62-speed.test.ts (the player check pins 4 -> 2) and tests/zip127-five-levels.test.ts
+(the private link's pins: page 9 -> 6, check 4 -> 2).
+Fresh reviewer: no bugs; one theoretical concern fixed (the phone's early answer is kept only when its group id matches the group row read
+in the same trip) and one nit fixed (a failed combined trip falls back to the single read, not two more tries).
+Known flaky, not this zip: tests/zip125-history-detail.test.ts "Americano ... 2nd $7" fails about 1 run in 6 on plain main too.

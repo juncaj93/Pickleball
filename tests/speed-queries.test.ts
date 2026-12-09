@@ -134,7 +134,8 @@ describe('SPEED_FEWER_QUERIES: trips', () => {
     const kck = k.phones.Casey;
     await k.call('GET', '/api/group', kck);
     const main = await k.call('GET', '/api/group', kck);
-    expect(before.trips).toBe(main.mainTrips);
+    // Zip 143: a player call's group read and the one switch read that decides share a trip too (as Zip 68's organizer calls), so one fewer.
+    expect(before.trips).toBe(main.mainTrips - 1);
     for (const path of ['/api/admin/dashboard', '/api/admin/version', '/api/admin/money', '/api/admin/activity']) {
       await w.call('GET', path, w.admin);
       await k.call('GET', path, k.admin);
@@ -158,7 +159,8 @@ describe('SPEED_FEWER_QUERIES: trips', () => {
     // The kill switch wins over the row.
     w.env.SPEED_FEWER_QUERIES = 'off';
     const killed = await w.call('GET', '/api/group', ck);
-    expect(killed.mainTrips).toBe(off.trips);
+    // Zip 143: with the row off, the group read and the deciding switch read share a trip (one fewer than the kill switch's main path).
+    expect(killed.mainTrips).toBe(off.trips + 1);
     expect(killed.text).toBe(off.text);
   });
 });

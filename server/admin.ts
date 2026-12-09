@@ -2335,12 +2335,13 @@ export async function backupFile(ctx: Ctx): Promise<Response> {
 }
 
 const ACTIVITY_PAGE = 80;
+const ORGANIZER_NAME_SQL = 'SELECT display_name FROM players WHERE id = ?';
 
 /** Zip 30: the organizer's own player name (only asked while "Acting for others" is on). */
 async function organizerNameOf(ctx: Ctx, group: GroupRow): Promise<string | null> {
   const id = await organizerIdOf(ctx.db, group);
   if (!id) return null;
-  const row = await ctx.db.prepare('SELECT display_name FROM players WHERE id = ?').bind(id).first<{ display_name: string }>();
+  const row = await ctx.db.prepare(ORGANIZER_NAME_SQL).bind(id).first<{ display_name: string }>();
   return row?.display_name ?? null;
 }
 
@@ -2349,16 +2350,27 @@ export async function activity(ctx: Ctx): Promise<ActivityPage> {
   const group = await requireAdmin(ctx);
   const before = ctx.url.searchParams.get('before');
   const until = before && !Number.isNaN(Date.parse(before)) ? before : '9999';
-  const { results } = await ctx.db
-    .prepare(
-      `SELECT a.*, s.starts_at AS session_starts_at FROM admin_audit_log a LEFT JOIN sessions s ON s.id = a.session_id
-       WHERE a.group_id = ? AND a.created_at < ? ORDER BY a.created_at DESC LIMIT ?`,
-    )
-    .bind(group.id, until, ACTIVITY_PAGE + 1)
-    .all<{ id: string; actor_label: string; action: string; details_json: string; created_at: string; session_starts_at: string | null }>();
   // Zip 30 "Acting for others" (server/actingForOthers.ts): a tap made for someone else gets "from Mitchel's phone", only while on (off: this
-  // answer is exactly main's and the phone-code read never runs).
+  // answer is exactly main's and the phone-code read never runs). Zip 143: asked first (a switch question, answered from the switch rows the
+  // sign-in check already read), so the page's reads go in ONE trip while "Fewer database trips" is on: the list, the organizer's player and
+  // name, and the phone codes (they were four trips one after another). Off: each read on its own, as before.
   const acting = await actingOthersFlags(ctx, group.id);
+  const list = {
+    sql: `SELECT a.*, s.starts_at AS session_starts_at FROM admin_audit_log a LEFT JOIN sessions s ON s.id = a.session_id
+       WHERE a.group_id = ? AND a.created_at < ? ORDER BY a.created_at DESC LIMIT ?`,
+    values: [group.id, until, ACTIVITY_PAGE + 1] as unknown[],
+  };
+  await fewerDb(ctx)?.prefetch([
+    { kind: 'all', ...list },
+    ...(acting.on && group.organizer_player_id
+      ? [{ kind: 'first' as const, ...organizerIdRead(group) }, { kind: 'first' as const, sql: ORGANIZER_NAME_SQL, values: [group.organizer_player_id] as unknown[] }]
+      : []),
+    ...(acting.on ? [{ kind: 'all' as const, ...taggedLinesRead(group.id, ctx.nowMs) }] : []),
+  ]);
+  const { results } = await ctx.db
+    .prepare(list.sql)
+    .bind(...list.values)
+    .all<{ id: string; actor_label: string; action: string; details_json: string; created_at: string; session_starts_at: string | null }>();
   const judged = acting.on
     ? (await actingOthersPicture(ctx.db, group.id, ctx.nowMs, [group.organizer_name, await organizerNameOf(ctx, group)])).judged
     : null;

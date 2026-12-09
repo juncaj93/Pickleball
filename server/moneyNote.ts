@@ -18,12 +18,19 @@ export async function moneyNoteForAll(db: D1Database, groupId: string): Promise<
   return !!row;
 }
 
+/** Zip 143: the read below, word for word, so the player screen can send it early in its shared trip (server/player.ts groupView). */
+export const moneyNoteOnAtRead = (groupId: string) => ({
+  sql: "SELECT at FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark' LIMIT 1",
+  values: [groupId, MONEY_NOTE.task] as unknown[],
+});
+
 /** When the row went on (the no-backfill start), or null while it is off. */
 async function moneyNoteOnAt(db: D1Database, groupId: string): Promise<number | null> {
   if (!(await moneyNoteForAll(db, groupId))) return null;
+  const q = moneyNoteOnAtRead(groupId);
   const row = await db
-    .prepare("SELECT at FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark' LIMIT 1")
-    .bind(groupId, MONEY_NOTE.task)
+    .prepare(q.sql)
+    .bind(...q.values)
     .first<{ at: string }>();
   const t = row ? Date.parse(row.at) : NaN;
   return Number.isFinite(t) ? t : null;

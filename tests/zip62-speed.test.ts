@@ -141,8 +141,9 @@ describe('the switch on costs no database trip (Fewer database trips on, as live
       // And the numbers themselves are small: each 5-second check is one trip after the sign-in (or name) and switch reads. Zip 68: the
       // organizer's sign-in check and the switch rows share one trip, so its check is 2.
       expect(on['admin check']).toBe(2);
-      expect(on['Parker check']).toBe(4);
-      expect(on['Vic check']).toBe(4);
+      // Zip 143: a player's check is one trip for the group, switch rows and name, then the stamp: 2 (was 4).
+      expect(on['Parker check']).toBe(2);
+      expect(on['Vic check']).toBe(2);
     });
   }
 
