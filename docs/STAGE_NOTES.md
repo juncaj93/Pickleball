@@ -10624,3 +10624,16 @@ switch's path, as Zip 68's organizer calls), tests/zip62-speed.test.ts (the play
 Fresh reviewer: no bugs; one theoretical concern fixed (the phone's early answer is kept only when its group id matches the group row read
 in the same trip) and one nit fixed (a failed combined trip falls back to the single read, not two more tries).
 Known flaky, not this zip: tests/zip125-history-detail.test.ts "Americano ... 2nd $7" fails about 1 run in 6 on plain main too.
+Admin Home timed again with nothing else running (scripts/zip143-speed.ts, calm world, two runs each, main then branch): main 14.7 and
+10.0 ms, branch 8.9 and 9.2 ms; 4 trips and 66 statements on both. Not slower.
+Tests: full unit 5276 passed, 1 failed (the zip125 flake above; green on its own). Full browser run: 116 of 118 green; admin-motion's
+first-250-ms check failed on the busy machine and passed alone; zip143 passed after its fix (the browser tests run the DEVELOPMENT
+server, where React's StrictMode starts every screen twice, so it counts different calls, each at most twice). Still red, the same on
+plain main: admin-r3 (15, known) and layout-polish (10, "comment colors are not the site's accent tint/text": Zip 140 moved those colors
+to tokens; checked on a main checkout Dec 9: 190 passed, 10 failed). held and credit were green this run.
+Preview builds write no dist/admin.html (the preview-only test pages change how the organizer files split; vite.config.ts adminPage),
+so the size guard only prints on a preview build; `npm run build` and `npm run deploy` still fail over the budget (live build checked:
+178.7 kB and 404.0 kB, both inside).
+Preview: https://claude-new-session-ql5428.pickleball-club-9h0.pages.dev (deployment 0ab062f1), seeded calm Dec 9, all four speed rows on.
+Checked there at 390 px light and dark: player Home GET /api/status + GET /api/group, admin Home GET /api/admin/dashboard only, History
+GET /api/admin/activity (+ the version check); screens as before.

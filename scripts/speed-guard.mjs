@@ -53,7 +53,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   const print = process.argv.includes('--print') || preview;
   if (preview) console.log('Speed guard: preview build, numbers only (the budget is checked on live builds).');
   const res = check();
-  for (const r of res) console.log(`${r.ok ? 'Speed guard ok:' : 'SPEED GUARD FAILED:'} ${r.line}`);
+  for (const r of res) console.log(`${r.ok ? 'Speed guard ok:' : preview ? 'Speed guard, not checked:' : 'SPEED GUARD FAILED:'} ${r.line}`);
   if (!print && res.some((r) => !r.ok)) {
     console.error('The site got heavier than the speed budget allows (docs/SITE_RULES.md, SPEED GUARD). Make it smaller, or raise the budget in scripts/speed-budget.json on purpose and say why.');
     process.exit(1);
