@@ -10645,3 +10645,37 @@ money change, no game on (next Thu Dec 10 8 PM). The 5 second check left exactly
 - Live check (read only, no PIN; the backup address): / and /admin 200, /admin starts the organizer files (4 modulepreload lines),
   /api/status 200, /api/admin/dashboard 401 without a PIN; a new phone at 390 px light and dark: GET /api/status + GET /api/group, the name
   picker, no page errors. Admin trips on live not measured (needs the read-only PIN; the trips test pins them at 4).
+
+## 🎾144.speed2: PREVIEW, waiting for Alex's go (Wed Dec 9, 2026)
+How the server reads and how the admin page downloads; never what it answers. No screen, word, money rule, alert or timing change; no
+database change; no new switch (it all sits behind the existing "Fewer database trips" row, SPEED_FEWER_QUERIES kill switch = the old way).
+1. I'm in, Drop out, tournament sign-up: the reads that do not wait on each other go in one trip (server/player.ts joinReads, dropReads;
+   server/tournament.ts; server/speed.ts rideFirst, takeGroupTripExtras, firstWithSwitchesAnd; server/secondChance.ts tapGroup). Calm world
+   (scripts/zip144-trips.ts): I'm in 20 -> 8 trips, Drop out 17 (14 without the dialog's quote) -> 6, sign-up 8 -> 5; with Telegram connected
+   I'm in 27 -> 9, a Drop out that sends an alert 31 -> 13. Left on their own on purpose (each waits on the one before): the money picture's
+   games and seats (need the unpaid lookback), the tournament row before the sign-up reads, every write, and the reads after a write.
+   Proof: tests/zip144-taps-same.test.ts runs every scenario the old way and the new way on identical copies of the calm world (counter ids,
+   fake Telegram) and compares every answer, Home after every tap, every row of 12 tables (seats, credit, cash outs, History, task log, alert
+   rows, tournaments, sign-ups, tickets) and every Telegram, tap by tap. Ids SQLite makes itself (randomblob) are named by order.
+2. Player Home 6 -> 5 trips: ensureSessions' read rides the stamp trip (as admin Home since Zip 68). The 5 second check is untouched.
+3. Admin tabs: Players, Money, History, Settings load their code when opened (src/pages/admin/tabFiles.ts), fetched one after another once
+   Home is drawn and the phone is idle; a tap before that keeps the current tab on screen until the file lands; a failed file shows Try
+   again (no retry loop). Their style files are still imported by Admin.tsx: the organizer style file is byte for byte main's (same file
+   name). Admin first open 404.0 -> 359.5 kB compressed (413653 -> 368134 bytes); player +48 bytes (the file name list). The dev server
+   (every e2e script) brings the tab files in at once (vite.config.ts eagerTabsInDev); e2e/zip144-tabs.cjs checks the real split on a built
+   preview. vite.config.ts adminPage finds the organizer chunk by the module it holds (it has no single facade module now).
+4. public/logo-header.png deleted (nothing referenced it: pages, manifest, _headers, server, docs only mentioned it; scripts/make-icons.cjs
+   no longer makes it, e2e/run.cjs no longer asks for it).
+5. Old browser scripts: admin-r3's "known 15" came from the weekday: since Zip 86 admin Home draws full cards only for this week's games,
+   and a run between about Monday 8 AM and Wednesday 8 AM Eastern took a Thursday as its game A, so no card was drawn (reproduced by
+   replaying the clock). It now takes two games of the same week; its Add game check matches by Eastern day and time (month-end).
+   layout-polish's 10: it expected the green tint on the short comment pill; Zip 140 made that pill outlined gray on purpose. Updated, and
+   the long comment box is still checked for the tint. Nothing retired.
+SPEED GUARD now also: I'm in 8, Drop out 6, sign-up 5, player Home 5 (tests/zip143-speed-guard.test.ts); size budget admin 368134.
+Preview timing (same fake database, main deployed as zip144-before vs this branch, median of 12, from the container, about 200 ms of it
+network): I'm in 960 -> 390 ms, Drop out 820 -> 290, sign-up 370 -> 255, player Home about 310 -> 280, admin Home about 260 both.
+Fresh reviewer (Opus): server paths clean; found a retry loop on a failed tab file and an old-tab read in a delayed switch (both fixed),
+and a theoretical wait if a tap asked the database nothing (now read before the check).
+Browser: 118 of 118 green (3387 checks); admin-audit (the Cancel game reload races the dialog's history step; main fails it the same under
+load), admin-motion and zip6 failed under load and passed alone. e2e/zip144-tabs.cjs on the preview 5 of 5.
+Preview: https://claude-new-session-deqirr.pickleball-club-9h0.pages.dev (deployment 352b46a7), seeded calm Dec 9, all four speed rows on.

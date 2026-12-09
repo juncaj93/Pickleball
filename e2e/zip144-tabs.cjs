@@ -54,7 +54,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     return { ctx, page, errors, tabFiles };
   }
   const mainText = (page) => page.evaluate(() => (document.querySelector('main.page')?.innerText ?? '').trim().length);
-  const current = (page) => page.evaluate(() => document.querySelector('nav.tabbar button[aria-current="page"]')?.innerText.trim() ?? '');
+  // The tab showing, by name (Home's button also holds its badge: "4", "Home", "4 need attention").
+  const current = (page) =>
+    page.evaluate(() => {
+      const text = document.querySelector('nav.tabbar button[aria-current="page"]')?.innerText ?? '';
+      return ['Home', 'Players', 'Money', 'History', 'Settings'].find((t) => text.split('\n').map((x) => x.trim()).includes(t)) ?? text;
+    });
   const homeDrawn = async (page) => {
     await page.locator('nav.tabbar').waitFor({ timeout: 30000 });
     await page.waitForFunction(() => (document.querySelector('main.page')?.innerText ?? '').trim().length > 20, null, { timeout: 30000 });
@@ -75,7 +80,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         for (const tab of TABS) {
           const before = Date.now();
           await o.page.locator('nav.tabbar button', { hasText: tab }).first().click();
-          await o.page.waitForFunction((t) => document.querySelector('nav.tabbar button[aria-current="page"]')?.innerText.trim() === t, tab, { timeout: 5000 });
+          await o.page.waitForFunction((t) => (document.querySelector('nav.tabbar button[aria-current="page"]')?.innerText ?? '').split('\n').map((x) => x.trim()).includes(t), tab, { timeout: 5000 });
           const took = Date.now() - before;
           assert((await mainText(o.page)) > 0, `${tab}: empty`);
           assert(took < 1500, `${tab} took ${took} ms to show`);
@@ -125,10 +130,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       await homeDrawn(o.page);
       for (const tab of ['Players', 'Money']) {
         await o.page.locator('nav.tabbar button', { hasText: tab }).first().click();
-        await o.page.waitForFunction((t) => document.querySelector('nav.tabbar button[aria-current="page"]')?.innerText.trim() === t, tab, { timeout: 10000 });
+        await o.page.waitForFunction((t) => (document.querySelector('nav.tabbar button[aria-current="page"]')?.innerText ?? '').split('\n').map((x) => x.trim()).includes(t), tab, { timeout: 10000 });
       }
       await o.page.goBack();
-      await o.page.waitForFunction(() => document.querySelector('nav.tabbar button[aria-current="page"]')?.innerText.trim() === 'Players', null, { timeout: 10000 });
+      await o.page.waitForFunction(() => (document.querySelector('nav.tabbar button[aria-current="page"]')?.innerText ?? '').split('\n').map((x) => x.trim()).includes('Players'), null, { timeout: 10000 });
       assert(o.errors.length === 0, `page errors: ${o.errors.join(' | ')}`);
       await o.ctx.close();
     });
