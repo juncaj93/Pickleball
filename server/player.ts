@@ -20,6 +20,7 @@ import {
   audit,
   confirmedOf,
   ensureSessions,
+  plannedStartsRead,
   getPlayers,
   getSession,
   type GroupRow,
@@ -31,7 +32,7 @@ import {
 import { holidayFor } from '../shared/holidays';
 import { newId } from './crypto';
 import { claimSlot, releaseSlot } from './rate';
-import { auditLateFeeOwed, clearLateDrop, confirmAttendance, decline, joinSession, recordLateDrop, withdraw } from './roster';
+import { auditLateFeeOwed, clearLateDrop, confirmAttendance, decline, existingRowRead, guestRowRead, joinSession, onSeatRead, recordLateDrop, withdraw } from './roster';
 import { lateFeesFor } from './lateFees';
 import { cheaperFixFor } from './cheaperFix';
 import { markMoneyNoteSeen, moneyNoteForAll, moneyNoteOnAtRead, moneyNotesFor, type MoneyNote } from './moneyNote';
@@ -104,7 +105,7 @@ async function lateFeeClearsFor(ctx: Ctx, groupId: string, playerId: string): Pr
 }
 import { NO_SEAT_CREDIT, potBalance, type SeatCredit, seatCredit, usableCredit, visibleEntries } from '../shared/credit';
 import { owedOf, seatOf } from './owed';
-import { cashOutOffer, loadLedger, loadPendingRequests, moneyPicture, moneyPictureFirstReads, pendingRequestsRead, tourFields, tourNamesOf, tourNamesRead } from './credit';
+import { cashOutOffer, cashOutOfferRead, cashOutOfferRow, ledgerRead, loadLedger, loadPendingRequests, moneyPicture, moneyPictureFirstReads, pendingRequestsRead, tourFields, tourNamesOf, tourNamesRead } from './credit';
 import { hiddenGameIdsRead } from './hideGame';
 import { directLoadFor, fewerDb, lastScreenFor } from './speed';
 import { agreedValue, isWaitingOnTime } from '../shared/timeShift';
@@ -112,13 +113,13 @@ import { timeShiftFor } from './timeShift';
 import { motionFor, motionSettingRead } from './motion';
 import { payAlwaysFor } from './payAlways';
 import { phoneTagOf } from './phoneTag';
-import { flatOf, organizerIdRead, playersRead, priceOf, type ReadSpec, type RosterRow, type SessionRow, sessionStartsRead, specialFlatOf } from './repo';
+import { flatOf, groupByIdRead, organizerIdRead, playerNameRead, playersRead, priceOf, type ReadSpec, rosterRead, type RosterRow, type SessionRow, sessionInGroupTrip, sessionStartsRead, specialFlatOf } from './repo';
 import type { GroupSettings } from '../shared/settings';
 import { payNoteFor } from './payNote';
 import { playerFix1For } from './playerFix1';
 import { instantTapsFor } from './instantTaps';
 import { tapGuardFixFlags } from './tapGuardFix';
-import { guestSpotFlags } from './guestSpot';
+import { GUEST_COLUMNS_READ, guestSpotFlags } from './guestSpot';
 import { removeGuestCore } from './guestActions';
 import { homeCollapseFor } from './homeCollapse';
 import { colorCleanupFor, playerCardsFor, tonightGlowFor } from './zip7';
@@ -127,7 +128,7 @@ import { cancelRefundRequest, requestRefund, undoCreditUse, useCashOutOn, useCre
 import { playerSessionView } from './views';
 import { applyPayment } from './admin';
 import * as v from './validate';
-import { afterTap, watchTap } from './alerts';
+import { afterTap, watchTap, watchTapReads } from './alerts';
 import { changeStamp, changeStampAndTour } from './stamp';
 import { hiddenFromPlayers } from './hideGame';
 import { cardTimeFor } from './zip9';
@@ -146,7 +147,7 @@ import { playerOwedPaid, playerTicketLock, playerTicketPaid, playerTicketWaitlis
 import { playerGameAction, playerSpin, playerTeamName } from './tournamentDay';
 import { afterGameCardFor, afterGameCredits } from './afterGame';
 import { courtOrNull } from '../shared/gameDay';
-import { refuseOverLimit, unpaidNudgeFor } from './unpaidNudge';
+import { refuseOverLimit, seatStatusRead, unpaidNudgeFor } from './unpaidNudge';
 import { UNPAID_LIMIT } from '../shared/unpaidNudge';
 
 const SELF_ADDS_PER_HOUR = 3;
@@ -195,7 +196,10 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
   const { group, playerId: meId, viewAsName } = await viewer(ctx);
   // Taken before the data is read, so a change in between shows up as a newer stamp on the next check.
   // Zip 62: it also brings the tournament card it built for this phone (its reads rode in the stamp's own trip), so it is not built twice.
-  const { stamp: version, tour: stampTour, awards: stampAwards, owed: stampOwed } = await changeStampAndTour(ctx, group, meId);
+  // Zip 144: the weekly upkeep's read (next weeks' games, ensureSessions just below) rides in the stamp's trip, as on admin Home since Zip 68.
+  // Only while the trip-saver is on (off: nothing new is asked, exactly as before). The upkeep then answers from it; nothing writes in between.
+  const upkeep = fewerDb(ctx)?.isFast() ? plannedStartsRead(group, ctx.nowMs) : null;
+  const { stamp: version, tour: stampTour, awards: stampAwards, owed: stampOwed } = await changeStampAndTour(ctx, group, meId, upkeep ? [upkeep] : []);
   // Zip 121 auto-in: only when the upkeep makes a game (nothing is asked otherwise).
   await ensureSessions(ctx.db, group, ctx.nowMs, autoInNew(ctx, group));
   // SPEED_FEWER_QUERIES (server/speed.ts): the reads below that do not depend on each other, in ONE trip (nothing when it is off).
@@ -673,6 +677,62 @@ export async function forgetName(ctx: Ctx) {
   return { me: null };
 }
 
+/** Zip 144: the game id in the address, as actingOn will check it, or null (bad or missing: nothing is sent early). */
+function earlySessionId(ctx: Ctx): string | null {
+  try {
+    return typeof ctx.params.id === 'string' ? v.id(ctx.params.id, 'session') : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A player's name, as History lines write it (null: none). */
+async function playerName(ctx: Ctx, playerId: string): Promise<string> {
+  const r = playerNameRead(playerId);
+  const p = await ctx.db.prepare(r.sql).bind(...r.values).first<{ display_name: string }>();
+  return p?.display_name ?? 'A player';
+}
+
+type TapRead = { kind: 'first' | 'all'; sql: string; values: unknown[] };
+const first = (r: ReadSpec): TapRead => ({ kind: 'first', ...r });
+
+/**
+ * Zip 144: every read I'm in makes before its first write, word for word, in the order the code asks them (server/unpaidNudge.ts refuseOverLimit,
+ * server/alerts.ts watchTap, server/roster.ts joinSession), plus the name its History line uses. Sent in ONE trip; each is then answered from it
+ * when the code asks, exactly as if it had read it itself (server/speed.ts prefetch). A read listed but never asked costs nothing but its share
+ * of the one trip; one asked but not listed simply goes to the database. The rules, their order and every answer are unchanged.
+ * Not here, because it depends on another read: the money picture's games and rosters (they need how far back to look, read in this trip).
+ */
+async function joinReads(ctx: Ctx, who: Awaited<ReturnType<typeof actingOn>>): Promise<TapRead[]> {
+  const { group, session, playerId } = who;
+  const orgRead = group.organizer_player_id ? [first(organizerIdRead(group))] : [];
+  const reads: TapRead[] = [];
+  // The switch question is answered from the switch rows the group trip brought (no trip).
+  if (await unpaidNudgeFor(ctx, group.id)) reads.push(...orgRead, first(seatStatusRead(session.id, playerId)), ...moneyPictureFirstReads(group, ctx.nowMs));
+  reads.push(...watchTapReads(ctx, group, session, playerId));
+  reads.push(first(existingRowRead(session.id, playerId)));
+  if (session.status !== 'canceled' && !session.finalized_at) reads.push(first(groupByIdRead(session.group_id)), ...orgRead);
+  reads.push({ kind: 'all', sql: GUEST_COLUMNS_READ, values: [] }, first(existingRowRead(session.id, playerId)));
+  reads.push(first(playerNameRead(playerId)));
+  return reads;
+}
+
+/** Zip 144: the same for Drop out (watchTap, the quote's fresh view, server/roster.ts withdraw) and the History line's name. */
+function dropReads(ctx: Ctx, who: Awaited<ReturnType<typeof actingOn>>, quoted: boolean): TapRead[] {
+  const { group, session, playerId } = who;
+  const orgRead = group.organizer_player_id ? [first(organizerIdRead(group))] : [];
+  return [
+    ...watchTapReads(ctx, group, session, playerId),
+    ...(quoted ? [{ kind: 'all' as const, ...rosterRead(session.id) }, ...orgRead, { kind: 'all' as const, ...ledgerRead(group.id) }] : []),
+    first(existingRowRead(session.id, playerId)),
+    { kind: 'all', sql: GUEST_COLUMNS_READ, values: [] },
+    first(guestRowRead(session.id, playerId)),
+    { kind: 'all', ...onSeatRead(session.id, playerId) },
+    ...orgRead,
+    first(playerNameRead(playerId)),
+  ];
+}
+
 /**
  * "View as..." never changes the real data: the live server refuses its
  * taps. The organizer's demo runs them on a throwaway copy in the browser.
@@ -682,6 +742,10 @@ function refuseDemo(ctx: Ctx, who: Viewer) {
 }
 
 async function actingOn(ctx: Ctx) {
+  // Zip 144: while "Fewer database trips" is on, the game's row rides the group trip (server/auth.ts groupWithPhone): one trip, not two. The
+  // id is checked exactly as below; a bad one sends nothing early (the error below stays the same, in the same place).
+  const early = earlySessionId(ctx);
+  if (early) fewerDb(ctx)?.alsoInGroupTrip((idSql, values) => sessionInGroupTrip(idSql, values, early));
   const who = await viewer(ctx);
   refuseDemo(ctx, who);
   if (!who.playerId) throw new HttpError(401, 'pick_name', 'Pick your name first.');
@@ -706,31 +770,45 @@ async function freshDropView(ctx: Ctx, who: Awaited<ReturnType<typeof actingOn>>
 }
 
 /** Every player tap goes in the History > Activity log under the player's name. */
-async function logAction(ctx: Ctx, who: Awaited<ReturnType<typeof actingOn>>, action: string, result: unknown, extra: Record<string, unknown> = {}) {
-  const p = await ctx.db.prepare('SELECT display_name FROM players WHERE id = ?').bind(who.playerId).first<{ display_name: string }>();
-  const name = p?.display_name ?? 'A player';
+async function logAction(ctx: Ctx, who: Awaited<ReturnType<typeof actingOn>>, action: string, result: unknown, extra: Record<string, unknown> = {}, known?: string) {
+  // Zip 144: `known` is the same read made earlier in the tap's own trip (a player's name never changes inside a tap); undefined: read here.
+  const name = known ?? (await playerName(ctx, who.playerId));
   await audit(ctx.db, who.group.id, who.session.id, `player_${action}`, { player: name, result, ...extra }, ctx.nowIso, name, phoneTagOf(ctx));
 }
 
 export async function playerJoin(ctx: Ctx) {
   const who = await actingOn(ctx);
+  // Zip 144: while "Fewer database trips" is on, the reads below that come before the first write go in one trip (joinReads), and the cash
+  // out offer's read rides auto credit's read right after the seat is taken. Off: every read on its own, exactly as before.
+  const fewer = fewerDb(ctx);
+  const fast = !!fewer?.isFast();
+  if (fast) await fewer!.prefetch(await joinReads(ctx, who));
+  const name = fast ? await playerName(ctx, who.playerId) : undefined;
   // Zip 17, Unpaid nudge (off: only its switch row is read): at 3 unpaid games a new sign-up waits until they pay.
   await refuseOverLimit(ctx, who.group, who.session, who.playerId);
   const watch = await watchTap(ctx, who.group, who.session, who.playerId);
   // Zip 76: the database's 12 limit names the organizer from Settings (joinSession has no group).
-  const res = await joinSession(ctx.db, who.session, who.playerId, ctx.nowMs, 'auto', settingsOf(who.group)).catch((err) => {
+  const alsoRead = fast ? [{ kind: 'first' as const, ...cashOutOfferRead(who.session.id, who.playerId) }] : undefined;
+  const res = await joinSession(ctx.db, who.session, who.playerId, ctx.nowMs, 'auto', settingsOf(who.group), { alsoRead }).catch((err) => {
     throw err instanceof HttpError && err.code === 'game_limit' ? new HttpError(409, 'game_limit', dbLimitMessage(orgFirstName(who.group))) : err;
   });
+  // Zip 144: the offer's read now (from that trip when it was sent); nothing written below changes what it reads (the late-drop marks, History).
+  const offerRow = fast && res.result === 'confirmed' ? await cashOutOfferRow(ctx.db, who.session, who.playerId) : undefined;
   await clearLateDrop(ctx.db, who.session.id, who.playerId);
-  if (res.result !== 'already_confirmed') await logAction(ctx, who, 'join', res.result);
+  if (res.result !== 'already_confirmed') await logAction(ctx, who, 'join', res.result, {}, name);
   await afterTap(ctx, watch);
   // Their credit was used on the seat already; a pending cash out that could cover the rest is offered next.
-  const offer = res.result === 'confirmed' ? await cashOutOffer(ctx.db, who.session, who.playerId, settingsOf(who.group)) : null;
+  const offer = res.result === 'confirmed' ? await cashOutOffer(ctx.db, who.session, who.playerId, settingsOf(who.group), offerRow) : null;
   return offer ? { ...res, cashOutOffer: { cents: offer.cents, requestCents: offer.requestCents } } : res;
 }
 
 export async function playerWithdraw(ctx: Ctx, body: Record<string, unknown> = {}) {
   const who = await actingOn(ctx);
+  // Zip 144: while "Fewer database trips" is on, the reads below that come before the first write go in one trip (dropReads). Off: as before.
+  const fewer = fewerDb(ctx);
+  const fast = !!fewer?.isFast();
+  if (fast) await fewer!.prefetch(dropReads(ctx, who, quoteOfBody(body) !== null));
+  const name = fast ? await playerName(ctx, who.playerId) : undefined;
   const watch = await watchTap(ctx, who.group, who.session, who.playerId);
   const lateFees = await lateFeesFor(ctx, who.group.id);
   // Zip 51 (Audit C F-16): the phone sends the money its Drop out dialog showed (shared/dropQuote.ts). Worked out again now, from the same
@@ -755,14 +833,14 @@ export async function playerWithdraw(ctx: Ctx, body: Record<string, unknown> = {
   }
   const late = res.freedSpot ? await recordLateDrop(ctx.db, who.session, who.playerId, ctx.nowMs, settingsOf(who.group), lateFees) : false;
   const result = res.changed ? 'withdrawn' : 'not_in_session';
-  if (res.changed) await logAction(ctx, who, 'withdraw', result, { late, ...(res.lateFee ? { owes: true } : {}) });
+  if (res.changed) await logAction(ctx, who, 'withdraw', result, { late, ...(res.lateFee ? { owes: true } : {}) }, name);
   // Zip 49 (F-3): a pair's $28 debt says $28 in History; every other debt exactly as before.
   const debt = res.lateFee?.debtCents;
   if (res.lateFee)
     await auditLateFeeOwed(ctx.db, who.group.id, who.session.id, who.playerId, 'late_drop', ctx.nowIso, 'organizer', debt !== undefined && debt !== flatOf(who.session, settingsOf(who.group)) ? debt : specialFlatOf(who.session, settingsOf(who.group)));
   if (res.creditBackCents > 0) {
-    const p = await ctx.db.prepare('SELECT display_name FROM players WHERE id = ?').bind(who.playerId).first<{ display_name: string }>();
-    await audit(ctx.db, who.group.id, who.session.id, 'credit_back', { player: p?.display_name ?? 'A player', playerId: who.playerId, amountCents: res.creditBackCents, reason: 'dropped' }, ctx.nowIso);
+    const nm = name ?? (await playerName(ctx, who.playerId));
+    await audit(ctx.db, who.group.id, who.session.id, 'credit_back', { player: nm, playerId: who.playerId, amountCents: res.creditBackCents, reason: 'dropped' }, ctx.nowIso);
   }
   await afterTap(ctx, watch, res.lateFee && !res.lateFee.paid ? (res.lateFee.oweCents ?? flatOf(who.session, settingsOf(who.group))) : null);
   // creditBackCents: cash paid that became credit; creditReturnedCents: credit used on the game that went back.

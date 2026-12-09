@@ -7,8 +7,6 @@
  *                                   so iOS's rounded corners never clip it)
  *   icon-192.png, icon-512.png     Android / manifest
  *   favicon-32.png                 browser tab
- *   logo-header.png       128x128  small logo next to the group name, on white (the page shows it
- *                                   on a light rounded square, so it looks intentional in dark mode)
  * Uses the Chromium that Playwright already has, so nothing extra to install.
  */
 const fs = require('node:fs');
@@ -36,7 +34,6 @@ const targets = [
   { file: 'icon-192.png', size: 192, bg: '#ffffff', logo: 0.76 },
   { file: 'icon-512.png', size: 512, bg: '#ffffff', logo: 0.76 },
   { file: 'favicon-32.png', size: 32, bg: '#ffffff', logo: 0.94 },
-  { file: 'logo-header.png', size: 128, bg: '#ffffff', logo: 0.9 },
 ];
 
 (async () => {

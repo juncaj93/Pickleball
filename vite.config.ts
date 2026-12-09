@@ -81,7 +81,10 @@ function adminPage(): Plugin {
       outDir = path.resolve(c.root, c.build.outDir);
     },
     writeBundle(_opts, bundle) {
-      const entry = Object.values(bundle).find((c) => c.type === 'chunk' && c.isDynamicEntry && /\/src\/pages\/AdminEntry\.tsx$/.test(c.facadeModuleId ?? ''));
+      // Zip 144: the tab files (src/pages/admin/tabFiles.ts) share pieces with the organizer file, so it can be a chunk with no single
+      // "facade" module: found by the module it holds.
+      const isAdminEntry = (id: string | null) => /\/src\/pages\/AdminEntry\.tsx$/.test(id ?? '');
+      const entry = Object.values(bundle).find((c) => c.type === 'chunk' && c.isDynamicEntry && (isAdminEntry(c.facadeModuleId) || c.moduleIds.some(isAdminEntry)));
       if (process.env.PB_ONE_FILE === '1' || !entry || entry.type !== 'chunk') return; // the tests' old-layout build: no admin.html
       const main = Object.values(bundle).find((c) => c.type === 'chunk' && c.isEntry);
       const mainName = main?.type === 'chunk' ? main.fileName : '';
@@ -104,6 +107,30 @@ function adminPage(): Plugin {
       const html = readFileSync(path.join(outDir, 'index.html'), 'utf8');
       if (!/\n\s*<\/head>/.test(html)) throw new Error('adminPage: index.html has no </head>');
       writeFileSync(path.join(outDir, 'admin.html'), html.replace(/\n\s*<\/head>/, `\n${lines.join('\n')}\n  </head>`));
+    },
+  };
+}
+
+/**
+ * Zip 144, the DEV SERVER only (`npm run dev` and every browser test in e2e/, never a build): the admin tab files (src/pages/admin/tabFiles.ts)
+ * come in with the organizer code at once, as before Zip 144. On the dev server each tab is dozens of separate module requests, so its first
+ * load can take seconds on a busy machine, and the browser scripts tap a tab and act on it at once. Built files (preview and live) keep the
+ * split; e2e/zip144-tabs.cjs checks the split on a built preview.
+ */
+function eagerTabsInDev(): Plugin {
+  return {
+    name: 'pb-eager-tabs-dev',
+    apply: 'serve',
+    transform(code, id) {
+      if (!/\/src\/pages\/admin\/tabFiles\.ts$/.test(id)) return null;
+      const names: string[] = [];
+      let out = code.replace(/import\(["']\.\/(\w+)(?:\.tsx)?["']\)/g, (_m, name: string) => {
+        names.push(name);
+        return `Promise.resolve(__eager_${name})`;
+      });
+      if (names.length !== 4) throw new Error(`pb-eager-tabs-dev: expected 4 tab imports in tabFiles.ts, found ${names.length}`);
+      out = names.map((n) => `import * as __eager_${n} from './${n}';`).join('\n') + '\n' + out + '\nfor (const id of PRELOAD_ORDER) void loadTab(id);\n';
+      return { code: out, map: null };
     },
   };
 }
@@ -134,7 +161,7 @@ function oneFile(): Plugin {
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   return {
-    plugins: [react(), localApi(env.SETUP_TOKEN || 'local-dev-setup-token'), adminPage(), ...(process.env.PB_ONE_FILE === '1' ? [oneFile()] : [])],
+    plugins: [react(), localApi(env.SETUP_TOKEN || 'local-dev-setup-token'), adminPage(), eagerTabsInDev(), ...(process.env.PB_ONE_FILE === '1' ? [oneFile()] : [])],
     // Zip 12: the app version a saved copy of the player screen belongs to (src/lastScreen.ts throws away any other).
     // Zip 55: preview-only code (the Tournament test page) is built only when PB_PREVIEW_BUILD=1 (npm run deploy:preview sets it; a live deploy
     // clears it). False: the page is not in the built files at all.

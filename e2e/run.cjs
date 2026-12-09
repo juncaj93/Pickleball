@@ -707,7 +707,7 @@ async function main() {
       }
       await admin.emulateMedia({ colorScheme: 'light' });
       assert((await admin.locator('link[rel="icon"]').getAttribute('href')) === '/favicon-32.png', 'tab icon should be the logo');
-      for (const f of ['/apple-touch-icon.png', '/icon-192.png', '/icon-512.png', '/favicon-32.png', '/logo-header.png', '/logo.png', '/logo-xmas.png']) {
+      for (const f of ['/apple-touch-icon.png', '/icon-192.png', '/icon-512.png', '/favicon-32.png', '/logo.png', '/logo-xmas.png']) {
         const r = await admin.request.get(BASE + f);
         assert(r.ok() && r.headers()['content-type'].includes('image/png'), `${f} missing`);
       }

@@ -47,12 +47,16 @@ export async function unpaidNudgeFor(ctx: Ctx, groupId: string): Promise<boolean
  * clear message. Off: only the switch row is read (the same one read every switch makes). Never the organizer (who pays the venue and never owes the group), never a seat they
  * already hold, and never the organizer's own "add a player" (that path does not call this). Uses the owe card's own numbers.
  */
+/** refuseOverLimit's seat read, word for word (Zip 144: I'm in sends it early). */
+export const seatStatusRead = (sessionId: string, playerId: string) => ({ sql: 'SELECT status FROM session_players WHERE session_id = ? AND player_id = ?', values: [sessionId, playerId] as unknown[] });
+
 export async function refuseOverLimit(ctx: Ctx, group: GroupRow, session: SessionRow, playerId: string): Promise<void> {
   if (!(await unpaidNudgeFor(ctx, group.id))) return;
   if (playerId === (await organizerIdOf(ctx.db, group))) return;
+  const sr = seatStatusRead(session.id, playerId);
   const seat = await ctx.db
-    .prepare('SELECT status FROM session_players WHERE session_id = ? AND player_id = ?')
-    .bind(session.id, playerId)
+    .prepare(sr.sql)
+    .bind(...sr.values)
     .first<{ status: string }>();
   if (seat?.status === 'confirmed') return;
   const { sessions, rosters, ledger } = await moneyPicture(ctx.db, group, ctx.nowMs);

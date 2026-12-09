@@ -77,6 +77,8 @@ export async function changeStampAndTour(
   ctx: Ctx,
   group: GroupRow,
   playerId: string | null,
+  /** Zip 144: reads the caller asks right after (GET /api/group: the weekly upkeep's read), in this same trip. Never from the 5 second check. */
+  alsoRead: { sql: string; values: unknown[] }[] = [],
 ): Promise<{ stamp: string; tour?: PlayerTournamentView | null; awards?: TourAwardsView | null; owed?: OwedTicketView[] }> {
   const me = playerId ?? '';
   const upcomingFrom = new Date(ctx.nowMs - 36 * 3_600_000).toISOString();
@@ -115,6 +117,7 @@ export async function changeStampAndTour(
     { kind: 'first', ...motionSettingRead(group.id, 'player') },
     { kind: 'all', ...hiddenGameIdsRead(group.id) },
     ...(tour ? tour.reads.map((r) => ({ kind: 'all' as const, ...r })) : []),
+    ...alsoRead.map((r) => ({ kind: 'all' as const, ...r })),
   ]);
   const { results, pre } = await batchWithTour(ctx, () => ctx.db.batch(queries(true)).catch(() => ctx.db.batch(queries(false))), queries(true), tour);
   const [sessions, roster, mine, ledger, requests, players, self] = results;

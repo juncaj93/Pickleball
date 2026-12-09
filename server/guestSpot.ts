@@ -43,6 +43,9 @@ export async function guestSpotFlags(ctx: Ctx, groupId: string): Promise<{ on: b
 
 const known = new WeakMap<object, { yes: boolean; at: number }>();
 
+/** hasGuestColumns' read, word for word (Zip 144: a tap sends it early with its other reads; kind 'all', no values). */
+export const GUEST_COLUMNS_READ = 'SELECT guest_status, guest_played, guest_first FROM session_players LIMIT 0';
+
 export async function hasGuestColumns(db: D1Database): Promise<boolean> {
   const k = db as unknown as object;
   const seen = known.get(k);
@@ -50,7 +53,7 @@ export async function hasGuestColumns(db: D1Database): Promise<boolean> {
   if (seen && (seen.yes || now - seen.at < 60_000)) return seen.yes;
   const yes = await db
     // Both Guest spot migrations (0021 and 0022): with only the first, the feature stays off (nothing names a missing column).
-    .prepare('SELECT guest_status, guest_played, guest_first FROM session_players LIMIT 0')
+    .prepare(GUEST_COLUMNS_READ)
     .all()
     .then(() => true)
     .catch(() => false);

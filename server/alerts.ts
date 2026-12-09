@@ -15,7 +15,8 @@ import type { D1Database, Env } from './db';
 import { HttpError } from './http';
 import { isPretend } from './pretend';
 import { COURTRESERVE_BOOKING_URL, COURTRESERVE_CANCEL_URL } from '../shared/settings';
-import { confirmedOf, type GroupRow, loadRoster, type SessionRow, settingsOf, visibleFrom } from './repo';
+import { confirmedOf, type GroupRow, loadRoster, playerNameRead, rosterRead, type SessionRow, settingsOf, visibleFrom } from './repo';
+import { asFewer } from './speed';
 import * as v from './validate';
 import { setSmartAlerts, smartAlertsOn } from './tasks';
 import { alertsCleanupOn } from './alertsCleanup';
@@ -274,15 +275,35 @@ export async function watchTap(ctx: Ctx, group: GroupRow, session: SessionRow, p
   }
 }
 
+/** Whether watchTap reads anything for this tap (its checks before its first read). */
+function watchMayRead(ctx: Ctx, group: GroupRow, session: SessionRow, playerId: string): boolean {
+  if (ctx.env.SANDBOX || isPretend(ctx.db) || !connected(ctx.env)) return false;
+  if (playerId === group.organizer_player_id) return false; // the organizer's own taps
+  if (session.status === 'canceled' || ctx.nowMs >= Date.parse(session.starts_at)) return false;
+  if (session.starts_at < visibleFrom(group) && !session.shown_early) return false; // hidden before the first session date
+  return true;
+}
+
+/**
+ * Zip 144: the reads watchTap will make for this tap, word for word (a tap sends them early with its own reads, one trip). None when it reads
+ * nothing (alerts not connected, the organizer's own tap, a canceled, started or hidden game).
+ */
+export function watchTapReads(ctx: Ctx, group: GroupRow, session: SessionRow, playerId: string): { kind: 'first' | 'all'; sql: string; values: unknown[] }[] {
+  if (!watchMayRead(ctx, group, session, playerId)) return [];
+  return [
+    { kind: 'first', ...alertRowRead(group.id) },
+    { kind: 'all', ...rosterRead(session.id) },
+    { kind: 'first', ...playerNameRead(playerId) },
+  ];
+}
+
 async function watchInner(ctx: Ctx, group: GroupRow, session: SessionRow, playerId: string): Promise<AlertWatch | null> {
-  if (ctx.env.SANDBOX || isPretend(ctx.db) || !connected(ctx.env)) return null;
-  if (playerId === group.organizer_player_id) return null; // the organizer's own taps
-  if (session.status === 'canceled' || ctx.nowMs >= Date.parse(session.starts_at)) return null;
-  if (session.starts_at < visibleFrom(group) && !session.shown_early) return null; // hidden before the first session date
+  if (!watchMayRead(ctx, group, session, playerId)) return null;
   const prefs = prefsOf(await alertRow(ctx.db, group.id));
   if (!prefs.enabled || !(prefs.drop36 || prefs.belowMin)) return null;
   const roster = await loadRoster(ctx.db, session.id);
-  const me = await ctx.db.prepare('SELECT display_name FROM players WHERE id = ?').bind(playerId).first<{ display_name: string }>();
+  const nr = playerNameRead(playerId);
+  const me = await ctx.db.prepare(nr.sql).bind(...nr.values).first<{ display_name: string }>();
   // Zip 42: one alert for a pair, "Rowan (and guest Sam) dropped out ...". No guest: the name alone, as before.
   const mine = roster.find((r) => r.player_id === playerId);
   const name = alertName(me?.display_name ?? 'Someone', mine && guestIn(mine) ? mine.guest_name : null);
@@ -348,6 +369,14 @@ export async function notifyCashOutUsed(ctx: Ctx, group: GroupRow, name: string,
   }
 }
 
+/** Zip 144: the request's context for work that runs beside it (see server/speed.ts direct); unchanged when "Fewer database trips" is off. */
+function besideRequest(ctx: Ctx): Ctx {
+  const fewer = asFewer(ctx.db);
+  if (!fewer) return ctx;
+  const db = fewer.direct();
+  return { ...ctx, db, env: { ...ctx.env, DB: db } };
+}
+
 /**
  * Call right after the tap. Sends at most one message, in the background.
  * `dropperOwesCents`: the person who dropped now owes this (late fees on and the drop created the debt). Only the TEXTS_R2
@@ -375,7 +404,8 @@ export async function afterTap(ctx: Ctx, watch: AlertWatch | null, dropperOwesCe
     if (text && !dropWorthPing(after.length) && (await alertsCleanupOn(ctx, watch.group.id))) return;
     // The new wording is the same message with the game named by its day. It only costs a read when there is something to send.
     if (text && (await textsR2ForAlerts(ctx, watch.group.id))) text = alertMessage({ ...input, textsR2: true, dropperOwesCents }) ?? text;
-    if (text) ctx.waitUntil(deliver(ctx, watch.group.id, text, true));
+    // Zip 144: the send runs beside the tap on the database itself (server/speed.ts direct), so its writes never undo the tap's early reads.
+    if (text) ctx.waitUntil(deliver(besideRequest(ctx), watch.group.id, text, true));
   } catch {
     // An alert is never worth failing a tap over.
   }

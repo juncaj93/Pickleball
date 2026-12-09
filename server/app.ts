@@ -30,7 +30,7 @@ import * as errorAlerts from './errorAlerts';
 import { cronWaitlistEmail } from './waitlistEmail';
 import { goText } from './go';
 import { gameDayTextPage } from './gameDayText';
-import { afterTap as secondChanceAfterTap, tapWatch as secondChanceWatch } from './secondChance';
+import { afterTap as secondChanceAfterTap, tapWatchStart as secondChanceWatch } from './secondChance';
 import { type FewerQueriesDb, withFewerQueries } from './speed';
 import { isWrite, VIEW_ONLY_ALLOWED_WRITES, VIEW_ONLY_MESSAGE, viewOnlyCookie, viewOnlyDb } from './viewOnly';
 
@@ -367,9 +367,14 @@ export async function handleApi(req: Request, env: Env, nowMs = Date.now(), wait
     fewer = speed.db;
     // Zip 15 (server/secondChance.ts): a tap on a game, with Second Chance on for everyone, gets its two Telegrams checked after it. The
     // switch is read here, before the tap (off: nothing happens after the tap). Only the send itself goes on after the answer.
-    const watched = await secondChanceWatch(ctx, req.method, ctx.url.pathname);
+    // Zip 144: while "Fewer database trips" is on, the switch read rides the tap's first trip (still read before anything the tap does).
+    const watch = secondChanceWatch(ctx, req.method, ctx.url.pathname);
+    const watchedBefore = watch.rides ? null : await watch.watched;
     const result = await match.handler(ctx, body);
-    await secondChanceAfterTap(ctx, watched);
+    // A handler that asked the database nothing would leave the ride waiting: it is read on its own then (every tap signs in first, so today
+    // the read has always gone by now and this costs no trip).
+    if (watch.rides) await fewer?.readRiders();
+    await secondChanceAfterTap(ctx, watch.rides ? await watch.watched : watchedBefore);
     fewer?.finish();
     if (result instanceof Response) return result;
     return json(result, 200, ctx.setCookies.map((c) => ({ 'Set-Cookie': c })));

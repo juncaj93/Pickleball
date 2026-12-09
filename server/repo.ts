@@ -7,6 +7,7 @@ import { type GroupSettings, normalizeSettings } from '../shared/settings';
 import type { AdminDecision, BookingStatus, SessionRecordStatus, StatusInput } from '../shared/status';
 import type { PaymentStatus, RosterStatus } from '../shared/api';
 import { newId } from './crypto';
+import type { ExtraRead } from './speed';
 import { zip9Allowed } from '../shared/zip9';
 import { bookingHoursAllowed } from '../shared/bookingHours';
 import { lateFeeKind, lateFeePriceCents } from '../shared/lateFees';
@@ -311,6 +312,11 @@ export interface ReadSpec {
 /** Every game's id and start time (credit history lines name their game). */
 export const sessionStartsRead = (groupId: string): ReadSpec => ({ sql: 'SELECT id, starts_at FROM sessions WHERE group_id = ?', values: [groupId] });
 
+/** A player's name, word for word as History lines, alerts and the money lines ask it (Zip 144: a tap sends it early). */
+export const playerNameRead = (playerId: string): ReadSpec => ({ sql: 'SELECT display_name FROM players WHERE id = ?', values: [playerId] });
+/** The group row by its id, word for word (autoCreditFor, cashOutOffer; Zip 144: I'm in sends it early). */
+export const groupByIdRead = (groupId: string): ReadSpec => ({ sql: 'SELECT * FROM groups WHERE id = ?', values: [groupId] });
+
 export const playersRead = (groupId: string): ReadSpec => ({ sql: 'SELECT * FROM players WHERE group_id = ? ORDER BY sort_order, display_name', values: [groupId] });
 
 export async function getPlayers(db: D1Database, groupId: string): Promise<PlayerRow[]> {
@@ -346,10 +352,43 @@ export async function organizerIdOf(db: D1Database, group: Pick<GroupRow, 'id' |
   return all.find((x) => x.display_name.trim().toLowerCase() === name)?.id ?? null;
 }
 
+/** getSession's read, word for word (Zip 144: a tap's game row rides the group trip, server/auth.ts groupWithPhone). */
+export const sessionRead = (groupId: string, sessionId: string): ReadSpec => ({ sql: `SELECT *, ${priceLockCol('sessions')} FROM sessions WHERE id = ? AND group_id = ?`, values: [sessionId, groupId] });
+
+/**
+ * Zip 144: the same game row, sent before the group's id is known: `idSql` picks the group (the plain address or the private link, its own
+ * values first). Answers the game's columns in getSession's order, then the group's id it was read for (`pb_group_id`, never kept), or a row of
+ * NULLs but that id when the game is not this group's.
+ */
+export const sessionReadByGroupSql = (idSql: string, idValues: unknown[], sessionId: string): ReadSpec => ({
+  sql: `SELECT s.*, ${priceLockCol('s')}, g.id AS pb_group_id FROM ${idSql} g LEFT JOIN sessions s ON s.id = ? AND s.group_id = g.id`,
+  values: [...idValues, sessionId],
+});
+
+/**
+ * Zip 144: getSession's read, sent in the group trip before the group's id is known (`idSql` picks it). Kept for getSession's own question only
+ * when it was read for the very group row of that trip; the answer is the row getSession gets (its columns, in its order), or null.
+ */
+export function sessionInGroupTrip(idSql: string, values: unknown[], sessionId: string): ExtraRead<GroupRow> {
+  return {
+    kind: 'first',
+    send: sessionReadByGroupSql(idSql, values, sessionId),
+    asked: (g) => (g ? sessionRead(g.id, sessionId) : null),
+    keep: (sent, g) => {
+      const r = sent as (Record<string, unknown> & { pb_group_id?: unknown }) | null;
+      if (!g || !r || r.pb_group_id !== g.id) return undefined;
+      if (r.id === null || r.id === undefined) return null;
+      const { pb_group_id: _, ...row } = r;
+      return row;
+    },
+  };
+}
+
 export async function getSession(db: D1Database, groupId: string, sessionId: string): Promise<SessionRow | null> {
+  const r = sessionRead(groupId, sessionId);
   return db
-    .prepare(`SELECT *, ${priceLockCol('sessions')} FROM sessions WHERE id = ? AND group_id = ?`)
-    .bind(sessionId, groupId)
+    .prepare(r.sql)
+    .bind(...r.values)
     .first<SessionRow>()
     .catch(() => db.prepare('SELECT * FROM sessions WHERE id = ? AND group_id = ?').bind(sessionId, groupId).first<SessionRow>());
 }

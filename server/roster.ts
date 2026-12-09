@@ -3,13 +3,14 @@ import { deadlineMs } from '../shared/cards';
 import type { GroupSettings } from '../shared/settings';
 import { MAX_PLAYERS_LIMIT } from '../shared/spots';
 import { DB_LIMIT_MESSAGE } from '../shared/zip10';
-import { auditAutoCredit, type AutoCredit, autoCreditFor, autoCreditStatements, holdShortCashStatements, moneyBackAt, seatMoneyBackStatements, splitSeatStatements } from './credit';
+import { auditAutoCredit, autoCreditAuditRead, type AutoCredit, autoCreditFor, autoCreditStatements, holdShortCashStatements, moneyBackAt, seatMoneyBackStatements, splitSeatStatements } from './credit';
+import { asFewer } from './speed';
 import { finishLateDropClear, LEAVES_SHORT, OLDEST_DEBT, OPEN_FEE, tagOldestLateDrop } from './lateFees';
 import { FEE_MIN_PLAYERS, lateFeeCutoffMs } from '../shared/lateFees';
 import { newId } from './crypto';
 import { type D1Database, isTriggerError } from './db';
 import { HttpError } from './http';
-import { audit, flatOf, type GroupRow, type SessionRow, loadRoster, organizerIdOf, settingsOf, sharesFor } from './repo';
+import { audit, flatOf, type GroupRow, type ReadSpec, type SessionRow, loadRoster, organizerIdOf, settingsOf, sharesFor } from './repo';
 import { confirmedHeads, hasGuestColumns, nextClaimSeq, trimGuestShares, trimSeatStatements } from './guestSpot';
 
 // One court, any number from 4 up to the organizer's max (see shared/spots.ts).
@@ -63,12 +64,27 @@ function assertOpen(session: SessionRow, nowMs: number) {
   if (nowMs >= Date.parse(session.starts_at)) throw new HttpError(409, 'session_started', 'This game already started.');
 }
 
+/** existingRow's read, word for word (Zip 144: a tap sends it early, server/player.ts tapReads). */
+export const existingRowRead = (sessionId: string, playerId: string): ReadSpec => ({
+  sql: 'SELECT id, status, played, late_drop_at, late_drop_done_at FROM session_players WHERE session_id = ? AND player_id = ?',
+  values: [sessionId, playerId],
+});
+
 async function existingRow(db: D1Database, sessionId: string, playerId: string) {
+  const r = existingRowRead(sessionId, playerId);
   return db
-    .prepare('SELECT id, status, played, late_drop_at, late_drop_done_at FROM session_players WHERE session_id = ? AND player_id = ?')
-    .bind(sessionId, playerId)
+    .prepare(r.sql)
+    .bind(...r.values)
     .first<ExistingRow>();
 }
+
+/** withdraw's guest read, word for word (Zip 144). */
+export const guestRowRead = (sessionId: string, playerId: string): ReadSpec => ({ sql: 'SELECT guest_name, guest_status FROM session_players WHERE session_id = ? AND player_id = ?', values: [sessionId, playerId] });
+/** withdraw's read of the credit on the seat, word for word (Zip 144). */
+export const onSeatRead = (sessionId: string, playerId: string): ReadSpec => ({
+  sql: "SELECT id, amount_cents FROM credit_ledger WHERE kind = 'used' AND COALESCE(reason, '') <> 'cash' AND session_id = ? AND player_id = ? AND ended_at IS NULL ORDER BY created_at, rowid",
+  values: [sessionId, playerId],
+});
 
 /**
  * A sub (shared/lateFees.ts rule 3): whoever gets a seat in this batch (confirmed at `nowIso`) clears the OLDEST open
@@ -280,7 +296,8 @@ export async function joinSession(
   /** The group's settings for this request (the price: "Short games" rides on it). */
   settings: GroupSettings,
   /** Zip 121b auto-in (server/autoIn.ts): his seat clears nobody's late-drop debt (it is not a real player until someone else is in). */
-  opts: { noSub?: boolean } = {},
+  /** Zip 144 `alsoRead`: reads the caller makes right after (I'm in: the cash out offer's), sent in the same trip as auto credit's read. */
+  opts: { noSub?: boolean; alsoRead?: { kind: 'first' | 'all'; sql: string; values: unknown[] }[] } = {},
 ): Promise<JoinResult> {
   // Zip 113: no Max players cap and no waitlist, for good. The one limit is the database's own (12, migration 0013's trigger).
   const maxPlayers = MAX_PLAYERS_LIMIT;
@@ -300,6 +317,8 @@ export async function joinSession(
     // at once (a confirmed $28 keeps $14), instead of waiting for Finalize. An unconfirmed I paid waits for the organizer's Mark paid.
     if (got === 'new' && isOpenLateDrop(existing)) await trimRejoined(db, session, playerId, nowIso, settings);
     // A second tap or device that found the seat already taken by the first reports (and logs) nothing new.
+    // Zip 144: while "Fewer database trips" is on, auto credit's read and the caller's next reads in one trip (nothing for them otherwise).
+    if (auto && got === 'new' && opts.alsoRead?.length) await asFewer(db)?.prefetch([{ kind: 'first', ...autoCreditAuditRead(session.id, playerId, nowIso) }, ...opts.alsoRead]);
     const credit = auto && got === 'new' ? await auditAutoCredit(db, auto.groupId, session.id, playerId, nowIso) : { cents: 0, paid: false };
     return credit.cents > 0 ? { result: 'confirmed', creditCents: credit.cents, paidWithCredit: credit.paid } : { result: 'confirmed' };
   }
@@ -341,10 +360,11 @@ export async function withdraw(
   const existing = await existingRow(db, session.id, playerId);
   // Zip 42 "Guest spot": the guest leaves with the host. Read before the seat changes (the alert and History name the guest).
   const g = await hasGuestColumns(db);
+  const gr = guestRowRead(session.id, playerId);
   const guestRow = g
     ? await db
-        .prepare('SELECT guest_name, guest_status FROM session_players WHERE session_id = ? AND player_id = ?')
-        .bind(session.id, playerId)
+        .prepare(gr.sql)
+        .bind(...gr.values)
         .first<{ guest_name: string | null; guest_status: string | null }>()
     : null;
   const guestName = guestRow?.guest_name && (guestRow.guest_status === 'confirmed' || guestRow.guest_status === 'waitlisted') ? guestRow.guest_name : null;
@@ -353,9 +373,10 @@ export async function withdraw(
   const nowIso = new Date(nowMs).toISOString();
   const leaving = existing.status !== 'withdrawn';
   // Read first, for the answer only: the credit on the seat now, and the id the cash-back entry will get.
+  const os = onSeatRead(session.id, playerId);
   const { results: onSeat } = await db
-    .prepare("SELECT id, amount_cents FROM credit_ledger WHERE kind = 'used' AND COALESCE(reason, '') <> 'cash' AND session_id = ? AND player_id = ? AND ended_at IS NULL ORDER BY created_at, rowid")
-    .bind(session.id, playerId)
+    .prepare(os.sql)
+    .bind(...os.values)
     .all<{ id: string; amount_cents: number }>();
   const entryId = newId();
   const organizerId = await organizerIdOf(db, group);
