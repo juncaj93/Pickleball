@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { playerPhone, setupGroup } from './harness';
-import { recentFrom, shortClock, signupCloseDefault, signupReminderText } from '../shared/tournamentNudge';
+import { nsGroupText, nsPersonText, recentFrom, shortClock, signupCloseDefault, signupReminderText } from '../shared/tournamentNudge';
 import { missedDate } from '../shared/tournamentNudge';
 import type { PlayerTournamentView } from '../shared/tournament';
+import { statusWords } from '../shared/tournamentCard';
 
 // Zip 66 (🎾66.admincard): the organizer's card gets each player's vote (the Votes row lists names) and the "Not signed up" row (before the date:
 // active players who played a game in the last 3 months and are not on the list; after it: players on the list who did not pick that date and
@@ -156,7 +157,7 @@ describe('Not signed up, after the date (did not pick it)', () => {
     let t = await dash(ctx);
     expect(t.notSignedUp).toEqual({
       mode: 'missed',
-      players: ['Casey', 'Devon', 'Emery'].map((n) => ({ playerId: ctx.byName[n], name: n })),
+      players: ['Casey', 'Devon', 'Emery'].map((n) => ({ playerId: ctx.byName[n], name: n, level: null })),
       closeAt: PAY_BY_ISO,
     });
     // I'm in (the alert): the picked date goes on Casey's sign-up. Can't make it: Devon backs out.
@@ -228,5 +229,82 @@ describe('the in-or-out alert (missedDate, from their own sign-up only)', () => 
     expect(missedDate(view)).toBe(true);
     // Blair (picked it) is not asked.
     expect(missedDate(JSON.parse(await groupOf(ctx, 'Blair')).tournament)).toBe(false);
+  });
+});
+
+// Zip 146 (🎾146.remind): the "Not signed up" sheet shows each person's level: the organizer's Rec if there is one, else their latest finalized level
+// (the last ended tournament's result), else nothing. Both lists (before and after the date) carry it, from rows the admin batch already reads.
+describe('Zip 146: the level next to each name on the Not signed up list', () => {
+  /** An ended tournament in the group with one result row each: [player name, picked, approved]. */
+  function endedWith(ctx: Ctx, finalDate: string, rows: [string, number, number | null][]) {
+    const raw = ctx.app.db.raw;
+    const gid = (raw.prepare('SELECT group_id AS g FROM tournaments WHERE id = ?').get(ctx.tid) as { g: string }).g;
+    const id = `old-${finalDate}`;
+    raw
+      .prepare(
+        `INSERT INTO tournaments (id, group_id, name, size, courts, minutes, start_minutes, ticket_cents, champion_credit_cents, offered_dates, status, visibility, created_at, updated_at, format, final_date, ended_at)
+         VALUES (?, ?, 'Old one', 8, 2, 150, 1170, 1600, 0, '[]', 'ended', 'all', ?, ?, 'doubles', ?, ?)`,
+      )
+      .run(id, gid, `${finalDate}T12:00:00.000Z`, `${finalDate}T12:00:00.000Z`, finalDate, `${finalDate}T23:00:00.000Z`);
+    for (const [name, picked, approved] of rows) {
+      raw
+        .prepare('INSERT INTO tournament_results (id, tournament_id, player_id, picked_level, approved_level, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(`r-${finalDate}-${name}`, id, ctx.byName[name], picked, approved, `${finalDate}T23:00:00.000Z`);
+    }
+  }
+  it('before the date: Rec first, else the latest finalized level (the organizer\'s change wins), else null', async () => {
+    const ctx = await world();
+    playedGame(ctx, 14, ['Devon', 'Emery', 'Frankie', 'Casey']);
+    endedWith(ctx, '2026-08-04', [['Devon', 300, null], ['Emery', 300, null]]);
+    endedWith(ctx, '2026-09-15', [['Devon', 320, 350], ['Casey', 250, null]]); // the later one counts; Alex changed Devon to 3.5
+    ctx.app.db.raw.prepare('UPDATE players SET rec_level = 400 WHERE id = ?').run(ctx.byName.Emery); // a Rec beats Emery's finalized 3.0
+    const t = await dash(ctx);
+    const by = Object.fromEntries(t.notSignedUp.players.map((p: { name: string; level: number | null }) => [p.name, p.level]));
+    expect(by).toEqual({ Devon: 350, Emery: 400, Frankie: null, Casey: 250 });
+  });
+  it('after the date: the same rule on the players who did not pick it', async () => {
+    const ctx = await world();
+    await signUp(ctx, 'Blair', [DATE]);
+    await signUp(ctx, 'Casey', [OTHER]);
+    await signUp(ctx, 'Devon', [OTHER]);
+    endedWith(ctx, '2026-09-15', [['Casey', 300, 320]]);
+    ctx.app.db.raw.prepare('UPDATE players SET rec_level = 350 WHERE id = ?').run(ctx.byName.Devon);
+    expect((await ctx.organizer.call('PUT', `/api/admin/tournament/${ctx.tid}/date`, { date: DATE })).status).toBe(200);
+    const t = await dash(ctx);
+    expect(t.notSignedUp.mode).toBe('missed');
+    expect(t.notSignedUp.players.map((p: { name: string; level: number | null }) => [p.name, p.level])).toEqual([['Casey', 320], ['Devon', 350]]);
+  });
+  it('players never get the level (the list is the organizer\'s)', async () => {
+    const ctx = await world();
+    ctx.app.db.raw.prepare('UPDATE players SET rec_level = 350 WHERE id = ?').run(ctx.byName.Devon);
+    const res = await (await playerPhone(ctx, 'Casey')).call('GET', '/api/group');
+    expect(res.text.includes('notSignedUp')).toBe(false);
+  });
+});
+
+describe('Zip 146: the card header on the Sign up step', () => {
+  it('the line is "Sign up · <style> · $<price>" (no "open") and the steps are three', async () => {
+    const ctx = await world({ format: 'americano' });
+    const t = await dash(ctx);
+    expect(statusWords(t, new Date(ctx.app.now).toISOString(), TZ)).toBe('Sign up · Americano · $16');
+    const v = await world({}); // Players vote
+    expect(statusWords(await dash(v), new Date(v.app.now).toISOString(), TZ)).toBe('Sign up · Players vote · $16');
+  });
+});
+
+describe('Zip 146: the Not signed up sheet\'s texts', () => {
+  it('before the date: no names in the group text; one person gets Hey <first name>', () => {
+    expect(nsGroupText('recent', ['Vic', 'Reese'], 'The Cold Open', 'pickleball.juncaj.net')).toBe(
+      "Reminder to those who haven't signed up for The Cold Open: please sign up soon so we can figure out how many courts we need. pickleball.juncaj.net",
+    );
+    expect(nsPersonText('recent', 'Vic R.', 'The Cold Open', 'pickleball.juncaj.net')).toBe(
+      'Hey Vic, just a reminder to sign up for The Cold Open. We just need to figure out how many courts we need. pickleball.juncaj.net',
+    );
+  });
+  it('after the date: the old reminder wording (the group gets the names; one person gets Hey <first name>, and the same words)', () => {
+    expect(nsGroupText('missed', ['Vic', 'Reese'], 'The Cold Open', 'pickleball.juncaj.net')).toBe(
+      'Vic, Reese: please sign up for The Cold Open on every date you can make. pickleball.juncaj.net',
+    );
+    expect(nsPersonText('missed', 'Vic', 'The Cold Open', 'pickleball.juncaj.net')).toBe('Hey Vic, please sign up for The Cold Open on every date you can make. pickleball.juncaj.net');
   });
 });

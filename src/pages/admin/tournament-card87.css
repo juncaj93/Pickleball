@@ -92,47 +92,6 @@
   overflow: hidden;
   text-overflow: clip;
 }
-/* Round 2 (Alex): the gear is the bottom Settings tab's own gear (src/ui.tsx GearIcon), centered in a 44 px round button, the same gray as the
-   other round buttons (the sheets' close button: --fill, ink-2 words). */
-.tm87-gear {
-  flex: 0 0 auto;
-  display: grid;
-  place-items: center;
-  box-sizing: border-box;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: var(--fill);
-  color: var(--ink);
-  line-height: 0;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition: transform var(--fast) var(--ease);
-}
-.tm87-gear svg {
-  display: block;
-  width: 24px;
-  height: 24px;
-}
-.tm87-gear:active {
-  transform: scale(0.92);
-  background: var(--fill-press);
-}
-.tm87-gear:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 2px;
-}
-/* Dark: the gray keeps its shape on the dark card, like the round buttons on the raised sheets. */
-:root[data-theme='dark'] .tm87-gear {
-  border: 1px solid color-mix(in srgb, var(--ink-2) 45%, transparent);
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) .tm87-gear {
-    border: 1px solid color-mix(in srgb, var(--ink-2) 45%, transparent);
-  }
-}
 .tm87-body .tm86-grid {
   margin-top: 12px;
 }

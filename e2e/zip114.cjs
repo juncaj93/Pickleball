@@ -44,7 +44,7 @@ async function check(name, fn) {
 async function openGear(page) {
   await page.locator('[data-tm-home-toggle]').click();
   await page.waitForTimeout(350);
-  await page.locator('.tm87-gear').click();
+  await page.locator('.tm146-gear').click();
   await page.waitForTimeout(600);
   return page.locator('[data-tm86-change-sheet]');
 }

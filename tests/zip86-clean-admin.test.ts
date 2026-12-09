@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { playerPhone, setupGroup, TestApp } from './harness';
 import { potOf, type World } from './zip58-world';
-import { moneySheet, prizeWords, prizeWordsFor, statusWords, stepOf } from '../shared/tournamentCard';
+import { moneySheet, prizeWords, prizeWordsFor, STEPS, statusWords, stepOf } from '../shared/tournamentCard';
 import { expectedTournament } from '../shared/totalsRefresh';
 import type { AdminTournamentView } from '../shared/tournament';
 
@@ -137,7 +137,8 @@ describe('Zip 86: the Money sheet = the card = Totals, to the cent', () => {
 
 describe('Zip 86: the steps and the status line', () => {
   const base = { status: 'tickets', closed: false, over: false } as const;
-  it('Sign up, Payments, Game night, Done; canceled has none', () => {
+  it('Sign up, Payments, Game night, then Done (no step of its own: all three show done); canceled has none', () => {
+    expect(STEPS).toEqual(['Sign up', 'Payments', 'Game night']); // Zip 146
     expect(stepOf({ ...base, status: 'signup' })).toBe(0);
     expect(stepOf({ ...base, status: 'date_picked' })).toBe(0);
     expect(stepOf({ ...base, status: 'rescheduled' })).toBe(0);

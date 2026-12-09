@@ -46,7 +46,7 @@ import { formatPrice, parseDollars } from '../../../shared/money';
 import { isOwedClaim } from '../../../shared/tournamentTickets';
 import { evensWarning, payByAt, payByDays, payByLabel, payByParts, salesCutoffMs, startMsOf, tournamentRemindText } from '../../../shared/tournamentTickets';
 import { siteAddress, smsHref } from '../../../shared/messages';
-import { signupReminderText } from '../../../shared/tournamentNudge';
+import { NotSignedUpSheet } from './NotSignedUp';
 import { nightOnAt } from './nightCardData';
 import { partnerPlan } from '../../../shared/partnerSchedule';
 import { PairsSheet, pairsButtonLine, textGroupHref, waitingCount } from './Pairs';
@@ -57,7 +57,7 @@ import { type BoxesDraft, draftOf, PrizeBoxes, sendOf } from './PrizeBoxes';
 import { AlertCard } from '../../AlertCard';
 import { localParts } from '../../../shared/time';
 import { clashingGames, clashWords, gameDayKey } from '../../../shared/tournamentClash';
-import { api, ApiError, copyText, earlyBirdLinkOn, isIOS, storageGet, storageRemove, storageSet, useNow, VIEW_ONLY_MESSAGE } from '../../lib';
+import { api, ApiError, earlyBirdLinkOn, isIOS, storageGet, storageRemove, storageSet, useNow, VIEW_ONLY_MESSAGE } from '../../lib';
 import { CREATE_EARLY_CENTS, CREATE_REGULAR_CENTS, defaultEarlyUntil, earlyCreateProblem, earlyDays, earlyLimitMs, limitWordsOf } from '../../../shared/earlyCreate';
 import { ConfirmDialog, GearIcon, Pickleball, Sheet, useToast } from '../../ui';
 import { type DayLook, LevelList, MonthCalendar } from '../../tournament/parts';
@@ -277,7 +277,7 @@ const signed = (cents: number) => (cents >= 0 ? `+${formatPrice(cents)}` : `−$
  *  later ones gray. Flush under the card's head. */
 function Steps({ step }: { step: 0 | 1 | 2 | 3 }) {
   return (
-    <ol className="tm86-steps tm87-steps" aria-label={`Step ${step + 1} of 4: ${STEPS[step]}`} data-tm-steps={step}>
+    <ol className="tm86-steps tm87-steps tm146-steps" aria-label={step === 3 ? 'All 3 steps done' : `Step ${step + 1} of 3: ${STEPS[step]}`} data-tm-steps={step}>
       {STEPS.map((s, i) => (
         <li key={s} className={i < step ? 'tm87-step tm87-done' : i === step ? 'tm87-step tm87-now' : 'tm87-step'} aria-current={i === step ? 'step' : undefined}>
           {i < step && (
@@ -347,7 +347,7 @@ function HomeCard({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
   const [askStart, setAskStart] = useState(false);
   const [starting, setStarting] = useState(false);
   // Zip 87 round 2: the Players sheet (Tickets renamed) and Pick the date; no tournament page or Edit page any more.
-  const [page, setPage] = useState<null | 'dates' | 'players' | 'pairs'>(null);
+  const [page, setPage] = useState<null | 'dates' | 'players' | 'pairs' | 'remind'>(null);
   const toast = useToast();
   // Zip 81: the Home card "the venue closes at noon" asks to open Time (Change time): the card opens with the Change sheet showing.
   const cardRef = useRef<HTMLElement | null>(null);
@@ -395,15 +395,10 @@ function HomeCard({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
       ? { words: `${waiting} waiting`, cls: 'tm-chip tm-chip-unpaid tm-hc-pill' }
       : t.status === 'tickets'
       ? { words: tp.words, cls: tp.unpaid ? 'tm-chip tm-chip-unpaid tm-hc-pill' : 'tm-chip tm-chip-ok tm-hc-pill' }
-      : { words: `${t.signups.length} signed up`, cls: 'tm-chip tm-chip-ok tm-hc-pill' };
+      : { words: `${t.signups.length} in`, cls: 'tm-chip tm-chip-ok tm-hc-pill' };
   const before = step === 0 || step === 1 || (step === 2 && !t.closed);
   const m = t.money;
   const count = ticketCount(t);
-  async function copyMissing() {
-    if (!ns) return;
-    const ok = await copyText(signupReminderText(ns.players.map((p) => p.name), t.name, siteAddress(ctx.d.group.playerLink)));
-    toast(ok ? `Copied. Paste it to ${ns.players.length === 1 ? ns.players[0].name : `the ${ns.players.length}`}.` : 'Could not copy. Try again.', ok ? undefined : 'error');
-  }
   // Zip 87: Teams / Rounds open the night's own card above this one (the team draft, or the rounds).
   function openDay() {
     // Zip 115: Pick your partner's Teams before the lock opens the Pairs sheet (Lock teams is at its bottom).
@@ -436,7 +431,7 @@ function HomeCard({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
   const tile = tileIso ? (ctx.d.tonightGlow === true ? (tileDay(tileIso, tz, Date.parse(ctx.d.now), !canceled) ?? undefined) : undefined) : undefined;
   return (
     <section ref={cardRef} className={open ? 'tm-hc tm86 tm87 tm-hc-open' : 'tm-hc tm86 tm87'} aria-label={`${t.name}, ${styleShort(t)} tournament`} data-tm-home={ticketsStage ? t.status : true} data-tm-open={open}>
-      <h2 className={t.startNow ? 'tm-hc-head tm88-head' : 'tm-hc-head'}>
+      <h2 className={t.startNow ? 'tm-hc-head tm146-head tm88-head' : 'tm-hc-head tm146-head'}>
         <button type="button" className="tm-hc-top" aria-expanded={open} aria-controls={open ? bodyId : undefined} onClick={() => setOpen((o) => !o)} data-tm-home-toggle>
           <span className="tm-hc-ball" aria-hidden="true">
             <Pickleball />
@@ -457,6 +452,12 @@ function HomeCard({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
         {t.startNow && (
           <button type="button" className="tm88-start" onClick={() => setAskStart(true)} aria-expanded={askStart} data-tm88-start>
             Start now
+          </button>
+        )}
+        {/* Zip 146: the settings gear lives in the header, its own button beside the fold toggle (never inside it), so it stays tappable while folded. */}
+        {gear && (
+          <button type="button" className="tm146-gear" aria-label={`Settings for ${t.name}`} onClick={() => setSheet('change')} data-tm86-change>
+            <GearIcon />
           </button>
         )}
       </h2>
@@ -515,6 +516,9 @@ function HomeCard({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
           {before ? (
             <>
               {/* Zip 87 (picture 1): the date tile (TONIGHT / TOMORROW like the game cards), the time bold and the plan line gray, the round gear. */}
+              {/* Zip 146: no date row while the Sign up step has no date (the sub line carries the style and price); the votes line stays. */}
+              {!t.finalDate && t.votes && (t.formatPending || step === 0) && <div className="tm146-votes">{votesLine(t.votes)}</div>}
+              {(t.finalDate || step !== 0) && (
               <div className="tm86-when tm87-when" data-tm86-when>
                 {tileIso && (
                   <span className="tm87-tile" data-tm87-tile={tile ?? 'date'}>
@@ -536,12 +540,8 @@ function HomeCard({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
                     </p>
                   )}
                 </div>
-                {gear && (
-                  <button type="button" className="tm87-gear" aria-label={`Settings for ${t.name}`} onClick={() => setSheet('change')} data-tm86-change>
-                    <GearIcon />
-                  </button>
-                )}
               </div>
+              )}
               <div className="tm86-grid">
                 {step === 1 || step === 2 ? (
                   cardButtons(t, ctx.d.now, tz, t.pickPartner ? pairsButtonLine(t) : undefined).map((b) =>
@@ -574,26 +574,20 @@ function HomeCard({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
                     {t.pickPartner ? (
                       <BigButton title="Pairs" sub={pairsButtonLine(t)} tone="soft" subTone="green" onClick={() => setPage('pairs')} data="data-pr-open" />
                     ) : (
-                      <BigButton title="Who’s signed up" sub={`${t.signups.length} signed up`} tone="solid" subTone="white" onClick={() => setPage('players')} data="data-tm-open-edit" />
+                      <BigButton title="Who’s in" sub={`${t.signups.length} signed up`} tone="solid" subTone="white" onClick={() => setPage('players')} data="data-tm-open-edit" />
                     )}
                     {t.pickPartner ? (
                       <TextGroupButton ctx={ctx} t={t} />
                     ) : ns ? (
-                      <BigButton title="Remind" sub={`${ns.players.length} not signed up`} subTone="amber" onClick={() => void copyMissing()} data="data-tm-missing-copy" />
+                      <BigButton title="Remind" sub={`${ns.players.length} not signed up`} subTone="amber" onClick={() => setPage('remind')} data="data-tm-missing-copy" />
                     ) : (
                       <BigButton title="Remind" sub="Everyone signed up" tone="quiet" data="data-tm86-remind" />
                     )}
-                    <BigButton title="Dates" sub={t.finalDate ? dateOnly(t) : 'Pick the date'} onClick={() => setPage('dates')} data="data-tm-open-dates" />
+                    <BigButton title="Dates" sub={t.finalDate ? dateOnly(t) : 'Choose one'} onClick={() => setPage('dates')} data="data-tm-open-dates" />
                     {money ?? <BigButton title="Prizes" sub="Not set yet" onClick={() => setSheet('prizes')} data="data-tm86-prizes" />}
                   </>
                 )}
               </div>
-              {/* Review fix: the "Not signed up" copy text stays reachable while tickets are open (the server still sends the list). */}
-              {step === 1 && ns && (
-                <button type="button" className="tm-quiet-link tm86-ns" onClick={() => void copyMissing()} data-tm-missing-copy>
-                  Copy reminder for {ns.players.length} not signed up
-                </button>
-              )}
             </>
           ) : (
             <NightBody ctx={ctx} t={t} onTickets={() => setPage('players')} />
@@ -606,6 +600,7 @@ function HomeCard({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
       {t.pickPartner && (
         <PairsSheet ctx={ctx} t={t} open={page === 'pairs'} onClose={() => setPage((cur) => (cur === 'pairs' ? null : cur))} onPlayers={() => setPage('players')} />
       )}
+      <NotSignedUpSheet ctx={ctx} t={t} open={page === 'remind'} onClose={() => setPage((cur) => (cur === 'remind' ? null : cur))} />
       <DatesSheet ctx={ctx} t={t} open={page === 'dates'} onClose={() => setPage((cur) => (cur === 'dates' ? null : cur))} />
       <SettingsSheet ctx={ctx} t={t} open={sheet === 'change'} onClose={() => setSheet((cur) => (cur === 'change' ? null : cur))} />
       <Sheet calmFocus open={sheet === 'money'} title="Money" onClose={() => setSheet((cur) => (cur === 'money' ? null : cur))} className="tm86-sheet">

@@ -75,6 +75,7 @@ import {
   type OwedTicketView,
 } from '../shared/tournament';
 import { recDiffers, recOf } from '../shared/levelCheck';
+
 import { DOWNGRADE_TASK, downgradeNotice, readDowngradeMark } from '../shared/tournamentDowngrade';
 import { EXPECT_MAX, EXPECT_MIN, expectedPlayers, planMoney, savedExpect, timeMoveWords } from '../shared/tournamentMoney';
 import { boxCostCents, columnsOf, prizesOfRow, readPrizes, withPrizes } from '../shared/tournamentPrizes';
@@ -221,6 +222,9 @@ export function nightStartMs(t: Pick<TournamentRow, 'final_date' | 'start_minute
   return Number.isFinite(early) && early < planned ? early : planned;
 }
 
+/** Zip 146: a stored level as the sheet's number (a number, else null). */
+const levelOrNull = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
 export interface SignupRow {
   id: string;
   tournament_id: string;
@@ -236,6 +240,8 @@ export interface SignupRow {
   /** Zip 60 (migration 0025): this player's format vote ('locked', 'americano', 'either'; NULL counts as either). Never sent to another player. */
   format_vote?: string | null;
   display_name: string;
+  /** Zip 146: only on the organizer's batch (signupsSqlFor withNsLevel): the "Not signed up" sheet's level (Rec, else the latest finalized level). */
+  ns_level?: number | null;
   is_active: number;
   /** The level the player picked first for this tournament (the level history), or null for none: it stays theirs (Alex). */
   first_level: number | null;
@@ -437,12 +443,26 @@ const PREVIOUS_LEVEL_SQL = `SELECT COALESCE(r.approved_level, r.picked_level) AS
        WHERE r.player_id = ?1 AND t.group_id = ?2 AND t.status = 'ended' AND COALESCE(r.approved_level, r.picked_level) IS NOT NULL
        ORDER BY t.final_date DESC, t.ended_at DESC, t.id LIMIT 1`;
 
-/** A tournament's sign-ups (names, and each player's first level). `idSql`: a `?`, or Zip 62's subquery that picks the tournament in the same trip. */
-const signupsSqlFor = (idSql: string) => `SELECT s.*, p.display_name, p.is_active, ${FIRST_LEVEL_SQL('s')} AS first_level FROM tournament_signups s JOIN players p ON p.id = s.player_id
+/**
+ * Zip 146: the level the organizer's "Not signed up" sheet shows next to a name: his Rec (players.rec_level) if there is one, else the player's
+ * latest finalized level (the last ended tournament's result). `pid`: the SQL of the player's id, `gid`: the SQL of the group's id. Rides the
+ * rows the admin batch already reads (no new trip); the result row is a primary key / player index lookup per listed player.
+ */
+const NS_LEVEL_SQL = (pid: string, gid: string) => `COALESCE(
+  (SELECT x.rec_level FROM players x WHERE x.id = ${pid}),
+  (SELECT COALESCE(r.approved_level, r.picked_level) FROM tournament_results r JOIN tournaments tt ON tt.id = r.tournament_id
+     WHERE r.player_id = ${pid} AND tt.group_id = ${gid} AND tt.status = 'ended' AND COALESCE(r.approved_level, r.picked_level) IS NOT NULL
+     ORDER BY tt.final_date DESC, tt.ended_at DESC, tt.id LIMIT 1))`;
+
+/** A tournament's sign-ups (names, and each player's first level). `idSql`: a `?`, or Zip 62's subquery that picks the tournament in the same trip.
+ *  `withNsLevel` (the organizer's batch only): each row also carries `ns_level`, the "Not signed up" sheet's level (NS_LEVEL_SQL). */
+const signupsSqlFor = (idSql: string, withNsLevel = false) => `SELECT s.*, p.display_name, p.is_active, ${FIRST_LEVEL_SQL('s')} AS first_level${
+  withNsLevel ? `, ${NS_LEVEL_SQL('s.player_id', 'p.group_id')} AS ns_level` : ''
+} FROM tournament_signups s JOIN players p ON p.id = s.player_id
        WHERE s.tournament_id = ${idSql} ORDER BY s.joined_at, s.rowid`;
 
-export async function signupRows(db: D1Database, tournamentId: string): Promise<SignupRow[]> {
-  const { results } = await db.prepare(signupsSqlFor('?')).bind(tournamentId).all<SignupRow>();
+export async function signupRows(db: D1Database, tournamentId: string, withNsLevel = false): Promise<SignupRow[]> {
+  const { results } = await db.prepare(signupsSqlFor('?', withNsLevel)).bind(tournamentId).all<SignupRow>();
   return results;
 }
 
@@ -469,7 +489,7 @@ export interface TourPre<Row> {
   /** A player's card: canceledMoneyOf for the picked tournament (null while it is not canceled). */
   canceledMoney?: { backCents: number; claimCents: number } | null;
   /** Zip 66, the organizer's card: the active players who played a game in the last 3 months (recentPlayersRead). */
-  recent?: { id: string; display_name: string }[];
+  recent?: { id: string; display_name: string; level?: number | null }[];
   /** Zip 57: the teams and games of the picked tournament (empty before any draft). Zip 58: and the ties' answers. */
   day?: DayRows;
   /** Zip 123, the organizer's card: someone who had paid got ticket money back as credit (refundedRead). Missing: not read in the batch. */
@@ -614,7 +634,7 @@ export function playerTourReads(ctx: Ctx, group: GroupRow, playerId: string, adm
 export const recentPlayersRead = (groupId: string, nowMs: number): ReadSpec => ({
   // Review: only while a tournament sits at its sign-up step (else SQLite stops at the first line and reads nothing more), and the last 3
   // months' seats are read once (the games in range, then their seats), not once per player.
-  sql: `SELECT p.id, p.display_name FROM players p
+  sql: `SELECT p.id, p.display_name, ${NS_LEVEL_SQL('p.id', 'p.group_id')} AS level FROM players p
         WHERE p.group_id = ?1 AND p.is_active = 1
           AND EXISTS (SELECT 1 FROM tournaments t WHERE t.group_id = ?1 AND t.status IN ('signup', 'rescheduled'))
           AND p.id IN (
@@ -645,7 +665,7 @@ export function adminTourReads(group: GroupRow, nowMs: number, cleanup = false):
     // Zip 66: the players who played lately ride in the same trip (one more small read in the batch, no trip of its own). Zip 57: the teams and games.
     reads: [
       { sql: SHOWN_SQL, values },
-      { sql: signupsSqlFor(pick), values },
+      { sql: signupsSqlFor(pick, true), values },
       { sql: ticketsSqlFor(pick), values },
       org.read,
       recentPlayersRead(group.id, nowMs),
@@ -1484,7 +1504,7 @@ export async function adminTournamentFor(
   const t = await upgradeDatePicked(ctx, group, shown, upkeep);
   // A piece 1 date pick that just opened tickets wrote the organizer's seat and the spots: its tickets are read again (as before, after it).
   const readTickets = pre && t === shown ? pre.tickets : null;
-  const allSignups = pre ? pre.signups : await signupRows(ctx.db, t.id);
+  const allSignups = pre ? pre.signups : await signupRows(ctx.db, t.id, true);
   const rows = allSignups.filter((r) => r.is_active === 1);
   const tickets = ticketsEverOpened(t) ? await returnUnusedHolds(ctx, group, t, readTickets ?? (await loadTickets(ctx.db, t.id)), upkeep) : [];
   const tz = group.timezone;
@@ -1727,10 +1747,10 @@ async function notSignedUpOf(
         await ctx.db
           .prepare(read.sql)
           .bind(...read.values)
-          .all<{ id: string; display_name: string }>()
+          .all<{ id: string; display_name: string; level?: number | null }>()
       ).results;
     const org = await orgOf();
-    return { mode: 'recent', players: recent.filter((p) => p.id !== org && !on.has(p.id)).map((p) => ({ playerId: p.id, name: p.display_name })), closeAt: null };
+    return { mode: 'recent', players: recent.filter((p) => p.id !== org && !on.has(p.id)).map((p) => ({ playerId: p.id, name: p.display_name, level: levelOrNull(p.level) })), closeAt: null };
   }
   // The same fullness the player's card uses (spots taken: lockedCount), so the row and the player's alert agree.
   if (st !== 'tickets' || !t.final_date || salesClosed(t, group.timezone, ctx.nowMs) || Math.max(lockedCount(tickets), lockedInCount(tickets)) >= MAX_SPOTS) return null;
@@ -1749,7 +1769,7 @@ async function notSignedUpOf(
   };
   const players = listed
     .filter((r) => r.player_id !== org && !storedDays(r.dates).includes(t.final_date!) && !answered(byId.get(r.player_id)))
-    .map((r) => ({ playerId: r.player_id, name: r.display_name }));
+      .map((r) => ({ playerId: r.player_id, name: r.display_name, level: levelOrNull(r.ns_level) }));
   const closeAt = phase === 'open' && t.pay_by ? t.pay_by : new Date(salesCutoffMs(startMsOf(t.final_date, realTimes(t).start, group.timezone))).toISOString();
   return { mode: 'missed', players, closeAt };
 }

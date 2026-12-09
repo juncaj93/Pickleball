@@ -99,8 +99,8 @@ const norm = (xs) => xs.map((x) => x.replace(/\s+/g, ''));
             // Status lines (the second line) never bold.
             for (const w of await page.locator('.tm87-body .tm86-btn-sub').evaluateAll((els) => els.map((e) => Number(getComputedStyle(e).fontWeight)))) assert(w < 600, `${stage}: a bold status line (${w})`);
             // The gear: round, 44 px, opens Change. No Change button and no "Cancel or reschedule" link on the card.
-            const g = await page.locator('.tm87-gear').evaluate((e) => [e.getBoundingClientRect().width, e.getBoundingClientRect().height, getComputedStyle(e).borderRadius]);
-            assert(g[0] === 44 && g[1] === 44 && g[2] === '50%', `gear ${g}`);
+            const g = await page.locator('.tm146-gear').evaluate((e) => [e.getBoundingClientRect().width, e.getBoundingClientRect().height, getComputedStyle(e).borderRadius]);
+            assert(g[0] === 44 && g[1] === 34 && parseFloat(g[2]) >= 17, `gear ${g}`); // Zip 146: the gear moved to the header, 44 x 34, fully rounded
             assert((await page.locator('.tm87 [data-tm-cancel-or-reschedule], .tm87 .tm86-change').count()) === 0, 'no Change button, no Cancel or reschedule link');
             // The date row: the time on one line at 390 and wider; the plan line too.
             if (width >= 390) {
@@ -146,7 +146,7 @@ const norm = (xs) => xs.map((x) => x.replace(/\s+/g, ''));
             gap: getComputedStyle(document.querySelector('.tm87-body')).rowGap,
           };
         });
-        assert(Math.abs(m.steps - m.body) <= 1.5, `steps flush (${m.steps - m.body})`);
+        assert(Math.abs(m.steps - m.body - 4) <= 1.5, `steps 4 px under the head (${m.steps - m.body})`); // Zip 146
         assert(Math.abs(m.whenTop - m.stepsBottom) <= 0.5, `no gap between the steps and the date row (${m.whenTop - m.stepsBottom})`);
         assert(m.padTop === 12 && m.padBottom === 12 && m.line === 'solid', `date row padding ${m.padTop}/${m.padBottom} ${m.line}`);
         assert(Math.abs(m.grid - m.whenBottom - 12) <= 0.5, `12 px to the buttons (${m.grid - m.whenBottom})`);
@@ -203,7 +203,7 @@ const norm = (xs) => xs.map((x) => x.replace(/\s+/g, ''));
       for (const scheme of ['light', 'dark']) {
         const { page, ctx } = await b.adminHome({ width: 420, height: 912, scheme });
         await openCard(page);
-        await page.locator('.tm87-gear').click();
+        await page.locator('.tm146-gear').click();
         await page.waitForTimeout(600);
         const sheet = page.locator('[data-tm86-change-sheet]');
         const row = sheet.locator('[data-tm87-plans]');
@@ -316,7 +316,7 @@ const norm = (xs) => xs.map((x) => x.replace(/\s+/g, ''));
       await b.stage('zip87_early');
       const { page, ctx } = await b.adminHome({ width: 390 });
       await openCard(page);
-      await page.locator('.tm87-gear').click();
+      await page.locator('.tm146-gear').click();
       await page.waitForTimeout(500);
       const sheet = page.locator('[data-tm86-change-sheet]');
       await sheet.locator('[data-tm-name]').fill('The Cold Open 2');
@@ -342,7 +342,7 @@ const norm = (xs) => xs.map((x) => x.replace(/\s+/g, ''));
       await b.call('PUT', `/api/admin/tournament/${t.id}/pay-by`, { payBy: at4 });
       const { page, ctx } = await b.adminHome({ width: 390 });
       await openCard(page);
-      await page.locator('.tm87-gear').click();
+      await page.locator('.tm146-gear').click();
       await page.waitForTimeout(500);
       const sheet = page.locator('[data-tm86-change-sheet]');
       await sheet.locator('[data-tm-time-start]').selectOption(String(18 * 60 + 30));
@@ -389,7 +389,7 @@ const norm = (xs) => xs.map((x) => x.replace(/\s+/g, ''));
       for (const scheme of ['light', 'dark']) {
         const { page, ctx } = await b.adminHome({ width: 390, scheme });
         await openCard(page);
-        const g = await page.locator('.tm87-gear').evaluate((e) => {
+        const g = await page.locator('.tm146-gear').evaluate((e) => {
           const r = e.getBoundingClientRect();
           const i = e.querySelector('svg').getBoundingClientRect();
           return { w: r.width, h: r.height, icon: e.querySelector('svg').getAttribute('data-icon'), dx: i.left + i.width / 2 - (r.left + r.width / 2), dy: i.top + i.height / 2 - (r.top + r.height / 2), bg: getComputedStyle(e).backgroundColor };
@@ -403,9 +403,9 @@ const norm = (xs) => xs.map((x) => x.replace(/\s+/g, ''));
           x.remove();
           return c;
         });
-        assert(g.w === 44 && g.h === 44 && g.icon === 'gear' && Math.abs(g.dx) <= 0.5 && Math.abs(g.dy) <= 0.5, `gear ${JSON.stringify(g)}`);
+        assert(g.w === 44 && g.h === 34 && g.icon === 'gear' && Math.abs(g.dx) <= 0.5 && Math.abs(g.dy) <= 0.5, `gear ${JSON.stringify(g)}`);
         assert(g.bg === tab, `the same gray (${g.bg} vs ${tab})`);
-        await page.locator('.tm87-gear').click();
+        await page.locator('.tm146-gear').click();
         await page.waitForTimeout(500);
         const sheet = page.locator('[data-tm86-change-sheet]');
         const words = flat(await sheet.textContent());

@@ -364,7 +364,7 @@ async function main() {
         await a.page.reload();
         await a.page.locator('[data-tm-home]').waitFor({ timeout: 15000 });
         await openCard(a.page);
-        await a.page.locator('.tm87-gear').click();
+        await a.page.locator('.tm146-gear').click();
         const sheet = a.page.locator('[data-tm86-change-sheet]');
         await sheet.waitFor();
         await a.page.waitForTimeout(400);

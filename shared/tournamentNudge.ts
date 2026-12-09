@@ -12,7 +12,8 @@ export const RECENT_MONTHS = 3;
 export interface NotSignedUpView {
   /** 'recent': before the date is picked (active, played lately, not on the list). 'missed': after it (on the list, did not pick that date). */
   mode: 'recent' | 'missed';
-  players: { playerId: string; name: string }[];
+  /** Zip 146: `level` is the organizer's Rec if there is one, else the latest finalized level, else null (the sheet shows the name alone). */
+  players: { playerId: string; name: string; level: number | null }[];
   /** When sign-ups close, for the copied text (ISO). Null: nothing stores it (before the date is picked); the screen uses signupCloseDefault. */
   closeAt: string | null;
 }
@@ -63,6 +64,27 @@ export function shortDay(iso: string, tz: string): string {
  */
 export function signupReminderText(names: readonly string[], tournament: string, site: string): string {
   return `${names.join(', ')}: please sign up for ${tournament} on every date you can make. ${site}`;
+}
+
+/** Zip 146: a player's first name ("Nathan" from "Nathan R."). */
+export const firstNameOf = (name: string): string => name.trim().split(/\s+/)[0] ?? name;
+
+/**
+ * Zip 146: the organizer's "Not signed up" sheet's texts. Nothing is sent by the site: the organizer sends it from Messages himself.
+ * 'recent' (before the date is picked): the group text has no names; one person's text is "Hey <first name>, just a reminder to sign up for
+ * <tournament>. We just need to figure out how many courts we need. <site>".
+ * 'missed' (after the date is picked): the group text is the old copied reminder (signupReminderText: the names, then "please sign up for
+ * <tournament> on every date you can make."); one person's text is "Hey <first name>, " plus the same wording without the name list.
+ */
+export function nsGroupText(mode: 'recent' | 'missed', names: readonly string[], tournament: string, site: string): string {
+  return mode === 'recent'
+    ? `Reminder to those who haven't signed up for ${tournament}: please sign up soon so we can figure out how many courts we need. ${site}`
+    : signupReminderText(names, tournament, site);
+}
+export function nsPersonText(mode: 'recent' | 'missed', name: string, tournament: string, site: string): string {
+  return mode === 'recent'
+    ? `Hey ${firstNameOf(name)}, just a reminder to sign up for ${tournament}. We just need to figure out how many courts we need. ${site}`
+    : `Hey ${firstNameOf(name)}, please sign up for ${tournament} on every date you can make. ${site}`;
 }
 
 /**

@@ -1,0 +1,242 @@
+/* ---------- Zip 146 (🎾146.remind): the tournament card's tighter header, and the "Not signed up" sheet ---------- */
+/* Colors only from the tokens (docs/DESIGN.md). */
+
+/* The header: ball, title and line (the fold toggle, with the "N in" pill), then the gear, its own button beside the toggle. */
+.tm-hc-head.tm146-head {
+  display: flex;
+  align-items: center;
+  padding-right: 12px;
+}
+.tm146-head .tm-hc-top {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+  /* About 1em + 1px above and below. */
+  padding-block: calc(1em + 1px);
+  padding-inline: 14px 8px;
+  gap: 10px;
+}
+.tm146-head .tm-hc-name {
+  flex: none;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  /* 17 px at a phone's width; a very long name shrinks a little first (sized to the card), then the ellipsis. */
+  font-size: clamp(14px, 4.75cqw, 17px);
+  line-height: 1.2;
+}
+.tm146-head .tm86-head-words {
+  gap: 2px;
+}
+.tm146-head .tm-chip.tm-hc-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 1rem;
+  font-weight: 700;
+}
+@media (max-width: 399px) {
+  .tm146-head .tm-hc-top {
+    gap: 8px;
+    padding-inline: 12px 6px;
+  }
+  .tm146-head .tm-chip.tm-hc-pill {
+    height: 34px;
+    min-height: 34px;
+    padding-inline: 12px;
+    font-size: 0.95rem;
+  }
+}
+.tm146-gear {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 44px;
+  height: 34px;
+  margin-left: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--ink);
+  line-height: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--fast) var(--ease);
+}
+.tm146-gear svg {
+  display: block;
+  width: 22px;
+  height: 22px;
+}
+.tm146-gear:active {
+  transform: scale(0.94);
+  background: var(--fill-press);
+}
+.tm146-gear:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+:root[data-theme='dark'] .tm146-gear {
+  border: 1px solid color-mix(in srgb, var(--ink-2) 45%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .tm146-gear {
+    border: 1px solid color-mix(in srgb, var(--ink-2) 45%, transparent);
+  }
+}
+/* Start now (game day) keeps its own place; the gear follows it. */
+.tm146-head.tm88-head .tm88-start {
+  margin-right: 2px;
+}
+
+/* The 3 steps, across the full width: 6 px above the words, 8 px below, about 4 px above the row. */
+.tm87-steps.tm146-steps {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 4px;
+}
+.tm87-steps.tm146-steps .tm87-step {
+  padding: 6px 0 8px;
+}
+
+/* The votes line that used to sit in the date row, on its own while the date row is gone (Sign up step). */
+.tm146-votes {
+  padding: 12px 0 0;
+}
+.tm146-votes .tm86-votes {
+  margin: 0;
+}
+
+/* ---------- The Not signed up sheet ---------- */
+.tm146-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 4px 16px 16px;
+}
+.tm146-sub {
+  margin: 8px 0 4px;
+  font-size: 1rem;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.tm146-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tm146-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.tm146-row:last-child {
+  border-bottom: 0;
+}
+.tm146-initial {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--fill);
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+.tm146-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.tm146-level {
+  font-weight: 400;
+  color: var(--ink-2);
+  opacity: 0.8;
+}
+.tm146-text {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 64px;
+  height: 44px;
+  padding: 0 18px;
+  border: 1.5px solid var(--primary);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ok-fg);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.tm146-text:active {
+  background: var(--accent-soft);
+}
+.tm146-text:focus-visible,
+.tm146-primary:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.tm146-text-off {
+  border-color: var(--line);
+  color: var(--ink-2);
+  opacity: 0.7;
+}
+.tm146-group {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--fill);
+}
+.tm146-group-label {
+  margin: 0 0 4px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--ink-2);
+}
+.tm146-group-text {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.4;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.tm146-primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 48px;
+  margin-top: 14px;
+  border-radius: 14px;
+  background: var(--primary);
+  color: var(--primary-ink);
+  font-size: 1.08rem;
+  font-weight: 800;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.tm146-primary:active {
+  background: var(--primary-press);
+}

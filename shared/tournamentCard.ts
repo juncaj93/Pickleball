@@ -10,8 +10,8 @@ import { boxCostCents, boxWords, prizesOfRow, type StylePrizes } from './tournam
 import { localParts } from './time';
 import { formatPrice } from './money';
 
-/** The 4 steps, in order. */
-export const STEPS = ['Sign up', 'Payments', 'Game night', 'Done'] as const;
+/** The 3 steps, in order (Zip 146: "Done" is no step; a finished tournament shows all three done). */
+export const STEPS = ['Sign up', 'Payments', 'Game night'] as const;
 
 /**
  * Where the tournament is: 0 Sign up, 1 Payments (tickets open, before game day), 2 Game night, 3 Done; null when canceled. Zip 87 (pictures 7 and
@@ -65,8 +65,8 @@ export function statusWords(t: AdminTournamentView, nowIso: string, tz: string, 
   // Zip 115 (ADMIN 1): Pick your partner's sign up step.
   if (t.pickPartner && t.status === 'signup') return 'Sign up · pairs forming';
   if (t.status === 'date_picked') return 'Sign up · date picked';
-  // Zip 142: sign-ups have no deadline, so no close day here.
-  return 'Sign up · open';
+  // Zip 142: sign-ups have no deadline, so no close day here. Zip 146: the line carries the style and the price ("Sign up · Americano · $18"), no "open".
+  return `Sign up · ${styleShort(t)} · ${formatPrice(t.priceNowCents ?? t.ticketCents)}`;
 }
 
 /** "$14 each to the winners" (Locked doubles), "1st $14 · 2nd $7" (Americano, or the vote), or null when no prize is set. */
