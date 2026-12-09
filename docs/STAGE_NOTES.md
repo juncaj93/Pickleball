@@ -10566,3 +10566,13 @@ Deployment 762df80e (commit 78eb2f2), rollback 3e880ff6 (🎾138, 8861027), back
 - Preview: test page stages "Both counts, the calm preview’s start", "Saturday 12 PM with only Alex in", "Tournament sign-up with nobody signed up" (server/zip141Test.ts,
   preview only). The calm seed opens on them (scripts/preview-world-small.ts opts.zip141).
 - No database change, no money change.
+- Fresh reviewer: one real bug fixed (Hide from list vanished from the organizer's screens for an Alex-only game: canHide now treats that
+  game as nobody in, for money), one leftover fixed (the CourtReserve sync still counted Alex alone as 0; it now uses the same count, so a
+  booking that vanishes from an Alex-only game sends "Court is gone" like any game). Confirmed: alerts only change words ("1 in now"),
+  Part B rows correct, preview gating, no group-wide read left on the player screen.
+- ADMIN LOAD (scripts/zip141-speed.ts): Home 4 trips / 66 to 67 statements, about 12 ms; 5 second check 2 / 16; before and after alike.
+  Player screen (View as Vic) 13 to 15 trips / 52 to 55 statements, before and after alike.
+- Tests: tsc clean; unit 5,270 passed, 0 failed. Browser: full suite run; zip141 5/5 (420, 390, 320, light and dark, and the seed itself);
+  zip127, zip137 (moved to the new counts and the test page's new top list), zip133, late-fee-split, admin-motion green alone;
+  layout-polish 10 failures identical on plain main ("extra games and comments" scene); admin-r3 known 15.
+- Preview: https://claude-new-session-5i5v9h.pickleball-club-9h0.pages.dev, seeded with the calm Zip 141 profile. Not deployed live.
