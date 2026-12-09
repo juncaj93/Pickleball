@@ -10582,3 +10582,11 @@ Deployment 502979fb (commit 11d9a96), rollback fdf86f90 (🎾140, f875a40), back
 - Integrity checks (main 22, extension, tournament): all 0 before and after. Row counts in all 23 tables identical before and after.
 - After (read only): /, /admin 200, light and dark at 390 px, no page errors, no side scroll; /api/status 200, /api/admin/dashboard 401 without a PIN; the live files carry the new build. Live data: Sat Dec 12 12 PM booked with 1 in (Alex alone), so other players' banner reads "Sat 12 PM needs 3 more" with 1 ball; "The Americano Classic" in sign-up, Only me, 0 signed up, so the level step shows five empty circles. No read-only PIN in this session, so signed-in screens were not opened.
 - Alex OK'd that with one sign-up, the ball next to the name list shows that person's level.
+
+## 🎾142 live: sign-ups have no deadline, "Sign up · open" and a new Remind text (Wed Dec 9, about 11:40 PM Eastern)
+Deployment d2e91d5c (commit f2529b6), rollback 502979fb (🎾141, 11d9a96), backup export-20261209043753 in pickleball-backups (22 pieces, checked), Time Travel bookmark 00003075-0000000b-0000513c-ab86d04f9c0b4b48b77264513a8b5902. No migration, no money change. Alex turned all deploy windows off on Dec 8; the only rule left is never deploy during a game (none was on; next game Thu Dec 10 8 PM Eastern).
+- Admin tournament card, before a date is picked: "Sign up · ends Tue" is now "Sign up · open". After the date is picked the line is unchanged ("Sign up · date picked", "pairs forming", "rescheduled").
+- Remind text: "Vic, Reese: please sign up for The Cold Open on every date you can make. pickleball.juncaj.net".
+- signupCloseDefault is no longer shown anywhere; the code stays (only a unit test uses it).
+- Tests: tsc clean; unit 5,270 passed, 0 failed (13 skipped). Browser suite not run (wording only; e2e/zip66.cjs text updated, not run). Integrity checks (main 22, extension 8, tournament 14) all 0 before and after.
+- Live check (read only, via the backup address because the proxy here blocks pickleball.juncaj.net): / and /admin 200, /api/status 200, /api/admin/dashboard 401 without a PIN, the live files carry the new words.
