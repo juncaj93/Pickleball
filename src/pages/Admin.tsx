@@ -305,7 +305,8 @@ function TabSlot({ id, ctx }: { id: LazyTab; ctx: AdminCtx }) {
   const [failed, setFailed] = useState<ApiError | null>(null);
   const Code = tabCode(id);
   useEffect(() => {
-    if (Code) return undefined;
+    // Not again after a failure (that would retry for ever behind the error): Try again clears `failed`, which fetches once more.
+    if (Code || failed) return undefined;
     let live = true;
     loadTab(id).then(
       () => live && setGot((n) => n + 1),
@@ -396,12 +397,16 @@ function Dashboard({ d, reload, quiet, live }: { d: AdminDashboard; reload: () =
   function pickTab(id: Tab) {
     wanted.current = id;
     if (id === 'home' || id === tab || tabCode(id)) return showTab(id);
-    loadTab(id).then(
-      () => wanted.current === id && showTab(id),
-      () => wanted.current === id && showTab(id), // shows Try again in the tab
-    );
+    // Only the last tap acts, and only if that tab is not already showing (two taps while loading switch once: one Back step, not two).
+    // A failed fetch still switches: the tab shows Try again.
+    const go = () => {
+      if (wanted.current === id && tabRef.current !== id) showTab(id);
+    };
+    loadTab(id).then(go, go);
   }
+  /** Read from tabRef, not this render's `tab`, so a switch that waited for its file saves the scroll spot of the tab really showing. */
   function showTab(id: Tab) {
+    const tab = tabRef.current;
     if (id === tab) {
       setSheet(null);
       if (id !== 'settings') setFresh((n) => n + 1);

@@ -371,6 +371,9 @@ export async function handleApi(req: Request, env: Env, nowMs = Date.now(), wait
     const watch = secondChanceWatch(ctx, req.method, ctx.url.pathname);
     const watchedBefore = watch.rides ? null : await watch.watched;
     const result = await match.handler(ctx, body);
+    // A handler that asked the database nothing would leave the ride waiting: it is read on its own then (every tap signs in first, so today
+    // the read has always gone by now and this costs no trip).
+    if (watch.rides) await fewer?.readRiders();
     await secondChanceAfterTap(ctx, watch.rides ? await watch.watched : watchedBefore);
     fewer?.finish();
     if (result instanceof Response) return result;

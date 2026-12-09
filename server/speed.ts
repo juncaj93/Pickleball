@@ -73,6 +73,8 @@ function switchesFrom(rows: { group_id: string; task: string }[]): Switches {
 export interface FewerQueriesDb extends D1Database {
   /** The answer has been sent: from now on every call goes straight to the database (nothing remembered). */
   finish(): void;
+  /** Zip 144: any read still waiting to ride the first trip (rideFirst) is read now, on its own. Nothing waiting: no trip. */
+  readRiders(): Promise<void>;
   /**
    * Reads a screen is about to make, sent in ONE database trip (a batch of reads) and kept for the questions that follow. Only while
    * the switch is on; a read that is never asked costs nothing more than its share of the one trip. `kind` says how the code asks
@@ -382,6 +384,9 @@ export function fewerQueriesDb(inner: D1Database, mode: 'fast' | 'decide'): Fewe
         });
       }
       return row;
+    },
+    readRiders: async () => {
+      if (riders.length) await flushRiders();
     },
     prefetch: async (reads) => {
       if (riders.length) await flushRiders();
