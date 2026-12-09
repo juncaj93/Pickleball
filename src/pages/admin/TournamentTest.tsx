@@ -4,7 +4,7 @@
 // "View as" opens the player page as one of them (the preview's ?as=Name link: real taps on the fake database) or goes back to Admin.
 import { useState } from 'react';
 import { api, storageSet } from '../../lib';
-import { HISTORY_SEEN_KEY } from './HistoryTab';
+import { HISTORY_SEEN_KEY } from './historySeen';
 import { Sheet, useToast } from '../../ui';
 import type { AdminCtx } from '../Admin';
 import { dayLong, oddSwitchSub, oddSwitchWords } from '../../../shared/tournament';
