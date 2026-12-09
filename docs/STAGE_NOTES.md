@@ -10692,3 +10692,11 @@ backup export-20261209175648 in pickleball-backups (22 pieces, checked), Time Tr
   (the page answers); a new phone at 390 px light and dark: GET /api/status + GET /api/group only, the name picker, no page errors, no
   writes. Admin trips and the tabs on live not tapped (needs the read-only PIN; the trips test pins them at 4, e2e/zip144-tabs.cjs passed
   5 of 5 on the preview build).
+
+## 🎾145.tmrw live: player date tile says TMRW for tomorrow's game (Wed Dec 9, 2026, about 1:43 PM Eastern)
+Deployment 0bfc119d (commit 909ef16, main), rollback 374fc236 (🎾144, 58f700d), backup export-20261209184256 in pickleball-backups (22 pieces, checked), Time Travel bookmark 0000312e-00000000-0000513c-23b69b08072ea0c44c8f39235a965aa3. No migration, no database change, no switch, no money, no Worker change. No game on (next Thu Dec 10 8 PM), before Wednesday's 6 PM loud hours.
+- What: a PLAYER date tile for a game tomorrow wears the soft green band with TMRW (shared/zip7.ts playerTileDay, PlayerHome DayBanner `player`, src/zip7.css). NEXT WEEK / LATER tiles seat the word lower (still 11 px) so it clears the badge. Organizer tiles keep TOMORROW / TOM. Docs/SITE_RULES.md has a Zip 145 section.
+- Tests: unit full run on the merged main 5285 passed, 0 failed (tsc clean); updated tests/zip111.test.ts, e2e/zip111, zip103, zip7 (zip110 stays retired); new e2e/zip145.cjs (360 / 390 / 430, light and dark: word box and badge box never overlap).
+- Preview seed: `npm run db:seed:preview -- --zip145` (tonight and tomorrow games Vic is in).
+- Integrity checks (main 22, extension 8, tournament 14): all 0 before and after.
+- Live check (read only, https://pickleball-club-9h0.pages.dev): / and /admin 200, /api/status 200, /api/admin/dashboard 401 without a PIN; a new phone at 390 px light and dark: GET /api/status + GET /api/group only, the name picker, no page errors, no writes.
