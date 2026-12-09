@@ -8,7 +8,6 @@ import { suggestionWords, tierCostCents, topTier } from './tournamentMoney';
 import { payByLabel } from './tournamentTickets';
 import { boxCostCents, boxWords, prizesOfRow, type StylePrizes } from './tournamentPrizes';
 import { localParts } from './time';
-import { shortDay, signupCloseDefault } from './tournamentNudge';
 import { formatPrice } from './money';
 
 /** The 4 steps, in order. */
@@ -43,7 +42,7 @@ const lockedNumOf = (t: AdminTournamentView): number => t.lockedIn ?? (t.tickets
 
 /**
  * The gray line under the name: "Payments · pay by Mon 7 PM" ("pay by today 7 PM" on the day), "Payments · Pay by passed", "Payments · all
- * paid" (Zip 87: nobody left to pay), "Sign up · ends Tue", "Game night · 7:30 PM", "Done", "Canceled". `due`: how many still have to pay
+ * paid" (Zip 87: nobody left to pay), "Sign up · open", "Game night · 7:30 PM", "Done", "Canceled". `due`: how many still have to pay
  * (dueOf); left out, as before Zip 87.
  */
 export function statusWords(t: AdminTournamentView, nowIso: string, tz: string, due?: number): string {
@@ -66,8 +65,8 @@ export function statusWords(t: AdminTournamentView, nowIso: string, tz: string, 
   // Zip 115 (ADMIN 1): Pick your partner's sign up step.
   if (t.pickPartner && t.status === 'signup') return 'Sign up · pairs forming';
   if (t.status === 'date_picked') return 'Sign up · date picked';
-  const close = t.notSignedUp?.closeAt ?? signupCloseDefault(Date.parse(nowIso), tz);
-  return `Sign up · ends ${shortDay(close, tz).split(' ')[0]}`;
+  // Zip 142: sign-ups have no deadline, so no close day here.
+  return 'Sign up · open';
 }
 
 /** "$14 each to the winners" (Locked doubles), "1st $14 · 2nd $7" (Americano, or the vote), or null when no prize is set. */

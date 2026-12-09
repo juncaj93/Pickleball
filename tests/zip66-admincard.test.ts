@@ -70,8 +70,8 @@ describe('the reminder words (shared)', () => {
     expect(recentFrom(Date.parse('2026-05-31T12:00:00.000Z'))).toBe('2026-02-28T12:00:00.000Z');
     expect(shortClock('2026-11-25T01:00:00.000Z', TZ)).toBe('8 PM');
     expect(shortClock('2026-11-25T00:30:00.000Z', TZ)).toBe('7:30 PM');
-    expect(signupReminderText(['Vic', 'Reese'], 'The Cold Open', '2026-11-25T01:00:00.000Z', TZ, 'pickleball.juncaj.net')).toBe(
-      'Vic, Reese: sign-ups for The Cold Open close Tue Nov 24 at 8 PM. pickleball.juncaj.net',
+    expect(signupReminderText(['Vic', 'Reese'], 'The Cold Open', 'pickleball.juncaj.net')).toBe(
+      'Vic, Reese: please sign up for The Cold Open on every date you can make. pickleball.juncaj.net',
     );
   });
   it('no close stored before the date: the next Tuesday at 8:00 PM Eastern', () => {

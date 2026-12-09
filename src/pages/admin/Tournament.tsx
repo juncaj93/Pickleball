@@ -46,7 +46,7 @@ import { formatPrice, parseDollars } from '../../../shared/money';
 import { isOwedClaim } from '../../../shared/tournamentTickets';
 import { evensWarning, payByAt, payByDays, payByLabel, payByParts, salesCutoffMs, startMsOf, tournamentRemindText } from '../../../shared/tournamentTickets';
 import { siteAddress, smsHref } from '../../../shared/messages';
-import { signupCloseDefault, signupReminderText } from '../../../shared/tournamentNudge';
+import { signupReminderText } from '../../../shared/tournamentNudge';
 import { nightOnAt } from './nightCardData';
 import { partnerPlan } from '../../../shared/partnerSchedule';
 import { PairsSheet, pairsButtonLine, textGroupHref, waitingCount } from './Pairs';
@@ -401,8 +401,7 @@ function HomeCard({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
   const count = ticketCount(t);
   async function copyMissing() {
     if (!ns) return;
-    const close = ns.closeAt ?? signupCloseDefault(Date.parse(ctx.d.now), tz);
-    const ok = await copyText(signupReminderText(ns.players.map((p) => p.name), t.name, close, tz, siteAddress(ctx.d.group.playerLink)));
+    const ok = await copyText(signupReminderText(ns.players.map((p) => p.name), t.name, siteAddress(ctx.d.group.playerLink)));
     toast(ok ? `Copied. Paste it to ${ns.players.length === 1 ? ns.players[0].name : `the ${ns.players.length}`}.` : 'Could not copy. Try again.', ok ? undefined : 'error');
   }
   // Zip 87: Teams / Rounds open the night's own card above this one (the team draft, or the rounds).

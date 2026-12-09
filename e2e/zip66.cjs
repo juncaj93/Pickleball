@@ -308,7 +308,7 @@ async function main() {
       await a.page.locator('.toast', { hasText: 'Copied' }).waitFor({ timeout: 5000 });
       const copied = await a.page.evaluate(() => navigator.clipboard.readText());
       // No close is stored before the date: the next Tuesday at 8 PM (Tue Nov 24 from Thu Nov 19).
-      assert(copied === 'Vic, Reese: sign-ups for The Cold Open close Tue Nov 24 at 8 PM. localhost:5468', copied);
+      assert(copied === 'Vic, Reese: please sign up for The Cold Open on every date you can make. localhost:5468', copied);
       await fits(a.page, '[data-tm-home]');
       await shot(a.page, `C-missing-390-${scheme}`);
       await tapGap(a.page);
@@ -503,7 +503,7 @@ async function main() {
     await a.page.locator('[data-tm-missing-copy]').click();
     await a.page.locator('.toast', { hasText: 'Copied' }).waitFor({ timeout: 5000 });
     const copied = await a.page.evaluate(() => navigator.clipboard.readText());
-    assert(/^Sage: sign-ups for The Cold Open close (Mon|Tue|Wed|Thu|Fri|Sat|Sun) [A-Z][a-z]{2} \d{1,2} at 7 PM\. localhost:5468$/.test(copied), copied);
+    assert(/^Sage: please sign up for The Cold Open on every date you can make\. localhost:5468$/.test(copied), copied);
     await shot(a.page, 'G-missed-admin');
     const v = await vicCard({ who: 'Sage' });
     await v.page.locator('[data-missed-out]').click();

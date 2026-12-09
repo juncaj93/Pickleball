@@ -58,11 +58,11 @@ export function shortDay(iso: string, tz: string): string {
 }
 
 /**
- * The copied reminder: "Vic, Reese: sign-ups for The Cold Open close Tue Nov 24 at 8 PM. pickleball.juncaj.net". Never "still need you".
- * `site`: the plain site address (shared/messages.ts siteAddress).
+ * The copied reminder (Zip 142, no deadline): "Vic, Reese: please sign up for The Cold Open on every date you can make. pickleball.juncaj.net".
+ * Never "still need you". `site`: the plain site address (shared/messages.ts siteAddress).
  */
-export function signupReminderText(names: readonly string[], tournament: string, closeIso: string, tz: string, site: string): string {
-  return `${names.join(', ')}: sign-ups for ${tournament} close ${shortDay(closeIso, tz)} at ${shortClock(closeIso, tz)}. ${site}`;
+export function signupReminderText(names: readonly string[], tournament: string, site: string): string {
+  return `${names.join(', ')}: please sign up for ${tournament} on every date you can make. ${site}`;
 }
 
 /**
