@@ -1,6 +1,6 @@
 /* Zip 111 (🎾111.check rule): ONE rule for the green "You're in" check: centered on the date tile's top right corner on every card, THIS WEEK,
  * NEXT WEEK and LATER, with or without a day word. On player cards only today's game has a day word (TODAY before 5 PM, TONIGHT after);
- * a game tomorrow shows its weekday like any other tile.
+ * a game tomorrow shows its weekday like any other tile (Zip 145: now the TMRW band; see e2e/zip145.cjs).
  *
  *   node e2e/zip111.cjs                 (ZIP111_BEFORE=1: pictures and numbers only, no checks, into .data/zip111-before; for main's look)
  *
@@ -127,9 +127,9 @@ function judge(facts, tag, saved = false) {
   const words = joined.map((f) => f.word || f.dow || '-').join(',');
   assert(joined.length >= 4, `${tag}: 4 joined THIS WEEK cards, saw ${joined.length}`);
   for (const w of ['TODAY', 'TONIGHT']) assert(joined.some((f) => f.word === w), `${tag}: a ${w} card (${words})`);
-  assert(!facts.some((f) => f.word === 'TOMORROW' || f.word === 'TOM' || f.dayTomorrow), `${tag}: a TOMORROW strip is still drawn (${words})`);
+  assert(!facts.some((f) => f.word === 'TOMORROW' || f.word === 'TOM'), `${tag}: a TOMORROW or TOM strip is drawn on a player tile (${words})`);
   const tom = facts.find((f) => f.id && f.id.endsWith(TOMORROW_ID));
-  assert(tom && !tom.word && tom.dow === WEEKDAY, `${tag}: the tomorrow card shows its weekday ${WEEKDAY} (${tom && (tom.word || tom.dow)})`);
+  assert(tom && tom.word === 'TMRW' && tom.dayTomorrow, `${tag}: the tomorrow card says TMRW (Zip 145; was the weekday ${WEEKDAY}) (${tom && (tom.word || tom.dow)})`);
   assert(thisWeek.some((f) => !f.badge), `${tag}: a THIS WEEK card not joined`);
   assert(facts.some((f) => f.tier === 'next' && f.badge), `${tag}: a joined NEXT WEEK card`);
   for (const f of facts.filter((x) => x.badge && (x.tier === 'this' || x.tier === 'next'))) {
@@ -139,7 +139,7 @@ function judge(facts, tag, saved = false) {
     assert(saved || b.onTop, `${tag} ${name}: something covers the badge (${b.covers})`);
     assert(b.inside, `${tag} ${name}: the badge is cut by the screen edge`);
     assert(Math.abs(b.dx) <= 1 && Math.abs(b.dy) <= 1, `${tag} ${name}: the badge's center is off the corner (dx ${b.dx}, dy ${b.dy})`);
-    if (f.word === 'TODAY') assert(b.clearOfWord, `${tag} TODAY: the badge touches a letter (gap ${b.gap})`);
+    if (f.word === 'TODAY' || f.word === 'TMRW') assert(b.clearOfWord, `${tag} ${f.word}: the badge touches a letter (gap ${b.gap})`);
   }
   // Zip 113: LATER's 85 % badge now shrinks around its own center, so it sits on the corner like every other tile (it was 1.8 px out and up).
   for (const f of facts.filter((x) => x.badge && x.tier === 'later')) {

@@ -15,12 +15,13 @@ describe('player tile day word', () => {
     expect(playerTileDay(at(30, 11), TZ, NOW, true)).toBe('tonight');
     expect(playerTileDay(at(30, 19, 30), TZ, NOW, true)).toBe('tonight');
   });
-  it('tomorrow: no word for players, the organizer keeps TOMORROW', () => {
+  it('tomorrow (Zip 145): players get the tomorrow band (TMRW), same word as the organizer\'s tileDay', () => {
     // Date.UTC rolls Nov 31 to Tue Dec 1.
     for (const iso of [at(31, 9), at(31, 19)]) {
-      expect(playerTileDay(iso, TZ, NOW, true)).toBeNull();
+      expect(playerTileDay(iso, TZ, NOW, true)).toBe('tomorrow');
       expect(tileDay(iso, TZ, NOW, true)).toBe('tomorrow');
     }
+    expect(playerTileDay(at(31, 19), TZ, NOW, false)).toBeNull();
   });
   it('later days, canceled or started: none', () => {
     expect(playerTileDay(at(32, 19), TZ, NOW, true)).toBeNull();
@@ -30,6 +31,10 @@ describe('player tile day word', () => {
     const src = readFileSync(new URL('../src/pages/PlayerHome.tsx', import.meta.url), 'utf8');
     expect(src).toMatch(/playerTileDay\(s\.startsAt, tz, nowMs, open && !s\.canceled\)/);
     expect(src).not.toMatch(/\btileDay\(/);
+    // Zip 145: the player tile's banner says TMRW (one word, no TOMORROW / TOM swap); the organizer's DateTile keeps TOMORROW / TOM.
+    expect(src).toMatch(/player \? \(\s*'TMRW'/);
+    expect(src).toMatch(/<DayBanner day=\{day\} today=\{sameDayTag\(iso, tz\)\} player \/>/);
+    expect(src).toContain('TOMORROW</span>');
   });
 });
 

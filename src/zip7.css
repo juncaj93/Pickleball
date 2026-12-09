@@ -97,7 +97,7 @@
 }
 :root[data-tonight-glow] .schedule .tile-wrap > .tile-check {
   /* Zip 111 (Alex): ONE rule, the 26 px badge centered on the tile's top right corner (-13) on every THIS WEEK tile, with or without a day word.
-     No push for a word any more (Zip 92's -17 and Zip 110's per-tile rule are gone); players see only TODAY / TONIGHT, never TOMORROW. */
+     No push for a word any more (Zip 92's -17 and Zip 110's per-tile rule are gone); players see TODAY / TONIGHT, or TMRW for tomorrow (Zip 145). */
   top: -13px;
   right: -13px;
 }
@@ -109,7 +109,15 @@
   top: -11px;
   right: -11px;
 }
-/* The short word, only where the tile is too narrow for TOMORROW at 9 px (organizer tiles at narrow widths; see below; players never see TOMORROW since Zip 111). */
+/* Zip 145: the player's TMRW on the smaller NEXT WEEK and LATER tiles (52 to 56 px): no letter spacing and the word a little lower (the site's 11 px floor stays), so it
+   clears the 26 px check badge centered on the tile's corner (THIS WEEK's wider tile fits it at the normal size). */
+:root[data-tonight-glow] .tier-next .tile.ptile .day-tag.tomorrow,
+:root[data-tonight-glow] .tier-later .tile.ptile .day-tag.tomorrow {
+  font-size: max(11px, 9px);
+  letter-spacing: 0;
+  padding: 11px 0 0;
+}
+/* The short word, only where the tile is too narrow for TOMORROW at 9 px (organizer tiles at narrow widths; see below; players say TMRW since Zip 145, one short word with no TOM swap). */
 :root[data-tonight-glow] .tile .day-tag .dt-short {
   display: none;
 }

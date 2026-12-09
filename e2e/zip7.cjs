@@ -257,10 +257,10 @@ async function main() {
       assert((await css(tileOf(row), 'animation-name', '::after')) === 'z7-sweep', 'with a light sweep');
       assert((await css(row, 'animation-name')) !== 'z7-pulse' && (await css(row, 'box-shadow')) !== (await css(tileOf(row), 'box-shadow')), 'the card itself does not glow');
       assert((await css(row.locator('.sched-body'), 'animation-name')) === 'none', 'nor its body');
-      // Zip 111: a game tomorrow shows its weekday on player tiles (no strip, no day-tomorrow class); the organizer's tiles keep TOMORROW.
+      // Zip 145: a game tomorrow wears the soft green band with TMRW on player tiles (was the weekday, Zip 111); the organizer's tiles keep TOMORROW.
       const trow = p.page.locator(`#row-${game.tomorrow.id}`);
-      assert((await trow.locator('.day-tag').count()) === 0, 'no TOMORROW strip on the player tile');
-      assert((await trow.locator('.tile .dow').innerText()).trim() === TOMORROW_DOW, `tomorrow shows its weekday ${TOMORROW_DOW}`);
+      assert((await trow.locator('.day-tag.tomorrow').count()) === 1, 'the tomorrow band is on the player tile');
+      assert((await trow.locator('.tile .day-tag').innerText()).trim() === 'TMRW', 'tomorrow says TMRW');
       assert((await css(tileOf(trow), 'animation-name')) === 'none', 'no motion on tomorrow');
       // A game 3+ days out keeps its weekday.
       const far = p.page.locator('.schedule > .sched', { has: p.page.locator('.tile .dow') }).first();
@@ -294,8 +294,9 @@ async function main() {
         assert(bad.length === 0, `banner (${scheme}): ${bad.join('; ')}`);
         const badCheck = await checkProblems(p.page);
         assert(badCheck.length === 0, `TONIGHT tile check badge (${scheme}): ${badCheck.join('; ')}`);
-        // Zip 111: no TOMORROW or TOM on any player tile (a game tomorrow shows its weekday).
-        assert((await p.page.locator('.schedule .day-tag.tomorrow').count()) === 0, 'no TOMORROW / TOM on player tiles');
+        // Zip 145: no TOMORROW or TOM on any player tile (a game tomorrow says TMRW).
+        const tw = await p.page.locator('.schedule .day-tag.tomorrow').allInnerTexts();
+        assert(tw.every((w) => w.trim() === 'TMRW'), `only TMRW on player tiles (${tw})`);
         await noSideScroll(p.page, `player ${width} ${scheme}`);
         if (width === 320) await shot(p.page, `player-320-${scheme}`);
         await p.ctx.close();
@@ -324,9 +325,9 @@ async function main() {
         await g.page.waitForTimeout(300);
         const bad2 = await checkProblems(g.page);
         assert(bad2.length === 0, `Gray ${scheme}, other tile sizes: ${bad2.join('; ')}`);
-        // Zip 111: tomorrow's tile shows its weekday in every card size.
-        const words = await g.page.evaluate(() => ['copy-next', 'copy-later'].map((id) => document.querySelector(`#${id} .tile .dow`).innerText.trim()));
-        assert(words.join() === `${TOMORROW_DOW},${TOMORROW_DOW}`, `narrow tiles show the weekday (${words})`);
+        // Zip 145: tomorrow's tile says TMRW in every card size.
+        const words = await g.page.evaluate(() => ['copy-next', 'copy-later'].map((id) => document.querySelector(`#${id} .tile .day-tag`).innerText.trim()));
+        assert(words.join() === 'TMRW,TMRW', `narrow tiles say TMRW (${words})`);
         if (scheme === 'light') await shot(g.page, `check-tomorrow-${width}`);
         await g.ctx.close();
         const j = await openPlayer('Jordan', { width, scheme, query: ALL_ON });

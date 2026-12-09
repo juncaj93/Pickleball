@@ -1,4 +1,4 @@
-/* RETIRED by Zip 111 (e2e/zip111.cjs): every badge now sits centered on the corner and player tiles never say TOMORROW, so the checks below
+/* RETIRED by Zip 111 (e2e/zip111.cjs; Zip 145 then made player tomorrow tiles say TMRW, see e2e/zip145.cjs): every badge now sits centered on the corner and player tiles never said TOMORROW, so the checks below
  * (the -17 push on a day word tile, a TOMORROW card) describe the old look. Not in the suite (e2e/suite.cjs).
  *
  * Zip 110 (🎾110.check fix): the green "You're in" check on THIS WEEK cards sits centered on the date tile's top right corner when the tile has

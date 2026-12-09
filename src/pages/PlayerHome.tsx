@@ -2555,14 +2555,16 @@ export function HolidayPill({ name, venueNote, confirmed }: { name: string; venu
 
 /**
  * TONIGHT_GLOW on: the banner across the top of a date tile. On a tile too narrow for TOMORROW the CSS shows TOM instead (src/zip7.css).
- * Zip 111: TOMORROW is drawn only on the organizer's tiles (DateTile); player tiles get 'tonight' or nothing (playerTileDay).
+ * Zip 145: the organizer's tiles (DateTile) say TOMORROW (TOM when narrow); player tiles (PlayerTile, `player`) say TMRW at every width (playerTileDay).
  * Zip 103: on game day the word is TONIGHT for a game from 5:00 PM, TODAY before (`today`, shared/time.ts sameDayTag); same band, same glow.
  */
-function DayBanner({ day, today = 'TONIGHT' }: { day: 'tonight' | 'tomorrow'; today?: 'TONIGHT' | 'TODAY' }) {
+function DayBanner({ day, today = 'TONIGHT', player = false }: { day: 'tonight' | 'tomorrow'; today?: 'TONIGHT' | 'TODAY'; player?: boolean }) {
   return (
     <span className={`tonight-tag day-tag ${day}`}>
       {day === 'tonight' ? (
         today
+      ) : player ? (
+        'TMRW'
       ) : (
         <>
           <span className="dt-full">TOMORROW</span>
@@ -2619,11 +2621,11 @@ function PlayerTile({ iso, tz, mine, tonight, ts = '', day }: { iso: string; tz:
   const p = localParts(Date.parse(iso), tz);
   const month = formatMonthDay(iso, tz).split(' ')[0].toUpperCase();
   const dowClass = isUsualDay(iso, tz) ? 'dow' : 'dow dow-off'; // Zip 124: blue day word off Tuesday and Thursday
-  // TONIGHT_GLOW on: `day` is given (tonight or null; Zip 111: never tomorrow on player tiles) and decides the tag; off, `day` is undefined and the old blue TONIGHT strip is drawn.
+  // TONIGHT_GLOW on: `day` is given (tonight, tomorrow or null; Zip 145: tomorrow says TMRW) and decides the tag; off, `day` is undefined and the old blue TONIGHT strip is drawn.
   const tag =
     day !== undefined ? (
       day ? (
-        <DayBanner day={day} today={sameDayTag(iso, tz)} />
+        <DayBanner day={day} today={sameDayTag(iso, tz)} player />
       ) : (
         <span className={dowClass}>{TILE_DOW[p.weekday]}</span>
       )
@@ -3208,8 +3210,8 @@ export function ScheduleRow({
   // Off: false, and every line below draws exactly what it did.
   // Until the game ends, not only until it starts (Court stays up for late arrivals).
   const gameDay = isGameDayCard(g, s, !s.canceled && isTodayWord(playerDay(s.startsAt, tz, nowMs).word));
-  // Zip 7 switches. TONIGHT_GLOW: the tile wears TONIGHT (or TODAY) on game day (Eastern calendar days); Zip 111: a game tomorrow shows its
-  // weekday, never TOMORROW (playerTileDay). PLAYER_CARDS_SIMPLE: no court words or dot.
+  // Zip 7 switches. TONIGHT_GLOW: the tile wears TONIGHT (or TODAY) on game day (Eastern calendar days); Zip 111: a game tomorrow wears the soft
+  // green band with TMRW (Zip 145, playerTileDay). PLAYER_CARDS_SIMPLE: no court words or dot.
   const dayTag: TileDay | undefined = g.tonightGlow === true ? (gameDay ? 'tonight' : playerTileDay(s.startsAt, tz, nowMs, open && !s.canceled)) : undefined;
   const simple = g.playerCardsSimple === true;
   // Zip 9, CARD_TIME_BUTTONS: the start and the length under the tile, and one joined Calendar | Directions button instead of the icon.

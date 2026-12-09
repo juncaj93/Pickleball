@@ -100,7 +100,8 @@ function tileFacts(page, ids, admin) {
           }
           // Without the Tonight glow a TOMORROW game shows its weekday (as before).
           // Zip 111: player tiles never say TOMORROW either (only the organizer's do).
-          const expect = want === 'TOMORROW' && (!glow || !admin) ? 'THU' : want;
+          // Zip 145: with the glow on, a player's tomorrow tile says TMRW (the organizer's says TOMORROW); with it off both show the weekday.
+          const expect = want === 'TOMORROW' ? (!glow ? 'THU' : admin ? 'TOMORROW' : 'TMRW') : want;
           if (!(got.word === expect || (expect === 'TOMORROW' && got.word === 'TOM'))) bad.push(`${admin ? 'organizer' : 'player'} ${tag}: "${got.word}", want ${expect}`);
         }
         if (errors.length) bad.push(errors.join('; '));

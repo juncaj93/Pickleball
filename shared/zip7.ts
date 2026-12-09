@@ -31,9 +31,10 @@ export function tileDay(startsAtIso: string, tz: string, nowMs: number, open: bo
 }
 
 /**
- * Zip 111 (Alex): the PLAYER date tile's tag. Only a game today wears a day word (TONIGHT, or TODAY before 5 PM); a game tomorrow shows its
- * weekday like any other tile (no strip, no day-tomorrow class). The organizer's tiles keep tileDay above (TOMORROW stays there).
+ * Zip 145 (Alex): the PLAYER date tile's tag. A game today wears TONIGHT (or TODAY before 5 PM), a game tomorrow wears the soft green band
+ * with the short word TMRW (short enough to clear the green check badge; Zip 111 had removed TOMORROW because the badge cut it off).
+ * Two or more days out, canceled or started: none (the weekday shows). The organizer's tiles keep tileDay above (TOMORROW / TOM).
  */
-export function playerTileDay(startsAtIso: string, tz: string, nowMs: number, open: boolean): 'tonight' | null {
-  return tileDay(startsAtIso, tz, nowMs, open) === 'tonight' ? 'tonight' : null;
+export function playerTileDay(startsAtIso: string, tz: string, nowMs: number, open: boolean): TileDay {
+  return tileDay(startsAtIso, tz, nowMs, open);
 }
