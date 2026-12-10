@@ -889,3 +889,21 @@
 .mrw-tickets-owed .mrw-title {
   overflow-wrap: normal;
 }
+
+/* Hidden games > "In the past": a plain fold row, no arrow, count after the title. */
+.hidden-games .hidden-past-head {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}

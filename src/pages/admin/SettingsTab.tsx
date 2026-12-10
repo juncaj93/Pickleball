@@ -5,7 +5,7 @@ import { parseDollars } from '../../../shared/money';
 import { UNPAID_LIMIT } from '../../../shared/unpaidNudge';
 import { DEFAULT_VENUE_NAME, type GroupSettings, hhmmToMinutes, minutesLabel, minutesToHHMM, SETTING_LIMITS } from '../../../shared/settings';
 import { finalPrice } from '../../../shared/pricing';
-import { checkUsualTime, hoursMessageAnyDay } from '../../../shared/bookingHours';
+import { checkUsualTime, dateKeyOf, hoursMessageAnyDay } from '../../../shared/bookingHours';
 import { COURT_DAY_MAX, COURT_LAST_DAY, dayLabel, DEFAULT_VENUE_DAYS, MEMBERSHIP_DAY_MAX } from '../../../shared/venueAlert';
 import '../../venue-alert.css';
 import '../../booking-hours.css';
@@ -1951,6 +1951,7 @@ function HiddenTournaments({ ctx }: { ctx: AdminCtx }) {
 function HiddenGames({ ctx }: { ctx: AdminCtx }) {
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
+  const [pastOpen, setPastOpen] = useState(false);
   const tz = ctx.d.group.timezone;
   const hidden = ctx.d.hiddenGames ?? [];
   async function restore(id: string, when: string) {
@@ -1965,32 +1966,54 @@ function HiddenGames({ ctx }: { ctx: AdminCtx }) {
       setBusy(null);
     }
   }
+  const today = dateKeyOf(Date.now(), tz);
+  const msOf = (h: { startsAt: string }) => new Date(h.startsAt).getTime();
+  const upcoming = hidden.filter((h) => dateKeyOf(msOf(h), tz) >= today).sort((x, y) => msOf(x) - msOf(y));
+  const past = hidden.filter((h) => dateKeyOf(msOf(h), tz) < today).sort((x, y) => msOf(y) - msOf(x));
+  const row = (h: { id: string; startsAt: string; label: string }) => {
+    const when = formatShortDate(h.startsAt, tz);
+    return (
+      <li key={h.id} data-hidden-game={h.id}>
+        <span className="who">
+          <strong>{h.label}</strong>
+          <span className="small muted">{when} · Hidden from Games</span>
+        </span>
+        <button type="button" className="btn small secondary" disabled={busy === h.id} aria-label={`Restore ${h.label}, ${when}`} onClick={() => void restore(h.id, when)}>
+          Restore
+        </button>
+      </li>
+    );
+  };
   return (
     <details className="advanced hidden-games" data-hidden-games>
       <summary>
         <span>
           Hidden games<span className="set-note"> · {hidden.length}</span>
+          {upcoming.length > 0 && <span className="set-note"> · {upcoming.length} upcoming</span>}
         </span>
       </summary>
       {hidden.length === 0 ? (
         <p className="small muted">No games are hidden. Hide one from its card on Money, or the gear menu on Home.</p>
       ) : (
-        <ul className="rows" aria-label="Hidden games">
-          {hidden.map((h) => {
-            const when = formatShortDate(h.startsAt, tz);
-            return (
-              <li key={h.id} data-hidden-game={h.id}>
-                <span className="who">
-                  <strong>{h.label}</strong>
-                  <span className="small muted">{when} · Hidden from Games</span>
-                </span>
-                <button type="button" className="btn small secondary" disabled={busy === h.id} aria-label={`Restore ${h.label}, ${when}`} onClick={() => void restore(h.id, when)}>
-                  Restore
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+        <>
+          {upcoming.length > 0 && (
+            <ul className="rows" aria-label="Hidden games">
+              {upcoming.map(row)}
+            </ul>
+          )}
+          {past.length > 0 && (
+            <div className="hidden-past" data-hidden-past>
+              <button type="button" className="hidden-past-head" aria-expanded={pastOpen} onClick={() => setPastOpen((o) => !o)}>
+                In the past<span className="set-note"> · {past.length}</span>
+              </button>
+              {pastOpen && (
+                <ul className="rows" aria-label="Hidden games in the past">
+                  {past.map(row)}
+                </ul>
+              )}
+            </div>
+          )}
+        </>
       )}
     </details>
   );

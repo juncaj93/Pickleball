@@ -644,7 +644,9 @@ async function main() {
     await tab(page, 'Settings');
     await page.locator('details[data-section="advanced"] > summary').click();
     const hg = page.locator('[data-hidden-games]');
-    await hg.locator('summary').click();
+    await hg.locator('> summary').click();
+    // Zip 150: past hidden games sit in a closed "In the past" fold under the upcoming ones.
+    if ((await hg.locator('.hidden-past-head').count()) === 1 && (await hg.locator('.hidden-past-head').getAttribute('aria-expanded')) === 'false') await hg.locator('.hidden-past-head').click();
     assert((await hg.locator(`[data-hidden-game="${testGame.id}"]`).count()) === 1, 'listed in Hidden games');
     assert(/Hidden from Games/.test(await hg.innerText()), 'says why');
     await shot(page, 'hidden-games');
