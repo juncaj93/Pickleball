@@ -52,18 +52,26 @@ function extras(groupId: string, gameIds: string[], playerId: string): string {
     `INSERT INTO task_log (id, group_id, session_id, task, kind, at) VALUES ('z148-n', '${groupId}', NULL, 'motion_on', 'mark', '${at(10)}');`,
     `INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) VALUES ('z148-cr', '${groupId}', NULL, 'cr_feed', 'mark', '{"events":[]}', '${at(5)}');`,
     `INSERT INTO task_log (id, group_id, session_id, task, kind, at) VALUES ('z148-cs', '${groupId}', NULL, 'cr_broken', 'sent', '${at(4)}');`,
-    `INSERT INTO session_players (id, session_id, player_id, status, claimed_at, claim_seq, late_drop_at) VALUES ('z148-sp', '${gameIds[0]}', '${playerId}', 'withdrawn', '${at(400)}', 99, '${at(250)}');`,
+    `UPDATE session_players SET late_drop_at = '${at(250)}' WHERE rowid = (SELECT MIN(rowid) FROM session_players);`,
   ].join('\n');
 }
 
-async function world(migrations: string) {
-  const { sql } = await buildSmallPreview(AT, { calm: true, zip55: true, zip60: true, zip66: true, zip140: true, zip141: true });
+// Built once: both databases hold the very same rows (same ids), so their answers can be compared byte for byte.
+let seeded: Promise<string> | null = null;
+async function world(migrations: string, file = ':memory:', cookies?: { admin: string; vicPhone: string }) {
+  if (file !== ':memory:') return openWorld(createNodeD1(file, migrations), cookies);
+  seeded ??= buildSmallPreview(AT, { calm: true, zip55: true, zip60: true, zip66: true, zip140: true, zip141: true }).then((r) => r.sql);
+  const sql = await seeded;
   const raw = createNodeD1(':memory:', migrations);
   raw.raw.exec(sql);
+  return openWorld(raw, cookies, true);
+}
+
+async function openWorld(raw: ReturnType<typeof createNodeD1>, cookies?: { admin: string; vicPhone: string }, fresh = false) {
   const gid = (raw.raw.prepare('SELECT id FROM groups').get() as { id: string }).id;
   const games = (raw.raw.prepare('SELECT id FROM sessions ORDER BY starts_at').all() as { id: string }[]).map((r) => r.id);
   const vic = (raw.raw.prepare("SELECT id FROM players WHERE display_name = 'Vic'").get() as { id: string }).id;
-  raw.raw.exec(extras(gid, games, vic));
+  if (fresh) raw.raw.exec(extras(gid, games, vic));
   const SECRET = 'z'.repeat(40);
   const env: Record<string, unknown> = { DB: raw, PREVIEW_CALM: 'on', CRON_SECRET: SECRET };
   async function call(method: string, p: string, cookie = '', body?: unknown, headers: Record<string, string> = {}) {
@@ -73,8 +81,8 @@ async function world(migrations: string) {
     const res = await handleApi(new Request('https://preview.example' + p, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) }), env as never, AT, () => {});
     return { status: res.status, text: await res.text(), cookies: res.headers.getSetCookie().map((x) => x.split(';')[0]).join('; ') };
   }
-  const admin = (await call('POST', '/api/admin/login', '', { pin: previewPin() })).cookies;
-  const vicPhone = (await call('POST', '/api/me', '', { playerId: vic })).cookies;
+  const admin = cookies?.admin ?? (await call('POST', '/api/admin/login', '', { pin: previewPin() })).cookies;
+  const vicPhone = cookies?.vicPhone ?? (await call('POST', '/api/me', '', { playerId: vic })).cookies;
   return { call, admin, vicPhone, raw, gid, vic };
 }
 
@@ -89,12 +97,20 @@ const SCREENS = [
 
 describe('Zip 148: the same answers with and without migration 0034', () => {
   it('every screen answers the same bytes before and after the indexes (and the narrower reads)', async () => {
-    const before = await world(oldMigrations());
-    const after = await world(MIGRATIONS);
-    for (const w of [before, after]) {
-      // The first call of each may do once-only upkeep; the answers compared are the second ones.
-      for (const [, m, p, who] of SCREENS) await w.call(m, p, who === 'vic' ? w.vicPhone : w.admin);
-    }
+    // One world, warmed up (the site adds next week's games with random ids on a first visit, and the 5 second codes hash them), then saved as two
+    // identical copies: one opened as the database was before migration 0034, one with 0034 applied on top.
+    const warm = await world(oldMigrations());
+    for (const [, m, p, who] of SCREENS) await warm.call(m, p, who === 'vic' ? warm.vicPhone : warm.admin);
+    await warm.call('POST', '/api/cron/tick', '', {}, { 'X-Cron-Secret': 'z'.repeat(40) });
+    const f1 = path.join(tmp, 'before.sqlite');
+    const f2 = path.join(tmp, 'after.sqlite');
+    warm.raw.raw.exec(`VACUUM INTO '${f1}'`);
+    warm.raw.raw.exec(`VACUUM INTO '${f2}'`);
+    const ck = { admin: warm.admin, vicPhone: warm.vicPhone };
+    const before = await world(oldMigrations(), f1, ck);
+    const after = await world(MIGRATIONS, f2, ck);
+    const idx = (w: typeof before) => (w.raw.raw.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name = 'idx_task_log_marks'").get() as { n: number }).n;
+    expect([idx(before), idx(after)]).toEqual([0, 1]);
     for (const [name, m, p, who] of SCREENS) {
       const a = await before.call(m, p, who === 'vic' ? before.vicPhone : before.admin);
       const b = await after.call(m, p, who === 'vic' ? after.vicPhone : after.admin);
@@ -103,8 +119,6 @@ describe('Zip 148: the same answers with and without migration 0034', () => {
     }
     // The 5-minute clock answers the same too (the CourtReserve read is in it).
     const tick = (w: typeof before) => w.call('POST', '/api/cron/tick', '', {}, { 'X-Cron-Secret': 'z'.repeat(40) });
-    await tick(before);
-    await tick(after);
     const [ta, tb] = [await tick(before), await tick(after)];
     expect(tb.status).toBe(ta.status);
     expect(tb.text).toBe(ta.text);
@@ -131,7 +145,8 @@ describe('Zip 148: the same answers with and without migration 0034', () => {
     expect(JSON.parse(all(h.sql, ...h.values))).toHaveLength(1);
     // 5. CourtReserve rows: group rows (marks and sent alike), same order
     const cr = crRowsRead(w.gid, AT);
-    const oldCr = `SELECT session_id, task, kind, detail, at FROM task_log WHERE group_id = ?1 AND session_id IS NULL AND task LIKE 'cr\\_%' ESCAPE '\\'
+    // (the old read's first part came back in the order of idx_task_log_switch_rows: kind, time, rowid; written out here so the check does not depend on a plan)
+    const oldCr = `SELECT session_id, task, kind, detail, at FROM (SELECT * FROM task_log WHERE group_id = ?1 AND session_id IS NULL AND task LIKE 'cr\\_%' ESCAPE '\\' ORDER BY kind, at, rowid)
       UNION ALL SELECT session_id, task, kind, detail, at FROM task_log WHERE session_id IN (SELECT id FROM sessions WHERE group_id = ?1 AND starts_at > ?2)
         AND task >= 'cr_' AND task < 'cr\`' AND kind IN ('mark', 'sent')
       UNION ALL SELECT session_id, task, kind, detail, at FROM task_log WHERE group_id = ?1 AND kind = 'failed' AND session_id IS NOT NULL AND task >= 'cr_' AND task < 'cr\`'`;
@@ -182,7 +197,7 @@ describe('Zip 148: each rewritten read uses the index migration 0034 adds', () =
   it('hidden players: a name range on the index', async () => {
     expect(await plan(adminHiddenPlayersRead('g'))).toMatch(/idx_task_log_(marks|marks_by_name|group_names) .*task>\? AND task<\?/);
   });
-  it('the migration adds exactly its four indexes and nothing else', async () => {
+  it('the migration adds exactly its five indexes and nothing else', async () => {
     const w0 = await world(oldMigrations());
     const w1 = await world(MIGRATIONS);
     const names = (w: typeof w0) => (w.raw.raw.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as { name: string }[]).map((r) => r.name);

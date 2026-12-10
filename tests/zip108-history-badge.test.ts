@@ -179,7 +179,9 @@ describe('zip 108: the count on the server', () => {
       .map((r: any) => r.detail)
       .join(' | ');
     // Both the scan and the double-tap check walk the index; nothing reads the whole log.
-    expect(plan.match(/USING INDEX idx_audit_group_time/g)?.length).toBe(2);
+    // Zip 148: with migration 0034 the double-tap check (same kind of line) may walk idx_audit_group_action_time instead; either is a bounded range.
+    expect(plan.match(/USING INDEX idx_audit_group(_action)?_time/g)?.length).toBe(2);
+    expect(plan).toContain('USING INDEX idx_audit_group_time');
     expect(plan).not.toMatch(/SCAN admin_audit_log|SCAN b\b/);
     expect(plan).not.toMatch(/TEMP B-TREE/);
   });

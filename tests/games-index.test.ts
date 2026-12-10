@@ -128,13 +128,14 @@ describe('Zip 33: games index (migration 0020)', () => {
     expect(plan(after, games.sql, games.values)).toContain('idx_sessions_group_ends');
     expect(plan(before, games.sql, games.values)).not.toContain('idx_sessions_group_ends');
     // The shared switch read every request makes, and the animation setting.
-    expect(plan(after, ALL_SWITCHES_READ, [])).toContain('idx_task_log_switch_rows');
+    // Zip 148: migration 0034's idx_task_log_marks serves the switch rows better (every column, no sort), so the plan may name either.
+    expect(plan(after, ALL_SWITCHES_READ, [])).toMatch(/idx_task_log_switch_rows|idx_task_log_marks/);
     expect(plan(before, ALL_SWITCHES_READ, [])).not.toContain('idx_task_log_switch_rows');
     const motion = motionSettingRead(group, 'player');
-    expect(plan(after, motion.sql, motion.values)).toContain('idx_task_log_switch_rows');
+    expect(plan(after, motion.sql, motion.values)).toMatch(/idx_task_log_switch_rows|idx_task_log_marks/);
     // "Which games are hidden?"
     const hidden = hiddenGameIdsRead(group);
-    expect(plan(after, hidden.sql, hidden.values)).toContain('idx_task_log_game_marks');
+    expect(plan(after, hidden.sql, hidden.values)).toMatch(/idx_task_log_game_marks|idx_task_log_marks_by_name/); // Zip 148's covering index may serve it
     expect(plan(before, hidden.sql, hidden.values)).not.toContain('idx_task_log_game_marks');
   });
 
