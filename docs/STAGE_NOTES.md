@@ -10708,6 +10708,13 @@ Deployment 4cc34e24 (commit f7aa749, main), rollback 0bfc119d (🎾145, 909ef16)
 - Integrity checks (main 22, extension 8, tournament 14): all 0 before and after.
 - Live check (read only, no PIN): / and /admin 200, /api/status 200, /api/admin/dashboard 401 without a PIN. Card screens on live not tapped (needs the read-only PIN).
 
+## Zip 147 (🎾147.lists): live Wed Dec 9, about 9:15 PM Eastern (admin only, look and order, plus the Not signed up roster)
+- Players sheet: sorted by current level then name, one-line rows, gray "Picked X" only for a moved level. Not signed up sheet: same sort, no sub line, no group box, Text the group pinned.
+- Not signed up (before the date) now lists every active, not hidden player not on the list (the 3-month "played" subquery, recentFrom and RECENT_MONTHS are gone: fewer rows read).
+- Deployment 4b6923f7 (main 93f21ee). Rollback: 4cc34e24 (Zip 146). Backup: export-20261210021041, Time Travel bookmark 0000319d-00000002-0000513d-55cb40737c8cac2b9262eecf4d02c4e4. Integrity checks all 0 before.
+- Known failures on plain main, not from this zip: tests/zip78-look.test.ts (2 tests) flags Zip 146's `.tm146-head .tm-hc-name` and `.tm86-status` (ellipsis and clamp under 11 px). Needs an allowed-list entry or a fix in the 146 channel.
+- e2e/zip66.cjs is not in the suite and still expects "Vic, Reese" only; stale.
+
 ## 🎾148.reads: fewer database rows read (built Thu Dec 10, 2026; NOT deployed, ready to ship Friday Dec 11 from 6 AM Eastern)
 Why: Cloudflare said the account used 81.6% of the 5,000,000 rows/day free cap on Wed Dec 9; the pickleball D1 read 2,013,293 that day and the cap is shared with the Fantasy Analyst site. Dec 10 is loud hours (no deploy, no live migration).
 - Measured on live (read only analytics, 7 days Dec 3 to 10, about 6.6M rows): top readers were the cancel-charges History read (518k rows, 761 calls, 681 each, repo.ts cancelChargesRead), the marks fingerprint (441k, stamp.ts), the rosters join (423k + 369k), the shared switch read (369k), motion (238k), late-fee-cleared History read (233k), integrity checks (225k, deploy sessions), CourtReserve rows (224k), marks join (161k). The live tables are tiny (35 games, 730 History lines, 70 switch rows); the cost is full scans repeated 40,000 times a day.

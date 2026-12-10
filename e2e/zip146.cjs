@@ -149,18 +149,23 @@ const near = (a, b, tol = 1) => Math.abs(a - b) <= tol;
             const sheet = document.querySelector('[data-tm146-sheet]');
             const scroller = sheet.closest('.sheet, [role="dialog"]') ?? sheet.parentElement;
             return {
-              sub: document.querySelector('[data-tm146-sub]').textContent.trim(),
+              hasSub: !!document.querySelector('[data-tm146-sub]'),
+              hasGroupBox: !!document.querySelector('[data-tm146-group]'),
+              barBottom: Math.round(document.querySelector('.tm146-bar').getBoundingClientRect().bottom),
+              viewH: window.innerHeight,
               rows,
-              group: document.querySelector('[data-tm146-group-text]').textContent.trim(),
               groupHref: document.querySelector('[data-tm146-textgroup]').getAttribute('href'),
-              groupLabel: document.querySelector('.tm146-group-label').textContent,
               wide: [sheet.scrollWidth, sheet.clientWidth, scroller.scrollWidth, scroller.clientWidth, document.documentElement.scrollWidth, window.innerWidth],
               textHeights: [...document.querySelectorAll('.tm146-text')].map((e) => e.getBoundingClientRect().height),
               phoneShown: /\d{3}[-\s.)]*\d{3}[-\s.]*\d{4}/.test(sheet.textContent),
             };
           });
           const tag = `${width} ${scheme}`;
-          assert(/^The Cold Open · \d+ (people|person)$/.test(s.sub), `${tag}: sub ${s.sub}`);
+          assert(!s.hasSub && !s.hasGroupBox, `${tag}: sub line or group box still there`);
+          assert(s.barBottom <= s.viewH, `${tag}: Text the group is off screen`);
+          // Zip 147: highest level first, then A to Z, no level last.
+          const lv = (r) => (r.level ? parseFloat(r.level.replace(/[()]/g, '')) : -1);
+          for (let i = 1; i < s.rows.length; i++) { const a = s.rows[i - 1], c = s.rows[i]; assert(lv(a) > lv(c) || (lv(a) === lv(c) && a.text.toLowerCase() <= c.text.toLowerCase()), `${tag}: order ${a.text} before ${c.text}`); }
           assert(s.rows.length >= 1, `${tag}: no rows`);
           const vicRow = s.rows.find((r) => r.text.startsWith('Vic'));
           assert(vicRow && vicRow.text === 'Vic (3.5)' && vicRow.level === '(3.5)', `${tag}: Vic ${JSON.stringify(vicRow)}`);
@@ -168,10 +173,9 @@ const near = (a, b, tol = 1) => Math.abs(a - b) <= tol;
           assert(reeseRow && reeseRow.text === 'Reese' && reeseRow.level === null, `${tag}: Reese ${JSON.stringify(reeseRow)}`);
           assert(s.wide[0] <= s.wide[1] + 1 && s.wide[2] <= s.wide[3] + 1 && s.wide[4] <= s.wide[5], `${tag}: horizontal scroll ${s.wide}`);
           assert(!s.phoneShown, `${tag}: a phone number is showing`);
-          assert(s.groupLabel === 'GROUP MESSAGE', 'label');
-          assert(s.group === `Reminder to those who haven't signed up for The Cold Open: please sign up soon so we can figure out how many courts we need. ${new URL(b.BASE).host}`, `${tag}: group "${s.group}"`);
+          const groupWant = `Reminder to those who haven't signed up for The Cold Open: please sign up soon so we can figure out how many courts we need. ${new URL(b.BASE).host}`;
           // iPhone user agent: sms:&body= . The group link has no recipient.
-          assert(s.groupHref === `sms:&body=${encodeURIComponent(s.group)}`, `${tag}: group href ${s.groupHref}`);
+          assert(s.groupHref === `sms:&body=${encodeURIComponent(groupWant)}`, `${tag}: group href ${s.groupHref}`);
           for (const r of s.rows) {
             assert(!r.level || /^\(\d\.\d\)$/.test(r.level), `${tag}: level ${r.level}`);
             const first = r.text.replace(/\s*\(.*$/, '').trim().split(' ')[0];

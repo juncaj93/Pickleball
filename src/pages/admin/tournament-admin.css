@@ -1627,3 +1627,13 @@ a.tm-hc-copy {
   margin: 12px 0 0;
   padding: 0;
 }
+
+/* Zip 147: one-line Levels rows; the gray "Picked" note sits left of the level number. */
+.tm-lrow {
+  min-height: 44px;
+}
+.tm-lrow-picked {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  margin: 0;
+}

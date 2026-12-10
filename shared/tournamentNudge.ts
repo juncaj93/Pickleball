@@ -1,31 +1,18 @@
 // Zip 66 (🎾66.admincard): the organizer's "Not signed up" row on the tournament card, and the words it copies. Organizer only: no player ever
-// gets this list. Before the date is picked it lists the active players who played at least one game in the last 3 months and are not on the
+// gets this list. Before the date is picked it lists every active player (not hidden, not the organizer) who is not on the
 // list. Once the date is picked (tickets open) it lists the players on the list who did NOT pick that date and have not answered the in-or-out
 // alert yet (they are asked "Can you make it?" on their own Home), until tickets close for them.
 import { localParts, zonedTimeToUtc } from './time';
 import { dayLong, type PlayerTournamentView } from './tournament';
 
-/** How far back "played lately" looks: 3 calendar months. */
-export const RECENT_MONTHS = 3;
-
 /** The organizer's "Not signed up" list (AdminTournamentView.notSignedUp). */
 export interface NotSignedUpView {
-  /** 'recent': before the date is picked (active, played lately, not on the list). 'missed': after it (on the list, did not pick that date). */
+  /** 'recent': before the date is picked (every active player not on the list). 'missed': after it (on the list, did not pick that date). */
   mode: 'recent' | 'missed';
   /** Zip 146: `level` is the organizer's Rec if there is one, else the latest finalized level, else null (the sheet shows the name alone). */
   players: { playerId: string; name: string; level: number | null }[];
   /** When sign-ups close, for the copied text (ISO). Null: nothing stores it (before the date is picked); the screen uses signupCloseDefault. */
   closeAt: string | null;
-}
-
-/** The moment 3 calendar months before now (ISO, UTC), the start of "played lately". */
-export function recentFrom(nowMs: number, months = RECENT_MONTHS): string {
-  const d = new Date(nowMs);
-  const back = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - months, 1, d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds(), d.getUTCMilliseconds()));
-  // The same day of the month, or the month's last day when it is shorter (Nov 30 back 3 months is Aug 30; May 31 back 3 is Feb 28).
-  const last = new Date(Date.UTC(back.getUTCFullYear(), back.getUTCMonth() + 1, 0)).getUTCDate();
-  back.setUTCDate(Math.min(d.getUTCDate(), last));
-  return back.toISOString();
 }
 
 /**
