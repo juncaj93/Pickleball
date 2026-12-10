@@ -1,5 +1,5 @@
 {
-  "_why": "Zip 143 (Dec 9, 2026): gzip bytes of the files each page downloads first, measured on main's live build. scripts/speed-guard.mjs fails the build above budget + 5%. Raise a number only on purpose, in the same commit as the change that needs it, and say why here. Zip 144 (Dec 9): admin 413653 -> 368134 (Players, Money, History and Settings load their code when opened: src/pages/admin/tabFiles.ts); player 183018 -> 183066 on purpose (+48 bytes: the player file's list of on-demand file names now names the shared pieces the tab files split off).",
+  "_why": "Zip 143 (Dec 9, 2026): gzip bytes of the files each page downloads first, measured on main's live build. scripts/speed-guard.mjs fails the build above budget + 5%. Raise a number only on purpose, in the same commit as the change that needs it, and say why here. Zip 144 (Dec 9): admin 413653 -> 368134 (Players, Money, History and Settings load their code when opened: src/pages/admin/tabFiles.ts); player 183018 -> 183066 on purpose (+48 bytes: the player file's list of on-demand file names now names the shared pieces the tab files split off). Zip 148 (Dec 10): rowsRead = database rows each of the seven busiest calls reads (player and organizer 5-second checks, both Home loads, Money tab, History tab, the 5-minute clock), measured on Cloudflare's own engine (workerd) with a live-shaped world at 35 and 500 finished games. tests/zip148-rows-budget.test.ts fails above budget + 5%. Lower them when a change saves rows; raise one only on purpose, in the same commit as the change that needs it, and say why here.",
   "player": {
     "gzipBytes": 183066,
     "what": "dist/index.html: the player page's script and style (index-*.js, index-*.css)"
@@ -7,5 +7,25 @@
   "admin": {
     "gzipBytes": 368134,
     "what": "dist/admin.html: the player files plus the organizer files it starts at once (AdminEntry, americanoRule, tournamentNudge, parts, their styles). Not the tab files, fetched when opened or while idle."
+  },
+  "rowsRead": {
+    "35": {
+      "player 5-second check": 440,
+      "player Home load": 947,
+      "organizer 5-second check": 771,
+      "organizer Home load": 2783,
+      "Money tab": 183,
+      "History tab": 228,
+      "5-minute clock tick": 186
+    },
+    "500": {
+      "player 5-second check": 441,
+      "player Home load": 4230,
+      "organizer 5-second check": 2630,
+      "organizer Home load": 28823,
+      "Money tab": 1114,
+      "History tab": 228,
+      "5-minute clock tick": 187
+    }
   }
 }
