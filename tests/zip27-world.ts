@@ -100,7 +100,9 @@ export async function moneyDump(ctx: World): Promise<Record<string, unknown>> {
   const out: Record<string, unknown> = {};
   for (const month of ['2026-10', '2026-11', '2026-12']) {
     const m = (await ctx.organizer.call('GET', `/api/admin/money?month=${month}`)).data;
-    out[`money ${month}`] = { ...m, sessions: m.sessions.map((s: Record<string, unknown>) => ({ ...s, id: undefined })) };
+    // Zip 149 added `rework.projected.upcoming` (display only, for the 70% rule); the main dump predates it, so it is left out of the comparison.
+    const rework = m.rework ? { ...m.rework, projected: { ...m.rework.projected, upcoming: undefined } } : m.rework;
+    out[`money ${month}`] = { ...m, ...(m.rework ? { rework } : {}), sessions: m.sessions.map((s: Record<string, unknown>) => ({ ...s, id: undefined })) };
   }
   const d = (await ctx.organizer.call('GET', '/api/admin/dashboard')).data;
   const nameOf = new Map(d.players.map((p: { id: string; name: string }) => [p.id, p.name]));

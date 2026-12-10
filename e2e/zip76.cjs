@@ -61,17 +61,16 @@ const SCHEMES = ['light', 'dark'];
           await a.page.locator('[data-card="so-far"] [data-row="tour-courts"]').waitFor({ timeout: 15000 });
           const so = flat(await a.page.locator('[data-card="so-far"]').innerText());
           assert(!/the The/.test(so), so);
-          assert(/The Cold Open 2 courts · [\d.]+ hrs? \$\d+/.test(so) && /The Cold Open tickets \d+ (x \$\d+|paid) −\$\d+/.test(so) && /The Cold Open prizes credit \$\d+/.test(so), so);
+          assert(/The Cold Open \$\d+/.test(so) && !/tickets|prizes|courts ·/.test(so), so); // Zip 149: name and courts cost only
           // The venue line has the night's courts; the total is the venue line less what came in plus the prizes (no hand credit here).
           const num = async (sel, attr) => Number(await a.page.locator(`[data-card="so-far"] ${sel}`).getAttribute(attr));
           const courts = await num('[data-tour-courts]', 'data-tour-courts');
           const venue = await num('[data-owed-total]', 'data-owed-total');
-          const tickets = await num('[data-tour-tickets]', 'data-tour-tickets');
-          const prizes = await num('[data-tour-prizes]', 'data-tour-prizes');
           const players = Number((/Players paid −?\$(\d+)/.exec(so) || [])[1]) * 100;
           const total = await num('[data-total]', 'data-total');
-          assert(/Membership monthly \$30/.test(so) && venue === 3000 + Number((/Court costs \d+ games? \$(\d+)/.exec(so) || [])[1]) * 100 + courts, `venue ${venue}: ${so}`);
-          assert(venue - players - tickets + prizes === total, `venue ${venue} - players ${players} - tickets ${tickets} + prizes ${prizes} = ${total}`);
+          assert(/Membership charged \w+ 26 \$30/.test(so) && venue === Number((/Court costs \d+ games? \$(\d+)/.exec(so) || [])[1]) * 100 + courts, `venue ${venue}: ${so}`);
+          // Zip 149: Players paid is one number (games + tickets - prizes), the membership its own row.
+          assert(venue + 3000 - players === total, `venue ${venue} + membership 3000 - players ${players} = ${total}`);
           await b.noWider(a.page, 'Totals');
           const cut = await a.page.evaluate(() => [...document.querySelectorAll('.tr *')].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflow === 'hidden').length);
           assert(cut === 0, `${cut} cut boxes`);

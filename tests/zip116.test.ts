@@ -259,17 +259,18 @@ function decMonth(extra: Partial<Rework> = {}): Rework {
 }
 
 describe('Zip 116: the month on Money > Totals (shared/totalsRefresh.ts)', () => {
-  it('the venue line counts the courts like games: $30 + $288 + $120 = $438 owed; players paid $252 and tickets 9 x $18 = $162; prizes $28', () => {
+  it('Zip 149: the venue line counts the courts like games and no longer holds the membership: $288 + $120 = $408 owed; players paid $252 + ($162 tickets - $28 prizes) = $386 in one number', () => {
     const c = soFarCard(decMonth());
-    expect(c.venueCents).toBe(3000 + 28800 + 12000);
+    expect(c.venueCents).toBe(28800 + 12000);
+    expect(c.playersAllCents).toBe(25200 + 16200 - 2800);
     expect(c.venuePaid).toBe(false);
     expect(c.playersCents).toBe(25200);
     expect(c.tournaments).toEqual([{ id: 't1', name: 'The Cold Open', resultCents: 1400, detail: { ticketsCents: 16200, ticketsSub: '9 x $18', courtCents: 12000, courtsSub: '2 courts · 2.5 hrs', prizeCents: 2800 } }]);
   });
   it('The Cold Open numbers do not change: the month is $52 ($66 for the games less the tournament\'s +$14), $11/court for the games', () => {
     const c = soFarCard(decMonth());
-    // Owed $438 - players $252 - tickets $162 + prizes $28 = $52, the same as Zip 76's $66 - $14.
-    expect(c.venueCents - c.playersCents - 16200 + 2800).toBe(5200);
+    // Owed $408 + membership $30 - players paid (one number, $386) = $52, the same as Zip 76's $66 - $14.
+    expect(c.venueCents + c.membershipCents - c.playersAllCents).toBe(5200);
     expect(c.netCents).toBe(5200);
     expect(c.regularNetCents).toBe(6600);
     expect(perCourtDollars(c.regularNetCents, c.games)).toBe(11);
@@ -278,14 +279,15 @@ describe('Zip 116: the month on Money > Totals (shared/totalsRefresh.ts)', () =>
   it('"Paid to the venue" once the server says every charge of the month is marked paid; the amounts stay', () => {
     const c = soFarCard(decMonth({ venuePaid: true }));
     expect(c.venuePaid).toBe(true);
-    expect(c.venueCents).toBe(43800);
+    expect(c.venueCents).toBe(40800);
     expect(c.netCents).toBe(5200);
     expect(projectedCard(decMonth({ venuePaid: true })).venuePaid).toBe(true);
   });
-  it('a month with only regular games: the venue line is exactly Owed to venue as before', () => {
+  it('a month with only regular games: the venue line is the court costs (Zip 149: the membership has its own row)', () => {
     const c = soFarCard(decMonth({ tournaments: undefined }));
-    expect(c.venueCents).toBe(c.owedCents);
-    expect(c.venueCents).toBe(31800);
+    expect(c.venueCents).toBe(c.owedCents - c.membershipCents);
+    expect(c.venueCents).toBe(28800);
+    expect(c.playersAllCents).toBe(c.playersCents);
     expect(c.netCents).toBe(6600);
   });
   it('tickets read "9 x $18" when every paid ticket paid the price, else "9 paid" (an early price)', () => {
@@ -366,7 +368,7 @@ describe('Zip 116 on the real server', () => {
     expect(booked.length).toBeGreaterThan(0);
     let dec = (await money(ctx, '2026-12')).rework!;
     expect(dec.tournaments).toMatchObject([{ name: 'The Cold Open', ticketsCents: 16000, paid: 10, courtCents: 12000, ticketCents: 1600 }]);
-    expect(soFarCard(dec).venueCents).toBe(3000 + 12000);
+    expect(soFarCard(dec).venueCents).toBe(12000); // Zip 149: no membership in the venue line
     await jump(ctx, et(2026, 12, 26, 12));
     await markPaid(ctx, (await dashboard(ctx)).venueAlerts[0]);
     expect((await money(ctx, '2026-12')).rework!.venuePaid).toBeUndefined();

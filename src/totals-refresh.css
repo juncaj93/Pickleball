@@ -71,6 +71,10 @@
 .tr-ln.sum dd {
   font-weight: 700;
 }
+/* Zip 149: the small "charged Jan 1" words stay normal weight inside the bold Owed to venue row. */
+.tr-ln.sum em {
+  font-weight: 400;
+}
 
 /* The bottom row: the card's accent mixed 8% into the card color, a line above. */
 .tr-you {

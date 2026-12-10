@@ -28,8 +28,8 @@ describe('cost per court: the one new number', () => {
   it("the mock's numbers: So far $42 over 2 games is $21, Projected $72 over 7 games is $10", () => {
     const so = soFarCard(MOCK);
     const pj = projectedCard(MOCK);
-    expect(so).toEqual({ membershipCents: 3000, courtCents: 9600, games: 2, owedCents: 12600, playersCents: 8400, handCreditCents: 0, tournaments: [], regularNetCents: 4200, netCents: 4200, venueCents: 12600, venuePaid: false });
-    expect(pj).toEqual({ membershipCents: 3000, courtCents: 33600, games: 7, owedCents: 36600, playersCents: 29400, handCreditCents: 0, tournaments: [], regularNetCents: 7200, netCents: 7200, venueCents: 36600, venuePaid: false });
+    expect(so).toEqual({ membershipCents: 3000, courtCents: 9600, games: 2, owedCents: 12600, playersCents: 8400, handCreditCents: 0, tournaments: [], regularNetCents: 4200, netCents: 4200, venueCents: 9600, playersAllCents: 8400, venuePaid: false });
+    expect(pj).toEqual({ membershipCents: 3000, courtCents: 33600, games: 7, owedCents: 36600, playersCents: 29400, handCreditCents: 0, tournaments: [], regularNetCents: 7200, netCents: 7200, venueCents: 33600, playersAllCents: 29400, projectedGames: true, venuePaid: false });
     expect(perCourtDollars(so.netCents, so.games)).toBe(21);
     expect(perCourtDollars(pj.netCents, pj.games)).toBe(10);
   });
@@ -167,10 +167,16 @@ describe('the cards agree with the server (one finalized game)', () => {
     expect(so.owedCents).toBe(so.membershipCents + so.courtCents);
     expect(so.netCents).toBe(t.yourCostCents);
     expect(perCourtDollars(so.netCents, so.games)).toBe(Math.round(t.yourCostCents / 100));
+    // Zip 149: with the 70% rule off (no games counted as coming) Projected is exactly the server's Projected; with it on, only the upcoming games scale.
+    const unscaled = projectedCard({ ...t, projected: { ...t.projected, upcoming: undefined } });
+    expect(unscaled.games).toBe(t.projected.courtCount);
+    expect(unscaled.owedCents).toBe(unscaled.membershipCents + unscaled.courtCents);
+    expect(unscaled.netCents).toBe(t.projected.yourCostCents);
     const pj = projectedCard(t);
-    expect(pj.games).toBe(t.projected.courtCount);
+    const up = t.projected.upcoming!;
+    expect(up.games).toBe(t.projected.addedCourts); // every game still to come in this fresh world has not started yet
+    expect(pj.games).toBe(t.projected.courtCount - up.games + Math.round(up.games * 0.7));
     expect(pj.owedCents).toBe(pj.membershipCents + pj.courtCents);
-    expect(pj.netCents).toBe(t.projected.yourCostCents);
     // Every one of the page's four rows is the server's number as it is.
     expect([so.membershipCents, so.courtCents, so.owedCents, so.playersCents]).toEqual([t.membershipCents, t.courtCostCents, t.owedToVenueCents, t.collectedCents]);
   });

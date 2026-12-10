@@ -953,6 +953,11 @@ export interface MonthlyMoney {
       membershipCents: number;
       totalCents: number;
       playersPayCents: number;
+      /**
+       * Zip 149: the part of courtCount, courtCostCents and playersPayCents that belongs to games not started yet. The Totals page counts
+       * 70% of these on the Projected card. Missing from an older answer: nothing is scaled.
+       */
+      upcoming?: { games: number; courtCostCents: number; playersPayCents: number };
       yourCostCents: number;
       yourCostCourtCents: number;
       yourCostMembershipCents: number;

@@ -193,6 +193,11 @@ export async function monthMoneyOf(ctx: Ctx, group: GroupRow, year: number, mont
   let rwSessions = 0;
   let projCourts = 0;
   let projAdded = 0;
+  // Zip 149: of those, the games that have NOT started yet (a game that is over but not finalized already happened, so it is not "still to come").
+  // The Totals page counts only these at 70% on the Projected card. Counted in the same loop: no extra database reads.
+  let upGames = 0;
+  let upCourts = 0;
+  let upPlayers = 0;
   // What "3 players pay the usual price" adds up to, court by court (a 1.5 hour game's usual price is its own with "Short games" on).
   let projPlayersCents = 0;
   const sessions: MonthlyMoney['sessions'] = [];
@@ -256,6 +261,11 @@ export async function monthMoneyOf(ctx: Ctx, group: GroupRow, year: number, mont
         projAdded++;
         projPlayersCents += PROJECTED_PLAYERS_PER_COURT * flatOf(s, settings);
         projCourts += cost;
+        if (state === 'upcoming') {
+          upGames++;
+          upCourts += cost;
+          upPlayers += PROJECTED_PLAYERS_PER_COURT * flatOf(s, settings);
+        }
         venueDays.push(localYmd(Date.parse(s.starts_at), tz));
       }
     }
@@ -313,6 +323,8 @@ export async function monthMoneyOf(ctx: Ctx, group: GroupRow, year: number, mont
             totalCents: rwCourts + projCourts + projMembership,
             // 3 players pay the usual price for every court in the month, finalized or not: each court costs the organizer $48 - 3 x $14 = $6.
             playersPayCents: projPlayersCents,
+            // Zip 149: the part of the numbers above that belongs to games still to be played (not started yet).
+            upcoming: { games: upGames, courtCostCents: upCourts, playersPayCents: upPlayers },
             ...split(rwCourts + projCourts, projPlayersCents, projMembership),
           },
           ...(tours.length ? { tournaments: tours } : {}),

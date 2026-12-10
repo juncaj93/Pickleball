@@ -94,20 +94,20 @@ async function check(name, fn) {
     });
 
     const widths = [320, 375, 390, 420, 440];
-    await check('B December: the night\'s courts in Owed to venue, its tickets 9 x $18 under Players paid, its prizes; So far $2 (5 widths x 2 schemes x 3 text sizes)', async () => {
+    await check('B December: the night\'s courts in Owed to venue, its tickets minus prizes inside the one Players paid; So far $2 (5 widths x 2 schemes x 3 text sizes)', async () => {
       for (const width of widths)
         for (const scheme of ['light', 'dark']) {
           const a = await totals('2026-12', { width, scheme });
           const so = await card(a, 'so-far');
-          for (const want of ['Membership monthly $30', 'The Cold Open 2 courts · 2.5 hrs $120', 'Owed to venue $150', 'Players paid $0', 'The Cold Open tickets 9 x $18 −$162', 'The Cold Open prizes credit $14'])
+          for (const want of ['Membership charged Dec 26 $30', 'The Cold Open $120', 'Owed to venue charged Jan 1 $120', 'Players paid −$148'])
             assert(so.includes(want), `So far misses "${want}": ${so}`);
           assert(/So far \$2$/i.test(so), `So far total: ${so}`);
           assert(!so.includes('Paid to the venue'), so);
           const pj = await card(a, 'projected');
-          assert(/Court costs \d+ games \$\d+/.test(pj) && pj.includes('The Cold Open 2 courts · 2.5 hrs $120') && pj.includes('The Cold Open tickets 9 x $18 −$162'), pj);
-          // The venue line adds up: membership + court costs + the night's courts.
+          assert(/Court costs ~\d+ games \$\d+/.test(pj) && pj.includes('The Cold Open $120') && /Players pay −\$\d+/.test(pj) && !/tickets|prizes|courts ·/.test(pj), pj);
+          // Zip 149: the venue line adds up: court costs + the night's courts (the membership has its own row).
           const n = (re, s) => Number((re.exec(s) || [])[1]);
-          assert(n(/Membership monthly \$(\d+)/, pj) + n(/Court costs \d+ games \$(\d+)/, pj) + 120 === n(/Owed to venue \$(\d+)/, pj), `Projected venue line: ${pj}`);
+          assert(n(/Court costs ~?\d+ games \$(\d+)/, pj) + 120 === n(/Owed to venue charged \w+ \d+ \$(\d+)/, pj), `Projected venue line: ${pj}`);
           for (const size of ['100%', '125%', '150%']) {
             await a.page.evaluate((s) => (document.documentElement.style.fontSize = s), size);
             await a.page.waitForTimeout(150);
@@ -123,7 +123,7 @@ async function check(name, fn) {
       for (const scheme of ['light', 'dark']) {
         const a = await totals('2026-11', { width: 390, scheme });
         const so = await card(a, 'so-far');
-        assert(so.includes('Membership monthly $30') && so.includes('Court costs 1 game $48') && so.includes('Paid to the venue $78') && so.includes('Players paid −$56'), so);
+        assert(so.includes('Membership charged Nov 26 $30') && so.includes('Court costs 1 game $48') && so.includes('Paid to the venue $48') && so.includes('Players paid −$56'), so);
         assert((await a.page.locator('[data-row^="tour-"]').count()) === 0, 'a tournament row in November');
         assert(!so.includes('Owed to venue'), so);
         const color = await rowColor(a, 'so-far');
@@ -144,7 +144,7 @@ async function check(name, fn) {
         if (width === 320) await b.stage('zip116_mark_paid');
         let a = await totals('2026-11', { width, scheme });
         let so = await card(a, 'so-far');
-        assert(so.includes('Owed to venue $78') && !so.includes('Paid to the venue'), so);
+        assert(so.includes('Owed to venue charged Dec 1 $48') && !so.includes('Paid to the venue'), so);
         const amber = await rowColor(a, 'so-far');
         await shot(a.page, `D-nov-owed-${width}-${scheme}`);
         await a.ctx.close();
@@ -162,13 +162,13 @@ async function check(name, fn) {
         await h.ctx.close();
         a = await totals('2026-11', { width, scheme });
         so = await card(a, 'so-far');
-        assert(so.includes('Paid to the venue $78') && !so.includes('Owed to venue'), so);
+        assert(so.includes('Paid to the venue $48') && !so.includes('Owed to venue'), so);
         assert((await rowColor(a, 'so-far')) !== amber, 'the color changed');
         await shot(a.page, `D-nov-paid-${width}-${scheme}`);
         // December still owes (the Jan 1 card is not here yet).
         a.ctx.close();
         const dec = await totals('2026-12', { width, scheme });
-        assert((await card(dec, 'so-far')).includes('Owed to venue $150'), await card(dec, 'so-far'));
+        assert((await card(dec, 'so-far')).includes('Owed to venue charged Jan 1 $120'), await card(dec, 'so-far'));
         await dec.ctx.close();
       }
     });
@@ -177,7 +177,7 @@ async function check(name, fn) {
     await check('E The Cold Open canceled: December has no tournament row, Owed to venue $30; no venue card on Home', async () => {
       const a = await totals('2026-12', { width: 390 });
       const so = await card(a, 'so-far');
-      assert(so.includes('Owed to venue $30') && !/Cold Open/.test(so) && (await a.page.locator('[data-row^="tour-"]').count()) === 0, so);
+      assert(so.includes('Owed to venue charged Jan 1 $0') && !/Cold Open/.test(so) && (await a.page.locator('[data-row^="tour-"]').count()) === 0, so);
       await shot(a.page, 'E-dec-canceled-390');
       await a.ctx.close();
       const h = await b.adminHome({ width: 390 });
