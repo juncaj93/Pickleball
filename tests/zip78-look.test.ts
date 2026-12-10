@@ -125,7 +125,8 @@ describe('Zip 78: names are never cut', () => {
   it('no ellipsis cut-off except four lines that are not names (a link, a text preview, the label over the name, the Players tab’s gray line), and the player header’s name (Zip 90)', () => {
     // Zip 92 (Alex): a team or player name on the players' night screen that is one word wider than its column ends in "…" (never broken mid-word).
     // Zip 115 (Alex, after testing): the ticket's "Waiting on Parker" row stays one line; when tight only the partner's name ends in "…".
-    const allowed = ['.set-link', '.sg-preview', '.topbar .eyebrow', '.pr-sub', '.ph-head .title-line h1', '.tc-gd-tn > b', '.sl-name > b', '.tc-gd-pname > b', '.tc-rv-name', '.pp-wait-name'];
+    const allowed = ['.set-link', '.sg-preview', '.topbar .eyebrow', '.pr-sub', '.ph-head .title-line h1', '.tc-gd-tn > b', '.sl-name > b', '.tc-gd-pname > b', '.tc-rv-name', '.pp-wait-name', '.tm146-head .tm-hc-name', '.tm146-head .tm86-status'];
+    // Zip 146 (Dec 9, Alex): the tournament card's one-line title and status line end in "…" only as the last resort, after shrinking to the 14 px / 11 px floor.
     const bad: string[] = [];
     for (const f of CSS)
       for (const [sel, prop, val] of decls(read(f)))
@@ -164,6 +165,8 @@ describe('Zip 78: no text under 11 px', () => {
     for (const f of CSS)
       for (const [sel, prop, val] of decls(read(f))) {
         if (prop !== 'font-size' || val.startsWith('max(11px')) continue;
+        // Zip 146: clamp(FLOOR, sized to the card, CEILING) with a floor of 11 px or more is the same guarantee as max(11px, ...).
+        if (/^clamp\((1[1-9]|[2-9]\d)px,/.test(val)) continue;
         if (/cqw|vw|\d(\.\d+)?em\b|%/.test(val)) bad.push(`${f}: ${sel.split('\n').pop()} ${val} (shrinks with its box)`);
         const px = [...val.matchAll(/([\d.]+)(rem|px|em)\b/g)].map((m) => Number(m[1]) * (m[2] === 'rem' ? 16 : m[2] === 'em' ? 14 : 1));
         if (px.length && Math.min(...px) < 11) bad.push(`${f}: ${sel.split('\n').pop()} ${val}`);
