@@ -20,10 +20,13 @@ const TASKS: Record<MotionWhich, { on: string; off: string }> = {
 
 const varOn = (ctx: Pick<Ctx, 'env'>, which: MotionWhich) => (which === 'player' ? motionOnForAll(ctx.env.MOTION) : motionAdminOnForAll(ctx.env.MOTION_ADMIN));
 
-/** motionSetting's one read, word for word (SPEED_FEWER_QUERIES sends it early, together with others: server/speed.ts). */
+/**
+ * motionSetting's one read, word for word (SPEED_FEWER_QUERIES sends it early, together with others: server/speed.ts). Zip 148: `+at` keeps the answer
+ * (the newer of the two rows) but stops the database walking every switch row from the newest down to find one: it jumps to the two rows by name.
+ */
 export function motionSettingRead(groupId: string, which: MotionWhich): { sql: string; values: unknown[] } {
   const t = TASKS[which];
-  return { sql: "SELECT task FROM task_log WHERE group_id = ? AND session_id IS NULL AND kind = 'mark' AND task IN (?, ?) ORDER BY at DESC LIMIT 1", values: [groupId, t.on, t.off] };
+  return { sql: "SELECT task FROM task_log WHERE group_id = ? AND session_id IS NULL AND kind = 'mark' AND task IN (?, ?) ORDER BY +at DESC LIMIT 1", values: [groupId, t.on, t.off] };
 }
 
 /** What Settings says for this motion switch: 'on', 'off', or null (nobody touched it: the wrangler.toml value rules). */

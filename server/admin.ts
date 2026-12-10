@@ -147,8 +147,10 @@ export async function adminVersion(ctx: Ctx): Promise<Response> {
 }
 
 const recentAuditRead = (groupId: string): ReadSpec => ({ sql: 'SELECT * FROM admin_audit_log WHERE group_id = ? ORDER BY created_at DESC LIMIT 60', values: [groupId] });
+// Zip 148: CROSS JOIN makes the database start from the few late-drop seats (a small index, migration 0034) and look each one's game up, instead of
+// reading every game and every seat to find them. Same rows, same order (by player), same counts.
 const lateDropsRead = (groupId: string): ReadSpec => ({
-  sql: `SELECT sp.player_id AS id, COUNT(*) AS n FROM session_players sp JOIN sessions s ON s.id = sp.session_id
+  sql: `SELECT sp.player_id AS id, COUNT(*) AS n FROM session_players sp CROSS JOIN sessions s ON s.id = sp.session_id
        WHERE s.group_id = ? AND sp.late_drop_at IS NOT NULL GROUP BY sp.player_id`,
   values: [groupId],
 });

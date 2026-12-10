@@ -1,6 +1,7 @@
 import type { Ctx } from './context';
 import type { D1Database } from './db';
 import { newId } from './crypto';
+import { prefixRange } from './prefixRange';
 import { ADMIN_R2_HEADER, adminR2Allowed } from '../shared/adminR2';
 
 // "Admin screens, round 2" (ADMIN_R2): the organizer's new Home cards, Money, Players, History and header.
@@ -48,7 +49,7 @@ const HIDDEN_PREFIX = 'admin_hidden_player:';
 
 /** The ids of the players the organizer hid. */
 /** adminHiddenPlayerIds' one read, word for word (Zip 68: the dashboard sends it in its shared trip). */
-export const adminHiddenPlayersRead = (groupId: string) => ({ sql: "SELECT task FROM task_log WHERE group_id = ? AND session_id IS NULL AND kind = 'mark' AND task LIKE ?", values: [groupId, `${HIDDEN_PREFIX}%`] as unknown[] });
+export const adminHiddenPlayersRead = (groupId: string) => ({ sql: "SELECT task FROM task_log WHERE group_id = ? AND session_id IS NULL AND kind = 'mark' AND task >= ? AND task < ?", values: [groupId, ...prefixRange(HIDDEN_PREFIX)] as unknown[] });
 
 export async function adminHiddenPlayerIds(db: D1Database, groupId: string): Promise<Set<string>> {
   try {

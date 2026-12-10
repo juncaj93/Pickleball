@@ -1,0 +1,9 @@
+# Zip 148: the local-only Worker behind scripts/zip148-rows.ts (never deployed). The database id is a made-up local one.
+name = "rows-worker"
+main = "worker.mjs"
+compatibility_date = "2025-10-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "rows-local"
+database_id = "00000000-0000-0000-0000-000000000148"

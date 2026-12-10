@@ -120,7 +120,9 @@ const fromIso = (nowMs: number) => new Date(nowMs - 3600_000).toISOString();
  * index that already exists (idx_task_log_switch_rows, task_log_once, task_log_group), so the rows read stay small however long the log grows.
  */
 export const crRowsRead = (groupId: string, nowMs: number) => ({
-  sql: `SELECT session_id, task, kind, detail, at FROM task_log WHERE group_id = ?1 AND session_id IS NULL AND task LIKE 'cr\\_%' ESCAPE '\\'
+  // Zip 148: the group's own rows are found by name (index idx_task_log_group_names, migration 0034) instead of reading every switch row, then put in the order
+  // the old read returned them (kind, time, rowid), so the answer is the same list in the same order.
+  sql: `SELECT session_id, task, kind, detail, at FROM (SELECT session_id, task, kind, detail, at, rowid AS rid FROM task_log WHERE group_id = ?1 AND session_id IS NULL AND task >= 'cr_' AND task < 'cr\`' ORDER BY kind, at, rid)
     UNION ALL SELECT session_id, task, kind, detail, at FROM task_log WHERE session_id IN (SELECT id FROM sessions WHERE group_id = ?1 AND starts_at > ?2)
       AND task >= 'cr_' AND task < 'cr\`' AND kind IN ('mark', 'sent')
     UNION ALL SELECT session_id, task, kind, detail, at FROM task_log WHERE group_id = ?1 AND kind = 'failed' AND session_id IS NOT NULL AND task >= 'cr_' AND task < 'cr\`'`,

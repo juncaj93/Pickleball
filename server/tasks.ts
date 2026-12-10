@@ -98,9 +98,11 @@ export const COURT_BOOKED_MARK = 'court_booked';
  */
 /** loadMarks' one read, word for word (Zip 68: the dashboard sends it in its shared trip). */
 export const marksRead = (groupId: string, nowMs: number) => ({
-  sql: `SELECT t.session_id, t.task, t.at FROM task_log t JOIN sessions s ON s.id = t.session_id
-         WHERE t.group_id = ? AND t.kind = 'mark' AND s.ends_at > ?`,
-  values: [groupId, new Date(nowMs - FAILED_KEEP_MS).toISOString()] as unknown[],
+  // Zip 148: starts from the games that matter (index on group and end time) and takes their marks, instead of reading every mark the group has ever
+  // made and looking each one's game up. Same rows; ORDER BY is the order the old read came in (by time, then rowid), so the answer is byte for byte the same.
+  sql: `SELECT t.session_id, t.task, t.at FROM sessions s CROSS JOIN task_log t ON t.session_id = s.id
+         WHERE s.group_id = ? AND s.ends_at > ? AND t.group_id = ? AND t.kind = 'mark' ORDER BY t.at, t.rowid`,
+  values: [groupId, new Date(nowMs - FAILED_KEEP_MS).toISOString(), groupId] as unknown[],
 });
 
 export async function loadMarks(db: D1Database, groupId: string, nowMs: number): Promise<{ marks: string[]; courtBookedAt: Record<string, string> }> {

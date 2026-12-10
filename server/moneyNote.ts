@@ -1,6 +1,7 @@
 import type { Ctx } from './context';
 import type { D1Database } from './db';
 import { newId } from './crypto';
+import { prefixRange } from './prefixRange';
 import { HttpError } from './http';
 import { priceLockCol, priceOf, settingsOf, type GroupRow, type SessionRow } from './repo';
 import { SWITCH_READ } from './speed';
@@ -94,8 +95,8 @@ export async function moneyNotesFor(
       .bind(group.id, MONEY_NOTE.backInTask, since),
     // A Got it is always written after its note's own moment, so the same window holds every one that matters.
     db
-      .prepare("SELECT task FROM task_log WHERE group_id = ? AND session_id IS NULL AND kind = 'mark' AND substr(task, 1, ?) = ? AND at >= ?")
-      .bind(group.id, MONEY_NOTE.seenPrefix.length, MONEY_NOTE.seenPrefix, since),
+      .prepare("SELECT task FROM task_log WHERE group_id = ? AND session_id IS NULL AND kind = 'mark' AND task >= ? AND task < ? AND at >= ?")
+      .bind(group.id, ...prefixRange(MONEY_NOTE.seenPrefix), since),
   ]);
   const seenIds = new Set((seen.results as { task: string }[]).map((r) => r.task.slice(MONEY_NOTE.seenPrefix.length)));
   const out: { at: string; note: MoneyNote }[] = [];

@@ -1,6 +1,7 @@
 import type { Ctx } from './context';
 import type { D1Database } from './db';
 import { newId } from './crypto';
+import { prefixRange } from './prefixRange';
 import { courtCostOf, priceLockCol, settingsOf, audit, type GroupRow, type SessionRow } from './repo';
 import { HttpError } from './http';
 import { realTimes } from './tournament';
@@ -76,7 +77,7 @@ export async function venueAlertFlags(ctx: Ctx, groupId: string): Promise<{ on: 
 /** Zip 68: the two reads venueAlertsNow makes before it knows which games to load, word for word (the dashboard sends them in its shared trip). */
 export const venueAlertReads = (groupId: string, rowOn: boolean) => [
   ...(rowOn ? [{ kind: 'first' as const, sql: "SELECT at FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark' LIMIT 1", values: [groupId, VENUE_ALERT.task] as unknown[] }] : []),
-  { kind: 'all' as const, sql: "SELECT task, detail FROM task_log WHERE group_id = ? AND session_id IS NULL AND kind = 'mark' AND task LIKE ?", values: [groupId, `${PAID_PREFIX}%`] as unknown[] },
+  { kind: 'all' as const, sql: "SELECT task, detail FROM task_log WHERE group_id = ? AND session_id IS NULL AND kind = 'mark' AND task >= ? AND task < ?", values: [groupId, ...prefixRange(PAID_PREFIX)] as unknown[] },
 ];
 
 async function onSince(ctx: Ctx, groupId: string, rowOn: boolean): Promise<number> {

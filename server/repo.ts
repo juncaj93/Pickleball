@@ -647,7 +647,12 @@ export async function audit(
  */
 /** loadCancelCharges' one read, word for word (Zip 68: the dashboard sends it in its shared trip). */
 export const cancelChargesRead = (groupId: string): ReadSpec => ({
-  sql: "SELECT session_id, details_json FROM admin_audit_log WHERE group_id = ? AND action IN ('session_canceled', 'charge_edited') AND session_id IS NOT NULL ORDER BY created_at, rowid",
+  // Zip 148: one read per kind of line, joined and put in the old order (time, then rowid), so each uses the (group, kind, time) index and reads only
+  // its own lines (about 16 of about 700 on live) instead of every History line the group ever made. Same rows, same order as the old single read.
+  sql: `SELECT session_id, details_json FROM (
+    SELECT session_id, details_json, created_at, rowid AS rid FROM admin_audit_log WHERE group_id = ?1 AND action = 'session_canceled' AND session_id IS NOT NULL
+    UNION ALL SELECT session_id, details_json, created_at, rowid AS rid FROM admin_audit_log WHERE group_id = ?1 AND action = 'charge_edited' AND session_id IS NOT NULL
+  ) ORDER BY created_at, rid`,
   values: [groupId],
 });
 
