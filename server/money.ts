@@ -261,7 +261,8 @@ export async function monthMoneyOf(ctx: Ctx, group: GroupRow, year: number, mont
         projAdded++;
         projPlayersCents += PROJECTED_PLAYERS_PER_COURT * flatOf(s, settings);
         projCourts += cost;
-        if (state === 'upcoming') {
+        // A game already under way has started, so it counts fully (only games that have not started are scaled).
+        if (state === 'upcoming' && ctx.nowMs < Date.parse(s.starts_at)) {
           upGames++;
           upCourts += cost;
           upPlayers += PROJECTED_PLAYERS_PER_COURT * flatOf(s, settings);
