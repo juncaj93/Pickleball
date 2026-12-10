@@ -30,6 +30,24 @@
 .tm146-head .tm86-head-words {
   gap: 2px;
 }
+.tm146-head .tm86-status {
+  /* One line at every step: sized to the card, never wraps; the ellipsis is the last resort. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: clamp(11px, 3.5cqw, 14px);
+}
+.tm146-status {
+  position: relative;
+  display: block;
+}
+.tm146-sl-measure {
+  position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  white-space: nowrap;
+}
 .tm146-head .tm-chip.tm-hc-pill {
   display: inline-flex;
   align-items: center;

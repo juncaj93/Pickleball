@@ -227,7 +227,7 @@ async function main() {
     // Zip 66: Home loads the card closed; open it: the Style row says Players vote.
     await openTourCard(a.page);
     // Zip 86: no Style row before the night: the card's gray plan line says it ("1 court · Players vote · $16").
-    const home = flat(await a.page.locator('[data-tm86-status]').first().innerText());
+    const home = flat(await a.page.locator('[data-tm86-status]').first().textContent());
     assert(home.includes(' · Players vote · '), home);
     await shot(a.page, 'A-home-vote');
     // Zip 87 round 2: no Edit page: the card's gear (Settings sheet) shows the vote selected, and a hand-picked style is saved as the organizer's.
@@ -328,7 +328,7 @@ async function main() {
     await a.page.locator('[data-tm-vote-counts]').waitFor({ timeout: 10000 });
     // Zip 86: the votes are one gray line while the vote decides ("Votes: Locked doubles 2 · ..."); the plan line says Players vote.
     assert(flat(await a.page.locator('[data-tm-vote-counts]').innerText()) === 'Votes: Locked doubles 2 · Americano 1 · Either 1', await a.page.locator('[data-tm-vote-counts]').innerText());
-    assert(flat(await a.page.locator('[data-tm86-status]').first().innerText()).includes(' · Players vote · '), 'plan line');
+    assert(flat(await a.page.locator('[data-tm86-status]').first().textContent()).includes(' · Players vote · '), 'plan line');
     await shot(a.page, 'C-admin-card');
     await noDash(a.page, 'organizer Home');
     await a.ctx.close();

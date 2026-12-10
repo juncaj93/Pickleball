@@ -340,6 +340,35 @@ const votesLine = (v: NonNullable<AdminTournamentView['votes']>) => (
   </p>
 );
 
+/**
+ * Zip 146: the gray line under the title stays on ONE line. If the full words do not fit beside the pill, the step's name before the " · " is
+ * dropped ("Payments · pay by Mon 7 PM" becomes "Pay by Mon 7 PM"); the text also shrinks with the card, the ellipsis is the last resort.
+ */
+function StatusLine({ words }: { words: string }) {
+  const box = useRef<HTMLSpanElement | null>(null);
+  const full = useRef<HTMLSpanElement | null>(null);
+  const [short, setShort] = useState(false);
+  const shortWords = words.startsWith('Game night · ') ? `Night · ${words.slice(13)}` : words.includes(' · ') ? words.slice(words.indexOf(' · ') + 3).replace(/^./, (c) => c.toUpperCase()) : words;
+  useEffect(() => {
+    const b = box.current;
+    const f = full.current;
+    if (!b || !f) return;
+    const fit = () => setShort(f.offsetWidth > b.clientWidth + 1);
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(b);
+    return () => ro.disconnect();
+  }, [words]);
+  return (
+    <span ref={box} className="tm86-status tm146-status" data-tm86-status data-tm146-short={short || undefined} aria-label={words}>
+      <span ref={full} className={short ? 'tm146-sl-measure' : undefined} aria-hidden={short || undefined}>
+        {words}
+      </span>
+      {short && <span aria-hidden="true">{shortWords}</span>}
+    </span>
+  );
+}
+
 function HomeCard({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
   const [open, setOpen] = useState(false);
   const [sheet, setSheet] = useState<null | 'change' | 'money' | 'prizes'>(null);
@@ -438,9 +467,7 @@ function HomeCard({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
           </span>
           <span className="tm86-head-words">
             <span className="tm-hc-name">{t.name}</span>
-            <span className="tm86-status" data-tm86-status>
-              {statusWords(t, ctx.d.now, tz, t.status === 'tickets' ? due.length : undefined)}
-            </span>
+            <StatusLine words={statusWords(t, ctx.d.now, tz, t.status === 'tickets' ? due.length : undefined)} />
           </span>
           {!t.startNow && (
             <span className={pill.cls} data-tm-stage data-tickets-card={t.status === 'tickets' ? `${count.locked}/${count.total}` : undefined}>
