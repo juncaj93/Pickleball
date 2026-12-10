@@ -650,6 +650,22 @@ async function main() {
     assert((await hg.locator(`[data-hidden-game="${testGame.id}"]`).count()) === 1, 'listed in Hidden games');
     assert(/Hidden from Games/.test(await hg.innerText()), 'says why');
     await shot(page, 'hidden-games');
+    // Zip 150: 320 / 390 / 420, light and dark, fold closed then open: nothing cut, nothing wider than the screen.
+    const head = hg.locator('.hidden-past-head');
+    for (const scheme of ['light', 'dark']) {
+      for (const width of [320, 390, 420]) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.emulateMedia({ colorScheme: scheme });
+        for (const want of ['false', 'true']) {
+          if ((await head.getAttribute('aria-expanded')) !== want) await head.click();
+          await shot(page, `hidden-games-${width}-${scheme}-${want === 'true' ? 'open' : 'closed'}`);
+          await noOverflow(page, `hidden games ${width} ${scheme} fold ${want}`);
+          const cut = await hg.evaluate((el, w) => [...el.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > w + 1).length, width);
+          assert(cut === 0, `nothing past the right edge at ${width} ${scheme} fold ${want}: ${cut}`);
+        }
+      }
+    }
+    if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click();
     await hg.getByRole('button', { name: /Restore/ }).click();
     await page.waitForTimeout(900);
     assert((await hg.locator(`[data-hidden-game="${testGame.id}"]`).count()) === 0, 'restored: gone from the hidden list');
