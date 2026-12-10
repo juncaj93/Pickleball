@@ -87,7 +87,7 @@ import { earlyBirdFlags, earlyBirdOn, earlyLocked, readCreateEarly } from './ear
 import { notifyTournament } from './alerts';
 import { alertsCleanupOn, peekLine, tellPromoted } from './alertsCleanup';
 import { prizesOver } from '../shared/alertsCleanup';
-import { type NotSignedUpView, recentFrom } from '../shared/tournamentNudge';
+import { type NotSignedUpView } from '../shared/tournamentNudge';
 import { adminDayView, courtNumbersOf, type DayRows, gamesSqlFor, LIVE_AFTER_MS, LIVE_BEFORE_MS, loadDay, playerDayView, teamsSqlFor, tiesFromJson } from './tournamentDay';
 import { adminRoundsView, americanoStarted, freezeAmericanoNight, playerRoundsView } from './americanoDay';
 import { fitWords, nightPlan } from '../shared/tournamentPlan';
@@ -488,7 +488,7 @@ export interface TourPre<Row> {
   freed?: number;
   /** A player's card: canceledMoneyOf for the picked tournament (null while it is not canceled). */
   canceledMoney?: { backCents: number; claimCents: number } | null;
-  /** Zip 66, the organizer's card: the active players who played a game in the last 3 months (recentPlayersRead). */
+  /** Zip 66, the organizer's card: every active, not hidden player (recentPlayersRead). */
   recent?: { id: string; display_name: string; level?: number | null }[];
   /** Zip 57: the teams and games of the picked tournament (empty before any draft). Zip 58: and the ties' answers. */
   day?: DayRows;
@@ -628,21 +628,18 @@ export function playerTourReads(ctx: Ctx, group: GroupRow, playerId: string, adm
 }
 
 /**
- * Zip 66: the active players who played at least one game in the last 3 months (the same "played" rule as the Players tab: in, not canceled,
- * over, and not marked "did not play"), in the Players tab's order. Only while the tournament is still at its sign-up step does the card use it.
+ * Zip 147: every active player on the roster, in the Players tab's order (the organizer, who is left out later, and anyone the organizer hid
+ * are not read). Before Zip 147 this was only players who had played in the last 3 months; that subquery read thousands of rows and is gone.
+ * Only while the tournament is still at its sign-up step does the card use it.
  */
-export const recentPlayersRead = (groupId: string, nowMs: number): ReadSpec => ({
-  // Review: only while a tournament sits at its sign-up step (else SQLite stops at the first line and reads nothing more), and the last 3
-  // months' seats are read once (the games in range, then their seats), not once per player.
+export const recentPlayersRead = (groupId: string): ReadSpec => ({
+  // Only while a tournament sits at its sign-up step (else SQLite stops at the first line and reads nothing more).
   sql: `SELECT p.id, p.display_name, ${NS_LEVEL_SQL('p.id', 'p.group_id')} AS level FROM players p
         WHERE p.group_id = ?1 AND p.is_active = 1
           AND EXISTS (SELECT 1 FROM tournaments t WHERE t.group_id = ?1 AND t.status IN ('signup', 'rescheduled'))
-          AND p.id IN (
-            SELECT sp.player_id FROM sessions s JOIN session_players sp ON sp.session_id = s.id
-            WHERE s.group_id = ?1 AND s.status <> 'canceled' AND s.ends_at <= ?2 AND s.ends_at >= ?3
-              AND sp.status = 'confirmed' AND (sp.played IS NULL OR sp.played = 1))
+          AND NOT EXISTS (SELECT 1 FROM task_log h WHERE h.group_id = ?1 AND h.session_id IS NULL AND h.kind = 'mark' AND h.task = 'admin_hidden_player:' || p.id)
         ORDER BY p.sort_order, p.display_name`,
-  values: [groupId, new Date(nowMs).toISOString(), recentFrom(nowMs)],
+  values: [groupId],
 });
 
 /** The organizer's screens (the dashboard and its 5-second check): the same row shownTournament reads, its sign-ups and tickets. */
@@ -668,7 +665,7 @@ export function adminTourReads(group: GroupRow, nowMs: number, cleanup = false):
       { sql: signupsSqlFor(pick, true), values },
       { sql: ticketsSqlFor(pick), values },
       org.read,
-      recentPlayersRead(group.id, nowMs),
+      recentPlayersRead(group.id),
       { sql: teamsSqlFor(pick), values },
       { sql: gamesSqlFor(pick), values },
       // Zip 123 (only while Alerts cleanup is on): did anyone get ticket money back (the prizes card)? One small read in the same trip.
@@ -1740,7 +1737,7 @@ async function notSignedUpOf(
   const st = statusOf(t);
   const on = new Set(listed.map((r) => r.player_id));
   if (st === 'signup' || st === 'rescheduled') {
-    const read = recentPlayersRead(group.id, ctx.nowMs);
+    const read = recentPlayersRead(group.id);
     const recent =
       pre?.recent ??
       (

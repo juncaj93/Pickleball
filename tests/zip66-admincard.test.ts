@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { playerPhone, setupGroup } from './harness';
-import { nsGroupText, nsPersonText, recentFrom, shortClock, signupCloseDefault, signupReminderText } from '../shared/tournamentNudge';
+import { nsGroupText, nsPersonText, shortClock, signupCloseDefault, signupReminderText } from '../shared/tournamentNudge';
 import { missedDate } from '../shared/tournamentNudge';
 import type { PlayerTournamentView } from '../shared/tournament';
 import { statusWords } from '../shared/tournamentCard';
 
 // Zip 66 (🎾66.admincard): the organizer's card gets each player's vote (the Votes row lists names) and the "Not signed up" row (before the date:
-// active players who played a game in the last 3 months and are not on the list; after it: players on the list who did not pick that date and
+// every active, not hidden player who is not on the list (Zip 147; it was only players who played in the last 3 months); after it: players on the list who did not pick that date and
 // have not answered). Players never get either. The player's in-or-out alert is decided from their own sign-up only (missedDate).
 // The clock is Monday Oct 26, 2026, 12 PM Eastern (tests/harness.ts).
 
@@ -65,10 +65,7 @@ const dash = async (ctx: Ctx) => (await ctx.organizer.call('GET', '/api/admin/da
 const groupOf = async (ctx: Ctx, name: string) => (await (await playerPhone(ctx, name)).call('GET', '/api/group')).text;
 
 describe('the reminder words (shared)', () => {
-  it('3 calendar months back, the short day and clock, the copied text', () => {
-    expect(recentFrom(Date.parse('2026-11-19T15:00:00.000Z'))).toBe('2026-08-19T15:00:00.000Z');
-    // A shorter month keeps its last day.
-    expect(recentFrom(Date.parse('2026-05-31T12:00:00.000Z'))).toBe('2026-02-28T12:00:00.000Z');
+  it('the short day and clock, the copied text', () => {
     expect(shortClock('2026-11-25T01:00:00.000Z', TZ)).toBe('8 PM');
     expect(shortClock('2026-11-25T00:30:00.000Z', TZ)).toBe('7:30 PM');
     expect(signupReminderText(['Vic', 'Reese'], 'The Cold Open', 'pickleball.juncaj.net')).toBe(
@@ -123,26 +120,30 @@ describe('Who voted (organizer only)', () => {
   });
 });
 
-describe('Not signed up, before the date (played in the last 3 months)', () => {
-  it('active players with a played game in the last 3 months who are not on the list; never the organizer', async () => {
+describe('Not signed up, before the date (every active player, Zip 147)', () => {
+  it('every active player not on the list, even with no game in 6 months; never the organizer, an inactive or a hidden player', async () => {
     const ctx = await world();
-    playedGame(ctx, 14, ['Alex', 'Devon', 'Casey', 'Frankie'], ['Frankie']); // Frankie marked "did not play"
-    playedGame(ctx, 120, ['Emery']); // 4 months ago: too long
+    playedGame(ctx, 14, ['Devon']);
+    playedGame(ctx, 200, ['Emery']); // 6+ months ago: still listed now
     await signUp(ctx, 'Casey', [DATE]);
+    const names = async () => (await dash(ctx)).notSignedUp.players.map((p: { name: string }) => p.name);
     const t = await dash(ctx);
     expect(t.notSignedUp.mode).toBe('recent');
     expect(t.notSignedUp.closeAt).toBeNull();
-    expect(t.notSignedUp.players.map((p: { name: string }) => p.name)).toEqual(['Devon']);
+    const all = await names();
+    expect(all).toContain('Devon');
+    expect(all).toContain('Emery'); // no game in 6 months
+    expect(all).toContain('Frankie'); // never played
+    expect(all).not.toContain('Alex'); // the organizer
+    expect(all).not.toContain('Casey'); // signed up
     // An inactive player is left out.
     ctx.app.db.raw.prepare('UPDATE players SET is_active = 0 WHERE id = ?').run(ctx.byName.Devon);
-    expect((await dash(ctx)).notSignedUp.players).toEqual([]);
-  });
-  it('a game in the future, or a canceled one, does not count', async () => {
-    const ctx = await world();
-    playedGame(ctx, -3, ['Devon']);
-    playedGame(ctx, 5, ['Emery']);
-    ctx.app.db.raw.prepare("UPDATE sessions SET status = 'canceled' WHERE id IN (SELECT session_id FROM session_players WHERE player_id = ?)").run(ctx.byName.Emery);
-    expect((await dash(ctx)).notSignedUp.players).toEqual([]);
+    expect(await names()).not.toContain('Devon');
+    // A player the organizer hid is left out.
+    const group = (ctx.app.db.raw.prepare('SELECT id FROM groups').get() as { id: string }).id;
+    ctx.app.db.raw.prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, at) VALUES ('hid-1', ?, NULL, ?, 'mark', ?)").run(group, `admin_hidden_player:${ctx.byName.Emery}`, new Date().toISOString());
+    expect(await names()).not.toContain('Emery');
+    expect(await names()).toContain('Frankie');
   });
 });
 
@@ -260,7 +261,7 @@ describe('Zip 146: the level next to each name on the Not signed up list', () =>
     ctx.app.db.raw.prepare('UPDATE players SET rec_level = 400 WHERE id = ?').run(ctx.byName.Emery); // a Rec beats Emery's finalized 3.0
     const t = await dash(ctx);
     const by = Object.fromEntries(t.notSignedUp.players.map((p: { name: string; level: number | null }) => [p.name, p.level]));
-    expect(by).toEqual({ Devon: 350, Emery: 400, Frankie: null, Casey: 250 });
+    expect(by).toEqual({ Blair: null, Devon: 350, Emery: 400, Frankie: null, Casey: 250 });
   });
   it('after the date: the same rule on the players who did not pick it', async () => {
     const ctx = await world();
