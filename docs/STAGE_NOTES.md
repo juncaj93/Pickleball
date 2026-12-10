@@ -10700,3 +10700,10 @@ Deployment 0bfc119d (commit 909ef16, main), rollback 374fc236 (🎾144, 58f700d)
 - Preview seed: `npm run db:seed:preview -- --zip145` (tonight and tomorrow games Vic is in).
 - Integrity checks (main 22, extension 8, tournament 14): all 0 before and after.
 - Live check (read only, https://pickleball-club-9h0.pages.dev): / and /admin 200, /api/status 200, /api/admin/dashboard 401 without a PIN; a new phone at 390 px light and dark: GET /api/status + GET /api/group only, the name picker, no page errors, no writes.
+
+## 🎾146.remind live: tighter tournament card, Remind opens "Not signed up" (Wed Dec 9, 2026, about 7:10 PM Eastern)
+Deployment 4cc34e24 (commit f7aa749, main), rollback 0bfc119d (🎾145, 909ef16), backup export-20261210000648 in pickleball-backups (22 pieces, checked), Time Travel bookmark 0000317f-00000002-0000513d-a9e61b43f2075db90e448bbf6812c0d0. No migration, no switch, no money, no player screen. Alex OKed the one loud-hours override (admin only, no game until Thu Dec 10 8 PM).
+- What: admin tournament card header (one-line title, "N in" pill and gear in the header, 3 steps, status line on one line with a short form), Remind opens the Not signed up sheet (levels = Rec, else latest finalized; Text per person; group text). Docs/SITE_RULES.md has a Zip 146 section.
+- Tests: unit (touched files plus speed-queries, zip126, zip62) green, tsc clean; browser zip146, zip146-status, 55, 60, 112, 114, 115, 117, 118, 131, run, want-in green.
+- Integrity checks (main 22, extension 8, tournament 14): all 0 before and after.
+- Live check (read only, no PIN): / and /admin 200, /api/status 200, /api/admin/dashboard 401 without a PIN. Card screens on live not tapped (needs the read-only PIN).
