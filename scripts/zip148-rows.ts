@@ -25,6 +25,7 @@ const args = process.argv.slice(2).filter((a) => a !== '--');
 const opt = (name: string, d = '') => (args.includes(name) ? args[args.indexOf(name) + 1] : d);
 const GAMES = opt('--games', '35,50,500').split(',').map(Number);
 const jsonOut = opt('--json');
+const stmtsOut = opt('--stmts'); // every statement of every call with its rows, for matching against Cloudflare's own list
 const detail = opt('--detail');
 const extraMigration = opt('--migrations');
 const skip = opt('--skip');
@@ -227,9 +228,11 @@ async function measure(games: number): Promise<{ rows: Row; detail: Record<strin
 }
 
 const out: Record<string, Row> = {};
+const stmts: Record<string, Record<string, Seen[]>> = {};
 for (const g of GAMES) {
   const { rows, detail: det } = await measure(g);
   out[String(g)] = rows;
+  stmts[String(g)] = det;
   console.log(`\n== ${g} games${extraMigration ? ` (+ migration ${extraMigration})` : ''}`);
   for (const [k, v] of Object.entries(rows)) console.log(`   ${k.padEnd(28)} ${String(v).padStart(7)} rows read`);
   for (const name of detail ? (detail === 'all' ? Object.keys(det) : [detail]) : []) {
@@ -246,4 +249,5 @@ for (const g of GAMES) {
   }
 }
 if (jsonOut) writeFileSync(jsonOut, JSON.stringify(out, null, 2));
+if (stmtsOut) writeFileSync(stmtsOut, JSON.stringify(stmts));
 process.exit(0);
