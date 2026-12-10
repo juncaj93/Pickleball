@@ -2007,6 +2007,11 @@ function PlayersBody({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
   const canceled = t.status === 'canceled';
   const showTickets = (t.tickets ?? []).length > 0 || t.status === 'tickets';
   const who = t.signups.find((s) => s.playerId === levelFor) ?? null;
+  // Zip 147: highest current level first, then A to Z (capitals ignored). No level goes last.
+  const sortedSignups = useMemo(
+    () => [...t.signups].sort((a, b) => (Number.isFinite(b.level) ? b.level : -1) - (Number.isFinite(a.level) ? a.level : -1) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })),
+    [t.signups],
+  );
   // Zip 71: worked out from the levels on this screen each time it draws, so a level saved with the pencil shows in the open list at once.
   // Zip 115: Pick your partner has no projected teams (the players pick their pairs).
   const projected = useMemo(() => (t.pickPartner ? null : projectedTeams(t)), [t]);
@@ -2024,12 +2029,16 @@ function PlayersBody({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
           <p className="tm-empty">Nobody has signed up yet.</p>
         ) : (
           <ul className="tm-lrows">
-            {t.signups.map((s) => (
+            {sortedSignups.map((s) => (
               <li key={s.playerId} className="tm-lrow" data-tm-level-row={s.name}>
                 <span className="tm-lrow-text">
                   <b className="tm-lrow-name">{s.name}</b>
-                  <span className="tm-lrow-picked">Picked {levelShort(s.pickedLevel)}</span>
                 </span>
+                {s.pickedLevel !== s.level && (
+                  <span className="tm-lrow-picked" data-tm-picked>
+                    Picked {levelShort(s.pickedLevel)}
+                  </span>
+                )}
                 <b className="tm-lrow-level" data-tm-level>
                   {levelShort(s.level)}
                 </b>

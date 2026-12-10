@@ -15,14 +15,12 @@ export function NotSignedUpSheet({ ctx, t, open, onClose }: { ctx: AdminCtx; t: 
   if (!ns) return null;
   const site = siteAddress(ctx.d.group.playerLink);
   const phoneOf = new Map(ctx.d.players.map((p) => [p.id, p.phone]));
-  const people = ns.players;
+  // Zip 147: highest level first (no level last), then A to Z, ignoring capitals.
+  const people = [...ns.players].sort((a, b) => (b.level ?? -1) - (a.level ?? -1) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
   const groupBody = nsGroupText(ns.mode, people.map((p) => p.name), t.name, site);
   return (
     <Sheet calmFocus open={open} title="Not signed up" onClose={onClose} className="tm86-sheet tm146-sheet">
       <div className="tm146-body" data-tm146-sheet>
-        <p className="tm146-sub" data-tm146-sub>
-          {t.name} · {people.length} {people.length === 1 ? 'person' : 'people'}
-        </p>
         <ul className="tm146-list">
           {people.map((p) => {
             const phone = phoneOf.get(p.playerId);
@@ -48,15 +46,11 @@ export function NotSignedUpSheet({ ctx, t, open, onClose }: { ctx: AdminCtx; t: 
             );
           })}
         </ul>
-        <div className="tm146-group" data-tm146-group>
-          <p className="tm146-group-label">GROUP MESSAGE</p>
-          <p className="tm146-group-text" data-tm146-group-text>
-            {groupBody}
-          </p>
-        </div>
-        <a className="tm146-primary" href={smsHref(null, groupBody, isIOS)} aria-label="Text the group. Opens Messages with the message filled in." data-tm146-textgroup>
+        <div className="tm146-bar">
+          <a className="tm146-primary" href={smsHref(null, groupBody, isIOS)} aria-label="Text the group. Opens Messages with the message filled in." data-tm146-textgroup>
           Text the group
         </a>
+        </div>
       </div>
     </Sheet>
   );
