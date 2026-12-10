@@ -10707,3 +10707,10 @@ Deployment 4cc34e24 (commit f7aa749, main), rollback 0bfc119d (🎾145, 909ef16)
 - Tests: unit (touched files plus speed-queries, zip126, zip62) green, tsc clean; browser zip146, zip146-status, 55, 60, 112, 114, 115, 117, 118, 131, run, want-in green.
 - Integrity checks (main 22, extension 8, tournament 14): all 0 before and after.
 - Live check (read only, no PIN): / and /admin 200, /api/status 200, /api/admin/dashboard 401 without a PIN. Card screens on live not tapped (needs the read-only PIN).
+
+## Zip 147 (🎾147.lists): live Wed Dec 9, about 9:15 PM Eastern (admin only, look and order, plus the Not signed up roster)
+- Players sheet: sorted by current level then name, one-line rows, gray "Picked X" only for a moved level. Not signed up sheet: same sort, no sub line, no group box, Text the group pinned.
+- Not signed up (before the date) now lists every active, not hidden player not on the list (the 3-month "played" subquery, recentFrom and RECENT_MONTHS are gone: fewer rows read).
+- Deployment 4b6923f7 (main 93f21ee). Rollback: 4cc34e24 (Zip 146). Backup: export-20261210021041, Time Travel bookmark 0000319d-00000002-0000513d-55cb40737c8cac2b9262eecf4d02c4e4. Integrity checks all 0 before.
+- Known failures on plain main, not from this zip: tests/zip78-look.test.ts (2 tests) flags Zip 146's `.tm146-head .tm-hc-name` and `.tm86-status` (ellipsis and clamp under 11 px). Needs an allowed-list entry or a fix in the 146 channel.
+- e2e/zip66.cjs is not in the suite and still expects "Vic, Reese" only; stale.
