@@ -3197,7 +3197,7 @@ export function ScheduleRow({
   const onTop = g.payDue.some((o) => o.sessionId === s.id);
   const isIn = inSession && !s.canceled;
   // Zip 121 auto-in (only on the organizer's own answer, while the CourtReserve sync is on): he is in every game by himself, so no I'm in
-  // or Drop out here (Zip 121b, Alex Dec 4: "You're in" stays, as before) (his one way out is the gear's "Out, keep court" on his Home).
+  // or Drop out here (Zip 121b, Alex Dec 4: "You're in" stays, as before) (his one way out is the gear's "I'm out, keep game" on his Home).
   const autoIn = g.autoIn === true;
   // Both only after a real change (never on the first draw of the page): you just got in / the money line changed.
   const justJoined = useJustChanged(isIn, 700);

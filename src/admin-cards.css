@@ -158,6 +158,10 @@
   outline: 3px solid var(--focus);
   outline-offset: -2px;
 }
+.menu-pop .pt-note {
+  padding: 0 14px 8px 46px;
+  line-height: 1.3;
+}
 .menu-row.danger {
   color: var(--danger-fg);
   /* Cancel sits last and apart from the rest. */

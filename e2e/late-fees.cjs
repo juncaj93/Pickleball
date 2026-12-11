@@ -336,24 +336,33 @@ async function main() {
     });
   }
 
-  await check('gear menu > Text the players (switch on): "Court canceled" picked, editable, to the 2 players in (not you, not the waitlist)', async () => {
+  await check('gear menu > Text the players (switch on): no sheet; a link with a BLANK body to the 2 players in (not you, not the waitlist)', async () => {
     const gid = await addGameIn(5.5, 'Text test');
     for (const n of ['Nathan', 'Mitchel']) await join(n, { id: gid });
     for (const [scheme, width] of [
-      ['light', 360],
-      ['dark', 430],
+      ['light', 320],
+      ['dark', 390],
+      ['light', 420],
     ]) {
       const { ctx, page } = await openAdmin({ scheme, width, query: '?latefees=on&adminr2=off&adminv2=off' });
-      await gearPick(page, 'Text test', /Text the players/);
-      const box = page.locator('[data-players-text]');
-      await box.waitFor({ timeout: 6000 });
-      assert((await box.locator('[data-pick="court_canceled"][aria-pressed="true"]').count()) === 1, 'A not picked');
-      assert((await box.locator('textarea').inputValue()) === A_TEXT, 'A text');
-      const head = squash(await box.locator('.draft-head').innerText());
-      assert(/The players who are in · 2/.test(head) && /2 numbers/.test(head), `who: ${head}`);
-      await box.locator('textarea').fill('Edited words');
-      const href = await box.locator('[data-draft-open]').getAttribute('href');
-      assert(/Edited%20words|Edited words/.test(decodeURIComponent(href)), `edited text not in the link: ${href}`);
+      const gear = page.getByRole('button', { name: /^Game menu for / }).filter({ visible: true });
+      let link = null;
+      for (let i = 0; i < (await gear.count()) && !link; i++) {
+        if (!(await gear.nth(i).evaluate((b) => b.closest('article')?.textContent || '')).includes('Text test')) continue;
+        await gear.nth(i).click();
+        const item = page.locator('[data-players-text-menu]');
+        if (await item.count()) link = item.first();
+        else await page.keyboard.press('Escape');
+      }
+      assert(link, 'Text the players row in the gear');
+      assert((await link.evaluate((n) => n.tagName)) === 'A', 'it is a link, not a sheet button');
+      const href = await link.getAttribute('href');
+      const m = /^sms:(?:\/\/open\?addresses=)?([^?&]*)[?&]body=(.*)$/.exec(href);
+      assert(m, `an sms link: ${href}`);
+      assert(m[2] === '', `blank body: ${href}`);
+      assert(m[1].split(',').filter(Boolean).length === 2, `2 numbers: ${href}`);
+      await link.click({ noWaitAfter: true }).catch(() => {});
+      assert((await page.locator('dialog[open]').count()) === 0, 'no sheet opens');
       await noSideScroll(page, 'Text the players');
       await ctx.close();
     }

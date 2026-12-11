@@ -44,7 +44,7 @@ import { stillInText, tsClass, tsKind, tsTime, useCourtFlip, type TsKind } from 
 import { canceledCreditTextR2, movedTextR2, stillInTextR2 } from '../../../shared/textsR2';
 import { RollText, useJustChanged, useLiveChanged } from '../../motion';
 
-export type SheetKind = 'edit' | 'roster' | 'payments' | 'cancel' | 'canceled' | 'moved' | 'moved_set' | 'players_text';
+export type SheetKind = 'edit' | 'roster' | 'payments' | 'cancel' | 'canceled' | 'moved' | 'moved_set' | 'you_out';
 
 export { useAction } from './action';
 import { opTap, useAction } from './action';
@@ -490,7 +490,7 @@ export function SessionSheets({
     canceled: `Canceled · ${title}`,
     moved: `Moved · ${title}`,
     moved_set: `Moved · ${title}`,
-    players_text: `Text the players · ${title}`,
+    you_out: `You're out`,
   };
   return (
     <Sheet open={!!s && !!kind} title={kind ? titles[kind as Exclude<SheetKind, 'cancel'>] : ''} onClose={onClose} className={kind === 'roster' && ctx.d.playersSheetRedo === true ? 'ps-sheet' : undefined}>
@@ -505,7 +505,7 @@ export function SessionSheets({
       {/* "Players sheet redo" (PLAYERS_SHEET_REDO): the new look for everything that opens this sheet (the money cell and the gear's Players). Off: the old sheet, untouched. */}
       {s && kind === 'roster' && (ctx.d.playersSheetRedo === true ? <PlayersSheet ctx={ctx} s={s} /> : <RosterManager ctx={ctx} s={s} />)}
       {s && kind === 'payments' && <PaymentsManager ctx={ctx} s={s} />}
-      {s && kind === 'players_text' && <PlayersText ctx={ctx} s={s} />}
+      {s && kind === 'you_out' && <PlayersText ctx={ctx} s={s} />}
       {s && (kind === 'canceled' || kind === 'moved' || kind === 'moved_set') && <ChangeText ctx={ctx} s={s} canceled={kind === 'canceled'} askCourt={kind === 'moved'} />}
     </Sheet>
   );

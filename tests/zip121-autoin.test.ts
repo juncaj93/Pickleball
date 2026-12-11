@@ -1,5 +1,5 @@
 // Zip 121 auto-in (Alex, Thu Dec 3; replaces START_HERE's In/Out rule): while the CourtReserve sync is on, the organizer's own player is in
-// every game by himself (new games; games already there only by the backfill), never twice; his one way out is the gear's "Out, keep court"
+// every game by himself (new games; games already there only by the backfill), never twice; his one way out is the gear's "I'm out, keep game"
 // (an organizer tap: no drop Telegram, no late fee, no credit change, the game and its court as they were); "Back in" puts him back.
 import { describe, expect, it } from 'vitest';
 import { DAY, HOUR, playerPhone, sentText, setupGroup, TestApp } from './harness';

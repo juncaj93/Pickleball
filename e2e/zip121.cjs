@@ -468,7 +468,7 @@ async function sweep(b, name, { clips = [] } = {}) {
       }
     });
 
-    await check('I auto-in: only his name on the row, Out, keep court in the gear, then Back in; the court as it was', async () => {
+    await check('I auto-in: only his name on the row, I’m out, keep game in the gear, then Back in; the court as it was', async () => {
       const r = await b.stage('zip121_autoin');
       assert(r.ok && r.game, `stage: ${JSON.stringify(r)}`);
       const shot = async (page, name, width, scheme, el) => {
@@ -498,14 +498,22 @@ async function sweep(b, name, { clips = [] } = {}) {
           await g.locator('button.icon-round[aria-haspopup="menu"]').first().click();
           const menu = page.locator('.menu-pop');
           await menu.waitFor();
-          assert((await menu.locator('[data-auto-out]').count()) === 1 && /Out, keep court/.test(flat(await menu.locator('[data-auto-out]').innerText())), 'Out, keep court in the gear');
+          assert((await menu.locator('[data-auto-out]').count()) === 1 && /I'm out, keep game/.test(flat(await menu.locator('[data-auto-out]').innerText())), "I'm out, keep game in the gear");
           assert((await menu.locator('[data-auto-back]').count()) === 0, 'no Back in while he is in');
           await shot(page, 'gear', width, scheme, menu);
           const posts = [];
           page.on('request', (q) => q.method() === 'POST' && posts.push([q.url(), q.postData()]));
           await menu.locator('[data-auto-out]').click();
           await page.waitForTimeout(900);
-          assert(posts.some(([u, d]) => u.endsWith(`/api/admin/sessions/${r.game}/me`) && JSON.parse(d).keepCourt === true && JSON.parse(d).in === false), `one Out, keep court: ${JSON.stringify(posts)}`);
+          // Zip 151: the "You're out" sheet opens with the two texts (Court canceled picked first); he stays off the roster if it is just closed.
+          const outSheet = page.locator('dialog[open]');
+          await outSheet.waitFor();
+          assert(/You're out/.test(flat(await outSheet.innerText())), 'the You\'re out sheet');
+          assert((await outSheet.locator('[data-players-text] [data-pick="court_canceled"][aria-pressed="true"]').count()) === 1, 'Court canceled picked first');
+          assert((await outSheet.locator('[data-players-text] [data-pick="court_booked"]').count()) === 1, 'Court still booked (backup) offered');
+          await page.keyboard.press('Escape');
+          await page.waitForTimeout(400);
+          assert(posts.some(([u, d]) => u.endsWith(`/api/admin/sessions/${r.game}/me`) && JSON.parse(d).keepCourt === true && JSON.parse(d).in === false), `one I'm out, keep game: ${JSON.stringify(posts)}`);
           const g2 = page.locator(`#session-${r.game}`);
           if (!(await g2.count())) await openRow(page, r.game);
           const after = await page.locator(`#session-${r.game} [data-cr-status], .hv2-short[data-session="${r.game}"] [data-cr-status]`).first().getAttribute('data-cr-status');
@@ -514,7 +522,7 @@ async function sweep(b, name, { clips = [] } = {}) {
           await page.locator(`#session-${r.game} button.icon-round[aria-haspopup="menu"]`).first().click();
           await menu.waitFor();
           assert((await menu.locator('[data-auto-back]').count()) === 1 && /Back in/.test(flat(await menu.locator('[data-auto-back]').innerText())), 'Back in in the gear while he is out');
-          assert((await menu.locator('[data-auto-out]').count()) === 0, 'no Out, keep court while he is out');
+          assert((await menu.locator('[data-auto-out]').count()) === 0, "no I'm out, keep game while he is out");
           await shot(page, 'gear-out', width, scheme, menu);
           await b.noWider(page, `auto-in at ${width} ${scheme}`);
           if (width === 420 && scheme === 'light') {
@@ -522,7 +530,7 @@ async function sweep(b, name, { clips = [] } = {}) {
             await page.waitForTimeout(900);
             await page.locator(`#session-${r.game} button.icon-round[aria-haspopup="menu"]`).first().click();
             await menu.waitFor();
-            assert((await menu.locator('[data-auto-out]').count()) === 1, 'Back in puts him back (Out, keep court again)');
+            assert((await menu.locator('[data-auto-out]').count()) === 1, 'Back in puts him back (I’m out, keep game again)');
           }
           assert(!errors.length, errors.join('; '));
           await ctx.close();

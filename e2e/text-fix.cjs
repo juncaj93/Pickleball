@@ -159,15 +159,19 @@ async function main() {
     for (const [note, , word] of GAMES) {
       await check(`${scheme} ${width}px: ${note}: both tabs say ${word}`, async () => {
         const { ctx, page } = await openAdmin({ scheme, width, query: '?latefees=on&adminr2=off&adminv2=off' });
-        await gearPick(page, note === 'Fourday game' ? 'Nov 17' : note === 'Tomorrow game' ? 'Nov 14' : 'Nov 13', /Text the players/);
-        const box = page.locator('[data-players-text]');
-        await box.waitFor({ timeout: 6000 });
-        for (const pick of ['court_canceled', 'court_booked']) {
-          await box.locator(`[data-pick="${pick}"]`).click();
-          const t = await box.locator('textarea').inputValue();
-          assert(t.includes(`back out of ${word}.`), `${pick}: ${t.slice(0, 80)}`);
-          if (word !== "today’s game") assert(!/today|tonight|this evening/i.test(t), `${pick} still says today/tonight`);
+        // Zip 151: "Text the players" is a link to a blank text now (no sheet). The two prepared texts and their wording come from the
+        // "I'm out, keep game" sheet and the late-cancel sheet, and are covered in tests/text-fix.test.ts.
+        const gear = page.getByRole('button', { name: /^Game menu for / }).filter({ visible: true });
+        const which = note === 'Fourday game' ? 'Nov 17' : note === 'Tomorrow game' ? 'Nov 14' : 'Nov 13';
+        let href = null;
+        for (let i = 0; i < (await gear.count()) && !href; i++) {
+          if (!(await gear.nth(i).evaluate((b) => b.closest('article')?.textContent || '')).includes(which)) continue;
+          await gear.nth(i).click();
+          const item = page.locator('[data-players-text-menu]');
+          if (await item.count()) href = await item.first().getAttribute('href');
+          else await page.keyboard.press('Escape');
         }
+        assert(href && /body=$/.test(href), `blank sms link: ${href}`);
         await noSideScroll(page, 'Text the players');
         await ctx.close();
       });

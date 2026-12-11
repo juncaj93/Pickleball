@@ -10,7 +10,7 @@ import { api, ApiError, isIOS } from '../../lib';
 import { GearIcon, MessageIcon, useToast } from '../../ui';
 import { canMove } from '../../motion';
 import type { AdminCtx } from '../Admin';
-import { sessionTexts } from './textMenu';
+import { confirmedReach, sessionTexts } from './textMenu';
 import { noteMenuDismissed } from './menuDismiss';
 import { HideConfirm } from './MoneyReworkParts';
 import { canHide } from './moneyRework';
@@ -38,6 +38,7 @@ export function GameMenu({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
   const menuId = `menu-${s.id}`;
   const day = formatShortDate(s.startsAt, tz);
   const items = sessionTexts(ctx.d, s, Date.parse(ctx.d.now));
+  const playersReach = confirmedReach(ctx.d, s, false);
 
   // Motion: the pop-up fades out fast (about 90 ms) instead of vanishing. Its content and place are kept until then
   // (they are reset when it opens again), and it takes no taps while it fades.
@@ -172,14 +173,19 @@ export function GameMenu({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
   };
 
   // Zip 121 auto-in (Alex, Dec 3; only while the CourtReserve sync is on): he is in every game by himself. His one way out of THIS game is here:
-  // "Out, keep court" takes him off its roster only (the game and its court stay as they are; no late fee, no credit change, no Telegram). While
+  // "I'm out, keep game" takes him off its roster only (the game and its court stay as they are; no late fee, no credit change, no Telegram). While
   // he is out, a small "Back in". Nothing about it on the card or the row. A game still to come only.
   const me = ctx.d.me;
   const autoIn = crOn(ctx.d) && !!me && !canceled && !s.state.flags.started && !s.state.flags.past && !s.finalized;
   const meIn = !!me && s.roster.some((r) => r.playerId === me.id && r.status === 'confirmed');
   const seatAct = useAction(ctx);
+  // Zip 151: he is off the roster the moment he taps (as before); then the "You're out" sheet offers the two texts. Closing it without texting is fine.
   const outKeepCourt = () =>
-    void seatAct.run(() => api('POST', `/api/admin/sessions/${s.id}/me`, { in: false, keepCourt: true }), `You’re out of ${day}. The game and the court stay as they are.`, { key: `seat:${s.id}` });
+    void seatAct
+      .run(() => api('POST', `/api/admin/sessions/${s.id}/me`, { in: false, keepCourt: true }), `You’re out of ${day}. The game and the court stay as they are.`, { key: `seat:${s.id}` })
+      .then((ok) => {
+        if (ok) ctx.open('you_out', s.id);
+      });
   const backIn = () => void seatAct.run(() => api('POST', `/api/admin/sessions/${s.id}/me`, { in: true }), `You’re back in for ${day}`, { key: `seat:${s.id}` });
 
   // Round 2 (ADMIN_R2): the holiday note's Undo lives here, not on the card.
@@ -227,12 +233,28 @@ export function GameMenu({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
               )}
             </>
           )}
-          {ctx.d.lateFees === true && (
-            <button role="menuitem" className="menu-row" data-players-text-menu onClick={pick(() => ctx.open('players_text', s.id))}>
-              <MessageIcon />
-              Text the players
-            </button>
-          )}
+          {/* Zip 151: no sheet. A link that opens Messages with a BLANK text to the players confirmed in this game (confirmedReach: never the
+              organizer, the waitlist, hidden players or the whole group). Still gated on LATE_FEES (ctx.d.lateFees), as before. */}
+          {ctx.d.lateFees === true &&
+            (playersReach.phones.length > 0 ? (
+              <>
+                <a role="menuitem" className="menu-row" data-players-text-menu href={smsHref(playersReach.phones, '', isIOS)}>
+                  <MessageIcon />
+                  Text the players
+                </a>
+                {playersReach.missing.length > 0 && <div className="small missing-numbers pt-note">Missing numbers: {playersReach.missing.join(', ')}</div>}
+              </>
+            ) : (
+              <>
+                <button role="menuitem" className="menu-row disabled" aria-disabled="true" aria-describedby={`${menuId}-players`} data-players-text-menu data-players-text-none onClick={(e) => e.preventDefault()}>
+                  <MessageIcon />
+                  Text the players
+                </button>
+                <div className="small muted pt-note" id={`${menuId}-players`}>
+                  {playersReach.count === 0 ? 'No other players are in this game.' : 'No numbers saved for the players in this game.'}
+                </div>
+              </>
+            ))}
           {!canceled && (
             <button role="menuitem" className="menu-row" onClick={pick(() => ctx.open('edit', s.id))}>
               <EditIcon />
@@ -243,7 +265,7 @@ export function GameMenu({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
             (meIn ? (
               <button role="menuitem" className="menu-row" data-auto-out disabled={seatAct.busy} onClick={pick(outKeepCourt)}>
                 <OutIcon />
-                Out, keep court
+                I'm out, keep game
               </button>
             ) : (
               <button role="menuitem" className="menu-row menu-small" data-auto-back disabled={seatAct.busy} onClick={pick(backIn)}>
