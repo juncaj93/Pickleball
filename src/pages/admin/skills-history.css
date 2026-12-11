@@ -434,8 +434,9 @@
   inset: -12px -4px;
 }
 .tm-sk-tri {
-  font-size: 0.8em;
+  font-size: inherit;
   line-height: 0;
+  vertical-align: -1px;
 }
 .tm-sk-hbtn.tm-sk-hon {
   color: var(--ink);
