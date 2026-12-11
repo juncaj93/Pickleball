@@ -114,7 +114,7 @@ async function main() {
 
   const zoom = (page, pct) => page.addStyleTag({ content: `html { font-size: ${pct}% !important; }` });
   await check('Players list: shared columns, +N tag inside the pill, bubble, 320 to 420, light and dark, 200 % text', async () => {
-    for (const [width, scheme, pct] of [[390, 'light', 100], [390, 'dark', 100], [360, 'light', 100], [320, 'dark', 100], [420, 'light', 100], [390, 'light', 200]]) {
+    for (const [width, scheme, pct] of [[390, 'light', 100], [390, 'dark', 100], [360, 'light', 100], [320, 'dark', 100], [420, 'light', 100], [390, 'light', 200], [360, 'dark', 100], [320, 'light', 100], [420, 'dark', 100]]) {
       const { page, ctx, errors } = await openAdmin(width, scheme);
       await tab(page, 'Players');
       await page.locator('[data-players-redo]').waitFor();
