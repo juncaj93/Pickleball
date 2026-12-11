@@ -11,91 +11,217 @@
   color: var(--ink);
 }
 
-/* ---- The list: one card, every row the same 46 px, thin lines between ---- */
+/* ---- The list (Zip 152): one card, a small heading row (PLAYER, PLAYED, NEXT, BALANCE), then every row the same 46 px with thin lines.
+   Columns: the name takes what is left (never cut, it wraps between words), PLAYED and NEXT are fixed, BALANCE is right-aligned. At 18 rem
+   and narrower (320 px phones, big text sizes) the chips drop under the name, as they did before (the Zip 92 / 113 rule). ---- */
+.pr-card {
+  container: pr-list / inline-size;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--card-r);
+}
 .pr-list {
   list-style: none;
   margin: 0;
   padding: 0;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--card-r);
-  overflow: hidden;
 }
-/* Zip 92 (zip18): on a narrow list the name and the chips cannot share one line: the chips go under the name instead of past the card's
-   edge. At the usual text sizes every row stays one line, as before. Zip 113 (the Nov 27 audit): 18 rem, not 17 em: the list's own type is
-   fixed at 16 to 17 px, so 17 em did not grow with the phone's text size and at 320 px and 150 % "Owes $118 +1" ran 8 px past the card.
-   18 rem is the same 288 px at the usual size, 360 px at 125 % and 432 px at 150 %. */
-.pr-list {
-  container: pr-list / inline-size;
+.pr-head,
+.pr-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 2.25rem 2.6rem 8.4rem;
+  align-items: center;
+  column-gap: 4px;
+  padding: 0 10px 0 16px;
 }
-@container pr-list (max-width: 18rem) {
+.pr-head {
+  min-height: 38px;
+  border-bottom: 1px solid var(--line);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.pr-h-played {
+  margin-left: -5px;
+  white-space: nowrap;
+}
+.pr-h-played,
+.pr-h-next,
+.pr-played,
+.pr-next {
+  text-align: center;
+}
+.pr-h-bal,
+.pr-bal {
+  text-align: right;
+  justify-self: end;
+}
+@container pr-list (max-width: 22rem) {
+  .pr-head,
   .pr-row {
-    flex-wrap: wrap;
-    row-gap: 2px;
+    grid-template-columns: minmax(0, 1fr) 2.25rem 2.6rem;
+  }
+  .pr-h-bal {
+    display: none;
+  }
+  .pr-bal {
+    grid-column: 1 / -1;
+    padding-bottom: 6px;
+  }
+  .pr-bal:empty {
+    display: none;
+    padding: 0;
   }
 }
 .pr-li + .pr-li {
   border-top: 1px solid var(--line);
 }
 .pr-row {
-  appearance: none;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  width: 100%;
+  position: relative;
   /* Zip 78: at least 46 px, taller when a long name takes two lines (a name is never cut). */
   min-height: 46px;
-  padding: 4px 10px 4px 16px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  color: var(--ink);
+}
+.pr-li:last-child .pr-hit {
+  border-radius: 0 0 var(--card-r) var(--card-r);
+}
+/* The whole row is one invisible button (the details sheet); the +N button sits above it. */
+.pr-hit {
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
   margin: 0;
+  padding: 0;
   border: 0;
   background: transparent;
-  color: var(--ink);
-  font: inherit;
-  text-align: left;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-.pr-row:active {
+.pr-hit:active {
   background: var(--fill);
 }
-.pr-row:focus-visible {
+.pr-hit:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
-/* The gray part ("2 played · Tue Thu") gives way first. Zip 78: the name is never cut: it keeps at least its longest word and wraps
-   between words onto a second line when the row is narrow. */
+.pr-name-cell {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+}
 .pr-name {
-  flex: 0 1 auto;
   font-size: 16px;
   font-weight: 800;
   white-space: normal;
   overflow-wrap: break-word;
-}
-.pr-sub {
-  /* Zip 18 round 2: shrinks long before the name does (the name only gives way once the gray part is gone). Zip 92: from a 0 basis, growing
-     into the free space, so with the row's wrap (the chips under a long name) it never pushes the chips to a second line by itself. */
-  flex: 1000 1000 0;
   min-width: 0;
-  margin-left: 6px;
-  font-size: 13px;
+}
+.pr-hidden {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.pr-played {
+  font-size: 16px;
   font-weight: 600;
   color: var(--ink-2);
-  /* Not a name: this gray line may shorten with "…" (the one place on the Players tab that does). */
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
 }
-.pr-days {
-  color: var(--ink);
+.pr-next {
+  font-size: 14.5px;
   font-weight: 700;
+  color: var(--ink);
 }
-.pr-cal {
-  vertical-align: -2px;
-  margin-right: 4px;
+.pr-next.pr-today {
+  color: var(--ok-fg);
 }
-.pr-sp {
-  flex: 1 1 0;
+.pr-bal {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
   min-width: 0;
+}
+.pr-morewrap {
+  position: relative;
+  z-index: 3;
+  display: inline-flex;
+}
+/* +N is a real button: 44 px to tap, the chip look to see; a ring while its bubble is open. */
+button.pr-chip.pr-more {
+  appearance: none;
+  position: relative;
+  font-family: inherit;
+  cursor: pointer;
+}
+button.pr-chip.pr-more::after {
+  content: '';
+  position: absolute;
+  inset: -12px -6px;
+}
+button.pr-chip.pr-more:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+button.pr-chip.pr-more.pr-more-open {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--ink);
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--ink);
+}
+.pr-bubble {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 9px);
+  right: -6px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: max-content;
+  max-width: min(17rem, calc(100cqw - 20px));
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--pop-shadow);
+}
+.pr-bubble::before {
+  content: '';
+  position: absolute;
+  top: -6px;
+  right: 16px;
+  width: 10px;
+  height: 10px;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+  border-top: 1px solid var(--line);
+  transform: rotate(45deg);
+}
+.pr-bubble.pr-bubble-up {
+  top: auto;
+  bottom: calc(100% + 9px);
+}
+.pr-bubble.pr-bubble-up::before {
+  top: auto;
+  bottom: -6px;
+  transform: rotate(225deg);
+}
+.pr-bub-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.pr-bub-cap {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-2);
 }
 
 /* ---- The one money chip (Owes > Held > Credit) and the small gray "+1" ---- */

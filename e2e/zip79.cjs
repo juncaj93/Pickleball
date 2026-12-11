@@ -306,7 +306,8 @@ async function check(name, fn) {
           const heads = await a.page.locator('.tm-sk-table thead th').allInnerTexts();
           // Zip 93: the dates read as months in caps ("AUG", or "AUG 3" for two in one month).
           // Zip 126: Player, the 5 tournaments of the last 12 months, Change, Rec (no Current).
-          assert(heads.length === 8 && /^[A-Z]{3}( \d{1,2})?$/.test(flat(heads[1])) && flat(heads[7]) === 'Rec', `heads ${heads}`);
+          // Zip 152: Player, GP, the 5 dates, Chg, Rec (and Next while a tournament is open).
+          assert(heads.length >= 9 && /^[A-Z]{3}( \d{1,2})?$/.test(flat(heads[2])) && flat(heads[8]).toUpperCase() === 'REC', `heads ${heads}`);
           const zoe = await a.page.locator('[data-skills-row="Zoe"] .tm-sk-cell').evaluateAll((els) => els.map((e) => e.getAttribute('data-tone')));
           assert(zoe[2] === 'down', `Zoe ${zoe}`);
           assert((await a.page.locator('[data-skills-row="Christopher Vanderberg"] .tm-sk-dash').count()) === 1, 'Christopher’s dash');

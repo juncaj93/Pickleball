@@ -32,11 +32,20 @@ import { Pickleball, Sheet, useToast } from '../../ui';
 import type { AdminCtx } from '../Admin';
 import './skills-history.css';
 
-const SORTS: { key: SkillsSort; label: string }[] = [
-  { key: 'level', label: 'Level' },
-  { key: 'improved', label: 'Improved' },
-  { key: 'name', label: 'Name' },
-];
+/** Zip 152: a sortable column heading (a real button; the active one is black with a small down triangle). */
+function SortHead({ sort, mine, label, extra, onSort, triangle = true }: { sort: SkillsSort; mine: SkillsSort; label: string; extra?: string; onSort: (s: SkillsSort) => void; triangle?: boolean }) {
+  const on = sort === mine;
+  return (
+    <button type="button" className={`tm-sk-hbtn${on ? ' tm-sk-hon' : ''}`} onClick={() => onSort(mine)} data-skills-sort={mine} aria-label={`Sort by ${extra ?? label}`}>
+      {label}
+      {on && triangle && (
+        <span className="tm-sk-tri" aria-hidden="true">
+          {' '}▾
+        </span>
+      )}
+    </button>
+  );
+}
 
 export function SkillsHistory({ ctx }: { ctx: AdminCtx }) {
   const [view, setView] = useState<SkillsView | null>(null);
@@ -46,13 +55,25 @@ export function SkillsHistory({ ctx }: { ctx: AdminCtx }) {
   // Zip 126: whose Rec the picker sheet is open for.
   const [recFor, setRecFor] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
-  const columnCount = view ? levelsTable(view, sort).columns.length : 0;
+  const gpOf = (id: string) => ctx.d.players.find((p) => p.id === id)?.played ?? 0;
+  const columnCount = view ? levelsTable(view, sort, gpOf).columns.length : 0;
   // Zip 126: open scrolled to the right edge, so the newest columns and Rec show first (the Player column stays pinned). Once per load and
   // when the column count changes; a sort or a Rec save never moves the table.
   useLayoutEffect(() => {
     const el = scroller.current;
     if (el) el.scrollLeft = el.scrollWidth;
   }, [columnCount]);
+  // Zip 152: GP sits right after the pinned name, so it needs to know how wide the name column came out (it depends on the longest name).
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    const th = el?.querySelector<HTMLElement>('.tm-sk-th-name');
+    if (!el || !th) return;
+    const set = () => el.style.setProperty('--sk-name-w', `${th.getBoundingClientRect().width}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(th);
+    return () => ro.disconnect();
+  });
   useEffect(() => {
     let live = true;
     api<SkillsView>('GET', '/api/admin/skills')
@@ -65,12 +86,30 @@ export function SkillsHistory({ ctx }: { ctx: AdminCtx }) {
   if (error) return <p className="muted">Could not load the levels. Pull down to try again.</p>;
   if (!view) return <div className="card skel tm-sk-skel" aria-hidden="true" />;
   const top = mostImproved(view);
-  const table = levelsTable(view, sort);
+  const table = levelsTable(view, sort, gpOf);
+  // Zip 152: active players the organizer has not hidden who have no finalized level yet, A to Z (their level cells are dashes).
+  const withLevels = new Set(view.players.map((p) => p.id));
+  const nextOf = new Map((view.upcoming?.levels ?? []).map((l) => [l.playerId, l.level]));
+  const noLevel: LevelRow[] = ctx.d.players
+    .filter((p) => p.isActive && !p.adminHidden && !withLevels.has(p.id))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((p): LevelRow => {
+      const rec = view.recs?.[p.id] ?? null;
+      return { id: p.id, name: p.name, gp: p.played, next: nextOf.get(p.id) ?? null, nextTone: 'same', cells: table.columns.map(() => ({ level: null, tone: 'same', latest: false })), current: 0, change: 0, rec, recTone: rec === null ? 'none' : 'differs' };
+    });
+  const showNext = !!view.upcoming;
   const person = who ? (view.players.find((p) => p.id === who) ?? null) : null;
-  const recRow = recFor ? (table.rows.find((r) => r.id === recFor) ?? null) : null;
+  const recRow = recFor ? ([...table.rows, ...noLevel].find((r) => r.id === recFor) ?? null) : null;
   // A saved Rec lands in the view at once (the table recolors; nothing reloads).
   const setRec = (playerId: string, rec: number | null) =>
-    setView((v) => (v ? { ...v, players: v.players.map((p) => (p.id === playerId ? { ...p, rec } : p)) } : v));
+    setView((v) => {
+      if (!v) return v;
+      // Zip 152: a player with no level yet keeps their Rec in `recs`.
+      const recs = { ...(v.recs ?? {}) };
+      if (rec === null) delete recs[playerId];
+      else recs[playerId] = rec;
+      return { ...v, recs, players: v.players.map((p) => (p.id === playerId ? { ...p, rec } : p)) };
+    });
   // Zip 93: the columns' dates as "AUG" (the day too when two columns share a month).
   const colDate = skillsDates(table.columns.map((c) => c.date));
   return (
@@ -100,40 +139,54 @@ export function SkillsHistory({ ctx }: { ctx: AdminCtx }) {
         </section>
       )}
       <section className="tm-card tm-sk-card tm-sk-levels" aria-label="Levels" data-skills-levels>
-        <div className="segmented tm-sk-sort" role="group" aria-label="Sort by">
-          {SORTS.map((s) => (
-            <button key={s.key} type="button" aria-pressed={sort === s.key} onClick={() => setSort(s.key)} data-skills-sort={s.key}>
-              {s.label}
-            </button>
-          ))}
-        </div>
-        {table.rows.length === 0 ? (
+        {table.rows.length === 0 && noLevel.length === 0 ? (
           <p className="tm-sk-empty">No levels yet. They show here once a tournament ends.</p>
         ) : (
           <div className="tm-sk-scroll" ref={scroller} data-skills-scroll>
             <table className="tm-sk-table">
               <thead>
                 <tr>
-                  <th scope="col" className="tm-sk-th-name">
-                    Player
+                  <th scope="col" className="tm-sk-th-name" aria-sort={sort === 'name' ? 'ascending' : undefined}>
+                    <SortHead sort={sort} mine="name" label="Player" extra="name" onSort={setSort} />
                   </th>
-                  {table.columns.map((c) => (
-                    <th scope="col" key={c.id} className="tm-sk-th-date">
-                      {colDate(c.date)}
+                  <th scope="col" className="tm-sk-th-gp" aria-sort={sort === 'gp' ? 'descending' : undefined}>
+                    <SortHead sort={sort} mine="gp" label="GP" extra="games played" onSort={setSort} />
+                  </th>
+                  {table.columns.map((c, i) => (
+                    <th scope="col" key={c.id} className="tm-sk-th-date" aria-sort={sort === 'level' && i === table.columns.length - 1 ? 'descending' : undefined}>
+                      <SortHead sort={sort} mine="level" label={colDate(c.date)} extra="level" onSort={setSort} triangle={i === table.columns.length - 1} />
                     </th>
                   ))}
-                  <th scope="col" className="tm-sk-th-chg">
-                    Change
+                  <th scope="col" className="tm-sk-th-chg" aria-sort={sort === 'improved' ? 'descending' : undefined}>
+                    <SortHead sort={sort} mine="improved" label="Chg" extra="most improved" onSort={setSort} />
                   </th>
                   <th scope="col" className="tm-sk-th-rec" aria-label="Rec, recommended level">
                     Rec
                   </th>
+                  {showNext && (
+                    <th scope="col" className="tm-sk-th-next" aria-label={`Next, level signed up with for ${view.upcoming?.name ?? 'the upcoming tournament'}`}>
+                      Next
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody>
                 {table.rows.map((r) => (
-                  <LevelsRow key={r.id} r={r} onOpen={() => setWho(r.id)} onRec={() => setRecFor(r.id)} />
+                  <LevelsRow key={r.id} r={r} showNext={showNext} onOpen={() => setWho(r.id)} onRec={() => setRecFor(r.id)} />
                 ))}
+                {noLevel.length > 0 && (
+                  <>
+                    <tr className="tm-sk-band" data-skills-nohistory>
+                      <th scope="colgroup" colSpan={table.columns.length + 4 + (showNext ? 1 : 0)}>
+                        <span>No tourney history</span>
+                        <span className="tm-sk-band-n">{noLevel.length}</span>
+                      </th>
+                    </tr>
+                    {noLevel.map((r) => (
+                      <LevelsRow key={r.id} r={r} showNext={showNext} onOpen={() => undefined} onRec={() => setRecFor(r.id)} />
+                    ))}
+                  </>
+                )}
               </tbody>
             </table>
           </div>
@@ -147,14 +200,22 @@ export function SkillsHistory({ ctx }: { ctx: AdminCtx }) {
   );
 }
 
-function LevelsRow({ r, onOpen, onRec }: { r: LevelRow; onOpen: () => void; onRec: () => void }) {
+function LevelsRow({ r, showNext, onOpen, onRec }: { r: LevelRow; showNext: boolean; onOpen: () => void; onRec: () => void }) {
+  const none = r.current === 0;
   return (
-    <tr data-skills-row={r.name}>
+    <tr {...(none ? { 'data-skills-nolevel': r.name } : { 'data-skills-row': r.name })}>
       <th scope="row" className="tm-sk-td-name">
-        <button type="button" className="tm-sk-namebtn" onClick={onOpen}>
-          {r.name}
-        </button>
+        {none ? (
+          <span className="tm-sk-namebtn tm-sk-namestatic">{r.name}</span>
+        ) : (
+          <button type="button" className="tm-sk-namebtn" onClick={onOpen}>
+            {r.name}
+          </button>
+        )}
       </th>
+      <td className="tm-sk-td tm-sk-td-gp" data-skills-gp>
+        {r.gp}
+      </td>
       {r.cells.map((c, i) => (
         <td key={i} className="tm-sk-td">
           {c.level === null ? (
@@ -173,7 +234,7 @@ function LevelsRow({ r, onOpen, onRec }: { r: LevelRow; onOpen: () => void; onRe
           )}
         </td>
       ))}
-      <td className={`tm-sk-td tm-sk-chg tm-sk-t-${toneOf(r.change)}`}>{changeText(r.change)}</td>
+      <td className={`tm-sk-td tm-sk-chg tm-sk-t-${none ? 'same' : toneOf(r.change)}`}>{none ? '–' : changeText(r.change)}</td>
       <td className="tm-sk-td tm-sk-td-rec">
         <button
           type="button"
@@ -184,13 +245,26 @@ function LevelsRow({ r, onOpen, onRec }: { r: LevelRow; onOpen: () => void; onRe
             r.rec === null
               ? `Rec for ${r.name}: none. Set a Rec`
               : r.recTone === 'differs'
-                ? `Rec for ${r.name}: ${levelShort(r.rec)}, changed from player’s level ${levelShort(r.current)}. Change Rec`
+                ? `Rec for ${r.name}: ${levelShort(r.rec)}${none ? '' : `, changed from player’s level ${levelShort(r.current)}`}. Change Rec`
                 : `Rec for ${r.name}: ${levelShort(r.rec)}, same as latest level. Change Rec`
           }
         >
           {r.rec === null ? '–' : levelShort(r.rec)}
         </button>
       </td>
+      {showNext && (
+        <td className="tm-sk-td tm-sk-td-next">
+          {r.next === null ? (
+            <span className="tm-sk-dash tm-sk-faint" aria-label="Not signed up">
+              –
+            </span>
+          ) : (
+            <span className={`tm-sk-cell tm-sk-nextcell tm-sk-${r.nextTone}`} data-skills-next={r.name} aria-label={`Signed up at ${levelShort(r.next)} for the next tournament`}>
+              {levelShort(r.next)}
+            </span>
+          )}
+        </td>
+      )}
     </tr>
   );
 }
@@ -204,7 +278,7 @@ function RecSheet({ row, onClose, onSaved }: { row: LevelRow | null; onClose: ()
   const [busy, setBusy] = useState(false);
   const toast = useToast();
   // Zip 127: an old latest level (3.2) starts the picker on the nearest of the five.
-  const value = pick ?? row?.rec ?? snapLevelOrNull(row?.current);
+  const value = pick ?? row?.rec ?? (row?.current ? snapLevelOrNull(row.current) : null);
   const first = (row?.name ?? '').split(' ')[0];
   const close = () => {
     setPick(null);
@@ -229,7 +303,13 @@ function RecSheet({ row, onClose, onSaved }: { row: LevelRow | null; onClose: ()
       {row && (
         <div className="stack" data-skills-recsheet={row.name}>
           <p className="tm-sk-recnow" data-skills-recnow>
-            Latest level <b>{levelShort(row.current)}</b>
+            {row.current ? (
+              <>
+                Latest level <b>{levelShort(row.current)}</b>
+              </>
+            ) : (
+              'No level yet'
+            )}
             {row.rec !== null && (
               <>
                 {' · '}Rec now <b>{levelShort(row.rec)}</b>

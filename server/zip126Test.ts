@@ -11,7 +11,9 @@
 import type { Ctx } from './context';
 import type { GroupRow } from './repo';
 
-export const ZIP126_STAGES = ['zip126_two', 'zip126_five', 'zip126_eight', 'zip126_signup'] as const;
+//   zip152_one          (Zip 152) ONE tournament column; no tournament open: History > Skills has no NEXT column, five players have no level yet.
+//   zip152_one_open     (Zip 152) the same, plus Winter Classic with sign-up open: the NEXT column (signed-up players' levels, a dashed bubble each).
+export const ZIP126_STAGES = ['zip126_two', 'zip126_five', 'zip126_eight', 'zip126_signup', 'zip152_one', 'zip152_one_open'] as const;
 export type Zip126Stage = (typeof ZIP126_STAGES)[number];
 export const isZip126Stage = (s: unknown): s is Zip126Stage => typeof s === 'string' && (ZIP126_STAGES as readonly string[]).includes(s);
 
@@ -58,8 +60,8 @@ export interface Zip126Helpers {
 }
 
 export async function zip126Stage(ctx: Ctx, group: GroupRow, stage: Zip126Stage, h: Zip126Helpers) {
-  const made = stage === 'zip126_signup' ? await h.signup() : {};
-  const n = stage === 'zip126_two' ? 2 : stage === 'zip126_eight' ? 8 : 5;
+  const made = stage === 'zip126_signup' || stage === 'zip152_one_open' ? await h.signup() : {};
+  const n = stage === 'zip126_two' ? 2 : stage === 'zip126_eight' ? 8 : stage.startsWith('zip152') ? 1 : 5;
   const { past, levels } = lastOf(n);
   await h.past(past, levels);
   const recs = stage === 'zip126_signup' ? SIGNUP_RECS : SKILLS_RECS;
@@ -68,7 +70,7 @@ export async function zip126Stage(ctx: Ctx, group: GroupRow, stage: Zip126Stage,
       ctx.db.prepare('UPDATE players SET rec_level = ? WHERE group_id = ? AND display_name = ?').bind(level, group.id, name),
     ),
     // The sign-up stage: Parker and Rowan come off Winter Classic's list (the plain stage puts them on it), so they see the level step too.
-    ...(made.id
+    ...(made.id && stage === 'zip126_signup'
       ? [
           ctx.db
             .prepare(`DELETE FROM tournament_signups WHERE tournament_id = ? AND player_id IN (SELECT id FROM players WHERE group_id = ? AND display_name IN ('Parker', 'Rowan'))`)

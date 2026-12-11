@@ -107,7 +107,9 @@ const tokenColor = (page, prop, token) =>
         for (const scheme of ['light', 'dark']) {
           const { page, ctx, errors } = await skills({ width, scheme, dsf: 2 });
           const heads = (await page.locator('.tm-sk-table thead th').allInnerTexts()).map(flat);
-          assert(heads.length === 5 && heads[0].toUpperCase() === 'PLAYER' && heads[3] === 'Change' && heads[4] === 'Rec', `heads ${JSON.stringify(heads)}`);
+          // Zip 152: Player, GP, the 2 dates, Chg, Rec (and Next while a tournament is open).
+          const up = heads.map((h) => h.toUpperCase());
+          assert(up[0] === 'PLAYER' && up[1] === 'GP' && up[4] === 'CHG' && up[5] === 'REC', `heads ${JSON.stringify(heads)}`);
           assert(!heads.includes('Current'), 'Current is gone');
           const ink = await tokenColor(page, 'color', '--ink');
           const ink2 = await tokenColor(page, 'color', '--ink-2');
@@ -134,7 +136,8 @@ const tokenColor = (page, prop, token) =>
             } else assert(bg !== extBg, `${name} not blue`);
             if (tone === 'same') assert(/same as latest level/.test(label), label);
             if (tone === 'none') assert(/Rec for .+: none/.test(label), label);
-            assert(w >= 43.5 && h >= 43.5, `${name} Rec is ${w}x${h}`);
+            // Zip 152: the same 44 x 34 bubble as the level cells (the 44 px tap area reaches past it, up and down).
+            assert(w >= 43.5 && w <= 44.5 && h >= 33.5 && h <= 34.5, `${name} Rec is ${w}x${h}`);
           }
           await toLevels(page);
           await b.noWider(page, `A ${width} ${scheme}`);
@@ -216,7 +219,7 @@ const tokenColor = (page, prop, token) =>
 
     await check('D 320 wide and 125/150% text: nothing cut, nothing past its box, no broken words, never wider than the phone', async () => {
       await b.stage('zip126_eight');
-      const SEL = '.tm-sk-namebtn, .tm-sk-table thead th, .tm-sk-rec, .tm-sk-cell, .tm-sk-chg, .tm-sk-sort button';
+      const SEL = '.tm-sk-namebtn, .tm-sk-table thead th, .tm-sk-rec, .tm-sk-cell, .tm-sk-chg, .tm-sk-hbtn';
       for (const [width, pct] of [
         [320, 100],
         [320, 125],

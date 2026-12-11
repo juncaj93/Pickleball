@@ -122,7 +122,7 @@ async function main() {
         const m = await page.evaluate(() => {
           const rows = [...document.querySelectorAll('.pr-row')].map((r) => {
             const box = r.getBoundingClientRect();
-            const kids = [...r.children].map((c) => c.getBoundingClientRect());
+            const kids = [...r.children].filter((c) => !c.classList.contains('pr-hit')).map((c) => c.getBoundingClientRect());
             const name = r.querySelector('.pr-name');
             return {
               h: box.height,
@@ -139,20 +139,24 @@ async function main() {
           return {
             rows,
             month: document.querySelector('[data-pr-month]').innerText,
-            gears: document.querySelectorAll('.pr-list svg:not(.pr-cal), .pr-list .r3-gear').length,
+            gears: document.querySelectorAll('.pr-list svg, .pr-list .r3-gear').length,
             add: add.height,
             pageOver: document.documentElement.scrollWidth > window.innerWidth,
           };
         });
+        await shot(page, `players-${width}-${scheme}`);
         assert(m.month === 'NOV 2026', `month label ${m.month}`);
         assert(m.rows.length >= 10, `rows ${m.rows.length}`);
         for (const r of m.rows) {
           // Zip 78: a row is 46 px, taller only when a long name wraps between words onto a second line (a name is never cut).
-          if (r.nameLines === 1) {
+          // Zip 152: at 360 px and narrower (and big text) the chips drop under the name, as before: that row is two lines (about 57 px).
+          if (r.nameLines === 1 && width <= 360 && r.chips > 0) {
+            assert(r.h > 46 && r.h < 62 && r.lines <= 2, `a narrow row with chips: ${r.h} px, ${r.lines} lines`);
+          } else if (r.nameLines === 1) {
             assert(Math.abs(r.h - 46) < 0.6, `row height ${r.h}`);
             assert(r.lines === 1, 'a row on one line');
           } else {
-            assert(r.nameLines === 2 && Math.abs(r.h - (8 + 2 * r.nameLineH)) < 0.6, `a long name's row: ${r.nameLines} name lines, ${r.h} px`);
+            assert(r.nameLines === 2 && (Math.abs(r.h - (8 + 2 * r.nameLineH)) < 0.6 || (width <= 360 && r.chips > 0)), `a long name's row: ${r.nameLines} name lines, ${r.h} px`);
           }
           assert(!r.nameCut, 'a name is cut');
           assert(!r.over, 'nothing past the row');
@@ -162,20 +166,20 @@ async function main() {
         assert(Math.abs(m.add - 44) < 1, `Add a person is 44 px (${m.add})`);
         assert(!m.pageOver, 'no sideways scroll');
         assert(errors.length === 0, errors.join('; '));
-        await shot(page, `players-${width}-${scheme}`);
         await ctx.close();
       });
     }
   }
 
-  await check('Players list: chip priority Owes > Held > Credit with +N, "N played" is this month, days of this and next week, cash out not on the list', async () => {
+  await check('Players list: chip priority Owes > Held > Credit with +N, PLAYED is this month, NEXT is the soonest game, cash out not on the list', async () => {
     const d = await dash();
     const { ctx, page } = await openAdmin();
     await tab(page, 'Players');
     const rows = await page.evaluate(() =>
       [...document.querySelectorAll('.pr-row')].map((r) => ({
-        name: r.getAttribute('data-pr-row'),
-        sub: r.querySelector('[data-pr-sub]').innerText,
+        name: r.querySelector('[data-pr-row]').getAttribute('data-pr-row'),
+        played: r.querySelector('[data-pr-played]').innerText,
+        next: r.querySelector('[data-pr-next]').innerText,
         chip: r.querySelector('[data-pr-chip]')?.getAttribute('data-pr-chip') ?? null,
         chipText: r.querySelector('[data-pr-chip]')?.innerText ?? '',
         more: r.querySelector('[data-pr-more]')?.innerText ?? '',
@@ -183,8 +187,8 @@ async function main() {
     );
     for (const r of rows) {
       const p = d.players.find((x) => x.name === r.name);
-      assert(r.sub.startsWith(`${p.monthPlayed} played`) || r.sub.startsWith(`Hidden · ${p.monthPlayed} played`), `${r.name}: ${r.sub} vs ${p.monthPlayed}`);
-      assert(!/Next|,/.test(r.sub), `${r.name}: no "Next" and no commas (${r.sub})`);
+      assert(r.played === String(p.monthPlayed), `${r.name}: ${r.played} vs ${p.monthPlayed}`);
+      assert(/^(Today|Mon|Tue|Wed|Thu|Fri|Sat|Sun|–)$/.test(r.next), `${r.name}: NEXT is one weekday or a dash (${r.next})`);
       assert(!/cash|refund/i.test(r.chipText + r.more), 'cash out is not on the list');
     }
     const orla = rows.find((r) => r.name === d.players.find((p) => p.id === d.me.id).name);
@@ -195,6 +199,56 @@ async function main() {
     assert(rows.every((r) => !r.chip || /^(Owes|Held|Credit) \$\d/.test(r.chipText)), 'short chip words');
     await ctx.close();
   });
+
+  // Zip 152: the +N chip is a real button; its bubble lists the other balances with plain words; it never opens the details sheet.
+  for (const [width, scheme] of [[390, 'light'], [390, 'dark'], [320, 'light']]) {
+    await check(`Players +N bubble ${width} px ${scheme}: opens under the chip, captions, ring, aria-expanded; +N again, Escape, a tap elsewhere close it; the row still opens the sheet`, async () => {
+      const { ctx, page, errors } = await openAdmin(width, scheme);
+      await tab(page, 'Players');
+      await page.locator('[data-players-redo]').waitFor();
+      const more = page.locator('[data-pr-more]').first();
+      await more.scrollIntoViewIfNeeded();
+      assert((await more.evaluate((e) => e.tagName)) === 'BUTTON', '+N is a real button');
+      assert((await more.getAttribute('aria-expanded')) === 'false', 'closed at first');
+      await more.click();
+      assert((await more.getAttribute('aria-expanded')) === 'true', 'aria-expanded true');
+      const bub = page.locator('[data-pr-bubble]');
+      await bub.waitFor();
+      assert((await page.locator('dialog[open]').count()) === 0, 'the details sheet did not open');
+      const text = (await bub.innerText()).replace(/\s+/g, ' ');
+      assert(/(Held|Credit|Owes) \$\d+ (unpaid|held for a game|on account)/.test(text), `bubble words: ${text}`);
+      const [bb, cb, mb] = await Promise.all([bub.boundingBox(), page.locator('.pr-card').boundingBox(), more.boundingBox()]);
+      assert(bb.x >= cb.x - 1 && bb.x + bb.width <= cb.x + cb.width + 1, 'the bubble stays inside the card');
+      const bar = await page.locator('.tabbar').boundingBox();
+      assert(bb.y + bb.height <= bar.y + 1 || bb.y >= mb.y + mb.height - 1, 'not under the tab bar');
+      assert(bb.y >= mb.y + mb.height - 1 || bb.y + bb.height <= mb.y + 1, 'the bubble sits beside, not over, the chip');
+      const ring = await more.evaluate((e) => getComputedStyle(e).boxShadow);
+      assert(ring && ring !== 'none', 'a ring while open');
+      await shot(page, `bubble-${width}-${scheme}`);
+      await more.click();
+      assert((await page.locator('[data-pr-bubble]').count()) === 0, '+N again closes it');
+      await more.click();
+      await page.keyboard.press('Escape');
+      assert((await page.locator('[data-pr-bubble]').count()) === 0, 'Escape closes it');
+      await more.click();
+      await page.locator('[data-pr-month]').click();
+      assert((await page.locator('[data-pr-bubble]').count()) === 0, 'a tap elsewhere closes it');
+      // The bubble of a row near the bottom stays clear of the tab bar (flips above when there is no room).
+      const last = page.locator('[data-pr-more]').last();
+      await last.evaluate((e) => e.scrollIntoView({ block: 'end' }));
+      await last.click();
+      const b2 = await page.locator('[data-pr-bubble]').boundingBox();
+      const bar2 = await page.locator('.tabbar').boundingBox();
+      assert(b2.y + b2.height <= bar2.y + 1 || b2.y >= bar2.y + bar2.height, `the bottom row's bubble is clear of the tab bar (${b2.y + b2.height} vs ${bar2.y})`);
+      await shot(page, `bubble-bottom-${width}-${scheme}`);
+      await page.keyboard.press('Escape');
+      // The rest of the row still opens the details sheet.
+      await page.locator('[data-pr-row="Jordan"]').click();
+      await page.locator('dialog[open]').waitFor();
+      assert(errors.length === 0, errors.join('; '));
+      await ctx.close();
+    });
+  }
 
   await check('details sheet: tap a row, a bottom sheet (no new screen) with the name, a pencil, NOV 2026 / MONEY / ALL TIME; tap outside closes it', async () => {
     const { ctx, page } = await openAdmin();

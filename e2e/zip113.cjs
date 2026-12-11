@@ -188,7 +188,7 @@ const cut = (page, sel) =>
       await ctx.close();
     });
 
-    await check('D Skills: the sort switch keeps "Improved" whole', async () => {
+    await check('D Skills: the column headings keep every word whole', async () => {
       await b.stage('zip113_skills');
       for (const width of [320, 375]) {
         const { page, ctx } = await b.adminHome({ width });
@@ -197,11 +197,11 @@ const cut = (page, sel) =>
         await page.locator('[data-skills-levels]').waitFor({ timeout: 10000 });
         for (const s of SIZES) {
           await size(page, s);
-          const sp = await splitWords(page, '.tm-sk-sort');
+          const sp = await splitWords(page, '.tm-sk-table thead');
           assert(!sp.length, `Skills ${width} ${s}: ${JSON.stringify(sp)}`);
           await b.noWider(page, `Skills ${width} ${s}`);
         }
-        await page.locator('.tm-sk-sort').screenshot({ path: path.join(SHOTS, `D-skills-sort-${width}-150.png`) });
+        await page.locator('.tm-sk-table thead').screenshot({ path: path.join(SHOTS, `D-skills-sort-${width}-150.png`) });
         await ctx.close();
       }
     });

@@ -309,4 +309,5 @@ describe('zip 126: History > Skills trips', () => {
   });
 });
 /** Measured on main before Zip 126 (Fri Dec 4, the same preview world, zip79_skills, all_locked and zip95_check): 2 trips, 4 statements. */
-const SKILLS_LOAD = { trips: 2, statements: 4 };
+// Zip 152: one more statement (the open tournament's signups and the no-history Recs), in the same trip: 2 trips, 5 statements.
+const SKILLS_LOAD = { trips: 2, statements: 5 };

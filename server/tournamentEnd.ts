@@ -859,7 +859,7 @@ export function adminEndView(t: TournamentRow, format: TournamentFormat, signups
  */
 export async function skillsHistory(ctx: Ctx): Promise<SkillsView> {
   const group = await organizerOn(ctx);
-  const [ts, rs] = await ctx.db.batch([
+  const [ts, rs, up] = await ctx.db.batch([
     ctx.db
       .prepare(`SELECT t.id, t.name, t.final_date FROM tournaments t WHERE t.group_id = ? AND t.status = 'ended' AND t.final_date IS NOT NULL AND ${NOT_HIDDEN} ORDER BY t.final_date, t.ended_at, t.id`)
       .bind(group.id),
@@ -871,7 +871,37 @@ export async function skillsHistory(ctx: Ctx): Promise<SkillsView> {
          ORDER BY t.final_date, t.ended_at, t.id`,
       )
       .bind(group.id),
+    // Zip 152: ONE small extra statement. Rows 'u': the upcoming (open) tournament and who is signed up for it with which level: the level the
+    // organizer approved, else the player's own pick (tournament_signups.approved_level / picked_level, the same rule End uses), read by
+    // tournament id (about 30 rows at most). Rows 'r': the Recs of people with no finalized level (a handful at most), for the screen's
+    // "No tourney history" group. The one-open-per-group index makes the open tournament at most one.
+    ctx.db
+      .prepare(
+        `SELECT 'u' AS k, t.id AS a, t.name AS b, s.player_id AS c, COALESCE(s.approved_level, s.picked_level) AS n, t.final_date AS d
+         FROM tournaments t LEFT JOIN tournament_signups s ON s.tournament_id = t.id AND s.status = 'in'
+         WHERE t.group_id = ?1 AND t.status IN ('signup', 'date_picked', 'tickets', 'rescheduled')
+         UNION ALL
+         SELECT 'r', p.id, NULL, NULL, p.rec_level, NULL FROM players p WHERE p.group_id = ?1 AND p.is_active = 1 AND p.rec_level IS NOT NULL
+         LIMIT 120`,
+      )
+      .bind(group.id),
   ]);
+  type Extra = { k: 'u' | 'r'; a: string; b: string | null; c: string | null; n: number | null; d: string | null };
+  const extra = up.results as Extra[];
+  // The soonest open tournament (a missing date last), should there ever be more than one.
+  const opens = extra.filter((r) => r.k === 'u').sort((x, y) => (x.d ?? '9999').localeCompare(y.d ?? '9999'));
+  const upcoming = opens.length
+    ? {
+        id: opens[0].a,
+        name: opens[0].b ?? '',
+        levels: opens.filter((r) => r.a === opens[0].a && r.c && typeof r.n === 'number').map((r) => ({ playerId: r.c as string, level: r.n as number })),
+      }
+    : null;
+  const recs: Record<string, number> = {};
+  for (const r of extra) {
+    const v = r.k === 'r' ? recOf(r.n) : null;
+    if (v !== null) recs[r.a] = v;
+  }
   const tournaments = (ts.results as { id: string; name: string; final_date: string }[]).map((t) => ({ id: t.id, name: t.name, date: t.final_date }));
   const by = new Map<string, SkillsView['players'][number]>();
   // Zip 126: each player's Rec rides this same row (players.rec_level): no new trip, no new statement.
@@ -880,7 +910,7 @@ export async function skillsHistory(ctx: Ctx): Promise<SkillsView> {
     p.levels.push({ tournamentId: r.tournament_id, date: r.final_date, level: r.level });
     by.set(r.player_id, p);
   }
-  return { today: todayKey(ctx.nowMs, group.timezone), tournaments, players: [...by.values()] };
+  return { today: todayKey(ctx.nowMs, group.timezone), tournaments, players: [...by.values()], upcoming, recs };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

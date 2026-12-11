@@ -16,9 +16,14 @@ export interface SkillsView {
   /** Every active player with at least one finalized level, each level oldest first. Zip 126: `rec`, their one recommended level (null: none;
    *  missing from a server before Zip 126). */
   players: { id: string; name: string; rec?: number | null; levels: { tournamentId: string; date: string; level: number }[] }[];
+  /** Zip 152: the upcoming (open) tournament and each signed-up player's level (null: no tournament is open; missing from an older server). */
+  upcoming?: { id: string; name: string; levels: { playerId: string; level: number }[] } | null;
+  /** Zip 152: Recs of players who have no finalized level (they are not in `players`), by player id. */
+  recs?: Record<string, number>;
 }
 
-export type SkillsSort = 'level' | 'improved' | 'name';
+/** Zip 152: the column heading that is sorted (PLAYER, GP, the level columns, CHG). Zip 79's 'level' / 'improved' / 'name' keys keep their rules. */
+export type SkillsSort = 'level' | 'improved' | 'name' | 'gp';
 
 /** 350 -> 3.5, 400 -> 4.0; an old value keeps its number (275 -> 2.7, 360 -> 3.6, 320 -> 3.2). */
 export const levelNum = (v: number): number => Number(levelShort(v));
@@ -100,6 +105,11 @@ export type RecTone = 'none' | 'same' | 'differs';
 export interface LevelRow {
   id: string;
   name: string;
+  /** Zip 152: games played, all time (the dashboard's players[].played; 0 until the screen fills it in). */
+  gp: number;
+  /** Zip 152: the level they signed up with for the upcoming tournament (null: not signed up, or none open) and how it compares to their latest. */
+  next: number | null;
+  nextTone: Tone;
   cells: LevelCell[];
   /** Their latest level (the Current column until Zip 126; still the Level sort). */
   current: number;
@@ -117,9 +127,10 @@ export const recToneOf = (rec: number | null | undefined, latest: number): RecTo
  * the last 12 months is a column (until Zip 126, the last 3, plus Current; Current is gone: the newest column is the latest level). The table
  * slides sideways with the Player column pinned and opens scrolled to its right edge (the newest columns and Rec first).
  */
-export function levelsTable(v: SkillsView, sort: SkillsSort): { columns: { id: string; date: string }[]; rows: LevelRow[] } {
+export function levelsTable(v: SkillsView, sort: SkillsSort, gpOf?: (id: string) => number): { columns: { id: string; date: string }[]; rows: LevelRow[] } {
   const from = yearBefore(v.today);
   const columns = v.tournaments.filter((t) => t.date >= from && t.date <= v.today).map((t) => ({ id: t.id, date: t.date }));
+  const nextOf = new Map((v.upcoming?.levels ?? []).map((l) => [l.playerId, l.level]));
   const rows = v.players
     .filter((p) => recent(p, v.today).length > 0)
     .map((p): LevelRow => {
@@ -132,13 +143,15 @@ export function levelsTable(v: SkillsView, sort: SkillsSort): { columns: { id: s
       });
       const current = p.levels[p.levels.length - 1].level;
       const rec = typeof p.rec === 'number' ? p.rec : null;
-      return { id: p.id, name: p.name, cells, current, change: change12(p, v.today), rec, recTone: recToneOf(rec, current) };
+      return { id: p.id, name: p.name, gp: gpOf?.(p.id) ?? 0, next: nextOf.get(p.id) ?? null, nextTone: nextOf.has(p.id) ? toneOf(tenths(levelNum(nextOf.get(p.id) as number) - levelNum(current))) : 'same', cells, current, change: change12(p, v.today), rec, recTone: recToneOf(rec, current) };
     });
   const byName = (a: LevelRow, b: LevelRow) => a.name.localeCompare(b.name);
   rows.sort(
     sort === 'name'
       ? byName
-      : sort === 'improved'
+      : sort === 'gp'
+        ? (a, b) => b.gp - a.gp || byName(a, b)
+        : sort === 'improved'
         ? (a, b) => b.change - a.change || levelNum(b.current) - levelNum(a.current) || byName(a, b)
         : (a, b) => levelNum(b.current) - levelNum(a.current) || b.change - a.change || byName(a, b),
   );

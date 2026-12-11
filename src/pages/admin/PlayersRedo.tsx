@@ -1,10 +1,11 @@
 import '../../players-redo.css';
 import { shortDate } from './TournamentHistory';
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AdminDashboard, AdminPlayer, PlayerSummary } from '../../../shared/api';
 import { formatPrice } from '../../../shared/money';
 import { spentText } from '../../../shared/spentTotals';
-import { formatWeekdayShort, weekTier } from '../../../shared/time';
+import { sortPlayers } from '../../../shared/playersList';
+import { formatWeekdayShort, localParts, weekTier } from '../../../shared/time';
 import { api, useLoad } from '../../lib';
 import { Sheet } from '../../ui';
 import { Medals } from '../../Medals';
@@ -36,29 +37,48 @@ export function chipsFor(d: AdminDashboard, p: AdminPlayer): Chip[] {
 
 const CHIP_WORD: Record<ChipKind, string> = { owes: 'Owes', held: 'Held', credit: 'Credit' };
 
-/** The days of the games this player is in this week or next ("Tue Thu"), oldest first, each weekday once. Empty: none. */
-export function upcomingDays(d: AdminDashboard, playerId: string): string[] {
+/** The games this player is confirmed in this week or next, soonest first (each with its start). Empty: none. */
+export function upcomingGames(d: AdminDashboard, playerId: string): string[] {
   const tz = d.group.timezone;
   const nowMs = Date.parse(d.now);
-  const days: string[] = [];
-  const games = [...d.sessions].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
-  for (const s of games) {
-    if (s.state.flags.canceled || Date.parse(s.endsAt) <= nowMs) continue;
-    if (weekTier(s.startsAt, nowMs, tz) === 'later') continue;
-    if (!s.roster.some((r) => r.playerId === playerId && r.status === 'confirmed')) continue;
-    const day = formatWeekdayShort(s.startsAt, tz);
-    if (!days.includes(day)) days.push(day);
-  }
-  return days;
+  return [...d.sessions]
+    .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+    .filter(
+      (s) =>
+        !s.state.flags.canceled &&
+        Date.parse(s.endsAt) > nowMs &&
+        weekTier(s.startsAt, nowMs, tz) !== 'later' &&
+        s.roster.some((r) => r.playerId === playerId && r.status === 'confirmed'),
+    )
+    .map((s) => s.startsAt);
 }
 
-function CalIcon() {
-  return (
-    <svg className="pr-cal" width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-      <rect x="1.5" y="2.5" width="11" height="10" rx="2" />
-      <path d="M1.5 6h11M4.5 1v3M9.5 1v3" />
-    </svg>
-  );
+const dayKeyOf = (ms: number, tz: string): string => {
+  const p = localParts(ms, tz);
+  return `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
+};
+
+/** The NEXT column: the weekday of the soonest game ("Sat"), "Today" for a game today, null for none. */
+export function nextWord(d: AdminDashboard, games: string[]): { word: string; today: boolean } | null {
+  if (!games.length) return null;
+  const tz = d.group.timezone;
+  const today = dayKeyOf(Date.parse(d.now), tz) === dayKeyOf(Date.parse(games[0]), tz);
+  return today ? { word: 'Today', today: true } : { word: formatWeekdayShort(games[0], tz), today: false };
+}
+
+/** The Players list in its automatic order (shared/playersList.ts). */
+export function orderedPlayers(d: AdminDashboard, players: AdminPlayer[]): AdminPlayer[] {
+  const tz = d.group.timezone;
+  return sortPlayers(players, (p) => {
+    const games = upcomingGames(d, p.id);
+    return {
+      name: p.name,
+      nextDay: games.length ? dayKeyOf(Date.parse(games[0]), tz) : null,
+      nextMs: games.length ? Date.parse(games[0]) : null,
+      games: games.length,
+      chip: chipsFor(d, p)[0] ?? null,
+    };
+  });
 }
 
 export function PencilIcon() {
@@ -70,51 +90,132 @@ export function PencilIcon() {
   );
 }
 
-/** The list: one card under the month label, one line per person, then a small "Add a person" button. */
+const CHIP_CAPTION: Record<ChipKind, string> = { owes: 'unpaid', held: 'held for a game', credit: 'on account' };
+
+/** The "+N" chip: a real button; its bubble lists the other balances (Owes "unpaid", Held "held for a game", Credit "on account"). */
+function MoreBubble({ chips, name }: { chips: Chip[]; name: string }) {
+  const [open, setOpen] = useState(false);
+  const [up, setUp] = useState(false);
+  const wrap = useRef<HTMLSpanElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const bubble = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: Event) => {
+      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+        btn.current?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', away, true);
+    document.addEventListener('keydown', key);
+    return () => {
+      document.removeEventListener('pointerdown', away, true);
+      document.removeEventListener('keydown', key);
+    };
+  }, [open]);
+  // Flip above when there is no room below (the tab bar sits at the bottom of the screen). Measured before the first paint.
+  useLayoutEffect(() => {
+    if (!open) {
+      setUp(false);
+      return;
+    }
+    const bub = bubble.current;
+    const b = btn.current;
+    if (!bub || !b) return;
+    const tabs = document.querySelector('.tabbar');
+    const floor = Math.min(window.innerHeight, tabs ? tabs.getBoundingClientRect().top : window.innerHeight) - 8;
+    const h = bub.getBoundingClientRect().height;
+    const r = b.getBoundingClientRect();
+    setUp(r.bottom + 9 + h > floor && r.top - 9 - h > 0);
+  }, [open, chips.length]);
+  const rest = chips.slice(1);
+  return (
+    <span className="pr-morewrap" ref={wrap}>
+      <button
+        type="button"
+        ref={btn}
+        className={`pr-chip pr-more${open ? ' pr-more-open' : ''}`}
+        aria-expanded={open}
+        aria-label={`${rest.length} more ${rest.length === 1 ? 'balance' : 'balances'} for ${name}`}
+        onClick={() => setOpen((o) => !o)}
+        data-pr-more
+      >
+        +{rest.length}
+      </button>
+      {open && (
+        <span ref={bubble} className={`pr-bubble${up ? ' pr-bubble-up' : ''}`} role="group" aria-label={`Other balances for ${name}`} data-pr-bubble>
+          {rest.map((c) => (
+            <span className="pr-bub-row" key={c.kind}>
+              <span className={`pr-chip pr-${c.kind}`}>
+                {CHIP_WORD[c.kind]} {formatPrice(c.cents)}
+              </span>
+              <span className="pr-bub-cap">{CHIP_CAPTION[c.kind]}</span>
+            </span>
+          ))}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** The list: one card under the month label with a small heading row (PLAYER, PLAYED, NEXT, BALANCE), one line per person, then "Add a person". */
 export function PlayersRedoList({ ctx, players, onOpen, onAdd }: { ctx: AdminCtx; players: AdminPlayer[]; onOpen: (id: string) => void; onAdd: () => void }) {
   const month = ctx.d.playersRedoMonth ?? '';
+  const sorted = orderedPlayers(ctx.d, players);
   return (
     <div className="pr-wrap" data-players-redo>
       <div className="week-break pr-month">
         <h3 data-pr-month>{month}</h3>
       </div>
-      <ul className="pr-list" aria-label="Players">
-        {players.map((p) => {
-          const chips = chipsFor(ctx.d, p);
-          const days = upcomingDays(ctx.d, p.id);
-          const n = p.monthPlayed ?? 0;
-          const played = `${n} played`;
-          const words = [p.name, p.isActive ? played : `Hidden · ${played}`, days.length ? `in ${days.join(' and ')}` : '', ...chips.map((c) => `${CHIP_WORD[c.kind]} ${formatPrice(c.cents)}`)].filter(Boolean).join(', ');
-          return (
-            <li key={p.id} className="pr-li" data-player={p.name}>
-              <button type="button" className="pr-row" onClick={() => onOpen(p.id)} aria-label={`${words}. Details`} data-pr-row={p.name}>
-                <b className="pr-name">{p.name}</b>
-                <span className="pr-sub" data-pr-sub>
-                  {p.isActive ? played : `Hidden · ${played}`}
-                  {days.length > 0 && (
-                    <span className="pr-days" data-pr-days>
-                      {' · '}
-                      <CalIcon />
-                      {days.join(' ')}
-                    </span>
-                  )}
-                </span>
-                <span className="pr-sp" />
-                {chips.length > 0 && (
-                  <span className={`pr-chip pr-${chips[0].kind}`} data-pr-chip={chips[0].kind}>
-                    {CHIP_WORD[chips[0].kind]} {formatPrice(chips[0].cents)}
+      <div className="pr-card">
+        <div className="pr-head" aria-hidden="true">
+          <span className="pr-h-name">Player</span>
+          <span className="pr-h-played">Played</span>
+          <span className="pr-h-next">Next</span>
+          <span className="pr-h-bal">Balance</span>
+        </div>
+        <ul className="pr-list" aria-label="Players">
+          {sorted.map((p) => {
+            const chips = chipsFor(ctx.d, p);
+            const next = nextWord(ctx.d, upcomingGames(ctx.d, p.id));
+            const n = p.monthPlayed ?? 0;
+            const words = [p.name, p.isActive ? '' : 'Hidden', `${n} played`, next ? `next game ${next.today ? 'today' : next.word}` : '', ...chips.map((c) => `${CHIP_WORD[c.kind]} ${formatPrice(c.cents)}`)].filter(Boolean).join(', ');
+            return (
+              <li key={p.id} className="pr-li" data-player={p.name}>
+                <div className="pr-row">
+                  <button type="button" className="pr-hit" onClick={() => onOpen(p.id)} aria-label={`${words}. Details`} data-pr-row={p.name} />
+                  <span className="pr-name-cell" aria-hidden="true">
+                    <b className="pr-name">{p.name}</b>
+                    {!p.isActive && (
+                      <span className="pr-hidden" data-pr-hidden>
+                        Hidden
+                      </span>
+                    )}
                   </span>
-                )}
-                {chips.length > 1 && (
-                  <span className="pr-chip pr-more" data-pr-more>
-                    +{chips.length - 1}
+                  <span className="pr-played" aria-hidden="true" data-pr-played>
+                    {n}
                   </span>
-                )}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+                  <span className={`pr-next${next?.today ? ' pr-today' : ''}`} aria-hidden="true" data-pr-next>
+                    {next ? next.word : '–'}
+                  </span>
+                  <span className="pr-bal">
+                    {chips.length > 0 && (
+                      <span className={`pr-chip pr-${chips[0].kind}`} data-pr-chip={chips[0].kind} aria-hidden="true">
+                        {CHIP_WORD[chips[0].kind]} {formatPrice(chips[0].cents)}
+                      </span>
+                    )}
+                    {chips.length > 1 && <MoreBubble chips={chips} name={p.name} />}
+                  </span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
       <button type="button" className="btn ghost block small pr-add" onClick={onAdd} data-pr-add>
         Add a person
       </button>

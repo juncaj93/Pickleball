@@ -103,18 +103,7 @@
   color: var(--ink-2);
 }
 
-/* The Levels card: the sort switch, then the table (it slides sideways on a very narrow phone; names never cut). */
-.tm-sk-sort {
-  margin-bottom: 12px;
-  /* Zip 113 (the Nov 27 audit): each choice is as wide as its word, so "Improved" never splits (it did at 320 px from 125 % text, 375 px
-     at 150 %). The three still share the row; the longer word simply takes more of it. */
-  grid-auto-columns: auto;
-  grid-template-columns: repeat(3, minmax(max-content, 1fr));
-}
-.tm-sk-sort button {
-  white-space: nowrap;
-  padding-inline: 8px;
-}
+/* The Levels card: sort by tapping a column heading (Zip 152), then the table (it slides sideways when several tournaments are columns; names never cut). */
 .tm-sk-empty {
   margin: 4px 0 0;
   color: var(--ink-2);
@@ -131,7 +120,7 @@
 }
 .tm-sk-table {
   width: 100%;
-  min-width: 300px;
+  min-width: 0;
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;
 }
@@ -187,9 +176,9 @@
 .tm-sk-rec {
   display: inline-grid;
   place-items: center;
-  min-width: 38px;
-  height: 36px;
-  padding: 0 3px;
+  width: 44px;
+  height: 34px;
+  padding: 0;
   border-radius: 9px;
   box-sizing: border-box;
   font-size: 0.98rem;
@@ -223,9 +212,7 @@
   padding-left: 6px !important;
 }
 .tm-sk-rec {
-  min-width: 44px;
-  min-height: 44px;
-  height: auto;
+  position: relative;
   border: 1.5px dashed var(--line-strong);
   background: transparent;
   color: var(--ink-2);
@@ -234,6 +221,11 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
+}
+.tm-sk-rec::after {
+  content: '';
+  position: absolute;
+  inset: -6px -2px;
 }
 .tm-sk-rec.tm-sk-rec-same {
   border: 1.5px solid var(--line-strong);
@@ -403,5 +395,140 @@
   .segmented.tm-hist-seg button {
     padding: 6px 5px;
     font-size: max(11px, 0.84rem);
+  }
+}
+
+/* ---- Zip 152: column headings you tap to sort, GP, NEXT, the "No tourney history" band ---- */
+.tm-sk-table .tm-sk-th-gp,
+.tm-sk-table .tm-sk-td-gp {
+  width: 1%;
+  padding-right: 6px;
+  white-space: nowrap;
+}
+.tm-sk-td-gp {
+  color: var(--ink-2);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+.tm-sk-hbtn {
+  position: relative;
+  appearance: none;
+  display: inline-block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: max(11px, 0.7rem);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+}
+/* A 44 px tap area without making the header row taller. */
+.tm-sk-hbtn::after {
+  content: '';
+  position: absolute;
+  inset: -12px -4px;
+}
+.tm-sk-tri {
+  font-size: 0.8em;
+  line-height: 0;
+}
+.tm-sk-hbtn.tm-sk-hon {
+  color: var(--ink);
+}
+.tm-sk-hbtn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.tm-sk-table thead th {
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.tm-sk-table thead .tm-sk-th-rec,
+.tm-sk-table thead .tm-sk-th-next {
+  color: var(--ink-2);
+  font-weight: 700;
+}
+.tm-sk-td-rec,
+.tm-sk-td-next {
+  padding-left: 4px !important;
+}
+.tm-sk-table .tm-sk-td-gp,
+.tm-sk-table .tm-sk-th-gp {
+  position: sticky;
+  left: var(--sk-name-w, 72px);
+  z-index: 1;
+  background: var(--surface);
+}
+.tm-sk-namestatic {
+  cursor: default;
+  display: flex;
+  align-items: center;
+}
+/* NEXT: the same bubble, dashed (not final yet), tinted like the table's own up / down / same tones. */
+.tm-sk-nextcell {
+  border: 1.5px dashed var(--line-strong);
+}
+.tm-sk-nextcell.tm-sk-up {
+  border-color: color-mix(in srgb, var(--ok-fg) 55%, transparent);
+}
+.tm-sk-nextcell.tm-sk-down {
+  border-color: color-mix(in srgb, var(--warn-fg) 55%, transparent);
+}
+.tm-sk-nextcell {
+  font-weight: 800;
+}
+.tm-sk-faint {
+  opacity: 0.45;
+}
+.tm-sk-band th {
+  padding: 8px 4px 8px 0 !important;
+  text-align: left !important;
+  background: var(--fill);
+  border-top: 1px solid var(--line-strong);
+  font-size: max(11px, 0.7rem);
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.tm-sk-band th span {
+  position: sticky;
+  left: 0;
+}
+.tm-sk-band-n {
+  float: right;
+  margin-right: 6px;
+  color: var(--ink-2);
+}
+
+/* Zip 152: on the narrowest phones (320 px) the table still fits with Next showing: a little less card padding, slightly smaller bubbles. */
+@media (max-width: 340px) {
+  .tm-card.tm-sk-levels {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+  .tm-sk-cell,
+  .tm-sk-rec {
+    width: 38px;
+  }
+  .tm-sk-namebtn {
+    font-size: 0.88rem;
+  }
+  .tm-sk-chg {
+    font-size: 0.85rem;
+    padding-left: 2px !important;
+  }
+  .tm-sk-td-rec,
+  .tm-sk-td-next {
+    padding-left: 2px !important;
+  }
+  .tm-sk-table .tm-sk-th-gp,
+  .tm-sk-table .tm-sk-td-gp {
+    padding-right: 3px;
   }
 }
