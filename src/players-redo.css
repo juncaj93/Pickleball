@@ -25,15 +25,26 @@
   margin: 0;
   padding: 0;
 }
-.pr-head,
-.pr-row {
+/* One grid for the heading row and every row (subgrid), so the columns line up: PLAYER is as wide as the longest name, PLAYED takes what is
+   left and centers its number, NEXT is a narrow fixed column, BALANCE is only as wide as its widest pill, flush right. */
+.pr-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 2.25rem 2.6rem 8.4rem;
-  align-items: center;
-  column-gap: 4px;
-  padding: 0 10px 0 16px;
+  grid-template-columns: minmax(min-content, max-content) minmax(min-content, 1fr) minmax(44px, max-content) max-content;
+  padding: 0 16px;
 }
-.pr-head {
+.pr-grid .pr-head,
+.pr-grid .pr-list,
+.pr-grid .pr-li,
+.pr-grid .pr-row {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: center;
+}
+/* (partner-pairs.css also has .pr-head and .pr-row for the Pairs sheet; these reset what leaks from it.) */
+.pr-grid .pr-head {
+  margin: 0;
+  padding: 0;
   min-height: 38px;
   border-bottom: 1px solid var(--line);
   font-size: 11px;
@@ -42,31 +53,43 @@
   text-transform: uppercase;
   color: var(--ink-2);
 }
-.pr-h-played {
-  margin-left: -5px;
-  white-space: nowrap;
+.pr-h-name {
+  padding-right: 8px;
 }
 .pr-h-played,
 .pr-h-next,
 .pr-played,
 .pr-next {
+  white-space: nowrap;
+}
+.pr-h-played,
+.pr-played {
   text-align: center;
+  padding: 0 5px;
+}
+.pr-h-next,
+.pr-next {
+  text-align: left;
 }
 .pr-h-bal,
 .pr-bal {
   text-align: right;
   justify-self: end;
+  padding-left: 6px;
+}
+.pr-name-cell {
+  padding-right: 8px;
 }
 @container pr-list (max-width: 22rem) {
-  .pr-head,
-  .pr-row {
-    grid-template-columns: minmax(0, 1fr) 2.25rem 2.6rem;
+  .pr-grid {
+    grid-template-columns: minmax(min-content, max-content) minmax(min-content, 1fr) minmax(44px, max-content);
   }
   .pr-h-bal {
     display: none;
   }
   .pr-bal {
     grid-column: 1 / -1;
+    justify-self: end;
     padding-bottom: 6px;
   }
   .pr-bal:empty {
@@ -77,12 +100,20 @@
 .pr-li + .pr-li {
   border-top: 1px solid var(--line);
 }
+.pr-grid .pr-row {
+  width: auto;
+  gap: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: inherit;
+  cursor: default;
+}
 .pr-row {
   position: relative;
   /* Zip 78: at least 46 px, taller when a long name takes two lines (a name is never cut). */
   min-height: 46px;
-  padding-top: 4px;
-  padding-bottom: 4px;
+  padding: 4px 0;
   color: var(--ink);
 }
 .pr-li:last-child .pr-hit {
@@ -92,8 +123,8 @@
 .pr-hit {
   appearance: none;
   position: absolute;
-  inset: 0;
-  width: 100%;
+  inset: 0 -16px;
+  width: calc(100% + 32px);
   margin: 0;
   padding: 0;
   border: 0;
@@ -148,39 +179,75 @@
   gap: 5px;
   min-width: 0;
 }
+/* The "+N" tag lives inside the first pill (Zip 153): a real button, small and fully rounded, colored like the balance it stands for. It sits
+   2 px inside the pill border and uses negative margins so the pill stays exactly as tall as one without a tag. 44 px to tap. */
+.pr-chip.pr-has-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 3px;
+}
 .pr-morewrap {
   position: relative;
   z-index: 3;
   display: inline-flex;
+  margin-block: -4px;
 }
-/* +N is a real button: 44 px to tap, the chip look to see; a ring while its bubble is open. */
-button.pr-chip.pr-more {
+button.pr-more {
   appearance: none;
   position: relative;
+  display: block;
+  box-sizing: border-box;
+  height: 15px;
+  min-width: 21px;
+  margin: 0;
+  padding: 0 5px;
+  border: 1px solid;
+  border-radius: 999px;
   font-family: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 13px;
+  text-align: center;
   cursor: pointer;
 }
-button.pr-chip.pr-more::after {
+button.pr-more::after {
   content: '';
   position: absolute;
-  inset: -12px -6px;
+  inset: -15px -10px;
 }
-button.pr-chip.pr-more:focus-visible {
+button.pr-more.pr-t-owes {
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+  border-color: color-mix(in srgb, var(--warn-edge) 70%, var(--warn-bg));
+}
+button.pr-more.pr-t-held {
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+  border-color: color-mix(in srgb, var(--ok-edge) 70%, var(--ok-bg));
+}
+button.pr-more.pr-t-credit {
+  background: var(--info-bg);
+  color: var(--info-fg);
+  border-color: color-mix(in srgb, var(--info-edge) 70%, var(--info-bg));
+}
+button.pr-more:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
-button.pr-chip.pr-more.pr-more-open {
-  background: var(--surface);
-  color: var(--ink);
-  border-color: var(--ink);
-  box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--ink);
+button.pr-more.pr-more-open {
+  box-shadow: 0 0 0 1.5px var(--ink);
 }
 .pr-bubble {
   position: absolute;
   z-index: 5;
   top: calc(100% + 9px);
-  right: -6px;
+  right: -8px;
   display: flex;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+  white-space: normal;
   flex-direction: column;
   gap: 8px;
   width: max-content;
@@ -195,7 +262,7 @@ button.pr-chip.pr-more.pr-more-open {
   content: '';
   position: absolute;
   top: -6px;
-  right: 16px;
+  right: 14px;
   width: 10px;
   height: 10px;
   background: var(--surface);

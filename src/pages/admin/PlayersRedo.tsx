@@ -92,7 +92,7 @@ export function PencilIcon() {
 
 const CHIP_CAPTION: Record<ChipKind, string> = { owes: 'unpaid', held: 'held for a game', credit: 'on account' };
 
-/** The "+N" chip: a real button; its bubble lists the other balances (Owes "unpaid", Held "held for a game", Credit "on account"). */
+/** The "+N" tag inside the first pill (Zip 153): a real button colored like the first extra balance; its bubble lists the other balances (Owes "unpaid", Held "held for a game", Credit "on account"). */
 function MoreBubble({ chips, name }: { chips: Chip[]; name: string }) {
   const [open, setOpen] = useState(false);
   const [up, setUp] = useState(false);
@@ -138,7 +138,7 @@ function MoreBubble({ chips, name }: { chips: Chip[]; name: string }) {
       <button
         type="button"
         ref={btn}
-        className={`pr-chip pr-more${open ? ' pr-more-open' : ''}`}
+        className={`pr-more pr-t-${rest[0].kind}${open ? ' pr-more-open' : ''}`}
         aria-expanded={open}
         aria-label={`${rest.length} more ${rest.length === 1 ? 'balance' : 'balances'} for ${name}`}
         onClick={() => setOpen((o) => !o)}
@@ -172,6 +172,7 @@ export function PlayersRedoList({ ctx, players, onOpen, onAdd }: { ctx: AdminCtx
         <h3 data-pr-month>{month}</h3>
       </div>
       <div className="pr-card">
+        <div className="pr-grid">
         <div className="pr-head" aria-hidden="true">
           <span className="pr-h-name">Player</span>
           <span className="pr-h-played">Played</span>
@@ -204,17 +205,20 @@ export function PlayersRedoList({ ctx, players, onOpen, onAdd }: { ctx: AdminCtx
                   </span>
                   <span className="pr-bal">
                     {chips.length > 0 && (
-                      <span className={`pr-chip pr-${chips[0].kind}`} data-pr-chip={chips[0].kind} aria-hidden="true">
-                        {CHIP_WORD[chips[0].kind]} {formatPrice(chips[0].cents)}
+                      <span className={`pr-chip pr-${chips[0].kind}${chips.length > 1 ? ' pr-has-tag' : ''}`} data-pr-chip={chips[0].kind}>
+                        <span aria-hidden="true">
+                          {CHIP_WORD[chips[0].kind]} {formatPrice(chips[0].cents)}
+                        </span>
+                        {chips.length > 1 && <MoreBubble chips={chips} name={p.name} />}
                       </span>
                     )}
-                    {chips.length > 1 && <MoreBubble chips={chips} name={p.name} />}
                   </span>
                 </div>
               </li>
             );
           })}
         </ul>
+        </div>
       </div>
       <button type="button" className="btn ghost block small pr-add" onClick={onAdd} data-pr-add>
         Add a person
