@@ -79,11 +79,13 @@ export const SNAP_LEVEL_SQL = (x: string): string =>
  * sign-up (an old level, 3.2, on the nearest of the five). `rows`: the tournament's sign-ups still on the list (status 'in', player active).
  * Nobody's history or roster level counts (Zip 127 counted every player's latest level, so the first person to sign up saw 10 balls). None: {}.
  */
-export function signupLevelCounts(rows: readonly { picked_level: number | null }[]): Record<string, number> {
+export function signupLevelCounts(rows: readonly { picked_level: number | null; approved_level?: number | null }[]): Record<string, number> {
   const out: Record<string, number> = {};
   for (const r of rows) {
-    if (typeof r.picked_level !== 'number' || !Number.isFinite(r.picked_level)) continue;
-    const k = String(snapLevel(r.picked_level));
+    // Zip 154: the level the organizer set in the Level check wins over the player's own pick (approved_level ?? picked_level).
+    const lv = r.approved_level ?? r.picked_level;
+    if (typeof lv !== 'number' || !Number.isFinite(lv)) continue;
+    const k = String(snapLevel(lv));
     out[k] = (out[k] ?? 0) + 1;
   }
   return out;

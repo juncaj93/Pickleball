@@ -163,6 +163,11 @@ describe('zip 127: the five levels', () => {
     expect(signupLevelCounts([r(null)])).toEqual({});
     expect(signupLevelCounts([])).toEqual({});
   });
+
+  it('Zip 154: the organizer-approved level wins over the pick; no approved level falls back to the pick; snapping still applies', () => {
+    expect(signupLevelCounts([{ picked_level: 300, approved_level: 350 }, { picked_level: 300, approved_level: null }, { picked_level: 300 }])).toEqual({ '300': 2, '350': 1 });
+    expect(signupLevelCounts([{ picked_level: 300, approved_level: 340 }, { picked_level: 250, approved_level: 320 }])).toEqual({ '350': 1, '300': 1 });
+  });
 });
 
 // ---------------------------------------------------------------------------------------------------------------------

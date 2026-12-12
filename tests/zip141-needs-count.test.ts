@@ -169,10 +169,10 @@ describe('zip 141 B: Sign up, step 1â€™s pickleballs count only this tournamentâ
     // A signed-up player's saved level changes (a player picks once, so this is the row itself, as the Zip 127 rewrite does): the ball moves.
     w.sql('UPDATE tournament_signups SET picked_level = 400 WHERE tournament_id = ? AND player_id = ?', tid, w.byName.Quinn);
     expect((await w.tour('Vic')).levelCounts).toEqual({ '300': 1, '350': 1, '400': 1 });
-    // The organizer's own level for someone (his pencil, private) never moves a ball: players see what was picked.
+    // Zip 154: the level the organizer sets for someone (Level check) moves their ball: Reese picked 3.0, the organizer made it 2.0.
     expect((await w.ctx.organizer.call('PUT', `/api/admin/tournament/${tid}/level`, { playerId: w.byName.Reese, level: 200 })).status).toBeLessThan(300);
-    expect((await w.tour('Vic')).levelCounts).toEqual({ '300': 1, '350': 1, '400': 1 });
-    // Reese backs out: the 3.0 ball goes.
+    expect((await w.tour('Vic')).levelCounts).toEqual({ '200': 1, '350': 1, '400': 1 });
+    // Reese backs out: the 2.0 ball goes.
     const out = await reese.call('POST', '/api/tournament/back-out', { tournamentId: tid });
     expect(out.status, out.text).toBe(200);
     expect((await w.tour('Vic')).levelCounts).toEqual({ '350': 1, '400': 1 });
