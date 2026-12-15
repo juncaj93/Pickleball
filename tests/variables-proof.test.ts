@@ -186,9 +186,11 @@ describe('Zip 45: Cloudflare variables (the reduced set)', () => {
     EARLY_BIRD: { missing: true, off: false }, // Zip 94, allowed unless "off"
     COURTRESERVE_SYNC: { missing: true, off: false }, // Zip 121, allowed unless "off"
     ALERTS_CLEANUP: { missing: true, off: false }, // Zip 123, allowed unless "off"
+    VENMO_AUTO_PAID: { missing: true, off: false }, // Zip 159, allowed unless "off" (the Settings row ships OFF)
   };
   // Zip 121: COURTRESERVE_FEED_URL is a secret added after Zip 45 (the calendar link, never in wrangler.toml); COURTRESERVE_FETCH a test hook.
-  const NOT_SETTINGS = ['DB', 'ERROR_BOX', 'SANDBOX', 'TELEGRAM_FETCH', 'COURTRESERVE_FEED_URL', 'COURTRESERVE_FETCH']; // the database, the error box binding, View as, a test hook
+  // Zip 159: VENMO_MAIL_SECRET is a secret (the Venmo mail Worker's key, never in wrangler.toml).
+  const NOT_SETTINGS = ['DB', 'ERROR_BOX', 'SANDBOX', 'TELEGRAM_FETCH', 'COURTRESERVE_FEED_URL', 'COURTRESERVE_FETCH', 'VENMO_MAIL_SECRET']; // the database, the error box binding, View as, a test hook
   it('every variable the code reads is known: in the Zip 45 lists, a newer switch (checked), or a binding (F-14)', () => {
     const unknown = [...new Set(READS.map((r) => r.name))].filter((n) => !PLAIN_NAMES.has(n) && !SECRET_NAMES.has(n) && !(n in NEWER_SWITCHES) && !NOT_SETTINGS.includes(n)).sort();
     expect(unknown).toEqual([]);
