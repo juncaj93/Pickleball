@@ -670,10 +670,13 @@ async function main() {
           await shot(v.page, `K-format-${format}-${width}-${scheme}`);
           await v.ctx.close();
           const a = await adminPage({ width, scheme });
-          // Zip 86: the organizer's open card names the format in its gray plan line ("2 courts · Americano · $16"), no Style row before the night.
-          const al = a.page.locator('[data-tm-home-plan]');
-          await al.waitFor({ timeout: 15000 });
-          assert(flat(await al.innerText()).includes(` · ${want.replace(/ \(.*$/, '')} · `) && (await a.page.locator('.tm-home-rule').count()) === 0, flat(await al.innerText()));
+          // Zip 86 named the format in the open card's gray plan line ("2 courts · Americano · $16"). Since Zip 146 the Sign up step has no date yet,
+          // so that row is not drawn and the same words ("Sign up · Americano · $16") ride the gray status line under the tournament's name in the
+          // card's header (data-tm86-status, always drawn, even folded). Read that one; no Style row before the night.
+          const al = a.page.locator('[data-tm-home] [data-tm86-status]');
+          await al.first().waitFor({ timeout: 15000 });
+          const words = await al.first().getAttribute('aria-label');
+          assert(words.startsWith('Sign up · ') && words.includes(` · ${want.replace(/ \(.*$/, '')} · `) && (await a.page.locator('.tm-home-rule').count()) === 0, words);
           await fits(a.page, '[data-tm-home]');
           await a.ctx.close();
           assert(/rgb/.test(color), color);
