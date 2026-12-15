@@ -85,9 +85,31 @@ async function cleanUp(ctx: Ctx, groupId: string): Promise<void> {
   await ctx.db.prepare('DELETE FROM rate_events WHERE kind = ? AND created_at < ?').bind(CAP_KIND, new Date(ctx.nowMs - KEEP_MS).toISOString()).run().catch(() => {});
 }
 
+/**
+ * Google's forwarding confirmation as ONE Telegram (Zip 122), the caller's secret already checked. Zip 159: the Venmo mail Worker's new
+ * private address needs the same confirmation, so /api/cron/venmo-email calls this too. Sent once (the hourly cap bounds a repeat), nothing
+ * stored. A body that is not a confirmation: 400.
+ */
+export async function sendGmailConfirmation(ctx: Ctx, body: Record<string, unknown>): Promise<WaitlistResult> {
+  const confirmation = verifyGoogleConfirmation(body);
+  if (!confirmation) throw new HttpError(400, 'bad_request', 'Bad request.');
+  if (ctx.env.SANDBOX || isPretend(ctx.db)) return { ok: true, sent: false, skipped: 'demo' };
+  const group = await getGroup(ctx.db);
+  if (!group) return { ok: true, sent: false, skipped: 'no_group' };
+  if (!connected(ctx.env)) return { ok: true, sent: false, skipped: 'not_connected' };
+  const row = await ctx.db.prepare('SELECT * FROM organizer_alerts WHERE group_id = ?').bind(group.id).first<AlertRow>();
+  if (!prefsOf(row).enabled) return { ok: true, sent: false, skipped: 'alerts_off' };
+  if (!(await takePlace(ctx))) return { ok: true, sent: false, skipped: 'limit' };
+  const sent = await deliver(ctx, group.id, googleConfirmationMessage(confirmation), false, undefined, true);
+  if (!sent.ok) throw new HttpError(503, 'send_failed', 'Not sent.');
+  return { ok: true, sent: true };
+}
+
 /** POST /api/cron/waitlist-email { kind: 'slot' | 'unreadable' | 'gmail_text', ... }. The secret, or 401 and nothing else. */
 export async function cronWaitlistEmail(ctx: Ctx, body: Record<string, unknown>): Promise<WaitlistResult> {
   if (!cronSecretOk(ctx)) throw new HttpError(401, 'unauthorized', 'Unauthorized.');
+  // A confirmation that reads goes the shared way (same order of checks as before: demo, group, connected, the switch, the cap, send).
+  if (body.kind === 'gmail_text' && verifyGoogleConfirmation(body)) return sendGmailConfirmation(ctx, body);
   // Zip 122: Google's forwarding confirmation is sent as it is (subject + first 600 characters), nothing looked for, nothing stored.
   const confirmation = body.kind === 'gmail_text' ? verifyGoogleConfirmation(body) : null;
   const facts = confirmation ? null : verifyBody(body);

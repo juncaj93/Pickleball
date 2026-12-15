@@ -66,8 +66,11 @@ function lineText(e: ActivityEntry, tz: string, organizer: string, opts: { names
     }
     case 'player_self_added':
       return `${player} added their own name`;
-    case 'marked_paid':
-      return d.confirmed ? `${who} confirmed ${player}’s payment${forDay}` : `${who} marked ${player} paid${forDay}`;
+    case 'marked_paid': {
+      // Zip 159: done by a Venmo email (server/venmoAutoPaid.ts), not by the organizer's own tap.
+      const by = d.venmo === true ? 'Venmo email' : who;
+      return d.confirmed ? `${by} confirmed ${player}’s payment${forDay}` : `${by} marked ${player} paid${forDay}`;
+    }
     case 'marked_unpaid':
       return d.previousAmountCents === undefined && typeof d.creditReturnedCents === 'number'
         ? `${who} took ${player}’s ${formatPrice(d.creditReturnedCents)} credit off the game${forDay}`
@@ -327,14 +330,14 @@ function lineText(e: ActivityEntry, tz: string, organizer: string, opts: { names
     case 'tournament_waitlist':
       return `${player} joined standby for ${tourName(d)}`;
     case 'tournament_ticket_confirmed':
-      return `${who} confirmed ${player}’s ${cents(d.amountCents)} for ${theTour(d)}${num(d.creditCents) > 0 ? ` (${cents(d.creditCents)} back as credit)` : ''}`;
+      return `${d.venmo === true ? 'Venmo email' : who} confirmed ${player}’s ${cents(d.amountCents)} for ${theTour(d)}${num(d.creditCents) > 0 ? ` (${cents(d.creditCents)} back as credit)` : ''}`;
     case 'tournament_ticket_rejected':
       return `${who} said ${player} didn’t pay (${cents(d.amountCents)}) for ${theTour(d)}${num(d.creditCents) > 0 ? ` (${cents(d.creditCents)} back as credit)` : ''}`;
     // Zip 85: Didn't pay after the night started: they played, so they owe it (their You owe card, Money's Tournament tickets card).
     case 'tournament_ticket_owed':
       return `${who} said ${player} didn’t pay for ${theTour(d)}: ${player} owes ${cents(d.amountCents)}`;
     case 'tournament_ticket_marked_paid':
-      return `${who} marked ${player} paid ${cents(d.amountCents)} for ${theTour(d)}`;
+      return `${d.venmo === true ? 'Venmo email' : who} marked ${player} paid ${cents(d.amountCents)} for ${theTour(d)}`;
     case 'tournament_taken_off':
       return `${who} took ${player} off ${theTour(d)}${num(d.amountCents) > 0 ? ` (${cents(d.amountCents)} back as credit)` : ''}${num(d.waitingCents) > 0 ? ` (${cents(d.waitingCents)} waits for your answer to their I paid)` : ''}`;
     case 'tournament_rescheduled':
@@ -531,6 +534,10 @@ function lineText(e: ActivityEntry, tz: string, organizer: string, opts: { names
       return `${who} switched “Simpler player cards” on`;
     case 'player_cards_off':
       return `${who} switched “Simpler player cards” off`;
+    case 'venmo_auto_paid_on':
+      return `${who} switched “Venmo auto-paid” on`;
+    case 'venmo_auto_paid_off':
+      return `${who} switched “Venmo auto-paid” off`;
     case 'venmo_request_on':
       return `${who} switched “Venmo request” on`;
     case 'venmo_request_off':

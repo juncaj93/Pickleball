@@ -1,0 +1,14 @@
+# Zip 159 (🎾159.venmo): the Venmo mail Worker (worker-mail/venmoMail.ts). Free plan. Its only door is Cloudflare Email Routing: one private
+# address on juncaj.net is routed to it (Cloudflare dashboard > juncaj.net > Email > Email Routing > Routing rules). No web address, no cron.
+# Deploy (only AFTER the site's migration 0035 is live): npx wrangler deploy --config worker-mail/wrangler.toml
+# Secret (same value as the Pages project's VENMO_MAIL_SECRET; set it without printing it, see docs/DEPLOY.md):
+#   npx wrangler secret put VENMO_MAIL_SECRET --config worker-mail/wrangler.toml
+# Turn off: delete the routing rule (mail then bounces), or set the site's VENMO_AUTO_PAID = "off" (mail still recorded, nothing marked).
+name = "pickleball-venmo-mail"
+main = "venmoMail.ts"
+compatibility_date = "2025-10-01"
+workers_dev = false
+preview_urls = false
+
+[vars]
+SITE_URL = "https://pickleball-club-9h0.pages.dev"

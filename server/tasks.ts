@@ -211,7 +211,7 @@ export async function smartTestAlert(ctx: Ctx) {
 }
 
 /** Equal-time compare, so the secret can't be guessed a letter at a time. */
-function sameSecret(a: string, b: string): boolean {
+export function sameSecret(a: string, b: string): boolean {
   if (a.length !== b.length || a.length < 32) return false;
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);

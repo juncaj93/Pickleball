@@ -1,4 +1,4 @@
-import { type FormEvent, type KeyboardEvent, lazy, type ReactNode, Suspense, useRef, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'react';
 import { flushHolds } from '../../undoHold';
 import { clearLastAdmin, signedOutLastAdmin } from '../../lastAdmin';
 import { parseDollars } from '../../../shared/money';
@@ -502,6 +502,7 @@ export function SettingsTab({ ctx }: { ctx: AdminCtx }) {
             <TidySwitches ctx={ctx} auto={auto} r3={r3} />
           ) : (
             <>
+              <VenmoAutoPaidRow ctx={ctx} auto={auto} />
               <AlertsCleanupRow ctx={ctx} auto={auto} />
               <CourtReserveRow ctx={ctx} auto={auto} />
               <OverachieverSwitchRow ctx={ctx} auto={auto} />
@@ -1739,6 +1740,44 @@ function HomeCollapseRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
 }
 
 /**
+ * Zip 159, "Venmo auto-paid" (server/venmoAutoPaid.ts): a Venmo "paid you" email that matches one player and one game (or ticket) exactly marks
+ * them paid, the same as Mark paid. Moves money. Ships off; off, every email is still recorded ("would mark paid"). Under the name, ONE line:
+ * when the last Venmo email was read and what happened (Alex: no legend, no explanation). That line is read only here, when Settings opens.
+ */
+function VenmoAutoPaidRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
+  const key = 'venmoAutoPaidAll';
+  const { on, flip } = useFlip(!!ctx.d.venmoAutoPaidForAll, ctx, auto, key, '/api/admin/venmo-auto-paid-switch', 'Venmo auto-paid', true);
+  const [line, setLine] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    api<{ line: string }>('GET', '/api/admin/venmo-status')
+      .then((r) => {
+        if (live) setLine(r.line);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
+  return (
+    <div className="set-row-wrap" data-row={key}>
+      <label className="set-row">
+        <span className="set-label">
+          <span className="set-name">
+            Venmo auto-paid <SaveMark state={auto.rows[key]} />
+          </span>
+          <span className="set-hint" data-venmo-status>
+            {line ?? '\u00a0'}
+          </span>
+        </span>
+        <input type="checkbox" role="switch" className="switch" checked={on} data-venmo-auto-paid-all onChange={(e) => flip(e.target.checked)} />
+      </label>
+      <SaveProblem state={auto.rows[key]} />
+    </div>
+  );
+}
+
+/**
  * "Venmo request" (VENMO_REQUEST, server/venmoRequest.ts): a blue "Venmo request" link per person who owes, only where a Venmo username is
  * saved. Off: only a phone opened with /admin?venmorequest=on. Saves itself, no deploy. Only shows links.
  */
@@ -1840,6 +1879,7 @@ function TidySwitches({ ctx, auto, r3 }: { ctx: AdminCtx; auto: Autosave; r3: bo
   const rest = all.filter((x) => !stable.has(x.key));
   return (
     <div className="switches-tidy" data-switches-tidy>
+      <VenmoAutoPaidRow ctx={ctx} auto={auto} />
       <AlertsCleanupRow ctx={ctx} auto={auto} />
       <CourtReserveRow ctx={ctx} auto={auto} />
       <OverachieverSwitchRow ctx={ctx} auto={auto} />

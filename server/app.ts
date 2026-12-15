@@ -28,6 +28,7 @@ import * as alerts from './alerts';
 import * as tasks from './tasks';
 import * as errorAlerts from './errorAlerts';
 import { cronWaitlistEmail } from './waitlistEmail';
+import { cronVenmoEmail, setVenmoAutoPaidSwitch, venmoStatus } from './venmoAutoPaid';
 import { goText } from './go';
 import { gameDayTextPage } from './gameDayText';
 import { afterTap as secondChanceAfterTap, tapWatchStart as secondChanceWatch } from './secondChance';
@@ -180,6 +181,9 @@ route('PUT', '/api/admin/money-rework', admin.setMoneyRework);
 route('PUT', '/api/admin/instant-taps', admin.setInstantTaps);
 route('PUT', '/api/admin/adjust-credit-switch', admin.setAdjustCreditSwitch);
 route('PUT', '/api/admin/venmo-request-switch', admin.setVenmoRequestSwitch);
+// Zip 159 "Venmo auto-paid": the Settings row and its one status line (read only when Settings shows the row).
+route('PUT', '/api/admin/venmo-auto-paid-switch', setVenmoAutoPaidSwitch);
+route('GET', '/api/admin/venmo-status', venmoStatus);
 route('PUT', '/api/admin/home-collapse-switch', admin.setHomeCollapseSwitch);
 route('PUT', '/api/admin/last-call-switch', admin.setLastCallSwitch);
 route('PUT', '/api/admin/short-games-switch', admin.setShortGamesSwitch);
@@ -318,6 +322,8 @@ route('POST', '/api/cron/tick', (ctx) => tasks.cronTick(ctx));
 route('POST', '/api/cron/report', (ctx, body) => errorAlerts.cronReport(ctx, body, tasks.cronSecretOk(ctx)));
 // Zip 122: a CourtReserve waitlist email, read by the clock Worker's email handler, becomes one Telegram. Same secret; wrong or missing: 401.
 route('POST', '/api/cron/waitlist-email', cronWaitlistEmail);
+// Zip 159: the Venmo mail Worker (worker-mail/) hands over a Venmo email's facts, with its own secret (VENMO_MAIL_SECRET).
+route('POST', '/api/cron/venmo-email', cronVenmoEmail);
 
 export async function handleApi(req: Request, env: Env, nowMs = Date.now(), waitUntil?: (work: Promise<unknown>) => void): Promise<Response> {
   let ctx = makeCtx(req, env, nowMs, waitUntil);

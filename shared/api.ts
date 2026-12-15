@@ -796,6 +796,8 @@ export interface AdminDashboard {
   venmoRequest?: boolean;
   /** Settings > Feature switches > "Venmo request" is on (for everyone). */
   venmoRequestForAll?: boolean;
+  /** Zip 159: Settings > Feature switches > "Venmo auto-paid" is on (server/venmoAutoPaid.ts). */
+  venmoAutoPaidForAll?: boolean;
   /** Settings > Feature switches > "Animations, players": the effective state for everyone (wrangler.toml MOTION, changed by the row). */
   motionPlayersForAll?: boolean;
   /** Settings > Feature switches > "Animations, organizer": the effective state for everyone (wrangler.toml MOTION_ADMIN, changed by the row). */

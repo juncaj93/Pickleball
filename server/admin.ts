@@ -7,7 +7,7 @@ import { formatCents, formatPrice } from '../shared/money';
 import { usableFor } from './creditActions';
 import { DEFAULT_VENUE_NAME, normalizeSettings, zelleNumberOf } from '../shared/settings';
 import { MONEY_STATE, reopenBlockers, reopenBlockersRead, sqlText } from './finalize';
-import { directLoadForAll, fewerDb, fewerQueriesForAll, lastScreenAdminFlags, lastScreenForAll, setDirectLoadForAll, setFewerQueriesForAll, setLastScreenAdminForAll, setLastScreenForAll } from './speed';
+import { directLoadForAll, fewerDb, SWITCH_READ, fewerQueriesForAll, lastScreenAdminFlags, lastScreenForAll, setDirectLoadForAll, setFewerQueriesForAll, setLastScreenAdminForAll, setLastScreenForAll } from './speed';
 import { pendingRequestViews, requestPlayersRead } from './creditActions';
 import { formatDateTime, formatShortDate, formatTimeRange, localParts, zonedTimeToUtc } from '../shared/time';
 import { earlyBirdForAll } from './earlyBird';
@@ -21,6 +21,7 @@ import { adjustCreditFor, adjustCreditForAll, setAdjustCreditForAll } from './ad
 import { homeCollapseForAll, setHomeCollapseForAll } from './homeCollapse';
 import { colorCleanupFor, colorCleanupForAll, playerCardsFor, playerCardsForAll, setColorCleanupForAll, setPlayerCardsForAll, setTonightGlowForAll, tonightGlowFor, tonightGlowForAll } from './zip7';
 import { setVenmoRequestForAll, venmoRequestFor, venmoRequestForAll } from './venmoRequest';
+import { VENMO_AUTO_PAID_TASK } from '../shared/venmoAutoPaid';
 import { adjustReasonColumn, cleanReason, planAdjust, signedPrice } from '../shared/adjustCredit';
 import { setTimeShiftForAll, timeShiftFor, timeShiftForAll } from './timeShift';
 import { setPayAlwaysForAll, payAlwaysForAll } from './payAlways';
@@ -523,6 +524,8 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     adjustCreditForAll: await adjustCreditForAll(ctx.db, group.id),
     ...((await venmoRequestFor(ctx, group.id)) ? { venmoRequest: true } : {}),
     venmoRequestForAll: await venmoRequestForAll(ctx.db, group.id),
+    // Zip 159 "Venmo auto-paid": the Settings row's state (the shared switch read: no new trip).
+    venmoAutoPaidForAll: !!(await ctx.db.prepare(SWITCH_READ).bind(group.id, VENMO_AUTO_PAID_TASK).first().catch(() => null)),
     homeCollapseForAll: await homeCollapseForAll(ctx.db, group.id),
     ...((await tonightGlowFor(ctx, group.id)) ? { tonightGlow: true } : {}),
     tonightGlowForAll: await tonightGlowForAll(ctx.db, group.id),
@@ -1551,6 +1554,15 @@ async function answerClaimOn(ctx: Ctx, group: GroupRow, session: SessionRow, pla
 
 export async function setPayment(ctx: Ctx, body: Record<string, unknown>) {
   const { group, session } = await adminSession(ctx);
+  return setPaymentFor(ctx, group, session, body);
+}
+
+/**
+ * The organizer's Mark paid / Unmark on one seat, after the sign-in. Zip 159: the Venmo email path (server/venmoAutoPaid.ts) calls this very
+ * function, so an automatic Mark paid does exactly what the tap does (credit, History, the unpaid cards, an I paid waiting). `auditExtra` adds
+ * to the History line's details (the Venmo path's `venmo: true`); absent, the line is exactly as before.
+ */
+export async function setPaymentFor(ctx: Ctx, group: GroupRow, session: SessionRow, body: Record<string, unknown>, auditExtra?: Record<string, unknown>) {
   const playerId = v.id(body.playerId, 'playerId');
   const paid = v.bool(body.paid, 'paid');
   const seen = body.seen === undefined ? null : v.optionalText(body.seen, 'seen', 200);
@@ -1568,7 +1580,7 @@ export async function setPayment(ctx: Ctx, body: Record<string, unknown>) {
     if (!(await extendedTimeFor(ctx, group.id))) throw new HttpError(409, 'changed', 'This just changed. Look again.');
     await markSharesWithSeat(ctx, session.id, playerId, extCents);
     try {
-      const out = await applyPayment(ctx, group, session, playerId, paid, null, undefined, body.cents === undefined ? null : v.cents(body.cents, 'cents'), seen);
+      const out = await applyPayment(ctx, group, session, playerId, paid, null, undefined, body.cents === undefined ? null : v.cents(body.cents, 'cents'), seen, auditExtra);
       await audit(ctx.db, group.id, session.id, 'extension_marked_paid', { player: (await loadRoster(ctx.db, session.id)).find((r) => r.player_id === playerId)?.display_name, playerId, amountCents: extCents, withGame: true }, ctx.nowIso);
       return out;
     } catch (err) {
@@ -1576,7 +1588,7 @@ export async function setPayment(ctx: Ctx, body: Record<string, unknown>) {
       throw err;
     }
   }
-  const out = await applyPayment(ctx, group, session, playerId, paid, null, undefined, body.cents === undefined ? null : v.cents(body.cents, 'cents'), seen);
+  const out = await applyPayment(ctx, group, session, playerId, paid, null, undefined, body.cents === undefined ? null : v.cents(body.cents, 'cents'), seen, auditExtra);
   // Extra time paid together with this seat ("$17 due") follows the seat's Mark paid / Unmark: one write, no read; also with the switch
   // off, so a payment made while it was on can always be settled. Only when the seat itself changed (a stale tap moves nothing).
   if (via && (out as { changed?: boolean }).changed !== false) await followSeat(ctx, group.id, session.id, playerId, paid);
@@ -1616,6 +1628,8 @@ export async function applyPayment(
   shownCents: number | null = null,
   /** The seat's money as the organizer's screen showed it (shared/credit.ts moneySeen; optional): refused if it changed. */
   seen: string | null = null,
+  /** Zip 159: more details for the History line of a Mark paid (the Venmo email's `venmo: true`). Absent: exactly as before. */
+  auditExtra?: Record<string, unknown>,
 ) {
   const roster = await loadRoster(ctx.db, session.id);
   // The organizer pays the venue, not the other players. Their Mark paid / Unmark mean "Court paid" / "Court due".
@@ -1727,7 +1741,7 @@ export async function applyPayment(
         if ((now?.status === 'confirmed' || fee) && now?.payment_status === 'paid' && !now.refunded_at && !now.self_paid_at) return { ok: true, changed: false };
         throw new HttpError(409, 'changed', `${row.display_name}’s payment just changed. Look again.`);
       }
-      await audit(ctx.db, group.id, session.id, 'marked_paid', { player: row.display_name, confirmed: true }, ctx.nowIso);
+      await audit(ctx.db, group.id, session.id, 'marked_paid', { player: row.display_name, confirmed: true, ...auditExtra }, ctx.nowIso);
       // Zip 49 (M-1, F-4): the confirmed money now matches what the seat owes today (charged, shown and kept agree).
       await fitConfirmedClaim(ctx, group, session, row, fee);
       return { ok: true, changed: true };
@@ -1764,7 +1778,7 @@ export async function applyPayment(
       group.id,
       session.id,
       self ? 'player_self_paid' : 'marked_paid',
-      { player: row.display_name, amountCents: price, cashCents: price - used, creditCents: used },
+      { player: row.display_name, amountCents: price, cashCents: price - used, creditCents: used, ...(self ? {} : auditExtra) },
       ctx.nowIso,
       actor ?? (self ? self : 'organizer'),
       self ? phoneTagOf(ctx) : null,

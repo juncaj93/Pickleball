@@ -80,6 +80,11 @@ export interface Env {
   PLAYER_CARDS_SIMPLE?: string;
   /** "Venmo request" (a Venmo request link per person who owes, organizer screens): the kill switch, allowed unless "off". Who gets it: Settings > Feature switches, /admin?venmorequest=on (server/venmoRequest.ts). A wrangler.toml var. */
   VENMO_REQUEST?: string;
+  /** Zip 159 "Venmo auto-paid": the kill switch, allowed unless "off" (off: Venmo emails are still recorded, nothing is ever marked). Who gets it:
+   *  Settings > Feature switches (server/venmoAutoPaid.ts). A wrangler.toml var. */
+  VENMO_AUTO_PAID?: string;
+  /** Zip 159: shared with the Venmo mail Worker (worker-mail/): only a caller that knows it can hand the site a Venmo email's facts. A secret. */
+  VENMO_MAIL_SECRET?: string;
   /** "Last call texts" (the night-before Check-in and Need players words Alex asked for, Zip 8): the kill switch, allowed unless "off". Who gets it: Settings > Feature switches, /admin?lastcall=on (server/lastCall.ts). A wrangler.toml var. */
   LAST_CALL_TEXTS?: string;
   /** "Short games" (Zip 9, 1.5 hour games priced from shared/gameLength.ts): the kill switch, allowed unless "off". Who gets it: Settings > Feature switches, ?shortgames=on (server/zip9.ts). CHANGES MONEY for 1.5 hour games. */

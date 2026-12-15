@@ -69,6 +69,27 @@ import {
 
 const money = (k: TicketRow): TicketMoney => ({ priceCents: k.price_cents, creditCents: k.credit_cents, paidCents: k.paid_cents, claimCents: k.claim_cents });
 
+/**
+ * Zip 159: what the organizer's answer on this ticket would take right now, read the way ticketActionFor's own checks read it: an I paid
+ * waiting (or an owed ticket) is answered with "confirm" for exactly its amount; otherwise "mark_paid" for what is still owed at the price
+ * that applies now. Null when neither would go through (tickets closed, not on the list, nothing owed, Only me, the switch off for players).
+ * The Venmo email path uses it to decide (and, while its switch is off, to say what it WOULD do); the write itself is ticketActionFor,
+ * which checks everything again.
+ */
+export async function ticketAnswerNow(ctx: Ctx, group: GroupRow, t: TournamentRow, playerId: string): Promise<{ action: 'confirm' | 'mark_paid'; cents: number } | null> {
+  const k = await ticketOf(ctx.db, t.id, playerId);
+  // An I paid still waiting, or a debt from Didn't pay after the night started: the same answer Alex's Paid gives, for exactly that amount.
+  if (k && k.claim_cents > 0) return { action: 'confirm', cents: k.claim_cents };
+  if (statusOf(t) !== 'tickets' || salesClosed(t, group.timezone, ctx.nowMs)) return null;
+  const signup = await mySignup(ctx.db, t.id, playerId);
+  if (!signup || signup.status !== 'in') return null;
+  if (playerId === (await organizerIdOf(ctx.db, group))) return null;
+  if (t.visibility !== 'all' || !(await tournamentsFlags(ctx, group.id)).forAll) return null;
+  const price = ticketPrice(t, k, false, await earlyBirdOn(ctx, group.id, t), ctx.nowMs);
+  const owed = k ? ticketOwed({ ...money(k), priceCents: price }) : price;
+  return owed > 0 ? { action: 'mark_paid', cents: owed } : null;
+}
+
 /** SQL: the tournament is still taking tickets exactly as read (the same date and price). */
 const ticketsOpenSql = (t: TournamentRow) =>
   `EXISTS (SELECT 1 FROM tournaments WHERE id = ${sqlText(t.id)} AND status = 'tickets' AND final_date = ${sqlText(t.final_date ?? 'none')} AND ticket_cents = ${Number(t.ticket_cents) | 0}${earlyGuard(t)})`;
@@ -360,7 +381,15 @@ export async function setPayBy(ctx: Ctx, body: Record<string, unknown>) {
  */
 export async function adminTicket(ctx: Ctx, body: Record<string, unknown>, markedPaid = false) {
   const group = await organizerOn(ctx);
-  const id = v.id(ctx.params.id, 'tournament');
+  return ticketActionFor(ctx, group, v.id(ctx.params.id, 'tournament'), body, markedPaid);
+}
+
+/**
+ * The organizer's ticket answer after the sign-in (and the Tournaments switch). Zip 159: the Venmo email path (server/venmoAutoPaid.ts) calls
+ * this very function for "mark_paid" and "confirm", so it does exactly what the tap does. `auditExtra` adds to the History line's details
+ * (the Venmo path's `venmo: true`); absent, everything is exactly as before.
+ */
+export async function ticketActionFor(ctx: Ctx, group: GroupRow, id: string, body: Record<string, unknown>, markedPaid = false, auditExtra?: Record<string, unknown>): Promise<Record<string, unknown>> {
   const t = await ctx.db.prepare(`SELECT ${TOURNAMENT_COLS} FROM tournaments WHERE id = ? AND group_id = ?`).bind(id, group.id).first<TournamentRow>();
   if (!t) throw new HttpError(404, 'not_found', 'That tournament is gone. Look again.');
   const playerId = v.id(body.playerId, 'playerId');
@@ -393,7 +422,7 @@ export async function adminTicket(ctx: Ctx, body: Record<string, unknown>, marke
   const owedBefore = !!k && isOwedClaim(k);
   // An owed ticket, or an I paid sent on one since: Paid gives it the spot it played in.
   const fromOwed = !!k && k.claim_cents > 0 && fromOwedClaim(k.claim_at);
-  if (action === 'mark_paid' && fromOwed) return adminTicket(ctx, { ...body, action: 'confirm' }, true);
+  if (action === 'mark_paid' && fromOwed) return ticketActionFor(ctx, group, id, { ...body, action: 'confirm' }, true, auditExtra);
   if (action === 'confirm' || action === 'reject') {
     if (!k || k.claim_cents === 0) throw new HttpError(409, 'nothing_waiting', `${name} has no I paid waiting. Look again.`);
     if (shown !== null && shown !== k.claim_cents) throw new HttpError(409, 'amount_changed', `${name}’s I paid changed. Look again.`);
@@ -438,7 +467,7 @@ export async function adminTicket(ctx: Ctx, body: Record<string, unknown>, marke
       group.id,
       null,
       action === 'confirm' ? 'tournament_ticket_confirmed' : owes ? 'tournament_ticket_owed' : 'tournament_ticket_rejected',
-      { tournament: t.name, player: name, playerId, amountCents: k.claim_cents, ...(credited ? { creditCents: credited } : {}), ...(markedPaid ? { marked: true } : {}) },
+      { tournament: t.name, player: name, playerId, amountCents: k.claim_cents, ...(credited ? { creditCents: credited } : {}), ...(markedPaid ? { marked: true } : {}), ...(action === 'confirm' ? auditExtra : {}) },
       ctx.nowIso,
     );
     return { ok: true, ...answerOf(after), creditCents: credited, ...(owes ? { owedCents: k.claim_cents } : {}) };
@@ -477,7 +506,7 @@ export async function adminTicket(ctx: Ctx, body: Record<string, unknown>, marke
     const res = await ctx.db.batch([write, ...fillSpotsStatements(ctx.db, group.id, t.id, ctx.nowIso)]).catch(lookAgainOn);
     if ((res[0].meta?.changes ?? 0) !== 1) throw new HttpError(409, 'tournament_changed', `${name}’s ticket just changed. Look again.`);
     await tellPromoted(ctx, group, peek);
-    await audit(ctx.db, group.id, null, 'tournament_ticket_marked_paid', { tournament: t.name, player: name, playerId, amountCents: owed }, ctx.nowIso);
+    await audit(ctx.db, group.id, null, 'tournament_ticket_marked_paid', { tournament: t.name, player: name, playerId, amountCents: owed, ...auditExtra }, ctx.nowIso);
     return { ok: true, changed: true, ...answerOf(await ticketOf(ctx.db, t.id, playerId)) };
   }
 
