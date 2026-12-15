@@ -101,6 +101,9 @@ export function SessionCardR2({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSe
   const todayOrComing = dayNum(Date.parse(s.startsAt)) >= dayNum(now);
   // Zip 29: everyone who is in has paid (a green check), or somebody still owes (amber $). Nobody in yet: the plain green $ as before.
   const paidState = inCount > 0 ? (s.paidCount >= inCount ? 'all' : 'owed') : 'none';
+  // Zip 158: on the game's own date (Eastern), while the game has not ended and somebody confirmed still owes, the money pill is amber.
+  // Before game day it stays gray; once the game is over (or finalized) it behaves as before.
+  const gameDayOwed = paidState === 'owed' && !canceled && !isPlayed(s) && dayNum(Date.parse(s.startsAt)) === dayNum(now) && !(now >= Date.parse(s.endsAt));
   // The money pill opens the players list (one opener for the sync-on and sync-off cards).
   const openPlayers = () => ctx.open('roster', s.id);
   // Zip 86: the green stripe on the left only when the organizer is In (the tap shows at once).
@@ -158,6 +161,7 @@ export function SessionCardR2({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSe
                   className={`r86-paid cr-paid${paidFlash ? ' m-flash' : ''}`}
                   data-paid-cell
                   data-paid-state={paidState}
+                  data-gameday-owed={gameDayOwed ? 'yes' : undefined}
                   data-all-paid={inCount > 0 && s.paidCount === inCount ? 'yes' : undefined}
                   aria-label={`${s.paidCount} of ${inCount} paid. Open the players list.`}
                   onClick={openPlayers}
@@ -312,6 +316,7 @@ export function SessionCardR2({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSe
               className={`r86-paid${paidFlash ? ' m-flash' : ''}`}
               data-paid-cell
               data-paid-state={paidState}
+                  data-gameday-owed={gameDayOwed ? 'yes' : undefined}
               data-all-paid={inCount > 0 && s.paidCount === inCount ? 'yes' : undefined}
               aria-label={`${s.paidCount} of ${inCount} paid. Open the players list.`}
               onClick={openPlayers}

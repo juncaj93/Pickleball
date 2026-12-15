@@ -306,3 +306,15 @@
     width: 44px;
   }
 }
+/* Zip 158: game day, somebody confirmed still owes: the money pill takes the site's amber (the "haven't paid" card's tones).
+   Light: #7a4800 on #fcf0d2; dark: #f4cd70 on #33270b (both well above 4.5:1). Same size and place, no new words. */
+.r86-paid[data-gameday-owed='yes'] {
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+  border-color: var(--warn-edge);
+  box-shadow: 0 0 0 1px var(--warn-edge);
+}
+.r86-paid[data-gameday-owed='yes'] .r86-paid-mark {
+  background: var(--warn-fg);
+  color: var(--warn-bg);
+}
