@@ -1742,25 +1742,36 @@ function HomeCollapseRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
 /**
  * Zip 159, "Venmo auto-paid" (server/venmoAutoPaid.ts): a Venmo "paid you" email that matches one player and one game (or ticket) exactly marks
  * them paid, the same as Mark paid. Moves money. Ships off; off, every email is still recorded ("would mark paid"). Under the name, ONE line:
- * when the last Venmo email was read and what happened (Alex: no legend, no explanation). That line is read only here, when Settings opens.
+ * when the last Venmo email was read and what happened (Alex: no legend, no explanation). That line is read only here, the first time the Feature switches section is opened.
  */
 function VenmoAutoPaidRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
   const key = 'venmoAutoPaidAll';
   const { on, flip } = useFlip(!!ctx.d.venmoAutoPaidForAll, ctx, auto, key, '/api/admin/venmo-auto-paid-switch', 'Venmo auto-paid', true);
   const [line, setLine] = useState<string | null>(null);
+  const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    // Asked once, the first time the Feature switches section is open (they all start closed), so opening the Settings tab asks nothing new.
+    const section = box.current?.closest('details') ?? null;
     let live = true;
-    api<{ line: string }>('GET', '/api/admin/venmo-status')
-      .then((r) => {
-        if (live) setLine(r.line);
-      })
-      .catch(() => {});
+    let asked = false;
+    const ask = () => {
+      if (asked || (section && !section.open)) return;
+      asked = true;
+      api<{ line: string }>('GET', '/api/admin/venmo-status')
+        .then((r) => {
+          if (live) setLine(r.line);
+        })
+        .catch(() => {});
+    };
+    ask();
+    section?.addEventListener('toggle', ask);
     return () => {
       live = false;
+      section?.removeEventListener('toggle', ask);
     };
   }, []);
   return (
-    <div className="set-row-wrap" data-row={key}>
+    <div className="set-row-wrap" data-row={key} ref={box}>
       <label className="set-row">
         <span className="set-label">
           <span className="set-name">
