@@ -13,7 +13,7 @@ import type { FormatVote, PlayerTicketsView, PlayerTournamentView } from '../../
 import { DEFAULT_FORMAT_VOTE, dayShort, formatLine, formatName, monthsBetween, monthSpan, shortClock, snapLevelOrNull, startLabel, stubParts } from '../../shared/tournament';
 import { payByLabel, payCountdown, placeWord } from '../../shared/tournamentTickets';
 import { earlyCardOf } from '../../shared/earlyBird';
-import { recDiffers } from '../../shared/levelCheck';
+import { recShown } from '../../shared/levelCheck';
 import { levelUpOnNext, signupStartLevel } from '../../shared/levelUp';
 import { formatPrice, venmoPayUrl } from '../../shared/money';
 import { api, ApiError, useNow, VIEW_ONLY_MESSAGE } from '../lib';
@@ -1257,7 +1257,7 @@ function SignUpSheet({
   // Zip 95 (pictures 3 and 4): the level the organizer recommended: a green "RECOMMENDED" tag on its row. Zip 126: the player's Rec, shown
   // when it DIFFERS from the previous level (higher or lower). Zip 127 (Alex, Dec 4; replaces "the previous level stays picked"): the sheet
   // opens with that Rec SELECTED; the previous level keeps its gray PREVIOUS pill and one tap switches back.
-  const recommended = recDiffers(t.recommendedLevel, previous) ? t.recommendedLevel! : null;
+  const recommended = recShown(t.recommendedLevel, previous) ? t.recommendedLevel! : null;
   // Steps: 1 level, 2 partner (Pick your partner only), 3 dates. A level picked before skips step 1 (Alex: a level is picked once).
   const firstStep: 1 | 2 | 3 = locked === null ? 1 : partnerOn ? 2 : 3;
   const [step, setStep] = useState<1 | 2 | 3>(firstStep);
