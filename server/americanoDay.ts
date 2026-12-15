@@ -22,7 +22,7 @@ import { claimTime, isPinText, pinOf, pinText, rollCourts } from '../shared/roll
 import { dropBrokenBreaks, lateSpans, type LateMark, nudgeWords, openMarks, parseLate, parseMaybe } from '../shared/lateArrivals';
 import { reorderAmericano, sitWords } from '../shared/firstSit';
 import { firstAnswer, saidScore } from '../shared/partnerTaps';
-import { MAX_SCORE } from '../shared/scores';
+import { americanoScoreProblem, MAX_SCORE } from '../shared/scores';
 import { americanoNight, bonusRound, onCourtFor, gamesDiffer, isAmericanoSlot, type Levels, pairSlot, pointsTable, slotPair, winLoss } from '../shared/americanoSchedule';
 import { ppgLines } from '../shared/ppg';
 import { americanoPlan, BREAK_MINUTES, clockLabel, type GameTo, ROUND_MINUTES, WARM_UP } from '../shared/tournamentPlan';
@@ -853,10 +853,15 @@ function readScore(raw: unknown, label: string): number {
   void label;
   return n;
 }
-export function readPair(body: Record<string, unknown>, first: string, second: string): [number, number] {
+/** Zip 155: `americano` true on an Americano night: each side 0 to 11 and a tie at 11 is not allowed (the server's rule, whatever the screens do). */
+export function readPair(body: Record<string, unknown>, first: string, second: string, americano = false): [number, number] {
   const x = readScore(body[first], first);
   const y = readScore(body[second], second);
-  if (x === y) throw new HttpError(400, 'invalid_score', 'A game has a winner. Fix the score.');
+  if (americano) {
+    const why = americanoScoreProblem(x, y);
+    if (why) throw new HttpError(400, 'invalid_score', why);
+  }
+  if (x === y) throw new HttpError(400, 'invalid_score', americano && x === 11 ? 'Americano games stop at 11, no win by 2. Fix the score.' : 'A game has a winner. Fix the score.');
   return [x, y];
 }
 
@@ -897,7 +902,7 @@ export async function americanoGameAction(ctx: Ctx, who: TournamentActor, t: Tou
   // Zip 88 (rolling courts): a game can be scored as soon as it is on a court; one still waiting for a court cannot.
   if (!seen!.started && !done(seen!)) bad('not_yet', NOT_ON_COURT);
   // A bad score is refused before anything is written.
-  const sent = readPair(body, 'mine', 'theirs');
+  const sent = readPair(body, 'mine', 'theirs', true);
   const rows = await ensureRows(ctx, t, night, ctx.nowIso);
   // Zip 88: the courts as they are, saved before this score moves anything.
   await saveAmericanoCourts(ctx, t, tz);
@@ -967,7 +972,7 @@ export async function americanoGamesAction(ctx: Ctx, body: Record<string, unknow
   const before = amFacts(t, night.signups, night.tickets, night.games, group.timezone, ctx.nowMs);
   // Bad input is refused before the night's rows are written.
   if ((action === 'score' || action === 'clear') && typeof body.seen !== 'string') throw new HttpError(400, 'invalid_seen', 'Look again.');
-  const pair = action === 'score' ? readPair(body, 'a', 'b') : null;
+  const pair = action === 'score' ? readPair(body, 'a', 'b', true) : null;
   if (action === 'apply') {
     const from = Number(body.fromRound);
     if (!Number.isInteger(from) || from < 1 || (body.to !== 9 && body.to !== 7)) throw new HttpError(400, 'invalid_apply', 'Pick a round and 9 or 7.');

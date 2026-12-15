@@ -4,6 +4,20 @@
 /** Highest score a side can enter (a game that runs on past 11, win by 2). The server refuses more (server/americanoDay.ts readPair). */
 export const MAX_SCORE = 30;
 
+/**
+ * Zip 155: Americano games only. Each side is 0 to 11 and the two scores are never both 11 (no win by 2, so a tie at 11 is not a result).
+ * Locked doubles and Pick your partner keep MAX_SCORE (30). Scores already saved above 11 are never touched by these helpers.
+ */
+export const AMERICANO_MAX = 11;
+export const AMERICANO_CAP_NOTE = 'Americano games stop at 11, no win by 2.';
+/** The highest this side can go right now, given the other side's score (10 when the other side already sits at 11). */
+export const americanoSideMax = (other: number): number => (other >= AMERICANO_MAX ? AMERICANO_MAX - 1 : AMERICANO_MAX);
+/** Why an Americano pair of scores is refused, in plain words; null when it is fine (equal scores are refused elsewhere). */
+export function americanoScoreProblem(a: number, b: number): string | null {
+  if (a > AMERICANO_MAX || b > AMERICANO_MAX) return `Americano games stop at ${AMERICANO_MAX}. Pick a score from 0 to ${AMERICANO_MAX}.`;
+  return null;
+}
+
 /** "11–7" (en dash, the pictures' look): mine first. */
 export const scorePair = (mine: number, theirs: number): string => `${mine}–${theirs}`;
 

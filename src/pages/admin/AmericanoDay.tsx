@@ -7,7 +7,7 @@ import type { AdminRoundGame, AdminRoundsView, AdminTournamentView } from '../..
 import { api, ApiError, VIEW_ONLY_MESSAGE } from '../../lib';
 import { AlertCard } from '../../AlertCard';
 import { Sheet, useToast } from '../../ui';
-import { MAX_SCORE, scoreHint } from '../../../shared/scores';
+import { AMERICANO_CAP_NOTE, MAX_SCORE, americanoSideMax, scoreHint } from '../../../shared/scores';
 import type { AdminCtx } from '../Admin';
 import { ScoreboardSheet } from './Scoreboard';
 import { afterRoundWords, roundGame } from './scoreboardData';
@@ -277,9 +277,12 @@ function NightCard({ ctx, t, r }: { ctx: AdminCtx; t: AdminTournamentView; r: Ad
 }
 
 /** One side's number with − and + (44 px). Zip 72: Locked doubles' Fix sheet uses it too (src/pages/admin/TournamentDay.tsx). */
-export function Stepper({ label, value, onChange, id }: { label: string; value: number; onChange: (next: (n: number) => number) => void; id: string }) {
+export function Stepper({ label, value, onChange, id, cap, onCapTap }: { label: string; value: number; onChange: (next: (n: number) => number) => void; id: string; cap?: number; onCapTap?: () => void }) {
   // One more or one less than the number as it is now (never a number from an earlier draw, so quick taps all count).
-  const step = (d: number) => onChange((n) => Math.max(0, Math.min(MAX_SCORE, n + d)));
+  // Zip 155: `cap` (Americano only) is the highest this side can go now; a grayed + still hears the tap so the sheet can say why.
+  const top = cap ?? MAX_SCORE;
+  const step = (d: number) => onChange((n) => (d < 0 ? Math.max(0, n - 1) : Math.min(top, n + 1)));
+  const atTop = value >= top;
   return (
     <div className="tm-am-step-row" data-tm-am-step={id}>
       <span className="tm-am-step-name">{label}</span>
@@ -290,7 +293,7 @@ export function Stepper({ label, value, onChange, id }: { label: string; value: 
         <b className="tm-am-step-num" data-tm-am-num={id}>
           {value}
         </b>
-        <button type="button" className="tm-am-step" aria-label={`${label}: one more`} onClick={() => step(1)} disabled={value >= MAX_SCORE} data-tm-am-plus={id} data-tap-repeat>
+        <button type="button" className="tm-am-step" aria-label={`${label}: one more`} aria-disabled={cap !== undefined && atTop ? true : undefined} onClick={() => (cap !== undefined && atTop ? onCapTap?.() : step(1))} disabled={cap === undefined && atTop} data-tm-am-plus={id} data-tap-repeat>
           +
         </button>
       </span>
@@ -304,8 +307,10 @@ function FixSheet({ ctx, t, g, onClose }: { ctx: AdminCtx; t: AdminTournamentVie
   const [a, setA] = useState(11);
   const [b, setB] = useState(0);
   const [seen, setSeen] = useState<string | null>(null);
+  const [capNote, setCapNote] = useState(false);
   if (g && seen !== `${g.num}:${g.stamp}`) {
     setSeen(`${g.num}:${g.stamp}`);
+    setCapNote(false);
     setA(g.scoreA ?? g.playTo);
     setB(g.scoreB ?? 0);
   }
@@ -314,8 +319,13 @@ function FixSheet({ ctx, t, g, onClose }: { ctx: AdminCtx; t: AdminTournamentVie
     <Sheet calmFocus open={!!g} title={g ? `${g.status === 'done' ? 'Fix' : 'Set'} · Round ${g.round} · ${where(g)}` : 'Fix'} onClose={onClose} className="tm-gd-sheet">
       {g && (
         <div className="stack" data-tm-am-fix-sheet={g.num}>
-          <Stepper label={pair(g.a.names)} value={a} onChange={setA} id="a" />
-          <Stepper label={pair(g.b.names)} value={b} onChange={setB} id="b" />
+          <Stepper label={pair(g.a.names)} value={a} onChange={setA} id="a" cap={americanoSideMax(b)} onCapTap={() => setCapNote(true)} />
+          <Stepper label={pair(g.b.names)} value={b} onChange={setB} id="b" cap={americanoSideMax(a)} onCapTap={() => setCapNote(true)} />
+          {capNote && (
+            <p className="tm-am-hint" role="status" data-tm-cap-note>
+              {AMERICANO_CAP_NOTE}
+            </p>
+          )}
           {scoreHint(a, b, g.playTo) && (
             <p className="tm-am-hint" role="status" data-tm-score-hint>
               {scoreHint(a, b, g.playTo)}

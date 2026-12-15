@@ -614,7 +614,8 @@ span.tm-gd-team-text {
   font-weight: 700;
   cursor: pointer;
 }
-.tm-am-step:disabled {
+.tm-am-step:disabled,
+.tm-am-step[aria-disabled='true'] {
   opacity: 0.4;
 }
 .tm-am-step-num {

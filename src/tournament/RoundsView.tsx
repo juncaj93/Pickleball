@@ -302,6 +302,7 @@ export function RoundsBody({ t, day: real, onChanged }: { t: PlayerTournamentVie
         open={sheet !== null}
         labels={[pair('You', sheet?.r.partner ?? ''), sheet?.r.opponents ? pair(sheet.r.opponents[0], sheet.r.opponents[1]) : '']}
         playTo={sheet?.r.playTo ?? 11}
+        americanoKey={t.id}
         busy={busy}
         onClose={() => setSheet(null)}
         onSubmit={(mine, theirs) => {

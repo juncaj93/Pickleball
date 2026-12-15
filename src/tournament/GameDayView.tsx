@@ -12,7 +12,7 @@ import type { LateCard, PlayerDayBreak, PlayerDayGame, PlayerDayView, PlayerTour
 import { api, ApiError, storageGet, storageSet, VIEW_ONLY_MESSAGE } from '../lib';
 import { CourtMap } from '../GameDay';
 import { Sheet, useToast } from '../ui';
-import { diffLabel, groupName, MAX_SCORE, resultTag, scoreHint } from '../../shared/scores';
+import { AMERICANO_CAP_NOTE, AMERICANO_MAX, americanoSideMax, diffLabel, groupName, MAX_SCORE, resultTag, scoreHint } from '../../shared/scores';
 import { AlsoNowCard, PlayoffCard, TieCard, WheelPickedCard } from './TieCards';
 import './gameday-tour.css';
 import { StartsSoonCard } from './Reveal';
@@ -487,12 +487,18 @@ function YourTeamCard({ t, day, onChanged }: { t: PlayerTournamentView; day: Pla
   );
 }
 
-/** One side's number with − and + (44 px), and the number itself can be typed. */
-function ScoreRow({ label, value, onChange, testId }: { label: string; value: number; onChange: (next: (n: number) => number) => void; testId: string }) {
-  const clamp = (n: number) => Math.max(0, Math.min(MAX_SCORE, Math.round(n)));
+/**
+ * One side's number with − and + (44 px), and the number itself can be typed. Zip 155: `cap` (Americano) is the highest this side can go right
+ * now (11, or 10 when the other side sits at 11). A + at the cap is grayed but still hears the tap, so the sheet can say why once.
+ */
+function ScoreRow({ label, value, onChange, testId, cap, onCapTap }: { label: string; value: number; onChange: (next: (n: number) => number) => void; testId: string; cap?: number; onCapTap?: () => void }) {
+  const top = cap ?? MAX_SCORE;
+  // A number already past the cap (an old game) is only ever lowered, never raised or refused when viewed.
+  const clamp = (n: number) => Math.max(0, Math.min(top, Math.round(n)));
   // − and + work on the number as it is now (quick taps all count); typing sets it.
   const set = (n: number) => onChange(() => clamp(n));
-  const step = (d: number) => onChange((n) => clamp(n + d));
+  const step = (d: number) => onChange((n) => (d < 0 ? Math.max(0, n - 1) : clamp(n + d)));
+  const atTop = value >= top;
   return (
     <div className="tc-gd-score-row" data-tc-score-row={testId}>
       <span className="tc-gd-score-name">{label}</span>
@@ -511,12 +517,40 @@ function ScoreRow({ label, value, onChange, testId }: { label: string; value: nu
           onFocus={(e) => e.target.select()}
           data-tc-score-num={testId}
         />
-        <button type="button" className="tc-gd-round tc-gd-step" aria-label={`${label}: one more`} onClick={() => step(1)} disabled={value >= MAX_SCORE} data-tc-score-plus={testId} data-tap-repeat>
+        <button
+          type="button"
+          className="tc-gd-round tc-gd-step"
+          aria-label={`${label}: one more`}
+          aria-disabled={cap !== undefined && atTop ? true : undefined}
+          onClick={() => (cap !== undefined && atTop ? onCapTap?.() : step(1))}
+          disabled={cap === undefined && atTop}
+          data-tc-score-plus={testId}
+          data-tap-repeat
+        >
           +
         </button>
       </span>
     </div>
   );
+}
+
+/** Zip 155: has this person already been told, for this game, that Americano stops at 11? Kept on this phone (a failed save just means it can show again). */
+const capNoteSeen = new Set<string>();
+function capNoteWasShown(key: string): boolean {
+  if (capNoteSeen.has(key)) return true;
+  try {
+    return localStorage.getItem(`pb-am-cap-note:${key}`) === '1';
+  } catch {
+    return false;
+  }
+}
+function markCapNoteShown(key: string) {
+  capNoteSeen.add(key);
+  try {
+    localStorage.setItem(`pb-am-cap-note:${key}`, '1');
+  } catch {
+    /* the page works without storage */
+  }
 }
 
 /**
@@ -532,33 +566,53 @@ export function ScoreSheet({
   busy,
   onClose,
   onSubmit,
+  americanoKey,
 }: {
   num: number | null;
   open: boolean;
   labels: [string, string];
   playTo: number;
   busy: boolean;
+  /** Zip 155: set on an Americano night (the tournament id): each side 0 to 11, never both 11, the one-time note keyed by this and the game. */
+  americanoKey?: string;
   onClose: () => void;
   onSubmit: (mine: number, theirs: number) => void;
 }) {
-  const [mine, setMine] = useState(playTo);
+  const am = americanoKey !== undefined;
+  // Americano opens with the score-taker's team at 11 (they most likely won), the other at 0.
+  const start = am ? AMERICANO_MAX : playTo;
+  const [mine, setMine] = useState(start);
   const [theirs, setTheirs] = useState(0);
   const [key, setKey] = useState('');
+  const [note, setNote] = useState(false);
   const k = `${num ?? ''}:${playTo}:${open}`;
   if (k !== key) {
     setKey(k);
-    setMine(playTo);
+    setMine(start);
     setTheirs(0);
+    setNote(false);
   }
+  // Tapping a grayed + shows the note once per game per person; later taps stay quiet.
+  const capTap = () => {
+    const nk = `${americanoKey}:${num}`;
+    if (capNoteWasShown(nk)) return;
+    markCapNoteShown(nk);
+    setNote(true);
+  };
   const hint = scoreHint(mine, theirs, playTo);
   return (
     <Sheet calmFocus open={open && num !== null} title="Final score" onClose={onClose} className="tc-gd-sheet">
       {num !== null && (
         <div className="stack" data-tc-score-sheet={num}>
           <div className="tc-gd-score">
-            <ScoreRow label={labels[0]} value={mine} onChange={setMine} testId="mine" />
-            <ScoreRow label={labels[1]} value={theirs} onChange={setTheirs} testId="theirs" />
+            <ScoreRow label={labels[0]} value={mine} onChange={setMine} testId="mine" cap={am ? americanoSideMax(theirs) : undefined} onCapTap={capTap} />
+            <ScoreRow label={labels[1]} value={theirs} onChange={setTheirs} testId="theirs" cap={am ? americanoSideMax(mine) : undefined} onCapTap={capTap} />
           </div>
+          {note && (
+            <p className="tc-gd-score-hint" role="status" data-tc-cap-note>
+              {AMERICANO_CAP_NOTE}
+            </p>
+          )}
           {hint && (
             <p className="tc-gd-score-hint" role="status" data-tc-score-hint>
               {hint}
