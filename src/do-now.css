@@ -159,6 +159,12 @@
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
+.card-x-inline {
+  margin-left: auto;
+  position: static;
+  flex: none;
+  border-radius: 12px;
+}
 .card-x:active {
   color: var(--ink);
 }

@@ -5,12 +5,12 @@
 export const DISMISS_QUIET_MS = 700;
 let lastDismiss = 0;
 
-/** The X on a notice card (see dismiss.ts): a 44 px tap area in the top-right corner. */
-export function DismissX({ label, onDismiss }: { label: string; onDismiss: () => void }) {
+/** The X on a notice card (see dismiss.ts): a 44 px tap area in the top-right corner. `inline` (Zip 155): a 44 px X that sits in a row instead of the corner. */
+export function DismissX({ label, onDismiss, inline }: { label: string; onDismiss: () => void; inline?: boolean }) {
   return (
     <button
       type="button"
-      className="card-x"
+      className={inline ? 'card-x card-x-inline' : 'card-x'}
       aria-label={`Dismiss: ${label}`}
       data-dismiss
       onClick={() => {

@@ -37,6 +37,7 @@ import { PICKER_MINUTES } from '../../shared/gameLength';
 import { GameTimeCard, startForDate } from './admin/TimePicker';
 import { type SheetKind, SessionCard, SessionSheets } from './admin/Sessions';
 import { buildTodo, homeBadgeCount, lateDrops, type TodoItem } from './admin/todo';
+import { useAlertDismissals } from './admin/alertDismiss';
 import { FinalizeCard, PaymentClaimCard, RefundRequestCard } from './admin/HomeCards';
 import { VenueAlertCards } from './admin/VenueAlert';
 import { VenueConflictCards } from './admin/VenueHours';
@@ -350,7 +351,9 @@ function Dashboard({ d, reload, quiet, live }: { d: AdminDashboard; reload: () =
       navigate(new URL(d.group.privateLink).pathname);
     });
   };
-  const todoCount = homeBadgeCount(d);
+  // Zip 155: alerts this phone dismissed (and nothing new since) are not in the red number.
+  const dismissedAlerts = useAlertDismissals();
+  const todoCount = homeBadgeCount(d, dismissedAlerts);
   const historyCount = useHistoryBadge(d, tab);
   const historyText = historyBadgeText(historyCount);
   // The organizer screens keep themselves fresh like the player side: one tiny "did anything change?" check every

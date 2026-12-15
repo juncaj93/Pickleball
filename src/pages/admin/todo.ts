@@ -2,6 +2,7 @@ import { isPaymentClaim } from '../../../shared/credit';
 // What the organizer's Home counts and lists. No React here, so tests can use it.
 import type { AdminDashboard, AdminSessionView, RefundRequestView } from '../../../shared/api';
 import { localParts } from '../../../shared/time';
+import { type AlertDismissals, owedGroupsDismissed } from './alertDismissCore';
 
 export type TodoItem =
   | { kind: 'finalize' | 'latedrop'; session: AdminSessionView }
@@ -95,9 +96,11 @@ export function buildTodo(d: AdminDashboard): TodoItem[] {
 }
 
 /** The red number on the Home tab: Needs attention items plus courts to book, from 7:00 AM on the day booking opens. */
-export function homeBadgeCount(d: AdminDashboard): number {
+export function homeBadgeCount(d: AdminDashboard, dismissed: AlertDismissals = {}): number {
+  // Zip 155: a "hasn't paid" card this phone dismissed (and nothing new since) does not count. Only the Venmo request card has the X.
+  const items = buildTodo(d).filter((i) => !((i.kind === 'tonight' || i.kind === 'owed') && d.venmoRequest === true && owedGroupsDismissed(i.rows, dismissed)));
   // Zip 43: each Venue charge alert card counts like the other money alerts (absent unless the switch is on).
-  return buildTodo(d).length + d.sessions.filter((s) => s.state.flags.bookingPromptDue).length + (d.venueAlerts?.length ?? 0);
+  return items.length + d.sessions.filter((s) => s.state.flags.bookingPromptDue).length + (d.venueAlerts?.length ?? 0);
 }
 
 /** The players who are in: their numbers, and the names with none saved. */
