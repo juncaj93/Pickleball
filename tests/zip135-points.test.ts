@@ -128,18 +128,19 @@ describe('zip 135: the Americano order', () => {
     const levels = new Map(p.map((id, i) => [id, [250, 300, 300, 350, 250, 300, 350, 400][i]]));
     // The ranking moved (Zip 131's top player is not Zip 135's) ...
     expect(order(pointsTable(p, games, { final: true }))[0]).not.toBe(zip131Order(p, games)[0]);
-    // ... and the Overachiever table and winner are exactly what they were before Zip 135 (pinned on the Zip 134 code).
+    // ... and the Overachiever table and winner are exactly what they were before Zip 135 (pinned on the Zip 134 code; the numbers moved in Zip 156 with the new Overachiever rules, the order-independence did not).
     const table = overTable(games, levels, p);
     expect(table.map((r) => [r.id, r.games, r.units, r.points])).toEqual([
-      ['P2', 3, 2250, 33],
-      ['P5', 3, 750, 31],
-      ['P1', 3, 150, 25],
-      ['P4', 3, 0, 30],
-      ['P6', 3, -300, 28],
-      ['P7', 3, -400, 34],
-      ['P3', 3, -650, 24],
-      ['P8', 3, -1800, 21],
+      ['P2', 3, 2925, 33],
+      ['P1', 3, 1400, 25],
+      ['P4', 3, 300, 30],
+      ['P5', 3, 175, 31],
+      ['P3', 3, -375, 24],
+      ['P7', 3, -1300, 34],
+      ['P6', 3, -1400, 28],
+      ['P8', 3, -1725, 21],
     ]);
+    // Zip 156: the units above were recomputed by hand for the new rules (24 per level, limit 5, cap 8, 70/30); the winner is still P2.
     expect(overWinners(table).map((r) => r.id)).toEqual(['P2']);
   });
 
