@@ -140,6 +140,8 @@ async function check(name, fn) {
       const tags = await p.page.locator('[data-tm-recommended]').evaluateAll((els) => els.map((e) => e.getAttribute('data-level')));
       assert(JSON.stringify(tags) === JSON.stringify(['350']), `RECOMMENDED on ${tags}`);
       assert(/Recommended/i.test(await p.page.locator('[data-tm-recommended] .tm-level-rectag').innerText()), 'tag words');
+      // Zip 157: no tournament history, so no "Based on recent performance" line under the tag (it stays only for a player with a previous level).
+      assert((await p.page.locator('.tm-level-recwhy').count()) === 0, 'no "recent performance" line for a no-history player');
       await p.page.screenshot({ path: path.join(SHOTS, 'C-rec-390.png') });
       await p.ctx.close();
       await b.call('POST', '/api/admin/rec', { playerId: id, level: null });

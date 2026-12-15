@@ -193,7 +193,7 @@ const sheetFacts = (page) =>
           const rec = page.locator('[data-tm-recommended]');
           assert((await rec.count()) === 1 && (await rec.getAttribute('data-level')) === '350' && (await rec.getAttribute('aria-checked')) === 'true', 'RECOMMENDED on 3.5, picked');
           assert(/^recommended$/i.test(flat(await rec.locator('.tm-level-rectag').innerText())), 'the green pill');
-          assert(flat(await rec.locator('.tm-level-recwhy').innerText()) === 'Based on recent performance', 'the line under it');
+          assert(flat(await rec.locator('.tm-level-recwhy').innerText()) === 'Based on recent performance', 'the line under it (Vic has a previous level, so it stays; Zip 157)');
           assert(!/3\.6\+/.test(await page.locator('[data-tm-step="1"]').innerText()), 'no 3.6+');
           // The foot: note left, key right, on one row at these widths.
           assert(f.foot && f.foot.note && /^Not sure\? Ask .+\.$/.test(f.foot.note.text), `the note: ${JSON.stringify(f.foot)}`);
