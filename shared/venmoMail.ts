@@ -16,10 +16,30 @@
 // note (a cafe, a friend, a sale) is passed on as null, so the site records "no match" and nothing else.
 import { verifyDkim, type DkimKeyLookup } from './dkim';
 import { clean, collect, decodeWords, latin1, split, tidy } from './lightMime';
-import { bareAddress, forwardedByAlex, htmlToLines, isAlexGmail, textToLines } from './waitlistEmail';
+import { bareAddress, htmlToLines, textToLines } from './waitlistEmail';
 
 export const VENMO_SENDER = 'venmo@venmo.com';
 export const VENMO_DOMAIN = 'venmo.com';
+/**
+ * The Gmail account Venmo's emails arrive at, and that forwards them (Alex, Dec 15). NOT the waitlist account (juncaj93@gmail.com in
+ * shared/waitlistEmail.ts), which this feature never uses.
+ */
+export const VENMO_GMAIL = 'alexjuncaj@gmail.com';
+
+/**
+ * Is this address that Gmail account? Gmail ignores dots and a "+tag" in the name part (alex.juncaj@gmail.com and the forward's envelope
+ * alexjuncaj+caf_=...@gmail.com are the same mailbox), so those are allowed; nothing else is.
+ */
+export function isVenmoGmail(addr: string): boolean {
+  const m = /^([^@+\s]+)(\+[^@\s]*)?@(gmail|googlemail)\.com$/.exec(addr.toLowerCase());
+  return !!m && m[1].replace(/\./g, '') === VENMO_GMAIL.split('@')[0];
+}
+
+/** Did that Gmail forward this? The envelope sender (Gmail rewrites it on a forward) or Gmail's "X-Forwarded-For: <account> <new address>". */
+export function forwardedByVenmoGmail(envelopeFrom: string, forwardedHeaders: string[]): boolean {
+  if (isVenmoGmail(bareAddress(envelopeFrom))) return true;
+  return forwardedHeaders.some((h) => h.split(/[\s,;]+/).some((tok) => isVenmoGmail(bareAddress(tok))));
+}
 /** Bigger than this, the message is refused unread (a Venmo payment email is tens of KB). */
 export const VENMO_MAX_BYTES = 400 * 1024;
 /** A payment older than this is refused (a re-forward of an old email). Rows are kept 120 days, so a refused one can never slip past them. */
@@ -143,7 +163,7 @@ export function readVenmoMail(envelopeFrom: string, raw: Uint8Array): VenmoRead 
   const text = latin1(raw);
   const top = split(text);
   const h = top.headers;
-  const forwarded = forwardedByAlex({ envelopeFrom, forwardedHeaders: h.all('x-forwarded-for') });
+  const forwarded = forwardedByVenmoGmail(envelopeFrom, h.all('x-forwarded-for'));
   if (h.all('from').length !== 1 || h.all('to').length !== 1 || h.all('subject').length !== 1) return reject('repeated_header');
   const subjectInfo = paymentSubject(clean(decodeWords(h.get('subject'))));
   const amount = subjectInfo?.amountCents ?? null;
@@ -152,7 +172,8 @@ export function readVenmoMail(envelopeFrom: string, raw: Uint8Array): VenmoRead 
   if (!forwarded) return reject('not_forwarded_by_alex', amount, txnId);
   if (bareAddress(decodeWords(h.get('from'))) !== VENMO_SENDER) return reject('not_from_venmo', amount, txnId);
   const to = h.get('to').split(',').map((a) => bareAddress(decodeWords(a))).filter(Boolean);
-  if (to.length !== 1 || !isAlexGmail(to[0])) return reject('not_to_alex', amount, txnId);
+  // Exactly that Gmail: a "+tag", dots or googlemail.com would also reach his inbox, but could be the address of someone else's Venmo account.
+  if (to.length !== 1 || to[0] !== VENMO_GMAIL) return reject('not_to_alex', amount, txnId);
   if (!subjectInfo) return reject('not_a_payment', amount, txnId);
   if (!txnId) return reject('no_transaction_id', amount, null);
   const amountText = (subjectInfo.amountCents / 100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
@@ -174,6 +195,8 @@ export async function checkVenmoMail(envelopeFrom: string, raw: Uint8Array, nowM
   if (!read.ok) return read;
   const dkim = await verifyDkim(latin1(raw), VENMO_DOMAIN, lookup, nowMs, ['from', 'to', 'subject']);
   if (!dkim.ok) return { ok: false, reason: `dkim_${dkim.reason}`, amountCents: read.amountCents, txnId: read.txnId };
+  // How old it is must be signed too: Venmo's own time (t=), or else a Date header the signature covers. An unsigned Date could be rewritten.
+  if (dkim.timestampMs === null && !dkim.signedHeaders.includes('date')) return { ok: false, reason: 'dkim_date_unsigned', amountCents: read.amountCents, txnId: read.txnId };
   const fresh = freshness(read.paidAtMs, dkim.timestampMs, nowMs);
   if (!fresh.ok) return { ok: false, reason: 'too_old', amountCents: read.amountCents, txnId: read.txnId };
   return { ...read, paidAtMs: fresh.atMs };

@@ -11,7 +11,7 @@ const FX = JSON.parse(readFileSync(new URL('./fixtures/venmo/mails.json', import
   mails: Record<string, string>;
 };
 const NOW = FX.signTimeMs + 60_000;
-const ENVELOPE = 'juncaj93+caf_=venmo-test=juncaj.net@gmail.com';
+const ENVELOPE = 'alexjuncaj+caf_=venmo-test=juncaj.net@gmail.com';
 const ENV = { SITE_URL: 'https://club.example', VENMO_MAIL_SECRET: 'fake-secret-for-the-worker-tests-0123456789' };
 const message = (text: string, from = ENVELOPE) => {
   const bytes = new TextEncoder().encode(text);
@@ -80,9 +80,15 @@ describe('the Venmo mail Worker', () => {
   });
   it("Gmail's forwarding confirmation: its code goes to the site (one Telegram there)", async () => {
     const net = fakeNet();
-    const google = ['From: Gmail Team <forwarding-noreply@google.com>', 'Subject: (#123456789) Gmail Forwarding Confirmation - Receive Mail from juncaj93@gmail.com', 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', '', 'juncaj93@gmail.com has requested to forward mail.'].join('\r\n');
+    const google = ['From: Gmail Team <forwarding-noreply@google.com>', 'Subject: (#123456789) Gmail Forwarding Confirmation - Receive Mail from alexjuncaj@gmail.com', 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', '', 'alexjuncaj@gmail.com has requested to forward mail.'].join('\r\n');
     expect(await handleVenmoEmail(message(google, 'forwarding-noreply@google.com'), ENV, { ...net, nowMs: NOW })).toBe('confirmation');
     expect(net.posts[0].body).toMatchObject({ kind: 'gmail_text', code: '123456789' });
+  });
+  it("a forwarding confirmation for the waitlist account (juncaj93) is not this Worker's: dropped", async () => {
+    const net = fakeNet();
+    const other = ['From: Gmail Team <forwarding-noreply@google.com>', 'Subject: (#123456789) Gmail Forwarding Confirmation - Receive Mail from juncaj93@gmail.com', 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', '', 'juncaj93@gmail.com has requested to forward mail.'].join('\r\n');
+    expect(await handleVenmoEmail(message(other, 'forwarding-noreply@google.com'), ENV, { ...net, nowMs: NOW })).toBe('dropped');
+    expect(net.posts).toEqual([]);
   });
   it('the site down: tried 3 times, then left (Alex marks by hand as today)', async () => {
     const net = fakeNet({ site: [503, 503, 503] });

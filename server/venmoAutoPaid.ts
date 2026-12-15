@@ -25,6 +25,7 @@ import { setPaymentFor } from './admin';
 import { ticketActionFor, ticketAnswerNow } from './tournamentTickets';
 import { mySignup, TOURNAMENT_COLS, type TournamentRow } from './tournament';
 import { sendGmailConfirmation } from './waitlistEmail';
+import { hasViaShares } from './extension';
 import { SWITCH_READ } from './speed';
 import { moneySeen, seatCredit } from '../shared/credit';
 import { lateFeeKind } from '../shared/lateFees';
@@ -37,6 +38,8 @@ export const KEEP_MS = 120 * 86_400_000;
 /** At most this many emails an hour are looked at (a flood at the private address cannot grow the table). */
 export const MAX_PER_HOUR = 60;
 const CAP_KIND = 'venmo_mail';
+/** Payments that passed every check in the Worker count apart (their own 60 an hour). */
+const PAY_CAP_KIND = 'venmo_pay';
 /** How far a note's date may be from the payment (a game paid weeks late still counts; a year off does not). */
 const DATE_WINDOW_MS = 120 * 86_400_000;
 
@@ -108,21 +111,25 @@ export function namesAgree(siteName: string, payer: string): boolean {
 
 /**
  * The one player the note names, or null. The note carries the name the site showed that player (their display name, unique in the group).
- * When two or more players share the note's first name, the payer's own Venmo name must also agree with exactly one of them.
+ * When two or more players share the note's first name, the payer's own Venmo name is checked against ALL of them ("Ryan" and "Ryan Jones"
+ * both agree with a payer "Ryan Jones": that is two, so nothing), and exactly one must agree; when the note names one of them in full, that
+ * one must be the one that agrees.
  */
 export function pickPlayer(players: PlayerLite[], noteName: string, payer: string): PlayerLite | null {
   const n = norm(noteName);
   const first = words(noteName)[0];
   if (!first) return null;
   const exact = players.filter((p) => norm(p.display_name) === n);
+  if (exact.length > 1) return null;
   const sameFirst = players.filter((p) => words(p.display_name)[0] === first);
-  if (sameFirst.length <= 1) {
+  if (sameFirst.length === 0) return null;
+  if (sameFirst.length === 1) {
     if (exact.length === 1) return exact[0];
-    return sameFirst.length === 1 && exact.length === 0 && words(noteName).length === 1 ? sameFirst[0] : null;
+    return words(noteName).length === 1 ? sameFirst[0] : null;
   }
-  const pool = exact.length === 1 ? exact : sameFirst;
-  const agree = pool.filter((p) => namesAgree(p.display_name, payer));
-  return agree.length === 1 ? agree[0] : null;
+  const agree = sameFirst.filter((p) => namesAgree(p.display_name, payer));
+  if (agree.length !== 1) return null;
+  return exact.length === 0 || exact[0] === agree[0] ? agree[0] : null;
 }
 
 /** The calendar day the note names ("Tue Dec 15"), in the year that makes it that weekday nearest the payment, or null. */
@@ -165,6 +172,9 @@ async function findGame(ctx: Ctx, group: GroupRow, note: Extract<SiteNote, { kin
   if (seats.length !== 1) return null;
   const { session, roster } = seats[0];
   const row = roster.find((r) => r.player_id === playerId)!;
+  // Extra time paid together with this seat ("$17 due", `ext_via`) follows the seat's Mark paid: the email's amount could not be checked
+  // against both, so that seat is left for Alex.
+  if (await hasViaShares(ctx.db, session.id, playerId)) return null;
   const price = sharesFor(session, roster, settingsOf(group)).get(playerId);
   if (price === undefined) return null;
   // The same money picture Mark paid reads (server/admin.ts applyPayment), and the Pay screen's sum (server/owed.ts owedOf).
@@ -230,10 +240,10 @@ function secretOk(ctx: Ctx): boolean {
 }
 
 /** One of this hour's places, or false when they are used up (written first, counted after). */
-async function takePlace(ctx: Ctx): Promise<boolean> {
+async function takePlace(ctx: Ctx, kind: string): Promise<boolean> {
   const id = newId();
-  await ctx.db.prepare("INSERT INTO rate_events (id, kind, client_key, created_at) VALUES (?, ?, 'server', ?)").bind(id, CAP_KIND, ctx.nowIso).run();
-  const row = await ctx.db.prepare('SELECT COUNT(*) AS n FROM rate_events WHERE kind = ? AND created_at > ?').bind(CAP_KIND, new Date(ctx.nowMs - 3600_000).toISOString()).first<{ n: number }>();
+  await ctx.db.prepare("INSERT INTO rate_events (id, kind, client_key, created_at) VALUES (?, ?, 'server', ?)").bind(id, kind, ctx.nowIso).run();
+  const row = await ctx.db.prepare('SELECT COUNT(*) AS n FROM rate_events WHERE kind = ? AND created_at > ?').bind(kind, new Date(ctx.nowMs - 3600_000).toISOString()).first<{ n: number }>();
   if ((row?.n ?? 0) > MAX_PER_HOUR) {
     await ctx.db.prepare('DELETE FROM rate_events WHERE id = ?').bind(id).run();
     return false;
@@ -244,7 +254,7 @@ async function takePlace(ctx: Ctx): Promise<boolean> {
 /** Old rows go (120 days), and this door's old rate marks (a day). Never worth failing anything over. */
 async function cleanUp(ctx: Ctx, groupId: string): Promise<void> {
   await ctx.db.prepare('DELETE FROM venmo_seen WHERE group_id = ? AND received_at < ?').bind(groupId, new Date(ctx.nowMs - KEEP_MS).toISOString()).run().catch(() => {});
-  await ctx.db.prepare('DELETE FROM rate_events WHERE kind = ? AND created_at < ?').bind(CAP_KIND, new Date(ctx.nowMs - 86_400_000).toISOString()).run().catch(() => {});
+  await ctx.db.prepare('DELETE FROM rate_events WHERE kind IN (?, ?) AND created_at < ?').bind(CAP_KIND, PAY_CAP_KIND, new Date(ctx.nowMs - 86_400_000).toISOString()).run().catch(() => {});
 }
 
 export type VenmoAnswer = { ok: true; result: VenmoResult | 'duplicate' | 'skipped'; skipped?: string };
@@ -265,7 +275,8 @@ export async function cronVenmoEmail(ctx: Ctx, body: Record<string, unknown>): P
   if (ctx.env.SANDBOX || isPretend(ctx.db)) return { ok: true, result: 'skipped', skipped: 'demo' };
   const group = await getGroup(ctx.db);
   if (!group) return { ok: true, result: 'skipped', skipped: 'no_group' };
-  if (!(await takePlace(ctx))) return { ok: true, result: 'skipped', skipped: 'limit' };
+  // Two separate hourly caps: emails that passed every check (Venmo's signature cannot be forged) never wait behind refused ones.
+  if (!(await takePlace(ctx, pay ? PAY_CAP_KIND : CAP_KIND))) return { ok: true, result: 'skipped', skipped: 'limit' };
   ctx.waitUntil(cleanUp(ctx, group.id));
 
   if (!pay) {

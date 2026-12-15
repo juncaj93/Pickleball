@@ -276,7 +276,7 @@ describe('upkeep, limits, Google confirmation', () => {
   });
   it("Gmail's forwarding confirmation for the new address: ONE Telegram with the code", async () => {
     const { g, messages } = await world({ telegram: true });
-    const r = await post(g, { kind: 'gmail_text', subject: '(#123456789) Gmail Forwarding Confirmation - Receive Mail from juncaj93@gmail.com', body: 'juncaj93@gmail.com has requested to automatically forward mail.', code: '123456789' });
+    const r = await post(g, { kind: 'gmail_text', subject: '(#123456789) Gmail Forwarding Confirmation - Receive Mail from alexjuncaj@gmail.com', body: 'alexjuncaj@gmail.com has requested to automatically forward mail.', code: '123456789' });
     expect(r.data).toEqual({ ok: true, sent: true });
     expect(messages).toHaveLength(1);
     expect(messages[0].text).toContain('Gmail forwarding code: 123456789');
@@ -297,5 +297,122 @@ describe('upkeep, limits, Google confirmation', () => {
     expect(venmoStatusLine({ at, result: 'would_mark', amountCents: 1800, player: 'Peter', gameStartsAt: null, tournament: 'The Cold Open' }, 'America/Detroit')).toBe('Tue 10:31 AM · Peter $18.00 The Cold Open: would mark paid');
     expect(venmoStatusLine({ at, result: 'rejected', amountCents: null, player: null, gameStartsAt: null, tournament: null }, 'America/Detroit')).toBe('Tue 10:31 AM · ignored');
     expect(venmoStatusLine(null, 'America/Detroit')).toBe('No Venmo email yet');
+  });
+});
+
+// Alex, Dec 15: tickets with an EARLY price. The amount must be exactly what the organizer's ticket Mark paid takes at that moment
+// (shared/earlyBird.ts ticketPrice through server/tournamentTickets.ts): early before the deadline, the regular price after (a lock in with no
+// money on it does not keep the early price), a ticket with money on it its own price. Clock: Mon Oct 26, 12 PM Eastern (tests/harness.ts).
+describe('tournament tickets with an early price (The Americano Classic)', () => {
+  const UNTIL = '2026-10-30T23:00:00.000Z'; // Fri Oct 30, 7:00 PM EDT
+  const NOTE = (name: string) => `The Americano Classic ticket - ${name}`;
+  async function early() {
+    const w = await world();
+    const { g } = w;
+    expect((await g.organizer.call('PUT', '/api/admin/tournaments-switch', { on: true })).status).toBe(200);
+    expect((await g.organizer.call('PUT', '/api/admin/early-bird-switch', { on: true })).status).toBe(200);
+    const created = await g.organizer.call('POST', '/api/admin/tournament', { name: 'The Americano Classic', dates: ['2026-11-05', '2026-11-12'], ticketCents: 1600, creditCents: 1400, visibility: 'all' });
+    expect(created.status, created.text).toBe(200);
+    const tid = created.data.id as string;
+    for (const n of ['Blair', 'Casey', 'Devon']) {
+      const r = await (await playerPhone(g, n)).call('POST', '/api/tournament/signup', { tournamentId: tid, level: 300, dates: ['2026-11-12'] });
+      expect(r.status, r.text).toBe(200);
+    }
+    expect((await g.organizer.call('PUT', `/api/admin/tournament/${tid}/date`, { date: '2026-11-12' })).status).toBe(200);
+    const e = await g.organizer.call('PUT', `/api/admin/tournament/${tid}/early`, { earlyCents: 1400, until: UNTIL });
+    expect(e.status, e.text).toBe(200);
+    await switchOn(g);
+    const ticket = (name: string) => g.app.db.raw.prepare('SELECT price_cents, paid_cents, claim_cents FROM tournament_tickets WHERE tournament_id = ? AND player_id = ?').get(tid, g.byName[name]) as Record<string, number> | undefined;
+    const pastDeadline = () => g.app.advance(Date.parse(UNTIL) + 3600_000 - g.app.now);
+    return { ...w, tid, ticket, pastDeadline };
+  }
+  it('EARLY price before the deadline: $14 marks paid at $14; the regular $16 does nothing', async () => {
+    const { g, ticket } = await early();
+    expect((await post(g, payment(g, { note: NOTE('Blair'), amountCents: 1600 }))).data.result).toBe('no_match');
+    expect(ticket('Blair')).toBeUndefined();
+    expect((await post(g, payment(g, { note: NOTE('Blair'), amountCents: 1400 }))).data.result).toBe('marked_paid');
+    expect(ticket('Blair')).toMatchObject({ price_cents: 1400, paid_cents: 1400 });
+    expect(await history(g)).toContain('Venmo email marked Blair paid $14 for The Americano Classic');
+  });
+  it('REGULAR price after the deadline: the early $14 does nothing; $16 marks paid at $16', async () => {
+    const { g, ticket, pastDeadline } = await early();
+    pastDeadline();
+    expect((await post(g, payment(g, { note: NOTE('Casey'), payer: 'Casey Jones', amountCents: 1400 }))).data.result).toBe('no_match');
+    expect(ticket('Casey')).toBeUndefined();
+    expect((await post(g, payment(g, { note: NOTE('Casey'), payer: 'Casey Jones', amountCents: 1600 }))).data.result).toBe('marked_paid');
+    expect(ticket('Casey')).toMatchObject({ price_cents: 1600, paid_cents: 1600 });
+  });
+  it('locked in early but never paid, then the deadline passed: the early $14 does nothing (Mark paid would take $16)', async () => {
+    const { g, tid, ticket, pastDeadline } = await early();
+    expect((await (await playerPhone(g, 'Devon')).call('POST', '/api/tournament/lock', { tournamentId: tid, intent: 'lock', priceCents: 1400 })).status).toBe(200);
+    expect(ticket('Devon')).toMatchObject({ price_cents: 1400, paid_cents: 0, claim_cents: 0 });
+    pastDeadline();
+    expect((await post(g, payment(g, { note: NOTE('Devon'), payer: 'Devon Park', amountCents: 1400 }))).data.result).toBe('no_match');
+    expect((await post(g, payment(g, { note: NOTE('Devon'), payer: 'Devon Park', amountCents: 1600 }))).data.result).toBe('marked_paid');
+    expect(ticket('Devon')).toMatchObject({ price_cents: 1600, paid_cents: 1600 });
+  });
+  it('an I paid of $14 sent before the deadline keeps its price: the $14 email confirms it after the deadline', async () => {
+    const { g, tid, ticket, pastDeadline } = await early();
+    const blair = await playerPhone(g, 'Blair');
+    expect((await blair.call('POST', '/api/tournament/lock', { tournamentId: tid, intent: 'lock', priceCents: 1400 })).status).toBe(200);
+    expect((await blair.call('POST', '/api/tournament/paid', { tournamentId: tid, cents: 1400 })).status).toBe(200);
+    pastDeadline();
+    expect((await post(g, payment(g, { note: NOTE('Blair'), amountCents: 1600 }))).data.result).toBe('no_match');
+    expect((await post(g, payment(g, { note: NOTE('Blair'), amountCents: 1400 }))).data.result).toBe('marked_paid');
+    expect(ticket('Blair')).toMatchObject({ price_cents: 1400, paid_cents: 1400, claim_cents: 0 });
+  });
+  it('not signed up, a name with no player, already paid: nothing', async () => {
+    const { g, ticket } = await early();
+    expect((await post(g, payment(g, { note: NOTE('Emery'), payer: 'Emery Ross', amountCents: 1400 }))).data.result).toBe('no_match');
+    expect(ticket('Emery')).toBeUndefined();
+    expect((await post(g, payment(g, { note: NOTE('Zed'), payer: 'Zed Ross', amountCents: 1400 }))).data.result).toBe('no_match');
+    expect((await post(g, payment(g, { note: NOTE('Blair'), amountCents: 1400 }))).data.result).toBe('marked_paid');
+    expect((await post(g, payment(g, { note: NOTE('Blair'), amountCents: 1400 }))).data.result).toBe('no_match');
+    expect(ticket('Blair')).toMatchObject({ paid_cents: 1400 });
+    for (const r of rows(g).filter((x) => x.result === 'no_match')) expect(r).toMatchObject({ payer: null, note: null, player_id: null, tournament_id: null });
+  });
+});
+
+describe('review fixes (Dec 15)', () => {
+  it('"Ryan" and "Ryan Jones" both in the game: a payment from Ryan Jones with the note "... - Ryan" marks nobody', async () => {
+    const { g, games } = await world();
+    await switchOn(g);
+    g.app.db.raw.prepare("UPDATE players SET display_name = 'Ryan' WHERE id = ?").run(g.byName.Blair);
+    g.app.db.raw.prepare("UPDATE players SET display_name = 'Ryan Jones' WHERE id = ?").run(g.byName.Casey);
+    await join(g, 'Blair', games[0].id);
+    await join(g, 'Casey', games[0].id);
+    const note = `Pickleball ${formatShortDate(games[0].startsAt, 'America/Detroit').replace(/,/g, '')} - Ryan`;
+    expect((await post(g, payment(g, { note, payer: 'Ryan Jones' }))).data.result).toBe('no_match');
+    expect(seat(g, games[0].id, 'Blair').payment_status).toBe('unpaid');
+    expect(seat(g, games[0].id, 'Casey').payment_status).toBe('unpaid');
+    const ps = [
+      { id: 'r', display_name: 'Ryan' },
+      { id: 'j', display_name: 'Ryan Jones' },
+    ];
+    expect(pickPlayer(ps, 'Ryan', 'Ryan Jones')).toBeNull();
+    expect(pickPlayer(ps, 'Ryan Jones', 'Ryan Jones')).toBeNull();
+    expect(pickPlayer(ps, 'Ryan', 'Ryan Smith')?.id).toBe('r');
+    expect(pickPlayer(ps, 'Ryan Jones', 'Ryan Smith')).toBeNull();
+  });
+  it('a seat with extra time paid together with it ("$17 due"): left for Alex', async () => {
+    const { g, games } = await world();
+    await switchOn(g);
+    await join(g, 'Blair', games[0].id);
+    await join(g, 'Blair', games[1].id);
+    const seatId = (g.app.db.raw.prepare('SELECT id FROM session_players WHERE session_id = ? AND player_id = ?').get(games[1].id, g.byName.Blair) as { id: string }).id;
+    g.app.db.raw.prepare('UPDATE session_players SET ext_via = ? WHERE session_id = ? AND player_id = ?').run(seatId, games[0].id, g.byName.Blair);
+    expect((await post(g, payment(g, { note: noteFor(g, games[1].startsAt, 'Blair') }))).data.result).toBe('no_match');
+    expect(seat(g, games[1].id, 'Blair').payment_status).toBe('unpaid');
+  });
+  it('refused emails never use up the places of genuine payments', async () => {
+    const { g, games } = await world();
+    await join(g, 'Blair', games[0].id);
+    for (let i = 0; i < 61; i++) await post(g, { kind: 'rejected', txnId: null, amountCents: null });
+    expect((await post(g, payment(g, { note: noteFor(g, games[0].startsAt, 'Blair') }))).data.result).toBe('would_mark');
+  });
+  it('the note readers take "The Americano Classic ticket - Name" and "The Cold Open ticket - Peter"', async () => {
+    const { readSiteNote } = await import('../shared/venmoMail');
+    expect(readSiteNote('The Americano Classic ticket - Peter')).toEqual({ kind: 'ticket', tournament: 'The Americano Classic', name: 'Peter' });
+    expect(readSiteNote('The Cold Open ticket - Peter')).toEqual({ kind: 'ticket', tournament: 'The Cold Open', name: 'Peter' });
   });
 });

@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { canonBody, splitRaw, tagList, txtFromDnsJson, verifyDkim } from '../shared/dkim';
-import { centsOf, checkVenmoMail, freshness, noteFrom, paymentSubject, readSiteNote, readVenmoMail, txnIdFrom, verifyPaymentBody, verifyRejectedBody } from '../shared/venmoMail';
+import { centsOf, checkVenmoMail, isVenmoGmail, freshness, noteFrom, paymentSubject, readSiteNote, readVenmoMail, txnIdFrom, verifyPaymentBody, verifyRejectedBody } from '../shared/venmoMail';
 
 const FX = JSON.parse(readFileSync(new URL('./fixtures/venmo/mails.json', import.meta.url), 'utf8')) as {
   selector: string;
@@ -14,7 +14,7 @@ const FX = JSON.parse(readFileSync(new URL('./fixtures/venmo/mails.json', import
   mails: Record<string, string>;
 };
 const NOW = FX.signTimeMs + 60_000;
-const ENVELOPE = 'juncaj93+caf_=venmo-test=juncaj.net@gmail.com';
+const ENVELOPE = 'alexjuncaj+caf_=venmo-test=juncaj.net@gmail.com';
 const bytes = (s: string) => new TextEncoder().encode(s);
 const latin = (s: string) => String.fromCharCode(...bytes(s));
 /** The test key, as DNS would give it for <selector>._domainkey.venmo.com. Nothing else answers. */
@@ -117,8 +117,18 @@ describe('reading the email: what is a payment to Alex', () => {
     expect(await checkVenmoMail(ENVELOPE, bytes(faked), NOW, keys())).toMatchObject({ ok: false, reason: 'dkim_no_signature' });
   });
   it('not forwarded by Alex: refused', async () => {
-    const noFwd = FX.mails.game.replace('X-Forwarded-For: juncaj93@gmail.com venmo-test@juncaj.net\r\n', '');
+    const noFwd = FX.mails.game.replace('X-Forwarded-For: alexjuncaj@gmail.com venmo-test@juncaj.net\r\n', '');
     expect(await checkVenmoMail('someone@evil.example', bytes(noFwd), NOW, keys())).toMatchObject({ ok: false, reason: 'not_forwarded_by_alex' });
+  });
+  it("ONLY alexjuncaj@gmail.com (Alex, Dec 15): To with a +tag, dots or the waitlist account, and a forward by the waitlist account, are refused", async () => {
+    for (const name of ['toPlus', 'toDots', 'toWaitlist']) expect(await checkVenmoMail(ENVELOPE, bytes(FX.mails[name]), NOW, keys()), name).toMatchObject({ ok: false, reason: 'not_to_alex' });
+    const byWaitlist = FX.mails.game.replace('X-Forwarded-For: alexjuncaj@gmail.com venmo-test@juncaj.net', 'X-Forwarded-For: juncaj93@gmail.com venmo-test@juncaj.net');
+    expect(await checkVenmoMail('juncaj93+caf_=venmo-test=juncaj.net@gmail.com', bytes(byWaitlist), NOW, keys())).toMatchObject({ ok: false, reason: 'not_forwarded_by_alex' });
+    expect(isVenmoGmail('alexjuncaj+caf_=venmo-test=juncaj.net@gmail.com')).toBe(true);
+    expect(isVenmoGmail('alex.juncaj@gmail.com')).toBe(true);
+    expect(isVenmoGmail('juncaj93@gmail.com')).toBe(false);
+    expect(isVenmoGmail('alexjuncaj@gmail.com.evil.example')).toBe(false);
+    expect(isVenmoGmail('alexjuncaj2@gmail.com')).toBe(false);
   });
   it('REPLAYED weeks later: refused as too old (the site also never counts one Transaction ID twice)', async () => {
     expect(await checkVenmoMail(ENVELOPE, bytes(FX.mails.game), FX.signTimeMs + 8 * 86_400_000, keys())).toMatchObject({ ok: false, reason: 'too_old' });

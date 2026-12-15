@@ -4,7 +4,7 @@
 // link himself in the Telegram (the subject, plus the first 600 characters of the text). The code is NOT hunted for in the body.
 // Pure functions: no packages, no clock, no network. Nothing here is stored; the Worker sends the result on and forgets it.
 import { cut, collect, decodeWords, latin1, split, tidy, clean } from './lightMime';
-import { bareAddress, GOOGLE_FORWARDING_SENDER, htmlToLines } from './waitlistEmail';
+import { ALLOWED_GMAIL, bareAddress, GOOGLE_FORWARDING_SENDER, htmlToLines } from './waitlistEmail';
 
 /** How much of the raw message is read. */
 export const LIGHT_READ_BYTES = 30 * 1024;
@@ -32,7 +32,11 @@ function fromGoogle(envelopeFrom: string, fromHeader: string): boolean {
  * Forwarding Confirmation" (Google writes "(#123456789) Gmail Forwarding Confirmation - Receive Mail from ..."), and Alex's own address
  * must be in it as a whole word (another account forwarding here is not his).
  */
-export function readGoogleConfirmation(envelopeFrom: string, raw: Uint8Array): GoogleConfirmation | null {
+/**
+ * `account` is the Gmail that must be named in it: the waitlist Worker's juncaj93@gmail.com by default; the Venmo mail Worker (Zip 159)
+ * passes alexjuncaj@gmail.com, the account Venmo emails arrive at.
+ */
+export function readGoogleConfirmation(envelopeFrom: string, raw: Uint8Array, account: string = ALLOWED_GMAIL): GoogleConfirmation | null {
   const text = latin1(raw.subarray(0, LIGHT_READ_BYTES));
   // Cheap first look (one pass, nothing split yet): a message that never names Google's sender is not this one.
   if (bareAddress(envelopeFrom) !== GOOGLE_FORWARDING_SENDER && !/forwarding-noreply@google\.com/i.test(text)) return null;
@@ -43,7 +47,8 @@ export function readGoogleConfirmation(envelopeFrom: string, raw: Uint8Array): G
   const found = { plain: '', html: '' };
   collect(top.headers, top.body, 0, found);
   const body = tidy(found.plain || (found.html ? htmlToLines(found.html).join('\n') : ''));
-  if (!/(^|[^a-z0-9._+-])juncaj93@gmail\.com(?![a-z0-9._-])/i.test(`${subject}\n${body}`)) return null;
+  const named = new RegExp(`(^|[^a-z0-9._+-])${account.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z0-9._-])`, 'i');
+  if (!named.test(`${subject}\n${body}`)) return null;
   const code = /\(#\s*(\d{4,10})\s*\)/.exec(subject)?.[1] ?? null;
   return { subject: cut(subject, SUBJECT_CHARS), body: cut(body, BODY_CHARS), code };
 }

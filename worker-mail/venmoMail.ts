@@ -1,19 +1,19 @@
 // Zip 159 (🎾159.venmo): the Venmo mail Worker. Cloudflare Email Routing hands every message sent to ONE private address (set up by Alex,
-// see docs/DEPLOY.md) to email() below. Alex's Gmail forwards only Venmo's "paid you" emails there.
+// see docs/DEPLOY.md) to email() below. Alex's Venmo Gmail (alexjuncaj@gmail.com, NOT the waitlist's juncaj93) forwards only Venmo's "paid you" emails there.
 //
 // What it does with a message, and nothing more:
 //   1. Bigger than 400 KB: dropped unread.
 //   2. Google's forwarding confirmation for the new address: its subject, code and first 600 characters go to the site, which sends Alex
 //      ONE Telegram (the only Telegram this feature ever sends).
 //   3. Not Venmo-looking at all: dropped silently (no bounce, nothing logged but a word, nothing stored).
-//   4. Venmo-looking: every check in shared/venmoMail.ts (forwarded by Alex's Gmail, From venmo@venmo.com, To Alex's Gmail, a "paid you"
+//   4. Venmo-looking: every check in shared/venmoMail.ts (forwarded by alexjuncaj@gmail.com, From venmo@venmo.com, To that Gmail, a "paid you"
 //      subject, one Transaction ID, the amount in the body, a date) and Venmo's own DKIM signature (shared/dkim.ts, key from DNS). All
 //      pass: the payment's few facts go to the site. Any fails: only the ID and the amount go (as "rejected"), never the payer or the note.
 // The raw email is never stored or logged anywhere. The site decides the rest (server/venmoAutoPaid.ts).
 // No mail parser (the free plan allows 10 ms of CPU; Zip 122 measured the parser alone at 7 to 8 ms).
 import { readGoogleConfirmation } from '../shared/googleConfirm';
 import { txtFromDnsJson, type DkimKeyLookup } from '../shared/dkim';
-import { checkVenmoMail, looksLikeVenmo, VENMO_MAX_BYTES } from '../shared/venmoMail';
+import { checkVenmoMail, looksLikeVenmo, VENMO_GMAIL, VENMO_MAX_BYTES } from '../shared/venmoMail';
 import { readFirst } from '../worker/waitlistMail';
 
 /** The parts of Cloudflare's ForwardableEmailMessage this Worker uses. */
@@ -83,7 +83,7 @@ export async function handleVenmoEmail(
   try {
     if (!env.SITE_URL || !env.VENMO_MAIL_SECRET || !(message.rawSize <= VENMO_MAX_BYTES)) return 'dropped';
     const raw = await readFirst(message.raw, VENMO_MAX_BYTES);
-    const confirmation = readGoogleConfirmation(message.from ?? '', raw);
+    const confirmation = readGoogleConfirmation(message.from ?? '', raw, VENMO_GMAIL);
     if (confirmation) {
       await tellSite(env, { kind: 'gmail_text', subject: confirmation.subject, body: confirmation.body, code: confirmation.code }, doFetch, opts.wait);
       return 'confirmation';
