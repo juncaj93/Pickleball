@@ -88,6 +88,13 @@ export interface AdminLevelCheck {
 export const recDiffers = (rec: number | null | undefined, latest: number | null | undefined): boolean =>
   typeof rec === 'number' && typeof latest === 'number' && Number.isFinite(latest) && rec !== snapLevel(latest);
 
+/**
+ * Zip 155: does the sign-up show the green RECOMMENDED tag? A Rec that is set, with no previous level at all (a new player Alex knows): yes.
+ * With a previous level: only when the Rec differs from it (recDiffers, as before). No Rec: never.
+ */
+export const recShown = (rec: number | null | undefined, previous: number | null | undefined): boolean =>
+  typeof rec === 'number' && (typeof previous === 'number' && Number.isFinite(previous) ? recDiffers(rec, previous) : true);
+
 /** A stored rec_level as a level (null: no Rec, or anything that is not one of the five levels; migration 0033 snapped the old ones). */
 export const recOf = (v: unknown): number | null => (typeof v === 'number' && LEVELS.some((l) => l.value === v) ? v : null);
 

@@ -171,3 +171,9 @@
     color: var(--ink-2);
   }
 }
+
+/* Zip 155: the X sits in the header row; its 44 px box has air around the glyph, so it tucks in to leave the title its room. */
+.vr-head .card-x-inline {
+  margin-left: -4px;
+  margin-right: -10px;
+}

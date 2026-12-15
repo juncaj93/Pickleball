@@ -10742,3 +10742,24 @@ Deployment 646d12b6 (main 6e9734d, fast-forward of the branch, nothing new on ma
 - What: lower rated players get a bigger shot at the hidden award, with a limit. `shared/overachiever.ts`: EXPECT_PER_LEVEL 8 -> 24, NEW EXPECT_LIMIT 5 (expected margin = clamp(24 x gap, -5, +5)), SURPLUS_CAP 6 -> 8, partner split 60/40 -> 70/30 (shares 7 and 3 in 1/250 points). Tiebreaks, organizer skip, $7 award, whole-number arithmetic and the switch are unchanged.
 - Tests: `tests/zip130-overachiever-math.test.ts` updated (every hand-checked number recomputed by hand) plus new cases for a 3.0 + 3.5 team, a 2.5 + 3.5 team (same limit), a 7 x 3.5 and 3 x 3.0 night, and an all-equal night.
 - No screen states the old numbers, so no wording changed.
+
+## Zip 155: cleanup (Dec 14 to 15, 2026; built on branch claude/adoring-einstein-junrmn, NOT deployed yet)
+
+No database change anywhere in this zip.
+
+1. Americano score cap (Americano only): each side 0 to 11, never both 11 (`shared/scores.ts` AMERICANO_MAX, americanoSideMax; the server rule is
+   `readPair(..., americano = true)` in `server/americanoDay.ts`, used by the player's score and the organizer's Americano Fix). The player's score
+   sheet opens with their own team at 11 and the other at 0; a + at the cap is grayed (aria-disabled, so it still hears the tap); the first tap on a
+   grayed + shows "Americano games stop at 11, no win by 2." once per game per phone (localStorage `pb-am-cap-note:<tournament>:<game>`).
+   Locked doubles and Pick your partner are untouched (up to 30, win by 2). Old scores above 11 are never changed by viewing.
+2. History > Skills GP = games played all time + 1 per finalized tournament played (`gpWithTournaments`, from the rows Skills already loads).
+3. RECOMMENDED on Sign up step 1 also shows for a player with a Rec and no previous level (`recShown` in `shared/levelCheck.ts`, and the same
+   `PREVIOUS_LEVEL_SQL` statement now starts from the player's own row, so no new read).
+4. The night-before check-in is Telegram only: `visibleTasks` (src/pages/admin/doNow.ts) drops the Do Now card that has a Telegram twin. The Telegram
+   message and its /go/ link (opens Messages with the check-in words) are unchanged. The one-time "Court booked ... Text the group the game is on."
+   card has no Telegram, so it stays.
+5. X on admin Home alert cards: the "N haven't paid" money card and the "x of y confirmed / Text Matt" line, kept in this phone's browser storage
+   (`pb_home_alert_dismissed`, key + signature; src/pages/admin/alertDismissCore.ts). The Home tab's red number skips a dismissed money card.
+   Cards with no X on purpose (money or a game at risk, or not sure): cancel checklist, no court / court cards, refund and cash-out requests,
+   unconfirmed I paid, late drops, Finalize, Venue charge, venue hours conflicts, extension owed. The old second money card ("Mark paid tonight" /
+   "Who owes you", used only with Venmo request off) has no X.

@@ -26,6 +26,9 @@ import type { AdminCtx } from '../Admin';
 import { courtLine, ShortPanel, useAction } from './Sessions';
 import { GameMenu } from './GameMenu';
 import { isPlayed, lateDropsAll } from './todo';
+import { DismissX } from './DismissX';
+import { dismissAlert, useAlertDismissals } from './alertDismiss';
+import { confirmAlertKey, confirmAlertSig, isAlertDismissed } from './alertDismissCore';
 import '../../admin-r2.css';
 import '../../admin-card86.css';
 import { ShortGameTilePill } from './ShortGame';
@@ -425,7 +428,13 @@ function CrTop({ foot, court, fit, children }: { foot: boolean; court: boolean; 
  */
 function ConfirmLine({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
   const c = s.timeCheck!;
+  const toast = useToast();
+  const dismissed = useAlertDismissals();
   if (c.confirmedCount >= c.inCount) return null;
+  // Zip 155: the X. Hidden until the game's time or who is still waiting changes.
+  const key = confirmAlertKey(s.id);
+  const sig = confirmAlertSig(s.startsAt, c.waiting.map((w) => w.playerId));
+  if (isAlertDismissed(dismissed, key, sig)) return null;
   const tz = ctx.d.group.timezone;
   const body = ctx.d.textsR2 === true ? stillInTextR2(s.startsAt, tz, Date.parse(ctx.d.now), siteAddress(ctx.d.group.playerLink)) : stillInText(s.startsAt, tz, siteAddress(ctx.d.group.playerLink));
   return (
@@ -438,6 +447,14 @@ function ConfirmLine({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
           Text {w.name}
         </a>
       ))}
+      <DismissX
+        inline
+        label={`${c.confirmedCount} of ${c.inCount} confirmed`}
+        onDismiss={() => {
+          const back = dismissAlert(key, sig);
+          toast('Alert hidden', 'ok', { keep: true, action: { label: 'Undo', onClick: back } });
+        }}
+      />
     </div>
   );
 }

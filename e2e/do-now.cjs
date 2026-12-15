@@ -111,7 +111,7 @@ async function main() {
     return { ctx, page };
   }
 
-  await check('one task card at the top of Home, in the alert\'s words, with "+1 more"', async () => {
+  await check('one task card at the top of Home, in the alert\'s words (Zip 155: no "+1 more")', async () => {
     const { ctx, page } = await openHome();
     const first = await page.evaluate(() => document.querySelector('main.page')?.firstElementChild?.className ?? '');
     assert(/do-now/.test(first), `first thing on Home: ${first}`);
@@ -121,7 +121,9 @@ async function main() {
     assert(squash(await page.locator('.dn-eyebrow').first().innerText()).toLowerCase() === 'do this now', 'eyebrow');
     const steps = await page.locator('.dn-step .dn-step-label').allInnerTexts();
     assert(JSON.stringify(steps.map(squash)) === JSON.stringify(['Cancel the court', 'Cancel the session', "Text everyone it’s canceled"]), `steps: ${steps}`);
-    assert(squash(await page.locator('.dn-more').innerText()) === '+1 more', 'more button');
+    // Zip 155: the night-before check-in is a Telegram message only, so there is no second card behind "+1 more".
+    assert((await page.locator('.dn-more').count()) === 0, 'a "+1 more" button is still there');
+    assert((await page.locator('.dn-card[data-task="night"]').count()) === 0, 'the night-before check-in card is back on Home');
     await ctx.close();
   });
 
@@ -129,7 +131,6 @@ async function main() {
     for (const scheme of ['light', 'dark']) {
       await check(`fits at ${width} px ${scheme}: no sideways scroll, buttons at least 44 px, readable`, async () => {
         const { ctx, page } = await openHome(width, scheme);
-        await page.locator('.dn-more').click();
         const r = await page.evaluate(() => {
           const card = document.querySelector('.dn-card.lead');
           const box = card.getBoundingClientRect();
@@ -154,23 +155,12 @@ async function main() {
     }
   }
 
-  await check('"+1 more" shows the night-before text, which opens Messages with no recipients', async () => {
+  await check('Zip 155: no admin Home card for the night-before check-in, and the cancel card (a game at risk) has no X', async () => {
     const { ctx, page } = await openHome();
-    await page.locator('.dn-more').click();
-    const night = page.locator('.dn-card[data-task="night"]');
-    await night.waitFor();
-    assert(squash(await night.locator('.dn-text').innerText()) === 'Tuesday: 3 players in, need a 4th.', 'night text');
-    const href = await night.getByRole('link', { name: /Text the group/ }).getAttribute('href');
-    assert(href.startsWith('sms:&body='), `href should have no numbers: ${href}`);
-    assert(!/2485550/.test(href), 'a phone number is in the link');
-    // Zip 131 round 2: Need players in Alex's words whichever switches are on.
-    assert(/Only%203%20in\.%20We%20need%201%20more%20or%20we%20cancel%20the%20court%20tonight\./.test(href), `Need players text: ${decodeURIComponent(href)}`);
-    // Tapping saves the mark (Messages itself can't open in a test browser).
-    await page.evaluate(() => document.addEventListener('click', (e) => e.target.closest('a[href^="sms:"]') && e.preventDefault(), true));
-    await night.getByRole('link', { name: /Text the group/ }).click();
-    for (let i = 0; i < 20 && !(await dash()).taskMarks.includes(`${tue.id}:night_text`); i++) await page.waitForTimeout(150);
-    assert((await dash()).taskMarks.includes(`${tue.id}:night_text`), 'mark not saved');
-    await page.locator('.dn-more').waitFor({ state: 'detached' });
+    assert((await page.locator('.dn-card[data-task="night"]').count()) === 0, 'night card on Home');
+    assert((await page.getByRole('link', { name: /Text the group/ }).count()) === 0, 'a Text the group link on Home');
+    assert((await page.locator('.dn-card [data-dismiss]').count()) === 0, 'an X on the cancel card');
+    // The Telegram message still exists: the clock still builds it, and its /go/ link (tested below) opens Messages.
     await ctx.close();
   });
 

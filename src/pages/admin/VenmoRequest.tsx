@@ -7,7 +7,10 @@ import { guestPaymentText, paymentTextR2 } from '../../../shared/textsR2';
 import { formatShortDate, formatTime, formatWeekdayShort, localParts } from '../../../shared/time';
 import { guestVenmoRequestLinks, venmoRequestLinks } from '../../../shared/venmoRequest';
 import { api, isIOS, openVenmo } from '../../lib';
-import { Sheet } from '../../ui';
+import { Sheet, useToast } from '../../ui';
+import { DismissX } from './DismissX';
+import { dismissAlert, useAlertDismissals } from './alertDismiss';
+import { isAlertDismissed, owedAlertKey, owedAlertSig } from './alertDismissCore';
 import type { AdminCtx } from '../Admin';
 import { opTap, useAction } from './action';
 import { RemindList } from './MoneyV2';
@@ -32,14 +35,19 @@ const dayKey = (ms: number, tz: string) => {
 export function OwedVenmoCards({ ctx }: { ctx: AdminCtx }) {
   const [remind, setRemind] = useState<string | null>(null);
   const { run, busy } = useAction(ctx);
+  const toast = useToast();
+  const dismissed = useAlertDismissals();
   if (ctx.d.venmoRequest !== true) return null;
   const tz = ctx.d.group.timezone;
-  const games = owedHomeGames(ctx.d);
+  // Zip 155: the X. A dismissed card stays gone until the people who owe (or the game's time) change.
+  const sigOf = (g: { s: AdminSessionView; rows: { playerId: string }[] }) => owedAlertSig(g.s.startsAt, g.rows.map((r) => r.playerId));
+  const games = owedHomeGames(ctx.d).filter((g) => !isAlertDismissed(dismissed, owedAlertKey(g.s.id), sigOf(g)));
   if (games.length === 0) return null;
   const remindGame = games.find((g) => g.s.id === remind)?.s ?? null;
   return (
     <section className={ctx.d.alertCards === true ? 'ac-stack vr-cards' : 'stack vr-cards'} aria-label="Do this now: who hasn’t paid" data-vr-cards>
       {games.map(({ s, rows }) => {
+        const undo = () => dismissAlert(owedAlertKey(s.id), owedAlertSig(s.startsAt, rows.map((r) => r.playerId)));
         const amounts = new Set(rows.map((r) => r.owesCents + (r.extCents ?? 0)));
         const common = amounts.size === 1 ? rows[0].owesCents + (rows[0].extCents ?? 0) : null;
         return (
@@ -64,6 +72,14 @@ export function OwedVenmoCards({ ctx }: { ctx: AdminCtx }) {
               <button type="button" className={ctx.d.alertCards === true ? 'ac-btn vr-remind-ac' : 'vr-remind'} data-ac-tone={ctx.d.alertCards === true ? 'purple' : undefined} data-vr-remind onClick={() => setRemind(s.id)}>
                 Remind
               </button>
+              <DismissX
+                inline
+                label={`${formatWeekdayShort(s.startsAt, tz)} game, ${rows.length} ${rows.length === 1 ? "hasn’t" : "haven’t"} paid`}
+                onDismiss={() => {
+                  const back = undo();
+                  toast('Alert hidden', 'ok', { keep: true, action: { label: 'Undo', onClick: back } });
+                }}
+              />
             </div>
             <ul className="mp-rows" aria-label={`Who owes for ${formatShortDate(s.startsAt, tz)}`} data-vr-rows>
               {rows.map((r) => (

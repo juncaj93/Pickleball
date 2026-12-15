@@ -74,7 +74,7 @@ import {
   type Visibility,
   type OwedTicketView,
 } from '../shared/tournament';
-import { recDiffers, recOf } from '../shared/levelCheck';
+import { recOf, recShown } from '../shared/levelCheck';
 
 import { DOWNGRADE_TASK, downgradeNotice, readDowngradeMark } from '../shared/tournamentDowngrade';
 import { EXPECT_MAX, EXPECT_MIN, expectedPlayers, planMoney, savedExpect, timeMoveWords } from '../shared/tournamentMoney';
@@ -431,17 +431,21 @@ const resultsSqlFor = (idSql: string) =>
  * rule: a spot, or a whole-ticket I paid still waiting, on a sign-up still 'in'.
  * Zip 126: the recommendation is the player's ONE Rec (players.rec_level, migration 0032; a primary key lookup in this same row), no longer the
  * Level check answer of that tournament (that per-tournament read is gone).
+ * Zip 155: the row now starts from the player's own players row (primary key), so a player with NO finished tournament still comes back with their
+ * Rec (level and since empty). Same one statement, same trip: no new read.
  */
-const PREVIOUS_LEVEL_SQL = `SELECT COALESCE(r.approved_level, r.picked_level) AS level,
-         (SELECT p.rec_level FROM players p WHERE p.id = r.player_id) AS rec,
+const PREVIOUS_LEVEL_SQL = `SELECT x.level AS level, p.rec_level AS rec, x.since AS since
+       FROM players p LEFT JOIN (
+         SELECT COALESCE(r.approved_level, r.picked_level) AS level,
          (SELECT 1 FROM tournament_tickets k JOIN tournaments t2 ON t2.id = k.tournament_id
             JOIN tournament_signups s2 ON s2.tournament_id = k.tournament_id AND s2.player_id = k.player_id AND s2.status = 'in'
             WHERE k.player_id = r.player_id AND t2.group_id = t.group_id AND t2.id <> t.id AND t2.status <> 'canceled'
               AND t2.created_at > COALESCE(t.ended_at, t.final_date)
               AND (k.place = 'spot' OR (k.place <> 'line' AND k.claim_cents > 0 AND k.credit_cents + k.paid_cents + k.claim_cents >= k.price_cents)) LIMIT 1) AS since
-       FROM tournament_results r JOIN tournaments t ON t.id = r.tournament_id
-       WHERE r.player_id = ?1 AND t.group_id = ?2 AND t.status = 'ended' AND COALESCE(r.approved_level, r.picked_level) IS NOT NULL
-       ORDER BY t.final_date DESC, t.ended_at DESC, t.id LIMIT 1`;
+         FROM tournament_results r JOIN tournaments t ON t.id = r.tournament_id
+         WHERE r.player_id = ?1 AND t.group_id = ?2 AND t.status = 'ended' AND COALESCE(r.approved_level, r.picked_level) IS NOT NULL
+         ORDER BY t.final_date DESC, t.ended_at DESC, t.id LIMIT 1) x ON 1 = 1
+       WHERE p.id = ?1`;
 
 /**
  * Zip 146: the level the organizer's "Not signed up" sheet shows next to a name: his Rec (players.rec_level) if there is one, else the player's
@@ -1211,7 +1215,8 @@ export function previousFrom(row: PreviousRow | undefined): { previousLevel: num
   // Zip 127: an old level (3.2) starts the sign-up on the nearest of the five (3.0).
   const previous = typeof row?.level === 'number' && row.level > 0 ? snapLevel(row.level) : null;
   const rec = recOf(row?.rec);
-  return { previousLevel: previous, recommendedLevel: recDiffers(rec, previous) && !row?.since ? rec : null };
+  // Zip 155: with no previous level at all, a Rec that is set shows as RECOMMENDED anyway; with one, today's rule (only when it differs).
+  return { previousLevel: previous, recommendedLevel: recShown(rec, previous) && !row?.since ? rec : null };
 }
 
 /**
@@ -1228,8 +1233,8 @@ async function previousLevelOf(ctx: Ctx, group: GroupRow, playerId: string, pre?
           .first<PreviousRow>()
           .then((r) => previousFrom(r ?? undefined))
           .catch(() => ({ previousLevel: null, recommendedLevel: null }));
-  if (got.previousLevel === null) return {};
-  return { previousLevel: got.previousLevel, ...(got.recommendedLevel !== null ? { recommendedLevel: got.recommendedLevel } : {}) };
+  // Zip 155: no previous level can still carry a Rec (a new player Alex knows).
+  return { ...(got.previousLevel !== null ? { previousLevel: got.previousLevel } : {}), ...(got.recommendedLevel !== null ? { recommendedLevel: got.recommendedLevel } : {}) };
 }
 
 /**

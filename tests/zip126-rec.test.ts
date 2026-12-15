@@ -78,8 +78,10 @@ describe('zip 126: the rules', () => {
     // Not a level (a hand-edited row, or an old one): nothing.
     expect(previousFrom({ level: 300, rec: 333 })).toEqual({ previousLevel: 300, recommendedLevel: null });
     expect(previousFrom({ level: 300, rec: 320 })).toEqual({ previousLevel: 300, recommendedLevel: null });
-    // A first-timer has no previous level: nothing to differ from.
-    expect(previousFrom({ level: null, rec: 350 })).toEqual({ previousLevel: null, recommendedLevel: null });
+    // Zip 155: a player with no previous level but a Rec set shows it; no Rec and no level: nothing.
+    expect(previousFrom({ level: null, rec: 350 })).toEqual({ previousLevel: null, recommendedLevel: 350 });
+    expect(previousFrom({ level: null, rec: null })).toEqual({ previousLevel: null, recommendedLevel: null });
+    expect(previousFrom({ level: null, rec: 333 })).toEqual({ previousLevel: null, recommendedLevel: null });
     expect(previousFrom(undefined)).toEqual({ previousLevel: null, recommendedLevel: null });
   });
 
@@ -249,15 +251,19 @@ describe('zip 126: the player’s next sign-up', () => {
     w.sql('UPDATE players SET rec_level = NULL WHERE id = ?', w.byName.Vic);
     expect((await w.tour('Vic')).recommendedLevel).toBeUndefined();
     // The stage's others (off the list, so they see the level step): Parker's Rec is his level (nothing); Rowan's is lower (the tag on 3.0,
-    // 3.5 still the previous level); a first-timer (Kai) never gets one.
+    // 3.5 still the previous level); Zip 155: a first-timer (Kai) with no Rec gets none, and with a Rec set gets the tag too.
     const parker = await w.tour('Parker');
     expect(parker.previousLevel).toBe(350);
     expect(parker.recommendedLevel).toBeUndefined();
     const rowan = await w.tour('Rowan');
     expect(rowan.previousLevel).toBe(350);
     expect(rowan.recommendedLevel).toBe(300);
-    w.sql('UPDATE players SET rec_level = 350 WHERE id = ?', w.byName.Kai);
     expect((await w.tour('Kai')).recommendedLevel).toBeUndefined();
+    expect((await w.tour('Kai')).previousLevel).toBeUndefined();
+    w.sql('UPDATE players SET rec_level = 350 WHERE id = ?', w.byName.Kai);
+    const kai = await w.tour('Kai');
+    expect(kai.recommendedLevel).toBe(350);
+    expect(kai.previousLevel).toBeUndefined();
     // Nobody's Rec reaches anyone else's screen.
     w.sql('UPDATE players SET rec_level = 350 WHERE id = ?', w.byName.Sage);
     expect(JSON.stringify(await w.tour('Vic'))).not.toMatch(/rec_level|"rec"/);

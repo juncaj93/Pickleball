@@ -373,9 +373,10 @@ export async function playNight(ctx: World, pace: PaceName, seed: number, accept
       let w = to;
       let l = Math.min(to - 2, 3 + Math.floor(r() * (to - 4)));
       if (otGame.has(g.num)) {
-        w = 12;
+        // Zip 155: an Americano game stops at 11 (11-10 is its longest); Locked doubles still runs on to 12-10.
+        w = t.format === 'americano' ? 11 : 12;
         l = 10;
-        run.overtime = `#${g.num} ${g.stage && g.stage !== 'pool' ? g.stage : `RD${g.round}`} 12-10 (${clock(ctx.app.now)})`;
+        run.overtime = `#${g.num} ${g.stage && g.stage !== 'pool' ? g.stage : `RD${g.round}`} ${w}-10 (${clock(ctx.app.now)})`;
       }
       scored++;
       let res;

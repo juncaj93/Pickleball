@@ -1008,7 +1008,8 @@
   font-weight: 700;
   line-height: 1;
 }
-.tc-gd-step:disabled {
+.tc-gd-step:disabled,
+.tc-gd-step[aria-disabled='true'] {
   opacity: 0.4;
 }
 .tc-gd-score-ctl > input.tc-gd-score-num {
