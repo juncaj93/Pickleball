@@ -170,7 +170,8 @@ export function LevelList({
    *  another level is picked the row looks like any unpicked row; only the pill marks it (Alex, Dec 5). */
   previous?: number;
   /** Zip 95 (pictures 3 and 4): the level the organizer recommended after their last tournament: a small green "RECOMMENDED" tag and
-   *  "Based on recent performance" over its words. Zip 127: the Sign up sheet opens with it picked (the tag stays). */
+   *  "Based on recent performance" over its words, but only for a player who HAS a previous tournament level (`previous` set); with
+   *  no tournament history (Rec set by the organizer) the tag shows alone, no line (Zip 157). Zip 127: the Sign up sheet opens with it picked (the tag stays). */
   recommended?: number;
   /** Zip 127 (mockups/1): players signed up for this tournament per level (the level each picked; Zip 141), one pickleball each before the round mark, tucked in one row; a level with
    *  nobody shows a faint dashed circle. Left out (the organizer's flat list): no balls. */
@@ -206,7 +207,7 @@ export function LevelList({
             ) : rec ? (
               <span className="tm-level-text tm-level-recwrap">
                 <span className="tm-level-rectag">Recommended</span>
-                <span className="tm-level-recwhy">Based on recent performance</span>
+                {previous !== undefined ? <span className="tm-level-recwhy">Based on recent performance</span> : null}
                 {l.text}
               </span>
             ) : (
