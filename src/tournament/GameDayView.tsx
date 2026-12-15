@@ -579,8 +579,8 @@ export function ScoreSheet({
   onSubmit: (mine: number, theirs: number) => void;
 }) {
   const am = americanoKey !== undefined;
-  // Americano opens with the score-taker's team at 11 (they most likely won), the other at 0.
-  const start = am ? AMERICANO_MAX : playTo;
+  // Americano opens with the score-taker's team at the game's top (11; 9 or 7 when Alex shortened the game; they most likely won), the other at 0.
+  const start = am ? Math.min(playTo, AMERICANO_MAX) : playTo;
   const [mine, setMine] = useState(start);
   const [theirs, setTheirs] = useState(0);
   const [key, setKey] = useState('');
