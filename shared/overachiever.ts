@@ -6,15 +6,16 @@
 //      the team balancing reads, server/americanoDay.ts levelsOf), in hundredths (300 = 3.0). A player with no level counts as the median of the
 //      rated players; nobody rated: everyone the same.
 //   2. A team's rating is the average of its two partners'.
-//   3. Expected margin = 8 x (team rating gap): the higher rated team is expected to win by that many points. Fixed 8, never re-fitted.
+//   3. Expected margin = 24 x (team rating gap), but never more than 5 points either way: the higher rated team is expected to win by that many
+//      points, and a bigger gap does not raise it past 5. Fixed at 24 with a limit of 5 (Zip 156, from Alex), never re-fitted.
 //   4. A team's surplus for a game = actual margin minus expected margin (from that team's side; the other team gets the negative), capped at
-//      +/-6 points for scoring.
-//   5. Partners split it 50/50 on equal ratings; otherwise the LOWER rated partner gets 60% and the higher 40% (wins and losses alike).
+//      +/-8 points for scoring.
+//   5. Partners split it 50/50 on equal ratings; otherwise the LOWER rated partner gets 70% and the higher 30% (wins and losses alike).
 //   6. A player's score is the AVERAGE of their shares over the games they played with a final score. Sit-outs add nothing.
 //   7. Winner: the highest score; then the higher total of points scored in the night; then the LOWER rated player; still tied: they share.
 //
-// Exact arithmetic: with team sums in hundredths (sumA = levelA1 + levelA2), the expected margin is (sumA - sumB) / 25 points, so 25 x surplus is
-// a whole number and a share (x 0.6, 0.5 or 0.4) is a whole number of 1/250 points. Scores are compared by cross multiplying (no rounding), so a
+// Exact arithmetic: with team sums in hundredths (sumA = levelA1 + levelA2), the unlimited expected margin is 3 x (sumA - sumB) / 25 points
+// (24 per 1.0 of gap), limited to +/-5, so 25 x surplus is a whole number and a share (x 0.7, 0.5 or 0.3) is a whole number of 1/250 points. Scores are compared by cross multiplying (no rounding), so a
 // tie is a real tie.
 
 /**
@@ -25,9 +26,11 @@
 export const OVERACHIEVER = { task: 'overachiever_on', header: 'X-Overachiever', link: 'overachiever', name: 'Overachiever award' } as const;
 
 /** Points of margin expected per 1.0 of team rating gap. */
-export const EXPECT_PER_LEVEL = 8;
+export const EXPECT_PER_LEVEL = 24;
+/** The expected margin never counts for more than this many points either way, however big the rating gap (Zip 156). */
+export const EXPECT_LIMIT = 5;
 /** A game's surplus counts at most this many points either way. */
-export const SURPLUS_CAP = 6;
+export const SURPLUS_CAP = 8;
 /** Americano starts with a $7 award; Locked doubles and Pick your partner start with none (off). */
 export const OVER_DEFAULT_CENTS = 700;
 
@@ -82,19 +85,21 @@ const okScore = (x: unknown): x is number => typeof x === 'number' && Number.isI
 
 /**
  * A team's surplus for a game in 1/25 points, capped. `sumUs` and `sumThem`: the two partners' levels added (hundredths); `margin`: our points
- * minus theirs. Expected margin (points) = 8 x (sumUs - sumThem) / 200 = (sumUs - sumThem) / 25.
+ * minus theirs. Expected margin (points) = clamp(24 x (sumUs - sumThem) / 200, -5, +5) = clamp(3 x (sumUs - sumThem) / 25, -5, +5).
  */
 export function surplus25(sumUs: number, sumThem: number, margin: number): number {
-  // Whole numbers only while EXPECT_PER_LEVEL is 8 (its fixed value: "Fixed 8, never re-fitted"); a test pins it.
-  const raw = 25 * margin - (EXPECT_PER_LEVEL / 8) * (sumUs - sumThem);
+  // Whole numbers only while EXPECT_PER_LEVEL is a multiple of 8 (its fixed value is 24: "fixed at 24 with a limit of 5"); a test pins it.
+  const lim = EXPECT_LIMIT * 25;
+  const expected = Math.max(-lim, Math.min(lim, (EXPECT_PER_LEVEL / 8) * (sumUs - sumThem)));
+  const raw = 25 * margin - expected;
   const cap = SURPLUS_CAP * 25;
   return Math.max(-cap, Math.min(cap, raw));
 }
 
-/** Each partner's share of the team surplus (in 1/250 points): equal 50/50, else the lower rated 60% and the higher 40%. */
+/** Each partner's share of the team surplus (in 1/250 points): equal 50/50, else the lower rated 70% and the higher 30%. */
 export function shares250(levelX: number, levelY: number, s25: number): [number, number] {
   if (levelX === levelY) return [5 * s25, 5 * s25];
-  return levelX < levelY ? [6 * s25, 4 * s25] : [4 * s25, 6 * s25];
+  return levelX < levelY ? [7 * s25, 3 * s25] : [3 * s25, 7 * s25];
 }
 
 /**
