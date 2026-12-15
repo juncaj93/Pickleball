@@ -10300,7 +10300,7 @@ late"; integrity 22 + 8 + 14 columns before and after, no problems; no parked ga
   page errors; /api/status 200; the live build carries the new code. The switch was NOT turned on (Alex does it).
 
 ## 🎾130.overachiever: preview (Sat Dec 5, 2026; NOT live, waiting for Alex's GO)
-- What: the Overachiever award, a hidden tournament prize for the player who beats their rating the most (math: `shared/overachiever.ts`, fixed 8 points per 1.0 of team rating gap, +/-6 cap, 60/40 split to the lower rated partner, average over scored games). Settings > Feature switches > "Overachiever award" ships OFF on live, ON on the preview.
+- What: the Overachiever award, a hidden tournament prize for the player who beats their rating the most (math: `shared/overachiever.ts`, fixed 8 points per 1.0 of team rating gap, +/-6 cap, 60/40 split [changed in Zip 156: now 24 per 1.0, expected margin limited to 5, cap 8, 70/30 split] to the lower rated partner, average over scored games). Settings > Feature switches > "Overachiever award" ships OFF on live, ON on the preview.
 - Where: Prizes row "Overachiever award" (Americano $7 to start; Locked doubles and Pick your partner empty), the night card's last row "Overachiever" (organizer only), the End card row and Edit awards, one line under the reveal for everyone after the hold, History > the tournament > Prizes.
 - Money: End pays the amount as game credit (one more `credit_ledger` row, reason `tour:<id>:overachiever`, in End's one batch). The Money sheet and the Prizes boxes count it as a prize. No migration (amount and winner in `tournaments.award_pick`).
 - Admin speed: admin Home 4 trips, 63 statements before and after (scripts/zip82-speed.ts); the switch rides the tournament row's own read.
@@ -10737,6 +10737,11 @@ Deployment 646d12b6 (main 6e9734d, fast-forward of the branch, nothing new on ma
 - Rows: Court costs, tournament courts (name and amount), Owed to venue "charged Jan 1" (no membership), Players paid in ONE number (games + tickets - prizes), Membership "charged Dec 26". Total and $/court unchanged by the re-arrangement. Projected counts 70% of games not started yet (PROJECTED_COMING_SHARE), see docs/SITE_RULES.md.
 - Server: `rework.projected.upcoming` added from the existing loop (display only). tests/zip27-world.ts leaves it out of the main-dump comparison.
 - Tests changed: tests/zip116.test.ts (venue line has no membership, Players paid one number), tests/totals-refresh.test.ts, tests/zip27-world.ts, new tests/zip149-totals.test.ts; e2e/zip116.cjs, e2e/zip23.cjs, e2e/zip76.cjs (not in the suite) for the new row order and words.
+
+## 🎾156.overach: Overachiever math (Tue Dec 15, 2026; numbers only, no database or screen change)
+- What: lower rated players get a bigger shot at the hidden award, with a limit. `shared/overachiever.ts`: EXPECT_PER_LEVEL 8 -> 24, NEW EXPECT_LIMIT 5 (expected margin = clamp(24 x gap, -5, +5)), SURPLUS_CAP 6 -> 8, partner split 60/40 -> 70/30 (shares 7 and 3 in 1/250 points). Tiebreaks, organizer skip, $7 award, whole-number arithmetic and the switch are unchanged.
+- Tests: `tests/zip130-overachiever-math.test.ts` updated (every hand-checked number recomputed by hand) plus new cases for a 3.0 + 3.5 team, a 2.5 + 3.5 team (same limit), a 7 x 3.5 and 3 x 3.0 night, and an all-equal night.
+- No screen states the old numbers, so no wording changed.
 
 ## Zip 155: cleanup (Dec 14 to 15, 2026; built on branch claude/adoring-einstein-junrmn, NOT deployed yet)
 

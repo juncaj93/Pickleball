@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   avgOf,
   avgWords,
+  EXPECT_LIMIT,
   EXPECT_PER_LEVEL,
   SURPLUS_CAP,
   namesWords,
@@ -29,61 +30,133 @@ import { withPicks, withPrizes } from '../shared/tournamentPrizes';
 import { overAtEnd, overRowsOf } from '../server/overachiever';
 
 // Zip 130 (🎾130.overachiever): the math, checked by hand. Levels in hundredths (300 = 3.0). Units: 1 point = 250.
+// Zip 156 (🎾156.overach): 24 points per 1.0 of gap, the expected margin limited to 5 either way, the cap 8, the split 70/30. Every hand-checked
+// number below was recomputed by hand for the new rules.
 
 const lv = (o: Record<string, number | null>) => new Map(Object.entries(o));
 const g = (a: [string, string], b: [string, string], scoreA: number, scoreB: number): OverGame => ({ a, b, scoreA, scoreB });
 
 describe('the hand-checked cases', () => {
-  it('a rating gap of 0.5 expects a margin of 4', () => {
-    // 3.5 + 3.5 (team 3.5) vs 3.0 + 3.0 (team 3.0): expected margin 8 x 0.5 = 4. Winning by exactly 4 is a surplus of 0.
-    expect(surplus25(700, 600, 4)).toBe(0);
-    // 25 x surplus: winning by 11-4 = 7 is 3 points above.
-    expect(surplus25(700, 600, 7) / 25).toBe(3);
-    // The other side: losing by 4 when 4 was expected is 0 too.
-    expect(surplus25(600, 700, -4)).toBe(0);
+  it('a rating gap of 0.5 expects a margin of 5 (24 x 0.5 = 12, limited to 5)', () => {
+    // 3.5 + 3.5 (team 3.5) vs 3.0 + 3.0 (team 3.0): expected margin limited to 5. Winning by exactly 5 is a surplus of 0.
+    expect(surplus25(700, 600, 5)).toBe(0);
+    // 25 x surplus: winning by 11-4 = 7 is 2 points above.
+    expect(surplus25(700, 600, 7) / 25).toBe(2);
+    // The other side: losing by 5 when 5 was expected is 0 too.
+    expect(surplus25(600, 700, -5)).toBe(0);
   });
 
-  it('3.0 + 3.5 beating 3.5 + 3.5 by 1: the lower rated partner gets 60%', () => {
-    // Team ratings 3.25 vs 3.5: gap 0.25, the other team expected to win by 2. Won by 1: surplus 1 - (-2) = 3.
+  it('inside the limit the expected margin is 24 per 1.0 (a gap of 0.2 expects 4.8)', () => {
+    // 3.0 + 3.4 (640) vs 3.4 + 3.4 (680): gap 0.2, expected -4.8 (not limited). Winning by 0 is not possible, so lose by 4: surplus +0.8.
+    expect(surplus25(640, 680, -4) / 25).toBeCloseTo(0.8, 10);
+    expect(surplus25(680, 640, 4) / 25).toBeCloseTo(-0.8, 10);
+  });
+
+  it('3.0 + 3.5 beating 3.5 + 3.5 by 1: the lower rated partner gets 70%', () => {
+    // Team ratings 3.25 vs 3.5: gap 0.25, the other team expected to win by 6, limited to 5. Won by 1: surplus 1 - (-5) = 6.
     const s = surplus25(300 + 350, 350 + 350, 1);
-    expect(s / 25).toBe(3);
+    expect(s / 25).toBe(6);
     const [low, high] = shares250(300, 350, s);
-    expect(low / UNITS).toBeCloseTo(1.8, 10); // 60% of 3
-    expect(high / UNITS).toBeCloseTo(1.2, 10); // 40% of 3
+    expect(low / UNITS).toBeCloseTo(4.2, 10); // 70% of 6
+    expect(high / UNITS).toBeCloseTo(1.8, 10); // 30% of 6
     const t = overTable([g(['A', 'B'], ['C', 'D'], 11, 10)], lv({ A: 300, B: 350, C: 350, D: 350 }));
     const by = new Map(t.map((r) => [r.id, avgOf(r)]));
-    expect(by.get('A')).toBeCloseTo(1.8, 10);
-    expect(by.get('B')).toBeCloseTo(1.2, 10);
-    // The losers share -3 equally (both 3.5).
-    expect(by.get('C')).toBeCloseTo(-1.5, 10);
-    expect(by.get('D')).toBeCloseTo(-1.5, 10);
+    expect(by.get('A')).toBeCloseTo(4.2, 10);
+    expect(by.get('B')).toBeCloseTo(1.8, 10);
+    // The losers share -6 equally (both 3.5).
+    expect(by.get('C')).toBeCloseTo(-3, 10);
+    expect(by.get('D')).toBeCloseTo(-3, 10);
     expect(t[0].id).toBe('A');
   });
 
-  it('a loss splits the same way (the lower rated partner takes 60% of the minus)', () => {
-    // 3.0 + 3.5 (650) lose to 3.5 + 3.5 (700) by 9: expected -2, surplus -7, capped at -6. Lower: -3.6, higher: -2.4.
+  it('a loss splits the same way (the lower rated partner takes 70% of the minus)', () => {
+    // 3.0 + 3.5 (650) lose to 3.5 + 3.5 (700) by 9: expected -5, surplus -4. Lower: -2.8, higher: -1.2. The winners share +4: 2 each.
     const t = overTable([g(['A', 'B'], ['C', 'D'], 2, 11)], lv({ A: 300, B: 350, C: 350, D: 350 }));
     const by = new Map(t.map((r) => [r.id, avgOf(r)]));
-    expect(by.get('A')).toBeCloseTo(-3.6, 10);
-    expect(by.get('B')).toBeCloseTo(-2.4, 10);
-    expect(by.get('C')).toBeCloseTo(3, 10);
+    expect(by.get('A')).toBeCloseTo(-2.8, 10);
+    expect(by.get('B')).toBeCloseTo(-1.2, 10);
+    expect(by.get('C')).toBeCloseTo(2, 10);
   });
 });
 
 describe('the fixed numbers', () => {
-  it('8 points per 1.0 of team rating gap and a cap of 6 (never re-fitted; the exact arithmetic needs the 8)', () => {
-    expect(EXPECT_PER_LEVEL).toBe(8);
-    expect(SURPLUS_CAP).toBe(6);
+  it('24 points per 1.0 of team rating gap, expected margin limited to 5, a cap of 8 (Zip 156; never re-fitted; the exact arithmetic needs a multiple of 8)', () => {
+    expect(EXPECT_PER_LEVEL).toBe(24);
+    expect(EXPECT_LIMIT).toBe(5);
+    expect(SURPLUS_CAP).toBe(8);
+    expect(EXPECT_PER_LEVEL % 8).toBe(0);
+  });
+
+  it('the split is 70/30 to the lower rated partner, 50/50 on equal ratings (7 and 3, 5 and 5 in 1/250 points)', () => {
+    expect(shares250(300, 350, 1)).toEqual([7, 3]);
+    expect(shares250(350, 300, 1)).toEqual([3, 7]);
+    expect(shares250(320, 320, 1)).toEqual([5, 5]);
+  });
+});
+
+describe('Zip 156: the limit on the expected margin', () => {
+  it('(a) 3.0 + 3.5 against two 3.5s: gap 0.25, expected -6, limited to -5', () => {
+    // 650 vs 700. Unlimited it would be 24 x 0.25 = 6. Losing by 5 is exactly as expected: surplus 0 (it would be +1 with the limit missing).
+    expect(surplus25(650, 700, -5)).toBe(0);
+    // Winning by 1: 1 - (-5) = 6 above expectations.
+    expect(surplus25(650, 700, 1) / 25).toBe(6);
+    // The other side (the two 3.5s) is expected to win by 5.
+    expect(surplus25(700, 650, 5)).toBe(0);
+  });
+
+  it('(b) 2.5 + 3.5 against two 3.5s: gap 0.5, expected -12, limited to -5: the same as (a)', () => {
+    expect(surplus25(600, 700, -5)).toBe(0);
+    expect(surplus25(600, 700, 1) / 25).toBe(6);
+    for (const m of [-11, -5, 0, 1, 7]) expect(surplus25(600, 700, m)).toBe(surplus25(650, 700, m));
+    // A lone 2.5 with a 3.5 partner wins 11-6 against two 3.5s: margin 5, expected -5 (not -12), surplus 10, capped at 8.
+    const t = overTable([g(['L', 'H1'], ['H2', 'H3'], 11, 6)], lv({ L: 250, H1: 350, H2: 350, H3: 350 }));
+    const by = new Map(t.map((r) => [r.id, avgOf(r)]));
+    expect(by.get('L')).toBeCloseTo(0.7 * 8, 10); // margin 5 + 5 = 10, capped at 8; 70% of 8
+    expect(by.get('H1')).toBeCloseTo(0.3 * 8, 10);
+    expect(by.get('H2')).toBeCloseTo(-4, 10);
+  });
+
+  it('(c) a night with 7 players at 3.5 and 3 at 3.0, a 3.0 team beating expectations', () => {
+    const levels = lv({ H1: 350, H2: 350, H3: 350, H4: 350, H5: 350, H6: 350, H7: 350, L1: 300, L2: 300, L3: 300 });
+    const games = [
+      g(['L1', 'H1'], ['H2', 'H3'], 11, 6), // 650 vs 700: expected -5, margin +5, surplus 10 capped at 8. L1 70% = 5.6, H1 2.4; H2, H3 -4 each
+      g(['L2', 'L3'], ['H4', 'H5'], 11, 9), // 600 vs 700: expected -5, margin +2, surplus 7 (equal partners): L2, L3 +3.5; H4, H5 -3.5
+      g(['L1', 'H6'], ['L2', 'H7'], 8, 11), // 650 vs 650: expected 0, margin -3: L1 70% of -3 = -2.1, H6 -0.9; L2 +2.1, H7 +0.9
+    ];
+    const t = overTable(games, levels);
+    const by = new Map(t.map((r) => [r.id, avgOf(r)]));
+    expect(by.get('L1')).toBeCloseTo((5.6 - 2.1) / 2, 10); // 1.75
+    expect(by.get('L2')).toBeCloseTo((3.5 + 2.1) / 2, 10); // 2.8
+    expect(by.get('L3')).toBeCloseTo(3.5, 10);
+    expect(by.get('H1')).toBeCloseTo(2.4, 10);
+    expect(by.get('H2')).toBeCloseTo(-4, 10);
+    expect(by.get('H6')).toBeCloseTo(-0.9, 10);
+    expect(by.get('H7')).toBeCloseTo(0.9, 10);
+    // The cap showed in game 1: the raw surplus was 10, the team got 8 (5.6 + 2.4).
+    expect(t.slice(0, 4).map((r) => r.id)).toEqual(['L3', 'L2', 'H1', 'L1']);
+    expect(overWinners(t).map((r) => r.id)).toEqual(['L3']);
+  });
+
+  it('(d) everyone the same level: expected 0, behavior unchanged (cap now 8)', () => {
+    expect(surplus25(700, 700, 7) / 25).toBe(7);
+    expect(surplus25(700, 700, -7) / 25).toBe(-7);
+    expect(surplus25(700, 700, 11) / 25).toBe(8);
+    const t = overTable([g(['A', 'B'], ['C', 'D'], 11, 4), g(['A', 'C'], ['B', 'D'], 11, 0)], lv({ A: 350, B: 350, C: 350, D: 350 }));
+    const by = new Map(t.map((r) => [r.id, avgOf(r)]));
+    expect(by.get('A')).toBeCloseTo((3.5 + 4) / 2, 10);
+    expect(by.get('B')).toBeCloseTo((3.5 - 4) / 2, 10);
+    expect(by.get('C')).toBeCloseTo((-3.5 + 4) / 2, 10);
+    expect(by.get('D')).toBeCloseTo((-3.5 - 4) / 2, 10);
   });
 });
 
 describe('the cap', () => {
-  it('caps a game at +6 / -6 points', () => {
-    // Equal teams, 11-0: margin 11, expected 0, capped at 6.
-    expect(surplus25(600, 600, 11) / 25).toBe(6);
-    expect(surplus25(600, 600, -11) / 25).toBe(-6);
+  it('caps a game at +8 / -8 points', () => {
+    // Equal teams, 11-0: margin 11, expected 0, capped at 8.
+    expect(surplus25(600, 600, 11) / 25).toBe(8);
+    expect(surplus25(600, 600, -11) / 25).toBe(-8);
     const t = overTable([g(['A', 'B'], ['C', 'D'], 11, 0)], lv({ A: 300, B: 300, C: 300, D: 300 }));
-    expect(t.map((r) => avgOf(r))).toEqual([3, 3, -3, -3]);
+    expect(t.map((r) => avgOf(r))).toEqual([4, 4, -4, -4]);
   });
 });
 
@@ -91,23 +164,23 @@ describe('a fixed fake night', () => {
   // Six players, Americano style partners. Levels: Vic 3.0, Wren 3.0, Zoe 3.5, Sage 3.5, Parker 3.2, Quinn null (the median of the rated).
   const levels = lv({ Vic: 300, Wren: 300, Zoe: 350, Sage: 350, Parker: 320, Quinn: null });
   const games = [
-    g(['Vic', 'Zoe'], ['Wren', 'Sage'], 11, 7), // 650 vs 650: expected 0, +4 / -4 (Vic 3.0 is the lower partner: 60%)
-    g(['Vic', 'Wren'], ['Zoe', 'Sage'], 11, 9), // 600 vs 700: expected -4, Vic+Wren +6 (capped from 6) / -6
-    g(['Parker', 'Quinn'], ['Zoe', 'Vic'], 8, 11), // Quinn = median 320 (300,300,320,350,350): 640 vs 650: expected -0.4, -2.6 / +2.6
+    g(['Vic', 'Zoe'], ['Wren', 'Sage'], 11, 7), // 650 vs 650: expected 0, +4 / -4 (Vic 3.0 is the lower partner: 70%)
+    g(['Vic', 'Wren'], ['Zoe', 'Sage'], 11, 9), // 600 vs 700: expected -5 (limited), Vic+Wren +7 / -7
+    g(['Parker', 'Quinn'], ['Zoe', 'Vic'], 8, 11), // Quinn = median 320 (300,300,320,350,350): 640 vs 650: expected -1.2, -1.8 / +1.8
   ];
   const t = overTable(games, levels, ['Vic', 'Wren', 'Zoe', 'Sage', 'Parker', 'Quinn', 'Rowan']);
 
   it('averages over the games played, not the total; sit-outs add nothing', () => {
     const by = new Map(t.map((r) => [r.id, r]));
-    // Vic: game 1 60% of +4 = 2.4 (3.0 with 3.5), game 2 +3 (equal), game 3 60% of 2.6 = 1.56. Average (2.4 + 3 + 1.56) / 3 = 2.32.
+    // Vic: game 1 70% of +4 = 2.8 (3.0 with 3.5), game 2 +3.5 (equal), game 3 70% of 1.8 = 1.26. Average (2.8 + 3.5 + 1.26) / 3 = 2.52.
     expect(by.get('Vic')!.games).toBe(3);
-    expect(avgOf(by.get('Vic')!)).toBeCloseTo((2.4 + 3 + 1.56) / 3, 10);
-    // Wren: game 1 3.0 with 3.5 lost: -4 x 60% = -2.4; game 2 +3. Two games: (−2.4 + 3) / 2 = 0.3.
+    expect(avgOf(by.get('Vic')!)).toBeCloseTo((2.8 + 3.5 + 1.26) / 3, 10);
+    // Wren: game 1 3.0 with 3.5 lost: -4 x 70% = -2.8; game 2 +3.5. Two games: (−2.8 + 3.5) / 2 = 0.35.
     expect(by.get('Wren')!.games).toBe(2);
-    expect(avgOf(by.get('Wren')!)).toBeCloseTo(0.3, 10);
-    // Quinn rated as the median 3.2, equal with Parker: -1.3 each.
+    expect(avgOf(by.get('Wren')!)).toBeCloseTo(0.35, 10);
+    // Quinn rated as the median 3.2, equal with Parker: -0.9 each (one game).
     expect(by.get('Quinn')!.level).toBe(320);
-    expect(avgOf(by.get('Quinn')!)).toBeCloseTo(-1.3, 10);
+    expect(avgOf(by.get('Quinn')!)).toBeCloseTo(-0.9, 10);
     // Rowan sat out every game: listed last, no score.
     expect(t[t.length - 1].id).toBe('Rowan');
     expect(by.get('Rowan')!.games).toBe(0);
@@ -116,7 +189,7 @@ describe('a fixed fake night', () => {
   it('the winner is the best average', () => {
     expect(t[0].id).toBe('Vic');
     expect(overWinners(t).map((r) => r.id)).toEqual(['Vic']);
-    expect(reasonWords(avgOf(t[0]))).toBe('Beat expectations by 2.3 points per game.');
+    expect(reasonWords(avgOf(t[0]))).toBe('Beat expectations by 2.5 points per game.');
   });
 
   it('counts only games with a final score', () => {
@@ -135,20 +208,19 @@ describe('ties', () => {
 
   it('then the LOWER rated player wins', () => {
     // Same average and same points: A (3.0) and C (3.4), each with a 3.4 / 3.0 split that gives both the same share.
-    // A (3.0) + B (3.4) beat X+Y (3.2+3.2) 11-7: expected 0, +4: A 2.4, B 1.6. C (3.4) + D (3.4) beat P+Q (3.4+3.4) 11-6.2? Use whole points:
-    // C (3.4) + D (3.4) beat P+Q (3.4+3.4)... equal partners get 50%, so C needs +4.8: not a whole margin. Instead: C (3.4) + D (3.0) vs
-    // P+Q (3.2+3.2): C is the higher partner, 40% of +6 (11-5) = 2.4. Both 2.4 on one game, both scored 11.
+    // A (3.0) + B (3.4) beat X+Y (3.2+3.2) 11-8: expected 0, +3: A (lower) 70% = 2.1, B 0.9.
+    // C (3.4) + D (3.0) beat P+Q (3.2+3.2) 11-4: expected 0, +7: C (higher) 30% = 2.1, D 70% = 4.9. Both A and C: 2.1, both scored 11.
     const t = overTable(
-      [g(['A', 'B'], ['X', 'Y'], 11, 7), g(['C', 'D'], ['P', 'Q'], 11, 5)],
+      [g(['A', 'B'], ['X', 'Y'], 11, 8), g(['C', 'D'], ['P', 'Q'], 11, 4)],
       lv({ A: 300, B: 340, X: 320, Y: 320, C: 340, D: 300, P: 320, Q: 320 }),
     );
     const top = overWinners(t);
-    // D (3.0, 60% of 6 = 3.6) wins outright here; check the A/C order below it instead.
+    // D (3.0, 70% of 7 = 4.9) wins outright here; check the A/C order below it instead.
     expect(top.map((r) => r.id)).toEqual(['D']);
     const a = t.findIndex((r) => r.id === 'A');
     const c = t.findIndex((r) => r.id === 'C');
-    expect(avgOf(t[a])).toBeCloseTo(2.4, 10);
-    expect(avgOf(t[c])).toBeCloseTo(2.4, 10);
+    expect(avgOf(t[a])).toBeCloseTo(2.1, 10);
+    expect(avgOf(t[c])).toBeCloseTo(2.1, 10);
     expect(a).toBeLessThan(c); // same average, same points: the lower rated (A, 3.0) first
   });
 
