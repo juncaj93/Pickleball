@@ -119,6 +119,9 @@ export interface LevelRow {
   recTone: RecTone;
 }
 
+/** Zip 155: History > Skills GP = games played all time plus 1 for every finalized tournament the player played in (each tournament counted once). */
+export const gpWithTournaments = (played: number, levels: { tournamentId: string }[] | undefined): number => played + new Set((levels ?? []).map((l) => l.tournamentId)).size;
+
 /** Zip 126: the Rec cell's look (shared/levelCheck.ts recDiffers is the same rule the player's RECOMMENDED tag uses). */
 export const recToneOf = (rec: number | null | undefined, latest: number): RecTone => (typeof rec !== 'number' ? 'none' : recDiffers(rec, latest) ? 'differs' : 'same');
 

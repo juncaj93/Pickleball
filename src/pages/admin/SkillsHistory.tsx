@@ -16,6 +16,7 @@ import { levelShort, snapLevelOrNull } from '../../../shared/tournament';
 import {
   CHART_LEVELS,
   changeText,
+  gpWithTournaments,
   type LevelRow,
   levelStep,
   levelsTable,
@@ -55,7 +56,8 @@ export function SkillsHistory({ ctx }: { ctx: AdminCtx }) {
   // Zip 126: whose Rec the picker sheet is open for.
   const [recFor, setRecFor] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
-  const gpOf = (id: string) => ctx.d.players.find((p) => p.id === id)?.played ?? 0;
+  // Zip 155: GP is games played all time PLUS 1 for every finalized tournament the player played in (the rows this view already loaded; no new read).
+  const gpOf = (id: string) => gpWithTournaments(ctx.d.players.find((p) => p.id === id)?.played ?? 0, view?.players.find((p) => p.id === id)?.levels);
   const columnCount = view ? levelsTable(view, sort, gpOf).columns.length : 0;
   // Zip 126: open scrolled to the right edge, so the newest columns and Rec show first (the Player column stays pinned). Once per load and
   // when the column count changes; a sort or a Rec save never moves the table.
