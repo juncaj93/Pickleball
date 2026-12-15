@@ -604,7 +604,7 @@ async function main() {
               len: len ? { text: len.textContent, size: parseFloat(rgb(len, 'fontSize')), weight: rgb(len, 'fontWeight'), color: rgb(len, 'color'), r: R(len) } : null,
               time: time ? { size: parseFloat(rgb(time, 'fontSize')), weight: rgb(time, 'fontWeight'), color: rgb(time, 'color') } : null,
               paid: paid
-                ? { state: paid.getAttribute('data-paid-state'), text: txt.textContent, hasCheck: !!dol.querySelector('svg'), dolText: dol.textContent, dolBg: rgb(dol, 'backgroundColor'), dolW: R(dol).w, dolH: R(dol).h, txtColor: rgb(txt, 'color'), txtSize: parseFloat(rgb(txt, 'fontSize')), rem: parseFloat(root.fontSize), ink: rgb(txt, 'color'), cardBg: rgb(c, 'backgroundColor') }
+                ? { state: paid.getAttribute('data-paid-state'), gd: paid.getAttribute('data-gameday-owed'), text: txt.textContent, hasCheck: !!dol.querySelector('svg'), dolText: dol.textContent, dolBg: rgb(dol, 'backgroundColor'), dolW: R(dol).w, dolH: R(dol).h, txtColor: rgb(txt, 'color'), txtSize: parseFloat(rgb(txt, 'fontSize')), rem: parseFloat(root.fontSize), ink: rgb(txt, 'color'), cardBg: rgb(c, 'backgroundColor') }
                 : null,
               court: cj ? { text: cj.textContent.trim(), href: dir && dir.getAttribute('href'), target: dir && dir.getAttribute('target'), r: R(cj), cell: R(cj.closest('[data-r2-foot]')) } : null,
               cancelBy: !!cancel,
@@ -683,9 +683,12 @@ async function main() {
             assert(a < b, `owed but ${p.text}`);
           }
           // Zip 86 (picture 10): the owed mark is a soft gray "$" (was amber), the all-paid mark a green check; the words are plain ink on both.
-          const dolOwed = parseRgb(owed[0].paid.dolBg);
+          // Zip 158: on game day (data-gameday-owed) the owed pill is amber instead (e2e/zip158.cjs checks that look); every other owed card stays gray.
+          const grayOwed = owed.filter((c) => !c.paid.gd);
+          assert(grayOwed.length > 0, 'an owed card that is not on game day');
+          const dolOwed = parseRgb(grayOwed[0].paid.dolBg);
           const dolAll = parseRgb(all[0].paid.dolBg);
-          assert(Math.max(...dolOwed) - Math.min(...dolOwed) <= 40, `owed circle is not gray: ${owed[0].paid.dolBg}`);
+          assert(Math.max(...dolOwed) - Math.min(...dolOwed) <= 40, `owed circle is not gray: ${grayOwed[0].paid.dolBg}`);
           assert(dolAll[1] > dolAll[0] + 30, `all-paid circle is not green: ${all[0].paid.dolBg}`);
           // Retired in Zip 92: the amber "owed" words were removed in Zip 86 (both states use the ink color now).
           // The mark is 24 px (Zip 86; was 1.3125rem).

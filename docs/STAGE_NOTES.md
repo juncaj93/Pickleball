@@ -10763,3 +10763,9 @@ No database change anywhere in this zip.
    Cards with no X on purpose (money or a game at risk, or not sure): cancel checklist, no court / court cards, refund and cash-out requests,
    unconfirmed I paid, late drops, Finalize, Venue charge, venue hours conflicts, extension owed. The old second money card ("Mark paid tonight" /
    "Who owes you", used only with Venmo request off) has no X.
+
+## 🎾158.ship: yellow unpaid pill on game day, two branches merged, zip56 fixed (Tue Dec 15, 2026; no database change)
+- Job 1: the money pill on the organizer Home game card (`[data-paid-cell]`, src/pages/admin/CardR2.tsx, src/admin-card86.css) turns amber (the site's warn tones, same as the "haven't paid" card) on the game's own Eastern date while the game has not ended and a confirmed player still owes. Everyone paid: green as before. Before game day and after the game: unchanged. Same size, no new words, same tap, no new reads. New `e2e/zip158.cjs` (light and dark, 3 states, contrast); `e2e/zip29.cjs` item 4b now expects gray only for owed cards that are not on game day.
+- Job 2: merged claude/blissful-edison-pnw5q9 (Zip 157, Sign up "Based on recent performance" only with a previous tournament level) and claude/festive-cerf-3ypr4f (Zip 156, Overachiever math). No conflicts this time.
+- Job 3: `e2e/zip56.cjs` check K was STALE, not a site bug. Since Zip 146 the Sign up step with no date does not draw the Home plan row; the same words ("Sign up · Americano · $16") ride the header status line (`data-tm86-status`). The test now reads that line. zip56 57 of 57.
+- Tests: unit 5350 passed; browser zip158 8, zip56 57, zip130 11, zip137 7, zip29 317, zip141 5, zip35 8, zip62 17, do-now 13, zip155-score 4, plus zip131, zip133, zip139, zip146, zip115, zip127, zip126 green.
