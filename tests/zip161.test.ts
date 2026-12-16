@@ -117,6 +117,18 @@ describe('Zip 161: a canceled game never stays on the player screen after it lef
     expect(await w.playerSees(w.g.id)).toBe(true);
   });
 
+  it('Reopen an auto-hidden game: back on the organizer list and the player screen (review fix)', async () => {
+    const w = await world();
+    await addTournament(w.app, (await w.app.db.prepare('SELECT id FROM groups').first<any>()).id, dayOf(w.g.startsAt), 'tickets');
+    await w.cancel(w.g.id);
+    expect((await w.adminRow(w.g.id)).hiddenFromList).toBe(true);
+    expect((await w.organizer.call('POST', `/api/admin/sessions/${w.g.id}/decision`, { decision: 'reopen' })).status).toBe(200);
+    const row = await w.adminRow(w.g.id);
+    expect(row.hiddenFromList).toBeUndefined();
+    expect(row.hiddenFromPlayers).toBe(false);
+    expect(await w.playerSees(w.g.id)).toBe(true);
+  });
+
   it('a canceled game on a normal night stays where it was (the usual two menu rows)', async () => {
     const w = await world();
     await w.cancel(w.g.id);

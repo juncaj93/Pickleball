@@ -230,7 +230,8 @@ function historyNewReads(ctx: Ctx, groupId: string): { kind: 'first'; sql: strin
 
 /** Zip 121: the tournament night's planned end, for "may run long" (the day's own finish once teams are set, else the plan's). */
 function crTourOf(t: AdminTournamentView | null): { id: string; name: string; date: string; planEndMin: number } | null {
-  if (!t || !t.finalDate || t.status === 'canceled' || t.status === 'ended' || t.status === 'signup') return null;
+  // Zip 161: the same rule as the sync (server/courtReserve.ts load): any dated tournament not canceled or ended.
+  if (!t || !t.finalDate || t.status === 'canceled' || t.status === 'ended') return null;
   const end = t.day?.finishMin ?? t.rounds?.finishMin ?? t.start + t.minutes;
   return { id: t.id, name: t.name, date: t.finalDate, planEndMin: end };
 }
@@ -806,6 +807,8 @@ export async function decide(ctx: Ctx, body: Record<string, unknown>) {
     }
     // A reopened game is a normal game again: it shows to players (a hide only ever applies to a canceled game).
     await setHiddenFromPlayers(ctx.db, group.id, session.id, false, ctx.nowIso);
+    // Zip 161: and back on the organizer's list (a canceled game hidden from it, by hand or on a tournament night, is live again).
+    await setAdminHiddenGame(ctx.db, group.id, session.id, false, ctx.nowIso);
     await audit(ctx.db, group.id, session.id, 'session_reopened', {}, ctx.nowIso);
     return { ok: true, changed: true };
   }

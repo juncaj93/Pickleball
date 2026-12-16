@@ -28,14 +28,13 @@ export async function hideCanceledEverywhere(ctx: Ctx, groupId: string, sessionI
   return !list || !players;
 }
 
-/** The tournament night with a final date (not canceled, not ended), as "YYYY-MM-DD", or null. */
-async function tourNight(ctx: Ctx, groupId: string): Promise<string | null> {
-  const row = await ctx.db
-    .prepare("SELECT final_date FROM tournaments WHERE group_id = ? AND final_date IS NOT NULL AND status NOT IN ('canceled', 'ended') ORDER BY created_at DESC LIMIT 1")
+/** The tournament nights with a final date (not canceled, not ended), as "YYYY-MM-DD" (every one: the same rule as the sync). */
+async function tourNights(ctx: Ctx, groupId: string): Promise<Set<string>> {
+  const { results } = await ctx.db
+    .prepare("SELECT final_date FROM tournaments WHERE group_id = ? AND final_date IS NOT NULL AND status NOT IN ('canceled', 'ended')")
     .bind(groupId)
-    .first<{ final_date: string }>()
-    .catch(() => null);
-  return row?.final_date ?? null;
+    .all<{ final_date: string }>();
+  return new Set(results.map((r) => r.final_date));
 }
 
 /**
@@ -46,13 +45,13 @@ async function tourNight(ctx: Ctx, groupId: string): Promise<string | null> {
 export async function hideCanceledOnTourNight(ctx: Ctx, group: Pick<GroupRow, 'id' | 'timezone' | 'organizer_player_id' | 'organizer_name'>, only: { sessionId?: string; day?: string }): Promise<number> {
   try {
     if (!(await moneyReworkFor(ctx, group.id))) return 0;
-    const night = only.day ?? (await tourNight(ctx, group.id));
-    if (!night) return 0;
     let games: { id: string }[];
     if (only.sessionId) {
       const s = await getSession(ctx.db, group.id, only.sessionId);
-      games = s && s.status === 'canceled' && dayKey(Date.parse(s.starts_at), group.timezone) === night ? [s] : [];
+      games = s && s.status === 'canceled' && (await tourNights(ctx, group.id)).has(dayKey(Date.parse(s.starts_at), group.timezone)) ? [s] : [];
     } else {
+      const night = only.day;
+      if (!night) return 0;
       // The night's games: a day's window wide enough for any offset, then the exact Eastern day.
       const from = new Date(Date.parse(`${night}T00:00:00Z`) - 86_400_000).toISOString();
       const to = new Date(Date.parse(`${night}T00:00:00Z`) + 2 * 86_400_000).toISOString();
