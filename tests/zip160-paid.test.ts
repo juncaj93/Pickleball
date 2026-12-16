@@ -316,6 +316,16 @@ describe('tournament tickets: Lock in, then Open Venmo', () => {
     expect(await lockedIn()).toBe((before ?? 0) + 1);
     expect(await checks(g)).toEqual([]);
   });
+  it('the player drops out while the I paid waits: no Check card (the older "Dropped out" claim card has it, as for a game seat)', async () => {
+    const { g, tid, lockThenVenmo } = await tour();
+    await lockThenVenmo('Casey');
+    const r = await (await playerPhone(g, 'Casey')).call('POST', '/api/tournament/back-out', { tournamentId: tid });
+    expect(r.status, r.text).toBe(200);
+    g.app.advance(CHECK_AFTER_MS);
+    expect(await checks(g)).toEqual([]);
+    const t = (await dash(g)).tournament;
+    expect((t.tickets as any[]).find((k) => k.name === 'Casey')).toMatchObject({ out: true, claimCents: 1600 });
+  });
   it('the ticket’s Venmo email (switch off) counts as seen: no card', async () => {
     const { g, lockThenVenmo } = await tour();
     await lockThenVenmo('Casey');

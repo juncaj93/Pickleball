@@ -445,7 +445,7 @@ async function main() {
         assert((await v.page.locator('.tc-short [data-tc-lock]').count()) === 1, 'Lock in on the card');
         assert((await v.page.locator('.tc-short [data-tc-drop]').count()) === 1, 'Drop out on the card');
         await fits(v.page, '[data-format-alert]');
-        if (width >= 360) await oneLine(v.page, '[data-format-alert] .ac-title');
+        if (width >= 390) await oneLine(v.page, '[data-format-alert] .ac-title'); // narrower: two balanced lines (src/AlertCard.tsx)
         await noDash(v.page, 'Sage Home');
         await shot(v.page, `F-alert-${width}-${scheme}`);
         await v.ctx.close();

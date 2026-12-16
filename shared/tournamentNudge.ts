@@ -1,7 +1,7 @@
 // Zip 66 (🎾66.admincard): the organizer's "Not signed up" row on the tournament card, and the words it copies. Organizer only: no player ever
 // gets this list. Before the date is picked it lists every active player (not hidden, not the organizer) who is not on the
-// list. Once the date is picked (tickets open) it lists the players on the list who did NOT pick that date and have not answered the in-or-out
-// alert yet (they are asked "Can you make it?" on their own Home), until tickets close for them.
+// list. Once the date is picked (tickets open) it lists the players on the list who did NOT pick that date and have not answered yet (Lock in
+// or Drop out on their own Tournament card; Zip 160 took away the "Can you make it?" alert), until tickets close for them.
 import { localParts, zonedTimeToUtc } from './time';
 import { dayLong, type PlayerTournamentView } from './tournament';
 
@@ -103,9 +103,9 @@ export function ticketStateOf(t: PlayerTournamentView): TicketState | null {
 }
 
 /**
- * Zip 66: on the list, the date is picked, and they did NOT pick that date: the in-or-out alert asks "Can you make it?" until they answer (I'm
- * in adds the date and locks a spot; Can't make it drops them) or tickets close for them. Only while a spot can be locked (the "lock" state).
- * From their own sign-up only (their own dates); nobody else's data.
+ * Zip 66: on the list, the date is picked, and they did NOT pick that date, while a spot can be locked (the "lock" state) and tickets are open
+ * for them. Zip 160: no alert asks any more; the card's Lock in then puts the date on their sign-up first (src/tournament/TournamentHome.tsx
+ * lock), and Drop out takes them off. From their own sign-up only (their own dates); nobody else's data.
  */
 export function missedDate(t: PlayerTournamentView): boolean {
   return t.status === 'tickets' && !!t.finalDate && !!t.me && !t.me.dates.includes(t.finalDate) && !!t.tickets && !t.tickets.closed && ticketStateOf(t) === 'lock';

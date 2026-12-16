@@ -372,7 +372,8 @@ async function main() {
     const t0 = (await dash()).tournament;
     await call('POST', `/api/admin/tournament/${t0.id}/reschedule`, {});
     await call('PUT', `/api/admin/tournament/${t0.id}/date`, { date: t0.finalDate });
-    const v = await playerPage('Vic');
+    // Parker is on the list (Vic is not: the moved alert goes only to players who knew the old date).
+    const v = await playerPage('Parker');
     await v.page.locator('.tc').first().waitFor({ timeout: 15000 });
     assert((await v.page.locator('[data-format-alert]').count()) === 0, 'the same date: nothing moved');
     const other = t0.offeredDates.find((d) => d !== t0.finalDate);

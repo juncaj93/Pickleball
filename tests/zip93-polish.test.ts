@@ -52,6 +52,19 @@ describe('Zip 160: no "scheduled" or "tomorrow" notice; a moved date alerts unti
     expect(late.key).toBe(a.key); // closed with its X stays closed
     expect(await alertAt(ctx, '2026-11-10T05:00:30.000Z')).toBeNull(); // Tue 12:00 AM
   });
+  it('only for players who knew the old date: someone who signs up after the Reschedule gets no "moved to"', async () => {
+    const ctx = await world();
+    const id = (await ctx.organizer.call('GET', '/api/admin/dashboard')).data.tournament.id as string;
+    ctx.app.now = Date.parse('2026-11-08T17:00:00.000Z');
+    expect((await ctx.organizer.call('POST', `/api/admin/tournament/${id}/reschedule`, {})).status).toBe(200);
+    ctx.app.now = Date.parse('2026-11-08T17:05:00.000Z');
+    const r = await (await playerPhone(ctx, 'Casey')).call('POST', '/api/tournament/signup', { tournamentId: id, level: 320, dates: ['2026-11-10'] });
+    expect(r.status, r.text).toBe(200);
+    expect((await ctx.organizer.call('PUT', `/api/admin/tournament/${id}/date`, { date: '2026-11-10' })).status).toBe(200);
+    ctx.app.now = Date.parse('2026-11-08T18:00:00.000Z');
+    expect((await (await playerPhone(ctx, 'Casey')).call('GET', '/api/group')).data.tournament.formatAlert).toBeUndefined();
+    expect(await alertAt(ctx, '2026-11-08T18:00:00.000Z')).toMatchObject({ title: 'The Cold Open moved to Tue Nov 10' });
+  });
   it('Reschedule and the SAME date again: nothing moved, no alert', async () => {
     const ctx = await world();
     const id = (await ctx.organizer.call('GET', '/api/admin/dashboard')).data.tournament.id as string;

@@ -180,7 +180,9 @@ export function TournamentScheduleRow({ ctx }: { ctx: AdminCtx }) {
 export function TournamentHomeCard({ ctx }: { ctx: AdminCtx }) {
   const t = ctx.d.tournaments === true ? (ctx.d.tournament ?? null) : null;
   if (!t) return null;
-  const claims = claimsOf(t);
+  // Zip 160: an I paid on a ticket whose player is still on the list is Home's one Check card (after 5 minutes, src/pages/admin/HomeCards.tsx
+  // PayCheckCard), so this older card stays only where that one does not go: the player left, or the tournament was canceled.
+  const claims = claimsOf(t).filter((k) => k.out || t.status === 'canceled');
   return (
     <>
       {/* Zip 64: the style cards (an odd switch; switch back?) and the venue reminder after Finalize, first. */}

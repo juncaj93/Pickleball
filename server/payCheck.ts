@@ -104,8 +104,9 @@ export function payChecksOf(input: {
     tickets.add(key);
     out.push({ key, kind: 'ticket', playerId, name, cents, at, another: another.has(playerId), tournamentId, tournament, date });
   };
+  // A ticket whose player left keeps the older claim card (src/pages/admin/Tournament.tsx TicketClaimCard), as a game seat that left does.
   const t = input.tour;
-  if (t && t.status !== 'canceled') for (const k of t.tickets ?? []) if (!k.organizer) ticket(t.id, t.name, t.finalDate ?? null, k.playerId, k.name, k.claimCents, k.claimAt);
+  if (t && t.status !== 'canceled') for (const k of t.tickets ?? []) if (!k.organizer && !k.out) ticket(t.id, t.name, t.finalDate ?? null, k.playerId, k.name, k.claimCents, k.claimAt);
   for (const o of input.owed) if (o.waiting) ticket(o.tournamentId, o.name, o.date, o.playerId, o.playerName, o.cents, o.claimAt ?? null);
   return out.filter((c) => !venmoSaw(c, input.seen));
 }

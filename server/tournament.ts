@@ -273,7 +273,7 @@ const tiesJsonSql = (alias: string): string =>
  */
 export const EXPECT_TASK = 'tournament_expect:';
 export const TIME_TASK = 'tournament_time:';
-/** Zip 160: 'tournament_moved:<id>' holds the date players knew before the last Reschedule (JSON `{"from":"YYYY-MM-DD"}`), for the "moved to" alert. */
+/** Zip 160: 'tournament_moved:<id>' holds the date players knew before the last Reschedule and its time (JSON `{"from":"YYYY-MM-DD","at":"<ISO>"}`), for the "moved to" alert. */
 export const MOVED_TASK = 'tournament_moved:';
 /**
  * Zip 88: "Start now" on game day: one task_log row (kind 'mark', no game) holding the tap's time in `detail`, read as a column of the
@@ -996,20 +996,23 @@ const shownDate = (t: TournamentRow): string | null => (statusOf(t) === 'date_pi
  * tournament or its first date shows nothing (Zip 60's "is scheduled for" and Zip 93's "is tomorrow." are gone). Never on the night's own day.
  * `date_moved` is the Reschedule's mark (MOVED_TASK), read in the row's own statement: no extra trip.
  */
-function dateMovedAlertFor(t: TournamentRow, group: GroupRow, playerId: string, nowMs: number): { key: string; title: string; sub: string } | null {
+function dateMovedAlertFor(t: TournamentRow, group: GroupRow, playerId: string, nowMs: number, mine: SignupRow | null): { key: string; title: string; sub: string } | null {
   if (!t.final_date || (statusOf(t) !== 'tickets' && statusOf(t) !== 'date_picked')) return null;
-  const from = readDateMove(t.date_moved);
-  if (!from || from === t.final_date) return null;
+  const moved = readDateMove(t.date_moved);
+  if (!moved || moved.from === t.final_date) return null;
+  // Only for someone who knew the old date: on the list since before that Reschedule (a newer sign-up never saw it).
+  if (!mine || (moved.at && mine.joined_at > moved.at)) return null;
   if (t.final_date <= todayKey(nowMs, group.timezone)) return null;
   return { key: `moved:${t.id}:${t.final_date}:${playerId}`, ...dateMoveWords(t.name, t.final_date) };
 }
 
-/** Zip 160: the date players knew before the last Reschedule (MOVED_TASK's detail, `{"from":"2027-01-19"}`), or null. */
-function readDateMove(detail: string | null | undefined): string | null {
+/** Zip 160: the date players knew before the last Reschedule and when it happened (MOVED_TASK's detail, `{"from":"2027-01-19","at":"<ISO>"}`), or null. */
+function readDateMove(detail: string | null | undefined): { from: string; at: string | null } | null {
   if (!detail) return null;
   try {
-    const d = JSON.parse(detail) as { from?: unknown };
-    return typeof d.from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.from) ? d.from : null;
+    const d = JSON.parse(detail) as { from?: unknown; at?: unknown };
+    if (typeof d.from !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d.from)) return null;
+    return { from: d.from, at: typeof d.at === 'string' ? d.at : null };
   } catch {
     return null;
   }
@@ -1133,7 +1136,7 @@ export async function playerTournamentFor(
     !tbd && !decided && isVoteSource(t.format_source) && (statusOf(t) === 'tickets' || statusOf(t) === 'date_picked') && !!t.final_date && !isPartner(t);
   const banner = decided ? styleBannerWords(t2.format_source) : null;
   const real = startSetOf(t) ? realTimes(t) : null;
-  const alert = dateMovedAlertFor(t2, group, playerId, ctx.nowMs);
+  const alert = dateMovedAlertFor(t2, group, playerId, ctx.nowMs, mine);
   // Zip 70 (picture 6): the organizer moved the time after Finalize: everyone on the list gets one card per change until they dismiss it.
   const moved = mine && real && statusOf(t) === 'tickets' && !nightOver(t, group.timezone, ctx.nowMs) ? readTimeMove(t.time_moved) : null;
   const movedWords = moved && moved.to.start === real!.start && moved.to.minutes === real!.minutes ? timeMoveWords(t.name, moved.from, moved.to) : null;

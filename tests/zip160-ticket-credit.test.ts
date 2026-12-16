@@ -7,10 +7,12 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { playerPhone, setupGroup } from './harness';
 import { ticketPayWords, ticketWithCredit } from '../shared/tournamentTickets';
+// The card is TSX and is type-checked in the app project; this test only renders it.
+// @ts-ignore
 import { TicketCard } from '../src/tournament/TournamentHome';
 
 // The card's clock hook reads a store that server rendering cannot (no server snapshot); here it is the test's own clock (Date.now, set below).
-vi.mock('../src/lib', async (orig) => ({ ...(await orig<typeof import('../src/lib')>()), useNow: () => Date.now() }));
+vi.mock('../src/lib', async (orig) => ({ ...((await orig()) as Record<string, unknown>), useNow: () => Date.now() }));
 
 // Zip 160 (Alex): a player with credit sees what they will actually pay on the ticket button ("Lock in · $9", "Lock in · Free"), no early
 // price strike, and ONE small line under the buttons ("$14 ticket, $5 credit applied"). The Pay sheet asks exactly the button's amount (the

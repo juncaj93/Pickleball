@@ -846,9 +846,9 @@ export interface AdminDashboard {
   creditLedger: { playerId: string; balanceCents: number; reservedCents: number; refundCents: number; entries: CreditEntryView[] }[];
   /** Refund requests waiting on the organizer, oldest first. */
   refundRequests: RefundRequestView[];
-  /** Unconfirmed "I paid" on a seat that left or a canceled game: the organizer decides (shared/credit.ts isPaymentClaim). */
   /** Zip 160: every I paid still waiting with no Venmo email seen for it (shared/payCheck.ts); the page shows the due ones as Check cards. */
   payChecks?: import('./payCheck').PayCheck[];
+  /** Unconfirmed "I paid" on a seat that left or a canceled game: the organizer decides (shared/credit.ts isPaymentClaim). */
   paymentClaims: { sessionId: string; startsAt: string; playerId: string; name: string; cents: number; why: 'dropped' | 'canceled' | 'not_played' }[];
   /** The organizer's own player record, once they have one (their name from Settings). */
   me: { id: string; name: string } | null;

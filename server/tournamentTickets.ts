@@ -603,6 +603,6 @@ export function movedMarkStatements(ctx: Ctx, groupId: string, tournamentId: str
     ctx.db.prepare(`DELETE FROM task_log WHERE group_id = ?1 AND session_id IS NULL AND task = ?2 AND kind = 'mark' AND ${landed('?3', '?4')}`).bind(groupId, task, tournamentId, ctx.nowIso),
     ctx.db
       .prepare(`INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) SELECT ?1, ?2, NULL, ?3, 'mark', ?4, ?5 WHERE ${landed('?6', '?5')}`)
-      .bind(newId(), groupId, task, JSON.stringify({ from: fromDate }), ctx.nowIso, tournamentId),
+      .bind(newId(), groupId, task, JSON.stringify({ from: fromDate, at: ctx.nowIso }), ctx.nowIso, tournamentId),
   ];
 }

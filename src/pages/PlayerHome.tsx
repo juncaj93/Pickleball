@@ -986,6 +986,7 @@ export function PlayerHome({
                         <FormatAlertCard
                           a={{ ...view!.tournament.formatAlert, sub: view!.tournament.styleNote.text }}
                           also={[view!.tournament.styleNote.key]}
+                          label="Tournament moved"
                           data="data-style-note"
                         />
                       ) : (
@@ -1767,13 +1768,16 @@ function ExtensionAlerts({ g, onChanged }: { g: GroupView; onChanged: () => Prom
       // It simply shows again next time.
     }
   };
-  const paidNow = async () => {
+  // Zip 160: Open Venmo and Copy Venmo on this sheet are the same I paid (`via`: the sheet closes at once, the save survives the hand over to
+  // Venmo, and the copy toast is not covered).
+  const paidNow = async (via?: ClaimVia) => {
     setSaving(true);
     const release = holdLive();
+    if (via) setSheet(false);
     try {
-      await api('POST', '/api/me/extension-paid', { cents: owed });
+      await api('POST', '/api/me/extension-paid', { cents: owed }, via ? { keepalive: true } : {});
       setSheet(false);
-      toast('Marked paid');
+      if (!via) toast('Marked paid');
       await onChanged();
     } catch (err) {
       if (isDemo(err)) toast(err.message);
@@ -1817,7 +1821,7 @@ function ExtensionAlerts({ g, onChanged }: { g: GroupView; onChanged: () => Prom
         </article>
       ))}
       {pay.url && owed > 0 && (
-        <PaySheet g={g} open={sheet} onClose={() => setSheet(false)} cents={owed} pay={pay} onTapPay={() => {}} busy={saving} saving={saving} onPaid={() => void paidNow()} />
+        <PaySheet g={g} open={sheet} onClose={() => setSheet(false)} cents={owed} pay={pay} onTapPay={() => {}} busy={saving} saving={saving} onPaid={() => void paidNow()} onClaim={(via) => void paidNow(via)} />
       )}
     </>
   );

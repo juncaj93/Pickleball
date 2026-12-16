@@ -1034,7 +1034,7 @@ async function voteStage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmin
     if (from) {
       await ctx.db
         .prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) VALUES (?, ?, NULL, ?, 'mark', ?, ?)")
-        .bind(newId(), group.id, MOVED_TASK + id, JSON.stringify({ from }), ctx.nowIso)
+        .bind(newId(), group.id, MOVED_TASK + id, JSON.stringify({ from, at: ctx.nowIso }), ctx.nowIso)
         .run();
     }
   }

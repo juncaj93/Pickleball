@@ -55,8 +55,6 @@ const firstOf = (name: string | null | undefined) => (name ?? '').trim().split(/
 
 // Zip 66: ticketStateOf and missedDate moved to shared/tournamentNudge.ts (pure, so the unit tests can read them); the same rules.
 
-/** What is still to pay on their ticket (the price before they ever tapped Lock my spot). */
-
 /** Their place in line (1 = first), or 0. */
 const linePlace = (k: PlayerTicketsView) => k.line.findIndex((x) => x.me) + 1;
 
@@ -182,10 +180,10 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
     setPaying(null);
     // Paid from the card's overlay: it closes too, so the card and its new gold ball are what they see.
     setSheet(null);
-    const lead = via === 'copy' ? 'Copied.' : 'Thanks.';
+    // Copy Venmo already said "Copied @alex": no second toast over it (the card itself shows Locked in).
     const ok = await run(
       () => api('POST', '/api/tournament/paid', { tournamentId: t.id, cents, ...(via ? { via } : {}) }, via ? { keepalive: true } : {}),
-      held ? `${lead} Your spot is held.` : `${lead} You’re locked in.`,
+      via === 'copy' ? '' : held ? 'Thanks. Your spot is held.' : 'Thanks. You’re locked in.',
     );
     if (!ok) setPaying(cents);
   }
@@ -337,7 +335,7 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
           pay={venmo}
           onTapPay={() => undefined}
           onPaid={() => void iPaid()}
-          onClaim={(via) => void iPaid(via)}
+          onClaim={venmo.url ? (via) => void iPaid(via) : undefined}
           busy={busy}
           saving={busy}
         />
