@@ -10,6 +10,7 @@ export const PREVIEW_CALM = { header: 'X-Preview-Alerts', link: 'alerts', env: '
 
 /** What the calm admin Home still shows (Zip 35: the Second Chance cards only; Zip 15 also showed the Mark paid card, which piled up unpaid rows). */
 export const ADMIN_CALM_SHOWS = ['secondChance'] as const;
+/** Zip 160: the calm admin Home also shows the Check cards ("Check Ryan's $14"), the zip's own cards (src/pages/Admin.tsx HomeTab). */
 
 /**
  * Zip 133 (🎾133.guest): the calm Home also shows "Did you guys play?" and the Finalize card, but ONLY for the games the 133 stage made

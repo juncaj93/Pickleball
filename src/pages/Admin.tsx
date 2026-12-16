@@ -603,6 +603,16 @@ function HomeTab({ ctx, onHistory }: { ctx: AdminCtx; onHistory?: () => void }) 
         )}
         {/* Zip 55 "Tournaments" (only while on): the open tournament, first on Home (it is that zip's card). */}
         <TournamentHomeCard ctx={ctx} />
+        {/* Zip 160: the Check cards ("Check Ryan's $14") are this zip's cards, so the calm preview shows them too. */}
+        {refunds.some((i) => i.kind === 'pay_check') && (
+          <section className="stack" aria-label="Check payments">
+            {refunds
+              .filter((i) => i.kind === 'pay_check')
+              .map((item) => (
+                <TodoCard key={key(item)} ctx={ctx} item={item} />
+              ))}
+          </section>
+        )}
         <VenueAlertCards ctx={ctx} />
         <ActingOthersCard ctx={ctx} onHistory={onHistory} />
         <SecondChanceHome ctx={ctx} />
