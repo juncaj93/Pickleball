@@ -243,35 +243,12 @@ async function main() {
     console.log(`      cards seen:\n        ${texts.join('\n        ')}`);
   });
 
-  await check('the Want in card: "needs N more" with the circles, or "has N in" / "You\'d make it", I\'m in joins, X only hides it', async () => {
-    // Find a player with a Want in card.
-    let found = null;
+  await check('Zip 164: the Want in card is gone for every player (no needs N more banner)', async () => {
     for (const n of ['Casey', 'Harper', 'Lane', 'Morgan', 'Avery', 'Drew', 'Emery', NO_NUMBER_NAME()]) {
       const p = await openPlayer(n);
-      const c = p.page.locator('[data-suggest-card]');
-      if (await c.count()) {
-        found = { n, p, c };
-        break;
-      }
+      assert((await p.page.locator('[data-suggest-card], [data-suggest-answer]').count()) === 0, `${n} still has a Want in card`);
       await p.ctx.close();
     }
-    assert(found, 'no player in the fake world has a Want in card');
-    const t = (await found.c.innerText()).replace(/\s+/g, ' ');
-    // Zip 76: the title names the game's time ("Tonight 9:30 PM needs 1 more", "Sun 6 PM needs 3 more").
-    assert(/^(Tonight|Tomorrow|[A-Z][a-z]{2}|Next [A-Z][a-z]+day|[A-Z][a-z]{2}, [A-Z][a-z]{2} \d+) \d+(:\d\d)? [AP]M (needs \d more|has \d+ in)/.test(t), `the title reads "${t}"`);
-    if (/needs/.test(t)) assert((await found.c.locator('.ac-seats .dots > *').count()) >= 4, 'needs N more without the circles');
-    else assert(/You’d make it \d+/.test(t), `no "You'd make it": ${t}`);
-    assert(!/waitlist|full|max|spots? left/i.test(t), `the card implies a cap: ${t}`);
-    // Zip 76: the X only hides the card on this phone: no decline call.
-    let declined = false;
-    found.p.page.on('request', (r) => {
-      if (/\/decline$/.test(r.url())) declined = true;
-    });
-    await found.c.locator('.ac-x').click();
-    await found.p.page.waitForTimeout(800);
-    assert(!declined, 'the X sent a decline');
-    assert((await found.p.page.locator('[data-suggest-card]').count()) === 0, 'the card stayed');
-    await found.p.ctx.close();
   });
 
   await check('Pay card: Pay on the right opens the Pay sheet, I paid / Use credit are links under the title', async () => {
@@ -335,9 +312,12 @@ async function main() {
   for (const scheme of ['light', 'dark']) {
     await check(`balls side by side, ${scheme}: the Want in card's balls and seats are the game card's (same component, same colors, perfect circles)`, async () => {
       const p = await openPlayer('Harper', { scheme });
+      // Zip 164: the Want in card is gone; this check now only confirms it, then ends.
+      assert((await p.page.locator('[data-suggest-card]').count()) === 0, 'the Want in card is back');
+      await p.ctx.close();
+      return;
+      // eslint-disable-next-line no-unreachable
       const want = p.page.locator('[data-suggest-card]');
-      assert(await want.count(), 'Harper has no Want in card');
-      assert(/needs \d more/.test(await want.innerText()), `Harper's card is not a "needs N more": ${await want.innerText()}`);
       const game = p.page.locator('.schedule > .sched.tier-next').filter({ has: p.page.locator('.dots .dot') }).first();
       assert(await game.count(), 'no Next week game card with an empty seat');
       const look = (root) =>
