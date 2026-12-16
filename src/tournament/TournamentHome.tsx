@@ -84,6 +84,9 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
   const [askOut, setAskOut] = useState(false);
   const [askShow, setAskShow] = useState(false);
   const [paying, setPaying] = useState<number | null>(null);
+  // Zip 162: the Pay sheet's block (name, price, early line, credit), frozen when Lock in answers, so it always matches the title even if the
+  // screen reloads under the open sheet (a later price, a deadline passing): the price this tap sent and the credit the server put on.
+  const [payBlock, setPayBlock] = useState<ReturnType<typeof paySheetLines> | null>(null);
   const [busy, setBusy] = useState(false);
   const signed = t.me !== null;
   const k = t.tickets ?? null;
@@ -147,7 +150,10 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
         return r.creditUsedCents > 0 ? `${formatPrice(r.creditUsedCents)} credit used. ${formatPrice(r.dueCents)} left to pay.` : `Pay ${org} ${formatPrice(r.dueCents)}`;
       },
     );
-    if (res && res.result === 'due' && res.dueCents > 0) setPaying(res.dueCents);
+    if (res && res.result === 'due' && res.dueCents > 0) {
+      setPayBlock({ ...paySheetLines(k, Date.now(), TZ), creditCents: (k.mine?.creditCents ?? 0) + (res.creditUsedCents ?? 0) });
+      setPaying(res.dueCents);
+    }
     // The date went on but the lock failed: show what is true now (the alert is gone; Lock my spot is on the card).
     if (!res && added) void onChanged();
   }
@@ -212,8 +218,6 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
   // Zip 70 (Alex, the late drop rule): after Pay by, a drop below 8 on 2 courts gives no credit back unless someone takes the spot.
   const keeps = k?.dropKeeps === true;
   const venmo = venmoPayUrl(pay.group.venmoUrl, paying ?? 0, `${t.name} ticket${pay.meName ? ` - ${pay.meName}` : ''}`);
-  // Zip 162 (mocks 3 and 4): the Pay sheet's block: the name and the full price, the early bird line, the credit on the ticket.
-  const sheetLines = k ? paySheetLines(k, now, TZ) : null;
 
   // Zip 162: the slim row's one button does exactly what the big card's same button does (the same sheets and flows).
   const slimTap = (sl: SlimTour) => () => {
@@ -337,7 +341,7 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
           onClaim={venmo.url ? (via) => void iPaid(via) : undefined}
           busy={busy}
           saving={busy}
-          ticket={sheetLines ? { name: t.name, ...sheetLines } : undefined}
+          ticket={payBlock ? { name: t.name, ...payBlock } : undefined}
         />
       )}
       <SignUpSheet
