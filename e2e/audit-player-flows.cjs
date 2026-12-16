@@ -1105,16 +1105,16 @@ async function main() {
       await ctx.close();
     });
 
-    await check('stale "Didn\'t pay?" after the organizer confirmed the payment: a clear answer, still Paid', async () => {
+    // Zip 160: players have no "Didn't pay?" any more. An old page's request (the same API) after the organizer confirmed: a clear refusal, still Paid.
+    await check('stale "Didn\'t pay?" (an old page) after the organizer confirmed the payment: a clear answer, still Paid; no such button now', async () => {
       const { ctx, page } = await open('Olive');
-      await page.route('**/api/group/version', (r) => r.abort('internetdisconnected'));
-      const btn = card(page, X.X6).getByRole('button', { name: "Didn’t pay?" });
-      await btn.waitFor();
+      await card(page, X.X6).locator('.paid-tag').first().waitFor();
+      assert((await card(page, X.X6).getByRole('button', { name: /Didn.t pay/ }).count()) === 0, 'no Didn\'t pay? for players');
       await post(areq, `/api/admin/sessions/${X.X6.id}/payment`, { playerId: idOf('Olive'), paid: true });
-      await btn.click();
-      const b = await waitBanner(page, /\S/);
-      await sleep(800);
-      assert((await mineOf('Olive', X.X6)).paymentStatus === 'paid', `payment undone (banner "${b}")`);
+      const r = await post(ctx.request, `/api/sessions/${X.X6.id}/paid`, { paid: false });
+      const b = await r.text();
+      assert(r.status() === 409, `status ${r.status()}: ${b}`);
+      assert((await mineOf('Olive', X.X6)).paymentStatus === 'paid', `payment undone (${b})`);
       assert(/organizer|Alex/i.test(b), b);
       await ctx.close();
     });

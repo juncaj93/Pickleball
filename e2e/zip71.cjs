@@ -348,14 +348,14 @@ async function main() {
     await q.close();
   });
 
-  await check('F: the style switch: one card (the date and the news), not two; its X hides both for good', async () => {
+  await check('F: the style switch: one card (Zip 160: the news only, no date alert), not two; its X hides it for good', async () => {
     await stage('style_odd');
     for (const scheme of SCHEMES) {
       const p = await playerPage('Parker', { scheme });
       const cards = p.page.locator('[data-style-note], [data-format-alert]');
       assert((await cards.count()) === 1, `${scheme}: one card, got ${await cards.count()}`);
       const t = flat(await cards.first().innerText());
-      assert(/scheduled for/.test(t) && /Tournament style is now Americano\./.test(t) && !/Format: Americano/.test(t), `${scheme}: ${t}`);
+      assert(!/scheduled for/.test(t) && /Tournament style is now Americano\./.test(t) && !/Format: Americano/.test(t), `${scheme}: ${t}`);
       assert((await p.page.getByText('Tournament style is now Americano.').count()) === 1, 'the news once');
       await p.page.screenshot({ path: path.join(SHOTS, `F-one-card-${scheme}.png`) });
       if (scheme === 'dark') {
@@ -365,7 +365,7 @@ async function main() {
         await p.page.reload();
         await p.page.locator('.schedule, [data-tc-day]').first().waitFor({ timeout: 30000 });
         await p.page.waitForTimeout(800);
-        assert((await p.page.locator('[data-style-note], [data-format-alert]').count()) === 0, 'and it stays hidden (both keys)');
+        assert((await p.page.locator('[data-style-note], [data-format-alert]').count()) === 0, 'and it stays hidden');
       }
       await p.ctx.close();
     }

@@ -1,3 +1,4 @@
+import { setPaysAnotherWay } from './payCheck';
 import * as admin from './admin';
 import * as venueHours from './venueHours';
 import { monthlyMoney } from './money';
@@ -173,6 +174,8 @@ route('PUT', '/api/admin/admin-v2', admin.setAdminV2);
 route('PUT', '/api/admin/admin-r2', admin.setAdminR2);
 route('PUT', '/api/admin/admin-r3', admin.setAdminR3);
 route('POST', '/api/admin/players/:id/admin-hide', admin.hidePlayerFromAdmin);
+// Zip 160: the Players sheet's PAYMENT switch, "Pays another way".
+route('PUT', '/api/admin/players/:id/pays-another-way', setPaysAnotherWay);
 route('PUT', '/api/admin/pay-note', admin.setPayNote);
 route('PUT', '/api/admin/player-fix1', admin.setPlayerFix1);
 route('PUT', '/api/admin/texts-r2', admin.setTextsR2);

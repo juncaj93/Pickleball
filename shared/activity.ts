@@ -1,5 +1,6 @@
 // History > Activity: each log entry as one plain sentence, like
 // "Ryan said I'm in for Tue, Nov 3" or "Robin marked Ryan paid for Tue, Nov 3".
+import { claimViaOf, claimViaWords } from './payCheck';
 import type { ActivityEntry } from './api';
 import { formatPrice } from './money';
 import { formatShortDate } from './time';
@@ -62,6 +63,9 @@ function lineText(e: ActivityEntry, tz: string, organizer: string, opts: { names
     case 'player_self_paid':
     case 'player_self_unpaid': {
       const by = e.actorLabel.startsWith('organizer as') ? `${organizer} (as ${player})` : player;
+      // Zip 160: an I paid sent by Open Venmo or Copy Venmo on the Pay sheet: "Ryan paid $14 (Open Venmo) for Tue, Dec 15".
+      const tap = e.action === 'player_self_paid' ? claimViaOf(d.payTap) : null;
+      if (tap) return `${by} paid ${cents(typeof d.cashCents === 'number' ? d.cashCents : d.amountCents)} (${claimViaWords(tap)})${forDay}`;
       return e.action === 'player_self_paid' ? `${by} marked their payment paid${forDay}` : `${by} unmarked their payment${forDay}`;
     }
     case 'player_self_added':
@@ -325,8 +329,14 @@ function lineText(e: ActivityEntry, tz: string, organizer: string, opts: { names
       if (d.result === 'held') return `${player} paid to hold a standby spot for ${tourName(d)}${used}`;
       return `${player} tapped ${d.intent === 'hold' ? 'Hold my spot' : 'Lock in'} for ${theTour(d)}${used}`;
     }
-    case 'tournament_i_paid':
+    case 'tournament_i_paid': {
+      // Zip 160: sent by Open Venmo or Copy Venmo on the ticket's Pay sheet: "Peter paid $18 (Open Venmo) for a Winter Classic ticket".
+      const tap = claimViaOf(d.payTap);
+      if (tap) return `${player} paid ${cents(d.amountCents)} (${claimViaWords(tap)}) for a ${tourName(d)} ticket`;
       return `${player} tapped I paid (${cents(d.amountCents)}) for a ${tourName(d)} ticket`;
+    }
+    case 'pays_another_way':
+      return `${who} turned ${d.on === true ? 'on' : 'off'} Pays another way for ${player}`;
     case 'tournament_waitlist':
       return `${player} joined standby for ${tourName(d)}`;
     case 'tournament_ticket_confirmed':

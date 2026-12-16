@@ -6,6 +6,7 @@ import type { GroupView } from '../shared/api';
 import { formatPrice, parseVenmoHandle } from '../shared/money';
 import { copyText, demoOn, openVenmo } from './lib';
 import { Sheet, useToast } from './ui';
+import type { ClaimVia } from '../shared/payCheck';
 
 /** View as / Pretend (the demo copy): what Pay and I paid say, since nothing is sent or saved (Zip 31; real phones never see these). */
 export const DEMO_PAY_TOAST = 'Demo, nothing saved. Venmo would open here.';
@@ -25,6 +26,7 @@ export function PaySheet({
   onPaid,
   busy,
   saving,
+  onClaim,
 }: {
   g: { group: Pick<GroupView['group'], 'organizerName' | 'venmoUrl' | 'zelleNumber'> };
   open: boolean;
@@ -37,6 +39,11 @@ export function PaySheet({
   busy: boolean;
   /** This button's own save (its label says so). */
   saving: boolean;
+  /**
+   * Zip 160: Open Venmo and Copy Venmo @handle also send this sheet's I paid at once (the same save as the I paid button, told how it was
+   * sent). Left out: those two buttons only open or copy, as before.
+   */
+  onClaim?: (via: ClaimVia) => void;
 }) {
   const toast = useToast();
   const first = (g.group.organizerName ?? '').trim().split(/\s+/)[0] || 'the organizer';
@@ -63,6 +70,8 @@ export function PaySheet({
                 return;
               }
               onTapPay();
+              // Zip 160: the I paid goes first, so it is on its way before the phone hands over to the Venmo app.
+              onClaim?.('venmo');
               openVenmo(e, pay);
             }}
           >
@@ -76,6 +85,11 @@ export function PaySheet({
                 onTapPay();
                 const copied = await copyText(`@${handle}`);
                 toast(copied ? `Copied @${handle}` : "Couldn’t copy.", copied ? 'ok' : 'error');
+                // Zip 160: copying the handle sends the I paid too (View as / Pretend: marked on the copy only, as I paid is there).
+                if (onClaim) {
+                  if (demoOn()) onPaid();
+                  else onClaim('copy');
+                }
               }}
             >
               Copy Venmo @{handle}

@@ -55,6 +55,8 @@ export interface PlayerRow {
   calendar_off: number;
   /** Organizer only: Venmo username (or "id:123") for refunds. Never sent to players. */
   venmo_handle: string | null;
+  /** Zip 160 (migration 0036): "Pays another way" (Apple Pay, Zelle, cash): their I paid's Check card shows at once. Missing before 0036. */
+  pays_another_way?: number;
 }
 
 export interface SessionRow {

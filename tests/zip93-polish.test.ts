@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { playerPhone, setupGroup } from './harness';
-import { formatAlertWords } from '../shared/tournament';
+import { dateMoveWords } from '../shared/tournament';
 import { monthCaps, skillsDates } from '../shared/skills';
 
 // Zip 93 (🎾93.polish): the players' "scheduled" notice by day, the Skills dates, and the look rules the browser checks lean on
@@ -28,25 +28,37 @@ const alertAt = async (ctx: Awaited<ReturnType<typeof world>>, iso: string) => {
   return (await (await playerPhone(ctx, 'Blair')).call('GET', '/api/group')).data.tournament?.formatAlert ?? null;
 };
 
-describe('the scheduled notice by day (Eastern)', () => {
-  it('the words: "is tomorrow." the day before, the same second line', () => {
-    const later = formatAlertWords('The Cold Open', '2026-12-01', 'doubles', 'vote');
-    const tomorrow = formatAlertWords('The Cold Open', '2026-12-01', 'doubles', 'vote', undefined, true);
-    expect(later.title).toBe('The Cold Open is scheduled for Tue Dec 1.');
-    expect(tomorrow).toEqual({ title: 'The Cold Open is tomorrow.', sub: later.sub });
+describe('Zip 160: no "scheduled" or "tomorrow" notice; a moved date alerts until its day (Eastern)', () => {
+  it('the words', () => {
+    expect(dateMoveWords('The Cold Open', '2026-12-01')).toEqual({ title: 'The Cold Open moved to Tue Dec 1', sub: '' });
   });
-  it('two days out: scheduled; the day before (to 11:59 PM): tomorrow, same key; from midnight on the day: none', async () => {
+  it('the first date: nothing two days out, the day before or on the day', async () => {
     const ctx = await world();
-    const two = await alertAt(ctx, '2026-11-10T17:00:00.000Z'); // Tue 12 PM EST
-    expect(two.title).toBe('The Cold Open is scheduled for Thu Nov 12.');
-    const before = await alertAt(ctx, '2026-11-11T05:01:00.000Z'); // Wed 12:01 AM
-    expect(before.title).toBe('The Cold Open is tomorrow.');
-    expect(before.sub).toBe(two.sub);
-    expect(before.key).toBe(two.key); // closed with its X stays closed
-    const late = await alertAt(ctx, '2026-11-12T04:59:00.000Z'); // Wed 11:59 PM
-    expect(late.title).toBe('The Cold Open is tomorrow.');
-    expect(await alertAt(ctx, '2026-11-12T05:00:30.000Z')).toBeNull(); // Thu 12:00 AM
-    expect(await alertAt(ctx, '2026-11-12T23:00:00.000Z')).toBeNull(); // Thu 6 PM
+    expect(await alertAt(ctx, '2026-11-10T17:00:00.000Z')).toBeNull();
+    expect(await alertAt(ctx, '2026-11-11T05:01:00.000Z')).toBeNull();
+    expect(await alertAt(ctx, '2026-11-12T23:00:00.000Z')).toBeNull();
+  });
+  it('Reschedule to another date: "moved to" (one key), up to 11:59 PM the day before; none from midnight on the day', async () => {
+    const ctx = await world();
+    const id = (await ctx.organizer.call('GET', '/api/admin/dashboard')).data.tournament.id as string;
+    ctx.app.now = Date.parse('2026-11-08T17:00:00.000Z');
+    expect((await ctx.organizer.call('POST', `/api/admin/tournament/${id}/reschedule`, {})).status).toBe(200);
+    expect(await alertAt(ctx, '2026-11-08T17:00:00.000Z')).toBeNull(); // back to picking: no date, no alert
+    const fin = await ctx.organizer.call('PUT', `/api/admin/tournament/${id}/date`, { date: '2026-11-10' });
+    expect(fin.status, fin.text).toBe(200);
+    const a = await alertAt(ctx, '2026-11-08T18:00:00.000Z');
+    expect(a).toMatchObject({ title: 'The Cold Open moved to Tue Nov 10', sub: '' });
+    const late = await alertAt(ctx, '2026-11-10T04:59:00.000Z'); // Mon 11:59 PM
+    expect(late.key).toBe(a.key); // closed with its X stays closed
+    expect(await alertAt(ctx, '2026-11-10T05:00:30.000Z')).toBeNull(); // Tue 12:00 AM
+  });
+  it('Reschedule and the SAME date again: nothing moved, no alert', async () => {
+    const ctx = await world();
+    const id = (await ctx.organizer.call('GET', '/api/admin/dashboard')).data.tournament.id as string;
+    ctx.app.now = Date.parse('2026-11-08T17:00:00.000Z');
+    expect((await ctx.organizer.call('POST', `/api/admin/tournament/${id}/reschedule`, {})).status).toBe(200);
+    expect((await ctx.organizer.call('PUT', `/api/admin/tournament/${id}/date`, { date: DATE })).status).toBe(200);
+    expect(await alertAt(ctx, '2026-11-08T18:00:00.000Z')).toBeNull();
   });
 });
 

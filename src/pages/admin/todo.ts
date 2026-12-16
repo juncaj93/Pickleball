@@ -2,12 +2,15 @@ import { isPaymentClaim } from '../../../shared/credit';
 // What the organizer's Home counts and lists. No React here, so tests can use it.
 import type { AdminDashboard, AdminSessionView, RefundRequestView } from '../../../shared/api';
 import { localParts } from '../../../shared/time';
+import { payChecksShown, type PayCheck } from '../../../shared/payCheck';
 import { type AlertDismissals, owedGroupsDismissed } from './alertDismissCore';
 
 export type TodoItem =
   | { kind: 'finalize' | 'latedrop'; session: AdminSessionView }
   | { kind: 'refund_request'; request: RefundRequestView }
   | { kind: 'payment_claim'; claim: AdminDashboard['paymentClaims'][number] }
+  /** Zip 160: "Check Ryan's $14", an I paid with no Venmo email (shared/payCheck.ts), once it is due. */
+  | { kind: 'pay_check'; check: PayCheck }
   | { kind: 'owed'; rows: OwedRow[] }
   | { kind: 'tonight'; rows: OwedRow[] };
 
@@ -60,7 +63,7 @@ export function heldCents(d: AdminDashboard, playerId?: string): number {
  * then late drops and who owes. Court actions and "short on players" live
  * only on the session card, so nothing shows twice.
  */
-export function buildTodo(d: AdminDashboard): TodoItem[] {
+export function buildTodo(d: AdminDashboard, clockMs?: number): TodoItem[] {
   const items: TodoItem[] = [];
   const nowMs = Date.parse(d.now);
   // A game hidden from the list (Money page rework) raises no Needs attention card; nobody's balance changes (balanceOf and heldCents read every game).
@@ -68,6 +71,9 @@ export function buildTodo(d: AdminDashboard): TodoItem[] {
   for (const r of d.refundRequests) items.push({ kind: 'refund_request', request: r });
   // An unconfirmed I paid on a seat that left, or a canceled game: the organizer decides (paid: credit; not: cleared).
   for (const c of d.paymentClaims ?? []) items.push({ kind: 'payment_claim', claim: c });
+  // Zip 160: the I paids no Venmo email has matched, 5 minutes after the tap (at once for "Pays another way"), newest first. `clockMs` is the
+  // screen's moving clock, so a card shows at 5 minutes without a new load; left out, the time of the load.
+  for (const c of payChecksShown(d.payChecks, clockMs ?? nowMs)) items.push({ kind: 'pay_check', check: c });
   for (const x of s) if (x.needsFinalize) items.push({ kind: 'finalize', session: x });
   // Late drops not yet looked at, while the session is still ahead.
   for (const x of s) if (upcoming(x) && lateDrops(x).length) items.push({ kind: 'latedrop', session: x });
@@ -96,9 +102,10 @@ export function buildTodo(d: AdminDashboard): TodoItem[] {
 }
 
 /** The red number on the Home tab: Needs attention items plus courts to book, from 7:00 AM on the day booking opens. */
-export function homeBadgeCount(d: AdminDashboard, dismissed: AlertDismissals = {}): number {
+export function homeBadgeCount(d: AdminDashboard, dismissed: AlertDismissals = {}, clockMs?: number): number {
   // Zip 155: a "hasn't paid" card this phone dismissed (and nothing new since) does not count. Only the Venmo request card has the X.
-  const items = buildTodo(d).filter((i) => !((i.kind === 'tonight' || i.kind === 'owed') && d.venmoRequest === true && owedGroupsDismissed(i.rows, dismissed)));
+  // Zip 160: each Check card counts (clockMs: the screen's moving clock, as Home uses).
+  const items = buildTodo(d, clockMs).filter((i) => !((i.kind === 'tonight' || i.kind === 'owed') && d.venmoRequest === true && owedGroupsDismissed(i.rows, dismissed)));
   // Zip 43: each Venue charge alert card counts like the other money alerts (absent unless the switch is on).
   return items.length + d.sessions.filter((s) => s.state.flags.bookingPromptDue).length + (d.venueAlerts?.length ?? 0);
 }

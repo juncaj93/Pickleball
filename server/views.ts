@@ -223,6 +223,8 @@ export function adminPlayerView(p: PlayerRow): AdminPlayer {
     sortOrder: p.sort_order,
     isNew: !!p.is_new,
     venmo: p.venmo_handle,
+    // Zip 160: the Players sheet's PAYMENT switch (migration 0036).
+    paysAnotherWay: Number(p.pays_another_way) === 1,
     lateDrops: 0,
     played: 0,
   };

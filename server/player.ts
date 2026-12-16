@@ -1,3 +1,4 @@
+import { claimViaOf } from '../shared/payCheck';
 import { inHeads } from '../shared/autoIn';
 import { autoInNew } from './autoIn';
 import { courtReserveOn } from './courtReserve';
@@ -867,6 +868,9 @@ export async function playerPaid(ctx: Ctx, body: Record<string, unknown>) {
   const p = await ctx.db.prepare('SELECT display_name FROM players WHERE id = ?').bind(who.playerId).first<{ display_name: string }>();
   const name = p?.display_name ?? 'A player';
   const shown = body.cents === undefined ? null : v.cents(body.cents, 'cents');
+  // Zip 160: the same I paid, sent by Open Venmo or Copy Venmo on the Pay sheet (History says how). Only on an I paid; anything else is ignored.
+  const tap = paid ? claimViaOf(body.via) : null;
+  const extra = tap ? { payTap: tap } : undefined;
   // Zip 31 "Extended time": the next game's "$17 due" pays the extra time too. Its I paid claims the shares first (ext_via = this seat),
   // then the seat as always; if the seat's payment is refused, the shares' I paid is taken back. Off (or no extCents): exactly main's.
   const extCents = body.extCents === undefined || body.extCents === null ? 0 : (v.cents(body.extCents, 'extCents') ?? 0);
@@ -877,7 +881,7 @@ export async function playerPaid(ctx: Ctx, body: Record<string, unknown>) {
     if (!seatId) throw new HttpError(409, 'not_in_session', "You’re not in this game.");
     await claimShares(ctx, who.playerId, extCents, seatId);
     try {
-      const out = await applyPayment(ctx, who.group, who.session, who.playerId, paid, name, name, shown);
+      const out = await applyPayment(ctx, who.group, who.session, who.playerId, paid, name, name, shown, null, extra);
       await audit(ctx.db, who.group.id, who.session.id, 'extension_i_paid', { player: name, playerId: who.playerId, amountCents: extCents, withGame: true }, ctx.nowIso, name);
       return out;
     } catch (err) {
@@ -888,7 +892,7 @@ export async function playerPaid(ctx: Ctx, body: Record<string, unknown>) {
   // "Didn't pay?" on a seat that paid the extra time with it: that I paid goes too (only one still waiting: a payment Alex confirmed is
   // never undone by the player, as on main). Looked up first, so a seat with no extra time does nothing more after its payment.
   const via = !paid && (await hasViaShares(ctx.db, who.session.id, who.playerId));
-  const out = await applyPayment(ctx, who.group, who.session, who.playerId, paid, name, name, shown);
+  const out = await applyPayment(ctx, who.group, who.session, who.playerId, paid, name, name, shown, null, extra);
   if (via) await followSeat(ctx, who.group.id, who.session.id, who.playerId, false, true);
   return out;
 }

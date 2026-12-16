@@ -6,8 +6,8 @@ import { formatPrice } from '../../../shared/money';
 import { spentText } from '../../../shared/spentTotals';
 import { sortPlayers } from '../../../shared/playersList';
 import { formatWeekdayShort, localParts, weekTier } from '../../../shared/time';
-import { api, useLoad } from '../../lib';
-import { Sheet } from '../../ui';
+import { api, ApiError, useLoad } from '../../lib';
+import { Sheet, useToast } from '../../ui';
 import { Medals } from '../../Medals';
 import { WinsProvider } from '../../WinsSheet';
 import type { AdminCtx } from '../Admin';
@@ -273,6 +273,8 @@ function DetailsBody({ ctx, player, children }: { ctx: AdminCtx; player: AdminPl
   const month = sum?.month.label ?? ctx.d.playersRedoMonth ?? '';
   return (
     <div className="pr-cards" data-pr-details={player.name}>
+      {/* Zip 160: PAYMENT, first: one switch, "Pays another way" (Apple Pay, Zelle, cash). Not for the organizer (they pay the venue). */}
+      {!isMe && <PaysAnotherWay ctx={ctx} player={player} />}
       <section className="pr-cd" aria-label={month} data-pr-card="month">
         <h4>{month}</h4>
         <Kv label="Games played" value={sum ? String(sum.month.played) : null} data="month-played" />
@@ -324,6 +326,40 @@ function DetailsBody({ ctx, player, children }: { ctx: AdminCtx; player: AdminPl
       {load.error && <p className="small muted">Couldn’t load the month and All time numbers. Close and open again.</p>}
       {children}
     </div>
+  );
+}
+
+/**
+ * Zip 160: the PAYMENT card's one switch. On: this player's I paid shows its "Check Ryan’s $14" card on Home at once ("Tapped I paid."),
+ * since no Venmo email will come. Saved at the tap (players.pays_another_way); a failed save puts the switch back and says so.
+ */
+function PaysAnotherWay({ ctx, player }: { ctx: AdminCtx; player: AdminPlayer }) {
+  const toast = useToast();
+  const saved = player.paysAnotherWay === true;
+  const [on, setOn] = useState(saved);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setOn(saved), [saved, player.id]);
+  async function flip(next: boolean) {
+    setOn(next);
+    setBusy(true);
+    try {
+      await api('PUT', `/api/admin/players/${player.id}/pays-another-way`, { on: next });
+      await ctx.reload();
+    } catch (err) {
+      setOn(!next);
+      toast(err instanceof ApiError ? err.message : 'That did not work. Try again.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="pr-cd" aria-label="Payment" data-pr-card="payment">
+      <h4>PAYMENT</h4>
+      <label className="pr-kv pr-switch" data-pr-kv="pays-another-way">
+        <span>Pays another way</span>
+        <input type="checkbox" role="switch" className="switch" checked={on} disabled={busy} onChange={(e) => void flip(e.target.checked)} data-pays-another-way />
+      </label>
+    </section>
   );
 }
 

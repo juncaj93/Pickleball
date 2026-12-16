@@ -430,3 +430,11 @@ dialog.sheet.pr-sheet {
 .pr-h4 {
   padding: 8px 2px 0;
 }
+
+/* Zip 160: the PAYMENT card's one switch row ("Pays another way"): the row's words on the left, the site's own switch on the right. */
+.pr-switch {
+  cursor: pointer;
+}
+.pr-switch .switch {
+  flex: none;
+}

@@ -1,3 +1,4 @@
+import { payChecksOf, venmoSeenClaims, venmoSeenRead } from './payCheck';
 import { readOnlyPin, viewOnlyCookie } from './viewOnly';
 import { lastCallFor, lastCallForAll, setLastCallForAll } from './lastCall';
 import { backupObject } from './backupData';
@@ -197,6 +198,8 @@ async function dashboardReads(ctx: Ctx, group: GroupRow, tourOn: boolean): Promi
     ...(tourOn ? [{ kind: 'all' as const, ...hiddenTournamentsRead(group) }, { kind: 'all' as const, ...tourNamesRead(group.id) }, { kind: 'all' as const, ...ticketsOwedRead(group.id) }, { kind: 'all' as const, ...levelCheckRead(group.id, ctx.nowMs) }] : []),
     // Zip 108: the History tab's green number, only when the phone sent its last-seen time.
     ...historyNewReads(ctx, group.id),
+    // Zip 160: the Venmo emails seen for an I paid while Venmo auto-paid is off (the Check cards), in this same trip.
+    all(venmoSeenRead(group.id, ctx.nowMs)),
     // Zip 68: the rest of the screen's reads, in the order the screen asks them.
     ...(adminR2 ? [all(adminHiddenPlayersRead(group.id))] : []),
     // Players "Spent" (round 3): every game, every seat, and the credit pot a second time (the money picture asks it first).
@@ -275,6 +278,8 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     ...(tour.on ? [{ kind: 'all' as const, ...hiddenTournamentsRead(group) }, { kind: 'all' as const, ...tourNamesRead(group.id) }, { kind: 'all' as const, ...ticketsOwedRead(group.id) }, { kind: 'all' as const, ...levelCheckRead(group.id, ctx.nowMs) }] : []),
     // Zip 108: the History tab's green number (only with the phone's last-seen time), in this same trip.
     ...historyNewReads(ctx, group.id),
+    // Zip 160: the Venmo emails seen for an I paid while Venmo auto-paid is off (the Check cards).
+    { kind: 'all', ...venmoSeenRead(group.id, ctx.nowMs) },
   ]);
   const settings = settingsOf(group);
   const players = await getPlayers(ctx.db, group.id);
@@ -407,6 +412,19 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
   const hiddenTournaments = tour.on ? await hiddenTournamentsView(ctx.db, group) : null;
   // Zip 85: tournament tickets owed after a Didn't pay on the night, and an I paid on one waiting (Money and Home; rode the trip above).
   const ticketsOwed = tour.on ? await ticketsOwedAdmin(ctx, group.id) : [];
+  // Zip 160: the I paids no Venmo email has been seen for (the "Check Ryan's $14" cards; the page shows each 5 minutes after the tap, or at
+  // once for "Pays another way"). From the rows read above and one small read that rode the trip above.
+  const payChecks = payChecksOf({
+    sessions,
+    rosters,
+    ledger,
+    prices: (s, roster) => sharesFor(s, roster, settings),
+    players,
+    organizerId,
+    tour: tourView,
+    owed: ticketsOwed,
+    seen: await venmoSeenClaims(ctx, group.id),
+  });
   // Zip 95 (🎾95.level check): after a tournament ends, who played above their level (the card at the top of Home; the read rode the trip above).
   const levelCheck = tour.on ? await levelCheckAdmin(ctx, group, organizerId) : null;
   // Zip 108 (🎾108.badges): Activity entries by anyone but the organizer since this phone last left History (capped; the read rode the trip above).
@@ -467,6 +485,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     hiddenSessions: (await loadHiddenSessions(ctx.db, group, ctx.nowMs)).map((h) => ({ id: h.id, startsAt: h.starts_at, endsAt: h.ends_at })),
     creditLedger,
     refundRequests: await pendingRequestViews(ctx, group),
+    payChecks,
     paymentClaims: sessions.flatMap((s) =>
       (rosters.get(s.id) ?? [])
         .filter((r) =>
@@ -1778,7 +1797,8 @@ export async function applyPayment(
       group.id,
       session.id,
       self ? 'player_self_paid' : 'marked_paid',
-      { player: row.display_name, amountCents: price, cashCents: price - used, creditCents: used, ...(self ? {} : auditExtra) },
+      // Zip 160: auditExtra also on a player's own I paid (how it was sent: `payTap`); absent, exactly as before.
+      { player: row.display_name, amountCents: price, cashCents: price - used, creditCents: used, ...auditExtra },
       ctx.nowIso,
       actor ?? (self ? self : 'organizer'),
       self ? phoneTagOf(ctx) : null,

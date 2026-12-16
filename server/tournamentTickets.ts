@@ -12,6 +12,7 @@
 //   POST /api/admin/tournament/:id/reschedule                    Reschedule: back to the date step; every ticket stays as it is
 // Every money statement is guarded by the rows as they were read, so a double tap, a refresh, a second phone or a retry never charges or
 // credits twice: the second one finds nothing to do and changes nothing (or is told to look again).
+import { claimViaOf } from '../shared/payCheck';
 import { peekLine, tellPromoted } from './alertsCleanup';
 import type { Ctx } from './context';
 import { isPartner, leaveStatements } from './partner';
@@ -30,6 +31,7 @@ import {
   mySignup,
   nightOf,
   nightOver,
+  MOVED_TASK,
   openById,
   organizerOn,
   playerTarget,
@@ -269,7 +271,8 @@ export async function playerOwedPaid(ctx: Ctx, who: TournamentActor, body: Recor
     .bind(`${OWED_MARK}:${ctx.nowIso}`, k.id, cents, ctx.nowIso)
     .run();
   if ((res.meta?.changes ?? 0) !== 1) throw new HttpError(409, 'tournament_changed', 'This just changed. Look again.');
-  await logPlayer(ctx, who.group, who.playerId, 'tournament_i_paid', { tournament: k.tournament_name, amountCents: cents });
+  const tap = claimViaOf(body.via);
+  await logPlayer(ctx, who.group, who.playerId, 'tournament_i_paid', { tournament: k.tournament_name, amountCents: cents, ...(tap ? { payTap: tap } : {}) });
   return { ok: true, result: 'waiting' as const, claimCents: cents };
 }
 
@@ -305,7 +308,9 @@ export async function playerTicketPaid(ctx: Ctx, who: TournamentActor, body: Rec
     if (adds && lockedInCount(await loadTickets(ctx.db, t.id)) >= MAX_SPOTS) throw full();
     throw new HttpError(409, 'tournament_changed', 'This just changed. Look again.');
   }
-  await logPlayer(ctx, who.group, playerId, 'tournament_i_paid', { tournament: t.name, amountCents: owed });
+  // Zip 160: sent by Open Venmo or Copy Venmo on the Pay sheet (History says how); the I paid itself is exactly as before.
+  const tap = claimViaOf(body.via);
+  await logPlayer(ctx, who.group, playerId, 'tournament_i_paid', { tournament: t.name, amountCents: owed, ...(tap ? { payTap: tap } : {}) });
   return { ok: true, ...answerOf(await ticketOf(ctx.db, t.id, playerId)), claimCents: owed };
 }
 
@@ -580,8 +585,24 @@ export async function rescheduleTournament(ctx: Ctx) {
     ctx.db
       .prepare(`UPDATE tournament_signups SET status = 'out', updated_at = ?1 WHERE tournament_id = ?2 AND status = 'kept' AND EXISTS (SELECT 1 FROM tournaments WHERE id = ?2 AND status = 'rescheduled')`)
       .bind(ctx.nowIso, t.id),
+    // Zip 160: the date players knew, so the next date picked shows them "moved to <day>" (server/tournament.ts dateMovedAlertFor). One mark
+    // per tournament (task_log, kind 'mark', no game), only when this Reschedule landed.
+    ...movedMarkStatements(ctx, group.id, t.id, t.final_date),
   ]);
   changedOrLookAgain(res[0]);
   await audit(ctx.db, group.id, null, 'tournament_rescheduled', { tournament: t.name, ...(t.final_date ? { date: dayLong(t.final_date) } : {}), ...(held ? { held } : {}) }, ctx.nowIso);
   return { ok: true };
+}
+
+/** Zip 160: Reschedule's "moved" mark: the old one goes, the date players knew goes in (only when the Reschedule itself landed: `updated_at`). */
+export function movedMarkStatements(ctx: Ctx, groupId: string, tournamentId: string, fromDate: string | null): D1PreparedStatement[] {
+  if (!fromDate) return [];
+  const task = MOVED_TASK + tournamentId;
+  const landed = (id: string, at: string) => `EXISTS (SELECT 1 FROM tournaments WHERE id = ${id} AND status = 'rescheduled' AND updated_at = ${at})`;
+  return [
+    ctx.db.prepare(`DELETE FROM task_log WHERE group_id = ?1 AND session_id IS NULL AND task = ?2 AND kind = 'mark' AND ${landed('?3', '?4')}`).bind(groupId, task, tournamentId, ctx.nowIso),
+    ctx.db
+      .prepare(`INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) SELECT ?1, ?2, NULL, ?3, 'mark', ?4, ?5 WHERE ${landed('?6', '?5')}`)
+      .bind(newId(), groupId, task, JSON.stringify({ from: fromDate }), ctx.nowIso, tournamentId),
+  ];
 }

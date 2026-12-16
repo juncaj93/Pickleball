@@ -533,17 +533,6 @@ const STAGES = [
     label: '94: mixed $18 and $20 tickets (Money + Prizes)',
     line: '5 locked in at $18, Quinn and Reese at $20, Alex free, Vic and Zoe still to pay ($20 now), 10 expected. Money: tickets $170 if all pay (5 × $18 + 4 × $20), paid now $130. Prizes: “Tickets $170 − courts …”, the suggestion from those real numbers.',
   },
-  // Zip 93 (🎾93.polish): the players' "scheduled" notice by day.
-  {
-    stage: 'zip93_day_before',
-    label: '93: scheduled notice, day before',
-    line: 'The Cold Open is tomorrow. View as Vic: the blue card at the top of Home says “The Cold Open is tomorrow.” with the same second line as before (earlier days still say “is scheduled for Tue Dec 1.”). If you closed it with its X on this phone before, it stays closed.',
-  },
-  {
-    stage: 'zip93_game_day',
-    label: '93: scheduled notice, game day',
-    line: 'The Cold Open is today. View as Vic: no “scheduled” or “tomorrow” card at all (from midnight Eastern on the day); the ticket card and everything else as before.',
-  },
   // Zip 92 (🎾92.dry run fixes): the 12-player switch, the Locked doubles extra round, the slow night's Time check.
   {
     stage: 'zip92_court_time',
@@ -675,7 +664,7 @@ const STAGES = [
   { stage: 'backed_out', label: 'Player dropped out (odd count)', line: 'Teams published, then Zoe dropped out after Pay by: 7 locked in. Home: switched to Americano with Copy text for the group. Players: Tournament style is now Americano, no teams.' },
   // Zip 66 (🎾66.admincard): the organizer's card (one closed line, Votes, Not signed up) and the in-or-out alert.
   { stage: 'zip66_start', label: 'Start: the card, Votes, Not signed up', line: 'The Cold Open, the vote open, 8 on the list (Vic and Reese are not). Home: the card is one closed line. Tap it open, tap Votes, tap Not signed up, Copy reminder text. Edit: Plan, Levels (a pencil shows the dates), Pick the date (folded), Settings.' },
-  { stage: 'missed_date', label: 'Date picked, Sage missed it', line: 'Finalized on a date Sage did not pick. View as Sage: The Cold Open is that day, Can you make it? I’m in opens the pay sheet; Can’t make it takes her off. Home: Not signed up lists Sage.' },
+  { stage: 'missed_date', label: 'Date picked, Sage missed it', line: 'Finalized on a date Sage did not pick, as after a Reschedule. View as Sage: “The Cold Open moved to <day>” with an X; the Tournament card has Lock in (the pay sheet) and Drop out (takes her off). Home: Not signed up lists Sage.' },
   // Zip 64 (🎾64.finalize): the short ticket, the style rules and late paying. These build "The Cold Open" (the format above does not apply).
   { stage: 'zip64_start', label: 'Start: short ticket and Finalize', line: 'The Cold Open, the vote open, 8 on the list (Plan: 10 players · 2 courts · 2.5 hours on your card). View as Vic: one wide Sign up (mock 00). View as Parker: See who’s signed up, Edit, Drop out (mock 01). As you: the tournament page, Pick the date (heat map), tap a date: Style, Plays, Pay by, Finalize date, then the venue reminder on Home.' },
   { stage: 'vote_open', label: 'Format vote open (3 on the list)', line: '3 on the list with mixed votes. View as Vic, Sign up: Step 2 of 2 · Your dates and the new line.' },

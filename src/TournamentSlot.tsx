@@ -19,6 +19,8 @@ import './tournament-slot.css';
 export type TournamentPayInfo = {
   group: Pick<GroupView['group'], 'organizerName' | 'venmoUrl' | 'zelleNumber'>;
   meName: string | null;
+  /** Zip 160: the player's usable credit (CreditView.usableCents): ticket buttons show what is left to pay after it. */
+  usableCents?: number;
   /** Zip 115 (Pick your partner): who this phone is, and the group's players (the sign up roster; names the server left out). */
   meId?: string | null;
   roster?: { id: string; name: string }[];

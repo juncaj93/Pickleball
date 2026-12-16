@@ -10,7 +10,7 @@
  *   C  Not signed up: the count, the names and Copy reminder text (mock 09): the exact words on the clipboard, the "Copied" toast
  *   D  the Edit page (mocks 03, 04): Plan, Levels, Pick the date (folded, opens and closes), Settings with Who can see it; body font in Levels
  *   E  the level sheet's "Signed up for" dates (mock 05)
- *   F  the in-or-out alert (picture 10): above the ticket, no pay countdown, I'm in opens the Pay sheet, Can't make it takes them off
+ *   F  Zip 160: no in-or-out alert; the "moved to" alert; the card's Lock in adds the date and opens the Pay sheet, Drop out takes them off
  *   G  the organizer's Not signed up row lists the players who missed the date, until they answer
  *   H  66b: the player's ticket is one row (Lock in, Who's in, Drop out) at 420/390/360/320 light and dark; the card is not a tap
  *   I  66b: the tickets folded into the organizer's card: the pill, Not paid yet, Remind all unpaid
@@ -424,74 +424,64 @@ async function main() {
       await a.ctx.close();
     });
 
-  // ---------------------------------------------------------------- F  the in-or-out alert
+  // ---------------------------------------------------------------- F  (Zip 160) no in-or-out alert: the card answers it; the moved alert
   await stage('missed_date');
   const missed = (await dash()).tournament;
   assert(missed.status === 'tickets' && missed.finalDate, 'missed_date stage');
+  const movedDay = (() => {
+    const d = new Date(missed.finalDate + 'T12:00:00Z');
+    return `${d.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' })} ${d.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' })} ${d.getUTCDate()}`;
+  })();
   for (const width of [390, 360, 320])
     for (const scheme of SCHEMES)
-      await check(`F ${width} ${scheme}: Sage (did not pick the date): the blue alert above the ticket, I'm in · $16 and Can't make it, no X, no countdown`, async () => {
+      await check(`F ${width} ${scheme}: Sage (did not pick the date): no "Can you make it?" card; "moved to" with an X; Lock in and Drop out on the card`, async () => {
         const v = await vicCard({ who: 'Sage', width, scheme });
-        const alert = v.page.locator('[data-missed-date]');
-        await alert.waitFor({ timeout: 15000 });
-        const d = new Date(missed.finalDate + 'T12:00:00Z');
-        const day = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }).replace(',', '');
-        assert(flat(await alert.locator('.ac-title').innerText()) === `The Cold Open is ${day}`, await alert.locator('.ac-title').innerText());
-        assert(flat(await alert.innerText()).includes('Most players picked it. Can you make it?'), 'sub');
-        assert(flat(await alert.locator('[data-missed-in]').innerText()) === 'I’m in · $16', await alert.locator('[data-missed-in]').innerText());
-        assert(flat(await alert.locator('[data-missed-out]').innerText()) === 'Can’t make it', 'out');
-        assert((await alert.locator('.ac-x').count()) === 0, 'no X');
-        assert((await alert.getAttribute('data-alert-card')) === 'blue', 'blue');
-        const above = await v.page.evaluate(() => {
-          const a = document.querySelector('[data-missed-date]').getBoundingClientRect();
-          const c = document.querySelector('.tc-short').getBoundingClientRect();
-          return a.bottom <= c.top;
-        });
-        assert(above, 'above the ticket card');
-        assert((await v.page.locator('[data-pay-countdown]').count()) === 0, 'no pay countdown');
-        assert((await v.page.locator('.tc-short [data-tc-lock]').count()) === 1, 'Lock my spot on the ticket stays');
-        await fits(v.page, '[data-missed-date]');
-        if (width >= 360) await oneLine(v.page, '[data-missed-date] .ac-title, [data-missed-date] .ac-btn');
+        const moved = v.page.locator('[data-format-alert]');
+        await moved.waitFor({ timeout: 15000 });
+        assert((await v.page.locator('[data-missed-date]').count()) === 0, 'no in-or-out card');
+        assert(flat(await moved.locator('.ac-title').innerText()) === `The Cold Open moved to ${movedDay}`, await moved.locator('.ac-title').innerText());
+        assert((await moved.locator('[data-dismiss]').count()) === 1, 'an X');
+        assert((await moved.getAttribute('data-alert-card')) === 'blue', 'blue');
+        assert((await v.page.locator('.tc-short [data-tc-lock]').count()) === 1, 'Lock in on the card');
+        assert((await v.page.locator('.tc-short [data-tc-drop]').count()) === 1, 'Drop out on the card');
+        await fits(v.page, '[data-format-alert]');
+        if (width >= 360) await oneLine(v.page, '[data-format-alert] .ac-title');
         await noDash(v.page, 'Sage Home');
         await shot(v.page, `F-alert-${width}-${scheme}`);
         await v.ctx.close();
       });
-  await check('F a player who picked the date (Parker) gets no alert', async () => {
+  await check('F a player who picked the date (Parker) gets the same "moved to" alert and no in-or-out card', async () => {
     const v = await vicCard({ who: 'Parker' });
-    assert((await v.page.locator('[data-missed-date]').count()) === 0, 'no alert');
+    await v.page.locator('[data-format-alert]').waitFor({ timeout: 15000 });
+    assert((await v.page.locator('[data-missed-date]').count()) === 0, 'no in-or-out card');
     await v.ctx.close();
   });
-  await check('F the day before Pay by: Parker (unpaid, picked it) sees the countdown; Sage sees only the in-or-out alert', async () => {
+  await check('F the day before Pay by: Parker and Sage (unpaid) both see the countdown', async () => {
     const atMs = Date.parse(missed.payBy) - 20 * 3_600_000;
     await fetch(`${BASE}/__dev/clock`, { method: 'POST', body: JSON.stringify({ atMs }) });
     try {
-      const p = await vicCard({ who: 'Parker', atMs });
-      await p.page.locator('[data-pay-countdown]').waitFor({ timeout: 15000 });
-      await p.ctx.close();
-      const s = await vicCard({ who: 'Sage', atMs });
-      await s.page.locator('[data-missed-date]').waitFor({ timeout: 15000 });
-      assert((await s.page.locator('[data-pay-countdown]').count()) === 0, 'no countdown for Sage');
-      await s.ctx.close();
+      for (const who of ['Parker', 'Sage']) {
+        const p = await vicCard({ who, atMs });
+        await p.page.locator('[data-pay-countdown]').waitFor({ timeout: 15000 });
+        await p.ctx.close();
+      }
     } finally {
       await fetch(`${BASE}/__dev/clock`, { method: 'POST', body: JSON.stringify({ atMs: NOW_MS }) });
     }
   });
-  await check("F I'm in: the date goes on Sage's sign-up and the Pay sheet opens ($16); the alert is gone", async () => {
+  await check("F Lock in on the card (Sage): the date goes on her sign-up and the Pay sheet opens ($16), as the old I'm in did", async () => {
     const v = await vicCard({ who: 'Sage' });
-    await v.page.locator('[data-missed-in]').click();
+    await v.page.locator('.tc-short [data-tc-lock]').click();
     await v.page.locator('dialog[open] [data-pay-sheet]').waitFor({ timeout: 10000 });
     assert(flat(await v.page.locator('dialog[open] .sheet-title, dialog[open] h2').first().innerText()).includes('$16'), 'Pay $16');
     await shot(v.page, 'F-in-pay');
     const me = JSON.parse((await answerOf('Sage')).text).tournament.me;
     assert(me.dates.includes(missed.finalDate), 'the date is on her sign-up');
-    await v.page.keyboard.press('Escape');
-    await v.page.waitForTimeout(400);
-    assert((await v.page.locator('[data-missed-date]').count()) === 0, 'the alert is gone');
     await v.ctx.close();
   });
 
   // ---------------------------------------------------------------- G  the organizer's row after the date
-  await check("G after the date: Not signed up lists Sage (Pay by in the copied words); Can't make it takes her off and the row goes", async () => {
+  await check("G after the date: Not signed up lists Sage (Pay by in the copied words); Drop out on the card takes her off and the row goes", async () => {
     await stage('missed_date');
     const a = await adminPage({ width: 390 });
     await a.ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
@@ -506,10 +496,10 @@ async function main() {
     assert(/^Sage: please sign up for The Cold Open on every date you can make\. localhost:5468$/.test(copied), copied);
     await shot(a.page, 'G-missed-admin');
     const v = await vicCard({ who: 'Sage' });
-    await v.page.locator('[data-missed-out]').click();
+    // Zip 160: Can't make it is the card's Drop out (the same sheet and the same server call).
+    await v.page.locator('.tc-short [data-tc-drop]').click();
     await v.page.locator('[data-confirm-go]').click();
     await v.page.waitForTimeout(800);
-    assert((await v.page.locator('[data-missed-date]').count()) === 0, 'the alert is gone');
     assert(JSON.parse((await answerOf('Sage')).text).tournament.me === null, 'off the list');
     await v.ctx.close();
     await a.page.waitForTimeout(5800); // the organizer's screen refreshes by itself

@@ -167,8 +167,8 @@ describe('Tournament style TBD until tickets close', () => {
     const before = await card(ctx, 'Blair');
     expect(before.styleTbd).toBe(true);
     expect(before.formatTbd).toBeUndefined();
-    // The date alert claims only a real vote majority (all four voted Locked doubles).
-    expect(before.formatAlert.sub).toBe('Most players voted Locked doubles. Style is set at Pay by.');
+    // Zip 160: no date alert for the first date (the card says it all).
+    expect(before.formatAlert).toBeUndefined();
     await lockIn(ctx, ['Blair', 'Casey', 'Devon', 'Emery']);
     ctx.app.now = PAY_BY_MS;
     const after = await card(ctx, 'Blair');
@@ -181,7 +181,8 @@ describe('Tournament style TBD until tickets close', () => {
     const ctx = await world({ signUp: ['Blair', 'Casey'], finalize: { format: 'americano' } });
     const c = await card(ctx, 'Casey');
     expect(c.styleTbd).toBeUndefined();
-    expect(c.formatAlert.sub).toBe('Format: Americano');
+    expect(c.formatAlert).toBeUndefined();
+    expect(c.format).toBe('americano');
   });
 });
 

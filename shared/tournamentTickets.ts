@@ -15,6 +15,7 @@
 //  - The organizer pays the venue, never the group: their own seat is a ticket at $0, one of the spots.
 import { formatShortDate, formatTime, formatWeekdayShort, localParts, zonedTimeToUtc } from './time';
 import { dayParts } from './tournament';
+import { formatPrice } from './money';
 
 export type TicketPlace = 'spot' | 'line' | 'none';
 
@@ -227,3 +228,23 @@ export function tournamentRemindText(name: string, payByIso: string, finalDate: 
   const forDay = day === 'tonight' ? 'tonight' : `for ${day}`;
   return `Hey, please pay for ${name} ${when} so the courts are locked in ${forDay}. ${link}`;
 }
+
+/**
+ * Zip 160 (Alex): what a player's ticket button shows once their credit is counted. Lock in (and Hold my spot) puts the player's usable credit on
+ * the ticket at once, up to what is owed (server/tournamentMoney.ts payWithCreditStatements: MIN(owed, usable)); the Pay sheet then asks for what
+ * is left. So the button says that same amount ("Lock in · $13", or "Lock in · Free" when credit covers it all) and one small line under the
+ * buttons says why ("$18 ticket, $5 credit applied"; credit already on the ticket counts too). No credit: `line` is null and the card is as before.
+ * `usableCents`: the player's CreditView.usableCents (the same figure the server spends).
+ */
+export function ticketWithCredit(
+  k: { priceCents: number; mine: { creditCents: number; owedCents: number } | null },
+  usableCents: number,
+): { payCents: number; creditCents: number; line: string | null } {
+  const owed = k.mine ? k.mine.owedCents : k.priceCents;
+  const fromPot = Math.max(0, Math.min(usableCents, owed));
+  const credit = (k.mine?.creditCents ?? 0) + fromPot;
+  return { payCents: owed - fromPot, creditCents: credit, line: credit > 0 ? `${formatPrice(k.priceCents)} ticket, ${formatPrice(credit)} credit applied` : null };
+}
+
+/** Zip 160: the price on a ticket button: "$13", or "Free" when nothing is left to pay. */
+export const ticketPayWords = (cents: number): string => (cents > 0 ? formatPrice(cents) : 'Free');

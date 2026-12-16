@@ -4,7 +4,7 @@ import { newId } from './crypto';
 import { OWED_MARK, startMsOf } from '../shared/tournamentTickets';
 import { requireAdmin } from './auth';
 import * as v from './validate';
-import { hiddenTask, lockDate, ROW_WITH_SWITCHES_SQL, setTournamentsForAll, type SignupRow, todayKey, type TournamentRow } from './tournament';
+import { hiddenTask, lockDate, MOVED_TASK, ROW_WITH_SWITCHES_SQL, setTournamentsForAll, type SignupRow, todayKey, type TournamentRow } from './tournament';
 import { adminDayView, gamesFor, type GameRow, loadDay, playerDayView, spinTie, type TeamRow, writeBestOf3, writePoolRound, writeSemis, writeTeamsAndGames } from './tournamentDay';
 import { americanoNight, pairSlot } from '../shared/americanoSchedule';
 import { americanoPlan } from '../shared/tournamentPlan';
@@ -93,9 +93,9 @@ export const STYLE_STAGES = ['style_even', 'style_odd', 'style_back', 'late_open
 //   zip66_start    the preview's calm start: The Cold Open, the vote open, 8 on the list (everyone but Vic and Reese; the same as zip64_start).
 //                  Organizer Home: the card is one closed line; open it, tap Votes (who voted what), tap Not signed up (the players who played
 //                  lately and are not on the list: Vic and Reese on the preview), Copy reminder text.
-//   missed_date    the same list, but Sage did NOT pick the date most can make, and the organizer finalized it (tickets open, nobody paid). View as
-//                  Sage: "The Cold Open is <day>" / "Can you make it?" with I'm in · $16 and Can't make it, and no pay countdown. Organizer Home:
-//                  Not signed up lists Sage.
+//   missed_date    the same list, but Sage did NOT pick the date most can make, and the organizer finalized it (tickets open, nobody paid), as
+//                  after a Reschedule (Zip 160: the date players knew was another one). View as Sage: "The Cold Open moved to <day>" with an X,
+//                  and the Tournament card's Lock in and Drop out (Zip 160: no "Can you make it?" card). Organizer Home: Not signed up lists Sage.
 export const ZIP66_STAGES = ['zip66_start', 'missed_date'] as const;
 // Zip 57 (🎾57.tourney3): teams and game day. "The Cold Open", Locked doubles, 8 locked in (the brief's four teams: Net Ninjas Vic and Wren,
 // Dill With It Sage and Christopher, Kitchen Crew Rowan and Zoe, Third Shot Gang Parker and Quinn), Pay by passed, courts 1 and 2.
@@ -631,10 +631,7 @@ export async function tournamentTestStage(ctx: Ctx, body: Record<string, unknown
   // Zip 113 (🎾113.cleanup): wrappers over older stages that already show what this zip changed (see THIS_ZIP in TournamentTest.tsx).
   const ZIP113: Record<string, string> = { zip113_teams_set: 'teams_published', zip113_teams_draft: 'teams_drafted', zip113_also_now: 'final_on', zip113_team: 'zip112_before', zip113_skills: 'zip79_skills', zip113_vote: 'vote_majority' };
   if (typeof body.stage === 'string' && Object.hasOwn(ZIP113, body.stage)) return { ...((await tournamentTestStage(ctx, { ...body, stage: ZIP113[body.stage] })) as Record<string, unknown>), stage: body.stage };
-  // Zip 93: the players' "scheduled" notice the day before ("The Cold Open is tomorrow.") and on game day (no notice): Zip 87's Pay by day
-  // (the night tomorrow) and game day (the night today) stages, which already put the date there.
-  if (body.stage === 'zip93_day_before') return { ...((await tournamentTestStage(ctx, { ...body, stage: 'zip87_payday' })) as Record<string, unknown>), stage: 'zip93_day_before' };
-  if (body.stage === 'zip93_game_day') return { ...((await tournamentTestStage(ctx, { ...body, stage: 'zip87_gameday' })) as Record<string, unknown>), stage: 'zip93_game_day' };
+  // Zip 160: Zip 93's two "scheduled notice" stages are gone with the notice itself (players get a date alert only when it moves).
   // Zip 92: the 12-player switch runs as style_odd on the preview's 10 names (see ZIP92_STAGES).
   if (body.stage === 'zip92_court_time') return { ...((await tournamentTestStage(ctx, { ...body, stage: 'zip87_payday' })) as Record<string, unknown>), stage: 'zip92_court_time' };
   if (body.stage === 'zip92_twelve') return { ...((await tournamentTestStage(ctx, { ...body, stage: 'style_odd' })) as Record<string, unknown>), stage: 'zip92_twelve' };
@@ -1032,6 +1029,14 @@ async function voteStage(ctx: Ctx, group: Awaited<ReturnType<typeof requireAdmin
   if (locks) {
     const row = await ctx.db.prepare('SELECT * FROM tournaments WHERE id = ?').bind(id).first<TournamentRow>();
     await lockDate(ctx, group, row!, { date: best });
+    // Zip 160: missed_date is the "after a Reschedule" look: the date players knew was another one, so everyone gets "moved to <day>".
+    const from = stage === 'missed_date' ? dates.find((d) => d !== best) : undefined;
+    if (from) {
+      await ctx.db
+        .prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) VALUES (?, ?, NULL, ?, 'mark', ?, ?)")
+        .bind(newId(), group.id, MOVED_TASK + id, JSON.stringify({ from }), ctx.nowIso)
+        .run();
+    }
   }
   return { ok: true, stage, id, signedUp: n, date: locks ? best : null, firstDate: dates[0] ?? dayKey(2026, 1, 1) };
 }

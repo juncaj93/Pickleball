@@ -84,6 +84,8 @@ async function main() {
   };
   const sameBooks = (a, b) => Object.keys(a.games).every((id) => JSON.stringify(a.games[id]) === JSON.stringify(b.games[id])) && JSON.stringify(a.ledger) === JSON.stringify(b.ledger);
   const ryanSeat = async (sid) => (await dash()).sessions.find((x) => x.id === sid).roster.find((r) => r.name === 'Ryan');
+  // Zip 160: players have no "Didn't pay?" any more; the organizer's Not paid (Unmark on the seat) puts Ryan's I paid back for the next check.
+  const unpay = async (sid) => ok(await post(areq, `/api/admin/sessions/${sid}/payment`, { playerId: idOf('Ryan'), paid: false }), 'the organizer puts the I paid back');
   const row = (page, sid) => page.locator(`#row-${sid}`);
   const sheet = (page) => page.locator('dialog.sheet[open]');
   const body = async (page) => squash(await sheet(page).innerText());
@@ -138,16 +140,26 @@ async function main() {
     await a.ctx.close();
   });
 
-  await check('Copy Venmo @handle copies "@organizer" (nothing else) and says so; the books do not move', async () => {
+  // Zip 160: Copy Venmo @handle also sends the I paid (the same one as the button), quietly: the copy toast stays, the card reads Paid $14.
+  await check('Copy Venmo @handle copies "@organizer" (nothing else) and says so; it also sends the I paid (Zip 160), once', async () => {
     const a = await open('Ryan', { query: '/?paysheet=on' });
     await row(a.page, S[1]).locator('a.pay-btn').click();
     await sheet(a.page).waitFor();
+    let posts = 0;
+    a.page.on('request', (rq) => {
+      if (rq.method() === 'POST' && /\/api\/sessions\/[^/]+\/paid$/.test(rq.url())) posts++;
+    });
     await sheet(a.page).locator('[data-copy-venmo]').click();
     await a.page.waitForTimeout(300);
     assert(JSON.stringify(await a.page.evaluate(() => window.__copied)) === '["@organizer"]', `copied: ${JSON.stringify(await a.page.evaluate(() => window.__copied))}`);
     assert(/Copied @organizer/.test(await a.page.locator('body').innerText()), 'the toast says so');
-    assert(sameBooks(before, await moneyNow()), 'money moved');
+    await row(a.page, S[1]).getByText(/Paid \$14/).first().waitFor({ timeout: 8000 });
+    const seat = await ryanSeat(S[1]);
+    assert(seat.selfPaid === true && seat.paymentStatus === 'paid' && posts === 1, `server: ${JSON.stringify(seat)} requests: ${posts}`);
+    assert(!/Marked paid/.test(await a.page.locator('body').innerText()), 'no "Marked paid" over the copy toast');
     await a.ctx.close();
+    await unpay(S[1]);
+    assert(sameBooks(before, await moneyNow()), 'the books are back');
   });
 
   await check('I paid in the sheet does what the card\'s I paid does: Ryan marked paid once, the sheet closes, the card reads Paid $14', async () => {
@@ -164,21 +176,31 @@ async function main() {
     const seat = await ryanSeat(S[1]);
     assert(seat.selfPaid === true && posts === 1, `server: ${JSON.stringify(seat)} requests: ${posts}`);
     assert((await sheet(a.page).count()) === 0, 'the sheet is closed');
-    await row(a.page, S[1]).getByRole('button', { name: "Didn’t pay?" }).click();
-    await a.page.waitForTimeout(600);
+    // Zip 160: no "Didn't pay?" under Paid $14 for the player.
+    assert((await row(a.page, S[1]).getByRole('button', { name: /Didn.t pay/ }).count()) === 0, 'no Didn\'t pay? for the player');
+    await unpay(S[1]);
     assert((await ryanSeat(S[1])).selfPaid === false, 'put back');
     await a.ctx.close();
   });
 
-  await check('the green button follows the link as always (a phone: the app address; the page does not leave) and the "No Venmo? note" does not show while the sheet is on', async () => {
+  // Zip 160: Open Venmo also sends the I paid at once (the same one as the button) and the sheet closes: back from Venmo, the card reads Paid $14.
+  await check('the green button follows the link as always (a phone: the app address; the page does not leave), sends the I paid once and closes the sheet; the "No Venmo? note" does not show', async () => {
     const a = await open('Ryan', { query: '/?paysheet=on&paynote=on' });
     await row(a.page, S[1]).locator('a.pay-btn').click();
     await sheet(a.page).waitFor();
+    let posts = 0;
+    a.page.on('request', (rq) => {
+      if (rq.method() === 'POST' && /\/api\/sessions\/[^/]+\/paid$/.test(rq.url())) posts++;
+    });
     await sheet(a.page).locator('.pay-pair .btn').first().click();
     await a.page.waitForTimeout(3000);
     assert((await a.page.locator('.pop', { hasText: 'No Venmo?' }).count()) === 0, 'the note showed with the sheet on');
-    assert((await a.page.locator('dialog.sheet[open]').count()) === 1, 'the sheet stays so I paid is there on return');
+    assert((await a.page.locator('dialog.sheet[open]').count()) === 0, 'the sheet closed');
+    assert(/Paid \$14/.test(squash(await row(a.page, S[1]).innerText())), 'the card reads Paid $14');
+    const seat = await ryanSeat(S[1]);
+    assert(seat.selfPaid === true && posts === 1, `server: ${JSON.stringify(seat)} requests: ${posts}`);
     await a.ctx.close();
+    await unpay(S[1]);
   });
 
   /* ---- Settings: the switch and the number ---- */
@@ -272,7 +294,8 @@ async function main() {
     await top.waitFor({ state: 'detached', timeout: 8000 });
     assert((await ryanSeat(S[1])).selfPaid === true, 'server: paid');
     assert(/Paid \$14/.test(squash(await row(a.page, S[1]).innerText())), 'tonight\'s card reads Paid $14 too');
-    await row(a.page, S[1]).getByRole('button', { name: "Didn’t pay?" }).click();
+    await unpay(S[1]);
+    await a.page.reload();
     await top.waitFor({ timeout: 8000 });
     await a.ctx.close();
   });
@@ -290,7 +313,8 @@ async function main() {
     await sheet(a.page).locator('[data-sheet-paid]').click();
     await a.page.locator('section.pay-card').waitFor({ state: 'detached', timeout: 8000 });
     assert((await ryanSeat(S[1])).selfPaid === true, 'server: paid');
-    await row(a.page, S[1]).getByRole('button', { name: "Didn’t pay?" }).click();
+    await unpay(S[1]);
+    await a.page.reload();
     await a.page.locator('section.pay-card').waitFor({ timeout: 8000 });
     await a.ctx.close();
   });

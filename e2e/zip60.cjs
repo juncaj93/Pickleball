@@ -341,25 +341,20 @@ async function main() {
   // ---------------------------------------------------------------- D  the date locked: clear majority
   for (const scheme of SCHEMES)
     for (const width of SIZES)
-      await check(`D majority: the alert at the top, the format line back, the counts on Alex's card (${width} ${scheme})`, async () => {
+      await check(`D majority: no date alert (Zip 160), the card says it, the counts on Alex's card (${width} ${scheme})`, async () => {
         await stage('vote_majority');
         const t = (await dash()).tournament;
         assert(t.format === 'americano' && t.formatSource === 'vote' && JSON.stringify(t.votes) === JSON.stringify({ locked: 1, americano: 3, either: 1 }), JSON.stringify(t));
         const v = await playerPage('Vic', { width, scheme });
-        const alert = v.page.locator('[data-format-alert]');
-        await alert.waitFor({ timeout: 15000 });
-        const words = flat(await alert.innerText());
-        assert(words.includes('The Cold Open is scheduled for Thu Dec 17.') && words.includes('Most players voted Americano.'), words);
-        assert((await alert.evaluate((el) => el.classList.contains('ac'))) === true, 'the site\'s alert card');
-        // At the top: above the ticket card, nothing but the alert before it.
-        const above = await v.page.evaluate(() => document.querySelector('[data-format-alert]').getBoundingClientRect().bottom <= document.querySelector('.tc').getBoundingClientRect().top + 1);
-        assert(above, 'the alert sits above the ticket card');
+        await v.page.locator('.tc').first().waitFor({ timeout: 15000 });
+        // Zip 160 (Alex): the first date shows no alert ("is scheduled for" is gone); the Tournament card says the date.
+        assert((await v.page.locator('[data-format-alert]').count()) === 0, 'no scheduled alert');
         const card = flat(await v.page.locator('.tc').first().innerText());
         // Zip 64: the style stays "TBD" on the card until tickets close (Pay by); the stub has the date and the real start (no "~").
         assert(card.includes('Tournament style TBD'), card);
         assert(card.includes('THU 17 DEC 7:30 PM'), `the stub: ${card}`);
         assert(!/Locked doubles 1|Americano 3|votes/i.test(await v.page.evaluate(() => document.body.innerText)), 'no vote counts on a player screen');
-        await fits(v.page, '[data-format-alert], .tc');
+        await fits(v.page, '.tc');
         await shot(v.page, `D-alert-${width}-${scheme}`);
         await noDash(v.page, 'Home');
         await v.ctx.close();
@@ -372,33 +367,38 @@ async function main() {
         await shot(a.page, `D-admin-${width}-${scheme}`);
         await a.ctx.close();
       });
-  await check('D the X dismisses the alert for that player for good; a re-pick shows a fresh one', async () => {
+  await check('D (Zip 160) Reschedule to the same date: no alert; to another date: "moved to"; the X dismisses it for that player for good', async () => {
     await stage('vote_majority');
+    const t0 = (await dash()).tournament;
+    await call('POST', `/api/admin/tournament/${t0.id}/reschedule`, {});
+    await call('PUT', `/api/admin/tournament/${t0.id}/date`, { date: t0.finalDate });
     const v = await playerPage('Vic');
-    await v.page.locator('[data-format-alert]').waitFor();
+    await v.page.locator('.tc').first().waitFor({ timeout: 15000 });
+    assert((await v.page.locator('[data-format-alert]').count()) === 0, 'the same date: nothing moved');
+    const other = t0.offeredDates.find((d) => d !== t0.finalDate);
+    await call('POST', `/api/admin/tournament/${t0.id}/reschedule`, {});
+    await call('PUT', `/api/admin/tournament/${t0.id}/date`, { date: other }); // call() fails the check on any error
+    await v.page.reload();
+    const moved = v.page.locator('[data-format-alert]');
+    await moved.waitFor({ timeout: 15000 });
+    const d = new Date(other + 'T12:00:00Z');
+    const day = `${d.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' })} ${d.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' })} ${d.getUTCDate()}`;
+    assert(flat(await moved.innerText()).includes(`The Cold Open moved to ${day}`), flat(await moved.innerText()));
     await v.page.locator('[data-format-alert] [data-dismiss]').click();
     await v.page.locator('[data-format-alert]').waitFor({ state: 'detached', timeout: 5000 });
     await v.page.reload();
     await v.page.locator('.tc').first().waitFor({ timeout: 15000 });
     await v.page.waitForTimeout(500);
     assert((await v.page.locator('[data-format-alert]').count()) === 0, 'still dismissed after a reload');
-    // Another player on the same phone is not affected (the memory is per player).
-    const t = (await dash()).tournament;
-    await call('POST', `/api/admin/tournament/${t.id}/reschedule`, {});
-    await call('PUT', `/api/admin/tournament/${t.id}/date`, { date: t.finalDate });
-    await v.page.reload();
-    await v.page.locator('[data-format-alert]').waitFor({ timeout: 15000 });
     await v.ctx.close();
   });
 
   // ---------------------------------------------------------------- E  the tie
-  await check('E tie: the alert makes no vote claim ("Tournament style TBD" until Pay by, Zip 64); Alex\'s card says the tie rule decided it', async () => {
+  await check('E tie: no date alert (Zip 160); the card says "Tournament style TBD" until Pay by (Zip 64); Alex\'s card says the tie rule decided it', async () => {
     await stage('vote_tie');
     const v = await playerPage('Vic');
-    const alert = v.page.locator('[data-format-alert]');
-    await alert.waitFor({ timeout: 15000 });
-    const words = flat(await alert.innerText());
-    assert(words.includes('The Cold Open is scheduled for Thu Dec 17.') && words.includes('Tournament style TBD') && !/voted/i.test(words), words);
+    await v.page.locator('.tc').first().waitFor({ timeout: 15000 });
+    assert((await v.page.locator('[data-format-alert]').count()) === 0, 'no scheduled alert');
     const card = flat(await v.page.locator('.tc').first().innerText());
     assert(card.includes('Tournament style TBD'), card);
     await shot(v.page, 'E-tie-alert');
@@ -533,11 +533,10 @@ async function main() {
     assert(/T23:00:00\.000Z$/.test(t.payBy), `Pay by 6:00 PM Eastern: ${t.payBy}`);
     assert(JSON.stringify(t.votes) === JSON.stringify({ locked: 4, americano: 6, either: 0 }), 'counts kept for Alex');
     const v = await playerPage('Vic');
-    const alert = v.page.locator('[data-format-alert]');
-    await alert.waitFor({ timeout: 15000 });
-    const words = flat(await alert.innerText());
-    // Zip 139 (Alex): the organizer's pick (format_source 'admin') is never TBD: the alert names it.
-    assert(words.includes('is scheduled for') && words.includes('Format: Locked doubles') && !/style TBD|voted/i.test(words), words);
+    await v.page.locator('.tc').first().waitFor({ timeout: 15000 });
+    // Zip 160: no date alert for the first date. Zip 139 (Alex): the organizer's pick (format_source 'admin') is never TBD on the card.
+    assert((await v.page.locator('[data-format-alert]').count()) === 0, 'no scheduled alert');
+    assert(!/style TBD/i.test(flat(await v.page.locator('.tc').first().innerText())), 'not TBD');
     assert(!/Locked doubles 4|Americano 6/.test(await v.page.evaluate(() => document.body.innerText)), 'no counts on a player screen');
     await shot(v.page, 'H-override-alert');
     await v.ctx.close();

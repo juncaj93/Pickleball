@@ -516,6 +516,8 @@ export interface AdminPlayer {
   isNew: boolean;
   /** Organizer only: saved Venmo username (or "id:123") for refunds. Never sent to players. */
   venmo: string | null;
+  /** Zip 160: "Pays another way" (Apple Pay, Zelle, cash): their I paid's Check card on Home shows at once. */
+  paysAnotherWay?: boolean;
   /** Organizer only: how many times they dropped out late. */
   lateDrops: number;
   /** Organizer only: sessions they've played, ever. */
@@ -845,6 +847,8 @@ export interface AdminDashboard {
   /** Refund requests waiting on the organizer, oldest first. */
   refundRequests: RefundRequestView[];
   /** Unconfirmed "I paid" on a seat that left or a canceled game: the organizer decides (shared/credit.ts isPaymentClaim). */
+  /** Zip 160: every I paid still waiting with no Venmo email seen for it (shared/payCheck.ts); the page shows the due ones as Check cards. */
+  payChecks?: import('./payCheck').PayCheck[];
   paymentClaims: { sessionId: string; startsAt: string; playerId: string; name: string; cents: number; why: 'dropped' | 'canceled' | 'not_played' }[];
   /** The organizer's own player record, once they have one (their name from Settings). */
   me: { id: string; name: string } | null;

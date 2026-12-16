@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MonthlyMoney } from '../shared/api';
 import { soFarCard } from '../shared/totalsRefresh';
-import { formatAlertWords, mostPlayersVoted } from '../shared/tournament';
+import { dateMoveWords } from '../shared/tournament';
 import { venmoNote } from '../shared/money';
 import { playerPhone } from './harness';
 import { adminTour, awards, books, draftAndPublish, potOf, START_MS, world, type World } from './zip58-world';
@@ -71,16 +71,9 @@ describe('zip 80: a kept late drop is not "kept" after the tournament is cancele
   });
 });
 
-describe('zip 80: "Most players voted" only for a real majority', () => {
-  it('2 of 10 is not most players: the format only; 6 of 10 is; a tie or an Either crowd never claims it', () => {
-    const c = (locked: number, americano: number, either: number) => ({ locked, americano, either });
-    expect(mostPlayersVoted(c(2, 0, 8), 'doubles')).toBe(false);
-    expect(mostPlayersVoted(c(6, 1, 3), 'doubles')).toBe(true);
-    expect(mostPlayersVoted(c(5, 2, 3), 'doubles')).toBe(false); // exactly half is not most
-    expect(mostPlayersVoted(c(1, 6, 2), 'americano')).toBe(true);
-    expect(formatAlertWords('The Cold Open', '2026-12-01', 'doubles', 'vote', c(2, 0, 8))).toEqual({ title: 'The Cold Open is scheduled for Tue Dec 1.', sub: 'Format: Locked doubles' });
-    expect(formatAlertWords('The Cold Open', '2026-12-01', 'doubles', 'vote', c(6, 1, 3)).sub).toBe('Most players voted Locked doubles.');
-    expect(formatAlertWords('The Cold Open', '2026-12-01', 'americano', 'admin', c(0, 9, 1)).sub).toBe('Format: Americano');
+describe('zip 80: "Most players voted" (Zip 160: that alert is gone)', () => {
+  it('the only date alert left says the move, never a vote claim', () => {
+    expect(dateMoveWords('The Cold Open', '2026-12-01')).toEqual({ title: 'The Cold Open moved to Tue Dec 1', sub: '' });
   });
 });
 

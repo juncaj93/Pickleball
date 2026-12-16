@@ -1039,5 +1039,6 @@ export async function ticketsOwedAdmin(ctx: Ctx, groupId: string): Promise<Admin
     playerName: r.display_name,
     cents: Number(r.claim_cents) || 0,
     waiting: r.claim_at !== OWED_MARK,
+    claimAt: r.claim_at,
   }));
 }

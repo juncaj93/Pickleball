@@ -8,7 +8,7 @@
  *     a game tonight (TONIGHT strip), one that started 5 minutes ago, one that finished (and was finalized),
  *     canceled with a reason ("Canceled - Thanksgiving"), with a 40-character reason and with none; extra games
  *     with a note; court booked and not booked (players read "Court not booked"; Zip 86: no court Waitlist)
- *   - every payment state: $14 due + Pay (+ I paid after Pay was tapped, or with no Venmo), Paid $14 + Didn't pay?,
+ *   - every payment state: $14 due + Pay (+ I paid after Pay was tapped, or with no Venmo), Paid $14 (Zip 160: no Didn't pay? for players),
  *     Paid with credit + Undo, part credit, "$14 due · $9 credit" + Use credit, Use $9 credit on a no-court game,
  *     waitlist 2nd in line, canceled, finalized (final price), the game-day Pay card, the CREDIT chip and its
  *     sheet, the CASH OUT chip
@@ -978,9 +978,10 @@ async function main() {
     assert(c.overlaps.length === 0 && c.leaks.length === 0, `${c.overlaps} ${c.leaks}`);
     await ctx.close();
   });
-  await check('Paid $14 + "Didn\'t pay?" after my own I paid (Ryan, Nov 10)', async () => {
+  // Zip 160: plain "Paid $14" after their own I paid, no "Didn't pay?" (the organizer answers it).
+  await check('Paid $14 after my own I paid, no "Didn\'t pay?" (Ryan, Nov 10)', async () => {
     const c = fact('Ryan', S[3]);
-    assert(/Paid \$14/.test(c.text) && hasBtn(c, /^Didn’t pay\?$/) && hasBtn(c, /^Drop out$/), c.text);
+    assert(/Paid \$14/.test(c.text) && !hasBtn(c, /Didn’t pay/) && hasBtn(c, /^Drop out$/), c.text);
   });
   await check('Paid $14 marked by the organizer: no "Didn\'t pay?" (Ryan, Sat 10:30 AM)', async () => {
     const c = fact('Ryan', E.sat);

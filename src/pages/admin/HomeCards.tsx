@@ -16,6 +16,7 @@ import { useAction } from './action';
 import '../../finalize.css';
 import { AcIcon, AcTitle, AlertCard } from '../../AlertCard';
 import { splitFirst } from '../../../shared/zip11';
+import { payCheckSub, payCheckTitle, type PayCheck } from '../../../shared/payCheck';
 import { type GamePrice, gameFinalPreview, viewPrice } from '../../../shared/gameLength';
 import type { ExtraMinutes } from '../../../shared/extension';
 import { WhoPlayedTiles } from './ExtendedTime';
@@ -419,5 +420,50 @@ export function PaymentClaimCard({ ctx, c }: { ctx: AdminCtx; c: AdminDashboard[
         </button>
       </div>
     </article>
+  );
+}
+
+/**
+ * Zip 160 (🎾160.paid): "Check Ryan’s $14" / "Tue, Dec 15. Opened Venmo, nothing in your email yet." An I paid (now also sent by Open Venmo
+ * or Copy Venmo on the Pay sheet) that no Venmo email has matched, 5 minutes after the tap (at once, "Tapped I paid.", for a player with
+ * "Pays another way" on). Paid is the organizer's own Mark paid on the seat (it confirms the I paid) or the ticket's Paid; Not paid is the
+ * seat's Didn't pay (the player owes it again: their owe card comes back) or the ticket's Didn't pay (its spot goes, as it always did).
+ */
+export function PayCheckCard({ ctx, c }: { ctx: AdminCtx; c: PayCheck }) {
+  const { busy, run } = useRun(ctx);
+  const tz = ctx.d.group.timezone;
+  const answer = (paid: boolean) =>
+    run(
+      () =>
+        c.kind === 'game'
+          ? api('POST', `/api/admin/sessions/${c.sessionId}/payment`, { playerId: c.playerId, paid, ...(c.seen ? { seen: c.seen } : {}) })
+          : api('POST', `/api/admin/tournament/${c.tournamentId}/ticket`, { playerId: c.playerId, action: paid ? 'confirm' : 'reject', cents: c.cents }),
+      paid ? `${c.name} paid` : `${c.name} owes ${formatPrice(c.cents)}`,
+      {
+        key: `check:${c.key}`,
+        patch: (d) => ({ ...d, payChecks: (d.payChecks ?? []).filter((x) => x.key !== c.key) }),
+        what: paid ? 'Paid' : 'Not paid',
+      },
+    );
+  return (
+    <AlertCard
+      tone="amber"
+      icon="owe"
+      label={payCheckTitle(c)}
+      titleAs="h3"
+      data={{ 'data-pay-check': c.key }}
+      title={payCheckTitle(c)}
+      sub={payCheckSub(c, tz)}
+      actions={
+        <>
+          <button className="ac-btn" disabled={busy} data-check-paid onClick={() => answer(true)}>
+            Paid
+          </button>
+          <button className="ac-btn ac-out" disabled={busy} data-check-not-paid onClick={() => answer(false)}>
+            Not paid
+          </button>
+        </>
+      }
+    />
   );
 }

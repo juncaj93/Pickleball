@@ -1,5 +1,6 @@
 import { actingWhoChanged, InstantContext, markPressed, useInstant, useInstantRoot, useInstantTracker } from '../InstantTaps';
 import { declinePatch, iPaidPatch } from '../playerPatches';
+import type { ClaimVia } from '../../shared/payCheck';
 import { createContext, Fragment, lazy, type ReactNode, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { SITE_NAME } from '../../shared/settings';
 import { setSiteName } from '../siteName';
@@ -962,13 +963,13 @@ export function PlayerHome({
               </Suspense>
             )}
             {/* Zip 55 "Tournaments": the pinned ticket card (and the Only me strip), only when the server sent one for this phone. Shown on a calm preview too (it is that zip's card). */}
-            {/* Zip 60: once the date is locked, the alert above the ticket card ("The Cold Open is scheduled for Thu Dec 17." and the format). The site's alert card, dismissed per player. */}
+            {/* Zip 160: the only date alert: the organizer moved it ("The Cold Open moved to Wed Jan 20"), X to close, per player. A new tournament or its first date: none (Zip 60's "is scheduled for" is gone). */}
             {/* Zip 63: the pay countdown comes first (the brief: at the top of Home), so the slot draws this alert right under it. */}
             {view!.tournament && (
               <TournamentSlot
                 t={view!.tournament}
                 onChanged={load.reload}
-                pay={{ group: g.group, meName: g.me?.name ?? null, meId: g.me?.id ?? null, roster: g.players }}
+                pay={{ group: g.group, meName: g.me?.name ?? null, meId: g.me?.id ?? null, roster: g.players, usableCents: g.credit.usableCents }}
                 notice={
                   view!.tournament.formatAlert || view!.tournament.styleNote || view!.tournament.timeNote || view!.tournament.downgrade || dayAlerts.length ? (
                     <>
@@ -992,7 +993,7 @@ export function PlayerHome({
                           {view!.tournament.styleNote && (
                             <FormatAlertCard a={{ key: view!.tournament.styleNote.key, title: view!.tournament.styleNote.text }} label="Tournament style" data="data-style-note" />
                           )}
-                          {view!.tournament.formatAlert && <FormatAlertCard a={view!.tournament.formatAlert} />}
+                          {view!.tournament.formatAlert && <FormatAlertCard a={view!.tournament.formatAlert} label="Tournament moved" />}
                         </>
                       )}
                     </>
@@ -1664,8 +1665,13 @@ function usePaid(owed: { sessionId: string; cents: number; extCents?: number }[]
   // `guard` is PLAYER_FIX1: only then can the same game have buttons in two places, so only then do they take turns.
   const blocked = useMoneyInFlight(guard ? ids : []);
   const instant = useInstant<GroupView>();
-  async function set(paid: boolean) {
+  // Zip 160: `via` is an I paid sent by Open Venmo or Copy Venmo on the Pay sheet: the same save, told how it was sent (History), sent with
+  // keepalive (the phone may be handing over to the Venmo app), and quiet (no "Marked paid": the card already reads Paid; Copy has its own toast).
+  async function set(paid: boolean, via?: ClaimVia) {
     if (guard && ids.some((id) => inFlight.has(id))) return;
+    const bodyOf = (o: (typeof owed)[number]) =>
+      paid ? { paid, cents: o.cents, ...(o.extCents ? { extCents: o.extCents } : {}), ...(via ? { via } : {}) } : { paid };
+    const opts = via ? { keepalive: true } : {};
     if (instant) {
       // Instant taps (INSTANT_TAPS): "I paid" is certain, so the card reads Paid at once and the Pay card goes; a failed save puts it
       // back. "Didn't pay?" leaves the amount to the server: the button shows it is working until the answer.
@@ -1678,11 +1684,11 @@ function usePaid(owed: { sessionId: string; cents: number; extCents?: number }[]
         save: async () => {
           for (const o of owed) {
             // Zip 31: the extra time riding on this game ("$17 due") is paid with it (extCents); none: exactly the old body.
-            await api('POST', `/api/sessions/${o.sessionId}/paid`, paid ? { paid, cents: o.cents, ...(o.extCents ? { extCents: o.extCents } : {}) } : { paid });
+            await api('POST', `/api/sessions/${o.sessionId}/paid`, bodyOf(o), opts);
             went++;
           }
         },
-        saved: paid ? (demoOn() ? DEMO_PAID_TOAST : 'Marked paid') : 'Marked not paid',
+        saved: paid ? (demoOn() ? DEMO_PAID_TOAST : via ? null : 'Marked paid') : 'Marked not paid',
         what: paid ? 'I paid' : "Didn’t pay",
         failText: () => (went > 0 ? `Saved for ${went} of ${owed.length} games; the rest didn’t save. Tap again.` : null),
       });
@@ -1693,8 +1699,8 @@ function usePaid(owed: { sessionId: string; cents: number; extCents?: number }[]
     setBusy(true);
     const release = holdLive();
     try {
-      for (const o of owed) await api('POST', `/api/sessions/${o.sessionId}/paid`, paid ? { paid, cents: o.cents, ...(o.extCents ? { extCents: o.extCents } : {}) } : { paid });
-      toast(paid ? (demoOn() ? DEMO_PAID_TOAST : 'Marked paid') : 'Marked not paid');
+      for (const o of owed) await api('POST', `/api/sessions/${o.sessionId}/paid`, bodyOf(o), opts);
+      if (!via || demoOn()) toast(paid ? (demoOn() ? DEMO_PAID_TOAST : 'Marked paid') : 'Marked not paid');
       await onChanged();
     } catch (err) {
       if (isDemo(err)) toast(err.message);
@@ -1897,6 +1903,10 @@ function NudgePay({ g, games, open, onClose, onChanged }: { g: GroupView; games:
         onClose();
         void paid.set(true);
       }}
+      onClaim={(via) => {
+        onClose();
+        void paid.set(true, via);
+      }}
     />
   );
 }
@@ -2074,7 +2084,9 @@ function TicketOweCard({ g, o, onChanged }: { g: GroupView; o: NonNullable<Group
   const tz = g.group.timezone || DEFAULT_TIMEZONE;
   const day = o.date ? formatShortDate(`${o.date}T17:00:00Z`, tz) : null;
   const pay = venmoPayUrl(g.group.venmoUrl, o.cents, `${o.name} ticket${g.me?.name ? ` - ${g.me.name}` : ''}`);
-  async function paid() {
+  // Zip 160: also sent by Open Venmo or Copy Venmo on the Pay sheet (`via`, History says how). No waiting words: "Marked paid", or nothing
+  // when the tap opened Venmo or copied the handle (that has its own toast).
+  async function paid(via?: ClaimVia) {
     setSheet(false);
     if (demoOn()) {
       toast(DEMO_PAY_TOAST);
@@ -2082,8 +2094,8 @@ function TicketOweCard({ g, o, onChanged }: { g: GroupView; o: NonNullable<Group
     }
     setBusy(true);
     try {
-      await api('POST', '/api/tournament/owed-paid', { tournamentId: o.tournamentId, cents: o.cents });
-      toast(`Thanks. ${firstNameOf(g.group.organizerName)} will confirm it.`);
+      await api('POST', '/api/tournament/owed-paid', { tournamentId: o.tournamentId, cents: o.cents, ...(via ? { via } : {}) }, via ? { keepalive: true } : {});
+      if (!via) toast('Marked paid');
       await onChanged();
     } catch (err) {
       toast(err instanceof ApiError ? err.message : 'Could not save. Try again.', 'error');
@@ -2115,7 +2127,7 @@ function TicketOweCard({ g, o, onChanged }: { g: GroupView; o: NonNullable<Group
           ) : undefined
         }
       />
-      <PaySheet g={g} open={sheet} onClose={() => setSheet(false)} cents={o.cents} pay={pay} onTapPay={() => undefined} onPaid={() => void paid()} busy={busy} saving={busy} />
+      <PaySheet g={g} open={sheet} onClose={() => setSheet(false)} cents={o.cents} pay={pay} onTapPay={() => undefined} onPaid={() => void paid()} onClaim={(via) => void paid(via)} busy={busy} saving={busy} />
     </>
   );
 }
@@ -2303,6 +2315,10 @@ function PayCard({ g, onChanged, enter: enterNow }: { g: GroupView; onChanged: (
               setSheet(false);
               void paid.set(true);
             }}
+            onClaim={(via) => {
+              setSheet(false);
+              void paid.set(true, via);
+            }}
           />
         )}
       </AlertCard>
@@ -2393,6 +2409,10 @@ function PayCard({ g, onChanged, enter: enterNow }: { g: GroupView; onChanged: (
           onPaid={() => {
             setSheet(false);
             void paid.set(true);
+          }}
+          onClaim={(via) => {
+            setSheet(false);
+            void paid.set(true, via);
           }}
         />
       )}
@@ -2708,11 +2728,7 @@ function RowPay({
               Undo
             </button>
           )}
-          {mine.selfPaid && !mine.paidWithCredit && (
-            <button className="link-btn quiet-link didnt-pay" disabled={paid.busy || paid.blocked || credit.blocked} onClick={() => paid.set(false)}>
-              Didn’t pay?
-            </button>
-          )}
+          {/* Zip 160: no "Didn't pay?" for players any more (Alex answers an I paid on his side: Paid or Not paid). Plain "Paid $14". */}
           {drop}
         </span>
       </div>
@@ -2833,6 +2849,10 @@ function RowPay({
           onPaid={() => {
             setSheet(false);
             void paid.set(true);
+          }}
+          onClaim={(via) => {
+            setSheet(false);
+            void paid.set(true, via);
           }}
         />
       )}

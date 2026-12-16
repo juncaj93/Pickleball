@@ -514,9 +514,10 @@ describe('2. Drop out', () => {
         const m = sOf(raw, g.id).mine!;
         const text = card(courtDisplay(raw), g.id);
         if (state === 'claim' || state === 'claim_part') {
-          // The unconfirmed I paid came back exactly as it was: "Paid $14" with Didn't pay?.
+          // The unconfirmed I paid came back exactly as it was: "Paid $14" (Zip 160: no Didn't pay? for the player).
           expect(m).toMatchObject({ paymentStatus: 'paid', selfPaid: true });
-          expect(text).toMatch(/Paid.*Didn’t pay\?/);
+          expect(text).toMatch(/Paid/);
+          expect(text).not.toContain('Didn’t pay');
         } else if (potAfterDrop >= PRICE) {
           expect(r).toMatchObject({ creditCents: 1400, paidWithCredit: true });
           expect(m).toMatchObject({ paymentStatus: 'paid', paidWithCredit: true });
@@ -651,12 +652,13 @@ describe('3. Payment states and buttons', () => {
     expect(text).toMatch(/I paid/);
   });
 
-  it('I paid: "Paid $14" with Didn\'t pay?; Didn\'t pay? puts it back to $14 due', async () => {
+  it('I paid: "Paid $14", no Didn\'t pay? (Zip 160); the server\'s undo still puts it back to $14 due', async () => {
     const { w, g } = await booked();
     expect((await iPaid(w, g.id, 'Casey', true, 1400)).data).toEqual({ ok: true, changed: true });
     let v = await shown(w, 'Casey');
     expect(sOf(v, g.id).mine).toMatchObject({ paymentStatus: 'paid', selfPaid: true, oweCents: 0 });
-    expect(card(v, g.id)).toMatch(/Paid \$14.*Didn’t pay\?/);
+    expect(card(v, g.id)).toMatch(/Paid \$14/);
+    expect(card(v, g.id)).not.toContain('Didn’t pay');
     expect(v.owed).toEqual([]);
     expect((await iPaid(w, g.id, 'Casey', false)).data).toEqual({ ok: true, changed: true });
     v = await shown(w, 'Casey');

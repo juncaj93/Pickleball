@@ -239,26 +239,14 @@ export interface FinalizeView {
 export const voteCountsLine = (c: VoteCounts): string => `Locked doubles ${c.locked}, Americano ${c.americano}, Either ${c.either}`;
 
 /**
- * Zip 80: "Most players" is true only when the format won more than half of everyone who could vote (the sign-ups who can make the date; an
- * Either or no vote counts for neither side). 2 Locked doubles votes of 10 won the vote, but most players did not vote for it.
+ * Zip 160 (Alex): a player gets a tournament alert ONLY when the organizer changes one they already knew about. The date: "The Americano
+ * Classic moved to Wed Jan 20" (Reschedule, then a new date). A brand new tournament, or its date set the first time, shows no alert (the
+ * Tournament card says it). Zip 60's "is scheduled for", Zip 93's "is tomorrow." and Zip 66's "Can you make it?" are gone.
  */
-export const mostPlayersVoted = (counts: VoteCounts, format: TournamentFormat): boolean =>
-  2 * (format === 'doubles' ? counts.locked : counts.americano) > counts.locked + counts.americano + counts.either;
-
-/**
- * The player's alert once the date is locked (Home, the site's alert card): the title and the second line. `source` says whether to claim a vote;
- * Zip 80: `counts` (the votes of those who can make the date) must also show a real majority, else it says the format only. Zip 93: `tomorrow`
- * (the day before the night, Eastern) says "is tomorrow." instead of the date.
- */
-export function formatAlertWords(name: string, dayKeyOfDate: string, format: TournamentFormat, source: FormatSource, counts?: VoteCounts, tomorrow = false): { title: string; sub: string } {
+export function dateMoveWords(name: string, dayKeyOfDate: string): { title: string; sub: string } {
   const s = stubParts(dayKeyOfDate);
   const day = `${s.weekday.charAt(0)}${s.weekday.slice(1).toLowerCase()} ${s.month.charAt(0)}${s.month.slice(1).toLowerCase()} ${s.day}`;
-  const most = source === 'vote' && (!counts || mostPlayersVoted(counts, format));
-  return {
-    // Zip 93 (Alex): the day before, "The Cold Open is tomorrow." (same card, same second line).
-    title: tomorrow ? `${name} is tomorrow.` : `${name} is scheduled for ${day}.`,
-    sub: most ? `Most players voted ${formatName(format)}.` : `Format: ${formatName(format)}`,
-  };
+  return { title: `${name} moved to ${day}`, sub: '' };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -696,7 +684,7 @@ export interface PlayerTournamentView {
   timeNote?: { key: string; title: string; sub: string };
   /** Zip 64: the style changed after tickets closed: one short banner on Home, dismissed per player ("Tournament style is now Americano."). */
   styleNote?: { key: string; text: string };
-  /** Zip 60: the date was locked (the vote or the organizer set the format): the alert at the top of Home, dismissed per player. */
+  /** Zip 160 (was Zip 60's "is scheduled for"): the organizer moved the date after players knew it ("The Cold Open moved to Wed Jan 20"), dismissed per player. */
   formatAlert?: { key: string; title: string; sub: string };
   /** Off the list after signing up before: the level they picked first, which stays theirs (Alex: a level is picked once). */
   lockedLevel?: number;
@@ -1659,4 +1647,6 @@ export interface AdminOwedTicket {
   playerName: string;
   cents: number;
   waiting: boolean;
+  /** Zip 160: when the I paid on it was tapped (claim_at), for the Check card. */
+  claimAt?: string | null;
 }

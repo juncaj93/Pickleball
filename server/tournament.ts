@@ -13,7 +13,6 @@ import { VIEW_ONLY_COOKIE_PREFIX, VIEW_ONLY_SESSION_PREFIX } from './viewOnly';
 import { audit, type GroupRow, organizerIdOf, organizerIdRead, playerNameRead, playersRead, type ReadSpec } from './repo';
 import { asFewer } from './speed';
 import { localParts } from '../shared/time';
-import { addDays } from '../shared/venueAlert';
 import { boardRows, RESULT_AGAINST_SQL, resultsShowing } from '../shared/results';
 import { revealHolding } from '../shared/reveal';
 import { formatPrice } from '../shared/money';
@@ -27,7 +26,7 @@ import {
   FORMAT_CHOICES,
   type FormatChoice,
   type FormatSource,
-  formatAlertWords,
+  dateMoveWords,
   isFormatVote,
   isVoteSource,
   sourceOf,
@@ -178,6 +177,8 @@ export interface TournamentRow {
   expect_saved?: string | null;
   /** Zip 70: the last time move players are told about (task_log detail, JSON), when the screen's read carried it. */
   time_moved?: string | null;
+  /** Zip 160: MOVED_TASK's detail (ACTIVE_FOR_PLAYER_SQL only). */
+  date_moved?: string | null;
   /** Zip 88: when the organizer tapped Start now (task_log detail, an ISO time), when the read carried it. */
   started_early?: string | null;
   /** Zip 94 (migration 0030): the early price and its deadline (shared/earlyBird.ts). NULL (or missing before 0030): no early bird. */
@@ -272,6 +273,8 @@ const tiesJsonSql = (alias: string): string =>
  */
 export const EXPECT_TASK = 'tournament_expect:';
 export const TIME_TASK = 'tournament_time:';
+/** Zip 160: 'tournament_moved:<id>' holds the date players knew before the last Reschedule (JSON `{"from":"YYYY-MM-DD"}`), for the "moved to" alert. */
+export const MOVED_TASK = 'tournament_moved:';
 /**
  * Zip 88: "Start now" on game day: one task_log row (kind 'mark', no game) holding the tap's time in `detail`, read as a column of the
  * tournament row's own statement like the two above (no extra trip, no migration). The night then starts at that moment instead of the planned
@@ -413,7 +416,7 @@ const DOWNGRADE_FOR_PLAYER = (idRef: string) =>
 /** A player's pick (?1 the group, ?2 the canceled cutoff): the open tournament, else one ended in the last two days, else one canceled lately. */
 const ACTIVE_WHERE = `t.group_id = ?1 AND (t.status IN ${OPEN} OR ${shownEnded('t.')} OR ${shownCanceled('t.')})
        ORDER BY CASE WHEN t.status = 'canceled' THEN 2 WHEN t.status = 'ended' THEN 1 ELSE 0 END, t.created_at DESC, t.id LIMIT 1`;
-const ACTIVE_FOR_PLAYER_SQL = `SELECT t.*, ${tiesJsonSql('t')}, ${markDetailSql(TIME_TASK, 't.id')} AS time_moved, ${START_COL('t.id')},
+const ACTIVE_FOR_PLAYER_SQL = `SELECT t.*, ${tiesJsonSql('t')}, ${markDetailSql(TIME_TASK, 't.id')} AS time_moved, ${markDetailSql(MOVED_TASK, 't.id')} AS date_moved, ${START_COL('t.id')},
          CASE WHEN t.visibility = 'all' THEN NULL ELSE (SELECT id FROM players WHERE id = ?3 AND group_id = t.group_id) END AS org_saved,
          CASE WHEN t.visibility = 'all' THEN NULL ELSE (SELECT display_name FROM players WHERE id = ?4 AND group_id = t.group_id) END AS viewer_name,
          CASE WHEN t.status = 'canceled' THEN (SELECT status FROM tournament_signups WHERE tournament_id = t.id AND player_id = ?4) ELSE NULL END AS my_signup,
@@ -988,35 +991,28 @@ async function visibleTo(
 const shownDate = (t: TournamentRow): string | null => (statusOf(t) === 'date_picked' || statusOf(t) === 'tickets' || statusOf(t) === 'canceled' ? t.final_date : null);
 
 /**
- * Zip 60: the alert at the top of Home once the date is locked, for every tournament: "The Cold Open is scheduled for Thu Dec 17." and
- * "Most players voted Americano." (only when a real vote majority decided it; a tie, the organizer's own choice or change, or a format picked when
- * creating it: just "Format: Locked doubles", no vote claim). `key` is new for every date pick (a re-pick or a reschedule shows a fresh
- * alert) and carries the player, so a dismissed alert stays dismissed for that player only. No vote counts, ever.
+ * Zip 160 (Alex): the ONE tournament alert a player gets about the date: the organizer moved it (Reschedule, then a new date different from the
+ * one they were told). "The Americano Classic moved to Wed Jan 20", X to close (dismissed per player; a later move is a new alert). A new
+ * tournament or its first date shows nothing (Zip 60's "is scheduled for" and Zip 93's "is tomorrow." are gone). Never on the night's own day.
+ * `date_moved` is the Reschedule's mark (MOVED_TASK), read in the row's own statement: no extra trip.
  */
-/** Zip 113: added to "Most players voted ..." while the style can still change (tickets not closed yet). */
-export const STYLE_AT_PAY_BY = 'Style is set at Pay by.';
-
-function formatAlertFor(t: TournamentRow, group: GroupRow, playerId: string, nowMs: number, styleTbd = false, signups: readonly SignupRow[] = []): { key: string; title: string; sub: string } | null {
-  // Every tournament gets it when its date is locked (Alex, pass 2); only a real vote majority says "Most players voted". A format chosen when
-  // creating it (no source), changed by hand, or decided by the tie rule shows the date and the format only.
-  const source: FormatSource = sourceOf(t.format_source) ?? 'admin';
+function dateMovedAlertFor(t: TournamentRow, group: GroupRow, playerId: string, nowMs: number): { key: string; title: string; sub: string } | null {
   if (!t.final_date || (statusOf(t) !== 'tickets' && statusOf(t) !== 'date_picked')) return null;
-  // Zip 93 (Alex): never on the night's own day (from midnight Eastern); the day before it says "is tomorrow.".
-  const today = todayKey(nowMs, group.timezone);
-  if (t.final_date <= today) return null;
-  const tomorrow = t.final_date === addDays(today, 1);
-  // Zip 80: the votes of those who can make the date (the same count Finalize used; from the sign-ups the card already read, no new trip):
-  // "Most players voted" only for a real majority of them.
-  const date = t.final_date;
-  const counts = tallyVotes(signups.filter((r) => r.status === 'in' && r.is_active === 1 && storedDays(r.dates).includes(date)).map((r) => r.format_vote));
-  const words = formatAlertWords(t.name, t.final_date, formatOf(t), source, counts, tomorrow);
-  // Zip 64: the style is not final until tickets close: the alert says the vote's result only when it was a real majority, else "TBD".
-  // Zip 113 (audit 109): a real majority's "Most players voted Locked doubles." sat right above the card's "Tournament style TBD" and read
-  // as a contradiction; it now says when the style is decided.
-  if (styleTbd) words.sub = words.sub.startsWith('Most players') ? `${words.sub} ${STYLE_AT_PAY_BY}` : 'Tournament style TBD';
-  // Zip 115: Pick your partner was decided when it was created (no vote, no switch).
-  if (isPartner(t)) words.sub = 'Pick your partner';
-  return { key: `fmt:${t.id}:${t.date_picked_at ?? t.final_date}:${playerId}`, ...words };
+  const from = readDateMove(t.date_moved);
+  if (!from || from === t.final_date) return null;
+  if (t.final_date <= todayKey(nowMs, group.timezone)) return null;
+  return { key: `moved:${t.id}:${t.final_date}:${playerId}`, ...dateMoveWords(t.name, t.final_date) };
+}
+
+/** Zip 160: the date players knew before the last Reschedule (MOVED_TASK's detail, `{"from":"2027-01-19"}`), or null. */
+function readDateMove(detail: string | null | undefined): string | null {
+  if (!detail) return null;
+  try {
+    const d = JSON.parse(detail) as { from?: unknown };
+    return typeof d.from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.from) ? d.from : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -1137,7 +1133,7 @@ export async function playerTournamentFor(
     !tbd && !decided && isVoteSource(t.format_source) && (statusOf(t) === 'tickets' || statusOf(t) === 'date_picked') && !!t.final_date && !isPartner(t);
   const banner = decided ? styleBannerWords(t2.format_source) : null;
   const real = startSetOf(t) ? realTimes(t) : null;
-  const alert = formatAlertFor(t2, group, playerId, ctx.nowMs, styleTbd, all);
+  const alert = dateMovedAlertFor(t2, group, playerId, ctx.nowMs);
   // Zip 70 (picture 6): the organizer moved the time after Finalize: everyone on the list gets one card per change until they dismiss it.
   const moved = mine && real && statusOf(t) === 'tickets' && !nightOver(t, group.timezone, ctx.nowMs) ? readTimeMove(t.time_moved) : null;
   const movedWords = moved && moved.to.start === real!.start && moved.to.minutes === real!.minutes ? timeMoveWords(t.name, moved.from, moved.to) : null;

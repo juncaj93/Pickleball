@@ -11,7 +11,7 @@ import { theName } from '../../shared/credit';
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FormatVote, PlayerTicketsView, PlayerTournamentView } from '../../shared/tournament';
 import { DEFAULT_FORMAT_VOTE, dayShort, formatLine, formatName, monthsBetween, monthSpan, shortClock, snapLevelOrNull, startLabel, stubParts } from '../../shared/tournament';
-import { payByLabel, payCountdown, placeWord } from '../../shared/tournamentTickets';
+import { payByLabel, payCountdown, placeWord, ticketPayWords, ticketWithCredit } from '../../shared/tournamentTickets';
 import { earlyCardOf } from '../../shared/earlyBird';
 import { recShown } from '../../shared/levelCheck';
 import { levelUpOnNext, signupStartLevel } from '../../shared/levelUp';
@@ -21,6 +21,7 @@ import { AlertCard } from '../AlertCard';
 import { missedDate, ticketStateOf } from '../../shared/tournamentNudge';
 import { TOUR_ROW_ACTION, type TourRowAction } from '../TourWeekRow';
 import { ConfirmDialog, Pickleball, Sheet, useToast } from '../ui';
+import type { ClaimVia } from '../../shared/payCheck';
 import { PaySheet } from '../PaySheet';
 import type { TournamentPayInfo } from '../TournamentSlot';
 import { type DayLook, LevelKey, LevelList, MonthCalendar, useMoreBelow, VoteList } from './parts';
@@ -55,7 +56,6 @@ const firstOf = (name: string | null | undefined) => (name ?? '').trim().split(/
 // Zip 66: ticketStateOf and missedDate moved to shared/tournamentNudge.ts (pure, so the unit tests can read them); the same rules.
 
 /** What is still to pay on their ticket (the price before they ever tapped Lock my spot). */
-const dueOf = (k: PlayerTicketsView) => (k.mine ? k.mine.owedCents : k.priceCents);
 
 /** Their place in line (1 = first), or 0. */
 const linePlace = (k: PlayerTicketsView) => k.line.findIndex((x) => x.me) + 1;
@@ -103,6 +103,8 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
   const signed = t.me !== null;
   const k = t.tickets ?? null;
   const missed = missedDate(t);
+  // Zip 160: the player's usable credit, so every ticket button shows what is left to pay after it (shared/tournamentTickets.ts ticketWithCredit).
+  const usable = pay.usableCents ?? 0;
   const org = firstOf(pay.group.organizerName);
 
   async function run(fn: () => Promise<unknown>, done: string | ((res: any) => string)): Promise<any> {
@@ -127,10 +129,16 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
   /** Lock my spot / Hold my spot: credit goes on at once; what is left opens the Pay sheet. */
   async function lock(intent: 'lock' | 'hold', before?: () => Promise<unknown>) {
     if (!k) return;
+    // Zip 160: the "Can you make it?" card is gone; a player on the list who did not pick the date taps the card's Lock in instead, and that
+    // puts the picked date on their sign-up first (exactly what that card's I'm in did). Can't make it is the card's Drop out.
+    if (!before && intent === 'lock' && missed && t.finalDate) {
+      const day = t.finalDate;
+      before = () => api('PUT', '/api/tournament/signup', { tournamentId: t.id, dates: [day] });
+    }
     let added = false;
     const res = await run(
       async () => {
-        // Zip 66: I'm in on the in-or-out alert first puts the picked date on their sign-up, inside the same busy tap.
+        // Zip 66: the picked date goes on their sign-up first (a player who had not picked it), inside the same busy tap.
         if (before) {
           await before();
           added = true;
@@ -163,14 +171,9 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
     return () => window.removeEventListener(TOUR_ROW_ACTION, on);
   }, []);
 
-  /** Zip 66: I'm in on the in-or-out alert: the picked date goes on their sign-up, then the same flow as Lock my spot (credit first, then Pay). */
-  function imIn() {
-    if (!t.finalDate) return;
-    const day = t.finalDate;
-    void lock('lock', () => api('PUT', '/api/tournament/signup', { tournamentId: t.id, dates: [day] }));
-  }
-
-  async function iPaid() {
+  // Zip 160: also sent by Open Venmo or Copy Venmo on the Pay sheet (`via`: History says how, keepalive as the phone hands over to Venmo). The
+  // same I paid as the button: it counts as locked in at once (the trust rule), no waiting words.
+  async function iPaid(via?: ClaimVia) {
     if (paying === null) return;
     const held = k?.mine?.place === 'line' || ticketStateOf(t) === 'line';
     const cents = paying;
@@ -179,7 +182,11 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
     setPaying(null);
     // Paid from the card's overlay: it closes too, so the card and its new gold ball are what they see.
     setSheet(null);
-    const ok = await run(() => api('POST', '/api/tournament/paid', { tournamentId: t.id, cents }), held ? 'Thanks. Your spot is held.' : 'Thanks. You’re locked in.');
+    const lead = via === 'copy' ? 'Copied.' : 'Thanks.';
+    const ok = await run(
+      () => api('POST', '/api/tournament/paid', { tournamentId: t.id, cents, ...(via ? { via } : {}) }, via ? { keepalive: true } : {}),
+      held ? `${lead} Your spot is held.` : `${lead} You’re locked in.`,
+    );
     if (!ok) setPaying(cents);
   }
 
@@ -249,11 +256,10 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
   return (
     <div className="tc-wrap stack" data-tournament={t.status}>
       {/* Zip 63: the pay countdown (mocks 08 to 13), first: only while this player can lock a spot and has not paid, from 3 days before Pay by. */}
-      {/* Zip 66: signed up but not for the picked date: "Can you make it?" first, and no pay countdown (or late words) until they answer. */}
-      {missed && k && t.finalDate && <MissedDateCard t={t} due={dueOf(k)} busy={busy} onIn={imIn} onOut={() => setAskOut(true)} />}
-      {!missed && k?.payBy && !k.closed && ticketStateOf(t) === 'lock' && <PayCountdownCard t={t} payBy={k.payBy} due={dueOf(k)} busy={busy} onPay={() => void lock('lock')} />}
-      {/* Zip 60's date alert, right under the countdown (PlayerHome hands it in). Zip 66: the in-or-out alert already says the date. */}
-      {!missed && notice}
+      {/* Zip 160: no "Can you make it?" card any more (Zip 66): the Tournament card's Lock in and Drop out answer it. */}
+      {k?.payBy && !k.closed && ticketStateOf(t) === 'lock' && <PayCountdownCard t={t} payBy={k.payBy} due={ticketWithCredit(k, usable).payCents} busy={busy} onPay={() => void lock('lock')} />}
+      {/* The change alerts, right under the countdown (PlayerHome hands them in): Zip 160's "moved to", the time, the style. */}
+      {notice}
       {t.onlyMe && (
         <div className="tc-strip" role="note" data-tc-strip>
           <div className="tc-strip-text">
@@ -300,6 +306,7 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
           onLock={() => void lock('lock')}
           onHold={() => void lock('hold')}
           onJoin={() => void joinWaitlist()}
+          usable={usable}
         />
       )}
       {/* Zip 57: Your team, Your games, All teams or the pools; on game night the one big card, Standings and Currently playing. */}
@@ -313,6 +320,7 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
             busy={busy}
             who={pp ? <PartnerWho key="in" p={pp} onName={pp.canName && pp.state === 'pair' ? () => setSheet('name') : undefined} /> : undefined}
             onHold={() => void lock('hold')}
+            usable={usable}
             onKeep={() => {
               setSheet(null);
               toast("You’re on standby");
@@ -329,6 +337,7 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
           pay={venmo}
           onTapPay={() => undefined}
           onPaid={() => void iPaid()}
+          onClaim={(via) => void iPaid(via)}
           busy={busy}
           saving={busy}
         />
@@ -520,39 +529,9 @@ function PayCountdownCard({ t, payBy, due, busy, onPay }: { t: PlayerTournamentV
       data={{ 'data-pay-countdown': c.late ? 'late' : c.tone }}
       action={
         <button type="button" className="ac-btn" disabled={busy} onClick={onPay} data-pay-countdown-btn>
-          {c.late ? 'Pay now' : `Pay ${formatPrice(due)}`}
+          {/* Zip 160: `due` is after credit; credit that covers it all locks in with no Pay sheet. */}
+          {due <= 0 ? 'Lock in · Free' : c.late ? 'Pay now' : `Pay ${formatPrice(due)}`}
         </button>
-      }
-    />
-  );
-}
-
-/**
- * Zip 66 (picture 10): the site's two-button blue alert card (the same look as the "game moved: Still in / Can't make it" card), above the ticket:
- * "The Cold Open is Tue Dec 8" / "Most players picked it. Can you make it?", I'm in · $16 and Can't make it. No X: it stays until they answer.
- */
-function MissedDateCard({ t, due, busy, onIn, onOut }: { t: PlayerTournamentView; due: number; busy: boolean; onIn: () => void; onOut: () => void }) {
-  const s = stubParts(t.finalDate!);
-  const day = `${s.weekday.charAt(0)}${s.weekday.slice(1).toLowerCase()} ${s.month.charAt(0)}${s.month.slice(1).toLowerCase()} ${s.day}`;
-  return (
-    <AlertCard
-      as="section"
-      tone="blue"
-      icon="court"
-      label={`${t.name} is ${day}. Can you make it?`}
-      className="tc-missed"
-      data={{ 'data-missed-date': t.finalDate! }}
-      title={`${t.name} is ${day}`}
-      sub="Most players picked it. Can you make it?"
-      actions={
-        <>
-          <button type="button" className="ac-btn" disabled={busy} onClick={onIn} data-missed-in>
-            I’m in · {formatPrice(due)}
-          </button>
-          <button type="button" className="ac-btn ac-out" disabled={busy} onClick={onOut} data-missed-out>
-            Can’t make it
-          </button>
-        </>
       }
     />
   );
@@ -830,8 +809,11 @@ export function TicketCard({
   partnerName = '',
   onFind,
   onChange,
+  usable = 0,
 }: {
   t: PlayerTournamentView;
+  /** Zip 160: the player's usable credit (CreditView.usableCents): the ticket buttons show what is left to pay after it. */
+  usable?: number;
   org: string;
   /** Zip 115: Pick your partner: the partner's name (the phone fills one the server left out), Find a partner and Change. */
   partnerName?: string;
@@ -915,16 +897,22 @@ export function TicketCard({
   // Who's in sheet); then Drop out where it is allowed (not once tickets are closed or the night has started). No Pay by on the card (the
   // countdown alert says it). The card itself is not a tap any more. ----
   if (s && k) {
-    const due = dueOf(k);
+    // Zip 160 (Alex): with credit the button says what they will actually pay after it ("Lock in · $13", "Lock in · Free") and one line under
+    // the buttons says why ("$18 ticket, $5 credit applied"). The Pay sheet asks that same amount (the server puts the credit on first).
+    const withCredit = ticketWithCredit(k, usable);
+    const due = withCredit.payCents;
     const held = !!k.mine && k.mine.creditCents + k.mine.paidCents + k.mine.claimCents >= k.priceCents;
     // Alex (ship answer 1): on standby and not paid, the lime spot is Hold my spot (the same flow as before); the place in line ("2nd on
     // standby") is in the Who's in sheet. Once held: "Spot held".
     const hold = s === 'line' && !held && !k.closed && !(k.mine && k.mine.claimCents > 0);
     const words = s === 'in' ? 'Locked in' : s === 'line' ? (held ? 'Spot held' : shortStandby(linePlace(k))) : k.started ? 'Started' : 'Tickets closed';
     // A longer label ("Lock in · $16.50", "Hold my spot · $16") is set a little smaller, so it is never cut on a narrow phone.
-    const label = s === 'lock' ? `Lock in · ${formatPrice(due)}` : s === 'full' ? 'Join standby' : hold ? `Hold my spot · ${formatPrice(due)}` : words;
+    const label = s === 'lock' ? `Lock in · ${ticketPayWords(due)}` : s === 'full' ? 'Join standby' : hold ? `Hold my spot · ${ticketPayWords(due)}` : words;
+    // Zip 160: the credit line, only under a Lock in or Hold my spot button. It takes the early bird's line's place (one line, never two).
+    const creditLine = (s === 'lock' || hold) && withCredit.line ? withCredit.line : null;
     // Zip 94 (picture 1, C2): with an early bird, "Lock in · ~~$20~~ $18" and the line under the buttons. None set: exactly as before.
-    const early = s === 'lock' ? earlyCardOf(k, (iso) => payByLabel(iso, tz, t.finalDate), Date.now()) : null;
+    // Zip 160: no strike with credit (the button shows the after-credit amount, plain).
+    const early = s === 'lock' && !creditLine ? earlyCardOf(k, (iso) => payByLabel(iso, tz, t.finalDate), Date.now()) : null;
     const strike = early?.strikeCents ?? null;
     const shown = strike === null ? label : `Lock in · ${formatPrice(strike)} ${formatPrice(due)}`;
     // The struck label ("Lock in · $20 $18") is set like the longest labels, so Who's in and Drop out stay on the same row (picture 1).
@@ -966,7 +954,14 @@ export function TicketCard({
         )}
       </>
     );
-    return <CardShell t={t} data={s} punch={punch} balls bar={bar} row foot={early ? <EarlyFoot k={k} tz={tz} finalDate={t.finalDate} /> : undefined} />;
+    const foot = creditLine ? (
+      <p className="tc-early-foot" data-tc-credit-line>
+        {creditLine}
+      </p>
+    ) : early ? (
+      <EarlyFoot k={k} tz={tz} finalDate={t.finalDate} />
+    ) : undefined;
+    return <CardShell t={t} data={s} punch={punch} balls bar={bar} row foot={foot} />;
   }
 
   // ---- Piece 1's states (before you sign up, signed up, the date picked), and a Reschedule ----
@@ -1045,10 +1040,13 @@ function Overlay({
   onHold,
   onKeep,
   who,
+  usable = 0,
 }: {
   t: PlayerTournamentView;
   k: PlayerTicketsView;
   busy: boolean;
+  /** Zip 160: the player's usable credit: Hold my spot shows what is left to pay after it. */
+  usable?: number;
   onHold: () => void;
   onKeep: () => void;
   /** Zip 115: Pick your partner's Who's in (the pairs) in place of the plain list. */
@@ -1058,7 +1056,8 @@ function Overlay({
   // one row has Lock in, Who's in and Drop out). What only this sheet had stays: on standby, the place in line, Hold my spot or Just keep me on
   // the list, and the "Your spot is held" note. Then Who's in and the standby list.
   const s = ticketStateOf(t) ?? 'full';
-  const due = dueOf(k);
+  const withCredit = ticketWithCredit(k, usable);
+  const due = withCredit.payCents;
   const place = linePlace(k);
   const mine = k.mine;
   const paid = !!mine && mine.creditCents + mine.paidCents >= k.priceCents;
@@ -1077,7 +1076,7 @@ function Overlay({
           {!paid && !claim && !k.closed && (
             <div className="tc-choices">
               <button type="button" className="tc-btn tc-lime tc-two" disabled={busy} onClick={onHold} data-tc-hold>
-                <span className="tc-two-title">Hold my spot · {formatPrice(due)}</span>
+                <span className="tc-two-title">Hold my spot · {ticketPayWords(due)}</span>
                 <span className="tc-two-line">If someone drops, you’re locked into that spot.</span>
               </button>
               <button type="button" className="tc-btn tc-gray tc-two" disabled={busy} onClick={onKeep} data-tc-keep>
@@ -1085,6 +1084,11 @@ function Overlay({
                 <span className="tc-two-line">If a spot opens, whoever pays first gets it.</span>
               </button>
             </div>
+          )}
+          {!paid && !claim && !k.closed && withCredit.line && (
+            <p className="tc-early-foot" data-tc-credit-line>
+              {withCredit.line}
+            </p>
           )}
           {(paid || claim) && (
             <p className="tc-note" data-tc-note>

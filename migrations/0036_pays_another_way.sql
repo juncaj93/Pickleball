@@ -1,0 +1,12 @@
+-- Zip 160 (🎾160.paid): "Pays another way". Alex approved ONE additive column (Dec 16, 2026). Nothing else changes.
+--
+-- Players tab > a player > the details sheet's PAYMENT section has one switch, "Pays another way", for the few players who pay with Apple Pay,
+-- Zelle or cash (no Venmo email will ever arrive for them). When it is on, the organizer's "Check Ryan's $14" card on Home shows at once after
+-- their I paid ("Tapped I paid."), instead of after 5 minutes with no Venmo email (shared/payCheck.ts).
+--
+--   players.pays_another_way   1 = on, 0 = off (every existing player starts off)
+--
+-- Additive only: no existing table, column, index or row is changed, dropped or renamed. Older code never reads this column (it reads players
+-- with SELECT * and ignores it), so a code rollback needs NO database step. Backups carry it like every players column.
+-- Rollback (only if ever needed; SQLite 3.35+, as D1): ALTER TABLE players DROP COLUMN pays_another_way;
+ALTER TABLE players ADD COLUMN pays_another_way INTEGER NOT NULL DEFAULT 0 CHECK (pays_another_way IN (0, 1));

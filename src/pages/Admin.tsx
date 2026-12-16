@@ -38,7 +38,7 @@ import { GameTimeCard, startForDate } from './admin/TimePicker';
 import { type SheetKind, SessionCard, SessionSheets } from './admin/Sessions';
 import { buildTodo, homeBadgeCount, lateDrops, type TodoItem } from './admin/todo';
 import { useAlertDismissals } from './admin/alertDismiss';
-import { FinalizeCard, PaymentClaimCard, RefundRequestCard } from './admin/HomeCards';
+import { FinalizeCard, PayCheckCard, PaymentClaimCard, RefundRequestCard } from './admin/HomeCards';
 import { VenueAlertCards } from './admin/VenueAlert';
 import { VenueConflictCards } from './admin/VenueHours';
 import { TournamentHomeCard } from './admin/Tournament';
@@ -353,7 +353,9 @@ function Dashboard({ d, reload, quiet, live }: { d: AdminDashboard; reload: () =
   };
   // Zip 155: alerts this phone dismissed (and nothing new since) are not in the red number.
   const dismissedAlerts = useAlertDismissals();
-  const todoCount = homeBadgeCount(d, dismissedAlerts);
+  // Zip 160: the same moving clock as Home, so a Check card due at 5 minutes counts here at the same moment.
+  const badgeNow = useServerNow(d.now);
+  const todoCount = homeBadgeCount(d, dismissedAlerts, badgeNow);
   const historyCount = useHistoryBadge(d, tab);
   const historyText = historyBadgeText(historyCount);
   // The organizer screens keep themselves fresh like the player side: one tiny "did anything change?" check every
@@ -562,10 +564,12 @@ function UpdatedLine({ at }: { at: number }) {
 
 function HomeTab({ ctx, onHistory }: { ctx: AdminCtx; onHistory?: () => void }) {
   const nowMs = useServerNow(ctx.d.now);
-  const items = buildTodo(ctx.d);
+  // Zip 160: the moving clock, so a Check card shows 5 minutes after the tap without a new load.
+  const items = buildTodo(ctx.d, nowMs);
   // Order: refund requests, then "Do this now", then games to finalize, then the text cards, then the rest.
   // Money that waits on the organizer's answer: cash-out requests and unconfirmed I paid on seats that left.
-  const refunds: TodoItem[] = items.filter((i) => i.kind === 'refund_request' || i.kind === 'payment_claim');
+  // Zip 160: the Check cards ("Check Ryan's $14") join them, after the cash outs and older claims, newest first.
+  const refunds: TodoItem[] = items.filter((i) => i.kind === 'refund_request' || i.kind === 'payment_claim' || i.kind === 'pay_check');
   // A game still asked "Did you guys play?" has only that card; its Finalize card comes after "Yes, we played".
   // The same moving clock as the Do this now card, so the two always agree (also past midnight with no reload).
   const asking = new Set(courtCards(ctx.d, nowMs, `${window.location.origin}/admin`).filter((c) => c.kind === 'played').map((c) => c.session.id));
@@ -575,7 +579,7 @@ function HomeTab({ ctx, onHistory }: { ctx: AdminCtx; onHistory?: () => void }) 
   const oneMoneyCard = ctx.d.venmoRequest === true;
   const rest = items.filter((i) => i.kind !== 'finalize' && !refunds.includes(i) && !(oneMoneyCard && (i.kind === 'tonight' || i.kind === 'owed')));
   const key = (item: TodoItem) =>
-    item.kind + ('session' in item ? item.session.id : 'request' in item ? item.request.id : 'claim' in item ? `${item.claim.sessionId}:${item.claim.playerId}` : '');
+    item.kind + ('session' in item ? item.session.id : 'request' in item ? item.request.id : 'claim' in item ? `${item.claim.sessionId}:${item.claim.playerId}` : 'check' in item ? item.check.key : '');
   // Preview only (shared/previewCalm.ts): just this zip's cards (Zip 35: Second Chance) and the games list; no money piles ("who hasn't paid",
   // Mark paid, Request, Remind), no Finalize cards. ?alerts=all shows every card.
   if (ctx.d.previewCalm === true) {
@@ -772,6 +776,7 @@ function TodoCard({ ctx, item }: { ctx: AdminCtx; item: TodoItem }) {
 
   if (item.kind === 'refund_request') return <RefundRequestCard ctx={ctx} r={item.request} />;
   if (item.kind === 'payment_claim') return <PaymentClaimCard ctx={ctx} c={item.claim} />;
+  if (item.kind === 'pay_check') return <PayCheckCard ctx={ctx} c={item.check} />;
   if (item.kind === 'finalize') return <FinalizeCard ctx={ctx} s={item.session} />;
 
   const s = item.session;

@@ -77,6 +77,12 @@ async function main() {
     return { ctx, page };
   }
   const row = (page) => page.locator(`#row-${S[1]}`);
+  // Zip 160: players have no "Didn't pay?" any more; the organizer's Not paid (Unmark on the seat) puts Ryan's I paid back, then the page reloads.
+  const unpay = async (page) => {
+    ok(await post(areq, `/api/admin/sessions/${S[1]}/payment`, { playerId: idOf('Ryan'), paid: false }), 'the organizer puts the I paid back');
+    await page.reload();
+    await page.locator('.schedule article').first().waitFor();
+  };
   const dash = async () => (await areq.get(`${BASE}/api/admin/dashboard`)).json();
   /** Every seat, payment and credit entry, as the organizer sees them: proof that looking at a screen moves no money. */
   const moneyNow = async () => {
@@ -216,7 +222,7 @@ async function main() {
   });
 
   /* ---------------- both Pay buttons work, on the same state ---------------- */
-  await check('I paid on tonight\'s card: marks Ryan paid once, the top card goes away, the card reads Paid $14; Didn\'t pay? puts it back on both', async () => {
+  await check('I paid on tonight\'s card: marks Ryan paid once, the top card goes away, the card reads Paid $14; the organizer\'s Not paid puts it back on both', async () => {
     const a = await open('Ryan', { query: '/?playerfix1=on' });
     const r = row(a.page);
     await r.getByRole('button', { name: 'I paid' }).click();
@@ -225,7 +231,8 @@ async function main() {
     assert(seat.selfPaid === true && seat.paymentStatus !== 'unpaid', `server: ${JSON.stringify(seat)}`);
     await a.page.locator('section.pay-card').waitFor({ state: 'detached', timeout: 8000 });
     assert(/Paid \$14/.test(await r.innerText()), `card: ${squash(await r.innerText())}`);
-    await r.getByRole('button', { name: "Didn’t pay?" }).click();
+    assert((await r.getByRole('button', { name: /Didn.t pay/ }).count()) === 0, 'no Didn\'t pay? for the player (Zip 160)');
+    await unpay(a.page);
     await a.page.locator('section.pay-card').waitFor({ timeout: 8000 });
     assert((await ryanSeat()).selfPaid === false, 'server: not paid again');
     await r.locator('a.pay-btn:not(.m-ghost)').waitFor({ timeout: 8000 });
@@ -239,7 +246,7 @@ async function main() {
     await a.page.locator('section.pay-card').waitFor({ state: 'detached', timeout: 8000 });
     assert((await ryanSeat()).selfPaid === true, 'server: paid');
     assert(/Paid \$14/.test(await row(a.page).innerText()), `card: ${squash(await row(a.page).innerText())}`);
-    await row(a.page).getByRole('button', { name: "Didn’t pay?" }).click();
+    await unpay(a.page);
     await a.page.locator('section.pay-card').waitFor({ timeout: 8000 });
     await a.ctx.close();
   });
@@ -256,7 +263,7 @@ async function main() {
     await a.page.waitForTimeout(400);
     assert(posts === 1, `${posts} requests`);
     assert((await ryanSeat()).selfPaid === true, 'paid once');
-    await row(a.page).getByRole('button', { name: "Didn’t pay?" }).click();
+    await unpay(a.page);
     await a.page.locator('section.pay-card').waitFor({ timeout: 8000 });
     await a.ctx.close();
   });

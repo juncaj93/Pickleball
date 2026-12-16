@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { playerPhone, setupGroup } from './harness';
-import { decideFormat, formatAlertWords, planFit, tallyVotes, voteCountsLine, VOTE_ROWS, winnerWords } from '../shared/tournament';
+import { dateMoveWords, decideFormat, planFit, tallyVotes, voteCountsLine, VOTE_ROWS, winnerWords } from '../shared/tournament';
 import { activityText } from '../shared/activity';
 
 // Zip 60 (🎾60.formatvote): the players vote the format when they sign up; the organizer's date pick decides it.
@@ -64,13 +64,11 @@ describe('the rule (a pure function)', () => {
       ['Americano', 'new partner every round'],
       ['Either is fine', ''],
     ]);
-    expect(formatAlertWords('The Cold Open', '2026-12-17', 'americano', 'vote')).toEqual({ title: 'The Cold Open is scheduled for Thu Dec 17.', sub: 'Most players voted Americano.' });
-    expect(formatAlertWords('The Cold Open', '2026-12-17', 'doubles', 'vote').sub).toBe('Most players voted Locked doubles.');
-    expect(formatAlertWords('The Cold Open', '2026-12-17', 'doubles', 'tie').sub).toBe('Format: Locked doubles');
-    expect(formatAlertWords('The Cold Open', '2026-12-17', 'americano', 'admin').sub).toBe('Format: Americano');
+    // Zip 160: the only date alert is a move ("is scheduled for" is gone).
+    expect(dateMoveWords('The Cold Open', '2026-12-17')).toEqual({ title: 'The Cold Open moved to Thu Dec 17', sub: '' });
   });
   it('no em dashes in the new words', () => {
-    const all = JSON.stringify([VOTE_ROWS, formatAlertWords('X', '2026-12-17', 'doubles', 'vote'), formatAlertWords('X', '2026-12-17', 'doubles', 'tie')]);
+    const all = JSON.stringify([VOTE_ROWS, dateMoveWords('X', '2026-12-17')]);
     expect(all).not.toContain('\u2014');
   });
 });
@@ -95,7 +93,7 @@ describe('Create and Edit', () => {
       await pick(ctx, tid);
       expect(row(ctx, tid)).toMatchObject({ format, format_source: null });
       // Zip 139 (Alex): a format picked on Create is never TBD; the alert shows it right away (Zip 64 had "Tournament style TBD").
-      expect((await card(ctx, 'Blair')).formatAlert).toMatchObject({ title: 'The Cold Open is scheduled for Thu Nov 12.', sub: `Format: ${format === 'doubles' ? 'Locked doubles' : 'Americano'}` });
+      expect((await card(ctx, 'Blair')).formatAlert).toBeUndefined();
       expect((await card(ctx, 'Blair')).styleTbd).toBeUndefined();
     }
   });
@@ -194,10 +192,10 @@ describe('Pick date decides the format', () => {
       const t = await card(ctx, name);
       expect(t.format).toBe('americano');
       expect(t.formatTbd).toBeUndefined();
-      expect(t.formatAlert).toMatchObject({ title: 'The Cold Open is scheduled for Thu Nov 12.', sub: 'Most players voted Americano. Style is set at Pay by.' });
+      expect(t.formatAlert).toBeUndefined();
     }
     // A player who never signed up sees it too (every player who can see the tournament).
-    expect((await card(ctx, 'Frankie')).formatAlert.sub).toBe('Most players voted Americano. Style is set at Pay by.');
+    expect((await card(ctx, 'Frankie')).formatAlert).toBeUndefined();
     // No counts anywhere in a player's answer.
     expect(JSON.stringify(await card(ctx, 'Blair'))).not.toMatch(/votes|locked":\d/);
   });
@@ -208,7 +206,7 @@ describe('Pick date decides the format', () => {
       for (let i = 0; i < votes.length; i++) await signUp(ctx, tid, names[i], votes[i]);
       await pick(ctx, tid);
       expect(row(ctx, tid)).toMatchObject({ format: 'doubles', format_source: 'tie' });
-      expect((await card(ctx, 'Frankie')).formatAlert).toMatchObject({ title: 'The Cold Open is scheduled for Thu Nov 12.', sub: 'Tournament style TBD' });
+      expect((await card(ctx, 'Frankie')).formatAlert).toBeUndefined();
       expect((await dash(ctx)).formatSource).toBe('tie');
     }
   });
@@ -244,13 +242,13 @@ describe('Pick date decides the format', () => {
     await ctx.organizer.call('PUT', `/api/admin/tournament/${tid}/visibility`, { visibility: 'all' });
     await signUp(ctx, tid, 'Blair', 'americano');
     await pick(ctx, tid);
-    const before = (await card(ctx, 'Blair')).formatAlert;
-    expect(before.sub).toBe('Most players voted Americano. Style is set at Pay by.');
+    // Zip 160: the first date shows no alert, and a format change by hand adds none.
+    expect((await card(ctx, 'Blair')).formatAlert).toBeUndefined();
     // Zip 64 (Alex): the style can change until the tournament starts, tickets or not: a hand change is the organizer's (admin).
     const edit = await ctx.organizer.call('PUT', `/api/admin/tournament/${tid}`, { ...BASE, format: 'doubles' });
     expect(edit.status, edit.text).toBe(200);
     expect(row(ctx, tid)).toMatchObject({ format: 'doubles', format_source: 'admin' });
-    expect((await card(ctx, 'Blair')).formatAlert.key).toBe(before.key);
+    expect((await card(ctx, 'Blair')).formatAlert).toBeUndefined();
   });
   it('on Only me nobody holds a ticket, so the organizer may still change the format by hand: source admin, the alert keeps its key and says only the format', async () => {
     const { ctx, tid } = await world({ visibility: 'me' });
@@ -261,14 +259,13 @@ describe('Pick date decides the format', () => {
     const alex = ctx.organizer;
     expect((await alex.call('POST', '/api/tournament/signup', { tournamentId: tid, level: 320, dates: [DATE], formatVote: 'americano' })).status).toBe(200);
     await pick(ctx, tid);
-    const first = (await alex.call('GET', '/api/group')).data.tournament.formatAlert;
-    expect(first.sub).toBe('Most players voted Americano. Style is set at Pay by.');
+    expect((await alex.call('GET', '/api/group')).data.tournament.formatAlert).toBeUndefined();
     expect((await ctx.organizer.call('PUT', `/api/admin/tournament/${tid}`, { ...BASE, visibility: 'me', format: 'doubles' })).status).toBe(200);
     expect(row(ctx, tid)).toMatchObject({ format: 'doubles', format_source: 'admin' });
-    const second = (await alex.call('GET', '/api/group')).data.tournament.formatAlert;
-    expect(second.key).toBe(first.key);
-    // Zip 139: the organizer's own pick shows the format (no TBD).
-    expect(second.sub).toBe('Format: Locked doubles');
+    const second = (await alex.call('GET', '/api/group')).data.tournament;
+    // Zip 160: no alert for a format change; Zip 139: the organizer's own pick shows the format on the card (no TBD).
+    expect(second.formatAlert).toBeUndefined();
+    expect(second.styleTbd).toBeUndefined();
     expect((await dash(ctx)).formatSource).toBe('admin');
   });
   it('after the date is locked the vote is closed: a sent vote is ignored, the vote option cannot come back, and the card shows the format', async () => {
@@ -287,14 +284,15 @@ describe('Pick date decides the format', () => {
     expect(t.formatTbd).toBeUndefined();
     expect(t.me.formatVote).toBeUndefined();
   });
-  it('Reschedule and pick again recounts, and shows a fresh alert (a new key); players who hold tickets keep the format they bought', async () => {
+  it('Reschedule and pick again recounts, and (Zip 160) shows the moved alert; players who hold tickets keep the format they bought', async () => {
     const { ctx, tid } = await world({ visibility: 'me' });
     await ctx.organizer.call('POST', '/api/me', { playerId: ctx.byName.Alex });
     ctx.organizer.groupKey = ctx.groupKey;
     const alex = ctx.organizer;
     expect((await alex.call('POST', '/api/tournament/signup', { tournamentId: tid, level: 320, dates: [DATE, OTHER], formatVote: 'locked' })).status).toBe(200);
     await pick(ctx, tid);
-    const k1 = (await alex.call('GET', '/api/group')).data.tournament.formatAlert.key;
+    // Zip 160: the first date: no alert.
+    expect((await alex.call('GET', '/api/group')).data.tournament.formatAlert).toBeUndefined();
     expect(row(ctx, tid).format).toBe('doubles');
     // Back to picking (tickets only ever held by the organizer's own seat: nothing a player bought). Change the vote, pick the other date: counted again.
     const re = await ctx.organizer.call('POST', `/api/admin/tournament/${tid}/reschedule`, {});
@@ -306,9 +304,10 @@ describe('Pick date decides the format', () => {
     ctx.app.advance(60_000);
     await pick(ctx, tid, OTHER);
     expect(row(ctx, tid)).toMatchObject({ format: 'americano', format_source: 'vote', final_date: OTHER });
+    // Zip 160: the date moved, so now there is one: "moved to <the new day>", and nothing about the vote.
     const k2 = (await alex.call('GET', '/api/group')).data.tournament.formatAlert;
-    expect(k2.key).not.toBe(k1);
-    expect(k2.sub).toBe('Most players voted Americano. Style is set at Pay by.');
+    expect(k2).toMatchObject({ title: dateMoveWords('The Cold Open', OTHER).title, sub: '' });
+    expect(k2.key).toContain(OTHER);
   });
 });
 
@@ -359,10 +358,10 @@ describe('Edit rules and the preview test stages', () => {
     expect(vic).toMatchObject({ formatTbd: true, me: null });
     t = await run('vote_majority');
     expect(t).toMatchObject({ status: 'tickets', format: 'americano', formatSource: 'vote', votes: { locked: 1, americano: 3, either: 1 } });
-    expect((await card(ctx, 'Vic')).formatAlert.sub).toBe('Most players voted Americano. Style is set at Pay by.');
+    expect((await card(ctx, 'Vic')).formatAlert).toBeUndefined();
     t = await run('vote_tie');
     expect(t).toMatchObject({ status: 'tickets', format: 'doubles', formatSource: 'tie', votes: { locked: 1, americano: 1, either: 2 } });
-    expect((await card(ctx, 'Vic')).formatAlert.sub).toBe('Tournament style TBD');
+    expect((await card(ctx, 'Vic')).formatAlert).toBeUndefined();
     await ctx.organizer.call('POST', '/api/admin/tournament-test', { stage: 'none' });
     expect(await dash(ctx)).toBeUndefined();
   });
@@ -488,8 +487,8 @@ describe('pass 2: the Finalize screen (server half)', () => {
     const res = await lock(ctx, tid, { format: 'doubles', seenWinner: 'americano' });
     expect(res.status, res.text).toBe(200);
     expect(row(ctx, tid)).toMatchObject({ format: 'doubles', format_source: 'admin', final_date: DATE });
-    const alert = (await card(ctx, 'Blair')).formatAlert;
-    expect(alert).toMatchObject({ title: 'The Cold Open is scheduled for Thu Nov 12.', sub: 'Format: Locked doubles' });
+    // Zip 160: the first date shows no alert.
+    expect((await card(ctx, 'Blair')).formatAlert).toBeUndefined();
     expect(JSON.stringify(await card(ctx, 'Blair'))).not.toMatch(/voted/);
     const line = raw(ctx).prepare("SELECT details_json FROM admin_audit_log WHERE action = 'tournament_format'").get() as { details_json: string };
     expect(JSON.parse(line.details_json)).toMatchObject({ format: 'doubles', how: 'admin', americano: 3, locked: 1 });
@@ -504,7 +503,7 @@ describe('pass 2: the Finalize screen (server half)', () => {
       await signUp(ctx, tid, 'Devon', 'locked');
       expect((await lock(ctx, tid, body)).status).toBe(200);
       expect(row(ctx, tid)).toMatchObject({ format: 'americano', format_source: 'vote' });
-      expect((await card(ctx, 'Blair')).formatAlert.sub).toBe('Most players voted Americano. Style is set at Pay by.');
+      expect((await card(ctx, 'Blair')).formatAlert).toBeUndefined();
     }
   });
 
@@ -577,7 +576,7 @@ describe('pass 2: the Finalize screen (server half)', () => {
     expect((await fin(a.ctx, a.tid)).data.winner).toMatchObject({ format: 'doubles', rule: 'tie' });
     expect((await lock(a.ctx, a.tid, { format: 'americano' })).status).toBe(200);
     expect(row(a.ctx, a.tid)).toMatchObject({ format: 'americano', format_source: 'admin' });
-    expect((await card(a.ctx, 'Blair')).formatAlert.sub).toBe('Format: Americano');
+    expect((await card(a.ctx, 'Blair')).formatAlert).toBeUndefined();
     const b = await world({ format: 'doubles' });
     await signUp(b.ctx, b.tid, 'Blair');
     expect((await lock(b.ctx, b.tid, { format: 'americano' })).status).toBe(200);

@@ -1385,22 +1385,24 @@ async function main() {
       let sheet = await moneyFor(admin, sessionCards(admin).first());
       let devonRow = sheet.locator('li', { hasText: 'Devon' }).first();
       await devonRow.getByText(/owes \$14/).waitFor();
-      // "I paid": Paid with a check and a tiny "Didn't pay?" right under it.
+      // "I paid": plain "Paid $14" (Zip 160: no "Didn't pay?" for players any more; the organizer answers it).
       await firstCard(p).getByRole('button', { name: 'I paid' }).click();
       await p.locator('.toast', { hasText: 'Marked paid' }).waitFor();
       const paidTag = firstCard(p).locator('.paid-tag', { hasText: /^Paid/  });
       await paidTag.waitFor();
-      const undo = firstCard(p).getByRole('button', { name: "Didn’t pay?" });
-      const tb = await paidTag.boundingBox();
-      const ub = await undo.boundingBox();
-      assert(ub.y >= tb.y + tb.height - 1 && Math.abs(ub.x - tb.x) < 4, '"Didn\'t pay?" sits right under Paid');
-      assert((await undo.evaluate((b) => getComputedStyle(b).textDecorationLine)) === 'underline' && !(await undo.evaluate((b) => b.classList.contains('btn'))), 'a quiet underlined link');
+      assert((await firstCard(p).getByRole('button', { name: /Didn.t pay/ }).count()) === 0, 'no Didn\'t pay? for the player');
       await admin.reload();
       sheet = await moneyFor(admin, sessionCards(admin).first());
       devonRow = sheet.locator('li', { hasText: 'Devon' }).first();
       await devonRow.locator('.self-tag', { hasText: 'self-marked' }).waitFor();
-      // "Didn't pay?" takes it back: Pay is there again.
-      await undo.click();
+      // The organizer's Not paid (Unmark on the seat) takes it back: Pay is there again.
+      const gameId = await admin.evaluate(async () => {
+        const d = await (await fetch('/api/admin/dashboard')).json();
+        const s = d.sessions.find((x) => x.roster.some((r) => r.name === 'Devon' && r.selfPaid));
+        return { sid: s.id, pid: s.roster.find((r) => r.name === 'Devon').playerId };
+      });
+      assert((await admin.request.post(`${BASE}/api/admin/sessions/${gameId.sid}/payment`, { data: { playerId: gameId.pid, paid: false }, headers: { Origin: BASE } })).ok(), 'Not paid');
+      await p.reload();
       await firstCard(p).getByRole('link', { name: 'Pay $14 with Venmo' }).waitFor();
       await firstCard(p).getByRole('button', { name: 'I paid' }).waitFor();
       // The organizer marks it: no tag, and no "Didn't pay?" for the player.
@@ -1419,7 +1421,7 @@ async function main() {
       await admin.getByRole('button', { name: 'Activity' }).click();
       const acts = admin.getByRole('list', { name: 'Activity' });
       await acts.getByText(/^Devon marked their payment paid for /).first().waitFor();
-      await acts.getByText(/^Devon unmarked their payment for /).first().waitFor();
+      await acts.getByText(/^Robin marked Devon unpaid for /).first().waitFor();
       await acts.getByText(/^Robin marked Devon paid for /).first().waitFor();
       await tab(admin, 'Home').click();
     });
@@ -1934,7 +1936,8 @@ async function main() {
           await pay.click();
           await second.getByRole('button', { name: 'I paid' }).click();
           await second.locator('.paid-tag', { hasText: 'Paid' }).waitFor();
-          await second.getByRole('button', { name: "Didn’t pay?" }).waitFor();
+          // Zip 160: plain Paid, no "Didn't pay?" for players.
+          assert((await second.getByRole('button', { name: /Didn.t pay/ }).count()) === 0, 'no Didn\'t pay? in View as');
           assert(admin.url() === url && admin.context().pages().length === 1, 'Pay opened something in the demo');
         }
         await admin.screenshot({ path: path.join(SHOTS, 'admin-view-as-after-in.png'), fullPage: true });
@@ -3646,10 +3649,10 @@ async function main() {
       await p.reload();
       await row.getByRole('link', { name: 'Pay $14 with Venmo' }).waitFor();
       await quietNextToPay(row);
-      // "I paid" without opening Venmo at all: Paid with the small "Didn't pay?".
+      // "I paid" without opening Venmo at all: plain Paid (Zip 160: no "Didn't pay?" for players).
       await row.getByRole('button', { name: 'I paid' }).click();
       await row.locator('.paid-tag', { hasText: /^Paid/  }).waitFor();
-      await row.getByRole('button', { name: "Didn’t pay?" }).waitFor();
+      assert((await row.getByRole('button', { name: /Didn.t pay/ }).count()) === 0, 'no Didn\'t pay? for the player');
       // The organizer confirms it (since Oct 31 only a confirmed payment turns into credit on a drop; an
       // unconfirmed I paid stays a claim for the organizer).
       {

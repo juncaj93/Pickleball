@@ -6,8 +6,7 @@
  *       44 x 44 px on screen (after the 3D tilt), a tap on each square's own edge picks that square, the tap areas never overlap, the X and
  *       Clear stay reachable, and the look is pixel for pixel the same with the tap areas hidden. 320/375/420/440, 100/125/150%, light and
  *       dark. The players' map (display only) gets no tap areas.
- *   B   The players' "scheduled" notice: two days out "The Cold Open is scheduled for ...", the day before "The Cold Open is tomorrow." (the
- *       same second line), on game day no notice. The two Zip 93 stages are the only ones listed on the Tournament test page.
+ *   B   Zip 160: no "scheduled" or "tomorrow" notice for players (two days out, the day before, game day); the two Zip 93 stages are gone.
  *   C   Edit awards: the Banner stays up buttons never overlap and are never cut (they wrap to a second line instead); 320/375/420/440,
  *       100/125/150%, light and dark.
  *   D   Standings: no name breaks mid-word (the End card's list, the players' Standings cards, the final board), every width and text size.
@@ -226,7 +225,7 @@ const pixelDiff = (page, a, b) =>
       assert(!bad.length, bad.slice(0, 12).join('\n        '));
     });
 
-    await check('B the scheduled notice: two days out, the day before ("is tomorrow."), game day (none); the Tournament test list', async () => {
+    await check('B (Zip 160) no "scheduled" or "tomorrow" notice: two days out, the day before, game day; the two Zip 93 stages are gone', async () => {
       const notice = async (stage) => {
         await b.stage(stage);
         const { page, ctx, errors } = await b.playerPage('Vic', { width: 375 });
@@ -237,18 +236,12 @@ const pixelDiff = (page, a, b) =>
         await ctx.close();
         return cards;
       };
-      const two = await notice('zip87_paid');
-      assert(two.length === 1 && /The Cold Open is scheduled for \w{3} \w{3} \d+\./.test(two[0]), `two days out: ${JSON.stringify(two)}`);
-      const sub = two[0].replace(/^.*?\.\s*/, '');
-      const before = await notice('zip93_day_before');
-      assert(before.length === 1 && before[0].startsWith('The Cold Open is tomorrow.'), `day before: ${JSON.stringify(before)}`);
-      assert(before[0].includes(sub.slice(0, 20)), `the same second line: "${before[0]}" vs "${sub}"`);
-      const day = await notice('zip93_game_day');
-      assert(day.length === 0, `game day: ${JSON.stringify(day)}`);
-      // The Tournament test page keeps both Zip 93 stages (a newer zip holds the top "this zip" spot since Zip 94).
+      for (const st of ['zip87_paid', 'zip87_payday', 'zip87_gameday']) {
+        const cards = await notice(st);
+        assert(cards.length === 0, `${st}: ${JSON.stringify(cards)}`);
+      }
       const res = require('node:fs').readFileSync(path.join(ROOT, 'src/pages/admin/TournamentTest.tsx'), 'utf8');
-      assert(res.includes("'zip93_day_before'") && res.includes("'zip93_game_day'"), 'both Zip 93 stages still listed');
-      assert(res.includes("label: '93: scheduled notice, day before'") && res.includes("label: '93: scheduled notice, game day'"), 'the two labels');
+      assert(!res.includes("'zip93_day_before'") && !res.includes("'zip93_game_day'"), 'the Zip 93 notice stages are gone');
     });
 
     await check('C Edit awards: the Banner stays up buttons never overlap or cut (every width, 100/125/150%, light and dark)', async () => {
