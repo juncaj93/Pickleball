@@ -224,16 +224,49 @@ describe('Zip 121: the clock reads the calendar', () => {
     expect(w.crSent()[0]).toContain('8:00 PM');
   });
 
-  it('two bookings the same day: no second game, one Telegram with a Cancel link', async () => {
+  it('two bookings the same day that overlap: no second game, one Telegram with a Cancel link', async () => {
     const w = await world();
-    const late = '2026-10-28T02:00:00.000Z'; // Tue 10:00 PM
-    const lateEnd = '2026-10-28T04:00:00.000Z';
+    const late = '2026-10-28T01:00:00.000Z'; // Tue 9:00 PM, while the 8:00 to 10:00 PM booking is still on
+    const lateEnd = '2026-10-28T03:00:00.000Z';
     w.feed.now = { status: 200, body: cal(ev(TUE, TUE_END, 'Court #4'), ev(late, lateEnd, 'Court #5')) };
     await w.tick();
     await w.tick();
     expect(await w.game(late)).toBeNull();
     expect(w.crSent()).toHaveLength(1);
-    expect(w.crSent()[0]).toMatch(/^Two bookings Tue Oct 27: 8:00 PM and 10:00 PM/);
+    expect(w.crSent()[0]).toMatch(/^Two bookings Tue Oct 27: 8:00 PM and 9:00 PM/);
+  });
+
+  it('Zip 165: two bookings the same day at different times: the extra one becomes a game, no Telegram, nothing again on the next reads', async () => {
+    const w = await world();
+    const before = (await w.games()).length;
+    const early = '2026-10-27T20:00:00.000Z'; // Tue 4:00 PM
+    const earlyEnd = '2026-10-27T22:00:00.000Z';
+    w.feed.now = { status: 200, body: cal(ev(early, earlyEnd, 'Court #5'), ev(TUE, TUE_END, 'Court #4')) };
+    await w.tick();
+    await w.tick();
+    w.app.advance(10 * 60_000);
+    await w.tick();
+    expect((await w.game(early))?.court).toBe(5);
+    expect((await w.game(TUE))?.court).toBe(4);
+    expect((await w.games()).length).toBe(before + 1);
+    expect(w.crSent()).toEqual([]);
+  });
+
+  it('Zip 165: the 7:00 PM game is there already and a 4:00 PM booking appears: it becomes its own game with Alex in', async () => {
+    const w = await world();
+    w.feed.now = { status: 200, body: cal(ev(TUE, TUE_END, 'Court #4')) };
+    await w.tick();
+    const before = (await w.games()).length;
+    const early = '2026-10-27T20:00:00.000Z';
+    w.feed.now = { status: 200, body: cal(ev(TUE, TUE_END, 'Court #4', 'CR_13765@keep'), ev(early, '2026-10-27T22:00:00.000Z', 'Court #5')) };
+    w.app.advance(10 * 60_000);
+    await w.tick();
+    const g = await w.game(early);
+    expect(g?.court).toBe(5);
+    expect((await w.games()).length).toBe(before + 1);
+    const alex = await w.app.db.prepare('SELECT status FROM session_players WHERE session_id = ? AND player_id = ?').bind(g.id, w.byName.Alex).first<any>();
+    expect(alex?.status).toBe('confirmed');
+    expect(w.crSent()).toEqual([]);
   });
 
   it('Telegram not set up: the calendar is still applied, nothing is sent', async () => {

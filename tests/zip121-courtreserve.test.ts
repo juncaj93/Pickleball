@@ -209,18 +209,84 @@ describe('the rules (syncPlan, courtIssues, crAlerts)', () => {
     expect(courtIssues(fixed)).toEqual([]);
   });
 
-  it('rule 6: two bookings the same day: the first makes the game, the second never does; card and one Telegram', () => {
-    const evs = events(feed(vevent(et(2026, 12, 8, 19), et(2026, 12, 8, 21), 'Court #4', { uid: 'a' }), vevent(et(2026, 12, 8, 21), et(2026, 12, 8, 22), 'Court #5', { uid: 'b' })));
+  it('rule 6 (Zip 165): two bookings the same day are a problem only when their times overlap; the first makes the game, the second never does; card and one Telegram', () => {
+    // 7:00 to 9:00 PM and 8:00 to 10:00 PM: two courts held for the same hour.
+    const evs = events(feed(vevent(et(2026, 12, 8, 19), et(2026, 12, 8, 21), 'Court #4', { uid: 'a' }), vevent(et(2026, 12, 8, 20), et(2026, 12, 8, 22), 'Court #5', { uid: 'b' })));
     const empty = input(evs, []);
     expect(syncPlan(empty).create.map((c) => c.uid)).toEqual(['a']);
     const withGame = input(evs, [game('g1', tue)]);
     expect(syncPlan(withGame).create).toEqual([]);
     const issues = courtIssues(withGame);
-    expect(issues).toEqual([{ kind: 'two', date: '2026-12-08', starts: [et(2026, 12, 8, 19), et(2026, 12, 8, 21)] }]);
+    expect(issues).toEqual([{ kind: 'two', date: '2026-12-08', starts: [et(2026, 12, 8, 19), et(2026, 12, 8, 20)] }]);
     expect(issueWords(issues[0], TZ).title).toBe('Two bookings Tue Dec 8');
     expect(crAlerts(withGame, syncPlan(withGame), issues, LINKS)).toEqual([
-      { sessionId: null, task: 'cr_two:2026-12-08', text: 'Two bookings Tue Dec 8: 7:00 PM and 9:00 PM. Cancel one: https://example.test/bookings' },
+      { sessionId: null, task: 'cr_two:2026-12-08', text: 'Two bookings Tue Dec 8: 7:00 PM and 8:00 PM. Cancel one: https://example.test/bookings' },
     ]);
+    // Exactly the same time: also an issue, and only the first makes a game.
+    const same = events(feed(vevent(tue, et(2026, 12, 8, 21), 'Court #4', { uid: 'a' }), vevent(tue, et(2026, 12, 8, 21), 'Court #5', { uid: 'b' })));
+    expect(courtIssues(input(same, [game('g1', tue)])).map((x) => x.kind)).toEqual(['two']);
+    expect(syncPlan(input(same, [])).create.map((c) => c.uid)).toEqual(['a']);
+    // Three bookings that overlap: the same one card.
+    const three = events(feed(vevent(tue, et(2026, 12, 8, 21), 'Court #4', { uid: 'a' }), vevent(tue, et(2026, 12, 8, 21), 'Court #5', { uid: 'b' }), vevent(et(2026, 12, 8, 20), et(2026, 12, 8, 22), 'Court #6', { uid: 'c' })));
+    expect(courtIssues(input(three, [game('g1', tue)])).filter((x) => x.kind === 'two')).toHaveLength(1);
+  });
+
+  it('rule 6 (Zip 165): different times and back to back are quiet; a tournament night and a 2 court booking are as before', () => {
+    // Wed Dec 30: 12:30 and 7:30 PM, on purpose.
+    const noon = et(2026, 12, 30, 12, 30);
+    const eve = et(2026, 12, 30, 19, 30);
+    const diff = events(feed(vevent(noon, et(2026, 12, 30, 14, 30), 'Court #4', { uid: 'n' }), vevent(eve, et(2026, 12, 30, 21, 30), 'Court #5', { uid: 'e' })));
+    expect(courtIssues(input(diff, [game('g1', eve)]))).toEqual([]);
+    expect(crAlerts(input(diff, [game('g1', eve)]), syncPlan(input(diff, [game('g1', eve)])), [], LINKS)).toEqual([]);
+    // Back to back: one ends exactly when the next starts.
+    const b2b = events(feed(vevent(tue, et(2026, 12, 8, 21), 'Court #4', { uid: 'a' }), vevent(et(2026, 12, 8, 21), et(2026, 12, 8, 23), 'Court #5', { uid: 'b' })));
+    expect(courtIssues(input(b2b, [game('g1', tue)]))).toEqual([]);
+    // Tournament night with 2 bookings: quiet.
+    const sat = et(2026, 12, 12, 19);
+    const tour = events(feed(vevent(sat, et(2026, 12, 12, 21), 'Court #4', { uid: 'a' }), vevent(sat, et(2026, 12, 12, 21), 'Court #5', { uid: 'b' })));
+    expect(courtIssues(input(tour, [], { tours: [{ id: 't1', name: 'The Cold Open', date: '2026-12-12', planEndMin: 21 * 60 }] }))).toEqual([]);
+    // ONE booking holding 2 courts is still the 2 courts card.
+    expect(courtIssues(input(one(tue, 'Court #3, Court #4'), [game('g1', tue)])).map((x) => x.kind)).toEqual(['two_courts']);
+  });
+
+  it('rule 1 (Zip 165): the second booking at a different time makes its own game', () => {
+    const noon = et(2026, 12, 30, 12, 30);
+    const eve = et(2026, 12, 30, 19, 30);
+    const diff = events(feed(vevent(noon, et(2026, 12, 30, 14, 30), 'Court #4', { uid: 'n' }), vevent(eve, et(2026, 12, 30, 21, 30), 'Court #5', { uid: 'e' })));
+    // The 7:30 PM game exists and is matched; the 12:30 PM booking is free: it makes a game.
+    const plan = syncPlan(input(diff, [game('g1', eve, { booked: true, court: 5 })], { marks: marks({ seen: new Map([['g1', 'e']]) }) }));
+    expect(plan.create).toEqual([{ startsAt: noon, endsAt: et(2026, 12, 30, 14, 30), court: 4, uid: 'n' }]);
+    // A day with no game at all and two bookings at different times: both make a game.
+    expect(syncPlan(input(diff, [])).create.map((c) => c.uid)).toEqual(['n', 'e']);
+    // Same time, no game: only the first.
+    const same = events(feed(vevent(eve, et(2026, 12, 30, 21, 30), 'Court #4', { uid: 'a' }), vevent(eve, et(2026, 12, 30, 21, 30), 'Court #5', { uid: 'b' })));
+    expect(syncPlan(input(same, [])).create.map((c) => c.uid)).toEqual(['a']);
+    // Same time, one game already matched: the other never makes one.
+    expect(syncPlan(input(same, [game('g1', eve)])).create).toEqual([]);
+  });
+
+  it('rule 1 (Zip 165): one game and one booking at a different time stays Fix time, no new game; canceled overlap and tournament nights make none', () => {
+    const noon = et(2026, 12, 30, 12, 30);
+    const eve = et(2026, 12, 30, 19, 30);
+    const moved = events(feed(vevent(noon, et(2026, 12, 30, 14, 30), 'Court #4', { uid: 'n' })));
+    const i = input(moved, [game('g1', eve)]);
+    expect(syncPlan(i).create).toEqual([]);
+    expect(courtIssues(i).map((x) => x.kind)).toEqual(['mismatch']);
+    // The booking overlaps a canceled game: none.
+    const both = events(feed(vevent(noon, et(2026, 12, 30, 14, 30), 'Court #4', { uid: 'n' }), vevent(eve, et(2026, 12, 30, 21, 30), 'Court #5', { uid: 'e' })));
+    expect(syncPlan(input(both, [game('g1', eve), game('c1', et(2026, 12, 30, 13), { canceled: true })])).create).toEqual([]);
+    // A canceled game at a different time does not block it.
+    expect(syncPlan(input(both, [game('g1', eve), game('c1', et(2026, 12, 30, 16), { canceled: true })])).create.map((c) => c.uid)).toEqual(['n']);
+    // Tournament night: never.
+    const tours = [{ id: 't1', name: 'The Cold Open', date: '2026-12-30', planEndMin: 21 * 60 }];
+    expect(syncPlan(input(both, [], { tours })).create).toEqual([]);
+  });
+
+  it('rule 1 (Zip 165): two creates in one read respect the per-read limit', () => {
+    const days = [8, 9, 10].flatMap((d) => [vevent(et(2026, 12, d, 12), et(2026, 12, d, 14), `Court #1`, { uid: `a${d}` }), vevent(et(2026, 12, d, 19), et(2026, 12, d, 21), `Court #2`, { uid: `b${d}` })]);
+    const plan = syncPlan(input(events(feed(...days)), []));
+    expect(plan.create).toHaveLength(MAX_CREATES_PER_POLL);
+    expect(plan.waiting).toBe(6 - MAX_CREATES_PER_POLL);
   });
 
   it('rule 7: a regular night with 2 courts: card and Telegram; the first court fills, spots never change', () => {

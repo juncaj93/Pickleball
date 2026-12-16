@@ -232,6 +232,17 @@ const minuteOf = (ms: number, tz: string) => {
 };
 const validCourt = (n: number | undefined) => (n !== undefined && Number.isInteger(n) && n >= 1 && n <= 16 ? n : null);
 
+/** Do two time spans share any time? Back to back (one ends exactly when the next starts) does not. */
+export function overlaps(s1: number, e1: number, s2: number, e2: number): boolean {
+  return s1 < e2 && s2 < e1;
+}
+/** A span's end in ms; a missing or broken end counts as a 2 hour span. */
+const endOf = (start: string, end: string | null | undefined) => {
+  const s = Date.parse(start);
+  const e = end ? Date.parse(end) : NaN;
+  return Number.isFinite(e) && e > s ? e : s + 7_200_000;
+};
+
 /** One Eastern date: the bookings and games on it, paired. */
 interface Day {
   date: string;
@@ -328,12 +339,19 @@ export function syncPlan(i: CrInput): SyncPlan {
         if (i.marks.seen.has(g.id)) out.forget.push(g.id);
       } else if (i.marks.seen.has(g.id)) out.unbook.push({ id: g.id, gone: g.inCount > 0 });
     }
-    // Rule 1: a booking with no game that day makes one. Never on a tournament night (rule 3), never next to a game already there (live or
-    // canceled: rule 9 covers a canceled one), and of two bookings that day only the first (rule 6).
-    if (!d.tour && d.live.length === 0 && d.canceled.length === 0 && d.free.length > 0) {
-      const ev = d.free[0];
-      if (out.create.length < MAX_CREATES_PER_POLL) out.create.push({ startsAt: ev.start, endsAt: ev.end, court: validCourt(ev.courts[0]), uid: ev.uid });
-      else out.waiting++;
+    // Rule 1: a booking no game took makes its own game. Never on a tournament night (rule 3). Never when it overlaps a game already there
+    // (live or canceled: rule 9 covers a canceled one), and of two bookings at the same time only the first (the overlap alert covers the other).
+    // One game that is still unpaired (rule 5: its booking moved) is the Fix time card, never a new game.
+    if (!d.tour && d.free.length > 0 && d.live.every((g) => d.pair.has(g.id))) {
+      const taken = [...d.live, ...d.canceled].map((g) => ({ s: Date.parse(g.startsAt), e: endOf(g.startsAt, g.endsAt) }));
+      for (const ev of d.free) {
+        const s = Date.parse(ev.start);
+        const e = endOf(ev.start, ev.end);
+        if (taken.some((t) => overlaps(s, e, t.s, t.e))) continue;
+        taken.push({ s, e });
+        if (out.create.length < MAX_CREATES_PER_POLL) out.create.push({ startsAt: ev.start, endsAt: ev.end, court: validCourt(ev.courts[0]), uid: ev.uid });
+        else out.waiting++;
+      }
     }
   }
   return out;
@@ -396,8 +414,9 @@ export function courtIssues(i: CrInput): CrIssue[] {
       }
       continue;
     }
-    // Rule 6: two bookings the same day.
-    if (d.events.length >= 2) out.push({ kind: 'two', date: d.date, starts: d.events.map((e) => e.start) });
+    // Rule 6: two bookings the same day that overlap in time (two courts held for the same time). Different times are fine, and back to
+    // back is not an overlap. The card lists every booking that day, as before.
+    if (d.events.some((a, k) => d.events.some((b, m) => m > k && overlaps(Date.parse(a.start), endOf(a.start, a.end), Date.parse(b.start), endOf(b.start, b.end))))) out.push({ kind: 'two', date: d.date, starts: d.events.map((e) => e.start) });
     // Rule 7: one booking with 2 courts on a regular night.
     for (const e of d.events) {
       if (e.courts.length < 2) continue;

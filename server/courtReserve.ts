@@ -44,6 +44,7 @@ import {
   issueWords,
   marksFrom,
   MAX_ALERTS_PER_POLL,
+  overlaps,
   parseFeed,
   PAUSE_RESTARTS_STREAK_MS,
   readCopy,
@@ -443,13 +444,23 @@ async function createGame(ctx: Ctx, group: GroupRow, c: { startsAt: string; ends
   const settings = settingsOf(group);
   const early = c.startsAt < visibleFrom(group) ? 1 : 0;
   const plannedTaken = await ctx.db.prepare('SELECT 1 AS x FROM sessions WHERE group_id = ? AND planned_starts_at = ?').bind(group.id, c.startsAt).first();
-  // Never a second game that day (checked again here, at the moment of writing), never at a time already taken (UNIQUE group + start).
-  const day = dayKey(Date.parse(c.startsAt), group.timezone);
+  // Never a game whose time overlaps one already there that day, live or canceled (checked again here, at the moment of writing), and never at
+  // a time already taken (UNIQUE group + start).
+  const startMs = Date.parse(c.startsAt);
+  const endMs = Date.parse(c.endsAt);
+  const myEnd = Number.isFinite(endMs) && endMs > startMs ? endMs : startMs + 7_200_000;
   const { results: near } = await ctx.db
-    .prepare('SELECT starts_at FROM sessions WHERE group_id = ? AND starts_at > ? AND starts_at < ?')
-    .bind(group.id, new Date(Date.parse(c.startsAt) - 86_400_000).toISOString(), new Date(Date.parse(c.startsAt) + 86_400_000).toISOString())
-    .all<{ starts_at: string }>();
-  if (near.some((r) => dayKey(Date.parse(r.starts_at), group.timezone) === day)) return false;
+    .prepare('SELECT starts_at, ends_at FROM sessions WHERE group_id = ? AND starts_at > ? AND starts_at < ?')
+    .bind(group.id, new Date(startMs - 86_400_000).toISOString(), new Date(startMs + 86_400_000).toISOString())
+    .all<{ starts_at: string; ends_at: string | null }>();
+  const day = dayKey(startMs, group.timezone);
+  const clash = near.some((r) => {
+    if (dayKey(Date.parse(r.starts_at), group.timezone) !== day) return false;
+    const rs = Date.parse(r.starts_at);
+    const re = r.ends_at ? Date.parse(r.ends_at) : NaN;
+    return overlaps(startMs, myEnd, rs, Number.isFinite(re) && re > rs ? re : rs + 7_200_000);
+  });
+  if (clash) return false;
   try {
     await ctx.db
       .prepare(
