@@ -39,6 +39,7 @@ import { FEE_KEPT, feeSplitOf, feeSplitPrice, lateFeeKind, lateFeePriceCents, ty
 import { lateFeeSplitFor, lateFeeSplitForAll, lateFeeSplitSwitch, setLateFeeSplitForAll } from './lateFeeSplit';
 import { hiddenGameIds, hiddenGameIdsRead, setHiddenFromPlayers } from './hideGame';
 import { instantTapsFor, instantTapsForAll, setInstantTapsForAll } from './instantTaps';
+import { hideCanceledEverywhere, hideCanceledOnTourNight } from './zip161';
 import { adminHiddenGameIds, adminHiddenGamesRead, moneyReworkFor, moneyReworkForAll, sessionHasMoney, setAdminHiddenGame, setMoneyReworkForAll } from './moneyRework';
 import { HAS_MONEY_MESSAGE } from '../shared/moneyRework';
 import { HttpError } from './http';
@@ -232,7 +233,8 @@ function historyNewReads(ctx: Ctx, groupId: string): { kind: 'first'; sql: strin
 
 /** Zip 121: the tournament night's planned end, for "may run long" (the day's own finish once teams are set, else the plan's). */
 function crTourOf(t: AdminTournamentView | null): { id: string; name: string; date: string; planEndMin: number } | null {
-  if (!t || !t.finalDate || t.status === 'canceled' || t.status === 'ended' || t.status === 'signup') return null;
+  // Zip 161: the same rule as the sync (server/courtReserve.ts load): any dated tournament not canceled or ended.
+  if (!t || !t.finalDate || t.status === 'canceled' || t.status === 'ended') return null;
   const end = t.day?.finishMin ?? t.rounds?.finishMin ?? t.start + t.minutes;
   return { id: t.id, name: t.name, date: t.finalDate, planEndMin: end };
 }
@@ -765,6 +767,8 @@ export async function decide(ctx: Ctx, body: Record<string, unknown>) {
       throw new HttpError(409, 'changed', 'This game just changed. Look again.');
     }
     await audit(ctx.db, group.id, session.id, 'session_canceled', { startsAt: session.starts_at, chargedCents, creditReturnedCents: returned, creditBackCents: back, ...(reason ? { reason } : {}), ...(lateFees ? { venueWaived: true } : {}) }, ctx.nowIso);
+    // Zip 161: a game canceled on the tournament's night (no money on it) leaves Alex's list AND the player screens (server/zip161.ts).
+    await hideCanceledOnTourNight(ctx, group, { sessionId: session.id });
     return { ok: true, changed: true };
   }
   if (decision === 'reopen') {
@@ -2759,6 +2763,9 @@ export async function hideFromList(ctx: Ctx, body: Record<string, unknown>) {
     const creditIds = new Set((await loadLedger(ctx.db, group.id)).map((e) => e.sessionId).filter((x): x is string => !!x));
     if (sessionHasMoney(session, await loadRoster(ctx.db, session.id), creditIds, await loadCancelCharges(ctx.db, group.id), await soloIdFor(ctx, group))) throw new HttpError(409, 'has_money', HAS_MONEY_MESSAGE);
   }
+  // Zip 161: a CANCELED game hidden from the list leaves every player screen too (one rule, server/zip161.ts); Restore puts it back on the
+  // list only, where its menu has "Show on player screen again".
+  if (hidden && session.status === 'canceled') return { ok: true, changed: await hideCanceledEverywhere(ctx, group.id, session.id), hidden };
   const was = (await adminHiddenGameIds(ctx.db, group.id)).has(session.id);
   if (was === hidden) return { ok: true, changed: false, hidden };
   await setAdminHiddenGame(ctx.db, group.id, session.id, hidden, ctx.nowIso);

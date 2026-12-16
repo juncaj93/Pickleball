@@ -10,7 +10,6 @@ import { CourtReserveCards } from './admin/CourtReserveCards';
 import { PrizesOverCard, SpotTextSheet, TourDoneCard } from './admin/AlertsCleanupCards';
 import { formatPrice } from '../../shared/money';
 import { formatDateTime, formatShortDate, formatTimeRange, fromLocalInputValue, isEveningGame, localParts, weekLabel, weekStart, zonedTimeToUtc } from '../../shared/time';
-import { gameDayKey } from '../../shared/tournamentClash';
 import { dayParts, planRange } from '../../shared/tournament';
 import { TourWeekRow } from '../TourWeekRow';
 import { nightOnAt } from './admin/nightCardData';
@@ -926,13 +925,12 @@ function SessionsSection({ ctx }: { ctx: AdminCtx }) {
   // (Money page rework: a game the organizer hid from the list is not here. `hiddenFromList` only exists while that switch is on.)
   // Zip 86 (picture 9): the tournament's night in the week list (a slim dark row, no button: the big card is at the top), and the regular game
   // canceled for it that day is not listed. Only while its date is final (tickets open) and the night is not over.
-  const tz0 = ctx.d.group.timezone;
   const tour0 = ctx.d.tournaments === true && ctx.d.tournament?.status === 'tickets' && ctx.d.tournament.finalDate && !ctx.d.tournament.over ? ctx.d.tournament : null;
-  // Zip 88: on the night itself the row hides (the night card at the top is enough); the canceled regular game stays out of the list.
+  // Zip 88: on the night itself the row hides (the night card at the top is enough).
+  // Zip 161: the canceled regular game on the night is no longer dropped here (that left it on every player screen with no way to reach its
+  // menu): the server marks it hidden from this list AND from players together (server/zip161.ts), so Settings > Hidden games can restore it.
   const tour = tour0 && !nightOnAt(tour0, ctx.d.now, ctx.d.group.timezone) ? tour0 : null;
-  const list = ctx.d.sessions.filter(
-    (s) => Date.parse(s.endsAt) > nowMs && s.hiddenFromList !== true && !(tour0 && s.state.flags.canceled && gameDayKey(s.startsAt, tz0) === tour0.finalDate),
-  );
+  const list = ctx.d.sessions.filter((s) => Date.parse(s.endsAt) > nowMs && s.hiddenFromList !== true);
   // Round 2: only THIS WEEK's games start open and every later week starts folded (a tap flips one). With nothing left this week, the first
   // game opens so the screen is never all folded. (Without round 2: the top 2, as the new layout always did.)
   // Zip 86: this week's games are full cards, next week and later slim rows, always (no more "the first game opens" when this week is empty).

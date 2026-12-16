@@ -162,7 +162,8 @@ async function load(ctx: Ctx, group: GroupRow): Promise<Loaded> {
       )
       .bind(group.id, from),
     ctx.db
-      .prepare("SELECT id, name, final_date, start_minutes, minutes FROM tournaments WHERE group_id = ? AND final_date IS NOT NULL AND status NOT IN ('canceled', 'ended', 'signup')")
+      // Zip 161: any tournament with a final date that is not canceled or ended is a tournament night, sign-up status included.
+      .prepare("SELECT id, name, final_date, start_minutes, minutes FROM tournaments WHERE group_id = ? AND final_date IS NOT NULL AND status NOT IN ('canceled', 'ended')")
       .bind(group.id),
   ]);
   return {

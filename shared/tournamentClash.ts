@@ -1,5 +1,5 @@
 // Zip 80 (🎾80.leftovers, Alex): a regular game scheduled on the same date as a finalized tournament. The organizer's Home shows one alert card,
-// "Tue Dec 1 has a regular game and The Cold Open.", with Cancel game (the usual cancel flow) and the card's X. Nothing for players. Worked out
+// (Zip 161 words) "A game is also on Tue Dec 1. Cancel it?", with Cancel game (the usual cancel flow) and the card's X. Nothing for players. Worked out
 // on the organizer's phone from the dashboard it already has (the games and the tournament): no new database read, no new switch (it rides
 // Tournaments, like every tournament zip since 57).
 import { localParts } from './time';
@@ -25,7 +25,9 @@ export function clashingGames<G extends { id: string; startsAt: string; canceled
   return games.filter((g) => !g.canceled && gameDayKey(g.startsAt, tz) === t.finalDate);
 }
 
-/** "Tue Dec 1 has a regular game and The Cold Open." (two games that day: "has 2 regular games"). */
-export function clashWords(dayKey: string, tournamentName: string, count = 1): string {
-  return `${dayLong(dayKey).replace(',', '')} has ${count === 1 ? 'a regular game' : `${count} regular games`} and ${tournamentName}.`;
+/** Zip 161 (Alex): "A game is also on Tue Jan 19. Cancel it?" (two games that day: "2 games are also on ... Cancel them?"). Was Zip 80's
+ *  "Tue Dec 1 has a regular game and The Cold Open." */
+export function clashWords(dayKey: string, count = 1): string {
+  const day = dayLong(dayKey).replace(',', '');
+  return count === 1 ? `A game is also on ${day}. Cancel it?` : `${count} games are also on ${day}. Cancel them?`;
 }

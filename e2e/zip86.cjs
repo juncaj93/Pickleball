@@ -334,6 +334,11 @@ const cutOrBroken = (page, sel) =>
         ['Parker', 'who', '.sheet'],
       ]) {
         const { page, ctx } = await b.playerPage(who, { width: 390 });
+        // Zip 161: a two-week-out row past the last showing game waits for More games.
+        if (await page.locator('[data-later-toggle][aria-expanded="false"]').count()) {
+          await page.locator('[data-later-toggle]').click();
+          await page.waitForTimeout(400);
+        }
         const btn = page.locator(`[data-tour-row-btn="${action}"]`);
         assert((await btn.count()) === 1, `${who}: ${action}`);
         await btn.click();
@@ -344,6 +349,10 @@ const cutOrBroken = (page, sel) =>
       }
       {
         const { page, ctx } = await b.playerPage('Vic', { width: 390 });
+        if (await page.locator('[data-later-toggle][aria-expanded="false"]').count()) {
+          await page.locator('[data-later-toggle]').click();
+          await page.waitForTimeout(400);
+        }
         const btn = page.locator('[data-tour-row-btn="lock"]');
         assert((await btn.count()) === 1, 'Vic: Lock in');
         assert((await page.locator('[data-tour-row] [data-tc-drop], [data-tour-row] .tc-link').count()) === 0, 'never Drop out on the row');
