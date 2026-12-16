@@ -13,6 +13,7 @@
 //  - Never more than the price shown at the tap: the server checks the amount the screen showed and answers "Look again" if it changed.
 //  - The organizer still plays free ($0).
 import { formatPrice } from './money';
+import { localParts } from './time';
 
 /** The Settings row's task, the private link (organizer phones only: it shows the gear sheet's two rows) and the kill switch. */
 export const EARLY_BIRD = {
@@ -106,15 +107,30 @@ const HOUR = 3_600_000;
 const MINUTE = 60_000;
 
 /**
- * The small line under the buttons before the deadline: "Save $2 for 2 more days" (whole days left, gray); on the last day (under 24 hours) it
- * counts hours and turns gold: "Save $2 for 9 more hours"; under an hour: "Save $2 for 40 more minutes". Null once the deadline has passed.
+ * Zip 163: ONE day count for the early bird, used by the card's line and the Pay sheet's line: whole CALENDAR days from today to the early
+ * deadline's own date, in the group's time zone (a deadline at exactly midnight ends the day before). 0 = the deadline is today.
  */
-export function saveLine(saveCents: number, untilMs: number, nowMs: number): { text: string; gold: boolean } | null {
+export function earlyDaysLeft(untilMs: number, nowMs: number, tz: string): number {
+  const end = localParts(untilMs - 1, tz);
+  const now = localParts(nowMs, tz);
+  return Math.round((Date.UTC(end.year, end.month - 1, end.day) - Date.UTC(now.year, now.month - 1, now.day)) / DAY);
+}
+
+/** Zip 163: the Pay sheet's words for that count: "ends today", "ends tomorrow", "ends in 15 days". */
+export const earlyEndsWords = (days: number): string => (days <= 0 ? 'ends today' : days === 1 ? 'ends tomorrow' : `ends in ${days} days`);
+
+/**
+ * The small line under the buttons before the deadline: "Save $2 for 2 more days" (gray); on the last day (under 24 hours) it counts hours
+ * and turns gold: "Save $2 for 9 more hours"; under an hour: "Save $2 for 40 more minutes". Null once the deadline has passed.
+ * Zip 163: the days are the same calendar-day count as the Pay sheet's "ends in N days" (earlyDaysLeft), so the two never differ by one.
+ */
+export function saveLine(saveCents: number, untilMs: number, nowMs: number, tz = 'America/Detroit'): { text: string; gold: boolean } | null {
   const left = untilMs - nowMs;
   if (left <= 0 || saveCents <= 0) return null;
   const save = `Save ${formatPrice(saveCents)}`;
-  if (left >= DAY) {
-    const d = Math.floor(left / DAY);
+  // A deadline date of today counts hours even with 24 hours left (a midnight deadline), so the card never says "1 more day" beside "ends today".
+  const d = left >= DAY ? earlyDaysLeft(untilMs, nowMs, tz) : 0;
+  if (d >= 1) {
     return { text: `${save} for ${d} more ${d === 1 ? 'day' : 'days'}`, gold: false };
   }
   if (left >= HOUR) {
@@ -147,12 +163,13 @@ export function earlyCardOf(
   k: { priceCents: number; payBy: string | null; early?: { regularCents: number; earlyCents: number; until: string }; mine: { creditCents: number; paidCents: number; claimCents: number } | null },
   payByWords: (iso: string) => string,
   nowMs: number,
+  tz = 'America/Detroit',
 ): { strikeCents: number | null; line: { text: string; gold: boolean } | null } | null {
   const e = k.early;
   if (!e) return null;
   const empty = !k.mine || k.mine.creditCents + k.mine.paidCents + k.mine.claimCents === 0;
   if (empty && k.priceCents === e.earlyCents && e.earlyCents < e.regularCents) {
-    return { strikeCents: e.regularCents, line: saveLine(e.regularCents - e.earlyCents, Date.parse(e.until), nowMs) };
+    return { strikeCents: e.regularCents, line: saveLine(e.regularCents - e.earlyCents, Date.parse(e.until), nowMs, tz) };
   }
   return { strikeCents: null, line: k.payBy ? { text: `Pay by ${clockShort(payByWords(k.payBy))}`, gold: false } : null };
 }

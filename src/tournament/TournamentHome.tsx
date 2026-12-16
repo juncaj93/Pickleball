@@ -20,6 +20,7 @@ import { api, ApiError, useNow, VIEW_ONLY_MESSAGE } from '../lib';
 import { AlertCard } from '../AlertCard';
 import { missedDate, ticketStateOf } from '../../shared/tournamentNudge';
 import { slimTourOf, type SlimTour } from '../../shared/slimTour';
+import { TOUR_ROW_ACTION } from '../TourListRow';
 import { ConfirmDialog, Pickleball, Sheet, useToast } from '../ui';
 import type { ClaimVia } from '../../shared/payCheck';
 import { PaySheet } from '../PaySheet';
@@ -230,6 +231,15 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
     else if (sl.action === 'join') void joinWaitlist();
     else setSheet(t.status === 'tickets' ? 'overlay' : 'who');
   };
+
+  // Zip 163: the tournament's row in the games list (src/TourListRow.tsx) sends its button here; it runs exactly what the slim row's button runs.
+  const slimRef = useRef<(() => void) | null>(null);
+  slimRef.current = slim ? slimTap(slim) : null;
+  useEffect(() => {
+    const on = () => slimRef.current?.();
+    window.addEventListener(TOUR_ROW_ACTION, on);
+    return () => window.removeEventListener(TOUR_ROW_ACTION, on);
+  }, []);
 
   // Zip 79: an ended tournament is one row (the name and Standings); on the night a player in it keeps Your rounds / Your games under it, and an
   // Americano night plays Zip 77's reveal first on this phone (RoundsBody: the row takes the card's top once the board is closed).
@@ -751,7 +761,7 @@ function CardShell({
  */
 function EarlyFoot({ k, tz, finalDate }: { k: PlayerTicketsView; tz: string; finalDate: string | null }) {
   const now = useNow(15_000);
-  const c = earlyCardOf(k, (iso) => payByLabel(iso, tz, finalDate), now);
+  const c = earlyCardOf(k, (iso) => payByLabel(iso, tz, finalDate), now, tz);
   if (!c?.line) return null;
   return (
     <p className={c.line.gold ? 'tc-early-foot tc-early-gold' : 'tc-early-foot'} data-tc-early={c.strikeCents !== null ? (c.line.gold ? 'last' : 'save') : 'after'}>

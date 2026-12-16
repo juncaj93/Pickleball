@@ -11,6 +11,10 @@ import { creditBackNote } from '../../shared/pricing';
 import { zonedTimeToUtc } from '../../shared/time';
 import { calmShowsSuggestion } from '../../shared/previewCalm';
 import { isUsualDay } from '../../shared/schedule';
+import { listTourOf } from '../../shared/slimTour';
+import { startLabel } from '../../shared/tournament';
+import { TourListRow } from '../TourListRow';
+import { withTourRow } from '../tourRow';
 import { formatTime, DEFAULT_TIMEZONE, isTodayWord, sameDayTag, sameDayWord, playerDay, shortDayWord, suggestDay, wantInSubline, wantInTitle, needsCardWords, formatMonthDay, formatShortDate, cardTime, cardTimeText, formatTimeRange, formatWeekday, localParts, weekTier, laterWeekLine, type WeekTier } from '../../shared/time';
 import { creditHintText, creditUsedMessage, droppedText, dropMoneyLine, joinedCreditText } from '../../shared/credit';
 import { adjustedPlayerLine, latestAdjustment, signedPrice } from '../../shared/adjustCredit';
@@ -1053,17 +1057,34 @@ export function PlayerHome({
                   </button>
                 </div>
               )}
-              {/* Zip 162: no tournament row in the list any more: the pinned slim row at the top replaces it (src/tournament/TournamentHome.tsx). */}
-              {rows.map((it, gi, all) => {
-                const i = gi;
-                const at = it.s.startsAt;
+              {/* Zip 163 (mocks A and B): 14 or more days before the tournament, its game-card row sits in the list on its date (with the pinned
+                  slim row at the top). Zip 161's rule while More games is folded; My games: only when they are on its list. */}
+              {withTourRow(rows, !__E2E_BIG_TOUR__ && view!.tournament && !(mineOnly && !view!.tournament.me) ? listTourOf(view!.tournament, Date.parse(g.now), tz) : null, shownSessions.length < filtered.length).map((it, i, all) => {
+                const at = it.tour ? it.tour.at : it.s.startsAt;
                 const tier = weekTier(at, Date.parse(g.now), tz);
                 const prevIt = i > 0 ? all[i - 1] : null;
-                const prev = prevIt ? weekTier(prevIt.s.startsAt, Date.parse(g.now), tz) : null;
+                const prevAt = prevIt ? (prevIt.tour ? prevIt.tour.at : prevIt.s.startsAt) : null;
+                const prev = prevAt ? weekTier(prevAt, Date.parse(g.now), tz) : null;
                 // One header per tier: THIS WEEK, NEXT WEEK, LATER (every week after next shares one).
                 const header = prev !== tier ? TIER_LABEL[tier] : null;
-                // Zip 107: inside LATER, a thin line where the week changes.
-                const line = prevIt ? laterWeekLine(prevIt.s.startsAt, at, Date.parse(g.now), tz) : false;
+                // Zip 107: inside LATER, a thin line where the week changes (the tournament's row counts as a row of its own week).
+                const line = prevAt ? laterWeekLine(prevAt, at, Date.parse(g.now), tz) : false;
+                if (it.tour) {
+                  const tv = view!.tournament!;
+                  return (
+                    <Fragment key="tour-row">
+                      {line && <WeekLine />}
+                      {header && (
+                        <div className={`week-break tier-${tier}`}>
+                          <h3>{header}</h3>
+                          {i === 0 && <GameFilterToggle filter={filter} onChange={setFilter} />}
+                        </div>
+                      )}
+                      <TourListRow day={tv.finalDate!} name={tv.name} time={startLabel(tv.start)} length={lengthWords(tv.minutes)} action={it.tour.action} label={it.tour.label} tier={tier} />
+                    </Fragment>
+                  );
+                }
+                const gi = it.gi;
                 const { s, leaving } = it;
                 return (
                   <Fragment key={s.id}>

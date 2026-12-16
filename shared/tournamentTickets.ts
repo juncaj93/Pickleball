@@ -16,6 +16,7 @@
 import { formatShortDate, formatTime, formatWeekdayShort, localParts, zonedTimeToUtc } from './time';
 import { dayParts } from './tournament';
 import { formatPrice } from './money';
+import { earlyDaysLeft, earlyEndsWords } from './earlyBird';
 
 export type TicketPlace = 'spot' | 'line' | 'none';
 
@@ -261,11 +262,8 @@ export function paySheetLines(
   const untilMs = e ? Date.parse(e.until) : NaN;
   let early: string | null = null;
   if (e && k.priceCents === e.earlyCents && e.earlyCents < e.regularCents && Number.isFinite(untilMs) && nowMs < untilMs) {
-    // The deadline's own date (a deadline at exactly midnight ends the day before), counted in whole calendar days from today.
-    const end = localParts(untilMs - 1, tz);
-    const now = localParts(nowMs, tz);
-    const days = Math.round((Date.UTC(end.year, end.month - 1, end.day) - Date.UTC(now.year, now.month - 1, now.day)) / 86_400_000);
-    const ends = days <= 0 ? 'ends today' : days === 1 ? 'ends tomorrow' : `ends in ${days} days`;
+    // Zip 163: the shared calendar-day count (shared/earlyBird.ts earlyDaysLeft), the same one the card's "Save $2 for N more days" uses.
+    const ends = earlyEndsWords(earlyDaysLeft(untilMs, nowMs, tz));
     early = `Saving ${formatPrice(e.regularCents - e.earlyCents)} with early bird · ${ends}`;
   }
   return { priceCents: k.priceCents, early, creditCents: Math.max(0, k.mine?.creditCents ?? 0) };

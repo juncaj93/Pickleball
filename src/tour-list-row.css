@@ -1,0 +1,130 @@
+/* Zip 163 (mock B): the tournament's row in the player's games list (src/TourListRow.tsx). A normal game card (.sched, its tile and time)
+   with three things on the right: the small spaced TOURNAMENT label, the name on one line, and one button. Light: a normal light card, the
+   label in the site green, the date tile filled dark green with lime weekday and month and a white number. Dark: a dark green card (the
+   tournament ticket's own tokens) with a 1 px green line inside, the tile see-through with a 2 px green outline. Lime means "tournament"
+   (docs/DESIGN.md): the lime button is the slim row's own Sign up / Lock in; Who's in is the soft gray one. */
+.schedule .sched.tl-row {
+  --tl-kicker: var(--primary);
+  --tl-gray-bg: color-mix(in srgb, var(--ink) 10%, var(--surface));
+  --tl-gray-ink: var(--ink);
+  --tile-ol-w: 2px;
+  --tile-ol-c: var(--tour-line);
+}
+.schedule .tl-row .tile.ptile.tl-tile {
+  background: linear-gradient(180deg, var(--tour-bg-top) 0%, var(--tour-bg-deep) 100%);
+}
+.schedule .tl-row .tl-tile .dow,
+.schedule .tl-row .tl-tile .mon {
+  color: var(--ball);
+}
+.schedule .tl-row .tl-tile .day {
+  color: var(--tour-ink);
+}
+:root[data-theme='dark'] .schedule .sched.tl-row {
+  --tl-kicker: var(--ball);
+  --tl-gray-bg: rgb(255 255 255 / 12%);
+  --tl-gray-ink: var(--tour-ink);
+  --tile-ol-c: color-mix(in srgb, var(--tour-mint) 35%, var(--tour-line));
+  background:
+    radial-gradient(120% 90% at 18% 0%, var(--tour-bg-top) 0%, rgb(0 0 0 / 0%) 60%),
+    linear-gradient(180deg, var(--tour-bg) 0%, var(--tour-bg-deep) 100%);
+  border-color: var(--tour-line);
+  color: var(--tour-ink);
+}
+:root[data-theme='dark'] .schedule .tl-row .tile.ptile.tl-tile {
+  background: transparent;
+}
+:root[data-theme='dark'] .schedule .tl-row .sched-time {
+  color: var(--tour-ink);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .schedule .sched.tl-row {
+    --tl-kicker: var(--ball);
+    --tl-gray-bg: rgb(255 255 255 / 12%);
+    --tl-gray-ink: var(--tour-ink);
+    --tile-ol-c: color-mix(in srgb, var(--tour-mint) 35%, var(--tour-line));
+    background:
+      radial-gradient(120% 90% at 18% 0%, var(--tour-bg-top) 0%, rgb(0 0 0 / 0%) 60%),
+      linear-gradient(180deg, var(--tour-bg) 0%, var(--tour-bg-deep) 100%);
+    border-color: var(--tour-line);
+    color: var(--tour-ink);
+  }
+  :root:not([data-theme='light']) .schedule .tl-row .tile.ptile.tl-tile {
+    background: transparent;
+  }
+  :root:not([data-theme='light']) .schedule .tl-row .sched-time {
+    color: var(--tour-ink);
+  }
+}
+/* The right side: label, name, button, the same gap between each (mock B). */
+.schedule .tl-row .tl-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
+  padding: 2px 0;
+}
+.tl-kicker {
+  margin: 0;
+  font-size: max(11px, 0.72rem);
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  color: var(--tl-kicker);
+}
+/* ONE line at 375 and 393 wide, never wraps, never cut (names are never cut, tests/zip78-look.test.ts). */
+.tl-name {
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.tl-btn {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 12px;
+  font: inherit;
+  font-size: 1.02rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--fast) var(--ease), filter var(--fast);
+}
+.tl-btn:active {
+  transform: scale(0.97);
+  filter: brightness(0.94);
+}
+.tl-btn:focus-visible {
+  outline: 3px solid var(--tl-kicker);
+  outline-offset: 2px;
+}
+.tl-lime {
+  background: var(--ball);
+  color: var(--ball-ink);
+}
+.tl-gray {
+  background: var(--tl-gray-bg);
+  color: var(--tl-gray-ink);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tl-btn {
+    transition: none;
+  }
+  .tl-btn:active {
+    transform: none;
+  }
+}
+/* Dark: the length line under the time is the ticket's light gray (mock B), not the dim gray of a normal card. */
+:root[data-theme='dark'] .schedule .tl-row .z9-length {
+  color: var(--tour-sub);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .schedule .tl-row .z9-length {
+    color: var(--tour-sub);
+  }
+}

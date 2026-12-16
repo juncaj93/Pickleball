@@ -32,6 +32,9 @@ export type SlimTour = { action: SlimAction; label: string; when: string };
 /** More than this before the start: the slim row. */
 export const SLIM_AHEAD_MS = 7 * 86_400_000;
 
+/** Zip 163: this far or more before the start, the tournament ALSO has a game-card row in the player's games list (mocks A and B). */
+export const LIST_AHEAD_MS = 14 * 86_400_000;
+
 /** The big card's main button for this state, or null when it has none the slim row can carry. */
 export function slimActionOf(t: PlayerTournamentView): SlimAction | null {
   if (t.status !== 'date_picked' && t.status !== 'tickets') return null;
@@ -67,4 +70,17 @@ export function slimTourOf(t: PlayerTournamentView, nowMs: number, tz: string): 
   const action = slimActionOf(t);
   if (!action) return null;
   return { action, label: SLIM_LABEL[action], when: `${dayLong(t.finalDate!)} · ${startLabel(t.start)}` };
+}
+
+/**
+ * Zip 163 (mocks A and B): the tournament's row in the player's games list, on its date, while it is 14 or more days away. Only with the
+ * pinned slim row (same button, same action); never canceled or finished (the slim row already rules those out). 8 to 13 days: the slim row
+ * only; within 7 days: the big card only. `at`: the start as an ISO time, for its place in the list.
+ */
+export function listTourOf(t: PlayerTournamentView, nowMs: number, tz: string): (SlimTour & { at: string }) | null {
+  if (!t.finalDate || t.status === 'canceled' || t.status === 'ended' || t.results) return null;
+  const startMs = startMsOf(t.finalDate, t.start, tz);
+  if (startMs - nowMs < LIST_AHEAD_MS) return null;
+  const slim = slimTourOf(t, nowMs, tz);
+  return slim ? { ...slim, at: new Date(startMs).toISOString() } : null;
 }

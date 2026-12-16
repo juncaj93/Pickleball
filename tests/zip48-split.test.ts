@@ -36,7 +36,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // credit held back until each card is flipped, the chip's hold, the one-row player header rules), about 0.5 KB script and 0.35 KB style
 // gzipped; the reveal itself (cards, flight, burst) stays in the lazy TourAwards file. Main (Zip 89) about 146.2 KB script, this zip 146.7.
 // Zip 102: script 147.0 to 147.5 (the skin store starts from the first paint, about 0.2 KB gzipped), total 181.8 to 182.3.
-export const BUDGET = { scriptKB: 147.5, styleKB: 36.5, pageKB: 1.5, totalKB: 182.3 };
+// Zip 163: script 147.5 to 147.9 on purpose (total 182.3 to 182.7): the tournament's game-card row is back in the player's games list
+// (src/TourListRow.tsx, src/tourRow.ts, shared/slimTour.ts listTourOf; about 0.2 KB gzipped, close to what Zip 162 removed). Main 147.4 KB.
+export const BUDGET = { scriptKB: 147.9, styleKB: 36.5, pageKB: 1.5, totalKB: 182.7 };
 
 const ROOT = join(__dirname, '..');
 let split = '';

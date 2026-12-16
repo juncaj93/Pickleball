@@ -52,7 +52,7 @@ clear type, quick to scan. All of it lives in `src/styles.css`, tokens first.
 - **Filled buttons are green or neutral.** The main action is green (`--primary`); everything else is the neutral secondary (gray fill, ink
   words). Amber, blue and purple are for chips, badges and alert tints only. "Mark paid", "Request" and "Text" are the small secondary
   button everywhere (44 px, gray fill, ink words). **Lime means "tournament"** (Alex, Zip 80): every action button on the dark tournament
-  ticket and tournament card is lime, the one ball token (`--ball` with `--ball-ink` words; `.tc-lime`: Sign up, Lock in (Zip 162: no price), Hold my spot, the slim row's button,
+  ticket and tournament card is lime, the one ball token (`--ball` with `--ball-ink` words; `.tc-lime`: Sign up, Lock in (Zip 162: no price), Hold my spot, the slim row's button, Zip 163's games-list tournament row button (`.tl-lime`),
   and the results row's Standings pill, Zip 79). **Enter score on the green Up next card is white with green words** (`.tc-gd-wewon`, both
   styles; Alex likes it). Regular game buttons stay the site green.
 - **Sizes.** Buttons: normal 46 px (`--btn-h`), small 44 (`--btn-h-sm`), big 54 (`--btn-h-lg`), one corner (`--btn-r`). Chips: one size

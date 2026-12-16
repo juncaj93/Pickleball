@@ -134,5 +134,6 @@ module.exports = {
   'zip159',
   'zip160',
   'zip162',
+  'zip163',
   ],
 };

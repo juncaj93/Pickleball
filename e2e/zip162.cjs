@@ -133,7 +133,8 @@ async function main() {
           assert(squash(await row.locator('.tc-slim-when').innerText()) === 'Fri, Nov 20 · 7:30 PM', await row.locator('.tc-slim-when').innerText());
           assert(squash(await row.innerText()) === `The Americano Classic Fri, Nov 20 · 7:30 PM ${label}`, `no extra words: ${squash(await row.innerText())}`);
           assert((await p.page.locator('.tc-short, [data-tc-stub], .tc-balls').count()) === 0, 'no big card, no date block, no balls');
-          assert((await p.page.locator('[data-tour-row], .tw-row').count()) === 0, 'no tournament row in the games list');
+          // Zip 163: 18 days away, the tournament's game-card row is back in the list (e2e/zip163.cjs); never the old Zip 86 row.
+          assert((await p.page.locator('.tw-row').count()) === 0, 'no old tournament row in the games list');
           // The slim row sits where the big card sat: above the games list.
           const above = await p.page.evaluate(() => {
             const r = document.querySelector('[data-tc-slim]').getBoundingClientRect();
@@ -169,14 +170,14 @@ async function main() {
       await p.page.locator('[data-tc-slim-btn="lock"]').click();
       const sheet = p.page.locator('dialog.sheet[open]');
       await sheet.waitFor({ timeout: 8000 });
-      assert(squash(await sheet.locator('h2').innerText()) === 'Pay Alex $14', await sheet.locator('h2').innerText());
+      assert(squash(await sheet.locator('h2').innerText()) === 'Pay Entry', await sheet.locator('h2').innerText()); // Zip 163
       const block = sheet.locator('[data-pay-ticket]');
       assert(squash(await block.innerText()) === 'The Americano Classic $14 Saving $2 with early bird · ends in 15 days', squash(await block.innerText()));
       assert((await block.locator('[data-tc-pay-credit]').count()) === 0, 'no credit row');
       // The block sits between the title and Open Venmo; Open Venmo, Copy and I paid are as before.
       const order = await sheet.evaluate((d) => {
         const b = d.querySelector('[data-pay-ticket]').getBoundingClientRect().bottom;
-        const v = [...d.querySelectorAll('a.btn')].find((a) => a.textContent.trim() === 'Open Venmo').getBoundingClientRect().top;
+        const v = [...d.querySelectorAll('a.btn')].find((a) => a.textContent.trim().startsWith('Open Venmo')).getBoundingClientRect().top;
         return b <= v;
       });
       assert(order, 'the block is above Open Venmo');
@@ -192,7 +193,8 @@ async function main() {
       await p.page.locator('[data-tc-slim-btn="lock"]').click();
       const sheet = p.page.locator('dialog.sheet[open]');
       await sheet.waitFor({ timeout: 8000 });
-      assert(squash(await sheet.locator('h2').innerText()) === 'Pay Alex $9', await sheet.locator('h2').innerText());
+      assert(squash(await sheet.locator('h2').innerText()) === 'Pay Entry', await sheet.locator('h2').innerText()); // Zip 163
+      assert(squash(await sheet.locator('a.btn').first().innerText()) === 'Open Venmo · $9', await sheet.locator('a.btn').first().innerText());
       const block = sheet.locator('[data-pay-ticket]');
       assert(squash(await block.innerText()) === 'The Americano Classic $14 Saving $2 with early bird · ends in 15 days Credit −$5', squash(await block.innerText()));
       await p.page.screenshot({ path: path.join(SHOTS, `B-credit-${scheme}.png`) });

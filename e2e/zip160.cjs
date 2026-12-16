@@ -7,7 +7,7 @@
  *      yet.", Paid and Not paid; the Home badge counts it. Not paid: the card goes and Ryan owes $14 again. Paid: the card goes, Ryan stays paid.
  *   C  Players > Ryan > details: PAYMENT at the top, one switch "Pays another way"; ON: Ryan's I paid shows the card at once, "Tapped I paid."
  *   D  Tickets with credit (Zip 162: inside the last 7 days, the big card): the button just says "Lock in", no credit line; the Pay sheet
- *      says "Pay Alex $9" with the $14 and Credit −$5; full credit locks in with no sheet.
+ *      says "Pay Entry" (Zip 163) and "Open Venmo · $9" with the $14 and Credit −$5; full credit locks in with no sheet.
  * Starts its own dev server with the fake group (e2e/layout-lib.cjs), clock Mon Nov 2, 9:00 AM Eastern.
  */
 const path = require('node:path');
@@ -232,7 +232,9 @@ async function main() {
     await p.page.locator('.tc [data-tc-lock]').first().click();
     const sheet = p.page.locator('dialog.sheet[open]');
     await sheet.waitFor({ timeout: 8000 });
-    assert(squash(await sheet.locator('h2').innerText()) === 'Pay Alex $9', await sheet.locator('h2').innerText());
+    // Zip 163: the ticket sheet is "Pay Entry"; the amount after credit is on Open Venmo.
+    assert(squash(await sheet.locator('h2').innerText()) === 'Pay Entry', await sheet.locator('h2').innerText());
+    assert(squash(await sheet.locator('a.btn').first().innerText()) === 'Open Venmo · $9', await sheet.locator('a.btn').first().innerText());
     assert(squash(await sheet.locator('[data-pay-ticket]').innerText()) === 'The Cold Open $14 Saving $2 with early bird · ends in 2 days Credit −$5', squash(await sheet.locator('[data-pay-ticket]').innerText()));
     await p.page.screenshot({ path: path.join(SHOTS, 'D-pay-sheet.png') });
     await p.ctx.close();

@@ -56,8 +56,10 @@ export function PaySheet({
   const parsed = parseVenmoHandle(g.group.venmoUrl);
   const handle = parsed.ok && parsed.handle && !parsed.handle.startsWith('id:') ? parsed.handle : null;
   const zelle = (g.group.zelleNumber ?? '').trim();
+  // Zip 163 (mock C): a ticket's sheet is "Pay Entry" and its Open Venmo carries the amount ("Open Venmo · $13", the same cents as the link).
+  // A game's sheet is unchanged ("Pay Alex $14", "Open Venmo").
   return (
-    <Sheet open={open} title={`Pay ${first} ${formatPrice(cents)}`} onClose={onClose}>
+    <Sheet open={open} title={ticket ? 'Pay Entry' : `Pay ${first} ${formatPrice(cents)}`} onClose={onClose}>
       <div className="pay-sheet" data-pay-sheet>
         {ticket && (
           <div className="tc-pay" data-pay-ticket>
@@ -102,7 +104,7 @@ export function PaySheet({
               openVenmo(e, pay);
             }}
           >
-            Open Venmo
+            {ticket ? `Open Venmo · ${formatPrice(cents)}` : 'Open Venmo'}
           </a>
           {handle && (
             <button
