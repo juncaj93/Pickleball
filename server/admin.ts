@@ -807,8 +807,6 @@ export async function decide(ctx: Ctx, body: Record<string, unknown>) {
     }
     // A reopened game is a normal game again: it shows to players (a hide only ever applies to a canceled game).
     await setHiddenFromPlayers(ctx.db, group.id, session.id, false, ctx.nowIso);
-    // Zip 161: and back on the organizer's list (a canceled game hidden from it, by hand or on a tournament night, is live again).
-    await setAdminHiddenGame(ctx.db, group.id, session.id, false, ctx.nowIso);
     await audit(ctx.db, group.id, session.id, 'session_reopened', {}, ctx.nowIso);
     return { ok: true, changed: true };
   }
