@@ -8,9 +8,9 @@ const g = (id: string, startsAt: string, canceled = false) => ({ id, startsAt, c
 const tour = (status: string, finalDate: string | null) => ({ status, finalDate });
 
 describe('zip 80: a regular game on a tournament night', () => {
-  it('the words: "Tue Dec 1 has a regular game and The Cold Open."', () => {
-    expect(clashWords('2026-12-01', 'The Cold Open')).toBe('Tue Dec 1 has a regular game and The Cold Open.');
-    expect(clashWords('2026-12-17', 'Winter Classic', 2)).toBe('Thu Dec 17 has 2 regular games and Winter Classic.');
+  it('the words (Zip 161): "A game is also on Tue Dec 1. Cancel it?"', () => {
+    expect(clashWords('2026-12-01')).toBe('A game is also on Tue Dec 1. Cancel it?');
+    expect(clashWords('2026-12-17', 2)).toBe('2 games are also on Thu Dec 17. Cancel them?');
   });
 
   it('the Eastern day decides (an 8:00 PM game is still Tuesday though it is Wednesday in UTC)', () => {

@@ -46,7 +46,7 @@ async function check(name, fn) {
           await card.waitFor({ timeout: 30000 });
           assert((await card.count()) === 1, 'one card');
           const words = flat(await card.innerText());
-          assert(words.includes('Tue Dec 1 has a regular game and The Cold Open.'), words);
+          assert(words.includes('A game is also on Tue Dec 1. Cancel it?'), words);
           const btn = card.locator('[data-tm-clash-cancel]');
           const box = await btn.boundingBox();
           assert(box && box.height >= 44, `Cancel game is ${box && box.height} px tall`);
@@ -77,7 +77,7 @@ async function check(name, fn) {
           await a.ctx.close();
           // A player never sees it.
           const v = await h.playerPage('Vic', { width, scheme });
-          assert(!(await v.page.evaluate(() => document.body.innerText)).includes('has a regular game and'), 'not on a player screen');
+          assert(!(await v.page.evaluate(() => document.body.innerText)).includes('is also on Tue Dec 1'), 'not on a player screen');
           await v.ctx.close();
         });
 

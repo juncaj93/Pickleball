@@ -12,6 +12,7 @@ import { calmShowsSuggestion } from '../../shared/previewCalm';
 import { isUsualDay } from '../../shared/schedule';
 import { dayParts, planRange } from '../../shared/tournament';
 import { type TourRowAction, TourWeekRow } from '../TourWeekRow';
+import { type TourRowItem, withTourRow } from '../tourRow';
 import { formatTime, DEFAULT_TIMEZONE, isTodayWord, sameDayTag, sameDayWord, playerDay, shortDayWord, suggestDay, wantInSubline, wantInTitle, needsCardWords, formatMonthDay, formatShortDate, cardTime, cardTimeText, formatTimeRange, formatWeekday, localParts, weekTier, laterWeekLine, type WeekTier } from '../../shared/time';
 import { creditHintText, creditUsedMessage, droppedText, dropMoneyLine, joinedCreditText } from '../../shared/credit';
 import { adjustedPlayerLine, latestAdjustment, signedPrice } from '../../shared/adjustCredit';
@@ -208,8 +209,8 @@ function useFadeOut(items: PlayerSessionView[]): { s: PlayerSessionView; leaving
   return out;
 }
 
-/** Zip 86: the tournament's row in the week list (pictures 1, 2, 3): only once its date is final, next week or later, never canceled or over. */
-type TourRowItem = { at: string; day: string; name: string; sub: string; action: TourRowAction | null };
+/** Zip 86: the tournament's row in the week list (pictures 1, 2, 3): only once its date is final, next week or later, never canceled or over.
+ *  (Its type and where it goes in the list: src/tourRow.ts.) */
 function tourRowOf(v: GroupView, nowMs: number, tz: string, mineOnly: boolean): TourRowItem | null {
   const t = v.tournament;
   if (!t || !t.finalDate || (t.status !== 'tickets' && t.status !== 'date_picked') || t.results || (mineOnly && !t.me)) return null;
@@ -232,17 +233,6 @@ function canLock(t: NonNullable<GroupView['tournament']>): boolean {
   if (k.full) return false;
   if (mine?.place === 'line') return mine.creditCents + mine.paidCents < k.priceCents && mine.claimCents === 0;
   return true;
-}
-/** Zip 86: the game rows with the tournament's row put in by time (before the first game that starts after it, else last).
- *  Zip 99 (Alex): when the row would be the FIRST card in the list and the big tournament card is showing above it, the row is left out (the
- *  big card already says it). Its week heading then goes with it unless a game under it keeps it (the headings follow the cards listed). */
-function withTourRow<R extends { s: PlayerSessionView; leaving: boolean }>(rows: R[], tour: TourRowItem | null, bigCard: boolean): (({ tour: null; gi: number } & R) | { tour: TourRowItem })[] {
-  const out: (({ tour: null; gi: number } & R) | { tour: TourRowItem })[] = rows.map((r, gi) => ({ ...r, tour: null, gi }));
-  if (!tour) return out;
-  const i = rows.findIndex((r) => Date.parse(r.s.startsAt) > Date.parse(tour.at));
-  if (bigCard && (i === 0 || rows.length === 0)) return out;
-  out.splice(i < 0 ? out.length : i, 0, { tour });
-  return out;
 }
 /** Zip 99: the big tournament card (src/tournament/TournamentHome.tsx TicketCard) shows: a tournament not over, not on its night or its reveal. */
 function bigTourCard(v: GroupView): boolean {
@@ -1094,7 +1084,7 @@ export function PlayerHome({
                   </button>
                 </div>
               )}
-              {withTourRow(rows, tourRowOf(view!, Date.parse(g.now), tz, mineOnly), bigTourCard(view!)).map((it, i, all) => {
+              {withTourRow(rows, tourRowOf(view!, Date.parse(g.now), tz, mineOnly), bigTourCard(view!), shownSessions.length < filtered.length).map((it, i, all) => {
                 const at = it.tour ? it.tour.at : it.s.startsAt;
                 const tier = weekTier(at, Date.parse(g.now), tz);
                 const prevIt = i > 0 ? all[i - 1] : null;

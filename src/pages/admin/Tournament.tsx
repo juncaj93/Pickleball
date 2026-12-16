@@ -2530,7 +2530,7 @@ function ClashCard({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
   const k = games.length ? `clash:${t.id}:${t.finalDate}:${games.map((g) => g.id).join(',')}` : '';
   const [seen, hide] = useStyleSeen(k);
   if (!games.length || seen) return null;
-  const title = clashWords(t.finalDate!, t.name, games.length);
+  const title = clashWords(t.finalDate!, games.length);
   return (
     <AlertCard
       as="section"

@@ -81,6 +81,7 @@ import { EXPECT_MAX, EXPECT_MIN, expectedPlayers, planMoney, savedExpect, timeMo
 import { boxCostCents, columnsOf, prizesOfRow, readPrizes, withPrizes } from '../shared/tournamentPrizes';
 import { namesWords, OVERACHIEVER, overCentsFor, overSavedOf, overWonOf } from '../shared/overachiever';
 import { adminOver, overNight } from './overachiever';
+import { hideCanceledOnTourNight } from './zip161';
 import { defaultPayBy, payByLabel, salesCutoffMs, startMsOf, ticketOwed } from '../shared/tournamentTickets';
 import { EARLY_BIRD, earlyLive, lockedAdjustCents, priceNow, ticketPrice } from '../shared/earlyBird';
 import { earlyBirdFlags, earlyBirdOn, earlyLocked, readCreateEarly } from './earlyBird';
@@ -2473,6 +2474,8 @@ export async function lockDate(ctx: Ctx, group: GroupRow, t: TournamentRow, body
     { tournament: t.name, date: dayLong(date as string), priceCents: ticketCents, payBy: payByLabel(payBy, group.timezone, date as string), plays: planRange(plays.start, plays.minutes), courts },
     ctx.nowIso,
   );
+  // Zip 161: a game already canceled on this night (no money on it) leaves Alex's list and the player screens together.
+  await hideCanceledOnTourNight(ctx, group, { day: date as string });
   return { ok: true, date, payBy, format: setFormat ?? formatOf(t), source: setSource ?? t.format_source ?? null, start: plays.start, minutes: plays.minutes, courts };
 }
 
