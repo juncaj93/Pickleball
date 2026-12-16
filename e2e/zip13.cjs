@@ -275,7 +275,8 @@ async function main() {
     });
     assert(m.title === 'Avery' && m.pen && m.close === 1, JSON.stringify(m));
     assert(m.penNextToName && m.closeRight, `pencil next to the name, ✕ alone on the right: ${JSON.stringify(m)}`);
-    assert(m.cards.join('|') === 'NOV 2026|MONEY|ALL TIME', m.cards.join('|'));
+    // Zip 160: PAYMENT (one switch, "Pays another way") is first.
+    assert(m.cards.join('|') === 'PAYMENT|NOV 2026|MONEY|ALL TIME', m.cards.join('|'));
     assert(m.money.slice(0, 3).join('|') === 'Owes|Held for a game|Credit', m.money.join('|'));
     assert(page.url().endsWith('/admin'), 'still the same screen');
     await shot(page, 'details');

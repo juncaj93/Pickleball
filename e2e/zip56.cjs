@@ -318,12 +318,15 @@ async function main() {
 
   // ---------------------------------------------------------------- D  Alex answers
   await check('D Alex taps Paid on Home: Parker is locked in ("You\'re in · 2 hours · You\'re locked in") (Zip 87: 1 of everyone who can make it)', async () => {
+    // Zip 160: the ticket I paid is Home's one Check card, 5 minutes after the tap (no Venmo email seen); Paid is the ticket Mark paid.
+    await fetch(`${BASE}/__dev/clock`, { method: 'POST', body: JSON.stringify({ atMs: NOW_MS + 6 * 60_000 }) });
     const a = await adminPage();
-    const claim = a.page.locator('[data-ticket-claim="Parker"]');
+    const claim = a.page.locator('[data-pay-check]', { hasText: 'Parker' });
     await claim.waitFor({ timeout: 15000 });
-    assert(flat(await claim.innerText()).includes('Parker tapped I paid ($16), not confirmed.'), flat(await claim.innerText()));
-    await claim.locator('[data-claim-paid]').click();
+    assert(flat(await claim.locator('.ac-title').innerText()) === 'Check Parker’s $16 ticket', flat(await claim.innerText()));
+    await claim.locator('[data-check-paid]').click();
     await claim.waitFor({ state: 'detached', timeout: 10000 });
+    await fetch(`${BASE}/__dev/clock`, { method: 'POST', body: JSON.stringify({ atMs: NOW_MS }) });
     // Zip 87: "1 of 10" counts everyone who can make the date, not the plan's size.
     const want = countOf((await dash()).tournament);
     await a.page.locator(`[data-tickets-card="${want}"]`).waitFor({ timeout: 10000 });
