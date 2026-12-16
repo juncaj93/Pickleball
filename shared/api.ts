@@ -312,18 +312,6 @@ export interface GroupView {
   payDue: GroupView['owed'];
   /** Their credit. Only their own. */
   credit: CreditView;
-  /** The "needs people" card: the same game for every player (server/needsCard.ts), or null. */
-  suggestion: {
-    sessionId: string;
-    startsAt: string;
-    endsAt: string;
-    holiday: string | null;
-    /** How many are in now. */
-    confirmedCount: number;
-    courtState: 'opened' | 'not_opened' | null;
-    /** Screen only (set by src/courtDisplay.ts): the court is not booked, so the prompt reads like a normal game. */
-    noCourt?: boolean;
-  } | null;
   /** The "did anything change?" code this data was read at (see server/stamp.ts). */
   version: string;
 }

@@ -170,7 +170,6 @@ export function sanitize(v: GroupView, nowMs: number): GroupView {
     owed: [],
     payDue: [],
     credit: { balanceCents: 0, usableCents: 0, pending: null, history: [] },
-    suggestion: null,
     version: '',
   };
 }

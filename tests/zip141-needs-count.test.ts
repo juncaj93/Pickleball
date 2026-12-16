@@ -64,7 +64,7 @@ describe('zip 141 A: a game with only the organizer in, viewed as another player
     expect(needsCardWords(inHeads([row('alex', { guest_name: 'Sam', guest_status: 'confirmed' })]))).toBe('needs 2 more');
   });
 
-  it('REGRESSION (Alex, Dec 8): Sat 12 PM with only Alex in, View as Vic: the banner is Saturday, 1 in, "needs 3 more", the same as the card', async () => {
+  it('REGRESSION (Alex, Dec 8): Sat 12 PM with only Alex in, View as Vic: the game card counts 1 in (the green banner is gone since Zip 164)', async () => {
     const w = await previewWorld();
     const made = await w.stage('zip141_needs');
     expect(made.saturday).toBe(ZIP141_SAT);
@@ -72,14 +72,9 @@ describe('zip 141 A: a game with only the organizer in, viewed as another player
     // The game card: Alex's name, one head.
     const card = v.sessions.find((s: any) => s.id === ZIP141_SAT);
     expect(card.confirmed.map((p: any) => p.name)).toEqual(['Alex']);
-    // The banner (the server's pick, then the phone's redraw of an unbooked game, exactly as the screen does it).
-    expect(v.suggestion?.sessionId).toBe(ZIP141_SAT);
-    expect(v.suggestion.confirmedCount).toBe(1);
+    // Zip 164: the green "needs N more" banner is gone; the answer carries no suggestion at all.
+    expect((v as any).suggestion).toBeUndefined();
     const shown = courtDisplay(v);
-    expect(shown.suggestion!.confirmedCount).toBe(1);
-    expect(needsCardWords(shown.suggestion!.confirmedCount)).toBe('needs 3 more');
-    // The balls under it match the card: one filled.
-    expect(shown.suggestion!.confirmedCount).toBe(card.confirmed.length);
     // The card's own count line is a 1-in line, never an empty game's.
     const empty = courtDisplay({ ...v, sessions: [{ ...card, confirmed: [] }] }).sessions[0].countText;
     expect(shown.sessions.find((s: any) => s.id === ZIP141_SAT)!.countText).not.toBe(empty);
@@ -118,8 +113,7 @@ describe('zip 141 A: a game with only the organizer in, viewed as another player
     expect(g.soloOrganizer).toBeUndefined();
     expect(canHide(g)).toBe(false);
     const v = await w.viewAs('Vic');
-    expect(v.suggestion?.sessionId).toBe(ZIP141_SAT);
-    expect(courtDisplay(v).suggestion!.confirmedCount).toBe(2);
+    expect(courtDisplay(v).sessions.find((s: any) => s.id === ZIP141_SAT)!.confirmed.length).toBe(2);
   });
 });
 

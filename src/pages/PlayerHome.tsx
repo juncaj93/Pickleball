@@ -1,5 +1,5 @@
 import { actingWhoChanged, InstantContext, markPressed, useInstant, useInstantRoot, useInstantTracker } from '../InstantTaps';
-import { declinePatch, iPaidPatch } from '../playerPatches';
+import { iPaidPatch } from '../playerPatches';
 import type { ClaimVia } from '../../shared/payCheck';
 import { createContext, Fragment, lazy, type ReactNode, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { SITE_NAME } from '../../shared/settings';
@@ -9,13 +9,12 @@ import { formatPrice, venmoNote, venmoPayUrl } from '../../shared/money';
 import { NO_VENMO_STAY_MS, noVenmoMessage, watchVenmoLaunch } from '../venmoFallback';
 import { creditBackNote } from '../../shared/pricing';
 import { zonedTimeToUtc } from '../../shared/time';
-import { calmShowsSuggestion } from '../../shared/previewCalm';
 import { isUsualDay } from '../../shared/schedule';
 import { listTourOf } from '../../shared/slimTour';
 import { startLabel } from '../../shared/tournament';
 import { TourListRow } from '../TourListRow';
 import { withTourRow } from '../tourRow';
-import { formatTime, DEFAULT_TIMEZONE, isTodayWord, sameDayTag, sameDayWord, playerDay, shortDayWord, suggestDay, wantInSubline, wantInTitle, needsCardWords, formatMonthDay, formatShortDate, cardTime, cardTimeText, formatTimeRange, formatWeekday, localParts, weekTier, laterWeekLine, type WeekTier } from '../../shared/time';
+import { formatTime, DEFAULT_TIMEZONE, isTodayWord, sameDayTag, sameDayWord, playerDay, suggestDay, formatMonthDay, formatShortDate, cardTime, formatTimeRange, formatWeekday, localParts, weekTier, laterWeekLine, type WeekTier } from '../../shared/time';
 import { creditHintText, creditUsedMessage, droppedText, dropMoneyLine, joinedCreditText } from '../../shared/credit';
 import { adjustedPlayerLine, latestAdjustment, signedPrice } from '../../shared/adjustCredit';
 import { feeClearedNotice, lateDropDialogText, lateDropToast, lateFeeLabel } from '../../shared/lateFees';
@@ -37,7 +36,7 @@ import { applyOverlay, canJoinInstantly, type Overlay } from '../optimistic';
 import { ModeButton, TopBar } from '../Shell';
 import { BANNER_TIMING, CalendarPlusIcon, ConfirmDialog, Empty, ErrorState, FilterIcon, NamesLine, Notice, Pickleball, ScheduleSkeleton, Sheet, SpotDots, Spinner, useToast } from '../ui';
 import { useZip7Root } from '../zip7';
-import { AcBalls, AcIcon, type AcIconName, type AcTone, AcX, AlertCard } from '../AlertCard';
+import { AcIcon, type AcIconName, type AcTone, AcX, AlertCard } from '../AlertCard';
 import { extAlerts, inclNote } from '../../shared/extension';
 import '../extended-time.css';
 import { afterGameCard, oweMoreText } from '../../shared/afterGame';
@@ -307,8 +306,6 @@ export function PlayerHome({
   // Show fewer tapped on a list that a shared link opened: the link's game no longer holds it open.
   const [laterFolded, setLaterFolded] = useState(false);
   const [creditOpen, setCreditOpen] = useState(false);
-  // The "Want in?" answer ("You're in" + Done) lives here, so the game cards below can refresh at once.
-  const [answered, setAnswered] = useState<{ sessionId: string; text: string; startsAt: string; endsAt: string } | null>(null);
   // A shared link like ?s=<session id> opens with that session highlighted.
   const [focusId] = useState(() => new URLSearchParams(window.location.search).get('s'));
   const scrolled = useRef(false);
@@ -932,7 +929,7 @@ export function PlayerHome({
                 onChanged={load.reload}
                 pay={{ group: g.group, meName: g.me?.name ?? null, meId: g.me?.id ?? null, roster: g.players, usableCents: g.credit.usableCents }}
                 notice={
-                  view!.tournament.formatAlert || view!.tournament.styleNote || view!.tournament.timeNote || view!.tournament.downgrade || dayAlerts.length ? (
+                  view!.tournament.formatAlert || view!.tournament.timeNote || view!.tournament.downgrade || dayAlerts.length ? (
                     <>
                       {/* Zip 74 (pictures pair-3 and pair-5): game night first: the Final alert for the 4 players in it (blue, a trophy),
                           then shorter games (amber, filled). Each dismissed per phone; a new shortening (to 7) is a new alert. */}
@@ -941,23 +938,7 @@ export function PlayerHome({
                       {/* Zip 114: the tournament became a regular game: one notice for everyone still in it, dismissed per phone. */}
                       {view!.tournament.downgrade && <FormatAlertCard a={view!.tournament.downgrade} label="Regular game" data="data-downgrade-note" />}
                       {view!.tournament.timeNote && <FormatAlertCard a={view!.tournament.timeNote} label="Time changed" data="data-time-note" />}
-                      {/* Zip 64: the style changed after tickets closed: one short banner, dismissed per player. Zip 71: while the date alert is
-                          still showing, the style news is ITS second line (one card, not two saying the same thing); its X hides both. */}
-                      {view!.tournament.styleNote && view!.tournament.formatAlert && !readFormatAlertSeen().includes(view!.tournament.formatAlert.key) ? (
-                        <FormatAlertCard
-                          a={{ ...view!.tournament.formatAlert, sub: view!.tournament.styleNote.text }}
-                          also={[view!.tournament.styleNote.key]}
-                          label="Tournament moved"
-                          data="data-style-note"
-                        />
-                      ) : (
-                        <>
-                          {view!.tournament.styleNote && (
-                            <FormatAlertCard a={{ key: view!.tournament.styleNote.key, title: view!.tournament.styleNote.text }} label="Tournament style" data="data-style-note" />
-                          )}
-                          {view!.tournament.formatAlert && <FormatAlertCard a={view!.tournament.formatAlert} label="Tournament moved" />}
-                        </>
-                      )}
+                      {view!.tournament.formatAlert && <FormatAlertCard a={view!.tournament.formatAlert} label="Tournament moved" />}
                     </>
                   ) : undefined
                 }
@@ -993,40 +974,7 @@ export function PlayerHome({
                 {recentAdjustment.note && <span>{recentAdjustment.note}</span>}
               </p>
             )}
-            {answered && g.alertCards === true ? (
-              <AlertCard
-                as="section"
-                tone="green"
-                icon="ok"
-                label="Your answer"
-                title={answered.text}
-                sub={`${formatShortDate(answered.startsAt, tz)} · ${cardTimeText(answered.startsAt, answered.endsAt, tz, g.group.usualMinutes)}`}
-                data={{ 'data-suggest-answer': true }}
-                action={
-                  <button type="button" className="ac-btn ac-out" onClick={() => setAnswered(null)}>
-                    Done
-                  </button>
-                }
-              />
-            ) : answered ? (
-              <section className="card stack suggest" aria-label="Your answer">
-                <h2>{answered.text}</h2>
-                <p className="muted small">
-                  {formatShortDate(answered.startsAt, tz)} · {cardTimeText(answered.startsAt, answered.endsAt, tz, g.group.usualMinutes)}
-                </p>
-                <button className="btn secondary block" onClick={() => setAnswered(null)}>
-                  Done
-                </button>
-              </section>
-            ) : (
-              // The court-display view: a game with no court reads like a normal one here too (suggestion.noCourt is set there).
-              view!.suggestion && !view!.autoIn && <SuggestionCard key={view!.suggestion.sessionId} g={view!} onChanged={load.reload} onJoined={setAnswered} joinToast={joinToast} />
-            )}
             </>
-            )}
-            {/* Preview only (calm), Zip 141: the "needs N more" banner of the 141 stage's own game (shared/previewCalm.ts calmShowsSuggestion). */}
-            {g.previewCalm === true && !answered && view!.suggestion && !view!.autoIn && calmShowsSuggestion(view!.suggestion.sessionId) && (
-              <SuggestionCard key={view!.suggestion.sessionId} g={view!} onChanged={load.reload} onJoined={setAnswered} joinToast={joinToast} />
             )}
             {/* Preview only (calm): just the cards the zips being built change: the owe card (Unpaid nudge on, or it owes more after Finalize) and the after-game card. */}
             {g.previewCalm === true && view!.payDue.length > 0 && (nudge || (g.afterGameCard === true && view!.payDue.every((o) => !!o.more))) && <PayCard g={view!} onChanged={load.reload} enter={live} />}
@@ -1413,7 +1361,6 @@ function FormatAlertCard({
   a,
   label = 'Tournament scheduled',
   data = 'data-format-alert',
-  also = [],
   tone = 'blue',
   icon = 'court',
   filled = false,
@@ -1426,8 +1373,6 @@ function FormatAlertCard({
   icon?: AcIconName;
   /** Zip 74: the whole card in its tone (the shorter games alert). */
   filled?: boolean;
-  /** Zip 71: other alerts this card carries (their keys are hidden with it). */
-  also?: string[];
 }) {
   const [seen, setSeen] = useState<string[]>(readFormatAlertSeen);
   if (seen.includes(a.key)) return null;
@@ -1443,7 +1388,7 @@ function FormatAlertCard({
       data={{ [data]: true }}
       xLabel={a.title}
       onX={() => {
-        const mine = [a.key, ...also];
+        const mine = [a.key];
         const next = [...readFormatAlertSeen().filter((x) => !mine.includes(x)), ...mine].slice(-50);
         try {
           storageSet(FORMAT_ALERT_SEEN_KEY, JSON.stringify(next));
@@ -2395,138 +2340,6 @@ function PayCard({ g, onChanged, enter: enterNow }: { g: GroupView; onChanged: (
           </button>
         </div>
       )}
-    </section>
-  );
-}
-
-/** The "needs people" card (Zip 53: the same game for every player, chosen by the server): "Want in on Tuesday?" for a game they haven't answered. */
-function SuggestionCard({
-  g,
-  onChanged,
-  onJoined,
-  joinToast,
-}: {
-  g: GroupView;
-  onChanged: () => Promise<void>;
-  onJoined: (a: { sessionId: string; text: string; startsAt: string; endsAt: string }) => void;
-  joinToast: (sessionId: string, before: number, res: JoinResponse, noCourt?: boolean) => void;
-}) {
-  const toast = useToast();
-  const instant = useInstant<GroupView>();
-  const s = g.suggestion!;
-  const tz = g.group.timezone;
-  const [busy, setBusy] = useState(false);
-  // Zip 76 (the 🎾75 audit): the alert card's X only hides the card on this phone (no "declined" is sent; the organizer never sees one).
-  const hideKey = `pb_want_in_hidden_${s.sessionId}`;
-  const [hidden, setHidden] = useState(() => storageGet(hideKey) === '1');
-  // Zip 17, Unpaid nudge (null when off): the same block as the game cards' I'm in.
-  const nudge = useNudge();
-  const nudgeBlocked = !!nudge?.state.blocked;
-  // No waitlist and no cap (Zip 113): the popup never says waitlist. At the database's 12 it only says how many are in (an I'm in there
-  // gets the plain refusal).
-  const subline = wantInSubline(s.confirmedCount, g.group.maxPlayers);
-
-  async function answer(yes: boolean) {
-    if (instant && !yes) {
-      // Instant taps (INSTANT_TAPS): "No" is certain, so the question goes at once; a failed save brings it back.
-      await instant.run({ key: `suggest:${s.sessionId}`, patch: declinePatch(s.sessionId), save: () => api('POST', `/api/sessions/${s.sessionId}/decline`, {}), what: 'No thanks' });
-      return;
-    }
-    if (instant && busy) return;
-    if (yes && nudge?.state.blocked) return nudge.openBlock();
-    setBusy(true);
-    const release = holdLive();
-    // Instant taps: "Yes" leaves the seat to the server (a spot, the waitlist), so the button shows it is working until the answer.
-    const unmark = instant ? markPressed() : () => {};
-    try {
-      if (yes) {
-        // The same call, the same banner and the same refresh as tapping "I'm in" on that game.
-        await sendDropsBeforeJoin(s.sessionId);
-        const res = await nudgeJoin(s.sessionId, !!nudge && !nudge.state.blocked);
-        joinToast(s.sessionId, s.confirmedCount, res, !!s.noCourt);
-        onJoined({ sessionId: s.sessionId, text: joinedText(res, !!s.noCourt, flatOfGame(g, s.sessionId), !s.noCourt || !!g.payAlways), startsAt: s.startsAt, endsAt: s.endsAt });
-        await onChanged();
-      } else {
-        await api('POST', `/api/sessions/${s.sessionId}/decline`, {});
-        await onChanged();
-      }
-    } catch (err) {
-      // Zip 17: refused at the limit (an older screen): the sheet once the fresh data shows it, else the server's words.
-      if (yes && nudge && err instanceof ApiError && err.code === BLOCKED_CODE) {
-        await onChanged();
-        nudge.openBlock(err.message);
-      } else if (isDemo(err)) toast(err.message);
-      else toast(err instanceof ApiError ? err.message : 'That did not work. Try again.', 'error');
-    } finally {
-      unmark();
-      setBusy(false);
-      release();
-    }
-  }
-
-  // Zip 11, Alert cards: "Tuesday needs 1 more" with the pickleball circles, or "Tuesday has 5 in" / "You'd make it 6", a green I'm in
-  // (the same Yes) and an X (the same No). Never a cap: "You'd make it 6" says only what one more makes.
-  if (g.alertCards === true) {
-    const n = s.confirmedCount;
-    const short = n < MIN_PLAYERS;
-    // Zip 76: the title says which game ("Tonight 9:30 PM needs 1 more"), so nobody commits to a game without seeing its time.
-    // Compact so it stays short on a phone: "Tonight 9:30 PM", "Sun 6 PM".
-    // Zip 92: the game's own short weekday ("Wed 8 PM"), never the first letters of "next Wednesday" ("Nex").
-    const when = `${shortDayWord(s.startsAt, tz, Date.parse(g.now))} ${formatTime(s.startsAt, tz).replace(':00', '')}`;
-    const title = `${when} ${needsCardWords(n)}`;
-    if (hidden) return null;
-    const atLimit = n >= g.group.maxPlayers;
-    const sub = short ? <AcBalls inCount={n} /> : atLimit ? undefined : `You’d make it ${n + 1}`;
-    return (
-      <AlertCard
-        as="section"
-        tone="green"
-        icon="join"
-        titleId="suggest-title"
-        titleAs="h2"
-        label={title}
-        title={title}
-        sub={sub}
-        data={{ 'data-suggest-card': true }}
-        action={
-          <button
-            type="button"
-            className={`ac-btn${nudgeBlocked ? ' nudge-dim' : ''}`}
-            data-nudge-blocked={nudgeBlocked ? '' : undefined}
-            aria-haspopup={nudgeBlocked ? 'dialog' : undefined}
-            disabled={busy}
-            onClick={() => answer(true)}
-          >
-            I’m in
-          </button>
-        }
-        onX={() => {
-          if (busy) return;
-          storageSet(hideKey, '1');
-          setHidden(true);
-        }}
-        xLabel={`Hide ${title}`}
-      />
-    );
-  }
-  return (
-    <section className="card stack suggest" aria-labelledby="suggest-title">
-      <h2 id="suggest-title">{wantInTitle(s.startsAt, tz, Date.parse(g.now))}</h2>
-      {/* Line 1: date and time. Line 2: spots left, or where they would be. */}
-      <div className="suggest-when">
-        <span className="muted small">
-          {formatShortDate(s.startsAt, tz)} · {cardTimeText(s.startsAt, s.endsAt, tz, g.group.usualMinutes)}
-        </span>
-      </div>
-      {subline && <p className="muted small suggest-sub">{subline}</p>}
-      <div className="btn-row">
-        <button className={`btn${nudgeBlocked ? ' nudge-dim' : ''}`} data-nudge-blocked={nudgeBlocked ? '' : undefined} disabled={busy} onClick={() => answer(true)}>
-          Yes
-        </button>
-        <button className="btn secondary" disabled={busy} onClick={() => answer(false)}>
-          No
-        </button>
-      </div>
     </section>
   );
 }

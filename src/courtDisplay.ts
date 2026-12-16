@@ -56,17 +56,12 @@ export function courtDisplay(g: GroupView): GroupView {
   if (noCourt.size === 0) return g;
   const payAlways = !!g.payAlways;
   const sessions = g.sessions.map((s) => plainGame(s, g.group.maxPlayers, payAlways));
-  const suggested = g.suggestion && noCourt.has(g.suggestion.sessionId) ? sessions.find((s) => s.id === g.suggestion!.sessionId) : null;
   return {
     ...g,
     sessions,
     // The game-day Pay card: kept for a game with no court booked only while "Ask for payment on every game" is on.
     payDue: payAlways ? g.payDue : g.payDue.filter((o) => !noCourt.has(o.sessionId)),
     owed: payAlways ? g.owed : g.owed.filter((o) => !noCourt.has(o.sessionId)),
-    suggestion:
-      g.suggestion && suggested
-        ? { ...g.suggestion, confirmedCount: inCount(suggested), noCourt: true }
-        : g.suggestion,
   };
 }
 

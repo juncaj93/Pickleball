@@ -5,7 +5,7 @@ import { readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { INSTANT_TAPS_HEADER, instantTapsAllowed } from '../shared/instantTaps';
 import { activityText } from '../shared/activity';
-import { declinePatch, iPaidPatch } from '../src/playerPatches';
+import { iPaidPatch } from '../src/playerPatches';
 import { firstSession, HOUR, PIN, playerPhone, setupGroup, TestApp } from './harness';
 
 const on = { [INSTANT_TAPS_HEADER]: 'on' };
@@ -163,7 +163,7 @@ describe('INSTANT_TAPS: what the player screen draws ahead equals what the serve
     const alex = await playerPhone(w, 'Alex');
     await alex.call('POST', `/api/sessions/${s.id}/join`, {});
     const g = (await alex.call('GET', '/api/group', undefined, on)).data;
-    for (const f of [iPaidPatch([s.id]), declinePatch(s.id)]) {
+    for (const f of [iPaidPatch([s.id])]) {
       const after = f(g);
       expect(after.credit).toEqual(g.credit);
       for (const x of g.sessions.filter((x: any) => x.id !== s.id)) expect(after.sessions.find((y: any) => y.id === x.id)).toEqual(x);

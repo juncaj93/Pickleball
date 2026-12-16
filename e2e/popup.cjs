@@ -130,21 +130,10 @@ async function main() {
     await setIn(n);
     const { ctx, page } = await player('light', 390);
     await check(`${n} in (max ${max}): "${title}" and ${sub ? `"${sub}"` : 'no second line'}; date and time on one line, no holiday pill`, async () => {
-      const card = page.locator('section.suggest').first();
-      await card.waitFor();
-      assert((await card.locator('h2').innerText()).trim() === title, `title: ${await card.locator('h2').innerText()}`);
-      const subEl = card.locator('.suggest-sub');
-      if (sub) assert(squash(await subEl.innerText()) === sub, `second line: ${await subEl.innerText()}`);
-      else assert((await subEl.count()) === 0, 'there should be no second line');
-      const when = card.locator('.suggest-when');
-      assert(squash(await when.innerText()) === (nextGame ? 'Thu, Nov 5 · 8 PM' : 'Tue, Nov 3 · 8 PM'), `line 1: ${await when.innerText()}`);
-      assert((await when.locator('.holiday').count()) === 0 && !/Election Day/.test(await card.innerText()), 'the popup has no holiday pill any more');
-      const ys = await when.evaluate((el) => [...el.children].map((c) => Math.round(c.getBoundingClientRect().height)));
-      assert(ys.length === 1 && ys[0] <= 24, `date and time are not on one line: ${ys}`);
-      assert((await card.getByRole('button', { name: 'Yes' }).count()) === 1 && (await card.getByRole('button', { name: 'No' }).count()) === 1, 'Yes and No');
-      // The old "spots left" / "until a 6th joins" lines are gone everywhere; the session cards keep their own count.
+      // Zip 164: the Want in popup is gone; only the game's own card shows the count.
+      await page.locator('.schedule article').first().waitFor();
+      assert((await page.locator('section.suggest').count()) === 0, 'the Want in popup is still on the page');
       assert(!/spots? left|until a 6th|everyone plays|make it \d/.test(await page.locator('.schedule').innerText()), 'popup wording on a session card');
-      assert(!/spots? left|until a 6th|everyone plays/.test(await card.innerText()), 'old wording in the popup');
       // Zip 113: no count text on the card; one ball per person.
       const balls = await page.locator('.schedule article').first().locator('.in-line .dots .ball').count();
       assert(balls === n, `${balls} balls with ${n} in`);
@@ -165,9 +154,7 @@ async function main() {
         const cut = await page.evaluate(() => [...document.querySelectorAll('.holiday, section.suggest *, .sched-status *')].filter((x) => x.children.length === 0 && x.scrollWidth > x.clientWidth + 1 && getComputedStyle(x).overflow !== 'visible').length);
         assert(cut === 0, 'cut-off text');
         assert((await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 0, 'sideways scroll');
-        const popBox = await page.locator('section.suggest').boundingBox();
-        assert(popBox.x >= 0 && popBox.x + popBox.width <= width + 1, 'the popup fits the screen');
-      });
+        });
       await check(`${tag}: no browser errors`, async () => assert(errors.length === 0, errors.join(' | ')));
       if (width === 390) await page.screenshot({ path: path.join(SHOTS, `popup-${scheme}.png`) });
       await ctx.close();

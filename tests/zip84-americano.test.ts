@@ -186,7 +186,7 @@ describe('zip 84 night 1: 9 players, Auto (vote Locked doubles), Pay by switches
     const t1 = await adminTour(ctx);
     expect(t1.format).toBe('americano');
     expect(t1.oddSwitch).toBeTruthy();
-    log.push(`after Pay by: banner "${casey.styleNote?.text}" admin oddSwitch=${!!t1.oddSwitch} lockedIn=${t1.lockedIn}`);
+    log.push(`after Pay by: banner "${casey.styleNote?.text}" (none since Zip 164) admin oddSwitch=${!!t1.oddSwitch} lockedIn=${t1.lockedIn}`);
     // A second read does not switch again.
     await adminTour(ctx);
     expect((raw(ctx).prepare('SELECT format_source FROM tournaments WHERE id = ?').get(ctx.tid) as any).format_source).toBe(row.format_source);

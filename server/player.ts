@@ -1,5 +1,4 @@
 import { claimViaOf } from '../shared/payCheck';
-import { inHeads } from '../shared/autoIn';
 import { autoInNew } from './autoIn';
 import { courtReserveOn } from './courtReserve';
 import { awardSeen, playerAwardsFor, playerChampions, playerWins } from './tournamentEnd';
@@ -11,7 +10,6 @@ import { claimShares, extendedTimeFor, extRowsOf, followSeat, hasViaShares, myEx
 import { sessionCalendar } from '../shared/calendar';
 import { DEFAULT_VENUE_NAME, zelleNumberOf } from '../shared/settings';
 import { MAX_PLAYERS_LIMIT } from '../shared/spots';
-import { pickNeedsCardSession } from './needsCard';
 import { localParts, zonedTimeToUtc } from '../shared/time';
 import { PAY_FROM_HOUR } from '../shared/money';
 import { clearCookie, type Ctx, PLAYER_COOKIE } from './context';
@@ -19,7 +17,6 @@ import { currentPlayerId, forgetPlayer, rememberPlayer, requireAdmin, requireGro
 import { HttpError } from './http';
 import {
   audit,
-  confirmedOf,
   ensureSessions,
   plannedStartsRead,
   getPlayers,
@@ -30,7 +27,6 @@ import {
   orgFirstName,
   settingsOf,
 } from './repo';
-import { holidayFor } from '../shared/holidays';
 import { newId } from './crypto';
 import { claimSlot, releaseSlot } from './rate';
 import { auditLateFeeOwed, clearLateDrop, confirmAttendance, decline, existingRowRead, guestRowRead, joinSession, onSeatRead, recordLateDrop, withdraw } from './roster';
@@ -266,7 +262,6 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
   const owed: GroupView['owed'] = [];
   const feeNotices: NonNullable<GroupView['feeNotices']> = [];
   const moneyNotes: MoneyNote[] = [];
-  let suggestion: GroupView['suggestion'] = null;
   const credit: GroupView['credit'] = { balanceCents: 0, usableCents: 0, pending: null, history: [] };
   // Their own seats' part of the pot: credit used on it, cash paid toward it earlier, and money that came back from it.
   const mySeat = (sessionId: string): SeatCredit => seatOf(rosters, ledger, me && !meIsOrganizer ? me.id : null, sessionId);
@@ -329,21 +324,6 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
           }),
         )
         .reverse();
-    }
-    // The "needs people" card at the top of Home: the same rule for every player (server/needsCard.ts). Zip 53: it no longer
-    // depends on any Tuesday/Thursday preference.
-    const pick = pickNeedsCardSession(sessions, rosters, me.id, ctx.nowMs, MAX_PLAYERS_LIMIT, hiddenIds);
-    if (pick) {
-      const roster = rosters.get(pick.id) ?? [];
-      suggestion = {
-        sessionId: pick.id,
-        startsAt: pick.starts_at,
-        endsAt: pick.ends_at,
-
-        holiday: holidayFor(pick.starts_at, tz),
-        confirmedCount: inHeads(confirmedOf(roster)),
-        courtState: pick.court_state === 'waitlist' ? null : pick.court_state,
-      };
     }
   }
 
@@ -447,7 +427,6 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
     owed,
     payDue,
     credit,
-    suggestion,
     version,
   };
 }

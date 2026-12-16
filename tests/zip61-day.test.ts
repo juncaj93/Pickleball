@@ -420,14 +420,15 @@ describe('zip 61: Time check, Pause, Player left, back outs', () => {
 });
 
 describe('zip 61: the switch from Locked doubles, and back', () => {
-  it('an odd count at Pay by plays Americano: players see "Tournament style is now Americano." and their new rounds', async () => {
+  it('an odd count at Pay by plays Americano: players get the Americano card and their new rounds (no style banner, Zip 164)', async () => {
     const ctx = await world(9, { format: 'doubles' });
     const d = await dash(ctx);
     expect(d.format).toBe('americano');
     // Zip 118: 9 players on 2.5 hours play 7 rounds (6 at 20 minutes).
     expect(d.rounds).toMatchObject({ kind: 'americano', lockedIn: 9, plan: { rounds: 7 } });
     const v = await card(ctx, 'Blair');
-    expect(v.styleNote.text).toBe('Tournament style is now Americano.');
+    expect(v.styleNote).toBeUndefined(); // Zip 164: no style banner; the card shows the style
+    expect(v.format).toBe('americano');
     expect(v.day.kind).toBe('americano');
     expect(v.day.rounds).toHaveLength(7);
   });
@@ -543,7 +544,7 @@ describe('zip 61: the preview test page, the Americano stages', () => {
     await stage('am_switched');
     const s = await card(c, 'Vic');
     expect(s.format).toBe('americano');
-    expect(s.styleNote.text).toBe('Tournament style is now Americano.');
+    expect(s.styleNote).toBeUndefined();
     expect(s.day.rounds).toHaveLength(7);
     books(c);
   }, 60_000);

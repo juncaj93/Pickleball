@@ -65,11 +65,8 @@ const levelRows = (page) =>
     await check('E the preview seed itself (no stage): View as Vic, "Sat 12 PM needs 3 more" with 1 ball; Sign up shows five dashed circles; organizer Home 390 light and dark', async () => {
       for (const scheme of SCHEMES) {
         const { page } = await open('Vic', { width: 390, scheme, dsf: 2 });
-        const card = page.locator('[data-suggest-card]');
-        await card.waitFor({ timeout: 15000 });
-        const title = (await card.locator('#suggest-title').innerText()).trim();
-        assert(title === 'Sat 12 PM needs 3 more', `${scheme}: banner "${title}"`);
-        assert((await card.locator('.dots .ball').count()) === 1, `${scheme}: filled balls`);
+        // Zip 164: the green "needs N more" banner is gone.
+        assert((await page.locator('[data-suggest-card]').count()) === 0, `${scheme}: the banner is gone`);
         await shot(page, `E-seed-vic-390-${scheme}`);
         await page.locator('[data-tc-signup]').first().click();
         await page.locator('[data-tm-step="1"]').waitFor({ timeout: 8000 });
@@ -90,14 +87,9 @@ const levelRows = (page) =>
       for (const width of SIZES) {
         for (const scheme of SCHEMES) {
           const { page } = await open('Vic', { width, scheme, dsf: 2 });
-          const card = page.locator('[data-suggest-card]');
-          await card.waitFor({ timeout: 15000 });
-          const title = (await card.locator('#suggest-title').innerText()).trim();
-          assert(title === 'Sat 12 PM needs 3 more', `${width} ${scheme}: banner "${title}"`);
+          // Zip 164: the green "needs N more" banner is gone; the Saturday game card keeps the count.
+          assert((await page.locator('[data-suggest-card]').count()) === 0, `${width} ${scheme}: banner still there`);
           assert(!/needs 4 more/.test(await page.locator('body').innerText()), `${width} ${scheme}: "needs 4 more" somewhere`);
-          const dots = card.locator('.dots');
-          assert((await dots.getAttribute('aria-label')) === '1 in, 3 more needed', `${width} ${scheme}: balls say ${await dots.getAttribute('aria-label')}`);
-          assert((await dots.locator('.ball').count()) === 1, `${width} ${scheme}: ${await dots.locator('.ball').count()} filled balls`);
           // The Saturday card under it: Alex in, one ball, the same count.
           const sat = page.locator(`#row-${SAT}`);
           const satText = (await sat.count()) ? await sat.innerText() : await page.locator('body').innerText();

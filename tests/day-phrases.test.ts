@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { playerDay, wantInSubline, wantInTitle } from '../shared/time';
-import { playerPhone, setupGroup } from './harness';
 
 const TZ = 'America/Detroit';
 const at = (iso: string) => Date.parse(iso);
@@ -116,34 +115,5 @@ describe('the second line, by how many are in', () => {
     expect(wantInSubline(12, 12)).toBe('12 are in.');
     expect(wantInSubline(11, 12)).toBe("11 are in. You’d make it 12.");
     expect(wantInSubline(3, 12)).toBe('Needs 1 more to play');
-  });
-});
-
-describe('what the server sends the popup', () => {
-  async function popup(inNames: string[], standby = false) {
-    const ctx = await setupGroup();
-    const dash = (await ctx.organizer.call('GET', '/api/admin/dashboard')).data;
-    const s = dash.sessions.find((x: any) => new Date(x.startsAt).toLocaleDateString('en-CA', { timeZone: TZ }) === '2026-11-03'); // Election Day
-    const tester = dash.players.find((p: any) => p.name === 'Frankie');
-    await ctx.organizer.call('PUT', `/api/admin/players/${tester.id}`, { name: 'Frankie', isRegular: true, isActive: true, canReceiveSubstituteInvites: true });
-    // Zip 53: the card is the same for every player, so the other games are made "full enough" (4 in) and only the Election Day game differs.
-    for (const other of dash.sessions.filter((x: any) => x.id !== s.id && Date.parse(x.startsAt) > Date.parse('2026-11-02T09:00:00-05:00'))) {
-      for (const n of ['Alex', 'Blair', 'Casey', 'Devon']) await (await playerPhone(ctx, n)).call('POST', `/api/sessions/${other.id}/join`, {});
-    }
-    for (const n of inNames) await (await playerPhone(ctx, n)).call('POST', `/api/sessions/${s.id}/join`, {});
-    if (standby) ctx.app.db.raw.prepare("UPDATE sessions SET booking_status = 'unavailable', court_state = 'waitlist' WHERE id = ?").run(s.id);
-    ctx.app.now = Date.parse('2026-11-02T09:00:00-05:00');
-    const g = (await (await playerPhone(ctx, 'Frankie')).call('GET', '/api/group')).data;
-    return g.suggestion;
-  }
-  it('carries the count and the holiday, so each count reads right', async () => {
-    for (const [names, n] of [[[], 0], [['Alex'], 1], [['Alex', 'Blair'], 2], [['Alex', 'Blair', 'Casey'], 3], [['Alex', 'Blair', 'Casey', 'Devon'], 4]] as const) {
-      const sg = await popup([...names]);
-      expect(sg, `${n} in`).toMatchObject({ confirmedCount: n, holiday: 'Election Day', courtState: null });
-    }
-  });
-  // Zip 86 round 2 (Alex): no court Waitlist; an old waitlist row (raw SQL) is no longer marked standby: it reads as Not booked.
-  it('a game stored on the old court waitlist is not marked standby', async () => {
-    expect(await popup(['Alex'], true)).toMatchObject({ confirmedCount: 1, courtState: null });
   });
 });

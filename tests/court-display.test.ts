@@ -70,9 +70,8 @@ describe('(a) no words about waiting on a game with no court', () => {
       for (const id of [noCourt.id, waitlisted.id]) expect(card(g, id), `${who}: ${card(g, id)}`).not.toMatch(FORBIDDEN);
       expect(card(g, waitlisted.id)).toContain('Court not booked');
     }
-    // The Want in prompt too.
-    const g = await shown(ctx, 'Devon');
-    if (g.suggestion) expect(JSON.stringify(g.suggestion)).not.toMatch(FORBIDDEN);
+    // Zip 164: the Want in prompt is gone; the answer carries no suggestion.
+    expect((await shown(ctx, 'Devon') as any).suggestion).toBeUndefined();
   });
   it('everyone who tapped I\'m in is counted (a ball each, the count read out), never "0 on standby"', async () => {
     const { ctx, waitlisted } = await scene();

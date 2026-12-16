@@ -196,52 +196,6 @@ describe('players: remembered name, suggestions', () => {
     const stored = (await ctx.app.db.prepare("SELECT display_name, usual_days FROM players WHERE display_name IN ('Blair', 'Ryan') ORDER BY display_name").all()).results as any[];
     expect(stored.map((r) => r.usual_days)).toEqual(['', '']);
   });
-
-  it('the "needs people" card goes to every player alike (the old per-player day preference is gone)', async () => {
-    const ctx = await setupGroup();
-    // Legacy values still sitting in the stored column must change nothing.
-    await ctx.app.db.prepare("UPDATE players SET usual_days = '4', is_regular = 1 WHERE display_name = 'Blair'").run();
-    await ctx.app.db.prepare("UPDATE players SET usual_days = '', is_regular = 0 WHERE display_name = 'Casey'").run();
-    const blair = (await (await playerPhone(ctx, 'Blair')).call('GET', '/api/group')).data.suggestion;
-    const casey = (await (await playerPhone(ctx, 'Casey')).call('GET', '/api/group')).data.suggestion;
-    const devon = (await (await playerPhone(ctx, 'Devon')).call('GET', '/api/group')).data.suggestion;
-    // Monday Oct 26 now: the soonest game is Tue Oct 27, 8 PM, with nobody in (it needs players).
-    expect(blair).toMatchObject({ startsAt: '2026-10-28T00:00:00.000Z', confirmedCount: 0 });
-    expect(casey).toEqual(blair);
-    expect(devon).toEqual(blair);
-  });
-
-  it('No hides the card for that player only, and moves to the next game that qualifies', async () => {
-    const ctx = await setupGroup();
-    const blair = await playerPhone(ctx, 'Blair');
-    const g = (await blair.call('GET', '/api/group')).data;
-    expect(g.suggestion.startsAt).toBe('2026-10-28T00:00:00.000Z');
-    expect((await blair.call('POST', `/api/sessions/${g.suggestion.sessionId}/decline`, {})).data).toEqual({ result: 'declined' });
-    const after = (await blair.call('GET', '/api/group')).data;
-    expect(after.suggestion?.sessionId).not.toBe(g.suggestion.sessionId);
-    expect(after.suggestion?.startsAt).toBe('2026-10-30T00:00:00.000Z'); // Thu Oct 29 is the next one that needs players
-    // Saying no doesn't take a spot or join the waitlist.
-    const s = await adminSession(ctx, g.suggestion.sessionId);
-    expect(s.confirmedCount).toBe(0);
-    // Someone else still sees the first game.
-    expect((await (await playerPhone(ctx, 'Casey')).call('GET', '/api/group')).data.suggestion.sessionId).toBe(g.suggestion.sessionId);
-  });
-
-  it('stops suggesting a game once the player answered Yes, then offers the next', async () => {
-    const ctx = await setupGroup();
-    const alex = await playerPhone(ctx, 'Alex');
-    const first = (await alex.call('GET', '/api/group')).data.suggestion;
-    expect(first.startsAt).toBe('2026-10-28T00:00:00.000Z'); // Tue Oct 27, 8 PM
-    expect((await alex.call('POST', `/api/sessions/${first.sessionId}/join`, {})).data).toEqual({ result: 'confirmed' });
-    const second = (await alex.call('GET', '/api/group')).data.suggestion;
-    expect(second.startsAt).toBe('2026-10-30T00:00:00.000Z'); // Thu Oct 29 (more than 8 days out: nothing past it yet)
-    expect((await alex.call('POST', `/api/sessions/${second.sessionId}/join`, {})).data).toEqual({ result: 'confirmed' });
-    expect((await alex.call('GET', '/api/group')).data.suggestion).toBeNull();
-    // ...until the next Tuesday comes into range.
-    ctx.app.advance(DAY);
-    const next = (await alex.call('GET', '/api/group')).data.suggestion;
-    expect(next.startsAt).toBe('2026-11-04T01:00:00.000Z'); // Tue Nov 3, 8 PM EST
-  });
 });
 
 describe('View as', () => {

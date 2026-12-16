@@ -15,8 +15,3 @@ export function iPaidPatch(sessionIds: string[]): (g: GroupView) => GroupView {
     owed: g.owed.filter((o) => !ids.has(o.sessionId)),
   });
 }
-
-/** "Want in?" No: the question goes away at once. */
-export function declinePatch(sessionId: string): (g: GroupView) => GroupView {
-  return (g) => (g.suggestion && g.suggestion.sessionId === sessionId ? { ...g, suggestion: null } : g);
-}

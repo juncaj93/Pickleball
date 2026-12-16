@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { HOUR, playerPhone, setupGroup } from './harness';
-import { HEAT_RAMP, heatColors, heatStep, isBackSource, isOddSource, planCount, styleAtClose, styleBannerWords } from '../shared/tournament';
+import { HEAT_RAMP, heatColors, heatStep, isBackSource, isOddSource, planCount, styleAtClose } from '../shared/tournament';
 import { activityText } from '../shared/activity';
 
 // Zip 64 (🎾64.finalize): Finalize's Plays (the real start and end in the existing columns), the style rules once tickets close (an odd count
@@ -112,9 +112,6 @@ describe('the style words and rule (shared)', () => {
     expect(styleAtClose('americano', 10)).toBe('americano');
     expect(isOddSource('odd:2026-11-11T00:00:00.000Z')).toBe(true);
     expect(isBackSource('back:2026-11-11T00:00:00.000Z')).toBe(true);
-    expect(styleBannerWords('odd:x')).toBe('Tournament style is now Americano.');
-    expect(styleBannerWords('back:x')).toBe('Tournament style is back to Locked doubles.');
-    expect(styleBannerWords('vote')).toBeNull();
   });
 });
 
@@ -206,7 +203,10 @@ describe('the style rules once tickets close (b to e)', () => {
     const lines = (await historyOf(ctx)).filter((e) => e.action === 'tournament_format' && e.details.how === 'odd');
     expect(lines).toHaveLength(1);
     expect(activityText(lines[0] as never, 'America/Detroit', 'Alex')).toBe('The Cold Open switched to Americano (5 locked in, an odd number)');
-    expect((await card(ctx, 'Casey')).styleNote.text).toBe('Tournament style is now Americano.');
+    // Zip 164: no style banner any more; the card itself shows the style in play.
+    const casey = await card(ctx, 'Casey');
+    expect(casey.styleNote).toBeUndefined();
+    expect(casey.format).toBe('americano');
     books(ctx);
   });
   it('an EVEN number keeps the vote winner; Alex’s pick of Americano stays Americano', async () => {
@@ -246,7 +246,9 @@ describe('the style rules once tickets close (b to e)', () => {
     const sw = await ctx.organizer.call('POST', `/api/admin/tournament/${ctx.tid}/switch-back`, {});
     expect(sw.status, sw.text).toBe(200);
     expect((await dash(ctx)).format).toBe('doubles');
-    expect((await card(ctx, 'Blair')).styleNote.text).toBe('Tournament style is back to Locked doubles.');
+    const blair = await card(ctx, 'Blair');
+    expect(blair.styleNote).toBeUndefined();
+    expect(blair.format).toBe('doubles');
     // A second tap changes nothing.
     expect((await ctx.organizer.call('POST', `/api/admin/tournament/${ctx.tid}/switch-back`, {})).data.changed).toBe(false);
     books(ctx);

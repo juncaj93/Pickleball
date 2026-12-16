@@ -190,7 +190,6 @@ describe('Zip 121b: the only-me rule (money only since Zip 141)', () => {
     expect(solo.atLimit).toBeUndefined();
     expect(solo.openSpots).toBeGreaterThan(0);
     expect(solo.confirmed.map((p: any) => p.name)).toEqual(['Alex']);
-    if (view.suggestion?.sessionId === g.id) expect(view.suggestion.confirmedCount).toBe(1);
     // Off: the same line (the switch never changed a count since Zip 141).
     expect((await w.organizer.call('PUT', '/api/admin/courtreserve-switch', { on: false })).status).toBe(200);
     const off = (await blair.call('GET', '/api/group')).data.sessions.find((s: any) => s.sessionId === g.id || s.id === g.id);
@@ -245,14 +244,12 @@ describe('Zip 121b / 141: a game with only him, everywhere a count shows', () =>
   it('the phone: an unbooked game with only him counts his name (1 in), the suggestion says 1 in, and a tap on I am in shows 2 in', () => {
     const game = (id: string, names: string[]) =>
       ({ id, bookingStatus: 'needs_booking', canceled: false, started: false, past: false, courtState: null, confirmed: names.map((name) => ({ name, attendanceConfirmed: false })), countText: '?', openSpots: 3, mine: null }) as any;
-    const g = { group: { maxPlayers: 4 }, me: { name: 'Blair' }, credit: null, payDue: [], owed: [], suggestion: { sessionId: 'a', confirmedCount: 1 }, sessions: [game('a', ['Alex']), game('b', [])] } as any;
+    const g = { group: { maxPlayers: 4 }, me: { name: 'Blair' }, credit: null, payDue: [], owed: [], sessions: [game('a', ['Alex']), game('b', [])] } as any;
     const out = courtDisplay(g);
     expect(out.sessions[0].countText).not.toBe(out.sessions[1].countText);
-    expect(out.suggestion!.confirmedCount).toBe(1);
     // An old server's flag (a page open across the deploy) changes nothing: one name, one head.
     const oldFlag = courtDisplay({ ...g, sessions: [{ ...game('a', ['Alex']), soloOrganizer: true }, game('b', [])] });
     expect(oldFlag.sessions[0].countText).toBe(out.sessions[0].countText);
-    expect(oldFlag.suggestion!.confirmedCount).toBe(1);
     // Blair taps I'm in: drawn at once as a game of 2.
     const tapped = courtDisplay(applyOverlay(g, { a: 'join' }));
     expect(tapped.sessions[0].countText).toBe(courtDisplay({ ...g, sessions: [game('a', ['Alex', 'Blair']), game('b', [])] }).sessions[0].countText);

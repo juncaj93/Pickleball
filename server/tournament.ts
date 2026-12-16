@@ -39,7 +39,6 @@ import {
   playsAmericano,
   AMERICANO_EVEN,
   styleAtClose,
-  styleBannerWords,
   planFit,
   type TournamentFormat,
   type VoteCounts,
@@ -1135,7 +1134,6 @@ export async function playerTournamentFor(
   // Only a style left to the players' vote reads "Tournament style TBD" until Pay by.
   const styleTbd =
     !tbd && !decided && isVoteSource(t.format_source) && (statusOf(t) === 'tickets' || statusOf(t) === 'date_picked') && !!t.final_date && !isPartner(t);
-  const banner = decided ? styleBannerWords(t2.format_source) : null;
   const real = startSetOf(t) ? realTimes(t) : null;
   const alert = dateMovedAlertFor(t2, group, playerId, ctx.nowMs, mine);
   // Zip 70 (picture 6): the organizer moved the time after Finalize: everyone on the list gets one card per change until they dismiss it.
@@ -1150,7 +1148,6 @@ export async function playerTournamentFor(
     minutes: real ? real.minutes : plan.minutes,
     ...(real ? { startSet: true as const } : {}),
     ...(styleTbd ? { styleTbd: true as const } : {}),
-    ...(banner ? { styleNote: { key: `style:${t.id}:${t2.format_source}:${playerId}`, text: banner } } : {}),
     ...(movedWords ? { timeNote: { key: `time:${t.id}:${real!.start}-${real!.minutes}:${playerId}`, ...movedWords } } : {}),
     openDates: openDatesOf(t, todayKey(ctx.nowMs, group.timezone)),
     finalDate: shownDate(t),

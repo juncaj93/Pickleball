@@ -282,12 +282,6 @@ export function styleAtClose(format: TournamentFormat, lockedIn: number, partner
   if (partner) return format;
   return playsAmericano(lockedIn) ? 'americano' : format;
 }
-/** The players' one short banner when the style changes after tickets close (Alex reviews the words in the preview). */
-export function styleBannerWords(source: string | null | undefined): string | null {
-  if (isOddSource(source)) return 'Tournament style is now Americano.';
-  if (isBackSource(source)) return 'Tournament style is back to Locked doubles.';
-  return null;
-}
 /** The organizer's Telegram alert and card when the style switches to Americano. */
 const evenSwitch = (n: number | undefined): n is number => n !== undefined && AMERICANO_EVEN.includes(n);
 export const oddSwitchWords = (name: string, lockedIn?: number): string =>
@@ -682,8 +676,6 @@ export interface PlayerTournamentView {
   styleTbd?: true;
   /** Zip 70 (picture 6): the organizer moved the start or the end: one card at the top of Home for everyone on the list, dismissed per player. */
   timeNote?: { key: string; title: string; sub: string };
-  /** Zip 64: the style changed after tickets closed: one short banner on Home, dismissed per player ("Tournament style is now Americano."). */
-  styleNote?: { key: string; text: string };
   /** Zip 160 (was Zip 60's "is scheduled for"): the organizer moved the date after players knew it ("The Cold Open moved to Wed Jan 20"), dismissed per player. */
   formatAlert?: { key: string; title: string; sub: string };
   /** Off the list after signing up before: the level they picked first, which stays theirs (Alex: a level is picked once). */

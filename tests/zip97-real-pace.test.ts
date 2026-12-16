@@ -150,7 +150,7 @@ describe('3. 6 players play Americano', () => {
       (e) => e.action === 'tournament_format' && e.details.how === 'odd',
     );
     expect(lines).toHaveLength(1);
-    expect((await (await phone(ctx, 'Casey')).call('GET', '/api/group')).data.tournament.styleNote?.text).toBe('Tournament style is now Americano.');
+    expect((await (await phone(ctx, 'Casey')).call('GET', '/api/group')).data.tournament.styleNote).toBeUndefined();
     const back = await ctx.organizer.call('POST', `/api/admin/tournament/${ctx.tid}/switch-back`, {});
     expect(back.status).toBe(409);
     expect(back.data.message).toBe(doublesRefusal(6));

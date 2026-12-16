@@ -26,7 +26,6 @@ describe('the alert card day word', () => {
   it('the player page builds the card title from it, never a slice of the word', async () => {
     const { readFileSync } = await import('node:fs');
     const src = readFileSync('src/pages/PlayerHome.tsx', 'utf8');
-    expect(src).toContain('shortDayWord(s.startsAt, tz');
     expect(src).not.toMatch(/day\.slice\(0, 3\)/);
     // Nowhere on the site is a day word cut to its first letters.
     for (const f of ['src/pages/PlayerHome.tsx', 'src/pages/Admin.tsx', 'shared/time.ts', 'shared/textsR2.ts', 'shared/messages.ts']) {

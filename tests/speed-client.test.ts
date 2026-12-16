@@ -72,7 +72,7 @@ describe('saved copy: what is kept (never money, phones, Venmo, organizer-only)'
       expect(kept.owed).toEqual([]);
       expect(kept.payDue).toEqual([]);
       expect(kept.credit).toEqual({ balanceCents: 0, usableCents: 0, pending: null, history: [] });
-      expect(kept.suggestion).toBeNull();
+      expect((kept as any).suggestion).toBeUndefined();
       expect(kept.feeNotices).toBeUndefined();
       expect(kept.payAlways).toBeUndefined();
       expect(kept.paySheet).toBeUndefined();

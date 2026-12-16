@@ -58,7 +58,8 @@ describe('fix 9 and the fairness rule: 12 and 14 players play Americano', () => 
         expect(activityText(lines[0] as never, 'America/Detroit', 'Alex')).toBe(`The Cold Open switched to Americano (${n} locked in${n % 2 === 0 ? '' : ', an odd number'})`);
         expect(t.oddSwitch).toBeTruthy();
         expect(t.switchBack).toBeNull();
-        expect((await group(ctx, 'Devon')).styleNote?.text).toBe('Tournament style is now Americano.');
+        expect((await group(ctx, 'Devon')).styleNote).toBeUndefined(); // Zip 164: no style banner
+        expect((await group(ctx, 'Devon')).format).toBe('americano');
         // Locked doubles cannot be picked back while the count plays Americano, by the gear or by Switch back.
         const back = await ctx.organizer.call('POST', `/api/admin/tournament/${ctx.tid}/switch-back`, {});
         expect(back.status).toBe(409);

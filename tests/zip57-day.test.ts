@@ -185,7 +185,7 @@ describe('zip 57: every size 6 to 16, odd and even, with back outs', () => {
           // Zip 92: switched at the first read after Pay by: the organizer's switched card, the players' banner, Draft refused, the Americano plan.
           expect(d.oddSwitch).toBeTruthy();
           expect(d.day.why).toBe('Americano night: no teams.');
-          expect(c.styleNote?.text).toBe('Tournament style is now Americano.');
+          expect(c.styleNote).toBeUndefined();
           expect((await teams(ctx, { action: 'draft' })).status).toBe(409);
           // Zip 97: the night's own courts and time (6 is on 1 court, 2.5 hours; 12 and 14 on 2 courts, 3 hours).
           expect(Math.max(...d.rounds.games.map((g: any) => g.round))).toBe(nightPlan(n, n <= 7 ? 1 : 2, n >= 12 ? 180 : 150, 'americano').rounds);
