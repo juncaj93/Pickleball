@@ -251,7 +251,7 @@ export async function zip121Stage(ctx: Ctx, group: Group, stage: Zip121Stage, ot
     await read(ctx, group, [booking(gone, 3), ...rest]);
     await read(ctx, group, [
       booking(two, 7, 1),
-      ev(plus(two.starts_at, 2 * 3600_000), plus(two.ends_at, 2 * 3600_000), [8], uidOf(two.id, 2)),
+      ev(plus(two.starts_at, 3600_000), plus(two.ends_at, 3600_000), [8], uidOf(two.id, 2)), // Zip 165: overlaps the first by an hour (back to back is quiet now)
       ev(twoCourts.starts_at, twoCourts.ends_at, [3, 4], uidOf(twoCourts.id, 3)),
       booking(canceled, 9, 4),
       ...rest,
