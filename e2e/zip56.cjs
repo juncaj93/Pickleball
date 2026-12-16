@@ -297,8 +297,8 @@ async function main() {
     // Nobody locked in yet: the plan is 6 players, 2.5 hours (Alex's smart plan); players see its hours.
     // Zip 63: the card's one look (top line, name, format, balls, Lock my spot, Pay by): the hours and See who's in live in the overlay now.
     // Zip 64: the short ticket (the stub first, then TOURNAMENT); Lock my spot with Pay by on the bar.
-    // Zip 66b (picture A1): one row, Lock in · $16, Who's in, Drop out; no Pay by on the card.
-    assert(words.includes('TOURNAMENT') && words.endsWith('Lock in · $16 Who’s in Drop out') && !/Pay by/.test(words), words);
+    // Zip 66b (picture A1): one row, Lock in, Who's in, Drop out; no Pay by on the card. Zip 162: no price on Lock in.
+    assert(words.includes('TOURNAMENT') && words.endsWith('Lock in Who’s in Drop out') && !/Pay by/.test(words), words);
     await card.locator('[data-tc-lock]').click();
     const pay = p.page.locator('[data-pay-sheet]');
     await pay.waitFor({ timeout: 10000 });

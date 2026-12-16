@@ -311,57 +311,19 @@ const cutOrBroken = (page, sel) =>
       await ctx.close();
     });
 
-    await check('E the player rows: next week no button; two weeks Sign up, Lock in, Who’s in', async () => {
-      await b.stage('zip86_next');
-      {
-        const { page, ctx } = await b.playerPage('Parker', { width: 390 });
-        const row = page.locator('[data-tour-row]');
-        assert((await row.count()) === 1, 'one row next week');
-        assert((await row.getAttribute('data-tour-row')) === 'next' && (await row.locator('button').count()) === 0, 'no button next week');
-        const head = await page.evaluate(() => {
-          const r = document.querySelector('[data-tour-row]');
-          let el = r.previousElementSibling;
-          while (el && !el.matches('.week-break')) el = el.previousElementSibling;
-          return el ? el.textContent : '';
-        });
-        assert(/Next week/i.test(head), `under ${head}`);
-        await page.screenshot({ path: path.join(SHOTS, 'E-next.png'), fullPage: true });
-        await ctx.close();
-      }
-      await b.stage('zip86_signup');
-      for (const [who, action, opens] of [
-        ['Quinn', 'signup', '.tm-sheet'],
-        ['Parker', 'who', '.sheet'],
-      ]) {
-        const { page, ctx } = await b.playerPage(who, { width: 390 });
-        // Zip 161: a two-week-out row past the last showing game waits for More games.
-        if (await page.locator('[data-later-toggle][aria-expanded="false"]').count()) {
-          await page.locator('[data-later-toggle]').click();
-          await page.waitForTimeout(400);
+    // Zip 162: a player's games list has no tournament row any more (the pinned slim row at the top replaces it; e2e/zip162.cjs).
+    await check('E no tournament row in a player’s games list (Zip 162), next week or two weeks out, with More games open', async () => {
+      for (const st of ['zip86_next', 'zip86_signup']) {
+        await b.stage(st);
+        for (const who of ['Parker', 'Quinn', 'Vic']) {
+          const { page, ctx } = await b.playerPage(who, { width: 390 });
+          if (await page.locator('[data-later-toggle][aria-expanded="false"]').count()) {
+            await page.locator('[data-later-toggle]').click();
+            await page.waitForTimeout(400);
+          }
+          assert((await page.locator('[data-tour-row], .tw-row, [data-tour-row-btn]').count()) === 0, `${st} ${who}: no row in the list`);
+          await ctx.close();
         }
-        const btn = page.locator(`[data-tour-row-btn="${action}"]`);
-        assert((await btn.count()) === 1, `${who}: ${action}`);
-        await btn.click();
-        await page.waitForTimeout(700);
-        assert(await page.locator('dialog[open]').count(), `${who}: a sheet opened`);
-        await page.screenshot({ path: path.join(SHOTS, `E-${action}.png`) });
-        await ctx.close();
-      }
-      {
-        const { page, ctx } = await b.playerPage('Vic', { width: 390 });
-        if (await page.locator('[data-later-toggle][aria-expanded="false"]').count()) {
-          await page.locator('[data-later-toggle]').click();
-          await page.waitForTimeout(400);
-        }
-        const btn = page.locator('[data-tour-row-btn="lock"]');
-        assert((await btn.count()) === 1, 'Vic: Lock in');
-        assert((await page.locator('[data-tour-row] [data-tc-drop], [data-tour-row] .tc-link').count()) === 0, 'never Drop out on the row');
-        await btn.click();
-        await page.waitForTimeout(1200);
-        // Lock in with no credit: the Pay sheet (the card's own flow).
-        assert(await page.locator('dialog[open]').count(), 'the Pay sheet opened');
-        await page.screenshot({ path: path.join(SHOTS, 'E-lock.png') });
-        await ctx.close();
       }
     });
 

@@ -230,20 +230,45 @@ export function tournamentRemindText(name: string, payByIso: string, finalDate: 
 }
 
 /**
- * Zip 160 (Alex): what a player's ticket button shows once their credit is counted. Lock in (and Hold my spot) puts the player's usable credit on
- * the ticket at once, up to what is owed (server/tournamentMoney.ts payWithCreditStatements: MIN(owed, usable)); the Pay sheet then asks for what
- * is left. So the button says that same amount ("Lock in · $13", or "Lock in · Free" when credit covers it all) and one small line under the
- * buttons says why ("$18 ticket, $5 credit applied"; credit already on the ticket counts too). No credit: `line` is null and the card is as before.
- * `usableCents`: the player's CreditView.usableCents (the same figure the server spends).
+ * Zip 160 (Alex): what is left to pay once a player's credit is counted. Lock in (and Hold my spot) puts the player's usable credit on the ticket
+ * at once, up to what is owed (server/tournamentMoney.ts payWithCreditStatements: MIN(owed, usable)); the Pay sheet then asks for what is left
+ * (credit that covers it all locks in with no Pay sheet). Zip 162: the button no longer shows the amount and the card no longer has the
+ * "$18 ticket, $5 credit applied" line: the Pay sheet carries the numbers (paySheetLines). `usableCents`: the player's CreditView.usableCents.
  */
 export function ticketWithCredit(
   k: { priceCents: number; mine: { creditCents: number; owedCents: number } | null },
   usableCents: number,
-): { payCents: number; creditCents: number; line: string | null } {
+): { payCents: number; creditCents: number } {
   const owed = k.mine ? k.mine.owedCents : k.priceCents;
   const fromPot = Math.max(0, Math.min(usableCents, owed));
-  const credit = (k.mine?.creditCents ?? 0) + fromPot;
-  return { payCents: owed - fromPot, creditCents: credit, line: credit > 0 ? `${formatPrice(k.priceCents)} ticket, ${formatPrice(credit)} credit applied` : null };
+  return { payCents: owed - fromPot, creditCents: (k.mine?.creditCents ?? 0) + fromPot };
+}
+
+/**
+ * Zip 162 (mocks 3 and 4): the small block on the ticket's Pay sheet, between "Pay Alex $13" and Open Venmo.
+ *   line 1   the tournament's name, and on the right the full ticket price now (early or regular, whichever applies: the ticket's own price)
+ *   early    only while the early price is active: "Saving $2 with early bird · ends in 15 days" ($2 = regular minus early; whole days to the
+ *            early deadline's date in the group's time zone; one day left "ends tomorrow", the last day "ends today"). After it: null.
+ *   credit   only when credit is on the ticket: "Credit" and "−$5" (null otherwise).
+ * Nothing else. The title stays the amount owed after credit.
+ */
+export function paySheetLines(
+  k: { priceCents: number; early?: { regularCents: number; earlyCents: number; until: string }; mine: { creditCents: number } | null },
+  nowMs: number,
+  tz: string,
+): { priceCents: number; early: string | null; creditCents: number } {
+  const e = k.early;
+  const untilMs = e ? Date.parse(e.until) : NaN;
+  let early: string | null = null;
+  if (e && k.priceCents === e.earlyCents && e.earlyCents < e.regularCents && Number.isFinite(untilMs) && nowMs < untilMs) {
+    // The deadline's own date (a deadline at exactly midnight ends the day before), counted in whole calendar days from today.
+    const end = localParts(untilMs - 1, tz);
+    const now = localParts(nowMs, tz);
+    const days = Math.round((Date.UTC(end.year, end.month - 1, end.day) - Date.UTC(now.year, now.month - 1, now.day)) / 86_400_000);
+    const ends = days <= 0 ? 'ends today' : days === 1 ? 'ends tomorrow' : `ends in ${days} days`;
+    early = `Saving ${formatPrice(e.regularCents - e.earlyCents)} with early bird · ${ends}`;
+  }
+  return { priceCents: k.priceCents, early, creditCents: Math.max(0, k.mine?.creditCents ?? 0) };
 }
 
 /** Zip 160: the price on a ticket button: "$13", or "Free" when nothing is left to pay. */

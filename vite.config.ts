@@ -158,14 +158,21 @@ function oneFile(): Plugin {
   };
 }
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, process.cwd(), '');
   return {
     plugins: [react(), localApi(env.SETUP_TOKEN || 'local-dev-setup-token'), adminPage(), eagerTabsInDev(), ...(process.env.PB_ONE_FILE === '1' ? [oneFile()] : [])],
     // Zip 12: the app version a saved copy of the player screen belongs to (src/lastScreen.ts throws away any other).
     // Zip 55: preview-only code (the Tournament test page) is built only when PB_PREVIEW_BUILD=1 (npm run deploy:preview sets it; a live deploy
     // clears it). False: the page is not in the built files at all.
-    define: { __APP_BUILD__: JSON.stringify(process.env.APP_BUILD || String(Date.now())), __PREVIEW_BUILD__: JSON.stringify(process.env.PB_PREVIEW_BUILD === '1') },
+    // Zip 162: the older browser scripts (a dev server with the preview build AND the test clock, e.g. e2e/zip56.cjs) test the big tournament
+    // card, and most Tournament test stages are more than 7 days away (the slim row). On exactly that kind of server the big card always shows.
+    // Never in a built file (`vite build` is not 'serve'), never on the preview site or live; e2e/zip162.cjs (no preview build) tests the slim row.
+    define: {
+      __APP_BUILD__: JSON.stringify(process.env.APP_BUILD || String(Date.now())),
+      __PREVIEW_BUILD__: JSON.stringify(process.env.PB_PREVIEW_BUILD === '1'),
+      __E2E_BIG_TOUR__: JSON.stringify(command === 'serve' && process.env.PB_PREVIEW_BUILD === '1' && process.env.DEV_CLOCK === '1' && process.env.PB_SLIM_TOUR !== '1'),
+    },
     test: {
       include: ['tests/**/*.test.ts'],
       environment: 'node',

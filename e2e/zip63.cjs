@@ -241,9 +241,9 @@ async function main() {
         assert(flat(await card.locator('.tc-stub').innerText()) === 'THU 17 DEC 7:30 PM to 10 PM', await card.locator('.tc-stub').innerText());
         assert(flat(await card.locator('.tc-title').innerText()) === 'Winter Classic', 'the real name');
         // Zip 66b (picture A1): one row, Lock in · $16, Who's in, Drop out; no Pay by on the card (the countdown alert says it).
-        assert(flat(await card.locator('[data-tc-lock]').innerText()) === 'Lock in · $16', 'the lime button');
+        assert(flat(await card.locator('[data-tc-lock]').innerText()) === 'Lock in', 'the lime button (Zip 162: no price)');
         const parts = (await card.locator('.tc-bar > *').allInnerTexts()).map(flat);
-        assert(JSON.stringify(parts) === JSON.stringify(['Lock in · $16', 'Who’s in', 'Drop out']), JSON.stringify(parts));
+        assert(JSON.stringify(parts) === JSON.stringify(['Lock in', 'Who’s in', 'Drop out']), JSON.stringify(parts));
         assert(!/Pay by/.test(await card.innerText()), 'no Pay by on the card');
         const row = await ballRow(v.page);
         assert(row.n === 9 && row.gold === 6, `9 balls (who can make the date), 6 gold: ${JSON.stringify(row)}`);

@@ -97,18 +97,16 @@ const scan = (page, sel) =>
   };
   const lockText = (page) => page.locator('.tc-bar-row .tc-lime').first().textContent().then(flat);
   try {
-    await check('A days before: Lock in · $20 $18 (struck) and "Save $2 for 3 more days", never cut (every width, size, theme)', async () => {
+    await check('A days before: Lock in (Zip 162: no price, no strike) and "Save $2 for 3 more days", never cut (every width, size, theme)', async () => {
       await b.stage('zip94_three');
       await sweep('three', (w, scheme) => b.playerPage('Vic', { width: w, scheme }), async (page) => {
         const out = [];
         const t = await lockText(page);
-        if (t !== 'Lock in · $20 $18') out.push(`label "${t}"`);
-        if (flat(await page.locator('[data-tc-was]').first().textContent()) !== '$20') out.push('no struck $20');
+        if (t !== 'Lock in') out.push(`label "${t}"`);
+        if ((await page.locator('[data-tc-was]').count()) !== 0) out.push('a strike (Zip 162: none)');
         const line = flat(await page.locator('[data-tc-early]').first().textContent());
         if (line !== 'Save $2 for 3 more days') out.push(`line "${line}"`);
         if ((await page.locator('[data-tc-early]').first().getAttribute('data-tc-early')) !== 'save') out.push('line not gray');
-        const deco = await page.locator('[data-tc-was]').first().evaluate((el) => getComputedStyle(el).textDecorationLine);
-        if (!/line-through/.test(deco)) out.push('the $20 is not struck through');
         return out;
       });
     });
@@ -124,12 +122,12 @@ const scan = (page, sel) =>
       });
     });
 
-    await check('C after: Lock in · $20 and "Pay by <day> 7 PM"; Parker locked in early sees nothing new', async () => {
+    await check('C after: Lock in and "Pay by <day> 7 PM"; Parker locked in early sees nothing new', async () => {
       await b.stage('zip94_over');
       await sweep('over', (w, scheme) => b.playerPage('Vic', { width: w, scheme }), async (page) => {
         const out = [];
         const t = await lockText(page);
-        if (t !== 'Lock in · $20') out.push(`label "${t}"`);
+        if (t !== 'Lock in') out.push(`label "${t}"`);
         const line = flat(await page.locator('[data-tc-early]').first().textContent());
         if (!/^Pay by [A-Z][a-z]{2} 7 PM$/.test(line)) out.push(`line "${line}"`);
         return out;

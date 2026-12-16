@@ -130,17 +130,17 @@ function badLines(items) {
       };
       const nowWeek = weekOf(new Date(NOW).toISOString());
       const later = g.sessions.filter((s) => weekOf(s.startsAt) - nowWeek >= 14).map((s) => s.startsAt);
-      if (g.tournament && g.tournament.finalDate) later.push(`${g.tournament.finalDate}T23:30:00.000Z`);
+      // Zip 162: no tournament row in a player's list any more, so the tournament's week makes no line of its own.
       expectLines = new Set(later.map(weekOf)).size - 1;
     }
-    await check('A LATER over 3+ weeks: the tournament row first, lines only where the week changes, never at the ends', async () => {
+    await check('A LATER over 3+ weeks: no tournament row (Zip 162), lines only where the week changes, never at the ends', async () => {
       const { page, ctx, errors } = await b.playerPage('Vic', { width: 390 });
       await themeSet(page, false);
       await openLater(page);
       const f = await listFacts(page);
       await page.screenshot({ path: path.join(SHOTS, 'A-390-light.png'), fullPage: true });
       const at = f.items.indexOf('h:Later');
-      assert(at >= 0 && f.items[at + 1] === 'row', `the tournament row first under LATER: ${f.items}`);
+      assert(at >= 0 && !f.items.includes('row') && f.items[at + 1].startsWith('game'), `a game first under LATER, no tournament row: ${f.items}`);
       assert(!f.items.slice(0, at).includes('line'), `no line in THIS WEEK / NEXT WEEK: ${f.items}`);
       const lines = f.items.filter((x) => x === 'line').length;
       assert(lines >= 2, `3+ weeks under LATER means 2+ lines: ${f.items}`);

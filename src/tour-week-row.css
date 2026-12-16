@@ -1,5 +1,5 @@
 /* Zip 86 (🎾86.clean admin, pictures 1, 2, 3 and 9): the slim dark tournament row in a week list. The tournament ticket's own tokens, so it
-   looks the same in light and dark. Lime means "tournament" (docs/DESIGN.md): the weekday, the month, the kicker and the main button. */
+   looks the same in light and dark. Lime means "tournament" (docs/DESIGN.md): the weekday, the month and the kicker. (Zip 162: no button any more; admin only.) */
 .tw-row {
   display: flex;
   align-items: center;
@@ -63,51 +63,8 @@
   color: var(--tour-sub);
   overflow-wrap: break-word;
 }
-.tw-act {
-  flex: none;
-  min-height: var(--btn-h);
-  padding: 0 18px;
-  border: 0;
-  border-radius: var(--btn-r);
-  font: inherit;
-  font-size: 1.05rem;
-  font-weight: 800;
-  white-space: nowrap;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition: transform var(--fast) var(--ease), filter var(--fast);
-}
-.tw-act:active {
-  transform: scale(0.97);
-  filter: brightness(0.94);
-}
-.tw-act:focus-visible {
-  outline: 3px solid var(--ball);
-  outline-offset: 2px;
-}
-/* The main button: lime, like the big card's (Sign up, Lock in). */
-.tw-row-lime {
-  background: var(--ball);
-  color: var(--ball-ink);
-}
-.tw-act-gray {
-  background: rgb(255 255 255 / 12%);
-  color: var(--tour-ink);
-}
-/* Narrow phones and big text: the button goes under the words, full width. */
-@container pbwide (max-width: 19rem) {
-  .tw-row {
-    flex-wrap: wrap;
-  }
-  .tw-act {
-    flex: 1 1 100%;
-  }
-}
 @media (max-width: 339px) {
   .tw-row {
     gap: 10px;
-  }
-  .tw-act {
-    padding: 0 12px;
   }
 }

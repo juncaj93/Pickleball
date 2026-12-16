@@ -455,7 +455,7 @@ async function main() {
           await v.page.locator(who === 'Parker' ? '.tc[data-tc="lock"]' : '.tc[data-tc="date"]').waitFor({ timeout: 15000 });
           const card = flat(await v.page.locator('.tc').innerText());
           // Zip 139 (Alex): the organizer picked Locked doubles on Create, so the card names it (no "style TBD"); Zoe (not on the list) has the one Sign up.
-          assert(who === 'Parker' ? card.includes('Lock in · $16') : card.includes('Sign up') && card.includes('Locked doubles (same partner all night)') && !/style TBD/i.test(card), card);
+          assert(who === 'Parker' ? card.includes('Lock in') && !card.includes('Lock in ·') : card.includes('Sign up') && card.includes('Locked doubles (same partner all night)') && !/style TBD/i.test(card), card);
           const [y, m, dd] = finalDay.split('-').map(Number);
           const wd = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][new Date(Date.UTC(y, m - 1, dd)).getUTCDay()];
           assert(card.includes(wd) && card.includes(String(dd)), `${card} (${finalDay})`);

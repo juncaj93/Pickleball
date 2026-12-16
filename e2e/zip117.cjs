@@ -204,10 +204,10 @@ const overlap = (a, b) => a && b && a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0
       }
     });
 
-    await check('E lock in before the early end asks $18; after it the button says $20', async () => {
+    await check('E lock in before the early end asks $18; after it the button still says Lock in', async () => {
       await b.stage('zip117_before');
       let p = await b.playerPage('Vic', { width: 375 });
-      assert(flat(await p.page.locator('.tc-bar-row .tc-lime').first().textContent()) === 'Lock in · $20 $18', 'before');
+      assert(flat(await p.page.locator('.tc-bar-row .tc-lime').first().textContent()) === 'Lock in', 'before (Zip 162: no price on the button)');
       await p.page.locator('[data-tc-lock]').first().click();
       await p.page.waitForTimeout(1200);
       const body = flat(await p.page.locator('body').textContent());
@@ -216,7 +216,7 @@ const overlap = (a, b) => a && b && a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0
       await p.ctx.close();
       await b.stage('zip117_after');
       p = await b.playerPage('Vic', { width: 375 });
-      assert(flat(await p.page.locator('.tc-bar-row .tc-lime').first().textContent()) === 'Lock in · $20', 'after');
+      assert(flat(await p.page.locator('.tc-bar-row .tc-lime').first().textContent()) === 'Lock in', 'after');
       await p.page.screenshot({ path: path.join(SHOTS, 'E-after.png') });
       await p.ctx.close();
     });

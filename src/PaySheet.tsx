@@ -27,6 +27,7 @@ export function PaySheet({
   busy,
   saving,
   onClaim,
+  ticket,
 }: {
   g: { group: Pick<GroupView['group'], 'organizerName' | 'venmoUrl' | 'zelleNumber'> };
   open: boolean;
@@ -44,6 +45,11 @@ export function PaySheet({
    * sent). Left out: those two buttons only open or copy, as before.
    */
   onClaim?: (via: ClaimVia) => void;
+  /**
+   * Zip 162 (mocks 3 and 4): a tournament ticket's small block between the title and Open Venmo: the name and the full ticket price, the early
+   * bird line while it runs, and the credit on the ticket (shared/tournamentTickets.ts paySheetLines). Left out (games): no block, as before.
+   */
+  ticket?: { name: string; priceCents: number; early: string | null; creditCents: number };
 }) {
   const toast = useToast();
   const first = (g.group.organizerName ?? '').trim().split(/\s+/)[0] || 'the organizer';
@@ -53,6 +59,27 @@ export function PaySheet({
   return (
     <Sheet open={open} title={`Pay ${first} ${formatPrice(cents)}`} onClose={onClose}>
       <div className="pay-sheet" data-pay-sheet>
+        {ticket && (
+          <div className="tc-pay" data-pay-ticket>
+            <div className="tc-pay-row">
+              <span className="tc-pay-name">{ticket.name}</span>
+              <span className="tc-pay-amt" data-pay-ticket-price>
+                {formatPrice(ticket.priceCents)}
+              </span>
+            </div>
+            {ticket.early && (
+              <p className="tc-pay-early" data-tc-pay-early>
+                {ticket.early}
+              </p>
+            )}
+            {ticket.creditCents > 0 && (
+              <div className="tc-pay-row tc-pay-credit" data-tc-pay-credit>
+                <span>Credit</span>
+                <span className="tc-pay-amt">−{formatPrice(ticket.creditCents)}</span>
+              </div>
+            )}
+          </div>
+        )}
         <div className="pay-pair">
           <a
             className="btn"

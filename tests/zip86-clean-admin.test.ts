@@ -178,9 +178,10 @@ describe('Zip 86: the steps and the status line', () => {
 });
 
 describe('Zip 86: the look rules', () => {
-  it('the row’s lime button is the ball token (lime means tournament); the game card’s status colors are the court switch tokens', () => {
+  it('Zip 162: the week row has no button any more (admin only; the slim row\'s lime button is .tc-lime); the game card’s status colors are the court switch tokens', () => {
     const row = css('src/tour-week-row.css');
-    expect(/\.tw-row-lime\s*\{[^}]*background: var\(--ball\);[^}]*color: var\(--ball-ink\);/.test(row)).toBe(true);
+    expect(/\.tw-row-lime|\.tw-act/.test(row)).toBe(false);
+    expect(css('src/tournament/tournament.css')).toMatch(/\.tc-slim\s*\{/);
     const card = css('src/admin-card86.css');
     expect(/\.r86-status\.r86-booked\s*\{[^}]*background: var\(--sw-booked-bg\);/.test(card)).toBe(true);
     // No green or lime outline ring on the card, no dashed outline on Not booked.

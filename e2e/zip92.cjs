@@ -107,13 +107,13 @@ const scan = (page, sel, pairs = []) =>
     assert(!bad.length, bad.join('\n        '));
   };
   try {
-    await check('B the ticket card: Lock in · $16 and Locked in are never cut (every width, 100/125/150%)', async () => {
+    await check('B the ticket card: Lock in and Locked in are never cut (every width, 100/125/150%)', async () => {
       await b.stage('tickets_open');
       await sweep('lockin', (w) => b.playerPage('Vic', { width: w }), '.tc-bar .tc-btn, .tc-bar .tc-state, .tc-bar-row > *');
       await sweep('locked', (w) => b.playerPage('Parker', { width: w }), '.tc-bar .tc-btn, .tc-bar .tc-state, .tc-bar-row > *');
       const { page, ctx } = await b.playerPage('Vic', { width: 320 });
       await zoom(page, 150);
-      assert(flat(await page.locator('.tc-bar-row .tc-lime').first().textContent()) === 'Lock in · $16', 'the whole label');
+      assert(flat(await page.locator('.tc-bar-row .tc-lime').first().textContent()) === 'Lock in', 'the whole label');
       await page.locator('.tc-card, [data-tc]').first().screenshot({ path: path.join(SHOTS, 'B-lockin-320-150.png') }).catch(() => undefined);
       await ctx.close();
     });

@@ -272,9 +272,9 @@ async function main() {
     ['zip64_start', 'Vic', 'open', 'Sign up'],
     ['zip64_start', 'Parker', 'listed', 'See who’s signed up'],
     // Zip 66b (pictures A1, A2): tickets open, one row: Lock in · $16 (or the state's words), Who's in, Drop out.
-    ['vote_majority', 'Parker', 'lock', 'Lock in · $16'],
+    ['vote_majority', 'Parker', 'lock', 'Lock in'],
     ['tickets_open', 'Parker', 'in', 'Who’s in'],
-    ['late_open', 'Vic', 'lock', 'Lock in · $16'],
+    ['late_open', 'Vic', 'lock', 'Lock in'],
     ['late_cut', 'Vic', 'closed', 'Who’s in'],
     ['canceled', 'Parker', 'canceled', null],
     ['rescheduled', 'Parker', 'rescheduled', 'See who’s signed up'],
@@ -538,7 +538,7 @@ async function main() {
     const late = v.page.locator('[data-pay-countdown="late"]');
     await late.waitFor({ timeout: 10000 });
     // Zip 66b: no "Still open" words on the card any more (the late alert says it); Lock in stays on the row.
-    assert(flat(await v.page.locator('.tc-short [data-tc-lock]').innerText()) === 'Lock in · $16', 'Lock in');
+    assert(flat(await v.page.locator('.tc-short [data-tc-lock]').innerText()) === 'Lock in', 'Lock in');
     await late.locator('[data-pay-countdown-btn]').click();
     await v.page.locator('dialog[open]', { hasText: '$16' }).waitFor({ timeout: 10000 });
     await shot(v.page, 'H-late-pay');

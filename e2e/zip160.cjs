@@ -6,8 +6,8 @@
  *   B  Alex's Home: nothing under 5 minutes; after 5 minutes ONE amber card "Check Ryan's $14", "<day>. Opened Venmo, nothing in your email
  *      yet.", Paid and Not paid; the Home badge counts it. Not paid: the card goes and Ryan owes $14 again. Paid: the card goes, Ryan stays paid.
  *   C  Players > Ryan > details: PAYMENT at the top, one switch "Pays another way"; ON: Ryan's I paid shows the card at once, "Tapped I paid."
- *   D  Tickets with credit: "Lock in · $11" and "$16 ticket, $5 credit applied" under the buttons (no strike); the Pay sheet says "Pay Alex
- *      $11"; full credit "Lock in · Free". No credit: "Lock in · $16 $14" with the strike, as before.
+ *   D  Tickets with credit (Zip 162: inside the last 7 days, the big card): the button just says "Lock in", no credit line; the Pay sheet
+ *      says "Pay Alex $9" with the $14 and Credit −$5; full credit locks in with no sheet.
  * Starts its own dev server with the fake group (e2e/layout-lib.cjs), clock Mon Nov 2, 9:00 AM Eastern.
  */
 const path = require('node:path');
@@ -187,7 +187,8 @@ async function main() {
     await a.ctx.close();
   });
 
-  // ---- D: tickets with credit. A tournament on Fri Nov 20 at $16, early price $14 until Tue Nov 10, 7 PM.
+  // ---- D: tickets with credit. A tournament on Fri Nov 20 at $16, early price $14 until Mon Nov 16, 7 PM. Zip 162: the clock moves to Sat
+  // Nov 14 (inside the last 7 days, the big card); the button just says "Lock in" and the card has no credit line (the Pay sheet has it).
   await ok(await put(areq, '/api/admin/tournaments-switch', { on: true }), 'tournaments on');
   await ok(await put(areq, '/api/admin/early-bird-switch', { on: true }), 'early bird on');
   await ok(await put(areq, '/api/admin/adjust-credit-switch', { on: true }), 'adjust credit on');
@@ -198,7 +199,7 @@ async function main() {
     await ok(await post(r, '/api/tournament/signup', { tournamentId: tour.id, level: 300, dates: ['2026-11-20'] }), `${n} signs up`);
   }
   await ok(await put(areq, `/api/admin/tournament/${tour.id}/date`, { date: '2026-11-20' }), 'pick the date');
-  await ok(await put(areq, `/api/admin/tournament/${tour.id}/early`, { earlyCents: 1400, until: '2026-11-11T00:00:00.000Z' }), 'early price');
+  await ok(await put(areq, `/api/admin/tournament/${tour.id}/early`, { earlyCents: 1400, until: '2026-11-17T00:00:00.000Z' }), 'early price');
   // Fe, Ff and Fg start with no credit (their only game is unpaid): Fe gets $5, Ff $20, Fg none.
   const potOf = async (n) => {
     const r = (await browser.newContext()).request;
@@ -209,56 +210,52 @@ async function main() {
   assert((await potOf('Fe')) === 0 && (await potOf('Ff')) === 0 && (await potOf('Fg')) === 0, 'no credit to start');
   await give('Fe', 500);
   await give('Ff', 2000);
+  await clock(Date.parse('2026-11-14T09:00:00-05:00'));
 
   for (const scheme of ['light', 'dark'])
     for (const width of [390, 320])
-      await check(`D ${width} ${scheme}: $5 credit: "Lock in · $9", one line "$14 ticket, $5 credit applied", no strike; it fits`, async () => {
+      await check(`D ${width} ${scheme}: $5 credit: "Lock in" (no price), no credit line, no strike; it fits`, async () => {
         const p = await player('Fe', { width, scheme, query: '/' });
         const card = p.page.locator('.tc').first();
         await card.locator('[data-tc-lock]').waitFor({ timeout: 15000 });
-        assert(squash(await card.locator('[data-tc-lock]').innerText()) === 'Lock in · $9', await card.locator('[data-tc-lock]').innerText());
-        assert((await card.locator('[data-tc-was]').count()) === 0, 'no strike');
-        assert(squash(await card.locator('[data-tc-credit-line]').innerText()) === '$14 ticket, $5 credit applied', 'the line');
-        assert((await card.locator('[data-tc-early]').count()) === 0, 'one line, not two');
-        const fits = await p.page.evaluate(() => {
-          const el = document.querySelector('[data-tc-credit-line]');
-          const r = el.getBoundingClientRect();
-          return document.documentElement.scrollWidth <= window.innerWidth && r.right <= window.innerWidth && getComputedStyle(el).fontFamily === getComputedStyle(document.body).fontFamily;
-        });
-        assert(fits, 'the line fits, in the body font');
+        assert(squash(await card.locator('[data-tc-lock]').innerText()) === 'Lock in', await card.locator('[data-tc-lock]').innerText());
+        assert((await card.locator('[data-tc-was], [data-tc-credit-line]').count()) === 0, 'no strike, no credit line');
+        assert(!/credit applied/.test(await card.innerText()), 'no "credit applied"');
+        const fits = await p.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+        assert(fits, 'nothing wider than the phone');
         await p.page.screenshot({ path: path.join(SHOTS, `D-credit-${width}-${scheme}.png`) });
         await p.ctx.close();
       });
 
-  await check('D Lock in with $5 credit: the Pay sheet says "Pay Alex $9" (the button\'s amount)', async () => {
+  await check('D Lock in with $5 credit: the Pay sheet says "Pay Alex $9" and carries the numbers ($14, Credit −$5)', async () => {
     const p = await player('Fe', { query: '/' });
     await p.page.locator('.tc [data-tc-lock]').first().click();
     const sheet = p.page.locator('dialog.sheet[open]');
     await sheet.waitFor({ timeout: 8000 });
     assert(squash(await sheet.locator('h2').innerText()) === 'Pay Alex $9', await sheet.locator('h2').innerText());
+    assert(squash(await sheet.locator('[data-pay-ticket]').innerText()) === 'The Cold Open $14 Saving $2 with early bird · ends in 2 days Credit −$5', squash(await sheet.locator('[data-pay-ticket]').innerText()));
     await p.page.screenshot({ path: path.join(SHOTS, 'D-pay-sheet.png') });
     await p.ctx.close();
   });
 
-  await check('D full credit: "Lock in · Free", "$14 ticket, $14 credit applied"; Lock in locks in with no Pay sheet', async () => {
+  await check('D full credit: "Lock in"; Lock in locks in with no Pay sheet', async () => {
     const p = await player('Ff', { query: '/' });
     const card = p.page.locator('.tc').first();
     await card.locator('[data-tc-lock]').waitFor({ timeout: 15000 });
-    assert(squash(await card.locator('[data-tc-lock]').innerText()) === 'Lock in · Free', await card.locator('[data-tc-lock]').innerText());
-    assert(squash(await card.locator('[data-tc-credit-line]').innerText()) === '$14 ticket, $14 credit applied', 'the line');
+    assert(squash(await card.locator('[data-tc-lock]').innerText()) === 'Lock in', await card.locator('[data-tc-lock]').innerText());
     await card.locator('[data-tc-lock]').click();
     await p.page.waitForTimeout(1500);
     assert((await p.page.locator('dialog.sheet[open]').count()) === 0, 'no Pay sheet');
     await p.ctx.close();
   });
 
-  await check('D no credit: "Lock in · $16 $14" with the strike and no credit line (as before)', async () => {
+  await check('D no credit: "Lock in", no strike, the early line under the buttons', async () => {
     const p = await player('Fg', { query: '/' });
     const card = p.page.locator('.tc').first();
     await card.locator('[data-tc-lock]').waitFor({ timeout: 15000 });
-    assert(squash(await card.locator('[data-tc-lock]').innerText()) === 'Lock in · $16 $14', await card.locator('[data-tc-lock]').innerText());
-    assert((await card.locator('[data-tc-was]').count()) === 1, 'the strike');
-    assert((await card.locator('[data-tc-credit-line]').count()) === 0, 'no credit line');
+    assert(squash(await card.locator('[data-tc-lock]').innerText()) === 'Lock in', await card.locator('[data-tc-lock]').innerText());
+    assert((await card.locator('[data-tc-was], [data-tc-credit-line]').count()) === 0, 'no strike, no credit line');
+    assert((await card.locator('[data-tc-early]').count()) === 1, 'the early line');
     await p.ctx.close();
   });
 

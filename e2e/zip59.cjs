@@ -8,7 +8,7 @@
  *   D  Hide on a canceled tournament, Settings > Advanced > Hidden tournaments, Restore
  *   E  the ticket notch is a real cutout (the page shows through it) in light and dark
  *   F  the focus ring: none after a tap, back for the keyboard
- *   G  the ticket punch (about 1.5 s, over the save); reduced motion skips it
+ *   G  no ticket punch (Zip 162): Sign up goes straight to "You're on the list"
  *   H  the fades: only while more is hidden; none at the end; no fade over the top card
  *   I  nobody else gets it: Only me and switched off send players no tournament data
  * Screenshots: .data/zip59-shots (not in git).
@@ -266,7 +266,7 @@ async function main() {
     const p0 = await homeOf('Vic');
     await p0.page.locator('.tc-short [data-tc-lock]').waitFor({ timeout: 15000 });
     // Zip 66b: no Pay by or "Still open" words on the card any more (the countdown alert says it is late); Lock in is still there.
-    assert(flat(await p0.page.locator('.tc-short [data-tc-lock]').innerText()) === 'Lock in · $16', 'Lock in');
+    assert(flat(await p0.page.locator('.tc-short [data-tc-lock]').innerText()) === 'Lock in', 'Lock in');
     await p0.ctx.close();
     await stage('late_cut');
     const id = (await dash()).tournament.id;
@@ -438,54 +438,31 @@ async function main() {
   });
 
   // ---------------------------------------------------------------- G  the ticket punch
-  await check('G the punch: finishing Sign up shows "Signing you up..." and a ring, a burst, then "You\'re on the list" in about 1.5 s; the save does not wait for it; reduced motion skips it', async () => {
-    await stage('signup');
-    const id = (await dash()).tournament.id;
+  await check('G no ticket punch (Zip 162): finishing Sign up goes straight to "You’re on the list" and the signed-up bar, motion on and off', async () => {
     async function signUp(p) {
       await p.page.locator('[data-tc-signup]').click();
       await p.page.locator('[data-level="350"]').click();
       await p.page.locator('[data-tm-next]').click();
       const open = await p.page.locator('dialog[open] button.tm-day.tm-open').evaluateAll((els) => els.map((e) => e.dataset.day));
-      await p.page.locator(`dialog[open] [data-day="${open[2]}"]`).click();
-      // Zip 115 (every style): 2 dates or fewer ask first ("Only 1 date picked"); the punch test picks three, so Sign up signs up at once.
-      for (const d of open.filter((x) => x !== open[2]).slice(0, 2)) await p.page.locator(`dialog[open] [data-day="${d}"]`).click();
+      // Zip 115 (every style): 2 dates or fewer ask first ("Only 1 date picked"); this picks three, so Sign up signs up at once.
+      for (const d of open.slice(0, 3)) await p.page.locator(`dialog[open] [data-day="${d}"]`).click();
       await p.page.waitForTimeout(250);
     }
-    // Motion on.
-    const m = await newPage({ motion: true });
-    await m.page.goto(`${BASE}/?as=Vic`);
-    await m.page.locator('[data-tc-signup]').waitFor({ timeout: 30000 });
-    await signUp(m);
-    const t0 = Date.now();
-    await m.page.locator('[data-tm-submit]').click();
-    await m.page.locator('[data-tc-punch]').waitFor({ timeout: 2000 });
-    const early = flat(await m.page.locator('.tc-short .tc-format').innerText());
-    assert(early.includes('Signing you up'), early);
-    await shot(m.page, 'G-punch-1-signing');
-    await m.page.waitForTimeout(800);
-    await shot(m.page, 'G-punch-2-burst');
-    await m.page.waitForTimeout(450);
-    await shot(m.page, 'G-punch-3-settled');
-    // The save was not waited on: Vic is on the list on the server long before the animation ends.
-    assert((await dash()).tournament.signups.some((s) => s.name === 'Vic'), 'Vic is on the list');
-    await m.page.locator('[data-tc-punch]').waitFor({ state: 'detached', timeout: 3000 });
-    const took = Date.now() - t0;
-    assert(took > 1200 && took < 2600, `the punch lasts about 1.5 s: ${took} ms`);
-    // Zip 64: after the punch the card shows the signed-up bar (mock 01) and the format line again.
-    assert((await m.page.locator('.tc-short [data-tc-edit]').count()) === 1, 'the signed-up bar');
-    assert(m.errors.length === 0, m.errors.join(' | '));
-    await m.ctx.close();
-    // Reduced motion: straight to the answer.
-    await stage('signup');
-    const r = await newPage({ motion: false });
-    await r.page.goto(`${BASE}/?as=Vic`);
-    await r.page.locator('[data-tc-signup]').waitFor({ timeout: 30000 });
-    await signUp(r);
-    await r.page.locator('[data-tm-submit]').click();
-    await r.page.locator('.tc [data-tc-edit]').waitFor({ timeout: 10000 });
-    assert((await r.page.locator('[data-tc-punch]').count()) === 0, 'no punch with reduced motion');
-    assert((await r.page.locator('.tc-short [data-tc-edit]').count()) === 1, 'the signed-up bar');
-    await r.ctx.close();
+    for (const motion of [true, false]) {
+      await stage('signup');
+      const m = await newPage({ motion });
+      await m.page.goto(`${BASE}/?as=Vic`);
+      await m.page.locator('[data-tc-signup]').waitFor({ timeout: 30000 });
+      await signUp(m);
+      await m.page.locator('[data-tm-submit]').click();
+      await m.page.locator('.tc [data-tc-edit]').waitFor({ timeout: 10000 });
+      assert((await m.page.locator('[data-tc-punch], .tc-punching').count()) === 0, `no punch (motion ${motion ? 'on' : 'off'})`);
+      assert(!flat(await m.page.locator('.tc-short .tc-format').innerText()).includes('Signing you up'), 'no "Signing you up"');
+      assert((await m.page.locator('.tc-short [data-tc-edit]').count()) === 1, 'the signed-up bar');
+      assert(m.errors.length === 0, m.errors.join(' | '));
+      if (motion) await shot(m.page, 'G-signed-up');
+      await m.ctx.close();
+    }
   });
 
   // ---------------------------------------------------------------- H  the fades

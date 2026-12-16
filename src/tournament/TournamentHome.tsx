@@ -11,7 +11,7 @@ import { theName } from '../../shared/credit';
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FormatVote, PlayerTicketsView, PlayerTournamentView } from '../../shared/tournament';
 import { DEFAULT_FORMAT_VOTE, dayShort, formatLine, formatName, monthsBetween, monthSpan, shortClock, snapLevelOrNull, startLabel, stubParts } from '../../shared/tournament';
-import { payByLabel, payCountdown, placeWord, ticketPayWords, ticketWithCredit } from '../../shared/tournamentTickets';
+import { payByLabel, payCountdown, paySheetLines, placeWord, ticketPayWords, ticketWithCredit } from '../../shared/tournamentTickets';
 import { earlyCardOf } from '../../shared/earlyBird';
 import { recShown } from '../../shared/levelCheck';
 import { levelUpOnNext, signupStartLevel } from '../../shared/levelUp';
@@ -19,7 +19,7 @@ import { formatPrice, venmoPayUrl } from '../../shared/money';
 import { api, ApiError, useNow, VIEW_ONLY_MESSAGE } from '../lib';
 import { AlertCard } from '../AlertCard';
 import { missedDate, ticketStateOf } from '../../shared/tournamentNudge';
-import { TOUR_ROW_ACTION, type TourRowAction } from '../TourWeekRow';
+import { slimTourOf, type SlimTour } from '../../shared/slimTour';
 import { ConfirmDialog, Pickleball, Sheet, useToast } from '../ui';
 import type { ClaimVia } from '../../shared/payCheck';
 import { PaySheet } from '../PaySheet';
@@ -85,25 +85,22 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
   const [askShow, setAskShow] = useState(false);
   const [paying, setPaying] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
-  // Zip 59: the ticket punch (about 1.5 seconds) plays over the save when sign-up finishes; it never waits on it.
-  const [punch, setPunch] = useState(false);
-  const punchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(punchTimer.current), []);
-  function startPunch() {
-    clearTimeout(punchTimer.current);
-    setPunch(true);
-    punchTimer.current = setTimeout(() => setPunch(false), PUNCH_MS);
-  }
-  function stopPunch() {
-    clearTimeout(punchTimer.current);
-    setPunch(false);
-  }
   const signed = t.me !== null;
   const k = t.tickets ?? null;
   const missed = missedDate(t);
   // Zip 160: the player's usable credit, so every ticket button shows what is left to pay after it (shared/tournamentTickets.ts ticketWithCredit).
   const usable = pay.usableCents ?? 0;
   const org = firstOf(pay.group.organizerName);
+  // Zip 162: more than 7 days before the start the big card is ONE slim row with the big card's own main button (shared/slimTour.ts). Checked
+  // once a minute, so the big card comes back on its own when the last 7 days start.
+  const now = useNow(60_000);
+  const slim = __E2E_BIG_TOUR__ ? null : slimTourOf(t, now, TZ);
+  // Zip 162: Drop out where the big card has it: a player on the list, never once tickets are closed, the night started or Drop out is over.
+  const canDropOut = signed && t.status !== 'canceled' && (!k || (!k.started && !k.dropClosed && ticketStateOf(t) !== 'closed'));
+  const dropFromSheet = () => {
+    setSheet(null);
+    setAskOut(true);
+  };
 
   async function run(fn: () => Promise<unknown>, done: string | ((res: any) => string)): Promise<any> {
     if (busy) return null;
@@ -154,20 +151,6 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
     // The date went on but the lock failed: show what is true now (the alert is gone; Lock my spot is on the card).
     if (!res && added) void onChanged();
   }
-
-  // Zip 86: the week list's tournament row (src/TourWeekRow.tsx, two weeks or more ahead) asks for this card's own main button: Sign up opens the
-  // Sign up sheet, Lock in runs Lock my spot, Who's in opens the Who's in sheet, exactly as the buttons on this card do.
-  const rowAction = useRef<(a: TourRowAction) => void>(() => {});
-  rowAction.current = (a) => {
-    if (a === 'signup') setSheet('signup');
-    else if (a === 'lock') void lock('lock');
-    else setSheet(t.status === 'tickets' ? 'overlay' : 'who');
-  };
-  useEffect(() => {
-    const on = (e: Event) => rowAction.current((e as CustomEvent<TourRowAction>).detail);
-    window.addEventListener(TOUR_ROW_ACTION, on);
-    return () => window.removeEventListener(TOUR_ROW_ACTION, on);
-  }, []);
 
   // Zip 160: also sent by Open Venmo or Copy Venmo on the Pay sheet (`via`: History says how, keepalive as the phone hands over to Venmo). The
   // same I paid as the button: it counts as locked in at once (the trust rule), no waiting words.
@@ -229,6 +212,20 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
   // Zip 70 (Alex, the late drop rule): after Pay by, a drop below 8 on 2 courts gives no credit back unless someone takes the spot.
   const keeps = k?.dropKeeps === true;
   const venmo = venmoPayUrl(pay.group.venmoUrl, paying ?? 0, `${t.name} ticket${pay.meName ? ` - ${pay.meName}` : ''}`);
+  // Zip 162 (mocks 3 and 4): the Pay sheet's block: the name and the full price, the early bird line, the credit on the ticket.
+  const sheetLines = k ? paySheetLines(k, now, TZ) : null;
+
+  // Zip 162: the slim row's one button does exactly what the big card's same button does (the same sheets and flows).
+  const slimTap = (sl: SlimTour) => () => {
+    if (sl.action === 'signup') {
+      setPresetPartner(null);
+      setSheet('signup');
+    } else if (sl.action === 'find') setSheet('find');
+    else if (sl.action === 'lock') void lock('lock');
+    else if (sl.action === 'hold') void lock('hold');
+    else if (sl.action === 'join') void joinWaitlist();
+    else setSheet(t.status === 'tickets' ? 'overlay' : 'who');
+  };
 
   // Zip 79: an ended tournament is one row (the name and Standings); on the night a player in it keeps Your rounds / Your games under it, and an
   // Americano night plays Zip 77's reveal first on this phone (RoundsBody: the row takes the card's top once the board is closed).
@@ -285,12 +282,13 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
         />
       )}
       {/* Zip 57: on game night (the live window) the live view takes the ticket's place; before it the ticket stays as it is (zip 66's one row). */}
-      {t.day?.today || t.reveal ? null : (
+      {t.day?.today || t.reveal ? null : slim ? (
+        <SlimRow t={t} slim={slim} busy={busy} onTap={slimTap(slim)} />
+      ) : (
         <TicketCard
           t={t}
           org={org}
           busy={busy}
-          punch={punch}
           partnerName={partnerShown}
           onFind={() => setSheet('find')}
           onChange={() => setSheet('change')}
@@ -319,6 +317,7 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
             who={pp ? <PartnerWho key="in" p={pp} onName={pp.canName && pp.state === 'pair' ? () => setSheet('name') : undefined} /> : undefined}
             onHold={() => void lock('hold')}
             usable={usable}
+            onDropOut={canDropOut ? dropFromSheet : undefined}
             onKeep={() => {
               setSheet(null);
               toast("You’re on standby");
@@ -338,6 +337,7 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
           onClaim={venmo.url ? (via) => void iPaid(via) : undefined}
           busy={busy}
           saving={busy}
+          ticket={sheetLines ? { name: t.name, ...sheetLines } : undefined}
         />
       )}
       <SignUpSheet
@@ -352,20 +352,9 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
         onClose={closeSheet('signup')}
         onSubmit={async (level, dates, vote, partnerId) => {
           const save = () => api('POST', '/api/tournament/signup', { tournamentId: t.id, level, dates, ...(vote ? { formatVote: vote } : {}), ...(partnerId ? { partnerId } : {}) });
-          // Reduced motion: no punch, straight to "You're on the list" (the toast and the card).
-          if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) {
-            const ok = await run(save, "You’re on the list");
-            if (ok) setSheet(null);
-            return;
-          }
-          // The punch plays over the save: the sheet closes at once, the save runs at its own speed, the card shows the punch for about 1.5 s.
-          setSheet(null);
-          startPunch();
-          const ok = await run(save, '');
-          if (!ok) {
-            stopPunch();
-            setSheet('signup');
-          }
+          // Zip 162: no ticket punch (Zip 59's animation is gone): straight to "You're on the list" (the toast and the card), for everyone.
+          const ok = await run(save, "You’re on the list");
+          if (ok) setSheet(null);
         }}
       />
       {signed && (
@@ -386,7 +375,13 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
           }}
         />
       )}
-      <WhoSheet t={t} open={sheet === 'who'} onClose={closeSheet('who')} onName={pp?.canName && pp.state === 'pair' ? () => setSheet('name') : undefined} />
+      <WhoSheet
+        t={t}
+        open={sheet === 'who'}
+        onClose={closeSheet('who')}
+        onName={pp?.canName && pp.state === 'pair' ? () => setSheet('name') : undefined}
+        onDropOut={canDropOut ? dropFromSheet : undefined}
+      />
       {pp && signed && (
         <>
           {/* Zip 115 (PLAYER 7): Find a partner, the open players only. Change: anyone not in a pair, while waiting on someone. */}
@@ -506,6 +501,29 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
   );
 }
 
+/** The group's time zone for the tournament's clock (the same one the card's countdown and early bird use). */
+const TZ = 'America/Detroit';
+
+/**
+ * Zip 162 (mocks 1, 2 and 5): the slim tournament row, pinned where the big card sits, while the tournament is more than 7 days away. One
+ * row: the name and "Tue, Jan 19 · 7:30 PM" on the left, the big card's main button on the right (lime; Who's in gray, as on the big card).
+ * No date block, no balls. Tapping the row itself does nothing.
+ */
+function SlimRow({ t, slim, busy, onTap }: { t: PlayerTournamentView; slim: SlimTour; busy: boolean; onTap: () => void }) {
+  const gray = slim.action === 'who';
+  return (
+    <section className="tc-slim" aria-label={`${t.name}, ${slim.when}`} data-tc-slim={slim.action}>
+      <div className="tc-slim-text">
+        <h2 className="tc-slim-name">{t.name}</h2>
+        <p className="tc-slim-when">{slim.when}</p>
+      </div>
+      <button type="button" className={gray ? 'tc-btn tc-gray tc-slim-btn' : 'tc-btn tc-lime tc-slim-btn'} disabled={busy && !gray} onClick={onTap} data-tc-slim-btn={slim.action}>
+        {slim.label}
+      </button>
+    </section>
+  );
+}
+
 /**
  * Zip 63: the pay countdown (mocks 08 to 13), the site's own alert card: amber, then red on the day, then "Your payment is late" after Pay by
  * (shown only while a spot can still be paid for: the existing late rule). Its button opens the same flow as Lock my spot (credit first, then
@@ -532,50 +550,6 @@ function PayCountdownCard({ t, payBy, due, busy, onPay }: { t: PlayerTournamentV
         </button>
       }
     />
-  );
-}
-
-/** Zip 59: how long the ticket punch plays (ms). The CSS (src/tournament/tournament.css, "ticket punch") runs the same 1.5 s. */
-const PUNCH_MS = 1500;
-
-/** The burst of dots: angle (degrees) and how far (px) each flies. */
-const PUNCH_DOTS: [number, number][] = [
-  [10, 30],
-  [50, 36],
-  [95, 28],
-  [140, 38],
-  [185, 30],
-  [225, 36],
-  [270, 28],
-  [315, 38],
-  [30, 20],
-  [200, 22],
-];
-
-/** Zip 59: the small ring in the ticket's top right corner: a dashed ring while it signs you up, then the punch hole with a quick burst of dots. */
-function PunchRing() {
-  return (
-    <span className="tc-punch" aria-hidden="true" data-tc-punch>
-      <span className="tc-punch-wave" />
-      <span className="tc-punch-ring" />
-      {PUNCH_DOTS.map(([a, d], i) => (
-        <span
-          key={i}
-          className="tc-punch-dot"
-          style={{ '--dx': `${Math.round(Math.cos((a * Math.PI) / 180) * d)}px`, '--dy': `${Math.round(Math.sin((a * Math.PI) / 180) * d)}px`, '--i': i } as CSSProperties}
-        />
-      ))}
-    </span>
-  );
-}
-
-/** Zip 59: "Signing you up..." and then "You're on the list" (the green one), in the line under the name. */
-function PunchSub() {
-  return (
-    <span className="tc-punch-sub">
-      <span className="tc-punch-a">Signing you up…</span>
-      <span className="tc-punch-b">You’re on the list</span>
-    </span>
   );
 }
 
@@ -719,7 +693,6 @@ function Stub({ t }: { t: PlayerTournamentView }) {
 function CardShell({
   t,
   data,
-  punch,
   balls,
   bar,
   row,
@@ -729,7 +702,6 @@ function CardShell({
 }: {
   t: PlayerTournamentView;
   data: string;
-  punch?: boolean;
   balls?: boolean;
   bar: ReactNode;
   /** Zip 66b: the tickets-open row (Lock in, Who's in, Drop out). */
@@ -742,12 +714,11 @@ function CardShell({
   const b = ballsOf(t);
   return (
     <section
-      className={`tc tc-short${punch ? ' tc-punching' : ''}`}
+      className="tc tc-short"
       aria-label={t.status === 'canceled' ? `${t.name}, canceled` : cardLabel(t)}
       data-tc-format={t.formatTbd || t.styleTbd ? 'tbd' : t.format}
       data-tc={data}
     >
-      {punch && <PunchRing />}
       <div className="tc-top">
         <Stub t={t} />
         <div className="tc-main">
@@ -755,7 +726,7 @@ function CardShell({
           <Title t={t} />
           {t.status !== 'canceled' && (
             <p className="tc-format" data-tc-format-name>
-              {punch ? <PunchSub /> : formatText(t)}
+              {formatText(t)}
             </p>
           )}
           {balls && <TourBalls total={b.total} gold={b.gold} />}
@@ -795,7 +766,6 @@ const Aside = ({ children, lime }: { children: ReactNode; lime?: boolean }) => (
 export function TicketCard({
   t,
   busy,
-  punch = false,
   onSignUp,
   onWho,
   onEdit,
@@ -820,8 +790,6 @@ export function TicketCard({
   /** Zip 94: the group's time zone (the early bird's "Pay by Mon 7 PM"). */
   tz?: string;
   busy: boolean;
-  /** Zip 59: the ticket punch is playing (sign-up just finished). */
-  punch?: boolean;
   onSignUp: () => void;
   onWho: () => void;
   onEdit: () => void;
@@ -887,7 +855,7 @@ export function TicketCard({
         </>
       );
     // (Before tickets open the card's own buttons are 44 px, as the signed-up card's; with tickets open 48 px, as Locked in: `-tix`.)
-    return <CardShell t={t} data={`partner-${pState}${k ? '-tix' : ''}`} punch={punch} balls bar={bar} row />;
+    return <CardShell t={t} data={`partner-${pState}${k ? '-tix' : ''}`} balls bar={bar} row />;
   }
 
   // ---- Zip 66b (pictures A1, A2): tickets open: ONE row in every state. On the left the lime button (Lock in · $16, Join standby) or the
@@ -895,26 +863,19 @@ export function TicketCard({
   // Who's in sheet); then Drop out where it is allowed (not once tickets are closed or the night has started). No Pay by on the card (the
   // countdown alert says it). The card itself is not a tap any more. ----
   if (s && k) {
-    // Zip 160 (Alex): with credit the button says what they will actually pay after it ("Lock in · $13", "Lock in · Free") and one line under
-    // the buttons says why ("$18 ticket, $5 credit applied"). The Pay sheet asks that same amount (the server puts the credit on first).
-    const withCredit = ticketWithCredit(k, usable);
-    const due = withCredit.payCents;
+    // Zip 162 (Alex): the button just says "Lock in" (no price, no early strike, no "$18 ticket, $5 credit applied" line): the Pay sheet carries
+    // the numbers (paySheetLines). Hold my spot keeps its amount after credit (Zip 160).
+    const due = ticketWithCredit(k, usable).payCents;
     const held = !!k.mine && k.mine.creditCents + k.mine.paidCents + k.mine.claimCents >= k.priceCents;
     // Alex (ship answer 1): on standby and not paid, the lime spot is Hold my spot (the same flow as before); the place in line ("2nd on
     // standby") is in the Who's in sheet. Once held: "Spot held".
     const hold = s === 'line' && !held && !k.closed && !(k.mine && k.mine.claimCents > 0);
     const words = s === 'in' ? 'Locked in' : s === 'line' ? (held ? 'Spot held' : shortStandby(linePlace(k))) : k.started ? 'Started' : 'Tickets closed';
-    // A longer label ("Lock in · $16.50", "Hold my spot · $16") is set a little smaller, so it is never cut on a narrow phone.
-    const label = s === 'lock' ? `Lock in · ${ticketPayWords(due)}` : s === 'full' ? 'Join standby' : hold ? `Hold my spot · ${ticketPayWords(due)}` : words;
-    // Zip 160: the credit line, only under a Lock in or Hold my spot button. It takes the early bird's line's place (one line, never two).
-    const creditLine = (s === 'lock' || hold) && withCredit.line ? withCredit.line : null;
-    // Zip 94 (picture 1, C2): with an early bird, "Lock in · ~~$20~~ $18" and the line under the buttons. None set: exactly as before.
-    // Zip 160: no strike with credit (the button shows the after-credit amount, plain).
-    const early = s === 'lock' && !creditLine ? earlyCardOf(k, (iso) => payByLabel(iso, tz, t.finalDate), Date.now()) : null;
-    const strike = early?.strikeCents ?? null;
-    const shown = strike === null ? label : `Lock in · ${formatPrice(strike)} ${formatPrice(due)}`;
-    // The struck label ("Lock in · $20 $18") is set like the longest labels, so Who's in and Drop out stay on the same row (picture 1).
-    const long = Array.from(shown).length > 13 ? (Array.from(shown).length > 16 ? ' tc-long tc-longer' : ' tc-long') : '';
+    // A longer label ("Hold my spot · $16") is set a little smaller, so it is never cut on a narrow phone.
+    const label = s === 'lock' ? 'Lock in' : s === 'full' ? 'Join standby' : hold ? `Hold my spot · ${ticketPayWords(due)}` : words;
+    // Zip 94: the early bird's line under the buttons ("Save $2 for 2 more days", then "Pay by Mon 7 PM") while they can lock in.
+    const early = s === 'lock' && !!k.early;
+    const long = Array.from(label).length > 13 ? (Array.from(label).length > 16 ? ' tc-long tc-longer' : ' tc-long') : '';
     const act = s === 'lock' ? onLock : s === 'full' ? onJoin : hold ? onHold : null;
     const actData = s === 'lock' ? 'data-tc-lock' : s === 'full' ? 'data-tc-join' : 'data-tc-hold';
     const ua = typeof navigator === 'undefined' ? '' : navigator.userAgent;
@@ -925,14 +886,8 @@ export function TicketCard({
           Directions
         </a>
       ) : act ? (
-        <button type="button" className={`tc-btn tc-lime${long}`} disabled={busy} onClick={act} {...{ [actData]: '' }} {...(strike !== null ? { 'aria-label': `Lock in for ${formatPrice(due)}, was ${formatPrice(strike)}` } : {})}>
-          {strike === null ? (
-            label
-          ) : (
-            <>
-              Lock in · <s className="tc-was" data-tc-was>{formatPrice(strike)}</s> {formatPrice(due)}
-            </>
-          )}
+        <button type="button" className={`tc-btn tc-lime${long}`} disabled={busy} onClick={act} {...{ [actData]: '' }}>
+          {label}
         </button>
       ) : (
         <span className={`${s === 'in' ? 'tc-state tc-state-lime' : 'tc-state'}${long}`} data-tc-sub>
@@ -952,14 +907,8 @@ export function TicketCard({
         )}
       </>
     );
-    const foot = creditLine ? (
-      <p className="tc-early-foot" data-tc-credit-line>
-        {creditLine}
-      </p>
-    ) : early ? (
-      <EarlyFoot k={k} tz={tz} finalDate={t.finalDate} />
-    ) : undefined;
-    return <CardShell t={t} data={s} punch={punch} balls bar={bar} row foot={foot} />;
+    const foot = early ? <EarlyFoot k={k} tz={tz} finalDate={t.finalDate} /> : undefined;
+    return <CardShell t={t} data={s} balls bar={bar} row foot={foot} />;
   }
 
   // ---- Piece 1's states (before you sign up, signed up, the date picked), and a Reschedule ----
@@ -988,7 +937,7 @@ export function TicketCard({
   else if (noDates) bar = <Aside>That date has passed.</Aside>;
   // Mock 00: one wide lime Sign up across the whole bar, no hint words.
   else bar = lime('Sign up', onSignUp, 'data-tc-signup', true);
-  return <CardShell t={t} data={state} punch={punch} balls bar={bar} kicker={kicker} />;
+  return <CardShell t={t} data={state} balls bar={bar} kicker={kicker} />;
 }
 
 /**
@@ -1039,10 +988,13 @@ function Overlay({
   onKeep,
   who,
   usable = 0,
+  onDropOut,
 }: {
   t: PlayerTournamentView;
   k: PlayerTicketsView;
   busy: boolean;
+  /** Zip 162 (mock 6): the plain "Drop out" link under the list, for a player on it, where the big card has Drop out. */
+  onDropOut?: () => void;
   /** Zip 160: the player's usable credit: Hold my spot shows what is left to pay after it. */
   usable?: number;
   onHold: () => void;
@@ -1054,8 +1006,7 @@ function Overlay({
   // one row has Lock in, Who's in and Drop out). What only this sheet had stays: on standby, the place in line, Hold my spot or Just keep me on
   // the list, and the "Your spot is held" note. Then Who's in and the standby list.
   const s = ticketStateOf(t) ?? 'full';
-  const withCredit = ticketWithCredit(k, usable);
-  const due = withCredit.payCents;
+  const due = ticketWithCredit(k, usable).payCents;
   const place = linePlace(k);
   const mine = k.mine;
   const paid = !!mine && mine.creditCents + mine.paidCents >= k.priceCents;
@@ -1083,11 +1034,6 @@ function Overlay({
               </button>
             </div>
           )}
-          {!paid && !claim && !k.closed && withCredit.line && (
-            <p className="tc-early-foot" data-tc-credit-line>
-              {withCredit.line}
-            </p>
-          )}
           {(paid || claim) && (
             <p className="tc-note" data-tc-note>
               Your spot is held. If someone drops, you’re locked into that spot.
@@ -1097,6 +1043,7 @@ function Overlay({
       )}
       {/* On standby, standby comes first (mock 12); otherwise Who's in first. */}
       {s === 'line' ? [...lists].reverse() : lists}
+      {onDropOut && <SheetDrop onDropOut={onDropOut} />}
     </div>
   );
 }
@@ -1456,13 +1403,23 @@ function EditSheet({
   );
 }
 
-function WhoSheet({ t, open, onClose, onName }: { t: PlayerTournamentView; open: boolean; onClose: () => void; onName?: () => void }) {
+/** Zip 162 (mock 6): the plain "Drop out" link under a Who's in list; the same confirmation as the big card's Drop out. */
+function SheetDrop({ onDropOut }: { onDropOut: () => void }) {
+  return (
+    <button type="button" className="tm-quiet-link tc-tw-drop" onClick={onDropOut} data-tw-drop>
+      Drop out
+    </button>
+  );
+}
+
+function WhoSheet({ t, open, onClose, onName, onDropOut }: { t: PlayerTournamentView; open: boolean; onClose: () => void; onName?: () => void; onDropOut?: () => void }) {
   // Zip 115 (PLAYER 8 and 9): Pick your partner's Who's in: the pairs joined, then the open players, the page-colored sheet like Who's in.
   if (t.partner)
     return (
       <Sheet calmFocus open={open} title={t.name} onClose={onClose} className="tc-tw-overlay">
         <div className="tc-tw stack">
           <PartnerWho p={t.partner} onName={onName} />
+          {onDropOut && <SheetDrop onDropOut={onDropOut} />}
         </div>
       </Sheet>
     );
@@ -1490,6 +1447,7 @@ function WhoSheet({ t, open, onClose, onName }: { t: PlayerTournamentView; open:
           </li>
         ))}
       </ol>
+      {onDropOut && <SheetDrop onDropOut={onDropOut} />}
     </Sheet>
   );
 }

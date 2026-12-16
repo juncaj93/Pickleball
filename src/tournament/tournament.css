@@ -1189,194 +1189,6 @@ dialog.sheet.tc-tw-overlay {
   color: var(--tw-gold);
 }
 
-/* ---------- Zip 59: the ticket punch (mocks/ticket-tap.mp4), about 1.5 seconds, CSS only ---------- */
-/* 0.00 to 0.50 s  "Signing you up..." and a small dashed ring turning in the ticket's top right corner.
-   0.50 to 0.70 s  the ticket dips a hair (the press).
-   0.70 s          the punch: the ring turns solid lime around a clear hole, a wave rings out, ten dots burst.
-   0.75 to 1.00 s  the line turns lime: "You're on the list".
-   1.00 to 1.50 s  the wave and the dots fade; the ring settles. The save is NOT waited on: this plays over it. */
-.tc-punching {
-  animation: tc-press 1.5s ease-out both;
-}
-@keyframes tc-press {
-  0%,
-  44% {
-    transform: none;
-  }
-  50% {
-    transform: scale(0.985);
-  }
-  62%,
-  100% {
-    transform: none;
-  }
-}
-.tc-punch {
-  position: absolute;
-  top: 12px;
-  right: 14px;
-  z-index: 3;
-  width: 26px;
-  height: 26px;
-  pointer-events: none;
-}
-.tc-punch-ring,
-.tc-punch-wave {
-  position: absolute;
-  inset: 0;
-  box-sizing: border-box;
-  border-radius: 50%;
-}
-.tc-punch-ring {
-  border: 2px dashed color-mix(in srgb, var(--ball) 75%, transparent);
-  background: rgb(255 255 255 / 9%);
-  animation: tc-ring 1.5s ease-out both;
-}
-@keyframes tc-ring {
-  0% {
-    opacity: 0;
-    transform: scale(0.7) rotate(0deg);
-  }
-  12% {
-    opacity: 1;
-    transform: scale(1) rotate(60deg);
-  }
-  46% {
-    opacity: 1;
-    border-style: dashed;
-    background: rgb(255 255 255 / 9%);
-    box-shadow: none;
-    transform: scale(1) rotate(300deg);
-  }
-  50% {
-    border-style: solid;
-    border-color: var(--ball);
-    background: var(--tour-bg-deep);
-    box-shadow: 0 0 14px 2px color-mix(in srgb, var(--ball) 70%, transparent);
-    transform: scale(1.35) rotate(300deg);
-  }
-  66%,
-  100% {
-    opacity: 1;
-    border-style: solid;
-    border-color: var(--ball);
-    background: var(--tour-bg-deep);
-    box-shadow: 0 0 9px 1px color-mix(in srgb, var(--ball) 45%, transparent);
-    transform: scale(1) rotate(300deg);
-  }
-}
-.tc-punch-wave {
-  border: 2px solid color-mix(in srgb, var(--ball) 55%, transparent);
-  opacity: 0;
-  animation: tc-wave 1.5s ease-out both;
-}
-@keyframes tc-wave {
-  0%,
-  46% {
-    opacity: 0;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.9;
-    transform: scale(1);
-  }
-  82%,
-  100% {
-    opacity: 0;
-    transform: scale(3);
-  }
-}
-.tc-punch-dot {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 4px;
-  height: 4px;
-  margin: -2px 0 0 -2px;
-  border-radius: 1px;
-  background: var(--ball);
-  opacity: 0;
-  animation: tc-dot 1.5s ease-out both;
-}
-.tc-punch-dot:nth-child(3n + 1) {
-  background: var(--tour-mint);
-}
-.tc-punch-dot:nth-child(3n + 2) {
-  background: var(--tour-ink);
-  width: 3px;
-  height: 3px;
-}
-@keyframes tc-dot {
-  0%,
-  47% {
-    opacity: 0;
-    transform: translate(0, 0) rotate(0deg);
-  }
-  52% {
-    opacity: 1;
-  }
-  95%,
-  100% {
-    opacity: 0;
-    transform: translate(var(--dx), var(--dy)) rotate(160deg);
-  }
-}
-/* The line under the name: "Signing you up..." then, in lime, "You're on the list". They sit in the same place. */
-.tc-punch-sub {
-  position: relative;
-  display: inline-block;
-}
-.tc-punch-a {
-  animation: tc-sub-a 1.5s linear both;
-}
-.tc-punch-b {
-  position: absolute;
-  left: 0;
-  top: 0;
-  white-space: nowrap;
-  font-weight: 700;
-  color: var(--tc-lime);
-  opacity: 0;
-  animation: tc-sub-b 1.5s linear both;
-}
-@keyframes tc-sub-a {
-  0%,
-  48% {
-    opacity: 1;
-  }
-  52%,
-  100% {
-    opacity: 0;
-  }
-}
-@keyframes tc-sub-b {
-  0%,
-  48% {
-    opacity: 0;
-  }
-  60%,
-  100% {
-    opacity: 1;
-  }
-}
-/* Reduced motion: no ring, no burst, no press: the card goes straight to "You're on the list". */
-@media (prefers-reduced-motion: reduce) {
-  .tc-punching {
-    animation: none;
-  }
-  .tc-punch {
-    display: none;
-  }
-  .tc-punch-a {
-    display: none;
-  }
-  .tc-punch-b {
-    position: static;
-    animation: none;
-    opacity: 1;
-  }
-}
-
 /* ---------- Zip 63 (🎾63.tickets): the card's one look (zip63/mocks/BUILD_NOW 00 to 07 and 15, measured at 420 px wide) ----------
    Top line, name, format, one pickleball per person (gold ring = locked in), the one button, the plain bottom line. No stub, no notch, no steps.
    The same deep green in light and dark; a soft shadow under it in light only. */
@@ -2158,4 +1970,110 @@ dialog.sheet.tc-tw-overlay {
     grid-column: 2;
     justify-self: start;
   }
+}
+
+/* ---------- Zip 162 (🎾162.slim-card, mocks 1, 2 and 5): the slim tournament row, more than 7 days before the start ----------
+   The tournament card's own dark look (the ticket tokens, the same in light and dark), ONE row: the name (one line for "The Americano Classic"
+   at 375 and 393 wide) and the muted date line on the left, the big card's main button on the right. No date block, no balls. */
+.tc-slim {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px 14px 14px 16px;
+  border-radius: var(--card-r);
+  background:
+    radial-gradient(120% 90% at 18% 0%, var(--tour-bg-top) 0%, rgb(0 0 0 / 0%) 60%),
+    linear-gradient(180deg, var(--tour-bg) 0%, var(--tour-bg-deep) 100%);
+  box-shadow: inset 0 0 0 1px var(--tour-line);
+  color: var(--tour-ink);
+}
+.tc-slim-text {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.tc-slim-name {
+  margin: 0;
+  font-size: 1.04rem;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  overflow-wrap: break-word;
+}
+.tc-slim-when {
+  margin: 0;
+  font-size: 0.94rem;
+  line-height: 1.3;
+  white-space: nowrap;
+  color: var(--tour-sub);
+}
+.tc-btn.tc-slim-btn {
+  flex: none;
+  min-height: var(--btn-h);
+  padding: 8px 18px;
+  font-size: 1.05rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.tc-slim .tc-lime {
+  box-shadow: none;
+}
+.tc-slim .tc-gray {
+  min-height: var(--btn-h);
+}
+/* Very narrow phones and big text: the button goes under the words, full width (never a cut word). */
+@container pbwide (max-width: 19rem) {
+  .tc-slim {
+    flex-wrap: wrap;
+  }
+  .tc-btn.tc-slim-btn {
+    flex: 1 1 100%;
+  }
+}
+
+/* Zip 162 (mock 6): the plain "Drop out" link under the Who's in list. */
+.tm-quiet-link.tc-tw-drop {
+  display: block;
+  margin: 6px auto 0;
+  min-height: 44px;
+  font-size: 1rem;
+}
+
+/* Zip 162 (mocks 3 and 4): the ticket's Pay sheet block between "Pay Alex $13" and Open Venmo: the name and the full price, the early bird
+   line, the credit. The sheet's own ink colors (light and dark). */
+.pay-sheet .tc-pay {
+  display: grid;
+  gap: 4px;
+  margin: 2px 0 10px;
+}
+.tc-pay-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 1.05rem;
+  font-weight: 750;
+  line-height: 1.3;
+  color: var(--ink);
+}
+.tc-pay-name {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.tc-pay-amt {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tc-pay-early {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.35;
+  color: var(--ink-2);
+}
+.tc-pay-row.tc-pay-credit {
+  margin-top: 8px;
 }

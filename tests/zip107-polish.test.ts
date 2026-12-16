@@ -56,8 +56,8 @@ describe('zip 107: week lines inside LATER (the rule)', () => {
   it('the player screen draws it as decoration (separator, hidden from screen readers, never tapped), in the site line color', () => {
     const src = readFileSync(join(process.cwd(), 'src/pages/PlayerHome.tsx'), 'utf8');
     expect(src).toMatch(/className="week-line" role="separator" aria-hidden="true"/);
-    // Both the live list and the saved copy (the screen shown while it loads) draw it.
-    expect(src.match(/<WeekLine \/>/g)?.length).toBeGreaterThanOrEqual(4);
+    // Both the live list and the saved copy (the screen shown while it loads) draw it. (Zip 162: the tournament row's own line went with the row.)
+    expect(src.match(/<WeekLine \/>/g)?.length).toBeGreaterThanOrEqual(3);
     const css = readFileSync(join(process.cwd(), 'src/player-cards.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const rule = /\.schedule > \.week-line \{([^}]*)\}/.exec(css)?.[1] ?? '';
     expect(rule).toMatch(/height: 1px/);

@@ -516,7 +516,7 @@ async function main() {
 
   // ---------------------------------------------------------------- H  66b: the player's ticket, one row (pictures A1, A2)
   await stage('tickets_open');
-  const ROW = { Vic: 'Lock in · $16', Parker: 'Locked in' };
+  const ROW = { Vic: 'Lock in', Parker: 'Locked in' };
   for (const who of ['Vic', 'Parker'])
     for (const width of WIDTHS)
       for (const scheme of SCHEMES)
@@ -550,7 +550,8 @@ async function main() {
     'Hold my spot · $16': (k) => { k.full = true; k.line = Array.from({ length: 10 }, (_, i) => ({ name: `P${i}`, ...(i === 9 ? { me: true } : {}) })); k.mine = { place: 'line', creditCents: 0, paidCents: 0, claimCents: 0, owedCents: 1600 }; },
     'Hold my spot · $16.50': (k) => { k.full = true; k.priceCents = 1650; k.line = [{ name: 'Vic', me: true }]; k.mine = { place: 'line', creditCents: 0, paidCents: 0, claimCents: 0, owedCents: 1650 }; },
     'Spot held': (k) => { k.full = true; k.line = [{ name: 'Vic', me: true }]; k.mine = { place: 'line', creditCents: 0, paidCents: 1600, claimCents: 0, owedCents: 0 }; },
-    'Lock in · $16.50': (k) => { k.priceCents = 1650; },
+    // Zip 162: Lock in has no price; a price with cents changes nothing on the card.
+    'Lock in': (k) => { k.priceCents = 1650; },
   };
   for (const [label, fn] of Object.entries(STANDS))
     for (const width of WIDTHS)

@@ -128,12 +128,8 @@ function listFacts(page) {
         bad.push(...wrong.map((w) => `${tag}: ${w}`));
         if (f.empty.length) bad.push(`${tag}: empty heading ${f.empty}`);
         const firstCard = f.items.find((x) => !x.startsWith('h:'));
-        if (f.big && firstCard === 'row') bad.push(`${tag}: the row is first under the big card`);
-        // The row shows only next week or later; when the tournament is next week and some game comes before it in the list it stays (🎾99).
-        const tourTier = tierOf(tourAt, now);
-        const before = [...starts.values()].some((ms) => ms > now && ms < tourAt);
-        if (tourTier === 'This week' && f.items.includes('row')) bad.push(`${tag}: a row in THIS WEEK`);
-        if (tourTier !== 'This week' && f.big && before && !f.items.includes('row')) bad.push(`${tag}: the row should stay (a game before it)`);
+        // Zip 162: a player's list never has the tournament row (the pinned slim row at the top replaces it).
+        if (f.items.includes('row') || firstCard === 'row') bad.push(`${tag}: a tournament row in the list`);
         if (!(f.skin === 'christmas' && f.capped === 1 && f.capOnFirstGame)) bad.push(`${tag}: snow ${JSON.stringify(f)}`);
         if (errors.length) bad.push(`${tag}: ${errors.join('; ')}`);
         await page.screenshot({ path: path.join(SHOTS, `A-${tag}-390.png`), fullPage: true });

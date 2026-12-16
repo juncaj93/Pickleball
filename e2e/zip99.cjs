@@ -8,8 +8,8 @@
  *       the big card shows; theme on: one snow cap, on the first game card.
  *   B   My games with only a game the week after (the tournament's week has none of Parker's games): no row and no NEXT WEEK heading; LATER
  *       over the game.
- *   C   A game before the tournament (zip86_signup: The Cold Open Tue Dec 8): folded (More games closed) no row, Zip 161; opened, the row sits
- *       under LATER after the games before it; snow on the first game.
+ *   C   A game before the tournament (zip86_signup: The Cold Open Tue Dec 8): no row, folded or opened (Zip 162: the pinned slim row replaces
+ *       it); snow on the first game.
  *   D   320 / 375 / 390 / 420 / 440, light and dark, text 100 / 125 / 150 %, theme off and on: no row, no empty heading, the cap on the first
  *       game card, nothing wider than the screen, no errors.
  * Screenshots: .data/zip99-shots (not in git).
@@ -115,7 +115,7 @@ function listFacts(page) {
       }
     });
 
-    await check('C a game before the tournament: folded, no row (Zip 161); More games opens it after the games, in date order; snow on the first game', async () => {
+    await check('C a game before the tournament: no row folded or opened (Zip 162); snow on the first game', async () => {
       await b.stage('zip86_signup');
       const { page, ctx, errors } = await b.playerPage('Parker', { width: 390 });
       await themeOn(page);
@@ -125,11 +125,8 @@ function listFacts(page) {
       await page.locator('[data-later-toggle]').click();
       await page.waitForTimeout(500);
       const f = await listFacts(page);
-      const r = f.items.indexOf('row');
-      assert(r > 0 && f.items.slice(0, r).includes('game'), `the row after a game: ${f.items}`);
-      // The row is listed once opened (its exact place in date order: tests/zip161-tour-row.test.ts).
-      const times = await page.evaluate(() => [...document.querySelectorAll('.schedule > .sched, .schedule > .tw-row')].map((el) => (el.classList.contains('tw-row') ? 'row' : el.id)));
-      assert(times.includes('row'), `row listed: ${times}`);
+      // Zip 162: a player's list never has the tournament row (the pinned slim row at the top replaces it), opened or folded.
+      assert(!f.items.includes('row'), `no row opened either: ${f.items}`);
       assert(f.capped === 1 && f.capOnFirstGame && f.empty.length === 0, JSON.stringify(f));
       await page.screenshot({ path: path.join(SHOTS, 'C-390-on.png'), fullPage: true });
       assert(errors.length === 0, errors.join('; '));
