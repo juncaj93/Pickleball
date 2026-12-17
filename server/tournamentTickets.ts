@@ -25,6 +25,7 @@ import { formatPrice } from '../shared/money';
 import { dayLong, MAX_SPOTS } from '../shared/tournament';
 import { fromOwedClaim, isOwedClaim, OWED_MARK, payByLabel, ticketOwed, ticketPaid, type TicketMoney } from '../shared/tournamentTickets';
 import {
+  storedDays,
   changedOrLookAgain,
   logPlayer,
   movedBack,
@@ -239,6 +240,19 @@ export async function playerTicketLock(ctx: Ctx, who: TournamentActor, body: Rec
   if ((res[at].meta?.changes ?? 0) !== 1) {
     if (phase === 'after') throw new HttpError(409, 'tickets_closed', 'Tickets are closed.');
     throw intent === 'lock' ? new HttpError(409, 'spots_full', 'Every spot just filled. Join standby.') : new HttpError(409, 'tournament_changed', 'This just changed. Look again.');
+  }
+  // Zip 170: the tap went through (every refusal is above), so this player can make the night: the picked date goes on their sign-up if it was
+  // missing (the card counts only people who picked it). Guarded on the dates exactly as read, the tournament still on that date with tickets
+  // open: a date edit from another phone or a reschedule in between is never overwritten. updated_at stays as it was (nothing else reads a
+  // change in it, and a dismissed partner notice keys on it).
+  if (t.final_date) {
+    const had = storedDays((await mySignup(ctx.db, t.id, playerId))?.dates);
+    if (!had.includes(t.final_date)) {
+      await ctx.db
+        .prepare("UPDATE tournament_signups SET dates = ?1 WHERE tournament_id = ?2 AND player_id = ?3 AND status = 'in' AND dates = ?4 AND EXISTS (SELECT 1 FROM tournaments WHERE id = ?2 AND status = 'tickets' AND final_date = ?5)")
+        .bind(JSON.stringify([...had, t.final_date].sort()), t.id, playerId, JSON.stringify(had), t.final_date)
+        .run();
+    }
   }
   const used = (await ctx.db.prepare('SELECT amount_cents AS c FROM credit_ledger WHERE id = ?').bind(usedId).first<{ c: number }>())?.c ?? 0;
   const after = await ticketOf(ctx.db, t.id, playerId);

@@ -1,7 +1,7 @@
 // Zip 86 (🎾86.clean admin): the organizer's tournament card on Home, the pure parts (src/pages/admin/Tournament.tsx draws them): the 4 steps,
 // the gray status line under the name, the prize words, and the Money sheet's numbers. Its own file so the unit tests read the very numbers
 // the screen shows. Organizer only (the player download never imports it).
-import { type AdminTournamentView, COURT_CENTS_PER_HOUR, formatName, MAX_SPOTS, shortClock, styleAtClose } from './tournament';
+import { type AdminTournamentView, COURT_CENTS_PER_HOUR, formatName, MAX_SPOTS, shortClock, styleAtClose, suggestedPlan } from './tournament';
 import { AMERICANO_MIN_GAMES, MIN_PLAYERS, nightPlan, type NightPlan } from './tournamentPlan';
 import { partnerPlan } from './partnerSchedule';
 import { suggestionWords, tierCostCents, topTier } from './tournamentMoney';
@@ -210,6 +210,19 @@ export function ticketCount(t: Pick<AdminTournamentView, 'finalDate' | 'signups'
 export const ticketWords = (c: { locked: number; total: number }): string => (c.total > 0 && c.locked >= c.total ? `All ${c.total} locked in` : `${c.locked} of ${c.total} locked in`);
 
 /**
+ * Zip 170: the Players list's two "no ticket" groups, so the list and the card's numbers agree. Everyone on the list with no ticket yet is in
+ * one of them: `noTicket` picked the final date (they are the card's unpaid, expected and remindable, dueOf) and `noDate` is on the list but never
+ * picked it (own group "Didn't pick Jan 19", tag "No date", not counted anywhere). Before a date is picked everyone is `noTicket`.
+ */
+export function ticketGroups(t: Pick<AdminTournamentView, 'finalDate' | 'signups' | 'tickets'>): { noTicket: AdminTournamentView['signups']; noDate: AdminTournamentView['signups'] } {
+  // Only the people the list shows elsewhere (a spot, the line, an I paid waiting): credit already on a ticket with nothing waiting is still unpaid.
+  const has = new Set((t.tickets ?? []).filter((k) => !k.out && (k.place !== 'none' || k.claimCents > 0)).map((k) => k.playerId));
+  const rest = t.signups.filter((s) => !has.has(s.playerId));
+  if (!t.finalDate) return { noTicket: rest, noDate: [] };
+  return { noTicket: rest.filter((s) => s.dates.includes(t.finalDate!)), noDate: rest.filter((s) => !s.dates.includes(t.finalDate!)) };
+}
+
+/**
  * Zip 87: who still has to pay: on the list, able to make the date, no spot, nothing paid in full, no I paid waiting, never the organizer; while
  * a spot can still be bought (tickets open, the night not started, a spot open). Before Pay by it is Zip 63's list (unpaidOf); after Pay by the
  * same people are past due.
@@ -259,7 +272,16 @@ export function cardButtons(t: AdminTournamentView, nowIso: string, tz: string, 
   const all = count.total > 0 && count.locked >= count.total;
   // Zip 92 (DESIGN: one green button per card): while the card shows the solid green Start now, "All 8 locked in" takes its soft style.
   const solid = all && !t.startNow;
-  const out: CardButton[] = [{ key: 'tickets', title: 'Players', sub: ticketWords(count), tone: solid ? 'solid' : 'soft', subTone: solid ? 'white' : 'green' }];
+  // Zip 170 (Alex): green only when EVERYONE is locked in; otherwise the plain button with the gray second line (like Prizes "Not set yet").
+  const out: CardButton[] = [
+    {
+      key: 'tickets',
+      title: 'Players',
+      sub: ticketWords(count),
+      tone: !all ? 'plain' : solid ? 'solid' : 'soft',
+      subTone: !all ? 'gray' : solid ? 'white' : 'green',
+    },
+  ];
   const start = shortClock(t.start).replace(/ [AP]M$/, '');
   // Zip 115 (ADMIN 1 and 5): Pick your partner. Before game day: Pairs ("4 pairs · 2 waiting · 1 looking", the line `pairs` the card counts)
   // and Text group (Messages with everyone's number and the invite). Game day: Teams ("Lock before 7:30" until the pairs are locked, then
@@ -345,7 +367,7 @@ export function endTimeLine(o: { n: number; courts: number; start: number; minut
   const full = (minutes: number) => {
     // Zip 115: Pick your partner plans its pairs with its spare time rule (the regular games count the repeats).
     const plan = o.partner ? partnerPlan(n - (n % 2), o.courts, minutes) : nightPlan(n, o.courts, minutes, style);
-    const each = plan.style === 'americano' ? Math.floor((plan.rounds * (plan.onCourt ?? 4)) / Math.min(n, MAX_SPOTS)) : regularGames(plan);
+    const each = gamesEachOf(plan, n);
     const min = plan.style === 'americano' ? AMERICANO_MIN_GAMES : 3;
     return plan.fits && plan.gameTo === 11 && each >= min;
   };
@@ -372,11 +394,26 @@ export function endTimeLine(o: { n: number; courts: number; start: number; minut
 
 /**
  * Zip 92 (Alex): THE COURT TIME LINE on the organizer's tournament card before the night, one quiet gray line that follows the count locked in.
- * Zip 118: the end time from the player count (endTimeLine), the count locked in. Null below 6 locked in. Drawn from what the card already has.
+ * Zip 170 (Alex): one short line from the site's own recommended plan for that count (suggestedPlan: courts and hours; nightPlan: games each),
+ * with no money: "6 players · 1 court · 2.5 hr · 4 games each". Americano: the games each player gets; Locked doubles: the games each team plays
+ * (the same number endTimeLine uses). Null below 6 locked in. A suggestion only: nothing is booked or changed.
  */
 export function courtTimeLine(t: Pick<AdminTournamentView, 'finalDate' | 'signups' | 'tickets' | 'lockedIn' | 'courts' | 'start' | 'minutes' | 'format' | 'pickPartner'>): string | null {
   if (!t.finalDate) return null;
-  return endTimeLine({ n: ticketCount(t).locked, courts: t.courts, start: t.start, minutes: t.minutes, format: t.format === 'americano' ? 'americano' : 'doubles', partner: !!t.pickPartner })?.text ?? null;
+  const n = ticketCount(t).locked;
+  if (n < MIN_PLAYERS) return null;
+  const { courts, minutes } = suggestedPlan(n);
+  const style = styleAtClose(t.format === 'americano' ? 'americano' : 'doubles', n, !!t.pickPartner);
+  const plan = t.pickPartner ? partnerPlan(n - (n % 2), courts, minutes) : nightPlan(n, courts, minutes, style);
+  const each = gamesEachOf(plan, n);
+  if (each < 1) return null;
+  const hr = minutes % 60 === 0 ? String(minutes / 60) : (minutes / 60).toFixed(1);
+  return `${n} players · ${courts} ${courts === 1 ? 'court' : 'courts'} · ${hr} hr · ${each} games each`;
+}
+
+/** Games each player (Americano) or each team (Locked doubles) gets in a plan: the number endTimeLine's fairness rule uses. */
+function gamesEachOf(plan: NightPlan, n: number): number {
+  return plan.style === 'americano' ? Math.floor((plan.rounds * (plan.onCourt ?? 4)) / Math.min(n, MAX_SPOTS)) : regularGames(plan);
 }
 
 /** Locked doubles: the fewest regular games a team gets (round robin: every other team; pools: the smaller pool's other teams). */

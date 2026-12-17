@@ -61,17 +61,18 @@ describe('the fairness rule', () => {
 describe('the court time line (Alex)', () => {
   const card = (n: number, o: { courts?: number; start?: number; minutes?: number; format?: 'doubles' | 'americano' } = {}) =>
     courtTimeLine({ finalDate: '2026-12-01', signups: [], tickets: [], lockedIn: n, courts: o.courts ?? 2, start: o.start ?? 19 * 60 + 30, minutes: o.minutes ?? 150, format: o.format ?? 'doubles' } as never);
-  it("Alex's examples on The Cold Open (7:30 to 10 PM, 2 courts; Zip 118: the end time from the player count, 16 minute rounds)", () => {
-    expect(card(10)).toBe('10 players fit in 2.5 hours, ends 10 PM.');
-    expect(card(8)).toBe('8 players fit in 2 hours, ends 9:30 PM. Saves about $24.');
-    expect(card(14)).toBe('14 players fit in 2.5 hours, ends 10 PM.');
-    expect(card(16)).toBe('16 players need 3 hours, 7 to 10 PM. About $24 more.');
-    expect(card(8, { courts: 1 })).not.toContain('Saves about $24');
+  // Zip 170: one short line from the site's own recommended plan for the count (suggestedPlan), no money; whatever the booking says.
+  it('one short line: players · courts · hours · games each, from the recommended plan for the count', () => {
+    expect(card(6)).toBe('6 players · 1 court · 2.5 hr · 4 games each');
+    expect(card(8)).toBe('8 players · 2 courts · 2 hr · 3 games each');
+    expect(card(10)).toBe('10 players · 2 courts · 2.5 hr · 4 games each');
+    expect(card(16)).toBe('16 players · 2 courts · 3 hr · 3 games each');
+    expect(card(9, { format: 'americano' })).toBe('9 players · 2 courts · 2.5 hr · 6 games each');
+    expect(card(8, { format: 'americano' })).toBe('8 players · 2 courts · 2 hr · 5 games each');
   });
-  it('the end moves later while it stays by 10 PM; a short booking; nothing below 6; no style switch of its own', () => {
-    expect(card(10, { minutes: 120 })).toBe('10 players need 2.5 hours, 7:30 to 10 PM. About $24 more.');
-    expect(card(9, { format: 'americano' })).toBe('9 players fit in 2 hours, ends 9:30 PM. Saves about $24.');
-    expect(card(16, { minutes: 120 })).toBe('16 players need 3 hours, 7 to 10 PM. About $48 more.');
+  it('no money, the same line whatever is booked, nothing below 6', () => {
+    for (let n = 6; n <= 16; n++) expect(card(n)).not.toContain('$');
+    expect(card(10, { minutes: 120 })).toBe(card(10));
     expect(card(5)).toBeNull();
   });
 });
