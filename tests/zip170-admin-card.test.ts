@@ -136,4 +136,24 @@ describe('zip 170: sign-up paths store the final date (real server)', () => {
     // Their ticket is unpaid (no credit): they are counted and remindable.
     expect(names(dueOf(t))).toContain(who);
   });
+
+  it('a refused tap (stale price) leaves the sign-up without the date: nothing is counted for a ticket that was never taken', async () => {
+    const ctx = await world(6, { format: 'americano' });
+    ctx.app.now = Date.parse('2026-11-10T15:00:00.000Z');
+    const who = ALL[6];
+    expect((await (await playerPhone(ctx, who)).call('POST', '/api/tournament/signup', { tournamentId: ctx.tid, level: 300, dates: [DATE] })).status).toBe(200);
+    ctx.app.db.raw.prepare("UPDATE tournament_signups SET dates = '[]' WHERE tournament_id = ? AND player_id = ?").run(ctx.tid, ctx.byName[who]);
+    const bad = await (await playerPhone(ctx, who)).call('POST', '/api/tournament/lock', { tournamentId: ctx.tid, intent: 'lock', priceCents: 1 });
+    expect(bad.status).toBe(409);
+    const t = await adminTour(ctx);
+    expect(t.signups.find((x: { name: string }) => x.name === who).dates).toEqual([]);
+    expect(names(dueOf(t))).not.toContain(who);
+  });
+
+  it('credit on a ticket with nothing waiting still shows in the list as unpaid (no one counted by the card is missing from it)', () => {
+    const part = { ...spot('Part'), place: 'none' as const, paidCents: 0, creditCents: 500 };
+    const t = view(['Alex', 'A', 'B', 'C', 'D', 'E'], [], [], { signups: [...view(['Alex', 'A', 'B', 'C', 'D', 'E'], ['Part'], []).signups], tickets: [...view(['Alex', 'A', 'B', 'C', 'D', 'E'], [], []).tickets!, part] });
+    expect(names(ticketGroups(t).noTicket)).toContain('Part');
+    expect(names(dueOf(t))).toContain('Part');
+  });
 });

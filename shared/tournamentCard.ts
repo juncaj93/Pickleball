@@ -215,7 +215,8 @@ export const ticketWords = (c: { locked: number; total: number }): string => (c.
  * picked it (own group "Didn't pick Jan 19", tag "No date", not counted anywhere). Before a date is picked everyone is `noTicket`.
  */
 export function ticketGroups(t: Pick<AdminTournamentView, 'finalDate' | 'signups' | 'tickets'>): { noTicket: AdminTournamentView['signups']; noDate: AdminTournamentView['signups'] } {
-  const has = new Set((t.tickets ?? []).filter((k) => !k.out && (k.place !== 'none' || k.creditCents + k.paidCents + k.claimCents > 0)).map((k) => k.playerId));
+  // Only the people the list shows elsewhere (a spot, the line, an I paid waiting): credit already on a ticket with nothing waiting is still unpaid.
+  const has = new Set((t.tickets ?? []).filter((k) => !k.out && (k.place !== 'none' || k.claimCents > 0)).map((k) => k.playerId));
   const rest = t.signups.filter((s) => !has.has(s.playerId));
   if (!t.finalDate) return { noTicket: rest, noDate: [] };
   return { noTicket: rest.filter((s) => s.dates.includes(t.finalDate!)), noDate: rest.filter((s) => !s.dates.includes(t.finalDate!)) };
@@ -405,6 +406,7 @@ export function courtTimeLine(t: Pick<AdminTournamentView, 'finalDate' | 'signup
   const style = styleAtClose(t.format === 'americano' ? 'americano' : 'doubles', n, !!t.pickPartner);
   const plan = t.pickPartner ? partnerPlan(n - (n % 2), courts, minutes) : nightPlan(n, courts, minutes, style);
   const each = gamesEachOf(plan, n);
+  if (each < 1) return null;
   const hr = minutes % 60 === 0 ? String(minutes / 60) : (minutes / 60).toFixed(1);
   return `${n} players · ${courts} ${courts === 1 ? 'court' : 'courts'} · ${hr} hr · ${each} games each`;
 }
