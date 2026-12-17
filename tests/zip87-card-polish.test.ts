@@ -293,7 +293,7 @@ describe('zip 87: "6 of 10", the buttons over time, the status line, the pill', 
   it('pictures 3 to 6: early (plain Remind, amber words), Pay by day (amber tint), past Pay by (red tint), everyone paid (quiet), Tickets soft then solid', () => {
     const early = view(['Alex', 'P', 'R', 'S', 'C', 'W']);
     expect(words(early)).toEqual({
-      tickets: 'soft|green|6 of 10 locked in',
+      tickets: 'plain|gray|6 of 10 locked in',
       remind: 'plain|amber|4 haven’t paid',
       prizes: 'plain|gray|Not set yet',
       money: 'plain|green|+$42 if all pay',

@@ -19,6 +19,7 @@ import {
   oddSwitchSub,
   styleAtClose,
   dayLong,
+  dayShort,
   DEFAULT_TICKET_CENTS,
   levelOf,
   levelShort,
@@ -50,7 +51,7 @@ import { NotSignedUpSheet } from './NotSignedUp';
 import { nightOnAt } from './nightCardData';
 import { partnerPlan } from '../../../shared/partnerSchedule';
 import { PairsSheet, pairsButtonLine, textGroupHref, waitingCount } from './Pairs';
-import { type ButtonTone, cardButtons, clockShort, courtTimeLine, dueOf, endTimeLine, isGameDay, moneyAllPaid, moneyButtonWords, moneySheet, pillOf, plannedStyle, prizesOf, STEPS, statusWords, stepOf, styleShort, type SubTone, ticketCount, ticketWords } from '../../../shared/tournamentCard';
+import { type ButtonTone, cardButtons, clockShort, courtTimeLine, dueOf, endTimeLine, isGameDay, moneyAllPaid, moneyButtonWords, moneySheet, pillOf, plannedStyle, prizesOf, STEPS, statusWords, stepOf, styleShort, type SubTone, ticketCount, ticketGroups, ticketWords } from '../../../shared/tournamentCard';
 import { DateTile } from '../PlayerHome';
 import { tileDay } from '../../../shared/zip7';
 import { type BoxesDraft, draftOf, PrizeBoxes, sendOf } from './PrizeBoxes';
@@ -1592,11 +1593,11 @@ function CancelOrReschedule({ ctx, t, onDone }: { ctx: AdminCtx; t: AdminTournam
 function TicketsCard({ ctx, t, scrollRef }: { ctx: AdminCtx; t: AdminTournamentView; scrollRef?: (el: HTMLElement | null) => void }) {
   const [who, setWho] = useState<string | null>(null);
   const tickets = t.tickets ?? [];
-  const has = new Set(tickets.filter((k) => !k.out && (k.place !== 'none' || k.creditCents + k.paidCents + k.claimCents > 0)).map((k) => k.playerId));
   const locked = lockedOf(t);
   const line = lineOf(t);
   const firstPaid = line.findIndex(ticketIsPaid);
-  const others = t.signups.filter((s) => !has.has(s.playerId));
+  // Zip 170: "No ticket yet" is the people the card counts (they picked the date); the ones who never picked it have their own group below.
+  const { noTicket: others, noDate } = ticketGroups(t);
   const evens = evensOf(t, ctx.d.now);
   const row = (key: string, name: string, tag: string, cls = '', data = '') => (
     <li key={key} className={cls}>
@@ -1627,6 +1628,8 @@ function TicketsCard({ ctx, t, scrollRef }: { ctx: AdminCtx; t: AdminTournamentV
         {tickets.filter((k) => !k.out && k.place === 'none' && k.claimCents > 0).map((k) => row(k.playerId, k.name, isOwedClaim(k) ? `Owes ${formatPrice(k.claimCents)}` : 'I paid, waiting'))}
         {others.length > 0 && <li className="tm-tk-head">No ticket yet</li>}
         {others.map((s) => row(s.playerId, s.name, 'Not paid'))}
+        {noDate.length > 0 && t.finalDate && <li className="tm-tk-head" data-tm-nodate-head>Didn’t pick {dayShort(t.finalDate)}</li>}
+        {noDate.map((s) => row(s.playerId, s.name, 'No date'))}
       </ul>
       <TicketSheet ctx={ctx} t={t} playerId={who} onClose={() => setWho(null)} />
     </section>

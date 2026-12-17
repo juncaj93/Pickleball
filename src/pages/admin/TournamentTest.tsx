@@ -49,7 +49,15 @@ const ZIP141 = [
   },
   { stage: 'zip141_levels', label: 'Tournament sign-up with nobody signed up', line: 'The club has history (1 at 2.5, 3 at 3.0, 6 at 3.5) but nobody on this list. Sign up, step 1: all five circles empty. Sign up as Alex at 3.5, then View as Vic: one ball on 3.5 only.' },
 ] as const;
-const THIS_ZIP: readonly string[] = ZIP141.map((w) => w.stage);
+/** Zip 170 (🎾170.admin-card): the admin tournament card's counts, court line, Players button and list. */
+const ZIP170 = [
+  {
+    stage: 'zip170_card',
+    label: '170: admin card counts (start here)',
+    line: 'Pay by day, the night tomorrow. Admin Home, open the tournament card: the court line is one short row (“N players · courts · hours · games each”, no money); the Players button is plain with gray words until everyone is in. Tap Players: “No ticket yet” holds the people the card counts as unpaid, and a third group, “Didn’t pick <date>”, holds two with the tag “No date” (not in the card’s numbers). Remind texts only the unpaid ones.',
+  },
+] as const;
+const THIS_ZIP: readonly string[] = ZIP170.map((w) => w.stage);
 
 /**
  * Zip 88: picture 2's moment as a LOOK (that page only): Court 1 started a Round 4 game early while Court 2 still plays Round 3 at Play to 9.
@@ -72,6 +80,7 @@ const EARLY_LOOK: NightModel = {
 };
 
 const STAGES = [
+  ...ZIP170,
   ...ZIP141,
   ...WALK,
   // Zip 133 (🎾133.guest): the organizer brings a guest under his own name (server/zip133Test.ts).

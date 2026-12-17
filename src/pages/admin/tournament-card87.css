@@ -235,3 +235,8 @@
   color: var(--ink-2);
   overflow-wrap: normal;
 }
+/* Zip 170: one short line ("6 players · 1 court · 2.5 hr · 4 games each"): 13.5px muted, never wraps (it shrinks a little on a narrow phone). */
+.tm87-when .tm92-court-time {
+  font-size: max(11px, min(13.5px, 3.45cqw));
+  white-space: nowrap;
+}

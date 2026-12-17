@@ -457,7 +457,9 @@ const isZip86Stage = (s: string): s is Zip86Stage => (ZIP86_STAGES as readonly s
 export const ZIP87_STAGES = ['zip87_early', 'zip87_payday', 'zip87_past', 'zip87_paid', 'zip87_gameday', 'zip87_allset', 'zip87_prizes'] as const;
 type Zip87Stage = (typeof ZIP87_STAGES)[number];
 const isZip87Stage = (s: string): s is Zip87Stage => (ZIP87_STAGES as readonly string[]).includes(s);
-export const TEST_STAGES = [...ZIP130_STAGES, ...ZIP127_STAGES, ...ZIP126_STAGES, ...ZIP125_STAGES, ...ZIP119_STAGES, ...ZIP118_STAGES, ...ZIP116_STAGES, ...ZIP115_STAGES, ...ZIP114_STAGES, ...ZIP112_STAGES, ...ZIP107_STAGES, ...ZIP106_STAGES, ...ZIP104_STAGES, ...ZIP97_STAGES, ...ZIP95_STAGES, ...ZIP94_STAGES, ...ZIP92_STAGES, ...ZIP90_STAGES, ...ZIP89_STAGES, ...ZIP88_STAGES, ...ZIP87_STAGES, ...ZIP86_STAGES, ...ZIP85_STAGES, ...ZIP83_STAGES, ...VENUE_STAGES, ...ZIP79_STAGES, ...ZIP77_STAGES, ...ZIP74_STAGES, ...ZIP70_STAGES, ...ZIP58_STAGES, ...AM_STAGES, ...DAY_STAGES, 'none', 'signup', 'date_picked', 'tickets_open', 'all_locked', 'odd', 'canceled', 'rescheduled', 'closed', 'hidden', 'vote_open', 'vote_majority', 'vote_tie', 'vote_finalize', 'speed_check', ...COUNTDOWN_STAGES, ...STYLE_STAGES, ...ZIP66_STAGES, 'zip71_teams'] as const;
+/** Zip 170 (🎾170.admin-card): the admin card's counts. Zip 87's Pay by day, then Wren and Christopher Vanderberg have no ticket and never picked the date. */
+export const ZIP170_STAGES = ['zip170_card'] as const;
+export const TEST_STAGES = [...ZIP170_STAGES, ...ZIP130_STAGES, ...ZIP127_STAGES, ...ZIP126_STAGES, ...ZIP125_STAGES, ...ZIP119_STAGES, ...ZIP118_STAGES, ...ZIP116_STAGES, ...ZIP115_STAGES, ...ZIP114_STAGES, ...ZIP112_STAGES, ...ZIP107_STAGES, ...ZIP106_STAGES, ...ZIP104_STAGES, ...ZIP97_STAGES, ...ZIP95_STAGES, ...ZIP94_STAGES, ...ZIP92_STAGES, ...ZIP90_STAGES, ...ZIP89_STAGES, ...ZIP88_STAGES, ...ZIP87_STAGES, ...ZIP86_STAGES, ...ZIP85_STAGES, ...ZIP83_STAGES, ...VENUE_STAGES, ...ZIP79_STAGES, ...ZIP77_STAGES, ...ZIP74_STAGES, ...ZIP70_STAGES, ...ZIP58_STAGES, ...AM_STAGES, ...DAY_STAGES, 'none', 'signup', 'date_picked', 'tickets_open', 'all_locked', 'odd', 'canceled', 'rescheduled', 'closed', 'hidden', 'vote_open', 'vote_majority', 'vote_tie', 'vote_finalize', 'speed_check', ...COUNTDOWN_STAGES, ...STYLE_STAGES, ...ZIP66_STAGES, 'zip71_teams'] as const;
 const isStyleStage = (s: string): boolean => (STYLE_STAGES as readonly string[]).includes(s);
 type CountdownStage = (typeof COUNTDOWN_STAGES)[number];
 const isCountdown = (s: string): s is CountdownStage => (COUNTDOWN_STAGES as readonly string[]).includes(s);
@@ -632,6 +634,19 @@ export async function tournamentTestStage(ctx: Ctx, body: Record<string, unknown
   const ZIP113: Record<string, string> = { zip113_teams_set: 'teams_published', zip113_teams_draft: 'teams_drafted', zip113_also_now: 'final_on', zip113_team: 'zip112_before', zip113_skills: 'zip79_skills', zip113_vote: 'vote_majority' };
   if (typeof body.stage === 'string' && Object.hasOwn(ZIP113, body.stage)) return { ...((await tournamentTestStage(ctx, { ...body, stage: ZIP113[body.stage] })) as Record<string, unknown>), stage: body.stage };
   // Zip 160: Zip 93's two "scheduled notice" stages are gone with the notice itself (players get a date alert only when it moves).
+  if (body.stage === 'zip170_card') {
+    const made = (await tournamentTestStage(ctx, { ...body, stage: 'zip87_payday' })) as Record<string, unknown>;
+    // The preview has 10 names: Wren and Christopher Vanderberg never picked the date (empty dates, no ticket), so they are on the list but not counted.
+    const away = ['Wren', 'Christopher Vanderberg'];
+    const ids = (await ctx.db.prepare(`SELECT id FROM players WHERE group_id = ? AND display_name IN (${away.map(() => '?').join(',')})`).bind(group.id, ...away).all<{ id: string }>()).results.map((r) => r.id);
+    await ctx.db.batch(
+      ids.flatMap((pid) => [
+        ctx.db.prepare('DELETE FROM tournament_tickets WHERE tournament_id = ? AND player_id = ?').bind(made.id, pid),
+        ctx.db.prepare("UPDATE tournament_signups SET dates = '[]' WHERE tournament_id = ? AND player_id = ?").bind(made.id, pid),
+      ]),
+    );
+    return { ...made, stage: 'zip170_card' };
+  }
   // Zip 92: the 12-player switch runs as style_odd on the preview's 10 names (see ZIP92_STAGES).
   if (body.stage === 'zip92_court_time') return { ...((await tournamentTestStage(ctx, { ...body, stage: 'zip87_payday' })) as Record<string, unknown>), stage: 'zip92_court_time' };
   if (body.stage === 'zip92_twelve') return { ...((await tournamentTestStage(ctx, { ...body, stage: 'style_odd' })) as Record<string, unknown>), stage: 'zip92_twelve' };

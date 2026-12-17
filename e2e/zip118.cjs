@@ -161,12 +161,12 @@ async function sweep(b, name, open, { admin = false, who = null, clip = null } =
       await plain.ctx.close();
     });
 
-    await check('E end time: the card says "8 players fit in 2 hours, ends 9:30 PM. Saves about $24."; Time in the gear has Use (sets 9:30, saves nothing)', async () => {
+    await check('E end time: the card says the short court line (Zip 170); Time in the gear has Use (sets 9:30, saves nothing)', async () => {
       await b.stage('zip118_endtime');
       const { page, errors, ctx } = await b.adminHome({ width: 390, height: 900 });
       await openCard(page);
       await page.locator('[data-tm92-court-time]').first().waitFor({ timeout: 10000 });
-      assert((await text(page, '[data-tm92-court-time]')) === '8 players fit in 2 hours, ends 9:30 PM. Saves about $24.', `the card line: ${await text(page, '[data-tm92-court-time]')}`);
+      assert(/^8 players · 2 courts · 2 hr · \d+ games each$/.test(await text(page, '[data-tm92-court-time]')), `the card line: ${await text(page, '[data-tm92-court-time]')}`);
       await page.locator('[data-tm86-change]').first().click();
       await page.locator('dialog[open]').last().waitFor({ timeout: 10000 });
       await page.waitForTimeout(400);

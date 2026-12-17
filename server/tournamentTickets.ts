@@ -25,6 +25,7 @@ import { formatPrice } from '../shared/money';
 import { dayLong, MAX_SPOTS } from '../shared/tournament';
 import { fromOwedClaim, isOwedClaim, OWED_MARK, payByLabel, ticketOwed, ticketPaid, type TicketMoney } from '../shared/tournamentTickets';
 import {
+  storedDays,
   changedOrLookAgain,
   logPlayer,
   movedBack,
@@ -138,6 +139,17 @@ async function ticketsTarget(ctx: Ctx, who: TournamentActor, body: Record<string
   if (salesClosed(t, who.group.timezone, ctx.nowMs)) throw new HttpError(409, 'tickets_closed', 'Tickets are closed. The tournament has started.');
   const s = await mySignup(ctx.db, t.id, playerId);
   if (!s || s.status !== 'in') throw new HttpError(409, 'not_signed_up', 'You are not on the list. Sign up first.');
+  // Zip 170: someone who locks in, holds a spot or pays can make the night, so the picked date is on their sign-up whichever screen sent the tap
+  // (an older screen, a new sign-up flow): the card counts only the people who picked the final date. Written only when it was missing.
+  if (t.final_date) {
+    const had = storedDays(s.dates);
+    if (!had.includes(t.final_date)) {
+      await ctx.db
+        .prepare("UPDATE tournament_signups SET dates = ?, updated_at = ? WHERE id = ? AND status = 'in'")
+        .bind(JSON.stringify([...had, t.final_date].sort()), ctx.nowIso, s.id)
+        .run();
+    }
+  }
   // Zip 64: three hours before the REAL start (the Finalize screen's "Plays"), everything closes.
   const phase = ticketPhase(t, who.group.timezone, ctx.nowMs);
   if (phase === 'cut') throw new HttpError(409, 'tickets_closed', 'Tickets are closed.');
