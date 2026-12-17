@@ -72,6 +72,11 @@ export interface PlayerSessionView {
     paymentStatus: PaymentStatus;
     /** They tapped "I paid" themselves. */
     selfPaid: boolean;
+    /**
+     * Zip 167: only while their own I paid is still unconfirmed and 5 minutes have not passed since the tap (and not for "Pays another way"):
+     * the time their quiet "Didn't pay" link goes away. Missing: no link.
+     */
+    takeBackUntil?: string;
     /** When this sign-up started. A fresh "I'm in" after "I'm out" gets a new one. */
     signupAt: string;
     /** What they still owe for this session, after credit used on it (0 when paid). */

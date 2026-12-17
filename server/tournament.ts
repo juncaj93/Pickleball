@@ -1,5 +1,6 @@
 import { LATE_TASK, MAYBE_TASK } from '../shared/lateArrivals';
 import type { Ctx } from './context';
+import { takeBackOpen, takeBackUntil } from '../shared/payCheck';
 import type { D1Database } from './db';
 import { HttpError } from './http';
 import { bookingHoursFlags } from './bookingHours';
@@ -80,7 +81,7 @@ import { boxCostCents, columnsOf, prizesOfRow, readPrizes, withPrizes } from '..
 import { namesWords, OVERACHIEVER, overCentsFor, overSavedOf, overWonOf } from '../shared/overachiever';
 import { adminOver, overNight } from './overachiever';
 import { hideCanceledOnTourNight } from './zip161';
-import { defaultPayBy, payByLabel, salesCutoffMs, startMsOf, ticketOwed } from '../shared/tournamentTickets';
+import { defaultPayBy, OWED_MARK, payByLabel, salesCutoffMs, startMsOf, ticketOwed } from '../shared/tournamentTickets';
 import { EARLY_BIRD, earlyLive, lockedAdjustCents, priceNow, ticketPrice } from '../shared/earlyBird';
 import { earlyBirdFlags, earlyBirdOn, earlyLocked, readCreateEarly } from './earlyBird';
 import { notifyTournament } from './alerts';
@@ -1411,9 +1412,27 @@ async function playerTicketsView(
     // Alex (ship answer 5): names only. Paid or Not paid is for the organizer's screen; a player's own ticket is in `mine`.
     line: listed.filter((k) => k.place === 'line').map((k) => ({ name: k.display_name, ...me(k) })),
     mine: own
-      ? { place: placeOf(own), creditCents: own.credit_cents, paidCents: own.paid_cents, claimCents: own.claim_cents, owedCents: ticketOwed({ ...money(own), priceCents: price }) }
+      ? {
+          place: placeOf(own),
+          creditCents: own.credit_cents,
+          paidCents: own.paid_cents,
+          claimCents: own.claim_cents,
+          owedCents: ticketOwed({ ...money(own), priceCents: price }),
+          // Zip 167: the quiet "Didn't pay" link on the ticket card, only while this I paid is unanswered and under 5 minutes old (not for
+          // "Pays another way", not on a ticket owed after the night).
+          ...(await takeBackOf(ctx, own, playerId)),
+        }
       : null,
   };
+}
+
+/** Zip 167: `{ takeBackUntil }` for a ticket whose I paid can still be taken back; nothing otherwise. The one extra read runs only for a young I paid. */
+async function takeBackOf(ctx: Ctx, k: { claim_cents: number; claim_at: string | null }, playerId: string): Promise<{ takeBackUntil?: string }> {
+  if (k.claim_cents <= 0 || !k.claim_at || k.claim_at.startsWith(OWED_MARK)) return {};
+  const until = takeBackUntil(k.claim_at);
+  if (!until || !takeBackOpen(until, ctx.nowMs)) return {};
+  const row = await ctx.db.prepare('SELECT pays_another_way AS a FROM players WHERE id = ?').bind(playerId).first<{ a: number | null }>();
+  return Number(row?.a) === 1 ? {} : { takeBackUntil: until };
 }
 
 const placeOf = (k: { place: string }): TicketPlaceView => (k.place === 'spot' || k.place === 'line' ? k.place : 'none');

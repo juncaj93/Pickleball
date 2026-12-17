@@ -722,13 +722,13 @@ const TRIM_BACK = (sp: string) =>
  * paid and the credit taken was simply gone (the audit fuzz's "$5 short"). After the first statement ends its rows, the second reads
  * pot - finalized back as the pot and 0 as the finalized back, so it sees the same answer.
  */
-export function undoSeatBackStatements(db: D1Database, sessionId: string, playerId: string, nowIso: string, finalizeAsRead?: string): D1PreparedStatement[] {
+export function undoSeatBackStatements(db: D1Database, sessionId: string, playerId: string, nowIso: string, finalizeAsRead?: string, selfOnly = false): D1PreparedStatement[] {
   const finBack = `(SELECT COALESCE(SUM(amount_cents), 0) FROM credit_ledger WHERE kind = 'kept' AND session_id = ?2 AND player_id = ?3 AND ended_at IS NULL AND reason = 'finalized')`;
   const trimBack = `(SELECT COALESCE(SUM(amount_cents), 0) FROM credit_ledger WHERE ${TRIM_BACK('tb')})`;
   // `finalizeAsRead` ("finalized_at:final price" the caller read): only while the game is still that finalize.
   const asRead = finalizeAsRead !== undefined ? ` AND (SELECT COALESCE(finalized_at, '') || ':' || COALESCE(final_price_cents, -1) FROM sessions WHERE id = ?2) = ?4` : '';
   const all = `${POT('?3')} - ${RESERVED('?3')} - ${finBack} - ${trimBack} >= 0
-    AND EXISTS (SELECT 1 FROM session_players ps WHERE ps.session_id = ?2 AND ps.player_id = ?3 AND ps.payment_status = 'paid' AND ps.refunded_at IS NULL)${asRead}`;
+    AND EXISTS (SELECT 1 FROM session_players ps WHERE ps.session_id = ?2 AND ps.player_id = ?3 AND ps.payment_status = 'paid' AND ps.refunded_at IS NULL${selfOnly ? ' AND ps.self_paid_at IS NOT NULL' : ''})${asRead}`;
   const values = [nowIso, sessionId, playerId, ...(finalizeAsRead !== undefined ? [finalizeAsRead] : [])];
   return [
     db

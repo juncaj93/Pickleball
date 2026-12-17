@@ -1390,7 +1390,7 @@ async function main() {
       await p.locator('.toast', { hasText: 'Marked paid' }).waitFor();
       const paidTag = firstCard(p).locator('.paid-tag', { hasText: /^Paid/  });
       await paidTag.waitFor();
-      assert((await firstCard(p).getByRole('button', { name: /Didn.t pay/ }).count()) === 0, 'no Didn\'t pay? for the player');
+      assert((await firstCard(p).locator('button:not([data-take-back])').filter({ hasText: /Didn.t pay/ }).count()) === 0, 'no Didn\'t pay? for the player');
       await admin.reload();
       sheet = await moneyFor(admin, sessionCards(admin).first());
       devonRow = sheet.locator('li', { hasText: 'Devon' }).first();
@@ -1937,7 +1937,7 @@ async function main() {
           await second.getByRole('button', { name: 'I paid' }).click();
           await second.locator('.paid-tag', { hasText: 'Paid' }).waitFor();
           // Zip 160: plain Paid, no "Didn't pay?" for players.
-          assert((await second.getByRole('button', { name: /Didn.t pay/ }).count()) === 0, 'no Didn\'t pay? in View as');
+          assert((await second.locator('button:not([data-take-back])').filter({ hasText: /Didn.t pay/ }).count()) === 0, 'no Didn\'t pay? in View as');
           assert(admin.url() === url && admin.context().pages().length === 1, 'Pay opened something in the demo');
         }
         await admin.screenshot({ path: path.join(SHOTS, 'admin-view-as-after-in.png'), fullPage: true });
@@ -3652,7 +3652,7 @@ async function main() {
       // "I paid" without opening Venmo at all: plain Paid (Zip 160: no "Didn't pay?" for players).
       await row.getByRole('button', { name: 'I paid' }).click();
       await row.locator('.paid-tag', { hasText: /^Paid/  }).waitFor();
-      assert((await row.getByRole('button', { name: /Didn.t pay/ }).count()) === 0, 'no Didn\'t pay? for the player');
+      assert((await row.locator('button:not([data-take-back])').filter({ hasText: /Didn.t pay/ }).count()) === 0, 'no Didn\'t pay? for the player');
       // The organizer confirms it (since Oct 31 only a confirmed payment turns into credit on a drop; an
       // unconfirmed I paid stays a claim for the organizer).
       {

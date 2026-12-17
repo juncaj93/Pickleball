@@ -12,7 +12,7 @@
 //   POST /api/admin/tournament/:id/reschedule                    Reschedule: back to the date step; every ticket stays as it is
 // Every money statement is guarded by the rows as they were read, so a double tap, a refresh, a second phone or a retry never charges or
 // credits twice: the second one finds nothing to do and changes nothing (or is told to look again).
-import { claimViaOf } from '../shared/payCheck';
+import { claimViaOf, takeBackOpen, takeBackUntil } from '../shared/payCheck';
 import { peekLine, tellPromoted } from './alertsCleanup';
 import type { Ctx } from './context';
 import { isPartner, leaveStatements } from './partner';
@@ -312,6 +312,43 @@ export async function playerTicketPaid(ctx: Ctx, who: TournamentActor, body: Rec
   const tap = claimViaOf(body.via);
   await logPlayer(ctx, who.group, playerId, 'tournament_i_paid', { tournament: t.name, amountCents: owed, ...(tap ? { payTap: tap } : {}) });
   return { ok: true, ...answerOf(await ticketOf(ctx.db, t.id, playerId)), claimCents: owed };
+}
+
+/**
+ * Zip 167: POST /api/tournament/unpaid { tournamentId }: "Didn't pay" on the ticket card, for a player who tapped Open Venmo (an I paid at
+ * once), backed out and did not pay. It takes back an I paid nobody has answered: only within 5 minutes of the tap, never for "Pays another
+ * way", never on a ticket owed after the night. The ticket goes back to what Alex's own "Didn't pay" leaves (the I paid goes, whatever else the
+ * ticket holds stays) and Alex's Check card goes with it. It lands only on the ticket exactly as read, I paid time included, so a payment
+ * confirmed at the same moment (Alex's Paid, a Venmo email) is never undone: that tap changes nothing.
+ */
+export async function playerTicketUnpaid(ctx: Ctx, who: TournamentActor, body: Record<string, unknown>) {
+  if (who.viewAsName && !ctx.env.SANDBOX) throw new HttpError(403, 'demo_only', 'Demo only. Nothing was saved.');
+  if (!who.playerId) throw new HttpError(401, 'pick_name', 'Pick your name first.');
+  const id = v.id(body.tournamentId, 'tournamentId');
+  const k = await ctx.db
+    .prepare('SELECT k.* FROM tournament_tickets k JOIN tournaments t ON t.id = k.tournament_id WHERE k.tournament_id = ? AND k.player_id = ? AND t.group_id = ?')
+    .bind(id, who.playerId, who.group.id)
+    .first<TicketRow>();
+  const nothing = { ok: true, changed: false as const };
+  if (!k || k.claim_cents === 0 || !k.claim_at || fromOwedClaim(k.claim_at)) return nothing;
+  if (!takeBackOpen(takeBackUntil(k.claim_at), ctx.nowMs)) return nothing;
+  const another = await ctx.db.prepare('SELECT pays_another_way AS a FROM players WHERE id = ? AND group_id = ?').bind(who.playerId, who.group.id).first<{ a: number | null }>();
+  if (Number(another?.a) === 1) return nothing;
+  const t = await ctx.db.prepare(`SELECT ${TOURNAMENT_COLS} FROM tournaments WHERE id = ? AND group_id = ?`).bind(id, who.group.id).first<TournamentRow>();
+  if (!t || statusOf(t) === 'canceled') return nothing;
+  const peek = await peekLine(ctx, who.group.id, t.id);
+  const res = await ctx.db
+    .batch([
+      ctx.db
+        .prepare(`UPDATE tournament_tickets SET claim_cents = 0, claim_at = NULL, updated_at = ?1 WHERE id = ?2 AND claim_at = ?3 AND ${ticketAsRead(k)}`)
+        .bind(ctx.nowIso, k.id, k.claim_at),
+      ...fillSpotsStatements(ctx.db, who.group.id, t.id, ctx.nowIso),
+    ])
+    .catch(lookAgainOn);
+  if ((res[0].meta?.changes ?? 0) !== 1) return nothing;
+  await tellPromoted(ctx, who.group, peek);
+  await logPlayer(ctx, who.group, who.playerId, 'tournament_i_paid_undone', { tournament: t.name, amountCents: k.claim_cents });
+  return { ok: true, changed: true as const, ...answerOf(await ticketOf(ctx.db, t.id, who.playerId)) };
 }
 
 /**

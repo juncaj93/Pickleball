@@ -93,7 +93,7 @@ async function main() {
     assert((await a.page.locator('dialog.sheet[open]').count()) === 0, 'the sheet closed');
     const text = squash(await row.innerText());
     assert(/Paid \$14/.test(text), text);
-    assert(!/Didn.t pay|checking|waiting|confirm/i.test(text), `no waiting words: ${text}`);
+    assert(!/checking|waiting|confirm/i.test(text), `no waiting words: ${text}`); // Zip 167: the quiet "Didn't pay" link is allowed for 5 minutes
     const seat = await ryanSeat(S[1]);
     assert(seat.selfPaid === true && seat.paymentStatus === 'paid' && posts === 1, `${JSON.stringify(seat)} posts ${posts}`);
     await a.page.screenshot({ path: path.join(SHOTS, 'A-paid.png') });

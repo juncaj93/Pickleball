@@ -43,7 +43,7 @@ import { hideCanceledEverywhere, hideCanceledOnTourNight } from './zip161';
 import { adminHiddenGameIds, adminHiddenGamesRead, moneyReworkFor, moneyReworkForAll, sessionHasMoney, setAdminHiddenGame, setMoneyReworkForAll } from './moneyRework';
 import { HAS_MONEY_MESSAGE } from '../shared/moneyRework';
 import { HttpError } from './http';
-import type { D1PreparedStatement } from './db';
+import type { D1Database, D1PreparedStatement } from './db';
 import {
   audit,
   courtCostOf,
@@ -1843,12 +1843,13 @@ export async function applyPayment(
     const [, , unpaid] = await ctx.db.batch([
       // The money back from this payment (paid above the final price), and (Zip 49 review) credit a trim gave back from this still-paid seat,
       // go back together: Zip 52, all or nothing with the "unpaid" step below (or the Unmark is refused below and nothing moves).
-      ...undoSeatBackStatements(ctx.db, session.id, playerId, ctx.nowIso, finalizeAsRead),
+      // Zip 167 (review): a player's own Didn't pay never ends credit on a seat that was confirmed in the meantime (self_paid_at gone).
+      ...undoSeatBackStatements(ctx.db, session.id, playerId, ctx.nowIso, finalizeAsRead, !!self),
       ctx.db
         .prepare(
           `UPDATE session_players SET payment_status = CASE WHEN status = 'confirmed'${fee ? ` OR ${OPEN_FEE('session_players')}` : ''} THEN 'unpaid' ELSE 'not_applicable' END,
              paid_at = NULL, payment_amount_cents = NULL, self_paid_at = NULL, payment_updated_at = ?1, updated_at = ?1
-           WHERE session_id = ?2 AND player_id = ?3 AND payment_status = 'paid' AND refunded_at IS NULL
+           WHERE session_id = ?2 AND player_id = ?3 AND payment_status = 'paid' AND refunded_at IS NULL${self ? ' AND self_paid_at IS NOT NULL' : ''}
              AND NOT EXISTS (SELECT 1 FROM credit_ledger WHERE kind = 'kept' AND session_id = ?2 AND player_id = ?3 AND ended_at IS NULL AND reason = 'finalized')
              AND NOT ${TRIM_BACK_LIVE}
              AND (SELECT COALESCE(finalized_at, '') || ':' || COALESCE(final_price_cents, -1) FROM sessions WHERE id = ?2) = ?4`,
@@ -1894,6 +1895,8 @@ export async function applyPayment(
         : []),
     ]);
     if (unpaid.meta.changes !== 1) {
+      // Zip 167: a player's own Didn't pay lost a race with a confirm (Venmo email, Alex's Paid): the payment stays, nothing is undone.
+      if (self && (await loadRoster(ctx.db, session.id)).find((r) => r.player_id === playerId)?.self_paid_at === null) return { ok: true, changed: false };
       const fresh = await getSession(ctx.db, group.id, session.id);
       if (`${fresh?.finalized_at ?? ''}:${fresh?.final_price_cents ?? -1}` !== finalizeAsRead) throw new HttpError(409, 'changed', `${row.display_name}’s payment just changed. Look again.`);
       if ((await creditBackLeft(ctx.db, session.id, playerId)) > 0 || (await trimBackLeft(ctx.db, session.id, playerId)) > 0) {
@@ -2095,21 +2098,60 @@ export async function createPlayer(ctx: Ctx, body: Record<string, unknown>) {
   return { id };
 }
 
+/**
+ * Zip 167: a rename sticks everywhere. History lines (admin_audit_log) keep a player's name as plain text from the moment of the tap,
+ * so after a rename the old name is rewritten to the new one, this group only, exact match on the old name:
+ *  - actor_label: "Jacob Gross" and "organizer as Jacob Gross" (Acting for others reads this, so one phone no longer shows two names),
+ *  - details_json: the "player" and "partner" fields, and "name" on the lines about a player being added or saved. A line that names a
+ *    player id is only rewritten when it is this player's id (an old line of someone else who once had the same name stays).
+ * The statements ride in the same batch as the player's save (all or nothing), no table read. Lines about two players in one sentence
+ * ("A + B", "A and B") are left as written.
+ */
+export function renamePlayerStatements(db: D1Database, groupId: string, playerId: string, oldName: string, newName: string): D1PreparedStatement[] {
+  // A player literally named "organizer" would match the organizer's own lines: leave those alone.
+  if (!oldName || oldName === newName || oldName.trim().toLowerCase() === 'organizer') return [];
+  const mine = `(json_extract(details_json, '$.playerId') IS NULL OR json_extract(details_json, '$.playerId') = ?4)`;
+  return [
+    db
+      .prepare(`UPDATE admin_audit_log SET actor_label = CASE WHEN actor_label = ?1 THEN ?2 ELSE 'organizer as ' || ?2 END
+                WHERE group_id = ?3 AND (actor_label = ?1 OR actor_label = 'organizer as ' || ?1)`)
+      .bind(oldName, newName, groupId),
+    db
+      .prepare(`UPDATE admin_audit_log SET details_json = json_set(details_json, '$.player', ?2)
+                WHERE group_id = ?3 AND json_valid(details_json) AND json_extract(details_json, '$.player') = ?1 AND ${mine}`)
+      .bind(oldName, newName, groupId, playerId),
+    db
+      .prepare(`UPDATE admin_audit_log SET details_json = json_set(details_json, '$.partner', ?2)
+                WHERE group_id = ?3 AND json_valid(details_json) AND json_extract(details_json, '$.partner') = ?1`)
+      .bind(oldName, newName, groupId),
+    db
+      .prepare(`UPDATE admin_audit_log SET details_json = json_set(details_json, '$.name', ?2)
+                WHERE group_id = ?3 AND action IN ('player_added', 'player_updated', 'player_self_added')
+                  AND json_valid(details_json) AND json_extract(details_json, '$.name') = ?1`)
+      .bind(oldName, newName, groupId),
+  ];
+}
+
 export async function updatePlayer(ctx: Ctx, body: Record<string, unknown>) {
   const group = await requireAdmin(ctx);
   const id = v.id(ctx.params.id, 'player');
   const f = playerFields(body);
+  // Zip 167: the name before this save, so a rename can follow the History lines that kept it as plain text (below).
+  const before = await ctx.db.prepare('SELECT display_name FROM players WHERE id = ? AND group_id = ?').bind(id, group.id).first<{ display_name: string }>();
   let res;
   try {
-    res = await ctx.db
-      .prepare(
-        `UPDATE players SET display_name = ?, phone_number = ?, is_regular = ?, is_active = ?, can_receive_substitute_invites = ?,
+    // Zip 167: the History rewrite for a rename is part of the same batch as the save (all or nothing).
+    [res] = await ctx.db.batch([
+      ctx.db
+        .prepare(
+          `UPDATE players SET display_name = ?, phone_number = ?, is_regular = ?, is_active = ?, can_receive_substitute_invites = ?,
            is_new = 0,
            venmo_handle = CASE WHEN ? = 1 THEN ? ELSE venmo_handle END
          WHERE id = ? AND group_id = ?`,
-      )
-      .bind(f.name, f.phone, +f.isRegular, +f.isActive, +f.canReceiveSubstituteInvites, +(f.venmo !== undefined), f.venmo ?? null, id, group.id)
-      .run();
+        )
+        .bind(f.name, f.phone, +f.isRegular, +f.isActive, +f.canReceiveSubstituteInvites, +(f.venmo !== undefined), f.venmo ?? null, id, group.id),
+      ...(before ? renamePlayerStatements(ctx.db, group.id, id, before.display_name, f.name) : []),
+    ]);
   } catch (err) {
     uniqueNameError(err);
   }
