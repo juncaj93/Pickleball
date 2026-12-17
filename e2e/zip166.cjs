@@ -139,6 +139,20 @@ async function main() {
     await ctx.close();
   });
 
+  await check('a live update (someone else joins) while the popup is open: it stays open and focus stays where it was', async () => {
+    const { ctx, page } = await open('Ryan', { width: 393 });
+    const r = row(page, S[5]);
+    await r.locator('[data-exit]').click();
+    const yes = r.locator('[data-exit-yes]');
+    await yes.waitFor();
+    await yes.focus();
+    await joinAs('Fa', S[5]);
+    await page.waitForTimeout(9000);
+    assert((await r.locator('[data-exit-pop]').count()) === 1, 'the popup closed on a live update');
+    assert(await yes.evaluate((el) => document.activeElement === el), 'focus left the Yes button');
+    await ctx.close();
+  });
+
   await check('Yes drops out (card goes to I\'m in) and Undo brings the seat back', async () => {
     const { ctx, page } = await open('Ryan', { width: 393 });
     const r = row(page, S[2]);

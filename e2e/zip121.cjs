@@ -459,8 +459,10 @@ async function sweep(b, name, { clips = [] } = {}) {
           const t = flat(await card.innerText());
           assert(/You’re in/.test(t) && /Court \d/.test(t) && /Directions/.test(t), `You're in, Court and Directions: ${t}`);
           const drop = await card.locator('button, a').evaluateAll((els) => els.map((e) => (e.textContent || '').trim()).filter((x) => /^(Drop out|Can’t make it|Can't make it)$/.test(x)));
-          if (who === 'Alex') assert(drop.length === 0, `no Drop out for him: ${drop}`);
-          else assert(drop.includes('Drop out'), `Parker keeps Drop out: ${t}`);
+          // Zip 166: Drop out is the round exit button (aria-label "Drop out"), no text.
+          const exit = await card.locator('[data-exit]').count();
+          if (who === 'Alex') assert(drop.length === 0 && exit === 0, `no Drop out for him: ${drop}`);
+          else assert(exit === 1, `Parker keeps Drop out: ${t}`);
           await card.screenshot({ path: path.join(SHOTS, `autoin-gameday-${who}-390-${scheme}.png`) });
           assert(!p.errors.length, p.errors.join('; '));
           await p.ctx.close();

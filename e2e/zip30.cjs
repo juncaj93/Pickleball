@@ -344,7 +344,7 @@ async function main() {
     // I'm in, Drop out (confirm), I'm in again inside the 5-second Undo.
     await P.page.locator(`#row-${g1.id} [data-join]`).first().click();
     await P.page.waitForTimeout(1200);
-    await P.page.locator(`#row-${g1.id} .drop-link`).first().click();
+    await P.page.locator(`#row-${g1.id} [data-exit]`).first().click();
     await P.page.locator('[data-exit-yes]').click();
     await P.page.waitForTimeout(800);
     const again = P.page.locator(`#row-${g1.id} [data-join]`).first();

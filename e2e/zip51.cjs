@@ -135,8 +135,8 @@ async function main() {
   const openDrop = async (page) => {
     const c = card(page, gd.id);
     await c.scrollIntoViewIfNeeded();
-    await c.locator('.drop-link').click();
-    const dlg = page.locator('dialog.sheet[open]').first();
+    await c.locator('[data-exit]').click();
+    const dlg = page.locator('[data-exit-pop]').first();
     await dlg.waitFor();
     await page.waitForTimeout(350);
     return dlg;
@@ -155,20 +155,20 @@ async function main() {
         const before = flat(await dlg.innerText());
         assert(before.includes(STAYS) && !before.includes('This just changed'), `before: ${before}`);
         await rowan('confirm'); // another phone: Rowan is in, 5 in
-        await dlg.locator('.btn-row button', { hasText: 'Drop out' }).click();
-        await page.locator('dialog.sheet[open] [data-drop-changed]').waitFor({ timeout: 8000 });
+        await dlg.locator('[data-exit-yes]').click();
+        await page.locator('[data-exit-pop] [data-drop-changed]').waitFor({ timeout: 8000 });
         await page.waitForTimeout(400);
-        const after = flat(await page.locator('dialog.sheet[open]').first().innerText());
+        const after = flat(await page.locator('[data-exit-pop]').first().innerText());
         assert(after.includes('This just changed.') && after.includes(BACK) && !after.includes(STAYS), `after: ${after}`);
         assert((await page.locator('.toast, [role="status"]').filter({ hasText: "You’re out" }).count()) === 0, 'no "You\'re out" toast');
-        const weight = await page.locator('dialog.sheet[open] [data-drop-changed]').evaluate((el) => Number(getComputedStyle(el).fontWeight));
+        const weight = await page.locator('[data-exit-pop] [data-drop-changed]').evaluate((el) => Number(getComputedStyle(el).fontWeight));
         assert(weight >= 600, `"This just changed." is bold (${weight})`);
         await noSideScroll(page, 'the refreshed dialog');
         await page.screenshot({ path: path.join(SHOTS, `D1-${width}-${scheme}.png`) });
         assert((await seat(gd, 'Parker')).status === 'confirmed', 'Parker is still in');
-        await page.locator('dialog.sheet[open] .btn-row button', { hasText: 'Go back' }).click();
+        await page.locator('[data-exit-close]').click();
         await page.waitForTimeout(400);
-        assert((await page.locator('dialog.sheet[open]').count()) === 0, 'Go back closes it');
+        assert((await page.locator('[data-exit-pop]').count()) === 0, 'Go back closes it');
         // Open again: the plain words, no "This just changed." left over.
         const again = await openDrop(page);
         const t = flat(await again.innerText());
@@ -205,15 +205,15 @@ async function main() {
     const deadline = Date.now() + 8000;
     let now = '';
     while (Date.now() < deadline) {
-      now = flat(await page.locator('dialog.sheet[open]').first().innerText());
+      now = flat(await page.locator('[data-exit-pop]').first().innerText());
       if (!now.includes(OWES)) break;
       await page.waitForTimeout(200);
     }
     assert(!now.includes(OWES) && !now.includes('This just changed'), `the dialog redrew itself with the real money: ${now}`);
     await page.screenshot({ path: path.join(SHOTS, 'D0-redrawn.png') });
-    await page.locator('dialog.sheet[open] .btn-row button', { hasText: 'Drop out' }).click();
+    await page.locator('[data-exit-yes]').click();
     await page.waitForTimeout(2500);
-    assert((await page.locator('dialog.sheet[open] [data-drop-changed]').count()) === 0, 'no "This just changed." (the screen was already right)');
+    assert((await page.locator('[data-exit-pop] [data-drop-changed]').count()) === 0, 'no "This just changed." (the screen was already right)');
     await page.waitForTimeout(4500);
     const r = await seat(gd, 'Quinn');
     assert(r.status === 'withdrawn', `Quinn is out: ${r.status}`);
@@ -232,16 +232,16 @@ async function main() {
       assert(flat(await dlg.innerText()).includes(OWES), 'starts at "you still owe $14"');
       await awayAndBack(page, 31000, () => rowan('confirm'));
       await page.waitForTimeout(3000);
-      assert(flat(await page.locator('dialog.sheet[open]').first().innerText()).includes(OWES), 'the dialog still shows the old $14 (refresh paused)');
-      await page.locator('dialog.sheet[open] .btn-row button', { hasText: 'Drop out' }).click();
-      await page.locator('dialog.sheet[open] [data-drop-changed]').waitFor({ timeout: 8000 });
+      assert(flat(await page.locator('[data-exit-pop]').first().innerText()).includes(OWES), 'the dialog still shows the old $14 (refresh paused)');
+      await page.locator('[data-exit-yes]').click();
+      await page.locator('[data-exit-pop] [data-drop-changed]').waitFor({ timeout: 8000 });
       await page.waitForTimeout(400);
-      const t = flat(await page.locator('dialog.sheet[open]').first().innerText());
+      const t = flat(await page.locator('[data-exit-pop]').first().innerText());
       assert(t.includes('This just changed.') && !t.includes(OWES), `the fresh words: ${t}`);
       assert((await seat(gd, 'Quinn')).status === 'confirmed', 'nothing was dropped');
       await noSideScroll(page, 'the hold-refresh page');
       await page.screenshot({ path: path.join(SHOTS, `D3-${scheme}.png`) });
-      await page.locator('dialog.sheet[open] .btn-row button', { hasText: 'Go back' }).click();
+      await page.locator('[data-exit-close]').click();
       // The page may be starting its own reload right then (the change check): a goto that it interrupts is tried once more.
       await page.goto(`${BASE}/?holdrefresh=off`).catch(async (e) => {
         if (!/ERR_ABORTED/.test(String(e))) throw e;
@@ -260,20 +260,20 @@ async function main() {
     const { ctx, page } = await playerPage('Parker');
     const dlg = await openDrop(page);
     assert(flat(await dlg.innerText()).includes(STAYS), 'starts at "Your $14 stays on this game"');
-    await dlg.locator('.btn-row button', { hasText: 'Drop out' }).click();
+    await dlg.locator('[data-exit-yes]').click();
     await page.locator('.toast').filter({ hasText: "You’re out" }).first().waitFor({ timeout: 8000 }).catch(async () => {
-      throw new Error(`no first toast: ${JSON.stringify(await page.locator('.toast').allInnerTexts())} dialogs ${await page.locator('dialog.sheet[open]').count()}`);
+      throw new Error(`no first toast: ${JSON.stringify(await page.locator('.toast').allInnerTexts())} dialogs ${await page.locator('[data-exit-pop]').count()}`);
     });
     await rowan('confirm'); // during the Undo window
-    await page.locator('dialog.sheet[open] [data-drop-changed]').waitFor({ timeout: 12000 });
-    const t = flat(await page.locator('dialog.sheet[open]').first().innerText());
+    await page.locator('[data-exit-pop] [data-drop-changed]').waitFor({ timeout: 12000 });
+    const t = flat(await page.locator('[data-exit-pop]').first().innerText());
     assert(t.includes('This just changed.') && t.includes(BACK), `the dialog again: ${t}`);
     assert((await seat(gd, 'Parker')).status === 'confirmed', 'nothing was dropped');
     await page.screenshot({ path: path.join(SHOTS, 'D2-again.png') });
-    await page.locator('dialog.sheet[open] .btn-row button', { hasText: 'Drop out' }).click();
+    await page.locator('[data-exit-yes]').click();
     const toast = page.locator('.toast').filter({ hasText: 'You dropped out' }).first();
     await toast.waitFor({ timeout: 8000 }).catch(async () => {
-      throw new Error(`no second toast: ${JSON.stringify(await page.locator('.toast').allInnerTexts())} dialog: ${flat(await page.locator('dialog.sheet[open]').first().innerText().catch(() => '-'))}`);
+      throw new Error(`no second toast: ${JSON.stringify(await page.locator('.toast').allInnerTexts())} dialog: ${flat(await page.locator('[data-exit-pop]').first().innerText().catch(() => '-'))}`);
     });
     assert(flat(await toast.innerText()).startsWith('You dropped out. $14 back as credit.'), flat(await toast.innerText()));
     await page.waitForTimeout(6500);
@@ -289,12 +289,12 @@ async function main() {
     const { ctx, page } = await playerPage('Reese');
     const c = card(page, gb.id);
     await c.scrollIntoViewIfNeeded();
-    await c.locator('.drop-link').click();
-    const dlg = page.locator('dialog.sheet[open]').first();
+    await c.locator('[data-exit]').click();
+    const dlg = page.locator('[data-exit-pop]').first();
     await dlg.waitFor();
     await page.waitForTimeout(300);
     assert(flat(await dlg.innerText()).includes(OWES), flat(await dlg.innerText()));
-    await dlg.locator('.btn-row button', { hasText: 'Drop out' }).click();
+    await dlg.locator('[data-exit-yes]').click();
     await page.waitForTimeout(6800);
     await ctx.close();
     const r = await seat(gb, 'Reese');
@@ -312,12 +312,13 @@ async function main() {
     const { ctx, page } = await playerPage('Reese');
     const c = card(page, gb.id);
     await c.scrollIntoViewIfNeeded();
-    await c.locator('.drop-link').click();
-    const dlg = page.locator('dialog.sheet[open]').first();
+    await c.locator('[data-exit]').click();
+    const dlg = page.locator('[data-exit-pop]').first();
     await dlg.waitFor();
     await page.waitForTimeout(300);
-    assert(flat(await dlg.innerText()).includes('Your spot opens up for someone else.'), flat(await dlg.innerText()));
-    await dlg.locator('.btn-row button', { hasText: 'Drop out' }).click();
+    // Zip 166: nothing at stake, so the popup is just the title and Yes (the old dialog's sentence is not drawn).
+    assert(flat(await dlg.innerText()) === 'Drop out of game? Yes', flat(await dlg.innerText()));
+    await dlg.locator('[data-exit-yes]').click();
     await page.waitForTimeout(6800);
     await ctx.close();
     r = await seat(gb, 'Reese');
@@ -375,12 +376,12 @@ async function main() {
     const { ctx, page } = await playerPage('Parker');
     const c = card(page, gn.id);
     await c.scrollIntoViewIfNeeded();
-    await c.locator('.drop-link').click();
-    const dlg = page.locator('dialog.sheet[open]').first();
+    await c.locator('[data-exit]').click();
+    const dlg = page.locator('[data-exit-pop]').first();
     await dlg.waitFor();
     await page.waitForTimeout(300);
     assert(flat(await dlg.innerText()).includes(OWES), flat(await dlg.innerText()));
-    await dlg.locator('.btn-row button', { hasText: 'Drop out' }).click();
+    await dlg.locator('[data-exit-yes]').click();
     await page.waitForTimeout(6800);
     assert((await page.locator('[data-money-note]').count()) === 0, 'no note for her own drop');
     await ctx.close();

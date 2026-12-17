@@ -91,6 +91,8 @@ async function main() {
   const ahead = d.sessions.filter((s) => !s.state.flags.past && Date.parse(s.startsAt) > clock.now() + 36 * 3600_000);
   const [A, B, C] = ahead;
   const idOf = (n) => d.players.find((p) => p.name === n).id;
+  // Zip 166: a Venmo payer's card has no I paid any more; Mitchel is marked "Pays another way" so the I paid this script taps is there.
+  await areq.put(`${BASE}/api/admin/players/${idOf('Mitchel')}/pays-another-way`, { data: { on: true }, headers: { Origin: BASE } });
   const phones = {};
   for (const n of NAMES) {
     const c = await browser.newContext();
@@ -243,7 +245,7 @@ async function main() {
     assert(has('m-toast-in'), `toast springs in: ${[...seen]}`);
     assert(!has('m-name-flash'), `no name flash for your own join: ${[...seen]}`);
     await page.waitForTimeout(500);
-    assert((await row.locator('[data-owe]').count()) === 1, 'the $ due chip is there');
+    assert((await row.locator('a.pay-btn').count()) === 1 && (await row.locator('[data-owe]').count()) === 0, 'Pay $14 is there, no $ due chip (Zip 166)');
     // Only ONE ball is new.
     assert((await row.locator('.dots .ball').count()) === 4, '4 balls');
     const toast = page.locator('.pop.m-toast');
@@ -362,9 +364,10 @@ async function main() {
     const { ctx, page } = await open('Mitchel');
     await settle(page);
     const row = rowOf(page, A);
-    const due = row.locator('[data-owe]');
+    // Zip 166: no "$ due" chip any more: the card owes when its Pay button says the amount.
+    const due = row.locator('a.pay-btn');
     await due.waitFor();
-    assert(/due/.test(squash(await due.innerText())), 'owes');
+    assert(/^Pay \$/.test(squash(await due.innerText())), 'owes');
     await row.getByRole('button', { name: 'I paid' }).first().click();
     const seen = new Set();
     let morph = false;
@@ -373,7 +376,7 @@ async function main() {
       morph = morph || (await page.evaluate(() => !!document.querySelector('[data-paid].m-morphing')));
       await page.waitForTimeout(25);
     }
-    assert(morph, 'the chip eases its width and color');
+    // Zip 166: no amber chip any more, so nothing eases its width: the Pay button goes and the Paid pill pops (checked below).
     assert(seen.has('m-pop'), `the Paid chip pops: ${[...seen]}`);
     const ghosts = await page.evaluate(() => document.querySelectorAll('.m-ghost').length);
     assert(ghosts <= 1, 'the old Pay button is a short-lived ghost');
@@ -469,9 +472,16 @@ async function main() {
 
   // ---------------------------------------------------------------- sheets
   await check('sheets: snap up in 180 ms over a fading dim, drag the top down to close, tap outside closes (150 ms)', async () => {
+    // Zip 166: Drop out is a popup on the card now; the credit sheet after a paid drop has the same slide and dim.
+    await join('Ryan', A);
+    await post(areq, `/api/admin/sessions/${A.id}/payment`, { playerId: idOf('Ryan'), paid: true });
     const { ctx, page } = await open('Ryan');
     await settle(page);
-    await rowOf(page, A).getByRole('button', { name: 'Drop out' }).click();
+    await rowOf(page, A).locator('[data-exit]').click({ timeout: 8000 });
+    await page.locator('[data-exit-yes]').click();
+    await page.locator('[data-credit-chip]').waitFor();
+    await page.waitForTimeout(6500);
+    await page.locator('[data-credit-chip]').click();
     const dlg = page.locator('dialog[open]');
     await dlg.waitFor();
     const up = await dlg.evaluate((el) => ({ n: getComputedStyle(el).animationName, d: getComputedStyle(el).animationDuration, back: getComputedStyle(el, '::backdrop').animationName }));
@@ -489,7 +499,7 @@ async function main() {
     await page.waitForTimeout(300);
     assert((await page.locator('dialog[open]').count()) === 0, 'closed by the swipe');
     // A short drag glides back and keeps the sheet.
-    await rowOf(page, A).getByRole('button', { name: 'Drop out' }).click();
+    await page.locator('[data-credit-chip]').click();
     await dlg.waitFor();
     await page.waitForTimeout(300);
     const h2 = await dlg.locator('.sheet-head').boundingBox();
@@ -506,7 +516,7 @@ async function main() {
     await page.mouse.move(h2.x + h2.width / 2, h2.y + 160, { steps: 8 });
     await page.mouse.up();
     await page.waitForTimeout(500);
-    await rowOf(page, A).getByRole('button', { name: 'Drop out' }).click();
+    await page.locator('[data-credit-chip]').click();
     await dlg.waitFor();
     await page.waitForTimeout(400);
     assert(Math.abs((await dlg.boundingBox()).y - normalY) < 2, `reopened sheet sits at ${(await dlg.boundingBox()).y}, not ${normalY}`);

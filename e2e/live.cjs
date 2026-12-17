@@ -199,12 +199,15 @@ async function main() {
   });
   await check('an update never lands while a sheet is open; it appears right after the sheet closes', async () => {
     const { ctx, page } = await open('Ryan');
-    await card(page, 3).getByRole('button', { name: 'Drop out' }).click();
+    // Zip 166: Drop out is a popup on the card now, not a sheet; the Pay sheet (?paysheet=on) holds the screen the same way.
+    await page.goto(`${BASE}/?paysheet=on`);
+    await page.locator('.schedule article').nth(3).waitFor();
+    await card(page, 3).locator('a.pay-btn').click();
     await page.locator('dialog[open]').waitFor();
     await join('Julian', 3);
     await sleep(9000);
     assert(!/Julian/.test(await card(page, 3).innerText()), 'updated under an open sheet');
-    await page.locator('dialog[open]').getByRole('button', { name: 'Go back' }).click();
+    await page.keyboard.press('Escape');
     await page.waitForFunction(() => /Julian/.test(document.querySelectorAll('.schedule article')[3].innerText), null, { timeout: 8000 });
     await withdraw('Julian', 3);
     await ctx.close();
@@ -369,7 +372,7 @@ async function main() {
     await page.waitForFunction(() => document.querySelectorAll('.schedule article')[2].dataset.mine === 'in', null, { timeout: 500 });
     assert(/Ryan/.test(await card(page, 2).locator('.names-line').innerText()), 'name not in the list yet');
     assert((await card(page, 2).locator('.pchip').count()) === 0, 'money chip shown before the server answered');
-    await page.waitForFunction(() => /\$14 due/.test(document.querySelectorAll('.schedule article')[2].innerText), null, { timeout: 5000 });
+    await page.waitForFunction(() => /Pay \$14/.test(document.querySelectorAll('.schedule article')[2].innerText), null, { timeout: 5000 });
     await page.unroute('**/api/sessions/*/join');
     await withdraw('Ryan', 2);
     await ctx.close();

@@ -238,8 +238,8 @@ async function main() {
     await a.page.locator('section.pay-card').waitFor({ timeout: 8000 });
     assert((await ryanSeat()).selfPaid === false, 'server: not paid again');
     await r.locator('a.pay-btn:not(.m-ghost)').waitFor({ timeout: 8000 });
-    await r.getByText(/\$14 due/).first().waitFor({ timeout: 8000 });
     assert((await r.locator('a.pay-btn:not(.m-ghost)').count()) === 1, 'the card owes again with its Pay');
+    assert(!/\$14 due/.test(await r.innerText()), 'no due chip (Zip 166)');
     await a.ctx.close();
   });
   await check('I paid on the top card: the same record, and tonight\'s card reads Paid $14 as well', async () => {

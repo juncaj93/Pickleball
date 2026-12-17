@@ -124,13 +124,15 @@ async function main() {
     assert(sw <= cw + 1, `${what}: the page scrolls sideways: ${sw} > ${cw}`);
   };
   const dialogText = async (page) => squash(await page.locator('dialog[open]').innerText());
+  const popupText = async (page) => squash(await page.locator('[data-exit-pop]').innerText());
+  // Zip 166: Drop out is the exit button's popup (title, X, Yes, and the money sentence only when something is at stake).
 
-  await check('off (ship state): the drop dialog says what it always said, nothing about owing', async () => {
+  await check('off (ship state): the drop popup has just the title and Yes, nothing about owing', async () => {
     const { ctx, page } = await open('Julian');
     await row(page, A).getByRole('button', { name: 'Drop out' }).click();
-    const t = await dialogText(page);
-    assert(/Your spot opens up for someone else\./.test(t) && !/owe|cancel-by/.test(t), `dialog: ${t}`);
-    await page.locator('dialog[open]').getByRole('button', { name: 'Cancel' }).click().catch(() => page.keyboard.press('Escape'));
+    const t = await popupText(page);
+    assert(t === 'Drop out of game? Yes' && !/owe|cancel-by/.test(t), `popup: ${t}`);
+    await page.keyboard.press('Escape');
     await ctx.close();
   });
 
@@ -141,9 +143,9 @@ async function main() {
     await check(`${scheme} ${width}px: ?latefees=on, 4 in: the dialog warns "you still owe $14" with the 12-hour cancel-by time`, async () => {
       const { ctx, page } = await open('Ryan', { scheme, width, query: '?latefees=on' });
       await row(page, A).getByRole('button', { name: 'Drop out' }).click();
-      const t = await dialogText(page);
+      const t = await popupText(page);
       assert(/It’s past the \d{1,2}:\d{2} (AM|PM) cancel-by\. If no one takes your spot, you still owe \$14\./.test(t), `dialog: ${t}`);
-      await noSideScroll(page, 'dialog');
+      await noSideScroll(page, 'popup');
       await page.keyboard.press('Escape');
       await ctx.close();
     });

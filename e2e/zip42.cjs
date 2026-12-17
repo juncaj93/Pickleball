@@ -194,7 +194,8 @@ async function main() {
       await c.scrollIntoViewIfNeeded();
       assert(/Paid \$28/.test(await c.locator('[data-paid]').innerText()), await c.locator('[data-paid]').innerText());
       const links = (await c.locator('.inline-links button').allInnerTexts()).map(flat);
-      assert(links.includes('Remove guest') && links.includes('Drop out'), `links: ${links}`);
+      // Zip 166: Remove guest is still a link; Drop out is the exit button.
+      assert(links.includes('Remove guest') && !links.includes('Drop out') && (await c.locator('[data-exit]').count()) === 1, `links: ${links}`);
       await insideCard(c, 'paid card');
       await c.screenshot({ path: path.join(SHOTS, `P2-paid-390-${scheme}.png`) });
       await ctx.close();
@@ -249,7 +250,7 @@ async function main() {
         await c.scrollIntoViewIfNeeded();
         await insideCard(c, `${g.note} card`);
         for (const [link, want, keep, tag] of [
-          ['.drop-link', words[i][0], 'Stay in', 'drop'],
+          ['[data-exit]', words[i][0], 'Stay in', 'drop'],
           ['[data-remove-guest]', words[i][1], 'Keep Sam', 'remove'],
         ]) {
           // Zip 166: Drop out is the exit button's popup (one Yes, an X); Remove Sam is still the centered dialog.

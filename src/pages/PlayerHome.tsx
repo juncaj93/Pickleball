@@ -3062,7 +3062,8 @@ export function ScheduleRow({
   // Zip 166: only "Remove guest" stays a link in the card's links row; Drop out is the exit button.
   const dropLink = removeGuestLink || null;
   // Zip 166: the words in the Drop out popup, the same words the old centered dialog had (only the container changed). With nothing at stake
-  // (no money line, no guest, no late fee) the popup has no sentence at all: just the title, the X and Yes.
+  // (no money line, no guest, no late fee) the popup has no sentence at all: just the title, the X and Yes. After "This just changed." the
+  // old words follow in full, as the old dialog said them.
   const dropMoney = mine ? dropMoneyLine(mine.dropCreditCents, mine.dropCashCents, mine.dropClaimCents ?? 0, firstNameOf(g.group.organizerName)) : '';
   const dropText: string = myGuest
               ? // Zip 42: the guest drops out too. "You still owe $28 if no one takes your 2 spots" only inside the 12 hours (mocks 4 and 5).
@@ -3092,7 +3093,7 @@ export function ScheduleRow({
       <>
         {/* Zip 51 (F-16): opened again because the money changed after the popup was first drawn: the words below are the real ones now. */}
         {dropChanged && <strong className="drop-changed" data-drop-changed>This just changed. </strong>}
-        {plainDrop ? null : dropText}
+        {dropText}
       </>
     ) : null;
   const dropYes = () => {

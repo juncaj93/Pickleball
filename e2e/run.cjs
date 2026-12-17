@@ -4086,7 +4086,7 @@ async function main() {
           return { spot: spotName, spotMs, press: getComputedStyle(btn).transitionDuration };
         });
         // Zip 166: Drop out is a popup now, not a sheet; the "not you?" sheet slides up the same way.
-        await p.getByRole('button', { name: /^not you\?/ }).first().click();
+        await p.getByRole('button', { name: 'Not you?' }).first().click();
         const dlg = p.locator('dialog[open]');
         await dlg.waitFor();
         out.sheet = await dlg.evaluate((d) => [getComputedStyle(d).animationName, parseFloat(getComputedStyle(d).animationDuration) * 1000]);

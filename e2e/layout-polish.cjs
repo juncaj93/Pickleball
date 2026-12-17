@@ -236,6 +236,18 @@ async function main() {
   }
 
   /* ---------------- sheets, dialogs, the name list, toasts ---------------- */
+  // Zip 166: the Drop out popup (not a sheet): inside the phone's width, Yes reachable, no sideways scroll.
+  const popupReach = () => {
+    const p = document.querySelector('[data-exit-pop]');
+    if (!p) return ['no popup open'];
+    const out = [];
+    const r = p.getBoundingClientRect();
+    if (r.left < -1 || r.right > innerWidth + 1) out.push(`popup box ${Math.round(r.left)}..${Math.round(r.right)} in ${innerWidth}`);
+    const y = p.querySelector('[data-exit-yes]').getBoundingClientRect();
+    if (y.right > innerWidth + 1 || y.left < -1 || y.width < 100) out.push(`Yes ${Math.round(y.left)}..${Math.round(y.right)}`);
+    if (document.documentElement.scrollWidth > innerWidth + 1) out.push(`sideways scroll ${document.documentElement.scrollWidth} in ${innerWidth}`);
+    return out;
+  };
   const sheetReach = () => {
     // Everything in the open sheet can be reached: the sheet fits on screen, and its last control is visible once scrolled to the end.
     const d = document.querySelector('dialog[open]');
@@ -271,9 +283,9 @@ async function main() {
     await check(`Drop out question, ${tag(l)}: whole, buttons reachable`, async () => {
       const a = await openPlayer('Ryan', l.width, l.scheme, l.pct);
       await a.page.locator('article.sched', { hasText: 'Court booked' }).first().getByRole('button', { name: /Drop out/ }).first().click();
-      await a.page.locator('dialog[open]').waitFor();
+      await a.page.locator('[data-exit-pop]').waitFor();
       await a.page.waitForTimeout(450);
-      const probs = [...(await a.page.evaluate(audit, { scope: 'dialog[open]', allowEllipsis: ELLIPSIS_OK })), ...(await a.page.evaluate(sheetReach))];
+      const probs = [...(await a.page.evaluate(audit, { scope: '[data-exit-pop]', allowEllipsis: ELLIPSIS_OK })), ...(await a.page.evaluate(popupReach))];
       await a.ctx.close();
       none(probs);
     });
@@ -498,9 +510,9 @@ async function main() {
         await a.ctx.close();
         a = await openPlayer('Ryan', ctxOpts.width, 'light', pct, ctxOpts.extra);
         await a.page.locator('article.sched', { hasText: 'Court booked' }).first().getByRole('button', { name: /Drop out/ }).first().click();
-        await a.page.locator('dialog[open]').waitFor();
+        await a.page.locator('[data-exit-pop]').waitFor();
         await a.page.waitForTimeout(450);
-        bad.push(...(await a.page.evaluate(sheetReach)).map((x) => `Drop out: ${x}`));
+        bad.push(...(await a.page.evaluate(popupReach)).map((x) => `Drop out: ${x}`));
         await a.ctx.close();
         // Organizer: Edit game and Players sheets.
         for (const rowName of ['Edit game', 'Players']) {

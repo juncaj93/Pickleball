@@ -112,7 +112,8 @@ async function main() {
     return { ctx, page };
   }
   const row = (page, s) => page.locator(`#row-${s.id}`);
-  const text = async (page, s) => squash(await row(page, s).innerText());
+  // Zip 166: Drop out is the round exit button (no text on it): its label is added so the words these checks read are still there.
+  const text = async (page, s) => squash(`${await row(page, s).innerText()}${(await row(page, s).locator('[data-exit]').count()) ? ' Drop out' : ''}`);
   /** The record behind the screen, read from the server. */
   const record = async (who, s) => {
     const g = await (await phones[who].get(`${BASE}/api/group`)).json();
@@ -159,11 +160,11 @@ async function main() {
     await pop.waitFor({ state: 'detached', timeout: 5000 });
     // Drop out: the confirm sheet and the Undo banner use no waiting words either.
     await row(page, B).getByRole('button', { name: 'Drop out' }).click();
-    const sheet = page.locator('dialog[open]');
+    const sheet = page.locator('[data-exit-pop]');
     await sheet.waitFor();
     assert(!FORBIDDEN.test(await sheet.innerText()), `drop sheet: ${await sheet.innerText()}`);
     const sent = page.waitForResponse((r) => /\/withdraw$/.test(r.url()), { timeout: 15000 });
-    await sheet.getByRole('button', { name: 'Drop out' }).click();
+    await sheet.locator('[data-exit-yes]').click();
     await pop.waitFor();
     const banner = squash(await pop.innerText());
     assert(/You dropped out\./.test(banner) && /Undo/.test(banner) && !FORBIDDEN.test(banner), `drop banner: ${banner}`);

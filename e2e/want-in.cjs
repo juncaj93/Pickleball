@@ -119,7 +119,7 @@ async function main() {
       names: [...el.querySelectorAll('.names-line')].map((n) => n.textContent.trim()).join(' | '),
       joined: el.dataset.mine === 'in',
       money: [...el.querySelectorAll('.sched-money')].map((m) => m.innerText.replace(/\s+/g, ' ').trim()).join(' | '),
-      drop: !!el.querySelector('.drop-link'),
+      drop: !!el.querySelector('[data-exit]'),
     }));
 
   await check('the prompt says "Want in Thursday?" (6 days away, no "next"), with just the start time, 8 PM', async () => {

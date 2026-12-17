@@ -46,7 +46,7 @@ async function confirmDrop(p) {
   await p.locator('[data-exit-yes]').click();
   // Zip 51 (F-16): when the money changed after the page loaded (an organizer confirmed a payment from another phone), the tap sends
   // nothing and the dialog opens again saying "This just changed."; the player taps Drop out again on the real words.
-  const changed = p.locator('dialog[open] [data-drop-changed]');
+  const changed = p.locator('[data-exit-pop] [data-drop-changed]');
   if (await changed.waitFor({ timeout: 2500 }).then(() => true, () => false)) {
     await p.locator('[data-exit-yes]').click();
   }
@@ -101,6 +101,8 @@ async function main() {
   const games = d.sessions.filter((s) => !s.state.flags.past);
   for (const s of games) await post(areq, `/api/admin/sessions/${s.id}/booked`, {});
   const idOf = (n) => d.players.find((p) => p.name === n).id;
+  // Zip 166: a Venmo payer's card has no I paid any more; Julian and Blair are marked "Pays another way" (Zip 160) so the I paid these checks tap is there.
+  for (const n of ['Julian', 'Blair']) await areq.put(`${BASE}/api/admin/players/${idOf(n)}/pays-another-way`, { data: { on: true }, headers: { Origin: BASE } });
   const who = {};
   for (const n of NAMES) {
     const c = await browser.newContext();
@@ -170,7 +172,7 @@ async function main() {
           .filter((e) => e.getBoundingClientRect().width > 0)
           .map((e) => ({ name: (e.className + ' ' + e.textContent.trim()).slice(0, 40), ...rect(e) }));
         const filled = [...a.querySelectorAll('.btn')].filter((b) => !b.classList.contains('outline') && b.getBoundingClientRect().width > 0).length;
-        const small = [...a.querySelectorAll('.btn, .quiet-link, .cal-icon-link')]
+        const small = [...a.querySelectorAll('.btn, .quiet-link, [data-exit]')]
           .filter((e) => e.getBoundingClientRect().width > 0)
           .map((e) => {
             const bf = getComputedStyle(e, '::before');
@@ -178,7 +180,8 @@ async function main() {
             return [e.textContent.trim() || e.getAttribute('aria-label'), Math.max(e.getBoundingClientRect().height, extra)];
           })
           .filter(([, h]) => h < 43.5);
-        const cal = a.querySelector('.cal-icon-link');
+        // Zip 166: the exit button took the calendar icon's place at the end of the status line.
+        const cal = a.querySelector('[data-exit]');
         const head = a.querySelector('.sched-head');
         const status = a.querySelector('.sched-status');
         return {
@@ -191,7 +194,7 @@ async function main() {
           filled,
           small,
           cal: cal ? rect(cal) : null,
-          calInLinks: !!a.querySelector('.sched-links .cal-icon-link, .inline-links .cal-icon-link'),
+          calInLinks: !!a.querySelector('.sched-links [data-exit], .inline-links [data-exit]'),
           head: head ? rect(head) : null,
           status: status ? rect(status) : null,
           money: (a.querySelector('.sched-money') || { innerText: '' }).innerText.replace(/\s+/g, ' ').trim(),
@@ -237,11 +240,11 @@ async function main() {
         const tall = (tier, joined, text) => facts.filter((c) => !c.full && c.tier === tier && c.mine === joined && (!text || text.test(c.money)));
         const max = (list) => Math.max(...list.map((c) => c.h));
         const limits = [
-          ['this', true, /due/, 250, 'THIS WEEK joined and owing'],
+          ['this', true, /Pay \$/, 250, 'THIS WEEK joined and owing'],
           ['next', true, /Paid/, 205, 'NEXT WEEK joined and paid'],
-          ['next', true, /due/, 215, 'NEXT WEEK joined and owing'],
+          ['next', true, /Pay \$/, 215, 'NEXT WEEK joined and owing'],
           // Zip 113: LATER games are the Card cleanup look's smaller tinted card (no more flat rows), so they are a little taller.
-          ['later', true, /due/, 200, 'LATER joined and owing'],
+          ['later', true, /Pay \$/, 200, 'LATER joined and owing'],
           ['later', true, /Paid/, 200, 'LATER joined and paid'],
           ['later', false, null, 170, 'LATER not joined'],
         ];
@@ -254,14 +257,14 @@ async function main() {
         for (const c of facts) {
           if (!c.mine) assert(!c.cal, `${c.tier}: a not-joined card shows the calendar icon`);
           else {
-            assert(c.cal && !c.calInLinks, `${c.tier}: joined card needs the calendar icon at the end of the status line`);
+            assert(c.cal && !c.calInLinks, `${c.tier}: joined card needs the exit button at the end of the status line`);
             // Inside the status line, after the last word ("Court booked"), never on a line of its own.
-            assert(c.cal.r <= c.status.r + 1 && c.cal.l >= c.status.l, `${c.tier}: calendar icon is not inside the status line`);
-            assert(Math.abs((c.cal.t + c.cal.b) / 2 - (c.status.b - 12)) <= 20, `${c.tier}: calendar icon is not on the last line of the status text (icon ${JSON.stringify(c.cal)}, status ${JSON.stringify(c.status)})`);
+            assert(c.cal.r <= c.status.r + 1 && c.cal.l >= c.status.l, `${c.tier}: exit button is not inside the status line`);
+            assert(Math.abs((c.cal.t + c.cal.b) / 2 - (c.status.b - 12)) <= 20, `${c.tier}: exit button is not on the last line of the status text (icon ${JSON.stringify(c.cal)}, status ${JSON.stringify(c.status)})`);
           }
         }
         // Chip and button share a line wherever both are on the right or in the card body.
-        for (const c of facts.filter((x) => x.mine && /due/.test(x.money))) {
+        for (const c of facts.filter((x) => x.mine && /\$\d+ due/.test(x.money))) {
           const chip = c.parts.find((p) => p.name.includes('pchip'));
           const pay = c.parts.find((p) => /^btn/.test(p.name));
           assert(chip && pay && Math.abs((chip.t + chip.b) / 2 - (pay.t + pay.b) / 2) < 24 || c.tier === 'later', `${c.tier}: the amber chip and the button are not side by side`);
@@ -287,7 +290,7 @@ async function main() {
             if (c.chipBtn && c.tier === 'later' && c.chipBtn[0].b <= c.chipBtn[1].t + 1) assert(Math.abs(c.chipBtn[0].l - c.chipBtn[1].l) <= 2, `${name} later: the chip and the button below it do not line up`);
             else if (c.chipBtn) assert(Math.abs((c.chipBtn[0].t + c.chipBtn[0].b) / 2 - (c.chipBtn[1].t + c.chipBtn[1].b) / 2) <= 2, `${name} ${c.tier}: chip and button are not on one line ${JSON.stringify(c.chipBtn)} "${c.money}"`);
             assert(!/waitlist/i.test(c.money), `${name}: "${c.money}"`);
-            const kind = /Credit \$\d+ used \$\d+ due/.test(c.money) ? 'part credit' : /Use credit/.test(c.money) ? 'use credit' : /due/.test(c.money) ? 'due + Pay' : /^Paid/.test(c.money) ? 'paid' : /Leave/.test(c.money) ? 'leave waitlist' : /Join/.test(c.money) ? 'join waitlist' : /I’m in/.test(c.money) ? "I’m in" : c.money;
+            const kind = /Credit \$\d+ used \$\d+ due|Pay \$\d+ Credit \$\d+ used/.test(c.money) ? 'part credit' : /Use credit/.test(c.money) ? 'use credit' : /Pay \$\d+/.test(c.money) ? 'due + Pay' : /^Paid/.test(c.money) ? 'paid' : /Leave/.test(c.money) ? 'leave waitlist' : /Join/.test(c.money) ? 'join waitlist' : /I’m in/.test(c.money) ? "I’m in" : c.money;
             seen.add(kind);
           }
           if (name === 'Sam') {
@@ -353,9 +356,9 @@ async function main() {
     await page.locator('[data-exit-yes]').click();
     // Zip 51 (F-16): the organizer confirmed the payment after this page loaded, so the dialog showed old money. The tap sends nothing,
     // the dialog opens again ("This just changed."), and the player taps Drop out again.
-    const changed = page.locator('dialog[open] [data-drop-changed]');
+    const changed = page.locator('[data-exit-pop] [data-drop-changed]');
     await changed.waitFor({ timeout: 8000 });
-    const fresh = squash(await page.locator('dialog[open]').innerText());
+    const fresh = squash(await page.locator('[data-exit-pop]').innerText());
     // An early drop's words name no amount (unchanged since before Zip 51); the $14 credit shows in the toast and chip below.
     assert(/This just changed\. Your spot opens up for someone else\./.test(fresh), `the fresh dialog words: ${fresh}`);
     await page.locator('[data-exit-yes]').click();

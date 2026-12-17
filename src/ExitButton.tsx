@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 
 // Zip 166: the round exit button at the top right of a player game card's "You're in" line, and the small popup it opens in place
 // ("Drop out of game?", an X, and one red Yes). It replaces the Drop out text link and the centered dialog for that tap.
@@ -31,18 +31,23 @@ export function ExitButton({
   const pop = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
   const titleId = useId();
+  // The card draws again on every live update: the listeners below must not be set up again (and focus must not jump back) each time.
+  const close = useRef(onClose);
+  useLayoutEffect(() => {
+    close.current = onClose;
+  });
   // Closes with a tap anywhere outside the popup (the button itself toggles) and with Escape.
   useEffect(() => {
     if (!open) return undefined;
     const away = (e: Event) => {
       const t = e.target as Node | null;
       if (t && (pop.current?.contains(t) || btn.current?.contains(t))) return;
-      onClose();
+      close.current();
     };
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.stopPropagation();
-      onClose();
+      close.current();
       btn.current?.focus();
     };
     document.addEventListener('pointerdown', away, true);
@@ -52,13 +57,13 @@ export function ExitButton({
       document.removeEventListener('pointerdown', away, true);
       document.removeEventListener('keydown', key, true);
     };
-  }, [open, onClose]);
+  }, [open]);
   return (
     <span className="xb-wrap" ref={wrap}>
       <button
         type="button"
         ref={btn}
-        className="xb-btn drop-link"
+        className="xb-btn"
         data-exit
         aria-label="Drop out"
         aria-haspopup="dialog"

@@ -155,7 +155,7 @@ async function main() {
     };
   }
   const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, `zip12-${name}.png`), fullPage: true });
-  const HELD_BUTTONS = '[data-join], .pay-btn, .drop-link, [data-use-credit], a[href*="venmo"], .paid-tag, .didnt-pay, .cal-icon-link, .z9-cal, .sched-money button, .sched-links button';
+  const HELD_BUTTONS = '[data-join], .pay-btn, [data-exit], [data-use-credit], a[href*="venmo"], .paid-tag, .didnt-pay, .cal-icon-link, .z9-cal, .sched-money button, .sched-links button';
 
   // ---- Show last screen at once ----
   for (const scheme of ['light', 'dark']) {
