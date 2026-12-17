@@ -884,7 +884,8 @@ export async function playerPaid(ctx: Ctx, body: Record<string, unknown>) {
   // never undone by the player, as on main). Looked up first, so a seat with no extra time does nothing more after its payment.
   const via = !paid && (await hasViaShares(ctx.db, who.session.id, who.playerId));
   const out = await applyPayment(ctx, who.group, who.session, who.playerId, paid, name, name, shown, null, extra);
-  if (via) await followSeat(ctx, who.group.id, who.session.id, who.playerId, false, true);
+  // (A take-back that lost a race with a confirm changed nothing: the extra time's I paid is left for Alex's answer too.)
+  if (via && (out as { changed?: boolean }).changed !== false) await followSeat(ctx, who.group.id, who.session.id, who.playerId, false, true);
   return out;
 }
 
