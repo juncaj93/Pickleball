@@ -38,7 +38,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // Zip 102: script 147.0 to 147.5 (the skin store starts from the first paint, about 0.2 KB gzipped), total 181.8 to 182.3.
 // Zip 163: script 147.5 to 147.9 on purpose (total 182.3 to 182.7): the tournament's game-card row is back in the player's games list
 // (src/TourListRow.tsx, src/tourRow.ts, shared/slimTour.ts listTourOf; about 0.2 KB gzipped, close to what Zip 162 removed). Main 147.4 KB.
-export const BUDGET = { scriptKB: 147.9, styleKB: 36.5, pageKB: 1.5, totalKB: 182.7 };
+// Zip 167: script 147.9 to 148.1, total 182.7 to 183.0 on purpose (the quiet "Didn't pay" link, its hook and the take-back wording, about 0.4 KB).
+export const BUDGET = { scriptKB: 148.1, styleKB: 36.5, pageKB: 1.5, totalKB: 183.0 };
 
 const ROOT = join(__dirname, '..');
 let split = '';
