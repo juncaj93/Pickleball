@@ -190,9 +190,9 @@ export const prizesOf = (t: Pick<AdminTournamentView, 'prizes' | 'championCredit
 export const plannedStyle = (t: Pick<AdminTournamentView, 'format' | 'money'>): 'doubles' | 'americano' => t.money?.style ?? t.format;
 
 /**
- * Zip 87 (section 4): "6 of 10 locked in". The 10 is everyone on the list who can make the date (the organizer too), the same balls players see
- * (src/tournament/TournamentHome.tsx cardRows): every player locked in, plus everyone else who can make the date and is not on standby. The 6 is
- * the server's locked-in count, as before. Before a date is picked: everyone on the list.
+ * Zip 87 (section 4): "6 of 10 locked in". The 10 is every player locked in, plus everyone else on the list who is not on standby (the organizer
+ * too). Zip 169: that includes the people who never picked the final date ("Didn't pick Jan 19"), so 6 locked in, 3 counted and 2 who did not
+ * pick read "6 of 11". The 6 is the server's locked-in count, as before. Before a date is picked: everyone on the list.
  */
 export function ticketCount(t: Pick<AdminTournamentView, 'finalDate' | 'signups' | 'tickets' | 'lockedIn'>): { locked: number; total: number } {
   const tickets = (t.tickets ?? []).filter((k) => !k.out);
@@ -200,8 +200,9 @@ export function ticketCount(t: Pick<AdminTournamentView, 'finalDate' | 'signups'
     tickets.filter((k) => k.place === 'spot' || (k.place !== 'line' && k.claimCents > 0 && k.creditCents + k.paidCents + k.claimCents >= k.priceCents)).map((k) => k.playerId),
   );
   const line = new Set(tickets.filter((k) => k.place === 'line').map((k) => k.playerId));
-  const going = t.finalDate ? t.signups.filter((s) => s.dates.includes(t.finalDate!)) : t.signups;
-  const rest = going.filter((s) => !gold.has(s.playerId) && !line.has(s.playerId)).length;
+  // Zip 169 (Alex): the total also counts the people under "Didn't pick <date>" (on the list, never picked the final date). Only the total: the
+  // locked-in count, the unpaid count, Remind and who gets texted stay as they were (dueOf and ticketGroups still keep them out).
+  const rest = t.signups.filter((s) => !gold.has(s.playerId) && !line.has(s.playerId)).length;
   const locked = t.lockedIn ?? gold.size;
   return { locked, total: Math.max(locked, gold.size + rest) };
 }

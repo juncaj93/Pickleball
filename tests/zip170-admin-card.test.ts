@@ -29,25 +29,31 @@ describe('zip 170: the card and the Players list agree', () => {
   const t = view(six, ['Nathan', 'Peter', 'Alec'], ['Brandon', 'Armen']);
 
   it('the card says 6 of 9, 3 unpaid; the list splits No ticket yet (3) from Didn’t pick (2)', () => {
-    expect(ticketWords(ticketCount(t))).toBe('6 of 9 locked in');
+    // Zip 169: the 11 is 6 locked in + 3 counted + the 2 under Didn’t pick. Only the total moved; the unpaid count and Remind did not.
+    expect(ticketCount(t)).toEqual({ locked: 6, total: 11 });
+    expect(ticketWords(ticketCount(t))).toBe('6 of 11 locked in');
     expect(pillOf(t).words).toBe('3 unpaid');
     expect(names(dueOf(t))).toEqual(['Nathan', 'Peter', 'Alec']);
     const g = ticketGroups(t);
     expect(names(g.noTicket)).toEqual(['Nathan', 'Peter', 'Alec']);
     expect(names(g.noDate)).toEqual(['Brandon', 'Armen']);
     expect(cardButtons(t, now, tz).find((b) => b.key === 'remind')!.sub).toBe('3 haven’t paid');
+    // Zip 169: the Players button reads 6 of 11 and stays plain gray (not everyone is in); the two who did not pick are still never texted.
+    const players = cardButtons(t, now, tz).find((b) => b.key === 'tickets')!;
+    expect([players.tone, players.subTone, players.sub]).toEqual(['plain', 'gray', '6 of 11 locked in']);
+    expect(names(dueOf(t))).not.toContain('Brandon');
   });
 
   it('a late sign-up that stores the final date is counted, expected and remindable', () => {
     const late = view(six, ['Nathan', 'Peter', 'Alec', 'Late'], ['Brandon', 'Armen']);
-    expect(ticketWords(ticketCount(late))).toBe('6 of 10 locked in');
+    expect(ticketWords(ticketCount(late))).toBe('6 of 12 locked in');
     expect(dueOf(late)).toHaveLength(4);
     expect(names(ticketGroups(late).noTicket)).toContain('Late');
   });
 
   it('someone who picks the date moves from the Didn’t pick group to the counted group', () => {
     const moved = view(six, ['Nathan', 'Peter', 'Alec', 'Brandon'], ['Armen']);
-    expect(ticketWords(ticketCount(moved))).toBe('6 of 10 locked in');
+    expect(ticketWords(ticketCount(moved))).toBe('6 of 11 locked in');
     expect(names(ticketGroups(moved).noDate)).toEqual(['Armen']);
     expect(names(ticketGroups(moved).noTicket)).toContain('Brandon');
   });

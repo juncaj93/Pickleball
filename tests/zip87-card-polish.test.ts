@@ -246,6 +246,8 @@ describe('zip 87: "6 of 10", the buttons over time, the status line, the pill', 
     ...extra,
   });
   const ten = ['Alex', 'P', 'R', 'S', 'C', 'W', 'V', 'Z', 'Q', 'E'];
+  // Zip 169: 'Off' (on the list, never picked the date) is in the total ("6 of 11"), so a list with him never reads "All 10".
+  const withOff = { signups: [...ten.map((x) => signup(x)), signup('Off', ['2026-12-03'])] } as Partial<AdminTournamentView>;
   function view(paid: string[], o: Partial<AdminTournamentView> = {}): AdminTournamentView {
     const tickets = paid.map((id) => spot(id, id === 'Alex' ? { priceCents: 0, paidCents: 0, organizer: true } : {}));
     return {
@@ -266,7 +268,7 @@ describe('zip 87: "6 of 10", the buttons over time, the status line, the pill', 
       offeredDates: ['2026-12-01'],
       finalDate: '2026-12-01',
       createdAt: now,
-      signups: [...ten.map((x) => signup(x)), signup('Off', ['2026-12-03'])],
+      signups: ten.map((x) => signup(x)),
       backedOut: [],
       payBy: '2026-12-01T00:00:00.000Z', // Mon Nov 30, 7 PM Eastern
       closed: false,
@@ -281,19 +283,20 @@ describe('zip 87: "6 of 10", the buttons over time, the status line, the pill', 
   const words = (t: AdminTournamentView, at = now) => Object.fromEntries(cardButtons(t, at, tz).map((b) => [b.key, `${b.tone}|${b.subTone}|${b.sub}`]));
 
   it('6 of 10: every one on the list who can make the date (Alex too), not the smart plan’s 8; a standby player is not in the 10; All 10 at the end', () => {
-    const t = view(['Alex', 'P', 'R', 'S', 'C', 'W']);
+    const t = view(['Alex', 'P', 'R', 'S', 'C', 'W'], withOff);
     expect(t.spots).toBe(8);
-    expect(ticketCount(t)).toEqual({ locked: 6, total: 10 });
-    expect(ticketWords(ticketCount(t))).toBe('6 of 10 locked in');
-    const standby = view(['Alex', 'P', 'R', 'S', 'C', 'W'], { tickets: [...view(['Alex', 'P', 'R', 'S', 'C', 'W']).tickets!, { ...spot('Q'), place: 'line' }] });
-    expect(ticketCount(standby)).toEqual({ locked: 6, total: 9 });
+    expect(ticketCount(t)).toEqual({ locked: 6, total: 11 });
+    expect(ticketWords(ticketCount(t))).toBe('6 of 11 locked in');
+    const standby = view(['Alex', 'P', 'R', 'S', 'C', 'W'], { ...withOff, tickets: [...view(['Alex', 'P', 'R', 'S', 'C', 'W']).tickets!, { ...spot('Q'), place: 'line' }] });
+    expect(ticketCount(standby)).toEqual({ locked: 6, total: 10 });
+    expect(ticketWords(ticketCount(view(ten, withOff)))).toBe('10 of 11 locked in');
     expect(ticketWords(ticketCount(view(ten)))).toBe('All 10 locked in');
   });
 
   it('pictures 3 to 6: early (plain Remind, amber words), Pay by day (amber tint), past Pay by (red tint), everyone paid (quiet), Tickets soft then solid', () => {
-    const early = view(['Alex', 'P', 'R', 'S', 'C', 'W']);
+    const early = view(['Alex', 'P', 'R', 'S', 'C', 'W'], withOff);
     expect(words(early)).toEqual({
-      tickets: 'plain|gray|6 of 10 locked in',
+      tickets: 'plain|gray|6 of 11 locked in',
       remind: 'plain|amber|4 haven’t paid',
       prizes: 'plain|gray|Not set yet',
       money: 'plain|green|+$42 if all pay',
