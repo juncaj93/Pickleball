@@ -178,7 +178,8 @@ export interface AfterGameCredit {
 export interface GroupView {
   group: { name: string; timezone: string; venmoUrl: string | null; organizerName: string | null; /** Apple Pay / Zelle number for the Pay sheet; "" = none to show; missing = none (Zip 50: no built-in number). */ zelleNumber?: string; priceCents: number; maxPlayers: number; usualMinutes: number };
   players: { id: string; name: string }[];
-  me: { id: string; name: string } | null;
+  /** `paysAnotherWay` (Zip 166): this player is marked "Pays another way" (Zip 160); only sent when true. Their game cards keep I paid. */
+  me: { id: string; name: string; paysAnotherWay?: boolean } | null;
   /** True when the organizer is looking through this player's eyes. */
   viewingAs: boolean;
   /** The moved-game notice is on for this screen (server/timeShift.ts). The court look does not depend on it. */

@@ -416,7 +416,7 @@ async function main() {
   await check('Drop out: card shows it at once, banner offers Undo, nothing is sent for 5 seconds; Undo puts me back untouched', async () => {
     const { ctx, page, seen } = await open('Sam');
     await card(page, 4).getByRole('button', { name: 'Drop out' }).click();
-    await page.locator('dialog[open]').getByRole('button', { name: 'Drop out' }).click();
+    await page.locator('[data-exit-yes]').click();
     await page.waitForFunction(() => document.querySelectorAll('.schedule article')[4].dataset.mine !== 'in', null, { timeout: 500 });
     await banner(page).waitFor();
     assert(/You dropped out\./.test(await bannerText(page)) && /Undo/.test(await bannerText(page)), await bannerText(page));
@@ -433,7 +433,7 @@ async function main() {
   await check('Drop out left alone for 5 seconds is sent once, like before', async () => {
     const { ctx, page, seen } = await open('Sam');
     await card(page, 4).getByRole('button', { name: 'Drop out' }).click();
-    await page.locator('dialog[open]').getByRole('button', { name: 'Drop out' }).click();
+    await page.locator('[data-exit-yes]').click();
     await sleep(6500);
     assert(seen.withdraw === 1, `withdraws: ${seen.withdraw}`);
     assert((await mineOn('Sam', 4)) === 'withdrawn', await mineOn('Sam', 4));
@@ -443,7 +443,7 @@ async function main() {
   await check('closing the page sends a held drop right away', async () => {
     const { ctx, page } = await open('Sam');
     await card(page, 4).getByRole('button', { name: 'Drop out' }).click();
-    await page.locator('dialog[open]').getByRole('button', { name: 'Drop out' }).click();
+    await page.locator('[data-exit-yes]').click();
     await sleep(600);
     assert((await mineOn('Sam', 4)) === 'confirmed', 'sent too early');
     await page.evaluate(() => {
@@ -458,7 +458,7 @@ async function main() {
   await check('a held drop and a live update together: the card stays dropped, and a waitlisted player is promoted only after the drop is sent', async () => {
     const { ctx, page } = await open('Sam');
     await card(page, 4).getByRole('button', { name: 'Drop out' }).click();
-    await page.locator('dialog[open]').getByRole('button', { name: 'Drop out' }).click();
+    await page.locator('[data-exit-yes]').click();
     await join('Julian', 4);
     await sleep(3500);
     assert((await card(page, 4).getAttribute('data-mine')) !== 'in', 'card flipped back during the hold');

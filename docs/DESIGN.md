@@ -30,10 +30,15 @@ clear type, quick to scan. All of it lives in `src/styles.css`, tokens first.
   small calendar icon. No pills or name chips. Organizer cards use the same
   dots and names, with the organizer's own I'm in at the right end of that
   row. Add to calendar lives in the gear panel once the court is booked.
-- **Pay.** While a player owes, "Pay $14" always shows. A quiet gray "I paid"
-  joins it only after they tap Pay for this sign-up (a fresh I'm in starts
-  over). The link opens the Venmo app, then the web page if the app didn't
-  open. Spaces in the note are %20 and the amount is just "14".
+- **Pay (Zip 166, the clean money row).** A Venmo payer sees only a green "Pay $14" (the amount owed after credit; no amber "$14 due" chip, no
+  I paid on the card or on the top "You owe" card; the Pay sheet keeps its own I paid). Credit already on the seat is the blue "Credit $5 used"
+  pill to the RIGHT of Pay (below it only when the row is too narrow, never Pay moving). A player marked "Pays another way" keeps a quiet I paid
+  beside Pay. The states with "Use credit" buttons and players with no Venmo link are unchanged. The link opens the Venmo app, then the web page
+  if the app didn't open. Spaces in the note are %20 and the amount is just "14".
+- **Exit button (Zip 166).** Drop out is a round 30 px exit button (44 px tap area, drawn invisibly) at the top right of the "You're in" line on
+  every upcoming game card. It opens a small popup in place ("Drop out of game?", an X, one red Yes) instead of the centered dialog; the money
+  sentence shows as one gray line only when something is at stake. Calendar | Directions is gone from upcoming cards (game day keeps Court and
+  Directions). "Remove guest" stays a link.
 - **Text** in the gear panel is charcoal, its own color family, so it never
   looks like a green button or a blue CourtReserve link.
 - **Type (Zip 78).** One font everywhere: the phone's own system font (`-apple-system`, `var(--body)`), for titles too (heavier, never

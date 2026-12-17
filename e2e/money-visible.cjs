@@ -203,7 +203,7 @@ async function main() {
         await page.locator('.pop').first().waitFor({ state: 'detached', timeout: 8000 }).catch(() => {});
         // Drop out: the banner says what happens to the money, with Undo, before anything is sent.
         await card(page, nov3).getByRole('button', { name: /^Drop out/ }).click();
-        const confirm = page.getByRole('button', { name: /^Drop out/ }).last();
+        const confirm = page.locator('[data-exit-yes]');
         await confirm.click();
         await bannerSays(page, /^You dropped out\. \$14 credit returned\. Undo$/, 'drop');
         // The CREDIT chip is there at the same moment as the banner (Undo still offered), not after it goes.
@@ -241,7 +241,7 @@ async function main() {
     const usedBefore = liveUsed('Mitchel');
     assert(usedBefore === 1400, `credit on the game before: ${usedBefore}`);
     await card(page, nov3).getByRole('button', { name: /^Drop out/ }).click();
-    await page.getByRole('button', { name: /^Drop out/ }).last().click();
+    await page.locator('[data-exit-yes]').click();
     await bannerSays(page, /credit returned\. Undo$/, 'drop');
     await page.locator('header [data-credit-chip]').waitFor({ timeout: 1500 });
     await banner(page).getByRole('button', { name: 'Undo' }).click();
@@ -276,7 +276,7 @@ async function main() {
     await bannerSays(page, /^You’re in$/, 'no credit');
     await page.locator('.pop').first().waitFor({ state: 'detached', timeout: 8000 }).catch(() => {});
     await card(page, nov3).getByRole('button', { name: /^Drop out/ }).click();
-    await page.getByRole('button', { name: /^Drop out/ }).last().click();
+    await page.locator('[data-exit-yes]').click();
     await bannerSays(page, /^You dropped out\. Undo$/, 'nothing paid');
     await ctx.close();
   });

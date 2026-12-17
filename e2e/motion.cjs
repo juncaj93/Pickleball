@@ -332,7 +332,7 @@ async function main() {
     const row = rowOf(page, B);
     assert((await row.getByRole('button', { name: 'Drop out' }).count()) === 1, 'in B');
     await row.getByRole('button', { name: 'Drop out' }).click();
-    await page.locator('dialog[open]').getByRole('button', { name: 'Drop out' }).click();
+    await page.locator('[data-exit-yes]').click();
     const toast = page.locator('.pop.m-toast');
     await toast.waitFor();
     const ring = toast.locator('.m-undo-ring');
@@ -391,7 +391,7 @@ async function main() {
     assert((await page.locator('[data-credit-chip]').count()) === 0, 'no chip before');
     const row = rowOf(page, A);
     await row.getByRole('button', { name: 'Drop out' }).click();
-    await page.locator('dialog[open]').getByRole('button', { name: 'Drop out' }).click();
+    await page.locator('[data-exit-yes]').click();
     const chip = page.locator('[data-credit-chip]');
     await chip.waitFor();
     const seen = new Set();
@@ -423,7 +423,7 @@ async function main() {
       const { ctx, page } = await open('Julian', { scheme });
       await settle(page);
       await rowOf(page, A).getByRole('button', { name: 'Drop out' }).click();
-      await page.locator('dialog[open]').getByRole('button', { name: 'Drop out' }).click();
+      await page.locator('[data-exit-yes]').click();
       await page.locator('[data-credit-chip]').waitFor();
       await page.waitForTimeout(6500); // the drop goes through
       await page.locator('[data-credit-chip]').click();

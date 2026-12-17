@@ -177,10 +177,10 @@ async function main() {
         assert(names === 'Rowan + Sam (guest), Parker + Billy (guest), Christopher', `names: ${names}`);
         assert((await c.locator('.names-line strong').allInnerTexts()).join('|') === 'Rowan|Sam', 'Rowan and his guest are bold');
         assert((await c.locator('.dots svg.ball, .dots .ball').count()) >= 5, 'five balls');
-        assert(/\$28 due/.test(await c.locator('[data-owe]').innerText()), 'the chip says $28 due');
+        // Zip 166: no amber chip (Pay says $28), Drop out is the exit button, Remove guest stays a link.
+        assert(/Pay \$28/.test(await c.locator('a.pay-btn').innerText()) && (await c.locator('[data-owe]').count()) === 0, 'Pay $28, no chip');
         const links = (await c.locator('.inline-links button, .inline-links a').allInnerTexts()).map(flat);
-        assert(links.includes('Remove guest') && links.includes('Drop out'), `links: ${links}`);
-        assert(links.indexOf('Remove guest') < links.indexOf('Drop out'), 'Remove guest before Drop out');
+        assert(links.includes('Remove guest') && !links.includes('Drop out') && (await c.locator('[data-exit]').count()) === 1, `links: ${links}`);
         await noSideScroll(page, 'player Home');
         await insideCard(c, 'Rowan card');
         await c.screenshot({ path: path.join(SHOTS, `P1-unpaid-${width}-${scheme}.png`) });
@@ -210,17 +210,17 @@ async function main() {
       ]) {
         const c = card(page, g.id);
         await c.scrollIntoViewIfNeeded();
-        await c.locator('.drop-link').click();
-        const dlg = page.locator('dialog.sheet[open]').first();
+        await c.locator('[data-exit]').click();
+        const dlg = page.locator('[data-exit-pop]').first();
         await dlg.waitFor();
         await page.waitForTimeout(350);
         const body = flat(await dlg.innerText());
-        assert(body.includes(want), `dialog: ${body}`);
-        const buttons = (await dlg.locator('.btn-row button').allInnerTexts()).map(flat);
-        assert(buttons.join('|') === 'Stay in|Drop out both', `buttons: ${buttons}`);
-        await equalButtons(dlg, 'Drop out confirm');
+        assert(body.includes(want), `popup: ${body}`);
+        // Zip 166: the popup has one button, Yes (it drops both), and an X.
+        const buttons = (await dlg.locator('button').allInnerTexts()).map(flat).filter(Boolean);
+        assert(buttons.join('|') === 'Yes', `buttons: ${buttons}`);
         await page.screenshot({ path: path.join(SHOTS, `P3-drop-${g === gA ? 'inside' : 'outside'}-${scheme}.png`) });
-        await dlg.locator('.btn-row button', { hasText: 'Stay in' }).click();
+        await dlg.locator('[data-exit-close]').click();
         await page.waitForTimeout(400);
       }
       await ctx.close();
@@ -252,16 +252,17 @@ async function main() {
           ['.drop-link', words[i][0], 'Stay in', 'drop'],
           ['[data-remove-guest]', words[i][1], 'Keep Sam', 'remove'],
         ]) {
-          await c.locator(link).click();
-          const dlg = page.locator('dialog.sheet[open]').first();
+          // Zip 166: Drop out is the exit button's popup (one Yes, an X); Remove Sam is still the centered dialog.
+          await c.locator(tag === 'drop' ? '[data-exit]' : link).click();
+          const dlg = page.locator(tag === 'drop' ? '[data-exit-pop]' : 'dialog.sheet[open]').first();
           await dlg.waitFor();
           await page.waitForTimeout(350);
           const body = flat(await dlg.innerText());
           assert(body.includes(want), `${g.note} ${tag}: ${body}`);
-          await equalButtons(dlg, `${g.note} ${tag} confirm`);
+          if (tag !== 'drop') await equalButtons(dlg, `${g.note} ${tag} confirm`);
           await noSideScroll(page, `${g.note} ${tag}`);
           await page.screenshot({ path: path.join(SHOTS, `R3-${i + 1}-${tag}-${scheme}.png`) });
-          await dlg.locator('.btn-row button', { hasText: keep }).click();
+          await (tag === 'drop' ? dlg.locator('[data-exit-close]') : dlg.locator('.btn-row button', { hasText: keep })).click();
           await page.waitForTimeout(400);
         }
       }
@@ -459,15 +460,13 @@ async function main() {
         const { ctx, page } = await playerPage('Rowan', { width, scheme });
         const c = card(page, gB.id);
         await c.scrollIntoViewIfNeeded();
-        await c.locator('.drop-link').click();
-        let dlg = page.locator('dialog.sheet[open]').first();
-        await dlg.waitFor();
-        await page.waitForTimeout(350);
-        await equalButtons(dlg, `Drop out ${width}`);
-        await dlg.locator('[data-confirm-safe]').click();
+        // Zip 166: the Drop out popup has one button; only the Remove Sam dialog has two equal ones.
+        await c.locator('[data-exit]').click();
+        await page.locator('[data-exit-pop]').first().waitFor();
+        await page.locator('[data-exit-close]').click();
         await page.waitForTimeout(400);
         await c.locator('[data-remove-guest]').click();
-        dlg = page.locator('dialog.sheet[open]').first();
+        let dlg = page.locator('dialog.sheet[open]').first();
         await dlg.waitFor();
         await page.waitForTimeout(350);
         await equalButtons(dlg, `Remove Sam ${width}`);

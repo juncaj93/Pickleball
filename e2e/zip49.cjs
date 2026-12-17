@@ -175,15 +175,15 @@ async function main() {
           const c = card(page, g.id);
           await c.scrollIntoViewIfNeeded();
           await inside(c, `${g.note} card`);
-          await c.locator('.drop-link').click();
-          const dlg = page.locator('dialog.sheet[open]').first();
+          await c.locator('[data-exit]').click();
+          const dlg = page.locator('[data-exit-pop]').first();
           await dlg.waitFor();
           await page.waitForTimeout(350);
           const body = flat(await dlg.innerText());
           assert(body.includes(want), `${g.note}: ${body}`);
           await noSideScroll(page, `${g.note} dialog`);
           await page.screenshot({ path: path.join(SHOTS, `L1-${g.note.replace(/\W+/g, '')}-${width}-${scheme}.png`) });
-          await dlg.locator('.btn-row button', { hasText: 'Stay in' }).click();
+          await dlg.locator('[data-exit-close]').click();
           await page.waitForTimeout(400);
         }
         await ctx.close();
@@ -205,11 +205,12 @@ async function main() {
     const { ctx, page } = await playerPage('Rowan');
     const c = card(page, g1.id);
     await c.scrollIntoViewIfNeeded();
-    await c.locator('.drop-link').click();
-    const dlg = page.locator('dialog.sheet[open]').first();
+    // Zip 166: Drop out is the exit button and its popup (Yes drops both).
+    await c.locator('[data-exit]').click();
+    const dlg = page.locator('[data-exit-pop]').first();
     await dlg.waitFor();
     await page.waitForTimeout(300);
-    await dlg.locator('.btn-row button', { hasText: 'Drop out both' }).click();
+    await dlg.locator('[data-exit-yes]').click();
     const toast = page.locator('.toast, [role="status"]').filter({ hasText: "You’re out" }).first();
     await toast.waitFor({ timeout: 8000 });
     assert(/Your \$14 stays on this game unless someone takes your spot/.test(flat(await toast.innerText())), flat(await toast.innerText()));
@@ -222,11 +223,12 @@ async function main() {
     const { ctx, page } = await playerPage('Rowan');
     const c = card(page, g2.id);
     await c.scrollIntoViewIfNeeded();
-    await c.locator('.drop-link').click();
-    const dlg = page.locator('dialog.sheet[open]').first();
+    // Zip 166: Drop out is the exit button and its popup (Yes drops both).
+    await c.locator('[data-exit]').click();
+    const dlg = page.locator('[data-exit-pop]').first();
     await dlg.waitFor();
     await page.waitForTimeout(300);
-    await dlg.locator('.btn-row button', { hasText: 'Drop out both' }).click();
+    await dlg.locator('[data-exit-yes]').click();
     await page.waitForTimeout(6500);
     await ctx.close();
     const r = (await dash()).sessions.find((s) => s.id === g2.id).roster.find((x) => x.name === 'Rowan');

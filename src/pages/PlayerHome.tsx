@@ -34,7 +34,7 @@ import { addNote, forgetGame, readNotes, removeNote, sameNote } from '../dropNot
 import { courtDisplay, isNoCourt } from '../courtDisplay';
 import { applyOverlay, canJoinInstantly, type Overlay } from '../optimistic';
 import { ModeButton, TopBar } from '../Shell';
-import { BANNER_TIMING, CalendarPlusIcon, ConfirmDialog, Empty, ErrorState, FilterIcon, NamesLine, Notice, Pickleball, ScheduleSkeleton, Sheet, SpotDots, Spinner, useToast } from '../ui';
+import { BANNER_TIMING, ConfirmDialog, Empty, ErrorState, FilterIcon, NamesLine, Notice, Pickleball, ScheduleSkeleton, Sheet, SpotDots, Spinner, useToast } from '../ui';
 import { useZip7Root } from '../zip7';
 import { AcIcon, type AcIconName, type AcTone, AcX, AlertCard } from '../AlertCard';
 import { extAlerts, inclNote } from '../../shared/extension';
@@ -51,7 +51,7 @@ import '../motion.css';
 import { BLOCKED_CODE, blockSheet, NUDGE_TOAST_MS, nudgeState, nudgeToast, oweLine, oweTitle, type NudgeState } from '../../shared/unpaidNudge';
 import { registerCant, TileBorders, TimeBars, tsClass, tsKind, tsTime, useCourtFlip, type TsKind } from '../timeShift';
 import { gameCreditBackNote, gameMinutes, lengthWords, viewFlat, viewPrice } from '../../shared/gameLength';
-import { CalendarDirections } from '../CardButtons';
+import { ExitButton } from '../ExitButton';
 import { HomeScreenTip } from '../homeScreenTip';
 import { rememberTournament, TournamentSlot } from '../TournamentSlot';
 import { DEMO_PAY_TOAST, PaySheet } from '../PaySheet';
@@ -2028,9 +2028,12 @@ function TicketOweCard({ g, o, onChanged }: { g: GroupView; o: NonNullable<Group
         title={oweTitle(o.cents)}
         sub={`For ${o.name}${day ? `, ${day}` : ''}`}
         links={
-          <button type="button" className="ac-link" data-ticket-owe-paid disabled={busy} onClick={() => void paid()}>
-            {busy ? 'Saving…' : 'I paid'}
-          </button>
+          // Zip 166: with a Venmo link there is no I paid here (the Pay sheet has its own); "Pays another way" players keep it.
+          !pay.url || g.me?.paysAnotherWay === true ? (
+            <button type="button" className="ac-link" data-ticket-owe-paid disabled={busy} onClick={() => void paid()}>
+              {busy ? 'Saving…' : 'I paid'}
+            </button>
+          ) : undefined
         }
         action={
           pay.url ? (
@@ -2095,6 +2098,7 @@ function PayCard({ g, onChanged, enter: enterNow }: { g: GroupView; onChanged: (
   const why = (o: (typeof due)[number]) => (o.lateFee ? ` (${lateFeeLabel(o.lateFee)})` : '');
   // Zip 17, Unpaid nudge: "You owe $28" / "$14 each: Nov 3 and Nov 5" (one line). Off: the words below, exactly as before.
   const nudgeWords = !!g.unpaidNudge;
+  const iPaidOnCard = showCredit ? payTap.tapped : g.me?.paysAnotherWay === true;
   const nudgeLine = nudgeWords ? `${oweLine(due, tz)}${due.length === 1 ? why(due[0]) : ''}` : '';
   const title = nudgeWords
     ? oweTitle(total)
@@ -2112,7 +2116,8 @@ function PayCard({ g, onChanged, enter: enterNow }: { g: GroupView; onChanged: (
   // Zip 11, Alert cards: the same card as one amber action card. The same buttons with the same rules: Pay on the right (the Pay
   // sheet or Venmo, exactly as below), and I paid / Use credit as links under the title whenever the card below would show them.
   if (g.alertCards === true) {
-    const iPaidLink = (!pay.url || !showCredit || payTap.tapped) && (
+    // Zip 166: with a Venmo link, no I paid on this card (the Pay sheet has its own), unless the player is marked "Pays another way" or this is a Use credit state (unchanged).
+    const iPaidLink = (!pay.url || iPaidOnCard) && (
       <button type="button" className="ac-link" data-i-paid disabled={busy} onClick={() => paid.set(true)}>
         {paid.busy ? 'Saving…' : 'I paid'}
       </button>
@@ -2294,7 +2299,7 @@ function PayCard({ g, onChanged, enter: enterNow }: { g: GroupView; onChanged: (
             Pay with Venmo
           </a>
           {!creditCovers && creditBtn}
-          {(!showCredit || payTap.tapped) && (
+          {iPaidOnCard && (
             <button className="btn block secondary" disabled={busy} onClick={() => paid.set(true)}>
               {paid.busy ? 'Saving…' : 'I paid'}
             </button>
@@ -2576,6 +2581,11 @@ function RowPay({
   );
   const creditHint = showCredit && !left ? <span className="credit-hint sr-only">{creditHintText(mine.useCreditCents, g.credit.usableCents, mine.oweCents)}</span> : null;
   const payLabel = `Pay ${formatPrice(dueCents)}`;
+  // Zip 166 (the clean money row): a Venmo payer who is not in a Use credit state has no amber "$14 due" chip (Pay says the amount), the
+  // blue "Credit $5 used" pill sits to the right of Pay, and there is no I paid on the card (the Pay sheet has its own). Only a player marked
+  // "Pays another way" (Zip 160) keeps a quiet I paid, on the Pay row when it fits.
+  const cleanRow = !!pay.url && !showCredit;
+  const another = g.me?.paysAnotherWay === true;
   // Always pay first when credit does not cover it; "I paid" stays for anyone who paid another way.
   const payBtn = pay.url ? (
     <a
@@ -2603,14 +2613,14 @@ function RowPay({
         openVenmo(e, pay);
       }}
     >
-      {left ? <RollText text={payLabel} /> : 'Pay'}
+      {left || cleanRow ? <RollText text={payLabel} /> : 'Pay'}
     </a>
   ) : (
     <button className={showCredit ? outline : filled} disabled={busy} onClick={() => paid.set(true)}>
       I paid
     </button>
   );
-  const iPaid = pay.url && (!showCredit || payTap.tapped) && (
+  const iPaid = pay.url && (cleanRow ? another : !showCredit || payTap.tapped) && (
     <button className="link-btn quiet-link" disabled={busy} onClick={() => paid.set(true)}>
       I paid
     </button>
@@ -2637,17 +2647,19 @@ function RowPay({
           }}
         />
       )}
-      <div className="sched-money pay-line">
-        {creditChip}
-        {chip}
+      <div className={`sched-money pay-line${cleanRow ? ' pay-clean' : ''}`} data-pay-row={cleanRow ? 'clean' : undefined}>
+        {!cleanRow && creditChip}
+        {!cleanRow && chip}
         {creditHint}
         <span className="sched-btns">
           {showCredit && creditBtn}
           {payBtn}
         </span>
+        {cleanRow && creditChip}
+        {cleanRow && iPaid}
       </div>
       <div className={`sched-links inline-links${extCents > 0 ? ' xt-incl-row' : ''}`}>
-        {iPaid}
+        {!cleanRow && iPaid}
         {drop}
         {extCents > 0 && (
           <span className="xt-incl" data-ext-incl>
@@ -3035,21 +3047,8 @@ export function ScheduleRow({
     const delta = contentTop - now;
     if (Math.abs(delta) > 0.5) body.style.paddingTop = `${parseFloat(getComputedStyle(body).paddingTop || '0') + delta}px`;
   }, [held, contentTop]);
-  // Once you're signed up: at the right end of the status line (the tap area reaches past the icon).
-  // The game day card has its own two buttons (Court, Directions) instead: no calendar or arrow button on game day.
-  const calLink =
-    !held &&
-    !gameDay &&
-    !autoIn && // Zip 121b (Alex, Dec 4): no Calendar or Directions on the organizer's own auto-in cards
-    isIn &&
-    open &&
-    (cardButtons ? (
-      <CalendarDirections calendarHref={`/api/sessions/${s.id}/calendar.ics`} dayLabel={formatShortDate(s.startsAt, tz)} />
-    ) : (
-      <a className="cal-icon-link" href={`/api/sessions/${s.id}/calendar.ics`} aria-label={`Add ${formatShortDate(s.startsAt, tz)} to calendar`}>
-        <CalendarPlusIcon />
-      </a>
-    ));
+  // Zip 166: the Drop out link is the round exit button at the right end of the "You're in" line (see ExitButton). The joined calendar |
+  // directions button and the calendar icon are no longer drawn on upcoming cards (the game day card keeps Court and Directions).
   // PLAYER_CARDS_SIMPLE: the spots count is always there.
   const showCount = !s.canceled;
   // Zip 42 "Guest spot": the host's own guest. "Remove guest" sits right before Drop out while the switch is on for this screen.
@@ -3059,19 +3058,54 @@ export function ScheduleRow({
       Remove guest
     </button>
   );
-  const dropOnly = !held && isIn && open && !autoIn && (
-    <button className="link-btn quiet-link drop-link" disabled={busy} aria-busy={busy} onClick={() => setAskOut(true)}>
-      Drop out
-    </button>
-  );
-  const dropLink = removeGuestLink ? (
-    <>
-      {removeGuestLink}
-      {dropOnly}
-    </>
-  ) : (
-    dropOnly
-  );
+  const canDrop = !held && isIn && open && !autoIn;
+  // Zip 166: only "Remove guest" stays a link in the card's links row; Drop out is the exit button.
+  const dropLink = removeGuestLink || null;
+  // Zip 166: the words in the Drop out popup, the same words the old centered dialog had (only the container changed). With nothing at stake
+  // (no money line, no guest, no late fee) the popup has no sentence at all: just the title, the X and Yes.
+  const dropMoney = mine ? dropMoneyLine(mine.dropCreditCents, mine.dropCashCents, mine.dropClaimCents ?? 0, firstNameOf(g.group.organizerName)) : '';
+  const dropText: string = myGuest
+              ? // Zip 42: the guest drops out too. "You still owe $28 if no one takes your 2 spots" only inside the 12 hours (mocks 4 and 5).
+                // Round 3: the wording follows how many spots the game would be short (2, 1 or none).
+                hostDropText(
+                  myGuest.name,
+                  mine?.lateDrop && myGuest.status === 'confirmed'
+                    ? { cancelBy: formatTime(mine.lateDrop.cancelByAt, tz), spots: mine.lateDrop.owes ? (mine.lateDrop.guestSpots ?? 2) : 0, owesCents: mine.lateDrop.feeCents, paid: mine.lateDrop.paid, backCents: mine.lateDrop.pairBackCents ?? 0 }
+                    : null,
+                  formatPrice,
+                  mine && !(mine.lateDrop?.owes) ? dropMoneyLine(mine.dropCreditCents, mine.dropCashCents, mine.dropClaimCents ?? 0, firstNameOf(g.group.organizerName)) : '',
+                )
+            : mine?.lateDrop
+              ? // Past the cancel-by with late fees on: what this drop costs (shared/lateFees.ts rule 9).
+                lateDropDialogText(
+                  formatTime(mine.lateDrop.cancelByAt, tz),
+                  mine.lateDrop.owes,
+                  formatPrice(mine.lateDrop.feeCents),
+                  mine.dropCreditCents + mine.dropCashCents > 0 ? `your ${formatPrice(mine.dropCreditCents + mine.dropCashCents)} comes back as credit` : null,
+                  mine.lateDrop.paid,
+                )
+              : // Zip 76: what happens to money already paid, in the toast's words.
+                `Your spot opens up for someone else.${dropMoney}`;
+  const plainDrop = !myGuest && !mine?.lateDrop && !dropMoney.trim();
+  const dropBody: ReactNode =
+    dropChanged || !plainDrop ? (
+      <>
+        {/* Zip 51 (F-16): opened again because the money changed after the popup was first drawn: the words below are the real ones now. */}
+        {dropChanged && <strong className="drop-changed" data-drop-changed>This just changed. </strong>}
+        {plainDrop ? null : dropText}
+      </>
+    ) : null;
+  const dropYes = () => {
+    // From the notice the banner never says "dropped out": "You're out. $14 credit returned." (same money words).
+    const lead = fromNotice ? "You’re out." : undefined;
+    void confirmDrop(lead);
+  };
+  const dropClose = () => {
+    setFromNotice(false);
+    setAskOut(false);
+    setDropChanged(false);
+  };
+  const exitBtn = canDrop && <ExitButton open={askOut && inSession && !fromNotice} busy={busy} body={dropBody} onOpen={() => setAskOut(true)} onClose={dropClose} onYes={dropYes} />;
   const payShows = !held && isIn && !!mine && (mine.paymentStatus === 'paid' || mine.oweCents > 0 || mine.creditCents > 0 || mine.useCreditCents > 0 || onTop);
 
   // The gray "If 6 play, you get $5 back as credit." for someone who would be 5th or later (not joined, room left). It sits under the button.
@@ -3094,7 +3128,7 @@ export function ScheduleRow({
         <span className="st-lead">
           <strong className="st-in">You’re in</strong>
         </span>
-        <span className="st-tail">{calLink}</span>
+        <span className="st-tail">{exitBtn}</span>
       </>
     );
   else if (simple) status = null;
@@ -3107,7 +3141,7 @@ export function ScheduleRow({
         </span>
         <span className="st-tail">
           <span className="court-status">{courtWord}</span>
-          {calLink}
+          {exitBtn}
         </span>
       </>
     );
@@ -3243,56 +3277,29 @@ export function ScheduleRow({
       </div>
 
       {celebrating && motion && !gameDay && <Burst />}
-      <ConfirmDialog
-        open={askOut && inSession}
-        title={`Out for ${suggestDay(s.startsAt, tz, nowMs).word}?`}
-        {...(myGuest ? { cancelLabel: 'Stay in' } : {})}
-        body={
-          <>
-          {/* Zip 51 (F-16): opened again because the money changed after the dialog was first drawn: the words below are the real ones now. */}
-          {dropChanged && (
-            <strong className="drop-changed" data-drop-changed>
-              This just changed.{' '}
-            </strong>
-          )}
-          {myGuest
-              ? // Zip 42: the guest drops out too. "You still owe $28 if no one takes your 2 spots" only inside the 12 hours (mocks 4 and 5).
-                // Round 3: the wording follows how many spots the game would be short (2, 1 or none).
-                hostDropText(
-                  myGuest.name,
-                  mine?.lateDrop && myGuest.status === 'confirmed'
-                    ? { cancelBy: formatTime(mine.lateDrop.cancelByAt, tz), spots: mine.lateDrop.owes ? (mine.lateDrop.guestSpots ?? 2) : 0, owesCents: mine.lateDrop.feeCents, paid: mine.lateDrop.paid, backCents: mine.lateDrop.pairBackCents ?? 0 }
-                    : null,
-                  formatPrice,
-                  mine && !(mine.lateDrop?.owes) ? dropMoneyLine(mine.dropCreditCents, mine.dropCashCents, mine.dropClaimCents ?? 0, firstNameOf(g.group.organizerName)) : '',
-                )
-            : mine?.lateDrop
-              ? // Past the cancel-by with late fees on: what this drop costs (shared/lateFees.ts rule 9).
-                lateDropDialogText(
-                  formatTime(mine.lateDrop.cancelByAt, tz),
-                  mine.lateDrop.owes,
-                  formatPrice(mine.lateDrop.feeCents),
-                  mine.dropCreditCents + mine.dropCashCents > 0 ? `your ${formatPrice(mine.dropCreditCents + mine.dropCashCents)} comes back as credit` : null,
-                  mine.lateDrop.paid,
-                )
-              : // Zip 76: what happens to money already paid, in the toast's words.
-                `Your spot opens up for someone else.${mine ? dropMoneyLine(mine.dropCreditCents, mine.dropCashCents, mine.dropClaimCents ?? 0, firstNameOf(g.group.organizerName)) : ''}`}
-          </>
-        }
-        confirmLabel={fromNotice ? "Can’t make it" : myGuest ? 'Drop out both' : 'Drop out'}
-        danger
-        busy={busy}
-        onConfirm={() => {
-          // From the notice the banner never says "dropped out": "You're out. $14 credit returned." (same money words).
-          const lead = fromNotice ? "You’re out." : undefined;
-          void confirmDrop(lead);
-        }}
-        onCancel={() => {
-          setFromNotice(false);
-          setAskOut(false);
-          setDropChanged(false);
-        }}
-      />
+      {/* Zip 166: the old centered dialog stays only where there is no exit button to anchor a popup to (a card without Drop out) and for the time-changed notice's Can't make it, whose card may be off screen. */}
+      {(!canDrop || fromNotice) && (
+        <ConfirmDialog
+          open={askOut && inSession}
+          title={`Out for ${suggestDay(s.startsAt, tz, nowMs).word}?`}
+          {...(myGuest ? { cancelLabel: 'Stay in' } : {})}
+          body={
+            <>
+              {dropChanged && (
+                <strong className="drop-changed" data-drop-changed>
+                  This just changed.{' '}
+                </strong>
+              )}
+              {dropText}
+            </>
+          }
+          confirmLabel={fromNotice ? "Can’t make it" : myGuest ? 'Drop out both' : 'Drop out'}
+          danger
+          busy={busy}
+          onConfirm={dropYes}
+          onCancel={dropClose}
+        />
+      )}
       {myGuest && (
         <ConfirmDialog
           open={askGuest}

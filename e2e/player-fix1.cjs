@@ -46,6 +46,8 @@ async function main() {
   const w = await L.seed({ BASE, token: TOKEN });
   const { browser, post, put, ok, S, idOf, areq } = w;
   // Tue Nov 3, 10:00 AM Eastern: game day, after the 8:00 AM cutoff. Tonight's game is S[1] (8:00 to 10:00 PM, court booked).
+  // Zip 166: a Venmo payer's card has no I paid any more; Ryan is marked "Pays another way" (Zip 160) so the I paid buttons this script taps are there.
+  await ok(await put(areq, `/api/admin/players/${idOf('Ryan')}/pays-another-way`, { on: true }), 'Ryan pays another way');
   await w.clock('2026-11-03T10:00:00-05:00');
   const phone = (width, scheme) => ({ viewport: { width, height: 900 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, userAgent: L.UA, colorScheme: scheme });
   const sleep = L.sleep;
@@ -118,7 +120,7 @@ async function main() {
     const r = row(a.page);
     assert((await r.locator('a.pay-btn:not(.m-ghost)').count()) === 0, 'Pay on tonight\'s card with the switch off');
     assert((await r.getByRole('button', { name: 'I paid' }).count()) === 0, 'I paid on tonight\'s card with the switch off');
-    assert(/\$14 due/.test(await r.innerText()) && /Drop out/.test(await r.innerText()), `card: ${squash(await r.innerText())}`);
+    assert(/\$14 due/.test(await r.innerText()) && (await r.locator('[data-exit]').count()) === 1, `card: ${squash(await r.innerText())}`);
     const top = a.page.locator('section.pay-card');
     assert(/Tonight: you owe \$14/.test(await top.innerText()), 'top card title');
     assert((await top.getByRole('link', { name: /Pay \$14 with Venmo/ }).count()) === 1, 'Pay on the top card');
@@ -136,10 +138,10 @@ async function main() {
     const r = row(a.page);
     const pay = r.locator('a.pay-btn:not(.m-ghost)');
     assert((await pay.count()) === 1, 'Pay on tonight\'s card');
-    assert(squash(await pay.innerText()) === 'Pay', `Pay label: ${await pay.innerText()}`);
+    assert(squash(await pay.innerText()) === 'Pay $14', `Pay label: ${await pay.innerText()}`);
     assert((await r.getByRole('button', { name: 'I paid' }).count()) === 1, 'I paid on tonight\'s card');
     assert((await r.getByRole('button', { name: 'Drop out' }).count()) === 1, 'Drop out on tonight\'s card');
-    assert(/\$14 due/.test(await r.innerText()), '"$14 due" stays');
+    assert(!/\$14 due/.test(await r.innerText()), 'no "$14 due" chip any more (Zip 166)');
     const top = a.page.locator('section.pay-card');
     assert(squash(await top.innerText()) === offTop, `the top card changed: "${squash(await top.innerText())}" vs "${offTop}"`);
     // The same payment link on both buttons: same amount, same note, same app link.
@@ -175,7 +177,7 @@ async function main() {
     const tonight = await shape(S[1]);
     const later = await shape(S[3]);
     assert(JSON.stringify(tonight) === JSON.stringify(later), `tonight ${JSON.stringify(tonight)} vs later ${JSON.stringify(later)}`);
-    assert(tonight.payNextToChip && tonight.links.join() === 'I paid,Drop out', JSON.stringify(tonight));
+    assert(tonight.pay === 'Pay $14' && tonight.chip === null, JSON.stringify(tonight));
     await a.ctx.close();
   });
 

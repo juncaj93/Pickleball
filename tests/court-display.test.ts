@@ -33,7 +33,8 @@ const sOf = (g: GroupView, id: string) => g.sessions.find((x) => x.id === id) as
 function card(g: GroupView, id: string): string {
   const s = g.sessions.find((x) => x.id === id) as PlayerSessionView;
   const html = renderToStaticMarkup(createElement(ScheduleRow, { s, g, tier: 'next', onChanged: async () => {}, setOverlay: () => {}, joinToast: () => {} }));
-  return html.replace(/<[^>]+>/g, ' ').replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+  // Zip 166: Drop out is the round exit button (an icon with the label "Drop out"): say its words in the text.
+  return html.replace(/(<button[^>]*aria-label="Drop out"[^>]*>)/g, '$1 Drop out ').replace(/<[^>]+>/g, ' ').replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 }
 
 /** Three games: [0] no court booked, [1] on the court waitlist, [2] court booked. Three people in the court-waitlist game before it went on the list. */

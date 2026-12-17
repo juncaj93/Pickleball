@@ -49,7 +49,7 @@ function assert(cond, msg) {
 /** Drop out now waits 5 seconds for Undo before it is sent: confirm, then wait until the server has it. */
 async function confirmDrop(p) {
   const sent = p.waitForResponse((r) => /\/withdraw$/.test(r.url()), { timeout: 15000 });
-  await p.locator('dialog[open]').getByRole('button', { name: 'Drop out' }).click();
+  await p.locator('[data-exit-yes]').click();
   // In the organizer's demo (View as...) nothing goes over the network, so just wait out the hold.
   await Promise.race([sent, p.waitForTimeout(6000)]);
   sent.catch(() => {});
@@ -4085,7 +4085,8 @@ async function main() {
           const btn = document.querySelector('.schedule .sched-btn');
           return { spot: spotName, spotMs, press: getComputedStyle(btn).transitionDuration };
         });
-        await p.getByRole('button', { name: /^Out for|Drop out/ }).first().click();
+        // Zip 166: Drop out is a popup now, not a sheet; the "not you?" sheet slides up the same way.
+        await p.getByRole('button', { name: /^not you\?/ }).first().click();
         const dlg = p.locator('dialog[open]');
         await dlg.waitFor();
         out.sheet = await dlg.evaluate((d) => [getComputedStyle(d).animationName, parseFloat(getComputedStyle(d).animationDuration) * 1000]);

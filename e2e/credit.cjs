@@ -617,12 +617,11 @@ async function main() {
       const foot = page.locator('article.sched .sched-body', { hasText: 'Pay $9' }).first();
       await foot.waitFor();
       assert((await foot.locator('[data-use-credit]').count()) === 0, 'Use credit still shows');
-      assert((await foot.getByRole('button', { name: 'I paid' }).count()) === 1, 'Pay and I paid after the credit is used');
-      // The credit on the seat has its own chip ("Credit $5 used"), and what is left is the amber "$9 due" chip.
+      // Zip 166: the clean money row: Pay $9 (no I paid on the card, no amber chip); the credit on the seat is the "Credit $5 used" pill beside it.
+      assert((await foot.getByRole('button', { name: 'I paid' }).count()) === 0, 'I paid is gone from the card');
       const card = page.locator('article.sched', { hasText: 'Pay $9' }).first();
       const used = squash(await card.locator('[data-credit-used]').innerText());
-      const owe = squash(await card.locator('[data-owe]').innerText());
-      assert(used === 'Credit $5 used' && owe === '$9 due', `after-credit chips: "${used}", "${owe}"`);
+      assert(used === 'Credit $5 used' && (await card.locator('[data-owe]').count()) === 0, `after-credit chips: "${used}"`);
     });
     await ctx.close();
   }

@@ -363,7 +363,7 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
       usualMinutes: settings.defaultEndMinutes - settings.defaultStartMinutes,
     },
     players: players.map((p) => ({ id: p.id, name: p.display_name })),
-    me: me ? { id: me.id, name: me.display_name } : null,
+    me: me ? { id: me.id, name: me.display_name, ...(Number(me.pays_another_way) === 1 ? { paysAnotherWay: true as const } : {}) } : null,
     viewingAs: !!viewAsName,
     timeShift,
     motion: await motionFor(ctx, group.id),

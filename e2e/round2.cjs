@@ -43,12 +43,12 @@ function assert(cond, msg) {
 /** Drop out now waits 5 seconds for Undo before it is sent: confirm, then wait until the server has it. */
 async function confirmDrop(p) {
   const sent = p.waitForResponse((r) => /\/withdraw$/.test(r.url()), { timeout: 15000 });
-  await p.locator('dialog[open]').getByRole('button', { name: 'Drop out' }).click();
+  await p.locator('[data-exit-yes]').click();
   // Zip 51 (F-16): when the money changed after the page loaded (an organizer confirmed a payment from another phone), the tap sends
   // nothing and the dialog opens again saying "This just changed."; the player taps Drop out again on the real words.
   const changed = p.locator('dialog[open] [data-drop-changed]');
   if (await changed.waitFor({ timeout: 2500 }).then(() => true, () => false)) {
-    await p.locator('dialog[open]').getByRole('button', { name: 'Drop out' }).click();
+    await p.locator('[data-exit-yes]').click();
   }
   // In the organizer's demo (View as...) nothing goes over the network, so just wait out the hold.
   await Promise.race([sent, p.waitForTimeout(6000)]);
@@ -350,7 +350,7 @@ async function main() {
     // The chip comes with the "You dropped out" banner (the held drop's credit is drawn in at once), so watch it
     // from the tap; the drop itself is sent when the 5 seconds end (waited for below).
     const sent = page.waitForResponse((r) => /\/withdraw$/.test(r.url()), { timeout: 15000 });
-    await page.locator('dialog[open]').getByRole('button', { name: 'Drop out' }).click();
+    await page.locator('[data-exit-yes]').click();
     // Zip 51 (F-16): the organizer confirmed the payment after this page loaded, so the dialog showed old money. The tap sends nothing,
     // the dialog opens again ("This just changed."), and the player taps Drop out again.
     const changed = page.locator('dialog[open] [data-drop-changed]');
@@ -358,7 +358,7 @@ async function main() {
     const fresh = squash(await page.locator('dialog[open]').innerText());
     // An early drop's words name no amount (unchanged since before Zip 51); the $14 credit shows in the toast and chip below.
     assert(/This just changed\. Your spot opens up for someone else\./.test(fresh), `the fresh dialog words: ${fresh}`);
-    await page.locator('dialog[open]').getByRole('button', { name: 'Drop out' }).click();
+    await page.locator('[data-exit-yes]').click();
     const chip = page.locator('header [data-credit-chip]');
     await chip.waitFor();
     const seen = [];
@@ -454,7 +454,7 @@ async function main() {
     assert(gone >= 1500 && gone <= 2700, `banner was on screen about ${gone} ms`);
     // Tap to dismiss.
     await card.getByRole('button', { name: 'Drop out' }).click();
-    await page.locator('dialog[open]').getByRole('button', { name: 'Drop out' }).click();
+    await page.locator('[data-exit-yes]').click();
     await page.locator('.pop').waitFor();
     await page.locator('.pop').click();
     await page.locator('.pop').waitFor({ state: 'detached', timeout: 900 });
@@ -463,7 +463,7 @@ async function main() {
     await page.locator('.pop').waitFor();
     await card.locator('.tile-check').waitFor();
     await card.getByRole('button', { name: 'Drop out' }).click();
-    await page.locator('dialog[open]').getByRole('button', { name: 'Drop out' }).click();
+    await page.locator('[data-exit-yes]').click();
     assert((await page.locator('.pop').count()) === 1, 'two banners at once');
     await ctx.close();
   });

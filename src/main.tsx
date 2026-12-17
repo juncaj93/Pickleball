@@ -26,6 +26,8 @@ import './view-only.css';
 import './zip9.css';
 // Zip 10, Card cleanup: the card look, on for everyone since Zip 113 (no switch).
 import './zip10.css';
+// Zip 166: the round exit button and its popup on the player game card.
+import './exit-button.css';
 // Zip 11, Alert cards: every rule under <html data-alert-cards> (dormant with the switch off).
 import './alert-cards.css';
 // Seat dots: every rule under <html data-seat-dots> (dormant with the switch off).

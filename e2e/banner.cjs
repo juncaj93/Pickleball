@@ -111,7 +111,7 @@ async function main() {
   const cards = (page) => page.locator('.schedule article');
   const dropOut = async (page, card) => {
     await card.getByRole('button', { name: 'Drop out' }).click();
-    await page.locator('dialog[open]').getByRole('button', { name: 'Drop out' }).click();
+    await page.locator('[data-exit-yes]').click();
   };
 
   for (const scheme of ['light', 'dark']) {

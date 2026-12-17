@@ -150,7 +150,8 @@ function givePot(w: W, name: string, cents: number) {
 function card(g: GroupView, id: string): string {
   const s = sOf(g, id);
   const html = renderToStaticMarkup(createElement(ScheduleRow, { s, g, tier: 'next', onChanged: async () => {}, setOverlay: () => {}, joinToast: () => {} }));
-  return html.replace(/<[^>]+>/g, ' ').replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+  // Zip 166: Drop out is the round exit button (an icon with the label "Drop out"): say its words in the text.
+  return html.replace(/(<button[^>]*aria-label="Drop out"[^>]*>)/g, '$1 Drop out ').replace(/<[^>]+>/g, ' ').replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 }
 
 /** A 4xx/5xx with a plain message: no stack trace, no SQL, no code words. */
@@ -454,7 +455,7 @@ describe('1. Sign up', () => {
     expect(v.me!.name).toBe("Zoë O'Neil");
     expect(sOf(v, g.id).mine).toMatchObject({ oweCents: 1400, useCreditCents: 0 });
     expect(v.credit).toEqual({ balanceCents: 0, usableCents: 0, pending: null, history: [] });
-    expect(card(courtDisplay(v), g.id)).toMatch(/\$14 due.*Pay/);
+    expect(card(courtDisplay(v), g.id)).toMatch(/Pay \$14/);
   });
 });
 
@@ -526,10 +527,10 @@ describe('2. Drop out', () => {
           expect(r).toMatchObject({ creditCents: potAfterDrop });
           expect(m.creditCents).toBe(potAfterDrop);
           expect(text).toContain(`Credit $${potAfterDrop / 100} used`);
-          if (court === 'booked') expect(text).toMatch(new RegExp(`\\$${(PRICE - potAfterDrop) / 100} due.*Pay`));
+          if (court === 'booked') expect(text).toMatch(new RegExp(`Pay \\$${(PRICE - potAfterDrop) / 100}`));
         } else {
           expect(m.paymentStatus).toBe('unpaid');
-          if (court === 'booked') expect(text).toMatch(/\$14 due.*Pay/);
+          if (court === 'booked') expect(text).toMatch(/Pay \$14/);
           else expect(text).toMatch(/You’re in/);
         }
         await books(w);
@@ -545,7 +546,7 @@ describe('2. Drop out', () => {
     expect(r).toEqual({ result: 'confirmed', cashOutOffer: { cents: 1400, requestCents: 1400 } });
     const raw = await view(w, 'Casey');
     expect(sOf(raw, g.id).mine).toMatchObject({ paymentStatus: 'unpaid', oweCents: 1400, useCreditCents: 0 });
-    expect(card(courtDisplay(raw), g.id)).toMatch(/\$14 due.*Pay/);
+    expect(card(courtDisplay(raw), g.id)).toMatch(/Pay \$14/);
     await books(w);
   });
 
@@ -641,15 +642,16 @@ describe('3. Payment states and buttons', () => {
     return { w, g };
   }
 
-  it('$14 due: Pay (Venmo) and a quiet I paid; owed lists it at $14', async () => {
+  it('$14 due: Pay $14 (Venmo), no chip and no I paid on the card; owed lists it at $14', async () => {
     const { w, g } = await booked();
     const v = await shown(w, 'Casey');
     expect(sOf(v, g.id).mine).toMatchObject({ oweCents: 1400, useCreditCents: 0, paymentStatus: 'unpaid' });
     expect(v.owed.map((o) => [o.sessionId, o.amountCents])).toEqual([[g.id, 1400]]);
     const text = card(v, g.id);
-    expect(text).toMatch(/\$14 due/);
-    expect(text).toMatch(/\bPay\b/);
-    expect(text).toMatch(/I paid/);
+    // Zip 166: the clean money row: Pay $14 says the amount (no amber chip), and no I paid on the card (the Pay sheet has its own).
+    expect(text).toMatch(/Pay \$14/);
+    expect(text).not.toMatch(/\$14 due/);
+    expect(text).not.toMatch(/I paid/);
   });
 
   it('I paid: "Paid $14", no Didn\'t pay? (Zip 160); the server\'s undo still puts it back to $14 due', async () => {
@@ -732,7 +734,7 @@ describe('3. Payment states and buttons', () => {
     const v = await shown(w, 'Casey');
     const text = card(v, g.id);
     expect(text).toContain('Credit $3 used');
-    expect(text).toContain('$11 due');
+    expect(text).not.toContain('$11 due');
     expect(text).toContain('Pay $11');
     expect((await iPaid(w, g.id, 'Casey', true, 1100)).status).toBe(200);
     expect(seatRow(w, g.id, 'Casey')).toMatchObject({ payment_status: 'paid', payment_amount_cents: 1400 });
@@ -888,7 +890,7 @@ describe('3. Payment states and buttons', () => {
     await setCourt(w, g.id, 'waitlist');
     expect(card(await shown(w, 'Casey'), g.id)).not.toMatch(/\bPay\b|due/);
     await setCourt(w, g.id, 'booked');
-    expect(card(await shown(w, 'Casey'), g.id)).toMatch(/\$14 due.*Pay/);
+    expect(card(await shown(w, 'Casey'), g.id)).toMatch(/Pay \$14/);
     await books(w);
   });
 
@@ -1492,7 +1494,7 @@ describe('9. More edges a bored friend would poke', () => {
     expect(text).not.toMatch(/\bPay\b/);
     await setCourt(w, g.id, 'booked');
     text = card(await shown(w, 'Casey'), g.id);
-    expect(text).toMatch(/\$11 due.*Pay \$11/);
+    expect(text).toMatch(/Pay \$11/);
     await books(w);
   });
 
@@ -1625,7 +1627,7 @@ describe('9. More edges a bored friend would poke', () => {
       expect((await c.call('POST', `/api/sessions/${g.id}/join`, {})).data.result).toBe('confirmed');
       const v = (await c.call('GET', '/api/group')).data as GroupView;
       expect(sOf(v, g.id).confirmed.map((x) => x.name)).toContain(name);
-      expect(card(courtDisplay(v), g.id)).toContain('$14 due');
+      expect(card(courtDisplay(v), g.id)).toContain('Pay $14');
     }
   });
 });

@@ -186,7 +186,7 @@ async function main() {
     await page.locator('.pop', { hasText: /You’re in|Game on!/ }).waitFor();
     await page.locator('.pop').waitFor({ state: 'detached', timeout: 5000 });
     await row(page, B).getByRole('button', { name: 'Drop out' }).click();
-    await page.locator('dialog[open]').getByRole('button', { name: 'Drop out' }).click();
+    await page.locator('[data-exit-yes]').click();
     const pop = page.locator('.pop');
     await pop.waitFor();
     await new Promise((r) => setTimeout(r, 650)); // a person's Undo, not the 2nd tap of a double tap on Drop out (src/ui.tsx DOUBLE_TAP)

@@ -220,7 +220,7 @@ async function main() {
   }
   async function tapDrop(page, s) {
     await card(page, s).getByRole('button', { name: 'Drop out' }).click();
-    await page.locator('dialog[open]').getByRole('button', { name: 'Drop out' }).click();
+    await page.locator('[data-exit-yes]').click();
   }
   const isIn = async (page, s) => (await card(page, s).getAttribute('data-mine')) === 'in';
   const chipLabel = async (page) => ((await page.locator('[data-credit-chip]').count()) ? await page.locator('[data-credit-chip]').getAttribute('aria-label') : null);
@@ -879,7 +879,7 @@ async function main() {
       await join('Hal', G[5]);
       const { ctx, page, seen } = await open('Hal');
       await card(page, G[5]).getByRole('button', { name: 'Drop out' }).click();
-      const box = await page.locator('dialog[open]').getByRole('button', { name: 'Drop out' }).boundingBox();
+      const box = await page.locator('[data-exit-yes]').boundingBox();
       await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
       await sleep(6500);
       const status = await statusOf('Hal', G[5]);
@@ -887,7 +887,7 @@ async function main() {
       if (status !== 'withdrawn') {
         // Where the banner's Undo sits, measured with one plain tap (then undone).
         await card(page, G[5]).getByRole('button', { name: 'Drop out' }).click();
-        await page.locator('dialog[open]').getByRole('button', { name: 'Drop out' }).click();
+        await page.locator('[data-exit-yes]').click();
         const undo = await banner(page).getByRole('button', { name: 'Undo' }).boundingBox();
         await sleep(650); // a person's deliberate Undo, not the second half of a double tap (src/ui.tsx DOUBLE_TAP)
       await banner(page).getByRole('button', { name: 'Undo' }).click();

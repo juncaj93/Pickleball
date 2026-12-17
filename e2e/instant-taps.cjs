@@ -226,6 +226,14 @@ async function main() {
     }
   });
 
+  // Zip 166: a game card has no I paid for a Venmo payer any more; Jordan is marked "Pays another way" (Zip 160) so the card keeps the I paid this script taps.
+  {
+    const { DatabaseSync } = require('node:sqlite');
+    const d = new DatabaseSync(dbFile);
+    d.prepare("UPDATE players SET pays_another_way = 1 WHERE display_name = 'Jordan'").run();
+    d.close();
+  }
+
   await check('OFF: I paid waits for the server as today (nothing changes before the answer), and never shows the working spinner', async () => {
     const { ctx, page } = await openPlayer('Jordan', { query: '' });
     const off = await network(page, /\/api\/sessions\/[^/]+\/paid$/, 'slow');
@@ -357,7 +365,7 @@ async function main() {
     const off = await network(page, /\/api\/sessions\/[^/]+\/withdraw$/, 'slow');
     const card = row(page, open3.id);
     await card.getByRole('button', { name: /Drop out|Can’t make it/ }).first().click();
-    const confirm = page.locator('dialog[open]').getByRole('button', { name: /Drop out|Can’t make it/ }).last();
+    const confirm = page.locator('[data-exit-yes]').last();
     await confirm.click();
     await page.waitForFunction((id) => [...document.querySelectorAll(`#row-${id} button`)].some((b) => /^I’m in/.test(b.innerText.trim())), open3.id, { timeout: 1200 });
     assert(/Undo/.test(squash(await page.locator('.pop.toast').last().innerText())), 'Undo on the toast');
@@ -377,7 +385,7 @@ async function main() {
     const html0 = norm(await card.innerHTML());
     const off = await network(page, /\/api\/sessions\/[^/]+\/withdraw$/, 'fail');
     await card.getByRole('button', { name: /Drop out|Can’t make it/ }).first().click();
-    await page.locator('dialog[open]').getByRole('button', { name: /Drop out|Can’t make it/ }).last().click();
+    await page.locator('[data-exit-yes]').last().click();
     await page.waitForTimeout(5600);
     const msg = await errorToast(page);
     assert(msg.length > 0, 'an error toast');

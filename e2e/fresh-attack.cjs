@@ -587,7 +587,7 @@ async function runSequence(browser, seed, t0) {
         const s = sessions.find((x) => !x.canceled && !x.started);
         if (!twin || !s) return `two phones ${ph.label}: no twin`;
         const isIn = s.mine && s.mine.status === 'confirmed';
-        const a = isIn ? tap(row(ph, s.id).getByRole('button', { name: 'Drop out' })).then(() => tap(ph.page.locator('dialog[open]').getByRole('button', { name: 'Drop out' }))) : tap(row(ph, s.id).getByRole('button', { name: /^(I’m in|Join waitlist)$/ }));
+        const a = isIn ? tap(row(ph, s.id).getByRole('button', { name: 'Drop out' })).then(() => tap(ph.page.locator('[data-exit-yes]'))) : tap(row(ph, s.id).getByRole('button', { name: /^(I’m in|Join waitlist)$/ }));
         const b = isIn ? tap(row(twin, s.id).locator('[data-use-credit]')).then((ok) => ok || tap(row(twin, s.id).getByRole('button', { name: 'I paid' }))) : tap(row(twin, s.id).getByRole('button', { name: /^(I’m in|Join waitlist)$/ }));
         await Promise.all([a, b]);
         await sleep(5800);
@@ -715,7 +715,7 @@ async function runSequence(browser, seed, t0) {
           await page.getByRole('region', { name: 'Viewing as a player' }).waitFor({ timeout: 6000 });
           const r0 = page.locator(`#row-${gs.id}`);
           await r0.waitFor({ timeout: 6000 });
-          const dropped = (await tap(r0.getByRole('button', { name: 'Drop out' }))) && (await tap(page.locator('dialog[open]').getByRole('button', { name: 'Drop out' })));
+          const dropped = (await tap(r0.getByRole('button', { name: 'Drop out' }))) && (await tap(page.locator('[data-exit-yes]')));
           await sleep(exitAt);
           await page.getByRole('region', { name: 'Viewing as a player' }).getByRole('button', { name: 'Exit' }).click({ timeout: 2000 });
           note = dropped ? '' : ' (no Drop out on the demo card)';

@@ -134,7 +134,8 @@ function givePot(w: W, name: string, cents: number) {
 function card(g: GroupView, id: string): string {
   const s = sOf(g, id);
   const html = renderToStaticMarkup(createElement(ScheduleRow, { s, g, tier: 'next', onChanged: async () => {}, setOverlay: () => {}, joinToast: () => {} }));
-  return html.replace(/<[^>]+>/g, ' ').replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+  // Zip 166: Drop out is the round exit button (an icon with the label "Drop out"): say its words in the text.
+  return html.replace(/(<button[^>]*aria-label="Drop out"[^>]*>)/g, '$1 Drop out ').replace(/<[^>]+>/g, ' ').replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 }
 
 /** The 20 health checks: every one 0 (info_ columns are to-dos, not problems). */
@@ -293,9 +294,10 @@ describe('M: sign up on every court status with every credit amount', () => {
             expect(text).not.toMatch(/Pay \$|\$\d+ due|I paid/);
             if (used > 0) expect(text).toContain(`Credit $${used / 100} used`);
           } else {
-            expect(text).toContain(`$${owe / 100} due`);
-            expect(text).toMatch(/\bPay\b/);
-            expect(text).toContain('I paid');
+            // Zip 166: Pay says the amount (no amber chip) and there is no I paid on the card.
+            expect(text).toContain(`Pay $${owe / 100}`);
+            expect(text).not.toContain(`$${owe / 100} due`);
+            expect(text).not.toContain('I paid');
             if (used > 0) expect(text).toContain(`Credit $${used / 100} used`);
           }
           // The I'm in banner says what is due only where the card shows it.
@@ -320,8 +322,7 @@ describe('M: sign up on every court status with every credit amount', () => {
     const [g] = await games(w);
     await join_(w, g.id, 'Blair');
     const text = card(await shown(w, 'Blair'), g.id);
-    expect(text).toContain('$14 due');
-    expect(text).toMatch(/\bPay\b/);
+    expect(text).toContain('Pay $14');
     // A phone without the header: hidden as before.
     const casey = await phone(w, 'Casey');
     await casey.call('POST', `/api/sessions/${g.id}/join`, {});
@@ -385,7 +386,7 @@ for (const court of ['not_booked', 'old_waitlist'] as const) {
       givePot(w, 'Blair', 300);
       expect((await join_(w, g.id, 'Blair')).creditCents).toBe(300);
       const before = card(await shown(w, 'Blair'), g.id);
-      expect(before).toContain('$11 due');
+      expect(before).toContain('Pay $11');
       expect(before).toMatch(/\bPay\b/);
       await markPaid(w, g.id, 'Blair');
       await books(w, 300, 1100, 'paid');
@@ -450,7 +451,7 @@ for (const court of ['not_booked', 'old_waitlist'] as const) {
       expect(JSON.stringify(w.app.db.raw.prepare('SELECT * FROM credit_ledger ORDER BY id').all())).toBe(ledgerBefore);
       expect(JSON.stringify(w.app.db.raw.prepare('SELECT player_id, status, payment_status, payment_amount_cents FROM session_players ORDER BY player_id').all())).toBe(seatsBefore);
       expect(card(await shown(w, 'Blair'), g.id)).toContain('Paid $14');
-      expect(card(await shown(w, 'Casey'), g.id)).toMatch(/\$14 due Pay I paid/);
+      expect(card(await shown(w, 'Casey'), g.id)).toMatch(/Pay \$14/);
       await books(w, 0, PRICE);
     });
 
@@ -464,7 +465,7 @@ for (const court of ['not_booked', 'old_waitlist'] as const) {
       if (court === 'old_waitlist') oldWaitlist(w, g.id);
       else await setCourt(w, g.id, 'not_booked');
       expect(card(await shown(w, 'Blair'), g.id)).toContain('Paid $14');
-      expect(card(await shown(w, 'Casey'), g.id)).toMatch(/\$14 due Pay I paid/);
+      expect(card(await shown(w, 'Casey'), g.id)).toMatch(/Pay \$14/);
       await w.organizer.call('PUT', '/api/admin/pay-always', { on: false });
       expect(card(await shown(w, 'Blair'), g.id)).toContain('Paid $14');
       expect(card(await shown(w, 'Casey'), g.id)).not.toMatch(/Pay \$|\$14 due/);

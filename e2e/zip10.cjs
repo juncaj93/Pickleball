@@ -230,26 +230,25 @@ async function main() {
       assert(errors.length === 0, errors.join(' | '));
       await ctx.close();
     });
-    await check(`ON ${scheme}: You're in card: status, joined button top right, balls, names, $ due + Pay, I paid and Drop out under`, async () => {
+    await check(`ON ${scheme}: You're in card: status, exit button top right, balls, names, Pay $ under (Zip 166: no chip, no I paid, no calendar button)`, async () => {
       const { ctx, page, errors } = await openPlayer('Jordan', { scheme });
-      const owing = page.locator('.schedule > article.sched[data-mine="in"]', { has: page.locator('[data-owe]') }).first();
+      const owing = page.locator('.schedule > article.sched[data-mine="in"]', { has: page.locator('a.pay-btn') }).first();
       const t = await owing.innerText();
       assert(/^You’re in/m.test(t), t);
       const head = await owing.locator('.sched-head').boundingBox();
-      const btn = await owing.locator('[data-card-buttons]').boundingBox();
+      const btn = await owing.locator('[data-exit]').boundingBox();
       const body = await owing.locator('.sched-body').boundingBox();
-      assert(btn && Math.abs(btn.x + btn.width - (body.x + body.width)) < 3 && Math.abs(btn.y - head.y) < 8, `joined button top right: ${JSON.stringify({ btn, body, head })}`);
-      const owe = await owing.locator('[data-owe]').boundingBox();
+      assert(btn && Math.abs(btn.x + btn.width - (body.x + body.width)) < 3 && Math.abs(btn.y - head.y) < 8, `exit button top right: ${JSON.stringify({ btn, body, head })}`);
+      assert((await owing.locator('[data-card-buttons], [data-owe]').count()) === 0, 'no calendar button, no chip');
+      const pay = await owing.locator('a.pay-btn').boundingBox();
       const names = await owing.locator('.names-line').boundingBox();
-      const links = await owing.locator('.sched-links').boundingBox();
-      assert(owe.y > names.y + names.height - 1, 'money row under the names');
-      assert(links.y > owe.y + owe.height - 1, 'links under the money row');
-      assert(/I paid/.test(await owing.locator('.sched-links').innerText()) && /Drop out/.test(await owing.locator('.sched-links').innerText()), 'I paid, Drop out');
-      // Paid: the pill with Drop out to its right.
+      assert(pay.y > names.y + names.height - 1, 'money row under the names');
+      assert(!/I paid/.test(await owing.innerText()), 'no I paid on the card');
+      // Paid: the pill only; the exit button is at the top right.
       const paid = page.locator('.schedule > article.sched[data-mine="in"]', { has: page.locator('[data-paid]') }).first();
       const pill = await paid.locator('[data-paid]').boundingBox();
-      const drop = await paid.locator('.drop-link').boundingBox();
-      assert(drop.x > pill.x + pill.width - 1 && Math.abs(drop.y + drop.height / 2 - (pill.y + pill.height / 2)) < 6, `Drop out right of the Paid pill: ${JSON.stringify({ pill, drop })}`);
+      const drop = await paid.locator('[data-exit]').boundingBox();
+      assert(drop.y < pill.y, `the exit button is at the top of the paid card: ${JSON.stringify({ pill, drop })}`);
       await owing.screenshot({ path: path.join(SHOTS, `zip10-youre-in-${scheme}.png`) });
       assert(errors.length === 0, errors.join(' | '));
       await ctx.close();
@@ -365,8 +364,8 @@ async function main() {
     await c.screenshot({ path: path.join(SHOTS, 'zip10-twelve-360.png') });
     const s = (await dash()).sessions.find((x) => x.id === g11.id);
     assert(s.confirmedCount === 12 && !s.roster.some((r) => r.status === 'waitlisted'), `server: ${s.confirmedCount} in`);
-    await c.locator('.drop-link').click();
-    await page.getByRole('button', { name: /^Drop out$/ }).last().click();
+    await c.locator('[data-exit]').click();
+    await c.locator('[data-exit-yes]').click();
     await page.waitForTimeout(6500);
     const s2 = (await dash()).sessions.find((x) => x.id === g11.id);
     assert(s2.confirmedCount === 11, `after the drop: ${s2.confirmedCount}`);
