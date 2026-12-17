@@ -146,8 +146,9 @@ async function main() {
           pillBgOk: !!ps && ps.backgroundColor === label.bg,
           pillColorOk: !!ps && ps.color === label.color,
           pillLineOk: !!ps && ps.borderTopColor === lineOf && ps.borderTopStyle === 'solid',
-          boxBgOk: !!bs && bs.backgroundColor === soft.bg,
-          boxColorOk: !!bs && bs.color === soft.color,
+          boxBgOk: !!bs && bs.backgroundColor === label.bg,
+          boxColorOk: !!bs && bs.color === label.color,
+          boxLineOk: !!bs && bs.borderTopColor === lineOf && bs.borderTopStyle === 'solid',
         };
         return { short: info(ids.short), long: info(ids.long), none: info(ids.none), rain: info(S8), normal: info(normal), tokens };
       }, { ids: w.extras, S8: S[8], normal: S[1] });
@@ -159,9 +160,9 @@ async function main() {
         if (c.tileBg !== nrm.tileBg) bad.push(`${k}: tile color ${c.tileBg} is not the normal ${nrm.tileBg}`);
       }
       if (!f.short.noteClass || !/note-pill/.test(f.short.noteClass) || f.short.noteText !== 'Bring balls') bad.push(`short comment: ${JSON.stringify([f.short.noteClass, f.short.noteText])}`);
-      else if (f.short.noteRadius < 14) bad.push(`short comment is not pill-shaped (${f.short.noteRadius})`);
+      else if (f.short.noteRadius !== 14) bad.push(`short comment radius should be 14 (${f.short.noteRadius})`);
       if (!f.long.noteClass || !/note-box/.test(f.long.noteClass) || !/side door/.test(f.long.noteText)) bad.push(`long comment: ${JSON.stringify([f.long.noteClass, f.long.noteText])}`);
-      else if (f.long.noteRadius > 16 || f.long.noteBg === 'rgba(0, 0, 0, 0)') bad.push('long comment is not a tinted box');
+      else if (f.long.noteRadius !== 14 || f.long.noteBg !== 'rgba(0, 0, 0, 0)') bad.push('Zip 171: long comment must look like the short one (outlined, no fill, radius 14)');
       if (f.none.noteClass) bad.push('no comment, yet a note shows');
       if (f.rain && !/note-pill/.test(f.rain.stClass || '')) bad.push(`canceled reason "Rain" should be a pill: ${f.rain.stClass}`);
       if (Object.values(f.tokens).some((ok) => !ok)) bad.push(`comment colors: short = outlined gray label pill, long = the site’s accent tint/text: ${JSON.stringify(f.tokens)}`);

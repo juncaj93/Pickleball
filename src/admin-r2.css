@@ -38,10 +38,12 @@
   justify-content: center;
 }
 .r2-mid .court-sub,
-.r2-mid .game-note,
 .r2-mid .late-line,
 .r2-mid .hidden-tag {
   margin: 0;
+}
+.r2-mid .game-note {
+  margin: 2px 0 0;
 }
 .scard-r2 .players-top {
   /* The In | Out toggle moved to the footer, so the count row is only as tall as its own text. */

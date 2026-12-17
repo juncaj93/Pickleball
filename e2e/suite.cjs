@@ -40,6 +40,7 @@ module.exports = {
   'pay-always',
   'admin-v2',
   'layout-polish',
+  'zip171',
   'admin-r2',
   'late-fees',
   'admin-r3',
