@@ -140,7 +140,7 @@ async function main() {
     await a.ctx.close();
   });
 
-  // Zip 160: Copy Venmo @handle also sends the I paid (the same one as the button), quietly: the copy toast stays, the card reads Paid $14.
+  // Zip 160: Copy Venmo @handle also sends the I paid (the same one as the button), quietly: the copy toast stays, the card reads Verifying payment (Zip 169).
   await check('Copy Venmo @handle copies "@organizer" (nothing else) and says so; it also sends the I paid (Zip 160), once', async () => {
     const a = await open('Ryan', { query: '/?paysheet=on' });
     await row(a.page, S[1]).locator('a.pay-btn').click();
@@ -153,7 +153,7 @@ async function main() {
     await a.page.waitForTimeout(300);
     assert(JSON.stringify(await a.page.evaluate(() => window.__copied)) === '["@organizer"]', `copied: ${JSON.stringify(await a.page.evaluate(() => window.__copied))}`);
     assert(/Copied @organizer/.test(await a.page.locator('body').innerText()), 'the toast says so');
-    await row(a.page, S[1]).getByText(/Paid \$14/).first().waitFor({ timeout: 8000 });
+    await row(a.page, S[1]).getByText(/Verifying payment/).first().waitFor({ timeout: 8000 });
     const seat = await ryanSeat(S[1]);
     assert(seat.selfPaid === true && seat.paymentStatus === 'paid' && posts === 1, `server: ${JSON.stringify(seat)} requests: ${posts}`);
     assert(!/Marked paid/.test(await a.page.locator('body').innerText()), 'no "Marked paid" over the copy toast');
@@ -162,7 +162,7 @@ async function main() {
     assert(sameBooks(before, await moneyNow()), 'the books are back');
   });
 
-  await check('I paid in the sheet does what the card\'s I paid does: Ryan marked paid once, the sheet closes, the card reads Paid $14', async () => {
+  await check('I paid in the sheet does what the card\'s I paid does: Ryan marked paid once, the sheet closes, the card reads Verifying payment (Zip 169)', async () => {
     const a = await open('Ryan', { query: '/?paysheet=on' });
     await row(a.page, S[1]).locator('a.pay-btn').click();
     await sheet(a.page).waitFor();
@@ -172,7 +172,7 @@ async function main() {
     });
     await sheet(a.page).locator('[data-sheet-paid]').click();
     await a.page.locator('dialog.sheet[open]').waitFor({ state: 'detached', timeout: 8000 }).catch(() => {});
-    await row(a.page, S[1]).getByText(/Paid \$14/).first().waitFor({ timeout: 8000 });
+    await row(a.page, S[1]).getByText(/Verifying payment/).first().waitFor({ timeout: 8000 });
     const seat = await ryanSeat(S[1]);
     assert(seat.selfPaid === true && posts === 1, `server: ${JSON.stringify(seat)} requests: ${posts}`);
     assert((await sheet(a.page).count()) === 0, 'the sheet is closed');
@@ -183,7 +183,7 @@ async function main() {
     await a.ctx.close();
   });
 
-  // Zip 160: Open Venmo also sends the I paid at once (the same one as the button) and the sheet closes: back from Venmo, the card reads Paid $14.
+  // Zip 160: Open Venmo also sends the I paid at once (the same one as the button) and the sheet closes: back from Venmo, the card reads Verifying payment (Zip 169).
   await check('the green button follows the link as always (a phone: the app address; the page does not leave), sends the I paid once and closes the sheet; the "No Venmo? note" does not show', async () => {
     const a = await open('Ryan', { query: '/?paysheet=on&paynote=on' });
     await row(a.page, S[1]).locator('a.pay-btn').click();
@@ -196,7 +196,7 @@ async function main() {
     await a.page.waitForTimeout(3000);
     assert((await a.page.locator('.pop', { hasText: 'No Venmo?' }).count()) === 0, 'the note showed with the sheet on');
     assert((await a.page.locator('dialog.sheet[open]').count()) === 0, 'the sheet closed');
-    assert(/Paid \$14/.test(squash(await row(a.page, S[1]).innerText())), 'the card reads Paid $14');
+    assert(/Verifying payment/.test(squash(await row(a.page, S[1]).innerText())), 'the card reads Verifying payment (Zip 169)');
     const seat = await ryanSeat(S[1]);
     assert(seat.selfPaid === true && posts === 1, `server: ${JSON.stringify(seat)} requests: ${posts}`);
     await a.ctx.close();
@@ -293,7 +293,7 @@ async function main() {
     await sheet(a.page).locator('[data-sheet-paid]').click();
     await top.waitFor({ state: 'detached', timeout: 8000 });
     assert((await ryanSeat(S[1])).selfPaid === true, 'server: paid');
-    assert(/Paid \$14/.test(squash(await row(a.page, S[1]).innerText())), 'tonight\'s card reads Paid $14 too');
+    assert(/Verifying payment/.test(squash(await row(a.page, S[1]).innerText())), 'tonight\'s card reads Paid $14 too');
     await unpay(S[1]);
     await a.page.reload();
     await top.waitFor({ timeout: 8000 });

@@ -515,9 +515,9 @@ describe('2. Drop out', () => {
         const m = sOf(raw, g.id).mine!;
         const text = card(courtDisplay(raw), g.id);
         if (state === 'claim' || state === 'claim_part') {
-          // The unconfirmed I paid came back exactly as it was: "Paid $14" (Zip 160: no Didn't pay? for the player).
+          // The unconfirmed I paid came back exactly as it was: "Verifying payment" (Zip 169; no Didn't pay? link after the 5 minutes).
           expect(m).toMatchObject({ paymentStatus: 'paid', selfPaid: true });
-          expect(text).toMatch(/Paid/);
+          expect(text).toMatch(/Verifying payment/);
           expect(text).not.toContain('Didn’t pay');
         } else if (potAfterDrop >= PRICE) {
           expect(r).toMatchObject({ creditCents: 1400, paidWithCredit: true });
@@ -654,13 +654,13 @@ describe('3. Payment states and buttons', () => {
     expect(text).not.toMatch(/I paid/);
   });
 
-  it('I paid: "Paid $14", no Didn\'t pay? (Zip 160); the server\'s undo still puts it back to $14 due', async () => {
+  it('I paid: "Verifying payment" with the Didn\'t pay? link for 5 minutes (Zip 169); the undo puts it back to $14 due', async () => {
     const { w, g } = await booked();
     expect((await iPaid(w, g.id, 'Casey', true, 1400)).data).toEqual({ ok: true, changed: true });
     let v = await shown(w, 'Casey');
     expect(sOf(v, g.id).mine).toMatchObject({ paymentStatus: 'paid', selfPaid: true, oweCents: 0 });
-    expect(card(v, g.id)).toMatch(/Paid \$14/);
-    expect(card(v, g.id)).not.toContain('Didn’t pay');
+    expect(card(v, g.id)).toMatch(/Verifying payment/);
+    expect(sOf(v, g.id).mine!.takeBackUntil).toBeTruthy(); // the link's window (the page draws it)
     expect(v.owed).toEqual([]);
     expect((await iPaid(w, g.id, 'Casey', false)).data).toEqual({ ok: true, changed: true });
     v = await shown(w, 'Casey');
@@ -684,12 +684,12 @@ describe('3. Payment states and buttons', () => {
     expect(seatRow(w, g.id, 'Casey').payment_status).toBe('unpaid');
   });
 
-  it('organizer confirmed it: "Paid $14", no Didn\'t pay?; the player\'s Didn\'t pay? is refused politely', async () => {
+  it('organizer confirmed it: "Paid", no Didn\'t pay?; the player\'s Didn\'t pay? is refused politely', async () => {
     const { w, g } = await booked();
     await markPaid(w, g.id, 'Casey');
     const v = await shown(w, 'Casey');
-    expect(card(v, g.id)).toMatch(/Paid \$14/);
-    expect(card(v, g.id)).not.toMatch(/Didn’t pay\?/);
+    expect(card(v, g.id)).toMatch(/\bPaid\b/);
+    expect(card(v, g.id)).not.toMatch(/Didn’t pay\?|Verifying/);
     const r = await iPaid(w, g.id, 'Casey', false);
     friendly(r, 409);
     expect(r.data.message).toMatch(/organizer marked this paid/);
@@ -886,7 +886,7 @@ describe('3. Payment states and buttons', () => {
     await iPaid(w, g.id, 'Devon');
     await setCourt(w, g.id, 'not_booked');
     expect(card(await shown(w, 'Casey'), g.id)).not.toMatch(/\bPay\b|due/);
-    expect(card(await shown(w, 'Devon'), g.id)).toMatch(/Paid/);
+    expect(card(await shown(w, 'Devon'), g.id)).toMatch(/Verifying payment/);
     await setCourt(w, g.id, 'waitlist');
     expect(card(await shown(w, 'Casey'), g.id)).not.toMatch(/\bPay\b|due/);
     await setCourt(w, g.id, 'booked');

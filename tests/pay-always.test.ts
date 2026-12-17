@@ -345,7 +345,7 @@ for (const court of ['not_booked', 'old_waitlist'] as const) {
       // The organizer confirms it (the Home card's Paid is Mark paid on the seat).
       await markPaid(w, g.id, 'Blair');
       const card1 = card(await shown(w, 'Blair'), g.id);
-      expect(card1).toContain('Paid $14');
+      expect(card1).toMatch(/\bPaid\b/);
       expect((await adminGame(w, g.id)).paidCount).toBe(1);
       await books(w, 0, PRICE, 'paid');
       const res = await drop(w, g.id, 'Blair');
@@ -450,7 +450,7 @@ for (const court of ['not_booked', 'old_waitlist'] as const) {
       await setCourt(w, g.id, 'booked');
       expect(JSON.stringify(w.app.db.raw.prepare('SELECT * FROM credit_ledger ORDER BY id').all())).toBe(ledgerBefore);
       expect(JSON.stringify(w.app.db.raw.prepare('SELECT player_id, status, payment_status, payment_amount_cents FROM session_players ORDER BY player_id').all())).toBe(seatsBefore);
-      expect(card(await shown(w, 'Blair'), g.id)).toContain('Paid $14');
+      expect(card(await shown(w, 'Blair'), g.id)).toMatch(/\bPaid\b/);
       expect(card(await shown(w, 'Casey'), g.id)).toMatch(/Pay \$14/);
       await books(w, 0, PRICE);
     });
@@ -464,10 +464,10 @@ for (const court of ['not_booked', 'old_waitlist'] as const) {
       await markPaid(w, g.id, 'Blair');
       if (court === 'old_waitlist') oldWaitlist(w, g.id);
       else await setCourt(w, g.id, 'not_booked');
-      expect(card(await shown(w, 'Blair'), g.id)).toContain('Paid $14');
+      expect(card(await shown(w, 'Blair'), g.id)).toMatch(/\bPaid\b/);
       expect(card(await shown(w, 'Casey'), g.id)).toMatch(/Pay \$14/);
       await w.organizer.call('PUT', '/api/admin/pay-always', { on: false });
-      expect(card(await shown(w, 'Blair'), g.id)).toContain('Paid $14');
+      expect(card(await shown(w, 'Blair'), g.id)).toMatch(/\bPaid\b/);
       expect(card(await shown(w, 'Casey'), g.id)).not.toMatch(/Pay \$|\$14 due/);
       await books(w, 0, PRICE);
     });

@@ -39,7 +39,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // Zip 163: script 147.5 to 147.9 on purpose (total 182.3 to 182.7): the tournament's game-card row is back in the player's games list
 // (src/TourListRow.tsx, src/tourRow.ts, shared/slimTour.ts listTourOf; about 0.2 KB gzipped, close to what Zip 162 removed). Main 147.4 KB.
 // Zip 167: script 147.9 to 148.1, total 182.7 to 183.0 on purpose (the quiet "Didn't pay" link, its hook and the take-back wording, about 0.4 KB).
-export const BUDGET = { scriptKB: 148.1, styleKB: 36.5, pageKB: 1.5, totalKB: 183.0 };
+// Zip 169: total 183.0 to 184.0 on purpose (measured 183.84; script and style stay inside their own limits): "Verifying payment" (spinner, words, link) on
+// the game card, the slim row, the list row and the Pay sheet, the Pay later link, the compact "I'm in" with its icon, and the blue Pay button; about 1.1 KB gzipped.
+export const BUDGET = { scriptKB: 148.1, styleKB: 36.5, pageKB: 1.5, totalKB: 184.0 };
 
 const ROOT = join(__dirname, '..');
 let split = '';

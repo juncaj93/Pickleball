@@ -983,9 +983,9 @@ async function main() {
     const c = fact('Ryan', S[3]);
     assert(/Paid \$14/.test(c.text) && !hasBtn(c, /Didn’t pay/) && hasBtn(c, /^Drop out$/), c.text);
   });
-  await check('Paid $14 marked by the organizer: no "Didn\'t pay?" (Ryan, Sat 10:30 AM)', async () => {
+  await check('Paid marked by the organizer (Zip 169: no amount on the chip): no "Didn\'t pay?" (Ryan, Sat 10:30 AM)', async () => {
     const c = fact('Ryan', E.sat);
-    assert(/Paid \$14/.test(c.text) && !hasBtn(c, /Didn’t pay/), c.text);
+    assert(/\bPaid\b/.test(c.text) && !hasBtn(c, /Didn’t pay/), c.text);
     assert(c.time.map((t) => t.t).join('') === '10:30 AM', JSON.stringify(c.time));
   });
   await check('Paid with credit + Undo (Sam, Nov 10)', async () => {

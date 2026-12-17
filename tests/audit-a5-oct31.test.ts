@@ -85,6 +85,8 @@ describe('auditA pass 5', () => {
     const r = await rowOf(ctx, g.id, 'Blair');
     const pause = pauseOn(ctx, /UPDATE session_players SET self_paid_at = NULL, payment_updated_at/, async () => {
       ctx.app.advance(1000);
+      // Zip 169: the take-back is open for 5 minutes after the tap; this test is about its race, so the tap is "just now".
+      ctx.app.db.raw.prepare('UPDATE session_players SET self_paid_at = ? WHERE session_id = ? AND player_id = ? AND self_paid_at IS NOT NULL').run(new Date(ctx.app.now).toISOString(), g.id, ctx.byName.Blair);
       const d = await blair.call('POST', `/api/sessions/${g.id}/paid`, { paid: false });
       const r2 = await rowOf(ctx, g.id, 'Blair');
       const m = await ctx.organizer.call('POST', `/api/admin/sessions/${g.id}/payment`, { playerId: ctx.byName.Blair, paid: true, seen: r2.moneySeen, cents: r2.owesCents });

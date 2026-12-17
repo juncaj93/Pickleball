@@ -223,7 +223,7 @@ async function main() {
   await check('(c) no court + already paid: still shows paid', async () => {
     const { ctx, page } = await open('Casey');
     const t = await text(page, A);
-    assert(/Paid/.test(t), `Casey's card should still say Paid: ${t}`);
+    assert(/Verifying payment|Paid/.test(t), `Casey's card should still say Paid (Zip 169: Verifying payment while unconfirmed): ${t}`);
     assert(!/\bdue\b|I paid|Pay \$/.test(t), `and nothing owed: ${t}`);
     await ctx.close();
   });
@@ -247,7 +247,7 @@ async function main() {
     assert(!payWords.test(t) && /Court not booked/.test(t), `card: ${t}`);
     await devon.ctx.close();
     const casey = await open('Casey');
-    assert(/Paid/.test(await text(casey.page, A)), 'Casey no longer shows paid');
+    assert(/Verifying payment|Paid/.test(await text(casey.page, A)), 'Casey no longer shows paid');
     await casey.ctx.close();
     assert((await record('Casey', A)).paymentStatus === 'paid', 'the record says paid');
   });

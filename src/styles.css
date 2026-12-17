@@ -113,6 +113,16 @@
   --info-fg: #1c4a85;
   --info-bg: #e3ecf8;
   --info-edge: #3b78c8;
+  /* Zip 169: words on the blue Pay button, and the colors the dark ticket card keeps in both themes (Verifying payment, Locked in). */
+  --on-info: #ffffff;
+  --card-ok-fg: #8fe0ad;
+  --card-ok-edge: #4cc27a;
+  --card-info-fg: #a8c7f4;
+  /* The pictures' blue (#3b78c8) and gray (#8a948d) are 4.46:1 and 3.1:1 on white; these two are the nearest shades that reach 4.5:1. */
+  --verify-blue: #3569b6;
+  --vf-sub-ink: #687269;
+  --vf-ring-dark: #3c4b52;
+  --vf-link-on-card: #ffffff;
   --muted-fg: var(--ink-2);
   --muted-bg: var(--fill);
   --danger-edge: #c9473d;
@@ -231,6 +241,9 @@
     --info-fg: #a8c7f4;
     --info-bg: #152740;
     --info-edge: #6fa3ea;
+    --on-info: #0b1b30;
+    --verify-blue: #6fa3ea;
+    --vf-sub-ink: #8a948d;
     --danger-edge: #ff8f7e;
     --purple-fg: #c4afef;
     --purple-bg: #2a2440;
@@ -296,6 +309,9 @@
   --info-fg: #a8c7f4;
   --info-bg: #152740;
   --info-edge: #6fa3ea;
+  --on-info: #0b1b30;
+  --verify-blue: #6fa3ea;
+  --vf-sub-ink: #8a948d;
   --danger-edge: #ff8f7e;
   --purple-fg: #c4afef;
   --purple-bg: #2a2440;

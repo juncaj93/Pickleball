@@ -1,0 +1,149 @@
+/* Zip 169: "Verifying payment" (src/TakeBack.tsx Verifying). A tiny spinning circle, the words in blue (the site's --info-edge in light,
+   --info-fg in dark), the "Didn't pay?" link on the right of the same line (regular weight, 5 minutes), and a muted line under it.
+   Measured from the approved pictures: light words #3b78c8, dark #a8c7f4; the ring is the same blue, faint. */
+.vf {
+  --vf-blue: var(--verify-blue);
+  --vf-ring: color-mix(in srgb, var(--verify-blue) 26%, transparent);
+  --vf-sub: var(--vf-sub-ink);
+  --vf-link: var(--ink-2);
+  min-width: 0;
+}
+:root[data-theme='dark'] .vf {
+  --vf-blue: var(--info-fg);
+  --vf-ring: var(--vf-ring-dark);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .vf {
+    --vf-blue: var(--info-fg);
+    --vf-ring: var(--vf-ring-dark);
+  }
+}
+.vf-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  min-height: 28px;
+}
+.vf-words {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: 1.1rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--vf-blue);
+}
+.vf-spin {
+  flex: none;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 3px solid var(--vf-ring);
+  border-top-color: var(--vf-blue);
+  border-right-color: var(--vf-blue);
+  animation: vf-spin 0.9s linear infinite;
+}
+@keyframes vf-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vf-spin {
+    animation: none;
+  }
+}
+.vf-sub {
+  margin: 2px 0 0;
+  font-size: 1.05rem;
+  line-height: 1.3;
+  color: var(--vf-sub);
+}
+.vf-right {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+}
+/* The link here: regular weight, the surface's own link color, a faint underline (as in the pictures). */
+.vf .take-back,
+.vf-link.take-back {
+  font-weight: 400;
+  font-size: 1.1rem;
+  color: var(--vf-link);
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+}
+
+/* ---- Zip 169: the money line on a game card while verifying (mock 12): the block takes the whole row, the "Didn't pay?" link on its right ---- */
+.schedule .sched-money.vf-money {
+  display: block;
+}
+.schedule .sched-money.vf-money .inline-links:empty {
+  display: none;
+}
+
+/* ---- Zip 169 (mock 11): "I'm in", the compact green button with the person-plus icon at the left. Icon 22 px, padding 0 16px 0 10px, gap 6px
+   (Alex picked this exact spacing). Not wide. ---- */
+.btn.sched-btn.join-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 16px 0 10px;
+}
+.join-btn .join-icon {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+
+/* ---- Zip 169 (mock 11): "Pay $14" / "Pay $9" is the BLUE button: --verify-blue (the site's info blue, a touch darker in light for 4.5:1) with the words --on-info (white in light, #0b1b30 in dark).
+   Never red, yellow or black. ---- */
+.schedule .btn.pay-btn.pay-blue,
+.schedule a.pay-btn.pay-blue {
+  background: var(--verify-blue);
+  border-color: var(--verify-blue);
+  color: var(--on-info);
+}
+
+/* ---- Zip 169 (mock 7): the tournament's row in the games list. The link is the same blue as the words (measured: #3b78c8 light, #a8c7f4 dark). ---- */
+.schedule .tl-row .vf {
+  --vf-link: var(--vf-blue);
+  margin-top: 2px;
+}
+
+/* The sheet: the ticket block, the words, Done, the quiet link under it, and "Pay later" under I paid (mocks 3 and 5). */
+.pay-sheet.pay-verifying {
+  display: grid;
+  gap: 0;
+}
+.pay-sheet .pay-vf {
+  margin: 26px 0 22px;
+}
+.pay-sheet .pay-done {
+  width: 100%;
+}
+.pay-foot {
+  display: flex;
+  justify-content: center;
+  margin-top: 6px;
+}
+.pay-later {
+  position: relative;
+  min-height: 44px;
+  padding: 0 8px;
+  font-size: 1.1rem;
+  font-weight: 400;
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 3px;
+}
+.pay-sheet .pay-foot .take-back {
+  min-height: 44px;
+  color: var(--ink);
+  text-decoration-color: color-mix(in srgb, var(--ink) 40%, transparent);
+}

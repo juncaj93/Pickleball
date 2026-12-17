@@ -1,4 +1,5 @@
 import { payChecksOf, venmoSeenClaims, venmoSeenRead } from './payCheck';
+import { takeBackOpen, takeBackUntil } from '../shared/payCheck';
 import { readOnlyPin, viewOnlyCookie } from './viewOnly';
 import { lastCallFor, lastCallForAll, setLastCallForAll } from './lastCall';
 import { backupObject } from './backupData';
@@ -1818,6 +1819,10 @@ export async function applyPayment(
       return { ok: true, changed: true };
     }
     if (self && !row.self_paid_at) throw new HttpError(409, 'organizer_marked', 'The organizer marked this paid. Ask them to change it.');
+    // Zip 169: a player's own "Didn't pay?" is only for the first 5 minutes after their I paid (the page hides the link after that; the server
+    // now says the same, as the ticket's already does). Nothing changes; Alex's Check card and his own Paid / Not paid are the answer.
+    // Zip 169: the 5 minutes are kept on the server too; 15 seconds of grace so a tap the link allowed at 4:59 is not refused by the network's delay.
+    if (self && !takeBackOpen(takeBackUntil(row.self_paid_at), ctx.nowMs - 15_000)) return { ok: true, changed: false };
     if (row.refunded_at) throw new HttpError(409, 'already_settled', 'That payment already came back to them as credit.');
     // One batch: credit that came back from this payment (paid above the final price) is taken back first, only
     // if all of it is still there; the seat is unpaid only once it is; the organizer unmarking takes the credit

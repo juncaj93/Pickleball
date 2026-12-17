@@ -2,7 +2,7 @@
  *
  *   node e2e/zip160.cjs      (also run by npm run test:e2e -- zip160)
  *
- *   A  Ryan taps Pay, then Open Venmo: the sheet closes, the card says Paid $14, no "Didn't pay?", no waiting words.
+ *   A  Ryan taps Pay, then Open Venmo: the sheet closes, the card says Verifying payment (Zip 169), no waiting words.
  *   B  Alex's Home: nothing under 5 minutes; after 5 minutes ONE amber card "Check Ryan's $14", "<day>. Opened Venmo, nothing in your email
  *      yet.", Paid and Not paid; the Home badge counts it. Not paid: the card goes and Ryan owes $14 again. Paid: the card goes, Ryan stays paid.
  *   C  Players > Ryan > details: PAYMENT at the top, one switch "Pays another way"; ON: Ryan's I paid shows the card at once, "Tapped I paid."
@@ -79,7 +79,7 @@ async function main() {
   // Live has Alert cards ON for everyone (docs/STAGE_NOTES.md, Zip 13 Q4); the fake world starts with them off (plain cards).
   await ok(await put(areq, '/api/admin/alert-cards-switch', { on: true }), 'Alert cards on');
 
-  await check('A Open Venmo on the Pay sheet: the sheet closes, "Paid $14", no "Didn\'t pay?", no waiting words; one I paid', async () => {
+  await check('A Open Venmo on the Pay sheet: the sheet closes, the card says "Verifying payment" (Zip 169), no waiting words; one I paid', async () => {
     const a = await player('Ryan');
     const row = a.page.locator(`#row-${S[1]}`);
     let posts = 0;
@@ -92,7 +92,7 @@ async function main() {
     await a.page.waitForTimeout(2500);
     assert((await a.page.locator('dialog.sheet[open]').count()) === 0, 'the sheet closed');
     const text = squash(await row.innerText());
-    assert(/Paid \$14/.test(text), text);
+    assert(/Verifying payment/.test(text), text);
     assert(!/checking|waiting|confirm/i.test(text), `no waiting words: ${text}`); // Zip 167: the quiet "Didn't pay" link is allowed for 5 minutes
     const seat = await ryanSeat(S[1]);
     assert(seat.selfPaid === true && seat.paymentStatus === 'paid' && posts === 1, `${JSON.stringify(seat)} posts ${posts}`);

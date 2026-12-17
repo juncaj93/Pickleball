@@ -116,7 +116,7 @@ describe('(b) to (e) no money prompts until a court is booked', () => {
     const g = await shown(ctx, 'Blair');
     const mine = g.sessions.find((s) => s.id === noCourt.id)!.mine!;
     expect(mine.paymentStatus).toBe('paid');
-    expect(card(g, noCourt.id)).toMatch(/Paid/);
+    expect(card(g, noCourt.id)).toMatch(/Verifying payment/); // an unconfirmed I paid (Zip 169)
     expect(card(g, noCourt.id)).not.toMatch(/\bdue\b|I paid|Pay \$/);
   });
   it('(d) court booked: the pay prompts show for someone who is in and unpaid', async () => {
@@ -137,7 +137,7 @@ describe('(b) to (e) no money prompts until a court is booked', () => {
     expect(card(devon, booked.id)).toContain('Court not booked');
     const blair = await shown(ctx, 'Blair');
     expect(blair.sessions.find((s) => s.id === booked.id)!.mine!.paymentStatus).toBe('paid');
-    expect(card(blair, booked.id)).toMatch(/Paid/);
+    expect(card(blair, booked.id)).toMatch(/Verifying payment/); // an unconfirmed I paid (Zip 169)
     // Booked again: the prompt comes back.
     await ctx.organizer.call('POST', `/api/admin/sessions/${booked.id}/booked`, {});
     expect(card(await shown(ctx, 'Devon'), booked.id)).toMatch(/\$14 due|Pay/);

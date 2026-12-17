@@ -76,17 +76,17 @@ async function main() {
   // Live has Alert cards ON for everyone (docs/STAGE_NOTES.md, Zip 13 Q4); the fake world starts with them off (plain cards).
   await ok(await put(areq, '/api/admin/alert-cards-switch', { on: true }), 'Alert cards on');
 
-  await check('A Open Venmo, back out: the card says Paid $14 with a small "Didn\'t pay" link (44 px tap area)', async () => {
+  await check('A Open Venmo, back out: the card says "Verifying payment" with a small "Didn\'t pay?" link (44 px tap area; Zip 169 look)', async () => {
     const a = await player('Ryan');
     const row = a.page.locator(`#row-${S[1]}`);
     await row.locator('a.pay-btn').click();
     await a.page.locator('dialog.sheet[open]').waitFor();
     await a.page.locator('dialog.sheet[open] .pay-pair .btn').first().click();
     await a.page.waitForTimeout(2500);
-    assert(/Paid \$14/.test(squash(await row.innerText())), squash(await row.innerText()));
+    assert(/Verifying payment/.test(squash(await row.innerText())), squash(await row.innerText()));
     const link = row.locator('[data-take-back]');
     assert((await link.count()) === 1, 'the link');
-    assert(squash(await link.innerText()) === 'Didn’t pay', await link.innerText());
+    assert(squash(await link.innerText()) === 'Didn’t pay?', await link.innerText());
     const h = await link.evaluate((el) => parseFloat(getComputedStyle(el, '::before').height));
     assert(h >= 44, `tap area ${h}`);
     await a.page.screenshot({ path: path.join(SHOTS, 'A-link.png') });
@@ -112,14 +112,14 @@ async function main() {
     await adm.ctx.close();
   });
 
-  await check('C after 5 minutes the link is gone; Alex\'s Check card is the only answer', async () => {
+  await check('C after 5 minutes the link is gone (still "Verifying payment"); Alex\'s Check card is the only answer', async () => {
     const r = (await browser.newContext()).request;
     await post(r, '/api/me', { playerId: idOf('Ryan') });
     await ok(await post(r, `/api/sessions/${S[1]}/paid`, { paid: true, via: 'venmo' }), 'I paid (Open Venmo)');
     await clock(at + 5 * 60_000 + 20_000);
     const a = await player('Ryan');
     const row = a.page.locator(`#row-${S[1]}`);
-    assert(/Paid \$14/.test(squash(await row.innerText())), squash(await row.innerText()));
+    assert(/Verifying payment/.test(squash(await row.innerText())), squash(await row.innerText()));
     assert((await row.locator('[data-take-back]').count()) === 0, 'the link is still there');
     await a.ctx.close();
     const adm = await admin();

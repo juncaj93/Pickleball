@@ -138,5 +138,8 @@ module.exports = {
   'zip166',
   'zip168',
   'zip167',
+  'zip169',
+  'zip169-games',
+  'zip169-preview',
   ],
 };

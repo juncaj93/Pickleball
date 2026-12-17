@@ -244,16 +244,15 @@ async function main() {
   });
 
   // ---- D: Sign up from the slim row, motion ON: no punch
-  await check('D Sign up from the slim row (motion on): no ticket punch, "You’re on the list", the row says Lock in', async () => {
+  await check('D Sign up from the slim row (motion on): no ticket punch, no calendar step (Zip 169: Pay step, Pay later), the row says Lock in', async () => {
     const p = await player('Fh', { motion: true });
     await p.page.locator('[data-tc-slim-btn="signup"]').click();
     await p.page.locator('dialog[open] [data-level="300"]').click();
     await p.page.locator('dialog[open] [data-tm-next]').click();
-    await p.page.waitForTimeout(300);
-    // The date is picked: the one date starts picked (Sign up signs up at once).
-    assert((await p.page.locator('dialog[open] [data-day="2026-11-20"]').getAttribute('aria-pressed')) === 'true', 'the date is picked');
-    await p.page.locator('dialog[open] [data-tm-submit]').click();
-    await p.page.getByText('You’re on the list').first().waitFor({ timeout: 8000 });
+    // Zip 169: the date is already final, so there is no calendar step: Next puts the name on the list and Step 2 of 2 is the Pay step; Pay later keeps them on the list.
+    await p.page.locator('dialog[open] [data-tm-step="pay"]').waitFor({ timeout: 8000 });
+    await p.page.locator('dialog[open] [data-pay-later]').click();
+    await p.page.waitForTimeout(500);
     assert((await p.page.locator('[data-tc-punch], .tc-punching').count()) === 0, 'no punch');
     await p.page.locator('[data-tc-slim="lock"]').waitFor({ timeout: 8000 });
     assert(p.errors.length === 0, p.errors.join(' | '));

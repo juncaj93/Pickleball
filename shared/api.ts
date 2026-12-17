@@ -77,6 +77,8 @@ export interface PlayerSessionView {
      * the time their quiet "Didn't pay" link goes away. Missing: no link.
      */
     takeBackUntil?: string;
+    /** Zip 169: their own I paid is unconfirmed (not "Pays another way"): the card says "Verifying payment" (the link only while `takeBackUntil` is set). */
+    verifying?: true;
     /** When this sign-up started. A fresh "I'm in" after "I'm out" gets a new one. */
     signupAt: string;
     /** What they still owe for this session, after credit used on it (0 when paid). */

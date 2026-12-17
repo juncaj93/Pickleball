@@ -472,10 +472,9 @@ async function main() {
     await z.page.locator('[data-tc-signup]').click();
     await z.page.locator('[data-level="250"]').click();
     await z.page.locator('[data-tm-next]').click();
-    const open = await z.page.locator('dialog[open] button.tm-day.tm-open, dialog[open] button.tm-day.tm-on').evaluateAll((els) => els.map((e) => e.dataset.day));
-    assert(open.length === 1 && open[0] === finalDay, `open: ${open.join(',')}`);
-    assert(flat(await z.page.locator('[data-tm-picked]').innerText()).startsWith('1 picked'), 'the date starts picked');
-    await z.page.locator('[data-tm-submit]').click();
+    // Zip 169: the date is already final, so there is no calendar step: Next adds the name and the pay step follows; Pay later keeps Zoe on the list.
+    await z.page.locator('dialog[open] [data-tm-step="pay"]').waitFor({ timeout: 10000 });
+    await z.page.locator('dialog[open] [data-pay-later]').click();
     await z.page.locator('.tc[data-tc="lock"] [data-tc-lock]').waitFor({ timeout: 10000 });
     await z.ctx.close();
     const parkerDates = (await dash()).tournament.signups.find((s) => s.name === 'Parker').dates.join();

@@ -111,7 +111,7 @@ export async function buildSmallPreview(
   /** `zip63`: Zip 60's profile, then the Tournament test page's "Countdown: 2 days left" stage (tickets open, 6 paid; Vic sees the pay countdown). */
   /** `zip60`: Zip 60's profile (the players vote the format): the Zip 55 profile with NO tournament open (Alex taps Create, the default is "Let players vote"; the Tournament test page has the vote stages). */
   /** `zip66`: one more of last month's games, played by Vic, Reese, Rowan and Wren (Zip 66's "Not signed up" row: who played lately). */
-  opts: { calm?: boolean; zip49?: boolean; zip51?: boolean; zip55?: boolean; zip56?: boolean; zip60?: boolean; zip63?: boolean; zip66?: boolean; zip133?: boolean; zip140?: boolean; zip141?: boolean; zip145?: boolean } = {},
+  opts: { calm?: boolean; zip49?: boolean; zip51?: boolean; zip55?: boolean; zip56?: boolean; zip60?: boolean; zip63?: boolean; zip66?: boolean; zip133?: boolean; zip140?: boolean; zip141?: boolean; zip145?: boolean; zip169?: boolean } = {},
 ): Promise<Seed> {
   const keep: string[] = [];
   /** Zip 38 (Christmas skin): the games the player screens need to show it (tonight, tomorrow); kept in the calm profile, hidden from the organizer's lists. */
@@ -882,6 +882,17 @@ export async function buildSmallPreview(
       } finally {
         delete w.env.PREVIEW_CALM;
       }
+    }
+    // Zip 169 (🎾169.signup-verify): the Tournament test page's "169: sign-up and verifying" stage, on the calm world (the cleanup above empties the
+    // games and payments, so the stage runs after it): The Cold Open in 2 weeks (Quinn, Wren, Vic, Zoe, Reese, Parker to View as) and two games.
+    if (opts.zip169) {
+      w.env.PREVIEW_CALM = 'on';
+      try {
+        await w.org.ok('POST', '/api/admin/tournament-test', { stage: 'zip169_start' });
+      } finally {
+        delete w.env.PREVIEW_CALM;
+      }
+      summary.unshift('Zip 169 (start here): The Cold Open in 2 weeks, $18. View as Quinn (Sign up opens Pay Entry at once), Wren (new: step 1 of 2, step 2 of 2, Pay later), Vic (Lock in), Zoe (Verifying payment + Didn\u2019t pay?), Reese (Verifying, no link), Parker (locked in); two games: Parker verifying with the link, Sage verifying without it, Rowan Pay (blue). The test page has the night 3 days away (big card)');
     }
     summary.push(
       opts.zip55

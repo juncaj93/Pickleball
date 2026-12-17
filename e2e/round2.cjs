@@ -241,11 +241,11 @@ async function main() {
         const max = (list) => Math.max(...list.map((c) => c.h));
         const limits = [
           ['this', true, /Pay \$/, 250, 'THIS WEEK joined and owing'],
-          ['next', true, /Paid/, 205, 'NEXT WEEK joined and paid'],
+          ['next', true, /Paid|Verifying/, 215, 'NEXT WEEK joined and paid'],
           ['next', true, /Pay \$/, 215, 'NEXT WEEK joined and owing'],
           // Zip 113: LATER games are the Card cleanup look's smaller tinted card (no more flat rows), so they are a little taller.
           ['later', true, /Pay \$/, 200, 'LATER joined and owing'],
-          ['later', true, /Paid/, 200, 'LATER joined and paid'],
+          ['later', true, /Paid|Verifying/, 210, 'LATER joined and paid'],
           ['later', false, null, 170, 'LATER not joined'],
         ];
         for (const [tier, joined, text, limit, label] of limits) {
@@ -290,7 +290,7 @@ async function main() {
             if (c.chipBtn && c.tier === 'later' && c.chipBtn[0].b <= c.chipBtn[1].t + 1) assert(Math.abs(c.chipBtn[0].l - c.chipBtn[1].l) <= 2, `${name} later: the chip and the button below it do not line up`);
             else if (c.chipBtn) assert(Math.abs((c.chipBtn[0].t + c.chipBtn[0].b) / 2 - (c.chipBtn[1].t + c.chipBtn[1].b) / 2) <= 2, `${name} ${c.tier}: chip and button are not on one line ${JSON.stringify(c.chipBtn)} "${c.money}"`);
             assert(!/waitlist/i.test(c.money), `${name}: "${c.money}"`);
-            const kind = /Credit \$\d+ used \$\d+ due|Pay \$\d+ Credit \$\d+ used/.test(c.money) ? 'part credit' : /Use credit/.test(c.money) ? 'use credit' : /Pay \$\d+/.test(c.money) ? 'due + Pay' : /^Paid/.test(c.money) ? 'paid' : /Leave/.test(c.money) ? 'leave waitlist' : /Join/.test(c.money) ? 'join waitlist' : /I’m in/.test(c.money) ? "I’m in" : c.money;
+            const kind = /Credit \$\d+ used \$\d+ due|Pay \$\d+ Credit \$\d+ used/.test(c.money) ? 'part credit' : /Use credit/.test(c.money) ? 'use credit' : /Pay \$\d+/.test(c.money) ? 'due + Pay' : /^Paid|^Verifying payment/.test(c.money) ? 'paid' : /Leave/.test(c.money) ? 'leave waitlist' : /Join/.test(c.money) ? 'join waitlist' : /I’m in/.test(c.money) ? "I’m in" : c.money;
             seen.add(kind);
           }
           if (name === 'Sam') {

@@ -2065,3 +2065,71 @@ dialog.sheet.tc-tw-overlay {
 .tc-pay-row.tc-pay-credit {
   margin-top: 8px;
 }
+
+/* ---------- Zip 169 (mock 10): "✓ Locked in", the non-tappable outlined button in the site's green. The same size as Lock in (it fills the row's
+   first spot the same way), transparent inside, words #8fe0ad, 2 px line #4cc27a. The card is dark in both themes, so the same in both. ---------- */
+.tc-bar-row .tc-state.tc-lockedin {
+  box-sizing: border-box;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 10px;
+  border: 2px solid var(--card-ok-edge);
+  border-radius: 16px;
+  background: transparent;
+  color: var(--card-ok-fg);
+  font-weight: 800;
+  cursor: default;
+}
+.tc-lockedin-check {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+@media (max-width: 379px) {
+  .tc-bar-row .tc-state.tc-lockedin {
+    gap: 4px;
+    padding: 0 8px;
+    font-size: 1rem;
+  }
+  .tc-lockedin-check {
+    width: 16px;
+    height: 16px;
+  }
+}
+@media (max-width: 359px) {
+  .tc-bar-row .tc-state.tc-lockedin {
+    gap: 3px;
+    padding: 0 6px;
+    font-size: 0.95rem;
+  }
+  .tc-lockedin-check {
+    width: 14px;
+    height: 14px;
+  }
+}
+
+/* ---------- Zip 169 (mocks 6, 9): "Verifying payment" on the slim row and the big card. The card is dark in both themes, so the words are the
+   dark theme's light blue (#a8c7f4) in both, the faint ring white, the link white. ---------- */
+.tc-slim .vf,
+.tc-bar .vf {
+  --vf-blue: var(--card-info-fg);
+  --vf-ring: rgb(255 255 255 / 18%);
+  --vf-sub: rgb(255 255 255 / 56%);
+  --vf-link: var(--vf-link-on-card);
+}
+.tc-slim.tc-slim-vf {
+  display: block;
+  padding: 14px 16px 14px;
+}
+.tc-slim.tc-slim-vf .tc-slim-text {
+  gap: 6px;
+}
+.tc-bar .vf {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 2px 0 2px 2px;
+}
+.tc-bar:has(> .vf) {
+  padding-top: 4px;
+  align-items: flex-start;
+}

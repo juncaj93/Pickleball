@@ -491,7 +491,7 @@ async function main() {
 
     await check('paid cash: Drop out -> card out at once, "You dropped out. $14 back as credit." with Undo, CREDIT chip $14, nothing sent', async () => {
       const { ctx, page, seen } = await open('Casey');
-      assert(/Paid \$14/.test(await card(page, G[0]).innerText()), 'not Paid $14');
+      assert(/Verifying payment|\bPaid\b/.test(await card(page, G[0]).innerText()), 'not Paid / Verifying payment (Zip 169)');
       assert((await chipLabel(page)) === null, 'chip before the drop');
       await tapDrop(page, G[0]);
       await page.waitForFunction((id) => document.getElementById(`row-${id}`).dataset.mine !== 'in', G[0].id, { timeout: 600 });

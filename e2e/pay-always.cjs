@@ -192,7 +192,7 @@ async function main() {
     for (const q of ['?payalways=on', '?payalways=off']) {
       const { ctx, page } = await open('Casey', { query: q });
       const t = await text(page, A);
-      assert(/Paid \$14/.test(t) && !/\$14 due/.test(t), `${q}: ${t}`);
+      assert(/Verifying payment|\bPaid\b/.test(t) && !/\$14 due/.test(t), `${q}: ${t}`);
       await ctx.close();
     }
   });
@@ -201,11 +201,10 @@ async function main() {
     assert((await moneyNow()) === before, 'seats changed');
   });
 
-  await check('I paid on a Not booked game (test link on): the card says Paid $14 (Zip 160: no "Didn\'t pay?" for players), and the organizer sees the claim', async () => {
+  await check('I paid on a Not booked game (test link on): the card says Verifying payment (Zip 169), and the organizer sees the claim', async () => {
     const { ctx, page } = await open('Devon', { query: '?payalways=on' });
     await row(page, A).getByRole('button', { name: 'I paid' }).click();
-    await page.waitForFunction((id) => /Paid \$14/.test(document.querySelector(`#row-${id}`)?.textContent || ''), A.id, { timeout: 8000 });
-    assert(!/Didn’t pay/.test(await text(page, A)), `undo link: ${await text(page, A)}`);
+    await page.waitForFunction((id) => /Verifying payment/.test(document.querySelector(`#row-${id}`)?.textContent || ''), A.id, { timeout: 8000 });
     const g = await (await areq.get(`${BASE}/api/admin/dashboard`)).json();
     const seat = g.sessions.find((s) => s.id === A.id).roster.find((r) => r.name === 'Devon');
     assert(seat.paymentStatus === 'paid' && seat.selfPaid, `seat: ${JSON.stringify(seat)}`);

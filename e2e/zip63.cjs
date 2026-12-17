@@ -365,7 +365,8 @@ async function main() {
     assert(peakScale >= 1.15, `it pops (the site's m-ball-pop, up to 1.3x): peak ${peakScale}`);
     assert(peakBlur >= 12, `it glows (a big soft gold glow first): peak blur ${peakBlur}px`);
     assert(last.gold && !last.fresh && last.scale === 1 && last.blur === 0, `then the steady ring: ${JSON.stringify(last)}`);
-    assert(flat(await v.page.locator('.tc-short .tc-state').innerText()) === 'Locked in', 'Locked in (Zip 66b)');
+    // Zip 169: right after I paid the card says "Verifying payment" (Locked in comes when Alex or a Venmo email confirms).
+    assert(/Verifying payment/.test(flat(await v.page.locator('.tc-short .vf').innerText())), 'Verifying payment (Zip 169)');
     console.log(`      C2: gold ${firstGold.t - tapAt} ms after the I paid tap (the save’s round trip), ${popped.length} animated frames, peak scale ${peakScale}, peak glow ${peakBlur}px, steady at +${last.t - tapAt} ms`);
     await v.ctx.close();
   });
@@ -561,7 +562,7 @@ async function main() {
     await sheet.getByRole('button', { name: /I paid/ }).click();
     await v.page.locator('[data-pay-countdown]').waitFor({ state: 'detached', timeout: 10000 });
     // Round 2 (Alex, the trust rule): after I paid, "You're locked in" at once, a gold ball, no waiting words anywhere on the page.
-    await v.page.locator('.tc-short .tc-state', { hasText: 'Locked in' }).waitFor({ timeout: 10000 });
+    await v.page.locator('.tc-short .vf').waitFor({ timeout: 10000 }); // Zip 169: Verifying payment, then Locked in once confirmed
     assert((await v.page.locator('.tc-short .tc-gold').count()) === 7, 'the 7th ball is gold');
     assert(!/confirm|waiting/i.test(flat(await v.page.locator('body').innerText())), 'no waiting words');
     await v.ctx.close();

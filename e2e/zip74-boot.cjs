@@ -2,7 +2,7 @@
  * clock, the organizer's cookie, the Tournament test stages, and phones by name. Same pattern as e2e/zip72.cjs.
  */
 const { spawn, spawnSync } = require('node:child_process');
-const { readFileSync, mkdirSync, rmSync } = require('node:fs');
+const { readFileSync, mkdirSync, rmSync, openSync } = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 
@@ -26,7 +26,7 @@ async function boot({ port = Number(process.env.E2E_PORT) || 5476, seedIso = '20
   const server = spawn('npx', ['vite', '--port', String(port), '--strictPort'], {
     cwd: ROOT,
     env: { ...process.env, DEV_DB: dbFile, SETUP_TOKEN: `${name}-setup-token-0123456789`, DEV_CLOCK: '1', PREVIEW_CALM: calm ? 'on' : 'off', PB_PREVIEW_BUILD: '1' },
-    stdio: 'ignore',
+    stdio: process.env.E2E_SERVER_LOG ? ['ignore', openSync(process.env.E2E_SERVER_LOG, 'w'), openSync(process.env.E2E_SERVER_LOG, 'a')] : 'ignore',
     detached: true,
   });
   const stop = () => {

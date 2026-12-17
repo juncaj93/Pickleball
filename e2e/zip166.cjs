@@ -209,10 +209,10 @@ async function main() {
     await ctx.close();
   });
 
-  await check('paid: the pill only ("Paid $14"), exit button there, popup carries the credit sentence', async () => {
+  await check('paid: the pill only ("Paid", Zip 169: no amount), exit button there, popup carries the credit sentence', async () => {
     const { ctx, page } = await open('Wren', { width: 393 });
     const r = row(page, S[3]);
-    assert((await r.locator('[data-paid]').count()) === 1 && /Paid \$14/.test(await r.locator('[data-paid]').innerText()), 'Paid pill');
+    assert((await r.locator('[data-paid]').count()) === 1 && /^Paid/.test(await r.locator('[data-paid]').innerText()), 'Paid pill (Zip 169: no amount on it)');
     await r.locator('[data-exit]').click();
     const note = squash(await r.locator('[data-exit-pop]').innerText());
     assert(/Your spot opens up for someone else\./.test(note) && /credit/.test(note), `popup: ${note}`);

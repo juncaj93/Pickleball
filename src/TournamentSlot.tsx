@@ -21,6 +21,8 @@ export type TournamentPayInfo = {
   meName: string | null;
   /** Zip 160: the player's usable credit (CreditView.usableCents): ticket buttons show what is left to pay after it. */
   usableCents?: number;
+  /** Zip 169: this player is marked "Pays another way" (Zip 160): their I paid is not "verified", the Pay sheet closes at the tap as before. */
+  paysAnotherWay?: boolean;
   /** Zip 115 (Pick your partner): who this phone is, and the group's players (the sign up roster; names the server left out). */
   meId?: string | null;
   roster?: { id: string; name: string }[];

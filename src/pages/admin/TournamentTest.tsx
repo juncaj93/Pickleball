@@ -49,7 +49,16 @@ const ZIP141 = [
   },
   { stage: 'zip141_levels', label: 'Tournament sign-up with nobody signed up', line: 'The club has history (1 at 2.5, 3 at 3.0, 6 at 3.5) but nobody on this list. Sign up, step 1: all five circles empty. Sign up as Alex at 3.5, then View as Vic: one ball on 3.5 only.' },
 ] as const;
-const THIS_ZIP: readonly string[] = ZIP141.map((w) => w.stage);
+/** Zip 169 (🎾169.signup-verify): the sign-up flow, "Verifying payment" and the new buttons (server/zip169Test.ts). */
+const ZIP169 = [
+  {
+    stage: 'zip169_start',
+    label: '169: sign-up and verifying (start here)',
+    line: 'The Cold Open in 2 weeks, $18. View as Quinn (level kept): Sign up adds him unpaid and opens Pay Entry. Wren (new): Sign up, step 1 of 2, Next, step 2 of 2, Pay later. Vic: Lock in. Zoe: Verifying payment with Didn’t pay?. Reese: Verifying, no link. Parker: locked in. Games (Tue, Thu): Parker verifying, Sage verifying with no link, Rowan Pay (blue).',
+  },
+  { stage: 'zip169_big', label: '169: the big card (night in 3 days)', line: 'The same people, the night 3 days away: the big card. Zoe and Reese: Verifying payment, no Who’s in or Drop out. Parker: the outlined Locked in button next to Who’s in and Drop out. Vic: Lock in.' },
+] as const;
+const THIS_ZIP: readonly string[] = ZIP169.map((w) => w.stage);
 
 /**
  * Zip 88: picture 2's moment as a LOOK (that page only): Court 1 started a Round 4 game early while Court 2 still plays Round 3 at Play to 9.
@@ -72,6 +81,7 @@ const EARLY_LOOK: NightModel = {
 };
 
 const STAGES = [
+  ...ZIP169,
   ...ZIP141,
   ...WALK,
   // Zip 133 (🎾133.guest): the organizer brings a guest under his own name (server/zip133Test.ts).

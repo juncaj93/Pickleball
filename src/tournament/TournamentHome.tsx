@@ -17,14 +17,15 @@ import { recShown } from '../../shared/levelCheck';
 import { levelUpOnNext, signupStartLevel } from '../../shared/levelUp';
 import { formatPrice, venmoPayUrl } from '../../shared/money';
 import { api, ApiError, useNow, VIEW_ONLY_MESSAGE } from '../lib';
+import { serverNow } from '../serverClock';
 import { AlertCard } from '../AlertCard';
 import { missedDate, ticketStateOf } from '../../shared/tournamentNudge';
 import { slimTourOf, type SlimTour } from '../../shared/slimTour';
-import { TOUR_ROW_ACTION } from '../TourListRow';
+import { TOUR_ROW_ACTION, TOUR_ROW_UNPAID } from '../TourListRow';
 import { ConfirmDialog, Pickleball, Sheet, useToast } from '../ui';
-import type { ClaimVia } from '../../shared/payCheck';
-import { PaySheet } from '../PaySheet';
-import { TakeBackLink } from '../TakeBack';
+import { type ClaimVia, takeBackUntil } from '../../shared/payCheck';
+import { PayBody, type PayBodyProps, PaySheet } from '../PaySheet';
+import { TakeBackLink, Verifying } from '../TakeBack';
 import type { TournamentPayInfo } from '../TournamentSlot';
 import { type DayLook, LevelKey, LevelList, MonthCalendar, useMoreBelow, VoteList } from './parts';
 import { DayBody, GamesCard } from './GameDayView';
@@ -86,6 +87,10 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
   const [askOut, setAskOut] = useState(false);
   const [askShow, setAskShow] = useState(false);
   const [paying, setPaying] = useState<number | null>(null);
+  // Zip 169: the Pay sheet is the Sign up sheet's step 2 of 2 (a new sign-up on a tournament with tickets open); and when this phone has just
+  // sent its I paid (Open Venmo, Copy Venmo, I paid): the sheet stays and says "Verifying payment" (`sent`: the moment, on this phone's clock).
+  const [flow, setFlow] = useState<'signup' | null>(null);
+  const [sent, setSent] = useState<number | null>(null);
   // Zip 162: the Pay sheet's block (name, price, early line, credit), frozen when Lock in answers, so it always matches the title even if the
   // screen reloads under the open sheet (a later price, a deadline passing): the price this tap sent and the credit the server put on.
   const [payBlock, setPayBlock] = useState<ReturnType<typeof paySheetLines> | null>(null);
@@ -127,8 +132,8 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
   }
 
   /** Lock my spot / Hold my spot: credit goes on at once; what is left opens the Pay sheet. */
-  async function lock(intent: 'lock' | 'hold', before?: () => Promise<unknown>) {
-    if (!k) return;
+  async function lock(intent: 'lock' | 'hold', before?: () => Promise<unknown>, quiet = false): Promise<{ result: string; creditUsedCents: number; dueCents: number } | null> {
+    if (!k) return null;
     // Zip 160: the "Can you make it?" card is gone; a player on the list who did not pick the date taps the card's Lock in instead, and that
     // puts the picked date on their sign-up first (exactly what that card's I'm in did). Can't make it is the card's Drop out.
     if (!before && intent === 'lock' && missed && t.finalDate) {
@@ -149,6 +154,8 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
         const used = r.creditUsedCents > 0 ? ` ${formatPrice(r.creditUsedCents)} credit used.` : '';
         if (r.result === 'locked') return `You’re locked in.${used}`;
         if (r.result === 'held') return `Your spot is held.${used}`;
+        // Zip 169: the Pay sheet opens right away from sign-up (its own words), so no toast on top of it.
+        if (quiet) return '';
         return r.creditUsedCents > 0 ? `${formatPrice(r.creditUsedCents)} credit used. ${formatPrice(r.dueCents)} left to pay.` : `Pay ${org} ${formatPrice(r.dueCents)}`;
       },
     );
@@ -158,6 +165,7 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
     }
     // The date went on but the lock failed: show what is true now (the alert is gone; Lock my spot is on the card).
     if (!res && added) void onChanged();
+    return res ?? null;
   }
 
   // Zip 160: also sent by Open Venmo or Copy Venmo on the Pay sheet (`via`: History says how, keepalive as the phone hands over to Venmo). The
@@ -166,18 +174,52 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
     if (paying === null) return;
     const held = k?.mine?.place === 'line' || ticketStateOf(t) === 'line';
     const cents = paying;
-    // Zip 63: the sheet closes at the tap, so the card (and its new gold ball's pop) is in view when the answer lands. A failed save shows its
-    // error and opens the sheet again.
+    const post = () => api('POST', '/api/tournament/paid', { tournamentId: t.id, cents, ...(via ? { via } : {}) }, via ? { keepalive: true } : {});
+    // Zip 169: a Venmo payer's sheet stays open and turns into "Verifying payment" (Done, and "Didn't pay?" for 5 minutes); the card behind it
+    // says the same. No toast on top of it. A failed save shows its error and the Pay buttons again.
+    if (pay.paysAnotherWay !== true) {
+      setSent(serverNow());
+      const ok = await run(post, '');
+      if (!ok) setSent(null);
+      return;
+    }
+    // "Pays another way" is as it was (Zip 63): the sheet closes at the tap, so the card (and its new gold ball's pop) is in view when the answer
+    // lands. A failed save shows its error and opens the sheet again.
     setPaying(null);
+    setFlow(null);
     // Paid from the card's overlay: it closes too, so the card and its new gold ball are what they see.
     setSheet(null);
     // Copy Venmo already said "Copied @alex": no second toast over it (the card itself shows Locked in).
-    const ok = await run(
-      () => api('POST', '/api/tournament/paid', { tournamentId: t.id, cents, ...(via ? { via } : {}) }, via ? { keepalive: true } : {}),
-      via === 'copy' ? '' : held ? 'Thanks. Your spot is held.' : 'Thanks. You’re locked in.',
-    );
+    const ok = await run(post, via === 'copy' ? '' : held ? 'Thanks. Your spot is held.' : 'Thanks. You’re locked in.');
     if (!ok) setPaying(cents);
   }
+
+  /** Zip 169: the Pay sheet goes away (X, swipe down, Pay later, Done): the player stays on the list, whatever they sent or did not. */
+  function closePay() {
+    setPaying(null);
+    setSent(null);
+    if (flow === 'signup') {
+      setFlow(null);
+      setSheet((cur) => (cur === 'signup' ? null : cur));
+    }
+  }
+  const verifyingNow = sent !== null || !!k?.mine?.verifying;
+  const verifyUntil = k?.mine?.takeBackUntil ?? (sent !== null ? (takeBackUntil(new Date(sent).toISOString()) ?? undefined) : undefined);
+  /** "Didn't pay?": the I paid goes (Zip 167's route); the Pay buttons come back on the sheet, Lock in on the card. */
+  const takeBack = async () => {
+    const res = await run(() => api('POST', '/api/tournament/unpaid', { tournamentId: t.id }), '');
+    // `changed: false` = too late (5 minutes passed) or Alex answered meanwhile: the card tells what is true now, the sheet keeps "Verifying".
+    if (res && (res as { changed?: boolean }).changed !== false) setSent(null);
+  };
+  // Alex answered Not paid (or the claim is gone) while the sheet is open: the Pay buttons are back, so "Verifying payment" must not stay.
+  useEffect(() => {
+    if (sent !== null && !busy && k?.mine && !k.mine.verifying && k.mine.creditCents + k.mine.paidCents < k.priceCents) setSent(null);
+  }, [k]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Confirmed while the sheet shows "Verifying payment" (a Venmo email matched, or Alex marked it paid): there is nothing left to do here.
+  const settled = sent !== null && !!k?.mine && k.mine.creditCents + k.mine.paidCents >= k.priceCents;
+  useEffect(() => {
+    if (settled) closePay();
+  }, [settled]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function joinWaitlist() {
     const ok = await run(() => api('POST', '/api/tournament/waitlist', { tournamentId: t.id }), "You’re on standby");
@@ -221,11 +263,57 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
   const keeps = k?.dropKeeps === true;
   const venmo = venmoPayUrl(pay.group.venmoUrl, paying ?? 0, `${t.name} ticket${pay.meName ? ` - ${pay.meName}` : ''}`);
 
+  /**
+   * Zip 169: Sign up. A player whose level is already picked (they were on the list before) with the date already final and no partner to pick
+   * has nothing to ask: the tap adds them to the list, unpaid, and opens the Pay Entry sheet (tickets open). Everyone else gets the Sign up sheet.
+   */
+  function startSignUp() {
+    setPresetPartner(null);
+    const quick = t.lockedLevel != null && !t.partner && !!t.finalDate && t.openDates.length === 1 && t.openDates[0] === t.finalDate;
+    if (quick) void submitSignUp(t.lockedLevel!, [t.finalDate!], null, null, false);
+    else setSheet('signup');
+  }
+  /**
+   * Zip 169: the sign-up itself. The name goes on the list UNPAID first. With the date final and tickets open, the Pay sheet follows at once
+   * (credit goes on first, as Lock in does): inside the Sign up sheet as its step 2 of 2 (`inSheet`), or on its own as Pay Entry. Backing out of
+   * it leaves them on the list, and the card's Lock in opens it again. A date still to pick: the sign-up alone, as before.
+   */
+  async function submitSignUp(level: number, dates: string[], vote: FormatVote | null, partnerId: string | null, inSheet: boolean) {
+    const save = () => api('POST', '/api/tournament/signup', { tournamentId: t.id, level, dates, ...(vote ? { formatVote: vote } : {}), ...(partnerId ? { partnerId } : {}) });
+    const payNext = t.status === 'tickets' && !!t.finalDate && !!k && !k.closed && !k.full;
+    const ok = await run(save, payNext ? '' : "You’re on the list");
+    if (!ok) return;
+    if (payNext) {
+      const res = await lock('lock', undefined, true);
+      if (res && res.result === 'due' && res.dueCents > 0) {
+        if (inSheet) setFlow('signup');
+        return;
+      }
+      // Credit covered it (locked in), or it did not go (lock said why): they are on the list either way.
+      if (!res) toast('You’re on the list');
+    }
+    setSheet(null);
+  }
+
+  // Zip 169: the Pay sheet's inside, the same for the Pay Entry sheet and for the sign-up's step 2 of 2.
+  const payProps: PayBodyProps = {
+    g: pay,
+    cents: paying ?? 0,
+    pay: venmo,
+    onTapPay: () => undefined,
+    onPaid: () => void iPaid(),
+    onClaim: venmo.url ? (via) => void iPaid(via) : undefined,
+    busy,
+    saving: busy,
+    ticket: payBlock ? { name: t.name, ...payBlock } : undefined,
+    onLater: closePay,
+    verifying: verifyingNow ? { until: verifyUntil, onDone: () => { closePay(); setSheet((cur) => (cur === 'overlay' ? null : cur)); }, onDidntPay: () => void takeBack() } : null,
+  };
+
   // Zip 162: the slim row's one button does exactly what the big card's same button does (the same sheets and flows).
   const slimTap = (sl: SlimTour) => () => {
     if (sl.action === 'signup') {
-      setPresetPartner(null);
-      setSheet('signup');
+      startSignUp();
     } else if (sl.action === 'find') setSheet('find');
     else if (sl.action === 'lock') void lock('lock');
     else if (sl.action === 'hold') void lock('hold');
@@ -236,10 +324,18 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
   // Zip 163: the tournament's row in the games list (src/TourListRow.tsx) sends its button here; it runs exactly what the slim row's button runs.
   const slimRef = useRef<(() => void) | null>(null);
   slimRef.current = slim ? slimTap(slim) : null;
+  // Zip 169: the same row's "Didn't pay?" (while verifying).
+  const takeBackRef = useRef<(() => void) | null>(null);
+  takeBackRef.current = () => void takeBack();
   useEffect(() => {
     const on = () => slimRef.current?.();
+    const off = () => takeBackRef.current?.();
     window.addEventListener(TOUR_ROW_ACTION, on);
-    return () => window.removeEventListener(TOUR_ROW_ACTION, on);
+    window.addEventListener(TOUR_ROW_UNPAID, off);
+    return () => {
+      window.removeEventListener(TOUR_ROW_ACTION, on);
+      window.removeEventListener(TOUR_ROW_UNPAID, off);
+    };
   }, []);
 
   // Zip 79: an ended tournament is one row (the name and Standings); on the night a player in it keeps Your rounds / Your games under it, and an
@@ -298,7 +394,7 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
       )}
       {/* Zip 57: on game night (the live window) the live view takes the ticket's place; before it the ticket stays as it is (zip 66's one row). */}
       {t.day?.today || t.reveal ? null : slim ? (
-        <SlimRow t={t} slim={slim} busy={busy} onTap={slimTap(slim)} />
+        <SlimRow t={t} slim={slim} busy={busy} onTap={slimTap(slim)} onDidntPay={() => void takeBack()} />
       ) : (
         <TicketCard
           t={t}
@@ -307,24 +403,16 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
           partnerName={partnerShown}
           onFind={() => setSheet('find')}
           onChange={() => setSheet('change')}
-          onSignUp={() => {
-            setPresetPartner(null);
-            setSheet('signup');
-          }}
+          onSignUp={startSignUp}
           onWho={() => setSheet(t.status === 'tickets' ? 'overlay' : 'who')}
           onEdit={() => setSheet('edit')}
           onDropOut={() => setAskOut(true)}
           onLock={() => void lock('lock')}
           onHold={() => void lock('hold')}
           onJoin={() => void joinWaitlist()}
+          onDidntPay={() => void takeBack()}
           usable={usable}
         />
-      )}
-      {/* Zip 167: "Didn't pay", for 5 minutes after an unconfirmed I paid (Open Venmo, then backed out): the ticket goes back to unpaid. */}
-      {k?.mine?.takeBackUntil && !(t.day?.today || t.reveal) && (
-        <div className="tc-takeback">
-          <TakeBackLink until={k.mine.takeBackUntil} disabled={busy} onTap={() => void run(() => api('POST', '/api/tournament/unpaid', { tournamentId: t.id }), '')} />
-        </div>
       )}
       {/* Zip 57: Your team, Your games, All teams or the pools; on game night the one big card, Standings and Currently playing. */}
       {/* Zip 61: the Americano night (Your rounds; on the night the round card, Standings with points, Currently playing). */}
@@ -346,21 +434,7 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
           />
         </Sheet>
       )}
-      {k && (
-        <PaySheet
-          g={pay}
-          open={paying !== null}
-          onClose={() => setPaying(null)}
-          cents={paying ?? 0}
-          pay={venmo}
-          onTapPay={() => undefined}
-          onPaid={() => void iPaid()}
-          onClaim={venmo.url ? (via) => void iPaid(via) : undefined}
-          busy={busy}
-          saving={busy}
-          ticket={payBlock ? { name: t.name, ...payBlock } : undefined}
-        />
-      )}
+      {k && <PaySheet {...payProps} open={paying !== null && flow !== 'signup'} onClose={closePay} />}
       <SignUpSheet
         org={org}
         key={`signup-${sheet === 'signup'}-${presetPartner ?? ''}`}
@@ -370,13 +444,17 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
         roster={roster}
         meId={pay.meId ?? null}
         preset={presetPartner}
-        onClose={closeSheet('signup')}
-        onSubmit={async (level, dates, vote, partnerId) => {
-          const save = () => api('POST', '/api/tournament/signup', { tournamentId: t.id, level, dates, ...(vote ? { formatVote: vote } : {}), ...(partnerId ? { partnerId } : {}) });
-          // Zip 162: no ticket punch (Zip 59's animation is gone): straight to "You're on the list" (the toast and the card), for everyone.
-          const ok = await run(save, "You’re on the list");
-          if (ok) setSheet(null);
+        onClose={() => {
+          closeSheet('signup')();
+          // Zip 169: backing out of the pay step (X, swipe down) leaves them on the list, unpaid.
+          setFlow(null);
+          setPaying(null);
+          setSent(null);
         }}
+        // Zip 162: no ticket punch (Zip 59's animation is gone): straight to "You're on the list" (the toast and the card), for everyone.
+        // Zip 169: with the date final and tickets open, the Pay step follows inside this sheet.
+        onSubmit={(level, dates, vote, partnerId) => submitSignUp(level, dates, vote, partnerId, true)}
+        payStep={flow === 'signup' && paying !== null ? <PayBody {...payProps} /> : null}
       />
       {signed && (
         <EditSheet
@@ -530,8 +608,18 @@ const TZ = 'America/Detroit';
  * row: the name and "Tue, Jan 19 · 7:30 PM" on the left, the big card's main button on the right (lime; Who's in gray, as on the big card).
  * No date block, no balls. Tapping the row itself does nothing.
  */
-function SlimRow({ t, slim, busy, onTap }: { t: PlayerTournamentView; slim: SlimTour; busy: boolean; onTap: () => void }) {
+function SlimRow({ t, slim, busy, onTap, onDidntPay }: { t: PlayerTournamentView; slim: SlimTour; busy: boolean; onTap: () => void; onDidntPay: () => void }) {
   const gray = slim.action === 'who';
+  // Zip 169 (mock 6): while their I paid is being verified the row is the name and "Verifying payment" (the link for 5 minutes), no button.
+  if (t.me && t.tickets?.mine?.verifying)
+    return (
+      <section className="tc-slim tc-slim-vf" aria-label={`${t.name}, verifying payment`} data-tc-slim={slim.action} data-tc-slim-verifying>
+        <div className="tc-slim-text">
+          <h2 className="tc-slim-name">{t.name}</h2>
+          <Verifying right={<TakeBackLink until={t.tickets.mine.takeBackUntil} disabled={busy} onTap={onDidntPay} />} />
+        </div>
+      </section>
+    );
   return (
     <section className="tc-slim" aria-label={`${t.name}, ${slim.when}`} data-tc-slim={slim.action}>
       <div className="tc-slim-text">
@@ -794,6 +882,7 @@ export function TicketCard({
   onLock,
   onHold,
   onJoin,
+  onDidntPay,
   tz = 'America/Detroit',
   partnerName = '',
   onFind,
@@ -818,6 +907,8 @@ export function TicketCard({
   onLock: () => void;
   onHold: () => void;
   onJoin: () => void;
+  /** Zip 169: "Didn't pay?" on the verifying card (the same take-back the Pay sheet has). */
+  onDidntPay?: () => void;
 }) {
   const signed = t.me !== null;
   const picked = !!t.finalDate && (t.status === 'date_picked' || t.status === 'tickets');
@@ -837,6 +928,18 @@ export function TicketCard({
       c.claimCents > 0 ? `Your ${formatPrice(c.claimCents + c.backCents)} comes back as credit.` : c.backCents > 0 ? `Your ${formatPrice(c.backCents)} is back as credit.` : 'This tournament is canceled.';
     return <CardShell t={t} data="canceled" muted kicker="Canceled" bar={<Aside>{money}</Aside>} />;
   }
+
+  // ---- Zip 169 (mock 9): while their I paid is being verified the bar is just that: the spinner, "Verifying payment", "Didn't pay?" for 5
+  // minutes on the right and "You can leave this page." under it. No Who's in, no Drop out until it is confirmed (or Alex answers it). ----
+  if (k?.mine?.verifying && s)
+    return (
+      <CardShell
+        t={t}
+        data="verifying"
+        balls
+        bar={<Verifying right={<TakeBackLink until={k.mine.takeBackUntil} disabled={busy} onTap={onDidntPay ?? (() => undefined)} />} />}
+      />
+    );
 
   const lime = (label: string, fn: () => void, data: string, wide = false) => (
     <button type="button" className={wide ? 'tc-btn tc-lime tc-wide' : 'tc-btn tc-lime'} disabled={busy} onClick={fn} {...{ [data]: '' }}>
@@ -910,8 +1013,16 @@ export function TicketCard({
         <button type="button" className={`tc-btn tc-lime${long}`} disabled={busy} onClick={act} {...{ [actData]: '' }}>
           {label}
         </button>
+      ) : s === 'in' ? (
+        // Zip 169 (mock 10): locked in is a non-tappable outlined button in the site's green, the same size as Lock in: "✓ Locked in".
+        <span className="tc-state tc-lockedin" data-tc-sub data-tc-locked>
+          <svg className="tc-lockedin-check" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+            <path d="M4.5 10.5l3.5 3.5 7.5-8" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          {label}
+        </span>
       ) : (
-        <span className={`${s === 'in' ? 'tc-state tc-state-lime' : 'tc-state'}${long}`} data-tc-sub>
+        <span className={`tc-state${long}`} data-tc-sub>
           {label}
         </span>
       );
@@ -1200,14 +1311,17 @@ function SignUpSheet({
   roster = [],
   meId = null,
   preset = null,
+  payStep = null,
 }: {
   t: PlayerTournamentView;
+  /** Zip 169 (mock 3): the Pay sheet's inside, shown as this sheet's step 2 of 2 once the name is on the list (null until then). */
+  payStep?: ReactNode;
   /** The organizer's first name, for "Not sure? Ask Alex." */
   org: string;
   open: boolean;
   busy: boolean;
   onClose: () => void;
-  onSubmit: (level: number, dates: string[], vote: FormatVote | null, partnerId: string | null) => void;
+  onSubmit: (level: number, dates: string[], vote: FormatVote | null, partnerId: string | null) => void | Promise<unknown>;
   /** Zip 115: Pick your partner's roster (the group's players) and who this phone is; `preset`: Agree on an ask picked that partner. */
   roster?: Roster;
   meId?: string | null;
@@ -1228,13 +1342,23 @@ function SignUpSheet({
   // when it DIFFERS from the previous level (higher or lower). Zip 127 (Alex, Dec 4; replaces "the previous level stays picked"): the sheet
   // opens with that Rec SELECTED; the previous level keeps its gray PREVIOUS pill and one tap switches back.
   const recommended = recShown(t.recommendedLevel, previous) ? t.recommendedLevel! : null;
-  // Steps: 1 level, 2 partner (Pick your partner only), 3 dates. A level picked before skips step 1 (Alex: a level is picked once).
-  const firstStep: 1 | 2 | 3 = locked === null ? 1 : partnerOn ? 2 : 3;
-  const [step, setStep] = useState<1 | 2 | 3>(firstStep);
-  const steps = [...(locked === null ? [1] : []), ...(partnerOn ? [2] : []), 3] as const;
+  // Steps: 1 level, 2 partner (Pick your partner only), 3 dates, 4 pay (Zip 169). A level picked before skips step 1 (Alex: a level is picked once).
+  // Zip 169 (Alex): a date already final has no calendar step; the last question adds the name to the list (unpaid) and, with tickets open, the
+  // pay step follows (Step 2 of 2 · Pay your ticket). The pay step is only a picture of what is coming here; its buttons are the parent's.
+  const skipDates = !!t.finalDate && t.openDates.length === 1 && t.openDates[0] === t.finalDate;
+  const payNext = skipDates && t.status === 'tickets' && !!t.tickets && !t.tickets.closed && !t.tickets.full;
+  const stepList: (1 | 2 | 3 | 4)[] = [...(locked === null ? [1 as const] : []), ...(partnerOn ? [2 as const] : []), ...(skipDates ? [] : [3 as const]), ...(payNext ? [4 as const] : [])];
+  if (stepList.length === 0) stepList.push(3);
+  const firstStep = stepList[0];
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(firstStep);
+  const steps = stepList;
   const stepNo = (n: number) => steps.indexOf(n as never) + 1;
   const stepWords = (n: number, words: string) => (steps.length > 1 ? `Step ${stepNo(n)} of ${steps.length} · ${words}` : words);
-  const afterLevel = () => setStep(partnerOn ? 2 : 3);
+  // The last question before the pay step (or the dates): it sends the sign-up when there are no dates to pick.
+  const lastForm = stepList.filter((n) => n !== 3 && n !== 4).at(-1);
+  const sendsFrom = (n: 1 | 2) => skipDates && lastForm === n;
+  const afterLevel = () => (sendsFrom(1) ? send() : setStep(partnerOn ? 2 : 3));
+  const nextWords = payNext ? 'Next' : 'Sign up';
   const [level, setLevel] = useState<number | null>(() => signupStartLevel(locked, previous, recommended));
   // Zip 79: Next on a level HIGHER than the previous one plays the level up first (once per level reached in this sheet: going Back and Next
   // again on the same level does not play it again; picking higher still does). Zip 127: the same moment for a higher Rec the sheet opened on;
@@ -1255,18 +1379,23 @@ function SignUpSheet({
   const [pickedRaw, setPicked] = useState<string[]>(t.openDates.length === 1 ? [...t.openDates] : []);
   // Only the dates still open count: one that closed while the sheet was open (the date was picked, midnight passed) drops out, never sent.
   const picked = pickedRaw.filter((d) => t.openDates.includes(d));
-  const send = () => level !== null && onSubmit(level, picked, t.formatTbd ? vote : null, partnerOn ? partner : null);
+  const send = (who: string | null = partner) => level !== null && onSubmit(level, picked, t.formatTbd ? vote : null, partnerOn ? who : null);
   const people = partnerOn ? pickable(roster, t.partner, meId) : [];
   return (
     <Sheet calmFocus open={open} title="Sign up" onClose={onClose} className="tm-sheet">
       {steps.length > 1 && (
         <div className={steps.length === 3 ? 'tm-steps tm-steps-3' : 'tm-steps'} aria-hidden="true">
           {steps.map((n) => (
-            <span key={n} className={stepNo(n) <= stepNo(step) ? 'on' : undefined} />
+            <span key={n} className={stepNo(n) <= stepNo(payStep ? 4 : step) ? 'on' : undefined} />
           ))}
         </div>
       )}
-      {step === 1 ? (
+      {payStep ? (
+        <div data-tm-step="pay">
+          <p className="tm-eyebrow">{stepWords(4, 'Pay your ticket')}</p>
+          {payStep}
+        </div>
+      ) : step === 1 ? (
         <div data-tm-step="1">
           <p className="tm-eyebrow">{stepWords(1, 'Your level')}</p>
           <LevelList value={level} onPick={setLevel} previous={previous ?? undefined} recommended={recommended ?? undefined} counts={t.levelCounts} />
@@ -1278,8 +1407,8 @@ function SignUpSheet({
             {t.levelCounts && <LevelKey />}
           </div>
           <SheetBottom>
-            <button type="button" className="btn" disabled={level === null || levelUp !== null} onClick={next} data-tm-next>
-              Next
+            <button type="button" className="btn" disabled={level === null || levelUp !== null || (sendsFrom(1) && busy)} onClick={next} data-tm-next>
+              {sendsFrom(1) ? (busy ? 'Signing up…' : nextWords) : 'Next'}
             </button>
           </SheetBottom>
           {levelUp && open && (
@@ -1304,7 +1433,8 @@ function SignUpSheet({
             onPick={setPartner}
             onOpen={() => {
               setPartner(null);
-              setStep(3);
+              if (sendsFrom(2)) void send(null);
+              else setStep(3);
             }}
           />
           <SheetBottom>
@@ -1313,8 +1443,8 @@ function SignUpSheet({
                 Back
               </button>
             )}
-            <button type="button" className="btn" disabled={!partner} onClick={() => setStep(3)} data-tm-next>
-              Next
+            <button type="button" className="btn" disabled={!partner || (sendsFrom(2) && busy)} onClick={() => (sendsFrom(2) ? send() : setStep(3))} data-tm-next>
+              {sendsFrom(2) ? (busy ? 'Signing up…' : nextWords) : 'Next'}
             </button>
           </SheetBottom>
         </div>

@@ -192,7 +192,8 @@ async function main() {
       const { ctx, page } = await playerPage('Rowan', { scheme });
       const c = card(page, gB.id);
       await c.scrollIntoViewIfNeeded();
-      assert(/Paid \$28/.test(await c.locator('[data-paid]').innerText()), await c.locator('[data-paid]').innerText());
+      assert(/^Paid/.test(await c.locator('[data-paid]').innerText()) // Zip 169: no amount on the chip
+        , await c.locator('[data-paid]').innerText());
       const links = (await c.locator('.inline-links button').allInnerTexts()).map(flat);
       // Zip 166: Remove guest is still a link; Drop out is the exit button.
       assert(links.includes('Remove guest') && !links.includes('Drop out') && (await c.locator('[data-exit]').count()) === 1, `links: ${links}`);
@@ -296,7 +297,7 @@ async function main() {
       await page.waitForTimeout(1500);
       const after = card(page, gB.id);
       await page.evaluate((id) => document.getElementById(`row-${id}`)?.scrollIntoView({ block: 'center' }), gB.id);
-      assert(/Paid \$14/.test(await after.locator('[data-paid]').innerText()), 'Paid $14 now');
+      assert(/^Paid/.test(await after.locator('[data-paid]').innerText()), 'Paid now (Zip 169: no amount on the chip)');
       assert(flat(await after.locator('.names-line').first().innerText()) === 'Rowan, Parker, Christopher', 'Sam is off the list');
       assert((await after.locator('[data-remove-guest]').count()) === 0, 'no Remove guest any more');
       const chip = flat(await page.locator('header').first().innerText());

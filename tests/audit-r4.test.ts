@@ -124,6 +124,10 @@ async function phone(w: World, name: string, device = 0): Promise<Client> {
   return c;
 }
 const raw = (w: World) => w.app.db.raw;
+/** Zip 169: the server lets a player take an I paid back for 5 minutes only. These tests are about the races of the take-back, so the tap is
+ *  made "just now" (its time moved to the clock) right before the call. */
+const justTapped = (w: World, sid: string, name: string) =>
+  raw(w).prepare('UPDATE session_players SET self_paid_at = ? WHERE session_id = ? AND player_id = ? AND self_paid_at IS NOT NULL').run(new Date(w.app.now).toISOString(), sid, w.ids[name]);
 /** Zip 86 round 2: a game saved on the old court waitlist before it was removed (as the old Waitlist tap wrote it); it acts as Not booked. */
 const oldWaitlist = (w: World, sid: string) =>
   void raw(w).prepare("UPDATE sessions SET booking_status = 'unavailable', court_state = 'waitlist', status = 'planned' WHERE id = ?").run(sid);
@@ -207,7 +211,10 @@ async function unmark(w: World, name: string, sid: string, org: Client = w.org, 
 const claim = (w: World, name: string, sid: string, paid: boolean, org: Client = w.org) =>
   clearing(w, name, sid, () => org.call('POST', `/api/admin/sessions/${sid}/claim`, { playerId: w.ids[name], paid }));
 const didntPay = async (w: World, name: string, sid: string, device = 0) =>
-  clearing(w, name, sid, async () => (await phone(w, name, device)).call('POST', `/api/sessions/${sid}/paid`, { paid: false }));
+  clearing(w, name, sid, async () => {
+    justTapped(w, sid, name);
+    return (await phone(w, name, device)).call('POST', `/api/sessions/${sid}/paid`, { paid: false });
+  });
 const finalize = (w: World, sid: string, played: string[] | 'everyone', org: Client = w.org) =>
   org.call('POST', `/api/admin/sessions/${sid}/finalize`, played === 'everyone' ? { everyone: true } : { played: played.map((n) => w.ids[n]) });
 const reopen = (w: World, sid: string, org: Client = w.org) => org.call('POST', `/api/admin/sessions/${sid}/reopen`, {});
@@ -518,7 +525,10 @@ async function runSeq(seed: number, stats: { steps: number; seqs: number }, mode
     }
     if (a === 'didntpay') {
       const [n, g] = pickSeat(SELF);
-      return { act: "didn’t pay?", label: `${n} didn’t pay? ${dayOf(g.startsAt)}#${dev}`, kind: 'clear', seat: [g.id, w.ids[n]], run: async () => (await phone(w, n, dev)).call('POST', `/api/sessions/${g.id}/paid`, { paid: false }) };
+      return { act: "didn’t pay?", label: `${n} didn’t pay? ${dayOf(g.startsAt)}#${dev}`, kind: 'clear', seat: [g.id, w.ids[n]], run: async () => {
+          justTapped(w, g.id, n);
+          return (await phone(w, n, dev)).call('POST', `/api/sessions/${g.id}/paid`, { paid: false });
+        } };
     }
     const [n, g] = pickSeat(OWES);
     return {
@@ -1482,7 +1492,10 @@ describe('second pass: two devices at once on a finalized seat whose credit cove
   const taps = {
     unmark: (w: World, g: any, dev: 0 | 1) => (dev ? w.org2 : w.org).call('POST', `/api/admin/sessions/${g.id}/payment`, { playerId: w.ids.Blair, paid: false }),
     mark: (w: World, g: any, dev: 0 | 1) => (dev ? w.org2 : w.org).call('POST', `/api/admin/sessions/${g.id}/payment`, { playerId: w.ids.Blair, paid: true }),
-    didntpay: async (w: World, g: any, dev: 0 | 1) => (await phone(w, 'Blair', dev)).call('POST', `/api/sessions/${g.id}/paid`, { paid: false }),
+    didntpay: async (w: World, g: any, dev: 0 | 1) => {
+      justTapped(w, g.id, 'Blair');
+      return (await phone(w, 'Blair', dev)).call('POST', `/api/sessions/${g.id}/paid`, { paid: false });
+    },
     reopen: (w: World, g: any, dev: 0 | 1) => reopen(w, g.id, dev ? w.org2 : w.org),
   };
   type T = keyof typeof taps;
@@ -1541,7 +1554,10 @@ describe('third pass: Unmark / Didn\'t pay? read one game, another device change
             const res =
               who === 'org'
                 ? await w.org.call('POST', `/api/admin/sessions/${g.id}/payment`, { playerId: w.ids.Blair, paid: false })
-                : await (await phone(w, 'Blair')).call('POST', `/api/sessions/${g.id}/paid`, { paid: false });
+                : await (async () => {
+                    justTapped(w, g.id, 'Blair');
+                    return (await phone(w, 'Blair')).call('POST', `/api/sessions/${g.id}/paid`, { paid: false });
+                  })();
             const dM = totalMoney(w).total - m0;
             const label = `${who} ${other}: ${res.status} ${res.text} / ${run.map((x) => x.status)}`;
             expect(run.length, `${label}: the other device ran inside the window`).toBeGreaterThan(0);

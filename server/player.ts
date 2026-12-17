@@ -343,7 +343,9 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
       // Zip 167: the quiet "Didn't pay" link, only while their own I paid is unconfirmed and young (never for "Pays another way").
       const seatRow = view.mine && me ? (rosters.get(s.id) ?? []).find((r) => r.player_id === me.id) : undefined;
       const until = seatRow && view.mine && view.mine.paymentStatus === 'paid' && seatRow.self_paid_at && !seatRow.refunded_at && view.mine.status === 'confirmed' && !meIsOrganizer && Number(me?.pays_another_way) !== 1 ? takeBackUntil(seatRow.self_paid_at) : null;
-      const shown = until && view.mine && takeBackOpen(until, ctx.nowMs) ? { ...view, mine: { ...view.mine, takeBackUntil: until } } : view;
+      // Zip 169: "Verifying payment" shows for as long as that I paid is unconfirmed (the link only for its first 5 minutes; after that nothing
+      // but the words, until a Venmo email matches or Alex answers). `takeBackUntil` is still only sent while the link is open.
+      const shown = until && view.mine ? { ...view, mine: { ...view.mine, verifying: true as const, ...(takeBackOpen(until, ctx.nowMs) ? { takeBackUntil: until } : {}) } } : view;
       return court !== null ? { ...shown, court } : shown;
     });
   const payDue = payDueOf(owed, tz, ctx.nowMs);

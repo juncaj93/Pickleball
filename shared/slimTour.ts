@@ -27,7 +27,11 @@ export const SLIM_LABEL: Record<SlimAction, string> = {
   who: 'Who’s in',
 };
 
-export type SlimTour = { action: SlimAction; label: string; when: string };
+/** Zip 169: `verifying`: their I paid is being verified, so the row shows "Verifying payment" in the place of its button (`until`: the "Didn't pay?" link's last moment, ISO). */
+export type SlimTour = { action: SlimAction; label: string; when: string; verifying?: { until: string | null } };
+
+/** Zip 169: the verifying look of the slim row and the list row, from the player's own ticket. */
+const verifyingOf = (t: PlayerTournamentView): SlimTour['verifying'] => (t.me && t.tickets?.mine?.verifying ? { until: t.tickets.mine.takeBackUntil ?? null } : undefined);
 
 /** More than this before the start: the slim row. */
 export const SLIM_AHEAD_MS = 7 * 86_400_000;
@@ -69,7 +73,7 @@ export function slimTourOf(t: PlayerTournamentView, nowMs: number, tz: string): 
   if (!t.finalDate || startMsOf(t.finalDate, t.start, tz) - nowMs <= SLIM_AHEAD_MS) return null;
   const action = slimActionOf(t);
   if (!action) return null;
-  return { action, label: SLIM_LABEL[action], when: `${dayLong(t.finalDate!)} · ${startLabel(t.start)}` };
+  return { action, label: SLIM_LABEL[action], when: `${dayLong(t.finalDate!)} · ${startLabel(t.start)}`, ...(verifyingOf(t) ? { verifying: verifyingOf(t) } : {}) };
 }
 
 /**

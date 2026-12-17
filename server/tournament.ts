@@ -1426,13 +1426,18 @@ async function playerTicketsView(
   };
 }
 
-/** Zip 167: `{ takeBackUntil }` for a ticket whose I paid can still be taken back; nothing otherwise. The one extra read runs only for a young I paid. */
-async function takeBackOf(ctx: Ctx, k: { claim_cents: number; claim_at: string | null }, playerId: string): Promise<{ takeBackUntil?: string }> {
+/**
+ * Zip 167: `{ takeBackUntil }` for a ticket whose I paid can still be taken back. Zip 169: `verifying` for as long as that I paid waits for
+ * Alex or a Venmo email ("Verifying payment"; the link only inside its first 5 minutes). Nothing for "Pays another way". The one extra read
+ * runs only while an I paid is waiting.
+ */
+async function takeBackOf(ctx: Ctx, k: { claim_cents: number; claim_at: string | null }, playerId: string): Promise<{ takeBackUntil?: string; verifying?: true }> {
   if (k.claim_cents <= 0 || !k.claim_at || k.claim_at.startsWith(OWED_MARK)) return {};
   const until = takeBackUntil(k.claim_at);
-  if (!until || !takeBackOpen(until, ctx.nowMs)) return {};
+  if (!until) return {};
   const row = await ctx.db.prepare('SELECT pays_another_way AS a FROM players WHERE id = ?').bind(playerId).first<{ a: number | null }>();
-  return Number(row?.a) === 1 ? {} : { takeBackUntil: until };
+  if (Number(row?.a) === 1) return {};
+  return { verifying: true, ...(takeBackOpen(until, ctx.nowMs) ? { takeBackUntil: until } : {}) };
 }
 
 const placeOf = (k: { place: string }): TicketPlaceView => (k.place === 'spot' || k.place === 'line' ? k.place : 'none');

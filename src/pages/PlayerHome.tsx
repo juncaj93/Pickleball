@@ -55,7 +55,8 @@ import { ExitButton } from '../ExitButton';
 import { HomeScreenTip } from '../homeScreenTip';
 import { rememberTournament, TournamentSlot } from '../TournamentSlot';
 import { DEMO_PAY_TOAST, PaySheet } from '../PaySheet';
-import { TakeBackLink } from '../TakeBack';
+import { TakeBackLink, Verifying } from '../TakeBack';
+import { serverNow } from '../serverClock';
 import { SkinLogo } from '../skin/SkinLogo';
 import { useSkin, useSkinOn } from '../skin/store';
 import { THEME } from '../skin/theme';
@@ -928,7 +929,7 @@ export function PlayerHome({
               <TournamentSlot
                 t={view!.tournament}
                 onChanged={load.reload}
-                pay={{ group: g.group, meName: g.me?.name ?? null, meId: g.me?.id ?? null, roster: g.players, usableCents: g.credit.usableCents }}
+                pay={{ group: g.group, meName: g.me?.name ?? null, meId: g.me?.id ?? null, roster: g.players, usableCents: g.credit.usableCents, paysAnotherWay: g.me?.paysAnotherWay === true }}
                 notice={
                   view!.tournament.formatAlert || view!.tournament.timeNote || view!.tournament.downgrade || dayAlerts.length ? (
                     <>
@@ -1029,7 +1030,7 @@ export function PlayerHome({
                           {i === 0 && <GameFilterToggle filter={filter} onChange={setFilter} />}
                         </div>
                       )}
-                      <TourListRow day={tv.finalDate!} name={tv.name} time={startLabel(tv.start)} length={lengthWords(tv.minutes)} action={it.tour.action} label={it.tour.label} tier={tier} />
+                      <TourListRow day={tv.finalDate!} name={tv.name} time={startLabel(tv.start)} length={lengthWords(tv.minutes)} action={it.tour.action} label={it.tour.label} tier={tier} verifying={it.tour.verifying} />
                     </Fragment>
                   );
                 }
@@ -1591,7 +1592,7 @@ function usePaid(owed: { sessionId: string; cents: number; extCents?: number }[]
       let went = 0;
       await instant.run({
         key: `paid:${ids.join(',')}`,
-        patch: paid ? iPaidPatch(ids) : null,
+        patch: paid ? iPaidPatch(ids, serverNow()) : null,
         save: async () => {
           for (const o of owed) {
             // Zip 31: the extra time riding on this game ("$17 due") is paid with it (extCents); none: exactly the old body.
@@ -2496,13 +2497,18 @@ function RowPay({
   // PLAYER_FIX1 off: the card at the top takes over the buttons on game day, as always.
   const chipOnly = onTop && !g.playerFix1;
   if (mine.paymentStatus === 'paid') {
-    // Zip 49 (F-4): an I paid below what the seat costs now (their guest moved in after it): "Paid $14" and what is still due.
-    const amount = mine.claimCents ?? mine.shareCents;
+    // Zip 169: an unconfirmed I paid reads "Verifying payment" (Didn't pay? for 5 minutes, then just the words until a Venmo email matches or
+    // Alex answers); once confirmed the chip says "Paid" (no amount, Alex: Zip 169). "Paid with credit" is as it was.
+    const verifying = mine.verifying === true && !mine.paidWithCredit;
     return (
-      <div className="sched-money stacked">
-        <span className="pchip chip-ok paid-tag" data-paid>
-          <RollText text={mine.paidWithCredit ? 'Paid with credit' : amount ? `Paid ${formatPrice(amount)}` : 'Paid'} />
-        </span>
+      <div className={`sched-money stacked${verifying ? ' vf-money' : ''}`}>
+        {verifying ? (
+          <Verifying right={<TakeBackLink until={mine.takeBackUntil} disabled={paid.busy || paid.blocked || credit.busy || credit.blocked} onTap={() => void paid.set(false)} />} />
+        ) : (
+          <span className="pchip chip-ok paid-tag" data-paid>
+            <RollText text={mine.paidWithCredit ? 'Paid with credit' : 'Paid'} />
+          </span>
+        )}
         {mine.claimCents !== undefined && mine.oweCents > 0 && (
           <span className="pchip chip-warn" data-owe data-claim-short>
             <RollText text={`${formatPrice(mine.oweCents)} due`} />
@@ -2515,8 +2521,6 @@ function RowPay({
               Undo
             </button>
           )}
-          {/* Zip 160: plain "Paid $14". Zip 167: for 5 minutes after an unconfirmed I paid, a quiet "Didn't pay" takes it back (backed out of Venmo). */}
-          {!mine.paidWithCredit && <TakeBackLink until={mine.takeBackUntil} disabled={paid.busy || paid.blocked || credit.busy || credit.blocked} onTap={() => void paid.set(false)} />}
           {drop}
         </span>
       </div>
@@ -2591,7 +2595,7 @@ function RowPay({
   // Always pay first when credit does not cover it; "I paid" stays for anyone who paid another way.
   const payBtn = pay.url ? (
     <a
-      className={showCredit ? outline : filled}
+      className={showCredit ? outline : `${filled} pay-blue`}
       href={pay.url}
       data-app-href={pay.appUrl ?? undefined}
       target="_blank"
@@ -3163,7 +3167,7 @@ export function ScheduleRow({
     </button>
   ) : notIn && (
     <button
-      className={`btn sched-btn${nudgeBlocked ? ' nudge-dim' : ''}`}
+      className={`btn sched-btn join-btn${nudgeBlocked ? ' nudge-dim' : ''}`}
       data-join
       data-nudge-blocked={nudgeBlocked ? '' : undefined}
       aria-haspopup={nudgeBlocked ? 'dialog' : undefined}
@@ -3171,6 +3175,12 @@ export function ScheduleRow({
       aria-busy={busy}
       onClick={join}
     >
+      {/* Zip 169: the compact green button has a person-plus icon at the left (22 px, 6 px gap; padding 0 16px 0 10px in CSS .join-btn). */}
+      <svg className="join-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
+        <circle cx="9.5" cy="8" r="3.4" fill="none" stroke="currentColor" strokeWidth="1.9" />
+        <path d="M3.4 19.2c.5-3.3 3-5.2 6.1-5.2s5.6 1.9 6.1 5.2" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+        <path d="M19 6.2v5.4M16.3 8.9h5.4" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+      </svg>
       {busy ? 'Saving…' : "I’m in"}
     </button>
   );

@@ -307,7 +307,10 @@ async function main() {
     await shot(p.page, 'C-pay-sheet');
     await p.page.locator('[data-sheet-paid]').click();
     // Zip 63 (Alex, the trust rule): after I paid the player sees "You're locked in" at once; Alex still confirms or undoes it on Home.
-    await p.page.locator('.tc .tc-state', { hasText: 'Locked in' }).waitFor({ timeout: 10000 });
+    // Zip 169: the sheet stays on "Verifying payment" (Done); the card says the same, with no Who's in / Drop out until Alex answers.
+    await p.page.locator('[data-pay-verifying]').waitFor({ timeout: 10000 });
+    await p.page.locator('[data-pay-done]').click();
+    await p.page.locator('.tc [data-take-back], .tc .vf').first().waitFor({ timeout: 10000 });
     assert(!/confirm|waiting/i.test(flat(await p.page.locator('.tc').first().innerText())), 'no waiting words');
     assert(p.errors.length === 0, p.errors.join(' | '));
     await p.ctx.close();

@@ -224,7 +224,7 @@ async function main() {
   });
 
   /* ---------------- both Pay buttons work, on the same state ---------------- */
-  await check('I paid on tonight\'s card: marks Ryan paid once, the top card goes away, the card reads Paid $14; the organizer\'s Not paid puts it back on both', async () => {
+  await check('I paid on tonight\'s card: marks Ryan paid once, the top card goes away, the card reads Paid (Ryan pays another way: no Verifying); the organizer\'s Not paid puts it back on both', async () => {
     const a = await open('Ryan', { query: '/?playerfix1=on' });
     const r = row(a.page);
     await r.getByRole('button', { name: 'I paid' }).click();
@@ -232,7 +232,7 @@ async function main() {
     const seat = await ryanSeat();
     assert(seat.selfPaid === true && seat.paymentStatus !== 'unpaid', `server: ${JSON.stringify(seat)}`);
     await a.page.locator('section.pay-card').waitFor({ state: 'detached', timeout: 8000 });
-    assert(/Paid \$14/.test(await r.innerText()), `card: ${squash(await r.innerText())}`);
+    assert(/\bPaid\b/.test(await r.innerText()) && !/Verifying/.test(await r.innerText()), `card: ${squash(await r.innerText())}`); // Zip 169: Ryan pays another way here: no verifying, the chip says Paid
     assert((await r.locator('button:not([data-take-back])').filter({ hasText: /Didn.t pay/ }).count()) === 0, 'no Didn\'t pay? for the player (Zip 160)');
     await unpay(a.page);
     await a.page.locator('section.pay-card').waitFor({ timeout: 8000 });
@@ -242,12 +242,12 @@ async function main() {
     assert(!/\$14 due/.test(await r.innerText()), 'no due chip (Zip 166)');
     await a.ctx.close();
   });
-  await check('I paid on the top card: the same record, and tonight\'s card reads Paid $14 as well', async () => {
+  await check('I paid on the top card: the same record, and tonight\'s card reads Paid as well', async () => {
     const a = await open('Ryan', { query: '/?playerfix1=on' });
     await a.page.locator('section.pay-card').getByRole('button', { name: 'I paid' }).click();
     await a.page.locator('section.pay-card').waitFor({ state: 'detached', timeout: 8000 });
     assert((await ryanSeat()).selfPaid === true, 'server: paid');
-    assert(/Paid \$14/.test(await row(a.page).innerText()), `card: ${squash(await row(a.page).innerText())}`);
+    assert(/\bPaid\b/.test(await row(a.page).innerText()), `card: ${squash(await row(a.page).innerText())}`);
     await unpay(a.page);
     await a.page.locator('section.pay-card').waitFor({ timeout: 8000 });
     await a.ctx.close();

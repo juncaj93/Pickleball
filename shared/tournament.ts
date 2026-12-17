@@ -642,7 +642,7 @@ export interface PlayerTicketsView {
   /** The waitlist, in the order they joined it: names only (Alex: nobody's paid status but the player's own, which is in `mine`). */
   line: { name: string; me?: true }[];
   /** This player's own ticket (null: none yet). Their own money only. */
-  mine: { place: TicketPlaceView; creditCents: number; paidCents: number; claimCents: number; owedCents: number; /** Zip 167: the quiet "Didn't pay" link goes away at this time (missing: no link). */ takeBackUntil?: string } | null;
+  mine: { place: TicketPlaceView; creditCents: number; paidCents: number; claimCents: number; owedCents: number; /** Zip 167: the quiet "Didn't pay" link goes away at this time (missing: no link). */ takeBackUntil?: string; /** Zip 169: the I paid is unconfirmed: "Verifying payment" (the link only while takeBackUntil is set). */ verifying?: true } | null;
 }
 
 /** What a player's Home gets (GET /api/group `tournament`). Names only: never a level, a phone number or money of anyone else. */
