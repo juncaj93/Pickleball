@@ -2645,7 +2645,11 @@ export async function playerTournamentSignup(ctx: Ctx, who: TournamentActor, bod
   const sent = levelPick(body.level);
   if (!first && sent === null) bad('invalid_level', 'Pick your level.');
   const level = first ? snapLevel(first.level) : (sent as number);
-  const dates = readDates(body, openDatesOf(t, todayKey(ctx.nowMs, who.group.timezone)));
+  // Zip 169 (Alex): once the date is picked (and still ahead) a Sign up is for THAT date, always. Whatever the phone sent (the date, an old
+  // one from a sheet opened before the pick, or nothing) is ignored, so the sign-up can never land without the picked date and drop out of
+  // the card's count. Before the pick, and for the Edit sheet (PUT), the dates are read as before.
+  const open = openDatesOf(t, todayKey(ctx.nowMs, who.group.timezone));
+  const dates = dateFixed(t) && open.length === 1 ? [t.final_date as string] : readDates(body, open);
   const before = await mySignup(ctx.db, t.id, playerId);
   const vote = readVote(body, await votePending(ctx, who.group, t), before?.format_vote);
   // Zip 70 (review): a kept late drop can come back only while tickets are open (back onto their own paid spot); after the 3 hour cutoff the

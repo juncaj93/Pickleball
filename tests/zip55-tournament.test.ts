@@ -339,7 +339,9 @@ describe('the level list and picking the date', () => {
     expect(b.tickets).toMatchObject({ size: 6, full: false, priceCents: 1600, payBy: '2026-11-10T00:00:00.000Z', locked: [], mine: null });
     // A new sign-up after the date is picked: only the picked date can be picked.
     const casey = await playerPhone(ctx, 'Casey');
-    expect((await casey.call('POST', '/api/tournament/signup', { tournamentId: id, level: 275, dates: [DATES[0]] })).status).toBe(409);
+    // Zip 169: an old date from a sheet opened before the pick is not refused any more: the sign-up lands on the picked date.
+    expect((await casey.call('POST', '/api/tournament/signup', { tournamentId: id, level: 275, dates: [DATES[0]] })).status).toBe(200);
+    expect((await casey.call('GET', '/api/group')).data.tournament.me).toEqual({ level: 300, dates: [DATES[2]] });
     expect((await casey.call('POST', '/api/tournament/signup', { tournamentId: id, level: 275, dates: [DATES[2]] })).status).toBe(200);
     // Edit after the date is picked: the dates only (just the picked one); back out still works.
     expect((await blair.call('PUT', '/api/tournament/signup', { tournamentId: id, dates: [DATES[2]] })).status).toBe(200);

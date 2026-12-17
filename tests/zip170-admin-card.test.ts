@@ -110,11 +110,14 @@ describe('zip 170: sign-up paths store the final date (real server)', () => {
     expect(ticketCount(t).total).toBe(7);
   });
 
-  it('a sign-up after the date cannot store a different date (the server refuses it)', async () => {
+  it('a sign-up after the date stores the picked date whatever the phone sent (Zip 169: no refusal, no missing date)', async () => {
     const ctx = await world(6, { format: 'americano' });
     ctx.app.now = Date.parse('2026-11-10T15:00:00.000Z');
     const r = await (await playerPhone(ctx, ALL[6])).call('POST', '/api/tournament/signup', { tournamentId: ctx.tid, level: 300, dates: ['2026-11-19'] });
-    expect(r.status).toBe(409);
+    expect(r.status, r.text).toBe(200);
+    const t = await adminTour(ctx);
+    expect(t.signups.find((s: { name: string }) => s.name === ALL[6]).dates).toEqual([DATE]);
+    expect(names(dueOf(t))).toContain(ALL[6]);
   });
 
   it('Lock in from a player who never picked the date puts the date on their sign-up (the safety net, whichever screen sent the tap)', async () => {
