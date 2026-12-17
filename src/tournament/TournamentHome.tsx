@@ -24,6 +24,7 @@ import { TOUR_ROW_ACTION } from '../TourListRow';
 import { ConfirmDialog, Pickleball, Sheet, useToast } from '../ui';
 import type { ClaimVia } from '../../shared/payCheck';
 import { PaySheet } from '../PaySheet';
+import { TakeBackLink } from '../TakeBack';
 import type { TournamentPayInfo } from '../TournamentSlot';
 import { type DayLook, LevelKey, LevelList, MonthCalendar, useMoreBelow, VoteList } from './parts';
 import { DayBody, GamesCard } from './GameDayView';
@@ -318,6 +319,12 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
           onJoin={() => void joinWaitlist()}
           usable={usable}
         />
+      )}
+      {/* Zip 167: "Didn't pay", for 5 minutes after an unconfirmed I paid (Open Venmo, then backed out): the ticket goes back to unpaid. */}
+      {k?.mine?.takeBackUntil && !(t.day?.today || t.reveal) && (
+        <div className="tc-takeback">
+          <TakeBackLink until={k.mine.takeBackUntil} disabled={busy} onTap={() => void run(() => api('POST', '/api/tournament/unpaid', { tournamentId: t.id }), '')} />
+        </div>
       )}
       {/* Zip 57: Your team, Your games, All teams or the pools; on game night the one big card, Standings and Currently playing. */}
       {/* Zip 61: the Americano night (Your rounds; on the night the round card, Standings with points, Currently playing). */}

@@ -55,6 +55,7 @@ import { CalendarDirections } from '../CardButtons';
 import { HomeScreenTip } from '../homeScreenTip';
 import { rememberTournament, TournamentSlot } from '../TournamentSlot';
 import { DEMO_PAY_TOAST, PaySheet } from '../PaySheet';
+import { TakeBackLink } from '../TakeBack';
 import { SkinLogo } from '../skin/SkinLogo';
 import { useSkin, useSkinOn } from '../skin/store';
 import { THEME } from '../skin/theme';
@@ -1598,7 +1599,7 @@ function usePaid(owed: { sessionId: string; cents: number; extCents?: number }[]
             went++;
           }
         },
-        saved: paid ? (demoOn() ? DEMO_PAID_TOAST : via ? null : 'Marked paid') : 'Marked not paid',
+        saved: paid ? (demoOn() ? DEMO_PAID_TOAST : via ? null : 'Marked paid') : null,
         what: paid ? 'I paid' : "Didn’t pay",
         failText: () => (went > 0 ? `Saved for ${went} of ${owed.length} games; the rest didn’t save. Tap again.` : null),
       });
@@ -1610,7 +1611,7 @@ function usePaid(owed: { sessionId: string; cents: number; extCents?: number }[]
     const release = holdLive();
     try {
       for (const o of owed) await api('POST', `/api/sessions/${o.sessionId}/paid`, bodyOf(o), opts);
-      if (!via || demoOn()) toast(paid ? (demoOn() ? DEMO_PAID_TOAST : 'Marked paid') : 'Marked not paid');
+      if (paid && (!via || demoOn())) toast(demoOn() ? DEMO_PAID_TOAST : 'Marked paid');
       await onChanged();
     } catch (err) {
       if (isDemo(err)) toast(err.message);
@@ -2509,7 +2510,8 @@ function RowPay({
               Undo
             </button>
           )}
-          {/* Zip 160: no "Didn't pay?" for players any more (Alex answers an I paid on his side: Paid or Not paid). Plain "Paid $14". */}
+          {/* Zip 160: plain "Paid $14". Zip 167: for 5 minutes after an unconfirmed I paid, a quiet "Didn't pay" takes it back (backed out of Venmo). */}
+          {!mine.paidWithCredit && <TakeBackLink until={mine.takeBackUntil} disabled={paid.busy || paid.blocked || credit.busy || credit.blocked} onTap={() => void paid.set(false)} />}
           {drop}
         </span>
       </div>

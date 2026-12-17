@@ -177,7 +177,7 @@ async function main() {
     assert(seat.selfPaid === true && posts === 1, `server: ${JSON.stringify(seat)} requests: ${posts}`);
     assert((await sheet(a.page).count()) === 0, 'the sheet is closed');
     // Zip 160: no "Didn't pay?" under Paid $14 for the player.
-    assert((await row(a.page, S[1]).getByRole('button', { name: /Didn.t pay/ }).count()) === 0, 'no Didn\'t pay? for the player');
+    assert((await row(a.page, S[1]).locator('button:not([data-take-back])').filter({ hasText: /Didn.t pay/ }).count()) === 0, 'no Didn\'t pay? for the player');
     await unpay(S[1]);
     assert((await ryanSeat(S[1])).selfPaid === false, 'put back');
     await a.ctx.close();

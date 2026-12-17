@@ -1,4 +1,4 @@
-import { claimViaOf } from '../shared/payCheck';
+import { claimViaOf, takeBackOpen, takeBackUntil } from '../shared/payCheck';
 import { autoInNew } from './autoIn';
 import { courtReserveOn } from './courtReserve';
 import { awardSeen, playerAwardsFor, playerChampions, playerWins } from './tournamentEnd';
@@ -140,7 +140,7 @@ import { christmasSkinFor, christmasSkinModeFor, setChristmasSkinMeOn } from './
 import { christmasSkinAllowed } from '../shared/christmasSkin';
 import { previewCalmFor, previewSiteFor } from './secondChance';
 import { OWED_TICKETS_SQL, owedFrom, playerTournamentBackOut, playerTournamentEdit, playerTournamentFor, playerTournamentSignup, tournamentsFlags } from './tournament';
-import { playerOwedPaid, playerTicketLock, playerTicketPaid, playerTicketWaitlist } from './tournamentTickets';
+import { playerOwedPaid, playerTicketLock, playerTicketPaid, playerTicketUnpaid, playerTicketWaitlist } from './tournamentTickets';
 import { playerGameAction, playerSpin, playerTeamName } from './tournamentDay';
 import { afterGameCardFor, afterGameCredits } from './afterGame';
 import { courtOrNull } from '../shared/gameDay';
@@ -340,7 +340,11 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
     .map((s) => {
       const view = playerSessionView(s, rosters.get(s.id) ?? [], me?.id ?? null, ctx.nowMs, settings, tz, meIsOrganizer, { usableCents: credit.usableCents, hasCredit: credit.balanceCents > 0 || !!credit.pending, seat: mySeat(s.id) }, timeShift, lateFees);
       const court = gameDay ? courtOrNull(s.court) : null;
-      return court !== null ? { ...view, court } : view;
+      // Zip 167: the quiet "Didn't pay" link, only while their own I paid is unconfirmed and young (never for "Pays another way").
+      const seatRow = view.mine && me ? (rosters.get(s.id) ?? []).find((r) => r.player_id === me.id) : undefined;
+      const until = seatRow && view.mine && view.mine.paymentStatus === 'paid' && seatRow.self_paid_at && !seatRow.refunded_at && view.mine.status === 'confirmed' && !meIsOrganizer && Number(me?.pays_another_way) !== 1 ? takeBackUntil(seatRow.self_paid_at) : null;
+      const shown = until && view.mine && takeBackOpen(until, ctx.nowMs) ? { ...view, mine: { ...view.mine, takeBackUntil: until } } : view;
+      return court !== null ? { ...shown, court } : shown;
     });
   const payDue = payDueOf(owed, tz, ctx.nowMs);
   // The game the shares ride on ("$17 due"): the same rule the organizer's rows use (extRideOn).
@@ -557,6 +561,11 @@ export async function tournamentLock(ctx: Ctx, body: Record<string, unknown>) {
 /** Zip 56: POST /api/tournament/paid { tournamentId, cents }: I paid on the Pay sheet (waits for the organizer). */
 export async function tournamentPaid(ctx: Ctx, body: Record<string, unknown>) {
   return playerTicketPaid(ctx, await viewer(ctx), body);
+}
+
+/** Zip 167: POST /api/tournament/unpaid { tournamentId }: "Didn't pay" on the ticket card (takes back an I paid for 5 minutes). */
+export async function tournamentUnpaid(ctx: Ctx, body: Record<string, unknown>) {
+  return playerTicketUnpaid(ctx, await viewer(ctx), body);
 }
 
 /** Zip 85: POST /api/tournament/owed-paid { tournamentId, cents }: I paid on the You owe card of a ticket marked Didn't pay after the night. */
@@ -868,6 +877,9 @@ export async function playerPaid(ctx: Ctx, body: Record<string, unknown>) {
       throw err;
     }
   }
+  // Zip 167: "Didn't pay" on the card is shown for 5 minutes (the page decides that, shared/payCheck.ts takeBackUntil). The server keeps its
+  // old answer for the tap itself: it only ever takes back an I paid nobody has confirmed (a payment Alex or a Venmo email confirmed is
+  // refused, "The organizer marked this paid", and the undo's own statement checks the same in the same write: applyPayment).
   // "Didn't pay?" on a seat that paid the extra time with it: that I paid goes too (only one still waiting: a payment Alex confirmed is
   // never undone by the player, as on main). Looked up first, so a seat with no extra time does nothing more after its payment.
   const via = !paid && (await hasViaShares(ctx.db, who.session.id, who.playerId));

@@ -90,6 +90,8 @@ route('POST', '/api/tournament/lock', player.tournamentLock);
 route('POST', '/api/tournament/paid', player.tournamentPaid);
 // Zip 85: I paid on the You owe card of a ticket marked Didn't pay after the night started.
 route('POST', '/api/tournament/owed-paid', player.tournamentOwedPaid);
+// Zip 167: Didn't pay on the ticket card (takes back an I paid for 5 minutes).
+route('POST', '/api/tournament/unpaid', player.tournamentUnpaid);
 route('POST', '/api/tournament/waitlist', player.tournamentWaitlist);
 // Zip 57 (server/tournamentDay.ts): Tournaments, piece 3. A player's result on game night.
 route('POST', '/api/tournament/game', player.tournamentGame);

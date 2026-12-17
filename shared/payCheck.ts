@@ -14,6 +14,24 @@ import { formatShortDate } from './time';
 /** A claim with no Venmo email shows this long after the tap. */
 export const CHECK_AFTER_MS = 5 * 60_000;
 
+/**
+ * Zip 167: "Didn't pay" on the player's own card (they tapped I paid, backed out of Venmo without paying). It stays for the same 5 minutes the
+ * Check card waits, counted from the I paid tap, then it goes by itself; from then on only Alex's Check card answers the I paid.
+ */
+export const TAKE_BACK_MS = CHECK_AFTER_MS;
+
+/** When the "Didn't pay" link of an I paid tapped at `at` (ISO) goes away. Null: no usable tap time. */
+export function takeBackUntil(at: string | null | undefined): string | null {
+  const t = at ? Date.parse(at) : NaN;
+  return Number.isFinite(t) ? new Date(t + TAKE_BACK_MS).toISOString() : null;
+}
+
+/** Is the take-back still open at `nowMs`? */
+export const takeBackOpen = (until: string | null | undefined, nowMs: number): boolean => {
+  const t = until ? Date.parse(until) : NaN;
+  return Number.isFinite(t) && nowMs < t;
+};
+
 export interface PayCheck {
   /** 'game:<session>:<player>' or 'ticket:<tournament>:<player>' (one card per claim). */
   key: string;

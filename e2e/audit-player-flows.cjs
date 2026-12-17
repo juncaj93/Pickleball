@@ -1109,7 +1109,7 @@ async function main() {
     await check('stale "Didn\'t pay?" (an old page) after the organizer confirmed the payment: a clear answer, still Paid; no such button now', async () => {
       const { ctx, page } = await open('Olive');
       await card(page, X.X6).locator('.paid-tag').first().waitFor();
-      assert((await card(page, X.X6).getByRole('button', { name: /Didn.t pay/ }).count()) === 0, 'no Didn\'t pay? for players');
+      assert((await card(page, X.X6).locator('button:not([data-take-back])').filter({ hasText: /Didn.t pay/ }).count()) === 0, 'no Didn\'t pay? for players');
       await post(areq, `/api/admin/sessions/${X.X6.id}/payment`, { playerId: idOf('Olive'), paid: true });
       const r = await post(ctx.request, `/api/sessions/${X.X6.id}/paid`, { paid: false });
       const b = await r.text();

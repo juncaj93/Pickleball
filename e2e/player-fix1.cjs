@@ -231,7 +231,7 @@ async function main() {
     assert(seat.selfPaid === true && seat.paymentStatus !== 'unpaid', `server: ${JSON.stringify(seat)}`);
     await a.page.locator('section.pay-card').waitFor({ state: 'detached', timeout: 8000 });
     assert(/Paid \$14/.test(await r.innerText()), `card: ${squash(await r.innerText())}`);
-    assert((await r.getByRole('button', { name: /Didn.t pay/ }).count()) === 0, 'no Didn\'t pay? for the player (Zip 160)');
+    assert((await r.locator('button:not([data-take-back])').filter({ hasText: /Didn.t pay/ }).count()) === 0, 'no Didn\'t pay? for the player (Zip 160)');
     await unpay(a.page);
     await a.page.locator('section.pay-card').waitFor({ timeout: 8000 });
     assert((await ryanSeat()).selfPaid === false, 'server: not paid again');

@@ -335,6 +335,9 @@ function lineText(e: ActivityEntry, tz: string, organizer: string, opts: { names
       if (tap) return `${player} paid ${cents(d.amountCents)} (${claimViaWords(tap)}) for a ${tourName(d)} ticket`;
       return `${player} tapped I paid (${cents(d.amountCents)}) for a ${tourName(d)} ticket`;
     }
+    // Zip 167: the player's own "Didn't pay" on the ticket card (an I paid taken back within 5 minutes).
+    case 'tournament_i_paid_undone':
+      return `${player} took back their I paid (${cents(d.amountCents)}) for a ${tourName(d)} ticket`;
     case 'pays_another_way':
       return `${who} turned ${d.on === true ? 'on' : 'off'} Pays another way for ${player}`;
     case 'tournament_waitlist':
