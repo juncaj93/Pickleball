@@ -53,8 +53,12 @@ function AdjustForm({ ctx, player, onClose }: { ctx: AdminCtx; player: AdminPlay
   const chipOn = (c: number) => cents === c;
   async function save() {
     if (!plan.ok || cents === null) return;
+    // The pot the sheet showed at the moment of the tap. With Undo on, the request goes out 5 seconds later, after the patch below has
+    // redrawn the sheet with the NEW balance (and moved `seen.current` with it): reading the ref then sent the new balance and the server
+    // refused with "credit just changed". The server's check stays as it was (it still catches a real change during those 5 seconds).
+    const seenAtTap = seen.current;
     const done = await run(
-      () => api('POST', `/api/admin/players/${player.id}/credit-adjust`, { direction, cents, reason, seen: seen.current }),
+      () => api('POST', `/api/admin/players/${player.id}/credit-adjust`, { direction, cents, reason, seen: seenAtTap }),
       `${player.name}: credit ${signedPrice(plan.deltaCents)}, ${formatPrice(plan.afterCents)} now`,
       ctx.d.adminUndo === true
         ? {

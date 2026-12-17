@@ -10860,3 +10860,9 @@ Zip 166 deployed (Dec 16, about 10:10 PM Eastern, with Alex's OK and --override-
 - Restore point: pickleball-backups export-20261217031120
 - Time Travel bookmark: 00003a39-00000002-00005144-eef60fc53ae8c7e0104442c2877501b9
 - No DB change.
+
+## 🎾168.credit-fix: Adjust credit failed for a player who already had credit (Thu Dec 17, 2026; no database change)
+- Cause: with Undo on admin toasts the request waits 5 seconds, but the sheet had already been redrawn with the new balance, and `seen` (a ref that follows the screen) moved with it. The delayed request sent the NEW balance as "what I saw" and the server answered 409 "Their credit just changed. Look again." A player with no credit row never changed on screen, so it worked for them.
+- Fix: src/pages/admin/AdjustCredit.tsx save() reads `seen.current` once at the tap (`seenAtTap`) and sends that. The server check (server/admin.ts adjustPlayerCredit) is untouched. No other admin action reads a ref or state inside its held save; the other "seen" values (Mark paid, Unmark, tournament scores) come from the row captured at the tap.
+- Tests: new e2e/zip168.cjs (6): $10 credit add $5 gives $15, remove $5 gives $10, $0 player works, remove more than they have is refused, Undo inside 5 seconds sends nothing, credit changed elsewhere during the hold is still refused with the same words. Failed before the fix (exact toast), green after. Also green: credit 153, double-tap 4, money-visible 12, pay-sheet 23, instant-taps 18, zip13 42. tsc clean; unit suite 5472 passed, 1 failed (tests/zip35-runner, want-in not in the browser list; fails the same on plain main).
+- Not deployed from the cloud session (the deploy script needs main).
