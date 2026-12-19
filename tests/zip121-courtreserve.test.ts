@@ -245,8 +245,9 @@ describe('the rules (syncPlan, courtIssues, crAlerts)', () => {
     const sat = et(2026, 12, 12, 19);
     const tour = events(feed(vevent(sat, et(2026, 12, 12, 21), 'Court #4', { uid: 'a' }), vevent(sat, et(2026, 12, 12, 21), 'Court #5', { uid: 'b' })));
     expect(courtIssues(input(tour, [], { tours: [{ id: 't1', name: 'The Cold Open', date: '2026-12-12', planEndMin: 21 * 60 }] }))).toEqual([]);
-    // ONE booking holding 2 courts is still the 2 courts card.
-    expect(courtIssues(input(one(tue, 'Court #3, Court #4'), [game('g1', tue)])).map((x) => x.kind)).toEqual(['two_courts']);
+    // Zip 172: ONE booking holding 2 courts is a 2-court game (no card); 3 courts still is the card.
+    expect(courtIssues(input(one(tue, 'Court #3, Court #4'), [game('g1', tue)]))).toEqual([]);
+    expect(courtIssues(input(one(tue, 'Court #3, Court #4, Court #5'), [game('g1', tue)])).map((x) => x.kind)).toEqual(['two_courts']);
   });
 
   it('rule 1 (Zip 165): the second booking at a different time makes its own game', () => {
@@ -289,13 +290,26 @@ describe('the rules (syncPlan, courtIssues, crAlerts)', () => {
     expect(plan.waiting).toBe(6 - MAX_CREATES_PER_POLL);
   });
 
-  it('rule 7: a regular night with 2 courts: card and Telegram; the first court fills, spots never change', () => {
-    const i = input(one(tue, 'Court #3, Court #4'), [game('g1', tue)]);
-    const issues = courtIssues(i);
-    expect(issues).toEqual([{ kind: 'two_courts', date: '2026-12-08', id: 'g1', start: tue, courts: [3, 4] }]);
-    expect(issueWords(issues[0], TZ)).toEqual({ title: '2 courts booked for Tue Dec 8', sub: 'Court 3 and Court 4. Cancel one?' });
-    expect(syncPlan(i).book[0].court).toBe(3);
-    expect(crAlerts(i, syncPlan(i), issues, LINKS)).toEqual([{ sessionId: null, task: 'cr_2c:2026-12-08', text: '2 courts booked for Tue Dec 8. Cancel one: https://example.test/bookings' }]);
+  it('rule 7 (Zip 172): 2 courts in one booking sets the game to 2 courts and both numbers, no card, no Telegram; 3 courts keeps the card', () => {
+    const i = input(one(tue, 'Court #16, Court #15'), [game('g1', tue, { booked: true, court: 16 })]);
+    expect(courtIssues(i)).toEqual([]);
+    const plan = syncPlan(i);
+    expect(plan.book).toEqual([{ id: 'g1', uid: 'CR_13765@1', court: 15, courtFrom: null, wasBooked: true, courts: 2, court2: 16 }]);
+    // Adding a second court is not "Court changed".
+    expect(crAlerts(i, plan, [], LINKS)).toEqual([]);
+    // Already 2 courts 15+16: nothing to do. Back to one court in CourtReserve: 1 court again.
+    expect(syncPlan(input(one(tue, 'Court #15, Court #16'), [game('g1', tue, { booked: true, court: 15, courts: 2, court2: 16 })])).book).toEqual([]);
+    expect(syncPlan(input(one(tue, 'Court #15'), [game('g1', tue, { booked: true, court: 15, courts: 2, court2: 16 })])).book).toEqual([
+      { id: 'g1', uid: 'CR_13765@1', court: null, courtFrom: null, wasBooked: true, courts: 1, court2: null },
+    ]);
+    // A finalized game keeps its courts.
+    expect(syncPlan(input(one(tue, 'Court #15, Court #16'), [game('g1', tue, { booked: true, court: 15, finalized: true })])).book).toEqual([]);
+    // A new game from a 2-court booking is made with 2 courts.
+    expect(syncPlan(input(one(tue, 'Court #15, Court #16'), [])).create).toEqual([{ startsAt: tue, endsAt: expect.any(String), court: 15, uid: 'CR_13765@1', courts: 2, court2: 16 }]);
+    const three = input(one(tue, 'Court #3, Court #4, Court #5'), [game('g1', tue)]);
+    const issues = courtIssues(three);
+    expect(issues).toEqual([{ kind: 'two_courts', date: '2026-12-08', id: 'g1', start: tue, courts: [3, 4, 5] }]);
+    expect(crAlerts(three, syncPlan(three), issues, LINKS)).toEqual([{ sessionId: null, task: 'cr_2c:2026-12-08', text: '3 courts booked for Tue Dec 8. Cancel one: https://example.test/bookings' }]);
   });
 
   it('rule 8: the calendar\'s booking vanished with players in: Not booked (never canceled), card and Telegram; back again clears it', () => {

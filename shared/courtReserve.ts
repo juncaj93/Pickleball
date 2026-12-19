@@ -181,6 +181,9 @@ export interface CrGame {
   canceledAt?: string | null;
   booked: boolean;
   court: number | null;
+  /** Zip 172: 2 for a 2-court game (missing or 1: one court), and its second court. */
+  courts?: number | null;
+  court2?: number | null;
   /** People in (the organizer counts). */
   inCount: number;
   finalized?: boolean;
@@ -291,11 +294,20 @@ function daysOf(i: CrInput): Day[] {
 // ---------- What to change (the clock, and Home when the last read is old) ----------
 export interface SyncPlan {
   /** Set Booked, with this court (null: leave the court as it is). `courtFrom`: the court before, when it changes. */
-  book: { id: string; uid: string; court: number | null; courtFrom: number | null; wasBooked: boolean }[];
+  book: {
+    id: string;
+    uid: string;
+    court: number | null;
+    courtFrom: number | null;
+    wasBooked: boolean;
+    /** Zip 172: the booking's court count and second court (null: the booking lists no court, leave them). */
+    courts?: 1 | 2 | null;
+    court2?: number | null;
+  }[];
   /** The calendar's own booking is gone: set Not booked (never cancel). `gone`: players are in (the card and the Telegram). */
   unbook: { id: string; gone: boolean }[];
   /** A booking with no game that day: make the game (Booked, the court, Alex in). */
-  create: { startsAt: string; endsAt: string; court: number | null; uid: string }[];
+  create: { startsAt: string; endsAt: string; court: number | null; uid: string; courts?: 1 | 2; court2?: number | null }[];
   /** Bookings that would have made a game but waited for the next read (more than MAX_CREATES_PER_POLL). */
   waiting: number;
   /** Marks to write or drop. */
@@ -326,9 +338,19 @@ export function syncPlan(i: CrInput): SyncPlan {
       if (ev) {
         if (hold !== undefined && hold === ev.uid) continue;
         if (hold !== undefined) out.dropHold.push(g.id);
-        const court = validCourt(ev.courts[0]);
+        // Zip 172: the calendar is the source for the courts: one booking with 2 courts (one event, "Court #15, Court #16") sets 2 courts and
+        // both numbers (lowest first); a booking with 1 court sets 1 court (the second court canceled in CourtReserve flips the game back).
+        const cal = courtSet(ev.courts);
+        const court = cal.court;
         const courtChanges = court !== null && court !== g.court;
-        if (!g.booked || courtChanges) out.book.push({ id: g.id, uid: ev.uid, court: courtChanges ? court : null, courtFrom: courtChanges ? g.court : null, wasBooked: g.booked });
+        const gCourts = g.courts === 2 ? 2 : 1;
+        const gCourt2 = gCourts === 2 ? (g.court2 ?? null) : null;
+        // A finalized game keeps its courts (its price and court cost are settled).
+        const courtsChange = !g.finalized && cal.courts !== null && (cal.courts !== gCourts || cal.court2 !== gCourt2);
+        // "Court changed" only when the game's court is no longer one of the booking's courts (a second court added is not a change).
+        const moved = courtChanges && g.court !== null && !cal.list.includes(g.court);
+        if (!g.booked || courtChanges || courtsChange)
+          out.book.push({ id: g.id, uid: ev.uid, court: courtChanges ? court : null, courtFrom: moved ? g.court : null, wasBooked: g.booked, ...(courtsChange ? { courts: cal.courts, court2: cal.court2 } : {}) });
         if (i.marks.seen.get(g.id) !== ev.uid) out.seen.push({ id: g.id, uid: ev.uid });
         if (i.marks.gone.has(g.id)) out.back.push(g.id);
         continue;
@@ -349,12 +371,21 @@ export function syncPlan(i: CrInput): SyncPlan {
         const e = endOf(ev.start, ev.end);
         if (taken.some((t) => overlaps(s, e, t.s, t.e))) continue;
         taken.push({ s, e });
-        if (out.create.length < MAX_CREATES_PER_POLL) out.create.push({ startsAt: ev.start, endsAt: ev.end, court: validCourt(ev.courts[0]), uid: ev.uid });
-        else out.waiting++;
+        if (out.create.length < MAX_CREATES_PER_POLL) {
+          const cal = courtSet(ev.courts);
+          out.create.push({ startsAt: ev.start, endsAt: ev.end, court: cal.court, uid: ev.uid, ...(cal.courts === 2 ? { courts: 2 as const, court2: cal.court2 } : {}) });
+        } else out.waiting++;
       }
     }
   }
   return out;
+}
+
+/** Zip 172: a booking's courts as the site keeps them: the valid numbers lowest first, 2 courts when it lists two or more (else 1), none listed: null. */
+export function courtSet(courts: readonly number[]): { list: number[]; court: number | null; courts: 1 | 2 | null; court2: number | null } {
+  const list = [...new Set(courts.map(validCourt).filter((c): c is number => c !== null))].sort((a, b) => a - b);
+  if (list.length === 0) return { list, court: null, courts: null, court2: null };
+  return { list, court: list[0], courts: list.length >= 2 ? 2 : 1, court2: list.length >= 2 ? list[1] : null };
 }
 
 // ---------- What to show and send ----------
@@ -417,9 +448,10 @@ export function courtIssues(i: CrInput): CrIssue[] {
     // Rule 6: two bookings the same day that overlap in time (two courts held for the same time). Different times are fine, and back to
     // back is not an overlap. The card lists every booking that day, as before.
     if (d.events.some((a, k) => d.events.some((b, m) => m > k && overlaps(Date.parse(a.start), endOf(a.start, a.end), Date.parse(b.start), endOf(b.start, b.end))))) out.push({ kind: 'two', date: d.date, starts: d.events.map((e) => e.start) });
-    // Rule 7: one booking with 2 courts on a regular night.
+    // Rule 7: one booking with 3 or more courts (Zip 172: a 2-court booking is a 2-court game now, made or updated by the sync: no card, no
+    // Telegram; a site game holds at most 2 courts, so 3+ still asks to cancel one).
     for (const e of d.events) {
-      if (e.courts.length < 2) continue;
+      if (e.courts.length < 3) continue;
       const g = d.live.find((x) => d.pair.get(x.id)?.ev === e) ?? null;
       out.push({ kind: 'two_courts', date: d.date, id: g?.id ?? null, start: e.start, courts: e.courts });
     }

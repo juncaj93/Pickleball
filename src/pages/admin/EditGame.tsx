@@ -297,7 +297,7 @@ export function EditGameForm({ ctx, s, onDone }: { ctx: AdminCtx; s: AdminSessio
 }
 
 /** Zip 172: "Courts" with a small 1 | 2 segmented control (the site's one segmented look). Held until Save. */
-function CourtsChoice({ value, onPick }: { value: 1 | 2; onPick: (n: 1 | 2) => void }) {
+export function CourtsChoice({ value, onPick }: { value: 1 | 2; onPick: (n: 1 | 2) => void }) {
   return (
     <div className="courts-choice" data-courts-choice={value}>
       <span className="courts-lab" aria-hidden="true">

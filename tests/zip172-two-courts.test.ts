@@ -242,6 +242,20 @@ describe('Courts 1 | 2 on the server', () => {
     expect(stale.status).toBe(409);
     expect(courtsRow(w, s.id).courts).toBe(1);
   });
+  it('Add game with Courts 2 and 16+15: saved as 2 courts 15+16; missing courts is 1 court; 3 refused', async () => {
+    const w = await world(false);
+    const at = new Date(w.app.now + 5 * 24 * HOUR);
+    at.setUTCHours(23, 0, 0, 0);
+    const startsAt = at.toISOString();
+    const endsAt = new Date(at.getTime() + 2 * HOUR).toISOString();
+    const r = await w.ctx.organizer.call('POST', '/api/admin/sessions', { startsAt, endsAt, courts: 2, court: 16, court2: 15 }, ON);
+    expect(r.status, JSON.stringify(r.data)).toBe(200);
+    expect(courtsRow(w, r.data.id)).toEqual({ courts: 2, court: 15, court2: 16 });
+    const later = new Date(at.getTime() + 24 * HOUR);
+    const r1 = await w.ctx.organizer.call('POST', '/api/admin/sessions', { startsAt: later.toISOString(), endsAt: new Date(later.getTime() + 2 * HOUR).toISOString() });
+    expect(courtsRow(w, r1.data.id).courts).toBe(1);
+    expect((await w.ctx.organizer.call('POST', '/api/admin/sessions', { startsAt, endsAt, courts: 3 })).status).toBe(400);
+  });
   it('1 court: 9 played is $6 each, court $48 (unchanged)', async () => {
     const w = await world(false);
     const s = await w.game();

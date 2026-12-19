@@ -188,6 +188,7 @@ const gameOf = (s: SessionRow, counts: ReadonlyMap<string, number>): CrGame => (
   canceledAt: s.canceled_at,
   booked: s.booking_status === 'booked',
   court: typeof s.court === 'number' ? s.court : null,
+  ...(s.courts === 2 ? { courts: 2, court2: typeof s.court2 === 'number' ? s.court2 : null } : {}),
   inCount: counts.get(s.id) ?? 0,
   finalized: !!s.finalized_at,
 });
@@ -334,18 +335,34 @@ async function pollInner(ctx: Ctx, group: GroupRow, alerts: AlertGate, outbox: G
     const s = byId.get(b.id);
     if (!s) continue;
     // Only while the row is still as this read found it: not Booked yet, or still on another court.
-    const parts = [...(!b.wasBooked ? ["booking_status <> 'booked'"] : []), ...(b.court !== null ? ['court IS NOT ?'] : [])];
-    const still = parts.length ? `(${parts.join(' OR ')})` : '1';
-    const stillValues = b.court !== null ? [b.court] : [];
+    // Zip 172: the courts count changes the price and the court cost, so only while the game's money is open (not finalized, no price lock).
+    const two = b.courts === 1 || b.courts === 2;
+    const parts = [
+      ...(!b.wasBooked ? ["booking_status <> 'booked'"] : []),
+      ...(b.court !== null ? ['court IS NOT ?'] : []),
+      ...(two ? ['(MONEY_OPEN AND COALESCE(courts, 1) IS NOT ?)', 'court2 IS NOT ?'] : []),
+    ];
+    const moneyOpen = `finalized_at IS NULL AND NOT EXISTS (SELECT 1 FROM task_log pl WHERE pl.session_id = sessions.id AND pl.task = 'price_lock' AND pl.kind = 'mark')`;
+    const still = parts.length ? `(${parts.join(' OR ').replace('MONEY_OPEN', moneyOpen)})` : '1';
+    const stillValues = [...(b.court !== null ? [b.court] : []), ...(two ? [b.courts, b.court2 ?? null] : [])];
+    const courtsSet = two ? `courts = CASE WHEN ${moneyOpen} THEN ? ELSE courts END, court2 = ?,` : '';
     const r = await ctx.db
       .prepare(
         `UPDATE sessions SET booking_status = 'booked', status = 'booked', venue_name = COALESCE(venue_name, ?),
            cancellation_deadline_at = COALESCE(cancellation_deadline_at, ?),
            court_state = CASE WHEN court_state = 'waitlist' THEN NULL ELSE court_state END,
-           ${b.court !== null ? 'court = ?,' : ''} updated_at = ?
+           ${b.court !== null ? 'court = ?,' : ''} ${courtsSet} updated_at = ?
          WHERE id = ? AND status <> 'canceled' AND ${still}`,
       )
-      .bind(group.venue_name || DEFAULT_VENUE_NAME, defaultDeadline(s.starts_at, settingsOf(group)), ...(b.court !== null ? [b.court] : []), ctx.nowIso, s.id, ...stillValues)
+      .bind(
+        group.venue_name || DEFAULT_VENUE_NAME,
+        defaultDeadline(s.starts_at, settingsOf(group)),
+        ...(b.court !== null ? [b.court] : []),
+        ...(two ? [b.courts, b.court2 ?? null] : []),
+        ctx.nowIso,
+        s.id,
+        ...stillValues,
+      )
       .run();
     // Another read (the clock and a Home read at once) got there first: nothing changes, nothing is written to History twice.
     if (r.meta.changes !== 1) continue;
@@ -356,7 +373,8 @@ async function pollInner(ctx: Ctx, group: GroupRow, alerts: AlertGate, outbox: G
       // The same "booked at" the switch saves, so alerts whose time already passed stay quiet (shared/tasks.ts alertIf).
       markOps.push(delMark(s.id, 'court_booked'), addMark(s.id, 'court_booked', null));
     }
-    if (b.court !== null) await audit(ctx.db, group.id, s.id, 'session_court_changed', { from: b.courtFrom, to: b.court, source: 'courtreserve' }, ctx.nowIso);
+    if (b.court !== null && !two) await audit(ctx.db, group.id, s.id, 'session_court_changed', { from: b.courtFrom ?? s.court ?? null, to: b.court, source: 'courtreserve' }, ctx.nowIso);
+    if (two) await audit(ctx.db, group.id, s.id, 'session_courts_changed', { fromCourts: s.courts === 2 ? 2 : 1, courts: b.courts, court: b.court ?? s.court ?? null, court2: b.court2 ?? null, source: 'courtreserve' }, ctx.nowIso);
   }
   for (const u of plan.unbook) {
     const s = byId.get(u.id);
@@ -438,7 +456,7 @@ async function writeCopy(ctx: Ctx, group: GroupRow, copy: FeedCopy, changed: boo
 }
 
 /** Rule 1: the missing game, as Add game makes it (the default cancel-by, shown early before the first date), Booked, its court, Alex in. */
-async function createGame(ctx: Ctx, group: GroupRow, c: { startsAt: string; endsAt: string; court: number | null; uid: string }): Promise<boolean> {
+async function createGame(ctx: Ctx, group: GroupRow, c: { startsAt: string; endsAt: string; court: number | null; uid: string; courts?: 1 | 2; court2?: number | null }): Promise<boolean> {
   if (Date.parse(c.startsAt) <= ctx.nowMs) return false;
   const id = newId();
   const settings = settingsOf(group);
@@ -464,15 +482,15 @@ async function createGame(ctx: Ctx, group: GroupRow, c: { startsAt: string; ends
   try {
     await ctx.db
       .prepare(
-        `INSERT INTO sessions (id, group_id, starts_at, ends_at, planned_starts_at, cancellation_deadline_at, is_extra, shown_early, status, booking_status, venue_name, created_at, updated_at${c.court !== null ? ', court' : ''})
-         VALUES (?, ?, ?, ?, ?, ?, 1, ?, 'booked', 'booked', ?, ?, ?${c.court !== null ? ', ?' : ''})`,
+        `INSERT INTO sessions (id, group_id, starts_at, ends_at, planned_starts_at, cancellation_deadline_at, is_extra, shown_early, status, booking_status, venue_name, created_at, updated_at${c.court !== null ? ', court' : ''}${c.courts === 2 ? ', courts, court2' : ''})
+         VALUES (?, ?, ?, ?, ?, ?, 1, ?, 'booked', 'booked', ?, ?, ?${c.court !== null ? ', ?' : ''}${c.courts === 2 ? ', 2, ?' : ''})`,
       )
-      .bind(id, group.id, c.startsAt, c.endsAt, plannedTaken ? null : c.startsAt, defaultDeadline(c.startsAt, settings), early, group.venue_name || DEFAULT_VENUE_NAME, ctx.nowIso, ctx.nowIso, ...(c.court !== null ? [c.court] : []))
+      .bind(id, group.id, c.startsAt, c.endsAt, plannedTaken ? null : c.startsAt, defaultDeadline(c.startsAt, settings), early, group.venue_name || DEFAULT_VENUE_NAME, ctx.nowIso, ctx.nowIso, ...(c.court !== null ? [c.court] : []), ...(c.courts === 2 ? [c.court2 ?? null] : []))
       .run();
   } catch {
     return false; // the time is taken (UNIQUE): a game is already there
   }
-  await audit(ctx.db, group.id, id, 'session_added', { startsAt: c.startsAt, ...(c.court !== null ? { court: c.court } : {}), source: 'courtreserve' }, ctx.nowIso);
+  await audit(ctx.db, group.id, id, 'session_added', { startsAt: c.startsAt, ...(c.court !== null ? { court: c.court } : {}), ...(c.courts === 2 ? { courts: 2, court2: c.court2 ?? null } : {}), source: 'courtreserve' }, ctx.nowIso);
   await ctx.db
     .batch([
       ctx.db.prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, at) VALUES (?, ?, ?, 'court_booked', 'mark', ?)").bind(newId(), group.id, id, ctx.nowIso),

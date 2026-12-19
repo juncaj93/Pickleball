@@ -135,17 +135,34 @@ describe('Zip 121: the clock reads the calendar', () => {
     expect(w.sent).toEqual([]);
   });
 
-  it('two courts on a regular night: the game is made with the first court, ONE "2 courts" Telegram (not again once the game exists)', async () => {
+  it('two courts on a regular night (Zip 172): the game is made with 2 courts 15+16, no Telegram; one court again sets 1 court', async () => {
     const w = await world();
     w.feed.now = { status: 200, body: cal(ev(WED, WED_END, 'Court #15, Court #16')) };
     for (let i = 0; i < 3; i++) {
       await w.tick();
       w.app.advance(5 * 60_000);
     }
-    expect((await w.game(WED)).court).toBe(15);
-    expect(w.crSent()).toEqual([expect.stringMatching(/^2 courts booked for Wed Oct 28\. Cancel one: https:/)]);
-    // Spots are never raised.
+    expect(await w.game(WED)).toMatchObject({ court: 15, courts: 2, court2: 16 });
+    expect(w.crSent()).toEqual([]);
     expect((await w.game(WED)).max_players).toBe((await w.game(TUE)).max_players);
+    w.feed.now = { status: 200, body: cal(ev(WED, WED_END, 'Court #15')) };
+    await w.tick();
+    expect(await w.game(WED)).toMatchObject({ court: 15, courts: 1 });
+    expect(w.crSent()).toEqual([]);
+  });
+
+  it('a second court added to a booked game (Zip 172): 2 courts, no "Court changed", once', async () => {
+    const w = await world();
+    w.feed.now = { status: 200, body: cal(ev(TUE, TUE_END, 'Court #16 - JPMorgan Chase', 'CR_13765@901')) };
+    await w.tick();
+    w.app.now = Date.parse('2026-10-27T13:00:00Z');
+    w.feed.now = { status: 200, body: cal(ev(TUE, TUE_END, 'Court #15, Court #16 - JPMorgan Chase', 'CR_13765@901')) };
+    await w.tick();
+    await w.tick();
+    expect(await w.game(TUE)).toMatchObject({ court: 15, courts: 2, court2: 16 });
+    expect(w.crSent()).toEqual([]);
+    const lines = w.app.db.raw.prepare("SELECT COUNT(*) AS n FROM admin_audit_log WHERE action = 'session_courts_changed'").get() as { n: number };
+    expect(lines.n).toBe(1);
   });
 
   it('never creates a game in the past', async () => {

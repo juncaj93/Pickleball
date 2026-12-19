@@ -34,6 +34,7 @@ import { COURTRESERVE_BOOKING_URL, minutesToHHMM } from '../../shared/settings';
 import { checkBookingTimes, isPickerLength } from '../../shared/bookingHours';
 import { PICKER_MINUTES } from '../../shared/gameLength';
 import { GameTimeCard, startForDate } from './admin/TimePicker';
+import { CourtsChoice } from './admin/EditGame';
 import { type SheetKind, SessionCard, SessionSheets } from './admin/Sessions';
 import { buildTodo, homeBadgeCount, lateDrops, type TodoItem } from './admin/todo';
 import { useAlertDismissals } from './admin/alertDismiss';
@@ -1081,6 +1082,14 @@ function AddGameForm({ ctx, onDone }: { ctx: AdminCtx; onDone: () => void }) {
   // Zip 14 (GAME_DAY_CARD): the court, picked on the court map. Off: no row, and nothing is sent.
   const courtOn = ctx.d.gameDayCard === true;
   const [court, setCourt] = useState<number | null>(null);
+  // Zip 172: Courts 1 | 2, as on Edit game. A 2-court game picks two courts.
+  const [courts, setCourts] = useState<1 | 2>(1);
+  const [court2, setCourt2] = useState<number | null>(null);
+  const pickCourt = (c: number | null, c2: number | null = null) => {
+    setCourt(c);
+    if (courts === 2) setCourt2(c2);
+  };
+  const pickCourts = (n: 1 | 2) => setCourts(n);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function add(e: FormEvent) {
@@ -1096,7 +1105,13 @@ function AddGameForm({ ctx, onDone }: { ctx: AdminCtx; onDone: () => void }) {
     if (Date.parse(endsAt) <= Date.parse(startsAt)) return setError('The end time must be after the start time.');
     setBusy(true);
     try {
-      await api('POST', '/api/admin/sessions', { startsAt, endsAt, note: note.trim() || null, ...(courtOn && court !== null ? { court } : {}) });
+      await api('POST', '/api/admin/sessions', {
+        startsAt,
+        endsAt,
+        note: note.trim() || null,
+        ...(courtOn && court !== null ? { court } : {}),
+        ...(courts === 2 ? { courts: 2, ...(courtOn && court2 !== null ? { court2 } : {}) } : {}),
+      });
       await ctx.reload();
       toast('Game added');
       onDone();
@@ -1117,8 +1132,9 @@ function AddGameForm({ ctx, onDone }: { ctx: AdminCtx; onDone: () => void }) {
           onStart={setStart}
           lengthMin={len}
           onLength={setLen}
-          court={courtOn ? { value: court, onChange: setCourt } : null}
+          court={courtOn ? { value: court, value2: court2, two: courts === 2, onChange: pickCourt } : null}
           dateAttr="data-add-date"
+          bottom={<CourtsChoice value={courts} onPick={pickCourts} />}
         />
         <label className="bh-card bh-note">
           <span className="bh-lab">Note (optional)</span>
@@ -1175,7 +1191,8 @@ function AddGameForm({ ctx, onDone }: { ctx: AdminCtx; onDone: () => void }) {
         </label>
       </div>
       <ShortGameHeadsUp ctx={ctx} minutes={boxMinutes(start, end)} />
-      {courtOn && <CourtRow value={court} onChange={setCourt} />}
+      <CourtsChoice value={courts} onPick={pickCourts} />
+      {courtOn && <CourtRow value={court} value2={court2} two={courts === 2} onChange={pickCourt} />}
       <label className="field">
         Note (optional)
         <input type="text" value={note} onChange={(e) => setNote(e.target.value)} maxLength={80} placeholder={courtOn ? 'Bring water' : 'Court 3, bring water'} />

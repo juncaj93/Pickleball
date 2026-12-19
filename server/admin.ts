@@ -2505,7 +2505,15 @@ export async function addGame(ctx: Ctx, body: Record<string, unknown>) {
   await enforceBookingHours(ctx, group.id, group.timezone, startsAt, endsAt, group.settings_json);
   const note = v.optionalText(body.note, 'note', 80);
   // Zip 14: the court from the Court row (only there while "Game day card" is on). Off: ignored, exactly as main ignores a field it does not know.
-  const court = body.court !== undefined && body.court !== null && (await gameDayCardFor(ctx, group.id)) ? courtBody(body.court) : null;
+  const numbersOn = (body.court !== undefined && body.court !== null) || (body.court2 !== undefined && body.court2 !== null) ? await gameDayCardFor(ctx, group.id) : false;
+  let court = numbersOn && body.court !== undefined && body.court !== null ? courtBody(body.court) : null;
+  // Zip 172: Add game's Courts 1 | 2 (missing: 1 court, the old insert). A 2-court game may carry two court numbers (lowest first).
+  if (body.courts !== undefined && body.courts !== 1 && body.courts !== 2) throw new HttpError(400, 'invalid_courts', 'Pick 1 or 2 courts.');
+  const two = body.courts === 2;
+  let court2 = two && numbersOn && body.court2 !== undefined && body.court2 !== null ? courtBody(body.court2) : null;
+  if (court2 !== null && court === null) [court, court2] = [court2, null];
+  if (court !== null && court2 !== null && court === court2) throw new HttpError(400, 'invalid_court', 'Pick two different courts.');
+  if (court !== null && court2 !== null && court2 < court) [court, court2] = [court2, court];
   const tz = group.timezone;
   const clash = await ctx.db
     .prepare('SELECT id, status FROM sessions WHERE group_id = ? AND starts_at = ?')
@@ -2531,16 +2539,16 @@ export async function addGame(ctx: Ctx, body: Record<string, unknown>) {
         // One insert. The court column is named only when a court was picked, so a game added without one is exactly the old insert.
         // Zip 76 (the 🎾75 audit): planned_starts_at is the game's own start, so the schedule counts it as that day's game: a Tue or Thu extra
         // game added beyond the horizon never gets the usual game added next to it when the horizon reaches the day (ensureSessions matches by day).
-        `INSERT INTO sessions (id, group_id, starts_at, ends_at, planned_starts_at, cancellation_deadline_at, is_extra, note, shown_early, created_at, updated_at${court !== null ? ', court' : ''})
-         VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?${court !== null ? ', ?' : ''})`,
+        `INSERT INTO sessions (id, group_id, starts_at, ends_at, planned_starts_at, cancellation_deadline_at, is_extra, note, shown_early, created_at, updated_at${court !== null ? ', court' : ''}${two ? ', courts, court2' : ''})
+         VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?${court !== null ? ', ?' : ''}${two ? ', 2, ?' : ''})`,
       )
-      .bind(id, group.id, startsAt, endsAt, plannedTaken ? null : startsAt, defaultDeadline(startsAt, settings), note, early, ctx.nowIso, ctx.nowIso, ...(court !== null ? [court] : []))
+      .bind(id, group.id, startsAt, endsAt, plannedTaken ? null : startsAt, defaultDeadline(startsAt, settings), note, early, ctx.nowIso, ctx.nowIso, ...(court !== null ? [court] : []), ...(two ? [court2] : []))
       .run();
   } catch (err) {
     if (err instanceof Error && /UNIQUE/i.test(err.message)) throw new HttpError(409, 'game_exists', `There’s already a game at ${formatDateTime(startsAt, tz)}.`);
     throw err;
   }
-  await audit(ctx.db, group.id, id, 'session_added', { startsAt, note, ...(court !== null ? { court } : {}) }, ctx.nowIso);
+  await audit(ctx.db, group.id, id, 'session_added', { startsAt, note, ...(court !== null ? { court } : {}), ...(two ? { courts: 2, court2 } : {}) }, ctx.nowIso);
   // Zip 121 auto-in (only while the CourtReserve sync is on): he is in the game he just added.
   await autoInGames(ctx, group, [id]);
   return { id };

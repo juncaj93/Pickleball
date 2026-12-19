@@ -196,7 +196,7 @@ async function main() {
     const addHref = await f.locator('[data-bh-actions] a').getAttribute('href');
     assert(addHref === 'https://mobileapp.courtreserve.com/Online/Reservations/Bookings/13765?sId=19442', `Add game Book court link: ${addHref}`);
     const text = (await card1.innerText()).replace(/\s+/g, ' ');
-    assert(/^Date .*Court .*Not set Start 8:00 PM End 10:00 PM Length 1.5 hr \$11 each 2 hr \$14 each 2.5 hr past close 3 hr past close$/.test(text), `card 1 words: ${text}`);
+    assert(/^Date .*Court .*Not set Start 8:00 PM End 10:00 PM Length 1.5 hr \$11 each 2 hr \$14 each 2.5 hr past close 3 hr past close( Courts 1 2)?$/.test(text), `card 1 words: ${text}`);
     // The Court box is a half; Date is a half; Start a half; End a half.
     const w = await card1.locator('.bh-box').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)));
     assert(w.length === 4 && Math.abs(w[0] - w[1]) <= 1 && Math.abs(w[2] - w[3]) <= 1 && Math.abs(w[0] - w[2]) <= 1, `four equal halves: ${w}`);
