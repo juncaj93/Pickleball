@@ -51,6 +51,7 @@ export function GameTimeCard({
   top,
   court,
   dateAttr,
+  bottom,
 }: {
   ctx: AdminCtx;
   date: string;
@@ -65,6 +66,8 @@ export function GameTimeCard({
   court?: { value: number | null; onChange: (court: number | null, court2: number | null) => void; /** Zip 172: a 2-court game picks two. */ two?: boolean; value2?: number | null } | null;
   /** The data-attribute name the existing tests look for on the date box. */
   dateAttr?: string;
+  /** Zip 172, Edit game: the Courts 1 | 2 choice, last thing in the card. */
+  bottom?: ReactNode;
 }) {
   const [grid, setGrid] = useState(false);
   // Zip 81: the hours of the picked DATE (a special entry, a closed day), else the weekday's normal hours as before.
@@ -134,6 +137,7 @@ export function GameTimeCard({
           ))}
         </div>
       </div>
+      {bottom}
       <TimeGridSheet
         open={grid}
         title={`Start time · ${weekdayDate(date)}`}

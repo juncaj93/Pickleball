@@ -173,6 +173,7 @@ export function EditGameForm({ ctx, s, onDone }: { ctx: AdminCtx; s: AdminSessio
               </div>
             )}
             <p className="small muted">This game already started, so the date and time are locked.</p>
+            {courtsOpen && <CourtsChoice value={courts} onPick={pickCourts} />}
           </div>
         ) : (
           <GameTimeCard
@@ -185,6 +186,7 @@ export function EditGameForm({ ctx, s, onDone }: { ctx: AdminCtx; s: AdminSessio
             onLength={setLen}
             top={!over ? <CourtSwitch value={status} onPick={setStatus} label="Court status" /> : undefined}
             court={courtOn ? { value: court, value2: court2, two: courts === 2, onChange: pickCourt } : null}
+            bottom={courtsOpen ? <CourtsChoice value={courts} onPick={pickCourts} /> : undefined}
           />
         )}
         {!started && blocked && hoursCheck && !hoursCheck.ok && (
@@ -199,7 +201,6 @@ export function EditGameForm({ ctx, s, onDone }: { ctx: AdminCtx; s: AdminSessio
           </p>
         )}
         {started && courtOn && <CourtRow value={court} value2={court2} two={courts === 2} onChange={pickCourt} />}
-        {courtsOpen && <CourtsChoice value={courts} onPick={pickCourts} />}
         {labelOn && (
           <label className="bh-card bh-note" data-label-field>
             <span className="bh-lab">Label</span>

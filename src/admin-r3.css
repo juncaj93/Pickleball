@@ -164,7 +164,10 @@
   gap: 12px;
 }
 .courts-choice .courts-lab {
-  font-weight: 650;
+  /* The same look as the card's other labels (Date, Start, Length). */
+  font-size: 0.94rem;
+  font-weight: 600;
+  line-height: 1.25;
   color: var(--ink);
 }
 .courts-choice .courts-seg {
