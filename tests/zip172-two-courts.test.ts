@@ -217,6 +217,31 @@ describe('Courts 1 | 2 on the server', () => {
     expect(g.courtCostCents).toBe(96_00);
     expect(g.priceCents).toBe(12_00);
   });
+  it('review fix: finalized at 1 court, reopened, set to 2 courts: the next Finalize uses 2 courts ($11 for 10, court $96)', async () => {
+    const w = await world(false);
+    const s = await w.game();
+    await w.join(s.id, [...EIGHT, 'Jules', 'Kai']);
+    w.app.now = Date.parse(s.endsAt) + HOUR;
+    expect((await w.ctx.organizer.call('POST', `/api/admin/sessions/${s.id}/finalize`, { everyone: true })).status).toBe(200);
+    expect((w.app.db.raw.prepare('SELECT final_price_cents FROM sessions WHERE id = ?').get(s.id) as { final_price_cents: number }).final_price_cents).toBe(5_00);
+    const re = await w.ctx.organizer.call('POST', `/api/admin/sessions/${s.id}/reopen`, {});
+    expect(re.status, JSON.stringify(re.data)).toBe(200);
+    expect((await w.setCourts(s.id, { courts: 2, fromCourts: 1 }, {})).status).toBe(200);
+    const lock = w.app.db.raw.prepare("SELECT detail FROM task_log WHERE session_id = ? AND task = 'price_lock' AND kind = 'mark'").get(s.id) as { detail: string } | undefined;
+    if (lock) expect(JSON.parse(lock.detail).c).toBe(2);
+    expect((await w.dash()).sessions.find((x: any) => x.id === s.id).court.costCents).toBe(96_00);
+    expect((await w.ctx.organizer.call('POST', `/api/admin/sessions/${s.id}/finalize`, { everyone: true })).status).toBe(200);
+    expect((w.app.db.raw.prepare('SELECT final_price_cents FROM sessions WHERE id = ?').get(s.id) as { final_price_cents: number }).final_price_cents).toBe(11_00);
+  });
+  it('review fix: a screen that saw another count is refused (a card left open never flips it back)', async () => {
+    const w = await world(false);
+    const s = await w.game();
+    expect((await w.setCourts(s.id, { courts: 2, fromCourts: 1 }, {})).status).toBe(200);
+    expect((await w.setCourts(s.id, { courts: 1, fromCourts: 2 }, {})).status).toBe(200);
+    const stale = await w.setCourts(s.id, { courts: 2, fromCourts: 2, court: 3, court2: 4 });
+    expect(stale.status).toBe(409);
+    expect(courtsRow(w, s.id).courts).toBe(1);
+  });
   it('1 court: 9 played is $6 each, court $48 (unchanged)', async () => {
     const w = await world(false);
     const s = await w.game();
@@ -283,6 +308,19 @@ describe('the Telegram when a 2-court game drops from 8 to 7', () => {
     await Promise.all([a.call('POST', `/api/sessions/${s.id}/withdraw`, {}), b.call('POST', `/api/sessions/${s.id}/withdraw`, {})]);
     const t = await w.texts();
     expect(t.filter((x) => /Cancel the second court/.test(x))).toHaveLength(1);
+  });
+  it('review fix: a re-crossing 15 seconds later still sends', async () => {
+    const w = await world();
+    const s = await w.game();
+    expect((await w.setCourts(s.id, { courts: 2 }, {})).status).toBe(200);
+    await w.join(s.id, EIGHT);
+    await w.clear();
+    w.app.now = Date.parse(s.startsAt) - 60 * HOUR;
+    await w.out(s.id, 'Indy');
+    w.app.advance(15_000);
+    await w.join(s.id, ['Indy']);
+    await w.out(s.id, 'Indy');
+    expect((await w.texts()).filter((x) => /Cancel the second court/.test(x))).toHaveLength(2);
   });
   it('the rule itself', () => {
     expect(secondCourtDown(2, 8, 7)).toBe(true);

@@ -548,7 +548,7 @@ function CourtButton({ ctx, s, dayLabel }: { ctx: AdminCtx; s: AdminSessionView;
         inflight.current++;
         try {
           // Zip 172: a 2-court game saves both numbers in one call (one History line); one court as before.
-          if (two) await api('PUT', `/api/admin/sessions/${s.id}/courts`, { courts: 2, court, court2: chosen[1] ?? null });
+          if (two) await api('PUT', `/api/admin/sessions/${s.id}/courts`, { courts: 2, fromCourts: 2, court, court2: chosen[1] ?? null });
           else await api('PUT', `/api/admin/sessions/${s.id}/court-number`, { court });
         } finally {
           inflight.current--;

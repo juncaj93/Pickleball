@@ -79,7 +79,7 @@ import * as v from './validate';
 import { loadMarks, marksRead, recordCourtBooked, resetTasksForNewDay, smartAlertsOffRead } from './tasks';
 import { adminChangeStamp, adminChangeStampAndTour, adminStampTripReads } from './stamp';
 import { courtSwitchOf, shownCourt } from '../shared/court';
-import { everyoneSettingsOf, flatOf, lockFinalizedGames, PRICE_LOCK_TASK, priceLockCol, priceOf, specialFlatOf } from './repo';
+import { everyoneSettingsOf, flatOf, lockFinalizedGames, lockedPrice, PRICE_LOCK_TASK, priceLockCol, priceLockDetail, priceOf, specialFlatOf } from './repo';
 import { cancelChargesRead, hiddenSessionsRead, plannedStartsRead, rostersRead, sessionsRead } from './repo';
 import { monthSessionsRead } from './money';
 import { cardTimeFor, cardTimeForAll, setCardTimeForAll, setShortGamesForAll, shortGamesForAll } from './zip9';
@@ -2960,6 +2960,8 @@ export async function setSessionCourts(ctx: Ctx, body: Record<string, unknown>) 
   if (body.courts !== 1 && body.courts !== 2) throw new HttpError(400, 'invalid_courts', 'Pick 1 or 2 courts.');
   const courts: 1 | 2 = body.courts;
   const wasCourts = session.courts === 2 ? 2 : 1;
+  // Review fix: the screen says what it saw (fromCourts). A card left open on another phone never flips the count back.
+  if (body.fromCourts !== undefined && body.fromCourts !== wasCourts) throw new HttpError(409, 'changed', 'This game just changed. Look again.');
   const numbersSent = body.court !== undefined || body.court2 !== undefined;
   // The numbers ride the Game day card switch, like the Court row (off: the numbers are never read or changed here).
   const numbersOn = numbersSent && (await gameDayCardFor(ctx, group.id));
@@ -2984,6 +2986,16 @@ export async function setSessionCourts(ctx: Ctx, body: Record<string, unknown>) 
     .bind(courts, court, court2, ctx.nowIso, session.id)
     .run();
   if (upd.meta.changes !== 1) throw new HttpError(409, 'changed', 'This game just changed. Look again.');
+  // Review fix: a game finalized once and reopened keeps its price lock, and the lock carries the court count. A new count rewrites the
+  // lock's count too, so the next Finalize prices and costs it with the courts it has now (the rest of the lock stays as it was).
+  const lock = courts !== wasCourts ? lockedPrice(session) : null;
+  if (lock) {
+    const { courts: _old, ...rest } = lock;
+    await ctx.db
+      .prepare(`UPDATE task_log SET detail = ?1 WHERE session_id = ?2 AND task = '${PRICE_LOCK_TASK}' AND kind = 'mark' AND (SELECT COALESCE(courts, 1) FROM sessions WHERE id = ?2) = ?3`)
+      .bind(priceLockDetail(courts === 2 ? { ...rest, courts: 2 } : rest), session.id, courts)
+      .run();
+  }
   await audit(ctx.db, group.id, session.id, 'session_courts_changed', { fromCourts: wasCourts, courts, court, court2 }, ctx.nowIso);
   return { ok: true, changed: true, courts, court, court2 };
 }

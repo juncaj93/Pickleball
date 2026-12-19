@@ -48,13 +48,11 @@ export function EditGameForm({ ctx, s, onDone }: { ctx: AdminCtx; s: AdminSessio
   const courtsChanged = courts !== savedCourts;
   // The Courts choice only while the game's money is still open (the server refuses a change on a canceled or finalized game).
   const courtsOpen = !s.state.flags.canceled && !s.finalized;
-  const pickCourts = (n: 1 | 2) => {
-    setCourts(n);
-    if (n === 1) setCourt2(null);
-  };
+  // Review fix: 2, then 1, then 2 again keeps the saved second court (1 court only leaves it out of what is sent).
+  const pickCourts = (n: 1 | 2) => setCourts(n);
   const pickCourt = (c: number | null, c2: number | null = null) => {
     setCourt(c);
-    setCourt2(courts === 2 ? c2 : null);
+    if (courts === 2) setCourt2(c2);
   };
   const numbersChanged = courtOn && (court !== (s.courtNum ?? null) || (courts === 2 && court2 !== (s.courtNum2 ?? null)));
   // One save for the courts and their numbers together when the game has (or is getting) 2 courts; a 1-court game saves its court as before.
@@ -126,7 +124,7 @@ export function EditGameForm({ ctx, s, onDone }: { ctx: AdminCtx; s: AdminSessio
       if (statusChanged) await api('POST', `/api/admin/sessions/${s.id}/court-status`, { status });
       if (labelChanged) await api('PUT', `/api/admin/sessions/${s.id}/note`, { note: label.trim() });
       if (courtChanged) await api('PUT', `/api/admin/sessions/${s.id}/court-number`, { court });
-      if (courtsSave) await api('PUT', `/api/admin/sessions/${s.id}/courts`, { courts, ...(courtOn ? { court, court2: courts === 2 ? court2 : null } : {}) });
+      if (courtsSave) await api('PUT', `/api/admin/sessions/${s.id}/courts`, { courts, fromCourts: savedCourts, ...(courtOn ? { court, court2: courts === 2 ? court2 : null } : {}) });
     }, easing ? undefined : savedText());
     if (ok && easing) {
       // The green Saved shows, then the toast comes up and the sheet slides away.

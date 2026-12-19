@@ -380,6 +380,20 @@ function besideRequest(ctx: Ctx): Ctx {
 }
 
 /**
+ * Zip 172 (review fix): the host's own "Remove guest" on a 2-court game. Only the "down to 7" message (a guest counts in "N in"); the
+ * drop messages stay as they were for a guest removal (none).
+ */
+export async function afterGuestRemoved(ctx: Ctx, watch: AlertWatch | null): Promise<void> {
+  if (!watch || watch.session.courts !== 2) return;
+  try {
+    const after = people(await loadRoster(ctx.db, watch.session.id));
+    if (secondCourtDown(watch.session.courts, watch.before.length, after.length)) await sendSecondCourtDown(ctx, watch, after.length);
+  } catch {
+    // Never fails the tap.
+  }
+}
+
+/**
  * Call right after the tap. Sends at most one message, in the background.
  * `dropperOwesCents`: the person who dropped now owes this (late fees on and the drop created the debt). Only the TEXTS_R2
  * wording says so; with that switch off the message is exactly what it always was.
@@ -426,35 +440,40 @@ function previewOnly(ctx: Pick<Ctx, 'env'>): boolean {
 /** Zip 172: the task_log rows the preview keeps its "would send" texts in (kind 'sent', the text in detail). Never written on live. */
 export const SECOND_COURT_WOULD_TASK = 'court2_down_would';
 
-/** Zip 172: how long one crossing holds the message, so two drops in the same instant (both read 8 before either wrote) send it once. */
-export const SECOND_COURT_HOLD_MS = 60_000;
+/**
+ * Zip 172: how long one crossing holds the message, so two drops in the same instant (both read 8 before either wrote) send it once. Short,
+ * so a real second crossing (8 to 7, back to 8, then 7 again) a little later still sends.
+ */
+export const SECOND_COURT_HOLD_MS = 10_000;
 
 /**
- * Zip 172: "Tue, Dec 22 is down to 7. Cancel the second court and tell the group." Sent once per crossing: every tap that crosses writes a
- * rate_events row first, and only the earliest row of the last minute sends (two drops at once agree on which one that is). Counts toward the
- * player-caused hourly limit, carries no links. The preview writes a "would send" row instead (shown on admin Home). Never throws.
+ * Zip 172: "Tue, Dec 22 is down to 7. Cancel the second court and tell the group." Sent once per crossing: the tap that crosses claims it
+ * with ONE statement (a rate_events row written only when none was written in the last few seconds), so two drops at once send it once.
+ * Not a player-caused alert for the hourly limit (no names, no links, and it must not be turned away). The preview never sends: it writes
+ * a "would send" row instead (shown on admin Home). Never throws.
  */
 async function sendSecondCourtDown(ctx: Ctx, watch: AlertWatch, inCount: number): Promise<void> {
   try {
-    const id = newId();
     const nowIso = new Date(ctx.nowMs).toISOString();
     const key = watch.session.id;
-    await ctx.db.prepare("INSERT INTO rate_events (id, kind, client_key, created_at) VALUES (?, 'court2_down', ?, ?)").bind(id, key, nowIso).run();
-    const first = await ctx.db
-      .prepare("SELECT id FROM rate_events WHERE kind = 'court2_down' AND client_key = ? AND created_at > ? ORDER BY created_at, id LIMIT 1")
-      .bind(key, new Date(ctx.nowMs - SECOND_COURT_HOLD_MS).toISOString())
-      .first<{ id: string }>();
-    if (first?.id !== id) return;
+    const claim = await ctx.db
+      .prepare(
+        `INSERT INTO rate_events (id, kind, client_key, created_at) SELECT ?1, 'court2_down', ?2, ?3
+         WHERE NOT EXISTS (SELECT 1 FROM rate_events WHERE kind = 'court2_down' AND client_key = ?2 AND created_at > ?4)`,
+      )
+      .bind(newId(), key, nowIso, new Date(ctx.nowMs - SECOND_COURT_HOLD_MS).toISOString())
+      .run();
+    if (claim.meta.changes !== 1) return;
     const text = secondCourtDownMessage(watch.session.starts_at, inCount, watch.group.timezone);
-    if (!connected(ctx.env)) {
-      if (previewOnly(ctx))
-        await ctx.db
-          .prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) VALUES (?, ?, NULL, ?, 'sent', ?, ?)")
-          .bind(newId(), watch.group.id, SECOND_COURT_WOULD_TASK, text, nowIso)
-          .run();
+    if (previewOnly(ctx)) {
+      await ctx.db
+        .prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) VALUES (?, ?, NULL, ?, 'sent', ?, ?)")
+        .bind(newId(), watch.group.id, SECOND_COURT_WOULD_TASK, text, nowIso)
+        .run();
       return;
     }
-    ctx.waitUntil(deliver(besideRequest(ctx), watch.group.id, text, true));
+    if (!connected(ctx.env)) return;
+    ctx.waitUntil(deliver(besideRequest(ctx), watch.group.id, text, false));
   } catch {
     // An alert is never worth failing a tap over.
   }

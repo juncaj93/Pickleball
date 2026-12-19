@@ -125,7 +125,7 @@ import { cancelRefundRequest, requestRefund, undoCreditUse, useCashOutOn, useCre
 import { playerSessionView } from './views';
 import { applyPayment } from './admin';
 import * as v from './validate';
-import { afterTap, watchTap, watchTapReads } from './alerts';
+import { afterGuestRemoved, afterTap, watchTap, watchTapReads } from './alerts';
 import { changeStamp, changeStampAndTour } from './stamp';
 import { hiddenFromPlayers } from './hideGame';
 import { cardTimeFor } from './zip9';
@@ -845,7 +845,10 @@ export async function playerWithdraw(ctx: Ctx, body: Record<string, unknown> = {
 export async function playerRemoveGuest(ctx: Ctx) {
   const who = await actingOn(ctx);
   if (!(await guestSpotFlags(ctx, who.group.id)).on) throw new HttpError(403, 'guest_spot_off', `Ask ${orgFirstName(who.group)} to remove your guest.`);
+  // Zip 172: a 2-court game going from 8 to 7 by a guest removal sends the "down to 7" message too (1 court: no read, as before).
+  const watch = who.session.courts === 2 ? await watchTap(ctx, who.group, who.session, who.playerId) : null;
   const res = await removeGuestCore(ctx, who.group, who.session, who.playerId, 'host');
+  await afterGuestRemoved(ctx, watch);
   return { result: 'removed', guest: res.guest, creditBackCents: res.creditBackCents, ...(res.lateOwesCents ? { lateOwesCents: res.lateOwesCents } : {}) };
 }
 
