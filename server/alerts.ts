@@ -4,7 +4,7 @@
 // so a slow or broken Telegram can't slow down or break anyone's tap. The
 // bot token and chat ID are Cloudflare secrets: they never reach a browser
 // and the bot only ever messages that one chat.
-import { type AlertPerson, type AlertPrefs, alertMessage, cashOutUsedMessage, DEFAULT_ALERT_PREFS, refundRequestMessage } from '../shared/alerts';
+import { type AlertPerson, type AlertPrefs, alertMessage, cashOutUsedMessage, DEFAULT_ALERT_PREFS, refundRequestMessage, secondCourtDown, secondCourtDownMessage } from '../shared/alerts';
 import { alertName, guestIn } from '../shared/guestSpot';
 import type { AdminDashboard } from '../shared/api';
 import { deadlineMs } from '../shared/cards';
@@ -277,7 +277,8 @@ export async function watchTap(ctx: Ctx, group: GroupRow, session: SessionRow, p
 
 /** Whether watchTap reads anything for this tap (its checks before its first read). */
 function watchMayRead(ctx: Ctx, group: GroupRow, session: SessionRow, playerId: string): boolean {
-  if (ctx.env.SANDBOX || isPretend(ctx.db) || !connected(ctx.env)) return false;
+  // Zip 172: the preview (PREVIEW_CALM, never on live) has no Telegram, but a 2-court game still watches so its "would send" shows on Home.
+  if (ctx.env.SANDBOX || isPretend(ctx.db) || !(connected(ctx.env) || (session.courts === 2 && previewOnly(ctx)))) return false;
   if (playerId === group.organizer_player_id) return false; // the organizer's own taps
   if (session.status === 'canceled' || ctx.nowMs >= Date.parse(session.starts_at)) return false;
   if (session.starts_at < visibleFrom(group) && !session.shown_early) return false; // hidden before the first session date
@@ -300,7 +301,8 @@ export function watchTapReads(ctx: Ctx, group: GroupRow, session: SessionRow, pl
 async function watchInner(ctx: Ctx, group: GroupRow, session: SessionRow, playerId: string): Promise<AlertWatch | null> {
   if (!watchMayRead(ctx, group, session, playerId)) return null;
   const prefs = prefsOf(await alertRow(ctx.db, group.id));
-  if (!prefs.enabled || !(prefs.drop36 || prefs.belowMin)) return null;
+  // Zip 172: a 2-court game is watched under the main Alerts switch alone (its "down to 7" message has no switch of its own: no new column).
+  if (!prefs.enabled || !(prefs.drop36 || prefs.belowMin || session.courts === 2)) return null;
   const roster = await loadRoster(ctx.db, session.id);
   const nr = playerNameRead(playerId);
   const me = await ctx.db.prepare(nr.sql).bind(...nr.values).first<{ display_name: string }>();
@@ -398,6 +400,11 @@ export async function afterTap(ctx: Ctx, watch: AlertWatch | null, dropperOwesCe
       timezone: watch.group.timezone,
       prefs: watch.prefs,
     };
+    // Zip 172: a 2-court game going from 8 or more down to 7 or fewer: ONE message to Alex (no names). First, on its own, so the switches
+    // below that silence a drop message never silence this one.
+    if (secondCourtDown(watch.session.courts, before.length, after.length)) await sendSecondCourtDown(ctx, watch, after.length);
+    // The preview (no Telegram) watches a 2-court game only for the message above.
+    if (!connected(ctx.env)) return;
     let text = alertMessage(input);
     // Zip 123 (Alerts cleanup on): a drop pings only when it leaves fewer than 4 in (after the only-me rule above). The switch costs a read
     // only when there is something to send.
@@ -409,4 +416,56 @@ export async function afterTap(ctx: Ctx, watch: AlertWatch | null, dropperOwesCe
   } catch {
     // An alert is never worth failing a tap over.
   }
+}
+
+/** Preview only (PREVIEW_CALM is "on" only in [env.preview.vars]): Telegrams are kept as a visible "would send", never sent. */
+function previewOnly(ctx: Pick<Ctx, 'env'>): boolean {
+  return (ctx.env.PREVIEW_CALM ?? '').trim().toLowerCase() === 'on';
+}
+
+/** Zip 172: the task_log rows the preview keeps its "would send" texts in (kind 'sent', the text in detail). Never written on live. */
+export const SECOND_COURT_WOULD_TASK = 'court2_down_would';
+
+/** Zip 172: how long one crossing holds the message, so two drops in the same instant (both read 8 before either wrote) send it once. */
+export const SECOND_COURT_HOLD_MS = 60_000;
+
+/**
+ * Zip 172: "Tue, Dec 22 is down to 7. Cancel the second court and tell the group." Sent once per crossing: every tap that crosses writes a
+ * rate_events row first, and only the earliest row of the last minute sends (two drops at once agree on which one that is). Counts toward the
+ * player-caused hourly limit, carries no links. The preview writes a "would send" row instead (shown on admin Home). Never throws.
+ */
+async function sendSecondCourtDown(ctx: Ctx, watch: AlertWatch, inCount: number): Promise<void> {
+  try {
+    const id = newId();
+    const nowIso = new Date(ctx.nowMs).toISOString();
+    const key = watch.session.id;
+    await ctx.db.prepare("INSERT INTO rate_events (id, kind, client_key, created_at) VALUES (?, 'court2_down', ?, ?)").bind(id, key, nowIso).run();
+    const first = await ctx.db
+      .prepare("SELECT id FROM rate_events WHERE kind = 'court2_down' AND client_key = ? AND created_at > ? ORDER BY created_at, id LIMIT 1")
+      .bind(key, new Date(ctx.nowMs - SECOND_COURT_HOLD_MS).toISOString())
+      .first<{ id: string }>();
+    if (first?.id !== id) return;
+    const text = secondCourtDownMessage(watch.session.starts_at, inCount, watch.group.timezone);
+    if (!connected(ctx.env)) {
+      if (previewOnly(ctx))
+        await ctx.db
+          .prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) VALUES (?, ?, NULL, ?, 'sent', ?, ?)")
+          .bind(newId(), watch.group.id, SECOND_COURT_WOULD_TASK, text, nowIso)
+          .run();
+      return;
+    }
+    ctx.waitUntil(deliver(besideRequest(ctx), watch.group.id, text, true));
+  } catch {
+    // An alert is never worth failing a tap over.
+  }
+}
+
+/** Zip 172, preview only: the newest "would send" texts for admin Home (nothing at all on live: no read). */
+export async function secondCourtWouldSend(ctx: Ctx, groupId: string): Promise<{ text: string; at: string }[] | null> {
+  if (!previewOnly(ctx)) return null;
+  const { results } = await ctx.db
+    .prepare(`SELECT detail, at FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = '${SECOND_COURT_WOULD_TASK}' AND kind = 'sent' ORDER BY at DESC LIMIT 3`)
+    .bind(groupId)
+    .all<{ detail: string | null; at: string }>();
+  return results.filter((r) => !!r.detail).map((r) => ({ text: r.detail!, at: r.at }));
 }

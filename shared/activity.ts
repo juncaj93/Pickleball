@@ -489,6 +489,13 @@ function lineText(e: ActivityEntry, tz: string, organizer: string, opts: { names
       return `${who} switched “Game day card” on`;
     case 'game_day_card_off':
       return `${who} switched “Game day card” off`;
+    case 'session_courts_changed': {
+      // Zip 172: "Alex set Tue, Dec 22 to 2 courts (15+16)", "Alex set Tue, Dec 22 to 1 court".
+      const on = day ? ` ${day}` : ' the game';
+      if (d.courts !== 2) return `${who} set${on} to 1 court`;
+      const nums = [d.court, d.court2].filter((x): x is number => typeof x === 'number');
+      return `${who} set${on} to 2 courts${nums.length === 2 ? ` (${nums.join('+')})` : nums.length === 1 ? ` (Court ${nums[0]})` : ''}`;
+    }
     case 'session_court_changed':
       return `${who} ${typeof d.to === 'number' ? `set the court${forDay} to Court ${d.to}` : `cleared the court${forDay}`}`;
     case 'seat_dots_on':

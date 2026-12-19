@@ -3117,7 +3117,7 @@ export function ScheduleRow({
 
   // The gray "If 6 play, you get $5 back as credit." for someone who would be 5th or later (not joined, room left). It sits under the button.
   const notIn = !held && open && !inSession;
-  const note = notIn && !s.atLimit ? s.shortGame
+  const note = notIn && !s.atLimit ? s.shortGame || s.courts === 2
         ? gameCreditBackNote(viewPrice(s, { pricePerPlayerCents: g.group.priceCents, typicalCourtCostCents: 0 }), s.confirmed.length, g.group.maxPlayers, formatPrice)
         : creditBackNote(g.group.priceCents, s.confirmed.length, g.group.maxPlayers, formatPrice)
       : null;
@@ -3225,6 +3225,12 @@ export function ScheduleRow({
                     {length}
                   </span>
                 )}
+                {/* Zip 172: a 2-court game says so, quietly, under the length (never "1 court"). */}
+                {s.courts === 2 && (
+                  <span className="z9-length" aria-hidden="true" data-courts-label>
+                    2 courts
+                  </span>
+                )}
               </div>
             );
           }
@@ -3232,6 +3238,11 @@ export function ScheduleRow({
             <div className={`sched-time${t.end ? ' range' : ''}${tsClass(ts, flip)}`} data-sched-time data-ts={ts ?? undefined}>
               <span aria-hidden="true">{tsTime(t.start, ts)}</span>
               {t.end && <span aria-hidden="true">{'\u2013'}{t.end}</span>}
+              {s.courts === 2 && (
+                <span className="z9-length" aria-hidden="true" data-courts-label>
+                  2 courts
+                </span>
+              )}
             </div>
           );
         })()}
@@ -3239,6 +3250,7 @@ export function ScheduleRow({
       </div>
       <h2 id={`s-${s.id}`} className="sr-only">
         {formatWeekday(s.startsAt, tz)}, {formatMonthDay(s.startsAt, tz)}, {formatTimeRange(s.startsAt, s.endsAt, tz)}
+        {s.courts === 2 ? ', 2 courts' : ''}
         {isIn ? ". You’re in" : ''}
       </h2>
       <div className="sched-body" ref={bodyRef}>
@@ -3249,7 +3261,7 @@ export function ScheduleRow({
             </div>
           </div>
         )}
-        {gameDay && <GameDayButtons court={s.court ?? null} organizerName={g.group.organizerName} dayLabel={formatShortDate(s.startsAt, tz)} held={held} />}
+        {gameDay && <GameDayButtons court={s.court ?? null} court2={s.court2 ?? null} organizerName={g.group.organizerName} dayLabel={formatShortDate(s.startsAt, tz)} held={held} />}
         <div className="sched-main">
           {showCount && (
             // The circles alone (past 4 they keep coming on the same row), the count is read out.

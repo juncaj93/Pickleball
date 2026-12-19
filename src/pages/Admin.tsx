@@ -588,6 +588,17 @@ function HomeTab({ ctx, onHistory }: { ctx: AdminCtx; onHistory?: () => void }) 
         <TourDoneCard ctx={ctx} />
         <PrizesOverCard ctx={ctx} />
         <SpotTextSheet ctx={ctx} />
+        {/* Zip 172, preview only: what a 2-court game dropping under 8 would send on Telegram (never sent). */}
+        {ctx.d.court2WouldSend && ctx.d.court2WouldSend.length > 0 && (
+          <div className="cr-would" data-court2-would>
+            <p className="cr-would-title">Telegram (preview, not sent)</p>
+            <ul>
+              {ctx.d.court2WouldSend.map((x) => (
+                <li key={`${x.at}${x.text}`}>{x.text}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         {/* Zip 121 "CourtReserve sync" (only while on): the court cards, at the very top (this zip's cards). */}
         <CourtReserveCards ctx={ctx} />
         {/* Zip 95: after a tournament ends, who played above their level (this zip's card), at the very top. */}

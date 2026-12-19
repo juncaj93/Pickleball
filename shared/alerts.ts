@@ -4,7 +4,7 @@
 import { formatPrice } from './money';
 import { MIN_PLAYERS } from './spots';
 import { alertGame } from './textsR2';
-import { formatTime } from './time';
+import { formatShortDate, formatTime } from './time';
 
 /** The organizer's switches. All on unless turned off in Settings > Alerts. */
 export interface AlertPrefs {
@@ -121,3 +121,25 @@ export function cashOutUsedMessage(name: string, usedCents: number, requestCents
   const what = usedCents >= requestCents ? `the ${dollars(requestCents)}` : `${dollars(usedCents)} of the ${dollars(requestCents)}`;
   return `${first} withdrew ${what} cash out request (using it for ${day})`;
 }
+
+// ---------- Zip 172: a 2-court game drops under 8 ----------
+
+/** A 2-court game seats 8 (4 a court). */
+export const TWO_COURT_SEATS = 8;
+
+/**
+ * Zip 172: does this tap take a 2-court game from 8 or more in down to 7 or fewer? Counts are everyone in, guests and the organizer's own
+ * seat included (the "N in" number). A game that was never at 8 never crosses, so it never sends; climbing back to 8 and dropping again
+ * crosses again.
+ */
+export function secondCourtDown(courts: number | null | undefined, before: number, after: number): boolean {
+  return courts === 2 && before >= TWO_COURT_SEATS && after < TWO_COURT_SEATS;
+}
+
+/** "Tue, Dec 22 is down to 7. Cancel the second court and tell the group." (no names, no links, no money). */
+export function secondCourtDownMessage(startsAt: string, inCount: number, tz: string): string {
+  return `${formatShortDate(startsAt, tz)} is down to ${inCount}. Cancel the second court and tell the group.`;
+}
+
+/** Zip 172: the extra line on the night-before Telegram for a 2-court game under 8. */
+export const SECOND_COURT_NIGHT_LINE = 'Still under 8. Cancel the second court?';

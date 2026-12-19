@@ -22,7 +22,7 @@ import { type LedgerRow, ledgerRead, loadLedger } from './credit';
 import { cancelChargesRead, courtCostOf, flatOf, type GroupRow, loadCancelCharges, loadRoster, organizerIdOf, organizerIdRead, priceLockCol, rosterRead, type SessionRow, settingsOf } from './repo';
 import { fewerDb } from './speed';
 import { FEE_KEPT, feeSplitOf, lateFeeKind } from '../shared/lateFees';
-import { membershipMonth, PROJECTED_PLAYERS_PER_COURT } from '../shared/moneyRework';
+import { membershipMonth, projectedPayers } from '../shared/moneyRework';
 import { adminHiddenGameIds, adminHiddenGamesRead, moneyReworkFor, sessionHasMoney } from './moneyRework';
 import { realTimes, tournamentsFlags } from './tournament';
 import { courtCentsOf } from '../shared/tournament';
@@ -251,7 +251,7 @@ export async function monthMoneyOf(ctx: Ctx, group: GroupRow, year: number, mont
     if (rework) {
       if (state === 'played' || (state === 'canceled' && charged > 0)) {
         rwSessions++;
-        projPlayersCents += PROJECTED_PLAYERS_PER_COURT * flatOf(s, settings);
+        projPlayersCents += projectedPayers(s.courts) * flatOf(s, settings);
         rwCourts += (state === 'played' ? cost : charged) + extCost;
         rwCollected += kept + extIn;
         venueDays.push(localYmd(Date.parse(s.starts_at), tz));
@@ -259,13 +259,13 @@ export async function monthMoneyOf(ctx: Ctx, group: GroupRow, year: number, mont
         // Zip 13: every game still to come counts in Projected as if it will be played, whatever its court status (Booked, Not booked
         // or Waitlist), until or unless it is canceled (a canceled game's state is 'canceled', so it never gets here). Display only.
         projAdded++;
-        projPlayersCents += PROJECTED_PLAYERS_PER_COURT * flatOf(s, settings);
+        projPlayersCents += projectedPayers(s.courts) * flatOf(s, settings);
         projCourts += cost;
         // A game already under way has started, so it counts fully (only games that have not started are scaled).
         if (state === 'upcoming' && ctx.nowMs < Date.parse(s.starts_at)) {
           upGames++;
           upCourts += cost;
-          upPlayers += PROJECTED_PLAYERS_PER_COURT * flatOf(s, settings);
+          upPlayers += projectedPayers(s.courts) * flatOf(s, settings);
         }
         venueDays.push(localYmd(Date.parse(s.starts_at), tz));
       }

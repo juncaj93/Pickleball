@@ -166,7 +166,8 @@ function EditCharge({ ctx, s, onDone }: { ctx: AdminCtx; s: AdminSessionView; on
   const { busy, run } = useAction(ctx);
   const rw = useReworkRun(ctx);
   const was = venueCharged(s);
-  const typical = s.courtCostCents ?? s.shortGame?.courtCents ?? ctx.d.group.settings.typicalCourtCostCents;
+  // Zip 172: a 2-court game's charge is two courts.
+  const typical = (s.courtCostCents ?? s.shortGame?.courtCents ?? ctx.d.group.settings.typicalCourtCostCents) * (s.courts === 2 ? 2 : 1);
   const [charged, setCharged] = useState(was);
   const [amount, setAmount] = useState(() => String(((was ? (s.chargedCents ?? 0) : typical) / 100).toFixed(2)).replace(/\.00$/, ''));
   const [error, setError] = useState<string | null>(null);

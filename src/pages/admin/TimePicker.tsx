@@ -62,7 +62,7 @@ export function GameTimeCard({
   /** Edit game: the status control, first thing in the card. */
   top?: ReactNode;
   /** The court (only while Game day card is on). Left out: the Date box takes the whole row. */
-  court?: { value: number | null; onChange: (court: number | null) => void } | null;
+  court?: { value: number | null; onChange: (court: number | null, court2: number | null) => void; /** Zip 172: a 2-court game picks two. */ two?: boolean; value2?: number | null } | null;
   /** The data-attribute name the existing tests look for on the date box. */
   dateAttr?: string;
 }) {
@@ -90,9 +90,9 @@ export function GameTimeCard({
         {court && (
           <div className="bh-cell" data-bh-court>
             <span className="bh-lab" aria-hidden="true">
-              Court
+              {court.two ? 'Courts' : 'Court'}
             </span>
-            <CourtRow value={court.value} onChange={court.onChange} stacked />
+            <CourtRow value={court.value} value2={court.value2 ?? null} two={court.two} onChange={court.onChange} stacked />
           </div>
         )}
       </div>

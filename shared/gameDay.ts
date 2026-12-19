@@ -34,6 +34,29 @@ export function courtOrNull(value: unknown): number | null {
 }
 
 /**
+ * Zip 172: a game's courts in order, lowest first: [15, 16] for a 2-court game with both set, [3] for one court, [] when none is set.
+ * A 2-court game with only one number set shows that one (the "2 courts" label still says there are two).
+ */
+export function courtList(court: number | null | undefined, court2?: number | null): number[] {
+  const a = courtOrNull(court);
+  const b = courtOrNull(court2);
+  if (a === null) return b === null ? [] : [b];
+  if (b === null || b === a) return [a];
+  return a < b ? [a, b] : [b, a];
+}
+
+/** Zip 172: "Court 15+16" for two courts, "Court 3" for one, null for none. */
+export function courtWords(courts: readonly number[]): string | null {
+  if (courts.length === 0) return null;
+  return `Court ${courts.join('+')}`;
+}
+
+/** Zip 172: the player's court map label: "Court map. Your game is on Courts 15 and 16." (or "on Court 3."). */
+export function courtMapLabel(courts: readonly number[]): string {
+  return courts.length >= 2 ? `Court map. Your game is on Courts ${courts[0]} and ${courts[1]}.` : `Court map. Your game is on Court ${courts[0]}.`;
+}
+
+/**
  * The court map as the venue lays it out, back row first (the entrance is under the front row): two courts, a walkway, two courts.
  * The same picture for the player's map and the organizer's picker.
  */

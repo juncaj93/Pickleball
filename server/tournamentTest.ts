@@ -29,6 +29,7 @@ import { isZip137Stage, walkIdOf, withWalkId, zip137Stage } from './zip137Test';
 import { isZip133Stage, zip133Stage } from './zip133Test';
 import { isZip141Stage, zip141Stage } from './zip141Test';
 import { ZIP169_STAGES, isZip169Stage, zip169Stage } from './zip169Test';
+import { ZIP172_STAGES, isZip172Stage, zip172Stage } from './zip172Test';
 import { isZip127Stage, zip127Stage, ZIP127_STAGES } from './zip127Test';
 import { type BeforeEnd, isZip130Stage, zip130Stage, ZIP130_STAGES } from './zip130Test';
 import { isZip117Stage, zip117Stage } from './zip117Test';
@@ -460,7 +461,7 @@ type Zip87Stage = (typeof ZIP87_STAGES)[number];
 const isZip87Stage = (s: string): s is Zip87Stage => (ZIP87_STAGES as readonly string[]).includes(s);
 /** Zip 170 (🎾170.admin-card): the admin card's counts. Zip 87's Pay by day, then Wren and Christopher Vanderberg have no ticket and never picked the date. */
 export const ZIP170_STAGES = ['zip170_card'] as const;
-export const TEST_STAGES = [...ZIP169_STAGES, ...ZIP170_STAGES, ...ZIP130_STAGES, ...ZIP127_STAGES, ...ZIP126_STAGES, ...ZIP125_STAGES, ...ZIP119_STAGES, ...ZIP118_STAGES, ...ZIP116_STAGES, ...ZIP115_STAGES, ...ZIP114_STAGES, ...ZIP112_STAGES, ...ZIP107_STAGES, ...ZIP106_STAGES, ...ZIP104_STAGES, ...ZIP97_STAGES, ...ZIP95_STAGES, ...ZIP94_STAGES, ...ZIP92_STAGES, ...ZIP90_STAGES, ...ZIP89_STAGES, ...ZIP88_STAGES, ...ZIP87_STAGES, ...ZIP86_STAGES, ...ZIP85_STAGES, ...ZIP83_STAGES, ...VENUE_STAGES, ...ZIP79_STAGES, ...ZIP77_STAGES, ...ZIP74_STAGES, ...ZIP70_STAGES, ...ZIP58_STAGES, ...AM_STAGES, ...DAY_STAGES, 'none', 'signup', 'date_picked', 'tickets_open', 'all_locked', 'odd', 'canceled', 'rescheduled', 'closed', 'hidden', 'vote_open', 'vote_majority', 'vote_tie', 'vote_finalize', 'speed_check', ...COUNTDOWN_STAGES, ...STYLE_STAGES, ...ZIP66_STAGES, 'zip71_teams'] as const;
+export const TEST_STAGES = [...ZIP172_STAGES, ...ZIP169_STAGES, ...ZIP170_STAGES, ...ZIP130_STAGES, ...ZIP127_STAGES, ...ZIP126_STAGES, ...ZIP125_STAGES, ...ZIP119_STAGES, ...ZIP118_STAGES, ...ZIP116_STAGES, ...ZIP115_STAGES, ...ZIP114_STAGES, ...ZIP112_STAGES, ...ZIP107_STAGES, ...ZIP106_STAGES, ...ZIP104_STAGES, ...ZIP97_STAGES, ...ZIP95_STAGES, ...ZIP94_STAGES, ...ZIP92_STAGES, ...ZIP90_STAGES, ...ZIP89_STAGES, ...ZIP88_STAGES, ...ZIP87_STAGES, ...ZIP86_STAGES, ...ZIP85_STAGES, ...ZIP83_STAGES, ...VENUE_STAGES, ...ZIP79_STAGES, ...ZIP77_STAGES, ...ZIP74_STAGES, ...ZIP70_STAGES, ...ZIP58_STAGES, ...AM_STAGES, ...DAY_STAGES, 'none', 'signup', 'date_picked', 'tickets_open', 'all_locked', 'odd', 'canceled', 'rescheduled', 'closed', 'hidden', 'vote_open', 'vote_majority', 'vote_tie', 'vote_finalize', 'speed_check', ...COUNTDOWN_STAGES, ...STYLE_STAGES, ...ZIP66_STAGES, 'zip71_teams'] as const;
 const isStyleStage = (s: string): boolean => (STYLE_STAGES as readonly string[]).includes(s);
 type CountdownStage = (typeof COUNTDOWN_STAGES)[number];
 const isCountdown = (s: string): s is CountdownStage => (COUNTDOWN_STAGES as readonly string[]).includes(s);
@@ -694,6 +695,8 @@ export async function tournamentTestStage(ctx: Ctx, body: Record<string, unknown
     ctx.db.prepare(`UPDATE players SET is_active = 0 WHERE group_id = ? AND display_name IN (${ZIP115_EXTRA.map((n) => `'${n}'`).join(', ')}) AND phone_number LIKE '%555-022%'`).bind(group.id),
   ]);
   if (stage === 'none') return { ok: true, stage };
+  // Zip 172 (🎾172.two-courts): two 2-court games (server/zip172Test.ts).
+  if (isZip172Stage(stage)) return zip172Stage(ctx, group, stage);
   // Zip 169 (🎾169.signup-verify): the sign-up flow, "Verifying payment" and the new buttons (server/zip169Test.ts).
   if (isZip169Stage(stage))
     return zip169Stage(ctx, group, stage, {

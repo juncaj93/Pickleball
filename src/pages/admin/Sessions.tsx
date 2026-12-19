@@ -1017,14 +1017,15 @@ function CancelSheet({ ctx, s, onClose }: { ctx: AdminCtx; s: AdminSessionView; 
   const rw = ctx.d.moneyRework === true && !reopening;
   const inside = serverNow >= start - CHARGE_ASK_HOURS * 3600_000 && serverNow < start;
   const [charged, setCharged] = useState(rw && inside);
-  const [amount, setAmount] = useState(() => (((s.courtCostCents ?? s.shortGame?.courtCents ?? ctx.d.group.settings.typicalCourtCostCents) || 0) / 100).toFixed(2));
+  // Zip 172: a 2-court game's charge is two courts.
+  const [amount, setAmount] = useState(() => ((((s.courtCostCents ?? s.shortGame?.courtCents ?? ctx.d.group.settings.typicalCourtCostCents) || 0) * (s.courts === 2 ? 2 : 1)) / 100).toFixed(2));
   const [amountError, setAmountError] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   // Late fees on (shared/lateFees.ts rule 5): the question is "Did the venue waive the fee?", with no default.
   const askWaived = askCharge && ctx.d.lateFees === true;
   // "Late-cancel fee split" (LATE_FEE_SPLIT): with 5 or more in, No prices every seat like a played game (shared/lateFees.ts).
   const flat = viewFlat(s, ctx.d.group.settings.pricePerPlayerCents);
-  const splitCents = askWaived && ctx.d.lateFeeSplit === true ? feeSplitPrice(s.shortGame ? viewPrice(s, ctx.d.group.settings) : flat, s.confirmedCount) : null;
+  const splitCents = askWaived && ctx.d.lateFeeSplit === true ? feeSplitPrice(s.shortGame || s.courts === 2 ? viewPrice(s, ctx.d.group.settings) : flat, s.confirmedCount) : null;
   // TEXTS_R2: it starts on No (the venue gives almost no grace, so a late cancel normally keeps the fee). Yes still works exactly as before.
   const [waived, setWaived] = useState<boolean | null>(rw || ctx.d.textsR2 === true ? false : null);
   const [waivedError, setWaivedError] = useState(false);

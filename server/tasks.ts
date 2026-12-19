@@ -73,6 +73,8 @@ export function taskSessionOf(s: SessionRow, confirmedCount: number, tz: string,
     cancellationDeadlineAt: s.cancellation_deadline_at,
     finalized: !!s.finalized_at,
     holiday: holidayFor(s.starts_at, tz),
+    // Zip 172: only a 2-court game carries it (the night-before Telegram's extra line under 8).
+    ...(s.courts === 2 ? { courts: 2 as const } : {}),
   };
 }
 

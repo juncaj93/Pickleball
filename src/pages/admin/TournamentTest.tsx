@@ -66,7 +66,15 @@ const ZIP170 = [
     line: 'Pay by day, the night tomorrow. Admin Home, open the tournament card: the court line is one short row (“N players · courts · hours · games each”, no money); the Players button is plain with gray words until everyone is in. Tap Players: “No ticket yet” holds the people the card counts as unpaid, and a third group, “Didn’t pick <date>”, holds two with the tag “No date” (not in the card’s numbers). Remind texts only the unpaid ones.',
   },
 ] as const;
-const THIS_ZIP: readonly string[] = ZIP169.map((w) => w.stage);
+/** Zip 172 (🎾172.two-courts): two 2-court games (server/zip172Test.ts). */
+const ZIP172 = [
+  {
+    stage: 'zip172_start',
+    label: '172: two courts (start here)',
+    line: 'Two games with 2 courts. Tonight (or tomorrow 7 PM): Court 15+16, 8 in. View as Vic, Drop out: back on admin Home, the Telegram it would send (“… is down to 7. Cancel the second court and tell the group.”). In 2 days: 2 courts, no court numbers, 5 in: the cards say “2 courts”, no “If 6 play” note. Tap the stage again to put both back.',
+  },
+] as const;
+const THIS_ZIP: readonly string[] = ZIP172.map((w) => w.stage);
 
 /**
  * Zip 88: picture 2's moment as a LOOK (that page only): Court 1 started a Round 4 game early while Court 2 still plays Round 3 at Play to 9.
@@ -89,6 +97,7 @@ const EARLY_LOOK: NightModel = {
 };
 
 const STAGES = [
+  ...ZIP172,
   ...ZIP169,
   ...ZIP170,
   ...ZIP141,
@@ -867,8 +876,8 @@ function TestBody({ ctx }: { ctx: AdminCtx }) {
           </span>
         </div>
         <p className="tm-card-note" data-tm141-note>
-          <b>Two counts.</b> Tap a stage, then use the View as buttons at the bottom: <b>Vic</b> sees the Saturday banner and the sign-up levels,{' '}
-          <b>Alex</b> is you. The Americano walkthrough is under All tests.
+          <b>Two courts.</b> Tap the stage, then use the View as buttons at the bottom: <b>Vic</b> drops out of the 8-in game, <b>Alex</b> is you.
+          Every older stage is under All tests.
         </p>
         <ol className="stack tm-walk-list" data-tm-test-current>
           {STAGES.filter((s) => THIS_ZIP.includes(s.stage))

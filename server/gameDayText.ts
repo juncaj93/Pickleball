@@ -128,6 +128,7 @@ export async function textFor(ctx: Ctx, group: GroupRow, session: SessionRow): P
     tz: group.timezone,
     nowMs: ctx.nowMs,
     court: typeof session.court === 'number' ? session.court : null,
+    ...(session.courts === 2 && typeof session.court2 === 'number' ? { court2: session.court2 } : {}),
     // Zip 78: Settings > Venue name (blank: the default club name). The Directions link still searches the one constant (shared/zip9.ts).
     clubName: group.venue_name?.trim() || DEFAULT_VENUE_NAME,
     oweCents: owes ? priceOf(session, settingsOf(group)).flatCents : null,

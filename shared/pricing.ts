@@ -9,21 +9,26 @@ import { MIN_PLAYERS } from './spots';
 // comes back as credit (server/finalize.ts). Someone who did not play owes
 // nothing, and what they paid comes back in full.
 
+/** Zip 172: one court seats 4, so a game prices for `courts x 4` seats. 1 or 2; anything else reads as 1. */
+export function courtsOf(courts: number | null | undefined): 1 | 2 {
+  return courts === 2 ? 2 : 1;
+}
+
 /**
- * The final price per player once N played: floor(4 x price / N) to whole
- * dollars, never above the flat price. Fewer than 4 (should not happen, but
- * "Finalize anyway" allows it) means the flat price.
+ * The final price per player once N played: floor(courts x 4 x price / N) to whole dollars, never above the flat price. Fewer than 4
+ * (should not happen, but "Finalize anyway" allows it) means the flat price. Zip 172: `courts` 1 (the default) is the old rule exactly;
+ * 2 courts seat 8, so 5 to 8 players all pay the flat price and 9 or more pay less.
  */
-export function finalPrice(priceCents: number, played: number): number {
+export function finalPrice(priceCents: number, played: number, courts = 1): number {
   if (played < MIN_PLAYERS) return priceCents;
-  const raw = Math.floor((4 * priceCents) / played);
+  const raw = Math.floor((courtsOf(courts) * 4 * priceCents) / played);
   const wholeDollars = Math.floor(raw / 100) * 100;
   return Math.min(priceCents, wholeDollars);
 }
 
 /** The credit back per player who paid the flat price: flat price minus the final price. */
-export function creditBack(priceCents: number, played: number): number {
-  return Math.max(0, priceCents - finalPrice(priceCents, played));
+export function creditBack(priceCents: number, played: number, courts = 1): number {
+  return Math.max(0, priceCents - finalPrice(priceCents, played, courts));
 }
 
 /**
@@ -32,10 +37,10 @@ export function creditBack(priceCents: number, played: number): number {
  * `confirmedCount + 1`. Empty (null) unless that is 5th or later, there is
  * room (not at the max), and the table gives them something back.
  */
-export function creditBackNote(priceCents: number, confirmedCount: number, maxPlayers: number, fmt: (cents: number) => string): string | null {
+export function creditBackNote(priceCents: number, confirmedCount: number, maxPlayers: number, fmt: (cents: number) => string, courts = 1): string | null {
   const n = confirmedCount + 1;
   if (n < MIN_PLAYERS + 1 || n > maxPlayers) return null;
-  const back = creditBack(priceCents, n);
+  const back = creditBack(priceCents, n, courts);
   return back > 0 ? `If ${n} play, you get ${fmt(back)} back as credit.` : null;
 }
 
@@ -46,19 +51,19 @@ export function creditBackNote(priceCents: number, confirmedCount: number, maxPl
  * common amount). With no payments to go on, the current setting when it still
  * gives this final price, else the lowest whole-dollar price that does.
  */
-export function flatAtFinalize(paidCents: number[], currentCents: number, played: number, finalCents: number): number {
+export function flatAtFinalize(paidCents: number[], currentCents: number, played: number, finalCents: number, courts = 1): number {
   const counts = new Map<number, number>();
   for (const c of paidCents) if (c > 0) counts.set(c, (counts.get(c) ?? 0) + 1);
   if (counts.size) return [...counts].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0][0];
-  if (finalPrice(currentCents, played) === finalCents) return currentCents;
-  for (let c = finalCents; c <= finalCents + 100_00; c += 100) if (finalPrice(c, played) === finalCents) return c;
+  if (finalPrice(currentCents, played, courts) === finalCents) return currentCents;
+  for (let c = finalCents; c <= finalCents + 100_00; c += 100) if (finalPrice(c, played, courts) === finalCents) return c;
   return currentCents;
 }
 
 /** "6 played · $9 each · $5 credit back each" (the preview on the Finalize card). */
-export function finalPreview(priceCents: number, played: number, fmt: (cents: number) => string): string {
-  const p = finalPrice(priceCents, played);
-  const back = creditBack(priceCents, played);
+export function finalPreview(priceCents: number, played: number, fmt: (cents: number) => string, courts = 1): string {
+  const p = finalPrice(priceCents, played, courts);
+  const back = creditBack(priceCents, played, courts);
   return `${played} played · ${fmt(p)} each${back > 0 ? ` · ${fmt(back)} credit back each` : ''}`;
 }
 

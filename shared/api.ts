@@ -28,6 +28,10 @@ export interface PlayerSessionView {
   cancelReason: string | null;
   /** Zip 14 "Game day card" (server/gameDay.ts): the court, 1 to 16. Only while the switch is on for this screen AND a court is set; missing otherwise. */
   court?: number;
+  /** Zip 172: the second court of a 2-court game (1 to 16). Only with `court` (same switch) and only once both are set; missing otherwise. */
+  court2?: number;
+  /** Zip 172: 2 for a 2-court game (it seats 8: the price rule and the quiet "2 courts" label). Missing: 1 court (never shown). */
+  courts?: 2;
   started: boolean;
   bookingStatus: BookingStatus;
   venueName: string | null;
@@ -428,6 +432,10 @@ export interface AdminSessionView {
   /** Zip 14: the court number, 1 to 16, only while "Game day card" is on for this screen and a court is set (missing otherwise).
    *  (Not `court`: that is the court cost, below.) */
   courtNum?: number;
+  /** Zip 172: the second court of a 2-court game (1 to 16), same switch as courtNum; missing when not set. */
+  courtNum2?: number;
+  /** Zip 172: 2 for a 2-court game (price and court cost for two courts). Missing: 1 court. */
+  courts?: 2;
   status: SessionRecordStatus;
   bookingStatus: BookingStatus;
   venueName: string | null;
@@ -790,6 +798,8 @@ export interface AdminDashboard {
   errorAlertsForAll?: true;
   /** Preview only (shared/previewCalm.ts): admin Home shows only this zip's cards (?alerts=all shows every one). Never on live. */
   previewCalm?: true;
+  /** Zip 172, preview only: the "down to 7" Telegrams a 2-court game would have sent (newest first, never sent). Never on live. */
+  court2WouldSend?: { text: string; at: string }[];
   /** "Venmo request" is on for this screen (server/venmoRequest.ts). Missing: no request links anywhere. */
   venmoRequest?: boolean;
   /** Settings > Feature switches > "Venmo request" is on (for everyone). */

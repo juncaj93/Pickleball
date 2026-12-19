@@ -18,7 +18,7 @@
 // organizer finalizes, the same way a normal game works. The organizer plays but pays the venue, never the group.
 
 import { MIN_PLAYERS } from './spots';
-import { finalPrice } from './pricing';
+import { courtsOf, finalPrice } from './pricing';
 
 /** Players in, 4 to 10. More than 10 (the Max players setting allows up to 12) pays the 10 price. */
 export type PriceByPlayers = Readonly<Record<4 | 5 | 6 | 7 | 8 | 9 | 10, number>>;
@@ -103,25 +103,34 @@ export interface GamePrice {
   row: GameLength | null;
   /** The flat price everyone pays up front ("$14 each", "$11 each"). */
   flatCents: number;
-  /** The court cost when the booking has none entered. */
+  /** The court cost when the booking has none entered, for ONE court (server/repo.ts courtCostOf multiplies it by `courts`). */
   courtCents: number;
+  /**
+   * Zip 172: how many courts the game has. 2 courts seat 8: the final price is floor(8 x flat / N) for every length (a length row's own
+   * table is for one court, so a 2-court game uses the formula instead). Missing: 1 court, exactly as before.
+   */
+  courts?: 1 | 2;
 }
 
 /**
  * A game's price. With SHORT_GAMES off, or a length with no row, or the normal 2 hours: Settings > Money, exactly as before.
  * With it on and a row for the length (other than 2 hours): that row.
  */
-export function gamePrice(game: { startsAt: string; endsAt: string }, settings: PriceSettings, shortGames: boolean, longGames = false): GamePrice {
+export function gamePrice(game: { startsAt: string; endsAt: string; courts?: number | null }, settings: PriceSettings, shortGames: boolean, longGames = false): GamePrice {
   const minutes = gameMinutes(game.startsAt, game.endsAt);
   const found = minutes !== NORMAL_MINUTES ? lengthRow(minutes) : null;
   // A row counts only while ITS switch is on: "Short games" for 1.5 hours, "Booking hours" for everyone (`longGames`) for 2.5 and 3 hours.
   const row = found && (found.group === 'long' ? longGames : shortGames) ? found : null;
-  if (row) return { minutes, special: true, row, flatCents: rowPrice(row, MIN_PLAYERS), courtCents: row.courtCents };
-  return { minutes, special: false, row: null, flatCents: settings.pricePerPlayerCents, courtCents: settings.typicalCourtCostCents };
+  // Zip 172: only a 2-court game carries `courts`, so a 1-court game's price is exactly what it always was.
+  const two = courtsOf(game.courts) === 2 ? { courts: 2 as const } : {};
+  if (row) return { minutes, special: true, row, flatCents: rowPrice(row, MIN_PLAYERS), courtCents: row.courtCents, ...two };
+  return { minutes, special: false, row: null, flatCents: settings.pricePerPlayerCents, courtCents: settings.typicalCourtCostCents, ...two };
 }
 
 /** The final price each once N played: the row's table for a special length, else floor(4 x flat / N) (shared/pricing.ts). */
 export function gameFinalPrice(p: GamePrice, n: number): number {
+  // Zip 172: 2 courts seat 8, floor(8 x flat / N) whatever the length (the rows' tables are for one court).
+  if (courtsOf(p.courts) === 2) return finalPrice(p.flatCents, n, 2);
   if (p.row) return n < MIN_PLAYERS ? p.flatCents : Math.min(p.flatCents, rowPrice(p.row, n));
   return finalPrice(p.flatCents, n);
 }
@@ -161,7 +170,7 @@ export function shortGameTag(p: GamePrice): string | null {
  * A game's price on a screen, from what the server sent: a game view carries `shortGame` only when the server priced it from its
  * own row ("Short games" on for that screen), so the screen never decides the switch by itself and always agrees with the server.
  */
-export function viewPrice(s: { startsAt: string; endsAt: string; shortGame?: { minutes: number } }, settings: PriceSettings): GamePrice {
+export function viewPrice(s: { startsAt: string; endsAt: string; shortGame?: { minutes: number }; courts?: number }, settings: PriceSettings): GamePrice {
   return gamePrice(s, settings, !!s.shortGame, !!s.shortGame);
 }
 

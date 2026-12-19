@@ -155,3 +155,19 @@
 .add-game .time-pair select {
   min-height: 46px;
 }
+
+/* Zip 172: "Courts" with a small 1 | 2 segmented control in the Edit game sheet (label left, control right; the site's one segmented look). */
+.courts-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.courts-choice .courts-lab {
+  font-weight: 650;
+  color: var(--ink);
+}
+.courts-choice .courts-seg {
+  width: 132px;
+  flex: 0 0 auto;
+}

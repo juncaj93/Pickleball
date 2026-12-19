@@ -18,6 +18,7 @@ import { normalizePhone } from './messages';
 import { shortTime } from './textsR2';
 import { sameDayWord } from './time';
 import { COURT_NAME, directionsUrl } from './zip9';
+import { courtList, courtWords } from './gameDay';
 
 export const GAME_DAY_TEXT = { task: 'game_day_text_on', env: 'GAME_DAY_TEXT', name: 'Game day text' } as const;
 
@@ -52,6 +53,8 @@ export interface GameDayTextInput {
   nowMs: number;
   /** The game's court number (1 to 16), or null: no "(Court N)". */
   court: number | null;
+  /** Zip 172: the second court of a 2-court game ("(Court 15+16)"); missing or null: one court, as before. */
+  court2?: number | null;
   /** The venue's name (Settings > Venue name, else the default club name). */
   clubName: string;
   /** What each player owes for this game as the money card shows it, when somebody signed up still owes; null: nobody does (no pay line). */
@@ -62,7 +65,7 @@ export interface GameDayTextInput {
 
 /** The text, with real line breaks. */
 export function gameDayTextBody(i: GameDayTextInput): string {
-  const court = i.court !== null && Number.isInteger(i.court) ? ` (Court ${i.court})` : '';
+  const court = i.court !== null && Number.isInteger(i.court) ? ` (${courtWords(courtList(i.court, i.court2)) ?? `Court ${i.court}`})` : '';
   const lines = [
     `Pickleball ${sameDayWord(i.startsAt, i.tz)} @ ${shortTime(i.startsAt, i.tz)}!${court}`,
     '',

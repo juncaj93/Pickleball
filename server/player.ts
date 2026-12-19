@@ -346,7 +346,9 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
       // Zip 169: "Verifying payment" shows for as long as that I paid is unconfirmed (the link only for its first 5 minutes; after that nothing
       // but the words, until a Venmo email matches or Alex answers). `takeBackUntil` is still only sent while the link is open.
       const shown = until && view.mine ? { ...view, mine: { ...view.mine, verifying: true as const, ...(takeBackOpen(until, ctx.nowMs) ? { takeBackUntil: until } : {}) } } : view;
-      return court !== null ? { ...shown, court } : shown;
+      // Zip 172: the second court of a 2-court game, under the same switch (only once the first court is set too).
+      const court2 = court !== null && s.courts === 2 ? courtOrNull(s.court2) : null;
+      return court !== null ? { ...shown, court, ...(court2 !== null ? { court2 } : {}) } : shown;
     });
   const payDue = payDueOf(owed, tz, ctx.nowMs);
   // The game the shares ride on ("$17 due"): the same rule the organizer's rows use (extRideOn).

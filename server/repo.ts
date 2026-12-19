@@ -85,6 +85,9 @@ export interface SessionRow {
   court_state: 'waitlist' | 'opened' | 'not_opened' | null;
   /** Zip 14 (migration 0017): which court, 1 to 16, or null (not set). Optional: a database before 0017 has no such column. */
   court?: number | null;
+  /** Zip 172 (migration 0037): how many courts the game has (1 or 2) and the second court's number (1 to 16, or null). Missing before 0037: 1 court. */
+  courts?: number | null;
+  court2?: number | null;
   /** Zip 31 (migration 0019): the extra court time added at Finalize (30 or 60) and what the venue charged for it. Missing before 0019. */
   extra_minutes?: number | null;
   extra_cost_cents?: number | null;
@@ -174,11 +177,11 @@ export function settingsOf(group: GroupRow): GroupSettings {
  */
 export function priceOf(session: PricedGame, settings: GroupSettings): GamePrice {
   // Zip 27 (A-01): a game that was finalized keeps the price rules it was finalized under, whatever a switch or Settings > Money says later.
-  return lockedPrice(session) ?? gamePrice({ startsAt: session.starts_at, endsAt: session.ends_at }, settings, settings.shortGames === true, settings.longGames === true);
+  return lockedPrice(session) ?? gamePrice({ startsAt: session.starts_at, endsAt: session.ends_at, courts: session.courts }, settings, settings.shortGames === true, settings.longGames === true);
 }
 
-/** What priceOf needs from a game: its times, and the lock when the loader read it. */
-export type PricedGame = Pick<SessionRow, 'starts_at' | 'ends_at'> & { price_lock?: string | null };
+/** What priceOf needs from a game: its times, its courts (Zip 172; missing: 1), and the lock when the loader read it. */
+export type PricedGame = Pick<SessionRow, 'starts_at' | 'ends_at'> & { price_lock?: string | null; courts?: number | null };
 
 // ---------- Zip 27 (A-01): a finalized game keeps its price rules ----------
 // When the organizer finalizes a game, the price rules it was finalized under are written down: the up-front price, the court cost and which
@@ -208,11 +211,13 @@ interface PriceLock {
   court: number;
   /** The length row that priced it (90, 150, 180), or null: Settings > Money (floor(4 x flat / N)). */
   row: number | null;
+  /** Zip 172: 2 when the game had two courts (floor(8 x flat / N), court cost twice). Missing (every lock before Zip 172): 1 court. */
+  c?: 2;
 }
 
 /** The lock's words in task_log.detail. */
 export function priceLockDetail(p: GamePrice): string {
-  const lock: PriceLock = { m: p.minutes, flat: p.flatCents, court: p.courtCents, row: p.special && p.row ? p.row.minutes : null };
+  const lock: PriceLock = { m: p.minutes, flat: p.flatCents, court: p.courtCents, row: p.special && p.row ? p.row.minutes : null, ...(p.courts === 2 ? { c: 2 as const } : {}) };
   return JSON.stringify(lock);
 }
 
@@ -228,10 +233,11 @@ export function lockedPrice(session: PricedGame): GamePrice | null {
   const minutes = gameMinutes(session.starts_at, session.ends_at);
   const whole = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0;
   if (!lock || lock.m !== minutes || !whole(lock.flat) || !whole(lock.court)) return null;
-  if (lock.row === null || lock.row === undefined) return { minutes, special: false, row: null, flatCents: lock.flat, courtCents: lock.court };
+  const two = lock.c === 2 ? { courts: 2 as const } : {};
+  if (lock.row === null || lock.row === undefined) return { minutes, special: false, row: null, flatCents: lock.flat, courtCents: lock.court, ...two };
   const row = lengthRow(lock.row);
   if (!row || row.minutes !== minutes) return null;
-  return { minutes, special: true, row, flatCents: lock.flat, courtCents: lock.court };
+  return { minutes, special: true, row, flatCents: lock.flat, courtCents: lock.court, ...two };
 }
 
 /**
@@ -576,9 +582,13 @@ export function pricesFor(session: SessionRow, roster: RosterRow[], settings: Gr
 }
 
 
-/** What the venue charges for a session: the cost on the booking, else the typical court cost (a 1.5 hour game's row with "Short games" on). */
+/**
+ * What the venue charges for a session: the cost on the booking, else the typical court cost (a 1.5 hour game's row with "Short games" on).
+ * Zip 172: both are the cost of ONE court, so a 2-court game counts it twice ($48 x 2 = $96). 1 court: exactly as before.
+ */
 export function courtCostOf(session: PricedGame & Pick<SessionRow, 'court_cost_cents'>, settings: GroupSettings): number {
-  return session.court_cost_cents ?? priceOf(session, settings).courtCents;
+  const p = priceOf(session, settings);
+  return (session.court_cost_cents ?? p.courtCents) * (p.courts === 2 ? 2 : 1);
 }
 
 export function sharesFor(session: SessionRow, roster: RosterRow[], settings: GroupSettings): Map<string, number> {

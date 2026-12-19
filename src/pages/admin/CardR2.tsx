@@ -11,6 +11,7 @@ import { siteAddress, smsHref } from '../../../shared/messages';
 import { stillInTextR2 } from '../../../shared/textsR2';
 import { BANNER_TIMING, CourtReserveLink, PlayersLine, useToast } from '../../ui';
 import { CourtMap } from '../../GameDay';
+import { courtList, courtWords } from '../../../shared/gameDay';
 import { type Hold, startHold, trackHeld } from '../../undoHold';
 import { actingStamp } from '../../InstantTaps';
 import { ADMIN_UNDO_MS } from '../../../shared/zip13';
@@ -137,8 +138,9 @@ export function SessionCardR2({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSe
           {/* The card's heading first, as before (screen readers reach it before the buttons). */}
           <h2 id={`as-${s.id}`} className="sr-only">
             {dayLabel}, {formatTime(s.startsAt, tz)}
+            {s.courts === 2 ? ', 2 courts' : ''}
           </h2>
-          <CrTop foot={!canceled} court={!canceled && courtShown} fit={`${s.paidCount}/${inCount}/${court.kind}/${s.courtNum ?? ''}/${s.bookingOpensAt ?? ''}`}>
+          <CrTop foot={!canceled} court={!canceled && courtShown} fit={`${s.paidCount}/${inCount}/${court.kind}/${s.courtNum ?? ''}+${s.courtNum2 ?? ''}/${s.bookingOpensAt ?? ''}`}>
             <div className="scard-tilecol cr-tilecol">
               <div className="cr-tilebox">
                 <DateTile iso={s.startsAt} tz={tz} ts={tsClass(ts, flip)} day={adminTileDay(ctx.d, s)} />
@@ -150,6 +152,12 @@ export function SessionCardR2({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSe
               {crLength && (
                 <div className="scard-length" data-card-length aria-hidden="true">
                   {crLength}
+                </div>
+              )}
+              {/* Zip 172: a 2-court game says so, quietly, under the length (never "1 court"). */}
+              {s.courts === 2 && (
+                <div className="scard-length" data-card-courts aria-hidden="true">
+                  2 courts
                 </div>
               )}
               <ShortGameTilePill ctx={ctx} s={s} />
@@ -254,6 +262,11 @@ export function SessionCardR2({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSe
             {length && (
               <div className="scard-length" data-card-length aria-hidden="true">
                 {length}
+              </div>
+            )}
+            {s.courts === 2 && (
+              <div className="scard-length" data-card-courts aria-hidden="true">
+                2 courts
               </div>
             )}
             <ShortGameTilePill ctx={ctx} s={s} />
@@ -475,34 +488,38 @@ function CourtButton({ ctx, s, dayLabel }: { ctx: AdminCtx; s: AdminSessionView;
   const [open, setOpen] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
   // What was just picked (undefined: show the server's court).
-  const [picked, setPicked] = useState<number | null | undefined>(undefined);
+  // Zip 172: a court list (one court, or two lowest first for a 2-court game; [] = cleared).
+  const [picked, setPicked] = useState<number[] | undefined>(undefined);
   const latest = useRef(0);
   const chain = useRef<Promise<unknown>>(Promise.resolve());
   const held = useRef<Hold | null>(null);
   // Review fix: saves sent and not yet read back (until then `saved` may be stale, so a pick is never skipped as "already saved").
   const inflight = useRef(0);
   const undoOn = ctx.d.adminUndo === true;
-  const saved = s.courtNum ?? null;
+  const two = s.courts === 2;
+  const saved = two ? courtList(s.courtNum, s.courtNum2) : courtList(s.courtNum);
   const shown = picked !== undefined ? picked : saved;
-  const pick = (court: number | null) => {
+  const same = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+  const pick = (chosen: number[]) => {
+    const court = chosen[0] ?? null;
     setOpen(false);
     // An earlier pick is still on its way (held or saving): this one always goes too, so the last pick wins.
     let pending = picked !== undefined;
     const mine = ++latest.current;
-    setPicked(court);
-    const said = court === null ? 'Court cleared' : `Court ${court} saved`;
+    setPicked(chosen);
+    const said = court === null ? (two ? 'Courts cleared' : 'Court cleared') : `${courtWords(chosen)} saved`;
     let hold: Hold | null = null;
     if (undoOn) {
       const dropped = held.current?.undo() === true;
       held.current = null;
-      if (dropped && court === saved && inflight.current === 0) {
+      if (dropped && same(chosen, saved) && inflight.current === 0) {
         setPicked(undefined);
         toast('Undone. Nothing was saved.', 'ok', { keep: true });
         return;
       }
       if (dropped && inflight.current === 0) pending = false;
     }
-    if (court === saved && !pending && inflight.current === 0) {
+    if (same(chosen, saved) && !pending && inflight.current === 0) {
       setPicked(undefined);
       return;
     }
@@ -530,7 +547,9 @@ function CourtButton({ ctx, s, dayLabel }: { ctx: AdminCtx; s: AdminSessionView;
         if (hold && actingStamp() !== as) throw new ApiError(409, 'screen_changed', 'Nothing was sent: the screen changed before it could save.');
         inflight.current++;
         try {
-          await api('PUT', `/api/admin/sessions/${s.id}/court-number`, { court });
+          // Zip 172: a 2-court game saves both numbers in one call (one History line); one court as before.
+          if (two) await api('PUT', `/api/admin/sessions/${s.id}/courts`, { courts: 2, court, court2: chosen[1] ?? null });
+          else await api('PUT', `/api/admin/sessions/${s.id}/court-number`, { court });
         } finally {
           inflight.current--;
         }
@@ -561,14 +580,20 @@ function CourtButton({ ctx, s, dayLabel }: { ctx: AdminCtx; s: AdminSessionView;
       <button
         ref={btnRef}
         type="button"
-        className={shown === null ? 'r86-court r86-court-none' : 'r86-court'}
+        className={shown.length === 0 ? 'r86-court r86-court-none' : 'r86-court'}
         aria-haspopup="dialog"
-        aria-label={shown === null ? `No court set for ${dayLabel}. Pick the court.` : `Court ${shown} for ${dayLabel}. Change the court.`}
+        aria-label={
+          shown.length === 0
+            ? two
+              ? `No courts set for ${dayLabel}. Pick the 2 courts.`
+              : `No court set for ${dayLabel}. Pick the court.`
+            : `${courtWords(shown)} for ${dayLabel}. Change the ${two ? 'courts' : 'court'}.`
+        }
         onClick={() => setOpen(true)}
-        data-court-num={shown ?? 'none'}
-        {...(shown !== null ? { 'data-court-joined': true } : {})}
+        data-court-num={shown.length ? shown.join('+') : 'none'}
+        {...(shown.length ? { 'data-court-joined': true } : {})}
       >
-        {shown === null ? 'Court ?' : `Court ${shown}`}
+        {shown.length === 0 ? (two ? 'Courts ?' : 'Court ?') : courtWords(shown)}
       </button>
       {/* Zip 87 (Alex): the venue's real court map (the 3D map with ENTRANCE that Add / Edit game use), in picker mode: a tap on a court saves it
           at once with Undo (the same save as before), the current court lit green, Clear. */}
@@ -577,10 +602,10 @@ function CourtButton({ ctx, s, dayLabel }: { ctx: AdminCtx; s: AdminSessionView;
         onClose={() => setOpen(false)}
         lit={shown}
         anchor={btnRef}
-        label={`Court for ${dayLabel}`}
-        title={`Court for ${dayLabel}`}
+        label={two ? `Courts for ${dayLabel}` : `Court for ${dayLabel}`}
+        title={two ? `Pick 2 courts for ${dayLabel}` : `Court for ${dayLabel}`}
         clearLabel="Clear"
-        onPick={(court) => pick(court)}
+        {...(two ? { onPickTwo: (pair: [number, number] | null) => pick(pair ?? []) } : { onPick: (court: number | null) => pick(court === null ? [] : [court]) })}
       />
     </>
   );

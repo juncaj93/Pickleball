@@ -162,6 +162,7 @@ route('GET', '/api/admin/version', (ctx) => admin.adminVersion(ctx));
 route('POST', '/api/admin/sessions/:id/show', admin.showSession);
 route('PUT', '/api/admin/sessions/:id/note', admin.setSessionNote);
 route('PUT', '/api/admin/sessions/:id/court-number', admin.setCourtNumber);
+route('PUT', '/api/admin/sessions/:id/courts', admin.setSessionCourts);
 route('POST', '/api/admin/sessions/:id/hide', admin.hideFromPlayers);
 route('POST', '/api/admin/sessions/:id/holiday-hours', admin.holidayHours);
 route('POST', '/api/admin/sessions/:id/card-done', admin.cardDone);

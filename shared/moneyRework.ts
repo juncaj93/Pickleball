@@ -44,6 +44,14 @@ export function gameHasMoney(f: MoneyFacts): boolean {
 export const PROJECTED_PLAYERS_PER_COURT = 3;
 
 /**
+ * Zip 172: the paying players a game is projected at. One court: PROJECTED_PLAYERS_PER_COURT (4 seats, the organizer plays free). Two courts:
+ * 8 seats, so 7 paying (the organizer still plays free). Still ONE game for every per-game number.
+ */
+export function projectedPayers(courts: number | null | undefined): number {
+  return courts === 2 ? PROJECTED_PLAYERS_PER_COURT + 4 : PROJECTED_PLAYERS_PER_COURT;
+}
+
+/**
  * Zip 13 (Alex, Nov 7): the venue membership is paid every month from October 2026 on, games or not. From this month on, Money > Totals counts
  * the $30 in "so far" for every month up to this one and in Projected for every month, even one with no game. Earlier months: as before (only
  * a month with a game the venue is owed for, or this month).

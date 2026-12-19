@@ -42,7 +42,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // Zip 169: total 183.0 to 184.0 on purpose (measured 183.84; script and style stay inside their own limits): "Verifying payment" (spinner, words, link) on
 // the game card, the slim row, the list row and the Pay sheet, the Pay later link, the compact "I'm in" with its icon, and the blue Pay button; about 1.1 KB gzipped.
 // Zip 169 (size fix): total 184.0 to 184.1 on purpose (measured 184.02): the Verifying block's sizes in px with the modest Larger Text growth.
-export const BUDGET = { scriptKB: 148.1, styleKB: 36.5, pageKB: 1.5, totalKB: 184.1 };
+// Zip 172: script 148.1 to 148.7, total 184.1 to 184.7 on purpose (measured 148.63 and 184.59): two courts on the player card (the quiet
+// "2 courts" label, "Court 15+16", the map lighting both courts, the 2-court price note), about 0.5 KB gzipped.
+export const BUDGET = { scriptKB: 148.7, styleKB: 36.5, pageKB: 1.5, totalKB: 184.7 };
 
 const ROOT = join(__dirname, '..');
 let split = '';

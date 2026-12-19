@@ -13,6 +13,7 @@ import { formatTime, formatWeekday, localParts, sameDayWord, zonedTimeToUtc } fr
 import { textDay } from './messages';
 import { dayLabelR2 } from './textsR2';
 import { CANCEL_EARLY_BEFORE_DEADLINE_MIN, cancelStepText } from './alertsCleanup';
+import { SECOND_COURT_NIGHT_LINE, TWO_COURT_SEATS } from './alerts';
 
 /** What the task brain needs to know about one game. Nothing private. */
 export interface TaskSession {
@@ -30,6 +31,8 @@ export interface TaskSession {
   cancellationDeadlineAt: string | null;
   finalized: boolean;
   holiday: string | null;
+  /** Zip 172: 2 for a 2-court game (seats 8). Missing: 1 court, every task exactly as before. */
+  courts?: 2;
 }
 
 /** Taps the organizer made on the card, saved on the server. */
@@ -312,7 +315,9 @@ function nightTask(s: TaskSession, nowMs: number, marks: Marks, o: TaskOptions):
   const label = under ? 'Text the group' : 'Text the group to confirm';
   const alerts: TaskAlert[] = [];
   const link = o.links.go?.(s.id) ?? o.links.admin;
-  alertIf(alerts, s, 'night', opens, `${text} ${label}: ${link}`, true);
+  // Zip 172: a 2-court game with fewer than 8 in gets one more line on the same Telegram (nothing extra at 8 or more, or with 1 court).
+  const secondCourt = s.courts === 2 && n < TWO_COURT_SEATS ? `\n${SECOND_COURT_NIGHT_LINE}` : '';
+  alertIf(alerts, s, 'night', opens, `${text} ${label}: ${link}${secondCourt}`, true);
   return { ...base, text, buttons: [{ id: 'text', label, action: { type: 'text', text: under ? 'need' : 'checkin', mark: 'night_text' } }], alerts };
 }
 

@@ -153,7 +153,7 @@ export function creditPerPlayerCents(s: AdminSessionView, settings: PriceSetting
   if (s.finalized) return 0;
   const set: PriceSettings = typeof settings === 'number' ? { pricePerPlayerCents: settings, typicalCourtCostCents: 0 } : settings;
   // This game's own price (a 1.5 hour game's row when the server priced it so); a normal game: creditBack(flat, N) as before.
-  return s.shortGame ? gameCreditBack(viewPrice(s, set), s.confirmedCount) : creditBack(set.pricePerPlayerCents, s.confirmedCount);
+  return s.shortGame || s.courts === 2 ? gameCreditBack(viewPrice(s, set), s.confirmedCount) : creditBack(set.pricePerPlayerCents, s.confirmedCount);
 }
 
 /**

@@ -3,7 +3,7 @@ import { takeBackOpen, takeBackUntil } from '../shared/payCheck';
 import { readOnlyPin, viewOnlyCookie } from './viewOnly';
 import { lastCallFor, lastCallForAll, setLastCallForAll } from './lastCall';
 import { backupObject } from './backupData';
-import { alertRowRead, alertsView } from './alerts';
+import { alertRowRead, alertsView, secondCourtWouldSend } from './alerts';
 import type { ActivityPage, AdminDashboard, AuditEntry } from '../shared/api';
 import { formatCents, formatPrice } from '../shared/money';
 import { usableFor } from './creditActions';
@@ -451,6 +451,8 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     hiddenFromPlayers: hiddenIds.has(s.id),
     ...(moneyRework && listHidden.has(s.id) ? { hiddenFromList: true } : {}),
     ...(gameDay.on && courtOrNull(s.court) !== null ? { courtNum: courtOrNull(s.court)! } : {}),
+    // Zip 172: the second court of a 2-court game, under the same switch as the first.
+    ...(gameDay.on && s.courts === 2 && courtOrNull(s.court2) !== null ? { courtNum2: courtOrNull(s.court2)! } : {}),
   }));
   // Zip 15 (server/secondChance.ts): the Home cards, only while on (off: this answer is exactly main's).
   const secondChance = await secondChanceFlags(ctx, group.id);
@@ -653,6 +655,13 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     })(),
     // Preview only (shared/previewCalm.ts): never on live.
     ...(previewCalmFor(ctx) ? { previewCalm: true as const } : {}),
+    // Zip 172, preview only (PREVIEW_CALM): what a 2-court game dropping under 8 would have sent on Telegram. Live: no read, not there.
+    ...(await (async () => {
+      // Only with a 2-court game on the list (sessions are loaded above): otherwise no read at all, preview or not.
+      if (!sessions.some((x) => x.courts === 2)) return {};
+      const would = await secondCourtWouldSend(ctx, group.id);
+      return would && would.length ? { court2WouldSend: would } : {};
+    })()),
     ...(moneyRework ? { hiddenGames: await hiddenGamesView(ctx, group.id, markedHidden, creditSessionIds, charges, soloId), gameMonthCounts: await gameMonthCounts(ctx, group, listHidden) } : {}),
   };
 }
@@ -2938,6 +2947,45 @@ export async function setCourtNumber(ctx: Ctx, body: Record<string, unknown>) {
   await ctx.db.prepare('UPDATE sessions SET court = ?, updated_at = ? WHERE id = ?').bind(court, ctx.nowIso, session.id).run();
   await audit(ctx.db, group.id, session.id, 'session_court_changed', { from: was, to: court }, ctx.nowIso);
   return { ok: true, changed: true, court };
+}
+
+/**
+ * PUT /api/admin/sessions/:id/courts { courts, court?, court2? }: Zip 172, how many courts the game has (1 or 2) and, with the Game day card
+ * on, which ones. Organizer only. One History line ("Alex set Tue, Dec 22 to 2 courts (15+16)"). The number of courts changes the price
+ * (2 courts seat 8) and the court cost (twice), so it is refused on a canceled or finalized game; the court numbers alone are display only and
+ * can change any time, as on the 1-court Court row. Going back to 1 court clears the second court number (the first one stays).
+ */
+export async function setSessionCourts(ctx: Ctx, body: Record<string, unknown>) {
+  const { group, session } = await adminSession(ctx);
+  if (body.courts !== 1 && body.courts !== 2) throw new HttpError(400, 'invalid_courts', 'Pick 1 or 2 courts.');
+  const courts: 1 | 2 = body.courts;
+  const wasCourts = session.courts === 2 ? 2 : 1;
+  const numbersSent = body.court !== undefined || body.court2 !== undefined;
+  // The numbers ride the Game day card switch, like the Court row (off: the numbers are never read or changed here).
+  const numbersOn = numbersSent && (await gameDayCardFor(ctx, group.id));
+  const wasCourt = courtOrNull(session.court);
+  const wasCourt2 = courtOrNull(session.court2);
+  let court = numbersOn ? courtBody(body.court) : wasCourt;
+  let court2 = courts === 2 ? (numbersOn ? courtBody(body.court2) : wasCourt2) : null;
+  if (court2 !== null && court === null) [court, court2] = [court2, null];
+  if (court !== null && court2 !== null && court === court2) throw new HttpError(400, 'invalid_court', 'Pick two different courts.');
+  if (court !== null && court2 !== null && court2 < court) [court, court2] = [court2, court];
+  if (courts !== wasCourts) {
+    if (session.status === 'canceled') throw new HttpError(409, 'session_canceled', 'This game was canceled.');
+    if (session.finalized_at) throw new HttpError(409, 'finalized', 'This game is finalized. Reopen it on the Money tab first.');
+  }
+  if (courts === wasCourts && court === wasCourt && court2 === wasCourt2) return { ok: true, changed: false, courts, court, court2 };
+  // Only while the game is still as it was read (a Finalize or a cancel landing in between keeps its courts).
+  const upd = await ctx.db
+    .prepare(
+      `UPDATE sessions SET courts = ?1, court = ?2, court2 = ?3, updated_at = ?4
+       WHERE id = ?5 AND (?1 = COALESCE(courts, 1) OR (finalized_at IS NULL AND status <> 'canceled'))`,
+    )
+    .bind(courts, court, court2, ctx.nowIso, session.id)
+    .run();
+  if (upd.meta.changes !== 1) throw new HttpError(409, 'changed', 'This game just changed. Look again.');
+  await audit(ctx.db, group.id, session.id, 'session_courts_changed', { fromCourts: wasCourts, courts, court, court2 }, ctx.nowIso);
+  return { ok: true, changed: true, courts, court, court2 };
 }
 
 /** A court from a request: a whole number 1 to 16, or null / missing for "not set". Anything else is turned down. */

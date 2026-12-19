@@ -32,6 +32,11 @@ import { inHeads, onlyOrganizerIn } from '../shared/autoIn';
 import { guestIn, guestOwed, guestViewOf, headCount, lateShortSpots, seatUnits, sharesPaid } from '../shared/guestSpot';
 import { dropLeavesShort, FEE_KEPT, FEE_MIN_PLAYERS, feeSplitOf, lateFeeCutoffMs, lateFeeKind, lateFeePriceCents } from '../shared/lateFees';
 
+/** Zip 172: `{ courts: 2 }` for a 2-court game (it seats 8: the price and the "2 courts" label), else nothing at all, so a 1-court game's view is exactly main's. */
+export function courtsField(session: Pick<SessionRow, 'courts'>): { courts?: 2 } {
+  return session.courts === 2 ? { courts: 2 } : {};
+}
+
 /** `{ shortGame }` for a game priced from its own game-length row ("Short games" on, a 1.5 hour game), else nothing at all. */
 function shortGameOf(session: SessionRow, settings: GroupSettings): { shortGame?: ShortGameInfo } {
   const gp = priceOf(session, settings);
@@ -198,6 +203,7 @@ export function playerSessionView(
     past: nowMs >= Date.parse(session.ends_at),
     finalized: session.finalized_at ? { playedCount: session.final_played_count ?? 0, priceCents: session.final_price_cents ?? feeCents } : null,
     ...shortGameOf(session, settings),
+    ...courtsField(session),
     // With LATE_FEES on, one clock: start minus 12 hours (the late-drop rule uses the same one).
     dropCutoffAt: new Date(lateFees ? lateFeeCutoffMs(session.starts_at) : deadlineMs({ startsAt: session.starts_at, cancellationDeadlineAt: session.cancellation_deadline_at }, settings)).toISOString(),
     confirmationOpen:
@@ -411,7 +417,7 @@ export function adminSessionView(
         flatCents:
           gp.special && !paidByPlayed.some((c) => c > 0)
             ? gp.flatCents
-            : flatAtFinalize(paidByPlayed, gp.flatCents, session.final_played_count ?? 0, session.final_price_cents ?? gp.flatCents),
+            : flatAtFinalize(paidByPlayed, gp.flatCents, session.final_played_count ?? 0, session.final_price_cents ?? gp.flatCents, gp.courts),
       }
     : null;
 
@@ -432,6 +438,7 @@ export function adminSessionView(
     canceledBy: session.canceled_by,
     feeSplit: feeSplitOf(session),
     ...shortGameOf(session, settings),
+    ...courtsField(session),
     cancelReason: session.status === 'canceled' ? session.cancel_reason : null,
     state,
     roster: entries,

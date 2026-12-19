@@ -41,7 +41,25 @@ export function EditGameForm({ ctx, s, onDone }: { ctx: AdminCtx; s: AdminSessio
   // Zip 14 (GAME_DAY_CARD): the Court row, picked on the court map, saved with Save. Off: no row, never changed.
   const courtOn = ctx.d.gameDayCard === true;
   const [court, setCourt] = useState<number | null>(s.courtNum ?? null);
-  const courtChanged = courtOn && court !== (s.courtNum ?? null);
+  // Zip 172: Courts 1 | 2 (not behind the Game day card: it changes the price and the court cost). A 2-court game picks two courts.
+  const savedCourts: 1 | 2 = s.courts === 2 ? 2 : 1;
+  const [courts, setCourts] = useState<1 | 2>(savedCourts);
+  const [court2, setCourt2] = useState<number | null>(s.courtNum2 ?? null);
+  const courtsChanged = courts !== savedCourts;
+  // The Courts choice only while the game's money is still open (the server refuses a change on a canceled or finalized game).
+  const courtsOpen = !s.state.flags.canceled && !s.finalized;
+  const pickCourts = (n: 1 | 2) => {
+    setCourts(n);
+    if (n === 1) setCourt2(null);
+  };
+  const pickCourt = (c: number | null, c2: number | null = null) => {
+    setCourt(c);
+    setCourt2(courts === 2 ? c2 : null);
+  };
+  const numbersChanged = courtOn && (court !== (s.courtNum ?? null) || (courts === 2 && court2 !== (s.courtNum2 ?? null)));
+  // One save for the courts and their numbers together when the game has (or is getting) 2 courts; a 1-court game saves its court as before.
+  const courtsSave = courtsChanged || (courts === 2 && numbersChanged);
+  const courtChanged = !courtsSave && courtOn && court !== (s.courtNum ?? null);
   // The game's length (2 hours usually): a new start moves the end with it, unless the end is changed by hand.
   const lengthMin = Math.max(30, Math.round((Date.parse(s.endsAt) - Date.parse(s.startsAt)) / 60_000));
   // Zip 24 (BOOKING_HOURS): the tap-to-pick times. Start and length are picked, End is start + length. Off: the time boxes below, exactly as before.
@@ -80,12 +98,25 @@ export function EditGameForm({ ctx, s, onDone }: { ctx: AdminCtx; s: AdminSessio
   const hoursCheck = picker && timeChanged && startsAt && endsAt ? checkBookingTimes(startsAt, endsAt, tz, ctx.d.group.venueHours) : null;
   const blocked = hoursCheck !== null && !hoursCheck.ok;
 
-  const savedText = () => (timeChanged || labelChanged ? 'Game saved' : courtChanged && !statusChanged ? (court === null ? 'Court cleared' : `Court ${court} saved`) : 'Court status saved');
+  const savedText = () =>
+    timeChanged || labelChanged || (courtsSave && statusChanged)
+      ? 'Game saved'
+      : courtsSave
+        ? courts === 2
+          ? `2 courts${court !== null && court2 !== null ? ` (${court}+${court2})` : ''} saved`
+          : courtsChanged
+            ? '1 court saved'
+            : 'Court saved'
+        : courtChanged && !statusChanged
+          ? court === null
+            ? 'Court cleared'
+            : `Court ${court} saved`
+          : 'Court status saved';
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!timeChanged && !statusChanged && !labelChanged && !courtChanged) return onDone(false, false);
+    if (!timeChanged && !statusChanged && !labelChanged && !courtChanged && !courtsSave) return onDone(false, false);
     let moved = false;
     const easing = motion && canMove();
     const ok = await run(async () => {
@@ -95,6 +126,7 @@ export function EditGameForm({ ctx, s, onDone }: { ctx: AdminCtx; s: AdminSessio
       if (statusChanged) await api('POST', `/api/admin/sessions/${s.id}/court-status`, { status });
       if (labelChanged) await api('PUT', `/api/admin/sessions/${s.id}/note`, { note: label.trim() });
       if (courtChanged) await api('PUT', `/api/admin/sessions/${s.id}/court-number`, { court });
+      if (courtsSave) await api('PUT', `/api/admin/sessions/${s.id}/courts`, { courts, ...(courtOn ? { court, court2: courts === 2 ? court2 : null } : {}) });
     }, easing ? undefined : savedText());
     if (ok && easing) {
       // The green Saved shows, then the toast comes up and the sheet slides away.
@@ -154,7 +186,7 @@ export function EditGameForm({ ctx, s, onDone }: { ctx: AdminCtx; s: AdminSessio
             lengthMin={len}
             onLength={setLen}
             top={!over ? <CourtSwitch value={status} onPick={setStatus} label="Court status" /> : undefined}
-            court={courtOn ? { value: court, onChange: setCourt } : null}
+            court={courtOn ? { value: court, value2: court2, two: courts === 2, onChange: pickCourt } : null}
           />
         )}
         {!started && blocked && hoursCheck && !hoursCheck.ok && (
@@ -168,7 +200,8 @@ export function EditGameForm({ ctx, s, onDone }: { ctx: AdminCtx; s: AdminSessio
             Players who are in will be asked to confirm the new time.
           </p>
         )}
-        {started && courtOn && <CourtRow value={court} onChange={setCourt} />}
+        {started && courtOn && <CourtRow value={court} value2={court2} two={courts === 2} onChange={pickCourt} />}
+        {courtsOpen && <CourtsChoice value={courts} onPick={pickCourts} />}
         {labelOn && (
           <label className="bh-card bh-note" data-label-field>
             <span className="bh-lab">Label</span>
@@ -228,7 +261,8 @@ export function EditGameForm({ ctx, s, onDone }: { ctx: AdminCtx; s: AdminSessio
           )}
         </>
       )}
-      {courtOn && <CourtRow value={court} onChange={setCourt} />}
+      {courtsOpen && <CourtsChoice value={courts} onPick={pickCourts} />}
+      {courtOn && <CourtRow value={court} value2={court2} two={courts === 2} onChange={pickCourt} />}
       {labelOn && (
         <label className="field" data-label-field>
           Label
@@ -260,5 +294,23 @@ export function EditGameForm({ ctx, s, onDone }: { ctx: AdminCtx; s: AdminSessio
         )}
       </button>
     </form>
+  );
+}
+
+/** Zip 172: "Courts" with a small 1 | 2 segmented control (the site's one segmented look). Held until Save. */
+function CourtsChoice({ value, onPick }: { value: 1 | 2; onPick: (n: 1 | 2) => void }) {
+  return (
+    <div className="courts-choice" data-courts-choice={value}>
+      <span className="courts-lab" aria-hidden="true">
+        Courts
+      </span>
+      <div className="segmented courts-seg" role="group" aria-label="Courts">
+        {([1, 2] as const).map((n) => (
+          <button key={n} type="button" aria-pressed={value === n} data-courts={n} onClick={() => value !== n && onPick(n)}>
+            {n}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }

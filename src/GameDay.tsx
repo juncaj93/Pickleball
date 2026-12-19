@@ -1,5 +1,5 @@
 import { type MouseEvent as ReactMouseEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { COURT_ROWS, TBD_POP_MS, tbdText } from '../shared/gameDay';
+import { COURT_ROWS, courtList, courtMapLabel, courtWords, TBD_POP_MS, tbdText } from '../shared/gameDay';
 import { COURT_NAME, directionsUrl } from '../shared/zip9';
 import { localParts } from '../shared/time';
 import type { GroupView, PlayerSessionView } from '../shared/api';
@@ -51,7 +51,9 @@ const CourtIcon = () => (
 );
 
 /** The two buttons under "You're in" on the game day card. `held`: the saved copy of the last screen, drawn but never tappable. */
-export function GameDayButtons({ court, organizerName, dayLabel, held }: { court: number | null; organizerName: string | null; dayLabel: string; held?: boolean }) {
+export function GameDayButtons({ court, court2, organizerName, dayLabel, held }: { court: number | null; court2?: number | null; organizerName: string | null; dayLabel: string; held?: boolean }) {
+  // Zip 172: a 2-court game with both numbers reads "Court 15+16" and lights both on the map; one court is exactly as before.
+  const courts = courtList(court, court2);
   const [mapOpen, setMapOpen] = useState(false);
   const [pop, setPop] = useState(0);
   const courtRef = useRef<HTMLButtonElement>(null);
@@ -66,9 +68,18 @@ export function GameDayButtons({ court, organizerName, dayLabel, held }: { court
   return (
     <div className="gd-btns" data-game-day-buttons>
       {court !== null ? (
-        <button ref={courtRef} type="button" className="gd-btn" data-gd-court={court} aria-haspopup="dialog" aria-label={`Court ${court}, show it on the court map`} disabled={held} onClick={() => setMapOpen(true)}>
+        <button
+          ref={courtRef}
+          type="button"
+          className="gd-btn"
+          data-gd-court={courts.join('+')}
+          aria-haspopup="dialog"
+          aria-label={courts.length > 1 ? `Courts ${courts[0]} and ${courts[1]}, show them on the court map` : `Court ${court}, show it on the court map`}
+          disabled={held}
+          onClick={() => setMapOpen(true)}
+        >
           <CourtIcon />
-          Court {court}
+          {courtWords(courts)}
         </button>
       ) : (
         <button type="button" className="gd-btn gd-tbd" data-gd-court="tbd" aria-label="Court TBD, not set yet" aria-describedby={pop ? popId : undefined} disabled={held} onClick={() => setPop((n) => n + 1)}>
@@ -92,7 +103,7 @@ export function GameDayButtons({ court, organizerName, dayLabel, held }: { court
           {tbdText(organizerName)}
         </span>
       )}
-      {court !== null && <CourtMap open={mapOpen} onClose={() => setMapOpen(false)} lit={court} anchor={courtRef} label={`Court map. Your game is on Court ${court}.`} />}
+      {court !== null && <CourtMap open={mapOpen} onClose={() => setMapOpen(false)} lit={courts} anchor={courtRef} label={courtMapLabel(courts)} />}
     </div>
   );
 }
@@ -104,8 +115,11 @@ const ARROW = (
 );
 
 /**
- * The court map. `lit`: the court shown in green with the glow (the player's game, or the organizer's current pick). `onPick`: the
- * organizer's picker (every court a button, plus "Not set yet"); missing for players (the map only shows).
+ * The court map. `lit`: the court shown in green with the glow (the player's game, or the organizer's current pick); Zip 172: one or two
+ * courts (a 2-court game lights both). `onPick`: the organizer's picker (every court a button, plus "Not set yet"); missing for players
+ * (the map only shows). `onPickTwo` (Zip 172, a 2-court game): the picker takes TWO courts, any two: a tap on a court adds it, a tap on a
+ * lit one takes it off, and the second pick sends both (lowest first). With both already lit, a tap on another court starts again from it.
+ * Clear sends null.
  */
 export function CourtMap({
   open,
@@ -114,15 +128,17 @@ export function CourtMap({
   anchor,
   label,
   onPick,
+  onPickTwo,
   title,
   clearLabel = 'Not set yet',
 }: {
   open: boolean;
   onClose: () => void;
-  lit: number | null;
+  lit: number | readonly number[] | null;
   anchor?: React.RefObject<HTMLElement | null>;
   label: string;
   onPick?: (court: number | null) => void;
+  onPickTwo?: (courts: [number, number] | null) => void;
   /** Zip 87 (Alex): a visible title over the map (the Home card's quick picker: "Court for Tue, Dec 8"). */
   title?: string;
   /** Zip 87: the clear button's words (the Home card's quick picker: "Clear"). */
@@ -130,6 +146,28 @@ export function CourtMap({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [top, setTop] = useState<number | null>(null);
+  const litList: readonly number[] = lit === null ? [] : typeof lit === 'number' ? [lit] : lit;
+  // Zip 172: the two-court picker's picks so far, starting from what is lit each time the map opens.
+  const [sel, setSel] = useState<number[]>([]);
+  const litKey = litList.join(',');
+  useEffect(() => {
+    if (open && onPickTwo) setSel(litKey ? litKey.split(',').map(Number) : []);
+    // Only when it opens (or what is saved changes while it is closed): a pick in progress is never reset under the finger.
+  }, [open, litKey, !!onPickTwo]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pickTwo = (n: number) => {
+    if (!onPickTwo) return;
+    if (sel.includes(n)) return setSel(sel.filter((x) => x !== n));
+    const next = sel.length >= 2 ? [n] : [...sel, n];
+    if (next.length === 2) {
+      const [a, b] = next[0] < next[1] ? next : [next[1], next[0]];
+      setSel([a, b]);
+      onPickTwo([a, b]);
+      return;
+    }
+    setSel(next);
+  };
+  const picking = !!(onPick || onPickTwo);
+  const shown = onPickTwo ? sel : litList;
   // Zip 77 (the 🎾75 audit): Back closes the court map instead of leaving the site (src/backStack.ts).
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -158,11 +196,11 @@ export function CourtMap({
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) onClose();
   };
   const cell = (n: number): ReactNode => {
-    const on = n === lit;
+    const on = shown.includes(n);
     const cls = `cm-cl${on ? ' me' : ''}`;
-    if (onPick)
+    if (picking)
       return (
-        <button key={n} type="button" className={cls} data-court-cell={n} aria-pressed={on} aria-label={`Court ${n}`} onClick={() => onPick(n)}>
+        <button key={n} type="button" className={cls} data-court-cell={n} aria-pressed={on} aria-label={`Court ${n}`} onClick={() => (onPickTwo ? pickTwo(n) : onPick?.(n))}>
           {n}
         </button>
       );
@@ -175,9 +213,9 @@ export function CourtMap({
   return (
     <dialog
       ref={ref}
-      className={`cm${onPick ? ' cm-pick' : ''}`}
+      className={`cm${picking ? ' cm-pick' : ''}`}
       aria-label={label}
-      data-court-map={onPick ? 'pick' : 'view'}
+      data-court-map={onPickTwo ? 'pick-two' : onPick ? 'pick' : 'view'}
       style={top !== null ? { top } : undefined}
       onClick={outside}
       onCancel={(e) => {
@@ -196,7 +234,7 @@ export function CourtMap({
             </svg>
           </button>
           {title && <p className="cm-title">{title}</p>}
-          <div className="cm-st" aria-hidden={onPick ? undefined : true}>
+          <div className="cm-st" aria-hidden={picking ? undefined : true}>
             <div className="cm-pl">
               {COURT_ROWS.map((row) => (
                 <div key={row[0]} className="cm-rw">
@@ -212,8 +250,19 @@ export function CourtMap({
             <span>ENTRANCE</span>
             {ARROW}
           </div>
-          {onPick && (
-            <button type="button" className="cm-clear" data-court-clear aria-pressed={lit === null} onClick={() => onPick(null)}>
+          {picking && (
+            <button
+              type="button"
+              className="cm-clear"
+              data-court-clear
+              aria-pressed={shown.length === 0}
+              onClick={() => {
+                if (onPickTwo) {
+                  setSel([]);
+                  onPickTwo(null);
+                } else onPick?.(null);
+              }}
+            >
               {clearLabel}
             </button>
           )}
@@ -226,28 +275,50 @@ export function CourtMap({
 /**
  * The organizer's "Court" row on Add game and Edit game (only while "Game day card" is on): "Not set" in blue until a court is picked,
  * then "Court 3". (`stacked`, Zip 24: the Booking hours picker puts the word "Court" above the box, so inside it the word is for screen readers only.) A tap opens the court map; one tap on a court picks it, "Not set yet" clears it. Saved with the sheet's own button.
+ * Zip 172: `two` (a 2-court game): the map takes two courts and the row reads "Court 15+16"; `onChange` gets both (lowest first).
  */
-export function CourtRow({ value, onChange, stacked }: { value: number | null; onChange: (court: number | null) => void; stacked?: boolean }) {
+export function CourtRow({
+  value,
+  value2 = null,
+  two = false,
+  onChange,
+  stacked,
+}: {
+  value: number | null;
+  value2?: number | null;
+  two?: boolean;
+  onChange: (court: number | null, court2: number | null) => void;
+  stacked?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const rowRef = useRef<HTMLButtonElement>(null);
+  const courts = two ? courtList(value, value2) : courtList(value);
   return (
     <>
-      <button ref={rowRef} type="button" className={stacked ? 'gd-court-row bh-box bh-courtbox' : 'gd-court-row'} data-court-row={value ?? 'unset'} aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        <span className={stacked ? 'sr-only' : 'gd-court-label'}>Court</span>
-        <span className={`gd-court-value${value === null ? ' unset' : ''}`}>
-          {value === null ? 'Not set' : `Court ${value}`}
-        </span>
+      <button ref={rowRef} type="button" className={stacked ? 'gd-court-row bh-box bh-courtbox' : 'gd-court-row'} data-court-row={courts.length ? courts.join('+') : 'unset'} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        <span className={stacked ? 'sr-only' : 'gd-court-label'}>{two ? 'Courts' : 'Court'}</span>
+        <span className={`gd-court-value${courts.length === 0 ? ' unset' : ''}`}>{courtWords(courts) ?? 'Not set'}</span>
       </button>
       <CourtMap
         open={open}
         onClose={() => setOpen(false)}
-        lit={value}
+        lit={courts}
         anchor={rowRef}
-        label="Pick the court for this game"
-        onPick={(court) => {
-          onChange(court);
-          setOpen(false);
-        }}
+        label={two ? 'Pick the 2 courts for this game' : 'Pick the court for this game'}
+        {...(two
+          ? {
+              title: 'Pick 2 courts',
+              onPickTwo: (pair: [number, number] | null) => {
+                onChange(pair ? pair[0] : null, pair ? pair[1] : null);
+                setOpen(false);
+              },
+            }
+          : {
+              onPick: (court: number | null) => {
+                onChange(court, null);
+                setOpen(false);
+              },
+            })}
       />
     </>
   );
