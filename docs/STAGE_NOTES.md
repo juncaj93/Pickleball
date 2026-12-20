@@ -10933,3 +10933,4 @@ Live deployment: 3815fe54-90cf-4e81-b9d0-21b27836bb6f (commit e2e73aa), deployed
 - Live check after deploy: the calendar set Tue Dec 22 7:30 PM to 2 courts, 15+16, by itself. Integrity checks all 0 before and after.
 - Tests (lean, as asked): 52 targeted unit files 968 pass (pricing, finalize, money, alerts, sync, speed, court), smoke 6 files 156 pass, zip172 22, zip121 sync updated to the new Rule 7, e2e zip24 26 and zip172 6. No full browser suite, no reviewer.
 - LIVE Sat Dec 19, 2026, 2:04 PM Eastern. Deployment c930c99a-d820-48fa-a59c-f4fd1a79256b (commit 72d5826). Rollback 0fe10fab-600f-4a1e-b2e2-b1f00235a1cf. Restore point export-20261219190305; Time Travel 00003d5c-00000000-00005146-09022f023c59640904872be1c2a9e416.
+- Zip 173: the TMRW band on the NEXT WEEK and LATER tiles had 11 px of space above the word and 0 below (src/zip7.css); now 5.5 px above and below, same band height, word centered at all three sizes. Look-only.
