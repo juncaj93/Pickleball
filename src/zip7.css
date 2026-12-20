@@ -109,13 +109,20 @@
   top: -11px;
   right: -11px;
 }
-/* Zip 145: the player's TMRW on the smaller NEXT WEEK and LATER tiles (52 to 56 px): no letter spacing and the word a little lower (the site's 11 px floor stays), so it
+/* Zip 174: with the TMRW word centered in its band (Zip 173), the 26 px badge on the 52 to 56 px NEXT WEEK and LATER tiles reached under the word's right end (1.9 to 4 px).
+   Where the word is TMRW, the badge sits 4 to 5 px further out toward the tile's corner (the word and the band keep their size and place). */
+:root[data-tonight-glow] .schedule .tier-next .tile-wrap:has(.day-tag.tomorrow) > .tile-check,
+:root[data-tonight-glow] .schedule .tier-later .tile-wrap:has(.day-tag.tomorrow) > .tile-check {
+  top: -14px;
+  right: -16px;
+}
+/* Zip 145: the player's TMRW on the smaller NEXT WEEK and LATER tiles (52 to 56 px): no letter spacing and the band the same height as before (11 px of air, split evenly above and below the word, Zip 173), so the word stays centered and
    clears the 26 px check badge centered on the tile's corner (THIS WEEK's wider tile fits it at the normal size). */
 :root[data-tonight-glow] .tier-next .tile.ptile .day-tag.tomorrow,
 :root[data-tonight-glow] .tier-later .tile.ptile .day-tag.tomorrow {
   font-size: max(11px, 9px);
   letter-spacing: 0;
-  padding: 11px 0 0;
+  padding: 5.5px 0;
 }
 /* The short word, only where the tile is too narrow for TOMORROW at 9 px (organizer tiles at narrow widths; see below; players say TMRW since Zip 145, one short word with no TOM swap). */
 :root[data-tonight-glow] .tile .day-tag .dt-short {
