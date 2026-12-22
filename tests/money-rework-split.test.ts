@@ -71,7 +71,7 @@ describe('Totals after a fee-kept cancel with the split on', () => {
     // A canceled game adds nothing to the projection beyond what is already counted.
     // (+ x: the month's other games still to come, not booked; Zip 13 counts them in Projected as if played.)
     const x = await comingUnbooked(w.organizer, month, [s0.id]);
-    expect(m.rework.projected).toMatchObject({ addedCourts: x, courtCount: 1 + x, courtCostCents: 4800 + x * COURT, playersPayCents: 4200 + x * PLAYERS, yourCostCents: 3600 + x * YOURS, yourCostCourtCents: 600 + x * YOURS });
+    expect(m.rework.projected).toMatchObject({ addedCourts: x, courtCount: 1 + x, courtCostCents: 4800 + x * COURT, playersPayCents: 2700 + x * PLAYERS, yourCostCents: 5100 + x * YOURS, yourCostCourtCents: 2100 + x * YOURS });
     nonNegative(m.rework);
     // The same game on the old page: same court and same collected (no double count, no new number).
     expect(m.courtCostCents).toBe(4800);

@@ -17,7 +17,7 @@ import { SECOND_CHANCE } from '../shared/secondChance';
 import { formatPrice } from '../shared/money';
 import { lockedPrice, priceLockDetail } from '../server/repo';
 import { HOUR, playerPhone, setupGroup, TestApp } from './harness';
-import { buildWorld, flipPriceRules, moneyDump, settledPart } from './zip27-world';
+import { beforeZip180, buildWorld, flipPriceRules, moneyDump, settledPart } from './zip27-world';
 
 vi.setConfig({ testTimeout: 120_000 });
 
@@ -81,7 +81,7 @@ const month = async (w: W, m: string, h: Record<string, string> = {}) => (await 
 describe('before/after proof: the fake world of every length reads exactly like main', () => {
   for (const [key, bookingHours] of [['live switches', false], ['booking hours on', true]] as const) {
     it(`${key}: every finalized game, every past month, every player screen and Spent equal main's (tests/fixtures/zip27-main-dump.json)`, async () => {
-      expect(await moneyDump(await buildWorld({ bookingHours }))).toEqual(MAIN_DUMP[key]);
+      expect(beforeZip180(await moneyDump(await buildWorld({ bookingHours })))).toEqual(beforeZip180(MAIN_DUMP[key]));
     });
   }
 });

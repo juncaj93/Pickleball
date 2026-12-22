@@ -18,7 +18,7 @@ import { makeCtx } from '../server/context';
 import { getGroup, getSession } from '../server/repo';
 import { withShortGames } from '../server/zip9';
 import { HOUR, ORIGIN, playerPhone, setupGroup } from './harness';
-import { buildWorld, flipPriceRules, moneyDump, settledPart } from './zip27-world';
+import { beforeZip180, buildWorld, flipPriceRules, moneyDump, settledPart } from './zip27-world';
 
 vi.setConfig({ testTimeout: 120_000 });
 
@@ -106,13 +106,6 @@ describe('the switch "Made cheaper after paying" (CHEAPER_FIX, ships OFF)', () =
 
 // ---------- Normal games: nothing changes with the switch ON ----------
 
-// Zip 180 changed Projected on purpose (settled games count real money, not the 3 payer guess), so what players pay there and the cost worked
-// out from it are left out of the old dump's comparison. tests/zip180-projected.test.ts covers them. Everything else must still match.
-const beforeZip180 = (dump: unknown): unknown =>
-  JSON.parse(JSON.stringify(dump), (k, v) => {
-    if (k === 'projected' && v) for (const f of ['playersPayCents', 'yourCostCents', 'yourCostCourtCents', 'yourCostMembershipCents']) delete v[f];
-    return v;
-  });
 
 describe('switch ON, normal games: Zip 27\'s fake world (every length, cash and credit, late cancel, late drop, no-show) reads exactly like main', () => {
   for (const [key, bookingHours] of [['live switches', false], ['booking hours on', true]] as const) {

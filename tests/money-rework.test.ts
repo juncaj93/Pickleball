@@ -141,14 +141,14 @@ describe('Totals: real numbers only', () => {
     expect(rework).toBeDefined();
     expect(JSON.stringify(b)).toBe(JSON.stringify(a));
   });
-  it('T3 projected adds booked games still coming and assumes 3 players pay $14 for EVERY court: each court costs the organizer $6', async () => {
+  it('T3 projected = what the settled game collected plus 3 players x $14 for the booked game still coming', async () => {
     const { w, s0, month } = await playedGame();
     const next = (await upcoming(w)).find((s: any) => monthOf(Date.parse(s.startsAt)) === month && s.id !== s0.id);
     expect(next).toBeDefined();
     await fill(w, next, ['Blair', 'Casey', 'Emery'], []);
     const t = (await money(w, month)).rework;
-    // Two courts: the venue total is unchanged (2 x $48 + $30), the players pay 3 x $14 x 2 = $84, so the organizer's estimate is $30 + $6 x 2.
-    expect(t.projected).toMatchObject({ courtCount: 2, addedCourts: 1, courtCostCents: 9600, membershipCents: 3000, totalCents: 12600, playersPayCents: 8400, yourCostCents: 4200, yourCostCourtCents: 1200, yourCostMembershipCents: 3000 });
+    // Zip 180: the settled game counts its real $33, the coming one is guessed at 3 x $14 = $42. Venue 2 x $48 + $30, so the estimate is $51.
+    expect(t.projected).toMatchObject({ courtCount: 2, addedCourts: 1, courtCostCents: 9600, membershipCents: 3000, totalCents: 12600, playersPayCents: 7500, yourCostCents: 5100, yourCostCourtCents: 2100, yourCostMembershipCents: 3000 });
     // "So far" did not move: the coming game is not finalized.
     expect(t).toMatchObject({ courtSessions: 1, courtCostCents: 4800, collectedCents: 3300 });
   });
@@ -156,7 +156,7 @@ describe('Totals: real numbers only', () => {
     const { w, s0, month } = await playedGame();
     const next = (await upcoming(w)).find((s: any) => monthOf(Date.parse(s.startsAt)) === month && s.id !== s0.id)!;
     await fill(w, next, ['Blair', 'Casey', 'Devon', 'Emery'], [], true);
-    expect((await money(w, month)).rework.projected).toMatchObject({ addedCourts: 1, playersPayCents: 8400, yourCostCents: 4200 });
+    expect((await money(w, month)).rework.projected).toMatchObject({ addedCourts: 1, playersPayCents: 7500, yourCostCents: 5100 });
   });
   it('T5 (Zip 13) a coming game with no court booked counts in Projected as if it will be played', async () => {
     const { w, s0, month } = await playedGame();
@@ -164,7 +164,7 @@ describe('Totals: real numbers only', () => {
     for (const n of ['Blair', 'Casey', 'Emery']) await (await playerPhone(w, n)).call('POST', `/api/sessions/${next.id}/join`, {});
     // Before Zip 13 it added nothing; now it is one more court, the same as a booked one (and so is any other game still to come).
     const x = await comingUnbooked(w.organizer, month, [s0.id, next.id]);
-    expect((await money(w, month)).rework.projected).toMatchObject({ addedCourts: 1 + x, courtCostCents: 9600 + x * COURT, playersPayCents: 8400 + x * PLAYERS });
+    expect((await money(w, month)).rework.projected).toMatchObject({ addedCourts: 1 + x, courtCostCents: 9600 + x * COURT, playersPayCents: 7500 + x * PLAYERS });
     // Canceled: out again.
     const c = await w.organizer.call('POST', `/api/admin/sessions/${next.id}/decision`, { decision: 'cancel', confirm: true }, on);
     expect(c.status, c.text).toBe(200);
@@ -442,7 +442,7 @@ describe('Top card: a game counts only once it is finalized; projected: $6 a cou
     const x = await comingUnbooked(w.organizer, monthOf(Date.parse(s0.startsAt)), [s0.id]);
     expect(t.projected).toMatchObject({ courtCount: 1 + x, addedCourts: 1 + x });
   });
-  it('N3 three courts (one finalized, one played not finalized, one coming): players pay 3 x $14 x 3 = $126, estimate = $30 + $6 x 3 = $48', async () => {
+  it('N3 three courts (one finalized, one played not finalized, one coming): the finalized one counts its real $56, the other two 3 x $14 each = $140, estimate $34', async () => {
     const w = await world();
     // Three games of the same month (November): the first two get played, the third is still coming.
     const [a, b, c] = (await upcoming(w)).filter((g: any) => monthOf(Date.parse(g.startsAt)) === '2026-11').slice(0, 3);
@@ -456,7 +456,7 @@ describe('Top card: a game counts only once it is finalized; projected: $6 a cou
     expect(t).toMatchObject({ courtSessions: 1, courtCostCents: 4800 }); // top card: only the finalized game
 // (+ x: the month's other games still to come, not booked; Zip 13 counts them in Projected as if played.)
     const x = await comingUnbooked(w.organizer, month, [a.id, b.id, c.id]);
-    expect(t.projected).toMatchObject({ courtCount: 3 + x, courtCostCents: 14400 + x * COURT, totalCents: 17400 + x * COURT, playersPayCents: 12600 + x * PLAYERS, yourCostCents: 4800 + x * YOURS, yourCostCourtCents: 1800 + x * YOURS, yourCostMembershipCents: 3000 });
+    expect(t.projected).toMatchObject({ courtCount: 3 + x, courtCostCents: 14400 + x * COURT, totalCents: 17400 + x * COURT, playersPayCents: 14000 + x * PLAYERS, yourCostCents: 3400 + x * YOURS, yourCostCourtCents: 400 + x * YOURS, yourCostMembershipCents: 3000 });
   });
   it('N4 a court that costs less than the $42 the 3 players pay never makes the estimate go below the membership or negative', async () => {
     const w = await world();

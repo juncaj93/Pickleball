@@ -61,7 +61,7 @@ describe('fee-kept cancel, no split', () => {
     expect(t).toMatchObject({ courtSessions: 1, courtCostCents: 4800, collectedCents: 2800, yourCostCents: 5000 });
 // (+ x: the month's other games still to come, not booked; Zip 13 counts them in Projected as if played.)
     const x = await comingUnbooked(w.organizer, month, [s0.id]);
-    expect(t.projected).toMatchObject({ courtCount: 1 + x, addedCourts: x, playersPayCents: 4200 + x * PLAYERS, yourCostCents: 3600 + x * YOURS });
+    expect(t.projected).toMatchObject({ courtCount: 1 + x, addedCourts: x, playersPayCents: 2800 + x * PLAYERS, yourCostCents: 5000 + x * YOURS });
     sane(t);
     await w.organizer.call('POST', `/api/admin/sessions/${s0.id}/charge`, { charged: true, cents: 2500 }, on);
     t = (await money(w, month)).rework;
@@ -92,7 +92,7 @@ describe('late-fee no-show', () => {
     expect(t).toMatchObject({ courtCostCents: 4800, collectedCents: 5600 });
     sane(t);
 // (+ x: the month's other games still to come, not booked; Zip 13 counts them in Projected as if played.)
-    expect(t.projected.playersPayCents).toBe(4200 + (await comingUnbooked(w.organizer, month, [s0.id])) * PLAYERS);
+    expect(t.projected.playersPayCents).toBe(5600 + (await comingUnbooked(w.organizer, month, [s0.id])) * PLAYERS);
   });
 });
 

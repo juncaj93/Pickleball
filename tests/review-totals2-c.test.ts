@@ -25,8 +25,8 @@ describe('month boundaries in Eastern time (raw rows)', () => {
     expect(oct.courtCostCents).toBe(4800);
     expect(nov.courtCostCents).toBe(9600);
     expect(dec.courtCostCents).toBe(4800);
-    // projected: players 3 x 1400 per court
-    expect(nov.projected).toMatchObject({ courtCount: 2, playersPayCents: 8400, yourCostCents: 4200 });
+    // projected: finalized games count what was collected (Zip 180), and these raw rows have nobody in
+    expect(nov.projected).toMatchObject({ courtCount: 2, playersPayCents: 0, yourCostCents: 12600 });
     // Oct (past, has a court) and Nov (past) get membership; Oct + Nov + Dec memberships each once
     expect([oct.membershipCents, nov.membershipCents, dec.membershipCents]).toEqual([3000, 3000, 3000]);
   });
