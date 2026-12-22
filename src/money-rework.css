@@ -383,6 +383,20 @@
 .mrw-line > :last-child:not(.mrw-who) {
   margin-left: auto;
 }
+/* Zip 176: a guest's row sits right under the player's, with a small L bracket. No line between the two. */
+.mrw-row:has(+ .mrw-row.guest) {
+  border-bottom: 0;
+}
+.mrw-link {
+  flex: none;
+  align-self: flex-start;
+  width: 12px;
+  height: 22px;
+  margin: 0 -2px 0 4px;
+  border-left: 2.5px solid var(--ink-2);
+  border-bottom: 2.5px solid var(--ink-2);
+  border-bottom-left-radius: 7px;
+}
 .mrw-sub {
   color: var(--ink-2);
   font-size: 0.78rem;

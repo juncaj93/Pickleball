@@ -14,14 +14,14 @@ import { opKey } from './reworkOptimistic';
 import { useInstant } from '../../InstantTaps';
 import { reminderText } from './textMenu';
 import { isPlayed } from './todo';
-import { remindRows, unpaidRows } from './moneyList';
+import { type MoneyPerson, peopleOf, remindRows, unpaidRows } from './moneyList';
 import { reopenRequestedReason } from '../../../shared/credit';
 import '../../credit-admin.css';
 import { CLEAR_CHOICES } from '../../../shared/lateFees';
 import { lateFeeLine } from './LateFees';
 import { ChargeLine, ClosedBody, HideFromList, ReworkRows } from './MoneyReworkParts';
 import { canHide } from './moneyRework';
-import { RequestPair, requestUrlFor, VenmoRequestLink } from './VenmoLink';
+import { GuestVenmoLink, guestRequestUrlFor, RequestPair, requestUrlFor, VenmoRequestLink } from './VenmoLink';
 import { useReworkBusy, useReworkRun } from './ReworkOps';
 import type { ReworkOp } from './reworkOptimistic';
 import { viewFlat } from '../../../shared/gameLength';
@@ -197,6 +197,11 @@ export function GameBody({ ctx, s, r2, rework }: { ctx: AdminCtx; s: AdminSessio
   // The Money page rework draws every tap at once and saves in the background (ReworkOps.tsx); everywhere else a tap waits as it always did.
   const rwRun = useReworkRun(ctx);
   const rwBusy = useReworkBusy();
+  // Zip 176: one person's share of a host and guest (the same call the Players sheet makes).
+  const share = (r: MoneyPerson, paid: boolean) => {
+    const name = r.name;
+    void plainRun(() => api('POST', `/api/admin/sessions/${s.id}/guest/share`, { playerId: r.playerId, who: r.who, paid }), paid ? `${name} marked paid` : `${name} unmarked`);
+  };
   // Instant taps: which group (owing or paid) each row was in when it was tapped, so it stays there while its save runs.
   const groupAtTap = useRef(new Map<string, boolean>());
   // Instant taps (INSTANT_TAPS) off the Money rework page: the same op is drawn at once by the shared helper (action.ts).
@@ -236,9 +241,27 @@ export function GameBody({ ctx, s, r2, rework }: { ctx: AdminCtx; s: AdminSessio
   };
   const rows = r2 || rework ? [...allRows.filter((r) => !placed(r)), ...allRows.filter((r) => placed(r))] : allRows;
   const [tapped, setTapped] = useState<string | null>(null);
-  const setPaid = (r: AdminRosterEntry, paid: boolean) =>
+  // `pair`: a host and guest's whole seat (no instant drawing, the server's answer draws both rows).
+  const setPaid = (r: AdminRosterEntry, paid: boolean, pair = false) =>
     // With the amount this screen showed as owed (refused if a Finalize or redo changed it since).
-    run(() => api('POST', `/api/admin/sessions/${s.id}/payment`, { playerId: r.playerId, paid, seen: r.moneySeen, ...(paid && r.owesCents > 0 ? { cents: r.owesCents, ...(r.extCents ? { extCents: r.extCents } : {}) } : {}) }), paid ? `${r.name} marked paid` : `${r.name} marked unpaid`, { kind: paid ? 'paid' : 'unpaid', sessionId: s.id, playerId: r.playerId });
+    run(() => api('POST', `/api/admin/sessions/${s.id}/payment`, { playerId: r.playerId, paid, seen: r.moneySeen, ...(paid && r.owesCents > 0 ? { cents: r.owesCents, ...(r.extCents ? { extCents: r.extCents } : {}) } : {}) }), paid ? `${r.name} marked paid` : `${r.name} marked unpaid`, pair ? undefined : { kind: paid ? 'paid' : 'unpaid', sessionId: s.id, playerId: r.playerId });
+  // Zip 176: the buttons of one person of a pair. `seat` is the host's real row (the money lives there).
+  const pairActs = (p: MoneyPerson, seat: AdminRosterEntry): Act[] => {
+    const claim = seat.paymentStatus === 'paid' && seat.selfPaid; // a tapped I paid waiting for your Mark paid
+    if (p.paymentStatus !== 'paid') {
+      const acts: Act[] = [{ label: 'Mark paid', onClick: () => (claim ? void setPaid(seat, true, true) : share(p, true)) }];
+      if (p.who === 'host' && seat.creditCents > 0)
+        acts.push({ label: 'Unmark', attrs: { 'data-unmark-credit': seat.name }, onClick: () => void run(() => api('POST', `/api/admin/sessions/${s.id}/payment`, { playerId: seat.playerId, paid: false, seen: seat.moneySeen }), `${seat.name}’s credit put back`) });
+      return acts;
+    }
+    if (claim) {
+      // The claim covers both: it is confirmed or undone on the host's row.
+      return p.who === 'host' ? [{ label: 'Mark paid', onClick: () => void setPaid(seat, true, true) }, { label: 'Unmark', onClick: () => void setPaid(seat, false, true) }] : [];
+    }
+    // A paid seat with credit on it, or a finalized game, can only be undone whole (the server refuses one share): from the host's row.
+    const whole = p.who === 'host' && seat.paymentStatus === 'paid' && (!!s.finalized || seat.creditCents > 0);
+    return [{ label: 'Unmark', onClick: () => (whole ? void setPaid(seat, false, true) : share(p, false)) }];
+  };
   const setCourtPaid = (paid: boolean) => run(() => api('POST', `/api/admin/sessions/${s.id}/payment`, { playerId: myId, paid }), paid ? 'Court marked paid' : 'Court marked due');
   const reopen = () => run(() => api('POST', `/api/admin/sessions/${s.id}/reopen`, {}), 'Reopened. Finalize it again from Home.', { kind: 'reopen', sessionId: s.id });
 
@@ -297,7 +320,8 @@ export function GameBody({ ctx, s, r2, rework }: { ctx: AdminCtx; s: AdminSessio
 
   // The Money page rework (MONEY_REWORK): the same rows and actions, drawn as the new cards. No separate court row: the card's footer says "Court $48".
   if (rework) {
-    const lineOf = (r: AdminRosterEntry) => {
+    const lineOf = (r: MoneyPerson) => {
+      if (r.who === 'guest') return { short: '', full: `${r.hostName}’s guest` };
       const selfMarked = r.selfPaid && r.paymentStatus === 'paid';
       const feeLine = lateFeeLine(r);
       const full = feeLine ?? `${selfMarked ? 'self-marked · ' : ''}${payMoneyLine(r, s, tz)}`.replace(/ · $/, '');
@@ -317,7 +341,22 @@ export function GameBody({ ctx, s, r2, rework }: { ctx: AdminCtx; s: AdminSessio
             <span data-finalized-line>{formatPrice(fin.creditBackCents)} back as credit</span>
           </p>
         )}
-        <ReworkRows sessionId={s.id} rows={rows} actionsOf={actionsOf} isPaid={isPaid} lineOf={lineOf} busy={busy} requestFor={(r) => (requestUrlFor(ctx, s, r) ? <VenmoRequestLink ctx={ctx} s={s} r={r} short /> : null)} />
+        <ReworkRows
+          sessionId={s.id}
+          rows={rows.flatMap(peopleOf)}
+          actionsOf={(p: MoneyPerson) => (p.who ? pairActs(p, rows.find((r) => r.playerId === p.playerId)!) : actionsOf(p))}
+          isPaid={isPaid}
+          lineOf={lineOf}
+          busy={busy}
+          shareBusy={actionBusy}
+          requestFor={(p: MoneyPerson) =>
+            p.who === 'guest' ? (
+              guestRequestUrlFor(ctx, s, p) ? <GuestVenmoLink ctx={ctx} s={s} r={p} /> : null
+            ) : requestUrlFor(ctx, s, p) ? (
+              <VenmoRequestLink ctx={ctx} s={s} r={p} short />
+            ) : null
+          }
+        />
         {s.state.flags.canceled && <ChargeLine ctx={ctx} s={s} />}
         {fin && (
           <div className="stack" style={{ gap: 6 }}>

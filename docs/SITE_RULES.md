@@ -493,3 +493,7 @@ SPEED GUARD (Zip 143, Dec 9): `npm test` fails if admin Home goes above 4 databa
 - THE RACE: the take-back changes the seat only while it is still an unconfirmed I paid, in the same write (`self_paid_at IS NOT NULL` for games; the ticket exactly as read, its I paid time included). A payment confirmed at the same moment (Venmo email, Alex's Paid) stays; that tap changes nothing. Server: games keep POST /api/sessions/:id/paid { paid: false } (a payment Alex confirmed is refused, "The organizer marked this paid"); tickets have the new POST /api/tournament/unpaid { tournamentId }, which also enforces the 5 minutes and "Pays another way". An owed ticket (Zip 85, after the night) has no link.
 - The player view carries `mine.takeBackUntil` (games) and `tickets.mine.takeBackUntil` (tournaments), only while the link may show. History says "Ryan unmarked their payment for Tue, Dec 15" (games) and "Casey took back their I paid ($16) for a Winter Classic ticket" (tickets).
 
+
+## Players sheets cleanup (Zip 176, Dec 21, 2026; the code is the truth: src/pages/admin/Tournament.tsx TicketsCard, src/pages/admin/moneyList.ts peopleOf)
+- Tournament Players: final level next to each name; every group is level high to low, then A to Z. "No ticket yet" (blue) and "Didn't pick" (gray) bars with counts; the tag is "No response".
+- A host and guest have no fill on the game's Players sheet. Money > Games gives the guest their own row under the player; Remind (n) counts guests.

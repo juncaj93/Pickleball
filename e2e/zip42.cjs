@@ -360,7 +360,7 @@ async function main() {
           const rows = (await grp.locator('.ps-row .ps-name').allInnerTexts()).map(flat);
           assert(rows.join('|') === `${host}|${guest}`, `${host}'s group: ${rows}`);
           const bg = await grp.evaluate((el) => getComputedStyle(el).backgroundColor);
-          assert(bg !== 'rgba(0, 0, 0, 0)', `${host}'s group is tinted`);
+          assert(bg === 'rgba(0, 0, 0, 0)', `${host}'s group has no fill (Zip 176)`);
         }
         const parker = dlg.locator('[data-ps-row="Parker"]');
         assert(flat(await parker.locator('[data-ps-paid-chip]').innerText()) === 'Paid $14', 'Parker: Paid $14');

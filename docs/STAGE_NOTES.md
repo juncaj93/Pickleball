@@ -10936,3 +10936,7 @@ Live deployment: 3815fe54-90cf-4e81-b9d0-21b27836bb6f (commit e2e73aa), deployed
 - Zip 173: the TMRW band on the NEXT WEEK and LATER tiles had 11 px of space above the word and 0 below (src/zip7.css); now 5.5 px above and below, same band height, word centered at all three sizes. Look-only.
 - Zip 174: tested Zip 173's centered TMRW at 393 px (and 360), light and dark, Christmas on and off, text 100 and 150 %: word even above and below, but on the 52 to 56 px NEXT WEEK and LATER tiles it reached 2 to 4 px under the check badge. Fixed by moving the badge 3 to 5 px outward on those tiles when the word is TMRW (src/zip7.css); word and band unchanged. zip7, zip38, zip111, zip145 e2e: only failures also on plain main (zip7 C x3, zip38 B x2). Look-only.
 - LIVE Sun Dec 20, 2026, ~11:50 AM Eastern. Deployment 867f6bd9-8071-45ad-8a15-95f8c1ea925b (commit 7a6642c). Rollback c930c99a-d820-48fa-a59c-f4fd1a79256b. Look-only: no database change.
+
+## 🎾176.players-sheets (Mon Dec 21, 2026; no database change)
+- Levels and group bars on the tournament Players sheet; no green fill behind host and guest; guests have their own rows on Money > Games and in Remind.
+- Tests: e2e/zip176.cjs (new). e2e/zip170 and zip42 updated for the new words and no fill.
