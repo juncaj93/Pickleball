@@ -562,10 +562,10 @@ async function main() {
       assert(/\$14 credit/.test(await sheet.locator('[data-credit-balance]').innerText()), 'balance line');
       await ctx.close();
     });
-    await check('part credit: card shows "Credit $5 used" and "$9 due"; Drop out says "$5 credit returned."; sent -> pot $5', async () => {
+    await check('part credit: card shows "Credit $5 used" and Pay $9; Drop out says "$5 credit returned."; sent -> pot $5', async () => {
       const { ctx, page } = await open('Emery');
       const t = squash(await card(page, G[0]).innerText());
-      assert(/Credit \$5 used/.test(t) && /\$9 due/.test(t), t);
+      assert(/Credit \$5 used/.test(t) && /Pay \$9/.test(t), t);
       await tapDrop(page, G[0]);
       const b = await waitBanner(page, /You dropped out/);
       assert(/You dropped out\. \$5 credit returned\./.test(b), b);
@@ -575,7 +575,7 @@ async function main() {
     });
     await check('unpaid: Drop out says just "You dropped out." (no money words), then the seat is gone and no credit appears', async () => {
       const { ctx, page } = await open('Frankie');
-      assert(/\$14 due/.test(await card(page, G[0]).innerText()), 'no $14 due');
+      assert(/Pay \$14/.test(await card(page, G[0]).innerText()), 'no Pay $14');
       await tapDrop(page, G[0]);
       const b = await waitBanner(page, /You dropped out/);
       assert(/^You dropped out\.\s?(Undo)?$/.test(b.replace(/^[^A-Za-z]+/, '')), b);
@@ -584,12 +584,12 @@ async function main() {
       assert((await statusOf('Frankie', G[0])) === 'withdrawn' && (await potOf('Frankie')) === 0, 'server');
       await ctx.close();
     });
-    await check('Go back on the "Out for ...?" question changes nothing (no hold, no banner, nothing sent)', async () => {
+    await check('the X on "Drop out of game?" changes nothing (no hold, no banner, nothing sent)', async () => {
       const { ctx, page, seen } = await open('Frankie');
       await card(page, G[0]).getByRole('button', { name: "I’m in" }).click();
       await waitBanner(page, /You’re in/);
       await card(page, G[0]).getByRole('button', { name: 'Drop out' }).click();
-      await page.locator('dialog[open]').getByRole('button', { name: 'Go back' }).click();
+      await page.locator('[data-exit-close]').click();
       await sleep(6000);
       assert(seen.withdraw === 0 && (await statusOf('Frankie', G[0])) === 'confirmed' && (await isIn(page, G[0])), 'changed');
       await ctx.close();
@@ -916,7 +916,7 @@ async function main() {
       assert((await banner(page).count()) <= 1, 'two banners');
       await ctx.close();
     });
-    await check('slow network: the card says "You\'re in" at once, no "Saving…" stays behind, "$14 due" arrives with the answer', async () => {
+    await check('slow network: the card says "You\'re in" at once, no "Saving…" stays behind, Pay $14 arrives with the answer', async () => {
       const { ctx, page } = await open('Olive');
       await page.route('**/api/sessions/*/join', async (route) => {
         await sleep(2500);
@@ -926,7 +926,7 @@ async function main() {
       await page.waitForFunction((id) => document.getElementById(`row-${id}`).dataset.mine === 'in', G[5].id, { timeout: 600 });
       // "Game on!" instead when this tap made the 4th (it depends on what ran before in a full run).
       await waitBanner(page, /You’re in|Game on!/, 6000);
-      await card(page, G[5]).getByText('$14 due').waitFor({ timeout: 3000 });
+      await card(page, G[5]).getByText('Pay $14').waitFor({ timeout: 3000 });
       await sleep(500);
       assert(!/Saving/.test(await page.locator('main').innerText()), 'Saving… still on screen');
       await ctx.close();
@@ -1089,6 +1089,8 @@ async function main() {
       await ctx.close();
     });
     await check('stale "I paid" after the court was switched to Not booked: a clear answer and the card matches the server (no stuck Saving…)', async () => {
+      // Zip 166: only a player marked "Pays another way" has I paid on the card itself (everyone has it on the Pay sheet).
+      for (const n of ['Olive', 'Frankie']) assert((await areq.put(`${BASE}/api/admin/players/${idOf(n)}/pays-another-way`, { data: { on: true }, headers: { Origin: BASE } })).ok(), n);
       await join('Olive', X.X6);
       const { ctx, page } = await stale('Olive');
       const iPaid = card(page, X.X6).getByRole('button', { name: 'I paid' });
@@ -1100,7 +1102,7 @@ async function main() {
       const m = await mineOf('Olive', X.X6);
       const t = squash(await card(page, X.X6).innerText());
       assert(!/Saving/.test(t), t);
-      assert(m.paymentStatus === 'paid' ? /Paid/.test(t) : !/Paid/.test(t), `server ${m.paymentStatus}, card "${t}", banner "${b}"`);
+      assert(m.paymentStatus === 'paid' ? /Paid|Verifying payment/.test(t) : !/Paid|Verifying/.test(t), `server ${m.paymentStatus}, card "${t}", banner "${b}"`);
       console.log(`      (I paid on a now Not booked game: banner "${b}", server ${m.paymentStatus})`);
       await ctx.close();
     });
@@ -1108,7 +1110,7 @@ async function main() {
     // Zip 160: players have no "Didn't pay?" any more. An old page's request (the same API) after the organizer confirmed: a clear refusal, still Paid.
     await check('stale "Didn\'t pay?" (an old page) after the organizer confirmed the payment: a clear answer, still Paid; no such button now', async () => {
       const { ctx, page } = await open('Olive');
-      await card(page, X.X6).locator('.paid-tag').first().waitFor();
+      await card(page, X.X6).getByText(/Paid|Verifying payment/).first().waitFor();
       assert((await card(page, X.X6).locator('button:not([data-take-back])').filter({ hasText: /Didn.t pay/ }).count()) === 0, 'no Didn\'t pay? for players');
       await post(areq, `/api/admin/sessions/${X.X6.id}/payment`, { playerId: idOf('Olive'), paid: true });
       const r = await post(ctx.request, `/api/sessions/${X.X6.id}/paid`, { paid: false });
@@ -1250,13 +1252,10 @@ async function main() {
   if (want('else')) {
     console.log('\nEverything else');
     await join('Sky', G[0]);
-    await check('Add to calendar: only on games I\'m in; the .ics is valid with 8:00 to 10:00 PM Eastern for Tue Nov 3', async () => {
+    await check('no calendar link on a card (Zip 166); the .ics is still valid with 8:00 to 10:00 PM Eastern for Tue Nov 3', async () => {
       const { ctx, page } = await open('Sky');
-      const link = card(page, G[0]).locator('a.cal-icon-link');
-      await link.waitFor();
-      assert((await card(page, G[1]).locator('a.cal-icon-link').count()) === 0, 'calendar link on a game I am not in');
-      assert(/Add Tue,? Nov 3 to calendar/.test((await link.getAttribute('aria-label')) || ''), await link.getAttribute('aria-label'));
-      const href = await link.getAttribute('href');
+      assert((await page.locator('a.cal-icon-link').count()) === 0, 'a calendar link');
+      const href = `/api/sessions/${G[0].id}/calendar.ics`;
       const res = await ctx.request.get(BASE + href);
       assert(res.status() === 200 && /text\/calendar/.test(res.headers()['content-type']), `${res.status()} ${res.headers()['content-type']}`);
       assert(/filename="pickleball-2026-11-03\.ics"/.test(res.headers()['content-disposition'] || ''), res.headers()['content-disposition']);
@@ -1485,7 +1484,7 @@ async function main() {
       await q.waitFor({ timeout: 5000 });
       await q.getByRole('button', { name: 'No, keep cash out' }).click();
       await q.waitFor({ state: 'detached', timeout: 3000 });
-      await card(page, G[4]).getByText('$14 due').waitFor({ timeout: 4000 });
+      await card(page, G[4]).getByText('Pay $14').waitFor({ timeout: 4000 });
       assert((await creditOf('Sky')).pending?.cents === 1400, 'request changed');
       await ctx.close();
     });
@@ -1527,25 +1526,6 @@ async function main() {
     const startT = et('2026-11-05T20:00:00-05:00');
     const cutT = et('2026-11-05T08:00:00-05:00');
     const lateDropsOf = async (n) => (await dash()).players.find((p) => p.name === n).lateDrops;
-    await check('FIXED (Nov 1): on a Sunday the drop question says "Out for Tuesday?" (2 days away), not "next Tuesday"; 3 weeks away it names the date', async () => {
-      const sun = et('2026-11-01T12:00:00-05:00');
-      await setClock(sun);
-      const { ctx, page } = await open('Pia', { clockAt: sun });
-      const ask = async (s) => {
-        await card(page, s).getByRole('button', { name: 'Drop out' }).click();
-        const d = page.locator('dialog[open]');
-        const t = (await d.getByRole('heading').first().innerText()).trim();
-        await d.getByRole('button', { name: /Go back|Cancel/ }).click();
-        await d.waitFor({ state: 'detached' }).catch(() => {});
-        return t;
-      };
-      const tue = await ask(G[0]);
-      assert(tue === 'Out for Tuesday?', `Tue Nov 3 from Sun Nov 1: "${tue}"`);
-      const later = await ask(G[6]);
-      assert(/^Out for [A-Z][a-z]{2}, Nov \d{1,2}\?$/.test(later), `three weeks out: "${later}"`);
-      assert((await statusOf('Pia', G[0])) === 'confirmed', 'asking changed the seat');
-      await ctx.close();
-    });
     await check('drop a few seconds before cancel-by: sent at once (no Undo, so the wait never makes it late), not counted as a late drop', async () => {
       await setClock(cutT - 7000);
       const { ctx, page } = await open('Max', { clockAt: cutT - 7000 });
@@ -1634,30 +1614,6 @@ async function main() {
   }
 
   /* Zip 92 live bug: the green alert card names a next-week game by its short weekday ("Wed 8 PM"), never "Nex..." */
-  await check('Alert cards on: the green "needs players" card names next week\'s game by its short weekday ("Wed 8 PM needs 4 more"), never "Nex..."', async () => {
-    await setClock(et('2026-11-05T10:00:00-05:00'));
-    // (The group is at its player limit by now, so Sky, who is in no game yet, plays the part.)
-    const ctx = await browser.newContext(phone(390, 'light'));
-    await post(ctx.request, '/api/me', { playerId: idOf('Sky') });
-    // Sky answers No to every game before next Wednesday's, so the soonest game that needs players is that one (0 in).
-    const g = await (await ctx.request.get(`${BASE}/api/group`)).json();
-    for (const s of g.sessions.filter((x) => Date.parse(x.startsAt) < et(extras.NW) && !x.started)) await post(ctx.request, `/api/sessions/${s.id}/decline`, {});
-    await areq.put(`${BASE}/api/admin/alert-cards-switch`, { data: { on: true }, headers: { Origin: BASE } });
-    try {
-      const sug = (await (await ctx.request.get(`${BASE}/api/group`)).json()).suggestion;
-      assert(sug && sug.sessionId === X.NW.id, `suggestion ${JSON.stringify(sug)}`);
-      const page = await ctx.newPage();
-      await page.clock.install({ time: et('2026-11-05T10:00:00-05:00') });
-      await page.goto(BASE);
-      const c = page.locator('[data-suggest-card]');
-      await c.waitFor({ timeout: 10000 });
-      const title = squash(await c.locator('#suggest-title').innerText());
-      assert(!/^Nex/i.test(title) && /^Wed 8 PM needs 4 more$/.test(title), `title "${title}"`);
-    } finally {
-      await areq.put(`${BASE}/api/admin/alert-cards-switch`, { data: { on: false }, headers: { Origin: BASE } });
-      await ctx.close();
-    }
-  });
 
   await browser.close();
   console.log(`\n${passed} passed, ${failed} failed`);

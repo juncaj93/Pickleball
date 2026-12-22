@@ -344,8 +344,8 @@ async function main() {
           assert((await page.locator('[data-ext-incl]').count()) === 1, 'one card with the note');
           const card = page.locator('article.sched', { has: page.locator('[data-ext-incl]') });
           await card.scrollIntoViewIfNeeded();
-          const due = (await card.locator('[data-owe]').first().innerText()).replace(/\s+/g, ' ').trim();
-          assert(/^\$17 due/.test(due), `next game: ${due}`);
+          const due = (await card.locator('a.pay-btn').first().innerText()).replace(/\s+/g, ' ').trim();
+          assert(/^Pay \$17$/.test(due), `next game: ${due}`);
           assert((await card.locator('[data-ext-incl]').innerText()).trim() === 'incl. $3 extra time', 'the grey note');
           await clip(page, 'main');
           // One style for every alert (Alex, after the preview): the extension alert's text is the money card's line (size, weight), its link
@@ -455,7 +455,7 @@ async function main() {
     await page.waitForTimeout(1200);
     assert((await page.locator('[data-ext-alert="owe"]').count()) === 0, 'gone after a reload');
     const card = page.locator('article.sched', { has: page.locator('[data-ext-incl]') });
-    assert(/^\$17 due/.test((await card.locator('[data-owe]').first().innerText()).trim()), 'still $17 due');
+    assert(/^Pay \$17$/.test((await card.locator('a.pay-btn').first().innerText()).trim()), 'still Pay $17');
     await ctx.close();
   });
 

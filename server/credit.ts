@@ -13,7 +13,7 @@ import type { D1Database, D1PreparedStatement } from './db';
 import { revealHolding } from '../shared/reveal';
 import { overWonOf } from '../shared/overachiever';
 import { HttpError } from './http';
-import { audit, flatOf, type GroupRow, groupByIdRead, loadRosters, loadSessions, lookbackIso, lookbackRead, organizerIdOf, type ReadSpec, rostersRead, type SessionRow, sessionsRead, visibleFrom } from './repo';
+import { audit, flatOf, type GroupRow, groupByIdRead, loadRosters, loadSessions, lookbackIso, lookbackRead, organizerIdOf, type ReadSpec, type RosterRow, rostersRead, type SessionRow, sessionsRead, visibleFrom } from './repo';
 import { asFewer } from './speed';
 import type { GroupSettings } from '../shared/settings';
 import { OPEN_FEE } from './lateFees';
@@ -41,8 +41,18 @@ export async function moneyPicture(db: D1Database, group: GroupRow, nowMs: numbe
   await fewer?.prefetch(moneyPictureFirstReads(group, nowMs));
   const since = await lookbackIso(db, group.id, nowMs, HISTORY_MS);
   const from = visibleFrom(group);
-  // The two reads that follow depend on how far back to look: one trip for both.
-  await fewer?.prefetch([{ kind: 'all', ...sessionsRead(group.id, since, from) }, { kind: 'all', ...rostersRead(group.id, since, from) }]);
+  // Zip 181: the organizer Home already sent for every game and seat (Players "Spent"), and these are the later part of the same rows: taken from
+  // there, so the same games are not read a second time. Everyone else: the two reads, which depend on how far back to look, in one trip.
+  const shown = new Set<string>();
+  const kept =
+    !!fewer &&
+    fewer.narrow<SessionRow>(sessionsRead(group.id, '0000'), sessionsRead(group.id, since, from), (s) => {
+      const yes = s.ends_at > since && (s.starts_at >= from || Number(s.shown_early) === 1);
+      if (yes) shown.add(s.id);
+      return yes;
+    }) &&
+    fewer.narrow<RosterRow>(rostersRead(group.id, '0000'), rostersRead(group.id, since, from), (r) => shown.has(r.session_id));
+  if (!kept) await fewer?.prefetch([{ kind: 'all', ...sessionsRead(group.id, since, from) }, { kind: 'all', ...rostersRead(group.id, since, from) }]);
   const sessions = await loadSessions(db, group.id, since, from);
   const rosters = await loadRosters(db, group.id, since, from);
   const ledger = await loadLedger(db, group.id);

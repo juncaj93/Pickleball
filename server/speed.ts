@@ -83,6 +83,11 @@ export interface FewerQueriesDb extends D1Database {
    */
   prefetch(reads: { kind: 'first' | 'all'; sql: string; values: unknown[] }[]): Promise<void>;
   /**
+   * Zip 181: a read already waiting here (`from`, asked later by someone else) holds every row of a narrower one (`to`): keep `to`'s answer
+   * as those rows, copied, and nothing is read twice. False (nothing kept: read it as before) when `from` is not waiting.
+   */
+  narrow<T>(from: { sql: string; values: unknown[] }, to: { sql: string; values: unknown[] }, keep: (row: T) => boolean): boolean;
+  /**
    * Zip 68: true while the switch is on for this request (prefetch does something). A screen asks this before it works out flags early for
    * a prefetch list, so with the switch off nothing is asked that main does not ask.
    */
@@ -388,6 +393,13 @@ export function fewerQueriesDb(inner: D1Database, mode: 'fast' | 'decide'): Fewe
     },
     readRiders: async () => {
       if (riders.length) await flushRiders();
+    },
+    narrow: (from, to, keep) => {
+      const wide = state === 'fast' ? (memo.get(keyOf('all', from.sql, from.values))?.[0] as { results: any[]; meta: unknown } | undefined) : undefined;
+      if (!wide) return false;
+      const key = keyOf('all', to.sql, to.values);
+      if (!memo.has(key)) memo.set(key, [structuredClone({ results: wide.results.filter(keep), meta: wide.meta })]);
+      return true;
     },
     prefetch: async (reads) => {
       if (riders.length) await flushRiders();

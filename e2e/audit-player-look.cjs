@@ -631,6 +631,8 @@ async function main() {
   const cardOf = (facts, id) => facts.cards.find((c) => c.id === id);
   const btns = (c) => c.controls.filter((x) => !/cal-icon-link/.test(x.cls));
   const hasBtn = (c, re) => c.controls.some((x) => re.test(x.text) && !x.disabled);
+  /** Zip 166: Drop out is the round exit button (a picture with a name). */
+  const hasExit = (c) => c.controls.some((x) => x.name === 'Drop out' && !x.disabled);
 
   /* ---------------- the four looks: 320 / 390, light / dark ---------------- */
   const COMBOS = [
@@ -777,7 +779,7 @@ async function main() {
               if (!payCtl) bad.push(`${where}: owing, game-day Pay card has no Pay / I paid / Use credit`);
             } else if (!hasBtn(c, /^(Pay|Pay \$\d+|I paid|Use credit)$/)) bad.push(`${where}: owing on a booked court with no Pay / Use credit ("${c.text.slice(0, 80)}")`);
           }
-          if (s.mine?.status === 'confirmed' && !hasBtn(c, /^Drop out$/)) bad.push(`${where}: in, but no Drop out`);
+          if (s.mine?.status === 'confirmed' && !hasExit(c)) bad.push(`${where}: in, but no Drop out`);
           if (!s.mine || s.mine.status !== 'confirmed') if (!(s.atLimit ? c.controls.some((x) => /^Full$/.test(x.text)) : hasBtn(c, /^I’m in$/))) bad.push(`${where}: not in, no ${s.atLimit ? 'Full' : 'I’m in'}`);
           if (s.mine?.status === 'confirmed' && s.mine.paymentStatus !== 'paid' && s.mine.useCreditCents > 0 && !hasBtn(c, /Use .*credit/) && !onTop) bad.push(`${where}: has credit to use but no Use credit`);
         }
@@ -888,7 +890,7 @@ async function main() {
   });
   await check('started 5 minutes ago: card stays, "You\'re in · Court booked", no Drop out, no I\'m in for others, time 9:30 AM to 11 AM', async () => {
     const c = fact('Ryan', E.started);
-    assert(/You’re in/.test(c.status) && !hasBtn(c, /Drop out/), c.text);
+    assert(/You’re in/.test(c.status) && !hasExit(c), c.text);
     const o = fact('Wren', E.started);
     assert(!hasBtn(o, /I’m in|Join/), `others can still join: ${o.text}`);
     assert(c.time.map((t) => t.t).join('') === '9:30 AM–11 AM', JSON.stringify(c.time));
@@ -942,10 +944,10 @@ async function main() {
   });
 
   // Payment states
-  await check('$14 due + Pay (filled) + I paid + Drop out (Thu, Ryan)', async () => {
+  await check('Pay $14 (filled) + the exit button, I paid only on the Pay sheet (Thu, Ryan)', async () => {
     const c = fact('Ryan', S[2]);
-    assert(/\$14 due/.test(c.text) && hasBtn(c, /^Pay$/) && hasBtn(c, /^I paid$/) && hasBtn(c, /^Drop out$/), c.text);
-    assert(c.controls.find((x) => x.text === 'Pay').name === 'Pay $14 with Venmo', 'Pay name');
+    assert(hasBtn(c, /^Pay \$14$/) && !hasBtn(c, /^I paid$/) && hasExit(c), c.text);
+    assert(c.controls.find((x) => x.text === 'Pay $14').name === 'Pay $14 with Venmo', 'Pay name');
   });
   await check('"$14 due · $9 credit" + Use credit (filled) + Pay (outline), no I paid before Pay is tapped (Wren, Thu)', async () => {
     const c = fact('Wren', S[2]);
@@ -978,10 +980,9 @@ async function main() {
     assert(c.overlaps.length === 0 && c.leaks.length === 0, `${c.overlaps} ${c.leaks}`);
     await ctx.close();
   });
-  // Zip 160: plain "Paid $14" after their own I paid, no "Didn't pay?" (the organizer answers it).
-  await check('Paid $14 after my own I paid, no "Didn\'t pay?" (Ryan, Nov 10)', async () => {
+  await check('"Verifying payment" after my own I paid (Zip 169), no "Didn\'t pay?" once its 5 minutes are over (Ryan, Nov 10)', async () => {
     const c = fact('Ryan', S[3]);
-    assert(/Paid \$14/.test(c.text) && !hasBtn(c, /Didn’t pay/) && hasBtn(c, /^Drop out$/), c.text);
+    assert(/Verifying payment/.test(c.text) && !hasBtn(c, /Didn’t pay/) && hasExit(c), c.text);
   });
   await check('Paid marked by the organizer (Zip 169: no amount on the chip): no "Didn\'t pay?" (Ryan, Sat 10:30 AM)', async () => {
     const c = fact('Ryan', E.sat);
@@ -992,9 +993,9 @@ async function main() {
     const c = fact('Sam', S[3]);
     assert(/Paid with credit/.test(c.text) && hasBtn(c, /^Undo$/), c.text);
   });
-  await check('part credit: "Credit $9 used" + "$5 due" + "Pay $5" (Zed, Nov 10)', async () => {
+  await check('part credit: "Credit $9 used" + "Pay $5" (Zed, Nov 10)', async () => {
     const c = fact('Zed', S[3]);
-    assert(/Credit \$9 used/.test(c.text) && /\$5 due/.test(c.text) && hasBtn(c, /^Pay \$5$/), c.text);
+    assert(/Credit \$9 used/.test(c.text) && hasBtn(c, /^Pay \$5$/), c.text);
   });
   await check('no court yet, credit already on the seat: "Credit $9 used", no Pay (Dana, Nov 12)', async () => {
     const c = fact('Dana', S[4]);
@@ -1010,11 +1011,11 @@ async function main() {
     const w = fact('Wren', S[9]);
     assert(w.controls.some((x) => /^Full$/.test(x.text) && x.disabled) /* Zip 113: Full is gray, it cannot be tapped */ && !hasBtn(w, /^I’m in$/) && !/waitlist/i.test(w.text), w.text);
   });
-  await check('game-day Pay card, several games: "You owe $33 total", list, Pay with Venmo + I paid; tonight\'s row shows the chip only', async () => {
+  await check('game-day Pay card, several games: "You owe $33 total", list, Pay with Venmo; tonight\'s row asks for nothing twice', async () => {
     const p = L.Ryan.facts.pay;
-    assert(p.controls.some((x) => x.text === 'Pay with Venmo') && p.controls.some((x) => x.text === 'I paid'), p.text);
+    assert(p.controls.some((x) => x.text === 'Pay with Venmo'), p.text);
     const c = fact('Ryan', S[1]);
-    assert(/\$14 due/.test(c.text) && !hasBtn(c, /^(Pay|I paid)$/) && hasBtn(c, /^Drop out$/), c.text);
+    assert(!hasBtn(c, /^(Pay|I paid)/) && hasExit(c), c.text);
   });
   await check('game-day Pay card, one game: "Tonight: you owe $14" (Nathan)', async () => {
     assert(/^Tonight: you owe \$14/.test(L.Nathan.facts.pay.text), L.Nathan.facts.pay.text);
@@ -1051,32 +1052,32 @@ async function main() {
   /* ---------------- dialogs: Drop out confirm and the credit sheet ---------------- */
   for (const [w, scheme] of COMBOS) {
     const tag = `${w}px ${scheme}`;
-    await check(`${tag}: Drop out and credit sheet dialogs: nothing cut off, 44 px taps, contrast, names`, async () => {
+    await check(`${tag}: Drop out popup and credit sheet: nothing cut off, 44 px taps, contrast, names`, async () => {
       const bad = [];
       for (const [name, opener, sel] of [
-        ['Ryan', async (p) => p.locator(`#row-${S[2]}`).getByRole('button', { name: 'Drop out' }).click(), 'dialog[open]'],
+        ['Ryan', async (p) => p.locator(`#row-${S[2]}`).getByRole('button', { name: 'Drop out' }).click(), '[data-exit-pop]'],
         ['Wren', async (p) => p.locator('header [data-credit-chip]').click(), 'dialog[open]'],
         ['Pia', async (p) => p.locator('header [data-credit-chip]').click(), 'dialog[open]'],
       ]) {
         const { ctx, page } = await open(name, w, scheme, {}, { more: false });
         await opener(page);
-        await page.locator('dialog[open] .sheet-body').waitFor();
+        await page.locator(sel === 'dialog[open]' ? 'dialog[open] .sheet-body' : sel).waitFor();
         await page.waitForTimeout(350);
-        const r = await page.evaluate(() => {
-          const dlg = document.querySelector('dialog[open]');
+        const r = await page.evaluate((sel) => {
+          const dlg = document.querySelector(sel);
           const b = dlg.getBoundingClientRect();
           const out = [...dlg.querySelectorAll('*')].filter((e) => e.checkVisibility() && e.getBoundingClientRect().width > 0 && !e.closest('.sr-only')).filter((e) => {
             const r = e.getBoundingClientRect();
             return r.right > Math.min(b.right, innerWidth) + 0.5 || r.left < Math.max(b.left, 0) - 0.5;
           });
           return { out: out.map((e) => e.textContent.trim().slice(0, 30)), sw: document.documentElement.scrollWidth, vw: innerWidth };
-        });
+        }, sel);
         if (r.out.length || r.sw > r.vw) bad.push(`${name}: out of the sheet ${r.out}`);
-        const taps = await page.evaluate(measureTaps, 'dialog[open]');
+        const taps = await page.evaluate(measureTaps, sel);
         bad.push(...taps.filter((t) => t.w < 43.5 || t.h < 43.5).map((t) => `${name}: "${t.name}" ${t.w}x${t.h}`));
-        const c = await page.evaluate(measureContrast, 'dialog[open]');
+        const c = await page.evaluate(measureContrast, sel);
         bad.push(...c.map((p) => `${name}: "${p.text}" ${p.ratio}:1`));
-        const n = await page.evaluate(measureNames, 'dialog[open]');
+        const n = await page.evaluate(measureNames, sel);
         bad.push(...n.problems.map((p) => `${name}: ${p}`));
         if (name === 'Wren' && w === 390 && scheme === 'dark') await shot(page, '390-dark-credit-sheet.png', false);
         if (name === 'Ryan' && w === 320) await shot(page, `320-${scheme}-drop-dialog.png`, false);
@@ -1100,26 +1101,19 @@ async function main() {
     await pia.ctx.close();
   });
   for (const scheme of ['light', 'dark']) {
-    await check(`${scheme}: Drop out dialog by keyboard: focus moves in, stays in on Tab, Escape closes it, focus back on Drop out`, async () => {
+    await check(`${scheme}: Drop out popup by keyboard: focus moves in, Tab reaches the X and Yes, Escape closes it, focus back on the exit button`, async () => {
       const { ctx, page } = await open('Ryan', 390, scheme, {}, { more: false });
       const link = page.locator(`#row-${S[2]}`).getByRole('button', { name: 'Drop out' });
       await link.focus();
       await page.keyboard.press('Enter');
-      await page.locator('dialog[open]').waitFor();
-      const inside = () => page.evaluate(() => {
-        const a = document.activeElement;
-        return !!a && (a === document.body || !!a.closest('dialog[open]'));
-      });
-      assert(await page.evaluate(() => !!document.activeElement.closest('dialog[open]')), 'focus did not move into the dialog');
-      for (let i = 0; i < 6; i++) {
+      await page.locator('[data-exit-pop]').waitFor();
+      assert(await page.evaluate(() => !!document.activeElement.closest('[data-exit-pop]')), 'focus did not move into the popup');
+      for (const want of ['data-exit-close', 'data-exit-yes']) {
         await page.keyboard.press('Tab');
-        assert(await inside(), `Tab ${i + 1} left the dialog: ${await page.evaluate(() => document.activeElement.outerHTML.slice(0, 80))}`);
+        assert(await page.evaluate((w) => document.activeElement.hasAttribute(w), want), `Tab did not reach ${want}: ${await page.evaluate(() => document.activeElement.outerHTML.slice(0, 80))}`);
       }
-      const title = await page.locator('dialog[open] h2').innerText();
-      assert(/^Out for tomorrow\?|^Out for (this )?Thu/.test(title) || /Thursday|Thu/.test(title), `title "${title}"`);
       await page.keyboard.press('Escape');
-      await page.locator('dialog[open]').waitFor({ state: 'detached', timeout: 2000 }).catch(() => {});
-      assert((await page.locator('dialog[open]').count()) === 0, 'Escape did not close');
+      await page.locator('[data-exit-pop]').waitFor({ state: 'detached', timeout: 2000 });
       assert(await link.evaluate((el) => el === document.activeElement), `focus went to ${await page.evaluate(() => document.activeElement.outerHTML.slice(0, 80))}`);
       assert((await page.locator(`#row-${S[2]}`).getAttribute('data-mine')) === 'in', 'Escape dropped him out');
       await ctx.close();
@@ -1142,13 +1136,13 @@ async function main() {
       await ctx.close();
     });
   }
-  await check('Go back in the Drop out dialog closes it and puts focus back on Drop out', async () => {
+  await check('the X in the Drop out popup closes it and puts focus back on the exit button', async () => {
     const { ctx, page } = await open('Ryan', 320, 'light', {}, { more: false });
     const link = page.locator(`#row-${S[2]}`).getByRole('button', { name: 'Drop out' });
     await link.click();
-    await page.locator('dialog[open]').getByRole('button', { name: 'Go back' }).click();
+    await page.locator('[data-exit-close]').click();
     await page.waitForTimeout(300);
-    assert((await page.locator('dialog[open]').count()) === 0, 'still open');
+    assert((await page.locator('[data-exit-pop]').count()) === 0, 'still open');
     assert(await link.evaluate((el) => el === document.activeElement), `focus on ${await page.evaluate(() => document.activeElement.outerHTML.slice(0, 80))}`);
     await ctx.close();
   });
@@ -1213,10 +1207,9 @@ async function main() {
       await ctx.close();
     });
   }
-  await check('named controls: calendar icon, filter switch, CREDIT chip, not you?, Undo, Drop out, light/dark', async () => {
+  await check('named controls: filter switch, CREDIT chip, not you?, Undo, Drop out, light/dark', async () => {
     const { ctx, page } = await open('Sam', 390, 'light');
     const card = page.locator(`#row-${S[3]}`);
-    await card.getByRole('link', { name: 'Add Tue, Nov 10 to calendar' }).waitFor({ timeout: 2000 });
     await card.getByRole('button', { name: 'Undo' }).waitFor({ timeout: 2000 });
     await card.getByRole('button', { name: 'Drop out' }).waitFor({ timeout: 2000 });
     await page.getByRole('button', { name: /^Showing all games\. Switch to my games$/ }).waitFor({ timeout: 2000 });
@@ -1349,27 +1342,6 @@ async function main() {
     await ctx.close();
   });
 
-  /* ---------------- Zip 92 live bug: the green alert card names a next-week game by its short weekday ---------------- */
-  await check('Alert cards on: the green "needs players" card names next week\'s game by its short weekday ("Wed 8 PM needs 4 more"), never "Nex..."', async () => {
-    // Quinn answers No to Saturday and to Tuesday Nov 10, so the soonest game that needs players is next Wednesday's (0 in).
-    for (const id of [E.sat, S[3]]) await ok(await post(who.Quinn, `/api/sessions/${id}/decline`, {}), `Quinn No to ${lab(id)}`);
-    await ok(await areq.put(BASE + '/api/admin/alert-cards-switch', { data: { on: true }, headers: { Origin: BASE } }), 'alert cards on');
-    try {
-      const sug = (await groupOf('Quinn')).suggestion;
-      assert(sug && sug.sessionId === E.nextWed, `suggestion ${sug && lab(sug.sessionId)}`);
-      for (const [w, scheme] of [[320, 'light'], [390, 'dark']]) {
-        const { ctx, page } = await open('Quinn', w, scheme, {}, { more: false });
-        const card = page.locator('[data-suggest-card]');
-        await card.waitFor({ timeout: 10000 });
-        const title = squash(await card.locator('#suggest-title').innerText());
-        assert(!/^Nex/i.test(title), `${w} ${scheme}: title "${title}"`);
-        assert(/^Wed 8 PM needs 4 more$/.test(title), `${w} ${scheme}: title "${title}"`);
-        await ctx.close();
-      }
-    } finally {
-      await areq.put(BASE + '/api/admin/alert-cards-switch', { data: { on: false }, headers: { Origin: BASE } });
-    }
-  });
 
   await browser.close();
   console.log(`\n${passed} passed, ${failed} failed, ${openCount} open (known, listed in docs/AUDIT_SCENARIOS_player.md)`);

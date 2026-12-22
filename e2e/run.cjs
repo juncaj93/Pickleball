@@ -940,7 +940,8 @@ async function main() {
       // One filled green button per card; "Drop out" is a quiet link, not a button look.
       const filled = await card.locator('.btn:not(.outline)').allInnerTexts();
       assert(filled.length === 1, `expected one filled button, got ${filled} (all: ${buttons})`);
-      assert(buttons.includes('Drop out') && !buttons.includes("I’m out"), `"I'm out" should read "Drop out": ${buttons}`);
+      // Zip 166: Drop out is the round exit button (a picture; its name is for screen readers).
+      assert((await card.getByRole('button', { name: 'Drop out' }).count()) === 1 && !buttons.includes("I’m out"), `the exit button: ${buttons}`);
     });
 
     await check('players never see phone numbers or the PIN', async () => {
@@ -985,8 +986,7 @@ async function main() {
         await p.reload();
         const card = firstCard(p);
         await card.getByRole('link', { name: 'Pay $14 with Venmo' }).waitFor();
-        assert((await card.locator('a.pay-btn').innerText()).trim() === 'Pay', `${name} should see a Pay button`);
-        assert((await card.locator('[data-owe]').innerText()).trim() === '$14 due', `${name} should see the "$14 due" chip`);
+        assert((await card.locator('a.pay-btn').innerText()).trim() === 'Pay $14', `${name} should see a Pay $14 button`);
         assert((await card.getByRole('link', { name: /^Pay \$9/ }).count()) === 0, `${name} should not see a $9 price`);
         // The credit-back note is only for someone who has not joined; joined people see nothing.
         assert((await card.locator('[data-pay-note], [data-credit-note]').count()) === 0, `${name}: joined people see no credit-back note`);
@@ -1025,6 +1025,14 @@ async function main() {
     );
 
     console.log('Booking & payments');
+    // Zip 166: with a Venmo link only a player marked "Pays another way" has I paid on the card (everyone has it on the Pay sheet).
+    {
+      const d = await (await admin.request.get(`${BASE}/api/admin/dashboard`)).json();
+      for (const n of ['Blair', 'Devon', 'Frankie']) {
+        const r = await admin.request.put(`${BASE}/api/admin/players/${d.players.find((x) => x.name === n).id}/pays-another-way`, { data: { on: true }, headers: { Origin: BASE } });
+        if (!r.ok()) throw new Error(`pays another way for ${n}: ${r.status()}`);
+      }
+    }
     await check('Home: court and players are separate lines; no chip; no duplicate court cards', async () => {
       await admin.reload();
       const section = admin.locator('section[aria-labelledby="sessions-title"]');
@@ -1347,11 +1355,8 @@ async function main() {
       const row = firstCard(p);
       const pay = row.getByRole('link', { name: 'Pay $14 with Venmo' });
       await pay.waitFor();
-      assert((await pay.innerText()).trim() === 'Pay', 'button should say Pay');
-      assert((await row.locator('[data-owe]').innerText()).trim() === '$14 due', 'the amber chip says $14 due');
-      const dropBtn = row.getByRole('button', { name: 'Drop out' });
-      assert(!(await dropBtn.evaluate((el) => el.classList.contains('btn'))), 'Drop out is a quiet underlined link, not a button');
-      assert((await dropBtn.evaluate((el) => getComputedStyle(el).textDecorationLine)) === 'underline', 'Drop out is underlined');
+      assert((await pay.innerText()).trim() === 'Pay $14', 'button should say Pay $14');
+      assert((await row.getByRole('button', { name: 'Drop out' }).count()) === 1, 'the exit button');
       assert((await pay.evaluate((el) => el.classList.contains('btn'))), 'Pay is the one filled button');
       await venmoLinkOk(pay, 14, 'Devon');
       // On a computer, Pay opens the Venmo website in a new tab; this page stays.
@@ -1496,7 +1501,7 @@ async function main() {
       }
     });
 
-    await check('schedule rows: date tile, time without EDT/EST, and a small calendar link', async () => {
+    await check('schedule rows: date tile, time without EDT/EST, no calendar link', async () => {
       const row = firstCard(players.Blair);
       const tile = (await row.locator('.tile').innerText()).replace(/\s+/g, ' ').trim();
       assert(/^(TUE|THU|TONIGHT) \d{1,2} [A-Z]{3}$/.test(tile), `date tile was "${tile}"`);
@@ -1522,14 +1527,11 @@ async function main() {
         assert((await strip.evaluate((el) => getComputedStyle(el).textTransform || 'none')) !== undefined && (await strip.innerText()).trim() === 'TONIGHT', 'the strip says TONIGHT');
       }
       assert(!/\b(EDT|EST)\b/.test(await players.Blair.locator('main').innerText()), 'EDT/EST still on screen');
-      const cal = row.getByRole('link', { name: /to calendar$/ });
-      assert(!(await cal.getAttribute('class')).includes('btn'), 'calendar should be a small link, not a big button');
+      assert((await row.getByRole('link', { name: /to calendar$/ }).count()) === 0, 'no calendar link on the card (Zip 166)');
     });
 
-    await check('Add to Calendar downloads a Pickleball event at 8:00 to 10:00 PM', async () => {
-      const link = firstCard(players.Blair).getByRole('link', { name: /to calendar$/ });
-      const href = await link.getAttribute('href');
-      assert(/^\/api\/sessions\/[0-9a-f-]{36}\/calendar\.ics$/.test(href), `bad calendar link ${href}`);
+    await check('the calendar file (no button on the card since Zip 166; an old link still works) is a Pickleball event at 8:00 to 10:00 PM', async () => {
+      const href = `/api/sessions/${(await firstCard(players.Blair).getAttribute('id')).replace('row-', '')}/calendar.ics`;
       const res = await players.Blair.request.get(BASE + href);
       assert(res.headers()['content-type'].includes('text/calendar'), 'not a calendar file');
       const ics = await res.text();
@@ -1556,19 +1558,15 @@ async function main() {
       await tab(admin, 'Home').click();
     });
 
-    await check('a player not in the game gets "Want in on ...? Yes / No"; Yes shows "You\'re in" with no payment', async () => {
+    // The "Want in on ...?" card was retired in Zip 164; Devon joins from the list, for the checks after this one.
+    await check('signing up from the list never asks for money there and then', async () => {
       const p = players.Devon;
       await p.reload();
-      const card = p.getByRole('region', { name: /^Want in (tonight|tomorrow|(Tuesday|Thursday)|next (Tuesday|Thursday)|on (the )?[A-Za-z0-9, ']+)\?/ });
-      await card.waitFor();
-      await p.screenshot({ path: path.join(SHOTS, 'player-suggestion.png'), fullPage: true });
-      await card.getByRole('button', { name: 'Yes' }).click();
-      const answer = p.getByRole('region', { name: 'Your answer' });
-      await answer.getByRole('heading', { name: /You’re in|on the waitlist/ }).waitFor();
-      // Signing up never asks for money; that waits for game day.
-      assert((await answer.locator('a[href*="venmo"]').count()) === 0 && (await answer.getByText(/\$\d/).count()) === 0, 'no payment at sign-up');
-      await answer.getByRole('button', { name: 'Done' }).click();
-      await answer.waitFor({ state: 'detached' });
+      const row = p.locator('.schedule article').filter({ has: p.getByRole('button', { name: "I’m in", exact: true }) }).first();
+      const id = await row.getAttribute('id');
+      await row.getByRole('button', { name: "I’m in", exact: true }).click();
+      await p.locator(`#${id} .tile-check`).waitFor();
+      assert((await p.locator('dialog[open]').count()) === 0 && !/venmo/.test(p.url()), 'no payment at sign-up');
     });
 
     await check('tapping No hides the suggestion', async () => {
@@ -1583,11 +1581,6 @@ async function main() {
       }, before);
     });
 
-    await check('Zip 53: an occasional player gets the same card as everyone else (no preference, no Regular needed)', async () => {
-      const p = await openAs('Ryan');
-      await p.locator('article').first().waitFor();
-      assert((await p.getByRole('region', { name: /^Want in / }).count()) === 1, 'the occasional player should see the same needs-people card');
-    });
 
     console.log('Open address');
     let privateLink = '';
@@ -1745,7 +1738,13 @@ async function main() {
       const style = await pop.evaluate((el) => ({ size: parseFloat(getComputedStyle(el).fontSize), hidden: el.getAttribute('aria-hidden'), pos: getComputedStyle(el).position, icon: !!el.querySelector('.toast-icon') }));
       assert(style.size >= 13 && style.hidden === 'true' && style.pos === 'fixed' && style.icon, `banner style: ${JSON.stringify(style)}`);
       await p.locator('[aria-live="polite"]', { hasText: "You’re in" }).waitFor({ state: 'attached' });
-      assert(Math.abs((await row.boundingBox()).y - rowTop) < 2 && (await p.evaluate(() => document.documentElement.scrollHeight)) >= before - 2, 'the bubble must not push the page around');
+      // Zip 166: the card itself changes height (I'm in turns into the exit button), so measure with the bubble and with it taken away.
+      const place = async () => [(await row.boundingBox()).y, await p.evaluate(() => document.documentElement.scrollHeight)];
+      const withIt = await place();
+      await pop.evaluate((el) => (el.style.display = 'none'));
+      const without = await place();
+      await pop.evaluate((el) => (el.style.display = ''));
+      assert(withIt.every((v, k) => Math.abs(v - without[k]) < 1), `the bubble must not push the page around: ${withIt} with it, ${without} without`);
       assert((await p.locator('.toast:not(.pop)').count()) === 0, 'old white banner should be gone');
       await pop.waitFor({ state: 'detached', timeout: 3500 });
       await p.screenshot({ path: path.join(SHOTS, 'player-joined.png') });
@@ -2149,7 +2148,7 @@ async function main() {
       await row.getByRole('link', { name: 'Pay $14 with Venmo' }).waitFor();
     });
 
-    await check('check-in the night before: the Do this now card opens the Check-in text with no numbers, hides after the tap; never "sent"', async () => {
+    await check('the night before: no check-in card on Home (Zip 155)', async () => {
       const first = await admin.evaluate(async () => {
         const d = await (await fetch('/api/admin/dashboard')).json();
         const later = d.sessions.filter((s) => Date.parse(s.startsAt) > Date.parse(d.now) + 30 * 3600_000 && s.status !== 'canceled' && s.confirmedCount === 4);
@@ -2166,31 +2165,9 @@ async function main() {
         // button opens Messages with the Check-in words and NO numbers, so the group chat can be picked.
         // The addressed version (all their numbers) stays in the game's Text menu.
         assert((await admin.locator(`article[data-suggest="checkin"][data-session="${first.id}"]`).count()) === 0, 'no second check-in card');
+        // Zip 155: the night-before check-in is a Telegram message only (e2e/do-now.cjs reads it), never a card on Home.
         if (await admin.locator('.dn-more[aria-expanded="false"]').count()) await admin.locator('.dn-more').click();
-        const card = admin.locator(`.dn-card[data-task="night"][data-session="${first.id}"]`);
-        await card.waitFor({ timeout: 5000 }).catch(async () => {
-          const names = await admin.locator('article').evaluateAll((as) => as.map((a) => a.getAttribute('aria-label')).filter(Boolean));
-          throw new Error(`no night-before card for ${first.startsAt}; Home shows: ${names.join(' | ')}`);
-        });
-        assert((await card.locator('.dn-text').innerText()).trim() === 'Tonight: 4 players in.', `card words: ${await card.locator('.dn-text').innerText()}`);
-        const open = card.getByRole('link', { name: /^Text the group to confirm/ });
-        const href = await open.getAttribute('href');
-        assert(/^sms:[&?]body=/.test(href), `should open with no numbers: ${href}`);
-        // The game is 20 hours away, so later the same day: "tonight".
-        // Zip 131 round 2: the plain Check-in opens with the same first line as the others.
-        const want = `Pickleball tonight @ 8pm!\nCan’t make it? Let me know.\n\n${SITE}`;
-        assert(smsOf(href).body === want, `Messages opens with: ${smsOf(href).body}`);
-        assert(!/\bsent\b/i.test(await card.innerText()), 'card must never say sent');
-        await admin.screenshot({ path: path.join(SHOTS, 'admin-check-in-card.png'), fullPage: true });
-        await card.evaluate((el) => el.querySelector('a[href^="sms"]').addEventListener('click', (e) => e.preventDefault()));
-        await open.click();
-        await card.waitFor({ state: 'detached' });
-        // Later the same day, still 4 in: it stays done, also after a reload (the tap is saved on the server).
-        await clock(Date.parse(first.startsAt) - 12.5 * 3600_000);
-        await admin.reload();
-        await admin.locator('main').waitFor();
-        assert((await admin.locator(`.dn-card[data-task="night"][data-session="${first.id}"]`).count()) === 0, 'came back after the tap');
-        assert((await admin.locator(`article[data-suggest="checkin"][data-session="${first.id}"]`).count()) === 0, 'suggestion came back');
+        assert((await admin.locator('.dn-card[data-task="night"]').count()) === 0, 'the night-before card is back on Home');
       } finally {
         await clock(Date.now() + BASE_OFFSET);
         await admin.reload();
@@ -2581,7 +2558,7 @@ async function main() {
       await tab(admin, 'Home').click();
     });
 
-    await check('"Add to calendar" shows after "I\'m in" (Zip 87: not in the organizer\'s menu any more); the file is Eastern time, not GMT', async () => {
+    await check('no Add to calendar on a card (Zip 166) or in the organizer\'s menu (Zip 87); the file is Eastern time, not GMT', async () => {
       const icsOk = async (page, href) => {
         const res = await page.request.get(BASE + href);
         assert(res.headers()['content-type'].includes('text/calendar'), 'not a calendar file');
@@ -2605,14 +2582,12 @@ async function main() {
       assert(row, 'need a session Frankie can join');
       assert((await row.getByRole('link', { name: /to calendar$/ }).count()) === 0, 'no calendar link before signing up');
       await row.getByRole('button', { name: "I’m in" }).click();
-      const cal = row.getByRole('link', { name: /^Add .* to calendar$/ });
-      await cal.waitFor();
-      assert((await cal.locator('svg').count()) === 1 && (await cal.innerText()).trim() === '', 'a small calendar icon');
-      assert(!(await cal.getAttribute('class')).includes('btn'), 'small and quiet, not a big button');
-      await icsOk(p, await cal.getAttribute('href'));
+      await row.locator('.tile-check').waitFor();
+      assert((await row.getByRole('link', { name: /to calendar$/ }).count()) === 0, 'no calendar link after signing up either');
+      await icsOk(p, `/api/sessions/${(await row.getAttribute('id')).replace('row-', '')}/calendar.ics`);
       await row.getByRole('button', { name: 'Drop out' }).click();
       await confirmDrop(p);
-      await row.getByRole('link', { name: /to calendar$/ }).waitFor({ state: 'detached' });
+      await row.getByRole('button', { name: "I’m in" }).waitFor();
       // The organizer: inside the gear pop-up of a booked card, never floating under the gear.
       await tab(admin, 'Home').click();
       await showAll(admin);
@@ -4085,8 +4060,10 @@ async function main() {
           const btn = document.querySelector('.schedule .sched-btn');
           return { spot: spotName, spotMs, press: getComputedStyle(btn).transitionDuration };
         });
-        // Zip 166: Drop out is a popup now, not a sheet; the "not you?" sheet slides up the same way.
-        await p.getByRole('button', { name: 'Not you?' }).first().click();
+        // Drop out is a popup and "not you?" a screen now: the organizer's View as sheet slides up the same way.
+        await p.request.post(`${BASE}/api/admin/login`, { data: { pin: PIN }, headers: { Origin: BASE } });
+        await p.goto(`${BASE}/admin`);
+        await p.locator('header').getByRole('button', { name: 'View as…' }).click();
         const dlg = p.locator('dialog[open]');
         await dlg.waitFor();
         out.sheet = await dlg.evaluate((d) => [getComputedStyle(d).animationName, parseFloat(getComputedStyle(d).animationDuration) * 1000]);

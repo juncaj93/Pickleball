@@ -129,17 +129,17 @@ async function main() {
 
   // ------------------------------------------------------------ OFF
   await setSwitches(false);
-  await check('OFF: player cards have no time line, no joined button (the old calendar icon), $14 on the 1.5 hour game', async () => {
+  await check('OFF: player cards have no time line, no joined button, Pay $14 on the 1.5 hour game', async () => {
     const { ctx, page, errors } = await openPlayer('Jordan');
     assert((await page.locator('[data-card-buttons]').count()) === 0, 'no joined button');
     assert((await page.locator('.z9-length').count()) === 0, 'no length line');
     const c = card(page, shortGame.id);
     assert((await c.count()) === 1, 'the short game card');
     const text = await c.innerText();
-    assert(/\$14 due/.test(text), `"$14 due" with the switch off: ${text}`);
+    assert(/Pay \$14/.test(text), `Pay $14 with the switch off: ${text}`);
     // A non-2-hour game keeps the old "–9 PM" end line under the tile.
     assert(/9 PM/.test(await c.locator('[data-sched-time]').innerText()), 'old end line');
-    assert((await page.locator('.cal-icon-link').count()) > 0, 'old calendar icon');
+    assert((await page.locator('.cal-icon-link').count()) === 0, 'no calendar icon since Zip 166');
     await shot(page, 'off-player');
     assert(errors.length === 0, errors.join(' | '));
     await ctx.close();
@@ -246,12 +246,12 @@ async function main() {
       await ctx.close();
     });
     for (const width of [390, 360, 320]) {
-      await check(`ON ${scheme} ${width}px: "$11 due", the time line in every tier, the joined button, 44 px tap areas, no sideways scroll`, async () => {
+      await check(`ON ${scheme} ${width}px: Pay $11, the time line in every tier, no calendar | directions button (Zip 166), no sideways scroll`, async () => {
         const { ctx, page, errors } = await openPlayer('Jordan', { width, scheme });
         const c = card(page, shortGame.id);
         const text = await c.innerText();
-        assert(/\$11 due/.test(text), `"$11 due": ${text}`);
-        // Every fact once (Alex, Nov 6): the length only under the time, the price only on the pill.
+        assert(/Pay \$11/.test(text), `Pay $11: ${text}`);
+        // Every fact once (Alex, Nov 6): the length only under the time, the price only on the Pay button.
         assert((text.match(/1\.5 hour/g) || []).length === 1, `"1.5 hours" once: ${text}`);
         assert((text.match(/\$11/g) || []).length === 1, `"$11" once: ${text}`);
         assert((await c.locator('.game-note').count()) === 0, 'no note chip on the 1.5 hour game');
@@ -262,39 +262,8 @@ async function main() {
         const seen = new Set(tiers.map((t) => t.tier));
         assert(seen.has('this') || seen.has('next'), `tiers seen: ${[...seen]}`);
         assert(tiers.some((t) => t.len === '2 hours'), 'a 2 hour game says 2 hours');
-        // The joined button, only on cards where Jordan is in.
-        const buttons = page.locator('[data-card-buttons]');
-        assert((await buttons.count()) > 0, 'joined button');
-        const inCards = await page.locator('.schedule article[data-mine="in"]').count();
-        assert((await buttons.count()) <= inCards, `only on "You're in" cards (${await buttons.count()} of ${inCards})`);
-        assert((await page.locator('.schedule article:not([data-mine="in"]) [data-card-buttons]').count()) === 0, 'never on a card you are not in');
-        const b = c.locator('[data-card-buttons]');
-        assert((await b.count()) === 1, 'joined button on the short game');
-        const cal = b.locator('[data-card-calendar]');
-        const dir = b.locator('[data-card-directions]');
-        assert((await cal.getAttribute('aria-label')) === 'Add to calendar', 'calendar label');
-        assert((await dir.getAttribute('aria-label')) === 'Directions', 'directions label');
-        assert((await cal.getAttribute('href')) === `/api/sessions/${shortGame.id}/calendar.ics`, 'calendar href');
-        const href = await dir.getAttribute('href');
-        assert(href === 'https://maps.apple.com/?daddr=Northville+Pickleball+Club', `iPhone maps link: ${href}`);
-        // Size: about 26 px tall, icons about 15 px, and each half has a 44 px tall hit area (the ::before).
-        const m = await b.evaluate((el) => {
-          const r = el.getBoundingClientRect();
-          const halves = [...el.querySelectorAll('.z9-half')].map((h) => {
-            const hr = h.getBoundingClientRect();
-            const before = getComputedStyle(h, '::before');
-            return { w: hr.width, h: hr.height, top: parseFloat(before.top), bottom: parseFloat(before.bottom), icon: h.querySelector('svg').getBoundingClientRect().height };
-          });
-          const card = el.closest('article').getBoundingClientRect();
-          return { h: r.height, right: card.right - r.right, top: r.top - card.top, halves };
-        });
-        assert(m.h >= 24 && m.h <= 28, `height ${m.h}`);
-        for (const h of m.halves) {
-          assert(Math.abs(h.icon - 15) <= 1, `icon ${h.icon}`);
-          const hit = h.h + -h.top + -h.bottom;
-          assert(hit >= 44, `hit area ${hit}`);
-        }
-        assert(m.right < 40, `top right of the card (${m.right} px from the right edge)`);
+        // Zip 166: upcoming cards have no calendar | directions button (the game day card keeps Directions: e2e/zip14.cjs).
+        assert((await page.locator('[data-card-buttons]').count()) === 0, 'no joined button');
         // The time line: start then length, smaller and gray.
         const style = await c.locator('.z9-length').evaluate((el) => ({ fs: parseFloat(getComputedStyle(el).fontSize), pfs: parseFloat(getComputedStyle(el.parentElement).fontSize), color: getComputedStyle(el).color }));
         assert(style.fs < style.pfs, `smaller (${style.fs} < ${style.pfs})`);
@@ -306,7 +275,7 @@ async function main() {
       });
     }
   }
-  await check('ON: Directions on Android is the Google maps link; a tap on Pay asks for $11', async () => {
+  await check('ON: on Android a tap on Pay asks for $11 too', async () => {
     const ctx = await browser.newContext({ ...phone(390), userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36' });
     await ctx.addInitScript(shift, NOW_MS - Date.now());
     await post(ctx.request, '/api/me', { playerId: nameId('Jordan') }, { 'X-Group-Key': String(d0.group.privateLink).split('/g/')[1] });
@@ -314,15 +283,13 @@ async function main() {
     await page.goto(BASE + String(d0.group.privateLink).replace(/^https?:\/\/[^/]+/, ''));
     await page.locator('.schedule article').first().waitFor();
     await page.waitForTimeout(600);
-    const href = await card(page, shortGame.id).locator('[data-card-directions]').getAttribute('href');
-    assert(href === 'https://www.google.com/maps/dir/?api=1&destination=Northville+Pickleball+Club', href);
     const text = await card(page, shortGame.id).innerText();
-    assert(/\$11 due/.test(text) && /Pay/.test(text), `"$11 due" and Pay: ${text}`);
+    assert(/Pay \$11/.test(text), `Pay $11: ${text}`);
     const labels = await card(page, shortGame.id).locator('[aria-label*="Pay"]').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
     for (const l of labels) assert(!/\$14/.test(l), `no $14 on Pay: ${l}`);
     await ctx.close();
   });
-  await check('ON: the calendar half downloads a 90 minute event for the 1.5 hour game', async () => {
+  await check('ON: the calendar file is a 90 minute event for the 1.5 hour game', async () => {
     const res = await fetch(`${BASE}/api/sessions/${shortGame.id}/calendar.ics`);
     const text = await res.text();
     const s = /DTSTART;TZID=[^:]+:\d{8}T(\d{6})/.exec(text)[1];

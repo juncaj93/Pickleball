@@ -187,9 +187,9 @@ async function main() {
         // Court TBD is muted: not the blue of Directions.
         const colors = await card(page, tbdGame.id).locator('.gd-btn').evaluateAll((bs) => bs.map((b) => getComputedStyle(b).color));
         assert(colors[0] !== colors[1], 'Court TBD is not blue');
-        // Paid and unpaid money rows unchanged: Paid $14 on the court game, $14 due with Pay on the TBD game.
-        assert((await card(page, courtGame.id).getByText('Paid $14').count()) === 1, 'Paid $14 pill');
-        assert((await card(page, tbdGame.id).getByText('$14 due').count()) === 1 && (await card(page, tbdGame.id).locator(':is(a, button)', { hasText: /^Pay$/ }).count()) === 1, '$14 due and Pay on the unpaid card');
+        // Paid and unpaid money rows unchanged: Paid on the court game (Zip 169: no amount once Alex confirmed it), Pay $14 on the TBD game.
+        assert((await card(page, courtGame.id).getByText(/^(Paid|Verifying payment)/).count()) >= 1, 'the paid pill');
+        assert((await card(page, tbdGame.id).locator(':is(a, button)', { hasText: /^Pay \$14$/ }).count()) === 1, 'Pay $14 on the unpaid card');
         // The long name is there and nothing runs sideways.
         assert((await card(page, tbdGame.id).getByText(/Christopher/).count()) >= 1, 'long name shown');
         await noSideways(page, `${width} ${scheme}`);
@@ -200,7 +200,7 @@ async function main() {
     }
   }
 
-  await check('the Thursday (not today) card: 17 px You\'re in, 7 px above the balls, keeps its calendar | directions button', async () => {
+  await check('the Thursday (not today) card: 17 px You\'re in, 7 px above the balls, no calendar | directions button (Zip 166)', async () => {
     const { ctx, page } = await openPlayer('Indy');
     const thu = page.locator('.schedule article.tier-this:not(.gd)[data-mine="in"]').first();
     await thu.waitFor();
@@ -209,7 +209,7 @@ async function main() {
       const ball = el.querySelector('.sched-main').getBoundingClientRect();
       return { fs: getComputedStyle(el.querySelector('.st-in')).fontSize, joined: !!el.querySelector('.z9-joined'), gap: Math.round(ball.top - el.querySelector('.sched-head').getBoundingClientRect().bottom) };
     });
-    assert(m.fs === '17px' && m.joined && m.gap === 7, JSON.stringify(m));
+    assert(m.fs === '17px' && !m.joined && m.gap === 7, JSON.stringify(m));
     await ctx.close();
   });
 
@@ -306,6 +306,8 @@ async function main() {
   });
 
   await check('Pay and I paid still work on the game day card (unpaid Indy on the TBD game)', async () => {
+    // Zip 166: only a player marked "Pays another way" has I paid on the card (everyone has it on the Pay sheet).
+    if (!(await real.put(`${BASE}/api/admin/players/${idOf('Indy')}/pays-another-way`, { data: { on: true }, headers: { Origin: BASE } })).ok()) throw new Error('pays another way');
     const { ctx, page } = await openPlayer('Indy');
     const c = card(page, tbdGame.id);
     const sent = page.waitForRequest((r) => r.url().endsWith(`/api/sessions/${tbdGame.id}/paid`) && r.method() === 'POST', { timeout: 6000 });

@@ -461,7 +461,7 @@ async function main() {
   // =============================================================== C. SIMPLER PLAYER CARDS
   const wordsOnCards = (page) => page.evaluate(() => [...document.querySelectorAll('.schedule > .sched')].map((r) => ({ id: r.id, text: [...r.querySelectorAll('*')].filter((e) => !e.closest('button, [aria-hidden="true"], .sr-only')).map((e) => (e.children.length === 0 ? e.textContent : '')).join(' ').replace(/\s+/g, ' ').trim(), mine: r.dataset.mine === 'in', cal: r.querySelectorAll('.cal-icon-link, [data-card-calendar]').length, join: r.querySelectorAll('[data-join]').length, dot: r.querySelectorAll('.court-dot').length, head: r.querySelectorAll('.sched-head').length, balls: r.querySelectorAll('.cl-balls').length })));
   for (const scheme of ['light', 'dark']) {
-    await check(`C: no "Court booked / not booked" words or dot on any card; calendar icon only next to You're in (${scheme})`, async () => {
+    await check(`C: no "Court booked / not booked" words or dot on any card; no calendar icon (Zip 166) (${scheme})`, async () => {
       for (const who of ['Jordan', 'Avery', 'Casey', 'Gray']) {
         const p = await openPlayer(who, { scheme, query: 'playercards=on&homecollapse=on' });
         await p.page.locator('[data-later-toggle]').click().catch(() => {});
@@ -471,7 +471,7 @@ async function main() {
         for (const r of rows) {
           assert(!/court booked|court not booked|booked|waitlist(?!\b.*label)|standby/i.test(r.text.replace(/On the waitlist/g, '')), `${who} ${r.id}: forbidden words in «${r.text}»`);
           assert(r.dot === 0, `${who} ${r.id}: a dot`);
-          assert(r.cal === (r.mine ? 1 : 0), `${who} ${r.id}: calendar icon ${r.cal} for mine=${r.mine}`);
+          assert(r.cal === 0, `${who} ${r.id}: a calendar icon`);
         }
         const notIn = rows.filter((r) => !r.mine && r.join > 0);
         // Zip 10 "Card cleanup" (on in the fake world): the circles alone stand for the count.
@@ -502,7 +502,7 @@ async function main() {
       await p.ctx.close();
     }
   });
-  await check("C: tapping I'm in instantly makes the You're in card with the calendar icon (even with a slow server)", async () => {
+  await check("C: tapping I'm in instantly makes the You're in card (even with a slow server)", async () => {
     const p = await openPlayer('Casey', { query: 'playercards=on&instanttaps=on' });
     await p.page.route('**/api/sessions/*/join', async (r) => {
       await sleep(2500);
@@ -514,8 +514,6 @@ async function main() {
     await p.page.waitForTimeout(350);
     const now = p.page.locator(`#row-${id}`);
     assert((await now.getAttribute('data-mine')) === 'in', "the card says you're in at once");
-    // Zip 9 "Card time and buttons" (on in the fake world) turns the icon into the calendar half of the joined button.
-    assert((await now.locator('.cal-icon-link, [data-card-calendar]').count()) === 1, 'with the calendar icon');
     assert(/You’re in/.test(await now.innerText()), "You're in text");
     await p.page.waitForTimeout(3000);
     assert((await now.getAttribute('data-mine')) === 'in', 'and it stays after the server answers');

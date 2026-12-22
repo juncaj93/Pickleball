@@ -115,6 +115,28 @@ describe('Zip 68: the organizer Home in a few trips', () => {
     expect(fast.text).toBe(plain.text);
   });
 
+  it('Zip 181: games past the look-back and before the first session date: taken from the read of every game, same answer, in 3 trips', async () => {
+    const w = await world(false);
+    const done = w.raw.raw.prepare("SELECT id FROM sessions WHERE finalized_at IS NOT NULL ORDER BY starts_at LIMIT 3").all() as { id: string }[];
+    expect(done.length).toBe(3);
+    const move = (id: string, daysAgo: number) =>
+      w.raw.raw.prepare('UPDATE sessions SET starts_at = ?, ends_at = ?, planned_starts_at = ? WHERE id = ?').run(...[0, 2, 0].map((h) => new Date(AT - daysAgo * 86_400_000 + h * 3_600_000).toISOString()), id);
+    // Two years ago (nobody owes there), then 40 and 41 days ago with the first session date in between; the older of the two is "shown early".
+    w.raw.raw.prepare("UPDATE session_players SET payment_status = 'paid' WHERE session_id = ?").run(done[0].id);
+    move(done[0].id, 700);
+    move(done[1].id, 41);
+    move(done[2].id, 40);
+    w.raw.raw.prepare('UPDATE sessions SET shown_early = (id = ?)').run(done[1].id);
+    w.raw.raw.prepare('UPDATE groups SET first_session_date = ?').run(new Date(AT - 39 * 86_400_000).toISOString().slice(0, 10));
+    await w.call('GET', '/api/admin/dashboard', w.admin);
+    const dash = await w.call('GET', '/api/admin/dashboard', w.admin);
+    expect(dash.trips).toBeLessThanOrEqual(3);
+    const ids = (JSON.parse(dash.text).sessions as { id: string }[]).map((x) => x.id);
+    expect([ids.includes(done[0].id), ids.includes(done[1].id), ids.includes(done[2].id)]).toEqual([false, true, false]);
+    const { plain, fast } = await w.plainAndFast('/api/admin/dashboard');
+    expect(fast.text).toBe(plain.text);
+  });
+
   it('the weekly upkeep writing in the middle of the dashboard: everything kept is forgotten, the answer is what the plain way says', async () => {
     const w = await world(false);
     await w.stage('tickets_open');

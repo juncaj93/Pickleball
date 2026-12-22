@@ -11,6 +11,7 @@ const { spawn } = require('node:child_process');
 const { rmSync, mkdirSync } = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { fixedClock } = require('./fixed-clock.cjs');
 
 const ROOT = path.join(__dirname, '..');
 const PORT = Number(process.env.E2E_PORT) || 5331;
@@ -59,11 +60,11 @@ async function main() {
     } catch {}
     await new Promise((r) => setTimeout(r, 500));
   }
-  const setClock = (atMs) => fetch(`${BASE}/__dev/clock`, { method: 'POST', body: JSON.stringify({ atMs }) });
-  // Always a Friday noon: with the real clock, a game "in 5 hours" landed on the group's own Tuesday 8 PM game when the suite ran on a Tuesday.
-  await setClock(Date.parse('2026-11-06T12:00:00-05:00'));
+  const fixed = fixedClock(BASE); // the server and every browser page
+  // Always a Tuesday noon: with the real clock, a game "in 2 to 4 hours" landed on the group's own Tuesday 8 PM game when the suite ran late on a Tuesday.
+  await fixed.set(Date.parse('2026-11-03T12:00:00-05:00'));
 
-  const browser = await chromium.launch();
+  const browser = fixed.pin(await chromium.launch());
   const post = (req, url, data, headers = {}) => req.post(BASE + url, { data, headers: { Origin: BASE, ...headers } });
   const put = (req, url, data) => req.put(BASE + url, { data, headers: { Origin: BASE } });
   const setup = (await browser.newContext()).request;

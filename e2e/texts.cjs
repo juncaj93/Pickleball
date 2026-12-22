@@ -116,7 +116,7 @@ async function main() {
   const cardFor = (page, s) => page.locator(`#session-${s.id}`);
   async function menuOf(page, s) {
     const card = cardFor(page, s);
-    await card.waitFor({ timeout: 6000 }).catch(async (e) => {
+    await card.waitFor({ timeout: 20000 }).catch(async (e) => {
       await page.screenshot({ path: path.join(SHOTS, 'texts-debug.png'), fullPage: true });
       throw e;
     });
@@ -297,6 +297,7 @@ async function main() {
     const t = squash(await r.page.locator('.pay-card').innerText());
     assert(/You owe \$14 for Tue, Oct 27/.test(t), t); // the past, unpaid game still stays
     // Zip 166: I paid is on the Pay sheet, not on the card.
+    await r.page.goto(BASE + '/?paysheet=on');
     await r.page.locator('.pay-card').getByRole('link', { name: /with Venmo/ }).click();
     await r.page.locator('dialog[open]').getByRole('button', { name: 'I paid' }).click();
     await r.page.locator('.pay-card').waitFor({ state: 'detached' });

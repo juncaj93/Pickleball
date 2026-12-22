@@ -200,7 +200,7 @@ async function main() {
   });
 
   await check('I paid on a Not booked game (test link on): the card says Verifying payment (Zip 169), and the organizer sees the claim', async () => {
-    const { ctx, page } = await open('Devon', { query: '?payalways=on' });
+    const { ctx, page } = await open('Devon', { query: '?payalways=on&paysheet=on' });
     // Zip 166: I paid is on the Pay sheet, not on the card.
     await row(page, A).getByRole('link', { name: /Pay \$14 with Venmo/ }).click();
     await page.locator('dialog[open]').getByRole('button', { name: 'I paid' }).click();
