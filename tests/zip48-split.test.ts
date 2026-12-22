@@ -195,7 +195,8 @@ describe('Zip 48: /admin', () => {
       // the server, so the build keeps them in one small file of their own (no style). Zip 66: that file also holds the new shared helpers
       // (shared/tournamentNudge.ts), so the build names it after them. Zip 72: the score words (shared/scores.ts) join the same file, and the
       // build names it after them. Zip 115: Pick your partner's pair rules (shared/partner.ts) join it too, and the build names it after them.
-      `<link rel="modulepreload" crossorigin href="/assets/${asset(split, /^(tournament(Tickets|Nudge)|scores|partner)-.*\.js$/)}">`,
+      // Zip 175: the same file, same size, now named after shared/levelCheck.ts.
+      `<link rel="modulepreload" crossorigin href="/assets/${asset(split, /^(tournament(Tickets|Nudge)|scores|partner|levelCheck)-.*\.js$/)}">`,
       // Zip 55: the tournament calendar and level list, shared with the player's tournament file (src/tournament/parts.tsx), and its style.
       `<link rel="modulepreload" crossorigin href="/assets/${asset(split, /^parts-.*\.js$/)}">`,
       `<link rel="stylesheet" crossorigin href="/assets/${asset(split, /^parts-.*\.css$/)}">`,
