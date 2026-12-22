@@ -97,6 +97,23 @@
     padding: 0;
   }
 }
+/* Zip 181: a small phone with Safari's text at 150% (320 px from 125%): the name takes the whole line, played and next sit under it (no name broken in the middle). */
+@container pr-list (max-width: 14.5rem) {
+  .pr-h-name,
+  .pr-name-cell {
+    grid-column: 1 / -1;
+  }
+  .pr-h-played,
+  .pr-played {
+    grid-column: 1;
+    padding-left: 0;
+    text-align: left;
+  }
+  .pr-h-next,
+  .pr-next {
+    grid-column: 3;
+  }
+}
 .pr-li + .pr-li {
   border-top: 1px solid var(--line);
 }
