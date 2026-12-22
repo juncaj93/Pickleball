@@ -508,6 +508,6 @@ SPEED GUARD (Zip 143, Dec 9): `npm test` fails if admin Home goes above 4 databa
 - View as: an X saves under the player being viewed (the one thing View as writes for real, with "Got it" and the extra time X). Pretend never writes. Still phone only: the Add to Home Screen tip, the standings reveal board and the wheel spin replay.
 
 ## Guests, up to 3 (Zip 179, Dec 22, 2026; the code is the truth: shared/guestSpot.ts, server/guestActions.ts)
-- A player brings up to 3 guests to a game (Guest spot switch on). The player adds and removes them on the card until the game starts; the organizer any time, also after Finalize. Each guest takes a spot, counts in the price drop, and is on the player's tab.
+- A player brings up to 3 guests to a game (Guest spot switch on). ONLY THE ORGANIZER ADDS GUESTS (Alex, Dec 22), any time, also after Finalize; there is no player screen or route for it. The player sees their names, pays for them, and can Remove guest until the game starts. Each guest takes a spot, counts in the price drop, and is on the player's tab.
 - Paid is paid: a guest added after a payment (or after an I paid) owes the game's price, or the final price; the player's own share stays paid. A guest added after Finalize does not change the final price or anyone else's money.
 - One seat holds all of them: names in `guest_name` (packed, one line each), money as one payment plus held cash. Read them only with guestsOf(). Undo on one row leaves the others, except when credit was used on the seat (then it says so).

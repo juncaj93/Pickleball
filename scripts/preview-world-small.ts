@@ -912,7 +912,7 @@ export async function buildSmallPreview(
       } finally {
         delete w.env.PREVIEW_CALM;
       }
-      summary.unshift('Zip 179 (start here): tomorrow 5 PM, Parker is Paid. View as Parker: Add guest (up to 3), Pay $14 comes back. Two games that ended today wait for Finalize: finalize one, then Players > Parker > Add a guest');
+      summary.unshift('Zip 179 (start here): tomorrow 5 PM, Parker is Paid. Players, Parker, Add a guest (up to 3): Parker’s own card shows Pay $14 again. Two games that ended today wait for Finalize: finalize one, then Players > Parker > Add a guest');
     }
     summary.push(
       opts.zip55

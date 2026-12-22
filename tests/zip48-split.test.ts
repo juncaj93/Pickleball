@@ -46,9 +46,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // "2 courts" label, "Court 15+16", the map lighting both courts, the 2-court price note), about 0.5 KB gzipped.
 // Zip 178: script 148.7 to 149.7, total 184.7 to 185.7 on purpose (measured 149.6): closed alerts saved per player (src/dismissals.ts: the save
 // with retries, View as, sending up the phone's old memory), about 1 KB gzipped.
-// Zip 179: script 149.7 to 150.9, total 185.7 to 187.0 on purpose (measured 150.85 script): Add guest on the player card (up to 3), which guest to
-// remove, and Pay coming back after paid, about 1.2 KB gzipped. Kept in the main file so a tap at the courts never waits for a download.
-export const BUDGET = { scriptKB: 150.9, styleKB: 36.5, pageKB: 1.5, totalKB: 187.0 };
+// Zip 179: script 149.7 to 150.5, total 185.7 to 186.5 on purpose (measured 150.42 script): up to 3 guests on the player card (their names, which one
+// to remove, the spots still owed) and Pay coming back after paid, about 0.8 KB gzipped.
+export const BUDGET = { scriptKB: 150.5, styleKB: 36.5, pageKB: 1.5, totalKB: 186.5 };
 
 const ROOT = join(__dirname, '..');
 let split = '';

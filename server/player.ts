@@ -118,7 +118,7 @@ import { playerFix1For } from './playerFix1';
 import { instantTapsFor } from './instantTaps';
 import { tapGuardFixFlags } from './tapGuardFix';
 import { GUEST_COLUMNS_READ, guestSpotFlags } from './guestSpot';
-import { addGuestCore, removeGuestCore } from './guestActions';
+import { removeGuestCore } from './guestActions';
 import { homeCollapseFor } from './homeCollapse';
 import { colorCleanupFor, playerCardsFor, tonightGlowFor } from './zip7';
 import { paySheetFor } from './paySheet';
@@ -849,14 +849,6 @@ export async function playerWithdraw(ctx: Ctx, body: Record<string, unknown> = {
   // creditBackCents: cash paid that became credit; creditReturnedCents: credit used on the game that went back.
   // lateFee: the drop left the game short, so their $14 stays on it (or is owed) unless someone takes the spot.
   return { result, creditBackCents: res.creditBackCents, creditReturnedCents: res.creditReturnedCents, ...(res.lateFee ? { lateFee: { cents: res.lateFee.oweCents ?? flatOf(who.session, settingsOf(who.group)), paid: res.lateFee.paid } } : {}) };
-}
-
-/** POST /api/sessions/:id/add-guest { name }: Zip 179 (Alex), a player in the game brings a guest themselves, up to 3, before the start. */
-export async function playerAddGuest(ctx: Ctx, body: Record<string, unknown> = {}) {
-  const who = await actingOn(ctx);
-  if (!(await guestSpotFlags(ctx, who.group.id)).on) throw new HttpError(403, 'guest_spot_off', `Ask ${orgFirstName(who.group)} to add your guest.`);
-  const res = await addGuestCore(ctx, who.group, who.session, who.playerId, body.name, 'host');
-  return { result: 'added', guest: res.guest.name };
 }
 
 /** POST /api/sessions/:id/remove-guest { guest? }: Zip 42 "Guest spot", the host's own "Remove guest" (switch on for this phone). */

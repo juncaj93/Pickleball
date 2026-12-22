@@ -424,8 +424,6 @@ function lineText(e: ActivityEntry, tz: string, organizer: string, opts: { names
     case 'guest_added':
       // Zip 133: the organizer's own guest ("Alex added Sam as a guest"); every other line exactly as before.
       if (d.organizer === true) return `${who} added ${typeof d.guest === 'string' ? d.guest : 'a guest'} as a guest${forDay}`;
-      // Zip 179: the player added their own guest.
-      if (d.by === 'host') return `${player} added guest${typeof d.guest === 'string' ? ` ${d.guest}` : ''}${forDay}`;
       return `${who} added ${typeof d.guest === 'string' ? d.guest : 'a guest'} as ${player}’s guest${d.waitlisted === true ? ' (waitlist)' : ''}${forDay}`;
     case 'guest_removed':
       // Round 3: a late removal that left the game short ("$14 still owed"), and the organizer clearing that owed spot.

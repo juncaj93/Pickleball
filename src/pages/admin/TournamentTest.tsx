@@ -79,7 +79,7 @@ const ZIP179 = [
   {
     stage: 'zip133_org_guest',
     label: '179: guests (start here)',
-    line: 'Tomorrow 5 PM, Parker is Paid. View as Parker: Add guest, up to 3: Paid $14 stays and Pay $14 comes back. Two games that ended today: Finalize one, then Players > Parker’s three dots > Add a guest: that guest owes the final price. Alex can bring guests too (Alex’s three dots). Tap the stage again to put the games back.',
+    line: 'Tomorrow 5 PM, Parker is Paid. Players > Parker’s three dots > Add a guest, up to 3: Paid $14 stays, and Parker’s own card shows Pay again. Two games that ended today: Finalize one, then Players > Parker’s three dots > Add a guest: that guest owes the final price. Alex can bring guests too (Alex’s three dots). Tap the stage again to put the games back.',
   },
 ] as const;
 const THIS_ZIP: readonly string[] = ZIP179.map((w) => w.stage);

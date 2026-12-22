@@ -2,7 +2,8 @@
  *
  *   node e2e/zip179.cjs      (pictures go to .data/zip179-shots; also run by npm run test:e2e -- zip179)
  *
- *   A  The player's card at 393 px, light and dark: paid $14, Add guest three times: "Paid $14" stays, Pay says $14, $28, $42, Add guest is gone at 3;
+ *   A  The player's card at 393 px, light and dark: paid $14, Alex adds three guests: "Paid $14" stays, Pay says $14, $28, $42; no Add guest anywhere on
+ *      a player's page, also in the organizer's View as (only Alex adds guests, Dec 22);
  *      the names line wraps at the left edge; Remove guest asks which one; the Drop out sheet.
  *   B  Players sheet: a row per guest under the player, Mark paid and Undo one at a time, no Add a guest at 3.
  *   C  Money > Games: a row per guest, one gray bracket down to the last one, the counts, Undo on the player's row leaves the guests paid.
@@ -50,28 +51,25 @@ async function check(name, fn) {
       const card = p.page.locator(`#row-${OPEN}`);
       const toast = (t) => p.page.locator('.toast-msg', { hasText: t }).first().waitFor({ timeout: 10000 });
       await check(`A ${scheme}: paid, then guests 1, 2, 3: Pay comes back for each`, async () => {
-        await card.locator('[data-add-guest]').waitFor({ timeout: 10000 });
+        const noAdd = async () => assert(!/add (a )?guest/i.test(await p.page.locator('body').innerText()) && (await p.page.locator('[data-add-guest], [data-guest-form]').count()) === 0, 'a player sees Add guest');
+        await card.waitFor({ timeout: 10000 });
+        await noAdd();
         await card.scrollIntoViewIfNeeded();
         await card.screenshot({ path: path.join(SHOTS, `A0-${scheme}.png`) });
         for (const [i, name] of NAMES.entries()) {
-          await card.locator('[data-add-guest]').click();
-          await p.page.locator('[data-guest-input]').fill(name);
-          if (i === 0) {
-            await p.page.waitForTimeout(400);
-            await p.page.screenshot({ path: path.join(SHOTS, `A1-sheet-${scheme}.png`) });
-          }
-          await p.page.locator('[data-guest-save]').click();
-          await toast(`${name} added. You owe $14 more.`);
-          await p.page.waitForTimeout(500);
+          await b.call('POST', `/api/admin/sessions/${OPEN}/guest`, { playerId: id, name });
+          await p.page.reload();
+          await card.locator('.names-line', { hasText: name }).waitFor({ timeout: 20000 });
+          await p.page.waitForTimeout(700);
           const t = flat(await card.innerText());
           assert(t.includes('Paid $14') && t.includes(`Pay $${14 * (i + 1)}`), t);
+          await noAdd();
           if (i === 0) await card.screenshot({ path: path.join(SHOTS, `A2-one-${scheme}.png`) });
         }
-        assert((await card.locator('[data-add-guest]').count()) === 0, 'Add guest still there with 3');
+        await card.scrollIntoViewIfNeeded();
         const r = await row('Parker');
         assert(r.hostShare.paid && r.guests.every((g) => !g.paid) && r.owesCents === 4200, JSON.stringify(r.guests));
         await b.noWider(p.page, 'player home');
-        await p.page.waitForTimeout(3500);
         await card.screenshot({ path: path.join(SHOTS, `A3-three-${scheme}.png`) });
         const line = await card.locator('.names-line').first().evaluate((el) => {
           const box = el.getBoundingClientRect();
@@ -112,6 +110,19 @@ async function check(name, fn) {
     }
 
     for (const name of NAMES) await b.call('POST', `/api/admin/sessions/${OPEN}/guest`, { playerId: id, name });
+    await check('A View as Parker, from Admin: the guests and Pay, no Add guest', async () => {
+      const { page, ctx } = await b.adminHome({ width: 393, height: 1000, scheme: 'light', dsf: 2 });
+      await page.getByRole('button', { name: /^View as/ }).first().click();
+      await page.locator('dialog[open] .name-grid button', { hasText: 'Parker' }).first().click();
+      const card = page.locator(`#row-${OPEN}`);
+      await card.locator('.names-line', { hasText: 'Theodora' }).waitFor({ timeout: 20000 });
+      await page.waitForTimeout(700);
+      const t = flat(await card.innerText());
+      assert(t.includes('Pay $42') && t.includes('Remove guest'), t);
+      assert(!/add (a )?guest/i.test(await page.locator('body').innerText()) && (await page.locator('[data-add-guest]').count()) === 0, 'View as shows Add guest');
+      await page.screenshot({ path: path.join(SHOTS, 'A7-view-as.png') });
+      await ctx.close();
+    });
     const s0 = await game();
     assert(s0.payableCount === start.payableCount + 3 && s0.paidCount === start.paidCount, `counts ${s0.paidCount}/${s0.payableCount}`);
     for (const scheme of ['light', 'dark']) {

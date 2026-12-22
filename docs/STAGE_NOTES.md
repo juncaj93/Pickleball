@@ -10959,7 +10959,7 @@ History > Activity player filter (/api/admin/activity?player=id; older lines tha
 - LIVE Tue Dec 22, 2026, about 1:24 AM Eastern (override flag). Deployment 8333d21e-ddba-437c-8064-f8c93eb0eb6e (commit 32b1b44), rollback 8e7ea5d4-b152-4e67-84c8-3b85253a98a3 (no database step). Restore point export-20261222062305; Time Travel 00004079-00000000-00005149-5e0534aa06b0c97b300989d5111f6f69. Integrity checks (22, 14, 8 columns) all 0 before and after. Clock Worker not redeployed (the only worker/ change is a note that changes nothing at run time). Read-only PIN check not done (no PIN).
 
 ## 🎾179.guests (Tue Dec 22, 2026; no database change)
-- Up to 3 guests a player; "Add guest" on the player's card; a guest can be added after paying, after an I paid and after Finalize. Rules: SITE_RULES "Guests, up to 3".
+- Up to 3 guests a player, added only by the organizer (no player Add guest, no route for it); a guest can be added after paying, after an I paid and after Finalize. Rules: SITE_RULES "Guests, up to 3".
 - Rolling back: the old site reads a seat with 2 or 3 guests as ONE oddly named guest. Take those extra guests off first.
 - Tests: tests/zip179-guests.test.ts, tests/zip179-venmo.test.ts, e2e/zip179.cjs (new); guest-spot, zip133, e2e/zip42 and zip133 updated for the new limit.
 - One Request per player for all they owe, guests too; Remind has one line per player. With guests the request note names the player, so auto-paid can mark the seats; other requests keep the old note.

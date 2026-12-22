@@ -20,7 +20,7 @@ import { adjustedPlayerLine, latestAdjustment, signedPrice } from '../../shared/
 import { feeClearedNotice, lateDropDialogText, lateDropToast, lateFeeLabel } from '../../shared/lateFees';
 import { DROP_CHANGED, dropQuote } from '../../shared/dropQuote';
 import { failureWords } from '../instant';
-import { GUEST_NAME_MAX, guestLine, hostDropText, MAX_GUESTS, removeGuestText } from '../../shared/guestSpot';
+import { guestLine, hostDropText, removeGuestText } from '../../shared/guestSpot';
 import '../guest-spot.css';
 import { MIN_PLAYERS } from '../../shared/spots';
 import { CashOutPrompt } from './CashOutPrompt';
@@ -2791,11 +2791,9 @@ export function ScheduleRow({
   // Zip 51 (F-16): the server said the Drop out money changed since the dialog was drawn: the dialog opens again with the real words.
   const [dropChanged, setDropChanged] = useState(false);
   // Zip 42 "Guest spot": the host's "Remove guest" confirm.
-  // Zip 179: which guest it is about; with 2 or 3 guests a small list comes first (`pickGuest`). `addGuest`: the Add a guest sheet.
+  // Zip 179: which guest it is about; with 2 or 3 guests a small list comes first (`pickGuest`).
   const [askGuest, setAskGuest] = useState<string | null>(null);
   const [pickGuest, setPickGuest] = useState(false);
-  const [addGuest, setAddGuest] = useState(false);
-  const [guestName, setGuestName] = useState('');
   // Opened from the "time changed" notice's Can't make it: the same drop flow, in that notice's words.
   const [fromNotice, setFromNotice] = useState(false);
   const mine = s.mine;
@@ -3071,30 +3069,18 @@ export function ScheduleRow({
   // PLAYER_CARDS_SIMPLE: the spots count is always there.
   const showCount = !s.canceled;
   // Zip 42 "Guest spot": the host's own guest. "Remove guest" sits right before Drop out while the switch is on for this screen.
-  // Zip 179 (Alex): "Add guest" beside it, up to 3 guests; at 3 (or a game at the most it can hold) it is gone.
+  // Only the organizer adds guests (Alex, Dec 22).
   const myGuests = mine?.guests ?? [];
   const myGuest = myGuests[0] ?? null;
   const askedGuest = myGuests.find((x) => x.name === askGuest) ?? null;
   const guestLinks = !held && isIn && open && g.guestSpot === true;
-  const canAddGuest = guestLinks && !autoIn && myGuests.length < MAX_GUESTS && !s.atLimit;
-  const guestPrice = viewFlat(s, g.group.priceCents);
   const canDrop = !held && isIn && open && !autoIn;
-  // Zip 166: only the guest links stay in the card's links row; Drop out is the exit button.
-  const dropLink =
-    canAddGuest || (guestLinks && myGuest) ? (
-      <>
-        {canAddGuest && (
-          <button className="link-btn quiet-link add-guest-link" data-add-guest disabled={busy} onClick={() => setAddGuest(true)}>
-            Add guest
-          </button>
-        )}
-        {guestLinks && myGuest && (
-          <button className="link-btn quiet-link remove-guest-link" data-remove-guest disabled={busy} aria-busy={busy} onClick={() => (myGuests.length > 1 ? setPickGuest(true) : setAskGuest(myGuest.name))}>
-            Remove guest
-          </button>
-        )}
-      </>
-    ) : null;
+  // Zip 166: only "Remove guest" stays in the card's links row; Drop out is the exit button.
+  const dropLink = guestLinks && myGuest && (
+    <button className="link-btn quiet-link remove-guest-link" data-remove-guest disabled={busy} aria-busy={busy} onClick={() => (myGuests.length > 1 ? setPickGuest(true) : setAskGuest(myGuest.name))}>
+      Remove guest
+    </button>
+  );
   // Zip 166: the words in the Drop out popup, the same words the old centered dialog had (only the container changed). With nothing at stake
   // (no money line, no guest, no late fee) the popup has no sentence at all: just the title, the X and Yes. After "This just changed." the
   // old words follow in full, as the old dialog said them.
@@ -3383,36 +3369,6 @@ export function ScheduleRow({
           }}
           onCancel={() => setAskGuest(null)}
         />
-      )}
-      {canAddGuest && (
-        <Sheet open={addGuest} title="Add a guest" onClose={() => setAddGuest(false)}>
-          <form
-            className="stack ps-guest-form"
-            data-guest-form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const name = guestName.trim();
-              if (!name) return;
-              setAddGuest(false);
-              setGuestName('');
-              void run('add-guest', (d) => (mine?.shareCents === null ? `${d?.guest ?? name} added.` : `${d?.guest ?? name} added. You owe ${formatPrice(guestPrice)} more.`), undefined, { name });
-            }}
-          >
-            <label className="field">
-              Guest’s first name
-              <input type="text" data-guest-input autoComplete="off" autoCapitalize="words" maxLength={GUEST_NAME_MAX} value={guestName} onChange={(e) => setGuestName(e.target.value)} />
-            </label>
-            {mine?.shareCents !== null && <p className="small muted guest-form-note">You pay their {formatPrice(guestPrice)}.</p>}
-            <div className="btn-row confirm-row">
-              <button type="button" className="btn secondary" onClick={() => setAddGuest(false)}>
-                Cancel
-              </button>
-              <button type="submit" className="btn" data-guest-save disabled={busy || guestName.trim() === ''}>
-                Add guest
-              </button>
-            </div>
-          </form>
-        </Sheet>
       )}
       {guestLinks && myGuests.length > 1 && (
         <Sheet open={pickGuest} title="Remove which guest?" onClose={() => setPickGuest(false)}>

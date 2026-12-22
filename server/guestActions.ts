@@ -59,24 +59,23 @@ export async function addGuest(ctx: Ctx, body: Record<string, unknown>) {
   await needColumns(ctx);
   const session = await getSession(ctx.db, group.id, v.id(ctx.params.id, 'session'));
   if (!session) throw new HttpError(404, 'session_not_found', 'That game is gone. Look again.');
-  return addGuestCore(ctx, group, session, v.id(body.playerId, 'playerId'), body.name, 'organizer');
+  return addGuestCore(ctx, group, session, v.id(body.playerId, 'playerId'), body.name);
 }
 
 /**
- * Put a guest on a host's seat (the organizer any time, also after Finalize; the host before the start). Zip 179 (Alex): up to 3, and whatever the
- * host already paid stays paid: the guest is a new share owed at the game's price (after Finalize: that game's final price).
+ * Put a guest on a host's seat, any time, also after Finalize. Only the organizer adds guests (Alex, Dec 22): not exported, so the one way in is
+ * addGuest above, behind requireAdmin. Zip 179 (Alex): up to 3, and whatever the host already paid stays paid: the guest is a new share owed at the game's price (after Finalize: that game's final price).
  */
-export async function addGuestCore(ctx: Ctx, group: GroupRow, session: SessionRow, playerId: string, rawName: unknown, by: 'host' | 'organizer') {
+async function addGuestCore(ctx: Ctx, group: GroupRow, session: SessionRow, playerId: string, rawName: unknown) {
   await needColumns(ctx);
   if (session.status === 'canceled') throw new HttpError(409, 'session_canceled', 'This game was canceled.');
-  if (by === 'host' && (session.finalized_at || ctx.nowMs >= Date.parse(session.starts_at))) throw new HttpError(409, 'session_started', `This game already started. Ask ${orgFirstName(group)}.`);
   const name = cleanGuestName(rawName);
   if (!name) throw new HttpError(400, 'invalid_guest_name', `Type the guest’s first name (letters only, up to ${GUEST_NAME_MAX}).`);
   const roster = await loadRoster(ctx.db, session.id);
   const host = roster.find((r) => r.player_id === playerId);
-  if (!host || host.status !== 'confirmed') throw new HttpError(409, 'not_in_session', by === 'host' ? 'You’re not in this game.' : 'Only someone who is in this game can bring a guest.');
+  if (!host || host.status !== 'confirmed') throw new HttpError(409, 'not_in_session', 'Only someone who is in this game can bring a guest.');
   if (session.finalized_at && host.played !== 1) throw new HttpError(409, 'not_in_session', `${host.display_name} didn’t play in this game.`);
-  const who = by === 'host' ? 'You already have' : `${host.display_name} already has`;
+  const who = `${host.display_name} already has`;
   const full = () => new HttpError(409, 'guest_limit', `${who} ${MAX_GUESTS} guests for this game.`);
   if (guestsInOf(host).length >= MAX_GUESTS) throw full();
   const had = guestsOf(host);
@@ -139,7 +138,7 @@ export async function addGuestCore(ctx: Ctx, group: GroupRow, session: SessionRo
     throw new HttpError(409, 'changed', 'This game just changed. Look again.');
   }
   if (!fills && !session.finalized_at && subCleared(out, out.length - 6, true)) await auditSubClears(ctx.db, group.id, session.id, playerId, now, flat);
-  await audit(ctx.db, group.id, session.id, 'guest_added', { player: host.display_name, playerId, guest: name, ...(by === 'host' ? { by } : {}), ...(session.finalized_at ? { afterFinalize: true } : {}), ...(playerId === organizerId ? { organizer: true } : {}) }, now, by === 'host' ? host.display_name : 'organizer');
+  await audit(ctx.db, group.id, session.id, 'guest_added', { player: host.display_name, playerId, guest: name, ...(session.finalized_at ? { afterFinalize: true } : {}), ...(playerId === organizerId ? { organizer: true } : {}) }, now);
   return { ok: true, guest: { name, status: 'confirmed' } };
 }
 

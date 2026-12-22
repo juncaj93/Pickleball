@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { hostDropText, packGuests, guestsOf, seatUnits, sharesPaid, whoPlayedNotes, guestLine, alertName } from '../shared/guestSpot';
 import { formatPrice } from '../shared/money';
-import { addGuest, admin, at, call, credit, drop, finalize, game, health, HOUR, join, lines, markPaid, mineOn, orgIn, owedOf, pot, roster, rowOf, selfPaid, sessOf, type W, world } from './zip49-world';
+import { addGuest, admin, at, call, credit, drop, finalize, game, health, HOUR, join, markPaid, mineOn, orgIn, owedOf, pot, roster, rowOf, selfPaid, sessOf, type W, world } from './zip49-world';
+import { readFileSync } from 'node:fs';
 
 const share = (w: W, sid: string, host: string, guest: string | null, paid: boolean) =>
   admin(w, 'POST', `/api/admin/sessions/${sid}/guest/share`, { playerId: w.byName[host], ...(guest ? { who: 'guest', guest } : { who: 'host' }), paid });
@@ -43,29 +44,27 @@ describe('how several guests are kept', () => {
   });
 });
 
-describe('a player brings up to 3 guests', () => {
-  it('from their own phone: three go in, the fourth is refused, the pair of names is never doubled', async () => {
+describe('the organizer adds up to 3 guests to a player', () => {
+  it('three go in, the fourth is refused, the pair of names is never doubled', async () => {
     const { w, g } = await make(['Blair', 'Casey']);
-    for (const name of ['Sam', 'Kit', 'Lee']) ok(await call(w, 'Blair', 'POST', `/api/sessions/${g.id}/add-guest`, { name }));
+    for (const name of ['Sam', 'Kit', 'Lee']) ok(await addGuest(w, g.id, 'Blair', name));
     const s = await mineOn(w, 'Blair', g.id);
     expect(s.mine).toMatchObject({ oweCents: 5600, shareCents: 5600 });
     expect(s.mine!.guests!.map((x) => x.name)).toEqual(['Sam', 'Kit', 'Lee']);
     expect(s.confirmed.map((c) => c.name)).toEqual(['Blair', 'Sam', 'Kit', 'Lee', 'Casey']);
-    const no = await call(w, 'Blair', 'POST', `/api/sessions/${g.id}/add-guest`, { name: 'Max' });
+    const no = await addGuest(w, g.id, 'Blair', 'Max');
     expect(no.status).toBe(409);
-    expect(no.text).toContain('You already have 3 guests for this game.');
-    expect((await addGuest(w, g.id, 'Blair', 'Max')).text).toContain('Blair already has 3 guests for this game.');
+    expect(no.text).toContain('Blair already has 3 guests for this game.');
     expect((await addGuest(w, g.id, 'Casey', 'Sam')).status).toBe(200);
     expect((await sessOf(w, g.id)).confirmedCount).toBe(6);
-    expect((await lines(w, g.start)).some((l) => l.startsWith('Blair added guest Lee for '))).toBe(true);
     expect(health(w)).toEqual({});
   });
-  it('refused: not in, the switch off, the game started, the same name twice, a full game', async () => {
+  it('refused: not in, the switch off, the same name twice, a full game; fine once the game started', async () => {
     const { w, g } = await make(['Blair', 'Casey']);
-    const add = (n: string, name: string) => call(w, n, 'POST', `/api/sessions/${g.id}/add-guest`, { name });
+    const add = (n: string, name: string) => addGuest(w, g.id, n, name);
     expect((await add('Devon', 'Sam')).status).toBe(409);
     ok(await add('Blair', 'Sam'));
-    expect((await add('Blair', 'SAM')).text).toContain('You already have a guest named SAM.');
+    expect((await add('Blair', 'SAM')).text).toContain('Blair already has a guest named SAM.');
     await join(w, g.id, ['Devon', 'Emery', 'Frankie', 'Gale', 'Harper', 'Indy', 'Jules', 'Kit']);
     ok(await add('Blair', 'Ann')); // 12 in
     expect((await add('Blair', 'Bo')).status).toBe(409);
@@ -75,9 +74,34 @@ describe('a player brings up to 3 guests', () => {
     expect((await add('Blair', 'Ann')).status).toBe(403);
     ok(await admin(w, 'PUT', '/api/admin/guest-spot-switch', { on: true }));
     w.app.now = g.start + HOUR / 2;
-    expect((await add('Blair', 'Ann')).status).toBe(409);
-    // Alex still can, once it started.
-    ok(await addGuest(w, g.id, 'Blair', 'Ann'));
+    ok(await add('Blair', 'Ann'));
+  });
+  it('only the organizer adds guests: a player, a phone with no sign-in and the view-only PIN are all refused, whatever they send', async () => {
+    const { w, g } = await make(['Blair', 'Casey']);
+    const id = w.byName.Blair;
+    const before = await credit(w, 'Blair');
+    const body = { playerId: id, name: 'Sam', guest: 'Sam', guests: ['Sam'], guest_name: 'Sam', by: 'host' };
+    for (const path of ['add-guest', 'guest', 'guests', 'guest/add']) expect((await call(w, 'Blair', 'POST', `/api/sessions/${g.id}/${path}`, body)).status, path).toBe(404);
+    // The organizer's own route, from a player's phone and from a phone with no sign-in.
+    expect((await call(w, 'Blair', 'POST', `/api/admin/sessions/${g.id}/guest`, body)).status).toBe(401);
+    expect((await w.app.client().call('POST', `/api/admin/sessions/${g.id}/guest`, body)).status).toBe(401);
+    // The view-only PIN reads, and never adds.
+    w.app.env.ORGANIZER_READONLY_PIN = '86420975';
+    const ro = w.app.client();
+    expect((await ro.call('POST', '/api/admin/login', { pin: '86420975' })).status).toBe(200);
+    expect((await ro.call('POST', `/api/admin/sessions/${g.id}/guest`, body)).status).toBe(403);
+    expect((await ro.call('POST', `/api/sessions/${g.id}/add-guest`, body)).status).toBe(403);
+    // A guest slipped into the taps a player does have changes nothing.
+    ok(await call(w, 'Blair', 'POST', `/api/sessions/${g.id}/confirm`, body).then((r) => (r.status === 409 ? { ...r, status: 200 } : r)));
+    ok(await call(w, 'Blair', 'POST', `/api/sessions/${g.id}/join`, body));
+    ok(await call(w, 'Devon', 'POST', `/api/sessions/${g.id}/join`, body));
+    ok(await call(w, 'Blair', 'POST', `/api/sessions/${g.id}/paid`, { ...body, paid: true }));
+    expect((await sessOf(w, g.id)).confirmedCount).toBe(3);
+    expect((await sessOf(w, g.id)).roster.some((r: any) => r.guests || r.guest)).toBe(false);
+    expect(await credit(w, 'Blair')).toBe(before);
+    // Nothing in the player's page or the player's part of the server can add one.
+    for (const f of ['src/pages/PlayerHome.tsx', 'server/player.ts']) expect(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')).not.toMatch(/add-guest|addGuest|Add a guest|Add guest/);
+    expect(health(w)).toEqual({});
   });
   it('an old page that names no guest: fine with one, "look again" with more', async () => {
     const { w, g } = await make(['Blair', 'Casey']);
@@ -96,7 +120,7 @@ describe('a guest added after the player paid', () => {
     const { w, g } = await make(['Blair', 'Casey', 'Devon']);
     await markPaid(w, g.id, 'Blair');
     for (const [i, name] of ['Sam', 'Kit', 'Lee'].entries()) {
-      ok(await call(w, 'Blair', 'POST', `/api/sessions/${g.id}/add-guest`, { name }));
+      ok(await addGuest(w, g.id, 'Blair', name));
       const due = 1400 * (i + 1);
       expect((await mineOn(w, 'Blair', g.id)).mine).toMatchObject({ oweCents: due, paidEarlierCents: 1400 });
       expect((await owedOf(w, 'Blair', g.id))?.amountCents).toBe(due);
@@ -115,7 +139,7 @@ describe('a guest added after the player paid', () => {
   it('an I paid still waiting: Pay comes back for the guest; the second I paid covers both, and one confirm takes it all', async () => {
     const { w, g } = await make(['Blair', 'Casey']);
     await selfPaid(w, g.id, 'Blair');
-    ok(await call(w, 'Blair', 'POST', `/api/sessions/${g.id}/add-guest`, { name: 'Sam' }));
+    ok(await addGuest(w, g.id, 'Blair', 'Sam'));
     expect((await mineOn(w, 'Blair', g.id)).mine).toMatchObject({ paymentStatus: 'paid', claimCents: 1400, oweCents: 1400 });
     expect((await owedOf(w, 'Blair', g.id))?.amountCents).toBe(1400);
     ok(await call(w, 'Blair', 'POST', `/api/sessions/${g.id}/paid`, { paid: true, cents: 1400 }));
@@ -398,7 +422,7 @@ describe('dropping out with 3 guests', () => {
     expect(m.guests!.map((x) => x.name)).toEqual(['Sam', 'Lee']);
     expect(m.guestsOwed).toEqual([{ name: 'Kit', cents: 1400, paid: false }]);
     expect(m.oweCents).toBe(5600);
-    ok(await call(w, 'Blair', 'POST', `/api/sessions/${g.id}/add-guest`, { name: 'Max' }));
+    ok(await addGuest(w, g.id, 'Blair', 'Max'));
     expect((await mineOn(w, 'Blair', g.id)).mine).toMatchObject({ oweCents: 5600 });
     expect((await mineOn(w, 'Blair', g.id)).mine!.guestsOwed).toBeUndefined();
     await call(w, 'Blair', 'POST', `/api/sessions/${g.id}/remove-guest`, { guest: 'Max' });
@@ -475,7 +499,7 @@ describe('found by the review', () => {
     at(w, g.start, 6);
     ok(await call(w, 'Blair', 'POST', `/api/sessions/${g.id}/remove-guest`, { guest: 'Sam' }));
     expect((await mineOn(w, 'Blair', g.id)).mine!.guestsOwed).toHaveLength(1);
-    ok(await call(w, 'Blair', 'POST', `/api/sessions/${g.id}/add-guest`, { name: 'Sam' }));
+    ok(await addGuest(w, g.id, 'Blair', 'Sam'));
     const m = (await mineOn(w, 'Blair', g.id)).mine!;
     expect(m.guests!.map((x) => x.name).sort()).toEqual(['Kit', 'Sam']);
     expect(m.guestsOwed).toBeUndefined();
