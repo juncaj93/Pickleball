@@ -201,14 +201,14 @@ export function amountShown(lines: string[], cents: number): boolean {
   return pieces.test(text) || (cents % 100 === 0 && even.test(text));
 }
 
-/** Venmo's two kinds of Transaction ID: a long number, or (the "to your Venmo account" email) capital letters and digits mixed. */
-const TXN_ID = /^(?=[A-Z]*\d)[A-Z0-9]{6,30}$/;
+/** Venmo's two kinds of Transaction ID: a long number, or (the "to your Venmo account" email) exactly 17 capital letters and digits mixed. */
+const TXN_ID = /^(?:\d{6,30}|(?=[A-Z]*\d)[A-Z0-9]{17})$/;
 
 /** The Transaction ID: exactly one distinct one after "Transaction ID", else null. */
 export function txnIdFrom(lines: string[]): string | null {
   const ids = new Set<string>();
   const all = lines.join('\n');
-  for (const m of all.matchAll(/Transaction\s+ID[\s:#]*([a-z0-9]{6,31})\b/gi)) if (TXN_ID.test(m[1])) ids.add(m[1]);
+  for (const m of all.matchAll(/Transaction\s+ID[\s:#]*([a-z0-9]{6,31})(?![\w-])/gi)) if (TXN_ID.test(m[1])) ids.add(m[1]);
   return ids.size === 1 ? [...ids][0] : null;
 }
 

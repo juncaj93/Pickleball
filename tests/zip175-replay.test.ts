@@ -28,7 +28,7 @@ describe("Alex's three real cases", () => {
     expect(await w.cards()).toEqual([]);
   });
   it('Justin: a new player seconds after joining, I paid tapped, a Transaction ID with letters (as his real email) or none at all: marked, and a second copy does nothing', async () => {
-    for (const txn of ['52K17500001TM000002', null]) {
+    for (const txn of ['52K17501TM000002A', null]) {
       const w = await world();
       await w.addPlayer('Justin');
       await w.join(w.games[0].id, 'Justin');
@@ -37,7 +37,7 @@ describe("Alex's three real cases", () => {
       const raw = await fakeVenmoMail({ from: 'Justin Reed', amount: '$14.00', txn, note: w.note(0, 'Justin'), atMs: w.app.now });
       const r = await replayVenmo(w.app, raw);
       expect(r).toMatchObject(MARKED);
-      expect(r.sent!.txnId).toMatch(txn ? /^52K17500001TM000002$/ : /^sig[0-9a-f]{40}$/);
+      expect(r.sent!.txnId).toMatch(txn ? /^52K17501TM000002A$/ : /^sig[0-9a-f]{40}$/);
       expect(w.seat(w.games[0].id, 'Justin')).toMatchObject({ payment_status: 'paid', self_paid_at: null });
       // Forwarded again: the same signature, so the same payment.
       expect(await replayVenmo(w.app, raw)).toMatchObject({ result: 'duplicate' });

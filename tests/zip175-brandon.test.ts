@@ -9,7 +9,7 @@ import { world } from './zip175-world';
 const MARKED = { did: 'payment', result: 'marked_paid', reason: null };
 const LONG = 'Brandon Taylor paid $11.00 to your Venmo account. Leave it in Venmo or transfer it to your bank account.';
 const NOTE = 'Pickleball Mon Dec 21 - Brandon';
-const ID = '52K17500003TM000004';
+const ID = '52K17503TM000004A';
 const OTHERS = ['Blair', 'Casey', 'Devon', 'Emery'];
 
 /** Mon Dec 21's game with Brandon in it, played and finalized at $11, at 10:53 PM Eastern. */
@@ -109,7 +109,7 @@ describe('the long email laid out another way', () => {
   it('the two kinds of Transaction ID', () => {
     expect(txnIdFrom(['Transaction ID', ID, 'Sent to'])).toBe(ID);
     expect(txnIdFrom(['Transaction ID', '4200175000000000999', 'Sent to'])).toBe('4200175000000000999');
-    for (const lines of [['Transaction ID', 'Sent to'], ['Transaction ID', 'ALEXJUNCAJ'], ['Transaction ID', '52k17500003tm000004'], ['Transaction ID', ID, 'Transaction ID', '52K17500003TM000005'], ['Transaction ID', `${ID}${ID}`]]) expect(txnIdFrom(lines), String(lines)).toBeNull();
+    for (const lines of [['Transaction ID', 'Sent to'], ['Transaction ID', 'ALEXJUNCAJ'], ['Transaction ID', ID.toLowerCase()], ['Transaction ID', 'AB1234567-89'], ['Transaction ID', `${ID}-1`], ['Transaction ID', 'DEC212026'], ['Transaction ID', ID, 'Transaction ID', '52K17503TM000005A'], ['Transaction ID', `${ID}${ID}`]]) expect(txnIdFrom(lines), String(lines)).toBeNull();
     const pay = { amountCents: 1100, payer: 'Brandon Taylor', note: NOTE, paidAtMs: 1 };
     expect(verifyPaymentBody({ ...pay, txnId: ID })).toMatchObject({ txnId: ID });
     for (const txnId of ['abc', ID.toLowerCase(), `${ID} `, "1' OR '1", '']) expect(verifyPaymentBody({ ...pay, txnId }), txnId).toBeNull();
