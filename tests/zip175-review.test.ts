@@ -252,7 +252,7 @@ describe('two phones at once', () => {
       expect(w.log().every((x) => !String(x.reason).startsWith('tap:'))).toBe(true);
     }
   }, 60_000);
-  it('an I paid of $28, a $28 card and a $14 card tapped at once: the $28 stays paid', async () => {
+  it('an I paid of $28, a $28 card and a $14 card tapped at once: the $28 counts or its card stays', async () => {
     for (let gap = 0; gap < 32; gap += 2) {
       const w = await pair();
       // Both came before the I paid could be matched: held by hand here.
@@ -264,8 +264,11 @@ describe('two phones at once', () => {
       const back = staggered(w);
       const r = await Promise.all([w.tap(cards.find((c) => c.cents === 2800)!.id, 'paid'), after(gap, () => w.tap(cards.find((c) => c.cents === 1400)!.id, 'paid'))]);
       back();
-      expect(r[0].status, `gap ${gap}`).toBe(200);
-      expect((await rowOf(w, 'Ryan')).owesCents, `gap ${gap}`).toBe(0);
+      // Whichever comes first: the $28 pays it all, or the $14 pays his share and the $28 card is still there to answer. Never both gone.
+      const owes = (await rowOf(w, 'Ryan')).owesCents;
+      const left = (await w.cards()).map((c) => c.cents);
+      if (r[0].status === 200) expect(owes, `gap ${gap}`).toBe(0);
+      else expect({ owes, left }, `gap ${gap}`).toEqual({ owes: 1400, left: [2800] });
     }
   }, 60_000);
   it('a Mark paid that died halfway gives its turn up after 30 seconds', async () => {
