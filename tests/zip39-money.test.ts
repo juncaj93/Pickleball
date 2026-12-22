@@ -106,12 +106,20 @@ describe('the switch "Made cheaper after paying" (CHEAPER_FIX, ships OFF)', () =
 
 // ---------- Normal games: nothing changes with the switch ON ----------
 
+// Zip 180 changed Projected on purpose (settled games count real money, not the 3 payer guess), so what players pay there and the cost worked
+// out from it are left out of the old dump's comparison. tests/zip180-projected.test.ts covers them. Everything else must still match.
+const beforeZip180 = (dump: unknown): unknown =>
+  JSON.parse(JSON.stringify(dump), (k, v) => {
+    if (k === 'projected' && v) for (const f of ['playersPayCents', 'yourCostCents', 'yourCostCourtCents', 'yourCostMembershipCents']) delete v[f];
+    return v;
+  });
+
 describe('switch ON, normal games: Zip 27\'s fake world (every length, cash and credit, late cancel, late drop, no-show) reads exactly like main', () => {
   for (const [key, bookingHours] of [['live switches', false], ['booking hours on', true]] as const) {
     it(`${key}: every game, month, player screen and Spent equal main's (tests/fixtures/zip27-main-dump.json); after every price rule changes, every settled number still does`, async () => {
       const w = await buildWorld({ bookingHours, extraSwitches: ['cheaper-fix-switch'] });
       const dump = await moneyDump(w);
-      expect(dump).toEqual(MAIN_DUMP[key]);
+      expect(beforeZip180(dump)).toEqual(beforeZip180(MAIN_DUMP[key]));
       await flipPriceRules(w, { bookingHours });
       expect(settledPart(await moneyDump(w))).toEqual(settledPart(dump));
     });

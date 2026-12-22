@@ -48,7 +48,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // with retries, View as, sending up the phone's old memory), about 1 KB gzipped.
 // Zip 179: script 149.7 to 150.5, total 185.7 to 186.5 on purpose (measured 150.42 script): up to 3 guests on the player card (their names, which one
 // to remove, the spots still owed) and Pay coming back after paid, about 0.8 KB gzipped.
-export const BUDGET = { scriptKB: 150.5, styleKB: 36.5, pageKB: 1.5, totalKB: 186.5 };
+// Zip 180: script 150.5 to 153.4, total 186.5 to 189.4 on purpose (measured 153.3): the instant first view now draws what the loaded page shows
+// (header, courts, guests, medals, the tournament banner and row, the buttons held, money rows' room), about 2.9 KB gzipped.
+export const BUDGET = { scriptKB: 153.4, styleKB: 36.5, pageKB: 1.5, totalKB: 189.4 };
 
 const ROOT = join(__dirname, '..');
 let split = '';
