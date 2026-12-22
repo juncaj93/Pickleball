@@ -249,6 +249,9 @@ export function joinedText(d: JoinResponse, noCourt = false, priceCents = 0, sho
 /** Zip 58: no medals (the same object every draw, so nothing redraws for it). */
 const NO_MEDALS: Readonly<Record<string, number>> = {};
 
+/** Zip 181: the card look while View as loads (always the same object, so nothing is set up twice). */
+const VIEW_AS_LOADING = { alertCards: true };
+
 export function PlayerHome({
   groupKey,
   viewAs,
@@ -396,7 +399,8 @@ export function PlayerHome({
   }, [g, g?.motion]);
   useLayoutEffect(() => () => setMotion(false), []);
   // Zip 7 switches (Tonight glow, Color cleanup, Simpler player cards): <html> attributes, only while their answer is yes.
-  useZip7Root(g);
+  // Zip 181: View as draws its Viewing as card from the first moment (below), so the card's styles are on while the page loads too.
+  useZip7Root(g ?? (viewAs ? VIEW_AS_LOADING : null));
   // Zip 38 "Christmas skin": what the server said. Only this Home screen sets it, and it puts everything back on the way out, so no admin screen
   // carries the theme. Zip 102: until the first answer (null) the skin keeps what this phone started from (public/theme-2.js, the first paint);
   // an error with nothing on screen draws plain but is not written down (an error is not the server's answer, so the next open still starts dressed).
@@ -774,7 +778,8 @@ export function PlayerHome({
       {/* Zip 82: tap a medal (the name at the top, names on game cards): the name's wins, loaded only on the tap. */}
       <WinsProvider path="/api/tournament/wins" me={g?.me?.name ?? null}>
       {/* "View as...": a small bar of its own above the player's real screen. */}
-      {viewAs && g?.alertCards === true && (
+      {/* Zip 181: the gray card also while the page loads (the switch is on for everyone), so Viewing as never changes its look and height. */}
+      {viewAs && (!g || g.alertCards === true) && (
         <div className="demo-bars">
           {topBar}
           {/* Zip 11, Alert cards: the same bar, drawn as a gray card with Exit on the right. */}
@@ -797,7 +802,7 @@ export function PlayerHome({
           </div>
         </div>
       )}
-      {viewAs && g?.alertCards !== true && (
+      {viewAs && g && g.alertCards !== true && (
         <div className="demo-bars">
           {topBar}
           <div className="viewas-banner" role="region" aria-label="Viewing as a player">

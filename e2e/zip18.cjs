@@ -507,12 +507,12 @@ async function main() {
             const more = page.locator('[data-later-toggle]');
             if (await more.count()) await more.first().click();
             await page.waitForTimeout(400);
-            for (const k of await page.evaluate(() => [...document.querySelectorAll('.ptile')].map((t) => (t.classList.contains('day-tonight') ? 'TONIGHT' : t.classList.contains('day-tomorrow') ? 'TOMORROW' : 'plain')))) kinds.add(k);
+            for (const k of await page.evaluate(() => [...document.querySelectorAll('.ptile')].map((t) => (t.classList.contains('day-tonight') ? 'TONIGHT' : t.classList.contains('day-tomorrow') ? (/TMRW/.test(t.innerText) ? 'TMRW' : 'TOMORROW') : 'plain')))) kinds.add(k);
             for (const p of await page.evaluate(findClipping, { root: 'body' })) found.push(`${who}: ${p}`);
             await ctx.close();
           }
-          // Zip 111: player tiles never say TOMORROW (a game tomorrow is a plain weekday tile).
-          assert(kinds.has('TONIGHT') && !kinds.has('TOMORROW') && kinds.has('plain'), `tile kinds seen: ${[...kinds].join(',')}`);
+          // Zip 145: a player tile for a game tomorrow says TMRW, never TOMORROW or TOM.
+          assert(kinds.has('TONIGHT') && kinds.has('TMRW') && !kinds.has('TOMORROW') && kinds.has('plain'), `tile kinds seen: ${[...kinds].join(',')}`);
           assert(found.length === 0, `${found.length} problems: ${found.slice(0, 5).join(' | ')}`);
         });
 
@@ -619,6 +619,18 @@ async function main() {
       await org.page.locator('.pretend-bar', { hasText: 'Demo, nothing is saved' }).waitFor();
       await org.page.waitForLoadState('networkidle');
       await org.page.waitForTimeout(800);
+      // The first screen is still the real moment's until the demo copy has answered (it is built on this phone, so no request to wait for):
+      // wait until the page has stopped changing.
+      await org.page.evaluate(async () => {
+        let last = '';
+        let since = Date.now();
+        const end = Date.now() + 25000;
+        while (Date.now() < end && Date.now() - since < 2500) {
+          const now = document.querySelector('main.page')?.innerHTML ?? '';
+          if (now !== last) [last, since] = [now, Date.now()];
+          await new Promise((r) => setTimeout(r, 200));
+        }
+      });
       const at = await org.page.evaluate(() => document.querySelector('.pretend-bar')?.textContent || '');
       // The pretend moment, read from the page's own clock (the app's src/lib.ts module, the same instance the screens use).
       pretendAt[label] = await org.page.evaluate(async () => (await import('/src/lib.ts')).pretendMs());

@@ -140,7 +140,8 @@ function ShortRow({ ctx, s, fx, onToggle }: { ctx: AdminCtx; s: AdminSessionView
   // The second line is always one line (it is cut off with an ellipsis): who is in, or when booking opens. Never a sentence or a button.
   // Zip 9 "Short games": a 1.5 hour game's row says so on its second line ("1.5 hr game · $11 each"); the names show when it opens.
   const tag = canceled ? null : shortGameLine(ctx, s);
-  const second = canceled ? (s.cancelReason ?? 'Canceled') : tag ? tag : court.kind === 'later' ? court.text : names.length > 0 ? lineText(inLine) : 'Nobody in yet';
+  // Zip 181: a canceled game with no reason says when it was (the title and the pill already say Canceled).
+  const second = canceled ? (s.cancelReason ?? start) : tag ? tag : court.kind === 'later' ? court.text : names.length > 0 ? lineText(inLine) : 'Nobody in yet';
   // Zip 121 "CourtReserve sync" (only while on): the court circle at the far right instead of the Booked / Not booked words. Auto-in (Alex,
   // Dec 3): no In or Out on the row at all (his one way out is the gear's "Out, keep court").
   const cr = crOn(ctx.d);

@@ -183,7 +183,7 @@ async function main() {
 
   for (const scheme of ['light', 'dark']) {
     for (const width of [390, 360, 320]) {
-      await check(`Quinn ${width} px ${scheme}: the amber owe card says "You owe $3 more" / final price $14 (4 played), with Pay and I paid; no credit-back card`, async () => {
+      await check(`Quinn ${width} px ${scheme}: the amber owe card says "You owe $3 more" / final price $14 (4 played), with Pay (I paid is on the Pay sheet since Zip 166); no credit-back card`, async () => {
         const { ctx, page } = await openPlayer('Quinn', width, scheme);
         const cards = await cardInfo(page);
         assert(cards.length === 1, `one card, got ${JSON.stringify(cards.map((c) => c.title))}`);
@@ -191,7 +191,7 @@ async function main() {
         assert(c.tone === 'amber' && !c.after, 'the amber owe card');
         assert(c.title === 'You owe $3 more', `title ${c.title}`);
         assert(c.sub === 'Fri, Nov 6: final price $14 (4 played)', `sub ${c.sub}`);
-        assert(c.pay && c.links.includes('I paid'), `Pay ${c.pay}, links ${c.links}`);
+        assert(c.pay && !c.links.includes('I paid'), `Pay ${c.pay}, links ${c.links}`);
         assert(c.left >= 0 && c.right <= width, 'inside the screen');
         await noSideways(page, `${width} ${scheme}`);
         await shot(page, `quinn-${width}-${scheme}`);
@@ -305,8 +305,8 @@ async function main() {
   });
 
   // ------------------------------------------------------------------------------------------------ the dark look, every alert card type
-  // Who shows which card in the fake world (with ?alerts=all): Casey credit adjusted + Want in; Jordan "You owe $N total"; Gray owes one game;
-  // Blake "You no longer owe"; Indy the moved game; Harper Want in; Parker after-game; Quinn owes more.
+  // Who shows which card in the fake world (with ?alerts=all): Casey credit adjusted; Jordan "You owe $N total"; Gray owes one game;
+  // Blake "You no longer owe"; Indy the moved game; Parker after-game; Quinn owes more.
   const PEOPLE = ['Casey', 'Jordan', 'Gray', 'Blake', 'Indy', 'Harper', 'Parker', 'Quinn'];
   const look = (page) =>
     page.evaluate(() => {
@@ -392,9 +392,9 @@ async function main() {
       }
     });
   }
-  await check('dark look covers each card type (owe one and several, owe more, no longer owe, credit adjusted, Want in, moved game, credit back)', async () => {
+  await check('dark look covers each card type (owe one and several, owe more, no longer owe, credit adjusted, moved game, credit back)', async () => {
     const list = [...types].join(' | ');
-    for (const re of [/amber:You owe \$N total/, /amber:You owe \$N for/, /amber:You owe \$N more/, /blue:You no longer owe/, /blue:Credit adjusted/, /green:DAY/, /blue:DAY.*moved|blue:.*moved|blue:DAY/, /blue:\$N back to your credit/])
+    for (const re of [/amber:You owe \$N total/, /amber:You owe \$N for/, /amber:You owe \$N more/, /blue:You no longer owe/, /blue:Credit adjusted/, /blue:DAY.*moved|blue:.*moved|blue:DAY/, /blue:\$N back to your credit/])
       assert(re.test(list), `missing ${re} in ${list}`);
   });
   await check('dark look on the banner ("Alex sent your $10", errors) and the cash-out question: the same rules', async () => {

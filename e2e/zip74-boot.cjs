@@ -14,7 +14,7 @@ const assert = (c, m) => {
   if (!c) throw new Error(m);
 };
 
-async function boot({ port = Number(process.env.E2E_PORT) || 5476, seedIso = '2026-11-19T14:00:00.000Z', nowMs = Date.parse('2026-11-19T15:00:00.000Z'), name = 'zip74', calm = true, flags = [] } = {}) {
+async function boot({ port = Number(process.env.E2E_PORT) || 5476, seedIso = '2026-11-19T14:00:00.000Z', nowMs = Date.parse('2026-11-19T15:00:00.000Z'), name = 'zip74', calm = true, stages = calm, flags = [] } = {}) {
   const BASE = `http://localhost:${port}`;
   const PIN = /PIN `(\d{6})`/.exec(readFileSync(path.join(ROOT, 'docs/PREVIEW_FAKE_DB.md'), 'utf8'))[1];
   const dbFile = path.join(ROOT, '.data', `${name}-e2e.sqlite`);
@@ -25,7 +25,7 @@ async function boot({ port = Number(process.env.E2E_PORT) || 5476, seedIso = '20
   if (await fetch(`${BASE}/api/status`).then((r) => r.ok, () => false)) throw new Error(`port ${port} is already in use`);
   const server = spawn('npx', ['vite', '--port', String(port), '--strictPort'], {
     cwd: ROOT,
-    env: { ...process.env, DEV_DB: dbFile, SETUP_TOKEN: `${name}-setup-token-0123456789`, DEV_CLOCK: '1', PREVIEW_CALM: calm ? 'on' : 'off', PB_PREVIEW_BUILD: '1' },
+    env: { ...process.env, DEV_DB: dbFile, SETUP_TOKEN: `${name}-setup-token-0123456789`, DEV_CLOCK: '1', PREVIEW_CALM: stages ? 'on' : 'off', PB_PREVIEW_BUILD: '1' },
     stdio: process.env.E2E_SERVER_LOG ? ['ignore', openSync(process.env.E2E_SERVER_LOG, 'w'), openSync(process.env.E2E_SERVER_LOG, 'a')] : 'ignore',
     detached: true,
   });

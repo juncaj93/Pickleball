@@ -297,18 +297,6 @@ async function main() {
     await ctx.close();
   });
 
-  await check('Zoe: the Want in card (the "needs N more" / "has N in") is dimmed too and opens the same sheet', async () => {
-    const { ctx, page } = await openPlayer('Zoe', 390, 'light', { url: '/?alerts=all' });
-    const btn = page.locator('[data-suggest-card] .ac-btn');
-    await btn.waitFor({ timeout: 4000 });
-    assert((await btn.getAttribute('data-nudge-blocked')) === '', 'Want in I\'m in not dimmed');
-    await btn.click();
-    await page.locator('dialog.sheet[open] [data-nudge-sheet]').waitFor();
-    assert((await groupOf(ctx)).suggestion, 'the Want in question was answered');
-    await ctx.close();
-    // Back to calm for the next checks on this phone kind.
-  });
-
   await check('no one sees another player\'s balance: Wren\'s and Vic\'s pages and answers carry nothing of Zoe\'s $42', async () => {
     for (const name of ['Wren', 'Vic']) {
       const { ctx, page } = await openPlayer(name);

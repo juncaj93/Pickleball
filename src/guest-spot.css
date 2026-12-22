@@ -96,8 +96,10 @@
 .ps-guest-row .ps-sub .ps-owes {
   font-size: inherit;
 }
+/* Zip 181: a long name wraps ("Guest of Christopher Vanderberg" ran under the three dots on a small phone). */
 .ps-guest-row .ps-guest-of {
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* Zip 42 round 2 (mocks who_played_guest_out / _host_out): the guest's own tile on the Who played sheet, right after the host. "Parker's

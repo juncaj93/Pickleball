@@ -150,7 +150,8 @@
   font-size: 16px;
   font-weight: 800;
   white-space: normal;
-  overflow-wrap: break-word;
+  /* Zip 181: "anywhere", not "break-word": with Safari's bigger text the longest name gives way, so the columns never run past the card. */
+  overflow-wrap: anywhere;
   min-width: 0;
 }
 .pr-hidden {

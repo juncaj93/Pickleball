@@ -72,6 +72,20 @@
     font-size: 0.95rem;
   }
 }
+/* Zip 181: the smallest phones (320 px): a slimmer pill, so "The Cold Open" and "Pay by Mon 7 PM" are not cut to "The Cold ...". */
+@media (max-width: 340px) {
+  .tm146-head.tm-hc-head {
+    padding-right: 8px;
+  }
+  .tm146-head .tm-hc-top {
+    gap: 6px;
+    padding-inline: 10px 4px;
+  }
+  .tm146-head .tm-chip.tm-hc-pill {
+    padding-inline: 8px;
+    font-size: 0.8125rem;
+  }
+}
 .tm146-gear {
   flex: 0 0 auto;
   display: grid;
