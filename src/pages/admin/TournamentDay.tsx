@@ -8,6 +8,7 @@ import type { AdminDayGame, AdminDayTeam, AdminDayView, AdminTournamentView } fr
 import { levelShort } from '../../../shared/tournament';
 import { groupName, totalLabel } from '../../../shared/tournamentSchedule';
 import { api, ApiError, VIEW_ONLY_MESSAGE } from '../../lib';
+import { orNothing } from '../../staleFile';
 import { AlertCard } from '../../AlertCard';
 import { Sheet, useToast } from '../../ui';
 import type { AdminCtx } from '../Admin';
@@ -25,7 +26,7 @@ import { OverachieverList } from './OverachieverList';
 
 // The court picker (the site's court map) is loaded when the published card draws it, not with this file: a static import here would pull
 // src/GameDay.tsx (and its styles) in ahead of the other organizer screens in the one-file build, changing the style order (tests/zip48-split).
-const CourtRow = lazy(() => import('../../GameDay').then((m) => ({ default: m.CourtRow })));
+const CourtRow = lazy(orNothing(() => import('../../GameDay').then((m) => ({ default: m.CourtRow }))));
 
 function errText(err: unknown): string {
   if (err instanceof ApiError) return err.status === 403 && /view only/i.test(err.message) ? VIEW_ONLY_MESSAGE : err.message;

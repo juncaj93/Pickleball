@@ -1,7 +1,8 @@
 // Zip 55 "Tournaments": where the pinned ticket card goes on the player's Home. The card and its sheets are their own download
 // (src/tournament/TournamentHome.tsx), fetched only when the server sends a tournament for this phone, so the player download stays the size
 // it was (tests/zip48-split.test.ts budget) and a phone with the switch off never fetches it. While it arrives, a plain dark card of the
-// same size holds the place (no jump). If it cannot be fetched (an old page after a deploy), nothing shows; the next reload brings it.
+// same size holds the place (no jump). If it cannot be fetched (an old page after a deploy), the page reloads once (Zip 181, src/staleFile.ts); without a signal
+// nothing shows and the next reload brings it.
 //
 // Zip 62 (🎾62.speed): a phone whose last games answer had a card starts the card's file the moment the page opens (src/main.tsx; usually from
 // the phone's cache), side by side with the games answer, and the organizer's phone does the same once the dashboard has a tournament (View as).
@@ -13,6 +14,7 @@ import type { GroupView } from '../shared/api';
 import type { PlayerTournamentView } from '../shared/tournament';
 import { storageGet, storageRemove, storageSet } from './lib';
 import { refetchFailedStyles } from './adminRecover';
+import { orNothing } from './staleFile';
 import './tournament-slot.css';
 
 /** Zip 56: the three group facts the ticket's Pay sheet reads (the site's own sheet, src/PaySheet.tsx), and the player's name for the Venmo note. */
@@ -31,7 +33,6 @@ export type TournamentPayInfo = {
 /** `notice`: Zip 63: the date alert (Zip 60), drawn right under the pay countdown and above the card. */
 type HomeProps = { t: PlayerTournamentView; onChanged: () => Promise<unknown>; pay: TournamentPayInfo; notice?: ReactNode; countdownRoom?: number };
 type HomeModule = { default: (p: HomeProps) => ReactElement | null };
-const Nothing = (_: HomeProps) => null;
 
 /** Zip 62: the card's file once it has arrived (null until then). */
 let loaded: HomeModule | null = null;
@@ -74,13 +75,7 @@ export function rememberTournament(seen: boolean): void {
 /** Zip 62: the last games answer this phone got had a tournament card, so the next page open starts its file at once. */
 export const tournamentSeen = (): boolean => storageGet(SEEN_KEY) === '1';
 
-const TournamentHome = lazy(async (): Promise<HomeModule> => {
-  try {
-    return loaded ?? (await early) ?? (await fetchHome());
-  } catch {
-    return { default: Nothing };
-  }
-});
+const TournamentHome = lazy(orNothing<HomeProps>(async () => loaded ?? (await early) ?? (await fetchHome())));
 
 export function TournamentSlot({ t, onChanged, pay, notice, countdownRoom }: HomeProps) {
   // Zip 62: decided once for this card, so it never switches between the two ways while it is on screen (that would start it over).

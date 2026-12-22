@@ -9,7 +9,8 @@
 // - No signal: the reload would show the phone's own "cannot open the page" screen, so instead a friendly "Try again" screen shows, and it
 //   tries again by itself when the phone says it is back online.
 
-import { afterLoadFailed, refetchFailedStyles, RELOAD_KEY, siteAnswers } from './adminRecover';
+import { refetchFailedStyles, siteAnswers } from './adminRecover';
+import { reloadForNewFiles } from './staleFile';
 
 export { isAdminPath } from './adminRecover';
 export { isOrganizerPhone, markOrganizerPhone } from './organizerPhone';
@@ -43,15 +44,6 @@ export function loadAdmin(): Promise<AdminModule> {
   return pending;
 }
 
-function readReloadAt(): number | null {
-  try {
-    const v = Number(sessionStorage.getItem(RELOAD_KEY));
-    return Number.isFinite(v) && v > 0 ? v : null;
-  } catch {
-    return null;
-  }
-}
-
 /** How long one try may take before the Try again screen shows (the fetch keeps going behind it and draws Admin if it lands). */
 export const SLOW_MS = 15_000;
 
@@ -75,23 +67,7 @@ export async function loadOrRecover(userAsked: boolean): Promise<'loaded' | 'rel
     }
     return 'slow';
   } catch {
-    const online = await siteAnswers();
-    const next = afterLoadFailed({ online, userAsked, lastReloadAt: readReloadAt(), nowMs: Date.now() });
-    if (next === 'reload') {
-      let written = false;
-      try {
-        sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
-        written = sessionStorage.getItem(RELOAD_KEY) !== null;
-      } catch {
-        written = false;
-      }
-      if (written || userAsked) {
-        window.location.reload();
-        return 'reloading';
-      }
-      return 'failed';
-    }
-    return online ? 'failed' : 'offline';
+    return reloadForNewFiles(userAsked);
   } finally {
     clearTimeout(timer);
   }

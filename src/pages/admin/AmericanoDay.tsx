@@ -5,6 +5,7 @@
 import { lazy, Suspense, useState } from 'react';
 import type { AdminRoundGame, AdminRoundsView, AdminTournamentView } from '../../../shared/tournament';
 import { api, ApiError, VIEW_ONLY_MESSAGE } from '../../lib';
+import { orNothing } from '../../staleFile';
 import { AlertCard } from '../../AlertCard';
 import { Sheet, useToast } from '../../ui';
 import { AMERICANO_CAP_NOTE, MAX_SCORE, americanoSideMax, scoreHint } from '../../../shared/scores';
@@ -19,7 +20,7 @@ import { AMERICANO_TIED_WORDS, americanoRuleWords } from '../../../shared/americ
 import { OverachieverList } from './OverachieverList';
 import './tournament-day.css';
 
-const CourtRow = lazy(() => import('../../GameDay').then((m) => ({ default: m.CourtRow })));
+const CourtRow = lazy(orNothing(() => import('../../GameDay').then((m) => ({ default: m.CourtRow }))));
 
 function errText(err: unknown): string {
   if (err instanceof ApiError) return err.status === 403 && /view only/i.test(err.message) ? VIEW_ONLY_MESSAGE : err.message;

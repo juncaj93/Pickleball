@@ -6,7 +6,7 @@
  *   - the title says the weekday only when the game is 1 to 6 days away
  * Fake group, fake clock: Fri Oct 30, 9:00 AM Eastern (Thu Nov 5 is 6 days away).
  *
- *   node e2e/want-in.cjs      (also run by npm run test:e2e)
+ *   node e2e/want-in.cjs      (by hand only: retired in Zip 164, see e2e/suite.cjs)
  */
 const { spawn } = require('node:child_process');
 const { rmSync, mkdirSync } = require('node:fs');

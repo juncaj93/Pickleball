@@ -7,6 +7,7 @@ import type { ChampionsView } from '../shared/champions';
 import { api } from './lib';
 import { Sheet } from './ui';
 import { refetchFailedStyles } from './adminRecover';
+import { reloadForNewFiles } from './staleFile';
 import './champions.css';
 
 type SheetProps = { open: boolean; view: ChampionsView | null; failed: boolean; onRetry: () => void; onClose: () => void };
@@ -58,7 +59,7 @@ export function CupButton({ path, held }: { path: ChampionsPath; held?: boolean 
       .then((v) => n === asked.current && setView(v))
       .catch(() => n === asked.current && setFailed(true));
   }, [path]);
-  const loadFile = useCallback(() => {
+  const loadFile = useCallback((again = false) => {
     if (sheetFile) {
       setWall(() => sheetFile);
       return;
@@ -66,7 +67,8 @@ export function CupButton({ path, held }: { path: ChampionsPath; held?: boolean 
     setFileFailed(false);
     fetchSheet().then(
       (c) => setWall(() => c),
-      () => setFileFailed(true),
+      // Zip 181: gone after a deploy: the page reloads once (src/staleFile.ts). Else the plain sheet with Try again.
+      () => void reloadForNewFiles(again).then((r) => r !== 'reloading' && setFileFailed(true)),
     );
   }, []);
   return (
@@ -94,7 +96,7 @@ export function CupButton({ path, held }: { path: ChampionsPath; held?: boolean 
           <Sheet calmFocus open={open} title="Champions" onClose={() => setOpen(false)}>
             <div className="cw-file-failed">
               <p>Could not load the champions.</p>
-              <button type="button" className="btn secondary" onClick={loadFile}>
+              <button type="button" className="btn secondary" onClick={() => loadFile(true)}>
                 Try again
               </button>
             </div>

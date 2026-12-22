@@ -69,10 +69,11 @@ import { isOrganizerPhone, preloadAdminSoon } from '../adminChunk';
 import { Medals, MedalsContext } from '../Medals';
 import { WinsProvider } from '../WinsSheet';
 import { CupButton } from '../Champions';
+import { orNothing } from '../staleFile';
 import { hasChampions } from '../../shared/champions';
 import { REVEAL_OVER_HOLD_MS } from '../../shared/reveal';
 // Zip 58: the ticker and the congratulations card are their own small file, fetched only when a tournament has winners to show.
-const TourAwards = lazy(() => import('../TourAwards'));
+const TourAwards = lazy(orNothing(() => import('../TourAwards')));
 import type { PrizeKind, PrizePhase } from '../../shared/prizeReveal';
 import type { PlayerTournamentView } from '../../shared/tournament';
 

@@ -25,6 +25,7 @@ import { EXTENDED_TIME } from '../shared/extension';
 import { SECOND_CHANCE, SECOND_CHANCE_TEST } from '../shared/secondChance';
 import { PREVIEW_CALM } from '../shared/previewCalm';
 import { leavingWithHolds } from './undoHold';
+import { reloadForNewFiles } from './staleFile';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 export class ApiError extends Error {
@@ -149,7 +150,13 @@ export function appNow(): number {
 
 function demoCopy() {
   if (!sandbox) {
-    const loading = import('./demo/load').then((m) => m.loadSandbox());
+    const loading = import('./demo/load')
+      .catch(async (err: unknown) => {
+        // Zip 181: a page open across a deploy: the file is gone, so the page reloads once (src/staleFile.ts); until then it stays "loading".
+        if ((await reloadForNewFiles()) === 'reloading') return new Promise<never>(() => {});
+        throw err;
+      })
+      .then((m) => m.loadSandbox());
     loading.catch(() => {
       if (sandbox === loading) sandbox = null;
     });
@@ -301,7 +308,8 @@ export async function api<T>(method: string, path: string, body?: unknown, opts:
     try {
       copy = await demoCopy();
     } catch (err) {
-      throw new ApiError(0, 'demo_failed', err instanceof Error ? err.message : "Couldn’t start the demo.");
+      // Only our own words (src/demo/load.ts): the browser's ("Importing a module script failed.") mean nothing to anyone.
+      throw err instanceof ApiError ? err : new ApiError(0, 'demo_failed', 'Couldn’t start the demo. Check your signal and try again.');
     }
     return answer<T>(await copy.request(method, path, body, headers, appNow()));
   }
