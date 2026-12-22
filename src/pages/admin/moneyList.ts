@@ -19,6 +19,52 @@ export const remindRows = (s: AdminSessionView) => unpaidRows(s).filter((r) => !
 /** What is still owed on a game, in cents: the people in unpaidRows, added up. */
 export const owedCentsOf = (s: AdminSessionView) => unpaidRows(s).reduce((sum, r) => sum + r.owesCents, 0);
 
+/** Zip 176: the guest on this seat who has their own share (a confirmed guest who is on the price), else null. */
+export const pairOf = (r: AdminRosterEntry) => (r.status === 'confirmed' && !r.lateFee && r.guest?.status === 'confirmed' && r.guest.shareCents !== undefined && r.guest.played !== false ? r.guest : null);
+
+/** Zip 176: one person on the Money page. `who` is set only for the two halves of a host and guest; `name` is the guest's on a guest row. */
+export type MoneyPerson = AdminRosterEntry & { who?: 'host' | 'guest'; hostName?: string };
+
+/**
+ * Zip 176: a host and guest as two rows (the money is still one record on the host's seat): each row's paid mark and amount is that person's
+ * share. Everyone else comes back untouched.
+ */
+export function peopleOf(r: AdminRosterEntry): MoneyPerson[] {
+  const g = pairOf(r);
+  if (!g) return [r];
+  const seatPaid = r.paymentStatus === 'paid';
+  const share = g.shareCents!;
+  const hostPaid = !!g.hostPaid;
+  const guestPaid = !!g.paid;
+  const host: MoneyPerson = {
+    ...r,
+    who: 'host',
+    paymentStatus: hostPaid ? 'paid' : 'unpaid',
+    owesCents: hostPaid ? 0 : (g.hostOwesCents ?? share),
+    paymentAmountCents: seatPaid ? r.paymentAmountCents : hostPaid ? share : null,
+  };
+  const guest: MoneyPerson = {
+    ...r,
+    who: 'guest',
+    name: g.name,
+    hostName: r.name,
+    paymentStatus: guestPaid ? 'paid' : 'unpaid',
+    owesCents: guestPaid ? 0 : (g.guestOwesCents ?? share),
+    creditCents: 0,
+    extCents: undefined,
+    selfPaid: false,
+    paymentAmountCents: guestPaid ? share : null,
+  };
+  return [host, guest];
+}
+
+/** Zip 176: who a Remind is for, counted by person (a guest who owes counts too). */
+export const remindPeople = (s: AdminSessionView): MoneyPerson[] =>
+  remindRows(s).flatMap((r) => {
+    const owing = peopleOf(r).filter((p) => p.owesCents > 0);
+    return owing.length ? owing : [r];
+  });
+
 export type MoneyGameKind = 'money' | 'waiting' | 'closed';
 
 /**

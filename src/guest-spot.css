@@ -32,23 +32,19 @@
    the host row on top, the guest row under it, indented with a small connector line, a thin dashed divider between them, rounded outer
    corners and a gap after the group. Rows without a guest are untouched. */
 .ps {
-  --gs-pair: var(--ok-bg);
-  --gs-link: var(--ok-fg);
+  --gs-link: var(--ink-2);
   --gs-dash: var(--line);
 }
 
+/* Zip 176: no fill behind a host and guest (green read as "paid"): the bracket and the dashed divider hold the pair together. */
 .ps-card > .ps-pair {
   list-style: none;
-  margin: 6px;
-  border-radius: 14px;
-  background: var(--gs-pair);
-  overflow: hidden;
+  margin: 0 6px;
 }
-.ps-card > .ps-pair:first-child {
-  margin-top: 6px;
-}
-.ps-card > .ps-pair + .ps-row {
-  border-top: 0;
+.ps-card > .ps-pair + .ps-row,
+.ps-card > .ps-row + .ps-pair,
+.ps-card > .ps-pair + .ps-pair {
+  border-top: 1px solid var(--line);
 }
 .ps-pair-rows {
   list-style: none;
