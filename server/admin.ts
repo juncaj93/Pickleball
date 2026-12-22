@@ -1674,6 +1674,8 @@ export async function applyPayment(
   seen: string | null = null,
   /** Zip 159: more details for the History line of a Mark paid (the Venmo email's `venmo: true`). Absent: exactly as before. */
   auditExtra?: Record<string, unknown>,
+  /** Zip 175: an Unmark that only takes off an I paid still waiting (one confirmed at the same moment stays, nothing changes). */
+  onlyClaim = false,
 ) {
   const roster = await loadRoster(ctx.db, session.id);
   // The organizer pays the venue, not the other players. Their Mark paid / Unmark mean "Court paid" / "Court due".
@@ -1869,12 +1871,12 @@ export async function applyPayment(
       // The money back from this payment (paid above the final price), and (Zip 49 review) credit a trim gave back from this still-paid seat,
       // go back together: Zip 52, all or nothing with the "unpaid" step below (or the Unmark is refused below and nothing moves).
       // Zip 167 (review): a player's own Didn't pay never ends credit on a seat that was confirmed in the meantime (self_paid_at gone).
-      ...undoSeatBackStatements(ctx.db, session.id, playerId, ctx.nowIso, finalizeAsRead, !!self),
+      ...undoSeatBackStatements(ctx.db, session.id, playerId, ctx.nowIso, finalizeAsRead, !!self || onlyClaim),
       ctx.db
         .prepare(
           `UPDATE session_players SET payment_status = CASE WHEN status = 'confirmed'${fee ? ` OR ${OPEN_FEE('session_players')}` : ''} THEN 'unpaid' ELSE 'not_applicable' END,
              paid_at = NULL, payment_amount_cents = NULL, self_paid_at = NULL, payment_updated_at = ?1, updated_at = ?1
-           WHERE session_id = ?2 AND player_id = ?3 AND payment_status = 'paid' AND refunded_at IS NULL${self ? ' AND self_paid_at IS NOT NULL' : ''}
+           WHERE session_id = ?2 AND player_id = ?3 AND payment_status = 'paid' AND refunded_at IS NULL${self || onlyClaim ? ' AND self_paid_at IS NOT NULL' : ''}
              AND NOT EXISTS (SELECT 1 FROM credit_ledger WHERE kind = 'kept' AND session_id = ?2 AND player_id = ?3 AND ended_at IS NULL AND reason = 'finalized')
              AND NOT ${TRIM_BACK_LIVE}
              AND (SELECT COALESCE(finalized_at, '') || ':' || COALESCE(final_price_cents, -1) FROM sessions WHERE id = ?2) = ?4`,

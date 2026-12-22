@@ -108,13 +108,12 @@ describe('a Pick who card stays while somebody it could be still owes', () => {
     expect(w.seat(w.games[0].id, 'Blair').payment_status).toBe('paid');
     expect(await w.cards()).toMatchObject([{ cents: 1000, action: 'pick' }]);
   });
-  it('a ticket: the card goes once that player’s ticket is paid', async () => {
+  it('a ticket nobody could be named for: the card stays until Alex answers it, also when one of them had paid before', async () => {
     const w = await world({ players: ['Ryan S.', 'Ryan T.'] });
     const t = await tournament(w, ['Ryan S.', 'Ryan T.']);
-    await w.send({ from: 'Morgan Vale', amount: '$16.00', note: t.note('Ryan') });
     expect(await w.send({ from: 'Ryan Smith', amount: '$16.00', note: t.note('Ryan') })).toMatchObject(MARKED);
-    expect(await w.send({ from: 'Ryan Tate', amount: '$16.00', note: t.note('Ryan') })).toMatchObject(MARKED);
-    expect(await w.cards()).toEqual([]);
+    await w.send({ from: 'Morgan Vale', amount: '$16.00', note: t.note('Ryan') });
+    expect(await w.cards()).toMatchObject([{ payer: 'Morgan Vale', action: 'pick' }]);
   });
 });
 
@@ -218,5 +217,147 @@ describe('smaller ones', () => {
       expect(unknownPaidSubject(s), s).toEqual({ amountCents: 1 });
     }
     expect(gameNote('2026-12-23T00:30:00.000Z', 'Jake')).toBe('Pickleball Tue Dec 22 - Jake');
+  });
+});
+
+// ---------- the second look at the fixes ----------
+
+/** Every database answer takes a turn, so two calls run through each other. Returns the way back. */
+function staggered(w: World) {
+  const db = w.app.env.DB as any;
+  w.app.env = { ...w.app.env, DB: { ...db, prepare: (q: string) => wrap(db.prepare(q)), batch: async (l: any[]) => (await turn(), db.batch(l.map((x) => x.real ?? x))) } as never };
+  return () => {
+    w.app.env = { ...w.app.env, DB: db };
+  };
+}
+const after = async <T>(turns: number, work: () => Promise<T>) => {
+  for (let i = 0; i < turns; i++) await turn();
+  return work();
+};
+
+describe('two phones at once', () => {
+  it('the same $14 card tapped twice, at any moment: only his own share is ever marked', async () => {
+    for (let gap = 0; gap < 40; gap += 1) {
+      const w = await world({ players: ['Ryan'] });
+      await send14(w);
+      w.app.advance(1000);
+      await w.join(w.games[0].id, 'Ryan');
+      await w.guest(w.games[0].id, 'Ryan', 'Cam');
+      const [c] = await w.cards();
+      const back = staggered(w);
+      const r = await Promise.all([w.tap(c.id, 'paid'), after(gap, () => w.tap(c.id, 'paid'))]);
+      back();
+      expect(r.map((x) => x.status).sort(), `gap ${gap}`).toEqual([200, 409]);
+      expect((await rowOf(w, 'Ryan')).owesCents, `gap ${gap}`).toBe(1400);
+      expect(w.log().every((x) => !String(x.reason).startsWith('tap:'))).toBe(true);
+    }
+  }, 60_000);
+  it('an I paid of $28, a $28 card and a $14 card tapped at once: the $28 stays paid', async () => {
+    for (let gap = 0; gap < 32; gap += 2) {
+      const w = await pair();
+      // Both came before the I paid could be matched: held by hand here.
+      await w.iPaid(w.games[0].id, 'Ryan');
+      await send14(w);
+      await w.send({ from: 'Ryan Smith', amount: '$30.00', who: 'Ryan' });
+      w.app.db.raw.prepare('UPDATE venmo_held SET amount_cents = 2800 WHERE amount_cents = 3000').run();
+      const cards = await w.cards();
+      const back = staggered(w);
+      const r = await Promise.all([w.tap(cards.find((c) => c.cents === 2800)!.id, 'paid'), after(gap, () => w.tap(cards.find((c) => c.cents === 1400)!.id, 'paid'))]);
+      back();
+      expect(r[0].status, `gap ${gap}`).toBe(200);
+      expect((await rowOf(w, 'Ryan')).owesCents, `gap ${gap}`).toBe(0);
+    }
+  }, 60_000);
+  it('a Mark paid that died halfway gives its turn up after 30 seconds', async () => {
+    const w = await world({ players: ['Ryan'] });
+    await w.join(w.games[0].id, 'Ryan');
+    await w.send({ from: 'Ryan Smith', amount: '$9.00', who: 'Ryan' });
+    const [c] = await w.cards();
+    w.app.db.raw.prepare('UPDATE venmo_seen SET reason = ?').run(`tap:${new Date(w.app.now).toISOString()}:gone`);
+    expect(await w.line()).toMatch(/ignored$/);
+    w.app.advance(31_000);
+    expect((await w.tap(c.id, 'paid')).status).toBe(200);
+    expect((await rowOf(w, 'Ryan')).owesCents).toBe(0);
+  });
+  it('Mark paid on a card already ignored on another phone: refused, nothing marked', async () => {
+    const w = await world({ players: ['Ryan'] });
+    await w.join(w.games[0].id, 'Ryan');
+    await w.send({ from: 'Ryan Smith', amount: '$9.00', who: 'Ryan' });
+    const [c] = await w.cards();
+    await w.tap(c.id, 'ignore');
+    expect((await w.tap(c.id, 'paid')).status).toBe(409);
+    expect((await rowOf(w, 'Ryan')).owesCents).toBe(1400);
+  });
+});
+
+describe('money that never came is never counted', () => {
+  it('I paid $14, final price $11, $11 came: marked at $11, no $3 credit; $9 came: the same', async () => {
+    for (const amount of ['$11.00', '$9.00']) {
+      const w = await world();
+      const id = w.games[0].id;
+      await w.join(id, 'Blair', 'Casey', 'Devon', 'Emery', 'Frankie');
+      await w.iPaid(id, 'Blair');
+      expect(await w.finalize(id)).toBe(1100);
+      expect(await w.send({ from: 'Blair Stone', amount, who: 'Blair' })).toMatchObject({ reason: 'amount' });
+      const [c] = await w.cards();
+      expect((await w.tap(c.id, 'paid')).status).toBe(200);
+      expect(w.seat(id, 'Blair')).toMatchObject({ payment_status: 'paid', payment_amount_cents: 1100, self_paid_at: null });
+      expect(w.pot('Blair')).toBe(0);
+    }
+  });
+  it('his share marked by hand, then he taps I paid for the guest: the old $14 card stays Pick who', async () => {
+    const w = await pair();
+    await w.iPaid(w.games[0].id, 'Ryan');
+    await send14(w);
+    const [c] = await w.cards();
+    expect((await w.organizer.call('POST', `/api/admin/sessions/${w.games[0].id}/payment`, { playerId: w.byName.Ryan, paid: false })).status).toBe(200);
+    w.app.advance(1000);
+    const share = await w.organizer.call('POST', `/api/admin/sessions/${w.games[0].id}/guest/share`, { playerId: w.byName.Ryan, who: 'host', paid: true });
+    expect(share.status, share.text).toBe(200);
+    w.app.advance(1000);
+    await w.iPaid(w.games[0].id, 'Ryan');
+    expect((await w.cards())[0]).toMatchObject({ id: c.id, action: 'pick' });
+    expect((await w.tap(c.id, 'paid')).status).toBe(409);
+  });
+  it('a guest spot still owed after a late drop: $14 of $28 is Pick who, $28 is Mark paid', async () => {
+    const w = await pair();
+    await send14(w).then(() => undefined);
+    // (That one marked his own share: a fresh pair for the late drop.)
+    const v = await pair();
+    await v.iPaid(v.games[0].id, 'Ryan');
+    await send14(v);
+    await v.organizer.call('POST', `/api/admin/sessions/${v.games[0].id}/payment`, { playerId: v.byName.Ryan, paid: false });
+    v.app.db.raw
+      .prepare("UPDATE session_players SET status = 'withdrawn', guest_status = 'late', played = 0, payment_status = 'unpaid', late_drop_at = ? WHERE session_id = ? AND player_id = ?")
+      .run(new Date(v.app.now).toISOString(), v.games[0].id, v.byName.Ryan);
+    expect(await v.cards()).toMatchObject([{ cents: 1400, action: 'pick' }]);
+    expect((await v.tap((await v.cards())[0].id, 'paid')).status).toBe(409);
+    v.app.db.raw.prepare('UPDATE venmo_held SET amount_cents = 2800').run();
+    expect(await v.cards()).toMatchObject([{ cents: 2800, action: 'paid' }]);
+  });
+  it('a game canceled late with the fee kept: the I paid is never taken off by a tap that cannot finish', async () => {
+    const w = await pair();
+    await w.iPaid(w.games[0].id, 'Ryan');
+    await send14(w);
+    w.app.db.raw.prepare("UPDATE sessions SET status = 'canceled', canceled_by = 'organizer_fee_kept' WHERE id = ?").run(w.games[0].id);
+    const [c] = await w.cards();
+    expect(c.action).toBe('pick');
+    expect((await w.tap(c.id, 'paid')).status).toBe(409);
+    expect(w.seat(w.games[0].id, 'Ryan').self_paid_at).not.toBeNull();
+  });
+});
+
+describe('it could be somebody who has not joined yet', () => {
+  it('only one Ryan is in the game and he pays himself: Morgan’s $14 for "Ryan" stays until the other one is paid too', async () => {
+    const w = await world({ players: ['Ryan S.', 'Ryan T.'] });
+    await w.join(w.games[0].id, 'Ryan S.');
+    await w.send({ from: 'Morgan Vale', amount: '$14.00', who: 'Ryan' });
+    w.app.advance(60_000);
+    expect(await w.send({ from: 'Ryan Smith', amount: '$14.00', who: 'Ryan' })).toMatchObject(MARKED);
+    expect(await w.cards()).toHaveLength(1);
+    await w.join(w.games[0].id, 'Ryan T.');
+    expect(await w.cards()).toHaveLength(1);
+    await w.markPaid(w.games[0].id, 'Ryan T.');
+    expect(await w.cards()).toEqual([]);
   });
 });

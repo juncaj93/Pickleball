@@ -11,6 +11,7 @@ import { applyPayment, setPaymentFor } from './admin';
 import { moneyPicture } from './credit';
 import { setGuestShareFor } from './guestActions';
 import { HttpError } from './http';
+import { newId } from './crypto';
 import { getSession, loadRoster, settingsOf, sharesFor, type GroupRow, type PlayerRow, type ReadSpec, type RosterRow, type SessionRow } from './repo';
 import { ticketActionFor, ticketAnswerNow } from './tournamentTickets';
 import { ticketOf, type TicketRow } from './tournamentMoney';
@@ -22,7 +23,7 @@ import { lateFeeKind } from '../shared/lateFees';
 import type { VenmoSeenClaim } from '../shared/payCheck';
 import { formatShortDate } from '../shared/time';
 import type { AdminTournamentView } from '../shared/tournament';
-import { CARD_DAYS, seatsPaidBy, type VenmoCard } from '../shared/venmoAutoPaid';
+import { CARD_DAYS, type VenmoCard } from '../shared/venmoAutoPaid';
 import { readSiteNote } from '../shared/venmoMail';
 
 const DAY_MS = 86_400_000;
@@ -128,31 +129,34 @@ const firstName = (s: string) => s.trim().split(/\s+/)[0]?.toLowerCase() ?? '';
 export const ticketPaid = (k: { priceCents: number; creditCents: number; paidCents: number; claimCents: number }) => k.claimCents === 0 && k.creditCents + k.paidCents >= k.priceCents && k.creditCents + k.paidCents > 0;
 
 /**
- * Is there nothing left to answer about this seat: paid in full, by a mark (Alex's or an email's)? Not a waiting I paid, not a pair with one
- * share still owed, and not a seat the player's own credit covered (their Venmo money is then on nothing yet).
+ * Is there nothing left to answer about this seat: paid in full, by a mark (Alex's or an email's) made since the email came? Not a waiting
+ * I paid, not a pair with one share still owed, and not a seat the player's own credit covered (their Venmo money is then on nothing yet).
  */
-function seatDone(row: RosterRow, seat: Pick<SeatCredit, 'usedCents'>): boolean {
-  return row.payment_status === 'paid' && !row.self_paid_at && !(seat.usedCents > 0 && seat.usedCents >= (row.payment_amount_cents ?? 0));
+function seatDone(row: RosterRow, seat: Pick<SeatCredit, 'usedCents'>, receivedAt: string): boolean {
+  return row.payment_status === 'paid' && !row.self_paid_at && (row.payment_updated_at ?? '') >= receivedAt && !(seat.usedCents > 0 && seat.usedCents >= (row.payment_amount_cents ?? 0));
 }
-/** A pair whose one share was marked at or after the email came: maybe with this very money, so the site never marks the other share from it. */
+/** A pair whose one share was marked at or after the email came: maybe with this very money, so the site never marks more from this card. */
 const shareSince = (row: RosterRow, seat: Pick<SeatCredit, 'cashCents'>, receivedAt: string): boolean =>
-  !!row.guest_name && row.payment_status !== 'paid' && seat.cashCents > 0 && (row.payment_updated_at ?? '') >= receivedAt;
-/**
- * What the card's Mark paid marks. The seats the amount pays; more than everything owed: everything; an amount that fits nothing: the player
- * alone (as Alex's own Mark paid does), and never their guest. Null: only the guest still owes and the amount does not fit, so Alex picks.
- */
-function cardSeats(amountCents: number, m: SeatMoney): 'all' | 'own' | null {
-  const all = m.ownCents + m.guestCents.reduce((a, b) => a + b, 0);
-  return seatsPaidBy(amountCents, m.ownCents, m.guestCents) ?? (amountCents >= all || !m.guestCents.length ? 'all' : m.ownCents > 0 ? 'own' : null);
-}
-/** Can Mark paid on this card work right now? */
-function canMarkSeat(session: SessionRow, m: SeatMoney | null, ledger: CreditRow[], h: Pick<HeldRow, 'received_at' | 'amount_cents'>): m is SeatMoney {
-  if (!m || ((m.row.status !== 'confirmed' || session.status === 'canceled') && !lateFeeKind(m.row, session))) return false;
-  if (shareSince(m.row, seatOfRow(ledger, session.id, m.row), h.received_at)) return false;
-  if (m.claimedCents !== null && m.claimedCents === h.amount_cents) return true;
-  return m.owedCents > 0 && cardSeats(h.amount_cents, m) !== null;
-}
+  !!row.guest_name && seat.cashCents > 0 && (row.payment_updated_at ?? '') >= receivedAt;
 const seatOfRow = (ledger: CreditRow[], sessionId: string, r: RosterRow) => seatCredit(ledger, sessionId, r.player_id, { paymentStatus: r.payment_status, paidAt: r.paid_at, refundedAt: r.refunded_at });
+
+/**
+ * What this card's Mark paid does right now, or null: it is not clear enough, so the card says Pick who and nothing is guessed.
+ *   'confirm'  the I paid waiting is for exactly this amount: it is confirmed.
+ *   'all'      the amount pays everything the seat owes (or more), or the player is alone on the seat (as Alex's own Mark paid: what it owes).
+ *   'own'      a player and a guest who are both in, and the amount pays the player's share or fits nothing: only the player, never the guest.
+ */
+function cardMark(session: SessionRow, m: SeatMoney | null, ledger: CreditRow[], h: Pick<HeldRow, 'received_at' | 'amount_cents'>): 'confirm' | 'all' | 'own' | null {
+  if (!m || shareSince(m.row, seatOfRow(ledger, session.id, m.row), h.received_at)) return null;
+  const inGame = m.row.status === 'confirmed' && session.status !== 'canceled' && !lateFeeKind(m.row, session);
+  if (!inGame && !lateFeeKind(m.row, session)) return null;
+  if (m.claimedCents !== null && m.claimedCents === h.amount_cents) return 'confirm';
+  // A late fee with an I paid for another amount: only Alex can say.
+  if (!inGame && m.claimedCents !== null) return null;
+  if (m.owedCents <= 0) return null;
+  if (h.amount_cents >= m.owedCents || seatUnits(m.row) === 1) return 'all';
+  return inGame && m.guestCents.length > 0 && m.ownCents > 0 ? 'own' : null;
+}
 
 /** The line under the card's title: an unknown email's own subject, else "Tue, Dec 22" or the tournament's name from the note, else nothing. */
 export function venmoCardSub(note: string | null, subject: string | null): string {
@@ -184,24 +188,20 @@ export function venmoCardsOf(input: {
     const session = h.session_id ? input.sessions.find((s) => s.id === h.session_id) : undefined;
     const row = session && h.player_id ? (input.rosters.get(session.id) ?? []).find((r) => r.player_id === h.player_id) : undefined;
     const ticket = h.tournament_id && h.player_id && input.tour?.id === h.tournament_id ? input.tour.tickets?.find((k) => k.playerId === h.player_id) : undefined;
-    // Not sure who or which game: done once everyone it could be is paid (that first name, that day's games or that tournament's tickets), and
-    // one of them was marked since the email came. While one of them still owes, the card stays: this may be their money.
-    const same = (name: string) => !!note && firstName(name) === firstName(note.name);
-    const seats =
-      !h.player_id && note?.kind === 'game'
-        ? input.sessions
-            .filter((s) => s.status !== 'canceled' && formatShortDate(s.starts_at, input.tz) === venmoCardSub(h.note, null))
-            .flatMap((s) => (input.rosters.get(s.id) ?? []).filter((r) => r.status === 'confirmed' && same(r.display_name)).map((r) => ({ s, r })))
-        : [];
-    const tickets = !h.player_id && note?.kind === 'ticket' && input.tour?.name.toLowerCase() === note.tournament.toLowerCase() ? (input.tour.tickets ?? []).filter((k) => same(nameOf.get(k.playerId) ?? '')) : [];
+    // Not sure who or which game: done once EVERY player it could be (that first name, anyone in the group) is in and paid in every game of
+    // theirs that day, one of them marked since the email came. Until then it may be the money of one who still owes or has not joined yet.
+    const day = !h.player_id && note?.kind === 'game' ? input.sessions.filter((s) => s.status !== 'canceled' && formatShortDate(s.starts_at, input.tz) === venmoCardSub(h.note, null)) : [];
+    const people = day.length ? input.players.filter((p) => firstName(p.display_name) === firstName(note!.name)) : [];
+    const seats = people.map((p) => day.flatMap((s) => (input.rosters.get(s.id) ?? []).filter((r) => r.player_id === p.id && r.status === 'confirmed').map((r) => ({ s, r }))));
     const pickedSince =
-      (seats.length > 0 && seats.every(({ s, r }) => seatDone(r, seatOfRow(input.ledger, s.id, r))) && seats.some(({ r }) => (r.payment_updated_at ?? '') >= h.received_at)) ||
-      (tickets.length > 0 && tickets.every(ticketPaid));
-    if (input.nowMs - Date.parse(h.received_at) > CARD_DAYS * DAY_MS || (row && session && seatDone(row, seatOfRow(input.ledger, session.id, row))) || (ticket && ticketPaid(ticket)) || pickedSince) {
+      seats.length > 0 &&
+      seats.every((mine) => mine.length > 0 && mine.every(({ r }) => r.payment_status === 'paid' && !r.self_paid_at)) &&
+      seats.some((mine) => mine.some(({ s, r }) => seatDone(r, seatOfRow(input.ledger, s.id, r), h.received_at)));
+    if (input.nowMs - Date.parse(h.received_at) > CARD_DAYS * DAY_MS || (row && session && seatDone(row, seatOfRow(input.ledger, session.id, row), h.received_at)) || (ticket && ticketPaid(ticket)) || pickedSince) {
       gone.push(h.id);
       continue;
     }
-    const canMark = !!h.player_id && (h.tournament_id ? true : !!session && canMarkSeat(session, seatMoney(session, input.rosters.get(session.id) ?? [], input.group, input.ledger, h.player_id), input.ledger, h));
+    const canMark = !!h.player_id && (h.tournament_id ? true : !!session && !!cardMark(session, seatMoney(session, input.rosters.get(session.id) ?? [], input.group, input.ledger, h.player_id), input.ledger, h));
     cards.push({
       id: h.id,
       cents: h.amount_cents,
@@ -221,30 +221,55 @@ export async function dropHeld(ctx: Ctx, groupId: string, ids: string[]): Promis
   if (ids.length) await ctx.db.batch(ids.map((id) => ctx.db.prepare('DELETE FROM venmo_held WHERE id = ? AND group_id = ?').bind(id, groupId)));
 }
 
+/** A Mark paid that stopped halfway gives its turn up after this long. */
+const TURN_MS = 30_000;
+const TURN = 'tap:';
+
+/**
+ * One card's Mark paid at a time in the whole group (two phones, two cards of one pair). The turn is a mark on the email's own row, taken in one
+ * statement; the one who comes second waits for it, up to 5 seconds.
+ */
+async function withTurn<T>(ctx: Ctx, h: HeldRow, work: () => Promise<T>): Promise<T> {
+  const before = await ctx.db.prepare('SELECT reason FROM venmo_seen WHERE id = ?').bind(h.id).first<{ reason: string | null }>();
+  const reason = before?.reason?.startsWith(TURN) ? 'changed' : (before?.reason ?? null);
+  const token = `${TURN}${ctx.nowIso}:${newId()}`;
+  for (let i = 0; ; i++) {
+    const got = await ctx.db
+      .prepare("UPDATE venmo_seen SET reason = ?1 WHERE id = ?2 AND NOT EXISTS (SELECT 1 FROM venmo_seen WHERE group_id = ?3 AND reason >= ?4 AND reason < 'tap;')")
+      .bind(token, h.id, h.group_id, `${TURN}${new Date(ctx.nowMs - TURN_MS).toISOString()}`)
+      .run();
+    if ((got.meta?.changes ?? 0) === 1) break;
+    if (i >= 20) throw new HttpError(409, 'changed', 'This just changed. Look again.');
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  try {
+    return await work();
+  } finally {
+    await ctx.db.prepare('UPDATE venmo_seen SET reason = ? WHERE id = ? AND reason = ?').bind(reason, h.id, token).run().catch(() => {});
+  }
+}
+
 /**
  * POST /api/admin/venmo-card/:id { action: 'paid' | 'pick' | 'ignore' }. Mark paid marks first and deletes the row after, so nothing that breaks
- * in between loses the payment. A double tap (or a second phone) cannot pay twice: the mark refuses a seat that changed since it was read, and a
- * pair with one share marked since the email is never marked from its card again.
+ * in between loses the payment; it reads everything fresh once it is its turn, so the same card never pays twice.
  */
 export async function venmoCardTap(ctx: Ctx, body: Record<string, unknown>) {
   const group = await requireAdmin(ctx);
   const id = v.id(ctx.params.id, 'card');
   const action = v.oneOf(body.action, 'action', ['paid', 'pick', 'ignore'] as const);
   const find = () => ctx.db.prepare('SELECT * FROM venmo_held WHERE id = ? AND group_id = ?').bind(id, group.id).first<HeldRow>();
+  const drop = async () => ((await ctx.db.prepare('DELETE FROM venmo_held WHERE id = ? AND group_id = ?').bind(id, group.id).run()).meta?.changes ?? 0) === 1;
+  if (action !== 'paid') return { ok: true, changed: await drop() };
+  const answered = () => new HttpError(409, 'answered', 'This one was already answered.');
   const held = await find();
-  if (!held) return { ok: true, changed: false };
-  let changed = true;
-  if (action === 'paid') {
-    try {
-      changed = await markHeld(ctx, group, held);
-    } catch (err) {
-      // Refused because the other tap got there first: that one answered the card.
-      if (!(await find())) return { ok: true, changed: false };
-      throw err;
-    }
-  }
-  const out = await ctx.db.prepare('DELETE FROM venmo_held WHERE id = ? AND group_id = ?').bind(id, group.id).run();
-  return { ok: true, changed: changed && (action === 'paid' || (out.meta?.changes ?? 0) === 1) };
+  if (!held) throw answered();
+  return withTurn(ctx, held, async () => {
+    const now = await find();
+    if (!now) throw answered();
+    const changed = await markHeld(ctx, group, now);
+    await drop();
+    return { ok: true, changed };
+  });
 }
 
 /** The card's Mark paid, as the organizer: the seats the amount pays, else the seat as his own Mark paid takes it. False: already paid. */
@@ -260,30 +285,23 @@ async function markHeld(ctx: Ctx, group: GroupRow, h: HeldRow): Promise<boolean>
   }
   const session = h.session_id ? await getSession(ctx.db, group.id, h.session_id) : null;
   if (!session) throw new HttpError(409, 'pick_who', 'Pick who paid.');
+  // The money rows first, the seat after: a mark that lands in between shows on the seat (never new money on a seat that looks untouched).
   const read = async () => {
-    const roster = await loadRoster(ctx.db, session.id);
     const ledger = (await moneyPicture(ctx.db, group, ctx.nowMs)).ledger;
-    return { m: seatMoney(session, roster, group, ledger, h.player_id!), ledger };
+    const m = seatMoney(session, await loadRoster(ctx.db, session.id), group, ledger, h.player_id!);
+    return { m, ledger, todo: cardMark(session, m, ledger, h) };
   };
-  let { m, ledger } = await read();
+  let { m, ledger, todo } = await read();
   if (!m) throw new HttpError(409, 'not_in_session', 'That player is not in this game. Look again.');
-  if (seatDone(m.row, seatOfRow(ledger, session.id, m.row))) return false;
-  if ((m.row.status !== 'confirmed' || session.status === 'canceled') && !lateFeeKind(m.row, session))
-    throw new HttpError(409, 'not_confirmed', session.status === 'canceled' ? 'This game was canceled.' : `${m.row.display_name} is not in this game any more. Look again.`);
-  if (!canMarkSeat(session, m, ledger, h)) throw new HttpError(409, 'pick_who', 'Pick who paid.');
-  const mark = async (which: 'all' | 'own') => {
-    if (!(await markSeats(ctx, group, session, m!, which))) throw new HttpError(409, 'changed', 'This just changed. Look again.');
-    return true;
-  };
-  if (m.claimedCents !== null) {
-    // What came is what they said they sent, or the whole seat: his own Paid on the I paid, as on the Check card.
-    if (m.claimedCents === h.amount_cents || cardSeats(h.amount_cents, m) === 'all') return mark('all');
-    // They said one amount and sent another that pays only their own share (tapped I paid for $28, sent $14): the I paid comes off, then that.
-    await applyPayment(ctx, group, session, h.player_id, false, null, undefined, null, m.seen);
-    ({ m, ledger } = await read());
-    if (!canMarkSeat(session, m, ledger, h)) throw new HttpError(409, 'changed', 'This just changed. Look again.');
+  if (seatDone(m.row, seatOfRow(ledger, session.id, m.row), h.received_at)) return false;
+  if (!todo) throw new HttpError(409, 'pick_who', session.status === 'canceled' ? 'This game was canceled. Look again.' : `Look at ${m.row.display_name} in the game first.`);
+  if (m.claimedCents !== null && todo !== 'confirm') {
+    // They said one amount and another came (tapped I paid for $28 and sent $14, or for $14 before the price went down to $11): the I paid
+    // comes off, and the seat is marked for what it owes now, so nobody gets credit for money that never came.
+    await applyPayment(ctx, group, session, h.player_id, false, null, undefined, null, m.seen, undefined, true);
+    ({ m, ledger, todo } = await read());
+    if (!m || !todo || m.claimedCents !== null) throw new HttpError(409, 'changed', 'This just changed. Look again.');
   }
-  const which = cardSeats(h.amount_cents, m);
-  if (!which) throw new HttpError(409, 'pick_who', 'Pick who paid.');
-  return mark(which);
+  if (!(await markSeats(ctx, group, session, m, todo === 'own' ? 'own' : 'all'))) throw new HttpError(409, 'changed', 'This just changed. Look again.');
+  return true;
 }

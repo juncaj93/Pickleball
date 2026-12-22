@@ -37,7 +37,7 @@ describe('the card', () => {
     await w.send({ from: 'Ryan Smith', amount: '$14.00', who: 'Ryan' });
     const [c] = await w.cards();
     const both = await Promise.all([w.tap(c.id, 'paid'), w.tap(c.id, 'paid')]);
-    expect(both.map((r) => r.data.changed).sort()).toEqual([false, true]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
     const row = (await w.dash()).sessions.find((s: any) => s.id === w.games[0].id).roster.find((r: any) => r.name === 'Ryan');
     expect(row.owesCents).toBe(1400);
   });
