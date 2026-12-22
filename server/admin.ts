@@ -422,7 +422,9 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
   const venmo = await venmoHome(ctx, group.id);
   // Zip 175: the payments the site could not match, one quiet card each, only while Venmo auto-paid is on. From rows already read. A finished one
   // (its seat was marked paid somewhere else, or 14 days old) is deleted after this answer is sent.
-  const held = venmo.held.length && (await venmoAutoPaidOn(ctx, group.id)) ? venmoCardsOf({ held: venmo.held, sessions, rosters, ledger, players, tour: tourView, tz: group.timezone, nowMs: ctx.nowMs }) : { cards: [], gone: [] };
+  const held = venmo.held.length ? venmoCardsOf({ held: venmo.held, sessions, rosters, ledger, players, group, tour: tourView, tz: group.timezone, nowMs: ctx.nowMs }) : { cards: [], gone: [] };
+  // Off: no cards. The view-only PIN never sees who paid Alex.
+  if (held.cards.length && (viewOnlyCookie(ctx) || !(await venmoAutoPaidOn(ctx, group.id)))) held.cards = [];
   if (held.gone.length) ctx.waitUntil(dropHeld(ctx, group.id, held.gone).catch(() => {}));
   const payChecks = payChecksOf({
     sessions,

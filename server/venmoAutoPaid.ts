@@ -312,7 +312,8 @@ export async function cronVenmoEmail(ctx: Ctx, body: Record<string, unknown>): P
   // The claim on this Transaction ID comes first, as "no match" with nothing but the ID, the amount and the time: a second copy (Gmail
   // forwarding again, a replay, two at once) finds it taken and does nothing. Zip 175: while the switch is on, its card is written in the
   // same step (only when the claim landed), so whatever happens after this line the payment is marked or shown, never lost.
-  const on = await venmoAutoPaidOn(ctx, group.id);
+  // A switch that cannot be read is not "off": the error goes out before anything is written, and the Worker tries again.
+  const on = venmoAutoPaidAllowed(ctx.env.VENMO_AUTO_PAID) && !!(await ctx.db.prepare(SWITCH_READ).bind(group.id, VENMO_AUTO_PAID_TASK).first());
   const id = newId();
   const [claimed] = await ctx.db.batch([
     ctx.db
@@ -365,8 +366,12 @@ export async function cronVenmoEmail(ctx: Ctx, body: Record<string, unknown>): P
         found.kind === 'game'
           ? await markSeats(ctx, group, found.session, found.money, found.which, { venmo: true })
           : (await ticketActionFor(ctx, group, found.t.id, found.body, false, { venmo: true })).changed !== false;
-      // "Nothing changed" (already as wanted by the time it ran) is not a mark by this email.
-      if (!changed) return noMatch({ why: 'already_paid', ...at });
+      // "Nothing changed" (someone marked it at that very moment) is not a mark by this email. Quiet only when nothing is owed any more; two
+      // $14 payments at once for a player and their guest leave $14 owed, so the second one is shown.
+      if (!changed) {
+        const again = await findMatch(ctx, group, pay);
+        return noMatch('why' in again && again.why === 'already_paid' ? again : { why: 'changed', ...at });
+      }
     } catch {
       // A refusal ("look again": the seat or the ticket changed since the read) marks nothing: Alex decides.
       return noMatch({ why: 'changed', ...at });

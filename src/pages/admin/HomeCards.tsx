@@ -455,7 +455,7 @@ export function VenmoCardCard({ ctx, c, onMoney }: { ctx: AdminCtx; c: VenmoCard
       actions={
         <>
           {c.action === 'paid' ? (
-            <button className="ac-btn" disabled={busy} data-venmo-paid onClick={() => answer('paid', `${c.name} marked paid`)}>
+            <button className="ac-btn" disabled={busy} data-venmo-paid onClick={() => answer('paid', `${c.name} is paid`)}>
               Mark paid
             </button>
           ) : (

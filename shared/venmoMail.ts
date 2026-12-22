@@ -90,6 +90,8 @@ export function centsOf(text: string): number | null {
 /** The subject of a payment TO Alex: the payer and the amount, or null (any other kind of Venmo email). */
 export function paymentSubject(subject: string): { payer: string; amountCents: number } | null {
   const s = subject.replace(/\s+/g, ' ').trim();
+  // Two dollar signs: somebody's Venmo name holds an amount ("Ryan paid $14.00 to your Venmo account" sending one cent). Never read as a payment.
+  if (s.split('$').length !== 2) return null;
   const m = /^(.{1,80}?) paid you (\$[\d,]+\.\d{2}) ?\.?$/i.exec(s) ?? /^(.{1,80}?) paid (\$[\d,]+\.\d{2}) to your Venmo account\b/i.exec(s);
   if (!m) return null;
   const payer = m[1].trim();
@@ -111,7 +113,8 @@ export const MAX_SUBJECT = 120;
 export function unknownPaidSubject(subject: string): { amountCents: number } | null {
   const s = subject.replace(/\s+/g, ' ').trim();
   if (paymentSubject(s) || !/\bpaid\b/i.test(s) || /^you (just )?(paid|sent|completed)\b/i.test(s) || /\btransfer\b(?! it\b)/i.test(s)) return null;
-  const m = /\$\s?(\d{1,3}(?:,\d{3})+|\d+)(\.\d{2})?(?!\d)/.exec(s);
+  // The last amount: a payer's name comes first in Venmo's subjects, so an amount inside a name never wins.
+  const m = [...s.matchAll(/\$\s?(\d{1,3}(?:,\d{3})+|\d+)(\.\d{2})?(?!\d)/g)].pop();
   if (!m) return null;
   const amountCents = Number(m[1].replace(/,/g, '')) * 100 + (m[2] ? Number(m[2].slice(1)) : 0);
   return Number.isSafeInteger(amountCents) && amountCents > 0 && amountCents <= MAX_SHOWN_CENTS ? { amountCents } : null;

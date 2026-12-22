@@ -238,7 +238,10 @@ export function adminStampReads(group: GroupRow, nowMs: number, withMarks = true
     { sql: 'SELECT COUNT(*) AS n, MAX(created_at) AS c, COUNT(ended_at) AS e, MAX(ended_at) AS m FROM credit_ledger WHERE group_id = ?', values: [group.id] },
     { sql: 'SELECT COUNT(*) AS n, MAX(created_at) AS c, COUNT(resolved_at) AS r, MAX(resolved_at) AS m FROM refund_requests WHERE group_id = ?', values: [group.id] },
     { sql: 'SELECT id, display_name, is_active, is_regular FROM players WHERE group_id = ? ORDER BY id', values: [group.id] },
-    { sql: 'SELECT MAX(created_at) AS last FROM admin_audit_log WHERE group_id = ?', values: [group.id] },
+    // Zip 175: the payments waiting for Alex are counted in the same statement, so an open Home shows a new card at its next look.
+    withTime
+      ? { sql: 'SELECT MAX(created_at) AS last, (SELECT COUNT(*) || MAX(received_at) FROM venmo_held WHERE group_id = ?1) AS held FROM admin_audit_log WHERE group_id = ?1', values: [group.id] }
+      : { sql: 'SELECT MAX(created_at) AS last FROM admin_audit_log WHERE group_id = ?', values: [group.id] },
     // The "Do this now" taps. Everything else still works if that table is missing.
     ...(withMarks ? [{ sql: "SELECT session_id, task FROM task_log WHERE group_id = ? AND kind = 'mark' ORDER BY session_id, task", values: [group.id] }] : []),
   ];

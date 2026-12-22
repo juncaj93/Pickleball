@@ -72,13 +72,15 @@ describe('the card', () => {
     await w.tap(d.venmoCards[0].id, 'ignore');
     expect(((await w.dash()).payChecks ?? []).filter((c: any) => c.name === 'Ryan')).toHaveLength(1);
   });
-  it('a player nobody could name is marked paid in that game: the Pick who card goes', async () => {
+  it('two players it could be: the Pick who card goes once both are paid, not before', async () => {
     const w = await world({ players: ['Ryan S.', 'Ryan T.'] });
     await w.join(w.games[0].id, 'Ryan S.', 'Ryan T.');
     await w.send({ from: 'Morgan Vale', amount: '$14.00', who: 'Ryan' });
     expect(await w.cards()).toHaveLength(1);
     w.app.advance(60_000);
     await w.markPaid(w.games[0].id, 'Ryan T.');
+    expect(await w.cards()).toHaveLength(1);
+    await w.markPaid(w.games[0].id, 'Ryan S.');
     expect(await w.cards()).toEqual([]);
   });
   it('after 14 days it is gone, and its row is deleted', async () => {
@@ -112,6 +114,15 @@ describe('the card', () => {
 });
 
 describe('who sees it, and the switch', () => {
+  it('the view-only PIN never sees who paid Alex', async () => {
+    const w = await one({ env: { ORGANIZER_READONLY_PIN: '86420975' } });
+    const helper = w.app.client();
+    expect((await helper.call('POST', '/api/admin/login', { pin: '86420975' })).status).toBe(200);
+    const r = await helper.call('GET', '/api/admin/dashboard');
+    expect(r.data.viewOnly).toBe(true);
+    expect(r.text).not.toContain('Ryan Smith');
+    expect(await w.cards()).toHaveLength(1);
+  });
   it('never in a player’s answer; the tap needs the organizer', async () => {
     const w = await one();
     const p = await w.phone('Blair');
