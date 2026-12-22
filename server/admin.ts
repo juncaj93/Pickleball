@@ -2443,13 +2443,14 @@ async function organizerNameOf(ctx: Ctx, group: GroupRow): Promise<string | null
 
 /**
  * Zip 177: one player's lines: their own taps (their name, or "organizer as <name>") and anything done for them (the line names them by id or
- * name; a late-night swap names who took over). Searches all of History, not just the pages already loaded. Only asked when a player is picked.
+ * name; a swap names who took over or whose spot they took; team lines list names as "A + B" or "A and B; C and D"). Searches all of History, not just the pages already loaded. Only asked when a player is picked.
  * The player comes from the group's own list in the same query, so it costs no extra trip.
  */
 const PLAYER_LINES_SQL = ` AND EXISTS (SELECT 1 FROM players p WHERE p.id = ? AND p.group_id = a.group_id AND (
        a.actor_label IN (p.display_name, 'organizer as ' || p.display_name)
        OR json_extract(a.details_json, '$.playerId') = p.id
-       OR p.display_name IN (json_extract(a.details_json, '$.player'), json_extract(a.details_json, '$.name'), json_extract(a.details_json, '$.who'), json_extract(a.details_json, '$.swapIn'))))`;
+       OR p.display_name IN (json_extract(a.details_json, '$.player'), json_extract(a.details_json, '$.name'), json_extract(a.details_json, '$.who'), json_extract(a.details_json, '$.swapIn'), json_extract(a.details_json, '$.sub'))
+       OR instr('|' || replace(replace(replace(COALESCE(json_extract(a.details_json, '$.players'), '') || '; ' || COALESCE(json_extract(a.details_json, '$.paired'), '') || '; ' || COALESCE(json_extract(a.details_json, '$.winnerPlayers'), ''), ' + ', '|'), ' and ', '|'), '; ', '|') || '|', '|' || p.display_name || '|') > 0))`;
 
 /** GET /api/admin/activity?before=<iso>&player=<id>: History > Activity, newest first. */
 export async function activity(ctx: Ctx): Promise<ActivityPage> {

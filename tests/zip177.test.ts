@@ -85,6 +85,14 @@ describe('Zip 177: History > Activity for one player', () => {
     const devon = await get(ctx, `?player=${ctx.byName.Devon}`);
     expect(devon.entries).toHaveLength(80);
     expect(devon.more).toBe(true);
+    // Team lines and a taken spot name the player too; a longer name that only contains it does not match.
+    const at = (i: number) => new Date(ctx.app.now + 5000 + i).toISOString();
+    add.run('t1', groupId, JSON.stringify({ players: 'Devon and Blair' }), at(1));
+    add.run('t2', groupId, JSON.stringify({ paired: 'Casey and Devon; Alex and Blair' }), at(2));
+    add.run('t3', groupId, JSON.stringify({ winnerPlayers: 'Blair + Devon' }), at(3));
+    add.run('t4', groupId, JSON.stringify({ sub: 'Blair' }), at(4));
+    add.run('t5', groupId, JSON.stringify({ players: 'Blairson and Devon' }), at(5));
+    expect((await get(ctx, `?player=${ctx.byName.Blair}`)).entries.map((e) => e.id).slice(0, 4)).toEqual(['t4', 't3', 't2', 't1']);
     // An unknown id shows nothing.
     expect((await get(ctx, '?player=nope')).entries).toEqual([]);
   });
