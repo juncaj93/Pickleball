@@ -3418,11 +3418,11 @@ export function ScheduleRow({
         <Sheet open={pickGuest} title="Remove which guest?" onClose={() => setPickGuest(false)}>
           <ul className="list" data-guest-pick>
             {myGuests.map((x) => (
-              <li key={x.name} className="spread">
+              <li key={x.name} className="spread guest-pick-row">
                 <strong>{x.name}</strong>
                 <button
                   type="button"
-                  className="btn small secondary"
+                  className="btn small danger"
                   aria-label={`Remove ${x.name}`}
                   onClick={() => {
                     setPickGuest(false);

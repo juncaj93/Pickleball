@@ -5,7 +5,7 @@
  * The preview's calm world on a local server, the clock on Sat Dec 5, 2026, 3:00 PM Eastern, then the "133: organizer guest" stage:
  *   A  Players sheet on tomorrow's game: Alex's own row is first ("Alex (you)", "Pays the venue", no Mark paid); its three dots hold only
  *      "Add a guest". Add Sam: the toast, "Alex + Sam (guest)" on the card, 6 balls; the sheet shows "Guest of Alex · You cover $14" with
- *      "Remove guest", and Alex's dots are gone (one guest only). The pill still says 4 of 4 paid.
+ *      "Remove guest", and Alex's dots stay (up to 3 guests since Zip 179). The pill still says 4 of 4 paid.
  *   B  View as Parker: the card says "Alex + Sam (guest)" with 6 in; Parker's own money is unchanged ($14 paid).
  *   C  Finalize the game Alex + Sam played: 6 played, $9 each; Money shows the game (6 played · $9). Parker sees $5 back.
  *   D  Remove guest (Sam's dots): back to 5 in, Alex's dots offer Add a guest again.
@@ -73,7 +73,8 @@ async function check(name, fn) {
     const g = a.page.locator('[data-ps-org-guest]');
     await g.waitFor({ timeout: 10000 });
     assert((await g.innerText()).includes('Guest of Alex · You cover $14'), `guest row: ${await g.innerText()}`);
-    assert((await alex.locator('[data-ps-dots]').count()) === 0, 'Alex still has Add a guest');
+    // Zip 179: up to 3 guests, so Alex's dots stay.
+    assert((await alex.locator('[data-ps-dots]').count()) === 1, 'Alex lost Add a guest with 1 guest');
     await shot(a.page, '02-players-sheet-with-sam-390-light');
     const s = await game(OPEN);
     assert(s.confirmedCount === 6 && s.paidCount === 4 && s.payableCount === 4, `counts ${s.confirmedCount} ${s.paidCount}/${s.payableCount}`);

@@ -134,3 +134,13 @@
   font-weight: 600;
   font-size: 0.9rem;
 }
+
+/* Zip 179: "Remove which guest?" (a player with 2 or 3 guests): the name level with its button. */
+.guest-pick-row {
+  align-items: center;
+}
+:root .guest-pick-row > .btn.danger {
+  background: transparent;
+  color: var(--danger-fg);
+  border-color: currentColor;
+}

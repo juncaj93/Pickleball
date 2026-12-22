@@ -374,7 +374,8 @@ async function main() {
         assert(flat(await sam.locator('[data-ps-guest-line]').innerText()) === 'Guest of Rowan · Rowan owes $14', 'Sam line');
         await rowan.locator('.ps-dots').click();
         await page.waitForTimeout(250);
-        assert((await dlg.locator('[data-ps-add-guest]').count()) === 0, 'Rowan has a guest: no Add a guest');
+        // Zip 179: up to 3 guests, so Add a guest stays with one.
+        assert((await dlg.locator('[data-ps-add-guest="Rowan"]').count()) === 1, 'Rowan has 1 guest: Add a guest stays');
         await rowan.locator('.ps-dots').click();
         await page.waitForTimeout(200);
         await dlg.locator('[data-ps-row="Christopher Vanderberg"] .ps-dots').click();

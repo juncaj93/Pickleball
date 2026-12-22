@@ -10957,3 +10957,8 @@ History > Activity player filter (/api/admin/activity?player=id; older lines tha
 - New table `alert_dismissals` (migration 0039; renumbered after Zip 175 took 0038). Rules: SITE_RULES "Closed alerts". Code: src/dismissals.ts, server/dismissals.ts.
 - Tests: unit 5,624 passed, 1 failed (zip35-runner want-in, also on plain main). Browser: zip11, zip115, zip178 green; zip16 (7) and zip18 (34) fail the same checks as plain main (compared before the Zip 175 merge; only zip178 re-run after it).
 - LIVE Tue Dec 22, 2026, about 1:24 AM Eastern (override flag). Deployment 8333d21e-ddba-437c-8064-f8c93eb0eb6e (commit 32b1b44), rollback 8e7ea5d4-b152-4e67-84c8-3b85253a98a3 (no database step). Restore point export-20261222062305; Time Travel 00004079-00000000-00005149-5e0534aa06b0c97b300989d5111f6f69. Integrity checks (22, 14, 8 columns) all 0 before and after. Clock Worker not redeployed (the only worker/ change is a note that changes nothing at run time). Read-only PIN check not done (no PIN).
+
+## 🎾179.guests (Tue Dec 22, 2026; no database change)
+- Up to 3 guests a player; "Add guest" on the player's card; a guest can be added after paying, after an I paid and after Finalize. Rules: SITE_RULES "Guests, up to 3".
+- Rolling back: the old site reads a seat with 2 or 3 guests as ONE oddly named guest. Take those extra guests off first.
+- Tests: tests/zip179-guests.test.ts, tests/zip179-venmo.test.ts, e2e/zip179.cjs (new); guest-spot, zip133, e2e/zip42 and zip133 updated for the new limit.
