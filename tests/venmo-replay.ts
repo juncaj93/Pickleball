@@ -19,6 +19,11 @@ const utf8 = (s: string) => new TextEncoder().encode(s);
 
 let ids = 4200175000000000000n;
 export const nextTxn = () => String(++ids);
+/** The other kind, as the "to your Venmo account" email has it: 17 capital letters and digits. Made up. */
+export const nextLetterTxn = () => {
+  const n = String(++ids).slice(-11);
+  return `52K${n.slice(0, 5)}TM${n.slice(5)}A`;
+};
 
 export interface FakeMail {
   /** The payer's Venmo name. */
@@ -26,7 +31,7 @@ export interface FakeMail {
   /** "$14.00", exactly as the subject and the body show it. */
   amount: string;
   note?: string;
-  /** 'you': "<Name> paid you $14.00". 'account' (most emails since Nov 5): "<Name> paid $14.00 to your Venmo account. Leave it in Venmo ...". */
+  /** 'you': "<Name> paid you $14.00", a 19-digit ID. 'account' (laid out as the two real ones Alex let us read, Dec 20 and 21; an ID with letters): "<Name> paid $14.00 to your Venmo account. Leave it in Venmo ...". */
   shape?: 'you' | 'account';
   /** The whole subject, instead of `shape`. */
   subject?: string;
@@ -40,13 +45,30 @@ export interface FakeMail {
   atMs: number;
 }
 
+/** The real long email's structure, all on one line: its big style block, the hidden preview, the amount in pieces, the ID with letters. */
+function longLayout(m: FakeMail, txn: string | null): string {
+  const shown = m.bodyAmount ?? m.amount;
+  const cut = /^\$([\d,]+)\.(\d\d)$/.exec(shown);
+  const amount = cut ? `<div>$</div><div style="font-size:41px">${cut[1]}</div><span style="display:none">.</span><div>${cut[2]}</div>` : `<div>${shown}</div>`;
+  const style = '@media screen and (max-width:596px){.card-container .profile-image img{width:60px!important;height:60px!important}}'.repeat(80);
+  return (
+    `<!DOCTYPE html><html lang="en"><head><title>${m.from} paid you ${shown}</title><style>${style}</style></head><body>  <span class="preheader" style="display:none!important">${m.from} paid you ${shown}</span>` +
+    `<table role="presentation"><tr><td><center><table><tbody><tr><th><div class="card-container"><p class="profile-image"><img src="https://pics.example/x?width=100&amp;height=100" alt="${m.from} image"></p>` +
+    `<p class="title">${m.from} paid you</p> <div class="amount-container"><div>${amount}</div></div> <p class="transaction-note secondary-text">${m.note ?? ''}</p>` +
+    '<p><a href="https://venmo.com/story/4100175000000000001" target="_blank">See transaction</a></p></div><div class="transaction-detail"><h2> Money credited to your Venmo account.<br></h2><h2>Transaction details</h2><h3>Date</h3><p>Dec 21, 2026</p>' +
+    (txn === null ? '' : `<h3>Transaction ID</h3><p class="transaction-value">${txn}</p>`) +
+    '<h3>Sent to</h3><p class="transaction-value"> @alexjuncaj </p>   </div> </th></tr></tbody></table><p>Call <a href="tel:855-812-4430">1-855-812-4430</a>.</p><p>(NMLS ID #: 910457)</p></center></td></tr></table></body></html>'
+  );
+}
+
 const encoded = (s: string) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${btoa(String.fromCharCode(...utf8(s)))}?=`);
 
 /** One fake Venmo email, signed like the real ones (d=venmo.com, relaxed/relaxed) and forwarded like Alex's Gmail does it. */
 export async function fakeVenmoMail(m: FakeMail): Promise<string> {
   const subject = m.subject ?? (m.shape === 'you' ? `${m.from} paid you ${m.amount}` : `${m.from} paid ${m.amount} to your Venmo account. Leave it in Venmo or transfer it to your bank account.`);
-  const txn = m.txn === undefined ? nextTxn() : m.txn;
-  const html = m.lines?.join('\n') ?? [
+  const long = m.shape !== 'you' && /to your Venmo account/i.test(subject);
+  const txn = m.txn === undefined ? (long ? nextLetterTxn() : nextTxn()) : m.txn;
+  const html = m.lines?.join('\n') ?? (long ? longLayout(m, txn) : [
     '<html><body><table>',
     `<tr><td><h2>${m.from} paid you</h2></td></tr>`,
     `<tr><td><span>+ ${m.bodyAmount ?? m.amount}</span></td></tr>`,
@@ -54,7 +76,7 @@ export async function fakeVenmoMail(m: FakeMail): Promise<string> {
     ...(txn === null ? [] : [`<tr><td><p>Transaction ID</p><p>${txn}</p></td></tr>`]),
     '<tr><td><p>Money credited to your Venmo account.</p></td></tr>',
     '</table></body></html>',
-  ].join('\n');
+  ].join('\n'));
   const body = `${btoa(String.fromCharCode(...utf8(html))).replace(/.{76}/g, '$&\r\n')}\r\n`;
   const headers: [string, string][] = [
     ['From', 'Venmo <venmo@venmo.com>'],

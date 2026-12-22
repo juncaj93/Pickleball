@@ -10,8 +10,9 @@
 //  4. The subject is a "paid you" payment: "<Name> paid you $14.00" or "<Name> paid $14.00 to your Venmo account. ...". Never "You paid ..."
 //     (that is Alex paying someone), never a request or a charge.
 //  5. Venmo's own DKIM signature (d=venmo.com or under it) checks out and covers From, To and Subject; the body hash covers the whole body.
-//  6. (Zip 175) The Transaction ID in the body is the payment's ID. An email with no single Transaction ID (Justin's, Dec 20, and Brandon's, Dec 21: both the long subject) is NOT refused any
-//     more: its ID is then made from Venmo's own signature (signatureId), so the same email forwarded twice still counts once. An email whose
+//  6. (Zip 175) The Transaction ID in the body is the payment's ID: 19 digits on the "paid you" email, 17 capital letters and digits on the "to your
+//     Venmo account" one (only digits were read before, so Justin's, Dec 20, and Brandon's, Dec 21, were refused). An email with no single
+//     Transaction ID is NOT refused any more either: its ID is then made from Venmo's own signature (signatureId), so the same email forwarded twice still counts once. An email whose
 //     body does not show the subject's amount is passed on as `sure: false`: never marked by itself, only shown to Alex.
 //  7. Paid within the last 7 days (the signature's own time, else the Date header) and not in the future.
 // The amount comes from the signed subject. The note is a line of the body that is EXACTLY one of the site's notes (game or ticket); any other
@@ -200,11 +201,14 @@ export function amountShown(lines: string[], cents: number): boolean {
   return pieces.test(text) || (cents % 100 === 0 && even.test(text));
 }
 
-/** The Transaction ID: exactly one distinct number after "Transaction ID", else null. */
+/** Venmo's two kinds of Transaction ID: a long number, or (the "to your Venmo account" email) capital letters and digits mixed. */
+const TXN_ID = /^(?=[A-Z]*\d)[A-Z0-9]{6,30}$/;
+
+/** The Transaction ID: exactly one distinct one after "Transaction ID", else null. */
 export function txnIdFrom(lines: string[]): string | null {
   const ids = new Set<string>();
   const all = lines.join('\n');
-  for (const m of all.matchAll(/Transaction\s+ID[\s:#]*\n?\s*#?\s*(\d{6,30})\b/gi)) ids.add(m[1]);
+  for (const m of all.matchAll(/Transaction\s+ID[\s:#]*([a-z0-9]{6,31})\b/gi)) if (TXN_ID.test(m[1])) ids.add(m[1]);
   return ids.size === 1 ? [...ids][0] : null;
 }
 
@@ -274,12 +278,12 @@ export async function signatureId(signature: string): Promise<string> {
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(signature)));
   return `sig${[...hash.subarray(0, 20)].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
 }
-const PAYMENT_ID = /^(\d{6,30}|sig[0-9a-f]{40})$/;
+const isPaymentId = (id: string): boolean => TXN_ID.test(id) || /^sig[0-9a-f]{40}$/.test(id);
 
 /** The parts a payment and an unknown email share, checked. */
 function verifyCommon(body: Record<string, unknown>, maxCents: number): { txnId: string; amountCents: number; note: string | null; paidAtMs: number } | null {
   const { txnId, amountCents, note, paidAtMs } = body;
-  if (typeof txnId !== 'string' || !PAYMENT_ID.test(txnId)) return null;
+  if (typeof txnId !== 'string' || !isPaymentId(txnId)) return null;
   if (typeof amountCents !== 'number' || !Number.isSafeInteger(amountCents) || amountCents <= 0 || amountCents > maxCents) return null;
   if (note !== null && (typeof note !== 'string' || note.length > 140 || !readSiteNote(note))) return null;
   if (typeof paidAtMs !== 'number' || !Number.isFinite(paidAtMs)) return null;
@@ -310,7 +314,7 @@ export const rejectWhy = (reason: string): RejectWhy => (reason === 'not_a_payme
 export function verifyRejectedBody(body: Record<string, unknown>): { txnId: string | null; amountCents: number | null; why: RejectWhy | null } | null {
   const txnId = body.txnId ?? null;
   const amountCents = body.amountCents ?? null;
-  if (txnId !== null && (typeof txnId !== 'string' || !/^\d{6,30}$/.test(txnId))) return null;
+  if (txnId !== null && (typeof txnId !== 'string' || !TXN_ID.test(txnId))) return null;
   if (amountCents !== null && (typeof amountCents !== 'number' || !Number.isSafeInteger(amountCents) || amountCents <= 0 || amountCents > MAX_SHOWN_CENTS)) return null;
   const why = body.why === 'not_to_you' || body.why === 'unverified' ? body.why : null;
   return { txnId: txnId as string | null, amountCents: amountCents as number | null, why };

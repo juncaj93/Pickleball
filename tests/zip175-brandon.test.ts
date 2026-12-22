@@ -1,13 +1,15 @@
 // Zip 175: the two emails of Mon Dec 21, 2026, replayed with their real subject, amount, note, date and time
-// (last names made up; the inside of the email is our own copy, the real long one was never seen), and layouts the long
-// "to your Venmo account" email may have. Live, the old reader refused Brandon's before looking at any game: it had no Transaction ID in it.
+// (last names and IDs made up; laid out as the real ones, which Alex let us read), and other layouts the long
+// "to your Venmo account" email may have. Live, the old reader refused Brandon's before looking at any game: its Transaction ID has letters in it, and only
+// digits were read.
 import { describe, expect, it } from 'vitest';
-import { amountShown, noteFrom, paymentSubject } from '../shared/venmoMail';
+import { amountShown, noteFrom, paymentSubject, txnIdFrom, verifyPaymentBody, verifyRejectedBody } from '../shared/venmoMail';
 import { world } from './zip175-world';
 
 const MARKED = { did: 'payment', result: 'marked_paid', reason: null };
 const LONG = 'Brandon Taylor paid $11.00 to your Venmo account. Leave it in Venmo or transfer it to your bank account.';
 const NOTE = 'Pickleball Mon Dec 21 - Brandon';
+const ID = '52K17500003TM000004';
 const OTHERS = ['Blair', 'Casey', 'Devon', 'Emery'];
 
 /** Mon Dec 21's game with Brandon in it, played and finalized at $11, at 10:53 PM Eastern. */
@@ -26,21 +28,23 @@ async function monday() {
 }
 
 describe('Brandon, Mon Dec 21: $11.00, the long subject, a game already finalized', () => {
-  it('I paid tapped, no Transaction ID in the email: confirmed; the same email again does nothing', async () => {
+  it('I paid tapped, a Transaction ID with letters: confirmed, and the same payment again does nothing', async () => {
     const { w, id } = await monday();
     await w.iPaid(id, 'Brandon');
     expect(w.seat(id, 'Brandon')).toMatchObject({ payment_status: 'paid', payment_amount_cents: 1100 });
-    const r = await w.send({ from: 'Brandon Taylor', subject: LONG, amount: '$11.00', note: NOTE, txn: null });
+    const r = await w.send({ from: 'Brandon Taylor', subject: LONG, amount: '$11.00', note: NOTE, txn: ID });
     expect(r).toMatchObject(MARKED);
-    expect(r.sent).toMatchObject({ payer: 'Brandon Taylor', amountCents: 1100, note: NOTE });
+    expect(r.sent).toMatchObject({ txnId: ID, payer: 'Brandon Taylor', amountCents: 1100, note: NOTE });
     expect(w.seat(id, 'Brandon')).toMatchObject({ payment_status: 'paid', payment_amount_cents: 1100, self_paid_at: null });
     expect(w.pot('Brandon')).toBe(0);
     expect(await w.cards()).toEqual([]);
     expect(w.telegrams).toEqual([]);
+    expect(await w.send({ from: 'Brandon Taylor', subject: LONG, amount: '$11.00', note: NOTE, txn: ID })).toMatchObject({ result: 'duplicate' });
+    expect(w.log()).toHaveLength(1);
   });
-  it('long or short subject, with or without a Transaction ID, I paid tapped or not: always marked on a finalized game', async () => {
+  it('long or short subject, a Transaction ID of digits, with letters or none, I paid tapped or not: always marked on a finalized game', async () => {
     for (const shape of ['you', 'account'] as const)
-      for (const txn of [undefined, null])
+      for (const txn of ['4200175000000000999', ID, null])
         for (const tapped of [true, false]) {
           const { w, id } = await monday();
           if (tapped) await w.iPaid(id, 'Brandon');
@@ -101,6 +105,15 @@ describe('the long email laid out another way', () => {
     expect((await w.send({ from: 'Brandon Taylor', subject: LONG, amount: '$11.00', lines: ['<p>See this payment in the app</p>'] })).result).toBe('no_match');
     expect(await w.cards()).toMatchObject([{ cents: 1100, payer: 'Brandon Taylor', action: 'pick' }]);
     expect(w.seat(id, 'Brandon').self_paid_at).not.toBeNull();
+  });
+  it('the two kinds of Transaction ID', () => {
+    expect(txnIdFrom(['Transaction ID', ID, 'Sent to'])).toBe(ID);
+    expect(txnIdFrom(['Transaction ID', '4200175000000000999', 'Sent to'])).toBe('4200175000000000999');
+    for (const lines of [['Transaction ID', 'Sent to'], ['Transaction ID', 'ALEXJUNCAJ'], ['Transaction ID', '52k17500003tm000004'], ['Transaction ID', ID, 'Transaction ID', '52K17500003TM000005'], ['Transaction ID', `${ID}${ID}`]]) expect(txnIdFrom(lines), String(lines)).toBeNull();
+    const pay = { amountCents: 1100, payer: 'Brandon Taylor', note: NOTE, paidAtMs: 1 };
+    expect(verifyPaymentBody({ ...pay, txnId: ID })).toMatchObject({ txnId: ID });
+    for (const txnId of ['abc', ID.toLowerCase(), `${ID} `, "1' OR '1", '']) expect(verifyPaymentBody({ ...pay, txnId }), txnId).toBeNull();
+    expect(verifyRejectedBody({ txnId: ID, amountCents: 1100 })).toMatchObject({ txnId: ID });
   });
   it('the reader itself', () => {
     expect(paymentSubject(LONG)).toEqual({ payer: 'Brandon Taylor', amountCents: 1100 });
