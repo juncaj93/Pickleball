@@ -5,6 +5,7 @@
  *   A  zip152_one (one tournament column, nothing open), 320 / 360 / 390 / 420, light and dark: Player, GP, the month, Chg, Rec and NO Next column;
  *      the table fits with no sideways scroll; names never cut; REC bubbles are the level bubbles' size (44 x 34); GP after the name; the thin
  *      "NO TOURNEY HISTORY" band with its count, then those players A to Z with dashes and a tappable Rec.
+ *      Zip 177: no band; one list, opening on GP (most first).
  *   B  zip152_one_open (Winter Classic open): the Next column; signed-up players show a dashed bubble tinted against their latest level, the others a
  *      faint dash; still fits at 320.
  *   C  Sorting by tapping the headings: GP (high to low), Player (A to Z), Chg, the month (level). The old Level / Improved / Name bar is gone.
@@ -64,7 +65,7 @@ const zoom = (page, pct) => page.addStyleTag({ content: `html { font-size: ${pct
           for (const scheme of ['light', 'dark']) {
             const { page, ctx, errors } = await skills({ width, scheme, dsf: 2 });
             const h = await heads(page);
-            const want = open ? ['PLAYER', 'GP', null, 'CHG', 'REC', 'NEXT'] : ['PLAYER', 'GP', null, 'CHG', 'REC'];
+            const want = open ? ['PLAYER', 'GP ▾', null, 'CHG', 'REC', 'NEXT'] : ['PLAYER', 'GP ▾', null, 'CHG', 'REC'];
             assert(h.length === want.length && want.every((w, i) => w === null || w === h[i]), `${width} heads ${JSON.stringify(h)}`);
             assert(/^[A-Z]{3}( \d+)?( ▾)?$/.test(h[2]), `month heading ${h[2]}`);
             const m = await page.evaluate(() => {
@@ -97,8 +98,8 @@ const zoom = (page, pct) => page.addStyleTag({ content: `html { font-size: ${pct
             assert(m.cut === 0 && m.pastName <= 1, `${width}: a name is cut (${m.cut}, ${m.pastName})`);
             assert([...m.level, ...m.rec, ...m.next].every(([w, hh]) => w >= (width <= 340 ? 37 : 43) && w <= 45 && hh >= 33 && hh <= 35), `bubbles ${JSON.stringify([m.level[0], m.rec[0], m.next[0]])}`);
             assert(m.gp.length > 0 && m.gp.every((g) => /^\d+$/.test(g)), `GP ${m.gp}`);
-            assert(/^NO TOURNEY HISTORY \d+$/i.test(m.band) && Number(m.band.match(/\d+$/)[0]) === m.after.length && m.after.length > 0, `band ${m.band} / ${m.after.length}`);
-            assert(m.after.join() === [...m.after].sort((x, y) => x.localeCompare(y)).join(), `no-history A to Z: ${m.after}`);
+            assert(!m.band && m.after.length > 0, `the bar is gone, ${m.after.length} without history`);
+            assert(m.gp.map(Number).join() === m.gp.map(Number).sort((x, y) => y - x).join(), `games played, most first: ${m.gp}`);
             if (open) assert(m.next.length > 0, 'a Next bubble for a signed-up player');
             assert(!(await page.locator('.tm-sk-sort').count()), 'the sort bar is gone');
             assert(!errors.length, errors.join(' | '));

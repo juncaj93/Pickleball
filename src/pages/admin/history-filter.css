@@ -1,0 +1,75 @@
+/* Zip 177: History > Activity, the player filter. The button sits at the right end of the section line, like the players' "All games". */
+.week-break .hist-filter {
+  order: 2;
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  margin: -6px -4px -6px 0;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+  color: var(--muted-fg);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+/* A 44 px tall tap area. */
+.week-break .hist-filter::before {
+  content: '';
+  position: absolute;
+  inset: -9px -6px;
+}
+.week-break .hist-filter.on {
+  color: var(--ok-fg);
+}
+.hist-filter .filter-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.hist-filter:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.hist-who {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.hist-who li + li {
+  border-top: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.hist-who button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 4px;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.hist-who button[aria-pressed='true'] {
+  font-weight: 800;
+}
+.hist-who svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  color: var(--ok-fg);
+}

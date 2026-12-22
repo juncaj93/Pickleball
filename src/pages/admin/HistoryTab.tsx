@@ -3,13 +3,14 @@ import { activityText, cleanActivity, doneByOthers, highlightNew } from '../../.
 import type { ActivityEntry, ActivityPage, AdminSessionView } from '../../../shared/api';
 import { formatDateTime, formatShortDate, formatTimeRange } from '../../../shared/time';
 import { api, ApiError, storageGet, storageSet } from '../../lib';
-import { Empty, ErrorState, Sheet, Spinner } from '../../ui';
+import { Empty, ErrorState, FilterIcon, Sheet, Spinner } from '../../ui';
 import type { AdminCtx } from '../Admin';
 import { SessionCard } from './Sessions';
 import { TournamentHistory } from './TournamentHistory';
 import { SkillsHistory } from './SkillsHistory';
 import { lateDropsAll } from './todo';
 import { HISTORY_SEEN_KEY } from './historySeen';
+import './history-filter.css';
 
 /** History: played sessions, or everything anyone did, newest first. Organizer only. */
 export function HistoryTab({ ctx }: { ctx: AdminCtx }) {
@@ -290,14 +291,54 @@ function HistoryTabV2({ ctx }: { ctx: AdminCtx }) {
   );
 }
 
+/**
+ * Zip 177: History > Activity for one player. Picking a name asks the server for that player's lines across all of History (the unfiltered list
+ * and the "last seen" mark stay as they are). Kept in the Activity view, so leaving it goes back to Everyone. Nothing is asked until a pick.
+ */
+function usePlayerActivity() {
+  const [who, setWho] = useState<{ id: string; name: string } | null>(null);
+  const [entries, setEntries] = useState<ActivityEntry[] | null>(null);
+  const [more, setMore] = useState(false);
+  const [error, setError] = useState<ApiError | null>(null);
+  const [busy, setBusy] = useState(false);
+  // The newest request wins: a slow answer for an earlier name never lands on top.
+  const latest = useRef(0);
+  async function fetchFor(id: string, before?: string) {
+    const n = ++latest.current;
+    setBusy(true);
+    setError(null);
+    try {
+      const page = await api<ActivityPage>('GET', `/api/admin/activity?player=${encodeURIComponent(id)}${before ? `&before=${encodeURIComponent(before)}` : ''}`);
+      if (n !== latest.current) return;
+      setEntries((cur) => (before && cur ? [...cur, ...page.entries] : page.entries));
+      setMore(page.more);
+    } catch (err) {
+      if (n !== latest.current) return;
+      setError(err instanceof ApiError ? err : new ApiError(0, 'error', 'Could not load the activity.'));
+    } finally {
+      if (n === latest.current) setBusy(false);
+    }
+  }
+  function pick(next: { id: string; name: string } | null) {
+    latest.current++;
+    setWho(next);
+    setEntries(null);
+    setMore(false);
+    setError(null);
+    setBusy(false);
+    if (next) void fetchFor(next.id);
+  }
+  return { who, entries, more, error, busy, pick, load: (before?: string) => (who ? fetchFor(who.id, before) : Promise.resolve()) };
+}
+
 function ActivityV2({
   ctx,
   baseline,
-  entries,
-  more,
-  error,
-  busy,
-  load,
+  entries: allEntries,
+  more: allMore,
+  error: allError,
+  busy: allBusy,
+  load: loadAll,
 }: {
   ctx: AdminCtx;
   baseline: string | null;
@@ -309,13 +350,16 @@ function ActivityV2({
 }) {
   const tz = ctx.d.group.timezone;
   const organizer = ctx.d.group.organizerName || 'Organizer';
-  if (error && !entries) return <ErrorState error={error} onRetry={() => load()} />;
-  if (!entries) return <Spinner />;
-  if (entries.length === 0) return <Empty>Nothing has happened yet.</Empty>;
+  const one = usePlayerActivity();
+  const [picking, setPicking] = useState(false);
+  if (allError && !allEntries) return <ErrorState error={allError} onRetry={() => loadAll()} />;
+  if (!allEntries) return <Spinner />;
+  if (allEntries.length === 0) return <Empty>Nothing has happened yet.</Empty>;
+  const { entries, more, error, busy, load } = one.who ? one : { entries: allEntries, more: allMore, error: null, busy: allBusy, load: loadAll };
   // The Money page rework: no-op moves and exact duplicates are left out, names are filled in, and the green highlight is only for NEW
   // activity by someone other than the organizer. Off: every entry as before (round 2's highlight for anything by someone else).
   const rework = ctx.d.moneyRework === true;
-  const rows = rework ? cleanActivity(entries) : entries;
+  const rows = rework ? cleanActivity(entries ?? []) : (entries ?? []);
   const nameOf = rework ? (id: string) => ctx.d.players.find((p) => p.id === id)?.name ?? null : undefined;
   const since = baseline ? Date.parse(baseline) : NaN;
   const fresh = Number.isFinite(since) ? rows.filter((e) => Date.parse(e.createdAt) > since) : [];
@@ -334,6 +378,20 @@ function ActivityV2({
       ))}
     </ul>
   );
+  const filter = (
+    <button type="button" className={`hist-filter${one.who ? ' on' : ''}`} onClick={() => setPicking(true)} aria-haspopup="dialog" data-history-filter>
+      <FilterIcon />
+      <span className="sr-only">Show activity for: </span>
+      {one.who?.name ?? 'Everyone'}
+    </button>
+  );
+  // The button lives on the VIEWED line; with only NEW lines it sits on that one, so no heading is ever empty.
+  const onViewed = old.length > 0 || fresh.length === 0;
+  const choose = (p: { id: string; name: string } | null) => {
+    setPicking(false);
+    if (p?.id !== one.who?.id) one.pick(p);
+  };
+  const choices = [null, ...ctx.d.players.filter((p) => !p.adminHidden).sort((a, b) => a.name.localeCompare(b.name))];
   return (
     <>
       {fresh.length > 0 && (
@@ -342,24 +400,47 @@ function ActivityV2({
             <h3>
               New since {formatDateTime(baseline!, tz)} · {fresh.length}
             </h3>
+            {!onViewed && filter}
           </div>
           {list(fresh, 'New activity')}
         </>
       )}
       {/* The divider labels always show: on a first visit there is no NEW group, but the list still sits under VIEWED. */}
-      {old.length > 0 && (
-        <>
-          <div className="week-break hist-break" data-divider="viewed">
-            <h3>Viewed</h3>
-          </div>
-          {list(old, 'Viewed activity')}
-        </>
+      {onViewed && (
+        <div className="week-break hist-break" data-divider="viewed">
+          <h3>Viewed</h3>
+          {filter}
+        </div>
       )}
-      {more && (
+      {old.length > 0 && list(old, 'Viewed activity')}
+      {error && !entries && <ErrorState error={error} onRetry={() => load()} />}
+      {!error && !entries && <Spinner />}
+      {entries && rows.length === 0 && <Empty>Nothing yet.</Empty>}
+      {error && entries && <p className="muted">Could not load more. Try again.</p>}
+      {more && entries && entries.length > 0 && (
         <button className="btn ghost block" disabled={busy} onClick={() => load(entries[entries.length - 1].createdAt)}>
           {busy ? 'Loading…' : 'Show older'}
         </button>
       )}
+      <Sheet calmFocus open={picking} title="Show activity for" onClose={() => setPicking(false)}>
+        <ul className="hist-who">
+          {choices.map((p) => {
+            const on = (p?.id ?? null) === (one.who?.id ?? null);
+            return (
+              <li key={p?.id ?? 'everyone'}>
+                <button type="button" aria-pressed={on} onClick={() => choose(p && { id: p.id, name: p.name })}>
+                  <span>{p?.name ?? 'Everyone'}</span>
+                  {on && (
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M5 13l4 4L19 7" />
+                    </svg>
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </Sheet>
     </>
   );
 }

@@ -1093,7 +1093,8 @@ export function NamesLine({
   );
   const list = names.map((n, i) => (
     <Fragment key={n + i}>
-      {i > 0 && (isGuest(i) ? <span className="guest-plus"> + </span> : ', ')}
+      {/* Zip 177: the space before "+" is a normal one (it vanishes at a line break, so a wrapped "+ guest" lines up with the names). */}
+      {i > 0 && (isGuest(i) ? <>{' '}<span className="guest-plus">+ </span></> : ', ')}
       {fresh.includes(n) ? <span className="name-new">{one(n, i)}</span> : one(n, i)}
       {isGuest(i) && <span className="guest-tag"> (guest)</span>}
     </Fragment>

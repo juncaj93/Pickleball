@@ -90,7 +90,7 @@ async function main() {
           assert(!/I paid/.test(await r.innerText()), 'I paid on the card');
           assert(squash(await r.locator('a.pay-btn').innerText()) === 'Pay $14', `Pay: ${await r.locator('a.pay-btn').innerText()}`);
           const b = await r.locator('[data-exit]').boundingBox();
-          assert(Math.abs(b.width - 30) < 0.6 && Math.abs(b.height - 30) < 0.6, `circle ${b.width}x${b.height}`);
+          assert(Math.abs(b.width - 26) < 0.6 && Math.abs(b.height - 26) < 0.6, `circle ${b.width}x${b.height}`);
           const card = await r.boundingBox();
           assert(b.x + b.width <= card.x + card.width - 8 && b.y >= card.y, 'the button is at the top right of the card');
         }

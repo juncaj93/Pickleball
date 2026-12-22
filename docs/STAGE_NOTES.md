@@ -10940,3 +10940,7 @@ Live deployment: 3815fe54-90cf-4e81-b9d0-21b27836bb6f (commit e2e73aa), deployed
 ## 🎾176.players-sheets (Mon Dec 21, 2026; no database change)
 - Levels and group bars on the tournament Players sheet; no green fill behind host and guest; guests have their own rows on Money > Games and in Remind.
 - Tests: e2e/zip176.cjs (new). e2e/zip170 and zip42 updated for the new words and no fill.
+
+## 🎾177.lists-money (Mon Dec 21, 2026)
+
+History > Activity player filter (/api/admin/activity?player=id; older lines that only hold a name follow the name, so a renamed player's old lines stay under the old name). Skills: one list, opens on GP. Wrapped "+ guest" lines up. Money per court / per game count each tournament as 1 game. Drop out circle 26 px (inset -10.5 px keeps the 44 px tap area; the given -9 px made it 42). previewFor removed. No database change. Tests: tests/zip177.test.ts, e2e/zip177.cjs. zip35-runner (want-in) and zip76 C / C2 fail on plain main too.

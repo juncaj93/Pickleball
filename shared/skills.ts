@@ -148,8 +148,13 @@ export function levelsTable(v: SkillsView, sort: SkillsSort, gpOf?: (id: string)
       const rec = typeof p.rec === 'number' ? p.rec : null;
       return { id: p.id, name: p.name, gp: gpOf?.(p.id) ?? 0, next: nextOf.get(p.id) ?? null, nextTone: nextOf.has(p.id) ? toneOf(tenths(levelNum(nextOf.get(p.id) as number) - levelNum(current))) : 'same', cells, current, change: change12(p, v.today), rec, recTone: recToneOf(rec, current) };
     });
+  return { columns, rows: sortRows(rows, sort) };
+}
+
+/** Sorts the Levels table's rows in place. Zip 177: the screen sorts the players with no tournament history in the same one list. */
+export function sortRows(rows: LevelRow[], sort: SkillsSort): LevelRow[] {
   const byName = (a: LevelRow, b: LevelRow) => a.name.localeCompare(b.name);
-  rows.sort(
+  return rows.sort(
     sort === 'name'
       ? byName
       : sort === 'gp'
@@ -158,7 +163,6 @@ export function levelsTable(v: SkillsView, sort: SkillsSort, gpOf?: (id: string)
         ? (a, b) => b.change - a.change || levelNum(b.current) - levelNum(a.current) || byName(a, b)
         : (a, b) => levelNum(b.current) - levelNum(a.current) || b.change - a.change || byName(a, b),
   );
-  return { columns, rows };
 }
 
 /** Whole months between two dates ('YYYY-MM-DD'), at least 1. */
