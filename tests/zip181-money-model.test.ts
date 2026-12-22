@@ -35,6 +35,8 @@ interface Game {
   /** What the venue charged for a canceled game. */
   charged?: number;
   seats: Map<string, Seat>;
+  /** Cash each player sent for this game, by the test's own count (what an Unmark must take off, to the cent). */
+  cash: Map<string, number>;
 }
 
 /** What the group really holds for one seat, read off the organizer's Players sheet. */
@@ -47,7 +49,7 @@ async function play(seed: number, steps: number) {
   for (const [path, on] of [['money-rework', true], ['totals-refresh-switch', true], ['spent-totals-switch', true], ['players-redo-switch', true], ['adjust-credit-switch', true]] as const)
     expect((await admin(w, 'PUT', `/api/admin/${path}`, { on })).status).toBe(200);
   const games: Game[] = [];
-  for (let i = 0; i < 2; i++) games.push({ ...(await game(w, i)), courts: 1, canceled: false, final: null, seats: new Map() });
+  for (let i = 0; i < 2; i++) games.push({ ...(await game(w, i)), courts: 1, canceled: false, final: null, seats: new Map(), cash: new Map() });
   w.app.now = games[0].start - 40 * HOUR;
   /** Real money: what each player sent, plus credit given by hand, minus cash handed back. */
   const cash: Record<string, number> = Object.fromEntries(NAMES.map((n) => [n, 0]));
@@ -98,7 +100,7 @@ async function play(seed: number, steps: number) {
       const o = v.owed.find((x) => x.sessionId === g.id);
       const r = d.sessions.find((x: any) => x.id === g.id)?.roster.find((x: any) => x.name === who);
       if (m?.status === 'confirmed' && !g.canceled) expect(m.oweCents, `${say}: ${who}'s card`).toBe(r?.owesCents ?? 0);
-      if (o) expect(o.amountCents, `${say}: ${who}'s owed row`).toBe(r?.owesCents ?? 0);
+      expect(o?.amountCents ?? 0, `${say}: ${who}'s owed row`).toBe(r?.owesCents ?? 0);
     }
     expect(health(w), say).toEqual({});
     return { d };
@@ -141,11 +143,13 @@ async function play(seed: number, steps: number) {
         what = `${name} paid ${row.owesCents}`;
         ok(await admin(w, 'POST', `/api/admin/sessions/${g.id}/payment`, { playerId: id, paid: true }));
         cash[name] += row.owesCents;
+        g.cash.set(name, (g.cash.get(name) ?? 0) + row.owesCents);
       } else {
         const cents = guest ? row.guests.find((x: any) => x.name === guest.name).owesCents : row.hostShare.owesCents;
         what = `${name}'s share for ${guest?.name ?? 'self'} paid ${cents}`;
         ok(await admin(w, 'POST', `/api/admin/sessions/${g.id}/guest/share`, { playerId: id, ...(guest ? { who: 'guest', guest: guest.name } : { who: 'host' }), paid: true }));
         cash[name] += cents;
+        g.cash.set(name, (g.cash.get(name) ?? 0) + cents);
       }
     } else if (roll >= 0.98 && !g.canceled && seat && row?.paymentStatus === 'paid' && !row.guests?.length) {
       // Not paid after all: exactly the cash that seat got comes off (credit the player used on it goes back to their credit).
@@ -157,8 +161,8 @@ async function play(seed: number, steps: number) {
         const d2 = await dash(w);
         const r2 = d2.sessions.find((x: any) => x.id === g.id).roster.find((x: any) => x.name === name);
         const gone = before - (d2.creditLedger.find((c: any) => c.playerId === id)?.balanceCents ?? 0) - heldOf(r2);
-        expect(gone, `seed ${seed}: ${what} takes off more than was ever paid`).toBeLessThanOrEqual(row.paymentAmountCents);
-        expect(gone, `seed ${seed}: ${what} gave credit away`).toBeGreaterThanOrEqual(0);
+        expect(gone, `seed ${seed} after: ${log.join(' | ')} | ${what}: takes off exactly the cash they sent for this game`).toBe(g.cash.get(name) ?? 0);
+        g.cash.delete(name);
         cash[name] -= gone;
       }
     } else if (roll >= 0.6 && roll < 0.605 && open && !over) {
@@ -171,6 +175,8 @@ async function play(seed: number, steps: number) {
       what = `${name} out`;
       ok(await call(w, name, 'POST', `/api/sessions/${g.id}/withdraw`, {}));
       g.seats.delete(name);
+      // Dropped: what they sent is credit now, no longer money on this game.
+      g.cash.delete(name);
     } else if (roll >= 0.66 && roll < 0.7) {
       const cents = pick([300, 500, 1400, 2000]);
       what = `${name} hand credit ${cents}`;
@@ -235,8 +241,8 @@ async function play(seed: number, steps: number) {
   const collected = settled.reduce((a, g) => a + NAMES.reduce((b, n) => b + kept(g, n), 0), 0);
   expect(m.rework.collectedCents, `${say}: Players paid`).toBe(collected);
   expect(m.rework.courtCostCents, `${say}: Court costs`).toBe(settled.reduce((a, g) => a + COURT * g.courts, 0) + games.reduce((a, g) => a + (g.charged ?? 0), 0));
-  // Projected: the settled games as they are, and every open one at 3 people paying $14 (7 on two courts).
-  const open = games.filter((g) => g.final === null && !g.canceled);
+  // Projected: the settled games as they are, and every open one at 3 people paying $14 (7 on two courts). A game that is over with nobody in is no game.
+  const open = games.filter((g) => g.final === null && !g.canceled && (w.app.now < g.end || g.seats.size > 0));
   expect(m.rework.projected.playersPayCents, `${say}: Projected, players pay`).toBe(collected + open.reduce((a, g) => a + (g.courts === 2 ? 7 : 3) * FLAT, 0));
   expect(m.rework.projected.courtCostCents, `${say}: Projected, court costs`).toBe(m.rework.courtCostCents + open.reduce((a, g) => a + COURT * g.courts, 0));
   for (const n of NAMES) {
@@ -332,7 +338,7 @@ async function playLate(seed: number, steps: number) {
 
 describe('the money, added up a second way', () => {
   for (let s = 1; s <= Number(process.env.MODEL_LATE ?? 10); s++) it(`late drops, subs and no-shows ${s}`, () => playLate(s + Number(process.env.MODEL_FROM ?? 0), 90), 60_000);
-  const seeds = Number(process.env.MODEL_SEEDS ?? 12);
+  const seeds = Number(process.env.MODEL_SEEDS ?? 18);
   const from = Number(process.env.MODEL_FROM ?? 1);
   for (let s = from; s < from + seeds; s++) it(`random games ${s}`, () => play(s, 70), 60_000);
 });

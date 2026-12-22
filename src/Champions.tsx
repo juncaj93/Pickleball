@@ -7,7 +7,7 @@ import type { ChampionsView } from '../shared/champions';
 import { api } from './lib';
 import { Sheet } from './ui';
 import { refetchFailedStyles } from './adminRecover';
-import { reloadForNewFiles } from './staleFile';
+import { noSheetOpen, reloadForNewFiles } from './staleFile';
 import './champions.css';
 
 type SheetProps = { open: boolean; view: ChampionsView | null; failed: boolean; onRetry: () => void; onClose: () => void };
@@ -68,7 +68,12 @@ export function CupButton({ path, held }: { path: ChampionsPath; held?: boolean 
     fetchSheet().then(
       (c) => setWall(() => c),
       // Zip 181: gone after a deploy: the page reloads once (src/staleFile.ts). Else the plain sheet with Try again.
-      () => void reloadForNewFiles(again).then((r) => r !== 'reloading' && setFileFailed(true)),
+      // 'busy': another sheet (Pay) opened while it asked, so the cup steps back and the next tap asks again.
+      () =>
+        void reloadForNewFiles(again, () => again || noSheetOpen()).then((r) => {
+          if (r === 'busy') setOpen(false);
+          else if (r !== 'reloading') setFileFailed(true);
+        }),
     );
   }, []);
   return (

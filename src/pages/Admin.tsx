@@ -56,7 +56,7 @@ import { MarkPaidRows, type MpRow, sharedDate } from './admin/MarkPaidRows';
 // Zip 144: Players, Money, History and Settings load their code when opened (src/pages/admin/tabFiles.ts).
 import { type LazyTab, loadTab, preloadTabsWhenIdle, tabCode } from './admin/tabFiles';
 import { siteAnswers } from '../adminRecover';
-import { reloadForNewFiles } from '../staleFile';
+import { noSheetOpen, reloadForNewFiles } from '../staleFile';
 // Their style files, at the place the tabs' imports reached them before (Players, then Settings, then Money; History after Home's games).
 import '../players-redo.css';
 import './admin/tournament-detail.css';
@@ -312,9 +312,9 @@ function TabSlot({ id, ctx }: { id: LazyTab; ctx: AdminCtx }) {
     let live = true;
     loadTab(id).then(
       () => live && setGot((n) => n + 1),
-      // Zip 181: gone after a deploy: the page reloads once by itself (src/staleFile.ts), and only then says so.
+      // Zip 181: gone after a deploy: the page reloads once by itself (src/staleFile.ts), never after leaving the tab or with a sheet open; else it says so.
       () =>
-        void reloadForNewFiles().then(
+        void reloadForNewFiles(false, () => live && noSheetOpen()).then(
           (r) => live && r !== 'reloading' && setFailed(new ApiError(0, 'tab_load_failed', "This tab didn't load. Check your signal and try again.")),
         ),
     );

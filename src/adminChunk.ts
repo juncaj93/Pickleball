@@ -67,7 +67,8 @@ export async function loadOrRecover(userAsked: boolean): Promise<'loaded' | 'rel
     }
     return 'slow';
   } catch {
-    return reloadForNewFiles(userAsked);
+    const r = await reloadForNewFiles(userAsked);
+    return r === 'busy' ? 'failed' : r;
   } finally {
     clearTimeout(timer);
   }

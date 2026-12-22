@@ -43,17 +43,15 @@ export async function moneyPicture(db: D1Database, group: GroupRow, nowMs: numbe
   const from = visibleFrom(group);
   // Zip 181: the organizer Home already sent for every game and seat (Players "Spent"), and these are the later part of the same rows: taken from
   // there, so the same games are not read a second time. Everyone else: the two reads, which depend on how far back to look, in one trip.
-  const shown = new Set<string>();
-  const kept =
-    !!fewer &&
-    fewer.narrow<SessionRow>(sessionsRead(group.id, '0000'), sessionsRead(group.id, since, from), (s) => {
-      const yes = s.ends_at > since && (s.starts_at >= from || Number(s.shown_early) === 1);
-      if (yes) shown.add(s.id);
-      return yes;
-    }) &&
-    fewer.narrow<RosterRow>(rostersRead(group.id, '0000'), rostersRead(group.id, since, from), (r) => shown.has(r.session_id));
-  if (!kept) await fewer?.prefetch([{ kind: 'all', ...sessionsRead(group.id, since, from) }, { kind: 'all', ...rostersRead(group.id, since, from) }]);
+  const laterSessions = sessionsRead(group.id, since, from);
+  const laterRosters = rostersRead(group.id, since, from);
+  const haveSessions = !!fewer?.narrow<SessionRow>(sessionsRead(group.id, '0000'), laterSessions, (s) => s.ends_at > since && (s.starts_at >= from || Number(s.shown_early) === 1));
+  if (!haveSessions) await fewer?.prefetch([{ kind: 'all', ...laterSessions }, { kind: 'all', ...laterRosters }]);
   const sessions = await loadSessions(db, group.id, since, from);
+  if (haveSessions) {
+    const shown = new Set(sessions.map((s) => s.id));
+    fewer!.narrow<RosterRow>(rostersRead(group.id, '0000'), laterRosters, (r) => shown.has(r.session_id));
+  }
   const rosters = await loadRosters(db, group.id, since, from);
   const ledger = await loadLedger(db, group.id);
   const spent = usedBySeat(ledger);

@@ -153,7 +153,7 @@ function demoCopy() {
     const loading = import('./demo/load')
       .catch(async (err: unknown) => {
         // Zip 181: a page open across a deploy: the file is gone, so the page reloads once (src/staleFile.ts); until then it stays "loading".
-        if ((await reloadForNewFiles()) === 'reloading') return new Promise<never>(() => {});
+        if ((await reloadForNewFiles(false, demoOn)) === 'reloading') return new Promise<never>(() => {});
         throw err;
       })
       .then((m) => m.loadSandbox());
