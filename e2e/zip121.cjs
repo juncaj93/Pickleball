@@ -332,7 +332,7 @@ async function sweep(b, name, { clips = [] } = {}) {
       }
     });
 
-    await check('E vanished, two bookings, 2 courts, still booked: four cards, CourtReserve links, Keep hides gone', async () => {
+    await check('E vanished, two bookings, 3 courts on one booking, still booked: four cards, CourtReserve links, Keep hides gone', async () => {
       const r = await b.stage('zip121_alerts');
       assert(r.ok, `stage: ${JSON.stringify(r)}`);
       const { page, errors, ctx } = await b.adminHome({ width: 390, height: 1600 });
@@ -340,7 +340,7 @@ async function sweep(b, name, { clips = [] } = {}) {
       assert(/^Court is gone for .+, 3 in/.test(await text(page, '[data-cr-card="gone"] .ac-title')), 'gone title');
       assert(/^Two bookings /.test(await text(page, '[data-cr-card="two"] .ac-title')), 'two title');
       assert((await card(page, 'two').locator('[data-cr-link]').count()) === 2, 'one Cancel per booking');
-      assert(/^2 courts booked for /.test(await text(page, '[data-cr-card="two_courts"] .ac-title')), '2 courts title');
+      assert(/^3 courts booked for /.test(await text(page, '[data-cr-card="two_courts"] .ac-title')), '3 courts title');
       for (const a of await page.locator('[data-cr-link]').all()) {
         assert((await a.getAttribute('href')) === BOOKINGS && (await a.getAttribute('target')) === '_blank', 'opens CourtReserve bookings in a new tab');
       }

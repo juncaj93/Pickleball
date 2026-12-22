@@ -9,7 +9,7 @@
 //   zip121_fixtime   the blue game's day is booked 30 minutes earlier on CourtReserve (later would run past the
 //                    venue's 10 PM close, which Change time refuses): "Time does not match" with Fix time.
 //   zip121_nocourt   the blue game alone: "No court booked for ..." with Cancel / Keep / Remind me.
-//   zip121_alerts    rules 6 to 9 at once: a booking that vanished from a game with people in, two bookings on one day, two courts on a regular
+//   zip121_alerts    rules 6 to 9 at once: a booking that vanished from a game with people in, two bookings on one day, three courts on a regular
 //                    night, and a game canceled on the site whose court is still booked.
 //   zip121_long      The Cold Open (Zip 87's Pay by day night) booked 15 minutes shorter than its plan: "may run long" with Got it.
 //   zip121_broken    the calendar reads, then breaks (for over an hour, Zip 138): every status stays, one "CourtReserve calendar can't be read".
@@ -225,7 +225,7 @@ export async function zip121Stage(ctx: Ctx, group: Group, stage: Zip121Stage, ot
     return { ok: true, stage, game: second.id };
   }
   if (stage === 'zip121_alerts') {
-    // Four games: the one with the most people in loses its booking; two bookings on another's day; two courts on a third; the fourth
+    // Four games: the one with the most people in loses its booking; two bookings on another's day; three courts on a third; the fourth
     // canceled. The vanished and the canceled one are games not hidden from the list (their cards must show); the other two get booked.
     const open = [second, first, ...restNear, ...all.filter((g) => !inWindow(ctx, g, group.timezone))].filter((g) => !g.hid);
     const gone = [...open].sort((a, b) => b.n - a.n)[0];
@@ -252,7 +252,7 @@ export async function zip121Stage(ctx: Ctx, group: Group, stage: Zip121Stage, ot
     await read(ctx, group, [
       booking(two, 7, 1),
       ev(plus(two.starts_at, 3600_000), plus(two.ends_at, 3600_000), [8], uidOf(two.id, 2)), // Zip 165: overlaps the first by an hour (back to back is quiet now)
-      ev(twoCourts.starts_at, twoCourts.ends_at, [3, 4], uidOf(twoCourts.id, 3)),
+      ev(twoCourts.starts_at, twoCourts.ends_at, [3, 4, 5], uidOf(twoCourts.id, 3)), // Zip 172: 2 courts is a normal game now, 3 still asks
       booking(canceled, 9, 4),
       ...rest,
     ]);
