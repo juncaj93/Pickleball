@@ -166,22 +166,27 @@ function bodyLines(top: ReturnType<typeof split>): string[] {
   return lines.map((l) => clean(l));
 }
 
+/** A line that may be the site's note with only a plain label or a quote mark in front ("Note: Pickleball Mon Dec 21 - Brandon"). */
+const LABELED = /^(?:(?:note|memo|message)\s*:\s*)?["'“‘]?\s*(Pickleball (?:Sun|Mon|Tue|Wed|Thu|Fri|Sat) .*)$/i;
+const labeled = (l: string) => (l.length <= 200 ? (LABELED.exec(l)?.[1] ?? '') : '');
+
 /**
  * The one note in the site's format among the body's lines, or null (none, or two that differ). A line that is exactly the note wins. Zip 175
- * (Brandon, Dec 21): only when there is none, a game note with words before it on its line ("Note: Pickleball Mon Dec 21 - Brandon") or cut
- * over two lines is read too, because the "to your Venmo account" email is laid out differently.
+ * (Brandon, Dec 21): only when there is none, a game note after a label ("Note: ...") or cut over two lines is read too, because the "to your
+ * Venmo account" email may be laid out differently. The payer's own words in front ("For Blair: Pickleball ...") are never skipped: such a note
+ * is not read, so Alex gets the card.
  */
 export function noteFrom(lines: string[]): string | null {
   const only = (found: string[]) => {
-    const notes = new Set(found.filter((l) => readSiteNote(l)).map(tidyNote));
+    const notes = new Set(found.filter((l) => l && readSiteNote(l)).map(tidyNote));
     return { some: notes.size > 0, note: notes.size === 1 ? [...notes][0] : null };
   };
   const exact = only(lines);
   if (exact.some) return exact.note;
-  const tail = (l: string) => /(?:^|[\s"'“‘:])(Pickleball (?:Sun|Mon|Tue|Wed|Thu|Fri|Sat) .+)$/.exec(l)?.[1] ?? '';
-  const inside = only(lines.map(tail));
+  const starts = lines.map(labeled);
+  const inside = only(starts);
   if (inside.some) return inside.note;
-  return only(lines.slice(0, -1).map((l, i) => (tail(`${l} `) ? tail(`${l} ${lines[i + 1]}`) : ''))).note;
+  return only(starts.slice(0, -1).map((l, i) => (l ? `${l} ${lines[i + 1]}` : ''))).note;
 }
 
 /** Does the body show this amount: "$11.00", also cut into pieces by the layout ("$" "11" "00", the small raised cents) or "$11" for even dollars. */

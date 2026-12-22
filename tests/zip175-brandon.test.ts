@@ -1,4 +1,5 @@
-// Zip 175: the two emails of Mon Dec 21, 2026, replayed exactly (subject, amount, note, date, time; last names made up), and the layouts the long
+// Zip 175: the two emails of Mon Dec 21, 2026, replayed with their real subject, amount, note, date and time
+// (last names made up; the inside of the email is our own copy, the real long one was never seen), and layouts the long
 // "to your Venmo account" email may have. Live, the old reader refused Brandon's before looking at any game: it had no Transaction ID in it.
 import { describe, expect, it } from 'vitest';
 import { amountShown, noteFrom, paymentSubject } from '../shared/venmoMail';
@@ -37,7 +38,7 @@ describe('Brandon, Mon Dec 21: $11.00, the long subject, a game already finalize
     expect(await w.cards()).toEqual([]);
     expect(w.telegrams).toEqual([]);
   });
-  it('the long subject is not the trouble, and neither is the finalized game: each alone, and both', async () => {
+  it('long or short subject, with or without a Transaction ID, I paid tapped or not: always marked on a finalized game', async () => {
     for (const shape of ['you', 'account'] as const)
       for (const txn of [undefined, null])
         for (const tapped of [true, false]) {
@@ -72,7 +73,7 @@ describe('the long email laid out another way', () => {
   const layouts: Record<string, string[]> = {
     'cents raised, in their own tags': ['<table><tr><td>$</td><td>11</td><td><sup>00</sup></td></tr></table>', `<p>${NOTE}</p>`],
     'words around the note': ['<p>Amount $11.00</p>', `<p>Note: ${NOTE}</p>`],
-    'the note in quotes after the name': [`<p>Brandon Taylor paid $11.00 for “${NOTE}”</p>`],
+    'the note in quotes': ['<p>$11.00</p>', `<p>“${NOTE}”</p>`],
     'the note cut over two lines': ['<p>$11.00</p>', '<p>Pickleball Mon Dec 21 -<br>Brandon</p>'],
     'even dollars without cents': ['<p>You got $11 from Brandon Taylor</p>', `<div>${NOTE}</div>`],
   };
@@ -83,6 +84,17 @@ describe('the long email laid out another way', () => {
       expect(await w.send({ from: 'Brandon Taylor', subject: LONG, amount: '$11.00', lines })).toMatchObject(MARKED);
       expect(w.seat(id, 'Brandon').self_paid_at).toBeNull();
     });
+  it('the payer typed something in front of the note: never skipped, always a card, nobody marked', async () => {
+    for (const words of ['For Blair:', 'This is for Blair, not me.', 'Dinner. I already paid cash for', 'Note: for Blair', 'Brandon Taylor paid $11.00 for'])
+      for (const paid of [true, false]) {
+        const { w, id } = await monday();
+        if (paid) await w.markPaid(id, 'Brandon');
+        const before = w.seat(id, 'Brandon');
+        expect((await w.send({ from: 'Brandon Taylor', subject: LONG, amount: '$11.00', note: `${words} ${NOTE}`, txn: null })).result, words).toBe('no_match');
+        expect(await w.cards(), words).toMatchObject([{ cents: 1100, action: 'pick' }]);
+        expect(w.seat(id, 'Brandon')).toEqual(before);
+      }
+  });
   it('a layout the site cannot read at all: never lost, a card for Alex', async () => {
     const { w, id } = await monday();
     await w.iPaid(id, 'Brandon');
@@ -98,7 +110,7 @@ describe('the long email laid out another way', () => {
     ] as [string[], number, boolean][])
       expect(amountShown(lines, cents), `${lines} ${cents}`).toBe(shown);
     // An exact line wins; two different notes, several games and a personal note are still not read.
-    expect(noteFrom([`for ${NOTE} and more`, NOTE])).toBe(NOTE);
+    expect(noteFrom([`Note: ${NOTE} and more`, NOTE])).toBe(NOTE);
     expect(noteFrom([`Note: ${NOTE}`, 'Note: Pickleball Mon Dec 21 - Blair'])).toBeNull();
     expect(noteFrom(['Note: Pickleball Tue Dec 15, Thu Dec 17 - Ryan'])).toBeNull();
     expect(noteFrom(['thanks for Pickleball', 'Mon Dec 21 - Brandon'])).toBeNull();
