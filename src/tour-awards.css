@@ -80,7 +80,8 @@
 }
 /* Spacing (Zip 86's rhythm): the same top gap as the tournament card when it is first (14 px under the header, a touch less than the old
    congratulations card's 20); under it, the gap the tournament card keeps above Your games (12 px). */
-main.page > .rvl:first-child {
+main.page > .rvl:first-child,
+main.page > .m-ptr:first-child + .rvl {
   margin-top: -6px;
 }
 main.page > .rvl:has(+ .tc-wrap) {

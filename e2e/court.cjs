@@ -231,11 +231,11 @@ async function main() {
   // Pay prompts only show once a court is booked (a game with no court reads like a normal game and asks for nothing; see e2e/no-court.cjs),
   // so this check books the game's court, then puts it back.
   await call(api.request, 'POST', `/api/admin/sessions/${four.id}/booked`, {});
-  await check('player screen, Ryan: still sees Pay $14 and I paid, and no court words', async () => {
+  await check('player screen, Ryan: still sees Pay $14, and no court words', async () => {
     const { ctx, page } = await phone('Ryan');
     await page.locator('.schedule article').first().waitFor({ timeout: 8000 });
     const t = squash(await page.locator('body').innerText());
-    assert(/you owe \$14/.test(t) && /Pay with Venmo/.test(t) && /I paid/.test(t), `Ryan lost his Pay buttons: ${t.slice(0, 300)}`);
+    assert(/you owe \$14/.test(t) && /Pay with Venmo/.test(t), `Ryan lost his Pay buttons: ${t.slice(0, 300)}`);
     assert(!COURT_WORDS.test(t.replace(/Northville Pickleball Club/g, '')), `court words on a player screen: ${t.slice(0, 300)}`);
     await ctx.close();
   });

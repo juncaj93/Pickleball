@@ -193,7 +193,7 @@ async function main() {
     await tab(page, 'History');
     await page.locator('ul.activity-list li').first().waitFor();
     assert((await page.locator('[data-divider="new"]').count()) === 0, 'first visit: no NEW group');
-    assert((await page.locator('[data-divider="viewed"]').innerText()).trim().toLowerCase() === 'viewed', 'first visit: the VIEWED divider still shows above the list');
+    assert((await page.locator('[data-divider="viewed"] h3').innerText()).trim().toLowerCase() === 'viewed', 'first visit: the VIEWED divider still shows above the list');
     await tab(page, 'Home'); // leaving the tab marks the visit
     await sleep(1100);
     await join('Julian', B);

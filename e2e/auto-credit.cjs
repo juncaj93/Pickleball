@@ -200,13 +200,12 @@ async function main() {
   });
 
   console.log('Part cover');
-  await check('Ryan ($3) on a booked game: "Credit $3 used", "$11 due" and Pay, one filled button', async () => {
+  await check('Ryan ($3) on a booked game: "Credit $3 used", Pay $11, one filled button', async () => {
     const { ctx, page } = await player('Ryan', 'light', 390);
     await tapIn(page, nov3);
     const c = card(page, nov3);
     await c.locator('[data-credit-used]').waitFor();
     assert(squash(await c.locator('[data-credit-used]').innerText()) === 'Credit $3 used', await c.locator('[data-credit-used]').innerText());
-    assert(squash(await c.locator('[data-owe]').innerText()) === '$11 due', await c.locator('[data-owe]').innerText());
     assert((await c.getByRole('link', { name: 'Pay $11 with Venmo' }).count()) === 1, 'Pay $11');
     assert((await greenButtons(c)) <= 1, 'more than one filled button');
     assert((await chipText(page)) === '', 'credit chip gone ($0 left)');
@@ -243,7 +242,7 @@ async function main() {
         await q.getByRole('button', { name: 'No, keep cash out' }).click();
         await q.waitFor({ state: 'detached' });
         // Kept: in, owes $14, the request stays.
-        assert(squash(await card(page, nov3).locator('[data-owe]').innerText()).startsWith('$14 due'), 'owes $14');
+        assert((await card(page, nov3).getByRole('link', { name: 'Pay $14 with Venmo' }).count()) === 1, 'owes $14');
         assert((await card(page, nov3).locator('[data-credit-used]').count()) === 0, 'no credit used');
         assert(errors.length === 0, errors.join(' | '));
         // Out again for the next width (straight to the server: no Undo wait).
@@ -252,7 +251,7 @@ async function main() {
       });
     }
   }
-  await check('Use it: the $10 goes on the game ("Credit $10 used", "$4 due"), the request is withdrawn and the Home card goes', async () => {
+  await check('Use it: the $10 goes on the game ("Credit $10 used", Pay $4), the request is withdrawn and the Home card goes', async () => {
     const { ctx, page } = await player('Brandon', 'light', 390);
     await tapIn(page, nov3);
     const q = page.locator('[data-cashout-prompt]');
@@ -261,7 +260,7 @@ async function main() {
     const c = card(page, nov3);
     await c.locator('[data-credit-used]').waitFor();
     assert(squash(await c.locator('[data-credit-used]').innerText()) === 'Credit $10 used', 'Credit $10 used');
-    assert(squash(await c.locator('[data-owe]').innerText()) === '$4 due', '$4 due');
+    assert((await c.getByRole('link', { name: 'Pay $4 with Venmo' }).count()) === 1, 'Pay $4');
     assert((await chipText(page)) === '', 'credit chip gone');
     assert((await dash()).refundRequests.length === 0, 'Home card gone');
     await ctx.close();
@@ -270,7 +269,7 @@ async function main() {
   console.log('Cards at every width');
   for (const scheme of SCHEMES) {
     for (const width of WIDTHS) {
-      await check(`chips at ${width}px ${scheme}: Paid with credit, Credit $3 used + $11 due + Pay, Credit $3 used alone`, async () => {
+      await check(`chips at ${width}px ${scheme}: Paid with credit, Credit $3 used + Pay $11, Credit $3 used alone`, async () => {
         const looks = [
           ['Mitchel', nov3],
           ['Ryan', nov3],

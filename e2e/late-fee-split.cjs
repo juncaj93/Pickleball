@@ -60,7 +60,8 @@ async function main() {
     await new Promise((r) => setTimeout(r, 500));
   }
   const setClock = (atMs) => fetch(`${BASE}/__dev/clock`, { method: 'POST', body: JSON.stringify({ atMs }) });
-  await setClock(Date.now());
+  // Always a Friday noon: with the real clock, a game "in 5 hours" landed on the group's own Tuesday 8 PM game when the suite ran on a Tuesday.
+  await setClock(Date.parse('2026-11-06T12:00:00-05:00'));
 
   const browser = await chromium.launch();
   const post = (req, url, data, headers = {}) => req.post(BASE + url, { data, headers: { Origin: BASE, ...headers } });

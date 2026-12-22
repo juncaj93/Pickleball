@@ -392,12 +392,20 @@ async function main() {
       await noSideScroll(page, 'notice');
       await page.reload();
       await n.waitFor({ timeout: 8000 });
+      if (scheme === 'light') return void (await ctx.close()); // Zip 178: a Dismiss is for all of Ryan's phones, so only the last run taps it.
       await n.getByRole('button', { name: 'Dismiss' }).click();
       await page.reload();
       await page.locator('.schedule article.sched').first().waitFor();
       assert((await page.locator('[data-fee-notice]').count()) === 0, 'notice back after Dismiss');
       await ctx.close();
-      // The next run (dark) uses a fresh phone, so it shows again there.
+      // Another phone of Ryan's: it stays gone there too.
+      const other = await browser.newContext(phone(scheme, width));
+      await post(other.request, '/api/me', { playerId: idOf('Ryan') });
+      const second = await other.newPage();
+      await second.goto(`${BASE}/`);
+      await second.locator('.schedule article.sched').first().waitFor();
+      assert((await second.locator('[data-fee-notice]').count()) === 0, 'the notice is back on another phone');
+      await other.close();
     });
   }
 

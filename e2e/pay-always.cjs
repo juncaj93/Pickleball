@@ -146,21 +146,19 @@ async function main() {
       assert(!MONEY.test(t), `money words on a game with no court: ${t}`);
     }
     const c = await text(page, C);
-    assert(/\$14 due/.test(c) && /\bPay\b/.test(c), `booked game: ${c}`);
+    assert(/\bPay \$14/.test(c), `booked game: ${c}`);
     await ctx.close();
   });
 
   for (const scheme of ['light', 'dark']) {
-    await check(`${scheme}: ?payalways=on shows "$14 due", Pay and I paid on the two Not booked games (this phone only)`, async () => {
+    await check(`${scheme}: ?payalways=on shows Pay $14 on the two Not booked games (this phone only)`, async () => {
       const { ctx, page } = await open('Devon', { scheme, query: '?payalways=on' });
       for (const s of [A, B, C]) {
         const t = await text(page, s);
-        assert(/\$14 due/.test(t), `due chip: ${t}`);
         const pay = row(page, s).getByRole('link', { name: /Pay \$14 with Venmo/ });
         assert((await pay.count()) === 1, `Pay link: ${t}`);
         const href = await pay.getAttribute('href');
         assert(/venmo\.com/.test(href) && /amount=14/.test(href), `Venmo link: ${href}`);
-        assert((await row(page, s).getByRole('button', { name: 'I paid' }).count()) === 1, `I paid: ${t}`);
         const box = await pay.boundingBox();
         assert(box && box.height >= 32, `Pay button is too small: ${box && box.height}`);
       }
@@ -181,7 +179,7 @@ async function main() {
     let { page } = await open('Devon', { ctx, query: '?payalways=on' });
     await page.close();
     ({ page } = await open('Devon', { ctx }));
-    assert(/\$14 due/.test(await text(page, A)), `remembered: ${await text(page, A)}`);
+    assert(/Pay \$14/.test(await text(page, A)), `remembered: ${await text(page, A)}`);
     await page.close();
     ({ page } = await open('Devon', { ctx, query: '?payalways=off' }));
     assert(!MONEY.test(await text(page, A)), `after off: ${await text(page, A)}`);
@@ -192,7 +190,7 @@ async function main() {
     for (const q of ['?payalways=on', '?payalways=off']) {
       const { ctx, page } = await open('Casey', { query: q });
       const t = await text(page, A);
-      assert(/Verifying payment|\bPaid\b/.test(t) && !/\$14 due/.test(t), `${q}: ${t}`);
+      assert(/Verifying payment|\bPaid\b/.test(t) && !/Pay \$14/.test(t), `${q}: ${t}`);
       await ctx.close();
     }
   });
@@ -203,7 +201,9 @@ async function main() {
 
   await check('I paid on a Not booked game (test link on): the card says Verifying payment (Zip 169), and the organizer sees the claim', async () => {
     const { ctx, page } = await open('Devon', { query: '?payalways=on' });
-    await row(page, A).getByRole('button', { name: 'I paid' }).click();
+    // Zip 166: I paid is on the Pay sheet, not on the card.
+    await row(page, A).getByRole('link', { name: /Pay \$14 with Venmo/ }).click();
+    await page.locator('dialog[open]').getByRole('button', { name: 'I paid' }).click();
     await page.waitForFunction((id) => /Verifying payment/.test(document.querySelector(`#row-${id}`)?.textContent || ''), A.id, { timeout: 8000 });
     const g = await (await areq.get(`${BASE}/api/admin/dashboard`)).json();
     const seat = g.sessions.find((s) => s.id === A.id).roster.find((r) => r.name === 'Devon');
@@ -261,7 +261,7 @@ async function main() {
     await sw.click();
     await page.waitForFunction(async () => (await (await fetch('/api/admin/dashboard')).json()).payAlwaysForAll === true, null, { timeout: 8000 });
     const p = await open('Brandon');
-    assert(/\$14 due/.test(await text(p.page, A)), `everyone on: ${await text(p.page, A)}`);
+    assert(/Pay \$14/.test(await text(p.page, A)), `everyone on: ${await text(p.page, A)}`);
     await p.ctx.close();
     await sw.click();
     await page.waitForFunction(async () => (await (await fetch('/api/admin/dashboard')).json()).payAlwaysForAll === false, null, { timeout: 8000 });
@@ -275,9 +275,9 @@ async function main() {
     const { ctx, page } = await open('Brandon');
     assert(!MONEY.test(await text(page, A)), 'starts off');
     assert((await put(areq, '/api/admin/pay-always', { on: true })).ok(), 'switched on');
-    await page.waitForFunction((id) => /\$14 due/.test(document.querySelector(`#row-${id}`)?.textContent || ''), A.id, { timeout: 15000 });
+    await page.waitForFunction((id) => /Pay \$14/.test(document.querySelector(`#row-${id}`)?.textContent || ''), A.id, { timeout: 15000 });
     assert((await put(areq, '/api/admin/pay-always', { on: false })).ok(), 'switched off');
-    await page.waitForFunction((id) => !/\$14 due/.test(document.querySelector(`#row-${id}`)?.textContent || ''), A.id, { timeout: 15000 });
+    await page.waitForFunction((id) => !/Pay \$14/.test(document.querySelector(`#row-${id}`)?.textContent || ''), A.id, { timeout: 15000 });
     await ctx.close();
   });
 

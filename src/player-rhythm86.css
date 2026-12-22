@@ -5,7 +5,10 @@
      the gap above NEXT WEEK and later headings stays 20 px;
      cards 10 px apart (were 14);
      "More games" 12 px under the last card (was 20). */
-main.page > .tc-wrap:first-child {
+/* Zip 181: the hidden pull-to-refresh ball (.m-ptr) comes first in the page and takes no room, so it is not "the card above" anything:
+   with it counted, the card sat 6 px low and a list with nothing above it sat 2 px under the header instead of 10. */
+main.page > .tc-wrap:first-child,
+main.page > .m-ptr:first-child + .tc-wrap {
   margin-top: -6px;
 }
 .schedule {
@@ -20,7 +23,7 @@ main.page > .tc-wrap:first-child {
   margin-top: 2px;
 }
 /* The list's first heading right under a card (the tournament, an alert): 14 px under it (the page's 20 px gap, less 6). */
-main.page > * + .schedule > .week-break:first-child {
+main.page > :not(.m-ptr, .sr-only) + .schedule > .week-break:first-child {
   margin-top: -6px;
 }
 main.page > .schedule + .btn.ghost.block {

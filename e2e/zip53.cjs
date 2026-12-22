@@ -1,6 +1,6 @@
 /* Zip 53 (🎾53.nopref): the "needs people" card at the top of the player Home is the same for every player.
  *
- *   node e2e/zip53.cjs      (also run by npm run test:e2e)
+ *   node e2e/zip53.cjs      (by hand only: retired in Zip 164, see e2e/suite.cjs)
  *
  * The world is the small fake world as of Sun Nov 15 2026, 8:00 PM Eastern, the clock Mon Nov 16, 10:00 AM (the same as Zip 51).
  * The test shapes the games itself through the organizer screen's own calls, so the answer does not depend on what the seed happens to hold:

@@ -266,7 +266,6 @@ async function main() {
         const t = squash(await card.innerText());
         assert(/You owe \$28 total/.test(t) && /Tue, Oct 27: \$14/.test(t) && /Thu, Oct 29: \$14/.test(t), t);
         await card.getByRole('link', { name: /^Pay \$28 with Venmo/ }).waitFor();
-        await card.getByRole('button', { name: 'I paid' }).waitFor();
         const top = await card.evaluate((el) => el.getBoundingClientRect().top);
         assert(top < 140, `card is not at the top: ${top}px`);
         const f = await page.evaluate(() => ({ sideways: document.documentElement.scrollWidth - window.innerWidth }));
@@ -297,7 +296,9 @@ async function main() {
     const r = await player('Ryan', 390, 'light');
     const t = squash(await r.page.locator('.pay-card').innerText());
     assert(/You owe \$14 for Tue, Oct 27/.test(t), t); // the past, unpaid game still stays
-    await r.page.getByRole('button', { name: 'I paid' }).first().click();
+    // Zip 166: I paid is on the Pay sheet, not on the card.
+    await r.page.locator('.pay-card').getByRole('link', { name: /with Venmo/ }).click();
+    await r.page.locator('dialog[open]').getByRole('button', { name: 'I paid' }).click();
     await r.page.locator('.pay-card').waitFor({ state: 'detached' });
     await r.ctx.close();
   });
