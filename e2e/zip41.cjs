@@ -194,8 +194,8 @@ async function main() {
       assert(ink !== quiet, `the two outline colors differ: ${ink} ${quiet}`);
       const thisRow = live.filter((t) => t.row === 'this');
       assert(thisRow[0].width === '2px' && thisRow[0].color === ink, `this week 2px ${ink}: ${thisRow[0].width} ${thisRow[0].color}`);
-      // Zip 111: player tiles have no tomorrow class (a game tomorrow shows its weekday); only tonight's tile is special.
-      assert(thisRow.some((t) => t.day === 'tonight') && !live.some((t) => t.day === 'tomorrow'), 'the tonight tile is in THIS WEEK, with the same outline; no tomorrow tile');
+      // Zip 145: a game tomorrow wears the TMRW band, in the outline of its own row like every other tile.
+      assert(thisRow.some((t) => t.day === 'tonight') && live.some((t) => t.day === 'tomorrow'), 'the tonight tile is in THIS WEEK, and tomorrow has its tile, both with their row\'s own outline');
       const nextRow = live.filter((t) => t.row === 'next');
       assert(nextRow[0].width === '1.5px' && nextRow[0].color === quiet, `next week 1.5px ${quiet}: ${nextRow[0].width} ${nextRow[0].color}`);
       // Extra games: same fill, red weekday, plain month and day.
