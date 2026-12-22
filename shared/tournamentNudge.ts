@@ -88,6 +88,8 @@ export type TicketState = 'lock' | 'full' | 'in' | 'line' | 'closed';
 export function ticketStateOf(t: PlayerTournamentView): TicketState | null {
   const k = t.tickets;
   if (t.status !== 'tickets' || !k || !t.me) return null;
+  // The phone's saved copy has no amounts: the state was worked out before they were dropped (src/lastScreen.ts).
+  if (k.saved) return k.saved.state;
   const mine = k.mine;
   if (mine?.place === 'spot') return 'in';
   // Zip 63 (Alex): we trust people that they paid. An I paid for the whole ticket (not a standby hold) is "locked in" at once, also after the

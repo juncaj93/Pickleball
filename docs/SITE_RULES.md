@@ -3,6 +3,11 @@
 ## Reporting to Alex (every channel, every time)
 - EVERY report or update you send Alex (the first report, round 2, round 3, a status check, "ready for Alex to look at", "deployed") goes inside ONE fenced code block (```) so he can tap Copy on his phone. Nothing he needs to paste back may sit outside the block. Short headers, about 25 lines max. Times Eastern, 12-hour AM/PM.
 
+## The saved copy shows what Home shows (Zip 180, Dec 22, 2026; every channel)
+- Any change to what the player Home shows is not done until the saved copy (src/lastScreen.ts) shows it too. Do both in the same change, before running tests, then check the first view against the loaded page.
+- A new field? Add it to the lists beside sanitize() in src/lastScreen.ts (kept, or left out with the reason). tests/zip180-saved-fields.test.ts fails until you do. Money, phone numbers and organizer-only things are never kept.
+- Site audit checklist: Refresh the player page and compare the first instant view with the loaded one. List every difference.
+
 ## Basics
 - Private pickleball group site "Pickleball" (was "Pickleball Bros" until Zip 29) at pickleball.juncaj.net (backup pickleball-club-9h0.pages.dev). Cloudflare Pages + Pages Functions + D1, free plan, $0. Repo has docs/ (read docs/STAGE_NOTES.md first).
 - Organizer (Alex) signs in at /admin with a PIN. Players pick their name once (remembered per device). "View as" lets Alex see a player screen in a demo copy where nothing is saved.

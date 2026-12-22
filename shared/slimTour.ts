@@ -57,7 +57,7 @@ export function slimActionOf(t: PlayerTournamentView): SlimAction | null {
     if (s === 'full') return 'join';
     if (s === 'in') return 'who';
     if (s === 'line') {
-      const held = !!k.mine && k.mine.creditCents + k.mine.paidCents + k.mine.claimCents >= k.priceCents;
+      const held = k.saved ? k.saved.held : !!k.mine && k.mine.creditCents + k.mine.paidCents + k.mine.claimCents >= k.priceCents;
       const hold = !held && !k.closed && !(k.mine && k.mine.claimCents > 0);
       return hold ? 'hold' : null;
     }

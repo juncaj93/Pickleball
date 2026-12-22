@@ -155,7 +155,8 @@ async function main() {
     };
   }
   const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, `zip12-${name}.png`), fullPage: true });
-  const HELD_BUTTONS = '[data-join], .pay-btn, [data-exit], [data-use-credit], a[href*="venmo"], .paid-tag, .didnt-pay, .cal-icon-link, .z9-cal, .sched-money button, .sched-links button';
+  // Zip 180: I'm in, Drop out and Remove guest are drawn on the copy (held: the list is inert); money is not.
+  const HELD_BUTTONS = '.pay-btn, [data-use-credit], a[href*="venmo"], .paid-tag, .didnt-pay, .cal-icon-link, .z9-cal';
 
   // ---- Show last screen at once ----
   for (const scheme of ['light', 'dark']) {
@@ -235,13 +236,13 @@ async function main() {
     await p.ctx.close();
   });
 
-  await check('a game that ended since it was saved, and canceled games, never show on the saved copy', async () => {
+  await check('a game that ended since it was saved never shows on the saved copy', async () => {
     const p = await playerPhone('Indy');
     await p.open();
     await p.fresh();
     await sleep(500);
     const kept = JSON.parse(await p.saved());
-    assert(kept.view.sessions.every((s) => !s.canceled && !s.past), 'a canceled or past game was saved');
+    assert(kept.view.sessions.every((s) => !s.past), 'a past game was saved');
     const firstEnd = Math.min(...kept.view.sessions.map((s) => Date.parse(s.endsAt)));
     await p.ctx.close();
     // The same phone, opened after that first game ended (its storage carried over).

@@ -63,7 +63,7 @@ import { useSkin, useSkinOn } from '../skin/store';
 import { THEME } from '../skin/theme';
 import { useSkinRoot } from '../skin/useSkinRoot';
 import { GameDayButtons, isGameDayCard } from '../GameDay';
-import { asOfText, clearLastScreen, measureLayout, readLastScreen, saveLastScreen, type SavedScreen } from '../lastScreen';
+import { type AboveKind, asOfText, clearLastScreen, measureLayout, readLastScreen, saveLastScreen, type SavedScreen } from '../lastScreen';
 import { navigate, rememberDirectLoad, takeEarly } from '../lib';
 import { isOrganizerPhone, preloadAdminSoon } from '../adminChunk';
 import { Medals, MedalsContext } from '../Medals';
@@ -74,6 +74,7 @@ import { REVEAL_OVER_HOLD_MS } from '../../shared/reveal';
 // Zip 58: the ticker and the congratulations card are their own small file, fetched only when a tournament has winners to show.
 const TourAwards = lazy(() => import('../TourAwards'));
 import type { PrizeKind, PrizePhase } from '../../shared/prizeReveal';
+import type { PlayerTournamentView } from '../../shared/tournament';
 
 /** Zip 90: every prize card's header piece, held back (Zip 130 round 3: the Overachiever's credit too). */
 const PRIZES_MASKED: Record<PrizeKind, PrizePhase> = { medal: 'masked', credit: 'masked', over: 'masked' };
@@ -323,7 +324,6 @@ export function PlayerHome({
   }, [load.data, groupKey, viewAs]);
 
   // Zip 178: the site's list of closed alerts for the name on screen, and (on the player's own phone) what this phone still has to send up.
-  setSiteDismissals(load.data?.me?.id ?? '', load.data?.dismissed);
   useEffect(() => {
     if (load.data?.me && !viewAs && !pretend) sendPhoneMemory();
   }, [load.data?.me?.id, viewAs, pretend]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -334,6 +334,8 @@ export function PlayerHome({
   // "Show last screen at once": the copy this phone kept last time (no money in it), drawn with every button held until the
   // first fresh answer lands (src/lastScreen.ts). Read once per page open.
   const [saved] = useState<SavedScreen | null>(() => (ownPhone ? readLastScreen(savedPage) : null));
+  const known = load.data ?? saved?.view;
+  setSiteDismissals(known?.me?.id ?? '', known?.dismissed);
   // When the answer on screen arrived (the copy's "as of" time), and the answer itself, for the save made when the page is left.
   const fresh = useRef<{ at: number; data: GroupView } | null>(null);
   useEffect(() => {
@@ -467,13 +469,6 @@ export function PlayerHome({
   }, []);
   // Games with no court booked are drawn like normal games (src/courtDisplay.ts), after the taps still waiting on the server.
   const view = useMemo(() => (g ? courtDisplay(applyOverlay(g, overlay)) : null), [g, overlay]);
-  // Zip 74: game night's two alerts (the server sends them on the player's day view only on the night).
-  type Al = { key: string; title: string; sub: string };
-  const td = view?.tournament?.day as { shortAlert?: Al; finalAlert?: Al } | undefined;
-  const dayAlerts = [
-    td?.finalAlert && <FormatAlertCard key="f" a={td.finalAlert} label="You’re in the Final" data="data-final-alert" icon="trophy" />,
-    td?.shortAlert && <FormatAlertCard key="s" a={td.shortAlert} label="Shorter games" data="data-short-alert" tone="amber" icon="clock" filled />,
-  ].filter(Boolean);
 
   // All games / My games, remembered on this phone (not in the organizer's "View as...").
   const [filter, setFilterState] = useState<GameFilter>(() => (!viewAs && storageGet(FILTER_KEY) === 'mine' ? 'mine' : 'all'));
@@ -814,6 +809,10 @@ export function PlayerHome({
           </div>
         </div>
       )}
+      {showSaved ? (
+      <SavedTop saved={saved!} skinLogo={skin.mode !== 'off' ? <SkinLogo /> : undefined} />
+      ) : (
+      <>
       <TopBar
         skinLogo={skin.mode !== 'off' ? <SkinLogo /> : undefined}
         // Zip 18: no small group-name label over the name (for everyone); the name sits centered against the logo tile.
@@ -821,7 +820,7 @@ export function PlayerHome({
         // Swap to Alex (Zip 18): on the organizer's own player page (the server says so only for a phone signed in as the organizer
         // showing the organizer's own name), "Alex" + the gray swap icon is one button to Admin. Never in View as, never for a player.
         onTitle={g?.goToAdmin === true && !viewAs && !pickName ? { onClick: () => navigate('/admin'), label: `${g.me?.name ?? 'You'}. Go to Admin` } : undefined}
-        title={!g ? (showSaved ? saved!.view.me!.name : SITE_NAME) : pickName ? 'Who are you?' : (g.me?.name ?? viewAs?.name ?? SITE_NAME)}
+        title={!g ? SITE_NAME : pickName ? 'Who are you?' : (g.me?.name ?? viewAs?.name ?? SITE_NAME)}
         // Zip 58: a tournament winner's medals right after their name at the top, like an emoji typed after it. Zip 82: a tap opens the wins,
         // except on the organizer's own phone where the name itself is the Go to Admin button (a button never sits inside a button).
         // Zip 90: while a prize card is unclaimed, its medal is held back (medalSlot: closed, opening as the medal flies in).
@@ -850,7 +849,7 @@ export function PlayerHome({
         // first answer, the saved copy's, so nothing moves). A tap opens the Champions wall.
         tools={
           <>
-            {!pickName && hasChampions(g ? g.tourAwards?.medals : showSaved ? saved!.view.tourAwards?.medals : null) && <CupButton path="/api/tournament/champions" held={!g} />}
+            {!pickName && hasChampions(g?.tourAwards?.medals) && <CupButton path="/api/tournament/champions" />}
             <ModeButton preview={!!viewAs} />
           </>
         }
@@ -870,6 +869,8 @@ export function PlayerHome({
         <Suspense fallback={null}>
           <TourAwards t={g.tourAwards.ticker} />
         </Suspense>
+      )}
+      </>
       )}
       <main ref={mainRef} className={`page stack-lg${cascade ? ' m-cascade' : ''}`} data-sw-main={swapFrom ? '' : undefined}>
         <MedalsContext.Provider value={g?.tourAwards?.medals ?? NO_MEDALS}>
@@ -937,20 +938,7 @@ export function PlayerHome({
                 t={view!.tournament}
                 onChanged={load.reload}
                 pay={{ group: g.group, meName: g.me?.name ?? null, meId: g.me?.id ?? null, roster: g.players, usableCents: g.credit.usableCents, paysAnotherWay: g.me?.paysAnotherWay === true }}
-                notice={
-                  view!.tournament.formatAlert || view!.tournament.timeNote || view!.tournament.downgrade || dayAlerts.length ? (
-                    <>
-                      {/* Zip 74 (pictures pair-3 and pair-5): game night first: the Final alert for the 4 players in it (blue, a trophy),
-                          then shorter games (amber, filled). Each dismissed per phone; a new shortening (to 7) is a new alert. */}
-                      {dayAlerts}
-                      {/* Zip 70 (picture 6): the organizer moved the start or the end: first, dismissed per player. */}
-                      {/* Zip 114: the tournament became a regular game: one notice for everyone still in it, dismissed per phone. */}
-                      {view!.tournament.downgrade && <FormatAlertCard a={view!.tournament.downgrade} label="Regular game" data="data-downgrade-note" />}
-                      {view!.tournament.timeNote && <FormatAlertCard a={view!.tournament.timeNote} label="Time changed" data="data-time-note" />}
-                      {view!.tournament.formatAlert && <FormatAlertCard a={view!.tournament.formatAlert} label="Tournament moved" />}
-                    </>
-                  ) : undefined
-                }
+                notice={tournamentNotice(view!.tournament)}
               />
             )}
             {/* Preview only (shared/previewCalm.ts): the alert cards stay hidden unless the phone opened ?alerts=all. */}
@@ -2747,6 +2735,7 @@ export function ScheduleRow({
   held,
   minHeight,
   contentTop,
+  moneyRoom,
   prev,
   top,
 }: {
@@ -2759,6 +2748,8 @@ export function ScheduleRow({
   minHeight?: number;
   /** Zip 12, the saved copy: where this card's words started on the live screen (from the card's top), so they do not move at the swap. */
   contentTop?: number;
+  /** Zip 180, the saved copy: the height of the money row on the live card. Held empty, so the balls and names do not move at the swap. */
+  moneyRoom?: number;
   /**
    * Zip 12, the first fresh screen after the saved copy: this card as the copy showed it (null: the copy did not have it). Only what
    * changed fades in (the balls and names, the status, a whole new card, and the buttons and money lines the copy never draws).
@@ -3073,8 +3064,8 @@ export function ScheduleRow({
   const myGuests = mine?.guests ?? [];
   const myGuest = myGuests[0] ?? null;
   const askedGuest = myGuests.find((x) => x.name === askGuest) ?? null;
-  const guestLinks = !held && isIn && open && g.guestSpot === true;
-  const canDrop = !held && isIn && open && !autoIn;
+  const guestLinks = isIn && open && g.guestSpot === true;
+  const canDrop = isIn && open && !autoIn;
   // Zip 166: only "Remove guest" stays in the card's links row; Drop out is the exit button.
   const dropLink = guestLinks && myGuest && (
     <button className="link-btn quiet-link remove-guest-link" data-remove-guest disabled={busy} aria-busy={busy} onClick={() => (myGuests.length > 1 ? setPickGuest(true) : setAskGuest(myGuest.name))}>
@@ -3130,8 +3121,9 @@ export function ScheduleRow({
   const payShows = !held && isIn && !!mine && (mine.paymentStatus === 'paid' || mine.oweCents > 0 || mine.creditCents > 0 || mine.useCreditCents > 0 || onTop);
 
   // The gray "If 6 play, you get $5 back as credit." for someone who would be 5th or later (not joined, room left). It sits under the button.
-  const notIn = !held && open && !inSession;
-  const note = notIn && !s.atLimit ? s.shortGame || s.courts === 2
+  const notIn = open && !inSession;
+  // (The money note is never on the saved copy: its card keeps its height.)
+  const note = !held && notIn && !s.atLimit ? s.shortGame || s.courts === 2
         ? gameCreditBackNote(viewPrice(s, { pricePerPlayerCents: g.group.priceCents, typicalCourtCostCents: 0 }), s.confirmed.length, g.group.maxPlayers, formatPrice)
         : creditBackNote(g.group.priceCents, s.confirmed.length, g.group.maxPlayers, formatPrice)
       : null;
@@ -3305,7 +3297,12 @@ export function ScheduleRow({
         </div>
 
         {payShows && <RowPay g={g} s={s} onTop={onTop} onChanged={onChanged} drop={dropLink} />}
-        {isIn && !payShows && dropLink && (
+        {held && moneyRoom ? (
+          <div className="sched-money stacked" data-saved-money style={{ height: moneyRoom }}>
+            {dropLink && <span className="inline-links">{dropLink}</span>}
+          </div>
+        ) : null}
+        {isIn && !payShows && dropLink && !(held && moneyRoom) && (
           <div className="sched-money stacked">
             <span className="inline-links">{dropLink}</span>
           </div>
@@ -3409,17 +3406,73 @@ function swapMarks(prev: PlayerSessionView | null | undefined, s: PlayerSessionV
 const noop = () => {};
 const noopAsync = async () => {};
 
+/** Zip 74 and 70: the alerts that sit with the tournament card (words only; the saved copy draws them too). */
+function tournamentNotice(t: PlayerTournamentView): ReactNode {
+  type Al = { key: string; title: string; sub: string };
+  const td = t.day as { shortAlert?: Al; finalAlert?: Al } | undefined;
+  if (!(t.formatAlert || t.timeNote || t.downgrade || td?.finalAlert || td?.shortAlert)) return undefined;
+  return (
+    <>
+      {/* Zip 74 (pictures pair-3 and pair-5): game night first: the Final alert for the 4 players in it (blue, a trophy), then shorter games
+          (amber, filled). Each dismissed per phone; a new shortening (to 7) is a new alert. */}
+      {td?.finalAlert && <FormatAlertCard a={td.finalAlert} label="You’re in the Final" data="data-final-alert" icon="trophy" />}
+      {td?.shortAlert && <FormatAlertCard a={td.shortAlert} label="Shorter games" data="data-short-alert" tone="amber" icon="clock" filled />}
+      {/* Zip 114: the tournament became a regular game: one notice for everyone still in it, dismissed per phone. */}
+      {t.downgrade && <FormatAlertCard a={t.downgrade} label="Regular game" data="data-downgrade-note" />}
+      {/* Zip 70 (picture 6): the organizer moved the start or the end, dismissed per player. */}
+      {t.timeNote && <FormatAlertCard a={t.timeNote} label="Time changed" data="data-time-note" />}
+      {t.formatAlert && <FormatAlertCard a={t.formatAlert} label="Tournament moved" />}
+    </>
+  );
+}
+
+/** The saved copy's header and winners ticker: the same as the live ones (name, medals, "not you?", trophy), every button held. */
+export function SavedTop({ saved, skinLogo }: { saved: SavedScreen; skinLogo?: ReactNode }) {
+  const v = saved.view;
+  const me = v.me!.name;
+  const chip = saved.layout && typeof window !== 'undefined' && saved.layout.width === window.innerWidth ? saved.layout.chip : undefined;
+  return (
+    <>
+      <TopBar
+        skinLogo={skinLogo}
+        eyebrow=""
+        title={me}
+        onTitle={v.goToAdmin === true ? { onClick: noop, label: `${me}. Go to Admin` } : undefined}
+        titleBadge={saved.medals ? <Medals n={saved.medals} size="top" /> : undefined}
+        playerHead
+        titleExtra={
+          <button type="button" className="not-you" aria-label="Not you?" aria-disabled="true">
+            not you?
+          </button>
+        }
+        tools={
+          <>
+            {hasChampions(v.tourAwards?.medals) && <CupButton path="/api/tournament/champions" held />}
+            <ModeButton preview={false} />
+          </>
+        }
+        chip={chip ? <span aria-hidden="true" data-saved-chip style={{ display: 'inline-block', width: chip }} /> : undefined}
+      />
+      {v.tourAwards?.ticker && (
+        <Suspense fallback={null}>
+          <TourAwards t={v.tourAwards.ticker} />
+        </Suspense>
+      )}
+    </>
+  );
+}
+
 /**
  * Zip 12, "Show last screen at once" (src/lastScreen.ts): the saved copy, drawn with the same cards as the live screen while the
- * fresh answer is on its way. Nothing in it can be tapped (`inert`, and the cards draw no button, link or money line at all). The small
- * gray "as of 2:14 PM" sits where the All games button sits on the live screen, so it takes no room of its own. When the copy kept the
- * sizes of the screen it came from (the same page width), each card keeps its height and the room above the list (the Pay card,
- * notices) is held by a soft shimmer: nothing slides when the fresh screen takes its place.
+ * fresh answer is on its way. Its buttons are drawn but nothing can be tapped (`inert`); money lines and buttons are not drawn, their room
+ * is held. The small gray "as of 2:14 PM" sits where the All games button sits on the live screen, so it takes no room of its own. When the
+ * copy kept the sizes of the screen it came from (the same page width), each card and everything above the list keeps its place.
  */
 export function SavedScreenView({ saved }: { saved: SavedScreen }) {
   const v = courtDisplay(saved.view);
   // The same <html> markers the live screen sets (Card cleanup, Tonight glow, Color cleanup, Simpler cards), so the cards look the same.
   useZip7Root(saved.view);
+  setSiteDismissals(v.me?.id ?? '', v.dismissed);
   const tz = v.group.timezone;
   const nowMs = Date.parse(v.now);
   const mineOnly = storageGet(FILTER_KEY) === 'mine';
@@ -3427,21 +3480,29 @@ export function SavedScreenView({ saved }: { saved: SavedScreen }) {
   const later = (s: PlayerSessionView) => weekTier(s.startsAt, nowMs, tz) === 'later';
   const shown = v.homeCollapse ? filtered.filter((s) => !later(s)) : filtered.slice(0, SHOW_FIRST);
   const layout = saved.layout && typeof window !== 'undefined' && saved.layout.width === window.innerWidth && Array.isArray(saved.layout.items) ? saved.layout : null;
-  // The page puts 20 px between the room above the list and the list (main is a 20 px stack).
-  const lead = layout ? layout.lead - 20 : 0;
+  const t = v.tournament;
+  const folded = t?.day?.today === true;
+  const tourRow = !__E2E_BIG_TOUR__ && t && !(mineOnly && !t.me) ? listTourOf(t, nowMs, tz) : null;
+  const rows = withTourRow(shown.map((s) => ({ s, leaving: false })), tourRow, shown.length < filtered.length);
   const asOf = asOfText(saved.savedAt, tz);
   const byId = new Map(filtered.map((s) => [s.id, s]));
-  const row = (s: PlayerSessionView, tier: WeekTier, h?: number, c?: number) => (
-    <ScheduleRow key={s.id} s={s} g={v} tier={tier} held minHeight={h} contentTop={c} onChanged={noopAsync} setOverlay={noop} joinToast={noop} />
+  const row = (s: PlayerSessionView, tier: WeekTier, top: boolean, h?: number, c?: number, m?: number) => (
+    <ScheduleRow key={s.id} s={s} g={v} tier={tier} held top={top} minHeight={h} contentTop={c} moneyRoom={m} onChanged={noopAsync} setOverlay={noop} joinToast={noop} />
   );
   const tag = (
     <span className="saved-asof" data-saved-asof>
       {asOf}
     </span>
   );
+  const tour = (tier: WeekTier, h?: number) =>
+    tourRow && (
+      <div key="tour-row" style={h ? { minHeight: h, display: 'grid' } : { display: 'contents' }}>
+        <TourListRow day={t!.finalDate!} name={t!.name} time={startLabel(t!.start)} length={lengthWords(t!.minutes)} action={tourRow.action} label={tourRow.label} tier={tier} />
+      </div>
+    );
   let body: ReactNode;
   if (layout) {
-    // The live list as it was, piece for piece: a game the copy may not show (ended, canceled) keeps its room as a soft shimmer.
+    // The live list as it was, piece for piece: a game the copy may not show (ended since) keeps its room as a soft shimmer.
     // As a fresh page load draws it, though: Home collapse folds the later games again, and otherwise only the first 6 cards show.
     let cardsSeen = 0;
     let inLater = false;
@@ -3452,8 +3513,9 @@ export function SavedScreenView({ saved }: { saved: SavedScreen }) {
       return !(it.kind === 'line' && !v.homeCollapse && cardsSeen >= SHOW_FIRST);
     });
     let tagged = false;
+    let topGiven = false;
     let tier: WeekTier = 'this';
-    // Zip 107: the same thin week lines inside LATER as the live list (between two games this copy still has).
+    // Zip 107: the same thin week lines inside LATER as the live list.
     let prevAt: string | null = null;
     body = items.map((it, i) => {
       if (it.kind === 'line') {
@@ -3468,45 +3530,110 @@ export function SavedScreenView({ saved }: { saved: SavedScreen }) {
           </div>
         );
       }
-      const s = byId.get(it.id);
-      if (!s) return <div key={`gap-${it.id}`} className="saved-hold skel" data-saved-gap aria-hidden="true" style={{ height: it.h }} />;
-      const line = laterWeekLine(prevAt, s.startsAt, nowMs, tz);
-      prevAt = s.startsAt;
+      const at = it.kind === 'tour' ? tourRow?.at : byId.get(it.id)?.startsAt;
+      if (!at) return <div key={`gap-${i}`} className="saved-hold skel" data-saved-gap aria-hidden="true" style={{ height: it.h }} />;
+      const line = laterWeekLine(prevAt, at, nowMs, tz);
+      prevAt = at;
+      const top = it.kind === 'card' && !topGiven;
+      if (top) topGiven = true;
       return (
-        <Fragment key={s.id}>
+        <Fragment key={it.kind === 'card' ? it.id : 'tour'}>
           {line && <WeekLine />}
-          {row(s, tier, it.h, it.c)}
+          {it.kind === 'card' ? row(byId.get(it.id)!, tier, top, it.h, it.c, it.m) : tour(tier, it.h)}
         </Fragment>
       );
     });
   } else {
-    body = shown.map((s, i) => {
-      const tier = weekTier(s.startsAt, nowMs, tz);
-      const prev = i > 0 ? weekTier(shown[i - 1].startsAt, nowMs, tz) : null;
-      const header = prev !== tier ? TIER_LABEL[tier] : null;
+    const atOf = (it: (typeof rows)[number]) => (it.tour ? it.tour.at : it.s.startsAt);
+    body = rows.map((it, i) => {
+      const at = atOf(it);
+      const tier = weekTier(at, nowMs, tz);
+      const prevAt = i > 0 ? atOf(rows[i - 1]) : null;
+      const header = !prevAt || weekTier(prevAt, nowMs, tz) !== tier ? TIER_LABEL[tier] : null;
       return (
-        <Fragment key={s.id}>
-          {i > 0 && laterWeekLine(shown[i - 1].startsAt, s.startsAt, nowMs, tz) && <WeekLine />}
+        <Fragment key={it.tour ? 'tour' : it.s.id}>
+          {prevAt && laterWeekLine(prevAt, at, nowMs, tz) && <WeekLine />}
           {header && (
             <div className={`week-break tier-${tier}`}>
               <h3>{header}</h3>
               {i === 0 && tag}
             </div>
           )}
-          {row(s, tier)}
+          {it.tour ? tour(tier) : row(it.s, tier, it.gi === 0)}
         </Fragment>
       );
     });
   }
+
+  const piece = (kind: AboveKind): ReactNode => {
+    if (kind === 'tour' && t)
+      return (
+        <TournamentSlot
+          t={t}
+          onChanged={noopAsync}
+          notice={tournamentNotice(t)}
+          countdownRoom={layout?.countdown}
+          pay={{ group: v.group, meName: v.me?.name ?? null, meId: v.me?.id ?? null, roster: v.players, usableCents: 0 }}
+        />
+      );
+    if (kind === 'time' && v.previewCalm !== true) return <TimeBars view={v} onChanged={noopAsync} onShowAll={noop} />;
+    if (kind === 'future' && folded)
+      return (
+        <button type="button" className="btn ghost block" data-future-toggle aria-expanded={false}>
+          Show future games
+        </button>
+      );
+    return null;
+  };
+  // Above the list. With sizes: every piece at the same place and height (the box ends where the last one did; the page's own space follows,
+  // as on the live screen). Without: in order.
+  const above = layout?.above;
+  const boxHeight = above ? Math.max(0, ...above.map((a) => a.top + a.h)) : 0;
   return (
-    <>
+    <MedalsContext.Provider value={v.tourAwards?.medals ?? NO_MEDALS}>
       <p className="sr-only" role="status">
         Your last screen, {asOf}. Updating.
       </p>
-      {lead > 0 && <div className="saved-hold skel" data-saved-lead aria-hidden="true" style={{ height: lead }} />}
-      <div className={`schedule saved-copy${v.playerFix1 ? ' pf1' : ''}`} data-saved-copy inert aria-busy="true">
-        {body}
-      </div>
-    </>
+      {above ? (
+        boxHeight > 0 && (
+          <div data-saved-lead inert style={{ position: 'relative', height: boxHeight }}>
+            {above.map((a, i) => (
+              <div key={i} data-saved-above={a.kind} style={{ position: 'absolute', left: 0, right: 0, top: a.top, ...(a.kind === 'hold' ? { height: a.h } : { minHeight: a.h }) }}>
+                {a.kind === 'hold' ? <div className="saved-hold skel" aria-hidden="true" style={{ height: a.h }} /> : piece(a.kind)}
+              </div>
+            ))}
+          </div>
+        )
+      ) : (
+        <div className="stack-lg" data-saved-above inert style={{ display: 'contents' }}>
+          {piece('tour')}
+          {piece('time')}
+          {piece('future')}
+        </div>
+      )}
+      {/* No wrapper here: the page's spacing rules look at its direct children, so each piece is held by itself. */}
+      {!folded && (
+        <>
+          {mineOnly && filtered.length === 0 && v.sessions.length > 0 && (
+            <div className="card empty-mine" inert>
+              <p>You’re not in any games yet</p>
+              <button type="button" className="link-btn quiet-link">
+                See all games
+              </button>
+            </div>
+          )}
+          <div className={`schedule saved-copy${v.playerFix1 ? ' pf1' : ''}`} data-saved-copy inert aria-busy="true">
+            {rows.length === 0 && <div className="week-break tier-next filter-only">{tag}</div>}
+            {body}
+          </div>
+          {(v.homeCollapse ? filtered.some(later) : filtered.length > SHOW_FIRST) && (
+            <button type="button" className="btn ghost block" inert data-later-toggle={v.homeCollapse ? '' : undefined} aria-expanded={false}>
+              {v.homeCollapse ? 'More games' : `More games (${filtered.length - SHOW_FIRST})`}
+            </button>
+          )}
+          <div className="page-end" aria-hidden="true" />
+        </>
+      )}
+    </MedalsContext.Provider>
   );
 }

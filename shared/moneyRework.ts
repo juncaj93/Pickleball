@@ -40,7 +40,7 @@ export function gameHasMoney(f: MoneyFacts): boolean {
   return f.seats.some((s) => s.paid || s.paidCents > 0 || s.lateFee);
 }
 
-/** The projected Totals card assumes this many players pay the usual price (3 x $14) for EVERY court in the month, finalized or not. */
+/** The projected Totals card assumes this many players pay the usual price (3 x $14) for every court not settled yet (Zip 180: settled games count real money). */
 export const PROJECTED_PLAYERS_PER_COURT = 3;
 
 /**

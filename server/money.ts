@@ -187,7 +187,8 @@ export async function monthMoneyOf(ctx: Ctx, group: GroupRow, year: number, mont
   // The reworked Totals (MONEY_REWORK) keep their own sums so the numbers above stay exactly as they were:
   //  so far = a game only once it is FINALIZED (its court and the fees players paid are added at that moment; a game not finalized yet adds
   //  nothing), or a canceled one the venue charged (a cancel is its own settling); projected adds the games still to come (every one not canceled,
-  //  booked or not, since Zip 13; or played and not finalized yet) and assumes 3 players pay the usual price for EVERY court, finalized or not.
+  //  booked or not, since Zip 13; or played and not finalized yet). Zip 180: those guess 3 payers per court (7 on 2 courts) at the usual price;
+  //  settled games count in projected exactly what So far collected for them.
   let rwCourts = 0;
   let rwCollected = 0;
   let rwSessions = 0;
@@ -198,7 +199,7 @@ export async function monthMoneyOf(ctx: Ctx, group: GroupRow, year: number, mont
   let upGames = 0;
   let upCourts = 0;
   let upPlayers = 0;
-  // What "3 players pay the usual price" adds up to, court by court (a 1.5 hour game's usual price is its own with "Short games" on).
+  // What players pay in Projected: real money for settled games, the 3 payer guess for the rest (a 1.5 hour game's usual price is its own).
   let projPlayersCents = 0;
   const sessions: MonthlyMoney['sessions'] = [];
   // Zip 116: the Eastern dates of the games the reworked Totals count (So far and Projected), for "Paid to the venue".
@@ -251,7 +252,8 @@ export async function monthMoneyOf(ctx: Ctx, group: GroupRow, year: number, mont
     if (rework) {
       if (state === 'played' || (state === 'canceled' && charged > 0)) {
         rwSessions++;
-        projPlayersCents += projectedPayers(s.courts) * flatOf(s, settings);
+        // Zip 180 (Alex): a settled game is real money in Projected too, the same number So far counts. Only games still open are guessed.
+        projPlayersCents += kept + extIn;
         rwCourts += (state === 'played' ? cost : charged) + extCost;
         rwCollected += kept + extIn;
         venueDays.push(localYmd(Date.parse(s.starts_at), tz));
@@ -322,7 +324,7 @@ export async function monthMoneyOf(ctx: Ctx, group: GroupRow, year: number, mont
             courtCostCents: rwCourts + projCourts,
             membershipCents: projMembership,
             totalCents: rwCourts + projCourts + projMembership,
-            // 3 players pay the usual price for every court in the month, finalized or not: each court costs the organizer $48 - 3 x $14 = $6.
+            // Settled games: what was collected. Games still open or to come: the guess (3 payers, 7 on 2 courts, at the usual price).
             playersPayCents: projPlayersCents,
             // Zip 149: the part of the numbers above that belongs to games still to be played (not started yet).
             upcoming: { games: upGames, courtCostCents: upCourts, playersPayCents: upPlayers },

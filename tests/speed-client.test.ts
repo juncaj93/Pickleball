@@ -65,10 +65,9 @@ describe('saved copy: what is kept (never money, phones, Venmo, organizer-only)'
       for (const handle of WITH_VENMO) expect(text.toLowerCase()).not.toContain(`venmo.com/u/${handle.toLowerCase()}`);
       expect(text).not.toMatch(/venmo\.com|zelle|"paid"|"unpaid"|lateFee":\{|history":\[\{/i);
       const kept = JSON.parse(text).view as GroupView;
-      expect(kept.group.organizerName).toBeNull();
       expect(kept.group.venmoUrl).toBeNull();
       expect(kept.group.priceCents).toBe(0);
-      expect(kept.players).toEqual([]); // the names list ("Who are you?") is not kept
+      expect(kept.players).toEqual(v.players); // names only: the cards shorten names by them
       expect(kept.owed).toEqual([]);
       expect(kept.payDue).toEqual([]);
       expect(kept.credit).toEqual({ balanceCents: 0, usableCents: 0, pending: null, history: [] });
@@ -78,15 +77,13 @@ describe('saved copy: what is kept (never money, phones, Venmo, organizer-only)'
       expect(kept.paySheet).toBeUndefined();
       expect(kept.instantTaps).toBeUndefined();
       for (const s of kept.sessions) {
-        expect(s.canceled).toBe(false);
         expect(s.past).toBe(false);
         expect(s.finalized).toBeNull();
-        expect(s.timeAsk).toBeNull();
         expect(s.shortGame).toBeUndefined();
         if (s.mine) expect(s.mine.paymentStatus).toBe('not_applicable');
       }
       // What it does keep: the games still to come, their names and balls, and your own in / out.
-      const live = v.sessions.filter((s) => !s.canceled && !s.past && Date.parse(s.endsAt) > AT);
+      const live = v.sessions.filter((s) => !s.past && Date.parse(s.endsAt) > AT);
       expect(kept.sessions.map((s) => s.id)).toEqual(live.map((s) => s.id));
       expect(kept.sessions.map((s) => s.confirmed.map((p) => p.name))).toEqual(live.map((s) => s.confirmed.map((p) => p.name)));
       expect(kept.sessions.map((s) => s.mine?.status ?? null)).toEqual(live.map((s) => s.mine?.status ?? null));
@@ -137,7 +134,7 @@ describe('saved copy: when it is thrown away', () => {
     expect(readLastScreen('plain', AT + 1000, store)).toBeNull();
     expect(store.getItem(LAST_SCREEN_KEY)).toBeNull();
   });
-  it('a game that ends after it was saved is left out; ended or canceled games were never saved', async () => {
+  it('a game that ends after it was saved is left out; ended games were never saved', async () => {
     const { v, store } = await kept();
     const first = [...v.sessions].filter((s) => !s.canceled && !s.past).sort((a, b) => a.endsAt.localeCompare(b.endsAt))[0];
     const after = Date.parse(first.endsAt) + 1000;
@@ -145,8 +142,7 @@ describe('saved copy: when it is thrown away', () => {
     store.setItem(LAST_SCREEN_KEY, JSON.stringify({ ...JSON.parse(store.getItem(LAST_SCREEN_KEY)!), savedAt: after - 3600_000 }));
     const read = readLastScreen('plain', after, store)!;
     expect(read.view.sessions.some((s) => s.id === first.id)).toBe(false);
-    expect(read.view.sessions.every((s) => Date.parse(s.endsAt) > after && !s.canceled)).toBe(true);
-    expect(v.sessions.some((s) => s.canceled)).toBe(true); // the seed has a canceled game, and it is not in the copy
+    expect(read.view.sessions.every((s) => Date.parse(s.endsAt) > after)).toBe(true);
   });
   it('unreadable or a broken store: nothing shown, nothing thrown', () => {
     const store = new MemStore();
@@ -165,7 +161,7 @@ describe('saved copy: when it is thrown away', () => {
   it('sanitize never carries the switches that change money or taps', () => {
     const v = { group: { name: 'G', timezone: 'America/Detroit', venmoUrl: 'https://venmo.com/u/x', organizerName: 'Alex', zelleNumber: '555', priceCents: 1400, maxPlayers: 10, usualMinutes: 120 }, players: [{ id: '1', name: 'A' }], me: { id: '1', name: 'A' }, viewingAs: false, payAlways: true, payNote: true, paySheet: true, instantTaps: true, lateFees: true, shortGames: true, alertCards: true, now: new Date(AT).toISOString(), sessions: [], owed: [], payDue: [], credit: { balanceCents: 500, usableCents: 500, pending: null, history: [] }, suggestion: null, version: 'v' } as unknown as GroupView;
     const s = sanitize(v, AT);
-    expect(JSON.stringify(s)).not.toMatch(/payAlways|payNote|paySheet|instantTaps|lateFees|shortGames|zelle|venmo\.com|Alex|1400|500/);
+    expect(JSON.stringify(s)).not.toMatch(/payAlways|payNote|paySheet|instantTaps|lateFees|shortGames|zelle|venmo\.com|1400|500/);
     expect(s.alertCards).toBe(true);
   });
 });
@@ -180,9 +176,6 @@ describe('the size notes kept with the copy (the quiet swap)', () => {
     const kept = JSON.parse(store.getItem(LAST_SCREEN_KEY)!);
     expect(kept.layout).toEqual(layout);
     for (const it of kept.layout.items) expect(Object.keys(it).sort()).toEqual(it.kind === 'line' ? ['kind', 'tier'] : ['c', 'h', 'id', 'kind']);
-    // A canceled game's card is only a size in the notes: its words and money are not in the copy.
-    const canceled = v.sessions.find((s) => s.canceled)!;
-    expect(kept.view.sessions.some((s: { id: string }) => s.id === canceled.id)).toBe(false);
   });
 });
 

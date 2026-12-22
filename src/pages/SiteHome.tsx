@@ -2,11 +2,9 @@ import { type FormEvent, useEffect, useLayoutEffect, useState } from 'react';
 import { SITE_NAME } from '../../shared/settings';
 import { api, ApiError, demoOn, navigate, storageGet, takeEarly, useLoad } from '../lib';
 import { clearLastScreen, readLastScreen } from '../lastScreen';
-import { ModeButton, TopBar } from '../Shell';
-import { CupButton } from '../Champions';
-import { hasChampions } from '../../shared/champions';
+import { TopBar } from '../Shell';
 import { ErrorState, Notice, Spinner } from '../ui';
-import { PlayerHome, SavedScreenView } from './PlayerHome';
+import { PlayerHome, SavedScreenView, SavedTop } from './PlayerHome';
 import { SkinLogo } from '../skin/SkinLogo';
 import { resetSkin, useSkin } from '../skin/store';
 
@@ -47,18 +45,7 @@ export function SiteHome() {
   if (status.loading && !s && saved && saved.view.sessions.length > 0) {
     return (
       <>
-        <TopBar
-          skinLogo={skinLogo}
-          eyebrow={saved.view.group.name}
-          title={saved.view.me!.name}
-          // Zip 83: the saved copy's cup too (its medal counts), so the header does not move when the real screen comes.
-          tools={
-            <>
-              {hasChampions(saved.view.tourAwards?.medals) && <CupButton path="/api/tournament/champions" held />}
-              <ModeButton preview={false} />
-            </>
-          }
-        />
+        <SavedTop saved={saved} skinLogo={skinLogo} />
         <main className="page stack-lg">
           <SavedScreenView saved={saved} />
         </main>

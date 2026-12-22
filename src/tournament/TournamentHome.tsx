@@ -72,7 +72,7 @@ function usePoolsLook(): PlayerTournamentView['day'] | null {
   return want ? day : null;
 }
 
-export default function TournamentHome({ t: real, onChanged, pay, notice }: { t: PlayerTournamentView; onChanged: () => Promise<unknown>; pay: TournamentPayInfo; notice?: ReactNode }) {
+export default function TournamentHome({ t: real, onChanged, pay, notice, countdownRoom }: { t: PlayerTournamentView; onChanged: () => Promise<unknown>; pay: TournamentPayInfo; notice?: ReactNode; /** The phone's saved copy: the pay countdown's height (room only, no amount). */ countdownRoom?: number }) {
   const look = usePoolsLook();
   const t = look ? { ...real, day: look } : real;
   const toast = useToast();
@@ -363,7 +363,8 @@ export default function TournamentHome({ t: real, onChanged, pay, notice }: { t:
     <div className="tc-wrap stack" data-tournament={t.status}>
       {/* Zip 63: the pay countdown (mocks 08 to 13), first: only while this player can lock a spot and has not paid, from 3 days before Pay by. */}
       {/* Zip 160: no "Can you make it?" card any more (Zip 66): the Tournament card's Lock in and Drop out answer it. */}
-      {k?.payBy && !k.closed && ticketStateOf(t) === 'lock' && <PayCountdownCard t={t} payBy={k.payBy} due={ticketWithCredit(k, usable).payCents} busy={busy} onPay={() => void lock('lock')} />}
+      {k?.saved && countdownRoom ? <div className="saved-hold skel" style={{ height: countdownRoom }} aria-hidden="true" data-saved-countdown /> : null}
+      {k && !k.saved && k.payBy && !k.closed && ticketStateOf(t) === 'lock' && <PayCountdownCard t={t} payBy={k.payBy} due={ticketWithCredit(k, usable).payCents} busy={busy} onPay={() => void lock('lock')} />}
       {/* The change alerts, right under the countdown (PlayerHome hands them in): Zip 160's "moved to", the time, the style. */}
       {notice}
       {t.onlyMe && (
@@ -926,7 +927,7 @@ export function TicketCard({
     const c = t.canceled ?? { backCents: 0, claimCents: 0 };
     const money =
       c.claimCents > 0 ? `Your ${formatPrice(c.claimCents + c.backCents)} comes back as credit.` : c.backCents > 0 ? `Your ${formatPrice(c.backCents)} is back as credit.` : 'This tournament is canceled.';
-    return <CardShell t={t} data="canceled" muted kicker="Canceled" bar={<Aside>{money}</Aside>} />;
+    return <CardShell t={t} data="canceled" muted kicker="Canceled" bar={<Aside>{t.savedCanceledMoney ? '\u00a0' : money}</Aside>} />;
   }
 
   // ---- Zip 169 (mock 9): while their I paid is being verified the bar is just that: the spinner, "Verifying payment", "Didn't pay?" for 5
@@ -990,15 +991,15 @@ export function TicketCard({
     // Zip 162 (Alex): the button just says "Lock in" (no price, no early strike, no "$18 ticket, $5 credit applied" line): the Pay sheet carries
     // the numbers (paySheetLines). Hold my spot keeps its amount after credit (Zip 160).
     const due = ticketWithCredit(k, usable).payCents;
-    const held = !!k.mine && k.mine.creditCents + k.mine.paidCents + k.mine.claimCents >= k.priceCents;
+    const held = k.saved ? k.saved.held : !!k.mine && k.mine.creditCents + k.mine.paidCents + k.mine.claimCents >= k.priceCents;
     // Alex (ship answer 1): on standby and not paid, the lime spot is Hold my spot (the same flow as before); the place in line ("2nd on
     // standby") is in the Who's in sheet. Once held: "Spot held".
     const hold = s === 'line' && !held && !k.closed && !(k.mine && k.mine.claimCents > 0);
     const words = s === 'in' ? 'Locked in' : s === 'line' ? (held ? 'Spot held' : shortStandby(linePlace(k))) : k.started ? 'Started' : 'Tickets closed';
     // A longer label ("Hold my spot · $16") is set a little smaller, so it is never cut on a narrow phone.
-    const label = s === 'lock' ? 'Lock in' : s === 'full' ? 'Join standby' : hold ? `Hold my spot · ${ticketPayWords(due)}` : words;
+    const label = s === 'lock' ? 'Lock in' : s === 'full' ? 'Join standby' : hold ? (k.saved ? 'Hold my spot' : `Hold my spot · ${ticketPayWords(due)}`) : words;
     // Zip 94: the early bird's line under the buttons ("Save $2 for 2 more days", then "Pay by Mon 7 PM") while they can lock in.
-    const early = s === 'lock' && !!k.early;
+    const early = s === 'lock' && !!(k.saved ? k.saved.early : k.early);
     const long = Array.from(label).length > 13 ? (Array.from(label).length > 16 ? ' tc-long tc-longer' : ' tc-long') : '';
     const act = s === 'lock' ? onLock : s === 'full' ? onJoin : hold ? onHold : null;
     const actData = s === 'lock' ? 'data-tc-lock' : s === 'full' ? 'data-tc-join' : 'data-tc-hold';
@@ -1039,7 +1040,8 @@ export function TicketCard({
         )}
       </>
     );
-    const foot = early ? <EarlyFoot k={k} tz={tz} finalDate={t.finalDate} /> : undefined;
+    // (The saved copy holds the early line's room, without its amount.)
+    const foot = !early ? undefined : k.saved ? <p className="tc-early-foot">{'\u00a0'}</p> : <EarlyFoot k={k} tz={tz} finalDate={t.finalDate} />;
     return <CardShell t={t} data={s} balls bar={bar} row foot={foot} />;
   }
 

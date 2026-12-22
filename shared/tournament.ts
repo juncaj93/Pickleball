@@ -641,6 +641,8 @@ export interface PlayerTicketsView {
   locked: { name: string; me?: true }[];
   /** The waitlist, in the order they joined it: names only (Alex: nobody's paid status but the player's own, which is in `mine`). */
   line: { name: string; me?: true }[];
+  /** Set only by the phone's saved copy (src/lastScreen.ts), which keeps no amounts: where this player stands, and if an early line shows. */
+  saved?: { state: import('./tournamentNudge').TicketState | null; held: boolean; early: boolean };
   /** This player's own ticket (null: none yet). Their own money only. */
   mine: { place: TicketPlaceView; creditCents: number; paidCents: number; claimCents: number; owedCents: number; /** Zip 167: the quiet "Didn't pay" link goes away at this time (missing: no link). */ takeBackUntil?: string; /** Zip 169: the I paid is unconfirmed: "Verifying payment" (the link only while takeBackUntil is set). */ verifying?: true } | null;
 }
@@ -686,6 +688,8 @@ export interface PlayerTournamentView {
   tickets?: PlayerTicketsView;
   /** Zip 56: the canceled tournament's plain card (only for players who were on the list): what came back to this player. */
   canceled?: { backCents: number; claimCents: number };
+  /** Set only by the phone's saved copy (src/lastScreen.ts): money came back, so the canceled card's money words are left blank. */
+  savedCanceledMoney?: true;
   /** Zip 114: downgraded to a regular game: the notice for a player still in that game (it takes the Canceled card's place). */
   downgrade?: { key: string; title: string; sub: string };
   /** Zip 114: this tournament became a regular game: no Canceled card (the notice above, or nothing). */

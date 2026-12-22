@@ -29,7 +29,7 @@ export type TournamentPayInfo = {
 };
 
 /** `notice`: Zip 63: the date alert (Zip 60), drawn right under the pay countdown and above the card. */
-type HomeProps = { t: PlayerTournamentView; onChanged: () => Promise<unknown>; pay: TournamentPayInfo; notice?: ReactNode };
+type HomeProps = { t: PlayerTournamentView; onChanged: () => Promise<unknown>; pay: TournamentPayInfo; notice?: ReactNode; countdownRoom?: number };
 type HomeModule = { default: (p: HomeProps) => ReactElement | null };
 const Nothing = (_: HomeProps) => null;
 
@@ -82,12 +82,12 @@ const TournamentHome = lazy(async (): Promise<HomeModule> => {
   }
 });
 
-export function TournamentSlot({ t, onChanged, pay, notice }: HomeProps) {
+export function TournamentSlot({ t, onChanged, pay, notice, countdownRoom }: HomeProps) {
   // Zip 62: decided once for this card, so it never switches between the two ways while it is on screen (that would start it over).
   const ready = useRef(loaded);
   if (ready.current) {
     const Home = ready.current.default;
-    return <Home t={t} onChanged={onChanged} pay={pay} notice={notice} />;
+    return <Home t={t} onChanged={onChanged} pay={pay} notice={notice} countdownRoom={countdownRoom} />;
   }
   return (
     <Suspense
@@ -98,7 +98,7 @@ export function TournamentSlot({ t, onChanged, pay, notice }: HomeProps) {
         </>
       }
     >
-      <TournamentHome t={t} onChanged={onChanged} pay={pay} notice={notice} />
+      <TournamentHome t={t} onChanged={onChanged} pay={pay} notice={notice} countdownRoom={countdownRoom} />
     </Suspense>
   );
 }
