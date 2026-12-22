@@ -10971,3 +10971,4 @@ History > Activity player filter (/api/admin/activity?player=id; older lines tha
 - Money > Totals Projected: a settled game counts what So far collected; only open games are guessed (tests/zip180-projected.test.ts).
 - Player download limit raised on purpose (script 150.5 to 153.4 KB).
 - Checks: unit suite green apart from zip35-runner want-in (also on main); 22 player, saved-copy and money browser scripts green (zip12 updated); e2e/zip180.cjs compares both screens.
+- LIVE Tue Dec 22, 2026, about 1:55 PM Eastern (override flag). Deployment 96c0fd92-a66f-4c15-a986-ae804b9af9fd (commit 1c5c4fa), rollback 6ed0f923-b348-4e6e-a0cb-fd566ec16cf3 (no database step; Workers not redeployed). Restore point export-20261222185019; Time Travel 0000411c-00000000-00005149-4892589ec15a9e664f2b7191e59cee25. Integrity checks all 0 after. December from the restore point: So far $38, Projected $49.
