@@ -424,6 +424,90 @@ describe('dropping out with 3 guests', () => {
   });
 });
 
+describe('found by the review', () => {
+  it('Mark paid and Add guest at the same moment: never a free guest, before or after Finalize', async () => {
+    for (const final of [false, true]) {
+      const names = ['Blair', 'Casey', 'Devon', 'Emery', 'Frankie'];
+      const { w, g } = await make(names);
+      if (final) {
+        ended(w, g);
+        ok(await finalize(w, g.id, names));
+      }
+      const price = final ? 1100 : 1400;
+      for (let i = 0; i < 6; i++) {
+        const [paid] = await Promise.all([admin(w, 'POST', `/api/admin/sessions/${g.id}/payment`, { playerId: w.byName.Blair, paid: true }), addGuest(w, g.id, 'Blair', 'Sam')]);
+        const r = await rowOf(w, g.id, 'Blair');
+        const guests = r.guests?.length ?? 0;
+        const got = paid.status === 200 ? (r.paymentStatus === 'paid' ? r.paymentAmountCents : price) : 0;
+        expect(r.owesCents, `try ${i} ${paid.status}`).toBe(price * (1 + guests) - got);
+        await unmark(w, g.id, 'Blair');
+        for (const x of ['Blair']) await share(w, g.id, x, null, false);
+        if (guests) await off(w, g.id, 'Blair', 'Sam');
+        w.app.now += 1000;
+      }
+      expect(health(w)).toEqual({});
+    }
+  });
+  it('a write that lands between the read and Mark paid is caught (the seat changed: look again)', async () => {
+    const { w, g } = await make(['Blair', 'Casey']);
+    const raw = db(w);
+    const real = w.app.db.prepare.bind(w.app.db);
+    let armed = true;
+    (w.app.db as any).prepare = (sql: string) => {
+      if (armed && sql.includes("SET payment_status = 'paid', paid_at = ?1, payment_amount_cents = ?2, self_paid_at = ?3")) {
+        armed = false;
+        raw.prepare("UPDATE session_players SET guest_name = 'Sam', guest_status = 'confirmed' WHERE session_id = ? AND player_id = ?").run(g.id, w.byName.Blair);
+      }
+      return real(sql);
+    };
+    const r = await admin(w, 'POST', `/api/admin/sessions/${g.id}/payment`, { playerId: w.byName.Blair, paid: true });
+    (w.app.db as any).prepare = real;
+    expect(armed).toBe(false);
+    expect(r.status).toBe(409);
+    expect((await rowOf(w, g.id, 'Blair')).owesCents).toBe(2800);
+  });
+  it('a guest removed late by mistake comes back under the same name, on the same spot', async () => {
+    const w = await world({ guests: true, lateFees: true });
+    const g = await game(w);
+    at(w, g.start, 48);
+    await join(w, g.id, ['Blair', 'Casey']);
+    for (const n of ['Sam', 'Kit']) await addGuest(w, g.id, 'Blair', n);
+    at(w, g.start, 6);
+    ok(await call(w, 'Blair', 'POST', `/api/sessions/${g.id}/remove-guest`, { guest: 'Sam' }));
+    expect((await mineOn(w, 'Blair', g.id)).mine!.guestsOwed).toHaveLength(1);
+    ok(await call(w, 'Blair', 'POST', `/api/sessions/${g.id}/add-guest`, { name: 'Sam' }));
+    const m = (await mineOn(w, 'Blair', g.id)).mine!;
+    expect(m.guests!.map((x) => x.name).sort()).toEqual(['Kit', 'Sam']);
+    expect(m.guestsOwed).toBeUndefined();
+    expect(m.oweCents).toBe(4200);
+    expect(health(w)).toEqual({});
+  });
+  it('a removed guest’s spot still owed, then Finalize, then a new guest: the new guest is a new amount owed', async () => {
+    const w = await world({ guests: true, lateFees: true });
+    const g = await game(w);
+    at(w, g.start, 48);
+    await join(w, g.id, ['Blair', 'Casey', 'Devon']);
+    await addGuest(w, g.id, 'Blair', 'Sam');
+    at(w, g.start, 6);
+    ok(await call(w, 'Blair', 'POST', `/api/sessions/${g.id}/remove-guest`, { guest: 'Sam' }));
+    await markPaid(w, g.id, 'Blair');
+    ended(w, g);
+    ok(await finalize(w, g.id, ['Blair', 'Casey', 'Devon']));
+    expect((await rowOf(w, g.id, 'Blair')).owesCents).toBe(0);
+    ok(await addGuest(w, g.id, 'Blair', 'Kit'));
+    expect((await rowOf(w, g.id, 'Blair')).owesCents).toBe(1400);
+    expect(health(w)).toEqual({});
+  });
+  it('a page from before today marking "the guest" of a player with 2 as not played is asked to refresh', async () => {
+    const { w, g } = await make(['Blair', 'Casey', 'Devon']);
+    for (const n of ['Sam', 'Kit']) await addGuest(w, g.id, 'Blair', n);
+    ended(w, g);
+    const r = await finalize(w, g.id, ['Blair', 'Casey', 'Devon'], { guestsOut: [w.byName.Blair] });
+    expect(r.status).toBe(409);
+    expect(r.text).toContain('Refresh');
+  });
+});
+
 describe('the organizer’s own guests', () => {
   it('three of them: he covers them, nobody owes for them, they count', async () => {
     const { w, g } = await make(['Blair', 'Casey', 'Devon']);

@@ -4,7 +4,7 @@ import { remindGameGroupText } from '../../../shared/textsR2';
 import { gameHasMoney } from '../../../shared/moneyRework';
 import { creditBack } from '../../../shared/pricing';
 import { localParts, zonedTimeToUtc } from '../../../shared/time';
-import { moneyGames, owedCentsOf, unpaidRows } from './moneyList';
+import { moneyGames, owedCentsOf, owingRows } from './moneyList';
 import { gameCreditBack, type PriceSettings, viewFlat, viewPrice } from '../../../shared/gameLength';
 
 // The reworked Money page (MONEY_REWORK): which game sits where on the Games tab, and the small facts a card shows.
@@ -178,7 +178,7 @@ export function canHide(s: AdminSessionView): boolean {
  * waitlist, never someone who paid or whose credit covers it, never the organizer), split into the ones with a number and the ones without.
  */
 export function textAllRecipients(s: AdminSessionView): { phones: string[]; missing: string[] } {
-  const owing = unpaidRows(s).filter((r) => r.status === 'confirmed');
+  const owing = owingRows(s).filter((r) => r.status === 'confirmed');
   return { phones: owing.filter((r) => !!r.phone).map((r) => r.phone as string), missing: owing.filter((r) => !r.phone).map((r) => r.name) };
 }
 
@@ -199,7 +199,7 @@ export function gamePriceCents(d: Pick<AdminDashboard, 'group'>, s: AdminSession
   const counts = new Map<number, number>();
   // Zip 49 (F-2): a host with a guest owes two people's shares on one row: the group text asks each person for ONE share (the host's own
   // reminder still says the full amount). So a pair counts as two people at half its price, and the group is never asked for $28.
-  for (const r of unpaidRows(s)) {
+  for (const r of owingRows(s)) {
     if (r.shareCents === null || !(r.shareCents > 0)) continue;
     const people = pairPeople(r);
     const each = Math.round(r.shareCents / people);

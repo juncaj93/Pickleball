@@ -74,7 +74,15 @@ const ZIP172 = [
     line: 'Two games with 2 courts. Tonight (or tomorrow 7 PM): Court 15+16, 8 in. View as Vic, Drop out: back on admin Home, the Telegram it would send (“… is down to 7. Cancel the second court and tell the group.”). In 2 days: 2 courts, no court numbers, 5 in: the cards say “2 courts”, no “If 6 play” note. Tap the stage again to put both back.',
   },
 ] as const;
-const THIS_ZIP: readonly string[] = ZIP172.map((w) => w.stage);
+/** Zip 179 (🎾179.guests): up to 3 guests, and a guest after paying. The same three games as Zip 133 (server/zip133Test.ts). */
+const ZIP179 = [
+  {
+    stage: 'zip133_org_guest',
+    label: '179: guests (start here)',
+    line: 'Tomorrow 5 PM, Parker is Paid. View as Parker: Add guest, up to 3: Paid $14 stays and Pay $14 comes back. Two games that ended today: Finalize one, then Players > Parker’s three dots > Add a guest: that guest owes the final price. Alex can bring guests too (Alex’s three dots). Tap the stage again to put the games back.',
+  },
+] as const;
+const THIS_ZIP: readonly string[] = ZIP179.map((w) => w.stage);
 
 /**
  * Zip 88: picture 2's moment as a LOOK (that page only): Court 1 started a Round 4 game early while Court 2 still plays Round 3 at Play to 9.
@@ -97,17 +105,12 @@ const EARLY_LOOK: NightModel = {
 };
 
 const STAGES = [
+  ...ZIP179,
   ...ZIP172,
   ...ZIP169,
   ...ZIP170,
   ...ZIP141,
   ...WALK,
-  // Zip 133 (🎾133.guest): the organizer brings a guest under his own name (server/zip133Test.ts).
-  {
-    stage: 'zip133_org_guest',
-    label: '133: organizer guest (start here)',
-    line: 'Three games, Alex plus Parker, Rowan, Sage and Wren paid. Tomorrow 5 PM: Players > Alex’s three dots > Add a guest. Earlier today, Alex + Sam: Finalize, $9 each. Earlier today, no guest: Finalize, $11 each. Then Money.',
-  },
   // Zip 130 (🎾130.overachiever): the Overachiever award (Settings > Feature switches > Overachiever award, ON in the preview).
   { stage: 'zip130_sr_only', label: '130: secondary reveal: only the award', line: 'The reveal starts 6 seconds after the tap. View as anyone in the night: the board, then "And the Overachiever is..." and the name.' },
   { stage: 'zip130_sr_first', label: '130: secondary reveal: 1st place too', line: 'The same, the Overachiever is 1st place: three prize cards on their Home after it.' },

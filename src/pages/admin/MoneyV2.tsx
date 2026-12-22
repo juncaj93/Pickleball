@@ -14,14 +14,14 @@ import { opKey } from './reworkOptimistic';
 import { useInstant } from '../../InstantTaps';
 import { reminderText } from './textMenu';
 import { isPlayed } from './todo';
-import { type MoneyPerson, peopleOf, remindRows, seatNames, undoTakesAll, unpaidRows } from './moneyList';
+import { type MoneyPerson, owingRows, peopleOf, remindRows, seatNames, undoTakesAll, withOwes } from './moneyList';
 import { reopenRequestedReason } from '../../../shared/credit';
 import '../../credit-admin.css';
 import { CLEAR_CHOICES } from '../../../shared/lateFees';
 import { lateFeeLine } from './LateFees';
 import { ChargeLine, ClosedBody, HideFromList, ReworkRows } from './MoneyReworkParts';
 import { canHide } from './moneyRework';
-import { GuestVenmoLink, guestRequestUrlFor, RequestPair, requestUrlFor, VenmoRequestLink } from './VenmoLink';
+import { RequestPair, requestUrlFor, VenmoRequestLink } from './VenmoLink';
 import { useReworkBusy, useReworkRun } from './ReworkOps';
 import type { ReworkOp } from './reworkOptimistic';
 import { viewFlat } from '../../../shared/gameLength';
@@ -160,7 +160,7 @@ function GameV2({ ctx, s, open, onToggle, onRemind, sameDay }: { ctx: AdminCtx; 
   const date = formatShortDate(s.startsAt, tz);
   const sub = gameSub(s, viewFlat(s, ctx.d.group.settings.pricePerPlayerCents), open);
   const chip = gameChip(s);
-  const owed = unpaidRows(s).length;
+  const owed = owingRows(s).length;
   return (
     <article className={`card mv2-game${open ? ' open' : ''}`} data-session={s.id} data-open={open ? 'yes' : 'no'}>
       <div className="mv2-head">
@@ -350,13 +350,11 @@ export function GameBody({ ctx, s, r2, rework }: { ctx: AdminCtx; s: AdminSessio
           lineOf={lineOf}
           busy={busy}
           shareBusy={actionBusy}
-          requestFor={(p: MoneyPerson) =>
-            p.who === 'guest' ? (
-              guestRequestUrlFor(ctx, s, p) ? <GuestVenmoLink ctx={ctx} s={s} r={p} /> : null
-            ) : requestUrlFor(ctx, s, p) ? (
-              <VenmoRequestLink ctx={ctx} s={s} r={p} short />
-            ) : null
-          }
+          requestFor={(p: MoneyPerson) => {
+            // Zip 179 (Alex): one request per player, for all they still owe (their own seat and their guests'); none on a guest's row.
+            const seat = p.who === 'guest' ? null : p.who ? withOwes(rows.find((r) => r.playerId === p.playerId)!) : p;
+            return seat && requestUrlFor(ctx, s, seat) ? <VenmoRequestLink ctx={ctx} s={s} r={seat} short /> : null;
+          }}
         />
         {s.state.flags.canceled && <ChargeLine ctx={ctx} s={s} />}
         {fin && (

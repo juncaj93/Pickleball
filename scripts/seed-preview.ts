@@ -90,10 +90,12 @@ async function main() {
   // Zip 169 (🎾169.signup-verify): the default now opens on the sign-up / verifying stage (Zip 133's and Zip 141's games and the ended tournament are one tap away,
   // or `--zip141` builds the old default).
   // Zip 172 (🎾172.two-courts): the default opens on the two-courts stage (two 2-court games); `--zip169` builds Zip 169's start instead.
-  const zip172 = zip60 && !zip60only && !args.includes('--zip63') && !args.includes('--zip145') && !args.includes('--zip141') && !args.includes('--zip169');
-  const zip169 = zip60 && !zip60only && !args.includes('--zip63') && !args.includes('--zip145') && !args.includes('--zip141') && !zip172;
-  const zip133 = zip60 && !zip60only && !args.includes('--zip63') && !args.includes('--zip145') && !zip169 && !zip172;
-  const built = await buildSmallPreview(Date.now(), { calm: !args.includes('--full'), zip51, zip55: !zip51, zip56: !zip51 && !args.includes('--zip55') && zip56, zip60, zip63: zip60 && !zip60only && !zip133 && !zip169 && !zip172 && !args.includes('--zip145'), zip66: zip60 && !zip60only, zip133: false, zip140: zip133, zip141: zip133, zip145: args.includes('--zip145'), zip169, zip172 });
+  // Zip 179 (🎾179.guests): the default opens on Zip 133's three games; `--zip172` builds Zip 172's start instead.
+  const zip179 = zip60 && !zip60only && !['--zip63', '--zip145', '--zip141', '--zip169', '--zip172'].some((f) => args.includes(f));
+  const zip172 = !zip179 && zip60 && !zip60only && !args.includes('--zip63') && !args.includes('--zip145') && !args.includes('--zip141') && !args.includes('--zip169');
+  const zip169 = zip60 && !zip60only && !args.includes('--zip63') && !args.includes('--zip145') && !args.includes('--zip141') && !zip172 && !zip179;
+  const zip133 = zip60 && !zip60only && !args.includes('--zip63') && !args.includes('--zip145') && !zip169 && !zip172 && !zip179;
+  const built = await buildSmallPreview(Date.now(), { calm: !args.includes('--full'), zip51, zip55: !zip51, zip56: !zip51 && !args.includes('--zip55') && zip56, zip60, zip63: zip60 && !zip60only && !zip133 && !zip169 && !zip172 && !zip179 && !args.includes('--zip145'), zip66: zip60 && !zip60only, zip133: false, zip140: zip133, zip141: zip133, zip145: args.includes('--zip145'), zip169, zip172, zip179 });
   const { summary } = built;
   // PREVIEW SWITCHES RULE, Zip 56: five more rows are ON on live (read Tue Nov 17, 2026, switch rows only) that the lists in
   // scripts/preview-world-small.ts do not have. They go on the real preview only (a local e2e world keeps its lists, so other zips' browser

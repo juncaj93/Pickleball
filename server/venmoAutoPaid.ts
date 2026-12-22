@@ -222,7 +222,10 @@ async function findGame(ctx: Ctx, group: GroupRow, games: SessionRow[], playerId
         : 'all'
       : money.guestCents.length && money.claimedCents < money.owedCents && amountCents === money.owedCents
         ? 'all'
-        : null;
+        : // Or exactly what is left on top of the I paid (Pay and the one Request ask for that): the guests, and the I paid keeps waiting.
+          money.rest && amountCents === money.rest.cents
+          ? { host: false, guests: money.rest.guests }
+          : null;
   return which ? { found: { kind: 'game', session, playerId, money, which } } : { why: 'amount', ...at };
 }
 

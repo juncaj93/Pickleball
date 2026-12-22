@@ -29,19 +29,12 @@ export function venmoUsername(handle: string | null | undefined): string | null 
  *   url     https://venmo.com/?txn=charge&recipients=USER&amount=14&note=Pickleball%20Tue%20Nov%203   (a computer, or a phone without the app)
  * The note is encoded once with real %20 spaces (never "+"), which is how the Pay link shows real spaces in the note on a phone. One
  * account per link (`recipients=` holds ONE name, never a list: Venmo turns a list into a split). Null when there is no username or
- * nothing is owed.
+ * nothing is owed. Zip 179: `name` (a player with guests) makes the note the Pay button's own, "Pickleball Tue Nov 3 - Parker", so Venmo auto-paid
+ * can mark every seat the payment covers; `extraTime` adds " + extra time", as Pay does (auto-paid leaves those to the organizer).
  */
-export function venmoRequestLinks(handle: string | null | undefined, owesCents: number, startsAt: string, tz: string): { url: string; appUrl: string } | null {
+export function venmoRequestLinks(handle: string | null | undefined, owesCents: number, startsAt: string, tz: string, name?: string | null, extraTime = false): { url: string; appUrl: string } | null {
   const user = venmoUsername(handle);
   if (!user || !Number.isInteger(owesCents) || owesCents <= 0) return null;
-  const query = `txn=charge&recipients=${user}&amount=${venmoAmount(owesCents)}&note=${venmoEncode(venmoNote(startsAt, tz))}`;
-  return { url: `https://venmo.com/?${query}`, appUrl: `venmo://paycharge?${query}` };
-}
-
-/** Zip 42 round 2: a Venmo request to the HOST for their guest's share. The note names the guest: "Pickleball Thu Nov 12 - guest Billy". */
-export function guestVenmoRequestLinks(hostHandle: string | null | undefined, cents: number, startsAt: string, tz: string, guest: string): { url: string; appUrl: string } | null {
-  const user = venmoUsername(hostHandle);
-  if (!user || !Number.isInteger(cents) || cents <= 0) return null;
-  const query = `txn=charge&recipients=${user}&amount=${venmoAmount(cents)}&note=${venmoEncode(`${venmoNote(startsAt, tz)} - guest ${guest}`)}`;
+  const query = `txn=charge&recipients=${user}&amount=${venmoAmount(owesCents)}&note=${venmoEncode(venmoNote(startsAt, tz, name) + (name && extraTime ? ' + extra time' : ''))}`;
   return { url: `https://venmo.com/?${query}`, appUrl: `venmo://paycharge?${query}` };
 }

@@ -1830,10 +1830,12 @@ export async function applyPayment(
          WHERE session_id = ?4 AND player_id = ?5 AND ${fee ? OPEN_FEE('session_players') : "status = 'confirmed'"} AND payment_status = 'unpaid'
            AND (SELECT COALESCE(finalized_at, '') || ':' || COALESCE(final_price_cents, -1) FROM sessions WHERE id = ?4) = ?7
            AND (SELECT COALESCE(SUM(amount_cents), 0) FROM credit_ledger WHERE kind = 'used' AND session_id = ?4 AND player_id = ?5 AND ended_at IS NULL) = ?6
+           ${row.guest_name === undefined ? '' : 'AND guest_name IS ?8 AND guest_status IS ?9'}
            ${fee ? '' : "AND (SELECT status FROM sessions WHERE id = ?4) <> 'canceled'"}`,
       )
+      // Zip 179: and with the same guests: one added (or removed) at this very moment changes the price, so look again (never a free guest).
       // The finalize as read (when and at what price): a Reopen or a redo since, even at the same price, means look again.
-      .bind(ctx.nowIso, price, self ? ctx.nowIso : null, session.id, playerId, used, `${session.finalized_at ?? ''}:${session.final_price_cents ?? -1}`)
+      .bind(ctx.nowIso, price, self ? ctx.nowIso : null, session.id, playerId, used, `${session.finalized_at ?? ''}:${session.final_price_cents ?? -1}`, ...(row.guest_name === undefined ? [] : [row.guest_name, row.guest_status ?? null]))
       .run();
     if (res.meta.changes !== 1) {
       const now = (await loadRoster(ctx.db, session.id)).find((r) => r.player_id === playerId);

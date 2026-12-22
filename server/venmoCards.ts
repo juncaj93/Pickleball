@@ -83,6 +83,8 @@ export interface SeatMoney {
   ownCents: number;
   guestCents: number[];
   guestNames: string[];
+  /** Zip 179: an I paid is waiting and guests came after it: what is left on top of it (what Pay and Request ask for), and whose it is. */
+  rest: { cents: number; guests: number[] } | null;
 }
 
 /** Which people on a seat an amount pays (shared/venmoAutoPaid.ts seatsPaidBy). */
@@ -98,6 +100,8 @@ export function seatMoney(session: SessionRow, roster: RosterRow[], group: Group
   const owedCents = Math.max(0, price - onSeat);
   const guests = guestsPayingOf(row);
   const pair = guests.length ? sharesPaid(onSeat, price, guests) : null;
+  const waiting = row.payment_status === 'paid' && !!row.self_paid_at && !row.refunded_at ? (row.payment_amount_cents ?? 0) : null;
+  const above = waiting !== null && guests.length && waiting < price ? sharesPaid(waiting, price, guests) : null;
   return {
     row,
     seen: moneySeen({
@@ -111,11 +115,12 @@ export function seatMoney(session: SessionRow, roster: RosterRow[], group: Group
       finalizedAt: session.finalized_at ?? null,
     }),
     owedCents,
-    claimedCents: row.payment_status === 'paid' && row.self_paid_at && !row.refunded_at ? (row.payment_amount_cents ?? 0) - onSeat : null,
+    claimedCents: waiting === null ? null : waiting - onSeat,
     paid: row.payment_status === 'paid' && !row.self_paid_at,
     ownCents: pair ? pair.hostOwesCents : owedCents,
     guestCents: pair ? pair.guests.map((g) => g.owesCents) : [],
     guestNames: guests.map((g) => g.name),
+    rest: above && above.hostOwesCents === 0 ? { cents: price - waiting!, guests: above.guests.flatMap((g, i) => (g.owesCents > 0 ? [i] : [])) } : null,
   };
 }
 
@@ -161,6 +166,8 @@ function cardMark(session: SessionRow, m: SeatMoney | null, ledger: CreditRow[],
   const inGame = m.row.status === 'confirmed' && session.status !== 'canceled' && !lateFeeKind(m.row, session);
   if (!inGame && !lateFeeKind(m.row, session)) return null;
   if (m.claimedCents !== null && m.claimedCents === h.amount_cents) return 'confirm';
+  // Zip 179: exactly what is left on top of the I paid: the guests who came after it.
+  if (inGame && m.rest && m.rest.cents === h.amount_cents) return { host: false, guests: m.rest.guests };
   // A late fee with an I paid for another amount: only Alex can say.
   if (!inGame && m.claimedCents !== null) return null;
   if (m.owedCents <= 0) return null;
@@ -307,7 +314,7 @@ async function markHeld(ctx: Ctx, group: GroupRow, h: HeldRow): Promise<boolean>
   if (!m) throw new HttpError(409, 'not_in_session', 'That player is not in this game. Look again.');
   if (seatDone(m.row, seatOfRow(ledger, session.id, m.row), h.received_at)) return false;
   if (!todo) throw new HttpError(409, 'pick_who', session.status === 'canceled' ? 'This game was canceled. Look again.' : `Look at ${m.row.display_name} in the game first.`);
-  if (m.claimedCents !== null && todo !== 'confirm') {
+  if (m.claimedCents !== null && todo !== 'confirm' && m.rest?.cents !== h.amount_cents) {
     // They said one amount and another came (tapped I paid for $28 and sent $14, or for $14 before the price went down to $11): the I paid
     // comes off, and the seat is marked for what it owes now, so nobody gets credit for money that never came.
     await applyPayment(ctx, group, session, h.player_id, false, null, undefined, null, m.seen, undefined, true);

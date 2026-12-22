@@ -5,7 +5,7 @@
  * A  Tournament Players sheet: a level next to every name, the blue "No ticket yet" and gray "Didn't pick" bars with counts, level then A to Z,
  *    "No response"
  * B  Players sheet of a game: no fill behind a host and guest
- * C  Money > Games: the guest has a row under the player (Mark paid, Undo), counts and Remind (n) include the guest
+ * C  Money > Games: the guest has a row under the player (Mark paid, Undo), counts include the guest; Remind (n) counts players (Zip 179: one line and one Request per player)
  * Each at 393 px, light and dark, plus Large Text. Screenshots: .data/zip176-shots (not in git).
  */
 const path = require('node:path');
@@ -109,11 +109,12 @@ async function games() {
         assert(names.length === s0.payableCount, `${names.length} rows for ${s0.payableCount} people`);
         const cam = card.locator('.mrw-row[data-pay-row="Cam"]');
         assert((await cam.getAttribute('data-paid')) === 'no' && (await card.locator(`.mrw-row[data-pay-row="${host.name}"]`).getAttribute('data-paid')) === 'yes', 'host paid, guest not');
-        assert(flat(await card.locator('[data-remind]').innerText()) === `Remind (${s0.payableCount - s0.paidCount})`, await card.locator('[data-remind]').innerText());
+        assert(flat(await card.locator('[data-remind]').innerText()) === `Remind (${new Set(s0.roster.filter((r) => !r.isOrganizer && r.owesCents > 0).map((r) => r.playerId)).size})`, await card.locator('[data-remind]').innerText());
         await b.noWider(page, tag);
         await page.screenshot({ path: path.join(SHOTS, `c-money-${tag}.png`) });
         await card.locator('[data-remind]').click();
-        await page.locator('[data-remind-row="Cam"]').waitFor({ timeout: 10000 });
+        await page.locator(`[data-remind-row="${host.name}"]`).waitFor({ timeout: 10000 });
+        assert((await page.locator('[data-remind-row="Cam"]').count()) === 0, 'Cam has a line of his own');
         await page.screenshot({ path: path.join(SHOTS, `c-remind-${tag}.png`) });
         await page.keyboard.press('Escape');
         await page.waitForTimeout(500);

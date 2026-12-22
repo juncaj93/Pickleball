@@ -1,6 +1,7 @@
 // What the organizer's Text menu offers for a game right now, and who each
 // text goes to. No React here, so tests can use it. The site only opens
 // Messages with the words ready; it never sends anything.
+import { owesNow } from './moneyList';
 import type { AdminDashboard, AdminRosterEntry, AdminSessionView } from '../../../shared/api';
 import {
   canceledFeeKeptMessage,
@@ -140,9 +141,9 @@ export function owedGames(d: AdminDashboard, playerId: string, extra?: AdminSess
       continue;
     }
     if (s.state.flags.canceled) continue;
-    if (!r || r.isOrganizer || r.status !== 'confirmed' || r.paymentStatus !== 'unpaid' || r.shareCents === null || r.owesCents <= 0) continue;
+    if (!r || r.isOrganizer || r.status !== 'confirmed' || (r.paymentStatus !== 'unpaid' && !r.selfPaid) || r.shareCents === null || owesNow(r) <= 0) continue;
     if (s.id !== extra?.id && nowMs < Date.parse(s.startsAt) - d.group.settings.checkInHours * 3600_000) continue;
-    games.push({ s, cents: r.owesCents });
+    games.push({ s, cents: owesNow(r) });
   }
   return games;
 }

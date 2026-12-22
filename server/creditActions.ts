@@ -56,6 +56,7 @@ export async function useCreditOn(ctx: Ctx, group: GroupRow, session: SessionRow
     alreadyUsed,
     // The payment is the whole price (cash plus credit), so credit used for a game is collected in the month it is played.
     payInFull: full ? { paidCents: price.cents } : null,
+    ...(row.guest_name === undefined ? {} : { guests: { name: row.guest_name, status: row.guest_status ?? null } }),
     finalPriceCents: session.final_price_cents ?? null,
     finalizedAt: session.finalized_at ?? null,
     nowIso: ctx.nowIso,

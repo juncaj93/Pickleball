@@ -14,11 +14,27 @@ export const unpaidRows = (s: AdminSessionView) =>
  */
 export const openLateDropOnly = (r: AdminRosterEntry): boolean => r.status !== 'confirmed' && r.lateFee?.kind === 'late_drop' && r.paymentStatus === 'unpaid';
 
-/** Who a Remind is for: unpaidRows without an open late drop. */
-export const remindRows = (s: AdminSessionView) => unpaidRows(s).filter((r) => !openLateDropOnly(r));
+/**
+ * Zip 179: what a player still owes on this game, their guests too. The row's own number, except while an I paid is waiting: then what a guest
+ * added after it still owes on top.
+ */
+export const owesNow = (r: AdminRosterEntry): number =>
+  r.paymentStatus === 'paid' && r.selfPaid && r.status === 'confirmed' && r.hostShare ? r.hostShare.owesCents + (r.guests ?? []).reduce((sum, g) => sum + (g.owesCents ?? 0), 0) : r.owesCents;
+/** The row with that total on it (what the one Request, Remind and the text ask for). */
+export const withOwes = (r: AdminRosterEntry): AdminRosterEntry => (owesNow(r) === r.owesCents ? r : { ...r, owesCents: owesNow(r) });
+const claimShort = (r: AdminRosterEntry): boolean => !r.isOrganizer && r.paymentStatus === 'paid' && owesNow(r) > 0;
 
-/** What is still owed on a game, in cents: the people in unpaidRows, added up. */
-export const owedCentsOf = (s: AdminSessionView) => unpaidRows(s).reduce((sum, r) => sum + r.owesCents, 0);
+/** Everyone who owes on this game: unpaidRows and claimShort, each with all they owe. */
+export const owingRows = (s: AdminSessionView) => s.roster.filter((r) => claimShort(r) || unpaidRows(s).includes(r)).map(withOwes);
+
+/** Who a Remind is for, one row per player (a player pays for their guests): unpaidRows without an open late drop, and claimShort. */
+export const remindRows = (s: AdminSessionView) => owingRows(s).filter((r) => !openLateDropOnly(r));
+
+/** What is still owed on a game, in cents: the people in unpaidRows (and claimShort), added up. */
+export const owedCentsOf = (s: AdminSessionView) => owingRows(s).reduce((sum, r) => sum + r.owesCents, 0);
+
+/** Zip 179: the name a Venmo request's note carries: the player's when guests are on their tab, so auto-paid can mark every seat it pays. */
+export const requestName = (r: { name: string; guests?: AdminGuest[] }): string | null => (r.guests?.length ? r.name : null);
 
 /** The guests on a seat who are in (up to 3, Zip 179). */
 export const guestsInRow = (r: AdminRosterEntry): AdminGuest[] => (r.guests ?? []).filter((g) => g.status === 'confirmed');
@@ -83,13 +99,6 @@ export function seatNames(r: AdminRosterEntry): string {
   return names.length ? `${r.name} and guest${names.length > 1 ? 's' : ''} ${namesAnd(names)}` : r.name;
 }
 
-/** Zip 176: who a Remind is for, counted by person (a guest who owes counts too). */
-export const remindPeople = (s: AdminSessionView): MoneyPerson[] =>
-  remindRows(s).flatMap((r) => {
-    const owing = peopleOf(r).filter((p) => p.owesCents > 0);
-    return owing.length ? owing : [r];
-  });
-
 export type MoneyGameKind = 'money' | 'waiting' | 'closed';
 
 /**
@@ -135,7 +144,7 @@ export function owedHomeGames(d: AdminDashboard): { s: AdminSessionView; rows: A
     // A game that is still ahead (a later day) lists only the players who are in it, as the old second card did: somebody who dropped late from a coming game
     // and owes the fee was on neither old card until game day, and the merged card shows no one the old cards did not.
     // Zip 131 round 4: an open late drop shows on the Late drop card only (openLateDropOnly).
-    .map((s) => ({ s, rows: unpaidRows(s).filter((r) => !openLateDropOnly(r) && (dayNum(Date.parse(s.startsAt)) <= today || r.status === 'confirmed')) }))
+    .map((s) => ({ s, rows: remindRows(s).filter((r) => dayNum(Date.parse(s.startsAt)) <= today || r.status === 'confirmed') }))
     .filter((g) => g.rows.length > 0)
     .sort((a, b) => a.s.startsAt.localeCompare(b.s.startsAt));
 }

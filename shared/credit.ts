@@ -19,7 +19,7 @@ export type CreditKind = 'kept' | 'used' | 'refunded';
  */
 export type CreditReason = 'finalized' | 'not_played' | 'dropped' | 'canceled' | 'migrated' | 'request' | 'cash' | 'adjusted' | 'extension' | 'tournament' | 'final_kept';
 // 'final_kept' (Zip 179): what Finalize gave back, once a guest was added to that seat after Finalize. The payment itself now reads as the final
-// price, so this is no longer "paid above the final price"; the words are the same. server/guestLate.ts makes it and turns it back.
+// price, so this is no longer "paid above the final price"; the words are the same. server/guestActions.ts makes it and turns it back.
 // 'tournament' (Zip 56, shared/tournamentTickets.ts): credit used on a tournament ticket ('used', column "tour:<tournament id>"), or a ticket's
 // cash back as credit ('kept', column "tour:<tournament id>:<why>", why: back, off, cancel or unused). session_id is empty, as with 'extension':
 // no seat of any game ever counts them. loadLedger turns the column into reason 'tournament' plus `tourId` and `tourWhy`.

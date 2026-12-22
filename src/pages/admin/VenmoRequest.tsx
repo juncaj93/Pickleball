@@ -3,9 +3,9 @@ import { AcIcon, AcTitle } from '../../AlertCard';
 import type { AdminRosterEntry, AdminSessionView } from '../../../shared/api';
 import { formatPrice } from '../../../shared/money';
 import { siteAddress, smsHref } from '../../../shared/messages';
-import { guestPaymentText, paymentTextR2 } from '../../../shared/textsR2';
+import { paymentTextR2 } from '../../../shared/textsR2';
 import { formatShortDate, formatTime, formatWeekdayShort, localParts } from '../../../shared/time';
-import { guestVenmoRequestLinks, venmoRequestLinks } from '../../../shared/venmoRequest';
+import { venmoRequestLinks } from '../../../shared/venmoRequest';
 import { api, isIOS, openVenmo } from '../../lib';
 import { Sheet, useToast } from '../../ui';
 import { DismissX } from './DismissX';
@@ -15,7 +15,7 @@ import type { AdminCtx } from '../Admin';
 import { opTap, useAction } from './action';
 import { RemindList } from './MoneyV2';
 import { ReworkRemind } from './MoneyReworkParts';
-import { owedHomeGames } from './moneyList';
+import { owedHomeGames, requestName } from './moneyList';
 import '../../mark-paid.css';
 import '../../venmo-request.css';
 
@@ -94,7 +94,8 @@ export function OwedVenmoCards({ ctx }: { ctx: AdminCtx }) {
                       </span>
                     )}
                   </span>
-                  <button
+                  {/* Zip 179: an I paid waiting next to unpaid guests is answered per person (Players, Money), never as one amount here. */}
+                  {r.paymentStatus === 'unpaid' && <button
                     type="button"
                     className="mp-btn mp-amber"
                     disabled={busy}
@@ -109,7 +110,7 @@ export function OwedVenmoCards({ ctx }: { ctx: AdminCtx }) {
                     }
                   >
                     Mark paid
-                  </button>
+                  </button>}
                   <RowRequest ctx={ctx} s={s} r={r} />
                 </li>
               ))}
@@ -140,7 +141,7 @@ function VrTitle({ cards, children }: { cards: boolean; children: ReactNode }) {
  */
 export function RowRequest({ ctx, s, r }: { ctx: AdminCtx; s: AdminSessionView; r: AdminRosterEntry }) {
   const p = ctx.d.players.find((x) => x.id === r.playerId);
-  const link = venmoRequestLinks(p?.venmo ?? null, r.owesCents + (r.extCents ?? 0), s.startsAt, ctx.d.group.timezone);
+  const link = venmoRequestLinks(p?.venmo ?? null, r.owesCents + (r.extCents ?? 0), s.startsAt, ctx.d.group.timezone, requestName(r), !!r.extCents);
   if (link) {
     return (
       <a
@@ -162,39 +163,6 @@ export function RowRequest({ ctx, s, r }: { ctx: AdminCtx; s: AdminSessionView; 
   const body = paymentTextR2(first, r.owesCents, [s], ctx.d.group.timezone, Date.parse(ctx.d.now), siteAddress(ctx.d.group.playerLink));
   return (
     <a className="sc-req sc-req-text" href={smsHref(p.phone, body, isIOS)} data-sc-textone={r.name} aria-label={`Text ${r.name} about the ${formatPrice(r.owesCents)}`}>
-      Text
-    </a>
-  );
-}
-
-/**
- * Zip 42 round 2: "Request" on a guest's row. It always goes to the HOST, never the guest (a guest has no phone): Venmo when the host has a
- * username saved (the note names the guest), else Messages to the host with "Hey Parker, you owe $14 for your guest Billy for Thu, Nov 12."
- */
-export function GuestRequest({ ctx, s, host, guest, cents }: { ctx: AdminCtx; s: AdminSessionView; host: AdminRosterEntry; guest: string; cents: number }) {
-  const p = ctx.d.players.find((x) => x.id === host.playerId);
-  const link = guestVenmoRequestLinks(p?.venmo ?? null, cents, s.startsAt, ctx.d.group.timezone, guest);
-  if (link) {
-    return (
-      <a
-        className="sc-req"
-        href={link.url}
-        data-app-href={link.appUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={(e) => openVenmo(e, link)}
-        data-venmo-request={guest}
-        aria-label={`Venmo request ${formatPrice(cents)} from ${host.name} for guest ${guest}`}
-      >
-        Request
-      </a>
-    );
-  }
-  if (!p?.phone) return <span className="mp-none">no Venmo saved</span>;
-  const first = host.name.trim().split(/\s+/)[0] || host.name;
-  const body = guestPaymentText(first, guest, cents, s.startsAt, ctx.d.group.timezone, siteAddress(ctx.d.group.playerLink));
-  return (
-    <a className="sc-req sc-req-text" href={smsHref(p.phone, body, isIOS)} data-sc-textone={guest} aria-label={`Text ${host.name} about ${guest}’s ${formatPrice(cents)}`}>
       Text
     </a>
   );

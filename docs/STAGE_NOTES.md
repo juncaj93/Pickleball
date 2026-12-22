@@ -10962,3 +10962,4 @@ History > Activity player filter (/api/admin/activity?player=id; older lines tha
 - Up to 3 guests a player; "Add guest" on the player's card; a guest can be added after paying, after an I paid and after Finalize. Rules: SITE_RULES "Guests, up to 3".
 - Rolling back: the old site reads a seat with 2 or 3 guests as ONE oddly named guest. Take those extra guests off first.
 - Tests: tests/zip179-guests.test.ts, tests/zip179-venmo.test.ts, e2e/zip179.cjs (new); guest-spot, zip133, e2e/zip42 and zip133 updated for the new limit.
+- One Request per player for all they owe, guests too; Remind has one line per player. With guests the request note names the player, so auto-paid can mark the seats; other requests keep the old note.

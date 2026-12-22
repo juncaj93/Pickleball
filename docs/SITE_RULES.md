@@ -501,7 +501,7 @@ SPEED GUARD (Zip 143, Dec 9): `npm test` fails if admin Home goes above 4 databa
 
 ## Players sheets cleanup (Zip 176, Dec 21, 2026; the code is the truth: src/pages/admin/Tournament.tsx TicketsCard, src/pages/admin/moneyList.ts peopleOf)
 - Tournament Players: final level next to each name; every group is level high to low, then A to Z. "No ticket yet" (blue) and "Didn't pick" (gray) bars with counts; the tag is "No response".
-- A host and guest have no fill on the game's Players sheet. Money > Games gives the guest their own row under the player; Remind (n) counts guests.
+- A host and guest have no fill on the game's Players sheet. Money > Games gives the guest their own row under the player; Zip 179: ONE Request per player, on their own row, for all they still owe with their guests (also while they are Paid); guest rows have Mark paid and Undo only. Remind has one line per player and (n) counts players. With guests the request's note carries the player's name, so auto-paid marks those seats.
 
 ## Closed alerts (Zip 178, Dec 22, 2026; the code is the truth: src/dismissals.ts, server/dismissals.ts)
 - An X, Dismiss, Hide or Close on a player alert saves on the site for that player (table `alert_dismissals`, 90 days), so it is gone on every phone. A new or changed alert has a new key and shows. A new dismissible card must use `dismissOnSite` / `isDismissed`.

@@ -80,7 +80,12 @@ export async function addGuestCore(ctx: Ctx, group: GroupRow, session: SessionRo
   const full = () => new HttpError(409, 'guest_limit', `${who} ${MAX_GUESTS} guests for this game.`);
   if (guestsInOf(host).length >= MAX_GUESTS) throw full();
   const had = guestsOf(host);
-  if (had.some((g) => sameGuest(g.name, name))) throw new HttpError(409, 'same_guest', `${who} a guest named ${name}.`);
+  // Round 3: a host who still owes a removed guest's spot: the new guest fills that very spot (the host's own debt ends, nobody else's); the
+  // same guest coming back fills their own. Not after Finalize: that spot is settled, and a guest added then is always a new amount owed.
+  const late = session.finalized_at ? [] : guestsLateOf(host);
+  const fills = late.find((g) => sameGuest(g.name, name)) ?? late[0];
+  if (session.finalized_at && had.length >= MAX_GUESTS) throw full();
+  if (had.some((g) => g.name !== fills?.name && sameGuest(g.name, name))) throw new HttpError(409, 'same_guest', `${who} a guest named ${name}.`);
   const settings = settingsOf(group);
   // No waitlist (Zip 113): the guest takes a real spot now or the add is refused at the database's 12.
   const max = MAX_PLAYERS_LIMIT;
@@ -90,8 +95,6 @@ export async function addGuestCore(ctx: Ctx, group: GroupRow, session: SessionRo
   const share = session.finalized_at ? (session.final_price_cents ?? flat) : flat;
   const organizerId = await organizerIdOf(ctx.db, group);
   const now = ctx.nowIso;
-  // Round 3: a host who still owes a removed guest's spot: the new guest fills that very spot (the host's own debt ends, nobody else's).
-  const fills = guestsLateOf(host)[0];
   const list = [...had.filter((g) => g.name !== fills?.name), { name, ...(session.finalized_at ? { after: true } : {}) }];
   const pack = packGuests(list, !!session.finalized_at);
   const units = seatUnits({ ...host, ...pack });
@@ -393,14 +396,17 @@ export async function setSharesFor(ctx: Ctx, group: GroupRow, session: SessionRo
   if (paid) {
     const todo = asked.filter((i) => owesOf(state, i) > 0);
     if (!todo.length) return { ok: true, changed: false };
-    const need = todo.reduce((sum, i) => sum + owesOf(state, i), 0);
+    const shares = todo.reduce((sum, i) => sum + owesOf(state, i), 0);
+    // Exactly what is left on top of an I paid still waiting (it can be less than these guests' shares: $14 said, then $11 each after Finalize).
+    const onTop = claim > 0 && ask.expectCents !== undefined && ask.expectCents !== shares && ask.expectCents === price - payment;
+    const need = onTop ? ask.expectCents! : shares;
     if (ask.expectCents !== undefined && ask.expectCents !== need) throw changed();
     const after = held + need;
     // Everything the seat owes: the ordinary Mark paid (it also confirms an I paid for exactly that).
     if (payment > price || (after >= price && (claim === 0 || claim === need))) return applyPayment(ctx, group, session, playerId, true, null, undefined, null, null, auditExtra);
     // What of the I paid was for these people is confirmed now; the rest of it keeps waiting.
     const withClaim = sharesPaid(held + claim, price, people);
-    const claimLeft = Math.max(0, claim - todo.reduce((sum, i) => sum + owesOf(state, i) - owesOf(withClaim, i), 0));
+    const claimLeft = onTop ? claim : Math.max(0, claim - todo.reduce((sum, i) => sum + owesOf(state, i) - owesOf(withClaim, i), 0));
     const pack = packWith((i) => state.guests[i].paid || todo.includes(i));
     const target = after >= price ? { status: 'paid' as const, cents: price, self: false } : claimLeft > 0 ? { status: 'paid' as const, cents: after + claimLeft, self: true } : { status: 'unpaid' as const, cents: null, self: false };
     const ok = await writeSeat(ctx, group, session, row, onSeat, pack, target, after >= price ? 0 : need, false);

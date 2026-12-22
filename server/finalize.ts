@@ -61,10 +61,12 @@ export async function finalizeSession(ctx: Ctx, body: Record<string, unknown>) {
   const lateFees = await lateFeesFor(ctx, group.id);
   // Zip 42 round 2 (Alex): each guest has their own Played / Did not play. `guestsOut` lists the hosts whose guest did not play; a host who did
   // not play takes their guest out too (a guest cannot play without the host). Missing: every guest of a host who played, played.
-  // Zip 179: "hostId:Sam" for one guest of several; the host's id alone is every guest of theirs.
+  // Zip 179: "hostId:Sam" for one guest of several; the host's id alone is their one guest.
   const guestsOut = new Set<string>(Array.isArray(body.guestsOut) ? body.guestsOut.filter((x): x is string => typeof x === 'string') : []);
   for (const key of guestsOut)
     if (!confirmed.some((r) => guestIn(r) && (r.player_id === key || guestsInOf(r).some((x) => guestOutKey(r.player_id, x.name) === key)))) throw new HttpError(400, 'invalid_played', 'Only a guest who was in can be marked as not played.');
+  // A page opened before Zip 179 shows only the first of several guests: its "did not play" could mean any of them.
+  if (confirmed.some((r) => guestsOut.has(r.player_id) && guestsInOf(r).length > 1)) throw new HttpError(409, 'changed', 'This page is out of date. Refresh it and finalize again.');
   return applyFinalize(ctx, group, session, playedIds, lateFees, extra, lateFees && (await cheaperFixFor(ctx, group.id, true)), guestsOut);
 }
 

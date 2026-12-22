@@ -9,10 +9,10 @@ import { api } from '../../lib';
 import { ConfirmDialog, Pickleball, Sheet, useToast } from '../../ui';
 import type { AdminCtx } from '../Admin';
 import { opTap } from './action';
-import { guestsInRow, seatNames, sharesOf, undoTakesAll } from './moneyList';
+import { guestsInRow, seatNames, sharesOf, undoTakesAll, owesNow, withOwes } from './moneyList';
 import { RemindList } from './MoneyV2';
 import { ReworkRemind } from './MoneyReworkParts';
-import { GuestRequest, RowRequest } from './VenmoRequest';
+import { RowRequest } from './VenmoRequest';
 import { payChip, payMoneyLine, useRosterOps } from './Sessions';
 import { lateFeeLine } from './LateFees';
 import { lateRowWords } from './lateRow';
@@ -59,7 +59,7 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
   // so the guest's share is his court cost, never owed by anyone. Guest spot off and no guest of his: this sheet is exactly as before.
   const orgRow = s.roster.find((r) => r.isOrganizer && r.status === 'confirmed' && (guestOn || guestsInRow(r).length > 0));
   const owing = (r: AdminRosterEntry) => (r.lateFee ? !r.lateFee.paid && r.owesCents > 0 : !canceled && r.status === 'confirmed' && r.paymentStatus === 'unpaid' && r.owesCents > 0);
-  const anyOwes = listed.some((r) => owing(r));
+  const anyOwes = listed.some((r) => owing(r) || owesNow(r) > 0);
   const price = fin ? fin.priceCents : viewFlat(s, ctx.d.group.settings.pricePerPlayerCents);
   // One share of this game (a give-back only ever moves whole shares).
   const flatCents = viewFlat(s, ctx.d.group.settings.pricePerPlayerCents);
@@ -221,7 +221,9 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
             const chip = r.status === 'confirmed' ? payChip(r, s) : null;
             // Wide actions (two buttons, or a long chip such as "Paid with credit") drop under the name on a narrow screen; a plain "Paid" stays beside it.
             // (A late row has two lines of its own: its chip or button always goes under them on a narrow phone.)
-            const wide = !isHeld && (owes || !!late || (!paid && !!chip) || (paid && chip?.label === 'Paid with credit'));
+            // Zip 179 (Alex): one Request per player, for all they still owe. Paid themselves with a guest who is not: it sits next to Paid.
+            const alsoRequest = paid && !!pm && owesNow(r) > 0 && ctx.d.venmoRequest === true;
+            const wide = !isHeld && (owes || alsoRequest || !!late || (!paid && !!chip) || (paid && chip?.label === 'Paid with credit'));
             const state = isHeld ? 'removed' : late ? (late.chip ? 'paid' : late.button ? 'owes' : 'other') : paid ? 'paid' : owes ? 'owes' : 'other';
             const hostRow = (
               <li key={r.playerId} className="ps-row" data-ps-row={r.name} data-ps-long={longName(r.name) || undefined} data-ps-wide={wide || undefined} data-ps-state={state}>
@@ -299,6 +301,7 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
                       {pm ? `Paid ${formatPrice(pm.shareCents)}` : chip?.label === 'Paid with credit' ? 'Paid with credit' : 'Paid'}
                     </span>
                   )}
+                  {alsoRequest && <RowRequest ctx={ctx} s={s} r={withOwes(r)} />}
                   {owes && (
                     <>
                       <button
@@ -311,7 +314,7 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
                       >
                         Mark paid
                       </button>
-                      {ctx.d.venmoRequest === true && <RowRequest ctx={ctx} s={s} r={pm ? { ...r, owesCents: pm.owesCents, extCents: r.extCents } : r} />}
+                      {ctx.d.venmoRequest === true && <RowRequest ctx={ctx} s={s} r={r} />}
                     </>
                   )}
 
@@ -337,7 +340,7 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
             const gm = pm && gst.shareCents !== undefined ? { cents: gst.shareCents, owes: gst.owesCents ?? 0 } : null;
             const gPaid = !!gm && gst.paid === true;
             const spotOwed = gst.status === 'late' && !latePair;
-            // The guest's row, right under the host: "Guest of Parker · Parker owes $14", its own Mark paid and Request (the request goes to the HOST).
+            // The guest's row, right under the host: "Guest of Parker · Parker owes $14" and its own Mark paid (Zip 179: the one Request is on the host's row).
             return (
               <li key={`${r.playerId}:guest${i}`} className="ps-row ps-guest-row" data-ps-guest={gst.name} data-ps-state={gm ? (gPaid ? 'paid' : 'owes') : 'guest'}>
                 <span className="ps-link" aria-hidden="true" />
@@ -375,7 +378,6 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
                       <button type="button" className="ps-btn ps-amber" disabled={busy} data-ps-markpaid={gst.name} aria-label={`Mark ${gst.name} paid (on ${r.name}’s tab)`} onClick={() => void markShare(r, gst, true)}>
                         Mark paid
                       </button>
-                      {ctx.d.venmoRequest === true && <GuestRequest ctx={ctx} s={s} host={r} guest={gst.name} cents={gm.owes} />}
                     </>
                   )}
                 </div>

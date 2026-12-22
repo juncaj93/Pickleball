@@ -135,7 +135,7 @@
   flex: 1 1 96px;
 }
 .mrw-remind-list > li:has(.vr-link) .mrw-remind-who .small {
-  white-space: nowrap;
+  white-space: normal;
 }
 .mv2-remind-list > li:has(.vr-link) {
   flex-wrap: wrap;

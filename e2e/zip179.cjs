@@ -5,7 +5,8 @@
  *   A  The player's card at 393 px, light and dark: paid $14, Add guest three times: "Paid $14" stays, Pay says $14, $28, $42, Add guest is gone at 3;
  *      the names line wraps at the left edge; Remove guest asks which one; the Drop out sheet.
  *   B  Players sheet: a row per guest under the player, Mark paid and Undo one at a time, no Add a guest at 3.
- *   C  Money > Games: a row per guest, one gray bracket down to the last one, the counts, Remind, Undo on the player's row leaves the guests paid.
+ *   C  Money > Games: a row per guest, one gray bracket down to the last one, the counts, Undo on the player's row leaves the guests paid.
+ *      One Request, on the player's row, for all they owe ($42), also while they are paid; one line for them in Remind (Alex, Dec 22).
  */
 const path = require('node:path');
 const { mkdirSync } = require('node:fs');
@@ -31,11 +32,18 @@ async function check(name, fn) {
   mkdirSync(SHOTS, { recursive: true });
   const b = await boot({ name: 'zip179', port: Number(process.env.E2E_PORT) || 5479, seedIso: '2026-12-05T14:00:00.000Z', nowMs: Date.parse('2026-12-05T20:00:00.000Z') });
   const game = async () => (await b.call('GET', '/api/admin/dashboard')).sessions.find((s) => s.id === OPEN);
+  /** The one Request there is asks for this much, with the player's name in the note. */
+  const asks = async (link, dollars) => {
+    assert((await link.count()) === 1, `${await link.count()} Request buttons`);
+    const q = new URL(await link.getAttribute('href')).searchParams;
+    assert(Number(q.get('amount')) === dollars && q.get('note') === 'Pickleball Sun Dec 6 - Parker', `${q.get('amount')} ${q.get('note')}`);
+  };
   const row = async (name) => (await game()).roster.find((r) => r.name === name);
   try {
     await b.stage('zip133_org_guest');
     await b.call('PUT', '/api/admin/guest-spot-switch', { on: true });
     const start = await game();
+    await b.call('PUT', `/api/admin/players/${start.roster.find((r) => r.name === 'Parker').playerId}`, { name: 'Parker', venmo: '@parker-fake' });
     const id = start.roster.find((r) => r.name === 'Parker').playerId;
     for (const scheme of ['light', 'dark']) {
       const p = await b.playerPage('Parker', { width: 393, scheme, dsf: 2 });
@@ -116,6 +124,8 @@ async function check(name, fn) {
         await page.waitForTimeout(500);
         for (const n of NAMES) assert(flat(await dlg.locator(`[data-ps-guest="${n}"]`).innerText()).includes('Guest of Parker'), n);
         await page.screenshot({ path: path.join(SHOTS, `B1-${scheme}.png`) });
+        await asks(dlg.locator('.ps-pair [data-venmo-request]'), 42);
+        assert((await host.locator('[data-venmo-request]').count()) === 1 && (await host.locator('[data-ps-paid-chip]').count()) === 1, 'Request next to Paid on Parker');
         await host.locator('.ps-dots').click();
         await page.waitForTimeout(250);
         assert((await dlg.locator('[data-ps-add-guest]').count()) === 0, 'Add a guest with 3 already');
@@ -150,6 +160,9 @@ async function check(name, fn) {
         await page.waitForTimeout(400);
         await page.screenshot({ path: path.join(SHOTS, `C1-${scheme}.png`) });
         const pay = (n) => card.locator(`.mrw-row[data-pay-row="${n}"]`);
+        assert(flat(await card.locator('[data-remind]').innerText()) === 'Remind (1)', await card.locator('[data-remind]').innerText());
+        await asks(card.locator('[data-venmo-request]'), 42);
+        assert((await pay('Parker').locator('[data-venmo-request]').count()) === 1 && (await pay('Parker').getAttribute('data-paid')) === 'yes', 'Request on Parker, who is Paid');
         for (const n of ['Cam', 'Lee', 'Theodora']) {
           await pay(n).getByRole('button', { name: 'Mark paid' }).click();
           await pay(n).locator('[data-state="paid"]').waitFor({ timeout: 10000 });
@@ -170,7 +183,11 @@ async function check(name, fn) {
         const back = await row('Parker');
         assert(back.hostShare.paid && back.owesCents === 4200, 'back to where it was');
         await card.locator('[data-remind]').click();
-        for (const n of NAMES) await page.locator(`[data-remind-row="${n}"]`).waitFor({ timeout: 10000 });
+        const line = page.locator('[data-remind-row="Parker"]');
+        await line.waitFor({ timeout: 10000 });
+        assert((await page.locator('[data-remind-row]').count()) === 1 && flat(await line.innerText()).includes('owes $42'), await line.innerText());
+        await asks(line.locator('[data-venmo-request]'), 42);
+        assert(decodeURIComponent(await line.getByRole('link', { name: 'Text Parker' }).getAttribute('href')).includes('$42'), 'the text says $42');
         await page.waitForTimeout(400);
         await page.screenshot({ path: path.join(SHOTS, `C3-remind-${scheme}.png`) });
         await b.noWider(page, 'money');
