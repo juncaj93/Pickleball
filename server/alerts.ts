@@ -5,7 +5,7 @@
 // bot token and chat ID are Cloudflare secrets: they never reach a browser
 // and the bot only ever messages that one chat.
 import { type AlertPerson, type AlertPrefs, alertMessage, cashOutUsedMessage, DEFAULT_ALERT_PREFS, refundRequestMessage, secondCourtDown, secondCourtDownMessage } from '../shared/alerts';
-import { alertName, guestIn } from '../shared/guestSpot';
+import { alertName, guestsInOf } from '../shared/guestSpot';
 import type { AdminDashboard } from '../shared/api';
 import { deadlineMs } from '../shared/cards';
 import { requireAdmin } from './auth';
@@ -260,7 +260,8 @@ export interface AlertWatch {
 const people = (roster: Awaited<ReturnType<typeof loadRoster>>): AlertPerson[] =>
   confirmedOf(roster).flatMap((r) => [
     { playerId: r.player_id, name: r.display_name },
-    ...(guestIn(r) ? [{ playerId: `guest:${r.player_id}`, name: `${r.guest_name} (guest)` }] : []),
+    // (One guest: the id is as before; more: each is their own person, by name.)
+    ...guestsInOf(r).map((g, i) => ({ playerId: `guest:${r.player_id}${i ? `:${g.name}` : ''}`, name: `${g.name} (guest)` })),
   ]);
 
 /**
@@ -308,7 +309,7 @@ async function watchInner(ctx: Ctx, group: GroupRow, session: SessionRow, player
   const me = await ctx.db.prepare(nr.sql).bind(...nr.values).first<{ display_name: string }>();
   // Zip 42: one alert for a pair, "Rowan (and guest Sam) dropped out ...". No guest: the name alone, as before.
   const mine = roster.find((r) => r.player_id === playerId);
-  const name = alertName(me?.display_name ?? 'Someone', mine && guestIn(mine) ? mine.guest_name : null);
+  const name = alertName(me?.display_name ?? 'Someone', mine ? guestsInOf(mine).map((g) => g.name) : null);
   return { group, session, prefs, actor: { playerId, name }, before: people(roster) };
 }
 

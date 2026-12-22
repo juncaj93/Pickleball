@@ -3,6 +3,7 @@ import type { D1Database, D1PreparedStatement } from './db';
 import { splitSeatStatements, type SplitSeat } from './credit';
 import { audit, type GroupRow, organizerIdOf } from './repo';
 import { newId } from './crypto';
+import { GUESTS_IN } from './guestSql';
 import { GUEST_SPOT, guestSpotAllowed } from '../shared/guestSpot';
 
 // Zip 42: GUEST_SPOT (shared/guestSpot.ts), "Guest spot". On for a request when:
@@ -64,8 +65,8 @@ export async function hasGuestColumns(db: D1Database): Promise<boolean> {
 // ---------- SQL ----------
 // `x` is a session_players alias. A guest counts when its host is in ('confirmed' row) and the guest is too.
 
-/** 1 for a seat, 2 for a seat with its guest in. */
-export const SEAT_HEADS = (x: string) => `(1 + CASE WHEN ${x}.guest_status = 'confirmed' AND ${x}.guest_name IS NOT NULL THEN 1 ELSE 0 END)`;
+/** 1 for a seat, plus its guests in. */
+export const SEAT_HEADS = (x: string) => `(1 + ${GUESTS_IN(x)})`;
 
 /** Everyone in a game (?1 is the session id): seats in plus their guests in. With `guests` false: main's count, word for word. */
 export const confirmedHeads = (guests: boolean) =>

@@ -1,8 +1,9 @@
 // Zip 42 (Nov 2026): GUEST_SPOT ("Guest spot"), ships OFF. The organizer adds a GUEST (a plus one) to a player's sign-up.
 //
 // THE RULES (locked by Alex):
-// 1. Only the organizer adds a guest, from the player's three-dots menu on the Players sheet ("Add a guest"), first name only.
-//    One guest per player per game; the menu item is hidden once that player has one.
+// 1. The organizer adds a guest from the player's three-dots menu on the Players sheet ("Add a guest"), first name only. Zip 179 (Alex): the
+//    player can too, from their own card, before the start; up to 3 guests per player per game (the button goes at 3). The organizer can also
+//    add one after the start, and after Finalize (at that game's final price; who else pays what does not change).
 // 2. The guest takes a real spot like a player: it counts toward the head count. Zip 113: no waitlist, so a game already at the
 //    database's 12 refuses the guest.
 // 3. The host owes $28 for both: the guest's $14 sits on the host's own seat (no account, no credit for the guest). The final
@@ -30,6 +31,9 @@ export function guestSpotAllowed(flag: string | undefined | null): boolean {
   return (flag ?? 'on').trim().toLowerCase() !== 'off';
 }
 
+/** Zip 179 (Alex): a player can bring up to this many guests to a game. */
+export const MAX_GUESTS = 3;
+
 /** The guest columns as they come off a session_players row (missing on a database before migration 0021). */
 export interface GuestCols {
   status: string;
@@ -46,67 +50,147 @@ export interface GuestCols {
 
 export type GuestStatus = 'confirmed' | 'waitlisted' | 'late';
 
-/** The seat's guest holds a spot right now (the host is in and so is the guest). */
-export function guestIn(r: GuestCols): boolean {
-  return r.status === 'confirmed' && r.guest_status === 'confirmed' && !!r.guest_name;
+// ---------- Zip 179: up to 3 guests on one seat, with no database change ----------
+// One guest is stored exactly as before (guest_name "Sam" plus guest_status, guest_played, guest_first). With more, guest_name holds one guest
+// per line. A mark in front of a name (never a letter, so never part of a name, cleanGuestName) says what the one-guest columns say for one:
+//   !  removed late, the spot still owed      #  did not play (off the price)
+//   $  share marked paid before the host's    +  added after Finalize (at that game's final price; N does not change)
+//   ~  a sub just took this spot (only between two steps of one tap; counted nowhere)
+// guest_status is 'confirmed' while any guest is in, 'late' when only owed spots are left. guest_played 0 still means "none of them played".
+
+/** One guest of a seat. */
+export interface Guest {
+  name: string;
+  /** Removed late (or left late with the host): the spot is still owed. */
+  late?: boolean;
+  /** Did not play: off the price. */
+  out?: boolean;
+  /** Its share was marked paid before the host's. */
+  first?: boolean;
+  /** Added after Finalize. */
+  after?: boolean;
 }
 
-/** The seat has a guest in: the organizer's "Add a guest" is hidden for it. */
-export function hasGuest(r: GuestCols): boolean {
-  return guestIn(r);
+/** Every guest on the seat, in the order they were added. A leftover name with no status is no guest. */
+export function guestsOf(r: GuestCols): Guest[] {
+  if (!r.guest_name || (r.guest_status !== 'confirmed' && r.guest_status !== 'late')) return [];
+  const parts = r.guest_name.split('\n').filter(Boolean);
+  return parts.flatMap((part) => {
+    const m = /^([!#$+~]*)(.*)$/su.exec(part)!;
+    const f = m[1];
+    if (f.includes('~') || !m[2]) return [];
+    return [
+      {
+        name: m[2],
+        ...(r.guest_status === 'late' || f.includes('!') ? { late: true } : {}),
+        ...(r.guest_played === 0 || f.includes('#') ? { out: true } : {}),
+        ...((parts.length === 1 && r.guest_first === 1) || f.includes('$') ? { first: true } : {}),
+        ...(f.includes('+') ? { after: true } : {}),
+      },
+    ];
+  });
+}
+
+export interface GuestPack {
+  guest_name: string | null;
+  guest_status: 'confirmed' | 'late' | null;
+  guest_played: number | null;
+  guest_first: number | null;
+}
+
+/** The columns for these guests. `played`: the game is finalized (a guest not marked out played). */
+export function packGuests(list: readonly Guest[], played = false): GuestPack {
+  if (!list.length) return { guest_name: null, guest_status: null, guest_played: null, guest_first: null };
+  const allOut = list.every((g) => g.out);
+  const one = list.length === 1;
+  return {
+    guest_name: list.map((g) => `${!one && g.late ? '!' : ''}${!allOut && g.out ? '#' : ''}${!one && g.first ? '$' : ''}${g.after ? '+' : ''}${g.name}`).join('\n'),
+    guest_status: list.some((g) => !g.late) ? 'confirmed' : 'late',
+    guest_played: allOut ? 0 : played ? 1 : null,
+    guest_first: one && list[0].first ? 1 : null,
+  };
+}
+
+/** The guests who hold a spot right now (the host is in and so are they). */
+export function guestsInOf(r: GuestCols): Guest[] {
+  return r.status === 'confirmed' ? guestsOf(r).filter((g) => !g.late) : [];
+}
+
+/** The guests whose spot is an open late debt on the host's seat (see guestLate). */
+export function guestsLateOf(r: GuestCols): Guest[] {
+  if (r.status !== 'confirmed' && !(r.status === 'withdrawn' && !!r.late_drop_at && !r.late_drop_done_at)) return [];
+  return guestsOf(r).filter((g) => g.late);
 }
 
 /**
- * The guest's share is an open late debt on the host's seat: the host dropped late with the guest in and the game was left 2 short, or
+ * The guests on the seat with their own share of its price, in order: everyone on it who counts in seatUnits, while at least one guest is in.
+ * Empty: the seat is one person's (or a host with only an owed spot left, which is paid together with their own).
+ */
+export function guestsPayingOf(r: GuestCols): Guest[] {
+  return guestIn(r) ? guestsOf(r).filter((g) => !g.out) : [];
+}
+
+/** The seat holds at least one guest's spot right now. */
+export function guestIn(r: GuestCols): boolean {
+  return guestsInOf(r).length > 0;
+}
+
+/**
+ * A guest's share is an open late debt on the host's seat: the host dropped late with the guest in and the game was left short, or
  * (round 3) the host stayed in and removed the guest late with the game left below 4. A sub or the organizer ends it.
  */
 export function guestLate(r: GuestCols): boolean {
-  if (r.guest_status !== 'late' || !r.guest_name) return false;
-  if (r.status === 'confirmed') return true;
-  return r.status === 'withdrawn' && !!r.late_drop_at && !r.late_drop_done_at;
+  return guestsLateOf(r).length > 0;
 }
 
-/** Round 3: the host is still in, and owes their removed guest's spot until someone takes it. */
+/** Round 3: the host is still in, and owes a removed guest's spot until someone takes it. */
 export function guestOwed(r: GuestCols): boolean {
   return r.status === 'confirmed' && guestLate(r);
 }
 
 /**
+ * Who did not play, as Finalize sends it: a host's id takes all their guests out (what an older page sends), "id:Sam" just that guest.
+ */
+export type GuestsOut = ReadonlySet<string>;
+export const guestOutKey = (hostId: string, guest: string): string => `${hostId}:${guest}`;
+export const guestIsOut = (out: GuestsOut, hostId: string, guest: string): boolean => out.has(hostId) || out.has(guestOutKey(hostId, guest));
+
+/** Two guests of one host never share a name: each has their own row, their own Paid and their own Remove. */
+export const sameGuest = (a: string, b: string): boolean => a.normalize('NFC').toLocaleLowerCase('en-US') === b.normalize('NFC').toLocaleLowerCase('en-US');
+
+/** "Sam", "Sam and Kit", "Sam, Kit and Lee". */
+export function namesAnd(names: readonly string[]): string {
+  return names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/**
  * Round 3 (Alex): how many spots a late leave leaves the game short. `othersLeft`: everyone still in after the leave (the people waiting move
  * in at once, so they count). The game needs `min` (4, the organizer counted); a leave owes for at most the spots it takes (`spots`: 2 for a
- * host and guest, 1 for one person). A guest is an extra person: a game that still has 4 needs neither spot.
+ * host and one guest, 1 for one person). A guest is an extra person: a game that still has 4 needs none of the spots.
  */
 export function lateShortSpots(othersLeft: number, spots: number, min = 4): number {
   return Math.max(0, Math.min(spots, min - othersLeft));
 }
 
 /**
- * How many people this seat pays for: 2 while its guest is in (or part of an open late-drop debt), else 1.
- * After Finalize the guest played exactly when the host did (the pair is marked together), so a seat that did not play owes
- * nothing for either, and a no-show late fee covers both.
+ * How many people this seat pays for: the host, plus each guest who is in (or whose spot is part of an open late debt).
+ * Round 2 (Alex): a guest marked "did not play" at Finalize comes off. Zip 49: so does an owed spot Finalize marked out (a no-show host in a
+ * game short by fewer spots than the seat held); a Reopen puts it back.
  */
 export function seatUnits(r: GuestCols): number {
-  // Round 2 (Alex): a guest marked "did not play" at Finalize comes off: the host keeps one share.
-  if (guestIn(r)) return r.guest_played === 0 ? 1 : 2;
-  // Zip 49: a host who removed their guest late and then did not play, in a game only one short: the no-show owes one share (Finalize marks
-  // the owed guest spot out with guest_played 0; a Reopen puts it back).
-  if (guestLate(r) && r.status === 'confirmed' && r.guest_played === 0) return 1;
-  return guestLate(r) ? 2 : 1;
+  return 1 + guestsInOf(r).filter((g) => !g.out).length + guestsLateOf(r).filter((g) => r.status !== 'confirmed' || !g.out).length;
 }
 
 /** Everyone in: the confirmed seats plus their guests who are in. */
 export function headCount(rows: GuestCols[]): number {
   let n = 0;
-  for (const r of rows) {
-    if (r.status !== 'confirmed') continue;
-    n += guestIn(r) ? 2 : 1;
-  }
+  for (const r of rows) if (r.status === 'confirmed') n += 1 + guestsInOf(r).length;
   return n;
 }
 
 /** Guests in among these rows. */
 export function guestsIn(rows: GuestCols[]): number {
-  return rows.filter(guestIn).length;
+  return rows.reduce((n, r) => n + guestsInOf(r).length, 0);
 }
 
 /** "Rowan + Sam (guest)". */
@@ -114,9 +198,10 @@ export function pairName(host: string, guest: string): string {
   return `${host} + ${guest} (guest)`;
 }
 
-/** "Rowan (and guest Sam)" for alerts. */
-export function alertName(host: string, guest: string | null | undefined): string {
-  return guest ? `${host} (and guest ${guest})` : host;
+/** "Rowan (and guest Sam)" for alerts; "Rowan (and guests Sam and Kit)". */
+export function alertName(host: string, guest: string | readonly string[] | null | undefined): string {
+  const names = !guest ? [] : typeof guest === 'string' ? [guest] : guest;
+  return names.length ? `${host} (and guest${names.length > 1 ? 's' : ''} ${namesAnd(names)})` : host;
 }
 
 export const GUEST_NAME_MAX = 20;
@@ -144,13 +229,9 @@ export interface GuestView {
   status: 'confirmed' | 'late';
 }
 
-export function guestViewOf(r: GuestCols): GuestView | null {
-  if (!r.guest_name || !r.guest_status) return null;
-  if (r.guest_status === 'confirmed' && r.status !== 'confirmed') return null;
-  // No waitlist since Zip 113: an old waiting guest (none on live) is not shown.
-  if (r.guest_status === 'waitlisted') return null;
-  if (r.guest_status === 'late' && !guestLate(r)) return null;
-  return { name: r.guest_name, status: r.guest_status as GuestView['status'] };
+/** Every guest to show on the seat (in, or a spot still owed). No waitlist since Zip 113: an old waiting guest (none on live) is not shown. */
+export function guestViewsOf(r: GuestCols): GuestView[] {
+  return [...guestsInOf(r).map((g) => ({ name: g.name, status: 'confirmed' as const })), ...guestsLateOf(r).map((g) => ({ name: g.name, status: 'late' as const }))];
 }
 
 /**
@@ -158,21 +239,28 @@ export function guestViewOf(r: GuestCols): GuestView | null {
  * how many spots the game would be left short (0 to 2) and `owesCents` what that costs if nobody takes them. Outside the window: as before.
  */
 export function hostDropText(
-  guest: string,
+  guest: string | readonly string[],
   late: { cancelBy: string; spots: number; owesCents: number; paid?: boolean; backCents?: number } | null,
   fmt: (cents: number) => string,
   moneyLine = '',
 ): string {
-  if (!late) return `Your guest ${guest} drops out too. Both spots open up for someone else.${moneyLine}`;
-  if (late.spots <= 0) return `Your guest ${guest} drops out too. Both spots open up. You don’t owe anything because the game still has 4 players.${moneyLine}`;
+  const names = typeof guest === 'string' ? [guest] : guest;
+  const many = names.length > 1;
+  const all = many ? `All ${names.length + 1} spots open up` : 'Both spots open up';
+  const out = `Your guest${many ? 's' : ''} ${namesAnd(names)} drop${many ? '' : 's'} out too.`;
+  if (!late) return `${out} ${all} for someone else.${moneyLine}`;
+  if (late.spots <= 0) return `${out} ${all}. You don’t owe anything because the game still has 4 players.${moneyLine}`;
+  const past = `It’s past the ${late.cancelBy} cancel-by. ${out}`;
+  const spotWord = late.spots === 1 ? 'your spot' : `your ${late.spots} spots`;
+  // Every spot is short: nothing comes back. Fewer: the rest of what they paid comes back as credit.
+  const spare = names.length + 1 - late.spots;
+  const whose = many ? '' : 'Your guest’s';
   // Zip 76: already paid: the money stays on the game, nothing more is owed.
-  if (late.spots === 1)
-    return late.paid
-      ? `It’s past the ${late.cancelBy} cancel-by. Your guest ${guest} drops out too. Your ${fmt(late.owesCents)} stays on this game unless someone takes your spot.${late.backCents ? ` Your guest’s ${fmt(late.backCents)} comes back as credit.` : " Your guest’s spot isn’t needed."}`
-      : `It’s past the ${late.cancelBy} cancel-by. Your guest ${guest} drops out too. If no one takes your spot, you still owe ${fmt(late.owesCents)}. Your guest’s spot isn’t needed.`;
-  return late.paid
-    ? `It’s past the ${late.cancelBy} cancel-by. Your guest ${guest} drops out too. Your ${fmt(late.owesCents)} stays on this game unless someone takes your 2 spots.`
-    : `It’s past the ${late.cancelBy} cancel-by. Your guest ${guest} drops out too. If no one takes your 2 spots, you still owe ${fmt(late.owesCents)}.`;
+  if (late.paid)
+    return `${past} Your ${fmt(late.owesCents)} stays on this game unless someone takes ${spotWord}.${
+      spare === 0 ? '' : late.backCents ? ` ${many ? 'The other' : whose} ${fmt(late.backCents)} comes back as credit.` : many ? '' : ` ${whose} spot isn’t needed.`
+    }`;
+  return `${past} If no one takes ${spotWord}, you still owe ${fmt(late.owesCents)}.${spare > 0 && !many ? ` ${whose} spot isn’t needed.` : ''}`;
 }
 
 /**
@@ -198,7 +286,8 @@ export function guestLine(list: readonly { name: string; guestOf?: string }[]): 
   const guestAt: boolean[] = [];
   list.forEach((p, i) => {
     const prev = list[i - 1];
-    const paired = !!p.guestOf && !!prev && !prev.guestOf && prev.name === p.guestOf;
+    // Zip 179: right after the host, or after another guest of the same host who is.
+    const paired = !!p.guestOf && !!prev && (prev.guestOf ? prev.guestOf === p.guestOf && guestAt[i - 1] : prev.name === p.guestOf);
     names.push(p.guestOf && !paired ? `${p.name} (${p.guestOf}’s guest)` : p.name);
     guestAt.push(paired);
   });
@@ -207,11 +296,11 @@ export function guestLine(list: readonly { name: string; guestOf?: string }[]): 
 
 /** The organizer's roster rows as a names list: each seat that is in, its guest right after it. */
 export function rosterLine(
-  roster: readonly { name: string; status: string; playerId: string; guest?: { name: string; status: string } }[],
+  roster: readonly { name: string; status: string; playerId: string; guests?: { name: string; status: string }[] }[],
   skipId?: string | null,
 ): { names: string[]; guestAt?: boolean[] } {
   const rows = roster.filter((r) => r.playerId !== skipId);
-  return guestLine(rows.filter((r) => r.status === 'confirmed').flatMap((r) => [{ name: r.name }, ...(r.guest?.status === 'confirmed' ? [{ name: r.guest.name, guestOf: r.name }] : [])]));
+  return guestLine(rows.filter((r) => r.status === 'confirmed').flatMap((r) => [{ name: r.name }, ...(r.guests ?? []).filter((g) => g.status === 'confirmed').map((g) => ({ name: g.name, guestOf: r.name }))]));
 }
 
 /** A names line as plain text: "Rowan + Sam (guest), Parker" (no guest: the names joined with ", ", exactly as before). */
@@ -220,25 +309,24 @@ export function lineText(line: { names: string[]; guestAt?: boolean[] }): string
 }
 
 /**
- * Round 2 (Alex): each person of a pair has their own paid line, while the money stays ONE record on the host's seat. `coveredCents` is
- * what the seat holds now (its payment when paid, else credit and earlier cash on it), `priceCents` the seat's whole price (two shares).
- * The covered money belongs to the host's share first, unless the guest's share was marked paid first (`guestFirst`).
+ * Round 2 (Alex): each person on a seat has their own paid line, while the money stays ONE record on the host's seat. `coveredCents` is what the
+ * seat holds now (its payment when paid, else credit and earlier cash on it), `priceCents` the seat's whole price (one equal share each).
+ * The money covers guests whose share was marked paid first (`first`), then the host, then the other guests in the order they were added, one
+ * whole share at a time. So the "owes" always add up to exactly what the seat still owes, with part credit or a new final price on it too.
  */
-export function sharesPaid(
-  coveredCents: number,
-  priceCents: number,
-  guestFirst: boolean,
-): { host: boolean; guest: boolean; shareCents: number; hostOwesCents: number; guestOwesCents: number } {
-  // What the seat holds is the first person's share first (up to one share), the rest is the second person's. So the two "owes" always add up
-  // to exactly what the seat still owes (after a final price change, or with part credit on it, too).
-  const share = Math.floor(priceCents / 2);
-  const second = priceCents - share;
-  const c = Math.max(0, coveredCents);
-  const firstOwes = Math.max(0, share - c);
-  const secondOwes = Math.max(0, second - Math.max(0, c - share));
-  return guestFirst
-    ? { host: secondOwes === 0, guest: firstOwes === 0, shareCents: share, hostOwesCents: secondOwes, guestOwesCents: firstOwes }
-    : { host: firstOwes === 0, guest: secondOwes === 0, shareCents: share, hostOwesCents: firstOwes, guestOwesCents: secondOwes };
+export function sharesPaid(coveredCents: number, priceCents: number, guests: readonly Pick<Guest, 'first'>[]): { host: boolean; hostOwesCents: number; shareCents: number; guests: { paid: boolean; owesCents: number }[] } {
+  const share = Math.floor(priceCents / (guests.length + 1));
+  let left = Math.max(0, coveredCents);
+  const take = () => {
+    const owes = Math.max(0, share - left);
+    left = Math.max(0, left - share);
+    return owes;
+  };
+  const owes: number[] = guests.map(() => 0);
+  guests.forEach((g, i) => { if (g.first) owes[i] = take(); });
+  const hostOwesCents = take();
+  guests.forEach((g, i) => { if (!g.first) owes[i] = take(); });
+  return { host: hostOwesCents === 0, hostOwesCents, shareCents: share, guests: owes.map((c) => ({ paid: c === 0, owesCents: c })) };
 }
 
 /**
@@ -246,20 +334,24 @@ export function sharesPaid(
  * either." A guest marked out alone: "Billy didn't play. Parker pays for 1 share." Nothing for a pair that both played.
  */
 export function whoPlayedNotes(
-  pairs: { host: string; guest: string; hostPlayed: boolean; guestOut: boolean; organizer?: boolean }[],
+  hosts: { host: string; guests: { name: string; out: boolean }[]; hostPlayed: boolean; organizer?: boolean }[],
   /**
-   * Zip 49 (Alex): with late fees on and fewer than 4 played (`played`, the organizer counted), a pair that did not play owes only the spots the
-   * game is short: "Parker owes $14, for the 1 spot the game was short." Left out: the notes exactly as before.
+   * Zip 49 (Alex): with late fees on and fewer than 4 played (`played`, the organizer counted), a host and guests who did not play owe only the
+   * spots the game is short: "Parker owes $14, for the 1 spot the game was short." Left out: the notes exactly as before.
    */
   fee?: { played: number; flatCents: number; fmt: (cents: number) => string },
 ): string[] {
-  const owes = (host: string) => {
+  const owes = (host: string, spotsHeld: number) => {
     if (!fee || fee.played >= 4) return '';
-    const spots = lateShortSpots(fee.played, 2);
+    const spots = lateShortSpots(fee.played, spotsHeld);
     return ` ${host} owes ${fee.fmt(fee.flatCents * spots)}, for the ${spots === 1 ? '1 spot' : `${spots} spots`} the game was short.`;
   };
-  return pairs.flatMap((p) =>
+  return hosts.flatMap((p) => {
+    if (!p.guests.length) return [];
     // (The organizer pays the venue, never the group: no "owes" for them.)
-    !p.hostPlayed ? [`${p.host} didn’t play, so ${p.guest} didn’t either.${p.organizer ? '' : owes(p.host)}`] : p.guestOut ? [`${p.guest} didn’t play. ${p.host} pays for 1 share.`] : [],
-  );
+    if (!p.hostPlayed) return [`${p.host} didn’t play, so ${namesAnd(p.guests.map((g) => g.name))} didn’t either.${p.organizer ? '' : owes(p.host, p.guests.length + 1)}`];
+    const out = p.guests.filter((g) => g.out).map((g) => g.name);
+    const n = 1 + p.guests.length - out.length;
+    return out.length ? [`${namesAnd(out)} didn’t play. ${p.host} pays for ${n} share${n === 1 ? '' : 's'}.`] : [];
+  });
 }

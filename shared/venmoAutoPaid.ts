@@ -107,9 +107,17 @@ export const venmoCardTitle = (c: Pick<VenmoCard, 'cents' | 'payer'>): string =>
  * amount paid. 'all': it pays everything the pair (or more) owes. 'own': it pays only the player's own share. null: anything else (some guests
  * but not all, a wrong amount), so nothing is guessed.
  */
-export function seatsPaidBy(amountCents: number, ownCents: number, guestCents: readonly number[]): 'all' | 'own' | null {
+export function seatsPaidBy(amountCents: number, ownCents: number, guestCents: readonly number[]): 'all' | 'own' | { host: boolean; guests: number[] } | null {
   const all = ownCents + guestCents.reduce((a, b) => a + b, 0);
   if (amountCents <= 0) return null;
   if (amountCents === all) return 'all';
-  return ownCents > 0 && amountCents === ownCents ? 'own' : null;
+  if (ownCents > 0 && amountCents === ownCents) return 'own';
+  // Zip 179: some of the shares, only when exactly one set of people adds up to it (two guests at $14 each and one $14: nobody can say whose).
+  const owing = [ownCents, ...guestCents].map((cents, i) => ({ cents, i: i - 1 })).filter((x) => x.cents > 0);
+  const hits: number[][] = [];
+  for (let set = 1; set < 1 << owing.length; set++) {
+    const picked = owing.filter((_, k) => set & (1 << k));
+    if (picked.reduce((sum, x) => sum + x.cents, 0) === amountCents) hits.push(picked.map((x) => x.i));
+  }
+  return hits.length === 1 ? { host: hits[0].includes(-1), guests: hits[0].filter((i) => i >= 0) } : null;
 }

@@ -8,7 +8,7 @@ import { ConfirmDialog, Sheet, useToast } from '../../ui';
 import type { AdminCtx } from '../Admin';
 import { useReworkBusy, useReworkRun } from './ReworkOps';
 import { CreditBackList, useAction } from './Sessions';
-import { type MoneyPerson, owedCentsOf, remindPeople } from './moneyList';
+import { type MoneyPerson, owedCentsOf, personKey, remindPeople } from './moneyList';
 import { guestPaymentText } from '../../../shared/textsR2';
 import { siteAddress } from '../../../shared/messages';
 import { GuestVenmoLink, guestRequestUrlFor } from './VenmoLink';
@@ -65,7 +65,7 @@ export function ReworkRows({
         const { short, full } = lineOf(r);
         const wait = busy || (!!r.who && !!shareBusy) || rowBusy({ kind: 'paid', sessionId, playerId: r.playerId });
         const guest = r.who === 'guest';
-        const key = guest ? `${r.playerId}:guest` : r.playerId;
+        const key = personKey(r);
         const sub = r.lateFee || asked || part ? short : '';
         const open = tapped === key;
         // "Request ↗" (VENMO_REQUEST): only for someone who still owes, with Venmo saved; renders nothing otherwise.
@@ -383,7 +383,7 @@ export function ReworkRemind({ ctx, s, open, onClose }: { ctx: AdminCtx; s: Admi
                 </a>
               );
               return (
-                <li key={guest ? `${r.playerId}:guest` : r.playerId} data-remind-row={r.name}>
+                <li key={personKey(r)} data-remind-row={r.name}>
                   <span className="mrw-remind-who">
                     <strong>{r.name}</strong>
                     <span className="small muted">

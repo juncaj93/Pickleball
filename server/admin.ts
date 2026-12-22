@@ -112,7 +112,7 @@ import { setTapGuardFixForAll, tapGuardFixFlags } from './tapGuardFix';
 import { moneyNoteForAll, recordBackIn, setMoneyNoteForAll } from './moneyNote';
 import { guestSpotFlags, hasGuestColumns, trimGuestShares } from './guestSpot';
 import { removeGuestCore } from './guestActions';
-import { guestIn, guestOwed, headCount, seatUnits } from '../shared/guestSpot';
+import { guestIn, guestsLateOf, headCount, seatUnits } from '../shared/guestSpot';
 import { phoneTagOf } from './phoneTag';
 import { adminTournamentFor, hiddenTournamentsRead, hiddenTournamentsView, setTournamentsForAll, tournamentsFlags } from './tournament';
 import { ticketsOwedAdmin, ticketsOwedRead } from './tournamentEnd';
@@ -1436,11 +1436,15 @@ async function clearLateDebtsOnMove(ctx: Ctx, group: GroupRow, session: SessionR
   // A guest removed late whose spot is still owed: the removal was not late for the new day. Taken off the way the organizer's "Clear Sam's
   // spot" does it (a paid $28 gives $14 back). An unconfirmed I paid on that seat stops it: Alex answers the I paid, then clears it by hand.
   if (await hasGuestColumns(ctx.db)) {
-    for (const r of roster.filter((x) => x.status === 'confirmed' && guestOwed(x) && x.player_id !== organizerId)) {
-      try {
-        await removeGuestCore(ctx, group, session, r.player_id, 'organizer');
-      } catch (err) {
-        if (!(err instanceof HttpError)) throw err;
+    for (const r of roster.filter((x) => x.status === 'confirmed' && x.player_id !== organizerId)) {
+      // Zip 179: each owed spot on its own (a moment apart, so each History line says its own money).
+      for (const [i, g] of guestsLateOf(r).entries()) {
+        const at = i ? { ...ctx, nowMs: ctx.nowMs + i, nowIso: new Date(ctx.nowMs + i).toISOString() } : ctx;
+        try {
+          await removeGuestCore(at, group, session, r.player_id, 'organizer', g.name);
+        } catch (err) {
+          if (!(err instanceof HttpError)) throw err;
+        }
       }
     }
   }
@@ -1727,6 +1731,23 @@ export async function applyPayment(
     const price = sharesFor(session, roster, settingsOf(group)).get(playerId);
     if (price === undefined) throw new HttpError(409, 'not_confirmed', 'Only confirmed players owe money.');
     if (row.payment_status === 'paid') {
+      // Zip 179: an I paid still waiting, then a guest was added: a second I paid says they sent the rest too. The first one's time stays, so
+      // "Didn't pay?" can never take back an I paid from longer ago.
+      const claimed = row.payment_amount_cents ?? 0;
+      if (self && row.self_paid_at && !row.refunded_at && row.status === 'confirmed' && session.status !== 'canceled' && guestIn(row) && claimed < price) {
+        if (shownCents !== null && shownCents !== price - claimed) throw new HttpError(409, 'amount_changed', `The amount changed to ${formatCents(price - claimed).replace('.00', '')}. Look again.`);
+        const more = await ctx.db
+          .prepare(
+            `UPDATE session_players SET payment_amount_cents = ?1, payment_updated_at = ?2, updated_at = ?2
+             WHERE id = ?3 AND status = 'confirmed' AND payment_status = 'paid' AND refunded_at IS NULL AND self_paid_at = ?4 AND payment_amount_cents = ?5 AND guest_name = ?6 AND guest_status = ?7
+               AND (SELECT COALESCE(finalized_at, '') || ':' || COALESCE(final_price_cents, -1) FROM sessions WHERE id = ?8) = ?9`,
+          )
+          .bind(price, ctx.nowIso, row.id, row.self_paid_at, claimed, row.guest_name ?? null, row.guest_status ?? null, session.id, `${session.finalized_at ?? ''}:${session.final_price_cents ?? -1}`)
+          .run();
+        if (more.meta.changes !== 1) throw new HttpError(409, 'changed', 'This game just changed. Look again.');
+        await audit(ctx.db, group.id, session.id, 'player_self_paid', { player: row.display_name, amountCents: price, cashCents: price - claimed, creditCents: 0, ...auditExtra }, ctx.nowIso, actor ?? self, phoneTagOf(ctx));
+        return { ok: true, changed: true };
+      }
       if (self || !row.self_paid_at) return { ok: true, changed: false };
       // Only while the seat is still in, paid and self-marked in a game that is on: a cancel or a drop at the same
       // moment made it a claim, which the claim card answers (confirming it here would leave the money nowhere).
@@ -1910,7 +1931,7 @@ export async function applyPayment(
             groupId: group.id,
             sessionId: session.id,
             playerId,
-            cents: stays - session.final_price_cents,
+            cents: stays - session.final_price_cents * seatUnits(row),
             reason: 'finalized',
             playedCount: session.final_played_count ?? null,
             nowIso: ctx.nowIso,
@@ -1955,13 +1976,15 @@ export async function applyPayment(
  *   or a sub took the guest's spot): those come back as credit ("$14 back"), so a seat that owes $14 keeps $14;
  * - it holds LESS than it owes (an I paid of $14, then the waiting guest moved in): the cash is held against the seat, which owes the rest
  *   ("$14 due"), so the host no longer reads Paid while their guest's $14 is owed (the same move a Finalize makes on a price rise).
- * Only a seat that is in a game that is on and not finalized, or an open late drop or no-show. The organizer's seat never comes here.
+ * - Zip 179: on a finalized game, only that second case: a guest added after Finalize while the I paid was still waiting.
+ * Only a seat that is in a game that is on, or an open late drop or no-show. The organizer's seat never comes here.
  */
 async function fitConfirmedClaim(ctx: Ctx, group: GroupRow, session: SessionRow, row: { player_id: string; display_name: string; status: string }, fee: ReturnType<typeof lateFeeKind>) {
   if (!(await hasGuestColumns(ctx.db))) return;
   const inGame = row.status === 'confirmed' && !fee && !session.finalized_at && session.status !== 'canceled';
   const debt = fee === 'late_drop' || fee === 'no_show';
-  if (!inGame && !debt) return;
+  const lateGuest = row.status === 'confirmed' && !fee && !!session.finalized_at && session.status !== 'canceled';
+  if (!inGame && !debt && !lateGuest) return;
   const roster = await loadRoster(ctx.db, session.id);
   const now = roster.find((r) => r.player_id === row.player_id);
   if (!now || now.payment_status !== 'paid' || now.refunded_at || now.self_paid_at) return;
@@ -1975,9 +1998,9 @@ async function fitConfirmedClaim(ctx: Ctx, group: GroupRow, session: SessionRow,
   const confirmedNow = `EXISTS (SELECT 1 FROM session_players g WHERE g.session_id = ${sqlText(session.id)} AND g.player_id = ${sqlText(row.player_id)} AND g.status = '${seatStatus}'
     AND g.payment_status = 'paid' AND g.self_paid_at IS NULL AND g.payment_updated_at = ${sqlText(ctx.nowIso)})
     AND (SELECT finalized_at FROM sessions WHERE id = ${sqlText(session.id)}) ${asRead}`;
-  if (paid > price) {
+  if (paid > price && !lateGuest) {
     await trimGuestShares(ctx.db, { groupId: group.id, sessionId: session.id, playerId: row.player_id, playerName: row.display_name, priceCents: price, flatCents: flatOf(session, settingsOf(group)), nowIso: ctx.nowIso, guard: confirmedNow, seatStatus });
-  } else if (paid > 0 && paid < price && (inGame ? guestIn(now) : seatUnits(now) > 1)) {
+  } else if (paid > 0 && paid < price && (inGame ? guestIn(now) : lateGuest ? guestIn(now) && now.played === 1 : seatUnits(now) > 1)) {
     // Only a seat whose price went up because of its guest (review: a single player's seat, Guest spot or not, is exactly as before).
     await ctx.db.batch(
       holdShortCashStatements(ctx.db, {

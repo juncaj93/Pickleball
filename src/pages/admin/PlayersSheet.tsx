@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { AdminRosterEntry, AdminSessionView } from '../../../shared/api';
+import type { AdminGuest, AdminRosterEntry, AdminSessionView } from '../../../shared/api';
+import { MAX_GUESTS, namesAnd } from '../../../shared/guestSpot';
 import { formatPrice } from '../../../shared/money';
 import { DB_LIMIT_MESSAGE } from '../../../shared/zip10';
 import { formatTime } from '../../../shared/time';
@@ -8,6 +9,7 @@ import { api } from '../../lib';
 import { ConfirmDialog, Pickleball, Sheet, useToast } from '../../ui';
 import type { AdminCtx } from '../Admin';
 import { opTap } from './action';
+import { guestsInRow, seatNames, sharesOf, undoTakesAll } from './moneyList';
 import { RemindList } from './MoneyV2';
 import { ReworkRemind } from './MoneyReworkParts';
 import { GuestRequest, RowRequest } from './VenmoRequest';
@@ -38,7 +40,7 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
   const guestOn = ctx.d.guestSpot === true;
   const [guestFor, setGuestFor] = useState<AdminRosterEntry | null>(null);
   const [guestName, setGuestName] = useState('');
-  const [unGuest, setUnGuest] = useState<AdminRosterEntry | null>(null);
+  const [unGuest, setUnGuest] = useState<{ host: AdminRosterEntry; guest: AdminGuest } | null>(null);
   const canceled = s.state.flags.canceled;
   const fin = s.finalized;
   const meId = ctx.d.me?.id ?? null;
@@ -48,10 +50,14 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
   const isFee = (r: AdminRosterEntry) => !!r.lateFee && r.status !== 'confirmed' && r.status !== 'waitlisted';
   const listed = s.roster.filter((r) => !r.isOrganizer && (r.status === 'confirmed' || r.status === 'waitlisted' || isFee(r)));
   const declined = s.roster.filter((r) => !r.isOrganizer && r.status === 'declined');
-  // Zip 133 (Alex): the organizer brings ONE guest under his own name. His own row shows (first) only while he is in and Guest spot is on, or
+  // Zip 179 (Alex): up to 3 guests a player, also once the game started, and after Finalize for a host who played (at the final price). A guest
+  // comes off any time before Finalize; after it only one added since (the others take a Reopen).
+  const canAdd = (r: AdminRosterEntry) => guestOn && !canceled && r.status === 'confirmed' && !held.has(r.playerId) && (!fin || r.played === true) && guestsInRow(r).length < MAX_GUESTS && s.confirmedCount < MAX_PLAYERS_LIMIT;
+  const canTakeOff = (g: AdminGuest) => !canceled && (!fin || g.after === true);
+  // Zip 133 (Alex): the organizer brings a guest under his own name. His own row shows (first) only while he is in and Guest spot is on, or
   // while his guest is in: its three dots hold "Add a guest", and the guest's row "Remove guest". No money on either row: he pays the venue,
   // so the guest's share is his court cost, never owed by anyone. Guest spot off and no guest of his: this sheet is exactly as before.
-  const orgRow = s.roster.find((r) => r.isOrganizer && r.status === 'confirmed' && (guestOn || r.guest?.status === 'confirmed'));
+  const orgRow = s.roster.find((r) => r.isOrganizer && r.status === 'confirmed' && (guestOn || guestsInRow(r).length > 0));
   const owing = (r: AdminRosterEntry) => (r.lateFee ? !r.lateFee.paid && r.owesCents > 0 : !canceled && r.status === 'confirmed' && r.paymentStatus === 'unpaid' && r.owesCents > 0);
   const anyOwes = listed.some((r) => owing(r));
   const price = fin ? fin.priceCents : viewFlat(s, ctx.d.group.settings.pricePerPlayerCents);
@@ -105,24 +111,36 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
     });
     if (ok && said) toast(said);
   }
-  async function removeGuest(host: AdminRosterEntry) {
+  async function removeGuest(host: AdminRosterEntry, guest: AdminGuest) {
     let said = '';
     const ok = await run(async () => {
-      const d = await api<{ creditBackCents: number }>('POST', `/api/admin/sessions/${s.id}/guest/remove`, { playerId: host.playerId });
-      const what = host.guest?.status === 'late' ? `${host.guest.name}’s spot cleared.` : `${host.guest?.name} removed.`;
+      const d = await api<{ creditBackCents: number }>('POST', `/api/admin/sessions/${s.id}/guest/remove`, { playerId: host.playerId, guest: guest.name });
+      const what = guest.status === 'late' ? `${guest.name}’s spot cleared.` : `${guest.name} removed.`;
       said = d.creditBackCents > 0 ? `${what} ${formatPrice(d.creditBackCents)} back to ${host.name} as credit.` : what;
     });
     if (ok && said) toast(said);
   }
 
   /** Round 2: one person's $14 of a pair, on the host's tab (server/guestActions.ts setGuestShare). */
-  async function markShare(host: AdminRosterEntry, who: 'host' | 'guest', paid: boolean) {
-    const name = who === 'guest' ? (host.guest?.name ?? 'Guest') : host.name;
+  async function markShare(host: AdminRosterEntry, guest: AdminGuest | null, paid: boolean) {
+    const name = guest ? guest.name : host.name;
+    // A payment with credit on it, or a finalized game: the host's undo takes the whole seat back, and the toast names the guests too.
+    if (!guest && !paid && undoTakesAll(s, host)) {
+      await run(() => api('POST', `/api/admin/sessions/${s.id}/payment`, { playerId: host.playerId, paid: false, seen: host.moneySeen }), `${seatNames(host)} unmarked`);
+      return;
+    }
     await run(
-      () => api('POST', `/api/admin/sessions/${s.id}/guest/share`, { playerId: host.playerId, who, paid }),
+      () => api('POST', `/api/admin/sessions/${s.id}/guest/share`, { playerId: host.playerId, ...(guest ? { who: 'guest', guest: guest.name } : { who: 'host' }), paid }),
       paid ? `${name} marked paid` : `${name} unmarked`,
     );
   }
+
+  // The guest in the "Remove Sam?" question, their host, and whether that guest's share is paid (then it comes back as the host's credit).
+  const off = unGuest?.guest;
+  const offHost = unGuest?.host;
+  const offPaid = !!off && !!offHost && (off.paid ?? (offHost.paymentStatus === 'paid' && !offHost.refundedAt));
+  /** The guests who come off with the host in the Remove question. */
+  const goneToo = removing ? guestsInRow(removing).map((g) => g.name) : [];
 
   const markPaid = (r: AdminRosterEntry, said?: string) =>
     void run(
@@ -181,20 +199,24 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
         <p className="ps-empty">Nobody has signed up yet.</p>
       ) : (
         <ul className="ps-card" aria-label="Players in this game" data-ps-list>
-          {orgRow && <OrgRows r={orgRow} live={live} guestOn={guestOn} canceled={canceled} shareCents={price} onAdd={() => setGuestFor(orgRow)} onRemove={() => setUnGuest(orgRow)} />}
+          {orgRow && <OrgRows r={orgRow} canceled={canceled} shareCents={price} canAdd={canAdd(orgRow)} canTakeOff={canTakeOff} onAdd={() => setGuestFor(orgRow)} onRemove={(guest) => setUnGuest({ host: orgRow, guest })} />}
           {listed.map((r) => {
             const isHeld = held.has(r.playerId);
             // Zip 42 round 2 (Alex): a host and the guest are one group, each person with their own paid line (the money is still one record on
             // the host's seat). `pm`: the pair's own money (both in, a game that is on, no late fee). Every row without a guest: exactly as before.
             // Zip 49: a host who dropped late with the guest's share still on the debt keeps the guest's row under them too (no buttons on it: the
             // money is the host's), so "owes $28" reads as the two of them.
-            const latePair = !!r.guest && r.guest.status === 'late' && r.status !== 'confirmed' && !isHeld;
-            const pair = ((!!r.guest && r.guest.status !== 'late') || latePair) && !isHeld;
-            const pm = pair && r.status === 'confirmed' && r.guest!.status === 'confirmed' && r.guest!.shareCents !== undefined && !r.lateFee && !canceled ? r.guest! : null;
+            const guests = r.guests ?? [];
+            const guestIn = guestsInRow(r);
+            // A guest removed late whose spot no one has taken, on a host who is still in: a row of its own only next to a guest who is in.
+            const owedOnly = r.status === 'confirmed' && !guestIn.length ? guests : [];
+            const latePair = guests.length > 0 && !guestIn.length && r.status !== 'confirmed' && !isHeld;
+            const pair = (guestIn.length > 0 || latePair) && !isHeld;
+            const pm = pair && !canceled ? (sharesOf(r)?.host ?? null) : null;
             // Zip 49 (Alex): a late fee's row says the money in plain words (src/pages/admin/lateRow.ts).
             const late = !isHeld && !pm ? lateRowWords(r, flatCents) : null;
-            const paid = !isHeld && !late && (pm ? !!pm.hostPaid : r.lateFee ? r.lateFee.paid : r.status === 'confirmed' && r.paymentStatus === 'paid' && !r.refundedAt);
-            const owes = !isHeld && !late && (pm ? !pm.hostPaid : owing(r));
+            const paid = !isHeld && !late && (pm ? pm.paid : r.lateFee ? r.lateFee.paid : r.status === 'confirmed' && r.paymentStatus === 'paid' && !r.refundedAt);
+            const owes = !isHeld && !late && (pm ? !pm.paid : owing(r));
             const canEdit = live && !isHeld && (r.status === 'confirmed' || r.status === 'waitlisted');
             const chip = r.status === 'confirmed' ? payChip(r, s) : null;
             // Wide actions (two buttons, or a long chip such as "Paid with credit") drop under the name on a narrow screen; a plain "Paid" stays beside it.
@@ -227,15 +249,15 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
                     </span>
                   ) : pm ? (
                     <span className="ps-sub ps-owes" data-ps-owes-line>
-                      Owes {formatPrice((pm.hostOwesCents ?? pm.shareCents!) + (r.extCents ?? 0))}
+                      Owes {formatPrice(pm.owesCents + (r.extCents ?? 0))}
                     </span>
                   ) : owes ? (
                     <span className="ps-sub ps-owes" data-ps-owes-line>
                       Owes {formatPrice(r.owesCents + (r.extCents ?? 0))}
                       {/* Zip 42: the guest's share is on this tab. */}
-                      {r.guest?.status === 'confirmed' ? <span className="ps-with-guest"> (with {r.guest.name})</span> : null}
+                      {guestIn.length ? <span className="ps-with-guest"> (with {namesAnd(guestIn.map((g) => g.name))})</span> : null}
                       {/* Round 3: a guest removed late whose spot no one has taken yet. */}
-                      {r.guest?.status === 'late' && r.status === 'confirmed' ? <span className="ps-with-guest" data-ps-guest-owed> (incl. {r.guest.name}’s spot)</span> : null}
+                      {owedOnly.length ? <span className="ps-with-guest" data-ps-guest-owed> (incl. {namesAnd(owedOnly.map((g) => `${g.name}’s`))} spot{owedOnly.length > 1 ? 's' : ''})</span> : null}
                       {/* Zip 31: extra time riding on this game; Mark paid takes both. */}
                       {r.extCents ? ` (incl. ${formatPrice(r.extCents)} extra time)` : ''}
                       {r.lateFee ? <span className="ps-fee"> · {lateFeeLine(r)?.split(' · ')[0]}</span> : null}
@@ -274,7 +296,7 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
                       <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                         <path d="m3.6 8.4 2.8 2.8 6-6.4" />
                       </svg>
-                      {pm ? `Paid ${formatPrice(pm.shareCents!)}` : chip?.label === 'Paid with credit' ? 'Paid with credit' : 'Paid'}
+                      {pm ? `Paid ${formatPrice(pm.shareCents)}` : chip?.label === 'Paid with credit' ? 'Paid with credit' : 'Paid'}
                     </span>
                   )}
                   {owes && (
@@ -285,11 +307,11 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
                         disabled={busy}
                         data-ps-markpaid={r.name}
                         aria-label={`Mark ${r.name} paid`}
-                        onClick={() => (pm ? void markShare(r, 'host', true) : markPaid(r))}
+                        onClick={() => (pm ? void markShare(r, null, true) : markPaid(r))}
                       >
                         Mark paid
                       </button>
-                      {ctx.d.venmoRequest === true && <RowRequest ctx={ctx} s={s} r={pm ? { ...r, owesCents: pm.hostOwesCents ?? pm.shareCents!, extCents: r.extCents } : r} />}
+                      {ctx.d.venmoRequest === true && <RowRequest ctx={ctx} s={s} r={pm ? { ...r, owesCents: pm.owesCents, extCents: r.extCents } : r} />}
                     </>
                   )}
 
@@ -297,14 +319,13 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
                     <span className={`ps-chip ps-${chip.tone}`}>{chip.label}</span>
                   )}
                 </div>
-                {canEdit ? (
+                {canEdit || canAdd(r) ? (
                   <RowMenu
                     name={r.name}
-                    onRemove={() => setRemoving(r)}
-
-                    onAddGuest={guestOn && !r.guest ? () => setGuestFor(r) : undefined}
-                    onUnpay={pm && pm.hostPaid ? () => void markShare(r, 'host', false) : undefined}
-                    onClearGuest={r.guest?.status === 'late' && r.status === 'confirmed' ? { guest: r.guest.name, run: () => setUnGuest(r) } : undefined}
+                    onRemove={canEdit ? () => setRemoving(r) : undefined}
+                    onAddGuest={canAdd(r) ? () => setGuestFor(r) : undefined}
+                    onUnpay={pm && pm.paid ? () => void markShare(r, null, false) : undefined}
+                    onClearGuests={owedOnly.filter(canTakeOff).map((g) => ({ guest: g.name, run: () => setUnGuest({ host: r, guest: g }) }))}
                   />
                 ) : (
                   <span className="ps-dots-gap" aria-hidden="true" />
@@ -312,11 +333,13 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
               </li>
             );
             if (!pair) return hostRow;
-            const gst = r.guest!;
-            const gPaid = !!pm?.paid;
+            const guestRow = (gst: AdminGuest, i: number) => {
+            const gm = pm && gst.shareCents !== undefined ? { cents: gst.shareCents, owes: gst.owesCents ?? 0 } : null;
+            const gPaid = !!gm && gst.paid === true;
+            const spotOwed = gst.status === 'late' && !latePair;
             // The guest's row, right under the host: "Guest of Parker · Parker owes $14", its own Mark paid and Request (the request goes to the HOST).
-            const guestRow = (
-              <li key={`${r.playerId}:guest`} className="ps-row ps-guest-row" data-ps-guest={gst.name} data-ps-state={pm ? (gPaid ? 'paid' : 'owes') : 'guest'}>
+            return (
+              <li key={`${r.playerId}:guest${i}`} className="ps-row ps-guest-row" data-ps-guest={gst.name} data-ps-state={gm ? (gPaid ? 'paid' : 'owes') : 'guest'}>
                 <span className="ps-link" aria-hidden="true" />
                 <span className="ps-ball" aria-hidden="true">
                   <Pickleball />
@@ -327,47 +350,48 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
                     <span className="ps-guest-of">Guest of {r.name}</span>
 
                     {gst.played === false ? ' · did not play' : ''}
-                    {latePair ? ' · late drop' : ''}
-                    {pm && !gPaid ? (
+                    {latePair ? ' · late drop' : spotOwed ? ' · removed late' : ''}
+                    {gm && !gPaid ? (
                       <>
                         {' · '}
                         <span className="ps-owes">
-                          {r.name} owes {formatPrice(pm.guestOwesCents ?? pm.shareCents!)}
+                          {r.name} owes {formatPrice(gm.owes)}
                         </span>
                       </>
                     ) : null}
                   </span>
                 </div>
                 <div className="ps-acts">
-                  {pm && gPaid && (
+                  {gm && gPaid && (
                     <span className="ps-chip ps-paid" data-ps-paid-chip>
                       <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                         <path d="m3.6 8.4 2.8 2.8 6-6.4" />
                       </svg>
-                      Paid {formatPrice(pm.shareCents!)}
+                      Paid {formatPrice(gm.cents)}
                     </span>
                   )}
-                  {pm && !gPaid && (
+                  {gm && !gPaid && (
                     <>
-                      <button type="button" className="ps-btn ps-amber" disabled={busy} data-ps-markpaid={gst.name} aria-label={`Mark ${gst.name} paid (on ${r.name}’s tab)`} onClick={() => void markShare(r, 'guest', true)}>
+                      <button type="button" className="ps-btn ps-amber" disabled={busy} data-ps-markpaid={gst.name} aria-label={`Mark ${gst.name} paid (on ${r.name}’s tab)`} onClick={() => void markShare(r, gst, true)}>
                         Mark paid
                       </button>
-                      {ctx.d.venmoRequest === true && <GuestRequest ctx={ctx} s={s} host={r} guest={gst.name} cents={pm.guestOwesCents ?? pm.shareCents!} />}
+                      {ctx.d.venmoRequest === true && <GuestRequest ctx={ctx} s={s} host={r} guest={gst.name} cents={gm.owes} />}
                     </>
                   )}
                 </div>
-                {live && !latePair ? (
-                  <RowMenu name={gst.name} removeLabel="Remove guest" onRemove={() => setUnGuest(r)} onUnpay={pm && gPaid ? () => void markShare(r, 'guest', false) : undefined} />
+                {canTakeOff(gst) && !latePair ? (
+                  <RowMenu name={gst.name} removeLabel={spotOwed ? 'Clear spot' : 'Remove guest'} onRemove={() => setUnGuest({ host: r, guest: gst })} onUnpay={gPaid ? () => void markShare(r, gst, false) : undefined} />
                 ) : (
                   <span className="ps-dots-gap" aria-hidden="true" />
                 )}
               </li>
             );
+            };
             return (
               <li key={`${r.playerId}:pair`} className="ps-pair" data-ps-pair={r.name}>
-                <ul className="ps-pair-rows" aria-label={`${r.name} and guest ${gst.name}`}>
+                <ul className="ps-pair-rows" aria-label={`${r.name} and guest${guests.length > 1 ? 's' : ''} ${namesAnd(guests.map((g) => g.name))}`}>
                   {hostRow}
-                  {guestRow}
+                  {guests.map(guestRow)}
                 </ul>
               </li>
             );
@@ -408,11 +432,13 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
         title={`Remove ${removing?.name}?`}
         body={
           // Zip 42: the host's guest comes off with them (mock admin_pair_5).
-          removing?.guest && removing.guest.status !== 'late'
-            ? `${removing.guest.name} is ${removing.name}’s guest, so ${removing.guest.name} comes off too. ${removing.guest.status === 'confirmed' ? `Both ${formatPrice(price)} shares are removed.` : 'Both spots open up.'}`
+          removing && goneToo.length === 1
+            ? `${goneToo[0]} is ${removing.name}’s guest, so ${goneToo[0]} comes off too. Both ${formatPrice(price)} shares are removed.`
+            : removing && goneToo.length > 1
+            ? `${namesAnd(goneToo)} are ${removing.name}’s guests, so they come off too. All ${goneToo.length + 1} ${formatPrice(price)} shares are removed.`
             : "They’ll show as withdrawn. If they held a spot, it opens up for someone else."
         }
-        confirmLabel={removing?.guest && removing.guest.status !== 'late' ? 'Remove both' : 'Remove'}
+        confirmLabel={goneToo.length === 1 ? 'Remove both' : goneToo.length > 1 ? `Remove all ${goneToo.length + 1}` : 'Remove'}
         danger
         busy={busy}
         onConfirm={() => {
@@ -444,7 +470,7 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
                 ? `You cover their ${formatPrice(price)}. Nobody else pays for them.`
                 : guestFor.paymentStatus === 'paid' && !guestFor.refundedAt
                 ? `Their ${formatPrice(price)} goes on ${guestFor.name}’s tab. ${guestFor.name} will owe ${formatPrice(price)} more.`
-                : `Their ${formatPrice(price)} goes on ${guestFor.name}’s tab. ${guestFor.name} will owe ${formatPrice((guestFor.shareCents ?? price) + price)}.`}
+                : `Their ${formatPrice(price)} goes on ${guestFor.name}’s tab. ${guestFor.name} will owe ${formatPrice(guestFor.owesCents + price)}.`}
             </p>
             <div className="btn-row confirm-row">
               <button type="button" className="btn secondary" onClick={() => setGuestFor(null)}>
@@ -458,29 +484,29 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
         )}
       </Sheet>
       )}
-      {s.roster.some((r) => !!r.guest) && (
+      {s.roster.some((r) => !!r.guests?.length) && (
       <ConfirmDialog
         open={!!unGuest}
-        title={unGuest?.guest?.status === 'late' ? `Clear ${unGuest.guest.name}’s spot?` : `Remove ${unGuest?.guest?.name ?? 'guest'}?`}
-        cancelLabel={unGuest?.guest?.status === 'late' ? 'Keep it' : `Keep ${unGuest?.guest?.name ?? 'guest'}`}
+        title={off?.status === 'late' ? `Clear ${off.name}’s spot?` : `Remove ${off?.name ?? 'guest'}?`}
+        cancelLabel={off?.status === 'late' ? 'Keep it' : `Keep ${off?.name ?? 'guest'}`}
         body={
-          unGuest?.guest?.status === 'late'
-            ? unGuest.paymentStatus === 'paid' && !unGuest.refundedAt
-              ? `${unGuest.name} gets ${formatPrice(price)} back as credit for ${unGuest.guest.name}’s spot.`
-              : `${unGuest.name} won’t owe ${formatPrice(price)} for ${unGuest.guest.name}’s spot any more.`
-            : unGuest?.guest?.status === 'confirmed' && unGuest.isOrganizer
-            ? `${unGuest.guest.name}’s spot opens up.`
-            : unGuest?.guest?.status === 'confirmed'
-            ? unGuest.paymentStatus === 'paid' && !unGuest.refundedAt
-              ? `${unGuest.guest.name} comes off ${unGuest.name}’s tab. ${unGuest.guest.name}’s ${formatPrice(price)} goes to ${unGuest.name}’s credit.`
-              : `${unGuest.guest.name} comes off ${unGuest.name}’s tab. ${unGuest.name} owes ${formatPrice(price)} less.`
-            : `${unGuest?.guest?.name ?? 'The guest'} comes off the waitlist.`
+          !off || !offHost
+            ? ''
+            : off.status === 'late'
+            ? offPaid
+              ? `${offHost.name} gets ${formatPrice(price)} back as credit for ${off.name}’s spot.`
+              : `${offHost.name} won’t owe ${formatPrice(price)} for ${off.name}’s spot any more.`
+            : offHost.isOrganizer
+            ? `${off.name}’s spot opens up.`
+            : offPaid
+            ? `${off.name} comes off ${offHost.name}’s tab. ${off.name}’s ${formatPrice(price)} goes to ${offHost.name}’s credit.`
+            : `${off.name} comes off ${offHost.name}’s tab. ${offHost.name} owes ${formatPrice(price)} less.`
         }
-        confirmLabel={unGuest?.guest?.status === 'late' ? 'Clear' : `Remove ${unGuest?.guest?.name ?? 'guest'}`}
+        confirmLabel={off?.status === 'late' ? 'Clear' : `Remove ${off?.name ?? 'guest'}`}
         danger
         busy={busy}
         onConfirm={() => {
-          if (unGuest) void removeGuest(unGuest);
+          if (unGuest) void removeGuest(unGuest.host, unGuest.guest);
           setUnGuest(null);
         }}
         onCancel={() => setUnGuest(null)}
@@ -526,11 +552,11 @@ function paidLine(r: AdminRosterEntry, tz: string): ReactNode {
 /** The small three-dot menu at the end of a row. It holds Remove. Opens under the dots, or above them when there is no room below. */
 /**
  * Zip 133: the organizer's own row (and his guest's, right under it, as one tinted pair like any host and guest). No paid line, no Mark paid,
- * no Request: he pays the venue, and his guest's share is part of that. "Add a guest" in his three dots (one guest; hidden once he has one),
+ * no Request: he pays the venue, and his guest's share is part of that. "Add a guest" in his three dots (up to 3 guests, Zip 179),
  * "Remove guest" in the guest's. No Remove for him: his own In / Out is on the game card.
  */
-function OrgRows({ r, live, guestOn, canceled, shareCents, onAdd, onRemove }: { r: AdminRosterEntry; live: boolean; guestOn: boolean; canceled: boolean; shareCents: number; onAdd: () => void; onRemove: () => void }) {
-  const gst = r.guest?.status === 'confirmed' ? r.guest : null;
+function OrgRows({ r, canAdd, canTakeOff, canceled, shareCents, onAdd, onRemove }: { r: AdminRosterEntry; canAdd: boolean; canTakeOff: (g: AdminGuest) => boolean; canceled: boolean; shareCents: number; onAdd: () => void; onRemove: (g: AdminGuest) => void }) {
+  const guests = guestsInRow(r);
   const host = (
     <li key={r.playerId} className="ps-row" data-ps-row={r.name} data-ps-org data-ps-state="other">
       <span className="ps-ball" aria-hidden="true">
@@ -544,12 +570,12 @@ function OrgRows({ r, live, guestOn, canceled, shareCents, onAdd, onRemove }: { 
         <span className="ps-sub">Pays the venue</span>
       </div>
       <div className="ps-acts" />
-      {live && guestOn && !r.guest ? <RowMenu name={r.name} onAddGuest={onAdd} /> : <span className="ps-dots-gap" aria-hidden="true" />}
+      {canAdd ? <RowMenu name={r.name} onAddGuest={onAdd} /> : <span className="ps-dots-gap" aria-hidden="true" />}
     </li>
   );
-  if (!gst) return host;
-  const guest = (
-    <li key={`${r.playerId}:guest`} className="ps-row ps-guest-row" data-ps-guest={gst.name} data-ps-org-guest data-ps-state="guest">
+  if (!guests.length) return host;
+  const guestRow = (gst: AdminGuest, i: number) => (
+    <li key={`${r.playerId}:guest${i}`} className="ps-row ps-guest-row" data-ps-guest={gst.name} data-ps-org-guest data-ps-state="guest">
       <span className="ps-link" aria-hidden="true" />
       <span className="ps-ball" aria-hidden="true">
         <Pickleball />
@@ -562,14 +588,14 @@ function OrgRows({ r, live, guestOn, canceled, shareCents, onAdd, onRemove }: { 
         </span>
       </div>
       <div className="ps-acts" />
-      {live ? <RowMenu name={gst.name} removeLabel="Remove guest" onRemove={onRemove} /> : <span className="ps-dots-gap" aria-hidden="true" />}
+      {canTakeOff(gst) ? <RowMenu name={gst.name} removeLabel="Remove guest" onRemove={() => onRemove(gst)} /> : <span className="ps-dots-gap" aria-hidden="true" />}
     </li>
   );
   return (
     <li className="ps-pair" data-ps-pair={r.name}>
-      <ul className="ps-pair-rows" aria-label={`${r.name} and guest ${gst.name}`}>
+      <ul className="ps-pair-rows" aria-label={`${r.name} and guest${guests.length > 1 ? 's' : ''} ${namesAnd(guests.map((g) => g.name))}`}>
         {host}
-        {guest}
+        {guests.map(guestRow)}
       </ul>
     </li>
   );
@@ -580,7 +606,7 @@ function RowMenu({
   onRemove,
   onAddGuest,
   onUnpay,
-  onClearGuest,
+  onClearGuests = [],
   removeLabel = 'Remove',
 }: {
   name: string;
@@ -590,7 +616,7 @@ function RowMenu({
   /** Zip 42 round 2: "Didn't pay?" for one person of a pair (their $14 comes off the host's tab). */
   onUnpay?: () => void;
   /** Zip 42 round 3: the host still owes a guest's spot removed late: "Clear Sam's spot" (the $14 comes off). */
-  onClearGuest?: { guest: string; run: () => void };
+  onClearGuests?: { guest: string; run: () => void }[];
   removeLabel?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -656,21 +682,22 @@ function RowMenu({
               Didn’t pay?
             </button>
           )}
-          {onClearGuest && (
+          {onClearGuests.map((c) => (
             <button
+              key={c.guest}
               type="button"
               role="menuitem"
               className="ps-pop-item ps-pop-plain"
               data-ps-clear-guest={name}
-              aria-label={`Clear ${onClearGuest.guest}’s spot for ${name}`}
+              aria-label={`Clear ${c.guest}’s spot for ${name}`}
               onClick={() => {
                 setOpen(false);
-                onClearGuest.run();
+                c.run();
               }}
             >
-              Clear {onClearGuest.guest}’s spot
+              Clear {c.guest}’s spot
             </button>
-          )}
+          ))}
           {onAddGuest && (
             <button
               type="button"

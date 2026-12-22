@@ -1,4 +1,5 @@
-import { whoPlayedNotes } from '../../../shared/guestSpot';
+import { guestOutKey, whoPlayedNotes } from '../../../shared/guestSpot';
+import { guestsInRow } from './moneyList';
 import '../../guest-spot.css';
 import { useState } from 'react';
 import type { AdminDashboard, AdminSessionView, RefundRequestView, AdminRosterEntry } from '../../../shared/api';
@@ -45,7 +46,7 @@ export function FinalizeCard({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
   const [changing, setChanging] = useState(false);
   const inNow = s.roster.filter((r) => r.status === 'confirmed');
   // Zip 42 "Guest spot": a guest in counts as a player (the server counts them the same way). No guest: inNow.length, as before.
-  const n = inNow.length + inNow.filter((r) => r.guest?.status === 'confirmed').length;
+  const n = inNow.length + inNow.reduce((sum, r) => sum + guestsInRow(r).length, 0);
   const under = n < 4;
   const unconfirmed = unconfirmedPaidWarning(selfPaidNames(s));
   const day = formatShortDate(s.startsAt, tz);
@@ -184,11 +185,11 @@ function WhoPlayed({ s, gp, busy, onConfirm, lateFees = false }: { s: AdminSessi
   const [played, setPlayed] = useState<Set<string>>(() => new Set(inNow.map((r) => r.playerId)));
   // Zip 42 round 2 (Alex): each guest has their own switch, right after the host; a host who did not play takes the guest out too.
   const [guestOut, setGuestOut] = useState<Set<string>>(() => new Set());
-  const hasGuest = (r: AdminRosterEntry) => r.guest?.status === 'confirmed';
-  const guestOn = (r: AdminRosterEntry) => played.has(r.playerId) && !guestOut.has(r.playerId);
-  const n = played.size + inNow.filter((r) => hasGuest(r) && guestOn(r)).length;
+  const guestOn = (r: AdminRosterEntry, guest: string) => played.has(r.playerId) && !guestOut.has(guestOutKey(r.playerId, guest));
+  const guestsOn = (r: AdminRosterEntry) => guestsInRow(r).filter((g) => guestOn(r, g.name)).length;
+  const n = played.size + inNow.reduce((sum, r) => sum + guestsOn(r), 0);
   const notes = whoPlayedNotes(
-    inNow.filter(hasGuest).map((r) => ({ host: r.name, guest: r.guest!.name, hostPlayed: played.has(r.playerId), guestOut: guestOut.has(r.playerId), organizer: r.isOrganizer })),
+    inNow.map((r) => ({ host: r.name, guests: guestsInRow(r).map((g) => ({ name: g.name, out: guestOut.has(guestOutKey(r.playerId, g.name)) })), hostPlayed: played.has(r.playerId), organizer: r.isOrganizer })),
     lateFees ? { played: n, flatCents: price, fmt: formatPrice } : undefined,
   );
   const unconfirmed = unconfirmedPaidWarning(selfPaidNames(s));
@@ -225,29 +226,27 @@ function WhoPlayed({ s, gp, busy, onConfirm, lateFees = false }: { s: AdminSessi
               />
             </label>
           </li>,
-          ...(hasGuest(r)
-            ? [
-                <li key={`${r.playerId}:guest`} data-guest-played={r.guest!.name}>
+          ...guestsInRow(r).map((g) => (
+                <li key={guestOutKey(r.playerId, g.name)} data-guest-played={g.name}>
                   <label className="set-row played-row guest-played-row">
                     <span className="set-label">
-                      <span className="set-name">{r.guest!.name}</span>
+                      <span className="set-name">{g.name}</span>
                       <span className="set-hint">
-                        {r.name}’s guest · {guestOn(r) ? 'played' : 'did not play'}
+                        {r.name}’s guest · {guestOn(r, g.name) ? 'played' : 'did not play'}
                       </span>
                     </span>
                     <input
                       type="checkbox"
                       role="switch"
                       className="switch"
-                      checked={guestOn(r)}
+                      checked={guestOn(r, g.name)}
                       disabled={!played.has(r.playerId)}
-                      aria-label={`${r.guest!.name} played`}
-                      onChange={(e) => flip(setGuestOut, r.playerId, !e.target.checked)}
+                      aria-label={`${g.name} played`}
+                      onChange={(e) => flip(setGuestOut, guestOutKey(r.playerId, g.name), !e.target.checked)}
                     />
                   </label>
-                </li>,
-              ]
-            : []),
+                </li>
+          )),
         ])}
       </ul>
       {notes.length > 0 && (
@@ -256,7 +255,7 @@ function WhoPlayed({ s, gp, busy, onConfirm, lateFees = false }: { s: AdminSessi
         </p>
       )}
       {unconfirmed && <UnconfirmedWarning text={unconfirmed} />}
-      <button className="btn block" disabled={busy} data-confirm-played onClick={() => onConfirm([...played], [...guestOut].filter((id) => played.has(id)))}>
+      <button className="btn block" disabled={busy} data-confirm-played onClick={() => onConfirm([...played], inNow.flatMap((r) => (played.has(r.playerId) ? guestsInRow(r).filter((g) => !guestOn(r, g.name)).map((g) => guestOutKey(r.playerId, g.name)) : [])))}>
         {busy ? 'Saving…' : 'Confirm'}
       </button>
     </div>

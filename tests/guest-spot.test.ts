@@ -174,10 +174,10 @@ describe('adding a guest', () => {
     expect(host.owesCents).toBe(2800);
     // Round 2 (Alex): "x of y paid" counts people: Blair and Sam each count.
     expect(a.payableCount).toBe(4);
-    // One guest per player per game.
-    const again = await addGuest(w, g.id, 'Blair', 'Lee');
+    // Zip 179: up to 3 guests per player per game (tests/zip179-guests.test.ts); the same name twice is refused.
+    const again = await addGuest(w, g.id, 'Blair', 'sam');
     expect(again.status).toBe(409);
-    expect(again.data.error ?? again.text).toMatch(/has_guest|already/);
+    expect(again.text).toContain('Blair already has a guest named Sam.');
   });
   it('refuses: not in the game, a bad name, an unconfirmed I paid', async () => {
     const w = await world();
@@ -186,7 +186,9 @@ describe('adding a guest', () => {
     expect((await addGuest(w, g.id, 'Devon')).status).toBe(409);
     expect((await addGuest(w, g.id, 'Blair', 'S@m')).status).toBe(400);
     expect((await call(w, 'Casey', 'POST', `/api/sessions/${g.id}/paid`, { paid: true })).status).toBe(200);
-    expect((await addGuest(w, g.id, 'Casey')).status).toBe(409);
+    // Zip 179: an I paid still waiting no longer stops a guest: the claim stays as it was and the seat owes the guest's $14.
+    expect((await addGuest(w, g.id, 'Casey')).status).toBe(200);
+    expect((await mineOn(w, 'Casey', g.id)).mine).toMatchObject({ paymentStatus: 'paid', selfPaid: true, claimCents: 1400, oweCents: 1400 });
   });
   it('a host who already paid $14 owes the guest\'s $14 (held, never lost)', async () => {
     const w = await world();
@@ -838,8 +840,9 @@ describe('round 2 review fixes', () => {
     expect(b.guest).toMatchObject({ hostOwesCents: 1100, guestOwesCents: 1400 });
     expect((await share(w, g1.id, 'Blair', 'guest', true)).status).toBe(200);
     b = await rowOf(w, g1.id, 'Blair');
-    expect(b.guest).toMatchObject({ paid: true, hostPaid: false, guestOwesCents: 0, hostOwesCents: 1400 });
-    expect(b.owesCents).toBe(1400);
+    expect(b.guest).toMatchObject({ paid: true, hostPaid: false, guestOwesCents: 0, hostOwesCents: 1100 });
+    // Zip 179: the $14 the guest's row asked for is $14 on the seat, on top of the $3 credit (it used to record $11 and lose the $3).
+    expect(b.owesCents).toBe(1100);
   });
   it('remove the guest whose share was paid, add another: the new guest owes (nothing carried over)', async () => {
     const w = await world();

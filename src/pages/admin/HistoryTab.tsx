@@ -105,7 +105,7 @@ function PastSessions({ ctx }: { ctx: AdminCtx }) {
         {past.map((s) => {
           // Once finalized, the people who actually played; until then everyone who was in.
           // Zip 42: "Rowan + Sam (guest)" (no guest: the names, as before).
-          const played = s.roster.filter((r) => r.status === 'confirmed' && (s.finalized ? r.played !== false : true)).map((r) => (r.guest?.status === 'confirmed' ? `${r.name} + ${r.guest.name} (guest)` : r.name));
+          const played = s.roster.filter((r) => r.status === 'confirmed' && (s.finalized ? r.played !== false : true)).map((r) => [r.name, ...(r.guests ?? []).filter((g) => g.status === 'confirmed').map((g) => `${g.name} (guest)`)].join(' + '));
           const money = moneyStatus(s);
           const late = lateDropsAll(s).length;
           return (

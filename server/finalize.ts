@@ -22,7 +22,7 @@ import { flatOf, priceLockStatements, priceOf, specialFlatOf } from './repo';
 import { gameFinalPrice } from '../shared/gameLength';
 import { auditPlan, extendedTimeFor, extensionPlan, hasExtension, restoreAfterFailedReopen, unwindForReopen } from './extension';
 import { type ExtraMinutes, isExtraMinutes } from '../shared/extension';
-import { guestIn, guestOwed, seatUnits } from '../shared/guestSpot';
+import { guestIn, guestIsOut, guestOutKey, guestsInOf, guestsLateOf, guestsOf, type GuestsOut, packGuests, seatUnits } from '../shared/guestSpot';
 import { hasGuestColumns, trimSeatStatements } from './guestSpot';
 
 /** Over, not canceled, not finalized, and someone was in (or paid): the Finalize card shows. */
@@ -61,8 +61,10 @@ export async function finalizeSession(ctx: Ctx, body: Record<string, unknown>) {
   const lateFees = await lateFeesFor(ctx, group.id);
   // Zip 42 round 2 (Alex): each guest has their own Played / Did not play. `guestsOut` lists the hosts whose guest did not play; a host who did
   // not play takes their guest out too (a guest cannot play without the host). Missing: every guest of a host who played, played.
-  const guestsOut = new Set<string>(Array.isArray(body.guestsOut) ? body.guestsOut.map((x) => v.id(x, 'guestsOut')) : []);
-  for (const id of guestsOut) if (!confirmed.some((r) => r.player_id === id && guestIn(r))) throw new HttpError(400, 'invalid_played', 'Only a guest who was in can be marked as not played.');
+  // Zip 179: "hostId:Sam" for one guest of several; the host's id alone is every guest of theirs.
+  const guestsOut = new Set<string>(Array.isArray(body.guestsOut) ? body.guestsOut.filter((x): x is string => typeof x === 'string') : []);
+  for (const key of guestsOut)
+    if (!confirmed.some((r) => guestIn(r) && (r.player_id === key || guestsInOf(r).some((x) => guestOutKey(r.player_id, x.name) === key)))) throw new HttpError(400, 'invalid_played', 'Only a guest who was in can be marked as not played.');
   return applyFinalize(ctx, group, session, playedIds, lateFees, extra, lateFees && (await cheaperFixFor(ctx, group.id, true)), guestsOut);
 }
 
@@ -73,13 +75,13 @@ export function sqlText(value: string): string {
 }
 
 /** The seats and the credit on them, as one string: finalize and reopen only go ahead if nothing changed since they looked. */
-export const MONEY_STATE = (sessionId: string) =>
-  `(SELECT COALESCE(group_concat(x, '|'), '') FROM (SELECT id || ':' || status || ':' || payment_status || ':' || COALESCE(payment_amount_cents, '') || ':' || COALESCE(refunded_at, '') || ':' || COALESCE(self_paid_at, '') AS x
+export const MONEY_STATE = (sessionId: string, guests = false) =>
+  `(SELECT COALESCE(group_concat(x, '|'), '') FROM (SELECT id || ':' || status || ':' || payment_status || ':' || COALESCE(payment_amount_cents, '') || ':' || COALESCE(refunded_at, '') || ':' || COALESCE(self_paid_at, '')${guests ? " || ':' || COALESCE(guest_status || ':' || guest_name, '')" : ''} AS x
       FROM session_players WHERE session_id = ${sqlText(sessionId)} ORDER BY id))
    || '#' || (SELECT COUNT(*) || ':' || COALESCE(SUM(amount_cents), 0) FROM credit_ledger WHERE session_id = ${sqlText(sessionId)} AND ended_at IS NULL)`;
 
-export async function moneyState(ctx: Ctx, sessionId: string): Promise<string> {
-  return (await ctx.db.prepare(`SELECT ${MONEY_STATE(sessionId)} AS s`).first<{ s: string }>())?.s ?? '';
+export async function moneyState(ctx: Ctx, sessionId: string, guests = false): Promise<string> {
+  return (await ctx.db.prepare(`SELECT ${MONEY_STATE(sessionId, guests)} AS s`).first<{ s: string }>())?.s ?? '';
 }
 
 /**
@@ -89,20 +91,22 @@ export async function moneyState(ctx: Ctx, sessionId: string): Promise<string> {
  * paying at the same moment, or a request cut off halfway can never leave a
  * game half-finalized.
  */
-export async function applyFinalize(ctx: Ctx, group: GroupRow, session: SessionRow, playedIds: Set<string>, lateFees = false, extra: ExtraMinutes | null = null, cheaperFix = false, guestsOut: Set<string> = new Set()) {
+export async function applyFinalize(ctx: Ctx, group: GroupRow, session: SessionRow, playedIds: Set<string>, lateFees = false, extra: ExtraMinutes | null = null, cheaperFix = false, guestsOut: GuestsOut = new Set()) {
   const settings = settingsOf(group);
-  const state = await moneyState(ctx, session.id);
+  const guests = await hasGuestColumns(ctx.db);
+  // Zip 179: a guest added or removed at this very moment changes N and the seat's price too, so it is part of "nothing changed since read".
+  const state = await moneyState(ctx, session.id, guests);
   const roster = await loadRoster(ctx.db, session.id);
   const confirmed = confirmedOf(roster);
   const organizerId = await organizerIdOf(ctx.db, group);
   // Zip 42 "Guest spot": a guest who played counts in N like any player and the seat pays for two (units). Round 2 (Alex): each person is
   // marked on their own; a guest who did not play comes off (the host keeps one share), and a host who did not play takes the guest out too.
   // No guest: N is the people marked played and every seat is one share, exactly as before.
-  const guestPlayed = (r: RosterRow) => guestIn(r) && playedIds.has(r.player_id) && !guestsOut.has(r.player_id);
+  // Zip 179: up to 3 guests, each marked on their own.
+  const guestsPlayed = (r: RosterRow) => (playedIds.has(r.player_id) ? guestsInOf(r).filter((x) => !guestIsOut(guestsOut, r.player_id, x.name)).length : 0);
   // Round 3: a host who still owes a guest's spot removed late (no one took it) pays that share too.
-  const units = (r: RosterRow) => (guestPlayed(r) || guestOwed(r) ? 2 : 1);
-  const n = playedIds.size + confirmed.filter(guestPlayed).length;
-  const guests = await hasGuestColumns(ctx.db);
+  const units = (r: RosterRow) => 1 + guestsPlayed(r) + guestsLateOf(r).length;
+  const n = playedIds.size + confirmed.reduce((sum, r) => sum + guestsPlayed(r), 0);
   // The final price for this game: floor(4 x $14 / N) for a normal game, the 1.5 hour row's table with "Short games" on.
   // A redo after Reopen uses the rules the game was first finalized under (its price lock, Zip 27 A-01), not today's switches.
   const gp = priceOf(session, settings);
@@ -113,35 +117,39 @@ export async function applyFinalize(ctx: Ctx, group: GroupRow, session: SessionR
   // flat. Their money stays on the game (nothing comes back), and they are not counted in N. 4 or more played: as before.
   const noShowOwes = lateFees && n < FEE_MIN_PLAYERS;
   const owing = new Set(noShowOwes ? confirmed.filter((r) => r.player_id !== organizerId && !playedIds.has(r.player_id)).map((r) => r.player_id) : []);
-  // Zip 49 (Alex): a host and guest who BOTH did not play owe only the spots the game is short of 4 (organizer counted), the same rule as a
-  // late drop: 1 short, one share ($14); 2 or more short, both ($28). The pair's other share comes off the seat by marking the guest out
-  // (guest_played 0: the seat pays for one), which a Reopen undoes. A single no-show is unchanged.
-  const pairShort = lateShortSpots(n, 2, FEE_MIN_PLAYERS);
-  const pairOne = new Set(
-    guests && pairShort < 2
-      ? [...owing].filter((pid) => {
-          const r = confirmed.find((x) => x.player_id === pid);
-          return !!r && (guestIn(r) || guestOwed(r));
-        })
-      : [],
+  // Zip 49 (Alex): a host and guests who ALL did not play owe only the spots the game is short of 4 (organizer counted), the same rule as a
+  // late drop: 1 short, one share ($14); 2 short, two ($28); with 3 guests at most 4. The seat's other shares come off it by marking those
+  // guests out (guest_played 0, or `#` on some of several), which a Reopen undoes. A single no-show is unchanged.
+  const heldBy = (r: RosterRow) => 1 + guestsInOf(r).length + guestsLateOf(r).length;
+  const owesUnits = new Map(
+    [...owing].map((pid) => {
+      const r = confirmed.find((x) => x.player_id === pid)!;
+      return [pid, guests ? Math.max(1, lateShortSpots(n, heldBy(r), FEE_MIN_PLAYERS)) : 1] as const;
+    }),
   );
+  /** The seat's guests as this Finalize leaves them. */
+  const guestMarks = (r: RosterRow) => {
+    const all = guestsOf(r);
+    if (playedIds.has(r.player_id)) return packGuests(all.map((x) => ({ ...x, out: !x.late && guestIsOut(guestsOut, r.player_id, x.name) })), true);
+    // Did not play: with late fees the first spots short stay on the seat; without, the seat owes nothing at all and the marks stay as they are.
+    const stay = (owesUnits.get(r.player_id) ?? heldBy(r)) - 1;
+    const p = packGuests(all.map((x, i) => ({ ...x, out: i >= stay })), false);
+    return p;
+  };
   const statements = [
     ctx.db
       .prepare(
         `UPDATE sessions SET finalized_at = ?1, final_price_cents = ?2, final_played_count = ?3, updated_at = ?1
-         WHERE id = ?4 AND finalized_at IS NULL AND status <> 'canceled' AND ${MONEY_STATE(session.id)} = ?5`,
+         WHERE id = ?4 AND finalized_at IS NULL AND status <> 'canceled' AND ${MONEY_STATE(session.id, guests)} = ?5`,
       )
       .bind(now, price, n, session.id, state),
-    ...confirmed.map((r) =>
-      guestIn(r)
-        ? ctx.db
-            .prepare(`UPDATE session_players SET played = ?, guest_played = ?, updated_at = ? WHERE id = ? AND ${claimed}`)
-            // A host who did not play: the guest did not either, and their no-show fee (late fees on) still covers both, as designed: NULL.
-            .bind(playedIds.has(r.player_id) ? 1 : 0, playedIds.has(r.player_id) ? (guestPlayed(r) ? 1 : 0) : pairOne.has(r.player_id) ? 0 : null, now, r.id)
-        : guests && guestOwed(r) && pairOne.has(r.player_id)
-          ? ctx.db.prepare(`UPDATE session_players SET played = 0, guest_played = 0, updated_at = ? WHERE id = ? AND ${claimed}`).bind(now, r.id)
-          : ctx.db.prepare(`UPDATE session_players SET played = ?, updated_at = ? WHERE id = ? AND ${claimed}`).bind(playedIds.has(r.player_id) ? 1 : 0, now, r.id),
-    ),
+    ...confirmed.map((r) => {
+      if (!guests || !guestsOf(r).length) return ctx.db.prepare(`UPDATE session_players SET played = ?, updated_at = ? WHERE id = ? AND ${claimed}`).bind(playedIds.has(r.player_id) ? 1 : 0, now, r.id);
+      const p = guestMarks(r);
+      // (A seat with only an owed spot keeps guest_played empty while its host played, as before.)
+      const mark = p.guest_played === 1 && !guestIn(r) ? null : p.guest_played;
+      return ctx.db.prepare(`UPDATE session_players SET played = ?, guest_played = ?, guest_name = ?, updated_at = ? WHERE id = ? AND ${claimed}`).bind(playedIds.has(r.player_id) ? 1 : 0, mark, p.guest_name, now, r.id);
+    }),
     // The no-show debt mark: late_drop_at equal to this finalize's time (Reopen takes it away again).
     ...[...owing].map((pid) =>
       ctx.db
@@ -169,18 +177,18 @@ export async function applyFinalize(ctx: Ctx, group: GroupRow, session: SessionR
     // seat owes the rest of the fee instead of reading "paid".
     if (owing.has(r.player_id)) {
       const paidCash = r.payment_status === 'paid' && !r.refunded_at && !r.self_paid_at ? (r.payment_amount_cents ?? 0) : 0;
-      // (A no-show host with a guest owes for both, as in round 1: the guest could not play without them.)
-      const fee = gp.flatCents * (guestIn(r) || guestOwed(r) ? (pairOne.has(r.player_id) ? 1 : 2) : 1);
+      const fee = gp.flatCents * (owesUnits.get(r.player_id) ?? 1);
+      const fewer = (owesUnits.get(r.player_id) ?? 1) < heldBy(r);
       if (paidCash > 0 && paidCash < fee) {
         const onSeat = await usedOn(ctx, session.id, r.player_id);
         statements.push(...holdCashStatements(ctx.db, { ...base, playerId: r.player_id, cents: Math.max(0, paidCash - onSeat), paymentCents: paidCash }));
-      } else if (pairOne.has(r.player_id) && paidCash > fee && (paidCash - fee) % gp.flatCents === 0) {
+      } else if (fewer && paidCash > fee && (paidCash - fee) % gp.flatCents === 0) {
         // (Whole $14 shares only: a part share above the fee, a game made cheaper after paying, stays "Made cheaper after paying"'s job.)
         // Zip 49: a pair that paid $28 and owes one share: the other $14 comes back now as credit, the way a played seat's money back does
         // ('finalized': Totals counts the $14 kept, a Reopen or an Unmark takes it back).
         statements.push(...creditBackStatements(ctx.db, { ...base, playerId: r.player_id, cents: paidCash - fee, reason: 'finalized', playedCount: n, settle: false }));
         backs.push({ player: r.display_name, playerId: r.player_id, cents: paidCash - fee, reason: 'finalized' });
-      } else if (pairOne.has(r.player_id) && paidCash === 0 && r.payment_status === 'unpaid') {
+      } else if (fewer && paidCash === 0 && r.payment_status === 'unpaid') {
         // Credit used on the seat above the one share owed: the seat is paid with it and the rest comes back, as for a played seat.
         const used = await usedOn(ctx, session.id, r.player_id);
         if (used > fee && (used - fee) % gp.flatCents === 0) {
@@ -275,7 +283,8 @@ export async function applyFinalize(ctx: Ctx, group: GroupRow, session: SessionR
   for (const pid of owing) {
     // Zip 49 (F-3): a pair that owes both shares says $28 in History; one share (or a single no-show) exactly as before.
     const r = confirmed.find((x) => x.player_id === pid);
-    const debt = r && guests && (guestIn(r) || guestOwed(r)) && !pairOne.has(pid) ? gp.flatCents * 2 : null;
+    const held = r && guests ? (owesUnits.get(pid) ?? 1) : 1;
+    const debt = held > 1 ? gp.flatCents * held : null;
     await auditLateFeeOwed(ctx.db, group.id, session.id, pid, 'no_show', now, 'organizer', debt ?? specialFlatOf(session, settings));
   }
   // Finalized means it was played: a later Reopen never asks "Did you guys play?" (a display mark, no money; never fails the tap).
@@ -427,7 +436,8 @@ async function reopenChecked(ctx: Ctx, group: GroupRow, session: SessionRow) {
     ctx.db.prepare("UPDATE session_players SET played = NULL, updated_at = ?1 WHERE session_id = ?2 AND played IS NOT NULL AND status <> 'withdrawn' AND (SELECT finalized_at FROM sessions WHERE id = ?2) IS NULL").bind(now, session.id),
     // Zip 42 round 2: each guest's Played / Did not play goes with it (the guest counts again until the redo says).
     ...((await hasGuestColumns(ctx.db))
-      ? [ctx.db.prepare("UPDATE session_players SET guest_played = NULL, updated_at = ?1 WHERE session_id = ?2 AND guest_played IS NOT NULL AND (SELECT finalized_at FROM sessions WHERE id = ?2) IS NULL").bind(now, session.id)]
+      ? [ctx.db.prepare(// (Zip 179: and `#` on one of several, and `+`: a guest added after Finalize counts like any other in the redo.)
+          "UPDATE session_players SET guest_played = NULL, guest_name = REPLACE(REPLACE(guest_name, '#', ''), '+', ''), updated_at = ?1 WHERE session_id = ?2 AND (guest_played IS NOT NULL OR guest_name LIKE '%#%' OR guest_name LIKE '%+%') AND (SELECT finalized_at FROM sessions WHERE id = ?2) IS NULL").bind(now, session.id)]
       : []),
     // The no-show debts that finalize made go with it (open or cleared): the game is not finalized any more.
     ctx.db

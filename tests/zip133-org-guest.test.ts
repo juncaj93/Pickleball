@@ -130,12 +130,13 @@ describe('adding the guest', () => {
     const lines = (await dash(w)).audit.map((a: any) => activityText({ ...a, sessionStartsAt: new Date(g.start).toISOString() }, 'America/Detroit', ORG));
     expect(lines.some((l: string) => /^Alex added Sam as a guest for /.test(l)), lines.join(' | ')).toBe(true);
   });
-  it('one guest only: a second add is refused', async () => {
+  it('up to 3 guests (Zip 179): the fourth is refused, and none of them is owed by anyone', async () => {
     const w = await world();
     const g = await fiveIn(w, true);
-    const r = await addGuest(w, g.id, 'Alex', 'Lee');
+    for (const n of ['Lee', 'Kit']) expect((await addGuest(w, g.id, 'Alex', n)).status).toBe(200);
+    const r = await addGuest(w, g.id, 'Alex', 'Max');
     expect(r.status).toBe(409);
-    expect(r.data.error ?? r.text).toMatch(/has_guest|already/);
+    expect(r.data.error ?? r.text).toMatch(/guest_limit|already/);
   });
   it('the guest counts toward the 12 cap', async () => {
     const w = await world();

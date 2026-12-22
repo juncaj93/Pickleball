@@ -18,6 +18,7 @@ import { asFewer } from './speed';
 import type { GroupSettings } from '../shared/settings';
 import { OPEN_FEE } from './lateFees';
 import { hasGuestColumns } from './guestSpot';
+import { SEAT_UNITS } from './guestSql';
 import { seatUnits } from '../shared/guestSpot';
 import { tourOfReason } from '../shared/tournamentTickets';
 
@@ -415,7 +416,7 @@ export function repriceStatements(db: D1Database, sessionId: string, flatCents: 
   // Round 3: a host still in who owes a guest's spot removed late ('late' on a confirmed seat) pays for two as well.
   const units = (sp: string) =>
     guests
-      ? ` * (1 + CASE WHEN ${sp}.guest_name IS NOT NULL AND ((${sp}.guest_status = 'confirmed' AND COALESCE(${sp}.guest_played, 1) = 1) OR (${sp}.guest_status = 'late' AND ${sp}.status = 'confirmed' AND COALESCE(${sp}.guest_played, 1) = 1)) THEN 1 ELSE 0 END)`
+      ? ` * ${SEAT_UNITS(sp)}`
       : '';
   const price = `((SELECT CASE WHEN s.status = 'canceled' THEN NULL WHEN s.finalized_at IS NULL THEN ?3 WHEN session_players.played = 1 THEN s.final_price_cents ELSE NULL END
                   FROM sessions s WHERE s.id = session_players.session_id)${units('session_players')})`;
@@ -530,7 +531,7 @@ export interface SplitSeat {
  */
 export function splitSeatStatements(
   db: D1Database,
-  args: { groupId: string; sessionId: string; seat: SplitSeat; priceCents: number; nowIso: string; guard: string; seatStatus?: 'confirmed' | 'withdrawn'; reason?: 'canceled' | 'dropped' },
+  args: { groupId: string; sessionId: string; seat: SplitSeat; priceCents: number; nowIso: string; guard: string; seatStatus?: 'confirmed' | 'withdrawn'; reason?: 'canceled' | 'dropped'; /** Zip 179: a cash part that comes back carries this reason instead (the ended rows keep `reason`). */ keptReason?: CreditReason; playedCount?: number | null },
 ): { statements: D1PreparedStatement[]; cashBackCents: number; creditBackCents: number } {
   const { groupId, sessionId, seat, priceCents, nowIso, guard } = args;
   const status = args.seatStatus ?? 'confirmed';
@@ -564,11 +565,11 @@ export function splitSeatStatements(
     statements.push(
       db
         .prepare(
-          `INSERT INTO credit_ledger (id, group_id, player_id, kind, amount_cents, session_id, created_at, reason)
-           SELECT ?1, ?2, ?3, 'kept', ?4, ?5, ?6, '${why}'
+          `INSERT INTO credit_ledger (id, group_id, player_id, kind, amount_cents, session_id, created_at, reason, played_count)
+           SELECT ?1, ?2, ?3, 'kept', ?4, ?5, ?6, '${args.keptReason ?? why}', ?7
            WHERE EXISTS (SELECT 1 FROM session_players WHERE session_id = ?5 AND player_id = ?3 AND status = '${status}' AND ${sameSeat}) AND ${guard}`,
         )
-        .bind(newId(), groupId, seat.playerId, fromCash, sessionId, nowIso),
+        .bind(newId(), groupId, seat.playerId, fromCash, sessionId, nowIso, args.playedCount ?? null),
     );
   }
   if (fromHeld > 0) {
@@ -1143,7 +1144,7 @@ export async function useCashOutOnSeat(
 /** Zip 42: how many shares a seat pays for (2 with its guest in), read only once migration 0021 ran. */
 export async function seatUnitsOf(db: D1Database, sessionId: string, playerId: string): Promise<number> {
   if (!(await hasGuestColumns(db))) return 1;
-  const r = await db.prepare('SELECT status, guest_name, guest_status FROM session_players WHERE session_id = ? AND player_id = ?').bind(sessionId, playerId).first<{ status: string; guest_name: string | null; guest_status: string | null }>();
+  const r = await db.prepare('SELECT status, guest_name, guest_status, guest_played FROM session_players WHERE session_id = ? AND player_id = ?').bind(sessionId, playerId).first<{ status: string; guest_name: string | null; guest_status: string | null; guest_played: number | null }>();
   return r ? seatUnits(r) : 1;
 }
 

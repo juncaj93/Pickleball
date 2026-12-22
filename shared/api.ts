@@ -119,8 +119,12 @@ export interface PlayerSessionView {
     lateDrop?: { cancelByAt: string; owes: boolean; paid: boolean; feeCents: number; guestSpots?: number; removeOwes?: boolean; pairBackCents?: number };
     /** Zip 42 "Guest spot": this player's guest for this game (in or waiting) and one person's share. Missing: no guest. */
     guest?: { name: string; status: 'confirmed'; shareCents: number };
+    /** Zip 179: every guest of theirs who is in (up to 3); `guest` above is the first, for a page opened before this. */
+    guests?: { name: string; status: 'confirmed'; shareCents: number }[];
     /** Zip 42 round 3: a guest removed late whose spot is still owed on this seat until someone takes it. */
     guestOwed?: { name: string; cents: number; paid: boolean };
+    /** Zip 179: every such spot. */
+    guestsOwed?: { name: string; cents: number; paid: boolean }[];
     /** An open late fee on this seat (e.g. a game canceled late that the venue charged): what kind, and what is still owed. */
     /** priceCents: only for a late cancel with the fee split (LATE_FEE_SPLIT), what this seat's share is. */
     lateFee?: { kind: LateFeeKind; oweCents: number; priceCents?: number } | null;
@@ -386,7 +390,13 @@ export interface AdminRosterEntry {
    * there is no share or credit here, and their paid mark means "Court paid".
    */
   isOrganizer: boolean;
-  /** Zip 42 "Guest spot": this player's guest for the game (in, waiting, or still on an open late-drop debt). Missing: no guest. */
+  /** Zip 179: every guest on this seat (in, or a spot still owed), in the order added, up to 3. Missing: no guest. */
+  guests?: AdminGuest[];
+  /** Zip 179: the host's own share, while a guest is in and the seat has a price: each person has their own paid line. */
+  hostShare?: { shareCents: number; paid: boolean; owesCents: number };
+  /** Zip 179: how many people's shares the seat's price is for. Only with a guest on the seat. */
+  units?: number;
+  /** Zip 42 "Guest spot": the first guest, for an organizer page opened before Zip 179. The screens read `guests`. */
   guest?: {
     name: string;
     status: 'confirmed' | 'late';
@@ -402,6 +412,20 @@ export interface AdminRosterEntry {
     /** Zip 49: how many people's shares the seat's price is for (2 with the guest on it, 1 once the guest's share came off). */
     units?: number;
   };
+}
+
+/** One guest on a host's seat. The money fields: only while a guest is in and the seat has a price. */
+export interface AdminGuest {
+  name: string;
+  status: 'confirmed' | 'late';
+  /** One person's share, whether this guest's is paid, and what is left of it. */
+  shareCents?: number;
+  paid?: boolean;
+  owesCents?: number;
+  /** After Finalize: did they play. */
+  played?: boolean;
+  /** Added after Finalize (it can come off again without a Reopen). */
+  after?: true;
 }
 
 /** Organizer only: the court row on a session's Who paid list. Never sent to players. */

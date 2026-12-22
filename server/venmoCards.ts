@@ -9,7 +9,7 @@ import type { Ctx } from './context';
 import { requireAdmin } from './auth';
 import { applyPayment, setPaymentFor } from './admin';
 import { moneyPicture } from './credit';
-import { setGuestShareFor } from './guestActions';
+import { setSharesFor } from './guestActions';
 import { HttpError } from './http';
 import { newId } from './crypto';
 import { getSession, loadRoster, settingsOf, sharesFor, type GroupRow, type PlayerRow, type ReadSpec, type RosterRow, type SessionRow } from './repo';
@@ -18,12 +18,12 @@ import { ticketOf, type TicketRow } from './tournamentMoney';
 import { TOURNAMENT_COLS, type TournamentRow } from './tournament';
 import * as v from './validate';
 import { moneySeen, seatCredit, type CreditRow, type SeatCredit } from '../shared/credit';
-import { guestIn, seatUnits, sharesPaid } from '../shared/guestSpot';
+import { guestsPayingOf, seatUnits, sharesPaid } from '../shared/guestSpot';
 import { lateFeeKind } from '../shared/lateFees';
 import type { VenmoSeenClaim } from '../shared/payCheck';
 import { formatShortDate } from '../shared/time';
 import type { AdminTournamentView } from '../shared/tournament';
-import { CARD_DAYS, type VenmoCard } from '../shared/venmoAutoPaid';
+import { CARD_DAYS, seatsPaidBy, type VenmoCard } from '../shared/venmoAutoPaid';
 import { readSiteNote } from '../shared/venmoMail';
 
 const DAY_MS = 86_400_000;
@@ -79,10 +79,14 @@ export interface SeatMoney {
   claimedCents: number | null;
   /** Paid, and not just by the player's own tap. */
   paid: boolean;
-  /** The player's own share of what is owed, and each guest's (the site allows one guest per player per game). */
+  /** The player's own share of what is owed, and each guest's (up to 3), with the guests' names in the same order. */
   ownCents: number;
   guestCents: number[];
+  guestNames: string[];
 }
+
+/** Which people on a seat an amount pays (shared/venmoAutoPaid.ts seatsPaidBy). */
+export type SeatsMarked = NonNullable<ReturnType<typeof seatsPaidBy>>;
 
 /** The same sums as Mark paid (server/admin.ts applyPayment) and the Pay screen (server/owed.ts owedOf). Null: the seat has no price. */
 export function seatMoney(session: SessionRow, roster: RosterRow[], group: GroupRow, ledger: CreditRow[], playerId: string): SeatMoney | null {
@@ -92,7 +96,8 @@ export function seatMoney(session: SessionRow, roster: RosterRow[], group: Group
   const seat = seatCredit(ledger, session.id, playerId, { paymentStatus: row.payment_status, paidAt: row.paid_at, refundedAt: row.refunded_at });
   const onSeat = seat.usedCents + seat.cashCents;
   const owedCents = Math.max(0, price - onSeat);
-  const pair = guestIn(row) && seatUnits(row) === 2 ? sharesPaid(onSeat, price, row.guest_first === 1) : null;
+  const guests = guestsPayingOf(row);
+  const pair = guests.length ? sharesPaid(onSeat, price, guests) : null;
   return {
     row,
     seen: moneySeen({
@@ -109,16 +114,20 @@ export function seatMoney(session: SessionRow, roster: RosterRow[], group: Group
     claimedCents: row.payment_status === 'paid' && row.self_paid_at && !row.refunded_at ? (row.payment_amount_cents ?? 0) - onSeat : null,
     paid: row.payment_status === 'paid' && !row.self_paid_at,
     ownCents: pair ? pair.hostOwesCents : owedCents,
-    guestCents: pair ? [pair.guestOwesCents] : [],
+    guestCents: pair ? pair.guests.map((g) => g.owesCents) : [],
+    guestNames: guests.map((g) => g.name),
   };
 }
 
-/** Mark exactly the seats this amount pays: everything the player and their guests owe, or only the player's own share. */
-export async function markSeats(ctx: Ctx, group: GroupRow, session: SessionRow, m: SeatMoney, which: 'all' | 'own', extra?: Record<string, unknown>): Promise<boolean> {
+/** Mark exactly the people this amount pays: everything the player and their guests owe, only the player's own share, or the ones named. */
+export async function markSeats(ctx: Ctx, group: GroupRow, session: SessionRow, m: SeatMoney, which: SeatsMarked, amountCents: number, extra?: Record<string, unknown>): Promise<boolean> {
   const playerId = m.row.player_id;
   const out =
-    which === 'own'
-      ? await setGuestShareFor(ctx, group, session, { playerId, who: 'host', paid: true }, extra)
+    which !== 'all'
+      ? await setSharesFor(ctx, group, session, { playerId, host: which === 'own' || which.host, guests: which === 'own' ? [] : which.guests.map((i) => m.guestNames[i]), paid: true, ...(which === 'own' ? {} : { expectCents: amountCents }) }, extra)
+      : m.claimedCents !== null && m.claimedCents !== amountCents && m.guestCents.length
+      ? // An I paid for less, then a guest came: this money is for all of them, the I paid's part included.
+        await setSharesFor(ctx, group, session, { playerId, host: true, guests: m.guestNames, paid: true, expectCents: amountCents }, extra)
       : await setPaymentFor(ctx, group, session, { playerId, paid: true, ...(m.claimedCents === null ? { cents: m.owedCents } : {}), seen: m.seen }, extra);
   return (out as { changed?: boolean }).changed !== false;
 }
@@ -144,9 +153,10 @@ const seatOfRow = (ledger: CreditRow[], sessionId: string, r: RosterRow) => seat
  * What this card's Mark paid does right now, or null: it is not clear enough, so the card says Pick who and nothing is guessed.
  *   'confirm'  the I paid waiting is for exactly this amount: it is confirmed.
  *   'all'      the amount pays everything the seat owes (or more), or the player is alone on the seat (as Alex's own Mark paid: what it owes).
- *   'own'      a player and a guest who are both in, and the amount pays the player's share or fits nothing: only the player, never the guest.
+ *   'own'      a player and one guest who are both in, and the amount pays the player's share or fits nothing: only the player, never the guest.
+ *   a set      Zip 179, a player with guests: the only people whose shares add up to the amount. Two or three guests and no such set: Pick who.
  */
-function cardMark(session: SessionRow, m: SeatMoney | null, ledger: CreditRow[], h: Pick<HeldRow, 'received_at' | 'amount_cents'>): 'confirm' | 'all' | 'own' | null {
+function cardMark(session: SessionRow, m: SeatMoney | null, ledger: CreditRow[], h: Pick<HeldRow, 'received_at' | 'amount_cents'>): 'confirm' | SeatsMarked | null {
   if (!m || m.paid || shareSince(m.row, seatOfRow(ledger, session.id, m.row), h.received_at)) return null;
   const inGame = m.row.status === 'confirmed' && session.status !== 'canceled' && !lateFeeKind(m.row, session);
   if (!inGame && !lateFeeKind(m.row, session)) return null;
@@ -155,7 +165,8 @@ function cardMark(session: SessionRow, m: SeatMoney | null, ledger: CreditRow[],
   if (!inGame && m.claimedCents !== null) return null;
   if (m.owedCents <= 0) return null;
   if (h.amount_cents >= m.owedCents || seatUnits(m.row) === 1) return 'all';
-  return inGame && m.guestCents.length > 0 && m.ownCents > 0 ? 'own' : null;
+  if (!inGame || !m.guestCents.length) return null;
+  return seatsPaidBy(h.amount_cents, m.ownCents, m.guestCents) ?? (m.guestCents.length === 1 && m.ownCents > 0 ? 'own' : null);
 }
 
 /** The line under the card's title: an unknown email's own subject, else "Tue, Dec 22" or the tournament's name from the note, else nothing. */
@@ -303,6 +314,6 @@ async function markHeld(ctx: Ctx, group: GroupRow, h: HeldRow): Promise<boolean>
     ({ m, ledger, todo } = await read());
     if (!m || !todo || m.claimedCents !== null) throw new HttpError(409, 'changed', 'This just changed. Look again.');
   }
-  if (!(await markSeats(ctx, group, session, m, todo === 'own' ? 'own' : 'all'))) throw new HttpError(409, 'changed', 'This just changed. Look again.');
+  if (!(await markSeats(ctx, group, session, m, todo === 'confirm' ? 'all' : todo, h.amount_cents))) throw new HttpError(409, 'changed', 'This just changed. Look again.');
   return true;
 }

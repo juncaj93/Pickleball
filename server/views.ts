@@ -29,7 +29,7 @@ import {
 import { bookingOpensMs } from '../shared/time';
 import { agreedStart, isWaitingOnTime } from '../shared/timeShift';
 import { inHeads, onlyOrganizerIn } from '../shared/autoIn';
-import { guestIn, guestOwed, guestViewOf, headCount, lateShortSpots, seatUnits, sharesPaid } from '../shared/guestSpot';
+import { guestIn, guestsInOf, guestsLateOf, guestsOf, guestsPayingOf, headCount, lateShortSpots, seatUnits, sharesPaid } from '../shared/guestSpot';
 import { dropLeavesShort, FEE_KEPT, FEE_MIN_PLAYERS, feeSplitOf, lateFeeCutoffMs, lateFeeKind, lateFeePriceCents } from '../shared/lateFees';
 
 /** Zip 172: `{ courts: 2 }` for a 2-court game (it seats 8: the price and the "2 courts" label), else nothing at all, so a 1-court game's view is exactly main's. */
@@ -101,8 +101,9 @@ export function playerSessionView(
   const waitersLeft = 0;
   // Round 3 (Alex): a host and guest leaving owe only the spots the game is short: 4 minus everyone left, at most the spots they take.
   // A host who still owes a guest's spot removed late leaves 2 spots too (that one is already owed). No guest: exactly dropLeavesShort.
-  const myHeads = mine && guestIn(mine) ? 2 : 1;
-  const mySpots = mine && (guestIn(mine) || guestOwed(mine)) ? 2 : 1;
+  // Zip 179: the same with up to 3 guests: `myHeads` people leave, `mySpots` spots are theirs (the ones already owed too).
+  const myHeads = 1 + (mine ? guestsInOf(mine).length : 0);
+  const mySpots = myHeads + (mine && mine.status === 'confirmed' ? guestsLateOf(mine).length : 0);
   const shortSpots = lateWindow ? lateShortSpots(heads - myHeads + waitersLeft, mySpots, FEE_MIN_PLAYERS) : 0;
   const dropOwes = lateWindow && (mySpots === 1 ? dropLeavesShort(heads - (myUnits - 1), waitersLeft) : shortSpots > 0);
   const owedUnits = mySpots === 1 ? myUnits : Math.max(1, shortSpots);
@@ -149,10 +150,10 @@ export function playerSessionView(
                 })(),
                 // Zip 42 round 3: only for a host with a guest: how many spots a drop would leave short (0 to 2), and whether removing the
                 // guest alone would leave the game below 4.
-                ...(mySpots === 2 ? { guestSpots: shortSpots, ...(guestIn(mine) ? { removeOwes } : {}) } : {}),
+                ...(mySpots > 1 ? { guestSpots: shortSpots, ...(guestIn(mine) ? { removeOwes } : {}) } : {}),
                 // Zip 76 (review): a pair one spot short keeps one share; what the seat holds above it comes back at once (roster.ts pairBack).
-                ...(mySpots === 2 && dropOwes && shortSpots === 1 && !isOrganizer && !claimed
-                  ? { pairBackCents: Math.max(0, (paidNow > 0 ? paidNow : pot.seat.usedCents + pot.seat.cashCents) - feeCents) }
+                ...(mySpots > 1 && dropOwes && shortSpots < mySpots && !isOrganizer && !claimed
+                  ? { pairBackCents: Math.max(0, (paidNow > 0 ? paidNow : pot.seat.usedCents + pot.seat.cashCents) - feeCents * shortSpots) }
                   : {}),
               },
             }
@@ -166,10 +167,11 @@ export function playerSessionView(
             }
           : null,
         ...(() => {
-          const gv = guestViewOf(mine);
-          if (gv && gv.status !== 'late') return { guest: { name: gv.name, status: gv.status, shareCents: feeCents } };
           // Round 3: a guest removed late whose spot is still owed ("Sam's spot: you owe $14 unless someone takes it").
-          return gv && guestOwed(mine) && !canceled ? { guestOwed: { name: gv.name, cents: feeCents, paid: mine.payment_status === 'paid' && !mine.refunded_at } } : {};
+          // Zip 179: a list of each. `guest` and `guestOwed` (the first one, as before) stay for a page opened before this version.
+          const ins = guestsInOf(mine).map((g) => ({ name: g.name, status: 'confirmed' as const, shareCents: feeCents }));
+          const owed = mine.status === 'confirmed' && !canceled ? guestsLateOf(mine).map((g) => ({ name: g.name, cents: feeCents, paid: mine.payment_status === 'paid' && !mine.refunded_at })) : [];
+          return { ...(ins.length ? { guest: ins[0], guests: ins } : {}), ...(owed.length ? { ...(ins.length ? {} : { guestOwed: owed[0] }), guestsOwed: owed } : {}) };
         })(),
       }
     : null;
@@ -185,7 +187,7 @@ export function playerSessionView(
     venueName: session.venue_name,
     confirmed: confirmed.flatMap((r) => [
       { name: r.display_name, attendanceConfirmed: !!r.attendance_confirmed_at },
-      ...(guestIn(r) ? [{ name: r.guest_name as string, attendanceConfirmed: !!r.attendance_confirmed_at, guestOf: r.display_name }] : []),
+      ...guestsInOf(r).map((g) => ({ name: g.name, attendanceConfirmed: !!r.attendance_confirmed_at, guestOf: r.display_name })),
     ]),
     openSpots: canceled || started ? 0 : openSpots(heads, MAX_PLAYERS_LIMIT),
     countText: countText(inHeads(confirmed), Number.POSITIVE_INFINITY),
@@ -341,18 +343,33 @@ export function adminSessionView(
         promotionReason: null,
         promotionNotifiedAt: null,
         ...(() => {
-          const gv = guestViewOf(r);
-          if (!gv) return {};
-          // Round 2: each person's own paid line (the money is still one record on this seat).
-          const p = gv.status === 'confirmed' && share !== null && seatUnits(r) === 2 ? pairPaid(r, share, me ? NO_SEAT_CREDIT : potFor(r)) : null;
+          const on = guestsOf(r).filter((g) => (g.late ? guestsLateOf(r) : guestsInOf(r)).some((x) => x.name === g.name));
+          if (!on.length) return {};
+          // Round 2: each person's own paid line (the money is still one record on this seat). Zip 179: up to 3 guests.
+          const people = guestsPayingOf(r);
+          const p = share !== null ? seatPeople(r, share, me ? NO_SEAT_CREDIT : potFor(r)) : null;
+          const guests = on.map((g) => {
+            const mine = p?.guests[people.findIndex((x) => x.name === g.name)];
+            return {
+              name: g.name,
+              status: g.late ? ('late' as const) : ('confirmed' as const),
+              ...(p && mine ? { shareCents: p.shareCents, paid: mine.paid, owesCents: mine.owesCents } : {}),
+              ...(!g.late && session.finalized_at && r.played === 1 ? { played: !g.out } : {}),
+              ...(g.after ? { after: true as const } : {}),
+            };
+          });
+          const one = guests.find((g) => g.status === 'confirmed') ?? guests[0];
           return {
+            guests,
+            ...(p ? { hostShare: { shareCents: p.shareCents, paid: p.host, owesCents: p.hostOwesCents } } : {}),
+            // Zip 49 (review): how many people's shares the seat's price is for right now (1 once every guest is off it).
+            units: seatUnits(r),
+            // The one-guest shape of before, for an organizer page opened before Zip 179 (it shows the first guest).
             guest: {
-              name: gv.name,
-              status: gv.status,
-
-              ...(p ? { shareCents: p.shareCents, paid: p.guest, hostPaid: p.host, hostOwesCents: p.hostOwesCents, guestOwesCents: p.guestOwesCents } : {}),
-              ...(gv.status === 'confirmed' && session.finalized_at && r.played === 1 ? { played: r.guest_played !== 0 } : {}),
-              // Zip 49 (review): how many people's shares the seat's price is for right now (2, or 1 once the guest is off it).
+              name: one.name,
+              status: one.status,
+              ...(p && one.owesCents !== undefined ? { shareCents: p.shareCents, paid: one.paid, hostPaid: p.host, hostOwesCents: p.hostOwesCents, guestOwesCents: one.owesCents } : {}),
+              ...(one.played !== undefined ? { played: one.played } : {}),
               units: seatUnits(r),
             },
           };
@@ -371,14 +388,14 @@ export function adminSessionView(
   const feeRows = roster.filter((r) => r.player_id !== organizerId && lateFeeKind(r, session));
   const payers = [...(session.status !== 'canceled' ? others.filter((r) => prices.has(r.player_id) && !lateFeeKind(r, session)) : []), ...feeRows];
   // Round 2 (Alex): "x of y paid" counts people: a host and the guest each count, each with their own paid share. No guest: seats, as before.
-  const pairOf = (r: RosterRow) => (seatUnits(r) === 2 && guestIn(r) && prices.has(r.player_id) ? pairPaid(r, prices.get(r.player_id)!.cents, potFor(r)) : null);
-  const payable = payers.reduce((n, r) => n + (pairOf(r) ? 2 : 1), 0);
-  const paidCount = payable
-    ? payers.reduce((n, r) => {
-        const p = pairOf(r);
-        return n + (p ? Number(p.host) + Number(p.guest) : r.payment_status === 'paid' ? 1 : 0);
-      }, 0)
-    : 0;
+  const peopleOf = (r: RosterRow) => (prices.has(r.player_id) ? seatPeople(r, prices.get(r.player_id)!.cents, potFor(r)) : null);
+  let payable = 0;
+  let paidCount = 0;
+  for (const r of payers) {
+    const p = peopleOf(r);
+    payable += 1 + (p?.guests.length ?? 0);
+    paidCount += p ? Number(p.host) + p.guests.filter((g) => g.paid).length : r.payment_status === 'paid' ? 1 : 0;
+  }
   const feeKept = session.status === 'canceled' && session.canceled_by === FEE_KEPT;
 
   // The organizer's court row: the full court cost, what the other players
@@ -481,12 +498,14 @@ export function adminSessionView(
   };
 }
 
-/** Zip 42 round 2: which person of a pair is paid. A paid seat (an I paid too) counts both; an unpaid one splits what it holds. */
-function pairPaid(r: RosterRow, priceCents: number, seat: SeatCredit): ReturnType<typeof sharesPaid> {
-  // Zip 49 (F-4): an I paid of one share, tapped while the guest was still waiting: it covers one person, the other still owes.
-  if (r.payment_status === 'paid' && !r.refunded_at && r.self_paid_at && (r.payment_amount_cents ?? 0) < priceCents) return sharesPaid(r.payment_amount_cents ?? 0, priceCents, r.guest_first === 1);
-  if (r.payment_status === 'paid' && !r.refunded_at) return { host: true, guest: true, shareCents: Math.floor(priceCents / 2), hostOwesCents: 0, guestOwesCents: 0 };
-  return sharesPaid(seat.usedCents + seat.cashCents, priceCents, r.guest_first === 1);
+/** Zip 42 round 2: which of the people on a seat are paid. A paid seat (an I paid too) counts all; an unpaid one splits what it holds. */
+function seatPeople(r: RosterRow, priceCents: number, seat: SeatCredit): ReturnType<typeof sharesPaid> | null {
+  const guests = guestsPayingOf(r);
+  if (!guests.length) return null;
+  const paid = r.payment_status === 'paid' && !r.refunded_at;
+  // Zip 49 (F-4): an I paid for less than the seat costs now (a guest came after it): it covers that many people, the others still owe.
+  const covered = !paid ? seat.usedCents + seat.cashCents : r.self_paid_at ? Math.min(priceCents, r.payment_amount_cents ?? 0) : priceCents;
+  return sharesPaid(covered, priceCents, guests);
 }
 
 /**

@@ -210,14 +210,8 @@ export function gamePriceCents(d: Pick<AdminDashboard, 'group'>, s: AdminSession
   return s.finalized ? s.finalized.priceCents : viewFlat(s, d.group.settings.pricePerPlayerCents);
 }
 
-/** How many people a roster row's price is for: 2 for a host whose guest is in (or whose guest's spot is still owed), else 1. */
-function pairPeople(r: AdminSessionView['roster'][number]): number {
-  const g = r.guest;
-  if (!g) return 1;
-  if (typeof g.units === 'number' && g.units >= 1) return g.units;
-  if (g.status === 'late') return 2;
-  return g.status === 'confirmed' && g.played !== false ? 2 : 1;
-}
+/** How many people a roster row's price is for: a host and each guest who is on it (or whose spot is still owed), else 1. */
+const pairPeople = (r: AdminSessionView['roster'][number]): number => Math.max(1, r.units ?? 1);
 
 /** The "Text all" message for a game: one text for the group chat (no recipients), the site address alone on the last line. */
 export function groupRemindText(d: Pick<AdminDashboard, 'group' | 'now'>, s: AdminSessionView): string {

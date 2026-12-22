@@ -28,7 +28,7 @@ import { requireAdmin } from './auth';
 import { sameSecret } from './tasks';
 import { ticketActionFor, ticketAnswerNow } from './tournamentTickets';
 import { ticketOf } from './tournamentMoney';
-import { markSeats, seatMoney, ticketPaid, type SeatMoney } from './venmoCards';
+import { markSeats, seatMoney, ticketPaid, type SeatMoney, type SeatsMarked } from './venmoCards';
 import { mySignup, TOURNAMENT_COLS, type TournamentRow } from './tournament';
 import { sendGmailConfirmation } from './waitlistEmail';
 import { hasViaShares } from './extension';
@@ -154,7 +154,7 @@ export function noteDay(note: { weekday: string; month: number; day: number }, t
 }
 
 export type Found =
-  | { kind: 'game'; session: SessionRow; playerId: string; money: SeatMoney; which: 'all' | 'own' }
+  | { kind: 'game'; session: SessionRow; playerId: string; money: SeatMoney; which: SeatsMarked }
   | { kind: 'ticket'; t: TournamentRow; playerId: string; body: Record<string, unknown> };
 
 /** Zip 175: no match, why, and as much as the note does say for certain (the card uses it). `playerId` only with its one game or tournament. */
@@ -213,7 +213,16 @@ async function findGame(ctx: Ctx, group: GroupRow, games: SessionRow[], playerId
   // An "I paid" still waiting for Alex: Mark paid confirms it. The amount must be what they said they sent (the I paid minus credit on it).
   // Otherwise what the Pay screen asks for: the price now minus credit (and cash held) on the seat. Zip 175: with a guest in, everything
   // the player and the guest owe (the guest's share is on the player's own seat), or only the player's own share.
-  const which = money.claimedCents !== null ? (money.claimedCents === amountCents ? 'all' : null) : seatsPaidBy(amountCents, money.ownCents, money.guestCents);
+  // Zip 179: up to 3 guests, and any set of the unpaid people that only adds up one way. An I paid for less than the seat owes now (a guest
+  // was added after it): the amount can also be everything the player and the guests owe.
+  const which =
+    money.claimedCents === null || money.claimedCents === amountCents
+      ? money.claimedCents === null
+        ? seatsPaidBy(amountCents, money.ownCents, money.guestCents)
+        : 'all'
+      : money.guestCents.length && money.claimedCents < money.owedCents && amountCents === money.owedCents
+        ? 'all'
+        : null;
   return which ? { found: { kind: 'game', session, playerId, money, which } } : { why: 'amount', ...at };
 }
 
@@ -368,7 +377,7 @@ export async function cronVenmoEmail(ctx: Ctx, body: Record<string, unknown>): P
     try {
       const changed =
         found.kind === 'game'
-          ? await markSeats(ctx, group, found.session, found.money, found.which, { venmo: true })
+          ? await markSeats(ctx, group, found.session, found.money, found.which, pay.amountCents, { venmo: true })
           : (await ticketActionFor(ctx, group, found.t.id, found.body, false, { venmo: true })).changed !== false;
       // "Nothing changed" (someone marked it at that very moment) is not a mark by this email. Quiet only when nothing is owed any more; two
       // $14 payments at once for a player and their guest leave $14 owed, so the second one is shown.

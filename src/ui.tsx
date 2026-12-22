@@ -1081,7 +1081,9 @@ export function NamesLine({
   // A guest's name is the first name the organizer typed; the group's other players never shorten or lengthen it.
   const show = guestAt?.some(Boolean) ? nameLabel([...everyone, ...names.filter((_, i) => !isGuest(i))]) : nameLabel([...everyone, ...names]);
   // Yours is bold; so is your own guest (mock player_pair_1: "Rowan + Sam (guest)").
-  const mineAt = (i: number) => (isGuest(i) ? i > 0 && names[i - 1] === me : names[i] === me);
+  // (Zip 179: up to 3 guests in a row belong to the host before them.)
+  const hostAt = (i: number): number => (i > 0 && isGuest(i) ? hostAt(i - 1) : i);
+  const mineAt = (i: number) => names[hostAt(i)] === me;
   const label1 = (n: string, i: number) => (isGuest(i) ? n : show(n));
   // Zip 58: a tournament winner's medals after the name (nothing without medals: MedalsContext is empty everywhere else).
   // Zip 90 round 4: a name and its medals never split across two lines (.nm-pair stays on one line only when it holds medals).

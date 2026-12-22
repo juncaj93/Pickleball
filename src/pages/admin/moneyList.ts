@@ -1,4 +1,5 @@
-import type { AdminDashboard, AdminRosterEntry, AdminSessionView } from '../../../shared/api';
+import type { AdminDashboard, AdminGuest, AdminRosterEntry, AdminSessionView } from '../../../shared/api';
+import { namesAnd } from '../../../shared/guestSpot';
 import { localParts } from '../../../shared/time';
 
 /** Who still owes on this game: the same players the old "Payment reminder" button was for. */
@@ -19,43 +20,67 @@ export const remindRows = (s: AdminSessionView) => unpaidRows(s).filter((r) => !
 /** What is still owed on a game, in cents: the people in unpaidRows, added up. */
 export const owedCentsOf = (s: AdminSessionView) => unpaidRows(s).reduce((sum, r) => sum + r.owesCents, 0);
 
-/** Zip 176: the guest on this seat who has their own share (a confirmed guest who is on the price), else null. */
-export const pairOf = (r: AdminRosterEntry) => (r.status === 'confirmed' && !r.lateFee && r.guest?.status === 'confirmed' && r.guest.shareCents !== undefined && r.guest.played !== false ? r.guest : null);
+/** The guests on a seat who are in (up to 3, Zip 179). */
+export const guestsInRow = (r: AdminRosterEntry): AdminGuest[] => (r.guests ?? []).filter((g) => g.status === 'confirmed');
 
-/** Zip 176: one person on the Money page. `who` is set only for the two halves of a host and guest; `name` is the guest's on a guest row. */
-export type MoneyPerson = AdminRosterEntry & { who?: 'host' | 'guest'; hostName?: string };
+/** Zip 176: the guests on this seat who have their own share (on the price), or null when nobody does: then the seat is one row. */
+export const sharesOf = (r: AdminRosterEntry) =>
+  r.status === 'confirmed' && !r.lateFee && r.hostShare && (r.guests ?? []).some((g) => g.shareCents !== undefined) ? { host: r.hostShare, guests: (r.guests ?? []).filter((g) => g.shareCents !== undefined) } : null;
 
 /**
- * Zip 176: a host and guest as two rows (the money is still one record on the host's seat): each row's paid mark and amount is that person's
- * share. Everyone else comes back untouched.
+ * Zip 176: one person on the Money page. `who` is set only for the people of a host with guests; `name` is the guest's on a guest row
+ * (`guestNo`, Zip 179: which of the host's guests, from 0).
+ */
+export type MoneyPerson = AdminRosterEntry & { who?: 'host' | 'guest'; hostName?: string; guestNo?: number };
+
+/** A row's own key: the host's id, "id:guest" for the first guest, "id:guest2" and "id:guest3" for the next. */
+export const personKey = (r: MoneyPerson): string => (r.who === 'guest' ? `${r.playerId}:guest${r.guestNo ? r.guestNo + 1 : ''}` : r.playerId);
+
+/**
+ * Zip 176: a host and each guest as their own rows (the money is still one record on the host's seat): each row's paid mark and amount is that
+ * person's share. Everyone else comes back untouched.
  */
 export function peopleOf(r: AdminRosterEntry): MoneyPerson[] {
-  const g = pairOf(r);
-  if (!g) return [r];
+  const p = sharesOf(r);
+  if (!p) return [r];
   const seatPaid = r.paymentStatus === 'paid';
-  const share = g.shareCents!;
-  const hostPaid = !!g.hostPaid;
-  const guestPaid = !!g.paid;
   const host: MoneyPerson = {
     ...r,
     who: 'host',
-    paymentStatus: hostPaid ? 'paid' : 'unpaid',
-    owesCents: hostPaid ? 0 : (g.hostOwesCents ?? share),
-    paymentAmountCents: seatPaid ? r.paymentAmountCents : hostPaid ? share : null,
+    paymentStatus: p.host.paid ? 'paid' : 'unpaid',
+    owesCents: p.host.owesCents,
+    paymentAmountCents: seatPaid ? r.paymentAmountCents : p.host.paid ? p.host.shareCents : null,
   };
-  const guest: MoneyPerson = {
-    ...r,
-    who: 'guest',
-    name: g.name,
-    hostName: r.name,
-    paymentStatus: guestPaid ? 'paid' : 'unpaid',
-    owesCents: guestPaid ? 0 : (g.guestOwesCents ?? share),
-    creditCents: 0,
-    extCents: undefined,
-    selfPaid: false,
-    paymentAmountCents: guestPaid ? share : null,
-  };
-  return [host, guest];
+  return [
+    host,
+    ...p.guests.map(
+      (g, i): MoneyPerson => ({
+        ...r,
+        who: 'guest',
+        name: g.name,
+        hostName: r.name,
+        guestNo: i,
+        paymentStatus: g.paid ? 'paid' : 'unpaid',
+        owesCents: g.owesCents ?? 0,
+        creditCents: 0,
+        extCents: undefined,
+        selfPaid: false,
+        paymentAmountCents: g.paid ? (g.shareCents ?? null) : null,
+      }),
+    ),
+  ];
+}
+
+/**
+ * Taking a host's Paid off: does the whole seat come off with it, guests too? Only when part of it was paid with credit, or the game is
+ * finalized (its credit back belongs to the whole payment). A guest added after Finalize (Zip 179) has settled that already: one by one again.
+ */
+export const undoTakesAll = (s: AdminSessionView, r: AdminRosterEntry): boolean => r.paymentStatus === 'paid' && (r.creditCents > 0 || (!!s.finalized && !(r.guests ?? []).some((g) => g.after)));
+
+/** "Rowan and guest Sam", "Rowan and guests Sam and Kit": what a whole-seat undo says. */
+export function seatNames(r: AdminRosterEntry): string {
+  const names = (sharesOf(r)?.guests ?? []).map((g) => g.name);
+  return names.length ? `${r.name} and guest${names.length > 1 ? 's' : ''} ${namesAnd(names)}` : r.name;
 }
 
 /** Zip 176: who a Remind is for, counted by person (a guest who owes counts too). */

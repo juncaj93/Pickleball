@@ -118,7 +118,8 @@ route('POST', '/api/sessions/:id/undo-credit', (ctx) => player.playerUndoCredit(
 route('POST', '/api/sessions/:id/use-cash-out', player.playerUseCashOut);
 route('POST', '/api/sessions/:id/decline', (ctx) => player.playerDecline(ctx));
 // Zip 42 (server/guestActions.ts): Guest spot, the host's own Remove guest.
-route('POST', '/api/sessions/:id/remove-guest', (ctx) => player.playerRemoveGuest(ctx));
+route('POST', '/api/sessions/:id/remove-guest', (ctx, body) => player.playerRemoveGuest(ctx, body));
+route('POST', '/api/sessions/:id/add-guest', (ctx, body) => player.playerAddGuest(ctx, body));
 route('POST', '/api/me/refund-request', player.playerRequestRefund);
 route('POST', '/api/me/extension-paid', player.playerExtensionPaidRoute);
 route('POST', '/api/me/extension-seen', player.playerExtensionSeenRoute);

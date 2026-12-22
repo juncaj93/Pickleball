@@ -17,7 +17,9 @@ export type CreditKind = 'kept' | 'used' | 'refunded';
  * toward a seat whose price then went up (a reopen and a redo with fewer
  * players): the pot is unchanged, the seat owes the rest. Never shown.
  */
-export type CreditReason = 'finalized' | 'not_played' | 'dropped' | 'canceled' | 'migrated' | 'request' | 'cash' | 'adjusted' | 'extension' | 'tournament';
+export type CreditReason = 'finalized' | 'not_played' | 'dropped' | 'canceled' | 'migrated' | 'request' | 'cash' | 'adjusted' | 'extension' | 'tournament' | 'final_kept';
+// 'final_kept' (Zip 179): what Finalize gave back, once a guest was added to that seat after Finalize. The payment itself now reads as the final
+// price, so this is no longer "paid above the final price"; the words are the same. server/guestLate.ts makes it and turns it back.
 // 'tournament' (Zip 56, shared/tournamentTickets.ts): credit used on a tournament ticket ('used', column "tour:<tournament id>"), or a ticket's
 // cash back as credit ('kept', column "tour:<tournament id>:<why>", why: back, off, cancel or unused). session_id is empty, as with 'extension':
 // no seat of any game ever counts them. loadLedger turns the column into reason 'tournament' plus `tourId` and `tourWhy`.
@@ -185,7 +187,7 @@ export function seatCredit(rows: CreditRow[], sessionId: string, playerId: strin
   const used = mine.filter((r) => r.kind === 'used' && r.reason !== 'cash').reduce((sum, r) => sum + r.cents, 0);
   const cash = mine.filter((r) => r.kind === 'used' && r.reason === 'cash').reduce((sum, r) => sum + r.cents, 0);
   const current = seat.paymentStatus === 'paid' && !seat.refundedAt;
-  const backs = mine.filter((r) => r.kind === 'kept' && r.reason !== 'cash' && (!current || r.reason === 'finalized'));
+  const backs = mine.filter((r) => r.kind === 'kept' && r.reason !== 'cash' && r.reason !== 'final_kept' && (!current || r.reason === 'finalized'));
   // Credit used on the seat that went back to the player (they dropped out, or the game was canceled) came back too.
   // A return no longer counts once that credit went on the seat again (a rejoin used it): after drop, rejoin and
   // drop it is the same money, so it counts once. Rows are in the order they were written, so ties in time are safe.
@@ -289,6 +291,7 @@ export function creditEntryText(
   if (e.kind === 'refunded') return `-${money} ${forPlayer ? 'cashed out' : 'refunded'}`;
   switch (e.reason) {
     case 'finalized':
+    case 'final_kept':
       return `+${money}${day ? ` ${day}` : ''}${e.playedCount ? ` (${e.playedCount} played)` : ''}`;
     case 'not_played':
       return `+${money}${day ? ` ${day}` : ''} (did not play)`;
@@ -388,7 +391,7 @@ export function creditChanges(history: CreditEntryView[], tz: string, organizerN
     else if (e.reason === 'tournament') text = tourText(e, money);
     else if (e.kind === 'used') text = `${money} used${game ? ` for ${game}` : ''}`;
     else if (e.kind === 'refunded') text = `${money} cashed out`;
-    else if (e.reason === 'finalized') text = `${money} back${from}${e.playedCount ? ` (${e.playedCount} played)` : ''}`;
+    else if (e.reason === 'finalized' || e.reason === 'final_kept') text = `${money} back${from}${e.playedCount ? ` (${e.playedCount} played)` : ''}`;
     else if (e.reason === 'not_played') text = `${money} back${from} (did not play)`;
     else if (e.lateFee === 'sub') text = `someone took your spot. ${money} back as credit.`;
     else if (e.lateFee === 'cleared') text = `${money} back${from} (late fee cleared)`;

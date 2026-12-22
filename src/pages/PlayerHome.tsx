@@ -20,7 +20,7 @@ import { adjustedPlayerLine, latestAdjustment, signedPrice } from '../../shared/
 import { feeClearedNotice, lateDropDialogText, lateDropToast, lateFeeLabel } from '../../shared/lateFees';
 import { DROP_CHANGED, dropQuote } from '../../shared/dropQuote';
 import { failureWords } from '../instant';
-import { guestLine, hostDropText, removeGuestText } from '../../shared/guestSpot';
+import { GUEST_NAME_MAX, guestLine, hostDropText, MAX_GUESTS, removeGuestText } from '../../shared/guestSpot';
 import '../guest-spot.css';
 import { MIN_PLAYERS } from '../../shared/spots';
 import { CashOutPrompt } from './CashOutPrompt';
@@ -2499,7 +2499,9 @@ function RowPay({
   const [sheet, setSheet] = useState(false);
   // PLAYER_FIX1 off: the card at the top takes over the buttons on game day, as always.
   const chipOnly = onTop && !g.playerFix1;
-  if (mine.paymentStatus === 'paid') {
+  // Zip 179 (Alex): paid, then a guest was added: the card keeps saying what is paid and Pay comes back for the rest.
+  const claimShort = mine.paymentStatus === 'paid' && mine.claimCents !== undefined && mine.oweCents > 0;
+  if (mine.paymentStatus === 'paid' && !claimShort) {
     // Zip 169: an unconfirmed I paid reads "Verifying payment" (Didn't pay? for 5 minutes, then just the words until a Venmo email matches or
     // Alex answers); once confirmed the chip says "Paid" (no amount, Alex: Zip 169). "Paid with credit" is as it was.
     const verifying = mine.verifying === true && !mine.paidWithCredit;
@@ -2510,11 +2512,6 @@ function RowPay({
         ) : (
           <span className="pchip chip-ok paid-tag" data-paid>
             <RollText text={mine.paidWithCredit ? 'Paid with credit' : 'Paid'} />
-          </span>
-        )}
-        {mine.claimCents !== undefined && mine.oweCents > 0 && (
-          <span className="pchip chip-warn" data-owe data-claim-short>
-            <RollText text={`${formatPrice(mine.oweCents)} due`} />
           </span>
         )}
         <span className="inline-links">
@@ -2534,6 +2531,12 @@ function RowPay({
   const creditChip = left && (
     <span className="pchip chip-credit-used" data-credit-used>
       <RollText text={`Credit ${formatPrice(mine.creditCents)} used`} />
+    </span>
+  );
+  const paidCents = claimShort ? (mine.claimCents ?? 0) : mine.guests?.length ? mine.paidEarlierCents : 0;
+  const paidChip = paidCents > 0 && (
+    <span className={`pchip ${claimShort ? 'chip-warn' : 'chip-ok paid-tag'}`} data-part-paid={claimShort ? 'verifying' : 'paid'}>
+      {claimShort ? `Verifying ${formatPrice(paidCents)}` : `Paid ${formatPrice(paidCents)}`}
     </span>
   );
   if (mine.oweCents <= 0) {
@@ -2657,6 +2660,7 @@ function RowPay({
         />
       )}
       <div className={`sched-money pay-line${cleanRow ? ' pay-clean' : ''}`} data-pay-row={cleanRow ? 'clean' : undefined}>
+        {!cleanRow && paidChip}
         {!cleanRow && creditChip}
         {!cleanRow && chip}
         {creditHint}
@@ -2664,11 +2668,13 @@ function RowPay({
           {showCredit && creditBtn}
           {payBtn}
         </span>
+        {cleanRow && paidChip}
         {cleanRow && creditChip}
         {cleanRow && iPaid}
       </div>
       <div className={`sched-links inline-links${extCents > 0 ? ' xt-incl-row' : ''}`}>
         {!cleanRow && iPaid}
+        {claimShort && <TakeBackLink until={mine.takeBackUntil} disabled={busy} onTap={() => void paid.set(false)} />}
         {drop}
         {extCents > 0 && (
           <span className="xt-incl" data-ext-incl>
@@ -2785,7 +2791,11 @@ export function ScheduleRow({
   // Zip 51 (F-16): the server said the Drop out money changed since the dialog was drawn: the dialog opens again with the real words.
   const [dropChanged, setDropChanged] = useState(false);
   // Zip 42 "Guest spot": the host's "Remove guest" confirm.
-  const [askGuest, setAskGuest] = useState(false);
+  // Zip 179: which guest it is about; with 2 or 3 guests a small list comes first (`pickGuest`). `addGuest`: the Add a guest sheet.
+  const [askGuest, setAskGuest] = useState<string | null>(null);
+  const [pickGuest, setPickGuest] = useState(false);
+  const [addGuest, setAddGuest] = useState(false);
+  const [guestName, setGuestName] = useState('');
   // Opened from the "time changed" notice's Can't make it: the same drop flow, in that notice's words.
   const [fromNotice, setFromNotice] = useState(false);
   const mine = s.mine;
@@ -3061,15 +3071,30 @@ export function ScheduleRow({
   // PLAYER_CARDS_SIMPLE: the spots count is always there.
   const showCount = !s.canceled;
   // Zip 42 "Guest spot": the host's own guest. "Remove guest" sits right before Drop out while the switch is on for this screen.
-  const myGuest = mine?.guest ?? null;
-  const removeGuestLink = !held && isIn && open && !!myGuest && g.guestSpot === true && (
-    <button className="link-btn quiet-link remove-guest-link" data-remove-guest disabled={busy} aria-busy={busy} onClick={() => setAskGuest(true)}>
-      Remove guest
-    </button>
-  );
+  // Zip 179 (Alex): "Add guest" beside it, up to 3 guests; at 3 (or a game at the most it can hold) it is gone.
+  const myGuests = mine?.guests ?? [];
+  const myGuest = myGuests[0] ?? null;
+  const askedGuest = myGuests.find((x) => x.name === askGuest) ?? null;
+  const guestLinks = !held && isIn && open && g.guestSpot === true;
+  const canAddGuest = guestLinks && !autoIn && myGuests.length < MAX_GUESTS && !s.atLimit;
+  const guestPrice = viewFlat(s, g.group.priceCents);
   const canDrop = !held && isIn && open && !autoIn;
-  // Zip 166: only "Remove guest" stays a link in the card's links row; Drop out is the exit button.
-  const dropLink = removeGuestLink || null;
+  // Zip 166: only the guest links stay in the card's links row; Drop out is the exit button.
+  const dropLink =
+    canAddGuest || (guestLinks && myGuest) ? (
+      <>
+        {canAddGuest && (
+          <button className="link-btn quiet-link add-guest-link" data-add-guest disabled={busy} onClick={() => setAddGuest(true)}>
+            Add guest
+          </button>
+        )}
+        {guestLinks && myGuest && (
+          <button className="link-btn quiet-link remove-guest-link" data-remove-guest disabled={busy} aria-busy={busy} onClick={() => (myGuests.length > 1 ? setPickGuest(true) : setAskGuest(myGuest.name))}>
+            Remove guest
+          </button>
+        )}
+      </>
+    ) : null;
   // Zip 166: the words in the Drop out popup, the same words the old centered dialog had (only the container changed). With nothing at stake
   // (no money line, no guest, no late fee) the popup has no sentence at all: just the title, the X and Yes. After "This just changed." the
   // old words follow in full, as the old dialog said them.
@@ -3078,9 +3103,9 @@ export function ScheduleRow({
               ? // Zip 42: the guest drops out too. "You still owe $28 if no one takes your 2 spots" only inside the 12 hours (mocks 4 and 5).
                 // Round 3: the wording follows how many spots the game would be short (2, 1 or none).
                 hostDropText(
-                  myGuest.name,
+                  myGuests.map((x) => x.name),
                   mine?.lateDrop && myGuest.status === 'confirmed'
-                    ? { cancelBy: formatTime(mine.lateDrop.cancelByAt, tz), spots: mine.lateDrop.owes ? (mine.lateDrop.guestSpots ?? 2) : 0, owesCents: mine.lateDrop.feeCents, paid: mine.lateDrop.paid, backCents: mine.lateDrop.pairBackCents ?? 0 }
+                    ? { cancelBy: formatTime(mine.lateDrop.cancelByAt, tz), spots: mine.lateDrop.owes ? (mine.lateDrop.guestSpots ?? myGuests.length + 1) : 0, owesCents: mine.lateDrop.feeCents, paid: mine.lateDrop.paid, backCents: mine.lateDrop.pairBackCents ?? 0 }
                     : null,
                   formatPrice,
                   mine && !(mine.lateDrop?.owes) ? dropMoneyLine(mine.dropCreditCents, mine.dropCashCents, mine.dropClaimCents ?? 0, firstNameOf(g.group.organizerName)) : '',
@@ -3274,13 +3299,12 @@ export function ScheduleRow({
           )}
           {showCount && <NamesLine names={names} me={g.me?.name} everyone={everyone} icon {...(line.guestAt ? { guestAt: line.guestAt } : {})} />}
           {/* Zip 42 round 3: a guest removed late whose spot is still owed. */}
-          {isIn && mine?.guestOwed && (
-            <p className="sched-sub" data-guest-owed>
-              {mine.guestOwed.paid
-                ? `${mine.guestOwed.name}’s spot: your ${formatPrice(mine.guestOwed.cents)} stays on this game unless someone takes it.`
-                : `${mine.guestOwed.name}’s spot: ${formatPrice(mine.guestOwed.cents)} owed unless someone takes it.`}
-            </p>
-          )}
+          {isIn &&
+            mine?.guestsOwed?.map((o) => (
+              <p className="sched-sub" data-guest-owed key={o.name}>
+                {o.paid ? `${o.name}’s spot: your ${formatPrice(o.cents)} stays on this game unless someone takes it.` : `${o.name}’s spot: ${formatPrice(o.cents)} owed unless someone takes it.`}
+              </p>
+            ))}
           {/* Only for someone who was in the game: nobody else paid for it. */}
           {s.canceled && inSession && mine.lateFee?.kind === 'canceled_late' ? (
             <p className="sched-sub" data-late-fee>
@@ -3321,40 +3345,96 @@ export function ScheduleRow({
               {dropText}
             </>
           }
-          confirmLabel={fromNotice ? "Can’t make it" : myGuest ? 'Drop out both' : 'Drop out'}
+          confirmLabel={fromNotice ? "Can’t make it" : myGuests.length > 1 ? `Drop out all ${myGuests.length + 1}` : myGuest ? 'Drop out both' : 'Drop out'}
           danger
           busy={busy}
           onConfirm={dropYes}
           onCancel={dropClose}
         />
       )}
-      {myGuest && (
+      {askedGuest && (
         <ConfirmDialog
-          open={askGuest}
-          title={`Remove ${myGuest.name}?`}
-          cancelLabel={`Keep ${myGuest.name}`}
+          open
+          title={`Remove ${askedGuest.name}?`}
+          cancelLabel={`Keep ${askedGuest.name}`}
           body={removeGuestText(
-            myGuest.name,
-            myGuest.shareCents,
+            askedGuest.name,
+            askedGuest.shareCents,
             mine?.paymentStatus === 'paid',
             formatPrice,
             mine?.lateDrop?.removeOwes ? { cancelBy: formatTime(mine.lateDrop.cancelByAt, tz) } : null,
           )}
-          confirmLabel={`Remove ${myGuest.name}`}
+          confirmLabel={`Remove ${askedGuest.name}`}
           danger
           busy={busy}
           onConfirm={() => {
-            setAskGuest(false);
-            void run('remove-guest', (d) =>
+            setAskGuest(null);
+            void run(
+              'remove-guest',
+              (d) =>
               d?.lateOwesCents > 0
-                ? `${myGuest.name} is off. ${formatPrice(d.lateOwesCents)} still owed unless someone takes the spot.`
+                ? `${askedGuest.name} is off. ${formatPrice(d.lateOwesCents)} still owed unless someone takes the spot.`
                 : d?.creditBackCents > 0
-                  ? `${myGuest.name} is off. ${formatPrice(d.creditBackCents)} back as credit.`
-                  : `${myGuest.name} is off your tab.`,
+                  ? `${askedGuest.name} is off. ${formatPrice(d.creditBackCents)} back as credit.`
+                  : `${askedGuest.name} is off your tab.`,
+              undefined,
+              { guest: askedGuest.name },
             );
           }}
-          onCancel={() => setAskGuest(false)}
+          onCancel={() => setAskGuest(null)}
         />
+      )}
+      {canAddGuest && (
+        <Sheet open={addGuest} title="Add a guest" onClose={() => setAddGuest(false)}>
+          <form
+            className="stack ps-guest-form"
+            data-guest-form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const name = guestName.trim();
+              if (!name) return;
+              setAddGuest(false);
+              setGuestName('');
+              void run('add-guest', (d) => (mine?.shareCents === null ? `${d?.guest ?? name} added.` : `${d?.guest ?? name} added. You owe ${formatPrice(guestPrice)} more.`), undefined, { name });
+            }}
+          >
+            <label className="field">
+              Guest’s first name
+              <input type="text" data-guest-input autoComplete="off" autoCapitalize="words" maxLength={GUEST_NAME_MAX} value={guestName} onChange={(e) => setGuestName(e.target.value)} />
+            </label>
+            {mine?.shareCents !== null && <p className="small muted guest-form-note">You pay their {formatPrice(guestPrice)}.</p>}
+            <div className="btn-row confirm-row">
+              <button type="button" className="btn secondary" onClick={() => setAddGuest(false)}>
+                Cancel
+              </button>
+              <button type="submit" className="btn" data-guest-save disabled={busy || guestName.trim() === ''}>
+                Add guest
+              </button>
+            </div>
+          </form>
+        </Sheet>
+      )}
+      {guestLinks && myGuests.length > 1 && (
+        <Sheet open={pickGuest} title="Remove which guest?" onClose={() => setPickGuest(false)}>
+          <ul className="list" data-guest-pick>
+            {myGuests.map((x) => (
+              <li key={x.name} className="spread">
+                <strong>{x.name}</strong>
+                <button
+                  type="button"
+                  className="btn small secondary"
+                  aria-label={`Remove ${x.name}`}
+                  onClick={() => {
+                    setPickGuest(false);
+                    setAskGuest(x.name);
+                  }}
+                >
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Sheet>
       )}
     </article>
   );

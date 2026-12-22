@@ -7,7 +7,8 @@ import { useState } from 'react';
 import type { AdminDashboard, AdminRosterEntry, AdminSessionView } from '../../../shared/api';
 import { formatPrice } from '../../../shared/money';
 import { type ExtraMinutes, extensionSplitHeads, splitLine } from '../../../shared/extension';
-import { whoPlayedNotes } from '../../../shared/guestSpot';
+import { guestOutKey, whoPlayedNotes } from '../../../shared/guestSpot';
+import { guestsInRow } from './moneyList';
 import { type GamePrice, gameFinalPreview } from '../../../shared/gameLength';
 import { formatShortDate } from '../../../shared/time';
 import { siteAddress, smsHref } from '../../../shared/messages';
@@ -51,14 +52,14 @@ export function WhoPlayedTiles({
   // Zip 42 round 2 (Alex): each guest is its own tile right after the host. A host tapped off takes the guest off too (dimmed, cannot be
   // turned on until the host is back on). No guest: exactly as before.
   const [guestOut, setGuestOut] = useState<Set<string>>(() => new Set());
-  const hasGuest = (r: AdminRosterEntry) => r.guest?.status === 'confirmed';
-  const guestOn = (r: AdminRosterEntry) => played.has(r.playerId) && !guestOut.has(r.playerId);
-  const n = played.size + inNow.filter((r) => hasGuest(r) && guestOn(r)).length;
+  const guestOn = (r: AdminRosterEntry, guest: string) => played.has(r.playerId) && !guestOut.has(guestOutKey(r.playerId, guest));
+  const guestsOn = (r: AdminRosterEntry) => guestsInRow(r).filter((g) => guestOn(r, g.name)).length;
+  const n = played.size + inNow.reduce((sum, r) => sum + guestsOn(r), 0);
   const organizerPlayed = inNow.some((r) => r.isOrganizer && played.has(r.playerId));
-  const orgGuest = inNow.some((r) => r.isOrganizer && hasGuest(r) && guestOn(r));
-  const split = extensionSplitHeads(extra, n, organizerPlayed ? (orgGuest ? 2 : 1) : 0);
+  const orgGuests = inNow.reduce((sum, r) => sum + (r.isOrganizer ? guestsOn(r) : 0), 0);
+  const split = extensionSplitHeads(extra, n, organizerPlayed ? 1 + orgGuests : 0);
   const notes = whoPlayedNotes(
-    inNow.filter(hasGuest).map((r) => ({ host: r.name, guest: r.guest!.name, hostPlayed: played.has(r.playerId), guestOut: guestOut.has(r.playerId), organizer: r.isOrganizer })),
+    inNow.map((r) => ({ host: r.name, guests: guestsInRow(r).map((g) => ({ name: g.name, out: guestOut.has(guestOutKey(r.playerId, g.name)) })), hostPlayed: played.has(r.playerId), organizer: r.isOrganizer })),
     lateFees ? { played: n, flatCents: price, fmt: formatPrice } : undefined,
   );
   const toggleGuest = (id: string) =>
@@ -115,13 +116,13 @@ export function WhoPlayedTiles({
               </button>
             </li>
           );
-          if (!hasGuest(r)) return [tile];
-          const g = r.guest!;
-          const gOn = guestOn(r);
           const locked = !on;
           return [
             tile,
-            <li key={`${r.playerId}:guest`}>
+            ...guestsInRow(r).map((g) => {
+              const gOn = guestOn(r, g.name);
+              return (
+            <li key={guestOutKey(r.playerId, g.name)}>
               <button
                 type="button"
                 className={`xt-tile xt-guest${gOn || locked ? ' on' : ' off'}${locked ? ' locked' : ''}`}
@@ -131,7 +132,7 @@ export function WhoPlayedTiles({
                 data-tile={g.name}
                 data-guest-tile={g.name}
                 onClick={() => {
-                  if (!locked) toggleGuest(r.playerId);
+                  if (!locked) toggleGuest(guestOutKey(r.playerId, g.name));
                 }}
               >
                 <span className="xt-ball" aria-hidden="true">
@@ -149,7 +150,9 @@ export function WhoPlayedTiles({
                   </span>
                 )}
               </button>
-            </li>,
+            </li>
+              );
+            }),
           ];
         })}
       </ul>
@@ -182,7 +185,7 @@ export function WhoPlayedTiles({
         </p>
       )}
       <div className="xt-confirm">
-        <button className="btn block" disabled={busy} data-confirm-played onClick={() => onConfirm([...played], extra, [...guestOut].filter((id) => played.has(id)))}>
+        <button className="btn block" disabled={busy} data-confirm-played onClick={() => onConfirm([...played], extra, inNow.flatMap((r) => (played.has(r.playerId) ? guestsInRow(r).filter((g) => !guestOn(r, g.name)).map((g) => guestOutKey(r.playerId, g.name)) : [])))}>
           {busy ? 'Saving…' : 'Confirm'}
         </button>
       </div>

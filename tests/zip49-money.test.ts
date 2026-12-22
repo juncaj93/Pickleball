@@ -376,7 +376,7 @@ describe('Item 7 (Alex): host and guest both did not play owe only the spots the
   });
   it('the Who played note says it', () => {
     const fmt = formatPrice;
-    const pair = [{ host: 'Blair', guest: 'Sam', hostPlayed: false, guestOut: false }];
+    const pair = [{ host: 'Blair', guests: [{ name: 'Sam', out: false }], hostPlayed: false }];
     expect(whoPlayedNotes(pair, { played: 3, flatCents: 1400, fmt })).toEqual(["Blair didn’t play, so Sam didn’t either. Blair owes $14, for the 1 spot the game was short."]);
     expect(whoPlayedNotes(pair, { played: 2, flatCents: 1400, fmt })).toEqual(["Blair didn’t play, so Sam didn’t either. Blair owes $28, for the 2 spots the game was short."]);
     expect(whoPlayedNotes(pair, { played: 1, flatCents: 1400, fmt })).toEqual(["Blair didn’t play, so Sam didn’t either. Blair owes $28, for the 2 spots the game was short."]);
@@ -531,7 +531,7 @@ describe('Fresh review fixes', () => {
   });
 
   it('R6c the Who played note never says the organizer owes', () => {
-    expect(whoPlayedNotes([{ host: 'Alex', guest: 'Sam', hostPlayed: false, guestOut: false, organizer: true }], { played: 3, flatCents: 1400, fmt: formatPrice })).toEqual([
+    expect(whoPlayedNotes([{ host: 'Alex', guests: [{ name: 'Sam', out: false }], hostPlayed: false, organizer: true }], { played: 3, flatCents: 1400, fmt: formatPrice })).toEqual([
       "Alex didn’t play, so Sam didn’t either.",
     ]);
   });
