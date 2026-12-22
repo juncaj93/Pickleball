@@ -249,6 +249,14 @@ export async function setGuestShare(ctx: Ctx, body: Record<string, unknown>) {
   await needColumns(ctx);
   const session = await getSession(ctx.db, group.id, v.id(ctx.params.id, 'session'));
   if (!session) throw new HttpError(404, 'session_not_found', 'That game is gone. Look again.');
+  return setGuestShareFor(ctx, group, session, body);
+}
+
+/**
+ * The same, after the sign-in. Zip 175: a Venmo payment for only the host's own $14 (their guest's still owed) comes through here, so it does
+ * exactly what the host row's Mark paid does. `auditExtra` adds to the History line's details (`venmo: true`); absent, it is as before.
+ */
+export async function setGuestShareFor(ctx: Ctx, group: GroupRow, session: SessionRow, body: Record<string, unknown>, auditExtra?: Record<string, unknown>) {
   const playerId = v.id(body.playerId, 'playerId');
   const who = v.oneOf(body.who, 'who', ['host', 'guest'] as const);
   const paid = v.bool(body.paid, 'paid');
@@ -259,7 +267,7 @@ export async function setGuestShare(ctx: Ctx, body: Record<string, unknown>) {
   if (!row || !guestIn(row) || seatUnits(row) !== 2) {
     // No pair any more (the guest came off, or did not play): the seat is one person, the ordinary Mark paid.
     if (who === 'guest') throw new HttpError(409, 'no_guest', 'There is no guest share to mark.');
-    return applyPayment(ctx, group, session, playerId, paid, null);
+    return applyPayment(ctx, group, session, playerId, paid, null, undefined, null, null, auditExtra);
   }
   const price = sharesFor(session, roster, settingsOf(group)).get(playerId);
   if (price === undefined) throw new HttpError(409, 'not_confirmed', 'Only confirmed players owe money.');
@@ -278,9 +286,9 @@ export async function setGuestShare(ctx: Ctx, body: Record<string, unknown>) {
   if (paid) {
     if (mine) return { ok: true, changed: false };
     // The other share is paid already: this one makes the seat paid in full (exactly what it still owes), the ordinary Mark paid.
-    if (other) return applyPayment(ctx, group, session, playerId, true, null);
+    if (other) return applyPayment(ctx, group, session, playerId, true, null, undefined, null, null, auditExtra);
     // Neither is paid yet (the seat may hold a little credit): this person's share becomes the first one, covered up to one share.
-    if (half >= price) return applyPayment(ctx, group, session, playerId, true, null);
+    if (half >= price) return applyPayment(ctx, group, session, playerId, true, null, undefined, null, null, auditExtra);
     const asRead = `${session.finalized_at ?? ''}:${session.final_price_cents ?? -1}`;
     const out = await ctx.db.batch([
       // Paid with exactly this person's share on top of what the seat holds, and whose share it is ...
@@ -298,7 +306,7 @@ export async function setGuestShare(ctx: Ctx, body: Record<string, unknown>) {
       ...holdShortCashStatements(ctx.db, { sessionId: session.id, feeCents: price, nowIso: now, playerId, organizerId, seatWhere: (sp) => `${sp}.payment_updated_at = ?1` }),
     ]);
     if (out[0].meta.changes !== 1) throw new HttpError(409, 'changed', `${row.display_name}’s payment just changed. Look again.`);
-    await audit(ctx.db, group.id, session.id, 'marked_paid', { player: label, playerId, ...(who === 'guest' ? { guest: guestName } : {}), amountCents: half, share: true }, now);
+    await audit(ctx.db, group.id, session.id, 'marked_paid', { player: label, playerId, ...(who === 'guest' ? { guest: guestName } : {}), amountCents: half, share: true, ...auditExtra }, now);
     return { ok: true, changed: true };
   }
   // Unmark one person's share.

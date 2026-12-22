@@ -48,17 +48,17 @@ describe('the Venmo mail Worker', () => {
     expect(Object.keys(net.posts[0].body).sort()).toEqual(['amountCents', 'kind', 'note', 'paidAtMs', 'payer', 'txnId']);
     expect(net.posts[0].body).toMatchObject({ kind: 'payment', amountCents: 1400 });
   });
-  it('"You paid", a request, a payment to someone else, a changed email: only the ID and the amount, as rejected', async () => {
-    for (const [name, text] of [
-      ['youPaid', FX.mails.youPaid],
-      ['request', FX.mails.request],
-      ['otherRecipient', FX.mails.otherRecipient],
-      ['tampered', FX.mails.game.replace(/\$14\.00/g, '$41.00')],
+  it('"You paid", a payment to someone else, a changed email: only the ID, the amount and a short why, as rejected', async () => {
+    for (const [name, text, why] of [
+      ['youPaid', FX.mails.youPaid, 'not_to_you'],
+      ['otherRecipient', FX.mails.otherRecipient, 'not_to_you'],
+      ['tampered', FX.mails.game.replace(/\$14\.00/g, '$41.00'), 'unverified'],
     ]) {
       const net = fakeNet();
       const did = await handleVenmoEmail(message(text), ENV, { ...net, nowMs: NOW });
       expect(did, name).toBe('rejected');
-      expect(Object.keys(net.posts[0].body).sort(), name).toEqual(['amountCents', 'kind', 'txnId']);
+      expect(Object.keys(net.posts[0].body).sort(), name).toEqual(['amountCents', 'kind', 'txnId', 'why']);
+      expect(net.posts[0].body.why, name).toBe(why);
     }
   });
   it('a forged email (right words, wrong signer), a stale replay, DNS down: rejected, never a payment', async () => {

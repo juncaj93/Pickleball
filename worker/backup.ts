@@ -136,6 +136,7 @@ export const BACKUP_LEFT_OUT: Record<string, string> = {
   login_attempts: 'wrong-PIN counts: short-lived',
   rate_events: 'spam counters: short-lived',
   venmo_seen: 'Zip 159 Venmo email log: kept 120 days, private (payer names on matches), and every payment it marked is in session_players or tournament_tickets',
+  venmo_held: 'Zip 175 Venmo payments waiting for the organizer\'s answer: private (payer names), deleted when answered or after 14 days',
   // Zip 56 (Alex): the four tournament tables are in the file now (version 3).
   // Zip 57 (Alex): the teams and game results are in the file too (version 4).
   // Zip 58 (Alex): the tie answers and the saved results are in the file too (version 5).

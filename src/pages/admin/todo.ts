@@ -3,6 +3,7 @@ import { isPaymentClaim } from '../../../shared/credit';
 import type { AdminDashboard, AdminSessionView, RefundRequestView } from '../../../shared/api';
 import { localParts } from '../../../shared/time';
 import { payChecksShown, type PayCheck } from '../../../shared/payCheck';
+import type { VenmoCard } from '../../../shared/venmoAutoPaid';
 import { type AlertDismissals, owedGroupsDismissed } from './alertDismissCore';
 
 export type TodoItem =
@@ -11,6 +12,8 @@ export type TodoItem =
   | { kind: 'payment_claim'; claim: AdminDashboard['paymentClaims'][number] }
   /** Zip 160: "Check Ryan's $14", an I paid with no Venmo email (shared/payCheck.ts), once it is due. */
   | { kind: 'pay_check'; check: PayCheck }
+  /** Zip 175: "$28.00 from Ryan Smith", a Venmo payment the site could not match (shared/venmoAutoPaid.ts). */
+  | { kind: 'venmo_card'; card: VenmoCard }
   | { kind: 'owed'; rows: OwedRow[] }
   | { kind: 'tonight'; rows: OwedRow[] };
 
@@ -71,6 +74,8 @@ export function buildTodo(d: AdminDashboard, clockMs?: number): TodoItem[] {
   for (const r of d.refundRequests) items.push({ kind: 'refund_request', request: r });
   // An unconfirmed I paid on a seat that left, or a canceled game: the organizer decides (paid: credit; not: cleared).
   for (const c of d.paymentClaims ?? []) items.push({ kind: 'payment_claim', claim: c });
+  // Zip 175: Venmo payments the site could not match by itself, newest first.
+  for (const c of d.venmoCards ?? []) items.push({ kind: 'venmo_card', card: c });
   // Zip 160: the I paids no Venmo email has matched, 5 minutes after the tap (at once for "Pays another way"), newest first. `clockMs` is the
   // screen's moving clock, so a card shows at 5 minutes without a new load; left out, the time of the load.
   for (const c of payChecksShown(d.payChecks, clockMs ?? nowMs)) items.push({ kind: 'pay_check', check: c });

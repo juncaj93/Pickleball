@@ -83,7 +83,7 @@ describe('DKIM: the signature an independent signer made checks out, and any cha
 describe('reading the email: what is a payment to Alex', () => {
   it('a genuine "paid you": the ID, the amount in cents, the payer, the note, the time', async () => {
     const r = await checkVenmoMail(ENVELOPE, bytes(FX.mails.game), NOW, keys());
-    expect(r).toEqual({ ok: true, txnId: '4212345678901234567', amountCents: 1400, payer: 'Ryan Smith', note: 'Pickleball Tue Dec 15 - Ryan', paidAtMs: FX.signTimeMs });
+    expect(r).toEqual({ ok: true, txnId: '4212345678901234567', amountCents: 1400, payer: 'Ryan Smith', note: 'Pickleball Tue Dec 15 - Ryan', paidAtMs: FX.signTimeMs, sure: true });
   });
   it('"paid $18.00 to your Venmo account", an HTML-only base64 email, a ticket note', async () => {
     const r = await checkVenmoMail(ENVELOPE, bytes(FX.mails.account), NOW, keys());
@@ -99,9 +99,9 @@ describe('reading the email: what is a payment to Alex', () => {
   it('two different site notes in one email: no note', async () => {
     expect(await checkVenmoMail(ENVELOPE, bytes(FX.mails.twoNotes), NOW, keys())).toMatchObject({ ok: true, note: null });
   });
-  it('"You paid", a request, a payment to someone else: refused (with only the amount and the ID)', async () => {
+  it('"You paid", a payment to someone else: refused (with only the amount and the ID); a paid request: shown to Alex, never marked (Zip 175)', async () => {
     expect(await checkVenmoMail(ENVELOPE, bytes(FX.mails.youPaid), NOW, keys())).toEqual({ ok: false, reason: 'not_a_payment', amountCents: null, txnId: '4212345678901234571' });
-    expect(await checkVenmoMail(ENVELOPE, bytes(FX.mails.request), NOW, keys())).toMatchObject({ ok: false, reason: 'not_a_payment' });
+    expect(await checkVenmoMail(ENVELOPE, bytes(FX.mails.request), NOW, keys())).toMatchObject({ ok: 'unknown', amountCents: 1400, subject: 'Ryan Smith paid your $14.00 request' });
     expect(await checkVenmoMail(ENVELOPE, bytes(FX.mails.otherRecipient), NOW, keys())).toMatchObject({ ok: false, reason: 'not_to_alex', amountCents: 1400 });
   });
   it('FORGED: a made-up email with no signature, or the right signature on a changed note: refused, never a payment', async () => {
@@ -134,9 +134,9 @@ describe('reading the email: what is a payment to Alex', () => {
     expect(await checkVenmoMail(ENVELOPE, bytes(FX.mails.game), FX.signTimeMs + 8 * 86_400_000, keys())).toMatchObject({ ok: false, reason: 'too_old' });
     expect(await checkVenmoMail(ENVELOPE, bytes(FX.mails.game), FX.signTimeMs - 3600_000, keys())).toMatchObject({ ok: false, reason: 'too_old' });
   });
-  it('a big amount with a thousands comma reads to the cent; over $1,000 is refused', async () => {
+  it('a big amount with a thousands comma reads to the cent; over $1,000 is never marked, only shown (Zip 175)', async () => {
     expect(centsOf('$1,234.50')).toBe(123450);
-    expect(await checkVenmoMail(ENVELOPE, bytes(FX.mails.bigAmount), NOW, keys())).toMatchObject({ ok: false, reason: 'not_a_payment' });
+    expect(await checkVenmoMail(ENVELOPE, bytes(FX.mails.bigAmount), NOW, keys())).toMatchObject({ ok: 'unknown', amountCents: 123450 });
   });
   it('too big a message: refused unread', () => {
     expect(readVenmoMail(ENVELOPE, new Uint8Array(500 * 1024))).toMatchObject({ ok: false, reason: 'too_big' });
@@ -179,13 +179,16 @@ describe('small readers', () => {
   });
   it('what the site accepts from the Worker', () => {
     const good = { txnId: '4212345678901234567', amountCents: 1400, payer: 'Ryan Smith', note: 'Pickleball Tue Dec 15 - Ryan', paidAtMs: NOW };
-    expect(verifyPaymentBody(good)).toEqual(good);
+    expect(verifyPaymentBody(good)).toEqual({ ...good, sure: true });
+    expect(verifyPaymentBody({ ...good, sure: false })).toEqual({ ...good, sure: false });
+    expect(verifyPaymentBody({ ...good, sure: 'no' })).toBeNull();
     expect(verifyPaymentBody({ ...good, note: 'coffee' })).toBeNull();
     expect(verifyPaymentBody({ ...good, note: null })).toMatchObject({ note: null });
     expect(verifyPaymentBody({ ...good, amountCents: 14.5 })).toBeNull();
     expect(verifyPaymentBody({ ...good, txnId: 'abc' })).toBeNull();
-    expect(verifyRejectedBody({ txnId: null, amountCents: 650 })).toEqual({ txnId: null, amountCents: 650 });
-    expect(verifyRejectedBody({ payer: 'x' })).toEqual({ txnId: null, amountCents: null });
+    expect(verifyRejectedBody({ txnId: null, amountCents: 650 })).toEqual({ txnId: null, amountCents: 650, why: null });
+    expect(verifyRejectedBody({ payer: 'x', why: 'Ryan Smith' })).toEqual({ txnId: null, amountCents: null, why: null });
+    expect(verifyRejectedBody({ why: 'not_to_you' })).toEqual({ txnId: null, amountCents: null, why: 'not_to_you' });
     expect(verifyRejectedBody({ amountCents: -1 })).toBeNull();
   });
 });

@@ -29,6 +29,7 @@ import * as alerts from './alerts';
 import * as tasks from './tasks';
 import * as errorAlerts from './errorAlerts';
 import { cronWaitlistEmail } from './waitlistEmail';
+import { venmoCardTap } from './venmoCards';
 import { cronVenmoEmail, setVenmoAutoPaidSwitch, venmoStatus } from './venmoAutoPaid';
 import { goText } from './go';
 import { gameDayTextPage } from './gameDayText';
@@ -190,6 +191,8 @@ route('PUT', '/api/admin/venmo-request-switch', admin.setVenmoRequestSwitch);
 // Zip 159 "Venmo auto-paid": the Settings row and its one status line (read only when Settings shows the row).
 route('PUT', '/api/admin/venmo-auto-paid-switch', setVenmoAutoPaidSwitch);
 route('GET', '/api/admin/venmo-status', venmoStatus);
+// Zip 175: the Home card of a Venmo payment the site could not match (Mark paid, Pick who, Ignore).
+route('POST', '/api/admin/venmo-card/:id', venmoCardTap);
 route('PUT', '/api/admin/home-collapse-switch', admin.setHomeCollapseSwitch);
 route('PUT', '/api/admin/last-call-switch', admin.setLastCallSwitch);
 route('PUT', '/api/admin/short-games-switch', admin.setShortGamesSwitch);
