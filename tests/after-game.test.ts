@@ -143,7 +143,7 @@ describe('the credit-back card reads the real credit record, to the cent', () =>
     expect(card.ids.sort()).toEqual(finalizedRows(w, 'Blair').map((r) => r.id).sort());
   });
 
-  it('closing it hides exactly those records on that phone (a newer one shows again); it never calls the server', async () => {
+  it('closing it hides exactly those records on that phone (a newer one shows again); the X changes no money', async () => {
     const w = await world();
     const [s1, s2] = await upcoming(w);
     await fill(w, s1, SIX);
@@ -157,10 +157,11 @@ describe('the credit-back card reads the real credit record, to the cent', () =>
     const next = afterGameCard(g2.afterGame, first.ids, Date.parse(g2.now), day, formatPrice)!;
     expect(next.cents).toBe(300);
     expect(next.sub).toBe(`${day(s2.startsAt)}: final price $11 (5 played)`);
-    // The X lives on the phone only: the card's code has no request in it.
+    // Zip 178: the X is kept on the phone and saved as a closed alert (src/dismissals.ts); it makes no other call.
     const src = readFileSync('src/pages/PlayerHome.tsx', 'utf8');
     const body = src.slice(src.indexOf('function AfterGameCard('), src.indexOf('/** The ids of cleared-debt notices'));
-    expect(body).toContain('storageSet(AFTER_GAME_SEEN_KEY');
+    expect(body).toContain('rememberOnPhone(AFTER_GAME_SEEN_KEY');
+    expect(body).toContain('dismissOnSite(');
     expect(body).not.toMatch(/\bapi\(|fetch\(/);
   });
 

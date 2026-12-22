@@ -44,7 +44,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // Zip 169 (size fix): total 184.0 to 184.1 on purpose (measured 184.02): the Verifying block's sizes in px with the modest Larger Text growth.
 // Zip 172: script 148.1 to 148.7, total 184.1 to 184.7 on purpose (measured 148.63 and 184.59): two courts on the player card (the quiet
 // "2 courts" label, "Court 15+16", the map lighting both courts, the 2-court price note), about 0.5 KB gzipped.
-export const BUDGET = { scriptKB: 148.7, styleKB: 36.5, pageKB: 1.5, totalKB: 184.7 };
+// Zip 178: script 148.7 to 149.7, total 184.7 to 185.7 on purpose (measured 149.6): closed alerts saved per player (src/dismissals.ts: the save
+// with retries, View as, sending up the phone's old memory), about 1 KB gzipped.
+export const BUDGET = { scriptKB: 149.7, styleKB: 36.5, pageKB: 1.5, totalKB: 185.7 };
 
 const ROOT = join(__dirname, '..');
 let split = '';

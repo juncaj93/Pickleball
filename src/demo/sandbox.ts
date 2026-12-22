@@ -102,6 +102,7 @@ export async function createSandbox(SQL: SqlJsStatic, backup: unknown, migration
   for (const t of TABLES) columns[t] = new Set((db.exec(`PRAGMA table_info(${t})`)[0]?.values ?? []).map((r) => String(r[1])));
   db.exec(backupToSql(backup, columns));
   if (extras) copyTaskLog(db, extras.taskLog);
+  if (extras?.dismissals) copyRows(db, 'alert_dismissals', extras.dismissals);
   // Zip 55: the tournament rows (only sent while the switch is on), parents first.
   if (extras?.tournaments) for (const t of ['tournaments', 'tournament_signups', 'tournament_level_history'] as const) copyRows(db, t, extras.tournaments[t]);
   // Zip 56: the tickets (an older server sends none).

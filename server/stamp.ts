@@ -46,6 +46,8 @@ async function batchWithTour<Row>(
   return { results: await plain() };
 }
 
+const DISMISSED_SQL = ', (SELECT json_group_array(d.alert_key) FROM alert_dismissals d WHERE d.group_id = players.group_id AND d.player_id = players.id) AS dismissed';
+
 /** A new fingerprint at least this often, so clock-driven changes (tonight, game day 8:00 AM, started) show up. */
 const TIME_BUCKET_MS = 10 * 60_000;
 /** Games that ended longer ago than this are not on the player screen, except seats this player still owes for. */
@@ -79,7 +81,7 @@ export async function changeStampAndTour(
   playerId: string | null,
   /** Zip 144: reads the caller asks right after (GET /api/group: the weekly upkeep's read), in this same trip. Never from the 5 second check. */
   alsoRead: { sql: string; values: unknown[] }[] = [],
-): Promise<{ stamp: string; tour?: PlayerTournamentView | null; awards?: TourAwardsView | null; owed?: OwedTicketView[] }> {
+): Promise<{ stamp: string; tour?: PlayerTournamentView | null; awards?: TourAwardsView | null; owed?: OwedTicketView[]; dismissed?: string[] }> {
   const me = playerId ?? '';
   const upcomingFrom = new Date(ctx.nowMs - 36 * 3_600_000).toISOString();
   const pastFrom = new Date(ctx.nowMs - PAST_MS).toISOString();
@@ -105,8 +107,10 @@ export async function changeStampAndTour(
     { sql: 'SELECT id, kind, amount_cents, ended_at FROM credit_ledger WHERE group_id = ? AND player_id = ? ORDER BY created_at, id', values: [group.id, me] },
     { sql: 'SELECT id, status, amount_cents, resolved_at FROM refund_requests WHERE group_id = ? AND player_id = ? ORDER BY created_at, id', values: [group.id, me] },
     { sql: 'SELECT id, display_name, is_active FROM players WHERE group_id = ? ORDER BY id', values: [group.id] },
-    { sql: 'SELECT is_regular, is_active FROM players WHERE id = ? AND group_id = ?', values: [me, group.id] },
+    { sql: `SELECT is_regular, is_active${withTime ? DISMISSED_SQL : ''} FROM players WHERE id = ? AND group_id = ?`, values: [me, group.id] },
   ];
+  // Zip 178: the alerts this player closed ride on the player's own row (no extra statement, no extra trip). Left off the retry below, so a
+  // database without the table still answers.
   const queries = (withTime: boolean) => reads(withTime).map((r) => ctx.db.prepare(r.sql).bind(...r.values));
   // Zip 62: the tournament card's reads, in this same trip (only while the switch is on for this phone and a name is picked; off: none, the
   // batch is exactly main's). The switch question is answered from the switch rows the request already read (no trip).
@@ -195,8 +199,10 @@ export async function changeStampAndTour(
     // Zip 85: the tickets this player owes after a Didn't pay on the night (a segment only while there is one, so the stamp is as before).
     ...(owedView.length ? [`owed:${JSON.stringify(owedView)}`] : []),
   ].join('|');
+  const dismissedJson = (self.results[0] as { dismissed?: string | null } | undefined)?.dismissed;
   return {
     stamp: (await sha256(raw)).slice(0, 16),
+    ...(dismissedJson && dismissedJson !== '[]' ? { dismissed: JSON.parse(dismissedJson) as string[] } : {}),
     ...(tourView !== undefined ? { tour: tourView } : {}),
     ...(awardsView !== undefined ? { awards: awardsView } : {}),
     // Review: only when the tournament reads really came back in this trip (a fallback batch has none: the screen reads them itself).

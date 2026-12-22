@@ -121,6 +121,8 @@ route('POST', '/api/sessions/:id/remove-guest', (ctx) => player.playerRemoveGues
 route('POST', '/api/me/refund-request', player.playerRequestRefund);
 route('POST', '/api/me/extension-paid', player.playerExtensionPaidRoute);
 route('POST', '/api/me/extension-seen', player.playerExtensionSeenRoute);
+// Zip 178 (server/dismissals.ts): an X on an alert, saved for the player.
+route('POST', '/api/me/alerts-dismiss', player.playerAlertsDismiss);
 route('POST', '/api/me/refund-request/cancel', (ctx) => player.playerCancelRefundRequest(ctx));
 route('GET', '/api/sessions/:id/calendar.ics', (ctx) => player.sessionCalendarFile(ctx));
 // The old calendar subscription feed is gone: its links now get a plain "Not found".

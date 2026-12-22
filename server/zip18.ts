@@ -24,6 +24,8 @@ export interface DemoExtras {
    * 3) carries them too; the copy skips a row it already has. Kept so a copy made from an older file still has them.
    */
   tournaments?: TournamentTables;
+  /** Zip 178: the closed alerts, so View as shows what that player still sees. */
+  dismissals: { group_id: string; player_id: string; alert_key: string; at: string }[];
 }
 
 const NAME = /^[A-Z][A-Z0-9_]*$/;
@@ -50,5 +52,12 @@ export async function demoExtras(ctx: Ctx): Promise<DemoExtras> {
   // off: this answer is exactly main's). The copy answers with the live switches only (Zip 18), so while only this phone's private link is on,
   // View as shows no card even though the rows came along.
   const tour = (await tournamentsFlags(ctx, group.id)).on ? await tournamentTablesFor(ctx.db, group.id) : null;
-  return { taskLog: results, env: switchEnvOf(ctx.env), ...(tour ? { tournaments: tour } : {}) };
+  // Zip 178: a database without the table (not migrated yet) just sends none.
+  const dismissals = await ctx.db
+    .prepare('SELECT group_id, player_id, alert_key, at FROM alert_dismissals WHERE group_id = ?')
+    .bind(group.id)
+    .all<DemoExtras['dismissals'][number]>()
+    .then((r) => r.results)
+    .catch(() => []);
+  return { taskLog: results, env: switchEnvOf(ctx.env), dismissals, ...(tour ? { tournaments: tour } : {}) };
 }

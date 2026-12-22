@@ -10,6 +10,7 @@ import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 import { BreakLeft } from './parts';
 import type { LateCard, PlayerDayBreak, PlayerDayGame, PlayerDayView, PlayerTournamentView } from '../../shared/tournament';
 import { api, ApiError, storageGet, storageSet, VIEW_ONLY_MESSAGE } from '../lib';
+import { dismissOnSite, isDismissed, phoneMemory, rememberOnPhone, useDismissals } from '../dismissals';
 import { CourtMap } from '../GameDay';
 import { Sheet, useToast } from '../ui';
 import { AMERICANO_CAP_NOTE, AMERICANO_MAX, americanoSideMax, diffLabel, groupName, MAX_SCORE, resultTag, scoreHint } from '../../shared/scores';
@@ -37,17 +38,18 @@ function seenList(): string[] {
 }
 export function useSeen(key: string | null): [boolean, () => void] {
   const [list, setList] = useState(seenList);
+  useDismissals();
+  // The wheel's "already played" note is not an X: it stays on this phone only.
+  const site = !!key && !key.startsWith('spin:');
   return [
-    !!key && list.includes(key),
+    !!key && ((site && isDismissed(`day:${key}`)) || (site ? phoneMemory(list) : list).includes(key)),
     () => {
       if (!key) return;
       const next = [...seenList().filter((x) => x !== key), key].slice(-30);
-      try {
-        storageSet(SEEN_KEY, JSON.stringify(next));
-      } catch {
-        /* shows again on this phone */
-      }
+      if (site) rememberOnPhone(SEEN_KEY, JSON.stringify(next));
+      else storageSet(SEEN_KEY, JSON.stringify(next));
       setList(next);
+      if (site) dismissOnSite([`day:${key}`]);
     },
   ];
 }

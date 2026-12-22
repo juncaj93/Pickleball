@@ -36,6 +36,7 @@ import { applyOverlay, canJoinInstantly, type Overlay } from '../optimistic';
 import { ModeButton, TopBar } from '../Shell';
 import { BANNER_TIMING, ConfirmDialog, Empty, ErrorState, FilterIcon, NamesLine, Notice, Pickleball, ScheduleSkeleton, Sheet, SpotDots, Spinner, useToast } from '../ui';
 import { useZip7Root } from '../zip7';
+import { alsoForViewedPlayer, dismissOnSite, isDismissed, phoneMemory, rememberOnPhone, sendPhoneMemory, setSiteDismissals, useDismissals } from '../dismissals';
 import { AcIcon, type AcIconName, type AcTone, AcX, AlertCard } from '../AlertCard';
 import { extAlerts, inclNote } from '../../shared/extension';
 import '../extended-time.css';
@@ -320,6 +321,12 @@ export function PlayerHome({
   useEffect(() => {
     if (load.data && groupKey && !viewAs) storageSet('pb_group_key', groupKey);
   }, [load.data, groupKey, viewAs]);
+
+  // Zip 178: the site's list of closed alerts for the name on screen, and (on the player's own phone) what this phone still has to send up.
+  setSiteDismissals(load.data?.me?.id ?? '', load.data?.dismissed);
+  useEffect(() => {
+    if (load.data?.me && !viewAs && !pretend) sendPhoneMemory();
+  }, [load.data?.me?.id, viewAs, pretend]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- Zip 12 speed switches (server/speed.ts). Never in View as, the demo or Pretend. ----
   const ownPhone = !viewAs && !demoOn() && !pretend;
@@ -1308,7 +1315,7 @@ function firstNameOf(name: string | null | undefined): string {
 /** "The organizer" at the start of a sentence (a name stays as it is). */
 const upFirst = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** Hand adjustments to this player's credit this phone closed with the X (Zip 11, Alert cards). Remembered on this phone only. */
+/** Hand adjustments to this player's credit closed with the X (Zip 11, Alert cards). Saved on the site (Zip 178, src/dismissals.ts). */
 const ADJUST_SEEN_KEY = 'pb_adjust_seen';
 function readAdjustSeen(): string[] {
   try {
@@ -1326,7 +1333,8 @@ function readAdjustSeen(): string[] {
 function AdjustedCard({ adj }: { adj: { deltaCents: number; note: string; at: string } }) {
   const key = `${adj.at}:${adj.deltaCents}`;
   const [seen, setSeen] = useState<string[]>(readAdjustSeen);
-  if (seen.includes(key)) return null;
+  useDismissals();
+  if (isDismissed(`adjust:${key}`) || phoneMemory(seen).includes(key)) return null;
   return (
     <AlertCard
       tone="blue"
@@ -1336,12 +1344,9 @@ function AdjustedCard({ adj }: { adj: { deltaCents: number; note: string; at: st
       data={{ 'data-adjust-note': true, 'data-adjust-home': true }}
       onX={() => {
         const next = [...readAdjustSeen().filter((x) => x !== key), key].slice(-50);
-        try {
-          storageSet(ADJUST_SEEN_KEY, JSON.stringify(next));
-        } catch {
-          /* it simply shows again next time */
-        }
+        rememberOnPhone(ADJUST_SEEN_KEY, JSON.stringify(next));
         setSeen(next);
+        dismissOnSite([`adjust:${key}`]);
       }}
       xLabel="Credit adjusted"
     />
@@ -1377,7 +1382,8 @@ function FormatAlertCard({
   filled?: boolean;
 }) {
   const [seen, setSeen] = useState<string[]>(readFormatAlertSeen);
-  if (seen.includes(a.key)) return null;
+  useDismissals();
+  if (isDismissed(`format:${a.key}`) || phoneMemory(seen).includes(a.key)) return null;
   return (
     <AlertCard
       as="section"
@@ -1392,12 +1398,9 @@ function FormatAlertCard({
       onX={() => {
         const mine = [a.key];
         const next = [...readFormatAlertSeen().filter((x) => !mine.includes(x)), ...mine].slice(-50);
-        try {
-          storageSet(FORMAT_ALERT_SEEN_KEY, JSON.stringify(next));
-        } catch {
-          /* it simply shows again next time */
-        }
+        rememberOnPhone(FORMAT_ALERT_SEEN_KEY, JSON.stringify(next));
         setSeen(next);
+        dismissOnSite([`format:${a.key}`]);
       }}
     />
   );
@@ -1423,16 +1426,15 @@ function readAfterGameSeen(): string[] {
 function AfterGameCard({ g }: { g: GroupView }) {
   const tz = g.group.timezone;
   const [seen, setSeen] = useState<string[]>(readAfterGameSeen);
-  const card = afterGameCard(g.afterGame, seen, Date.parse(g.now), (iso) => formatShortDate(iso, tz), formatPrice);
+  useDismissals();
+  const closed = [...phoneMemory(seen), ...(g.afterGame ?? []).map((c) => c.id).filter((id) => isDismissed(`after:${id}`))];
+  const card = afterGameCard(g.afterGame, closed, Date.parse(g.now), (iso) => formatShortDate(iso, tz), formatPrice);
   if (!card) return null;
   const close = () => {
     const next = [...readAfterGameSeen().filter((x) => !card.ids.includes(x)), ...card.ids].slice(-50);
-    try {
-      storageSet(AFTER_GAME_SEEN_KEY, JSON.stringify(next));
-    } catch {
-      /* it simply shows again next time */
-    }
+    rememberOnPhone(AFTER_GAME_SEEN_KEY, JSON.stringify(next));
     setSeen(next);
+    dismissOnSite(card.ids.map((id) => `after:${id}`));
   };
   const data = { 'data-after-game': true, 'data-after-game-cents': String(card.cents) };
   if (g.alertCards === true) {
@@ -1475,7 +1477,9 @@ function MoneyNotes({ notes }: { notes: NonNullable<GroupView['moneyNotes']> }) 
   if (list.length === 0) return null;
   const gotIt = (id: string) => {
     setGone((g) => [...g, id]);
-    api('POST', '/api/money-note/seen', { id }).catch(() => setGone((g) => g.filter((x) => x !== id)));
+    api('POST', '/api/money-note/seen', { id })
+      .then(() => alsoForViewedPlayer('/api/money-note/seen', { id }))
+      .catch(() => setGone((g) => g.filter((x) => x !== id)));
   };
   return (
     <>
@@ -1505,16 +1509,14 @@ function MoneyNotes({ notes }: { notes: NonNullable<GroupView['moneyNotes']> }) 
 function FeeNotices({ g }: { g: GroupView }) {
   const [seen, setSeen] = useState<string[]>(readFeeSeen);
   const tz = g.group.timezone;
-  const list = (g.feeNotices ?? []).filter((n) => !seen.includes(n.id));
+  useDismissals();
+  const list = (g.feeNotices ?? []).filter((n) => !isDismissed(`fee:${n.id}`) && !phoneMemory(seen).includes(n.id));
   if (list.length === 0) return null;
   const dismiss = (id: string) => {
     const next = [...readFeeSeen().filter((x) => x !== id), id].slice(-50);
-    try {
-      storageSet(FEE_SEEN_KEY, JSON.stringify(next));
-    } catch {
-      /* it simply shows again next time */
-    }
+    rememberOnPhone(FEE_SEEN_KEY, JSON.stringify(next));
     setSeen(next);
+    dismissOnSite([`fee:${id}`]);
   };
   // Zip 11, Alert cards: "You no longer owe $14" with "Someone took your Tue, Nov 3 spot" under it, and Dismiss (same memory).
   if (g.alertCards === true) {
@@ -1674,6 +1676,7 @@ function ExtensionAlerts({ g, onChanged }: { g: GroupView; onChanged: () => Prom
     setClosed((c) => [...c, ...ids]);
     try {
       await api('POST', '/api/me/extension-seen', { sessionIds: ids });
+      await alsoForViewedPlayer('/api/me/extension-seen', { sessionIds: ids });
     } catch (err) {
       if (isDemo(err)) return;
       // It simply shows again next time.

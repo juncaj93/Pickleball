@@ -8,7 +8,8 @@ import type { PartnerPerson, PlayerPartnerView, PlayerTournamentView } from '../
 import { firstName } from '../../shared/partner';
 import { AlertCard } from '../AlertCard';
 import { Pickleball, Sheet } from '../ui';
-import { storageGet, storageSet } from '../lib';
+import { storageGet } from '../lib';
+import { dismissOnSite, isDismissed, phoneMemory, rememberOnPhone, useDismissals } from '../dismissals';
 import './partner.css';
 
 /** The group's players (the phone already has them): fills a name the server left out (someone asked who is not on the list yet). */
@@ -24,11 +25,8 @@ function readSeen(): string[] {
   }
 }
 function remember(key: string) {
-  try {
-    storageSet(SEEN_KEY, JSON.stringify([...readSeen().filter((x) => x !== key), key].slice(-60)));
-  } catch {
-    /* it simply shows again next time */
-  }
+  rememberOnPhone(SEEN_KEY, JSON.stringify([...readSeen().filter((x) => x !== key), key].slice(-60)));
+  dismissOnSite([`partner:${key}`]);
 }
 
 /** A name from the view, else from the group's players. */
@@ -67,6 +65,8 @@ export function PartnerCard({
   onFind?: () => void;
 }) {
   const [seen, setSeen] = useState<string[]>(readSeen);
+  useDismissals();
+  const closed = (key: string) => isDismissed(`partner:${key}`) || phoneMemory(seen).includes(key);
   if (p.locked || t.status === 'canceled' || t.status === 'ended') return null;
   const hide = (key: string) => () => {
     remember(key);
@@ -97,7 +97,7 @@ export function PartnerCard({
       />
     );
   }
-  if (p.turnedDown && !seen.includes(p.turnedDown.key)) {
+  if (p.turnedDown && !closed(p.turnedDown.key)) {
     const who = firstName(nameIn(roster, '', p.turnedDown.name));
     return (
       <AlertCard
@@ -116,7 +116,7 @@ export function PartnerCard({
   const partner = p.partner ? nameIn(roster, p.partner.id, p.partner.name) : '';
   if (p.state === 'pair' && p.partner) {
     const key = `pair:${t.id}:${p.partner.id}`;
-    if (seen.includes(key)) return null;
+    if (closed(key)) return null;
     const title = p.pairBy === 'organizer' ? `${org} paired you with ${firstName(partner)}.` : p.pairBy === 'me' ? `You and ${firstName(partner)} are a team.` : `${firstName(partner)} said yes. You’re a team.`;
     return (
       <AlertCard
@@ -141,7 +141,7 @@ export function PartnerCard({
   }
   if (p.state === 'asked' && p.partner) {
     const key = `wait:${t.id}:${p.partner.id}`;
-    if (seen.includes(key)) return null;
+    if (closed(key)) return null;
     return (
       <AlertCard
         as="section"
@@ -158,7 +158,7 @@ export function PartnerCard({
   }
   if (p.state === 'open') {
     const key = `open:${t.id}`;
-    if (seen.includes(key)) return null;
+    if (closed(key)) return null;
     return (
       <AlertCard
         as="section"

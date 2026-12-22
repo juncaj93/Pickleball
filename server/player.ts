@@ -1,4 +1,5 @@
 import { claimViaOf, takeBackOpen, takeBackUntil } from '../shared/payCheck';
+import { saveDismissals } from './dismissals';
 import { autoInNew } from './autoIn';
 import { courtReserveOn } from './courtReserve';
 import { awardSeen, playerAwardsFor, playerChampions, playerWins } from './tournamentEnd';
@@ -196,7 +197,7 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
   // Zip 144: the weekly upkeep's read (next weeks' games, ensureSessions just below) rides in the stamp's trip, as on admin Home since Zip 68.
   // Only while the trip-saver is on (off: nothing new is asked, exactly as before). The upkeep then answers from it; nothing writes in between.
   const upkeep = fewerDb(ctx)?.isFast() ? plannedStartsRead(group, ctx.nowMs) : null;
-  const { stamp: version, tour: stampTour, awards: stampAwards, owed: stampOwed } = await changeStampAndTour(ctx, group, meId, upkeep ? [upkeep] : []);
+  const { stamp: version, tour: stampTour, awards: stampAwards, owed: stampOwed, dismissed } = await changeStampAndTour(ctx, group, meId, upkeep ? [upkeep] : []);
   // Zip 121 auto-in: only when the upkeep makes a game (nothing is asked otherwise).
   await ensureSessions(ctx.db, group, ctx.nowMs, autoInNew(ctx, group));
   // SPEED_FEWER_QUERIES (server/speed.ts): the reads below that do not depend on each other, in ONE trip (nothing when it is off).
@@ -373,6 +374,8 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
     players: players.map((p) => ({ id: p.id, name: p.display_name })),
     me: me ? { id: me.id, name: me.display_name, ...(Number(me.pays_another_way) === 1 ? { paysAnotherWay: true as const } : {}) } : null,
     viewingAs: !!viewAsName,
+    // Zip 178: the alerts this player closed, on any phone (server/dismissals.ts).
+    ...(me && dismissed ? { dismissed } : {}),
     timeShift,
     motion: await motionFor(ctx, group.id),
     payAlways: await payAlwaysFor(ctx, group.id),
@@ -500,10 +503,17 @@ export async function pickName(ctx: Ctx, body: Record<string, unknown>) {
  * Only the organizer's own player can save it, never in View as, only while the switch is Just me and the kill switch allows it; anyone else gets
  * a quiet "applied: false" and nothing is saved. Look only: it changes how the organizer's own player sees the player screens, nobody else's.
  */
-/** POST /api/money-note/seen { id }: "Got it" on a Money change note (server/moneyNote.ts). The organizer's View as never writes it. */
+/** POST /api/me/alerts-dismiss { keys } (Zip 178): an X or Dismiss on an alert. In View as it saves under the player being viewed. */
+export async function playerAlertsDismiss(ctx: Ctx, body: Record<string, unknown>) {
+  const { group, playerId } = await viewer(ctx);
+  if (!playerId) throw new HttpError(401, 'pick_name', 'Pick your name first.');
+  return saveDismissals(ctx, group, playerId, body);
+}
+
+/** POST /api/money-note/seen { id }: "Got it" on a Money change note (server/moneyNote.ts). Zip 178: View as saves it for that player. */
 export async function moneyNoteSeen(ctx: Ctx, body: Record<string, unknown>) {
-  const { group, playerId, viewAsName } = await viewer(ctx);
-  if (!playerId || viewAsName) return { ok: true, applied: false };
+  const { group, playerId } = await viewer(ctx);
+  if (!playerId) return { ok: true, applied: false };
   return markMoneyNoteSeen(ctx, group, playerId, body);
 }
 
@@ -905,10 +915,9 @@ export async function playerExtensionPaidRoute(ctx: Ctx, body: Record<string, un
   return playerExtensionPaid(ctx, who.group, who.playerId, p?.display_name ?? 'A player', body);
 }
 
-/** POST /api/me/extension-seen { sessionIds }: Zip 31, the X on an extra time alert. */
+/** POST /api/me/extension-seen { sessionIds }: Zip 31, the X on an extra time alert. Zip 178: View as saves it for that player. */
 export async function playerExtensionSeenRoute(ctx: Ctx, body: Record<string, unknown>) {
   const who = await viewer(ctx);
-  refuseDemo(ctx, who);
   if (!who.playerId) throw new HttpError(401, 'pick_name', 'Pick your name first.');
   return playerExtensionSeen(ctx, who.group, who.playerId, body);
 }
