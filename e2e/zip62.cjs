@@ -223,7 +223,7 @@ async function main() {
     await stage(s);
     for (const scheme of SCHEMES)
       for (const width of SIZES)
-        await check(`A-C ${s}: first look as before, then the card with the fresh games and no placeholder (${width} ${scheme})`, async () => {
+        await check(`A-C ${s}: first look as before, then the card no later than the fresh games (${width} ${scheme})`, async () => {
           const p = await phone({ width, scheme });
           // B: the first look on this phone (nothing remembered): the placeholder holds the place until the file is here, as before.
           const first = await open(p, 'Parker');
@@ -234,7 +234,9 @@ async function main() {
           // A: the next open: the file starts before the games answer is back, and the card is drawn in the same moment as the fresh games.
           for (let i = 0; i < 2; i++) {
             const again = await open(p, null);
-            assert(again.shell === null, `no placeholder at any moment (${JSON.stringify(again)})`);
+            // Zip 180: the instant first view draws Home before the card's file can be here, so it may hold the card's place for a blink. Never once
+            // the fresh games are on screen: the real card is there by then.
+            assert(again.shell === null || (again.shell < again.card && again.card <= again.games), `the placeholder only before the fresh games (${JSON.stringify(again)})`);
             assert(again.cardWithGames === true, `the card was on screen in the same moment as the fresh games (${JSON.stringify(again)})`);
             assert(again.fileStart !== null && again.groupEnd !== null && again.fileStart < again.groupEnd, `the card's file started before the games answer was back (${JSON.stringify(again)})`);
           }

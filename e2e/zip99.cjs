@@ -70,6 +70,8 @@ function listFacts(page) {
     await check('A row would be first: no row, NEXT WEEK stays over the game, snow on the first game', async () => {
       await b.stage('zip86_next');
       const { page, ctx, errors } = await b.playerPage('Parker', { width: 390 });
+      // The card's own file comes after the page (the dev server sends it slowly the first time): until then a plain card holds its place.
+      await page.locator('[data-tournament]').first().waitFor({ timeout: 20000 });
       const off = await listFacts(page);
       assert(off.big, 'the big card shows');
       assert(!off.items.includes('row'), `no row: ${off.items}`);

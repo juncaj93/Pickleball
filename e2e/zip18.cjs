@@ -301,6 +301,8 @@ async function main() {
       // The pay card's entrance class: /?as= picks the name after the page is up (so the card "enters"); View as draws it on first load.
       // Motion only (reduced motion here, so nothing moves either way); not content.
       .replace(/ m-enter/g, '')
+      // The same attribute, written later when the page changed in place: always first here, so only a real difference counts.
+      .replace(/<button([^>]*?) data-gameday-owed="yes"([^>]*)>/g, '<button data-gameday-owed="yes"$1$2>')
       .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<id>');
   /** The player's page below the bars: the header (title, not you?, chip, sun, date) and everything in main. */
   const pageHtml = (page) =>
