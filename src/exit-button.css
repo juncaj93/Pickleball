@@ -20,10 +20,10 @@
   display: inline-grid;
   place-items: center;
   box-sizing: border-box;
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
   /* The circle is taller than the 24 px status line: pull it up so the card gets no taller. */
-  margin: -3px 0;
+  margin: -1px 0;
   padding: 0;
   border: 1.5px solid var(--pc-muted, var(--muted));
   border-radius: 50%;
@@ -32,14 +32,14 @@
   -webkit-tap-highlight-color: transparent;
 }
 .xb-btn svg {
-  width: 17px;
-  height: 17px;
+  width: 15px;
+  height: 15px;
 }
-/* A 44 by 44 px tap area centered on the circle, drawn invisibly (7 px past the 30 px circle on every side). */
+/* A 44 by 44 px tap area centered on the circle, drawn invisibly (10.5 px past the circle's 23 px inside edge on every side). */
 .xb-btn::before {
   content: '';
   position: absolute;
-  inset: -8.5px;
+  inset: -10.5px;
   border-radius: 12px;
 }
 .xb-btn:active {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MonthlyMoney } from '../../../shared/api';
 import { formatPrice } from '../../../shared/money';
-import { chargedWords, countedPastMonths, dollarsText, expectedTournament, monthRowOf, monthSubText, perCourtDollars, projectedCard, runningTotalOf, sinceLabel, soFarCard, type TotalsCard } from '../../../shared/totalsRefresh';
+import { chargedWords, countedPastMonths, dollarsText, expectedTournament, monthRowOf, monthSubText, perGameDollars, projectedCard, runningTotalOf, sinceLabel, soFarCard, type TotalsCard } from '../../../shared/totalsRefresh';
 import { ApiError, api, useDemoVersion, usePretend } from '../../lib';
 import { ErrorState, Spinner } from '../../ui';
 import type { AdminCtx } from '../Admin';
@@ -108,8 +108,8 @@ function useMonthAnswers(wanted: string[], version: unknown): MonthAnswers {
  * players' share. When the players paid MORE than the venue is owed it is a credit: green, with the word, never a minus sign.
  */
 function TotalsCardView({ kind, title, paidLabel, c, charged }: { kind: 'sf' | 'pj'; title: string; paidLabel: string; c: TotalsCard; charged: { court: string; membership: string } }) {
-  // Zip 76: per court is the regular games only (Alex's check on the $14 price); the big total has the tournaments too.
-  const per = perCourtDollars(c.regularNetCents, c.games);
+  // Zip 177: per court has the tournaments too, each one counted as 1 game.
+  const per = perGameDollars(c);
   const credit = c.netCents < 0;
   return (
     <section className={`tr-card ${kind}`} data-card={kind === 'sf' ? 'so-far' : 'projected'} aria-label={title}>

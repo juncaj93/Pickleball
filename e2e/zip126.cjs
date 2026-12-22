@@ -109,7 +109,7 @@ const tokenColor = (page, prop, token) =>
           const heads = (await page.locator('.tm-sk-table thead th').allInnerTexts()).map(flat);
           // Zip 152: Player, GP, the 2 dates, Chg, Rec (and Next while a tournament is open).
           const up = heads.map((h) => h.toUpperCase());
-          assert(up[0] === 'PLAYER' && up[1] === 'GP' && up[4] === 'CHG' && up[5] === 'REC', `heads ${JSON.stringify(heads)}`);
+          assert(up[0] === 'PLAYER' && up[1] === 'GP ▾' && up[4] === 'CHG' && up[5] === 'REC', `heads ${JSON.stringify(heads)}`);
           assert(!heads.includes('Current'), 'Current is gone');
           const ink = await tokenColor(page, 'color', '--ink');
           const ink2 = await tokenColor(page, 'color', '--ink-2');

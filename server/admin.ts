@@ -2441,7 +2441,17 @@ async function organizerNameOf(ctx: Ctx, group: GroupRow): Promise<string | null
   return row?.display_name ?? null;
 }
 
-/** GET /api/admin/activity?before=<iso>: History > Activity, newest first. */
+/**
+ * Zip 177: one player's lines: their own taps (their name, or "organizer as <name>") and anything done for them (the line names them by id or
+ * name; a late-night swap names who took over). Searches all of History, not just the pages already loaded. Only asked when a player is picked.
+ * The player comes from the group's own list in the same query, so it costs no extra trip.
+ */
+const PLAYER_LINES_SQL = ` AND EXISTS (SELECT 1 FROM players p WHERE p.id = ? AND p.group_id = a.group_id AND (
+       a.actor_label IN (p.display_name, 'organizer as ' || p.display_name)
+       OR json_extract(a.details_json, '$.playerId') = p.id
+       OR p.display_name IN (json_extract(a.details_json, '$.player'), json_extract(a.details_json, '$.name'), json_extract(a.details_json, '$.who'), json_extract(a.details_json, '$.swapIn'))))`;
+
+/** GET /api/admin/activity?before=<iso>&player=<id>: History > Activity, newest first. */
 export async function activity(ctx: Ctx): Promise<ActivityPage> {
   const group = await requireAdmin(ctx);
   const before = ctx.url.searchParams.get('before');
@@ -2451,10 +2461,11 @@ export async function activity(ctx: Ctx): Promise<ActivityPage> {
   // sign-in check already read), so the page's reads go in ONE trip while "Fewer database trips" is on: the list, the organizer's player and
   // name, and the phone codes (they were four trips one after another). Off: each read on its own, as before.
   const acting = await actingOthersFlags(ctx, group.id);
+  const player = ctx.url.searchParams.get('player');
   const list = {
     sql: `SELECT a.*, s.starts_at AS session_starts_at FROM admin_audit_log a LEFT JOIN sessions s ON s.id = a.session_id
-       WHERE a.group_id = ? AND a.created_at < ? ORDER BY a.created_at DESC LIMIT ?`,
-    values: [group.id, until, ACTIVITY_PAGE + 1] as unknown[],
+       WHERE a.group_id = ? AND a.created_at < ?${player ? PLAYER_LINES_SQL : ''} ORDER BY a.created_at DESC LIMIT ?`,
+    values: [group.id, until, ...(player ? [player] : []), ACTIVITY_PAGE + 1] as unknown[],
   };
   await fewerDb(ctx)?.prefetch([
     { kind: 'all', ...list },
