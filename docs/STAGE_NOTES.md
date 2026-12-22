@@ -10965,3 +10965,9 @@ History > Activity player filter (/api/admin/activity?player=id; older lines tha
 - One Request per player for all they owe, guests too; Remind has one line per player. With guests the request note names the player, so auto-paid can mark the seats; other requests keep the old note.
 - Checks: unit 5,708 passed, 1 failed (zip35-runner want-in, also on plain main). Browser: 23 of 29 scripts green plus zip176 and zip42-off; zip16, zip38, auto-credit, late-fees, admin-v2 and pay-always fail the same 28 checks on plain main. Player script limit 149.7 to 150.5 KB on purpose.
 - LIVE Tue Dec 22, 2026, about 12:34 PM Eastern (override flag). Deployment 6ed0f923-b348-4e6e-a0cb-fd566ec16cf3 (commit 65f2f8c), rollback 8333d21e-ddba-437c-8064-f8c93eb0eb6e (no database step). Restore point export-20261222173316; Time Travel 0000410a-00000000-00005149-aaf5f8fef7f51ba1a9028d8a44fdcec4. Integrity checks (22, 8, 14 columns) all 0 before and after. Read-only PIN check not done (no PIN).
+
+## 🎾180.instant-load (Tue Dec 22, 2026; no database change)
+- The instant first view (src/lastScreen.ts) now draws what the loaded Home draws; money still never goes on the phone. New field? The lists beside sanitize() force a choice (tests/zip180-saved-fields.test.ts). Rule: SITE_RULES "The saved copy shows what Home shows".
+- Money > Totals Projected: a settled game counts what So far collected; only open games are guessed (tests/zip180-projected.test.ts).
+- Player download limit raised on purpose (script 150.5 to 153.4 KB).
+- Checks: unit suite green apart from zip35-runner want-in (also on main); 22 player, saved-copy and money browser scripts green (zip12 updated); e2e/zip180.cjs compares both screens.
