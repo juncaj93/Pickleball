@@ -154,7 +154,7 @@ describe('anything not exact does nothing (and keeps no name or note)', () => {
     expect((await post(g, payment(g, { note: noteFor(g, games[0].startsAt, 'Emery'), payer: 'Emery Ross' }))).data.result).toBe('no_match');
     // PRIVACY: a non-match keeps only the ID, the amount, the time and the result.
     for (const r of rows(g)) expect(r).toMatchObject({ result: 'no_match', player_id: null, session_id: null, tournament_id: null, payer: null, note: null });
-    expect((await g.organizer.call('GET', '/api/admin/venmo-status')).data.line).toMatch(/· \$14\.00: ignored$/);
+    expect((await g.organizer.call('GET', '/api/admin/venmo-status')).data.line).toMatch(/· \$14\.00: ignored \(already paid\)$/);
   });
   it('the organizer is never marked (he pays the venue, not the group)', async () => {
     const { g, games } = await world();

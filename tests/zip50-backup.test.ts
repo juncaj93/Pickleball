@@ -112,7 +112,7 @@ describe('Zip 50: the backup holds the switches, price locks, alert settings and
     // Zip 56 (Alex): the four tournament tables joined the file (version 3); only the short-lived counters stay out.
     for (const t of ['tournaments', 'tournament_signups', 'tournament_level_history', 'tournament_tickets']) expect(BACKUP_TABLES as readonly string[], t).toContain(t);
     // Zip 159: the Venmo email log stays out too (120 days, payer names; every payment it marked is in session_players or tournament_tickets).
-    expect(Object.keys(BACKUP_LEFT_OUT).sort()).toEqual(['alert_dismissals', 'login_attempts', 'rate_events', 'venmo_seen']);
+    expect(Object.keys(BACKUP_LEFT_OUT).sort()).toEqual(['alert_dismissals', 'login_attempts', 'rate_events', 'venmo_held', 'venmo_seen']);
     // Zip 178: closed alerts stay out too (90 days; losing them only shows an old alert once more).
     // The world really has what the old file lost.
     expect(locksBefore.length).toBe(11);

@@ -10,12 +10,18 @@
 //  4. The subject is a "paid you" payment: "<Name> paid you $14.00" or "<Name> paid $14.00 to your Venmo account. ...". Never "You paid ..."
 //     (that is Alex paying someone), never a request or a charge.
 //  5. Venmo's own DKIM signature (d=venmo.com or under it) checks out and covers From, To and Subject; the body hash covers the whole body.
-//  6. The body has exactly one Transaction ID, and the subject's amount appears in it.
+//  6. (Zip 175) The Transaction ID in the body is the payment's ID: 19 digits on the "paid you" email, 17 capital letters and digits on the "to your
+//     Venmo account" one (only digits were read before, so Justin's, Dec 20, and Brandon's, Dec 21, were refused). An email with no single
+//     Transaction ID is NOT refused any more either: its ID is then made from Venmo's own signature (signatureId), so the same email forwarded twice still counts once. An email whose
+//     body does not show the subject's amount is passed on as `sure: false`: never marked by itself, only shown to Alex.
 //  7. Paid within the last 7 days (the signature's own time, else the Date header) and not in the future.
 // The amount comes from the signed subject. The note is a line of the body that is EXACTLY one of the site's notes (game or ticket); any other
-// note (a cafe, a friend, a sale) is passed on as null, so the site records "no match" and nothing else.
+// note (a cafe, a friend, a sale) is passed on as null: the words of a personal note never leave the Worker.
+//
+// Zip 175: a genuine Venmo email (every check above but the subject) whose subject has "paid" and a dollar amount in a shape nobody has seen is
+// passed on as "unknown" (never marked, shown to Alex with its subject). Every other Venmo email ("You paid ...", transfers) stays quiet.
 import { verifyDkim, type DkimKeyLookup } from './dkim';
-import { clean, collect, decodeWords, latin1, split, tidy } from './lightMime';
+import { clean, collect, cut, decodeWords, latin1, split, tidy } from './lightMime';
 import { bareAddress, htmlToLines, textToLines } from './waitlistEmail';
 
 export const VENMO_SENDER = 'venmo@venmo.com';
@@ -54,6 +60,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 
 export type VenmoPayment = {
   ok: true;
+  /** Venmo's Transaction ID, or (no single one in the email) signatureId(): "sig" and 40 hex characters. */
   txnId: string;
   amountCents: number;
   /** The payer's name from the subject ("Ryan Smith"). */
@@ -62,9 +69,16 @@ export type VenmoPayment = {
   note: string | null;
   /** When it was paid (the signature's time, else the Date header). */
   paidAtMs: number;
+  /** false: the body does not show the subject's amount, so nothing is marked by itself (Alex decides). */
+  sure: boolean;
 };
+/** A genuine Venmo email with "paid" and an amount in its subject, in a shape the site does not know (Zip 175). Never marked by itself. */
+export type VenmoUnknown = Omit<VenmoPayment, 'ok' | 'payer' | 'sure'> & { ok: 'unknown'; subject: string };
 export type VenmoRejected = { ok: false; reason: string; amountCents: number | null; txnId: string | null };
-export type VenmoRead = VenmoPayment | VenmoRejected;
+export type VenmoRead = VenmoPayment | VenmoUnknown | VenmoRejected;
+/** What the unsigned read gives: the ID may still be missing (it then comes from the signature). */
+type Unsigned<T> = T extends { txnId: string } ? Omit<T, 'txnId'> & { txnId: string | null } : never;
+export type VenmoUnsigned = Unsigned<VenmoPayment> | Unsigned<VenmoUnknown> | VenmoRejected;
 
 /** "$1,234.56" or "1234.56" to cents; null for anything else. */
 export function centsOf(text: string): number | null {
@@ -77,7 +91,9 @@ export function centsOf(text: string): number | null {
 /** The subject of a payment TO Alex: the payer and the amount, or null (any other kind of Venmo email). */
 export function paymentSubject(subject: string): { payer: string; amountCents: number } | null {
   const s = subject.replace(/\s+/g, ' ').trim();
-  const m = /^(.{1,80}?) paid you (\$[\d,]+\.\d{2})\.?$/.exec(s) ?? /^(.{1,80}?) paid (\$[\d,]+\.\d{2}) to your Venmo account\b/.exec(s);
+  // Two dollar signs: somebody's Venmo name holds an amount ("Ryan paid $14.00 to your Venmo account" sending one cent). Never read as a payment.
+  if (s.split('$').length !== 2) return null;
+  const m = /^(.{1,80}?) paid you (\$[\d,]+\.\d{2}) ?\.?$/i.exec(s) ?? /^(.{1,80}?) paid (\$[\d,]+\.\d{2}) to your Venmo account\b/i.exec(s);
   if (!m) return null;
   const payer = m[1].trim();
   // "You paid ..." is Alex paying someone else; a payer name never holds these words.
@@ -85,6 +101,24 @@ export function paymentSubject(subject: string): { payer: string; amountCents: n
   const amountCents = centsOf(m[2]);
   if (amountCents === null || amountCents <= 0 || amountCents > MAX_CENTS) return null;
   return { payer, amountCents };
+}
+
+/** The largest amount an unknown email's card may show ($999,999.99). */
+export const MAX_SHOWN_CENTS = 99_999_999;
+export const MAX_SUBJECT = 120;
+
+/**
+ * Zip 175: a subject that is not a known payment. Its amount when it says "paid" with a dollar amount and is not Alex paying ("You
+ * paid ...") or a bank transfer; else null (quietly ignored). Nothing about who paid is guessed.
+ */
+export function unknownPaidSubject(subject: string): { amountCents: number } | null {
+  const s = subject.replace(/\s+/g, ' ').trim();
+  if (paymentSubject(s) || !/\bpaid\b/i.test(s) || /^you (just )?(paid|sent|completed)\b/i.test(s) || /\btransfer\b(?! it\b)/i.test(s)) return null;
+  // The last amount: a payer's name comes first in Venmo's subjects, so an amount inside a name never wins.
+  const m = [...s.matchAll(/\$\s?(\d{1,3}(?:,\d{3})+|\d+)(\.\d{2})?(?!\d)/g)].pop();
+  if (!m) return null;
+  const amountCents = Number(m[1].replace(/,/g, '')) * 100 + (m[2] ? Number(m[2].slice(1)) : 0);
+  return Number.isSafeInteger(amountCents) && amountCents > 0 && amountCents <= MAX_SHOWN_CENTS ? { amountCents } : null;
 }
 
 const quoteMarks = /^["'“”‘’«»]+|["'“”‘’«»]+$/g;
@@ -133,18 +167,48 @@ function bodyLines(top: ReturnType<typeof split>): string[] {
   return lines.map((l) => clean(l));
 }
 
-/** The one note line in the site's format among the body's lines, or null (none, or two that differ). */
+/** A line that may be the site's note with only a plain label or a quote mark in front ("Note: Pickleball Mon Dec 21 - Brandon"). */
+const LABELED = /^(?:(?:note|memo|message)\s*:\s*)?["'“‘]?\s*(Pickleball (?:Sun|Mon|Tue|Wed|Thu|Fri|Sat) .*)$/i;
+const labeled = (l: string) => (l.length <= 200 ? (LABELED.exec(l)?.[1] ?? '') : '');
+
+/**
+ * The one note in the site's format among the body's lines, or null (none, or two that differ). A line that is exactly the note wins. Zip 175
+ * (Brandon, Dec 21): only when there is none, a game note after a label ("Note: ...") or cut over two lines is read too, because the "to your
+ * Venmo account" email may be laid out differently. The payer's own words in front ("For Blair: Pickleball ...") are never skipped: such a note
+ * is not read, so Alex gets the card.
+ */
 export function noteFrom(lines: string[]): string | null {
-  const notes = new Set<string>();
-  for (const l of lines) if (readSiteNote(l)) notes.add(tidyNote(l));
-  return notes.size === 1 ? [...notes][0] : null;
+  const only = (found: string[]) => {
+    const notes = new Set(found.filter((l) => l && readSiteNote(l)).map(tidyNote));
+    return { some: notes.size > 0, note: notes.size === 1 ? [...notes][0] : null };
+  };
+  const exact = only(lines);
+  if (exact.some) return exact.note;
+  const starts = lines.map(labeled);
+  const inside = only(starts);
+  if (inside.some) return inside.note;
+  return only(starts.slice(0, -1).map((l, i) => (l ? `${l} ${lines[i + 1]}` : ''))).note;
 }
 
-/** The Transaction ID: exactly one distinct number after "Transaction ID", else null. */
+/** Does the body show this amount: "$11.00", also cut into pieces by the layout ("$" "11" "00", the small raised cents) or "$11" for even dollars. */
+export function amountShown(lines: string[], cents: number): boolean {
+  const dollars = String(Math.floor(cents / 100));
+  const whole = `(?:${dollars}|${dollars.replace(/\B(?=(\d{3})+$)/g, ',')})`;
+  const small = String(cents % 100).padStart(2, '0');
+  const pieces = new RegExp(`\\$\\s*${whole}(?:\\s*\\.\\s*|\\s+)${small}(?!\\d)`);
+  const even = new RegExp(`\\$\\s*${whole}(?!\\s*[.,]?\\s*\\d)`);
+  const text = lines.join('\n');
+  return pieces.test(text) || (cents % 100 === 0 && even.test(text));
+}
+
+/** Venmo's two kinds of Transaction ID: a long number, or (the "to your Venmo account" email) exactly 17 capital letters and digits mixed. */
+const TXN_ID = /^(?:\d{6,30}|(?=[A-Z]*\d)[A-Z0-9]{17})$/;
+
+/** The Transaction ID: exactly one distinct one after "Transaction ID", else null. */
 export function txnIdFrom(lines: string[]): string | null {
   const ids = new Set<string>();
   const all = lines.join('\n');
-  for (const m of all.matchAll(/Transaction\s+ID[\s:#]*\n?\s*#?\s*(\d{6,30})\b/gi)) ids.add(m[1]);
+  for (const m of all.matchAll(/Transaction\s+ID[\s:#]*([a-z0-9]{6,31})(?![\w-])/gi)) if (TXN_ID.test(m[1])) ids.add(m[1]);
   return ids.size === 1 ? [...ids][0] : null;
 }
 
@@ -157,7 +221,7 @@ export function looksLikeVenmo(raw: Uint8Array): boolean {
 }
 
 /** The headers-and-body part of the checks (everything but the signature and the time). Pure. */
-export function readVenmoMail(envelopeFrom: string, raw: Uint8Array): VenmoRead {
+export function readVenmoMail(envelopeFrom: string, raw: Uint8Array): VenmoUnsigned {
   const reject = (reason: string, amountCents: number | null = null, txnId: string | null = null): VenmoRejected => ({ ok: false, reason, amountCents, txnId });
   if (raw.byteLength > VENMO_MAX_BYTES) return reject('too_big');
   const text = latin1(raw);
@@ -165,7 +229,8 @@ export function readVenmoMail(envelopeFrom: string, raw: Uint8Array): VenmoRead 
   const h = top.headers;
   const forwarded = forwardedByVenmoGmail(envelopeFrom, h.all('x-forwarded-for'));
   if (h.all('from').length !== 1 || h.all('to').length !== 1 || h.all('subject').length !== 1) return reject('repeated_header');
-  const subjectInfo = paymentSubject(clean(decodeWords(h.get('subject'))));
+  const subject = clean(decodeWords(h.get('subject')));
+  const subjectInfo = paymentSubject(subject);
   const amount = subjectInfo?.amountCents ?? null;
   const lines = bodyLines(top);
   const txnId = txnIdFrom(lines);
@@ -174,13 +239,16 @@ export function readVenmoMail(envelopeFrom: string, raw: Uint8Array): VenmoRead 
   const to = h.get('to').split(',').map((a) => bareAddress(decodeWords(a))).filter(Boolean);
   // Exactly that Gmail: a "+tag", dots or googlemail.com would also reach his inbox, but could be the address of someone else's Venmo account.
   if (to.length !== 1 || to[0] !== VENMO_GMAIL) return reject('not_to_alex', amount, txnId);
-  if (!subjectInfo) return reject('not_a_payment', amount, txnId);
-  if (!txnId) return reject('no_transaction_id', amount, null);
-  const amountText = (subjectInfo.amountCents / 100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  if (!lines.some((l) => l.includes(`$${amountText}`) || l.includes(`$ ${amountText}`))) return reject('amount_not_in_body', amount, txnId);
   const dateMs = Date.parse(h.get('date'));
+  if (!subjectInfo) {
+    const odd = unknownPaidSubject(subject);
+    if (!odd) return reject('not_a_payment', amount, txnId);
+    if (!Number.isFinite(dateMs)) return reject('no_date', odd.amountCents, txnId);
+    return { ok: 'unknown', txnId, amountCents: odd.amountCents, subject: cut(subject.replace(/\s+/g, ' ').trim(), MAX_SUBJECT), note: noteFrom(lines), paidAtMs: dateMs };
+  }
   if (!Number.isFinite(dateMs)) return reject('no_date', amount, txnId);
-  return { ok: true, txnId, amountCents: subjectInfo.amountCents, payer: subjectInfo.payer, note: noteFrom(lines), paidAtMs: dateMs };
+  const sure = amountShown(lines, subjectInfo.amountCents);
+  return { ok: true, txnId, amountCents: subjectInfo.amountCents, payer: subjectInfo.payer, note: noteFrom(lines), paidAtMs: dateMs, sure };
 }
 
 /** When the payment counts as made, and is it fresh: the signature's own time when it has one (it is signed), else the Date header. */
@@ -199,25 +267,55 @@ export async function checkVenmoMail(envelopeFrom: string, raw: Uint8Array, nowM
   if (dkim.timestampMs === null && !dkim.signedHeaders.includes('date')) return { ok: false, reason: 'dkim_date_unsigned', amountCents: read.amountCents, txnId: read.txnId };
   const fresh = freshness(read.paidAtMs, dkim.timestampMs, nowMs);
   if (!fresh.ok) return { ok: false, reason: 'too_old', amountCents: read.amountCents, txnId: read.txnId };
-  return { ...read, paidAtMs: fresh.atMs };
+  return { ...read, txnId: read.txnId ?? (await signatureId(dkim.signature)), paidAtMs: fresh.atMs };
 }
 
-/** What the site accepts from the Worker for a payment (anything off shape is refused). */
-export function verifyPaymentBody(body: Record<string, unknown>): Omit<VenmoPayment, 'ok'> | null {
-  const { txnId, amountCents, payer, note, paidAtMs } = body;
-  if (typeof txnId !== 'string' || !/^\d{6,30}$/.test(txnId)) return null;
-  if (typeof amountCents !== 'number' || !Number.isSafeInteger(amountCents) || amountCents <= 0 || amountCents > MAX_CENTS) return null;
-  if (typeof payer !== 'string' || !payer.trim() || payer.length > 80) return null;
+/**
+ * Zip 175: the ID of a payment email that shows no single Transaction ID: a fingerprint of Venmo's own signature on it. The signature covers
+ * the whole email and its time, so two payments never share one, and the same email forwarded again always has the same one.
+ */
+export async function signatureId(signature: string): Promise<string> {
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(signature)));
+  return `sig${[...hash.subarray(0, 20)].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
+}
+const isPaymentId = (id: string): boolean => TXN_ID.test(id) || /^sig[0-9a-f]{40}$/.test(id);
+
+/** The parts a payment and an unknown email share, checked. */
+function verifyCommon(body: Record<string, unknown>, maxCents: number): { txnId: string; amountCents: number; note: string | null; paidAtMs: number } | null {
+  const { txnId, amountCents, note, paidAtMs } = body;
+  if (typeof txnId !== 'string' || !isPaymentId(txnId)) return null;
+  if (typeof amountCents !== 'number' || !Number.isSafeInteger(amountCents) || amountCents <= 0 || amountCents > maxCents) return null;
   if (note !== null && (typeof note !== 'string' || note.length > 140 || !readSiteNote(note))) return null;
   if (typeof paidAtMs !== 'number' || !Number.isFinite(paidAtMs)) return null;
-  return { txnId, amountCents, payer: clean(payer).replace(/\s+/g, ' ').trim(), note: note === null ? null : tidyNote(note), paidAtMs };
+  return { txnId, amountCents, note: note === null ? null : tidyNote(note), paidAtMs };
 }
 
-/** What the site accepts for a refusal: only an amount and an ID, each optional. */
-export function verifyRejectedBody(body: Record<string, unknown>): { txnId: string | null; amountCents: number | null } | null {
+/** What the site accepts from the Worker for a payment (anything off shape is refused). `sure` missing (an older Worker): sure. */
+export function verifyPaymentBody(body: Record<string, unknown>): Omit<VenmoPayment, 'ok'> | null {
+  const c = verifyCommon(body, MAX_CENTS);
+  const { payer, sure } = body;
+  if (!c || typeof payer !== 'string' || !payer.trim() || payer.length > 80 || (sure !== undefined && typeof sure !== 'boolean')) return null;
+  return { ...c, payer: clean(payer).replace(/\s+/g, ' ').trim(), sure: sure !== false };
+}
+
+/** Zip 175: what the site accepts for an unknown "paid" email. */
+export function verifyUnknownBody(body: Record<string, unknown>): Omit<VenmoUnknown, 'ok'> | null {
+  const c = verifyCommon(body, MAX_SHOWN_CENTS);
+  const { subject } = body;
+  if (!c || typeof subject !== 'string' || !subject.trim() || subject.length > MAX_SUBJECT) return null;
+  return { ...c, subject: clean(subject).replace(/\s+/g, ' ').trim() };
+}
+
+/** Zip 175: why the Worker refused an email, in the two words the site needs: not a payment to Alex at all, or a check that failed. */
+export type RejectWhy = 'not_to_you' | 'unverified';
+export const rejectWhy = (reason: string): RejectWhy => (reason === 'not_a_payment' || reason === 'not_to_alex' ? 'not_to_you' : 'unverified');
+
+/** What the site accepts for a refusal: only an amount, an ID and the short why, each optional. */
+export function verifyRejectedBody(body: Record<string, unknown>): { txnId: string | null; amountCents: number | null; why: RejectWhy | null } | null {
   const txnId = body.txnId ?? null;
   const amountCents = body.amountCents ?? null;
-  if (txnId !== null && (typeof txnId !== 'string' || !/^\d{6,30}$/.test(txnId))) return null;
-  if (amountCents !== null && (typeof amountCents !== 'number' || !Number.isSafeInteger(amountCents) || amountCents <= 0 || amountCents > MAX_CENTS)) return null;
-  return { txnId: txnId as string | null, amountCents: amountCents as number | null };
+  if (txnId !== null && (typeof txnId !== 'string' || !TXN_ID.test(txnId))) return null;
+  if (amountCents !== null && (typeof amountCents !== 'number' || !Number.isSafeInteger(amountCents) || amountCents <= 0 || amountCents > MAX_SHOWN_CENTS)) return null;
+  const why = body.why === 'not_to_you' || body.why === 'unverified' ? body.why : null;
+  return { txnId: txnId as string | null, amountCents: amountCents as number | null, why };
 }

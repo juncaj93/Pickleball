@@ -2,39 +2,17 @@
 // Players sheet's "Pays another way" switch (players.pays_another_way, migration 0036).
 //
 // Speed: the dashboard builds the list from rows it already reads (the games' seats, the Home tournament's tickets, the owed tickets) plus ONE
-// small read of Zip 159's "would mark paid" rows, sent in the dashboard's shared trip (server/admin.ts dashboardReads): no new trip.
+// small read of Zip 159's "would mark paid" rows (server/venmoCards.ts venmoHomeRead), sent in the dashboard's shared trip: no new trip.
 import type { Ctx } from './context';
 import { HttpError } from './http';
 import * as v from './validate';
-import { audit, type GroupRow, type PlayerRow, type ReadSpec, type RosterRow, type SessionRow } from './repo';
+import { audit, type GroupRow, type PlayerRow, type RosterRow, type SessionRow } from './repo';
 import { requireAdmin } from './auth';
 import { isPaymentClaim, moneySeen, seatCredit, type CreditRow } from '../shared/credit';
 import { lateFeeKind } from '../shared/lateFees';
 import { OWED_MARK } from '../shared/tournamentTickets';
 import type { AdminOwedTicket, AdminTournamentView } from '../shared/tournament';
 import { venmoSaw, type PayCheck, type VenmoSeenClaim } from '../shared/payCheck';
-
-/** "Would mark paid" rows are looked at this far back (a claim older than this has its card regardless). */
-const SEEN_DAYS = 30;
-
-/** Zip 159's matches while its switch was off ("would mark paid"): who, which game or tournament, how much. Rides the dashboard's trip. */
-export const venmoSeenRead = (groupId: string, nowMs: number): ReadSpec => ({
-  sql: `SELECT player_id, session_id, tournament_id, amount_cents FROM venmo_seen WHERE group_id = ? AND result = 'would_mark' AND received_at > ?`,
-  values: [groupId, new Date(nowMs - SEEN_DAYS * 86_400_000).toISOString()],
-});
-
-export async function venmoSeenClaims(ctx: Ctx, groupId: string): Promise<VenmoSeenClaim[]> {
-  const q = venmoSeenRead(groupId, ctx.nowMs);
-  const rows = await ctx.db
-    .prepare(q.sql)
-    .bind(...q.values)
-    .all<{ player_id: string | null; session_id: string | null; tournament_id: string | null; amount_cents: number | null }>()
-    .then((r) => r.results ?? [])
-    .catch(() => []);
-  return rows
-    .filter((r) => !!r.player_id)
-    .map((r) => ({ playerId: r.player_id!, sessionId: r.session_id, tournamentId: r.tournament_id, amountCents: r.amount_cents === null ? null : Number(r.amount_cents) }));
-}
 
 /** When an I paid was tapped: claim_at, or the time after 'owed:' for an I paid on an owed ticket. */
 const claimTime = (claimAt: string | null | undefined): string | null => {

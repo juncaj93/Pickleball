@@ -1,4 +1,6 @@
-import { payChecksOf, venmoSeenClaims, venmoSeenRead } from './payCheck';
+import { payChecksOf } from './payCheck';
+import { venmoAutoPaidOn } from './venmoAutoPaid';
+import { dropHeld, venmoCardsOf, venmoHome, venmoHomeRead } from './venmoCards';
 import { takeBackOpen, takeBackUntil } from '../shared/payCheck';
 import { readOnlyPin, viewOnlyCookie } from './viewOnly';
 import { lastCallFor, lastCallForAll, setLastCallForAll } from './lastCall';
@@ -201,7 +203,7 @@ async function dashboardReads(ctx: Ctx, group: GroupRow, tourOn: boolean): Promi
     // Zip 108: the History tab's green number, only when the phone sent its last-seen time.
     ...historyNewReads(ctx, group.id),
     // Zip 160: the Venmo emails seen for an I paid while Venmo auto-paid is off (the Check cards), in this same trip.
-    all(venmoSeenRead(group.id, ctx.nowMs)),
+    all(venmoHomeRead(group.id, ctx.nowMs)),
     // Zip 68: the rest of the screen's reads, in the order the screen asks them.
     ...(adminR2 ? [all(adminHiddenPlayersRead(group.id))] : []),
     // Players "Spent" (round 3): every game, every seat, and the credit pot a second time (the money picture asks it first).
@@ -282,7 +284,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     // Zip 108: the History tab's green number (only with the phone's last-seen time), in this same trip.
     ...historyNewReads(ctx, group.id),
     // Zip 160: the Venmo emails seen for an I paid while Venmo auto-paid is off (the Check cards).
-    { kind: 'all', ...venmoSeenRead(group.id, ctx.nowMs) },
+    { kind: 'all', ...venmoHomeRead(group.id, ctx.nowMs) },
   ]);
   const settings = settingsOf(group);
   const players = await getPlayers(ctx.db, group.id);
@@ -417,6 +419,13 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
   const ticketsOwed = tour.on ? await ticketsOwedAdmin(ctx, group.id) : [];
   // Zip 160: the I paids no Venmo email has been seen for (the "Check Ryan's $14" cards; the page shows each 5 minutes after the tap, or at
   // once for "Pays another way"). From the rows read above and one small read that rode the trip above.
+  const venmo = await venmoHome(ctx, group.id);
+  // Zip 175: the payments the site could not match, one quiet card each, only while Venmo auto-paid is on. From rows already read. A finished one
+  // (its seat was marked paid somewhere else, or 14 days old) is deleted after this answer is sent.
+  const held = venmo.held.length ? venmoCardsOf({ held: venmo.held, sessions, rosters, ledger, players, group, tour: tourView, tz: group.timezone, nowMs: ctx.nowMs }) : { cards: [], gone: [] };
+  // Off: no cards. The view-only PIN never sees who paid Alex.
+  if (held.cards.length && (viewOnlyCookie(ctx) || !(await venmoAutoPaidOn(ctx, group.id)))) held.cards = [];
+  if (held.gone.length) ctx.waitUntil(dropHeld(ctx, group.id, held.gone).catch(() => {}));
   const payChecks = payChecksOf({
     sessions,
     rosters,
@@ -426,8 +435,9 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     organizerId,
     tour: tourView,
     owed: ticketsOwed,
-    seen: await venmoSeenClaims(ctx, group.id),
-  });
+    seen: venmo.seen,
+    // An email did come for these: their own card asks, so "nothing in your email yet" would be wrong and a second card for one payment.
+  }).filter((c) => !held.cards.some((h) => h.playerId === c.playerId && (c.kind === 'game' ? h.sessionId === c.sessionId : h.tournamentId === c.tournamentId)));
   // Zip 95 (🎾95.level check): after a tournament ends, who played above their level (the card at the top of Home; the read rode the trip above).
   const levelCheck = tour.on ? await levelCheckAdmin(ctx, group, organizerId) : null;
   // Zip 108 (🎾108.badges): Activity entries by anyone but the organizer since this phone last left History (capped; the read rode the trip above).
@@ -491,6 +501,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     creditLedger,
     refundRequests: await pendingRequestViews(ctx, group),
     payChecks,
+    ...(held.cards.length ? { venmoCards: held.cards } : {}),
     paymentClaims: sessions.flatMap((s) =>
       (rosters.get(s.id) ?? [])
         .filter((r) =>
@@ -1663,6 +1674,8 @@ export async function applyPayment(
   seen: string | null = null,
   /** Zip 159: more details for the History line of a Mark paid (the Venmo email's `venmo: true`). Absent: exactly as before. */
   auditExtra?: Record<string, unknown>,
+  /** Zip 175: an Unmark that only takes off an I paid still waiting (one confirmed at the same moment stays, nothing changes). */
+  onlyClaim = false,
 ) {
   const roster = await loadRoster(ctx.db, session.id);
   // The organizer pays the venue, not the other players. Their Mark paid / Unmark mean "Court paid" / "Court due".
@@ -1858,12 +1871,12 @@ export async function applyPayment(
       // The money back from this payment (paid above the final price), and (Zip 49 review) credit a trim gave back from this still-paid seat,
       // go back together: Zip 52, all or nothing with the "unpaid" step below (or the Unmark is refused below and nothing moves).
       // Zip 167 (review): a player's own Didn't pay never ends credit on a seat that was confirmed in the meantime (self_paid_at gone).
-      ...undoSeatBackStatements(ctx.db, session.id, playerId, ctx.nowIso, finalizeAsRead, !!self),
+      ...undoSeatBackStatements(ctx.db, session.id, playerId, ctx.nowIso, finalizeAsRead, !!self || onlyClaim),
       ctx.db
         .prepare(
           `UPDATE session_players SET payment_status = CASE WHEN status = 'confirmed'${fee ? ` OR ${OPEN_FEE('session_players')}` : ''} THEN 'unpaid' ELSE 'not_applicable' END,
              paid_at = NULL, payment_amount_cents = NULL, self_paid_at = NULL, payment_updated_at = ?1, updated_at = ?1
-           WHERE session_id = ?2 AND player_id = ?3 AND payment_status = 'paid' AND refunded_at IS NULL${self ? ' AND self_paid_at IS NOT NULL' : ''}
+           WHERE session_id = ?2 AND player_id = ?3 AND payment_status = 'paid' AND refunded_at IS NULL${self || onlyClaim ? ' AND self_paid_at IS NOT NULL' : ''}
              AND NOT EXISTS (SELECT 1 FROM credit_ledger WHERE kind = 'kept' AND session_id = ?2 AND player_id = ?3 AND ended_at IS NULL AND reason = 'finalized')
              AND NOT ${TRIM_BACK_LIVE}
              AND (SELECT COALESCE(finalized_at, '') || ':' || COALESCE(final_price_cents, -1) FROM sessions WHERE id = ?2) = ?4`,

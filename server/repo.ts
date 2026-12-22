@@ -120,6 +120,8 @@ export interface RosterRow {
   confirm_seq: number | null;
   attendance_confirmed_at: string | null;
   payment_status: PaymentStatus;
+  /** When its payment last changed (every roster read is sp.*). */
+  payment_updated_at?: string | null;
   paid_at: string | null;
   /** The player marked it paid themselves ("I paid"). */
   self_paid_at: string | null;

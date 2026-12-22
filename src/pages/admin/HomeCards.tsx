@@ -17,6 +17,7 @@ import '../../finalize.css';
 import { AcIcon, AcTitle, AlertCard } from '../../AlertCard';
 import { splitFirst } from '../../../shared/zip11';
 import { payCheckSub, payCheckTitle, type PayCheck } from '../../../shared/payCheck';
+import { type VenmoCard, venmoCardTitle } from '../../../shared/venmoAutoPaid';
 import { type GamePrice, gameFinalPreview, viewPrice } from '../../../shared/gameLength';
 import type { ExtraMinutes } from '../../../shared/extension';
 import { WhoPlayedTiles } from './ExtendedTime';
@@ -420,6 +421,54 @@ export function PaymentClaimCard({ ctx, c }: { ctx: AdminCtx; c: AdminDashboard[
         </button>
       </div>
     </article>
+  );
+}
+
+/**
+ * Zip 175 (🎾175.venmo): "$28.00 from Ryan Smith" / "Tue, Dec 22", a Venmo payment the site could not match by itself (server/venmoCards.ts).
+ * Two buttons: Mark paid (the note names one player and one game or ticket) or Pick who (opens that game's Players sheet; no game: the Money
+ * tab), and Ignore. Any of them takes the card away for good.
+ */
+export function VenmoCardCard({ ctx, c, onMoney }: { ctx: AdminCtx; c: VenmoCard; onMoney?: () => void }) {
+  const { busy, run } = useRun(ctx);
+  const title = venmoCardTitle(c);
+  const answer = (action: 'paid' | 'pick' | 'ignore', done?: string) =>
+    run(() => api('POST', `/api/admin/venmo-card/${c.id}`, { action }), done, {
+      key: `venmo:${c.id}`,
+      patch: (d) => ({ ...d, venmoCards: (d.venmoCards ?? []).filter((x) => x.id !== c.id) }),
+      what: action === 'paid' ? 'Mark paid' : action === 'pick' ? 'Pick who' : 'Ignore',
+    });
+  const pick = () => {
+    void answer('pick');
+    if (c.sessionId) ctx.open('roster', c.sessionId);
+    else onMoney?.();
+  };
+  return (
+    <AlertCard
+      tone="amber"
+      icon="owe"
+      label={title}
+      titleAs="h3"
+      data={{ 'data-venmo-card': c.id }}
+      title={title}
+      sub={c.sub || undefined}
+      actions={
+        <>
+          {c.action === 'paid' ? (
+            <button className="ac-btn" disabled={busy} data-venmo-paid onClick={() => answer('paid', `${c.name} is paid`)}>
+              Mark paid
+            </button>
+          ) : (
+            <button className="ac-btn" disabled={busy} data-venmo-pick onClick={pick}>
+              Pick who
+            </button>
+          )}
+          <button className="ac-btn ac-out" disabled={busy} data-venmo-ignore onClick={() => answer('ignore', 'Ignored')}>
+            Ignore
+          </button>
+        </>
+      }
+    />
   );
 }
 

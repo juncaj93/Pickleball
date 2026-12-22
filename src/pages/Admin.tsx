@@ -38,7 +38,7 @@ import { CourtsChoice } from './admin/EditGame';
 import { type SheetKind, SessionCard, SessionSheets } from './admin/Sessions';
 import { buildTodo, homeBadgeCount, lateDrops, type TodoItem } from './admin/todo';
 import { useAlertDismissals } from './admin/alertDismiss';
-import { FinalizeCard, PayCheckCard, PaymentClaimCard, RefundRequestCard } from './admin/HomeCards';
+import { FinalizeCard, PayCheckCard, PaymentClaimCard, RefundRequestCard, VenmoCardCard } from './admin/HomeCards';
 import { VenueAlertCards } from './admin/VenueAlert';
 import { VenueConflictCards } from './admin/VenueHours';
 import { TournamentHomeCard } from './admin/Tournament';
@@ -472,7 +472,7 @@ function Dashboard({ d, reload, quiet, live }: { d: AdminDashboard; reload: () =
       />
       {tab !== 'settings' && !r2 && <UpdatedLine at={checkedAt} />}
       <main className={`page has-tabs stack-lg${tab === 'settings' ? '' : ' admin-page'}`}>
-        {tab === 'home' && <HomeTab key={fresh} ctx={ctx} onHistory={() => pickTab('history')} />}
+        {tab === 'home' && <HomeTab key={fresh} ctx={ctx} onHistory={() => pickTab('history')} onMoney={() => pickTab('money')} />}
         {tab === 'players' && <TabSlot key={fresh} id="players" ctx={ctx} />}
         {tab === 'money' && <TabSlot key={fresh} id="money" ctx={ctx} />}
         {/* The new History keeps its NEW group when you tap the History tab again (that is not leaving the tab). */}
@@ -562,14 +562,14 @@ function UpdatedLine({ at }: { at: number }) {
 
 // ---------- Needs attention ----------
 
-function HomeTab({ ctx, onHistory }: { ctx: AdminCtx; onHistory?: () => void }) {
+function HomeTab({ ctx, onHistory, onMoney }: { ctx: AdminCtx; onHistory?: () => void; onMoney?: () => void }) {
   const nowMs = useServerNow(ctx.d.now);
   // Zip 160: the moving clock, so a Check card shows 5 minutes after the tap without a new load.
   const items = buildTodo(ctx.d, nowMs);
   // Order: refund requests, then "Do this now", then games to finalize, then the text cards, then the rest.
   // Money that waits on the organizer's answer: cash-out requests and unconfirmed I paid on seats that left.
   // Zip 160: the Check cards ("Check Ryan's $14") join them, after the cash outs and older claims, newest first.
-  const refunds: TodoItem[] = items.filter((i) => i.kind === 'refund_request' || i.kind === 'payment_claim' || i.kind === 'pay_check');
+  const refunds: TodoItem[] = items.filter((i) => i.kind === 'refund_request' || i.kind === 'payment_claim' || i.kind === 'venmo_card' || i.kind === 'pay_check');
   // A game still asked "Did you guys play?" has only that card; its Finalize card comes after "Yes, we played".
   // The same moving clock as the Do this now card, so the two always agree (also past midnight with no reload).
   const asking = new Set(courtCards(ctx.d, nowMs, `${window.location.origin}/admin`).filter((c) => c.kind === 'played').map((c) => c.session.id));
@@ -579,7 +579,7 @@ function HomeTab({ ctx, onHistory }: { ctx: AdminCtx; onHistory?: () => void }) 
   const oneMoneyCard = ctx.d.venmoRequest === true;
   const rest = items.filter((i) => i.kind !== 'finalize' && !refunds.includes(i) && !(oneMoneyCard && (i.kind === 'tonight' || i.kind === 'owed')));
   const key = (item: TodoItem) =>
-    item.kind + ('session' in item ? item.session.id : 'request' in item ? item.request.id : 'claim' in item ? `${item.claim.sessionId}:${item.claim.playerId}` : 'check' in item ? item.check.key : '');
+    item.kind + ('session' in item ? item.session.id : 'request' in item ? item.request.id : 'claim' in item ? `${item.claim.sessionId}:${item.claim.playerId}` : 'check' in item ? item.check.key : 'card' in item ? item.card.id : '');
   // Preview only (shared/previewCalm.ts): just this zip's cards (Zip 35: Second Chance) and the games list; no money piles ("who hasn't paid",
   // Mark paid, Request, Remind), no Finalize cards. ?alerts=all shows every card.
   if (ctx.d.previewCalm === true) {
@@ -615,12 +615,12 @@ function HomeTab({ ctx, onHistory }: { ctx: AdminCtx; onHistory?: () => void }) 
         {/* Zip 55 "Tournaments" (only while on): the open tournament, first on Home (it is that zip's card). */}
         <TournamentHomeCard ctx={ctx} />
         {/* Zip 160: the Check cards ("Check Ryan's $14") are this zip's cards, so the calm preview shows them too. */}
-        {refunds.some((i) => i.kind === 'pay_check') && (
+        {refunds.some((i) => i.kind === 'pay_check' || i.kind === 'venmo_card') && (
           <section className="stack" aria-label="Check payments">
             {refunds
-              .filter((i) => i.kind === 'pay_check')
+              .filter((i) => i.kind === 'pay_check' || i.kind === 'venmo_card')
               .map((item) => (
-                <TodoCard key={key(item)} ctx={ctx} item={item} />
+                <TodoCard key={key(item)} ctx={ctx} item={item} onMoney={onMoney} />
               ))}
           </section>
         )}
@@ -668,7 +668,7 @@ function HomeTab({ ctx, onHistory }: { ctx: AdminCtx; onHistory?: () => void }) 
       {refunds.length > 0 && (
         <section className="stack" aria-label="Cash out requests">
           {refunds.map((item) => (
-            <TodoCard key={key(item)} ctx={ctx} item={item} />
+            <TodoCard key={key(item)} ctx={ctx} item={item} onMoney={onMoney} />
           ))}
         </section>
       )}
@@ -706,7 +706,7 @@ function when(s: AdminSessionView, tz: string) {
   return `${formatShortDate(s.startsAt, tz)} · ${formatTimeRange(s.startsAt, s.endsAt, tz)}`;
 }
 
-function TodoCard({ ctx, item }: { ctx: AdminCtx; item: TodoItem }) {
+function TodoCard({ ctx, item, onMoney }: { ctx: AdminCtx; item: TodoItem; onMoney?: () => void }) {
   const tz = ctx.d.group.timezone;
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -797,6 +797,7 @@ function TodoCard({ ctx, item }: { ctx: AdminCtx; item: TodoItem }) {
 
   if (item.kind === 'refund_request') return <RefundRequestCard ctx={ctx} r={item.request} />;
   if (item.kind === 'payment_claim') return <PaymentClaimCard ctx={ctx} c={item.claim} />;
+  if (item.kind === 'venmo_card') return <VenmoCardCard ctx={ctx} c={item.card} onMoney={onMoney} />;
   if (item.kind === 'pay_check') return <PayCheckCard ctx={ctx} c={item.check} />;
   if (item.kind === 'finalize') return <FinalizeCard ctx={ctx} s={item.session} />;
 

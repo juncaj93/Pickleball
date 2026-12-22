@@ -17,7 +17,8 @@ export interface DkimKeyLookup {
 }
 
 export type DkimResult =
-  | { ok: true; domain: string; selector: string; signedHeaders: string[]; timestampMs: number | null }
+  /** `signature`: the b= value that checked out (base64). Two emails never share one; a re-forwarded copy of the same email has the same one. */
+  | { ok: true; domain: string; selector: string; signedHeaders: string[]; timestampMs: number | null; signature: string }
   | { ok: false; reason: string };
 
 /** One header field as it sits in the message: its name and its whole raw text (continuation lines included, no final line break). */
@@ -242,7 +243,7 @@ async function checkOne(msg: { fields: Field[]; body: string }, sig: Field, tags
   if (!pub) return { ok: false, reason: 'bad_key' };
   const good = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', pub, b, bytesOf(data));
   if (!good) return { ok: false, reason: 'signature' };
-  return { ok: true, domain: d, selector: s, signedHeaders: signed, timestampMs };
+  return { ok: true, domain: d, selector: s, signedHeaders: signed, timestampMs, signature: toBase64(b) };
 }
 
 /** A DNS-over-HTTPS TXT answer (application/dns-json) as the record's text: each answer's quoted strings joined, the first answer kept. */

@@ -13,6 +13,7 @@
     "test:e2e": "node e2e/all.cjs",
     "db:migrate:remote": "wrangler d1 migrations apply pickleball --remote",
     "db:seed:preview": "vite-node scripts/seed-preview.ts",
+    "venmo:replay": "vite-node scripts/replay-venmo.ts --",
     "restore-test": "vite-node scripts/restore-test-run.ts --",
     "deploy": "node scripts/deploy.mjs production",
     "deploy:preview": "node scripts/deploy.mjs preview",
