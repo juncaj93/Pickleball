@@ -200,7 +200,7 @@ async function main() {
     }
   }
 
-  await check('the X closes it: gone at once and after a reload, the credit and chip unchanged, nothing sent to the server', async () => {
+  await check('the X closes it: gone at once and after a reload, the credit and chip unchanged, only the closed card is saved', async () => {
     const { ctx, page } = await openPlayer('Parker', 390, 'light');
     const before = (await (await ctx.request.get(BASE + '/api/group')).json()).credit.balanceCents;
     const writes = [];
@@ -210,7 +210,8 @@ async function main() {
     await page.locator('[data-after-game] .ac-x').click();
     await page.waitForTimeout(300);
     assert((await page.locator('[data-after-game]').count()) === 0, 'card gone');
-    assert(writes.length === 0, `requests sent: ${writes}`);
+    // Zip 178: the X is saved for the player, so it is gone on every phone. Nothing else is sent.
+    assert(writes.length === 1 && writes[0].endsWith('/api/me/alerts-dismiss'), `requests sent: ${writes}`);
     await page.reload();
     await page.locator('.schedule article').first().waitFor();
     await page.waitForTimeout(800);
@@ -219,6 +220,10 @@ async function main() {
     assert(before === 500 && after === 500, `credit ${before} -> ${after}`);
     assert(/\$5/.test(await chip(page)), 'chip still $5');
     await ctx.close();
+    // The later checks look at Parker's card again: forget that it was closed.
+    const db = new DatabaseSync(dbFile);
+    db.exec('DELETE FROM alert_dismissals');
+    db.close();
   });
 
   await check('7 days after the credit: no card (the credit stays)', async () => {
