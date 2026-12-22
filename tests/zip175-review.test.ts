@@ -364,3 +364,24 @@ describe('it could be somebody who has not joined yet', () => {
     expect(await w.cards()).toEqual([]);
   });
 });
+
+describe('the seat was already paid before the email', () => {
+  it('an unknown email about it: Pick who, not a button that cannot work', async () => {
+    const w = await world({ players: ['Ryan'] });
+    await w.join(w.games[0].id, 'Ryan');
+    await w.markPaid(w.games[0].id, 'Ryan');
+    w.app.advance(1000);
+    await w.send({ from: 'Ryan Smith', amount: '$14.00', who: 'Ryan', subject: 'Ryan Smith paid your $14.00 request' });
+    expect(await w.cards()).toMatchObject([{ action: 'pick' }]);
+  });
+  it('a late drop: owed is a card, already paid is quiet', async () => {
+    for (const paid of [false, true]) {
+      const w = await world({ players: ['Ryan'] });
+      await w.join(w.games[0].id, 'Ryan');
+      if (paid) await w.markPaid(w.games[0].id, 'Ryan');
+      w.app.db.raw.prepare("UPDATE session_players SET status = 'withdrawn', played = 0, late_drop_at = ? WHERE player_id = ?").run(new Date(w.app.now).toISOString(), w.byName.Ryan);
+      expect(await send14(w)).toMatchObject({ result: 'no_match', reason: paid ? 'already_paid' : 'late_fee' });
+      expect(await w.cards()).toHaveLength(paid ? 0 : 1);
+    }
+  });
+});

@@ -147,7 +147,7 @@ const seatOfRow = (ledger: CreditRow[], sessionId: string, r: RosterRow) => seat
  *   'own'      a player and a guest who are both in, and the amount pays the player's share or fits nothing: only the player, never the guest.
  */
 function cardMark(session: SessionRow, m: SeatMoney | null, ledger: CreditRow[], h: Pick<HeldRow, 'received_at' | 'amount_cents'>): 'confirm' | 'all' | 'own' | null {
-  if (!m || shareSince(m.row, seatOfRow(ledger, session.id, m.row), h.received_at)) return null;
+  if (!m || m.paid || shareSince(m.row, seatOfRow(ledger, session.id, m.row), h.received_at)) return null;
   const inGame = m.row.status === 'confirmed' && session.status !== 'canceled' && !lateFeeKind(m.row, session);
   if (!inGame && !lateFeeKind(m.row, session)) return null;
   if (m.claimedCents !== null && m.claimedCents === h.amount_cents) return 'confirm';
@@ -230,10 +230,11 @@ const TURN = 'tap:';
  * statement; the one who comes second waits for it, up to 5 seconds.
  */
 async function withTurn<T>(ctx: Ctx, h: HeldRow, work: () => Promise<T>): Promise<T> {
-  const before = await ctx.db.prepare('SELECT reason FROM venmo_seen WHERE id = ?').bind(h.id).first<{ reason: string | null }>();
-  const reason = before?.reason?.startsWith(TURN) ? 'changed' : (before?.reason ?? null);
+  let reason: string | null = null;
   const token = `${TURN}${ctx.nowIso}:${newId()}`;
   for (let i = 0; ; i++) {
+    const before = await ctx.db.prepare('SELECT reason FROM venmo_seen WHERE id = ?').bind(h.id).first<{ reason: string | null }>();
+    reason = before?.reason?.startsWith(TURN) ? 'changed' : (before?.reason ?? null);
     const got = await ctx.db
       .prepare("UPDATE venmo_seen SET reason = ?1 WHERE id = ?2 AND NOT EXISTS (SELECT 1 FROM venmo_seen WHERE group_id = ?3 AND reason >= ?4 AND reason < 'tap;')")
       .bind(token, h.id, h.group_id, `${TURN}${new Date(ctx.nowMs - TURN_MS).toISOString()}`)

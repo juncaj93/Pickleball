@@ -186,15 +186,19 @@ async function findGame(ctx: Ctx, group: GroupRow, games: SessionRow[], playerId
   if (!games.length) return { why: 'no_game' };
   const seats: { session: SessionRow; roster: Awaited<ReturnType<typeof loadRoster>> }[] = [];
   const fees: SessionRow[] = [];
+  let feePaid = false;
   for (const s of games) {
     const roster = await loadRoster(ctx.db, s.id);
     const row = roster.find((r) => r.player_id === playerId);
-    if (row && lateFeeKind(row, s)) fees.push(s);
+    if (row && lateFeeKind(row, s)) {
+      fees.push(s);
+      feePaid = row.payment_status === 'paid' && !row.self_paid_at;
+    }
     else if (row && row.status === 'confirmed') seats.push({ session: s, roster });
   }
   // Exactly one game: two games that day with this player in both is not a match (Alex marks it; Pick who opens the first).
   if (seats.length + fees.length > 1) return { why: 'two_games', sessionId: (seats[0]?.session ?? fees[0]).id };
-  if (fees.length) return { why: 'late_fee', playerId, sessionId: fees[0].id };
+  if (fees.length) return { why: feePaid ? 'already_paid' : 'late_fee', playerId, sessionId: fees[0].id };
   if (!seats.length) return games.length === 1 ? { why: 'not_in_game', playerId, sessionId: games[0].id } : { why: 'not_in_game' };
   const { session, roster } = seats[0];
   const at = { playerId, sessionId: session.id };
