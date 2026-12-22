@@ -227,9 +227,13 @@ async function main() {
     await p.open();
     await p.page.locator('[data-saved-copy] article.sched').first().waitFor({ timeout: 2500 });
     // Try the real way a person would: the button by its name.
-    const imIn = p.page.getByRole('button', { name: /^I’m in/ });
-    assert((await imIn.count()) === 0, 'an I\'m in button exists on the saved copy');
-    await p.page.locator('[data-saved-copy] article.sched').first().click({ force: true }).catch(() => {});
+    // Zip 180: the button is drawn so the first view matches, but it is held: inert, so a tap does nothing.
+    const imIn = p.page.locator('[data-saved-copy] [data-join]').first();
+    await imIn.waitFor({ timeout: 2500 });
+    assert(await imIn.evaluate((e) => !!e.closest('[inert]')), 'the I\'m in button on the saved copy is not held');
+    const box = await imIn.boundingBox();
+    await p.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await sleep(200);
     assert(p.posts.length === 0, 'something was sent from the saved copy');
     await p.fresh();
     await p.page.getByRole('button', { name: /^I’m in/ }).first().waitFor({ timeout: 5000 });
@@ -387,7 +391,7 @@ async function main() {
           assert(Math.abs(after[id].top - kept[id].top) <= 1, `card ${id} slid from ${kept[id].top} to ${after[id].top}`);
         }
         const marks = await p.page.locator('.schedule:not([data-saved-copy]) > article.sched').evaluateAll((els) =>
-          els.map((e) => ({ id: e.id, sw: e.hasAttribute('data-sw'), card: e.hasAttribute('data-sw-card'), balls: e.hasAttribute('data-sw-balls'), anim: getComputedStyle(e.querySelector('.in-line') || e).animationName })),
+          els.map((e) => ({ id: e.id, sw: e.hasAttribute('data-sw'), card: e.hasAttribute('data-sw-card'), balls: e.hasAttribute('data-sw-balls'), anim: getComputedStyle(e.querySelector('.in-line') || e).animationName, canceled: !e.querySelector('.in-line') })),
         );
         const changed = marks.find((m) => m.id === changedId);
         if (changed) {
@@ -395,7 +399,8 @@ async function main() {
           assert(changed.anim === 'sw-in', `the changed balls do not fade in (${changed.anim})`);
         }
         // A game the copy could not show (canceled) is a new card on the fresh screen: it fades in whole, which is right.
-        const same = marks.filter((m) => m.id !== changedId && m.sw && !m.balls && !m.card);
+        // (Zip 180: a canceled card is on the saved copy too. It has no balls to measure; its wrapper has every card's own fade.)
+        const same = marks.filter((m) => m.id !== changedId && m.sw && !m.balls && !m.card && !m.canceled);
         assert(same.length > 0, 'no unchanged card');
         assert(same.every((m) => m.anim === 'none'), `an unchanged card fades: ${JSON.stringify(same.filter((m) => m.anim !== 'none'))}`);
         const buttonsFade = await p.page.locator('.schedule:not([data-saved-copy]) .sched-money').first().evaluate((e) => getComputedStyle(e).animationName);
