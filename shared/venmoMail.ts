@@ -10,7 +10,7 @@
 //  4. The subject is a "paid you" payment: "<Name> paid you $14.00" or "<Name> paid $14.00 to your Venmo account. ...". Never "You paid ..."
 //     (that is Alex paying someone), never a request or a charge.
 //  5. Venmo's own DKIM signature (d=venmo.com or under it) checks out and covers From, To and Subject; the body hash covers the whole body.
-//  6. (Zip 175) The Transaction ID in the body is the payment's ID. An email with no single Transaction ID (Justin's, Dec 20) is NOT refused any
+//  6. (Zip 175) The Transaction ID in the body is the payment's ID. An email with no single Transaction ID (Justin's, Dec 20, and Brandon's, Dec 21: both the long subject) is NOT refused any
 //     more: its ID is then made from Venmo's own signature (signatureId), so the same email forwarded twice still counts once. An email whose
 //     body does not show the subject's amount is passed on as `sure: false`: never marked by itself, only shown to Alex.
 //  7. Paid within the last 7 days (the signature's own time, else the Date header) and not in the future.
@@ -166,11 +166,33 @@ function bodyLines(top: ReturnType<typeof split>): string[] {
   return lines.map((l) => clean(l));
 }
 
-/** The one note line in the site's format among the body's lines, or null (none, or two that differ). */
+/**
+ * The one note in the site's format among the body's lines, or null (none, or two that differ). A line that is exactly the note wins. Zip 175
+ * (Brandon, Dec 21): only when there is none, a game note with words before it on its line ("Note: Pickleball Mon Dec 21 - Brandon") or cut
+ * over two lines is read too, because the "to your Venmo account" email is laid out differently.
+ */
 export function noteFrom(lines: string[]): string | null {
-  const notes = new Set<string>();
-  for (const l of lines) if (readSiteNote(l)) notes.add(tidyNote(l));
-  return notes.size === 1 ? [...notes][0] : null;
+  const only = (found: string[]) => {
+    const notes = new Set(found.filter((l) => readSiteNote(l)).map(tidyNote));
+    return { some: notes.size > 0, note: notes.size === 1 ? [...notes][0] : null };
+  };
+  const exact = only(lines);
+  if (exact.some) return exact.note;
+  const tail = (l: string) => /(?:^|[\s"'“‘:])(Pickleball (?:Sun|Mon|Tue|Wed|Thu|Fri|Sat) .+)$/.exec(l)?.[1] ?? '';
+  const inside = only(lines.map(tail));
+  if (inside.some) return inside.note;
+  return only(lines.slice(0, -1).map((l, i) => (tail(`${l} `) ? tail(`${l} ${lines[i + 1]}`) : ''))).note;
+}
+
+/** Does the body show this amount: "$11.00", also cut into pieces by the layout ("$" "11" "00", the small raised cents) or "$11" for even dollars. */
+export function amountShown(lines: string[], cents: number): boolean {
+  const dollars = String(Math.floor(cents / 100));
+  const whole = `(?:${dollars}|${dollars.replace(/\B(?=(\d{3})+$)/g, ',')})`;
+  const small = String(cents % 100).padStart(2, '0');
+  const pieces = new RegExp(`\\$\\s*${whole}(?:\\s*\\.\\s*|\\s+)${small}(?!\\d)`);
+  const even = new RegExp(`\\$\\s*${whole}(?!\\s*[.,]?\\s*\\d)`);
+  const text = lines.join('\n');
+  return pieces.test(text) || (cents % 100 === 0 && even.test(text));
 }
 
 /** The Transaction ID: exactly one distinct number after "Transaction ID", else null. */
@@ -216,8 +238,7 @@ export function readVenmoMail(envelopeFrom: string, raw: Uint8Array): VenmoUnsig
     return { ok: 'unknown', txnId, amountCents: odd.amountCents, subject: cut(subject.replace(/\s+/g, ' ').trim(), MAX_SUBJECT), note: noteFrom(lines), paidAtMs: dateMs };
   }
   if (!Number.isFinite(dateMs)) return reject('no_date', amount, txnId);
-  const amountText = (subjectInfo.amountCents / 100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  const sure = lines.some((l) => l.includes(`$${amountText}`) || l.includes(`$ ${amountText}`));
+  const sure = amountShown(lines, subjectInfo.amountCents);
   return { ok: true, txnId, amountCents: subjectInfo.amountCents, payer: subjectInfo.payer, note: noteFrom(lines), paidAtMs: dateMs, sure };
 }
 

@@ -1,5 +1,5 @@
 // Zip 175: a fake group for the replay tests: Alex (the organizer) and made-up players, Venmo auto-paid on, and one line to send an email.
-import { playerPhone, setupGroup } from './harness';
+import { playerPhone, setupGroup, TestApp } from './harness';
 import { fakeVenmoMail, type FakeMail, gameNote, replayEnv, replayVenmo } from './venmo-replay';
 import type { VenmoCard } from '../shared/venmoAutoPaid';
 
@@ -8,8 +8,10 @@ function must(r: { status: number; text: string }) {
   if (r.status !== 200) throw new Error(`the fake group could not be set up: ${r.status} ${r.text}`);
 }
 
-export async function world(opts: { on?: boolean; players?: string[]; env?: Record<string, unknown> } = {}) {
-  const base = await setupGroup();
+export async function world(opts: { on?: boolean; players?: string[]; env?: Record<string, unknown>; now?: string } = {}) {
+  const fresh = new TestApp();
+  if (opts.now) fresh.now = Date.parse(opts.now);
+  const base = await setupGroup(fresh);
   const { app, organizer } = base;
   const telegrams: unknown[] = [];
   app.env = {

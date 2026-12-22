@@ -34,6 +34,8 @@ export interface FakeMail {
   txn?: string | null;
   /** The amount in the body, when it should differ from the subject's. */
   bodyAmount?: string;
+  /** The email's own HTML lines, instead of the usual layout (a layout nobody has seen). */
+  lines?: string[];
   /** When Venmo sent and signed it. */
   atMs: number;
 }
@@ -44,7 +46,7 @@ const encoded = (s: string) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${btoa
 export async function fakeVenmoMail(m: FakeMail): Promise<string> {
   const subject = m.subject ?? (m.shape === 'you' ? `${m.from} paid you ${m.amount}` : `${m.from} paid ${m.amount} to your Venmo account. Leave it in Venmo or transfer it to your bank account.`);
   const txn = m.txn === undefined ? nextTxn() : m.txn;
-  const html = [
+  const html = m.lines?.join('\n') ?? [
     '<html><body><table>',
     `<tr><td><h2>${m.from} paid you</h2></td></tr>`,
     `<tr><td><span>+ ${m.bodyAmount ?? m.amount}</span></td></tr>`,
