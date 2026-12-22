@@ -1586,6 +1586,10 @@ function CancelOrReschedule({ ctx, t, onDone }: { ctx: AdminCtx; t: AdminTournam
   );
 }
 
+/** Zip 176: highest level first, then A to Z (no level goes last). */
+const byLevel = <T extends { playerId: string; name: string }>(list: T[], levels: Map<string, number>): T[] =>
+  [...list].sort((a, b) => (levels.get(b.playerId) ?? -1) - (levels.get(a.playerId) ?? -1) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+
 /**
  * Zip 56: the Tickets list on the tournament page: I paid taps waiting, who is locked in and how they paid, the waitlist, and the players on the
  * list with no ticket. A row opens its actions (Paid or Didn't pay, Mark paid, Take off the list).
@@ -1596,13 +1600,23 @@ function TicketsCard({ ctx, t, scrollRef }: { ctx: AdminCtx; t: AdminTournamentV
   const locked = lockedOf(t);
   const line = lineOf(t);
   const firstPaid = line.findIndex(ticketIsPaid);
+  // Zip 176: each name carries the player's final level (the organizer's edit wins, signups[].level), and the lists sort by it.
+  const levels = new Map(t.signups.map((s) => [s.playerId, s.level]));
   // Zip 170: "No ticket yet" is the people the card counts (they picked the date); the ones who never picked it have their own group below.
   const { noTicket: others, noDate } = ticketGroups(t);
   const evens = evensOf(t, ctx.d.now);
   const row = (key: string, name: string, tag: string, cls = '', data = '') => (
     <li key={key} className={cls}>
       <button type="button" className="tm-tk-row" onClick={() => setWho(key)} data-tm-ticket-row={data || name}>
-        <span className="tm-tk-name">{name}</span>
+        <span className="tm-tk-who">
+          <span className="tm-tk-name">{name}</span>
+          {levels.has(key) && (
+            <span className="tm-tk-lvl" data-tm-tk-lvl>
+              <span className="sr-only">level </span>
+              {levelShort(levels.get(key)!)}
+            </span>
+          )}
+        </span>
         <span className="tm-tk-tag">{tag}</span>
       </button>
     </li>
@@ -1622,14 +1636,24 @@ function TicketsCard({ ctx, t, scrollRef }: { ctx: AdminCtx; t: AdminTournamentV
         </p>
       )}
       <ul className="tm-tk">
-        {locked.map((k) => row(k.playerId, k.name, paidWords(k), 'tm-tk-in'))}
+        {byLevel(locked, levels).map((k) => row(k.playerId, k.name, paidWords(k), 'tm-tk-in'))}
         {line.length > 0 && <li className="tm-tk-head">Standby</li>}
         {line.map((k, i) => row(k.playerId, `${i + 1}. ${k.name}`, ticketIsPaid(k) ? (i === firstPaid ? 'Paid, first in line' : 'Paid') : k.claimCents > 0 ? 'I paid, waiting' : 'Not paid', '', k.name))}
         {tickets.filter((k) => !k.out && k.place === 'none' && k.claimCents > 0).map((k) => row(k.playerId, k.name, isOwedClaim(k) ? `Owes ${formatPrice(k.claimCents)}` : 'I paid, waiting'))}
-        {others.length > 0 && <li className="tm-tk-head">No ticket yet</li>}
-        {others.map((s) => row(s.playerId, s.name, 'Not paid'))}
-        {noDate.length > 0 && t.finalDate && <li className="tm-tk-head" data-tm-nodate-head>Didn’t pick {dayShort(t.finalDate)}</li>}
-        {noDate.map((s) => row(s.playerId, s.name, 'No date'))}
+        {others.length > 0 && (
+          <li className="tm-tk-head tm-tk-bar tm-tk-blue" data-tm-noticket-head>
+            <span>No ticket yet</span>
+            <span>{others.length}</span>
+          </li>
+        )}
+        {byLevel(others, levels).map((s) => row(s.playerId, s.name, 'Not paid'))}
+        {noDate.length > 0 && t.finalDate && (
+          <li className="tm-tk-head tm-tk-bar tm-tk-gray" data-tm-nodate-head>
+            <span>Didn’t pick {dayShort(t.finalDate)}</span>
+            <span>{noDate.length}</span>
+          </li>
+        )}
+        {byLevel(noDate, levels).map((s) => row(s.playerId, s.name, 'No response'))}
       </ul>
       <TicketSheet ctx={ctx} t={t} playerId={who} onClose={() => setWho(null)} />
     </section>

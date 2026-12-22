@@ -6,7 +6,7 @@ import { adminTour, awards, books, draftAndPublish, START_MS, world, type World 
 // Zip 76 (🎾76.money fixes), TOURNAMENT MONEY ON TOTALS (pictures totals-pair-1 to 5):
 //  - an ENDED tournament counts in its night's month: tickets in - courts - prize credit given out = its result;
 //  - So far / Projected: a row "<name> tournament", made money "-$8" (lowers the cost), cost money "$10";
-//  - Running total: "Tournaments <n>" in Out of pocket and Average per month; per game and $/court stay regular games only;
+//  - Running total: "Tournaments <n>" in Out of pocket and Average per month; per game and $/court count each tournament as 1 game, its result included (Zip 177);
 //  - Month by month: "6 games · 1 tournament";
 //  - credit added by hand (Adjust credit) is a cost in the month it is given.
 
@@ -75,7 +75,7 @@ describe('Zip 76: the month math, to the cent (pictures 1, 3, 4, 5)', () => {
     expect(f.tournaments).toEqual([]);
     expect(perCourtDollars(f.regularNetCents, f.games)).toBe(16);
   });
-  it('Running total in Feb: Membership $90, Court costs after players $66 (11 games), Tournaments 2 $2, Out of pocket $158, $53 a month, $14 a game', () => {
+  it('Running total in Feb: Membership $90, Court costs after players $66 (11 games), Tournaments 2 $2, Out of pocket $158, $53 a month, $12 a game (Zip 177: tournaments count)', () => {
     const t = runningTotalOf([DEC, JAN, FEB].map(soFarCard));
     expect(t).toEqual({
       months: 3,
@@ -87,12 +87,12 @@ describe('Zip 76: the month math, to the cent (pictures 1, 3, 4, 5)', () => {
       games: 11,
       outOfPocketCents: 15800,
       averagePerMonth: 53,
-      perGame: 14,
+      perGame: 12,
     });
   });
-  it('Month by month: "6 games · 1 tournament", net with the tournament, per court without it', () => {
-    expect(monthRowOf('2026-12', DEC)).toEqual({ month: '2026-12', games: 6, tournaments: 1, netCents: 5800, perCourt: 11 });
-    expect(monthRowOf('2027-01', JAN)).toEqual({ month: '2027-01', games: 2, tournaments: 1, netCents: 5200, perCourt: 21 });
+  it('Month by month: "6 games · 1 tournament", net and per court with the tournament (Zip 177)', () => {
+    expect(monthRowOf('2026-12', DEC)).toEqual({ month: '2026-12', games: 6, tournaments: 1, netCents: 5800, perCourt: 8 });
+    expect(monthRowOf('2027-01', JAN)).toEqual({ month: '2027-01', games: 2, tournaments: 1, netCents: 5200, perCourt: 17 });
     expect(monthSubText(6, 1)).toBe('6 games · 1 tournament');
     expect(monthSubText(1, 0)).toBe('1 game');
     expect(monthSubText(0, 2)).toBe('2 tournaments');

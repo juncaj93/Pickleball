@@ -1,5 +1,5 @@
 import { type ReactNode, useRef, useState } from 'react';
-import type { AdminDashboard, AdminRosterEntry, AdminSessionView } from '../../../shared/api';
+import type { AdminDashboard, AdminSessionView } from '../../../shared/api';
 import { formatPrice, parseDollars } from '../../../shared/money';
 import { formatShortDate } from '../../../shared/time';
 import { smsHref } from '../../../shared/messages';
@@ -8,7 +8,10 @@ import { ConfirmDialog, Sheet, useToast } from '../../ui';
 import type { AdminCtx } from '../Admin';
 import { useReworkBusy, useReworkRun } from './ReworkOps';
 import { CreditBackList, useAction } from './Sessions';
-import { owedCentsOf, remindRows } from './moneyList';
+import { type MoneyPerson, owedCentsOf, remindPeople } from './moneyList';
+import { guestPaymentText } from '../../../shared/textsR2';
+import { siteAddress } from '../../../shared/messages';
+import { GuestVenmoLink, guestRequestUrlFor } from './VenmoLink';
 import { canTextAll, groupRemindText, missingNumberNote, textAllRecipients } from './moneyRework';
 import { reminderText } from './textMenu';
 import { RequestPair } from './VenmoLink';
@@ -31,16 +34,19 @@ export function ReworkRows({
   isPaid,
   lineOf,
   busy,
+  shareBusy,
   requestFor,
 }: {
   sessionId: string;
-  rows: AdminRosterEntry[];
-  actionsOf: (r: AdminRosterEntry) => Act[];
-  isPaid: (r: AdminRosterEntry) => boolean;
-  lineOf: (r: AdminRosterEntry) => { short: string; full: string };
+  rows: MoneyPerson[];
+  actionsOf: (r: MoneyPerson) => Act[];
+  isPaid: (r: MoneyPerson) => boolean;
+  lineOf: (r: MoneyPerson) => { short: string; full: string };
   busy: boolean;
+  /** Zip 176: a host or guest share is saving (their buttons wait). */
+  shareBusy?: boolean;
   /** The short "Request ↗" link for a row (VENMO_REQUEST), or nothing. */
-  requestFor?: (r: AdminRosterEntry) => ReactNode;
+  requestFor?: (r: MoneyPerson) => ReactNode;
 }) {
   const [tapped, setTapped] = useState<string | null>(null);
   // While a save for a row is still running its buttons wait, so a second tap cannot double-save.
@@ -57,19 +63,22 @@ export function ReworkRows({
         const credit = paid && !r.lateFee && r.creditCents > 0 && r.creditCents >= (r.paymentAmountCents ?? 0);
         const part = !paid && r.creditCents > 0;
         const { short, full } = lineOf(r);
-        const wait = busy || rowBusy({ kind: 'paid', sessionId, playerId: r.playerId });
+        const wait = busy || (!!r.who && !!shareBusy) || rowBusy({ kind: 'paid', sessionId, playerId: r.playerId });
+        const guest = r.who === 'guest';
+        const key = guest ? `${r.playerId}:guest` : r.playerId;
         const sub = r.lateFee || asked || part ? short : '';
-        const open = tapped === r.playerId;
+        const open = tapped === key;
         // "Request ↗" (VENMO_REQUEST): only for someone who still owes, with Venmo saved; renders nothing otherwise.
         const request = markPaid && !paid ? requestFor?.(r) : null;
-        const cls = (asked ? '' : credit ? ' credit' : paid ? ' paid' : '') + (request ? ' has-request' : '');
+        const cls = (asked ? '' : credit ? ' credit' : paid ? ' paid' : '') + (request ? ' has-request' : '') + (guest ? ' guest' : '');
         // Part credit (unpaid) and "I paid" keep their second action inside the opened row so the line stays short.
         const inline = !asked && !part && paid ? undo : undefined;
         const hidden = [...(asked || part ? (undo ? [undo] : []) : []), ...extra];
         return (
-          <li key={r.playerId} className={`mrw-row${cls}${open ? ' open' : ''}`} data-pay-row={r.name} data-row-id={r.playerId} data-paid={paid && !asked ? 'yes' : 'no'}>
+          <li key={key} className={`mrw-row${cls}${open ? ' open' : ''}`} data-pay-row={r.name} data-row-id={key} data-paid={paid && !asked ? 'yes' : 'no'}>
             <div className="mrw-line">
-              <button type="button" className="mrw-who" aria-expanded={open} onClick={() => setTapped((cur) => (cur === r.playerId ? null : r.playerId))}>
+              {guest && <span className="mrw-link" aria-hidden="true" />}
+              <button type="button" className="mrw-who" aria-expanded={open} onClick={() => setTapped((cur) => (cur === key ? null : key))}>
                 <strong className="mrw-name">{r.name}</strong>
                 {sub && <span className="mrw-sub">{sub}</span>}
               </button>
@@ -308,7 +317,7 @@ export function ReworkRemind({ ctx, s, open, onClose }: { ctx: AdminCtx; s: Admi
   const latest = useRef(s);
   latest.current = s;
   const again = useRef(false);
-  const rows = s ? remindRows(s) : [];
+  const rows = s ? remindPeople(s) : [];
   const day = s ? formatShortDate(s.startsAt, ctx.d.group.timezone) : '';
   const allHref = (g: AdminSessionView) => smsHref(textAllRecipients(g).phones, groupRemindText(ctx.d, g), isIOS);
   return (
@@ -362,22 +371,43 @@ export function ReworkRemind({ ctx, s, open, onClose }: { ctx: AdminCtx; s: Admi
           <p className="muted">Everyone has paid.</p>
         ) : (
           <ul className="mrw-remind-list" aria-label="Players who owe">
-            {rows.map((r) => (
-              <li key={r.playerId} data-remind-row={r.name}>
-                <span className="mrw-remind-who">
-                  <strong>{r.name}</strong>
-                  <span className="small muted">
-                    owes {formatPrice(r.owesCents)}
-                    {r.phone ? '' : ' · no number saved'}
+            {rows.map((r) => {
+              const guest = r.who === 'guest';
+              // Zip 176: a guest has no number: their text and request go to the host.
+              const body = guest
+                ? guestPaymentText(r.hostName!.trim().split(/\s+/)[0], r.name, r.owesCents, s.startsAt, ctx.d.group.timezone, siteAddress(ctx.d.group.playerLink))
+                : reminderText(ctx.d, r.playerId, r.name, s);
+              const text = (
+                <a className="mrw-text-one" href={smsHref(r.phone, body, isIOS)} aria-label={guest ? `Text ${r.hostName} about ${r.name}` : `Text ${r.name}`}>
+                  Text
+                </a>
+              );
+              return (
+                <li key={guest ? `${r.playerId}:guest` : r.playerId} data-remind-row={r.name}>
+                  <span className="mrw-remind-who">
+                    <strong>{r.name}</strong>
+                    <span className="small muted">
+                      {guest ? `${r.hostName}’s guest · ` : ''}owes {formatPrice(r.owesCents)}
+                      {r.phone ? '' : ' · no number saved'}
+                    </span>
                   </span>
-                </span>
-                <RequestPair ctx={ctx} s={s} r={r}>
-                  <a className="mrw-text-one" href={smsHref(r.phone, reminderText(ctx.d, r.playerId, r.name, s), isIOS)} aria-label={`Text ${r.name}`}>
-                    Text
-                  </a>
-                </RequestPair>
-              </li>
-            ))}
+                  {guest ? (
+                    guestRequestUrlFor(ctx, s, r) ? (
+                      <span className="vr-pair">
+                        <GuestVenmoLink ctx={ctx} s={s} r={r} />
+                        {text}
+                      </span>
+                    ) : (
+                      text
+                    )
+                  ) : (
+                    <RequestPair ctx={ctx} s={s} r={r}>
+                      {text}
+                    </RequestPair>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         ))}
     </Sheet>

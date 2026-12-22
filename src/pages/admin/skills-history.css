@@ -398,7 +398,7 @@
   }
 }
 
-/* ---- Zip 152: column headings you tap to sort, GP, NEXT, the "No tourney history" band ---- */
+/* ---- Zip 152: column headings you tap to sort, GP, NEXT ---- */
 .tm-sk-table .tm-sk-th-gp,
 .tm-sk-table .tm-sk-td-gp {
   width: 1%;
@@ -485,26 +485,6 @@
 }
 .tm-sk-faint {
   opacity: 0.45;
-}
-.tm-sk-band th {
-  padding: 8px 4px 8px 0 !important;
-  text-align: left !important;
-  background: var(--fill);
-  border-top: 1px solid var(--line-strong);
-  font-size: max(11px, 0.7rem);
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--ink);
-}
-.tm-sk-band th span {
-  position: sticky;
-  left: 0;
-}
-.tm-sk-band-n {
-  float: right;
-  margin-right: 6px;
-  color: var(--ink-2);
 }
 
 /* Zip 152: on the narrowest phones (320 px) the table still fits with Next showing: a little less card padding, slightly smaller bubbles. */

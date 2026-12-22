@@ -101,7 +101,7 @@ async function check(name, fn) {
           const so = await card(a, 'so-far');
           for (const want of ['Membership charged Dec 26 $30', 'The Cold Open $120', 'Owed to venue charged Jan 1 $120', 'Players paid −$148'])
             assert(so.includes(want), `So far misses "${want}": ${so}`);
-          assert(/So far \$2$/i.test(so), `So far total: ${so}`);
+          assert(/So far \$2\/court \$2$/i.test(so), `So far total: ${so}`);
           assert(!so.includes('Paid to the venue'), so);
           const pj = await card(a, 'projected');
           assert(/Court costs ~\d+ games \$\d+/.test(pj) && pj.includes('The Cold Open $120') && /Players pay −\$\d+/.test(pj) && !/tickets|prizes|courts ·/.test(pj), pj);

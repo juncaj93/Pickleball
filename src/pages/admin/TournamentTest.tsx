@@ -63,7 +63,7 @@ const ZIP170 = [
   {
     stage: 'zip170_card',
     label: '170: admin card counts (start here)',
-    line: 'Pay by day, the night tomorrow. Admin Home, open the tournament card: the court line is one short row (“N players · courts · hours · games each”, no money); the Players button is plain with gray words until everyone is in. Tap Players: “No ticket yet” holds the people the card counts as unpaid, and a third group, “Didn’t pick <date>”, holds two with the tag “No date” (not in the card’s numbers). Remind texts only the unpaid ones.',
+    line: 'Pay by day, the night tomorrow. Admin Home, open the tournament card: the court line is one short row (“N players · courts · hours · games each”, no money); the Players button is plain with gray words until everyone is in. Tap Players: “No ticket yet” holds the people the card counts as unpaid, and a third group, “Didn’t pick <date>”, holds two with the tag “No response” (not in the card’s numbers). Remind texts only the unpaid ones.',
   },
 ] as const;
 /** Zip 172 (🎾172.two-courts): two 2-court games (server/zip172Test.ts). */

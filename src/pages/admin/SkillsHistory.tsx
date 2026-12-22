@@ -23,6 +23,7 @@ import {
   mostImproved,
   type SkillsSort,
   skillsDates,
+  sortRows,
   type SkillsView,
   toneOf,
   trendOf,
@@ -51,7 +52,7 @@ function SortHead({ sort, mine, label, extra, onSort, triangle = true }: { sort:
 export function SkillsHistory({ ctx }: { ctx: AdminCtx }) {
   const [view, setView] = useState<SkillsView | null>(null);
   const [error, setError] = useState(false);
-  const [sort, setSort] = useState<SkillsSort>('level');
+  const [sort, setSort] = useState<SkillsSort>('gp');
   const [who, setWho] = useState<string | null>(null);
   // Zip 126: whose Rec the picker sheet is open for.
   const [recFor, setRecFor] = useState<string | null>(null);
@@ -89,19 +90,19 @@ export function SkillsHistory({ ctx }: { ctx: AdminCtx }) {
   if (!view) return <div className="card skel tm-sk-skel" aria-hidden="true" />;
   const top = mostImproved(view);
   const table = levelsTable(view, sort, gpOf);
-  // Zip 152: active players the organizer has not hidden who have no finalized level yet, A to Z (their level cells are dashes).
+  // Zip 152: active players the organizer has not hidden who have no finalized level yet (their level cells are dashes). Zip 177: one list with everyone.
   const withLevels = new Set(view.players.map((p) => p.id));
   const nextOf = new Map((view.upcoming?.levels ?? []).map((l) => [l.playerId, l.level]));
   const noLevel: LevelRow[] = ctx.d.players
     .filter((p) => p.isActive && !p.adminHidden && !withLevels.has(p.id))
-    .sort((a, b) => a.name.localeCompare(b.name))
     .map((p): LevelRow => {
       const rec = view.recs?.[p.id] ?? null;
       return { id: p.id, name: p.name, gp: p.played, next: nextOf.get(p.id) ?? null, nextTone: 'same', cells: table.columns.map(() => ({ level: null, tone: 'same', latest: false })), current: 0, change: 0, rec, recTone: rec === null ? 'none' : 'differs' };
     });
+  const rows = sortRows([...table.rows, ...noLevel], sort);
   const showNext = !!view.upcoming;
   const person = who ? (view.players.find((p) => p.id === who) ?? null) : null;
-  const recRow = recFor ? ([...table.rows, ...noLevel].find((r) => r.id === recFor) ?? null) : null;
+  const recRow = recFor ? (rows.find((r) => r.id === recFor) ?? null) : null;
   // A saved Rec lands in the view at once (the table recolors; nothing reloads).
   const setRec = (playerId: string, rec: number | null) =>
     setView((v) => {
@@ -141,7 +142,7 @@ export function SkillsHistory({ ctx }: { ctx: AdminCtx }) {
         </section>
       )}
       <section className="tm-card tm-sk-card tm-sk-levels" aria-label="Levels" data-skills-levels>
-        {table.rows.length === 0 && noLevel.length === 0 ? (
+        {rows.length === 0 ? (
           <p className="tm-sk-empty">No levels yet. They show here once a tournament ends.</p>
         ) : (
           <div className="tm-sk-scroll" ref={scroller} data-skills-scroll>
@@ -173,22 +174,9 @@ export function SkillsHistory({ ctx }: { ctx: AdminCtx }) {
                 </tr>
               </thead>
               <tbody>
-                {table.rows.map((r) => (
+                {rows.map((r) => (
                   <LevelsRow key={r.id} r={r} showNext={showNext} onOpen={() => setWho(r.id)} onRec={() => setRecFor(r.id)} />
                 ))}
-                {noLevel.length > 0 && (
-                  <>
-                    <tr className="tm-sk-band" data-skills-nohistory>
-                      <th scope="colgroup" colSpan={table.columns.length + 4 + (showNext ? 1 : 0)}>
-                        <span>No tourney history</span>
-                        <span className="tm-sk-band-n">{noLevel.length}</span>
-                      </th>
-                    </tr>
-                    {noLevel.map((r) => (
-                      <LevelsRow key={r.id} r={r} showNext={showNext} onOpen={() => undefined} onRec={() => setRecFor(r.id)} />
-                    ))}
-                  </>
-                )}
               </tbody>
             </table>
           </div>

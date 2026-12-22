@@ -62,7 +62,7 @@ export interface TotalsCard {
   handCreditCents: number;
   /** Zip 76: the month's tournaments (So far: ended ones; Projected: those plus the open one's expected result). */
   tournaments: TotalsTournament[];
-  /** Zip 76: the regular games only (owed - players + hand credit): what per court divides, Alex's check on the $14 price. */
+  /** Zip 76: the regular games only (owed - players + hand credit). Zip 177: per court divides netCents (tournaments too). */
   regularNetCents: number;
   /** Everything: regularNetCents minus every tournament's result. */
   netCents: number;
@@ -206,6 +206,9 @@ export function perCourtDollars(netCents: number, games: number): number | null 
   return netCents < 0 && abs > 0 ? -abs : abs;
 }
 
+/** Zip 177: "per game" counts each tournament as 1 game, and its result is in the cost (netCents already has it). Games stay 1 each. */
+export const perGameDollars = (c: Pick<TotalsCard, 'netCents' | 'games' | 'tournaments'>): number | null => perCourtDollars(c.netCents, c.games + c.tournaments.length);
+
 /** "$21" or, for a credit, "$4" (the page adds the word credit and the green). Whole dollars, no commas, like the site's formatPrice ("$1234"). */
 export const dollarsText = (d: number) => `$${Math.abs(d)}`;
 
@@ -216,14 +219,14 @@ export interface MonthRow {
   /** Zip 76: tournaments counted in the month ("6 games · 1 tournament"). */
   tournaments: number;
   netCents: number;
-  /** null with no games (the row says "No games"). Regular games only. */
+  /** null with no games and no tournament (the row says "No games"). Zip 177: a tournament counts as 1 game. */
   perCourt: number | null;
 }
 
 /** A past month's row from that month's own answer (the same `rework` numbers its Totals page shows, "So far" side). */
 export function monthRowOf(month: string, t: Rework): MonthRow {
   const c = soFarCard(t);
-  return { month, games: c.games, tournaments: c.tournaments.length, netCents: c.netCents, perCourt: perCourtDollars(c.regularNetCents, c.games) };
+  return { month, games: c.games, tournaments: c.tournaments.length, netCents: c.netCents, perCourt: perGameDollars(c) };
 }
 
 /** "6 games · 1 tournament", "No games", "1 tournament". */
@@ -293,7 +296,7 @@ export interface RunningTotal {
   outOfPocketCents: number;
   /** Out of pocket / months, whole dollars (negative = credit). */
   averagePerMonth: number | null;
-  /** Regular games only (no tournaments): (membership + court costs after players + hand credit) / games, whole dollars; null with no games. */
+  /** Zip 177: out of pocket / (games + tournaments), whole dollars; null with neither. */
   perGame: number | null;
 }
 
@@ -318,6 +321,6 @@ export function runningTotalOf(cards: TotalsCard[]): RunningTotal {
     games,
     outOfPocketCents,
     averagePerMonth: perCourtDollars(outOfPocketCents, cards.length),
-    perGame: perCourtDollars(regular, games),
+    perGame: perCourtDollars(outOfPocketCents, games + tournaments),
   };
 }

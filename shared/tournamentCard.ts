@@ -213,7 +213,7 @@ export const ticketWords = (c: { locked: number; total: number }): string => (c.
 /**
  * Zip 170: the Players list's two "no ticket" groups, so the list and the card's numbers agree. Everyone on the list with no ticket yet is in
  * one of them: `noTicket` picked the final date (they are the card's unpaid, expected and remindable, dueOf) and `noDate` is on the list but never
- * picked it (own group "Didn't pick Jan 19", tag "No date", not counted anywhere). Before a date is picked everyone is `noTicket`.
+ * picked it (own group "Didn't pick Jan 19", tag "No response", not counted anywhere). Before a date is picked everyone is `noTicket`.
  */
 export function ticketGroups(t: Pick<AdminTournamentView, 'finalDate' | 'signups' | 'tickets'>): { noTicket: AdminTournamentView['signups']; noDate: AdminTournamentView['signups'] } {
   // Only the people the list shows elsewhere (a spot, the line, an I paid waiting): credit already on a ticket with nothing waiting is still unpaid.

@@ -6,7 +6,6 @@
 // what each seat gets.
 
 import { reopenRequestedReason } from '../shared/credit';
-import { creditBack as creditBackCents, finalPrice } from '../shared/pricing';
 import { requireAdmin } from './auth';
 import type { Ctx } from './context';
 import { creditBackStatements, holdCashStatements, repriceStatements, USABLE } from './credit';
@@ -453,9 +452,4 @@ async function reopenChecked(ctx: Ctx, group: GroupRow, session: SessionRow) {
   }
   await audit(ctx.db, group.id, session.id, 'finalize_reopened', {}, ctx.nowIso);
   return { ok: true };
-}
-
-/** For the Finalize card preview: what each N means at the current price. */
-export function previewFor(priceCents: number, n: number) {
-  return { played: n, priceCents: finalPrice(priceCents, n), creditBackCents: creditBackCents(priceCents, n) };
 }
