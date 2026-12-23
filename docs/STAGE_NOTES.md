@@ -11017,3 +11017,15 @@ History > Activity player filter (/api/admin/activity?player=id; older lines tha
 - LIVE Wed Dec 23, 2026, about 12:05 PM Eastern (override flag, no game on; switch OFF). Migration 0041 applied first (five tables, empty). Deployment 3daf537a-5dc8-4d43-a4dc-cf02564f8013 (commit 63d82cf), rollback f0fa34cc-8910-4415-93d8-d0e4bfc16e3e (no database step). Clock Worker b8ea0a37-ae76-4f63-bed2-76ad50e3e881 (backup file version 6), rollback eba2edc7-6f41-4c7b-8a92-1a1735a68c8d. Restore point export-20261223170447; Time Travel 00004240-00000000-0000514a-217c3a9b05ebfeb7d20fa5b337338f54.
 - Money: a copy of live read by the old code before, and a new copy read by the new code after: identical (20 players, 43 games, 59 credit rows, 122 seats). Integrity checks (22, 8, 14 columns) all 0 before and after. Read-only PIN check on live not done (no PIN).
 - The preview still runs round 3 (6cda286f), without the Redo the draw fix.
+
+## 🎾184.screens (Wed Dec 23, 2026; no database change)
+
+- "Held $14" reads "Paid ahead". The long "Can't reopen" list reads "Credit from this game was already used." Admin says TMRW like players. The "Final price" Home card is gone. Activity: a sign-up that used credit is one line, and each date shows once.
+- History (Games) and a player's past games start at about the last month (35 days, "Older" adds 31). Past games with nobody in are left out. Hidden, never deleted: anything owed, unconfirmed or unfinished shows however old. Rules: docs/SITE_RULES.md, "History, Activity and a few words".
+- "Who are you?" and View as show three names across (long names shrink).
+- Pickup tourney: the two items Zip 183 left open are fixed (Start now then a moved day; a guest who shares a player's name).
+- Database rows read, before -> after (35 games / 500 games): player 5-second check 438->407 / 439->407; player Home 946->804 / 4,229->4,086; organizer 5-second check 754->561 / 2,613->2,421; organizer Home 2,278->1,896 / 26,458->20,032. Limits lowered in scripts/speed-budget.json.
+- Money: a copy of live read by the old code and by the new code: balances, credit, Oct, Nov and Dec totals, player summaries and player views identical (20 players, 43 games).
+- A fresh reviewer read item 7 and found four things, all fixed (the organizer's own court seat held old history open; a paid seat that left an unfinished game dropped off; the Money tab's last month loaded separately; "Older" could bring nothing).
+- Admin first load 381.2 kB of 381.4. No limit raised; the next admin addition has to load on demand or be trimmed.
+- A test had to learn one thing: with three names across, "Try again" on View as can appear exactly where the name was tapped, and the double-tap guard drops a tap there within 0.4 s. Fine for a person.
