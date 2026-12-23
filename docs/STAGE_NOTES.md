@@ -11029,3 +11029,4 @@ History > Activity player filter (/api/admin/activity?player=id; older lines tha
 - A fresh reviewer read item 7 and found four things, all fixed (the organizer's own court seat held old history open; a paid seat that left an unfinished game dropped off; the Money tab's last month loaded separately; "Older" could bring nothing).
 - Admin first load 381.2 kB of 381.4. No limit raised; the next admin addition has to load on demand or be trimmed.
 - A test had to learn one thing: with three names across, "Try again" on View as can appear exactly where the name was tapped, and the double-tap guard drops a tap there within 0.4 s. Fine for a person.
+- Before live: unit 5,848 passed, 13 skipped, 0 failed; 54 browser scripts green (nine had old wording or layout expectations and were updated). Restore point export-20261223212155; Time Travel 0000427d-00000002-0000514a-004e97f0aa8610b2163de221188094a6. Integrity checks (22, 8, 14 columns) all 0.
