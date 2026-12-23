@@ -130,7 +130,7 @@ import { courtReserveCard, courtReserveFlags, courtReserveHome, courtReserveOn, 
 import { previewCalmFor, previewSiteFor, secondChanceAction, secondChanceFlags, secondChanceMarksRead, secondChanceView, setSecondChanceForAll } from './secondChance';
 import { courtOrNull } from '../shared/gameDay';
 import { setZip13ForAll, zip13Flags } from './zip13';
-import { monthPlayedCounts, monthPlayedRead } from './playersRedo';
+import { monthPlayedCounts, monthPlayedRead, playedCountsRead, tallyPlayed } from './playersRedo';
 import type { Zip13Switch } from '../shared/zip13';
 import { DB_LIMIT_MESSAGE } from '../shared/zip10';
 import { type AdminTournamentView, NIGHT_START_MINUTES } from '../shared/tournament';
@@ -165,11 +165,6 @@ const lateDropsRead = (groupId: string): ReadSpec => ({
        WHERE s.group_id = ? AND sp.late_drop_at IS NOT NULL GROUP BY sp.player_id`,
   values: [groupId],
 });
-const playedCountRead = (groupId: string, nowIso: string): ReadSpec => ({
-  sql: `SELECT sp.player_id AS id, COUNT(*) AS n FROM session_players sp JOIN sessions s ON s.id = sp.session_id
-       WHERE s.group_id = ? AND sp.status = 'confirmed' AND s.status <> 'canceled' AND s.ends_at <= ? AND (sp.played IS NULL OR sp.played = 1) GROUP BY sp.player_id`,
-  values: [groupId, nowIso],
-});
 
 /**
  * Zip 68 (🎾68.speed): every read the dashboard makes that depends only on the group, the clock and the switch rows, word for word, so ONE trip
@@ -186,6 +181,7 @@ async function dashboardReads(ctx: Ctx, group: GroupRow, tourOn: boolean): Promi
   const moneyRework = await moneyReworkFor(ctx, group.id);
   const venue = await venueAlertFlags(ctx, group.id);
   const acting = await actingOthersFlags(ctx, group.id);
+  const guests = (await guestSpotFlags(ctx, group.id)).on;
   const redo = await zip13Flags(ctx, group.id, 'playersRedo');
   const saved = organizerPlayerRead(group);
   const cr = await courtReserveFlags(ctx, group.id);
@@ -197,7 +193,7 @@ async function dashboardReads(ctx: Ctx, group: GroupRow, tourOn: boolean): Promi
     { kind: 'all', ...sessionStartsRead(group.id) },
     { kind: 'all', ...recentAuditRead(group.id) },
     { kind: 'all', ...lateDropsRead(group.id) },
-    { kind: 'all', ...playedCountRead(group.id, ctx.nowIso) },
+    { kind: 'all', ...playedCountsRead(group.id, ctx.nowIso, guests) },
     first(olderLeftOf(ctx, group)),
     // Asked again further down: the cash out requests, and the motion rows (organizer twice, player twice).
     { kind: 'all', ...pendingRequestsRead(group.id) },
@@ -221,7 +217,7 @@ async function dashboardReads(ctx: Ctx, group: GroupRow, tourOn: boolean): Promi
     ...(moneyRework ? [all(adminHiddenGamesRead(group.id))] : []),
     ...(venue.on ? venueAlertReads(group.id, venue.forAll) : []),
     ...(acting.on ? [all(taggedLinesRead(group.id, ctx.nowMs))] : []),
-    ...(redo.on ? [all(monthPlayedRead(group, ctx.nowMs, ctx.nowIso))] : []),
+    ...(redo.on ? [all(monthPlayedRead(group, ctx.nowMs, ctx.nowIso, guests))] : []),
     // Zip 121 "CourtReserve sync": the calendar's copy and marks (one read, only while on).
     ...(cr.on ? [all(crRowsRead(group.id, ctx.nowMs))] : []),
     all(hiddenSessionsRead(group, ctx.nowMs)),
@@ -286,6 +282,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
   await ensureSessions(ctx.db, group, ctx.nowMs, autoInNew(ctx, group));
   // SPEED_FEWER_QUERIES (server/speed.ts): the reads below that do not depend on each other, in ONE trip (nothing when it is off). Zip 68:
   // already sent above, so this sends nothing (unless the upkeep wrote in between).
+  const guests = (await guestSpotFlags(ctx, group.id)).on;
   await fewerDb(ctx)?.prefetch(screenReads ?? [
     { kind: 'all', ...playersRead(group.id) },
     ...moneyPictureFirstReads(group, ctx.nowMs),
@@ -294,7 +291,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     { kind: 'all', ...sessionStartsRead(group.id) },
     { kind: 'all', ...recentAuditRead(group.id) },
     { kind: 'all', ...lateDropsRead(group.id) },
-    { kind: 'all', ...playedCountRead(group.id, ctx.nowIso) },
+    { kind: 'all', ...playedCountsRead(group.id, ctx.nowIso, guests) },
     { kind: 'first', ...olderLeftOf(ctx, group) },
     // Asked again further down: the cash out requests, and the motion rows (organizer once, player twice).
     { kind: 'all', ...pendingRequestsRead(group.id) },
@@ -419,12 +416,12 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     .all<{ id: string; n: number }>();
   const lateDrops = new Map(lateRows.results.map((r) => [r.id, Number(r.n)]));
   // Sessions each person has played, ever: in, not canceled, over, and not marked "did not play" at finalize.
-  const playedQ = playedCountRead(group.id, ctx.nowIso);
+  const playedQ = playedCountsRead(group.id, ctx.nowIso, guests);
   const playedRows = await ctx.db
     .prepare(playedQ.sql)
     .bind(...playedQ.values)
-    .all<{ id: string; n: number }>();
-  const played = new Map(playedRows.results.map((r) => [r.id, Number(r.n)]));
+    .all<{ id: string; guest: string | null; games: string }>();
+  const played = tallyPlayed(playedRows.results);
   // Zip 23 "Totals refresh" (server/totalsRefresh.ts): the new Totals look, only while on (off: this answer is exactly main's).
   const totals = await totalsRefreshFlags(ctx, group.id);
   // Zip 43 "Venue charge alert" (server/venueAlert.ts): the amber "should have charged you" cards at the top of Home and the two charge days in
