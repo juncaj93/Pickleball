@@ -341,3 +341,7 @@ Thanksgiving Thu Nov 26 8 AM to noon; Christmas Eve Thu Dec 24 8 AM to 2 PM; Chr
 the winter stage: two amber cards, "Thu Nov 26: the venue closes at noon." and "Thu Dec 24: the venue closes at 2 PM." (the preview's Thu Dec 24
 game is at 8 PM too), each with Cancel game. Settings > Schedule > Special venue hours > Change: the list, Add special hours, Change normal hours.
 - Locally: `node e2e/zip81.cjs` checks the screens (320/390/420, light and dark, the fake clock, the tournament's Change time).
+
+## Zip 183 (Quick tourney): the default start
+
+`npm run db:seed:preview` opens on step 1: one game with 8 in on 2 courts (Alex, Vic, Wren and her guest Sam, Zoe, Quinn, Rowan, Parker; Courts 5 and 6). The Tournament test page has the eight steps. Each is also a link: `/admin?step=1` to `/admin?step=8` (6a, 6b, 6c), and `/admin?step=5&as=Vic` opens the step as that player. A step puts the same game back and plays the night up to its moment; any time of day works. The steps switch Booking hours off on the preview, so a late game raises no "venue closes" card. `--zip179` builds Zip 179's start.

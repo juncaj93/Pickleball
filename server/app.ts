@@ -11,6 +11,7 @@ import * as playersRedo from './playersRedo';
 import * as tournament from './tournament';
 import * as tickets from './tournamentTickets';
 import * as earlyBird from './earlyBird';
+import * as quick from './quick';
 import { poolsLook, tournamentTestStage } from './tournamentTest';
 import * as tournamentDay from './tournamentDay';
 import * as partner from './partner';
@@ -278,11 +279,11 @@ route('POST', '/api/admin/tournament/:id/ticket', (ctx, body) => tickets.adminTi
 route('POST', '/api/admin/tournament/:id/reschedule', (ctx) => tickets.rescheduleTournament(ctx));
 // Zip 57 (server/tournamentDay.ts): Tournaments, piece 3. Draft, swap, name and publish teams, the courts' numbers; results, Time check, Pause,
 // Player left.
-route('POST', '/api/admin/tournament/:id/teams', tournamentDay.teamsAction);
+route('POST', '/api/admin/tournament/:id/teams', quick.orQuick(tournamentDay.teamsAction, quick.quickTeams));
 // Zip 115: Pick your partner's Pairs sheet (its ratings load only when it opens) and the organizer's taps (approve, pair with someone else, a name).
-route('GET', '/api/admin/tournament/:id/pairs', (ctx) => partner.adminPairs(ctx));
-route('POST', '/api/admin/tournament/:id/pairs', partner.adminPairsAction);
-route('POST', '/api/admin/tournament/:id/games', tournamentDay.gamesAction);
+route('GET', '/api/admin/tournament/:id/pairs', quick.orQuick((ctx) => partner.adminPairs(ctx), quick.quickPairs));
+route('POST', '/api/admin/tournament/:id/pairs', quick.orQuick(partner.adminPairsAction, quick.quickPairsAction));
+route('POST', '/api/admin/tournament/:id/games', quick.orQuick(tournamentDay.gamesAction, quick.quickGames));
 // Zip 58 (server/tournamentEnd.ts): Tournaments, piece 4. Edit awards and Confirm winners and end; History > Tournaments.
 route('POST', '/api/admin/tournament/:id/awards', tournamentEnd.awardsAction);
 // Zip 130 (server/overachiever.ts): Settings > Feature switches > Overachiever award.
@@ -298,6 +299,12 @@ route('POST', '/api/admin/level-check', saveLevelCheck);
 route('POST', '/api/admin/rec', saveRec);
 // Zip 79: History > Skills (every finalized level per ended tournament; its own request, only when the tab opens).
 route('GET', '/api/admin/skills', tournamentEnd.skillsHistory);
+// Zip 183 (server/quick.ts): Quick tourney: the switch row, Start on the setup sheet, the end, Throw it away. (Its scores, teams and pairs use
+// the tournament routes above: a Quick tourney's id sends them to its own tables.)
+route('PUT', '/api/admin/quick-tourney-switch', quick.setQuickSwitch);
+route('POST', '/api/admin/quick-tourney', quick.startQuick);
+route('POST', '/api/admin/quick-tourney/:id/end', quick.endQuick);
+route('POST', '/api/admin/quick-tourney/:id/throw-away', (ctx) => quick.throwAwayQuick(ctx));
 // Zip 55, PREVIEW ONLY (server/tournamentTest.ts): the Tournament test page's stage buttons. Not found wherever PREVIEW_CALM is not on (live),
 // after the usual organizer sign-in check.
 route('POST', '/api/admin/tournament-test', tournamentTestStage);

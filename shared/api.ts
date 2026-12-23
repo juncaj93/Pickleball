@@ -297,6 +297,8 @@ export interface GroupView {
   /** Zip 55 "Tournaments" (server/tournament.ts): the pinned ticket card. Only while the switch is on and the tournament is visible to this player
    *  (Everyone, or Only me on the organizer's own signed-in phone). Missing otherwise: a player gets nothing about an Only me tournament. */
   tournament?: PlayerTournamentView;
+  /** Zip 183 (server/quick.ts): the Quick tourney this player is in, from 30 minutes before it starts until the night is over. Left out: none. */
+  quickTourney?: PlayerTournamentView;
   /** Zip 58: after a tournament ends: the winners ticker, the one-time congratulations card, and medals by name. Only while the switch is on and
    *  there is something to show (left out otherwise: the answer is exactly as before). */
   tourAwards?: TourAwardsView;
@@ -760,6 +762,11 @@ export interface AdminDashboard {
   historySeen?: string;
   /** Zip 55: the Settings > Feature switches row is on (for everyone). Missing: off. */
   tournamentsForAll?: true;
+  /** Zip 183 (server/quick.ts): Quick tourney is on for this phone (the gear row on a game card), and the Settings row is on for everyone. */
+  quickTourney?: true;
+  quickTourneyForAll?: true;
+  /** Zip 183: the Quick tourneys being set up or played now (left out: none). */
+  quick?: import('./quickTourney').AdminQuickView[];
   /** Zip 94: Settings > Feature switches > Early bird pricing is on for everyone (server/earlyBird.ts). */
   earlyBirdForAll?: true;
   /** Zip 130: Settings > Feature switches > Overachiever award is on for everyone. */

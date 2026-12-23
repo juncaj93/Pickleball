@@ -17,6 +17,8 @@ import { GUEST_SPOT } from '../shared/guestSpot';
 import { TOURNAMENTS } from '../shared/tournament';
 /** Zip 94: shared/earlyBird.ts EARLY_BIRD.link and .header, written out so the player download stays as small as it was. */
 const EARLY_BIRD_LINK = 'earlybird';
+/** Zip 183: shared/quickTourney.ts QUICK.link and .header, written out for the same reason. */
+const QUICK_LINK = 'quicktourney';
 /** Zip 130: shared/overachiever.ts OVERACHIEVER.link and .header, written out for the same reason. */
 const OVERACHIEVER_LINK = 'overachiever';
 import { phoneTag } from './phoneTag';
@@ -260,6 +262,8 @@ export async function api<T>(method: string, path: string, body?: unknown, opts:
   // Zip 94 "Early bird pricing" private test switch for this phone (/admin?earlybird=on, =off ends it): the gear sheet's Early price rows on this
   // organizer phone only; prices follow the Settings row alone. See server/earlyBird.ts.
   if (gameDayTest(EARLY_BIRD_LINK)) headers['X-Early-Bird'] = 'on';
+  // Zip 183 "Quick tourney" private test switch for this phone (/admin?quicktourney=on, =off ends it). See server/quick.ts.
+  if (gameDayTest(QUICK_LINK)) headers['X-Quick-Tourney'] = 'on';
   // Zip 130 "Overachiever award" private test switch for this phone (/admin?overachiever=on, =off ends it): the Prizes row and the Standings list on
   // this organizer phone only; End and money follow the Settings row alone. See server/overachiever.ts.
   if (gameDayTest(OVERACHIEVER_LINK)) headers['X-Overachiever'] = 'on';
@@ -856,7 +860,7 @@ export const earlyBirdLinkOn = (): boolean => gameDayTest(EARLY_BIRD_LINK);
 if (typeof window !== 'undefined') {
   // Zip 15 too: ?secondchance=on and the preview-only ?noontest=on (the same word with =off ends it).
   // Zip 16 too: ?aftergame=on.
-  for (const link of [GAME_DAY_CARD.link, GAME_DAY_TEST.link, SECOND_CHANCE.link, SECOND_CHANCE_TEST.link, AFTER_GAME_CARD.link, UNPAID_NUDGE.link, TOTALS_REFRESH.link, VENUE_ALERT.link, SPENT_TOTALS.link, CHEAPER_FIX.link, BOOKING_HOURS.link, ACTING_OTHERS.link, PLAYERS_SHEET_REDO.link, CHECKIN_PAY_LINE.link, EXTENDED_TIME.link, HOME_SCREEN_TIP.link, TAP_GUARD_FIX.link, GUEST_SPOT.link, TOURNAMENTS.link, EARLY_BIRD_LINK, OVERACHIEVER_LINK]) {
+  for (const link of [GAME_DAY_CARD.link, GAME_DAY_TEST.link, SECOND_CHANCE.link, SECOND_CHANCE_TEST.link, AFTER_GAME_CARD.link, UNPAID_NUDGE.link, TOTALS_REFRESH.link, VENUE_ALERT.link, SPENT_TOTALS.link, CHEAPER_FIX.link, BOOKING_HOURS.link, ACTING_OTHERS.link, PLAYERS_SHEET_REDO.link, CHECKIN_PAY_LINE.link, EXTENDED_TIME.link, HOME_SCREEN_TIP.link, TAP_GUARD_FIX.link, GUEST_SPOT.link, TOURNAMENTS.link, EARLY_BIRD_LINK, OVERACHIEVER_LINK, QUICK_LINK]) {
     const want = new URLSearchParams(window.location.search).get(link);
     if (want === 'on') {
       storageSet(`pb_${link}`, 'on');

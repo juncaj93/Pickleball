@@ -77,7 +77,7 @@ function RoundRow({ r, set, plain }: { r: PlayerRound; set: boolean; plain?: boo
   );
 }
 
-function RoundsCard({ day }: { day: PlayerRoundsView }) {
+export function RoundsCard({ day }: { day: PlayerRoundsView }) {
   if (!day.rounds.length) return null;
   return (
     <section className="tc-gd-card" aria-label="Your rounds" data-tc-rounds>

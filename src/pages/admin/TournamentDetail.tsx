@@ -76,16 +76,19 @@ function Body({ v, title }: { v: TournamentDetailView; title: RefObject<HTMLHead
           {v.date && <span className="thd-date">{winDate(v.date)}</span>}
           <span>
             {v.styleName} · {v.players} {v.players === 1 ? 'player' : 'players'}
+            {v.early ? ' · ended early' : ''}
           </span>
         </p>
         {v.winner && (
           <p className="thd-winner" data-thd-winner>
-            <MedalIcon className="thd-medal" />
+            {/* Zip 183: a Quick tourney has no medals: words instead. */}
+            {!v.quick && <MedalIcon className="thd-medal" />}
             <span>
+              {v.quick ? 'Won by ' : ''}
               <b>{v.winner.name}</b>
               {v.winner.players && v.winner.players.length > 0 && <span className="thd-winner-players">{v.winner.players.join(' + ')}</span>}
             </span>
-            <span className="sr-only">won</span>
+            {!v.quick && <span className="sr-only">won</span>}
           </p>
         )}
       </section>
@@ -127,7 +130,7 @@ function Body({ v, title }: { v: TournamentDetailView; title: RefObject<HTMLHead
         )}
       </section>
 
-      <section className="tm-card" aria-label="Prizes" data-thd-prizes>
+      {!v.quick && <section className="tm-card" aria-label="Prizes" data-thd-prizes>
         <div className="tm-card-head tm-head-line">
           <h3 className="tm-label">Prizes</h3>
         </div>
@@ -155,7 +158,7 @@ function Body({ v, title }: { v: TournamentDetailView; title: RefObject<HTMLHead
         <p className="thd-plain thd-total" data-thd-paid={v.paidCents}>
           {v.paidCents > 0 ? `${formatPrice(v.paidCents)} in credit paid out.` : 'No prize money was recorded for this tournament.'}
         </p>
-      </section>
+      </section>}
     </>
   );
 }

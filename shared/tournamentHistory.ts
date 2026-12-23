@@ -47,6 +47,9 @@ export interface TournamentDetailView {
   prizes: HistoryPrize[];
   /** The credit End wrote for this tournament, in all (the ledger's award rows). */
   paidCents: number;
+  /** Zip 183: a Quick tourney: no prizes on its page; `early`: ended before every game was played. */
+  quick?: true;
+  early?: true;
 }
 
 /** The ledger reasons End writes (server/tournamentEnd.ts awardReason). */

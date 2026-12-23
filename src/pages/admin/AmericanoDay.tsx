@@ -200,7 +200,8 @@ function StandingsSheet({ t, r, open, onClose }: { t: AdminTournamentView; r: Ad
     chip: `${x.points} pts`,
     ...(x.ppg !== undefined ? { ppg: x.ppg } : {}),
     ...(x.tie ? { tie: x.tie } : {}),
-    ...(i === 0 && scored ? { medal: true as const } : {}),
+    // Zip 183: no medals on a Quick tourney.
+    ...(i === 0 && scored && !t.quick ? { medal: true as const } : {}),
     ...(x.out ? { out: true as const } : {}),
   }));
   return (

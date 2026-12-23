@@ -12,6 +12,9 @@ import { lateDropsAll } from './todo';
 import { HISTORY_SEEN_KEY } from './historySeen';
 import './history-filter.css';
 
+/** The Tournaments chip: with Tournaments on, or Quick tourney (Zip 183: its finished ones are listed there). */
+const tourneyTab = (ctx: AdminCtx) => ctx.d.tournaments === true || ctx.d.quickTourney === true;
+
 /** History: played sessions, or everything anyone did, newest first. Organizer only. */
 export function HistoryTab({ ctx }: { ctx: AdminCtx }) {
   // The new layout (ADMIN_V2): Activity first, with a NEW / VIEWED divider. Off: exactly as before.
@@ -40,11 +43,11 @@ function HistoryTabClassic({ ctx }: { ctx: AdminCtx }) {
         <h2 id="history-title" className="sr-only">
           History
         </h2>
-        <div className={ctx.d.tournaments === true ? 'segmented tm-hist-seg' : 'segmented'} role="group" aria-label="Show">
+        <div className={tourneyTab(ctx) ? 'segmented tm-hist-seg' : 'segmented'} role="group" aria-label="Show">
           {r2 ? activityChip : sessionsChip}
           {r2 ? sessionsChip : activityChip}
           {/* Zip 58 (picture 46): the third chip, only while Tournaments is on. */}
-          {ctx.d.tournaments === true && (
+          {tourneyTab(ctx) && (
             <button aria-pressed={view === 'tournaments'} onClick={() => setView('tournaments')} data-history-tournaments>
               Tournaments
             </button>
@@ -59,7 +62,7 @@ function HistoryTabClassic({ ctx }: { ctx: AdminCtx }) {
       </div>
       {view === 'skills' && ctx.d.tournaments === true ? (
         <SkillsHistory ctx={ctx} />
-      ) : view === 'tournaments' && ctx.d.tournaments === true ? (
+      ) : view === 'tournaments' && tourneyTab(ctx) ? (
         <TournamentHistory ctx={ctx} />
       ) : view === 'sessions' ? (
         <PastSessions ctx={ctx} />
@@ -256,7 +259,7 @@ function HistoryTabV2({ ctx }: { ctx: AdminCtx }) {
         <h2 id="history-title" className="sr-only">
           History
         </h2>
-        <div className={ctx.d.tournaments === true ? 'segmented tm-hist-seg' : 'segmented'} role="group" aria-label="Show">
+        <div className={tourneyTab(ctx) ? 'segmented tm-hist-seg' : 'segmented'} role="group" aria-label="Show">
           <button aria-pressed={view === 'activity'} onClick={() => setView('activity')}>
             Activity
           </button>
@@ -265,7 +268,7 @@ function HistoryTabV2({ ctx }: { ctx: AdminCtx }) {
             Games
           </button>
           {/* Zip 58 (picture 46): the third chip, only while Tournaments is on. */}
-          {ctx.d.tournaments === true && (
+          {tourneyTab(ctx) && (
             <button aria-pressed={view === 'tournaments'} onClick={() => setView('tournaments')} data-history-tournaments>
               Tournaments
             </button>
@@ -280,7 +283,7 @@ function HistoryTabV2({ ctx }: { ctx: AdminCtx }) {
       </div>
       {view === 'skills' && ctx.d.tournaments === true ? (
         <SkillsHistory ctx={ctx} />
-      ) : view === 'tournaments' && ctx.d.tournaments === true ? (
+      ) : view === 'tournaments' && tourneyTab(ctx) ? (
         <TournamentHistory ctx={ctx} />
       ) : view === 'sessions' ? (
         <PastSessions ctx={ctx} />

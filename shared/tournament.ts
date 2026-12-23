@@ -651,6 +651,8 @@ export interface PlayerTicketsView {
 export interface PlayerTournamentView {
   id: string;
   name: string;
+  /** Zip 183: a Quick tourney (server/quick.ts): made from a normal game, no ticket, prizes or medals. */
+  quick?: true;
   format: TournamentFormat;
   status: TournamentStatus;
   /** Start of the plan, minutes after midnight Eastern ("7:30 PM" on the stub, "Games start around 7:30 PM"). */
@@ -1427,6 +1429,10 @@ export interface TourAwardsView {
 
 /** Zip 58 (picture 46): History > Tournaments. */
 export interface TournamentHistoryView {
+  /** Zip 183: Tournaments is off for this phone (only Quick tourneys are listed). */
+  planned?: false;
+  /** Zip 183: the finished Quick tourneys, newest first (left out: none). */
+  quick?: import('./quickTourney').QuickHistoryRow[];
   tournaments: { id: string; name: string; date: string | null; format: TournamentFormat; players: number; first: { name: string; players?: string[] } | null; second: { name: string } | null }[];
   wins: { name: string; wins: number; played: number; medals: number }[];
 }
@@ -1491,6 +1497,8 @@ export interface TournamentSignupView {
 export interface AdminTournamentView {
   id: string;
   name: string;
+  /** Zip 183: a Quick tourney (server/quick.ts): no prizes, medals, tickets or money anywhere on its cards. */
+  quick?: true;
   /** Zip 115: Pick your partner (format 'doubles'; the teams are the approved pairs). */
   pickPartner?: true;
   /** Zip 88: game day, before the start, teams set (Locked doubles) and the courts' numbers set: the card's pill is "Start now". */

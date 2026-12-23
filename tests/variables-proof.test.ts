@@ -184,6 +184,7 @@ describe('Zip 45: Cloudflare variables (the reduced set)', () => {
     GUEST_SPOT_PREVIEW: { missing: false, off: false }, // Zip 42, preview only: on only when it says "on"
     TOURNAMENTS: { missing: true, off: false }, // Zip 55, allowed unless "off"
     EARLY_BIRD: { missing: true, off: false }, // Zip 94, allowed unless "off"
+    QUICK_TOURNEY: { missing: true, off: false }, // Zip 183, allowed unless "off" (the Settings row ships OFF)
     COURTRESERVE_SYNC: { missing: true, off: false }, // Zip 121, allowed unless "off"
     ALERTS_CLEANUP: { missing: true, off: false }, // Zip 123, allowed unless "off"
     VENMO_AUTO_PAID: { missing: true, off: false }, // Zip 159, allowed unless "off" (the Settings row ships OFF)

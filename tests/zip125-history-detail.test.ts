@@ -14,7 +14,7 @@ import { americanoDiffs, doublesScored, prizesOf, signedNumber, type TournamentD
 //   - The standings are the live screens' order: the End card's rows before End, the board players get after it (shared/results.ts boardRows).
 //   - The games are the saved games in order with their scores; the prizes are the ledger's award rows to the cent; nothing is written.
 //   - Hidden stays hidden; organizer only; old data opens without errors and says what is missing.
-//   - Speed: the list is unchanged (2 trips, 4 statements with the sign-in); the detail is the sign-in plus ONE batch; admin Home unchanged.
+//   - Speed: the list stays at 2 trips (5 statements with the sign-in); the detail is the sign-in plus ONE batch; admin Home unchanged.
 
 const NAMES = ['Alex', 'Parker', 'Rowan', 'Sage', 'Christopher Vanderberg', 'Vic', 'Wren', 'Zoe', 'Quinn', 'Reese'];
 /** Thursday Nov 12, 9:00 PM Eastern (the stages' nights started earlier tonight). */
@@ -275,7 +275,7 @@ describe('zip 125: pure helpers', () => {
 });
 
 describe('zip 125: speed (ADMIN SPEED RULE)', () => {
-  it('the list is unchanged (2 trips, 4 statements with the sign-in); each detail is the sign-in plus one batch; admin Home and the 5 second check unchanged', async () => {
+  it('the list stays at 2 trips (5 statements with the sign-in); each detail is the sign-in plus one batch; admin Home and the 5 second check unchanged', async () => {
     const at = Date.parse('2026-12-04T17:00:00.000Z');
     const { sql } = await buildSmallPreview(at, { calm: true, zip55: true, zip60: true, zip63: true, zip66: true });
     const base = createNodeD1(':memory:');
@@ -301,7 +301,7 @@ describe('zip 125: speed (ADMIN SPEED RULE)', () => {
     expect(home.trips).toBe(3); // Zip 181: was 4
     expect((await call('GET', '/api/admin/version', admin)).trips).toBe(2);
     const list = await call('GET', '/api/admin/tournament-history', admin);
-    expect([list.trips, list.statements]).toEqual([2, 4]);
+    expect([list.trips, list.statements]).toEqual([2, 5]); // Zip 183: + the finished Quick tourneys, in the same trip
     // Nothing of the detail rides the list: no games, standings or prizes in its answer.
     expect(JSON.stringify(list.data)).not.toMatch(/standings|scoreA|prizes/);
     const signIn = await call('GET', '/api/admin/tournament-history', admin);
@@ -310,7 +310,7 @@ describe('zip 125: speed (ADMIN SPEED RULE)', () => {
       // The sign-in (with the switch rows) and then ONE batch with every read of the detail.
       expect(d.trips).toBe(2);
       expect(c.sql.slice(1)).toEqual([expect.stringMatching(/^BATCH\(9\)$/)]);
-      expect(d.statements - signIn.statements).toBe(9 - 2);
+      expect(d.statements - signIn.statements).toBe(9 - 3);
     }
   });
 });

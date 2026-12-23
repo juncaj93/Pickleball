@@ -105,8 +105,8 @@ beforeAll(async () => {
 
 describe('Zip 50: the backup holds the switches, price locks, alert settings and sign-ins (file version 2)', () => {
   it('the file is version 3 (Zip 56) and holds every table but the short-lived counters', () => {
-    expect(BACKUP_VERSION).toBe(5);
-    expect(download.version).toBe(5);
+    expect(BACKUP_VERSION).toBe(6);
+    expect(download.version).toBe(6);
     expect([...BACKUP_TABLES]).toEqual(TABLES);
     for (const t of NEW) expect(BACKUP_TABLES as readonly string[], t).toContain(t);
     // Zip 56 (Alex): the four tournament tables joined the file (version 3); only the short-lived counters stay out.
@@ -238,7 +238,7 @@ describe('Zip 50: the backup holds the switches, price locks, alert settings and
     const noTickets = JSON.parse(JSON.stringify(download));
     delete noTickets.tables.tournament_tickets;
     expect(() => backupToSql(noTickets)).toThrow('missing the tournament_tickets table');
-    expect(() => backupToSql({ ...download, version: 6 })).toThrow('version 6');
+    expect(() => backupToSql({ ...download, version: 7 })).toThrow('version 7');
     // Zip 57: a version 4 file must bring the teams and the games.
     const noTeams = JSON.parse(JSON.stringify(download));
     delete noTeams.tables.tournament_teams;
@@ -254,6 +254,16 @@ describe('Zip 50: the backup holds the switches, price locks, alert settings and
     expect(rowsOf(copy, 'tournament_tickets').length).toBe(download.tables.tournament_tickets.length);
   });
 
+  it('Zip 183: a version 5 file (before Quick tourney) still restores, with no Quick tourneys', () => {
+    const v5 = JSON.parse(JSON.stringify(download));
+    v5.version = 5;
+    const quick = ['quick_tourneys', 'quick_people', 'quick_teams', 'quick_games', 'quick_ties'];
+    for (const t of quick) delete v5.tables[t];
+    const copy = restoreEmpty(backupToSql(v5));
+    for (const t of quick) expect(rowsOf(copy, t), t).toEqual([]);
+    expect(rowsOf(copy, 'tournaments').length).toBe(download.tables.tournaments.length);
+  });
+
   it('a version 2 file (before Zip 56) still restores, its tournament tables empty; a version 3 file brings them back', () => {
     const v2 = JSON.parse(JSON.stringify(download));
     v2.version = 2;
@@ -264,7 +274,7 @@ describe('Zip 50: the backup holds the switches, price locks, alert settings and
   });
 
   it('the read-only download has no sign-ins and no PIN, and the restore script refuses it (Audit C F-11)', () => {
-    expect(roDownload.version).toBe(5);
+    expect(roDownload.version).toBe(6);
     expect(roDownload.tables.admin_sessions).toEqual([]);
     expect(roDownload.tables.groups[0].admin_pin_hash).toBe('');
     // Its switches and price locks are there (View as uses this same file).

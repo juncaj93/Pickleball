@@ -31,6 +31,12 @@ export const TABLES = [
   // Version 5 (Zip 58, Alex): the tie answers and the saved results (medals, awards).
   'tournament_ties',
   'tournament_results',
+  // Version 6 (Zip 183): the Quick tourneys, parents first.
+  'quick_tourneys',
+  'quick_people',
+  'quick_teams',
+  'quick_games',
+  'quick_ties',
 ];
 
 /** Tables only a version 2 (or later) file has (Zip 50). */
@@ -45,11 +51,14 @@ export const V4_TABLES = ['tournament_teams', 'tournament_games'];
 /** Tables only a version 5 file has (Zip 58). */
 export const V5_TABLES = ['tournament_ties', 'tournament_results'];
 
-/** The file versions this reader takes: 1 (before Zip 50), 2 (before Zip 56), 3 (before Zip 57), 4 (before Zip 58) and 5. */
-export const VERSIONS = [1, 2, 3, 4, 5];
+/** Tables only a version 6 file has (Zip 183). */
+export const V6_TABLES = ['quick_tourneys', 'quick_people', 'quick_teams', 'quick_games', 'quick_ties'];
+
+/** The file versions this reader takes: 1 (before Zip 50), 2 (before Zip 56), 3 (before Zip 57), 4 (before Zip 58), 5 (before Zip 183) and 6. */
+export const VERSIONS = [1, 2, 3, 4, 5, 6];
 
 /** A table this file's version does not have (it restores empty). */
-const notInVersion = (version, t) => (version === 1 && V2_TABLES.includes(t)) || (version < 3 && V3_TABLES.includes(t)) || (version < 4 && V4_TABLES.includes(t)) || (version < 5 && V5_TABLES.includes(t));
+const notInVersion = (version, t) => (version === 1 && V2_TABLES.includes(t)) || (version < 3 && V3_TABLES.includes(t)) || (version < 4 && V4_TABLES.includes(t)) || (version < 5 && V5_TABLES.includes(t)) || (version < 6 && V6_TABLES.includes(t));
 
 /** True when a file was downloaded with the read-only PIN: its PIN is blanked, so a restore would leave nobody able to sign in (F-11). */
 export function isReadOnlyDownload(backup) {

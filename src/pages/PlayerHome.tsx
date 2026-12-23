@@ -348,7 +348,7 @@ export function PlayerHome({
     // Each fresh answer says whether the switches are on; the phone follows it (off: the copy and the memory are dropped).
     rememberDirectLoad(load.data.directLoad === true);
     // Zip 62: whether this answer had a tournament card, so the next page open starts the card's file at once (src/TournamentSlot.tsx).
-    rememberTournament(!!load.data.tournament);
+    rememberTournament(!!load.data.tournament || !!load.data.quickTourney);
     // The sizes are read after the screen is drawn (an effect runs after the draw).
     saveLastScreen(savedPage, load.data, Date.now(), undefined, measureLayout());
   }, [load.data, ownPhone, savedPage]);
@@ -488,7 +488,8 @@ export function PlayerHome({
   holdRefreshRef.current = holdRefresh;
   // Zip 77: while the Americano night's "Final standings coming soon" card shows (every game in, not revealed yet, on that night), Home checks
   // every 2 seconds whatever the phone is doing, so every phone starts the reveal together. Only then; the usual rhythm otherwise.
-  const waitingReveal = g?.tournament?.day?.kind === 'americano' && g.tournament.day.waiting === true;
+  // Zip 183: a Quick tourney's night is followed the same way (either card).
+  const waitingReveal = [g?.tournament, g?.quickTourney].some((x) => x?.day?.kind === 'americano' && x.day.waiting === true);
   // Zip 85 (🎾84 dry run): a phone left on but untouched on a tournament night still follows it: while the night runs (and an Americano
   // reveal plays and holds the winner back, plus a minute), Home keeps its 5 second check instead of stopping after 10 quiet minutes, so the
   // reveal starts on time and the cup and the ticker arrive after. A hidden tab or a dark screen still checks nothing. The 2 second check stays
@@ -497,17 +498,23 @@ export function PlayerHome({
   // in the night (the night's view, or a spot), until an hour after the night's planned end; an Americano reveal holds it until 3 minutes
   // after its hold (a phone clock a little fast still sees the cup and the ticker); ended (Locked doubles): the usual rhythm.
   const tourNow = g?.tournament;
+  const quickNow = g?.quickTourney;
   const nightUntil = useMemo(() => {
-    if (!tourNow || !g) return null;
-    if (tourNow.reveal) return tourNow.reveal.tapMs + REVEAL_OVER_HOLD_MS + 3 * 60_000;
-    if (tourNow.results || tourNow.status === 'canceled' || tourNow.status === 'ended' || !tourNow.finalDate) return null;
-    if (!tourNow.day && tourNow.tickets?.mine?.place !== 'spot') return null;
-    const [y, m, d] = tourNow.finalDate.split('-').map(Number);
-    const dayStart = zonedTimeToUtc(y, m, d, 0, 0, g.group.timezone || DEFAULT_TIMEZONE);
-    const until = dayStart + (tourNow.start + tourNow.minutes + 60) * 60_000;
-    const now = Date.parse(g.now);
-    return now >= dayStart && now < until ? until : null;
-  }, [tourNow, g]);
+    if (!g) return null;
+    const untilOf = (x: PlayerTournamentView | undefined): number | null => {
+      if (!x) return null;
+      if (x.reveal) return x.reveal.tapMs + REVEAL_OVER_HOLD_MS + 3 * 60_000;
+      if (x.results || x.status === 'canceled' || x.status === 'ended' || !x.finalDate) return null;
+      if (!x.day && x.tickets?.mine?.place !== 'spot') return null;
+      const [y, m, d] = x.finalDate.split('-').map(Number);
+      const dayStart = zonedTimeToUtc(y, m, d, 0, 0, g.group.timezone || DEFAULT_TIMEZONE);
+      const until = dayStart + (x.start + x.minutes + 60) * 60_000;
+      const now = Date.parse(g.now);
+      return now >= dayStart && now < until ? until : null;
+    };
+    const both = [untilOf(tourNow), untilOf(quickNow)].filter((x): x is number => x !== null);
+    return both.length ? Math.max(...both) : null;
+  }, [tourNow, quickNow, g]);
   useLiveUpdates({
     enabled: !!g && !!g.me && !switching && !viewAs && !pretend && !holdRefresh,
     version: g?.version ?? null,
@@ -939,6 +946,16 @@ export function PlayerHome({
             {/* Zip 55 "Tournaments": the pinned ticket card (and the Only me strip), only when the server sent one for this phone. Shown on a calm preview too (it is that zip's card). */}
             {/* Zip 160: the only date alert: the organizer moved it ("The Cold Open moved to Wed Jan 20"), X to close, per player. A new tournament or its first date: none (Zip 60's "is scheduled for" is gone). */}
             {/* Zip 63: the pay countdown comes first (the brief: at the top of Home), so the slot draws this alert right under it. */}
+            {/* Zip 183: a Quick tourney this player is in (made from tonight's game): the same night card, first. The games stay listed under it. */}
+            {view!.quickTourney && (
+              <TournamentSlot
+                key="quick"
+                t={view!.quickTourney}
+                onChanged={load.reload}
+                pay={{ group: g.group, meName: g.me?.name ?? null, meId: g.me?.id ?? null }}
+                notice={tournamentNotice(view!.quickTourney)}
+              />
+            )}
             {view!.tournament && (
               <TournamentSlot
                 t={view!.tournament}
@@ -3572,6 +3589,16 @@ export function SavedScreenView({ saved }: { saved: SavedScreen }) {
   }
 
   const piece = (kind: AboveKind): ReactNode => {
+    if (kind === 'quick' && v.quickTourney)
+      return (
+        <TournamentSlot
+          key="quick"
+          t={v.quickTourney}
+          onChanged={noopAsync}
+          notice={tournamentNotice(v.quickTourney)}
+          pay={{ group: v.group, meName: v.me?.name ?? null, meId: v.me?.id ?? null }}
+        />
+      );
     if (kind === 'tour' && t)
       return (
         <TournamentSlot
@@ -3612,6 +3639,7 @@ export function SavedScreenView({ saved }: { saved: SavedScreen }) {
         )
       ) : (
         <div className="stack-lg" data-saved-above inert style={{ display: 'contents' }}>
+          {piece('quick')}
           {piece('tour')}
           {piece('time')}
           {piece('future')}

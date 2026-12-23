@@ -105,7 +105,7 @@ export interface RatedPlayer {
   /** Hundredths, or null: never rated. */
   level: number | null;
   /** 'now': picked for this tournament; 'set': the organizer's level for this tournament; 'last': their level at their last tournament. */
-  from: 'now' | 'set' | 'last' | null;
+  from: 'now' | 'set' | 'last' | 'quick' | null;
   /** 'last' only: that tournament's date ('YYYY-MM-DD'). */
   lastDate?: string | null;
   /** Locked in (a paid spot). */

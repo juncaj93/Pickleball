@@ -128,6 +128,7 @@ import { applyPayment } from './admin';
 import * as v from './validate';
 import { afterGuestRemoved, afterTap, watchTap, watchTapReads } from './alerts';
 import { changeStamp, changeStampAndTour } from './stamp';
+import { playerQuickFrom, playerTap, quickRows } from './quick';
 import { hiddenFromPlayers } from './hideGame';
 import { cardTimeFor } from './zip9';
 
@@ -197,7 +198,7 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
   // Zip 144: the weekly upkeep's read (next weeks' games, ensureSessions just below) rides in the stamp's trip, as on admin Home since Zip 68.
   // Only while the trip-saver is on (off: nothing new is asked, exactly as before). The upkeep then answers from it; nothing writes in between.
   const upkeep = fewerDb(ctx)?.isFast() ? plannedStartsRead(group, ctx.nowMs) : null;
-  const { stamp: version, tour: stampTour, awards: stampAwards, owed: stampOwed, dismissed } = await changeStampAndTour(ctx, group, meId, upkeep ? [upkeep] : []);
+  const { stamp: version, tour: stampTour, awards: stampAwards, owed: stampOwed, dismissed, quick: stampQuick } = await changeStampAndTour(ctx, group, meId, upkeep ? [upkeep] : []);
   // Zip 121 auto-in: only when the upkeep makes a game (nothing is asked otherwise).
   await ensureSessions(ctx.db, group, ctx.nowMs, autoInNew(ctx, group));
   // SPEED_FEWER_QUERIES (server/speed.ts): the reads below that do not depend on each other, in ONE trip (nothing when it is off).
@@ -242,6 +243,13 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
   // Zip 58: after a tournament ends: the ticker, the congratulations card and medals (the stamp built it in its own trip; View as builds its own).
   const tourAwards =
     stampAwards !== undefined && !viewAsName && (me?.id ?? null) === meId ? stampAwards : await playerAwardsFor(ctx, group, me?.id ?? null, !!viewAsName).catch(() => null);
+  // Zip 183 (server/quick.ts): this player's Quick tourney card (the stamp built it in its own trip; View as builds its own). None while off.
+  const quickTourney =
+    stampQuick !== undefined && !viewAsName && (me?.id ?? null) === meId
+      ? stampQuick
+      : await quickRows(ctx, group)
+          .then((rows) => playerQuickFrom(ctx, group, me?.id ?? null, !!viewAsName, rows))
+          .catch(() => null);
   const ticketsOwed: OwedTicketView[] =
     stampOwed !== undefined && !viewAsName && (me?.id ?? null) === meId
       ? stampOwed
@@ -431,6 +439,7 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
     ...(moneyNotes.length ? { moneyNotes } : {}),
     ...(tournament ? { tournament } : {}),
     ...(tourAwards ? { tourAwards } : {}),
+    ...(quickTourney ? { quickTourney } : {}),
     // Zip 85: tickets this player owes after a Didn't pay on the night (their You owe card). The stamp read them in its trip; View as (the
     // organizer's demo copy, where nothing is saved) reads the viewed player's own once, only while Tournaments is on.
     ...(ticketsOwed.length ? { ticketsOwed } : {}),
@@ -534,7 +543,7 @@ export async function tournamentBackOut(ctx: Ctx, body: Record<string, unknown>)
 
 /** Zip 57 (server/tournamentDay.ts): POST /api/tournament/game { tournamentId, num, action: 'score', mine, theirs }: Enter score (Zip 72; both styles). */
 export async function tournamentGame(ctx: Ctx, body: Record<string, unknown>) {
-  return playerGameAction(ctx, await viewer(ctx), body);
+  return playerTap(ctx, await viewer(ctx), body, playerGameAction);
 }
 
 /** Zip 58: POST /api/tournament/award-seen { tournamentId }: Nice on the congratulations card. */
@@ -554,12 +563,12 @@ export async function tournamentChampions(ctx: Ctx) {
 
 /** Zip 58: POST /api/tournament/spin { tournamentId, key }: a player of the team with the best record outside a three-way tie spins the wheel. */
 export async function tournamentSpin(ctx: Ctx, body: Record<string, unknown>) {
-  return playerSpin(ctx, await viewer(ctx), body);
+  return playerTap(ctx, await viewer(ctx), body, playerSpin);
 }
 
 /** Zip 57: POST /api/tournament/team-name { tournamentId, name? }: a partner names the team (or rolls the dice), until Game 1. */
 export async function tournamentTeamName(ctx: Ctx, body: Record<string, unknown>) {
-  return playerTeamName(ctx, await viewer(ctx), body);
+  return playerTap(ctx, await viewer(ctx), body, playerTeamName);
 }
 
 /** Zip 115: POST /api/tournament/partner { tournamentId, action, partnerId?, name? }: Pick your partner (server/partner.ts). */

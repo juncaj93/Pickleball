@@ -522,3 +522,15 @@ SPEED GUARD (Zip 143, Dec 9): `npm test` fails if admin Home goes above 3 databa
 - Any NEW lazy import (`lazy(() => import(...))` or `import(...)` on a tap) must go through src/staleFile.ts: `reloadForNewFiles()` when the screen cannot do without the file, `orNothing()` when the page is fine without it (a ticker, a badge). A missing extra must never blank a page, and a reload must never close a sheet somebody opened (pass `mayReload`).
 - The ball row on a player card works out its overlap from the size that is really drawn (19 px this week, 16 px after). Change both together, or 9 or more players run past the card's edge.
 - Test worlds must stay full: e2e/zip181-sweep.cjs opens every screen (player, admin, view only, View as; light and dark; 320 to 430 px) and fails on words cut off, words on top of each other, tap areas under 30 px, balls past a card's edge and page errors. A new screen gets a line there.
+
+## Quick tourney (Zip 183, Dec 23, 2026; the code is the truth: shared/quickTourney.ts, server/quick.ts)
+
+- A fun tournament made from a normal game, on the spot: the game's gear > Quick tourney. The row shows only while the switch is on, on a game that is not canceled, over or finalized, with 6 or more in (guests and Alex count), and none on already. No button on the card.
+- Setup: everyone in the game is ticked; tap to leave someone out; at least 4 play, 16 at most. Formats: Americano (the default, 4 to 16), Locked doubles (8, 10 or 16; the fair draw makes the teams), Pick your partner (an even 6 to 16; Alex pairs them on the Pairs screen, then Lock teams). A format that cannot take the count is off with the reason; Start never offers one that cannot work.
+- Courts and the end time come from the game. Within 30 minutes of the game's start, or once it is on, it starts at once; set up earlier, it starts with the game (or Start now).
+- Guests play under their first name; the others in their game enter the score. Someone with no level counts as 3.0. Players never see a level.
+- Scores, breaks, Time check, standings, the Americano reveal: the planned tournaments' own code and screens. Any player in a game enters its score, the first one counts, Alex changes it.
+- Players in it see its card at the top of Home; the week's games stay listed under it. People left out see nothing. The results stay that night and are gone the next day. Alex keeps them in History > Tournaments > Quick tourneys.
+- End early (once a game has a score) keeps the standings so far. Throw it away removes it from every screen and from History.
+- NEVER: money, tickets, prizes, medals, the champions list, Overachiever, texts, Telegram, or a change to the game, its price or payments.
+- It has its own five tables (migration 0040), so a planned tournament can be open at the same time and is never read or written by it. Server code: the night's statements run through `quickDb`, which points them at those tables. A new table name in the tournament code must be added to `quickSql`; tests/zip183-quick.test.ts fails otherwise.

@@ -14,6 +14,8 @@ import { confirmedReach, sessionTexts } from './textMenu';
 import { noteMenuDismissed } from './menuDismiss';
 import { HideConfirm } from './MoneyReworkParts';
 import { canHide } from './moneyRework';
+import { QUICK_MIN_IN } from '../../../shared/quickTourney';
+import { loadQuickSetup } from './QuickTourney';
 import { crOn } from './CourtReserveCards';
 
 /**
@@ -58,7 +60,9 @@ export function GameMenu({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
     setOpen(false);
     if (refocus) gear.current?.focus({ preventScroll: true });
   };
+  const offerQuick = ctx.d.quickTourney === true && s.status !== 'canceled' && !s.state.flags.past && !s.finalized && s.confirmedCount >= QUICK_MIN_IN && !ctx.d.quick?.some((q) => q.sessionId === s.id);
   const openMenu = () => {
+    if (offerQuick) void loadQuickSetup().catch(() => undefined);
     clearTimeout(fadeTimer.current);
     setFading(false);
     setTexts(false);
@@ -273,6 +277,13 @@ export function GameMenu({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
                 Back in
               </button>
             ))}
+          {/* Zip 183 "Quick tourney" (only while on): a fun tournament from this game, from 6 in (guests and Alex count); not while one is on. */}
+          {offerQuick && (
+            <button role="menuitem" className="menu-row" data-menu-quick onClick={pick(() => ctx.open('quick', s.id))}>
+              <TrophyIcon />
+              Quick tourney
+            </button>
+          )}
           {/* Zip 87 (Alex): no Players row (the paid pill opens it) and no Add to calendar. Review fix: a canceled game has no paid pill, so
               its Players list (view only, late fees) stays reachable here. */}
           {canceled && (
@@ -330,6 +341,7 @@ export function GameMenu({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
       <button
         ref={gear}
         className="icon-round"
+        data-game-gear={s.id}
         aria-label={`Game menu for ${day}`}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -352,6 +364,15 @@ function EditIcon() {
     <svg {...ICON}>
       <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z" />
       <path d="m13.5 6.5 4 4" />
+    </svg>
+  );
+}
+/** The site's trophy (src/AlertCard.tsx), as a menu icon. */
+function TrophyIcon() {
+  return (
+    <svg {...ICON}>
+      <path d="M7.5 4h9v5a4.5 4.5 0 0 1-9 0V4z" />
+      <path d="M7.5 6H4.5a3 3 0 0 0 3 4M16.5 6h3a3 3 0 0 1-3 4M12 13.5V17M8.5 20h7M9.5 17h5" />
     </svg>
   );
 }

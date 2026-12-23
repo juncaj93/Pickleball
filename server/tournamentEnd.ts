@@ -49,6 +49,8 @@ import { isOwedClaim, OWED_MARK } from '../shared/tournamentTickets';
 import { doublesOutcome, type DayRows, loadDay } from './tournamentDay';
 import { KEPT, keptOff, loadTickets, sqlText, ticketBackStatements, type TicketWithName } from './tournamentMoney';
 import { logPlayer, organizerOn, openById, realTimes, styleDecided, type SignupRow, todayKey, type TournamentActor, type TournamentRow, tournamentsFlags } from './tournament';
+import { requireAdmin } from './auth';
+import { quickFlags, quickHistoryFrom, quickHistoryRead } from './quick';
 import type { SkillsView } from '../shared/skills';
 import { recOf } from '../shared/levelCheck';
 import { type ChampionRow, type ChampionsView, championsFrom } from '../shared/champions';
@@ -761,8 +763,18 @@ export const NOT_HIDDEN = `NOT EXISTS (SELECT 1 FROM task_log h WHERE h.session_
 
 /** GET /api/admin/tournament-history: finished tournaments (newest first) and wins by player. */
 export async function tournamentHistory(ctx: Ctx): Promise<TournamentHistoryView> {
-  const group = await organizerOn(ctx);
-  const [ts, rs] = await ctx.db.batch([
+  // Zip 183: the finished Quick tourneys ride in the same trip (only while that switch is on: the read itself asks). With Tournaments off, only
+  // they are listed.
+  const group = await organizerOn(ctx).catch(async (e) => {
+    if (!(e instanceof HttpError) || e.code !== 'tournaments_off' || !(await quickFlags(ctx, (await requireAdmin(ctx)).id)).on) throw e;
+    return null;
+  });
+  if (!group) {
+    const q = quickHistoryRead(ctx, (await requireAdmin(ctx)).id);
+    const rows = await ctx.db.prepare(q.sql).bind(...q.values).all().then((r) => r.results as unknown[]).catch(() => []);
+    return { tournaments: [], wins: [], planned: false, quick: quickHistoryFrom(rows) };
+  }
+  const plain = (extra: ReadSpec[]) => ctx.db.batch([
     ctx.db.prepare(`SELECT t.id, t.name, t.final_date, t.format, t.ended_at FROM tournaments t WHERE t.group_id = ? AND t.status = 'ended' AND ${NOT_HIDDEN} ORDER BY t.final_date DESC, t.ended_at DESC`).bind(group.id),
     ctx.db
       .prepare(
@@ -770,7 +782,10 @@ export async function tournamentHistory(ctx: Ctx): Promise<TournamentHistoryView
          WHERE t.group_id = ? AND t.status = 'ended' AND ${NOT_HIDDEN} ORDER BY r.rowid`,
       )
       .bind(group.id),
+    ...extra.map((r) => ctx.db.prepare(r.sql).bind(...r.values)),
   ]);
+  // A database without the quick tables: the planned ones alone.
+  const [ts, rs, qs] = await plain([quickHistoryRead(ctx, group.id)]).catch(() => plain([]));
   const tours = ts.results as { id: string; name: string; final_date: string | null; format: string; ended_at: string }[];
   const rows = rs.results as {
     tournament_id: string;
@@ -810,7 +825,8 @@ export async function tournamentHistory(ctx: Ctx): Promise<TournamentHistoryView
     by.set(r.player_id, x);
   }
   const wins = [...by.values()].filter((x) => x.wins > 0).sort((a, b) => b.wins - a.wins || b.played - a.played || a.name.localeCompare(b.name));
-  return { tournaments, wins };
+  const quicks = qs ? quickHistoryFrom(qs.results as unknown[]) : [];
+  return { tournaments, wins, ...(quicks.length ? { quick: quicks } : {}) };
 }
 
 /** The admin Players sheet's TOURNAMENTS card for one player (null when they have played none, or the switch is off). */

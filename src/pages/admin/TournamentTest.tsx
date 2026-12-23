@@ -2,7 +2,7 @@
 // `__PREVIEW_BUILD__`, which is false in every live build), and its server half (POST /api/admin/tournament-test, server/tournamentTest.ts)
 // answers Not found anywhere but a preview. One button per stage puts the fake tournament back to that stage with the preview's fixed names;
 // "View as" opens the player page as one of them (the preview's ?as=Name link: real taps on the fake database) or goes back to Admin.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, storageSet } from '../../lib';
 import { HISTORY_SEEN_KEY } from './historySeen';
 import { Sheet, useToast } from '../../ui';
@@ -82,7 +82,42 @@ const ZIP179 = [
     line: 'Tomorrow 5 PM, Parker is Paid. Players > Parker’s three dots > Add a guest, up to 3: Paid $14 stays, and Parker’s own card shows Pay again. Two games that ended today: Finalize one, then Players > Parker’s three dots > Add a guest: that guest owes the final price. Alex can bring guests too (Alex’s three dots). Tap the stage again to put the games back.',
   },
 ] as const;
-const THIS_ZIP: readonly string[] = ZIP179.map((w) => w.stage);
+/**
+ * Zip 183 (🎾183.quick tourney): a whole Quick tourney night in eight steps (server/zip183Test.ts), one game with 8 in on 2 courts. `no`: the
+ * step's number. `open`: what opens by itself on Home after the tap. `as`: the player links under it. /admin?step=5 runs step 5 from a link,
+ * /admin?step=5&as=Vic then opens Vic's page.
+ */
+const ZIP183 = [
+  { stage: 'zip183_s1', no: '1', label: 'Gear menu on a game with 8 in', line: 'Home opens with the game’s gear open. Tap Quick tourney to go through the whole night yourself.' },
+  { stage: 'zip183_s2', no: '2', label: 'Setup screen', line: 'Playing, Format and Start. Leave someone out, change the format: Start only works when the count fits.' },
+  { stage: 'zip183_s3', no: '3', label: 'Choosing teams (Pick your partner)', line: 'Tap two people to pair them. Lock teams starts the night.' },
+  { stage: 'zip183_s4', no: '4', label: 'Night started: schedule, who plays who', line: 'Americano, just started. Home: the night card, then All rounds.', as: ['Vic', 'Wren'] },
+  { stage: 'zip183_s5', no: '5', label: 'Entering a score, Alex fixing one', line: 'Round 1 is in, Round 2 is on. As Vic: Enter score. As Admin: All rounds, tap a Round 1 game, fix it.', as: ['Vic', 'Parker'] },
+  { stage: 'zip183_s6', no: '6a', label: 'Standings: Locked doubles, live', line: 'Four of six games in. Players see the standings the whole time.', as: ['Vic', 'Zoe'] },
+  { stage: 'zip183_s6b', no: '6b', label: 'Standings: Americano, before the reveal', line: 'Every game is in. Players wait; you see the end card with Reveal standings. Tap it to run the reveal.', as: ['Vic'] },
+  { stage: 'zip183_s6c', no: '6c', label: 'Standings: the Americano reveal', line: 'The reveal starts 6 seconds after this. Open Vic right away.', as: ['Vic'] },
+  { stage: 'zip183_s7', no: '7', label: 'The end: what players see that night', line: 'Ended 5 minutes ago. The board opens once; after the X it is one row with a Standings button.', as: ['Vic', 'Quinn'] },
+  { stage: 'zip183_s8', no: '8', label: 'Next day, and admin History', line: 'Last night’s Quick tourney is gone from Vic’s page. As Admin: History, Tournaments, Quick tourneys, tap it.', as: ['Vic'] },
+] as const;
+const THIS_ZIP: readonly string[] = ZIP183.map((w) => w.stage);
+const isStep = (stage: string) => ZIP183.some((s) => s.stage === stage);
+/** After steps 1 to 3 the screen opens by itself: the game's gear, then Quick tourney in it. */
+async function openQuickStep(game: string, what: string) {
+  const find = async (sel: string) => {
+    for (let i = 0; i < 40; i++) {
+      const el = document.querySelector<HTMLElement>(sel);
+      if (el) return el;
+      await new Promise((r) => setTimeout(r, 75));
+    }
+    return null;
+  };
+  if (what === 'teams') return void (await find('[data-qt-choose]'))?.click();
+  const gear = await find(`[data-game-gear="${game}"]`);
+  gear?.scrollIntoView({ block: 'center' });
+  await new Promise((r) => setTimeout(r, 150));
+  gear?.click();
+  if (what === 'setup') (await find('[data-menu-quick]'))?.click();
+}
 
 /**
  * Zip 88: picture 2's moment as a LOOK (that page only): Court 1 started a Round 4 game early while Court 2 still plays Round 3 at Play to 9.
@@ -105,6 +140,7 @@ const EARLY_LOOK: NightModel = {
 };
 
 const STAGES = [
+  ...ZIP183,
   ...ZIP179,
   ...ZIP172,
   ...ZIP169,
@@ -754,6 +790,25 @@ const nowWords: Record<string, string> = {
 
 export default function TournamentTestRow({ ctx, home }: { ctx: AdminCtx; home?: boolean }) {
   const [open, setOpen] = useState(false);
+  const toast = useToast();
+  // Zip 183: /admin?step=5 (and &as=Vic) runs that step at once: the links Alex gets.
+  useEffect(() => {
+    if (!home) return;
+    const q = new URLSearchParams(window.location.search);
+    const step = ZIP183.find((s) => s.no === (q.get('step') ?? '').toLowerCase());
+    if (!step) return;
+    window.history.replaceState(window.history.state, '', '/admin');
+    const as = q.get('as');
+    void api<{ game?: string; open?: string | null }>('POST', '/api/admin/tournament-test', { stage: step.stage }).then(
+      async (made) => {
+        if (as) return window.location.assign(`/?as=${encodeURIComponent(as)}`);
+        await ctx.reload();
+        toast(`Step ${step.no}: ${step.label}`);
+        if (made.game && made.open) await openQuickStep(made.game, made.open);
+      },
+      () => toast('That didn’t work. Try again.', 'error'),
+    );
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className={home ? 'set-row-wrap tm-test-home' : 'set-row-wrap'} data-row="tournament-test">
       <button type="button" className="set-row tm-set-row" onClick={() => setOpen(true)} data-tm-test-row={home ? 'home' : 'settings'}>
@@ -763,13 +818,13 @@ export default function TournamentTestRow({ ctx, home }: { ctx: AdminCtx; home?:
         </span>
       </button>
       <Sheet calmFocus open={open} title="Tournament test" onClose={() => setOpen(false)} className="tm-page">
-        {open && <TestBody ctx={ctx} />}
+        {open && <TestBody ctx={ctx} onDone={() => setOpen(false)} />}
       </Sheet>
     </div>
   );
 }
 
-function TestBody({ ctx }: { ctx: AdminCtx }) {
+function TestBody({ ctx, onDone }: { ctx: AdminCtx; onDone: () => void }) {
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
   const t = ctx.d.tournament ?? null;
@@ -793,7 +848,7 @@ function TestBody({ ctx }: { ctx: AdminCtx }) {
     if (stage === 'zip88_early') setLook(true);
     setBusy(stage);
     try {
-      const made = await api<{ seen?: string; tally?: string; who?: { over: string | null; nobody: string | null }; who137?: { first: string | null; second: string | null; over: string | null } | null }>('POST', '/api/admin/tournament-test', { stage, format });
+      const made = await api<{ game?: string; open?: string | null; seen?: string; tally?: string; who?: { over: string | null; nobody: string | null }; who137?: { first: string | null; second: string | null; over: string | null } | null }>('POST', '/api/admin/tournament-test', { stage, format });
       if (stage === 'zip121_autoin') setTally(typeof made?.tally === 'string' ? made.tally : null);
       setWho130(made?.who ? { stage, ...made.who } : null);
       // Not on the reveal stage (10): the names would spoil the countdown.
@@ -802,6 +857,10 @@ function TestBody({ ctx }: { ctx: AdminCtx }) {
       if (typeof made?.seen === 'string') storageSet(HISTORY_SEEN_KEY, made.seen);
       await ctx.reload();
       toast(`${label}: ready`);
+      if (made?.game && isStep(stage)) {
+        onDone();
+        if (made.open) await openQuickStep(made.game, made.open);
+      }
     } catch {
       toast("That didn’t work. Try again.", 'error');
     } finally {
@@ -841,9 +900,18 @@ function TestBody({ ctx }: { ctx: AdminCtx }) {
         </div>
       )}
       <button type="button" className={`btn block${s.stage === 'none' ? ' secondary' : ''}`} disabled={!!busy} onClick={() => void go(s.stage, s.label)} data-tm-stage={s.stage}>
-        {busy === s.stage ? 'Working…' : n ? `${n}. ${s.label}` : s.label}
+        {busy === s.stage ? 'Working…' : 'no' in s ? `${s.no}. ${s.label}` : n ? `${n}. ${s.label}` : s.label}
       </button>
       <p className="tm-card-note">{s.line}</p>
+      {'as' in s && (
+        <div className="name-grid">
+          {s.as.map((n: string) => (
+            <a key={n} className="btn secondary" href={`/admin?step=${s.no}&as=${n}`} data-tm-step-as={`${s.no}-${n}`}>
+              {`Step ${s.no} as ${n}`}
+            </a>
+          ))}
+        </div>
+      )}
       {who137?.stage === s.stage && (
         <p className="tm-card-note" data-who137>
           <b>1st: {who137.first ?? 'nobody'}</b> · 2nd: {who137.second ?? 'nobody'} · Overachiever: {who137.over ?? 'nobody'}
@@ -879,7 +947,8 @@ function TestBody({ ctx }: { ctx: AdminCtx }) {
           </span>
         </div>
         <p className="tm-card-note" data-tm141-note>
-          <b>Two courts.</b> Tap the stage, then use the View as buttons at the bottom: <b>Vic</b> drops out of the 8-in game, <b>Alex</b> is you.
+          <b>Quick tourney.</b> Eight steps, in order. Each one sets up the same game (8 in, 2 courts) at that moment and brings you to it. The
+          buttons under a step open it as a player.
           Every older stage is under All tests.
         </p>
         <ol className="stack tm-walk-list" data-tm-test-current>

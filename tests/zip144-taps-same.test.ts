@@ -18,7 +18,7 @@ import { dropQuote } from '../shared/dropQuote';
 const AT = Date.parse('2026-12-09T15:05:00.000Z'); // Wed Dec 9, 10:05 AM Eastern
 const HOUR = 3_600_000;
 // The switches live has on beyond the calm world's own (scripts/seed-preview.ts LIVE_ON_SINCE_ZIP56 and ALL_ON_SINCE_ZIP133).
-const EXTRA_ON = ['cheaper_fix_on', 'error_alerts_on', 'game_day_text_on', 'home_screen_tip_on', 'christmas_skin_me', 'alerts_cleanup_on', 'courtreserve_sync_on', 'early_bird_on'];
+const EXTRA_ON = ['cheaper_fix_on', 'error_alerts_on', 'game_day_text_on', 'home_screen_tip_on', 'christmas_skin_me', 'alerts_cleanup_on', 'courtreserve_sync_on', 'early_bird_on', 'quick_tourney_on'];
 const TABLES = [
   'sessions',
   'session_players',

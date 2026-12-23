@@ -23,6 +23,8 @@ import { gameDayCardForAll } from './gameDay';
 import { afterGameCardForAll } from './afterGame';
 import { adminCookieHash, adminTournamentStamp, adminTourReads, playerTournamentStamp, playerTourReads, type TourReads, tournamentsFlags } from './tournament';
 import { playerAwardsFor } from './tournamentEnd';
+import { adminQuickFrom, playerQuickFrom, quickFlags, quickRead, quickRows, withQuickRead } from './quick';
+import type { AdminQuickView } from '../shared/quickTourney';
 import type { AdminTournamentView, OwedTicketView, PlayerTournamentView, TourAwardsView } from '../shared/tournament';
 import type { D1PreparedStatement, D1Result } from './db';
 import { isPretend } from './pretend';
@@ -81,7 +83,7 @@ export async function changeStampAndTour(
   playerId: string | null,
   /** Zip 144: reads the caller asks right after (GET /api/group: the weekly upkeep's read), in this same trip. Never from the 5 second check. */
   alsoRead: { sql: string; values: unknown[] }[] = [],
-): Promise<{ stamp: string; tour?: PlayerTournamentView | null; awards?: TourAwardsView | null; owed?: OwedTicketView[]; dismissed?: string[] }> {
+): Promise<{ stamp: string; tour?: PlayerTournamentView | null; awards?: TourAwardsView | null; owed?: OwedTicketView[]; dismissed?: string[]; quick?: PlayerTournamentView | null }> {
   const me = playerId ?? '';
   const upcomingFrom = new Date(ctx.nowMs - 36 * 3_600_000).toISOString();
   const pastFrom = new Date(ctx.nowMs - PAST_MS).toISOString();
@@ -115,21 +117,25 @@ export async function changeStampAndTour(
   // Zip 62: the tournament card's reads, in this same trip (only while the switch is on for this phone and a name is picked; off: none, the
   // batch is exactly main's). The switch question is answered from the switch rows the request already read (no trip).
   const tour = playerId && (await tournamentsFlags(ctx, group.id)).on ? playerTourReads(ctx, group, playerId, await adminCookieHash(ctx)) : null;
+  // Zip 183: the Quick tourneys' ONE read, in this same trip (only while that switch is on; off: the batch is exactly as before).
+  const quickOn = !!playerId && (await quickFlags(ctx, group.id)).on;
+  const trip = withQuickRead(tour, quickOn ? quickRead(group.id, ctx.nowMs, group.timezone) : null);
   // SPEED_FEWER_QUERIES (server/speed.ts): the two switch reads further down (player motion, hidden games) ride in the same trip.
   await fewerDb(ctx)?.prefetch([
     ...reads(true).map((r) => ({ kind: 'all' as const, ...r })),
     { kind: 'first', ...motionSettingRead(group.id, 'player') },
     { kind: 'all', ...hiddenGameIdsRead(group.id) },
-    ...(tour ? tour.reads.map((r) => ({ kind: 'all' as const, ...r })) : []),
+    ...(trip ? trip.reads.map((r) => ({ kind: 'all' as const, ...r })) : []),
     ...alsoRead.map((r) => ({ kind: 'all' as const, ...r })),
   ]);
-  const { results, pre } = await batchWithTour(ctx, () => ctx.db.batch(queries(true)).catch(() => ctx.db.batch(queries(false))), queries(true), tour);
+  const { results, pre } = await batchWithTour(ctx, () => ctx.db.batch(queries(true)).catch(() => ctx.db.batch(queries(false))), queries(true), trip);
   const [sessions, roster, mine, ledger, requests, players, self] = results;
   // Zip 85: read in the tournament card's part of this trip (none while the switch is off for this phone).
   const owedView: OwedTicketView[] = pre?.owed ?? [];
   // Built once (last, where it always was): the stamp's part here, and the same card for GET /api/group.
   let tourView: PlayerTournamentView | null | undefined;
   let awardsView: TourAwardsView | null | undefined;
+  let quickView: PlayerTournamentView | null | undefined;
   const part = (r: { results: unknown[] }) => JSON.stringify(r.results);
   const raw = [
     part(sessions),
@@ -198,6 +204,12 @@ export async function changeStampAndTour(
     })()),
     // Zip 85: the tickets this player owes after a Didn't pay on the night (a segment only while there is one, so the stamp is as before).
     ...(owedView.length ? [`owed:${JSON.stringify(owedView)}`] : []),
+    // Zip 183: this player's own Quick tourney card (a segment only while they have one, so the stamp is as before).
+    ...(await (async () => {
+      if (!quickOn) return [];
+      quickView = await playerQuickFrom(ctx, group, playerId, false, pre?.quick ?? (await quickRows(ctx, group)), pre).catch(() => undefined);
+      return quickView ? [`quick:${JSON.stringify(quickView)}`] : [];
+    })()),
   ].join('|');
   const dismissedJson = (self.results[0] as { dismissed?: string | null } | undefined)?.dismissed;
   return {
@@ -205,6 +217,7 @@ export async function changeStampAndTour(
     ...(dismissedJson && dismissedJson !== '[]' ? { dismissed: JSON.parse(dismissedJson) as string[] } : {}),
     ...(tourView !== undefined ? { tour: tourView } : {}),
     ...(awardsView !== undefined ? { awards: awardsView } : {}),
+    ...(quickView !== undefined ? { quick: quickView } : {}),
     // Review: only when the tournament reads really came back in this trip (a fallback batch has none: the screen reads them itself).
     ...(tour && pre ? { owed: owedView } : {}),
   };
@@ -256,17 +269,21 @@ export function adminStampReads(group: GroupRow, nowMs: number, withMarks = true
 /** Zip 68: every read of the organizer fingerprint's one trip (its own and, while the switch is on, the tournament view's), for a prefetch list. */
 export async function adminStampTripReads(ctx: Ctx, group: GroupRow): Promise<{ kind: 'all'; sql: string; values: unknown[] }[]> {
   const tour = (await tournamentsFlags(ctx, group.id)).on ? adminTourReads(group, ctx.nowMs, await alertsCleanupOn(ctx, group.id)) : null;
-  return [...adminStampReads(group, ctx.nowMs), ...(tour ? tour.reads : [])].map((r) => ({ kind: 'all' as const, ...r }));
+  const trip = withQuickRead(tour, (await quickFlags(ctx, group.id)).on ? quickRead(group.id, ctx.nowMs, group.timezone) : null);
+  return [...adminStampReads(group, ctx.nowMs), ...(trip ? trip.reads : [])].map((r) => ({ kind: 'all' as const, ...r }));
 }
 
 /**
  * adminChangeStamp, and (Zip 62) the tournament view it built on the way (`tour`, only while the switch is on and built without an error), so
  * the dashboard sends that view instead of reading and building it a second time. Its reads go in the stamp's own batch: no trip of their own.
  */
-export async function adminChangeStampAndTour(ctx: Ctx, group: GroupRow): Promise<{ stamp: string; tour?: AdminTournamentView | null }> {
+export async function adminChangeStampAndTour(ctx: Ctx, group: GroupRow): Promise<{ stamp: string; tour?: AdminTournamentView | null; quick?: AdminQuickView[] }> {
   // Zip 62: while the switch is on for this phone, the tournament view's reads ride in this same trip (off: none, the batch is exactly main's).
   // The switch question is answered from the switch rows the sign-in check already read (no trip).
   const tour = (await tournamentsFlags(ctx, group.id)).on ? adminTourReads(group, ctx.nowMs, await alertsCleanupOn(ctx, group.id)) : null;
+  // Zip 183: the Quick tourneys' ONE read, the same way.
+  const quickOn = (await quickFlags(ctx, group.id)).on;
+  const trip = withQuickRead(tour, quickOn ? quickRead(group.id, ctx.nowMs, group.timezone) : null);
   // withTime: the "Still in" answers (migration 0016). Both extras are left out, one at a time, if missing.
   const queries = (withMarks: boolean, withTime = withMarks) => adminStampReads(group, ctx.nowMs, withMarks, withTime).map((r) => ctx.db.prepare(r.sql).bind(...r.values));
   const { results, pre } = await batchWithTour(
@@ -277,10 +294,11 @@ export async function adminChangeStampAndTour(ctx: Ctx, group: GroupRow): Promis
         .catch(() => ctx.db.batch(queries(true, false)))
         .catch(() => ctx.db.batch(queries(false, false))),
     queries(true, true),
-    tour,
+    trip,
   );
   const [sessions, roster, ledger, requests, players, audit] = results;
   let tourView: AdminTournamentView | null | undefined;
+  let quickView: AdminQuickView[] | undefined;
   const marks = results[6] ?? { results: [] };
   const part = (r: { results: unknown[] }) => JSON.stringify(r.results);
   const raw = [
@@ -300,6 +318,12 @@ export async function adminChangeStampAndTour(ctx: Ctx, group: GroupRow): Promis
       tourView = t.view;
       return t.part ? [t.part] : [];
     })()),
+    // Zip 183: the Quick tourneys being set up or played (a segment only while there is one).
+    ...(await (async () => {
+      if (!quickOn) return [];
+      quickView = adminQuickFrom(pre?.quick ?? (await quickRows(ctx, group)), group.timezone, ctx.nowMs);
+      return quickView.length ? [`quick:${JSON.stringify(quickView)}`] : [];
+    })()),
   ].join('|');
-  return { stamp: (await sha256(raw)).slice(0, 16), ...(tourView !== undefined ? { tour: tourView } : {}) };
+  return { stamp: (await sha256(raw)).slice(0, 16), ...(tourView !== undefined ? { tour: tourView } : {}), ...(quickView !== undefined ? { quick: quickView } : {}) };
 }

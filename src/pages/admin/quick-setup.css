@@ -1,0 +1,114 @@
+/* Zip 183 (🎾183.quick tourney): the setup sheet (Alex's mocks 3 and 4). The cards, labels, segmented tray and buttons are the site's own (tournament-admin.css, styles.css). */
+.qt-setup {
+  gap: 8px;
+}
+.qt-count {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.qt-people {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 8px;
+}
+.qt-person {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.qt-person span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.qt-person svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--ink-2);
+}
+.qt-person[aria-pressed='false'] {
+  border-style: dashed;
+  background: transparent;
+  color: var(--ink-2);
+  font-weight: 500;
+}
+.qt-person[aria-pressed='false'] svg {
+  visibility: hidden;
+}
+
+/* The three formats stacked in the site's segmented tray. */
+.segmented.qt-formats {
+  grid-auto-flow: row;
+  grid-auto-rows: 1fr;
+  border-radius: 14px;
+}
+.segmented.qt-formats button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-height: 56px;
+  border-radius: 12px;
+  color: var(--ink-2);
+}
+.segmented.qt-formats b {
+  font-size: 1.18rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.segmented.qt-formats span {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.segmented.qt-formats button[aria-pressed='true'] b {
+  color: var(--ink);
+}
+.segmented.qt-formats button:disabled {
+  cursor: default;
+}
+.segmented.qt-formats button:disabled b {
+  font-weight: 500;
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.qt-line,
+.qt-why {
+  margin: 0;
+  text-align: center;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+.qt-why {
+  margin-top: 0;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* Start stays in sight on a short phone: the sheet scrolls behind it. */
+.qt-go {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: grid;
+  gap: 6px;
+  margin: 0 calc(-1 * var(--gutter)) calc(-1 * (env(safe-area-inset-bottom) + 24px));
+  padding: 4px var(--gutter) calc(env(safe-area-inset-bottom) + 14px);
+  background: var(--sheet-bg);
+}

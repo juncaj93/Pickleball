@@ -305,7 +305,8 @@
   background: var(--ball);
   color: var(--ball-ink);
 }
-.tc-rv-gold .tc-rv-dash {
+.tc-rv-gold .tc-rv-dash,
+.tc-rv-gold .tc-rv-rk > .tc-rv-rkv {
   color: var(--ball-ink);
 }
 .tc-rv-gold .tc-rv-pts {

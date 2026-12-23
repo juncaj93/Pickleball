@@ -10,6 +10,9 @@
 //   - the prizes: the ledger rows End wrote (reason 'tour:<id>:champion' / ':second'), who got which finish from the saved results.
 // Hidden tournaments stay out (the list's own rule). An old tournament (no games, no scores, no teams) answers with what it has.
 import type { Ctx } from './context';
+import { requireAdmin } from './auth';
+import { quickFinished, quickFlags } from './quick';
+import { isQuickId } from '../shared/quickTourney';
 import { overWonOf } from '../shared/overachiever';
 import { americanoRuleWords } from '../shared/americanoRule';
 import { HttpError } from './http';
@@ -88,7 +91,20 @@ function detailReads(ctx: Ctx, groupId: string, id: string, orgRead: { sql: stri
   ];
 }
 
-export async function tournamentHistoryDetail(ctx: Ctx): Promise<TournamentDetailView> {
+/** What the page is built from. Zip 183: a Quick tourney's comes from its own tables (server/quick.ts), with no ledger and no prizes. */
+interface Finished {
+  tz: string;
+  t: TournamentRow;
+  results: ResultRow[];
+  day: DayRows;
+  signups: SignupRow[];
+  tickets: TicketWithName[];
+  ledger: PrizeLedgerRow[];
+  orgId: string | null;
+  quick?: { early: boolean };
+}
+
+async function plannedFinished(ctx: Ctx): Promise<Finished> {
   const group = await organizerOn(ctx);
   const id = v.id(ctx.params.id, 'tournament');
   const res = await ctx.db.batch(detailReads(ctx, group.id, id, group.organizer_player_id ? organizerIdRead(group) : null));
@@ -109,9 +125,21 @@ export async function tournamentHistoryDetail(ctx: Ctx): Promise<TournamentDetai
   // The organizer's own player (server/repo.ts organizerIdOf's two ways, with no trip of its own): the linked player, else the organizer's name.
   const orgName = (group.organizer_name ?? '').trim().toLowerCase();
   const orgId = (res[8]?.results as { id: string }[] | undefined)?.[0]?.id ?? (orgName ? (results.find((r) => r.display_name.trim().toLowerCase() === orgName)?.player_id ?? null) : null);
+  return { tz: group.timezone, t, results, day, signups, tickets, ledger, orgId };
+}
+
+async function quickOne(ctx: Ctx, id: string): Promise<Finished> {
+  const group = await requireAdmin(ctx);
+  if (!(await quickFlags(ctx, group.id)).on) throw new HttpError(404, 'not_found', 'This tournament is not in History.');
+  const q = await quickFinished(ctx, group.id, id);
+  return { tz: group.timezone, t: q.t, results: q.results.map((r) => ({ ...r, medal: 0, award: null }) as unknown as ResultRow), day: q.day, signups: q.signups, tickets: q.tickets, ledger: [], orgId: null, quick: { early: q.early } };
+}
+
+export async function tournamentHistoryDetail(ctx: Ctx): Promise<TournamentDetailView> {
+  const asked = String(ctx.params.id ?? '');
+  const { tz, t, results, day, signups, tickets, ledger, orgId, quick } = await (isQuickId(asked) ? quickOne(ctx, asked) : plannedFinished(ctx));
   const format: TournamentFormat = t.format === 'americano' ? 'americano' : 'doubles';
   const partner = format === 'doubles' && (t as TournamentRow & { pick_partner?: number | null }).pick_partner === 1;
-  const tz = group.timezone;
 
   // The games, through the night's own views. Only rows that were saved: an old night with none says so (never a schedule worked out now).
   let games: TournamentDetailView['games'] = format === 'doubles' ? { kind: 'doubles', list: [] } : { kind: 'americano', list: [], sits: [] };
@@ -132,7 +160,9 @@ export async function tournamentHistoryDetail(ctx: Ctx): Promise<TournamentDetai
   const scored = games.list.some((g) => g.scoreA !== null && g.scoreB !== null);
 
   // The standings: End's saved order (the board's one function), the End card's chip, and the other tiebreaker number as a small line.
-  const board = boardRows(format, results, null);
+  // Zip 183: a Quick tourney has no medals, so its page never draws one.
+  const medals = boardRows(format, results, null);
+  const board = quick ? medals.map(({ medal: _m, ...r }) => (void _m, r as (typeof medals)[number])) : medals;
   let standings: HistoryStanding[];
   if (format === 'doubles') {
     const seatByName = new Map(day.teams.map((x) => [x.name, x.seat]));
@@ -184,11 +214,13 @@ export async function tournamentHistoryDetail(ctx: Ctx): Promise<TournamentDetai
       };
     });
   }
-  const top = board.find((r) => r.medal);
+  const top = medals.find((r) => r.medal);
   // Zip 135 (Alex, Dec 6): Americano ranks by total points, then point difference, then wins; per game when the schedule gave players different
   // game counts (the night's own rule). Earlier nights were finished under wins (or the share of games won), then total points.
   const standingsNote =
-    format === 'americano'
+    quick?.early && format === 'doubles'
+      ? 'Ended early. Ranked by games won, then point difference.'
+      : format === 'americano'
       ? americanoNote(americanoUneven(results), !!t.final_date && t.final_date < AMERICANO_POINTS_FROM)
       : `${games.kind === 'doubles' && games.list.some((g) => g.stage === 'third') ? 'The Final and the 3rd place game set the top four.' : 'The Final’s winners first.'} ${scored ? 'W-L and point difference count every game.' : 'W-L counts every game.'}`;
   const gamesNote = !games.list.length ? 'No games were saved for this tournament.' : !scored ? 'Scores were not saved for these games, only who won.' : undefined;
@@ -208,5 +240,6 @@ export async function tournamentHistoryDetail(ctx: Ctx): Promise<TournamentDetai
     ...(gamesNote ? { gamesNote } : {}),
     prizes,
     paidCents,
+    ...(quick ? { quick: true as const, ...(quick.early ? { early: true as const } : {}) } : {}),
   };
 }

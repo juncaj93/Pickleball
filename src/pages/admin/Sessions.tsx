@@ -35,6 +35,7 @@ import { CourtSwitch } from './CourtSwitch';
 import { EditGameForm } from './EditGame';
 import { SessionCardR2 } from './CardR2';
 import { GameMenu } from './GameMenu';
+import { QuickSheets } from './QuickTourney';
 import { reach, reminderText } from './textMenu';
 import { markTask } from './DoNowCard';
 import { isPlayed, lateDropsAll } from './todo';
@@ -44,7 +45,7 @@ import { stillInText, tsClass, tsKind, tsTime, useCourtFlip, type TsKind } from 
 import { canceledCreditTextR2, movedTextR2, stillInTextR2 } from '../../../shared/textsR2';
 import { RollText, useJustChanged, useLiveChanged } from '../../motion';
 
-export type SheetKind = 'edit' | 'roster' | 'payments' | 'cancel' | 'canceled' | 'moved' | 'moved_set' | 'you_out';
+export type SheetKind = 'edit' | 'roster' | 'payments' | 'cancel' | 'canceled' | 'moved' | 'moved_set' | 'you_out' | 'quick';
 
 export { useAction } from './action';
 import { opTap, useAction } from './action';
@@ -483,7 +484,9 @@ export function SessionSheets({
   const title = s ? `${formatShortDate(s.startsAt, tz)}` : '';
   const kind = s ? sheet!.kind : null;
   if (kind === 'cancel' && s) return <CancelSheet ctx={ctx} s={s} onClose={onClose} />;
-  const titles: Record<Exclude<SheetKind, 'cancel'>, string> = {
+  // Zip 183: Quick tourney's own sheets (the setup, then choosing the teams).
+  if (kind === 'quick' && s) return <QuickSheets ctx={ctx} s={s} onClose={onClose} />;
+  const titles: Record<Exclude<SheetKind, 'cancel' | 'quick'>, string> = {
     edit: s ? `Edit game · ${formatShortDate(s.startsAt, tz).replace(',', '')}` : '',
     roster: `Players · ${title}`,
     payments: `Money · ${title}`,
@@ -493,7 +496,7 @@ export function SessionSheets({
     you_out: `You're out`,
   };
   return (
-    <Sheet open={!!s && !!kind} title={kind ? titles[kind as Exclude<SheetKind, 'cancel'>] : ''} onClose={onClose} className={kind === 'roster' && ctx.d.playersSheetRedo === true ? 'ps-sheet' : undefined}>
+    <Sheet open={!!s && !!kind} title={kind ? titles[kind as Exclude<SheetKind, 'cancel' | 'quick'>] : ''} onClose={onClose} className={kind === 'roster' && ctx.d.playersSheetRedo === true ? 'ps-sheet' : undefined}>
       {s && kind === 'edit' && (
         <EditGameForm
           ctx={ctx}

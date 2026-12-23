@@ -1,0 +1,15 @@
+/* Zip 183 (🎾183.quick tourney): the buttons under a Quick tourney's cards on Home. The setup sheet's rules: quick-setup.css. */
+.qt-acts {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.qt-act {
+  min-height: 46px;
+}
+@media (max-width: 340px) {
+  .qt-acts {
+    grid-auto-flow: row;
+  }
+}

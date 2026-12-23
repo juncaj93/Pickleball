@@ -47,7 +47,8 @@
 .pr-rows li + li {
   border-top: 1px dashed var(--line);
 }
-.pr-row {
+/* `.pr-rows` first: the Players sheet has a .pr-row of its own (src/players-redo.css) that took these rows' side space away. */
+.pr-rows .pr-row {
   /* Flex, not grid: a button's own grid can shrink-wrap its middle column in some browsers (the words then sat right after the name). */
   display: flex;
   align-items: center;

@@ -36,6 +36,7 @@ import { PICKER_MINUTES } from '../../shared/gameLength';
 import { GameTimeCard, startForDate } from './admin/TimePicker';
 import { CourtsChoice } from './admin/EditGame';
 import { type SheetKind, SessionCard, SessionSheets } from './admin/Sessions';
+import { QuickHomeCards } from './admin/QuickTourney';
 import { buildTodo, homeBadgeCount, lateDrops, type TodoItem } from './admin/todo';
 import { useAlertDismissals } from './admin/alertDismiss';
 import { FinalizeCard, PayCheckCard, PaymentClaimCard, RefundRequestCard, VenmoCardCard } from './admin/HomeCards';
@@ -114,7 +115,7 @@ export function AdminApp() {
   }, [load.error]);
   // Zip 62: a tournament on the organizer's Home means View as will draw a player's ticket card: its file starts now, so the card is drawn
   // with the rest of that player's Home (src/TournamentSlot.tsx). Switched off, or no tournament: nothing is fetched.
-  const hasTournament = !!load.data?.tournament;
+  const hasTournament = !!load.data?.tournament || !!load.data?.quick?.length;
   useEffect(() => {
     if (hasTournament) preloadTournamentHome();
   }, [hasTournament]);
@@ -618,6 +619,7 @@ function HomeTab({ ctx, onHistory, onMoney }: { ctx: AdminCtx; onHistory?: () =>
           </Suspense>
         )}
         {/* Zip 55 "Tournaments" (only while on): the open tournament, first on Home (it is that zip's card). */}
+        <QuickHomeCards ctx={ctx} />
         <TournamentHomeCard ctx={ctx} />
         {/* Zip 160: the Check cards ("Check Ryan's $14") are this zip's cards, so the calm preview shows them too. */}
         {refunds.some((i) => i.kind === 'pay_check' || i.kind === 'venmo_card') && (
@@ -662,6 +664,7 @@ function HomeTab({ ctx, onHistory, onMoney }: { ctx: AdminCtx; onHistory?: () =>
       {/* Zip 81: a game or the finalized tournament outside its date's venue hours (only while Booking hours is on), at the very top. */}
       <VenueConflictCards ctx={ctx} />
       {/* Zip 55 "Tournaments" (only while on, and a tournament open): the level list and picking the date, two taps from Home. */}
+      <QuickHomeCards ctx={ctx} />
       <TournamentHomeCard ctx={ctx} />
       {/* Zip 43, Venue charge alert (only while on): "Northville Pickleball should have charged you $192", at the very top of Home. */}
       <VenueAlertCards ctx={ctx} />

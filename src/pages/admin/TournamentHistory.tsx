@@ -72,7 +72,7 @@ export function TournamentHistory({ ctx }: { ctx: AdminCtx }) {
     <WinsProvider path="/api/admin/tournament-wins">
     {open && <TournamentDetail id={open} onBack={() => setOpen(null)} />}
     <div className="stack th" data-th hidden={!!open}>
-      <section className="tm-card th-card" aria-label="Tournament history" data-th-list>
+      {view.planned !== false && <section className="tm-card th-card" aria-label="Tournament history" data-th-list>
         <div className="tm-card-head tm-head-line">
           <h3 className="tm-label">Tournament history</h3>
           <span className="tm-chip th-chip">{view.tournaments.length} played</span>
@@ -103,7 +103,39 @@ export function TournamentHistory({ ctx }: { ctx: AdminCtx }) {
             ))}
           </ul>
         )}
-      </section>
+      </section>}
+      {/* Zip 183: the finished Quick tourneys, on their own card (no prizes, so never in Wins by player). */}
+      {(view.quick || view.planned === false) && (
+        <section className="tm-card th-card" aria-label="Quick tourneys" data-th-quick>
+          <div className="tm-card-head tm-head-line">
+            <h3 className="tm-label">Quick tourneys</h3>
+            <span className="tm-chip th-chip">{view.quick?.length ?? 0} played</span>
+          </div>
+          {!view.quick?.length ? (
+            <p className="th-empty">No finished Quick tourneys yet.</p>
+          ) : (
+            <ul className="th-rows">
+              {view.quick.map((x) => (
+                <li key={x.id} className="th-row" data-th-quick-row={x.style}>
+                  <button type="button" className="th-open" onClick={() => opening(x.id)} data-th-open={x.style} data-th-open-id={x.id}>
+                    <span className="th-main">
+                      <b>{x.style}</b>
+                      <span>{[longDate(x.date), `${x.players} players`, x.early ? 'ended early' : ''].filter(Boolean).join(' · ')}</span>
+                    </span>
+                    <span className="th-side">
+                      {x.first && <b>1st {x.first.name}</b>}
+                      {x.first?.players && <span>{x.first.players.join(' + ')}</span>}
+                      <span className="th-more" aria-hidden="true">
+                        Details
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
       {view.wins.length > 0 && (
         <section className="tm-card th-card" aria-label="Wins by player" data-th-wins>
           <div className="tm-card-head tm-head-line">

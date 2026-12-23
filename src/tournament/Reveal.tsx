@@ -210,7 +210,7 @@ function drawFrame(root: HTMLElement, hero: HTMLElement, T: number, plan: Reveal
     li.dataset.in = T >= r ? '1' : '0';
     dash.style.opacity = '0';
     if (md) md.style.display = p === 1 && land >= 0 ? '' : 'none';
-    rk.style.display = p === 1 && land >= 0 ? 'none' : '';
+    rk.style.display = md && p === 1 && land >= 0 ? 'none' : '';
     if (T < r) {
       // Waiting: the empty slot. The drumroll before 2nd and 1st: the slot pulses (faster and longer for 1st).
       inEl.style.opacity = '0';
@@ -405,13 +405,13 @@ function drawOverRow(li: HTMLElement, T: number, o: OverPlan, calm: boolean, lan
 
 /** The board's rows: the slot number (or the gold medal for 1st), the name (wraps, never cut), "YOU", the record and the points. No money.
  *  Zip 139: Americano rows show points per game instead of the record and the points (PpgCell). */
-function BoardRow({ r, p }: { r: Standing; p: number }) {
+function BoardRow({ r, p, medal }: { r: Standing; p: number; /** Zip 183: false on a Quick tourney (no medals): 1st keeps its number. */ medal: boolean }) {
   return (
     <li className="tc-rv-row" data-p={p} data-tc-reveal-row={r.name} style={{ opacity: 0 } as CSSProperties}>
       <span className="tc-rv-rk">
         <span className="tc-rv-dash" aria-hidden="true" />
         <span className="tc-rv-rkv">{p}</span>
-        {p === 1 && (
+        {medal && p === 1 && (
           <span className="tc-rv-md" style={{ display: 'none' }} aria-label="1st, gold medal" role="img">
             <MedalIcon className="tc-rv-medal" />
           </span>
@@ -573,7 +573,7 @@ function Board({
           </div>
           <ol className="tc-rv-list" aria-label="Final standings">
             {standings.map((r, i) => (
-              <BoardRow key={r.name} r={r} p={i + 1} />
+              <BoardRow key={r.name} medal={!t.quick} r={r} p={i + 1} />
             ))}
           </ol>
           {over && <OverReveal o={over} />}

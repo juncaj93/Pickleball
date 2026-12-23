@@ -54,8 +54,8 @@ export interface SavedLayout {
   /** The width of the credit chip in the header: room only. */
   chip?: number;
 }
-export type AboveKind = 'tour' | 'time' | 'future' | 'hold';
-const ABOVE: [AboveKind, string][] = [['tour', '.tc-wrap'], ['time', '.ts-bars'], ['future', '[data-future-toggle]']];
+export type AboveKind = 'quick' | 'tour' | 'time' | 'future' | 'hold';
+const ABOVE: [AboveKind, string][] = [['quick', '.tc-wrap[data-quick]'], ['tour', '.tc-wrap'], ['time', '.ts-bars'], ['future', '[data-future-toggle]']];
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
@@ -149,7 +149,7 @@ export const GROUP_VIEW_FIELDS: Fields<GroupView> = {
   homeScreenTip: out('a one-time tip the phone decides about after the load'),
   goToAdmin: KEEP, autoIn: KEEP, previewCalm: KEEP, unpaidNudge: MONEY, gameDayCard: KEEP, gameDayTest: KEEP,
   afterGameCard: MONEY, afterGame: MONEY, extension: MONEY, preview: out('preview links only'), feeNotices: MONEY, moneyNotes: MONEY,
-  ticketsOwed: MONEY, tournament: KEEP, tourAwards: KEEP, now: KEEP, sessions: KEEP, owed: MONEY, payDue: MONEY, credit: MONEY,
+  ticketsOwed: MONEY, tournament: KEEP, quickTourney: KEEP, tourAwards: KEEP, now: KEEP, sessions: KEEP, owed: MONEY, payDue: MONEY, credit: MONEY,
   version: out('the copy is never compared with the server'),
 };
 export const GROUP_FIELDS: Fields<GroupView['group']> = {
@@ -172,7 +172,7 @@ export const MINE_FIELDS: Fields<Mine> = {
 export const GUEST_FIELDS: Fields<NonNullable<Mine['guests']>[number]> = { name: KEEP, status: KEEP, shareCents: MONEY };
 export const AWARDS_FIELDS: Fields<TourAwardsView> = { ticker: KEEP, congrats: out('the prize card: money and a surprise'), medals: KEEP };
 export const TOURNAMENT_FIELDS: Fields<PlayerTournamentView> = {
-  id: KEEP, name: KEEP, format: KEEP, status: KEEP, start: KEEP, minutes: KEEP, openDates: KEEP, finalDate: KEEP, names: KEEP, going: KEEP, me: KEEP,
+  id: KEEP, name: KEEP, quick: KEEP, format: KEEP, status: KEEP, start: KEEP, minutes: KEEP, openDates: KEEP, finalDate: KEEP, names: KEEP, going: KEEP, me: KEEP,
   formatTbd: KEEP, startSet: KEEP, styleTbd: KEEP, timeNote: KEEP, formatAlert: KEEP,
   lockedLevel: NOT_DRAWN, onlyMe: KEEP, tickets: KEEP, canceled: MONEY, downgrade: out('its words say what came back as money'),
   downgraded: KEEP, day: KEEP, reveal: out('an animation that plays once, not something to replay from a copy'), results: KEEP,
@@ -262,6 +262,7 @@ export function sanitize(v: GroupView, nowMs: number): GroupView {
     // Only the closed alerts the copy draws: a credit alert's key carries the cents, so it never goes on the phone.
     ...(v.dismissed ? { dismissed: v.dismissed.filter((k) => /^(format|partner|day):/.test(k)) } : {}),
     ...(v.tournament ? { tournament: sanitizeTournament(v.tournament) } : {}),
+    ...(v.quickTourney ? { quickTourney: sanitizeTournament(v.quickTourney) } : {}),
     ...(awards ? { tourAwards: awards } : {}),
     lastScreen: true,
     now: new Date(nowMs).toISOString(),

@@ -293,7 +293,7 @@ export const ROW_WITH_SWITCHES_SQL = `SELECT *, ${OVER_ON_COL('tournaments.id')}
 /** Zip 94: the Early bird pricing switch row, read in the row's own statement (no trip of its own, in any mode): 1 on, NULL off. */
 const EARLY_ON_COL = (idRef: string) =>
   `(SELECT 1 FROM task_log eb WHERE eb.group_id = (SELECT g.group_id FROM tournaments g WHERE g.id = ${idRef}) AND eb.session_id IS NULL AND eb.task = '${EARLY_BIRD.task}' AND eb.kind = 'mark' LIMIT 1) AS early_on`;
-const markDetailSql = (prefix: string, idRef: string) =>
+export const markDetailSql = (prefix: string, idRef: string) =>
   `(SELECT h.detail FROM task_log h WHERE h.session_id IS NULL AND h.task = '${prefix}' || ${idRef} AND h.kind IN ('mark', 'sent') AND h.kind = 'mark' LIMIT 1)`;
 /** Zip 88: every column of a tournament row and Start now's time, for a write's own read (`SELECT ${TOURNAMENT_COLS} FROM tournaments ...`). */
 export const TOURNAMENT_COLS = `*, ${START_COL('tournaments.id')}`;
@@ -393,7 +393,7 @@ async function activeTournamentForPlayer(db: D1Database, group: GroupRow, player
     .catch(() => null);
 }
 
-type ActiveRow = TournamentRow & { org_saved: string | null; viewer_name: string | null; my_signup: string | null; ties_json?: string; ended_at?: string | null };
+export type ActiveRow = TournamentRow & { org_saved: string | null; viewer_name: string | null; my_signup: string | null; ties_json?: string; ended_at?: string | null };
 /**
  * Zip 79 (was Zip 77's Americano-only 6 hours): an ended tournament (either style) whose date is at most 2 days back, so its results card can
  * show on the night and the whole next day (shared/results.ts resultsShowing decides to the day, Eastern). Worked out from ?2 (the canceled
@@ -456,7 +456,7 @@ const PREVIOUS_LEVEL_SQL = `SELECT x.level AS level, p.rec_level AS rec, x.since
  * latest finalized level (the last ended tournament's result). `pid`: the SQL of the player's id, `gid`: the SQL of the group's id. Rides the
  * rows the admin batch already reads (no new trip); the result row is a primary key / player index lookup per listed player.
  */
-const NS_LEVEL_SQL = (pid: string, gid: string) => `COALESCE(
+export const NS_LEVEL_SQL = (pid: string, gid: string) => `COALESCE(
   (SELECT x.rec_level FROM players x WHERE x.id = ${pid}),
   (SELECT COALESCE(r.approved_level, r.picked_level) FROM tournament_results r JOIN tournaments tt ON tt.id = r.tournament_id
      WHERE r.player_id = ${pid} AND tt.group_id = ${gid} AND tt.status = 'ended' AND COALESCE(r.approved_level, r.picked_level) IS NOT NULL
@@ -514,6 +514,8 @@ export interface TourPre<Row> {
   orgSignedIn?: boolean;
   /** Zip 85: a player's screen: their tickets marked Didn't pay after the night started (missing: not read). */
   owed?: OwedTicketView[];
+  /** Zip 183: the Quick tourneys' rows (server/quick.ts), when their one read rode this trip. Missing: not read. */
+  quick?: unknown[];
 }
 
 /** Zip 85: the tickets one player owes after a Didn't pay on the night (OWED_MARK), newest night first. */
@@ -1239,7 +1241,7 @@ async function previousLevelOf(ctx: Ctx, group: GroupRow, playerId: string, pre?
  * Zip 77: the organizer's own player on the organizer's own signed-in phone (not the read-only PIN), or the organizer's View as of their own
  * player. Every other phone is answered with no database trip (no organizer cookie, or another player).
  */
-async function organizerPhone(ctx: Ctx, group: GroupRow, playerId: string, viewAs: boolean, orgOf: () => Promise<string | null>, pre?: TourPre<ActiveRow>): Promise<boolean> {
+export async function organizerPhone(ctx: Ctx, group: GroupRow, playerId: string, viewAs: boolean, orgOf: () => Promise<string | null>, pre?: TourPre<ActiveRow>): Promise<boolean> {
   if (!viewAs && !mayBeOrganizerPhone(ctx)) return false;
   if (playerId !== (await orgOf())) return false;
   if (viewAs) return true;
@@ -1841,12 +1843,16 @@ export async function adminTournamentStamp(ctx: Ctx, group: GroupRow, pre?: Tour
 /** Organizer routes: the organizer's sign-in, and the switch on for this phone (off: refused, nothing read or written). */
 export async function organizerOn(ctx: Ctx): Promise<GroupRow> {
   const group = await requireAdmin(ctx);
+  // Zip 183: a tap on a Quick tourney (server/quick.ts asked its own switch); the Tournaments switch is not its business.
+  if (ctx.quick) return group;
   if (!(await tournamentsFlags(ctx, group.id)).on) throw new HttpError(403, 'tournaments_off', 'Tournaments are switched off.');
   return group;
 }
 
 export async function openById(ctx: Ctx, group: GroupRow): Promise<TournamentRow> {
   const id = v.id(ctx.params.id, 'tournament');
+  // Zip 183: the Quick tourney this tap is about (already read, on its own tables).
+  if (ctx.quick) return ctx.quick.t;
   const t = await activeTournament(ctx.db, group.id);
   if (!t || t.id !== id) throw new HttpError(409, 'tournament_changed', 'This just changed. Look again.');
   return t;
@@ -2552,6 +2558,8 @@ export interface TournamentActor {
 export async function playerTarget(ctx: Ctx, who: TournamentActor, body: Record<string, unknown>): Promise<{ t: TournamentRow; playerId: string }> {
   if (who.viewAsName && !ctx.env.SANDBOX) throw new HttpError(403, 'demo_only', 'Demo only. Nothing was saved.');
   if (!who.playerId) throw new HttpError(401, 'pick_name', 'Pick your name first.');
+  // Zip 183: a Quick tourney (server/quick.ts playerTap): the row it read, and this player's own id in it.
+  if (ctx.quick) return { t: ctx.quick.t, playerId: ctx.quick.personOf.get(who.playerId) ?? '' };
   const seen = await visibleTo(ctx, who.group, who.playerId, !!who.viewAsName);
   // The same answer for "none", "switched off", "Only me" and (Zip 56) a canceled one: nothing leaks through an error either.
   // Zip 77 (review): an Americano night just revealed is shown to its players, but nothing on it can be tapped (sign-up, edit, back out).
@@ -2594,7 +2602,7 @@ export async function logPlayer(ctx: Ctx, group: GroupRow, playerId: string, act
   // Zip 144: `known` is the same read made earlier in the tap's own trip (a name never changes inside a tap); undefined: read here, as before.
   const p = known === undefined ? await ctx.db.prepare('SELECT display_name FROM players WHERE id = ?').bind(playerId).first<{ display_name: string }>() : null;
   const name = known ?? p?.display_name ?? 'A player';
-  await audit(ctx.db, group.id, null, action, { player: name, playerId, ...details }, ctx.nowIso, name);
+  await audit(ctx.db, group.id, null, action, { player: name, playerId: ctx.quick?.playerOf.get(playerId) ?? playerId, ...details }, ctx.nowIso, name);
 }
 
 /** mySignup's read, word for word (Zip 144: Sign up sends it early, and once more at the end of its own save). */

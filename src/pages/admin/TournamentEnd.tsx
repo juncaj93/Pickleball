@@ -185,22 +185,25 @@ export function EndCards({ ctx, t, end }: { ctx: AdminCtx; t: AdminTournamentVie
         <h3 className="tm-end-title">{end.done.title}</h3>
         <p className="tm-end-sub">{end.done.sub}</p>
       </section>
-      <section className="tm-card tm-gd-card tm-end" aria-label="End tournament" data-tm-end>
+      <section className="tm-card tm-gd-card tm-end" aria-label={t.quick ? 'End quick tourney' : 'End tournament'} data-tm-end>
         <div className="tm-card-head tm-head-line">
-          <h3 className="tm-label">End tournament</h3>
-          <button type="button" className="tm-end-edit" onClick={() => setEditing(true)} data-tm-edit-awards>
-            Edit awards
-          </button>
+          <h3 className="tm-label">{t.quick ? 'End quick tourney' : 'End tournament'}</h3>
+          {!t.quick && (
+            <button type="button" className="tm-end-edit" onClick={() => setEditing(true)} data-tm-edit-awards>
+              Edit awards
+            </button>
+          )}
         </div>
         {/* Zip 82 (picture 1): the final standings, between the header and the prize rows. Only the organizer, until the reveal. */}
         {end.standings?.length > 0 && (
           <div className="tm-end-standings">
-            <StandingsList rows={end.standings} note="Only you see this until the reveal." {...(end.format === 'americano' ? { rule: americanoRuleWords(recordsUneven(end.standings.map((r) => r.record))) } : {})} data="end" />
+            <StandingsList rows={end.standings} note={t.quick && doubles ? 'The Final’s winners first.' : 'Only you see this until the reveal.'} {...(end.format === 'americano' ? { rule: americanoRuleWords(recordsUneven(end.standings.map((r) => r.record))) } : {})} data="end" />
             {/* Zip 130 (round 2): the Overachiever standings to check before the reveal (Edit awards changes the winner). */}
             {end.over && <OverachieverList cents={end.over.cents} rows={end.over.rows} data="end" />}
           </div>
         )}
-        <div className="tm-rows tm-end-rows">
+        {/* Zip 183: a Quick tourney has no prizes, medals or banner: the standings, then the one button. */}
+        {!t.quick && <div className="tm-rows tm-end-rows">
           {doubles ? (
             <>
               <EndRow label="Winners" value={end.first.name} sub={end.first.players?.join(' + ')} data="winners" />
@@ -243,14 +246,14 @@ export function EndCards({ ctx, t, end }: { ctx: AdminCtx; t: AdminTournamentVie
               data="over"
             />
           )}
-        </div>
+        </div>}
         {end.blocked && (
           <p className="tm-end-blocked" role="status" data-tm-end-blocked>
             {end.blocked}
           </p>
         )}
         {/* Zip 88: no prize set yet: one red line right above the big button (a tap opens Edit awards; medals only still works). */}
-        {!end.blocked && prizeWords(t) === null && (
+        {!t.quick && !end.blocked && prizeWords(t) === null && (
           <button type="button" className="tm-end-noprize" onClick={() => setEditing(true)} data-tm-end-noprize>
             Set prizes first
           </button>
@@ -259,15 +262,15 @@ export function EndCards({ ctx, t, end }: { ctx: AdminCtx; t: AdminTournamentVie
           type="button"
           className="btn block big tm-end-go"
           disabled={busy || !!end.blocked}
-          onClick={() => void save(() => api('POST', `/api/admin/tournament/${t.id}/awards`, { action: 'end', seen: end.seen }), doubles ? `${t.name} ended` : 'Revealing on every phone')}
+          onClick={() => void save(() => (t.quick ? api('POST', `/api/admin/quick-tourney/${t.id}/end`, { seen: end.seen }) : api('POST', `/api/admin/tournament/${t.id}/awards`, { action: 'end', seen: end.seen })), doubles ? `${t.name} ended` : 'Revealing on every phone')}
           data-tm-end-confirm
           data-tm-reveal={doubles ? undefined : true}
         >
           {/* Zip 77: Americano's same End (credit once, history, medals) also starts the reveal on every player's phone. */}
-          {doubles ? 'Confirm winners and end' : 'Reveal standings'}
+          {doubles ? (t.quick ? 'End quick tourney' : 'Confirm winners and end') : 'Reveal standings'}
         </button>
       </section>
-      <EditAwardsSheet ctx={ctx} t={t} end={end} open={editing} onClose={() => setEditing(false)} />
+      {!t.quick && <EditAwardsSheet ctx={ctx} t={t} end={end} open={editing} onClose={() => setEditing(false)} />}
     </>
   );
 }

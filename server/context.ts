@@ -16,6 +16,8 @@ export interface Ctx {
   setCookies: string[];
   /** Work that finishes after the response is sent (Telegram alerts). */
   waitUntil: (work: Promise<unknown>) => void;
+  /** Zip 183: this tap is about a Quick tourney (server/quick.ts): `db` then answers with the quick tables under the tournament tables' names. */
+  quick?: import('./quick').QuickCtx;
 }
 
 /** Without Cloudflare's waitUntil (tests, local dev), background work just runs. */

@@ -15,6 +15,7 @@ import { directLoadForAll, fewerDb, SWITCH_READ, fewerQueriesForAll, lastScreenA
 import { pendingRequestViews, requestPlayersRead } from './creditActions';
 import { formatDateTime, formatShortDate, formatTimeRange, localParts, zonedTimeToUtc } from '../shared/time';
 import { earlyBirdForAll } from './earlyBird';
+import { quickFlags } from './quick';
 import { overachieverForAll } from './overachiever';
 import { earlyBirdAllowed } from '../shared/earlyBird';
 import { adminLogin, adminLogout, checkCurrentPinCounted, hashGroupWord, markKnownOrganizerPhone, requireAdmin, revokeAdminSessions, startAdminSession } from './auth';
@@ -259,7 +260,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
   }
   // Taken before the data is read, so a change in between shows up as a newer stamp on the next check.
   // Zip 62: it also brings the tournament view it built (its reads rode in the stamp's own trip), so the view is not read and built twice.
-  const { stamp: version, tour: stampTour } = await adminChangeStampAndTour(ctx, group);
+  const { stamp: version, tour: stampTour, quick: stampQuick } = await adminChangeStampAndTour(ctx, group);
   // Zip 121 auto-in: only when the upkeep makes a game (server/autoIn.ts; nothing is asked otherwise).
   await ensureSessions(ctx.db, group, ctx.nowMs, autoInNew(ctx, group));
   // SPEED_FEWER_QUERIES (server/speed.ts): the reads below that do not depend on each other, in ONE trip (nothing when it is off). Zip 68:
@@ -412,6 +413,8 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
   const moneyNoteRow = await moneyNoteForAll(ctx.db, group.id);
   // Zip 42 "Guest spot" (server/guestSpot.ts): Add a guest on the Players sheet, only while on (off: this answer is exactly main's).
   const guestSpot = await guestSpotFlags(ctx, group.id);
+  // Zip 183 "Quick tourney" (server/quick.ts): the gear row and its cards, only while on (its one read rode the trip above).
+  const quick = await quickFlags(ctx, group.id);
   // Zip 55 "Tournaments": the view the stamp built above (Zip 62), else (it could not be built there) built here as before.
   const tourView = tour.on ? (stampTour !== undefined ? stampTour : await adminTournamentFor(ctx, group)) : null;
   const hiddenTournaments = tour.on ? await hiddenTournamentsView(ctx.db, group) : null;
@@ -618,6 +621,9 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     ...(levelCheck ? { levelCheck } : {}),
     ...(seen && historyNew !== null ? { historyNew, historySeen: seen } : {}),
     ...(tour.forAll ? { tournamentsForAll: true as const } : {}),
+    ...(quick.on ? { quickTourney: true as const } : {}),
+    ...(quick.forAll ? { quickTourneyForAll: true as const } : {}),
+    ...(quick.on && stampQuick?.length ? { quick: stampQuick } : {}),
     // Zip 94 (server/earlyBird.ts): Early bird pricing's Settings row, only while on (the one read of every switch row, no trip).
     ...((await earlyBirdForAll(ctx.db, group.id)) ? { earlyBirdForAll: true as const } : {}),
     // Zip 130 (server/overachiever.ts): the Overachiever award's Settings row, only while on (the same one read of every switch row, no trip).
@@ -625,7 +631,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     // Zip 117: the kill switch (EARLY_BIRD=off, no read): Create then shows no early rows, as the gear sheet.
     ...(earlyBirdAllowed(ctx.env.EARLY_BIRD) ? {} : { earlyBirdKilled: true as const }),
     // Preview only (PREVIEW_CALM exists only in [env.preview.vars]): the Tournament test page, while the switch is on. Never on live.
-    ...(tour.on && previewSiteFor(ctx) ? { tournamentTest: true as const } : {}),
+    ...((tour.on || quick.on) && previewSiteFor(ctx) ? { tournamentTest: true as const } : {}),
     ...(playersSheet.on ? { playersSheetRedo: true as const } : {}),
     ...(playersSheet.forAll ? { playersSheetRedoForAll: true as const } : {}),
     ...(actingRows ? { actingOthers: actingRows } : {}),

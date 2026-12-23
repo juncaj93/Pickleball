@@ -31,7 +31,7 @@ import { type DayLook, LevelKey, LevelList, MonthCalendar, useMoreBelow, VoteLis
 import { DayBody, GamesCard } from './GameDayView';
 import { ResultsRow } from './Results';
 import { LevelUp } from './LevelUp';
-import { RoundsBody } from './RoundsView';
+import { RoundsBody, RoundsCard } from './RoundsView';
 import { DirectionsArrowIcon } from '../CardButtons';
 import { COURT_NAME, directionsUrl } from '../../shared/zip9';
 import { dateKeyOf } from '../../shared/bookingHours';
@@ -104,7 +104,7 @@ export default function TournamentHome({ t: real, onChanged, pay, notice, countd
   // Zip 162: more than 7 days before the start the big card is ONE slim row with the big card's own main button (shared/slimTour.ts). Checked
   // once a minute, so the big card comes back on its own when the last 7 days start.
   const now = useNow(60_000);
-  const slim = __E2E_BIG_TOUR__ ? null : slimTourOf(t, now, TZ);
+  const slim = __E2E_BIG_TOUR__ || t.quick ? null : slimTourOf(t, now, TZ);
   // Zip 162: Drop out where the big card has it: a player on the list, never once tickets are closed, the night started or Drop out is over.
   const canDropOut = signed && t.status !== 'canceled' && (!k || (!k.started && !k.dropClosed && ticketStateOf(t) !== 'closed'));
   const dropFromSheet = () => {
@@ -342,9 +342,15 @@ export default function TournamentHome({ t: real, onChanged, pay, notice, countd
   // Americano night plays Zip 77's reveal first on this phone (RoundsBody: the row takes the card's top once the board is closed).
   if (t.status === 'ended') {
     return (
-      <div className="tc-wrap stack" data-tournament="ended">
+      <div className="tc-wrap stack" data-tournament="ended" data-quick={t.quick}>
         {t.day?.kind === 'americano' && t.reveal ? (
           <RoundsBody t={t} day={t.day} onChanged={onChanged} />
+        ) : t.day?.kind === 'americano' ? (
+          // Zip 183: the first view of a revealed night (the saved copy never keeps the reveal): the row and Your rounds, as the loaded page.
+          <div className="tc-gd stack" data-tc-day="revealed" data-tc-americano>
+            <ResultsRow t={t} />
+            <RoundsCard day={t.day} />
+          </div>
         ) : (
           <>
             <ResultsRow t={t} />
@@ -360,7 +366,7 @@ export default function TournamentHome({ t: real, onChanged, pay, notice, countd
   }
 
   return (
-    <div className="tc-wrap stack" data-tournament={t.status}>
+    <div className="tc-wrap stack" data-tournament={t.status} data-quick={t.quick}>
       {/* Zip 63: the pay countdown (mocks 08 to 13), first: only while this player can lock a spot and has not paid, from 3 days before Pay by. */}
       {/* Zip 160: no "Can you make it?" card any more (Zip 66): the Tournament card's Lock in and Drop out answer it. */}
       {k?.saved && countdownRoom ? <div className="saved-hold skel" style={{ height: countdownRoom }} aria-hidden="true" data-saved-countdown /> : null}
