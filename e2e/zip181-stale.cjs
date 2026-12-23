@@ -228,6 +228,8 @@ async function main() {
     assert(pagesAsked.length === 0, 'the page reloaded without a signal');
     await clean(page);
     await ctx.setOffline(false);
+    // A person's pause: Try again can appear right where the name was just tapped, and the double-tap guard drops a tap within 0.4 s there.
+    await sleep(600);
     await page.getByRole('button', { name: 'Try again' }).first().click();
     await Promise.race([page.locator('.schedule article').first().waitFor({ timeout: 30000 }), page.waitForEvent('load', { timeout: 30000 })]);
     await clean(page);

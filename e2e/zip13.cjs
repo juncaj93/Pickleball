@@ -196,7 +196,7 @@ async function main() {
     assert(rows.some((r) => r.chip === 'owes' && r.more), 'an Owes chip with +N');
     assert(rows.some((r) => r.chip === 'held'), 'a Held chip');
     assert(rows.some((r) => r.chip === 'credit'), 'a Credit chip');
-    assert(rows.every((r) => !r.chip || /^(Owes|Held|Credit) \$\d/.test(r.chipText)), 'short chip words');
+    assert(rows.every((r) => !r.chip || /^(Owes|Paid ahead|Credit) \$\d/.test(r.chipText)), 'short chip words');
     await ctx.close();
   });
 
@@ -216,7 +216,7 @@ async function main() {
       await bub.waitFor();
       assert((await page.locator('dialog[open]').count()) === 0, 'the details sheet did not open');
       const text = (await bub.innerText()).replace(/\s+/g, ' ');
-      assert(/(Held|Credit|Owes) \$\d+ (unpaid|held for a game|on account)/.test(text), `bubble words: ${text}`);
+      assert(/(Paid ahead \$\d+ for a game|(Credit|Owes) \$\d+ (unpaid|on account))/.test(text), `bubble words: ${text}`);
       const [bb, cb, mb] = await Promise.all([bub.boundingBox(), page.locator('.pr-card').boundingBox(), more.boundingBox()]);
       assert(bb.x >= cb.x - 1 && bb.x + bb.width <= cb.x + cb.width + 1, 'the bubble stays inside the card');
       const bar = await page.locator('.tabbar').boundingBox();

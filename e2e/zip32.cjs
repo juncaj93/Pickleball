@@ -481,6 +481,16 @@ async function main() {
   await check('A2 and A3: History > Sessions: a PLAYED game shows a green check and has NO gear; a CANCELED game keeps its slash icon and its gear, whose menu stays inside the screen and scrolls; a not-yet-finalized game keeps its gear', async () => {
     for (const scheme of ['light', 'dark']) {
       const { ctx, page } = await openAdmin({ scheme });
+      // Zip 184: History leaves out a canceled game nobody was in (the only one in this world), so cancel one that has players.
+      if (scheme === 'light') {
+        const sessions = (await (await ctx.request.get(BASE + '/api/admin/dashboard')).json()).sessions;
+        const g = sessions.find((x) => x.needsFinalize && x.roster.length >= 4);
+        assert(g, 'a past game to cancel');
+        const res = await ctx.request.post(`${BASE}/api/admin/sessions/${g.id}/decision`, { data: { decision: 'cancel', confirm: true }, headers: { Origin: BASE } });
+        assert(res.ok(), `cancel ${res.status()}`);
+        await page.reload();
+        await page.locator('article[data-r2-card]').first().waitFor({ timeout: 20000 });
+      }
       await page.getByRole('button', { name: 'History' }).click();
       await page.getByRole('button', { name: 'Games', exact: true }).click(); // History's "Sessions" tab is "Games" now
       const rows = page.locator('ul.history-list button.history-row');

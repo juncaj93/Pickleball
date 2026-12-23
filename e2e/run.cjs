@@ -3100,7 +3100,13 @@ async function main() {
       // (Earlier checks moved the test clock ahead and back, so entries from "later" can sit above it.)
       const top = admin.getByRole('list', { name: 'Activity' }).locator('li').filter({ hasText: `Robin marked ${r.name} paid for ${day}` }).first();
       await top.waitFor();
-      const when = (await top.locator('.a-time').innerText()).trim();
+      // Zip 184: the date shows once, on the day's first line; each line has its time only.
+      const time = (await top.locator('.a-time').innerText()).trim();
+      const head = await top.evaluate((li) => {
+        for (let el = li; el; el = el.previousElementSibling) if (el.querySelector('.a-day')) return el.querySelector('.a-day').textContent.trim();
+        return null;
+      });
+      const when = `${head}, ${time}`;
       assert([fmt(serverNow), fmt(serverNow - 60_000)].includes(when), `time was "${when}", expected about "${fmt(serverNow)}" Eastern`);
       assert(/, \d{1,2}:\d{2} (AM|PM)$/.test(when), 'AM/PM time');
       // Players' own taps are there too, under their names.
@@ -3153,7 +3159,11 @@ async function main() {
           const acts = p.getByRole('list', { name: 'Activity' }).locator('li');
           await acts.first().waitFor();
           const times = await acts.locator('.a-time').allInnerTexts();
-          assert(times.every((t) => /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), [A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} (AM|PM)$/.test(t.trim())), `bad times: ${times.slice(0, 3)}`);
+          assert(times.every((t) => /^\d{1,2}:\d{2} (AM|PM)$/.test(t.trim())), `bad times: ${times.slice(0, 3)}`);
+          // Zip 184: each day is named once, above its lines.
+          const days = (await acts.locator('.a-day').allInnerTexts()).map((t) => t.trim().toLowerCase());
+          assert(days.length > 0 && days.every((t) => /^(mon|tue|wed|thu|fri|sat|sun), [a-z]{3} \d{1,2}$/.test(t)), `bad day heads: ${days.slice(0, 3)}`);
+          assert(days.every((t, i) => i === 0 || t !== days[i - 1]), `a day named twice: ${days.slice(0, 5)}`);
           const stamps = await acts.locator('time').evaluateAll((ts) => ts.map((t) => t.dateTime));
           assert(stamps.every((x, i) => i === 0 || x <= stamps[i - 1]), 'activity newest first');
           assert(!/\bsent\b/i.test(await p.locator('main').innerText()), 'never say sent');
