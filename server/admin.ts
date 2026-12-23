@@ -126,7 +126,7 @@ import { courtReserveCard, courtReserveFlags, courtReserveHome, courtReserveOn, 
 import { previewCalmFor, previewSiteFor, secondChanceAction, secondChanceFlags, secondChanceMarksRead, secondChanceView, setSecondChanceForAll } from './secondChance';
 import { courtOrNull } from '../shared/gameDay';
 import { setZip13ForAll, zip13Flags } from './zip13';
-import { monthPlayedCounts, monthPlayedRead } from './playersRedo';
+import { monthPlayedCounts, monthPlayedRead, playedCountsRead } from './playersRedo';
 import type { Zip13Switch } from '../shared/zip13';
 import { DB_LIMIT_MESSAGE } from '../shared/zip10';
 import { type AdminTournamentView, NIGHT_START_MINUTES } from '../shared/tournament';
@@ -161,11 +161,6 @@ const lateDropsRead = (groupId: string): ReadSpec => ({
        WHERE s.group_id = ? AND sp.late_drop_at IS NOT NULL GROUP BY sp.player_id`,
   values: [groupId],
 });
-const playedCountRead = (groupId: string, nowIso: string): ReadSpec => ({
-  sql: `SELECT sp.player_id AS id, COUNT(*) AS n FROM session_players sp JOIN sessions s ON s.id = sp.session_id
-       WHERE s.group_id = ? AND sp.status = 'confirmed' AND s.status <> 'canceled' AND s.ends_at <= ? AND (sp.played IS NULL OR sp.played = 1) GROUP BY sp.player_id`,
-  values: [groupId, nowIso],
-});
 
 /**
  * Zip 68 (🎾68.speed): every read the dashboard makes that depends only on the group, the clock and the switch rows, word for word, so ONE trip
@@ -193,7 +188,7 @@ async function dashboardReads(ctx: Ctx, group: GroupRow, tourOn: boolean): Promi
     { kind: 'all', ...sessionStartsRead(group.id) },
     { kind: 'all', ...recentAuditRead(group.id) },
     { kind: 'all', ...lateDropsRead(group.id) },
-    { kind: 'all', ...playedCountRead(group.id, ctx.nowIso) },
+    { kind: 'all', ...playedCountsRead(group.id, ctx.nowIso) },
     // Asked again further down: the cash out requests, and the motion rows (organizer twice, player twice).
     { kind: 'all', ...pendingRequestsRead(group.id) },
     { kind: 'first', ...motionSettingRead(group.id, 'admin') },
@@ -273,7 +268,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     { kind: 'all', ...sessionStartsRead(group.id) },
     { kind: 'all', ...recentAuditRead(group.id) },
     { kind: 'all', ...lateDropsRead(group.id) },
-    { kind: 'all', ...playedCountRead(group.id, ctx.nowIso) },
+    { kind: 'all', ...playedCountsRead(group.id, ctx.nowIso) },
     // Asked again further down: the cash out requests, and the motion rows (organizer once, player twice).
     { kind: 'all', ...pendingRequestsRead(group.id) },
     { kind: 'first', ...motionSettingRead(group.id, 'admin') },
@@ -389,7 +384,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     .all<{ id: string; n: number }>();
   const lateDrops = new Map(lateRows.results.map((r) => [r.id, Number(r.n)]));
   // Sessions each person has played, ever: in, not canceled, over, and not marked "did not play" at finalize.
-  const playedQ = playedCountRead(group.id, ctx.nowIso);
+  const playedQ = playedCountsRead(group.id, ctx.nowIso);
   const playedRows = await ctx.db
     .prepare(playedQ.sql)
     .bind(...playedQ.values)

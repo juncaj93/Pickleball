@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AdminGuest, AdminRosterEntry, AdminSessionView } from '../../../shared/api';
-import { MAX_GUESTS, namesAnd } from '../../../shared/guestSpot';
+import { MAX_GUESTS, namesAnd, sameGuest } from '../../../shared/guestSpot';
 import { formatPrice } from '../../../shared/money';
 import { DB_LIMIT_MESSAGE } from '../../../shared/zip10';
 import { formatTime } from '../../../shared/time';
@@ -40,6 +40,20 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
   const guestOn = ctx.d.guestSpot === true;
   const [guestFor, setGuestFor] = useState<AdminRosterEntry | null>(null);
   const [guestName, setGuestName] = useState('');
+  // Zip 187: that host's own past guests, buttons under the name box. Asked only when the sheet opens; no answer: the sheet as before.
+  const [past, setPast] = useState<{ host: string; names: string[] } | null>(null);
+  const guestHost = guestFor?.playerId;
+  useEffect(() => {
+    if (!guestHost) return;
+    let gone = false;
+    api<{ names: string[] }>('GET', `/api/admin/players/${guestHost}/past-guests`).then(
+      (d) => !gone && setPast({ host: guestHost, names: d.names }),
+      () => {},
+    );
+    return () => {
+      gone = true;
+    };
+  }, [guestHost]);
   const [unGuest, setUnGuest] = useState<{ host: AdminRosterEntry; guest: AdminGuest } | null>(null);
   const canceled = s.state.flags.canceled;
   const fin = s.finalized;
@@ -97,6 +111,9 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
       if (!(await act(p.id, 'confirm', `${p.name} got a spot`))) break;
     }
   }
+
+  // Never a guest who is already on this game (anyone's).
+  const pastNames = past && past.host === guestHost ? past.names.filter((n) => !s.roster.some((r) => guestsInRow(r).some((g) => sameGuest(g.name, n)))) : [];
 
   async function addGuest() {
     const host = guestFor;
@@ -467,6 +484,15 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
               Guest’s first name
               <input type="text" data-ps-guest-input autoComplete="off" autoCapitalize="words" maxLength={20} value={guestName} onChange={(e) => setGuestName(e.target.value)} />
             </label>
+            {pastNames.length > 0 && (
+              <div className="ps-past-guests" role="group" aria-label={`${guestFor.name}’s past guests`} data-ps-past-guests>
+                {pastNames.map((n) => (
+                  <button key={n} type="button" className="ps-past-guest" aria-pressed={guestName === n} onClick={() => setGuestName(n)}>
+                    {n}
+                  </button>
+                ))}
+              </div>
+            )}
             <p className="ps-guest-note">
               {guestFor.isOrganizer
                 ? `You cover their ${formatPrice(price)}. Nobody else pays for them.`

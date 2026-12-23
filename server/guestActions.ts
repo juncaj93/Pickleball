@@ -52,6 +52,28 @@ export async function setGuestSpotSwitch(ctx: Ctx, body: Record<string, unknown>
   return { ok: true, on };
 }
 
+/** Zip 187: the most past guests offered as buttons. */
+const PAST_GUESTS_SHOWN = 8;
+
+/**
+ * GET /api/admin/players/:id/past-guests: this host's own past guests, newest game first, each name once (the buttons on "Add a guest").
+ * Asked only when that sheet opens. Read only, and only this host's seats: never the player list, never another host's guests.
+ */
+export async function pastGuests(ctx: Ctx) {
+  const group = await requireAdmin(ctx);
+  if (!(await guestSpotFlags(ctx, group.id)).on || !(await hasGuestColumns(ctx.db))) return { names: [] as string[] };
+  const { results } = await ctx.db
+    .prepare(
+      `SELECT sp.status, sp.guest_name, sp.guest_status FROM session_players sp JOIN sessions s ON s.id = sp.session_id
+       WHERE sp.player_id = ?1 AND s.group_id = ?2 AND sp.guest_name IS NOT NULL ORDER BY s.starts_at DESC LIMIT 40`,
+    )
+    .bind(v.id(ctx.params.id, 'player'), group.id)
+    .all<{ status: string; guest_name: string; guest_status: string | null }>();
+  const names: string[] = [];
+  for (const g of results.flatMap((r) => guestsOf(r).reverse())) if (!names.some((n) => sameGuest(n, g.name))) names.push(g.name);
+  return { names: names.slice(0, PAST_GUESTS_SHOWN) };
+}
+
 /** POST /api/admin/sessions/:id/guest { playerId, name }: "Add a guest" on the Players sheet. */
 export async function addGuest(ctx: Ctx, body: Record<string, unknown>) {
   const group = await requireAdmin(ctx);

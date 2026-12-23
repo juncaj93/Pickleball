@@ -238,6 +238,7 @@ route('PUT', '/api/admin/tap-guard-switch', admin.setTapGuardFixSwitch);
 route('PUT', '/api/admin/money-note-switch', admin.setMoneyNoteSwitch);
 // Zip 42 (server/guestActions.ts): Guest spot. The switch row, Add a guest, and the organizer's Remove guest.
 route('PUT', '/api/admin/guest-spot-switch', guest.setGuestSpotSwitch);
+route('GET', '/api/admin/players/:id/past-guests', guest.pastGuests);
 route('POST', '/api/admin/sessions/:id/guest', guest.addGuest);
 route('POST', '/api/admin/sessions/:id/guest/remove', guest.adminRemoveGuest);
 route('POST', '/api/admin/sessions/:id/guest/share', guest.setGuestShare);

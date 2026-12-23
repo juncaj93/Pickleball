@@ -37,12 +37,25 @@ export function monthRange(year: number, month: number, tz: string): { from: str
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
-/** Games played, per player, with the old list's rule, optionally only for games that start inside `range`. */
-/** playedCounts' one read, word for word (Zip 68: the dashboard sends this month's in its shared trip). */
+// Zip 187: a game someone played as another player's guest counts too, when the guest's name is EXACTLY a player's name. INSTR is case
+// sensitive and matches one whole line of the packed guest_name (shared/guestSpot.ts). The only marks allowed in front are "$" (share paid
+// first) and "+" (added after Finalize): a "!" (removed late), "#" (did not play) or "~" line is not a guest who played.
+const GUEST_IS_PLAYER = ['', '$', '+', '$+'].map((mark) => `INSTR(CHAR(10) || sp.guest_name || CHAR(10), CHAR(10) || '${mark}' || p.display_name || CHAR(10)) > 0`).join(' OR ');
+const GAME_OVER = `s.group_id = ?1 AND sp.status = 'confirmed' AND s.status <> 'canceled' AND s.ends_at <= ?2 AND s.starts_at >= ?3 AND s.starts_at < ?4`;
+
+/**
+ * Games played, per player: the old list's rule, plus games played as someone's guest (Zip 187; UNION counts a game once per player),
+ * optionally only for games that start inside `range`. playedCounts' one read, word for word (Zip 68: the dashboard sends it in its
+ * shared trip). A count for the screen only: no level, rating, money or credit reads it. Tournaments are not in these tables.
+ */
 export const playedCountsRead = (groupId: string, nowIso: string, range?: { from: string; to: string }) => ({
-  sql: `SELECT sp.player_id AS id, COUNT(*) AS n FROM session_players sp JOIN sessions s ON s.id = sp.session_id
-       WHERE s.group_id = ? AND sp.status = 'confirmed' AND s.status <> 'canceled' AND s.ends_at <= ? AND (sp.played IS NULL OR sp.played = 1)
-       AND s.starts_at >= ? AND s.starts_at < ? GROUP BY sp.player_id`,
+  sql: `SELECT id, COUNT(*) AS n FROM (
+       SELECT sp.player_id AS id, sp.session_id AS game FROM session_players sp JOIN sessions s ON s.id = sp.session_id
+       WHERE ${GAME_OVER} AND (sp.played IS NULL OR sp.played = 1)
+       UNION
+       SELECT p.id AS id, sp.session_id AS game FROM session_players sp JOIN sessions s ON s.id = sp.session_id JOIN players p ON p.group_id = s.group_id
+       WHERE ${GAME_OVER} AND (sp.played IS NULL OR sp.played = 1) AND sp.guest_status = 'confirmed' AND COALESCE(sp.guest_played, 1) <> 0 AND (${GUEST_IS_PLAYER})
+     ) GROUP BY id`,
   values: [groupId, nowIso, range?.from ?? '0000', range?.to ?? '9999'] as unknown[],
 });
 
