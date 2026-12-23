@@ -502,16 +502,19 @@ async function main() {
 
   // ---------- 6: an old page after a deploy ----------
   const toAdmin = (page) => page.evaluate(() => (history.pushState(null, '', '/admin'), dispatchEvent(new PopStateEvent('popstate'))));
-  await check('old page: the organizer file is gone (404) once: the page reloads once by itself and opens Admin', async () => {
+  await check('old page: the organizer file is gone (404) until the reload: the page reloads once by itself and opens Admin', async () => {
     const { ctx, page } = await phone(BRANCH, 390, 'light', { organizer: true });
     await page.goto(BRANCH + '/?as=Parker');
     await page.locator('.schedule article.sched').first().waitFor({ timeout: 30000 });
-    let gone = 1;
-    await page.route(/AdminEntry-.*\.js$/, (route) => (gone-- > 0 ? route.fulfill({ status: 404, body: 'Not found' }) : route.continue()));
+    // Gone for the old page, there for the new one (the browser may ask twice: its early fetch, then the real one).
+    let gone = true;
+    page.on('request', (r) => r.isNavigationRequest() && (gone = false));
+    await page.route(/AdminEntry-.*\.js$/, (route) => (gone ? route.fulfill({ status: 404, body: 'Not found' }) : route.continue()));
     let loads = 0;
     page.on('load', () => loads++);
     await toAdmin(page);
     await page.locator('nav.tabbar').waitFor({ timeout: 30000 });
+    await sleep(1500); // the saved screen draws before the page's load event (Zip 180)
     assert(loads === 1, `page loads after the failure: ${loads} (want exactly one reload)`);
     assert(page.errors.length === 0, page.errors.join(' | '));
     await ctx.close();
