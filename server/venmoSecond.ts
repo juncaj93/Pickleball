@@ -63,7 +63,7 @@ async function handMoney(ctx: Ctx, groupId: string, at: Spot): Promise<HandMoney
     const d = JSON.parse(e.mark.details_json || '{}') as Record<string, unknown>;
     if (d.playerId ? d.playerId !== at.playerId : d.player !== e.mark.name) continue;
     const cents = Number(d.cashCents ?? d.amountCents ?? claimed) || 0;
-    if (e.mark.action === 'player_self_paid') claimed = cents;
+    if (e.mark.action === 'player_self_paid') claimed = Math.max(0, (Number(d.amountCents) || cents) - (Number(d.creditCents) || 0)); // all they say they sent so far, a first I paid included
     else if (e.mark.action === 'marked_unpaid') {
       // One share taken off, or the latest payment.
       const off = d.share ? Number(d.amountCents) || 0 : last || open;
@@ -80,6 +80,15 @@ async function handMoney(ctx: Ctx, groupId: string, at: Spot): Promise<HandMoney
   return { openCents: open, lastMs, emails: emails.length };
 }
 
+/** Was this spot paid in the last seconds with no line in History yet? A mark writes the seat first and its line right after. */
+async function markLanding(ctx: Ctx, at: Spot): Promise<boolean> {
+  const row = await (at.tournamentId
+    ? ctx.db.prepare('SELECT updated_at AS t FROM tournament_tickets WHERE tournament_id = ? AND player_id = ?').bind(at.tournamentId, at.playerId)
+    : ctx.db.prepare('SELECT payment_updated_at AS t FROM session_players WHERE session_id = ? AND player_id = ?').bind(at.sessionId ?? '', at.playerId)
+  ).first<{ t: string | null }>();
+  return Math.abs(ctx.nowMs - Date.parse(row?.t ?? '')) < 10_000;
+}
+
 /** With no other email on the spot, the mark is for this money whatever the exact amount (Alex may have rounded it by hand). */
 const counted = (h: HandMoney, others: number, amountCents: number, paidAtMs: number) => h.openCents > 0 && h.lastMs >= paidAtMs - HAND_FIRST_MS && (others === 0 || amountCents <= h.openCents);
 
@@ -89,9 +98,15 @@ const counted = (h: HandMoney, others: number, amountCents: number, paidAtMs: nu
  */
 export async function isSecondPayment(ctx: Ctx, groupId: string, p: Spot & { id: string; amountCents: number; paidAtMs: number }): Promise<boolean> {
   await ctx.db.prepare('UPDATE venmo_seen SET player_id = NULL, session_id = NULL, tournament_id = NULL WHERE id = ?').bind(p.id).run();
-  for (let i = 0; i < 5; i++) {
+  let waited = false;
+  for (let i = 0; i < 6; i++) {
     const h = await handMoney(ctx, groupId, p);
-    if (!counted(h, h.emails, p.amountCents, p.paidAtMs)) return true;
+    if (!counted(h, h.emails, p.amountCents, p.paidAtMs)) {
+      if (waited || !(await markLanding(ctx, p))) return true;
+      waited = true;
+      await new Promise((done) => setTimeout(done, 1000));
+      continue;
+    }
     const took = await ctx.db
       .prepare(
         `UPDATE venmo_seen SET reason = 'already_paid', player_id = ?1, session_id = ?2, tournament_id = ?3 WHERE id = ?4

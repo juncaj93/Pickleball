@@ -247,6 +247,37 @@ describe('never a card', () => {
     await pay(w, '$16.00', { note: t.note('Ryan') });
     expect(await w.cards()).toMatchObject([{ action: 'again', cents: 1600 }]);
   });
+  it('the email lands between a mark on the seat and its line in History: quiet', async () => {
+    const w = await ryan();
+    const paidAt = w.app.now;
+    w.app.advance(MIN);
+    await w.markPaid(w.games[0].id, 'Ryan');
+    const raw = w.app.db.raw;
+    const line = raw.prepare("SELECT * FROM admin_audit_log WHERE action = 'marked_paid'").get() as Record<string, string>;
+    raw.prepare('DELETE FROM admin_audit_log WHERE id = ?').run(line.id);
+    const mail = lateMail(w, paidAt);
+    setTimeout(() => raw.prepare(`INSERT INTO admin_audit_log (${Object.keys(line).join(', ')}) VALUES (${Object.keys(line).map(() => '?').join(', ')})`).run(...Object.values(line)), 400);
+    await mail;
+    expect(await w.cards()).toEqual([]);
+  });
+  it('two I paid ($14, then $14 for a guest) confirmed together: both late emails are quiet, a third is a card', async () => {
+    const w = await ryan(['Cam']);
+    const at = w.app.now;
+    const sid = w.games[0].id;
+    const add = (d: object, action: string, t: number) =>
+      w.app.db.raw.prepare("INSERT INTO admin_audit_log (id, group_id, session_id, actor_label, action, details_json, created_at) SELECT ?, id, ?, 'x', ?, ?, ? FROM groups").run(`t${t}`, sid, action, JSON.stringify({ player: 'Ryan', ...d }), new Date(at + t).toISOString());
+    await w.markPaid(sid, 'Ryan');
+    w.app.db.raw.prepare("DELETE FROM admin_audit_log WHERE action = 'marked_paid'").run();
+    add({ amountCents: 1400, cashCents: 1400, creditCents: 0 }, 'player_self_paid', 1);
+    add({ amountCents: 2800, cashCents: 1400, creditCents: 0 }, 'player_self_paid', 2);
+    add({ confirmed: true }, 'marked_paid', 3);
+    w.app.advance(MIN);
+    await lateMail(w, at);
+    await lateMail(w, at);
+    expect(await w.cards()).toEqual([]);
+    await lateMail(w, at);
+    expect(await w.cards()).toHaveLength(1);
+  });
   it('the switch is off: nothing', async () => {
     const w = await world({ players: ['Ryan'], on: false });
     await w.join(w.games[0].id, 'Ryan');
