@@ -839,3 +839,29 @@ describe('Zip 138: the can’t-read Telegram waits an hour', () => {
     expect(await streakRows(w)).toEqual([]);
   });
 });
+
+describe('Zip 185: a holiday game confirms its own venue hours', () => {
+  it('once a court shows on CourtReserve that day, at any time; other days and canceled games stay as they are; one History line', async () => {
+    const w = await world();
+    // Thanksgiving, Thu Nov 26, 2026: a game at 9 AM and one at 6 PM; Christmas Eve with no court.
+    w.app.now = Date.parse('2026-11-20T17:00:00Z');
+    const nine = '2026-11-26T14:00:00.000Z';
+    const six = '2026-11-26T23:00:00.000Z';
+    const eve = '2026-12-24T14:00:00.000Z';
+    for (const startsAt of [nine, six, eve]) {
+      const r = await w.organizer.call('POST', '/api/admin/sessions', { startsAt, endsAt: new Date(Date.parse(startsAt) + 2 * HOUR).toISOString() });
+      expect(r.status, r.text).toBe(200);
+    }
+    await w.tick();
+    expect((await w.game(nine)).holiday_hours_ok_at).toBeNull();
+    w.feed.now = { status: 200, body: cal(ev(nine, '2026-11-26T16:00:00.000Z', 'Court #4 - JPMorgan Chase')) };
+    await w.tick();
+    expect((await w.game(nine)).holiday_hours_ok_at).toBeTruthy();
+    expect((await w.game(six)).holiday_hours_ok_at).toBeTruthy();
+    expect((await w.game(eve)).holiday_hours_ok_at).toBeNull();
+    await w.tick();
+    const lines = (await w.app.db.prepare("SELECT details_json FROM admin_audit_log WHERE action = 'holiday_hours_confirmed'").all<any>()).results;
+    // Three games that day: these two and the usual Thursday 8 PM. Once each.
+    expect(lines.map((l: any) => JSON.parse(l.details_json).source)).toEqual(['courtreserve', 'courtreserve', 'courtreserve']);
+  });
+});

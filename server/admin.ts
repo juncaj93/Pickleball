@@ -1,5 +1,6 @@
 import { payChecksOf } from './payCheck';
 import { venmoAutoPaidOn } from './venmoAutoPaid';
+import { houseCards } from './house';
 import { dropHeld, venmoCardsOf, venmoHome, venmoHomeRead } from './venmoCards';
 import { takeBackOpen, takeBackUntil } from '../shared/payCheck';
 import { readOnlyPin, viewOnlyCookie } from './viewOnly';
@@ -428,6 +429,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
   const held = venmo.held.length ? venmoCardsOf({ held: venmo.held, sessions, rosters, ledger, players, group, tour: tourView, tz: group.timezone, nowMs: ctx.nowMs }) : { cards: [], gone: [] };
   // Off: no cards. The view-only PIN never sees who paid Alex.
   if (held.cards.length && (viewOnlyCookie(ctx) || !(await venmoAutoPaidOn(ctx, group.id)))) held.cards = [];
+  const house = houseCards({ nowMs: ctx.nowMs, tz: group.timezone, detail: venmo.house, sessions, viewOnly: viewOnlyCookie(ctx) });
   if (held.gone.length) ctx.waitUntil(dropHeld(ctx, group.id, held.gone).catch(() => {}));
   const payChecks = payChecksOf({
     sessions,
@@ -507,6 +509,8 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     ...(held.cards.length ? { venmoCards: held.cards } : {}),
     // Zip 182: the cards closed with an X on any of the organizer's devices.
     alertsClosed: venmo.closed,
+    // Zip 185: the site's own cards (from rows already read).
+    ...(house.length ? { house } : {}),
     organizerPlayerId: organizerId,
     paymentClaims: sessions.flatMap((s) =>
       (rosters.get(s.id) ?? [])

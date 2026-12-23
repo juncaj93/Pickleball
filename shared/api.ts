@@ -626,6 +626,17 @@ export interface CourtReserveView {
   read?: true;
 }
 
+/** Zip 185: one of the site's own Home cards. `sig`: its situation, for the X (alertDismissCore.ts). `file`: a download, with its button's word. */
+export interface HouseCard {
+  key: string;
+  sig: string;
+  tone: 'amber' | 'blue';
+  title: string;
+  lines: string[];
+  file?: string;
+  button?: string;
+}
+
 export interface AdminDashboard {
   /** Signed in with the read-only organizer PIN (server/viewOnly.ts): every save is refused. Missing for the real PIN. */
   viewOnly?: true;
@@ -896,6 +907,8 @@ export interface AdminDashboard {
   payChecks?: import('./payCheck').PayCheck[];
   /** Zip 175: Venmo payments the site could not match, one card each (shared/venmoAutoPaid.ts). Missing: none, or Venmo auto-paid is off. */
   venmoCards?: import('./venmoAutoPaid').VenmoCard[];
+  /** Zip 185: the site's own cards (server/house.ts): "Something looks off", "Monthly backup". Missing: none. */
+  house?: HouseCard[];
   /** Zip 182: the Home cards closed with an X on any of the organizer's devices, "card#situation" (server/dismissals.ts). */
   alertsClosed?: string[];
   /** Unconfirmed "I paid" on a seat that left or a canceled game: the organizer decides (shared/credit.ts isPaymentClaim). */

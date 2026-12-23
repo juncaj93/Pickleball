@@ -25,7 +25,7 @@ import { ModeButton, TopBar } from '../Shell';
 import { CourtReserveLink, DollarIcon, Empty, ErrorState, GearIcon, HistoryIcon, HomeIcon, Notice, PeopleIcon, Sheet, useToast } from '../ui';
 import { useZip7Root } from '../zip7';
 import { setSiteName } from '../siteName';
-import { AcIcon, AcTitle } from '../AlertCard';
+import { AcIcon, AcTitle, AlertCard } from '../AlertCard';
 import { useAdminMotion, useDetailsEase, useMotion, useSwitchStretch } from '../motion';
 import { PlayerHome } from './PlayerHome';
 import { AdminLoadingScreen } from './AdminLoading';
@@ -39,7 +39,8 @@ import { type SheetKind, SessionCard, SessionSheets } from './admin/Sessions';
 import { QuickHomeCards } from './admin/QuickTourney';
 import { buildTodo, homeBadgeCount, lateDrops, type TodoItem } from './admin/todo';
 import { namesInOrder } from '../../shared/nameOrder';
-import { setClosedAlerts, useAlertDismissals } from './admin/alertDismiss';
+import { dismissAlert, setClosedAlerts, useAlertDismissals } from './admin/alertDismiss';
+import { isAlertDismissed } from './admin/alertDismissCore';
 import { FinalizeCard, PayCheckCard, PaymentClaimCard, RefundRequestCard, VenmoCardCard } from './admin/HomeCards';
 import { VenueAlertCards } from './admin/VenueAlert';
 import { VenueConflictCards } from './admin/VenueHours';
@@ -567,6 +568,28 @@ function UpdatedLine({ at }: { at: number }) {
   );
 }
 
+/** The site's own cards, as the server words them. Downloading closes one the way its X does (every device, until its next situation). */
+function HouseCards({ ctx }: { ctx: AdminCtx }) {
+  const closed = useAlertDismissals();
+  return ctx.d.house?.map((c) => {
+    const x = () => void dismissAlert(c.key, c.sig);
+    return (
+      !isAlertDismissed(closed, c.key, c.sig) && (
+        <AlertCard
+          key={c.key}
+          tone={c.tone}
+          icon="info"
+          title={c.title}
+          sub={c.lines.length > 0 && c.lines.map((l) => <div key={l}>{l}</div>)}
+          action={c.file && <a className="ac-btn" href={c.file} download onClick={x}>{c.button}</a>}
+          onX={x}
+          xLabel={c.title}
+        />
+      )
+    );
+  });
+}
+
 // ---------- Needs attention ----------
 
 function HomeTab({ ctx, onHistory, onMoney }: { ctx: AdminCtx; onHistory?: () => void; onMoney?: () => void }) {
@@ -632,6 +655,7 @@ function HomeTab({ ctx, onHistory, onMoney }: { ctx: AdminCtx; onHistory?: () =>
               ))}
           </section>
         )}
+        <HouseCards ctx={ctx} />
         <VenueAlertCards ctx={ctx} />
         <ActingOthersCard ctx={ctx} onHistory={onHistory} />
         <SecondChanceHome ctx={ctx} />
@@ -669,6 +693,8 @@ function HomeTab({ ctx, onHistory, onMoney }: { ctx: AdminCtx; onHistory?: () =>
       <TournamentHomeCard ctx={ctx} />
       {/* Zip 43, Venue charge alert (only while on): "Northville Pickleball should have charged you $192", at the very top of Home. */}
       <VenueAlertCards ctx={ctx} />
+      {/* Zip 185 (server/house.ts): "Something looks off" and "Monthly backup". */}
+      <HouseCards ctx={ctx} />
       {/* Zip 30, Acting for others (only while on): taps made for someone else, at the very top of Home. */}
       <ActingOthersCard ctx={ctx} onHistory={onHistory} />
       {/* Zip 15, Second Chance (only while on): same-day game cards at the top of Home, and Telegram 1's "text who hasn't paid" sheet. */}

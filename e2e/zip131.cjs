@@ -183,7 +183,7 @@ async function cardsAndCourt() {
           const body = decodeURIComponent(/[?&]body=([^&]*)/.exec(await link.getAttribute('href'))[1]);
           const kind = /^Pickleball .+!\nOnly \d+ in\. We need \d+ more or we cancel the court (tonight|now|soon)\.\n\n\S+$/.test(body)
             ? 'B'
-            : /^Pickleball .+!\nStill in\? Pay to confirm\.\nCan’t make it\? Let me know\.\n\n\S+$/.test(body)
+            : /^Pickleball .+!\nStill in\? Pay to confirm\.\nCan’t make it\? Let me know\.\n\nStill owe: .+\n\n\S+$/.test(body)
               ? 'A'
               : /Only \d+ in|Pay to confirm/.test(body)
                 ? 'bad'
@@ -288,7 +288,7 @@ async function cardsAndCourt() {
       await a.page.getByRole('menuitem', { name: 'Text the group', exact: true }).click();
       const href = await a.page.locator('[data-text="checkin"] a').getAttribute('href');
       const body = decodeURIComponent(/[?&]body=([^&]*)/.exec(href)[1]);
-      assert(/^Pickleball (tonight|tomorrow) @ 8pm!\nStill in\? Pay to confirm\.\nCan’t make it\? Let me know\.\n\n\S+$/.test(body), `the Check-in: ${JSON.stringify(body)}`);
+      assert(/^Pickleball (tonight|tomorrow) @ 8pm!\nStill in\? Pay to confirm\.\nCan’t make it\? Let me know\.\n\nStill owe: .+\n\n\S+$/.test(body), `the Check-in: ${JSON.stringify(body)}`);
       assert(!a.errors.length, a.errors.join('; '));
       await a.ctx.close();
     });

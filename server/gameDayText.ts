@@ -11,7 +11,7 @@ import { newId } from './crypto';
 import type { D1Database } from './db';
 import { HttpError } from './http';
 import { isPretend } from './pretend';
-import { signedUpOweOnGame } from './checkInPay';
+import { stillOweOnGame } from './checkInPay';
 import { confirmedOf, getGroup, getPlayers, getSession, type GroupRow, loadRoster, organizerIdOf, priceOf, type SessionRow, settingsOf, visibleFrom } from './repo';
 import { withShortGames } from './zip9';
 import * as v from './validate';
@@ -122,7 +122,7 @@ export async function recipientsOf(ctx: Ctx, group: GroupRow, session: SessionRo
 export async function textFor(ctx: Ctx, group: GroupRow, session: SessionRow): Promise<string> {
   // The price the players see for this game: the same rules (Short games, Booking hours) as their own screen and the Check-in text.
   await withShortGames(ctx, group);
-  const owes = await signedUpOweOnGame(ctx, group, session);
+  const owes = (await stillOweOnGame(ctx, group, session)).length > 0;
   return gameDayTextBody({
     startsAt: session.starts_at,
     tz: group.timezone,

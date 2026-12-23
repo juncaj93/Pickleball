@@ -191,7 +191,7 @@ async function main() {
     assert((await setSwitch(true)).ok, 'switch on');
     const { ctx, page } = await openAdmin();
     const withLine = await gearCheckIn(page, mixed.id);
-    assert(/^Pickleball .+ @ .+!\nStill in\? Pay to confirm\.\nCan’t make it\? Let me know\.\n\npickleball\.juncaj\.net$/.test(withLine) || /\n\n[\w.:/-]+$/.test(withLine), `pay line expected: ${JSON.stringify(withLine)}`);
+    assert(/^Pickleball .+ @ .+!\nStill in\? Pay to confirm\.\nCan’t make it\? Let me know\.\n\nStill owe: .+\n\npickleball\.juncaj\.net$/.test(withLine) || /\n\n[\w.:/-]+$/.test(withLine), `pay line expected: ${JSON.stringify(withLine)}`);
     assert(/Still in\? Pay to confirm\./.test(withLine), `pay line expected: ${JSON.stringify(withLine)}`);
     assert(!/drop|cancel|remove|owe|unpaid/i.test(withLine), 'soft words only');
     await closeMenus(page);

@@ -31,6 +31,8 @@ import type { AdminTournamentView } from '../shared/tournament';
 import { CARD_DAYS, seatsPaidBy, type VenmoCard } from '../shared/venmoAutoPaid';
 import { type NoteDay, readSiteNote } from '../shared/venmoMail';
 
+/** server/house.ts LOOK_TASK, named here so the two files do not import each other. */
+const LOOK_TASK = 'house_look';
 const DAY_MS = 86_400_000;
 /** "Would mark paid" rows are looked at this far back (Zip 160). */
 const SEEN_DAYS = 30;
@@ -53,7 +55,7 @@ export interface HeldRow {
 
 /**
  * Admin Home's one small read: Zip 160's "would mark paid" rows, (Zip 175) the payments waiting for Alex and (Zip 182) the cards he closed with an
- * X (server/dismissals.ts), in the same statement.
+ * X (server/dismissals.ts) and (Zip 185) the weekly look's answer (server/house.ts), in the same statement.
  */
 export const venmoHomeRead = (groupId: string, nowMs: number): ReadSpec => ({
   sql: `SELECT 'seen' AS what, player_id, session_id, tournament_id, amount_cents, NULL AS id, NULL AS payer, NULL AS note, NULL AS subject, received_at, 0 AS second
@@ -63,22 +65,25 @@ export const venmoHomeRead = (groupId: string, nowMs: number): ReadSpec => ({
           EXISTS (SELECT 1 FROM venmo_seen e WHERE e.id = venmo_held.id AND e.reason = 'already_paid')
         FROM venmo_held WHERE group_id = ?1
         UNION ALL
-        SELECT 'closed', NULL, NULL, NULL, NULL, alert_key, NULL, NULL, NULL, at, 0 FROM alert_dismissals WHERE group_id = ?1 AND player_id = '${ORGANIZER}' AND alert_key <> '${STAMP}'`,
+        SELECT 'closed', NULL, NULL, NULL, NULL, alert_key, NULL, NULL, NULL, at, 0 FROM alert_dismissals WHERE group_id = ?1 AND player_id = '${ORGANIZER}' AND alert_key <> '${STAMP}'
+        UNION ALL
+        SELECT 'house', NULL, NULL, NULL, NULL, detail, NULL, NULL, NULL, at, 0 FROM task_log WHERE group_id = ?1 AND session_id IS NULL AND task = '${LOOK_TASK}' AND kind = 'mark'`,
   values: [groupId, new Date(nowMs - SEEN_DAYS * DAY_MS).toISOString()],
 });
 
-export async function venmoHome(ctx: Ctx, groupId: string): Promise<{ seen: VenmoSeenClaim[]; held: HeldRow[]; closed: string[] }> {
+export async function venmoHome(ctx: Ctx, groupId: string): Promise<{ seen: VenmoSeenClaim[]; held: HeldRow[]; closed: string[]; house: string | null }> {
   const q = venmoHomeRead(groupId, ctx.nowMs);
   const rows = await ctx.db
     .prepare(q.sql)
     .bind(...q.values)
-    .all<HeldRow & { what: 'seen' | 'held' | 'closed' }>()
+    .all<HeldRow & { what: 'seen' | 'held' | 'closed' | 'house' }>()
     .then((r) => r.results ?? [])
     .catch(() => []);
   return {
     seen: rows.filter((r) => r.what === 'seen' && !!r.player_id).map((r) => ({ playerId: r.player_id!, sessionId: r.session_id, tournamentId: r.tournament_id, amountCents: r.amount_cents === null ? null : Number(r.amount_cents) })),
     held: rows.filter((r) => r.what === 'held').map((r) => ({ ...r, group_id: groupId, amount_cents: Number(r.amount_cents) })),
     closed: rows.filter((r) => r.what === 'closed').map((r) => r.id),
+    house: rows.find((r) => r.what === 'house')?.id ?? null,
   };
 }
 

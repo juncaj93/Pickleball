@@ -1,7 +1,7 @@
 import type { Ctx } from './context';
 import type { D1Database } from './db';
 import { newId } from './crypto';
-import { CHECKIN_PAY_LINE, checkInPayAllowed, signedUpOwe } from '../shared/checkInPay';
+import { CHECKIN_PAY_LINE, checkInPayAllowed, stillOwe } from '../shared/checkInPay';
 import { seatCredit } from '../shared/credit';
 import { loadLedger } from './credit';
 import { adminSessionView } from './views';
@@ -38,11 +38,11 @@ export async function checkInPayFlags(ctx: Ctx, groupId: string): Promise<{ on: 
 }
 
 /**
- * For the texted Telegram link (server/go.ts), which has no organizer screen to read: does somebody signed up for this game (not the organizer)
- * still owe? It builds the game the way the organizer's Money card does (adminSessionView: price, credit used on the seat, cash paid earlier),
- * then asks the same question as the Home card's text (shared/checkInPay.ts signedUpOwe). Read only.
+ * For the texted Telegram link (server/go.ts), which has no organizer screen to read: who signed up for this game (not the organizer)
+ * still owes? It builds the game the way the organizer's Money card does (adminSessionView: price, credit used on the seat, cash paid earlier),
+ * then asks the same question as the Home card's text (shared/checkInPay.ts stillOwe). Read only.
  */
-export async function signedUpOweOnGame(ctx: Ctx, group: GroupRow, session: SessionRow): Promise<boolean> {
+export async function stillOweOnGame(ctx: Ctx, group: GroupRow, session: SessionRow): Promise<string[]> {
   const ledger = await loadLedger(ctx.db, group.id);
   const view = adminSessionView(
     session,
@@ -57,5 +57,5 @@ export async function signedUpOweOnGame(ctx: Ctx, group: GroupRow, session: Sess
     { spent: [], requested: [] },
     await timeShiftFor(ctx, group.id),
   );
-  return signedUpOwe(view.roster);
+  return stillOwe(view.roster);
 }
