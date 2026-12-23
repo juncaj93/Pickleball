@@ -11004,3 +11004,5 @@ History > Activity player filter (/api/admin/activity?player=id; older lines tha
 - Also fixed on the way: rows on the planned Pairs sheet had lost their side padding.
 - Preview steps: `/admin?step=1` to `/admin?step=8`, plus `&as=Vic` (docs/PREVIEW_FAKE_DB.md). Only for this zip: `server/zip183Test.ts`.
 - Tests: tests/zip183-quick.test.ts, tests/zip183-stages.test.ts, e2e/zip183.cjs, and the Quick tourney screens in e2e/zip181-sweep.cjs.
+- PREVIEW Wed Dec 23, 2026: https://claude-wizardly-clarke-rplmq.pickleball-club-9h0.pages.dev (deployment 4e4dc1fd-2263-4582-a431-cc69231f7d93, commit 2fe4c99, main with Zip 182 merged in). 0041 applied to pickleball-preview only. All step links opened on the real preview. Waiting for Alex's one reply with all changes; nothing merged to main or put on live.
+- Tests on the merged code: unit 5,831 passed, 13 skipped, 0 failed; 34 browser scripts green. Another 33 scripts green just before Zip 182 was merged in. A fresh reviewer found 10 things, all fixed (the big one: a start with under an hour left built a 3 hour night). For live: rollback is 7a9d6162-bc48-4050-9a66-74e6b90a1e53 unless something newer ships first.
