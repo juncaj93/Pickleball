@@ -15,7 +15,8 @@ import { noteMenuDismissed } from './menuDismiss';
 import { HideConfirm } from './MoneyReworkParts';
 import { canHide } from './moneyRework';
 import { QUICK_MIN_IN } from '../../../shared/quickTourney';
-import { loadQuickSetup } from './QuickTourney';
+import { EditGameForm } from './onTap';
+import { Setup } from './QuickTourney';
 import { crOn } from './CourtReserveCards';
 
 /**
@@ -62,7 +63,8 @@ export function GameMenu({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
   };
   const offerQuick = ctx.d.quickTourney === true && s.status !== 'canceled' && !s.state.flags.past && !s.finalized && s.confirmedCount >= QUICK_MIN_IN && !ctx.d.quick?.some((q) => q.sessionId === s.id);
   const openMenu = () => {
-    if (offerQuick) void loadQuickSetup().catch(() => undefined);
+    if (offerQuick) void Setup.load().catch(() => undefined);
+    void EditGameForm.load().catch(() => undefined);
     clearTimeout(fadeTimer.current);
     setFading(false);
     setTexts(false);

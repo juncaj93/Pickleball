@@ -67,5 +67,7 @@ export function preloadTabsWhenIdle(): void {
         // Nothing shows: a tap on the tab tries again.
       }
     }
+    // Zip 185: the Edit game form (src/pages/admin/onTap.tsx), so the first tap on Edit finds it here.
+    await import('./EditGame').catch(() => undefined);
   });
 }

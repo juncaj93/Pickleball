@@ -34,7 +34,7 @@ import { COURTRESERVE_BOOKING_URL, minutesToHHMM } from '../../shared/settings';
 import { checkBookingTimes, isPickerLength } from '../../shared/bookingHours';
 import { PICKER_MINUTES } from '../../shared/gameLength';
 import { GameTimeCard, startForDate } from './admin/TimePicker';
-import { CourtsChoice } from './admin/EditGame';
+import { CourtsChoice } from './admin/CourtsChoice';
 import { type SheetKind, SessionCard, SessionSheets } from './admin/Sessions';
 import { QuickHomeCards } from './admin/QuickTourney';
 import { buildTodo, homeBadgeCount, lateDrops, type TodoItem } from './admin/todo';

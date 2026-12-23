@@ -1,7 +1,7 @@
 // Zip 183 (🎾183.quick tourney): the ORGANIZER's side of a Pickup tourney (server/quick.ts): the setup sheet the gear opens (Alex's mocks 3 and 4),
 // choosing the teams (Pick your partner: the Draft teams screen), and its cards on Home: the planned tournaments' own night cards, with End early and
 // Throw it away under them. Nothing here shows money: there is none.
-import { type ComponentType, useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { AdminSessionView } from '../../../shared/api';
 import { type AdminQuickView, QUICK, QUICK_SOON_MIN, quickPeople } from '../../../shared/quickTourney';
 import { formatShortDate, formatTime } from '../../../shared/time';
@@ -9,6 +9,7 @@ import { AlertCard } from '../../AlertCard';
 import { api, ApiError } from '../../lib';
 import { ConfirmDialog, Sheet, useToast } from '../../ui';
 import type { AdminCtx } from '../Admin';
+import { onTap } from './onTap';
 import { DraftCard, TournamentDayCards } from './TournamentDay';
 import './quick-tourney.css';
 
@@ -38,29 +39,7 @@ export function QuickSheets({ ctx, s, onClose }: { ctx: AdminCtx; s: AdminSessio
 
 type SetupProps = { ctx: AdminCtx; s: AdminSessionView; onClose: () => void };
 /** The setup sheet's own file (QuickSetup.tsx): fetched when a gear with the Pickup tourney row opens, so it is here by the tap. */
-let setupCode: ComponentType<SetupProps> | null = null;
-export const loadQuickSetup = () => import('./QuickSetup').then((m) => (setupCode = m.SetupSheet));
-
-function Setup(p: SetupProps) {
-  const toast = useToast();
-  const [Code, setCode] = useState(() => setupCode);
-  useEffect(() => {
-    if (Code) return;
-    let live = true;
-    loadQuickSetup().then(
-      (c) => live && setCode(() => c),
-      () => {
-        if (!live) return;
-        toast('That did not load. Check your signal and try again.', 'error');
-        p.onClose();
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  return Code ? <Code {...p} /> : null;
-}
+export const Setup = onTap<SetupProps>(() => import('./QuickSetup').then((m) => m.SetupSheet), (p) => p.onClose());
 
 /** Home: every Pickup tourney being set up or played (almost always none or one). */
 export function QuickHomeCards({ ctx }: { ctx: AdminCtx }) {
