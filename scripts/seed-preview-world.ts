@@ -23,6 +23,7 @@ import { createNodeD1 } from '../dev/nodeD1';
 import { handleApi } from '../server/app';
 import type { Env } from '../server/db';
 import { backupToSql } from './backup-sql.mjs';
+import { lateFeeCutoffMs } from '../shared/lateFees';
 import { localParts, zonedTimeToUtc } from '../shared/time';
 import { holidayFor } from '../shared/holidays';
 
@@ -461,8 +462,8 @@ export async function buildSeed(startMs = Date.now(), opts: { zip13?: boolean; z
   summary.push('game 4 (Booked, 11 in, Gray the 11th); Indy, Jordan, Finley paid; Morgan tapped "I paid" (shows as self-reported); the rest owe $14');
   summary.push('left with credit and in no game: Casey $3, Harper $14 (Kai is in no game)');
 
-  // 9. "Late drops owe $14" (LATE_FEES): an extra game 11 hours from now, so it is already past its cancel-by (start minus
-  //    12 hours) and a drop there counts as late. Booked, exactly 4 in (Jordan, Lane, Morgan, Kai), Kai paid cash. With
+  // 9. "Late drops owe $14" (LATE_FEES): an extra game 11 hours from now, so it is already past the venue's cancel-by (start minus
+  //    12 hours). A drop there counts as late when it is on the seed's own day (Zip 185: after 10 PM the night before). Booked, exactly 4 in (Jordan, Lane, Morgan, Kai), Kai paid cash. With
   //    ?latefees=on, any of them dropping leaves 3 and owes $14 unless someone takes the spot. Nothing here owes yet.
   const lateStart = Math.ceil((N + 11 * HOUR) / (15 * 60_000)) * 15 * 60_000;
   const lateGame = await w.org.ok('POST', '/api/admin/sessions', { startsAt: new Date(lateStart).toISOString(), endsAt: new Date(lateStart + 2 * HOUR).toISOString(), note: 'Late-fee test' });
@@ -645,7 +646,10 @@ export async function buildSeed(startMs = Date.now(), opts: { zip13?: boolean; z
   // adjusted card for Casey.
   summary.push('Every player who is not in the game sees the same "needs people" card (the soonest game under 4 in, else the soonest with room); Casey and Harper are two of them');
   let takenGame: any = null;
-  for (const hoursAhead of [9, 9.5, 8.5, 8]) {
+  // Zip 185: a drop is late after 10 PM the night before, so first the times later the same day.
+  const isLate = (h: number) => N > lateFeeCutoffMs(new Date(Math.ceil((N + h * HOUR) / (30 * 60_000)) * 30 * 60_000).toISOString(), 'America/Detroit');
+  const ahead = [9, 9.5, 8.5, 8, 7.5, 7, 6.5, 6];
+  for (const hoursAhead of [...ahead.filter(isLate), ...ahead.slice(0, 4).filter((h) => !isLate(h))]) {
     try {
       takenGame = await upcomingExtra(hoursAhead, '');
       break;
@@ -658,7 +662,7 @@ export async function buildSeed(startMs = Date.now(), opts: { zip13?: boolean; z
     for (const n of ['Blake', 'Emery', 'Finley', 'Drew']) await join(n, takenGame);
     await (await w.pick('Blake')).ok('POST', `/api/sessions/${takenGame.id}/withdraw`, {});
     await join(LONG_NAME, takenGame);
-    summary.push(`late drop taken: Blake dropped inside the 12 hours (owed $14), ${LONG_NAME} took the spot: Blake sees "You no longer owe $14"`);
+    summary.push(`late drop taken: Blake dropped after 10 PM the night before (owed $14), ${LONG_NAME} took the spot: Blake sees "You no longer owe $14"`);
   }
 
   // 16. Zip 14 (Game day card): two extra games TONIGHT (Eastern; the next day when seeded at 9 PM or later, like step 14), so the game day card
