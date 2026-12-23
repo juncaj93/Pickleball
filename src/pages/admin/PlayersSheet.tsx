@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AdminGuest, AdminRosterEntry, AdminSessionView } from '../../../shared/api';
 import { MAX_GUESTS, namesAnd } from '../../../shared/guestSpot';
 import { formatPrice } from '../../../shared/money';
@@ -19,6 +19,9 @@ import { lateRowWords } from './lateRow';
 import { MAX_PLAYERS_LIMIT } from '../../../shared/spots';
 import '../../players-sheet.css';
 import '../../guest-spot.css';
+
+// Zip 187: loaded only when "Add a guest" opens. A file that will not load: the sheet as before.
+const PastGuests = lazy(() => import('./PastGuests').catch(() => ({ default: () => null })));
 
 /**
  * The "Players · Thu, Nov 12" sheet, redone (PLAYERS_SHEET_REDO, Zip 32, Alex's mock mocks/1_players_sheet). Everything on it is an action the
@@ -467,6 +470,9 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
               Guest’s first name
               <input type="text" data-ps-guest-input autoComplete="off" autoCapitalize="words" maxLength={20} value={guestName} onChange={(e) => setGuestName(e.target.value)} />
             </label>
+            <Suspense fallback={null}>
+              <PastGuests hostId={guestFor.playerId} hostName={guestFor.name} taken={s.roster.flatMap((r) => guestsInRow(r).map((g) => g.name))} value={guestName} onPick={setGuestName} />
+            </Suspense>
             <p className="ps-guest-note">
               {guestFor.isOrganizer
                 ? `You cover their ${formatPrice(price)}. Nobody else pays for them.`

@@ -151,6 +151,7 @@ module.exports = {
   'zip179',
   'zip180',
   'zip183',
+  'zip187',
   'zip181-stale',
   'zip181-sweep',
   'zip182',

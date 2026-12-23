@@ -12,6 +12,7 @@ import { soFarCard } from '../shared/totalsRefresh';
 import { type GroupRow, organizerIdOf, organizerIdRead, playersRead, rostersRead, sessionsRead } from './repo';
 import { ledgerRead } from './credit';
 import { fewerDb } from './speed';
+import { guestSpotFlags } from './guestSpot';
 import * as v from './validate';
 import { localParts, zonedTimeToUtc } from '../shared/time';
 import type { PlayerSummary } from '../shared/api';
@@ -37,34 +38,59 @@ export function monthRange(year: number, month: number, tz: string): { from: str
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
-/** Games played, per player, with the old list's rule, optionally only for games that start inside `range`. */
-/** playedCounts' one read, word for word (Zip 68: the dashboard sends this month's in its shared trip). */
-export const playedCountsRead = (groupId: string, nowIso: string, range?: { from: string; to: string }) => ({
-  sql: `SELECT sp.player_id AS id, COUNT(*) AS n FROM session_players sp JOIN sessions s ON s.id = sp.session_id
+// Zip 187: a game someone played as another player's guest counts too, when the guest's name is EXACTLY a player's name. INSTR is case
+// sensitive and matches one whole line of the packed guest_name (shared/guestSpot.ts). The only marks allowed in front are "$" (share paid
+// first) and "+" (added after Finalize): a "!" (removed late), "#" (did not play) or "~" line is not a guest who played.
+const GUEST_IS_PLAYER = ['', '$', '+', '$+'].map((mark) => `INSTR(CHAR(10) || sp.guest_name || CHAR(10), CHAR(10) || '${mark}' || p.display_name || CHAR(10)) > 0`).join(' OR ');
+/**
+ * Games played, per player: the old list's rule, plus games played as someone's guest (Zip 187), optionally only for games that start inside
+ * `range`. playedCounts' one read, word for word (Zip 68: the dashboard sends it in its shared trip); its rows go through tallyPlayed.
+ * A count for the screen only: no level, rating, money or credit reads it. Tournaments are not in these tables.
+ * One pass over the seats (the Zip 148 rows-read budget): the CASE makes the player lookup NULL, so free, for a seat with no guest who played.
+ * `guests`: Guest spot is on (so the database has the guest columns).
+ */
+export const playedCountsRead = (groupId: string, nowIso: string, guests: boolean, range?: { from: string; to: string }) => ({
+  sql: `SELECT sp.player_id AS id, ${guests ? 'p.id' : 'NULL'} AS guest, group_concat(sp.session_id) AS games FROM session_players sp JOIN sessions s ON s.id = sp.session_id
+       ${guests ? `LEFT JOIN players p ON p.group_id = (CASE WHEN sp.guest_status = 'confirmed' AND COALESCE(sp.guest_played, 1) <> 0 THEN s.group_id END) AND (${GUEST_IS_PLAYER})` : ''}
        WHERE s.group_id = ? AND sp.status = 'confirmed' AND s.status <> 'canceled' AND s.ends_at <= ? AND (sp.played IS NULL OR sp.played = 1)
-       AND s.starts_at >= ? AND s.starts_at < ? GROUP BY sp.player_id`,
+       AND s.starts_at >= ? AND s.starts_at < ? GROUP BY sp.player_id${guests ? ', p.id' : ''}`,
   values: [groupId, nowIso, range?.from ?? '0000', range?.to ?? '9999'] as unknown[],
 });
 
+/** playedCountsRead's rows as games per player. A game counts once, whether they played it as themselves, as a guest, or both. */
+export function tallyPlayed(rows: { id: string; guest: string | null; games: string }[]): Map<string, number> {
+  const games = new Map<string, Set<string>>();
+  for (const r of rows) {
+    const ids = r.games.split(',');
+    for (const who of [r.id, r.guest]) {
+      if (!who) continue;
+      const set = games.get(who) ?? new Set<string>();
+      for (const id of ids) set.add(id);
+      games.set(who, set);
+    }
+  }
+  return new Map([...games].map(([id, set]) => [id, set.size]));
+}
+
 /** monthPlayedCounts' one read (this month, Eastern). */
-export const monthPlayedRead = (group: Pick<GroupRow, 'id' | 'timezone'>, nowMs: number, nowIso: string) => {
+export const monthPlayedRead = (group: Pick<GroupRow, 'id' | 'timezone'>, nowMs: number, nowIso: string, guests: boolean) => {
   const p = localParts(nowMs, group.timezone);
-  return playedCountsRead(group.id, nowIso, monthRange(p.year, p.month, group.timezone));
+  return playedCountsRead(group.id, nowIso, guests, monthRange(p.year, p.month, group.timezone));
 };
 
-export async function playedCounts(db: D1Database, groupId: string, nowIso: string, range?: { from: string; to: string }): Promise<Map<string, number>> {
-  const q = playedCountsRead(groupId, nowIso, range);
+export async function playedCounts(db: D1Database, groupId: string, nowIso: string, guests: boolean, range?: { from: string; to: string }): Promise<Map<string, number>> {
+  const q = playedCountsRead(groupId, nowIso, guests, range);
   const { results } = await db
     .prepare(q.sql)
     .bind(...q.values)
-    .all<{ id: string; n: number }>();
-  return new Map(results.map((r) => [r.id, Number(r.n)]));
+    .all<{ id: string; guest: string | null; games: string }>();
+  return tallyPlayed(results);
 }
 
 /** This month's games played per player, for the list rows. */
 export async function monthPlayedCounts(ctx: Ctx, group: GroupRow): Promise<{ counts: Map<string, number>; label: string }> {
   const p = localParts(ctx.nowMs, group.timezone);
-  return { counts: await playedCounts(ctx.db, group.id, ctx.nowIso, monthRange(p.year, p.month, group.timezone)), label: `${MONTHS[p.month - 1]} ${p.year}` };
+  return { counts: await playedCounts(ctx.db, group.id, ctx.nowIso, (await guestSpotFlags(ctx, group.id)).on, monthRange(p.year, p.month, group.timezone)), label: `${MONTHS[p.month - 1]} ${p.year}` };
 }
 
 /**
@@ -115,6 +141,8 @@ export async function playerSummary(ctx: Ctx): Promise<PlayerSummary> {
   const now = localParts(ctx.nowMs, tz);
   const range = monthRange(now.year, now.month, tz);
   const matchTotals = (await spentTotalsFlags(ctx, group.id)).on;
+  // Zip 187: guest games count only while Guest spot is on (it can only be on once the database has the guest columns). No extra read.
+  const guests = (await guestSpotFlags(ctx, group.id)).on;
   // Zip 80 (the 🎾75 audit's speed note): every read below that does not depend on another, in ONE trip with "Fewer database trips" on
   // (the switch questions come from the switch rows read with the sign-in). A regular player's Spent reads the games, their rosters and the
   // ledger once for the month and once for all time: listed twice. Off: each on its own, as before.
@@ -125,8 +153,8 @@ export async function playerSummary(ctx: Ctx): Promise<PlayerSummary> {
     await fast.prefetch([
       { kind: 'first', sql: EXISTS_READ, values: [id, group.id] },
       ...(group.organizer_player_id ? [{ kind: 'first' as const, ...organizerIdRead(group) }] : byName ? [{ kind: 'all' as const, ...playersRead(group.id) }] : []),
-      { kind: 'all', ...playedCountsRead(group.id, ctx.nowIso, range) },
-      { kind: 'all', ...playedCountsRead(group.id, ctx.nowIso) },
+      { kind: 'all', ...playedCountsRead(group.id, ctx.nowIso, guests, range) },
+      { kind: 'all', ...playedCountsRead(group.id, ctx.nowIso, guests) },
       ...[...spentReads, ...spentReads].map((r) => ({ kind: 'all' as const, ...r })),
       { kind: 'all', ...playerTournamentsRead(group.id, id) },
     ]);
@@ -134,8 +162,8 @@ export async function playerSummary(ctx: Ctx): Promise<PlayerSummary> {
   const exists = await ctx.db.prepare(EXISTS_READ).bind(id, group.id).first();
   if (!exists) throw new HttpError(404, 'player_not_found', 'Player not found.');
   const organizerId = await organizerIdOf(ctx.db, group);
-  const monthPlayed = (await playedCounts(ctx.db, group.id, ctx.nowIso, range)).get(id) ?? 0;
-  const allPlayed = (await playedCounts(ctx.db, group.id, ctx.nowIso)).get(id) ?? 0;
+  const monthPlayed = (await playedCounts(ctx.db, group.id, ctx.nowIso, guests, range)).get(id) ?? 0;
+  const allPlayed = (await playedCounts(ctx.db, group.id, ctx.nowIso, guests)).get(id) ?? 0;
   let monthSpent: number;
   let allSpent: number;
   if (id === organizerId) {
