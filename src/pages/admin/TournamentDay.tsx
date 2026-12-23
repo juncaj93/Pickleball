@@ -224,7 +224,7 @@ function DraftCard({ ctx, t, d }: { ctx: AdminCtx; t: AdminTournamentView; d: Ad
             </span>
           ) : (
             <span className="tm-chip tm-chip-ok" data-tm-draft-count>
-              {d.lockedIn} locked in
+              {d.lockedIn} {t.quick ? 'playing' : 'locked in'}
             </span>
           )}
         </div>
@@ -447,13 +447,15 @@ function PublishedCardOpen({ ctx, t, d, onFold, toggleRef }: { ctx: AdminCtx; t:
         </button>
       </h3>
       <TeamList ctx={ctx} t={t} d={d} />
-      <div className="tm-gd-courts" data-tm-courts>
-        <Suspense fallback={null}>
-          {nums.map((n, i) => (
-            <CourtRow key={i} value={n} onChange={(c) => setCourt(i, c)} />
-          ))}
-        </Suspense>
-      </div>
+      {!t.gameCourts && (
+        <div className="tm-gd-courts" data-tm-courts>
+          <Suspense fallback={null}>
+            {nums.map((n, i) => (
+              <CourtRow key={i} value={n} onChange={(c) => setCourt(i, c)} />
+            ))}
+          </Suspense>
+        </div>
+      )}
       <p className="tm-card-note">
         {d.plan ? `${d.games.length} games. ${d.plan.fits ? '' : 'Too tight: games to 7. '}Group games to ${d.plan.gameTo}.` : ''} Game 1 begins at the start time.
       </p>

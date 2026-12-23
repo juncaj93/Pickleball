@@ -1499,6 +1499,8 @@ export interface AdminTournamentView {
   name: string;
   /** Zip 183: a Quick tourney (server/quick.ts): no prizes, medals, tickets or money anywhere on its cards. */
   quick?: true;
+  /** Zip 183: the courts are the game's own (picked on the game), so the card has no court picker. */
+  gameCourts?: true;
   /** Zip 115: Pick your partner (format 'doubles'; the teams are the approved pairs). */
   pickPartner?: true;
   /** Zip 88: game day, before the start, teams set (Locked doubles) and the courts' numbers set: the card's pill is "Start now". */

@@ -122,7 +122,7 @@ function RoundsCard({ ctx, t, r }: { ctx: AdminCtx; t: AdminTournamentView; r: A
         <span className="tm-chip tm-chip-ok">Americano</span>
       </div>
       <p className="tm-card-note" data-tm-am-plan>
-        {r.lockedIn} locked in. {r.plan.rounds} rounds to {r.plan.gameTo}
+        {r.lockedIn} {t.quick ? 'playing' : 'locked in'}. {r.plan.rounds} rounds to {r.plan.gameTo}
         {sitEach ? `, ${sitEach} sit${sitEach === 1 ? 's' : ''} each round` : ''}.{r.plan.fits ? '' : ' Too tight: games to 7.'} New partner every round.
       </p>
       {/* Zip 119 (picture 4, Americano): Might be late, one chip per player; a tagged player sits first (only the rounds' order moves). */}
@@ -154,13 +154,15 @@ function RoundsCard({ ctx, t, r }: { ctx: AdminCtx; t: AdminTournamentView; r: A
           </div>
         </div>
       )}
-      <div className="tm-gd-courts" data-tm-courts>
-        <Suspense fallback={null}>
-          {nums.map((n, i) => (
-            <CourtRow key={i} value={n} onChange={(c) => setCourt(i, c)} />
-          ))}
-        </Suspense>
-      </div>
+      {!t.gameCourts && (
+        <div className="tm-gd-courts" data-tm-courts>
+          <Suspense fallback={null}>
+            {nums.map((n, i) => (
+              <CourtRow key={i} value={n} onChange={(c) => setCourt(i, c)} />
+            ))}
+          </Suspense>
+        </div>
+      )}
       <button type="button" className="tm-gd-all" onClick={() => setAll(true)} data-tm-am-all>
         All rounds
       </button>

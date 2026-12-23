@@ -208,6 +208,12 @@ export interface QuickNight {
   playerOf: Map<string, string>;
 }
 
+/** The game's own court numbers, once it has one for each court this is played on (null: Alex picks them on the card). */
+function gameCourtsOf(row: QuickRow): number[] | null {
+  const nums = (row.courts === 2 ? [row.now_court, row.now_court2] : [row.now_court]).filter((x): x is number => typeof x === 'number');
+  return (row.now_courts === 2 ? 2 : 1) === row.courts && nums.length === row.courts ? nums : null;
+}
+
 /**
  * The game was moved, or made longer or shorter, since this was set up: until the first score it follows the game's own date and time (as if it
  * had been set up on the game as it is now). From the first score on the night keeps its plan. The court numbers always follow.
@@ -215,8 +221,8 @@ export interface QuickNight {
 function followGame(row: QuickRow, tz: string): QuickRow {
   if (row.status !== 'tickets' || !row.now_starts || !row.now_ends) return row;
   let out = row;
-  const nums = (row.courts === 2 ? [row.now_court, row.now_court2] : [row.now_court]).filter((x): x is number => typeof x === 'number');
-  if ((row.now_courts === 2 ? 2 : 1) === row.courts && nums.length === row.courts) out = { ...out, court_numbers: JSON.stringify(nums) };
+  const nums = gameCourtsOf(row);
+  if (nums) out = { ...out, court_numbers: JSON.stringify(nums) };
   if ((row.now_starts === row.game_starts_at && row.now_ends === row.game_ends_at) || rowsOf<GameRow>(row.games_json, GAME_COLS).some(hasScore)) return out;
   const began = Date.parse((row.pick_partner === 1 ? row.teams_at : null) ?? row.created_at);
   const time = timesOf({ starts_at: row.now_starts, ends_at: row.now_ends }, tz, began);
@@ -327,6 +333,7 @@ function adminViewOf(n: QuickNight, tz: string, nowMs: number): AdminQuickView {
     id: t.id,
     name: t.name,
     quick: true,
+    ...(gameCourtsOf(n.row) ? { gameCourts: true as const } : {}),
     format,
     formatLocked: true,
     startSet: true,

@@ -261,6 +261,12 @@ describe('the game’s own time (review, Dec 23)', () => {
     expect(q.tour.finalDate > was).toBe(true);
     expect(q.tour.minutes).toBe(180);
     expect(q.tour.rounds.courtNumbers).toEqual([7, 6]);
+    expect(q.tour.gameCourts).toBe(true);
+    // No numbers on the game yet: picked on the card, as on a planned night.
+    ctx.app.db.raw.prepare('UPDATE sessions SET court2 = NULL WHERE id = ?').run(ctx.sid);
+    expect((await quickOf(ctx)).tour.gameCourts).toBeUndefined();
+    expect((await admin(ctx, id, 'teams', { action: 'courts', numbers: [3, 5] })).status).toBe(200);
+    expect((await quickOf(ctx)).tour.rounds.courtNumbers).toEqual([3, 5]);
     ctx.app.now = ctx.startMs + 60_000;
     expect(await cardOf(ctx, 'Casey')).toBeUndefined();
     ctx.app.now = ctx.startMs + 86_400_000 + 60_000;
