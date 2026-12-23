@@ -126,7 +126,7 @@ import { courtReserveCard, courtReserveFlags, courtReserveHome, courtReserveOn, 
 import { previewCalmFor, previewSiteFor, secondChanceAction, secondChanceFlags, secondChanceMarksRead, secondChanceView, setSecondChanceForAll } from './secondChance';
 import { courtOrNull } from '../shared/gameDay';
 import { setZip13ForAll, zip13Flags } from './zip13';
-import { monthPlayedCounts, monthPlayedRead, playedCountsRead } from './playersRedo';
+import { monthPlayedCounts, monthPlayedRead, playedCountsRead, tallyPlayed } from './playersRedo';
 import type { Zip13Switch } from '../shared/zip13';
 import { DB_LIMIT_MESSAGE } from '../shared/zip10';
 import { type AdminTournamentView, NIGHT_START_MINUTES } from '../shared/tournament';
@@ -177,6 +177,7 @@ async function dashboardReads(ctx: Ctx, group: GroupRow, tourOn: boolean): Promi
   const moneyRework = await moneyReworkFor(ctx, group.id);
   const venue = await venueAlertFlags(ctx, group.id);
   const acting = await actingOthersFlags(ctx, group.id);
+  const guests = (await guestSpotFlags(ctx, group.id)).on;
   const redo = await zip13Flags(ctx, group.id, 'playersRedo');
   const saved = organizerPlayerRead(group);
   const cr = await courtReserveFlags(ctx, group.id);
@@ -188,7 +189,7 @@ async function dashboardReads(ctx: Ctx, group: GroupRow, tourOn: boolean): Promi
     { kind: 'all', ...sessionStartsRead(group.id) },
     { kind: 'all', ...recentAuditRead(group.id) },
     { kind: 'all', ...lateDropsRead(group.id) },
-    { kind: 'all', ...playedCountsRead(group.id, ctx.nowIso) },
+    { kind: 'all', ...playedCountsRead(group.id, ctx.nowIso, guests) },
     // Asked again further down: the cash out requests, and the motion rows (organizer twice, player twice).
     { kind: 'all', ...pendingRequestsRead(group.id) },
     { kind: 'first', ...motionSettingRead(group.id, 'admin') },
@@ -208,7 +209,7 @@ async function dashboardReads(ctx: Ctx, group: GroupRow, tourOn: boolean): Promi
     ...(moneyRework ? [all(adminHiddenGamesRead(group.id))] : []),
     ...(venue.on ? venueAlertReads(group.id, venue.forAll) : []),
     ...(acting.on ? [all(taggedLinesRead(group.id, ctx.nowMs))] : []),
-    ...(redo.on ? [all(monthPlayedRead(group, ctx.nowMs, ctx.nowIso))] : []),
+    ...(redo.on ? [all(monthPlayedRead(group, ctx.nowMs, ctx.nowIso, guests))] : []),
     // Zip 121 "CourtReserve sync": the calendar's copy and marks (one read, only while on).
     ...(cr.on ? [all(crRowsRead(group.id, ctx.nowMs))] : []),
     all(hiddenSessionsRead(group, ctx.nowMs)),
@@ -260,6 +261,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
   await ensureSessions(ctx.db, group, ctx.nowMs, autoInNew(ctx, group));
   // SPEED_FEWER_QUERIES (server/speed.ts): the reads below that do not depend on each other, in ONE trip (nothing when it is off). Zip 68:
   // already sent above, so this sends nothing (unless the upkeep wrote in between).
+  const guests = (await guestSpotFlags(ctx, group.id)).on;
   await fewerDb(ctx)?.prefetch(screenReads ?? [
     { kind: 'all', ...playersRead(group.id) },
     ...moneyPictureFirstReads(group, ctx.nowMs),
@@ -268,7 +270,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     { kind: 'all', ...sessionStartsRead(group.id) },
     { kind: 'all', ...recentAuditRead(group.id) },
     { kind: 'all', ...lateDropsRead(group.id) },
-    { kind: 'all', ...playedCountsRead(group.id, ctx.nowIso) },
+    { kind: 'all', ...playedCountsRead(group.id, ctx.nowIso, guests) },
     // Asked again further down: the cash out requests, and the motion rows (organizer once, player twice).
     { kind: 'all', ...pendingRequestsRead(group.id) },
     { kind: 'first', ...motionSettingRead(group.id, 'admin') },
@@ -384,12 +386,12 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     .all<{ id: string; n: number }>();
   const lateDrops = new Map(lateRows.results.map((r) => [r.id, Number(r.n)]));
   // Sessions each person has played, ever: in, not canceled, over, and not marked "did not play" at finalize.
-  const playedQ = playedCountsRead(group.id, ctx.nowIso);
+  const playedQ = playedCountsRead(group.id, ctx.nowIso, guests);
   const playedRows = await ctx.db
     .prepare(playedQ.sql)
     .bind(...playedQ.values)
-    .all<{ id: string; n: number }>();
-  const played = new Map(playedRows.results.map((r) => [r.id, Number(r.n)]));
+    .all<{ id: string; guest: string | null; games: string }>();
+  const played = tallyPlayed(playedRows.results);
   // Zip 13 (server/zip13.ts): each flag only while on, so with all three off this answer is exactly main's.
   const redo = await zip13Flags(ctx, group.id, 'playersRedo');
   // Zip 23 "Totals refresh" (server/totalsRefresh.ts): the new Totals look, only while on (off: this answer is exactly main's).
