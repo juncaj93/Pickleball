@@ -280,6 +280,12 @@ async function main() {
   });
 
   // ---------- 15 ----------
+  /** Zip 182: an X is kept on the site, so a fresh card means opening it again there. */
+  const reopen = async (req) => {
+    const d = await (await req.get(`${BASE}/api/admin/dashboard`)).json();
+    const open = (d.alertsClosed ?? []).map((x) => ({ key: x.slice(0, x.lastIndexOf('#')), token: x.slice(x.lastIndexOf('#') + 1) }));
+    if (open.length) await post(req, '/api/admin/alerts-dismiss', { open });
+  };
   const needCard = (page) => page.locator(`article[data-suggest="need"][data-session="${gNext.id}"]`);
   await check('15: the Need players notice has an X (44 px, labeled); it hides the card, stays hidden after reload, comes back when the count changes', async () => {
     const { ctx, page } = await openAdmin(320, 'dark');
@@ -313,9 +319,11 @@ async function main() {
     await page.locator('section[aria-labelledby="sessions-title"]').waitFor();
     await sleep(300);
     assert((await needCard(page).count()) === 0, 'came back after reload');
-    // Another phone still has it.
+    // Zip 182: gone on his other phone too.
     const other = await openAdmin();
-    await needCard(other.page).waitFor();
+    await other.page.locator('section[aria-labelledby="sessions-title"]').waitFor();
+    await sleep(300);
+    assert((await needCard(other.page).count()) === 0, 'the other phone still has it');
     await other.ctx.close();
     // Something new: a third player joins. The card is back with the new count.
     await post(phones.Alex, `/api/sessions/${gNext.id}/join`, {});
@@ -349,7 +357,7 @@ async function main() {
     await page.mouse.click(x2.x + x2.width / 2, x2.y + x2.height / 2);
     await sleep(300);
     assert(!(await ids()).includes(after[0]), 'the next X did not work after the pause');
-    await page.evaluate(() => localStorage.clear());
+    await reopen(ctx.request);
     await ctx.close();
   });
 
