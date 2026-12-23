@@ -4864,15 +4864,11 @@ dialog.sheet[open]::backdrop {
 .ph-head .topbar-text {
   min-width: 50px;
 }
-.ph-head .today .dow,
-.ph-head .credit-chip .cc-label {
+.ph-head .today .dow {
   font-size: min(0.7rem, 13px);
 }
 .ph-head .today .day {
   font-size: min(1.32rem, 25px);
-}
-.ph-head .credit-chip .cc-amount {
-  font-size: min(1.15rem, 22px);
 }
 /* The cup and light/dark: about 4 px between the circles (each tap area stays 44 x 44); the credit with about 8 px of room each side. */
 .ph-head .topbar-tools {
@@ -4883,7 +4879,15 @@ dialog.sheet[open]::backdrop {
 .ph-head .topbar-tools .cup-btn ~ .mode-btn {
   margin-left: -4px;
 }
-.ph-head .credit-chip {
+/* Zip 190: the credit button sits left of the cup, the same gap away as the cup is from light/dark (the pull is on the buttons after it,
+   so the cup, light/dark and the date never move, with or without credit). */
+.ph-head .rv-chip + .topbar-tools,
+.ph-head .credit-chip + .topbar-tools,
+.ph-head [data-saved-chip] + .topbar-tools {
+  margin-left: -10px;
+}
+/* With a medal, "not you?" sits 2px closer. */
+.ph-head .title-line:has(.has-badge) .not-you {
   margin-left: -2px;
 }
 .ph-head .rv-chip {

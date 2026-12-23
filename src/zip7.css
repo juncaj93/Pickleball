@@ -260,13 +260,6 @@
 }
 
 /* Blue = links and credit: credit uses the blue tokens (header chip, "Credit $3 used", "+ credit" on the due chip). */
-:root[data-color-cleanup] .credit-chip .cc-label {
-  color: var(--z7-credit-fg);
-}
-:root[data-color-cleanup] .credit-chip.pending .cc-label {
-  /* A pending cash-out keeps its amber "needs attention" label. */
-  color: var(--warn-fg, var(--warn-fg));
-}
 :root[data-color-cleanup] .schedule .pchip.chip-credit-used {
   color: var(--z7-credit-fg);
   box-shadow: inset 0 0 0 1.5px var(--z7-credit-fg);

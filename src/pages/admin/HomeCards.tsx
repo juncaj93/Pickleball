@@ -1,7 +1,7 @@
 import { guestOutKey, whoPlayedNotes } from '../../../shared/guestSpot';
 import { guestsInRow } from './moneyList';
 import '../../guest-spot.css';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import type { AdminDashboard, AdminSessionView, RefundRequestView, AdminRosterEntry } from '../../../shared/api';
 import { formatPrice, venmoRefundUrl } from '../../../shared/money';
 
@@ -281,7 +281,21 @@ export function RefundRequestCard({ ctx, r }: { ctx: AdminCtx; r: RefundRequestV
   const { busy, run } = useRun(ctx);
   const [, bump] = useState(0);
   const pay = venmoRefundUrl(r.venmo, r.cents, CREDIT_NOTE);
-  const tapped = readOpened(r.id);
+  // Zip 190: a player who "Pays another way" is not paid back by Venmo: no Venmo button, Mark refunded right away.
+  const another = r.paysAnotherWay === true;
+  const tapped = another || readOpened(r.id);
+  // Zip 190: the Telegram message's link (/admin?cashout=<request>) brings this card into view, once.
+  const card = useCallback(
+    (el: HTMLElement | null) => {
+      const u = new URL(window.location.href);
+      if (!el || u.searchParams.get('cashout') !== r.id) return;
+      u.searchParams.delete('cashout');
+      window.history.replaceState(window.history.state, '', u.pathname + u.search + u.hash);
+      // After the screen has its height, or there is nothing to scroll yet.
+      setTimeout(() => el.scrollIntoView({ block: 'center' }), 100);
+    },
+    [r.id],
+  );
   // The amount on the card goes along: if the player put part of it toward a game since, the server says look again.
   // Instant taps: the card leaves at once (the answer is certain); a failed save brings it back.
   const act = (action: 'refunded' | 'not_now', msg: string) =>
@@ -294,6 +308,7 @@ export function RefundRequestCard({ ctx, r }: { ctx: AdminCtx; r: RefundRequestV
   // Zip 11, Alert cards: a blue (credit) card, the same three buttons under the text (Venmo, then Mark refunded once it was tapped, Not now).
   if (ctx.d.alertCards === true) {
     return (
+      <div ref={card}>
       <AlertCard
         tone="blue"
         icon="credit"
@@ -301,27 +316,29 @@ export function RefundRequestCard({ ctx, r }: { ctx: AdminCtx; r: RefundRequestV
         titleAs="h3"
         data={{ 'data-refund-request': r.name }}
         title={`${r.name} asked to cash out ${formatPrice(r.cents)}`}
-        sub={pay.addressed ? 'Cash out request' : `Cash out request · ${pickInVenmo(r.name, r.venmo)}`}
+        sub={another || pay.addressed ? 'Cash out request' : `Cash out request · ${pickInVenmo(r.name, r.venmo)}`}
         actions={
           <>
-            <a
-              className="ac-btn"
-              href={pay.url}
-              data-app-href={pay.appUrl}
-              data-refund-venmo
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={`Pay ${r.name} ${formatPrice(r.cents)} with Venmo`}
-              onClick={(e) => {
-                openVenmo(e, pay);
-                storageSet(`pb_refund_request_opened_${r.id}`, '1');
-                bump((x) => x + 1);
-              }}
-            >
-              Venmo
-            </a>
+            {!another && (
+              <a
+                className="ac-btn"
+                href={pay.url}
+                data-app-href={pay.appUrl}
+                data-refund-venmo
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Pay ${r.name} ${formatPrice(r.cents)} with Venmo`}
+                onClick={(e) => {
+                  openVenmo(e, pay);
+                  storageSet(`pb_refund_request_opened_${r.id}`, '1');
+                  bump((x) => x + 1);
+                }}
+              >
+                Venmo
+              </a>
+            )}
             {tapped && (
-              <button className="ac-btn ac-out" disabled={busy} data-mark-refunded onClick={() => act('refunded', `${r.name} cashed out`)}>
+              <button className={another ? 'ac-btn' : 'ac-btn ac-out'} disabled={busy} data-mark-refunded onClick={() => act('refunded', `${r.name} cashed out`)}>
                 Mark refunded
               </button>
             )}
@@ -331,32 +348,35 @@ export function RefundRequestCard({ ctx, r }: { ctx: AdminCtx; r: RefundRequestV
           </>
         }
       />
+      </div>
     );
   }
   return (
-    <article className="card stack refund-request" aria-label={`${r.name} asked to cash out`} data-refund-request={r.name}>
+    <article ref={card} className="card stack refund-request" aria-label={`${r.name} asked to cash out`} data-refund-request={r.name}>
       <h3>
         {r.name} asked to cash out {formatPrice(r.cents)}
       </h3>
       <div className="finalize-btns">
-        <a
-          className="btn"
-          href={pay.url}
-          data-app-href={pay.appUrl}
-          data-refund-venmo
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={`Pay ${r.name} ${formatPrice(r.cents)} with Venmo`}
-          onClick={(e) => {
-            openVenmo(e, pay);
-            storageSet(`pb_refund_request_opened_${r.id}`, '1');
-            bump((x) => x + 1);
-          }}
-        >
-          Cash out
-        </a>
+        {!another && (
+          <a
+            className="btn"
+            href={pay.url}
+            data-app-href={pay.appUrl}
+            data-refund-venmo
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Pay ${r.name} ${formatPrice(r.cents)} with Venmo`}
+            onClick={(e) => {
+              openVenmo(e, pay);
+              storageSet(`pb_refund_request_opened_${r.id}`, '1');
+              bump((x) => x + 1);
+            }}
+          >
+            Cash out
+          </a>
+        )}
         {tapped && (
-          <button className="btn secondary" disabled={busy} data-mark-refunded onClick={() => act('refunded', `${r.name} cashed out`)}>
+          <button className={another ? 'btn' : 'btn secondary'} disabled={busy} data-mark-refunded onClick={() => act('refunded', `${r.name} cashed out`)}>
             Mark refunded
           </button>
         )}
@@ -364,7 +384,7 @@ export function RefundRequestCard({ ctx, r }: { ctx: AdminCtx; r: RefundRequestV
           Not now
         </button>
       </div>
-      {!pay.addressed && <p className="small muted">{pickInVenmo(r.name, r.venmo)}</p>}
+      {!another && !pay.addressed && <p className="small muted">{pickInVenmo(r.name, r.venmo)}</p>}
     </article>
   );
 }

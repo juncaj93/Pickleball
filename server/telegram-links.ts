@@ -23,7 +23,8 @@ export function isAdminPage(url: string): boolean {
   try {
     const u = new URL(url);
     // Zip 15: /admin?unpaid=<game> (Telegram 1's "Text the 2 who haven't paid") is a real link, not the plain Open site page.
-    return u.pathname.replace(/\/$/, '') === '/admin' && !u.searchParams.has('unpaid');
+    // Zip 190: so is /admin?cashout=<request> (the cash out message's "Open request").
+    return u.pathname.replace(/\/$/, '') === '/admin' && !u.searchParams.has('unpaid') && !u.searchParams.has('cashout');
   } catch {
     return false;
   }

@@ -292,7 +292,7 @@ describe('Telegram alerts', () => {
     expect((await alex.call('POST', `/api/sessions/${s.id}/withdraw`, {})).data.creditBackCents).toBe(1400); // $14 is credit now
     await clear();
     expect((await alex.call('POST', '/api/me/refund-request', { cents: 1400 })).status).toBe(200);
-    expect(await texts()).toEqual(['Cash out: Alex wants $14 back.']);
+    expect(await texts()).toEqual(['Cash out: Alex wants $14 back. Open request']);
     expect(sent[0].body.reply_markup.inline_keyboard[0][0]).toEqual({ text: 'Open site', url: 'https://pickleball.juncaj.net/admin' });
     expect(sent[0].body.text).not.toMatch(/555|venmo|organizer/i);
     await clear();
@@ -324,7 +324,7 @@ describe('Telegram alerts', () => {
     // Emery did not play: the $14 is credit. The request is the one thing that alerts; Mark refunded and undo are quiet.
     const emery = await playerPhone(ctx, 'Emery');
     expect((await emery.call('POST', '/api/me/refund-request', { cents: 1400 })).status).toBe(200);
-    expect(await texts()).toEqual(['Cash out: Emery wants $14 back.']);
+    expect(await texts()).toEqual(['Cash out: Emery wants $14 back. Open request']);
     await clear();
     const req = (await dash(ctx)).refundRequests[0];
     expect((await ctx.organizer.call('POST', `/api/admin/refund-requests/${req.id}`, { action: 'refunded' })).status).toBe(200);

@@ -320,7 +320,7 @@ async function watchInner(ctx: Ctx, group: GroupRow, session: SessionRow, player
  * most one per player an hour, so asking, canceling and asking again can't
  * use up the hour's alerts (the Home card still shows the latest request).
  */
-export async function notifyRefundRequest(ctx: Ctx, group: GroupRow, playerId: string, name: string, cents: number): Promise<void> {
+export async function notifyRefundRequest(ctx: Ctx, group: GroupRow, playerId: string, name: string, cents: number, requestId: string): Promise<void> {
   try {
     if (ctx.env.SANDBOX || isPretend(ctx.db) || !connected(ctx.env)) return;
     const prefs = prefsOf(await alertRow(ctx.db, group.id));
@@ -334,7 +334,9 @@ export async function notifyRefundRequest(ctx: Ctx, group: GroupRow, playerId: s
       .prepare("INSERT INTO rate_events (id, kind, client_key, created_at) VALUES (?, 'refund_alert', ?, ?)")
       .bind(newId(), playerId, new Date(ctx.nowMs).toISOString())
       .run();
-    ctx.waitUntil(deliver(ctx, group.id, refundRequestMessage(name, cents), true));
+    // Zip 190: one tap link to this request's card on admin Home (the one exact address this message may link).
+    const link = `${siteUrl(ctx)}/admin?cashout=${requestId}`;
+    ctx.waitUntil(deliver(ctx, group.id, `${refundRequestMessage(name, cents)} Open request: ${link}`, true, link, false, true));
   } catch {
     // Never worth failing the request over.
   }

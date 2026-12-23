@@ -364,17 +364,10 @@ html[data-motion='on'] .pop .toast-action {
   align-items: center;
 }
 
-/* ---- 9. The CREDIT chip: pops in when it first appears, its number rolls, it fades out at $0 ---- */
-html[data-motion='on'] .credit-chip.m-in {
-  animation: m-pop 260ms var(--ease-spring) backwards;
-}
+/* ---- 9. The CREDIT chip: fades out at $0 (its own pop is in src/credit-player.css) ---- */
 html[data-motion='on'] .credit-chip.m-out {
   animation: m-fade-out var(--t-ui) var(--ease-out) forwards;
   pointer-events: none;
-}
-html[data-motion='on'] .credit-chip.pulse:not(.m-in):not(.m-out),
-html[data-motion='on'] .credit-chip.fresh:not(.m-in):not(.m-out) {
-  animation: none;
 }
 
 /* ---- 11. Bottom sheets and pop-ups: snap up in 180 ms over a dim that fades in; close in 150 ms ---- */

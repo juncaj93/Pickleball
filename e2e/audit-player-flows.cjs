@@ -554,12 +554,11 @@ async function main() {
       await tapDrop(page, G[0]);
       await sleep(6500);
       assert((await statusOf('Devon', G[0])) === 'withdrawn' && (await potOf('Devon')) === 1400, 'server not out with $14');
+      // Zip 190: the history list is gone; the header's button and its pop-up say the amount.
       await page.locator('[data-credit-chip]').click();
-      const sheet = page.locator('[data-credit-sheet]');
-      await sheet.waitFor();
-      const lines = await sheet.locator('[data-credit-change]').allInnerTexts();
-      assert(lines.some((l) => /Nov 3/.test(l) && /you dropped/.test(l)), `history: ${lines.join(' / ')}`);
-      assert(/\$14 credit/.test(await sheet.locator('[data-credit-balance]').innerText()), 'balance line');
+      const pop = page.locator('[data-credit-pop]');
+      await pop.waitFor();
+      assert(/Your credit: \$14/.test(await pop.innerText()), 'balance line');
       await ctx.close();
     });
     await check('part credit: card shows "Credit $5 used" and Pay $9; Drop out says "$5 credit returned."; sent -> pot $5', async () => {
@@ -1394,72 +1393,56 @@ async function main() {
     });
 
     await giveCredit('Sky');
-    await check('credit sheet: the chip opens "Your credit" with the balance and plain history; Escape and ✕ close it', async () => {
+    await check('credit pop-up: the button opens "Your credit: $14"; Escape and a tap outside close it', async () => {
       const { ctx, page } = await open('Sky');
       assert(/^\$14 credit/.test((await chipLabel(page)) || ''), await chipLabel(page));
       await page.locator('[data-credit-chip]').click();
-      const sheet = page.locator('dialog[open]');
-      await sheet.getByRole('heading', { name: 'Your credit' }).waitFor();
-      assert(/\$14 credit/.test(await sheet.locator('[data-credit-balance]').innerText()), 'balance');
-      const lines = await sheet.locator('[data-credit-change]').allInnerTexts();
-      assert(lines.length >= 1 && lines.every((l) => /^[A-Z][a-z]{2} \d+: \$\d+/.test(l)), `history ${lines}`);
+      const pop = page.locator('[data-credit-pop]');
+      assert(/Your credit: \$14/.test(await pop.innerText()), 'balance');
       await page.keyboard.press('Escape');
-      await page.waitForFunction(() => !document.querySelector('dialog[open]'));
+      await pop.waitFor({ state: 'detached' });
       await page.locator('[data-credit-chip]').click();
-      await page.locator('dialog[open]').getByRole('button', { name: 'Close' }).click();
-      await page.waitForFunction(() => !document.querySelector('dialog[open]'));
+      await pop.waitFor();
+      await page.mouse.click(10, 600);
+      await pop.waitFor({ state: 'detached' });
       await ctx.close();
     });
-    await check('cash out: amount checks ("abc", $20 > $14), request $14 -> pending, chip says CASH OUT; Cancel request -> gone', async () => {
+    await check('cash out: one tap asks for all $14; Cancel -> gone', async () => {
       const { ctx, page } = await open('Sky');
       await page.locator('[data-credit-chip]').click();
-      const sheet = page.locator('dialog[open]');
-      await sheet.getByRole('button', { name: 'Request cash out from Alex' }).click();
-      const input = sheet.locator('[data-refund-ask] input');
-      assert((await input.inputValue()) === '14', `prefill ${await input.inputValue()}`);
-      await input.fill('abc');
-      await sheet.getByRole('button', { name: 'Request cash out from Alex' }).click();
-      await sheet.getByText('Enter a whole-dollar amount, like 14.').waitFor();
-      await input.fill('20');
-      await sheet.getByRole('button', { name: 'Request cash out from Alex' }).click();
-      await sheet.getByText('You have $14 credit.').waitFor();
-      await input.fill('14');
-      await sheet.getByRole('button', { name: 'Request cash out from Alex' }).click();
-      await waitBanner(page, /Cash out requested/);
-      await sheet.locator('[data-refund-pending]').waitFor();
+      const pop = page.locator('[data-credit-pop]');
+      await pop.locator('[data-request-refund]').click();
+      await pop.locator('[data-refund-pending]').waitFor();
       assert((await creditOf('Sky')).pending?.cents === 1400, 'server has no request');
-      assert(/CASH OUT/.test(await page.locator('[data-credit-chip]').innerText()), 'chip label');
-      await sheet.getByRole('button', { name: 'Cancel request' }).click();
-      await waitBanner(page, /Request canceled/);
-      await sheet.getByRole('button', { name: 'Request cash out from Alex' }).waitFor();
+      assert(/cash out requested/.test(await chipLabel(page)), 'chip label');
+      await pop.locator('[data-cancel-request]').click();
+      await pop.locator('[data-request-refund]').waitFor();
       assert(!(await creditOf('Sky')).pending, 'request still there');
       await ctx.close();
     });
     await join('Sky', G[5]);
     await confirmPaid('Sky', G[5]);
-    await check('FIXED (Nov 1): cash out asked for during a drop\'s 5-second Undo (the sheet already shows that credit): it works, or says clearly to wait', async () => {
+    await check('FIXED (Nov 1): cash out asked for during a drop\'s 5-second Undo (the header already shows that credit): it works, or says clearly to wait', async () => {
       const { ctx, page } = await open('Sky');
       // Sky: the $14 credit went on G[5] at I'm in (Paid with credit); the drop shows it back in the chip at once.
       await tapDrop(page, G[5]);
       await waitBanner(page, /You dropped out/);
       await page.locator('[data-credit-chip]').click();
-      const sheet = page.locator('dialog[open]');
-      await sheet.getByRole('button', { name: 'Request cash out from Alex' }).click();
-      const input = sheet.locator('[data-refund-ask] input');
-      const pre = await input.inputValue();
-      await sheet.getByRole('button', { name: 'Request cash out from Alex' }).click();
+      const pop = page.locator('[data-credit-pop]');
+      const shown = Number(((await pop.locator('[data-credit-balance]').innerText()).match(/\$(\d+)/) || [])[1]);
+      await pop.locator('[data-request-refund]').click();
       const t0 = Date.now();
       let said = '';
       while (Date.now() - t0 < 4000) {
-        said = squash((await sheet.innerText().catch(() => '')) + ' | ' + (await banner(page).allInnerTexts().catch(() => [])).join(' '));
-        if (/Cash out requested|You have|wait|look again/i.test(said)) break;
+        said = squash((await pop.innerText().catch(() => '')) + ' | ' + (await banner(page).allInnerTexts().catch(() => [])).join(' '));
+        if (/has your cash out request|You have|wait|look again/i.test(said)) break;
         await sleep(100);
       }
       await sleep(6000);
       const c = await creditOf('Sky');
       if (c.pending) await post(who.Sky, '/api/me/refund-request/cancel', {});
       await ctx.close();
-      assert(c.pending?.cents === Number(pre) * 100, `prefilled $${pre}; server request ${JSON.stringify(c.pending)}; the screen said: "${said.slice(0, 200)}"`);
+      assert(c.pending?.cents === shown * 100, `shown $${shown}; server request ${JSON.stringify(c.pending)}; the screen said: "${said.slice(0, 200)}"`);
     });
     await giveCredit('Tess');
     await post(who.Tess, '/api/me/refund-request', { cents: 1400 });

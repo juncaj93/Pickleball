@@ -619,6 +619,8 @@ export interface RefundRequestView {
   createdAt: string;
   /** Organizer only: the player's saved Venmo, so the Refund button is addressed. */
   venmo: string | null;
+  /** Zip 190: marked "Pays another way" (only sent when true): the card shows no Venmo button. */
+  paysAnotherWay?: boolean;
 }
 
 /** Zip 121: Home's CourtReserve part (server/courtReserve.ts courtReserveHome). */

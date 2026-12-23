@@ -9,7 +9,6 @@ import { SiteHome } from './pages/SiteHome';
 // Zip 48 (speed split): the organizer screens are their own file now, fetched only for /admin (src/adminChunk.ts). The marker keeps the
 // place they had in the style order written down (src/adminSlot.ts); keep it on this line, before the late style files below.
 // The player's credit sheet list styles (they also live in the organizer file; see the file). Keep it just above the marker.
-import './credit-history.css';
 import './adminSlot';
 import { AdminRoute } from './pages/AdminRoute';
 import { isAdminPath, loadAdmin } from './adminChunk';

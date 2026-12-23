@@ -5,7 +5,7 @@
  *   - no refund line on the card after a drop; the credit chip counts up
  *   - the pickleball spins in when someone joins
  *   - one pop-up banner at the bottom of the screen (above sheets), timings, tap to dismiss
- *   - "Request cash out from Alex" in the credit sheet
+ *   - "Request cash out" in the credit pop-up
  *
  *   node e2e/round2.cjs      (also run by npm run test:e2e)
  */
@@ -470,23 +470,14 @@ async function main() {
     assert((await page.locator('.pop').count()) === 1, 'two banners at once');
     await ctx.close();
   });
-  await check('the banner shows above an open sheet (the credit sheet), and an error banner reads as one', async () => {
+  await check('Request cash out in the pop-up: the pop-up itself answers, no banner', async () => {
     const { ctx, page } = await open('Julian', 390, 'light');
     await page.locator('header [data-credit-chip]').click();
-    const sheet = page.locator('[data-credit-sheet]');
-    await sheet.waitFor();
-    // The sheet is for credit: ask for a $5 cash out; the confirmation banner shows above the sheet.
-    await sheet.locator('[data-request-refund]').click();
-    await page.getByLabel('Cash out amount').fill('5');
-    await sheet.getByRole('button', { name: /^Request cash out from Alex$/ }).click();
-    const pop = page.locator('.pop');
-    await pop.waitFor();
-    assert(squash(await pop.innerText()) === 'Cash out requested', `banner said ${await pop.innerText()}`);
-    const topLayer = await pop.evaluate((el) => el.matches(':popover-open'));
-    assert(topLayer, 'the banner is not in the top layer, so a sheet could cover it');
-    await page.screenshot({ path: path.join(__dirname, 'screenshots', 'round2-banner-over-sheet.png') });
-    const pending = await sheet.locator('[data-refund-pending]').innerText();
-    assert(/Cash out requested: \$5, pending/.test(squash(pending)), pending);
+    const pop = page.locator('[data-credit-pop]');
+    await pop.locator('[data-request-refund]').click();
+    await pop.locator('[data-refund-pending]').getByText('Alex has your cash out request').waitFor();
+    assert((await page.locator('.pop').count()) === 0, 'a banner showed');
+    await page.screenshot({ path: path.join(__dirname, 'screenshots', 'round2-credit-pop.png') });
     await ctx.close();
   });
   await check('banner timings live in one place at the top of the code, and reduce motion fades only', async () => {
@@ -501,14 +492,12 @@ async function main() {
     const src = require('node:fs').readFileSync(path.join(ROOT, 'src', 'ui.tsx'), 'utf8');
     assert(/export const BANNER_TIMING = \{[\s\S]*fadeIn[\s\S]*stay[\s\S]*out[\s\S]*\}/.test(src), 'BANNER_TIMING missing');
   });
-  await check('the credit sheet says "Request cash out from Alex" and no player wording says refund', async () => {
+  await check('the credit pop-up says "Request cash out" and no player wording says refund', async () => {
     const { ctx, page } = await open('Blair', 390, 'light');
     await page.locator('header [data-credit-chip]').click();
-    const sheet = page.locator('[data-credit-sheet]');
-    await sheet.waitFor();
-    const t = squash(await sheet.innerText());
-    assert(/Request cash out from Alex/.test(t), t);
-    assert(!/refund/i.test(t), `refund word in the sheet: ${t}`);
+    const t = squash(await page.locator('[data-credit-pop]').innerText());
+    assert(/Request cash out|has your cash out request/.test(t), t);
+    assert(!/refund/i.test(t), `refund word in the pop-up: ${t}`);
     await ctx.close();
   });
 
