@@ -1,6 +1,6 @@
 import { useInstant } from '../../InstantTaps';
 import { opTap, useAction } from './action';
-import { type FormEvent, useState } from 'react';
+import { useEffect, type FormEvent, useState } from 'react';
 import type { AdminPlayer, AdminRosterEntry, AdminSessionView, CreditEntryView } from '../../../shared/api';
 import { creditEntryText } from '../../../shared/credit';
 import { formatPhone } from '../../../shared/messages';
@@ -10,6 +10,8 @@ import { api, ApiError, openVenmo, storageGet, storageSet } from '../../lib';
 import { ConfirmDialog, Notice, Sheet, useToast } from '../../ui';
 import type { AdminCtx } from '../Admin';
 import { balanceOf, heldCents, isPlayed } from './todo';
+import { historyCutoff, OlderButton } from './OlderButton';
+import { resetOlder } from './olderGames';
 import '../../credit-admin.css';
 import { RollText } from '../../motion';
 import { PlayersListR3 } from './PlayersR3';
@@ -100,7 +102,7 @@ export function PlayersTab({ ctx }: { ctx: AdminCtx }) {
                     ) : (
                       <span className="p-bal zero">$0</span>
                     )}
-                    {!isMe && heldCents(ctx.d, p.id) > 0 && <span className="p-held"><RollText text={`${formatPrice(heldCents(ctx.d, p.id))} held`} /></span>}
+                    {!isMe && heldCents(ctx.d, p.id) > 0 && <span className="p-held"><RollText text={`${formatPrice(heldCents(ctx.d, p.id))} paid ahead`} /></span>}
                     {!isMe && owedCents > 0 && pot > 0 && <span className="p-held p-pot"><RollText text={`${formatPrice(pot)} credit`} /></span>}
                     {!isMe && ctx.d.refundRequests.some((r) => r.playerId === p.id) && <span className="p-held p-pot">cash out requested</span>}
                     <span className="p-played">{p.played} played</span>
@@ -279,10 +281,14 @@ function PlayerMoney({ ctx, player, bare }: { ctx: AdminCtx; player: AdminPlayer
   const instantOn = useInstant() !== null;
   const instantAct = useAction(ctx);
   const isMe = ctx.d.me?.id === player.id;
+  // Zip 184: past games go back about a month ("Older" for more). One this player still owes for, or is waiting on, stays however old.
+  const cutoff = historyCutoff(ctx);
   const rows = ctx.d.sessions
     .map((s) => ({ s, r: s.roster.find((r) => r.playerId === player.id && (r.status === 'confirmed' || r.paymentStatus === 'paid')) }))
     .filter((x): x is { s: AdminSessionView; r: AdminRosterEntry } => !!x.r && !x.s.state.flags.canceled)
+    .filter(({ s, r }) => Date.parse(s.endsAt) > cutoff || r.owesCents > 0 || r.selfPaid || (r.paymentStatus === 'paid' && !s.finalized))
     .reverse();
+  useEffect(() => resetOlder, []);
   async function setPaid(s: AdminSessionView, paid: boolean) {
     if (instantOn) {
       // Instant taps (INSTANT_TAPS): drawn at once, the same way the Money page draws it; this row waits, the others still work.
@@ -390,6 +396,8 @@ function PlayerMoney({ ctx, player, bare }: { ctx: AdminCtx; player: AdminPlayer
           })}
         </ul>
       )}
+      {/* Only while this player has a game played that is not listed yet. */}
+      {rows.filter(({ s, r }) => r.status === 'confirmed' && r.played !== false && Date.parse(s.endsAt) <= Date.parse(ctx.d.now)).length < player.played && <OlderButton ctx={ctx} />}
     </div>
   );
 }

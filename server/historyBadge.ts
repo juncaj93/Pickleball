@@ -14,7 +14,8 @@ export function seenParam(ctx: Ctx): string | null {
  * (the organizer's own I'm in / Out, logged under their real name). GLOB, unlike LIKE, matches capitals exactly, as the regex does.
  * A double tap counts once, as History shows it (shared/activity.ts cleanActivity): an entry with a twin up to a minute NEWER (same hands,
  * action, game and details) is skipped, so only the newest of the pair counts. This can skip a little more than History does (a chain of
- * three taps 40 seconds apart counts 1 here, 2 in History) and never less, so the badge never reads higher than the green rows. History's
+ * three taps 40 seconds apart counts 1 here, 2 in History) and never less, so the badge never reads higher than the green rows. Auto
+ * credit at sign-up is not counted: History folds it into the sign-up line (Zip 184, shared/activity.ts foldAutoCredit). History's
  * other hidden kind, a move that changed nothing, is always the organizer's own (roster_*) and so never counted anyway.
  * Cheap: it walks idx_audit_group_time (group_id, created_at) from the newest entry back to `seen`, at most HISTORY_BADGE_SCAN rows.
  */
@@ -26,6 +27,7 @@ export const historyNewRead = (groupId: string, seen: string): ReadSpec => ({
           ) a
           WHERE a.actor_label <> 'organizer' AND a.actor_label NOT GLOB 'organizer as ?*'
             AND (CASE WHEN json_valid(a.details_json) THEN json_type(a.details_json, '$.organizer') END) IS NOT 'true'
+            AND NOT (a.action = 'credit_used' AND (CASE WHEN json_valid(a.details_json) THEN json_type(a.details_json, '$.auto') END) IS 'true')
             AND NOT EXISTS (
               SELECT 1 FROM admin_audit_log b
               WHERE b.group_id = a.group_id

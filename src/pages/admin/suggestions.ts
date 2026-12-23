@@ -10,7 +10,7 @@ import { formatShortDate, formatTimeRange, localParts } from '../../../shared/ti
 import { nightLastCallMs } from '../../../shared/tasks';
 import { owedGames, owesLateFee, remindAllText, reminderText, sessionTexts, type TextItem } from './textMenu';
 
-export type SuggestionKind = 'need' | 'checkin' | 'final' | 'pay';
+export type SuggestionKind = 'need' | 'checkin' | 'pay';
 
 export interface Suggestion {
   /** Names this card: the kind, the game, and for one person's text, who. */
@@ -72,8 +72,8 @@ const PRIORITY: SuggestionKind[] = ['need', 'checkin'];
 /**
  * Every text worth suggesting right now, whether or not it was already
  * tapped. Upcoming games first (soonest first, and within a game the most
- * pressing text first), then the post-game note for games just finalized,
- * then payment reminders for games played a week ago or more.
+ * pressing text first), then payment reminders for games played a week ago
+ * or more. No "Final price" card (Zip 184: Alex never sends it).
  */
 export function suggestions(d: AdminDashboard, nowMs: number): Suggestion[] {
   const tz = d.group.timezone;
@@ -94,10 +94,6 @@ export function suggestions(d: AdminDashboard, nowMs: number): Suggestion[] {
       if (checkin && nowMs >= checkInOpensMs(s.startsAt, tz)) here.push(from(s, tz, 'checkin', checkin, `${n}+0`)); // "+0": the old waitlist count, kept so a card hidden before Zip 113 stays hidden
       here.sort((a, b) => PRIORITY.indexOf(a.kind) - PRIORITY.indexOf(b.kind));
       upcoming.push(...here);
-    } else if (!canceled && s.finalized && daysSince(s.startsAt, nowMs, tz) < PAY_AFTER_DAYS) {
-      // Just finalized: the one-tap group note with the final price. Hidden after the tap; a redo (reopen) brings it back.
-      const fin = sessionTexts(d, s, nowMs).find((i) => i.id === 'final');
-      if (fin) pay.unshift(from(s, tz, 'final', fin, s.finalized.at));
     } else if ((!canceled || d.lateFees === true) && Date.parse(s.endsAt) <= nowMs && daysSince(s.startsAt, nowMs, tz) >= PAY_AFTER_DAYS) {
       // A game canceled late with the fee kept only counts through its late-fee debts (LATE_FEES on); a seat that left counts the same way.
       const owing = s.roster.filter(

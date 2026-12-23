@@ -6,7 +6,7 @@ import { readOnlyPin, viewOnlyCookie } from './viewOnly';
 import { lastCallFor, lastCallForAll, setLastCallForAll } from './lastCall';
 import { backupObject } from './backupData';
 import { alertRowRead, alertsView, secondCourtWouldSend } from './alerts';
-import type { ActivityPage, AdminDashboard, AuditEntry } from '../shared/api';
+import type { ActivityPage, AdminDashboard, AdminSessionView, AuditEntry } from '../shared/api';
 import { formatCents, formatPrice } from '../shared/money';
 import { usableFor } from './creditActions';
 import { DEFAULT_VENUE_NAME, normalizeSettings, zelleNumberOf } from '../shared/settings';
@@ -62,6 +62,7 @@ import {
   playersRead,
   type ReadSpec,
   sessionStartsRead,
+  olderLeftRead,
   loadRosters,
   loadSessions,
   type RosterRow,
@@ -78,6 +79,8 @@ import { balanceAfterEntry, CHARGE_ASK_HOURS, theName, isPaymentClaim, moneySeen
 import { adjustCreditEntry, holdShortCashStatements, creditBackLeft, loadLedger, creditBackStatements, repriceStatements, splitSeatStatements, type SplitSeat, unsplitStatements, creditReturnedAt, hasPendingRequest, moneyBackAt, moneyPicture, returnSeatCredit, returnSeatCreditStatements, seatMoneyBackStatements, undoSeatBackStatements, TRIM_BACK_LIVE, trimBackLeft, moneyPictureFirstReads, pendingRequestsRead, tourFields, tourNamesOf, tourNamesRead, ledgerRead } from './credit';
 import { auditLateFeeOwed, clearLateDrop, confirmAttendance, joinSession, recordLateDrop, setCourtPaid, withdraw } from './roster';
 import { adminPlayerView, adminSessionView } from './views';
+import { onlyOrganizerIn } from '../shared/autoIn';
+import { historyCutoffMs } from '../shared/history';
 import * as v from './validate';
 import { loadMarks, marksRead, recordCourtBooked, resetTasksForNewDay, smartAlertsOffRead } from './tasks';
 import { adminChangeStamp, adminChangeStampAndTour, adminStampTripReads } from './stamp';
@@ -190,6 +193,7 @@ async function dashboardReads(ctx: Ctx, group: GroupRow, tourOn: boolean): Promi
     { kind: 'all', ...recentAuditRead(group.id) },
     { kind: 'all', ...lateDropsRead(group.id) },
     { kind: 'all', ...playedCountsRead(group.id, ctx.nowIso, guests) },
+    first(olderLeftOf(ctx, group)),
     // Asked again further down: the cash out requests, and the motion rows (organizer twice, player twice).
     { kind: 'all', ...pendingRequestsRead(group.id) },
     { kind: 'first', ...motionSettingRead(group.id, 'admin') },
@@ -204,7 +208,10 @@ async function dashboardReads(ctx: Ctx, group: GroupRow, tourOn: boolean): Promi
     // Zip 68: the rest of the screen's reads, in the order the screen asks them.
     ...(adminR2 ? [all(adminHiddenPlayersRead(group.id))] : []),
     // Players "Spent" (round 3): every game, every seat, and the credit pot a second time (the money picture asks it first).
-    ...(adminR3 ? [all(sessionsRead(group.id, '0000')), all(rostersRead(group.id, '0000')), all(ledgerRead(group.id))] : []),
+    // Without the older list, only the games the screen shows: asked up front, so it takes no trip of its own (unless something older is still open).
+    ...(adminR3 && !redo.on
+      ? [all(sessionsRead(group.id, '0000')), all(rostersRead(group.id, '0000')), all(ledgerRead(group.id))]
+      : [all(sessionsRead(group.id, new Date(gamesFromMs(ctx, group)).toISOString(), visibleFrom(group))), all(rostersRead(group.id, new Date(gamesFromMs(ctx, group)).toISOString(), visibleFrom(group)))]),
     all(cancelChargesRead(group.id)),
     ...(moneyRework ? [all(adminHiddenGamesRead(group.id))] : []),
     ...(venue.on ? venueAlertReads(group.id, venue.forAll) : []),
@@ -224,6 +231,19 @@ async function dashboardReads(ctx: Ctx, group: GroupRow, tourOn: boolean): Promi
     ...(moneyRework ? [all(allGamesNewestFirstRead(group.id)), all(gameMonthCountsRead(group.id))] : []),
   ];
 }
+
+/** Zip 184: how many times "Older" was tapped (?older=N). */
+const olderTapsOf = (ctx: Ctx) => Math.min(60, Math.max(0, Math.trunc(Number(ctx.url.searchParams.get('older') ?? 0)) || 0));
+const olderLeftOf = (ctx: Ctx, group: GroupRow, cutoffMs = historyCutoffMs(ctx.nowMs, olderTapsOf(ctx))) => olderLeftRead(group.id, visibleFrom(group), new Date(cutoffMs).toISOString());
+const firstOf = (db: Ctx['db'], r: ReadSpec) => db.prepare(r.sql).bind(...r.values).first();
+/** Midnight on the 1st of last month, in the group's own time. */
+function lastMonthStartMs(nowMs: number, tz: string): number {
+  const p = localParts(nowMs, tz);
+  return zonedTimeToUtc(p.month === 1 ? p.year - 1 : p.year, p.month === 1 ? 12 : p.month - 1, 1, 0, 0, tz);
+}
+
+/** Zip 184: how far back the dashboard's games go at least: the start of last month, or further for "Older". */
+const gamesFromMs = (ctx: Ctx, group: GroupRow) => Math.min(lastMonthStartMs(ctx.nowMs, group.timezone), historyCutoffMs(ctx.nowMs, olderTapsOf(ctx)));
 
 /** Zip 108: the History badge's one read, as a shared-trip entry (none when the phone sent no last-seen time). */
 function historyNewReads(ctx: Ctx, groupId: string): { kind: 'first'; sql: string; values: unknown[] }[] {
@@ -271,6 +291,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     { kind: 'all', ...recentAuditRead(group.id) },
     { kind: 'all', ...lateDropsRead(group.id) },
     { kind: 'all', ...playedCountsRead(group.id, ctx.nowIso, guests) },
+    { kind: 'first', ...olderLeftOf(ctx, group) },
     // Asked again further down: the cash out requests, and the motion rows (organizer once, player twice).
     { kind: 'all', ...pendingRequestsRead(group.id) },
     { kind: 'first', ...motionSettingRead(group.id, 'admin') },
@@ -286,7 +307,11 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
   ]);
   const settings = settingsOf(group);
   const players = await getPlayers(ctx.db, group.id);
-  const { sessions, rosters, ledger, reserved } = await moneyPictureOf(ctx, group);
+  // Zip 184: about the last month of past games, plus one more month for each tap of "Older" (?older=N).
+  const older = olderTapsOf(ctx);
+  const cutoffMs = historyCutoffMs(ctx.nowMs, older);
+  // Money opens this month and last month from this answer, so it always reaches the start of last month.
+  const { sessions, rosters, ledger, reserved, since } = await moneyPictureOf(ctx, group, gamesFromMs(ctx, group));
   const organizerId = await organizerIdOf(ctx.db, group);
   // Zip 121b only-me rule (shared/autoIn.ts): while auto-in is on (the sync's switch), a game with only the organizer in counts as nobody in.
   const cr = await courtReserveFlags(ctx, group.id);
@@ -301,7 +326,11 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
   const spentMatch = await spentTotalsFlags(ctx, group.id);
   // Zip 39 "Made cheaper after paying" (server/cheaperFix.ts): only its Settings row shows here (off: this answer is exactly main's).
   const cheaper = await cheaperFixFlags(ctx, group.id);
-  const spent = adminR3 ? await spentByPlayer(ctx.db, group.id, organizerId, undefined, spentMatch.on).catch(() => new Map<string, number>()) : new Map<string, number>();
+  // Zip 13 (server/zip13.ts): each flag only while on, so with all three off this answer is exactly main's.
+  const redo = await zip13Flags(ctx, group.id, 'playersRedo');
+  // Zip 184: the Players redo gets "Spent" from each player's own summary, so the all-time reads below are only for the older list.
+  const listSpent = adminR3 && !redo.on;
+  const spent = listSpent ? await spentByPlayer(ctx.db, group.id, organizerId, undefined, spentMatch.on).catch(() => new Map<string, number>()) : new Map<string, number>();
   // Each seat's part of the credit pot: credit used on it, cash paid toward it earlier, and what came back from it.
   const potFor = (sessionId: string) => (r: RosterRow) =>
     seatCredit(ledger, sessionId, r.player_id, { paymentStatus: r.payment_status, paidAt: r.paid_at, refundedAt: r.refunded_at });
@@ -392,8 +421,6 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     .bind(...playedQ.values)
     .all<{ id: string; guest: string | null; games: string }>();
   const played = tallyPlayed(playedRows.results);
-  // Zip 13 (server/zip13.ts): each flag only while on, so with all three off this answer is exactly main's.
-  const redo = await zip13Flags(ctx, group.id, 'playersRedo');
   // Zip 23 "Totals refresh" (server/totalsRefresh.ts): the new Totals look, only while on (off: this answer is exactly main's).
   const totals = await totalsRefreshFlags(ctx, group.id);
   // Zip 43 "Venue charge alert" (server/venueAlert.ts): the amber "should have charged you" cards at the top of Home and the two charge days in
@@ -456,14 +483,18 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
   // Zip 14 (server/gameDay.ts): the Court row and each game's court, only while on (off: this answer is exactly main's).
   const gameDay = await gameDayCardFlags(ctx, group.id);
   const month = redo.on ? await monthPlayedCounts(ctx, group) : null;
-  const sessionViews = sessions.map((s) => ({
-    ...adminSessionView(s, rosters.get(s.id) ?? [], players, ctx.nowMs, settings, group.timezone, organizerId, potFor(s.id), s.status === 'canceled' ? (charges.get(s.id) ?? null) : null, blockers.get(s.id) ?? { spent: [], requested: [] }, timeShift, soloId),
-    hiddenFromPlayers: hiddenIds.has(s.id),
-    ...(moneyRework && listHidden.has(s.id) ? { hiddenFromList: true } : {}),
-    ...(gameDay.on && courtOrNull(s.court) !== null ? { courtNum: courtOrNull(s.court)! } : {}),
-    // Zip 172: the second court of a 2-court game, under the same switch as the first.
-    ...(gameDay.on && s.courts === 2 && courtOrNull(s.court2) !== null ? { courtNum2: courtOrNull(s.court2)! } : {}),
-  }));
+  const sessionViews = sessions.map((s) => {
+    const view = adminSessionView(s, rosters.get(s.id) ?? [], players, ctx.nowMs, settings, group.timezone, organizerId, potFor(s.id), s.status === 'canceled' ? (charges.get(s.id) ?? null) : null, blockers.get(s.id) ?? { spent: [], requested: [] }, timeShift, soloId);
+    return {
+      ...view,
+      ...historyMarks(view, s, rosters.get(s.id) ?? [], creditSessionIds, charges, organizerId, ctx.nowMs),
+      hiddenFromPlayers: hiddenIds.has(s.id),
+      ...(moneyRework && listHidden.has(s.id) ? { hiddenFromList: true } : {}),
+      ...(gameDay.on && courtOrNull(s.court) !== null ? { courtNum: courtOrNull(s.court)! } : {}),
+      // Zip 172: the second court of a 2-court game, under the same switch as the first.
+      ...(gameDay.on && s.courts === 2 && courtOrNull(s.court2) !== null ? { courtNum2: courtOrNull(s.court2)! } : {}),
+    };
+  });
   // Zip 15 (server/secondChance.ts): the Home cards, only while on (off: this answer is exactly main's).
   const secondChance = await secondChanceFlags(ctx, group.id);
   // Zip 121 "CourtReserve sync" (server/courtReserve.ts): the court alert cards, only while on (off: this answer is exactly main's). Its one
@@ -494,7 +525,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
       openAccess: !!group.open_access,
       hasGroupWord: !!group.group_word_hash,
     },
-    players: players.map((p) => ({ ...adminPlayerView(p), lateDrops: lateDrops.get(p.id) ?? 0, played: played.get(p.id) ?? 0, ...(adminR3 ? { spentCents: spent.get(p.id) ?? 0 } : {}), ...(adminR2 && hiddenByOrganizer.has(p.id) ? { adminHidden: true } : {}), ...(month ? { monthPlayed: month.counts.get(p.id) ?? 0 } : {}) })),
+    players: players.map((p) => ({ ...adminPlayerView(p), lateDrops: lateDrops.get(p.id) ?? 0, played: played.get(p.id) ?? 0, ...(listSpent ? { spentCents: spent.get(p.id) ?? 0 } : {}), ...(adminR2 && hiddenByOrganizer.has(p.id) ? { adminHidden: true } : {}), ...(month ? { monthPlayed: month.counts.get(p.id) ?? 0 } : {}) })),
     sessions: extOnSeats ? withExtOnSeats(sessionViews, extOnSeats) : sessionViews,
     audit: auditEntries,
     hiddenSessions: (await loadHiddenSessions(ctx.db, group, ctx.nowMs)).map((h) => ({ id: h.id, startsAt: h.starts_at, endsAt: h.ends_at })),
@@ -680,6 +711,13 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
       return would && would.length ? { court2WouldSend: would } : {};
     })()),
     ...(moneyRework ? { hiddenGames: await hiddenGamesView(ctx, group.id, markedHidden, creditSessionIds, charges, soloId), gameMonthCounts: await gameMonthCounts(ctx, group, listHidden) } : {}),
+    // Zip 184: how far the games above reach, and whether "Older" has anything left to bring.
+    history: {
+      since,
+      cutoff: new Date(cutoffMs).toISOString(),
+      // (A demo copy built from an older database layout cannot be asked: no button there.)
+      more: !!(await firstOf(ctx.db, olderLeftOf(ctx, group, cutoffMs)).catch(() => null)),
+    },
   };
 }
 
@@ -693,7 +731,23 @@ export function playerLinkFor(ctx: Ctx, group: GroupRow): string {
 }
 
 /** Visible sessions from the last 90 days on, their rosters, and the credit pot. */
-const moneyPictureOf = (ctx: Ctx, group: GroupRow) => moneyPicture(ctx.db, group, ctx.nowMs);
+const moneyPictureOf = (ctx: Ctx, group: GroupRow, olderThanMs?: number) => moneyPicture(ctx.db, group, ctx.nowMs, olderThanMs);
+
+/**
+ * Zip 184: what History needs to know about a past game. `pastOpen`: still waiting on money or an answer, so it is listed however old.
+ * `emptyGame`: nobody in (the organizer alone counts as nobody) and no money on it, so it is left out. Screen only: nothing changes.
+ */
+function historyMarks(view: AdminSessionView, row: SessionRow, roster: RosterRow[], creditSessionIds: Set<string>, charges: Map<string, number>, organizerId: string | null, nowMs: number): { pastOpen?: true; emptyGame?: true } {
+  if (Date.parse(row.ends_at) > nowMs) return {};
+  const nobody = onlyOrganizerIn(roster, organizerId) || !roster.some((r) => r.status === 'confirmed');
+  if (nobody && !sessionHasMoney(row, roster, creditSessionIds, charges, organizerId)) return { emptyGame: true };
+  const open =
+    view.needsFinalize ||
+    (row.status !== 'canceled' && !row.finalized_at && !nobody) ||
+    view.roster.some((r) => !r.isOrganizer && (r.owesCents > 0 || (r.selfPaid && r.paymentStatus === 'paid' && !r.refundedAt))) ||
+    roster.some((r) => (r.ext_claim_cents ?? 0) > 0 || (r.ext_cents ?? 0) > (r.ext_credit_cents ?? 0) + (r.ext_paid_cents ?? 0) + (r.ext_claim_cents ?? 0));
+  return open ? { pastOpen: true } : {};
+}
 
 function safeParse(s: string): Record<string, unknown> {
   try {

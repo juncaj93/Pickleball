@@ -205,18 +205,18 @@ async function main() {
         assert((await overflow(page)) <= 0, 'sideways scroll');
       });
       await check(`${tag}: monthly Held row is blue and Collected, Court costs and Left stay at $0`, async () => {
-        const held = page.locator('.money-sum dt', { hasText: 'Held' });
+        const held = page.locator('.money-sum dt', { hasText: 'Paid ahead' });
         await held.waitFor();
         const sum = squash(await page.locator('.money-sum').innerText());
-        assert(/Held \$28/.test(sum), sum);
+        assert(/Paid ahead \$28/.test(sum), sum);
         assert(/Collected \$0/.test(sum) && /Court costs \$0/.test(sum), sum);
         assert(await held.evaluate((el) => el.classList.contains('held-amt')), 'Held label not blue');
       });
       await check(`${tag}: Players tab: "$28 held" under Mitchel's balance, nothing for anyone else, not in your row`, async () => {
         await nav(page, 'Players').click();
         const row = page.locator('li.player-row[data-player="Mitchel"]');
-        await row.getByText('$28 held').waitFor();
-        assert((await page.getByText(/held/).count()) === 1, 'held shows for someone else');
+        await row.getByText('$28 paid ahead').waitFor();
+        assert((await page.getByText(/paid ahead/).count()) === 1, 'held shows for someone else');
         assert((await sticksOut(row)) === 0, 'something sticks out of the row');
         await row.locator('.player-open').click();
         const sheet = page.locator('dialog[open]');
@@ -229,8 +229,8 @@ async function main() {
         await nav(page, 'Money').click();
         await page.getByRole('button', { name: 'Next month' }).click();
         await page.waitForFunction(() => /November/.test(document.querySelector('.month-label')?.textContent ?? ''));
-        await page.locator('.money-sum dt', { hasText: 'Held' }).waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
-        assert((await page.locator('.money-sum dt', { hasText: 'Held' }).count()) === 0, 'Held row shown at $0');
+        await page.locator('.money-sum dt', { hasText: 'Paid ahead' }).waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
+        assert((await page.locator('.money-sum dt', { hasText: 'Paid ahead' }).count()) === 0, 'Held row shown at $0');
       });
       await check(`${tag}: no browser errors`, async () => assert(errors.length === 0, errors.join(' | ')));
       if (width === 390) await page.screenshot({ path: path.join(SHOTS, `held-money-${scheme}.png`), fullPage: true });
@@ -267,7 +267,7 @@ async function main() {
         const tueRow = sess(page, tue).locator('li.pay-row', { hasText: 'Mitchel' });
         assert(await tueRow.locator('.chip').evaluate((el) => el.classList.contains('tone-info')), 'Tue should still be blue');
         const sum = squash(await page.locator('.money-sum').innerText());
-        assert(/Held \$14/.test(sum), `only Tue is held now: ${sum}`);
+        assert(/Paid ahead \$14/.test(sum), `only Tue is held now: ${sum}`);
         assert(/Credits owed \$14/.test(sum), `the canceled game's money is credit: ${sum}`);
         assert(/Money that came back to players as credit/.test(sum), `credits note: ${sum}`);
         assert((await overflow(page)) <= 0, 'sideways scroll');
@@ -275,9 +275,9 @@ async function main() {
       await check(`${tag}: Players tab: "$14 held" and "Credit $14" for Mitchel, nothing for anyone else`, async () => {
         await nav(page, 'Players').click();
         const row = page.locator('li.player-row[data-player="Mitchel"]');
-        await row.getByText('$14 held').waitFor();
+        await row.getByText('$14 paid ahead').waitFor();
         await row.getByText('Credit $14').waitFor();
-        assert((await page.getByText(/held|Credit \$/).count()) === 2, 'held or credit shows for someone else');
+        assert((await page.getByText(/paid ahead|Credit \$/).count()) === 2, 'held or credit shows for someone else');
         assert((await sticksOut(row)) === 0, 'something sticks out of the row');
       });
       await check(`${tag}: no browser errors`, async () => assert(errors.length === 0, errors.join(' | ')));
@@ -311,7 +311,7 @@ async function main() {
     await check('Credits owed drops to $0, and Undo brings the credit back', async () => {
       await nav(page, 'Money').click();
       const sum = squash(await page.locator('.money-sum').innerText());
-      assert(/Credits owed \$0/.test(sum) && /Held \$14/.test(sum), `after the refund: ${sum}`);
+      assert(/Credits owed \$0/.test(sum) && /Paid ahead \$14/.test(sum), `after the refund: ${sum}`);
       await nav(page, 'Players').click();
       await page.locator('[data-credit-undo="Mitchel"]').click();
       await page.locator('.toast', { hasText: 'Cash out undone' }).waitFor();
@@ -338,7 +338,7 @@ async function main() {
     await sess(page, tue).locator('summary .owes-tag', { hasText: 'finalize' }).waitFor();
     await sess(page, tue).getByText('Not finalized yet. Finalize it from Home.').waitFor();
     const sum = squash(await page.locator('.money-sum').innerText());
-    assert(/Held \$14/.test(sum) && /Collected \$0/.test(sum), sum);
+    assert(/Paid ahead \$14/.test(sum) && /Collected \$0/.test(sum), sum);
     await ctx.close();
   });
   await check('once finalized (4 played, $14 each), the pill is green (not blue) and the money moved from Held to Collected', async () => {
@@ -352,10 +352,10 @@ async function main() {
     assert(!/not finalized yet|not played yet/.test(await row.innerText()), 'still says not finalized yet');
     assert((await sess(page, tue).locator('[data-finalized-line]').innerText()).trim() === '4 played · $14 each', 'finalized line');
     const sum = squash(await page.locator('.money-sum').innerText());
-    assert(/Collected \$14/.test(sum) && !/Held/.test(sum), sum);
+    assert(/Collected \$14/.test(sum) && !/Paid ahead/.test(sum), sum);
     assert(/Court costs −\$48/.test(sum), `court cost counts once finalized: ${sum}`);
     await nav(page, 'Players').click();
-    assert((await page.getByText(/held/).count()) === 0, 'nothing held once finalized');
+    assert((await page.getByText(/paid ahead/).count()) === 0, 'nothing held once finalized');
     await ctx.close();
   });
   await clock(MON);
@@ -369,7 +369,7 @@ async function main() {
     await page.goto(BASE + '/');
     await page.locator('.schedule article').first().waitFor();
     const t = squash(await page.locator('body').innerText());
-    assert(!/held|Mitchel-K|not played yet|not finalized|Collected|Court costs/i.test(t), t.slice(0, 300));
+    assert(!/held|paid ahead|Mitchel-K|not played yet|not finalized|Collected|Court costs/i.test(t), t.slice(0, 300));
     assert(!/refund/i.test(t.replace(/Request cash out from \w+/g, '')), `refund words beyond "Request cash out": ${t.slice(0, 300)}`);
     assert(/CREDIT \$14/.test(t), 'his own credit chip');
     const raw = await (await ctx.request.get(BASE + '/api/group')).text();

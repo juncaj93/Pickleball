@@ -89,7 +89,9 @@ async function main() {
       const lastBtn = buttons.length ? buttons.reduce((a, b) => (box(b).bottom > box(a).bottom ? b : a)) : null;
       const grid = main.querySelector('.name-grid');
       const gridBtns = grid ? [...grid.querySelectorAll('.btn')].map(box) : [];
-      const rowGap = gridBtns.length > 2 ? gridBtns[2].top - gridBtns[0].bottom : null;
+      // Zip 184: three names across, so the gap is measured to the first name of the next row.
+      const nextRow = gridBtns.find((b) => b.top > gridBtns[0].bottom - 1);
+      const rowGap = nextRow ? Math.round((nextRow.top - gridBtns[0].bottom) * 10) / 10 : null;
       const after = grid && grid.nextElementSibling ? box(grid.nextElementSibling).top - box(grid).bottom : null;
       return {
         linkGap: text && lastBtn ? Math.round((text.top - box(lastBtn).bottom) * 10) / 10 : null,
@@ -118,14 +120,14 @@ async function main() {
 
       await mode({ openAccess: true, groupWord: null });
       await open(page);
-      await check(`"Who are you?" at ${tag}: "Organizer sign-in" right under "Add my name" (gap 12 to 16px), centered; names 10px apart; same gap before "Add my name"; nothing overlaps or is cut off`, async () => {
+      await check(`"Who are you?" at ${tag}: "Organizer sign-in" right under "Add my name" (gap 12 to 16px), centered; name rows 8px apart; same gap before "Add my name"; nothing overlaps or is cut off`, async () => {
         await page.getByRole('button', { name: 'Add my name' }).waitFor();
         await page.getByRole('link', { name: 'Organizer sign-in' }).waitFor();
         const m = await measure(page);
         assert(m.linkGap >= 12 && m.linkGap <= 16, `gap under "Add my name" is ${m.linkGap}px`);
         assert(Math.abs(m.linkCenter) <= 1, `link is ${m.linkCenter}px off center`);
         assert(!m.linkOverlap, 'the link overlaps the button');
-        assert(m.rowGap === 10, `name buttons are ${m.rowGap}px apart`);
+        assert(m.rowGap === 8, `name rows are ${m.rowGap}px apart`);
         assert(m.gridToAdd >= 10 && m.gridToAdd <= 14, `gap before "Add my name" is ${m.gridToAdd}px`);
         assert(m.bottomRoom >= 24 && m.bottomRoom <= 60, `room at the page bottom is ${m.bottomRoom}px`);
         assert(m.sideways <= 0 && m.cut === 0, 'something sticks out sideways or is cut off');

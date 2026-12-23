@@ -988,7 +988,7 @@ export function PaymentsManager({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView
           </button>
           {s.reopenBlockedBy.length > 0 && (
             <p className="small muted" data-reopen-blocked>
-              Can’t reopen: {s.reopenBlockedBy.join(' and ')} already used or got back credit from this game.
+              Credit from this game was already used.
             </p>
           )}
           {s.reopenBlockedBy.length === 0 && s.reopenRequestedBy.length > 0 && (

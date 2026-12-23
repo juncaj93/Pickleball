@@ -16,7 +16,6 @@ import { AlertCard } from '../../AlertCard';
 const KIND_LABEL: Record<SuggestionKind, string> = {
   need: 'Need players',
   checkin: 'Check-in',
-  final: 'Final price',
   pay: 'Payment reminder',
 };
 

@@ -35,7 +35,7 @@ export function chipsFor(d: AdminDashboard, p: AdminPlayer): Chip[] {
   return out;
 }
 
-const CHIP_WORD: Record<ChipKind, string> = { owes: 'Owes', held: 'Held', credit: 'Credit' };
+const CHIP_WORD: Record<ChipKind, string> = { owes: 'Owes', held: 'Paid ahead', credit: 'Credit' };
 
 /** The games this player is confirmed in this week or next, soonest first (each with its start). Empty: none. */
 export function upcomingGames(d: AdminDashboard, playerId: string): string[] {
@@ -90,9 +90,9 @@ export function PencilIcon() {
   );
 }
 
-const CHIP_CAPTION: Record<ChipKind, string> = { owes: 'unpaid', held: 'held for a game', credit: 'on account' };
+const CHIP_CAPTION: Record<ChipKind, string> = { owes: 'unpaid', held: 'for a game', credit: 'on account' };
 
-/** The "+N" tag inside the first pill (Zip 153): a real button colored like the first extra balance; its bubble lists the other balances (Owes "unpaid", Held "held for a game", Credit "on account"). */
+/** The "+N" tag inside the first pill (Zip 153): a real button colored like the first extra balance; its bubble lists the other balances (Owes "unpaid", Paid ahead "for a game", Credit "on account"). */
 function MoreBubble({ chips, name }: { chips: Chip[]; name: string }) {
   const [open, setOpen] = useState(false);
   const [up, setUp] = useState(false);
@@ -289,7 +289,7 @@ function DetailsBody({ ctx, player, children }: { ctx: AdminCtx; player: AdminPl
         ) : (
           <>
             <Kv label="Owes" value={formatPrice(owedCents)} tone="owes" data="owes" />
-            <Kv label="Held for a game" value={formatPrice(held)} tone="held" data="held" />
+            <Kv label="Paid ahead" value={formatPrice(held)} tone="held" data="held" />
             <Kv label="Credit" value={formatPrice(creditCents)} tone="credit" data="credit" />
             {cashOut > 0 && <Kv label="Cash out request" value={formatPrice(cashOut)} tone="credit" data="cash-out" />}
           </>

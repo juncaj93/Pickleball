@@ -130,7 +130,7 @@
   flex: none;
 }
 
-/* The X on notice cards (Spot opened, Need players, Check-in, Final price, the night-before text):
+/* The X on notice cards (Spot opened, Need players, Check-in, the night-before text):
    a 44 px tap area in the top-right corner, a small quiet mark inside it. The card keeps room for it. */
 .dismissible {
   position: relative;

@@ -144,7 +144,7 @@ async function main() {
   const rowByNote = (page, note) => page.locator('.schedule > .sched', { hasText: note }).first();
   const tonightRow = (page) => page.locator('.schedule > .sched', { has: page.locator('.tile', { hasText: /TONIGHT|^THU/ }) }).first();
   const tileOf = (row) => row.locator('.tile.ptile').first();
-  /** The banner rule, for every TONIGHT / TOMORROW tag on the page: a strip flush with the tile's top edge and full inner width, replacing the weekday, with the date number and month below it, 9 px or bigger, never clipped; TOM only where TOMORROW cannot fit. */
+  /** The banner rule, for every TONIGHT / TOMORROW tag on the page: a strip flush with the tile's top edge and full inner width, replacing the weekday, with the date number and month below it, 9 px or bigger, never clipped; a game tomorrow says TMRW (Zip 184). */
   const bannerProblems = (page) =>
     page.evaluate(() => {
       const out = [];
@@ -159,7 +159,7 @@ async function main() {
         const R = rr ? rr.right : tr.right - parseFloat(cs.borderRightWidth);
         const T = rr ? rr.top : tr.top + parseFloat(cs.borderTopWidth);
         const r = t.getBoundingClientRect();
-        const vis = [...t.querySelectorAll('span')].find((x) => getComputedStyle(x).display !== 'none') || t;
+        const vis = t;
         const word = vis.textContent.trim();
         const name = `${word} on a ${Math.round(tr.width)} px tile`;
         if (Math.abs(r.left - L) > 1 || Math.abs(r.right - R) > 1) out.push(`${name}: not the full inner width (${Math.round(r.left - L)}, ${Math.round(R - r.right)})`);
@@ -176,7 +176,7 @@ async function main() {
         if (wr.width > r.width + 0.5) out.push(`${name}: the word is wider than the strip`);
         // Centered across the FULL strip, on every tile (the badge never pushes the word aside).
         if (Math.abs(wr.left + wr.width / 2 - (r.left + r.width / 2)) > 1) out.push(`${name}: the word ${word} is off center by ${(wr.left + wr.width / 2 - (r.left + r.width / 2)).toFixed(1)} px`);
-        if (word === 'TOM' && t.classList.contains('tonight')) out.push('TONIGHT must never be shortened');
+        if (word === 'TMRW' && t.classList.contains('tonight')) out.push('TONIGHT must never be shortened');
         if (parseFloat(getComputedStyle(t).borderTopLeftRadius) < 2) out.push(`${name}: strip corners are not rounded to the tile`);
       }
       return out;
@@ -257,7 +257,7 @@ async function main() {
       assert((await css(tileOf(row), 'animation-name', '::after')) === 'z7-sweep', 'with a light sweep');
       assert((await css(row, 'animation-name')) !== 'z7-pulse' && (await css(row, 'box-shadow')) !== (await css(tileOf(row), 'box-shadow')), 'the card itself does not glow');
       assert((await css(row.locator('.sched-body'), 'animation-name')) === 'none', 'nor its body');
-      // Zip 145: a game tomorrow wears the soft green band with TMRW on player tiles (was the weekday, Zip 111); the organizer's tiles keep TOMORROW.
+      // Zip 145: a game tomorrow wears the soft green band with TMRW on player tiles (was the weekday, Zip 111); the organizer's tiles say the same (Zip 184).
       const trow = p.page.locator(`#row-${game.tomorrow.id}`);
       assert((await trow.locator('.day-tag.tomorrow').count()) === 1, 'the tomorrow band is on the player tile');
       assert((await trow.locator('.tile .day-tag').innerText()).trim() === 'TMRW', 'tomorrow says TMRW');
@@ -360,14 +360,14 @@ async function main() {
     await off.ctx.close();
   });
   for (const width of [390, 360, 320]) {
-    await check(`A: organizer Home banners are flush strips at ${width} px, light and dark: TONIGHT whole, TOMORROW says TOM at 9 px on the narrow tile`, async () => {
+    await check(`A: organizer Home banners are flush strips at ${width} px, light and dark: TONIGHT whole, a game tomorrow says TMRW on the narrow tile`, async () => {
       for (const scheme of ['light', 'dark']) {
         const { ctx, page } = await openAdmin({ width, scheme, url: `/admin?${ALL_ON}` });
         assert((await page.locator('.day-tag').count()) >= 3, 'tags on the page');
         const bad = await bannerProblems(page);
         assert(bad.length === 0, `banner (${scheme}): ${bad.join('; ')}`);
         const tm = (await page.locator(`#session-${game.tomorrow.id} .day-tag.tomorrow`).innerText()).trim();
-        assert(tm === 'TOM', `the narrow organizer tile says TOM (${tm})`);
+        assert(tm === 'TMRW', `the organizer tile says TMRW (${tm})`);
         assert((await page.locator(`#session-${game.tonight.id} .day-tag.tonight`).innerText()).trim() === 'TONIGHT', 'TONIGHT whole');
         await noSideScroll(page, `admin ${width} ${scheme}`);
         if (width === 320) await shot(page, `admin-banner-320-${scheme}`);

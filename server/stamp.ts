@@ -1,4 +1,5 @@
 import { alertsCleanupOn } from './alertsCleanup';
+import { RECENT_DAYS } from '../shared/history';
 import { sha256 } from './crypto';
 import type { Ctx } from './context';
 import type { GroupRow } from './repo';
@@ -52,8 +53,10 @@ const DISMISSED_SQL = ', (SELECT json_group_array(d.alert_key) FROM alert_dismis
 
 /** A new fingerprint at least this often, so clock-driven changes (tonight, game day 8:00 AM, started) show up. */
 const TIME_BUCKET_MS = 10 * 60_000;
-/** Games that ended longer ago than this are not on the player screen, except seats this player still owes for. */
-const PAST_MS = 90 * 86_400_000;
+/** Games that ended longer ago than this are not on the screens, except ones still open (a change there is logged, which also moves the fingerprint). */
+const PAST_MS = RECENT_DAYS * 86_400_000;
+/** This player's own seats are looked at further back: one row per game, and their own money is on them. */
+const MY_PAST_MS = 90 * 86_400_000;
 
 /**
  * The "did anything change?" fingerprint for one player's screen. A short
@@ -87,6 +90,7 @@ export async function changeStampAndTour(
   const me = playerId ?? '';
   const upcomingFrom = new Date(ctx.nowMs - 36 * 3_600_000).toISOString();
   const pastFrom = new Date(ctx.nowMs - PAST_MS).toISOString();
+  const myPastFrom = new Date(ctx.nowMs - MY_PAST_MS).toISOString();
   // withTime: this player's "Still in" answers (migration 0016). Everything else still works if that column is missing.
   const reads = (withTime: boolean): { sql: string; values: unknown[] }[] => [
     {
@@ -104,7 +108,7 @@ export async function changeStampAndTour(
       sql: `SELECT sp.session_id, sp.status, sp.payment_status, sp.paid_at, sp.self_paid_at, sp.payment_amount_cents, sp.refunded_at, sp.played, sp.late_drop_at, sp.late_drop_done_at${withTime ? ', sp.time_confirmed' : ''}
          FROM session_players sp JOIN sessions s ON s.id = sp.session_id
          WHERE sp.player_id = ? AND s.group_id = ? AND s.ends_at > ? ORDER BY sp.session_id`,
-      values: [me, group.id, pastFrom],
+      values: [me, group.id, myPastFrom],
     },
     { sql: 'SELECT id, kind, amount_cents, ended_at FROM credit_ledger WHERE group_id = ? AND player_id = ? ORDER BY created_at, id', values: [group.id, me] },
     { sql: 'SELECT id, status, amount_cents, resolved_at FROM refund_requests WHERE group_id = ? AND player_id = ? ORDER BY created_at, id', values: [group.id, me] },
