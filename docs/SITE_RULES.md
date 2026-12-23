@@ -79,6 +79,7 @@ LOUD HOURS (no production deploy, no switching a feature on, no database change)
 QUIET HOURS (deploys and switch-ons are fine, earlier is better): Wed 6:00 AM to 6:00 PM, and Fri through Mon 6:00 PM.
 FLOW for every change: build, test on the fake-data preview (docs/PREVIEW_FAKE_DB.md; re-seed with npm run db:seed:preview), Alex says "ship it", deploy to live with the feature switched OFF, Alex tests it on the live site with the private on-switch, then switch it on for everyone in a quiet window. Every deploy: backup and Time Travel bookmark first, all tests green, a fresh reviewer, a rollback ID, a read-only live check after. Deploy only from main, and main must equal the live site first.
 Admin-only changes can deploy any time outside game night.
+RIGHT AFTER EVERY DEPLOY (Zip 185, Alex): check live (the page loads, the data answers, the clock runs; `npm run deploy` does it by itself, `npm run live-check` by hand). If it is broken, ROLL BACK AT ONCE, then tell Alex. Commands: docs/DEPLOY.md.
 
 PREVIEW DATABASE: previews use the fake database named pickleball-preview. NEVER delete, drop, rename or reuse it. The only approved way to wipe it is npm run db:seed:preview. The preview organizer PIN lives only in docs/PREVIEW_FAKE_DB.md; do not paste it into reports.
 
@@ -543,3 +544,11 @@ SPEED GUARD (Zip 143, Dec 9): `npm test` fails if admin Home goes above 3 databa
 - End early (once a game has a score) keeps the standings so far. Throw it away removes it from every screen and from History.
 - NEVER: money, tickets, prizes, medals, the champions list, Overachiever, texts, Telegram, or a change to the game, its price or payments.
 - It has its own five tables (migration 0041), so a planned tournament can be open at the same time and is never read or written by it. Server code: the night's statements run through `quickDb`, which points them at those tables. A new table name in the tournament code must be added to `quickSql`; tests/zip183-quick.test.ts fails otherwise.
+
+## Automation and reliability (Zip 185, Dec 23, 2026; the code is the truth: server/house.ts, server/up.ts, scripts/live-check.mjs, shared/checkInPay.ts, server/courtReserve.ts)
+- NIGHT-BEFORE TEXT, exactly (Check-in with the pay line, 4 or more in, somebody owes; example names): "Pickleball tomorrow @ 7:30pm! / Still in? Pay to confirm. / Can’t make it? Let me know. / (empty line) / Still owe: Cam, Vic / (empty line) / pickleball.juncaj.net". First names, in the game's order; two people in the game with one first name show whole names. Never an amount, never Alex, never the waitlist. Everyone paid: no pay line and no names, the normal Check-in. This replaces "no names" (Zip 131). It is the one place a player's owing is said to the group, and Alex sends it himself. Players still never see it on the site.
+- ANYTHING LOOKS OFF: once a week, about 9 AM Eastern, the clock runs the money integrity checks (scripts/integrity-checks*.sql, copied into server/integritySql.ts by `node scripts/make-integrity-ts.mjs`) and looks for past games never finalized. Only when something is wrong, one Home card "Something looks off" in plain words, no player names, no Telegram. While something is wrong it looks daily, so the card goes away after the fix. X closes it until something else is wrong. A look that could not run says so.
+- MONTHLY BACKUP: from the 1st, one Home card "Monthly backup" with one button, the same file as Settings > Backup. Downloading it or X clears it until next month. Never for the read-only PIN.
+- ALERTS STILL WORK: no Telegram went out for 14 days: one short "Alerts still work." Not when Alerts or Smart alerts are off.
+- HOLIDAY "hours confirmed?": confirms itself once CourtReserve shows any court booked that day. It never un-confirms.
+- OUTSIDE CHECK: GitHub looks at the site every 2 hours and emails Alex through a GitHub issue (docs/DEPLOY.md, "The outside check"). `/api/up` must never carry a name, a game, money or a count.

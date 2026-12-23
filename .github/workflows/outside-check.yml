@@ -1,0 +1,57 @@
+# Zip 185: looks at the site from outside Cloudflare every 2 hours (scripts/live-check.mjs: the page, the data, the 5 minute clock).
+# When something is wrong it opens ONE GitHub issue that names the repository's owner, and GitHub emails them. While that issue is open it
+# stays quiet. When the site is fine again it closes the issue (one more email). Free: a public repository's minutes cost nothing, and a run
+# takes under a minute. It holds no secret and reads no player data. docs/DEPLOY.md, "The outside check".
+name: Outside check
+on:
+  schedule:
+    - cron: '23 */2 * * *'
+  workflow_dispatch:
+    inputs:
+      pretend_down:
+        description: 'Test: pretend the site is down (sends the real email)'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  issues: write
+concurrency: outside-check
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Look
+        id: look
+        env:
+          ADDRESS: ${{ inputs.pretend_down && 'https://pickleball-pretend-down.invalid' || 'https://pickleball.juncaj.net' }}
+        run: |
+          if node scripts/live-check.mjs --outside --url "$ADDRESS" > found.txt; then echo "fine=yes" >> "$GITHUB_OUTPUT"; else echo "fine=no" >> "$GITHUB_OUTPUT"; fi
+          cat found.txt
+      - name: Tell the owner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          FINE: ${{ steps.look.outputs.fine }}
+          TEST: ${{ inputs.pretend_down && 'yes' || 'no' }}
+        run: |
+          title="Pickleball site needs a look"
+          open=$(gh issue list --state open --search "in:title \"$title\"" --author "app/github-actions" --json number,title --jq "[.[] | select(.title | endswith(\"$title\"))][0].number // empty")
+          if [ "$FINE" = "yes" ]; then
+            if [ -n "$open" ]; then gh issue close "$open" --comment "All fine again: the page loads, the data answers, the clock runs."; fi
+            exit 0
+          fi
+          if [ -n "$open" ]; then echo "Already told (issue $open)."; exit 0; fi
+          prefix=""; if [ "$TEST" = "yes" ]; then prefix="TEST: "; fi
+          {
+            if [ "$TEST" = "yes" ]; then echo "This is only a test. The site is fine."; echo; fi
+            echo "@$OWNER"; echo
+            grep '^- ' found.txt || echo "- The check itself could not run."
+            echo; echo "Seen $(TZ=America/Detroit date '+%a %b %-d, %-I:%M %p') Eastern. Site: https://pickleball.juncaj.net"
+            echo "This closes by itself when the site is fine again."
+          } > body.md
+          gh issue create --title "$prefix$title" --body-file body.md --assignee "$OWNER"

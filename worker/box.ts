@@ -28,6 +28,7 @@ export function parseOp(body: unknown): { op: BoxOp; nowMs: number } | null {
   if (!Number.isFinite(nowMs) || nowMs < Date.UTC(2026, 0, 1)) return null;
   if (b.op === 'sync' && typeof b.on === 'boolean') return { op: { op: 'sync', on: b.on }, nowMs };
   if (b.op === 'tick') return { op: b.seen === true ? { op: 'tick', seen: true } : { op: 'tick' }, nowMs };
+  if (b.op === 'look') return { op: { op: 'look' }, nowMs };
   if (b.op === 'ask' && typeof b.kind === 'string' && (ERROR_KINDS as readonly string[]).includes(b.kind)) return { op: { op: 'ask', kind: b.kind as ErrorKind }, nowMs };
   return null;
 }

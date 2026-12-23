@@ -212,7 +212,9 @@ export function main(argv, deps = {}) {
   // for a preview and to "" for production, whatever the shell had (vite.config.ts reads it).
   const built = run('npm', ['run', 'build'], { PB_PREVIEW_BUILD: mode === 'preview' ? '1' : '' });
   if (built !== 0) return built;
-  return run('npx', args);
+  const sent = run('npx', args);
+  // Zip 185: right after every live deploy, look at live from outside (scripts/live-check.mjs). Not fine: exit 1 and it says to roll back.
+  return sent !== 0 || mode !== 'production' ? sent : run('node', ['scripts/live-check.mjs', '--after-deploy']);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exit(main(process.argv.slice(2)));
