@@ -28,7 +28,7 @@ describe.each([
       const v = (await vic.call('GET', '/api/group')).data.quickTourney;
       const scored = (q?.tour.rounds ?? q?.tour.day)?.games.filter((x: any) => x.scoreA !== null).length;
       if (stage === 'zip183_s1' || stage === 'zip183_s2') expect([stage, d.sessions.find((s: any) => s.id === r.data.game).confirmedCount, q, v]).toEqual([stage, 8, undefined, undefined]);
-      if (stage === 'zip183_s3') expect([q.pairing, v]).toEqual([true, undefined]);
+      if (stage === 'zip183_s3' || stage === 'zip183_s3b') expect([q.pairing, v]).toEqual([true, undefined]);
       if (stage === 'zip183_s4') expect([scored, v.day.started]).toEqual([0, true]);
       if (stage === 'zip183_s5') expect([scored, v.day.started]).toEqual([2, true]);
       if (stage === 'zip183_s6') expect([scored, v.day.standings.length > 0]).toEqual([4, true]);

@@ -31,7 +31,7 @@ export const TABLES = [
   // Version 5 (Zip 58, Alex): the tie answers and the saved results (medals, awards).
   'tournament_ties',
   'tournament_results',
-  // Version 6 (Zip 183): the Quick tourneys, parents first.
+  // Version 6 (Zip 183): the Pickup tourneys, parents first.
   'quick_tourneys',
   'quick_people',
   'quick_teams',

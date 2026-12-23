@@ -277,11 +277,11 @@ export function GameMenu({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
                 Back in
               </button>
             ))}
-          {/* Zip 183 "Quick tourney" (only while on): a fun tournament from this game, from 6 in (guests and Alex count); not while one is on. */}
+          {/* Zip 183 "Pickup tourney" (only while on): a fun tournament from this game, from 6 in (guests and Alex count); not while one is on. */}
           {offerQuick && (
             <button role="menuitem" className="menu-row" data-menu-quick onClick={pick(() => ctx.open('quick', s.id))}>
               <TrophyIcon />
-              Quick tourney
+              Pickup tourney
             </button>
           )}
           {/* Zip 87 (Alex): no Players row (the paid pill opens it) and no Add to calendar. Review fix: a canceled game has no paid pill, so

@@ -484,7 +484,7 @@ export function SessionSheets({
   const title = s ? `${formatShortDate(s.startsAt, tz)}` : '';
   const kind = s ? sheet!.kind : null;
   if (kind === 'cancel' && s) return <CancelSheet ctx={ctx} s={s} onClose={onClose} />;
-  // Zip 183: Quick tourney's own sheets (the setup, then choosing the teams).
+  // Zip 183: Pickup tourney's own sheets (the setup, then choosing the teams).
   if (kind === 'quick' && s) return <QuickSheets ctx={ctx} s={s} onClose={onClose} />;
   const titles: Record<Exclude<SheetKind, 'cancel' | 'quick'>, string> = {
     edit: s ? `Edit game · ${formatShortDate(s.startsAt, tz).replace(',', '')}` : '',

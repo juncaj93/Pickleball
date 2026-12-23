@@ -416,17 +416,17 @@ function lineText(e: ActivityEntry, tz: string, organizer: string, opts: { names
       return `${who} switched “Overachiever award” off`;
     case 'tournament_award_seen':
       return `${player} saw their ${tourName(d)} award`;
-    // Zip 183 "Quick tourney" (server/quick.ts): the switch, and a night from start to end.
+    // Zip 183 "Pickup tourney" (server/quick.ts): the switch, and a night from start to end.
     case 'quick_tourney_on':
-      return `${who} switched “Quick tourney” on`;
+      return `${who} switched “Pickup tourney” on`;
     case 'quick_tourney_off':
-      return `${who} switched “Quick tourney” off`;
+      return `${who} switched “Pickup tourney” off`;
     case 'quick_tourney_started':
-      return `${who} set up a Quick tourney (${typeof d.style === 'string' ? d.style : 'a format'}, ${num(d.players)} players)`;
+      return `${who} set up a Pickup tourney (${typeof d.style === 'string' ? d.style : 'a format'}, ${num(d.players)} players)`;
     case 'quick_tourney_ended':
-      return `${who} ended the Quick tourney${d.early === true ? ' early' : ''}${typeof d.first === 'string' && d.first ? `: ${d.first} came first` : ''}`;
+      return `${who} ended the Pickup tourney${d.early === true ? ' early' : ''}${typeof d.first === 'string' && d.first ? `: ${d.first} came first` : ''}`;
     case 'quick_tourney_thrown_away':
-      return `${who} threw the Quick tourney away`;
+      return `${who} threw the Pickup tourney away`;
     case 'guest_spot_on':
       return `${who} switched “Guest spot” on`;
     case 'guest_spot_off':

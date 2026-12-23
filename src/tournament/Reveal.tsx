@@ -405,7 +405,7 @@ function drawOverRow(li: HTMLElement, T: number, o: OverPlan, calm: boolean, lan
 
 /** The board's rows: the slot number (or the gold medal for 1st), the name (wraps, never cut), "YOU", the record and the points. No money.
  *  Zip 139: Americano rows show points per game instead of the record and the points (PpgCell). */
-function BoardRow({ r, p, medal }: { r: Standing; p: number; /** Zip 183: false on a Quick tourney (no medals): 1st keeps its number. */ medal: boolean }) {
+function BoardRow({ r, p, medal }: { r: Standing; p: number; /** Zip 183: false on a Pickup tourney (no medals): 1st keeps its number. */ medal: boolean }) {
   return (
     <li className="tc-rv-row" data-p={p} data-tc-reveal-row={r.name} style={{ opacity: 0 } as CSSProperties}>
       <span className="tc-rv-rk">

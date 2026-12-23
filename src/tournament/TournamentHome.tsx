@@ -328,7 +328,7 @@ export default function TournamentHome({ t: real, onChanged, pay, notice, countd
   const takeBackRef = useRef<(() => void) | null>(null);
   takeBackRef.current = () => void takeBack();
   useEffect(() => {
-    // Zip 183: that row is the planned tournament's; a Quick tourney's card beside it never answers for it.
+    // Zip 183: that row is the planned tournament's; a Pickup tourney's card beside it never answers for it.
     if (t.quick) return undefined;
     const on = () => slimRef.current?.();
     const off = () => takeBackRef.current?.();

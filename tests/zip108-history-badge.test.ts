@@ -237,6 +237,6 @@ describe('zip 108: it rides the dashboard (ADMIN SPEED RULE)', () => {
     expect(JSON.stringify(rest)).toBe(JSON.stringify(plain.data));
     const v = await call('GET', '/api/admin/version', admin);
     expect(v.trips).toBe(2);
-    expect(v.statements).toBe(17); // Zip 183: was 16; the Quick tourney switch is on in the preview (its one read rides the same trip; off: none)
+    expect(v.statements).toBe(17); // Zip 183: was 16; the Pickup tourney switch is on in the preview (its one read rides the same trip; off: none)
   }, 60_000);
 });

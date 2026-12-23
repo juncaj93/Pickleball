@@ -1507,7 +1507,7 @@ export function gamesFor(t: TournamentRow, teamCount: number, totals?: readonly 
 }
 
 /** Teams in pool order with their pools (6 teams and more): Pool A first. */
-export function withPools<T extends { total: number }>(teams: T[]): (T & { pool: 'A' | 'B' | null })[] {
+function withPools<T extends { total: number }>(teams: T[]): (T & { pool: 'A' | 'B' | null })[] {
   if (!poolSizes(teams.length)) return teams.map((x) => ({ ...x, pool: null }));
   const pools = poolsOf(teams.map((x) => x.total));
   const tagged = teams.map((x, i) => ({ ...x, pool: pools[i] }));

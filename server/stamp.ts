@@ -117,7 +117,7 @@ export async function changeStampAndTour(
   // Zip 62: the tournament card's reads, in this same trip (only while the switch is on for this phone and a name is picked; off: none, the
   // batch is exactly main's). The switch question is answered from the switch rows the request already read (no trip).
   const tour = playerId && (await tournamentsFlags(ctx, group.id)).on ? playerTourReads(ctx, group, playerId, await adminCookieHash(ctx)) : null;
-  // Zip 183: the Quick tourneys' ONE read, in this same trip (only while that switch is on; off: the batch is exactly as before).
+  // Zip 183: the Pickup tourneys' ONE read, in this same trip (only while that switch is on; off: the batch is exactly as before).
   const quickOn = !!playerId && (await quickFlags(ctx, group.id)).on;
   const trip = withQuickRead(tour, quickOn ? quickRead(group.id, ctx.nowMs, group.timezone) : null);
   // SPEED_FEWER_QUERIES (server/speed.ts): the two switch reads further down (player motion, hidden games) ride in the same trip.
@@ -204,7 +204,7 @@ export async function changeStampAndTour(
     })()),
     // Zip 85: the tickets this player owes after a Didn't pay on the night (a segment only while there is one, so the stamp is as before).
     ...(owedView.length ? [`owed:${JSON.stringify(owedView)}`] : []),
-    // Zip 183: this player's own Quick tourney card (a segment only while they have one, so the stamp is as before).
+    // Zip 183: this player's own Pickup tourney card (a segment only while they have one, so the stamp is as before).
     ...(await (async () => {
       if (!quickOn) return [];
       quickView = await playerQuickFrom(ctx, group, playerId, false, pre?.quick ?? (await quickRows(ctx, group)), pre).catch(() => undefined);
@@ -282,7 +282,7 @@ export async function adminChangeStampAndTour(ctx: Ctx, group: GroupRow): Promis
   // Zip 62: while the switch is on for this phone, the tournament view's reads ride in this same trip (off: none, the batch is exactly main's).
   // The switch question is answered from the switch rows the sign-in check already read (no trip).
   const tour = (await tournamentsFlags(ctx, group.id)).on ? adminTourReads(group, ctx.nowMs, await alertsCleanupOn(ctx, group.id)) : null;
-  // Zip 183: the Quick tourneys' ONE read, the same way.
+  // Zip 183: the Pickup tourneys' ONE read, the same way.
   const quickOn = (await quickFlags(ctx, group.id)).on;
   const trip = withQuickRead(tour, quickOn ? quickRead(group.id, ctx.nowMs, group.timezone) : null);
   // withTime: the "Still in" answers (migration 0016). Both extras are left out, one at a time, if missing.
@@ -319,7 +319,7 @@ export async function adminChangeStampAndTour(ctx: Ctx, group: GroupRow): Promis
       tourView = t.view;
       return t.part ? [t.part] : [];
     })()),
-    // Zip 183: the Quick tourneys being set up or played (a segment only while there is one).
+    // Zip 183: the Pickup tourneys being set up or played (a segment only while there is one).
     ...(await (async () => {
       if (!quickOn) return [];
       quickView = adminQuickFrom(pre?.quick ?? (await quickRows(ctx, group)), group.timezone, ctx.nowMs);

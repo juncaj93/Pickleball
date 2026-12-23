@@ -301,7 +301,7 @@ describe('zip 125: speed (ADMIN SPEED RULE)', () => {
     expect(home.trips).toBe(3); // Zip 181: was 4
     expect((await call('GET', '/api/admin/version', admin)).trips).toBe(2);
     const list = await call('GET', '/api/admin/tournament-history', admin);
-    expect([list.trips, list.statements]).toEqual([2, 5]); // Zip 183: + the finished Quick tourneys, in the same trip
+    expect([list.trips, list.statements]).toEqual([2, 5]); // Zip 183: + the finished Pickup tourneys, in the same trip
     // Nothing of the detail rides the list: no games, standings or prizes in its answer.
     expect(JSON.stringify(list.data)).not.toMatch(/standings|scoreA|prizes/);
     const signIn = await call('GET', '/api/admin/tournament-history', admin);

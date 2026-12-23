@@ -1,4 +1,4 @@
-// Zip 183 (🎾183.quick tourney), PREVIEW ONLY: the eight steps of a Quick tourney night on the Tournament test page (server/tournamentTest.ts
+// Zip 183 (🎾183.quick tourney), PREVIEW ONLY: the eight steps of a Pickup tourney night on the Tournament test page (server/tournamentTest.ts
 // calls it; the same preview-only route, nothing on live). The fake database only, the fixed fake names. ONE game: 8 in on 2 courts (Alex, Vic,
 // Wren and her guest Sam, Zoe, Quinn, Rowan, Parker), Courts 5 and 6. Each step puts that same game back and plays the night up to its moment
 // through the real code (startQuick, the scores, End), so everything on it can be tapped on from there.
@@ -9,10 +9,10 @@ import { QUICK } from '../shared/quickTourney';
 import type { AdminDayGame, AdminRoundGame } from '../shared/tournament';
 import { HttpError } from './http';
 import { addGuest } from './guestActions';
-import { adminQuickFrom, endQuick, quickGames, quickRead, setQuickSwitch, startQuick } from './quick';
+import { adminQuickFrom, endQuick, quickGames, quickTeams, quickRead, setQuickSwitch, startQuick } from './quick';
 import { setGuestSpotForAll } from './guestSpot';
 
-export const ZIP183_STAGES = ['zip183_s1', 'zip183_s2', 'zip183_s3', 'zip183_s4', 'zip183_s5', 'zip183_s6', 'zip183_s6b', 'zip183_s6c', 'zip183_s7', 'zip183_s8'] as const;
+export const ZIP183_STAGES = ['zip183_s1', 'zip183_s2', 'zip183_s3', 'zip183_s3b', 'zip183_s4', 'zip183_s5', 'zip183_s6', 'zip183_s6b', 'zip183_s6c', 'zip183_s7', 'zip183_s8'] as const;
 export type Zip183Stage = (typeof ZIP183_STAGES)[number];
 export const isZip183Stage = (s: unknown): s is Zip183Stage => typeof s === 'string' && (ZIP183_STAGES as readonly string[]).includes(s);
 
@@ -23,6 +23,7 @@ const MIN = 60_000;
 /** Minutes ago the game (and the night) started, the format, and how many games already have a score. */
 const NIGHT: Partial<Record<Zip183Stage, { ago: number; format: 'americano' | 'doubles' | 'partner'; scored: number }>> = {
   zip183_s3: { ago: 0, format: 'partner', scored: 0 },
+  zip183_s3b: { ago: 0, format: 'doubles', scored: 0 },
   zip183_s4: { ago: 2, format: 'americano', scored: 0 },
   zip183_s5: { ago: 20, format: 'americano', scored: 2 },
   zip183_s6: { ago: 45, format: 'doubles', scored: 4 },
@@ -46,7 +47,7 @@ export async function zip183Stage(ctx: Ctx, group: GroupRow, stage: Zip183Stage)
   const at = (nowMs: number, params: Record<string, string> = {}): Ctx => ({ ...ctx, nowMs, nowIso: new Date(nowMs).toISOString(), params });
   const on = at(ctx.nowMs, { id: ZIP183_GAME });
 
-  // Clean: every Quick tourney of the fake group, and this game's own rows from the last tap.
+  // Clean: every Pickup tourney of the fake group, and this game's own rows from the last tap.
   await ctx.db.batch([
     ...['quick_ties', 'quick_games', 'quick_teams', 'quick_people'].map((t) => ctx.db.prepare(`DELETE FROM ${t} WHERE tournament_id IN (SELECT id FROM quick_tourneys WHERE group_id = ?)`).bind(group.id)),
     ctx.db.prepare('DELETE FROM quick_tourneys WHERE group_id = ?').bind(group.id),
@@ -85,7 +86,7 @@ export async function zip183Stage(ctx: Ctx, group: GroupRow, stage: Zip183Stage)
     .prepare('UPDATE sessions SET starts_at = ?, ends_at = ?, planned_starts_at = ?, cancellation_deadline_at = ? WHERE id = ?')
     .bind(iso(startMs), iso(startMs + 120 * MIN), iso(startMs), iso(startMs - 12 * 60 * MIN), ZIP183_GAME)
     .run();
-  const open = { zip183_s1: 'gear', zip183_s2: 'setup', zip183_s3: 'teams' }[stage as string] ?? null;
+  const open = { zip183_s1: 'gear', zip183_s2: 'setup', zip183_s3: 'teams', zip183_s3b: 'teams' }[stage as string] ?? null;
   if (!night) return { ok: true, stage, game: ZIP183_GAME, open };
 
   // The night, on its own clock from the start.
@@ -97,6 +98,8 @@ export async function zip183Stage(ctx: Ctx, group: GroupRow, stage: Zip183Stage)
   const everyone = [...((group.organizer_player_id && [group.organizer_player_id]) || []), ...IN.map((n) => idOf.get(n)).filter((x): x is string => !!x), ...(idOf.has('Wren') ? [`${idOf.get('Wren')}:Sam`] : [])];
   let clock = startMs;
   const { id } = await startQuick(at(clock), { sessionId: ZIP183_GAME, format: night.format, play: everyone });
+  // Drafted teams wait for Start (step 3 stops there).
+  if (night.format !== 'americano' && open !== 'teams') await quickTeams(at(clock, { id }), { action: 'publish' });
   // Two games at a time, about 12 minutes a game, a break between rounds; always done before now.
   const room = stage === 'zip183_s8' ? 115 * MIN : ctx.nowMs - startMs;
   for (let i = 0; i < night.scored; i++) {

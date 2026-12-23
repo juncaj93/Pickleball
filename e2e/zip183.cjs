@@ -2,10 +2,10 @@
  *
  *   node e2e/zip183.cjs      (also run by npm run test:e2e -- zip183; pictures go to .data/zip183-shots)
  *
- *   A  The gear on a game with 8 in: Text, Edit game, Quick tourney, Cancel game. No button on the card itself.
+ *   A  The gear on a game with 8 in: Text, Edit game, Pickup tourney, Cancel game. No button on the card itself.
  *   B  Setup (light and dark): everyone ticked, Americano on, 7 in leaves only Americano, 3 in cannot start, Start always in sight.
  *   C  A whole Americano night by taps: Start, Vic enters a score, Alex fixes it, the rest, Reveal, Vic's board (no medal), History.
- *   D  Pick your partner by taps: pair everyone, Lock teams, the night is on.
+ *   D  Pick your partner and Locked doubles by taps: the drafted teams, swap two players, Start; no ratings anywhere.
  *   E  End early and Throw it away.
  *   F  Player's instant first view = the loaded page (the night, the results).
  *   G  The links /admin?step=N land on their screen.
@@ -51,8 +51,8 @@ async function main() {
     const menu = p.page.locator('[role="menu"]');
     await menu.waitFor({ timeout: 30000 });
     const rows = (await menu.locator('[role="menuitem"]').allInnerTexts()).map(flat);
-    assert(/^Text the/.test(rows[0]) && rows[1] === 'Edit game' && rows[2] === 'Quick tourney' && rows[3] === 'Cancel game', rows.join(' | '));
-    assert(!/Quick tourney/.test(flat(await p.page.locator(`#session-${GAME}`).evaluate((c) => [...c.querySelectorAll('button')].filter((b) => !b.closest('[role="menu"]')).map((b) => b.innerText).join(' ')))), 'a button on the card');
+    assert(/^Text the/.test(rows[0]) && rows[1] === 'Edit game' && rows[2] === 'Pickup tourney' && rows[3] === 'Cancel game', rows.join(' | '));
+    assert(!/Pickup tourney/.test(flat(await p.page.locator(`#session-${GAME}`).evaluate((c) => [...c.querySelectorAll('button')].filter((b) => !b.closest('[role="menu"]')).map((b) => b.innerText).join(' ')))), 'a button on the card');
     await p.page.screenshot({ path: path.join(SHOTS, 'A-gear.png') });
     await done(p);
   });
@@ -145,26 +145,43 @@ async function main() {
     await done(p);
   });
 
-  await check('D Pick your partner by taps: pair everyone, Lock teams, the night is on', async () => {
-    const p = await step('2');
-    await p.page.locator('[data-qt-format="partner"]').click({ timeout: 30000 });
-    await p.page.locator('[data-qt-start]').click();
-    await p.page.locator('[data-pr-list]').waitFor({ timeout: 15000 });
-    assert(await p.page.locator('[data-pr-lock]').isDisabled(), 'Lock teams before the pairs');
-    for (let i = 0; i < 4; i++) {
-      await p.page.locator('[data-pr-row]:has-text("No partner yet")').first().click();
-      await p.page.locator('[data-pr-open-player]').first().click();
-      await p.page.locator('[data-pr-pair-go]').click();
-      await p.page.locator('[data-pr-list]').waitFor({ timeout: 10000 });
-      await p.page.waitForTimeout(500);
-    }
-    await p.page.screenshot({ path: path.join(SHOTS, 'D-pairs.png') });
-    await p.page.locator('[data-pr-lock]').click();
-    await p.page.locator('[data-qt-home="night"]').waitFor({ timeout: 15000 });
-    const q = await quick();
-    assert(q.tour.day.teams.length === 4 && !q.pairing, 'four teams');
-    await done(p);
-  });
+  for (const [format, scheme, width] of [['partner', 'light', 390], ['doubles', 'dark', 320]])
+    await check(`D ${format} by taps, ${scheme} ${width} px: drafted teams, tap two to swap, no ratings, Start, the night is on`, async () => {
+      const p = await step('2', { scheme, width });
+      await p.page.locator(`[data-qt-format="${format}"]`).click({ timeout: 30000 });
+      assert(flat(await p.page.locator('[data-qt-start]').innerText()) === 'Draft teams', 'the button');
+      await p.page.locator('[data-qt-start]').click();
+      const sheet = p.page.locator('dialog[open] [data-qt-teams]');
+      await sheet.waitFor({ timeout: 15000 });
+      await p.page.waitForTimeout(400);
+      const names = async () => sheet.locator('[data-tm-player]').evaluateAll((els) => els.map((e) => e.getAttribute('data-tm-player-name')));
+      const was = await names();
+      assert(was.length === 8, was.join());
+      assert(!/\d\.\d|total|level|rating/i.test(await sheet.innerText()), `ratings: ${flat(await sheet.innerText())}`);
+      assert(await sheet.locator('[data-tm-publish]').evaluate((b) => { const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.bottom - 6)); }), 'Start is not in sight');
+      await p.page.screenshot({ path: path.join(SHOTS, `D-teams-${format}.png`) });
+      await sheet.locator('[data-tm-player]').nth(0).click();
+      assert(/^swap .+ with/i.test(flat(await sheet.locator('[data-tm-draft-count="pick"]').innerText())), 'the pick chip');
+      await p.page.screenshot({ path: path.join(SHOTS, `D-pick-${format}.png`) });
+      await sheet.locator('[data-tm-player]').nth(3).click();
+      await p.page.waitForTimeout(1200);
+      const now2 = await names();
+      assert(now2[0] === was[3] && now2[3] === was[0], `not swapped: ${was} / ${now2}`);
+      await w.noWider(p.page, `teams ${width}`);
+      // Closed and opened again from Home: the same teams.
+      await p.page.keyboard.press('Escape');
+      await p.page.locator('[data-qt-choose]').click();
+      await sheet.waitFor({ timeout: 8000 });
+      assert((await names()).join() === now2.join(), 'the swap is not kept');
+      await sheet.locator('[data-tm-publish]').click();
+      await p.page.locator('[data-qt-home="night"]').waitFor({ timeout: 15000 });
+      assert((await p.page.locator('dialog[open]').count()) === 0, 'the sheet is still open');
+      const q = await quick();
+      const plays = q.tour.day.teams.map((t) => t.players.map((x) => x.name).sort().join('+')).sort().join();
+      const want = [0, 2, 4, 6].map((i) => [now2[i], now2[i + 1]].sort().join('+')).sort().join();
+      assert(!q.pairing && plays === want, `${plays} / ${want}`);
+      await done(p);
+    });
 
   await check('D2 someone drops before the first score: a line on Alex’s card says so, setup needs 6 in', async () => {
     // 40 minutes before the game: set up now, it starts with the game.
@@ -229,7 +246,7 @@ async function main() {
 
   await check('G the step links: 3 opens the teams, 5 as Vic opens Vic’s night, 8 as Vic shows nothing of last night', async () => {
     let p = await step('3');
-    await p.page.locator('[data-pr-list]').waitFor({ timeout: 30000 });
+    await p.page.locator('[data-qt-teams]').waitFor({ timeout: 30000 });
     await p.page.goto(`${w.BASE}/admin?step=5&as=Vic`);
     await p.page.locator('.tc-wrap[data-quick] [data-tc-enter-score]').waitFor({ timeout: 30000 });
     await p.page.goto(`${w.BASE}/admin?step=8&as=Vic`);

@@ -160,7 +160,8 @@ function LockPrompt({ ctx, t, d }: { ctx: AdminCtx; t: AdminTournamentView; d: A
  * totals flash lime, and the swap is saved at once (the existing swap action). Tap the picked player again to unpick, or their teammate to pick
  * the teammate instead. Redo the draw or Publish teams clears the pick. Reduced motion: no slide, the names just change places.
  */
-function DraftCard({ ctx, t, d }: { ctx: AdminCtx; t: AdminTournamentView; d: AdminDayView }) {
+/** Zip 183: on a Pickup tourney (`quick`) the same screen without ratings or totals, and its button starts the night. */
+export function DraftCard({ ctx, t, d, quick }: { ctx: AdminCtx; t: AdminTournamentView; d: AdminDayView; quick?: { said: string; onStarted: () => void } }) {
   const { busy, save } = useSave(ctx);
   const [pick, setPick] = useState<string | null>(null);
   // The teams as drawn now: the server's, or a swap already made on this screen that the server is saving.
@@ -245,13 +246,15 @@ function DraftCard({ ctx, t, d }: { ctx: AdminCtx; t: AdminTournamentView; d: Ad
                     data-tm-player-name={p.name}
                   >
                     <span className="tm-gd-pbtn-name">{p.name}</span>
-                    <span className="tm-gd-pbtn-lvl">{p.level ? levelShort(p.level) : ''}</span>
+                    {!t.quick && <span className="tm-gd-pbtn-lvl">{p.level ? levelShort(p.level) : ''}</span>}
                   </button>
                 ))}
               </span>
-              <span className={flash.includes(team.id) ? 'tm-gd-total tm-gd-flash' : 'tm-gd-total'} data-tm-team-total>
-                {totalLabel(team.total)}
-              </span>
+              {!t.quick && (
+                <span className={flash.includes(team.id) ? 'tm-gd-total tm-gd-flash' : 'tm-gd-total'} data-tm-team-total>
+                  {totalLabel(team.total)}
+                </span>
+              )}
             </li>
           ))}
         </ol>
@@ -262,13 +265,13 @@ function DraftCard({ ctx, t, d }: { ctx: AdminCtx; t: AdminTournamentView; d: Ad
         disabled={busy || !d.canDraft}
         onClick={() => {
           setPick(null);
-          void save(() => teamsCall(t, { action: 'publish' }), 'Teams published');
+          void save(() => teamsCall(t, { action: 'publish' }), quick?.said ?? 'Teams published').then((ok) => ok && quick?.onStarted());
         }}
         data-tm-publish
       >
-        Publish teams
+        {quick ? 'Start' : 'Publish teams'}
       </button>
-      {!t.pickPartner && <button
+      {(t.quick || !t.pickPartner) && <button
         type="button"
         className="btn block big secondary tm-gd-redo"
         disabled={busy || !d.canDraft}

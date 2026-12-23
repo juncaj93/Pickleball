@@ -30,7 +30,7 @@ export function summaryLine(backup) {
   const noTour = backup.version < 3 ? ` NOTE: a version ${backup.version} file has no ${V3_TABLES.join(', ')}: tournaments come back empty.` : '';
   const noTeams = backup.version === 3 ? ` NOTE: a version 3 file has no ${V4_TABLES.join(', ')}: teams and game results come back empty.` : '';
   const noResults = backup.version >= 3 && backup.version < 5 ? ` NOTE: a version ${backup.version} file has no ${V5_TABLES.join(', ')}: tie answers and tournament results (medals) come back empty.` : '';
-  const noQuick = backup.version === 5 ? ' NOTE: a version 5 file has no Quick tourneys: they come back empty.' : '';
+  const noQuick = backup.version === 5 ? ' NOTE: a version 5 file has no Pickup tourneys: they come back empty.' : '';
   return `Backup made ${when} Eastern (${backup.groupName}), file version ${backup.version}. Rows: ${counts}.${old}${noTour}${noTeams}${noResults}${noQuick}`;
 }
 

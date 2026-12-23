@@ -17,7 +17,7 @@
 // Version 5 (Zip 58, Alex): the tie answers and each ended tournament's results, medals and awards (tournament_ties, tournament_results). A
 // version 1 to 4 file still restores: those two come back empty.
 //
-// Version 6 (Zip 183): the Quick tourneys (their results live only there, for History). A version 1 to 5 file still restores: those come back empty.
+// Version 6 (Zip 183): the Pickup tourneys (their results live only there, for History). A version 1 to 5 file still restores: those come back empty.
 import type { D1Database } from './db';
 
 export const BACKUP_TABLES = [
@@ -46,7 +46,7 @@ export const BACKUP_TABLES = [
   // Version 5 (Zip 58, Alex): the tie answers and the saved results (medals, awards), after the tournaments and players they point at.
   'tournament_ties',
   'tournament_results',
-  // Version 6 (Zip 183): the Quick tourneys, parents first.
+  // Version 6 (Zip 183): the Pickup tourneys, parents first.
   'quick_tourneys',
   'quick_people',
   'quick_teams',
@@ -67,7 +67,7 @@ export const backupWhere = (t: string): string => (BACKUP_WHERE as Record<string
 
 /**
  * The file's version: 2 since Zip 50 (task_log, organizer_alerts and admin_sessions added), 3 since Zip 56 (the four tournament tables), 4
- * since Zip 57 (teams and games), 5 since Zip 58 (ties and results), 6 since Zip 183 (Quick tourneys). The reader takes 1 to 6.
+ * since Zip 57 (teams and games), 5 since Zip 58 (ties and results), 6 since Zip 183 (Pickup tourneys). The reader takes 1 to 6.
  */
 export const BACKUP_VERSION = 6;
 

@@ -44,9 +44,15 @@ export const everyone = async (ctx: Quick): Promise<string[]> => {
   return s.roster.filter((r: any) => r.status === 'confirmed').flatMap((r: any) => [r.playerId, ...(r.guests ?? []).map((g: any) => `${r.playerId}:${g.name}`)]);
 };
 export const start = async (ctx: Quick, format: string, play?: string[]) => ctx.organizer.call('POST', '/api/admin/quick-tourney', { sessionId: ctx.sid, format, play: play ?? (await everyone(ctx)) });
+/** Set up and begun: Locked doubles and Pick your partner go through Draft teams' Start. */
+export const begin = async (ctx: Quick, format: string, play?: string[]) => {
+  const r = await start(ctx, format, play);
+  if (r.status === 200 && format !== 'americano') expect((await admin(ctx, r.data.id, 'teams', { action: 'publish' })).status).toBe(200);
+  return r;
+};
 export const admin = (ctx: Quick, id: string, path: string, body: Record<string, unknown>) => ctx.organizer.call('POST', `/api/admin/tournament/${id}/${path}`, body);
 
-/** Every row of every table but the quick ones, the log and the marks: what a Quick tourney must never change. */
+/** Every row of every table but the quick ones, the log and the marks: what a Pickup tourney must never change. */
 export function theRest(ctx: Quick): string {
   const raw = ctx.app.db.raw;
   const names = (raw.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as { name: string }[]).map((t) => t.name);

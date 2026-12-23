@@ -104,15 +104,15 @@ export function TournamentHistory({ ctx }: { ctx: AdminCtx }) {
           </ul>
         )}
       </section>}
-      {/* Zip 183: the finished Quick tourneys, on their own card (no prizes, so never in Wins by player). */}
+      {/* Zip 183: the finished Pickup tourneys, on their own card (no prizes, so never in Wins by player). */}
       {(view.quick || view.planned === false) && (
-        <section className="tm-card th-card" aria-label="Quick tourneys" data-th-quick>
+        <section className="tm-card th-card" aria-label="Pickup tourneys" data-th-quick>
           <div className="tm-card-head tm-head-line">
-            <h3 className="tm-label">Quick tourneys</h3>
+            <h3 className="tm-label">Pickup tourneys</h3>
             <span className="tm-chip th-chip">{view.quick?.length ?? 0} played</span>
           </div>
           {!view.quick?.length ? (
-            <p className="th-empty">No finished Quick tourneys yet.</p>
+            <p className="th-empty">No finished Pickup tourneys yet.</p>
           ) : (
             <ul className="th-rows">
               {view.quick.map((x) => (

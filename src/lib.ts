@@ -18,7 +18,7 @@ import { TOURNAMENTS } from '../shared/tournament';
 /** Zip 94: shared/earlyBird.ts EARLY_BIRD.link and .header, written out so the player download stays as small as it was. */
 const EARLY_BIRD_LINK = 'earlybird';
 /** Zip 183: shared/quickTourney.ts QUICK.link and .header, written out for the same reason. */
-const QUICK_LINK = 'quicktourney';
+const QUICK_LINK = 'pickuptourney';
 /** Zip 130: shared/overachiever.ts OVERACHIEVER.link and .header, written out for the same reason. */
 const OVERACHIEVER_LINK = 'overachiever';
 import { phoneTag } from './phoneTag';
@@ -262,7 +262,7 @@ export async function api<T>(method: string, path: string, body?: unknown, opts:
   // Zip 94 "Early bird pricing" private test switch for this phone (/admin?earlybird=on, =off ends it): the gear sheet's Early price rows on this
   // organizer phone only; prices follow the Settings row alone. See server/earlyBird.ts.
   if (gameDayTest(EARLY_BIRD_LINK)) headers['X-Early-Bird'] = 'on';
-  // Zip 183 "Quick tourney" private test switch for this phone (/admin?quicktourney=on, =off ends it). See server/quick.ts.
+  // Zip 183 "Pickup tourney" private test switch for this phone (/admin?pickuptourney=on, =off ends it). See server/quick.ts.
   if (gameDayTest(QUICK_LINK)) headers['X-Quick-Tourney'] = 'on';
   // Zip 130 "Overachiever award" private test switch for this phone (/admin?overachiever=on, =off ends it): the Prizes row and the Standings list on
   // this organizer phone only; End and money follow the Settings row alone. See server/overachiever.ts.

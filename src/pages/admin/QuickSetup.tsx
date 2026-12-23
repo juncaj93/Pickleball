@@ -1,4 +1,4 @@
-// Zip 183 (🎾183.quick tourney): the setup sheet the gear's Quick tourney row opens (Alex's mocks 3 and 4). Its own file, fetched when a game's
+// Zip 183 (🎾183.quick tourney): the setup sheet the gear's Pickup tourney row opens (Alex's mocks 3 and 4). Its own file, fetched when a game's
 // gear opens (src/pages/admin/QuickTourney.tsx), so Admin Home's first load does not carry it.
 import { useState } from 'react';
 import type { AdminSessionView } from '../../../shared/api';
@@ -48,9 +48,9 @@ export function SetupSheet({ ctx, s, onClose }: { ctx: AdminCtx; s: AdminSession
     try {
       await api('POST', '/api/admin/quick-tourney', { sessionId: s.id, format, play: play.map((x) => x.key) });
       await ctx.reload().catch(() => undefined);
-      // Pick your partner: this same sheet goes on to the teams.
-      if (format === 'partner') return;
-      toast(later ? `Set. It starts with the game at ${formatTime(s.startsAt, tz)}` : 'Quick tourney started');
+      // Locked doubles and Pick your partner: this same sheet goes on to the teams.
+      if (format !== 'americano') return;
+      toast(later ? `Set. It starts with the game at ${formatTime(s.startsAt, tz)}` : 'Pickup tourney started');
       onClose();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
@@ -103,7 +103,7 @@ export function SetupSheet({ ctx, s, onClose }: { ctx: AdminCtx; s: AdminSession
             </p>
           )}
           <button type="button" className="btn block big" disabled={busy || !!why} onClick={() => void start()} data-qt-start>
-            {format === 'partner' ? 'Choose teams' : 'Start'}
+            {format === 'americano' ? 'Start' : 'Draft teams'}
           </button>
         </div>
       </div>

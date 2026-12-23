@@ -1,4 +1,4 @@
-/* Zip 183 (🎾183.quick tourney): the buttons under a Quick tourney's cards on Home. The setup sheet's rules: quick-setup.css. */
+/* Zip 183 (🎾183.quick tourney): the buttons under a Pickup tourney's cards on Home. The setup sheet's rules: quick-setup.css. */
 .qt-acts {
   display: grid;
   grid-auto-flow: column;
@@ -21,4 +21,20 @@
   font-size: 15px;
   line-height: 1.4;
   color: var(--text);
+}
+
+/* Draft teams in the sheet: one line on how to swap. */
+.qt-tip {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--text);
+}
+
+/* Start stays in sight while the teams scroll behind it. */
+.qt-teams .tm-gd-publish {
+  position: sticky;
+  bottom: calc(env(safe-area-inset-bottom) + 12px);
+  z-index: 1;
+  box-shadow: 0 0 0 14px var(--sheet-bg);
 }

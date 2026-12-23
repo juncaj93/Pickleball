@@ -254,7 +254,7 @@ describe('Zip 50: the backup holds the switches, price locks, alert settings and
     expect(rowsOf(copy, 'tournament_tickets').length).toBe(download.tables.tournament_tickets.length);
   });
 
-  it('Zip 183: a version 5 file (before Quick tourney) still restores, with no Quick tourneys', () => {
+  it('Zip 183: a version 5 file (before Pickup tourney) still restores, with no Pickup tourneys', () => {
     const v5 = JSON.parse(JSON.stringify(download));
     v5.version = 5;
     const quick = ['quick_tourneys', 'quick_people', 'quick_teams', 'quick_games', 'quick_ties'];

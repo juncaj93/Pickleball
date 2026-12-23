@@ -98,7 +98,7 @@ The commands run in a terminal in the project folder on a computer with this pro
 2. **Make the database steps** and read the summary line it prints:
    `node scripts/restore-backup.mjs pickleball-backup-<date>.json > restore.sql`
    It says when the file was made, the group, the rows and the **file version**.
-   - "file version 6" (since Zip 183): the same as below plus the Quick tourneys (five tables; an older file restores with none). Go on.
+   - "file version 6" (since Zip 183): the same as below plus the Pickup tourneys (five tables; an older file restores with none). Go on.
    - "file version 3" to "5": everything comes back, switches, price locks and tournaments included. Go on.
    - "file version 2": everything but the tournaments comes back (they come back empty; the summary says so). Go on, or use Time Travel
      if a tournament with tickets was running.

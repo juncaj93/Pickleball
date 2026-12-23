@@ -351,7 +351,7 @@ export function readLastScreen(page: string, nowMs = Date.now(), store: Store | 
       ) &&
       (saved.layout.above === undefined || (Array.isArray(saved.layout.above) && saved.layout.above.every((a) => !!a && typeof a.top === 'number' && typeof a.h === 'number' && typeof a.kind === 'string')));
     const { layout: _layout, ...rest } = saved;
-    // Zip 183: last night's Quick tourney leaves the copy when the site drops it (server/quick.ts onItsDay), and the sizes measured with it.
+    // Zip 183: last night's Pickup tourney leaves the copy when the site drops it (server/quick.ts onItsDay), and the sizes measured with it.
     const { quickTourney: quick, ...others } = saved.view;
     const gone = !!quick && quickOver(quick, saved.view.group?.timezone ?? 'America/New_York', nowMs);
     return { ...rest, ...(goodLayout && !gone ? { layout: saved.layout } : {}), view: { ...(gone ? (others as GroupView) : saved.view), now: new Date(nowMs).toISOString(), sessions } };

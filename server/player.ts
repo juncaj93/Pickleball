@@ -244,7 +244,7 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
   // Zip 58: after a tournament ends: the ticker, the congratulations card and medals (the stamp built it in its own trip; View as builds its own).
   const tourAwards =
     stampAwards !== undefined && !viewAsName && (me?.id ?? null) === meId ? stampAwards : await playerAwardsFor(ctx, group, me?.id ?? null, !!viewAsName).catch(() => null);
-  // Zip 183 (server/quick.ts): this player's Quick tourney card (the stamp built it in its own trip; View as builds its own). None while off.
+  // Zip 183 (server/quick.ts): this player's Pickup tourney card (the stamp built it in its own trip; View as builds its own). None while off.
   const quickTourney =
     stampQuick !== undefined && !viewAsName && (me?.id ?? null) === meId
       ? stampQuick

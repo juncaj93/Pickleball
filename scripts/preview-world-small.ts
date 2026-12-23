@@ -913,7 +913,7 @@ export async function buildSmallPreview(
       } finally {
         delete w.env.PREVIEW_CALM;
       }
-      summary.unshift('Zip 183 (start here): one game with 8 in on 2 courts. Its gear > Quick tourney. The eight steps: Home > Tournament test, or /admin?step=1 to 8');
+      summary.unshift('Zip 183 (start here): one game with 8 in on 2 courts. Its gear > Pickup tourney. The eight steps: Home > Tournament test, or /admin?step=1 to 8');
     }
     // Zip 179 (🎾179.guests): opens on Zip 133's three games (Parker and three more paid): bring guests after paying, then Finalize and a late guest.
     if (opts.zip179) {

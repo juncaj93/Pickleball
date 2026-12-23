@@ -651,7 +651,7 @@ export interface PlayerTicketsView {
 export interface PlayerTournamentView {
   id: string;
   name: string;
-  /** Zip 183: a Quick tourney (server/quick.ts): made from a normal game, no ticket, prizes or medals. */
+  /** Zip 183: a Pickup tourney (server/quick.ts): made from a normal game, no ticket, prizes or medals. */
   quick?: true;
   format: TournamentFormat;
   status: TournamentStatus;
@@ -1429,9 +1429,9 @@ export interface TourAwardsView {
 
 /** Zip 58 (picture 46): History > Tournaments. */
 export interface TournamentHistoryView {
-  /** Zip 183: Tournaments is off for this phone (only Quick tourneys are listed). */
+  /** Zip 183: Tournaments is off for this phone (only Pickup tourneys are listed). */
   planned?: false;
-  /** Zip 183: the finished Quick tourneys, newest first (left out: none). */
+  /** Zip 183: the finished Pickup tourneys, newest first (left out: none). */
   quick?: import('./quickTourney').QuickHistoryRow[];
   tournaments: { id: string; name: string; date: string | null; format: TournamentFormat; players: number; first: { name: string; players?: string[] } | null; second: { name: string } | null }[];
   wins: { name: string; wins: number; played: number; medals: number }[];
@@ -1497,7 +1497,7 @@ export interface TournamentSignupView {
 export interface AdminTournamentView {
   id: string;
   name: string;
-  /** Zip 183: a Quick tourney (server/quick.ts): no prizes, medals, tickets or money anywhere on its cards. */
+  /** Zip 183: a Pickup tourney (server/quick.ts): no prizes, medals, tickets or money anywhere on its cards. */
   quick?: true;
   /** Zip 183: the courts are the game's own (picked on the game), so the card has no court picker. */
   gameCourts?: true;

@@ -413,7 +413,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
   const moneyNoteRow = await moneyNoteForAll(ctx.db, group.id);
   // Zip 42 "Guest spot" (server/guestSpot.ts): Add a guest on the Players sheet, only while on (off: this answer is exactly main's).
   const guestSpot = await guestSpotFlags(ctx, group.id);
-  // Zip 183 "Quick tourney" (server/quick.ts): the gear row and its cards, only while on (its one read rode the trip above).
+  // Zip 183 "Pickup tourney" (server/quick.ts): the gear row and its cards, only while on (its one read rode the trip above).
   const quick = await quickFlags(ctx, group.id);
   // Zip 55 "Tournaments": the view the stamp built above (Zip 62), else (it could not be built there) built here as before.
   const tourView = tour.on ? (stampTour !== undefined ? stampTour : await adminTournamentFor(ctx, group)) : null;

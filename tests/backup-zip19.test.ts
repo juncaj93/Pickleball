@@ -314,7 +314,7 @@ describe('safety', () => {
     const names: Record<string, string[]> = {};
     const numbers: Record<string, string[]> = {};
     for (const x of sql) ((names[x.t] ??= []).push(x.c), /INT/i.test(x.y) && (numbers[x.t] ??= []).push(x.c), (numbers[x.t] ??= []));
-    // Zip 183: the five Quick tourney tables (26 tables, about 59,000).
+    // Zip 183: the five Pickup tourney tables (26 tables, about 59,000).
     expect(measureSql(names, numbers).length).toBeLessThan(65_000);
   });
 

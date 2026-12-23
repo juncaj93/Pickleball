@@ -1,4 +1,4 @@
-// Zip 183 (🎾183.quick tourney): "Quick tourney", a fun tournament made from a normal game, on the spot, so people can track who plays who.
+// Zip 183 (🎾183.quick tourney): "Pickup tourney", a fun tournament made from a normal game, on the spot, so people can track who plays who.
 // The rules both sides read: the switch, who can play, which formats work for how many players, and the time it gets. The night itself
 // (schedule, scores, breaks, standings) is the planned tournaments' own code (server/quick.ts feeds it).
 //
@@ -10,7 +10,7 @@ import { partnerPlan } from './partnerSchedule';
 import { type AdminTournamentView, playsAmericano } from './tournament';
 
 /** The Settings row's task, the private test link and the kill switch (Zip 45: no Cloudflare variable needed; missing means allowed). */
-export const QUICK = { task: 'quick_tourney_on', header: 'X-Quick-Tourney', link: 'quicktourney', env: 'QUICK_TOURNEY', name: 'Quick tourney' } as const;
+export const QUICK = { task: 'quick_tourney_on', header: 'X-Quick-Tourney', link: 'pickuptourney', env: 'QUICK_TOURNEY', name: 'Pickup tourney' } as const;
 export const quickAllowed = (flag: string | undefined | null): boolean => (flag ?? 'on').trim().toLowerCase() !== 'off';
 
 /** The gear row shows from this many in (guests and Alex count). */
@@ -23,7 +23,7 @@ export const QUICK_MIDDLE_LEVEL = 300;
 /** Start this close to the game (or during it) begins the night right away; earlier, it begins with the game. */
 export const QUICK_SOON_MIN = 30;
 
-/** Every Quick tourney's id starts like this, so a tap on the shared night screens knows where to go (a normal id is random). */
+/** Every Pickup tourney's id starts like this, so a tap on the shared night screens knows where to go (a normal id is random). */
 export const QUICK_ID = '00183000-';
 export const isQuickId = (id: unknown): id is string => typeof id === 'string' && id.startsWith(QUICK_ID);
 
@@ -95,7 +95,7 @@ export function quickTimes(gameStart: number, gameMinutes: number, nowMin: numbe
   return { start, minutes: Math.max(0, end - start) };
 }
 
-/** The organizer's Home: one Quick tourney being set up (choosing teams) or played. */
+/** The organizer's Home: one Pickup tourney being set up (choosing teams) or played. */
 export interface AdminQuickView {
   id: string;
   sessionId: string;
@@ -107,7 +107,7 @@ export interface AdminQuickView {
   tour: AdminTournamentView;
 }
 
-/** History > Tournaments: a finished Quick tourney's row. */
+/** History > Tournaments: a finished Pickup tourney's row. */
 export interface QuickHistoryRow {
   id: string;
   date: string | null;

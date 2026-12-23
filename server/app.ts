@@ -284,8 +284,8 @@ route('POST', '/api/admin/tournament/:id/reschedule', (ctx) => tickets.reschedul
 // Player left.
 route('POST', '/api/admin/tournament/:id/teams', quick.orQuick(tournamentDay.teamsAction, quick.quickTeams));
 // Zip 115: Pick your partner's Pairs sheet (its ratings load only when it opens) and the organizer's taps (approve, pair with someone else, a name).
-route('GET', '/api/admin/tournament/:id/pairs', quick.orQuick((ctx) => partner.adminPairs(ctx), quick.quickPairs));
-route('POST', '/api/admin/tournament/:id/pairs', quick.orQuick(partner.adminPairsAction, quick.quickPairsAction));
+route('GET', '/api/admin/tournament/:id/pairs', (ctx) => partner.adminPairs(ctx));
+route('POST', '/api/admin/tournament/:id/pairs', partner.adminPairsAction);
 route('POST', '/api/admin/tournament/:id/games', quick.orQuick(tournamentDay.gamesAction, quick.quickGames));
 // Zip 58 (server/tournamentEnd.ts): Tournaments, piece 4. Edit awards and Confirm winners and end; History > Tournaments.
 route('POST', '/api/admin/tournament/:id/awards', tournamentEnd.awardsAction);
@@ -302,8 +302,8 @@ route('POST', '/api/admin/level-check', saveLevelCheck);
 route('POST', '/api/admin/rec', saveRec);
 // Zip 79: History > Skills (every finalized level per ended tournament; its own request, only when the tab opens).
 route('GET', '/api/admin/skills', tournamentEnd.skillsHistory);
-// Zip 183 (server/quick.ts): Quick tourney: the switch row, Start on the setup sheet, the end, Throw it away. (Its scores, teams and pairs use
-// the tournament routes above: a Quick tourney's id sends them to its own tables.)
+// Zip 183 (server/quick.ts): Pickup tourney: the switch row, Start on the setup sheet, the end, Throw it away. (Its scores, teams and pairs use
+// the tournament routes above: a Pickup tourney's id sends them to its own tables.)
 route('PUT', '/api/admin/quick-tourney-switch', quick.setQuickSwitch);
 route('POST', '/api/admin/quick-tourney', quick.startQuick);
 route('POST', '/api/admin/quick-tourney/:id/end', quick.endQuick);

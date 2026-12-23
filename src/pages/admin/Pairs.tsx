@@ -46,7 +46,6 @@ function stateOf(t: AdminTournamentView) {
 
 /** "Self-rated this tournament", "Self-rated last tournament, Oct 12", "Your level for this tournament", "No rating yet". */
 function ratedFrom(p: RatedPlayer): string {
-  if (p.from === 'quick') return 'Only you see this';
   if (p.from === 'now') return 'Self-rated this tournament';
   if (p.from === 'set') return 'Your level for this tournament';
   if (p.from === 'last') {
@@ -63,7 +62,7 @@ type Loaded = { rows: PairListRow[]; locked: boolean };
  * PAIRS (ADMIN 2): one sheet. Strongest total first; each row the ball (gold once approved), "Vic + Reese", "3.5 + 3.1 = 6.6", and on the right
  * Locked in / Approved / Pending approval / "Sage not yet" / Looking. A tap opens the pair (or, for a player looking, the picker).
  */
-export function PairsSheet({ ctx, t, open, onClose, onPlayers }: { ctx: AdminCtx; t: AdminTournamentView; open: boolean; onClose: () => void; onPlayers?: () => void }) {
+export function PairsSheet({ ctx, t, open, onClose, onPlayers }: { ctx: AdminCtx; t: AdminTournamentView; open: boolean; onClose: () => void; onPlayers: () => void }) {
   const toast = useToast();
   const [data, setData] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState(false);
@@ -108,8 +107,6 @@ export function PairsSheet({ ctx, t, open, onClose, onPlayers }: { ctx: AdminCtx
   const rows = data?.rows ?? [];
   const ranked = rows.filter((r) => r.b);
   const looking = rows.filter((r) => !r.b);
-  // Zip 183: a Quick tourney's teams (no signup, no tickets): Lock teams waits until everyone has a partner.
-  const alone = t.quick === true && looking.length > 0;
   const row = view.kind === 'pair' ? (rows.find((r) => r.key === view.key) ?? null) : null;
   const title = view.kind === 'pair' && row && row.b ? pairName(row.a.name, row.b.name) : view.kind === 'pick' ? `Pair ${firstName(rows.find((r) => r.a.id === view.who)?.a.name ?? rows.find((r) => r.b?.id === view.who)?.b?.name ?? '')} with` : t.name;
   return (
@@ -149,7 +146,7 @@ export function PairsSheet({ ctx, t, open, onClose, onPlayers }: { ctx: AdminCtx
                       <b>{r.b ? `${r.a.name} + ${r.b.name}` : r.a.name}</b>
                       <span>{pairSums(r)}</span>
                     </span>
-                    <span className={`pr-state pr-state-${r.status}`}>{t.quick ? (r.b ? 'Paired' : 'No partner yet') : pairRowWords(r)}</span>
+                    <span className={`pr-state pr-state-${r.status}`}>{pairRowWords(r)}</span>
                   </button>
                 </li>
               ))}
@@ -161,7 +158,7 @@ export function PairsSheet({ ctx, t, open, onClose, onPlayers }: { ctx: AdminCtx
               <button
                 type="button"
                 className="btn block big"
-                disabled={busy || !t.day.canDraft || alone}
+                disabled={busy || !t.day.canDraft}
                 onClick={async () => {
                   if (busy) return;
                   setBusy(true);
@@ -180,11 +177,6 @@ export function PairsSheet({ ctx, t, open, onClose, onPlayers }: { ctx: AdminCtx
               >
                 Lock teams
               </button>
-              {alone && (
-                <p className="tm-gd-note pr-why" role="status" data-pr-lock-why>
-                  Tap a name to give them a partner.
-                </p>
-              )}
               {!t.day.canDraft && t.day.why && (
                 <p className="tm-gd-note pr-why" role="status" data-pr-lock-why>
                   {t.day.why}
@@ -192,11 +184,9 @@ export function PairsSheet({ ctx, t, open, onClose, onPlayers }: { ctx: AdminCtx
               )}
             </>
           )}
-          {onPlayers && (
-            <button type="button" className="tm-quiet-link pr-players" onClick={onPlayers} data-pr-players>
-              Tickets and levels
-            </button>
-          )}
+          <button type="button" className="tm-quiet-link pr-players" onClick={onPlayers} data-pr-players>
+            Tickets and levels
+          </button>
         </div>
       ) : view.kind === 'pair' && row && row.b ? (
         <PairBody
@@ -259,9 +249,7 @@ function PairBody({ row, all, busy, onApprove, onElse, onName }: { row: PairList
         ? 'Both said yes'
         : row.status === 'locked'
           ? 'Approved · both paid'
-          : row.a.from === 'quick'
-            ? 'Paired'
-            : 'Approved';
+          : 'Approved';
   const approved = row.status === 'approved' || row.status === 'locked';
   return (
     <div className="stack pr-stack" data-pr-pair={row.key}>
@@ -356,8 +344,7 @@ function PickBody({
             <button key={p.id} type="button" className="pp-tile pr-tile" aria-pressed={picked === p.id} onClick={() => onPick(p.id)} data-pr-open-player={p.name}>
               <span className="pp-tile-name">{p.name}</span>
               <span className="pp-tile-tag">
-                {p.level === null ? '?' : levelText(p.level)}
-                {p.from === 'quick' ? '' : ` · ${shortFrom(p)}`}
+                {p.level === null ? '?' : levelText(p.level)} · {shortFrom(p)}
               </span>
             </button>
           ))}

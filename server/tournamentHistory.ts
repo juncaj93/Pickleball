@@ -91,7 +91,7 @@ function detailReads(ctx: Ctx, groupId: string, id: string, orgRead: { sql: stri
   ];
 }
 
-/** What the page is built from. Zip 183: a Quick tourney's comes from its own tables (server/quick.ts), with no ledger and no prizes. */
+/** What the page is built from. Zip 183: a Pickup tourney's comes from its own tables (server/quick.ts), with no ledger and no prizes. */
 interface Finished {
   tz: string;
   t: TournamentRow;
@@ -160,7 +160,7 @@ export async function tournamentHistoryDetail(ctx: Ctx): Promise<TournamentDetai
   const scored = games.list.some((g) => g.scoreA !== null && g.scoreB !== null);
 
   // The standings: End's saved order (the board's one function), the End card's chip, and the other tiebreaker number as a small line.
-  // Zip 183: a Quick tourney has no medals, so its page never draws one.
+  // Zip 183: a Pickup tourney has no medals, so its page never draws one.
   const medals = boardRows(format, results, null);
   const board = quick ? medals.map(({ medal: _m, ...r }) => (void _m, r as (typeof medals)[number])) : medals;
   let standings: HistoryStanding[];

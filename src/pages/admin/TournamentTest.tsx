@@ -91,25 +91,26 @@ const ZIP182 = [
   },
 ] as const;
 /**
- * Zip 183 (🎾183.quick tourney): a whole Quick tourney night in eight steps (server/zip183Test.ts), one game with 8 in on 2 courts. `no`: the
+ * Zip 183 (🎾183.quick tourney): a whole Pickup tourney night in eight steps (server/zip183Test.ts), one game with 8 in on 2 courts. `no`: the
  * step's number. `open`: what opens by itself on Home after the tap. `as`: the player links under it. /admin?step=5 runs step 5 from a link,
  * /admin?step=5&as=Vic then opens Vic's page.
  */
 const ZIP183 = [
-  { stage: 'zip183_s1', no: '1', label: 'Gear menu on a game with 8 in', line: 'Home opens with the game’s gear open. Tap Quick tourney to go through the whole night yourself.' },
+  { stage: 'zip183_s1', no: '1', label: 'Gear menu on a game with 8 in', line: 'Home opens with the game’s gear open. Tap Pickup tourney to go through the whole night yourself.' },
   { stage: 'zip183_s2', no: '2', label: 'Setup screen', line: 'Playing, Format and Start. Leave someone out, change the format: Start only works when the count fits.' },
-  { stage: 'zip183_s3', no: '3', label: 'Choosing teams (Pick your partner)', line: 'Tap two people to pair them. Lock teams starts the night.' },
+  { stage: 'zip183_s3', no: '3', label: 'Draft teams: Pick your partner', line: 'The site drafted the teams. Tap a player, then another, to swap them. Start begins the night.' },
+  { stage: 'zip183_s3b', no: '3b', label: 'Draft teams: Locked doubles', line: 'The same screen for Locked doubles.' },
   { stage: 'zip183_s4', no: '4', label: 'Night started: schedule, who plays who', line: 'Americano, just started. Home: the night card, then All rounds.', as: ['Vic', 'Wren'] },
   { stage: 'zip183_s5', no: '5', label: 'Entering a score, Alex fixing one', line: 'Round 1 is in, Round 2 is on. As Vic: Enter score. As Admin: All rounds, tap a Round 1 game, fix it.', as: ['Vic', 'Parker'] },
   { stage: 'zip183_s6', no: '6a', label: 'Standings: Locked doubles, live', line: 'Four of six games in. Players see the standings the whole time.', as: ['Vic', 'Zoe'] },
   { stage: 'zip183_s6b', no: '6b', label: 'Standings: Americano, before the reveal', line: 'Every game is in. Players wait; you see the end card with Reveal standings. Tap it to run the reveal.', as: ['Vic'] },
   { stage: 'zip183_s6c', no: '6c', label: 'Standings: the Americano reveal', line: 'The reveal starts 6 seconds after this. Open Vic right away.', as: ['Vic'] },
   { stage: 'zip183_s7', no: '7', label: 'The end: what players see that night', line: 'Ended 5 minutes ago. The board opens once; after the X it is one row with a Standings button.', as: ['Vic', 'Quinn'] },
-  { stage: 'zip183_s8', no: '8', label: 'Next day, and admin History', line: 'Last night’s Quick tourney is gone from Vic’s page. As Admin: History, Tournaments, Quick tourneys, tap it.', as: ['Vic'] },
+  { stage: 'zip183_s8', no: '8', label: 'Next day, and admin History', line: 'Last night’s Pickup tourney is gone from Vic’s page. As Admin: History, Tournaments, Pickup tourneys, tap it.', as: ['Vic'] },
 ] as const;
 const THIS_ZIP: readonly string[] = ZIP183.map((w) => w.stage);
 const isStep = (stage: string) => ZIP183.some((s) => s.stage === stage);
-/** After steps 1 to 3 the screen opens by itself: the game's gear, then Quick tourney in it. */
+/** After steps 1 to 3 the screen opens by itself: the game's gear, then Pickup tourney in it. */
 async function openQuickStep(game: string, what: string) {
   const find = async (sel: string) => {
     for (let i = 0; i < 40; i++) {
@@ -956,7 +957,7 @@ function TestBody({ ctx, onDone }: { ctx: AdminCtx; onDone: () => void }) {
           </span>
         </div>
         <p className="tm-card-note" data-tm141-note>
-          <b>Quick tourney.</b> Eight steps, in order. Each one sets up the same game (8 in, 2 courts) at that moment and brings you to it. The
+          <b>Pickup tourney.</b> Eight steps, in order. Each one sets up the same game (8 in, 2 courts) at that moment and brings you to it. The
           buttons under a step open it as a player.
           Every older stage is under All tests.
         </p>

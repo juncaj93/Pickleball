@@ -12,7 +12,7 @@ import { lateDropsAll } from './todo';
 import { HISTORY_SEEN_KEY } from './historySeen';
 import './history-filter.css';
 
-/** The Tournaments chip: with Tournaments on, or Quick tourney (Zip 183: its finished ones are listed there). */
+/** The Tournaments chip: with Tournaments on, or Pickup tourney (Zip 183: its finished ones are listed there). */
 const tourneyTab = (ctx: AdminCtx) => ctx.d.tournaments === true || ctx.d.quickTourney === true;
 
 /** History: played sessions, or everything anyone did, newest first. Organizer only. */

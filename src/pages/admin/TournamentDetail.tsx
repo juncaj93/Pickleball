@@ -81,7 +81,7 @@ function Body({ v, title }: { v: TournamentDetailView; title: RefObject<HTMLHead
         </p>
         {v.winner && (
           <p className="thd-winner" data-thd-winner>
-            {/* Zip 183: a Quick tourney has no medals: words instead. */}
+            {/* Zip 183: a Pickup tourney has no medals: words instead. */}
             {!v.quick && <MedalIcon className="thd-medal" />}
             <span>
               {v.quick ? 'Won by ' : ''}

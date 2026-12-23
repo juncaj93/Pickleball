@@ -141,7 +141,7 @@ export const BACKUP_LEFT_OUT: Record<string, string> = {
   // Zip 56 (Alex): the four tournament tables are in the file now (version 3).
   // Zip 57 (Alex): the teams and game results are in the file too (version 4).
   // Zip 58 (Alex): the tie answers and the saved results are in the file too (version 5).
-  // Zip 183: the Quick tourneys are in the file too (version 6).
+  // Zip 183: the Pickup tourneys are in the file too (version 6).
 };
 
 const NAME = /^[a-z_][a-z0-9_]*$/;

@@ -514,7 +514,7 @@ export interface TourPre<Row> {
   orgSignedIn?: boolean;
   /** Zip 85: a player's screen: their tickets marked Didn't pay after the night started (missing: not read). */
   owed?: OwedTicketView[];
-  /** Zip 183: the Quick tourneys' rows (server/quick.ts), when their one read rode this trip. Missing: not read. */
+  /** Zip 183: the Pickup tourneys' rows (server/quick.ts), when their one read rode this trip. Missing: not read. */
   quick?: unknown[];
 }
 
@@ -820,7 +820,7 @@ export function nightOf(t: TournamentRow, tz: string): { start: number; end: num
  * screens show the plan's estimate instead (startSetOf is false then).
  */
 export function realTimes(t: Pick<TournamentRow, 'start_minutes' | 'minutes'> & { quick?: true }): { start: number; minutes: number } {
-  // Zip 183: a Quick tourney has its game's time as it is: 45 minutes left, or a start past midnight (1440 and up) in a game from the day before.
+  // Zip 183: a Pickup tourney has its game's time as it is: 45 minutes left, or a start past midnight (1440 and up) in a game from the day before.
   if (t.quick) return { start: t.start_minutes, minutes: t.minutes };
   const start = Number.isInteger(t.start_minutes) && t.start_minutes >= 0 && t.start_minutes < 1440 ? t.start_minutes : NIGHT_START_MINUTES;
   const minutes = Number.isInteger(t.minutes) && t.minutes >= 60 && t.minutes <= 360 ? t.minutes : NIGHT_END_MINUTES - NIGHT_START_MINUTES;
@@ -1845,7 +1845,7 @@ export async function adminTournamentStamp(ctx: Ctx, group: GroupRow, pre?: Tour
 /** Organizer routes: the organizer's sign-in, and the switch on for this phone (off: refused, nothing read or written). */
 export async function organizerOn(ctx: Ctx): Promise<GroupRow> {
   const group = await requireAdmin(ctx);
-  // Zip 183: a tap on a Quick tourney (server/quick.ts asked its own switch); the Tournaments switch is not its business.
+  // Zip 183: a tap on a Pickup tourney (server/quick.ts asked its own switch); the Tournaments switch is not its business.
   if (ctx.quick) return group;
   if (!(await tournamentsFlags(ctx, group.id)).on) throw new HttpError(403, 'tournaments_off', 'Tournaments are switched off.');
   return group;
@@ -1853,7 +1853,7 @@ export async function organizerOn(ctx: Ctx): Promise<GroupRow> {
 
 export async function openById(ctx: Ctx, group: GroupRow): Promise<TournamentRow> {
   const id = v.id(ctx.params.id, 'tournament');
-  // Zip 183: the Quick tourney this tap is about (already read, on its own tables).
+  // Zip 183: the Pickup tourney this tap is about (already read, on its own tables).
   if (ctx.quick) return ctx.quick.t;
   const t = await activeTournament(ctx.db, group.id);
   if (!t || t.id !== id) throw new HttpError(409, 'tournament_changed', 'This just changed. Look again.');
@@ -2560,7 +2560,7 @@ export interface TournamentActor {
 export async function playerTarget(ctx: Ctx, who: TournamentActor, body: Record<string, unknown>): Promise<{ t: TournamentRow; playerId: string }> {
   if (who.viewAsName && !ctx.env.SANDBOX) throw new HttpError(403, 'demo_only', 'Demo only. Nothing was saved.');
   if (!who.playerId) throw new HttpError(401, 'pick_name', 'Pick your name first.');
-  // Zip 183: a Quick tourney (server/quick.ts playerTap): the row it read, and this player's own id in it.
+  // Zip 183: a Pickup tourney (server/quick.ts playerTap): the row it read, and this player's own id in it.
   if (ctx.quick) return { t: ctx.quick.t, playerId: ctx.quick.personOf.get(who.playerId) ?? '' };
   const seen = await visibleTo(ctx, who.group, who.playerId, !!who.viewAsName);
   // The same answer for "none", "switched off", "Only me" and (Zip 56) a canceled one: nothing leaks through an error either.

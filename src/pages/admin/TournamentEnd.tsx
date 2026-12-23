@@ -185,9 +185,9 @@ export function EndCards({ ctx, t, end }: { ctx: AdminCtx; t: AdminTournamentVie
         <h3 className="tm-end-title">{end.done.title}</h3>
         <p className="tm-end-sub">{end.done.sub}</p>
       </section>
-      <section className="tm-card tm-gd-card tm-end" aria-label={t.quick ? 'End quick tourney' : 'End tournament'} data-tm-end>
+      <section className="tm-card tm-gd-card tm-end" aria-label={t.quick ? 'End pickup tourney' : 'End tournament'} data-tm-end>
         <div className="tm-card-head tm-head-line">
-          <h3 className="tm-label">{t.quick ? 'End quick tourney' : 'End tournament'}</h3>
+          <h3 className="tm-label">{t.quick ? 'End pickup tourney' : 'End tournament'}</h3>
           {!t.quick && (
             <button type="button" className="tm-end-edit" onClick={() => setEditing(true)} data-tm-edit-awards>
               Edit awards
@@ -202,7 +202,7 @@ export function EndCards({ ctx, t, end }: { ctx: AdminCtx; t: AdminTournamentVie
             {end.over && <OverachieverList cents={end.over.cents} rows={end.over.rows} data="end" />}
           </div>
         )}
-        {/* Zip 183: a Quick tourney has no prizes, medals or banner: the standings, then the one button. */}
+        {/* Zip 183: a Pickup tourney has no prizes, medals or banner: the standings, then the one button. */}
         {!t.quick && <div className="tm-rows tm-end-rows">
           {doubles ? (
             <>
@@ -267,7 +267,7 @@ export function EndCards({ ctx, t, end }: { ctx: AdminCtx; t: AdminTournamentVie
           data-tm-reveal={doubles ? undefined : true}
         >
           {/* Zip 77: Americano's same End (credit once, history, medals) also starts the reveal on every player's phone. */}
-          {doubles ? (t.quick ? 'End quick tourney' : 'Confirm winners and end') : 'Reveal standings'}
+          {doubles ? (t.quick ? 'End pickup tourney' : 'Confirm winners and end') : 'Reveal standings'}
         </button>
       </section>
       {!t.quick && <EditAwardsSheet ctx={ctx} t={t} end={end} open={editing} onClose={() => setEditing(false)} />}

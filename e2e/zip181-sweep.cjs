@@ -262,10 +262,10 @@ async function main() {
         });
     }),
   );
-  // Zip 183: a Quick tourney night, step by step (each step resets the one game, so after everything else): the organizer's Home and what opens by
+  // Zip 183: a Pickup tourney night, step by step (each step resets the one game, so after everything else): the organizer's Home and what opens by
   // itself, and a player in it, at the two edges.
   if (wants('quick'))
-    for (const s of ['1', '2', '3', '4', '5', '6a', '6b', '7', '8']) {
+    for (const s of ['1', '2', '3', '3b', '4', '5', '6a', '6b', '7', '8']) {
       await b.stage(`zip183_s${s.replace('6a', '6')}`);
       await Promise.all(
         [[320, 'dark'], [420, 'light'], [390, 'light']].flatMap(([w, scheme]) => [
@@ -274,32 +274,32 @@ async function main() {
             await p.page.goto(`${b.BASE}/admin`);
             await p.page.locator('.tabbar').waitFor({ timeout: 30000 });
             await p.page.waitForTimeout(1200);
-            await note(p, `quick tourney step ${s} admin`, w, scheme);
+            await note(p, `pickup tourney step ${s} admin`, w, scheme);
             const all = p.page.locator('[data-qt-home] button', { hasText: 'All rounds' });
             if (s === '1' || s === '2') {
               await p.page.locator('[data-game-gear="00000183-0000-4000-8000-000000000001"]').click();
               await p.page.waitForTimeout(300);
-              await note(p, `quick tourney gear`, w, scheme, '[role="menu"]');
+              await note(p, `pickup tourney gear`, w, scheme, '[role="menu"]');
               await p.page.locator('[data-menu-quick]').click();
               await until(p.page.locator('[data-qt-setup]'), 8000);
               await p.page.waitForTimeout(300);
-              await note(p, `quick tourney setup`, w, scheme, 'dialog[open]');
-            } else if (s === '3') {
+              await note(p, `pickup tourney setup`, w, scheme, 'dialog[open]');
+            } else if (s === '3' || s === '3b') {
               await p.page.locator('[data-qt-choose]').click();
-              await until(p.page.locator('[data-pr-list]'), 8000);
-              await note(p, `quick tourney teams`, w, scheme, 'dialog[open]');
-            } else if (await all.count()) await opens(p, `quick tourney step ${s} all rounds`, w, scheme, all);
+              await until(p.page.locator('[data-qt-teams]'), 8000);
+              await note(p, `pickup tourney teams`, w, scheme, 'dialog[open]');
+            } else if (await all.count()) await opens(p, `pickup tourney step ${s} all rounds`, w, scheme, all);
             await p.ctx.close();
           })(),
           (async () => {
             const p = await b.pickedPage('Vic', { width: w, scheme });
-            await note(p, `quick tourney step ${s} player`, w, scheme);
+            await note(p, `pickup tourney step ${s} player`, w, scheme);
             await p.ctx.close();
           })(),
         ]),
       ).catch((e) => {
         broke++;
-        console.log(`  ✗ a quick tourney screen did not open: step ${s}: ${String(e.message).split('\n').slice(0, 3).join(' ')}`);
+        console.log(`  ✗ a pickup tourney screen did not open: step ${s}: ${String(e.message).split('\n').slice(0, 3).join(' ')}`);
       });
     }
   await b.close();

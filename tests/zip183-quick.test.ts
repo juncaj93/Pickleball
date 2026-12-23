@@ -1,10 +1,10 @@
-// Zip 183 (🎾183.quick tourney): a Quick tourney from a normal game, on the real server code, while a planned tournament is open.
+// Zip 183 (🎾183.quick tourney): a Pickup tourney from a normal game, on the real server code, while a planned tournament is open.
 import { describe, expect, it } from 'vitest';
 import { quickNeeds, quickPeople, quickProblem, quickTimes } from '../shared/quickTourney';
 import { quickSql } from '../server/quick';
 import { readLastScreen, saveLastScreen } from '../src/lastScreen';
 import { adminTour, books } from './zip58-world';
-import { admin, cardOf, dashOf, everyone, homeOf, playAll, type Quick, quickOf, quickWorld, start, theRest } from './zip183-world';
+import { admin, begin, cardOf, dashOf, everyone, homeOf, playAll, type Quick, quickOf, quickWorld, start, theRest } from './zip183-world';
 import { playerPhone } from './harness';
 
 const end = async (ctx: Quick, id: string, body?: Record<string, unknown>) => ctx.organizer.call('POST', `/api/admin/quick-tourney/${id}/end`, body ?? { seen: (await quickOf(ctx)).tour.end.seen });
@@ -46,7 +46,7 @@ describe('a whole night', () => {
     const ctx = await quickWorld();
     const rest = theRest(ctx);
     const planned = JSON.stringify(await adminTour(ctx));
-    const r = await start(ctx, format);
+    const r = await begin(ctx, format);
     expect(r.status, r.text).toBe(200);
     const id = r.data.id;
     let q = await quickOf(ctx);
@@ -115,35 +115,64 @@ describe('a whole night', () => {
     expect(JSON.parse(line.details_json).playerId).toBe(ctx.byName[one]);
   });
 
-  it('Pick your partner: the teams first, then it begins; players see nothing before', async () => {
+  it.each([
+    ['partner', 'Pick your partner', 6],
+    ['doubles', 'Locked doubles', 6],
+  ] as const)('%s: the site drafts the teams, two taps swap players, Start begins it; players see nothing before; no ratings', async (format, style, games) => {
     const ctx = await quickWorld();
-    const r = await start(ctx, 'partner');
-    const id = r.data.id;
-    expect((await quickOf(ctx)).pairing).toBe(true);
+    const id = (await start(ctx, format)).data.id;
+    let q = await quickOf(ctx);
+    expect(q.pairing).toBe(true);
+    expect(q.tour.day).toMatchObject({ phase: 'draft', canDraft: true });
+    const teams = () => q.tour.day.teams.map((t: any) => t.players.map((p: any) => p.name));
+    expect(teams().flat().sort()).toEqual(['Alex', 'Billy', 'Blair', 'Casey', 'Devon', 'Emery', 'Frankie', 'Sam']);
+    expect(q.tour.day.teams.every((t: any) => t.total === 0 && t.players.every((p: any) => p.level === 0))).toBe(true);
     expect(await cardOf(ctx, 'Casey')).toBeUndefined();
+    // Swap, and draw again.
+    const [one, two] = [q.tour.day.teams[0].players[0], q.tour.day.teams[1].players[0]];
+    const swap = await admin(ctx, id, 'teams', { action: 'swap', a: one.id, b: two.id });
+    expect(swap.status, swap.text).toBe(200);
+    q = await quickOf(ctx);
+    expect([q.tour.day.teams[0].players[0].name, q.tour.day.teams[1].players[0].name]).toEqual([two.name, one.name]);
+    expect((await admin(ctx, id, 'teams', { action: 'redo' })).status).toBe(200);
+    q = await quickOf(ctx);
+    expect(teams()).toHaveLength(4);
+    // A swap after the draw is the one that plays.
+    await admin(ctx, id, 'teams', { action: 'swap', a: q.tour.day.teams[0].players[1].id, b: q.tour.day.teams[2].players[1].id });
+    q = await quickOf(ctx);
+    const chosen = teams().map((t: string[]) => t.sort().join('+')).sort();
+    // The planned Pick your partner's own pairing is not part of this.
     expect((await admin(ctx, id, 'teams', { action: 'pairs' })).status).toBe(409);
-    for (let i = 0; i < 4; i++) {
-      const rows = (await ctx.organizer.call('GET', `/api/admin/tournament/${id}/pairs`)).data.rows.filter((x: any) => !x.b);
-      const p = await admin(ctx, id, 'pairs', { action: 'pair', a: rows[0].a.id, b: rows[1].a.id });
-      expect(p.status, p.text).toBe(200);
-    }
+    expect((await ctx.organizer.call('GET', `/api/admin/tournament/${id}/pairs`)).status).toBeGreaterThanOrEqual(400);
     ctx.app.now += 15 * 60_000;
-    const lock = await admin(ctx, id, 'teams', { action: 'pairs' });
-    expect(lock.status, lock.text).toBe(200);
-    const q = await quickOf(ctx);
+    const go = await admin(ctx, id, 'teams', { action: 'publish' });
+    expect(go.status, go.text).toBe(200);
+    q = await quickOf(ctx);
     expect(q.pairing).toBeUndefined();
-    expect(q.tour.day.games.length).toBeGreaterThan(5);
-    // The time left counts from the lock.
+    expect(teams().map((t: string[]) => t.sort().join('+')).sort()).toEqual(chosen);
+    expect(q.tour.day.games.length).toBeGreaterThanOrEqual(games);
+    // The time left counts from Start.
     expect(q.tour.minutes).toBe(115);
     expect((await cardOf(ctx, 'Casey')).day.team).toBeTruthy();
     await playAll(ctx, id);
     expect((await end(ctx, id)).status).toBe(200);
-    expect((await ctx.organizer.call('GET', `/api/admin/tournament-history/${id}`)).data.styleName).toBe('Pick your partner');
+    expect((await ctx.organizer.call('GET', `/api/admin/tournament-history/${id}`)).data.styleName).toBe(style);
+  });
+
+  it('strong and new players are drafted into even teams', async () => {
+    const ctx = await quickWorld();
+    const lv: Record<string, number> = { Alex: 450, Blair: 400, Casey: 250, Devon: 200 };
+    // The levels the draft reads are the ones saved for a player: written as the night reads them.
+    const id = (await start(ctx, 'doubles')).data.id;
+    for (const [n, l] of Object.entries(lv)) ctx.app.db.raw.prepare('UPDATE quick_people SET picked_level = ? WHERE tournament_id = ? AND display_name = ?').run(l, id, n);
+    expect((await admin(ctx, id, 'teams', { action: 'redo' })).status).toBe(200);
+    const rows = ctx.app.db.raw.prepare('SELECT a.picked_level + b.picked_level AS total FROM quick_teams t JOIN quick_people a ON a.id = t.player_a JOIN quick_people b ON b.id = t.player_b WHERE t.tournament_id = ?').all(id) as { total: number }[];
+    expect(Math.max(...rows.map((r) => r.total)) - Math.min(...rows.map((r) => r.total))).toBeLessThanOrEqual(70);
   });
 
   it.each(['americano', 'doubles'])('%s: End early uses the scores so far; needs a score', async (format) => {
     const ctx = await quickWorld();
-    const id = (await start(ctx, format)).data.id;
+    const id = (await begin(ctx, format)).data.id;
     expect((await end(ctx, id, { early: true })).data.error).toBe('no_scores');
     await playAll(ctx, id, 3);
     const e = await end(ctx, id, { early: true });
@@ -209,7 +238,7 @@ describe('who and when', () => {
     expect((await quickOf(ctx)).id).toBe(id);
   });
 
-  it('a canceled game takes its Quick tourney off every screen', async () => {
+  it('a canceled game takes its Pickup tourney off every screen', async () => {
     const ctx = await quickWorld();
     await start(ctx, 'americano');
     ctx.app.db.raw.prepare("UPDATE sessions SET status = 'canceled' WHERE id = ?").run(ctx.sid);
@@ -230,7 +259,7 @@ describe('the game’s own time (review, Dec 23)', () => {
   it.each(['americano', 'doubles'] as const)('%s with 45 minutes left: a short night, never a 3 hour one', async (format) => {
     const ctx = await quickWorld();
     ctx.app.now = ctx.startMs + 75 * 60_000;
-    expect((await start(ctx, format)).status).toBe(200);
+    expect((await begin(ctx, format)).status).toBe(200);
     const q = await quickOf(ctx);
     expect(q.tour.minutes).toBe(45);
     const games = (q.tour.rounds ?? q.tour.day).games;
@@ -276,13 +305,13 @@ describe('the game’s own time (review, Dec 23)', () => {
     expect((await quickOf(ctx)).tour).toMatchObject({ minutes: 180, start: 1200 });
   });
 
-  it('choosing teams too long: Lock teams is off with the reason, and the server says the same', async () => {
+  it('choosing teams too long: Start is off with the reason, and the server says the same', async () => {
     const ctx = await quickWorld();
     const id = (await start(ctx, 'partner')).data.id;
     ctx.app.now = ctx.startMs + 100 * 60_000;
     const q = await quickOf(ctx);
     expect(q.tour.day).toMatchObject({ canDraft: false, why: 'Not enough time left in this game.' });
-    expect((await admin(ctx, id, 'teams', { action: 'pairs' })).status).toBe(409);
+    expect((await admin(ctx, id, 'teams', { action: 'publish' })).status).toBe(409);
     expect((await admin(ctx, id, 'teams', { action: 'count', count: 8 })).status).toBe(409);
   });
 
@@ -341,7 +370,7 @@ describe('the switch', () => {
     expect((await casey.call('POST', '/api/admin/quick-tourney', { sessionId: ctx.sid, format: 'americano', play: [] })).status).toBe(401);
     const id = (await start(ctx, 'americano')).data.id;
     expect((await taps(ctx, 'Gale', id, { num: 1, key: 'x', action: 'score', mine: 11, theirs: 2 })).status).toBe(404);
-    // A Quick tourney's id opens nothing else: tickets, awards, cancel and the rest do not know it.
+    // A Pickup tourney's id opens nothing else: tickets, awards, cancel and the rest do not know it.
     for (const path of ['ticket', 'awards', 'cancel', 'hide', 'downgrade']) expect((await admin(ctx, id, path, { action: 'end', seen: '' })).status, path).toBeGreaterThanOrEqual(400);
   });
 

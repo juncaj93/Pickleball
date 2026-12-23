@@ -763,7 +763,7 @@ export const NOT_HIDDEN = `NOT EXISTS (SELECT 1 FROM task_log h WHERE h.session_
 
 /** GET /api/admin/tournament-history: finished tournaments (newest first) and wins by player. */
 export async function tournamentHistory(ctx: Ctx): Promise<TournamentHistoryView> {
-  // Zip 183: the finished Quick tourneys ride in the same trip (only while that switch is on: the read itself asks). With Tournaments off, only
+  // Zip 183: the finished Pickup tourneys ride in the same trip (only while that switch is on: the read itself asks). With Tournaments off, only
   // they are listed.
   const group = await organizerOn(ctx).catch(async (e) => {
     if (!(e instanceof HttpError) || e.code !== 'tournaments_off' || !(await quickFlags(ctx, (await requireAdmin(ctx)).id)).on) throw e;

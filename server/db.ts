@@ -131,7 +131,7 @@ export interface Env {
   TOURNAMENTS?: string;
   /** Zip 94 "Early bird pricing": kill switch only (no wrangler.toml line, Zip 45: missing = allowed; "off" forbids it). */
   EARLY_BIRD?: string;
-  /** Zip 183 "Quick tourney": kill switch only (no wrangler.toml line, Zip 45: missing = allowed; "off" forbids it). */
+  /** Zip 183 "Pickup tourney": kill switch only (no wrangler.toml line, Zip 45: missing = allowed; "off" forbids it). */
   QUICK_TOURNEY?: string;
   /** Zip 34 "Check-in pay line" (shared/checkInPay.ts): the kill switch, allowed unless "off". Who gets it: Settings > Feature switches, /admin?checkinpay=on. Words only. */
   CHECKIN_PAY_LINE?: string;

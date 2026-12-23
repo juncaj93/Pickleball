@@ -488,7 +488,7 @@ export function PlayerHome({
   holdRefreshRef.current = holdRefresh;
   // Zip 77: while the Americano night's "Final standings coming soon" card shows (every game in, not revealed yet, on that night), Home checks
   // every 2 seconds whatever the phone is doing, so every phone starts the reveal together. Only then; the usual rhythm otherwise.
-  // Zip 183: a Quick tourney's night is followed the same way (either card).
+  // Zip 183: a Pickup tourney's night is followed the same way (either card).
   const waitingReveal = [g?.tournament, g?.quickTourney].some((x) => x?.day?.kind === 'americano' && x.day.waiting === true);
   // Zip 85 (🎾84 dry run): a phone left on but untouched on a tournament night still follows it: while the night runs (and an Americano
   // reveal plays and holds the winner back, plus a minute), Home keeps its 5 second check instead of stopping after 10 quiet minutes, so the
@@ -946,7 +946,7 @@ export function PlayerHome({
             {/* Zip 55 "Tournaments": the pinned ticket card (and the Only me strip), only when the server sent one for this phone. Shown on a calm preview too (it is that zip's card). */}
             {/* Zip 160: the only date alert: the organizer moved it ("The Cold Open moved to Wed Jan 20"), X to close, per player. A new tournament or its first date: none (Zip 60's "is scheduled for" is gone). */}
             {/* Zip 63: the pay countdown comes first (the brief: at the top of Home), so the slot draws this alert right under it. */}
-            {/* Zip 183: a Quick tourney this player is in (made from tonight's game): the same night card, first. The games stay listed under it. */}
+            {/* Zip 183: a Pickup tourney this player is in (made from tonight's game): the same night card, first. The games stay listed under it. */}
             {view!.quickTourney && (
               <TournamentSlot
                 key="quick"
