@@ -57,6 +57,7 @@ import { ExtensionOwedCard } from './admin/ExtendedTime';
 import { RequestButton, SecondChanceHome, UnpaidTextSheet } from './admin/SecondChance';
 import { MarkPaidRows, type MpRow, sharedDate } from './admin/MarkPaidRows';
 // Zip 144: Players, Money, History and Settings load their code when opened (src/pages/admin/tabFiles.ts).
+import { EditGameForm } from './admin/onTap';
 import { type LazyTab, loadTab, preloadTabsWhenIdle, tabCode } from './admin/tabFiles';
 import { siteAnswers } from '../adminRecover';
 import { noSheetOpen, reloadForNewFiles } from '../staleFile';
@@ -406,7 +407,7 @@ function Dashboard({ d, reload, quiet, live }: { d: AdminDashboard; reload: () =
   // Zip 144: a tab whose code is not here yet stays behind the current one until it lands (the last tab tapped wins).
   const wanted = useRef<Tab>(tab);
   useEffect(() => {
-    preloadTabsWhenIdle();
+    preloadTabsWhenIdle(EditGameForm.load);
   }, []);
   function pickTab(id: Tab) {
     wanted.current = id;

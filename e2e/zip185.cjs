@@ -79,7 +79,10 @@ async function check(name, fn) {
       await ctx.close();
     });
     const openEdit = async (page) => {
-      await page.locator('[data-gear], .gear-btn, button[aria-haspopup="menu"]').first().click();
+      const gear = page.getByRole('button', { name: /^Game menu for/ }).first();
+      // The games ahead are folded: open the first one.
+      if (!(await gear.isVisible())) await page.getByText('Booking opens').first().click();
+      await gear.click();
       await page.getByRole('menuitem', { name: /Edit game/ }).click();
     };
     await check('D Edit game opens from the gear with its form', async () => {
@@ -97,9 +100,9 @@ async function check(name, fn) {
       // The site does not answer either: no signal, not a new deploy.
       await p.page.route(`${b.BASE}/`, (r) => (r.request().method() === 'HEAD' ? r.abort() : r.continue()));
       await p.page.goto(`${b.BASE}/admin?alerts=all`);
-      await p.page.locator('button[aria-haspopup="menu"]').first().waitFor({ timeout: 30000 });
+      await p.page.getByText('Booking opens').first().waitFor({ timeout: 30000 });
       await openEdit(p.page);
-      await p.page.getByText('That did not load. Check your signal and try again.').waitFor({ timeout: 8000 });
+      await p.page.locator('.toast-msg', { hasText: 'That did not load. Check your signal and try again.' }).waitFor({ timeout: 8000 });
       await p.page.locator('dialog[open]').waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
       assert((await p.page.locator('dialog[open]').count()) === 0, 'the empty sheet stayed open');
       assert(!p.errors.length, p.errors.join('; '));
