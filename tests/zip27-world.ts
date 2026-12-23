@@ -122,7 +122,13 @@ export async function moneyDump(ctx: World): Promise<Record<string, unknown>> {
       ),
     };
   }
-  out.players = Object.fromEntries([...d.players].sort((a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name)).map((p: Record<string, unknown>) => [p.name, { spent: p.spentCents ?? null, played: p.played }]));
+  // Zip 184: with the Players redo the list no longer carries Spent (no screen shows it there): the player's own sheet does, the same number.
+  // (The list always showed $0 for the organizer.)
+  const spentOf = async (p: { id: string; spentCents?: number }) =>
+    p.spentCents ?? (p.id === d.organizerPlayerId ? 0 : ((await ctx.organizer.call('GET', `/api/admin/players/${p.id}/summary`)).data?.allTime?.spentCents ?? null));
+  const people: [string, { spent: unknown; played: unknown }][] = [];
+  for (const p of [...d.players].sort((a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name))) people.push([p.name, { spent: await spentOf(p), played: p.played }]);
+  out.players = Object.fromEntries(people);
   out.pots = Object.fromEntries(
     [...d.creditLedger].map((l: { playerId: string; balanceCents: number }) => [nameOf.get(l.playerId), l.balanceCents]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
   );

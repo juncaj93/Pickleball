@@ -212,7 +212,10 @@ async function dashboardReads(ctx: Ctx, group: GroupRow, tourOn: boolean): Promi
     // Zip 68: the rest of the screen's reads, in the order the screen asks them.
     ...(adminR2 ? [all(adminHiddenPlayersRead(group.id))] : []),
     // Players "Spent" (round 3): every game, every seat, and the credit pot a second time (the money picture asks it first).
-    ...(adminR3 && !redo.on ? [all(sessionsRead(group.id, '0000')), all(rostersRead(group.id, '0000')), all(ledgerRead(group.id))] : []),
+    // Without the older list, only the games the screen shows: asked up front, so it takes no trip of its own (unless something older is still open).
+    ...(adminR3 && !redo.on
+      ? [all(sessionsRead(group.id, '0000')), all(rostersRead(group.id, '0000')), all(ledgerRead(group.id))]
+      : [all(sessionsRead(group.id, new Date(gamesFromMs(ctx, group)).toISOString(), visibleFrom(group))), all(rostersRead(group.id, new Date(gamesFromMs(ctx, group)).toISOString(), visibleFrom(group)))]),
     all(cancelChargesRead(group.id)),
     ...(moneyRework ? [all(adminHiddenGamesRead(group.id))] : []),
     ...(venue.on ? venueAlertReads(group.id, venue.forAll) : []),
@@ -242,6 +245,9 @@ function lastMonthStartMs(nowMs: number, tz: string): number {
   const p = localParts(nowMs, tz);
   return zonedTimeToUtc(p.month === 1 ? p.year - 1 : p.year, p.month === 1 ? 12 : p.month - 1, 1, 0, 0, tz);
 }
+
+/** Zip 184: how far back the dashboard's games go at least: the start of last month, or further for "Older". */
+const gamesFromMs = (ctx: Ctx, group: GroupRow) => Math.min(lastMonthStartMs(ctx.nowMs, group.timezone), historyCutoffMs(ctx.nowMs, olderTapsOf(ctx)));
 
 /** Zip 108: the History badge's one read, as a shared-trip entry (none when the phone sent no last-seen time). */
 function historyNewReads(ctx: Ctx, groupId: string): { kind: 'first'; sql: string; values: unknown[] }[] {
@@ -308,7 +314,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
   const older = olderTapsOf(ctx);
   const cutoffMs = historyCutoffMs(ctx.nowMs, older);
   // Money opens this month and last month from this answer, so it always reaches the start of last month.
-  const { sessions, rosters, ledger, reserved, since } = await moneyPictureOf(ctx, group, Math.min(lastMonthStartMs(ctx.nowMs, group.timezone), older ? cutoffMs : Infinity));
+  const { sessions, rosters, ledger, reserved, since } = await moneyPictureOf(ctx, group, gamesFromMs(ctx, group));
   const organizerId = await organizerIdOf(ctx.db, group);
   // Zip 121b only-me rule (shared/autoIn.ts): while auto-in is on (the sync's switch), a game with only the organizer in counts as nobody in.
   const cr = await courtReserveFlags(ctx, group.id);
@@ -712,7 +718,8 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     history: {
       since,
       cutoff: new Date(cutoffMs).toISOString(),
-      more: !!(await firstOf(ctx.db, olderLeftOf(ctx, group, cutoffMs))),
+      // (A demo copy built from an older database layout cannot be asked: no button there.)
+      more: !!(await firstOf(ctx.db, olderLeftOf(ctx, group, cutoffMs)).catch(() => null)),
     },
   };
 }
