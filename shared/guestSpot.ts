@@ -268,11 +268,10 @@ export function hostDropText(
  * guest would leave the game below 4: the guest's share stays owed until someone takes the spot. Otherwise as before.
  */
 export function removeGuestText(guest: string, guestShareCents: number, paid: boolean, fmt: (cents: number) => string, late: { cutoff: string } | null = null): string {
+  const fee = fmt(guestShareCents);
   if (late)
-    return paid
-      ? `It’s past the ${late.cutoff} cutoff and the game would drop below 4. ${guest}’s ${fmt(guestShareCents)} stays on this game unless someone takes the spot.`
-      : `It’s past the ${late.cutoff} cutoff and the game would drop below 4. If no one takes ${guest}’s spot, you still owe ${fmt(guestShareCents)}.`;
-  return paid ? `${guest} comes off your tab. ${guest}’s ${fmt(guestShareCents)} goes to your credit.` : `${guest} comes off your tab. You owe ${fmt(guestShareCents)} less.`;
+    return `It’s past the ${late.cutoff} cutoff and the game would drop below 4. ${paid ? `${guest}’s ${fee} stays on this game unless someone takes the spot` : `If no one takes ${guest}’s spot, you still owe ${fee}`}.`;
+  return `${guest} comes off your tab. ${paid ? `${guest}’s ${fee} goes to your credit` : `You owe ${fee} less`}.`;
 }
 
 /**

@@ -3086,29 +3086,31 @@ export function ScheduleRow({
   // (no money line, no guest, no late fee) the popup has no sentence at all: just the title, the X and Yes. After "This just changed." the
   // old words follow in full, as the old dialog said them.
   const dropMoney = mine ? dropMoneyLine(mine.dropCreditCents, mine.dropCashCents, mine.dropClaimCents ?? 0, firstNameOf(g.group.organizerName)) : '';
+  const late = mine?.lateDrop;
+  const cutoff = late ? lateCutoffWords(late.cancelByAt, tz) : '';
   const dropText: string = myGuest
               ? // Zip 42: the guest drops out too. "You still owe $28 if no one takes your 2 spots" only for a late drop (mocks 4 and 5).
                 // Round 3: the wording follows how many spots the game would be short (2, 1 or none).
                 hostDropText(
                   myGuests.map((x) => x.name),
-                  mine?.lateDrop && myGuest.status === 'confirmed'
-                    ? { cutoff: lateCutoffWords(mine.lateDrop.cancelByAt, tz), spots: mine.lateDrop.owes ? (mine.lateDrop.guestSpots ?? myGuests.length + 1) : 0, owesCents: mine.lateDrop.feeCents, paid: mine.lateDrop.paid, backCents: mine.lateDrop.pairBackCents ?? 0 }
+                  late && myGuest.status === 'confirmed'
+                    ? { cutoff, spots: late.owes ? (late.guestSpots ?? myGuests.length + 1) : 0, owesCents: late.feeCents, paid: late.paid, backCents: late.pairBackCents ?? 0 }
                     : null,
                   formatPrice,
-                  mine && !(mine.lateDrop?.owes) ? dropMoneyLine(mine.dropCreditCents, mine.dropCashCents, mine.dropClaimCents ?? 0, firstNameOf(g.group.organizerName)) : '',
+                  mine && !(late?.owes) ? dropMoneyLine(mine.dropCreditCents, mine.dropCashCents, mine.dropClaimCents ?? 0, firstNameOf(g.group.organizerName)) : '',
                 )
-            : mine?.lateDrop
+            : late
               ? // Past 10:00 PM the night before with late fees on: what this drop costs (shared/lateFees.ts rule 9).
                 lateDropDialogText(
-                  lateCutoffWords(mine.lateDrop.cancelByAt, tz),
-                  mine.lateDrop.owes,
-                  formatPrice(mine.lateDrop.feeCents),
+                  cutoff,
+                  late.owes,
+                  formatPrice(late.feeCents),
                   mine.dropCreditCents + mine.dropCashCents > 0 ? `your ${formatPrice(mine.dropCreditCents + mine.dropCashCents)} comes back as credit` : null,
-                  mine.lateDrop.paid,
+                  late.paid,
                 )
               : // Zip 76: what happens to money already paid, in the toast's words.
                 `Your spot opens up for someone else.${dropMoney}`;
-  const plainDrop = !myGuest && !mine?.lateDrop && !dropMoney.trim();
+  const plainDrop = !myGuest && !late && !dropMoney.trim();
   const dropBody: ReactNode =
     dropChanged || !plainDrop ? (
       <>
@@ -3355,7 +3357,7 @@ export function ScheduleRow({
             askedGuest.shareCents,
             mine?.paymentStatus === 'paid',
             formatPrice,
-            mine?.lateDrop?.removeOwes ? { cutoff: lateCutoffWords(mine.lateDrop.cancelByAt, tz) } : null,
+            mine?.lateDrop?.removeOwes ? { cutoff } : null,
           )}
           confirmLabel={`Remove ${askedGuest.name}`}
           danger
