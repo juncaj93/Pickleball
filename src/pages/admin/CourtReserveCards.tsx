@@ -123,7 +123,7 @@ export function CourtReserveCards({ ctx }: { ctx: AdminCtx }) {
           </AlertCard>
         );
       })}
-      {view.wouldSend && view.wouldSend.length > 0 && <WouldSend items={view.wouldSend} />}
+      {__PREVIEW_BUILD__ && view.wouldSend && view.wouldSend.length > 0 && <WouldSend items={view.wouldSend} />}
     </section>
   );
 }
