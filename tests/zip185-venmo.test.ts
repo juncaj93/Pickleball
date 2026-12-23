@@ -421,6 +421,28 @@ describe('Alex counted the money by hand before the email came', () => {
     expect((await w.send({ from: 'Casey Lane', amount: '$14.00', note: w.note(0, 'Casey') })).result).toBe('marked_paid');
     expect((await w.send({ from: 'Blair Stone', amount: '$14.00', note: w.note(1, 'Blair') })).result).toBe('marked_paid');
   });
+  it('two guests: $28 came, Alex marked $14 of it: the card; the rest paid after a share was marked is still a match', async () => {
+    for (const after of [true, false]) {
+      const w = await world();
+      await w.join(w.games[0].id, 'Casey');
+      for (const g of ['Cam', 'Dee']) await w.guest(w.games[0].id, 'Casey', g);
+      const paidAt = w.app.now;
+      w.app.now += 60_000;
+      await share(w, 'Casey', 0);
+      w.app.now += 60_000;
+      const r = await w.send({ from: 'Casey Lane', amount: '$28.00', note: w.note(0, 'Casey'), paidAt: after ? paidAt : w.app.now });
+      expect(r.result, String(after)).toBe(after ? 'no_match' : 'marked_paid');
+      expect(paid(w, 0, 'Casey')).toBe(!after);
+      sound(w);
+    }
+  });
+  it('credit of that very amount given by hand: the site’s own note is the card too', async () => {
+    const w = await world();
+    await w.join(w.games[0].id, 'Casey');
+    await w.on('adjust-credit');
+    expect((await w.organizer.call('POST', `/api/admin/players/${w.byName.Casey}/credit-adjust`, { direction: 'add', cents: 1400, reason: 'Venmo', seen: 0 })).status).toBe(200);
+    expect(await w.send({ from: 'Casey Lane', amount: '$14.00', note: w.note(0, 'Casey') })).toMatchObject({ result: 'no_match' });
+  });
   it('credit given by hand for that money: a pickle note is the card', async () => {
     const w = await world();
     await w.join(w.games[0].id, 'Casey');
@@ -438,5 +460,13 @@ it('only a first name to go by, and the site knows them under another Venmo name
   expect((await w.send({ from: 'Vic Doe', amount: '$14.00', note: w.note(0, 'Vic') })).result).toBe('marked_paid');
   w.app.now += 86_400_000;
   expect((await w.send({ from: 'Vic Other', amount: '$14.00', note: '🥒' })).result).toBe('no_match');
+  expect((await w.send({ from: 'Vic Doe', amount: '$14.00', note: '🥒' })).result).toBe('marked_paid');
+});
+
+it('a friend who once paid for Vic does not stop Vic’s own payment', async () => {
+  const w = await world({ players: ['Vic'] });
+  for (const i of [0, 1]) await w.join(w.games[i].id, 'Vic');
+  expect((await w.send({ from: 'Blair Stone', amount: '$14.00', note: w.note(0, 'Vic') })).result).toBe('marked_paid');
+  w.app.now += 86_400_000;
   expect((await w.send({ from: 'Vic Doe', amount: '$14.00', note: '🥒' })).result).toBe('marked_paid');
 });

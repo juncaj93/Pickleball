@@ -39,7 +39,7 @@ import { sendGmailConfirmation } from './waitlistEmail';
 import { SWITCH_READ } from './speed';
 import { lateFeeKind } from '../shared/lateFees';
 import { readSiteNote, verifyPaymentBody, verifyRejectedBody, verifyUnknownBody, type SiteNote } from '../shared/venmoMail';
-import { type Learned, namesAgree, payerIs, whoIs, type WhoPlayer } from '../shared/venmoWho';
+import { type Learned, namesAgree, nameWords, payerIs, whoIs, type WhoPlayer } from '../shared/venmoWho';
 import { CARD_DAYS, quietReason, venmoAutoPaidAllowed, venmoStatusLine, VENMO_AUTO_PAID_TASK, type VenmoReason, type VenmoResult } from '../shared/venmoAutoPaid';
 
 /** Rows are kept this long (about 4 months), then deleted. A payment older than 7 days is refused anyway (shared/venmoMail.ts MAX_AGE_MS). */
@@ -111,10 +111,14 @@ async function playersOf(ctx: Ctx, group: GroupRow): Promise<WhoPlayer[]> {
 /** Zip 185: whom this payer's earlier payments were for, by the site's own notes, and who has been paid for by others (`other`). Kept 120 days with the emails' rows; nothing new is stored. */
 async function learnedOf(ctx: Ctx, group: GroupRow, payer: string): Promise<Learned[]> {
   const res = await ctx.db
-    .prepare("SELECT player_id AS playerId, payer <> ?2 AS other, COUNT(*) AS times FROM venmo_seen WHERE group_id = ?1 AND result = 'marked_paid' AND payer IS NOT NULL AND note IS NOT NULL AND player_id IS NOT NULL GROUP BY player_id, other")
-    .bind(group.id, payer)
-    .all<Learned>();
-  return (res.results ?? []).map((l) => ({ playerId: l.playerId, times: Number(l.times), ...(l.other ? { other: true as const } : {}) }));
+    .prepare("SELECT player_id AS playerId, payer, COUNT(*) AS times FROM venmo_seen WHERE group_id = ?1 AND result = 'marked_paid' AND payer IS NOT NULL AND note IS NOT NULL AND player_id IS NOT NULL GROUP BY player_id, payer")
+    .bind(group.id)
+    .all<Learned & { payer: string }>();
+  // Another payer only matters with the same first name: "Vic Doe" for a payer "Vic Other" (a friend who once paid for Vic says nothing).
+  return (res.results ?? []).flatMap((l) => {
+    if (l.payer === payer) return [{ playerId: l.playerId, times: Number(l.times) }];
+    return nameWords(l.payer)[0] === nameWords(payer)[0] ? [{ playerId: l.playerId, times: Number(l.times), other: true as const }] : [];
+  });
 }
 
 /** A game note: the one game that day the player is in (not canceled, no late fee), and the amount exactly what Mark paid would take now. */

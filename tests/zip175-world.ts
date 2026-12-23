@@ -94,9 +94,9 @@ export async function world(opts: { on?: boolean; players?: string[]; env?: Reco
     tap: (id: string, action: string) => organizer.call('POST', `/api/admin/venmo-card/${id}`, { action }),
     note: (n: number, name: string) => gameNote(games[n].startsAt, name),
     /** Replay one email. `at`: which game its note names (the first one when left out), unless `note` says something else. */
-    send: async (m: Omit<FakeMail, 'atMs'> & { who?: string; at?: number }) => {
-      const { who, at = 0, ...rest } = m;
-      return replayVenmo(app, await fakeVenmoMail({ ...(who ? { note: gameNote(games[at].startsAt, who) } : {}), ...rest, atMs: app.now }));
+    send: async (m: Omit<FakeMail, 'atMs'> & { who?: string; at?: number; paidAt?: number }) => {
+      const { who, at = 0, paidAt = app.now, ...rest } = m;
+      return replayVenmo(app, await fakeVenmoMail({ ...(who ? { note: gameNote(games[at].startsAt, who) } : {}), ...rest, atMs: paidAt }));
     },
   };
 }

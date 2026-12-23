@@ -161,30 +161,35 @@ export async function countedByHand(ctx: Ctx, group: GroupRow, f: Found, paidAtM
     )
     .bind(group.id, f.playerId, new Date(paidAtMs - JUST_PAID_MS).toISOString())
     .all<{ action: string; session_id: string | null; details_json: string | null; created_at: string; name: string }>();
-  // What he counted, by where: each amount (null: not known, so it fits anything).
-  const open = new Map<string, (number | null)[]>();
+  // What he counted, by where: each amount (null: not known, so it fits anything), and whether that was after the payment.
+  const open = new Map<string, { cents: number | null; after: boolean }[]>();
   for (const r of results ?? []) {
     const d = JSON.parse(r.details_json || '{}') as Record<string, unknown>;
     if (d.venmo === true || (d.playerId ? d.playerId !== f.playerId : d.player !== r.name)) continue;
     if (r.action === 'credit_adjusted' && !(Number(d.deltaCents) > 0)) continue;
-    const at = `${r.action.startsWith('extension') ? 'extra' : r.session_id ? 'seat' : 'other'}:${r.session_id ?? ''}`;
+    const at = r.action === 'credit_adjusted' ? 'credit' : `${r.action.startsWith('extension') ? 'extra' : r.session_id ? 'seat' : 'other'}:${r.session_id ?? ''}`;
     const list = open.get(at) ?? [];
-    const cents = Number(d.cashCents ?? d.amountCents) || null;
+    const cents = Number(d.deltaCents ?? d.cashCents ?? d.amountCents) || null;
     if (r.action === 'guest_added') {
       // Something new to pay after his mark, and the payment came after that: it is for the guest.
       if (Date.parse(r.created_at) <= paidAtMs) open.delete(at);
-    } else if (!HAND_OFF.includes(r.action)) open.set(at, [...list, cents]);
+    } else if (!HAND_OFF.includes(r.action)) open.set(at, [...list, { cents, after: Date.parse(r.created_at) > paidAtMs }]);
     // Taken back since: one share, or all of it.
-    else if (d.share && list.includes(cents)) open.set(at, list.filter((_, i) => i !== list.indexOf(cents)));
+    else if (d.share && list.some((x) => x.cents === cents)) open.set(at, list.filter((_, i) => i !== list.findIndex((x) => x.cents === cents)));
     else open.delete(at);
   }
   const counted = [...open].filter(([, l]) => l.length > 0);
   if (anything) return counted.length > 0;
   const mine = counted.filter(([at]) => f.parts.some((p) => p.kind !== 'ticket' && (at === `seat:${p.session.id}` || ((p.kind === 'extra' || p.extCents > 0) && at.startsWith('extra:'))))).flatMap(([, l]) => l);
-  if (f.parts.length > 1) return mine.length > 0;
-  // One thing: only when what he counted there can be this very amount.
+  if (f.parts.length > 1 && mine.length) return true;
+  // One thing: when what he counted there can be this very amount, or (counted after the money came) a piece of it: $14 of a $28 payment. A share he
+  // marked before the player paid exactly the rest is the usual Request, and stays a match. Credit he gave: only the very amount.
   const total = sum(f.parts.map((p) => p.cents));
-  return mine.some((c) => c === null) || !!onlySet(mine.slice(0, MAX_THINGS).map((c) => ({ cents: c! })), total);
+  return (
+    mine.some((x) => x.cents === null || (x.after && x.cents < total)) ||
+    !!onlySet(mine.slice(0, MAX_THINGS).map((x) => ({ cents: x.cents! })), total) ||
+    (open.get('credit') ?? []).some((x) => x.cents === total)
+  );
 }
 
 // ---------- several games ----------

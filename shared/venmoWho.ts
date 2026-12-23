@@ -50,7 +50,7 @@ export function handleDenies(handle: string | null | undefined, payer: string): 
   return rest.length >= 3 && !rest.startsWith(last) && !last.startsWith(rest);
 }
 
-/** A player this payer's earlier payments were matched to by the site's own note, and how many. `other`: payments for them from another Venmo name. */
+/** A player this payer's earlier payments were matched to by the site's own note, and how many. `other`: payments for them from another Venmo name with the same first name. */
 export interface Learned {
   playerId: string;
   times: number;
