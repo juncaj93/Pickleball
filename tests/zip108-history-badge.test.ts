@@ -228,7 +228,7 @@ describe('zip 108: it rides the dashboard (ADMIN SPEED RULE)', () => {
     const seen = iso(at - DAY);
     await call('GET', `/api/admin/dashboard?seen=${encodeURIComponent(seen)}`, admin);
     const withSeen = await call('GET', `/api/admin/dashboard?seen=${encodeURIComponent(seen)}`, admin);
-    expect(plain.trips).toBe(4);
+    expect(plain.trips).toBe(3); // Zip 181: was 4
     expect(withSeen.trips).toBe(plain.trips);
     expect(withSeen.statements).toBe(plain.statements + 1);
     expect(typeof withSeen.data.historyNew).toBe('number');

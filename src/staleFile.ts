@@ -3,16 +3,15 @@
 // never twice inside a minute, never without a signal (src/adminRecover.ts holds the rule; the organizer file in src/adminChunk.ts uses it too).
 import type { ComponentType } from 'react';
 import { afterLoadFailed, RELOAD_KEY, siteAnswers } from './adminRecover';
-import { liveIsBusy, onLiveQuiet } from './busy';
+import { liveIsBusy } from './busy';
 
-function readReloadAt(): number | null {
+const readReloadAt = (): number | null => {
   try {
-    const v = Number(sessionStorage.getItem(RELOAD_KEY));
-    return Number.isFinite(v) && v > 0 ? v : null;
+    return Number(sessionStorage.getItem(RELOAD_KEY)) || null;
   } catch {
     return null;
   }
-}
+};
 
 /**
  * `mayReload` is asked at the last moment (the question to the site can take 6 seconds on a weak signal, and somebody may have opened Pay or left the
@@ -21,17 +20,15 @@ function readReloadAt(): number | null {
  * A reload happens only when it can be written down first (so blocked storage can never cause a reload loop), except after a tap on Try again.
  */
 export async function reloadForNewFiles(userAsked = false, mayReload: () => boolean = () => true): Promise<'reloading' | 'offline' | 'failed' | 'busy'> {
-  const online = await siteAnswers();
-  if (online && !mayReload()) return 'busy';
-  if (afterLoadFailed({ online, userAsked, lastReloadAt: readReloadAt(), nowMs: Date.now() }) !== 'reload') return online ? 'failed' : 'offline';
-  let written = false;
+  if (!(await siteAnswers())) return 'offline';
+  if (!mayReload()) return 'busy';
+  if (afterLoadFailed({ online: true, userAsked, lastReloadAt: readReloadAt(), nowMs: Date.now() }) !== 'reload') return 'failed';
   try {
     sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
-    written = sessionStorage.getItem(RELOAD_KEY) !== null;
   } catch {
-    written = false;
+    // Not written down: readReloadAt() says so.
   }
-  if (!written && !userAsked) return 'failed';
+  if (!readReloadAt() && !userAsked) return 'failed';
   window.location.reload();
   return 'reloading';
 }
@@ -39,27 +36,7 @@ export async function reloadForNewFiles(userAsked = false, mayReload: () => bool
 /** After a tap (a tab, the cup): no sheet has opened since, so a reload closes nothing. */
 export const noSheetOpen = () => !document.querySelector('dialog[open]');
 
-/** Nobody is in the middle of something (a sheet, typing, a save on its way): the site's own rule for live updates (src/busy.ts). */
-const quiet = () =>
-  new Promise<void>((resolve) => {
-    if (!liveIsBusy()) return resolve();
-    const stop = onLiveQuiet(() => {
-      stop();
-      resolve();
-    });
-  });
-
-/** A weak signal: until the phone says it is back online, or a little while. */
-const signal = () =>
-  new Promise<void>((resolve) => {
-    const done = () => {
-      clearTimeout(t);
-      window.removeEventListener('online', done);
-      resolve();
-    };
-    const t = setTimeout(done, 15_000);
-    window.addEventListener('online', done);
-  });
+const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
 type Mod<P> = { default: ComponentType<P> };
 /**
@@ -74,14 +51,15 @@ export const orNothing =
       try {
         return await load();
       } catch (err) {
-        await quiet();
+        // Nobody may be in the middle of something (a sheet, typing, a save on its way): the site's own rule for live updates (src/busy.ts).
+        while (liveIsBusy()) await wait(500);
         const r = await reloadForNewFiles(false, () => !liveIsBusy());
-        if (r === 'reloading') return new Promise<never>(() => {});
-        if (r === 'offline') await signal();
         if (r === 'failed') {
-          console.error('A part of this screen did not load', err);
+          console.error(err);
           return { default: () => null };
         }
+        // Weak signal: ask for the file again in a while. 'reloading': the page is going (still here in a while, the minute's rule stops a second reload).
+        if (r !== 'busy') await wait(10_000);
       }
     }
   };

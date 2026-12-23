@@ -2406,40 +2406,6 @@ html:root .r2m-tile:not(.closed) i.dow-off {
   font-weight: 650;
 }
 
-/* Add to calendar on the player card: a small quiet icon, 44px to tap. */
-.cal-icon-link {
-  position: relative;
-  flex: none;
-  margin-left: auto;
-  width: 30px;
-  height: 30px;
-  margin-top: -6px;
-  margin-bottom: -6px;
-  margin-right: -4px;
-  border-radius: 50%;
-  display: inline-grid;
-  place-items: center;
-  color: var(--ink-2);
-  -webkit-tap-highlight-color: transparent;
-  transition: background-color var(--fast);
-}
-.cal-icon-link::before {
-  content: '';
-  position: absolute;
-  inset: -7px;
-}
-.cal-icon-link:active {
-  background: var(--fill);
-}
-.cal-icon-link svg {
-  width: 19px;
-  height: 19px;
-}
-.row-foot .cal-icon-link {
-  margin-top: 0;
-  margin-bottom: 0;
-}
-
 /* Zip 171: the same one look as the player cards (admin Home rows, admin game sheet): no fill, thin light gray outline, regular gray text,
    hugs its text and wraps to the card width when long. */
 .game-note {

@@ -3,21 +3,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 let busy = false;
-let onQuiet: (() => void) | null = null;
-vi.mock('../src/busy', () => ({
-  liveIsBusy: () => busy,
-  onLiveQuiet: (cb: () => void) => {
-    onQuiet = cb;
-    return () => (onQuiet = null);
-  },
-}));
+vi.mock('../src/busy', () => ({ liveIsBusy: () => busy }));
 
 const reload = vi.fn();
 let online = true;
 let site: () => Promise<{ ok: boolean }>;
 let store: Record<string, string>;
 let blocked = false;
-const listeners: Record<string, () => void> = {};
 beforeEach(() => {
   vi.resetModules();
   vi.useFakeTimers();
@@ -27,7 +19,7 @@ beforeEach(() => {
   store = {};
   reload.mockReset();
   site = async () => ({ ok: true });
-  vi.stubGlobal('window', { location: { reload }, addEventListener: (k: string, f: () => void) => (listeners[k] = f), removeEventListener: () => undefined });
+  vi.stubGlobal('window', { location: { reload } });
   vi.stubGlobal('navigator', {
     get onLine() {
       return online;
@@ -72,12 +64,11 @@ describe('a code file gone after a deploy', () => {
     await settle();
     busy = true;
     answer({ ok: true });
-    await settle();
+    await vi.advanceTimersByTimeAsync(5000);
     expect(reload).not.toHaveBeenCalled();
     busy = false;
     site = async () => ({ ok: true });
-    onQuiet?.();
-    await settle();
+    await vi.advanceTimersByTimeAsync(500);
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
@@ -88,7 +79,7 @@ describe('a code file gone after a deploy', () => {
     expect(store).toEqual({});
   });
 
-  it('no signal: never a reload; the file is fetched again when the phone is back online', async () => {
+  it('no signal: never a reload; the file is fetched again a little later', async () => {
     const { orNothing } = await stale();
     online = false;
     const Card = () => null;
@@ -96,7 +87,7 @@ describe('a code file gone after a deploy', () => {
     const part = orNothing(load)();
     await settle();
     expect(load).toHaveBeenCalledTimes(1);
-    listeners.online();
+    await vi.advanceTimersByTimeAsync(10_000);
     expect((await part).default).toBe(Card);
     expect(reload).not.toHaveBeenCalled();
   });

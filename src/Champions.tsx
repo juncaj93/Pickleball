@@ -70,10 +70,7 @@ export function CupButton({ path, held }: { path: ChampionsPath; held?: boolean 
       // Zip 181: gone after a deploy: the page reloads once (src/staleFile.ts). Else the plain sheet with Try again.
       // 'busy': another sheet (Pay) opened while it asked, so the cup steps back and the next tap asks again.
       () =>
-        void reloadForNewFiles(again, noSheetOpen).then((r) => {
-          if (r === 'busy') setOpen(false);
-          else if (r !== 'reloading') setFileFailed(true);
-        }),
+        void reloadForNewFiles(again, noSheetOpen).then((r) => (r === 'busy' ? setOpen(false) : setFileFailed(r !== 'reloading'))),
     );
   }, []);
   return (

@@ -431,21 +431,6 @@
   font-weight: 600;
   color: var(--pc-muted);
 }
-.schedule .sched-status .cal-icon-link {
-  flex: none;
-  width: 24px;
-  height: 30px;
-  margin: -3px 0 -3px 0;
-  color: var(--pc-muted);
-}
-/* The icon is 24 px wide: the tap area reaches 10 px each side so it is a full 44 px. */
-.schedule .sched-status .cal-icon-link::before {
-  inset: -7px -10px;
-}
-/* Zip 113: the balls row under the status line was drawn over the bottom of that tap area; the icon sits above it so the 44 px is real. */
-.schedule .sched-status .cal-icon-link {
-  z-index: 1;
-}
 .court-dot {
   width: 10px;
   height: 10px;

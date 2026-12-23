@@ -298,7 +298,7 @@ describe('zip 125: speed (ADMIN SPEED RULE)', () => {
     await call('POST', '/api/admin/tournament-test', admin, { stage: 'zip125_history' });
     await call('GET', '/api/admin/dashboard', admin);
     const home = await call('GET', '/api/admin/dashboard', admin);
-    expect(home.trips).toBe(4);
+    expect(home.trips).toBe(3); // Zip 181: was 4
     expect((await call('GET', '/api/admin/version', admin)).trips).toBe(2);
     const list = await call('GET', '/api/admin/tournament-history', admin);
     expect([list.trips, list.statements]).toEqual([2, 4]);

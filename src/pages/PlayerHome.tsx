@@ -779,7 +779,7 @@ export function PlayerHome({
       <WinsProvider path="/api/tournament/wins" me={g?.me?.name ?? null}>
       {/* "View as...": a small bar of its own above the player's real screen. */}
       {/* Zip 181: the gray card also while the page loads (the switch is on for everyone), so Viewing as never changes its look and height. */}
-      {viewAs && (!g || g.alertCards === true) && (
+      {viewAs && (!g || g.alertCards) && (
         <div className="demo-bars">
           {topBar}
           {/* Zip 11, Alert cards: the same bar, drawn as a gray card with Exit on the right. */}
@@ -802,7 +802,7 @@ export function PlayerHome({
           </div>
         </div>
       )}
-      {viewAs && g && g.alertCards !== true && (
+      {viewAs && g && !g.alertCards && (
         <div className="demo-bars">
           {topBar}
           <div className="viewas-banner" role="region" aria-label="Viewing as a player">

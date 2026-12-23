@@ -15,7 +15,7 @@ import { previewPin } from '../scripts/seed-preview-world';
 import { buildSmallPreview } from '../scripts/preview-world-small';
 import { dropQuote } from '../shared/dropQuote';
 
-export const LIMITS = { adminHome: 4, adminCheck: 2, playerHome: 5, playerCheck: 2, history: 2, imIn: 8, dropOut: 6, signUp: 5 } as const;
+export const LIMITS = { adminHome: 3, adminCheck: 2, playerHome: 5, playerCheck: 2, history: 2, imIn: 8, dropOut: 6, signUp: 5 } as const;
 
 const AT = Date.parse('2026-12-09T15:05:00.000Z'); // Wed Dec 9, 10:05 AM Eastern
 
@@ -71,7 +71,7 @@ describe('Zip 143 speed guard: database trips never go back up', () => {
     const w = await world();
     const got: Record<string, number> = {};
     for (const [name, path, who] of SCREENS) got[name] = (await w.twice(path, who === 'admin' ? w.admin : w.vic)).trips;
-    expect(got).toEqual({ 'admin Home': 4, 'admin 5 second check': 2, 'player Home': 5, 'player 5 second check': 2, History: 2 });
+    expect(got).toEqual({ 'admin Home': 3, 'admin 5 second check': 2, 'player Home': 5, 'player 5 second check': 2, History: 2 });
   });
 
   it('the same answers, byte for byte, as the old way of reading (kill switch off), on the same rows', async () => {

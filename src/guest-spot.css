@@ -98,7 +98,6 @@
 }
 /* Zip 181: a long name wraps ("Guest of Christopher Vanderberg" ran under the three dots on a small phone). */
 .ps-guest-row .ps-guest-of {
-  min-width: 0;
   overflow-wrap: anywhere;
 }
 
