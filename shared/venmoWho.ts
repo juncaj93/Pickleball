@@ -50,10 +50,11 @@ export function handleDenies(handle: string | null | undefined, payer: string): 
   return rest.length >= 3 && !rest.startsWith(last) && !last.startsWith(rest);
 }
 
-/** A player this payer's earlier payments were matched to by the site's own note, and how many. */
+/** A player this payer's earlier payments were matched to by the site's own note, and how many. `other`: payments for them from another Venmo name. */
 export interface Learned {
   playerId: string;
   times: number;
+  other?: true;
 }
 
 /**
@@ -61,7 +62,8 @@ export interface Learned {
  * player's handle spells somebody else). `alone`: no earlier payment of theirs was for anyone else (someone who also pays for a friend could be
  * paying for either).
  */
-export function payerIs(players: readonly WhoPlayer[], payer: string, learned: readonly Learned[]): { player: WhoPlayer; alone: boolean } | null {
+export function payerIs(players: readonly WhoPlayer[], payer: string, known: readonly Learned[]): { player: WhoPlayer; alone: boolean } | null {
+  const learned = known.filter((l) => !l.other);
   const out = (player: WhoPlayer) => ({ player, alone: learned.every((l) => l.playerId === player.id) });
   if (!nameWords(payer).length) return null;
   const spelled = players.filter((p) => handleSpells(p.venmo_handle, payer));
@@ -72,13 +74,15 @@ export function payerIs(players: readonly WhoPlayer[], payer: string, learned: r
     const p = agree[0];
     const before = learned.some((l) => l.playerId === p.id);
     if (!before && handleDenies(p.venmo_handle, payer)) return null;
+    // Only a first name to go by ("Vic"), and the site knows them under another Venmo name ("Vic Doe"): this may be a different Vic.
+    if (!before && nameWords(p.display_name).length === 1 && known.some((l) => l.other && l.playerId === p.id)) return null;
     return out(p);
   }
   // Nobody has that name ("Mike" on Venmo, "Michael" here): twice before, always for the same player.
   const first = nameWords(payer)[0];
   if (players.some((p) => nameWords(p.display_name)[0] === first)) return null;
-  const known = learned.length === 1 && learned[0].times >= 2 ? players.find((p) => p.id === learned[0].playerId) : undefined;
-  return known ? out(known) : null;
+  const same = learned.length === 1 && learned[0].times >= 2 ? players.find((p) => p.id === learned[0].playerId) : undefined;
+  return same ? out(same) : null;
 }
 
 /**

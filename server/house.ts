@@ -8,7 +8,7 @@
 import type { Ctx } from './context';
 import type { D1Database } from './db';
 import { newId } from './crypto';
-import { type AlertRow, connected, deliver, prefsOf } from './alerts';
+import { ALERTS_TASK, type AlertRow, connected, deliver, prefsOf } from './alerts';
 import { INTEGRITY_SQL } from './integritySql';
 import { type GroupRow, type SessionRow, visibleFrom } from './repo';
 import { HIDDEN_GAME_TASK } from './moneyRework';
@@ -27,7 +27,6 @@ const FINALIZE_DAYS = 2;
 const QUIET_DAYS = 14;
 
 export const LOOK_TASK = 'house_look';
-export const ALERTS_TASK = 'house_alerts';
 export const ALERTS_TEXT = 'Alerts still work.';
 
 /** What the last look found. `failed`: it could not be made. Names of checks and game ids only. */
@@ -155,7 +154,7 @@ async function weekly(ctx: Ctx, group: GroupRow, last: { detail: string | null; 
   await writeRow(ctx.db, group.id, LOOK_TASK, JSON.stringify(now), ctx.nowIso);
 }
 
-/** `mark`: the last Telegram known to have gone out (organizer_alerts keeps only the last try, which may have failed), and in `detail` the last try of this one. */
+/** `mark`: the last Telegram known to have gone out (organizer_alerts keeps only the last try; server/alerts.ts recordResult moves this on before a failure hides a success), and in `detail` the last try of this one. */
 async function alertsStillWork(ctx: Ctx, groupId: string, row: AlertRow | null, mark: { detail: string | null; at: string } | undefined): Promise<void> {
   if (!connected(ctx.env) || !prefsOf(row).enabled) return;
   const good = row?.last_ok ? row.last_at : null;

@@ -40,13 +40,14 @@ jobs:
           TEST: ${{ inputs.pretend_down && 'yes' || 'no' }}
         run: |
           title="Pickleball site needs a look"
-          open=$(gh issue list --state open --search "in:title \"$title\"" --author "app/github-actions" --json number,title --jq "[.[] | select(.title | endswith(\"$title\"))][0].number // empty")
+          # A test's issue has "TEST: " in front: it closes with the rest, but it never stands in for a real one.
+          prefix=""; if [ "$TEST" = "yes" ]; then prefix="TEST: "; fi
+          gh issue list --state open --limit 100 --json number,title,author --jq '.[] | select(.author.is_bot) | "\(.number) \(.title)"' > open.txt
           if [ "$FINE" = "yes" ]; then
-            if [ -n "$open" ]; then gh issue close "$open" --comment "All fine again: the page loads, the data answers, the clock runs."; fi
+            grep -E "^[0-9]+ (TEST: )?$title$" open.txt | cut -d' ' -f1 | while read -r n; do gh issue close "$n" --comment "All fine again: the page loads, the data answers, the clock runs."; done
             exit 0
           fi
-          if [ -n "$open" ]; then echo "Already told (issue $open)."; exit 0; fi
-          prefix=""; if [ "$TEST" = "yes" ]; then prefix="TEST: "; fi
+          if grep -qE "^[0-9]+ $prefix$title$" open.txt; then echo "Already told."; exit 0; fi
           {
             if [ "$TEST" = "yes" ]; then echo "This is only a test. The site is fine."; echo; fi
             echo "@$OWNER"; echo

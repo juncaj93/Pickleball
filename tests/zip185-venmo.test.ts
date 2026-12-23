@@ -377,3 +377,66 @@ describe('Cloudflare allows 50 database calls per visit', () => {
 function must200(r: { status: number; text: string }) {
   expect(r.status, r.text).toBe(200);
 }
+
+describe('Alex counted the money by hand before the email came', () => {
+  const share = (w: World, name: string, i: number) => w.organizer.call('POST', `/api/admin/sessions/${w.games[i].id}/guest/share`, { playerId: w.byName[name], who: 'host', paid: true });
+  const guestOwes = async () => {
+    const w = await world();
+    await w.join(w.games[0].id, 'Casey');
+    await w.guest(w.games[0].id, 'Casey', 'Cam');
+    expect((await share(w, 'Casey', 0)).status).toBe(200);
+    return w;
+  };
+  it('one share of a seat with a guest: the same $14 never marks the guest too, whatever the note says', async () => {
+    for (const note of ['🥒', 'site']) {
+      const w = await guestOwes();
+      expect(await w.send({ from: 'Casey Lane', amount: '$14.00', note: note === 'site' ? w.note(0, 'Casey') : note })).toMatchObject({ result: 'no_match', reason: 'many' });
+      expect(paid(w, 0, 'Casey')).toBe(false);
+      expect(await w.cards()).toHaveLength(1);
+      sound(w);
+    }
+  });
+  it('taken back by hand, long before, or marked by another email: the match stands', async () => {
+    const w = await guestOwes();
+    expect((await w.organizer.call('POST', `/api/admin/sessions/${w.games[0].id}/guest/share`, { playerId: w.byName.Casey, who: 'host', paid: false })).status).toBe(200);
+    expect((await w.send({ from: 'Casey Lane', amount: '$14.00', note: w.note(0, 'Casey') })).result).toBe('marked_paid');
+    expect((await w.send({ from: 'Casey Lane', amount: '$14.00', note: w.note(0, 'Casey') })).result).toBe('marked_paid');
+    expect(paid(w, 0, 'Casey')).toBe(true);
+    const old = await guestOwes();
+    old.app.now += 2 * 3600_000;
+    expect((await old.send({ from: 'Casey Lane', amount: '$14.00', note: old.note(0, 'Casey') })).result).toBe('marked_paid');
+  });
+  it('two games, one share of them by hand: the card', async () => {
+    const w = await world();
+    for (const i of [0, 1]) await w.join(w.games[i].id, 'Casey');
+    await w.guest(w.games[0].id, 'Casey', 'Cam');
+    await share(w, 'Casey', 0);
+    expect((await w.send({ from: 'Casey Lane', amount: '$28.00', note: several(w, 'Casey', 0, 1) })).reason).toBe('many');
+    expect([paid(w, 0, 'Casey'), paid(w, 1, 'Casey')]).toEqual([false, false]);
+  });
+  it('another player marked by hand, or another game named by the note, changes nothing', async () => {
+    const w = await world();
+    for (const i of [0, 1]) await w.join(w.games[i].id, 'Blair', 'Casey');
+    await w.markPaid(w.games[0].id, 'Blair');
+    expect((await w.send({ from: 'Casey Lane', amount: '$14.00', note: w.note(0, 'Casey') })).result).toBe('marked_paid');
+    expect((await w.send({ from: 'Blair Stone', amount: '$14.00', note: w.note(1, 'Blair') })).result).toBe('marked_paid');
+  });
+  it('credit given by hand for that money: a pickle note is the card', async () => {
+    const w = await world();
+    await w.join(w.games[0].id, 'Casey');
+    await w.on('adjust-credit');
+    const r = await w.organizer.call('POST', `/api/admin/players/${w.byName.Casey}/credit-adjust`, { direction: 'add', cents: 500, reason: 'Venmo', seen: 0 });
+    expect(r.status, r.text).toBe(200);
+    expect((await w.send({ from: 'Casey Lane', amount: '$14.00', note: '🥒' })).result).toBe('no_match');
+    expect(paid(w, 0, 'Casey')).toBe(false);
+  });
+});
+
+it('only a first name to go by, and the site knows them under another Venmo name: the card', async () => {
+  const w = await world({ players: ['Vic'] });
+  for (const i of [0, 1]) await w.join(w.games[i].id, 'Vic');
+  expect((await w.send({ from: 'Vic Doe', amount: '$14.00', note: w.note(0, 'Vic') })).result).toBe('marked_paid');
+  w.app.now += 86_400_000;
+  expect((await w.send({ from: 'Vic Other', amount: '$14.00', note: '🥒' })).result).toBe('no_match');
+  expect((await w.send({ from: 'Vic Doe', amount: '$14.00', note: '🥒' })).result).toBe('marked_paid');
+});

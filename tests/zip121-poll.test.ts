@@ -863,5 +863,10 @@ describe('Zip 185: a holiday game confirms its own venue hours', () => {
     const lines = (await w.app.db.prepare("SELECT details_json FROM admin_audit_log WHERE action = 'holiday_hours_confirmed'").all<any>()).results;
     // Three games that day: these two and the usual Thursday 8 PM. Once each.
     expect(lines.map((l: any) => JSON.parse(l.details_json).source)).toEqual(['courtreserve', 'courtreserve', 'courtreserve']);
+    // Undone by hand: it stays undone.
+    const id = (await w.game(six)).id;
+    expect((await w.organizer.call('POST', `/api/admin/sessions/${id}/holiday-hours`, { ok: false })).status).toBe(200);
+    await w.tick();
+    expect((await w.game(six)).holiday_hours_ok_at).toBeNull();
   });
 });

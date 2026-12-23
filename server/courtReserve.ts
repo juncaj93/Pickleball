@@ -409,11 +409,11 @@ async function pollInner(ctx: Ctx, group: GroupRow, alerts: AlertGate, outbox: G
   for (const c of plan.create) if (await createGame(ctx, group, c)) result.created++;
 
   // Zip 185: a holiday game's "hours confirmed?" answers itself once the calendar shows a court that day (the venue takes bookings, so it is
-  // open). Only ever confirmed here: a booking that goes away takes nothing back, and a tap in Games still can.
+  // open). Only ever confirmed here: a booking that goes away takes nothing back. Once Alex undid it by hand, only he confirms it again.
   const bookedOn = new Set(read.events.map((e) => dayKey(Date.parse(e.start), group.timezone)));
   for (const s of loaded.sessions) {
     if (s.holiday_hours_ok_at || s.status === 'canceled' || !holidayFor(s.starts_at, group.timezone) || !bookedOn.has(dayKey(Date.parse(s.starts_at), group.timezone))) continue;
-    const r = await ctx.db.prepare('UPDATE sessions SET holiday_hours_ok_at = ?1, updated_at = ?1 WHERE id = ?2 AND holiday_hours_ok_at IS NULL').bind(ctx.nowIso, s.id).run();
+    const r = await ctx.db.prepare("UPDATE sessions SET holiday_hours_ok_at = ?1, updated_at = ?1 WHERE id = ?2 AND holiday_hours_ok_at IS NULL AND NOT EXISTS (SELECT 1 FROM admin_audit_log a WHERE a.group_id = ?3 AND a.action = 'holiday_hours_unconfirmed' AND a.session_id = ?2)").bind(ctx.nowIso, s.id, group.id).run();
     if (r.meta.changes === 1) await audit(ctx.db, group.id, s.id, 'holiday_hours_confirmed', { source: 'courtreserve' }, ctx.nowIso);
   }
 

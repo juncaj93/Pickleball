@@ -39,7 +39,8 @@ export async function handleBox(storage: Storage, req: Request): Promise<Respons
   if (!parsed) return Response.json({ error: 'bad step' }, { status: 400 });
   const before = (await storage.get<BoxState>(KEY)) ?? emptyBox();
   const { state, out } = boxStep(before, parsed.op, parsed.nowMs);
-  await storage.put(KEY, state);
+  // A look changes nothing, so it writes nothing (anyone can ask /api/up).
+  if (parsed.op.op !== 'look') await storage.put(KEY, state);
   return Response.json(out);
 }
 

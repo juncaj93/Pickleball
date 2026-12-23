@@ -1,10 +1,11 @@
 import { type ComponentType, useEffect, useState } from 'react';
+import { noSheetOpen, reloadForNewFiles } from '../../staleFile';
 import { useToast } from '../../ui';
 import type { EditGameProps } from './EditGame';
 
 /**
  * A sheet's inside that has its own file, so the first download of Admin stays small (Zip 183's setup sheet; Zip 185, Edit game too). `.load()`
- * fetches it ahead of the tap (when a gear opens, or in the quiet after Home loads). No signal: a line and the sheet closes; the next tap asks again.
+ * fetches it ahead of the tap (when a gear opens, or in the quiet after Home loads). No signal: the sheet closes with a line; the next tap asks again.
  */
 export function onTap<P extends object>(get: () => Promise<ComponentType<P>>, close: (p: P) => void) {
   let code: ComponentType<P> | null = null;
@@ -17,10 +18,11 @@ export function onTap<P extends object>(get: () => Promise<ComponentType<P>>, cl
       let live = true;
       load().then(
         (c) => live && setCode(() => c),
-        () => {
+        async () => {
           if (!live) return;
-          toast('That did not load. Check your signal and try again.', 'error');
           close(p);
+          // A page left open across a deploy asks for a file that is gone: the site's one rule reloads it, once (src/staleFile.ts).
+          if ((await reloadForNewFiles(false, noSheetOpen)) !== 'reloading') toast('That did not load. Check your signal and try again.', 'error');
         },
       );
       return () => {

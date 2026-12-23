@@ -112,7 +112,19 @@ export async function updateAlerts(ctx: Ctx, body: Record<string, unknown>) {
   return { ok: true, alerts: await alertsView(ctx, group.id) };
 }
 
+/** The row "Alerts still work" counts its 14 days from (server/house.ts alertsStillWork): the last Telegram known to have gone out. */
+export const ALERTS_TASK = 'house_alerts';
+
 async function recordResult(ctx: Ctx, groupId: string, ok: boolean, error: string | null) {
+  // A failure is about to hide a success nobody has noted yet: note when that was first (Zip 185).
+  if (!ok)
+    await ctx.db
+      .prepare(
+        `UPDATE task_log SET at = (SELECT last_at FROM organizer_alerts WHERE group_id = ?1) WHERE group_id = ?1 AND session_id IS NULL AND task = ?2 AND kind = 'mark'
+           AND at < (SELECT last_at FROM organizer_alerts WHERE group_id = ?1 AND last_ok = 1)`,
+      )
+      .bind(groupId, ALERTS_TASK)
+      .run();
   await ctx.db
     .prepare(
       `INSERT INTO organizer_alerts (group_id, last_at, last_ok, last_error) VALUES (?1, ?2, ?3, ?4)

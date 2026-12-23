@@ -1,7 +1,8 @@
 // Zip 185 (🎾185.autopilot): the site looks after itself (server/house.ts): the weekly look, "Alerts still work", the monthly backup card.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ALERTS_TASK, CHECK_WORDS, houseCards, LOOK_TASK, lookNow } from '../server/house';
+import { ALERTS_TASK } from '../server/alerts';
+import { CHECK_WORDS, houseCards, LOOK_TASK, lookNow } from '../server/house';
 import { INTEGRITY_SQL } from '../server/integritySql';
 import { integrityTs } from '../scripts/make-integrity-ts.mjs';
 import { type World, world } from './zip175-world';
@@ -135,6 +136,22 @@ describe('"Alerts still work"', () => {
     w.app.now = NINE('2026-11-17');
     await w.tick();
     expect(sent(w)).toHaveLength(1);
+  });
+  it('a success, then a failure before the next 9 AM: the success still counts', async () => {
+    const w = await ready();
+    last(w, '2026-11-02T15:00:00.000Z', 1);
+    w.app.now = NINE('2026-11-03');
+    await w.tick();
+    last(w, '2026-11-15T15:00:00.000Z', 1);
+    w.app.now = at('2026-11-16T20:00:00Z');
+    const fetchNow = w.app.env.TELEGRAM_FETCH;
+    w.app.env.TELEGRAM_FETCH = (async () => new Response('{"ok":false}', { status: 500 })) as any;
+    await w.organizer.call('POST', '/api/admin/alerts/test', {});
+    w.app.env.TELEGRAM_FETCH = fetchNow;
+    expect(w.row(ALERTS_TASK)!.at).toBe('2026-11-15T15:00:00.000Z');
+    w.app.now = NINE('2026-11-18');
+    await w.tick();
+    expect(sent(w)).toEqual([]);
   });
   it('the alerts off, or Smart alerts off: nothing', async () => {
     for (const off of [{ enabled: false }, { smartAlerts: false }]) {

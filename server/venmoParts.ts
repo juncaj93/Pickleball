@@ -142,6 +142,51 @@ export function withExtra(m: SeatMoney, shares: ExtraShare[], amountCents: numbe
   return says ? 'unclear' : null;
 }
 
+// ---------- money Alex counted by hand ----------
+
+const HAND_ON = ['marked_paid', 'extension_marked_paid', 'extension_confirmed', 'tournament_ticket_marked_paid', 'tournament_ticket_confirmed', 'credit_adjusted'];
+const HAND_OFF = ['marked_unpaid', 'extension_unmarked'];
+
+/**
+ * Alex often marks a payment before Google forwards its email. A seat marked in full says so itself, but one share of a seat with guests, or one
+ * of two shares of extra time, leaves something open that the same amount would fit. So: did he count money by hand for this player, on anything
+ * this match would mark, from half an hour before the payment on (History knows; a mark by an email has `venmo`)? Then only he can say.
+ * `anything`: the payer's own words name no game, so any mark or credit of theirs by hand counts.
+ */
+export async function countedByHand(ctx: Ctx, group: GroupRow, f: Found, paidAtMs: number, anything: boolean): Promise<boolean> {
+  const { results } = await ctx.db
+    .prepare(
+      `SELECT action, session_id, details_json, created_at, (SELECT display_name FROM players WHERE id = ?2) AS name FROM admin_audit_log
+       WHERE group_id = ?1 AND action IN (${[...HAND_ON, ...HAND_OFF, 'guest_added'].map((a) => `'${a}'`).join(', ')}) AND created_at >= ?3 ORDER BY created_at`,
+    )
+    .bind(group.id, f.playerId, new Date(paidAtMs - JUST_PAID_MS).toISOString())
+    .all<{ action: string; session_id: string | null; details_json: string | null; created_at: string; name: string }>();
+  // What he counted, by where: each amount (null: not known, so it fits anything).
+  const open = new Map<string, (number | null)[]>();
+  for (const r of results ?? []) {
+    const d = JSON.parse(r.details_json || '{}') as Record<string, unknown>;
+    if (d.venmo === true || (d.playerId ? d.playerId !== f.playerId : d.player !== r.name)) continue;
+    if (r.action === 'credit_adjusted' && !(Number(d.deltaCents) > 0)) continue;
+    const at = `${r.action.startsWith('extension') ? 'extra' : r.session_id ? 'seat' : 'other'}:${r.session_id ?? ''}`;
+    const list = open.get(at) ?? [];
+    const cents = Number(d.cashCents ?? d.amountCents) || null;
+    if (r.action === 'guest_added') {
+      // Something new to pay after his mark, and the payment came after that: it is for the guest.
+      if (Date.parse(r.created_at) <= paidAtMs) open.delete(at);
+    } else if (!HAND_OFF.includes(r.action)) open.set(at, [...list, cents]);
+    // Taken back since: one share, or all of it.
+    else if (d.share && list.includes(cents)) open.set(at, list.filter((_, i) => i !== list.indexOf(cents)));
+    else open.delete(at);
+  }
+  const counted = [...open].filter(([, l]) => l.length > 0);
+  if (anything) return counted.length > 0;
+  const mine = counted.filter(([at]) => f.parts.some((p) => p.kind !== 'ticket' && (at === `seat:${p.session.id}` || ((p.kind === 'extra' || p.extCents > 0) && at.startsWith('extra:'))))).flatMap(([, l]) => l);
+  if (f.parts.length > 1) return mine.length > 0;
+  // One thing: only when what he counted there can be this very amount.
+  const total = sum(f.parts.map((p) => p.cents));
+  return mine.some((c) => c === null) || !!onlySet(mine.slice(0, MAX_THINGS).map((c) => ({ cents: c! })), total);
+}
+
 // ---------- several games ----------
 
 type Money = Awaited<ReturnType<typeof moneyPicture>>;
@@ -236,8 +281,8 @@ const JUST_PAID_MS = 30 * 60_000;
 
 /**
  * Everything this player could be paying right now, and the one set of it this amount pays. Seats in every game (their own share and each guest's),
- * I paids waiting, extra court time, tournament tickets, late fees. Two sets that fit, or anything of theirs marked paid just now (by hand, by
- * credit or by another email: maybe this very money), and nothing is marked.
+ * I paids waiting, extra court time, tournament tickets, late fees. Two sets that fit, or anything of theirs marked paid just now (by hand or by
+ * another email: maybe this very money; countedByHand looks too), and nothing is marked.
  */
 export async function findOwn(ctx: Ctx, group: GroupRow, playerId: string, amountCents: number, paidAtMs: number): Promise<Verdict> {
   const money: Money = await moneyPicture(ctx.db, group, ctx.nowMs);

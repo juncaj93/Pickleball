@@ -32,7 +32,7 @@ import { sameSecret } from './tasks';
 import { ticketAnswerNow } from './tournamentTickets';
 import { ticketOf } from './tournamentMoney';
 import { seatMoney, ticketPaid } from './venmoCards';
-import { dueOf, extraOf, findExtra, findGames, findOwn, type Found, gamesOn, markPart, type NotFound, noteDay, spotOf, type Verdict, whichSeats, withExtra } from './venmoParts';
+import { countedByHand, dueOf, extraOf, findExtra, findGames, findOwn, type Found, gamesOn, markPart, type NotFound, noteDay, spotOf, type Verdict, whichSeats, withExtra } from './venmoParts';
 import { flagSeconds, isSecondPayment } from './venmoSecond';
 import { mySignup, TOURNAMENT_COLS, type TournamentRow } from './tournament';
 import { sendGmailConfirmation } from './waitlistEmail';
@@ -108,13 +108,13 @@ async function playersOf(ctx: Ctx, group: GroupRow): Promise<WhoPlayer[]> {
   return res.results ?? [];
 }
 
-/** Zip 185: whom this payer's earlier payments were for, by the site's own notes. Kept 120 days with the emails' rows; nothing new is stored. */
+/** Zip 185: whom this payer's earlier payments were for, by the site's own notes, and who has been paid for by others (`other`). Kept 120 days with the emails' rows; nothing new is stored. */
 async function learnedOf(ctx: Ctx, group: GroupRow, payer: string): Promise<Learned[]> {
   const res = await ctx.db
-    .prepare("SELECT player_id AS playerId, COUNT(*) AS times FROM venmo_seen WHERE group_id = ? AND result = 'marked_paid' AND payer = ? AND note IS NOT NULL AND player_id IS NOT NULL GROUP BY player_id")
+    .prepare("SELECT player_id AS playerId, payer <> ?2 AS other, COUNT(*) AS times FROM venmo_seen WHERE group_id = ?1 AND result = 'marked_paid' AND payer IS NOT NULL AND note IS NOT NULL AND player_id IS NOT NULL GROUP BY player_id, other")
     .bind(group.id, payer)
     .all<Learned>();
-  return (res.results ?? []).map((l) => ({ playerId: l.playerId, times: Number(l.times) }));
+  return (res.results ?? []).map((l) => ({ playerId: l.playerId, times: Number(l.times), ...(l.other ? { other: true as const } : {}) }));
 }
 
 /** A game note: the one game that day the player is in (not canceled, no late fee), and the amount exactly what Mark paid would take now. */
@@ -177,7 +177,15 @@ async function findTicket(ctx: Ctx, group: GroupRow, note: Extract<SiteNote, { k
 }
 
 /** The one exact match for this payment, or why there is none (then nothing is marked). */
-export async function findMatch(ctx: Ctx, group: GroupRow, pay: { amountCents: number; payer: string; note: string | null; paidAtMs: number; pickleball?: true }): Promise<Verdict> {
+export async function findMatch(ctx: Ctx, group: GroupRow, pay: Pay): Promise<Verdict> {
+  const v = await findOne(ctx, group, pay);
+  if (!('found' in v) || !(await countedByHand(ctx, group, v.found, pay.paidAtMs, !pay.note))) return v;
+  // Alex already counted money by hand on this: maybe this very payment.
+  return { why: 'many', ...(pay.note ? cardSpot(v.found) : {}) };
+}
+type Pay = { amountCents: number; payer: string; note: string | null; paidAtMs: number; pickleball?: true };
+
+async function findOne(ctx: Ctx, group: GroupRow, pay: Pay): Promise<Verdict> {
   const note = pay.note ? readSiteNote(pay.note) : null;
   const players = await playersOf(ctx, group);
   const organizer = await organizerIdOf(ctx.db, group);
