@@ -396,7 +396,8 @@ function PlayerMoney({ ctx, player, bare }: { ctx: AdminCtx; player: AdminPlayer
           })}
         </ul>
       )}
-      <OlderButton ctx={ctx} />
+      {/* Only while this player has a game played that is not listed yet. */}
+      {rows.filter(({ s, r }) => r.status === 'confirmed' && r.played !== false && Date.parse(s.endsAt) <= Date.parse(ctx.d.now)).length < player.played && <OlderButton ctx={ctx} />}
     </div>
   );
 }

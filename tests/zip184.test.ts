@@ -50,6 +50,8 @@ describe('History: about a month, then Older; nothing owed ever drops off', () =
     const raw = ctx.app.db.raw;
     const gid = (raw.prepare('SELECT id FROM groups').get() as { id: string }).id;
     raw.exec('UPDATE groups SET first_session_date = NULL');
+    // As on live: the organizer is saved by id, not only by name.
+    raw.prepare('UPDATE groups SET organizer_player_id = ?').run(ctx.byName.Alex);
     const iso = (ms: number) => new Date(ms).toISOString();
     const game = (id: string, daysAgo: number, finalized: boolean, seats: [string, 'unpaid' | 'paid'][] = [], booking = 'booked') => {
       const at = ctx.app.now - daysAgo * DAY;
@@ -86,9 +88,42 @@ describe('History: about a month, then Older; nothing owed ever drops off', () =
     expect(money(more)).toEqual(money(first));
     // Nothing left to bring once only listed (still open) games are older than the line.
     expect((await load(ctx, '?older=2')).history.more).toBe(false);
+    // Last month is always whole, so Money opens it from the same answer.
+    expect(first.history.since <= '2026-09-01T04:00:00.000Z').toBe(true);
     const nobody = first.sessions.find((s: any) => s.id === 'old-nobody');
     expect(nobody.emptyGame).toBe(true);
     expect(first.sessions.find((s: any) => s.id === 'old-only-me').emptyGame).toBe(true);
+  });
+
+  it('your own unmarked court seat holds nothing; money paid on an unfinalized game does', async () => {
+    const ctx = await world();
+    const raw = ctx.app.db.raw;
+    const row = (id: string) => raw.prepare('SELECT starts_at, ends_at, group_id FROM sessions WHERE id = ?').get(id) as { starts_at: string; ends_at: string; group_id: string };
+    const add = (id: string, daysAgo: number, finalized: boolean, name: string, status: string, pay: string) => {
+      const at = ctx.app.now - daysAgo * DAY;
+      const iso = new Date(at).toISOString();
+      raw
+        .prepare('INSERT INTO sessions (id, group_id, starts_at, ends_at, booking_status, finalized_at, final_price_cents, final_played_count, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(id, row('recent').group_id, iso, new Date(at + 7_200_000).toISOString(), 'booked', finalized ? iso : null, finalized ? 1400 : null, finalized ? 1 : null, iso, iso);
+      raw
+        .prepare('INSERT INTO session_players (id, session_id, player_id, status, claimed_at, updated_at, payment_status, paid_at, payment_amount_cents) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(`${id}-s`, id, ctx.byName[name], status, iso, iso, pay, pay === 'paid' ? iso : null, pay === 'paid' ? 1400 : null);
+    };
+    add('very-old-alex', 300, true, 'Alex', 'confirmed', 'unpaid');
+    let d = await load(ctx);
+    expect(d.sessions.map((s: any) => s.id)).not.toContain('very-old-alex');
+    add('old-left-paid', 70, false, 'Emery', 'withdrawn', 'paid');
+    d = await load(ctx);
+    expect(listed(d, ctx.app.now)).toContain('old-left-paid');
+    expect(d.sessions.find((s: any) => s.id === 'old-left-paid').needsFinalize).toBe(true);
+  });
+
+  it('no Older button when the only older game has nothing on it', async () => {
+    const ctx = await world();
+    const raw = ctx.app.db.raw;
+    raw.prepare("DELETE FROM session_players WHERE session_id IN ('old-paid', 'old-owed', 'old-open')").run();
+    raw.prepare("UPDATE sessions SET finalized_at = NULL, booking_status = 'needs_booking' WHERE id IN ('old-paid', 'old-owed', 'old-open')").run();
+    expect((await load(ctx)).history.more).toBe(false);
   });
 
   it('a nonsense ?older changes nothing', async () => {

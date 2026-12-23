@@ -326,12 +326,12 @@ SPEED GUARD (Zip 143, Dec 9): `npm test` fails if admin Home goes above 3 databa
 - THE RULE: the green "You're in" check (26 px, the same ring) is centered on the date tile's top right corner on every THIS WEEK tile, with or without a day word, with Tonight glow and the Game day card on or off. No push for a word: Zip 92's -17 px and Zip 110's per-tile rules are gone. NEXT WEEK (-12, 24 px) and LATER are unchanged (LATER's Card cleanup badge, 85 %, sits 1.8 px out and up, as before).
 - PLAYER tiles: only a game TODAY has a day word, TONIGHT (from 5 PM) or TODAY (before), same band, colors, pulse and glow as before, 11 px, never shrunk. (Zip 145 changed this: a game TOMORROW now wears TMRW, see the section below.) A game TOMORROW gets no strip and no special word: it shows its weekday ("TUE") like any other tile, with the same weekday color and outline (no day-tomorrow class, so the Christmas red tomorrow band and outline are gone with it). The tile is hidden from screen readers; the card's own date line already reads the weekday.
 - At 320 px TONIGHT's last letter sits right against the badge ring without being covered (Alex approved that in picture 3); TODAY stays at least 4.8 px clear at every width and text size checked (320 to 440, 100 / 125 / 150 %).
-- The organizer's tiles (admin Home, Games, the tournament card) keep TONIGHT / TOMORROW / TOM exactly as before (shared/zip7.ts tileDay). Texts and alerts that say "tomorrow" are unchanged. No switch, no migration, no money.
+- The organizer's tiles (admin Home, Games, the tournament card) keep TONIGHT; a game tomorrow says TMRW there too (Zip 184, shared/zip7.ts tileDay). Texts and alerts that say "tomorrow" are unchanged. No switch, no migration, no money.
 
 ## Tomorrow's game says TMRW on player tiles (Zip 145, Dec 9; changes Zip 111's "tomorrow shows its weekday"; the code is the truth: shared/zip7.ts playerTileDay, src/pages/PlayerHome.tsx DayBanner `player`, src/zip7.css)
 - A PLAYER date tile for a game TOMORROW (Eastern calendar day, the same `tomorrow` word as before) wears the existing soft green "tomorrow" band with the word TMRW where the weekday was, on THIS WEEK, NEXT WEEK and LATER tiles. Exactly TMRW at every width (no TOMORROW / TOM swap on player tiles). Game day (TONIGHT / TODAY), two or more days out (weekday), canceled and started games are unchanged.
 - The check badge stays exactly where Zip 111 put it. TMRW sits clear of it: on the smaller NEXT WEEK and LATER tiles (52 to 56 px) the word is seated lower (still 11 px, the site's floor).
-- The organizer's tiles (including the folded Home row tile) keep TOMORROW / TOM. Tournament tiles unchanged. No switch, no migration, no money.
+- The organizer's tiles (including the folded Home row tile) say TMRW too (Zip 184). Tournament tiles unchanged. No switch, no migration, no money.
 
 ## Downgrade to normal night (Zip 114, Dec 1; PREVIEW until Alex says go; the code is the truth: shared/tournamentDowngrade.ts, server/tournamentDowngrade.ts, src/pages/admin/Downgrade.tsx)
 - WHERE: the tournament's gear sheet, "Plans changed?" row: Reschedule, Cancel, "Downgrade to normal night" (the same box style; it wraps under the other two on a phone). Shown while a date is set (tickets open) and the night has not started (its start time, or Start now); never on a canceled or ended one. Admin only.
@@ -518,6 +518,18 @@ SPEED GUARD (Zip 143, Dec 9): `npm test` fails if admin Home goes above 3 databa
 
 ## "Who are you?" and whose credit it is (Zip 182, Dec 22, 2026; the code is the truth: shared/nameOrder.ts, server/afterGame.ts, shared/afterGame.ts)
 - Names are A to Z (capitals ignored), the organizer first, on the loaded page, in the instant first view and in the admin "View as" list.
+- Zip 184: three across with shorter buttons, on "Who are you?", "Is this you?" and View as. A name with a long word is set smaller. Very large text or a very narrow phone drops to two, then one (src/large-text.css `.name-grid.names-3`).
+
+## History, Activity and a few words (Zip 184, Dec 23, 2026; the code is the truth: shared/history.ts, server/repo.ts lookbackRead, server/admin.ts historyMarks, shared/activity.ts foldAutoCredit)
+
+- History > Games and a player's past games (admin sheet) show about the last month (35 days). "Older" brings 31 more days each tap. The button shows only when it has something to add. The dashboard still carries all of last month, so the Money tab opens it as before. Your own unmarked court seat never holds old history open. Hidden, never deleted: balances, credit, totals and Spent do not change.
+- Always listed, however old: someone owes, an I paid is unconfirmed, a game with players in was never finalized, late fee or extra time still owed or claimed, a Venmo payment waiting for an answer.
+- History > Games leaves out a past game with nobody in (only Alex counts as nobody) and no money on it. A booked court is money, so that game stays.
+- Never put a semicolon inside a comment in a query: the site then treats the read as a save and reads the whole screen twice (server/viewOnly.ts isReadSql).
+- Activity: a sign-up that used credit is one line ("Cam said I’m in for Tue, Dec 15 · auto $5 credit"); each date shows once, above its first line. The log itself keeps both entries.
+- Words: money paid for a game not yet finalized is "Paid ahead" (was "Held"). Reopen refused because credit was used: "Credit from this game was already used."
+- Admin Home has no "Final price" card (Alex never sends it). The text is still in the text menu.
+- Pickup tourney: a "Start now" counts only for the day it was tapped on, so a game moved to another day has not started. "Not in the game now" matches people by who they are, not by name.
 - "$6 back to your credit" with guests in it: the second line says whose, "Tue, Dec 22: $3 for you, $3 for Cam (final price $11, 10 played)"; two or more games add each person up ("(2 games)"); a date with two games is said once. No guests: as before. Words only. When the split cannot be shown to the cent it names people without amounts.
 
 ## Guests, up to 3 (Zip 179, Dec 22, 2026; the code is the truth: shared/guestSpot.ts, server/guestActions.ts)

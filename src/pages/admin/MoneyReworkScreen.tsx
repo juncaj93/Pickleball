@@ -184,7 +184,9 @@ function GamesRework({ ctx, month }: { ctx: AdminCtx; month: string }) {
   const patch = useReworkPatch();
   const loaded = useLoad(() => (older ? api<{ month: string; sessions: AdminSessionView[] }>('GET', `/api/admin/month-games?month=${month}`) : Promise.resolve(null)), [month, older, ctx.d.version, pretend, demo]);
   const own = older && loaded.data?.month === month ? loaded.data.sessions : null;
-  const sessions = older ? (own ? patch(own) : []) : ctx.d.sessions;
+  // A game the dashboard also carries comes from it: it is the fresher copy the moment a tap is saved.
+  const onDash = new Map(ctx.d.sessions.map((s) => [s.id, s]));
+  const sessions = older ? (own ? patch(own).map((s) => onDash.get(s.id) ?? s) : []) : ctx.d.sessions;
   const { main, previous } = splitGames(sessions, month, nowMs, tz);
   // Zip 136: the first game in the list that still has someone owing starts open (none owing: nothing starts open); a tap opens or folds any card. (Overrides only, so a game never moves on its own.)
   const [over, setOver] = useState<Record<string, boolean>>({});

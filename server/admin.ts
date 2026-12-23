@@ -62,6 +62,7 @@ import {
   playersRead,
   type ReadSpec,
   sessionStartsRead,
+  olderLeftRead,
   loadRosters,
   loadSessions,
   type RosterRow,
@@ -196,6 +197,7 @@ async function dashboardReads(ctx: Ctx, group: GroupRow, tourOn: boolean): Promi
     { kind: 'all', ...recentAuditRead(group.id) },
     { kind: 'all', ...lateDropsRead(group.id) },
     { kind: 'all', ...playedCountRead(group.id, ctx.nowIso) },
+    first(olderLeftOf(ctx, group)),
     // Asked again further down: the cash out requests, and the motion rows (organizer twice, player twice).
     { kind: 'all', ...pendingRequestsRead(group.id) },
     { kind: 'first', ...motionSettingRead(group.id, 'admin') },
@@ -229,6 +231,16 @@ async function dashboardReads(ctx: Ctx, group: GroupRow, tourOn: boolean): Promi
     first(smartAlertsOffRead(group.id)),
     ...(moneyRework ? [all(allGamesNewestFirstRead(group.id)), all(gameMonthCountsRead(group.id))] : []),
   ];
+}
+
+/** Zip 184: how many times "Older" was tapped (?older=N). */
+const olderTapsOf = (ctx: Ctx) => Math.min(60, Math.max(0, Math.trunc(Number(ctx.url.searchParams.get('older') ?? 0)) || 0));
+const olderLeftOf = (ctx: Ctx, group: GroupRow, cutoffMs = historyCutoffMs(ctx.nowMs, olderTapsOf(ctx))) => olderLeftRead(group.id, visibleFrom(group), new Date(cutoffMs).toISOString());
+const firstOf = (db: Ctx['db'], r: ReadSpec) => db.prepare(r.sql).bind(...r.values).first();
+/** Midnight on the 1st of last month, in the group's own time. */
+function lastMonthStartMs(nowMs: number, tz: string): number {
+  const p = localParts(nowMs, tz);
+  return zonedTimeToUtc(p.month === 1 ? p.year - 1 : p.year, p.month === 1 ? 12 : p.month - 1, 1, 0, 0, tz);
 }
 
 /** Zip 108: the History badge's one read, as a shared-trip entry (none when the phone sent no last-seen time). */
@@ -276,6 +288,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     { kind: 'all', ...recentAuditRead(group.id) },
     { kind: 'all', ...lateDropsRead(group.id) },
     { kind: 'all', ...playedCountRead(group.id, ctx.nowIso) },
+    { kind: 'first', ...olderLeftOf(ctx, group) },
     // Asked again further down: the cash out requests, and the motion rows (organizer once, player twice).
     { kind: 'all', ...pendingRequestsRead(group.id) },
     { kind: 'first', ...motionSettingRead(group.id, 'admin') },
@@ -292,9 +305,10 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
   const settings = settingsOf(group);
   const players = await getPlayers(ctx.db, group.id);
   // Zip 184: about the last month of past games, plus one more month for each tap of "Older" (?older=N).
-  const older = Math.min(60, Math.max(0, Math.trunc(Number(ctx.url.searchParams.get('older') ?? 0)) || 0));
+  const older = olderTapsOf(ctx);
   const cutoffMs = historyCutoffMs(ctx.nowMs, older);
-  const { sessions, rosters, ledger, reserved, since } = await moneyPictureOf(ctx, group, older ? cutoffMs : undefined);
+  // Money opens this month and last month from this answer, so it always reaches the start of last month.
+  const { sessions, rosters, ledger, reserved, since } = await moneyPictureOf(ctx, group, Math.min(lastMonthStartMs(ctx.nowMs, group.timezone), older ? cutoffMs : Infinity));
   const organizerId = await organizerIdOf(ctx.db, group);
   // Zip 121b only-me rule (shared/autoIn.ts): while auto-in is on (the sync's switch), a game with only the organizer in counts as nobody in.
   const cr = await courtReserveFlags(ctx, group.id);
@@ -478,7 +492,6 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
       ...(gameDay.on && s.courts === 2 && courtOrNull(s.court2) !== null ? { courtNum2: courtOrNull(s.court2)! } : {}),
     };
   });
-  const stillOpen = new Set(sessionViews.filter((s) => s.pastOpen).map((s) => s.id));
   // Zip 15 (server/secondChance.ts): the Home cards, only while on (off: this answer is exactly main's).
   const secondChance = await secondChanceFlags(ctx, group.id);
   // Zip 121 "CourtReserve sync" (server/courtReserve.ts): the court alert cards, only while on (off: this answer is exactly main's). Its one
@@ -699,8 +712,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     history: {
       since,
       cutoff: new Date(cutoffMs).toISOString(),
-      // A game already listed because it is still open does not count.
-      more: [...startsOf].some(([id, at]) => at >= visibleFrom(group) && Date.parse(at) <= cutoffMs && !stillOpen.has(id)),
+      more: !!(await firstOf(ctx.db, olderLeftOf(ctx, group, cutoffMs))),
     },
   };
 }
