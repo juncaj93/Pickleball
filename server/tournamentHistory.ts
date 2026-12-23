@@ -131,7 +131,7 @@ async function plannedFinished(ctx: Ctx): Promise<Finished> {
 async function quickOne(ctx: Ctx, id: string): Promise<Finished> {
   const group = await requireAdmin(ctx);
   if (!(await quickFlags(ctx, group.id)).on) throw new HttpError(404, 'not_found', 'This tournament is not in History.');
-  const q = await quickFinished(ctx, group.id, id);
+  const q = await quickFinished(ctx, group, id);
   return { tz: group.timezone, t: q.t, results: q.results.map((r) => ({ ...r, medal: 0, award: null }) as unknown as ResultRow), day: q.day, signups: q.signups, tickets: q.tickets, ledger: [], orgId: null, quick: { early: q.early } };
 }
 

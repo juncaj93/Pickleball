@@ -13,3 +13,12 @@
     grid-auto-flow: row;
   }
 }
+
+/* The game changed after this was set up. */
+.qt-note {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--text);
+}

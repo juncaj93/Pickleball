@@ -5,6 +5,7 @@
 -- standings code runs on them (server/quick.ts quickDb).
 --   quick_tourneys  one row per Quick tourney: its game (session_id), the format, the courts and the time, and at the end the final standings.
 --                   status: 'tickets' (set up or being played: the word the shared night code reads), 'ended', 'canceled' (thrown away).
+--                   game_starts_at, game_ends_at: the game's own times it was set up with (the game moved later: it follows).
 --   quick_people    who plays: a player (person_of) or a guest (person_of NULL, guest_of = the player who brought them). `player_id` is this
 --                   row's own id: the shared code calls it that, and a guest has no players row.
 -- No table here points at an existing table (plain ids), so nothing that removes a player or a game can ever be stopped by a Quick tourney.
@@ -22,6 +23,8 @@ CREATE TABLE quick_tourneys (
   final_date TEXT NOT NULL,
   start_minutes INTEGER NOT NULL,
   minutes INTEGER NOT NULL CHECK (minutes > 0),
+  game_starts_at TEXT NOT NULL,
+  game_ends_at TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'tickets' CHECK (status IN ('tickets', 'ended', 'canceled')),
   teams_at TEXT,
   paused_at TEXT,

@@ -10984,3 +10984,15 @@ History > Activity player filter (/api/admin/activity?player=id; older lines tha
 - Tests on the final code: unit 5,768 passed, 13 skipped, 0 failed. Browser: all 145 scripts green (131 in one run, a container restart, then the other 14). Three failed in the first part and passed after: zip146 and zip131 (shared a port), zip169-preview (looked too early). zip48 is run by hand (compares with main): only its reload, no signal and deep link checks were run.
 - Open pages: the live version before this one has none for parts of the player page, so a page left open since before this deploy may still need one refresh by hand.
 - LIVE Tue Dec 22, 2026, about 10:18 PM Eastern (override flag; the game was over and finalized). Deployment 92fbc543-2952-4383-a95a-b0c560658778 (commit d489c95), rollback 96c0fd92-a66f-4c15-a986-ae804b9af9fd (no database step; Workers not redeployed). Restore point export-20261223031426; Time Travel 0000418e-00000000-0000514a-d2c4e44832b3803022cf36dff3b6355c. Integrity checks all 0 before and after.
+
+## 🎾183.quick tourney (Wed Dec 23, 2026; database change: migration 0040; NOT on live, waits for Alex's walk of the preview)
+
+- A fun tournament made from a normal game: the game's gear > Quick tourney (6 or more in). Rules: docs/SITE_RULES.md, "Quick tourney". Switch: Settings > Feature switches > Quick tourney (`quick_tourney_on`), OFF on live, ON on the preview; private test `/admin?quicktourney=on`.
+- Built on the planned tournaments' own night code. `server/quick.ts` hands that code a database wrapper (`quickDb`) that points its statements at five twin tables, so a planned tournament is never read or written. Ids start with `00183000-`; the shared routes branch on that.
+- Migration `0040_quick_tourney`: five new tables, nothing existing changed. Backup file version 6 carries them (older files still restore).
+- Going live, in this order: `git fetch` and check that no other zip took 0040; no game on; back up the database; apply 0040 on live; deploy the site; deploy the clock Worker (its weekly file is version 6); leave the switch off until Alex turns it on.
+- Rollback: the previous deployment. The old code never reads the new tables, so the database stays as it is.
+- Speed: no new database trips on Admin Home, player Home or History. The admin first load grew about 3 KB (budget raised on purpose in scripts/speed-budget.json); the setup sheet is its own file, loaded when the gear opens.
+- Also fixed on the way: rows on the planned Pairs sheet had lost their side padding.
+- Preview steps: `/admin?step=1` to `/admin?step=8`, plus `&as=Vic` (docs/PREVIEW_FAKE_DB.md). Only for this zip: `server/zip183Test.ts`.
+- Tests: tests/zip183-quick.test.ts, tests/zip183-stages.test.ts, e2e/zip183.cjs, and the Quick tourney screens in e2e/zip181-sweep.cjs.

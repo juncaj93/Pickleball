@@ -166,6 +166,27 @@ async function main() {
     await done(p);
   });
 
+  await check('D2 someone drops before the first score: a line on Alex’s card says so, setup needs 6 in', async () => {
+    // 40 minutes before the game: set up now, it starts with the game.
+    const p = await step('2');
+    await p.page.locator('[data-qt-start]').waitFor({ timeout: 30000 });
+    await w.setClock(now - 40 * 60_000);
+    await p.page.goto(`${w.BASE}/admin`);
+    await p.page.locator(`[data-game-gear="${GAME}"]`).click({ timeout: 30000 });
+    await p.page.locator('[data-menu-quick]').click();
+    await p.page.locator('[data-qt-start]').click();
+    await p.page.locator('[data-qt-home="night"]').waitFor({ timeout: 15000 });
+    assert((await p.page.locator('[data-qt-moved]').count()) === 0, 'a line with everyone in');
+    const rowan = (await w.call('GET', '/api/admin/dashboard')).players.find((x) => x.name === 'Rowan').id;
+    await w.call('POST', `/api/admin/sessions/${GAME}/roster`, { playerId: rowan, action: 'withdraw' });
+    await p.page.reload();
+    await p.page.locator('[data-qt-moved]').waitFor({ timeout: 15000 });
+    assert(/^Rowan is not in the game now\. To play with who is in/.test(flat(await p.page.locator('[data-qt-moved]').innerText())), await p.page.locator('[data-qt-moved]').innerText());
+    await p.page.screenshot({ path: path.join(SHOTS, 'D2-dropped.png'), fullPage: true });
+    await w.setClock(now);
+    await done(p);
+  });
+
   await check('E End early asks first; Throw it away takes it off every screen', async () => {
     let p = await step('6a');
     await p.page.locator('[data-qt-end-early]').click({ timeout: 30000 });

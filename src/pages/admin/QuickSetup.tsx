@@ -2,7 +2,7 @@
 // gear opens (src/pages/admin/QuickTourney.tsx), so Admin Home's first load does not carry it.
 import { useState } from 'react';
 import type { AdminSessionView } from '../../../shared/api';
-import { QUICK, QUICK_FORMATS, type QuickFormat, quickNeeds, quickPeople, quickProblem, quickTight, quickTimes } from '../../../shared/quickTourney';
+import { QUICK, QUICK_FORMATS, QUICK_MIN_IN, type QuickFormat, quickNeeds, quickPeople, quickProblem, quickTight, quickTimes } from '../../../shared/quickTourney';
 import { formatTime, localParts } from '../../../shared/time';
 import { api, ApiError } from '../../lib';
 import { Sheet, useToast } from '../../ui';
@@ -32,7 +32,8 @@ export function SetupSheet({ ctx, s, onClose }: { ctx: AdminCtx; s: AdminSession
   const p = localParts(from, tz);
   const gameStart = p.hour * 60 + p.minute;
   const time = quickTimes(gameStart, (Date.parse(s.endsAt) - from) / 60_000, gameStart + (nowMs - from) / 60_000);
-  const why = quickProblem(format, n, time.minutes);
+  // Someone dropped while this was open: the same rule as the gear's row.
+  const why = people.length < QUICK_MIN_IN ? `Needs ${QUICK_MIN_IN} or more in the game.` : quickProblem(format, n, time.minutes);
   const tight = quickTight(format, n, s.courts === 2 ? 2 : 1, time.start, time.minutes);
   const later = time.start === gameStart && nowMs < from;
   const flip = (key: string) =>

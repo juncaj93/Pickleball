@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { quickNeeds, quickPeople, quickProblem, quickTimes } from '../shared/quickTourney';
 import { quickSql } from '../server/quick';
+import { readLastScreen, saveLastScreen } from '../src/lastScreen';
 import { adminTour, books } from './zip58-world';
 import { admin, cardOf, dashOf, everyone, homeOf, playAll, type Quick, quickOf, quickWorld, start, theRest } from './zip183-world';
 import { playerPhone } from './harness';
@@ -196,7 +197,13 @@ describe('who and when', () => {
     q = await quickOf(ctx);
     expect(q.tour.startedEarly).toBeTruthy();
     expect((await cardOf(ctx, 'Casey')).day.started).toBe(true);
-    // Never ended: gone from the players the next day, still the organizer's to end or throw away.
+    // Never ended, no score: gone from everyone the next day. One score in: still the organizer's to end or throw away.
+    const at = ctx.app.now;
+    ctx.app.now = ctx.startMs + 14 * 3_600_000;
+    expect(await cardOf(ctx, 'Casey')).toBeUndefined();
+    expect(await quickOf(ctx)).toBeUndefined();
+    ctx.app.now = at;
+    await playAll(ctx, id, 1);
     ctx.app.now = ctx.startMs + 14 * 3_600_000;
     expect(await cardOf(ctx, 'Casey')).toBeUndefined();
     expect((await quickOf(ctx)).id).toBe(id);
@@ -216,6 +223,90 @@ describe('who and when', () => {
     expect((await quickOf(ctx)).tour.rounds.sits.length).toBeGreaterThan(0);
     await playAll(ctx, id);
     expect((await end(ctx, id)).status).toBe(200);
+  });
+});
+
+describe('the game’s own time (review, Dec 23)', () => {
+  it.each(['americano', 'doubles'] as const)('%s with 45 minutes left: a short night, never a 3 hour one', async (format) => {
+    const ctx = await quickWorld();
+    ctx.app.now = ctx.startMs + 75 * 60_000;
+    expect((await start(ctx, format)).status).toBe(200);
+    const q = await quickOf(ctx);
+    expect(q.tour.minutes).toBe(45);
+    const games = (q.tour.rounds ?? q.tour.day).games;
+    expect(games[0].playTo).toBe(7);
+    // 2 games at a time, about 12 minutes each at the shortest.
+    if (format === 'americano') expect(Math.max(...games.map((g: any) => g.round))).toBeLessThanOrEqual(3);
+  });
+
+  it('started past midnight in a game from the evening before: it is that night, not already over', async () => {
+    const ctx = await quickWorld({ hours: 6 });
+    ctx.app.now = ctx.startMs + (4 * 60 + 20) * 60_000;
+    expect((await start(ctx, 'americano')).status).toBe(200);
+    const q = await quickOf(ctx);
+    expect(q.tour).toMatchObject({ start: 1460, minutes: 100, over: false });
+    expect((await cardOf(ctx, 'Casey')).day.started).toBe(true);
+    await playAll(ctx, q.id, 1);
+  });
+
+  it('the game moves or gets longer before the first score: the night follows; after it, the plan stays', async () => {
+    const ctx = await quickWorld();
+    ctx.app.now = ctx.startMs - 5 * 3_600_000;
+    const id = (await start(ctx, 'americano')).data.id;
+    const move = (days: number, hours: number) =>
+      ctx.app.db.raw.prepare('UPDATE sessions SET starts_at = ?, ends_at = ?, court = 7 WHERE id = ?').run(new Date(ctx.startMs + days * 86_400_000).toISOString(), new Date(ctx.startMs + days * 86_400_000 + hours * 3_600_000).toISOString(), ctx.sid);
+    const was = (await quickOf(ctx)).tour.finalDate;
+    move(1, 3);
+    const q = await quickOf(ctx);
+    expect(q.tour.finalDate > was).toBe(true);
+    expect(q.tour.minutes).toBe(180);
+    expect(q.tour.rounds.courtNumbers).toEqual([7, 6]);
+    ctx.app.now = ctx.startMs + 60_000;
+    expect(await cardOf(ctx, 'Casey')).toBeUndefined();
+    ctx.app.now = ctx.startMs + 86_400_000 + 60_000;
+    expect((await cardOf(ctx, 'Casey')).day.started).toBe(true);
+    await playAll(ctx, id, 1);
+    move(1, 2);
+    expect((await quickOf(ctx)).tour).toMatchObject({ minutes: 180, start: 1200 });
+  });
+
+  it('choosing teams too long: Lock teams is off with the reason, and the server says the same', async () => {
+    const ctx = await quickWorld();
+    const id = (await start(ctx, 'partner')).data.id;
+    ctx.app.now = ctx.startMs + 100 * 60_000;
+    const q = await quickOf(ctx);
+    expect(q.tour.day).toMatchObject({ canDraft: false, why: 'Not enough time left in this game.' });
+    expect((await admin(ctx, id, 'teams', { action: 'pairs' })).status).toBe(409);
+    expect((await admin(ctx, id, 'teams', { action: 'count', count: 8 })).status).toBe(409);
+  });
+
+  it('the phone’s saved copy: tonight’s results stay in it, and leave it the next day like the site’s', async () => {
+    const ctx = await quickWorld();
+    const id = (await start(ctx, 'americano')).data.id;
+    await playAll(ctx, id);
+    await end(ctx, id);
+    const late = Date.parse(new Date(ctx.startMs + 3 * 3_600_000).toISOString()); // 11 PM
+    ctx.app.now = late;
+    const v = await homeOf(ctx, 'Casey');
+    let text = '';
+    const store = { getItem: () => text, setItem: (_k: string, x: string) => void (text = x), removeItem: () => void (text = '') };
+    saveLastScreen('plain', { ...v, lastScreen: true }, late, store);
+    expect(readLastScreen('plain', late + 30 * 60_000, store)!.view.quickTourney?.id).toBe(id);
+    expect(readLastScreen('plain', late + 75 * 60_000, store)!.view.quickTourney).toBeUndefined();
+  });
+
+  it('a renamed player has the new name everywhere, a finished one in History too', async () => {
+    const ctx = await quickWorld();
+    const id = (await start(ctx, 'americano')).data.id;
+    const rename = (name: string) => ctx.app.db.raw.prepare('UPDATE players SET display_name = ? WHERE id = ?').run(name, ctx.byName.Casey);
+    rename('Cassidy');
+    expect((await quickOf(ctx)).tour.rounds.players.map((p: any) => p.name)).toContain('Cassidy');
+    await playAll(ctx, id);
+    await end(ctx, id);
+    rename('Cass');
+    const d = (await ctx.organizer.call('GET', `/api/admin/tournament-history/${id}`)).data;
+    expect(d.standings.map((s: any) => s.name)).toContain('Cass');
+    expect(JSON.stringify(d)).not.toContain('Cassidy');
   });
 });
 

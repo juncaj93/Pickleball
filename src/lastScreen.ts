@@ -14,7 +14,8 @@ import type { GroupView, PlayerSessionView } from '../shared/api';
 import type { PlayerTicketsView, PlayerTournamentView, TourAwardsView } from '../shared/tournament';
 import { ticketStateOf } from '../shared/tournamentNudge';
 import { LAST_SCREEN_MAX_AGE_MS } from '../shared/speed';
-import { formatShortDate, formatTime, formatWeekday } from '../shared/time';
+import { formatShortDate, formatTime, formatWeekday, localParts } from '../shared/time';
+import { startMsOf } from '../shared/tournamentTickets';
 
 /** "as of 2:14 PM" (Eastern, 12-hour); a copy from an earlier day says the day too: "as of Fri 2:14 PM". */
 export function asOfText(savedAt: number, tz: string, nowMs = Date.now()): string {
@@ -308,6 +309,14 @@ export function clearLastScreen(store: Store | null = browserStore()): void {
   }
 }
 
+/** Its day is over (and an hour after its end, for a game that runs past midnight). */
+function quickOver(t: PlayerTournamentView, tz: string, nowMs: number): boolean {
+  if (!t.finalDate) return false;
+  const p = localParts(nowMs, tz);
+  const today = `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
+  return today > t.finalDate && nowMs >= startMsOf(t.finalDate, t.start, tz) + ((t.minutes ?? 0) + 60) * 60_000;
+}
+
 /**
  * The saved copy for this address, ready to draw (games that have ended since are left out, the clock is now), or null. Anything
  * old, from another build or address, or unreadable is thrown away.
@@ -342,7 +351,10 @@ export function readLastScreen(page: string, nowMs = Date.now(), store: Store | 
       ) &&
       (saved.layout.above === undefined || (Array.isArray(saved.layout.above) && saved.layout.above.every((a) => !!a && typeof a.top === 'number' && typeof a.h === 'number' && typeof a.kind === 'string')));
     const { layout: _layout, ...rest } = saved;
-    return { ...rest, ...(goodLayout ? { layout: saved.layout } : {}), view: { ...saved.view, now: new Date(nowMs).toISOString(), sessions } };
+    // Zip 183: last night's Quick tourney leaves the copy when the site drops it (server/quick.ts onItsDay), and the sizes measured with it.
+    const { quickTourney: quick, ...others } = saved.view;
+    const gone = !!quick && quickOver(quick, saved.view.group?.timezone ?? 'America/New_York', nowMs);
+    return { ...rest, ...(goodLayout && !gone ? { layout: saved.layout } : {}), view: { ...(gone ? (others as GroupView) : saved.view), now: new Date(nowMs).toISOString(), sessions } };
   } catch {
     clearLastScreen(store);
     return null;

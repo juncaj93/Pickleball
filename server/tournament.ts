@@ -819,7 +819,9 @@ export function nightOf(t: TournamentRow, tz: string): { start: number; end: num
  * to 10:00 PM" on the Finalize screen, stored in the existing start_minutes and minutes columns; no new column). Before a date is picked the
  * screens show the plan's estimate instead (startSetOf is false then).
  */
-export function realTimes(t: Pick<TournamentRow, 'start_minutes' | 'minutes'>): { start: number; minutes: number } {
+export function realTimes(t: Pick<TournamentRow, 'start_minutes' | 'minutes'> & { quick?: true }): { start: number; minutes: number } {
+  // Zip 183: a Quick tourney has its game's time as it is: 45 minutes left, or a start past midnight (1440 and up) in a game from the day before.
+  if (t.quick) return { start: t.start_minutes, minutes: t.minutes };
   const start = Number.isInteger(t.start_minutes) && t.start_minutes >= 0 && t.start_minutes < 1440 ? t.start_minutes : NIGHT_START_MINUTES;
   const minutes = Number.isInteger(t.minutes) && t.minutes >= 60 && t.minutes <= 360 ? t.minutes : NIGHT_END_MINUTES - NIGHT_START_MINUTES;
   return { start, minutes };

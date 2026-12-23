@@ -247,6 +247,8 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
   const quickTourney =
     stampQuick !== undefined && !viewAsName && (me?.id ?? null) === meId
       ? stampQuick
+      : !me
+        ? null
       : await quickRows(ctx, group)
           .then((rows) => playerQuickFrom(ctx, group, me?.id ?? null, !!viewAsName, rows))
           .catch(() => null);

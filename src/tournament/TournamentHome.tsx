@@ -328,6 +328,8 @@ export default function TournamentHome({ t: real, onChanged, pay, notice, countd
   const takeBackRef = useRef<(() => void) | null>(null);
   takeBackRef.current = () => void takeBack();
   useEffect(() => {
+    // Zip 183: that row is the planned tournament's; a Quick tourney's card beside it never answers for it.
+    if (t.quick) return undefined;
     const on = () => slimRef.current?.();
     const off = () => takeBackRef.current?.();
     window.addEventListener(TOUR_ROW_ACTION, on);
@@ -336,7 +338,7 @@ export default function TournamentHome({ t: real, onChanged, pay, notice, countd
       window.removeEventListener(TOUR_ROW_ACTION, on);
       window.removeEventListener(TOUR_ROW_UNPAID, off);
     };
-  }, []);
+  }, [t.quick]);
 
   // Zip 79: an ended tournament is one row (the name and Standings); on the night a player in it keeps Your rounds / Your games under it, and an
   // Americano night plays Zip 77's reveal first on this phone (RoundsBody: the row takes the card's top once the board is closed).

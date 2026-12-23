@@ -53,6 +53,7 @@ import {
   QUICK_ID,
   QUICK_MIDDLE_LEVEL,
   QUICK_MIN_IN,
+  QUICK_MIN_MINUTES,
   quickAllowed,
   type QuickFormat,
   type QuickHistoryRow,
@@ -131,6 +132,8 @@ interface QuickRow {
   final_date: string;
   start_minutes: number;
   minutes: number;
+  game_starts_at: string;
+  game_ends_at: string;
   status: string;
   teams_at: string | null;
   paused_at: string | null;
@@ -147,6 +150,12 @@ interface QuickRow {
   teams_json: string;
   games_json: string;
   ties_json: string;
+  /** The game as it is now. */
+  now_starts: string | null;
+  now_ends: string | null;
+  now_courts: number | null;
+  now_court: number | null;
+  now_court2: number | null;
 }
 
 const PERSON_COLS = ['id', 'person_of', 'display_name', 'picked_level', 'joined_at', 'partner_id', 'partner_at', 'team_name', 'pair_ok', 'updated_at'] as const;
@@ -156,9 +165,12 @@ const GAME_COLS = [
   'result_at', 'result_by', 'skipped', 'seat_a', 'seat_b', 'score_a', 'score_b', 'created_at', 'updated_at',
 ] as const;
 const TIE_COLS = ['id', 'tournament_id', 'tie_key', 'kind', 'bye_seat', 'picks', 'game_a', 'game_b', 'spun_by', 'spun_at', 'created_at', 'updated_at'] as const;
+/** A player's name as it is today (a rename shows everywhere, a finished one in History too); a guest's as it was written down. */
+const LIVE_NAME = '(CASE WHEN x.person_of IS NULL THEN x.display_name ELSE COALESCE((SELECT p.display_name FROM players p WHERE p.id = x.person_of), x.display_name) END)';
+const PEOPLE_SQL = (): string => rowsSql('quick_people', PERSON_COLS, 'people_json');
 /** One table's rows as one JSON column (rows as arrays: D1 allows 32 arguments a call), so a whole night is ONE row of ONE statement. */
 const rowsSql = (table: string, cols: readonly string[], as: string) =>
-  `(SELECT json_group_array(json_array(${cols.map((c) => `x.${c}`).join(', ')})) FROM ${table} x WHERE x.tournament_id = q.id) AS ${as}`;
+  `(SELECT json_group_array(json_array(${cols.map((c) => (c === 'display_name' ? LIVE_NAME : `x.${c}`)).join(', ')})) FROM ${table} x WHERE x.tournament_id = q.id) AS ${as}`;
 function rowsOf<T>(json: string, cols: readonly string[]): T[] {
   return (JSON.parse(json || '[]') as unknown[][]).map((r) => Object.fromEntries(cols.map((c, i) => [c, r[i]])) as T);
 }
@@ -167,15 +179,16 @@ let nightText: string | null = null;
 /** One night, whole. Built at the first use (the tournament files point at each other: at load time their names may not be there yet). */
 const nightSql = (): string =>
   (nightText ??= `SELECT q.*, ${markDetailSql(START_TASK, 'q.id')} AS started_early, ${markDetailSql(LATE_TASK, 'q.id')} AS late_json, ${markDetailSql(MAYBE_TASK, 'q.id')} AS maybe_json,
-    ${rowsSql('quick_people', PERSON_COLS, 'people_json')}, ${rowsSql('quick_teams', TEAM_COLS, 'teams_json')}, ${rowsSql('quick_games', GAME_COLS, 'games_json')}, ${rowsSql('quick_ties', TIE_COLS, 'ties_json')}
-  FROM quick_tourneys q`);
+    s.starts_at AS now_starts, s.ends_at AS now_ends, s.courts AS now_courts, s.court AS now_court, s.court2 AS now_court2,
+    ${PEOPLE_SQL()}, ${rowsSql('quick_teams', TEAM_COLS, 'teams_json')}, ${rowsSql('quick_games', GAME_COLS, 'games_json')}, ${rowsSql('quick_ties', TIE_COLS, 'ties_json')}
+  FROM quick_tourneys q LEFT JOIN sessions s ON s.id = q.session_id`);
 
 /** The screens' one read: every Quick tourney being played (its game not canceled) and the ones that ended today or yesterday. */
 export function quickRead(groupId: string, nowMs: number, tz: string): ReadSpec {
   const from = todayKey(nowMs - 86_400_000, tz);
   return {
     sql: `${nightSql()} WHERE q.group_id = ? AND (q.status = 'tickets' OR (q.status = 'ended' AND q.final_date >= ?))
-      AND (SELECT s.status FROM sessions s WHERE s.id = q.session_id) IS NOT 'canceled' ORDER BY CASE q.status WHEN 'tickets' THEN 0 ELSE 1 END, q.created_at DESC`,
+      AND s.status IS NOT 'canceled' ORDER BY CASE q.status WHEN 'tickets' THEN 0 ELSE 1 END, q.created_at DESC`,
     values: [groupId, from],
   };
 }
@@ -195,7 +208,24 @@ export interface QuickNight {
   playerOf: Map<string, string>;
 }
 
-export function nightFrom(row: QuickRow): QuickNight {
+/**
+ * The game was moved, or made longer or shorter, since this was set up: until the first score it follows the game's own date and time (as if it
+ * had been set up on the game as it is now). From the first score on the night keeps its plan. The court numbers always follow.
+ */
+function followGame(row: QuickRow, tz: string): QuickRow {
+  if (row.status !== 'tickets' || !row.now_starts || !row.now_ends) return row;
+  let out = row;
+  const nums = (row.courts === 2 ? [row.now_court, row.now_court2] : [row.now_court]).filter((x): x is number => typeof x === 'number');
+  if ((row.now_courts === 2 ? 2 : 1) === row.courts && nums.length === row.courts) out = { ...out, court_numbers: JSON.stringify(nums) };
+  if ((row.now_starts === row.game_starts_at && row.now_ends === row.game_ends_at) || rowsOf<GameRow>(row.games_json, GAME_COLS).some(hasScore)) return out;
+  const began = Date.parse((row.pick_partner === 1 ? row.teams_at : null) ?? row.created_at);
+  const time = timesOf({ starts_at: row.now_starts, ends_at: row.now_ends }, tz, began);
+  if (time.minutes < QUICK_MIN_MINUTES) return out;
+  return { ...out, final_date: time.date, start_minutes: time.start, minutes: time.minutes, game_starts_at: row.now_starts, game_ends_at: row.now_ends };
+}
+
+export function nightFrom(saved: QuickRow, tz: string): QuickNight {
+  const row = followGame(saved, tz);
   const people = rowsOf<Person>(row.people_json, PERSON_COLS);
   const signups = people.map(
     (p) => ({ ...p, player_id: p.id, tournament_id: row.id, is_active: 1, status: 'in', approved_level: null, dates: JSON.stringify([row.final_date]), backed_out_at: null, first_level: null, created_at: p.joined_at }) as unknown as SignupRow,
@@ -206,6 +236,7 @@ export function nightFrom(row: QuickRow): QuickNight {
   );
   const t = {
     id: row.id,
+    quick: true,
     group_id: row.group_id,
     name: row.name,
     size: people.length,
@@ -264,9 +295,9 @@ export function withQuickRead<Row>(tour: TourReads<Row> | null, quick: ReadSpec 
   };
 }
 
-async function nightById(db: D1Database, groupId: string, id: string): Promise<QuickNight | null> {
+async function nightById(db: D1Database, groupId: string, tz: string, id: string): Promise<QuickNight | null> {
   const row = await db.prepare(`${nightSql()} WHERE q.id = ? AND q.group_id = ?`).bind(id, groupId).first<QuickRow>();
-  return row ? nightFrom(row) : null;
+  return row ? nightFrom(row, tz) : null;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -289,6 +320,9 @@ function adminViewOf(n: QuickNight, tz: string, nowMs: number): AdminQuickView {
   const pairing = isPairing(n);
   const end = pairing ? null : endViewOf(n, tz, nowMs);
   const startsMs = startMsOf(t.final_date!, t.start_minutes, tz);
+  const day = format === 'doubles' ? adminDayView(t, format, n.signups, n.tickets, n.day, tz, nowMs) : null;
+  // Choosing teams took too long: Lock teams is off with the reason (the server would say the same).
+  const late = pairing && n.row.now_starts && n.row.now_ends ? quickProblem('partner', n.signups.length, timesOf({ starts_at: n.row.now_starts, ends_at: n.row.now_ends }, tz, nowMs).minutes) : null;
   const tour: AdminTournamentView = {
     id: t.id,
     name: t.name,
@@ -309,7 +343,7 @@ function adminViewOf(n: QuickNight, tz: string, nowMs: number): AdminQuickView {
     ...(n.row.pick_partner === 1 ? { pickPartner: true as const } : {}),
     ...(startNowOpen({ ...t, court_numbers: '[1]' }, format, tz, nowMs) ? { startNow: true as const } : {}),
     ...(t.started_early && nightStartMs(t, tz) < startsMs ? { startedEarly: t.started_early } : {}),
-    ...(format === 'doubles' ? { day: adminDayView(t, format, n.signups, n.tickets, n.day, tz, nowMs) } : { rounds: adminRoundsView(t, n.signups, n.tickets, n.day.games, tz, nowMs) }),
+    ...(day ? { day: late ? { ...day, canDraft: false, why: late } : day } : { rounds: adminRoundsView(t, n.signups, n.tickets, n.day.games, tz, nowMs) }),
     ...(end ? { end } : {}),
     ticketCents: 0,
     championCreditCents: 0,
@@ -334,7 +368,19 @@ function adminViewOf(n: QuickNight, tz: string, nowMs: number): AdminQuickView {
 
 /** The dashboard's `quick`: every Quick tourney set up or being played (from the rows the screen's own trip read). */
 export function adminQuickFrom(rows: unknown[], tz: string, nowMs: number): AdminQuickView[] {
-  return (rows as QuickRow[]).filter((r) => r.status === 'tickets').map((r) => adminViewOf(nightFrom(r), tz, nowMs));
+  return (rows as QuickRow[])
+    .filter((r) => r.status === 'tickets')
+    .flatMap((r) => {
+      // One row that cannot be read never takes the organizer's Home with it.
+      try {
+        const n = nightFrom(r, tz);
+        // Never played (no score, or the teams never chosen) and its day is over: nothing to end or keep, so it leaves Home by itself.
+        return !n.day.games.some(hasScore) && !onItsDay(n.t, tz, nowMs) ? [] : [adminViewOf(n, tz, nowMs)];
+      } catch (err) {
+        console.error('quick tourney', r.id, err);
+        return [];
+      }
+    });
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -346,7 +392,8 @@ interface SavedResults {
 }
 const savedOf = (row: QuickRow): ResultSource[] => {
   try {
-    return ((JSON.parse(row.results ?? 'null') as SavedResults | null)?.rows ?? []).filter((r) => r && typeof r.display_name === 'string');
+    const names = new Map(rowsOf<Person>(row.people_json, PERSON_COLS).map((p) => [p.id, p.display_name]));
+    return ((JSON.parse(row.results ?? 'null') as SavedResults | null)?.rows ?? []).filter((r) => r && typeof r.display_name === 'string').map((r) => ({ ...r, display_name: names.get(r.player_id) ?? r.display_name }));
   } catch {
     return [];
   }
@@ -368,7 +415,7 @@ export async function playerQuickFrom(ctx: Ctx, group: GroupRow, playerId: strin
   if (!playerId) return null;
   const tz = group.timezone;
   for (const row of rows as QuickRow[]) {
-    const n = nightFrom(row);
+    const n = nightFrom(row, tz);
     const me = n.personOf.get(playerId);
     const { t } = n;
     if (!me || isPairing(n) || !onItsDay(t, tz, ctx.nowMs)) continue;
@@ -451,8 +498,13 @@ const ctxOf = (ctx: Ctx, n: QuickNight): Ctx => ({ ...ctx, db: quickDb(ctx.db), 
 
 async function openNight(ctx: Ctx, group: GroupRow, id: string): Promise<QuickNight> {
   if (!(await quickFlags(ctx, group.id)).on) throw new HttpError(403, 'quick_off', 'Quick tourney is switched off.');
-  const n = await nightById(ctx.db, group.id, id);
+  const n = await nightById(ctx.db, group.id, group.timezone, id);
   if (!n || n.row.status !== 'tickets') throw new HttpError(409, 'tournament_changed', LOOK_AGAIN);
+  // The game's new time is written down before anything else is, so the first score keeps it.
+  await ctx.db
+    .prepare("UPDATE quick_tourneys SET final_date = ?, start_minutes = ?, minutes = ?, game_starts_at = ?, game_ends_at = ? WHERE id = ? AND status = 'tickets' AND (game_starts_at <> ? OR game_ends_at <> ?)")
+    .bind(n.row.final_date, n.row.start_minutes, n.row.minutes, n.row.game_starts_at, n.row.game_ends_at, id, n.row.game_starts_at, n.row.game_ends_at)
+    .run();
   return n;
 }
 
@@ -479,6 +531,8 @@ export async function quickGames(ctx: Ctx, body: Record<string, unknown>) {
 /** POST /api/admin/tournament/<quick id>/teams: a team's name, a swap before it starts, and Pick your partner's Lock teams (then it begins). */
 export async function quickTeams(ctx: Ctx, body: Record<string, unknown>) {
   const { group, n } = await adminNight(ctx);
+  // The planned tournaments' player count has no meaning here (who plays was picked at the start).
+  if (body.action === 'count') bad('tournament_changed', LOOK_AGAIN);
   if (body.action !== 'pairs' || !isPairing(n)) return teamsAction(ctxOf(ctx, n), body);
   // Choosing teams took a while: the time left counts from now.
   const game = await ctx.db.prepare('SELECT starts_at, ends_at FROM sessions WHERE id = ?').bind(n.row.session_id).first<{ starts_at: string; ends_at: string }>();
@@ -487,8 +541,8 @@ export async function quickTeams(ctx: Ctx, body: Record<string, unknown>) {
   const why = quickProblem('partner', n.signups.length, time.minutes);
   if (why) bad('cannot_start', why);
   await ctx.db
-    .prepare("UPDATE quick_tourneys SET final_date = ?, start_minutes = ?, minutes = ?, updated_at = ? WHERE id = ? AND status = 'tickets' AND teams_at IS NULL")
-    .bind(time.date, time.start, time.minutes, ctx.nowIso, n.t.id)
+    .prepare("UPDATE quick_tourneys SET final_date = ?, start_minutes = ?, minutes = ?, game_starts_at = ?, game_ends_at = ?, updated_at = ? WHERE id = ? AND status = 'tickets' AND teams_at IS NULL")
+    .bind(time.date, time.start, time.minutes, game!.starts_at, game!.ends_at, ctx.nowIso, n.t.id)
     .run();
   const t = { ...n.t, final_date: time.date, start_minutes: time.start, minutes: time.minutes };
   return teamsAction(ctxOf(ctx, { ...n, t }), body);
@@ -581,7 +635,7 @@ export async function startQuick(ctx: Ctx, body: Record<string, unknown>) {
   // Locked doubles: the fair draw (the planned tournaments' own), and its games. Americano's games are worked out from who plays.
   let teams: D1PreparedStatement[] = [];
   if (format === 'doubles') {
-    const t = { id, courts, minutes: time.minutes, start_minutes: time.start, pick_partner: null, maybe_json: null } as unknown as TournamentRow;
+    const t = { id, quick: true, courts, minutes: time.minutes, start_minutes: time.start, pick_partner: null, maybe_json: null } as unknown as TournamentRow;
     const pairs = draftTeams(ids.map((p): DraftPlayer => ({ id: p.id, name: p.name, level: p.level })));
     const ordered = withPools(pairs.map(([a, b], i) => ({ id: newId(), name: TEAM_NAMES[i] ?? `Team ${i + 1}`, a: a.id, b: b.id, total: a.level + b.level })).sort((x, y) => y.total - x.total));
     const { games, playTo } = gamesFor(t, ordered.length, ordered.map((x) => x.total));
@@ -593,9 +647,9 @@ export async function startQuick(ctx: Ctx, body: Record<string, unknown>) {
       ...(on ? [ctx.db.prepare("UPDATE quick_tourneys SET status = 'canceled', updated_at = ? WHERE id = ? AND status = 'tickets' AND teams_at IS NULL").bind(nowIso, on.id)] : []),
       ctx.db
         .prepare(
-          `INSERT INTO quick_tourneys (id, group_id, session_id, name, format, pick_partner, courts, court_numbers, final_date, start_minutes, minutes, teams_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO quick_tourneys (id, group_id, session_id, name, format, pick_partner, courts, court_numbers, final_date, start_minutes, minutes, game_starts_at, game_ends_at, teams_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .bind(id, group.id, sessionId, QUICK.name, format === 'americano' ? 'americano' : 'doubles', format === 'partner' ? 1 : null, courts, nums.length === courts ? JSON.stringify(nums) : null, time.date, time.start, time.minutes, format === 'doubles' ? nowIso : null, nowIso, nowIso),
+        .bind(id, group.id, sessionId, QUICK.name, format === 'americano' ? 'americano' : 'doubles', format === 'partner' ? 1 : null, courts, nums.length === courts ? JSON.stringify(nums) : null, time.date, time.start, time.minutes, game!.starts_at, game!.ends_at, format === 'doubles' ? nowIso : null, nowIso, nowIso),
       ...ids.map((p) =>
         ctx.db
           .prepare(
@@ -711,7 +765,7 @@ export async function throwAwayQuick(ctx: Ctx) {
 
 export const quickHistoryRead = (ctx: Ctx, groupId: string): ReadSpec => ({
   // The switch is asked inside the read (no row comes back while it is off for this phone), so History makes no trip more.
-  sql: `SELECT id, format, pick_partner, final_date, ended_early, results FROM quick_tourneys WHERE group_id = ? AND status = 'ended' AND (? = 1 OR (? = 1 AND EXISTS (${SWITCH_READ}))) ORDER BY final_date DESC, ended_at DESC`,
+  sql: `SELECT q.id, q.format, q.pick_partner, q.final_date, q.ended_early, q.results, ${PEOPLE_SQL()} FROM quick_tourneys q WHERE group_id = ? AND status = 'ended' AND (? = 1 OR (? = 1 AND EXISTS (${SWITCH_READ}))) ORDER BY final_date DESC, ended_at DESC`,
   values: [groupId, quickAllowed(ctx.env.QUICK_TOURNEY) && linkOn(ctx) ? 1 : 0, quickAllowed(ctx.env.QUICK_TOURNEY) ? 1 : 0, groupId, QUICK.task],
 });
 export const quickHistoryFrom = (rows: unknown[]): QuickHistoryRow[] =>
@@ -728,8 +782,8 @@ export const quickHistoryFrom = (rows: unknown[]): QuickHistoryRow[] =>
   });
 
 /** One finished Quick tourney with everything its page needs. */
-export async function quickFinished(ctx: Ctx, groupId: string, id: string) {
-  const n = await nightById(ctx.db, groupId, id);
+export async function quickFinished(ctx: Ctx, group: Pick<GroupRow, 'id' | 'timezone'>, id: string) {
+  const n = await nightById(ctx.db, group.id, group.timezone, id);
   if (!n || n.row.status !== 'ended') throw new HttpError(404, 'not_found', 'This tournament is not in History.');
   return { ...n, results: savedOf(n.row), early: n.row.ended_early === 1 };
 }
