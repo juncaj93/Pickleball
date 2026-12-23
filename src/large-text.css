@@ -194,6 +194,22 @@
   line-height: 1.2;
   padding-block: 8px;
 }
+/* Zip 184 (mock): the player picker, "Is this you?" and View as: three across, shorter buttons. Larger text (or a very narrow phone)
+   drops to two, then one. A name with a long word is set a little smaller, so it is not broken in the middle. */
+.name-grid.names-3 {
+  grid-template-columns: repeat(auto-fit, minmax(max(5.25rem, 30%), 1fr));
+  gap: 8px;
+}
+.name-grid.names-3 .btn {
+  min-height: 52px;
+  padding: 6px 4px;
+  font-size: 1.05rem;
+  border-radius: 12px;
+  line-height: 1.15;
+}
+.name-grid.names-3 .btn.name-long {
+  font-size: 0.86rem;
+}
 
 /* ---------- 6. The organizer's screens ---------- */
 section[aria-labelledby='sessions-title'],

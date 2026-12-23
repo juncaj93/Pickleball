@@ -363,6 +363,9 @@ export async function reopenFinalize(ctx: Ctx) {
   }
 }
 
+/** Why a Reopen is refused once credit from the game has moved on (no names: Alex, Zip 184). */
+const REOPEN_SPENT = 'Credit from this game was already used.';
+
 /** Zip 31: Reopen's own checks, as they will read once the game's shares have been moved to $0 (only for a game with extra time). */
 async function reopenPrecheck(ctx: Ctx, group: GroupRow, session: SessionRow) {
   const roster = await loadRoster(ctx.db, session.id);
@@ -375,7 +378,7 @@ async function reopenPrecheck(ctx: Ctx, group: GroupRow, session: SessionRow) {
     .all<{ pid: string; name: string; back: number; pot: number; reserved: number }>();
   const pot = (x: (typeof results)[number]) => x.pot + (back.get(x.pid) ?? 0);
   const spent = results.filter((x) => pot(x) < x.back).map((x) => x.name);
-  if (spent.length) throw new HttpError(409, 'credit_spent', `Can’t reopen: ${spent.join(' and ')} already used or got back credit from this game.`);
+  if (spent.length) throw new HttpError(409, 'credit_spent', REOPEN_SPENT);
   const requested = results.filter((x) => pot(x) >= x.back && pot(x) - x.reserved < x.back).map((x) => x.name);
   if (requested.length) throw new HttpError(409, 'refund_requested', reopenRequestedReason(requested));
   const flat = flatOf(session, settingsOf(group));
@@ -388,7 +391,7 @@ async function reopenPrecheck(ctx: Ctx, group: GroupRow, session: SessionRow) {
 async function reopenChecked(ctx: Ctx, group: GroupRow, session: SessionRow) {
   const blockers = await reopenBlockers(ctx, session.id);
   if (blockers.spent.length) {
-    throw new HttpError(409, 'credit_spent', `Can’t reopen: ${blockers.spent.join(' and ')} already used or got back credit from this game.`);
+    throw new HttpError(409, 'credit_spent', REOPEN_SPENT);
   }
   if (blockers.requested.length) throw new HttpError(409, 'refund_requested', reopenRequestedReason(blockers.requested));
   // A seat paid below the flat price with an I paid nobody confirmed would come out short and its cash would be
@@ -458,7 +461,7 @@ async function reopenChecked(ctx: Ctx, group: GroupRow, session: SessionRow) {
     if (taken.meta.changes === 0) {
       const late = await reopenBlockers(ctx, session.id);
       if (late.requested.length) throw new HttpError(409, 'refund_requested', reopenRequestedReason(late.requested));
-      if (late.spent.length) throw new HttpError(409, 'credit_spent', `Can’t reopen: ${late.spent.join(' and ')} already used or got back credit from this game.`);
+      if (late.spent.length) throw new HttpError(409, 'credit_spent', REOPEN_SPENT);
     }
     throw new HttpError(409, 'changed', 'This game just changed. Look again.');
   }

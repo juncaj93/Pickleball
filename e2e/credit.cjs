@@ -289,7 +289,7 @@ async function main() {
         const sum = squash(await page.locator('.money-sum').innerText());
         assert(/Credits owed \$14/.test(sum), `credits owed: ${sum}`);
         assert(/Money that came back to players as credit\. Not taken off Left\./.test(sum), `credits note: ${sum}`);
-        assert(!/Held/.test(sum), `October has nothing held once the game is canceled: ${sum}`);
+        assert(!/Paid ahead/.test(sum), `October has nothing held once the game is canceled: ${sum}`);
         assert(/Collected \$0/.test(sum), `collected: ${sum}`);
         assert(!/kept from canceled games|Credit per person/.test(sum), 'old wording');
       });

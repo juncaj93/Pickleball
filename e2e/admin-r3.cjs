@@ -231,7 +231,7 @@ async function main() {
     assert(/^1 played · \$9 spent$/.test(await row('Alec').locator('[data-r3-stats]').innerText()), `Alec line 2: ${await row('Alec').locator('[data-r3-stats]').innerText()}`);
     assert((await row('Alec').locator('[data-r3-credit]').innerText()) === '$5 credit', 'Alec credit pill');
     assert((await row('Alec').locator('[data-r3-held]').count()) === 0, 'no held pill for Alec');
-    assert((await row('Mitchel').locator('[data-r3-held]').innerText()) === '$14 held', 'Mitchel held pill');
+    assert((await row('Mitchel').locator('[data-r3-held]').innerText()) === '$14 paid ahead', 'Mitchel paid ahead pill');
     assert((await row('Mitchel').locator('[data-r3-credit]').count()) === 0, 'no credit pill for Mitchel');
     assert(/^0 played · \$0 spent$/.test(await row('Nathan').locator('[data-r3-stats]').innerText()), 'Nathan has no pills and $0 spent');
     assert((await row('Nathan').locator('.r3-pill').count()) === 0, 'no pill at all for Nathan');
@@ -322,7 +322,7 @@ async function main() {
     const { ctx, page } = await openAdmin();
     await tab(page, 'Players');
     const label = await page.locator('[data-r3-players] li[data-player="Mitchel"] .r3-open').getAttribute('aria-label');
-    assert(/Mitchel, 0 played · \$0 spent, \$14 held/.test(label), `row name: ${label}`);
+    assert(/Mitchel, 0 played · \$0 spent, \$14 paid ahead/.test(label), `row name: ${label}`);
     await ctx.close();
   });
 

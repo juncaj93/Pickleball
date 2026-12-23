@@ -81,6 +81,29 @@ export function quickPeople(seats: readonly { id: string; name: string; guests: 
     .sort((a, b) => a.name.localeCompare(b.name, 'en-US', { sensitivity: 'base' }));
 }
 
+/** One person in a Pickup tourney: the name the night was set up with, and who that is (a player, or a guest on a player's spot). */
+export interface QuickWho {
+  name: string;
+  player: string | null;
+  host: string | null;
+}
+
+/**
+ * Zip 184: who in the night is not in the game any more, matched by who they are and never by name alone (a guest and a player can share
+ * one, and only the guest's carries "(Vic)" while both are in). A guest whose name someone else has says whose guest.
+ */
+export function quickGone(who: readonly QuickWho[], seats: readonly { id: string; name: string; guests: readonly string[] }[]): string[] {
+  const low = (s: string) => s.toLowerCase();
+  return who.flatMap((w) => {
+    if (w.player) return seats.some((s) => s.id === w.player) ? [] : [w.name];
+    const host = seats.find((s) => s.id === w.host);
+    if (host?.guests.some((g) => low(w.name) === low(g) || low(w.name).startsWith(`${low(g)} (`))) return [];
+    const hostName = host?.name ?? who.find((o) => o.player === w.host)?.name;
+    const shared = who.some((o) => o !== w && low(o.name) === low(w.name)) || seats.some((s) => low(s.name) === low(w.name));
+    return [shared && hostName ? `${w.name} (${hostName})` : w.name];
+  });
+}
+
 /** A plan that will not fit the game's time well (the planned nights' own words), or null. */
 export function quickTight(format: QuickFormat, players: number, courts: number, start: number, minutes: number): string | null {
   if (quickProblem(format, players, minutes)) return null;
@@ -97,6 +120,8 @@ export function quickTimes(gameStart: number, gameMinutes: number, nowMin: numbe
 
 /** The organizer's Home: one Pickup tourney being set up (choosing teams) or played. */
 export interface AdminQuickView {
+  /** Zip 184: who each name in the night is. */
+  people?: QuickWho[];
   id: string;
   sessionId: string;
   /** Pick your partner, the teams not chosen yet. */

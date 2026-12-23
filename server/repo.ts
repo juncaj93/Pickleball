@@ -707,20 +707,43 @@ export async function loadHiddenSessions(db: D1Database, group: GroupRow, nowMs:
   return results;
 }
 
+/** The organizer's own player, inside a read of seats `sp` of games `s`. */
+const ORGANIZER_OF_S = '(SELECT g.organizer_player_id FROM groups g WHERE g.id = s.group_id)';
+
 /**
- * How far back to load sessions: `defaultMs` ago, or further back if
- * someone still owes for an older game or an "I paid" claim is unanswered,
- * so neither ever drops off.
+ * A seat `sp` on game `s` that still has something open: someone owes, an "I paid" is unconfirmed, a game with players in (or money paid on
+ * it) was never finalized, a late fee or extra court time is owed, or a payment the site could not match points at it. The organizer's own
+ * unmarked court seat is not a debt, so it never holds a game.
  */
-export const lookbackRead = (groupId: string, nowMs: number, defaultMs: number, ext = true): ReadSpec => ({
+const openSeatSql = (ext: boolean, held = ext): string => `((s.status <> 'canceled' AND sp.status = 'confirmed' AND sp.payment_status = 'unpaid' AND sp.player_id IS NOT ${ORGANIZER_OF_S})
+           -- an unconfirmed "I paid" (any seat, any game) stays on the organizer's Home
+           OR (sp.payment_status = 'paid' AND sp.refunded_at IS NULL AND sp.self_paid_at IS NOT NULL)
+           -- Zip 184: never finalized, with players in or money on it: its Finalize card and what they paid ahead stay
+           OR (s.status <> 'canceled' AND s.finalized_at IS NULL AND sp.player_id IS NOT ${ORGANIZER_OF_S}
+               AND (sp.status = 'confirmed' OR (sp.payment_status = 'paid' AND sp.refunded_at IS NULL)))
+           -- an open late fee still owed (shared/lateFees.ts) stays on the player's Pay card and the organizer's Money tab
+           OR (sp.payment_status = 'unpaid' AND ${OPEN_FEE('sp')})${ext ? EXT_OPEN : ''}${held ? HELD_OPEN : ''})`;
+
+/** How far back to load sessions: `defaultMs` ago, or further back while something on an older game is still open, so it never drops off. */
+export const lookbackRead = (groupId: string, nowMs: number, defaultMs: number, ext = true, held = ext): ReadSpec => ({
   sql: `SELECT MIN(s.ends_at) AS oldest FROM session_players sp JOIN sessions s ON s.id = sp.session_id
        WHERE s.group_id = ? AND s.ends_at <= ?
-         AND ((s.status <> 'canceled' AND sp.status = 'confirmed' AND sp.payment_status = 'unpaid')
-           -- an unanswered "I paid" claim (seat that left, or a canceled game) stays on the organizer's Home
-           OR (sp.payment_status = 'paid' AND sp.refunded_at IS NULL AND sp.self_paid_at IS NOT NULL AND (sp.status <> 'confirmed' OR s.status = 'canceled'))
-           -- an open late fee still owed (shared/lateFees.ts) stays on the player's Pay card and the organizer's Money tab
-           OR (sp.payment_status = 'unpaid' AND ${OPEN_FEE('sp')})${ext ? EXT_OPEN : ''})`,
+         AND ${openSeatSql(ext, held)}`,
   values: [groupId, new Date(nowMs - defaultMs).toISOString()],
+});
+
+/**
+ * Zip 184: is there a past game "Older" would add? One older than the line, with players or money on it (or a booked court), and not already
+ * listed for being open. Stops at the first.
+ */
+export const olderLeftRead = (groupId: string, fromIso: string, cutoffIso: string): ReadSpec => ({
+  sql: `SELECT s.id FROM sessions s WHERE s.group_id = ? AND s.starts_at >= ? AND s.starts_at <= ?
+         AND (s.finalized_at IS NOT NULL OR (s.status <> 'canceled' AND s.booking_status = 'booked')
+           OR EXISTS (SELECT 1 FROM session_players sp WHERE sp.session_id = s.id
+                AND (sp.payment_status = 'paid' OR (sp.status = 'confirmed' AND sp.player_id IS NOT ${ORGANIZER_OF_S}))))
+         AND NOT EXISTS (SELECT 1 FROM session_players sp WHERE sp.session_id = s.id AND ${openSeatSql(true)})
+       ORDER BY s.starts_at DESC LIMIT 1`,
+  values: [groupId, fromIso, cutoffIso],
 });
 
 /**
@@ -731,18 +754,23 @@ const EXT_OPEN = `
            -- extra court time still owed or waiting for the organizer (Zip 31)
            OR (sp.ext_cents > sp.ext_credit_cents + sp.ext_paid_cents + sp.ext_claim_cents OR sp.ext_claim_cents > 0)`;
 
+/** Zip 184: a payment the site could not match, waiting for the organizer's answer (Zip 175, gone after 14 days). */
+const HELD_OPEN = `
+           OR s.id IN (SELECT h.session_id FROM venmo_held h WHERE h.session_id IS NOT NULL)`;
+
 export async function lookbackIso(db: D1Database, groupId: string, nowMs: number, defaultMs: number): Promise<string> {
   const usual = new Date(nowMs - defaultMs).toISOString();
-  const r = lookbackRead(groupId, nowMs, defaultMs);
-  const row = await db
-    .prepare(r.sql)
-    .bind(...r.values)
-    .first<{ oldest: string | null }>()
-    // A database from before migration 0019 (no extension columns): the same read without them, exactly as before Zip 31.
-    .catch(() => {
-      const old = lookbackRead(groupId, nowMs, defaultMs, false);
-      return db.prepare(old.sql).bind(...old.values).first<{ oldest: string | null }>();
-    });
+  const ask = (ext: boolean, held: boolean) => {
+    const r = lookbackRead(groupId, nowMs, defaultMs, ext, held);
+    return db
+      .prepare(r.sql)
+      .bind(...r.values)
+      .first<{ oldest: string | null }>();
+  };
+  // A demo copy built from an older database layout: the same read without the table, then the columns, it does not have.
+  const row = await ask(true, true)
+    .catch(() => ask(true, false))
+    .catch(() => ask(false, false));
   // Sessions are loaded with ends_at > since, so step just before the oldest.
   return row?.oldest ? new Date(Date.parse(row.oldest) - 1).toISOString() : usual;
 }

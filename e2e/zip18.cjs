@@ -443,7 +443,7 @@ async function main() {
     if (/^text outside its box: .* outside div\.segmented\.tm-hist-seg\b/.test(p)) return true;
     const m = /^text touches its tile edge: "([A-Z]+)" only (-?[\d.]+) px from the inside edge of (\S+)/.exec(p);
     if (!m) return false;
-    if (/^div\.tile\b/.test(m[3]) && /^(TONIGHT|TOMORROW|TOM)$/.test(m[1])) return Number(m[2]) >= 0;
+    if (/^div\.tile\b/.test(m[3]) && /^(TONIGHT|TMRW)$/.test(m[1])) return Number(m[2]) >= 0;
     if (/^span\.r2m-tile/.test(m[3])) return Number(m[2]) >= 0;
     return false;
   };
@@ -470,7 +470,7 @@ async function main() {
           await page.evaluate(() => document.querySelectorAll('.hv2-short').forEach((r) => r.click()));
           await look('Home, every game open');
           await page.evaluate(() => document.querySelectorAll('[data-game-open] .hv2-a11y').forEach((b) => b.click()));
-          const folded = await page.evaluate(() => [...document.querySelectorAll('.hv2-short .day-tag')].map((e) => (e.classList.contains('tonight') ? 'TONIGHT' : 'TOM')));
+          const folded = await page.evaluate(() => [...document.querySelectorAll('.hv2-short .day-tag')].map((e) => (e.classList.contains('tonight') ? 'TONIGHT' : 'TMRW')));
           await look('Home, every game folded');
           if (width === 320 && size.name !== 'normal' && scheme === 'dark') await page.screenshot({ path: path.join(SHOTS, `zip18-fit-home-folded-${size.name.replace(/\W+/g, '')}.png`), fullPage: true });
           for (const tab of ['Players', 'Money', 'History', 'Settings']) {
@@ -489,7 +489,7 @@ async function main() {
             await look(tab);
           }
           await ctx.close();
-          assert(folded.includes('TONIGHT') && folded.includes('TOM'), `the folded rows should include TONIGHT and TOM tiles: ${folded.join(',')}`);
+          assert(folded.includes('TONIGHT') && folded.includes('TMRW'), `the folded rows should include TONIGHT and TMRW tiles: ${folded.join(',')}`);
           assert(found.length === 0, `${found.length} problems: ${found.slice(0, 6).join(' | ')}`);
         });
       }

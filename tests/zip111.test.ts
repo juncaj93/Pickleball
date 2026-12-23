@@ -31,10 +31,9 @@ describe('player tile day word', () => {
     const src = readFileSync(new URL('../src/pages/PlayerHome.tsx', import.meta.url), 'utf8');
     expect(src).toMatch(/playerTileDay\(s\.startsAt, tz, nowMs, open && !s\.canceled\)/);
     expect(src).not.toMatch(/\btileDay\(/);
-    // Zip 145: the player tile's banner says TMRW (one word, no TOMORROW / TOM swap); the organizer's DateTile keeps TOMORROW / TOM.
-    expect(src).toMatch(/player \? \(\s*'TMRW'/);
-    expect(src).toMatch(/<DayBanner day=\{day\} today=\{sameDayTag\(iso, tz\)\} player \/>/);
-    expect(src).toContain('TOMORROW</span>');
+    // Zip 184: a game tomorrow says TMRW for the organizer too (Zip 145 did the player's).
+    expect(src).toContain("{day === 'tonight' ? today : 'TMRW'}");
+    expect(src).not.toContain('TOMORROW</span>');
   });
 });
 

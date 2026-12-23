@@ -3100,7 +3100,13 @@ async function main() {
       // (Earlier checks moved the test clock ahead and back, so entries from "later" can sit above it.)
       const top = admin.getByRole('list', { name: 'Activity' }).locator('li').filter({ hasText: `Robin marked ${r.name} paid for ${day}` }).first();
       await top.waitFor();
-      const when = (await top.locator('.a-time').innerText()).trim();
+      // Zip 184: the date shows once, on the day's first line; each line has its time only.
+      const time = (await top.locator('.a-time').innerText()).trim();
+      const head = await top.evaluate((li) => {
+        for (let el = li; el; el = el.previousElementSibling) if (el.querySelector('.a-day')) return el.querySelector('.a-day').textContent.trim();
+        return null;
+      });
+      const when = `${head}, ${time}`;
       assert([fmt(serverNow), fmt(serverNow - 60_000)].includes(when), `time was "${when}", expected about "${fmt(serverNow)}" Eastern`);
       assert(/, \d{1,2}:\d{2} (AM|PM)$/.test(when), 'AM/PM time');
       // Players' own taps are there too, under their names.
@@ -3153,7 +3159,11 @@ async function main() {
           const acts = p.getByRole('list', { name: 'Activity' }).locator('li');
           await acts.first().waitFor();
           const times = await acts.locator('.a-time').allInnerTexts();
-          assert(times.every((t) => /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), [A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} (AM|PM)$/.test(t.trim())), `bad times: ${times.slice(0, 3)}`);
+          assert(times.every((t) => /^\d{1,2}:\d{2} (AM|PM)$/.test(t.trim())), `bad times: ${times.slice(0, 3)}`);
+          // Zip 184: each day is named once, above its lines.
+          const days = (await acts.locator('.a-day').allInnerTexts()).map((t) => t.trim().toLowerCase());
+          assert(days.length > 0 && days.every((t) => /^(mon|tue|wed|thu|fri|sat|sun), [a-z]{3} \d{1,2}$/.test(t)), `bad day heads: ${days.slice(0, 3)}`);
+          assert(days.every((t, i) => i === 0 || t !== days[i - 1]), `a day named twice: ${days.slice(0, 5)}`);
           const stamps = await acts.locator('time').evaluateAll((ts) => ts.map((t) => t.dateTime));
           assert(stamps.every((x, i) => i === 0 || x <= stamps[i - 1]), 'activity newest first');
           assert(!/\bsent\b/i.test(await p.locator('main').innerText()), 'never say sent');
@@ -4233,7 +4243,7 @@ async function main() {
       assert((await sheet.locator('[data-reopen-blocked]').count()) === 0, 'nothing blocks Reopen yet');
       // Monthly money: collected is what was kept of what was paid (3 paid x $11), the $3 each back is credits owed; Devon's Wed payment is still held.
       const sum = squash(await admin.locator('.money-sum').innerText());
-      assert(/Collected \$33/.test(sum) && /Credits owed \$9/.test(sum) && /Held \$14/.test(sum), `monthly summary: ${sum}`);
+      assert(/Collected \$33/.test(sum) && /Credits owed \$9/.test(sum) && /Paid ahead \$14/.test(sum), `monthly summary: ${sum}`);
       await admin.locator('[data-credits-owed-note]').waitFor();
       assert(!/kept from canceled games|Credit per person/.test(sum), 'old wording on the month');
       await tab(admin, 'Home').click();
@@ -4376,36 +4386,22 @@ async function main() {
       assert(!/\bsent\b/i.test(await acts.innerText()), 'never say sent');
       const sheet = await moneyOf(admin, tueId);
       assert(await sheet.locator('[data-reopen]').isDisabled(), 'Reopen should be blocked');
-      assert(squash(await sheet.locator('[data-reopen-blocked]').innerText()) === "Can’t reopen: Blair already used or got back credit from this game.", `blocked line was "${await sheet.locator('[data-reopen-blocked]').innerText()}"`);
+      assert(squash(await sheet.locator('[data-reopen-blocked]').innerText()) === "Credit from this game was already used.", `blocked line was "${await sheet.locator('[data-reopen-blocked]').innerText()}"`);
       await tab(admin, 'Home').click();
     });
 
-    await check('the Final price text card: the group text with the final price and the credit sentence, no numbers (pick the chat), hides after the tap', async () => {
+    await check('Zip 184: no "Final price" card on Home after finalizing (Alex never sends it)', async () => {
       await admin.reload();
+      await admin.locator('section[aria-labelledby="sessions-title"] article, article[data-suggest]').first().waitFor();
       if (await admin.locator('.sg-more').count()) await admin.locator('.sg-more').click();
-      const card = admin.locator(`article[data-suggest="final"][data-session="${tueId}"]`);
-      await card.waitFor();
-      assert(/^Final price: Tue, Oct 27 · /.test(await card.getAttribute('aria-label')), `label ${await card.getAttribute('aria-label')}`);
-      const { to, body } = smsOf(await card.getByRole('link', { name: /^Text/ }).getAttribute('href'));
-      assert(to.length === 0, 'the final price text goes to the group chat');
-      assert(body === `Pickleball Tue, Oct 27 is final: 5 played, $11 each. If you paid $14, the extra $3 is now credit on your account. ${SITE}`, `body: ${body}`);
-      assert(squash(await card.locator('.sg-who').innerText()) === 'Group chat', 'who line');
-      assert(!/\bsent\b/i.test(await card.innerText()), 'never say sent');
-      await card.evaluate((el) => el.querySelector('a[href^="sms"]').addEventListener('click', (e) => e.preventDefault()));
-      await card.getByRole('link', { name: /^Text/ }).click();
-      await card.waitFor({ state: 'detached' });
+      assert((await admin.locator('article[data-suggest="final"]').count()) === 0, 'a Final price card');
     });
 
-    await check('Everyone played on a 4-in game: $14 each and nothing back, the final text has no credit sentence; Reopen brings the Finalize card back', async () => {
+    await check('Everyone played on a 4-in game: $14 each and nothing back, Reopen brings the Finalize card back', async () => {
       const card = admin.locator(`[data-finalize="${wedFour.id}"]`);
       await card.locator('[data-everyone-played]').click();
       await admin.locator('.toast', { hasText: 'Wed, Oct 28 is final' }).waitFor();
       await card.waitFor({ state: 'detached' });
-      if (await admin.locator('.sg-more').count()) await admin.locator('.sg-more').click();
-      const text = admin.locator(`article[data-suggest="final"][data-session="${wedFour.id}"]`);
-      await text.waitFor();
-      const { body } = smsOf(await text.getByRole('link', { name: /^Text/ }).getAttribute('href'));
-      assert(body === `Pickleball Wed, Oct 28 is final: 4 played, $14 each. ${SITE}`, `body: ${body}`);
       const sheet = await moneyOf(admin, wedFour.id);
       assert(/^Wed, Oct 28 · 4 played · \$14 each/.test(squash(await sheet.locator('summary').innerText())), `summary was "${await sheet.locator('summary').innerText()}"`);
       assert(squash(await sheet.locator('[data-finalized-line]').innerText()) === '4 played · $14 each', `finalized line was "${await sheet.locator('[data-finalized-line]').innerText()}"`);
@@ -4414,7 +4410,6 @@ async function main() {
       await admin.locator('.toast', { hasText: 'Reopened' }).waitFor();
       await tab(admin, 'Home').click();
       await admin.locator(`[data-finalize="${wedFour.id}"] [data-everyone-played]`).waitFor();
-      assert((await admin.locator(`article[data-suggest="final"][data-session="${wedFour.id}"]`).count()) === 0, 'no final text while reopened');
       await tab(admin, 'History').click();
       await admin.getByRole('button', { name: 'Games' }).click();
       const rows = admin.getByRole('list', { name: 'Past games' }).locator('li');

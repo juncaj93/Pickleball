@@ -78,7 +78,7 @@ describe('Zip 177: History > Activity for one player', () => {
     expect(words[0]).toMatch(/^Robin marked Blair paid for /);
     expect(words[1]).toMatch(/^Blair said I’m in for /);
     expect(mine.more).toBe(false);
-    // Show older keeps the filter.
+    // Older keeps the filter.
     const older = await get(ctx, `?player=${ctx.byName.Blair}&before=${encodeURIComponent(mine.entries[0].createdAt)}`);
     expect(older.entries.map((e) => e.id)).toEqual([mine.entries[1].id]);
     // A long filtered list pages.

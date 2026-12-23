@@ -35,10 +35,11 @@ import { checkBookingTimes, isPickerLength } from '../../shared/bookingHours';
 import { PICKER_MINUTES } from '../../shared/gameLength';
 import { GameTimeCard, startForDate } from './admin/TimePicker';
 import { CourtsChoice } from './admin/CourtsChoice';
+import { olderTaps } from './admin/olderGames';
 import { type SheetKind, SessionCard, SessionSheets } from './admin/Sessions';
 import { QuickHomeCards } from './admin/QuickTourney';
 import { buildTodo, homeBadgeCount, lateDrops, type TodoItem } from './admin/todo';
-import { namesInOrder } from '../../shared/nameOrder';
+import { isLongName, namesInOrder } from '../../shared/nameOrder';
 import { dismissAlert, setClosedAlerts, useAlertDismissals } from './admin/alertDismiss';
 import { isAlertDismissed } from './admin/alertDismissCore';
 import { FinalizeCard, PayCheckCard, PaymentClaimCard, RefundRequestCard, VenmoCardCard } from './admin/HomeCards';
@@ -263,10 +264,14 @@ function Login({ onDone }: { onDone: () => Promise<void> }) {
   );
 }
 
-/** Zip 108: GET /api/admin/dashboard, with `?seen=` (when History was last left on this phone) once the phone has one. */
+/**
+ * Zip 108: GET /api/admin/dashboard, with `?seen=` (when History was last left on this phone) once the phone has one. Zip 184: `older=N`
+ * once "Older" was tapped on a list of past games.
+ */
 function dashboardPath(): string {
   const seen = cleanSeen(storageGet(HISTORY_SEEN_KEY));
-  return seen ? `/api/admin/dashboard?${HISTORY_SEEN_PARAM}=${encodeURIComponent(seen)}` : '/api/admin/dashboard';
+  const ask = [seen ? `${HISTORY_SEEN_PARAM}=${encodeURIComponent(seen)}` : '', olderTaps() ? `older=${olderTaps()}` : ''].filter(Boolean).join('&');
+  return ask ? `/api/admin/dashboard?${ask}` : '/api/admin/dashboard';
 }
 
 /**
@@ -526,12 +531,12 @@ function Dashboard({ d, reload, quiet, live }: { d: AdminDashboard; reload: () =
       <Sheet open={pickViewAs} title="View as…" onClose={() => setPickViewAs(false)}>
         <div className="stack">
           <p className="small muted">Demo: taps work, nothing is saved.</p>
-          <div className="name-grid">
+          <div className="name-grid names-3">
             {namesInOrder(d.players.filter((p) => p.isActive && !p.adminHidden), d.organizerPlayerId ?? null)
               .map((p) => (
                 <button
                   key={p.id}
-                  className="btn secondary"
+                  className={`btn secondary${isLongName(p.name) ? ' name-long' : ''}`}
                   onClick={() => {
                     setPickViewAs(false);
                     const go = () => {

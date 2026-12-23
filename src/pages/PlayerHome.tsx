@@ -42,6 +42,7 @@ import { extAlerts, inclNote } from '../../shared/extension';
 import '../extended-time.css';
 import { afterGameCard, oweMoreText } from '../../shared/afterGame';
 import { playerTileDay, type TileDay } from '../../shared/zip7';
+import { isLongName } from '../../shared/nameOrder';
 import { canMove, rememberedMotion, rememberMotion, RollText, setMotion, useJustChanged, useLingering, useMotion, usePullToRefresh, useStatusMorph } from '../motion';
 import { courtStatus } from '../../shared/court';
 import { OrganizerLink } from './SiteHome';
@@ -1224,9 +1225,9 @@ function NamePicker({
   return (
     <section className="stack" aria-label="Pick your name">
       {error && <Notice tone="danger">{error}</Notice>}
-      <div className="name-grid">
+      <div className="name-grid names-3">
         {g.players.map((p) => (
-          <button key={p.id} className={`btn ${g.me?.id === p.id ? '' : 'secondary'}`} disabled={busy} onClick={() => pick(p.id)}>
+          <button key={p.id} className={`btn ${g.me?.id === p.id ? '' : 'secondary'}${isLongName(p.name) ? ' name-long' : ''}`} disabled={busy} onClick={() => pick(p.id)}>
             {p.name}
           </button>
         ))}
@@ -1276,9 +1277,9 @@ function AddMyName({ onPick, onDone, onBack }: { onPick: (id: string) => Promise
     return (
       <section className="stack" aria-label="Is this you?">
         <h2>Is this you?</h2>
-        <div className="name-grid">
+        <div className="name-grid names-3">
           {state.matches.map((m) => (
-            <button key={m.id} className="btn secondary" disabled={busy} onClick={() => onPick(m.id)}>
+            <button key={m.id} className={`btn secondary${isLongName(m.name) ? ' name-long' : ''}`} disabled={busy} onClick={() => onPick(m.id)}>
               {m.name}
             </button>
           ))}
@@ -2376,25 +2377,11 @@ export function HolidayPill({ name, venueNote, confirmed }: { name: string; venu
 }
 
 /**
- * TONIGHT_GLOW on: the banner across the top of a date tile. On a tile too narrow for TOMORROW the CSS shows TOM instead (src/zip7.css).
- * Zip 145: the organizer's tiles (DateTile) say TOMORROW (TOM when narrow); player tiles (PlayerTile, `player`) say TMRW at every width (playerTileDay).
+ * TONIGHT_GLOW on: the banner across the top of a date tile. A game tomorrow says TMRW on player and organizer tiles alike (Zip 184).
  * Zip 103: on game day the word is TONIGHT for a game from 5:00 PM, TODAY before (`today`, shared/time.ts sameDayTag); same band, same glow.
  */
-function DayBanner({ day, today = 'TONIGHT', player = false }: { day: 'tonight' | 'tomorrow'; today?: 'TONIGHT' | 'TODAY'; player?: boolean }) {
-  return (
-    <span className={`tonight-tag day-tag ${day}`}>
-      {day === 'tonight' ? (
-        today
-      ) : player ? (
-        'TMRW'
-      ) : (
-        <>
-          <span className="dt-full">TOMORROW</span>
-          <span className="dt-short">TOM</span>
-        </>
-      )}
-    </span>
-  );
+function DayBanner({ day, today = 'TONIGHT' }: { day: 'tonight' | 'tomorrow'; today?: 'TONIGHT' | 'TODAY' }) {
+  return <span className={`tonight-tag day-tag ${day}`}>{day === 'tonight' ? today : 'TMRW'}</span>;
 }
 
 const TILE_DOW = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
@@ -2447,7 +2434,7 @@ function PlayerTile({ iso, tz, mine, tonight, ts = '', day }: { iso: string; tz:
   const tag =
     day !== undefined ? (
       day ? (
-        <DayBanner day={day} today={sameDayTag(iso, tz)} player />
+        <DayBanner day={day} today={sameDayTag(iso, tz)} />
       ) : (
         <span className={dowClass}>{TILE_DOW[p.weekday]}</span>
       )

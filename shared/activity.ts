@@ -20,7 +20,8 @@ export function doneByOthers(e: Pick<ActivityEntry, 'actorLabel'> & { details?: 
  * it was about instead of "someone"; it also words the few actions that used to read as a bare action name.
  */
 export function activityText(e: ActivityEntry, tz: string, organizer: string, opts: { names?: (playerId: string) => string | null } = {}): string {
-  const text = lineText(e, tz, organizer, opts);
+  const auto = num(e.details.autoCreditCents);
+  const text = lineText(e, tz, organizer, opts) + (auto > 0 ? ` · auto ${formatPrice(auto)} credit` : '');
   // Zip 30 "Acting for others": the server adds `from` only while the switch is on, and only to a tap made for someone else.
   return typeof e.from === 'string' && e.from ? `${text} (${e.from})` : text;
 }
@@ -776,4 +777,36 @@ export function cleanActivity(entries: ActivityEntry[]): ActivityEntry[] {
  */
 export function highlightNew(e: ActivityEntry, isNew: boolean): boolean {
   return isNew && doneByOthers(e);
+}
+
+/** The lines that put a player in a game: auto credit is logged right beside one of these, at the same moment. */
+const SIGN_UP = /^(?:(?:as_)?player_(?:join|claim)|roster_confirm)$/;
+const SAME_TAP_MS = 5_000;
+
+const playerOf = (e: ActivityEntry) => (typeof e.details.player === 'string' ? e.details.player : typeof e.details.name === 'string' ? e.details.name : null);
+
+/**
+ * Zip 184: a sign-up that used credit is ONE line ("Cam said I’m in for Tue, Dec 15 · auto $5 credit"). The automatic "used credit"
+ * line is folded into the sign-up line for the same player and game; with no such line on the page it shows as it did. Screen only:
+ * the log keeps both.
+ */
+export function foldAutoCredit(entries: ActivityEntry[]): ActivityEntry[] {
+  const autos = entries.filter((e) => e.action === 'credit_used' && e.details.auto === true && num(e.details.amountCents) > 0);
+  if (autos.length === 0) return entries;
+  const into = new Map<string, number>();
+  const gone = new Set<string>();
+  for (const a of autos) {
+    const up = entries.find(
+      (e) =>
+        SIGN_UP.test(e.action) &&
+        !into.has(e.id) &&
+        e.sessionStartsAt === a.sessionStartsAt &&
+        playerOf(e) === playerOf(a) &&
+        Math.abs(Date.parse(e.createdAt) - Date.parse(a.createdAt)) <= SAME_TAP_MS,
+    );
+    if (!up) continue;
+    into.set(up.id, num(a.details.amountCents));
+    gone.add(a.id);
+  }
+  return entries.filter((e) => !gone.has(e.id)).map((e) => (into.has(e.id) ? { ...e, details: { ...e.details, autoCreditCents: into.get(e.id) } } : e));
 }

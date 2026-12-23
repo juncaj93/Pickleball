@@ -410,9 +410,16 @@ describe('A-05: "Spent matches Totals" (SPENT_TOTALS, ships OFF)', () => {
 
   it('on: each player\'s Spent for a month adds up to that month\'s Totals "Players paid", late fees included; the organizer\'s credit month shows', async () => {
     const w = await buildWorld({ bookingHours: false });
-    const off = (await dash(w)).players;
+    // Zip 184: with the Players redo, All time Spent comes from each player's own sheet (the list no longer carries it).
+    const spentList = async (): Promise<{ name: string; spentCents: number }[]> => {
+      const out: { name: string; spentCents: number }[] = [];
+      for (const p of (await dash(w)).players as { id: string; name: string }[])
+        out.push({ name: p.name, spentCents: p.name === 'Alex' ? 0 : (await w.organizer.call('GET', `/api/admin/players/${p.id}/summary`)).data.allTime.spentCents });
+      return out;
+    };
+    const off = await spentList();
     expect((await w.organizer.call('PUT', '/api/admin/spent-totals-switch', { on: true })).status).toBe(200);
-    const on = (await dash(w)).players;
+    const on = await spentList();
     // Kit dropped late (Oct 15) and kept $14 on the game; Indy did not play Oct 10 and kept $14; Blair, Casey and Devon paid the canceled-late Oct 14.
     const of = (list: { name: string; spentCents: number }[], n: string) => list.find((p) => p.name === n)!.spentCents;
     expect(of(on, 'Kit') - of(off, 'Kit')).toBe(1400);

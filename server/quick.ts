@@ -57,6 +57,7 @@ import {
   type QuickFormat,
   type QuickHistoryRow,
   type QuickPerson,
+  type QuickWho,
   quickPeople,
   quickProblem,
   quickTimes,
@@ -157,7 +158,7 @@ interface QuickRow {
   now_court2: number | null;
 }
 
-const PERSON_COLS = ['id', 'person_of', 'display_name', 'picked_level', 'joined_at', 'partner_id', 'partner_at', 'team_name', 'pair_ok', 'updated_at'] as const;
+const PERSON_COLS = ['id', 'person_of', 'guest_of', 'display_name', 'picked_level', 'joined_at', 'partner_id', 'partner_at', 'team_name', 'pair_ok', 'updated_at'] as const;
 const TEAM_COLS = ['id', 'tournament_id', 'seat', 'name', 'player_a', 'player_b', 'pool', 'out_at', 'changed_at', 'created_at', 'updated_at'] as const;
 const GAME_COLS = [
   'id', 'tournament_id', 'num', 'round', 'court', 'stage', 'pool', 'slot_a', 'slot_b', 'play_to', 'claim', 'claim_at', 'claim_by', 'disputed_at', 'winner',
@@ -192,7 +193,7 @@ export function quickRead(groupId: string, nowMs: number, tz: string): ReadSpec 
   };
 }
 
-type Person = Pick<SignupRow, 'display_name' | 'picked_level' | 'joined_at' | 'partner_id' | 'partner_at' | 'team_name' | 'pair_ok' | 'updated_at'> & { id: string; person_of: string | null };
+type Person = Pick<SignupRow, 'display_name' | 'picked_level' | 'joined_at' | 'partner_id' | 'partner_at' | 'team_name' | 'pair_ok' | 'updated_at'> & { id: string; person_of: string | null; guest_of: string | null };
 
 /** One Pickup tourney as the night code reads a tournament. */
 export interface QuickNight {
@@ -201,6 +202,8 @@ export interface QuickNight {
   signups: SignupRow[];
   tickets: TicketWithName[];
   day: DayRows;
+  /** Who each name is (a player, or a guest on a player's spot). */
+  who: QuickWho[];
   /** A player's id -> their id in this night. */
   personOf: Map<string, string>;
   /** Their id in this night -> the player behind it (a guest: missing). */
@@ -270,7 +273,8 @@ export function nightFrom(saved: QuickRow, tz: string): QuickNight {
     ended_at: row.ended_at,
     award_pick: row.award_pick,
     pick_partner: row.pick_partner,
-    started_early: row.started_early,
+    // Zip 184: a "Start now" tap counts only for the day it was tapped on. A game moved to another day has not started.
+    started_early: row.started_early && todayKey(Date.parse(row.started_early), tz) === row.final_date ? row.started_early : null,
     late_json: row.late_json,
     maybe_json: row.maybe_json,
   } as unknown as TournamentRow;
@@ -280,6 +284,7 @@ export function nightFrom(saved: QuickRow, tz: string): QuickNight {
     signups,
     tickets,
     day: { teams: rowsOf<TeamRow>(row.teams_json, TEAM_COLS).sort((a, b) => a.seat - b.seat), games: rowsOf<GameRow>(row.games_json, GAME_COLS).sort((a, b) => a.num - b.num), ties: rowsOf<TieRow>(row.ties_json, TIE_COLS) },
+    who: people.map((p) => ({ name: p.display_name, player: p.person_of, host: p.guest_of })),
     personOf: new Map(people.filter((p) => p.person_of).map((p) => [p.person_of!, p.id])),
     playerOf: new Map(people.filter((p) => p.person_of).map((p) => [p.id, p.person_of!])),
   };
@@ -371,7 +376,7 @@ function adminViewOf(n: QuickNight, tz: string, nowMs: number): AdminQuickView {
     })),
     backedOut: [],
   } as AdminTournamentView;
-  return { id: t.id, sessionId: n.row.session_id, ...(pairing ? { pairing: true as const } : {}), ...(n.day.games.some(hasScore) ? { scored: true as const } : {}), tour };
+  return { id: t.id, sessionId: n.row.session_id, people: n.who, ...(pairing ? { pairing: true as const } : {}), ...(n.day.games.some(hasScore) ? { scored: true as const } : {}), tour };
 }
 
 /** The dashboard's `quick`: every Pickup tourney set up or being played (from the rows the screen's own trip read). */
@@ -513,6 +518,9 @@ async function openNight(ctx: Ctx, group: GroupRow, id: string): Promise<QuickNi
     .prepare("UPDATE quick_tourneys SET final_date = ?, start_minutes = ?, minutes = ?, game_starts_at = ?, game_ends_at = ? WHERE id = ? AND status = 'tickets' AND (game_starts_at <> ? OR game_ends_at <> ?)")
     .bind(n.row.final_date, n.row.start_minutes, n.row.minutes, n.row.game_starts_at, n.row.game_ends_at, id, n.row.game_starts_at, n.row.game_ends_at)
     .run();
+  // A "Start now" left over from another day goes, so it can be tapped again on the game's new day.
+  if (n.row.started_early && !n.t.started_early)
+    await ctx.db.prepare("DELETE FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark'").bind(group.id, START_TASK + id).run();
   return n;
 }
 

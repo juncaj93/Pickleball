@@ -761,7 +761,7 @@ async function main() {
     await page.locator('.tabbar button, .tabbar a', { hasText: /^History$/ }).first().click();
     await page.locator('main button', { hasText: /^Games$/ }).first().click(); // History's "Sessions" tab is "Games" now
     let row = page.locator(`li[data-session="${world.pastCourtId}"] .history-row`);
-    if ((await row.count()) === 0) await page.locator('main button', { hasText: /^Show older$/ }).first().click().catch(() => {});
+    if ((await row.count()) === 0) await page.locator('main button', { hasText: /^Older$/ }).first().click().catch(() => {});
     row = page.locator(`li[data-session="${world.pastCourtId}"] .history-row`);
     await row.click();
     await page.locator('dialog[open] [data-r2-card]').waitFor({ timeout: 10000 });

@@ -3,7 +3,7 @@
 // Throw it away under them. Nothing here shows money: there is none.
 import { useState } from 'react';
 import type { AdminSessionView } from '../../../shared/api';
-import { type AdminQuickView, QUICK, QUICK_SOON_MIN, quickPeople } from '../../../shared/quickTourney';
+import { type AdminQuickView, QUICK, QUICK_SOON_MIN, quickGone } from '../../../shared/quickTourney';
 import { formatShortDate, formatTime } from '../../../shared/time';
 import { AlertCard } from '../../AlertCard';
 import { api, ApiError } from '../../lib';
@@ -61,8 +61,8 @@ function QuickHome({ ctx, q }: { ctx: AdminCtx; q: AdminQuickView }) {
   const t = q.tour;
   const tz = ctx.d.group.timezone;
   // Before the first score: someone in it is not in the game any more, or the game changed between 1 and 2 courts.
-  const inGame = s && new Set(quickPeople(s.roster.filter((r) => r.status === 'confirmed').map((r) => ({ id: r.playerId, name: r.name, guests: (r.guests ?? []).filter((g) => g.status === 'confirmed').map((g) => g.name) }))).map((p) => p.name));
-  const gone = inGame && !q.scored && !t.end ? t.signups.map((x) => x.name).filter((x) => !inGame.has(x)) : [];
+  const seats = s?.roster.filter((r) => r.status === 'confirmed').map((r) => ({ id: r.playerId, name: r.name, guests: (r.guests ?? []).filter((g) => g.status === 'confirmed').map((g) => g.name) }));
+  const gone = seats && !q.scored && !t.end ? quickGone(q.people ?? [], seats) : [];
   const moved = gone.length
     ? `${gone.join(', ')} ${gone.length === 1 ? 'is' : 'are'} not in the game now.`
     : s && !q.scored && !t.end && (s.courts === 2 ? 2 : 1) !== t.courts

@@ -364,7 +364,7 @@ export function GameBody({ ctx, s, r2, rework }: { ctx: AdminCtx; s: AdminSessio
             </button>
             {s.reopenBlockedBy.length > 0 && (
               <p className="small muted" data-reopen-blocked>
-                Can’t reopen: {s.reopenBlockedBy.join(' and ')} already used or got back credit from this game.
+                Credit from this game was already used.
               </p>
             )}
             {s.reopenBlockedBy.length === 0 && s.reopenRequestedBy.length > 0 && (
@@ -458,7 +458,7 @@ export function GameBody({ ctx, s, r2, rework }: { ctx: AdminCtx; s: AdminSessio
           </button>
           {s.reopenBlockedBy.length > 0 && (
             <p className="small muted" data-reopen-blocked>
-              Can’t reopen: {s.reopenBlockedBy.join(' and ')} already used or got back credit from this game.
+              Credit from this game was already used.
             </p>
           )}
           {s.reopenBlockedBy.length === 0 && s.reopenRequestedBy.length > 0 && (
@@ -609,7 +609,7 @@ export function Totals({ ctx, month }: { ctx: AdminCtx; month: string }) {
           <Cell label="Collected" value={roll(formatPrice(m.collectedCents))} />
           <Cell label="Court costs" value={roll(minus(m.courtCostCents))} />
           <Cell label="Credits owed" value={roll(formatPrice(m.creditsOwedCents))} attr={{ 'data-credits-owed': '' }} />
-          <Cell label="Held" value={roll(formatPrice(m.heldCents))} held />
+          <Cell label="Paid ahead" value={roll(formatPrice(m.heldCents))} held />
           <Cell label="Membership" value={roll(formatPrice(m.membershipCents))} />
           <Cell label="Games played" value={String(played)} />
         </dl>

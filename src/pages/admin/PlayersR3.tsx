@@ -40,7 +40,7 @@ export function PlayersListR3({
         const line = p.isActive ? `${p.played} played · ${formatPrice(p.spentCents ?? 0)} spent` : `Hidden · ${p.played} played`;
         return (
           <li key={p.id} className="player-row r3-row" data-player={p.name}>
-            <button type="button" className="player-open r3-open" onClick={() => onView(p.id)} aria-label={`${p.name}, ${line}${held > 0 ? `, ${formatPrice(held)} held` : ''}${credit > 0 ? `, ${formatPrice(credit)} credit` : ''}. Money and sessions`}>
+            <button type="button" className="player-open r3-open" onClick={() => onView(p.id)} aria-label={`${p.name}, ${line}${held > 0 ? `, ${formatPrice(held)} paid ahead` : ''}${credit > 0 ? `, ${formatPrice(credit)} credit` : ''}. Money and sessions`}>
               <span className="r3-name">{p.name}</span>
               <span className="r3-sub">
                 <span className="r3-stats" data-r3-stats>
@@ -48,7 +48,7 @@ export function PlayersListR3({
                 </span>
                 {held > 0 && (
                   <span className="r3-pill r3-held" data-r3-held>
-                    {formatPrice(held)} held
+                    {formatPrice(held)} paid ahead
                   </span>
                 )}
                 {credit > 0 && (
