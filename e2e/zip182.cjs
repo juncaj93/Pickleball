@@ -146,6 +146,16 @@ async function check(name, fn) {
         }
       });
 
+    await check('G View as: the same order as "Who are you?"', async () => {
+      const p = await b.adminHome({});
+      await p.page.getByRole('button', { name: /^View as/ }).first().click();
+      const names = p.page.locator('dialog[open] .name-grid button');
+      await names.first().waitFor({ timeout: 10000 });
+      const got = (await names.allInnerTexts()).map(flat).join();
+      assert(got === 'Alex,Christopher Vanderberg,Parker,Quinn,Reese,Rowan,Sage,Vic,Wren,Zoe', got);
+      await p.ctx.close();
+    });
+
     await check('F "Who are you?" A to Z, Alex first; the instant first view of a reload has the same order', async () => {
       const want = ['Alex', 'Christopher Vanderberg', 'Parker', 'Quinn', 'Reese', 'Rowan', 'Sage', 'Vic', 'Wren', 'Zoe'];
       const p = await b.newPage({ dsf: 2 });

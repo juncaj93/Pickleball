@@ -38,6 +38,7 @@ import { CourtsChoice } from './admin/EditGame';
 import { type SheetKind, SessionCard, SessionSheets } from './admin/Sessions';
 import { QuickHomeCards } from './admin/QuickTourney';
 import { buildTodo, homeBadgeCount, lateDrops, type TodoItem } from './admin/todo';
+import { namesInOrder } from '../../shared/nameOrder';
 import { setClosedAlerts, useAlertDismissals } from './admin/alertDismiss';
 import { FinalizeCard, PayCheckCard, PaymentClaimCard, RefundRequestCard, VenmoCardCard } from './admin/HomeCards';
 import { VenueAlertCards } from './admin/VenueAlert';
@@ -524,8 +525,7 @@ function Dashboard({ d, reload, quiet, live }: { d: AdminDashboard; reload: () =
         <div className="stack">
           <p className="small muted">Demo: taps work, nothing is saved.</p>
           <div className="name-grid">
-            {d.players
-              .filter((p) => p.isActive && !p.adminHidden)
+            {namesInOrder(d.players.filter((p) => p.isActive && !p.adminHidden), d.organizerPlayerId ?? null)
               .map((p) => (
                 <button
                   key={p.id}
