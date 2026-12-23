@@ -478,6 +478,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
       ...(gameDay.on && s.courts === 2 && courtOrNull(s.court2) !== null ? { courtNum2: courtOrNull(s.court2)! } : {}),
     };
   });
+  const stillOpen = new Set(sessionViews.filter((s) => s.pastOpen).map((s) => s.id));
   // Zip 15 (server/secondChance.ts): the Home cards, only while on (off: this answer is exactly main's).
   const secondChance = await secondChanceFlags(ctx, group.id);
   // Zip 121 "CourtReserve sync" (server/courtReserve.ts): the court alert cards, only while on (off: this answer is exactly main's). Its one
@@ -698,7 +699,8 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     history: {
       since,
       cutoff: new Date(cutoffMs).toISOString(),
-      more: [...startsOf.values()].some((at) => at >= visibleFrom(group) && Date.parse(at) <= cutoffMs),
+      // A game already listed because it is still open does not count.
+      more: [...startsOf].some(([id, at]) => at >= visibleFrom(group) && Date.parse(at) <= cutoffMs && !stillOpen.has(id)),
     },
   };
 }

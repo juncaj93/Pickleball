@@ -84,6 +84,8 @@ describe('History: about a month, then Older; nothing owed ever drops off', () =
     expect(listed(more, ctx.app.now)).toEqual(['booked-empty', 'old-open', 'old-owed', 'old-paid', 'recent']);
     const money = (d: any) => d.players.map((p: any) => [p.name, p.creditCents, p.owesCents, p.heldCents, p.balanceCents]);
     expect(money(more)).toEqual(money(first));
+    // Nothing left to bring once only listed (still open) games are older than the line.
+    expect((await load(ctx, '?older=2')).history.more).toBe(false);
     const nobody = first.sessions.find((s: any) => s.id === 'old-nobody');
     expect(nobody.emptyGame).toBe(true);
     expect(first.sessions.find((s: any) => s.id === 'old-only-me').emptyGame).toBe(true);
