@@ -239,11 +239,11 @@ export async function removeGuestCore(ctx: Ctx, group: GroupRow, session: Sessio
       'unconfirmed_paid',
       by === 'host' ? `Your I paid is still waiting for ${orgFirstName(group)}. Ask ${orgFirstName(group)} to remove your guest.` : `${host.display_name} tapped I paid, not confirmed yet. Confirm it (Mark paid) or clear it first.`,
     );
-  // Round 3 (Alex): the host removing their guest inside the 12 hours (late fees on) when that leaves the game below 4: the guest's share
+  // Round 3 (Alex): the host removing their guest after 10:00 PM the night before (late fees on) when that leaves the game below 4: the guest's share
   // stays owed on the host's seat ('late') until someone takes the spot (shared/guestSpot.ts guestOwed). The statement decides, so two taps
   // at the same moment can't both see "still 4". The organizer removing a guest never makes a debt (like Remove for a player).
   const lateTap =
-    by === 'host' && wasIn && playerId !== organizerId && ctx.nowMs >= lateFeeCutoffMs(session.starts_at) && (await lateFeesFor(ctx, group.id)) ? 1 : 0;
+    by === 'host' && wasIn && playerId !== organizerId && ctx.nowMs >= lateFeeCutoffMs(session.starts_at, group.timezone) && (await lateFeesFor(ctx, group.id)) ? 1 : 0;
   const stays = `(?5 = 1 AND ${LEAVES_SHORT('session_players.session_id', 'session_players.id', true, FEE_MIN_PLAYERS - guestsInOf(host).length)})`;
   const late = packGuests(guestsOf(host).map((g) => (g.name === target.name ? { name: g.name, late: true } : g)));
   const guard = `EXISTS (SELECT 1 FROM session_players g WHERE g.id = ${sqlText(host.id)} AND g.status = 'confirmed' AND g.updated_at = ${sqlText(now)} AND g.guest_name IS ${guestSqlText(gone.guest_name)} AND g.guest_status IS ${gone.guest_status ? `'${gone.guest_status}'` : 'NULL'})`;

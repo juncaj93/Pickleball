@@ -8,6 +8,8 @@ import { type AlertPerson, type AlertPrefs, alertMessage, cashOutUsedMessage, DE
 import { alertName, guestsInOf } from '../shared/guestSpot';
 import type { AdminDashboard } from '../shared/api';
 import { deadlineMs } from '../shared/cards';
+import { lateFeeCutoffMs } from '../shared/lateFees';
+import { lateFeesFor } from './lateFees';
 import { requireAdmin } from './auth';
 import type { Ctx } from './context';
 import { newId } from './crypto';
@@ -424,6 +426,11 @@ export async function afterTap(ctx: Ctx, watch: AlertWatch | null, dropperOwesCe
     // Zip 123 (Alerts cleanup on): a drop pings only when it leaves fewer than 4 in (after the only-me rule above). The switch costs a read
     // only when there is something to send.
     if (text && !dropWorthPing(after.length) && (await alertsCleanupOn(ctx, watch.group.id))) return;
+    // Zip 185: "Late drop:" follows the money rule's own clock (10:00 PM the night before) while late fees are on. Read only for a drop to send.
+    if (text && after.length < before.length && (await lateFeesFor(ctx, watch.group.id))) {
+      input.deadlineMs = lateFeeCutoffMs(watch.session.starts_at, watch.group.timezone);
+      text = alertMessage(input) ?? text;
+    }
     // The new wording is the same message with the game named by its day. It only costs a read when there is something to send.
     if (text && (await textsR2ForAlerts(ctx, watch.group.id))) text = alertMessage({ ...input, textsR2: true, dropperOwesCents }) ?? text;
     // Zip 144: the send runs beside the tap on the database itself (server/speed.ts direct), so its writes never undo the tap's early reads.

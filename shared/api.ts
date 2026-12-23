@@ -108,7 +108,7 @@ export interface PlayerSessionView {
     /** What "Use credit" would take off this session now: the smaller of their usable credit and what they owe. 0 hides the button. */
     useCreditCents: number;
     /**
-     * LATE_FEES (shared/lateFees.ts): past the cancel-by (start minus 12 hours) with the switch on for this screen.
+     * LATE_FEES (shared/lateFees.ts): past the drop cutoff (10:00 PM the night before; the field kept its old name for pages already open) with the switch on for this screen.
      * `owes`: dropping now would leave the game short, so their $14 stays (or is owed) unless someone takes the spot.
      * `paid`: money is on the seat ("Your $14 stays on this game"). Missing: the drop works exactly as before.
      */

@@ -1,10 +1,10 @@
 // "Late drops owe $14" (LATE_FEES, Alex's rules of Mon Nov 2, 2026). The court needs 4 people paying. Someone who
-// drops late (inside the 12 hours before the start) or does not play only owes their $14 when their absence leaves
+// drops late (after 10:00 PM the night before the game, Zip 185) or does not play only owes their $14 when their absence leaves
 // the game SHORT of 4. If 4 or more are still playing, nobody who sat out owes anything.
 //
 // No new table or column: a debt lives on the person's own seat row (session_players), with columns that already
 // exist. Three kinds:
-//   late_drop      the seat left inside the 12 hours and the game fell below 4 (waitlist counted): status 'withdrawn',
+//   late_drop      the seat left after 10:00 PM the night before and the game fell below 4 (waitlist counted): status 'withdrawn',
 //                  played = 0, late_drop_at set. Their money STAYS on the game (cash stays paid, credit stays spent;
 //                  an unpaid seat stays 'unpaid' = owes). Only this switch's code ever writes played on a withdrawn seat.
 //   no_show        marked "did not play" at Finalize with fewer than 4 played: status 'confirmed', played = 0, and
@@ -14,13 +14,14 @@
 // A debt is open while late_drop_done_at is empty and the seat still holds its payment (unpaid = owes, or paid and not
 // handed back = paid). "Clear" (a sub took the spot, the venue waived it, or the organizer's choice) sets
 // late_drop_done_at and gives the money back as credit the same way a drop or cancel does. A clear is final.
-// The organizer is treated like any player for a late drop (Alex, Nov 2): their own drop inside the 12 hours that
+// The organizer is treated like any player for a late drop (Alex, Nov 2): their own late drop that
 // leaves the game short is a debt too, shown on Money and Home and cleared in one tap. Their seat's payment fields mean
 // "court paid", so their debt never reads a payment: it is simply owed until a sub or Clear ends it. They never owe on a
 // late cancel or as a no-show (they pay the venue).
 
 import { finalPrice } from './pricing';
 import { type GamePrice, gameFinalPrice } from './gameLength';
+import { formatTime, formatWeekdayShort, localParts, zonedTimeToUtc } from './time';
 
 /** sessions.canceled_by for "Did the venue waive the fee?" answered No: no money moved, everyone signed up still owes. */
 export const FEE_KEPT = 'organizer_fee_kept';
@@ -79,8 +80,11 @@ export function lateFeePriceCents(kind: LateFeeKind | null, game: SplitGame, fla
 /** Fewer than this many playing means someone who sat out owes. */
 export const FEE_MIN_PLAYERS = 4;
 
-/** The cancel-by clock for late fees: start minus 12 hours (the same clock as the cards, shared/time.ts cancelByIso). */
-export const LATE_FEE_HOURS = 12;
+/**
+ * The late drop clock (Zip 185, Alex): a drop owes from this hour, local time, the night before the game. It was the start minus 12 hours.
+ * The VENUE's free cancel time (shared/time.ts CANCEL_BY_HOURS, still 12 hours) is another clock and has nothing to do with this one.
+ */
+export const LATE_FEE_HOUR = 22;
 
 /** The phone-only test switch: the page sends this header when the phone opened the site with ?latefees=on. */
 export const LATE_FEES_HEADER = 'X-Late-Fees';
@@ -151,21 +155,28 @@ export function dropLeavesShort(confirmedCount: number, waitlistCount: number): 
   return confirmedCount - 1 + waitlistCount < FEE_MIN_PLAYERS;
 }
 
-/** The start minus 12 hours, in ms: inside it a drop is late. */
-export function lateFeeCutoffMs(startsAtIso: string): number {
-  return Date.parse(startsAtIso) - LATE_FEE_HOURS * 3_600_000;
+/** 10:00 PM local time on the day before the game's own day, in ms: from then on a drop is late. */
+export function lateFeeCutoffMs(startsAtIso: string, tz: string): number {
+  const p = localParts(Date.parse(startsAtIso), tz);
+  // Day 0 of a month is the last day of the one before, so the 1st works too.
+  return zonedTimeToUtc(p.year, p.month, p.day - 1, LATE_FEE_HOUR, 0, tz);
+}
+
+/** "Mon 10:00 PM": the cutoff in the drop dialogs. */
+export function lateCutoffWords(cutoffIso: string, tz: string): string {
+  return `${formatWeekdayShort(cutoffIso, tz)} ${formatTime(cutoffIso, tz)}`;
 }
 
 /**
- * The drop dialog's words, past the cancel-by time with the switch on. `time` is "8:00 AM".
- * Owes: "It's past the 8:00 AM cancel-by. If no one takes your spot, you still owe $14."
+ * The drop dialog's words, past the cutoff with the switch on. `time` is "Mon 10:00 PM" (lateCutoffWords).
+ * Owes: "It's past the Mon 10:00 PM cutoff. If no one takes your spot, you still owe $14."
  * Not short: the money comes back as credit (or nothing is owed when nothing was paid).
  */
 export function lateDropDialogText(time: string, owes: boolean, feeText: string, moneyBackText: string | null, paid = false): string {
   // Zip 76: a player who already paid owes nothing more; their money stays on the game (the toast's own words).
-  if (owes && paid) return `It’s past the ${time} cancel-by. Your ${feeText} stays on this game unless someone takes your spot.`;
-  if (owes) return `It’s past the ${time} cancel-by. If no one takes your spot, you still owe ${feeText}.`;
-  return moneyBackText ? `It’s past the ${time} cancel-by. Enough players are still in, so ${moneyBackText}.` : `It’s past the ${time} cancel-by. Enough players are still in, so you owe nothing.`;
+  if (owes && paid) return `It’s past the ${time} cutoff. Your ${feeText} stays on this game unless someone takes your spot.`;
+  if (owes) return `It’s past the ${time} cutoff. If no one takes your spot, you still owe ${feeText}.`;
+  return moneyBackText ? `It’s past the ${time} cutoff. Enough players are still in, so ${moneyBackText}.` : `It’s past the ${time} cutoff. Enough players are still in, so you owe nothing.`;
 }
 
 /** The drop banner when the drop leaves the game short. */

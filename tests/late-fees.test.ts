@@ -8,7 +8,7 @@ import { backupToSql } from '../scripts/backup-sql.mjs';
 import { createNodeD1 } from '../dev/nodeD1';
 import { activityText } from '../shared/activity';
 import { creditChanges } from '../shared/credit';
-import { dropLeavesShort, FEE_KEPT, feeClearedNotice, LATE_FEES_HEADER, lateDropDialogText, lateDropToast, lateFeeKind, lateFeesAllowed } from '../shared/lateFees';
+import { dropLeavesShort, FEE_KEPT, feeClearedNotice, LATE_FEES_HEADER, lateCutoffWords, lateDropDialogText, lateDropToast, lateFeeCutoffMs, lateFeeKind, lateFeesAllowed } from '../shared/lateFees';
 import type { GroupView } from '../shared/api';
 import { OPEN_FEE } from '../server/lateFees';
 import { backOutTexts, confirmedReach, lateCancelText, owedGames as owedGamesOf, reminderText, sessionTexts, unpaidPeople } from '../src/pages/admin/textMenu';
@@ -179,7 +179,7 @@ describe('late drops owe only when the game goes below 4', () => {
     // Before the drop, the dialog knows it would owe.
     const before = (await view(w, 'Blair')).sessions.find((s) => s.id === g.id)!;
     expect(before.mine!.lateDrop).toMatchObject({ owes: true, paid: false, feeCents: PRICE });
-    expect(before.dropCutoffAt).toBe(new Date(g.start - 12 * HOUR).toISOString());
+    expect(before.dropCutoffAt).toBe(new Date(lateFeeCutoffMs(new Date(g.start).toISOString(), 'America/New_York')).toISOString());
     const r = await drop(w, g.id, 'Blair');
     expect(r.lateFee).toEqual({ cents: PRICE, paid: false });
     const o = await owedOf(w, 'Blair', g.id);
@@ -254,14 +254,30 @@ describe('late drops owe only when the game goes below 4', () => {
     expect((await sessOf(w, g.id)).confirmedCount).toBe(4);
   });
 
-  it('before the cutoff (more than 12 hours out): no debt, as before', async () => {
+  it('before the cutoff (10:00 PM the night before): no debt, as before; from 10:00 PM on, owes', async () => {
     const w = await world();
     const g = await game(w);
     await join(w, g.id, ['Blair', 'Casey', 'Devon', 'Emery']);
-    at(w, g.start, 13);
+    // Tue 8:00 PM: Mon 10:00 PM is 22 hours before the start.
+    w.app.now = g.start - 22 * HOUR - 1000;
     expect((await view(w, 'Blair')).sessions.find((s) => s.id === g.id)!.mine!.lateDrop).toBeUndefined();
     expect((await drop(w, g.id, 'Blair')).lateFee).toBeUndefined();
     expect((await rowOf(w, g.id, 'Blair')).lateDropAt).toBeNull();
+    await join(w, g.id, ['Blair']);
+    w.app.now = g.start - 22 * HOUR;
+    expect((await view(w, 'Blair')).sessions.find((s) => s.id === g.id)!.mine!.lateDrop).toMatchObject({ owes: true, cancelByAt: new Date(g.start - 22 * HOUR).toISOString() });
+    expect((await drop(w, g.id, 'Blair')).lateFee).toEqual({ cents: 1400, paid: false });
+    expect((await rowOf(w, g.id, 'Blair')).lateDropAt).not.toBeNull();
+  });
+
+  it('Zip 185: the cutoff is 10:00 PM Eastern on the day before, whatever the start time, across month ends and clock changes', () => {
+    const cut = (iso: string) => new Date(lateFeeCutoffMs(iso, 'America/New_York')).toISOString();
+    expect(cut('2026-12-29T23:00:00.000Z')).toBe('2026-12-29T03:00:00.000Z'); // Tue 6:00 PM: Mon 10:00 PM
+    expect(cut('2027-01-01T18:00:00.000Z')).toBe('2027-01-01T03:00:00.000Z'); // Jan 1, 1:00 PM: Dec 31, 10:00 PM
+    expect(cut('2026-11-01T18:00:00.000Z')).toBe('2026-11-01T02:00:00.000Z'); // the fall change day: Sat 10:00 PM is still EDT
+    expect(cut('2027-03-14T17:00:00.000Z')).toBe('2027-03-14T03:00:00.000Z'); // the spring change day: Sat 10:00 PM is still EST
+    expect(cut('2027-01-06T04:30:00.000Z')).toBe('2027-01-05T03:00:00.000Z'); // Tue 11:30 PM: Mon 10:00 PM
+    expect(lateCutoffWords(cut('2026-12-29T23:00:00.000Z'), 'America/New_York')).toBe('Mon 10:00 PM');
   });
 
   it('an organizer removal of someone else is never late', async () => {
@@ -804,8 +820,8 @@ describe('restore round trip, privacy, and the SQL rule matching the TypeScript 
 
 describe('the words', () => {
   it('dialog, banner and threshold', () => {
-    expect(lateDropDialogText('8:00 AM', true, '$14', null)).toBe("It’s past the 8:00 AM cancel-by. If no one takes your spot, you still owe $14.");
-    expect(lateDropDialogText('8:00 AM', false, '$14', 'your $14 comes back as credit')).toBe("It’s past the 8:00 AM cancel-by. Enough players are still in, so your $14 comes back as credit.");
+    expect(lateDropDialogText('Mon 10:00 PM', true, '$14', null)).toBe("It’s past the Mon 10:00 PM cutoff. If no one takes your spot, you still owe $14.");
+    expect(lateDropDialogText('Mon 10:00 PM', false, '$14', 'your $14 comes back as credit')).toBe("It’s past the Mon 10:00 PM cutoff. Enough players are still in, so your $14 comes back as credit.");
     expect(lateDropToast('$14', false)).toBe("You’re out. You owe $14 unless someone takes your spot.");
     expect(lateDropToast('$14', true)).toBe("You’re out. Your $14 stays on this game unless someone takes your spot.");
     expect(dropLeavesShort(4, 0)).toBe(true);

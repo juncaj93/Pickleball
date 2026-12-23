@@ -11,7 +11,7 @@
 // 4. Everywhere a list of players shows, the pair reads "Rowan + Sam (guest)", two ball circles. A game with no guest looks
 //    exactly like today.
 // 5. The host sees "Remove guest" on their own card. A host who already paid $28 and removes the guest gets $14 as credit.
-// 6. The host dropping out takes the guest too (the confirm says so; "you still owe $28" only inside the 12 hours).
+// 6. The host dropping out takes the guest too (the confirm says so; "you still owe $28" only for a late drop).
 // 7. The organizer removing the host removes the guest too.
 // 8. One alert for a pair ("... (and guest Sam)"); the organizer gets an alert when the host removes the guest. Nothing ever
 //    tries to reach a guest (no phone).
@@ -235,12 +235,12 @@ export function guestViewsOf(r: GuestCols): GuestView[] {
 }
 
 /**
- * The confirm a host reads before dropping out with a guest in (Alex's wording). `late`: inside the 12 hours with late fees on; `spots` is
+ * The confirm a host reads before dropping out with a guest in (Alex's wording). `late`: after 10:00 PM the night before with late fees on; `spots` is
  * how many spots the game would be left short (0 to 2) and `owesCents` what that costs if nobody takes them. Outside the window: as before.
  */
 export function hostDropText(
   guest: string | readonly string[],
-  late: { cancelBy: string; spots: number; owesCents: number; paid?: boolean; backCents?: number } | null,
+  late: { cutoff: string; spots: number; owesCents: number; paid?: boolean; backCents?: number } | null,
   fmt: (cents: number) => string,
   moneyLine = '',
 ): string {
@@ -250,7 +250,7 @@ export function hostDropText(
   const out = `Your guest${many ? 's' : ''} ${namesAnd(names)} drop${many ? '' : 's'} out too.`;
   if (!late) return `${out} ${all} for someone else.${moneyLine}`;
   if (late.spots <= 0) return `${out} ${all}. You don’t owe anything because the game still has 4 players.${moneyLine}`;
-  const past = `It’s past the ${late.cancelBy} cancel-by. ${out}`;
+  const past = `It’s past the ${late.cutoff} cutoff. ${out}`;
   const spotWord = late.spots === 1 ? 'your spot' : `your ${late.spots} spots`;
   // Every spot is short: nothing comes back. Fewer: the rest of what they paid comes back as credit.
   const spare = names.length + 1 - late.spots;
@@ -264,14 +264,14 @@ export function hostDropText(
 }
 
 /**
- * The confirm a host reads before removing their guest (mock player_pair_3). `late`: inside the 12 hours with late fees on, and removing the
+ * The confirm a host reads before removing their guest (mock player_pair_3). `late`: after 10:00 PM the night before with late fees on, and removing the
  * guest would leave the game below 4: the guest's share stays owed until someone takes the spot. Otherwise as before.
  */
-export function removeGuestText(guest: string, guestShareCents: number, paid: boolean, fmt: (cents: number) => string, late: { cancelBy: string } | null = null): string {
+export function removeGuestText(guest: string, guestShareCents: number, paid: boolean, fmt: (cents: number) => string, late: { cutoff: string } | null = null): string {
   if (late)
     return paid
-      ? `It’s past the ${late.cancelBy} cancel-by and the game would drop below 4. ${guest}’s ${fmt(guestShareCents)} stays on this game unless someone takes the spot.`
-      : `It’s past the ${late.cancelBy} cancel-by and the game would drop below 4. If no one takes ${guest}’s spot, you still owe ${fmt(guestShareCents)}.`;
+      ? `It’s past the ${late.cutoff} cutoff and the game would drop below 4. ${guest}’s ${fmt(guestShareCents)} stays on this game unless someone takes the spot.`
+      : `It’s past the ${late.cutoff} cutoff and the game would drop below 4. If no one takes ${guest}’s spot, you still owe ${fmt(guestShareCents)}.`;
   return paid ? `${guest} comes off your tab. ${guest}’s ${fmt(guestShareCents)} goes to your credit.` : `${guest} comes off your tab. You owe ${fmt(guestShareCents)} less.`;
 }
 

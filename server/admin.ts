@@ -2671,7 +2671,7 @@ export async function organizerInOut(ctx: Ctx, body: Record<string, unknown>) {
   // Late fees: the organizer's own late drop counts like any player's (it can leave them owing $14, cleared in one tap).
   const lateFees = keepCourt ? false : await lateFeesFor(ctx, group.id);
   const res = await withdraw(ctx.db, group, session, me.id, ctx.nowMs, { lateFees });
-  const late = res.freedSpot && !keepCourt ? await recordLateDrop(ctx.db, session, me.id, ctx.nowMs, settingsOf(group), lateFees) : false;
+  const late = res.freedSpot && !keepCourt ? await recordLateDrop(ctx.db, session, me.id, ctx.nowMs, settingsOf(group), group.timezone, lateFees) : false;
   if (res.changed) await audit(ctx.db, group.id, session.id, 'player_withdraw', { player: me.name, result: 'withdrawn', late, organizer: true, ...(keepCourt ? { keepCourt: true } : {}), ...(res.lateFee ? { owes: true } : {}) }, ctx.nowIso, me.name);
   if (res.lateFee) await auditLateFeeOwed(ctx.db, group.id, session.id, me.id, 'late_drop', ctx.nowIso, me.name, specialFlatOf(session, settingsOf(group)));
   return { result: res.changed ? 'withdrawn' : 'not_in_session', ...(res.lateFee ? { lateFee: { cents: flatOf(session, settingsOf(group)) } } : {}) };
