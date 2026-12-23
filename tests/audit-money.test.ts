@@ -915,7 +915,7 @@ describe('reopen', () => {
       expect(view.reopenBlockedBy, how).toEqual(['Alex']);
       const blocked = await reopen(ctx, s.id);
       expect(blocked.status, how).toBe(409);
-      expect(blocked.data.message).toMatch(/Alex/);
+      expect(blocked.data.message).toBe('Credit from this game was already used.');
       expect((await adminSession(ctx, s.id)).finalized).not.toBeNull();
       // Nothing moved for anyone else.
       for (const name of ALL.slice(1, 6)) expect(await creditOf(ctx, name)).toBe(500);

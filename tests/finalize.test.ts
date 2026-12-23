@@ -468,7 +468,7 @@ describe('reopen', () => {
     expect(view.reopenBlockedBy).toEqual(['Frankie']);
     const blocked = await ctx.organizer.call('POST', `/api/admin/sessions/${s.id}/reopen`, {});
     expect(blocked.status).toBe(409);
-    expect(blocked.data.message).toMatch(/Frankie/);
+    expect(blocked.data.message).toBe('Credit from this game was already used.');
     expect((await adminSession(ctx, s.id)).finalized).not.toBeNull();
   });
 

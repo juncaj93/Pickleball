@@ -122,9 +122,14 @@ describe('unpaid amounts stay until paid', () => {
     const d = (await ctx.organizer.call('GET', '/api/admin/dashboard')).data;
     const row = d.sessions.find((x: { id: string }) => x.id === s.id)?.roster.find((r: { name: string }) => r.name === 'Alex');
     expect(row?.paymentStatus).toBe('unpaid');
-    // Once paid, it goes away like before.
+    // Once paid, the player owes nothing. The game was never finalized, so that money is still "paid ahead": Zip 184 keeps its
+    // Finalize card (before, it dropped off after 90 days with the money still on it).
     await ctx.organizer.call('POST', `/api/admin/sessions/${s.id}/payment`, { playerId: ctx.byName.Alex, paid: true });
     expect((await alex.call('GET', '/api/group')).data.owed).toEqual([]);
+    const after = (await ctx.organizer.call('GET', '/api/admin/dashboard')).data.sessions.find((x: { id: string }) => x.id === s.id);
+    expect(after?.needsFinalize).toBe(true);
+    // Finalized, it goes away like before.
+    expect((await ctx.organizer.call('POST', `/api/admin/sessions/${s.id}/finalize`, { everyone: true })).status).toBe(200);
     expect((await ctx.organizer.call('GET', '/api/admin/dashboard')).data.sessions.some((x: { id: string }) => x.id === s.id)).toBe(false);
   });
 });
