@@ -10972,3 +10972,12 @@ History > Activity player filter (/api/admin/activity?player=id; older lines tha
 - Player download limit raised on purpose (script 150.5 to 153.4 KB).
 - Checks: unit suite green apart from zip35-runner want-in (also on main); 22 player, saved-copy and money browser scripts green (zip12 updated); e2e/zip180.cjs compares both screens.
 - LIVE Tue Dec 22, 2026, about 1:55 PM Eastern (override flag). Deployment 96c0fd92-a66f-4c15-a986-ae804b9af9fd (commit 1c5c4fa), rollback 6ed0f923-b348-4e6e-a0cb-fd566ec16cf3 (no database step; Workers not redeployed). Restore point export-20261222185019; Time Travel 0000411c-00000000-00005149-4892589ec15a9e664f2b7191e59cee25. Integrity checks all 0 after. December from the restore point: So far $38, Projected $49.
+
+## Zip 181: full site audit (🎾181.audit, Tue Dec 22, 2026)
+
+- The findings, the money check, the Venmo check and the list of first view differences: docs/audits/AUDIT_2026-12.md. No wrong money. No migration, no switch, no Worker change.
+- A page left open across a deploy reloads itself once (src/staleFile.ts; SITE_RULES "A page left open across a deploy").
+- Admin Home: the same games are no longer read twice (server/speed.ts `narrow`, server/credit.ts moneyPicture). 2,766 to 2,448 rows, 4 trips to 3. Speed budget lowered to match.
+- Small screens: the ball row, long guest names, big text on Players, the tournament card at 320 px, View as while loading, a folded canceled game.
+- Browser checks: every old failing script is fixed (they were old tests, see the audit). New: e2e/zip181-sweep.cjs (every screen, every width; also `SWEEP_SHOTS=1` for pictures), e2e/zip181-stale.cjs, tests/zip181-*.test.ts. e2e/zip74-boot.cjs takes `stages: true` (test stages on the full world).
+- Left alone, needs Alex: the 3 questions at the end of the audit. Needs a database change: an index for the Second Chance marks read.
