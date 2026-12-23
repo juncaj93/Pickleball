@@ -303,7 +303,7 @@ async function main() {
     const has = (re, tone) => list.some((c) => re.test(c.title) && (!tone || c.tone === tone));
     assert(has(/asked to cash out/, 'blue'), `no blue cash-out request: ${tones.join(' | ')}`);
     assert(has(/tapped I paid/, 'amber'), `no amber unconfirmed I paid: ${tones.join(' | ')}`);
-    assert(list.some((c) => c.tone === 'purple'), `no purple text card: ${tones.join(' | ')}`);
+    // (The purple "Final price" text card is gone since Zip 184.)
     assert(list.some((c) => c.tone === 'green'), `no green after-the-game card: ${tones.join(' | ')}`);
     await a.ctx.close();
   });
