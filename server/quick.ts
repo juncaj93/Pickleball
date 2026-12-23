@@ -1,6 +1,6 @@
 // Zip 183 (🎾183.quick tourney): "Quick tourney", a fun tournament made from a normal game (shared/quickTourney.ts has the rules both sides read).
 //
-// HOW IT REUSES THE TOURNAMENT CODE AND NEVER TOUCHES A PLANNED ONE. A Quick tourney lives in its own five tables (migration 0040). The night
+// HOW IT REUSES THE TOURNAMENT CODE AND NEVER TOUCHES A PLANNED ONE. A Quick tourney lives in its own five tables (migration 0041). The night
 // code (server/americanoDay.ts, server/tournamentDay.ts, server/tournamentEnd.ts, server/partner.ts) is handed
 //   1. a tournament row, sign-ups and tickets built from those tables (nightFrom), so every screen comes from the same functions, and
 //   2. for a tap, a copy of the request whose database (quickDb) points the tournament tables' names at the quick tables. A tap on a Quick

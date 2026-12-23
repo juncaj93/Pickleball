@@ -50,9 +50,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // to remove, the spots still owed) and Pay coming back after paid, about 0.8 KB gzipped.
 // Zip 180: script 150.5 to 153.4, total 186.5 to 189.4 on purpose (measured 153.3): the instant first view now draws what the loaded page shows
 // (header, courts, guests, medals, the tournament banner and row, the buttons held, money rows' room), about 2.9 KB gzipped.
-// Zip 183: script 153.4 to 153.8, total 189.4 to 189.8 on purpose (measured 153.6): a Quick tourney's card at the top of Home, in the saved first
+// Zip 182: script 153.4 to 153.8, total 189.4 to 189.8 on purpose (measured 153.6): the credit alert says whose money it is when guests are in it.
+// Zip 183: script 153.8 to 154.1, total 189.8 to 190.1 on purpose: a Quick tourney's card at the top of Home, in the saved first
 // view too, and Home following its night, about 0.25 KB gzipped (the night's screens themselves stay in the tournament file).
-export const BUDGET = { scriptKB: 153.8, styleKB: 36.5, pageKB: 1.5, totalKB: 189.8 };
+export const BUDGET = { scriptKB: 154.1, styleKB: 36.5, pageKB: 1.5, totalKB: 190.1 };
 
 const ROOT = join(__dirname, '..');
 let split = '';

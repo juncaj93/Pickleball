@@ -505,6 +505,8 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     refundRequests: await pendingRequestViews(ctx, group),
     payChecks,
     ...(held.cards.length ? { venmoCards: held.cards } : {}),
+    // Zip 182: the cards closed with an X on any of the organizer's devices.
+    alertsClosed: venmo.closed,
     paymentClaims: sessions.flatMap((s) =>
       (rosters.get(s.id) ?? [])
         .filter((r) =>

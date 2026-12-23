@@ -30,6 +30,7 @@ import * as alerts from './alerts';
 import * as tasks from './tasks';
 import * as errorAlerts from './errorAlerts';
 import { cronWaitlistEmail } from './waitlistEmail';
+import { organizerAlertsDismiss } from './dismissals';
 import { venmoCardTap } from './venmoCards';
 import { cronVenmoEmail, setVenmoAutoPaidSwitch, venmoStatus } from './venmoAutoPaid';
 import { goText } from './go';
@@ -196,6 +197,8 @@ route('PUT', '/api/admin/venmo-auto-paid-switch', setVenmoAutoPaidSwitch);
 route('GET', '/api/admin/venmo-status', venmoStatus);
 // Zip 175: the Home card of a Venmo payment the site could not match (Mark paid, Pick who, Ignore).
 route('POST', '/api/admin/venmo-card/:id', venmoCardTap);
+// Zip 182: an X on an admin Home card, for all of the organizer's devices.
+route('POST', '/api/admin/alerts-dismiss', organizerAlertsDismiss);
 route('PUT', '/api/admin/home-collapse-switch', admin.setHomeCollapseSwitch);
 route('PUT', '/api/admin/last-call-switch', admin.setLastCallSwitch);
 route('PUT', '/api/admin/short-games-switch', admin.setShortGamesSwitch);

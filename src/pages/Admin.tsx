@@ -38,7 +38,7 @@ import { CourtsChoice } from './admin/EditGame';
 import { type SheetKind, SessionCard, SessionSheets } from './admin/Sessions';
 import { QuickHomeCards } from './admin/QuickTourney';
 import { buildTodo, homeBadgeCount, lateDrops, type TodoItem } from './admin/todo';
-import { useAlertDismissals } from './admin/alertDismiss';
+import { setClosedAlerts, useAlertDismissals } from './admin/alertDismiss';
 import { FinalizeCard, PayCheckCard, PaymentClaimCard, RefundRequestCard, VenmoCardCard } from './admin/HomeCards';
 import { VenueAlertCards } from './admin/VenueAlert';
 import { VenueConflictCards } from './admin/VenueHours';
@@ -357,7 +357,8 @@ function Dashboard({ d, reload, quiet, live }: { d: AdminDashboard; reload: () =
       navigate(new URL(d.group.privateLink).pathname);
     });
   };
-  // Zip 155: alerts this phone dismissed (and nothing new since) are not in the red number.
+  // Zip 155: alerts the organizer closed (and nothing new since) are not in the red number. Zip 182: closed on any of his devices.
+  setClosedAlerts(d);
   const dismissedAlerts = useAlertDismissals();
   // Zip 160: the same moving clock as Home, so a Check card due at 5 minutes counts here at the same moment.
   const badgeNow = useServerNow(d.now);

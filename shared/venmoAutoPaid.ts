@@ -39,7 +39,7 @@ export const REASON_WORDS = {
 } as const;
 export type VenmoReason = keyof typeof REASON_WORDS;
 
-/** The two endings that need nothing from Alex: no card. */
+/** The two endings that need nothing from Alex: no card (Zip 182: 'already_paid' only when it is the payment already counted, server/venmoSecond.ts). */
 export const quietReason = (r: VenmoReason): boolean => r === 'already_paid' || r === 'not_to_you';
 
 export interface VenmoLast {
@@ -86,8 +86,11 @@ export interface VenmoCard {
   payer: string | null;
   /** The game's date or the tournament from the note, an unknown email's subject, or ''. */
   sub: string;
-  /** 'paid': the note names one player and one game (or ticket), so the first button is Mark paid. 'pick': it is Pick who. */
-  action: 'paid' | 'pick';
+  /**
+   * 'paid': the note names one player and one game (or ticket), so the first button is Mark paid. 'pick': it is Pick who.
+   * 'again' (Zip 182): a second payment for a spot already paid. Only an X: nothing on it marks, credits or changes any money.
+   */
+  action: 'paid' | 'pick' | 'again';
   /** The player's name (only with 'paid'). */
   name?: string;
   /** Pick who opens this game's Players sheet; missing: the Money tab. */

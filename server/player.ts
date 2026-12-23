@@ -145,6 +145,7 @@ import { OWED_TICKETS_SQL, owedFrom, playerTournamentBackOut, playerTournamentEd
 import { playerOwedPaid, playerTicketLock, playerTicketPaid, playerTicketUnpaid, playerTicketWaitlist } from './tournamentTickets';
 import { playerGameAction, playerSpin, playerTeamName } from './tournamentDay';
 import { afterGameCardFor, afterGameCredits } from './afterGame';
+import { namesInOrder } from '../shared/nameOrder';
 import { courtOrNull } from '../shared/gameDay';
 import { refuseOverLimit, seatStatusRead, unpaidNudgeFor } from './unpaidNudge';
 import { UNPAID_LIMIT } from '../shared/unpaidNudge';
@@ -381,7 +382,7 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
       // The usual game length (Settings > Schedule): a card shows only the start time unless a game runs a different length.
       usualMinutes: settings.defaultEndMinutes - settings.defaultStartMinutes,
     },
-    players: players.map((p) => ({ id: p.id, name: p.display_name })),
+    players: namesInOrder(players.map((p) => ({ id: p.id, name: p.display_name })), organizerId),
     me: me ? { id: me.id, name: me.display_name, ...(Number(me.pays_another_way) === 1 ? { paysAnotherWay: true as const } : {}) } : null,
     viewingAs: !!viewAsName,
     // Zip 178: the alerts this player closed, on any phone (server/dismissals.ts).
@@ -426,7 +427,7 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
     // Zip 17, Unpaid nudge: only while on (off: this answer is exactly main's). The screen counts from `owed` with shared/unpaidNudge.ts.
     ...(me && !meIsOrganizer && (await unpaidNudgeFor(ctx, group.id)) ? { unpaidNudge: { limit: UNPAID_LIMIT } } : {}),
     // Zip 16 "After-game cards": the flag and this player's own credit back from Finalize (last 7 days), only while on.
-    ...(afterGame ? { afterGameCard: true as const, afterGame: me && !meIsOrganizer ? afterGameCredits(ledger, sessions, me.id, ctx.nowMs) : [] } : {}),
+    ...(afterGame ? { afterGameCard: true as const, afterGame: me && !meIsOrganizer ? afterGameCredits(ledger, sessions, me.id, ctx.nowMs, { rosters, settings }) : [] } : {}),
     // Preview only (PREVIEW_CALM exists only in [env.preview.vars]): lets ?as=Name pick that name on a preview phone. Never on live.
     ...(previewSiteFor(ctx) ? { preview: true as const } : {}),
     // Preview only (shared/previewCalm.ts): never on live.

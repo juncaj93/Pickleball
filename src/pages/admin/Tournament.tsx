@@ -56,6 +56,8 @@ import { DateTile } from '../PlayerHome';
 import { tileDay } from '../../../shared/zip7';
 import { type BoxesDraft, draftOf, PrizeBoxes, sendOf } from './PrizeBoxes';
 import { AlertCard } from '../../AlertCard';
+import { dismissAlert, styleKey, useAlertDismissals } from './alertDismiss';
+import { isAlertDismissed } from './alertDismissCore';
 import { localParts } from '../../../shared/time';
 import { clashingGames, clashWords, gameDayKey } from '../../../shared/tournamentClash';
 import { api, ApiError, earlyBirdLinkOn, isIOS, storageGet, storageRemove, storageSet, useNow, VIEW_ONLY_MESSAGE } from '../../lib';
@@ -2532,19 +2534,9 @@ function FinalizeBody({ ctx, t, day, onClose }: { ctx: AdminCtx; t: AdminTournam
   );
 }
 
-/** Zip 64: the style cards' "Not now" and X, remembered on this phone (each key is one switch, so a new switch shows again). */
-const STYLE_SEEN_KEY = 'pb_tour_style_seen';
-function readStyleSeen(): string[] {
-  try {
-    const v = JSON.parse(storageGet(STYLE_SEEN_KEY) ?? '[]');
-    return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
-  } catch {
-    return [];
-  }
-}
 /**
  * Zip 80 (Alex): a regular game on the same date as this finalized tournament: "Tue Dec 1 has a regular game and The Cold Open." Cancel game
- * opens the usual cancel flow for that game (the gear menu's Cancel session sheet); the X hides the card on this phone (per game and date, so
+ * opens the usual cancel flow for that game (the gear menu's Cancel session sheet); the X hides the card (per game and date, so
  * a moved date or another game shows a fresh one). Organizer only; nothing new is read (the dashboard's games and tournament).
  */
 function ClashCard({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
@@ -2580,20 +2572,10 @@ function ClashCard({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
   );
 }
 
+/** Zip 64: the tournament cards' X and "Not now" (each key is one switch or clash, so a new one shows again). Zip 182: on every device. */
 function useStyleSeen(key: string): [boolean, () => void] {
-  const [seen, setSeen] = useState<string[]>(readStyleSeen);
-  return [
-    seen.includes(key),
-    () => {
-      const next = [...readStyleSeen().filter((x) => x !== key), key].slice(-30);
-      try {
-        storageSet(STYLE_SEEN_KEY, JSON.stringify(next));
-      } catch {
-        /* it shows again on this phone */
-      }
-      setSeen(next);
-    },
-  ];
+  const closed = useAlertDismissals();
+  return [isAlertDismissed(closed, styleKey(key), 'seen'), () => void dismissAlert(styleKey(key), 'seen')];
 }
 
 /**

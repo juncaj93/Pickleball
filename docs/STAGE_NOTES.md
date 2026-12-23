@@ -10985,12 +10985,20 @@ History > Activity player filter (/api/admin/activity?player=id; older lines tha
 - Open pages: the live version before this one has none for parts of the player page, so a page left open since before this deploy may still need one refresh by hand.
 - LIVE Tue Dec 22, 2026, about 10:18 PM Eastern (override flag; the game was over and finalized). Deployment 92fbc543-2952-4383-a95a-b0c560658778 (commit d489c95), rollback 96c0fd92-a66f-4c15-a986-ae804b9af9fd (no database step; Workers not redeployed). Restore point export-20261223031426; Time Travel 0000418e-00000000-0000514a-d2c4e44832b3803022cf36dff3b6355c. Integrity checks all 0 before and after.
 
-## 🎾183.quick tourney (Wed Dec 23, 2026; database change: migration 0040; NOT on live, waits for Alex's walk of the preview)
+## 🎾182.followups (Tue Dec 22 to Wed Dec 23, 2026; migration 0040, one index)
+- A second Venmo payment for a paid spot is a Home card with only an X (server/venmoSecond.ts). An X on any admin Home card is kept on the site for all of the organizer's devices (table of Zip 178, no new table). "Who are you?" is A to Z, Alex first. The credit alert says whose money it is when guests are in it. Rules: SITE_RULES, the Zip 182 lines.
+- What a phone remembered from before goes up once (`pb_admin_x_moved`). A tap stays on the phone until a newer Home has it, so the saved copy never flashes a closed card.
+- Index `idx_task_log_game_task` (session_id, task): the Second Chance read 178 rows to 6 (35 games), 2,038 to 6 (500 games). A group_id first index was tried and dropped: it made the 5 minute clock read more. The organizer's 5 second check reads 1 row more (the X marker).
+- Tests on the final code: unit 5,802 passed, 13 skipped, 0 failed. Browser: 32 scripts for what changed, all green (new: e2e/zip182.cjs; zip30, zip64 and admin-audit follow the new X rule). A fresh reviewer found false "Already paid" cards after an Undo, a drop or a guest swap; the rule was rewritten to use the marks by hand in History, and checked again. zip125-history-detail has one random draw that fails now and then, also on the version before this one.
+- Admin download is at 377.2 of its 377.5 KB limit: the next admin change needs to move code out or raise it on purpose.
+- LIVE Wed Dec 23, 2026, about 12:33 AM Eastern (override flag, no game on). Migration 0040 applied first. Deployment 7a9d6162-bc48-4050-9a66-74e6b90a1e53 (commit e69b0d1), rollback 92fbc543-2952-4383-a95a-b0c560658778 (no database step; Workers not redeployed). Restore point export-20261223052911; Time Travel 000041ae-00000000-0000514a-cad06f0c78e297cdcc8d8a09edc4b128. Integrity checks (22, 8, 14 columns) all 0 before and after. Read-only PIN check on live not done (no PIN).
+
+## 🎾183.quick tourney (Wed Dec 23, 2026; database change: migration 0041; NOT on live, waits for Alex's walk of the preview)
 
 - A fun tournament made from a normal game: the game's gear > Quick tourney (6 or more in). Rules: docs/SITE_RULES.md, "Quick tourney". Switch: Settings > Feature switches > Quick tourney (`quick_tourney_on`), OFF on live, ON on the preview; private test `/admin?quicktourney=on`.
 - Built on the planned tournaments' own night code. `server/quick.ts` hands that code a database wrapper (`quickDb`) that points its statements at five twin tables, so a planned tournament is never read or written. Ids start with `00183000-`; the shared routes branch on that.
-- Migration `0040_quick_tourney`: five new tables, nothing existing changed. Backup file version 6 carries them (older files still restore).
-- Going live, in this order: `git fetch` and check that no other zip took 0040; no game on; back up the database; apply 0040 on live; deploy the site; deploy the clock Worker (its weekly file is version 6); leave the switch off until Alex turns it on.
+- Migration `0041_quick_tourney`: five new tables, nothing existing changed. Backup file version 6 carries them (older files still restore).
+- Going live, in this order: `git fetch` and check that no other zip took 0041; no game on; back up the database; apply 0041 on live; deploy the site; deploy the clock Worker (its weekly file is version 6); leave the switch off until Alex turns it on.
 - Rollback: the previous deployment. The old code never reads the new tables, so the database stays as it is.
 - Speed: no new database trips on Admin Home, player Home or History. The admin first load grew about 3 KB (budget raised on purpose in scripts/speed-budget.json); the setup sheet is its own file, loaded when the gear opens.
 - Also fixed on the way: rows on the planned Pairs sheet had lost their side padding.

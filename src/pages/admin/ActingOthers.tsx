@@ -1,15 +1,13 @@
 // Zip 30, "Acting for others" (ACTING_FOR_OTHERS, shared/actingForOthers.ts; mocks acting_for_others_light.png / _dark.png): one slim card at
 // the very top of admin Home listing taps a player made for someone else in the last 7 days ("Mitchel signed up for Brandon"). Up to 3 rows,
-// then "+N more" (opens History). The X hides what is on the card now, on this phone (like the other Home card X's); History keeps every
+// then "+N more" (opens History). The X hides what is on the card now, on every one of the organizer's devices (Zip 182, like the other Home card X's); History keeps every
 // line, and a newer tap shows the card again. Only while the switch is on (the server sends `actingOthers` only then); off: nothing here.
-import { useState } from 'react';
 import { type ActingRow, afterDismiss } from '../../../shared/actingForOthers';
 import { formatTime, formatWeekdayShort, localParts } from '../../../shared/time';
-import { storageGet, storageSet } from '../../lib';
 import type { AdminCtx } from '../Admin';
+import { ACTING_KEY, dismissAlert, useAlertDismissals } from './alertDismiss';
 import '../../acting-others.css';
 
-const DISMISS_KEY = 'pb_acting_dismissed';
 const SHOWN = 3;
 
 const sameDay = (a: string, b: string, tz: string) => {
@@ -24,7 +22,7 @@ export function rowTime(at: string, now: string, tz: string): string {
 }
 
 export function ActingOthersCard({ ctx, onHistory }: { ctx: AdminCtx; onHistory?: () => void }) {
-  const [dismissed, setDismissed] = useState<string | null>(() => storageGet(DISMISS_KEY));
+  const dismissed = useAlertDismissals()[ACTING_KEY] ?? null;
   const all = ctx.d.actingOthers;
   if (!all) return null;
   const rows: ActingRow[] = afterDismiss(all, dismissed);
@@ -32,12 +30,8 @@ export function ActingOthersCard({ ctx, onHistory }: { ctx: AdminCtx; onHistory?
   const tz = ctx.d.group.timezone;
   const shown = rows.slice(0, SHOWN);
   const more = rows.length - shown.length;
-  const dismiss = () => {
-    // Everything on the card now (the newest tap's time): a newer tap brings the card back.
-    const newest = rows[0].at;
-    storageSet(DISMISS_KEY, newest);
-    setDismissed(newest);
-  };
+  // Everything on the card now (the newest tap's time): a newer tap brings the card back.
+  const dismiss = () => void dismissAlert(ACTING_KEY, rows[0].at);
   return (
     <section className="afo" aria-labelledby="afo-title" data-acting-others>
       <div className="afo-head">

@@ -27,6 +27,7 @@ import { isZip126Stage, zip126Stage, ZIP126_STAGES } from './zip126Test';
 import { isZip123Stage, zip123Stage } from './zip123Test';
 import { isZip137Stage, walkIdOf, withWalkId, zip137Stage } from './zip137Test';
 import { isZip133Stage, zip133Stage } from './zip133Test';
+import { isZip182Stage, zip182Stage } from './zip182Test';
 import { isZip141Stage, zip141Stage } from './zip141Test';
 import { ZIP169_STAGES, isZip169Stage, zip169Stage } from './zip169Test';
 import { ZIP183_STAGES, isZip183Stage, zip183Stage } from './zip183Test';
@@ -626,6 +627,8 @@ export async function tournamentTestStage(ctx: Ctx, body: Record<string, unknown
   if (isZip141Stage(body.stage)) return zip141Stage(ctx, group, body.stage, { levels: () => tournamentTestStage(ctx, { ...body, stage: 'zip127_signup' }) as Promise<{ id?: string }> });
   // Zip 133 (🎾133.guest): the organizer's own guest (server/zip133Test.ts).
   if (isZip133Stage(body.stage)) return zip133Stage(ctx, group, body.stage);
+  // Zip 182 (🎾182.followups): a second payment, the X's, and the credit alert with guests (server/zip182Test.ts).
+  if (isZip182Stage(body.stage)) return zip182Stage(ctx, group, body.stage);
   // Zip 123 (🎾123.alerts cleanup): the two new admin Home cards (server/zip123Test.ts).
   if (isZip123Stage(body.stage)) return zip123Stage(ctx, group, body.stage, (stage) => tournamentTestStage(ctx, { ...body, stage }));
   // Zip 131 (🎾131.cleanup): one start-here stage (server/zip121Test.ts zip131Start).

@@ -188,6 +188,11 @@ export interface AfterGameCredit {
   playedCount: number | null;
   /** When the credit was given. */
   at: string;
+  /**
+   * Zip 182: the money of a player AND their guests came back. Each person's part, the player first (`name` null), always adding up to `cents`;
+   * parts all null: who it was for is known, how it splits is not. Missing: no guest's money in it.
+   */
+  people?: { name: string | null; cents: number | null }[];
 }
 
 export interface GroupView {
@@ -889,6 +894,8 @@ export interface AdminDashboard {
   payChecks?: import('./payCheck').PayCheck[];
   /** Zip 175: Venmo payments the site could not match, one card each (shared/venmoAutoPaid.ts). Missing: none, or Venmo auto-paid is off. */
   venmoCards?: import('./venmoAutoPaid').VenmoCard[];
+  /** Zip 182: the Home cards closed with an X on any of the organizer's devices, "card#situation" (server/dismissals.ts). */
+  alertsClosed?: string[];
   /** Unconfirmed "I paid" on a seat that left or a canceled game: the organizer decides (shared/credit.ts isPaymentClaim). */
   paymentClaims: { sessionId: string; startsAt: string; playerId: string; name: string; cents: number; why: 'dropped' | 'canceled' | 'not_played' }[];
   /** The organizer's own player record, once they have one (their name from Settings). */

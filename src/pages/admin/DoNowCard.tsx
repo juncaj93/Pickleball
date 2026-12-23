@@ -2,14 +2,15 @@ import { useInstant } from '../../InstantTaps';
 import { useAction } from './action';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MarkName, Task, TaskButton, TaskStep } from '../../../shared/tasks';
-import { api, ApiError, isIOS, storageGet, storageSet, usePretend } from '../../lib';
+import { api, ApiError, isIOS } from '../../lib';
 import { CourtReserveLink, MessageIcon, useToast } from '../../ui';
 import { SETTLE_MS, settleTaps, tapsHeld, useTapsHeld } from './tapGuard';
 import type { AdminCtx } from '../Admin';
 import { COURTRESERVE_BOOKING_URL } from '../../../shared/settings';
 import { formatShortDate, formatTime } from '../../../shared/time';
 import { courtCards, type CourtCard, textHref, visibleTasks } from './doNow';
-import { type Dismissed, pruneDismissed, readDismissed, writeDismissed } from './dismiss';
+import { dismissAlert, forgetAlerts, NIGHT, nightKey, useAlertDismissals } from './alertDismiss';
+import { isAlertDismissed, outdated } from './alertDismissCore';
 import { DismissX } from './DismissX';
 import '../../do-now-admin.css';
 import { AlertCard, type AcIconName, type AcTone } from '../../AlertCard';
@@ -55,33 +56,14 @@ export function DoNowCard({ ctx, hideBook }: { ctx: AdminCtx; hideBook?: boolean
   const [more, setMore] = useState(false);
   const adminUrl = `${window.location.origin}/admin`;
   const all = visibleTasks(ctx.d, nowMs, adminUrl);
-  // The night-before text card has an X: hidden on this phone until the count changes (see dismiss.tsx).
-  const nights = all.filter((t) => t.kind === 'night').map((t) => ({ key: t.id, token: nightToken(ctx, t) }));
-  const [dismissed, setDismissed] = useState<Dismissed>(() => readDismissed(storageGet));
-  const pretending = usePretend() !== null;
-  // Starting or ending Pretend: back to the phone's real list (demo dismissals were kept in memory only).
-  // The data on screen when Pretend started or ended still belongs to the other time: no clean-up until fresh data lands.
-  const staleData = useRef<unknown>(null);
-  useEffect(() => {
-    staleData.current = ctx.d;
-    setDismissed(readDismissed(storageGet));
-  }, [pretending]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    // While pretending it's another time the cards differ; keep the real dismissals.
-    if (pretending || staleData.current === ctx.d) return;
-    const next = pruneDismissed(nights, dismissed);
-    if (Object.keys(next).length !== Object.keys(dismissed).length) {
-      setDismissed(next);
-      writeDismissed(next, storageSet);
-    }
-  }, [nights.map((n) => `${n.key}=${n.token}`).join('|'), dismissed, pretending]); // eslint-disable-line react-hooks/exhaustive-deps
-  const dismiss = (t: Task) => {
-    const next = { ...dismissed, [t.id]: nightToken(ctx, t) };
-    setDismissed(next);
-    // Pretend it's... is a demo: an X there hides the card for the demo only, never the phone's real list.
-    if (!pretending) writeDismissed(next, storageSet);
-  };
-  const tasks = all.filter((t) => !(t.kind === 'night' && dismissed[t.id] === nightToken(ctx, t)));
+  // The night-before text card has an X: hidden (Zip 182: on all of the organizer's devices) until the count changes (see alertDismiss.ts).
+  const nights = all.filter((t) => t.kind === 'night').map((t) => ({ key: nightKey(t.id), token: nightToken(ctx, t) }));
+  const dismissed = useAlertDismissals();
+  // A card that is gone, or about something else now, is forgotten: should the same situation come back, it shows again.
+  const old = outdated(dismissed, NIGHT, nights);
+  useEffect(() => forgetAlerts(old), [ctx.d, old.map((x) => `${x.key}=${x.token}`).join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dismiss = (t: Task) => void dismissAlert(nightKey(t.id), nightToken(ctx, t));
+  const tasks = all.filter((t) => !(t.kind === 'night' && isAlertDismissed(dismissed, nightKey(t.id), nightToken(ctx, t))));
   // Games never marked Booked: one court card each ("Court still needs to be booked", or after the game day "Did you guys play?").
   // hideBook (new layout): "Court still needs to be booked" lives on its game's own card instead of up here.
   // Zip 121 "CourtReserve sync" (only while on): its own No court booked card (Cancel / Keep / Remind me) replaces this one.

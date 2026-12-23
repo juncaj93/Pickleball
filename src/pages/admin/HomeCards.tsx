@@ -426,7 +426,8 @@ export function PaymentClaimCard({ ctx, c }: { ctx: AdminCtx; c: AdminDashboard[
 /**
  * Zip 175 (🎾175.venmo): "$28.00 from Ryan Smith" / "Tue, Dec 22", a Venmo payment the site could not match by itself (server/venmoCards.ts).
  * Two buttons: Mark paid (the note names one player and one game or ticket) or Pick who (opens that game's Players sheet; no game: the Money
- * tab), and Ignore. Any of them takes the card away for good.
+ * tab), and Ignore. Any of them takes the card away for good. Zip 182: a second payment for a spot already paid ("Already paid · Tue, Dec 22")
+ * has only an X.
  */
 export function VenmoCardCard({ ctx, c, onMoney }: { ctx: AdminCtx; c: VenmoCard; onMoney?: () => void }) {
   const { busy, run } = useRun(ctx);
@@ -451,7 +452,9 @@ export function VenmoCardCard({ ctx, c, onMoney }: { ctx: AdminCtx; c: VenmoCard
       data={{ 'data-venmo-card': c.id }}
       title={title}
       sub={c.sub || undefined}
-      actions={
+      onX={c.action === 'again' && !busy ? () => void answer('ignore') : undefined}
+      xLabel={c.action === 'again' ? `${title}, ${c.sub}` : undefined}
+      actions={c.action === 'again' ? undefined : (
         <>
           {c.action === 'paid' ? (
             <button className="ac-btn" disabled={busy} data-venmo-paid onClick={() => answer('paid', `${c.name} is paid`)}>
@@ -466,7 +469,7 @@ export function VenmoCardCard({ ctx, c, onMoney }: { ctx: AdminCtx; c: VenmoCard
             Ignore
           </button>
         </>
-      }
+      )}
     />
   );
 }
