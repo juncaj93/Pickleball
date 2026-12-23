@@ -6,6 +6,8 @@ import type { AdminCtx } from '../Admin';
 import { pruneTapped, readTapped, type Suggestion, suggestions, type SuggestionKind, type Tapped, visibleSuggestions, writeTapped } from './suggestions';
 import { coveredByDoNow } from './doNow';
 import { DISMISSIBLE } from './dismiss';
+import { dismissAlert, forgetAlerts, TEXT, textKey, useAlertDismissals } from './alertDismiss';
+import { isAlertDismissed, outdated } from './alertDismissCore';
 import { DismissX } from './DismissX';
 import '../../suggestions.css';
 import '../../do-now-admin.css';
@@ -26,7 +28,7 @@ const SHOWN = 2;
  * Text button that opens Messages with the words and the numbers ready. The
  * site never sends anything and never says it did. After a tap the card hides
  * on this device only (nothing is saved on the server) until the situation
- * changes. With nothing to suggest, nothing shows at all.
+ * changes. Its X (Zip 182) hides it on all of the organizer's devices. With nothing to suggest, nothing shows at all.
  */
 export function SuggestionCards({ ctx }: { ctx: AdminCtx }) {
   const all = useMemo(() => suggestions(ctx.d, Date.parse(ctx.d.now)).filter((c) => !coveredByDoNow(c, ctx.d, Date.parse(ctx.d.now))), [ctx.d]);
@@ -50,13 +52,17 @@ export function SuggestionCards({ ctx }: { ctx: AdminCtx }) {
       writeTapped(storageSet, next);
     }
   }, [all, tapped, pretending]);
-  const shown = visibleSuggestions(all, tapped);
+  const closed = useAlertDismissals();
+  const old = outdated(closed, TEXT, all.map((c) => ({ key: textKey(c.key), token: c.token })));
+  useEffect(() => forgetAlerts(old), [ctx.d, old.map((x) => `${x.key}=${x.token}`).join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shown = visibleSuggestions(all, { ...tapped, ...Object.fromEntries(all.filter((c) => isAlertDismissed(closed, textKey(c.key), c.token)).map((c) => [c.key, c.token])) });
   if (shown.length === 0) return null;
   const list = more ? shown : shown.slice(0, SHOWN);
+  const close = (c: Suggestion) => void dismissAlert(textKey(c.key), c.token);
   const tap = (c: Suggestion) => {
     const next = { ...tapped, [c.key]: c.token };
     setTapped(next);
-    // Pretend it's... is a demo: a tap or X there never changes the phone's real list.
+    // Pretend it's... is a demo: a tap there never changes the phone's real list.
     if (!pretending) writeTapped(storageSet, next);
   };
   // Zip 11, Alert cards: each text card as a purple (texting) card: the same words (the kind as the title, the game and who under
@@ -86,7 +92,7 @@ export function SuggestionCards({ ctx }: { ctx: AdminCtx }) {
                 {c.kind === 'pay' ? 'Remind' : 'Text'}
               </a>
             }
-            onX={DISMISSIBLE.has(c.kind) ? () => tap(c) : undefined}
+            onX={DISMISSIBLE.has(c.kind) ? () => close(c) : undefined}
             xLabel={`${KIND_LABEL[c.kind]}, ${c.when}`}
           />
         ))}
@@ -108,8 +114,8 @@ export function SuggestionCards({ ctx }: { ctx: AdminCtx }) {
           data-suggest={c.kind}
           data-session={c.sessionId}
         >
-          {/* Dismiss hides it like a Text tap does: on this phone, until the situation changes. */}
-          {DISMISSIBLE.has(c.kind) && <DismissX label={`${KIND_LABEL[c.kind]}, ${c.when}`} onDismiss={() => tap(c)} />}
+          {/* Dismiss hides it until the situation changes, on all of the organizer's devices. */}
+          {DISMISSIBLE.has(c.kind) && <DismissX label={`${KIND_LABEL[c.kind]}, ${c.when}`} onDismiss={() => close(c)} />}
           <div className="sg-head">
             <span className="sg-kind">{KIND_LABEL[c.kind]}</span>
             <span className="sg-who small muted">{c.who}</span>

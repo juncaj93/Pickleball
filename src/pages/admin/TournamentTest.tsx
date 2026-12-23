@@ -82,7 +82,15 @@ const ZIP179 = [
     line: 'Tomorrow 5 PM, Parker is Paid. Players > Parker’s three dots > Add a guest, up to 3: Paid $14 stays, and Parker’s own card shows Pay again. Two games that ended today: Finalize one, then Players > Parker’s three dots > Add a guest: that guest owes the final price. Alex can bring guests too (Alex’s three dots). Tap the stage again to put the games back.',
   },
 ] as const;
-const THIS_ZIP: readonly string[] = ZIP179.map((w) => w.stage);
+/** Zip 182 (🎾182.followups): server/zip182Test.ts. */
+const ZIP182 = [
+  {
+    stage: 'zip182_start',
+    label: '182: second payment, X, names (start here)',
+    line: 'Admin Home: “$14.00 from Parker Fake”, Already paid, only an X. Tap any X: the card is gone on your other phone too (within 5 seconds, or on a reload). View as Parker: “$12 back to your credit”, $6 for you, $6 for Cam. View as Rowan: $6 for you, $6 for Kit, $14 for Lee (did not play). Who are you? is A to Z, Alex first. Tap the stage again to put it all back.',
+  },
+] as const;
+const THIS_ZIP: readonly string[] = ZIP182.map((w) => w.stage);
 
 /**
  * Zip 88: picture 2's moment as a LOOK (that page only): Court 1 started a Round 4 game early while Court 2 still plays Round 3 at Play to 9.
@@ -105,6 +113,7 @@ const EARLY_LOOK: NightModel = {
 };
 
 const STAGES = [
+  ...ZIP182,
   ...ZIP179,
   ...ZIP172,
   ...ZIP169,

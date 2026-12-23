@@ -3,6 +3,8 @@
 //    time they open the site: "$5 back to your credit" / "Tue, Nov 3: final price $9 (6 played)". Two or more games at once: one card,
 //    "$8 back to your credit" / "2 games: Tue, Nov 3 and Thu, Nov 5". An X closes it (remembered on that phone). It goes by itself
 //    7 days after the credit was given. Closing it never changes any money.
+//  - Zip 182 (Alex): when money for the player's guests is in it, the second line says whose: "Tue, Dec 22: $3 for you, $3 for Cam (final price
+//    $11, 10 played)". A guest who did not play gets their whole price back, so the amounts can differ. No guest: exactly as before.
 //  - The amount is the real credit record Finalize wrote (credit_ledger, kind 'kept', reason 'finalized'), to the cent, never a second
 //    sum: the server hands the rows over as they are (server/afterGame.ts) and the card adds them up. A Reopen ends those rows, so the card
 //    goes away with them; a redo writes new rows, so the new amount shows.
@@ -41,6 +43,23 @@ export function joinDays(days: string[]): string {
   return `${days.slice(0, -1).join(', ')} and ${days[days.length - 1]}`;
 }
 
+/**
+ * Zip 182: "$3 for you, $3 for Cam", or null when no guest's money is in these records. More than one game: added up per person. When a record
+ * does not say how it splits, only who it is for: "for you and Cam".
+ */
+function whoseMoney(credits: AfterGameCredit[], price: (cents: number) => string): string | null {
+  if (!credits.some((c) => c.people?.length)) return null;
+  const sums = new Map<string | null, number>();
+  let sure = true;
+  for (const c of credits)
+    for (const p of c.people?.length ? c.people : [{ name: null, cents: c.cents }]) {
+      if (p.cents === null) sure = false;
+      sums.set(p.name, (sums.get(p.name) ?? 0) + (p.cents ?? 0));
+    }
+  const people = [...sums].sort((a, b) => Number(a[0] !== null) - Number(b[0] !== null));
+  return sure ? people.map(([name, cents]) => `${price(cents)} for ${name ?? 'you'}`).join(', ') : `for ${joinDays(people.map(([name]) => name ?? 'you'))}`;
+}
+
 export interface AfterGameCardText {
   /** The credit records this card stands for (the X remembers all of them). */
   ids: string[];
@@ -67,13 +86,16 @@ export function afterGameCard(
   const cents = open.reduce((sum, c) => sum + c.cents, 0);
   const games = [...new Map(open.map((c) => [c.sessionId, c])).values()].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
   const title = `${price(cents)} back to your credit`;
+  const whose = whoseMoney(open, price);
   let sub: string;
   if (games.length === 1) {
     const g = games[0];
+    const played = g.playedCount ? `${g.playedCount} played` : '';
     const final = g.finalPriceCents !== null ? `final price ${price(g.finalPriceCents)}` : 'final price';
-    sub = `${day(g.startsAt)}: ${final}${g.playedCount ? ` (${g.playedCount} played)` : ''}`;
+    sub = whose ? `${day(g.startsAt)}: ${whose} (${[final, played].filter(Boolean).join(', ')})` : `${day(g.startsAt)}: ${final}${played ? ` (${played})` : ''}`;
   } else {
-    sub = `${games.length} games: ${joinDays(games.map((g) => day(g.startsAt)))}`;
+    const days = joinDays(games.map((g) => day(g.startsAt)));
+    sub = whose ? `${days}: ${whose} (${games.length} games)` : `${games.length} games: ${days}`;
   }
   return { ids: open.map(afterGameKey), cents, title, sub };
 }

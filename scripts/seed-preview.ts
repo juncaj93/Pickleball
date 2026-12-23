@@ -64,8 +64,9 @@ export const LIVE_ON_SINCE_ZIP56 = ['cheaper_fix_on', 'error_alerts_on', 'game_d
  * PREVIEW SWITCHES RULE (Alex, Dec 5, 2026: he runs live with EVERY switch on): the rows the lists above still leave off (Zip 133 read them on a
  * fresh calm preview): Alerts cleanup, CourtReserve sync and Early bird pricing. (Christmas skin stays "Just me", as on live; the two Animations
  * rows are on through [env.preview.vars] MOTION and MOTION_ADMIN.)
+ * Zip 182: Venmo auto-paid too (on since Zip 175; its Home cards show only then. No email reaches a preview).
  */
-export const ALL_ON_SINCE_ZIP133 = ['alerts_cleanup_on', 'courtreserve_sync_on', 'early_bird_on'] as const;
+export const ALL_ON_SINCE_ZIP133 = ['alerts_cleanup_on', 'courtreserve_sync_on', 'early_bird_on', 'venmo_auto_paid_on'] as const;
 
 async function main() {
   const args = process.argv.slice(2);
@@ -91,11 +92,14 @@ async function main() {
   // or `--zip141` builds the old default).
   // Zip 172 (🎾172.two-courts): the default opens on the two-courts stage (two 2-court games); `--zip169` builds Zip 169's start instead.
   // Zip 179 (🎾179.guests): the default opens on Zip 133's three games; `--zip172` builds Zip 172's start instead.
-  const zip179 = zip60 && !zip60only && !['--zip63', '--zip145', '--zip141', '--zip169', '--zip172'].some((f) => args.includes(f));
-  const zip172 = !zip179 && zip60 && !zip60only && !args.includes('--zip63') && !args.includes('--zip145') && !args.includes('--zip141') && !args.includes('--zip169');
-  const zip169 = zip60 && !zip60only && !args.includes('--zip63') && !args.includes('--zip145') && !args.includes('--zip141') && !zip172 && !zip179;
-  const zip133 = zip60 && !zip60only && !args.includes('--zip63') && !args.includes('--zip145') && !zip169 && !zip172 && !zip179;
-  const built = await buildSmallPreview(Date.now(), { calm: !args.includes('--full'), zip51, zip55: !zip51, zip56: !zip51 && !args.includes('--zip55') && zip56, zip60, zip63: zip60 && !zip60only && !zip133 && !zip169 && !zip172 && !zip179 && !args.includes('--zip145'), zip66: zip60 && !zip60only, zip133: false, zip140: zip133, zip141: zip133, zip145: args.includes('--zip145'), zip169, zip172, zip179 });
+  // Zip 182 (🎾182.followups): the default opens on the "182" stage; `--zip179` builds Zip 179's start instead.
+  const older = ['--zip63', '--zip145', '--zip141', '--zip169', '--zip172'].some((f) => args.includes(f));
+  const zip182 = zip60 && !zip60only && !older && !args.includes('--zip179');
+  const zip179 = zip60 && !zip60only && !zip182 && !['--zip63', '--zip145', '--zip141', '--zip169', '--zip172'].some((f) => args.includes(f));
+  const zip172 = !zip179 && !zip182 && zip60 && !zip60only && !args.includes('--zip63') && !args.includes('--zip145') && !args.includes('--zip141') && !args.includes('--zip169');
+  const zip169 = zip60 && !zip60only && !args.includes('--zip63') && !args.includes('--zip145') && !args.includes('--zip141') && !zip172 && !zip179 && !zip182;
+  const zip133 = zip60 && !zip60only && !args.includes('--zip63') && !args.includes('--zip145') && !zip169 && !zip172 && !zip179 && !zip182;
+  const built = await buildSmallPreview(Date.now(), { calm: !args.includes('--full'), zip51, zip55: !zip51, zip56: !zip51 && !args.includes('--zip55') && zip56, zip60, zip63: zip60 && !zip60only && !zip133 && !zip169 && !zip172 && !zip179 && !zip182 && !args.includes('--zip145'), zip66: zip60 && !zip60only, zip133: false, zip140: zip133, zip141: zip133, zip145: args.includes('--zip145'), zip169, zip172, zip179, zip182 });
   const { summary } = built;
   // PREVIEW SWITCHES RULE, Zip 56: five more rows are ON on live (read Tue Nov 17, 2026, switch rows only) that the lists in
   // scripts/preview-world-small.ts do not have. They go on the real preview only (a local e2e world keeps its lists, so other zips' browser

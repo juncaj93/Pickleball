@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { courtCards, PLAYED_ASK_DAYS, visibleTasks } from '../src/pages/admin/doNow';
-import { DISMISSIBLE, pruneDismissed, readDismissed, writeDismissed } from '../src/pages/admin/dismiss';
+import { DISMISSIBLE } from '../src/pages/admin/dismiss';
 import { DAY, HOUR, PIN, playerPhone, setupGroup } from './harness';
 
 // Admin audit (Sun Nov 1, 2026): the organizer screens. Requested changes 15 (the X on notice
@@ -257,31 +257,8 @@ describe('15: the X on notice cards', () => {
     expect(DISMISSIBLE.has('pay')).toBe(false);
   });
 
-  it('X3 / X4 / X5: a dismissal is kept per card and situation, and a new situation brings the card back', () => {
-    const store = new Map<string, string>();
-    const get = (k: string) => store.get(k) ?? null;
-    const set = (k: string, v: string) => void store.set(k, v);
-    writeDismissed({ 'promoted:g1:Spot opened: Casey': 'Casey', 'need:g2': '3' }, set);
-    const back = readDismissed(get);
-    expect(back).toEqual({ 'promoted:g1:Spot opened: Casey': 'Casey', 'need:g2': '3' });
-    // Same situations: kept. Count changed on g2: forgotten (so the card shows again).
-    expect(
-      pruneDismissed(
-        [
-          { key: 'promoted:g1:Spot opened: Casey', token: 'Casey' },
-          { key: 'need:g2', token: '2' },
-        ],
-        back,
-      ),
-    ).toEqual({ 'promoted:g1:Spot opened: Casey': 'Casey' });
-  });
-
-  it('X7: storage that throws or holds junk never breaks the page', () => {
-    expect(readDismissed(() => { throw new Error('blocked'); })).toEqual({});
-    expect(readDismissed(() => '[1,2]')).toEqual({});
-    expect(readDismissed(() => '{"a":1,"b":"x"}')).toEqual({ b: 'x' });
-    expect(() => writeDismissed({ a: 'b' }, () => { throw new Error('full'); })).not.toThrow();
-  });
+  // X3, X4, X5, X7 (kept per card and situation, a new situation brings the card back, storage that breaks): tests/zip182-admin-x.test.ts since
+  // Zip 182, when the X's moved from the phone to the site.
 });
 
 // ---------- 14: security (every admin route, read from the router itself) ----------

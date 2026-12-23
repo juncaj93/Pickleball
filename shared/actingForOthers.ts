@@ -167,7 +167,7 @@ export function cardRows(lines: TaggedLine[], judged: Map<string, From>, nowMs: 
   return rows.reverse();
 }
 
-/** The rows still to show after the X: only taps newer than the newest one dismissed on this phone. */
+/** The rows still to show after the X: only taps newer than the newest one dismissed. */
 export function afterDismiss(rows: ActingRow[], dismissedAt: string | null): ActingRow[] {
   if (!dismissedAt) return rows;
   return rows.filter((r) => r.at > dismissedAt);

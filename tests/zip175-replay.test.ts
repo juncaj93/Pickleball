@@ -114,17 +114,15 @@ describe('credit and lower amounts', () => {
     await w.join(w.games[0].id, 'Casey');
     expect(await w.send({ from: 'Casey Jones', amount: '$14.00', who: 'Casey' })).toMatchObject(card('amount'));
     expect(await w.send({ from: 'Casey Jones', amount: '$9.00', who: 'Casey' })).toMatchObject(MARKED);
-    // Its card went with the seat.
-    expect(await w.cards()).toEqual([]);
-    expect(w.held()).toEqual([]);
+    // Zip 182: the $14 came on top of the $9 that paid the seat, so its card stays, as already paid.
+    expect(await w.cards()).toMatchObject([{ cents: 1400, action: 'again' }]);
   });
-  it('credit covers all of it: owes $0, already paid, no card', async () => {
+  it('credit covers all of it: owes $0, already paid; Zip 182: the Venmo money is a card', async () => {
     const w = await world();
     await w.credit('Casey', 1400);
     await w.join(w.games[0].id, 'Casey');
     expect(await w.send({ from: 'Casey Jones', amount: '$14.00', who: 'Casey' })).toMatchObject(card('already_paid'));
-    expect(await w.cards()).toEqual([]);
-    expect(w.held()).toEqual([]);
+    expect(await w.cards()).toMatchObject([{ cents: 1400, action: 'again' }]);
     expect(await w.line()).toMatch(/· \$14\.00: ignored \(already paid\)$/);
   });
   it('after Finalize at a lower price: the lower price matches, the old $14 is a card', async () => {
@@ -181,7 +179,8 @@ describe('tournament tickets', () => {
     expect(await w.send({ from: 'Blair Stone', amount: '$11.00', note: t.note('Blair') })).toMatchObject(MARKED);
     expect(t.ticket('Blair')).toMatchObject({ price_cents: 1600, credit_cents: 500, paid_cents: 1100 });
     expect(await w.send({ from: 'Casey Jones', amount: '$16.00', note: t.note('Casey') })).toMatchObject(card('already_paid'));
-    expect(await w.cards()).toEqual([]);
+    // Zip 182: her credit paid the ticket, so the Venmo money is one payment too many.
+    expect(await w.cards()).toMatchObject([{ cents: 1600, action: 'again' }]);
   });
   it('a lower ticket price; a tournament nobody made; a player not on its list', async () => {
     const w = await world();

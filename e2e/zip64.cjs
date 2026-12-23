@@ -99,6 +99,11 @@ async function main() {
     assert(r.ok(), `${method} ${url}: ${r.status()} ${await r.text()}`);
     return r.json();
   };
+  /** Zip 182: an X on admin Home is kept on the site (every phone of the organizer), so a fresh card means opening it again there. */
+  const reopen = async () => {
+    const open = ((await dash()).alertsClosed ?? []).map((x) => ({ key: x.slice(0, x.lastIndexOf('#')), token: x.slice(x.lastIndexOf('#') + 1) }));
+    if (open.length) await call('POST', '/api/admin/alerts-dismiss', { open });
+  };
   const stage = (s) => call('POST', '/api/admin/tournament-test', { stage: s });
   async function answerOf(name) {
     const ctx = await browser.newContext();
@@ -516,7 +521,7 @@ async function main() {
     assert((await a.page.locator('[data-tm-switch-back]').count()) === 0, 'Not now hides it');
     await a.ctx.close();
     const b = await adminPage({ width: 390 });
-    await b.page.evaluate(() => localStorage.removeItem('pb_tour_style_seen'));
+    await reopen();
     await b.page.reload();
     await b.page.locator('[data-tm-switch-back-go]').click();
     await b.page.waitForTimeout(800);

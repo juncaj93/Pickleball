@@ -5,9 +5,13 @@
 //
 // Speed: the rows ride the ONE small read admin Home already makes for Zip 160 (venmoHomeRead), and everything else comes from rows Home has
 // loaded: no new read and no new trip. Organizer only: nothing here is in any player answer.
+//
+// Zip 182 (🎾182.followups): a second payment for a spot already paid is a card too: "$14.00 from Ryan Smith" / "Already paid · Tue, Dec 22", with
+// only an X. Which payments those are: server/venmoSecond.ts.
 import type { Ctx } from './context';
 import { requireAdmin } from './auth';
 import { applyPayment, setPaymentFor } from './admin';
+import { ORGANIZER, STAMP } from './dismissals';
 import { moneyPicture } from './credit';
 import { setSharesFor } from './guestActions';
 import { HttpError } from './http';
@@ -16,6 +20,7 @@ import { getSession, loadRoster, settingsOf, sharesFor, type GroupRow, type Play
 import { ticketActionFor, ticketAnswerNow } from './tournamentTickets';
 import { ticketOf, type TicketRow } from './tournamentMoney';
 import { TOURNAMENT_COLS, type TournamentRow } from './tournament';
+import { flagSeconds } from './venmoSecond';
 import * as v from './validate';
 import { moneySeen, seatCredit, type CreditRow, type SeatCredit } from '../shared/credit';
 import { guestsPayingOf, seatUnits, sharesPaid } from '../shared/guestSpot';
@@ -42,28 +47,38 @@ export interface HeldRow {
   player_id: string | null;
   session_id: string | null;
   tournament_id: string | null;
+  /** Zip 182: a second payment for a spot already paid (its email's row says 'already_paid'): only shown, never marked. */
+  second?: number | boolean | null;
 }
 
-/** Admin Home's one Venmo read: Zip 160's "would mark paid" rows, and (Zip 175) the payments waiting for Alex, in the same statement. */
+/**
+ * Admin Home's one small read: Zip 160's "would mark paid" rows, (Zip 175) the payments waiting for Alex and (Zip 182) the cards he closed with an
+ * X (server/dismissals.ts), in the same statement.
+ */
 export const venmoHomeRead = (groupId: string, nowMs: number): ReadSpec => ({
-  sql: `SELECT 'seen' AS what, player_id, session_id, tournament_id, amount_cents, NULL AS id, NULL AS payer, NULL AS note, NULL AS subject, received_at
+  sql: `SELECT 'seen' AS what, player_id, session_id, tournament_id, amount_cents, NULL AS id, NULL AS payer, NULL AS note, NULL AS subject, received_at, 0 AS second
         FROM venmo_seen WHERE group_id = ?1 AND result = 'would_mark' AND received_at > ?2
         UNION ALL
-        SELECT 'held', player_id, session_id, tournament_id, amount_cents, id, payer, note, subject, received_at FROM venmo_held WHERE group_id = ?1`,
+        SELECT 'held', player_id, session_id, tournament_id, amount_cents, id, payer, note, subject, received_at,
+          EXISTS (SELECT 1 FROM venmo_seen e WHERE e.id = venmo_held.id AND e.reason = 'already_paid')
+        FROM venmo_held WHERE group_id = ?1
+        UNION ALL
+        SELECT 'closed', NULL, NULL, NULL, NULL, alert_key, NULL, NULL, NULL, at, 0 FROM alert_dismissals WHERE group_id = ?1 AND player_id = '${ORGANIZER}' AND alert_key <> '${STAMP}'`,
   values: [groupId, new Date(nowMs - SEEN_DAYS * DAY_MS).toISOString()],
 });
 
-export async function venmoHome(ctx: Ctx, groupId: string): Promise<{ seen: VenmoSeenClaim[]; held: HeldRow[] }> {
+export async function venmoHome(ctx: Ctx, groupId: string): Promise<{ seen: VenmoSeenClaim[]; held: HeldRow[]; closed: string[] }> {
   const q = venmoHomeRead(groupId, ctx.nowMs);
   const rows = await ctx.db
     .prepare(q.sql)
     .bind(...q.values)
-    .all<HeldRow & { what: 'seen' | 'held' }>()
+    .all<HeldRow & { what: 'seen' | 'held' | 'closed' }>()
     .then((r) => r.results ?? [])
     .catch(() => []);
   return {
     seen: rows.filter((r) => r.what === 'seen' && !!r.player_id).map((r) => ({ playerId: r.player_id!, sessionId: r.session_id, tournamentId: r.tournament_id, amountCents: r.amount_cents === null ? null : Number(r.amount_cents) })),
     held: rows.filter((r) => r.what === 'held').map((r) => ({ ...r, group_id: groupId, amount_cents: Number(r.amount_cents) })),
+    closed: rows.filter((r) => r.what === 'closed').map((r) => r.id),
   };
 }
 
@@ -202,6 +217,17 @@ export function venmoCardsOf(input: {
   const nameOf = new Map(input.players.map((p) => [p.id, p.display_name]));
   for (const h of [...input.held].sort((a, b) => b.received_at.localeCompare(a.received_at))) {
     const sub = venmoCardSub(h.note, h.subject);
+    // Zip 182: a second payment for a paid spot. Being paid is its point, so only his X or 14 days ends it, and it never marks anything.
+    if (h.second) {
+      if (input.nowMs - Date.parse(h.received_at) > CARD_DAYS * DAY_MS) gone.push(h.id);
+      else {
+        const who = nameOf.get(h.player_id ?? '') ?? '';
+        const game = input.sessions.find((s) => s.id === h.session_id);
+        const which = game ? formatShortDate(game.starts_at, input.tz) : sub;
+        cards.push({ id: h.id, cents: h.amount_cents, payer: h.payer, sub: ['Already paid', firstName(who) === firstName(h.payer ?? '') ? '' : who, which].filter(Boolean).join(' · '), action: 'again' });
+      }
+      continue;
+    }
     const note = h.note ? readSiteNote(h.note) : null;
     const session = h.session_id ? input.sessions.find((s) => s.id === h.session_id) : undefined;
     const row = session && h.player_id ? (input.rosters.get(session.id) ?? []).find((r) => r.player_id === h.player_id) : undefined;
@@ -236,7 +262,11 @@ export function venmoCardsOf(input: {
 }
 
 export async function dropHeld(ctx: Ctx, groupId: string, ids: string[]): Promise<void> {
-  if (ids.length) await ctx.db.batch(ids.map((id) => ctx.db.prepare('DELETE FROM venmo_held WHERE id = ? AND group_id = ?').bind(id, groupId)));
+  // Zip 182: never one that turned out to be a second payment since this list was made (its own 14 days still end it).
+  const old = new Date(ctx.nowMs - CARD_DAYS * DAY_MS).toISOString();
+  const sql = `DELETE FROM venmo_held WHERE id = ?1 AND group_id = ?2
+    AND (received_at < ?3 OR NOT EXISTS (SELECT 1 FROM venmo_seen e WHERE e.id = ?1 AND e.reason = 'already_paid'))`;
+  if (ids.length) await ctx.db.batch(ids.map((id) => ctx.db.prepare(sql).bind(id, groupId, old)));
 }
 
 /** A Mark paid that stopped halfway gives its turn up after this long. */
@@ -278,15 +308,22 @@ export async function venmoCardTap(ctx: Ctx, body: Record<string, unknown>) {
   const action = v.oneOf(body.action, 'action', ['paid', 'pick', 'ignore'] as const);
   const find = () => ctx.db.prepare('SELECT * FROM venmo_held WHERE id = ? AND group_id = ?').bind(id, group.id).first<HeldRow>();
   const drop = async () => ((await ctx.db.prepare('DELETE FROM venmo_held WHERE id = ? AND group_id = ?').bind(id, group.id).run()).meta?.changes ?? 0) === 1;
-  if (action !== 'paid') return { ok: true, changed: await drop() };
   const answered = () => new HttpError(409, 'answered', 'This one was already answered.');
+  if (action === 'ignore') return { ok: true, changed: await drop() };
+  // Zip 182: a second payment only ever goes away by its X. A tap from a page opened before it became one changes nothing.
+  if (await ctx.db.prepare("SELECT 1 AS x FROM venmo_seen WHERE id = ? AND group_id = ? AND reason = 'already_paid'").bind(id, group.id).first()) throw answered();
+  if (action === 'pick') return { ok: true, changed: await drop() };
   const held = await find();
   if (!held) throw answered();
   return withTurn(ctx, held, async () => {
     const now = await find();
     if (!now) throw answered();
     const changed = await markHeld(ctx, group, now);
+    // Zip 182: this payment is now the one on that spot, so another one for it can be told apart (server/venmoSecond.ts).
+    const at = { playerId: now.player_id!, sessionId: now.session_id ?? undefined, tournamentId: now.tournament_id ?? undefined };
+    if (changed) await ctx.db.prepare('UPDATE venmo_seen SET player_id = ?, session_id = ?, tournament_id = ? WHERE id = ?').bind(at.playerId, at.sessionId ?? null, at.tournamentId ?? null, id).run().catch(() => {});
     await drop();
+    if (changed) await flagSeconds(ctx, group.id, at).catch(() => {});
     return { ok: true, changed };
   });
 }

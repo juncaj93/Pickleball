@@ -75,6 +75,11 @@ async function main() {
   const org = (await browser.newContext()).request;
   if (!(await post(org, '/api/admin/login', { pin: PIN })).ok()) throw new Error('login failed');
   const dash = async (headers = {}) => (await org.get(`${BASE}/api/admin/dashboard`, { headers })).json();
+  /** Zip 182: an X on admin Home is kept on the site (every phone of the organizer), so a fresh card means opening it again there. */
+  const reopen = async () => {
+    const open = ((await dash()).alertsClosed ?? []).map((x) => ({ key: x.slice(0, x.lastIndexOf('#')), token: x.slice(x.lastIndexOf('#') + 1) }));
+    if (open.length) assert((await post(org, '/api/admin/alerts-dismiss', { open })).ok(), 'reopen');
+  };
   const d0 = await dash();
   const idOf = (name) => d0.players.find((p) => p.name === name).id;
 
@@ -397,7 +402,7 @@ async function main() {
     for (const scheme of ['light', 'dark']) {
       const { ctx, page } = await openAdmin({ scheme });
       // Two rows so there is a line between them.
-      await page.evaluate(() => localStorage.removeItem('pb_acting_dismissed'));
+      await reopen();
       await page.reload();
       await page.locator('[data-acting-others]').waitFor();
       const m = await page.evaluate(() => {
@@ -506,7 +511,7 @@ async function main() {
       for (const pct of [100, 125, 150])
         await check(`clipping: ${width} wide, ${scheme}, text ${pct}%: the card with the longest names, nothing clips, overlaps or goes sideways; the times stay on one line`, async () => {
           const { ctx, page } = await openAdmin({ width, scheme, pct, route: longRoute, height: 760 });
-          await page.evaluate(() => localStorage.removeItem('pb_acting_dismissed'));
+          await reopen();
           await page.reload();
           await page.locator('[data-acting-others]').waitFor();
           if (pct !== 100) await page.addStyleTag({ content: `html { font-size: ${pct}% !important; } body { font-size: ${(17 * pct) / 100}px !important; }` });
