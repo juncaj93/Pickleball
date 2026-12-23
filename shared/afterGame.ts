@@ -94,7 +94,8 @@ export function afterGameCard(
     const final = g.finalPriceCents !== null ? `final price ${price(g.finalPriceCents)}` : 'final price';
     sub = whose ? `${day(g.startsAt)}: ${whose} (${[final, played].filter(Boolean).join(', ')})` : `${day(g.startsAt)}: ${final}${played ? ` (${played})` : ''}`;
   } else {
-    const days = joinDays(games.map((g) => day(g.startsAt)));
+    // Two games on one day: the date once.
+    const days = joinDays([...new Set(games.map((g) => day(g.startsAt)))]);
     sub = whose ? `${days}: ${whose} (${games.length} games)` : `${games.length} games: ${days}`;
   }
   return { ids: open.map(afterGameKey), cents, title, sub };

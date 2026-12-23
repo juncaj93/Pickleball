@@ -517,8 +517,8 @@ SPEED GUARD (Zip 143, Dec 9): `npm test` fails if admin Home goes above 3 databa
 - View as: an X saves under the player being viewed (the one thing View as writes for real, with "Got it" and the extra time X). Pretend never writes. Still phone only: the Add to Home Screen tip, the standings reveal board and the wheel spin replay.
 
 ## "Who are you?" and whose credit it is (Zip 182, Dec 22, 2026; the code is the truth: shared/nameOrder.ts, server/afterGame.ts, shared/afterGame.ts)
-- Names are A to Z (capitals ignored), the organizer first, on the loaded page and in the instant first view.
-- "$6 back to your credit" with guests in it: the second line says whose, "Tue, Dec 22: $3 for you, $3 for Cam (final price $11, 10 played)"; two or more games add each person up ("(2 games)"). No guests: as before. Words only. When the split cannot be shown to the cent it names people without amounts.
+- Names are A to Z (capitals ignored), the organizer first, on the loaded page, in the instant first view and in the admin "View as" list.
+- "$6 back to your credit" with guests in it: the second line says whose, "Tue, Dec 22: $3 for you, $3 for Cam (final price $11, 10 played)"; two or more games add each person up ("(2 games)"); a date with two games is said once. No guests: as before. Words only. When the split cannot be shown to the cent it names people without amounts.
 
 ## Guests, up to 3 (Zip 179, Dec 22, 2026; the code is the truth: shared/guestSpot.ts, server/guestActions.ts)
 - A player brings up to 3 guests to a game (Guest spot switch on). ONLY THE ORGANIZER ADDS GUESTS (Alex, Dec 22), any time, also after Finalize; there is no player screen or route for it. The player sees their names, pays for them, and can Remove guest until the game starts. Each guest takes a spot, counts in the price drop, and is on the player's tab.

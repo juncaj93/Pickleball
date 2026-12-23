@@ -67,6 +67,18 @@ describe('the credit-back alert says whose money it is', () => {
   });
 });
 
+it('two or more games on the same day: each date once, in every form of the alert', () => {
+  const g = (id: string, startsAt: string, people?: [string | null, number | null][]) => ({ id, sessionId: id, startsAt, at: '2026-12-24T03:00:00.000Z', finalPriceCents: 800, playedCount: 7, cents: people ? 1300 : 300, ...(people ? { people: people.map(([name, cents]) => ({ name, cents })) } : {}) });
+  const sub = (...games: ReturnType<typeof g>[]) => afterGameCard(games, [], Date.parse('2026-12-24T04:00:00Z'), day, formatPrice)!.sub;
+  const [a, b, c, d] = ['2026-12-23T18:00:00Z', '2026-12-23T22:00:00Z', '2026-12-22T22:00:00Z', '2026-12-18T01:00:00Z'];
+  expect(sub(g('a', a, [[null, 600], ['Kit', 600], ['Lee', 1400]]), g('b', b, [[null, 500]]))).toBe('Wed, Dec 23: $11 for you, $6 for Kit, $14 for Lee (2 games)');
+  expect(sub(g('a', a, [[null, null], ['Kit', null]]), g('b', b))).toBe('Wed, Dec 23: for you and Kit (2 games)');
+  expect(sub(g('a', a), g('b', b))).toBe('2 games: Wed, Dec 23');
+  expect(sub(g('a', a), g('b', b), g('c', c))).toBe('3 games: Tue, Dec 22 and Wed, Dec 23');
+  expect(sub(g('a', a, [[null, 300], ['Kit', 1000]]), g('b', b), g('c', c), g('d', d))).toBe('Thu, Dec 17, Tue, Dec 22 and Wed, Dec 23: $12 for you, $10 for Kit (4 games)');
+  expect(sub(g('a', a), g('c', c))).toBe('2 games: Tue, Dec 22 and Wed, Dec 23');
+});
+
 describe('"Who are you?" is A to Z', () => {
   it('capitals do not matter, the organizer is first, and a new name falls into place', async () => {
     const p = (name: string) => ({ id: name, name });

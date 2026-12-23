@@ -868,6 +868,8 @@ export interface AdminDashboard {
     venueHours?: VenueHoursConfig;
   };
   players: AdminPlayer[];
+  /** The organizer's own player: first in the View as list. */
+  organizerPlayerId?: string | null;
   sessions: AdminSessionView[];
   audit: AuditEntry[];
   /** Upcoming sessions hidden by the first session date, which the organizer can show. */
