@@ -6,7 +6,7 @@
  *       "All tests" link; the link brings the older stages back (the format switch with them). 420 and 390, light and dark, no side scroll,
  *       every button 44 px or taller.
  *   B   Every stage by its button on the page: "ready" toast, the screen the line promises (night card, standings, End card, History).
- *   C   Stage 2 as players: Vic sees Lock in with the early price struck and "Save $2", Parker is locked in.
+ *   C   Stage 2 as players: Vic sees Lock in and "Save $2", Parker is locked in.
  *   D   Stage 7 and 8: the Standings sheet follows the rule and says so (Zip 139: PPG rows, one rule sentence).
  *   E   Stage 9: as Vic, no Standings card, the hidden-standings line. Stage 10: as Vic, the reveal moment; stage 12: History > Tournaments.
  *   F   Every stage in light and dark at 420: no page error, no side scroll on the organizer's Home (pictures in .data/zip137-shots).
@@ -97,11 +97,14 @@ const STAGE = (n) => `zip137_s${String(n).padStart(2, '0')}`;
       await a.ctx.close();
     });
 
-    await check('C stage 2 as players: Lock in with the early price struck, Save $2; Parker locked in', async () => {
+    await check('C stage 2 as players: Lock in, Save $2; Parker locked in', async () => {
       await b.stage(STAGE(2));
       const v = await b.pickedPage('Vic', { width: 420 });
+      // The card's own file comes after the page.
+      await v.page.locator('[data-tournament]').first().waitFor({ timeout: 20000 });
       const t = flat(await v.page.locator('main, #root').first().innerText());
-      assert(/Lock in\s*·\s*\$20\s*\$18/.test(t), `Vic: ${t.slice(0, 300)}`);
+      // Zip 162: the button just says Lock in; the prices are on the Pay sheet.
+      assert(/\bLock in\b/.test(t) && !/\$20/.test(t), `Vic: ${t.slice(0, 300)}`);
       assert(/Save \$2 for \d+ more days/.test(t), 'Save $2');
       // Zip 139 (Alex): Americano picked on Create: no TBD, the ticket names the style. Zip 160: no "scheduled" alert.
       assert(!/style TBD/i.test(t) && /Americano \(new partner every round\)/.test(t) && !/Format: Americano/.test(t), `no TBD: ${t.slice(0, 300)}`);

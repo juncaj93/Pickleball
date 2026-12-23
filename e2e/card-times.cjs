@@ -14,6 +14,7 @@ const { spawn } = require('node:child_process');
 const { rmSync, mkdirSync } = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { fixedClock } = require('./fixed-clock.cjs');
 
 const ROOT = path.join(__dirname, '..');
 const PORT = Number(process.env.E2E_PORT) || 5195;
@@ -114,9 +115,10 @@ async function main() {
     } catch {}
     await new Promise((r) => setTimeout(r, 500));
   }
-  await fetch(`${BASE}/__dev/clock`, { method: 'POST', body: JSON.stringify({ atMs: Date.now() }) });
-
-  const browser = await chromium.launch();
+  // A Monday noon, so it passes at any hour (on a game evening the first game could not be moved to a time already gone).
+  const clock = fixedClock(BASE);
+  await clock.set(Date.parse('2026-12-21T12:00:00-05:00'));
+  const browser = clock.pin(await chromium.launch());
   const post = (req, url, data) => req.post(BASE + url, { data, headers: { Origin: BASE } });
   const put = (req, url, data) => req.put(BASE + url, { data, headers: { Origin: BASE } });
   const setup = (await browser.newContext()).request;
