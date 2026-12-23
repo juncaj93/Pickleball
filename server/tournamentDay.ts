@@ -1445,6 +1445,8 @@ async function readAll(ctx: Ctx, t: TournamentRow) {
 /** The style as the screens show it (an odd count, or 12 (Zip 92), after Pay by plays Americano). */
 function shownFormat(t: TournamentRow, tickets: readonly TicketWithName[], nowMs: number, tz: string): TournamentFormat {
   const f: TournamentFormat = t.format === 'americano' ? 'americano' : 'doubles';
+  // Zip 183: a Pickup tourney keeps the format the organizer picked (6, 12 and 14 can play Pick your partner).
+  if ((t as { quick?: true }).quick) return f;
   if (styleDecided(t, nowMs) && !salesClosed(t, tz, nowMs) && !isPartner(t) && playsAmericano(lockedInIds(tickets as TicketWithName[]).length)) return 'americano';
   return f;
 }

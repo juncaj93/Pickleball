@@ -342,7 +342,7 @@ async function main() {
         assert((await v.page.locator('.tc-short').count()) === 1, 'the ticket stays');
 
         const games = (await v.page.locator('[data-tc-day-game]').allInnerTexts()).map(flat);
-        assert(games.length === 4 && games[0].startsWith('Game 1 Court 1 vs Third Shot Gang') && games[3].startsWith('Final'), games.join(' | '));
+        assert(games.length === 5 && games[0].startsWith('Round 1 Court 1 vs Third Shot Gang') && games[3].startsWith('Final') && games[4].startsWith('3rd place'), games.join(' | '));
         // Your team: the name big in the body font, the players under it, a pencil and a dice (before Game 1).
         const tc = v.page.locator('[data-tc-day-team-card]');
         assert(flat(await tc.innerText()).includes('Net Ninjas Vic + Wren'), await tc.innerText());
@@ -393,7 +393,7 @@ async function main() {
       const nums = await v.page.locator('.tc-gd-rec').first().evaluate((el) => getComputedStyle(el).fontFamily);
       assert(!/Bricolage/i.test(nums), `body font for records: ${nums}`);
       const bar = () => v.page.locator('[data-tc-day-progress]').innerText().then((x) => flat(x).toUpperCase());
-      assert((await bar()) === 'GAME 1 OF 3', await bar());
+      assert((await bar()) === 'ROUND 1 OF 4', await bar());
       for (const w of [420, ...SIZES]) {
         await v.page.setViewportSize({ width: w, height: 844 });
         await fits(v.page, '.tc-gd, [data-tc-day-hero]');
@@ -436,11 +436,11 @@ async function main() {
       await v.page.waitForTimeout(600);
       // (data-tc-day-next is the night's game number; Vic's Game 2 is a later game of the night.)
       assert((await v.page.locator('[data-tc-day-next]').getAttribute('data-tc-day-next')) !== '1', 'Game 1 left the big card');
-      assert(/^(Up next · )?Game 2/i.test(flat(await v.page.locator('.tc-gd-next-kicker').innerText())), await v.page.locator('.tc-gd-next-kicker').innerText());
-      assert((await bar()) === 'GAME 2 OF 3', await bar());
-      const g1 = v.page.locator('[data-tc-day-game="Game 1"]');
+      assert(/^(Up next · )?Round 2/i.test(flat(await v.page.locator('.tc-gd-next-kicker').innerText())), await v.page.locator('.tc-gd-next-kicker').innerText());
+      assert((await bar()) === 'ROUND 2 OF 4', await bar());
+      const g1 = v.page.locator('[data-tc-day-game="Round 1"]');
       assert((await g1.getAttribute('data-state')) === 'done' && flat(await g1.locator('.tc-gd-tag-won').innerText()) === 'Won 11\u20137', 'Game 1 Won 11–7 tag');
-      assert((await v.page.locator('[data-tc-day-game="Game 2"]').getAttribute('data-state')) === 'next', 'the highlight moves to Game 2');
+      assert((await v.page.locator('[data-tc-day-game="Round 2"]').getAttribute('data-state')) === 'next', 'the highlight moves to Game 2');
       assert(posted === 0, 'nothing sent yet');
       await SH(v.page, `C-game2-${scheme}`);
       // Sent at 5 seconds.
@@ -459,7 +459,7 @@ async function main() {
       const p = await playerPage('Parker', { scheme });
       await p.page.waitForTimeout(800);
       assert((await p.page.locator('[data-tc-day-confirm], [data-tc-day-yes]').count()) === 0, 'nothing to confirm');
-      assert(flat(await p.page.locator('[data-tc-day-game="Game 1"]').innerText()).includes('Lost'), 'Game 1 Lost');
+      assert(flat(await p.page.locator('[data-tc-day-game="Round 1"]').innerText()).includes('Lost'), 'Game 1 Lost');
       await SH(p.page, `C-parker-${scheme}`);
       assert(p.errors.length === 0, p.errors.join(' | '));
       await p.ctx.close();
@@ -491,13 +491,13 @@ async function main() {
     assert(tText.startsWith('Third Shot Gang won 11 to 7') && tText.includes('Undo'), `toast: ${tText}`);
     await v.page.locator('.tc-gd-slide-out').waitFor({ timeout: 2500 });
     await v.page.waitForTimeout(600);
-    assert((await v.page.locator('[data-tc-day-game="Game 1"] .tc-gd-tag').innerText()) === 'Lost 7\u201311', 'Lost 7–11 tag');
+    assert((await v.page.locator('[data-tc-day-game="Round 1"] .tc-gd-tag').innerText()) === 'Lost 7\u201311', 'Lost 7–11 tag');
     await SH(v.page, 'C-theywon');
     await toastBox(v.page).locator('.toast-action').click();
     await v.page.waitForTimeout(600);
     assert((await v.page.locator('[data-tc-day-next]').getAttribute('data-tc-day-next')) === '1', 'Undo puts Game 1 back');
     assert(flat(await v.page.locator('[data-tc-enter-score]').innerText()) === 'Enter score', 'with Enter score');
-    assert((await bar2(v.page)) === 'GAME 1 OF 3', 'the bar goes back');
+    assert((await bar2(v.page)) === 'ROUND 1 OF 4', 'the bar goes back');
     await v.page.waitForTimeout(5200);
     assert(posted === 0, `Undo sends nothing: ${posted}`);
     await v.ctx.close();
@@ -509,7 +509,7 @@ async function main() {
     await enterScore(v.page, 11, 7);
     await v.page.waitForTimeout(80);
     assert((await v.page.locator('.tc-gd-litcheck, .tc-gd-next-lit, .tc-gd-slide-out').count()) === 0, 'no glow or slide');
-    assert((await v.page.locator('[data-tc-day-next]').getAttribute('data-tc-day-next')) !== '1' && /Game 2/i.test(await v.page.locator('.tc-gd-next-kicker').innerText()), 'the card just changes');
+    assert((await v.page.locator('[data-tc-day-next]').getAttribute('data-tc-day-next')) !== '1' && /Round 2/i.test(await v.page.locator('.tc-gd-next-kicker').innerText()), 'the card just changes');
     // The phone locks or the player switches apps inside the 5 seconds: the page goes hidden, and the result is sent then.
     await v.page.evaluate(() => {
       Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
@@ -617,13 +617,14 @@ async function main() {
     const a = await adminPage({});
     await a.page.locator('[data-tm-odd-switch]').waitFor({ timeout: 15000 });
     const text = await a.page.locator('[data-tm-copy-text]').getAttribute('data-tm-copy-text');
-    assert(/^Zoe dropped out of The Cold Open\. One spot is open on [A-Z][a-z]{2} [A-Z][a-z]{2} \d+: \$16, pay by .*\. \S+$/.test(text), text);
+    assert(/^Zoe dropped out of The Cold Open\. One spot is open on [A-Z][a-z]{2} [A-Z][a-z]{2} \d+: \$16, pay by .*\. \S+$/.test(text), `copy text: ${text}`);
     await SH(a.page, 'G-odd-admin');
     await a.ctx.close();
     const v = await answerOf('Vic');
     // Zip 61: an Americano night has no teams; the players get their Americano rounds instead.
     assert(v.data.tournament && v.data.tournament.day && v.data.tournament.day.kind === 'americano' && !v.data.tournament.day.team, 'no teams on an Americano night, rounds instead');
-    assert(v.data.tournament.styleNote && v.data.tournament.styleNote.text === 'Tournament style is now Americano.', JSON.stringify(v.data.tournament.styleNote));
+    // The style note was taken off the player Home on purpose since (docs/STAGE_NOTES.md: suggestion card and style note removed).
+    assert(!('styleNote' in v.data.tournament), 'the old style note is back');
   });
 
   // ---------------------------------------------------------------- H  who may see it

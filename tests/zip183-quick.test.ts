@@ -319,6 +319,24 @@ describe('the game’s own time (review, Dec 23)', () => {
     expect((await quickOf(ctx)).tour).toMatchObject({ minutes: 180, start: 1200 });
   });
 
+  it.each([6, 12, 14])('Pick your partner with %i, set up 3 hours early: Redo the draw, a swap and Start all work', async (count) => {
+    const guests = count === 6 ? {} : { Casey: ['Ann'], Devon: ['Bob'], Emery: ['Cal'], Frankie: ['Dot'], ...(count === 14 ? { Gale: ['Eve'], Harper: ['Fay'] } : {}) };
+    const names = count === 14 ? ['Alex', 'Blair', 'Casey', 'Devon', 'Emery', 'Frankie', 'Gale', 'Harper'] : count === 12 ? ['Alex', 'Blair', 'Casey', 'Devon', 'Emery', 'Frankie', 'Gale', 'Harper'] : ['Alex', 'Blair', 'Casey', 'Devon', 'Emery', 'Frankie'];
+    const ctx = await quickWorld({ names, guests });
+    ctx.app.now = ctx.startMs - 180 * 60_000;
+    expect(await everyone(ctx)).toHaveLength(count);
+    const r = await start(ctx, 'partner');
+    expect(r.status, r.text).toBe(200);
+    const redo = await admin(ctx, r.data.id, 'teams', { action: 'redo' });
+    expect(redo.status, redo.text).toBe(200);
+    const t = (await quickOf(ctx)).tour.day.teams;
+    expect(t).toHaveLength(count / 2);
+    expect((await admin(ctx, r.data.id, 'teams', { action: 'swap', a: t[0].players[0].id, b: t[1].players[0].id })).status).toBe(200);
+    const go = await admin(ctx, r.data.id, 'teams', { action: 'publish' });
+    expect(go.status, go.text).toBe(200);
+    expect((await quickOf(ctx)).tour.day.teams).toHaveLength(count / 2);
+  });
+
   it('choosing teams too long: Start is off with the reason, and the server says the same', async () => {
     const ctx = await quickWorld();
     const id = (await start(ctx, 'partner')).data.id;
