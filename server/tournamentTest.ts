@@ -621,8 +621,14 @@ export async function tournamentTestStage(ctx: Ctx, body: Record<string, unknown
       reveal: async (stage, beforeEnd, walkId) => (await zip77Stage(withWalkId(ctx, walkId), group, stage, beforeEnd)) as { id?: string },
       organizer: () => organizerIdOf(ctx.db, group),
     });
-  // Zip 183 (🎾183.quick tourney): the eight steps of a Pickup tourney night (server/zip183Test.ts); no planned tournament is touched.
-  if (isZip183Stage(body.stage)) return zip183Stage(ctx, group, body.stage);
+  // Zip 183 (🎾183.quick tourney): the eight steps of a Pickup tourney night (server/zip183Test.ts). Step 3c is a planned tournament's own Draft
+  // teams (The Cold Open), beside the same game; the other steps put it away again.
+  if (isZip183Stage(body.stage) || body.stage === 'zip183_s3c') {
+    await tournamentTestStage(ctx, { stage: 'none' });
+    if (body.stage !== 'zip183_s3c') return zip183Stage(ctx, group, body.stage);
+    await zip183Stage(ctx, group, 'zip183_s1');
+    return dayStage(ctx, group, 'teams_drafted');
+  }
   // Zip 141 (🎾141.needs-count): Saturday with only Alex in, and a sign-up nobody has joined (server/zip141Test.ts).
   if (isZip141Stage(body.stage)) return zip141Stage(ctx, group, body.stage, { levels: () => tournamentTestStage(ctx, { ...body, stage: 'zip127_signup' }) as Promise<{ id?: string }> });
   // Zip 133 (🎾133.guest): the organizer's own guest (server/zip133Test.ts).

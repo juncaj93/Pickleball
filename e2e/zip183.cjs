@@ -5,7 +5,7 @@
  *   A  The gear on a game with 8 in: Text, Edit game, Pickup tourney, Cancel game. No button on the card itself.
  *   B  Setup (light and dark): everyone ticked, Americano on, 7 in leaves only Americano, 3 in cannot start, Start always in sight.
  *   C  A whole Americano night by taps: Start, Vic enters a score, Alex fixes it, the rest, Reveal, Vic's board (no medal), History.
- *   D  Pick your partner and Locked doubles by taps: the drafted teams, swap two players, Start; no ratings anywhere.
+ *   D  Pick your partner and Locked doubles by taps: the drafted teams, swap two players, Start; ratings and totals, highest first.
  *   E  End early and Throw it away.
  *   F  Player's instant first view = the loaded page (the night, the results).
  *   G  The links /admin?step=N land on their screen.
@@ -146,7 +146,7 @@ async function main() {
   });
 
   for (const [format, scheme, width] of [['partner', 'light', 390], ['doubles', 'dark', 320]])
-    await check(`D ${format} by taps, ${scheme} ${width} px: drafted teams, tap two to swap, no ratings, Start, the night is on`, async () => {
+    await check(`D ${format} by taps, ${scheme} ${width} px: drafted teams, tap two to swap, ratings and totals highest first, Start, the night is on`, async () => {
       const p = await step('2', { scheme, width });
       await p.page.locator(`[data-qt-format="${format}"]`).click({ timeout: 30000 });
       assert(flat(await p.page.locator('[data-qt-start]').innerText()) === 'Draft teams', 'the button');
@@ -157,7 +157,11 @@ async function main() {
       const names = async () => sheet.locator('[data-tm-player]').evaluateAll((els) => els.map((e) => e.getAttribute('data-tm-player-name')));
       const was = await names();
       assert(was.length === 8, was.join());
-      assert(!/\d\.\d|total|level|rating/i.test(await sheet.innerText()), `ratings: ${flat(await sheet.innerText())}`);
+      const board = () => sheet.locator('[data-tm-team]').evaluateAll((els) => els.map((e) => ({ seat: e.dataset.tmTeam, names: [...e.querySelectorAll('[data-tm-player]')].map((b) => b.dataset.tmPlayerName), lvls: [...e.querySelectorAll('.tm-gd-pbtn-lvl')].map((x) => Number(x.textContent)), total: Number(e.querySelector('[data-tm-team-total]').textContent) })));
+      const right = (l, when) => assert(l.length === 4 && l.every((x, i) => (!i || l[i - 1].total >= x.total) && x.lvls.length === 2 && x.lvls.every((v) => v >= 2) && Math.abs(x.lvls[0] + x.lvls[1] - x.total) < 0.001), `${when}: ${JSON.stringify(l)}`);
+      const b0 = await board();
+      right(b0, 'before');
+      console.log('   ', JSON.stringify(b0.map((x) => [...x.names, ...x.lvls, x.total])));
       assert(await sheet.locator('[data-tm-publish]').evaluate((b) => { const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.bottom - 6)); }), 'Start is not in sight');
       await p.page.screenshot({ path: path.join(SHOTS, `D-teams-${format}.png`) });
       await sheet.locator('[data-tm-player]').nth(0).click();
@@ -166,7 +170,10 @@ async function main() {
       await sheet.locator('[data-tm-player]').nth(3).click();
       await p.page.waitForTimeout(1200);
       const now2 = await names();
-      assert(now2[0] === was[3] && now2[3] === was[0], `not swapped: ${was} / ${now2}`);
+      const b1 = await board();
+      right(b1, 'after the swap');
+      const seat = (l, n) => l.find((x) => x.names.includes(n)).seat;
+      assert(seat(b1, was[0]) === seat(b0, was[3]) && seat(b1, was[3]) === seat(b0, was[0]), `not swapped: ${was} / ${now2}`);
       await w.noWider(p.page, `teams ${width}`);
       // Closed and opened again from Home: the same teams.
       await p.page.keyboard.press('Escape');

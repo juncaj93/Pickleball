@@ -5,7 +5,6 @@
 // with one tap, Pause and Player left. Nothing waits for a Yes (Zip 71). Only drawn while the switch is on and a tournament has tickets open.
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AdminDayGame, AdminDayTeam, AdminDayView, AdminTournamentView } from '../../../shared/tournament';
-import { levelShort } from '../../../shared/tournament';
 import { groupName, totalLabel } from '../../../shared/tournamentSchedule';
 import { api, ApiError, VIEW_ONLY_MESSAGE } from '../../lib';
 import { orNothing } from '../../staleFile';
@@ -160,7 +159,9 @@ function LockPrompt({ ctx, t, d }: { ctx: AdminCtx; t: AdminTournamentView; d: A
  * totals flash lime, and the swap is saved at once (the existing swap action). Tap the picked player again to unpick, or their teammate to pick
  * the teammate instead. Redo the draw or Publish teams clears the pick. Reduced motion: no slide, the names just change places.
  */
-/** Zip 183: on a Pickup tourney (`quick`) the same screen without ratings or totals, and its button starts the night. */
+/** Zip 183: on a Pickup tourney (`quick`) the same screen with a button that starts the night.
+ * Highest total first (a tie keeps the seat order), on this screen only: the saved teams, their seats and the schedule never follow it. The ratings are
+ * the exact numbers (an old 2.75 is not cut to 2.7), so the two always add up to the total. */
 export function DraftCard({ ctx, t, d, quick }: { ctx: AdminCtx; t: AdminTournamentView; d: AdminDayView; quick?: { said: string; onStarted: () => void } }) {
   const { busy, save } = useSave(ctx);
   const [pick, setPick] = useState<string | null>(null);
@@ -168,22 +169,22 @@ export function DraftCard({ ctx, t, d, quick }: { ctx: AdminCtx; t: AdminTournam
   const [local, setLocal] = useState<AdminDayTeam[] | null>(null);
   const [flash, setFlash] = useState<string[]>([]);
   const listRef = useRef<HTMLOListElement>(null);
-  const moved = useRef<{ ids: string[]; rects: Map<string, DOMRect> } | null>(null);
-  const teams = local ?? d.teams;
+  const moved = useRef<Map<string, DOMRect> | null>(null);
+  const teams = [...(local ?? d.teams)].sort((x, y) => y.total - x.total || x.seat - y.seat);
   const where = (id: string) => teams.findIndex((x) => x.players.some((p) => p.id === id));
   const pickedName = pick ? teams.flatMap((x) => x.players).find((p) => p.id === pick)?.name : null;
-  // The slide: each moved name goes from where it was to where it is now (both are real buttons; only a transform moves).
+  // The slide: every name goes from where it was to where it is now, since a swap can also change the teams' order (only a transform moves).
   useLayoutEffect(() => {
     const m = moved.current;
     const list = listRef.current;
     if (!m || !list) return;
     moved.current = null;
     if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    for (const id of m.ids) {
-      const el = list.querySelector<HTMLElement>(`[data-tm-player="${CSS.escape(id)}"]`);
-      const before = m.rects.get(id);
-      if (!el || !before || typeof el.animate !== 'function') continue;
+    for (const el of list.querySelectorAll<HTMLElement>('[data-tm-player]')) {
+      const before = m.get(el.dataset.tmPlayer!);
+      if (!before || typeof el.animate !== 'function') continue;
       const now = el.getBoundingClientRect();
+      if (now.left === before.left && now.top === before.top) continue;
       el.animate([{ transform: `translate(${before.left - now.left}px, ${before.top - now.top}px)` }, { transform: 'translate(0, 0)' }], { duration: 380, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
     }
   }, [local]);
@@ -195,13 +196,8 @@ export function DraftCard({ ctx, t, d, quick }: { ctx: AdminCtx; t: AdminTournam
     const b = where(id);
     if (a === b) return setPick(id);
     // Swap on screen first (with the slide), then save.
-    const list = listRef.current;
-    const rects = new Map<string, DOMRect>();
-    for (const pid of [pick, id]) {
-      const el = list?.querySelector<HTMLElement>(`[data-tm-player="${CSS.escape(pid)}"]`);
-      if (el) rects.set(pid, el.getBoundingClientRect());
-    }
-    moved.current = { ids: [pick, id], rects };
+    const all = listRef.current?.querySelectorAll<HTMLElement>('[data-tm-player]') ?? [];
+    moved.current = new Map([...all].map((el) => [el.dataset.tmPlayer!, el.getBoundingClientRect()]));
     const next = teams.map((x) => ({ ...x, players: x.players.map((p) => ({ ...p })) }));
     const pa = next[a].players.findIndex((p) => p.id === pick);
     const pb = next[b].players.findIndex((p) => p.id === id);
@@ -246,15 +242,13 @@ export function DraftCard({ ctx, t, d, quick }: { ctx: AdminCtx; t: AdminTournam
                     data-tm-player-name={p.name}
                   >
                     <span className="tm-gd-pbtn-name">{p.name}</span>
-                    {!t.quick && <span className="tm-gd-pbtn-lvl">{p.level ? levelShort(p.level) : ''}</span>}
+                    <span className="tm-gd-pbtn-lvl">{p.level ? (p.level / 100).toFixed(2).replace(/0$/, '') : ''}</span>
                   </button>
                 ))}
               </span>
-              {!t.quick && (
-                <span className={flash.includes(team.id) ? 'tm-gd-total tm-gd-flash' : 'tm-gd-total'} data-tm-team-total>
-                  {totalLabel(team.total)}
-                </span>
-              )}
+              <span className={flash.includes(team.id) ? 'tm-gd-total tm-gd-flash' : 'tm-gd-total'} data-tm-team-total>
+                {totalLabel(team.total)}
+              </span>
             </li>
           ))}
         </ol>

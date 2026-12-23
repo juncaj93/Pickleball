@@ -29,6 +29,11 @@ describe.each([
       const scored = (q?.tour.rounds ?? q?.tour.day)?.games.filter((x: any) => x.scoreA !== null).length;
       if (stage === 'zip183_s1' || stage === 'zip183_s2') expect([stage, d.sessions.find((s: any) => s.id === r.data.game).confirmedCount, q, v]).toEqual([stage, 8, undefined, undefined]);
       if (stage === 'zip183_s3' || stage === 'zip183_s3b') expect([q.pairing, v]).toEqual([true, undefined]);
+      if (stage === 'zip183_s3') {
+        const teams = q.tour.day.teams;
+        expect(teams.map((t: any) => t.total).sort()).toEqual([600, 650, 650, 650]);
+        expect(teams.flatMap((t: any) => t.players).filter((p: any) => p.name === 'Zoe' || p.name === 'Sam').map((p: any) => p.level)).toEqual([300, 300]);
+      }
       if (stage === 'zip183_s4') expect([scored, v.day.started]).toEqual([0, true]);
       if (stage === 'zip183_s5') expect([scored, v.day.started]).toEqual([2, true]);
       if (stage === 'zip183_s6') expect([scored, v.day.standings.length > 0]).toEqual([4, true]);
@@ -39,5 +44,14 @@ describe.each([
         expect((await g.organizer.call('GET', '/api/admin/tournament-history')).data.quick).toHaveLength(1);
       }
     }
+    // Step 3c: a planned tournament's Draft teams. Its players get no ratings, totals or teams; the next step puts it away.
+    expect((await g.organizer.call('POST', '/api/admin/tournament-test', { stage: 'zip183_s3c' })).status).toBe(200);
+    const d = (await g.organizer.call('GET', '/api/admin/dashboard')).data;
+    expect([d.quick, d.tournament.day.phase, d.tournament.day.teams.map((t: any) => t.total).sort()]).toEqual([undefined, 'draft', [610, 625, 640, 640]]);
+    const mine = (await vic.call('GET', '/api/group')).data;
+    delete mine.tournament.me;
+    expect(JSON.stringify(mine)).not.toMatch(/"(level|total|pickedLevel|picked_level|teams)":/);
+    await g.organizer.call('POST', '/api/admin/tournament-test', { stage: 'zip183_s1' });
+    expect((await g.organizer.call('GET', '/api/admin/dashboard')).data.tournament).toBeFalsy();
   });
 });

@@ -219,7 +219,7 @@ async function main() {
       assert((await chip()).toUpperCase() === '8 LOCKED IN', 'the count chip');
       const totals = () => a.page.locator('[data-tm-team-total]').allInnerTexts().then((x) => x.map(flat));
       const t0 = await totals();
-      assert(JSON.stringify(t0) === JSON.stringify(['6.1', '6.25', '6.4', '6.4']), `totals with no "=": ${t0}`);
+      assert(JSON.stringify(t0) === JSON.stringify(['6.4', '6.4', '6.25', '6.1']), `highest total first, totals with no "=": ${t0}`);
       // Pairs only (no team names, no explanation line), no Swap buttons, no Swap sheet.
       assert((await a.page.locator('[data-tm-draft-card] .tm-gd-tname, [data-tm-draft-note], [data-tm-swap], [data-tm-swap-sheet]').count()) === 0, 'no names, note or Swap buttons');
       // Each player is its own button: name left, level right, 44 px tall, the full middle column.
@@ -240,11 +240,11 @@ async function main() {
         assert(geo.every((g) => g.h >= 44 && g.full && g.order), `buttons at ${w}: ${JSON.stringify(geo.slice(0, 2))}`);
         await SH(a.page, `A-draft-${w}-${scheme}`);
       }
-      // A long name cuts with an ellipsis inside its button (on screen only).
+      // A long name wraps inside its button (on screen only).
       await a.page.locator('[data-tm-player] .tm-gd-pbtn-name').first().evaluate((el) => (el.textContent = 'Bartholomew Featherstonehaugh'));
       await a.page.setViewportSize({ width: 320, height: 844 });
       const cut = await a.page.locator('[data-tm-player] .tm-gd-pbtn-name').first().evaluate((el) => ({ over: el.scrollWidth > el.clientWidth, ell: getComputedStyle(el).textOverflow }));
-      assert(cut.over && cut.ell === 'ellipsis', `ellipsis: ${JSON.stringify(cut)}`);
+      assert(!cut.over, `the long name does not fit: ${JSON.stringify(cut)}`);
       await fits(a.page, '[data-tm-draft-card]');
       await SH(a.page, `A-draft-long-320-${scheme}`);
       await a.page.reload();
@@ -271,25 +271,38 @@ async function main() {
       assert((await btns.nth(0).getAttribute('aria-pressed')) === 'true' && (await btns.nth(1).getAttribute('aria-pressed')) === 'false', 'the teammate instead');
       assert((await chip()).toUpperCase() === `SWAP ${mate} WITH…`.toUpperCase(), await chip());
       await btns.nth(0).click();
-      // Pick team 1's 2nd, tap team 2's 1st: they change places, both totals flash and update, saved at once.
-      const other = await nameAt(2);
+      // Pick team 1's 2nd, tap the last team's player with another rating: they change places, both totals flash and update, the list stays highest
+      // first, saved at once. The saved teams keep their own order.
+      const list = () => a.page.locator('[data-tm-team]').evaluateAll((els) => els.map((e) => ({ seat: e.dataset.tmTeam, names: [...e.querySelectorAll('[data-tm-player]')].map((b) => b.dataset.tmPlayerName), lvls: [...e.querySelectorAll('.tm-gd-pbtn-lvl')].map((x) => Number(x.textContent)), total: Number(e.querySelector('[data-tm-team-total]').textContent) })));
+      const right = (l, when) => {
+        assert(l.every((x, i) => !i || l[i - 1].total >= x.total), `${when}: not highest first: ${JSON.stringify(l)}`);
+        assert(l.every((x) => Math.abs(x.lvls[0] + x.lvls[1] - x.total) < 0.001), `${when}: the ratings do not add up: ${JSON.stringify(l)}`);
+      };
+      const l0 = await list();
+      right(l0, 'before');
+      const seats0 = (await dash()).tournament.day.teams.map((t) => `${t.seat}${t.id}`).join();
+      const k = l0[3].lvls[0] !== l0[0].lvls[1] ? 0 : 1;
+      const other = l0[3].names[k];
       await btns.nth(1).click();
-      await btns.nth(2).click();
+      await btns.nth(6 + k).click();
       const flashing = await a.page.locator('[data-tm-team-total].tm-gd-flash').count();
       assert(flashing === 2, `two totals flash: ${flashing}`);
       const moving = await a.page.evaluate(() => document.getAnimations().filter((x) => x.constructor.name === 'Animation' && x.effect && x.effect.target && x.effect.target.matches('[data-tm-player]')).length);
-      assert(moving === 2, `two names slide: ${moving}`);
+      assert(moving >= 2, `the names slide: ${moving}`);
       await SH(a.page, `A-swapping-${scheme}`);
-      assert((await nameAt(1)) === other && (await nameAt(2)) === first, `places: ${await nameAt(1)} ${await nameAt(2)}`);
+      const l1 = await list();
+      right(l1, 'after the swap');
+      const seat = (l, n) => l.find((x) => x.names.includes(n)).seat;
+      assert(seat(l1, other) === l0[0].seat && seat(l1, first) === l0[3].seat, `places: ${JSON.stringify(l1)}`);
       assert((await chip()).toUpperCase() === '8 LOCKED IN', 'the pick clears');
-      const t1 = await totals();
-      assert(t1[0] !== t0[0] && t1[1] !== t0[1], `totals update: ${t0} -> ${t1}`);
+      for (const s of [l0[0].seat, l0[3].seat]) assert(l0.find((x) => x.seat === s).total !== l1.find((x) => x.seat === s).total, `total of ${s} did not change`);
       await a.page.waitForTimeout(1200);
       const saved = (await dash()).tournament.day.teams;
-      assert(saved[0].players.some((p) => p.name === other) && saved[1].players.some((p) => p.name === first), 'saved on the server');
+      assert(saved.map((t) => `${t.seat}${t.id}`).join() === seats0, 'the saved order moved');
+      assert(String(saved.find((t) => t.players.some((p) => p.name === other)).seat) === l0[0].seat, 'saved on the server');
       await a.page.reload();
       await a.page.locator('[data-tm-draft-card]').waitFor();
-      assert((await nameAt(1)) === other, 'still swapped after a reload');
+      assert(JSON.stringify(await list()) === JSON.stringify(l1), 'not the same after a reload');
       // Redo clears a pick.
       await btns.nth(3).click();
       await a.page.locator('[data-tm-redo]').click();
@@ -309,12 +322,13 @@ async function main() {
     await a.page.locator('[data-tm-draft]').click();
     await a.page.locator('[data-tm-draft-card]').waitFor();
     const btns = a.page.locator('[data-tm-player]');
+    const to = await a.page.locator('[data-tm-team]').nth(1).getAttribute('data-tm-team');
     const first = await btns.nth(1).getAttribute('data-tm-player-name');
     await btns.nth(1).click();
     await btns.nth(2).click();
     const moving = await a.page.evaluate(() => document.getAnimations().filter((x) => x.constructor.name === 'Animation').length);
     assert(moving === 0, `no animation: ${moving}`);
-    assert((await btns.nth(2).getAttribute('data-tm-player-name')) === first, 'swapped');
+    assert((await a.page.locator(`[data-tm-team="${to}"] [data-tm-player-name="${first}"]`).count()) === 1, 'swapped');
     await a.ctx.close();
   });
 

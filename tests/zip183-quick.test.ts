@@ -118,7 +118,7 @@ describe('a whole night', () => {
   it.each([
     ['partner', 'Pick your partner', 6],
     ['doubles', 'Locked doubles', 6],
-  ] as const)('%s: the site drafts the teams, two taps swap players, Start begins it; players see nothing before; no ratings', async (format, style, games) => {
+  ] as const)('%s: the site drafts the teams, two taps swap players, Start begins it; players see nothing before; ratings and totals are the organizer’s only', async (format, style, games) => {
     const ctx = await quickWorld();
     const id = (await start(ctx, format)).data.id;
     let q = await quickOf(ctx);
@@ -126,7 +126,20 @@ describe('a whole night', () => {
     expect(q.tour.day).toMatchObject({ phase: 'draft', canDraft: true });
     const teams = () => q.tour.day.teams.map((t: any) => t.players.map((p: any) => p.name));
     expect(teams().flat().sort()).toEqual(['Alex', 'Billy', 'Blair', 'Casey', 'Devon', 'Emery', 'Frankie', 'Sam']);
-    expect(q.tour.day.teams.every((t: any) => t.total === 0 && t.players.every((p: any) => p.level === 0))).toBe(true);
+    // Nobody has a rating here: each shows the 3.0 the draft uses, and the totals add up.
+    const adds = () => expect(q.tour.day.teams.every((t: any) => t.total === t.players[0].level + t.players[1].level && t.players.every((p: any) => p.level === 300))).toBe(true);
+    adds();
+    // A player gets no rating or total: not while the teams are drafted, not in anything their phone loads.
+    const casey = await playerPhone(ctx, 'Casey');
+    // (The one level in it is Casey's own pick on the planned tournament's sign-up, as always.)
+    const clean = async () => {
+      const { data } = await casey.call('GET', '/api/group');
+      delete data.tournament.me;
+      // (`progress` counts games: 0 of 4.)
+      expect(JSON.stringify(data).replace(/"progress":\{[^}]*\}/g, '')).not.toMatch(/"(level|total|pickedLevel|picked_level)":/);
+    };
+    await clean();
+    expect((await casey.call('GET', '/api/admin/dashboard')).status).toBe(401);
     expect(await cardOf(ctx, 'Casey')).toBeUndefined();
     // Swap, and draw again.
     const [one, two] = [q.tour.day.teams[0].players[0], q.tour.day.teams[1].players[0]];
@@ -154,6 +167,7 @@ describe('a whole night', () => {
     // The time left counts from Start.
     expect(q.tour.minutes).toBe(115);
     expect((await cardOf(ctx, 'Casey')).day.team).toBeTruthy();
+    await clean();
     await playAll(ctx, id);
     expect((await end(ctx, id)).status).toBe(200);
     expect((await ctx.organizer.call('GET', `/api/admin/tournament-history/${id}`)).data.styleName).toBe(style);

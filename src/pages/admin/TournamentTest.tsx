@@ -98,8 +98,9 @@ const ZIP182 = [
 const ZIP183 = [
   { stage: 'zip183_s1', no: '1', label: 'Gear menu on a game with 8 in', line: 'Home opens with the game’s gear open. Tap Pickup tourney to go through the whole night yourself.' },
   { stage: 'zip183_s2', no: '2', label: 'Setup screen', line: 'Playing, Format and Start. Leave someone out, change the format: Start only works when the count fits.' },
-  { stage: 'zip183_s3', no: '3', label: 'Draft teams: Pick your partner', line: 'The site drafted the teams. Tap a player, then another, to swap them. Start begins the night.' },
+  { stage: 'zip183_s3', no: '3', label: 'Draft teams: Pick your partner', line: 'Ratings and team totals, highest total first. Tap a player, then another, to swap them. Zoe and Sam have no rating: 3.0. Start begins the night.' },
   { stage: 'zip183_s3b', no: '3b', label: 'Draft teams: Locked doubles', line: 'The same screen for Locked doubles.' },
+  { stage: 'zip183_s3c', no: '3c', label: 'Draft teams: the real tournament', line: 'The Cold Open on Home: the same ratings, totals and order.' },
   { stage: 'zip183_s4', no: '4', label: 'Night started: schedule, who plays who', line: 'Americano, just started. Home: the night card, then All rounds.', as: ['Vic', 'Wren'] },
   { stage: 'zip183_s5', no: '5', label: 'Entering a score, Alex fixing one', line: 'Round 1 is in, Round 2 is on. As Vic: Enter score. As Admin: All rounds, tap a Round 1 game, fix it.', as: ['Vic', 'Parker'] },
   { stage: 'zip183_s6', no: '6a', label: 'Standings: Locked doubles, live', line: 'Four of six games in. Players see the standings the whole time.', as: ['Vic', 'Zoe'] },

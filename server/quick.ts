@@ -327,9 +327,8 @@ function adminViewOf(n: QuickNight, tz: string, nowMs: number): AdminQuickView {
   const pairing = isPairing(n);
   const end = pairing ? null : endViewOf(n, tz, nowMs);
   const startsMs = startMsOf(t.final_date!, t.start_minutes, tz);
-  const drawn = format === 'doubles' ? adminDayView(t, format, n.signups, n.tickets, n.day, tz, nowMs) : null;
-  // No rating ever leaves the server on a Pickup tourney, not even to the organizer (Alex).
-  const day = drawn && { ...drawn, teams: drawn.teams.map((x) => ({ ...x, total: 0, players: x.players.map((p) => ({ ...p, level: 0 })) })) };
+  // Ratings and team totals, as on a planned tournament: this view is the organizer's only (players get playerQuickFrom, names only).
+  const day = format === 'doubles' ? adminDayView(t, format, n.signups, n.tickets, n.day, tz, nowMs) : null;
   // Choosing teams took too long: Start is off with the reason (the server would say the same).
   const late = pairing && n.row.now_starts && n.row.now_ends ? quickProblem(keyOf(n.row), n.signups.length, timesOf({ starts_at: n.row.now_starts, ends_at: n.row.now_ends }, tz, nowMs).minutes) : null;
   const tour: AdminTournamentView = {

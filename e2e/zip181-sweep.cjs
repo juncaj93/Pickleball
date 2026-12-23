@@ -265,7 +265,7 @@ async function main() {
   // Zip 183: a Pickup tourney night, step by step (each step resets the one game, so after everything else): the organizer's Home and what opens by
   // itself, and a player in it, at the two edges.
   if (wants('quick'))
-    for (const s of ['1', '2', '3', '3b', '4', '5', '6a', '6b', '7', '8']) {
+    for (const s of ['1', '2', '3', '3b', '3c', '4', '5', '6a', '6b', '7', '8']) {
       await b.stage(`zip183_s${s.replace('6a', '6')}`);
       await Promise.all(
         [[320, 'dark'], [420, 'light'], [390, 'light']].flatMap(([w, scheme]) => [

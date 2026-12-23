@@ -18,6 +18,8 @@ export const isZip183Stage = (s: unknown): s is Zip183Stage => typeof s === 'str
 
 export const ZIP183_GAME = '00000183-0000-4000-8000-000000000001';
 const IN = ['Vic', 'Wren', 'Zoe', 'Quinn', 'Rowan', 'Parker'];
+/** Ratings, so Draft teams has totals to sort. Zoe and the guest Sam have none: the 3.0 the draft uses. */
+const RATED: Record<string, number> = { Alex: 400, Vic: 400, Wren: 350, Rowan: 350, Quinn: 250, Parker: 200 };
 const MIN = 60_000;
 
 /** Minutes ago the game (and the night) started, the format, and how many games already have a score. */
@@ -78,6 +80,7 @@ export async function zip183Stage(ctx: Ctx, group: GroupRow, stage: Zip183Stage)
     .bind(group.id, ...IN)
     .all<{ id: string; display_name: string }>();
   const idOf = new Map(players.map((x) => [x.display_name, x.id]));
+  await ctx.db.batch(Object.entries(RATED).map(([name, level]) => ctx.db.prepare('UPDATE players SET rec_level = ? WHERE group_id = ? AND display_name = ?').bind(level, group.id, name)));
   await admin.setCourtStatus(on, { status: 'booked' });
   await admin.organizerInOut(on, { in: true });
   for (const name of IN) if (idOf.has(name)) await admin.editRoster(on, { playerId: idOf.get(name), action: 'confirm' });
