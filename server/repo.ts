@@ -708,16 +708,18 @@ export async function loadHiddenSessions(db: D1Database, group: GroupRow, nowMs:
 }
 
 /**
- * How far back to load sessions: `defaultMs` ago, or further back if
- * someone still owes for an older game or an "I paid" claim is unanswered,
- * so neither ever drops off.
+ * How far back to load sessions: `defaultMs` ago, or further back while something on an older game is still open, so it never drops off:
+ * someone owes, an "I paid" is unconfirmed, a game with players in was never finalized (their money is still "paid ahead"), or a payment
+ * the site could not match points at it.
  */
 export const lookbackRead = (groupId: string, nowMs: number, defaultMs: number, ext = true): ReadSpec => ({
   sql: `SELECT MIN(s.ends_at) AS oldest FROM session_players sp JOIN sessions s ON s.id = sp.session_id
        WHERE s.group_id = ? AND s.ends_at <= ?
          AND ((s.status <> 'canceled' AND sp.status = 'confirmed' AND sp.payment_status = 'unpaid')
-           -- an unanswered "I paid" claim (seat that left, or a canceled game) stays on the organizer's Home
-           OR (sp.payment_status = 'paid' AND sp.refunded_at IS NULL AND sp.self_paid_at IS NOT NULL AND (sp.status <> 'confirmed' OR s.status = 'canceled'))
+           -- an unconfirmed "I paid" (any seat, any game) stays on the organizer's Home
+           OR (sp.payment_status = 'paid' AND sp.refunded_at IS NULL AND sp.self_paid_at IS NOT NULL)
+           -- Zip 184: a game with players in that was never finalized: its Finalize card and what they paid ahead stay
+           OR (s.status <> 'canceled' AND s.finalized_at IS NULL AND sp.status = 'confirmed' AND sp.player_id IS NOT (SELECT g.organizer_player_id FROM groups g WHERE g.id = s.group_id))
            -- an open late fee still owed (shared/lateFees.ts) stays on the player's Pay card and the organizer's Money tab
            OR (sp.payment_status = 'unpaid' AND ${OPEN_FEE('sp')})${ext ? EXT_OPEN : ''})`,
   values: [groupId, new Date(nowMs - defaultMs).toISOString()],
@@ -729,7 +731,9 @@ export const lookbackRead = (groupId: string, nowMs: number, defaultMs: number, 
  */
 const EXT_OPEN = `
            -- extra court time still owed or waiting for the organizer (Zip 31)
-           OR (sp.ext_cents > sp.ext_credit_cents + sp.ext_paid_cents + sp.ext_claim_cents OR sp.ext_claim_cents > 0)`;
+           OR (sp.ext_cents > sp.ext_credit_cents + sp.ext_paid_cents + sp.ext_claim_cents OR sp.ext_claim_cents > 0)
+           -- a payment the site could not match, waiting for Alex's answer (Zip 175, gone after 14 days)
+           OR s.id IN (SELECT h.session_id FROM venmo_held h WHERE h.session_id IS NOT NULL)`;
 
 export async function lookbackIso(db: D1Database, groupId: string, nowMs: number, defaultMs: number): Promise<string> {
   const usual = new Date(nowMs - defaultMs).toISOString();

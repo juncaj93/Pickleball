@@ -10,6 +10,7 @@ import {
   writeTapped,
 } from '../src/pages/admin/suggestions';
 import { smsHref } from '../shared/messages';
+import { sessionTexts } from '../src/pages/admin/textMenu';
 import { buildTodo, homeBadgeCount } from '../src/pages/admin/todo';
 import { DAY, HOUR, playerPhone, PLAYER_NAMES, setupGroup } from './harness';
 
@@ -173,40 +174,18 @@ describe('Spot opened: right when it happens, while it lasts; the 5th and 6th ne
 
 });
 
-describe('Final price: after finalizing, for a week', () => {
-  it('one group-chat card with the final price; hidden after the tap; a reopen and redo brings it back; gone after a week', async () => {
+describe('Final price: no card on Home (Zip 184: Alex never sends it)', () => {
+  it('finalizing a game puts nothing on Home for it, while the words stay in the Text menu', async () => {
     const ctx = await group();
     const s = await on(ctx, '2026-11-03');
     await join(ctx, s.id, PLAYER_NAMES);
     for (const n of PLAYER_NAMES) await ctx.organizer.call('POST', `/api/admin/sessions/${s.id}/payment`, { playerId: ctx.byName[n], paid: true });
     ctx.app.now = Date.parse(s.endsAt) + 5 * 60_000;
-    expect(kinds((await now(ctx)).all)).not.toContain('final'); // over, not finalized yet
     expect((await ctx.organizer.call('POST', `/api/admin/sessions/${s.id}/finalize`, { everyone: true })).status).toBe(200);
-    let { all } = await now(ctx);
-    const c = all.find((x) => x.kind === 'final')!;
-    expect(c).toBeDefined();
-    expect(c.sessionId).toBe(s.id);
-    expect(c.chat).toBe(true);
-    expect(c.phones).toEqual([]);
-    expect(c.who).toBe('Group chat');
-    expect(c.when).toBe('Tue, Nov 3 · 8:00 to 10:00 PM');
-    expect(c.body).toBe(`Pickleball Tue, Nov 3 is final: 6 played, $9 each. If you paid $14, the extra $5 is now credit on your account. ${LINK}`);
-    expect(visibleSuggestions(all, {})).toContainEqual(c);
-    const mine = (list: Suggestion[]) => list.filter((x) => x.sessionId === s.id);
-    expect(mine(visibleSuggestions(all, { [c.key]: c.token }))).toEqual([]);
-    // Reopen and finalize again with a no-show: the card is new (a different situation), so it shows again.
-    await ctx.organizer.call('POST', `/api/admin/sessions/${s.id}/reopen`, {});
-    expect(kinds((await now(ctx)).all)).not.toContain('final');
-    ctx.app.now += 60_000;
-    const played = PLAYER_NAMES.filter((n) => n !== 'Frankie').map((n) => ctx.byName[n]);
-    await ctx.organizer.call('POST', `/api/admin/sessions/${s.id}/finalize`, { played });
-    ({ all } = await now(ctx));
-    const again = all.find((x) => x.kind === 'final')!;
-    expect(again.body).toBe(`Pickleball Tue, Nov 3 is final: 5 played, $11 each. If you paid $14, the extra $3 is now credit on your account. ${LINK}`);
-    expect(mine(visibleSuggestions(all, { [c.key]: c.token }))).toHaveLength(1);
-    // A week on it is gone (everyone paid, so no payment reminder either).
-    at(ctx, '2026-11-10T05:00:00Z'); // Tue Nov 10, 12:00 AM EST
-    expect(mine((await now(ctx)).all)).toEqual([]);
+    const { all, d } = await now(ctx);
+    expect(all.filter((x) => x.sessionId === s.id)).toEqual([]);
+    const note = sessionTexts(d, d.sessions.find((x: any) => x.id === s.id)!, ctx.app.now).find((i) => i.id === 'final')!;
+    expect(note.body).toBe(`Pickleball Tue, Nov 3 is final: 6 played, $9 each. If you paid $14, the extra $5 is now credit on your account. ${LINK}`);
   });
 });
 

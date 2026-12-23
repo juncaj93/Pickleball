@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest';
 import { venmoRefundUrl } from '../shared/money';
 import { finalPrice } from '../shared/pricing';
 import { sessionTexts, reminderText } from '../src/pages/admin/textMenu';
-import { suggestions, visibleSuggestions } from '../src/pages/admin/suggestions';
+import { suggestions } from '../src/pages/admin/suggestions';
 import { buildTodo } from '../src/pages/admin/todo';
 import { DAY, HOUR, PLAYER_NAMES, playerPhone, setupGroup, TestApp, withoutIds } from './harness';
 
@@ -561,13 +561,12 @@ describe('the Text menu and Home suggestion cards', () => {
       expect((await finalize(ctx, s.id)).status).toBe(200);
       const d = await dashboard(ctx);
       const day = new Date(s.startsAt).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: TZ });
-      const all = suggestions(d, ctx.app.now);
-      const card = all.find((c) => c.kind === 'final' && c.sessionId === s.id)!;
-      expect(card.body).toBe(words(day));
-      expect(card.chat).toBe(true);
-      expect(card.body).not.toMatch(/sent/i);
-      expect(visibleSuggestions(all, {}).some((c) => c.key === card.key)).toBe(true);
-      expect(visibleSuggestions(all, { [card.key]: card.token }).some((c) => c.key === card.key)).toBe(false);
+      // Zip 184: no "Final price" card on Home; the words are still in the game's Text menu.
+      expect(suggestions(d, ctx.app.now).filter((c) => c.sessionId === s.id)).toEqual([]);
+      const note = sessionTexts(d, d.sessions.find((x: any) => x.id === s.id)!, ctx.app.now).find((i) => i.id === 'final')!;
+      expect(note.body).toBe(words(day));
+      expect(note.chat).toBe(true);
+      expect(note.body).not.toMatch(/sent/i);
     }
   });
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { activityText, cleanActivity, doneByOthers, highlightNew } from '../../../shared/activity';
+import { activityText, cleanActivity, doneByOthers, foldAutoCredit, highlightNew } from '../../../shared/activity';
 import type { ActivityEntry, ActivityPage, AdminSessionView } from '../../../shared/api';
-import { formatDateTime, formatShortDate, formatTimeRange } from '../../../shared/time';
+import { formatDateTime, formatShortDate, formatTime, formatTimeRange } from '../../../shared/time';
 import { api, ApiError, storageGet, storageSet } from '../../lib';
 import { Empty, ErrorState, FilterIcon, Sheet, Spinner } from '../../ui';
 import type { AdminCtx } from '../Admin';
@@ -10,6 +10,9 @@ import { TournamentHistory } from './TournamentHistory';
 import { SkillsHistory } from './SkillsHistory';
 import { lateDropsAll } from './todo';
 import { HISTORY_SEEN_KEY } from './historySeen';
+import { historyCutoff, OlderButton } from './OlderButton';
+import { resetOlder } from './olderGames';
+import { onHistoryList } from '../../../shared/history';
 import './history-filter.css';
 
 /** The Tournaments chip: with Tournaments on, or Pickup tourney (Zip 183: its finished ones are listed there). */
@@ -94,14 +97,29 @@ function moneyStatus(s: AdminSessionView): { text: string; tone: 'ok' | 'warn' }
   return null;
 }
 
+/** Zip 184: each date once: the day sits above the first line of that day, and every line shows only its time. */
+function dayHead(items: ActivityEntry[], i: number, tz: string) {
+  const day = formatShortDate(items[i].createdAt, tz);
+  return i > 0 && formatShortDate(items[i - 1].createdAt, tz) === day ? null : <span className="a-day">{day}</span>;
+}
+
 function PastSessions({ ctx }: { ctx: AdminCtx }) {
   // The server's time, so the list matches what the server counts as played.
   const nowMs = Date.parse(ctx.d.now);
   const tz = ctx.d.group.timezone;
   const [openId, setOpenId] = useState<string | null>(null);
-  const past = ctx.d.sessions.filter((s) => Date.parse(s.endsAt) <= nowMs).reverse();
+  // Zip 184: about the last month, plus anything still open; games with nobody in and no money are left out. "Older" brings a month more.
+  const cutoff = historyCutoff(ctx);
+  const past = ctx.d.sessions.filter((s) => Date.parse(s.endsAt) <= nowMs && s.emptyGame !== true && onHistoryList(s, cutoff)).reverse();
   const open = past.find((s) => s.id === openId) ?? null;
-  if (past.length === 0) return <Empty>No played games yet.</Empty>;
+  useEffect(() => resetOlder, []);
+  if (past.length === 0)
+    return (
+      <>
+        <Empty>{ctx.d.history?.more === true ? 'No games in the last month.' : 'No played games yet.'}</Empty>
+        <OlderButton ctx={ctx} />
+      </>
+    );
   return (
     <>
       <ul className="card history-list" aria-label="Past games">
@@ -135,6 +153,7 @@ function PastSessions({ ctx }: { ctx: AdminCtx }) {
           );
         })}
       </ul>
+      <OlderButton ctx={ctx} />
       <Sheet open={!!open} title={open ? formatShortDate(open.startsAt, tz) : ''} onClose={() => setOpenId(null)}>
         {open && <SessionCard ctx={ctx} s={open} />}
       </Sheet>
@@ -171,19 +190,20 @@ function Activity({ ctx }: { ctx: AdminCtx }) {
   return (
     <>
       <ul className="card activity-list" aria-label="Activity">
-        {entries.map((e) => (
+        {foldAutoCredit(entries).map((e, i, all) => (
           <li key={e.id} {...otherMark(ctx, e)}>
+            {dayHead(all, i, tz)}
             {otherNote(ctx, e)}
             <span className="a-text">{activityText(e, tz, organizer)}</span>
             <time className="a-time" dateTime={e.createdAt}>
-              {formatDateTime(e.createdAt, tz)}
+              {formatTime(e.createdAt, tz)}
             </time>
           </li>
         ))}
       </ul>
       {more && (
         <button className="btn ghost block" disabled={busy} onClick={() => load(entries[entries.length - 1].createdAt)}>
-          {busy ? 'Loading…' : 'Show older'}
+          {busy ? 'Loading…' : 'Older'}
         </button>
       )}
     </>
@@ -362,7 +382,7 @@ function ActivityV2({
   // The Money page rework: no-op moves and exact duplicates are left out, names are filled in, and the green highlight is only for NEW
   // activity by someone other than the organizer. Off: every entry as before (round 2's highlight for anything by someone else).
   const rework = ctx.d.moneyRework === true;
-  const rows = rework ? cleanActivity(entries ?? []) : (entries ?? []);
+  const rows = foldAutoCredit(rework ? cleanActivity(entries ?? []) : (entries ?? []));
   const nameOf = rework ? (id: string) => ctx.d.players.find((p) => p.id === id)?.name ?? null : undefined;
   const since = baseline ? Date.parse(baseline) : NaN;
   const fresh = Number.isFinite(since) ? rows.filter((e) => Date.parse(e.createdAt) > since) : [];
@@ -370,12 +390,13 @@ function ActivityV2({
   const old = fresh.length ? rows.filter((e) => !freshIds.has(e.id)) : rows;
   const list = (items: ActivityEntry[], label: string) => (
     <ul className="card activity-list" aria-label={label}>
-      {items.map((e) => (
+      {items.map((e, i) => (
         <li key={e.id} {...(rework ? (highlightNew(e, freshIds.has(e.id)) ? { className: 'a-other', 'data-by-other': 'yes' } : {}) : otherMark(ctx, e))}>
+          {dayHead(items, i, tz)}
           {rework ? (highlightNew(e, freshIds.has(e.id)) ? <span className="sr-only">New, by someone else: </span> : null) : otherNote(ctx, e)}
           <span className="a-text">{activityText(e, tz, organizer, nameOf ? { names: nameOf } : {})}</span>
           <time className="a-time" dateTime={e.createdAt}>
-            {formatDateTime(e.createdAt, tz)}
+            {formatTime(e.createdAt, tz)}
           </time>
         </li>
       ))}
@@ -422,7 +443,7 @@ function ActivityV2({
       {error && entries && <p className="muted">Could not load more. Try again.</p>}
       {more && entries && entries.length > 0 && (
         <button className="btn ghost block" disabled={busy} onClick={() => load(entries[entries.length - 1].createdAt)}>
-          {busy ? 'Loading…' : 'Show older'}
+          {busy ? 'Loading…' : 'Older'}
         </button>
       )}
       <Sheet calmFocus open={picking} title="Show activity for" onClose={() => setPicking(false)}>

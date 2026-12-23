@@ -511,6 +511,10 @@ export interface AdminSessionView {
   /** A one-off game the organizer added, with its optional note. */
   extra: boolean;
   note: string | null;
+  /** Zip 184: a past game still waiting on money or an answer (owed, unconfirmed, not finalized): History lists it however old. */
+  pastOpen?: true;
+  /** Zip 184: a past game with nobody in (only the organizer counts as nobody) and no money on it: History leaves it out. */
+  emptyGame?: true;
   /** A canceled game the organizer removed from the player screen (server/hideGame.ts). Still shown on organizer screens. */
   hiddenFromPlayers?: boolean;
   /** "Money page rework": the organizer hid this game from their own Home and Money lists and from Totals (server/moneyRework.ts). */
@@ -885,6 +889,8 @@ export interface AdminDashboard {
   hiddenGames?: { id: string; startsAt: string; label: string }[];
   /** "Money page rework" only: how many games Money lists in each month ("2026-11": 12), every month back to the first game. */
   gameMonthCounts?: Record<string, number>;
+  /** Zip 184 (shared/history.ts): `since` = games ended after it are all here; `cutoff` = History lists back to it; `more` = older ones exist. */
+  history?: { since: string; cutoff: string; more: boolean };
   /**
    * The credit pot per player who has any history: `balanceCents` is the pot, `reservedCents` is held
    * for a pending refund request, `refundCents` is what "Refund credit balance" pays back now, and every entry, oldest first.

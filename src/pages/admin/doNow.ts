@@ -54,7 +54,7 @@ export function textHref(d: AdminDashboard, s: AdminSessionView, nowMs: number, 
 /**
  * Text suggestions the "Do this now" card already covers, so nothing shows
  * twice: Need players and Check-in from 6:00 PM the night before (the
- * night-before task). The post-game note stays on its own "Final price" card.
+ * night-before task).
  */
 export function coveredByDoNow(c: Suggestion, d: AdminDashboard, nowMs: number): boolean {
   const s = d.sessions.find((x) => x.id === c.sessionId);

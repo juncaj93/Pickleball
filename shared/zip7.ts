@@ -1,5 +1,5 @@
 // Zip 7 (Nov 2026): three display-only switches, each shipping OFF.
-//  - TONIGHT_GLOW: the date tile on player cards and admin Home says TONIGHT (solid green band, the date badge glows) or TOMORROW (soft green band).
+//  - TONIGHT_GLOW: the date tile on player cards and admin Home says TONIGHT (solid green band, the date badge glows) or TMRW (soft green band).
 //  - COLOR_CLEANUP: one color system (green in/paid, amber owes, blue links and credit, purple texting only, gray neutral, red cancel/errors).
 //  - PLAYER_CARDS_SIMPLE: player cards drop the court status words and dot; the calendar icon sits only next to "You're in".
 // Nothing saved, charged or sent depends on any of them.
@@ -33,7 +33,7 @@ export function tileDay(startsAtIso: string, tz: string, nowMs: number, open: bo
 /**
  * Zip 145 (Alex): the PLAYER date tile's tag. A game today wears TONIGHT (or TODAY before 5 PM), a game tomorrow wears the soft green band
  * with the short word TMRW (short enough to clear the green check badge; Zip 111 had removed TOMORROW because the badge cut it off).
- * Two or more days out, canceled or started: none (the weekday shows). The organizer's tiles keep tileDay above (TOMORROW / TOM).
+ * Two or more days out, canceled or started: none (the weekday shows). The organizer's tiles say the same word (Zip 184).
  */
 export function playerTileDay(startsAtIso: string, tz: string, nowMs: number, open: boolean): TileDay {
   return tileDay(startsAtIso, tz, nowMs, open);

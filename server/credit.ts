@@ -8,6 +8,7 @@
 import { type CreditKind, type CreditReason, type CreditRow, usedBySeat } from '../shared/credit';
 import { adjustNoteOf } from '../shared/adjustCredit';
 import { extSessionOf } from '../shared/extension';
+import { RECENT_DAYS } from '../shared/history';
 import { newId } from './crypto';
 import type { D1Database, D1PreparedStatement } from './db';
 import { revealHolding } from '../shared/reveal';
@@ -22,12 +23,12 @@ import { SEAT_UNITS } from './guestSql';
 import { seatUnits } from '../shared/guestSpot';
 import { tourOfReason } from '../shared/tournamentTickets';
 
-const HISTORY_MS = 90 * 86_400_000;
+const HISTORY_MS = RECENT_DAYS * 86_400_000;
 
 /**
- * Visible sessions from the last 90 days on (further back while someone still
- * owes), their rosters, the credit pot, credit spent per seat, and credit that
- * came back per seat.
+ * Visible sessions from about the last month on (further back while something is
+ * still open, or back to `olderThanMs` when the organizer tapped "Older"), their
+ * rosters, the credit pot, credit spent per seat, and credit that came back per seat.
  */
 /** The reads moneyPicture makes before it knows how far back to look (SPEED_FEWER_QUERIES sends them in one trip). */
 export const moneyPictureFirstReads = (group: GroupRow, nowMs: number) => [
@@ -36,10 +37,12 @@ export const moneyPictureFirstReads = (group: GroupRow, nowMs: number) => [
   { kind: 'all' as const, ...pendingRequestsRead(group.id) },
 ];
 
-export async function moneyPicture(db: D1Database, group: GroupRow, nowMs: number) {
+export async function moneyPicture(db: D1Database, group: GroupRow, nowMs: number, olderThanMs?: number) {
   const fewer = asFewer(db);
   await fewer?.prefetch(moneyPictureFirstReads(group, nowMs));
-  const since = await lookbackIso(db, group.id, nowMs, HISTORY_MS);
+  const open = await lookbackIso(db, group.id, nowMs, HISTORY_MS);
+  const asked = olderThanMs === undefined ? open : new Date(olderThanMs).toISOString();
+  const since = asked < open ? asked : open;
   const from = visibleFrom(group);
   // Zip 181: the organizer Home already sent for every game and seat (Players "Spent"), and these are the later part of the same rows: taken from
   // there, so the same games are not read a second time. Everyone else: the two reads, which depend on how far back to look, in one trip.
@@ -56,7 +59,7 @@ export async function moneyPicture(db: D1Database, group: GroupRow, nowMs: numbe
   const ledger = await loadLedger(db, group.id);
   const spent = usedBySeat(ledger);
   const reserved = await loadReserved(db, group.id);
-  return { sessions, rosters, ledger, spent, reserved };
+  return { sessions, rosters, ledger, spent, reserved, since };
 }
 
 interface RawRow {

@@ -177,8 +177,8 @@ function GamesRework({ ctx, month }: { ctx: AdminCtx; month: string }) {
   // The server's clock (the screen reloads at least every few minutes), so "today" always agrees with what the server counts.
   const nowMs = Date.parse(ctx.d.now);
   const tz = ctx.d.group.timezone;
-  // The dashboard carries about the last 90 days of games. A month that ended before that is loaded on its own, so every month in the list can be opened.
-  const older = zonedTimeToUtc(Number(month.slice(0, 4)), Number(month.slice(5)) + 1, 1, 0, 0, tz) < nowMs - 80 * 86_400_000;
+  // The dashboard carries about the last month of games. A month it does not wholly cover is loaded on its own, so every month can be opened.
+  const older = zonedTimeToUtc(Number(month.slice(0, 4)), Number(month.slice(5)), 1, 0, 0, tz) < (ctx.d.history ? Date.parse(ctx.d.history.since) : nowMs - 30 * 86_400_000);
   const pretend = usePretend();
   const demo = useDemoVersion();
   const patch = useReworkPatch();

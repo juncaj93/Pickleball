@@ -47,7 +47,7 @@
 }
 
 /* =====================================================================================================================
-   A. TONIGHT_GLOW: TONIGHT = solid green band, TOMORROW = soft green band, a slow glow and a light sweep on TONIGHT's date badge only.
+   A. TONIGHT_GLOW: TONIGHT = solid green band, TMRW = soft green band, a slow glow and a light sweep on TONIGHT's date badge only.
    ===================================================================================================================== */
 :root[data-tonight-glow] .tile {
   /* Outer radius and border width of this tile, so the banner's top corners match the tile's inside edge. */
@@ -123,10 +123,6 @@
   font-size: max(11px, 9px);
   letter-spacing: 0;
   padding: 5.5px 0;
-}
-/* The short word, only where the tile is too narrow for TOMORROW at 9 px (organizer tiles at narrow widths; see below; players say TMRW since Zip 145, one short word with no TOM swap). */
-:root[data-tonight-glow] .tile .day-tag .dt-short {
-  display: none;
 }
 :root[data-tonight-glow] .tile .day-tag.tonight {
   background: var(--z7-tonight-bg);
@@ -284,36 +280,8 @@
    C. PLAYER_CARDS_SIMPLE
    ===================================================================================================================== */
 
-/* TOMORROW stays at 9 px (the word is about 58 px wide); a tile narrower than that says TOM instead (TONIGHT always fits): every organizer tile
-   and the LATER row tile on the player screen. The tile's own column is the container (it is as wide as the tile). The folded Home row's tile is a fixed 48 px (round 3), so it always says TOM. */
-:root[data-tonight-glow] .hv2-short .tile .day-tag .dt-full {
-  display: none;
-}
-:root[data-tonight-glow] .hv2-short .tile .day-tag .dt-short {
-  display: inline;
-}
-/* Zip 92 (zip18, zip31): since Zip 78's 11 px floor TOMORROW is about 71 px wide, so a tile under 78 px says TOM (was 62 px, for a 58 px word). */
-@container (max-width: 78px) {
-  :root[data-tonight-glow] .tile .day-tag .dt-full {
-    display: none;
-  }
-  :root[data-tonight-glow] .tile .day-tag .dt-short {
-    display: inline;
-  }
-}
-/* With the word centered, TOMORROW (about 58 px) on a tile with the check badge needs a tile of 81 px or more to stay clear of the badge; a narrower
-   tile with a badge says TOM (centered). */
-@container (max-width: 80px) {
-  :root[data-tonight-glow] .tile.mine .day-tag .dt-full {
-    display: none;
-  }
-  :root[data-tonight-glow] .tile.mine .day-tag .dt-short {
-    display: inline;
-  }
-}
-
 /* Zip 18 round 2: the folded Home row's small tile (48 px since round 3): the strip a little smaller (8 px, no letter spacing, tighter padding)
-   so TONIGHT and TOM sit fully inside the tile, with a clear margin, and the whole tile (strip, date, month) fits the row's usual height. */
+   so TONIGHT and TMRW sit fully inside the tile, with a clear margin, and the whole tile (strip, date, month) fits the row's usual height. */
 :root[data-tonight-glow] .hv2-short .tile.day-tonight,
 :root[data-tonight-glow] .hv2-short .tile.day-tomorrow {
   padding-bottom: 3px;

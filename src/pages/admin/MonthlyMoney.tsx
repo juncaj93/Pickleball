@@ -8,7 +8,7 @@ import type { AdminCtx } from '../Admin';
 import { RollText } from '../../motion';
 import '../../credit-admin.css';
 
-export const STATE_TEXT = { played: '', not_finalized: 'Not finalized yet, money held', canceled: 'Canceled, not counted', upcoming: 'Not played yet', not_played: 'Not played, not counted' };
+export const STATE_TEXT = { played: '', not_finalized: 'Not finalized yet, paid ahead', canceled: 'Canceled, not counted', upcoming: 'Not played yet', not_played: 'Not played, not counted' };
 
 /** "−$48", but plain "$0" when there is nothing to take off. */
 export const minus = (cents: number) => (cents === 0 ? formatPrice(0) : `−${formatPrice(cents)}`);
@@ -110,7 +110,7 @@ export function MonthlyMoneyPage({ ctx, onBack }: { ctx: AdminCtx; onBack?: () =
               )}
               {m.heldCents > 0 && (
                 <>
-                  <dt className="held-amt">Held</dt>
+                  <dt className="held-amt">Paid ahead</dt>
                   <dd className="held-amt">{roll(formatPrice(m.heldCents))}</dd>
                 </>
               )}

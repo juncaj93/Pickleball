@@ -69,8 +69,6 @@
   flex: 0 0 auto;
   display: flex;
   width: 54px;
-  /* Zip 92 (Alex: "TOMORRO" was cut): the tile's own column, as on the game cards (.sched-tilecol), so the site's TOMORROW / TOM rule in
-     src/zip7.css (TOM when the tile is narrower than TOMORROW) reads this tile's width. */
   container-type: inline-size;
 }
 /* Picture 1: the time and the plan line fit beside the tile and the gear on one line each at 390 (they wrap between words when narrower). */

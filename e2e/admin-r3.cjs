@@ -322,7 +322,7 @@ async function main() {
     const { ctx, page } = await openAdmin();
     await tab(page, 'Players');
     const label = await page.locator('[data-r3-players] li[data-player="Mitchel"] .r3-open').getAttribute('aria-label');
-    assert(/Mitchel, 0 played · \$0 spent, \$14 held/.test(label), `row name: ${label}`);
+    assert(/Mitchel, 0 played · \$0 spent, \$14 paid ahead/.test(label), `row name: ${label}`);
     await ctx.close();
   });
 

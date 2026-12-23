@@ -9,6 +9,7 @@ import { alertWhen } from '../shared/alerts';
 import { checkInMessage, dayWord, deadlineAlertMessage, needPlayersMessage, shareMessage, textWhen, textWhenAt } from '../shared/messages';
 import { formatTime, formatTimeRange, formatTimeShort, localParts, playerDay, suggestDay, weekLabel, weekTier } from '../shared/time';
 import { suggestions } from '../src/pages/admin/suggestions';
+import { sessionTexts } from '../src/pages/admin/textMenu';
 import { buildTodo } from '../src/pages/admin/todo';
 import { playerPhone, setupGroup, TestApp } from './harness';
 
@@ -263,11 +264,11 @@ describe('started, over, Finalize, and the post-game note at the real times', ()
     ctx.app.now = at('2026-11-03T21:00:00-05:00');
     const ok = await ctx.organizer.call('POST', `/api/admin/sessions/${s.id}/finalize`, { everyone: true });
     expect(ok.status, ok.text).toBe(200);
-    // The post-game note (Final price) is suggested right after finalizing.
+    // The post-game note is in the game's Text menu right after finalizing (Zip 184: no "Final price" card on Home).
     const d = await dash(ctx);
-    const note = suggestions(d, ctx.app.now).find((c) => c.kind === 'final' && c.sessionId === s.id);
+    expect(suggestions(d, ctx.app.now).filter((c) => c.sessionId === s.id)).toEqual([]);
+    const note = sessionTexts(d, d.sessions.find((x: any) => x.id === s.id)!, ctx.app.now).find((i) => i.id === 'final');
     expect(note).toBeTruthy();
-    expect(plain(note!.when)).toBe('Tue, Nov 3 · 7:00 to 9:00 PM');
     expect(note!.body).toMatch(/^Pickleball Tue, Nov 3 is final: 4 played, \$14 each\./);
   });
 
