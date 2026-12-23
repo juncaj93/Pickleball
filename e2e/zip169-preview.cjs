@@ -26,6 +26,8 @@ async function main() {
   await w.stage('zip169_start');
   const first = async (who, scheme) => {
     const p = await w.playerPage(who, { scheme });
+    // The tournament card's own file comes after the page.
+    await p.page.locator('[data-tournament]').first().waitFor({ timeout: 20000 });
     const text = squash(await p.page.locator('main, body').first().innerText());
     await p.page.screenshot({ path: path.join(SHOTS, `${who}-${scheme}.png`) });
     return { p, text };

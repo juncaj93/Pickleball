@@ -299,7 +299,7 @@ async function cardsAndCourt() {
 
 async function round4() {
   // Sat Dec 5, 2:00 PM Eastern: tonight's game at 8 PM.
-  const b = await boot({ name: 'zip131c', port: PORT + 2, seedIso: '2026-12-05T14:00:00.000Z', nowMs: Date.parse('2026-12-05T19:00:00.000Z') });
+  const b = await boot({ name: 'zip131c', port: PORT + 2000 /* not + 2: that is the next script's port in the full run */, seedIso: '2026-12-05T14:00:00.000Z', nowMs: Date.parse('2026-12-05T19:00:00.000Z') });
   const moneyTab = async (page) => {
     await page.getByRole('navigation', { name: 'Organizer sections' }).getByRole('button', { name: /^Money/ }).click();
     await page.locator('.mrw-game').first().waitFor({ timeout: 10000 });

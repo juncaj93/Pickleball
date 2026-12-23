@@ -33,7 +33,7 @@ const ROOT = path.join(__dirname, '..');
 const PORT = Number(process.env.E2E_PORT) || 5480;
 const API = `http://localhost:${PORT}`;
 const BRANCH = `http://localhost:${PORT + 1}`;
-const MAIN = `http://localhost:${PORT + 2}`;
+const MAIN = `http://localhost:${PORT + 2000}`; // not + 2: that is the next script's port in the full run
 const SEED_ISO = '2026-11-12T20:00:00.000Z'; // Thu Nov 12, 3:00 PM Eastern
 const NOW_MS = Date.parse(SEED_ISO);
 const SHOTS = process.env.E2E_SHOTS || '';
@@ -158,7 +158,7 @@ async function main() {
     await sleep(500);
   }
   await fetch(`${API}/__dev/clock`, { method: 'POST', body: JSON.stringify({ atMs: NOW_MS }) });
-  const servers = [await staticServer(branchDist, PORT + 1), await staticServer(mainDist, PORT + 2)];
+  const servers = [await staticServer(branchDist, PORT + 1), await staticServer(mainDist, PORT + 2000)];
   const browser = await chromium.launch();
 
   const adminCss = readFileSync(path.join(branchDist, 'assets', readdirSync(path.join(branchDist, 'assets')).find((f) => /^AdminEntry-.*\.css$/.test(f))), 'utf8');
