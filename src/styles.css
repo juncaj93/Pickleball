@@ -3725,16 +3725,6 @@ section[aria-labelledby='sessions-title'] > .week-break:first-of-type {
   font-size: 0.78rem;
   color: var(--ink-2);
 }
-/* Zip 184: the day, once, above the first line of each day. */
-.a-day {
-  font-size: 0.74rem;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ink-2);
-  padding-bottom: 3px;
-}
-
 /* ---------- Settings: compact rows and collapsed sections ---------- */
 
 .set-top {

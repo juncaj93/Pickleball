@@ -554,3 +554,8 @@ SPEED GUARD (Zip 143, Dec 9): `npm test` fails if admin Home goes above 3 databa
 - End early (once a game has a score) keeps the standings so far. Throw it away removes it from every screen and from History.
 - NEVER: money, tickets, prizes, medals, the champions list, Overachiever, texts, Telegram, or a change to the game, its price or payments.
 - It has its own five tables (migration 0041), so a planned tournament can be open at the same time and is never read or written by it. Server code: the night's statements run through `quickDb`, which points them at those tables. A new table name in the tournament code must be added to `quickSql`; tests/zip183-quick.test.ts fails otherwise.
+
+## One card per kind of alert (Zip 189, Dec 23, Alex)
+- One card per kind of alert, with a row for each game. Each row's buttons act on its own game only; with one game the card reads as before. Done for the CourtReserve court cards (src/pages/admin/CourtReserveCards.tsx) and the venue hours cards. Cards about money (cash outs, payments to check, Finalize, venue charges) are not combined without Alex's OK.
+- A whole card never shrinks or moves when touched, anywhere on admin. Buttons, pills and tappable rows keep their press effect.
+- History > Activity: a card for each day, the date above it. What one person did several times within 10 minutes is one line (players added to or taken out of a game, I'm in or dropped out for several games, several switches); a tap opens the original lines. Money lines are never combined. Screen only (src/pages/admin/combine.ts).

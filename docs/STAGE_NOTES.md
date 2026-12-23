@@ -11031,3 +11031,7 @@ History > Activity player filter (/api/admin/activity?player=id; older lines tha
 - A test had to learn one thing: with three names across, "Try again" on View as can appear exactly where the name was tapped, and the double-tap guard drops a tap there within 0.4 s. Fine for a person.
 - Before live: unit 5,848 passed, 13 skipped, 0 failed; 54 browser scripts green (nine had old wording or layout expectations and were updated). Restore point export-20261223212155; Time Travel 0000427d-00000002-0000514a-004e97f0aa8610b2163de221188094a6. Integrity checks (22, 8, 14 columns) all 0.
 - LIVE Wed Dec 23, 2026, about 4:23 PM Eastern (override flag, no game on). Deployment 717c8849-dcc2-4c87-82ee-82a17cea0c9d (commit 85198b2), rollback 3daf537a-5dc8-4d43-a4dc-cf02564f8013 (no database step). Clock Worker not changed. Money on a copy of live, old code vs new, repeated right before: identical. Integrity checks all 0 after. Live picker checked: 19 names, three across, no page errors.
+
+## 🎾189.tidy (Wed Dec 23, 2026; no database change)
+- One card per kind of court alert, a row for each game; whole admin cards no longer shrink on touch; History > Activity has a card for each day and combines repeat lines. Rules: SITE_RULES "One card per kind of alert".
+- Admin first download was 0.2 KB under its limit: the preview-only Home is now left out of the live build (limit unchanged).

@@ -645,13 +645,7 @@ html[data-motion='on'][data-motion-admin] main.page {
   position: static;
 }
 
-/* ---- 2. Press: organizer cards sink about 1.5 percent and spring back; small buttons shrink too ---- */
-html[data-motion='on'][data-motion-admin] .admin-page .card {
-  transition: transform var(--t-tap) var(--ease-spring);
-}
-html[data-motion='on'][data-motion-admin] .admin-page .card:active:not(:has(button:active, a:active, summary:active, label:active, input:active, select:active)) {
-  transform: scale(0.985);
-}
+/* ---- 2. Press: small buttons shrink. Zip 189 (Alex): a whole card never shrinks or moves when touched (a long one jumped while scrolling). ---- */
 html[data-motion='on'][data-motion-admin] .icon-round,
 html[data-motion='on'][data-motion-admin] .paid-pill,
 html[data-motion='on'][data-motion-admin] .topbar-btn,
@@ -665,7 +659,6 @@ html[data-motion='on'][data-motion-admin] .chip-btn:active {
   transform: scale(0.95);
 }
 @media (prefers-reduced-motion: reduce) {
-  html[data-motion='on'][data-motion-admin] .admin-page .card:active:not(:has(button:active, a:active, summary:active, label:active, input:active, select:active)),
   html[data-motion='on'][data-motion-admin] .icon-round:active,
   html[data-motion='on'][data-motion-admin] .paid-pill:active,
   html[data-motion='on'][data-motion-admin] .topbar-btn:active,

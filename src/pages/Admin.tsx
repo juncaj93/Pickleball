@@ -594,7 +594,7 @@ function HomeTab({ ctx, onHistory, onMoney }: { ctx: AdminCtx; onHistory?: () =>
     item.kind + ('session' in item ? item.session.id : 'request' in item ? item.request.id : 'claim' in item ? `${item.claim.sessionId}:${item.claim.playerId}` : 'check' in item ? item.check.key : 'card' in item ? item.card.id : '');
   // Preview only (shared/previewCalm.ts): just this zip's cards (Zip 35: Second Chance) and the games list; no money piles ("who hasn't paid",
   // Mark paid, Request, Remind), no Finalize cards. ?alerts=all shows every card.
-  if (ctx.d.previewCalm === true) {
+  if (__PREVIEW_BUILD__ && ctx.d.previewCalm === true) {
     return (
       <>
         {/* Zip 123 "Alerts cleanup" (only while on): every score is in, and prizes over the ticket money, at the very top. */}
