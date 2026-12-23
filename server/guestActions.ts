@@ -61,13 +61,15 @@ const PAST_GUESTS_SHOWN = 8;
  */
 export async function pastGuests(ctx: Ctx) {
   const group = await requireAdmin(ctx);
+  const playerId = v.id(ctx.params.id, 'player');
+  if (!(await ctx.db.prepare('SELECT 1 FROM players WHERE id = ? AND group_id = ?').bind(playerId, group.id).first())) throw new HttpError(404, 'player_not_found', 'Player not found.');
   if (!(await guestSpotFlags(ctx, group.id)).on || !(await hasGuestColumns(ctx.db))) return { names: [] as string[] };
   const { results } = await ctx.db
     .prepare(
       `SELECT sp.status, sp.guest_name, sp.guest_status FROM session_players sp JOIN sessions s ON s.id = sp.session_id
        WHERE sp.player_id = ?1 AND s.group_id = ?2 AND sp.guest_name IS NOT NULL ORDER BY s.starts_at DESC LIMIT 40`,
     )
-    .bind(v.id(ctx.params.id, 'player'), group.id)
+    .bind(playerId, group.id)
     .all<{ status: string; guest_name: string; guest_status: string | null }>();
   const names: string[] = [];
   for (const g of results.flatMap((r) => guestsOf(r).reverse())) if (!names.some((n) => sameGuest(n, g.name))) names.push(g.name);
