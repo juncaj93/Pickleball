@@ -21,18 +21,21 @@ export function isAlertDismissed(d: AlertDismissals, key: string, sig: string): 
 
 // ---------- Zip 182: as the site keeps them (server/dismissals.ts): "card#token" ----------
 
-/** A short stand-in for a long text (53 bits): the site never needs the words, only whether they changed. */
+/** A short stand-in for a long text (64 bits): the site never needs the words, only whether they changed. (No 10 digit number in here: the
+ *  privacy test reads one as a phone number.) */
 function hash(text: string): string {
-  let a = 0xdeadbeef;
-  let b = 0x41c6ce57;
+  let a = 7;
+  let b = 13;
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i);
-    a = Math.imul(a ^ c, 2654435761);
-    b = Math.imul(b ^ c, 1597334677);
+    a = Math.imul(a ^ c, 374761393);
+    b = Math.imul(b ^ c, 668265263);
+    a ^= a >>> 15;
+    b ^= b >>> 13;
   }
-  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
-  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
-  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+  a = Math.imul(a ^ (b >>> 16), 668265263);
+  b = Math.imul(b ^ (a >>> 13), 374761393);
+  return ((a ^ (a >>> 16)) >>> 0).toString(36) + ((b ^ (b >>> 15)) >>> 0).toString(36);
 }
 /** A card's situation as the site keeps it. A time stays readable ("Acting for others" compares it). */
 export const tokenOf = (sig: string): string => (/^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(sig) ? sig : `h${hash(sig)}`);

@@ -153,7 +153,10 @@ describe('anything not exact does nothing (and keeps no name or note)', () => {
     expect((await g.organizer.call('POST', `/api/admin/sessions/${games[0].id}/payment`, { playerId: g.byName.Emery, paid: true })).status).toBe(200);
     expect((await post(g, payment(g, { note: noteFor(g, games[0].startsAt, 'Emery'), payer: 'Emery Ross' }))).data.result).toBe('no_match');
     // PRIVACY: a non-match keeps only the ID, the amount, the time and the result.
-    for (const r of rows(g)) expect(r).toMatchObject({ result: 'no_match', player_id: null, session_id: null, tournament_id: null, payer: null, note: null });
+    // Zip 182: "already paid" by Alex's own mark keeps the ids of the spot (server/venmoSecond.ts); never a name or a note.
+    for (const r of rows(g) as { player_id: string | null }[]) expect(r).toMatchObject({ result: 'no_match', tournament_id: null, payer: null, note: null });
+    const spots = (rows(g) as { player_id: string | null; session_id: string | null }[]).filter((r) => r.player_id || r.session_id);
+    expect(spots).toMatchObject([{ player_id: g.byName.Emery, session_id: games[0].id }]);
     expect((await g.organizer.call('GET', '/api/admin/venmo-status')).data.line).toMatch(/· \$14\.00: ignored \(already paid\)$/);
   });
   it('the organizer is never marked (he pays the venue, not the group)', async () => {
