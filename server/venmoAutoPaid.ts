@@ -29,18 +29,18 @@ import { audit, getGroup, loadRoster, organizerIdOf, type GroupRow, type Session
 import { moneyPicture } from './credit';
 import { requireAdmin } from './auth';
 import { sameSecret } from './tasks';
-import { ticketActionFor, ticketAnswerNow } from './tournamentTickets';
+import { ticketAnswerNow } from './tournamentTickets';
 import { ticketOf } from './tournamentMoney';
-import { markSeats, seatMoney, ticketPaid, type SeatMoney, type SeatsMarked } from './venmoCards';
+import { seatMoney, ticketPaid } from './venmoCards';
+import { dueOf, extraOf, findExtra, findGames, findOwn, type Found, gamesOn, markPart, type NotFound, noteDay, spotOf, type Verdict, whichSeats, withExtra } from './venmoParts';
 import { flagSeconds, isSecondPayment } from './venmoSecond';
 import { mySignup, TOURNAMENT_COLS, type TournamentRow } from './tournament';
 import { sendGmailConfirmation } from './waitlistEmail';
-import { hasViaShares } from './extension';
 import { SWITCH_READ } from './speed';
 import { lateFeeKind } from '../shared/lateFees';
-import { localParts, zonedTimeToUtc } from '../shared/time';
-import { readSiteNote, verifyPaymentBody, verifyRejectedBody, verifyUnknownBody, weekdayName, type SiteNote } from '../shared/venmoMail';
-import { CARD_DAYS, quietReason, seatsPaidBy, venmoAutoPaidAllowed, venmoStatusLine, VENMO_AUTO_PAID_TASK, type VenmoReason, type VenmoResult } from '../shared/venmoAutoPaid';
+import { readSiteNote, verifyPaymentBody, verifyRejectedBody, verifyUnknownBody, type SiteNote } from '../shared/venmoMail';
+import { type Learned, namesAgree, payerIs, whoIs, type WhoPlayer } from '../shared/venmoWho';
+import { CARD_DAYS, quietReason, venmoAutoPaidAllowed, venmoStatusLine, VENMO_AUTO_PAID_TASK, type VenmoReason, type VenmoResult } from '../shared/venmoAutoPaid';
 
 /** Rows are kept this long (about 4 months), then deleted. A payment older than 7 days is refused anyway (shared/venmoMail.ts MAX_AGE_MS). */
 export const KEEP_MS = 120 * 86_400_000;
@@ -49,8 +49,6 @@ export const MAX_PER_HOUR = 60;
 const CAP_KIND = 'venmo_mail';
 /** Payments that passed every check in the Worker count apart (their own 60 an hour). */
 const PAY_CAP_KIND = 'venmo_pay';
-/** How far a note's date may be from the payment (a game paid weeks late still counts; a year off does not). */
-const DATE_WINDOW_MS = 120 * 86_400_000;
 
 // ---------- the switch ----------
 
@@ -99,94 +97,28 @@ export async function venmoStatus(ctx: Ctx) {
 
 // ---------- who and which game ----------
 
-interface PlayerLite {
-  id: string;
-  display_name: string;
-}
-
-const norm = (s: string) => s.normalize('NFKC').replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim().toLowerCase();
-const words = (s: string) => norm(s).split(' ').filter(Boolean);
-
-/** Does the site's name ("Christopher V.", "Ryan") agree with the payer's Venmo name ("Christopher Vance", "Ryan Smith")? */
-export function namesAgree(siteName: string, payer: string): boolean {
-  const a = words(siteName);
-  const b = words(payer);
-  if (!a.length || !b.length || a[0] !== b[0]) return false;
-  if (a.length === 1) return true;
-  if (b.length === 1) return false;
-  const last = a[a.length - 1].replace(/\.$/, '');
-  return !!last && b[b.length - 1].startsWith(last);
-}
-
-/**
- * The one player the note names, or why not. The note carries the name the site showed that player (their display name, unique in the group).
- * When two or more players share the note's first name, the payer's own Venmo name is checked against ALL of them ("Ryan" and "Ryan Jones"
- * both agree with a payer "Ryan Jones": that is two, so nothing), and exactly one must agree; when the note names one of them in full, that
- * one must be the one that agrees.
- */
-export function whoIs(players: PlayerLite[], noteName: string, payer: string): { player: PlayerLite } | { why: 'same_name' | 'not_in_group' } {
-  const n = norm(noteName);
-  const first = words(noteName)[0];
-  const sameFirst = first ? players.filter((p) => words(p.display_name)[0] === first) : [];
-  if (sameFirst.length === 0) return { why: 'not_in_group' };
-  const exact = players.filter((p) => norm(p.display_name) === n);
-  if (exact.length > 1) return { why: 'same_name' };
-  if (sameFirst.length === 1) {
-    if (exact.length === 1) return { player: exact[0] };
-    return words(noteName).length === 1 ? { player: sameFirst[0] } : { why: 'not_in_group' };
-  }
-  const agree = sameFirst.filter((p) => namesAgree(p.display_name, payer));
-  if (agree.length !== 1 || (exact.length > 0 && exact[0] !== agree[0])) return { why: 'same_name' };
-  return { player: agree[0] };
-}
-export function pickPlayer(players: PlayerLite[], noteName: string, payer: string): PlayerLite | null {
+export { namesAgree, noteDay, whoIs };
+export function pickPlayer(players: WhoPlayer[], noteName: string, payer: string): WhoPlayer | null {
   const r = whoIs(players, noteName, payer);
   return 'player' in r ? r.player : null;
 }
 
-/** The calendar day the note names ("Tue Dec 15"), in the year that makes it that weekday nearest the payment, or null. */
-export function noteDay(note: { weekday: string; month: number; day: number }, tz: string, paidAtMs: number): { y: number; m: number; d: number } | null {
-  const ref = localParts(paidAtMs, tz).year;
-  let best: { y: number; m: number; d: number; gap: number } | null = null;
-  for (const y of [ref - 1, ref, ref + 1]) {
-    const at = new Date(Date.UTC(y, note.month - 1, note.day));
-    if (at.getUTCMonth() !== note.month - 1 || weekdayName(at.getUTCDay()) !== note.weekday) continue;
-    const gap = Math.abs(zonedTimeToUtc(y, note.month, note.day, 12, 0, tz) - paidAtMs);
-    if (gap <= DATE_WINDOW_MS && (!best || gap < best.gap)) best = { y, m: note.month, d: note.day, gap };
-  }
-  return best ? { y: best.y, m: best.m, d: best.d } : null;
-}
-
-export type Found =
-  | { kind: 'game'; session: SessionRow; playerId: string; money: SeatMoney; which: SeatsMarked }
-  | { kind: 'ticket'; t: TournamentRow; playerId: string; body: Record<string, unknown> };
-
-/** Zip 175: no match, why, and as much as the note does say for certain (the card uses it). `playerId` only with its one game or tournament. */
-export interface NotFound {
-  why: VenmoReason;
-  playerId?: string;
-  sessionId?: string;
-  tournamentId?: string;
-}
-export type Verdict = { found: Found } | NotFound;
-
-async function playersOf(ctx: Ctx, group: GroupRow): Promise<PlayerLite[]> {
-  const res = await ctx.db.prepare('SELECT id, display_name FROM players WHERE group_id = ?').bind(group.id).all<PlayerLite>();
+async function playersOf(ctx: Ctx, group: GroupRow): Promise<WhoPlayer[]> {
+  const res = await ctx.db.prepare('SELECT id, display_name, venmo_handle FROM players WHERE group_id = ?').bind(group.id).all<WhoPlayer>();
   return res.results ?? [];
 }
 
-/** The games (not canceled) on the day a note names, earliest first. */
-async function gamesOn(ctx: Ctx, group: GroupRow, note: Extract<SiteNote, { kind: 'game' }>, paidAtMs: number): Promise<SessionRow[]> {
-  const day = noteDay(note, group.timezone, paidAtMs);
-  if (!day) return [];
-  const next = new Date(Date.UTC(day.y, day.m - 1, day.d + 1));
-  const from = new Date(zonedTimeToUtc(day.y, day.m, day.d, 0, 0, group.timezone)).toISOString();
-  const to = new Date(zonedTimeToUtc(next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate(), 0, 0, group.timezone)).toISOString();
-  return (await ctx.db.prepare("SELECT * FROM sessions WHERE group_id = ? AND starts_at >= ? AND starts_at < ? AND status <> 'canceled' ORDER BY starts_at").bind(group.id, from, to).all<SessionRow>()).results ?? [];
+/** Zip 185: whom this payer's earlier payments were for, by the site's own notes. Kept 120 days with the emails' rows; nothing new is stored. */
+async function learnedOf(ctx: Ctx, group: GroupRow, payer: string): Promise<Learned[]> {
+  const res = await ctx.db
+    .prepare("SELECT player_id AS playerId, COUNT(*) AS times FROM venmo_seen WHERE group_id = ? AND result = 'marked_paid' AND payer = ? AND note IS NOT NULL AND player_id IS NOT NULL GROUP BY player_id")
+    .bind(group.id, payer)
+    .all<Learned>();
+  return (res.results ?? []).map((l) => ({ playerId: l.playerId, times: Number(l.times) }));
 }
 
 /** A game note: the one game that day the player is in (not canceled, no late fee), and the amount exactly what Mark paid would take now. */
-async function findGame(ctx: Ctx, group: GroupRow, games: SessionRow[], playerId: string, amountCents: number): Promise<Verdict> {
+async function findGame(ctx: Ctx, group: GroupRow, games: SessionRow[], playerId: string, amountCents: number, saysExtra: boolean): Promise<Verdict> {
   if (!games.length) return { why: 'no_game' };
   const seats: { session: SessionRow; roster: Awaited<ReturnType<typeof loadRoster>> }[] = [];
   const fees: SessionRow[] = [];
@@ -209,35 +141,20 @@ async function findGame(ctx: Ctx, group: GroupRow, games: SessionRow[], playerId
   // The same money picture Mark paid reads (server/admin.ts applyPayment), and the Pay screen's sum (server/owed.ts owedOf).
   const money = seatMoney(session, roster, group, (await moneyPicture(ctx.db, group, ctx.nowMs)).ledger, playerId);
   if (!money) return { why: 'changed', ...at };
-  // Already paid (Alex marked it, or credit covers it all): nothing to do.
-  if (money.paid || (money.claimedCents === null ? money.owedCents : money.claimedCents) <= 0) return { why: 'already_paid', ...at };
-  // Extra time paid together with this seat ("$17 due", `ext_via`) follows the seat's Mark paid: the email's amount could not be checked
-  // against both, so that seat is left for Alex.
-  if (await hasViaShares(ctx.db, session.id, playerId)) return { why: 'extra_time', ...at };
-  // An "I paid" still waiting for Alex: Mark paid confirms it. The amount must be what they said they sent (the I paid minus credit on it).
-  // Otherwise what the Pay screen asks for: the price now minus credit (and cash held) on the seat. Zip 175: with a guest in, everything
-  // the player and the guest owe (the guest's share is on the player's own seat), or only the player's own share.
-  // Zip 179: up to 3 guests, and any set of the unpaid people that only adds up one way. An I paid for less than the seat owes now (a guest
-  // was added after it): the amount can also be everything the player and the guests owe.
-  const which =
-    money.claimedCents === null || money.claimedCents === amountCents
-      ? money.claimedCents === null
-        ? seatsPaidBy(amountCents, money.ownCents, money.guestCents)
-        : 'all'
-      : money.guestCents.length && money.claimedCents < money.owedCents && amountCents === money.owedCents
-        ? 'all'
-        : // Or exactly what is left on top of the I paid (Pay and the one Request ask for that): the guests, and the I paid keeps waiting.
-          money.rest && amountCents === money.rest.cents
-          ? { host: false, guests: money.rest.guests }
-          : null;
-  return which ? { found: { kind: 'game', session, playerId, money, which } } : { why: 'amount', ...at };
+  // Already paid (Alex marked it, or credit covers it all): nothing to do. "+ extra time" may still be for the extra time: Alex decides.
+  if (dueOf(money) <= 0) return saysExtra ? { why: 'part_paid', sessionId: session.id } : { why: 'already_paid', ...at };
+  // Zip 185: extra court time paid together with this seat. Never the player on the card then: its Mark paid takes the game's money only.
+  const extra = withExtra(money, await extraOf(ctx, playerId), amountCents, saysExtra);
+  if (extra === 'unclear') return { why: 'extra_time', sessionId: session.id };
+  const which = extra ? extra.which : whichSeats(money, amountCents);
+  return which ? { found: { playerId, parts: [{ kind: 'game', session, money, which, cents: amountCents, extCents: extra?.extCents ?? 0 }] } } : { why: 'amount', ...at };
 }
 
 /** A ticket note: the one tournament of that name (not canceled) the player is on the list of, and the amount exactly what the answer takes. */
 async function findTicket(ctx: Ctx, group: GroupRow, note: Extract<SiteNote, { kind: 'ticket' }>, playerId: string, amountCents: number): Promise<Verdict> {
   const ts = (await ctx.db.prepare(`SELECT ${TOURNAMENT_COLS} FROM tournaments WHERE group_id = ? AND name = ? COLLATE NOCASE AND status <> 'canceled'`).bind(group.id, note.tournament).all<TournamentRow>()).results ?? [];
   if (!ts.length) return { why: 'no_tournament' };
-  const hits: Extract<Found, { kind: 'ticket' }>[] = [];
+  const hits: { t: TournamentRow; cents: number; body: Record<string, unknown> }[] = [];
   const paidFor: string[] = [];
   let why: VenmoReason = 'not_in_tournament';
   for (const t of ts) {
@@ -245,7 +162,7 @@ async function findTicket(ctx: Ctx, group: GroupRow, note: Extract<SiteNote, { k
     if (!signup || signup.status !== 'in') continue;
     const answer = await ticketAnswerNow(ctx, group, t, playerId);
     if (answer) {
-      hits.push({ kind: 'ticket', t, playerId, body: { playerId, action: answer.action, cents: answer.cents } });
+      hits.push({ t, cents: answer.cents, body: { playerId, action: answer.action, cents: answer.cents } });
       continue;
     }
     const k = await ticketOf(ctx.db, t.id, playerId);
@@ -256,21 +173,31 @@ async function findTicket(ctx: Ctx, group: GroupRow, note: Extract<SiteNote, { k
   // Zip 182: which paid ticket, when it is only one (the "Already paid" card, server/venmoSecond.ts).
   if (!hits.length && paidFor.length === 1) return { why: 'already_paid', playerId, tournamentId: paidFor[0] };
   if (hits.length !== 1) return { why: hits.length ? 'amount' : why };
-  return (hits[0].body.cents as number) === amountCents ? { found: hits[0] } : { why: 'amount', playerId, tournamentId: hits[0].t.id };
+  return hits[0].cents === amountCents ? { found: { playerId, parts: [{ kind: 'ticket', ...hits[0] }] } } : { why: 'amount', playerId, tournamentId: hits[0].t.id };
 }
 
 /** The one exact match for this payment, or why there is none (then nothing is marked). */
-export async function findMatch(ctx: Ctx, group: GroupRow, pay: { amountCents: number; payer: string; note: string | null; paidAtMs: number }): Promise<Verdict> {
+export async function findMatch(ctx: Ctx, group: GroupRow, pay: { amountCents: number; payer: string; note: string | null; paidAtMs: number; pickleball?: true }): Promise<Verdict> {
   const note = pay.note ? readSiteNote(pay.note) : null;
-  if (!note) return { why: 'note' };
+  const players = await playersOf(ctx, group);
+  const organizer = await organizerIdOf(ctx.db, group);
+  if (!note) {
+    // Zip 185: the payer's own words, and only when they say pickleball and nothing else (the word, 🥒 or 🏓): the payer is one player, who never
+    // paid for anyone else, and there is one thing it can be. Never on the note alone. Anything short of that is the card, as always.
+    const who = pay.pickleball ? payerIs(players, pay.payer, await learnedOf(ctx, group, pay.payer)) : null;
+    if (!who?.alone || who.player.id === organizer) return { why: 'note' };
+    return findOwn(ctx, group, who.player.id, pay.amountCents, pay.paidAtMs);
+  }
   const games = note.kind === 'game' ? await gamesOn(ctx, group, note, pay.paidAtMs) : [];
-  const who = whoIs(await playersOf(ctx, group), note.name, pay.payer);
+  const who = whoIs(players, note.name, pay.payer);
   // Not sure who: Pick who opens that day's game, when there is one.
   const game = games.length ? { sessionId: games[0].id } : {};
   if ('why' in who) return { why: who.why, ...game };
   // The organizer pays the venue, never the group.
-  if (who.player.id === (await organizerIdOf(ctx.db, group))) return { why: 'organizer', ...game };
-  return note.kind === 'game' ? findGame(ctx, group, games, who.player.id, pay.amountCents) : findTicket(ctx, group, note, who.player.id, pay.amountCents);
+  if (who.player.id === organizer) return { why: 'organizer', ...game };
+  if (note.kind === 'games') return findGames(ctx, group, note, who.player.id, pay.amountCents, pay.paidAtMs);
+  if (note.kind === 'extra') return findExtra(ctx, group, who.player.id, pay.amountCents);
+  return note.kind === 'game' ? findGame(ctx, group, games, who.player.id, pay.amountCents, !!note.extra) : findTicket(ctx, group, note, who.player.id, pay.amountCents);
 }
 
 // ---------- the door ----------
@@ -294,17 +221,30 @@ async function takePlace(ctx: Ctx, kind: string): Promise<boolean> {
 
 /** Old rows go (120 days), and this door's old rate marks (a day). Never worth failing anything over. */
 async function cleanUp(ctx: Ctx, groupId: string): Promise<void> {
-  await ctx.db.prepare('DELETE FROM venmo_seen WHERE group_id = ? AND received_at < ?').bind(groupId, new Date(ctx.nowMs - KEEP_MS).toISOString()).run().catch(() => {});
-  await ctx.db.prepare('DELETE FROM venmo_held WHERE group_id = ? AND received_at < ?').bind(groupId, new Date(ctx.nowMs - CARD_DAYS * 86_400_000).toISOString()).run().catch(() => {});
-  await ctx.db.prepare('DELETE FROM rate_events WHERE kind IN (?, ?) AND created_at < ?').bind(CAP_KIND, PAY_CAP_KIND, new Date(ctx.nowMs - 86_400_000).toISOString()).run().catch(() => {});
+  const ago = (ms: number) => new Date(ctx.nowMs - ms).toISOString();
+  await ctx.db
+    .batch([
+      ctx.db.prepare('DELETE FROM venmo_seen WHERE group_id = ? AND received_at < ?').bind(groupId, ago(KEEP_MS)),
+      ctx.db.prepare('DELETE FROM venmo_held WHERE group_id = ? AND received_at < ?').bind(groupId, ago(CARD_DAYS * 86_400_000)),
+      ctx.db.prepare('DELETE FROM rate_events WHERE kind IN (?, ?) AND created_at < ?').bind(CAP_KIND, PAY_CAP_KIND, ago(86_400_000)),
+    ])
+    .catch(() => {});
+}
+
+/** What a card may say it is for: a game or ticket with nothing else in the payment. With extra time in it, only the game (its Mark paid takes no extra time). */
+function cardSpot(f: Found): Omit<NotFound, 'why'> {
+  const p = f.parts.length === 1 ? f.parts[0] : null;
+  if (p?.kind === 'game' && p.extCents > 0) return { sessionId: p.session.id };
+  return p && p.kind !== 'extra' ? spotOf(f) : {};
 }
 
 export type VenmoAnswer = { ok: true; result: VenmoResult | 'duplicate' | 'skipped'; skipped?: string; reason?: VenmoReason };
 
 /**
  * POST /api/cron/venmo-email, from the Venmo mail Worker only (X-Venmo-Secret):
- *   { kind: 'payment', txnId, amountCents, payer, note, paidAtMs, sure? }   a genuine Venmo payment to Alex (every check passed in the Worker;
- *                                                                     `sure: false`: its body did not show the amount, so it is only shown)
+ *   { kind: 'payment', txnId, amountCents, payer, note, paidAtMs, sure?, pickleball? }   a genuine Venmo payment to Alex (every check passed in the
+ *                                                                     Worker; `sure: false`: its body did not show the amount, so it is only shown;
+ *                                                                     `pickleball`: no site note, and the payer's own says pickleball)
  *   { kind: 'unknown', txnId, amountCents, subject, note, paidAtMs }  Zip 175: a genuine "paid" email in a subject nobody has seen: only shown
  *   { kind: 'rejected', txnId?, amountCents?, why? }                  a Venmo-looking email that failed a check: recorded, never marked
  *   { kind: 'gmail_text', subject, body, code }                       Google's forwarding confirmation: ONE Telegram (setup only)
@@ -323,9 +263,9 @@ export async function cronVenmoEmail(ctx: Ctx, body: Record<string, unknown>): P
   if (!group) return { ok: true, result: 'skipped', skipped: 'no_group' };
   // Two separate hourly caps: emails that passed every check (Venmo's signature cannot be forged) never wait behind refused ones.
   if (!(await takePlace(ctx, money ? PAY_CAP_KIND : CAP_KIND))) return { ok: true, result: 'skipped', skipped: 'limit' };
-  ctx.waitUntil(cleanUp(ctx, group.id));
 
   if (!money) {
+    ctx.waitUntil(cleanUp(ctx, group.id));
     // Only the ID, the amount, the time, the result and a reason code. Never a name or a note.
     await ctx.db
       .prepare("INSERT INTO venmo_seen (id, group_id, txn_id, amount_cents, received_at, result, reason) VALUES (?, ?, ?, ?, ?, 'rejected', ?)")
@@ -339,6 +279,9 @@ export async function cronVenmoEmail(ctx: Ctx, body: Record<string, unknown>): P
   // same step (only when the claim landed), so whatever happens after this line the payment is marked or shown, never lost.
   // A switch that cannot be read is not "off": the error goes out before anything is written, and the Worker tries again.
   const on = venmoAutoPaidAllowed(ctx.env.VENMO_AUTO_PAID) && !!(await ctx.db.prepare(SWITCH_READ).bind(group.id, VENMO_AUTO_PAID_TASK).first());
+  // After the switch read, never beside it (Zip 185): a write at that very moment turns "Fewer database trips" off for this email, and Cloudflare
+  // allows 50 database calls per visit, which a payment for two games then passes.
+  ctx.waitUntil(cleanUp(ctx, group.id));
   const id = newId();
   const [claimed] = await ctx.db.batch([
     ctx.db
@@ -387,34 +330,45 @@ export async function cronVenmoEmail(ctx: Ctx, body: Record<string, unknown>): P
   }
   if (!('found' in verdict)) return noMatch(pay ? verdict : { ...verdict, why: 'unknown_email' });
   const found = verdict.found;
-  const at: { playerId: string; sessionId?: string; tournamentId?: string } = { playerId: found.playerId, ...(found.kind === 'game' ? { sessionId: found.session.id } : { tournamentId: found.t.id }) };
-  if (!pay) return noMatch({ why: 'unknown_email', ...at });
+  const at = spotOf(found);
+  if (!pay) return noMatch({ why: 'unknown_email', ...cardSpot(found) });
   // The email's body did not show the amount its subject says: Alex decides.
-  if (!pay.sure) return noMatch({ why: 'amount', ...at });
+  if (!pay.sure) return noMatch({ why: 'amount', ...cardSpot(found) });
 
   if (on) {
     // Who and which game go on the card's row first: should this stop halfway, the card sees the seat is paid and goes by itself. On the
-    // email's own row too (Zip 182), so two payments for one spot at the same moment see each other.
+    // email's own row too (Zip 182), so two payments for one spot at the same moment see each other. Zip 185: a payment for several things
+    // has only the player there, so its card stays until all of it is marked.
     await ctx.db.batch([
       ctx.db.prepare('UPDATE venmo_held SET player_id = ?, session_id = ?, tournament_id = ? WHERE id = ?').bind(at.playerId, at.sessionId ?? null, at.tournamentId ?? null, id),
       ctx.db.prepare('UPDATE venmo_seen SET player_id = ?, session_id = ?, tournament_id = ? WHERE id = ?').bind(at.playerId, at.sessionId ?? null, at.tournamentId ?? null, id),
     ]);
-    try {
-      const changed =
-        found.kind === 'game'
-          ? await markSeats(ctx, group, found.session, found.money, found.which, pay.amountCents, { venmo: true })
-          : (await ticketActionFor(ctx, group, found.t.id, found.body, false, { venmo: true })).changed !== false;
-      // "Nothing changed" (someone marked it at that very moment) is not a mark by this email. Quiet only when nothing is owed any more; two
-      // $14 payments at once for a player and their guest leave $14 owed, so the second one is shown.
-      if (!changed) {
-        const again = await findMatch(ctx, group, pay);
-        return noMatch('why' in again && again.why === 'already_paid' ? again : { why: 'changed', ...at });
+    let done = 0;
+    let stopped = false;
+    for (const part of found.parts) {
+      // "Nothing changed" (someone marked it at that very moment) is not a mark by this email, and neither is a refusal ("look again").
+      if (!(await markPart(ctx, group, found.playerId, part).catch(() => false))) {
+        stopped = true;
+        break;
       }
-    } catch {
-      // A refusal ("look again": the seat or the ticket changed since the read) marks nothing: Alex decides. Zip 182: when the spot was paid
-      // at that very moment (two payments at once), this one is the second.
+      done++;
+    }
+    if (stopped && done === 0) {
+      // Quiet only when nothing is owed any more; two $14 payments at once for a player and their guest leave $14 owed, so the second one is
+      // shown. Zip 182: when the spot was paid at that very moment (two payments at once), this one is the second.
       const again = await findMatch(ctx, group, pay).catch(() => null);
-      return noMatch(again && 'why' in again && again.why === 'already_paid' ? again : { why: 'changed', ...at });
+      return noMatch(again && 'why' in again && again.why === 'already_paid' ? again : { why: 'changed', ...cardSpot(found) });
+    }
+    if (stopped) {
+      // Zip 185: some of it is marked. The card keeps only the rest of the money, and the thing it was for when that is one game or ticket.
+      const left = found.parts.slice(done);
+      const rest = cardSpot({ playerId: found.playerId, parts: left });
+      const cents = left.reduce((n, p) => n + p.cents, 0);
+      await ctx.db.batch([
+        ctx.db.prepare('UPDATE venmo_held SET amount_cents = ? WHERE id = ?').bind(cents, id),
+        ctx.db.prepare('UPDATE venmo_seen SET amount_cents = ? WHERE id = ?').bind(cents, id),
+      ]);
+      return noMatch({ why: 'changed', ...rest });
     }
   }
   const result: VenmoResult = on ? 'marked_paid' : 'would_mark';
@@ -426,6 +380,6 @@ export async function cronVenmoEmail(ctx: Ctx, body: Record<string, unknown>): P
     ...(on ? [ctx.db.prepare('DELETE FROM venmo_held WHERE id = ?').bind(id)] : []),
   ]);
   // Zip 182: an earlier payment for this spot still waiting on its card ($20.00 sent by mistake, then the right $14.00) is now one too many.
-  if (on) await flagSeconds(ctx, group.id, at).catch(() => {});
+  if (on) for (const part of found.parts) if (part.kind !== 'extra') await flagSeconds(ctx, group.id, spotOf({ playerId: found.playerId, parts: [part] })).catch(() => {});
   return { ok: true, result };
 }

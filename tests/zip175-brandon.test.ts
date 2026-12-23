@@ -122,10 +122,10 @@ describe('the long email laid out another way', () => {
       [['$111.00'], 1100, false], [['$11.50'], 1100, false], [['$11', '50'], 1100, false], [['$1,100.00'], 1100, false], [['$110.0'], 1100, false], [['$11,000.00'], 1100, false], [['$1,100.00'], 100, false], [['11.00'], 1100, false], [[], 1100, false],
     ] as [string[], number, boolean][])
       expect(amountShown(lines, cents), `${lines} ${cents}`).toBe(shown);
-    // An exact line wins; two different notes, several games and a personal note are still not read.
+    // An exact line wins; two different notes and a personal note are still not read (several games are, since Zip 185).
     expect(noteFrom([`Note: ${NOTE} and more`, NOTE])).toBe(NOTE);
     expect(noteFrom([`Note: ${NOTE}`, 'Note: Pickleball Mon Dec 21 - Blair'])).toBeNull();
-    expect(noteFrom(['Note: Pickleball Tue Dec 15, Thu Dec 17 - Ryan'])).toBeNull();
+    expect(noteFrom(['Note: Pickleball Tue Dec 15, Thu Dec 17 - Ryan'])).toBe('Pickleball Tue Dec 15, Thu Dec 17 - Ryan');
     expect(noteFrom(['thanks for Pickleball', 'Mon Dec 21 - Brandon'])).toBeNull();
     expect(noteFrom(['Pickleball Mon Dec 21 - guest', 'Billy'])).toBeNull();
     expect(noteFrom(['coffee'])).toBeNull();

@@ -29,7 +29,7 @@ import type { VenmoSeenClaim } from '../shared/payCheck';
 import { formatShortDate } from '../shared/time';
 import type { AdminTournamentView } from '../shared/tournament';
 import { CARD_DAYS, seatsPaidBy, type VenmoCard } from '../shared/venmoAutoPaid';
-import { readSiteNote } from '../shared/venmoMail';
+import { type NoteDay, readSiteNote } from '../shared/venmoMail';
 
 const DAY_MS = 86_400_000;
 /** "Would mark paid" rows are looked at this far back (Zip 160). */
@@ -139,8 +139,11 @@ export function seatMoney(session: SessionRow, roster: RosterRow[], group: Group
   };
 }
 
-/** Mark exactly the people this amount pays: everything the player and their guests owe, only the player's own share, or the ones named. */
-export async function markSeats(ctx: Ctx, group: GroupRow, session: SessionRow, m: SeatMoney, which: SeatsMarked, amountCents: number, extra?: Record<string, unknown>): Promise<boolean> {
+/**
+ * Mark exactly the people this amount pays: everything the player and their guests owe, only the player's own share, or the ones named.
+ * `extCents` (Zip 185, only with everything): extra court time paid on top of `amountCents`, marked together with the seat.
+ */
+export async function markSeats(ctx: Ctx, group: GroupRow, session: SessionRow, m: SeatMoney, which: SeatsMarked, amountCents: number, extra?: Record<string, unknown>, extCents = 0): Promise<boolean> {
   const playerId = m.row.player_id;
   const out =
     which !== 'all'
@@ -148,7 +151,7 @@ export async function markSeats(ctx: Ctx, group: GroupRow, session: SessionRow, 
       : m.claimedCents !== null && m.claimedCents !== amountCents && m.guestCents.length
       ? // An I paid for less, then a guest came: this money is for all of them, the I paid's part included.
         await setSharesFor(ctx, group, session, { playerId, host: true, guests: m.guestNames, paid: true, expectCents: amountCents }, extra)
-      : await setPaymentFor(ctx, group, session, { playerId, paid: true, ...(m.claimedCents === null ? { cents: m.owedCents } : {}), seen: m.seen }, extra);
+      : await setPaymentFor(ctx, group, session, { playerId, paid: true, ...(m.claimedCents === null ? { cents: m.owedCents } : {}), ...(extCents > 0 ? { extCents } : {}), seen: m.seen }, extra);
   return (out as { changed?: boolean }).changed !== false;
 }
 
@@ -195,7 +198,10 @@ function cardMark(session: SessionRow, m: SeatMoney | null, ledger: CreditRow[],
 export function venmoCardSub(note: string | null, subject: string | null): string {
   if (subject) return subject;
   const n = note ? readSiteNote(note) : null;
-  if (n?.kind === 'game') return `${n.weekday}, ${MONTHS[n.month - 1]} ${n.day}`;
+  const day = (d: NoteDay) => `${d.weekday}, ${MONTHS[d.month - 1]} ${d.day}`;
+  if (n?.kind === 'game') return `${day(n)}${n.extra ? ' + extra time' : ''}`;
+  if (n?.kind === 'games') return n.days.map((d) => `${day(d)}${d.count > 1 ? ` (${d.count} games)` : ''}`).join(' · ');
+  if (n?.kind === 'extra') return 'Extra court time';
   if (n?.kind === 'ticket') return n.tournament;
   return '';
 }
@@ -234,8 +240,8 @@ export function venmoCardsOf(input: {
     const ticket = h.tournament_id && h.player_id && input.tour?.id === h.tournament_id ? input.tour.tickets?.find((k) => k.playerId === h.player_id) : undefined;
     // Not sure who or which game: done once EVERY player it could be (that first name, anyone in the group) is in and paid in every game of
     // theirs that day, one of them marked since the email came. Until then it may be the money of one who still owes or has not joined yet.
-    const day = !h.player_id && note?.kind === 'game' ? input.sessions.filter((s) => s.status !== 'canceled' && formatShortDate(s.starts_at, input.tz) === venmoCardSub(h.note, null)) : [];
-    const people = day.length ? input.players.filter((p) => firstName(p.display_name) === firstName(note!.name)) : [];
+    const day = !h.player_id && note?.kind === 'game' && !note.extra ? input.sessions.filter((s) => s.status !== 'canceled' && formatShortDate(s.starts_at, input.tz) === venmoCardSub(h.note, null)) : [];
+    const people = day.length ? input.players.filter((p) => note?.kind === 'game' && firstName(p.display_name) === firstName(note.name)) : [];
     const seats = people.map((p) => day.flatMap((s) => (input.rosters.get(s.id) ?? []).filter((r) => r.player_id === p.id && r.status === 'confirmed').map((r) => ({ s, r }))));
     const pickedSince =
       seats.length > 0 &&
