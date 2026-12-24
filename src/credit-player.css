@@ -104,7 +104,7 @@
   font-size: 13px;
   font-weight: 750;
   letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: proportional-nums;
 }
 /* $100 and up: a little smaller, to stay inside the circle. */
 .credit-chip .cc-amount.long {
