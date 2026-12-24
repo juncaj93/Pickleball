@@ -3323,9 +3323,13 @@ export function ScheduleRow({
 
         {payShows && <RowPay g={g} s={s} onTop={onTop} onChanged={onChanged} drop={dropLink} />}
         {held && moneyRoom ? (
-          <div className="sched-money stacked" data-saved-money style={{ height: moneyRoom }}>
-            {dropLink && <span className="inline-links">{dropLink}</span>}
-          </div>
+          <>
+            <div className="sched-money stacked" data-saved-money style={{ height: moneyRoom }}>
+              {dropLink && moneyRoom < 40 && <span className="inline-links">{dropLink}</span>}
+            </div>
+            {/* Zip 194: room for a Pay button (44 px): "Remove guest" goes under it, as on the loaded page. */}
+            {dropLink && moneyRoom >= 40 && <div className="sched-links inline-links">{dropLink}</div>}
+          </>
         ) : null}
         {isIn && !payShows && dropLink && !(held && moneyRoom) && (
           <div className="sched-money stacked">

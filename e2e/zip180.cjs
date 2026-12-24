@@ -128,7 +128,7 @@ async function main() {
           if (text && !el.closest(drop) && visible(el)) words.push(text);
         }
         for (const el of root.querySelectorAll('button, a, [role="img"], svg')) if (!el.closest(drop) && visible(el)) controls.push(`${el.tagName.toLowerCase()}.${el.getAttribute('class') ?? ''}`);
-        for (const el of root.querySelectorAll('article.sched, .tc, .tc-slim, h1, .not-you, .week-break h3, [data-later-toggle], .in-line, [data-join], [data-exit]')) {
+        for (const el of root.querySelectorAll('article.sched, .tc, .tc-slim, h1, .not-you, .week-break h3, [data-later-toggle], .in-line, [data-join], [data-exit], [data-remove-guest]')) {
           if (el.closest(drop)) continue;
           const r = el.getBoundingClientRect();
           places.push([(el.id || el.getAttribute('class') || el.tagName).split(' ')[0], Math.round(r.left), Math.round(r.top + window.scrollY), Math.round(r.height)]);
