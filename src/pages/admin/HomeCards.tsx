@@ -50,6 +50,13 @@ export function FinalizeCard({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
   const under = n < 4;
   const unconfirmed = unconfirmedPaidWarning(selfPaidNames(s));
   const day = formatShortDate(s.startsAt, tz);
+  // Zip 188 "Auto finalize": the server's own line ("Finalizes itself Wed at noon"). Opening Edit players makes noon wait for it.
+  const autoLine = s.autoFinal && <div className={`ac-sub${s.autoFinal.amber ? ' ac-sub-amber' : ''}`} data-auto-final>{s.autoFinal.text}</div>;
+  const edit = () => {
+    if (tapsHeld()) return;
+    setChanging(true);
+    if (ctx.d.autoFinalizeForAll) void api('POST', `/api/admin/sessions/${s.id}/finalize-hold`, {}).catch(() => {});
+  };
   // Right after "Yes, we played" this card scrolls in under the finger: taps wait until the screen settles.
   // Zip 31 "Extended time": only while on for this phone. Off: the old label and the old sheet, and finalize sends exactly what it sent.
   const ext = ctx.d.extendedTime === true;
@@ -87,6 +94,7 @@ export function FinalizeCard({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
                 {unconfirmed}
               </div>
             )}
+            {autoLine}
           </div>
         </div>
         <div className="ac-actions">
@@ -104,7 +112,7 @@ export function FinalizeCard({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
               <button className="ac-btn" disabled={busy} data-everyone-played onClick={() => finalize(inNow.map((r) => r.playerId))}>
                 {saving ? 'Saving…' : 'Everyone played'}
               </button>
-              <button className="ac-btn ac-out" disabled={busy} data-change-played onClick={() => !tapsHeld() && setChanging(true)}>
+              <button className="ac-btn ac-out" disabled={busy} data-change-played onClick={edit}>
                 {changeLabel}
               </button>
             </>
@@ -132,6 +140,7 @@ export function FinalizeCard({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
         </div>
       </div>
       {unconfirmed && <UnconfirmedWarning text={unconfirmed} />}
+      {autoLine && <div className="small muted">{autoLine}</div>}
       <div className="finalize-btns">
         {under ? (
           <>
@@ -147,7 +156,7 @@ export function FinalizeCard({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
             <button className="btn" disabled={busy} data-everyone-played onClick={() => finalize(inNow.map((r) => r.playerId))}>
               {saving ? 'Saving…' : 'Everyone played'}
             </button>
-            <button className="btn secondary" disabled={busy} data-change-played onClick={() => !tapsHeld() && setChanging(true)}>
+            <button className="btn secondary" disabled={busy} data-change-played onClick={edit}>
               {changeLabel}
             </button>
           </>

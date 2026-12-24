@@ -44,7 +44,7 @@ export const SMALL_NO_NUMBER = 'Reese';
 // since Sun Nov 8 evening (Alex, Zip 18 round 2).
 export const LATER_ON_LIVE: readonly string[] = ['game_day_card_on', 'second_chance_on', 'after_game_card_on', 'unpaid_nudge_on'];
 /** Being built: Guest spot (Zip 42). Venue charge alert (Zip 43), its row back-dated (smallSwitchRows). Tap guard fix (Zip 35). Extended time (Zip 31) is still being tried too. Check-in pay line (Zip 34) is still being tried too. Players sheet redo (Zip 32) is still being tried too. Acting for others (Zip 30) is still being tried too. Spent matches Totals (Zip 27), Booking hours (Zip 24) and Totals refresh (Zip 23) shipped OFF and are still being tried, so they stay on here too. */
-export const BUILDING_ON: readonly string[] = ['quick_tourney_on', 'venue_alert_on', 'totals_refresh_on', 'booking_hours_on', 'spent_totals_on', 'acting_others_on', 'players_sheet_redo_on', 'checkin_pay_line_on', 'extended_time_on', 'tap_guard_fix_on', 'guest_spot_on', 'money_note_on', 'tournaments_on', 'overachiever_on'];
+export const BUILDING_ON: readonly string[] = ['auto_finalize_on', 'quick_tourney_on', 'venue_alert_on', 'totals_refresh_on', 'booking_hours_on', 'spent_totals_on', 'acting_others_on', 'players_sheet_redo_on', 'checkin_pay_line_on', 'extended_time_on', 'tap_guard_fix_on', 'guest_spot_on', 'money_note_on', 'tournaments_on', 'overachiever_on'];
 
 /**
  * `venueNow` (Zip 55's calm profile): the Venue charge alert row is ON (live has it on) but dated NOW, so no past charge day raises a card and
@@ -113,7 +113,7 @@ export async function buildSmallPreview(
   /** `zip63`: Zip 60's profile, then the Tournament test page's "Countdown: 2 days left" stage (tickets open, 6 paid; Vic sees the pay countdown). */
   /** `zip60`: Zip 60's profile (the players vote the format): the Zip 55 profile with NO tournament open (Alex taps Create, the default is "Let players vote"; the Tournament test page has the vote stages). */
   /** `zip66`: one more of last month's games, played by Vic, Reese, Rowan and Wren (Zip 66's "Not signed up" row: who played lately). */
-  opts: { calm?: boolean; zip49?: boolean; zip51?: boolean; zip55?: boolean; zip56?: boolean; zip60?: boolean; zip63?: boolean; zip66?: boolean; zip133?: boolean; zip140?: boolean; zip141?: boolean; zip145?: boolean; zip169?: boolean; zip172?: boolean; zip179?: boolean; zip182?: boolean; zip183?: boolean } = {},
+  opts: { calm?: boolean; zip49?: boolean; zip51?: boolean; zip55?: boolean; zip56?: boolean; zip60?: boolean; zip63?: boolean; zip66?: boolean; zip133?: boolean; zip140?: boolean; zip141?: boolean; zip145?: boolean; zip169?: boolean; zip172?: boolean; zip179?: boolean; zip182?: boolean; zip183?: boolean; zip188?: boolean } = {},
 ): Promise<Seed> {
   const keep: string[] = [];
   /** Zip 38 (Christmas skin): the games the player screens need to show it (tonight, tomorrow); kept in the calm profile, hidden from the organizer's lists. */
@@ -915,6 +915,16 @@ export async function buildSmallPreview(
         delete w.env.PREVIEW_CALM;
       }
       summary.unshift('Zip 172 (start here): two 2-court games. Tonight (or tomorrow 7 PM): Court 15+16, 8 in (View as Vic, Drop out: admin Home shows the Telegram it would send). In 2 days: 2 courts, no court numbers, 5 in');
+    }
+    // Zip 188 (🎾188.autofinal): opens on step a, a game that ended an hour ago ("Finalizes itself ... at noon").
+    if (opts.zip188) {
+      w.env.PREVIEW_CALM = 'on';
+      try {
+        await w.org.ok('POST', '/api/admin/tournament-test', { stage: 'zip188_a' });
+      } finally {
+        delete w.env.PREVIEW_CALM;
+      }
+      summary.unshift('Zip 188 (start here): a game that ended an hour ago finalizes itself tomorrow at noon. The three steps: Home > Tournament test, or /admin?step=188a to 188c');
     }
     // Zip 183 (🎾183.quick tourney): opens on step 1, the game with 8 in on 2 courts.
     if (opts.zip183) {

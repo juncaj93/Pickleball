@@ -71,17 +71,17 @@ const NO_COURT_KINDS: ReadonlySet<Task['kind']> = new Set(['book', 'nocourt', 'n
 const isCheckInTwin = (t: Task): boolean => t.kind === 'night' && t.alerts.length > 0;
 
 /**
- * What the "Do this now" card shows from the task list: everything except the "no court yet"
- * family, which `courtCards` draws as one plain card per game. The Telegram alerts come from the
- * full list and are not affected.
+ * What the "Do this now" card shows from the task list: everything except the "no court yet" family, which `courtCards` draws as one plain card
+ * per game, and (Zip 188, Alex) "finalize who played": the Finalize card, there from the end of the game, is the only one. The Telegram alerts
+ * come from the full list and are not affected.
  */
-export function visibleTasks(d: AdminDashboard, nowMs: number, adminUrl: string): Task[] {
-  const tasks = dashboardTasks(d, nowMs, adminUrl);
-  // A game asked "Did you guys play?" gets that one card; its "finalize who played" task waits for the answer.
-  const asking = new Set(courtCardsFrom(d, nowMs, tasks).filter((c) => c.kind === 'played').map((c) => c.session.id));
+export type HomeTask = Task & { kind: Exclude<Task['kind'], 'finalize'> };
+const onHome = (t: Task): t is HomeTask => t.kind !== 'finalize' && !NO_COURT_KINDS.has(t.kind) && !isCheckInTwin(t);
+
+export function visibleTasks(d: AdminDashboard, nowMs: number, adminUrl: string): HomeTask[] {
   // Zip 155: the night-before "Text the group" check-in is a Telegram message only now (its /go/ link opens Messages with the words). The Home card
   // is gone; the one-time "Court booked ... Text the group the game is on." card has no Telegram twin, so it stays.
-  return tasks.filter((t) => !NO_COURT_KINDS.has(t.kind) && !(t.kind === 'finalize' && asking.has(t.sessionId)) && !isCheckInTwin(t));
+  return dashboardTasks(d, nowMs, adminUrl).filter(onHome);
 }
 
 /**

@@ -1,14 +1,14 @@
 import { useInstant } from '../../InstantTaps';
 import { useAction } from './action';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { MarkName, Task, TaskButton, TaskStep } from '../../../shared/tasks';
+import type { MarkName, TaskButton, TaskStep } from '../../../shared/tasks';
 import { api, ApiError, isIOS } from '../../lib';
 import { CourtReserveLink, MessageIcon, useToast } from '../../ui';
 import { SETTLE_MS, settleTaps, tapsHeld, useTapsHeld } from './tapGuard';
 import type { AdminCtx } from '../Admin';
 import { COURTRESERVE_BOOKING_URL } from '../../../shared/settings';
 import { formatShortDate, formatTime } from '../../../shared/time';
-import { courtCards, type CourtCard, textHref, visibleTasks } from './doNow';
+import { courtCards, type CourtCard, type HomeTask, textHref, visibleTasks } from './doNow';
 import { dismissAlert, forgetAlerts, NIGHT, nightKey, useAlertDismissals } from './alertDismiss';
 import { isAlertDismissed, outdated } from './alertDismissCore';
 import { DismissX } from './DismissX';
@@ -21,13 +21,12 @@ export function markTask(sessionId: string, mark: MarkName) {
   return api('POST', `/api/admin/sessions/${sessionId}/task-mark`, { mark });
 }
 
-const KIND_LABEL: Record<Task['kind'], string> = {
+const KIND_LABEL: Record<HomeTask['kind'], string> = {
   cancel: 'Cancel',
   night: 'Night before',
   book: 'Book the court',
   nocourt: 'No court yet',
   nocourt_later: 'No court yet',
-  finalize: 'After the game',
 };
 
 /**
@@ -62,7 +61,7 @@ export function DoNowCard({ ctx, hideBook }: { ctx: AdminCtx; hideBook?: boolean
   // A card that is gone, or about something else now, is forgotten: should the same situation come back, it shows again.
   const old = outdated(dismissed, NIGHT, nights);
   useEffect(() => forgetAlerts(old), [ctx.d, old.map((x) => `${x.key}=${x.token}`).join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
-  const dismiss = (t: Task) => void dismissAlert(nightKey(t.id), nightToken(ctx, t));
+  const dismiss = (t: HomeTask) => void dismissAlert(nightKey(t.id), nightToken(ctx, t));
   const tasks = all.filter((t) => !(t.kind === 'night' && isAlertDismissed(dismissed, nightKey(t.id), nightToken(ctx, t))));
   // Games never marked Booked: one court card each ("Court still needs to be booked", or after the game day "Did you guys play?").
   // hideBook (new layout): "Court still needs to be booked" lives on its game's own card instead of up here.
@@ -226,17 +225,17 @@ function CourtCardView({ ctx, card }: { ctx: AdminCtx; card: CourtCard }) {
 }
 
 /** What the night-before card is about: the game's time, the number in and which text it offers. A change shows a dismissed card again. */
-function nightToken(ctx: AdminCtx, t: Task): string {
+function nightToken(ctx: AdminCtx, t: HomeTask): string {
   const s = ctx.d.sessions.find((x) => x.id === t.sessionId);
   return `${s?.startsAt ?? ''}:${s?.confirmedCount ?? 0}:${t.buttons[0]?.label ?? ''}`;
 }
 
-function TaskCard({ ctx, task, nowMs, lead, onDismiss }: { ctx: AdminCtx; task: Task; nowMs: number; lead?: boolean; onDismiss?: (t: Task) => void }) {
+function TaskCard({ ctx, task, nowMs, lead, onDismiss }: { ctx: AdminCtx; task: HomeTask; nowMs: number; lead?: boolean; onDismiss?: (t: HomeTask) => void }) {
   const s = ctx.d.sessions.find((x) => x.id === task.sessionId);
   if (!s) return null;
   // A checklist shows the buttons of its first open step only.
   const current = task.steps.find((st) => !st.done && st.enabled);
-  // Only the night-before text is a notice; cancel checklists and finalize need an answer.
+  // Only the night-before text is a notice; cancel checklists need an answer.
   const canDismiss = task.kind === 'night' && !!onDismiss;
   if (ctx.d.alertCards === true) return <TaskAlertCard ctx={ctx} task={task} nowMs={nowMs} current={current} onDismiss={canDismiss ? () => onDismiss!(task) : undefined} />;
   return (
@@ -269,18 +268,17 @@ const AC_BUTTON: Record<string, { label: string; tone: AcTone; out?: boolean }> 
   'court-done': { label: 'Court canceled', tone: 'blue', out: true },
   cancel: { label: 'Cancel game', tone: 'red', out: true },
   'canceled-text': { label: 'Text everyone', tone: 'red', out: true },
-  finalize: { label: 'Finalize', tone: 'green' },
 };
 
-const TASK_ICON: Record<Task['kind'], AcIconName> = { cancel: 'stop', night: 'text', book: 'court', nocourt: 'court', nocourt_later: 'court', finalize: 'ok' };
+const TASK_ICON: Record<HomeTask['kind'], AcIconName> = { cancel: 'stop', night: 'text', book: 'court', nocourt: 'court', nocourt_later: 'court' };
 
-const TASK_TONE: Record<Task['kind'], AcTone> = { cancel: 'red', night: 'purple', book: 'blue', nocourt: 'blue', nocourt_later: 'blue', finalize: 'green' };
+const TASK_TONE: Record<HomeTask['kind'], AcTone> = { cancel: 'red', night: 'purple', book: 'blue', nocourt: 'blue', nocourt_later: 'blue' };
 
 /**
  * Zip 11, Alert cards: one task as one action card. The words are the task's own (the same as its Telegram alert), split into a bold
  * title and a sub line; the buttons are the same buttons (a checklist shows its current step's, as before, under the text).
  */
-function TaskAlertCard({ ctx, task, nowMs, current, onDismiss }: { ctx: AdminCtx; task: Task; nowMs: number; current: TaskStep | undefined; onDismiss?: () => void }) {
+function TaskAlertCard({ ctx, task, nowMs, current, onDismiss }: { ctx: AdminCtx; task: HomeTask; nowMs: number; current: TaskStep | undefined; onDismiss?: () => void }) {
   const { title, rest } = splitFirst(task.text);
   const steps = task.steps.length > 0;
   const buttons = steps ? (current?.buttons ?? []) : task.buttons;
@@ -313,7 +311,7 @@ function TaskAlertCard({ ctx, task, nowMs, current, onDismiss }: { ctx: AdminCtx
   );
 }
 
-function Step({ ctx, task, step, n, current, nowMs }: { ctx: AdminCtx; task: Task; step: TaskStep; n: number; current: boolean; nowMs: number }) {
+function Step({ ctx, task, step, n, current, nowMs }: { ctx: AdminCtx; task: HomeTask; step: TaskStep; n: number; current: boolean; nowMs: number }) {
   const state = step.done ? 'done' : current ? 'now' : 'later';
   return (
     <li className={`dn-step ${state}`} data-step={step.id} aria-current={current ? 'step' : undefined}>
@@ -343,7 +341,7 @@ function Step({ ctx, task, step, n, current, nowMs }: { ctx: AdminCtx; task: Tas
   );
 }
 
-function Action({ ctx, task, b, primary, nowMs, card }: { ctx: AdminCtx; task: Task; b: TaskButton; primary: boolean; nowMs: number; card?: boolean }) {
+function Action({ ctx, task, b, primary, nowMs, card }: { ctx: AdminCtx; task: HomeTask; b: TaskButton; primary: boolean; nowMs: number; card?: boolean }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const s = ctx.d.sessions.find((x) => x.id === task.sessionId)!;
@@ -409,10 +407,6 @@ function Action({ ctx, task, b, primary, nowMs, card }: { ctx: AdminCtx; task: T
   const onClick = () => {
     if (a.type === 'mark') return run(() => markTask(s.id, a.mark), 'Saved');
     if (a.type === 'cancel') return ctx.open('cancel', s.id);
-    // Finalize: the Finalize card is on Home; bring it into view.
-    const el = document.querySelector<HTMLElement>(`[data-finalize="${CSS.escape(s.id)}"]`);
-    el?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
-    el?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
   };
   return (
     <button type="button" className={cls} disabled={busy} data-action={b.id} {...tone} {...(busy ? {} : spoken)} onClick={() => void onClick()}>

@@ -109,8 +109,15 @@ const ZIP183 = [
   { stage: 'zip183_s7', no: '7', label: 'The end: what players see that night', line: 'Ended 5 minutes ago. The board opens once; after the X it is one row with a Standings button.', as: ['Vic', 'Quinn'] },
   { stage: 'zip183_s8', no: '8', label: 'Next day, and admin History', line: 'Last night’s Pickup tourney is gone from Vic’s page. As Admin: History, Tournaments, Pickup tourneys, tap it.', as: ['Vic'] },
 ] as const;
-const THIS_ZIP: readonly string[] = ZIP183.map((w) => w.stage);
-const isStep = (stage: string) => ZIP183.some((s) => s.stage === stage);
+/** Zip 188 (🎾188.autofinal): a game that finalizes itself at noon (server/zip188Test.ts). /admin?step=188b runs step b from a link. */
+const ZIP188 = [
+  { stage: 'zip188_a', no: '188a', label: 'Right after the game', line: 'Home: the after-game card says when it finalizes itself.' },
+  { stage: 'zip188_b', no: '188b', label: 'Noon came, nobody tapped', line: 'The clock’s own job runs on a game from two days ago. Home: the green card with who got credit, and its X. History says it was automatic.' },
+  { stage: 'zip188_c', no: '188c', label: 'An I paid is waiting', line: 'Parker’s I paid is not confirmed: the card says so and has no noon line. Mark Parker paid: the noon line is back.' },
+] as const;
+const THIS_ZIP: readonly string[] = ZIP188.map((w) => w.stage);
+const STEPS = [...ZIP188, ...ZIP183];
+const isStep = (stage: string) => STEPS.some((s) => s.stage === stage);
 /** After steps 1 to 3 the screen opens by itself: the game's gear, then Pickup tourney in it. */
 async function openQuickStep(game: string, what: string) {
   const find = async (sel: string) => {
@@ -150,6 +157,7 @@ const EARLY_LOOK: NightModel = {
 };
 
 const STAGES = [
+  ...ZIP188,
   ...ZIP183,
   ...ZIP182,
   ...ZIP179,
@@ -806,7 +814,7 @@ export default function TournamentTestRow({ ctx, home }: { ctx: AdminCtx; home?:
   useEffect(() => {
     if (!home) return;
     const q = new URLSearchParams(window.location.search);
-    const step = ZIP183.find((s) => s.no === (q.get('step') ?? '').toLowerCase());
+    const step = STEPS.find((s) => s.no === (q.get('step') ?? '').toLowerCase());
     if (!step) return;
     window.history.replaceState(window.history.state, '', '/admin');
     const as = q.get('as');
@@ -868,9 +876,9 @@ function TestBody({ ctx, onDone }: { ctx: AdminCtx; onDone: () => void }) {
       if (typeof made?.seen === 'string') storageSet(HISTORY_SEEN_KEY, made.seen);
       await ctx.reload();
       toast(`${label}: ready`);
-      if (made?.game && isStep(stage)) {
+      if (isStep(stage)) {
         onDone();
-        if (made.open) await openQuickStep(made.game, made.open);
+        if (made?.game && made.open) await openQuickStep(made.game, made.open);
       }
     } catch {
       toast("That didn’t work. Try again.", 'error');

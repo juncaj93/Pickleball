@@ -25,6 +25,7 @@ import * as v from './validate';
 import { moneySeen, seatCredit, type CreditRow, type SeatCredit } from '../shared/credit';
 import { guestsPayingOf, seatUnits, sharesPaid } from '../shared/guestSpot';
 import { lateFeeKind } from '../shared/lateFees';
+import { AUTO_FINALIZE } from '../shared/autoFinalize';
 import type { VenmoSeenClaim } from '../shared/payCheck';
 import { formatShortDate } from '../shared/time';
 import type { AdminTournamentView } from '../shared/tournament';
@@ -55,7 +56,7 @@ export interface HeldRow {
 
 /**
  * Admin Home's one small read: Zip 160's "would mark paid" rows, (Zip 175) the payments waiting for Alex and (Zip 182) the cards he closed with an
- * X (server/dismissals.ts) and (Zip 185) the weekly look's answer (server/house.ts), in the same statement.
+ * X (server/dismissals.ts) and (Zip 185) the weekly look's answer (server/house.ts), and (Zip 188) when Auto finalize went on, in the same statement.
  */
 export const venmoHomeRead = (groupId: string, nowMs: number): ReadSpec => ({
   sql: `SELECT 'seen' AS what, player_id, session_id, tournament_id, amount_cents, NULL AS id, NULL AS payer, NULL AS note, NULL AS subject, received_at, 0 AS second
@@ -67,11 +68,12 @@ export const venmoHomeRead = (groupId: string, nowMs: number): ReadSpec => ({
         UNION ALL
         SELECT 'closed', NULL, NULL, NULL, NULL, alert_key, NULL, NULL, NULL, at, 0 FROM alert_dismissals WHERE group_id = ?1 AND player_id = '${ORGANIZER}' AND alert_key <> '${STAMP}'
         UNION ALL
-        SELECT 'house', NULL, NULL, NULL, NULL, detail, NULL, NULL, NULL, at, 0 FROM task_log WHERE group_id = ?1 AND session_id IS NULL AND task = '${LOOK_TASK}' AND kind = 'mark'`,
+        SELECT 'house', NULL, NULL, NULL, NULL, detail, task, NULL, NULL, at, 0 FROM task_log WHERE group_id = ?1 AND session_id IS NULL AND task IN ('${LOOK_TASK}', '${AUTO_FINALIZE.task}') AND kind = 'mark'`,
   values: [groupId, new Date(nowMs - SEEN_DAYS * DAY_MS).toISOString()],
 });
 
-export async function venmoHome(ctx: Ctx, groupId: string): Promise<{ seen: VenmoSeenClaim[]; held: HeldRow[]; closed: string[]; house: string | null }> {
+/** `autoSince` (Zip 188): when Auto finalize was switched on, null while off. The 'house' rows say which of the two they are in `payer`. */
+export async function venmoHome(ctx: Ctx, groupId: string): Promise<{ seen: VenmoSeenClaim[]; held: HeldRow[]; closed: string[]; house: string | null; autoSince: string | null }> {
   const q = venmoHomeRead(groupId, ctx.nowMs);
   const rows = await ctx.db
     .prepare(q.sql)
@@ -83,7 +85,8 @@ export async function venmoHome(ctx: Ctx, groupId: string): Promise<{ seen: Venm
     seen: rows.filter((r) => r.what === 'seen' && !!r.player_id).map((r) => ({ playerId: r.player_id!, sessionId: r.session_id, tournamentId: r.tournament_id, amountCents: r.amount_cents === null ? null : Number(r.amount_cents) })),
     held: rows.filter((r) => r.what === 'held').map((r) => ({ ...r, group_id: groupId, amount_cents: Number(r.amount_cents) })),
     closed: rows.filter((r) => r.what === 'closed').map((r) => r.id),
-    house: rows.find((r) => r.what === 'house')?.id ?? null,
+    house: rows.find((r) => r.what === 'house' && r.payer === LOOK_TASK)?.id ?? null,
+    autoSince: rows.find((r) => r.what === 'house' && r.payer === AUTO_FINALIZE.task)?.received_at ?? null,
   };
 }
 

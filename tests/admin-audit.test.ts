@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { courtCards, PLAYED_ASK_DAYS, visibleTasks } from '../src/pages/admin/doNow';
+import { buildTodo } from '../src/pages/admin/todo';
 import { DISMISSIBLE } from '../src/pages/admin/dismiss';
 import { DAY, HOUR, PIN, playerPhone, setupGroup } from './harness';
 
@@ -151,8 +152,9 @@ describe('16: the court card for a game never marked Booked', () => {
     expect((await ctx.organizer.call('POST', `/api/admin/sessions/${g.id}/task-mark`, { mark: 'played' })).status).toBe(200);
     expect({ s: seats(ctx), l: ledger(ctx) }).toEqual(before);
     expect(await cards(ctx)).not.toContain(`played:${g.id}`);
-    // Now the "finalize who played" task shows (it waited for the answer: one card per game).
-    expect(visibleTasks(await dash(ctx), ctx.app.now, ADMIN).some((t) => t.kind === 'finalize' && t.sessionId === g.id)).toBe(true);
+    // Now its Finalize card is the one card (Zip 188: no "finalize who played" reminder beside it).
+    expect(visibleTasks(await dash(ctx), ctx.app.now, ADMIN).some((t) => t.sessionId === g.id)).toBe(false);
+    expect(buildTodo(await dash(ctx), ctx.app.now).some((i) => i.kind === 'finalize' && i.session.id === g.id)).toBe(true);
     // A second organizer phone reads the same server mark.
     const other = ctx.app.client();
     await other.call('POST', '/api/admin/login', { pin: PIN });
@@ -190,7 +192,7 @@ describe('16: the court card for a game never marked Booked', () => {
     expect(card?.canceled ?? card?.state?.flags?.canceled ?? true).toBe(true);
   });
 
-  it('C15b (auditor A): a game finalized the same evening and reopened later is never asked "Did you guys play?"; its finalize task shows', async () => {
+  it('C15b (auditor A): a game finalized the same evening and reopened later is never asked "Did you guys play?"; its Finalize card shows', async () => {
     const ctx = await setupGroup();
     const [g] = await games(ctx);
     for (const n of ['Alex', 'Blair', 'Casey', 'Devon']) await join(ctx, n, g.id);
@@ -200,7 +202,8 @@ describe('16: the court card for a game never marked Booked', () => {
     expect((await ctx.organizer.call('POST', `/api/admin/sessions/${g.id}/reopen`, {})).status).toBe(200);
     const d = await dash(ctx);
     expect(courtCards(d, ctx.app.now, ADMIN).map((c) => c.session.id)).not.toContain(g.id);
-    expect(visibleTasks(d, ctx.app.now, ADMIN).some((t) => t.kind === 'finalize' && t.sessionId === g.id)).toBe(true);
+    expect(visibleTasks(d, ctx.app.now, ADMIN).some((t) => t.sessionId === g.id)).toBe(false);
+    expect(buildTodo(d, ctx.app.now).some((i) => i.kind === 'finalize' && i.session.id === g.id)).toBe(true);
   });
 
   it('G16b (auditor A): a court switch landing on a game canceled in between says "look again", never "changed"', async () => {

@@ -190,7 +190,7 @@ export function errorClass(err: unknown): 'db_limit' | 'db' | 'other' {
 }
 
 /** Which job of the site's tick was running when it failed (said in the message). */
-export type TickJob = 'game check' | 'smart alerts';
+export type TickJob = 'game check' | 'smart alerts' | 'auto finalize';
 
 /** Server errors in one place before it is a "burst" (a single slow or failed request is never one). */
 export const BURST = { errors: 5, dbErrors: 3, windowMs: 10 * MIN } as const;

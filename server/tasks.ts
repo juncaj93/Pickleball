@@ -5,6 +5,8 @@
 // as the card (shared/tasks.ts), so the two always say the same thing.
 // A failed tick or a failed send never touches any other data or any tap.
 import { houseTick } from './house';
+import { autoFinalizeTick, type MarkRow } from './autoFinalize';
+import { AUTO_DONE_TASK, AUTO_HOLD_TASK } from '../shared/autoFinalize';
 import { CANCEL_BY_HOURS } from '../shared/time';
 import { holidayFor } from '../shared/holidays';
 import { hasGuestColumns, SEAT_HEADS } from './guestSpot';
@@ -30,7 +32,7 @@ import { pollCourtReserve } from './courtReserve';
 import { autoInCatchUp } from './autoIn';
 import { COURTRESERVE_SYNC, courtReserveSyncAllowed } from '../shared/courtReserve';
 import { tickGameText } from './gameDayText';
-import { afterTick, tickFailed, tickSwitchSql, tickWatch, type TickWatch } from './errorAlerts';
+import { afterTick, reportError, tickFailed, tickSwitchSql, tickWatch, type TickWatch } from './errorAlerts';
 import { alertsCleanupAllowed } from '../shared/alertsCleanup';
 import { dayKey } from '../shared/courtReserve';
 import { bookedDays, cleanupTickSql, GameOutbox } from './alertsCleanup';
@@ -108,7 +110,11 @@ export const marksRead = (groupId: string, nowMs: number) => ({
   values: [groupId, new Date(nowMs - FAILED_KEEP_MS).toISOString(), groupId] as unknown[],
 });
 
-export async function loadMarks(db: D1Database, groupId: string, nowMs: number): Promise<{ marks: string[]; courtBookedAt: Record<string, string> }> {
+/** Never a card tap, so never sent to the screen: a game's price lock (Zip 27, server/repo.ts) and Auto finalize's two marks (Zip 188). */
+const NOT_TAPS = new Set<string>([COURT_BOOKED_MARK, PRICE_LOCK_TASK, AUTO_DONE_TASK, AUTO_HOLD_TASK]);
+
+/** `rows`: every mark as read, for the server's own use (server/autoFinalize.ts). */
+export async function loadMarks(db: D1Database, groupId: string, nowMs: number): Promise<{ marks: string[]; courtBookedAt: Record<string, string>; rows: MarkRow[] }> {
   try {
     const q = marksRead(groupId, nowMs);
     const { results } = await db
@@ -117,10 +123,9 @@ export async function loadMarks(db: D1Database, groupId: string, nowMs: number):
       .all<{ session_id: string; task: string; at: string }>();
     const courtBookedAt: Record<string, string> = {};
     for (const r of results) if (r.task === COURT_BOOKED_MARK) courtBookedAt[r.session_id] = r.at;
-    // A game's price lock (Zip 27, server/repo.ts) is money bookkeeping, not a card tap: it never goes to the screen.
-    return { marks: results.filter((r) => r.task !== COURT_BOOKED_MARK && r.task !== PRICE_LOCK_TASK).map((r) => `${r.session_id}:${r.task}`), courtBookedAt };
+    return { marks: results.filter((r) => !NOT_TAPS.has(r.task)).map((r) => `${r.session_id}:${r.task}`), courtBookedAt, rows: results };
   } catch {
-    return { marks: [], courtBookedAt: {} };
+    return { marks: [], courtBookedAt: {}, rows: [] };
   }
 }
 
@@ -294,6 +299,15 @@ async function tickJobs(ctx: Ctx, watch: TickWatch): Promise<TickResult> {
   // Zip 123: with Alerts cleanup on, every game ping due on this run waits in one outbox and goes out as ONE message per game at the end
   // (server/alertsCleanup.ts GameOutbox). Off: null, and every source sends as it always did.
   const outbox = (cleanupRows?.results.length ?? 0) > 0 ? new GameOutbox() : null;
+  // Zip 188 "Auto finalize" (server/autoFinalize.ts): a game past its noon, whatever Telegram and the alert switches say. Asks nothing on a tick
+  // with no such game. When it finalized one, the alerts wait for the next tick (a tick has about 50 database calls). A failure is reported as
+  // the clock's other jobs are, and never holds up the alerts.
+  try {
+    if (await autoFinalizeTick(ctx, group, sessionRows.results as unknown as SessionRow[])) return { ok: true, sent: 0, failed: 0, skipped: 'auto_finalized' };
+  } catch (err) {
+    console.error('auto finalize failed', err);
+    if (watch.on) ctx.waitUntil(reportError(ctx.env, ctx.url, ctx.nowMs, { kind: 'clock', job: 'auto finalize' }).catch(() => null));
+  }
   try {
     const result = await tickRest(ctx, group, { alertRows, offRows, sessionRows, textsR2Rows, reworkRows, crRows }, outbox);
     if (outbox && outbox.size > 0) {

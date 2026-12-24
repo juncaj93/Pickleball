@@ -533,6 +533,8 @@ export interface AdminSessionView {
   finalized: { at: string; playedCount: number; priceCents: number; creditBackCents: number; flatCents: number } | null;
   /** Over, not canceled, not finalized, and someone was in: shows the Finalize card. */
   needsFinalize: boolean;
+  /** Zip 188 "Auto finalize" (server/autoFinalize.ts): the line on its Finalize card, "Finalizes itself Wed at noon". Missing: the card as it was. */
+  autoFinal?: { text: string; amber?: true };
   /** Reopen is blocked because some credit from this game was already used or refunded: who. */
   reopenBlockedBy: string[];
   /** Reopen waits because a pending refund request is holding credit from this game: who. */
@@ -636,7 +638,7 @@ export interface CourtReserveView {
 export interface HouseCard {
   key: string;
   sig: string;
-  tone: 'amber' | 'blue';
+  tone: 'amber' | 'blue' | 'green';
   title: string;
   lines: string[];
   file?: string;
@@ -917,6 +919,10 @@ export interface AdminDashboard {
   venmoCards?: import('./venmoAutoPaid').VenmoCard[];
   /** Zip 185: the site's own cards (server/house.ts): "Something looks off", "Monthly backup". Missing: none. */
   house?: HouseCard[];
+  /** Zip 188 (server/autoFinalize.ts): games the clock finalized by itself where credit went back. Missing: none. */
+  autoDone?: HouseCard[];
+  /** Zip 188 "Auto finalize": its Settings row, only while on. */
+  autoFinalizeForAll?: true;
   /** Zip 182: the Home cards closed with an X on any of the organizer's devices, "card#situation" (server/dismissals.ts). */
   alertsClosed?: string[];
   /** Unconfirmed "I paid" on a seat that left or a canceled game: the organizer decides (shared/credit.ts isPaymentClaim). */

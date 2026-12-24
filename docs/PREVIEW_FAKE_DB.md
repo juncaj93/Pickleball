@@ -344,6 +344,10 @@ the winter stage: two amber cards, "Thu Nov 26: the venue closes at noon." and "
 game is at 8 PM too), each with Cancel game. Settings > Schedule > Special venue hours > Change: the list, Add special hours, Change normal hours.
 - Locally: `node e2e/zip81.cjs` checks the screens (320/390/420, light and dark, the fake clock, the tournament's Change time).
 
-## Zip 183 (Pickup tourney): the default start
+## Zip 183 (Pickup tourney): `--zip183`
 
-`npm run db:seed:preview` opens on step 1: one game with 8 in on 2 courts (Alex, Vic, Wren and her guest Sam, Zoe, Quinn, Rowan, Parker; Courts 5 and 6). The Tournament test page has the eight steps. Each is also a link: `/admin?step=1` to `/admin?step=8` (3b, 3c, 6a, 6b, 6c; 3c is a planned tournament's Draft teams), and `/admin?step=5&as=Vic` opens the step as that player. A step puts the same game back and plays the night up to its moment; any time of day works. The steps switch Booking hours off on the preview, so a late game raises no "venue closes" card. `--zip179` builds Zip 179's start.
+`npm run db:seed:preview -- --zip183` opens on step 1: one game with 8 in on 2 courts (Alex, Vic, Wren and her guest Sam, Zoe, Quinn, Rowan, Parker; Courts 5 and 6). The Tournament test page has the eight steps. Each is also a link: `/admin?step=1` to `/admin?step=8` (3b, 3c, 6a, 6b, 6c; 3c is a planned tournament's Draft teams), and `/admin?step=5&as=Vic` opens the step as that player. A step puts the same game back and plays the night up to its moment; any time of day works. The steps switch Booking hours off on the preview, so a late game raises no "venue closes" card. `--zip179` builds Zip 179's start.
+
+## Zip 188 (Auto finalize): the default start
+
+`npm run db:seed:preview` opens on step 188a. One game (id `00000188-...`), Alex, Parker, Rowan, Sage and Quinn in, all paid; Auto finalize on. The three steps are on the Tournament test page and are links: `/admin?step=188a` (ended an hour ago: the noon line), `/admin?step=188b` (two days ago, untouched: a preview has no clock, so the step runs the clock's own job on that game; the green card), `/admin?step=188c` (Parker's I paid waits). Each tap starts that game over; nothing else is touched.

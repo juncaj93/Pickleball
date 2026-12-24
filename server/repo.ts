@@ -136,6 +136,8 @@ export interface RosterRow {
   played: number | null;
   /** "Time may shift": the start time they agreed to and when (shared/timeShift.ts). NULL: the current time. Missing before migration 0016. */
   time_confirmed?: string | null;
+  /** When anything on this row last changed (every roster read is sp.*). */
+  updated_at?: string;
   /** Zip 31 "Extended time" (migration 0019, shared/extension.ts): this player's share of a game's extra court time. Missing before 0019. */
   ext_cents?: number | null;
   ext_credit_cents?: number;

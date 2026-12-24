@@ -23,6 +23,7 @@ import * as downgrade from './tournamentDowngrade';
 import { saveLevelCheck, saveRec } from './levelCheck';
 import { refundCreditBalance, resolveRefundRequest } from './creditActions';
 import { finalizeSession, reopenFinalize } from './finalize';
+import { holdAutoFinalize, setAutoFinalizeSwitch } from './autoFinalize';
 import { enterGroupWord, runSetup, setupStatus } from './setup';
 import { requireAdmin } from './auth';
 import { demoExtras } from './zip18';
@@ -157,6 +158,7 @@ route('POST', '/api/admin/sessions/:id/claim', admin.answerClaim);
 route('POST', '/api/admin/sessions/:id/extension-payment', admin.setExtensionPayment);
 route('POST', '/api/admin/sessions/:id/finalize', finalizeSession);
 route('POST', '/api/admin/sessions/:id/reopen', (ctx) => reopenFinalize(ctx));
+route('POST', '/api/admin/sessions/:id/finalize-hold', (ctx) => holdAutoFinalize(ctx));
 route('POST', '/api/admin/refund-requests/:id', resolveRefundRequest);
 route('POST', '/api/admin/players/:id/credit-refund', refundCreditBalance);
 route('GET', '/api/admin/money', (ctx) => monthlyMoney(ctx));
@@ -308,6 +310,7 @@ route('POST', '/api/admin/rec', saveRec);
 route('GET', '/api/admin/skills', tournamentEnd.skillsHistory);
 // Zip 183 (server/quick.ts): Pickup tourney: the switch row, Start on the setup sheet, the end, Throw it away. (Its scores, teams and pairs use
 // the tournament routes above: a Pickup tourney's id sends them to its own tables.)
+route('PUT', '/api/admin/auto-finalize-switch', setAutoFinalizeSwitch);
 route('PUT', '/api/admin/quick-tourney-switch', quick.setQuickSwitch);
 route('POST', '/api/admin/quick-tourney', quick.startQuick);
 route('POST', '/api/admin/quick-tourney/:id/end', quick.endQuick);

@@ -132,7 +132,8 @@ function lineText(e: ActivityEntry, tz: string, organizer: string, opts: { names
     case 'decision_try_fill':
       return `${who} chose to fill${day ? ` ${day}` : ' a session'}`;
     case 'session_finalized':
-      return `${who} finalized${day ? ` ${day}` : ' a game'}${typeof d.played === 'number' ? `: ${d.played} played` : ''}${typeof d.priceCents === 'number' ? `, ${formatPrice(d.priceCents)} each` : ''}`;
+      // Zip 188: `auto`, done by the clock at noon (server/autoFinalize.ts), not by the organizer's own tap.
+      return `${d.auto === true ? `${day ?? 'A game'} finalized automatically` : `${who} finalized${day ? ` ${day}` : ' a game'}`}${typeof d.played === 'number' ? `: ${d.played} played` : ''}${typeof d.priceCents === 'number' ? `, ${formatPrice(d.priceCents)} each` : ''}`;
     case 'finalize_reopened':
       return `${who} reopened the finalize${forDay}`;
     case 'credit_back':
@@ -418,6 +419,10 @@ function lineText(e: ActivityEntry, tz: string, organizer: string, opts: { names
     case 'tournament_award_seen':
       return `${player} saw their ${tourName(d)} award`;
     // Zip 183 "Pickup tourney" (server/quick.ts): the switch, and a night from start to end.
+    case 'auto_finalize_on':
+      return `${who} switched “Auto finalize” on`;
+    case 'auto_finalize_off':
+      return `${who} switched “Auto finalize” off`;
     case 'quick_tourney_on':
       return `${who} switched “Pickup tourney” on`;
     case 'quick_tourney_off':

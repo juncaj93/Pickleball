@@ -14,7 +14,7 @@ import { longGamesOn } from './bookingHours';
 // SHORT_GAMES changes money for 1.5 hour games, so its answer has to reach every price path of the request. It rides on the
 // group row (`short_games`, never stored) and from there on settingsOf(group).shortGames (server/repo.ts), which every price path
 // already reads. Every place a request loads the group calls withShortGames (requireAdmin, requireGroupKey, texted links). The 5-minute
-// clock prices nothing.
+// clock prices a game only when it finalizes one (server/autoFinalize.ts), and asks withShortGames there too.
 
 export const SHORT_GAMES_TASK = 'short_games_on';
 export const CARD_TIME_TASK = 'card_time_buttons_on';

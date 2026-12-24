@@ -575,16 +575,16 @@ function UpdatedLine({ at }: { at: number }) {
 }
 
 /** The site's own cards, as the server words them. Downloading closes one the way its X does (every device, until its next situation). */
-function HouseCards({ ctx }: { ctx: AdminCtx }) {
+function HouseCards({ cards }: { cards: AdminDashboard['house'] }) {
   const closed = useAlertDismissals();
-  return ctx.d.house?.map((c) => {
+  return cards?.map((c) => {
     const x = () => void dismissAlert(c.key, c.sig);
     return (
       !isAlertDismissed(closed, c.key, c.sig) && (
         <AlertCard
           key={c.key}
           tone={c.tone}
-          icon="info"
+          icon={c.tone === 'green' ? 'ok' : 'info'}
           title={c.title}
           sub={c.lines.length > 0 && c.lines.map((l) => <div key={l}>{l}</div>)}
           action={c.file && <a className="ac-btn" href={c.file} download onClick={x}>{c.button}</a>}
@@ -661,7 +661,7 @@ function HomeTab({ ctx, onHistory, onMoney }: { ctx: AdminCtx; onHistory?: () =>
               ))}
           </section>
         )}
-        <HouseCards ctx={ctx} />
+        <HouseCards cards={ctx.d.house} />
         <VenueAlertCards ctx={ctx} />
         <ActingOthersCard ctx={ctx} onHistory={onHistory} />
         <SecondChanceHome ctx={ctx} />
@@ -677,6 +677,7 @@ function HomeTab({ ctx, onHistory, onMoney }: { ctx: AdminCtx; onHistory?: () =>
               ))}
           </section>
         )}
+        <HouseCards cards={ctx.d.autoDone} />
         <SessionsSection ctx={ctx} />
       </>
     );
@@ -700,7 +701,7 @@ function HomeTab({ ctx, onHistory, onMoney }: { ctx: AdminCtx; onHistory?: () =>
       {/* Zip 43, Venue charge alert (only while on): "Northville Pickleball should have charged you $192", at the very top of Home. */}
       <VenueAlertCards ctx={ctx} />
       {/* Zip 185 (server/house.ts): "Something looks off" and "Monthly backup". */}
-      <HouseCards ctx={ctx} />
+      <HouseCards cards={ctx.d.house} />
       {/* Zip 30, Acting for others (only while on): taps made for someone else, at the very top of Home. */}
       <ActingOthersCard ctx={ctx} onHistory={onHistory} />
       {/* Zip 15, Second Chance (only while on): same-day game cards at the top of Home, and Telegram 1's "text who hasn't paid" sheet. */}
@@ -724,6 +725,8 @@ function HomeTab({ ctx, onHistory, onMoney }: { ctx: AdminCtx; onHistory?: () =>
           ))}
         </section>
       )}
+      {/* Zip 188: a game that finalized itself and gave credit back, where its Finalize card was. */}
+      <HouseCards cards={ctx.d.autoDone} />
       <SuggestionCards ctx={ctx} />
       {rest.length > 0 && (
         <section className="stack" aria-labelledby="todo-title">

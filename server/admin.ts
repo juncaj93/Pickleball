@@ -136,6 +136,8 @@ import { DB_LIMIT_MESSAGE } from '../shared/zip10';
 import { type AdminTournamentView, NIGHT_START_MINUTES } from '../shared/tournament';
 import { startMsOf } from '../shared/tournamentTickets';
 import { historyNewCount, historyNewRead, seenParam } from './historyBadge';
+import { autoDoneCard, autoLine } from './autoFinalize';
+import { autoFinalizeAllowed } from '../shared/autoFinalize';
 
 export async function login(ctx: Ctx, body: Record<string, unknown>) {
   if (typeof body.pin !== 'string' || body.pin.length > 20) throw new HttpError(401, 'wrong_pin', 'That PIN is not right.');
@@ -485,11 +487,18 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
   // Zip 14 (server/gameDay.ts): the Court row and each game's court, only while on (off: this answer is exactly main's).
   const gameDay = await gameDayCardFlags(ctx, group.id);
   const month = redo.on ? await monthPlayedCounts(ctx, group) : null;
+  // Zip 188 "Auto finalize" (server/autoFinalize.ts): the line on a game that waits for Finalize, and the card after the clock did it. From rows
+  // already read. Off: no line.
+  const marks = await loadMarks(ctx.db, group.id, ctx.nowMs);
+  const autoSince = autoFinalizeAllowed(ctx.env.AUTO_FINALIZE) ? venmo.autoSince : null;
+  const autoLineOf = (s: SessionRow) => (autoSince && !s.finalized_at ? autoLine({ session: s, roster: rosters.get(s.id) ?? [], marks: marks.rows, organizerId, onSince: autoSince, nowMs: ctx.nowMs, tz: group.timezone }) : null);
+  const autoDone = sessions.flatMap((s) => autoDoneCard({ session: s, marks: marks.rows, ledger, nameOf: (id) => (rosters.get(s.id) ?? []).find((r) => r.player_id === id)?.display_name ?? 'Player', tz: group.timezone }) ?? []);
   const sessionViews = sessions.map((s) => {
     const view = adminSessionView(s, rosters.get(s.id) ?? [], players, ctx.nowMs, settings, group.timezone, organizerId, potFor(s.id), s.status === 'canceled' ? (charges.get(s.id) ?? null) : null, blockers.get(s.id) ?? { spent: [], requested: [] }, timeShift, soloId);
     return {
       ...view,
       ...historyMarks(view, s, rosters.get(s.id) ?? [], creditSessionIds, charges, organizerId, ctx.nowMs),
+      ...((a) => (a ? { autoFinal: a } : {}))(autoLineOf(s)),
       hiddenFromPlayers: hiddenIds.has(s.id),
       ...(moneyRework && listHidden.has(s.id) ? { hiddenFromList: true } : {}),
       ...(gameDay.on && courtOrNull(s.court) !== null ? { courtNum: courtOrNull(s.court)! } : {}),
@@ -539,6 +548,9 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     alertsClosed: venmo.closed,
     // Zip 185: the site's own cards (from rows already read).
     ...(house.length ? { house } : {}),
+    // Zip 188: a game the clock finalized and credit went back (only then), and the switch's Settings row.
+    ...(autoDone.length ? { autoDone } : {}),
+    ...(venmo.autoSince ? { autoFinalizeForAll: true as const } : {}),
     organizerPlayerId: organizerId,
     paymentClaims: sessions.flatMap((s) =>
       (rosters.get(s.id) ?? [])
@@ -564,7 +576,8 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
         }),
     ),
     me: await organizerPlayer(ctx, group, false),
-    ...(await loadMarks(ctx.db, group.id, ctx.nowMs).then((m) => ({ taskMarks: m.marks, courtBookedAt: m.courtBookedAt }))),
+    taskMarks: marks.marks,
+    courtBookedAt: marks.courtBookedAt,
     alerts: await alertsView(ctx, group.id),
     now: ctx.nowIso,
     version,

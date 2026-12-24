@@ -24,6 +24,7 @@ import { auditPlan, extendedTimeFor, extensionPlan, hasExtension, restoreAfterFa
 import { type ExtraMinutes, isExtraMinutes } from '../shared/extension';
 import { guestIn, guestIsOut, guestOutKey, guestsInOf, guestsLateOf, guestsOf, type GuestsOut, packGuests, seatUnits } from '../shared/guestSpot';
 import { hasGuestColumns, trimSeatStatements } from './guestSpot';
+import type { AutoRun } from './autoFinalize';
 
 /** Over, not canceled, not finalized, and someone was in (or paid): the Finalize card shows. */
 export function needsFinalize(session: SessionRow, roster: { status: string; payment_status: string }[], nowMs: number): boolean {
@@ -93,7 +94,7 @@ export async function moneyState(ctx: Ctx, sessionId: string, guests = false): P
  * paying at the same moment, or a request cut off halfway can never leave a
  * game half-finalized.
  */
-export async function applyFinalize(ctx: Ctx, group: GroupRow, session: SessionRow, playedIds: Set<string>, lateFees = false, extra: ExtraMinutes | null = null, cheaperFix = false, guestsOut: GuestsOut = new Set()) {
+export async function applyFinalize(ctx: Ctx, group: GroupRow, session: SessionRow, playedIds: Set<string>, lateFees = false, extra: ExtraMinutes | null = null, cheaperFix = false, guestsOut: GuestsOut = new Set(), auto: AutoRun | null = null) {
   const settings = settingsOf(group);
   const guests = await hasGuestColumns(ctx.db);
   // Zip 179: a guest added or removed at this very moment changes N and the seat's price too, so it is part of "nothing changed since read".
@@ -101,6 +102,8 @@ export async function applyFinalize(ctx: Ctx, group: GroupRow, session: SessionR
   const roster = await loadRoster(ctx.db, session.id);
   const confirmed = confirmedOf(roster);
   const organizerId = await organizerIdOf(ctx.db, group);
+  // Zip 188 (server/autoFinalize.ts): the clock's own finalize looks once more at the seats just read (4 in, no I paid waiting). A tap: null, nothing.
+  auto?.check(roster, organizerId);
   // Zip 42 "Guest spot": a guest who played counts in N like any player and the seat pays for two (units). Round 2 (Alex): each person is
   // marked on their own; a guest who did not play comes off (the host keeps one share), and a host who did not play takes the guest out too.
   // No guest: N is the people marked played and every seat is one share, exactly as before.
@@ -142,7 +145,7 @@ export async function applyFinalize(ctx: Ctx, group: GroupRow, session: SessionR
     ctx.db
       .prepare(
         `UPDATE sessions SET finalized_at = ?1, final_price_cents = ?2, final_played_count = ?3, updated_at = ?1
-         WHERE id = ?4 AND finalized_at IS NULL AND status <> 'canceled' AND ${MONEY_STATE(session.id, guests)} = ?5`,
+         WHERE id = ?4 AND finalized_at IS NULL AND status <> 'canceled' AND ${MONEY_STATE(session.id, guests)} = ?5${auto ? ` AND ${auto.guard}` : ''}`,
       )
       .bind(now, price, n, session.id, state),
     ...confirmed.map((r) => {
@@ -268,6 +271,7 @@ export async function applyFinalize(ctx: Ctx, group: GroupRow, session: SessionR
   const plan = extra === null ? null : extensionPlan(ctx.db, { groupId: group.id, session, roster, organizerId, playedIds, minutes: extra, nowIso: now, guard: claimed, guestsOut });
   const planAt = statements.length;
   if (plan) statements.push(...plan.statements);
+  if (auto) statements.push(auto.mark(claimed));
   const results = await ctx.db.batch(statements);
   const [claim] = results;
   if (claim.meta.changes !== 1) {
@@ -276,7 +280,7 @@ export async function applyFinalize(ctx: Ctx, group: GroupRow, session: SessionR
     if (fresh?.status === 'canceled') throw new HttpError(409, 'session_canceled', 'This game was canceled, so there is nothing to finalize.');
     throw new HttpError(409, 'changed', 'Someone just changed this game. Look again and finalize.');
   }
-  await audit(ctx.db, group.id, session.id, 'session_finalized', { played: n, priceCents: price, creditBackCents: backs.reduce((s, b) => s + b.cents, 0) }, now);
+  await audit(ctx.db, group.id, session.id, 'session_finalized', { played: n, priceCents: price, creditBackCents: backs.reduce((s, b) => s + b.cents, 0), ...(auto ? { auto: true } : {}) }, now);
   // A share whose seat changed under the tap (a second phone paying it at that moment) was left as it was: say so (Reopen and redo fixes it).
   const extSkipped = plan ? plan.changes.filter((_, i) => results[planAt + plan.seatStatement[i]]?.meta.changes !== 1).map((c) => c.name) : [];
   if (plan && (plan.minutes > 0 || plan.changes.length > 0)) await auditPlan(ctx.db, group.id, session.id, plan, now, 'finalize');

@@ -571,3 +571,11 @@ SPEED GUARD (Zip 143, Dec 9): `npm test` fails if admin Home goes above 3 databa
 - ALERTS STILL WORK: no Telegram went out for 14 days: one short "Alerts still work." Not when Alerts or Smart alerts are off.
 - HOLIDAY "hours confirmed?": confirms itself once CourtReserve shows any court booked that day. It never un-confirms, and once Alex undid it by hand it leaves that game alone.
 - OUTSIDE CHECK: GitHub looks at the site every 2 hours and emails Alex through a GitHub issue (docs/DEPLOY.md, "The outside check"). `/api/up` must never carry a name, a game, money or a count.
+
+## A game finalizes itself at noon the next day (Zip 188, Alex Dec 23, 2026; the code is the truth: shared/autoFinalize.ts, server/autoFinalize.ts)
+- Behind the switch "Auto finalize" (OFF until Alex turns it on). Off: the clock and the cards are as before.
+- The Finalize card on Home says "Finalizes itself Wed at noon". Untouched, the 5 minute clock finalizes the game at 12:00 noon Eastern the day after the date it STARTED on (a 10:30 PM game that ends past midnight is still that evening's), exactly as "Everyone played": the same code (server/finalize.ts applyFinalize), prices, credit, guests, late drops and History. History reads "Tue, Oct 27 finalized automatically: 5 played, $11 each". Reopen works as always. One game per clock tick: two games one night go at 12:00 and 12:05.
+- NEVER by itself: fewer than 4 in (guests and Alex count); any I paid not confirmed on the game, also on a seat that dropped out (the card says whose; confirmed after noon, the game goes 15 minutes later); a canceled game; a game finalized before, also one Alex reopened (it is his from then on); a game never marked Booked until Alex taps "Yes, we played"; a game that ended before the switch went on (NO BACKFILL; off and on again starts over) or more than 8 days ago.
+- Edit players open: noon waits 30 minutes from the tap. Any change to the game or a seat just before or after noon: it waits 15 minutes from the last one.
+- After it did, and only if credit went back: a green card "Tue, Oct 27 was finalized" with how many played, the price, the credit back and who. The X only hides it. None after a finalize by hand, none after a Reopen, not counted in the Home badge.
+- The separate "finalize who played" reminder card (10:30 PM) is gone for good, switch on or off: one card per game.
