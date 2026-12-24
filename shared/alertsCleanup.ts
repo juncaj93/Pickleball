@@ -125,7 +125,8 @@ export function readSpotParam(v: string | null | undefined): { tournamentId: str
 // ---------- Items 8 and 9: the two admin Home cards ----------
 /** Item 8: "Every score is in": the card's words. */
 export function tourDoneWords(name: string): { title: string; sub: string } {
-  return { title: `${name}: every score is in`, sub: 'Finish it: who played, winners, standings and prizes.' };
+  // Zip 193: the tournament's own name, without a leading "The", so it stays on one line.
+  return { title: name.replace(/^the\s+(?=\S)/i, ''), sub: 'Finalize winners and prizes' };
 }
 
 /**
@@ -138,7 +139,7 @@ export function prizesOver(o: { prizeCents: number; ticketsCents: number; refund
   return o.refunded && o.prizeCents > 0 && o.prizeCents > o.ticketsCents;
 }
 
-export function prizesOverWords(prizeCents: number, ticketsCents: number): { title: string; sub: string } {
+export function prizesOverWords(prizeCents: number, ticketsCents: number): { title: string; lines: string[] } {
   const d = (c: number) => `$${(c / 100).toFixed(c % 100 === 0 ? 0 : 2)}`;
-  return { title: 'Prizes are more than the ticket money', sub: `After a refund: prizes ${d(prizeCents)}, tickets ${d(ticketsCents)}. Nothing changes until you do.` };
+  return { title: 'Prizes > tickets', lines: [`Prizes = ${d(prizeCents)}`, `Tickets = ${d(ticketsCents)}`] };
 }

@@ -1,3 +1,13 @@
+import type { ComponentProps } from 'react';
+import { AlertCard } from '../../AlertCard';
+import { useX } from './alertDismiss';
+
+/** Zip 193: an alert card with the X that only hides it. `x`: the card and its situation (a change shows it again). */
+export function XAlert({ x, ...card }: { x: [string, string] } & ComponentProps<typeof AlertCard>) {
+  const { gone, onX } = useX()(...x);
+  return gone ? null : <AlertCard {...card} onX={onX} />;
+}
+
 /**
  * After one X, the next card slides up under the finger: taps on any X are ignored for this long, so a
  * double tap hides one card, not two.

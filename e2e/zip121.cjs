@@ -285,19 +285,39 @@ async function sweep(b, name, { clips = [] } = {}) {
       await ctx.close();
     });
 
-    await check('C Fix time: the usual Change time, then the Moved text; the card goes', async () => {
+    await check('C Zip 193: the read fixes the time by itself: a green card with only an X, which hides it', async () => {
       const r = await b.stage('zip121_fixtime');
       assert(r.ok, `stage: ${JSON.stringify(r)}`);
+      const { page, errors, ctx } = await b.adminHome({ width: 390, height: 1400 });
+      const c = page.locator(`[data-cr-fixed="${r.game}"]`);
+      assert((await c.count()) === 1 && (await card(page, 'mismatch').count()) === 0, 'the green card, no mismatch card');
+      assert(/^Time fixed to 7:30 PM \w{3}, \w{3} \d+ · was 8 PM$/.test(flat(await c.innerText())), await c.innerText());
+      assert((await c.locator('button').count()) === 1, 'only the X');
+      await c.locator('.ac-x').click();
+      await c.waitFor({ state: 'detached', timeout: 8000 });
+      await page.waitForTimeout(800);
+      await ctx.close();
+      const again = await b.adminHome({ width: 390, height: 1400 });
+      assert((await again.page.locator(`[data-cr-fixed="${r.game}"]`).count()) === 0, 'back on another phone');
+      assert(!errors.length && !again.errors.length, [...errors, ...again.errors].join('; '));
+      await again.ctx.close();
+    });
+
+    await check('C Fix time (a game that matched and was then moved by hand): the usual Change time, then the Moved text; the card goes', async () => {
+      const r = await b.stage('zip121_fixtime');
+      const g = (await b.call('GET', '/api/admin/dashboard')).sessions.find((s) => s.id !== r.game && s.bookingStatus === 'booked' && !s.state.flags.started && !s.state.flags.canceled);
+      const by = (iso, min) => new Date(Date.parse(iso) + min * 60_000).toISOString();
+      await b.call('PUT', `/api/admin/sessions/${g.id}/time`, { startsAt: by(g.startsAt, -30), endsAt: by(g.endsAt, -30) });
       const { page, errors, ctx } = await b.adminHome({ width: 390, height: 1400 });
       const c = card(page, 'mismatch');
       assert((await c.count()) === 1, 'the card');
       const sub = flat(await c.innerText());
-      assert(/Time does not match/.test(sub) && /site says 8:00 PM, CourtReserve says 7:30 PM/.test(sub), sub);
+      assert(/Time does not match/.test(sub) && /site says 7:30 PM, CourtReserve says 8:00 PM/.test(sub), sub);
       const puts = [];
       page.on('request', (q) => q.method() === 'PUT' && puts.push([q.url(), q.postData()]));
       await c.locator('[data-cr-action="fix_time"]').click();
       await page.locator('dialog[open]').last().waitFor({ timeout: 10000 });
-      assert(puts.length === 1 && puts[0][0].endsWith(`/api/admin/sessions/${r.game}/time`), `one Change time: ${JSON.stringify(puts)}`);
+      assert(puts.length === 1 && puts[0][0].endsWith(`/api/admin/sessions/${g.id}/time`), `one Change time: ${JSON.stringify(puts)}`);
       const body = JSON.parse(puts[0][1]);
       assert(Date.parse(body.endsAt) - Date.parse(body.startsAt) === 2 * 3600_000, 'the end moved with the start (2 hours)');
       assert(/moved|Moved|new time/i.test(flat(await page.locator('dialog[open]').last().innerText())), 'the Moved text sheet');

@@ -262,7 +262,7 @@ async function main() {
     await card.waitFor({ timeout: 10000 });
     assert((await card.locator('.ac-title').innerText()) === 'Reopened for 9:00 PM', 'title');
     assert((await card.locator('.ac-sub').innerText()) === '3 of 4 signed up. Text the group.', 'sub');
-    const text = await card.locator('[data-sc-preview]').innerText();
+    const text = decodeURIComponent((await card.locator('[data-sc-text]').getAttribute('href')).split('body=')[1]);
     assert(text.startsWith('Hey guys, we canceled to avoid fees since we were down 1. A few courts are open tonight @ 9pm (instead of 8pm), so I reopened signups for 9pm.\n\nIf 4 sign up and pay'), text);
     const href = await card.locator('[data-sc-text]').getAttribute('href');
     assert(/^sms:\?&?body=|^sms:\?body=|^sms:&body=/.test(href) || href.startsWith('sms:'), href);

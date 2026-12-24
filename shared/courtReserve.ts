@@ -33,6 +33,12 @@ export const CR_HOLD = 'cr_hold';
 export const CR_KEEP = 'cr_keep';
 /** Per game: "Remind me" on the No court card (`at` = when tapped). */
 export const CR_REMIND = 'cr_remind';
+/**
+ * Zip 193, per game: the booking start this game has had (detail: "<booking start>|<the site's start before the read fixed it>"; nothing after the
+ * "|" when the times already matched). One fix per booking time: while the booking still starts then, the game is never moved to it again. Alex
+ * gave a fixed game another time: no card either. Alex moved a game that matched: "Time does not match", as always, and only he fixes it.
+ */
+export const CR_FIXED = 'cr_fixed';
 /** Per tournament (no game): "Got it" on the may run long card: "cr_long:<tournament id>", detail = the plan end it was tapped for. */
 export const CR_LONG_PREFIX = 'cr_long:';
 /** Every task name above starts with this (one LIKE reads them all). */
@@ -209,6 +215,8 @@ export interface CrMarks {
   remind: ReadonlyMap<string, string>;
   /** Got it on the may run long card: tournament id to the plan end (minutes) it was tapped for. */
   gotIt: ReadonlyMap<string, number>;
+  /** Zip 193: game id to the booking start it has had, and the start before the read fixed it ('': it matched by itself). CR_FIXED. */
+  fixed?: ReadonlyMap<string, { to: string; from: string }>;
 }
 
 export const NO_MARKS: CrMarks = { seen: new Map(), gone: new Set(), hold: new Map(), keep: new Map(), remind: new Map(), gotIt: new Map() };
@@ -317,6 +325,8 @@ export interface SyncPlan {
   forget: string[];
   /** The booking came back: the Court is gone card goes (and may be told again if it vanishes again). */
   back: string[];
+  /** Zip 193: games whose time matches their booking for the first time (the CR_FIXED mark). */
+  matched: { id: string; start: string }[];
 }
 
 /**
@@ -325,7 +335,7 @@ export interface SyncPlan {
  * booked it). Nothing is ever canceled or deleted here, and a broken or empty read never gets this far (the server keeps the last good copy).
  */
 export function syncPlan(i: CrInput): SyncPlan {
-  const out: SyncPlan = { book: [], unbook: [], create: [], waiting: 0, seen: [], dropHold: [], forget: [], back: [] };
+  const out: SyncPlan = { book: [], unbook: [], create: [], waiting: 0, seen: [], dropHold: [], forget: [], back: [], matched: [] };
   for (const d of daysOf(i)) {
     // A tournament night's bookings belong to the tournament (rule 3), never to a game on that date: such a game is left exactly as it is
     // (never booked, never unbooked, its marks kept).
@@ -353,6 +363,7 @@ export function syncPlan(i: CrInput): SyncPlan {
           out.book.push({ id: g.id, uid: ev.uid, court: courtChanges ? court : null, courtFrom: moved ? g.court : null, wasBooked: g.booked, ...(courtsChange ? { courts: cal.courts, court2: cal.court2 } : {}) });
         if (i.marks.seen.get(g.id) !== ev.uid) out.seen.push({ id: g.id, uid: ev.uid });
         if (i.marks.gone.has(g.id)) out.back.push(g.id);
+        if (p.exact && i.marks.fixed?.get(g.id)?.to !== ev.start) out.matched.push({ id: g.id, start: ev.start });
         continue;
       }
       // Alex already said Not booked for this booking: it going away changes nothing more (the marks just go).
@@ -390,7 +401,7 @@ export function courtSet(courts: readonly number[]): { list: number[]; court: nu
 
 // ---------- What to show and send ----------
 export type CrIssue =
-  | { kind: 'mismatch'; id: string; date: string; siteStart: string; crStart: string; crEnd: string }
+  | { kind: 'mismatch'; id: string; date: string; siteStart: string; crStart: string; crEnd: string; /** Zip 193 (CR_FIXED): Alex moved it off this booking time himself, after the read fixed it (no card) or after it matched. */ byHand?: 'fixed' | 'matched' }
   | { kind: 'two'; date: string; starts: string[] }
   | { kind: 'two_courts'; date: string; id: string | null; start: string; courts: number[] }
   | { kind: 'gone'; id: string; date: string; start: string; inCount: number }
@@ -420,6 +431,20 @@ export function courtOpensMs(startMs: number, tz: string, lead = BOOKING_LEAD_DA
   const p = localParts(startMs, tz);
   const d = new Date(Date.UTC(p.year, p.month - 1, p.day - lead));
   return zonedTimeToUtc(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), 7, 0, tz);
+}
+
+/** Zip 193: a time the calendar read fixed by itself ("Time fixed to 8:30 PM"), while the game still has that time. */
+export interface CrFixed {
+  id: string;
+  start: string;
+  from: string;
+}
+
+export function fixedTimes(games: readonly CrGame[], marks: CrMarks, nowMs: number): CrFixed[] {
+  return games
+    .filter((g) => !g.canceled && Date.parse(g.startsAt) > nowMs && marks.fixed?.get(g.id)?.to === g.startsAt && !!marks.fixed.get(g.id)!.from)
+    .map((g) => ({ id: g.id, start: g.startsAt, from: marks.fixed!.get(g.id)!.from }))
+    .sort((a, b) => a.start.localeCompare(b.start));
 }
 
 /** At most this many No court cards (soonest first), as the old "no court yet" did. */
@@ -458,7 +483,10 @@ export function courtIssues(i: CrInput): CrIssue[] {
     for (const g of d.live) {
       const p = d.pair.get(g.id);
       // Rule 5: one game and one booking that day at different times.
-      if (p && !p.exact && (g.booked || i.marks.hold.get(g.id) !== p.ev.uid)) out.push({ kind: 'mismatch', id: g.id, date: d.date, siteStart: g.startsAt, crStart: p.ev.start, crEnd: p.ev.end });
+      if (p && !p.exact && (g.booked || i.marks.hold.get(g.id) !== p.ev.uid)) {
+        const had = i.marks.fixed?.get(g.id);
+        out.push({ kind: 'mismatch', id: g.id, date: d.date, siteStart: g.startsAt, crStart: p.ev.start, crEnd: p.ev.end, ...(had?.to === p.ev.start ? { byHand: had.from ? ('fixed' as const) : ('matched' as const) } : {}) });
+      }
       // Rule 8: the booking vanished with players in (the mark is written by the read that saw it go), until it comes back or Keep.
       if (!p && i.marks.gone.has(g.id) && g.inCount > 0 && !g.booked && !i.marks.keep.has(g.id) && !g.hiddenFromList) {
         out.push({ kind: 'gone', id: g.id, date: d.date, start: g.startsAt, inCount: g.inCount });
@@ -644,6 +672,7 @@ export function marksFrom(rows: readonly { session_id: string | null; task: stri
   const keep = new Map<string, string>();
   const remind = new Map<string, string>();
   const gotIt = new Map<string, number>();
+  const fixed = new Map<string, { to: string; from: string }>();
   for (const r of rows) {
     if (r.session_id) {
       if (r.task === CR_SEEN) seen.set(r.session_id, r.detail ?? '');
@@ -651,12 +680,16 @@ export function marksFrom(rows: readonly { session_id: string | null; task: stri
       else if (r.task === CR_HOLD) hold.set(r.session_id, r.detail ?? '');
       else if (r.task === CR_KEEP) keep.set(r.session_id, r.at);
       else if (r.task === CR_REMIND) remind.set(r.session_id, r.at);
+      else if (r.task === CR_FIXED) {
+        const [to, from] = (r.detail ?? '').split('|');
+        if (to) fixed.set(r.session_id, { to, from: from ?? '' });
+      }
     } else if (r.task.startsWith(CR_LONG_PREFIX)) {
       const n = Number(r.detail);
       if (Number.isFinite(n)) gotIt.set(r.task.slice(CR_LONG_PREFIX.length), n);
     }
   }
-  return { seen, gone, hold, keep, remind, gotIt };
+  return { seen, gone, hold, keep, remind, gotIt, fixed };
 }
 
 /** Minutes after midnight (Eastern) of an ISO time, for the tournament card. */

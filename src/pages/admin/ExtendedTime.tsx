@@ -16,7 +16,8 @@ import { venmoRequestLinks } from '../../../shared/venmoRequest';
 import { unconfirmedPaidWarning } from '../../../shared/credit';
 import { api, isIOS, openVenmo } from '../../lib';
 import { Pickleball } from '../../ui';
-import { AcIcon, AcTitle } from '../../AlertCard';
+import { AcIcon, AcTitle, AcX } from '../../AlertCard';
+import { useX } from './alertDismiss';
 import type { AdminCtx } from '../Admin';
 import { useAction } from './action';
 import '../../extended-time.css';
@@ -225,6 +226,9 @@ export function ExtensionOwedCard({ ctx }: { ctx: AdminCtx }) {
 function OwedCard({ ctx, rows }: { ctx: AdminCtx; rows: Owed[] }) {
   const { run, busy } = useAction(ctx);
   const cards = ctx.d.alertCards === true;
+  // Zip 193: the X hides the card until who owes, or how much, changes.
+  const x = useX()('extra', rows.map((r) => `${r.sessionId}:${r.playerId}:${r.owedCents}`).sort().join(','));
+  if (x.gone) return null;
   const phones = rows.map((r) => ctx.d.players.find((p) => p.id === r.playerId)?.phone).filter((x): x is string => !!x);
   const remindBody = `Hey, you owe for the extra court time we added. It goes on your next game, or pay any time: ${siteAddress(ctx.d.group.playerLink)}`;
   const remind = phones.length > 0 ? smsHref(phones.join(','), remindBody, isIOS) : null;
@@ -261,6 +265,7 @@ function OwedCard({ ctx, rows }: { ctx: AdminCtx; rows: Owed[] }) {
               Remind
             </a>
           )}
+          <AcX label="Extra time" onX={x.onX} />
         </div>
         <ExtRows ctx={ctx} rows={rows} busy={busy} pay={pay} />
       </article>

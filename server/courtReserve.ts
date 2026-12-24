@@ -9,8 +9,9 @@
 //  - A broken or empty read keeps the last good copy and every status as it was. Zip 138: ONE Telegram, only once reads have failed for an hour in a row
 //    (a shorter blip sends nothing, and no "back" either), then quiet until a read works again.
 //    Zip 134: the read that works again sends ONE "CourtReserve calendar is back." only when that Telegram actually went out.
-//  - Never cancels, deletes or moves a game; never changes money, seats, tickets, scores or tournament data. It sets a game's court status
+//  - Never cancels or deletes a game; never changes money, seats, tickets, scores or tournament data. It sets a game's court status
 //    and court (as Edit game does), and creates a missing game (as Add game does) with Alex in (as his own In does).
+//  - Zip 193: a game at another time than its booking moves to the booking's start by itself, once per booking time (fixTimes below).
 import { holidayFor } from '../shared/holidays';
 import {
   BACK_DUE_TASK,
@@ -22,6 +23,7 @@ import {
   COURTRESERVE_SYNC,
   CR_FAKE_TASK,
   CR_FEED_TASK,
+  CR_FIXED,
   CR_GONE,
   CR_HOLD,
   CR_KEEP,
@@ -42,6 +44,7 @@ import {
   DOWN_SINCE_TASK,
   type FeedCopy,
   feedVersion,
+  fixedTimes,
   issueWords,
   marksFrom,
   MAX_ALERTS_PER_POLL,
@@ -61,6 +64,7 @@ import type { D1Database, D1PreparedStatement } from './db';
 import { HttpError } from './http';
 import { isPretend } from './pretend';
 import { audit, defaultDeadline, getSession, type GroupRow, organizerIdOf, type SessionRow, settingsOf, visibleFrom } from './repo';
+import { moveGame, priceChanges } from './moveGame';
 import { joinSession } from './roster';
 import { hasGuestColumns, SEAT_HEADS } from './guestSpot';
 import { viewOnlyCookie } from './viewOnly';
@@ -232,11 +236,13 @@ export interface PollResult {
   sent: number;
   /** Games whose court status this read changed, and to what (the clock's old alerts then read the new status). */
   status: Map<string, 'booked' | 'needs_booking'>;
+  /** Zip 193: games this read moved to their booking's start: the row's new times. */
+  moved: Map<string, Pick<SessionRow, 'starts_at' | 'ends_at' | 'cancellation_deadline_at' | 'admin_decision' | 'decision_at'>>;
   /** Zip 123: the bookings this read went by (the good read, else the last good copy), so the clock can keep booking pings quiet. */
   events?: readonly CrEvent[];
 }
 
-const EMPTY = (read: PollResult['read']): PollResult => ({ read, created: 0, booked: 0, unbooked: 0, sent: 0, status: new Map() });
+const EMPTY = (read: PollResult['read']): PollResult => ({ read, created: 0, booked: 0, unbooked: 0, sent: 0, status: new Map(), moved: new Map() });
 
 /** Who may get the Telegrams now: the clock passes its own answer; a Home read works it out (never from the demo, Pretend or view only). */
 export type AlertGate = boolean | 'check';
@@ -325,7 +331,7 @@ async function pollInner(ctx: Ctx, group: GroupRow, alerts: AlertGate, outbox: G
   const games = loaded.sessions.map((s) => gameOf(s, loaded.counts));
   const input: CrInput = { nowMs: ctx.nowMs, tz: group.timezone, events: read.events, games, tours: loaded.tours, marks, bookingLeadDays: settingsOf(group).bookingLeadDays };
   const plan = syncPlan(input);
-  const result: PollResult = { read: 'ok', created: 0, booked: 0, unbooked: 0, sent: 0, status: new Map(), events: read.events };
+  const result: PollResult = { read: 'ok', created: 0, booked: 0, unbooked: 0, sent: 0, status: new Map(), moved: new Map(), events: read.events };
   const byId = new Map(loaded.sessions.map((s) => [s.id, s]));
   const markOps: ReturnType<D1Database['prepare']>[] = [];
   const delMark = (id: string, task: string) => ctx.db.prepare("DELETE FROM task_log WHERE session_id = ? AND task = ? AND kind = 'mark'").bind(id, task);
@@ -402,6 +408,7 @@ async function pollInner(ctx: Ctx, group: GroupRow, alerts: AlertGate, outbox: G
   for (const x of plan.seen) markOps.push(delMark(x.id, CR_SEEN), addMark(x.id, CR_SEEN, x.uid));
   for (const id of plan.dropHold) markOps.push(delMark(id, CR_HOLD));
   for (const id of plan.forget) markOps.push(delMark(id, CR_SEEN));
+  for (const x of plan.matched) markOps.push(delMark(x.id, CR_FIXED), addMark(x.id, CR_FIXED, `${x.start}|`));
   for (const id of plan.back) {
     markOps.push(delMark(id, CR_GONE), ctx.db.prepare("DELETE FROM task_log WHERE session_id = ? AND task = ? AND kind IN ('sent', 'failed')").bind(id, CR_GONE));
   }
@@ -430,24 +437,58 @@ async function pollInner(ctx: Ctx, group: GroupRow, alerts: AlertGate, outbox: G
     if (n > 0) await dropDue();
   }
 
-  // The Telegrams, from the games as they are now (this read's changes applied).
-  if (sendOk) {
+  // The games as they are now (this read's changes applied): what still does not match is fixed, then the Telegrams.
+  const now = () => {
     const nowGames = games.map((g) => {
       const st = result.status.get(g.id);
-      return st ? { ...g, booked: st === 'booked' } : g;
+      const m = result.moved.get(g.id);
+      return st || m ? { ...g, ...(st ? { booked: st === 'booked' } : {}), ...(m ? { startsAt: m.starts_at, endsAt: m.ends_at } : {}) } : g;
     });
     const nowMarks = marksFrom(
       loaded.rows
         .filter((r) => r.kind === 'mark' && !(r.task === CR_GONE && plan.back.includes(r.session_id ?? '')))
         .concat(plan.unbook.filter((u) => u.gone).map((u) => ({ session_id: u.id, task: CR_GONE, kind: 'mark', detail: null, at: ctx.nowIso }))),
     );
-    const now: CrInput = { ...input, games: nowGames, marks: { ...nowMarks, keep: new Map([...nowMarks.keep].filter(([id]) => !plan.unbook.some((u) => u.gone && u.id === id))) } };
-    const list = crAlerts(now, plan, courtIssues(now), { bookings: COURTRESERVE_CANCEL_URL });
+    return { ...input, games: nowGames, marks: { ...nowMarks, keep: new Map([...nowMarks.keep].filter(([id]) => !plan.unbook.some((u) => u.gone && u.id === id))) } } satisfies CrInput;
+  };
+  await fixTimes(ctx, group, courtIssues(now()), byId, result);
+  if (sendOk) {
+    const at = now();
+    const list = crAlerts(at, plan, courtIssues(at), { bookings: COURTRESERVE_CANCEL_URL });
     // Zip 123: a game's own Telegram (Court changed, Court is gone, still booked) waits in the clock's outbox, to go with that game's others.
-    const startOf = new Map(loaded.sessions.map((s) => [s.id, s.starts_at]));
+    const startOf = new Map(at.games.map((g) => [g.id, g.startsAt]));
     result.sent += await send(ctx, group, list, loaded.rows.filter((r) => !(r.task === CR_GONE && plan.back.includes(r.session_id ?? ''))), outbox, startOf);
   }
   return result;
+}
+
+/**
+ * Zip 193: each game whose time does not match its booking moves to the booking's start (the same length), as "Fix time" does, so the players
+ * are asked to confirm. Once per booking time (the CR_FIXED mark), and never over a time Alex gave the game himself. Never a game that started, is canceled or finalized, another day, or a
+ * move that changes the price. A refused move (the venue hours, another game at that time) leaves the "Time does not match" card.
+ */
+async function fixTimes(ctx: Ctx, group: GroupRow, issues: readonly CrIssue[], byId: ReadonlyMap<string, SessionRow>, result: PollResult): Promise<void> {
+  for (const x of issues) {
+    if (x.kind !== 'mismatch' || x.byHand) continue;
+    const s = byId.get(x.id);
+    const startsAt = x.crStart;
+    const start = Date.parse(startsAt);
+    if (!s || s.finalized_at || s.status === 'canceled' || Date.parse(s.starts_at) <= ctx.nowMs || start <= ctx.nowMs) continue;
+    if (dayKey(start, group.timezone) !== dayKey(Date.parse(s.starts_at), group.timezone)) continue;
+    const endsAt = new Date(start + Date.parse(s.ends_at) - Date.parse(s.starts_at)).toISOString();
+    if (priceChanges(group, s, startsAt, endsAt)) continue;
+    try {
+      if (!(await moveGame(ctx, group, s, startsAt, endsAt, { source: 'courtreserve' }))) continue;
+    } catch (err) {
+      if (err instanceof HttpError) continue;
+      throw err;
+    }
+    await ctx.db.batch([
+      ctx.db.prepare("DELETE FROM task_log WHERE session_id = ? AND task = ? AND kind = 'mark'").bind(s.id, CR_FIXED),
+      ctx.db.prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) VALUES (?, ?, ?, ?, 'mark', ?, ?)").bind(newId(), group.id, s.id, CR_FIXED, `${startsAt}|${s.starts_at}`, ctx.nowIso),
+    ]);
+    result.moved.set(s.id, { starts_at: startsAt, ends_at: endsAt, cancellation_deadline_at: defaultDeadline(startsAt, settingsOf(group)), admin_decision: null, decision_at: null });
+  }
 }
 
 /** The copy and the "last read" time. The version row (the screen's 5 second check sees its name) changes only with the bookings. */
@@ -626,7 +667,13 @@ export function courtReserveHome(
   const marks = marksFrom(rows.filter((r) => r.kind === 'mark'));
   const games = sessions.filter((s) => Date.parse(s.starts_at) > ctx.nowMs).map((s) => gameOf(s, counts));
   const issues = courtIssues({ nowMs: ctx.nowMs, tz: group.timezone, events: copy?.events ?? [], games, tours: tourEnd ? [tourEnd] : [], marks, bookingLeadDays: settingsOf(group).bookingLeadDays });
-  const view: CourtReserveView = { cards: issues.map((x) => ({ ...x, ...issueWords(x, group.timezone), key: issueKey(x) })), ...(copy ? { read: true as const } : {}) };
+  // Zip 193: a game Alex moved on after its time was fixed: no card for that booking time.
+  const quiet = (x: CrIssue) => x.kind === 'mismatch' && x.byHand === 'fixed';
+  const offTime = issues.flatMap((x) => (x.kind === 'mismatch' && quiet(x) ? [x.id] : []));
+  const view: CourtReserveView = { cards: issues.filter((x) => !quiet(x)).map((x) => ({ ...x, ...issueWords(x, group.timezone), key: issueKey(x) })), ...(copy ? { read: true as const } : {}) };
+  const fixed = fixedTimes(games, marks, ctx.nowMs);
+  if (fixed.length) view.fixed = fixed;
+  if (offTime.length) view.offTime = offTime;
   if (courtReservePreview(ctx)) {
     // The visible fake: what the last reads would have sent on Telegram (newest first), never sent.
     view.wouldSend = rows

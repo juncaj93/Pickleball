@@ -27,6 +27,8 @@ import { api, ApiError, useNow } from '../../lib';
 import { BANNER_TIMING } from '../../ui';
 import { flushHold, startHold, undoHold, UNDO_MS } from '../../hold';
 import { AlertCard } from '../../AlertCard';
+import { useX } from './alertDismiss';
+import { confirmAlertKey, confirmAlertSig } from './alertDismissCore';
 import { Chip, ConfirmDialog, CourtIcon, CourtReserveLink, Notice, PlayersLine, Sheet, SmsDraft, useToast } from '../../ui';
 import { useInstant } from '../../InstantTaps';
 import { type CourtKind, type CourtSwitch as CourtSwitchValue, courtStatus, courtSwitchOf } from '../../../shared/court';
@@ -186,6 +188,9 @@ export function TimeCheck({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
   // TEXTS_R2: "Pickleball tomorrow is confirmed @ 7:30pm!" with line breaks. Off: the words as they were.
   const body = ctx.d.textsR2 === true ? stillInTextR2(s.startsAt, tz, Date.parse(ctx.d.now), siteAddress(ctx.d.group.playerLink)) : stillInText(s.startsAt, tz, siteAddress(ctx.d.group.playerLink));
   const one = c.waiting.length === 1 ? c.waiting[0] : null;
+  // Zip 193: the X, with the same memory as the line on the round 2 card (CardR2.tsx).
+  const x = useX()(confirmAlertKey(s.id), confirmAlertSig(s.startsAt, c.waiting.map((w) => w.playerId)));
+  if (x.gone) return null;
   // Zip 11, Alert cards: a purple (texting) card inside the game card: "Confirmed 2 of 3", "Waiting on Dan", Text Dan (one Text per person).
   if (ctx.d.alertCards === true) {
     return (
@@ -194,6 +199,7 @@ export function TimeCheck({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
         tone="purple"
         icon="clock"
         className="ts-check-ac"
+        onX={x.onX}
         data={{ 'data-time-check': true }}
         title={`Confirmed ${c.confirmedCount} of ${c.inCount}`}
         sub={c.waiting.length > 0 ? `Waiting on ${c.waiting.map((w) => w.name).join(', ')}` : undefined}
@@ -394,25 +400,25 @@ export function ShortPanel({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
         actions={
           <>
             <button className="ac-btn ac-out" disabled={busy} onClick={() => ctx.open('edit', s.id)}>
-              Edit game
+              Edit
             </button>
             <button className="ac-btn ac-out" data-ac-tone="red" disabled={busy} onClick={() => ctx.open('cancel', s.id)}>
-              Cancel game
+              Cancel
             </button>
-            {booked && (
-              <a className="ac-btn" data-ac-tone="blue" href={COURTRESERVE_CANCEL_URL} target="_blank" rel="noopener noreferrer">
-                Cancel court
-                <span className="sr-only"> (opens CourtReserve)</span>
-              </a>
-            )}
             <button
               className="ac-btn ac-out"
               data-ac-tone="gray"
               disabled={busy}
               onClick={() => run(() => api('POST', `/api/admin/sessions/${s.id}/decision`, { decision: 'keep' }), 'Keeping it as is')}
             >
-              Keep as is
+              Keep
             </button>
+            {booked && (
+              <a className="ac-btn ac-wide" data-ac-tone="blue" href={COURTRESERVE_CANCEL_URL} target="_blank" rel="noopener noreferrer">
+                Cancel court
+                <span className="sr-only"> (opens CourtReserve)</span>
+              </a>
+            )}
           </>
         }
       >

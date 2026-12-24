@@ -9,6 +9,8 @@ import { groupName, totalLabel } from '../../../shared/tournamentSchedule';
 import { api, ApiError, VIEW_ONLY_MESSAGE } from '../../lib';
 import { orNothing } from '../../staleFile';
 import { AlertCard } from '../../AlertCard';
+import { useX } from './alertDismiss';
+import { XAlert } from './DismissX';
 import { Sheet, useToast } from '../../ui';
 import type { AdminCtx } from '../Admin';
 import './tournament-day.css';
@@ -93,11 +95,14 @@ function CloseCheckCard({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
   // One tap to the other court count (before the teams are published): 1 court is enough, or 2 courts make it fit.
   const to = c.kind === 'extra_court' ? 1 : c.kind === 'tight' && t.chosenCourts === 1 ? 2 : null;
   const canChange = to !== null && t.day?.phase !== 'published';
+  const x = useX()(`close:${t.id}`, c.text);
+  if (x.gone) return null;
   return (
     <AlertCard
       as="section"
       tone="amber"
       icon={c.kind === 'extra_court' ? 'court' : 'info'}
+      onX={x.onX}
       label="Plan check"
       title={c.text}
       sub={c.kind === 'few' ? 'Cancel or reschedule is on the card below.' : undefined}
@@ -113,7 +118,7 @@ function CloseCheckCard({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
   );
 }
 
-/** Tickets have closed with an even number on Locked doubles: one tap drafts the teams. */
+/** (No X here or on Teams need a change: each button is the only way to that step of the night. Lock teams has one: Partner requests has the same button.) Tickets have closed with an even number on Locked doubles: one tap drafts the teams. */
 function DraftPrompt({ ctx, t, d }: { ctx: AdminCtx; t: AdminTournamentView; d: AdminDayView }) {
   const { busy, save } = useSave(ctx);
   return (
@@ -137,7 +142,8 @@ function DraftPrompt({ ctx, t, d }: { ctx: AdminCtx; t: AdminTournamentView; d: 
 function LockPrompt({ ctx, t, d }: { ctx: AdminCtx; t: AdminTournamentView; d: AdminDayView }) {
   const { busy, save } = useSave(ctx);
   return (
-    <AlertCard
+    <XAlert
+      x={[`lock:${t.id}`, `${d.lockedIn}`]}
       as="section"
       tone="green"
       icon="person"
@@ -496,7 +502,7 @@ function NightControls({ ctx, t, d }: { ctx: AdminCtx; t: AdminTournamentView; d
   return (
     <>
       {d.paused && (
-        <AlertCard as="section" tone="blue" icon="clock" label="Paused" title="Paused. Players see it." data={{ 'data-tm-paused': true }} />
+        <XAlert x={[`paused:${t.id}`, `${round}`]} as="section" tone="blue" icon="clock" label="Paused" title="Paused. Players see it." data={{ 'data-tm-paused': true }} />
       )}
       {/* Zip 58: a tie for a playoff place (the wheel, or the organizer's picks), first. */}
       <AdminTieCards ctx={ctx} t={t} d={d} />

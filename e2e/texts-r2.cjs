@@ -214,7 +214,7 @@ async function main() {
     const { ctx, page } = await openAdmin({ query: '?textsr2=on' });
     const card = page.locator('article', { hasText: 'Two in' }).first();
     assert(!/Text this alert to yourself/.test(await card.innerText()), 'the yourself item still shows');
-    assert(/Keep as is/.test(await card.innerText()), 'the rest of the panel went too');
+    assert(/\bKeep\b/.test(await card.innerText()), 'the rest of the panel went too');
     await ctx.close();
   });
 

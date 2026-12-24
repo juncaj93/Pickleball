@@ -21,6 +21,7 @@ import { api, isIOS, openVenmo } from '../../lib';
 import { Sheet } from '../../ui';
 import type { AdminCtx } from '../Admin';
 import { opTap, useAction } from './action';
+import { useX } from './alertDismiss';
 import { MarkPaidRows, type MpRow } from './MarkPaidRows';
 import '../../second-chance.css';
 
@@ -147,11 +148,9 @@ function OpenCard({ ctx, c }: { ctx: AdminCtx; c: Extract<ScCard, { kind: 'open'
       Text the group
     </a>
   );
-  const preview = (
-    <p className="sc-preview" data-sc-preview>
-      {c.groupText}
-    </p>
-  );
+  // Zip 193: the X hides this step of the card until the numbers in it change.
+  const x = useX()(`chance:${c.sessionId}`, [c.step, c.startsAt, c.inCount, c.paidCount].join('|'));
+  if (x.gone) return null;
   const rows = s && c.unpaid.length > 0 ? <UnpaidRows ctx={ctx} s={s} unpaid={c.unpaid} nowMs={nowMs} /> : null;
   if (c.step === 4) {
     return (
@@ -161,6 +160,7 @@ function OpenCard({ ctx, c }: { ctx: AdminCtx; c: Extract<ScCard, { kind: 'open'
         icon="ok"
         title={`${c.paidCount} signed up and paid`}
         sub={`Book a court for ${dayTime(c.startsAt, tz)}.`}
+        onX={x.onX}
         data={{ 'data-sc-card': c.origin, 'data-sc-step': '4', 'data-session': c.sessionId }}
         actions={
           <a className="ac-btn ac-out sc-book" data-ac-tone="blue" href={COURTRESERVE_BOOKING_URL} target="_blank" rel="noopener noreferrer" data-sc-book>
@@ -180,6 +180,7 @@ function OpenCard({ ctx, c }: { ctx: AdminCtx; c: Extract<ScCard, { kind: 'open'
         icon="stop"
         title="Still short, cancel it?"
         sub={`${dayTime(c.startsAt, tz)}: ${c.inCount} of ${MIN_PLAYERS} in. It was never booked, so no fee.`}
+        onX={x.onX}
         data={{ 'data-sc-card': c.origin, 'data-sc-step': 'cutoff', 'data-session': c.sessionId }}
         actions={
           <>
@@ -211,8 +212,7 @@ function OpenCard({ ctx, c }: { ctx: AdminCtx; c: Extract<ScCard, { kind: 'open'
       : 'If 4 sign up and pay, book a court.'
     : `${c.inCount} signed up, ${c.paidCount} of ${c.inCount} paid.`;
   return (
-    <Card ctx={ctx} tone="purple" icon="text" title={title} sub={sub} data={{ 'data-sc-card': c.origin, 'data-sc-step': '3', 'data-session': c.sessionId }} actions={textBtn(false)}>
-      {preview}
+    <Card ctx={ctx} tone="purple" icon="text" title={title} sub={sub} onX={x.onX} data={{ 'data-sc-card': c.origin, 'data-sc-step': '3', 'data-session': c.sessionId }} actions={textBtn(false)}>
       {rows}
     </Card>
   );

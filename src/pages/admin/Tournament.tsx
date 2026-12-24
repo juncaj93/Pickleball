@@ -56,7 +56,7 @@ import { DateTile } from '../PlayerHome';
 import { tileDay } from '../../../shared/zip7';
 import { type BoxesDraft, draftOf, PrizeBoxes, sendOf } from './PrizeBoxes';
 import { AlertCard } from '../../AlertCard';
-import { dismissAlert, styleKey, useAlertDismissals } from './alertDismiss';
+import { dismissAlert, styleKey, useAlertDismissals, useX } from './alertDismiss';
 import { isAlertDismissed } from './alertDismissCore';
 import { localParts } from '../../../shared/time';
 import { clashingGames, clashWords, gameDayKey } from '../../../shared/tournamentClash';
@@ -1449,6 +1449,7 @@ function paidWords(k: AdminTicketView): string {
 
 /** Zip 56: an I paid on a ticket, waiting for the organizer (the same amber card and words as a game's I paid). */
 function TicketClaimCard({ ctx, t, k }: { ctx: AdminCtx; t: AdminTournamentView; k: AdminTicketView }) {
+  const x = useX()(`ticket:${t.id}:${k.playerId}`, `${k.claimCents}|${t.status}|${!!k.out}`);
   const { busy, save } = useSave(ctx);
   const where = t.status === 'canceled' ? `${t.name} was canceled.` : k.out ? `Dropped out of ${theName(t.name)}.` : `${t.name} ticket.`;
   const answer = (action: 'confirm' | 'reject') =>
@@ -1456,10 +1457,12 @@ function TicketClaimCard({ ctx, t, k }: { ctx: AdminCtx; t: AdminTournamentView;
       () => api('POST', `/api/admin/tournament/${t.id}/ticket`, { playerId: k.playerId, action, cents: k.claimCents }),
       action === 'reject' ? (r: unknown) => ((r as { owedCents?: number } | null)?.owedCents ? `${k.name} owes ${formatPrice((r as { owedCents: number }).owedCents)}` : 'Cleared') : t.status === 'canceled' || k.out ? `${k.name}’s ${formatPrice(k.claimCents)} is credit now` : `${k.name}’s ${formatPrice(k.claimCents)} is in`,
     );
+  if (x.gone) return null;
   return (
     <AlertCard
       tone="amber"
       icon="owe"
+      onX={x.onX}
       label={`${k.name} payment not confirmed`}
       titleAs="h3"
       data={{ 'data-ticket-claim': k.name }}

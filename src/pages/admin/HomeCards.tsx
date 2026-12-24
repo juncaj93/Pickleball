@@ -14,6 +14,8 @@ import { Sheet } from '../../ui';
 import type { AdminCtx } from '../Admin';
 import { tapsHeld, useTapsHeld } from './tapGuard';
 import { useAction } from './action';
+import { hideAll } from './alertDismiss';
+import { type TodoItem, todoX } from './todo';
 import { onTap } from './onTap';
 import '../../finalize.css';
 import { AcIcon, AcTitle, AlertCard } from '../../AlertCard';
@@ -28,6 +30,9 @@ const CREDIT_NOTE = 'Pickleball cash out';
 
 // The same helper as every other organizer tap (it used to be a copy of it).
 const useRun = useAction;
+
+/** Zip 193: the X: hides the card here only. The payment stays where it is answered (Players, Money, Settings > Venmo). */
+const hide = (i: TodoItem) => () => hideAll(todoX(i));
 
 /**
  * After a game ends: "Thu, Oct 29 · 6 in", the preview line, a green
@@ -425,6 +430,7 @@ export function PaymentClaimCard({ ctx, c }: { ctx: AdminCtx; c: AdminDashboard[
         data={{ 'data-payment-claim': c.name }}
         title={title}
         sub={rest || undefined}
+        onX={hide({ kind: 'payment_claim', claim: c })}
         actions={
           <>
             <button className="ac-btn" disabled={busy} data-claim-paid onClick={() => answer(true, `${c.name}’s ${formatPrice(c.cents)} is credit now`)}>
@@ -481,7 +487,7 @@ export function VenmoCardCard({ ctx, c }: { ctx: AdminCtx; c: VenmoCard }) {
       data={{ 'data-venmo-card': c.id }}
       title={title}
       sub={sub || undefined}
-      onX={again && !busy ? () => void close() : undefined}
+      onX={again ? () => void (busy || close()) : hide({ kind: 'venmo_card', card: c })}
       xLabel={again ? `${title}, ${c.sub}` : undefined}
     >
       {!again && (
@@ -525,6 +531,7 @@ export function PayCheckCard({ ctx, c }: { ctx: AdminCtx; c: PayCheck }) {
       data={{ 'data-pay-check': c.key }}
       title={payCheckTitle(c)}
       sub={payCheckSub(c, tz)}
+      onX={hide({ kind: 'pay_check', check: c })}
       actions={
         <>
           <button className="ac-btn" disabled={busy} data-check-paid onClick={() => answer(true)}>

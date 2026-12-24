@@ -6,6 +6,7 @@ import type { AdminSessionView } from '../../../shared/api';
 import { type AdminQuickView, QUICK, QUICK_SOON_MIN, quickGone } from '../../../shared/quickTourney';
 import { formatShortDate, formatTime } from '../../../shared/time';
 import { AlertCard } from '../../AlertCard';
+import { useX } from './alertDismiss';
 import { api, ApiError } from '../../lib';
 import { ConfirmDialog, Sheet, useToast } from '../../ui';
 import type { AdminCtx } from '../Admin';
@@ -59,6 +60,7 @@ function QuickHome({ ctx, q }: { ctx: AdminCtx; q: AdminQuickView }) {
   const [busy, setBusy] = useState(false);
   const s = ctx.d.sessions.find((x) => x.id === q.sessionId);
   const t = q.tour;
+  const pair = useX()(`pairs:${t.id}`, `${s?.startsAt}|${t.signups.length}`);
   const tz = ctx.d.group.timezone;
   // Before the first score: someone in it is not in the game any more, or the game changed between 1 and 2 courts.
   const seats = s?.roster.filter((r) => r.status === 'confirmed').map((r) => ({ id: r.playerId, name: r.name, guests: (r.guests ?? []).filter((g) => g.status === 'confirmed').map((g) => g.name) }));
@@ -90,7 +92,7 @@ function QuickHome({ ctx, q }: { ctx: AdminCtx; q: AdminQuickView }) {
   );
   return (
     <section className="stack qt-home" aria-label={QUICK.name} data-qt-home={q.pairing ? 'pairing' : t.end ? 'end' : 'night'}>
-      {q.pairing ? (
+      {q.pairing ? pair.gone ? null : (
         <AlertCard
           as="section"
           tone="green"
@@ -98,6 +100,7 @@ function QuickHome({ ctx, q }: { ctx: AdminCtx; q: AdminQuickView }) {
           label={QUICK.name}
           title="Check the teams, then start"
           sub={`${t.signups.length} playing${s ? ` · ${formatShortDate(s.startsAt, tz)}, ${formatTime(s.startsAt, tz)}` : ''}`}
+          onX={pair.onX}
           data={{ 'data-qt-pairing': true }}
           action={
             <button type="button" className="ac-btn" disabled={busy || !s} onClick={() => ctx.open('quick', q.sessionId)} data-qt-choose>

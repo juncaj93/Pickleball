@@ -4,7 +4,8 @@ import type { AdminDashboard, AdminSessionView, RefundRequestView } from '../../
 import { localParts } from '../../../shared/time';
 import { payChecksShown, type PayCheck } from '../../../shared/payCheck';
 import type { VenmoCard } from '../../../shared/venmoAutoPaid';
-import { type AlertDismissals, owedGroupsDismissed } from './alertDismissCore';
+import { type AlertDismissals, isAlertDismissed, owedAlertKey, owedAlertSig } from './alertDismissCore';
+import type { VenueAlert } from '../../../shared/venueAlert';
 
 export type TodoItem =
   | { kind: 'finalize' | 'latedrop'; session: AdminSessionView }
@@ -106,13 +107,29 @@ export function buildTodo(d: AdminDashboard, clockMs?: number): TodoItem[] {
   return items;
 }
 
+/** Zip 193: what a card's X closes, as [card, situation]. Empty: the card has no hide-only X (Finalize, a cash out, a late drop). */
+export function todoX(i: TodoItem): [string, string][] {
+  if (i.kind === 'payment_claim') return [[`claim:${i.claim.sessionId}:${i.claim.playerId}`, `${i.claim.cents}|${i.claim.why}`]];
+  if (i.kind === 'venmo_card') return [[`venmo:${i.card.id}`, `${i.card.cents}|${i.card.action}|${i.card.why}`]];
+  if (i.kind === 'pay_check') return [[`check:${i.check.key}`, `${i.check.at}|${i.check.cents}`]];
+  if (i.kind !== 'tonight' && i.kind !== 'owed') return [];
+  // Per game, the same memory as the "hasn't paid" card's X.
+  return [...new Map(i.rows.map((r) => [r.session.id, r.session])).values()].map((s) => [owedAlertKey(s.id), owedAlertSig(s.startsAt, i.rows.filter((r) => r.session.id === s.id).map((r) => r.playerId))]);
+}
+export const todoClosed = (i: TodoItem, closed: AlertDismissals): boolean => {
+  const x = todoX(i);
+  return x.length > 0 && x.every(([key, sig]) => isAlertDismissed(closed, key, sig));
+};
+/** Zip 193: the venue charge card's X. */
+export const venueX = (a: VenueAlert): [string, string] => [`venue:${a.keys.join('+')}`, `${a.cents}`];
+
 /** The red number on the Home tab: Needs attention items plus courts to book, from 7:00 AM on the day booking opens. */
 export function homeBadgeCount(d: AdminDashboard, dismissed: AlertDismissals = {}, clockMs?: number): number {
-  // Zip 155: a "hasn't paid" card this phone dismissed (and nothing new since) does not count. Only the Venmo request card has the X.
+  // Zip 155 and 193: a card closed with its X (and nothing new since) does not count.
   // Zip 160: each Check card counts (clockMs: the screen's moving clock, as Home uses).
-  const items = buildTodo(d, clockMs).filter((i) => !((i.kind === 'tonight' || i.kind === 'owed') && d.venmoRequest === true && owedGroupsDismissed(i.rows, dismissed)));
+  const items = buildTodo(d, clockMs).filter((i) => !todoClosed(i, dismissed));
   // Zip 43: each Venue charge alert card counts like the other money alerts (absent unless the switch is on).
-  return items.length + d.sessions.filter((s) => s.state.flags.bookingPromptDue).length + (d.venueAlerts?.length ?? 0);
+  return items.length + d.sessions.filter((s) => s.state.flags.bookingPromptDue).length + (d.venueAlerts ?? []).filter((a) => !isAlertDismissed(dismissed, ...venueX(a))).length;
 }
 
 /** The players who are in: their numbers, and the names with none saved. */

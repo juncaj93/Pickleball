@@ -17,7 +17,7 @@
 
 /* The card: the alert card, with the mock's 4 px bottom padding (the last row's own space closes it). */
 html[data-alert-cards] .ac.mp-card {
-  padding: 12px 12px 4px;
+  padding: 12px 12px 1px;
 }
 /* The header: a 28 px badge, the 16 px title, the shared date small and gray on the right. */
 .mp-head {
@@ -56,7 +56,8 @@ html[data-alert-cards] .mp-head .ac-title {
   gap: 8px;
   /* Zip 92 (zip29): at least 50 px, taller when a long name wraps (it spilled out of a fixed 50 px row at 320 and 360 px). */
   min-height: 50px;
-  padding: 0 2px;
+  /* Zip 193: more air above and below each row. */
+  padding: 11px 2px;
   border-top: 1px solid var(--ac-line, var(--line));
 }
 .mp-name {
@@ -157,7 +158,11 @@ html[data-alert-cards] .mp-head .ac-title {
   }
   .mp-btn,
   .mp-row .sc-req {
-    padding: 0 9px;
+    padding: 0 8px;
+  }
+  /* A long first name stays clear of Mark paid. */
+  .mp-name {
+    font-size: 15px;
   }
 }
 
@@ -211,8 +216,8 @@ html[data-alert-cards] .mp-head .ac-title {
     height: auto;
     min-height: 50px;
     flex-wrap: wrap;
-    row-gap: 2px;
-    padding-block: 4px;
+    row-gap: 6px;
+    padding-block: 11px;
   }
   .vr-cards .mp-row .mp-name {
     flex: 1 1 6rem;

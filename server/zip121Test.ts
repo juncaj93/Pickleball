@@ -7,7 +7,7 @@
 //                    game inside the 14 days is booked on the calendar, so only those three looks show. Nobody's seat is touched.
 //   zip121_created   a booking on a day with no game (Court 6): the game is made, Booked, Alex in, no Telegram.
 //   zip121_fixtime   the blue game's day is booked 30 minutes earlier on CourtReserve (later would run past the
-//                    venue's 10 PM close, which Change time refuses): "Time does not match" with Fix time.
+//                    venue's 10 PM close, which refuses the move): Zip 193, the read moves the game, "Time fixed to ...".
 //   zip121_nocourt   the blue game alone: "No court booked for ..." with Cancel / Keep / Remind me.
 //   zip121_alerts    rules 6 to 9 at once: a booking that vanished from a game with people in, two bookings on one day, three courts on a regular
 //                    night, and a game canceled on the site whose court is still booked.

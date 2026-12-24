@@ -628,6 +628,10 @@ export interface RefundRequestView {
 /** Zip 121: Home's CourtReserve part (server/courtReserve.ts courtReserveHome). */
 export interface CourtReserveView {
   cards: (import('./courtReserve').CrIssue & { title: string; sub: string; key: string })[];
+  /** Zip 193: the times the read fixed by itself (the green cards). Missing: none. */
+  fixed?: import('./courtReserve').CrFixed[];
+  /** Zip 193: games at another time than their booking on purpose (no card): the calendar does not have their time. */
+  offTime?: string[];
   /** Preview only: what the reads would have sent on Telegram (never sent). */
   wouldSend?: { text: string; at: string }[];
   /** Zip 131 round 4: the site holds a good copy of the calendar (a read went through), so it can answer "Is the court booked for the new time?". */

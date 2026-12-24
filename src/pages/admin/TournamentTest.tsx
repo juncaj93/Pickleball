@@ -124,8 +124,14 @@ const ZIP188 = [
   { stage: 'zip188_b', no: '188b', label: 'Noon came, nobody tapped', line: 'The clock’s own job runs on a game from two days ago. Home: the green card with who got credit, and its X. History says it was automatic.' },
   { stage: 'zip188_c', no: '188c', label: 'An I paid is waiting', line: 'Parker’s I paid is not confirmed: the card says so, and noon waits for it.' },
 ] as const;
-const THIS_ZIP: readonly string[] = ZIP188.map((w) => w.stage);
-const STEPS = [...ZIP188, ...ZIP186, ...ZIP183];
+/** Zip 193 (🎾193.alerts): the shorter alerts and their X (server/zip193Test.ts). */
+const ZIP193 = [
+  { stage: 'zip193_a', no: '193a', label: 'Time fixed by itself', line: 'CourtReserve has a game 30 minutes earlier. Home: a green card with the new time and an X.' },
+  { stage: 'zip193_b', no: '193b', label: 'Late drop and who hasn’t paid', line: 'A game in 2 hours. Home: Rowan and Sage haven’t paid, Quinn dropped late.' },
+  { stage: 'zip193_c', no: '193c', label: 'Outside venue hours', line: 'Home: Edit, Cancel and Keep for each game.' },
+] as const;
+const THIS_ZIP: readonly string[] = ZIP193.map((w) => w.stage);
+const STEPS = [...ZIP193, ...ZIP188, ...ZIP186, ...ZIP183];
 const isStep = (stage: string) => STEPS.some((s) => s.stage === stage);
 /** After steps 1 to 3 the screen opens by itself: the game's gear, then Pickup tourney in it. */
 async function openQuickStep(game: string, what: string) {
@@ -275,7 +281,7 @@ const STAGES = [
     line: 'Home: a small badge on each date tile: the next game booked on the calendar (green check, green Court 4), the one after it not booked yet (blue hourglass, blue Book), games past the 14 days gray (gray hourglass, a faded "Opens 12/8"). Open a game: tile with the time and "2 HR" under it, then [0 of 4] [Court] [gear], the balls, the names. No Booked words, no In pill.',
   },
   { stage: 'zip121_created', label: '121: courtreserve, game made for you', line: 'A booking on a day with no game (7 PM, Court 6): the game is made, Booked, Court 6, you are in. No Telegram.' },
-  { stage: 'zip121_fixtime', label: '121: courtreserve, Fix time', line: 'CourtReserve has the blue game 30 minutes earlier. Time does not match: tap Fix time (the usual Change time: the end moves too, then the Moved text).' },
+  { stage: 'zip121_fixtime', label: '121: courtreserve, Fix time', line: 'CourtReserve has the blue game 30 minutes earlier: the game moves by itself and Home shows a green "Time fixed to" card with an X (Zip 193).' },
   { stage: 'zip121_nocourt', label: '121: courtreserve, no court within 14 days', line: 'No court booked for the blue game: Cancel (the usual cancel), Keep (quiet until 3 days before), Remind me (back tomorrow).' },
   {
     stage: 'zip121_alerts',
