@@ -160,7 +160,7 @@ describe('Request refund: the amount box', () => {
     const [a, b] = await Promise.all([requestRefund(alex, 1400), requestRefund(alex, 1400)]);
     expect([a.status, b.status].sort()).toEqual([200, 409]);
     expect((await dashboard(ctx)).refundRequests).toHaveLength(1);
-    expect(await ctx.texts()).toEqual(['Cash out: Alex wants $14 back.']);
+    expect(await ctx.texts()).toEqual(['Cash out: Alex wants $14 back. Open request']);
   });
 
   it('a request for less than the balance: only the rest is usable on a game; cancel frees the reserved part', async () => {
@@ -305,7 +305,7 @@ describe('Telegram: Refund requested', () => {
     await ctx.app.settle();
     expect(ctx.sent).toHaveLength(1);
     const m = ctx.sent[0];
-    expect(m.body.text).toBe('Cash out: Alex wants $9 back.');
+    expect(m.body.text).toBe('Cash out: Alex wants $9 back. Open request');
     expect(m.body.chat_id).toBe(CHAT);
     expect(m.body.reply_markup!.inline_keyboard).toEqual([[{ text: 'Open site', url: `https://${LINK}/admin` }]]);
     expect(withoutIds(JSON.stringify(m.body))).not.toMatch(/555|VenmoSecret|\$14|1400/);
@@ -325,7 +325,7 @@ describe('Telegram: Refund requested', () => {
     await cancelRequest(alex);
     await ctx.organizer.call('PUT', '/api/admin/alerts', { enabled: true });
     expect((await requestRefund(alex, 300)).status).toBe(200);
-    expect(await ctx.texts()).toEqual(['Cash out: Alex wants $3 back.']);
+    expect(await ctx.texts()).toEqual(['Cash out: Alex wants $3 back. Open request']);
     await ctx.clear();
     const id = (await dashboard(ctx)).refundRequests[0].id;
     await resolve(ctx, id, 'refunded');
@@ -380,14 +380,14 @@ describe('Telegram: Refund requested', () => {
       await ctx.app.settle();
       expect((await cancelRequest(alex)).status).toBe(200);
     }
-    expect(await ctx.texts()).toEqual(['Cash out: Alex wants $1 back.']);
+    expect(await ctx.texts()).toEqual(['Cash out: Alex wants $1 back. Open request']);
     await ctx.clear();
     expect((await requestRefund(blair, 700)).status).toBe(200);
-    expect(await ctx.texts()).toEqual(['Cash out: Blair wants $7 back.']);
+    expect(await ctx.texts()).toEqual(['Cash out: Blair wants $7 back. Open request']);
     await ctx.clear();
     ctx.app.now += 61 * 60_000;
     expect((await requestRefund(alex, 200)).status).toBe(200);
-    expect(await ctx.texts()).toEqual(['Cash out: Alex wants $2 back.']);
+    expect(await ctx.texts()).toEqual(['Cash out: Alex wants $2 back. Open request']);
     // The Home card always shows the latest request, sent or not.
     expect((await dashboard(ctx)).refundRequests.map((r: any) => [r.name, r.cents])).toEqual(expect.arrayContaining([['Alex', 200], ['Blair', 700]]));
   });

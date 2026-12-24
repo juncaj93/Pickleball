@@ -90,7 +90,7 @@ export function measureLayout(): SavedLayout | null {
       above.push({ kind: ABOVE.find(([, sel]) => el.matches(sel))?.[0] ?? 'hold', top: round(box.top - top), h: round(box.height) });
     }
     const countdown = main.querySelector('[data-pay-countdown]')?.getBoundingClientRect().height;
-    const chip = document.querySelector('.topbar.ph-head .rv-chip')?.getBoundingClientRect().width;
+    const chip = document.querySelector('.topbar.ph-head [data-credit-chip]')?.getBoundingClientRect().width;
     return {
       width: window.innerWidth,
       lead: list ? Math.max(0, round(list.getBoundingClientRect().top - top)) : 0,

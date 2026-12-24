@@ -171,7 +171,7 @@ async function main() {
       const text = squash(await line.first().innerText());
       await line.first().getByRole('button', { name: /^Request cash out from/ }).click();
       await page.waitForTimeout(400);
-      const sheets = await page.locator('dialog[open] [data-credit-sheet]').count();
+      const sheets = await page.locator('[data-credit-pop]').count();
       assert(sheets > 0, `"${text}" is shown with $0 credit and its Request refund opened nothing`);
     });
     await ctx.close();

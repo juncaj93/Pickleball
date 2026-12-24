@@ -45,9 +45,9 @@ export function TopBar({
   titleExtra?: ReactNode;
   /** Zip 58: drawn inside the name's heading, right after the name, like an emoji typed after it (a tournament winner's medals). */
   titleBadge?: ReactNode;
-  /** Small round buttons left of the chip and the date square (more can be added later). */
+  /** Small round buttons between the chip and the date square (more can be added later). */
   tools?: ReactNode;
-  /** The player's credit chip: right before the date square, the same height. */
+  /** The player's round credit button: left of the other round buttons. */
   chip?: ReactNode;
   /** Swap to Alex (Zip 13): the title and a small swap icon after it are ONE button. Left out: the plain title, exactly as before. */
   onTitle?: { onClick: () => void; label: string };
@@ -94,8 +94,8 @@ export function TopBar({
         {/* One group on the right: with very big text it drops under the name instead of squeezing it. */}
         <div className="topbar-end">
           {action}
-          {tools && <div className="topbar-tools">{tools}</div>}
           {chip}
+          {tools && <div className="topbar-tools">{tools}</div>}
           <TodaySquare />
         </div>
       </div>

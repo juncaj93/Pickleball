@@ -24,7 +24,7 @@ import { guestLine, hostDropText, removeGuestText } from '../../shared/guestSpot
 import '../guest-spot.css';
 import { MIN_PLAYERS } from '../../shared/spots';
 import { CashOutPrompt } from './CashOutPrompt';
-import { CreditChip, CreditSheet } from './CreditSheet';
+import { CreditChip, rememberCredit, seenCredit } from './CreditChip';
 import { api, ApiError, isDemo, demoOn, setGroupKey, setViewAs, storageGet, storageSet, useLoad, usePretend, setPretend, useRefreshOnReturn, copyText, openVenmo, holdRefreshLink, venmoHandsOffToApp, useDemoVersion, viewingAs } from '../lib';
 import { holdLive } from '../busy';
 import { cashOutSeen, celebratedIds, planCashOut, planCelebration, rememberCashOuts, rememberCelebrated, tapCelebrates } from '../celebrate';
@@ -75,6 +75,9 @@ import { hasChampions } from '../../shared/champions';
 import { REVEAL_OVER_HOLD_MS } from '../../shared/reveal';
 // Zip 58: the ticker and the congratulations card are their own small file, fetched only when a tournament has winners to show.
 const TourAwards = lazy(orNothing(() => import('../TourAwards')));
+// Zip 190: the credit button's pop-up, its own small file, fetched as soon as the button shows so a tap answers at once.
+const loadCreditPop = () => import('./CreditPop');
+const CreditPop = lazy(orNothing(loadCreditPop));
 import type { PrizeKind, PrizePhase } from '../../shared/prizeReveal';
 import type { PlayerTournamentView } from '../../shared/tournament';
 
@@ -314,12 +317,13 @@ export function PlayerHome({
   const [laterOpen, setLaterOpen] = useState(false);
   // Show fewer tapped on a list that a shared link opened: the link's game no longer holds it open.
   const [laterFolded, setLaterFolded] = useState(false);
-  const [creditOpen, setCreditOpen] = useState(false);
+  // Zip 190: the credit pop-up, under the button that was tapped.
+  const [creditPop, setCreditPop] = useState<{ anchor: HTMLElement; byKeyboard: boolean } | null>(null);
   // A shared link like ?s=<session id> opens with that session highlighted.
   const [focusId] = useState(() => new URLSearchParams(window.location.search).get('s'));
   const scrolled = useRef(false);
   // The credit the last screen showed, so a chip that appears later can count up from it.
-  const lastBalance = useRef<number | null>(null);
+  const lastBalance = useRef<{ playerId: string; cents: number } | null>(null);
   // Zip 90 (the prize reveal): where each prize card's medal and credit stand on this phone ('masked' until its card is flipped). Kept here so
   // the header can hold them back; a new visit starts masked again (nothing is saved until Nice).
   const [prize, setPrize] = useState<{ key: string } & Record<PrizeKind, PrizePhase>>({ key: '', ...PRIZES_MASKED });
@@ -703,24 +707,29 @@ export function PlayerHome({
   const medalSlot = medalHeld && pz.medal === 'arriving' && myMedals - laterMedals === 1;
   const topMedals = myMedals - laterMedals - (medalHeld && !medalSlot ? 1 : 0);
   const balance = g && (switching || (!viewAs && !g.me)) ? null : credit ? heldBalance : null;
+  // Zip 190: what this phone last showed this player is kept (never in View as), so credit that went up since the last visit pops.
+  const creditOwner = g?.me?.id ?? null;
   useEffect(() => {
-    if (balance !== null) lastBalance.current = balance;
-  }, [balance]);
+    if (balance === null || !creditOwner) return;
+    lastBalance.current = { playerId: creditOwner, cents: balance };
+    if (!viewAs) rememberCredit(creditOwner, balance);
+  }, [balance, creditOwner, viewAs]);
   // Scroll to a shared session once the schedule shows (after picking a name).
   const focusIndex = g && focusId ? g.sessions.findIndex((s) => s.id === focusId) : -1;
-  // The CREDIT chip pops in when it first appears and fades out at $0 (motion). Zip 90: a chip the prize opened lands with its own bump
-  // instead (no pop-in on top of it).
+  // The credit button shows while there is credit (or a cash out waiting); it fades out at $0.
   const chipOn = !!g && !!credit && !choosing && (chipBefore || creditSlot || (!!prizeCard && !creditHeld && landedBalance > 0) || (!prizeCard && realBalance > 0));
-  const prizeOpened = useRef(false);
-  if (creditSlot) prizeOpened.current = true;
-  else if (!chipOn) prizeOpened.current = false;
-  const chipEnter = useJustChanged(chipOn, 600) && chipOn && live && !creditHeld && !prizeOpened.current;
+  useEffect(() => {
+    // A failed early fetch is asked for again by the tap.
+    if (chipOn) loadCreditPop().catch(() => {});
+  }, [chipOn]);
+  // The button is gone (the credit is spent): so is its pop-up.
+  useEffect(() => {
+    if (!chipOn) setCreditPop(null);
+  }, [chipOn]);
   // The chip's numbers as the header shows them (a chip fading out shows what it showed, never the held-back credit).
   const chipCredit = credit && prizeCard ? { ...credit, balanceCents: creditHeld ? heldBalance : landedBalance } : credit;
-  // The amount the chip says now (it rolls up when this goes up); the chip's width is the landed amount's from the start. A chip that opens
-  // for the prize already says the new total: the flying amount lands on it.
+  // The amount the button says now (it counts up when this goes up). A button that opens for the prize already says the new total.
   const chipHold = prizeCard ? (creditSlot ? afterArriving : creditHeld ? heldBalance : landedBalance) : undefined;
-  const chipWidth = credit && prizeCard ? { ...credit, balanceCents: landedBalance } : credit;
   const chipShown = useLingering(chipOn ? chipCredit : null, 220);
   usePullToRefresh({ enabled: motion && canMove() && !!g && !choosing, onRefresh: load.quiet, ball: ptrBall, shift: mainRef });
   const mineOnly = filter === 'mine';
@@ -778,7 +787,7 @@ export function PlayerHome({
   if (g && swapRef.current === undefined) swapRef.current = savedShownRef.current && saved ? new Map(saved.view.sessions.map((s) => [s.id, s])) : null;
   const swapFrom = swapOver ? null : (swapRef.current ?? null);
   const showChip = chipOn;
-  const chipStart = lastBalance.current;
+  const chipStart = !creditOwner ? null : lastBalance.current?.playerId === creditOwner ? lastBalance.current.cents : viewAs ? null : seenCredit(creditOwner);
 
 
   return (
@@ -871,7 +880,13 @@ export function PlayerHome({
           showChip ? (
             // Zip 90: one steady wrapper (it draws nothing), so the chip is the same element from held back to landed and its number rolls up.
             <span className={creditSlot ? 'rv-chip rv-slot' : 'rv-chip'} data-rv-slot={creditSlot ? 'credit' : undefined}>
-              <CreditChip credit={chipWidth!} startFrom={chipStart} enter={chipEnter} hold={chipHold} onOpen={() => setCreditOpen(true)} />
+              <CreditChip
+                credit={chipCredit!}
+                startFrom={chipStart}
+                hold={chipHold}
+                open={!!creditPop}
+                onOpen={(anchor, byKeyboard) => setCreditPop({ anchor, byKeyboard })}
+              />
             </span>
           ) : chipShown.value ? (
             <CreditChip credit={chipShown.value} leave={chipShown.leaving} onOpen={() => {}} />
@@ -1141,7 +1156,19 @@ export function PlayerHome({
           <NudgePay key={nudge.games.map((o) => o.sessionId).join('_')} g={view} games={nudge.games} open={nudgePay} onClose={() => setNudgePay(false)} onChanged={load.reload} />
         </>
       )}
-      {g && credit && <CreditSheet open={creditOpen && showChip} credit={credit} tz={tz} organizerName={firstNameOf(g.group.organizerName)} nowIso={g.now} onClose={() => setCreditOpen(false)} onChanged={load.reload} />}
+      {g && credit && creditPop && showChip && (
+        <Suspense fallback={null}>
+          <CreditPop
+            anchor={creditPop.anchor}
+            byKeyboard={creditPop.byKeyboard}
+            credit={credit}
+            shownCents={chipHold ?? chipCredit!.balanceCents}
+            organizerName={firstNameOf(g.group.organizerName)}
+            onClose={() => setCreditPop(null)}
+            onChanged={load.reload}
+          />
+        </Suspense>
+      )}
       </WinsProvider>
     </InstantContext.Provider>
   );

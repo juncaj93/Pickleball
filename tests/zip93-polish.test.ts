@@ -108,7 +108,7 @@ describe('the look rules', () => {
   it('"adjusted by organizer": break-word, never anywhere', () => {
     expect(css('src/credit-player.css')).toMatch(/\.credit-adjusted,\s*\.pay-adjusted \{[^}]*overflow-wrap: break-word;/);
     expect(css('src/adjust-credit.css')).toMatch(/\.adj-entry \.adj-meta \{[^}]*overflow-wrap: break-word;/);
-    for (const f of ['src/credit-admin.css', 'src/credit-history.css']) expect(css(f)).toMatch(/\.credit-history > li \{[^}]*overflow-wrap: break-word;/);
+    expect(css('src/credit-admin.css')).toMatch(/\.credit-history > li \{[^}]*overflow-wrap: break-word;/);
   });
   it('no court standby leftovers in the regular game screens', () => {
     for (const f of ['src/pages/PlayerHome.tsx', 'src/ui.tsx', 'src/pages/admin/CardR2.tsx', 'src/pages/admin/Sessions.tsx']) expect(css(f), f).not.toMatch(/standby|court_opened|venue-waitlist/i);

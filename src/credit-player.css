@@ -48,71 +48,110 @@
   }
 }
 
-/* ---------- The credit chip in the header and the credit sheet ---------- */
+/* ---------- The credit button in the header ---------- */
 
-/* "CREDIT / $14" as plain text between the light/dark button and the date tile: no box, no fill.
-   A tiny letterspaced green label (the date tile's weekday style) over the amount in bold ink,
-   right-aligned and as tall as the date tile. It never shrinks; the name gives way first. */
+/* Zip 190: a round button like the cup and light/dark (36px circle, 44px tap area), the amount over "credit". No tap highlight and
+   no outline on a tap; keyboard users get the focus ring. */
 .credit-chip {
+  position: relative;
   flex: none;
-  min-height: 44px;
-  min-width: 44px;
-  padding: 0 2px;
+  width: 44px;
+  height: 44px;
+  /* The circle sits at the right of the tap area, so the tap area never runs under the button beside it. */
+  padding: 0 0 0 8px;
   margin: 0;
   border: 0;
-  border-radius: 8px;
-  background: none;
+  background: transparent;
   color: var(--ink);
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: center;
   justify-content: center;
   line-height: 1;
-  text-align: right;
+  font-family: var(--body);
   cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.credit-chip::before,
+.credit-chip::after {
+  content: '';
+  position: absolute;
+  inset: 4px 0 4px 8px;
+  border-radius: 50%;
+}
+.credit-chip::before {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  transition: transform var(--fast) var(--ease);
+}
+.credit-chip:active::before {
+  transform: scale(0.92);
 }
 .credit-chip:focus-visible {
   outline: 3px solid var(--focus);
-  outline-offset: 2px;
+  outline-offset: -1px;
+  border-radius: 50%;
+}
+.credit-chip > span {
+  position: relative;
+  z-index: 1;
+}
+.credit-chip .cc-amount {
+  font-size: 14px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+/* $112 and up: a little smaller, to stay inside the circle. */
+.credit-chip .cc-amount.long {
+  font-size: 12.5px;
 }
 .credit-chip .cc-label {
-  font-family: var(--body);
-  font-size: 0.7rem;
-  font-weight: 750;
-  letter-spacing: 0.06em;
-  color: var(--accent-text);
+  margin-top: 1px;
+  font-size: 8.5px;
+  font-weight: 600;
+  color: var(--info-fg);
 }
-.credit-chip.pending .cc-label {
-  color: var(--warn-fg, var(--warn-fg));
-}
-.credit-chip .cc-amount {
-  font-size: 1.15rem;
-  font-weight: 760;
-  margin-top: 2px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.credit-chip .cc-amount {
-  display: inline-grid;
-  text-align: right;
-  font-feature-settings: 'tnum' 1;
-}
-.credit-chip .cc-ghost,
-.credit-chip .cc-now {
-  grid-area: 1 / 1;
-}
-.credit-chip .cc-ghost {
-  visibility: hidden;
-}
-.credit-chip:active {
-  transform: scale(0.97);
-}
-/* Credit went up: a tiny pulse when the count ends; a chip that was not there fades in. */
+/* New or gone up: one pop and one blue ring. */
 .credit-chip.pulse {
-  animation: chip-pulse 0.45s ease-out;
+  animation: cc-pop 420ms var(--ease);
+}
+.credit-chip.pulse::after {
+  animation: cc-ring 600ms ease-out forwards;
 }
 .credit-chip.fresh {
-  animation: chip-fade 0.3s ease-out both;
+  animation: cc-in 420ms var(--ease);
+}
+@keyframes cc-pop {
+  40% {
+    transform: scale(1.14);
+  }
+}
+@keyframes cc-in {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+@keyframes cc-ring {
+  from {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--info-edge) 70%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 7px transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .credit-chip,
+  .credit-chip::after {
+    animation: none !important;
+  }
 }
 @keyframes chip-pulse {
   40% {

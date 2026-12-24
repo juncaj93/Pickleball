@@ -215,18 +215,15 @@ async function main() {
         await page.waitForTimeout(6500);
         // (The chip fades in and counts up from $0, so wait for it to land.)
         await page
-          .waitForFunction(() => document.querySelector('header [data-credit-chip] .cc-now')?.textContent === '$14', null, { timeout: 15000 })
+          .waitForFunction(() => document.querySelector('header [data-credit-chip] .cc-amount')?.textContent === '$14', null, { timeout: 15000 })
           .catch(() => {});
-        assert((await chipText(page)) === 'CREDIT $14', `chip after the drop: ${await chipText(page)}`);
+        assert((await chipText(page)) === '$14 credit', `chip after the drop: ${await chipText(page)}`);
         await page.locator('header [data-credit-chip]').click();
-        const sheet = page.locator('[data-credit-sheet]');
-        await sheet.waitFor();
-        const lines = (await sheet.locator('[data-credit-history] li').allInnerTexts()).map(squash);
-        assert(lines[0] === 'Oct 31: $14 returned from Nov 3 (you dropped)' && lines[1] === 'Oct 31: $14 used for Nov 3', `history: ${JSON.stringify(lines)}`);
-        assert(lines.length <= 10, 'at most 10 lines');
-        assert(!lines.join(' ').includes('\u2014'), 'no em dashes');
-        await fits(page, sheet, width, 'credit sheet');
-        await page.screenshot({ path: path.join(SHOTS, `money-visible-sheet-${width}-${scheme}.png`) });
+        const pop = page.locator('[data-credit-pop]');
+        await pop.waitFor();
+        assert(/Your credit: \$14/.test(squash(await pop.innerText())), await pop.innerText());
+        await fits(page, pop, width, 'credit pop-up');
+        await page.screenshot({ path: path.join(SHOTS, `money-visible-pop-${width}-${scheme}.png`) });
         assert(errors.length === 0, errors.join(' | '));
         await ctx.close();
       });

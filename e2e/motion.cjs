@@ -402,7 +402,7 @@ async function main() {
       (await names(page)).forEach((n) => seen.add(n));
       await page.waitForTimeout(30);
     }
-    assert(seen.has('m-pop'), `chip pops in: ${[...seen]}`);
+    assert(seen.has('cc-in'), `chip pops in: ${[...seen]}`);
     assert(/\$14/.test(squash(await chip.innerText())), `shows $14: ${await chip.innerText()}`);
     // Undo: the credit goes away with a fade.
     await page.waitForTimeout(700);
@@ -419,21 +419,33 @@ async function main() {
     await ctx.close();
   });
 
-  await check('field focus: mint border and the label color follows (credit sheet, light and dark)', async () => {
-    // Harmony has credit (the cash-out amount field).
-    await post(areq, `/api/admin/sessions/${A.id}/payment`, { playerId: idOf('Julian'), paid: true });
+  // Zip 190: the player's credit is a small pop-up now, so the field and sheet checks use the organizer's player sheet.
+  async function openPlayerSheet(scheme) {
+    const ctx = await browser.newContext(phone(390, scheme));
+    await post(ctx.request, '/api/admin/login', { pin: PIN });
+    const page = await ctx.newPage();
+    await page.goto(`${BASE}/admin?motion=on`);
+    // The organizer pages never switch motion on themselves; the player pages have no sheet with a field since Zip 190.
+    await page.getByRole('navigation', { name: 'Organizer sections' }).waitFor();
+    await page.evaluate(() => import('/src/motion.tsx').then((m) => m.setMotion(true)));
+    await page.getByRole('navigation', { name: 'Organizer sections' }).getByRole('button', { name: /^Players/ }).click();
+    const opener = page.locator('li.player-row[data-player="Julian"]').locator('.player-open, .r3-open').first();
+    await opener.click();
+    const dlg = page.locator('dialog[open]');
+    await dlg.waitFor();
+    return { ctx, page, dlg, opener };
+  }
+  await check('field focus: mint border and the label color follows (a sheet, light and dark)', async () => {
     for (const scheme of ['light', 'dark']) {
-      const { ctx, page } = await open('Julian', { scheme });
-      await settle(page);
-      await rowOf(page, A).getByRole('button', { name: 'Drop out' }).click();
-      await page.locator('[data-exit-yes]').click();
-      await page.locator('[data-credit-chip]').waitFor();
-      await page.waitForTimeout(6500); // the drop goes through
-      await page.locator('[data-credit-chip]').click();
+      const { ctx, page, dlg: first } = await openPlayerSheet(scheme);
+      // The player's sheet has no text field; the "Add a game" sheet does.
+      await page.keyboard.press('Escape');
+      await first.waitFor({ state: 'detached' }).catch(() => {});
+      await page.waitForTimeout(300);
+      await page.getByRole('navigation', { name: 'Organizer sections' }).getByRole('button', { name: /^Home/ }).click();
+      await page.locator('button.add-pill').click();
       const dlg = page.locator('dialog[open]');
-      await dlg.waitFor();
-      await dlg.locator('[data-request-refund]').click();
-      const input = dlg.locator('input');
+      const input = dlg.locator('.field input:visible').first();
       await input.focus();
       await page.waitForTimeout(250);
       const look = await input.evaluate((el) => ({ border: getComputedStyle(el).borderColor, label: getComputedStyle(el.closest('.field')).color, primary: getComputedStyle(document.documentElement).getPropertyValue('--primary').trim() }));
@@ -442,9 +454,6 @@ async function main() {
       assert(look.border.includes(want), `mint border ${look.border} vs ${look.primary}`);
       await page.screenshot({ path: path.join(SHOTS, `motion-focus-390-${scheme}.png`) });
       await ctx.close();
-      // Put the credit back for the second pass: rejoin and re-pay.
-      await post(phones.Julian, `/api/sessions/${A.id}/join`, {});
-      await post(areq, `/api/admin/sessions/${A.id}/payment`, { playerId: idOf('Julian'), paid: true });
     }
   });
 
@@ -472,18 +481,8 @@ async function main() {
 
   // ---------------------------------------------------------------- sheets
   await check('sheets: snap up in 180 ms over a fading dim, drag the top down to close, tap outside closes (150 ms)', async () => {
-    // Zip 166: Drop out is a popup on the card now; the credit sheet after a paid drop has the same slide and dim.
-    await join('Ryan', A);
-    await post(areq, `/api/admin/sessions/${A.id}/payment`, { playerId: idOf('Ryan'), paid: true });
-    const { ctx, page } = await open('Ryan');
-    await settle(page);
-    await rowOf(page, A).locator('[data-exit]').click({ timeout: 8000 });
-    await page.locator('[data-exit-yes]').click();
-    await page.locator('[data-credit-chip]').waitFor();
-    await page.waitForTimeout(6500);
-    await page.locator('[data-credit-chip]').click();
-    const dlg = page.locator('dialog[open]');
-    await dlg.waitFor();
+    const { ctx, page, dlg, opener } = await openPlayerSheet('light');
+    await page.waitForTimeout(100);
     const up = await dlg.evaluate((el) => ({ n: getComputedStyle(el).animationName, d: getComputedStyle(el).animationDuration, back: getComputedStyle(el, '::backdrop').animationName }));
     assert(up.n === 'm-sheet-up' && up.d === '0.18s', `snap up ${JSON.stringify(up)}`);
     assert(up.back === 'm-dim-in', `dim fades in ${up.back}`);
@@ -499,7 +498,7 @@ async function main() {
     await page.waitForTimeout(300);
     assert((await page.locator('dialog[open]').count()) === 0, 'closed by the swipe');
     // A short drag glides back and keeps the sheet.
-    await page.locator('[data-credit-chip]').click();
+    await opener.click();
     await dlg.waitFor();
     await page.waitForTimeout(300);
     const h2 = await dlg.locator('.sheet-head').boundingBox();
@@ -516,7 +515,7 @@ async function main() {
     await page.mouse.move(h2.x + h2.width / 2, h2.y + 160, { steps: 8 });
     await page.mouse.up();
     await page.waitForTimeout(500);
-    await page.locator('[data-credit-chip]').click();
+    await opener.click();
     await dlg.waitFor();
     await page.waitForTimeout(400);
     assert(Math.abs((await dlg.boundingBox()).y - normalY) < 2, `reopened sheet sits at ${(await dlg.boundingBox()).y}, not ${normalY}`);

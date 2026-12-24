@@ -6,7 +6,6 @@
 // 3. /admin starts the organizer files at once (dist/admin.html), with the organizer style file AFTER the main one.
 // 4. Same look on /admin: the style rules /admin ends up with (main file, then organizer file) are, rule for rule and in order, the ones the
 //    old one-file build had. Fails, for example, when a new style file is added at the end of src/main.tsx but not to src/admin-late.css.
-// 5. The player copy of the credit list styles (src/credit-history.css) is still an exact copy of its block in src/credit-admin.css.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -243,14 +242,5 @@ describe('Zip 48: /admin', () => {
 
   it('the one-file build really is the old layout (no organizer file of its own styles)', () => {
     expect(readdirSync(join(one, 'assets')).filter((f) => /^AdminEntry-.*\.css$/.test(f))).toEqual([]);
-  });
-});
-
-describe('Zip 48: the player copy of the credit list styles', () => {
-  it('is an exact copy of its block in credit-admin.css', () => {
-    const copy = readFileSync(join(ROOT, 'src/credit-history.css'), 'utf8');
-    const block = copy.slice(copy.indexOf('.credit-history {'));
-    expect(block.length).toBeGreaterThan(100);
-    expect(readFileSync(join(ROOT, 'src/credit-admin.css'), 'utf8')).toContain(block.trimEnd());
   });
 });

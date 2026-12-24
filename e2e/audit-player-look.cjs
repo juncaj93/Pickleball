@@ -732,7 +732,7 @@ async function main() {
       const uniq = [...new Set(bad.map((b) => b.replace(/^[^:]+: /, '')))];
       assert(uniq.length === 0, uniq.slice(0, 6).join(' | '));
     });
-    await check(`${scheme === 'dark' ? 'FIXED (Nov 1): ' : ''}${tag}: the CREDIT / CASH OUT word on the header chip is readable, 4.5:1`, async () => {
+    await check(`${scheme === 'dark' ? 'FIXED (Nov 1): ' : ''}${tag}: the word on the header credit button is readable, 4.5:1`, async () => {
       const bad = each(({ contrast }) => contrast.filter((p) => known.chipLabelDark(p)).map((p) => `"${p.text}" ${p.ratio}:1 (${p.color} on ${p.bg}, ${p.px}px)`));
       const uniq = [...new Set(bad.map((b) => b.replace(/^[^:]+: /, '')))];
       assert(uniq.length === 0, uniq.join(' | '));
@@ -1030,11 +1030,11 @@ async function main() {
     assert(!L.Zed.facts.pay, L.Zed.facts.pay && L.Zed.facts.pay.text);
   });
   await check('CREDIT chip only above $0: Wren $9, Zed none ($0 left), Sam none, Ryan none; name says the amount', async () => {
-    assert(L.Wren.facts.chip && L.Wren.facts.chip.text === 'CREDIT $9' && L.Wren.facts.chip.name === '$9 credit. Open your credit', JSON.stringify(L.Wren.facts.chip));
+    assert(L.Wren.facts.chip && L.Wren.facts.chip.text === '$9 credit' && L.Wren.facts.chip.name === '$9 credit. Open your credit', JSON.stringify(L.Wren.facts.chip));
     for (const n of ['Zed', 'Sam', 'Ryan']) assert(!L[n].facts.chip, `${n} has a chip: ${JSON.stringify(L[n].facts.chip)}`);
   });
-  await check('cash out pending: chip reads "CASH OUT $9" and its name says so (Pia)', async () => {
-    assert(L.Pia.facts.chip && L.Pia.facts.chip.text === 'CASH OUT $9' && /cash out requested/.test(L.Pia.facts.chip.name), JSON.stringify(L.Pia.facts.chip));
+  await check('cash out pending: chip reads "$9 credit" and its name says so (Pia)', async () => {
+    assert(L.Pia.facts.chip && L.Pia.facts.chip.text === '$9 credit' && /cash out requested/.test(L.Pia.facts.chip.name), JSON.stringify(L.Pia.facts.chip));
   });
   await check('real names with the CREDIT chip at 320 px (Brandon, Mitchel): name whole on one line, not you?, chip and date clear of it', async () => {
     for (const scheme of ['light', 'dark']) {
@@ -1056,8 +1056,8 @@ async function main() {
       const bad = [];
       for (const [name, opener, sel] of [
         ['Ryan', async (p) => p.locator(`#row-${S[2]}`).getByRole('button', { name: 'Drop out' }).click(), '[data-exit-pop]'],
-        ['Wren', async (p) => p.locator('header [data-credit-chip]').click(), 'dialog[open]'],
-        ['Pia', async (p) => p.locator('header [data-credit-chip]').click(), 'dialog[open]'],
+        ['Wren', async (p) => p.locator('header [data-credit-chip]').click(), '[data-credit-pop]'],
+        ['Pia', async (p) => p.locator('header [data-credit-chip]').click(), '[data-credit-pop]'],
       ]) {
         const { ctx, page } = await open(name, w, scheme, {}, { more: false });
         await opener(page);
@@ -1086,18 +1086,16 @@ async function main() {
       assert(bad.length === 0, [...new Set(bad)].slice(0, 8).join(' | '));
     });
   }
-  await check('credit sheet: balance, history in plain words, Request cash out from Alex; pending reads "Cash out requested: $9, pending" + Cancel request', async () => {
+  await check('credit pop-up: the amount and Request cash out; waiting reads "Alex has your cash out request" with Cancel', async () => {
     const { ctx, page } = await open('Wren', 390, 'light', {}, { more: false });
     await page.locator('header [data-credit-chip]').click();
-    const sheet = page.locator('[data-credit-sheet]');
-    await sheet.waitFor();
-    const t = squash(await sheet.innerText());
-    assert(/\$9 credit/.test(t) && /Request cash out from Alex/.test(t) && (await sheet.locator('[data-credit-change]').count()) >= 1, t);
+    const t = squash(await page.locator('[data-credit-pop]').innerText());
+    assert(/Your credit: \$9/.test(t) && /Request cash out/.test(t), t);
     await ctx.close();
     const pia = await open('Pia', 390, 'light', {}, { more: false });
     await pia.page.locator('header [data-credit-chip]').click();
-    const t2 = squash(await pia.page.locator('[data-credit-sheet]').innerText());
-    assert(/Cash out requested: \$9, pending/.test(t2) && /Cancel request/.test(t2), t2);
+    const t2 = squash(await pia.page.locator('[data-credit-pop]').innerText());
+    assert(t2 === 'Alex has your cash out request Cancel', t2);
     await pia.ctx.close();
   });
   for (const scheme of ['light', 'dark']) {
@@ -1118,21 +1116,24 @@ async function main() {
       assert((await page.locator(`#row-${S[2]}`).getAttribute('data-mine')) === 'in', 'Escape dropped him out');
       await ctx.close();
     });
-    await check(`${scheme}: credit sheet by keyboard: opens from the chip, focus stays in, Escape closes, focus back on the chip`, async () => {
+    await check(`${scheme}: credit pop-up by keyboard: opens from the button, focus moves in, Escape closes, focus back on the button`, async () => {
       const { ctx, page } = await open('Wren', 390, scheme, {}, { more: false });
       const chip = page.locator('header [data-credit-chip]');
       await chip.focus();
       await page.keyboard.press('Enter');
-      await page.locator('[data-credit-sheet]').waitFor();
-      assert(await page.evaluate(() => !!document.activeElement.closest('dialog[open]')), 'focus not in the sheet');
-      for (let i = 0; i < 5; i++) {
-        await page.keyboard.press('Tab');
-        assert(await page.evaluate(() => document.activeElement === document.body || !!document.activeElement.closest('dialog[open]')), `Tab ${i + 1} left the sheet`);
-      }
+      await page.locator('[data-credit-pop]').waitFor();
+      assert(await page.evaluate(() => !!document.activeElement.closest('[data-credit-pop]')), 'focus not in the pop-up');
+      await page.keyboard.press('Tab');
+      assert(await page.evaluate(() => document.activeElement.hasAttribute('data-request-refund')), 'Tab did not reach Request cash out');
       await page.keyboard.press('Escape');
-      await page.waitForTimeout(300);
-      assert((await page.locator('dialog[open]').count()) === 0, 'Escape did not close');
+      await page.locator('[data-credit-pop]').waitFor({ state: 'detached' });
       assert(await chip.evaluate((el) => el === document.activeElement), `focus went to ${await page.evaluate(() => document.activeElement.outerHTML.slice(0, 80))}`);
+      await page.keyboard.press('Enter');
+      await page.locator('[data-credit-pop]').waitFor();
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Tab');
+      await page.locator('[data-credit-pop]').waitFor({ state: 'detached' });
+      assert(await chip.evaluate((el) => el === document.activeElement), 'Tab past the end: focus back on the button');
       await ctx.close();
     });
   }

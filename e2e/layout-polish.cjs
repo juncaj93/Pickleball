@@ -179,13 +179,13 @@ async function main() {
 
   /* ---------------- 3: the CREDIT text in the header ---------------- */
   for (const l of LOOKS.filter((x) => x.scheme === 'light')) {
-    await check(`header credit, ${tag(l)}: label over the amount, right-aligned, whole, with "${L.LONG.slice(0, 11)}…" ($140) beside it; hidden at $0`, async () => {
+    await check(`header credit, ${tag(l)}: amount over the label, centered, whole, with "${L.LONG.slice(0, 11)}…" ($140) beside it; hidden at $0`, async () => {
       const a = await openPlayer(L.LONG, l.width, l.scheme, l.pct);
       const f = await a.page.evaluate(() => {
         const r = (e) => e.getBoundingClientRect();
         const chip = document.querySelector('header [data-credit-chip]');
         const label = chip.querySelector('.cc-label');
-        const amt = chip.querySelector('.cc-now');
+        const amt = chip.querySelector('.cc-amount');
         const h1 = document.querySelector('header h1');
         const tools = document.querySelector('header .mode-btn');
         const today = document.querySelector('header .today');
@@ -197,10 +197,11 @@ async function main() {
           vw: innerWidth,
         };
       });
-      assert(f.amtText === '$140' && f.labelText === 'CREDIT', `${f.labelText} ${f.amtText}`);
-      assert(f.label.bottom <= f.amt.top + 3, `label ${f.label.bottom} not above amount ${f.amt.top}`);
-      assert(Math.abs(f.label.right - f.amt.right) <= 2, `not right-aligned: ${f.label.right} vs ${f.amt.right}`);
-      assert(f.amt.left >= f.chip.left - 1 && f.amt.right <= f.chip.right + 1 && f.label.left >= f.chip.left - 1, 'amount or label outside the chip');
+      assert(f.amtText === '$140' && f.labelText === 'credit', `${f.labelText} ${f.amtText}`);
+      assert(f.amt.bottom <= f.label.top + 3, `amount ${f.amt.bottom} not above label ${f.label.top}`);
+      assert(Math.abs((f.label.left + f.label.right) - (f.amt.left + f.amt.right)) <= 4, `not centered: ${JSON.stringify([f.amt, f.label])}`);
+      // The 36px circle sits at the right of the 44px tap area.
+      assert(f.amt.left >= f.chip.right - 35 && f.amt.right <= f.chip.right - 1 && f.label.left >= f.chip.right - 35, `amount or label outside the circle: ${JSON.stringify([f.chip, f.amt])}`);
       assert(f.mode.width >= 43.5 && f.today.width >= 41.5 && !f.todayCut, `squeezed: sun ${f.mode.width}, date ${f.today.width}`);
       assert(f.chip.right <= f.vw && f.today.right <= f.vw, 'past the edge');
       // The name gives way first: at normal text with the chip beside it, the name ends in "…" before anything else moves.
@@ -271,13 +272,15 @@ async function main() {
   };
 
   for (const l of LOOKS.filter((x) => x.scheme === 'light' || x.pct !== 150)) {
-    await check(`credit sheet, ${tag(l)}: opens whole, nothing cut off or overlapping, scrolls to its last button`, async () => {
+    await check(`credit pop-up, ${tag(l)}: whole, on screen, nothing cut off`, async () => {
       const a = await openPlayer(L.LONG, l.width, l.scheme, l.pct);
       await a.page.locator('[data-credit-chip]').click();
-      await a.page.locator('dialog[open]').waitFor();
+      await a.page.locator('[data-credit-pop]').waitFor();
       await a.page.waitForTimeout(450);
-      const probs = [...(await a.page.evaluate(audit, { scope: 'dialog[open]', allowEllipsis: ELLIPSIS_OK })), ...(await a.page.evaluate(sheetReach)), ...(await a.page.evaluate(midWordBreaks, { sel: 'dialog[open] h2, dialog[open] button, dialog[open] li, dialog[open] p', skipWordsLongerThan: 18 }))];
-      await shot(a.page, `creditsheet-${l.width}-${l.pct}.png`);
+      const probs = [...(await a.page.evaluate(audit, { scope: '[data-credit-pop]', allowEllipsis: ELLIPSIS_OK })), ...(await a.page.evaluate(midWordBreaks, { sel: '[data-credit-pop] p, [data-credit-pop] button', skipWordsLongerThan: 18 }))];
+      const box = await a.page.locator('[data-credit-pop]').boundingBox();
+      if (box.x < 0 || box.x + box.width > l.width || box.y + box.height > a.page.viewportSize().height) probs.push(`pop-up off screen ${JSON.stringify(box)}`);
+      await shot(a.page, `creditpop-${l.width}-${l.pct}.png`);
       await a.ctx.close();
       none(probs);
     });
@@ -505,9 +508,10 @@ async function main() {
         // Player: credit sheet and the Drop out question.
         let a = await openPlayer(L.LONG, ctxOpts.width, 'light', pct, ctxOpts.extra);
         await a.page.locator('[data-credit-chip]').click();
-        await a.page.locator('dialog[open]').waitFor();
+        await a.page.locator('[data-credit-pop]').waitFor();
         await a.page.waitForTimeout(450);
-        bad.push(...(await a.page.evaluate(sheetReach)).map((x) => `credit sheet: ${x}`));
+        const pop = await a.page.locator('[data-credit-pop]').boundingBox();
+        if (pop.x < 0 || pop.x + pop.width > sc.width || pop.y + pop.height > sc.height) bad.push(`credit pop-up off screen: ${JSON.stringify(pop)}`);
         await a.ctx.close();
         a = await openPlayer('Ryan', ctxOpts.width, 'light', pct, ctxOpts.extra);
         await a.page.locator('article.sched', { hasText: 'Court booked' }).first().getByRole('button', { name: /Drop out/ }).first().click();

@@ -1,7 +1,7 @@
 /* Credit, on a phone: a canceled game's payment becomes credit by itself (the
  * organizer's Money row lists it, no Refund / Keep choice), the Players tab
- * credit and "Refund credit balance", the player's CREDIT chip and credit
- * sheet (history, Request refund, Cancel request), the organizer's refund
+ * credit and "Refund credit balance", the player's credit button and
+ * pop-up (Request cash out, Cancel), the organizer's refund
  * request card (Refund opens Venmo, Mark refunded, Not now), "Use credit"
  * with the chip, partial credit, the game-day card, and "Were you charged?"
  * on cancel.
@@ -81,24 +81,25 @@ const greenButtons = (loc) =>
     ).length,
   );
 
-/** The CREDIT chip: just left of the date tile, as tall as it, never over the name. */
+/** Zip 190: the round credit button: left of the cup and light/dark, level with them, a 44px tap area, never over the name. */
 async function chipPlaced(page, what) {
   const r = await page.evaluate(() => {
     const chip = document.querySelector('header [data-credit-chip]');
-    const sq = document.querySelector('header .today');
+    const next = document.querySelector('header .topbar-tools .mode-btn');
     const h1 = document.querySelector('header h1');
     const c = chip.getBoundingClientRect();
-    const s = sq.getBoundingClientRect();
+    const n = next.getBoundingClientRect();
     const range = document.createRange();
     range.selectNodeContents(h1);
     const name = range.getBoundingClientRect();
-    return { gap: s.left - c.right, dh: Math.abs(c.height - s.height), dy: Math.abs(c.top - s.top), nameRight: Math.min(name.right, h1.getBoundingClientRect().right), chipLeft: c.left, h: c.height, inside: c.left >= 0 && s.right <= window.innerWidth };
+    return { gap: n.left - c.right, dy: Math.abs(c.top - n.top), nameRight: Math.min(name.right, h1.getBoundingClientRect().right), chipLeft: c.left, w: c.width, h: c.height, inside: c.left >= 0 };
   });
-  assert(r.gap >= -0.5 && r.gap <= 20, `${what}: chip should sit just left of the date tile (gap ${r.gap}px)`);
-  assert(r.dh <= 3 && r.dy <= 3, `${what}: chip should be as tall as the date tile (off by ${r.dh}/${r.dy}px)`);
-  assert(r.nameRight <= r.chipLeft + 1, `${what}: the name runs under the chip`);
+  // The circle sits at the right of its tap area: the tap areas touch without overlapping, and the circles are 4px apart.
+  assert(Math.abs(r.gap) <= 1, `${what}: the button should sit as close to the next one as the others do (tap areas touch, got ${r.gap}px)`);
+  assert(r.dy <= 1, `${what}: the button should be level with the others (off by ${r.dy}px)`);
+  assert(r.nameRight <= r.chipLeft + 1, `${what}: the name runs under the button`);
   assert(r.inside, `${what}: header pieces off screen`);
-  assert(r.h >= 40, `${what}: chip tap area ${r.h}px`);
+  assert(r.w >= 44 && r.h >= 44, `${what}: tap area ${r.w}x${r.h}px`);
 }
 
 async function main() {
@@ -239,15 +240,15 @@ async function main() {
   };
   const chip = (page) => page.locator('header [data-credit-chip]');
   const chipText = async (page) => squash(await chip(page).innerText());
-  const openSheet = async (page) => {
+  const openPop = async (page) => {
     await chip(page).click();
-    const sheet = page.locator('[data-credit-sheet]');
-    await sheet.waitFor();
-    return sheet;
+    const pop = page.locator('[data-credit-pop]');
+    await pop.waitFor();
+    return pop;
   };
-  const closeSheet = async (page) => {
+  const closePop = async (page) => {
     await page.keyboard.press('Escape');
-    await page.locator('dialog[open]').waitFor({ state: 'detached' }).catch(() => {});
+    await page.locator('[data-credit-pop]').waitFor({ state: 'detached' });
   };
 
   // Thu Nov 5 (unpaid, for section 3): they are added before Thursday is canceled, so Mitchel's credit does not pay it
@@ -321,21 +322,22 @@ async function main() {
         const t = squash(await sheet.locator('[data-credit-section]').innerText());
         assert(/\$14/.test(t) && /\+\$14 canceled Thu, Oct 29/.test(t), t);
         await tidy(sheet.locator('[data-credit-section]'), 'credit section');
-        await closeSheet(page);
+        await page.keyboard.press('Escape');
+        await page.locator('dialog[open]').waitFor({ state: 'detached' }).catch(() => {});
       });
       await check(`${tag}: no browser errors`, async () => assert(errors.length === 0, errors.join(' | ')));
       await ctx.close();
     }
   }
 
-  // ---- 3. The player: the CREDIT chip, the credit sheet, Use credit; only their own credit (Nov 5 joined above, before the credit).
+  // ---- 3. The player: the credit button, its pop-up, Use credit; only their own credit (Nov 5 joined above, before the credit).
   for (const scheme of ['light', 'dark']) {
     for (const width of WIDTHS) {
       const tag = `${width}px ${scheme}`;
       const { ctx, page, errors } = await player('Mitchel', scheme, width);
-      await check(`${tag}: player sees a "CREDIT $14" chip left of the date tile (no "You have $14 credit" line) and Use credit as the one green button on the game they owe`, async () => {
+      await check(`${tag}: player sees a "$14 credit" chip left of the date tile (no "You have $14 credit" line) and Use credit as the one green button on the game they owe`, async () => {
         await chip(page).waitFor();
-        assert((await chipText(page)) === 'CREDIT $14', `chip was "${await chipText(page)}"`);
+        assert((await chipText(page)) === '$14 credit', `chip was "${await chipText(page)}"`);
         assert((await chip(page).getAttribute('aria-label')) === '$14 credit. Open your credit', `chip label ${await chip(page).getAttribute('aria-label')}`);
         await chipPlaced(page, tag);
         assert((await page.locator('[data-credit-line]').count()) === 0 && (await page.locator('header').getByText(/You have \$\d+ credit/).count()) === 0, 'the old credit line under the header is gone (the card keeps its own small "You have $14 credit" line)');
@@ -350,19 +352,20 @@ async function main() {
         await tidy(foot, 'pay row');
         await noSideways(page);
       });
-      await check(`${tag}: tapping the chip opens the credit sheet: "$14 credit", the history, Request refund, one gray line; tidy`, async () => {
-        const sheet = await openSheet(page);
-        assert(squash(await sheet.locator('[data-credit-balance]').innerText()) === '$14 credit', `balance was "${await sheet.locator('[data-credit-balance]').innerText()}"`);
-        const hist = sheet.locator('[data-credit-history] li');
-        assert((await hist.count()) === 1 && / \$14 back from Oct 29 \(canceled\)$/.test(squash(await hist.first().innerText())), `history: ${await hist.allInnerTexts()}`);
-        await sheet.locator('[data-request-refund]').waitFor();
-        await sheet.getByText("Your credit goes on a game by itself when you tap I’m in.").waitFor();
-        assert((await sheet.locator('[data-refund-pending]').count()) === 0, 'nothing pending');
-        assert((await greenButtons(sheet)) <= 1, 'at most one green button on the sheet');
-        await tidy(sheet, 'credit sheet');
-        assert((await sheet.evaluate((el) => el.closest('dialog').scrollWidth - el.closest('dialog').clientWidth)) <= 0, 'sheet scrolls sideways');
-        if (width === 390) await page.screenshot({ path: path.join(SHOTS, `credit-sheet-${scheme}.png`) });
-        await closeSheet(page);
+      await check(`${tag}: tapping the button opens the pop-up: the amount, one line, Request cash out; no history; on screen`, async () => {
+        const pop = await openPop(page);
+        assert(squash(await pop.innerText()) === 'Your credit: $14 Goes toward any game / tournament Request cash out', `pop-up was "${await pop.innerText()}"`);
+        const box = await pop.boundingBox();
+        assert(Math.round(box.width) === 270 && box.x >= 0 && box.x + box.width <= width, `pop-up box ${JSON.stringify(box)}`);
+        await tidy(pop, 'pop-up');
+        await noSideways(page);
+        if (width === 390) await page.screenshot({ path: path.join(SHOTS, `credit-pop-${scheme}.png`) });
+        await closePop(page);
+        // The button closes it too.
+        await openPop(page);
+        const b = await chip(page).boundingBox();
+        await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+        await page.locator('[data-credit-pop]').waitFor({ state: 'detached' });
       });
       await check(`${tag}: no browser errors`, async () => assert(errors.length === 0, errors.join(' | ')));
       await ctx.close();
@@ -370,9 +373,9 @@ async function main() {
   }
   {
     const { ctx, page } = await player('Ryan', 'light', 390);
-    await check('another player sees no chip, no credit sheet and no Use credit; nothing about anyone else\'s credit', async () => {
+    await check('another player sees no button, no pop-up and no Use credit; nothing about anyone else\'s credit', async () => {
       assert((await chip(page).count()) === 0, 'chip');
-      assert((await page.locator('[data-credit-line], [data-credit-sheet]').count()) === 0, 'credit line or sheet');
+      assert((await page.locator('[data-credit-line], [data-credit-pop]').count()) === 0, 'credit line or pop-up');
       assert((await page.locator('[data-use-credit]').count()) === 0, 'use credit');
       const t = squash(await page.locator('body').innerText());
       assert(!/credit/i.test(t.replace(/If \d+ play, you get \$\d+ back as credit\./g, '').replace(/If you paid, it’s now your credit\./g, '')), t.slice(0, 300));
@@ -386,47 +389,29 @@ async function main() {
   // ---- 4. Refund requests: reserve, cancel, the organizer's card (Not now, Refund + Mark refunded), undo.
   {
     const { ctx, page } = await player('Mitchel', 'light', 390);
-    await check('Request refund: the amount box starts at the full $14, never takes more, and a $5 request reserves $5: the chip says REFUND, $9 is left to use', async () => {
-      const sheet = await openSheet(page);
-      await sheet.locator('[data-request-refund]').click();
-      const amount = sheet.getByLabel('Cash out amount');
-      assert((await amount.inputValue()) === '14', `prefilled with ${await amount.inputValue()}`);
-      await amount.fill('20');
-      await sheet.getByRole('button', { name: /^Request cash out from/ }).click();
-      await sheet.getByText('You have $14 credit.').waitFor();
-      await amount.fill('5');
-      await sheet.getByRole('button', { name: /^Request cash out from/ }).click();
-      await page.locator('.toast', { hasText: 'Cash out requested' }).waitFor();
-      const pending = sheet.locator('[data-refund-pending]');
-      await pending.waitFor();
-      assert(/^Cash out requested: \$5, pending Cancel request$/.test(squash(await pending.innerText())), `pending line was "${await pending.innerText()}"`);
-      assert((await sheet.locator('[data-request-refund]').count()) === 0, 'one request at a time');
-      await closeSheet(page);
-      assert((await chipText(page)) === 'CASH OUT $14', `chip was "${await chipText(page)}"`);
-      // The reserved $5 cannot be spent: $9 covers part of the $14 game.
-      const foot = page.locator('article.sched').filter({ has: page.locator('[data-use-credit]') }).first().locator('.sched-body');
-      await foot.getByText(/Uses your \$9 credit\. \$5 left to pay/).waitFor();
-      assert(await foot.locator('[data-use-credit]').evaluate((b) => !b.classList.contains('outline')), 'Use credit is the filled button even when it covers part');
-    });
-    await check('Cancel request puts the $5 back: the chip says CREDIT again and Use credit covers the whole game', async () => {
-      const sheet = await openSheet(page);
-      await sheet.locator('[data-refund-pending]').getByRole('button', { name: 'Cancel request' }).click();
-      await page.locator('.toast', { hasText: 'Request canceled' }).waitFor();
-      await sheet.locator('[data-request-refund]').waitFor();
-      await closeSheet(page);
-      assert((await chipText(page)) === 'CREDIT $14', `chip was "${await chipText(page)}"`);
-      const foot = page.locator('article.sched').filter({ has: page.locator('[data-use-credit]') }).first().locator('.sched-body');
-      assert(await foot.locator('[data-use-credit]').evaluate((b) => !b.classList.contains('outline')), 'Use credit should be filled again');
-    });
-    await check('a request for the full $14 blocks spending it: no Use credit, Pay $14 stays', async () => {
-      const sheet = await openSheet(page);
-      await sheet.locator('[data-request-refund]').click();
-      await sheet.getByRole('button', { name: /^Request cash out from/ }).click();
-      await sheet.locator('[data-refund-pending]').getByText('Cash out requested: $14, pending').waitFor();
-      await closeSheet(page);
+    await check('one tap on Request cash out asks for all $14: "Alex has your cash out request", Use credit is gone, Pay $14 stays, the button stays', async () => {
+      const pop = await openPop(page);
+      await pop.locator('[data-request-refund]').click();
+      await pop.locator('[data-refund-pending]').getByText('Alex has your cash out request').waitFor();
+      assert(squash(await pop.innerText()) === 'Alex has your cash out request Cancel', `pop-up was "${await pop.innerText()}"`);
+      await tidy(pop, 'waiting pop-up');
+      await closePop(page);
+      assert((await chipText(page)) === '$14 credit', `button was "${await chipText(page)}"`);
+      assert(/cash out requested/.test(await chip(page).getAttribute('aria-label')), 'the button says it is waiting');
       assert((await page.locator('[data-use-credit]').count()) === 0, 'Use credit should be gone while the whole credit is reserved');
       await page.locator('article.sched', { hasText: 'Nov' }).getByRole('link', { name: /^Pay \$14/ }).first().waitFor();
-      assert((await chipText(page)) === 'CASH OUT $14', `chip was "${await chipText(page)}"`);
+    });
+    await check('Cancel brings the first pop-up back and Use credit is filled again', async () => {
+      const pop = await openPop(page);
+      await pop.locator('[data-cancel-request]').click();
+      await pop.locator('[data-request-refund]').waitFor();
+      await closePop(page);
+      const foot = page.locator('article.sched').filter({ has: page.locator('[data-use-credit]') }).first().locator('.sched-body');
+      assert(await foot.locator('[data-use-credit]').evaluate((b) => !b.classList.contains('outline')), 'Use credit should be filled again');
+      const again = await openPop(page);
+      await again.locator('[data-request-refund]').click();
+      await again.locator('[data-refund-pending]').waitFor();
+      await closePop(page);
       await page.screenshot({ path: path.join(SHOTS, 'credit-player-refund-pending.png'), fullPage: true });
     });
     await ctx.close();
@@ -472,12 +457,11 @@ async function main() {
       await page.locator('.toast', { hasText: 'Put off for now' }).waitFor();
       await card.waitFor({ state: 'detached' });
       const m = await player('Mitchel', 'light', 390);
-      assert((await chipText(m.page)) === 'CREDIT $14', `chip was "${await chipText(m.page)}"`);
+      assert((await chipText(m.page)) === '$14 credit', `chip was "${await chipText(m.page)}"`);
       await m.page.locator('[data-use-credit]').first().waitFor();
       // He asks again, for the next check.
-      const sheet = await openSheet(m.page);
+      const sheet = await openPop(m.page);
       await sheet.locator('[data-request-refund]').click();
-      await sheet.getByRole('button', { name: /^Request cash out from/ }).click();
       await sheet.locator('[data-refund-pending]').waitFor();
       await m.ctx.close();
     });
@@ -517,7 +501,8 @@ async function main() {
       await row.locator('.player-open').click();
       const t = squash(await page.locator('dialog[open] [data-credit-section]').innerText());
       assert(/\$14/.test(t) && /-\$14 refunded/.test(t) && /undone/i.test(t), t);
-      await closeSheet(page);
+      await page.keyboard.press('Escape');
+      await page.locator('dialog[open]').waitFor({ state: 'detached' }).catch(() => {});
       assert(!/\bsent\b/i.test(await page.locator('body').innerText()), 'says sent');
       await nav(page, 'Home').click();
       const card = page.locator('[data-refund-request="Mitchel"]');
@@ -525,7 +510,7 @@ async function main() {
       await card.locator('[data-not-now]').click();
       await card.waitFor({ state: 'detached' });
       const m = await player('Mitchel', 'light', 390);
-      assert((await chipText(m.page)) === 'CREDIT $14', `chip was "${await chipText(m.page)}"`);
+      assert((await chipText(m.page)) === '$14 credit', `chip was "${await chipText(m.page)}"`);
       await m.page.locator('[data-use-credit]').first().waitFor();
       await m.ctx.close();
     });
@@ -544,15 +529,15 @@ async function main() {
       assert((await page.locator('[data-pay-note]').count()) === 0 || !(await row.locator('[data-pay-note]').count()), 'no note once paid');
       await page.screenshot({ path: path.join(SHOTS, 'credit-player-paid.png'), fullPage: true });
     });
-    await check('Undo under "Paid with credit" puts the credit back (the chip returns); Use credit works again; the sheet lists it', async () => {
+    await check('Undo under "Paid with credit" puts the credit back (the chip returns); Use credit works again', async () => {
       const undo = page.locator('[data-undo-credit]').first();
       await undo.waitFor();
       assert((await page.getByRole('button', { name: 'I paid' }).count()) === 0 && (await page.getByText("Didn’t pay?").count()) === 0, 'only Undo under the paid tag');
       await undo.click();
       await chip(page).waitFor();
       // The chip counts up to the new amount, so wait for it to finish.
-      for (let i = 0; i < 40 && (await chipText(page)) !== 'CREDIT $14'; i++) await page.waitForTimeout(100);
-      assert((await chipText(page)) === 'CREDIT $14', 'credit is back');
+      for (let i = 0; i < 40 && (await chipText(page)) !== '$14 credit'; i++) await page.waitForTimeout(100);
+      assert((await chipText(page)) === '$14 credit', 'credit is back');
       assert((await page.getByText('Paid with credit').count()) === 0, 'still paid with credit');
       const row = page.locator('article.sched').filter({ has: page.locator('[data-use-credit]') }).first();
       await row.locator('[data-use-credit]').click();
@@ -579,7 +564,7 @@ async function main() {
         const tag = `${width}px ${scheme}`;
         const { ctx, page, errors } = await player('Julian', scheme, width);
         await check(`${tag}: credit covers part: Use credit is the filled button, Pay is the outline one, the hint says how much; the chip reads CREDIT $5`, async () => {
-          assert((await chipText(page)) === 'CREDIT $5', `chip was "${await chipText(page)}"`);
+          assert((await chipText(page)) === '$5 credit', `chip was "${await chipText(page)}"`);
           const row = page.locator('article.sched').filter({ has: page.locator('[data-use-credit]') }).first();
           const foot = row.locator('.sched-body');
           await foot.locator('[data-use-credit]').waitFor();
