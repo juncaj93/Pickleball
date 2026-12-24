@@ -2,12 +2,14 @@
 // route, nothing on live).
 //   a  the made-up calendar has a game 30 minutes earlier: the read moves it, a green "Time fixed to ..." card (Zip 121's own stage)
 //   b  one game two hours from now: Alex, Parker, Rowan and Sage in, Rowan and Sage not paid, Quinn dropped late (their $14 is credit)
-//   c  games outside the venue's hours: Edit, Cancel, Keep (Zip 81's own stage)
+//   c  the next two games end after the venue closes (9 PM on those two days): Edit, Cancel, Keep. Step a puts the normal hours back.
 // Step b has a fixed id, so a second tap starts it over. No other game is touched by it.
 import type { Ctx } from './context';
 import type { GroupRow, SessionRow } from './repo';
 import { recordLateDrop, withdraw } from './roster';
 import { settingsOf } from './repo';
+import { HIDDEN_GAME_TASK } from './moneyRework';
+import { dayKey } from '../shared/courtReserve';
 
 export const ZIP193_STAGES = ['zip193_a', 'zip193_b', 'zip193_c'] as const;
 export type Zip193Stage = (typeof ZIP193_STAGES)[number];
@@ -18,8 +20,28 @@ const PAID = ['Parker', 'Quinn'];
 const HOUR = 3_600_000;
 
 export async function zip193Stage(ctx: Ctx, group: GroupRow, stage: Zip193Stage, other: (stage: string) => Promise<unknown>) {
-  if (stage === 'zip193_a') return other('zip121_fixtime');
-  if (stage === 'zip193_c') return other('venue_winter');
+  if (stage !== 'zip193_b') {
+    await other('venue_none');
+    // The next two weeks' games on the list (a calm preview hides the empty ones), so the step has a game to look at.
+    const { results: next } = await ctx.db
+      .prepare("SELECT id, starts_at FROM sessions WHERE group_id = ? AND id <> ? AND starts_at > ? AND starts_at < ? AND status <> 'canceled' ORDER BY starts_at")
+      .bind(group.id, ZIP193_GAME, new Date(ctx.nowMs + HOUR).toISOString(), new Date(ctx.nowMs + 14 * 24 * HOUR).toISOString())
+      .all<{ id: string; starts_at: string }>();
+    if (next.length) await ctx.db.batch(next.map((g) => ctx.db.prepare('DELETE FROM task_log WHERE session_id = ? AND task = ?').bind(g.id, HIDDEN_GAME_TASK)));
+    if (stage === 'zip193_a') return other('zip121_fixtime');
+    const two = next.slice(0, 2);
+    const specials = two.map((g) => {
+      const date = dayKey(Date.parse(g.starts_at), group.timezone);
+      return { id: `pv-193-${date}`, name: 'Early close', from: date, to: date, oneDay: true, day: { open: 8 * 60, close: 21 * 60 } };
+    });
+    const row = await ctx.db.prepare('SELECT settings_json FROM groups WHERE id = ?').bind(group.id).first<{ settings_json: string | null }>();
+    const settings = { ...(JSON.parse(row?.settings_json || '{}') as Record<string, unknown>), venueHours: { specials } };
+    await ctx.db.batch([
+      ctx.db.prepare('UPDATE groups SET settings_json = ? WHERE id = ?').bind(JSON.stringify(settings), group.id),
+      ...two.map((g) => ctx.db.prepare("DELETE FROM alert_dismissals WHERE group_id = ? AND alert_key LIKE ?").bind(group.id, `hours:%${g.id}%`)),
+    ]);
+    return { ok: two.length > 0, stage };
+  }
   const id = ZIP193_GAME;
   const iso = (ms: number) => new Date(ms).toISOString();
   const { results: players } = await ctx.db

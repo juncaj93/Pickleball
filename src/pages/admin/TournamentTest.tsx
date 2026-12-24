@@ -172,6 +172,7 @@ const EARLY_LOOK: NightModel = {
 };
 
 const STAGES = [
+  ...ZIP193,
   ...ZIP188,
   ...ZIP186,
   ...ZIP183,
@@ -982,9 +983,7 @@ function TestBody({ ctx, onDone }: { ctx: AdminCtx; onDone: () => void }) {
           </span>
         </div>
         <p className="tm-card-note" data-tm141-note>
-          <b>Pickup tourney.</b> Eight steps, in order. Each one sets up the same game (8 in, 2 courts) at that moment and brings you to it. The
-          buttons under a step open it as a player.
-          Every older stage is under All tests.
+          <b>Admin alerts.</b> Three steps. Each one sets up its cards and brings you to Home. Every older stage is under All tests.
         </p>
         <ol className="stack tm-walk-list" data-tm-test-current>
           {STAGES.filter((s) => THIS_ZIP.includes(s.stage))
