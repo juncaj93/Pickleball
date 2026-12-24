@@ -11094,7 +11094,7 @@ Live Wed Dec 23, about 10:55 PM Eastern: deployment `2ba994c2-1cd4-413d-bc32-b09
 
 - The outside check tells by Telegram (scripts/outside-tell.mjs), not by GitHub issue and email. docs/DEPLOY.md, "The outside check".
 - Alex added the two GitHub repository secrets (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID) on Dec 24. Pretend-down and recovery runs passed, and Alex got both TEST Telegrams.
-- GitHub runs the 2 hour schedule late: no scheduled run between about 1:18 AM and 9:01 AM Eastern on Dec 24.
+- GitHub runs schedules late: no scheduled run between about 1:18 AM and 9:01 AM Eastern on Dec 24. Alex then changed the check from every 2 hours to every hour (still free: public repository).
 - Undo: revert the merge commit (the old check needs no secrets).
 
 ## 🎾188.autofinal (Thu Dec 24, 2026; no database change; LIVE, switch OFF)

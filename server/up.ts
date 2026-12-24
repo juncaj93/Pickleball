@@ -1,7 +1,7 @@
 import type { Ctx } from './context';
 import { boxCall } from './errorAlerts';
 
-// Zip 185: the one small answer an outside checker reads (scripts/live-check.mjs, run after every deploy and by GitHub every 2 hours). Three
+// Zip 185: the one small answer an outside checker reads (scripts/live-check.mjs, run after every deploy and by GitHub every hour). Three
 // facts only: the database answers, the 5 minute clock reached the site lately, and how long ago that was. No names, games, money, counts
 // or settings. Always 200, so a problem here is told by the checker, never counted as a burst of server errors.
 

@@ -74,7 +74,7 @@ The rules are in `docs/SITE_RULES.md` (DEPLOY WINDOWS); this is the short list o
 
 ### The outside check (GitHub, free; tells by Telegram since Zip 191)
 
-- `.github/workflows/outside-check.yml` runs the same look from GitHub every 2 hours, outside Cloudflare. No player data; `/api/up`
+- `.github/workflows/outside-check.yml` runs the same look from GitHub every hour, outside Cloudflare. No player data; `/api/up`
   answers only: data ok or not, clock ok or not, minutes since the clock last ran.
 - Something wrong (3 tries, a minute apart): `scripts/outside-tell.mjs` sends Alex ONE Telegram (what is wrong, the Eastern time, the link),
   straight to Telegram's API, so it works with the whole site down. Nothing more until the site is fine, then ONE "fine again". No GitHub

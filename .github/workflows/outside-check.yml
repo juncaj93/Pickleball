@@ -1,4 +1,4 @@
-# Zip 185, Zip 191: looks at the site from outside Cloudflare every 2 hours (scripts/live-check.mjs: the page, the data, the 5 minute clock).
+# Zip 185, Zip 191: looks at the site from outside Cloudflare every hour (scripts/live-check.mjs: the page, the data, the 5 minute clock).
 # It tells Alex by Telegram (scripts/outside-tell.mjs): one message when something goes wrong, one when all is fine again, nothing in
 # between. No issue and no email. What it "already told" is one small file in GitHub's cache. The two Telegram values are repository
 # secrets that only the telling step sees. A missing secret or a refused message makes the run fail. Free: a public repository's minutes
@@ -6,7 +6,7 @@
 name: Outside check
 on:
   schedule:
-    - cron: '23 */2 * * *'
+    - cron: '23 * * * *'
   workflow_dispatch:
     inputs:
       pretend_down:

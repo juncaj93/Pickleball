@@ -3,7 +3,7 @@
 //   npm run live-check                  the three questions, now
 //   node scripts/live-check.mjs --after-deploy   right after a deploy (npm run deploy runs this by itself): also that the page being served
 //                                       is the one just built, and that the 5 minute clock has reached the site SINCE the deploy (up to 7 minutes)
-//   node scripts/live-check.mjs --outside        what GitHub runs every 2 hours (.github/workflows/outside-check.yml): 3 tries, a minute apart
+//   node scripts/live-check.mjs --outside        what GitHub runs every hour (.github/workflows/outside-check.yml): 3 tries, a minute apart
 //   --url https://...                   another address (the forced failure test)
 //
 // The three questions: the page loads (its own script too), the data answers (/api/up and the players' game list), the clock runs.

@@ -584,7 +584,7 @@ SPEED GUARD (Zip 143, Dec 9): `npm test` fails if admin Home goes above 3 databa
 - MONTHLY BACKUP: from the 1st, one Home card "Monthly backup" with one button, the same file as Settings > Backup. Downloading it or X clears it until next month. Never for the read-only PIN.
 - ALERTS STILL WORK: no Telegram went out for 14 days: one short "Alerts still work." Not when Alerts or Smart alerts are off.
 - HOLIDAY "hours confirmed?": confirms itself once CourtReserve shows any court booked that day. It never un-confirms, and once Alex undid it by hand it leaves that game alone.
-- OUTSIDE CHECK (Zip 191): GitHub looks at the site every 2 hours and tells Alex by Telegram: one message when something is wrong, one when it is fine again, nothing in between, no email and no GitHub issue. A test is marked TEST (docs/DEPLOY.md, "The outside check"). `/api/up` must never carry a name, a game, money or a count.
+- OUTSIDE CHECK (Zip 191): GitHub looks at the site every hour and tells Alex by Telegram: one message when something is wrong, one when it is fine again, nothing in between, no email and no GitHub issue. A test is marked TEST (docs/DEPLOY.md, "The outside check"). `/api/up` must never carry a name, a game, money or a count.
 
 ## A game finalizes itself at noon the next day (Zip 188, Alex Dec 23, 2026; the code is the truth: shared/autoFinalize.ts, server/autoFinalize.ts)
 - Behind the switch "Auto finalize" (OFF until Alex turns it on). Off: the clock and the cards are as before.
