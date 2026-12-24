@@ -3591,8 +3591,9 @@ async function main() {
       await admin.getByRole('button', { name: 'Activity' }).click();
       // Zip 189: several "I'm in" taps within 10 minutes read as one line; a tap on it shows each one.
       await admin.getByRole('list', { name: 'Activity' }).first().waitFor();
-      for (const more of await admin.locator('button.a-more[aria-expanded="false"]').all()) {
-        await more.click();
+      const closed = admin.locator('button.a-more[aria-expanded="false"]');
+      while (await closed.count()) {
+        await closed.first().click();
         await admin.waitForTimeout(700);
       }
       await admin.getByRole('list', { name: 'Activity' }).getByText(`Robin said I’m in for ${day}`).first().waitFor();
