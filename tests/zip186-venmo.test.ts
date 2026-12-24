@@ -320,7 +320,7 @@ describe('Not pickleball and Change game', () => {
     ok(await w.act(row.id, applyBody({ playerId: w.byName.Blair, sessionId: w.games[0].id }, { change: true, other: true })));
     expect(t.ticket('Cam')?.paid_cents ?? 0).toBe(0);
     expect(paid(w, 0, 'Blair')).toBe(true);
-    expect((await history(w)).join('\n')).toMatch(/marked Cam unpaid \(\$14(\.00)?\) for the Winter Classic/);
+    expect((await history(w)).join('\n')).toMatch(/marked Cam unpaid \$14(\.00)? for the Winter Classic/);
   });
   it('the new game does not take it: nothing moves', async () => {
     const { w, row } = await auto();
