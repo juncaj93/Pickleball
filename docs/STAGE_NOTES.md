@@ -11070,3 +11070,5 @@ History > Activity player filter (/api/admin/activity?player=id; older lines tha
 - Sizes: admin first load 378.8 kB (limit 381.4), player 187.8 kB (limit 198.0).
 - Tests: 5913 unit tests passed (13 skipped). Browser checks for credit, header, layout, motion and money screens pass. `zip153` (Players list captions) fails the same way on main without this change. The hand-run scripts outside the suite (zip48, zip90, zip93, shots, the *-off ones) still describe the old sheet.
 - Preview: the fake database holds two made-up $6 credit rows (ids start `zip190-preview-`) for Rowan and Parker.
+
+Live Wed Dec 23, about 10:55 PM Eastern: deployment `2ba994c2-1cd4-413d-bc32-b098aba4ca9b` (main 9d07407). Rollback: `dc29954f-ee4f-4a63-abc1-2e715b91289d` (main 9b496fb, Zip 189). Before the deploy: export `export-20261224035042`, Time Travel bookmark `000042ce-00000002-0000514b-f4d4a712ebc68d659358228f8c8dbb52`, integrity checks all 0. Outside live check all fine. Unit tests 5919 passed, 13 skipped (one tournament history test, zip125, failed once on a full run and passed alone and on the next full run).
