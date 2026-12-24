@@ -4,7 +4,6 @@
 import { describe, expect, it } from 'vitest';
 import { DAY, playerPhone, setupGroup } from './harness';
 import { activityText } from '../shared/activity';
-import { venmoStatusLine } from '../shared/venmoAutoPaid';
 import { namesAgree, noteDay, pickPlayer } from '../server/venmoAutoPaid';
 import { formatShortDate } from '../shared/time';
 
@@ -37,6 +36,8 @@ const post = async (g: G, body: unknown, secret: string | null = SECRET) => {
   return r;
 };
 const noteFor = (g: G, startsAt: string, name: string) => `Pickleball ${formatShortDate(startsAt, 'America/Detroit').replace(/,/g, '')} - ${name}`;
+/** The newest payment on the Venmo card in Settings. */
+const top = async (g: G) => (await g.organizer.call('GET', '/api/admin/venmo')).data.rows[0];
 const payment = (g: G, over: Record<string, unknown>) => ({ kind: 'payment', txnId: nextTxn(), amountCents: 1400, payer: 'Blair Stone', note: null, paidAtMs: g.app.now, ...over });
 const join = async (g: G, name: string, id: string) => expect((await (await playerPhone(g, name)).call('POST', `/api/sessions/${id}/join`, {})).status).toBe(200);
 const seat = (g: G, sid: string, name: string) =>
@@ -81,8 +82,7 @@ describe('the switch OFF (how it ships): records, marks nothing', () => {
     expect(seat(g, games[0].id, 'Blair').payment_status).toBe('unpaid');
     expect(await history(g)).toHaveLength(before);
     expect(rows(g)[0]).toMatchObject({ result: 'would_mark', player_id: g.byName.Blair, session_id: games[0].id, payer: 'Blair Stone', amount_cents: 1400 });
-    const status = (await g.organizer.call('GET', '/api/admin/venmo-status')).data.line as string;
-    expect(status).toMatch(/· Blair \$14\.00 \w{3} \w{3} \d{1,2}: would mark paid$/);
+    expect(await top(g)).toMatchObject({ name: 'Blair Stone', cents: 1400, state: 'open', status: 'Not marked · auto-paid is off' });
   });
   it('the kill switch (VENMO_AUTO_PAID = off) wins over the Settings row', async () => {
     const { g, games } = await world({ env: { VENMO_AUTO_PAID: 'off' } });
@@ -107,7 +107,7 @@ describe('the switch ON: an exact match is Mark paid', () => {
     expect(rows(g).filter((r) => r.txn_id === body.txnId)).toHaveLength(1);
     // No Telegram on a match (Alex's choice).
     expect(messages).toEqual([]);
-    expect((await g.organizer.call('GET', '/api/admin/venmo-status')).data.line).toMatch(/Blair \$14\.00 .*: marked paid$/);
+    expect(await top(g)).toMatchObject({ name: 'Blair Stone', cents: 1400, state: 'paid', mine: true, status: expect.stringMatching(/^\w{3}, \w{3} \d{1,2} game$/) });
   });
   it('credit covered part: the amount owed after credit matches, the full price does not', async () => {
     const { g, games } = await world();
@@ -134,7 +134,7 @@ describe('the switch ON: an exact match is Mark paid', () => {
   });
 });
 
-describe('anything not exact does nothing (and keeps no name or note)', () => {
+describe('anything not exact does nothing (and keeps no note)', () => {
   it('wrong amount, already paid, not in that game, a different date, a name nobody has, a personal payment', async () => {
     const { g, games } = await world();
     await switchOn(g);
@@ -152,12 +152,12 @@ describe('anything not exact does nothing (and keeps no name or note)', () => {
     // Already paid by Alex: a later email changes nothing.
     expect((await g.organizer.call('POST', `/api/admin/sessions/${games[0].id}/payment`, { playerId: g.byName.Emery, paid: true })).status).toBe(200);
     expect((await post(g, payment(g, { note: noteFor(g, games[0].startsAt, 'Emery'), payer: 'Emery Ross' }))).data.result).toBe('no_match');
-    // PRIVACY: a non-match keeps only the ID, the amount, the time and the result.
+    // PRIVACY: a non-match keeps only the ID, the amount, the time, the result and (Zip 186, Alex) who sent it. Never a note.
     // Zip 182: "already paid" by Alex's own mark keeps the ids of the spot (server/venmoSecond.ts); never a name or a note.
-    for (const r of rows(g) as { player_id: string | null }[]) expect(r).toMatchObject({ result: 'no_match', tournament_id: null, payer: null, note: null });
+    for (const r of rows(g) as { player_id: string | null }[]) expect(r).toMatchObject({ result: 'no_match', tournament_id: null, payer: expect.any(String), note: null });
     const spots = (rows(g) as { player_id: string | null; session_id: string | null }[]).filter((r) => r.player_id || r.session_id);
     expect(spots).toMatchObject([{ player_id: g.byName.Emery, session_id: games[0].id }]);
-    expect((await g.organizer.call('GET', '/api/admin/venmo-status')).data.line).toMatch(/· \$14\.00: ignored \(already paid\)$/);
+    expect(await top(g)).toMatchObject({ name: 'Emery Ross', state: 'paid' });
   });
   it('the organizer is never marked (he pays the venue, not the group)', async () => {
     const { g, games } = await world();
@@ -284,22 +284,15 @@ describe('upkeep, limits, Google confirmation', () => {
     expect(messages).toHaveLength(1);
     expect(messages[0].text).toContain('Gmail forwarding code: 123456789');
   });
-  it('the switch and the status line are organizer only', async () => {
+  it('the switch and the Venmo card are organizer only', async () => {
     const { g } = await world();
     const other = g.app.client();
-    expect((await other.call('GET', '/api/admin/venmo-status')).status).toBe(401);
+    expect((await other.call('GET', '/api/admin/venmo')).status).toBe(401);
     expect((await other.call('PUT', '/api/admin/venmo-auto-paid-switch', { on: true })).status).toBe(401);
-    expect((await g.organizer.call('GET', '/api/admin/venmo-status')).data.line).toBe('No Venmo email yet');
+    expect((await g.organizer.call('GET', '/api/admin/venmo')).data).toEqual({ rows: [] });
     await switchOn(g);
     expect((await g.organizer.call('GET', '/api/admin/dashboard')).data.venmoAutoPaidForAll).toBe(true);
     expect(await history(g)).toContain('Alex switched “Venmo auto-paid” on');
-  });
-  it('status line words', () => {
-    const at = '2026-12-15T15:31:00Z';
-    expect(venmoStatusLine({ at, result: 'marked_paid', amountCents: 1400, player: 'Ryan', gameStartsAt: '2026-12-16T00:00:00Z', tournament: null }, 'America/Detroit')).toBe('Tue 10:31 AM · Ryan $14.00 Tue Dec 15: marked paid');
-    expect(venmoStatusLine({ at, result: 'would_mark', amountCents: 1800, player: 'Peter', gameStartsAt: null, tournament: 'The Cold Open' }, 'America/Detroit')).toBe('Tue 10:31 AM · Peter $18.00 The Cold Open: would mark paid');
-    expect(venmoStatusLine({ at, result: 'rejected', amountCents: null, player: null, gameStartsAt: null, tournament: null }, 'America/Detroit')).toBe('Tue 10:31 AM · ignored');
-    expect(venmoStatusLine(null, 'America/Detroit')).toBe('No Venmo email yet');
   });
 });
 
@@ -372,7 +365,7 @@ describe('tournament tickets with an early price (The Americano Classic)', () =>
     expect((await post(g, payment(g, { note: NOTE('Blair'), amountCents: 1400 }))).data.result).toBe('marked_paid');
     expect((await post(g, payment(g, { note: NOTE('Blair'), amountCents: 1400 }))).data.result).toBe('no_match');
     expect(ticket('Blair')).toMatchObject({ paid_cents: 1400 });
-    for (const r of rows(g).filter((x) => x.result === 'no_match')) expect(r).toMatchObject({ payer: null, note: null, player_id: null, tournament_id: null });
+    for (const r of rows(g).filter((x) => x.result === 'no_match')) expect(r).toMatchObject({ payer: expect.any(String), note: null, player_id: null, tournament_id: null });
   });
 });
 

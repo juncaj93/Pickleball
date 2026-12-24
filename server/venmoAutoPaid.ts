@@ -12,7 +12,7 @@
 // match says "would mark paid", so Alex can test safely.
 //
 // THE RECORD (table venmo_seen, migration 0035): one row per email, keyed by Venmo's Transaction ID so one payment never counts twice. A row
-// that is not a match keeps only the ID, the amount, the time, the result and (Zip 175) a reason code. Rows older than 120 days are deleted
+// that is not a match keeps only the ID, the amount, the time, the result, (Zip 175) a reason code and (Zip 186) the sender's name. Rows older than 120 days are deleted
 // when a new email arrives.
 //
 // A SECOND PAYMENT (Zip 182, 🎾182.followups): a payment for a spot already paid by OTHER money gets a card too ("Already paid"), so Alex can give
@@ -32,15 +32,15 @@ import { sameSecret } from './tasks';
 import { ticketAnswerNow } from './tournamentTickets';
 import { ticketOf } from './tournamentMoney';
 import { seatMoney, ticketPaid } from './venmoCards';
-import { countedByHand, dueOf, extraOf, findExtra, findGames, findOwn, type Found, gamesOn, markPart, type NotFound, noteDay, spotOf, type Verdict, whichSeats, withExtra } from './venmoParts';
+import { countedByHand, dueOf, extraOf, findExtra, findGames, findOwn, type Found, gamesOn, markPart, type NotFound, noteDay, owesExactly, spotOf, type Verdict, whichSeats, withExtra } from './venmoParts';
 import { flagSeconds, isSecondPayment } from './venmoSecond';
 import { mySignup, TOURNAMENT_COLS, type TournamentRow } from './tournament';
 import { sendGmailConfirmation } from './waitlistEmail';
 import { SWITCH_READ } from './speed';
 import { lateFeeKind } from '../shared/lateFees';
-import { readSiteNote, verifyPaymentBody, verifyRejectedBody, verifyUnknownBody, type SiteNote } from '../shared/venmoMail';
-import { type Learned, namesAgree, nameWords, payerIs, whoIs, type WhoPlayer } from '../shared/venmoWho';
-import { CARD_DAYS, quietReason, venmoAutoPaidAllowed, venmoStatusLine, VENMO_AUTO_PAID_TASK, type VenmoReason, type VenmoResult } from '../shared/venmoAutoPaid';
+import { type MailSays, readSiteNote, subjectName, verifyPaymentBody, verifyRejectedBody, verifyUnknownBody, type SiteNote } from '../shared/venmoMail';
+import { firstNameFits, type Learned, namesAgree, nameWords, payerIs, senderKey, whoIs, type WhoPlayer } from '../shared/venmoWho';
+import { ALWAYS, CARD_DAYS, QUIET, quietReason, venmoAutoPaidAllowed, VENMO_AUTO_PAID_TASK, type VenmoReason, type VenmoResult } from '../shared/venmoAutoPaid';
 
 /** Rows are kept this long (about 4 months), then deleted. A payment older than 7 days is refused anyway (shared/venmoMail.ts MAX_AGE_MS). */
 export const KEEP_MS = 120 * 86_400_000;
@@ -76,25 +76,6 @@ export async function setVenmoAutoPaidSwitch(ctx: Ctx, body: Record<string, unkn
   return { ok: true, on: body.on };
 }
 
-/** GET /api/admin/venmo-status: the Settings row's one line (the newest email and what happened). Only when Settings shows the row. */
-export async function venmoStatus(ctx: Ctx) {
-  const group = await requireAdmin(ctx);
-  const row = await ctx.db
-    .prepare(
-      `SELECT v.received_at, v.result, v.reason, v.amount_cents, p.display_name AS player, s.starts_at, t.name AS tournament
-       FROM venmo_seen v LEFT JOIN players p ON p.id = v.player_id LEFT JOIN sessions s ON s.id = v.session_id LEFT JOIN tournaments t ON t.id = v.tournament_id
-       WHERE v.group_id = ? ORDER BY v.received_at DESC LIMIT 1`,
-    )
-    .bind(group.id)
-    .first<{ received_at: string; result: VenmoResult; reason: string | null; amount_cents: number | null; player: string | null; starts_at: string | null; tournament: string | null }>()
-    .catch(() => null);
-  const line = venmoStatusLine(
-    row ? { at: row.received_at, result: row.result, reason: row.reason, amountCents: row.amount_cents, player: row.player, gameStartsAt: row.starts_at, tournament: row.tournament } : null,
-    group.timezone,
-  );
-  return { line };
-}
-
 // ---------- who and which game ----------
 
 export { namesAgree, noteDay, whoIs };
@@ -103,15 +84,20 @@ export function pickPlayer(players: WhoPlayer[], noteName: string, payer: string
   return 'player' in r ? r.player : null;
 }
 
-async function playersOf(ctx: Ctx, group: GroupRow): Promise<WhoPlayer[]> {
-  const res = await ctx.db.prepare('SELECT id, display_name, venmo_handle FROM players WHERE group_id = ?').bind(group.id).all<WhoPlayer>();
+/** The players, with who this payer was taught to be, and whether "Always ignore" is on for them (Zip 186, venmo_senders). One read. */
+export async function playersOf(ctx: Ctx, group: GroupRow, payer: string): Promise<(WhoPlayer & { ignore: number })[]> {
+  const mine = (col: string, more = '') => `COALESCE((SELECT ${col} FROM venmo_senders v WHERE v.group_id = ?1 AND v.payer = ?2${more}), 0)`;
+  const res = await ctx.db
+    .prepare(`SELECT id, display_name, venmo_handle, ${mine('1', ' AND v.player_id = players.id')} AS taught, ${mine('v.always_ignore')} AS "ignore" FROM players WHERE group_id = ?1`)
+    .bind(group.id, senderKey(payer))
+    .all<WhoPlayer & { ignore: number }>();
   return res.results ?? [];
 }
 
-/** Zip 185: whom this payer's earlier payments were for, by the site's own notes, and who has been paid for by others (`other`). Kept 120 days with the emails' rows; nothing new is stored. */
+/** Zip 185: whom this payer's earlier payments were for, by the site's own notes (never one Alex applied by hand, `reason`), and who has been paid for by others (`other`). Kept 120 days with the emails' rows. */
 async function learnedOf(ctx: Ctx, group: GroupRow, payer: string): Promise<Learned[]> {
   const res = await ctx.db
-    .prepare("SELECT player_id AS playerId, payer, COUNT(*) AS times FROM venmo_seen WHERE group_id = ?1 AND result = 'marked_paid' AND payer IS NOT NULL AND note IS NOT NULL AND player_id IS NOT NULL GROUP BY player_id, payer")
+    .prepare("SELECT player_id AS playerId, payer, COUNT(*) AS times FROM venmo_seen WHERE group_id = ?1 AND result = 'marked_paid' AND reason IS NULL AND payer IS NOT NULL AND note IS NOT NULL AND player_id IS NOT NULL GROUP BY player_id, payer")
     .bind(group.id)
     .all<Learned & { payer: string }>();
   // Another payer only matters with the same first name: "Vic Doe" for a payer "Vic Other" (a friend who once paid for Vic says nothing).
@@ -136,7 +122,7 @@ async function findGame(ctx: Ctx, group: GroupRow, games: SessionRow[], playerId
     }
     else if (row && row.status === 'confirmed') seats.push({ session: s, roster });
   }
-  // Exactly one game: two games that day with this player in both is not a match (Alex marks it; Pick who opens the first).
+  // Exactly one game: two games that day with this player in both is not a match (Alex picks the game).
   if (seats.length + fees.length > 1) return { why: 'two_games', sessionId: (seats[0]?.session ?? fees[0]).id };
   if (fees.length) return { why: feePaid ? 'already_paid' : 'late_fee', playerId, sessionId: fees[0].id };
   if (!seats.length) return games.length === 1 ? { why: 'not_in_game', playerId, sessionId: games[0].id } : { why: 'not_in_game' };
@@ -180,6 +166,25 @@ async function findTicket(ctx: Ctx, group: GroupRow, note: Extract<SiteNote, { k
   return hits[0].cents === amountCents ? { found: { playerId, parts: [{ kind: 'ticket', ...hits[0] }] } } : { why: 'amount', playerId, tournamentId: hits[0].t.id };
 }
 
+/**
+ * Where a payment that was not marked goes (Alex, Dec 23; it wins over Zip 175's "every payment gets a card"). 'card': admin Home, only when the note has
+ * pickleball or tournament words (the site's own notes have them), or the sender is a player and it is exactly what they owe, one thing or several added
+ * together. 'quiet': only the list in Settings. 'always': the same, whatever it says, from a sender he always ignores.
+ * A sender who may be a player (two have that name, or only the first name fits, "Chris" for "Christopher") counts as one when the amount does too.
+ */
+async function placeOf(ctx: Ctx, group: GroupRow, pay: { payer: string | null; amountCents: number; paidAtMs: number; words: boolean; note: boolean }): Promise<{ place: 'card' | 'quiet' | 'always'; paidNow?: boolean }> {
+  const payer = pay.payer ?? '';
+  const players = await playersOf(ctx, group, payer);
+  if (payer && players.some((p) => p.ignore)) return { place: 'always' };
+  // A note nobody can read: also whether Alex marked something of theirs by hand just before the email came. Then no game is offered as the likely one.
+  if (!payer || (pay.words && !pay.note)) return { place: pay.words ? 'card' : 'quiet' };
+  const sure = payerIs(players, payer, await learnedOf(ctx, group, payer));
+  const maybe = sure ? [sure.player] : players.filter((p) => namesAgree(p.display_name, payer) || firstNameFits(p.display_name, payer)).slice(0, 3);
+  const organizer = await organizerIdOf(ctx.db, group);
+  const { owes, paidNow } = await owesExactly(ctx, group, maybe.map((p) => p.id).filter((id) => id !== organizer), pay.amountCents, pay.paidAtMs);
+  return { place: pay.words || owes ? 'card' : 'quiet', paidNow };
+}
+
 /** The one exact match for this payment, or why there is none (then nothing is marked). */
 export async function findMatch(ctx: Ctx, group: GroupRow, pay: Pay): Promise<Verdict> {
   const v = await findOne(ctx, group, pay);
@@ -187,22 +192,26 @@ export async function findMatch(ctx: Ctx, group: GroupRow, pay: Pay): Promise<Ve
   // Alex already counted money by hand on this: maybe this very payment.
   return { why: 'many', ...(pay.note ? cardSpot(v.found) : {}) };
 }
-type Pay = { amountCents: number; payer: string; note: string | null; paidAtMs: number; pickleball?: true };
+type Pay = { amountCents: number; payer: string; note: string | null; paidAtMs: number; says?: MailSays };
 
 async function findOne(ctx: Ctx, group: GroupRow, pay: Pay): Promise<Verdict> {
   const note = pay.note ? readSiteNote(pay.note) : null;
-  const players = await playersOf(ctx, group);
+  const players = await playersOf(ctx, group, pay.payer);
   const organizer = await organizerIdOf(ctx.db, group);
   if (!note) {
-    // Zip 185: the payer's own words, and only when they say pickleball and nothing else (the word, 🥒 or 🏓): the payer is one player, who never
-    // paid for anyone else, and there is one thing it can be. Never on the note alone. Anything short of that is the card, as always.
-    const who = pay.pickleball ? payerIs(players, pay.payer, await learnedOf(ctx, group, pay.payer)) : null;
-    if (!who?.alone || who.player.id === organizer) return { why: 'note' };
-    return findOwn(ctx, group, who.player.id, pay.amountCents, pay.paidAtMs);
+    // Zip 185, wider in Zip 186: the payer's own words say it is for a game or a tournament (all the site ever hears of them), the payer is one
+    // player who never paid for anyone else, and the amount is one thing of that kind. Anything short of that is the card, as always.
+    const who = pay.payer ? payerIs(players, pay.payer, await learnedOf(ctx, group, pay.payer)) : null;
+    if (!who) {
+      const first = nameWords(pay.payer)[0];
+      return { why: first && !players.some((p) => nameWords(p.display_name)[0] === first) ? 'not_player' : 'note' };
+    }
+    if (!pay.says || pay.says === 'unclear' || !who.alone || who.player.id === organizer) return { why: 'note' };
+    return findOwn(ctx, group, who.player.id, pay.amountCents, pay.paidAtMs, pay.says);
   }
   const games = note.kind === 'game' ? await gamesOn(ctx, group, note, pay.paidAtMs) : [];
   const who = whoIs(players, note.name, pay.payer);
-  // Not sure who: Pick who opens that day's game, when there is one.
+  // Not sure who: that day's game is kept with the row, when there is one.
   const game = games.length ? { sessionId: games[0].id } : {};
   if ('why' in who) return { why: who.why, ...game };
   // The organizer pays the venue, never the group.
@@ -254,9 +263,9 @@ export type VenmoAnswer = { ok: true; result: VenmoResult | 'duplicate' | 'skipp
 
 /**
  * POST /api/cron/venmo-email, from the Venmo mail Worker only (X-Venmo-Secret):
- *   { kind: 'payment', txnId, amountCents, payer, note, paidAtMs, sure?, pickleball? }   a genuine Venmo payment to Alex (every check passed in the
+ *   { kind: 'payment', txnId, amountCents, payer, note, paidAtMs, sure?, says? }         a genuine Venmo payment to Alex (every check passed in the
  *                                                                     Worker; `sure: false`: its body did not show the amount, so it is only shown;
- *                                                                     `pickleball`: no site note, and the payer's own says pickleball)
+ *                                                                     `says`: no site note, and the payer's own is for a 'game' or a 'tournament')
  *   { kind: 'unknown', txnId, amountCents, subject, note, paidAtMs }  Zip 175: a genuine "paid" email in a subject nobody has seen: only shown
  *   { kind: 'rejected', txnId?, amountCents?, why? }                  a Venmo-looking email that failed a check: recorded, never marked
  *   { kind: 'gmail_text', subject, body, code }                       Google's forwarding confirmation: ONE Telegram (setup only)
@@ -295,15 +304,17 @@ export async function cronVenmoEmail(ctx: Ctx, body: Record<string, unknown>): P
   // allows 50 database calls per visit, which a payment for two games then passes.
   ctx.waitUntil(cleanUp(ctx, group.id));
   const id = newId();
+  const payer = pay?.payer ?? subjectName(unknown?.subject);
   const [claimed] = await ctx.db.batch([
     ctx.db
-      .prepare("INSERT OR IGNORE INTO venmo_seen (id, group_id, txn_id, amount_cents, received_at, result, reason) VALUES (?, ?, ?, ?, ?, 'no_match', 'error')")
-      .bind(id, group.id, money.txnId, money.amountCents, ctx.nowIso),
+      .prepare("INSERT OR IGNORE INTO venmo_seen (id, group_id, txn_id, amount_cents, received_at, result, reason, payer) VALUES (?, ?, ?, ?, ?, 'no_match', 'error', ?)")
+      // Zip 186 (Alex): the sender's name on every read, pickleball or not. Never the words of a note.
+      .bind(id, group.id, money.txnId, money.amountCents, ctx.nowIso, payer),
     ...(on
       ? [
           ctx.db
             .prepare('INSERT INTO venmo_held (id, group_id, amount_cents, payer, note, subject, received_at) SELECT id, group_id, amount_cents, ?2, ?3, ?4, received_at FROM venmo_seen WHERE id = ?1')
-            .bind(id, pay?.payer ?? null, money.note, unknown?.subject ?? null),
+            .bind(id, payer, money.note, unknown?.subject ?? null),
         ]
       : []),
   ]);
@@ -313,24 +324,31 @@ export async function cronVenmoEmail(ctx: Ctx, body: Record<string, unknown>): P
    * Not a match: the reason on the email's row; its card learns who and which game, or goes when nothing is needed from Alex. Zip 182: a spot
    * already paid keeps its card when this is truly a second payment (server/venmoSecond.ts), and its row says which spot (ids only, never a
    * name or a note) when it is the money Alex marked by hand, so the next payment for that spot can be told apart. A second one's row has no spot.
+   * Every other one goes where placeOf says: a card on Home, or only the list in Settings. `sure`: it fit when it came, so it is a card.
    */
-  const noMatch = async (n: NotFound): Promise<VenmoAnswer> => {
+  const noMatch = async (n: NotFound, fit = false): Promise<VenmoAnswer> => {
     const paidSpot = n.why === 'already_paid' && !!n.playerId;
     // A check that breaks shows the card: money is never hidden by an error.
     const second = paidSpot && !!pay && (await isSecondPayment(ctx, group.id, { id, ...n, playerId: n.playerId!, amountCents: pay.amountCents, paidAtMs: pay.paidAtMs }).catch(() => true));
+    const counted = quietReason(n.why) && !second;
+    // The same here: whatever breaks, the card stays.
+    const words = fit || second || n.why === 'error' || !!money.note || !!money.says;
+    const { place, paidNow } = counted ? { place: 'quiet' as const, paidNow: false } : await placeOf(ctx, group, { payer, amountCents: money.amountCents, paidAtMs: money.paidAtMs, words, note: n.why === 'note' }).catch(() => ({ place: 'card' as const, paidNow: true }));
+    const why = n.why === 'note' && paidNow ? 'many' : n.why;
+    const aside = counted || place === 'card' ? '' : place === 'always' ? ALWAYS : QUIET;
     await ctx.db.batch([
       ctx.db
         .prepare('UPDATE venmo_seen SET reason = ?, player_id = ?, session_id = ?, tournament_id = ? WHERE id = ?')
-        .bind(n.why, ...(paidSpot && !second && pay ? [n.playerId!, n.sessionId ?? null, n.tournamentId ?? null] : [null, null, null]), id),
+        .bind(`${aside}${why}`, ...(paidSpot && !second && pay ? [n.playerId!, n.sessionId ?? null, n.tournamentId ?? null] : [null, null, null]), id),
       ...(on
         ? [
-            quietReason(n.why) && !second
+            place !== 'card'
               ? ctx.db.prepare('DELETE FROM venmo_held WHERE id = ?').bind(id)
               : ctx.db.prepare('UPDATE venmo_held SET player_id = ?, session_id = ?, tournament_id = ? WHERE id = ?').bind(n.playerId ?? null, n.sessionId ?? null, n.tournamentId ?? null, id),
           ]
         : []),
     ]);
-    return { ok: true, result: 'no_match', reason: n.why };
+    return { ok: true, result: 'no_match', reason: why };
   };
 
   let verdict: Verdict;
@@ -343,9 +361,9 @@ export async function cronVenmoEmail(ctx: Ctx, body: Record<string, unknown>): P
   if (!('found' in verdict)) return noMatch(pay ? verdict : { ...verdict, why: 'unknown_email' });
   const found = verdict.found;
   const at = spotOf(found);
-  if (!pay) return noMatch({ why: 'unknown_email', ...cardSpot(found) });
+  if (!pay) return noMatch({ why: 'unknown_email', ...cardSpot(found) }, true);
   // The email's body did not show the amount its subject says: Alex decides.
-  if (!pay.sure) return noMatch({ why: 'amount', ...cardSpot(found) });
+  if (!pay.sure) return noMatch({ why: 'amount', ...cardSpot(found) }, true);
 
   if (on) {
     // Who and which game go on the card's row first: should this stop halfway, the card sees the seat is paid and goes by itself. On the
@@ -359,7 +377,7 @@ export async function cronVenmoEmail(ctx: Ctx, body: Record<string, unknown>): P
     let stopped = false;
     for (const part of found.parts) {
       // "Nothing changed" (someone marked it at that very moment) is not a mark by this email, and neither is a refusal ("look again").
-      if (!(await markPart(ctx, group, found.playerId, part).catch(() => false))) {
+      if (!(await markPart(ctx, group, found.playerId, part, { venmo: true, venmoId: id }).catch(() => false))) {
         stopped = true;
         break;
       }
@@ -369,7 +387,7 @@ export async function cronVenmoEmail(ctx: Ctx, body: Record<string, unknown>): P
       // Quiet only when nothing is owed any more; two $14 payments at once for a player and their guest leave $14 owed, so the second one is
       // shown. Zip 182: when the spot was paid at that very moment (two payments at once), this one is the second.
       const again = await findMatch(ctx, group, pay).catch(() => null);
-      return noMatch(again && 'why' in again && again.why === 'already_paid' ? again : { why: 'changed', ...cardSpot(found) });
+      return noMatch(again && 'why' in again && again.why === 'already_paid' ? again : { why: 'changed', ...cardSpot(found) }, true);
     }
     if (stopped) {
       // Zip 185: some of it is marked. The card keeps only the rest of the money, and the thing it was for when that is one game or ticket.
@@ -380,7 +398,7 @@ export async function cronVenmoEmail(ctx: Ctx, body: Record<string, unknown>): P
         ctx.db.prepare('UPDATE venmo_held SET amount_cents = ? WHERE id = ?').bind(cents, id),
         ctx.db.prepare('UPDATE venmo_seen SET amount_cents = ? WHERE id = ?').bind(cents, id),
       ]);
-      return noMatch({ why: 'changed', ...rest });
+      return noMatch({ why: 'rest', ...rest }, true);
     }
   }
   const result: VenmoResult = on ? 'marked_paid' : 'would_mark';

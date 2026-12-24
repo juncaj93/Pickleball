@@ -5,6 +5,7 @@
 // link opens), and only on top of "Texts and alerts, round 2" (TEXTS_R2), which already opens both with no recipients.
 // Off: the round 2 words exactly as before. Nothing is sent by the site; it only opens Messages with the words ready.
 import { byWhen, dayWordR2, needPlayersTextR2, whenR2 } from './textsR2';
+import { localParts } from './time';
 
 /** The phone-only test switch: the organizer screen sends this header when the phone opened /admin?lastcall=on. */
 export const LAST_CALL_HEADER = 'X-Last-Call';
@@ -28,12 +29,17 @@ export function whichGame(iso: string, tz: string, nowMs: number): string {
   return w === 'tomorrow' || w === 'tonight' || w === 'today' ? `${w}’s game` : `the ${w} game`;
 }
 
+/** Zip 186 (Alex): the night before, with the hour: "by 10 PM tonight" (once 10 PM is past, "tonight" as before). Any other day: byWhen. */
+function tellBy(iso: string, tz: string, nowMs: number): string {
+  return dayWordR2(iso, tz, nowMs) === 'tomorrow' && localParts(nowMs, tz).hour < 22 ? 'by 10 PM tonight' : byWhen(iso, tz, nowMs);
+}
+
 /**
- * 4 or more in, nobody owes (Zip 131 round 2, Alex's words): "Still in? Can’t make it? Tell me tonight to avoid cancel fees." ("now" for a
- * daytime game today, "early" further out). Opens with no recipients (the group chat). `signedUp` is no longer in the words.
+ * 4 or more in, nobody owes (Zip 131 round 2, Alex's words): "Still in? Can’t make it? Tell me by 10 PM tonight to avoid cancel fees." ("now"
+ * for a daytime game today, "early" further out). Opens with no recipients (the group chat). `signedUp` is no longer in the words.
  */
 export function checkInTextLastCall(s: SessionLike, tz: string, nowMs: number, _signedUp: number, link: string): string {
-  return lines([`Pickleball ${whenR2(s.startsAt, tz, nowMs)}!`, `Still in? Can’t make it? Tell me ${byWhen(s.startsAt, tz, nowMs)} to avoid cancel fees.`], link);
+  return lines([`Pickleball ${whenR2(s.startsAt, tz, nowMs)}!`, `Still in? Can’t make it? Tell me ${tellBy(s.startsAt, tz, nowMs)} to avoid cancel fees.`], link);
 }
 
 /** "tonight" (a game tomorrow or this evening), "now" (a daytime game today), "soon" (further out): when the court gets canceled. */

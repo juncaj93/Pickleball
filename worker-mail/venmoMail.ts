@@ -104,11 +104,11 @@ export async function handleVenmoEmail(
     const r = await checkVenmoMail(message.from ?? '', raw, opts.nowMs ?? Date.now(), dnsLookup(doFetch, opts.wait));
     if (r.ok === 'unknown') {
       // Zip 175: genuine, says "paid" and an amount, but in a subject nobody has seen: the site shows it to Alex, never marks it.
-      await tellSite(env, { kind: 'unknown', txnId: r.txnId, amountCents: r.amountCents, subject: r.subject, note: r.note, paidAtMs: r.paidAtMs }, doFetch, opts.wait);
+      await tellSite(env, { kind: 'unknown', txnId: r.txnId, amountCents: r.amountCents, subject: r.subject, note: r.note, paidAtMs: r.paidAtMs, ...(r.says ? { says: r.says } : {}) }, doFetch, opts.wait);
       return 'unknown';
     }
     if (r.ok) {
-      await tellSite(env, { kind: 'payment', txnId: r.txnId, amountCents: r.amountCents, payer: r.payer, note: r.note, paidAtMs: r.paidAtMs, ...(r.sure ? {} : { sure: false }), ...(r.pickleball ? { pickleball: true } : {}) }, doFetch, opts.wait);
+      await tellSite(env, { kind: 'payment', txnId: r.txnId, amountCents: r.amountCents, payer: r.payer, note: r.note, paidAtMs: r.paidAtMs, ...(r.sure ? {} : { sure: false }), ...(r.says ? { says: r.says } : {}) }, doFetch, opts.wait);
       return 'payment';
     }
     // The reason code only (no names, no words from the email), so a refusal can be understood from the Worker's log.

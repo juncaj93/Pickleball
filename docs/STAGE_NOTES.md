@@ -11061,6 +11061,20 @@ History > Activity player filter (/api/admin/activity?player=id; older lines tha
 - After: the automatic live check passed (page, data, the clock since the deploy); integrity checks (22, 8, 14 columns) all 0 before and after. The outside check was proven with a pretend failure: issue #139 opened, named Alex, and the next normal run closed it. Read-only PIN check not done (no PIN).
 - Not seen on live yet, because their day has not come: the weekly look (first one the morning after, 9 AM), the Monthly backup card (Jan 1), "Alerts still work." (only after 14 quiet days), a Venmo match by the new rules.
 
+## 🎾186.venmo (Wed Dec 23, 2026; one small table: migration 0042_venmo_senders)
+
+- Rules: docs/SITE_RULES.md, "ZIP 186". Order for live: migration 0042, then the site, then the Venmo mail Worker at once (with the old Worker, tournament words go to Ignored without a card). Roll the site and the mail Worker back together; the table can stay.
+- HOME CARD (Alex's change during the build; it wins over Zip 175): a card only for a player who owes exactly that, for pickleball or tournament words, or for a second payment. The rest is "Ignored" in Settings, and can be applied there. Decided once, when the payment arrives.
+- ONE DECISION: server/venmoTap.ts answers both screens. A tap first claims the payment (`tap:` in venmo_seen.reason, frees itself after 30 seconds), then uses the site's own Mark paid, then writes the answer. What a payment marked is read from History (`venmoId`), so nothing new is stored for it.
+- MARKED BY HAND: server/venmoHand.ts. A mark by hand answers the sender's open payment of that amount; an unmark takes its green check away.
+- REMEMBERED SENDERS: table venmo_senders (taught in server/venmoTap.ts, read in server/venmoAutoPaid.ts). Venmo's email never shows the payer's @username, so only the name is remembered.
+- WORDS: shared/venmoMail.ts `noteSays`, in the mail Worker: only 'game' or 'tournament' leaves it. "for Cam" or "Cam's" says nothing at all.
+- Database calls (Cloudflare allows 50 per tap; tests/zip186-venmo.test.ts counts them): two games in one payment need the "Fewer database queries" switch ON, as since Zip 185.
+- ADMIN LOAD: 380.2 KB of 381.4. The Venmo rows and the Settings card load on demand; Home's one read did not grow by a call.
+- A fresh reviewer found 13 things; the worst: a mark by hand left the payment open for the sender's OTHER game. All fixed, a test for each ("the fresh review").
+- FOUND ON THE PREVIEW: Cloudflare refuses more than 5 lists joined with UNION in one query. Home's one Venmo read had grown to 7: no Venmo cards, and closed alerts came back, with every test green. Now 5, and the test database (dev/nodeD1.ts) refuses a sixth, and more than 100 values, like Cloudflare.
+- ALEX'S TEST (Dec 24): "Not pickleball" on Parker's $28, then Undo, said "no game at $28", because the list only knew single games. Now two games are one choice (`pairsOf`, `alsoId`; docs/SITE_RULES.md "TWO GAMES TOGETHER"). What it is about to mark stands behind the turn in venmo_seen.reason (`tap:…|{…}`, server/venmoTap.ts `Plan`), so a stop at ANY database call ends with both games or neither; the test stops it at every single one. Apply for two: 33 database calls; Change game to or from a pair takes two visits, as before.
+- PREVIEW: /admin?step=v1 to v6 (server/zip186Test.ts, docs/PREVIEW_FAKE_DB.md).
 ## 🎾190.credit: round credit button, small pop-up, cash out link (Wed Dec 23, 2026)
 
 - The header credit is a round 36px button (44px tap area) left of the cup and light/dark. It pops only when credit is new or went up.

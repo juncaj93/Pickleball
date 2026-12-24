@@ -1,4 +1,4 @@
-import { type FormEvent, type KeyboardEvent, lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, lazy, type ReactNode, Suspense, useRef, useState } from 'react';
 import { flushHolds } from '../../undoHold';
 import { clearLastAdmin, signedOutLastAdmin } from '../../lastAdmin';
 import { parseDollars } from '../../../shared/money';
@@ -21,6 +21,7 @@ import { TimeButton } from './TimePicker';
 import '../../venue-hours.css';
 import { dayShort } from '../../../shared/tournament';
 import '../../money-rework.css';
+import { VenmoCard } from './VenmoPay';
 
 /**
  * Zip 55, PREVIEW BUILDS ONLY: the "Tournament test" row and page (src/pages/admin/TournamentTest.tsx). `__PREVIEW_BUILD__` is false in every
@@ -103,17 +104,15 @@ function useOpenSections() {
   return { open, set };
 }
 
-/** A collapsed section: one 44px row that opens with a tap. */
+/** A collapsed section: one row that opens with a tap. Only its name (Zip 186, Alex: nothing on the right). */
 function Section({
   id,
   title,
-  note,
   sections,
   children,
 }: {
   id: string;
   title: string;
-  note?: string;
   sections: ReturnType<typeof useOpenSections>;
   children: ReactNode;
 }) {
@@ -121,7 +120,6 @@ function Section({
     <details className="set-sect" data-section={id} open={sections.open.has(id)} onToggle={(e) => sections.set(id, e.currentTarget.open)}>
       <summary>
         <span>{title}</span>
-        {note && <span className="set-note">{note}</span>}
       </summary>
       <div className="set-body">{children}</div>
     </details>
@@ -151,7 +149,6 @@ export function SettingsTab({ ctx }: { ctx: AdminCtx }) {
   const [newPin, setNewPin] = useState('');
   const [pinMsg, setPinMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const sections = useOpenSections();
-  const a = ctx.d.alerts;
   // Admin screens, round 3 (ADMIN_R3): Appearance and First session date are gone, the two switch rows moved into Feature
   // switches, Access and Change PIN moved into Advanced. Same settings, same saves; only where they are shown changes.
   const r3 = ctx.d.adminR3 === true;
@@ -364,9 +361,12 @@ export function SettingsTab({ ctx }: { ctx: AdminCtx }) {
         </section>
       )}
 
+      {/* Zip 186: the last Venmo payments, first. The view-only PIN never sees who paid. */}
+      {ctx.d.viewOnly !== true && <VenmoCard ctx={ctx} />}
+
       {/* Every row saves itself; there is no Save button. */}
       <div className="card set-list" role="group" aria-label="Group settings">
-        <Section id="group" title="Group" note={g.name} sections={sections}>
+        <Section id="group" title="Group" sections={sections}>
           {text('name', 'Group name', g.name, { maxLength: 60 }, { required: 'Enter a group name.' })}
           {text('organizerName', 'Your name', g.organizerName ?? '', { maxLength: 40 })}
           {/* Round 2 (ADMIN_R2): the Venmo link row lives in Settings > Money instead. */}
@@ -378,7 +378,7 @@ export function SettingsTab({ ctx }: { ctx: AdminCtx }) {
           {text('venueAddress', 'Venue street address', g.venueAddress ?? '', { maxLength: 160, autoComplete: 'street-address' })}
         </Section>
 
-        <Section id="money" title="Money" note={`$${dollars(g.settings.pricePerPlayerCents)} each`} sections={sections}>
+        <Section id="money" title="Money" sections={sections}>
           {money('pricePerPlayerCents', 'Price per player')}
           <p className="set-hint final-rule" data-final-rule>
             Final price = 4 x ${dollars(g.settings.pricePerPlayerCents)} divided by players who played, rounded down. With 5: ${dollars(finalPrice(g.settings.pricePerPlayerCents, 5))}, with 6: $
@@ -400,7 +400,7 @@ export function SettingsTab({ ctx }: { ctx: AdminCtx }) {
           {!r3 && <PayAlwaysRow ctx={ctx} auto={auto} />}
         </Section>
 
-        <Section id="schedule" title="Schedule" note={`Tue & Thu ${minutesLabel(g.settings.defaultStartMinutes)}`} sections={sections}>
+        <Section id="schedule" title="Schedule" sections={sections}>
           {!r3 && (
           <div className="set-row-wrap" data-row="firstSessionDate">
             <div className="set-row">
@@ -456,97 +456,65 @@ export function SettingsTab({ ctx }: { ctx: AdminCtx }) {
         </Section>
 
         {!r3 && (
-          <Section id="access" title="Access" note={g.openAccess ? 'Open' : 'Link only'} sections={sections}>
+          <Section id="access" title="Access" sections={sections}>
             {accessBody}
           </Section>
         )}
 
-        <Section id="alerts" title="Alerts" note={!a.connected ? 'Not connected' : a.enabled ? 'On' : 'Off'} sections={sections}>
+        <Section id="alerts" title="Alerts" sections={sections}>
           <AlertsBody ctx={ctx} auto={auto} />
         </Section>
 
         <Section id="advanced" title="Advanced" sections={sections}>
-          {ADVANCED_SETTINGS.map((a) => whole(a.key, a.label, a.hint))}
-          {ctx.d.adminR2 === true && <HiddenPlayers ctx={ctx} />}
-          {ctx.d.moneyRework === true && <HiddenGames ctx={ctx} />}
-          {ctx.d.tournaments === true && <HiddenTournaments ctx={ctx} />}
-          {r3 && (
-            <details className="advanced" data-adv="access">
-              <summary>
-                <span>
-                  Access<span className="set-note"> · {g.openAccess ? 'Open' : 'Link only'}</span>
-                </span>
-              </summary>
-              {accessBody}
-            </details>
-          )}
-          {r3 && (
-            <details className="advanced" data-adv="pin">
-              <summary>Change PIN</summary>
-              {pinBody}
-            </details>
-          )}
+          {/* One shaded box of plain rows, so none of them reads as a section of its own (Zip 186). */}
+          <div className="set-box">
+            {ADVANCED_SETTINGS.map((x) => whole(x.key, x.label, x.hint))}
+            {ctx.d.adminR2 === true && <HiddenPlayers ctx={ctx} />}
+            {ctx.d.moneyRework === true && <HiddenGames ctx={ctx} />}
+            {ctx.d.tournaments === true && <HiddenTournaments ctx={ctx} />}
+            {r3 && (
+              <details className="advanced" data-adv="access">
+                <summary>
+                  Access<span className="set-note">{g.openAccess ? 'Open' : 'Link only'}</span>
+                </summary>
+                {accessBody}
+              </details>
+            )}
+            {r3 && (
+              <details className="advanced" data-adv="pin">
+                <summary>Change PIN</summary>
+                {pinBody}
+              </details>
+            )}
+          </div>
         </Section>
 
+        {!r3 && (
+          <Section id="pin" title="Change PIN" sections={sections}>
+            {pinBody}
+          </Section>
+        )}
+        <Section id="backup" title="Backup" sections={sections}>
+          <a className="btn" href="/api/admin/backup" download>
+            Download backup file
+          </a>
+          <p className="small muted">Has phone numbers. Keep it private.</p>
+          <a className="btn secondary" href="/api/admin/export" download="pickleball-export.csv">
+            Download CSV
+          </a>
+        </Section>
+
+        {/* Always last. */}
         <Section
           id="switches"
           title="Feature switches"
-          note={
-            ctx.d.moneyRework === true
-              ? undefined
-              : [ctx.d.autoFinalizeForAll ? 'Auto finalize on' : '', ctx.d.alertsCleanup ? 'Alerts cleanup on' : '', ctx.d.courtReserveForAll ? 'CourtReserve sync on' : '', ctx.d.earlyBirdForAll ? 'Early bird pricing on' : '', ctx.d.tournamentsForAll ? 'Tournaments on' : '', ctx.d.quickTourneyForAll ? 'Pickup tourney on' : '', ctx.d.moneyNoteForAll ? 'Money change note on' : '', ctx.d.guestSpotForAll ? 'Guest spot on' : '', ctx.d.venueAlertForAll ? 'Venue charge alert on' : '', ctx.d.christmasSkinMode ? `Christmas skin ${ctx.d.christmasSkinMode === 'me' ? 'just me' : 'everyone'}` : '', ctx.d.cheaperFixForAll ? 'Made cheaper after paying on' : '', ctx.d.homeScreenTipForAll ? 'Home Screen tip on' : '', ctx.d.gameDayTextForAll ? 'Game day text on' : '', ctx.d.tapGuardFixForAll ? 'Tap guard fix on' : '', ctx.d.extendedTimeForAll ? 'Extended time on' : '', ctx.d.checkInPayForAll ? 'Check-in pay line on' : '', ctx.d.playersSheetRedoForAll ? 'Players sheet redo on' : '', ctx.d.actingOthersForAll ? 'Acting for others on' : '', ctx.d.spentTotalsForAll ? 'Spent matches Totals on' : '', ctx.d.bookingHoursForAll ? 'Booking hours on' : '', ctx.d.totalsRefreshForAll ? 'Totals refresh on' : '', ctx.d.errorAlertsForAll ? 'Error alerts on' : '', ctx.d.unpaidNudgeForAll ? 'Unpaid nudge on' : '', ctx.d.afterGameCardForAll ? 'After-game cards on' : '', ctx.d.secondChanceForAll ? 'Second Chance on' : '', ctx.d.gameDayCardForAll ? 'Game day card on' : '', ctx.d.adminUndoForAll ? 'Undo on' : '', ctx.d.swapButtonForAll ? 'Swap on' : '', ctx.d.playersRedoForAll ? 'Players redo on' : '', ctx.d.speedLastScreenAdminForAll ? 'Instant admin on' : '', ctx.d.seatDotsForAll ? 'Seat dots on' : '', ctx.d.speedLastScreenForAll ? 'Last screen on' : '', ctx.d.speedDirectLoadForAll ? 'Load at once on' : '', ctx.d.speedFewerQueriesForAll ? 'Fewer trips on' : '', ctx.d.alertCardsForAll ? 'Alert cards on' : '', ctx.d.shortGamesForAll ? 'Short games on' : '', ctx.d.cardTimeButtonsForAll ? 'Card time on' : '', ctx.d.lastCallTextsForAll ? 'Last call texts on' : '', ctx.d.tonightGlowForAll ? 'Tonight glow on' : '', ctx.d.colorCleanupForAll ? 'Color cleanup on' : '', ctx.d.playerCardsSimpleForAll ? 'Simpler player cards on' : '', ctx.d.homeCollapseForAll ? 'Home collapse on' : '', ctx.d.adjustCreditForAll ? 'Adjust credit on' : '', ctx.d.venmoRequestForAll ? 'Venmo request on' : '', ctx.d.instantTapsForAll ? 'Instant taps on' : '', ctx.d.moneyReworkForAll ? 'Money rework on' : '', ctx.d.adminV2ForAll ? 'New layout on' : '', ctx.d.adminR2ForAll ? 'Round 2 on' : '', ctx.d.adminR3ForAll ? 'Round 3 on' : '', ctx.d.payNoteForAll ? 'Venmo note on' : '', ctx.d.playerFix1ForAll ? 'Player fixes on' : '', ctx.d.paySheetForAll ? 'Pay sheet on' : '', ctx.d.lateFeesForAll ? 'Late fees on' : '', ctx.d.textsR2ForAll ? 'Texts round 2 on' : '', ctx.d.lateFeeSplitForAll ? 'Fee split on' : ''].filter(Boolean).join(', ') || undefined
-          }
           sections={sections}
         >
           {ctx.d.moneyRework === true ? (
             <TidySwitches ctx={ctx} auto={auto} r3={r3} />
           ) : (
             <>
-              <AutoFinalizeRow ctx={ctx} auto={auto} />
-              <VenmoAutoPaidRow ctx={ctx} auto={auto} />
-              <AlertsCleanupRow ctx={ctx} auto={auto} />
-              <CourtReserveRow ctx={ctx} auto={auto} />
-              <OverachieverSwitchRow ctx={ctx} auto={auto} />
-              <EarlyBirdRow ctx={ctx} auto={auto} />
-              <EarlyBirdRow ctx={ctx} auto={auto} />
-              <TournamentsRow ctx={ctx} auto={auto} />
-              <QuickTourneyRow ctx={ctx} auto={auto} />
-              <MoneyNoteRow ctx={ctx} auto={auto} />
-              <GuestSpotRow ctx={ctx} auto={auto} />
-              <VenueAlertRow ctx={ctx} auto={auto} />
-              <ChristmasSkinRow ctx={ctx} auto={auto} />
-              <CheaperFixRow ctx={ctx} auto={auto} />
-              <HomeScreenTipRow ctx={ctx} auto={auto} />
-              <GameDayTextRow ctx={ctx} auto={auto} />
-              <TapGuardRow ctx={ctx} auto={auto} />
-              <ExtendedTimeRow ctx={ctx} auto={auto} />
-              <CheckInPayRow ctx={ctx} auto={auto} />
-              <PlayersSheetRow ctx={ctx} auto={auto} />
-              <ActingOthersRow ctx={ctx} auto={auto} />
-              <SpentTotalsRow ctx={ctx} auto={auto} />
-              <BookingHoursRow ctx={ctx} auto={auto} />
-              <TotalsRefreshRow ctx={ctx} auto={auto} />
-              <ErrorAlertsRow ctx={ctx} auto={auto} />
-              <UnpaidNudgeRow ctx={ctx} auto={auto} />
-              <AfterGameRow ctx={ctx} auto={auto} />
-              <SecondChanceRow ctx={ctx} auto={auto} />
-              <GameDayRow ctx={ctx} auto={auto} />
-              <Zip13Rows ctx={ctx} auto={auto} />
-              <InstantAdminRow ctx={ctx} auto={auto} />
-              <SeatDotsRow ctx={ctx} auto={auto} />
-              <SpeedRows ctx={ctx} auto={auto} />
-              <AlertCardsRow ctx={ctx} auto={auto} />
-              <ShortGamesRow ctx={ctx} auto={auto} />
-              <CardTimeRow ctx={ctx} auto={auto} />
-              <LastCallRow ctx={ctx} auto={auto} />
-              <TonightGlowRow ctx={ctx} auto={auto} />
-              <ColorCleanupRow ctx={ctx} auto={auto} />
-              <PlayerCardsRow ctx={ctx} auto={auto} />
-              <HomeCollapseRow ctx={ctx} auto={auto} />
-              <AdjustCreditRow ctx={ctx} auto={auto} />
-              <VenmoRequestRow ctx={ctx} auto={auto} />
-              <InstantTapsRow ctx={ctx} auto={auto} />
-              <MoneyReworkRow ctx={ctx} auto={auto} />
+              <NewestSwitches ctx={ctx} auto={auto} />
               <AdminV2Row ctx={ctx} auto={auto} />
               <AdminR2Row ctx={ctx} auto={auto} />
               <AdminR3Row ctx={ctx} auto={auto} />
@@ -562,23 +530,6 @@ export function SettingsTab({ ctx }: { ctx: AdminCtx }) {
               <MotionRow ctx={ctx} auto={auto} which="admin" />
             </>
           )}
-        </Section>
-      </div>
-
-      <div className="card set-list">
-        {!r3 && (
-          <Section id="pin" title="Change PIN" sections={sections}>
-            {pinBody}
-          </Section>
-        )}
-        <Section id="backup" title="Backup" sections={sections}>
-          <a className="btn" href="/api/admin/backup" download>
-            Download backup file
-          </a>
-          <p className="small muted">Has phone numbers. Keep it private.</p>
-          <a className="btn secondary" href="/api/admin/export" download="pickleball-export.csv">
-            Download CSV
-          </a>
         </Section>
       </div>
 
@@ -1288,7 +1239,9 @@ function HiddenPlayers({ ctx }: { ctx: AdminCtx }) {
   }
   return (
     <details className="advanced hidden-players" data-hidden-players>
-      <summary>Hidden players{hidden.length > 0 ? ` (${hidden.length})` : ''}</summary>
+      <summary>
+        Hidden players<span className="set-note">{hidden.length}</span>
+      </summary>
       {hidden.length === 0 ? (
         <p className="small muted">Nobody is hidden. Hide someone from their Edit sheet on the Players tab.</p>
       ) : (
@@ -1754,44 +1707,17 @@ function HomeCollapseRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
 
 /**
  * Zip 159, "Venmo auto-paid" (server/venmoAutoPaid.ts): a Venmo "paid you" email that matches one player and one game (or ticket) exactly marks
- * them paid, the same as Mark paid. Moves money. Ships off; off, every email is still recorded ("would mark paid"). Under the name, ONE line:
- * when the last Venmo email was read and what happened (Alex: no legend, no explanation). That line is read only here, the first time the Feature switches section is opened.
+ * them paid, the same as Mark paid. Moves money. Off, every email is still recorded. What it did is the Venmo card at the top of Settings (Zip 186).
  */
 function VenmoAutoPaidRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
   const key = 'venmoAutoPaidAll';
   const { on, flip } = useFlip(!!ctx.d.venmoAutoPaidForAll, ctx, auto, key, '/api/admin/venmo-auto-paid-switch', 'Venmo auto-paid', true);
-  const [line, setLine] = useState<string | null>(null);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    // Asked once, the first time the Feature switches section is open (they all start closed), so opening the Settings tab asks nothing new.
-    const section = box.current?.closest('details') ?? null;
-    let live = true;
-    let asked = false;
-    const ask = () => {
-      if (asked || (section && !section.open)) return;
-      asked = true;
-      api<{ line: string }>('GET', '/api/admin/venmo-status')
-        .then((r) => {
-          if (live) setLine(r.line);
-        })
-        .catch(() => {});
-    };
-    ask();
-    section?.addEventListener('toggle', ask);
-    return () => {
-      live = false;
-      section?.removeEventListener('toggle', ask);
-    };
-  }, []);
   return (
-    <div className="set-row-wrap" data-row={key} ref={box}>
+    <div className="set-row-wrap" data-row={key}>
       <label className="set-row">
         <span className="set-label">
           <span className="set-name">
             Venmo auto-paid <SaveMark state={auto.rows[key]} />
-          </span>
-          <span className="set-hint" data-venmo-status>
-            {line ?? '\u00a0'}
           </span>
         </span>
         <input type="checkbox" role="switch" className="switch" checked={on} data-venmo-auto-paid-all onChange={(e) => flip(e.target.checked)} />
@@ -1870,6 +1796,58 @@ function MotionRow({ ctx, auto, which }: { ctx: AdminCtx; auto: Autosave; which:
   );
 }
 
+/** The switches, NEWEST FIRST, always (Alex, Zip 186): a new one goes at the top of this list. No switch has a fixed spot. */
+function NewestSwitches({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
+  return (
+    <>
+      <AutoFinalizeRow ctx={ctx} auto={auto} />
+      <QuickTourneyRow ctx={ctx} auto={auto} />
+      <VenmoAutoPaidRow ctx={ctx} auto={auto} />
+      <OverachieverSwitchRow ctx={ctx} auto={auto} />
+      <AlertsCleanupRow ctx={ctx} auto={auto} />
+      <CourtReserveRow ctx={ctx} auto={auto} />
+      <EarlyBirdRow ctx={ctx} auto={auto} />
+      <TournamentsRow ctx={ctx} auto={auto} />
+      <MoneyNoteRow ctx={ctx} auto={auto} />
+      <VenueAlertRow ctx={ctx} auto={auto} />
+      <GuestSpotRow ctx={ctx} auto={auto} />
+      <CheaperFixRow ctx={ctx} auto={auto} />
+      <ChristmasSkinRow ctx={ctx} auto={auto} />
+      <HomeScreenTipRow ctx={ctx} auto={auto} />
+      <GameDayTextRow ctx={ctx} auto={auto} />
+      <TapGuardRow ctx={ctx} auto={auto} />
+      <CheckInPayRow ctx={ctx} auto={auto} />
+      <PlayersSheetRow ctx={ctx} auto={auto} />
+      <ExtendedTimeRow ctx={ctx} auto={auto} />
+      <ActingOthersRow ctx={ctx} auto={auto} />
+      <SpentTotalsRow ctx={ctx} auto={auto} />
+      <BookingHoursRow ctx={ctx} auto={auto} />
+      <TotalsRefreshRow ctx={ctx} auto={auto} />
+      <ErrorAlertsRow ctx={ctx} auto={auto} />
+      <UnpaidNudgeRow ctx={ctx} auto={auto} />
+      <AfterGameRow ctx={ctx} auto={auto} />
+      <SecondChanceRow ctx={ctx} auto={auto} />
+      <GameDayRow ctx={ctx} auto={auto} />
+      <Zip13Rows ctx={ctx} auto={auto} />
+      <InstantAdminRow ctx={ctx} auto={auto} />
+      <SeatDotsRow ctx={ctx} auto={auto} />
+      <SpeedRows ctx={ctx} auto={auto} />
+      <AlertCardsRow ctx={ctx} auto={auto} />
+      <ShortGamesRow ctx={ctx} auto={auto} />
+      <CardTimeRow ctx={ctx} auto={auto} />
+      <LastCallRow ctx={ctx} auto={auto} />
+      <TonightGlowRow ctx={ctx} auto={auto} />
+      <ColorCleanupRow ctx={ctx} auto={auto} />
+      <PlayerCardsRow ctx={ctx} auto={auto} />
+      <HomeCollapseRow ctx={ctx} auto={auto} />
+      <AdjustCreditRow ctx={ctx} auto={auto} />
+      <VenmoRequestRow ctx={ctx} auto={auto} />
+      <InstantTapsRow ctx={ctx} auto={auto} />
+      <MoneyReworkRow ctx={ctx} auto={auto} />
+    </>
+  );
+}
+
 /**
  * The Feature switches page when the Money page rework is on: newest switch first, switches that are off listed above, and every older
  * switch that is already on for everyone folded into one "Live and stable" group. Which group a row sits in is read once when the
@@ -1903,50 +1881,7 @@ function TidySwitches({ ctx, auto, r3 }: { ctx: AdminCtx; auto: Autosave; r3: bo
   const rest = all.filter((x) => !stable.has(x.key));
   return (
     <div className="switches-tidy" data-switches-tidy>
-      <AutoFinalizeRow ctx={ctx} auto={auto} />
-      <VenmoAutoPaidRow ctx={ctx} auto={auto} />
-      <AlertsCleanupRow ctx={ctx} auto={auto} />
-      <CourtReserveRow ctx={ctx} auto={auto} />
-      <OverachieverSwitchRow ctx={ctx} auto={auto} />
-      <EarlyBirdRow ctx={ctx} auto={auto} />
-      <TournamentsRow ctx={ctx} auto={auto} />
-      <QuickTourneyRow ctx={ctx} auto={auto} />
-      <MoneyNoteRow ctx={ctx} auto={auto} />
-      <GuestSpotRow ctx={ctx} auto={auto} />
-      <VenueAlertRow ctx={ctx} auto={auto} />
-      <ChristmasSkinRow ctx={ctx} auto={auto} />
-      <CheaperFixRow ctx={ctx} auto={auto} />
-      <HomeScreenTipRow ctx={ctx} auto={auto} />
-      <GameDayTextRow ctx={ctx} auto={auto} />
-      <TapGuardRow ctx={ctx} auto={auto} />
-      <ExtendedTimeRow ctx={ctx} auto={auto} />
-      <CheckInPayRow ctx={ctx} auto={auto} />
-      <PlayersSheetRow ctx={ctx} auto={auto} />
-      <ActingOthersRow ctx={ctx} auto={auto} />
-      <SpentTotalsRow ctx={ctx} auto={auto} />
-      <BookingHoursRow ctx={ctx} auto={auto} />
-      <TotalsRefreshRow ctx={ctx} auto={auto} />
-      <ErrorAlertsRow ctx={ctx} auto={auto} />
-      <UnpaidNudgeRow ctx={ctx} auto={auto} />
-      <AfterGameRow ctx={ctx} auto={auto} />
-      <SecondChanceRow ctx={ctx} auto={auto} />
-      <GameDayRow ctx={ctx} auto={auto} />
-      <Zip13Rows ctx={ctx} auto={auto} />
-      <InstantAdminRow ctx={ctx} auto={auto} />
-      <SeatDotsRow ctx={ctx} auto={auto} />
-      <SpeedRows ctx={ctx} auto={auto} />
-      <AlertCardsRow ctx={ctx} auto={auto} />
-      <ShortGamesRow ctx={ctx} auto={auto} />
-      <CardTimeRow ctx={ctx} auto={auto} />
-      <LastCallRow ctx={ctx} auto={auto} />
-      <TonightGlowRow ctx={ctx} auto={auto} />
-              <ColorCleanupRow ctx={ctx} auto={auto} />
-              <PlayerCardsRow ctx={ctx} auto={auto} />
-              <HomeCollapseRow ctx={ctx} auto={auto} />
-      <AdjustCreditRow ctx={ctx} auto={auto} />
-      <VenmoRequestRow ctx={ctx} auto={auto} />
-      <InstantTapsRow ctx={ctx} auto={auto} />
-      <MoneyReworkRow ctx={ctx} auto={auto} />
+      <NewestSwitches ctx={ctx} auto={auto} />
       {rest.map((x) => x.node)}
       {live.length > 0 && (
         <details className="advanced live-stable" data-live-stable>
@@ -1985,9 +1920,7 @@ function HiddenTournaments({ ctx }: { ctx: AdminCtx }) {
   return (
     <details className="advanced hidden-games" data-hidden-tournaments>
       <summary>
-        <span>
-          Hidden tournaments<span className="set-note"> · {hidden.length}</span>
-        </span>
+        Hidden tournaments<span className="set-note">{hidden.length}</span>
       </summary>
       {hidden.length === 0 ? (
         <p className="small muted">Nothing is hidden. Hide a canceled one from its card on Home.</p>
@@ -2053,10 +1986,7 @@ function HiddenGames({ ctx }: { ctx: AdminCtx }) {
   return (
     <details className="advanced hidden-games" data-hidden-games>
       <summary>
-        <span>
-          Hidden games<span className="set-note"> · {hidden.length}</span>
-          {upcoming.length > 0 && <span className="set-note"> · {upcoming.length} upcoming</span>}
-        </span>
+        Hidden games<span className="set-note">{upcoming.length > 0 ? `${hidden.length} · ${upcoming.length} upcoming` : hidden.length}</span>
       </summary>
       {hidden.length === 0 ? (
         <p className="small muted">No games are hidden. Hide one from its card on Money, or the gear menu on Home.</p>

@@ -63,13 +63,15 @@ async function handMoney(ctx: Ctx, groupId: string, at: Spot): Promise<HandMoney
     const d = JSON.parse(e.mark.details_json || '{}') as Record<string, unknown>;
     if (d.playerId ? d.playerId !== at.playerId : d.player !== e.mark.name) continue;
     const cents = Number(d.cashCents ?? d.amountCents ?? claimed) || 0;
+    // Zip 186: a payment's own mark taken off again (Change game, Not pickleball): it was never money by hand.
+    if (e.mark.action === 'marked_unpaid' && d.venmoId) continue;
     if (e.mark.action === 'player_self_paid') claimed = Math.max(0, (Number(d.amountCents) || cents) - (Number(d.creditCents) || 0)); // all they say they sent so far, a first I paid included
     else if (e.mark.action === 'marked_unpaid') {
       // One share taken off, or the latest payment.
       const off = d.share ? Number(d.amountCents) || 0 : last || open;
       open = Math.max(0, open - off);
       last = 0;
-    } else if (d.venmo === true) last = 0;
+    } else if (d.venmo === true || d.venmoId) last = 0; // an email's own, or (Zip 186) the payment Alex applied
     else {
       last = Math.max(0, cents - onCards);
       onCards = 0;

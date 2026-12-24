@@ -179,8 +179,8 @@ describe('Part A: the switch (HOME_SCREEN_TIP, ships OFF)', () => {
   });
   it('the Settings rows exist on the Feature switches page (no deploy needed to flip them)', () => {
     const src = readFileSync(new URL('../src/pages/admin/SettingsTab.tsx', import.meta.url), 'utf8');
-    expect(src.match(/<HomeScreenTipRow /g)?.length).toBe(2);
-    expect(src.match(/<GameDayTextRow /g)?.length).toBe(2);
+    expect(src.match(/<HomeScreenTipRow /g)?.length).toBe(1);
+    expect(src.match(/<GameDayTextRow /g)?.length).toBe(1);
     expect(src).toContain('/api/admin/home-screen-tip-switch');
     expect(src).toContain('/api/admin/game-day-text-switch');
   });

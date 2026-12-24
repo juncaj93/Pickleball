@@ -487,7 +487,7 @@ function Dashboard({ d, reload, quiet, live }: { d: AdminDashboard; reload: () =
       />
       {tab !== 'settings' && !r2 && <UpdatedLine at={checkedAt} />}
       <main className={`page has-tabs stack-lg${tab === 'settings' ? '' : ' admin-page'}`}>
-        {tab === 'home' && <HomeTab key={fresh} ctx={ctx} onHistory={() => pickTab('history')} onMoney={() => pickTab('money')} />}
+        {tab === 'home' && <HomeTab key={fresh} ctx={ctx} onHistory={() => pickTab('history')} />}
         {tab === 'players' && <TabSlot key={fresh} id="players" ctx={ctx} />}
         {tab === 'money' && <TabSlot key={fresh} id="money" ctx={ctx} />}
         {/* The new History keeps its NEW group when you tap the History tab again (that is not leaving the tab). */}
@@ -598,7 +598,7 @@ function HouseCards({ cards }: { cards: AdminDashboard['house'] }) {
 
 // ---------- Needs attention ----------
 
-function HomeTab({ ctx, onHistory, onMoney }: { ctx: AdminCtx; onHistory?: () => void; onMoney?: () => void }) {
+function HomeTab({ ctx, onHistory }: { ctx: AdminCtx; onHistory?: () => void }) {
   const nowMs = useServerNow(ctx.d.now);
   // Zip 160: the moving clock, so a Check card shows 5 minutes after the tap without a new load.
   const items = buildTodo(ctx.d, nowMs);
@@ -657,7 +657,7 @@ function HomeTab({ ctx, onHistory, onMoney }: { ctx: AdminCtx; onHistory?: () =>
             {refunds
               .filter((i) => i.kind === 'pay_check' || i.kind === 'venmo_card')
               .map((item) => (
-                <TodoCard key={key(item)} ctx={ctx} item={item} onMoney={onMoney} />
+                <TodoCard key={key(item)} ctx={ctx} item={item} />
               ))}
           </section>
         )}
@@ -710,7 +710,7 @@ function HomeTab({ ctx, onHistory, onMoney }: { ctx: AdminCtx; onHistory?: () =>
       {refunds.length > 0 && (
         <section className="stack" aria-label="Cash out requests">
           {refunds.map((item) => (
-            <TodoCard key={key(item)} ctx={ctx} item={item} onMoney={onMoney} />
+            <TodoCard key={key(item)} ctx={ctx} item={item} />
           ))}
         </section>
       )}
@@ -750,7 +750,7 @@ function when(s: AdminSessionView, tz: string) {
   return `${formatShortDate(s.startsAt, tz)} · ${formatTimeRange(s.startsAt, s.endsAt, tz)}`;
 }
 
-function TodoCard({ ctx, item, onMoney }: { ctx: AdminCtx; item: TodoItem; onMoney?: () => void }) {
+function TodoCard({ ctx, item }: { ctx: AdminCtx; item: TodoItem }) {
   const tz = ctx.d.group.timezone;
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -841,7 +841,7 @@ function TodoCard({ ctx, item, onMoney }: { ctx: AdminCtx; item: TodoItem; onMon
 
   if (item.kind === 'refund_request') return <RefundRequestCard ctx={ctx} r={item.request} />;
   if (item.kind === 'payment_claim') return <PaymentClaimCard ctx={ctx} c={item.claim} />;
-  if (item.kind === 'venmo_card') return <VenmoCardCard ctx={ctx} c={item.card} onMoney={onMoney} />;
+  if (item.kind === 'venmo_card') return <VenmoCardCard ctx={ctx} c={item.card} />;
   if (item.kind === 'pay_check') return <PayCheckCard ctx={ctx} c={item.check} />;
   if (item.kind === 'finalize') return <FinalizeCard ctx={ctx} s={item.session} />;
 

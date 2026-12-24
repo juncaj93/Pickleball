@@ -2,10 +2,10 @@
  *
  *   node e2e/zip175.cjs      (also run by npm run test:e2e -- zip175)
  *
- *   A  $28.00 from Ryan, who owes $14: ONE amber card "$28.00 from Ryan Smith", the game's date, Mark paid and Ignore, nothing else.
- *   B  Mark paid: the card goes and Ryan is paid. Ignore: the card goes, nothing is marked.
- *   C  A name nobody has: "Pick who" opens that game's Players sheet, the card goes. No game to open: the Money tab.
- *   D  Settings: the line says why. A player's page never shows any of it.
+ *   A  $28 from Ryan, who owes $14: ONE amber card "Ryan Smith sent $28", why, Apply to a game and Ignore. No Apply where nothing fits. (Zip 186's words.)
+ *   B  A name nobody has, with the site's note: Apply to a game, who it is for, Apply: the card goes and Ryan is paid.
+ *   C  Money that is not pickleball: no card (Alex, Dec 23).
+ *   D  A player's page never shows any of it.
  * Starts its own dev server with the fake group (e2e/layout-lib.cjs), clock Mon Nov 2, 9:00 AM Eastern.
  */
 const path = require('node:path');
@@ -64,17 +64,15 @@ async function main() {
   await ok(await put(areq, '/api/admin/venmo-auto-paid-switch', { on: true }), 'Venmo auto-paid on');
 
   assert((await mail({})).reason === 'amount', 'the $28 for a $14 seat is not marked');
+  const vp = (loc, tag) => loc.locator(`[data-vp="${tag}"]`).first();
   for (const [scheme, width] of [['light', 390], ['dark', 390], ['light', 320], ['dark', 320]])
-    await check(`A ${scheme} ${width} px: "$28.00 from Ryan Smith", the date, Mark paid and Ignore`, async () => {
+    await check(`A ${scheme} ${width} px: "Ryan Smith sent $28", why, Apply to a game and Ignore`, async () => {
       const a = await admin({ scheme, width });
       const c = cards(a.page);
       await c.first().waitFor({ timeout: 10000 });
+      await vp(c, 'pick').waitFor({ timeout: 10000 });
       assert((await c.count()) === 1, `${await c.count()} cards`);
-      assert(squash(await c.locator('.ac-title').innerText()) === '$28.00 from Ryan Smith', await c.locator('.ac-title').innerText());
-      assert(squash(await c.locator('.ac-sub').innerText()) === 'Tue, Nov 3', await c.locator('.ac-sub').innerText());
-      const buttons = (await c.locator('button, a').allInnerTexts()).map(squash);
-      assert(buttons.join('|') === 'Mark paid|Ignore', buttons.join('|'));
-      assert(squash(await c.innerText()) === '$28.00 from Ryan Smith Tue, Nov 3 Mark paid Ignore', `only that: ${squash(await c.innerText())}`);
+      assert(squash(await c.innerText()) === 'Ryan Smith sent $28 Today · amount did not match Apply to a game Ignore', `only that: ${squash(await c.innerText())}`);
       for (const b of await c.locator('button').all()) {
         const box = await b.boundingBox();
         assert(box.height >= 44, `a button is ${box.height} px high`);
@@ -85,9 +83,31 @@ async function main() {
       await a.ctx.close();
     });
 
-  await check('B Mark paid: the card goes, Ryan is paid what he owed', async () => {
+  await check('A an amount that fits nothing has no Apply, for anybody; nothing is marked', async () => {
     const a = await admin();
-    await cards(a.page).locator('[data-venmo-paid]').click();
+    await vp(cards(a.page), 'pick').click();
+    await a.page.waitForTimeout(500);
+    const seat = await seatOf('Ryan');
+    assert(seat.paymentStatus !== 'paid', JSON.stringify(seat));
+    const text = squash(await cards(a.page).innerText());
+    assert(!/Tue, Nov 3 Ryan owes/.test(text), text);
+    await vp(cards(a.page), 'cancel').click();
+    await vp(cards(a.page), 'ignore').click();
+    await gone(a.page);
+    await a.page.waitForTimeout(800);
+    assert(!(await dash()).venmoCards, 'the row is gone');
+    await a.ctx.close();
+  });
+
+  await check('B a card Alex can apply: the card goes, Ryan is paid what he owed', async () => {
+    await mail({ payer: 'Quill Nobody', amountCents: 1400, note: 'Pickleball Tue Nov 3 - Quill' });
+    const a = await admin();
+    const c = cards(a.page);
+    await c.waitFor({ timeout: 10000 });
+    await vp(c, 'pick').click();
+    await c.locator('[data-vp="person"]').filter({ hasText: 'Ryan' }).click();
+    await a.page.screenshot({ path: path.join(SHOTS, 'B-list.png') });
+    await c.locator('[data-vp-game="Tue, Nov 3"] [data-vp="apply"]').click();
     await gone(a.page);
     await a.page.waitForTimeout(800);
     const seat = await seatOf('Ryan');
@@ -96,46 +116,15 @@ async function main() {
     await a.ctx.close();
   });
 
-  await check('B Ignore: the card goes, nothing is marked', async () => {
-    await mail({ payer: 'Cafe Owner', amountCents: 650, note: null });
-    const a = await admin();
-    assert(squash(await cards(a.page).innerText()) === '$6.50 from Cafe Owner Pick who Ignore', squash(await cards(a.page).innerText()));
-    await cards(a.page).locator('[data-venmo-ignore]').click();
-    await gone(a.page);
-    await a.page.waitForTimeout(800);
-    assert(!(await dash()).venmoCards, 'the row is gone');
-    await a.ctx.close();
+  await check('C money that is not pickleball: no card', async () => {
+    const r = await mail({ payer: 'Cafe Owner', amountCents: 650, note: null });
+    assert(r.result === 'no_match', JSON.stringify(r));
+    assert(!(await dash()).venmoCards, 'a card for the coffee');
   });
 
-  await check('C Pick who: opens that game’s Players sheet, the card goes', async () => {
+  await check('D a player never sees who sent money', async () => {
     await mail({ payer: 'Quill Nobody', amountCents: 1400, note: 'Pickleball Tue Nov 3 - Quill' });
-    const a = await admin();
-    await cards(a.page).locator('[data-venmo-pick]').click();
-    const sheet = a.page.locator('dialog.sheet[open]');
-    await sheet.waitFor({ timeout: 8000 });
-    const text = squash(await sheet.innerText());
-    assert(/Tue, Nov 3/.test(text) && /Ryan/.test(text), text.slice(0, 200));
-    await a.page.waitForTimeout(800);
-    await a.page.screenshot({ path: path.join(SHOTS, 'C-sheet.png') });
-    assert((await cards(a.page).count()) === 0, 'the card is still there');
-    assert(!(await dash()).venmoCards, 'the row is gone');
-    await a.ctx.close();
-  });
-
-  await check('C no game to open: Pick who goes to the Money tab', async () => {
-    await mail({ payer: 'Quill Nobody', amountCents: 1400, note: null });
-    const a = await admin();
-    await cards(a.page).locator('[data-venmo-pick]').click();
-    await a.page.waitForTimeout(1200);
-    const on = squash(await a.page.locator('.tabbar [aria-current], .tabbar [aria-selected="true"]').first().innerText());
-    assert(/Money/.test(on), `the tab is ${on}`);
-    await a.ctx.close();
-  });
-
-  await check('D Settings says why; a player never sees it', async () => {
-    await mail({ payer: 'Quill Nobody', amountCents: 1400, note: 'Pickleball Tue Nov 3 - Quill' });
-    const line = (await (await areq.get(`${BASE}/api/admin/venmo-status`)).json()).line;
-    assert(/\$14\.00: ignored \(not in the group\)$/.test(line), line);
+    assert((await dash()).venmoCards.length === 1, 'one card');
     const pctx = await browser.newContext({ viewport: { width: 390, height: 900 }, userAgent: L.UA });
     await post(pctx.request, '/api/me', { playerId: idOf('Ryan') });
     const p = await pctx.newPage();

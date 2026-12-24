@@ -30,12 +30,13 @@ describe('a second payment is a card', () => {
     expect(await pay(w)).toMatchObject({ result: 'no_match', reason: 'already_paid' });
     const d = await w.dash();
     const [c] = d.venmoCards;
-    expect(venmoCardTitle(c)).toBe('$14.00 from Ryan Smith');
-    expect(c).toEqual({ id: expect.any(String), cents: 1400, payer: 'Ryan Smith', sub: expect.stringMatching(/^Already paid · (Tue|Thu), \w{3} \d+$/), action: 'again' });
+    expect(venmoCardTitle(c)).toBe('Ryan Smith sent $14');
+    expect(c).toEqual({ id: expect.any(String), cents: 1400, payer: 'Ryan Smith', at: expect.any(String), why: 'already paid', sub: expect.stringMatching(/^Already paid · (Tue|Thu), \w{3} \d+$/), action: 'again' });
     expect(buildTodo(d).filter((i) => i.kind === 'venmo_card')).toHaveLength(1);
     expect(homeBadgeCount(d)).toBe(homeBadgeCount({ ...d, venmoCards: [] }) + 1);
     // It stays on the next loads (a paid seat is its point), and a made-up or old-page Mark paid or Pick who changes nothing.
-    for (const a of ['paid', 'pick']) expect((await w.tap(c.id, a)).status).toBe(409);
+    for (const a of ['paid', 'apply']) expect((await w.tap(c.id, a)).status).toBe(409);
+    expect((await w.tap(c.id, 'pick')).data).toEqual({ ok: true, changed: false });
     expect(await w.cards()).toHaveLength(1);
     expect((await w.tap(c.id, 'ignore')).data).toEqual({ ok: true, changed: true });
     expect(await w.cards()).toEqual([]);
@@ -90,7 +91,7 @@ describe('a second payment is a card', () => {
   it('a wrong $20.00 waits on its card, then the right $14.00 comes: the $20.00 stays, as already paid', async () => {
     const w = await ryan();
     await pay(w, '$20.00');
-    expect(await w.cards()).toMatchObject([{ action: 'paid', cents: 2000 }]);
+    expect(await w.cards()).toMatchObject([{ action: 'pick', cents: 2000 }]);
     w.app.advance(MIN);
     expect(await pay(w)).toMatchObject({ result: 'marked_paid' });
     expect(await w.cards()).toMatchObject([{ action: 'again', cents: 2000 }]);
@@ -129,8 +130,8 @@ describe('never a card', () => {
     expect(await replayVenmo(w.app, late)).toMatchObject({ reason: 'already_paid' });
     expect(await w.cards()).toEqual([]);
     expect(w.held()).toEqual([]);
-    // The row says which spot, never a name or a note.
-    expect(w.log()[0]).toMatchObject({ player_id: w.byName.Ryan, session_id: w.games[0].id, payer: null, note: null });
+    // The row says which spot and who sent it (Zip 186), never a note.
+    expect(w.log()[0]).toMatchObject({ player_id: w.byName.Ryan, session_id: w.games[0].id, payer: 'Ryan Smith', note: null });
     w.app.advance(DAY);
     await pay(w);
     expect(await w.cards()).toMatchObject([{ action: 'again' }]);

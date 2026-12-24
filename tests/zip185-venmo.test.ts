@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { join as pjoin } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { venmoNote } from '../shared/money';
-import { isPickleballNote, noteFrom, readSiteNote, verifyPaymentBody } from '../shared/venmoMail';
+import { REASON_WORDS } from '../shared/venmoAutoPaid';
+import { noteSays, noteFrom, readSiteNote, verifyPaymentBody } from '../shared/venmoMail';
 import { handleDenies, handleSpells, payerIs, whoIs } from '../shared/venmoWho';
 import { onlySet } from '../server/venmoParts';
 import { tournament, type World, world } from './zip175-world';
@@ -50,16 +51,21 @@ describe('the notes', () => {
       expect(readSiteNote(no), no).toBeNull();
     expect(noteFrom(['Note: Pickleball 2 games on Thu Nov 19 - Rowan'])).toBe('Pickleball 2 games on Thu Nov 19 - Rowan');
   });
-  it('the payer’s own words: pickleball and nothing else', () => {
-    for (const yes of ['🥒', '🏓', '🥒🏓', '🥒 🙏🏽', 'pickleball', 'Pickleball!', 'PICKLE ball', 'pickle-ball', 'pickleball game', 'thanks for pickleball', 'pball 🎾', '🥒 thx!']) expect(isPickleballNote(yes), yes).toBe(true);
-    for (const no of ['', ' ', '🍕', '🥒🍕', 'thanks', '🎾', '🔥', 'lunch', 'pickleball and lunch', 'pickleball for Vic', 'pickleball Tuesday', 'pickleball 12/29', 'pickleball games', 'pickle jar', '2 🥒', 'pickleball + beer'])
-      expect(isPickleballNote(no), no).toBe(false);
+  it('the payer’s own words (Zip 186): a game or a tournament, anywhere in the note', () => {
+    for (const yes of ['🥒', '🏓', '🎾', '🥒🏓', '🥒 🙏🏽', 'pickleball', 'Pickleball!', 'PICKLE ball', 'pickle-ball', 'pickle', 'thanks for pickleball', 'pball 🎾', '🥒🍕', 'pickleball and lunch', 'Tuesday pickleball', 'pickleball 12/29', 'pickleball + beer']) expect(noteSays(yes), yes).toBe('game');
+    for (const cup of ['tournament', 'TOURNEY', 'pickleball tournament', 'the tourney 🏓', 'Tournament fee']) expect(noteSays(cup), cup).toBe('tournament');
+    for (const no of ['', ' ', '🍕', 'thanks', '🔥', 'lunch', 'tour', 'ball', 'pick']) expect(noteSays(no), no).toBeNull();
+    // The site's own note with something typed around it may be for somebody else (Zip 175): Alex decides.
+    for (const no of ['For Blair: Pickleball Tue Nov 3 - Ryan', 'Pickleball Tue Nov 3 - Ryan and Vic', 'Dinner. Winter Classic ticket - Ryan', 'my pickleball extra court time - Ryan']) expect(noteSays(no), no).toBeNull();
   });
-  it('the site takes only a plain yes, and never next to a site note', () => {
+  it('the site takes only the two words, never next to a site note, and still understands the mail Worker before it', () => {
     const body = { txnId: '4200185000000000001', amountCents: 1400, payer: 'Casey Lane', note: null, paidAtMs: 1 };
-    expect(verifyPaymentBody({ ...body, pickleball: true })).toMatchObject({ pickleball: true });
-    expect(verifyPaymentBody(body)).not.toHaveProperty('pickleball');
-    for (const bad of [{ pickleball: 'thanks for pickleball' }, { pickleball: false }, { pickleball: true, note: 'Pickleball Tue Nov 3 - Ryan' }]) expect(verifyPaymentBody({ ...body, ...bad })).toBeNull();
+    expect(verifyPaymentBody({ ...body, says: 'game' })).toMatchObject({ says: 'game' });
+    expect(verifyPaymentBody({ ...body, says: 'tournament' })).toMatchObject({ says: 'tournament' });
+    expect(verifyPaymentBody({ ...body, pickleball: true })).toMatchObject({ says: 'game' });
+    expect(verifyPaymentBody(body)).not.toHaveProperty('says');
+    const note = 'Pickleball Tue Nov 3 - Ryan';
+    for (const bad of [{ says: 'thanks for pickleball' }, { says: true }, { pickleball: 'yes' }, { pickleball: false }, { pickleball: true, note }, { says: 'game', note }]) expect(verifyPaymentBody({ ...body, ...bad }), JSON.stringify(bad)).toBeNull();
   });
 });
 
@@ -111,7 +117,7 @@ describe('one payment, two games', () => {
     expect([paid(w, 0, 'Blair'), paid(w, 1, 'Blair'), paid(w, 0, 'Casey'), paid(w, 1, 'Casey')]).toEqual([true, true, false, false]);
     expect(await w.cards()).toEqual([]);
     expect(w.log()).toHaveLength(1);
-    expect(await w.line()).toContain('Blair $28.00: marked paid');
+    expect(await w.line()).toBe('Blair Stone $28 · 2 games');
     const marks = w.app.db.raw.prepare("SELECT details_json FROM admin_audit_log WHERE action = 'marked_paid'").all() as { details_json: string }[];
     expect(marks.map((m) => JSON.parse(m.details_json).venmo)).toEqual([true, true]);
     expect(w.telegrams).toEqual([]);
@@ -148,7 +154,7 @@ describe('one payment, two games', () => {
     const cards = await w.cards();
     expect(cards).toHaveLength(4);
     expect(cards.every((c) => c.action === 'pick')).toBe(true);
-    expect(cards[0].sub).toMatch(/^\w{3}, \w{3} \d+ · \w{3}, \w{3} \d+$/);
+    expect(cards.map((c) => c.why).sort()).toEqual([REASON_WORDS.organizer, REASON_WORDS.part_paid, REASON_WORDS.not_in_game, REASON_WORDS.amount].sort());
   });
   it('the second game changes at that very moment: the first stays marked, the card keeps the rest of the money', async () => {
     const w = await world();
@@ -156,7 +162,7 @@ describe('one payment, two games', () => {
     // The first mark drops Blair from the second game's list, as another phone could.
     w.app.db.raw.exec(`CREATE TRIGGER race AFTER UPDATE OF payment_status ON session_players WHEN NEW.session_id = '${w.games[0].id}' AND NEW.payment_status = 'paid'
       BEGIN UPDATE session_players SET status = 'withdrawn' WHERE session_id = '${w.games[1].id}' AND player_id = NEW.player_id; END`);
-    expect(await w.send({ from: 'Blair Stone', amount: '$28.00', note: several(w, 'Blair', 0, 1) })).toMatchObject({ result: 'no_match', reason: 'changed' });
+    expect(await w.send({ from: 'Blair Stone', amount: '$28.00', note: several(w, 'Blair', 0, 1) })).toMatchObject({ result: 'no_match', reason: 'rest' });
     expect(paid(w, 0, 'Blair')).toBe(true);
     expect((await w.cards()).map((c) => [c.cents, c.payer])).toEqual([[1400, 'Blair Stone']]);
   });
@@ -235,29 +241,30 @@ describe('the payer’s own words', () => {
     await w.join(w.games[0].id, 'Casey', 'Devon');
     const r = await w.send({ from: 'Casey Lane', amount: '$14.00', note: '🥒' });
     expect(r).toMatchObject({ result: 'marked_paid' });
-    expect(r.sent).toMatchObject({ kind: 'payment', note: null, pickleball: true });
+    expect(r.sent).toMatchObject({ kind: 'payment', note: null, says: 'game' });
     expect(JSON.stringify(r.sent)).not.toContain('🥒');
     expect(paid(w, 0, 'Casey')).toBe(true);
     expect(w.log()[0]).toMatchObject({ result: 'marked_paid', note: null });
     // The other layout, and the emoji written as a code or as a small picture.
     for (const note of ['🏓', '&#x1F952;', '<img src="https://cdn.example/x.png" alt="🥒">']) {
       const d = await w.send({ from: 'Devon Park', amount: '$14.00', note, shape: note === '🏓' ? 'you' : 'account' });
-      expect(d.sent, note).toMatchObject({ pickleball: true });
+      expect(d.sent, note).toMatchObject({ says: 'game' });
     }
     expect(paid(w, 0, 'Devon')).toBe(true);
-    expect((await w.send({ from: 'Devon Park', amount: '$14.00', note: '🥒 <img src="https://cdn.example/y.png">', shape: 'account' })).sent).not.toHaveProperty('pickleball');
+    expect((await w.send({ from: 'Devon Park', amount: '$14.00', note: '<img src="https://cdn.example/y.png">', shape: 'account' })).sent).not.toHaveProperty('says');
     sound(w);
   });
   it('words that could mean something else never leave the Worker, and the payment is the card as before', async () => {
     const w = await world();
     await w.join(w.games[0].id, 'Casey');
-    for (const note of ['lunch', '🥒 for Vic', 'thanks', '🍕']) {
+    for (const note of ['lunch', 'dinner for Vic', 'thanks', '🍕']) {
       const r = await w.send({ from: 'Casey Lane', amount: '$14.00', note });
       expect(r, note).toMatchObject({ result: 'no_match', reason: 'note' });
-      expect(r.sent).not.toHaveProperty('pickleball');
+      expect(r.sent).not.toHaveProperty('says');
       expect(JSON.stringify([r.sent, w.log(), w.held()])).not.toContain(note);
     }
     expect(paid(w, 0, 'Casey')).toBe(false);
+    // $14 is what Casey owes, so each is a card (Alex, Dec 23).
     expect((await w.cards()).map((c) => c.action)).toEqual(['pick', 'pick', 'pick', 'pick']);
   });
   it('never on the emoji alone: two games at $14, a guest at $14, the wrong amount, nothing owed, a stranger', async () => {
@@ -265,9 +272,9 @@ describe('the payer’s own words', () => {
     for (const i of [0, 1]) await w.join(w.games[i].id, 'Casey');
     const send = (from: string, amount: string) => w.send({ from, amount, note: '🥒' });
     expect((await send('Casey Lane', '$14.00')).reason).toBe('many');
-    expect((await send('Casey Lane', '$11.00')).reason).toBe('note');
-    expect((await send('Blair Stone', '$14.00')).reason).toBe('note');
-    expect((await send('Somebody Else', '$14.00')).reason).toBe('note');
+    expect((await send('Casey Lane', '$11.00')).reason).toBe('amount');
+    expect((await send('Blair Stone', '$14.00')).reason).toBe('amount');
+    expect((await send('Somebody Else', '$14.00')).reason).toBe('not_player');
     expect((await send('Alex Doe', '$14.00')).reason).toBe('note');
     await w.join(w.games[0].id, 'Devon');
     await w.guest(w.games[0].id, 'Devon', 'Cam');
@@ -315,14 +322,23 @@ describe('the payer’s own words', () => {
     expect((await w.send({ from: 'Casey Lane', amount: '$14.00', note: '🥒' })).reason).toBe('note');
     expect(paid(w, 1, 'Casey')).toBe(false);
   });
-  it('a ticket: the one thing owed, or one of two', async () => {
+  it('Zip 186: game words never mark a ticket, tournament words never mark a game, each marks its own', async () => {
     const w = await world();
     const t = await tournament(w, ['Casey', 'Blair'], 1400);
-    expect((await w.send({ from: 'Casey Lane', amount: '$14.00', note: '🥒' })).result).toBe('marked_paid');
+    // Only a ticket owed.
+    expect((await w.send({ from: 'Casey Lane', amount: '$14.00', note: 'pickleball' })).result).toBe('no_match');
+    expect(t.ticket('Casey')?.paid_cents ?? 0).toBe(0);
+    expect((await w.send({ from: 'Casey Lane', amount: '$14.00', note: 'Pickleball TOURNEY!' })).result).toBe('marked_paid');
     expect(t.ticket('Casey')).toMatchObject({ paid_cents: 1400 });
+    // A game and a ticket owed, both $14: the word decides.
     await w.join(w.games[0].id, 'Blair');
-    expect((await w.send({ from: 'Blair Stone', amount: '$14.00', note: '🥒' })).reason).toBe('many');
+    expect((await w.send({ from: 'Blair Stone', amount: '$14.00', note: 'tennis 🎾' })).result).toBe('marked_paid');
     expect(t.ticket('Blair')?.paid_cents ?? 0).toBe(0);
+    expect(paid(w, 0, 'Blair')).toBe(true);
+    await w.join(w.games[1].id, 'Casey');
+    w.app.now += 3_600_000;
+    expect((await w.send({ from: 'Casey Lane', amount: '$14.00', note: 'tournament' })).result).toBe('no_match');
+    expect(paid(w, 1, 'Casey')).toBe(false);
     sound(w);
   });
   it('the switch off: it says what it would do and marks nothing', async () => {

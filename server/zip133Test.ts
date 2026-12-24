@@ -56,7 +56,7 @@ export async function zip133Stage(ctx: Ctx, group: GroupRow, stage: Zip133Stage)
   const free = async (iso: string, self: string) => {
     let ms = Date.parse(iso);
     for (let i = 0; i < 16; i++) {
-      const taken = await ctx.db.prepare('SELECT 1 AS x FROM sessions WHERE group_id = ? AND planned_starts_at = ? AND id <> ?').bind(group.id, new Date(ms).toISOString(), self).first();
+      const taken = await ctx.db.prepare('SELECT 1 AS x FROM sessions WHERE group_id = ?1 AND (planned_starts_at = ?2 OR starts_at = ?2) AND id <> ?3').bind(group.id, new Date(ms).toISOString(), self).first();
       if (!taken) break;
       ms += 15 * 60_000;
     }

@@ -6,6 +6,8 @@ export interface WhoPlayer {
   id: string;
   display_name: string;
   venmo_handle?: string | null;
+  /** Zip 186: Alex applied a payment from this very payer to this player before (venmo_senders): as sure as their own name. */
+  taught?: number | boolean | null;
 }
 
 const norm = (s: string) => s.normalize('NFKC').replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim().toLowerCase();
@@ -50,6 +52,23 @@ export function handleDenies(handle: string | null | undefined, payer: string): 
   return rest.length >= 3 && !rest.startsWith(last) && !last.startsWith(rest);
 }
 
+/** Is this saved handle the player's: it spells the payer's name, or (Zip 186) only their last name and the first names are the same ("@nercesian", Michael). */
+export function handleIs(p: WhoPlayer, payer: string): boolean {
+  if (handleSpells(p.venmo_handle, payer)) return true;
+  const w = nameWords(payer);
+  const last = letters(w[w.length - 1] ?? '');
+  return w.length >= 2 && last.length >= 5 && !!p.venmo_handle && !p.venmo_handle.startsWith('id:') && letters(p.venmo_handle) === last && nameWords(p.display_name)[0] === w[0];
+}
+
+/** Zip 186: may a payment teach the site that this sender is this player? Only when either first name starts with the other ("Chris", "Christopher"). */
+export function firstNameFits(siteName: string, payer: string): boolean {
+  const a = nameWords(siteName)[0] ?? '';
+  const b = nameWords(payer)[0] ?? '';
+  return a.length >= 2 && b.length >= 2 && (a.startsWith(b) || b.startsWith(a));
+}
+/** How a sender's name is kept (venmo_senders.payer). */
+export const senderKey = (payer: string): string => norm(payer);
+
 /** A player this payer's earlier payments were matched to by the site's own note, and how many. `other`: payments for them from another Venmo name with the same first name. */
 export interface Learned {
   playerId: string;
@@ -59,15 +78,17 @@ export interface Learned {
 
 /**
  * The one player this payer is, or null: the only one whose saved handle spells their name, else the only one with their name (never when that
- * player's handle spells somebody else). `alone`: no earlier payment of theirs was for anyone else (someone who also pays for a friend could be
+ * player's handle spells somebody else); Zip 186: a sender Alex taught the site comes between the two. `alone`: no earlier payment of theirs was for anyone else (someone who also pays for a friend could be
  * paying for either).
  */
 export function payerIs(players: readonly WhoPlayer[], payer: string, known: readonly Learned[]): { player: WhoPlayer; alone: boolean } | null {
   const learned = known.filter((l) => !l.other);
   const out = (player: WhoPlayer) => ({ player, alone: learned.every((l) => l.playerId === player.id) });
   if (!nameWords(payer).length) return null;
-  const spelled = players.filter((p) => handleSpells(p.venmo_handle, payer));
+  const spelled = players.filter((p) => handleIs(p, payer));
   if (spelled.length) return spelled.length === 1 ? out(spelled[0]) : null;
+  const taught = players.find((p) => p.taught);
+  if (taught) return out(taught);
   const agree = players.filter((p) => namesAgree(p.display_name, payer));
   if (agree.length > 1) return null;
   if (agree.length === 1) {
@@ -101,8 +122,9 @@ export function whoIs<P extends WhoPlayer>(players: readonly P[], noteName: stri
     if (exact.length === 1) return { player: exact[0] };
     return nameWords(noteName).length === 1 ? { player: sameFirst[0] } : { why: 'not_in_group' };
   }
-  const spelled = sameFirst.filter((p) => handleSpells(p.venmo_handle, payer));
-  const agree = spelled.length ? spelled : sameFirst.filter((p) => namesAgree(p.display_name, payer));
+  const spelled = sameFirst.filter((p) => handleIs(p, payer));
+  const taught = sameFirst.filter((p) => p.taught);
+  const agree = spelled.length ? spelled : taught.length ? taught : sameFirst.filter((p) => namesAgree(p.display_name, payer));
   if (agree.length !== 1 || (exact.length > 0 && exact[0] !== agree[0])) return { why: 'same_name' };
   return { player: agree[0] };
 }

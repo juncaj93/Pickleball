@@ -3918,6 +3918,34 @@ section[aria-labelledby='sessions-title'] > .week-break:first-of-type {
   animation: fade-in var(--mid) var(--ease);
 }
 
+/* Zip 186: Advanced opens as one shaded box of plain rows. */
+.set-box {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 14px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+.set-box > .set-row-wrap {
+  padding: 4px 0;
+}
+.set-box > details.advanced {
+  border-top: 1px solid var(--line);
+}
+.set-box > details.advanced > summary {
+  min-height: 52px;
+  font-weight: 400;
+}
+.set-box > details.advanced > summary .set-note {
+  margin-left: auto;
+}
+.set-box > details.advanced[open] {
+  padding-bottom: 14px;
+}
+.set-box > details.advanced[open] > summary {
+  margin-bottom: 0;
+}
+
 details.advanced > summary {
   min-height: 44px;
   display: flex;

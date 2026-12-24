@@ -287,7 +287,7 @@ async function main() {
     // (Zip 51b's Money change note and the Tournaments switch are newer still and sit on top, and Zip 159's Venmo auto-paid above all.)
     // (Zip 30's Acting for others is newer still and sits on top.)
     // (Zip 32's Players sheet redo is newer still, and Zip 34's Check-in pay line newer again; Zip 31's Extended time sits on top of all.)
-    assert(firstTwo.join('|') === 'tapGuardFixAll|extendedTimeAll|checkInPayAll|playersSheetRedoAll|actingOthersAll|spentTotalsAll|bookingHoursAll|totalsRefreshAll|errorAlertsAll|unpaidNudgeAll', `newest first: ${firstTwo}`);
+    assert(firstTwo.join('|') === 'tapGuardFixAll|checkInPayAll|playersSheetRedoAll|extendedTimeAll|actingOthersAll|spentTotalsAll|bookingHoursAll|totalsRefreshAll|errorAlertsAll|unpaidNudgeAll', `newest first: ${firstTwo}`);
     assert(await row.locator('input').isChecked(), 'on in the seed');
     await row.locator('input').click();
     await page.waitForTimeout(1200);

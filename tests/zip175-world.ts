@@ -1,7 +1,7 @@
 // Zip 175: a fake group for the replay tests: Alex (the organizer) and made-up players, Venmo auto-paid on, and one line to send an email.
 import { playerPhone, setupGroup, TestApp } from './harness';
 import { fakeVenmoMail, type FakeMail, gameNote, replayEnv, replayVenmo } from './venmo-replay';
-import type { VenmoCard } from '../shared/venmoAutoPaid';
+import { type VenmoCard, type VenmoRow, venmoAmount } from '../shared/venmoAutoPaid';
 
 /** Every set-up call has to work (no vitest here: scripts/replay-venmo.ts uses this too). */
 function must(r: { status: number; text: string }) {
@@ -37,10 +37,12 @@ export async function world(opts: { on?: boolean; players?: string[]; env?: Reco
   };
   for (const n of opts.players ?? []) await addPlayer(n);
   const phone = (name: string) => playerPhone({ ...base, byName }, name);
+  const shown = new Map<string, VenmoCard>();
   const dash = async () => {
     const r = await organizer.call('GET', '/api/admin/dashboard');
     must(r);
     await app.settle();
+    for (const c of (r.data.venmoCards ?? []) as VenmoCard[]) shown.set(c.id, c);
     return r.data;
   };
   const games = (await dash()).sessions.filter((s: any) => Date.parse(s.startsAt) > app.now) as { id: string; startsAt: string }[];
@@ -61,7 +63,11 @@ export async function world(opts: { on?: boolean; players?: string[]; env?: Reco
     cards: async (): Promise<VenmoCard[]> => (await dash()).venmoCards ?? [],
     held: () => db.prepare('SELECT * FROM venmo_held').all() as Record<string, any>[],
     log: () => db.prepare('SELECT * FROM venmo_seen ORDER BY received_at, rowid').all() as Record<string, any>[],
-    line: async () => (await organizer.call('GET', '/api/admin/venmo-status')).data.line as string,
+    /** The last payment, the way Settings says it: "Ryan Smith $14 · Tue, Nov 3 game". */
+    line: async () => {
+      const [r] = (await organizer.call('GET', '/api/admin/venmo')).data.rows as VenmoRow[];
+      return r ? `${r.name} ${venmoAmount(r.cents)} · ${r.status}` : '';
+    },
     seat: (sid: string, name: string) => db.prepare('SELECT * FROM session_players WHERE session_id = ? AND player_id = ?').get(sid, byName[name]) as Record<string, any>,
     join: async (sid: string, ...names: string[]) => {
       for (const n of names) {
@@ -91,7 +97,22 @@ export async function world(opts: { on?: boolean; players?: string[]; env?: Reco
       must(r);
       return r.data.priceCents as number;
     },
-    tap: (id: string, action: string) => organizer.call('POST', `/api/admin/venmo-card/${id}`, { action }),
+    /**
+     * A button of the Home card. 'apply' (Zip 186): Apply on what the card showed when it was last looked at (the likely one, else the first of its
+     * player's games, else the first there is); with nothing to apply to, a made-up Apply for its player and game, which has to be refused.
+     */
+    tap: (id: string, action: string) => {
+      if (action !== 'apply') return organizer.call('POST', `/api/admin/venmo-card/${id}`, { action });
+      const c = shown.get(id);
+      const pick = c?.pick;
+      const f = pick && (pick.fits[pick.likely ?? -1] ?? pick.fits.find((x) => x.playerId === pick.player?.id) ?? pick.fits[0]);
+      const to = f ?? { playerId: c?.playerId ?? pick?.player?.id ?? Object.values(byName)[0], sessionId: c?.tournamentId ? undefined : (c?.sessionId ?? games[0].id), tournamentId: c?.tournamentId };
+      return organizer.call('POST', `/api/admin/venmo-card/${id}`, { action, playerId: to.playerId, sessionId: to.sessionId, tournamentId: to.tournamentId });
+    },
+    /** Any call the Venmo screens make, with its whole body. */
+    act: (id: string, body: Record<string, unknown>) => organizer.call('POST', `/api/admin/venmo-card/${id}`, body),
+    /** The Venmo card in Settings. */
+    rows: async (): Promise<VenmoRow[]> => (await organizer.call('GET', '/api/admin/venmo')).data.rows,
     note: (n: number, name: string) => gameNote(games[n].startsAt, name),
     /** Replay one email. `at`: which game its note names (the first one when left out), unless `note` says something else. */
     send: async (m: Omit<FakeMail, 'atMs'> & { who?: string; at?: number; paidAt?: number }) => {

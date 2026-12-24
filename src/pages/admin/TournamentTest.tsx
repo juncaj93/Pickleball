@@ -90,6 +90,15 @@ const ZIP182 = [
     line: 'Admin Home: “$14.00 from Parker Fake”, Already paid, only an X. Tap any X: the card is gone on your other phone too (within 5 seconds, or on a reload). View as Parker: “$12 back to your credit”, $6 for you, $6 for Cam. View as Rowan: $6 for you, $6 for Kit, $14 for Lee (did not play). Who are you? is A to Z, Alex first. Tap the stage again to put it all back.',
   },
 ] as const;
+/** Zip 186 (🎾186.venmo): server/zip186Test.ts. /admin?step=v1 runs step v1 from a link. */
+const ZIP186 = [
+  { stage: 'zip186_v1', no: 'v1', label: 'Venmo: one marked, one not', line: 'Settings, top: Parker’s payment marked by itself, Vic’s not. Tap either one. Home has Vic’s card.' },
+  { stage: 'zip186_v2', no: 'v2', label: 'Venmo: a likely match', line: 'Settings: Rowan’s payment opens by itself with the one game it fits. The same on Home.' },
+  { stage: 'zip186_v3', no: 'v3', label: 'Venmo: third time from a stranger', line: 'Dana was ignored twice. Now “Always ignore Dana” is offered, in Settings and on Home.' },
+  { stage: 'zip186_v4', no: 'v4', label: 'Venmo: two games in one payment', line: 'Settings: Parker sent $28 for two games. Not pickleball, Undo ignore, then one Apply marks both games again.' },
+  { stage: 'zip186_v5', no: 'v5', label: 'Venmo: random money', line: 'Dana sent $14 for pizza: no card on Home. In Settings it is Ignored; tap it and Apply to a game is still there.' },
+  { stage: 'zip186_v6', no: 'v6', label: 'Venmo: $28, three games', line: 'Parker sent $28 and owes three $14 games: each pair is listed with its own Apply.' },
+] as const;
 /**
  * Zip 183 (🎾183.quick tourney): a whole Pickup tourney night in eight steps (server/zip183Test.ts), one game with 8 in on 2 courts. `no`: the
  * step's number. `open`: what opens by itself on Home after the tap. `as`: the player links under it. /admin?step=5 runs step 5 from a link,
@@ -116,7 +125,7 @@ const ZIP188 = [
   { stage: 'zip188_c', no: '188c', label: 'An I paid is waiting', line: 'Parker’s I paid is not confirmed: the card says so, and noon waits for it.' },
 ] as const;
 const THIS_ZIP: readonly string[] = ZIP188.map((w) => w.stage);
-const STEPS = [...ZIP188, ...ZIP183];
+const STEPS = [...ZIP188, ...ZIP186, ...ZIP183];
 const isStep = (stage: string) => STEPS.some((s) => s.stage === stage);
 /** After steps 1 to 3 the screen opens by itself: the game's gear, then Pickup tourney in it. */
 async function openQuickStep(game: string, what: string) {
@@ -158,6 +167,7 @@ const EARLY_LOOK: NightModel = {
 
 const STAGES = [
   ...ZIP188,
+  ...ZIP186,
   ...ZIP183,
   ...ZIP182,
   ...ZIP179,

@@ -16,12 +16,12 @@ const tue7 = { startsAt: '2026-11-04T00:00:00.000Z', endsAt: '2026-11-04T02:00:0
 const mon6pm = Date.parse('2026-11-02T23:00:00Z'); // the night before, 6:00 PM (the last call)
 
 describe('the words', () => {
-  it('4 or more in: round 2 words; Last call (Zip 131 round 2): Still in? Can’t make it? Tell me tonight', () => {
+  it('4 or more in: round 2 words; Last call (Zip 131 round 2): Still in? Can’t make it? Tell me by 10 PM tonight', () => {
     expect(checkInTextR2(tue7, TZ, mon6pm, 5, LINK)).toBe(
       'Pickleball tomorrow @ 7pm!\n5 in so far. Want in? Join now.\nNeed to drop out? Do it tonight to avoid cancel fees.\n\npickleball.juncaj.net',
     );
     expect(checkInTextLastCall(tue7, TZ, mon6pm, 5, LINK)).toBe(
-      'Pickleball tomorrow @ 7pm!\nStill in? Can’t make it? Tell me tonight to avoid cancel fees.\n\npickleball.juncaj.net',
+      'Pickleball tomorrow @ 7pm!\nStill in? Can’t make it? Tell me by 10 PM tonight to avoid cancel fees.\n\npickleball.juncaj.net',
     );
   });
 
@@ -98,10 +98,10 @@ describe('the switch', () => {
     expect(need.phones ?? []).toEqual([]);
     // A 4th joins: the check-in, still to the group chat with no recipients.
     await (await playerPhone(w, 'Emery')).call('POST', `/api/sessions/${w.tue.id}/join`, {});
-    expect(await goBody(w, H)).toContain('Still in? Can’t make it? Tell me tonight to avoid cancel fees.');
+    expect(await goBody(w, H)).toContain('Still in? Can’t make it? Tell me by 10 PM tonight to avoid cancel fees.');
     d = await w.dash(H);
     const check = sessionTexts(d, d.sessions.find((x: any) => x.id === w.tue.id), w.app.now).find((i) => i.id === 'checkin')!;
-    expect(check.body).toContain('Still in? Can’t make it? Tell me tonight');
+    expect(check.body).toContain('Still in? Can’t make it? Tell me by 10 PM tonight');
     expect(check.chat).toBe(true);
     expect(check.phones ?? []).toEqual([]);
     // Other phones are unchanged.

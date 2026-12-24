@@ -14,6 +14,7 @@
 // credits twice: the second one finds nothing to do and changes nothing (or is told to look again).
 import { claimViaOf, takeBackOpen, takeBackUntil } from '../shared/payCheck';
 import { peekLine, tellPromoted } from './alertsCleanup';
+import { byPayment, handMarked } from './venmoHand';
 import type { Ctx } from './context';
 import { isPartner, leaveStatements } from './partner';
 import type { D1PreparedStatement } from './db';
@@ -526,6 +527,7 @@ export async function ticketActionFor(ctx: Ctx, group: GroupRow, id: string, bod
       { tournament: t.name, player: name, playerId, amountCents: k.claim_cents, ...(credited ? { creditCents: credited } : {}), ...(markedPaid ? { marked: true } : {}), ...(action === 'confirm' ? auditExtra : {}) },
       ctx.nowIso,
     );
+    if (action === 'confirm' && !byPayment(auditExtra)) await handMarked(ctx, group, { playerId, tournamentId: t.id }, k.claim_cents);
     return { ok: true, ...answerOf(after), creditCents: credited, ...(owes ? { owedCents: k.claim_cents } : {}) };
   }
 
@@ -563,6 +565,7 @@ export async function ticketActionFor(ctx: Ctx, group: GroupRow, id: string, bod
     if ((res[0].meta?.changes ?? 0) !== 1) throw new HttpError(409, 'tournament_changed', `${name}’s ticket just changed. Look again.`);
     await tellPromoted(ctx, group, peek);
     await audit(ctx.db, group.id, null, 'tournament_ticket_marked_paid', { tournament: t.name, player: name, playerId, amountCents: owed, ...auditExtra }, ctx.nowIso);
+    if (!byPayment(auditExtra)) await handMarked(ctx, group, { playerId, tournamentId: t.id }, owed);
     return { ok: true, changed: true, ...answerOf(await ticketOf(ctx.db, t.id, playerId)) };
   }
 
@@ -596,6 +599,31 @@ export async function ticketActionFor(ctx: Ctx, group: GroupRow, id: string, bod
     ctx.nowIso,
   );
   return { ok: true, changed: true, creditCents };
+}
+
+/**
+ * Zip 186 (🎾186.venmo): takes ONE payment's own money off a ticket again ("Change game" or "Not pickleball" on that payment): `cents` marked paid at
+ * `at`. The player stays on the list and owes it again; a spot it took opens for the line. Only while nothing on the ticket changed since and Pay
+ * by has not passed (after that a spot counts, and Alex takes them off on the tournament itself). Anything else is refused and nothing moves.
+ */
+export async function ticketUnmark(ctx: Ctx, group: GroupRow, id: string, playerId: string, cents: number, at: string, auditExtra: Record<string, unknown>): Promise<void> {
+  const t = await ctx.db.prepare(`SELECT ${TOURNAMENT_COLS} FROM tournaments WHERE id = ? AND group_id = ?`).bind(id, group.id).first<TournamentRow>();
+  const k = t ? await ticketOf(ctx.db, t.id, playerId) : null;
+  if (!t || !k || k.paid_at !== at || k.claim_cents !== 0 || k.paid_cents < cents) throw new HttpError(409, 'changed', 'This ticket changed since. Look at the tournament.');
+  if (statusOf(t) !== 'tickets' || salesClosed(t, group.timezone, ctx.nowMs) || (t.pay_by && t.pay_by <= ctx.nowIso)) throw new HttpError(409, 'tickets_closed', `Tickets are closed for ${t.name}. Change it on the tournament.`);
+  const peek = await peekLine(ctx, group.id, t.id);
+  const res = await ctx.db
+    .batch([
+      ctx.db
+        .prepare(`UPDATE tournament_tickets SET paid_cents = paid_cents - ?1, paid_at = NULL, place = 'none', place_at = NULL, updated_at = ?2 WHERE id = ?3 AND paid_at = ?4 AND ${ticketAsRead(k)} AND ${ticketsOpenSql(t)}`)
+        .bind(cents, ctx.nowIso, k.id, at),
+      ...fillSpotsStatements(ctx.db, group.id, t.id, ctx.nowIso),
+    ])
+    .catch(lookAgainOn);
+  if ((res[0].meta?.changes ?? 0) !== 1) throw new HttpError(409, 'changed', 'This ticket changed since. Look at the tournament.');
+  await tellPromoted(ctx, group, peek);
+  const player = await ctx.db.prepare('SELECT display_name FROM players WHERE id = ?').bind(playerId).first<{ display_name: string }>();
+  await audit(ctx.db, group.id, null, 'tournament_ticket_unmarked', { tournament: t.name, player: player?.display_name, playerId, amountCents: cents, ...auditExtra }, ctx.nowIso);
 }
 
 /**

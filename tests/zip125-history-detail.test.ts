@@ -147,9 +147,12 @@ describe('zip 125: the detail page answer', () => {
     expect(historyCards(d).every((g) => g.status === 'done')).toBe(true);
     const champ = d.prizes.find((p) => p.award === 'champion')!;
     const second = d.prizes.find((p) => p.award === 'second')!;
-    expect(champ.people).toEqual([{ name: d.standings[0].name, cents: 1400 }]);
-    expect(second.people).toEqual([{ name: d.standings[1].name, cents: 700 }]);
-    expect(d.paidCents).toBe(2100);
+    // Who places changes with each run (the seats follow the night's new id), and the organizer never gets credit: $0 and flagged when it is Alex.
+    const won = (name: string, cents: number) => (name === 'Alex' ? { name, cents: 0, organizer: true } : { name, cents });
+    const [first, next] = [won(d.standings[0].name, 1400), won(d.standings[1].name, 700)];
+    expect(champ.people).toEqual([first]);
+    expect(second.people).toEqual([next]);
+    expect(d.paidCents).toBe(first.cents + next.cents);
   });
 
   it('medals only (prizes $0): the finishes with No credit, the organizer flagged, nothing paid', async () => {

@@ -176,9 +176,9 @@ describe('one Request per player, for all they still owe (Alex, Dec 22)', () => 
     await w.finalize(id);
     // The money came before the guest was added, so it fits nothing yet and waits on the card.
     expect((await pay(w, 8)).result).not.toBe('marked_paid');
-    const [card] = await w.cards();
     await w.guest(id, 'Blair', 'Cam');
-    expect((await w.tap(card.id, 'paid')).status).toBe(200);
+    const [card] = await w.cards();
+    expect((await w.tap(card.id, 'apply')).status).toBe(200);
     expect(await seat(w, id)).toMatchObject({ host: true, guests: [true], waiting: true });
     expect((await pay(w, 14)).result).toBe('marked_paid');
     expect(await seat(w, id)).toEqual({ host: true, guests: [true], owes: 0, waiting: false });

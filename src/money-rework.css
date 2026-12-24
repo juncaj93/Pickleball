@@ -806,12 +806,10 @@
   line-height: 1.3;
 }
 
-/* Settings summaries that carry a count: the count sits right after the title, (Zip 78: no chevron). */
-.hidden-games > summary,
+/* "Live and stable": the count sits right after the title (Zip 78: no chevron). */
 .switches-tidy .live-stable > summary {
   gap: 12px;
 }
-.hidden-games > summary .set-note,
 .switches-tidy .live-stable > summary .set-note {
   margin-left: 0;
   max-width: none;

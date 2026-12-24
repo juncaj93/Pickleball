@@ -14,11 +14,12 @@ import { Sheet } from '../../ui';
 import type { AdminCtx } from '../Admin';
 import { tapsHeld, useTapsHeld } from './tapGuard';
 import { useAction } from './action';
+import { onTap } from './onTap';
 import '../../finalize.css';
 import { AcIcon, AcTitle, AlertCard } from '../../AlertCard';
 import { splitFirst } from '../../../shared/zip11';
 import { payCheckSub, payCheckTitle, type PayCheck } from '../../../shared/payCheck';
-import { type VenmoCard, venmoCardTitle } from '../../../shared/venmoAutoPaid';
+import { type VenmoCard, venmoCardTitle, venmoDay } from '../../../shared/venmoAutoPaid';
 import { type GamePrice, gameFinalPreview, viewPrice } from '../../../shared/gameLength';
 import type { ExtraMinutes } from '../../../shared/extension';
 import { WhoPlayedTiles } from './ExtendedTime';
@@ -452,26 +453,25 @@ export function PaymentClaimCard({ ctx, c }: { ctx: AdminCtx; c: AdminDashboard[
   );
 }
 
+/** The card's buttons and lists are their own file (VenmoPay.tsx, shared with Settings), fetched only when there is such a card. */
+const VenmoHome = onTap<{ ctx: AdminCtx; c: VenmoCard }>(() => import('./VenmoPay').then((m) => m.VenmoHome), () => {});
+
 /**
- * Zip 175 (🎾175.venmo): "$28.00 from Ryan Smith" / "Tue, Dec 22", a Venmo payment the site could not match by itself (server/venmoCards.ts).
- * Two buttons: Mark paid (the note names one player and one game or ticket) or Pick who (opens that game's Players sheet; no game: the Money
- * tab), and Ignore. Any of them takes the card away for good. Zip 182: a second payment for a spot already paid ("Already paid · Tue, Dec 22")
- * has only an X.
+ * Zip 186 (🎾186.venmo): "Vic Lane sent $14" / "Dec 22 · note not readable", a Venmo payment the site could not match by itself (server/venmoCards.ts):
+ * the same actions as the Venmo card in Settings, without a tap to open them. Zip 182: a second payment for a spot already paid ("Already paid ·
+ * Tue, Dec 22") has only an X.
  */
-export function VenmoCardCard({ ctx, c, onMoney }: { ctx: AdminCtx; c: VenmoCard; onMoney?: () => void }) {
+export function VenmoCardCard({ ctx, c }: { ctx: AdminCtx; c: VenmoCard }) {
   const { busy, run } = useRun(ctx);
   const title = venmoCardTitle(c);
-  const answer = (action: 'paid' | 'pick' | 'ignore', done?: string) =>
-    run(() => api('POST', `/api/admin/venmo-card/${c.id}`, { action }), done, {
+  const again = c.action === 'again';
+  const sub = again ? c.sub : c.at && `${venmoDay(c.at, ctx.d.group.timezone, Date.parse(ctx.d.now))} · ${c.why}`;
+  const close = () =>
+    run(() => api('POST', `/api/admin/venmo-card/${c.id}`, { action: 'ignore' }), undefined, {
       key: `venmo:${c.id}`,
       patch: (d) => ({ ...d, venmoCards: (d.venmoCards ?? []).filter((x) => x.id !== c.id) }),
-      what: action === 'paid' ? 'Mark paid' : action === 'pick' ? 'Pick who' : 'Ignore',
+      what: 'Ignore',
     });
-  const pick = () => {
-    void answer('pick');
-    if (c.sessionId) ctx.open('roster', c.sessionId);
-    else onMoney?.();
-  };
   return (
     <AlertCard
       tone="amber"
@@ -480,26 +480,17 @@ export function VenmoCardCard({ ctx, c, onMoney }: { ctx: AdminCtx; c: VenmoCard
       titleAs="h3"
       data={{ 'data-venmo-card': c.id }}
       title={title}
-      sub={c.sub || undefined}
-      onX={c.action === 'again' && !busy ? () => void answer('ignore') : undefined}
-      xLabel={c.action === 'again' ? `${title}, ${c.sub}` : undefined}
-      actions={c.action === 'again' ? undefined : (
-        <>
-          {c.action === 'paid' ? (
-            <button className="ac-btn" disabled={busy} data-venmo-paid onClick={() => answer('paid', `${c.name} is paid`)}>
-              Mark paid
-            </button>
-          ) : (
-            <button className="ac-btn" disabled={busy} data-venmo-pick onClick={pick}>
-              Pick who
-            </button>
-          )}
-          <button className="ac-btn ac-out" disabled={busy} data-venmo-ignore onClick={() => answer('ignore', 'Ignored')}>
-            Ignore
-          </button>
-        </>
+      sub={sub || undefined}
+      onX={again && !busy ? () => void close() : undefined}
+      xLabel={again ? `${title}, ${c.sub}` : undefined}
+    >
+      {!again && (
+        // The room its buttons take, so nothing below moves when their file lands.
+        <div className="vp-home" style={{ marginTop: 10, minHeight: c.pick?.likely === undefined ? 44 : 102 }}>
+          <VenmoHome ctx={ctx} c={c} />
+        </div>
       )}
-    />
+    </AlertCard>
   );
 }
 
