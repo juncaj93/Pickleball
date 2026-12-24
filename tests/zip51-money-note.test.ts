@@ -2,7 +2,7 @@
 // fees and Guest spot ON (as on live). Exact words for Alex's four events, and the rules: only the person whose money changed, once per event
 // (Got it), never for their own action, never before the switch went on, nothing at all while it is off, and no money moves because of it.
 import { describe, expect, it } from 'vitest';
-import { MONEY_NOTE, moneyNoteText, weekdayOf } from '../shared/moneyNote';
+import { MONEY_NOTE, moneyNoteParts, moneyNoteText, weekdayOf } from '../shared/moneyNote';
 import { addGuest, admin, at, call, credit, dash, drop, game, health, HOUR, join, markPaid, owedOf, PRICE, roster, view, type W, world } from './zip49-world';
 
 const DAY = 24 * HOUR;
@@ -27,6 +27,11 @@ describe('the words, exactly as Alex wrote them', () => {
     expect(moneyNoteText({ kind: 'back_in' })).toBe("You’re back in. Your late drop is cleared.");
     expect(moneyNoteText({ kind: 'sub', sub: 'Rowan', clearedCents: 1100 })).toBe('Rowan took your spot. Your $11 is cleared.');
     expect(moneyNoteText({ kind: 'sub', sub: 'Rowan', clearedCents: 1350 })).toBe('Rowan took your spot. Your $13.50 is cleared.');
+    // Zip 192: the card's two lines, for all four kinds; a period in a name does not split it.
+    expect(moneyNoteParts(moneyNoteText({ kind: 'sub', sub: 'J. R.', clearedCents: 1350 }))).toEqual({ title: 'J. R. took your spot', sub: 'Your $13.50 is cleared' });
+    expect(moneyNoteParts(moneyNoteText({ kind: 'sub_one', sub: 'Rowan', clearedCents: 1400, stillCents: 1400 }))).toEqual({ title: 'Rowan took one of your 2 spots', sub: '$14 is cleared, $14 still owed' });
+    expect(moneyNoteParts(moneyNoteText({ kind: 'moved', day: 'Thu' }))).toEqual({ title: 'Thu’s game moved', sub: 'Your late drop is cleared' });
+    expect(moneyNoteParts(moneyNoteText({ kind: 'back_in' }))).toEqual({ title: 'You’re back in', sub: 'Your late drop is cleared' });
     expect(weekdayOf('2026-11-20T00:00:00.000Z', 'America/Detroit')).toBe('Thu'); // Thu Nov 19, 7:00 PM Eastern
   });
 });

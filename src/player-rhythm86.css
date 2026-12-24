@@ -2,7 +2,7 @@
      the tournament card 6 px higher (14 px under the header instead of 20 at the page's top padding of 8: 2 px);
      THIS WEEK 8 px higher (14 px under the card above it instead of 22);
      each week heading 10 px above its first card (was 12);
-     the gap above NEXT WEEK and later headings stays 20 px;
+     the gap above NEXT WEEK and later headings stays 20 px (Zip 192 changed the gaps above the list, see below);
      cards 10 px apart (were 14);
      "More games" 12 px under the last card (was 20). */
 /* Zip 181: the hidden pull-to-refresh ball (.m-ptr) comes first in the page and takes no room, so it is not "the card above" anything:
@@ -22,10 +22,55 @@ main.page > .m-ptr:first-child + .tc-wrap {
 .schedule > .week-break.filter-only {
   margin-top: 2px;
 }
-/* The list's first heading right under a card (the tournament, an alert): 14 px under it (the page's 20 px gap, less 6). */
-main.page > :not(.m-ptr, .sr-only) + .schedule > .week-break:first-child {
+
+/* Zip 192 (Player screen tidy). A "card" is the tournament card or an alert above the games list. Under the header: the same 2 px whatever
+   the first card is. Between cards: tournament to alert 10 px, alert to alert 8 px. The list's first heading sits 3 px higher than the 10 px
+   page gap under ONE card, 5 px higher under two or more. With no card, nothing moves. Only the player's list page (it has .schedule, or
+   game night's "Show future games"); everything else that leaned on the old 20 px gap keeps its old distance below. */
+html main.page:is(:has(> .schedule), :has(> [data-future-toggle])) {
+  gap: 10px;
+}
+html main.page > :is(.ac, .ts-bars, [data-tour-congrats], .hs-tip):first-child,
+html main.page > :is(.m-ptr, .sr-only):first-child + :is(.ac, .ts-bars, [data-tour-congrats], .hs-tip),
+html main.page > [data-saved-above] > :is(.ac, .ts-bars, .tc-wrap, .hs-tip):first-child {
   margin-top: -6px;
 }
-main.page > .schedule + .btn.ghost.block {
-  margin-top: -8px;
+html main.page > :is(.ac, .ts-bars) + :is(.ac, .ts-bars) {
+  margin-top: -2px;
+}
+html main.page > .ts-bars,
+html main.page [data-saved-above] .ts-bars {
+  gap: 8px;
+}
+html main.page .tc-wrap.stack {
+  gap: 10px;
+}
+html main.page .tc-wrap > .ac + .ac {
+  margin-top: -2px;
+}
+html main.page > [data-tour-congrats]:has(+ .tc-wrap) {
+  margin-bottom: 0;
+}
+/* Something that is not a card above the list (game night's button, the saved copy's box): 14 px, as before. */
+html main.page > :not(.m-ptr, .sr-only) + .schedule > .week-break:first-child {
+  margin-top: 4px;
+}
+/* One card. */
+html main.page > :is(.ac, .ts-bars, .tc-wrap, [data-tour-congrats], .hs-tip) + .schedule > .week-break:first-child,
+html main.page > [data-saved-lead][data-cards='1'] + .schedule > .week-break:first-child {
+  margin-top: -3px;
+}
+/* Two or more: two on the page, two inside the tournament block, or two time changes. */
+html main.page:is(:has(> :is(.ac, .ts-bars, .tc-wrap, [data-tour-congrats], .hs-tip) ~ :is(.ac, .ts-bars, .tc-wrap, [data-tour-congrats], .hs-tip)), :has(> .tc-wrap > :not(dialog) ~ :not(dialog)), :has(> .ts-bars > .ac ~ .ac)) > .schedule > .week-break:first-child,
+html main.page > [data-saved-lead][data-cards='2'] + .schedule > .week-break:first-child {
+  margin-top: -5px;
+}
+html main.page > .schedule + .btn.ghost.block {
+  margin-top: 2px;
+}
+html main.page:has(> .schedule) > .page-end {
+  margin-top: 14px;
+}
+html main.page > [data-future-toggle] + .schedule {
+  margin-top: 10px;
 }

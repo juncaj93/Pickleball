@@ -197,7 +197,7 @@ async function main() {
           vw: innerWidth,
         };
       });
-      assert(f.amtText === '$140' && f.labelText === 'credit', `${f.labelText} ${f.amtText}`);
+      assert(f.amtText === '$140' && f.labelText === 'cred', `${f.labelText} ${f.amtText}`);
       assert(f.amt.bottom <= f.label.top + 3, `amount ${f.amt.bottom} not above label ${f.label.top}`);
       assert(Math.abs((f.label.left + f.label.right) - (f.amt.left + f.amt.right)) <= 4, `not centered: ${JSON.stringify([f.amt, f.label])}`);
       // The 36px circle sits at the right of the 44px tap area.

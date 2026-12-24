@@ -12,7 +12,7 @@
  *   D   The admin mini row on the tournament's day (picture 9), no button.
  *   E   The player rows (pictures 1 to 3): next week no button; two weeks Sign up (opens Sign up), Lock in (runs Lock in), Who's in (opens it);
  *       never under THIS WEEK.
- *   F   The player rhythm (picture 4): 6 px higher card, THIS WEEK 14 px under it, headings 10 px above cards, cards 10 apart, NEXT WEEK 20
+ *   F   The player rhythm (picture 4): 6 px higher card, THIS WEEK 7 px under it (Zip 192), headings 10 px above cards, cards 10 apart, NEXT WEEK 20
  *       under the card above, More games 12 under the last card.
  *   G   The Christmas skin on: the card, the game cards and the rows still fit at 390 light and 320 dark.
  * Screenshots: .data/zip86-shots (not in git).
@@ -347,9 +347,9 @@ const cutOrBroken = (page, sel) =>
           out.more = more ? Math.round(top(more) - bot(prev)) : null;
           return out;
         });
-        // First heading 14 px under the card; every card 10 under its heading or the card before; later headings 20 under the card above.
+        // Zip 192: the first heading 7 px under one card (10 less 3; its 14 px before). Every card 10 under its heading or the card before; later headings 20 under the card above.
         const [h1, ...rest] = m.gaps;
-        assert(h1 === 'H14', `THIS WEEK ${h1}`);
+        assert(h1 === 'H7', `THIS WEEK ${h1}`);
         for (const g of rest) assert(g === 'C10' || g === 'H20', `gap ${g} (${m.gaps})`);
         assert(m.more === 12, `More games ${m.more}`);
         await ctx.close();
