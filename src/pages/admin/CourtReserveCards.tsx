@@ -10,7 +10,7 @@
 import type { ReactNode } from 'react';
 import type { AdminDashboard, AdminSessionView, CourtReserveView } from '../../../shared/api';
 import { COURTRESERVE_CANCEL_URL } from '../../../shared/settings';
-import { formatMonthDay, formatTime } from '../../../shared/time';
+import { formatMonthDay, formatShortDate, formatTime } from '../../../shared/time';
 import { api } from '../../lib';
 import { AlertCard, type AcIconName } from '../../AlertCard';
 import { badgeTone } from '../../crBadge';
@@ -74,6 +74,17 @@ const ICON: Record<Card['kind'], AcIconName> = {
   still_booked: 'court',
 };
 
+/** Zip 189: the title (and shared second line) of one card that holds two or more alerts of a kind. */
+const MANY: Record<Card['kind'], string> = {
+  nocourt: 'games with no court booked',
+  gone: 'games lost their court',
+  still_booked: 'canceled games still have a court',
+  mismatch: 'games have the wrong time',
+  two_courts: 'bookings have too many courts',
+  two: 'days have two bookings',
+  long: 'tournaments may run long',
+};
+
 /** The court alert cards, at the top of Home. Nothing while the sync is off or nothing is wrong. */
 export function CourtReserveCards({ ctx }: { ctx: AdminCtx }) {
   const view = ctx.d.courtReserve;
@@ -84,15 +95,40 @@ export function CourtReserveCards({ ctx }: { ctx: AdminCtx }) {
   if (cards.length === 0 && !view.wouldSend?.length) return null;
   return (
     <section className="ac-stack cr-cards" aria-label="CourtReserve" data-cr-cards>
-      {cards.map((c) => (
-        <CrCard key={c.key} ctx={ctx} c={c} />
-      ))}
+      {/* Zip 189: one card per kind of alert, with a row for each game. */}
+      {[...new Set(cards.map((c) => c.kind))].map((kind) => {
+        const of = cards.filter((c) => c.kind === kind);
+        const one = of.length === 1 ? of[0] : null;
+        return (
+          <AlertCard
+            key={one ? one.key : kind}
+            tone="amber"
+            icon={ICON[kind]}
+            title={one ? one.title : `${of.length} ${MANY[kind]}`}
+            sub={one ? one.sub : kind === 'nocourt' ? 'You can book them on CourtReserve now' : undefined}
+            actions={one ? <CrActions ctx={ctx} c={one} /> : undefined}
+            className={`cr-card cr-${kind}`}
+            data={{ 'data-cr-card': kind, 'data-cr-key': one?.key }}
+          >
+            {!one &&
+              of.map((c) => (
+                <div className="ac-item" key={c.key} data-cr-row={c.key}>
+                  <p className="ac-item-h">{c.kind === 'nocourt' ? formatShortDate(c.start, ctx.d.group.timezone) : c.title}</p>
+                  {c.kind !== 'nocourt' && c.kind !== 'gone' && <div className="ac-sub">{c.sub}</div>}
+                  <div className="ac-actions">
+                    <CrActions ctx={ctx} c={c} />
+                  </div>
+                </div>
+              ))}
+          </AlertCard>
+        );
+      })}
       {view.wouldSend && view.wouldSend.length > 0 && <WouldSend items={view.wouldSend} />}
     </section>
   );
 }
 
-function CrCard({ ctx, c }: { ctx: AdminCtx; c: Card }) {
+function CrActions({ ctx, c }: { ctx: AdminCtx; c: Card }) {
   const { busy, run } = useAction(ctx);
   const tz = ctx.d.group.timezone;
   const game = 'id' in c && c.id ? ctx.d.sessions.find((s) => s.id === c.id) : undefined;
@@ -172,17 +208,7 @@ function CrCard({ ctx, c }: { ctx: AdminCtx; c: Card }) {
       actions = bookings(c.kind === 'two_courts' ? 'Cancel one' : 'Cancel court');
       break;
   }
-  return (
-    <AlertCard
-      tone="amber"
-      icon={ICON[c.kind]}
-      title={c.title}
-      sub={c.sub}
-      actions={actions}
-      className={`cr-card cr-${c.kind}`}
-      data={{ 'data-cr-card': c.kind, 'data-cr-key': c.key }}
-    />
-  );
+  return <>{actions}</>;
 }
 
 /** Preview only: the Telegrams the reads would have sent (newest first). Never sent. */

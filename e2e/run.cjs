@@ -3096,11 +3096,10 @@ async function main() {
       // (Earlier checks moved the test clock ahead and back, so entries from "later" can sit above it.)
       const top = admin.getByRole('list', { name: 'Activity' }).locator('li').filter({ hasText: `Robin marked ${r.name} paid for ${day}` }).first();
       await top.waitFor();
-      // Zip 184: the date shows once, on the day's first line; each line has its time only.
+      // Zip 184 / 189: the date shows once, above the day's card; each line has its time only.
       const time = (await top.locator('.a-time').innerText()).trim();
       const head = await top.evaluate((li) => {
-        for (let el = li; el; el = el.previousElementSibling) if (el.querySelector('.a-day')) return el.querySelector('.a-day').textContent.trim();
-        return null;
+        return li.closest('ul').previousElementSibling.textContent.trim();
       });
       const when = `${head}, ${time}`;
       assert([fmt(serverNow), fmt(serverNow - 60_000)].includes(when), `time was "${when}", expected about "${fmt(serverNow)}" Eastern`);
@@ -3155,9 +3154,9 @@ async function main() {
           const acts = p.getByRole('list', { name: 'Activity' }).locator('li');
           await acts.first().waitFor();
           const times = await acts.locator('.a-time').allInnerTexts();
-          assert(times.every((t) => /^\d{1,2}:\d{2} (AM|PM)$/.test(t.trim())), `bad times: ${times.slice(0, 3)}`);
+          assert(times.every((t) => /^(.+ · )?\d{1,2}:\d{2} (AM|PM)$/.test(t.trim())), `bad times: ${times.slice(0, 3)}`);
           // Zip 184: each day is named once, above its lines.
-          const days = (await acts.locator('.a-day').allInnerTexts()).map((t) => t.trim().toLowerCase());
+          const days = (await p.locator('main .a-day').allInnerTexts()).map((t) => t.trim().toLowerCase());
           assert(days.length > 0 && days.every((t) => /^(mon|tue|wed|thu|fri|sat|sun), [a-z]{3} \d{1,2}$/.test(t)), `bad day heads: ${days.slice(0, 3)}`);
           assert(days.every((t, i) => i === 0 || t !== days[i - 1]), `a day named twice: ${days.slice(0, 5)}`);
           const stamps = await acts.locator('time').evaluateAll((ts) => ts.map((t) => t.dateTime));
@@ -3586,6 +3585,13 @@ async function main() {
       await players.Alex.locator(`#row-${id} .names-line[title*="Robin"]`).waitFor();
       await tab(admin, 'History').click();
       await admin.getByRole('button', { name: 'Activity' }).click();
+      // Zip 189: several "I'm in" taps within 10 minutes read as one line; a tap on it shows each one.
+      await admin.getByRole('list', { name: 'Activity' }).first().waitFor();
+      const closed = admin.locator('button.a-more[aria-expanded="false"]');
+      while (await closed.count()) {
+        await closed.first().click();
+        await admin.waitForTimeout(700);
+      }
       await admin.getByRole('list', { name: 'Activity' }).getByText(`Robin said I’m in for ${day}`).first().waitFor();
       await tab(admin, 'Home').click();
       await showAll(admin);
@@ -4363,7 +4369,7 @@ async function main() {
       await acts.getByText("Robin paid Blair’s credit back").first().waitFor();
       await acts.getByText('Robin finalized Tue, Oct 27: 5 played, $11 each').first().waitFor();
       await acts.getByText('Alex got $3 back as credit for Tue, Oct 27').first().waitFor();
-      assert(!/\bsent\b/i.test(await acts.innerText()), 'never say sent');
+      assert(!/\bsent\b/i.test((await acts.allInnerTexts()).join('\n')), 'never say sent'); // Zip 189: one list per day
       const sheet = await moneyOf(admin, tueId);
       assert(await sheet.locator('[data-reopen]').isDisabled(), 'Reopen should be blocked');
       assert(squash(await sheet.locator('[data-reopen-blocked]').innerText()) === "Credit from this game was already used.", `blocked line was "${await sheet.locator('[data-reopen-blocked]').innerText()}"`);

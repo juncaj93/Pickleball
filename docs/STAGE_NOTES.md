@@ -11032,6 +11032,13 @@ History > Activity player filter (/api/admin/activity?player=id; older lines tha
 - Before live: unit 5,848 passed, 13 skipped, 0 failed; 54 browser scripts green (nine had old wording or layout expectations and were updated). Restore point export-20261223212155; Time Travel 0000427d-00000002-0000514a-004e97f0aa8610b2163de221188094a6. Integrity checks (22, 8, 14 columns) all 0.
 - LIVE Wed Dec 23, 2026, about 4:23 PM Eastern (override flag, no game on). Deployment 717c8849-dcc2-4c87-82ee-82a17cea0c9d (commit 85198b2), rollback 3daf537a-5dc8-4d43-a4dc-cf02564f8013 (no database step). Clock Worker not changed. Money on a copy of live, old code vs new, repeated right before: identical. Integrity checks all 0 after. Live picker checked: 19 names, three across, no page errors.
 
+## 🎾189.tidy (Wed Dec 23, 2026; no database change)
+- One card per kind of court alert, a row for each game; whole admin cards no longer shrink on touch; History > Activity has a card for each day and combines repeat lines. Rules: SITE_RULES "One card per kind of alert".
+- Admin first download: 380.4 kB of the 381.4 kB limit (about 1 kB spare). Limit unchanged.
+- Left uncombined for Alex to decide (money): cash out requests, payment checks, Finalize, "Did you guys play?", venue charge cards.
+- Tests: unit 5,917 passed, 13 skipped, 0 failed. Browser: the full run finished its first pass and hit a 2 hour limit; the 9 failures were rerun after merging Zip 185. All green except zip153 (Players list "captions"), which fails the same way on main without this zip. zip189 8/8, run 228/228.
+- LIVE Wed Dec 23, about 9:10 PM Eastern (loud hours override; both of that evening's and Thursday's games canceled), deployment dc29954f-ee4f-4a63-abc1-2e715b91289d (commit 9b496fb); rollback ef020821-ab5f-48f2-843f-39a6bdf4c201 (no database step). Restore point export-20261224020817; Time Travel 000042b8-00000000-0000514b-39e6cf29a4b7266ccc7ad84d1f7f416a. Live check fine, integrity checks all 0 before and after. Admin screens not looked at live (no PIN).
+
 ## Zip 187: past guests, and guest games in "games played" (🎾187.guests, Wed Dec 23, 2026)
 
 - "Add a guest · <name>" shows that player's own past guests as buttons under the name box (GET /api/admin/players/:id/past-guests, asked only when the sheet opens; src/pages/admin/PastGuests.tsx, loaded on demand).
