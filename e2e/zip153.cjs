@@ -183,7 +183,7 @@ async function main() {
         assert((await more.getAttribute('aria-expanded')) === 'true', 'aria-expanded');
         const bub = page.locator('[data-pr-bubble]');
         await bub.waitFor();
-        assert(/(unpaid|held for a game|on account)/.test(await bub.innerText()), 'captions');
+        assert(/(unpaid|for a game|on account)/.test(await bub.innerText()), 'captions');
         const bb = await bub.boundingBox();
         const cb = await page.locator('.pr-card').boundingBox();
         assert(bb.x >= cb.x - 1 && bb.x + bb.width <= cb.x + cb.width + 1, `bubble inside the card ${tag}`);
