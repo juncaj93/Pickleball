@@ -11075,6 +11075,9 @@ History > Activity player filter (/api/admin/activity?player=id; older lines tha
 - FOUND ON THE PREVIEW: Cloudflare refuses more than 5 lists joined with UNION in one query. Home's one Venmo read had grown to 7: no Venmo cards, and closed alerts came back, with every test green. Now 5, and the test database (dev/nodeD1.ts) refuses a sixth, and more than 100 values, like Cloudflare.
 - ALEX'S TEST (Dec 24): "Not pickleball" on Parker's $28, then Undo, said "no game at $28", because the list only knew single games. Now two games are one choice (`pairsOf`, `alsoId`; docs/SITE_RULES.md "TWO GAMES TOGETHER"). What it is about to mark stands behind the turn in venmo_seen.reason (`tap:…|{…}`, server/venmoTap.ts `Plan`), so a stop at ANY database call ends with both games or neither; the test stops it at every single one. Apply for two: 33 database calls; Change game to or from a pair takes two visits, as before.
 - PREVIEW: /admin?step=v1 to v6 (server/zip186Test.ts, docs/PREVIEW_FAKE_DB.md).
+- Before live: unit 5,991 passed, 13 skipped, 0 failed (then 265 Venmo and preview tests again on the final commit); 11 browser scripts, 416 checks, all green; the full browser set earlier on 1ea1d67 (148 of 151; admin-motion, zip112 A1 and zip153 fail the same on main without this zip).
+- LIVE Thu Dec 24, 2026, about 2:20 AM Eastern (override flag, no game on). Migration 0042 first (new empty table). Site ecf5b680-0007-496d-ab71-1b16a8b29299 (commit 8cf94a50), rollback 2ba994c2-1cd4-413d-bc32-b098aba4ca9b. Venmo mail Worker ccb17cb3-e476-4ae6-b2ff-60a41ccfda8d (right after the site), rollback 425e8ade-1b09-47a4-b093-e1ddeb1dfcc7: roll it back together with the site. Restore point export-20261224071501; Time Travel 000042fc-00000000-0000514b-53fb7f98a4aef8adf94f03e5a557a0bd.
+- After: the automatic live check passed (page, data, clock); integrity checks (22, 8, 14 columns) all 0 before and after; seats, credit and ticket totals identical before and after. Not seen on live yet: a real Venmo email through the new rules. The organizer's screens were not opened on live (no PIN).
 ## 🎾190.credit: round credit button, small pop-up, cash out link (Wed Dec 23, 2026)
 
 - The header credit is a round 36px button (44px tap area) left of the cup and light/dark. It pops only when credit is new or went up.
@@ -11086,3 +11089,9 @@ History > Activity player filter (/api/admin/activity?player=id; older lines tha
 - Preview: the fake database holds two made-up $6 credit rows (ids start `zip190-preview-`) for Rowan and Parker.
 
 Live Wed Dec 23, about 10:55 PM Eastern: deployment `2ba994c2-1cd4-413d-bc32-b098aba4ca9b` (main 9d07407). Rollback: `dc29954f-ee4f-4a63-abc1-2e715b91289d` (main 9b496fb, Zip 189). Before the deploy: export `export-20261224035042`, Time Travel bookmark `000042ce-00000002-0000514b-f4d4a712ebc68d659358228f8c8dbb52`, integrity checks all 0. Outside live check all fine. Unit tests 5919 passed, 13 skipped (one tournament history test, zip125, failed once on a full run and passed alone and on the next full run).
+
+## 🎾191.alert (Thu Dec 24, 2026; no database change, no site deploy)
+
+- The outside check tells by Telegram (scripts/outside-tell.mjs), not by GitHub issue and email. docs/DEPLOY.md, "The outside check".
+- Needs two GitHub repository secrets, TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID, added by Alex. Until then every run is red, on purpose.
+- Undo: revert the merge commit (the old check needs no secrets).

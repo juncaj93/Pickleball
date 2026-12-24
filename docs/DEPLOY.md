@@ -72,15 +72,21 @@ The rules are in `docs/SITE_RULES.md` (DEPLOY WINDOWS); this is the short list o
    `curl -s -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/pickleball-club/deployments/<deployment id>/rollback"`
    A Worker: `npx wrangler rollback <version id> --config <its toml>`. Then `npm run live-check` again. Do not try to fix forward first.
 
-### The outside check (GitHub, free)
+### The outside check (GitHub, free; tells by Telegram since Zip 191)
 
-- `.github/workflows/outside-check.yml` runs the same look from GitHub every 2 hours, outside Cloudflare. No secret, no player data; `/api/up`
+- `.github/workflows/outside-check.yml` runs the same look from GitHub every 2 hours, outside Cloudflare. No player data; `/api/up`
   answers only: data ok or not, clock ok or not, minutes since the clock last ran.
-- Something wrong (3 tries, a minute apart): it opens ONE GitHub issue, "Pickleball site needs a look", that names and is assigned to the
-  repository's owner, and GitHub emails them. It stays quiet while that issue is open and closes it when all is fine (one more email).
-  Why not GitHub's own "run failed" email: that goes to the commit's author, which is Claude's account, not Alex's.
-- Test it: GitHub > Actions > Outside check > Run workflow > tick "pretend the site is down". The next normal run closes the test issue.
-- GitHub switches scheduled jobs off after 60 days without any commit in the repository (it emails first). Turn it on again on the same page.
+- Something wrong (3 tries, a minute apart): `scripts/outside-tell.mjs` sends Alex ONE Telegram (what is wrong, the Eastern time, the link),
+  straight to Telegram's API, so it works with the whole site down. Nothing more until the site is fine, then ONE "fine again". No GitHub
+  issue, no email. "Already told" is a small file in GitHub's cache (`outside-told-...`).
+- It needs two repository secrets (GitHub > Settings > Secrets and variables > Actions): `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, the
+  same bot and chat as the site. The repository is public: never put either value anywhere else. A new bot token must be set here too.
+- A missing secret, or Telegram refusing or not answering, makes the run red in GitHub. Nothing is remembered, so the next run tries again.
+  With GitHub email off, a red run is only seen under Actions.
+- Test it: GitHub > Actions > Outside check > Run workflow > tick "pretend the site is down" (a Telegram marked TEST). Then Run workflow
+  again without the tick (or wait for the next run): "TEST: ... fine again". A test never changes what was told about the real site.
+- GitHub switches scheduled jobs off after 60 days without any commit in the repository (it emails first, so with email off look at Actions).
+  Turn it on again on the same page.
 - The clock's last run is kept by the error box (`worker/box.ts`), so a change there is deployed before the site.
 
 ## After
