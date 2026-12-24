@@ -195,7 +195,7 @@ function PayActions({ cents, pick = NONE, paid, aside, busy, tap }: { cents: num
 }
 
 /** One tap on one payment, for both places: the Home card goes at once, and comes back when the answer is no. */
-function useTap(ctx: AdminCtx, id: string, after?: { draw: (body: Record<string, unknown>, fit?: VenmoFit) => void; settled: () => void }): { busy: boolean; tap: Tap } {
+function useTap(ctx: AdminCtx, id: string, after?: { draw: (body: Record<string, unknown>, fit?: VenmoFit) => void; settled: (ok: boolean) => void }): { busy: boolean; tap: Tap } {
   const { busy, run, pending } = useAction(ctx);
   const key = `venmo:${id}`;
   const tap: Tap = (body, done, fit) => {
@@ -206,7 +206,7 @@ function useTap(ctx: AdminCtx, id: string, after?: { draw: (body: Record<string,
       key,
       patch: (d) => ({ ...d, venmoCards: (d.venmoCards ?? []).filter((x) => x.id !== id) }),
       what: body.action === 'apply' ? 'Apply' : done,
-    }).then(() => after?.settled());
+    }).then((ok) => after?.settled(ok));
   };
   return { busy: busy || pending(key), tap };
 }
@@ -227,18 +227,23 @@ const SYMBOL: Record<VenmoRow['state'], { path: string; label: string }> = {
 
 function PayRow({ ctx, row, isNew, redraw, refresh }: { ctx: AdminCtx; row: VenmoRow; isNew: boolean; redraw: (r: VenmoRow) => void; refresh: () => void }) {
   const [opened, setOpened] = useState<boolean | null>(null);
+  const item = useRef<HTMLLIElement>(null);
   const tz = ctx.d.group.timezone;
   // What a paid one can do (or one the site put aside) is asked when it is opened, never before.
   const [paid, setPaid] = useState<{ pick: VenmoPick; undo: string | null; stuck?: string } | null>(null);
   const { busy, tap } = useTap(ctx, row.id, {
     draw: (body, fit) => {
       setOpened(false);
+      // Its buttons go: the keyboard and a screen reader stay on this row.
+      if (item.current?.contains(document.activeElement)) item.current.querySelector<HTMLElement>('.vp-line-btn')?.focus({ preventScroll: true });
       if (fit) redraw({ ...row, state: 'paid', mine: true, status: fit.sessionId ? `${fit.label} game` : fit.label, pick: undefined, days: undefined, aside: undefined });
       else if (body.action === 'undo_ignore') redraw({ ...row, state: 'open', status: 'Not marked', pick: undefined, aside: undefined });
       else redraw({ ...row, state: 'ignored', status: 'Ignored', mine: undefined, pick: undefined, days: undefined, aside: undefined });
     },
-    settled: () => {
+    settled: (ok) => {
       setOpened(null);
+      // Refused, or no signal: the row is again what it was, also when the list cannot be read now.
+      if (!ok) redraw(row);
       refresh();
     },
   });
@@ -276,13 +281,13 @@ function PayRow({ ctx, row, isNew, redraw, refresh }: { ctx: AdminCtx; row: Venm
     </>
   );
   return (
-    <li className={`vp-row${isNew ? ' vp-new' : ''}`} data-venmo-row={row.state} data-new={isNew || undefined}>
+    <li ref={item} className={`vp-row${isNew ? ' vp-new' : ''}`} data-venmo-row={row.state} data-new={isNew || undefined}>
       {can ? (
         <button type="button" className="vp-line-btn" aria-expanded={open} aria-controls={id} onClick={() => setOpened(!open)}>
           {line}
         </button>
       ) : (
-        <div className="vp-line-btn">{line}</div>
+        <div className="vp-line-btn" tabIndex={-1}>{line}</div>
       )}
       {open && (
         <div className="vp-open" id={id}>

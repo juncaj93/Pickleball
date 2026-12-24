@@ -162,7 +162,7 @@ describe('one payment, two games', () => {
     // The first mark drops Blair from the second game's list, as another phone could.
     w.app.db.raw.exec(`CREATE TRIGGER race AFTER UPDATE OF payment_status ON session_players WHEN NEW.session_id = '${w.games[0].id}' AND NEW.payment_status = 'paid'
       BEGIN UPDATE session_players SET status = 'withdrawn' WHERE session_id = '${w.games[1].id}' AND player_id = NEW.player_id; END`);
-    expect(await w.send({ from: 'Blair Stone', amount: '$28.00', note: several(w, 'Blair', 0, 1) })).toMatchObject({ result: 'no_match', reason: 'changed' });
+    expect(await w.send({ from: 'Blair Stone', amount: '$28.00', note: several(w, 'Blair', 0, 1) })).toMatchObject({ result: 'no_match', reason: 'rest' });
     expect(paid(w, 0, 'Blair')).toBe(true);
     expect((await w.cards()).map((c) => [c.cents, c.payer])).toEqual([[1400, 'Blair Stone']]);
   });

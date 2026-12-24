@@ -168,7 +168,8 @@ export async function countedByHand(ctx: Ctx, group: GroupRow, f: Found, paidAtM
   const open = new Map<string, { cents: number | null; after: boolean }[]>();
   for (const r of results ?? []) {
     const d = JSON.parse(r.details_json || '{}') as Record<string, unknown>;
-    if (d.venmo === true || (d.playerId ? d.playerId !== f.playerId : d.player !== r.name)) continue;
+    // A mark by an email, or (Zip 186) by a payment Alex applied, is not money by hand; neither is that mark taken off again.
+    if (d.venmo === true || d.venmoId || (d.playerId ? d.playerId !== f.playerId : d.player !== r.name)) continue;
     if (r.action === 'credit_adjusted' && !(Number(d.deltaCents) > 0)) continue;
     const at = r.action === 'credit_adjusted' ? 'credit' : `${r.action.startsWith('extension') ? 'extra' : r.session_id ? 'seat' : 'other'}:${r.session_id ?? ''}`;
     const list = open.get(at) ?? [];
@@ -405,19 +406,23 @@ async function ticketsOf(ctx: Ctx, group: GroupRow, playerId: string, paidAtMs: 
 
 /**
  * Is this exactly what one of these players owes: one thing, or several added together, games and tickets alike (Alex, Dec 23: only then does a payment
- * without pickleball or tournament words get a Home card)? One share of a seat counts too while an I paid for all of it waits.
+ * without pickleball or tournament words get a Home card)? `paidNow`: something of theirs was marked paid just now, maybe with this very money. One share of a seat counts too while an I paid for all of it waits.
  */
-export async function owesExactly(ctx: Ctx, group: GroupRow, playerIds: string[], amountCents: number, paidAtMs: number): Promise<boolean> {
-  if (!playerIds.length) return false;
+export async function owesExactly(ctx: Ctx, group: GroupRow, playerIds: string[], amountCents: number, paidAtMs: number): Promise<{ owes: boolean; paidNow: boolean }> {
+  let owes = false;
+  let paidNow = false;
+  if (!playerIds.length) return { owes, paidNow };
   const money = await moneyPicture(ctx.db, group, ctx.nowMs);
   for (const id of playerIds) {
-    const { things, seats } = thingsOf(group, money, await extraOf(ctx, id), id, paidAtMs);
-    const tickets = (await ticketsOf(ctx, group, id, paidAtMs)).open.map((x) => ({ cents: 'owed' in x ? x.owed : x.cents, ok: true }));
+    const { things, seats, justPaid } = thingsOf(group, money, await extraOf(ctx, id), id, paidAtMs);
+    const mine = await ticketsOf(ctx, group, id, paidAtMs);
+    const tickets = mine.open.map((x) => ({ cents: 'owed' in x ? x.owed : x.cents, ok: true }));
     const all = [...things, ...tickets];
     // Too many to add up: the card, so he looks.
-    if (all.length > MAX_THINGS || onlySet(all, amountCents) || [...seats.values()].some((x) => [x.money.ownCents, ...x.money.guestCents].includes(amountCents))) return true;
+    if (all.length > MAX_THINGS || onlySet(all, amountCents) || [...seats.values()].some((x) => [x.money.ownCents, ...x.money.guestCents].includes(amountCents))) owes = true;
+    paidNow ||= justPaid || mine.justPaid;
   }
-  return false;
+  return { owes, paidNow };
 }
 
 // ---------- marking ----------

@@ -14,6 +14,7 @@
 // credits twice: the second one finds nothing to do and changes nothing (or is told to look again).
 import { claimViaOf, takeBackOpen, takeBackUntil } from '../shared/payCheck';
 import { peekLine, tellPromoted } from './alertsCleanup';
+import { byPayment, handMarked } from './venmoHand';
 import type { Ctx } from './context';
 import { isPartner, leaveStatements } from './partner';
 import type { D1PreparedStatement } from './db';
@@ -526,6 +527,7 @@ export async function ticketActionFor(ctx: Ctx, group: GroupRow, id: string, bod
       { tournament: t.name, player: name, playerId, amountCents: k.claim_cents, ...(credited ? { creditCents: credited } : {}), ...(markedPaid ? { marked: true } : {}), ...(action === 'confirm' ? auditExtra : {}) },
       ctx.nowIso,
     );
+    if (action === 'confirm' && !byPayment(auditExtra)) await handMarked(ctx, group, { playerId, tournamentId: t.id }, k.claim_cents);
     return { ok: true, ...answerOf(after), creditCents: credited, ...(owes ? { owedCents: k.claim_cents } : {}) };
   }
 
@@ -563,6 +565,7 @@ export async function ticketActionFor(ctx: Ctx, group: GroupRow, id: string, bod
     if ((res[0].meta?.changes ?? 0) !== 1) throw new HttpError(409, 'tournament_changed', `${name}’s ticket just changed. Look again.`);
     await tellPromoted(ctx, group, peek);
     await audit(ctx.db, group.id, null, 'tournament_ticket_marked_paid', { tournament: t.name, player: name, playerId, amountCents: owed, ...auditExtra }, ctx.nowIso);
+    if (!byPayment(auditExtra)) await handMarked(ctx, group, { playerId, tournamentId: t.id }, owed);
     return { ok: true, changed: true, ...answerOf(await ticketOf(ctx.db, t.id, playerId)) };
   }
 

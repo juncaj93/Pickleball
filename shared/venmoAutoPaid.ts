@@ -43,6 +43,8 @@ export const REASON_WORDS = {
   not_player: 'not a player',
   switched_off: 'auto-paid is off',
   undone: 'mark taken off',
+  // The first part of a payment for two things was marked, and this is what is left of it.
+  rest: 'it changed at that moment',
 } as const;
 export type VenmoReason = keyof typeof REASON_WORDS;
 

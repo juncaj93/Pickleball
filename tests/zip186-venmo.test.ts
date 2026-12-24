@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { VenmoRow } from '../shared/venmoAutoPaid';
 import { activityText } from '../shared/activity';
+import { noteSays } from '../shared/venmoMail';
 import { firstNameFits, payerIs } from '../shared/venmoWho';
 import { DAY } from './harness';
 import { tournament, type World, world } from './zip175-world';
@@ -178,9 +179,10 @@ describe('Apply', () => {
     const { w, row } = await vic();
     const f = fit(row, 'Vic', w.games[0].id);
     await w.guest(w.games[0].id, 'Vic', 'Pat');
-    await w.markPaid(w.games[1].id, 'Vic');
+    // The second game is paid with credit; his own share of the first is still exactly $14.
+    await w.credit('Vic', 1400);
+    ok(await (await w.phone('Vic')).call('POST', `/api/sessions/${w.games[1].id}/use-credit`, {}));
     w.app.advance(MIN);
-    // His own share is still exactly $14; the second game is paid.
     expect((await w.act(row.id, applyBody(fit(row, 'Vic', w.games[1].id)))).status).toBe(409);
     ok(await w.act(row.id, applyBody(f)));
     expect(await owes(w, 0, 'Vic')).toBe(1400);
@@ -338,15 +340,11 @@ describe('Not pickleball and Change game', () => {
     expect(await w.cards()).toHaveLength(1);
     ok(await w.act(row.id, applyBody({ playerId: w.byName.Cam, sessionId: w.games[1].id })));
   });
-  it('changed since (unmarked and marked again by hand, a guest added, a canceled game): refused plainly, nothing moves', async () => {
-    for (const change of ['again', 'guest', 'cancel'] as const) {
+  it('changed since (a guest added, a canceled game): refused plainly, nothing moves', async () => {
+    for (const change of ['guest', 'cancel'] as const) {
       const { w, row } = await auto();
       const id = w.games[0].id;
-      if (change === 'again') {
-        ok(await w.organizer.call('POST', `/api/admin/sessions/${id}/payment`, { playerId: w.byName.Cam, paid: false }));
-        w.app.advance(MIN);
-        await w.markPaid(id, 'Cam');
-      } else if (change === 'guest') await w.guest(id, 'Cam', 'Pat');
+      if (change === 'guest') await w.guest(id, 'Cam', 'Pat');
       else ok(await w.organizer.call('POST', `/api/admin/sessions/${id}/decision`, { decision: 'cancel', confirm: true }));
       const before = money(w);
       const o = await more(w, row.id);
@@ -670,6 +668,175 @@ describe('which payments get a card on Home (Alex, Dec 23)', () => {
     const w = await world({ on: false, players: ['Vic'] });
     expect(await where(w, { from: 'Dana Reed', amount: '$20.00', note: 'pizza' })).toBe(NONE);
     expect(await where(w, { from: 'Dana Reed', amount: '$20.00', note: 'pickle' })).toBe('no card, open');
+  });
+});
+
+describe('marked and unmarked by hand, and taps that stopped halfway (the fresh review)', () => {
+  const unmark = async (w: World, n: number, name: string) => ok(await w.organizer.call('POST', `/api/admin/sessions/${w.games[n].id}/payment`, { playerId: w.byName[name], paid: false }));
+  const seen = (w: World, sql: string, ...v: (string | null)[]) => w.app.db.raw.prepare(sql).run(...v);
+
+  it('marked by hand: the payment is answered, and never offered for the other game too', async () => {
+    const { w, row } = await vic();
+    const stale = applyBody(fit(row, 'Vic', w.games[1].id));
+    await w.markPaid(w.games[0].id, 'Vic');
+    expect(await w.cards()).toEqual([]);
+    expect((await w.rows())[0]).toMatchObject({ state: 'paid', status: expect.stringMatching(/ game$/) });
+    // A page from before.
+    expect((await w.act(row.id, stale)).status).toBe(409);
+    expect([paid(w, 0, 'Vic'), paid(w, 1, 'Vic')]).toEqual([true, false]);
+  });
+  it('one mark by hand answers one payment, only of that amount and that player', async () => {
+    const { w } = await vic([0, 1]);
+    await w.send({ from: 'Vic Lane', amount: '$14.00', note: 'lunch' });
+    await w.join(w.games[0].id, 'Blair');
+    await w.markPaid(w.games[0].id, 'Blair');
+    expect(await w.cards()).toHaveLength(2);
+    await w.markPaid(w.games[0].id, 'Vic');
+    const [c, ...none] = await w.cards();
+    expect([none, c.pick!.fits.map((f) => f.sessionId)]).toEqual([[], [w.games[1].id]]);
+    ok(await w.act(c.id, applyBody(c.pick!.fits[0])));
+    expect([paid(w, 0, 'Vic'), paid(w, 1, 'Vic')]).toEqual([true, true]);
+  });
+  it('marked by hand a moment before the email came: the other game is not opened as the likely one', async () => {
+    const w = await world({ players: ['Vic'] });
+    for (const i of [0, 1]) await w.join(w.games[i].id, 'Vic');
+    const paidAt = w.app.now;
+    w.app.advance(MIN);
+    await w.markPaid(w.games[0].id, 'Vic');
+    w.app.advance(MIN);
+    await w.send({ from: 'Vic Lane', amount: '$14.00', note: 'dinner', paidAt });
+    expect((await w.cards())[0].pick).not.toHaveProperty('likely');
+  });
+  it('a sender the site does not know: nobody else is the likely one after a mark by hand', async () => {
+    const w = await world({ players: ['Bob', 'Cam'] });
+    await w.join(w.games[0].id, 'Bob', 'Cam');
+    await w.send({ from: 'Robert Smith', amount: '$14.00', note: 'pickle' });
+    w.app.advance(MIN);
+    await w.markPaid(w.games[0].id, 'Bob');
+    const [c] = await w.cards();
+    expect([c.pick!.fits.map((f) => f.name), c.pick!.likely]).toEqual([['Cam'], undefined]);
+  });
+  it('$28 for two games with a note nobody can read: marked one after the other, it is answered', async () => {
+    const w = await world({ players: ['Vic'] });
+    for (const i of [0, 1]) await w.join(w.games[i].id, 'Vic');
+    w.app.advance(MIN);
+    await w.send({ from: 'Vic Lane', amount: '$28.00', note: 'dinner' });
+    w.app.advance(MIN);
+    await w.markPaid(w.games[0].id, 'Vic');
+    expect(await w.cards()).toHaveLength(1);
+    w.app.advance(MIN);
+    await w.markPaid(w.games[1].id, 'Vic');
+    expect(await w.cards()).toEqual([]);
+  });
+  it('an I paid confirmed by hand, a share, a ticket: answered too', async () => {
+    const a = await world({ players: ['Vic'] });
+    for (const i of [0, 1]) await a.join(a.games[i].id, 'Vic');
+    await a.iPaid(a.games[0].id, 'Vic');
+    a.app.advance(MIN);
+    await a.send({ from: 'Vic Lane', amount: '$14.00', note: 'dinner' });
+    a.app.advance(MIN);
+    await a.markPaid(a.games[0].id, 'Vic');
+    expect(await a.cards()).toEqual([]);
+    const b = await world({ players: ['Vic'] });
+    const t = await tournament(b, ['Vic']);
+    b.app.advance(MIN);
+    await b.send({ from: 'Vic Lane', amount: '$16.00', note: 'dinner' });
+    expect(await b.cards()).toHaveLength(1);
+    ok(await b.organizer.call('POST', `/api/admin/tournament/${t.tid}/ticket`, { playerId: b.byName.Vic, action: 'mark_paid', cents: 1600 }));
+    expect(await b.cards()).toEqual([]);
+    expect((await b.rows())[0]).toMatchObject({ state: 'paid', status: 'Winter Classic' });
+  });
+  it('unmarked in the game: no green check any more, no card, and it can be applied again, once', async () => {
+    for (const how of ['email', 'applied'] as const) {
+      const { w, row } = await vic();
+      if (how === 'applied') ok(await w.act(row.id, applyBody(fit(row, 'Vic', w.games[0].id))));
+      else expect((await w.send({ from: 'Vic Lane', amount: '$14.00', who: 'Vic' })).result).toBe('marked_paid');
+      const { id } = (await w.rows())[0];
+      const cards = (await w.cards()).length;
+      w.app.advance(MIN);
+      await unmark(w, 0, 'Vic');
+      expect((await w.rows())[0], how).toMatchObject({ id, state: 'ignored', aside: 'quiet' });
+      expect(await w.cards()).toHaveLength(cards);
+      const f = (await more(w, id)).pick.fits.find((x: any) => x.sessionId === w.games[1].id);
+      ok(await w.act(id, applyBody(f)));
+      expect([paid(w, 0, 'Vic'), paid(w, 1, 'Vic')], how).toEqual([false, true]);
+      ok(await w.act(id, { action: 'not_pickleball' }));
+      expect(paid(w, 1, 'Vic')).toBe(false);
+    }
+  });
+  it('Not pickleball that stopped before its last write: the next tap finishes it', async () => {
+    const { w, row } = await vic();
+    ok(await w.act(row.id, applyBody(fit(row, 'Vic', w.games[0].id))));
+    const before = w.log()[0];
+    ok(await w.act(row.id, { action: 'not_pickleball' }));
+    seen(w, "UPDATE venmo_seen SET result = 'marked_paid', reason = 'applied', player_id = ?, session_id = ? WHERE id = ?", before.player_id, before.session_id, row.id);
+    expect((await more(w, row.id)).undo).toBe('Nothing is marked with this $14 any more.');
+    ok(await w.act(row.id, { action: 'not_pickleball' }));
+    expect((await w.rows())[0].state).toBe('ignored');
+    expect(paid(w, 0, 'Vic')).toBe(false);
+  });
+  it('an Apply that stopped before the mark, on one with no Home card: not green, and it can be applied', async () => {
+    const w = await world({ players: ['Vic', 'Cam'] });
+    await w.join(w.games[0].id, 'Vic', 'Cam');
+    await w.send({ from: 'Dana Reed', amount: '$14.00', note: 'pizza' });
+    const [r] = await w.rows();
+    seen(w, "UPDATE venmo_seen SET reason = 'tap:2026-01-01T00:00:00.000Z:x', player_id = ?, session_id = ? WHERE id = ?", w.byName.Vic, w.games[0].id, r.id);
+    const [now] = await w.rows();
+    expect(now.state).toBe('open');
+    ok(await w.act(r.id, applyBody(fit(now, 'Vic'))));
+    expect(paid(w, 0, 'Vic')).toBe(true);
+  });
+  it('a two-game email that marked only the first: the rest can be applied, once, and both come off together', async () => {
+    const w = await world({ players: ['Vic', 'Cam'] });
+    for (const i of [0, 1]) await w.join(w.games[i].id, 'Vic');
+    await w.join(w.games[0].id, 'Cam');
+    w.app.db.raw.exec(`CREATE TRIGGER race AFTER UPDATE OF payment_status ON session_players WHEN NEW.session_id = '${w.games[0].id}' AND NEW.payment_status = 'paid'
+      BEGIN UPDATE session_players SET status = 'withdrawn' WHERE session_id = '${w.games[1].id}' AND player_id = NEW.player_id; END`);
+    const days = [0, 1].map((i) => w.note(i, 'Vic').replace(/^Pickleball | - Vic$/g, ''));
+    expect(await w.send({ from: 'Vic Lane', amount: '$28.00', note: `Pickleball ${days.join(', ')} - Vic` })).toMatchObject({ reason: 'rest' });
+    w.app.db.raw.exec('DROP TRIGGER race');
+    seen(w, "UPDATE session_players SET status = 'confirmed' WHERE session_id = ?", w.games[1].id);
+    w.app.advance(MIN);
+    const [r] = await w.rows();
+    expect((await w.act(r.id, applyBody({ playerId: w.byName.Cam, sessionId: w.games[0].id }))).status).toBe(409);
+    ok(await w.act(r.id, applyBody(fit(r, 'Vic', w.games[1].id))));
+    expect((await w.act(r.id, applyBody(fit(r, 'Vic', w.games[1].id)))).status).toBe(409);
+    expect((await w.rows())[0]).toMatchObject({ state: 'paid', cents: 2800, status: '2 games' });
+    ok(await w.act(r.id, { action: 'not_pickleball' }));
+    expect([paid(w, 0, 'Vic'), paid(w, 1, 'Vic')]).toEqual([false, false]);
+  });
+  it('Always ignore takes the sender’s other cards off Home too', async () => {
+    const w = await world();
+    for (const note of ['pickle', 'pickle', 'pickle', 'pickle']) {
+      await w.send({ from: 'Dana Reed', amount: '$20.00', note });
+      w.app.advance(MIN);
+    }
+    for (const c of (await w.cards()).slice(0, 2)) ok(await w.act(c.id, { action: 'ignore' }));
+    ok(await w.act((await w.cards())[0].id, { action: 'always_ignore' }));
+    expect(await w.cards()).toEqual([]);
+    expect(await w.held()).toEqual([]);
+  });
+  it('another email for the same spot, at every moment of an Apply: one is marked, the other is a card, never a quiet green', async () => {
+    for (let at = 1; at < 46; at += 2) {
+      const { w, row } = await vic([0]);
+      const db = w.app.env.DB as any;
+      let n = 0;
+      let second: Promise<unknown> | undefined;
+      const tick = () => { if (++n === at) second = w.send({ from: 'Vic Lane', amount: '$14.00', who: 'Vic' }); };
+      w.app.env = { ...w.app.env, DB: { prepare: (q: string) => { tick(); return db.prepare(q); }, batch: (l: unknown[]) => db.batch(l) } as any };
+      await w.act(row.id, applyBody(fit(row, 'Vic')));
+      await second;
+      w.app.env = { ...w.app.env, DB: db };
+      if (!second) break;
+      const rows = await w.rows();
+      expect(rows.filter((r) => r.state === 'paid'), `at ${at}: ${JSON.stringify(rows)}`).toHaveLength(1);
+      expect(await w.cards(), `at ${at}`).toHaveLength(1);
+      expect(paid(w, 0, 'Vic')).toBe(true);
+    }
+  }, 120_000);
+  it('money for somebody else is never marked by words; the mail Worker says only "unclear"', () => {
+    for (const no of ['Pickleball for Cam', 'pickle for my wife', 'for Cam and me 🥒', 'Cam’s pickleball', "Cam's 🏓", 'tourney for Cam', 'pickleball for me and Cam']) expect(noteSays(no), no).toBeNull();
+    for (const yes of ['pickleball for tonight', 'for pickleball', 'thanks for organizing pickleball', 'for last week’s pickleball', "Tuesday's pickleball", 'for the game 🥒', 'for Tue pickle', 'for 2 🎾', "it's pickle time", 'pickleball']) expect(noteSays(yes), yes).toBe('game');
   });
 });
 

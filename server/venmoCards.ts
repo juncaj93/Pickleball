@@ -62,6 +62,9 @@ export const venmoHomeRead = (groupId: string, nowMs: number): ReadSpec => ({
         SELECT 'held', h.player_id, h.session_id, h.tournament_id, h.amount_cents, h.id, h.payer, h.note, h.subject, h.received_at, COALESCE(e.reason = 'already_paid', 0), e.reason
         FROM venmo_held h LEFT JOIN venmo_seen e ON e.id = h.id WHERE h.group_id = ?1
         UNION ALL
+        SELECT 'mail', player_id, session_id, tournament_id, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL FROM venmo_seen
+        WHERE group_id = ?1 AND result = 'marked_paid' AND player_id IS NOT NULL AND received_at > ?2 AND EXISTS (SELECT 1 FROM venmo_held WHERE group_id = ?1)
+        UNION ALL
         SELECT 'taught', player_id, NULL, NULL, NULL, NULL, payer, NULL, NULL, NULL, 0, NULL FROM venmo_senders WHERE group_id = ?1 AND player_id IS NOT NULL AND EXISTS (SELECT 1 FROM venmo_held WHERE group_id = ?1)
         UNION ALL
         SELECT 'ignored', NULL, NULL, NULL, COUNT(DISTINCT i.id), NULL, i.payer, NULL, NULL, NULL, 0, NULL
@@ -73,12 +76,15 @@ export const venmoHomeRead = (groupId: string, nowMs: number): ReadSpec => ({
   values: [groupId, new Date(nowMs - SEEN_DAYS * DAY_MS).toISOString()],
 });
 
-export async function venmoHome(ctx: Ctx, groupId: string): Promise<{ seen: VenmoSeenClaim[]; held: HeldRow[]; closed: string[]; house: string | null }> {
+/** The marks payments made themselves (venmoPicks.ts Picture.byMail). */
+export const mailMarks = (rows: { player_id: string | null; session_id: string | null; tournament_id: string | null }[]): Set<string> => new Set(rows.map((r) => `${r.player_id}:${r.session_id ?? r.tournament_id ?? ''}`));
+
+export async function venmoHome(ctx: Ctx, groupId: string): Promise<{ seen: VenmoSeenClaim[]; held: HeldRow[]; byMail: Set<string>; closed: string[]; house: string | null }> {
   const q = venmoHomeRead(groupId, ctx.nowMs);
   const rows = await ctx.db
     .prepare(q.sql)
     .bind(...q.values)
-    .all<HeldRow & { what: 'seen' | 'held' | 'taught' | 'ignored' | 'closed' | 'house' }>()
+    .all<HeldRow & { what: 'seen' | 'held' | 'mail' | 'taught' | 'ignored' | 'closed' | 'house' }>()
     .then((r) => r.results ?? [])
     .catch(() => []);
   const taught = new Map(rows.filter((r) => r.what === 'taught').map((r) => [r.payer, r.player_id]));
@@ -86,6 +92,7 @@ export async function venmoHome(ctx: Ctx, groupId: string): Promise<{ seen: Venm
   return {
     seen: rows.filter((r) => r.what === 'seen' && !!r.player_id).map((r) => ({ playerId: r.player_id!, sessionId: r.session_id, tournamentId: r.tournament_id, amountCents: r.amount_cents === null ? null : Number(r.amount_cents) })),
     held: rows.filter((r) => r.what === 'held').map((r) => ({ ...r, group_id: groupId, amount_cents: Number(r.amount_cents), taught: taught.get(senderKey(r.payer ?? '')) ?? null, ignored: ignored.get(r.payer) ?? 0 })),
+    byMail: mailMarks(rows.filter((r) => r.what === 'mail')),
     closed: rows.filter((r) => r.what === 'closed').map((r) => r.id),
     house: rows.find((r) => r.what === 'house')?.id ?? null,
   };

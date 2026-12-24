@@ -172,16 +172,17 @@ async function findTicket(ctx: Ctx, group: GroupRow, note: Extract<SiteNote, { k
  * together. 'quiet': only the list in Settings. 'always': the same, whatever it says, from a sender he always ignores.
  * A sender who may be a player (two have that name, or only the first name fits, "Chris" for "Christopher") counts as one when the amount does too.
  */
-async function placeOf(ctx: Ctx, group: GroupRow, pay: { payer: string | null; amountCents: number; paidAtMs: number; words: boolean }): Promise<'card' | 'quiet' | 'always'> {
+async function placeOf(ctx: Ctx, group: GroupRow, pay: { payer: string | null; amountCents: number; paidAtMs: number; words: boolean; note: boolean }): Promise<{ place: 'card' | 'quiet' | 'always'; paidNow?: boolean }> {
   const payer = pay.payer ?? '';
   const players = await playersOf(ctx, group, payer);
-  if (payer && players.some((p) => p.ignore)) return 'always';
-  if (pay.words) return 'card';
-  if (!payer) return 'quiet';
+  if (payer && players.some((p) => p.ignore)) return { place: 'always' };
+  // A note nobody can read: also whether Alex marked something of theirs by hand just before the email came. Then no game is offered as the likely one.
+  if (!payer || (pay.words && !pay.note)) return { place: pay.words ? 'card' : 'quiet' };
   const sure = payerIs(players, payer, await learnedOf(ctx, group, payer));
   const maybe = sure ? [sure.player] : players.filter((p) => namesAgree(p.display_name, payer) || firstNameFits(p.display_name, payer)).slice(0, 3);
   const organizer = await organizerIdOf(ctx.db, group);
-  return (await owesExactly(ctx, group, maybe.map((p) => p.id).filter((id) => id !== organizer), pay.amountCents, pay.paidAtMs)) ? 'card' : 'quiet';
+  const { owes, paidNow } = await owesExactly(ctx, group, maybe.map((p) => p.id).filter((id) => id !== organizer), pay.amountCents, pay.paidAtMs);
+  return { place: pay.words || owes ? 'card' : 'quiet', paidNow };
 }
 
 /** The one exact match for this payment, or why there is none (then nothing is marked). */
@@ -332,12 +333,13 @@ export async function cronVenmoEmail(ctx: Ctx, body: Record<string, unknown>): P
     const counted = quietReason(n.why) && !second;
     // The same here: whatever breaks, the card stays.
     const words = fit || second || n.why === 'error' || !!money.note || !!money.says;
-    const place = counted ? 'quiet' : await placeOf(ctx, group, { payer, amountCents: money.amountCents, paidAtMs: money.paidAtMs, words }).catch(() => 'card' as const);
+    const { place, paidNow } = counted ? { place: 'quiet' as const, paidNow: false } : await placeOf(ctx, group, { payer, amountCents: money.amountCents, paidAtMs: money.paidAtMs, words, note: n.why === 'note' }).catch(() => ({ place: 'card' as const, paidNow: true }));
+    const why = n.why === 'note' && paidNow ? 'many' : n.why;
     const aside = counted || place === 'card' ? '' : place === 'always' ? ALWAYS : QUIET;
     await ctx.db.batch([
       ctx.db
         .prepare('UPDATE venmo_seen SET reason = ?, player_id = ?, session_id = ?, tournament_id = ? WHERE id = ?')
-        .bind(`${aside}${n.why}`, ...(paidSpot && !second && pay ? [n.playerId!, n.sessionId ?? null, n.tournamentId ?? null] : [null, null, null]), id),
+        .bind(`${aside}${why}`, ...(paidSpot && !second && pay ? [n.playerId!, n.sessionId ?? null, n.tournamentId ?? null] : [null, null, null]), id),
       ...(on
         ? [
             place !== 'card'
@@ -346,7 +348,7 @@ export async function cronVenmoEmail(ctx: Ctx, body: Record<string, unknown>): P
           ]
         : []),
     ]);
-    return { ok: true, result: 'no_match', reason: n.why };
+    return { ok: true, result: 'no_match', reason: why };
   };
 
   let verdict: Verdict;
@@ -396,7 +398,7 @@ export async function cronVenmoEmail(ctx: Ctx, body: Record<string, unknown>): P
         ctx.db.prepare('UPDATE venmo_held SET amount_cents = ? WHERE id = ?').bind(cents, id),
         ctx.db.prepare('UPDATE venmo_seen SET amount_cents = ? WHERE id = ?').bind(cents, id),
       ]);
-      return noMatch({ why: 'changed', ...rest }, true);
+      return noMatch({ why: 'rest', ...rest }, true);
     }
   }
   const result: VenmoResult = on ? 'marked_paid' : 'would_mark';

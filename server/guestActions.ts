@@ -8,6 +8,7 @@
 import { alertsCleanupOn } from './alertsCleanup';
 import { dropWorthPing } from '../shared/alertsCleanup';
 import { inHeads } from '../shared/autoIn';
+import { byPayment, handMarked, handUnmarked } from './venmoHand';
 import type { Ctx } from './context';
 import { requireAdmin } from './auth';
 import { HttpError } from './http';
@@ -377,6 +378,8 @@ export async function setGuestShare(ctx: Ctx, body: Record<string, unknown>) {
  */
 export async function setSharesFor(ctx: Ctx, group: GroupRow, session: SessionRow, ask: { playerId: string; host: boolean; guests: string[] | null; paid: boolean; /** Refused when these people do not owe exactly this now. */ expectCents?: number }, auditExtra?: Record<string, unknown>) {
   const { playerId, paid } = ask;
+  // Zip 186: marked by hand, so a Venmo payment that is this very money follows (server/venmoHand.ts).
+  const hand = !byPayment(auditExtra);
   if (session.status === 'canceled') throw new HttpError(409, 'session_canceled', 'This game was canceled.');
   const organizerId = await organizerIdOf(ctx.db, group);
   if (playerId === organizerId) throw new HttpError(409, 'organizer_pays_court', 'You pay the venue: there is no share to mark.');
@@ -426,7 +429,11 @@ export async function setSharesFor(ctx: Ctx, group: GroupRow, session: SessionRo
     if (ask.expectCents !== undefined && ask.expectCents !== need) throw changed();
     const after = held + need;
     // Everything the seat owes: the ordinary Mark paid (it also confirms an I paid for exactly that).
-    if (payment > price || (after >= price && (claim === 0 || claim === need))) return applyPayment(ctx, group, session, playerId, true, null, undefined, null, null, auditExtra);
+    if (payment > price || (after >= price && (claim === 0 || claim === need))) {
+      const all = await applyPayment(ctx, group, session, playerId, true, null, undefined, null, null, auditExtra);
+      if (hand && all.changed !== false) await handMarked(ctx, group, { playerId, sessionId: session.id }, need);
+      return all;
+    }
     // What of the I paid was for these people is confirmed now; the rest of it keeps waiting.
     const withClaim = sharesPaid(held + claim, price, people);
     const claimLeft = onTop ? claim : Math.max(0, claim - todo.reduce((sum, i) => sum + owesOf(state, i) - owesOf(withClaim, i), 0));
@@ -435,6 +442,7 @@ export async function setSharesFor(ctx: Ctx, group: GroupRow, session: SessionRo
     const ok = await writeSeat(ctx, group, session, row, onSeat, pack, target, after >= price ? 0 : need, false);
     if (!ok) throw changed();
     await audit(ctx.db, group.id, session.id, 'marked_paid', { ...audited, amountCents: need, share: true, ...auditExtra }, now);
+    if (hand) await handMarked(ctx, group, { playerId, sessionId: session.id }, need);
     return { ok: true, changed: true };
   }
 
@@ -477,6 +485,7 @@ export async function setSharesFor(ctx: Ctx, group: GroupRow, session: SessionRo
     throw changed();
   }
   await audit(ctx.db, group.id, session.id, 'marked_unpaid', { ...audited, amountCents: off, share: true, ...(take > 0 ? { creditReturnedCents: take } : {}), ...auditExtra }, now);
+  if (hand) await handUnmarked(ctx, group, { playerId, sessionId: session.id });
   return { ok: true, changed: true };
 }
 

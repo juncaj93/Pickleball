@@ -24,6 +24,8 @@ export interface Picture {
   /** The tournament on the organizer's Home, and whether players see tournaments at all (a ticket cannot be marked paid otherwise). */
   tour: AdminTournamentView | null;
   tourForAll: boolean;
+  /** The marks payments made themselves, `${player}:${game or tournament}` (`${player}:` for one that paid several things): the rest were made by hand. */
+  byMail?: Set<string>;
 }
 
 /** The one payment a pick is worked out for. */
@@ -121,7 +123,24 @@ export function pickOf(p: Picture, pay: PickFor, taughtId: string | null, ignore
   };
   const one =
     without || (pay.reason as VenmoReason) === 'many' ? undefined : player && mine.length ? (spot ?? (mine.length === 1 ? mine[0] : undefined)) : (!player || !note) && fits.length === 1 ? fits[0] : undefined;
-  const likely = one && !shareSince(one) ? one : undefined;
+  // Nor when somebody was marked paid by hand for exactly this since it came: maybe with this very money (server/venmoHand.ts answers it when the
+  // sender is surely that player; "Robert Smith" may be Bob).
+  const byHandSince =
+    !!one &&
+    p.sessions.some((s) =>
+      (p.rosters.get(s.id) ?? []).some(
+        (r) =>
+          r.player_id !== p.organizerId &&
+          (!player || r.player_id === player.id) &&
+          r.payment_status === 'paid' &&
+          !r.self_paid_at &&
+          (r.paid_at ?? '') >= (pay.received_at ?? '9') &&
+          Number(r.payment_amount_cents) >= pay.amount_cents &&
+          !p.byMail?.has(`${r.player_id}:${s.id}`) &&
+          !p.byMail?.has(`${r.player_id}:`),
+      ),
+    );
+  const likely = one && !byHandSince && !shareSince(one) ? one : undefined;
   return {
     fits,
     ...(player ? { player: { id: player.id, name: player.display_name } } : {}),

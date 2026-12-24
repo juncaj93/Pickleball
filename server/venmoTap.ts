@@ -20,7 +20,7 @@ import { getPlayers, getSession, loadRoster, organizerIdOf, type GroupRow, type 
 import { adminTournamentFor, TOURNAMENT_COLS, type TournamentRow, tournamentsFlags } from './tournament';
 import { ticketActionFor, ticketAnswerNow, ticketUnmark } from './tournamentTickets';
 import { playersOf } from './venmoAutoPaid';
-import { doneElsewhere, type HeldRow, markSeats, seatMoney, settleHeld, shareNames, TURN, turnFloor, withTurn } from './venmoCards';
+import { doneElsewhere, type HeldRow, mailMarks, markSeats, seatMoney, settleHeld, shareNames, TURN, turnFloor, withTurn } from './venmoCards';
 import { extraOf } from './venmoParts';
 import { type Picture, pickOf, seatTakes } from './venmoPicks';
 import { flagSeconds } from './venmoSecond';
@@ -33,6 +33,7 @@ import { firstNameFits, payerIs, senderKey } from '../shared/venmoWho';
 /** The Settings card shows this many. */
 const ROWS = 2;
 const again = () => new HttpError(409, 'changed', 'This just changed. Look again.');
+const wrongPlayer = () => new HttpError(409, 'changed', 'The rest of this payment is for the same player.');
 const answered = () => new HttpError(409, 'answered', 'This one was already answered.');
 
 /** One payment, from the email's own row and (while it waits on Home) its card's row. */
@@ -57,9 +58,9 @@ interface Pay {
   tournament: string | null;
   ignored: number;
 }
-const PAY = (which: string) => `SELECT v.id, v.group_id, v.amount_cents, v.received_at, v.result, v.reason, v.payer, v.note, v.player_id, v.session_id, v.tournament_id,
+const PAY = (which: string) => `SELECT v.id, v.group_id, v.amount_cents, v.received_at, v.result, v.reason, COALESCE(v.payer, h.payer) AS payer, v.note, v.player_id, v.session_id, v.tournament_id,
     h.id AS held, h.player_id AS held_player, h.session_id AS held_session, h.tournament_id AS held_tournament, h.note AS held_note, s.starts_at, t.name AS tournament,
-    CASE WHEN h.id IS NULL THEN 0 ELSE (SELECT COUNT(*) FROM venmo_seen i WHERE i.group_id = v.group_id AND i.payer = v.payer AND i.reason LIKE '${IGNORED}%') END AS ignored
+    CASE WHEN h.id IS NULL THEN 0 ELSE (SELECT COUNT(*) FROM venmo_seen i WHERE i.group_id = v.group_id AND i.payer = COALESCE(v.payer, h.payer) AND i.reason LIKE '${IGNORED}%') END AS ignored
   FROM (${which}) v LEFT JOIN venmo_held h ON h.id = v.id LEFT JOIN sessions s ON s.id = v.session_id LEFT JOIN tournaments t ON t.id = v.tournament_id`;
 
 type State = { is: 'paid'; mine: boolean } | { is: 'ignored'; aside?: 'quiet' | 'always' } | { is: 'second' } | { is: 'open' };
@@ -75,7 +76,8 @@ function stateOf(p: Pay, reason = p.reason): State {
   if (p.result === 'would_mark' || p.result === 'rejected') return { is: 'open' };
   if (reason === 'already_paid' && (p.held || !p.player_id)) return { is: 'second' };
   // Counted already: the money Alex marked by hand before the email came, or (before Zip 186) with the card's Mark paid.
-  return p.player_id && !p.held ? { is: 'paid', mine: false } : { is: 'open' };
+  // Anything else with a player on it is an Apply that stopped before its mark was written down: open (landedBefore looks before it is applied again).
+  return p.player_id && !p.held && (reason === 'already_paid' || !p.payer) ? { is: 'paid', mine: false } : { is: 'open' };
 }
 
 /** The payment as admin Home's card has it, so both places use one set of rules. */
@@ -96,7 +98,19 @@ const asHeld = (p: Pay, reason = p.reason): HeldRow => ({
 
 /** Everything a payment could be for, and who each sender was taught to be. */
 async function pictureOf(ctx: Ctx, group: GroupRow): Promise<Picture & { taught: (payer: string | null) => string | null }> {
-  const taught = new Map(((await ctx.db.prepare('SELECT payer, player_id FROM venmo_senders WHERE group_id = ? AND player_id IS NOT NULL').bind(group.id).all<{ payer: string; player_id: string }>()).results ?? []).map((r) => [r.payer, r.player_id]));
+  // One read: who each sender is, and the marks payments made themselves (as admin Home's one read has them).
+  type Known = { payer: string | null; player_id: string; session_id: string | null; tournament_id: string | null };
+  const known =
+    (
+      await ctx.db
+        .prepare(
+          `SELECT payer, player_id, NULL AS session_id, NULL AS tournament_id FROM venmo_senders WHERE group_id = ?1 AND player_id IS NOT NULL
+           UNION ALL SELECT NULL, player_id, session_id, tournament_id FROM venmo_seen WHERE group_id = ?1 AND result = 'marked_paid' AND player_id IS NOT NULL AND received_at > ?2`,
+        )
+        .bind(group.id, new Date(ctx.nowMs - 30 * 86_400_000).toISOString())
+        .all<Known>()
+    ).results ?? [];
+  const taught = new Map(known.filter((r) => r.payer !== null).map((r) => [r.payer, r.player_id]));
   const flags = await tournamentsFlags(ctx, group.id);
   const money = await moneyPicture(ctx.db, group, ctx.nowMs);
   return {
@@ -109,6 +123,7 @@ async function pictureOf(ctx: Ctx, group: GroupRow): Promise<Picture & { taught:
     ledger: money.ledger,
     tour: flags.on ? await adminTournamentFor(ctx, group).catch(() => null) : null,
     tourForAll: flags.forAll,
+    byMail: mailMarks(known.filter((r) => r.payer === null)),
   };
 }
 
@@ -130,31 +145,48 @@ const MADE: Record<string, Mark['kind']> = { [SEAT_ON]: 'seat', extension_marked
 const TAKEN: Record<string, Mark['kind']> = { marked_unpaid: 'seat', extension_unmarked: 'extra', tournament_ticket_unmarked: 'ticket' };
 
 /**
- * The marks this payment made and that were not taken off by it since. A mark from before Zip 186 has no `venmoId`: it was made by the email itself in
+ * The marks this payment made and that were not taken off since, by it or by hand (Unmark in the game). A mark from before Zip 186 has no `venmoId`: it was made by the email itself in
  * the very moment the row was written (the same time on both).
  */
 async function marksOf(ctx: Ctx, p: Pay): Promise<Mark[]> {
+  return (await marksAnd(ctx, p)).marks;
+}
+/** `off`: some of what it marked is off again. `byHand`: by an Unmark in the game. */
+async function marksAnd(ctx: Ctx, p: Pay): Promise<{ marks: Mark[]; off: boolean; byHand: boolean }> {
   const { results } = await ctx.db
     .prepare(
       `SELECT action, session_id, details_json, created_at, (SELECT display_name FROM players WHERE id = ?4) AS name FROM admin_audit_log
        WHERE group_id = ?1 AND created_at >= ?2 AND action IN (${[...Object.keys(MADE), ...Object.keys(TAKEN)].map((a) => `'${a}'`).join(', ')})
-         AND (instr(details_json, ?3) > 0 OR created_at = ?2) ORDER BY created_at, rowid`,
+         AND (instr(details_json, ?3) > 0 OR created_at = ?2 OR action = 'marked_unpaid') ORDER BY created_at, rowid`,
     )
     .bind(p.group_id, p.received_at, p.id, p.player_id)
     .all<{ action: string; session_id: string | null; details_json: string; created_at: string; name: string | null }>();
   const marks = new Map<string, Mark>();
+  let off = false;
+  let byHand = false;
   for (const r of results ?? []) {
     const d = JSON.parse(r.details_json || '{}') as Record<string, unknown>;
     const old = d.venmoId === undefined && d.venmo === true && r.created_at === p.received_at && (d.playerId ? d.playerId === p.player_id : d.player === r.name);
+    if (r.action === 'marked_unpaid' && !d.venmoId) {
+      // Unmark by hand: the whole seat, or exactly the share this payment was for.
+      const key = `seat:${r.session_id}`;
+      const mine = marks.get(key);
+      if (mine && (d.playerId ? d.playerId === p.player_id : d.player === r.name) && (!d.share || (mine.share && Number(d.amountCents) === mine.cents))) off = byHand = marks.delete(key);
+      continue;
+    }
     if (d.venmoId !== p.id && !old) continue;
     const kind = MADE[r.action] ?? TAKEN[r.action];
     // Extra time marked together with its seat goes with the seat.
     if (d.withGame) continue;
     const on = kind === 'ticket' ? (p.tournament_id ?? String(d.venmoOn ?? '')) : (r.session_id ?? '');
-    if (TAKEN[r.action]) marks.delete(`${kind}:${on}`);
-    else marks.set(`${kind}:${on}`, { kind, on, cents: Number(d.cashCents ?? d.amountCents) || Number(p.amount_cents), at: r.created_at, share: (d.venmoFor as Mark['share']) ?? (d.share ? null : undefined) });
+    if (TAKEN[r.action]) off = marks.delete(`${kind}:${on}`) || off;
+    else {
+      // Applied again since: what was taken off before that is over.
+      byHand = false;
+      marks.set(`${kind}:${on}`, { kind, on, cents: Number(d.cashCents ?? d.amountCents) || Number(p.amount_cents), at: r.created_at, share: (d.venmoFor as Mark['share']) ?? (d.share ? null : undefined) });
+    }
   }
-  return [...marks.values()];
+  return { marks: [...marks.values()], off, byHand };
 }
 
 const inTheGame = () => new HttpError(409, 'changed', 'This changed since. Look at the game.');
@@ -220,8 +252,9 @@ async function takeOne(ctx: Ctx, group: GroupRow, p: Pay, x: { mark: Mark; seen?
  * the first is put back. Then what it taught about its sender is forgotten, and a second payment for that spot is an ordinary one again.
  */
 async function takeOff(ctx: Ctx, group: GroupRow, p: Pay, now?: Now): Promise<void> {
-  const marks = p.player_id ? await marksOf(ctx, p) : [];
-  if (!marks.length) throw inTheGame();
+  const { marks, off, byHand } = p.player_id ? await marksAnd(ctx, p) : { marks: [], off: false, byHand: false };
+  // Off already, by a tap that stopped before its last write: only that is left to do.
+  if (marks.length ? byHand : !off) throw inTheGame();
   const list = await owedAgain(ctx, group, p.player_id!, marks, now);
   for (const [i, x] of list.entries()) {
     try {
@@ -345,11 +378,15 @@ export async function venmoPaid(ctx: Ctx): Promise<{ pick: VenmoPick; undo: stri
   }
   if (state.is !== 'paid' || !state.mine || !p.player_id) throw answered();
   const pic = await pictureOf(ctx, group);
-  const marks = await marksOf(ctx, p);
+  const { marks, off, byHand } = await marksAnd(ctx, p);
   const pick = pickOf(pic, asHeld(p), pic.taught(p.payer), 0, { playerId: p.player_id, sessionId: p.session_id, tournamentId: p.tournament_id, all: marks.map((m) => m.on) });
   const name = pic.players.find((x) => x.id === p.player_id)?.display_name ?? '';
   try {
-    if (!marks.length) throw inTheGame();
+    if (marks.length && byHand) throw inTheGame();
+    if (!marks.length) {
+      if (!off) throw inTheGame();
+      return { pick, undo: `Nothing is marked with this ${venmoAmount(Number(p.amount_cents))} any more.` };
+    }
     const list = await owedAgain(ctx, group, p.player_id, marks);
     const days = [...new Set(list.map((x) => x.day))];
     const cents = list.reduce((n, x) => n + x.cents, 0);
@@ -411,9 +448,14 @@ export async function venmoTap(ctx: Ctx, body: Record<string, unknown>) {
  * Did this payment mark something already that never got written down (the site stopped right after the mark)? Its own line in History says so, or
  * the spot it was for was paid at the very moment this payment came, or since an Apply that never finished. Then nothing more is marked with it.
  */
-async function landedBefore(ctx: Ctx, p: Pay): Promise<boolean> {
+async function landedBefore(ctx: Ctx, p: Pay): Promise<{ landed: boolean; first: Mark[] }> {
   const playerId = p.player_id ?? p.held_player;
-  if ((await marksOf(ctx, { ...p, player_id: playerId })).length) return true;
+  // 'undone': all its marks were taken off. 'rest': the first part of a payment for two things is marked, and only the rest of it is asked here.
+  const marks = /(^|:)undone$/.test(p.reason ?? '') ? [] : await marksOf(ctx, { ...p, player_id: playerId });
+  const first = p.reason === 'rest' ? marks : [];
+  return { landed: marks.length > first.length || (await spotLanded(ctx, p, playerId)), first };
+}
+async function spotLanded(ctx: Ctx, p: Pay, playerId: string | null): Promise<boolean> {
   const sessionId = p.session_id ?? p.held_session;
   const tournamentId = p.tournament_id ?? p.held_tournament;
   if (!playerId || (!sessionId && !tournamentId) || p.result === 'would_mark') return false;
@@ -447,7 +489,10 @@ async function apply(ctx: Ctx, group: GroupRow, p: Pay, state: State, to: Target
   const players = await playersOf(ctx, group, p.payer ?? '');
   const player = players.find((x) => x.id === playerId);
   if (!player) throw again();
-  if (!to.change && (await landedBefore(ctx, p))) throw inTheGame();
+  const before = to.change ? { landed: false, first: [] } : await landedBefore(ctx, p);
+  if (before.landed) throw inTheGame();
+  // The rest of a payment for two things stays with the player its first part was for.
+  if (before.first.length && playerId !== p.held_player) throw wrongPlayer();
 
   // Exactly what Mark paid would take there now, or nothing at all. Read and settled before anything is taken off elsewhere.
   const wrong = () => new HttpError(409, 'amount_changed', `${player.display_name} does not owe exactly ${venmoAmount(cents)} there now. Look again.`);
@@ -500,8 +545,9 @@ async function apply(ctx: Ctx, group: GroupRow, p: Pay, state: State, to: Target
   const teach = !!p.payer && p.reason !== 'unknown_email' && !to.other && firstNameFits(player.display_name, p.payer) && (!known || known.id === playerId);
   await ctx.db.batch([
     ctx.db
-      .prepare(`UPDATE venmo_seen SET result = 'marked_paid', reason = '${APPLIED}', player_id = ?, session_id = ?, tournament_id = ? WHERE id = ?`)
-      .bind(playerId, sessionId ?? null, tournamentId ?? null, p.id),
+      .prepare(`UPDATE venmo_seen SET result = 'marked_paid', reason = '${APPLIED}', player_id = ?, session_id = ?, tournament_id = ?, amount_cents = ? WHERE id = ?`)
+      // With its first part marked before, it is one payment for two things again, all of its money.
+      .bind(playerId, ...(before.first.length ? [null, null] : [sessionId ?? null, tournamentId ?? null]), cents + before.first.reduce((n, m) => n + m.cents, 0), p.id),
     ctx.db.prepare('DELETE FROM venmo_held WHERE id = ?').bind(p.id),
     ...(teach
       ? [
@@ -542,7 +588,7 @@ async function ignore(ctx: Ctx, group: GroupRow, id: string, always: boolean) {
     ctx.db
       .prepare(
         `UPDATE venmo_seen SET reason = '${IGNORED}' || CASE WHEN reason LIKE '${TURN}%' THEN 'changed' ELSE COALESCE(reason, '') END,
-           note = COALESCE((SELECT h.note FROM venmo_held h WHERE h.id = venmo_seen.id), note)
+           note = COALESCE((SELECT h.note FROM venmo_held h WHERE h.id = venmo_seen.id), note), payer = COALESCE(payer, (SELECT h.payer FROM venmo_held h WHERE h.id = venmo_seen.id))
          WHERE id = ?1 AND result <> 'marked_paid' AND COALESCE(reason, '') NOT IN ('${ELSEWHERE}') AND COALESCE(reason, '') NOT LIKE '${IGNORED}%'
            AND NOT (COALESCE(reason, '') >= ?2 AND COALESCE(reason, '') < 'tap;')`,
       )
@@ -560,6 +606,14 @@ async function ignore(ctx: Ctx, group: GroupRow, id: string, always: boolean) {
       : []),
   ]);
   if ((done.meta?.changes ?? 0) !== 1) throw again();
+  // Never a Home card again (Alex, Dec 23): the ones of this sender that wait there now go too.
+  if (always) {
+    const theirs = `SELECT h.id FROM venmo_held h JOIN venmo_seen e ON e.id = h.id WHERE h.group_id = ?1 AND LOWER(h.payer) = LOWER(?2) AND COALESCE(e.reason, '') NOT LIKE '${TURN}%'`;
+    await ctx.db.batch([
+      ctx.db.prepare(`UPDATE venmo_seen SET reason = '${ALWAYS}' || COALESCE(reason, ''), payer = COALESCE(payer, ?2) WHERE id IN (${theirs}) AND result = 'no_match'`).bind(group.id, p.payer),
+      ctx.db.prepare(`DELETE FROM venmo_held WHERE id IN (${theirs}) AND id IN (SELECT id FROM venmo_seen WHERE group_id = ?1 AND reason LIKE '${ALWAYS}%')`).bind(group.id, p.payer),
+    ]);
+  }
   return { ok: true, changed: true };
 }
 

@@ -251,8 +251,16 @@ const SAYS_TOURNAMENT = /(?<!\p{L})(?:tournament|tourney)/iu;
 /** A game, a tournament (also when both kinds of words are there), or neither. Only for the payer's own words, never Venmo's or a name. */
 /** One of the site's own notes with more words around it ("For Blair: Pickleball Tue Nov 3 - Ryan"): it may be for somebody else, so Alex decides (Zip 175). */
 const SITE_NOTE_IN = /\bpickleball\b.{0,80}\d.{0,20} - \S|\bpickleball extra court time\b|\bticket - \S/i;
+/**
+ * The money may be for somebody else: "pickleball for Cam", "Cam's pickleball". Every "for" has to be followed by something that is no person
+ * ("for tonight", "for last week's game", "for playing"); any other word, and Alex decides. The names themselves never leave the Worker.
+ */
+const NOT_A_PERSON =
+  '(?:pickle\\p{L}*|pball|tournaments?|tourneys?|tickets?|games?|courts?|spots?|entry|match|matches|doubles|singles|fun|it|that|both|two|one|to(?:night|day|morrow|nite)|yesterday|week|weekend|month|morning|afternoon|evening|night|(?:mon|tue|tues|wednes|wed|thur|thurs|thu|fri|satur|sat|sun)(?:day)?s?|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|\\p{L}+ing)(?!\\p{L})';
+const FOR_SOMEBODY = new RegExp(`(?<!\\p{L})for\\s+(?!(?:(?:the|this|last|next|a|my|our)\\s+){0,2}${NOT_A_PERSON})\\p{L}`, 'iu');
+const SOMEBODYS = new RegExp(`(?<!\\p{L})(?!(?:it|that|let|here|there|what|${NOT_A_PERSON})['’])\\p{L}+['’]s(?!\\p{L})`, 'iu');
 export function noteSays(note: string): NoteSays | null {
-  if (SITE_NOTE_IN.test(note)) return null;
+  if (SITE_NOTE_IN.test(note) || FOR_SOMEBODY.test(note) || SOMEBODYS.test(note)) return null;
   return SAYS_TOURNAMENT.test(note) ? 'tournament' : SAYS_GAME.test(note) ? 'game' : null;
 }
 
