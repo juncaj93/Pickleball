@@ -60,6 +60,20 @@
   font-size: 1rem;
   font-weight: 700;
 }
+/* Zip 194: a long name ("The Americano Classic") really shrinks now, and its pill is as slim as on a narrower phone, so it fits beside "11 locked in"
+   on a 420 px phone. It only shrank with the card's width before, so it was cut at every width. */
+.tm146-head[data-long] .tm-hc-name {
+  font-size: 14px;
+  letter-spacing: -0.01em;
+}
+.tm146-head[data-long] .tm-hc-top {
+  gap: 8px;
+  padding-inline: 12px 6px;
+}
+.tm146-head[data-long] .tm-chip.tm-hc-pill {
+  padding-inline: 10px;
+  font-size: 0.9rem;
+}
 @media (max-width: 399px) {
   .tm146-head .tm-hc-top {
     gap: 8px;

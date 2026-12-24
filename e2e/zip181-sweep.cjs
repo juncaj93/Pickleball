@@ -3,6 +3,7 @@
  * people and a tournament. On every screen: no sideways scroll, no words cut off or past the edge, no "undefined" or "NaN", no long dash,
  * no page error, and every control big enough to tap. Pictures go to .data/zip181-sweep (SWEEP_SHOTS=1).
  *
+ *   SWEEP_TEXT=130: the same with larger text.
  *   node e2e/zip181-sweep.cjs [player] [admin] [viewonly] [viewas]     (also run by npm run test:e2e -- zip181-sweep)
  */
 const path = require('node:path');
@@ -16,6 +17,28 @@ const NOW = Date.parse('2026-12-22T19:00:00.000Z'); // Tue Dec 22, 2:00 PM Easte
 const WIDTHS = (process.env.SWEEP_WIDTHS ?? '320,360,375,390,393,420,430').split(',').map(Number);
 const looks = WIDTHS.flatMap((w) => ['light', 'dark'].map((s) => [w, s]));
 const problems = new Map();
+// Zip 194: the switches that are on on the live site (Dec 24, 2026). The fake world starts without a few of them (CourtReserve sync is the big one:
+// it changes every organizer card), so without this the sweep looked at screens nobody has any more.
+const LIVE_SWITCHES = `acting_others adjust_credit admin_r2 admin_r3 admin_undo admin_v2 after_game_card alert_cards alerts_cleanup auto_finalize booking_hours
+  card_cleanup card_time_buttons cheaper_fix checkin_pay_line christmas_skin color_cleanup courtreserve_sync early_bird extended_time game_day_card
+  game_day_text guest_spot home_collapse home_screen_tip instant_taps last_call_texts late_fee_split late_fees money_note money_rework overachiever pay_always
+  pay_note pay_sheet player_cards player_fix1 players_redo players_sheet_redo quick_tourney seat_dots second_chance short_games speed_direct_load
+  speed_fewer_queries speed_last_screen_admin speed_last_screen spent_totals swap_button tap_guard_fix texts_r2 time_shift tonight_glow totals_refresh
+  tournaments unpaid_nudge venmo_auto_paid venmo_request venue_alert`.trim().split(/\s+/).map((x) => `${x}_on`);
+function asLive(dbFile) {
+  const { DatabaseSync } = require('node:sqlite');
+  const db = new DatabaseSync(dbFile);
+  db.exec('PRAGMA busy_timeout = 5000');
+  const { id } = db.prepare('SELECT id FROM groups LIMIT 1').get();
+  const on = new Set(db.prepare("SELECT task FROM task_log WHERE session_id IS NULL AND kind = 'mark'").all().map((r) => r.task));
+  const add = LIVE_SWITCHES.filter((t) => !on.has(t));
+  const put = db.prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, at) VALUES (?, ?, NULL, ?, 'mark', ?)");
+  for (const t of add) put.run(crypto.randomUUID(), id, t, new Date(NOW).toISOString());
+  // And the longest tournament name there is on live ("The Cold Open" is 8 letters shorter).
+  db.prepare("UPDATE tournaments SET name = 'The Americano Classic' WHERE name = 'The Cold Open'").run();
+  db.close();
+  return add;
+}
 let screens = 0;
 
 /** Everything wrong with what is on the page now (runs in the page). `root`: only inside it (an open sheet). */
@@ -38,7 +61,8 @@ function look(rootSel) {
     const st = getComputedStyle(e);
     const r = e.getBoundingClientRect();
     // (A very long name in the header ends in "..." on purpose, docs/SITE_RULES.md.)
-    if (!strip(e) && !e.closest('[class*="ticker"], [class*="marquee"], header h1')) {
+    // (A long tournament name on the organizer's card shrinks, then ends in "..." on a phone narrower than Alex's: Zip 146.)
+    if (!strip(e) && !e.closest('[class*="ticker"], [class*="marquee"], header h1') && !(vw < 420 && e.matches('.tm-hc-name'))) {
       if (r.right > vw + 1 || r.left < -1) out.push(`past the edge: ${name(e)}`);
       for (let p = e; p && p !== root.parentElement; p = p.parentElement) {
         const ps = getComputedStyle(p);
@@ -65,6 +89,20 @@ function look(rootSel) {
     if (!card || !last) continue;
     const edge = card.getBoundingClientRect().right - parseFloat(getComputedStyle(card).paddingRight);
     if (last.getBoundingClientRect().right > edge + 2) out.push(`balls past the card's edge: ${name(card)}`);
+  }
+  // Zip 194: the round badge on a date tile's corner never covers the day word (TONIGHT lost its T on the organizer's cards).
+  for (const badge of root.querySelectorAll('[data-cr-badge], .tile-check')) {
+    const tag = badge.parentElement?.querySelector('.day-tag');
+    if (!tag || !seen2(badge) || !seen2(tag)) continue;
+    const words = document.createRange();
+    words.selectNodeContents(tag);
+    const t = words.getBoundingClientRect();
+    const c = badge.getBoundingClientRect();
+    const size = parseFloat(getComputedStyle(tag).fontSize);
+    // The capital letters themselves: about 0.73 of the letter size, centered in the line.
+    const top = t.top + (t.height - size * 0.73) / 2;
+    const far = Math.hypot(c.left + c.width / 2 - Math.min(t.right, c.left + c.width / 2), c.top + c.height / 2 - top);
+    if (far < c.width / 2 - 0.75) out.push(`the badge covers ${Math.round((c.width / 2 - far) * 10) / 10} px of "${tag.textContent}"`);
   }
   // Two pieces of words, or words and a button beside them, drawn on top of each other in one card.
   for (const card of root.querySelectorAll('article, .card, dialog[open] .sheet-body')) {
@@ -107,8 +145,14 @@ function look(rootSel) {
 async function main() {
   mkdirSync(SHOTS, { recursive: true });
   const b = await boot({ name: `zip181-sweep-${process.env.E2E_PORT || 5481}`, port: Number(process.env.E2E_PORT) || 5481, seedIso: '2026-12-22T14:00:00.000Z', nowMs: NOW, calm: false, stages: true });
+  // Zip 194: SWEEP_TEXT=130 looks at every screen with the phone's Larger Text (the same way e2e/zip18.cjs does it).
+  const text = Number(process.env.SWEEP_TEXT ?? 100);
   const note = async (p, where, w, scheme, root, tag) => {
     screens++;
+    if (text !== 100) {
+      await p.page.addStyleTag({ content: `html { font-size: ${text}% !important; } body { font-size: ${(17 * text) / 100}px !important; }` });
+      await p.page.waitForTimeout(400);
+    }
     for (const x of [...(await p.page.evaluate(look, root)), ...p.errors.splice(0).map((e) => `page error: ${e}`)]) {
       const k = `${where} | ${x}`;
       problems.set(k, [...(problems.get(k) ?? []), `${w}${scheme[0]}`]);
@@ -143,6 +187,8 @@ async function main() {
   for (const [who, name] of [['Christopher Vanderberg', 'Bartholomew'], ['Christopher Vanderberg', 'Lee'], ['Christopher Vanderberg', 'Cam'], ['Sage', 'Theodora']]) await b.call('POST', `/api/admin/sessions/${two}/guest`, { playerId: id(who), name });
   // Tonight's 2 court game is full: 12 in with guests.
   for (const [who, name] of [['Vic', 'Sam'], ['Vic', 'Kit'], ['Vic', 'Max'], ['Wren', 'Billy']]) await b.call('POST', '/api/admin/sessions/00000172-0000-4000-8000-000000000001/guest', { playerId: id(who), name });
+  const added = asLive(b.dbFile);
+  console.log(`  switched on as on live: ${added.join(', ') || 'nothing missing'}`);
   const later = d.sessions.filter((s) => Date.parse(s.startsAt) > NOW + 14 * 86_400_000 && !s.state.flags.canceled);
   if (!later.length) throw new Error('no game two weeks out');
   const weeks = d.sessions.filter((s) => Date.parse(s.startsAt) > NOW).map((s) => Math.floor((Date.parse(s.startsAt) - NOW) / (7 * 86_400_000)));

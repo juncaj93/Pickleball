@@ -3946,6 +3946,12 @@ section[aria-labelledby='sessions-title'] > .week-break:first-of-type {
   margin-bottom: 0;
 }
 
+/* Zip 194: Settings > Advanced > Access: the group word sat right under the checkbox, and Replace private link touched the link's box. */
+details.advanced[data-adv='access'] > .field,
+details.advanced > code.link + .btn {
+  margin-top: 12px;
+}
+
 details.advanced > summary {
   min-height: 44px;
   display: flex;

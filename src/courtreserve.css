@@ -22,6 +22,14 @@
   width: 12px;
   height: 12px;
 }
+/* Zip 194: on an open card the badge covered the T of TONIGHT (and touched TMRW). With a day word it sits 4 px higher, and TONIGHT 2 px to the
+   left, so they never meet. */
+.cr86 .cr-tilecol:has(.day-tag) .cr-badge {
+  top: -13px;
+}
+:root[data-tonight-glow] .cr86 .cr-tilecol .tile .day-tag.tonight {
+  padding-right: 4px;
+}
 /* Booked: the Court button's green. Inside the booking window with no court: the Book button's blue (yellow is retired here).
    Booking not open yet: the "Opens 12/8" button's gray. */
 .cr-badge.tone-ok {
