@@ -705,9 +705,9 @@ describe('Settings > Feature switches > "Error alerts", and the TEST button', ()
     const migrations = readFileSync('server/errorAlerts.ts', 'utf8');
     expect(migrations).not.toMatch(/CREATE TABLE|ALTER TABLE/);
   });
-  it('the Settings row and test button are in both lists of Feature switches', () => {
+  it('the Settings row and test button are in Feature switches', () => {
     const tsx = readFileSync('src/pages/admin/SettingsTab.tsx', 'utf8');
-    expect(tsx.match(/<ErrorAlertsRow ctx=\{ctx\} auto=\{auto\} \/>/g)).toHaveLength(2);
+    expect(tsx.match(/<ErrorAlertsRow ctx=\{ctx\} auto=\{auto\} \/>/g)).toHaveLength(1);
     expect(tsx).toContain("'Sending…' : 'Send test'");
   });
 });

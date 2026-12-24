@@ -53,7 +53,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // Zip 182: script 153.4 to 153.8, total 189.4 to 189.8 on purpose (measured 153.6): the credit alert says whose money it is when guests are in it.
 // Zip 183: script 153.8 to 154.1, total 189.8 to 190.1 on purpose: a Pickup tourney's card at the top of Home, in the saved first
 // view too, and Home following its night, about 0.25 KB gzipped (the night's screens themselves stay in the tournament file).
-export const BUDGET = { scriptKB: 154.1, styleKB: 36.5, pageKB: 1.5, totalKB: 190.1 };
+// Zip 186: 154.1 to 154.2. No player code changed (the built files differ only in file names and the short names the build picks, 33 bytes; main was at 154.0996).
+export const BUDGET = { scriptKB: 154.2, styleKB: 36.5, pageKB: 1.5, totalKB: 190.1 };
 
 const ROOT = join(__dirname, '..');
 let split = '';

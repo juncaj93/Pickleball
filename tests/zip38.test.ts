@@ -561,16 +561,16 @@ describe('Part C: the 3-way switch (CHRISTMAS_SKIN: Off, Just me, Everyone; ship
     expect(preview).toMatch(/^CHRISTMAS_SKIN_PREVIEW = "on"$/m);
     expect(allowedOnBoth('CHRISTMAS_SKIN')).toBe(true); // Zip 45: no line needed (missing = allowed)
   });
-  it('History words and the Settings row: a 3-way control on top of both Feature switches lists (no deploy needed)', () => {
+  it('History words and the Settings row: a 3-way control, newest switch first (Zip 186) (no deploy needed)', () => {
     const line = (action: string) => activityText({ id: 'x', action, details: {}, actorLabel: 'organizer', at: '2026-11-12T20:00:00.000Z', sessionId: null, playerId: null } as never, 'America/Detroit', 'Alex');
     expect(line('christmas_skin_everyone')).toBe('Alex switched “Christmas skin” to Everyone');
     expect(line('christmas_skin_me')).toBe('Alex switched “Christmas skin” to Just me');
     expect(line('christmas_skin_off')).toBe('Alex switched “Christmas skin” off');
     const src = readFileSync(new URL('../src/pages/admin/SettingsTab.tsx', import.meta.url), 'utf8');
-    expect(src.match(/<ChristmasSkinRow /g)?.length).toBe(2);
+    expect(src.match(/<ChristmasSkinRow /g)?.length).toBe(1);
     expect(src).toContain('/api/admin/christmas-skin-switch');
     for (const label of ["label: 'Off'", "label: 'Just me'", "label: 'Everyone'"]) expect(src).toContain(label);
-    expect(src).toMatch(/<ChristmasSkinRow ctx=\{ctx\} auto=\{auto\} \/>\s*<CheaperFixRow/);
+    expect(src).toMatch(/<CheaperFixRow ctx=\{ctx\} auto=\{auto\} \/>\s*<ChristmasSkinRow/);
   });
   it('the skin is a skin: the CSS sits under the theme attribute or the logo button, and the admin screens never set it', () => {
     const css = readFileSync(new URL('../src/skin/christmas.css', import.meta.url), 'utf8');

@@ -232,12 +232,13 @@ async function markPaid(w: World, name: string, sid: string) {
   // player's own I paid that landed at the same moment.
   const res = await w.org.call('POST', `/api/admin/sessions/${sid}/payment`, { playerId: w.ids[name], paid: true, cents });
   const rows = w.app.db.raw
-    .prepare("SELECT id FROM admin_audit_log WHERE session_id = ? AND action = 'marked_paid' AND details_json LIKE '%cashCents%' AND details_json LIKE ?")
+    .prepare("SELECT id, json_extract(details_json, '$.cashCents') AS cash FROM admin_audit_log WHERE session_id = ? AND action = 'marked_paid' AND details_json LIKE '%cashCents%' AND details_json LIKE ?")
     .all(sid, `%"player":"${name}"%`) as any[];
   for (const x of rows) {
     if (MARKED.has(x.id)) continue;
     MARKED.add(x.id);
-    w.cash += cents;
+    // The line's own amount: this may be the line of another tap, paused after its mark was saved (Zip 186 looks at Venmo payments then).
+    w.cash += Number(x.cash);
   }
   return res;
 }

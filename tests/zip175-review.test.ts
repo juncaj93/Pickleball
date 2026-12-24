@@ -83,7 +83,7 @@ describe('a Pick who card stays while somebody it could be still owes', () => {
     await w.markPaid(w.games[0].id, 'Ryan T.');
     expect(await w.cards()).toEqual([]);
   });
-  it('two games that day, two payments: marking one game keeps both cards until the other is paid too', async () => {
+  it('two games that day, two payments: marking a game answers one of them, and marking the other the second', async () => {
     const w = await world();
     const [a, b] = w.games;
     const at = Date.parse(a.startsAt) + 3 * 3600_000;
@@ -93,7 +93,8 @@ describe('a Pick who card stays while somebody it could be still owes', () => {
     for (let i = 0; i < 2; i++) await w.send({ from: 'Blair Stone', amount: '$14.00', who: 'Blair' });
     w.app.advance(60_000);
     await w.markPaid(a.id, 'Blair');
-    expect(await w.cards()).toHaveLength(2);
+    // Zip 186: one mark by hand answers one payment.
+    expect(await w.cards()).toHaveLength(1);
     await w.markPaid(b.id, 'Blair');
     expect(await w.cards()).toEqual([]);
   });
@@ -310,7 +311,7 @@ describe('money that never came is never counted', () => {
       expect(w.pot('Blair')).toBe(0);
     }
   });
-  it('his share marked by hand, then he taps I paid for the guest: the old $14 card never opens by itself', async () => {
+  it('his share marked by hand, then he taps I paid for the guest: the old $14 is answered, never offered again', async () => {
     const w = await pair();
     await w.iPaid(w.games[0].id, 'Ryan');
     await send14(w);
@@ -321,10 +322,9 @@ describe('money that never came is never counted', () => {
     expect(share.status, share.text).toBe(200);
     w.app.advance(1000);
     await w.iPaid(w.games[0].id, 'Ryan');
-    // It may be the money Alex counted by hand, so it is not the likely one; the guest's $14 is still there to pick (Zip 186).
-    const [now] = await w.cards();
-    expect(now).toMatchObject({ id: c.id, action: 'pick', pick: { fits: [{ name: 'Ryan' }] } });
-    expect(now.pick).not.toHaveProperty('likely');
+    // It is the money Alex counted by hand (Zip 186, server/venmoHand.ts): green in Settings, and nothing more can be marked with it.
+    expect((await w.cards()).filter((x) => x.id === c.id)).toEqual([]);
+    expect((await w.rows())[0]).toMatchObject({ id: c.id, state: 'paid' });
   });
   it('a guest spot still owed after a late drop: $14 of $28 fits nothing, $28 does', async () => {
     const w = await pair();
