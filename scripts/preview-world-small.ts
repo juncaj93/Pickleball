@@ -112,7 +112,7 @@ export async function buildSmallPreview(
   /** `zip63`: Zip 60's profile, then the Tournament test page's "Countdown: 2 days left" stage (tickets open, 6 paid; Vic sees the pay countdown). */
   /** `zip60`: Zip 60's profile (the players vote the format): the Zip 55 profile with NO tournament open (Alex taps Create, the default is "Let players vote"; the Tournament test page has the vote stages). */
   /** `zip66`: one more of last month's games, played by Vic, Reese, Rowan and Wren (Zip 66's "Not signed up" row: who played lately). */
-  opts: { calm?: boolean; zip49?: boolean; zip51?: boolean; zip55?: boolean; zip56?: boolean; zip60?: boolean; zip63?: boolean; zip66?: boolean; zip133?: boolean; zip140?: boolean; zip141?: boolean; zip145?: boolean; zip169?: boolean; zip172?: boolean; zip179?: boolean; zip182?: boolean; zip183?: boolean; zip186?: boolean; zip188?: boolean } = {},
+  opts: { calm?: boolean; zip49?: boolean; zip51?: boolean; zip55?: boolean; zip56?: boolean; zip60?: boolean; zip63?: boolean; zip66?: boolean; zip133?: boolean; zip140?: boolean; zip141?: boolean; zip145?: boolean; zip169?: boolean; zip172?: boolean; zip179?: boolean; zip182?: boolean; zip183?: boolean; zip186?: boolean; zip188?: boolean; zip192?: boolean } = {},
 ): Promise<Seed> {
   const keep: string[] = [];
   /** Zip 38 (Christmas skin): the games the player screens need to show it (tonight, tomorrow); kept in the calm profile, hidden from the organizer's lists. */
@@ -914,6 +914,27 @@ export async function buildSmallPreview(
         delete w.env.PREVIEW_CALM;
       }
       summary.unshift('Zip 172 (start here): two 2-court games. Tonight (or tomorrow 7 PM): Court 15+16, 8 in (View as Vic, Drop out: admin Home shows the Telegram it would send). In 2 days: 2 courts, no court numbers, 5 in');
+    }
+    // Zip 192 (🎾192.tidy): three players, one card each (their links need ?alerts=all: the calm preview hides alert cards). After the
+    // money note's row (dated N), so the clear is new enough to be a note.
+    if (opts.zip192) {
+      w.now = N + 60_000;
+      await refresh();
+      const soon = Math.ceil((N + 9 * HOUR) / (30 * 60_000)) * 30 * 60_000;
+      const lateDrop = async (who: string) => {
+        const g = await makeLate(soon);
+        await setCourt(g, 'booked');
+        for (const n of [who, 'Quinn', 'Vic', 'Sage']) await join(n, g);
+        await (await w.pick(who)).ok('POST', `/api/sessions/${g.id}/withdraw`, {});
+        return g;
+      };
+      const noted = await lateDrop('Parker');
+      await join('Rowan', noted);
+      const cleared = await lateDrop('Wren');
+      await w.org.ok('POST', `/api/admin/sessions/${cleared.id}/late-fee`, { playerId: w.ids.Wren, why: 'sub' });
+      await w.org.ok('PUT', '/api/admin/adjust-credit-switch', { on: true });
+      await w.org.ok('POST', `/api/admin/players/${w.ids.Zoe}/credit-adjust`, { direction: 'add', cents: 500, seen: 0, reason: 'Thanks for bringing balls' });
+      summary.unshift('Zip 192 (start here), links need ?alerts=all: Parker (Rowan took your spot), Wren (You no longer owe $14), Zoe (credit adjusted, nothing owed)');
     }
     // Zip 188 (🎾188.autofinal): opens on step a, a game that ended an hour ago.
     if (opts.zip188) {

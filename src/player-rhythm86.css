@@ -25,7 +25,7 @@ main.page > .m-ptr:first-child + .tc-wrap {
 
 /* Zip 192 (Player screen tidy). A "card" is the tournament card or an alert above the games list. Under the header: the same 2 px whatever
    the first card is. Between cards: tournament to alert 10 px, alert to alert 8 px. The list's first heading sits 3 px higher than the 10 px
-   page gap under ONE card, 5 px higher under two or more. With no card, nothing moves. Only the player's list page (it has .schedule, or
+   page gap under ONE card, 5 px higher under two or more. With no card, the heading row and everything under it sit 8 px higher than before. Only the player's list page (it has .schedule, or
    game night's "Show future games"); everything else that leaned on the old 20 px gap keeps its old distance below. */
 html main.page:is(:has(> .schedule), :has(> [data-future-toggle])) {
   gap: 10px;
@@ -64,6 +64,22 @@ html main.page > [data-saved-lead][data-cards='1'] + .schedule > .week-break:fir
 html main.page:is(:has(> :is(.ac, .ts-bars, .tc-wrap, [data-tour-congrats], .hs-tip) ~ :is(.ac, .ts-bars, .tc-wrap, [data-tour-congrats], .hs-tip)), :has(> .tc-wrap > :not(dialog) ~ :not(dialog)), :has(> .ts-bars > .ac ~ .ac)) > .schedule > .week-break:first-child,
 html main.page > [data-saved-lead][data-cards='2'] + .schedule > .week-break:first-child {
   margin-top: -5px;
+}
+/* No card at all: 8 px higher than the heading's own 2 px (the live page, and the saved first view, whose box says how many cards it holds). */
+html main.page:not(:has(> :is(.ac, .ts-bars, .tc-wrap, [data-tour-congrats], .hs-tip)), :has(> [data-saved-lead][data-cards]), :has(> [data-saved-above] > :is(.ac, .ts-bars, .tc-wrap, [data-tour-congrats], .hs-tip))) > .schedule > .week-break:first-child {
+  margin-top: -6px;
+}
+/* Moved up, the row would take the bottom of the header buttons' 44 px tap areas: the row itself takes no taps, and "All games" reaches down
+   instead of up (still 44 px). */
+html main.page:not(:has(> :is(.ac, .ts-bars, .tc-wrap, [data-tour-congrats], .hs-tip)), :has(> [data-saved-lead][data-cards]), :has(> [data-saved-above] > :is(.ac, .ts-bars, .tc-wrap, [data-tour-congrats], .hs-tip))) > .schedule > .week-break:first-child {
+  pointer-events: none;
+}
+html main.page:not(:has(> :is(.ac, .ts-bars, .tc-wrap, [data-tour-congrats], .hs-tip)), :has(> [data-saved-lead][data-cards]), :has(> [data-saved-above] > :is(.ac, .ts-bars, .tc-wrap, [data-tour-congrats], .hs-tip))) > .schedule > .week-break:first-child .filter-toggle {
+  pointer-events: auto;
+}
+html main.page:not(:has(> :is(.ac, .ts-bars, .tc-wrap, [data-tour-congrats], .hs-tip)), :has(> [data-saved-lead][data-cards]), :has(> [data-saved-above] > :is(.ac, .ts-bars, .tc-wrap, [data-tour-congrats], .hs-tip))) > .schedule > .week-break:first-child .filter-toggle::before {
+  top: -4px;
+  bottom: -14px;
 }
 html main.page > .schedule + .btn.ghost.block {
   margin-top: 2px;
