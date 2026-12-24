@@ -3,7 +3,7 @@ import { ActingOthersCard } from './admin/ActingOthers';
 import { InstantContext, useInstant, useInstantRoot, useInstantTracker } from '../InstantTaps';
 import { type ActOptions, opTap, useAction } from './admin/action';
 import { type CSSProperties, Fragment, type FormEvent, lazy, type ReactElement, type ReactNode, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { AdminDashboard, AdminSessionView } from '../../shared/api';
+import type { AdminDashboard } from '../../shared/api';
 import { SuggestionCards } from './admin/SuggestionCards';
 import { courtCards } from './admin/doNow';
 import { CourtReserveCards } from './admin/CourtReserveCards';
@@ -25,7 +25,7 @@ import { ModeButton, TopBar } from '../Shell';
 import { CourtReserveLink, DollarIcon, Empty, ErrorState, GearIcon, HistoryIcon, HomeIcon, Notice, PeopleIcon, Sheet, useToast } from '../ui';
 import { useZip7Root } from '../zip7';
 import { setSiteName } from '../siteName';
-import { AcIcon, AcTitle, AlertCard } from '../AlertCard';
+import { AcIcon, AcTitle, AcX, AlertCard } from '../AlertCard';
 import { useAdminMotion, useDetailsEase, useMotion, useSwitchStretch } from '../motion';
 import { PlayerHome } from './PlayerHome';
 import { AdminLoadingScreen } from './AdminLoading';
@@ -38,9 +38,9 @@ import { CourtsChoice } from './admin/CourtsChoice';
 import { olderTaps } from './admin/olderGames';
 import { type SheetKind, SessionCard, SessionSheets } from './admin/Sessions';
 import { QuickHomeCards } from './admin/QuickTourney';
-import { buildTodo, homeBadgeCount, lateDrops, type TodoItem } from './admin/todo';
+import { buildTodo, homeBadgeCount, lateDrops, todoClosed, type TodoItem, todoX } from './admin/todo';
 import { isLongName, namesInOrder } from '../../shared/nameOrder';
-import { dismissAlert, setClosedAlerts, useAlertDismissals } from './admin/alertDismiss';
+import { dismissAlert, hideAll, setClosedAlerts, useAlertDismissals } from './admin/alertDismiss';
 import { isAlertDismissed } from './admin/alertDismissCore';
 import { FinalizeCard, PayCheckCard, PaymentClaimCard, RefundRequestCard, VenmoCardCard } from './admin/HomeCards';
 import { VenueAlertCards } from './admin/VenueAlert';
@@ -486,7 +486,7 @@ function Dashboard({ d, reload, quiet, live }: { d: AdminDashboard; reload: () =
         }
       />
       {tab !== 'settings' && !r2 && <UpdatedLine at={checkedAt} />}
-      <main className={`page has-tabs stack-lg${tab === 'settings' ? '' : ' admin-page'}`}>
+      <main className={`page has-tabs stack-lg${tab === 'settings' ? '' : ' admin-page'}${tab === 'home' ? ' admin-home' : ''}`}>
         {tab === 'home' && <HomeTab key={fresh} ctx={ctx} onHistory={() => pickTab('history')} />}
         {tab === 'players' && <TabSlot key={fresh} id="players" ctx={ctx} />}
         {tab === 'money' && <TabSlot key={fresh} id="money" ctx={ctx} />}
@@ -601,7 +601,9 @@ function HouseCards({ cards }: { cards: AdminDashboard['house'] }) {
 function HomeTab({ ctx, onHistory }: { ctx: AdminCtx; onHistory?: () => void }) {
   const nowMs = useServerNow(ctx.d.now);
   // Zip 160: the moving clock, so a Check card shows 5 minutes after the tap without a new load.
-  const items = buildTodo(ctx.d, nowMs);
+  // Zip 193: a card closed with its X is out until something about it changes.
+  const closed = useAlertDismissals();
+  const items = buildTodo(ctx.d, nowMs).filter((i) => !todoClosed(i, closed));
   // Order: refund requests, then "Do this now", then games to finalize, then the text cards, then the rest.
   // Money that waits on the organizer's answer: cash-out requests and unconfirmed I paid on seats that left.
   // Zip 160: the Check cards ("Check Ryan's $14") join them, after the cash outs and older claims, newest first.
@@ -619,6 +621,9 @@ function HomeTab({ ctx, onHistory }: { ctx: AdminCtx; onHistory?: () => void }) 
   // Preview only (shared/previewCalm.ts): just this zip's cards (Zip 35: Second Chance) and the games list; no money piles ("who hasn't paid",
   // Mark paid, Request, Remind), no Finalize cards. ?alerts=all shows every card.
   if (ctx.d.previewCalm === true) {
+    // The stage games' own cards only (Zip 193: who hasn't paid, the texts and a late drop too).
+    const own = ctx.d.sessions.filter((x) => calmStageGame(x.id));
+    const stage = own.length > 0 && { ...ctx, d: { ...ctx.d, sessions: own } };
     return (
       <>
         {/* Zip 123 "Alerts cleanup" (only while on): every score is in, and prizes over the ticket money, at the very top. */}
@@ -667,10 +672,12 @@ function HomeTab({ ctx, onHistory }: { ctx: AdminCtx; onHistory?: () => void }) 
         <SecondChanceHome ctx={ctx} />
         <UnpaidTextSheet ctx={ctx} />
         {/* Zip 133: "Did you guys play?" and Finalize for the 133 stage's games only (shared/previewCalm.ts calmStageGame). */}
-        {ctx.d.sessions.some((x) => calmStageGame(x.id)) && <DoNowCard ctx={{ ...ctx, d: { ...ctx.d, sessions: ctx.d.sessions.filter((x) => calmStageGame(x.id)) } }} hideBook />}
-        {first.some((i) => 'session' in i && calmStageGame(i.session.id)) && (
+        {stage && <DoNowCard ctx={stage} hideBook />}
+        {stage && <OwedVenmoCards ctx={stage} />}
+        {stage && <SuggestionCards ctx={stage} />}
+        {[...first, ...rest].some((i) => 'session' in i && calmStageGame(i.session.id)) && (
           <section className="stack" aria-label="After the game">
-            {first
+            {[...first, ...rest]
               .filter((i) => 'session' in i && calmStageGame(i.session.id))
               .map((item) => (
                 <TodoCard key={key(item)} ctx={ctx} item={item} />
@@ -746,10 +753,6 @@ function HomeTab({ ctx, onHistory }: { ctx: AdminCtx; onHistory?: () => void }) 
 }
 
 
-function when(s: AdminSessionView, tz: string) {
-  return `${formatShortDate(s.startsAt, tz)} · ${formatTimeRange(s.startsAt, s.endsAt, tz)}`;
-}
-
 function TodoCard({ ctx, item }: { ctx: AdminCtx; item: TodoItem }) {
   const tz = ctx.d.group.timezone;
   const toast = useToast();
@@ -787,6 +790,7 @@ function TodoCard({ ctx, item }: { ctx: AdminCtx; item: TodoItem }) {
             <AcIcon name="owe" />
             <AcTitle as="h3">{label}</AcTitle>
             {date && <span className="mp-date">{date}</span>}
+            <AcX label={label} onX={() => hideAll(todoX(item))} />
           </div>
           <MarkPaidRows
             ctx={ctx}
@@ -845,68 +849,39 @@ function TodoCard({ ctx, item }: { ctx: AdminCtx; item: TodoItem }) {
   if (item.kind === 'pay_check') return <PayCheckCard ctx={ctx} c={item.check} />;
   if (item.kind === 'finalize') return <FinalizeCard ctx={ctx} s={item.session} />;
 
+  // Zip 193: one card per person, "Joe dropped late" / "Tue, Dec 22 · 4:10 PM · $14 is credit now"; its X says "seen" (what Done did).
+  // Late fees (shared/lateFees.ts rule 8): a drop whose $14 is owed or kept has Clear and "Find a sub" instead, and no X: clearing is how it
+  // ends (a debt made while the switch was on stays until it is cleared or paid). Nothing owed: the X, with late fees on or off.
   const s = item.session;
-  const title = 'Late drop';
-  // Late fees (shared/lateFees.ts rule 8): "Find a sub" and Clear replace Done while the switch is on, or while any of
-  // these late drops still owes (a debt made while it was on stays until it is cleared or paid).
-  const feeMode = ctx.d.lateFees === true || lateDrops(s).some((r) => r.lateFee);
-  return (
-    <article className={cards ? 'ac ac-gray' : 'card stack'} aria-label={`${title}: ${formatShortDate(s.startsAt, tz)}`} {...(cards ? { 'data-alert-card': 'gray' } : {})}>
-      {cards ? (
-        <div className="ac-row">
-          <AcIcon name="info" />
-          <div className="ac-text">
-            <AcTitle as="h3">{title}</AcTitle>
-            <div className="ac-sub">{when(s, tz)}</div>
-          </div>
-        </div>
-      ) : (
+  return lateDrops(s).map((r) => {
+    const title = `${r.isOrganizer ? 'You' : r.name} dropped late`;
+    const sub = [formatDateTime(r.lateDropAt!, tz).replace(/, (?=\d+:)/, ' · '), r.lateFee ? (r.lateFee.paid ? `${formatPrice(r.paymentAmountCents ?? 0)} stays on the game` : `owes ${formatPrice(r.lateFee.oweCents)}`) : r.creditBackCents > 0 && `${formatPrice(r.creditBackCents)} is credit now`].filter(Boolean).join(' · ');
+    const fee = !!r.lateFee;
+    const seen = () => void act(() => api('POST', `/api/admin/sessions/${s.id}/late-drop-done`, { playerId: r.playerId }), 'Alert hidden');
+    const buttons = fee && (
+      <>
+        <ClearChoices ctx={ctx} s={s} r={r} />
+        <FindSubLink ctx={ctx} s={s} />
+      </>
+    );
+    return cards ? (
+      <AlertCard key={r.playerId} tone="gray" icon="info" titleAs="h3" title={title} sub={sub} label={title} onX={fee || busy ? undefined : seen} actions={buttons || undefined} data={{ 'data-late-drop': r.name }} />
+    ) : (
+      <article key={r.playerId} className="card stack" aria-label={title} data-late-drop={r.name}>
         <div>
           <h3>{title}</h3>
-          <div className="small muted">{when(s, tz)}</div>
+          <div className="small muted">{sub}</div>
         </div>
-      )}
-      <ul className={cards ? 'rows ac-body' : 'rows'}>
-        {lateDrops(s).map((r) => (
-          <li key={r.playerId}>
-            <span className="who">
-              <span>
-                <span className="late-tag">Late drop</span> <strong>{r.name}</strong>
-              </span>
-              <span className="small muted">
-                dropped {formatDateTime(r.lateDropAt!, tz)}
-                {r.lateFee
-                  ? r.lateFee.paid
-                    ? ` · their ${formatPrice(r.paymentAmountCents ?? 0)} stays on the game unless someone takes the spot`
-                    : ` · ${r.isOrganizer ? 'you owe' : 'owes'} ${formatPrice(r.lateFee.oweCents)} unless someone takes the spot`
-                  : r.creditBackCents > 0
-                    ? ` · ${formatPrice(r.creditBackCents)} is their credit now`
-                    : ''}
-              </span>
-            </span>
-            {feeMode && <ClearChoices ctx={ctx} s={s} r={r} />}
-          </li>
-        ))}
-      </ul>
-      {feeMode ? (
-        <div className="inline-links">
-          <FindSubLink ctx={ctx} s={s} />
-        </div>
-      ) : (
-      <button
-        className={cards ? 'ac-btn ac-out ac-done' : 'btn small ghost'}
-        disabled={busy}
-        onClick={() =>
-          act(async () => {
-            for (const r of lateDrops(s)) await api('POST', `/api/admin/sessions/${s.id}/late-drop-done`, { playerId: r.playerId });
-          }, 'Done')
-        }
-      >
-        Done
-      </button>
-      )}
-    </article>
-  );
+        {buttons ? (
+          <div className="inline-links">{buttons}</div>
+        ) : (
+          <button className="btn small ghost" disabled={busy} onClick={seen}>
+            Hide
+          </button>
+        )}
+      </article>
+    );
+  });
 }
 
 /** Sessions before the first session date, with "Show this session". */

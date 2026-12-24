@@ -172,12 +172,12 @@ describe('items 6, 8 and 9: the words', () => {
   });
 
   it('the two cards\' words', () => {
-    expect(tourDoneWords('The Cold Open')).toEqual({ title: 'The Cold Open: every score is in', sub: 'Finish it: who played, winners, standings and prizes.' });
+    expect(tourDoneWords('The Cold Open')).toEqual({ title: 'Cold Open', sub: 'Finalize winners and prizes' });
     expect(prizesOver({ prizeCents: 6000, ticketsCents: 4800, refunded: true })).toBe(true);
     expect(prizesOver({ prizeCents: 6000, ticketsCents: 4800, refunded: false })).toBe(false);
     expect(prizesOver({ prizeCents: 4800, ticketsCents: 4800, refunded: true })).toBe(false);
     expect(prizesOver({ prizeCents: 0, ticketsCents: 0, refunded: true })).toBe(false);
-    expect(prizesOverWords(6000, 4850)).toEqual({ title: 'Prizes are more than the ticket money', sub: 'After a refund: prizes $60, tickets $48.50. Nothing changes until you do.' });
+    expect(prizesOverWords(6000, 4850)).toEqual({ title: 'Prizes > tickets', lines: ['Prizes = $60', 'Tickets = $48.50'] });
   });
 });
 

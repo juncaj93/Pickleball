@@ -1,14 +1,14 @@
 import { type ReactNode, useState } from 'react';
-import { AcIcon, AcTitle } from '../../AlertCard';
+import { AcIcon, AcTitle, AcX } from '../../AlertCard';
+import { DismissX } from './DismissX';
 import type { AdminRosterEntry, AdminSessionView } from '../../../shared/api';
 import { formatPrice } from '../../../shared/money';
 import { siteAddress, smsHref } from '../../../shared/messages';
 import { paymentTextR2 } from '../../../shared/textsR2';
-import { formatShortDate, formatTime, formatWeekdayShort, localParts } from '../../../shared/time';
+import { formatShortDate, cardTime, formatWeekdayShort, localParts } from '../../../shared/time';
 import { venmoRequestLinks } from '../../../shared/venmoRequest';
 import { api, isIOS, openVenmo } from '../../lib';
 import { Sheet, useToast } from '../../ui';
-import { DismissX } from './DismissX';
 import { dismissAlert, useAlertDismissals } from './alertDismiss';
 import { isAlertDismissed, owedAlertKey, owedAlertSig } from './alertDismissCore';
 import type { AdminCtx } from '../Admin';
@@ -48,6 +48,11 @@ export function OwedVenmoCards({ ctx }: { ctx: AdminCtx }) {
     <section className={ctx.d.alertCards === true ? 'ac-stack vr-cards' : 'stack vr-cards'} aria-label="Do this now: who hasn’t paid" data-vr-cards>
       {games.map(({ s, rows }) => {
         const undo = () => dismissAlert(owedAlertKey(s.id), owedAlertSig(s.startsAt, rows.map((r) => r.playerId)));
+        const x = `${formatWeekdayShort(s.startsAt, tz)}, ${rows.length} ${rows.length === 1 ? "hasn’t" : "haven’t"} paid`;
+        const hide = () => {
+          const back = undo();
+          toast('Alert hidden', 'ok', { keep: true, action: { label: 'Undo', onClick: back } });
+        };
         const amounts = new Set(rows.map((r) => r.owesCents + (r.extCents ?? 0)));
         const common = amounts.size === 1 ? rows[0].owesCents + (rows[0].extCents ?? 0) : null;
         return (
@@ -57,7 +62,7 @@ export function OwedVenmoCards({ ctx }: { ctx: AdminCtx }) {
               <div className="vr-title-wrap">
                 <VrTitle cards={ctx.d.alertCards === true}>
                   {formatWeekdayShort(s.startsAt, tz)}
-                  {games.filter((g) => dayKey(Date.parse(g.s.startsAt), tz) === dayKey(Date.parse(s.startsAt), tz)).length > 1 ? ` ${formatTime(s.startsAt, tz)}` : ''} game: {rows.length}{' '}
+                  {games.filter((g) => dayKey(Date.parse(g.s.startsAt), tz) === dayKey(Date.parse(s.startsAt), tz)).length > 1 ? ` ${cardTime(s.startsAt, s.startsAt, tz).start}` : ''}: {rows.length}{' '}
                   {rows.length === 1 ? "hasn’t" : "haven’t"} paid
                 </VrTitle>
                 <p className={ctx.d.alertCards === true ? 'small muted vr-sub ac-sub' : 'small muted vr-sub'}>
@@ -72,14 +77,7 @@ export function OwedVenmoCards({ ctx }: { ctx: AdminCtx }) {
               <button type="button" className={ctx.d.alertCards === true ? 'ac-btn vr-remind-ac' : 'vr-remind'} data-ac-tone={ctx.d.alertCards === true ? 'purple' : undefined} data-vr-remind onClick={() => setRemind(s.id)}>
                 Remind
               </button>
-              <DismissX
-                inline
-                label={`${formatWeekdayShort(s.startsAt, tz)} game, ${rows.length} ${rows.length === 1 ? "hasn’t" : "haven’t"} paid`}
-                onDismiss={() => {
-                  const back = undo();
-                  toast('Alert hidden', 'ok', { keep: true, action: { label: 'Undo', onClick: back } });
-                }}
-              />
+              {ctx.d.alertCards === true ? <AcX label={x} onX={hide} /> : <DismissX inline label={x} onDismiss={hide} />}
             </div>
             <ul className="mp-rows" aria-label={`Who owes for ${formatShortDate(s.startsAt, tz)}`} data-vr-rows>
               {rows.map((r) => (

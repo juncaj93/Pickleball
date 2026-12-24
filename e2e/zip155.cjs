@@ -132,14 +132,16 @@ async function main() {
         assert((await x.count()) === 1, `${name}: ${await x.count()} X buttons`);
         const r = await x.evaluate((el) => {
           const b = el.getBoundingClientRect();
-          return { w: b.width, h: b.height, right: b.right, vw: window.innerWidth, color: getComputedStyle(el).color };
+          const a = getComputedStyle(el, '::after');
+          const grow = el.classList.contains('ac-x') ? -2 * parseFloat(a.top) : 0; // Zip 193: the round X, its tap area 10 px past it
+          return { w: b.width + grow, h: b.height + grow, right: b.right, vw: window.innerWidth, color: getComputedStyle(el).color };
         });
         assert(r.w >= 44 && r.h >= 44, `${name}: X is ${r.w} x ${r.h}`);
         assert(r.right <= r.vw, `${name}: X past the edge`);
       }
       const title = await money.locator('.vr-title, .ac-title').first().boundingBox();
       assert(title && title.width > 60, `money title squeezed: ${title && title.width}`);
-      assert((await page.locator('.dn-card[data-task="cancel"] [data-dismiss]').count()) === 0, 'cancel card has an X');
+      assert((await page.locator('.dn-card[data-task="cancel"] [data-dismiss]').count()) === (await page.locator('.dn-card[data-task="cancel"]').count()), 'Zip 193: the cancel card has an X');
       await page.screenshot({ path: path.join(SHOTS, `zip155-home-${width}-${scheme}.png`) });
       await ctx.close();
     });

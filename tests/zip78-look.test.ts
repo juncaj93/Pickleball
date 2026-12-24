@@ -122,10 +122,10 @@ describe('Zip 78: no carets', () => {
 
 describe('Zip 78: names are never cut', () => {
   // Zip 90 (Alex, pictures 7 and 8): the player Home header's name ends in "…" only when the name alone can't fit on its one row.
-  it('no ellipsis cut-off except four lines that are not names (a link, a text preview, the label over the name, the Players tab’s gray line), and the player header’s name (Zip 90)', () => {
+  it('no ellipsis cut-off except three lines that are not names (a link, the label over the name, the Players tab’s gray line), and the player header’s name (Zip 90)', () => {
     // Zip 92 (Alex): a team or player name on the players' night screen that is one word wider than its column ends in "…" (never broken mid-word).
     // Zip 115 (Alex, after testing): the ticket's "Waiting on Parker" row stays one line; when tight only the partner's name ends in "…".
-    const allowed = ['.set-link', '.sg-preview', '.topbar .eyebrow', '.ph-head .title-line h1', '.tc-gd-tn > b', '.sl-name > b', '.tc-gd-pname > b', '.tc-rv-name', '.pp-wait-name', '.tm146-head .tm-hc-name', '.tm146-head .tm86-status'];
+    const allowed = ['.set-link', '.topbar .eyebrow', '.ph-head .title-line h1', '.tc-gd-tn > b', '.sl-name > b', '.tc-gd-pname > b', '.tc-rv-name', '.pp-wait-name', '.tm146-head .tm-hc-name', '.tm146-head .tm86-status'];
     // Zip 146 (Dec 9, Alex): the tournament card's one-line title and status line end in "…" only as the last resort, after shrinking to the 14 px / 11 px floor.
     const bad: string[] = [];
     for (const f of CSS)

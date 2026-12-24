@@ -9,7 +9,7 @@ import type { AdminCtx } from '../Admin';
 import { COURTRESERVE_BOOKING_URL } from '../../../shared/settings';
 import { formatShortDate, formatTime } from '../../../shared/time';
 import { courtCards, type CourtCard, type HomeTask, textHref, visibleTasks } from './doNow';
-import { dismissAlert, forgetAlerts, NIGHT, nightKey, useAlertDismissals } from './alertDismiss';
+import { dismissAlert, forgetAlerts, NIGHT, nightKey, useAlertDismissals, useX } from './alertDismiss';
 import { isAlertDismissed, outdated } from './alertDismissCore';
 import { DismissX } from './DismissX';
 import '../../do-now-admin.css';
@@ -56,18 +56,20 @@ export function DoNowCard({ ctx, hideBook }: { ctx: AdminCtx; hideBook?: boolean
   const adminUrl = `${window.location.origin}/admin`;
   const all = visibleTasks(ctx.d, nowMs, adminUrl);
   // The night-before text card has an X: hidden (Zip 182: on all of the organizer's devices) until the count changes (see alertDismiss.ts).
-  const nights = all.filter((t) => t.kind === 'night').map((t) => ({ key: nightKey(t.id), token: nightToken(ctx, t) }));
+  // Zip 193: every one of these cards has it (a checklist: until its next step).
+  const nights = all.map((t) => ({ key: nightKey(t.id), token: nightToken(ctx, t) }));
   const dismissed = useAlertDismissals();
   // A card that is gone, or about something else now, is forgotten: should the same situation come back, it shows again.
   const old = outdated(dismissed, NIGHT, nights);
   useEffect(() => forgetAlerts(old), [ctx.d, old.map((x) => `${x.key}=${x.token}`).join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
   const dismiss = (t: HomeTask) => void dismissAlert(nightKey(t.id), nightToken(ctx, t));
-  const tasks = all.filter((t) => !(t.kind === 'night' && isAlertDismissed(dismissed, nightKey(t.id), nightToken(ctx, t))));
+  const tasks = all.filter((t) => !isAlertDismissed(dismissed, nightKey(t.id), nightToken(ctx, t)));
   // Games never marked Booked: one court card each ("Court still needs to be booked", or after the game day "Did you guys play?").
   // hideBook (new layout): "Court still needs to be booked" lives on its game's own card instead of up here.
   // Zip 121 "CourtReserve sync" (only while on): its own No court booked card (Cancel / Keep / Remind me) replaces this one.
   const crSync = ctx.d.courtReserve !== undefined;
-  const courts = courtCards(ctx.d, nowMs, adminUrl).filter((c) => !((hideBook || crSync) && c.kind === 'book'));
+  const x = useX();
+  const courts = courtCards(ctx.d, nowMs, adminUrl).filter((c) => c.kind !== 'book' || !(hideBook || crSync || x(`book:${c.session.id}`, c.session.startsAt).gone));
   if (tasks.length === 0 && courts.length === 0) return null;
   const [first, ...rest] = tasks;
   const cards = ctx.d.alertCards === true;
@@ -105,6 +107,7 @@ function CourtCardView({ ctx, card }: { ctx: AdminCtx; card: CourtCard }) {
   // Date and start time: two games on one day (an extra game) never look the same.
   const day = `${formatShortDate(s.startsAt, ctx.d.group.timezone)} · ${formatTime(s.startsAt, ctx.d.group.timezone)}`;
   const cards = ctx.d.alertCards === true;
+  const x = useX()(`book:${s.id}`, s.startsAt);
   if (card.kind === 'book' && cards) {
     // Zip 11, Alert cards: the same card and the same CourtReserve link, as a blue (booking) card with Book on the right.
     return (
@@ -115,6 +118,7 @@ function CourtCardView({ ctx, card }: { ctx: AdminCtx; card: CourtCard }) {
         data={{ 'data-task': 'court_book', 'data-session': s.id }}
         title="Court still needs to be booked"
         sub={day}
+        onX={x.onX}
         action={
           <a className="ac-btn" href={COURTRESERVE_BOOKING_URL} target="_blank" rel="noopener noreferrer">
             Book
@@ -224,10 +228,11 @@ function CourtCardView({ ctx, card }: { ctx: AdminCtx; card: CourtCard }) {
   );
 }
 
-/** What the night-before card is about: the game's time, the number in and which text it offers. A change shows a dismissed card again. */
+/** What the card is about: the game's time, the number in and which text it offers. A change shows a dismissed card again. */
 function nightToken(ctx: AdminCtx, t: HomeTask): string {
   const s = ctx.d.sessions.find((x) => x.id === t.sessionId);
-  return `${s?.startsAt ?? ''}:${s?.confirmedCount ?? 0}:${t.buttons[0]?.label ?? ''}`;
+  const step = t.steps.find((st) => !st.done && st.enabled)?.id;
+  return `${s?.startsAt ?? ''}:${s?.confirmedCount ?? 0}:${t.buttons[0]?.label ?? ''}${step ? `:${step}` : ''}`;
 }
 
 function TaskCard({ ctx, task, nowMs, lead, onDismiss }: { ctx: AdminCtx; task: HomeTask; nowMs: number; lead?: boolean; onDismiss?: (t: HomeTask) => void }) {
@@ -235,8 +240,7 @@ function TaskCard({ ctx, task, nowMs, lead, onDismiss }: { ctx: AdminCtx; task: 
   if (!s) return null;
   // A checklist shows the buttons of its first open step only.
   const current = task.steps.find((st) => !st.done && st.enabled);
-  // Only the night-before text is a notice; cancel checklists need an answer.
-  const canDismiss = task.kind === 'night' && !!onDismiss;
+  const canDismiss = !!onDismiss;
   if (ctx.d.alertCards === true) return <TaskAlertCard ctx={ctx} task={task} nowMs={nowMs} current={current} onDismiss={canDismiss ? () => onDismiss!(task) : undefined} />;
   return (
     <article className={`card dn-card${lead ? ' lead' : ''}${canDismiss ? ' dismissible' : ''}`} data-task={task.kind} data-session={task.sessionId} aria-label={`Do this now: ${task.text}`}>

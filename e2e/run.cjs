@@ -561,9 +561,9 @@ async function main() {
       const todo = admin.locator('section[aria-labelledby="todo-title"]');
       if (await todo.count()) {
         await todo.getByRole('heading', { name: 'Needs attention' }).waitFor();
-        while ((await todo.getByRole('button', { name: 'Done', exact: true }).count()) > 0) {
+        while ((await todo.locator('[data-late-drop] button').count()) > 0) {
           const n = await todo.locator('article').count();
-          await todo.getByRole('button', { name: 'Done', exact: true }).first().click();
+          await todo.locator('[data-late-drop] button').first().click();
           await admin.waitForFunction((was) => document.querySelectorAll('section[aria-labelledby="todo-title"] article').length < was, n);
         }
       }
@@ -2454,12 +2454,11 @@ async function main() {
         await confirmDrop(f);
 
         await admin.reload();
-        const card = admin.getByRole('article', { name: /^Late drop/ });
-        await card.locator('.late-tag', { hasText: 'Late drop' }).first().waitFor();
-        await card.locator('.rows li', { hasText: 'Frankie' }).first().waitFor();
-        await card.locator('.rows li', { hasText: 'Frankie' }).first().getByText(/^dropped (Mon|Tue|Wed|Thu|Fri|Sat|Sun), [A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} (AM|PM)/).waitFor();
+        const card = admin.locator('[data-late-drop="Frankie"]');
+        // Zip 193: "Frankie dropped late" / "Tue, Dec 22 · 4:10 PM · $14 is credit now", only an X.
+        await card.getByText('Frankie dropped late').waitFor();
         // What Frankie paid is credit now, automatically: no Refund question on the card.
-        await card.locator('.rows li', { hasText: 'Frankie' }).first().getByText(/· \$14 is their credit now$/).waitFor();
+        await card.getByText(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), [A-Z][a-z]{2} \d{1,2} · \d{1,2}:\d{2} (AM|PM) · \$14 is credit now$/).waitFor();
         assert((await card.getByText(/Refund\?/).count()) === 0 && (await card.getByRole('link', { name: /^Refund/ }).count()) === 0 && (await card.getByRole('button', { name: /Mark refunded|Keep .* credit/ }).count()) === 0, 'the old Refund / Keep as credit choice is gone');
         // Frankie's phone: the line on that game, the chip in the header, the sheet's history.
         await f.reload();
@@ -2496,7 +2495,7 @@ async function main() {
         await sc.locator('.late-tag').waitFor();
         await sc.locator('.late-line').getByText(/Frankie \d{1,2}:\d{2} (AM|PM)/).waitFor();
         await admin.screenshot({ path: path.join(SHOTS, 'admin-late-drop.png'), fullPage: true });
-        await card.getByRole('button', { name: 'Done', exact: true }).click();
+        await card.getByRole('button', { name: 'Hide', exact: true }).click(); // the plain card (alert cards off)
         await card.waitFor({ state: 'detached' });
         // Logged, with the credit.
         await tab(admin, 'History').click();
@@ -4470,7 +4469,7 @@ async function main() {
         await p.goto(`${BASE}/admin`);
         await p.locator('[data-refund-request="Devon"]').waitFor();
         await p.locator(`[data-finalize="${wedFour.id}"]`).waitFor();
-        const HOME_ITEMS = CARD_ITEMS + ', h3, [data-finalize-preview], .not-now, .sg-preview, .sg-kind, .sg-who';
+        const HOME_ITEMS = CARD_ITEMS + ', h3, [data-finalize-preview], .not-now, .sg-kind, .sg-who';
         await look('Home', 'main article', HOME_ITEMS);
         await p.screenshot({ path: path.join(SHOTS, `after-game-home-${width}-${scheme}.png`) });
         await p.locator(`[data-finalize="${wedFour.id}"] [data-change-played]`).click();

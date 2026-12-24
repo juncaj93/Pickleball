@@ -9,7 +9,8 @@ import '../../venue-hours.css';
 import { type FormEvent, useState } from 'react';
 import { activeSpecials, dateKeyOf, type DayHours, MIDNIGHT, weekdayOfDate, type SpecialHours, type VenueHoursConfig } from '../../../shared/bookingHours';
 import { normalLine, readSpecial, readWeek, specialHint, specialLines, venueConflicts } from '../../../shared/venueHours';
-import { AlertCard } from '../../AlertCard';
+import { AcX, AlertCard } from '../../AlertCard';
+import { useX } from './alertDismiss';
 import { TimeButton } from './TimePicker';
 import { api, ApiError } from '../../lib';
 import { Notice, Sheet, useToast } from '../../ui';
@@ -320,20 +321,34 @@ export const OPEN_TOURNAMENT_TIME = 'pb:open-tournament-time';
  * or the hours change. Worked out here from what Home already has: no server call, no database trip.
  */
 export function VenueConflictCards({ ctx }: { ctx: AdminCtx }) {
+  const x = useX();
   const config = ctx.d.group.venueHours;
   if (ctx.d.bookingHours !== true || !config) return null;
   const tz = ctx.d.group.timezone;
   const t = ctx.d.tournaments === true ? (ctx.d.tournament ?? null) : null;
   const tour = t && t.status === 'tickets' && t.startSet && t.finalDate ? { id: t.id, date: t.finalDate, start: t.start, minutes: t.minutes } : null;
   const games = ctx.d.sessions.map((s) => ({ id: s.id, startsAt: s.startsAt, endsAt: s.endsAt, canceled: s.status === 'canceled', finalized: s.finalized !== null }));
-  const list = venueConflicts(config, games, tour, tz, Date.parse(ctx.d.now));
+  // Zip 193: Keep (a game) and the X (a tournament) hide it until its time or the venue hours change (the words say the hours).
+  const hide = (c: { key: string; id: string; title: string; sub: string }) => {
+    const g = games.find((s) => s.id === c.id);
+    return x(`hours:${c.key}`, `${c.title}|${c.sub}|${g ? `${g.startsAt}|${g.endsAt}` : tour ? `${tour.date}|${tour.start}|${tour.minutes}` : ''}`);
+  };
+  const list = venueConflicts(config, games, tour, tz, Date.parse(ctx.d.now)).filter((c) => !hide(c).gone);
   if (list.length === 0) return null;
   const cards = ctx.d.alertCards === true;
   const buttonFor = (c: (typeof list)[number]) =>
     c.kind === 'game' ? (
-      <button type="button" className={cards ? 'ac-btn ac-out' : 'btn secondary danger'} data-ac-tone="red" data-vh-cancel={c.id} onClick={() => ctx.open('cancel', c.id)}>
-        Cancel game
-      </button>
+      <>
+        <button type="button" className={cards ? 'ac-btn ac-out' : 'btn secondary'} data-vh-edit={c.id} onClick={() => ctx.open('edit', c.id)}>
+          Edit
+        </button>
+        <button type="button" className={cards ? 'ac-btn ac-out' : 'btn secondary danger'} data-ac-tone="red" data-vh-cancel={c.id} onClick={() => ctx.open('cancel', c.id)}>
+          Cancel
+        </button>
+        <button type="button" className={cards ? 'ac-btn ac-out' : 'btn secondary'} data-vh-keep={c.id} onClick={hide(c).onX}>
+          Keep
+        </button>
+      </>
     ) : t?.timeOpen ? (
       <button type="button" className={cards ? 'ac-btn ac-out' : 'btn secondary'} data-vh-change-time onClick={() => window.dispatchEvent(new CustomEvent(OPEN_TOURNAMENT_TIME))}>
         Change time
@@ -346,8 +361,13 @@ export function VenueConflictCards({ ctx }: { ctx: AdminCtx }) {
         <AlertCard tone="amber" icon="clock" titleAs="h3" title={`${list.length} times outside venue hours`} data={{ 'data-venue-conflict': 'many' }}>
           {list.map((c) => (
             <div className="ac-item" key={c.key} data-vh-row={c.kind}>
-              <p className="ac-item-h">{c.title}</p>
-              <div className="ac-sub">{c.sub}</div>
+              <div className="ac-row">
+                <div className="ac-text">
+                  <p className="ac-item-h">{c.title}</p>
+                  <div className="ac-sub">{c.sub}</div>
+                </div>
+                {c.kind !== 'game' && <AcX label={c.title} onX={hide(c).onX} />}
+              </div>
               <div className="ac-actions">{buttonFor(c)}</div>
             </div>
           ))}
@@ -355,7 +375,7 @@ export function VenueConflictCards({ ctx }: { ctx: AdminCtx }) {
       ) : list.map((c) => {
         const button = buttonFor(c);
         if (cards) {
-          return <AlertCard key={c.key} tone="amber" icon="clock" titleAs="h3" title={c.title} sub={c.sub} label={`${c.title} ${c.sub}`} data={{ 'data-venue-conflict': c.kind }} actions={button ?? undefined} />;
+          return <AlertCard key={c.key} tone="amber" icon="clock" titleAs="h3" title={c.title} sub={c.sub} label={`${c.title} ${c.sub}`} data={{ 'data-venue-conflict': c.kind }} actions={button ?? undefined} onX={c.kind === 'game' ? undefined : hide(c).onX} />;
         }
         return (
           <article key={c.key} className="card stack" aria-label={`${c.title} ${c.sub}`} data-venue-conflict={c.kind}>

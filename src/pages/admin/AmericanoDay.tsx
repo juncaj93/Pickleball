@@ -6,7 +6,7 @@ import { lazy, Suspense, useState } from 'react';
 import type { AdminRoundGame, AdminRoundsView, AdminTournamentView } from '../../../shared/tournament';
 import { api, ApiError, VIEW_ONLY_MESSAGE } from '../../lib';
 import { orNothing } from '../../staleFile';
-import { AlertCard } from '../../AlertCard';
+import { XAlert } from './DismissX';
 import { Sheet, useToast } from '../../ui';
 import { AMERICANO_CAP_NOTE, MAX_SCORE, americanoSideMax, scoreHint } from '../../../shared/scores';
 import type { AdminCtx } from '../Admin';
@@ -95,7 +95,7 @@ export function AmericanoCards({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentVi
   return (
     <>
       {r.tied && r.tied.length > 0 && (
-        <AlertCard as="section" tone="amber" icon="info" label="Tied" title={`Tied at the end: ${r.tied.join(', ')}.`} sub={AMERICANO_TIED_WORDS} data={{ 'data-tm-am-tied': true }} />
+        <XAlert x={[`tied:${t.id}`, r.tied.join(',')]} as="section" tone="amber" icon="info" label="Tied" title={`Tied at the end: ${r.tied.join(', ')}.`} sub={AMERICANO_TIED_WORDS} data={{ 'data-tm-am-tied': true }} />
       )}
       {nightOn(ctx, t) ? <NightCard ctx={ctx} t={t} r={r} /> : <RoundsCard ctx={ctx} t={t} r={r} />}
     </>
@@ -231,7 +231,7 @@ function NightCard({ ctx, t, r }: { ctx: AdminCtx; t: AdminTournamentView; r: Ad
   const tc = r.timeCheck && !tcSeen(r.timeCheck.key) ? r.timeCheck : null;
   return (
     <>
-      {r.paused && <AlertCard as="section" tone="blue" icon="clock" label="Paused" title="Paused. Players see it." data={{ 'data-tm-paused': true }} />}
+      {r.paused && <XAlert x={[`paused:${t.id}`, `${round}`]} as="section" tone="blue" icon="clock" label="Paused" title="Paused. Players see it." data={{ 'data-tm-paused': true }} />}
       {tc && (
         <section className="tm-gd-tc" role="status" data-tm-time-check={`${tc.fromRound}:${tc.to}`}>
           <p className="tm-gd-tc-title">{tc.text.split('. ')[0]}.</p>

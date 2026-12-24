@@ -1,7 +1,8 @@
 // Zip 155: the pure rules of the X on admin Home alert cards (no React, no storage: tests and the Home badge use them).
 // A dismissed alert stays gone (Zip 182: on every device of the organizer's) until something new makes it a different alert. Each alert has a key (its kind and game) and a
 // signature (the people or the time it is about); a dismissal stores the signature it was dismissed in, and the card shows again whenever the
-// signature differs. Cards that put money or a game at risk right now never get an X.
+// signature differs. Zip 193: every admin alert card has one, except those with their own Keep, Not now or Done, "Did you guys play?" and Finalize.
+// It only hides the card: never money, a payment, a game or a ticket.
 /** Alert key to the signature it was dismissed in. */
 export type AlertDismissals = Record<string, string>;
 
@@ -68,16 +69,4 @@ export function parseDismissals(raw: string | null): AlertDismissals {
   } catch {
     return {};
   }
-}
-
-/** For the Home tab's red number: the money cards (who hasn't paid), per game, that this phone dismissed in their current situation. */
-export function owedGroupsDismissed(rows: { session: { id: string; startsAt: string }; playerId: string }[], dismissed: AlertDismissals): boolean {
-  const byGame = new Map<string, { startsAt: string; ids: string[] }>();
-  for (const r of rows) {
-    const g = byGame.get(r.session.id) ?? { startsAt: r.session.startsAt, ids: [] };
-    g.ids.push(r.playerId);
-    byGame.set(r.session.id, g);
-  }
-  if (byGame.size === 0) return false;
-  return [...byGame].every(([id, g]) => isAlertDismissed(dismissed, owedAlertKey(id), owedAlertSig(g.startsAt, g.ids)));
 }

@@ -142,18 +142,16 @@ async function main() {
         const m = await card.evaluate((el) => {
           const box = el.getBoundingClientRect();
           const btn = el.querySelector('a.btn').getBoundingClientRect();
-          const pre = el.querySelector('.sg-preview');
           const greens = [...el.querySelectorAll('a.btn, button.btn')].filter((b) => !b.classList.contains('secondary')).length;
           return {
             out: [...el.querySelectorAll('*')].filter((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && (r.right > box.right + 1 || r.left < box.left - 1); }).length,
             btnH: btn.height,
-            oneLine: pre.getBoundingClientRect().height < 28,
             greens,
           };
         });
         assert(m.out === 0, 'sticks out of the card');
         assert(m.btnH >= 44, `tap target ${m.btnH}`);
-        assert(m.oneLine, 'preview is more than one line');
+        assert(!/Only 2 in/.test(t), 'Zip 193: no preview of the text');
         assert(m.greens === 1, `green buttons: ${m.greens}`);
         assert(!/\bsent\b/i.test(t), 'says sent');
         assert((await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 0, 'sideways scroll');

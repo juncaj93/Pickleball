@@ -418,7 +418,7 @@ async function main() {
   }
   await check('B: a Text button is on Home, credit is blue, links stay blue (Book link)', async () => {
     const { ctx, page } = await openAdmin({ url: '/admin?colorcleanup=on' });
-    const sms = page.locator('a.btn[href^="sms:"], a.btn[href^="sms://"]').first();
+    const sms = page.locator('a[href^="sms:"]', { hasText: /^Text$/ }).first(); // Zip 193: a late drop that owes nothing has no text button
     assert((await sms.count()) === 1, 'a Text button is on Home');
     // Retired in Zip 92: the exact purple of the Text button was from before the Zip 78 one-look token change.
     const book = page.locator('a', { hasText: /^Book/ }).first();

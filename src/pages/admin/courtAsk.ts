@@ -6,5 +6,5 @@ import type { AdminDashboard, AdminSessionView } from '../../../shared/api';
  */
 export function calendarHasNewTime(d: AdminDashboard, s: Pick<AdminSessionView, 'id' | 'bookingStatus'>): boolean | null {
   if (d.courtReserve?.read !== true) return null;
-  return s.bookingStatus === 'booked' && !(d.courtReserve.cards ?? []).some((c) => c.kind === 'mismatch' && c.id === s.id);
+  return s.bookingStatus === 'booked' && !(d.courtReserve.cards ?? []).some((c) => c.kind === 'mismatch' && c.id === s.id) && !d.courtReserve.offTime?.includes(s.id);
 }

@@ -11116,3 +11116,11 @@ Live Wed Dec 23, about 10:55 PM Eastern: deployment `2ba994c2-1cd4-413d-bc32-b09
 - No database change. Site only. Live: `6dc30b0a` (main `315b9ee`). Rollback: `17371bde`.
 - Preview players: `npm run db:seed:preview -- --zip192` (links need `?alerts=all`; the calm preview hides alert cards without it).
 - Unit tests green before the last CSS change (full run), touched tests green after. Browser run: all 152 scripts; the label fails were old "credit" expectations, now updated. Already failing on main before this zip: zip153 (admin Players captions), zip86 A and G (tournament status line).
+
+## 🎾193.alerts (Thu Dec 24, 2026; no database change)
+
+- Admin alerts: 10 px between cards, an X on every card without its own "no" button, Edit / Cancel / Keep, one late drop card per person, shorter words. Rules: docs/SITE_RULES.md "Admin alerts (Zip 193)".
+- A game whose time does not match its CourtReserve booking moves to the booking's start by itself, once per booking time (server/courtReserve.ts fixTimes, server/moveGame.ts, mark `cr_fixed` in task_log). "Time fixed to 8:30 PM" on Home. A game Alex moved himself is never moved back.
+- A late drop that owes nothing has only the X, late fees on or off. One whose $14 is owed or kept has Clear and Find a sub, and no X.
+- No X on "Draft the teams" and "Teams need a change": their button is the only way to do it.
+- PREVIEW: /admin?step=193a to 193c (server/zip193Test.ts, docs/PREVIEW_FAKE_DB.md).

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { courtCards, PLAYED_ASK_DAYS, visibleTasks } from '../src/pages/admin/doNow';
 import { buildTodo } from '../src/pages/admin/todo';
-import { DISMISSIBLE } from '../src/pages/admin/dismiss';
 import { DAY, HOUR, PIN, playerPhone, setupGroup } from './harness';
 
 // Admin audit (Sun Nov 1, 2026): the organizer screens. Requested changes 15 (the X on notice
@@ -254,15 +253,8 @@ describe('16: the court card for a game never marked Booked', () => {
   });
 });
 
-describe('15: the X on notice cards', () => {
-  it('X8: money and decision cards never get an X; text notices do', () => {
-    expect([...DISMISSIBLE].sort()).toEqual(['checkin', 'need']);
-    expect(DISMISSIBLE.has('pay')).toBe(false);
-  });
-
-  // X3, X4, X5, X7 (kept per card and situation, a new situation brings the card back, storage that breaks): tests/zip182-admin-x.test.ts since
-  // Zip 182, when the X's moved from the phone to the site.
-});
+// 15, the X on notice cards: tests/zip182-admin-x.test.ts (kept per card and situation, on the site since Zip 182) and, since Zip 193 (every admin
+// alert card has one, except Finalize, "Did you guys play?" and those with their own Keep, Not now or Done), tests/zip193-time-fix.test.ts.
 
 // ---------- 14: security (every admin route, read from the router itself) ----------
 import { readFileSync } from 'node:fs';
