@@ -212,7 +212,95 @@ async function check(name, fn) {
       await btn(p, 'yes-remove').click();
       await state(page, 'Parker Fake', 'ignored');
       await page.waitForTimeout(500);
-      same(await paidOf('Parker'), ['unpaid', 'unpaid', 'unpaid']);
+      same(await paidOf('Parker'), ['unpaid', 'unpaid', 'paid']);
+      await ctx.close();
+    });
+    for (const [scheme, where] of [['light', 'Settings'], ['dark', 'Home']])
+      await check(`D ${scheme}: Not pickleball, Undo ignore, then one Apply for both games, on ${where}`, async () => {
+        const { page, ctx } = await start('v4', { scheme });
+        await settings(page);
+        const p = row(page, 'Parker Fake');
+        const loaded = (tag) => page.waitForFunction((t) => document.querySelector(`[data-vp="${t}"]`)?.disabled === false, tag);
+        const off = async () => {
+          await loaded('not-pickleball');
+          await btn(p, 'not-pickleball').click();
+          await btn(p, 'yes-remove').click();
+          await state(page, 'Parker Fake', 'ignored');
+          await page.waitForTimeout(900);
+        };
+        await open(page, 'Parker Fake');
+        await off();
+        await open(page, 'Parker Fake');
+        await btn(p, 'undo-ignore').click();
+        await p.locator('[data-vp-game]').waitFor();
+        await page.waitForTimeout(900);
+        // It opens by itself: the only two games Parker owes.
+        assert(/^Parker Fake Not marked · .* \$28 Today Wed, Dec 23 \+ Fri, Dec 25 Parker owes \$28 Apply Another game Ignore$/.test(await words(p)), await words(p));
+        await shot(page, `D-pair-settings-${scheme}`);
+        let place = p;
+        if (where === 'Home') {
+          await home(page);
+          place = page.locator('[data-venmo-card]').filter({ hasText: 'Parker Fake' });
+          await place.locator('[data-vp-game]').waitFor();
+          assert(/Wed, Dec 23 \+ Fri, Dec 25 Parker owes \$28 Apply Another game Ignore$/.test(await words(place)), await words(place));
+          await shot(page, `D-pair-home-${scheme}`);
+        }
+        await btn(place, 'apply').click();
+        await page.waitForTimeout(1200);
+        same(await paidOf('Parker'), ['paid', 'paid', 'paid']);
+        if (where === 'Home') {
+          assert((await place.count()) === 0, 'the Home card is gone');
+          await settings(page);
+        }
+        await state(page, 'Parker Fake', 'paid');
+        assert((await words(p)) === 'Parker Fake 2 games $28 Today', await words(p));
+        await open(page, 'Parker Fake');
+        await off();
+        same(await paidOf('Parker'), ['unpaid', 'unpaid', 'paid']);
+        await ctx.close();
+      });
+    await check('D three $14 games and $28: each pair with its own Apply; Someone else’s two games; Change game to another pair', async () => {
+      const { page, ctx } = await start('v6');
+      const card = page.locator('[data-venmo-card]').filter({ hasText: 'Parker Fake' });
+      const list = (l) => l.locator('[data-vp-game]').evaluateAll((x) => x.map((y) => y.dataset.vpGame));
+      const all = ['Wed, Dec 23 + Fri, Dec 25', 'Wed, Dec 23 + Sun, Dec 27', 'Fri, Dec 25 + Sun, Dec 27'];
+      await btn(card, 'pick').click();
+      same(await list(card), all);
+      await shot(page, 'D-pairs-home');
+      await settings(page);
+      const p = row(page, 'Parker Fake');
+      assert(/^Parker Fake Not marked · .* \$28 Today$/.test(await words(p)), `closed: ${await words(p)}`);
+      await open(page, 'Parker Fake');
+      await btn(p, 'pick').click();
+      same(await list(p), all);
+      await shot(page, 'D-pairs-settings');
+      await btn(p, 'someone').click();
+      await p.locator('[data-vp="person"]').filter({ hasText: 'Vic' }).click();
+      same(await list(p), [all[0]]);
+      assert(/Vic owes \$28/.test(await words(p)), await words(p));
+      await btn(p, 'someone').click();
+      await btn(p, 'back').click();
+      await p.locator(`[data-vp-game="${all[1]}"] [data-vp="apply"]`).click();
+      await state(page, 'Parker Fake', 'paid');
+      await page.waitForTimeout(1200);
+      same(await paidOf('Parker'), ['paid', 'unpaid', 'paid']);
+      await open(page, 'Parker Fake');
+      await page.waitForFunction(() => document.querySelector('[data-vp="change"]')?.disabled === false);
+      await btn(p, 'change').click();
+      same(await list(p), [all[0], all[2]]);
+      await p.locator(`[data-vp-game="${all[2]}"] [data-vp="apply"]`).click();
+      await state(page, 'Parker Fake', 'paid');
+      await page.waitForTimeout(1500);
+      same(await paidOf('Parker'), ['unpaid', 'paid', 'paid']);
+      assert((await words(p)) === 'Parker Fake 2 games $28 Today', await words(p));
+      // The longest words, on the narrowest phone, with large text.
+      await page.setViewportSize({ width: 320, height: 900 });
+      await page.addStyleTag({ content: 'html { font-size: 24px !important; }' });
+      await open(page, 'Parker Fake');
+      await page.waitForFunction(() => document.querySelector('[data-vp="change"]')?.disabled === false);
+      await btn(p, 'change').click();
+      await b.noWider(page, 'pairs at 320');
+      await shot(page, 'D-pairs-320-big');
       await ctx.close();
     });
 

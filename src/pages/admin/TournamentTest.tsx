@@ -95,8 +95,9 @@ const ZIP186 = [
   { stage: 'zip186_v1', no: 'v1', label: 'Venmo: one marked, one not', line: 'Settings, top: Parker’s payment marked by itself, Vic’s not. Tap either one. Home has Vic’s card.' },
   { stage: 'zip186_v2', no: 'v2', label: 'Venmo: a likely match', line: 'Settings: Rowan’s payment opens by itself with the one game it fits. The same on Home.' },
   { stage: 'zip186_v3', no: 'v3', label: 'Venmo: third time from a stranger', line: 'Dana was ignored twice. Now “Always ignore Dana” is offered, in Settings and on Home.' },
-  { stage: 'zip186_v4', no: 'v4', label: 'Venmo: two games in one payment', line: 'Settings: Parker sent $28 for two games. Tap it: both games, then Not pickleball takes both off.' },
+  { stage: 'zip186_v4', no: 'v4', label: 'Venmo: two games in one payment', line: 'Settings: Parker sent $28 for two games. Not pickleball, Undo ignore, then one Apply marks both games again.' },
   { stage: 'zip186_v5', no: 'v5', label: 'Venmo: random money', line: 'Dana sent $14 for pizza: no card on Home. In Settings it is Ignored; tap it and Apply to a game is still there.' },
+  { stage: 'zip186_v6', no: 'v6', label: 'Venmo: $28, three games', line: 'Parker sent $28 and owes three $14 games: each pair is listed with its own Apply.' },
 ] as const;
 /**
  * Zip 183 (🎾183.quick tourney): a whole Pickup tourney night in eight steps (server/zip183Test.ts), one game with 8 in on 2 courts. `no`: the

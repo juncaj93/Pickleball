@@ -100,19 +100,21 @@ async function reopen(ctx: Ctx, group: GroupRow, at: Spot): Promise<void> {
   if (!at.sessionId) return;
   const { results } = await ctx.db
     .prepare(
-      `SELECT v.id, v.payer FROM venmo_seen v JOIN session_players p ON p.session_id = v.session_id AND p.player_id = v.player_id
-       WHERE v.group_id = ?1 AND v.player_id = ?2 AND v.session_id = ?3 AND (v.result = 'marked_paid' OR v.reason IN ('${ELSEWHERE}', 'already_paid')) AND COALESCE(v.reason, '') NOT LIKE 'tap:%'
+      `SELECT v.id, v.payer, v.session_id FROM venmo_seen v JOIN session_players p ON p.session_id = ?3 AND p.player_id = v.player_id
+       WHERE v.group_id = ?1 AND v.player_id = ?2 AND (v.session_id = ?3 OR (v.session_id IS NULL AND v.tournament_id IS NULL AND v.result = 'marked_paid')) AND (v.result = 'marked_paid' OR v.reason IN ('${ELSEWHERE}', 'already_paid')) AND COALESCE(v.reason, '') NOT LIKE 'tap:%'
          AND p.payment_status = 'unpaid' AND NOT EXISTS (SELECT 1 FROM credit_ledger c WHERE c.session_id = ?3 AND c.player_id = ?2 AND c.reason = 'cash' AND c.ended_at IS NULL)`,
     )
     .bind(group.id, at.playerId, at.sessionId)
-    .all<{ id: string; payer: string | null }>();
+    .all<{ id: string; payer: string | null; session_id: string | null }>();
   for (const p of results ?? []) {
+    // One payment for two games: only once both are unmarked.
+    if (!p.session_id && (await (await import('./venmoTap')).stillMarks(ctx, group, p.id))) continue;
     // Never a card on Home: he unmarked it himself just now, maybe because he gave the money back. In Settings it can be applied again.
     const ignore = !!p.payer && (await playersOf(ctx, group, p.payer)).some((x) => x.ignore);
     await ctx.db.batch([
       ctx.db
-        .prepare("UPDATE venmo_seen SET result = 'no_match', reason = ?1, player_id = NULL, session_id = NULL, tournament_id = NULL WHERE id = ?2 AND player_id = ?3 AND session_id = ?4 AND COALESCE(reason, '') NOT LIKE 'tap:%'")
-        .bind(`${ignore ? ALWAYS : QUIET}undone`, p.id, at.playerId, at.sessionId),
+        .prepare("UPDATE venmo_seen SET result = 'no_match', reason = ?1, player_id = NULL, session_id = NULL, tournament_id = NULL WHERE id = ?2 AND player_id = ?3 AND session_id IS ?4 AND COALESCE(reason, '') NOT LIKE 'tap:%'")
+        .bind(`${ignore ? ALWAYS : QUIET}undone`, p.id, at.playerId, p.session_id),
       ctx.db.prepare('DELETE FROM venmo_senders WHERE group_id = ? AND taught_by = ?').bind(group.id, p.id),
     ]);
   }

@@ -1,7 +1,7 @@
 import { payChecksOf } from './payCheck';
 import { venmoAutoPaidOn } from './venmoAutoPaid';
 import { houseCards } from './house';
-import { settleHeld, venmoCardsOf, venmoHome, venmoHomeRead } from './venmoCards';
+import { planPart, settleHeld, turnFloor, venmoCardsOf, venmoHome, venmoHomeRead } from './venmoCards';
 import { byPayment, handMarked, handUnmarked } from './venmoHand';
 import { takeBackOpen, takeBackUntil } from '../shared/payCheck';
 import { readOnlyPin, viewOnlyCookie } from './viewOnly';
@@ -455,6 +455,8 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
   // Off: no cards. The view-only PIN never sees who paid Alex.
   if (held.cards.length && (viewOnlyCookie(ctx) || !(await venmoAutoPaidOn(ctx, group.id)))) held.cards = [];
   const house = houseCards({ nowMs: ctx.nowMs, tz: group.timezone, detail: venmo.house, sessions, viewOnly: viewOnlyCookie(ctx) });
+  // Zip 186: an Apply to two games that stopped between them is put right (server/venmoTap.ts).
+  for (const h of venmo.held) if (planPart(h.reason) && h.reason! < turnFloor(ctx.nowMs) && !viewOnlyCookie(ctx)) ctx.waitUntil(import('./venmoTap').then((x) => x.mend(ctx, h.id)).catch(() => {}));
   if (held.gone.length) ctx.waitUntil(settleHeld(ctx, group.id, held.gone).catch(() => {}));
   const payChecks = payChecksOf({
     sessions,

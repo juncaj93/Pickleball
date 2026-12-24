@@ -228,3 +228,6 @@ button.vp-line-btn {
 .vp-link-go {
   color: var(--accent-text);
 }
+.vp-game .vp-day {
+  display: inline-block;
+}

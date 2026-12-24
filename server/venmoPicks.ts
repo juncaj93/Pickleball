@@ -3,13 +3,13 @@
 //
 // The rule is Alex's: a game is only offered when the amount is EXACTLY what Mark paid would take there. Never a split, never a part, never credit.
 import type { GroupRow, PlayerRow, RosterRow, SessionRow } from './repo';
-import { dueOf, type ExtraShare, extraShares, whichSeats, withExtra } from './venmoParts';
+import { claimedVia, dueOf, type ExtraShare, extraShares, whichSeats, withExtra } from './venmoParts';
 import { seatMoney, type SeatMoney, type SeatsMarked } from './venmoCards';
 import type { CreditRow } from '../shared/credit';
 import { lateFeeKind } from '../shared/lateFees';
 import { formatShortDate, formatTime } from '../shared/time';
 import type { AdminTournamentView } from '../shared/tournament';
-import type { VenmoFit, VenmoPick, VenmoReason } from '../shared/venmoAutoPaid';
+import { PAIR, type VenmoFit, type VenmoPick, type VenmoReason } from '../shared/venmoAutoPaid';
 import { readSiteNote } from '../shared/venmoMail';
 import { nameWords, payerIs, whoIs } from '../shared/venmoWho';
 
@@ -51,6 +51,52 @@ export function seatTakes(session: SessionRow, m: SeatMoney | null, shares: Extr
   if (extra) return extra;
   const which = whichSeats(m, cents);
   return which ? { which, extCents: 0 } : null;
+}
+
+/** The whole of what this seat owes and how it is marked (an I paid's extra time goes with it), or null: nothing owed, or not one clear thing. */
+export function seatInFull(session: SessionRow, m: SeatMoney | null, shares: ExtraShare[]): { cents: number; which: SeatsMarked; extCents: number } | null {
+  const cents = m ? dueOf(m) + claimedVia(shares, m.row.id) : 0;
+  const takes = seatTakes(session, m, shares, cents);
+  return takes && { cents, ...takes };
+}
+
+/** What this payment has on its games now, given back when it comes off (Change game). */
+export interface Back {
+  playerId: string;
+  games: { id: string; cents: number }[];
+}
+
+/**
+ * Every TWO games of one player that add up to exactly this amount, each paid in full (Alex, Dec 24): never a part of a game, never three (Cloudflare's
+ * 50 database calls). `back`: the games this payment is on count as owed again, but the very pair it is on is no change.
+ */
+export function pairsOf(p: Picture, cents: number, back?: Back): VenmoFit[] {
+  const tz = p.group.timezone;
+  const all = [...p.rosters.values()].flat();
+  const out: (VenmoFit & { at: string })[] = [];
+  for (const { id, display_name } of p.players) {
+    if (id === p.organizerId) continue;
+    const shares = extraShares(all.filter((r) => r.player_id === id));
+    const mine = back?.playerId === id ? back.games : [];
+    const owed: { id: string; at: string; cents: number }[] = [];
+    for (const session of p.sessions) {
+      const roster = p.rosters.get(session.id) ?? [];
+      const row = roster.find((r) => r.player_id === id);
+      if (!row) continue;
+      const due = row.payment_status === 'paid' && !row.self_paid_at ? 0 : (seatInFull(session, seatMoney(session, roster, p.group, p.ledger, id), shares)?.cents ?? 0);
+      const total = due + (mine.find((g) => g.id === session.id)?.cents ?? 0);
+      if (total > 0 && total < cents) owed.push({ id: session.id, at: session.starts_at, cents: total });
+    }
+    owed.sort((a, b) => a.at.localeCompare(b.at));
+    const day = (g: { at: string }) => formatShortDate(g.at, tz);
+    // Two games on one day need their times to be told apart.
+    const label = (g: { id: string; at: string }) => (owed.some((x) => x.id !== g.id && day(x) === day(g)) ? `${day(g)}, ${formatTime(g.at, tz)}` : day(g));
+    for (const [i, a] of owed.entries())
+      for (const b of owed.slice(i + 1))
+        if (a.cents + b.cents === cents && !(mine.length === 2 && [a, b].every((g) => mine.some((x) => x.id === g.id))))
+          out.push({ playerId: id, name: display_name, sessionId: a.id, alsoId: b.id, label: `${label(a)}${PAIR}${label(b)}`, at: a.at });
+  }
+  return out.sort((a, b) => a.at.localeCompare(b.at)).map(({ at: _, ...f }) => f);
 }
 
 /** What Mark paid would take on this player's ticket now, from the organizer's own card (server/tournamentTickets.ts ticketAnswerNow checks it again). */
@@ -102,10 +148,13 @@ export function senderOf(players: readonly PlayerRow[], payer: string | null, ta
 }
 
 /** Which mark-up a payment gets: its player's own games, the likely one, and everyone it could be for. `without`: the game it is on now (Change game). */
-export function pickOf(p: Picture, pay: PickFor, taughtId: string | null, ignoredBefore = 0, without?: { playerId: string; sessionId?: string | null; tournamentId?: string | null; all?: string[] }): VenmoPick {
-  const fits = fitsOf(p, pay.amount_cents).filter(
+export function pickOf(p: Picture, pay: PickFor, taughtId: string | null, ignoredBefore = 0, without?: { playerId: string; sessionId?: string | null; tournamentId?: string | null; all?: string[]; games?: Back['games'] }): VenmoPick {
+  const single = fitsOf(p, pay.amount_cents).filter(
     (f) => !without || f.playerId !== without.playerId || (f.sessionId ? f.sessionId !== without.sessionId && !without.all?.includes(f.sessionId) : f.tournamentId !== without.tournamentId),
   );
+  // The rest of a payment whose first part is marked is for one more thing only.
+  const pairs = (pay.reason as VenmoReason) === 'rest' ? [] : pairsOf(p, pay.amount_cents, without && { playerId: without.playerId, games: without.games ?? [] });
+  const fits = [...single, ...pairs];
   const sender = senderOf(p.players, pay.payer, taughtId);
   // The site's own note names the player; else the sender is the player.
   const note = pay.note ? readSiteNote(pay.note) : null;
@@ -113,14 +162,15 @@ export function pickOf(p: Picture, pay: PickFor, taughtId: string | null, ignore
   const id = without?.playerId ?? pay.player_id ?? (named && 'player' in named ? named.player.id : (sender.player?.id ?? null));
   const player = id && id !== p.organizerId ? p.players.find((x) => x.id === id) : undefined;
   const mine = fits.filter((f) => f.playerId === player?.id);
-  const spot = mine.find((f) => (f.sessionId ? f.sessionId === pay.session_id : f.tournamentId === pay.tournament_id));
+  const spot = mine.find((f) => !f.alsoId && (f.sessionId ? f.sessionId === pay.session_id : f.tournamentId === pay.tournament_id));
   // Likely (Alex): their one game that fits, or the only thing anybody owes at exactly that amount. Never when the site already saw more than one
   // answer, or money counted by hand, for it ('many').
   // Nor on a seat with guests where one share was marked since it came: maybe with this very money.
-  const shareSince = (f: VenmoFit) => {
-    const row = f.sessionId ? p.rosters.get(f.sessionId)?.find((r) => r.player_id === f.playerId) : undefined;
-    return !!row?.guest_name && (row.payment_status !== 'paid' || !!row.self_paid_at) && (row.payment_updated_at ?? '') >= (pay.received_at ?? '9') && p.ledger.some((e) => e.sessionId === f.sessionId && e.playerId === f.playerId && e.reason === 'cash' && !e.endedAt);
+  const shareOn = (sessionId: string, f: VenmoFit) => {
+    const row = p.rosters.get(sessionId)?.find((r) => r.player_id === f.playerId);
+    return !!row?.guest_name && (row.payment_status !== 'paid' || !!row.self_paid_at) && (row.payment_updated_at ?? '') >= (pay.received_at ?? '9') && p.ledger.some((e) => e.sessionId === sessionId && e.playerId === f.playerId && e.reason === 'cash' && !e.endedAt);
   };
+  const shareSince = (f: VenmoFit) => [f.sessionId, f.alsoId].some((id) => !!id && shareOn(id, f));
   const one =
     without || (pay.reason as VenmoReason) === 'many' ? undefined : player && mine.length ? (spot ?? (mine.length === 1 ? mine[0] : undefined)) : (!player || !note) && fits.length === 1 ? fits[0] : undefined;
   // Nor when somebody was marked paid by hand for exactly this since it came: maybe with this very money (server/venmoHand.ts answers it when the
@@ -135,7 +185,8 @@ export function pickOf(p: Picture, pay: PickFor, taughtId: string | null, ignore
           r.payment_status === 'paid' &&
           !r.self_paid_at &&
           (r.paid_at ?? '') >= (pay.received_at ?? '9') &&
-          Number(r.payment_amount_cents) >= pay.amount_cents &&
+          // (For two games, any one of them.)
+          (!!one.alsoId || Number(r.payment_amount_cents) >= pay.amount_cents) &&
           !p.byMail?.has(`${r.player_id}:${s.id}`) &&
           !p.byMail?.has(`${r.player_id}:`),
       ),

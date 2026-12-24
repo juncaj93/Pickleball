@@ -126,7 +126,7 @@ export const extraShares = (rows: readonly (Pick<RosterRow, 'session_id' | 'ext_
   rows.filter((r) => (r.ext_cents ?? null) !== null || (r.ext_via ?? null) !== null).map((r) => ({ sessionId: r.session_id, openCents: extOwed(r), claimCents: Number(r.ext_claim_cents ?? 0), via: r.ext_via ?? null, paidAt: r.ext_paid_at ?? null }));
 const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
 const openExtra = (shares: ExtraShare[]) => sum(shares.map((s) => s.openCents));
-const claimedVia = (shares: ExtraShare[], seatId: string) => sum(shares.filter((s) => s.via === seatId).map((s) => s.claimCents));
+export const claimedVia = (shares: ExtraShare[], seatId: string) => sum(shares.filter((s) => s.via === seatId).map((s) => s.claimCents));
 
 /**
  * A seat and extra time in one payment, or null (not that), or 'unclear'. `says`: the note itself says "+ extra time".

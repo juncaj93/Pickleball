@@ -73,10 +73,13 @@ export interface VenmoFit {
   playerId: string;
   name: string;
   sessionId?: string;
+  /** Two games that add up to exactly the amount: the second one. One Apply marks both, or neither. */
+  alsoId?: string;
   tournamentId?: string;
-  /** "Tue, Dec 29" or the tournament's name. */
+  /** "Tue, Dec 29", "Tue, Dec 29 + Thu, Dec 31" (PAIR between them), or the tournament's name. */
   label: string;
 }
+export const PAIR = ' + ';
 /** Everything a payment could be applied to (server/venmoPicks.ts). */
 export interface VenmoPick {
   fits: VenmoFit[];

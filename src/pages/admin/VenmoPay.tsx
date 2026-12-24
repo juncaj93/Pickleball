@@ -1,7 +1,7 @@
 // Zip 186 (🎾186.venmo): a Venmo payment and what to do with it. One file for both places, fetched on demand: the Venmo card at the top of Settings
 // (VenmoCard) and the buttons of admin Home's card (VenmoHome). The same steps, the same words, the same calls (server/venmoTap.ts).
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { type VenmoCard as HomeCard, type VenmoFit, type VenmoPick, type VenmoRow, venmoAmount, venmoDay } from '../../../shared/venmoAutoPaid';
+import { Fragment, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { PAIR, type VenmoCard as HomeCard, type VenmoFit, type VenmoPick, type VenmoRow, venmoAmount, venmoDay } from '../../../shared/venmoAutoPaid';
 import { api, storageGet, storageSet } from '../../lib';
 import type { AdminCtx } from '../Admin';
 import { useAction } from './action';
@@ -43,7 +43,7 @@ function PayActions({ cents, pick = NONE, paid, aside, busy, tap }: { cents: num
       {
         action: 'apply',
         playerId: f.playerId,
-        ...(f.sessionId ? { sessionId: f.sessionId } : { tournamentId: f.tournamentId }),
+        ...(f.sessionId ? { sessionId: f.sessionId, alsoId: f.alsoId } : { tournamentId: f.tournamentId }),
         ...(paid ? { change: true } : {}),
         // Reached through "Someone else": it says nothing about who the sender is.
         ...(known && known.id !== f.playerId ? { other: true } : {}),
@@ -52,9 +52,17 @@ function PayActions({ cents, pick = NONE, paid, aside, busy, tap }: { cents: num
       f,
     );
   const game = (f: VenmoFit) => (
-    <div className="vp-game" key={`${f.playerId}:${f.sessionId ?? f.tournamentId}`} data-vp-game={f.label}>
+    <div className="vp-game" key={`${f.playerId}:${f.sessionId ?? f.tournamentId}:${f.alsoId ?? ''}`} data-vp-game={f.label}>
       <span>
-        <strong>{f.label}</strong>
+        <strong>
+          {f.label.split(PAIR).map((day, i) => (
+            // A line may end between the two days, not inside one.
+            <Fragment key={day}>
+              {i > 0 && PAIR}
+              <span className="vp-day">{day}</span>
+            </Fragment>
+          ))}
+        </strong>
         <span className="vp-sub">
           {f.name} owes {amount}
         </span>
@@ -236,7 +244,7 @@ function PayRow({ ctx, row, isNew, redraw, refresh }: { ctx: AdminCtx; row: Venm
       setOpened(false);
       // Its buttons go: the keyboard and a screen reader stay on this row.
       if (item.current?.contains(document.activeElement)) item.current.querySelector<HTMLElement>('.vp-line-btn')?.focus({ preventScroll: true });
-      if (fit) redraw({ ...row, state: 'paid', mine: true, status: fit.sessionId ? `${fit.label} game` : fit.label, pick: undefined, days: undefined, aside: undefined });
+      if (fit) redraw({ ...row, state: 'paid', mine: true, status: fit.alsoId ? '2 games' : fit.sessionId ? `${fit.label} game` : fit.label, pick: undefined, days: fit.alsoId ? fit.label.split(PAIR) : undefined, aside: undefined });
       else if (body.action === 'undo_ignore') redraw({ ...row, state: 'open', status: 'Not marked', pick: undefined, aside: undefined });
       else redraw({ ...row, state: 'ignored', status: 'Ignored', mine: undefined, pick: undefined, days: undefined, aside: undefined });
     },

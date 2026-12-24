@@ -291,6 +291,10 @@ export async function settleHeld(ctx: Ctx, groupId: string, list: Gone[]): Promi
   );
 }
 
+/** What stands behind a turn: "|{…}", or nothing. */
+export const planPart = (reason: string | null | undefined): string => (reason?.startsWith(TURN) && reason.includes('|') ? reason.slice(reason.indexOf('|')) : '');
+/** A turn nobody has any more ("!" sorts before every date), with its plan. */
+export const stoppedTurn = (plan: string): string => `${TURN}!${plan}`;
 /** A Mark paid that stopped halfway gives its turn up after this long. */
 const TURN_MS = 30_000;
 /** What a tap's turn starts with, and (SQL) a turn that still counts, as `reason` conditions: ?floor is turnFloor(). */
@@ -298,14 +302,18 @@ export const turnFloor = (nowMs: number) => `${TURN}${new Date(nowMs - TURN_MS).
 
 /**
  * One card's Mark paid at a time in the whole group (two phones, two cards of one pair). The turn is a mark on the email's own row, taken in one
- * statement; the one who comes second waits for it, up to 5 seconds. `work` gets the reason the row had before.
+ * statement; the one who comes second waits for it, up to 5 seconds. `work` gets the reason the row had before, and this turn's own mark. What an
+ * Apply to two games wrote behind its turn (server/venmoTap.ts Plan) goes along with every turn after it, until it is settled.
  */
-export async function withTurn<T>(ctx: Ctx, h: { id: string; group_id: string }, work: (reason: string | null) => Promise<T>): Promise<T> {
+export async function withTurn<T>(ctx: Ctx, h: { id: string; group_id: string }, work: (reason: string | null, token: string) => Promise<T>): Promise<T> {
   let reason: string | null = null;
-  const token = `${TURN}${ctx.nowIso}:${newId()}`;
+  let token = '';
+  let plan = '';
   for (let i = 0; ; i++) {
     const before = await ctx.db.prepare('SELECT reason FROM venmo_seen WHERE id = ?').bind(h.id).first<{ reason: string | null }>();
     reason = before?.reason?.startsWith(TURN) ? 'changed' : (before?.reason ?? null);
+    plan = planPart(before?.reason);
+    token = `${TURN}${ctx.nowIso}:${newId()}${plan}`;
     // The reason just read is still the one there: another tap or an Ignore in between is never written over.
     const got = await ctx.db
       .prepare("UPDATE venmo_seen SET reason = ?1 WHERE id = ?2 AND reason IS ?5 AND NOT EXISTS (SELECT 1 FROM venmo_seen WHERE group_id = ?3 AND reason >= ?4 AND reason < 'tap;')")
@@ -316,8 +324,8 @@ export async function withTurn<T>(ctx: Ctx, h: { id: string; group_id: string },
     await new Promise((r) => setTimeout(r, 250));
   }
   try {
-    return await work(reason);
+    return await work(reason, token);
   } finally {
-    await ctx.db.prepare('UPDATE venmo_seen SET reason = ? WHERE id = ? AND reason = ?').bind(reason, h.id, token).run().catch(() => {});
+    await ctx.db.prepare('UPDATE venmo_seen SET reason = ? WHERE id = ? AND reason = ?').bind(plan ? stoppedTurn(plan) : reason, h.id, token).run().catch(() => {});
   }
 }

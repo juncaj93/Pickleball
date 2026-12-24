@@ -37,7 +37,7 @@ async function vic(games = [0, 1], extra: string[] = []) {
 }
 const more = async (w: World, id: string) => (await w.organizer.call('GET', `/api/admin/venmo/${id}`)).data;
 const fit = (r: VenmoRow, name: string, sessionId?: string) => r.pick!.fits.find((f) => f.name === name && (!sessionId || f.sessionId === sessionId))!;
-const applyBody = (f: { playerId: string; sessionId?: string; tournamentId?: string }, more = {}) => ({ action: 'apply', playerId: f.playerId, sessionId: f.sessionId, tournamentId: f.tournamentId, ...more });
+const applyBody = (f: { playerId: string; sessionId?: string; alsoId?: string; tournamentId?: string }, more = {}) => ({ action: 'apply', playerId: f.playerId, sessionId: f.sessionId, alsoId: f.alsoId, tournamentId: f.tournamentId, ...more });
 
 describe('the Venmo card in Settings', () => {
   it('the last 2, newest on top; who, how much, when and why; organizer only', async () => {
@@ -105,7 +105,7 @@ describe('what is offered', () => {
   it('only the exact amount: never a part, never more, never the organizer', async () => {
     const w = await world({ players: ['Vic'] });
     for (const i of [0, 1]) await w.join(w.games[i].id, 'Vic', 'Alex');
-    for (const amount of ['$13.00', '$15.00', '$28.00', '$7.00']) {
+    for (const amount of ['$13.00', '$15.00', '$42.00', '$7.00']) {
       await w.send({ from: 'Vic Lane', amount, note: 'x' });
       const [r] = await w.rows();
       expect(r.pick ?? (await more(w, r.id)).pick, amount).toMatchObject({ player: { name: 'Vic' }, fits: [] });
@@ -617,7 +617,7 @@ describe('which payments get a card on Home (Alex, Dec 23)', () => {
       for (const from of ['Dana Reed', 'Vic Lane']) expect(await where(w, { from, amount: '$20.00', note }), `${from}: ${note}`).toBe(CARD);
     for (const note of ['pizza', '🍕', 'thanks', 'rent', 'tennis lesson', '']) expect(await where(w, { from: 'Dana Reed', amount: '$20.00', note }), note).toBe(NONE);
     // The words themselves are nowhere.
-    expect(JSON.stringify([w.log(), w.held()])).not.toMatch(/pizza|rent|Tuesday!|thx|fee/);
+    expect(JSON.stringify([w.log(), w.held()])).not.toMatch(/pizza|rent|Tuesday!|thx|\bfee\b/);
     // A sender's name with the word in it says nothing.
     expect(await where(w, { from: 'Dill Pickle', amount: '$20.00', note: 'pizza' })).toBe(NONE);
   });
@@ -842,6 +842,255 @@ describe('marked and unmarked by hand, and taps that stopped halfway (the fresh 
   });
 });
 
+describe('one payment that is exactly two games: one Apply for both (Alex, Dec 24)', () => {
+  /** Cam owes the first `n` games ($14 each) and sends $28 with a note nobody can read. */
+  const owing = async (n = 2, from = 'Cam Porter', amount = '$28.00', players = ['Cam', 'Vic']) => {
+    const w = await world({ players });
+    for (let i = 0; i < n; i++) await w.join(w.games[i].id, 'Cam');
+    w.app.advance(MIN);
+    const before = money(w);
+    await w.send({ from, amount, note: 'dinner' });
+    w.app.advance(MIN);
+    const [row] = await w.rows();
+    return { w, before, row };
+  };
+  const pairs = (r: { pick?: VenmoRow['pick'] }, name = 'Cam') => r.pick!.fits.filter((f) => f.name === name).map((f) => [f.sessionId, f.alsoId]);
+  const marked = (w: World, name = 'Cam') => w.games.slice(0, 3).map((_, i) => paid(w, i, name));
+  const ids = (w: World, ...n: number[]) => n.map((i) => w.games[i].id);
+  const off = [false, false, false];
+
+  it('Alex’s own case: the site marked both, Not pickleball, Undo ignore: both are offered with one Apply, on Home and in Settings', async () => {
+    const w = await world({ players: ['Cam'] });
+    for (const i of [0, 1]) await w.join(w.games[i].id, 'Cam');
+    w.app.advance(MIN);
+    const before = money(w);
+    const days = [0, 1].map((i) => w.note(i, 'Cam').replace(/^Pickleball | - Cam$/g, ''));
+    expect((await w.send({ from: 'Cam Porter', amount: '$28.00', note: `Pickleball ${days.join(', ')} - Cam` })).result).toBe('marked_paid');
+    w.app.advance(MIN);
+    const { id } = (await w.rows())[0];
+    ok(await w.act(id, { action: 'not_pickleball' }));
+    ok(await w.act(id, { action: 'undo_ignore' }));
+    const [row] = await w.rows();
+    const [card] = await w.cards();
+    for (const r of [row, card]) {
+      expect(pairs(r)).toEqual([ids(w, 0, 1)]);
+      expect(r.pick!.likely).toBe(0);
+      expect(r.pick!.fits[0].label).toMatch(/^\w{3}, \w{3} \d+ \+ \w{3}, \w{3} \d+$/);
+    }
+    w.app.advance(MIN);
+    ok(await w.act(id, applyBody(card.pick!.fits[0])));
+    expect(marked(w)).toEqual([true, true, false]);
+    expect(await w.cards()).toEqual([]);
+    expect((await w.rows())[0]).toMatchObject({ state: 'paid', mine: true, status: '2 games', cents: 2800 });
+    w.app.advance(MIN);
+    expect((await more(w, id)).undo).toMatch(/^Cam will owe \$28 for \w{3} \d+ and \w{3} \d+ again\.$/);
+    ok(await w.act(id, { action: 'not_pickleball' }));
+    expect(money(w)).toBe(before);
+  });
+  it('new, put aside by the site, ignored then undone: the same offer', async () => {
+    const { w, row } = await owing();
+    expect([pairs(row), row.pick!.likely]).toEqual([[ids(w, 0, 1)], 0]);
+    expect(pairs((await w.cards())[0])).toEqual([ids(w, 0, 1)]);
+    ok(await w.act(row.id, { action: 'ignore' }));
+    ok(await w.act(row.id, { action: 'undo_ignore' }));
+    expect(pairs((await w.rows())[0])).toEqual([ids(w, 0, 1)]);
+    // Random money of a stranger: no card, and what it could be is asked when it is opened. Two players could be it: Cam's and nobody else's games fit.
+    const b = await owing(2, 'Dana Reed');
+    expect([b.row.state, b.row.aside, await b.w.cards()]).toEqual(['ignored', 'quiet', []]);
+    const f = (await more(b.w, b.row.id)).pick.fits;
+    expect(pairs({ pick: { fits: f } })).toEqual([ids(b.w, 0, 1)]);
+    ok(await b.w.act(b.row.id, applyBody(f[0])));
+    expect(marked(b.w)).toEqual([true, true, false]);
+  });
+  it('through "Someone else": Vic’s $28 is for Cam’s two games, and teaches nothing', async () => {
+    const { w } = await owing(2, 'Vic Lane', '$28.00');
+    for (const i of [0, 1]) await w.join(w.games[i].id, 'Vic');
+    const [{ id }] = await w.rows();
+    const row = { id, ...(await more(w, id)) } as VenmoRow;
+    expect([row.pick!.player!.name, pairs(row, 'Vic'), pairs(row)]).toEqual(['Vic', [ids(w, 0, 1)], [ids(w, 0, 1)]]);
+    ok(await w.act(row.id, applyBody(fit(row, 'Cam'), { other: true })));
+    expect([marked(w), marked(w, 'Vic'), senders(w)]).toEqual([[true, true, false], off, []]);
+  });
+  it('more than one pair: each is listed, none opens by itself', async () => {
+    const { w, row } = await owing(3);
+    expect(pairs(row)).toEqual([ids(w, 0, 1), ids(w, 0, 2), ids(w, 1, 2)]);
+    expect(row.pick!.likely).toBeUndefined();
+    ok(await w.act(row.id, applyBody(row.pick!.fits[1])));
+    expect(marked(w)).toEqual([true, false, true]);
+  });
+  it('one game at exactly the amount and a pair as well: both are listed', async () => {
+    const { w } = await owing(2);
+    await w.join(w.games[2].id, 'Cam');
+    await w.guest(w.games[2].id, 'Cam', 'Pat');
+    const [row] = await w.rows();
+    expect([pairs(row), row.pick!.likely]).toEqual([[ids(w, 2).concat(undefined as never), ids(w, 0, 1)], undefined]);
+    ok(await w.act(row.id, applyBody(row.pick!.fits[0])));
+    expect(marked(w)).toEqual([false, false, true]);
+  });
+  it('a guest’s share goes with its game, credit counts, an I paid is confirmed; never a part of a game, never three', async () => {
+    const { w } = await owing(1, 'Cam Porter', '$42.00');
+    await w.join(w.games[1].id, 'Cam');
+    await w.guest(w.games[1].id, 'Cam', 'Pat');
+    await w.iPaid(w.games[0].id, 'Cam');
+    // (It came before he owed this much: the site put it aside, and what it fits is asked when it is opened.)
+    const look = async (x: World) => { const [{ id }] = await x.rows(); return { id, ...(await more(x, id)) } as VenmoRow; };
+    let row = await look(w);
+    expect(pairs(row)).toEqual([ids(w, 0, 1)]);
+    ok(await w.act(row.id, applyBody(row.pick!.fits[0])));
+    expect([marked(w), await owes(w, 1, 'Cam')]).toEqual([[true, true, false], 0]);
+    // $28 against $14 + $28: only the $28 game. $42 against three $14 games: nothing.
+    const b = await owing(1);
+    await b.w.join(b.w.games[1].id, 'Cam');
+    await b.w.guest(b.w.games[1].id, 'Cam', 'Pat');
+    expect(pairs(await look(b.w))).toEqual([[b.w.games[1].id, undefined]]);
+    const c = await owing(3, 'Cam Porter', '$42.00');
+    expect(pairs(c.row)).toEqual([]);
+    // $5 credit on the first game: $9 + $14.
+    const d = await world({ players: ['Cam'] });
+    await d.credit('Cam', 500);
+    for (const i of [0, 1]) await d.join(d.games[i].id, 'Cam');
+    d.app.advance(MIN);
+    await d.send({ from: 'Cam Porter', amount: '$23.00', note: 'dinner' });
+    [row] = await d.rows();
+    expect(pairs(row)).toEqual([ids(d, 0, 1)]);
+    ok(await d.act(row.id, applyBody(row.pick!.fits[0])));
+    expect(marked(d)).toEqual([true, true, false]);
+  });
+  it('Change game: a pair to another pair (one game can stay), to one game, and one game to a pair', async () => {
+    const { w, row } = await owing(3);
+    ok(await w.act(row.id, applyBody(row.pick!.fits[0])));
+    /** As the page does it: `half` asks for the rest at once. */
+    const change = async (f: any, extra = {}) => {
+      w.app.advance(MIN);
+      const r = await w.act(row.id, applyBody(f, { change: true, ...extra }));
+      ok(r);
+      if (r.data.half) ok(await w.act(row.id, applyBody(f, extra)));
+    };
+    w.app.advance(MIN);
+    let pick = (await more(w, row.id)).pick;
+    expect(pairs({ pick })).toEqual([ids(w, 0, 2), ids(w, 1, 2)]);
+    await change(pick.fits[1]);
+    expect(marked(w)).toEqual([false, true, true]);
+    await w.join(w.games[0].id, 'Vic');
+    await w.guest(w.games[0].id, 'Vic', 'Pat');
+    pick = (await more(w, row.id)).pick;
+    await change(pick.fits.find((f: any) => f.name === 'Vic'), { other: true });
+    expect([marked(w), paid(w, 0, 'Vic')]).toEqual([off, true]);
+    pick = (await more(w, row.id)).pick;
+    expect(pairs({ pick })).toHaveLength(3);
+    await change(pick.fits.find((f: any) => f.name === 'Cam'), { other: true });
+    expect([marked(w), paid(w, 0, 'Vic')]).toEqual([[true, true, false], false]);
+    // The very pair it is on is no change.
+    expect((await w.act(row.id, applyBody({ playerId: w.byName.Cam, sessionId: w.games[0].id, alsoId: w.games[1].id }, { change: true }))).status).toBe(409);
+    expect(marked(w)).toEqual([true, true, false]);
+  });
+  it('a stale or wrong pair is refused and nothing is marked', async () => {
+    const { w, row, before } = await owing(2);
+    const f = row.pick!.fits[0];
+    for (const bad of [{ alsoId: f.sessionId }, { alsoId: w.games[2].id }, { sessionId: undefined }, { playerId: w.byName.Vic }, { alsoId: undefined }]) expect((await w.act(row.id, applyBody({ ...f, ...bad } as never))).status, JSON.stringify(bad)).toBeGreaterThanOrEqual(400);
+    expect(money(w)).toBe(before);
+    await w.guest(w.games[1].id, 'Cam', 'Pat');
+    const now = money(w);
+    expect((await w.act(row.id, applyBody(f))).status).toBe(409);
+    expect(money(w)).toBe(now);
+    expect((await w.rows())[0].state).toBe('open');
+  });
+  it('tapped twice, on two phones, or for two pairs at once: two games, never more', async () => {
+    const { w, row } = await owing(3);
+    const all = await Promise.all([0, 0, 1, 2].map((i) => w.act(row.id, applyBody(row.pick!.fits[i]))));
+    expect(all.map((r) => r.status).filter((s) => s === 200)).toHaveLength(1);
+    expect(marked(w).filter(Boolean)).toHaveLength(2);
+    expect((await w.rows())[0]).toMatchObject({ state: 'paid', status: '2 games' });
+  });
+  it('two $28 payments for the same two games at once: one is marked, the other waits', async () => {
+    const { w, row } = await owing(2);
+    await w.send({ from: 'Cam Porter', amount: '$28.00', note: 'dinner' });
+    const [b] = (await w.rows()).filter((r) => r.id !== row.id);
+    const all = await Promise.all([row, b].map((r) => w.act(r.id, applyBody(row.pick!.fits[0]))));
+    expect(all.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(marked(w)).toEqual([true, true, false]);
+    expect((await w.rows()).filter((r) => r.state === 'paid')).toHaveLength(1);
+  });
+  it('the second game is refused at that very moment: the first comes off again, and it can be applied later', async () => {
+    const { w, row, before } = await owing(2);
+    w.app.db.raw.exec(`CREATE TRIGGER race BEFORE UPDATE OF payment_status ON session_players WHEN NEW.session_id = '${w.games[1].id}' BEGIN SELECT RAISE(ABORT, 'broken'); END`);
+    expect((await w.act(row.id, applyBody(row.pick!.fits[0]))).status).toBeGreaterThanOrEqual(400);
+    w.app.db.raw.exec('DROP TRIGGER race');
+    expect(money(w)).toBe(before);
+    const [now] = await w.rows();
+    expect([now.state, pairs(now)]).toEqual(['open', [ids(w, 0, 1)]]);
+    w.app.advance(MIN);
+    ok(await w.act(row.id, applyBody(now.pick!.fits[0])));
+    expect(marked(w)).toEqual([true, true, false]);
+  });
+  it('the site stops at any moment of the Apply: Settings or Home puts it right, both games or neither', async () => {
+    const seenBoth = new Set<string>();
+    // `stop`: the site is gone from that database call on (before or after it did its work). `once`: only that one call fails.
+    for (const [where, how] of [['settings', 'stop'], ['settings', 'after'], ['settings', 'once'], ['home', 'stop'], ['home', 'after']] as const) {
+      const { w, row } = await owing(2);
+      const db = w.app.env.DB as any;
+      let at = 0;
+      for (;;) {
+        at += 1;
+        let n = 0;
+        let hit = false;
+        const call = async (f: () => Promise<unknown>) => {
+          n++;
+          const now = how === 'once' ? n === at : n >= at;
+          if (!now) return f();
+          const firstTime = !hit;
+          hit = true;
+          if (how === 'after' && firstTime) await f();
+          throw new Error('stopped');
+        };
+        const wrap = (s: any): any => ({ inner: s, bind: (...v: unknown[]) => wrap(s.bind(...v)), run: () => call(() => s.run()), all: () => call(() => s.all()), first: () => call(() => s.first()) });
+        w.app.env = { ...w.app.env, DB: { prepare: (q: string) => wrap(db.prepare(q)), batch: (l: any[]) => call(() => db.batch(l.map((x) => x.inner))) } as any };
+        await w.act(row.id, applyBody(row.pick!.fits[0])).catch(() => {});
+        w.app.env = { ...w.app.env, DB: db };
+        w.app.advance(MIN);
+        if (where === 'home') {
+          await w.cards();
+          for (let i = 0; i < 5; i++) { await w.app.settle(); await new Promise((r) => setTimeout(r, 1)); }
+        }
+        let [now] = await w.rows();
+        const m = marked(w).slice(0, 2).join();
+        seenBoth.add(m);
+        expect(['true,true:paid', 'false,false:open'], `${where} ${how} at ${at}: ${m} ${JSON.stringify(now)}`).toContain(`${m}:${now.state}`);
+        if (now.state === 'open') {
+          ok(await w.act(row.id, applyBody(now.pick!.fits[0])));
+          [now] = await w.rows();
+        }
+        expect([marked(w), now.status], `${where} ${how} at ${at}`).toEqual([[true, true, false], '2 games']);
+        // Off again, whatever happened to it, and back to the start for the next one.
+        w.app.advance(MIN);
+        ok(await w.act(row.id, { action: 'not_pickleball' }));
+        ok(await w.act(row.id, { action: 'undo_ignore' }));
+        expect(marked(w)).toEqual(off);
+        w.app.advance(MIN);
+        if (!hit) break;
+      }
+      expect(at).toBeGreaterThan(20);
+    }
+    expect([...seenBoth].sort()).toEqual(['false,false', 'true,true']);
+  }, 120_000);
+  it('marked by hand since it came: still listed when it fits, never opened as the likely one', async () => {
+    const { w } = await owing(3);
+    await w.markPaid(w.games[0].id, 'Cam');
+    const [row] = await w.rows();
+    expect([pairs(row), row.pick!.likely]).toEqual([[ids(w, 1, 2)], undefined]);
+  });
+  it('both games unmarked by hand: no green check any more', async () => {
+    const { w, row } = await owing(2);
+    ok(await w.act(row.id, applyBody(row.pick!.fits[0])));
+    for (const [i, state] of [[0, 'paid'], [1, 'ignored']] as const) {
+      w.app.advance(MIN);
+      ok(await w.organizer.call('POST', `/api/admin/sessions/${w.games[i].id}/payment`, { playerId: w.byName.Cam, paid: false }));
+      expect((await w.rows())[0].state).toBe(state);
+    }
+    expect(marked(w)).toEqual(off);
+  });
+});
+
 describe('Cloudflare allows 5 lists in one query', () => {
   it('the test database refuses a sixth, as Cloudflare does, and Home’s one Venmo read has at most 5', async () => {
     const list = (n: number) => Array.from({ length: n }, (_, i) => `SELECT ${i}`).join(' UNION ALL ');
@@ -856,7 +1105,7 @@ describe('Cloudflare allows 50 database calls per visit', () => {
   it('every tap stays under it, Change game of two games included', async () => {
     const w = await world({ players: ['Cam'] });
     await w.on('speed-fewer-queries');
-    for (const i of [0, 1, 2]) await w.join(w.games[i].id, 'Cam');
+    for (const i of [0, 1, 2, 3]) await w.join(w.games[i].id, 'Cam');
     await w.guest(w.games[2].id, 'Cam', 'Pat');
     const days = [0, 1].map((i) => w.note(i, 'Cam').replace(/^Pickleball | - Cam$/g, ''));
     expect((await w.send({ from: 'Cam Porter', amount: '$28.00', note: `Pickleball ${days.join(', ')} - Cam` })).result).toBe('marked_paid');
@@ -887,9 +1136,20 @@ describe('Cloudflare allows 50 database calls per visit', () => {
       const single = await count(() => w.act(row.id, applyBody({ playerId: w.byName.Blair, sessionId: w.games[0].id }, { change: true, other: true })));
       expect(single.r.data).toEqual({ ok: true, changed: true });
       w.app.advance(MIN);
+      // One game to a pair, then a pair to another pair that keeps one of them: the change, and the rest.
+      await w.join(w.games[1].id, 'Blair');
+      const pair = (a: number, b: number) => ({ playerId: w.byName.Cam, sessionId: w.games[a].id, alsoId: w.games[b].id });
+      const toPair = await count(() => w.act(row.id, applyBody(pair(0, 1), { change: true, other: true })));
+      const apply2 = await count(() => w.act(row.id, applyBody(pair(0, 1), { other: true })));
+      w.app.advance(MIN);
+      await w.organizer.call('POST', `/api/admin/sessions/${w.games[2].id}/guest/remove`, { playerId: w.byName.Cam });
+      const pairPair = await count(() => w.act(row.id, applyBody(pair(1, 3), { change: true, other: true })));
+      expect([toPair.r.status, apply2.r.status, pairPair.r.status], `${toPair.r.text} ${apply2.r.text} ${pairPair.r.text}`).toEqual([200, 200, 200]);
+      ok(await w.act(row.id, applyBody(pair(1, 3), { other: true })));
+      w.app.advance(MIN);
       const off = await count(() => w.act(row.id, { action: 'not_pickleball' }));
       expect(off.r.status, off.r.text).toBe(200);
-      const seen = { list: list.calls, open: open.calls, change: change.calls, rest: rest.calls, single: single.calls, off: off.calls };
+      const seen = { list: list.calls, open: open.calls, change: change.calls, rest: rest.calls, single: single.calls, toPair: toPair.calls, apply2: apply2.calls, pairPair: pairPair.calls, off: off.calls };
       console.log('database calls', JSON.stringify(seen));
       for (const [k, n] of Object.entries(seen)) expect(n, k).toBeLessThanOrEqual(47);
     } finally {

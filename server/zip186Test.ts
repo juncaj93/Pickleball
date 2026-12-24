@@ -4,15 +4,16 @@
 //   v1  Parker's $14 marked by itself (green), Vic's $14 with a note nobody can read and two games it fits: Settings, and the card on Home.
 //   v2  Rowan's $14 with an unreadable note, and one game it fits: that row opens by itself with Apply.
 //   v3  The third payment with pickleball words of somebody who is no player: "Always ignore Dana".
-//   v4  Parker's $28 for two games in one payment.
+//   v4  Parker's $28 for the only two games owed, in one payment.
 //   v5  $14 from somebody for pizza: no card on Home, Ignored in Settings, and it can still be applied.
+//   v6  Parker's $28 with an unreadable note, and three $14 games owed: each pair is listed.
 import type { Ctx } from './context';
 import type { GroupRow } from './repo';
 import { cronVenmoEmail, setVenmoAutoPaidSwitch } from './venmoAutoPaid';
 import { ZIP133_IDS, zip133Stage } from './zip133Test';
 import { venmoNote } from '../shared/money';
 
-export const ZIP186_STAGES = ['zip186_v1', 'zip186_v2', 'zip186_v3', 'zip186_v4', 'zip186_v5'] as const;
+export const ZIP186_STAGES = ['zip186_v1', 'zip186_v2', 'zip186_v3', 'zip186_v4', 'zip186_v5', 'zip186_v6'] as const;
 export type Zip186Stage = (typeof ZIP186_STAGES)[number];
 export const isZip186Stage = (s: unknown): s is Zip186Stage => typeof s === 'string' && (ZIP186_STAGES as readonly string[]).includes(s);
 
@@ -39,7 +40,7 @@ export async function zip186Stage(ctx: Ctx, group: GroupRow, stage: Zip186Stage)
   const on = (id: string) => ({ ...ctx, params: { id } }) as Ctx;
   const unpaid = (i: number, name: string) => admin.setPayment(on(games[i]), { playerId: idOf(name), paid: false });
   for (const i of [0, 1]) await admin.editRoster(on(games[i]), { playerId: idOf('Vic'), action: 'confirm' });
-  for (const i of [0, 1, 2]) await unpaid(i, 'Parker');
+  for (const i of stage === 'zip186_v4' ? [0, 1] : [0, 1, 2]) await unpaid(i, 'Parker');
   await unpaid(0, 'Rowan');
   // Who is paid was paid three days ago: marked by hand just now, it could be the very money of the payments below, and nothing would be likely.
   const before = new Date(ctx.nowMs - 72 * HOUR).toISOString();
@@ -66,6 +67,7 @@ export async function zip186Stage(ctx: Ctx, group: GroupRow, stage: Zip186Stage)
   }
   await mail('Vic Fake', 1400, null, 26);
   if (stage === 'zip186_v4') await mail('Parker Fake', 2800, noteOf('Parker', 0, 1), 0);
+  else if (stage === 'zip186_v6') await mail('Parker Fake', 2800, null, 0);
   else await mail('Parker Fake', 1400, noteOf('Parker', 0), stage === 'zip186_v1' ? 0 : 1);
   if (stage === 'zip186_v2') await mail('Rowan Fake', 1400, null, 0);
   if (stage === 'zip186_v3') await mail('Dana Fake', 2000, null, 0, 'game');

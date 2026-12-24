@@ -1,7 +1,8 @@
 // Zip 186 (🎾186.venmo): what Alex can do with a Venmo payment, on the Venmo card in Settings and on admin Home. One decision: both read and write
 // the same row (venmo_seen), so an answer in one place is the answer in the other.
 //
-//   Apply             marks exactly one game or ticket, only when the amount is exactly what Mark paid would take there, by the organizer's own Mark paid.
+//   Apply             marks exactly one game or ticket, or two games of one player together (`alsoId`: both or neither), only when the amount is exactly
+//                     what Mark paid would take there, by the organizer's own Mark paid.
 //   Change game       takes this payment's own mark off again, then applies it to another game.
 //   Not pickleball    takes the mark off; the payment then counts as ignored.
 //   Ignore, Undo ignore, Always ignore (a sender who is no player).
@@ -16,13 +17,13 @@ import { moneyPicture } from './credit';
 import { adminExtensionPayment } from './extension';
 import { setSharesFor } from './guestActions';
 import { HttpError } from './http';
-import { getPlayers, getSession, loadRoster, organizerIdOf, type GroupRow, type RosterRow, type SessionRow } from './repo';
+import { audit, getPlayers, getSession, loadRoster, organizerIdOf, type GroupRow, type RosterRow, type SessionRow } from './repo';
 import { adminTournamentFor, TOURNAMENT_COLS, type TournamentRow, tournamentsFlags } from './tournament';
 import { ticketActionFor, ticketAnswerNow, ticketUnmark } from './tournamentTickets';
 import { playersOf } from './venmoAutoPaid';
-import { doneElsewhere, type HeldRow, mailMarks, markSeats, seatMoney, settleHeld, shareNames, TURN, turnFloor, withTurn } from './venmoCards';
+import { doneElsewhere, type HeldRow, mailMarks, markSeats, planPart, seatMoney, settleHeld, shareNames, stoppedTurn, TURN, turnFloor, withTurn } from './venmoCards';
 import { extraOf } from './venmoParts';
-import { type Picture, pickOf, seatTakes } from './venmoPicks';
+import { type Picture, pickOf, seatInFull, seatTakes } from './venmoPicks';
 import { flagSeconds } from './venmoSecond';
 import * as v from './validate';
 import { viewOnlyCookie } from './viewOnly';
@@ -151,6 +152,8 @@ const TAKEN: Record<string, Mark['kind']> = { marked_unpaid: 'seat', extension_u
 async function marksOf(ctx: Ctx, p: Pay): Promise<Mark[]> {
   return (await marksAnd(ctx, p)).marks;
 }
+/** Does anything this payment marked still stand? (server/venmoHand.ts) */
+export const stillMarks = async (ctx: Ctx, group: GroupRow, id: string): Promise<boolean> => (await marksOf(ctx, await payOf(ctx, group, id))).length > 0;
 /** `off`: some of what it marked is off again. `byHand`: by an Unmark in the game. */
 async function marksAnd(ctx: Ctx, p: Pay): Promise<{ marks: Mark[]; off: boolean; byHand: boolean }> {
   const { results } = await ctx.db
@@ -247,15 +250,20 @@ async function takeOne(ctx: Ctx, group: GroupRow, p: Pay, x: { mark: Mark; seen?
   if ((out as { changed?: boolean }).changed === false) throw inTheGame();
 }
 
+/** Every mark this payment made and what each gives back, or a refusal in plain words. */
+async function canComeOff(ctx: Ctx, group: GroupRow, p: Pay, now?: Now) {
+  const { marks, off, byHand } = p.player_id ? await marksAnd(ctx, p) : { marks: [], off: false, byHand: false };
+  // Off already, by a tap that stopped before its last write: only that is left to do.
+  if (marks.length ? byHand : !off) throw inTheGame();
+  return owedAgain(ctx, group, p.player_id!, marks, now);
+}
+
 /**
  * Take off every mark this payment made, all of them or none: they are all checked first, and should the second one be refused after the first went,
  * the first is put back. Then what it taught about its sender is forgotten, and a second payment for that spot is an ordinary one again.
  */
-async function takeOff(ctx: Ctx, group: GroupRow, p: Pay, now?: Now): Promise<void> {
-  const { marks, off, byHand } = p.player_id ? await marksAnd(ctx, p) : { marks: [], off: false, byHand: false };
-  // Off already, by a tap that stopped before its last write: only that is left to do.
-  if (marks.length ? byHand : !off) throw inTheGame();
-  const list = await owedAgain(ctx, group, p.player_id!, marks, now);
+async function takeOff(ctx: Ctx, group: GroupRow, p: Pay, now?: Now, ready?: Awaited<ReturnType<typeof canComeOff>>): Promise<void> {
+  const list = ready ?? (await canComeOff(ctx, group, p, now));
   for (const [i, x] of list.entries()) {
     try {
       await takeOne(ctx, group, p, x);
@@ -302,7 +310,12 @@ export async function venmoList(ctx: Ctx): Promise<{ rows: VenmoRow[] }> {
     )
     .bind(group.id)
     .all<Pay>();
-  const pays = results ?? [];
+  let pays = results ?? [];
+  // One Apply to two games stopped between them: put right before it is shown.
+  if (pays.some((p) => halfway(p, ctx.nowMs))) {
+    for (const p of pays) if (halfway(p, ctx.nowMs)) await mend(ctx, p.id).catch(() => {});
+    pays = await Promise.all(pays.map((p) => payOf(ctx, group, p.id)));
+  }
   const tz = group.timezone;
   // The turn of a tap going on right now is not a reason.
   const reasonOf = (p: Pay) => (p.reason?.startsWith(TURN) ? 'changed' : p.reason);
@@ -379,7 +392,8 @@ export async function venmoPaid(ctx: Ctx): Promise<{ pick: VenmoPick; undo: stri
   if (state.is !== 'paid' || !state.mine || !p.player_id) throw answered();
   const pic = await pictureOf(ctx, group);
   const { marks, off, byHand } = await marksAnd(ctx, p);
-  const pick = pickOf(pic, asHeld(p), pic.taught(p.payer), 0, { playerId: p.player_id, sessionId: p.session_id, tournamentId: p.tournament_id, all: marks.map((m) => m.on) });
+  const at = { playerId: p.player_id, sessionId: p.session_id, tournamentId: p.tournament_id, all: marks.map((m) => m.on) };
+  let pick = pickOf(pic, asHeld(p), pic.taught(p.payer), 0, at);
   const name = pic.players.find((x) => x.id === p.player_id)?.display_name ?? '';
   try {
     if (marks.length && byHand) throw inTheGame();
@@ -388,6 +402,8 @@ export async function venmoPaid(ctx: Ctx): Promise<{ pick: VenmoPick; undo: stri
       return { pick, undo: `Nothing is marked with this ${venmoAmount(Number(p.amount_cents))} any more.` };
     }
     const list = await owedAgain(ctx, group, p.player_id, marks);
+    // Two games: what this payment is on counts as owed again, so one of them can stay in the new pair.
+    pick = pickOf(pic, asHeld(p), pic.taught(p.payer), 0, { ...at, games: list.filter((x) => x.mark.kind === 'seat').map((x) => ({ id: x.mark.on, cents: x.cents })) });
     const days = [...new Set(list.map((x) => x.day))];
     const cents = list.reduce((n, x) => n + x.cents, 0);
     return { pick, undo: `${name} will owe ${venmoAmount(cents)} for ${days.join(' and ')} again.` };
@@ -403,7 +419,7 @@ const ACTIONS = ['apply', 'ignore', 'always_ignore', 'undo_ignore', 'not_pickleb
 
 /**
  * POST /api/admin/venmo-card/:id
- *   { action: 'apply', playerId, sessionId | tournamentId, change?, other? }   `change`: it is paid now, take that off first. `other`: reached through
+ *   { action: 'apply', playerId, sessionId | tournamentId, alsoId?, change?, other? }   `alsoId`: a second game, both of them or neither.   `change`: it is paid now, take that off first. `other`: reached through
  *                                                                              "Someone else", so it says nothing about who the sender is.
  *                                                                              Answers `half` when it paid for several things: they are off, and the
  *                                                                              page sends the same Apply again without `change`.
@@ -419,9 +435,16 @@ export async function venmoTap(ctx: Ctx, body: Record<string, unknown>) {
   if (action === 'ignore' || action === 'always_ignore') return ignore(ctx, group, id, action === 'always_ignore');
   if (action === 'undo_ignore') return undoIgnore(ctx, group, id);
   const first = await payOf(ctx, group, id);
-  return withTurn(ctx, first, async (reason) => {
+  return withTurn(ctx, first, async (reason, token) => {
     // Its turn: the payment as it is now.
     const p = { ...(await payOf(ctx, group, id)), reason };
+    // An Apply to two games that stopped between them: put right first, and the page asks again.
+    const plan = planOf(token);
+    if (plan) {
+      const isPaid = await mendNow(ctx, group, p, plan);
+      if (action !== 'apply' || (isPaid && !(body.playerId === p.player_id && plan.games.every((g) => g.id === body.sessionId || g.id === body.alsoId)))) throw answered();
+      return { ok: true, changed: true, ...(isPaid ? {} : { half: true }) };
+    }
     const state = stateOf(p);
     if (action === 'not_pickleball') {
       if (state.is !== 'paid' || !state.mine) throw answered();
@@ -429,9 +452,10 @@ export async function venmoTap(ctx: Ctx, body: Record<string, unknown>) {
       await ctx.db.prepare("UPDATE venmo_seen SET result = 'no_match', reason = ?, player_id = NULL, session_id = NULL, tournament_id = NULL WHERE id = ?").bind(`${IGNORED}undone`, id).run();
       return { ok: true, changed: true };
     }
-    return apply(ctx, group, p, state, {
+    return apply(ctx, group, p, state, token, {
       playerId: v.id(body.playerId, 'playerId'),
       sessionId: body.sessionId === undefined ? undefined : v.id(body.sessionId, 'sessionId'),
+      alsoId: body.alsoId === undefined ? undefined : v.id(body.alsoId, 'alsoId'),
       tournamentId: body.tournamentId === undefined ? undefined : v.id(body.tournamentId, 'tournamentId'),
       change: body.change === true,
       other: body.other === true,
@@ -471,17 +495,70 @@ async function spotLanded(ctx: Ctx, p: Pay, playerId: string | null): Promise<bo
   return !!row?.t && (row.t === p.received_at || (!!p.player_id && row.t > p.received_at));
 }
 
+/**
+ * What an Apply to two games is about to mark, written on the payment's own row behind its turn ("tap:…|{…}") before the first mark. One game has its
+ * spot there (landedBefore); two have none, and the site may stop at any moment. Whoever sees such a row next puts it right: both games or neither.
+ */
+interface Plan {
+  /** The time on both marks. */
+  at: string;
+  games: { id: string; cents: number; venmoFor?: { host: boolean; guests: string[] } }[];
+}
+const planOf = (reason: string | null): Plan | null => {
+  const part = planPart(reason);
+  return part ? (JSON.parse(part.slice(1)) as Plan) : null;
+};
+/** One that stopped, and nobody is on it any more. */
+const halfway = (p: Pay, nowMs: number): boolean => !!planPart(p.reason) && p.reason! < turnFloor(nowMs);
+
+/** Both games are marked: it is paid (true). Only one: off again, and the payment waits for an answer (false). */
+async function mendNow(ctx: Ctx, group: GroupRow, p: Pay, plan: Plan): Promise<boolean> {
+  let marks = p.player_id ? await marksOf(ctx, p) : [];
+  const missing = plan.games.filter((g) => !marks.some((m) => m.kind === 'seat' && m.on === g.id));
+  if (missing.length && p.player_id) {
+    // Marked at that very moment, but its line in History was never written: write it, so the mark is this payment's own.
+    const { results } = await ctx.db
+      .prepare(`SELECT p.session_id AS id, x.display_name AS name FROM session_players p JOIN players x ON x.id = p.player_id WHERE p.player_id = ? AND p.payment_updated_at = ? AND p.session_id IN (${missing.map(() => '?').join(', ')})`)
+      .bind(p.player_id, plan.at, ...missing.map((g) => g.id))
+      .all<{ id: string; name: string }>();
+    for (const r of results ?? []) {
+      const g = missing.find((x) => x.id === r.id)!;
+      await audit(ctx.db, group.id, g.id, 'marked_paid', { player: r.name, playerId: p.player_id, amountCents: g.cents, venmoId: p.id, ...(g.venmoFor ? { venmoFor: g.venmoFor, share: true } : {}) }, plan.at);
+    }
+    if (results?.length) marks = await marksOf(ctx, p);
+  }
+  if (plan.games.every((g) => marks.some((m) => m.on === g.id))) {
+    await ctx.db.batch([
+      ctx.db.prepare(`UPDATE venmo_seen SET result = 'marked_paid', reason = '${APPLIED}' WHERE id = ?`).bind(p.id),
+      ctx.db.prepare('DELETE FROM venmo_held WHERE id = ?').bind(p.id),
+    ]);
+    return true;
+  }
+  if (marks.length) await takeOff(ctx, group, p);
+  await ctx.db.prepare('UPDATE venmo_seen SET reason = ?, player_id = NULL WHERE id = ?').bind(marks.length ? 'undone' : 'changed', p.id).run();
+  return false;
+}
+/** The same for whoever sees one (Settings, admin Home): its turn first, so a tap that is still going on is never touched. */
+export async function mend(ctx: Ctx, id: string): Promise<void> {
+  const group = await requireAdmin(ctx);
+  await withTurn(ctx, { id, group_id: group.id }, async (_, token) => {
+    const plan = planOf(token);
+    if (plan) await mendNow(ctx, group, await payOf(ctx, group, id), plan);
+  });
+}
+
 interface Target {
   playerId: string;
   sessionId?: string;
+  alsoId?: string;
   tournamentId?: string;
   change: boolean;
   other: boolean;
 }
 
-async function apply(ctx: Ctx, group: GroupRow, p: Pay, state: State, to: Target) {
-  const { playerId, sessionId, tournamentId } = to;
-  if (!sessionId === !tournamentId) throw new HttpError(400, 'bad_request', 'Pick a game.');
+async function apply(ctx: Ctx, group: GroupRow, p: Pay, state: State, token: string, to: Target) {
+  const { playerId, sessionId, alsoId, tournamentId } = to;
+  if (!sessionId === !tournamentId || (alsoId && (!sessionId || alsoId === sessionId))) throw new HttpError(400, 'bad_request', 'Pick a game.');
   if (p.result === 'rejected' || p.amount_cents === null || state.is === 'second' || (state.is === 'ignored' && !state.aside)) throw answered();
   if (to.change ? state.is !== 'paid' || !state.mine : state.is === 'paid') throw answered();
   if (playerId === (await organizerIdOf(ctx.db, group))) throw new HttpError(409, 'organizer', 'You pay the venue: there is nothing to mark.');
@@ -493,13 +570,40 @@ async function apply(ctx: Ctx, group: GroupRow, p: Pay, state: State, to: Target
   if (before.landed) throw inTheGame();
   // The rest of a payment for two things stays with the player its first part was for.
   if (before.first.length && playerId !== p.held_player) throw wrongPlayer();
+  if (before.first.length && alsoId) throw again();
 
   // Exactly what Mark paid would take there now, or nothing at all. Read and settled before anything is taken off elsewhere.
   const wrong = () => new HttpError(409, 'amount_changed', `${player.display_name} does not owe exactly ${venmoAmount(cents)} there now. Look again.`);
   const by: Record<string, unknown> = { venmoId: p.id, playerId };
-  let mark: () => Promise<boolean>;
+  const marks: (() => Promise<boolean>)[] = [];
   let now: Now | undefined;
-  if (sessionId) {
+  let ready: Awaited<ReturnType<typeof canComeOff>> | undefined;
+  let plan: Plan | null = null;
+  if (sessionId && alsoId) {
+    now = await moneyPicture(ctx.db, group, ctx.nowMs);
+    // What this payment is on now is owed again once it comes off.
+    if (to.change) ready = await canComeOff(ctx, group, p, now);
+    const backOn = (id: string) => ready?.find((x) => x.mark.kind === 'seat' && x.mark.on === id)?.cents ?? 0;
+    if (ready?.length === 2 && backOn(sessionId) && backOn(alsoId)) throw again();
+    const shares = await extraOf(ctx, playerId);
+    let total = 0;
+    plan = { at: ctx.nowIso, games: [] };
+    for (const id of [sessionId, alsoId]) {
+      const { session, roster } = await gameNow(ctx, group, id, now);
+      if (!session) throw again();
+      const m = seatMoney(session, roster, group, now.ledger, playerId);
+      const full = seatInFull(session, m, shares);
+      const back = playerId === p.player_id ? backOn(id) : 0;
+      if (!full && !back) throw wrong();
+      total += (full?.cents ?? 0) + back;
+      if (!full) continue;
+      const names = shareNames(m!, full.which);
+      plan.games.push({ id, cents: full.cents, ...names });
+      marks.push(() => markSeats(ctx, group, session, m!, full.which, full.cents - full.extCents, { ...by, ...names }, full.extCents));
+    }
+    // Both in full, to the cent, or nothing.
+    if (total !== cents) throw wrong();
+  } else if (sessionId) {
     now = await moneyPicture(ctx.db, group, ctx.nowMs);
     const { session, roster } = await gameNow(ctx, group, sessionId, now);
     if (!session) throw again();
@@ -507,22 +611,22 @@ async function apply(ctx: Ctx, group: GroupRow, p: Pay, state: State, to: Target
     const takes = seatTakes(session, m, await extraOf(ctx, playerId), cents);
     if (!m || !takes) throw wrong();
     const { which, extCents } = takes;
-    mark = () => markSeats(ctx, group, session, m, which, cents - extCents, { ...by, ...shareNames(m, which) }, extCents);
+    marks.push(() => markSeats(ctx, group, session, m, which, cents - extCents, { ...by, ...shareNames(m, which) }, extCents));
   } else {
     const t = await ctx.db.prepare(`SELECT ${TOURNAMENT_COLS} FROM tournaments WHERE id = ? AND group_id = ?`).bind(tournamentId!, group.id).first<TournamentRow>();
     const answer = t ? await ticketAnswerNow(ctx, group, t, playerId) : null;
     if (!t || !answer || answer.cents !== cents) throw wrong();
     by.venmoOn = t.id;
-    mark = async () => ((await ticketActionFor(ctx, group, t.id, { playerId, action: answer.action, cents }, false, by)) as { changed?: boolean }).changed !== false;
+    marks.push(async () => ((await ticketActionFor(ctx, group, t.id, { playerId, action: answer.action, cents }, false, by)) as { changed?: boolean }).changed !== false);
   }
 
   if (to.change) {
-    await takeOff(ctx, group, p, now);
+    await takeOff(ctx, group, p, now, ready);
     // Should the new mark be refused now, this is simply a payment that is not marked, on Home and in Settings.
-    const two = !p.session_id && !p.tournament_id;
+    const two = !!alsoId || (!p.session_id && !p.tournament_id);
     await ctx.db.batch([
       two
-        ? ctx.db.prepare("UPDATE venmo_seen SET result = 'no_match', reason = 'undone', player_id = NULL WHERE id = ?").bind(p.id)
+        ? ctx.db.prepare("UPDATE venmo_seen SET result = 'no_match', reason = 'undone', player_id = NULL, session_id = NULL, tournament_id = NULL WHERE id = ?").bind(p.id)
         : ctx.db.prepare("UPDATE venmo_seen SET result = 'no_match' WHERE id = ?").bind(p.id),
       holdAgain(ctx, p.id),
     ]);
@@ -531,14 +635,30 @@ async function apply(ctx: Ctx, group: GroupRow, p: Pay, state: State, to: Target
   }
   // Where it goes is written down first: should the site stop right after the mark, the next tap sees it (landedBefore).
   const spot = ctx.db.prepare('UPDATE venmo_seen SET player_id = ?, session_id = ?, tournament_id = ? WHERE id = ?');
-  await spot.bind(playerId, sessionId ?? null, tournamentId ?? null, p.id).run();
-  const done = await mark().catch((err: unknown) => (err instanceof Error ? err : new Error(String(err))));
+  // Two games have no one spot: what is about to be marked is (Plan).
+  const on = alsoId ? null : (sessionId ?? null);
+  const said = plan && `|${JSON.stringify(plan)}`;
+  if (said) await ctx.db.prepare('UPDATE venmo_seen SET player_id = ?, reason = ? WHERE id = ?').bind(playerId, `${token}${said}`, p.id).run();
+  else await spot.bind(playerId, on, tournamentId ?? null, p.id).run();
+  let done: boolean | Error = true;
+  for (const mark of marks) {
+    done = await mark().catch((err: unknown) => (err instanceof Error ? err : new Error(String(err))));
+    if (done !== true) break;
+  }
+  if (done !== true && plan) {
+    // One of the two was refused at that very moment: the other comes off again. Should even that fail, it is put right when it is next seen.
+    const isPaid = await mendNow(ctx, group, { ...p, player_id: playerId }, plan).catch(async (err) => {
+      await ctx.db.prepare('UPDATE venmo_seen SET reason = ? WHERE id = ?').bind(stoppedTurn(said!), p.id).run();
+      throw err;
+    });
+    if (isPaid) return { ok: true, changed: true };
+    throw done || again();
+  }
   if (done !== true) {
     await spot.bind(null, null, null, p.id).run();
     if (to.change) await ctx.db.prepare(`UPDATE venmo_seen SET reason = 'undone' WHERE id = ? AND reason LIKE '${TURN}%'`).bind(p.id).run();
     throw done || again();
   }
-  const at = { playerId, ...(sessionId ? { sessionId } : { tournamentId: tournamentId! }) };
   // The sender is this player (Alex, Dec 23): only when their first name says so, he did not come here through "Someone else", and the name is not
   // another player's.
   const known = p.payer ? payerIs(players, p.payer, [])?.player : null;
@@ -547,7 +667,7 @@ async function apply(ctx: Ctx, group: GroupRow, p: Pay, state: State, to: Target
     ctx.db
       .prepare(`UPDATE venmo_seen SET result = 'marked_paid', reason = '${APPLIED}', player_id = ?, session_id = ?, tournament_id = ?, amount_cents = ? WHERE id = ?`)
       // With its first part marked before, it is one payment for two things again, all of its money.
-      .bind(playerId, ...(before.first.length ? [null, null] : [sessionId ?? null, tournamentId ?? null]), cents + before.first.reduce((n, m) => n + m.cents, 0), p.id),
+      .bind(playerId, ...(before.first.length ? [null, null] : [on, tournamentId ?? null]), cents + before.first.reduce((n, m) => n + m.cents, 0), p.id),
     ctx.db.prepare('DELETE FROM venmo_held WHERE id = ?').bind(p.id),
     ...(teach
       ? [
@@ -561,7 +681,8 @@ async function apply(ctx: Ctx, group: GroupRow, p: Pay, state: State, to: Target
       : []),
   ]);
   // Zip 182: another payment still waiting for the same spot is one too many now.
-  await flagSeconds(ctx, group.id, at).catch(() => {});
+  for (const id of [sessionId, alsoId]) if (id) await flagSeconds(ctx, group.id, { playerId, sessionId: id }).catch(() => {});
+  if (tournamentId) await flagSeconds(ctx, group.id, { playerId, tournamentId }).catch(() => {});
   return { ok: true, changed: true };
 }
 
@@ -575,7 +696,11 @@ const holdAgain = (ctx: Ctx, id: string) =>
     .bind(id, new Date(ctx.nowMs - CARD_DAYS * 86_400_000).toISOString());
 
 async function ignore(ctx: Ctx, group: GroupRow, id: string, always: boolean) {
-  const p = await payOf(ctx, group, id);
+  let p = await payOf(ctx, group, id);
+  if (halfway(p, ctx.nowMs)) {
+    await mend(ctx, id);
+    p = await payOf(ctx, group, id);
+  }
   const state = stateOf(p);
   if (state.is === 'ignored') return { ok: true, changed: false };
   if (state.is === 'paid') throw answered();

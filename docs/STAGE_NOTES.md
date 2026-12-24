@@ -11073,7 +11073,8 @@ History > Activity player filter (/api/admin/activity?player=id; older lines tha
 - ADMIN LOAD: 380.2 KB of 381.4. The Venmo rows and the Settings card load on demand; Home's one read did not grow by a call.
 - A fresh reviewer found 13 things; the worst: a mark by hand left the payment open for the sender's OTHER game. All fixed, a test for each ("the fresh review").
 - FOUND ON THE PREVIEW: Cloudflare refuses more than 5 lists joined with UNION in one query. Home's one Venmo read had grown to 7: no Venmo cards, and closed alerts came back, with every test green. Now 5, and the test database (dev/nodeD1.ts) refuses a sixth, and more than 100 values, like Cloudflare.
-- PREVIEW: /admin?step=v1 to v5 (server/zip186Test.ts, docs/PREVIEW_FAKE_DB.md).
+- ALEX'S TEST (Dec 24): "Not pickleball" on Parker's $28, then Undo, said "no game at $28", because the list only knew single games. Now two games are one choice (`pairsOf`, `alsoId`; docs/SITE_RULES.md "TWO GAMES TOGETHER"). What it is about to mark stands behind the turn in venmo_seen.reason (`tap:…|{…}`, server/venmoTap.ts `Plan`), so a stop at ANY database call ends with both games or neither; the test stops it at every single one. Apply for two: 33 database calls; Change game to or from a pair takes two visits, as before.
+- PREVIEW: /admin?step=v1 to v6 (server/zip186Test.ts, docs/PREVIEW_FAKE_DB.md).
 ## 🎾190.credit: round credit button, small pop-up, cash out link (Wed Dec 23, 2026)
 
 - The header credit is a round 36px button (44px tap area) left of the cup and light/dark. It pops only when credit is new or went up.
