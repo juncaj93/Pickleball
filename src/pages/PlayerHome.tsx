@@ -718,6 +718,14 @@ export function PlayerHome({
   const focusIndex = g && focusId ? g.sessions.findIndex((s) => s.id === focusId) : -1;
   // The credit button shows while there is credit (or a cash out waiting); it fades out at $0.
   const chipOn = !!g && !!credit && !choosing && (chipBefore || creditSlot || (!!prizeCard && !creditHeld && landedBalance > 0) || (!prizeCard && realBalance > 0));
+  useEffect(() => {
+    // A failed early fetch is asked for again by the tap.
+    if (chipOn) loadCreditPop().catch(() => {});
+  }, [chipOn]);
+  // The button is gone (the credit is spent): so is its pop-up.
+  useEffect(() => {
+    if (!chipOn) setCreditPop(null);
+  }, [chipOn]);
   // The chip's numbers as the header shows them (a chip fading out shows what it showed, never the held-back credit).
   const chipCredit = credit && prizeCard ? { ...credit, balanceCents: creditHeld ? heldBalance : landedBalance } : credit;
   // The amount the button says now (it counts up when this goes up). A button that opens for the prize already says the new total.
@@ -780,14 +788,6 @@ export function PlayerHome({
   const swapFrom = swapOver ? null : (swapRef.current ?? null);
   const showChip = chipOn;
   const chipStart = !creditOwner ? null : lastBalance.current?.playerId === creditOwner ? lastBalance.current.cents : viewAs ? null : seenCredit(creditOwner);
-  useEffect(() => {
-    // A failed early fetch is asked for again by the tap.
-    if (showChip) loadCreditPop().catch(() => {});
-  }, [showChip]);
-  // The button is gone (the credit is spent): so is its pop-up.
-  useEffect(() => {
-    if (!showChip) setCreditPop(null);
-  }, [showChip]);
 
 
   return (

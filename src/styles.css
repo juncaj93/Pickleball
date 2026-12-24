@@ -4884,7 +4884,7 @@ dialog.sheet[open]::backdrop {
 .ph-head .rv-chip + .topbar-tools,
 .ph-head .credit-chip + .topbar-tools,
 .ph-head [data-saved-chip] + .topbar-tools {
-  margin-left: -10px;
+  margin-left: -6px;
 }
 /* With a medal, "not you?" sits 2px closer. */
 .ph-head .title-line:has(.has-badge) .not-you {

@@ -57,7 +57,8 @@
   flex: none;
   width: 44px;
   height: 44px;
-  padding: 0;
+  /* The circle sits at the right of the tap area, so the tap area never runs under the button beside it. */
+  padding: 0 0 0 8px;
   margin: 0;
   border: 0;
   background: transparent;
@@ -76,7 +77,7 @@
 .credit-chip::after {
   content: '';
   position: absolute;
-  inset: 4px;
+  inset: 4px 0 4px 8px;
   border-radius: 50%;
 }
 .credit-chip::before {

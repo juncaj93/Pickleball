@@ -50,7 +50,8 @@ export default function CreditPop({
       const b = anchor.getBoundingClientRect();
       const width = box.current?.offsetWidth ?? 0;
       const screen = document.documentElement.clientWidth;
-      const middle = b.left + b.width / 2;
+      // The circle sits at the right of the 44px tap area.
+      const middle = b.right - 18;
       const left = Math.max(EDGE, Math.min(middle + PAST_BUTTON, screen - EDGE) - width);
       setAt({ top: b.bottom + window.scrollY + 11, left: left + window.scrollX, point: middle - left });
     };
