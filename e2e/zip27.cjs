@@ -127,7 +127,7 @@ async function main() {
         const { ctx, page, errors } = await openTab({ width, scheme }, 'Settings');
         for (const s of await page.locator('details > summary').all()) await s.click().catch(() => {});
         const first = await page.locator('#switches [data-row], [data-switches-tidy] [data-row]').evaluateAll((els) => els.map((e) => e.getAttribute('data-row')).filter((k) => k !== 'earlyBirdAll' && k !== 'overachieverAll' && k !== 'guestSpotAll' && k !== 'venueAlertAll' && k !== 'christmasSkinAll' && k !== 'cheaperFixAll' && k !== 'homeScreenTipAll' && k !== 'gameDayTextAll' && k !== 'courtReserveAll' && k !== 'tournamentsAll' && k !== 'quickTourneyAll' && k !== 'moneyNoteAll' && k !== 'alertsCleanupAll' && k !== 'venmoAutoPaidAll').slice(0, 8)); // (Money change note and Tournaments are newer still)
-        assert(first.join('|') === 'tapGuardFixAll|extendedTimeAll|checkInPayAll|playersSheetRedoAll|actingOthersAll|spentTotalsAll|bookingHoursAll|totalsRefreshAll', `newest first: ${first}`);
+        assert(first.join('|') === 'tapGuardFixAll|checkInPayAll|playersSheetRedoAll|extendedTimeAll|actingOthersAll|spentTotalsAll|bookingHoursAll|totalsRefreshAll', `newest first: ${first}`);
         const row = page.locator('[data-row="spentTotalsAll"]');
         assert((await row.locator('.set-name').innerText()).includes('Spent matches Totals'), 'its name');
         assert(await row.locator('input').isChecked(), 'on in this world');

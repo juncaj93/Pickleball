@@ -147,7 +147,7 @@ async function main() {
         const { ctx, page } = await openAdmin({ width, scheme, tab: 'Settings' });
         for (const s of await page.locator('details > summary').all()) await s.click().catch(() => {});
         const first = await page.locator('#switches [data-row], [data-switches-tidy] [data-row]').evaluateAll((els) => els.filter((e) => !['earlyBirdAll', 'overachieverAll', 'courtReserveAll', 'tournamentsAll', 'quickTourneyAll', 'moneyNoteAll', 'alertsCleanupAll', 'venmoAutoPaidAll', 'guestSpotAll', 'venueAlertAll', 'christmasSkinAll', 'cheaperFixAll', 'homeScreenTipAll', 'gameDayTextAll'].includes(e.getAttribute('data-row'))).slice(0, 3).map((e) => e.getAttribute('data-row')));
-        assert(first[0] === 'tapGuardFixAll' && first[1] === 'extendedTimeAll', `newest first: ${first}`);
+        assert(first[0] === 'tapGuardFixAll' && first[1] === 'checkInPayAll', `newest first: ${first}`);
         const r = page.locator('[data-row="tapGuardFixAll"]');
         await r.scrollIntoViewIfNeeded();
         assert(/Tap guard fix/.test(await r.innerText()), 'row label');

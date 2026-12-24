@@ -41,6 +41,12 @@ export async function zip186Stage(ctx: Ctx, group: GroupRow, stage: Zip186Stage)
   for (const i of [0, 1]) await admin.editRoster(on(games[i]), { playerId: idOf('Vic'), action: 'confirm' });
   for (const i of [0, 1, 2]) await unpaid(i, 'Parker');
   await unpaid(0, 'Rowan');
+  // Who is paid was paid three days ago: marked by hand just now, it could be the very money of the payments below, and nothing would be likely.
+  const before = new Date(ctx.nowMs - 72 * HOUR).toISOString();
+  await ctx.db
+    .prepare(`UPDATE session_players SET paid_at = ?1, payment_updated_at = ?1 WHERE payment_status = 'paid' AND session_id IN (${games.map((_, i) => `?${i + 2}`).join(', ')})`)
+    .bind(before, ...games)
+    .run();
 
   // The door, as the mail Worker knocks (its secret exists only here, for this one call).
   let n = 0;

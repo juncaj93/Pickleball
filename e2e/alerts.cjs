@@ -79,11 +79,11 @@ async function main() {
       const sect = page.locator('details[data-section="alerts"]');
       const tag = `${width} ${scheme}`;
 
-      await check(`${tag}: Alerts is a collapsed row like the others, saying Not connected`, async () => {
+      await check(`${tag}: Alerts is a collapsed row like the others, nothing on its right (Zip 186)`, async () => {
         await sect.waitFor();
         assert(!(await sect.evaluate((d) => d.open)), 'starts open');
         const summary = (await sect.locator('summary').innerText()).replace(/\s+/g, ' ');
-        assert(/Alerts/.test(summary) && /Not connected/.test(summary), summary);
+        assert(summary.trim() === 'Alerts', summary);
         const h = (await sect.locator('summary').boundingBox()).height;
         assert(h >= 44 && h <= 56, `row is ${h}px tall`);
       });

@@ -144,7 +144,7 @@ async function main() {
     for (const s of await page.locator('details > summary').all()) await s.click().catch(() => {});
     const first = await page.locator('#switches [data-row], [data-switches-tidy] [data-row]').evaluateAll((els) => els.map((e) => e.getAttribute('data-row')).filter((k) => k !== 'earlyBirdAll' && k !== 'overachieverAll' && k !== 'courtReserveAll' && k !== 'tournamentsAll' && k !== 'quickTourneyAll' && k !== 'moneyNoteAll' && k !== 'alertsCleanupAll' && k !== 'venmoAutoPaidAll' && k !== 'guestSpotAll' && k !== 'venueAlertAll' && k !== 'christmasSkinAll' && k !== 'cheaperFixAll' && k !== 'homeScreenTipAll' && k !== 'gameDayTextAll').slice(0, 4));
     // (Zip 35's Tap guard fix, Zip 34's Check-in pay line row and Zip 31's Extended time row are newer and sit on top of it. The Tournaments and Money change note rows are newer still.)
-    assert(first[0] === 'tapGuardFixAll' && first[1] === 'extendedTimeAll' && first[2] === 'checkInPayAll' && first[3] === 'playersSheetRedoAll', `newest first: ${first}`);
+    assert(first[0] === 'tapGuardFixAll' && first[1] === 'checkInPayAll' && first[2] === 'playersSheetRedoAll' && first[3] === 'extendedTimeAll', `newest first: ${first}`);
     const r = page.locator('[data-row="playersSheetRedoAll"]');
     assert(/Players sheet redo/.test(await r.innerText()), 'row label');
     assert(!(await r.locator('input[type=checkbox]').isChecked()), 'the row starts off');

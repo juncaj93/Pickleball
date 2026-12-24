@@ -494,7 +494,7 @@ async function main() {
     await page.locator('details[data-section="group"] > summary').click();
     assert((await page.locator('details[data-section="group"] [data-row="venmoUrl"]').count()) === 0, 'not in Settings > Group');
     const sect = page.locator('details[data-section="money"]');
-    assert((await sect.locator('summary').innerText()).includes('$14 each'), 'this is the section that shows $14 each');
+    assert((await sect.locator('> summary').innerText()).trim() === 'Money', 'nothing on its right (Zip 186)');
     await sect.locator('> summary').click();
     const box = sect.locator('[data-row="venmoUrl"] input');
     assert((await box.inputValue()) === 'https://venmo.com/u/organizer', 'shows the saved link');
