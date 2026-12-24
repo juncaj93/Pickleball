@@ -9,6 +9,7 @@ import { api } from '../../lib';
 import { CourtReserveLink, Pickleball, useToast } from '../../ui';
 import { canMove, useMotion } from '../../motion';
 import type { AdminCtx } from '../Admin';
+import { CourtsChoice } from './CourtsChoice';
 import { CourtSwitch } from './CourtSwitch';
 import { HideAgain, useAction } from './Sessions';
 import { boxMinutes, ShortGameHeadsUp } from './ShortGame';
@@ -25,7 +26,12 @@ import { GameTimeCard, startForDate } from './TimePicker';
 /** How long the green Saved shows before the toast comes up and the sheet slides away (motion only). */
 const SAVED_SHOW_MS = 360;
 
-export function EditGameForm({ ctx, s, onDone }: { ctx: AdminCtx; s: AdminSessionView; onDone: (moved: boolean, statusChanged: boolean) => void }) {
+export interface EditGameProps {
+  ctx: AdminCtx;
+  s: AdminSessionView;
+  onDone: (moved: boolean, statusChanged: boolean) => void;
+}
+export function EditGameForm({ ctx, s, onDone }: EditGameProps) {
   const tz = ctx.d.group.timezone;
   const startLocal = toLocalInputValue(s.startsAt, tz);
   const current = courtSwitchOf(s);
@@ -293,23 +299,5 @@ export function EditGameForm({ ctx, s, onDone }: { ctx: AdminCtx; s: AdminSessio
         )}
       </button>
     </form>
-  );
-}
-
-/** Zip 172: "Courts" with a small 1 | 2 segmented control (the site's one segmented look). Held until Save. */
-export function CourtsChoice({ value, onPick }: { value: 1 | 2; onPick: (n: 1 | 2) => void }) {
-  return (
-    <div className="courts-choice" data-courts-choice={value}>
-      <span className="courts-lab" aria-hidden="true">
-        Courts
-      </span>
-      <div className="segmented courts-seg" role="group" aria-label="Courts">
-        {([1, 2] as const).map((n) => (
-          <button key={n} type="button" aria-pressed={value === n} data-courts={n} onClick={() => value !== n && onPick(n)}>
-            {n}
-          </button>
-        ))}
-      </div>
-    </div>
   );
 }

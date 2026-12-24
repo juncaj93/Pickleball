@@ -9,7 +9,8 @@
 //   4. Venmo-looking: every check in shared/venmoMail.ts (forwarded by alexjuncaj@gmail.com, From venmo@venmo.com, To that Gmail, a "paid you"
 //      subject, a date) and Venmo's own DKIM signature (shared/dkim.ts, key from DNS). All pass: the payment's few facts go to the site
 //      (Zip 175: also with no Transaction ID in it, and a genuine "paid" subject nobody has seen goes as "unknown"). Any fails: only the ID,
-//      the amount and a two-word why go (as "rejected"), never the payer or the note.
+//      the amount and a two-word why go (as "rejected"), never the payer or the note. Zip 185: a personal note's words never go either, only
+//      `pickleball`: yes, it says it is for pickleball and nothing else.
 // The raw email is never stored or logged anywhere. The site decides the rest (server/venmoAutoPaid.ts).
 // No mail parser (the free plan allows 10 ms of CPU; Zip 122 measured the parser alone at 7 to 8 ms).
 import { readGoogleConfirmation } from '../shared/googleConfirm';
@@ -107,7 +108,7 @@ export async function handleVenmoEmail(
       return 'unknown';
     }
     if (r.ok) {
-      await tellSite(env, { kind: 'payment', txnId: r.txnId, amountCents: r.amountCents, payer: r.payer, note: r.note, paidAtMs: r.paidAtMs, ...(r.sure ? {} : { sure: false }) }, doFetch, opts.wait);
+      await tellSite(env, { kind: 'payment', txnId: r.txnId, amountCents: r.amountCents, payer: r.payer, note: r.note, paidAtMs: r.paidAtMs, ...(r.sure ? {} : { sure: false }), ...(r.pickleball ? { pickleball: true } : {}) }, doFetch, opts.wait);
       return 'payment';
     }
     // The reason code only (no names, no words from the email), so a refusal can be understood from the Worker's log.

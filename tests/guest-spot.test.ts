@@ -103,8 +103,8 @@ describe('rules (pure)', () => {
     expect(cleanGuestName('Sam2')).toBeNull();
     expect(cleanGuestName('a'.repeat(21))).toBeNull();
     expect(hostDropText('Sam', null, formatPrice)).toBe('Your guest Sam drops out too. Both spots open up for someone else.');
-    expect(hostDropText('Sam', { cancelBy: '9:30 AM', spots: 2, owesCents: 2800 }, formatPrice)).toBe(
-      "It’s past the 9:30 AM cancel-by. Your guest Sam drops out too. If no one takes your 2 spots, you still owe $28.",
+    expect(hostDropText('Sam', { cutoff: 'Mon 10:00 PM', spots: 2, owesCents: 2800 }, formatPrice)).toBe(
+      "It’s past the Mon 10:00 PM cutoff. Your guest Sam drops out too. If no one takes your 2 spots, you still owe $28.",
     );
     expect(removeGuestText('Sam', 1400, true, formatPrice)).toBe("Sam comes off your tab. Sam’s $14 goes to your credit.");
   });
@@ -874,12 +874,12 @@ describe('round 3: a late pair owes only the spots the game is short', () => {
   const removeOwn = (w: W, sid: string, name: string) => call(w, name, 'POST', `/api/sessions/${sid}/remove-guest`, {});
 
   it('the dialog wording, one sentence per case (Alex)', () => {
-    const at = { cancelBy: '7:30 AM' };
+    const at = { cutoff: 'Mon 10:00 PM' };
     expect(hostDropText('Sam', { ...at, spots: 2, owesCents: 2800 }, formatPrice)).toBe(
-      "It’s past the 7:30 AM cancel-by. Your guest Sam drops out too. If no one takes your 2 spots, you still owe $28.",
+      "It’s past the Mon 10:00 PM cutoff. Your guest Sam drops out too. If no one takes your 2 spots, you still owe $28.",
     );
     expect(hostDropText('Sam', { ...at, spots: 1, owesCents: 1400 }, formatPrice)).toBe(
-      "It’s past the 7:30 AM cancel-by. Your guest Sam drops out too. If no one takes your spot, you still owe $14. Your guest’s spot isn’t needed.",
+      "It’s past the Mon 10:00 PM cutoff. Your guest Sam drops out too. If no one takes your spot, you still owe $14. Your guest’s spot isn’t needed.",
     );
     expect(hostDropText('Sam', { ...at, spots: 0, owesCents: 0 }, formatPrice)).toBe(
       "Your guest Sam drops out too. Both spots open up. You don’t owe anything because the game still has 4 players.",
@@ -887,10 +887,10 @@ describe('round 3: a late pair owes only the spots the game is short', () => {
     // Outside the late window: the wording as before.
     expect(hostDropText('Sam', null, formatPrice)).toBe('Your guest Sam drops out too. Both spots open up for someone else.');
     expect(removeGuestText('Sam', 1400, false, formatPrice, at)).toBe(
-      "It’s past the 7:30 AM cancel-by and the game would drop below 4. If no one takes Sam’s spot, you still owe $14.",
+      "It’s past the Mon 10:00 PM cutoff and the game would drop below 4. If no one takes Sam’s spot, you still owe $14.",
     );
     expect(removeGuestText('Sam', 1400, true, formatPrice, at)).toBe(
-      "It’s past the 7:30 AM cancel-by and the game would drop below 4. Sam’s $14 stays on this game unless someone takes the spot.",
+      "It’s past the Mon 10:00 PM cutoff and the game would drop below 4. Sam’s $14 stays on this game unless someone takes the spot.",
     );
     expect(removeGuestText('Sam', 1400, false, formatPrice, null)).toBe('Sam comes off your tab. You owe $14 less.');
     expect(lateShortSpots(2, 2)).toBe(2);

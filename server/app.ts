@@ -1,3 +1,4 @@
+import { up } from './up';
 import { setPaysAnotherWay } from './payCheck';
 import * as admin from './admin';
 import * as venueHours from './venueHours';
@@ -73,6 +74,8 @@ function route(method: string, path: string, handler: Handler) {
 
 // Setup
 route('GET', '/api/status', (ctx) => setupStatus(ctx));
+// Zip 185: for the check from outside (server/up.ts). No player data.
+route('GET', '/api/up', (ctx) => up(ctx));
 route('POST', '/api/setup', runSetup);
 route('POST', '/api/access', enterGroupWord);
 

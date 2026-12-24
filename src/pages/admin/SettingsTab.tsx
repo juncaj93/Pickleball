@@ -993,7 +993,7 @@ function LateFeesRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
           <span className="set-name">
             Late drops owe $14 <SaveMark state={auto.rows.lateFeesAll} />
           </span>
-          <span className="set-hint">{ctx.d.moneyRework === true ? "Changes money: late drops under 4 owe $14 unless a sub steps in" : <>Changes money: inside 12 hours, a drop that leaves fewer than 4 owes unless someone takes the spot. Off: only phones opened with ?latefees=on</>}</span>
+          <span className="set-hint">{ctx.d.moneyRework === true ? "Changes money: a drop after 10 PM the night before that leaves under 4 owes $14 unless a sub steps in" : <>Changes money: after 10:00 PM the night before, a drop that leaves fewer than 4 owes unless someone takes the spot. Off: only phones opened with ?latefees=on</>}</span>
         </span>
         <input
           type="checkbox"

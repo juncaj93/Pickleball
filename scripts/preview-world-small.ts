@@ -10,6 +10,7 @@
 
 import { backupToSql } from './backup-sql.mjs';
 import { extraRows, FAKE_GROUP_NAME, OFF_ON_LIVE, PREVIEW_SWITCHES_ON, previewPin, SETUP_TOKEN, wipeExtras, World, ZIP13_SWITCHES_ON, type Seed } from './seed-preview-world';
+import { lateFeeCutoffMs } from '../shared/lateFees';
 import { localParts, zonedTimeToUtc } from '../shared/time';
 import { holidayFor } from '../shared/holidays';
 import { testDates } from '../server/tournamentTest';
@@ -183,6 +184,15 @@ export async function buildSmallPreview(
       return games().find((x) => x.id === res.data.id);
     }
     throw new Error(`no free time near ${new Date(t).toISOString()}`);
+  };
+  /** Like makeAt, but a drop there is late from the seed on (Zip 185: after 10 PM the night before, so a game later the same day): a free half
+   *  hour after `t`, else before it. Seeded too late in the evening for one, it is makeAt. */
+  const makeLate = async (t: number, minutes = 120, note: string | null = null) => {
+    const half = 30 * 60_000;
+    const taken = new Set(games().map((g) => ms(g.startsAt)));
+    const tries = [0, 1, 2, 3, 4, 5, 6, -1, -2, -3, -4, -5, -6, -7, -8].map((i) => t + i * half);
+    const free = tries.find((x) => x > N + half && N > lateFeeCutoffMs(new Date(x).toISOString(), TZ) && !taken.has(x));
+    return makeAt(free ?? t, minutes, note);
   };
   const localAt = (dayMs: number, h: number, m = 0) => {
     const q = localParts(dayMs, TZ);
@@ -466,11 +476,12 @@ export async function buildSmallPreview(
   const movedTo = ms(moved.startsAt) + 30 * 60_000;
   await w.org.ok('PUT', `/api/admin/sessions/${moved.id}/time`, { startsAt: new Date(movedTo).toISOString(), endsAt: new Date(movedTo + 2 * HOUR).toISOString() });
   summary.push('moved game (7:00 to 7:30 PM): Parker, Quinn and Christopher Vanderberg see Still in / Can\'t make it');
-  const taken = await upcomingAt(9, null);
+  const taken = await makeLate(Math.ceil((N + 9 * HOUR) / (30 * 60_000)) * 30 * 60_000);
+  await setCourt(taken, 'booked');
   for (const n of [SMALL_NO_NUMBER, 'Parker', 'Quinn', 'Vic']) await join(n, taken);
   await (await w.pick(SMALL_NO_NUMBER)).ok('POST', `/api/sessions/${taken.id}/withdraw`, {});
   await join(SMALL_LONG, taken);
-  summary.push('late drop taken: Reese dropped inside the 12 hours, Christopher Vanderberg took the spot: Reese sees "You no longer owe $14"');
+  summary.push('late drop taken: Reese dropped after 10 PM the night before, Christopher Vanderberg took the spot: Reese sees "You no longer owe $14"');
 
   // 20. Game day card (Zip 14): two extra games tonight, "Court 3" (Parker paid; Vic, Wren, Quinn owe) and "Court TBD".
   {
@@ -620,8 +631,8 @@ export async function buildSmallPreview(
     summary.push('Zip 42 Guest spot: "Guest test" (next day 7:30 PM) and "Guest paid" (3 days out, 7:00 PM), each Rowan + Sam (guest), Parker, Christopher Vanderberg; "Guest test" also Parker + Billy (guest), 5 in; Rowan owes $28 on the first and paid $28 on the second; round 3: "Late: 4 seats", "Late: host 4th", "Late: host 5th" (next day 5:30, 6:00, 6:30 PM, Rowan + Sam in each: Drop out owes $28, $14, nothing)');
   }
 
-  // 25. Zip 49 (money fixes): Alex's three taps. The late games start about 9 and 9.5 hours after the seed (a little later when that time is taken), so
-  //     their late window (12 hours before the start) is open from the seed until they start; a later test needs a fresh seed. Rowan + Sam (guest) in each, Rowan tapped I paid $28
+  // 25. Zip 49 (money fixes): Alex's three taps. The late games start about 9 and 9.5 hours after the seed (a little later or earlier when that time is taken), so
+  //     their late window (from 10 PM the night before) is open from the seed until they start; a later test needs a fresh seed. Rowan + Sam (guest) in each, Rowan tapped I paid $28
   //     (not confirmed yet: that is the case the fix is about).
   //     "Late, 1 short": Parker, Christopher Vanderberg, Reese, then Rowan + Sam (5): Drop out says $14; confirm the I paid: $14 back.
   //     "Late, 2 short": Rowan + Sam, Parker, Christopher Vanderberg (4): Drop out says $28; Sage taps I'm in (takes Sam's spot); confirm: $14 back.
@@ -629,8 +640,8 @@ export async function buildSmallPreview(
   if (opts.zip49) {
     const step = 30 * 60_000;
     const lateStart = Math.floor((N + 9.5 * HOUR) / step) * step;
-    const one = await makeAt(lateStart - step, 120, 'Late, 1 short');
-    const two = await makeAt(lateStart, 120, 'Late, 2 short');
+    const one = await makeLate(lateStart - step, 120, 'Late, 1 short');
+    const two = await makeLate(lateStart, 120, 'Late, 2 short');
     const text = await makeAt(localAt(N + DAY, 19), 120, 'Text all');
     for (const [gg, first, after] of [
       [one, ['Parker', SMALL_LONG, 'Reese'], []],

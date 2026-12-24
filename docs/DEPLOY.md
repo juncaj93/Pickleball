@@ -63,6 +63,26 @@ The rules are in `docs/SITE_RULES.md` (DEPLOY WINDOWS); this is the short list o
   Rollback: `npx wrangler rollback <version id> --config worker/wrangler.toml` (the version before, from
   `npx wrangler deployments list --config worker/wrangler.toml`).
 
+## Right after every deploy (Zip 185, Alex: every channel, every deploy)
+
+1. Look at live: the page loads, the data answers, the clock runs. `npm run deploy` does it by itself (`scripts/live-check.mjs --after-deploy`):
+   the new page is the one being served and its script loads, `/api/up` and the game list answer, and the 5 minute clock has reached the site
+   SINCE the deploy (it waits up to about 7 minutes). After a Worker deploy, or by hand any time: `npm run live-check`.
+2. If anything is broken, ROLL BACK AT ONCE, then tell Alex. The site (the deployment before this one, from `wrangler pages deployment list`):
+   `curl -s -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/pickleball-club/deployments/<deployment id>/rollback"`
+   A Worker: `npx wrangler rollback <version id> --config <its toml>`. Then `npm run live-check` again. Do not try to fix forward first.
+
+### The outside check (GitHub, free)
+
+- `.github/workflows/outside-check.yml` runs the same look from GitHub every 2 hours, outside Cloudflare. No secret, no player data; `/api/up`
+  answers only: data ok or not, clock ok or not, minutes since the clock last ran.
+- Something wrong (3 tries, a minute apart): it opens ONE GitHub issue, "Pickleball site needs a look", that names and is assigned to the
+  repository's owner, and GitHub emails them. It stays quiet while that issue is open and closes it when all is fine (one more email).
+  Why not GitHub's own "run failed" email: that goes to the commit's author, which is Claude's account, not Alex's.
+- Test it: GitHub > Actions > Outside check > Run workflow > tick "pretend the site is down". The next normal run closes the test issue.
+- GitHub switches scheduled jobs off after 60 days without any commit in the repository (it emails first). Turn it on again on the same page.
+- The clock's last run is kept by the error box (`worker/box.ts`), so a change there is deployed before the site.
+
 ## After
 
 - Only if step 3 was done by hand: save the export where it is kept (only for a real deploy, never from tests; writes only to the

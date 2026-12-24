@@ -3,15 +3,15 @@
 // recipients. The token is signed, single purpose (this one text for this
 // one game), expires after a few hours (never after the game starts), and
 // carries no phone number. It needs no admin sign-in, so all it can ever
-// give out is the same words the group already gets (a game time and the
-// site address), and all it can save is that the text was opened.
+// give out is the same words the group gets (a game time, the site address
+// and, Zip 185, the first names of who still owes), and all it can save is that the text was opened.
 import { inHeads } from '../shared/autoIn';
 import { MIN_PLAYERS } from '../shared/spots';
 import { siteAddress } from '../shared/messages';
 import { textsR2For } from './textsR2';
 import { lastCallFor } from './lastCall';
 import { checkInBody } from '../shared/checkInPay';
-import { checkInPayFlags, signedUpOweOnGame } from './checkInPay';
+import { checkInPayFlags, stillOweOnGame } from './checkInPay';
 import { withShortGames } from './zip9';
 import { playerLinkFor } from './admin';
 import type { Ctx } from './context';
@@ -100,14 +100,14 @@ export async function goText(ctx: Ctx, body: Record<string, unknown>) {
   const lastCall = r2 && (await lastCallFor(ctx, group.id));
   // Zip 34 "Check-in pay line" on top of round 2: only a Check-in (4 or more in) can carry it, and only while somebody signed up still owes.
   // Off: only the one switch read runs, and the words are exactly what they were.
-  let someoneOwes = false;
+  let owe: string[] = [];
   const payLine = r2 && n >= MIN_PLAYERS && (await checkInPayFlags(ctx, group.id)).on;
   if (payLine) {
     // Who owes follows the price the players see for this game: the same rules (Short games, Booking hours) as their own screen.
     await withShortGames(ctx, group);
-    someoneOwes = await signedUpOweOnGame(ctx, group, session);
+    owe = await stillOweOnGame(ctx, group, session);
   }
-  const text = checkInBody({ s, tz: group.timezone, nowMs: ctx.nowMs, signedUp: n, link, r2, lastCall, payLine, someoneOwes });
+  const text = checkInBody({ s, tz: group.timezone, nowMs: ctx.nowMs, signedUp: n, link, r2, lastCall, payLine, owe });
   // Opening it counts as the organizer's tap on "Text the group" (not from Pretend or the demo).
   if (!ctx.env.SANDBOX && !read.test) {
     try {

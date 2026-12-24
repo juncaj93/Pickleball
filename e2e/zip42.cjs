@@ -54,6 +54,8 @@ const assert = (c, m) => {
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const flat = (t) => String(t).replace(/\s+/g, ' ').trim();
+// Zip 185: the late drop cutoff is 10:00 PM the night before the game: the weekday before the game's own.
+const nightBefore = (g) => new Date(Date.parse(g.startsAt) - 24 * 3600_000).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'America/New_York' });
 
 async function main() {
   const dbFile = path.join(ROOT, '.data', 'zip42.sqlite');
@@ -207,7 +209,7 @@ async function main() {
       const { ctx, page } = await playerPage('Rowan', { scheme });
       for (const [g, want] of [
         // Round 3: "Guest test" has 5 in (Rowan + Sam, Parker + Billy, Christopher): Rowan and Sam leaving leaves 3, so only one spot is owed.
-        [gA, "It’s past the 7:30 AM cancel-by. Your guest Sam drops out too. If no one takes your spot, you still owe $14. Your guest’s spot isn’t needed."],
+        [gA, "It’s past the DAY 10:00 PM cutoff. Your guest Sam drops out too. If no one takes your spot, you still owe $14. Your guest’s spot isn’t needed."],
         [gB, 'Your guest Sam drops out too. Both spots open up for someone else.'],
       ]) {
         const c = card(page, g.id);
@@ -217,7 +219,7 @@ async function main() {
         await dlg.waitFor();
         await page.waitForTimeout(350);
         const body = flat(await dlg.innerText());
-        assert(body.includes(want), `popup: ${body}`);
+        assert(body.includes(want.replace('DAY', nightBefore(g))), `popup: ${body}`);
         // Zip 166: the popup has one button, Yes (it drops both), and an X.
         const buttons = (await dlg.locator('button').allInnerTexts()).map(flat).filter(Boolean);
         assert(buttons.join('|') === 'Yes', `buttons: ${buttons}`);
@@ -237,11 +239,11 @@ async function main() {
       const { ctx, page } = await playerPage('Rowan', { scheme });
       const words = [
         [
-          "It’s past the 5:30 AM cancel-by. Your guest Sam drops out too. If no one takes your 2 spots, you still owe $28.",
-          "It’s past the 5:30 AM cancel-by and the game would drop below 4. If no one takes Sam’s spot, you still owe $14.",
+          "It’s past the DAY 10:00 PM cutoff. Your guest Sam drops out too. If no one takes your 2 spots, you still owe $28.",
+          "It’s past the DAY 10:00 PM cutoff and the game would drop below 4. If no one takes Sam’s spot, you still owe $14.",
         ],
         [
-          "It’s past the 6:00 AM cancel-by. Your guest Sam drops out too. If no one takes your spot, you still owe $14. Your guest’s spot isn’t needed.",
+          "It’s past the DAY 10:00 PM cutoff. Your guest Sam drops out too. If no one takes your spot, you still owe $14. Your guest’s spot isn’t needed.",
           'Sam comes off your tab. You owe $14 less.',
         ],
         ["Your guest Sam drops out too. Both spots open up. You don’t owe anything because the game still has 4 players.", 'Sam comes off your tab. You owe $14 less.'],
@@ -260,7 +262,7 @@ async function main() {
           await dlg.waitFor();
           await page.waitForTimeout(350);
           const body = flat(await dlg.innerText());
-          assert(body.includes(want), `${g.note} ${tag}: ${body}`);
+          assert(body.includes(want.replace('DAY', nightBefore(g))), `${g.note} ${tag}: ${body}`);
           if (tag !== 'drop') await equalButtons(dlg, `${g.note} ${tag} confirm`);
           await noSideScroll(page, `${g.note} ${tag}`);
           await page.screenshot({ path: path.join(SHOTS, `R3-${i + 1}-${tag}-${scheme}.png`) });

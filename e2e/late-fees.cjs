@@ -94,7 +94,7 @@ async function main() {
     await post(areq, `/api/admin/sessions/${s.id}/court-status`, { status: 'booked' });
     for (const n of ['Ryan', 'Julian', 'Nathan', 'Mitchel']) await join(n, s);
   }
-  // Five hours before A: past the cancel-by (start minus 12 hours).
+  // Five hours before A: past the cancel-by (after 10:00 PM the night before).
   await setClock(Date.parse(A.startsAt) - 5 * 3600_000);
 
   const phone = (scheme = 'light', width = 393) => ({ viewport: { width, height: 852 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: scheme, userAgent: UA });
@@ -131,7 +131,7 @@ async function main() {
     const { ctx, page } = await open('Julian');
     await row(page, A).getByRole('button', { name: 'Drop out' }).click();
     const t = await popupText(page);
-    assert(t === 'Drop out of game? Yes' && !/owe|cancel-by/.test(t), `popup: ${t}`);
+    assert(t === 'Drop out of game? Yes' && !/owe|cutoff/.test(t), `popup: ${t}`);
     await page.keyboard.press('Escape');
     await ctx.close();
   });
@@ -140,11 +140,11 @@ async function main() {
     ['light', 360],
     ['dark', 430],
   ]) {
-    await check(`${scheme} ${width}px: ?latefees=on, 4 in: the dialog warns "you still owe $14" with the 12-hour cancel-by time`, async () => {
+    await check(`${scheme} ${width}px: ?latefees=on, 4 in: the dialog warns "you still owe $14" with the 10:00 PM cutoff`, async () => {
       const { ctx, page } = await open('Ryan', { scheme, width, query: '?latefees=on' });
       await row(page, A).getByRole('button', { name: 'Drop out' }).click();
       const t = await popupText(page);
-      assert(/It’s past the \d{1,2}:\d{2} (AM|PM) cancel-by\. If no one takes your spot, you still owe \$14\./.test(t), `dialog: ${t}`);
+      assert(/It’s past the (Sun|Mon|Tue|Wed|Thu|Fri|Sat) 10:00 PM cutoff\. If no one takes your spot, you still owe \$14\./.test(t), `dialog: ${t}`);
       await noSideScroll(page, 'popup');
       await page.keyboard.press('Escape');
       await ctx.close();

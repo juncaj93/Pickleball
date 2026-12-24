@@ -6,8 +6,8 @@
 //   zip114_five        5 locked in and paid $18 (Vic and Wren with credit, Rowan, Parker and Quinn by Venmo), the night 8 days out. Start here:
 //                      the gear > Plans changed? > Downgrade to normal night > the confirm > Downgrade. Then /?as=Vic: the notice, $4 credit.
 //   zip114_unpaid      the same, but Quinn signed up and never paid (owes $14 after), Reese signed up with $20 credit and no ticket ($14 from it).
-//   zip114_drop_early  already downgraded, the game 3 days out (outside the 12 hours): /?as=Vic, Drop out: the whole $18 is back as credit.
-//   zip114_drop_late   already downgraded, the game 3 hours from now (inside the 12 hours), 4 in: /?as=Wren, Drop out leaves 3: the regular
+//   zip114_drop_early  already downgraded, the game 3 days out (before 10:00 PM the night before): /?as=Vic, Drop out: the whole $18 is back as credit.
+//   zip114_drop_late   already downgraded, the game 3 hours from now (after 10:00 PM the night before), 4 in: /?as=Wren, Drop out leaves 3: the regular
 //                      late rule keeps $14 on the game (Late drops owe $14 is on, as on live); Wren keeps the $4.
 //   zip114_played      already downgraded, the game ended an hour ago, 5 in: Home's Finalize (everyone played): $11 each, $3 more back each.
 //   zip114_started     a night that has started (106's started night): the gear (Settings > Schedule > the tournament) has no Downgrade.

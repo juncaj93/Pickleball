@@ -118,7 +118,7 @@ describe('main(): the command, with fake git, fake clock, nothing built', () => 
   it('quiet hour, everything matches: builds, then deploys with --branch main', () => {
     const r = run(['production']);
     expect(r.status).toBe(0);
-    expect(r.ran).toEqual(['npm run build', 'npx wrangler pages deploy dist --project-name pickleball-club --branch main']);
+    expect(r.ran).toEqual(['npm run build', 'npx wrangler pages deploy dist --project-name pickleball-club --branch main', 'node scripts/live-check.mjs --after-deploy']);
   });
   it('--dry-run: same decision, nothing built', () => {
     const r = run(['production', '--dry-run']);
@@ -138,7 +138,7 @@ describe('main(): the command, with fake git, fake clock, nothing built', () => 
     const r = run(['production', '--override-loud-hours'], { now: () => at('2026-11-12T15:00:00Z') });
     expect(r.status).toBe(0);
     expect(r.out).toMatch(/WARNING: loud hours/);
-    expect(r.ran).toHaveLength(2);
+    expect(r.ran).toHaveLength(3);
   });
   it("main differs from GitHub's: exit 1, rule github, nothing built", () => {
     const r = run(['production'], { network: () => ({ ...good, remoteMain: OLD }) });

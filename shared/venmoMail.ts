@@ -16,7 +16,8 @@
 //     body does not show the subject's amount is passed on as `sure: false`: never marked by itself, only shown to Alex.
 //  7. Paid within the last 7 days (the signature's own time, else the Date header) and not in the future.
 // The amount comes from the signed subject. The note is a line of the body that is EXACTLY one of the site's notes (game or ticket); any other
-// note (a cafe, a friend, a sale) is passed on as null: the words of a personal note never leave the Worker.
+// note (a cafe, a friend, a sale) is passed on as null: the words of a personal note never leave the Worker. Zip 185: only a yes or no goes with it,
+// `pickleball`: the note says pickleball (the word, 🥒 or 🏓) and nothing the site does not understand (pickleballNote).
 //
 // Zip 175: a genuine Venmo email (every check above but the subject) whose subject has "paid" and a dollar amount in a shape nobody has seen is
 // passed on as "unknown" (never marked, shown to Alex with its subject). Every other Venmo email ("You paid ...", transfers) stays quiet.
@@ -71,9 +72,11 @@ export type VenmoPayment = {
   paidAtMs: number;
   /** false: the body does not show the subject's amount, so nothing is marked by itself (Alex decides). */
   sure: boolean;
+  /** Zip 185, only with no site note: the payer's own note says it is for pickleball, and nothing else (pickleballNote). */
+  pickleball?: true;
 };
 /** A genuine Venmo email with "paid" and an amount in its subject, in a shape the site does not know (Zip 175). Never marked by itself. */
-export type VenmoUnknown = Omit<VenmoPayment, 'ok' | 'payer' | 'sure'> & { ok: 'unknown'; subject: string };
+export type VenmoUnknown = Omit<VenmoPayment, 'ok' | 'payer' | 'sure' | 'pickleball'> & { ok: 'unknown'; subject: string };
 export type VenmoRejected = { ok: false; reason: string; amountCents: number | null; txnId: string | null };
 export type VenmoRead = VenmoPayment | VenmoUnknown | VenmoRejected;
 /** What the unsigned read gives: the ID may still be missing (it then comes from the signature). */
@@ -127,25 +130,66 @@ export function tidyNote(line: string): string {
   return line.replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim().replace(quoteMarks, '').trim();
 }
 
+export interface NoteDay {
+  weekday: string;
+  month: number;
+  day: number;
+}
 export type SiteNote =
-  | { kind: 'game'; weekday: string; month: number; day: number; name: string }
+  /** One game. `extra`: "+ extra time", extra court time paid together with it. */
+  | (NoteDay & { kind: 'game'; name: string; extra?: true })
+  /** Zip 185: several games in one payment, each day with how many of the player's games it had. */
+  | { kind: 'games'; days: (NoteDay & { count: number })[]; name: string }
+  /** Zip 185: extra court time by itself. */
+  | { kind: 'extra'; name: string }
   | { kind: 'ticket'; tournament: string; name: string };
+
+const DAY = '(Sun|Mon|Tue|Wed|Thu|Fri|Sat) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\\d{1,2})';
+const ONE_DAY = new RegExp(`^${DAY}$`);
+const DAY_GAMES = new RegExp(`^${DAY}(?: \\((\\d{1,2}) games\\))?$`);
+const SAME_DAY = new RegExp(`^(\\d{1,2}) games on ${DAY}$`);
+
+function dayOf(weekday: string, month: string, day: string): NoteDay | null {
+  const d = Number(day);
+  return d >= 1 && d <= 31 ? { weekday, month: MONTHS.indexOf(month as (typeof MONTHS)[number]) + 1, day: d } : null;
+}
+
+/** "Tue Nov 3", "4 games on Thu Nov 19" or "Tue Nov 17, Thu Nov 19 (3 games)" (shared/money.ts venmoNote): each day once, and its games. */
+function noteDays(text: string): (NoteDay & { count: number })[] | null {
+  const same = SAME_DAY.exec(text);
+  const found = same
+    ? [{ d: dayOf(same[2], same[3], same[4]), count: Number(same[1]) }]
+    : text.split(', ').map((piece) => {
+        const m = DAY_GAMES.exec(piece);
+        return { d: m && dayOf(m[1], m[2], m[3]), count: m?.[4] ? Number(m[4]) : 1 };
+      });
+  if (found.some((x) => !x.d || x.count < 1) || (same && found[0].count < 2)) return null;
+  const days = found.map((x) => ({ ...x.d!, count: x.count }));
+  return new Set(days.map((d) => `${d.month}/${d.day}`)).size === days.length ? days : null;
+}
 
 /**
  * One of the site's own Venmo notes, exactly as the site writes them, or null:
- *   game    "Pickleball Tue Dec 15 - Ryan" (shared/money.ts venmoNote, ONE game; notes for several games, "+ extra time" and the
- *           Venmo request's note with no name are not read: they stay for Alex)
+ *   game    "Pickleball Tue Dec 15 - Ryan" (shared/money.ts venmoNote); Zip 185: also "... - Ryan + extra time".
+ *           The organizer's own Venmo request ("Pickleball Tue Dec 15", no name) is not read: it stays for Alex
+ *   games   Zip 185: "Pickleball Tue Nov 3, Thu Nov 5 - Ryan", "Pickleball 4 games on Thu Nov 19 - Ryan", "Pickleball Tue Nov 17, Thu Nov 19 (3 games) - Ryan"
+ *   extra   Zip 185: "Pickleball extra court time - Ryan"
  *   ticket  "The Cold Open ticket - Peter" (src/tournament/TournamentHome.tsx and the You owe card)
  */
 export function readSiteNote(line: string): SiteNote | null {
   const t = tidyNote(line);
   if (t.length > 140) return null;
-  const game = /^Pickleball (Sun|Mon|Tue|Wed|Thu|Fri|Sat) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2}) - (.{1,60})$/.exec(t);
-  if (game) {
-    const name = game[4].trim();
-    const day = Number(game[3]);
-    if (!name || day < 1 || day > 31 || /\s\+\s|\bguest\b/i.test(name)) return null;
-    return { kind: 'game', weekday: game[1], month: MONTHS.indexOf(game[2] as (typeof MONTHS)[number]) + 1, day, name };
+  const mine = /^Pickleball (.{1,110}?) - (.{1,60})$/.exec(t);
+  if (mine) {
+    const extra = / \+ extra time$/.test(mine[2]);
+    const name = mine[2].replace(/ \+ extra time$/, '').trim();
+    if (!name || /\s\+\s|\bguest\b/i.test(name)) return null;
+    if (mine[1] === 'extra court time') return !extra ? { kind: 'extra', name } : null;
+    const one = ONE_DAY.exec(mine[1]);
+    const day = one && dayOf(one[1], one[2], one[3]);
+    if (day) return { kind: 'game', ...day, name, ...(extra ? { extra: true as const } : {}) };
+    const days = !extra ? noteDays(mine[1]) : null;
+    return days ? { kind: 'games', days, name } : null;
   }
   const ticket = /^(.{1,80}?) ticket - (.{1,60})$/.exec(t);
   if (ticket && !/^Pickleball\b/.test(ticket[1])) {
@@ -159,16 +203,19 @@ export function readSiteNote(line: string): SiteNote | null {
 
 export const weekdayName = (i: number) => WEEKDAYS[i];
 
-/** The text lines of the message's text part and HTML part (both: a layout may put the note in only one of them). */
-function bodyLines(top: ReturnType<typeof split>): string[] {
+function bodyParts(top: ReturnType<typeof split>): { plain: string; html: string } {
   const found = { plain: '', html: '' };
   collect(top.headers, top.body, 0, found);
+  return found;
+}
+/** The text lines of the message's text part and HTML part (both: a layout may put the note in only one of them). */
+function bodyLines(found: { plain: string; html: string }): string[] {
   const lines = [...(found.plain ? textToLines(tidy(found.plain)) : []), ...(found.html ? htmlToLines(found.html) : [])];
   return lines.map((l) => clean(l));
 }
 
 /** A line that may be the site's note with only a plain label or a quote mark in front ("Note: Pickleball Mon Dec 21 - Brandon"). */
-const LABELED = /^(?:(?:note|memo|message)\s*:\s*)?["'“‘]?\s*(Pickleball (?:Sun|Mon|Tue|Wed|Thu|Fri|Sat) .*)$/i;
+const LABELED = /^(?:(?:note|memo|message)\s*:\s*)?["'“‘]?\s*(Pickleball (?:(?:Sun|Mon|Tue|Wed|Thu|Fri|Sat) |\d{1,2} games on |extra court time).*)$/i;
 const labeled = (l: string) => (l.length <= 200 ? (LABELED.exec(l)?.[1] ?? '') : '');
 
 /**
@@ -188,6 +235,49 @@ export function noteFrom(lines: string[]): string | null {
   const inside = only(starts);
   if (inside.some) return inside.note;
   return only(starts.slice(0, -1).map((l, i) => (l ? `${l} ${lines[i + 1]}` : ''))).note;
+}
+
+// ---------- the payer's own note (Zip 185) ----------
+
+/** This is for pickleball (Alex: a 🥒 or a 🏓 means it, and so does the word). */
+const SAYS_IT = /🥒|🏓|\bpickle ?-?balls?\b|\bpickles?\b|\bpball\b/iu;
+/** What may stand next to it. A day, a number, a name, a plural or anything else is not here on purpose: it could make the payment for something else. */
+const BESIDE = new Set('pickleball pickle ball pickles pball court game play playing payment pay paid for the my thanks thank you thx ty'.split(' '));
+/** Emoji that change nothing (with or without a skin tone). A pizza or a beer does. */
+const BESIDE_EMOJI = /[🥒🏓🎾🙏👍👏🤝💪🙌👌😀😃😄😁😊🙂😎🔥]/gu;
+
+/** Does this note say it is for pickleball, and nothing that could mean something else? */
+export function isPickleballNote(note: string): boolean {
+  if (!SAYS_IT.test(note)) return false;
+  const words = note
+    .replace(BESIDE_EMOJI, ' ')
+    .replace(/[\u{1F3FB}-\u{1F3FF}\uFE0F]/gu, '')
+    .toLowerCase()
+    .replace(/[!.,\s-]+/g, ' ')
+    .trim();
+  return !words || words.split(' ').every((w) => BESIDE.has(w));
+}
+
+/** Where the note ends in the email's text: the first of these after it. */
+const AFTER_NOTE = /^(?:See transaction|Transaction (?:details|ID)|Money credited)\b/i;
+
+/** An emoji sent as a small picture reads as its alt text. A picture that says nothing is something not understood ("?"). */
+const picturesSaid = (html: string) => html.replace(/<img\b[^>]{0,2000}>/gi, (tag) => ` ${/\balt\s*=\s*"([^"<>]{1,80})"/i.exec(tag)?.[1] ?? '?'} `);
+
+/**
+ * Does the payer's own note say so? Read from the note's own element (class "transaction-note"; a real one Alex let us read, Dec 22, has the emoji
+ * there as the plain character), or from the lines between the amount and the transaction's details. Anything not understood there is a no. Only
+ * this yes or no ever leaves the Worker.
+ */
+function pickleballNote(html: string, payer: string): boolean {
+  const own = [...html.matchAll(/<(p|div|span|td)\b[^>]{0,200}\btransaction-note\b[^>]{0,1200}>([\s\S]{0,600}?)<\/\1\s*>/gi)];
+  if (own.length) return own.length === 1 && isPickleballNote(htmlToLines(picturesSaid(own[0][2])).map((l) => clean(l)).join(' '));
+  const lines = htmlToLines(picturesSaid(html)).map((l) => clean(l).replace(/\s+/g, ' ').trim());
+  const from = lines.map((l) => l.toLowerCase()).lastIndexOf(`${payer} paid you`.toLowerCase());
+  const to = from < 0 ? -1 : lines.findIndex((l, i) => i > from && AFTER_NOTE.test(l));
+  if (to < 0) return false;
+  const said = lines.slice(from + 1, to).filter((l) => l && !/^\+?\s*\$?\s*[\d,.\s]*$/.test(l));
+  return said.length === 1 && isPickleballNote(said[0]);
 }
 
 /** Does the body show this amount: "$11.00", also cut into pieces by the layout ("$" "11" "00", the small raised cents) or "$11" for even dollars. */
@@ -232,7 +322,8 @@ export function readVenmoMail(envelopeFrom: string, raw: Uint8Array): VenmoUnsig
   const subject = clean(decodeWords(h.get('subject')));
   const subjectInfo = paymentSubject(subject);
   const amount = subjectInfo?.amountCents ?? null;
-  const lines = bodyLines(top);
+  const parts = bodyParts(top);
+  const lines = bodyLines(parts);
   const txnId = txnIdFrom(lines);
   if (!forwarded) return reject('not_forwarded_by_alex', amount, txnId);
   if (bareAddress(decodeWords(h.get('from'))) !== VENMO_SENDER) return reject('not_from_venmo', amount, txnId);
@@ -248,7 +339,10 @@ export function readVenmoMail(envelopeFrom: string, raw: Uint8Array): VenmoUnsig
   }
   if (!Number.isFinite(dateMs)) return reject('no_date', amount, txnId);
   const sure = amountShown(lines, subjectInfo.amountCents);
-  return { ok: true, txnId, amountCents: subjectInfo.amountCents, payer: subjectInfo.payer, note: noteFrom(lines), paidAtMs: dateMs, sure };
+  const note = noteFrom(lines);
+  // "Pickleball" at the start of a line is a site note this could not read (two that differ, one with a guest): never the payer's own.
+  const pickleball = note === null && !lines.some(labeled) && !!parts.html && pickleballNote(parts.html, subjectInfo.payer);
+  return { ok: true, txnId, amountCents: subjectInfo.amountCents, payer: subjectInfo.payer, note, paidAtMs: dateMs, sure, ...(pickleball ? { pickleball: true as const } : {}) };
 }
 
 /** When the payment counts as made, and is it fresh: the signature's own time when it has one (it is signed), else the Date header. */
@@ -293,9 +387,10 @@ function verifyCommon(body: Record<string, unknown>, maxCents: number): { txnId:
 /** What the site accepts from the Worker for a payment (anything off shape is refused). `sure` missing (an older Worker): sure. */
 export function verifyPaymentBody(body: Record<string, unknown>): Omit<VenmoPayment, 'ok'> | null {
   const c = verifyCommon(body, MAX_CENTS);
-  const { payer, sure } = body;
+  const { payer, sure, pickleball } = body;
   if (!c || typeof payer !== 'string' || !payer.trim() || payer.length > 80 || (sure !== undefined && typeof sure !== 'boolean')) return null;
-  return { ...c, payer: clean(payer).replace(/\s+/g, ' ').trim(), sure: sure !== false };
+  if (pickleball !== undefined && (pickleball !== true || c.note !== null)) return null;
+  return { ...c, payer: clean(payer).replace(/\s+/g, ' ').trim(), sure: sure !== false, ...(pickleball ? { pickleball: true as const } : {}) };
 }
 
 /** Zip 175: what the site accepts for an unknown "paid" email. */

@@ -353,7 +353,7 @@ export async function withdraw(
   session: SessionRow,
   playerId: string,
   nowMs: number,
-  /** LATE_FEES on for this tap (server/lateFees.ts): a player's own drop inside the 12 hours that leaves the game short owes. */
+  /** LATE_FEES on for this tap (server/lateFees.ts): a player's own drop after 10:00 PM the night before that leaves the game short owes. */
   /** cheaperFix (Zip 39, server/cheaperFix.ts): such a drop on a seat paid ABOVE the fee (the game was made cheaper after they paid) keeps only the fee. */
   opts: {
     lateFees?: boolean;
@@ -392,13 +392,13 @@ export async function withdraw(
     .all<{ id: string; amount_cents: number }>();
   const entryId = newId();
   const organizerId = await organizerIdOf(db, group);
-  // Late fee (shared/lateFees.ts rule 2): only a seat that was in, never the organizer, inside the 12 hours before the
-  // start. Whether the game is left short is worked out inside the same statement that takes the seat out, so two
+  // Late fee (shared/lateFees.ts rule 2): only a seat that was in, never the organizer, after 10:00 PM the night before.
+  // Whether the game is left short is worked out inside the same statement that takes the seat out, so two
   // drops at the same moment can't both see "still 4": the one that takes it below 4 owes.
   // The organizer counts like any player here (Alex, Nov 2), but their seat's payment is the court payment: it is never
   // turned into an owed share (?5), and nothing on it ever becomes credit.
   const isOrg = playerId === organizerId;
-  const feeDrop = !!opts.lateFees && existing.status === 'confirmed' && nowMs >= lateFeeCutoffMs(session.starts_at);
+  const feeDrop = !!opts.lateFees && existing.status === 'confirmed' && nowMs >= lateFeeCutoffMs(session.starts_at, group.timezone);
   const short = LEAVES_SHORT('session_players.session_id', 'session_players.id', g);
   const owes = `(?4 = 1 AND ${short})`;
   // Zip 42 round 3 (Alex): a host and guest leaving late owe only the spots the game is short (4 minus everyone left, at most 2). The guest's
@@ -658,10 +658,10 @@ export async function auditLateFeeOwed(
  * organizer sees it, and it counts on the Players screen. Only drops the
  * player makes count, not organizer removals.
  */
-export async function recordLateDrop(db: D1Database, session: SessionRow, playerId: string, nowMs: number, settings: GroupSettings, lateFees = false) {
+export async function recordLateDrop(db: D1Database, session: SessionRow, playerId: string, nowMs: number, settings: GroupSettings, tz: string, lateFees = false) {
   const start = Date.parse(session.starts_at);
-  // With LATE_FEES on, one clock everywhere: start minus 12 hours (shared/lateFees.ts rule 1). Off: as before.
-  const deadline = lateFees ? lateFeeCutoffMs(session.starts_at) : deadlineMs({ startsAt: session.starts_at, cancellationDeadlineAt: session.cancellation_deadline_at }, settings);
+  // With LATE_FEES on, one clock everywhere: 10:00 PM the night before (shared/lateFees.ts lateFeeCutoffMs). Off: as before.
+  const deadline = lateFees ? lateFeeCutoffMs(session.starts_at, tz) : deadlineMs({ startsAt: session.starts_at, cancellationDeadlineAt: session.cancellation_deadline_at }, settings);
   if (nowMs < deadline || nowMs >= start) return false;
   const nowIso = new Date(nowMs).toISOString();
   const res = await db

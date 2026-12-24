@@ -48,8 +48,8 @@ export function loadTab(id: LazyTab): Promise<TabComponent> {
 }
 
 let preloadAsked = false;
-/** Once per page: after Home is drawn, when the phone is idle, fetch every tab's file, one after another. Never on Data Saver. */
-export function preloadTabsWhenIdle(): void {
+/** Once per page: after Home is drawn, when the phone is idle, fetch every tab's file, one after another, and what `then` asks for. Never on Data Saver. */
+export function preloadTabsWhenIdle(then: () => Promise<unknown>): void {
   if (preloadAsked) return;
   preloadAsked = true;
   const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
@@ -67,5 +67,7 @@ export function preloadTabsWhenIdle(): void {
         // Nothing shows: a tap on the tab tries again.
       }
     }
+    // Zip 185: the Edit game form (onTap.tsx), so the first tap on Edit finds it here.
+    await then().catch(() => undefined);
   });
 }

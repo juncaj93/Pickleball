@@ -29,7 +29,7 @@ import {
   remindAllTextR2,
   shareTextR2,
 } from '../../../shared/textsR2';
-import { checkInBody, signedUpOwe } from '../../../shared/checkInPay';
+import { checkInBody, stillOwe } from '../../../shared/checkInPay';
 import { viewFlat } from '../../../shared/gameLength';
 
 export interface TextItem {
@@ -98,7 +98,7 @@ export function sessionTexts(d: AdminDashboard, s: AdminSessionView, nowMs: numb
   const lastCall = r2 && d.lastCallTexts === true;
   // The words come from the one builder shared with the Telegram link (shared/checkInPay.ts): Need players under 4 in, the Check-in at 4 or
   // more. Zip 34 "Check-in pay line": a soft pay line while somebody signed up still owes (switch off, or everyone paid: the words before).
-  const body = checkInBody({ s, tz, nowMs, signedUp: n, link, r2, lastCall, payLine: d.checkInPay === true, someoneOwes: signedUpOwe(s.roster) });
+  const body = checkInBody({ s, tz, nowMs, signedUp: n, link, r2, lastCall, payLine: d.checkInPay === true, owe: stillOwe(s.roster) });
   if (n < 4) items.push({ id: 'need', label: 'Need players', body, ...GROUP });
   // 4 or more in: the Check-in goes to everyone signed up, the waitlist too. TEXTS_R2: it opens with NO recipients everywhere (you pick the group chat).
   if (n >= 4) {

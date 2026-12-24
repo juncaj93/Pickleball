@@ -158,9 +158,6 @@ describe('small readers', () => {
     expect(readSiteNote('Pickleball Tue Dec 15 - Ryan')).toEqual({ kind: 'game', weekday: 'Tue', month: 12, day: 15, name: 'Ryan' });
     expect(readSiteNote('“Pickleball Tue Dec 15 - Christopher V.”')).toMatchObject({ name: 'Christopher V.' });
     expect(readSiteNote('The Cold Open ticket - Peter')).toEqual({ kind: 'ticket', tournament: 'The Cold Open', name: 'Peter' });
-    expect(readSiteNote('Pickleball Tue Dec 15, Thu Dec 17 - Ryan')).toBeNull();
-    expect(readSiteNote('Pickleball 2 games on Thu Dec 17 - Ryan')).toBeNull();
-    expect(readSiteNote('Pickleball Tue Dec 15 - Ryan + extra time')).toBeNull();
     expect(readSiteNote('Pickleball Tue Dec 15 - guest Billy')).toBeNull();
     expect(readSiteNote('Pickleball Tue Dec 15')).toBeNull();
     expect(readSiteNote('Pickleball Tue Dec 15 refund')).toBeNull();

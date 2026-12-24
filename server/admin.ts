@@ -1,5 +1,6 @@
 import { payChecksOf } from './payCheck';
 import { venmoAutoPaidOn } from './venmoAutoPaid';
+import { houseCards } from './house';
 import { dropHeld, venmoCardsOf, venmoHome, venmoHomeRead } from './venmoCards';
 import { takeBackOpen, takeBackUntil } from '../shared/payCheck';
 import { readOnlyPin, viewOnlyCookie } from './viewOnly';
@@ -452,6 +453,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
   const held = venmo.held.length ? venmoCardsOf({ held: venmo.held, sessions, rosters, ledger, players, group, tour: tourView, tz: group.timezone, nowMs: ctx.nowMs }) : { cards: [], gone: [] };
   // Off: no cards. The view-only PIN never sees who paid Alex.
   if (held.cards.length && (viewOnlyCookie(ctx) || !(await venmoAutoPaidOn(ctx, group.id)))) held.cards = [];
+  const house = houseCards({ nowMs: ctx.nowMs, tz: group.timezone, detail: venmo.house, sessions, viewOnly: viewOnlyCookie(ctx) });
   if (held.gone.length) ctx.waitUntil(dropHeld(ctx, group.id, held.gone).catch(() => {}));
   const payChecks = payChecksOf({
     sessions,
@@ -535,6 +537,8 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     ...(held.cards.length ? { venmoCards: held.cards } : {}),
     // Zip 182: the cards closed with an X on any of the organizer's devices.
     alertsClosed: venmo.closed,
+    // Zip 185: the site's own cards (from rows already read).
+    ...(house.length ? { house } : {}),
     organizerPlayerId: organizerId,
     paymentClaims: sessions.flatMap((s) =>
       (rosters.get(s.id) ?? [])
@@ -2722,7 +2726,7 @@ export async function organizerInOut(ctx: Ctx, body: Record<string, unknown>) {
   // Late fees: the organizer's own late drop counts like any player's (it can leave them owing $14, cleared in one tap).
   const lateFees = keepCourt ? false : await lateFeesFor(ctx, group.id);
   const res = await withdraw(ctx.db, group, session, me.id, ctx.nowMs, { lateFees });
-  const late = res.freedSpot && !keepCourt ? await recordLateDrop(ctx.db, session, me.id, ctx.nowMs, settingsOf(group), lateFees) : false;
+  const late = res.freedSpot && !keepCourt ? await recordLateDrop(ctx.db, session, me.id, ctx.nowMs, settingsOf(group), group.timezone, lateFees) : false;
   if (res.changed) await audit(ctx.db, group.id, session.id, 'player_withdraw', { player: me.name, result: 'withdrawn', late, organizer: true, ...(keepCourt ? { keepCourt: true } : {}), ...(res.lateFee ? { owes: true } : {}) }, ctx.nowIso, me.name);
   if (res.lateFee) await auditLateFeeOwed(ctx.db, group.id, session.id, me.id, 'late_drop', ctx.nowIso, me.name, specialFlatOf(session, settingsOf(group)));
   return { result: res.changed ? 'withdrawn' : 'not_in_session', ...(res.lateFee ? { lateFee: { cents: flatOf(session, settingsOf(group)) } } : {}) };

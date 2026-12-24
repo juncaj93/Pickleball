@@ -89,8 +89,8 @@ describe('Item 1 (M-1): a late host and guest never keep more than the spots the
     at(w, g.start, 6);
     const card = (await mineOn(w, 'Blair', g.id)).mine!;
     expect(card.lateDrop).toMatchObject({ owes: true, paid: true, feeCents: PRICE, guestSpots: 1, pairBackCents: 1400 });
-    expect(hostDropText('Gus', { cancelBy: '7:00 AM', spots: 1, owesCents: card.lateDrop!.feeCents, paid: true, backCents: card.lateDrop!.pairBackCents }, formatPrice)).toBe(
-      "It’s past the 7:00 AM cancel-by. Your guest Gus drops out too. Your $14 stays on this game unless someone takes your spot. Your guest’s $14 comes back as credit.",
+    expect(hostDropText('Gus', { cutoff: 'Mon 10:00 PM', spots: 1, owesCents: card.lateDrop!.feeCents, paid: true, backCents: card.lateDrop!.pairBackCents }, formatPrice)).toBe(
+      "It’s past the Mon 10:00 PM cutoff. Your guest Gus drops out too. Your $14 stays on this game unless someone takes your spot. Your guest’s $14 comes back as credit.",
     );
     await drop(w, g.id, 'Blair');
     expect(await credit(w, 'Blair')).toBe(1400);

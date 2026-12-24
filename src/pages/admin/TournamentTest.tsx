@@ -194,7 +194,7 @@ const STAGES = [
   {
     stage: 'zip131_late_drop',
     label: '131: late drop',
-    line: 'The start-here picture, plus $3 of credit for Vic and tonight’s cancel-by a minute ago (a drop now is late).',
+    line: 'The start-here picture, plus $3 of credit for Vic and a game today (a drop after 10:00 PM last night is late).',
     steps: [
       'View as Vic: Use credit ($14 less $3 = $11), then Drop out.',
       'Admin, open /admin?alerts=all: the Late drop card says Vic owes $11 unless someone takes the spot. “N hasn’t paid” lists Parker and Quinn only, and its Remind leaves Vic out.',
@@ -417,12 +417,12 @@ const STAGES = [
   },
   {
     stage: 'zip114_drop_early',
-    label: '114: drop out, outside 12 hours',
+    label: '114: drop out, early',
     line: 'Already downgraded, the game 3 days out. /?as=Vic: Drop out. The $14 comes back on top of the $4: $18 credit, the whole ticket.',
   },
   {
     stage: 'zip114_drop_late',
-    label: '114: drop out, inside 12 hours',
+    label: '114: drop out, late',
     line: 'Already downgraded, the game 3 hours from now with 4 in (Vic, Wren, Rowan, Parker). /?as=Wren: Drop out leaves 3, so the regular late rule keeps the $14 on the game (the usual words and the usual Find a sub card). Wren keeps the $4.',
   },
   {

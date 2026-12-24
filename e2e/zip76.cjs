@@ -91,7 +91,7 @@ const SCHEMES = ['light', 'dark'];
       await a.ctx.close();
     });
 
-    // C: champion 1 on a game a week out (a plain drop), champion 2 on tonight's game (past the cancel-by, the game would be short).
+    // C: champion 1 on a game a week out (a plain drop), champion 2 on tonight's game (after 10:00 PM the night before, the game would be short).
     const dropCase = async (who, which, scheme, want, tag) => {
       const p = await b.playerPage(who, { width: 390, scheme });
       const join = p.page.locator('[data-join]')[which]();
@@ -112,7 +112,7 @@ const SCHEMES = ['light', 'dark'];
       assert(champs.length >= 2, `two champions with credit: ${champs.join(', ')}`);
       await dropCase(champs[0], 'last', 'light', 'Your spot opens up for someone else. $14 comes back as credit.', 'plain');
     });
-    await check('C2 MUST 2: the other champion on tonight\'s game past the cancel-by: "Your $14 stays on this game unless someone takes your spot." (never "you still owe")', async () => {
+    await check('C2 MUST 2: the other champion on tonight\'s game after the cutoff: "Your $14 stays on this game unless someone takes your spot." (never "you still owe")', async () => {
       await dropCase(champs[1], 'first', 'dark', 'Your $14 stays on this game unless someone takes your spot.', 'late-paid');
     });
 
