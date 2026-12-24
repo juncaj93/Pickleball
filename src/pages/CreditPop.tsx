@@ -33,7 +33,7 @@ export default function CreditPop({
 }) {
   const toast = useToast();
   const box = useRef<HTMLDivElement>(null);
-  const [at, setAt] = useState<{ top: number; left: number; point: number } | null>(null);
+  const [at, setAt] = useState<{ top: number; left: number; point: number; room: number } | null>(null);
   const [busy, setBusy] = useState(false);
   // Set at once (state waits for a redraw), so a quick second tap is ignored instead of flashing an error.
   const working = useRef(false);
@@ -53,7 +53,7 @@ export default function CreditPop({
       // The circle sits at the right of the 44px tap area.
       const middle = b.right - 18;
       const left = Math.max(EDGE, Math.min(middle + PAST_BUTTON, screen - EDGE) - width);
-      setAt({ top: b.bottom + window.scrollY + 11, left: left + window.scrollX, point: middle - left });
+      setAt({ top: b.bottom + window.scrollY + 11, left: left + window.scrollX, point: middle - left, room: Math.max(80, window.innerHeight - b.bottom - 11 - 8 - 30) });
     };
     place();
     window.addEventListener('resize', place);
@@ -119,33 +119,36 @@ export default function CreditPop({
         style={at ? { top: at.top, left: at.left } : { top: 0, left: 0, visibility: 'hidden' }}
       >
         <span className="credit-pop-point" aria-hidden="true" style={{ left: at?.point ?? 0 }} />
-        {pending ? (
-          <>
-            <p className="credit-pop-wait" data-refund-pending>
-              {organizerName} has your cash out request
-            </p>
-            <button type="button" className="credit-pop-btn" data-cancel-request disabled={busy} onClick={() => void run(() => api('POST', '/api/me/refund-request/cancel', {}))}>
-              Cancel
-            </button>
-          </>
-        ) : (
-          <>
-            <p className="credit-pop-title" data-credit-balance>
-              Your credit: {formatPrice(shownCents)}
-            </p>
-            <p className="credit-pop-sub">Goes toward any game / tournament</p>
-            {ask > 0 && (
-              <button type="button" className="credit-pop-btn" data-request-refund disabled={busy} onClick={() => void run(() => api('POST', '/api/me/refund-request', { cents: ask }))}>
-                Request cash out
+        {/* Big text on a very short screen: the words scroll inside the box. */}
+        <div className="credit-pop-body" style={{ maxHeight: at?.room }}>
+          {pending ? (
+            <>
+              <p className="credit-pop-wait" data-refund-pending>
+                {organizerName} has your cash out request
+              </p>
+              <button type="button" className="credit-pop-btn" data-cancel-request disabled={busy} onClick={() => void run(() => api('POST', '/api/me/refund-request/cancel', {}))}>
+                Cancel
               </button>
-            )}
-          </>
-        )}
-        {error && (
-          <p className="credit-pop-error" role="alert">
-            {error}
-          </p>
-        )}
+            </>
+          ) : (
+            <>
+              <p className="credit-pop-title" data-credit-balance>
+                Your credit: {formatPrice(shownCents)}
+              </p>
+              <p className="credit-pop-sub">Goes toward any game / tournament</p>
+              {ask > 0 && (
+                <button type="button" className="credit-pop-btn" data-request-refund disabled={busy} onClick={() => void run(() => api('POST', '/api/me/refund-request', { cents: ask }))}>
+                  Request cash out
+                </button>
+              )}
+            </>
+          )}
+          {error && (
+            <p className="credit-pop-error" role="alert">
+              {error}
+            </p>
+          )}
+        </div>
       </div>
     </>,
     document.body,

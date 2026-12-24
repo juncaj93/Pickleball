@@ -200,7 +200,8 @@ async function main() {
       assert(f.amtText === '$140' && f.labelText === 'credit', `${f.labelText} ${f.amtText}`);
       assert(f.amt.bottom <= f.label.top + 3, `amount ${f.amt.bottom} not above label ${f.label.top}`);
       assert(Math.abs((f.label.left + f.label.right) - (f.amt.left + f.amt.right)) <= 4, `not centered: ${JSON.stringify([f.amt, f.label])}`);
-      assert(f.amt.left >= f.chip.left + 3 && f.amt.right <= f.chip.right - 3 && f.label.left >= f.chip.left + 3, 'amount or label outside the circle');
+      // The 36px circle sits at the right of the 44px tap area.
+      assert(f.amt.left >= f.chip.right - 35 && f.amt.right <= f.chip.right - 1 && f.label.left >= f.chip.right - 35, `amount or label outside the circle: ${JSON.stringify([f.chip, f.amt])}`);
       assert(f.mode.width >= 43.5 && f.today.width >= 41.5 && !f.todayCut, `squeezed: sun ${f.mode.width}, date ${f.today.width}`);
       assert(f.chip.right <= f.vw && f.today.right <= f.vw, 'past the edge');
       // The name gives way first: at normal text with the chip beside it, the name ends in "…" before anything else moves.

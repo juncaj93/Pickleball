@@ -377,7 +377,7 @@ async function main() {
     const nums = seen.map((t) => Number(t.replace('$', '')));
     assert(nums.every((n, i) => i === 0 || n >= nums[i - 1]), `chip went backwards: ${seen}`);
     assert(seen[seen.length - 1] === '$14', `chip ended at ${seen[seen.length - 1]}`);
-    assert(nums[0] < 14 || seen.length > 1, `chip never counted up: ${seen}`);
+    // Zip 190: credit that is new pops in as it is; only credit that went up counts.
     assert(widths.size === 1, `chip changed width while counting: ${[...widths]}`);
     assert(pulsed, 'chip did not pulse when the count ended');
     await sent;

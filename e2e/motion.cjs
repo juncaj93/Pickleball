@@ -402,7 +402,7 @@ async function main() {
       (await names(page)).forEach((n) => seen.add(n));
       await page.waitForTimeout(30);
     }
-    assert(seen.has('m-pop'), `chip pops in: ${[...seen]}`);
+    assert(seen.has('cc-in'), `chip pops in: ${[...seen]}`);
     assert(/\$14/.test(squash(await chip.innerText())), `shows $14: ${await chip.innerText()}`);
     // Undo: the credit goes away with a fade.
     await page.waitForTimeout(700);
@@ -425,6 +425,9 @@ async function main() {
     await post(ctx.request, '/api/admin/login', { pin: PIN });
     const page = await ctx.newPage();
     await page.goto(`${BASE}/admin?motion=on`);
+    // The organizer pages never switch motion on themselves; the player pages have no sheet with a field since Zip 190.
+    await page.getByRole('navigation', { name: 'Organizer sections' }).waitFor();
+    await page.evaluate(() => import('/src/motion.tsx').then((m) => m.setMotion(true)));
     await page.getByRole('navigation', { name: 'Organizer sections' }).getByRole('button', { name: /^Players/ }).click();
     const opener = page.locator('li.player-row[data-player="Julian"]').locator('.player-open, .r3-open').first();
     await opener.click();
@@ -434,7 +437,14 @@ async function main() {
   }
   await check('field focus: mint border and the label color follows (a sheet, light and dark)', async () => {
     for (const scheme of ['light', 'dark']) {
-      const { ctx, page, dlg } = await openPlayerSheet(scheme);
+      const { ctx, page, dlg: first } = await openPlayerSheet(scheme);
+      // The player's sheet has no text field; the "Add a game" sheet does.
+      await page.keyboard.press('Escape');
+      await first.waitFor({ state: 'detached' }).catch(() => {});
+      await page.waitForTimeout(300);
+      await page.getByRole('navigation', { name: 'Organizer sections' }).getByRole('button', { name: /^Home/ }).click();
+      await page.locator('button.add-pill').click();
+      const dlg = page.locator('dialog[open]');
       const input = dlg.locator('.field input:visible').first();
       await input.focus();
       await page.waitForTimeout(250);

@@ -3649,7 +3649,7 @@ async function main() {
       await row.getByRole('button', { name: 'Drop out' }).click();
       await confirmDrop(p);
       assert((await row.locator('[data-credit-back]').count()) === 0, 'no refund line on the card after a paid drop');
-      await p.locator('header [data-credit-chip]', { hasText: /CREDIT/ }).waitFor();
+      await p.locator('header [data-credit-chip]', { hasText: /credit/ }).waitFor();
       assert((await p.locator('header [data-credit-chip]').innerText()).replace(/\s+/g, ' ').trim() === '$14 credit', 'chip after dropping a paid game');
       await row.getByRole('button', { name: "I’m in" }).click();
       await row.locator('.tile-check').waitFor();
@@ -4271,7 +4271,8 @@ async function main() {
       const cb = await chip.boundingBox();
       const sq = await a.locator('header .today').boundingBox();
       const h1 = await a.locator('header h1').evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); const b = r.getBoundingClientRect(); return { x: b.left, width: Math.min(b.width, el.getBoundingClientRect().width) }; });
-      assert(cb.x + cb.width <= sq.x && sq.x - (cb.x + cb.width) <= 20, 'chip just left of the date tile');
+      const sun = await a.locator('header .topbar-tools .mode-btn').first().boundingBox();
+      assert(cb.x + cb.width <= sun.x + 1 && sun.x + sun.width <= sq.x + 1, 'the button sits left of light/dark, which stays left of the date tile');
       assert(Math.abs(cb.height - sq.height) <= 3 && Math.abs(cb.y - sq.y) <= 3, `chip as tall as the tile (${cb.height} vs ${sq.height})`);
       assert(h1.x + h1.width <= cb.x + 1, 'the name never runs under the chip');
       assert(cb.height >= 40, `chip tap area ${cb.height}px`);
@@ -4302,6 +4303,10 @@ async function main() {
     });
 
     await check('organizer Home: the refund request card first, with a green Refund that opens Venmo for $3 with the note "Pickleball cash out"; Not now gives the credit back', async () => {
+      // Blair is on "Pays another way" for the I paid checks above; the Venmo button is for everyone else, so switch it off here.
+      const d = await (await admin.request.get(`${BASE}/api/admin/dashboard`)).json();
+      const off = await admin.request.put(`${BASE}/api/admin/players/${d.players.find((x) => x.name === 'Blair').id}/pays-another-way`, { data: { on: false }, headers: { Origin: BASE } });
+      assert(off.ok(), `pays another way off: ${off.status()}`);
       await admin.reload();
       const card = admin.locator('[data-refund-request="Blair"]');
       await card.waitFor();

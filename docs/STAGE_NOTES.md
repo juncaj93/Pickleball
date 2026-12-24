@@ -11053,3 +11053,13 @@ History > Activity player filter (/api/admin/activity?player=id; older lines tha
 - LIVE Wed Dec 23, 2026, about 7:00 PM Eastern (override flag, no game on). Site ef020821-ab5f-48f2-843f-39a6bdf4c201 (commit 39e401f), rollback 02b93218-701b-45fe-842f-f2a4c3922305. Error box Worker b98da887-bf89-4430-b441-c97f837fb216 (first), rollback 61e964e5-624a-4aa6-826a-f9b010d65847. Venmo mail Worker 425e8ade-1b09-47a4-b093-e1ddeb1dfcc7 (last), rollback 2ec57604-b205-42af-bcbd-10ba00af3894: roll it back together with the site. Clock Worker not changed. Restore point export-20261223235439; Time Travel 0000429e-00000000-0000514a-e980a65fbdd96d84d7e3146166492f1d.
 - After: the automatic live check passed (page, data, the clock since the deploy); integrity checks (22, 8, 14 columns) all 0 before and after. The outside check was proven with a pretend failure: issue #139 opened, named Alex, and the next normal run closed it. Read-only PIN check not done (no PIN).
 - Not seen on live yet, because their day has not come: the weekly look (first one the morning after, 9 AM), the Monthly backup card (Jan 1), "Alerts still work." (only after 14 quiet days), a Venmo match by the new rules.
+
+## 🎾190.credit: round credit button, small pop-up, cash out link (Wed Dec 23, 2026)
+
+- The header credit is a round 36px button (44px tap area) left of the cup and light/dark. It pops only when credit is new or went up.
+- A small pop-up replaces the "Your credit" sheet (no history list). One tap asks for all usable credit; while waiting it offers Cancel.
+- The Telegram cash out message has an "Open request" link to that admin Home card. A "Pays another way" player's card shows Mark refunded and Not now, no Venmo.
+- No database change. Money rules unchanged.
+- Sizes: admin first load 378.8 kB (limit 381.4), player 187.8 kB (limit 198.0).
+- Tests: 5913 unit tests passed (13 skipped). Browser checks for credit, header, layout, motion and money screens pass. `zip153` (Players list captions) fails the same way on main without this change. The hand-run scripts outside the suite (zip48, zip90, zip93, shots, the *-off ones) still describe the old sheet.
+- Preview: the fake database holds two made-up $6 credit rows (ids start `zip190-preview-`) for Rowan and Parker.

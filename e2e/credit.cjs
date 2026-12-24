@@ -94,7 +94,8 @@ async function chipPlaced(page, what) {
     const name = range.getBoundingClientRect();
     return { gap: n.left - c.right, dy: Math.abs(c.top - n.top), nameRight: Math.min(name.right, h1.getBoundingClientRect().right), chipLeft: c.left, w: c.width, h: c.height, inside: c.left >= 0 };
   });
-  assert(Math.abs(r.gap + 4) <= 1, `${what}: the button should sit as close to the next one as the others do (tap areas overlap 4px, got ${r.gap}px)`);
+  // The circle sits at the right of its tap area: the tap areas touch without overlapping, and the circles are 4px apart.
+  assert(Math.abs(r.gap) <= 1, `${what}: the button should sit as close to the next one as the others do (tap areas touch, got ${r.gap}px)`);
   assert(r.dy <= 1, `${what}: the button should be level with the others (off by ${r.dy}px)`);
   assert(r.nameRight <= r.chipLeft + 1, `${what}: the name runs under the button`);
   assert(r.inside, `${what}: header pieces off screen`);
