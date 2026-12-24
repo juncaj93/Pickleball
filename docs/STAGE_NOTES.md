@@ -11109,3 +11109,10 @@ Live Wed Dec 23, about 10:55 PM Eastern: deployment `2ba994c2-1cd4-413d-bc32-b09
 - PREVIEW: /admin?step=188a to 188c (server/zip188Test.ts, docs/PREVIEW_FAKE_DB.md).
 - LIVE Thu Dec 24, 2026, about 10:55 AM Eastern (override flag, no game on). Site 17371bde-405f-4877-bee7-773cddb23667 (commit 45c9f252), rollback ecf5b680-0007-496d-ab71-1b16a8b29299 (Zip 186). No Worker deploy needed. Restore point export-20261224155124; Time Travel 00004364-00000004-0000514b-0bf441db67cc5562afec3c002b7eb480.
 - After: the automatic live check passed (page, data, clock); integrity checks (22, 8, 14 columns) all 0 before and after; seats, games, finalized games and credit identical before and after; no `auto_finalize_on` mark, so the switch is off. The organizer's screens were not opened on live (no PIN).
+
+## Zip 192 (Player screen tidy): LIVE Thu Dec 24, about 2:20 PM Eastern
+
+- Header button says "cred", centered. Card spacing above the games (src/player-rhythm86.css); with no card, "This week" sits 8 px higher. Small X on the money change note and "You no longer owe $14".
+- No database change. Site only. Live: `6dc30b0a` (main `315b9ee`). Rollback: `17371bde`.
+- Preview players: `npm run db:seed:preview -- --zip192` (links need `?alerts=all`; the calm preview hides alert cards without it).
+- Unit tests green before the last CSS change (full run), touched tests green after. Browser run: all 152 scripts; the label fails were old "credit" expectations, now updated. Already failing on main before this zip: zip153 (admin Players captions), zip86 A and G (tournament status line).
