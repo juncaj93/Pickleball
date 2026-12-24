@@ -599,6 +599,31 @@ export async function ticketActionFor(ctx: Ctx, group: GroupRow, id: string, bod
 }
 
 /**
+ * Zip 186 (🎾186.venmo): takes ONE payment's own money off a ticket again ("Change game" or "Not pickleball" on that payment): `cents` marked paid at
+ * `at`. The player stays on the list and owes it again; a spot it took opens for the line. Only while nothing on the ticket changed since and Pay
+ * by has not passed (after that a spot counts, and Alex takes them off on the tournament itself). Anything else is refused and nothing moves.
+ */
+export async function ticketUnmark(ctx: Ctx, group: GroupRow, id: string, playerId: string, cents: number, at: string, auditExtra: Record<string, unknown>): Promise<void> {
+  const t = await ctx.db.prepare(`SELECT ${TOURNAMENT_COLS} FROM tournaments WHERE id = ? AND group_id = ?`).bind(id, group.id).first<TournamentRow>();
+  const k = t ? await ticketOf(ctx.db, t.id, playerId) : null;
+  if (!t || !k || k.paid_at !== at || k.claim_cents !== 0 || k.paid_cents < cents) throw new HttpError(409, 'changed', 'This ticket changed since. Look at the tournament.');
+  if (statusOf(t) !== 'tickets' || salesClosed(t, group.timezone, ctx.nowMs) || (t.pay_by && t.pay_by <= ctx.nowIso)) throw new HttpError(409, 'tickets_closed', `Tickets are closed for ${t.name}. Change it on the tournament.`);
+  const peek = await peekLine(ctx, group.id, t.id);
+  const res = await ctx.db
+    .batch([
+      ctx.db
+        .prepare(`UPDATE tournament_tickets SET paid_cents = paid_cents - ?1, paid_at = NULL, place = 'none', place_at = NULL, updated_at = ?2 WHERE id = ?3 AND paid_at = ?4 AND ${ticketAsRead(k)} AND ${ticketsOpenSql(t)}`)
+        .bind(cents, ctx.nowIso, k.id, at),
+      ...fillSpotsStatements(ctx.db, group.id, t.id, ctx.nowIso),
+    ])
+    .catch(lookAgainOn);
+  if ((res[0].meta?.changes ?? 0) !== 1) throw new HttpError(409, 'changed', 'This ticket changed since. Look at the tournament.');
+  await tellPromoted(ctx, group, peek);
+  const player = await ctx.db.prepare('SELECT display_name FROM players WHERE id = ?').bind(playerId).first<{ display_name: string }>();
+  await audit(ctx.db, group.id, null, 'tournament_ticket_unmarked', { tournament: t.name, player: player?.display_name, playerId, amountCents: cents, ...auditExtra }, ctx.nowIso);
+}
+
+/**
  * POST /api/admin/tournament/:id/reschedule: back to the date step (piece 1's screens). The list stays; every player picks their dates again
  * (their old picks are cleared: "Rescheduled. Pick your dates again"); every ticket keeps its money and its place (paid tickets stay held), and
  * anyone can back out for credit. Picking a new date opens tickets again.

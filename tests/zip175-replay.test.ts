@@ -100,10 +100,10 @@ describe('a player plus guests', () => {
     await w.iPaid(w.games[0].id, 'Blair');
     expect(await w.send({ from: 'Blair Stone', amount: '$14.00', who: 'Blair' })).toMatchObject(card('amount'));
     const [c] = await w.cards();
-    expect(c).toMatchObject({ cents: 1400, action: 'paid', name: 'Blair' });
-    expect((await w.tap(c.id, 'paid')).data).toEqual({ ok: true, changed: true });
-    const row = (await w.dash()).sessions.find((s: any) => s.id === w.games[0].id).roster.find((r: any) => r.name === 'Blair');
-    expect(row).toMatchObject({ paymentStatus: 'unpaid', owesCents: 1400 });
+    // Zip 186: nor is it offered (Mark paid there takes the $28 he said he sent).
+    expect(c).toMatchObject({ cents: 1400, action: 'pick', pick: { player: { name: 'Blair' }, fits: [] } });
+    expect((await w.tap(c.id, 'apply')).status).toBe(409);
+    expect(w.seat(w.games[0].id, 'Blair').self_paid_at).not.toBeNull();
   });
 });
 
@@ -123,7 +123,7 @@ describe('credit and lower amounts', () => {
     await w.join(w.games[0].id, 'Casey');
     expect(await w.send({ from: 'Casey Jones', amount: '$14.00', who: 'Casey' })).toMatchObject(card('already_paid'));
     expect(await w.cards()).toMatchObject([{ cents: 1400, action: 'again' }]);
-    expect(await w.line()).toMatch(/· \$14\.00: ignored \(already paid\)$/);
+    expect(await w.line()).toBe('Casey Jones $14 · Not marked · already paid');
   });
   it('after Finalize at a lower price: the lower price matches, the old $14 is a card', async () => {
     const w = await world();
@@ -131,7 +131,7 @@ describe('credit and lower amounts', () => {
     expect(await w.finalize(w.games[0].id)).toBe(1100);
     expect(await w.send({ from: 'Blair Stone', amount: '$14.00', who: 'Blair' })).toMatchObject(card('amount'));
     expect(await w.send({ from: 'Casey Jones', amount: '$11.00', who: 'Casey' })).toMatchObject(MARKED);
-    expect(await w.cards()).toMatchObject([{ cents: 1400, name: 'Blair', action: 'paid' }]);
+    expect(await w.cards()).toMatchObject([{ cents: 1400, action: 'pick', pick: { player: { name: 'Blair' }, fits: [] } }]);
   });
   it('an I paid waiting with another amount: a card; with the same amount: confirmed', async () => {
     const w = await world();
@@ -156,7 +156,7 @@ describe('credit and lower amounts', () => {
 });
 
 describe('tournament tickets', () => {
-  it('the ticket price; a wrong amount is a card whose Mark paid marks the ticket', async () => {
+  it('the ticket price; a wrong amount is a card, and marks nothing', async () => {
     const w = await world();
     const t = await tournament(w, ['Blair', 'Casey']);
     expect(await w.send({ from: 'Blair Stone', amount: '$16.00', note: t.note('Blair') })).toMatchObject(MARKED);
@@ -164,10 +164,10 @@ describe('tournament tickets', () => {
     expect(await w.send({ from: 'Casey Jones', amount: '$14.00', note: t.note('Casey') })).toMatchObject(card('amount'));
     expect(t.ticket('Casey')).toBeUndefined();
     const [c] = await w.cards();
-    expect(c).toMatchObject({ cents: 1400, sub: 'Winter Classic', action: 'paid', name: 'Casey', tournamentId: t.tid });
-    expect((await w.tap(c.id, 'paid')).data).toEqual({ ok: true, changed: true });
-    expect(t.ticket('Casey')!.paid_cents).toBeGreaterThan(0);
-    expect(await w.cards()).toEqual([]);
+    expect(c).toMatchObject({ cents: 1400, action: 'pick', tournamentId: t.tid, pick: { player: { name: 'Casey' }, fits: [] } });
+    expect((await w.tap(c.id, 'apply')).status).toBe(409);
+    expect(t.ticket('Casey')).toBeUndefined();
+    expect(await w.cards()).toHaveLength(1);
   });
   it('$5 credit on the ticket: $11 matches; credit covers all of it: already paid', async () => {
     const w = await world();
@@ -197,7 +197,7 @@ describe('who and which game', () => {
     const w = await world({ players: ['Ryan S.', 'Ryan T.'] });
     await w.join(w.games[0].id, 'Ryan S.', 'Ryan T.');
     expect(await w.send({ from: 'Morgan Vale', amount: '$14.00', who: 'Ryan' })).toMatchObject(card('same_name'));
-    expect(await w.line()).toMatch(/· \$14\.00: ignored \(two players share the name\)$/);
+    expect(await w.line()).toBe('Morgan Vale $14 · Not marked · two players share the name');
     expect(await w.cards()).toMatchObject([{ payer: 'Morgan Vale', action: 'pick', sessionId: w.games[0].id }]);
     expect(await w.send({ from: 'Ryan Smith', amount: '$14.00', who: 'Ryan' })).toMatchObject(MARKED);
     expect(w.seat(w.games[0].id, 'Ryan S.').payment_status).toBe('paid');
@@ -212,18 +212,18 @@ describe('who and which game', () => {
     await w.join(a.id, 'Blair');
     await w.join(b.id, 'Blair', 'Casey');
     expect(await w.send({ from: 'Blair Stone', amount: '$14.00', who: 'Blair' })).toMatchObject(card('two_games'));
-    expect(await w.line()).toContain('ignored (two games that day)');
+    expect(await w.line()).toContain('Not marked · two games that day');
     expect(await w.cards()).toMatchObject([{ action: 'pick', sessionId: a.id }]);
     expect(await w.send({ from: 'Casey Jones', amount: '$14.00', who: 'Casey' })).toMatchObject(MARKED);
   });
-  it('the email came before the seat: a card; the player joins; Mark paid on it works', async () => {
+  it('the email came before the seat: a card; the player joins; Apply on it works', async () => {
     const w = await world();
     expect(await w.send({ from: 'Blair Stone', amount: '$14.00', who: 'Blair' })).toMatchObject(card('not_in_game'));
     expect(await w.cards()).toMatchObject([{ action: 'pick', sessionId: w.games[0].id }]);
     await w.join(w.games[0].id, 'Blair');
     const [c] = await w.cards();
-    expect(c).toMatchObject({ action: 'paid', name: 'Blair' });
-    expect((await w.tap(c.id, 'paid')).data).toEqual({ ok: true, changed: true });
+    expect(c).toMatchObject({ action: 'pick', pick: { likely: 0, fits: [{ name: 'Blair', sessionId: w.games[0].id }] } });
+    expect((await w.tap(c.id, 'apply')).data).toEqual({ ok: true, changed: true });
     expect(w.seat(w.games[0].id, 'Blair')).toMatchObject({ payment_status: 'paid', payment_amount_cents: 1400 });
   });
   it('no game that day; not in the group; a personal payment: cards', async () => {
@@ -231,7 +231,7 @@ describe('who and which game', () => {
     expect(await w.send({ from: 'Blair Stone', amount: '$14.00', note: 'Pickleball Sat Nov 7 - Blair' })).toMatchObject(card('no_game'));
     expect(await w.send({ from: 'Jo Nobody', amount: '$14.00', who: 'Jo' })).toMatchObject(card('not_in_group'));
     const r = await w.send({ from: 'Cafe Owner', amount: '$6.50', note: 'two coffees' });
-    expect(r).toMatchObject(card('note'));
+    expect(r).toMatchObject(card('not_player'));
     // Its words never left the mail Worker.
     expect(JSON.stringify(r.sent)).not.toContain('coffee');
     expect(JSON.stringify(w.held())).not.toContain('coffee');
@@ -273,14 +273,14 @@ describe('subjects', () => {
     expect(r.sent).toMatchObject({ amountCents: 100000 });
     expect(await w.cards()).toMatchObject([{ cents: 100000, payer: 'Blair Stone' }]);
   });
-  it('an unknown Venmo subject with "paid" and an amount: never marked, shown with its subject', async () => {
+  it('an unknown Venmo subject with "paid" and an amount: never marked, shown with who sent it', async () => {
     const w = await world();
     await w.join(w.games[0].id, 'Blair');
     const subject = 'Blair Stone paid your $14.00 request';
     expect(await w.send({ from: 'Blair Stone', amount: '$14.00', who: 'Blair', subject })).toMatchObject({ did: 'unknown', result: 'no_match', reason: 'unknown_email' });
     expect(w.seat(w.games[0].id, 'Blair').payment_status).toBe('unpaid');
-    expect(await w.line()).toContain('ignored (new kind of Venmo email)');
-    expect(await w.cards()).toMatchObject([{ cents: 1400, payer: null, sub: subject, action: 'paid', name: 'Blair', sessionId: w.games[0].id }]);
+    expect(await w.line()).toBe('Blair Stone $14 · Not marked · new kind of Venmo email');
+    expect(await w.cards()).toMatchObject([{ cents: 1400, payer: 'Blair Stone', why: 'new kind of Venmo email', action: 'pick', sessionId: w.games[0].id, pick: { likely: 0 } }]);
     expect(w.held()[0]).toMatchObject({ subject });
   });
   it('never payments to Alex: quietly ignored, no card', async () => {
@@ -288,7 +288,7 @@ describe('subjects', () => {
     await w.join(w.games[0].id, 'Blair');
     for (const subject of ['You paid Blair Stone $14.00', 'You just paid $14.00', 'Your Venmo Standard transfer has been initiated', 'You have an upcoming scheduled payment', 'Your October transaction history', 'Blair Stone requests $14.00', 'Reminder: Blair Stone requests $14.00'])
       expect(await w.send({ from: 'Blair Stone', amount: '$14.00', who: 'Blair', subject }), subject).toMatchObject({ did: 'rejected', result: 'rejected' });
-    expect(await w.line()).toMatch(/: ignored \(not a payment to you\)$|· ignored \(not a payment to you\)$/);
+    expect(await w.rows()).toEqual([]);
     expect(await w.cards()).toEqual([]);
     expect(w.held()).toEqual([]);
     expect(w.seat(w.games[0].id, 'Blair').payment_status).toBe('unpaid');
@@ -299,7 +299,7 @@ describe('subjects', () => {
     await w.join(w.games[0].id, 'Blair');
     expect(await w.send({ from: 'Blair Stone', amount: '$14.00', bodyAmount: 'fourteen', who: 'Blair' })).toMatchObject(card('amount'));
     expect(w.seat(w.games[0].id, 'Blair').payment_status).toBe('unpaid');
-    expect(await w.cards()).toMatchObject([{ action: 'paid', name: 'Blair' }]);
+    expect(await w.cards()).toMatchObject([{ action: 'pick', pick: { likely: 0, fits: [{ name: 'Blair' }] } }]);
   });
 });
 

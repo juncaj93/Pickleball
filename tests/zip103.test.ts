@@ -69,7 +69,7 @@ describe('every place that names today’s game', () => {
       expect(playerDay(iso, TZ, NOW).word).toBe('tomorrow');
       expect(tileDay(iso, TZ, NOW, true)).toBe('tomorrow');
       expect(shortDayWord(iso, TZ, NOW)).toBe('Tomorrow');
-      expect(checkInTextLastCall({ startsAt: iso, endsAt: iso }, TZ, NOW, 5, 'x')).toContain('Tell me tonight to avoid cancel fees.');
+      expect(checkInTextLastCall({ startsAt: iso, endsAt: iso }, TZ, NOW, 5, 'x')).toContain('Tell me by 10 PM tonight to avoid cancel fees.');
     }
   });
 });

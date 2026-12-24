@@ -1,8 +1,7 @@
 // Zip 159 (🎾159.venmo): "Venmo auto-paid", the parts the server and the Settings screen share: the switch's name, its kill switch, and the
-// one status line under the Settings row ("Tue 10:31 AM · Ryan $14.00 Tue Dec 15: marked paid"). No legend, no explanation (Alex).
-// Zip 175 (🎾175.venmo): the line says why an email was ignored, and the words of the Home card for a payment the site could not match.
+// words of the Home card for a payment the site could not match (Zip 175) and of the Venmo card in Settings (Zip 186). No legend, no explanation (Alex).
 import { formatCents } from './money';
-import { formatShortDate, formatTime } from './time';
+import { formatShortDate } from './time';
 
 /** The Settings row's task_log mark (kind 'mark', no game), like every switch. */
 export const VENMO_AUTO_PAID_TASK = 'venmo_auto_paid_on';
@@ -15,7 +14,7 @@ export function venmoAutoPaidAllowed(flag: string | undefined | null): boolean {
 /** What happened to one email (venmo_seen.result). */
 export type VenmoResult = 'marked_paid' | 'would_mark' | 'no_match' | 'rejected';
 
-/** Zip 175: why an email was ignored (venmo_seen.reason), and the words in the brackets. Never a name or a note. */
+/** Zip 175: why a payment was not marked (venmo_seen.reason), and its words: "Not marked · note not readable". Never a name or a note. */
 export const REASON_WORDS = {
   same_name: 'two players share the name',
   not_in_group: 'not in the group',
@@ -40,42 +39,70 @@ export const REASON_WORDS = {
   unknown_email: 'new kind of Venmo email',
   not_to_you: 'not a payment to you',
   unverified: 'could not verify the email',
+  // Zip 186
+  not_player: 'not a player',
+  switched_off: 'auto-paid is off',
+  undone: 'mark taken off',
 } as const;
 export type VenmoReason = keyof typeof REASON_WORDS;
 
 /** The two endings that need nothing from Alex: no card (Zip 182: 'already_paid' only when it is the payment already counted, server/venmoSecond.ts). */
 export const quietReason = (r: VenmoReason): boolean => r === 'already_paid' || r === 'not_to_you';
 
-export interface VenmoLast {
+// ---------- the state of one payment (Zip 186) ----------
+
+/** venmo_seen.reason of a payment Alex ignored: "ignored:" and the reason it had, so Undo ignore puts that back. */
+export const IGNORED = 'ignored:';
+/** venmo_seen.reason of a payment Alex applied himself (its result is 'marked_paid', like an automatic one). */
+export const APPLIED = 'applied';
+/** venmo_seen.reason of a payment whose game was marked paid somewhere else (the game, Money, Players). */
+export const ELSEWHERE = 'elsewhere';
+export const reasonWords = (reason: string | null | undefined): string => REASON_WORDS[(reason ?? 'changed') as VenmoReason] ?? REASON_WORDS.changed;
+
+/** One game or ticket a payment is exactly enough for. */
+export interface VenmoFit {
+  playerId: string;
+  name: string;
+  sessionId?: string;
+  tournamentId?: string;
+  /** "Tue, Dec 29" or the tournament's name. */
+  label: string;
+}
+/** Everything a payment could be applied to (server/venmoPicks.ts). */
+export interface VenmoPick {
+  fits: VenmoFit[];
+  /** The player the sender (or the site's own note) is. Missing: nobody known, so "Who is it for?" comes first. */
+  player?: { id: string; name: string };
+  /** The likely one (its place in `fits`): shown at once with its Apply. */
+  likely?: number;
+  /** "Always ignore Dana": the first name, once two earlier payments of a sender who is no player were ignored. */
+  always?: string;
+}
+/** One of the last payment reads, as the Settings card gets it. Organizer only. */
+export interface VenmoRow {
+  id: string;
+  name: string;
+  cents: number;
   at: string;
-  result: VenmoResult;
-  amountCents: number | null;
-  /** Zip 175: why it was ignored; null on a match and on rows from before Zip 175. */
-  reason?: string | null;
-  /** Only on a match. */
-  player: string | null;
-  gameStartsAt: string | null;
-  tournament: string | null;
+  state: 'paid' | 'open' | 'ignored';
+  /** Under the name: the game or tournament, "Not marked · <why>" or "Ignored". */
+  status: string;
+  /** Paid by this very payment, so Change game and Not pickleball can take it off again. */
+  mine?: true;
+  /** Several games in one payment: their days. */
+  days?: string[];
+  /** A second payment for a paid spot: only Ignore. */
+  only?: true;
+  pick?: VenmoPick;
 }
 
-const RESULT_WORDS: Record<VenmoResult, string> = { marked_paid: 'marked paid', would_mark: 'would mark paid', no_match: 'ignored', rejected: 'ignored' };
-
-/**
- * The one line: when the newest Venmo email was read, and what happened.
- *   "Tue 10:31 AM · Ryan $14.00 Tue Dec 15: marked paid"
- *   "Tue 10:31 AM · Peter $18.00 The Cold Open: would mark paid"
- *   "Tue 10:31 AM · $6.50: ignored (amount did not match)"
- *   "No Venmo email yet"
- */
-export function venmoStatusLine(last: VenmoLast | null, tz: string): string {
-  if (!last) return 'No Venmo email yet';
-  const when = `${formatShortDate(last.at, tz).split(',')[0]} ${formatTime(last.at, tz)}`;
-  const amount = last.amountCents !== null ? formatCents(last.amountCents) : '';
-  const matched = last.result === 'marked_paid' || last.result === 'would_mark';
-  const what = matched && last.player ? [last.player, amount, last.gameStartsAt ? formatShortDate(last.gameStartsAt, tz).replace(/,/g, '') : last.tournament].filter(Boolean).join(' ') : amount;
-  const why = !matched && last.reason ? REASON_WORDS[last.reason as VenmoReason] : undefined;
-  return `${when} · ${what ? `${what}: ` : ''}${RESULT_WORDS[last.result]}${why ? ` (${why})` : ''}`;
+/** "Today", else "Dec 22". */
+export function venmoDay(at: string, tz: string, nowMs: number): string {
+  const day = (t: string | number) => formatShortDate(new Date(t).toISOString(), tz);
+  return day(at) === day(nowMs) ? 'Today' : day(at).replace(/^\w+, /, '');
 }
+/** "$14", "$6.50". */
+export const venmoAmount = (cents: number): string => formatCents(cents).replace(/\.00$/, '');
 
 // ---------- the card on admin Home (Zip 175) ----------
 
@@ -88,24 +115,23 @@ export interface VenmoCard {
   cents: number;
   /** The payer's Venmo name; null on an unknown email. */
   payer: string | null;
-  /** The game's date or the tournament from the note, an unknown email's subject, or ''. */
+  /** When it came, and why the site did not mark it (Zip 186: "Dec 22 · note not readable"). */
+  at: string;
+  why: string;
+  /** 'again' (Zip 182): a second payment for a spot already paid, "Already paid · Tue, Dec 22". Only an X: nothing on it marks, credits or changes any money. */
+  action: 'pick' | 'again';
+  /** Under the title of an 'again' card. */
   sub: string;
-  /**
-   * 'paid': the note names one player and one game (or ticket), so the first button is Mark paid. 'pick': it is Pick who.
-   * 'again' (Zip 182): a second payment for a spot already paid. Only an X: nothing on it marks, credits or changes any money.
-   */
-  action: 'paid' | 'pick' | 'again';
-  /** The player's name (only with 'paid'). */
-  name?: string;
-  /** Pick who opens this game's Players sheet; missing: the Money tab. */
-  sessionId?: string;
+  /** Zip 186: what it can be applied to. */
+  pick?: VenmoPick;
   /** Who and what the note names, so the Check card for the same I paid steps aside. */
+  sessionId?: string;
   playerId?: string;
   tournamentId?: string;
 }
 
-/** "$28.00 from Ryan Smith"; an unknown email has no name to show. */
-export const venmoCardTitle = (c: Pick<VenmoCard, 'cents' | 'payer'>): string => `${formatCents(c.cents)} from ${c.payer ?? 'Venmo'}`;
+/** "Vic Lane sent $14"; an unknown email has no name to show. */
+export const venmoCardTitle = (c: Pick<VenmoCard, 'cents' | 'payer'>): string => `${c.payer ?? 'Venmo'} sent ${venmoAmount(c.cents)}`;
 
 // ---------- which seats an amount pays (Zip 175) ----------
 

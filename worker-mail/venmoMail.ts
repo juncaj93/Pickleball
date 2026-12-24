@@ -108,7 +108,7 @@ export async function handleVenmoEmail(
       return 'unknown';
     }
     if (r.ok) {
-      await tellSite(env, { kind: 'payment', txnId: r.txnId, amountCents: r.amountCents, payer: r.payer, note: r.note, paidAtMs: r.paidAtMs, ...(r.sure ? {} : { sure: false }), ...(r.pickleball ? { pickleball: true } : {}) }, doFetch, opts.wait);
+      await tellSite(env, { kind: 'payment', txnId: r.txnId, amountCents: r.amountCents, payer: r.payer, note: r.note, paidAtMs: r.paidAtMs, ...(r.sure ? {} : { sure: false }), ...(r.says ? { says: r.says } : {}) }, doFetch, opts.wait);
       return 'payment';
     }
     // The reason code only (no names, no words from the email), so a refusal can be understood from the Worker's log.

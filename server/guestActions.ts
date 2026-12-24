@@ -476,7 +476,7 @@ export async function setSharesFor(ctx: Ctx, group: GroupRow, session: SessionRo
     if (take > 0 && (await usableNow(ctx, playerId)) < take) throw new HttpError(409, 'credit_spent', `${row.display_name} already used the credit from this game, so this payment can’t be unmarked.`);
     throw changed();
   }
-  await audit(ctx.db, group.id, session.id, 'marked_unpaid', { ...audited, amountCents: off, share: true, ...(take > 0 ? { creditReturnedCents: take } : {}) }, now);
+  await audit(ctx.db, group.id, session.id, 'marked_unpaid', { ...audited, amountCents: off, share: true, ...(take > 0 ? { creditReturnedCents: take } : {}), ...auditExtra }, now);
   return { ok: true, changed: true };
 }
 

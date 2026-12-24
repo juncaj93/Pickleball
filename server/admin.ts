@@ -1,7 +1,7 @@
 import { payChecksOf } from './payCheck';
 import { venmoAutoPaidOn } from './venmoAutoPaid';
 import { houseCards } from './house';
-import { dropHeld, venmoCardsOf, venmoHome, venmoHomeRead } from './venmoCards';
+import { settleHeld, venmoCardsOf, venmoHome, venmoHomeRead } from './venmoCards';
 import { takeBackOpen, takeBackUntil } from '../shared/payCheck';
 import { readOnlyPin, viewOnlyCookie } from './viewOnly';
 import { lastCallFor, lastCallForAll, setLastCallForAll } from './lastCall';
@@ -450,11 +450,11 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
   const venmo = await venmoHome(ctx, group.id);
   // Zip 175: the payments the site could not match, one quiet card each, only while Venmo auto-paid is on. From rows already read. A finished one
   // (its seat was marked paid somewhere else, or 14 days old) is deleted after this answer is sent.
-  const held = venmo.held.length ? venmoCardsOf({ held: venmo.held, sessions, rosters, ledger, players, group, tour: tourView, tz: group.timezone, nowMs: ctx.nowMs }) : { cards: [], gone: [] };
+  const held = venmo.held.length ? venmoCardsOf(venmo.held, { sessions, rosters, ledger, players, group, organizerId, tour: tourView, tourForAll: tour.forAll }, ctx.nowMs) : { cards: [], gone: [] };
   // Off: no cards. The view-only PIN never sees who paid Alex.
   if (held.cards.length && (viewOnlyCookie(ctx) || !(await venmoAutoPaidOn(ctx, group.id)))) held.cards = [];
   const house = houseCards({ nowMs: ctx.nowMs, tz: group.timezone, detail: venmo.house, sessions, viewOnly: viewOnlyCookie(ctx) });
-  if (held.gone.length) ctx.waitUntil(dropHeld(ctx, group.id, held.gone).catch(() => {}));
+  if (held.gone.length) ctx.waitUntil(settleHeld(ctx, group.id, held.gone).catch(() => {}));
   const payChecks = payChecksOf({
     sessions,
     rosters,
@@ -2026,7 +2026,7 @@ export async function applyPayment(
       group.id,
       session.id,
       self ? 'player_self_unpaid' : 'marked_unpaid',
-      { player: row.display_name, previousAmountCents: row.payment_amount_cents, previousPaidAt: row.paid_at, ...(creditBack > 0 ? { creditReturnedCents: creditBack } : {}) },
+      { player: row.display_name, previousAmountCents: row.payment_amount_cents, previousPaidAt: row.paid_at, ...(creditBack > 0 ? { creditReturnedCents: creditBack } : {}), ...(self ? {} : auditExtra) },
       ctx.nowIso,
       actor ?? (self ? self : 'organizer'),
       self ? phoneTagOf(ctx) : null,

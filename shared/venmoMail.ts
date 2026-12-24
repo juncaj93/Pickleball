@@ -17,7 +17,8 @@
 //  7. Paid within the last 7 days (the signature's own time, else the Date header) and not in the future.
 // The amount comes from the signed subject. The note is a line of the body that is EXACTLY one of the site's notes (game or ticket); any other
 // note (a cafe, a friend, a sale) is passed on as null: the words of a personal note never leave the Worker. Zip 185: only a yes or no goes with it,
-// `pickleball`: the note says pickleball (the word, 🥒 or 🏓) and nothing the site does not understand (pickleballNote).
+// and Zip 186: `says`, whether
+// the note is about a game or a tournament (noteSays).
 //
 // Zip 175: a genuine Venmo email (every check above but the subject) whose subject has "paid" and a dollar amount in a shape nobody has seen is
 // passed on as "unknown" (never marked, shown to Alex with its subject). Every other Venmo email ("You paid ...", transfers) stays quiet.
@@ -72,11 +73,11 @@ export type VenmoPayment = {
   paidAtMs: number;
   /** false: the body does not show the subject's amount, so nothing is marked by itself (Alex decides). */
   sure: boolean;
-  /** Zip 185, only with no site note: the payer's own note says it is for pickleball, and nothing else (pickleballNote). */
-  pickleball?: true;
+  /** Only with no site note: what the payer's own note says it is for (noteSays). Zip 186: all that ever leaves the Worker about a personal note. */
+  says?: NoteSays;
 };
 /** A genuine Venmo email with "paid" and an amount in its subject, in a shape the site does not know (Zip 175). Never marked by itself. */
-export type VenmoUnknown = Omit<VenmoPayment, 'ok' | 'payer' | 'sure' | 'pickleball'> & { ok: 'unknown'; subject: string };
+export type VenmoUnknown = Omit<VenmoPayment, 'ok' | 'payer' | 'sure' | 'says'> & { ok: 'unknown'; subject: string };
 export type VenmoRejected = { ok: false; reason: string; amountCents: number | null; txnId: string | null };
 export type VenmoRead = VenmoPayment | VenmoUnknown | VenmoRejected;
 /** What the unsigned read gives: the ID may still be missing (it then comes from the signature). */
@@ -237,47 +238,42 @@ export function noteFrom(lines: string[]): string | null {
   return only(starts.slice(0, -1).map((l, i) => (l ? `${l} ${lines[i + 1]}` : ''))).note;
 }
 
-// ---------- the payer's own note (Zip 185) ----------
+// ---------- the payer's own note (Zip 185, wider in Zip 186) ----------
 
-/** This is for pickleball (Alex: a 🥒 or a 🏓 means it, and so does the word). */
-const SAYS_IT = /🥒|🏓|\bpickle ?-?balls?\b|\bpickles?\b|\bpball\b/iu;
-/** What may stand next to it. A day, a number, a name, a plural or anything else is not here on purpose: it could make the payment for something else. */
-const BESIDE = new Set('pickleball pickle ball pickles pball court game play playing payment pay paid for the my thanks thank you thx ty'.split(' '));
-/** Emoji that change nothing (with or without a skin tone). A pizza or a beer does. */
-const BESIDE_EMOJI = /[🥒🏓🎾🙏👍👏🤝💪🙌👌😀😃😄😁😊🙂😎🔥]/gu;
+/** What a payer's own note is for. */
+export type NoteSays = 'game' | 'tournament';
+/** Zip 186 (Alex): anywhere in the note, any capitals. "pickle", "pickleball", "pickle ball", "pickles", "pball", 🎾, 🥒 or 🏓. */
+const SAYS_GAME = /🥒|🏓|🎾|(?<!\p{L})(?:pickle|pball(?!\p{L}))/iu;
+const SAYS_TOURNAMENT = /(?<!\p{L})(?:tournament|tourney)/iu;
 
-/** Does this note say it is for pickleball, and nothing that could mean something else? */
-export function isPickleballNote(note: string): boolean {
-  if (!SAYS_IT.test(note)) return false;
-  const words = note
-    .replace(BESIDE_EMOJI, ' ')
-    .replace(/[\u{1F3FB}-\u{1F3FF}\uFE0F]/gu, '')
-    .toLowerCase()
-    .replace(/[!.,\s-]+/g, ' ')
-    .trim();
-  return !words || words.split(' ').every((w) => BESIDE.has(w));
+/** A game, a tournament (also when both kinds of words are there), or neither. Only for the payer's own words, never Venmo's or a name. */
+/** One of the site's own notes with more words around it ("For Blair: Pickleball Tue Nov 3 - Ryan"): it may be for somebody else, so Alex decides (Zip 175). */
+const SITE_NOTE_IN = /\bpickleball\b.{0,80}\d.{0,20} - \S|\bpickleball extra court time\b|\bticket - \S/i;
+export function noteSays(note: string): NoteSays | null {
+  if (SITE_NOTE_IN.test(note)) return null;
+  return SAYS_TOURNAMENT.test(note) ? 'tournament' : SAYS_GAME.test(note) ? 'game' : null;
 }
 
 /** Where the note ends in the email's text: the first of these after it. */
 const AFTER_NOTE = /^(?:See transaction|Transaction (?:details|ID)|Money credited)\b/i;
 
-/** An emoji sent as a small picture reads as its alt text. A picture that says nothing is something not understood ("?"). */
-const picturesSaid = (html: string) => html.replace(/<img\b[^>]{0,2000}>/gi, (tag) => ` ${/\balt\s*=\s*"([^"<>]{1,80})"/i.exec(tag)?.[1] ?? '?'} `);
+/** An emoji sent as a small picture reads as its alt text. */
+const picturesSaid = (html: string) => html.replace(/<img\b[^>]{0,2000}>/gi, (tag) => ` ${/\balt\s*=\s*"([^"<>]{1,80})"/i.exec(tag)?.[1] ?? ''} `);
 
 /**
- * Does the payer's own note say so? Read from the note's own element (class "transaction-note"; a real one Alex let us read, Dec 22, has the emoji
- * there as the plain character), or from the lines between the amount and the transaction's details. Anything not understood there is a no. Only
- * this yes or no ever leaves the Worker.
+ * What the payer's own note says. Read from the note's own element (class "transaction-note"; a real one Alex let us read, Dec 22, has the emoji
+ * there as the plain character), or from the ONE line between the amount and the transaction's details. More than that is not surely the payer's
+ * words (Venmo's own text could be among them), so it says nothing.
  */
-function pickleballNote(html: string, payer: string): boolean {
-  const own = [...html.matchAll(/<(p|div|span|td)\b[^>]{0,200}\btransaction-note\b[^>]{0,1200}>([\s\S]{0,600}?)<\/\1\s*>/gi)];
-  if (own.length) return own.length === 1 && isPickleballNote(htmlToLines(picturesSaid(own[0][2])).map((l) => clean(l)).join(' '));
+function ownNoteSays(html: string, payer: string): NoteSays | null {
+  const own = [...html.matchAll(/<(p|div|span|td)\b[^>]{0,200}\btransaction-note\b[^>]{0,1200}>([\s\S]{0,2000}?)<\/\1\s*>/gi)];
+  if (own.length) return own.length === 1 ? noteSays(htmlToLines(picturesSaid(own[0][2])).map((l) => clean(l)).join(' ')) : null;
   const lines = htmlToLines(picturesSaid(html)).map((l) => clean(l).replace(/\s+/g, ' ').trim());
   const from = lines.map((l) => l.toLowerCase()).lastIndexOf(`${payer} paid you`.toLowerCase());
   const to = from < 0 ? -1 : lines.findIndex((l, i) => i > from && AFTER_NOTE.test(l));
-  if (to < 0) return false;
+  if (to < 0) return null;
   const said = lines.slice(from + 1, to).filter((l) => l && !/^\+?\s*\$?\s*[\d,.\s]*$/.test(l));
-  return said.length === 1 && isPickleballNote(said[0]);
+  return said.length === 1 ? noteSays(said[0]) : null;
 }
 
 /** Does the body show this amount: "$11.00", also cut into pieces by the layout ("$" "11" "00", the small raised cents) or "$11" for even dollars. */
@@ -341,8 +337,8 @@ export function readVenmoMail(envelopeFrom: string, raw: Uint8Array): VenmoUnsig
   const sure = amountShown(lines, subjectInfo.amountCents);
   const note = noteFrom(lines);
   // "Pickleball" at the start of a line is a site note this could not read (two that differ, one with a guest): never the payer's own.
-  const pickleball = note === null && !lines.some(labeled) && !!parts.html && pickleballNote(parts.html, subjectInfo.payer);
-  return { ok: true, txnId, amountCents: subjectInfo.amountCents, payer: subjectInfo.payer, note, paidAtMs: dateMs, sure, ...(pickleball ? { pickleball: true as const } : {}) };
+  const says = note === null && !lines.some(labeled) && parts.html ? ownNoteSays(parts.html, subjectInfo.payer) : null;
+  return { ok: true, txnId, amountCents: subjectInfo.amountCents, payer: subjectInfo.payer, note, paidAtMs: dateMs, sure, ...(says ? { says } : {}) };
 }
 
 /** When the payment counts as made, and is it fresh: the signature's own time when it has one (it is signed), else the Date header. */
@@ -384,13 +380,18 @@ function verifyCommon(body: Record<string, unknown>, maxCents: number): { txnId:
   return { txnId, amountCents, note: note === null ? null : tidyNote(note), paidAtMs };
 }
 
-/** What the site accepts from the Worker for a payment (anything off shape is refused). `sure` missing (an older Worker): sure. */
+/**
+ * What the site accepts from the Worker for a payment (anything off shape is refused). `sure` missing (an older Worker): sure. `pickleball: true`
+ * is how the Zip 185 Worker says "game" (the site is deployed before the Worker, so both are read).
+ */
 export function verifyPaymentBody(body: Record<string, unknown>): Omit<VenmoPayment, 'ok'> | null {
   const c = verifyCommon(body, MAX_CENTS);
   const { payer, sure, pickleball } = body;
+  const says = body.says ?? (pickleball === true ? 'game' : undefined);
   if (!c || typeof payer !== 'string' || !payer.trim() || payer.length > 80 || (sure !== undefined && typeof sure !== 'boolean')) return null;
-  if (pickleball !== undefined && (pickleball !== true || c.note !== null)) return null;
-  return { ...c, payer: clean(payer).replace(/\s+/g, ' ').trim(), sure: sure !== false, ...(pickleball ? { pickleball: true as const } : {}) };
+  if (pickleball !== undefined && pickleball !== true) return null;
+  if (says !== undefined && ((says !== 'game' && says !== 'tournament') || c.note !== null)) return null;
+  return { ...c, payer: clean(payer).replace(/\s+/g, ' ').trim(), sure: sure !== false, ...(says ? { says } : {}) };
 }
 
 /** Zip 175: what the site accepts for an unknown "paid" email. */
@@ -414,3 +415,6 @@ export function verifyRejectedBody(body: Record<string, unknown>): { txnId: stri
   const why = body.why === 'not_to_you' || body.why === 'unverified' ? body.why : null;
   return { txnId: txnId as string | null, amountCents: amountCents as number | null, why };
 }
+
+/** Zip 186: who paid, from the subject of an email of a kind the site does not know ("Ryan Smith paid your $14.00 request"). */
+export const subjectName = (subject: string | null | undefined): string | null => /^(\S.{0,59}?) paid\b/i.exec(subject ?? '')?.[1] ?? null;

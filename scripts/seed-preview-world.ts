@@ -795,7 +795,7 @@ export async function buildSeed(startMs = Date.now(), opts: { zip13?: boolean; z
 /** Rows the backup format does not carry, cleared first so a re-seed starts clean (and no PIN lockout carries over). */
 export function wipeExtras(): string {
   // Zip 55: the tournament tables first (children first). Their rows would go with the group anyway (ON DELETE CASCADE); said out loud here.
-  return ['venmo_held', 'venmo_seen', 'alert_dismissals', 'tournament_level_history', 'tournament_signups', 'tournaments', 'organizer_alerts', 'login_attempts', 'rate_events', 'task_log', 'admin_sessions'].map((t) => `DELETE FROM ${t};`).join('\n') + '\n';
+  return ['venmo_senders', 'venmo_held', 'venmo_seen', 'alert_dismissals', 'tournament_level_history', 'tournament_signups', 'tournaments', 'organizer_alerts', 'login_attempts', 'rate_events', 'task_log', 'admin_sessions'].map((t) => `DELETE FROM ${t};`).join('\n') + '\n';
 }
 
 /**

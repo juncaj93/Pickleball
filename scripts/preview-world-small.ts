@@ -965,7 +965,7 @@ export async function buildSmallPreview(
 /** Zip 182: the stage's second payment (venmo_seen and venmo_held are not in the backup file). */
 function venmoRows(w: World): string {
   const lit = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v === 'number' ? String(v) : `'${String(v).replace(/'/g, "''")}'`);
-  return ['venmo_seen', 'venmo_held']
+  return ['venmo_seen', 'venmo_held', 'venmo_senders']
     .map((t) => {
       const row = w.db.raw.prepare(`SELECT * FROM ${t} WHERE id = ?`).get(ZIP182_PAYMENT) as Record<string, unknown>;
       return `INSERT INTO ${t} (${Object.keys(row).join(', ')}) VALUES (${Object.values(row).map(lit).join(', ')});\n`;

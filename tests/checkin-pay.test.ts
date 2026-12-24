@@ -135,7 +135,7 @@ async function go(w: W, id: string, startsAt: string, h: Record<string, string> 
 }
 const payLine = (...owe: string[]) => `Pickleball tomorrow @ 8pm!\nStill in? Pay to confirm.\nCan’t make it? Let me know.\n\nStill owe: ${owe.join(', ')}\n\npickleball.juncaj.net`;
 const PLAIN = 'Pickleball tomorrow @ 8pm!\n5 in so far. Want in? Join now.\nNeed to drop out? Do it tonight to avoid cancel fees.\n\npickleball.juncaj.net';
-const LAST = 'Pickleball tomorrow @ 8pm!\nStill in? Can’t make it? Tell me tonight to avoid cancel fees.\n\npickleball.juncaj.net';
+const LAST = 'Pickleball tomorrow @ 8pm!\nStill in? Can’t make it? Tell me by 10 PM tonight to avoid cancel fees.\n\npickleball.juncaj.net';
 
 describe('the switch', () => {
   it('ships off: no flag on the dashboard, and an unpaid game gives the old words in the gear menu, the Home card and the Telegram link', async () => {

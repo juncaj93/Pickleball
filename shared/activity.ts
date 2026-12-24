@@ -352,6 +352,9 @@ function lineText(e: ActivityEntry, tz: string, organizer: string, opts: { names
       return `${who} said ${player} didn’t pay for ${theTour(d)}: ${player} owes ${cents(d.amountCents)}`;
     case 'tournament_ticket_marked_paid':
       return `${d.venmo === true ? 'Venmo email' : who} marked ${player} paid ${cents(d.amountCents)} for ${theTour(d)}`;
+    // Zip 186: Change game or Not pickleball on the Venmo payment that paid it.
+    case 'tournament_ticket_unmarked':
+      return `${who} marked ${player} unpaid (${cents(d.amountCents)}) for ${theTour(d)}`;
     case 'tournament_taken_off':
       return `${who} took ${player} off ${theTour(d)}${num(d.amountCents) > 0 ? ` (${cents(d.amountCents)} back as credit)` : ''}${num(d.waitingCents) > 0 ? ` (${cents(d.waitingCents)} waits for your answer to their I paid)` : ''}`;
     case 'tournament_rescheduled':
