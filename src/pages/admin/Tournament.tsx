@@ -3,7 +3,7 @@
 // Home, and the level and date sheets. Only drawn while the switch is on for this phone (ctx.d.tournaments). No money moves here: the ticket
 // price and the champion credit are stored for pieces 2 and 3.
 import { theName } from '../../../shared/credit';
-import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { checkDay, dayRule } from '../../../shared/bookingHours';
 import { OPEN_TOURNAMENT_TIME } from './VenueHours';
 import { OPEN_TOURNAMENT_PRIZES } from './AlertsCleanupCards';
@@ -50,7 +50,8 @@ import { siteAddress, smsHref } from '../../../shared/messages';
 import { NotSignedUpSheet } from './NotSignedUp';
 import { nightOnAt } from './nightCardData';
 import { partnerPlan } from '../../../shared/partnerSchedule';
-import { PairsSheet, pairsButtonLine, textGroupHref, waitingCount } from './Pairs';
+import { pairsButtonLine, textGroupHref, waitingCount } from './Pairs';
+import { orNothing } from '../../staleFile';
 import { type ButtonTone, cardButtons, clockShort, courtTimeLine, dueOf, endTimeLine, isGameDay, moneyAllPaid, moneyButtonWords, moneySheet, pillOf, plannedStyle, prizesOf, STEPS, statusWords, stepOf, styleShort, type SubTone, ticketCount, ticketGroups, ticketWords } from '../../../shared/tournamentCard';
 import { DateTile } from '../PlayerHome';
 import { tileDay } from '../../../shared/zip7';
@@ -74,6 +75,9 @@ import './tournament-admin.css';
 import './tournament-card86.css';
 import './tournament-card87.css';
 import './night-card88.css';
+
+// Zip 193: loaded when the Pairs sheet is first opened.
+const PairsSheet = lazy(orNothing(() => import('./PairsSheet')));
 
 const todayKeyOf = (nowIso: string, tz: string) => {
   const p = localParts(Date.parse(nowIso), tz);
@@ -382,6 +386,8 @@ function HomeCard({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
   const [starting, setStarting] = useState(false);
   // Zip 87 round 2: the Players sheet (Tickets renamed) and Pick the date; no tournament page or Edit page any more.
   const [page, setPage] = useState<null | 'dates' | 'players' | 'pairs' | 'remind'>(null);
+  const [pairsOpened, setPairsOpened] = useState(false);
+  if (page === 'pairs' && !pairsOpened) setPairsOpened(true);
   const toast = useToast();
   // Zip 81: the Home card "the venue closes at noon" asks to open Time (Change time): the card opens with the Change sheet showing.
   const cardRef = useRef<HTMLElement | null>(null);
@@ -629,8 +635,10 @@ function HomeCard({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
       {/* Zip 115 (Alex, after testing): "Tickets and levels" switches the page from Pairs to Players. Closing a sheet fires its own close, so each
           sheet clears the page only while it is still the one showing (else the Players sheet it opened closed again at once: the flash). */}
       <PlayersSheet ctx={ctx} t={t} open={page === 'players'} onClose={() => setPage((cur) => (cur === 'players' ? null : cur))} />
-      {t.pickPartner && (
-        <PairsSheet ctx={ctx} t={t} open={page === 'pairs'} onClose={() => setPage((cur) => (cur === 'pairs' ? null : cur))} onPlayers={() => setPage('players')} />
+      {t.pickPartner && pairsOpened && (
+        <Suspense fallback={null}>
+          <PairsSheet ctx={ctx} t={t} open={page === 'pairs'} onClose={() => setPage((cur) => (cur === 'pairs' ? null : cur))} onPlayers={() => setPage('players')} />
+        </Suspense>
       )}
       <NotSignedUpSheet ctx={ctx} t={t} open={page === 'remind'} onClose={() => setPage((cur) => (cur === 'remind' ? null : cur))} />
       <DatesSheet ctx={ctx} t={t} open={page === 'dates'} onClose={() => setPage((cur) => (cur === 'dates' ? null : cur))} />
