@@ -115,7 +115,7 @@ function lineText(e: ActivityEntry, tz: string, organizer: string, opts: { names
     case 'session_hidden_again':
       return `${who} hid${day ? ` ${day}` : ' a session'} again`;
     case 'holiday_hours_confirmed':
-      return `${who} confirmed venue hours${forDay}`;
+      return d.source === 'courtreserve' ? `Venue hours confirmed${forDay}: a court is booked that day` : `${who} confirmed venue hours${forDay}`;
     case 'holiday_hours_unconfirmed':
       return `${who} undid venue hours${forDay}`;
     // Zip 81: Settings > Schedule > Special venue hours ("Thanksgiving, Thu Nov 26 · 8 AM to noon").

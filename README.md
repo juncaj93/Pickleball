@@ -274,8 +274,8 @@ game they owe for. Never for canceled games or the organizer.
 
 ## Late drops
 
-A confirmed player who drops out after the cancellation deadline (12 hours
-before play by default, or that booking's own deadline) is a late drop: a "Late drop" card on Home with
+A confirmed player who drops out after 10:00 PM the night before the game (with
+"Late drops owe $14" off: after the venue's cancellation deadline) is a late drop: a "Late drop" card on Home with
 the name and time and, if they
 had paid, "Ryan paid $14 and dropped. Refund?" with **Refunded**. The session
 card shows a "Late drop" tag, and the Players screen counts them ("Late drops:
@@ -289,7 +289,7 @@ The site sends the organizer a short Telegram message when:
 - a game falls below 4
 - a player requests a refund of their credit ("Refund requested: Mitchel wants $14 back.")
 
-A drop after the game's cancellation deadline starts with "Late drop:". One tap
+A drop after that same cutoff starts with "Late drop:". One tap
 that causes more than one of these sends one message, like "Late drop: Ryan
 dropped out of Thu Nov 5, 8:00 PM (9 hrs before). 3 in now, under 4.",
 with an **Open site** button to `/admin`. Names and game times only: no phone

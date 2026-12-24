@@ -25,7 +25,7 @@ import { ModeButton, TopBar } from '../Shell';
 import { CourtReserveLink, DollarIcon, Empty, ErrorState, GearIcon, HistoryIcon, HomeIcon, Notice, PeopleIcon, Sheet, useToast } from '../ui';
 import { useZip7Root } from '../zip7';
 import { setSiteName } from '../siteName';
-import { AcIcon, AcTitle } from '../AlertCard';
+import { AcIcon, AcTitle, AlertCard } from '../AlertCard';
 import { useAdminMotion, useDetailsEase, useMotion, useSwitchStretch } from '../motion';
 import { PlayerHome } from './PlayerHome';
 import { AdminLoadingScreen } from './AdminLoading';
@@ -34,13 +34,14 @@ import { COURTRESERVE_BOOKING_URL, minutesToHHMM } from '../../shared/settings';
 import { checkBookingTimes, isPickerLength } from '../../shared/bookingHours';
 import { PICKER_MINUTES } from '../../shared/gameLength';
 import { GameTimeCard, startForDate } from './admin/TimePicker';
-import { CourtsChoice } from './admin/EditGame';
+import { CourtsChoice } from './admin/CourtsChoice';
 import { olderTaps } from './admin/olderGames';
 import { type SheetKind, SessionCard, SessionSheets } from './admin/Sessions';
 import { QuickHomeCards } from './admin/QuickTourney';
 import { buildTodo, homeBadgeCount, lateDrops, type TodoItem } from './admin/todo';
 import { isLongName, namesInOrder } from '../../shared/nameOrder';
-import { setClosedAlerts, useAlertDismissals } from './admin/alertDismiss';
+import { dismissAlert, setClosedAlerts, useAlertDismissals } from './admin/alertDismiss';
+import { isAlertDismissed } from './admin/alertDismissCore';
 import { FinalizeCard, PayCheckCard, PaymentClaimCard, RefundRequestCard, VenmoCardCard } from './admin/HomeCards';
 import { VenueAlertCards } from './admin/VenueAlert';
 import { VenueConflictCards } from './admin/VenueHours';
@@ -57,6 +58,7 @@ import { ExtensionOwedCard } from './admin/ExtendedTime';
 import { RequestButton, SecondChanceHome, UnpaidTextSheet } from './admin/SecondChance';
 import { MarkPaidRows, type MpRow, sharedDate } from './admin/MarkPaidRows';
 // Zip 144: Players, Money, History and Settings load their code when opened (src/pages/admin/tabFiles.ts).
+import { EditGameForm } from './admin/onTap';
 import { type LazyTab, loadTab, preloadTabsWhenIdle, tabCode } from './admin/tabFiles';
 import { siteAnswers } from '../adminRecover';
 import { noSheetOpen, reloadForNewFiles } from '../staleFile';
@@ -410,7 +412,7 @@ function Dashboard({ d, reload, quiet, live }: { d: AdminDashboard; reload: () =
   // Zip 144: a tab whose code is not here yet stays behind the current one until it lands (the last tab tapped wins).
   const wanted = useRef<Tab>(tab);
   useEffect(() => {
-    preloadTabsWhenIdle();
+    preloadTabsWhenIdle(EditGameForm.load);
   }, []);
   function pickTab(id: Tab) {
     wanted.current = id;
@@ -572,6 +574,28 @@ function UpdatedLine({ at }: { at: number }) {
   );
 }
 
+/** The site's own cards, as the server words them. Downloading closes one the way its X does (every device, until its next situation). */
+function HouseCards({ ctx }: { ctx: AdminCtx }) {
+  const closed = useAlertDismissals();
+  return ctx.d.house?.map((c) => {
+    const x = () => void dismissAlert(c.key, c.sig);
+    return (
+      !isAlertDismissed(closed, c.key, c.sig) && (
+        <AlertCard
+          key={c.key}
+          tone={c.tone}
+          icon="info"
+          title={c.title}
+          sub={c.lines.length > 0 && c.lines.map((l) => <div key={l}>{l}</div>)}
+          action={c.file && <a className="ac-btn" href={c.file} download onClick={x}>{c.button}</a>}
+          onX={x}
+          xLabel={c.title}
+        />
+      )
+    );
+  });
+}
+
 // ---------- Needs attention ----------
 
 function HomeTab({ ctx, onHistory, onMoney }: { ctx: AdminCtx; onHistory?: () => void; onMoney?: () => void }) {
@@ -637,6 +661,7 @@ function HomeTab({ ctx, onHistory, onMoney }: { ctx: AdminCtx; onHistory?: () =>
               ))}
           </section>
         )}
+        <HouseCards ctx={ctx} />
         <VenueAlertCards ctx={ctx} />
         <ActingOthersCard ctx={ctx} onHistory={onHistory} />
         <SecondChanceHome ctx={ctx} />
@@ -674,6 +699,8 @@ function HomeTab({ ctx, onHistory, onMoney }: { ctx: AdminCtx; onHistory?: () =>
       <TournamentHomeCard ctx={ctx} />
       {/* Zip 43, Venue charge alert (only while on): "Northville Pickleball should have charged you $192", at the very top of Home. */}
       <VenueAlertCards ctx={ctx} />
+      {/* Zip 185 (server/house.ts): "Something looks off" and "Monthly backup". */}
+      <HouseCards ctx={ctx} />
       {/* Zip 30, Acting for others (only while on): taps made for someone else, at the very top of Home. */}
       <ActingOthersCard ctx={ctx} onHistory={onHistory} />
       {/* Zip 15, Second Chance (only while on): same-day game cards at the top of Home, and Telegram 1's "text who hasn't paid" sheet. */}

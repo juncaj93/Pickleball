@@ -89,14 +89,14 @@ export function playerSessionView(
   const owe = owes ? Math.max(0, price - pot.seat.usedCents - pot.seat.cashCents) : 0;
   const paidNow = mine && mine.payment_status === 'paid' && !mine.refunded_at ? (mine.payment_amount_cents ?? 0) : 0;
   const claimed = !!mine && paidNow > 0 && !!mine.self_paid_at;
-  // Late fees (shared/lateFees.ts): past the cancel-by with the switch on, a drop that leaves the game short keeps their
+  // Late fees (shared/lateFees.ts): past 10:00 PM the night before with the switch on, a drop that leaves the game short keeps their
   // money on it (nothing comes back), and the dialog and banner say so.
   const feeCents = flatOf(session, settings);
   // Zip 42 "Guest spot": guests count like players, and a seat with its guest in pays (and drops) for two. No guest: as before.
   const heads = headCount(confirmed);
   const myUnits = mine ? seatUnits(mine) : 1;
   const lateWindow =
-    lateFees && !!mine && mine.status === 'confirmed' && !canceled && !started && nowMs >= lateFeeCutoffMs(session.starts_at);
+    lateFees && !!mine && mine.status === 'confirmed' && !canceled && !started && nowMs >= lateFeeCutoffMs(session.starts_at, tz);
   // Nobody waits anymore (Zip 113), so nobody can take a dropped spot by themselves.
   const waitersLeft = 0;
   // Round 3 (Alex): a host and guest leaving owe only the spots the game is short: 4 minus everyone left, at most the spots they take.
@@ -138,7 +138,7 @@ export function playerSessionView(
         ...(lateWindow
           ? {
               lateDrop: {
-                cancelByAt: new Date(lateFeeCutoffMs(session.starts_at)).toISOString(),
+                cancelByAt: new Date(lateFeeCutoffMs(session.starts_at, tz)).toISOString(),
                 owes: dropOwes,
                 // Zip 27 (A-02): a seat paid below the fee (the game was made longer after the payment) would owe only the rest: the dialog says
                 // that ("you still owe $3"). Every other seat: exactly as before.
@@ -206,8 +206,8 @@ export function playerSessionView(
     finalized: session.finalized_at ? { playedCount: session.final_played_count ?? 0, priceCents: session.final_price_cents ?? feeCents } : null,
     ...shortGameOf(session, settings),
     ...courtsField(session),
-    // With LATE_FEES on, one clock: start minus 12 hours (the late-drop rule uses the same one).
-    dropCutoffAt: new Date(lateFees ? lateFeeCutoffMs(session.starts_at) : deadlineMs({ startsAt: session.starts_at, cancellationDeadlineAt: session.cancellation_deadline_at }, settings)).toISOString(),
+    // With LATE_FEES on, one clock: 10:00 PM the night before (the late-drop rule uses the same one).
+    dropCutoffAt: new Date(lateFees ? lateFeeCutoffMs(session.starts_at, tz) : deadlineMs({ startsAt: session.starts_at, cancellationDeadlineAt: session.cancellation_deadline_at }, settings)).toISOString(),
     confirmationOpen:
       !canceled && !started && nowMs >= Date.parse(session.starts_at) - settings.checkInHours * 3600_000,
     mine: ownRow && isOrganizer ? { ...ownRow, ...NO_MONEY, lateFee: null } : ownRow,

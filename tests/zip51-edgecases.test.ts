@@ -514,16 +514,16 @@ describe('F-16 the Drop out dialog is checked again when the player taps it', ()
     expect(dropQuote(null)).toBeNull();
   });
 
-  it('shown "your spot opens up" a second before the cancel-by, tapped a second after: nothing dropped ("look again"), then the real $14 is shown and charged', async () => {
+  it('shown "your spot opens up" a second before the 10:00 PM cutoff, tapped a second after: nothing dropped ("look again"), then the real $14 is shown and charged', async () => {
     const w = await lateWorld();
     const g = await nextGame(w);
     await join(w, g.id, ['Blair', 'Casey', 'Devon', 'Emery']);
     await markPaid(w, g.id, 'Blair');
-    w.app.now = g.start - 12 * HOUR - 1000;
+    w.app.now = g.start - 22 * HOUR - 1000;
     const shown = await mineOf(w, 'Blair', g.id);
     expect(shown?.lateDrop).toBeUndefined();
     expect(shown).toMatchObject({ dropCashCents: 1400 }); // "$14 comes back as credit"
-    w.app.now = g.start - 12 * HOUR + 1000;
+    w.app.now = g.start - 22 * HOUR + 1000;
     const r = await drop(w, g.id, 'Blair', { quote: dropQuote(shown) });
     expect(r.status).toBe(409);
     expect(r.data).toMatchObject({ error: DROP_CHANGED, message: 'This just changed. Look again.' });

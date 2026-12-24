@@ -413,8 +413,9 @@ export async function playerExtensionSeen(ctx: Ctx, group: GroupRow, playerId: s
  * POST /api/admin/sessions/:id/extension-payment { playerId, paid, cents? }: the organizer's row for one share.
  *  - paid, with an I paid waiting: confirms it. paid, nothing claimed: records cash for what is owed (`cents` must be that amount).
  *  - not paid: clears a waiting I paid, else takes off the latest confirmed payment (Undo).
+ * `email` (Zip 185, a matched Venmo payment): the History line's `venmo: true`, and an I paid is confirmed only for exactly `cents`.
  */
-export async function adminExtensionPayment(ctx: Ctx, group: GroupRow, session: SessionRow, body: Record<string, unknown>) {
+export async function adminExtensionPayment(ctx: Ctx, group: GroupRow, session: SessionRow, body: Record<string, unknown>, email?: Record<string, unknown>) {
   const playerId = v.id(body.playerId, 'playerId');
   const paid = v.bool(body.paid, 'paid');
   const shown = body.cents === undefined ? null : v.cents(body.cents, 'cents');
@@ -429,6 +430,7 @@ export async function adminExtensionPayment(ctx: Ctx, group: GroupRow, session: 
   let cents: number;
   if (paid) {
     if (claim > 0) {
+      if (email && shown !== claim) throw new HttpError(409, 'amount_changed', `The amount changed to ${formatPrice(claim)}. Look again.`);
       cents = claim;
       what = 'extension_confirmed';
       // Confirmed here, on the extension row: it no longer follows the next game's seat (a later Unmark there never takes it off).
@@ -460,7 +462,7 @@ export async function adminExtensionPayment(ctx: Ctx, group: GroupRow, session: 
     .bind(...binds)
     .run();
   if (res.meta.changes !== 1) throw new HttpError(409, 'changed', `${r.display_name}’s extra time payment just changed. Look again.`);
-  await audit(ctx.db, group.id, session.id, what, { player: r.display_name, playerId, amountCents: cents }, ctx.nowIso);
+  await audit(ctx.db, group.id, session.id, what, { player: r.display_name, playerId, amountCents: cents, ...email }, ctx.nowIso);
   return { ok: true, changed: true };
 }
 

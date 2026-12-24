@@ -4,6 +4,7 @@
 // secret; it reuses the site's own Telegram secrets and the same task brain
 // as the card (shared/tasks.ts), so the two always say the same thing.
 // A failed tick or a failed send never touches any other data or any tap.
+import { houseTick } from './house';
 import { CANCEL_BY_HOURS } from '../shared/time';
 import { holidayFor } from '../shared/holidays';
 import { hasGuestColumns, SEAT_HEADS } from './guestSpot';
@@ -243,6 +244,8 @@ export async function cronTick(ctx: Ctx): Promise<TickResult> {
   const watch = tickWatch(ctx.env);
   try {
     const result = await tickJobs(ctx, watch);
+    // Zip 185 (server/house.ts): once a day at 9 AM, the weekly look and the "Alerts still work" Telegram. Any other tick: nothing read.
+    await houseTick(ctx);
     afterTick(ctx, watch);
     return result;
   } catch (err) {

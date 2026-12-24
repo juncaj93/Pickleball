@@ -11,6 +11,7 @@
 //    Zip 134: the read that works again sends ONE "CourtReserve calendar is back." only when that Telegram actually went out.
 //  - Never cancels, deletes or moves a game; never changes money, seats, tickets, scores or tournament data. It sets a game's court status
 //    and court (as Edit game does), and creates a missing game (as Add game does) with Alex in (as his own In does).
+import { holidayFor } from '../shared/holidays';
 import {
   BACK_DUE_TASK,
   BACK_TASK,
@@ -406,6 +407,15 @@ async function pollInner(ctx: Ctx, group: GroupRow, alerts: AlertGate, outbox: G
   }
   if (markOps.length) await ctx.db.batch(markOps);
   for (const c of plan.create) if (await createGame(ctx, group, c)) result.created++;
+
+  // Zip 185: a holiday game's "hours confirmed?" answers itself once the calendar shows a court that day (the venue takes bookings, so it is
+  // open). Only ever confirmed here: a booking that goes away takes nothing back. Once Alex undid it by hand, only he confirms it again.
+  const bookedOn = new Set(read.events.map((e) => dayKey(Date.parse(e.start), group.timezone)));
+  for (const s of loaded.sessions) {
+    if (s.holiday_hours_ok_at || s.status === 'canceled' || !holidayFor(s.starts_at, group.timezone) || !bookedOn.has(dayKey(Date.parse(s.starts_at), group.timezone))) continue;
+    const r = await ctx.db.prepare("UPDATE sessions SET holiday_hours_ok_at = ?1, updated_at = ?1 WHERE id = ?2 AND holiday_hours_ok_at IS NULL AND NOT EXISTS (SELECT 1 FROM admin_audit_log a WHERE a.group_id = ?3 AND a.action = 'holiday_hours_unconfirmed' AND a.session_id = ?2)").bind(ctx.nowIso, s.id, group.id).run();
+    if (r.meta.changes === 1) await audit(ctx.db, group.id, s.id, 'holiday_hours_confirmed', { source: 'courtreserve' }, ctx.nowIso);
+  }
 
   // Zip 134: "calendar is back", first. The same claim and tries as the can't-read one (a claim already sent, or 3 failed tries, holds it back).
   // Done once it went (or may have: a slow answer keeps its claim) or its 3 tries are used: the mark goes, so a failed try the clock prunes

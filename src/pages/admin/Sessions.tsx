@@ -32,7 +32,7 @@ import { useInstant } from '../../InstantTaps';
 import { type CourtKind, type CourtSwitch as CourtSwitchValue, courtStatus, courtSwitchOf } from '../../../shared/court';
 import { type AdminCtx } from '../Admin';
 import { CourtSwitch } from './CourtSwitch';
-import { EditGameForm } from './EditGame';
+import { EditGameForm } from './onTap';
 import { SessionCardR2 } from './CardR2';
 import { GameMenu } from './GameMenu';
 import { QuickSheets } from './QuickTourney';

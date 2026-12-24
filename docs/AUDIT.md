@@ -1,3 +1,13 @@
+# EVERY site audit (from Zip 185 on, Alex)
+
+- **Prove a backup really restores.** Run `npm run restore-test` (docs/RESTORE_TEST.md) and write its RESULT line in the audit's report. It
+  loads the newest weekly copy, the newest saved deploy export and a fresh export of live into a throwaway database in this computer's memory,
+  then compares every row, the money and the integrity checks. NEVER restore onto live, and never onto `pickleball-preview`. A FAIL is the
+  audit's first finding. Also open Settings > Backup on a local copy, download the file, and run it: `npm run restore-test -- --file <file>`.
+- `npm run live-check`: the page loads, the data answers, the clock runs. And read the last few runs of "Outside check" on GitHub (Actions).
+
+---
+
 # Pre-launch audit (Oct 27, 2026, evening Eastern)
 
 A fresh look at the whole site before it goes to the group, done by reading

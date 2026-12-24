@@ -30,12 +30,12 @@ describe('Venmo: the page-word guard on the Pay link and the cash-out link', () 
 
 describe('Drop out words (MUST 2)', () => {
   it('late, already paid: the money stays on the game, never "you still owe"', () => {
-    expect(lateDropDialogText('7:00 AM', true, '$14', null, true)).toBe("It’s past the 7:00 AM cancel-by. Your $14 stays on this game unless someone takes your spot.");
-    expect(lateDropDialogText('7:00 AM', true, '$14', null, false)).toBe("It’s past the 7:00 AM cancel-by. If no one takes your spot, you still owe $14.");
-    expect(hostDropText('Sam', { cancelBy: '7:00 AM', spots: 2, owesCents: 2800, paid: true }, formatPrice)).toBe(
-      "It’s past the 7:00 AM cancel-by. Your guest Sam drops out too. Your $28 stays on this game unless someone takes your 2 spots.",
+    expect(lateDropDialogText('Mon 10:00 PM', true, '$14', null, true)).toBe("It’s past the Mon 10:00 PM cutoff. Your $14 stays on this game unless someone takes your spot.");
+    expect(lateDropDialogText('Mon 10:00 PM', true, '$14', null, false)).toBe("It’s past the Mon 10:00 PM cutoff. If no one takes your spot, you still owe $14.");
+    expect(hostDropText('Sam', { cutoff: 'Mon 10:00 PM', spots: 2, owesCents: 2800, paid: true }, formatPrice)).toBe(
+      "It’s past the Mon 10:00 PM cutoff. Your guest Sam drops out too. Your $28 stays on this game unless someone takes your 2 spots.",
     );
-    expect(hostDropText('Sam', { cancelBy: '7:00 AM', spots: 1, owesCents: 1400, paid: true }, formatPrice)).toContain('Your $14 stays on this game unless someone takes your spot.');
+    expect(hostDropText('Sam', { cutoff: 'Mon 10:00 PM', spots: 1, owesCents: 1400, paid: true }, formatPrice)).toContain('Your $14 stays on this game unless someone takes your spot.');
   });
   it('a plain drop says what happens to money already paid, in the toast words', () => {
     expect(dropMoneyLine(0, 1400)).toBe(' $14 comes back as credit.');

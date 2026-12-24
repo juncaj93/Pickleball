@@ -54,6 +54,8 @@ export interface BoxState {
   on: boolean;
   /** When the clock's tick last reached the site (ms), while on. */
   hb: number | null;
+  /** When the clock last reached the site, switch on or off (Zip 185, for server/up.ts). Missing in a record from before. */
+  last?: number | null;
   /** When each kind was last sent. */
   sent: Partial<Record<SlotKind, number>>;
   /** When any message was last sent. */
@@ -79,7 +81,9 @@ export type BoxOp =
    */
   | { op: 'tick'; seen?: boolean }
   /** Something went wrong: may a message about it go out now? */
-  | { op: 'ask'; kind: ErrorKind };
+  | { op: 'ask'; kind: ErrorKind }
+  /** Zip 185: when did the clock last reach the site? Changes nothing. */
+  | { op: 'look' };
 
 /** What one held-back count looks like when it rides along on a message (or goes on its own). */
 export interface Extra {
@@ -90,7 +94,8 @@ export interface Extra {
 export type BoxOut =
   | { op: 'sync'; on: boolean }
   | { op: 'tick'; gap: { from: number; to: number; extra: Extra | null } | null; summary: Extra | null }
-  | { op: 'ask'; send: boolean; off?: true; extra: Extra | null };
+  | { op: 'ask'; send: boolean; off?: true; extra: Extra | null }
+  | { op: 'look'; on: boolean; last: number | null };
 
 export function easternDay(ms: number): string {
   const p = localParts(ms, ALERT_TZ);
@@ -131,6 +136,9 @@ function holdBack(s: BoxState, nowMs: number): void {
 /** The error box's whole rule book: one step on a copy of the record. Pure, so it is tested without Cloudflare. */
 export function boxStep(state: BoxState, op: BoxOp, nowMs: number): { state: BoxState; out: BoxOut } {
   const s: BoxState = { ...emptyBox(), ...state, sent: { ...(state.sent ?? {}) } };
+  if (op.op === 'look') return { state, out: { op: 'look', on: s.on, last: s.last ?? s.hb } };
+  // The switch set on is not the clock; a clock with the switch off says so with sync off (about once an hour).
+  if (op.op === 'tick' || (op.op === 'sync' && !op.on)) s.last = nowMs;
   if (op.op === 'sync') {
     if (op.on) {
       // A fresh start every time the switch is set on: nothing from before is reported (no old gap, no old held-back count).

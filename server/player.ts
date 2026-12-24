@@ -846,7 +846,7 @@ export async function playerWithdraw(ctx: Ctx, body: Record<string, unknown> = {
     if (dropQuote(await freshDropView(ctx, who, lateFees)) !== quote) throw new HttpError(409, DROP_CHANGED, DROP_CHANGED_MESSAGE);
     res = await withdraw(ctx.db, who.group, who.session, who.playerId, ctx.nowMs, { lateFees, cheaperFix });
   }
-  const late = res.freedSpot ? await recordLateDrop(ctx.db, who.session, who.playerId, ctx.nowMs, settingsOf(who.group), lateFees) : false;
+  const late = res.freedSpot ? await recordLateDrop(ctx.db, who.session, who.playerId, ctx.nowMs, settingsOf(who.group), who.group.timezone, lateFees) : false;
   const result = res.changed ? 'withdrawn' : 'not_in_session';
   if (res.changed) await logAction(ctx, who, 'withdraw', result, { late, ...(res.lateFee ? { owes: true } : {}) }, name);
   // Zip 49 (F-3): a pair's $28 debt says $28 in History; every other debt exactly as before.

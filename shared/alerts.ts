@@ -33,7 +33,7 @@ export interface AlertInput {
   before: AlertPerson[];
   after: AlertPerson[];
   startsAt: string;
-  /** The game's cancellation deadline (its own, or 12 hours before). */
+  /** The game's cancellation deadline (its own, or 12 hours before); with late fees on, the late drop cutoff (10:00 PM the night before). */
   deadlineMs: number;
   nowMs: number;
   timezone: string;

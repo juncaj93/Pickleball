@@ -191,6 +191,23 @@ describe('Telegram alerts', () => {
     expect(await texts()).toEqual(['Late drop: Casey dropped out of Tue Oct 27, 8:00 PM (20 hrs before). 3 in now, under 4.']);
   });
 
+  it('Zip 185: with the late fees on, late means after 10:00 PM the night before (the fee and the Telegram say the same)', async () => {
+    const { ctx, texts, clear } = await connectedGroup();
+    expect((await ctx.organizer.call('PUT', '/api/admin/late-fees', { on: true })).status).toBe(200);
+    const s = await on(ctx, '2026-10-27');
+    await join(ctx, s.id, ['Alex', 'Blair', 'Casey', 'Devon', 'Emery']);
+    await clear();
+    const out = async (name: string, at: string) => {
+      ctx.app.now = Date.parse(at);
+      expect((await (await playerPhone(ctx, name)).call('POST', `/api/sessions/${s.id}/withdraw`, {})).status).toBe(200);
+      const t = await texts();
+      await clear();
+      return t;
+    };
+    expect((await out('Emery', '2026-10-27T01:59:00Z')).join()).not.toContain('Late drop'); // Mon 9:59 PM
+    expect(await out('Devon', '2026-10-27T02:01:00Z')).toEqual(['Late drop: Devon dropped out of Tue Oct 27, 8:00 PM (21 hrs before). 3 in now, under 4.']); // Mon 10:01 PM
+  });
+
   it("never alerts on the organizer's own taps", async () => {
     const { ctx, texts } = await connectedGroup();
     await ctx.organizer.call('PUT', '/api/admin/group', { organizerName: 'Robin' });

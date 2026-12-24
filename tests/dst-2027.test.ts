@@ -32,6 +32,8 @@ interface Season {
   /** The Tuesday right after the change: its cancel-by moments. */
   tue: string;
   tueCutoff: { before: string; at: string };
+  /** Zip 185: the late drop fee starts at 10:00 PM the night before. */
+  feeCutoff: { before: string; at: string };
   /** The 5-minute clock walk (Tue before the change through Thu after) and the games it plays with. */
   tick: { from: string; to: string; booked4: string; booked3: string };
 }
@@ -58,6 +60,7 @@ const SPRING: Season = {
   },
   tue: '2027-03-16',
   tueCutoff: { before: '2027-03-16T07:59:00-04:00', at: '2027-03-16T08:00:00-04:00' },
+  feeCutoff: { before: '2027-03-15T21:59:00-04:00', at: '2027-03-15T22:00:00-04:00' },
   tick: { from: '2027-03-09T00:00:00-05:00', to: '2027-03-18T12:00:00-04:00', booked4: '2027-03-16', booked3: '2027-03-18' },
 };
 
@@ -84,6 +87,7 @@ const FALL: Season = {
   },
   tue: '2027-11-09',
   tueCutoff: { before: '2027-11-09T07:59:00-05:00', at: '2027-11-09T08:00:00-05:00' },
+  feeCutoff: { before: '2027-11-08T21:59:00-05:00', at: '2027-11-08T22:00:00-05:00' },
   tick: { from: '2027-11-02T00:00:00-04:00', to: '2027-11-11T12:00:00-05:00', booked4: '2027-11-09', booked3: '2027-11-11' },
 };
 
@@ -211,7 +215,7 @@ for (const season of [SPRING, FALL]) {
       expect((await entry()).lateDropAt).toBe(iso(cut));
     });
 
-    it('with Late fees on: the drop window opens at 8:00 AM Eastern; 7:59 AM owes nothing, 8:00 AM owes $14 (3 left)', async () => {
+    it('with Late fees on: the drop window opens at 10:00 PM Eastern the night before; 9:59 PM owes nothing, 10:00 PM owes $14 (3 left)', async () => {
       const w = await world(Object.values(season.walk)[0]);
       w.app.now = at(Object.values(season.walk)[0]);
       expect((await w.admin('PUT', '/api/admin/late-fees', { on: true })).status).toBe(200);
@@ -220,18 +224,18 @@ for (const season of [SPRING, FALL]) {
       for (const n of ['Alex', 'Blair', 'Casey', 'Devon', 'Emery']) expect((await (await w.phone(n)).call('POST', `/api/sessions/${s.id}/join`, {}, h)).status).toBe(200);
       const view = async (n: string) => (await (await w.phone(n)).call('GET', '/api/group', undefined, h)).data;
       const mine = async (n: string) => (await view(n)).sessions.find((x: any) => x.id === s.id);
-      expect((await mine('Emery')).dropCutoffAt).toBe(iso(at(season.tueCutoff.at)));
-      // 7:59 AM: Emery drops (4 left) and Devon drops (3 left): neither is inside the window.
-      w.app.now = at(season.tueCutoff.before);
+      expect((await mine('Emery')).dropCutoffAt).toBe(iso(at(season.feeCutoff.at)));
+      // 9:59 PM: Emery drops (4 left) and Devon drops (3 left): neither is inside the window.
+      w.app.now = at(season.feeCutoff.before);
       expect((await mine('Devon')).mine.lateDrop).toBeUndefined();
       for (const n of ['Emery', 'Devon']) {
         const r = await (await w.phone(n)).call('POST', `/api/sessions/${s.id}/withdraw`, {}, h);
         expect(r.status, r.text).toBe(200);
         expect(r.data.lateFee, n).toBeUndefined();
       }
-      // Devon back in (4), then at 8:00 AM Devon drops again: the game is left with 3, so Devon owes $14.
+      // Devon back in (4), then at 10:00 PM Devon drops again: the game is left with 3, so Devon owes $14.
       expect((await (await w.phone('Devon')).call('POST', `/api/sessions/${s.id}/join`, {}, h)).status).toBe(200);
-      w.app.now = at(season.tueCutoff.at);
+      w.app.now = at(season.feeCutoff.at);
       expect((await mine('Devon')).mine.lateDrop).toMatchObject({ owes: true });
       const r = await (await w.phone('Devon')).call('POST', `/api/sessions/${s.id}/withdraw`, {}, h);
       expect(r.data.lateFee).toEqual({ cents: 1400, paid: false });
