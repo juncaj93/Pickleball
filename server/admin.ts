@@ -127,6 +127,7 @@ import { fromNote } from '../shared/actingForOthers';
 import { bookingHoursFlags, bookingHoursForAll, enforceBookingHours, enforceUsualTime, setBookingHoursForAll } from './bookingHours';
 import { autoInGames, autoInNew, soloIdFor } from './autoIn';
 import { alertsCleanupOn, setAlertsCleanupForAll } from './alertsCleanup';
+import { moveGame } from './moveGame';
 import { courtReserveCard, courtReserveFlags, courtReserveHome, courtReserveOn, crNotBookedStatements, crRowsFor, crRowsRead, setCourtReserveForAll } from './courtReserve';
 import { previewCalmFor, previewSiteFor, secondChanceAction, secondChanceFlags, secondChanceMarksRead, secondChanceView, setSecondChanceForAll } from './secondChance';
 import { courtOrNull } from '../shared/gameDay';
@@ -1426,43 +1427,7 @@ export async function reschedule(ctx: Ctx, body: Record<string, unknown>, whileC
   if (length > 6 * 3600_000) throw new HttpError(400, 'invalid_time', 'A session can be at most 6 hours long.');
   if (Date.parse(startsAt) <= ctx.nowMs) throw new HttpError(400, 'invalid_time', 'Pick a time in the future.');
   if (startsAt === session.starts_at && endsAt === session.ends_at) return { ok: true, changed: false };
-  // Zip 24 "Booking hours": only a CHANGED start or end is looked at (an existing game outside the hours is never blocked for other edits).
-  if (!restoring) await enforceBookingHours(ctx, group.id, group.timezone, startsAt, endsAt, group.settings_json);
-  const deadline = defaultDeadline(startsAt, settingsOf(group));
-  const move = ctx.db
-    .prepare(
-      `UPDATE sessions SET starts_at = ?, ends_at = ?, cancellation_deadline_at = ?, admin_decision = NULL, decision_at = NULL, updated_at = ?
-       WHERE id = ?`,
-    )
-    .bind(startsAt, endsAt, deadline, ctx.nowIso, session.id);
-  // "Short games" on (shared/gameLength.ts): a new length can change the flat price (2 hours $14 <-> 1.5 hours $11). The seats are
-  // then repriced in the same batch as the move, the way Reopen does it: a seat paid with credit that is now short owes the rest, an
-  // unpaid seat whose credit now covers it is paid, and anything paid above the new price comes back as credit at Finalize.
-  // Off (or the same price): nothing is added, exactly as before.
-  const newFlat = flatOf({ starts_at: startsAt, ends_at: endsAt }, settingsOf(group));
-  const reprice = newFlat !== flatOf(session, settingsOf(group)) ? repriceStatements(ctx.db, session.id, newFlat, ctx.nowIso, await hasGuestColumns(ctx.db)) : [];
-  try {
-    if (startsAt !== session.starts_at) {
-      // "Time may shift": everyone in (or on the real waitlist) who had agreed to the old start time, by joining at
-      // it, keeps that as the time they agreed to, in the same step as the move. Anyone who already said Still in
-      // to some time keeps that answer: a change back to it asks them nothing. Never touches money or a seat.
-      await ctx.db.batch([
-        ctx.db
-          .prepare("UPDATE session_players SET time_confirmed = ? WHERE session_id = ? AND time_confirmed IS NULL AND status IN ('confirmed', 'waitlisted')")
-          .bind(session.starts_at, session.id),
-        move,
-        ...reprice,
-      ]);
-    } else if (reprice.length) {
-      await ctx.db.batch([move, ...reprice]);
-    } else {
-      await move.run();
-    }
-  } catch (err) {
-    if (err instanceof Error && /UNIQUE/i.test(err.message)) throw new HttpError(409, 'time_taken', "There’s already a session at that time.");
-    throw err;
-  }
-  await audit(ctx.db, group.id, session.id, 'session_rescheduled', { from: session.starts_at, to: startsAt }, ctx.nowIso);
+  await moveGame(ctx, group, session, startsAt, endsAt, { restoring }); // Zip 193: server/moveGame.ts
   const dayOf = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: group.timezone });
   if (dayOf(startsAt) !== dayOf(session.starts_at)) {
     await resetTasksForNewDay(ctx.db, session.id);

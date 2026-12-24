@@ -39,16 +39,6 @@
 }
 
 /* One line of the words, cut with an ellipsis; the whole text is in the Messages draft. */
-.sg-preview {
-  margin: 0;
-  color: var(--ink-2);
-  font-size: 0.92rem;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
-}
-
 .sg-text {
   min-height: 44px;
   margin-top: 2px;

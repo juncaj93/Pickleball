@@ -186,10 +186,10 @@ async function main() {
   ]) {
     await check(`${scheme} ${width}px organizer: Home late-drop card has Find a sub and Clear (no Done); Money shows an Unpaid "late drop" row with Clear`, async () => {
       const { ctx, page } = await openAdmin({ scheme, width });
-      const card = page.locator('article', { hasText: 'Late drop' }).filter({ has: page.locator('[data-find-sub]') }).first();
+      const card = page.locator('[data-late-drop="Ryan"]').filter({ has: page.locator('[data-find-sub]') }).first();
       await card.waitFor({ timeout: 8000 });
       const t = squash(await card.innerText());
-      assert(/Ryan/.test(t) && /owes \$14 unless someone takes the spot/.test(t), `card: ${t}`);
+      assert(/Ryan/.test(t) && /owes \$14/.test(t), `card: ${t}`);
       assert((await card.getByRole('button', { name: 'Done' }).count()) === 0, 'Done still shows');
       const href = await card.locator('[data-find-sub]').getAttribute('href');
       assert(/^sms:/.test(href) && /pickleball/i.test(decodeURIComponent(href)), `Find a sub link: ${href}`);
@@ -234,7 +234,7 @@ async function main() {
 
   await check('Clear (Sub found) from the Home card: the debt ends, Ryan gets $14 back as nothing owed, History says why', async () => {
     const { ctx, page } = await openAdmin();
-    const card = page.locator('article', { hasText: 'Late drop' }).filter({ has: page.locator('[data-find-sub]') }).first();
+    const card = page.locator('[data-late-drop="Ryan"]').filter({ has: page.locator('[data-find-sub]') }).first();
     await card.locator('[data-clear-fee="Ryan"]').click();
     await card.locator('[data-clear-why="sub"]').click();
     await page.waitForTimeout(800);

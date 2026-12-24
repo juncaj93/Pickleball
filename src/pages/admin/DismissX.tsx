@@ -1,3 +1,13 @@
+import type { ComponentProps } from 'react';
+import { AlertCard } from '../../AlertCard';
+import { useX } from './alertDismiss';
+
+/** Zip 193: an alert card with the X that only hides it. `x`: the card and its situation (a change shows it again). */
+export function XAlert({ x, ...card }: { x: [string, string] } & ComponentProps<typeof AlertCard>) {
+  const { gone, onX } = useX()(...x);
+  return gone ? null : <AlertCard {...card} onX={onX} />;
+}
+
 /**
  * After one X, the next card slides up under the finger: taps on any X are ignored for this long, so a
  * double tap hides one card, not two.
@@ -5,7 +15,7 @@
 export const DISMISS_QUIET_MS = 700;
 let lastDismiss = 0;
 
-/** The X on a notice card (see dismiss.ts): a 44 px tap area in the top-right corner. `inline` (Zip 155): a 44 px X that sits in a row instead of the corner. */
+/** The X on a notice card: a 44 px tap area in the top-right corner. `inline` (Zip 155): a 44 px X that sits in a row instead of the corner. */
 export function DismissX({ label, onDismiss, inline }: { label: string; onDismiss: () => void; inline?: boolean }) {
   return (
     <button

@@ -5,7 +5,7 @@
  * The preview's calm world on a local server, the clock on Sat Dec 5, 2026, 12:00 PM Eastern.
  *   A  "123: every score is in": the card "The Cold Open: every score is in" is the FIRST card on admin Home; one button, Finish it, scrolls
  *      End tournament into view. After the tournament ends (the "ended" stage) the card is gone.
- *   B  "123: prizes over the ticket money": "Prizes are more than the ticket money" is the first card; Change prizes opens the Prizes sheet.
+ *   B  "123: prizes over the ticket money": "Prizes are more than the ticket money" is the first card; Edit prizes opens the Prizes sheet.
  *   C  Both at 320 / 390 / 420 x light and dark: nothing wider than the screen, the button 44 px tall or more, no script errors.
  *   D  Settings row off: neither card shows (the same stage).
  */
@@ -67,8 +67,8 @@ const firstCard = (page) =>
     const a = await b.adminHome({ width: 390 });
     const card = a.page.locator('[data-ac-tour-done]');
     await card.waitFor({ timeout: 20000 });
-    assert((await card.innerText()).includes('The Cold Open: every score is in'), `card text: ${await card.innerText()}`);
-    assert((await card.locator('button').count()) === 1, 'one button');
+    assert((await card.innerText()).replace(/\s+/g, ' ').includes('Cold Open Finalize winners and prizes'), `card text: ${await card.innerText()}`);
+    assert((await card.locator('button').count()) === 2 && (await card.locator('.ac-x').count()) === 1, 'one button and the X');
     await card.locator('[data-ac-tour-done-go]').click();
     await a.page.waitForTimeout(900);
     const top = await a.page.locator('[data-tm-end]').evaluate((el) => el.getBoundingClientRect().top);
@@ -86,15 +86,15 @@ const firstCard = (page) =>
     await look('[data-ac-tour-done]', 'done', '[data-ac-tour-done-go]');
   });
 
-  await check('B: prizes over the ticket money: first card, Change prizes opens the Prizes sheet', async () => {
+  await check('B: prizes over the ticket money: first card, Edit prizes opens the Prizes sheet', async () => {
     await b.stage('zip123_prizes');
     const a = await b.adminHome({ width: 390 });
     const card = a.page.locator('[data-ac-prizes-over]');
     await card.waitFor({ timeout: 20000 });
     const text = await card.innerText();
-    assert(text.includes('Prizes are more than the ticket money'), `card text: ${text}`);
-    assert(/prizes \$\d+, tickets \$\d+/.test(text), `card amounts: ${text}`);
-    assert((await card.locator('button').count()) === 1, 'one button');
+    assert(text.includes('Prizes > tickets'), `card text: ${text}`);
+    assert(/Prizes = \$\d+\s+Tickets = \$\d+/.test(text), `card amounts: ${text}`);
+    assert((await card.locator('button').count()) === 2 && (await card.locator('.ac-x').count()) === 1, 'one button and the X');
     await card.locator('[data-ac-prizes-over-go]').click();
     await a.page.getByRole('dialog').filter({ hasText: 'Prizes' }).first().waitFor({ timeout: 10000 });
     await a.page.screenshot({ path: path.join(SHOTS, 'prizes-sheet-390-light.png') });

@@ -84,7 +84,8 @@ async function check(name, fn) {
         const text = flat(await card.innerText());
         assert(text.includes('Thu Nov 26: the venue closes at noon.') && text.includes('Your 8 PM game is after that.'), `the words: ${text}`);
         const btn = card.locator('[data-vh-cancel]');
-        assert(flat(await btn.innerText()) === 'Cancel game', 'Cancel game');
+        assert(flat(await btn.innerText()) === 'Cancel', 'Cancel');
+        assert(flat(await card.locator('.ac-actions').innerText()) === 'Edit Cancel Keep', 'Edit, Cancel, Keep');
         assert(Math.round((await btn.boundingBox()).height) >= 44, 'the button is 44 px or more');
         // First on Home: nothing above it in the main column.
         const top = await card.boundingBox();

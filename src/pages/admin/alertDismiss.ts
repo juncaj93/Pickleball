@@ -9,7 +9,7 @@
 import { useSyncExternalStore } from 'react';
 import type { AdminDashboard } from '../../../shared/api';
 import { api, ApiError, demoOn, storageGet, storageSet } from '../../lib';
-import { type AlertDismissals, cardKey, closedMap, parseDismissals, tokenOf } from './alertDismissCore';
+import { type AlertDismissals, cardKey, closedMap, isAlertDismissed, parseDismissals, tokenOf } from './alertDismissCore';
 
 const PATH = '/api/admin/alerts-dismiss';
 /** Taps no dashboard has yet (not on the site, or `saved` a moment ago). */
@@ -189,6 +189,21 @@ export function useAlertDismissals(): AlertDismissals {
   );
 }
 
+/** After one X the next card slides up under the finger: a double tap hides one card, not two (DismissX.tsx has the same pause). */
+const QUIET_MS = 700;
+let lastX = 0;
+/** Zip 193: the X every admin alert card gets. `x(card, situation)`: is it closed, and its X. It only hides the card: nothing else changes. */
+export function useX(): (key: string, sig: string) => { gone: boolean; onX: () => void } {
+  const closed = useAlertDismissals();
+  return (key, sig) => ({ gone: isAlertDismissed(closed, key, sig), onX: () => hideAll([[key, sig]]) });
+}
+/** One X for a card that holds several alerts: each closed in its own situation, so a new one shows. */
+export function hideAll(list: readonly (readonly [string, string])[]) {
+  if (Date.now() - lastX < QUIET_MS) return;
+  lastX = Date.now();
+  for (const [key, sig] of list) dismissAlert(key, sig);
+}
+
 // ---------- the other cards with an X ----------
 
 export const NIGHT = 'night:';
@@ -209,4 +224,5 @@ export function resetAlertDismissalsForTests() {
   viewOnly = false;
   seen = null;
   shown = null;
+  lastX = 0;
 }

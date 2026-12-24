@@ -144,7 +144,7 @@ async function main() {
   const COURTS = `${VENUE} should have charged you $96`;
 
   for (const scheme of ['light', 'dark']) {
-    await check(`H1 (${scheme}, 390): the two amber cards are first on Home, with the mock's words, one button each, no Dismiss`, async () => {
+    await check(`H1 (${scheme}, 390): the two amber cards are first on Home, with the mock's words, one button and an X each`, async () => {
       await resetAll();
       const { ctx, page } = await open(BASE, scheme, 390);
       const cards = page.locator('[data-venue-alerts] [data-alert-card="amber"]');
@@ -164,8 +164,8 @@ async function main() {
       assert(t0 === `${MEMBERSHIP} Monthly membership, ${VENUE} Mark paid`, `membership card: ${t0}`);
       assert(t1 === `${COURTS} 2 games x $48 = $96 Mark paid`, `courts card: ${t1}`);
       for (let i = 0; i < 2; i++) {
-        assert((await cards.nth(i).locator('button').count()) === 1, 'exactly one button');
-        assert((await cards.nth(i).locator('[data-dismiss], .ac-x').count()) === 0, 'a Dismiss button');
+        assert((await cards.nth(i).locator('button').count()) === 2, 'Mark paid and the X');
+        assert((await cards.nth(i).locator('.ac-x').count()) === 1, 'the X (Zip 193)');
       }
       // Both cards come before the first game card (the venue cards are the top of Home).
       const gameTop = await page.locator('article[data-r2-card], .session-card, article.card').first().boundingBox().catch(() => null);
@@ -188,7 +188,7 @@ async function main() {
           const card = cards.nth(i);
           const m = await card.evaluate((el) => {
             const title = el.querySelector('.ac-title, h3');
-            const btn = el.querySelector('button');
+            const btn = el.querySelector('.ac-btn');
             const cr = el.getBoundingClientRect();
             const br = btn.getBoundingClientRect();
             const lh = parseFloat(getComputedStyle(title).lineHeight) || 20;

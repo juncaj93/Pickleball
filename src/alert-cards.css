@@ -546,9 +546,6 @@ html[data-alert-cards] .ac .vr-rows {
 html[data-alert-cards] .ac-body {
   margin-left: 42px;
 }
-html[data-alert-cards] .ac .ac-done {
-  margin-top: 10px;
-}
 
 /* "+2 more" under a stack of organizer cards. */
 html[data-alert-cards] .ac-more-link {
@@ -566,15 +563,6 @@ html[data-alert-cards] .ac-more-link {
 }
 
 /* A text card's first words: up to two gray lines, cut with an ellipsis (the whole text is the button's spoken name). */
-html[data-alert-cards] .ac-preview {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  margin-top: 2px;
-  font-size: 13px;
-  color: var(--ac-sub);
-}
 html[data-alert-cards] .ac-missing {
   display: block;
   margin-top: 2px;
@@ -619,8 +607,8 @@ html[data-alert-cards] .vr-card-ac .vr-head {
 }
 html[data-alert-cards] .vr-card-ac .vr-title-wrap {
   /* Zip 18 round 3: never squeezed below about 7rem (a word or two), so "haven't" never breaks into pieces: at very big text on a
-     narrow phone the Remind button drops under the title instead. */
-  flex: 1 1 7rem;
+     narrow phone the Remind button drops under the title instead. Zip 193: 6rem, so the X fits on the row at 320. */
+  flex: 1 1 6rem;
   min-width: 0;
 }
 html[data-alert-cards] .vr-card-ac .vr-head {
@@ -742,4 +730,35 @@ html[data-alert-cards][data-theme='dark'] .pop.toast .toast-icon {
 
 html[data-alert-cards][data-theme='dark'] .pop.toast.pop-error {
   --t-line: var(--ac-red-line);
+}
+
+/* Zip 193: admin Home's cards sit 10 px apart, whichever group they are in. */
+html[data-alert-cards] .admin-home.stack-lg,
+html[data-alert-cards] .admin-home > .stack {
+  gap: 10px;
+}
+@media (max-width: 340px) {
+  html[data-alert-cards] .vr-card-ac .vr-head {
+    gap: 8px;
+  }
+}
+/* The games start a little under the last card. */
+html[data-alert-cards] .admin-home > * + [aria-labelledby='sessions-title'] {
+  margin-top: 8px;
+}
+/* A group whose cards are all closed takes no room. */
+html[data-alert-cards] .admin-home > section:empty {
+  display: none;
+}
+/* Short of players: Edit, Cancel and Keep on one row, Cancel court under them. A late drop's Clear and Find a sub share the row. */
+html[data-alert-cards] .ac-actions > .ac-wide,
+html[data-alert-cards] .ac-actions > .inline-links {
+  flex: 1 1 100%;
+}
+html[data-alert-cards] .ac-actions > .btn {
+  flex: 1 1 0;
+  min-width: fit-content;
+}
+html[data-alert-cards] .ac-item .ac-x {
+  align-self: flex-start;
 }

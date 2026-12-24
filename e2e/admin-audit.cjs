@@ -302,7 +302,7 @@ async function main() {
     const overlap = await c.evaluate((card) => {
       const xr = card.querySelector('.card-x').getBoundingClientRect();
       const hit = [];
-      for (const el of card.querySelectorAll('.sg-kind, .sg-who, .sg-when, .sg-preview')) {
+      for (const el of card.querySelectorAll('.sg-kind, .sg-who, .sg-when')) {
         const r = document.createRange();
         r.selectNodeContents(el);
         const b = r.getBoundingClientRect();
@@ -361,11 +361,11 @@ async function main() {
     await ctx.close();
   });
 
-  await check('15: cards that need an answer or money have no X (Finalize, Who owes, court cards)', async () => {
+  await check('15: Finalize and a cash out have no X', async () => {
     const { ctx, page } = await openAdmin();
     await page.locator('[data-finalize]').first().waitFor();
-    for (const sel of ['[data-finalize]', '.do-now article[data-task^="court_"]', '[data-refund-request]', '[data-payment-claim]', 'article[aria-label="Who owes you"]', 'article[aria-label="Mark paid tonight"]', 'article[data-suggest="pay"]']) {
-      const n = await page.locator(`${sel} .card-x`).count();
+    for (const sel of ['[data-finalize]', '[data-refund-request]']) {
+      const n = await page.locator(`${sel} .card-x, ${sel} .ac-x`).count();
       assert(n === 0, `${sel} has an X`);
     }
     await ctx.close();

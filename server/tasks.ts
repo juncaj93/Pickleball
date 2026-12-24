@@ -341,6 +341,8 @@ async function tickRest(
     for (const s of sessionRows.results as unknown as SessionRow[]) {
       const st = cr.status.get(s.id);
       if (st) Object.assign(s, { booking_status: st, status: st === 'booked' ? 'booked' : 'planned' });
+      const moved = cr.moved.get(s.id); // Zip 193: the alerts below go by the fixed time
+      if (moved) Object.assign(s, moved);
     }
     if (outbox && cr.events) calendarDays = bookedDays(cr.events, group.timezone);
     // Zip 121b auto-in (server/autoIn.ts): any game made since the switch went on that the organizer is not on yet, however it was made.

@@ -320,7 +320,7 @@ async function round4() {
         await owed.waitFor({ timeout: 10000 });
         const owedText = flat(await owed.innerText());
         assert(/2 haven’t paid/.test(owedText) && !/Vic/.test(owedText), `the hasn't paid card: ${owedText}`);
-        const late = a.page.locator('article', { hasText: 'owes $11 unless someone takes the spot' });
+        const late = a.page.locator('[data-late-drop]', { hasText: 'owes $11' });
         assert((await late.count()) === 1 && /Vic/.test(await late.innerText()), 'the Late drop card shows Vic owing $11');
         await b.noWider(a.page, `H ${width} ${scheme}`);
         if (width === 390) {

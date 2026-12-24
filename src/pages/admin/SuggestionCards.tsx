@@ -5,7 +5,6 @@ import { MessageIcon } from '../../ui';
 import type { AdminCtx } from '../Admin';
 import { pruneTapped, readTapped, type Suggestion, suggestions, type SuggestionKind, type Tapped, visibleSuggestions, writeTapped } from './suggestions';
 import { coveredByDoNow } from './doNow';
-import { DISMISSIBLE } from './dismiss';
 import { dismissAlert, forgetAlerts, TEXT, textKey, useAlertDismissals } from './alertDismiss';
 import { isAlertDismissed, outdated } from './alertDismissCore';
 import { DismissX } from './DismissX';
@@ -65,7 +64,7 @@ export function SuggestionCards({ ctx }: { ctx: AdminCtx }) {
     if (!pretending) writeTapped(storageSet, next);
   };
   // Zip 11, Alert cards: each text card as a purple (texting) card: the same words (the kind as the title, the game and who under
-  // it, the text's first words), the same Text link, the same X. A payment reminder's button says Remind.
+  // it; Zip 193: no preview of the text), the same Text link, the same X. A payment reminder's button says Remind.
   if (ctx.d.alertCards === true) {
     return (
       <section className="ac-stack suggest-cards" aria-label="Texts to send">
@@ -80,9 +79,6 @@ export function SuggestionCards({ ctx }: { ctx: AdminCtx }) {
             sub={
               <>
                 {c.when} · {c.who}
-                <span className="ac-preview" title={c.body}>
-                  {c.body}
-                </span>
                 {c.missing.length > 0 && <span className="ac-missing missing-numbers">Missing numbers: {c.missing.join(', ')}</span>}
               </>
             }
@@ -91,7 +87,7 @@ export function SuggestionCards({ ctx }: { ctx: AdminCtx }) {
                 {c.kind === 'pay' ? 'Remind' : 'Text'}
               </a>
             }
-            onX={DISMISSIBLE.has(c.kind) ? () => close(c) : undefined}
+            onX={() => close(c)}
             xLabel={`${KIND_LABEL[c.kind]}, ${c.when}`}
           />
         ))}
@@ -108,21 +104,18 @@ export function SuggestionCards({ ctx }: { ctx: AdminCtx }) {
       {list.map((c) => (
         <article
           key={c.key}
-          className={`card suggest-card${DISMISSIBLE.has(c.kind) ? ' dismissible' : ''}`}
+          className="card suggest-card dismissible"
           aria-label={`${KIND_LABEL[c.kind]}: ${c.when}`}
           data-suggest={c.kind}
           data-session={c.sessionId}
         >
           {/* Dismiss hides it until the situation changes, on all of the organizer's devices. */}
-          {DISMISSIBLE.has(c.kind) && <DismissX label={`${KIND_LABEL[c.kind]}, ${c.when}`} onDismiss={() => close(c)} />}
+          <DismissX label={`${KIND_LABEL[c.kind]}, ${c.when}`} onDismiss={() => close(c)} />
           <div className="sg-head">
             <span className="sg-kind">{KIND_LABEL[c.kind]}</span>
             <span className="sg-who small muted">{c.who}</span>
           </div>
           <div className="sg-when">{c.when}</div>
-          <p className="sg-preview" title={c.body}>
-            {c.body}
-          </p>
           {c.missing.length > 0 && <div className="small missing-numbers">Missing numbers: {c.missing.join(', ')}</div>}
           <a className="btn block sg-text" href={smsHref(c.phones.length ? c.phones : null, c.body, isIOS)} onClick={() => tap(c)} aria-label={`Text: ${c.body}`}>
             <MessageIcon />

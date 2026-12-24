@@ -392,7 +392,7 @@ async function main() {
     );
     const split = all.find((c) => /\$11 each/.test(c.sub));
     assert(split, `a fee-split card at $11: ${JSON.stringify(all.map((c) => c.sub))}`);
-    assert(/^Thu .*game: 3 haven’t paid$/.test(split.title), `title: ${split.title}`);
+    assert(/^Thu.*: 3 haven’t paid$/.test(split.title), `title: ${split.title}`);
     const by = Object.fromEntries(split.rows.map((r) => [r.who, r]));
     assert(by.Kai.href && new URL(by.Kai.href).searchParams.get('amount') === '11', `Kai asked for $11: ${by.Kai.href}`);
     assert(by[LONG].href && new URL(by[LONG].href).searchParams.get('amount') === '11', 'the long name asked for $11');

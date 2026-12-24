@@ -30,6 +30,7 @@ import { isZip133Stage, zip133Stage } from './zip133Test';
 import { isZip182Stage, zip182Stage } from './zip182Test';
 import { isZip186Stage, zip186Stage } from './zip186Test';
 import { isZip188Stage, zip188Stage } from './zip188Test';
+import { isZip193Stage, zip193Stage } from './zip193Test';
 import { isZip141Stage, zip141Stage } from './zip141Test';
 import { ZIP169_STAGES, isZip169Stage, zip169Stage } from './zip169Test';
 import { ZIP183_STAGES, isZip183Stage, zip183Stage } from './zip183Test';
@@ -639,6 +640,8 @@ export async function tournamentTestStage(ctx: Ctx, body: Record<string, unknown
   // Zip 186 (🎾186.venmo): Venmo payments, marked and not (server/zip186Test.ts).
   if (isZip186Stage(body.stage)) return zip186Stage(ctx, group, body.stage);
   if (isZip182Stage(body.stage)) return zip182Stage(ctx, group, body.stage);
+  // Zip 193 (🎾193.alerts): the time fixed by itself, a late drop and who hasn't paid, venue hours (server/zip193Test.ts).
+  if (isZip193Stage(body.stage)) return zip193Stage(ctx, group, body.stage, (stage) => tournamentTestStage(ctx, { ...body, stage }));
   // Zip 188 (🎾188.autofinal): a game that finalizes itself at noon (server/zip188Test.ts).
   if (isZip188Stage(body.stage)) return zip188Stage(ctx, group, body.stage);
   // Zip 123 (🎾123.alerts cleanup): the two new admin Home cards (server/zip123Test.ts).

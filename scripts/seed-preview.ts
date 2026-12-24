@@ -102,14 +102,16 @@ async function main() {
   // Zip 188 (🎾188.autofinal): the default opens on its step a; `--zip186` builds Zip 186's start instead.
   const newer = zip60 && !zip60only && !older && !['--zip179', '--zip182', '--zip183'].some((f) => args.includes(f));
   const zip186 = newer && args.includes('--zip186');
-  const zip188 = newer && !zip186;
+  // Zip 193 (🎾193.alerts): the default opens on its steps a and b; `--zip188` builds Zip 188's start instead.
+  const zip188 = newer && !zip186 && args.includes('--zip188');
+  const zip193 = newer && !zip186 && !zip188;
   const zip183 = zip60 && !zip60only && !older && !newer && !args.includes('--zip179') && !args.includes('--zip182');
   const zip182 = zip60 && !zip60only && !older && !zip183 && !newer && !args.includes('--zip179');
   const zip179 = zip60 && !zip60only && !zip182 && !zip183 && !newer && !['--zip63', '--zip145', '--zip141', '--zip169', '--zip172'].some((f) => args.includes(f));
   const zip172 = !zip179 && !zip182 && !zip183 && !newer && zip60 && !zip60only && !args.includes('--zip63') && !args.includes('--zip145') && !args.includes('--zip141') && !args.includes('--zip169');
   const zip169 = zip60 && !zip60only && !args.includes('--zip63') && !args.includes('--zip145') && !args.includes('--zip141') && !zip172 && !zip179 && !zip182 && !zip183 && !newer;
   const zip133 = zip60 && !zip60only && !args.includes('--zip63') && !args.includes('--zip145') && !zip169 && !zip172 && !zip179 && !zip182 && !zip183 && !newer;
-  const built = await buildSmallPreview(Date.now(), { calm: !args.includes('--full'), zip51, zip55: !zip51, zip56: !zip51 && !args.includes('--zip55') && zip56, zip60, zip63: zip60 && !zip60only && !zip133 && !zip169 && !zip172 && !zip179 && !zip182 && !zip183 && !newer && !args.includes('--zip145'), zip66: zip60 && !zip60only, zip133: false, zip140: zip133, zip141: zip133, zip145: args.includes('--zip145'), zip169, zip172, zip179, zip182, zip183, zip186, zip188, zip192 });
+  const built = await buildSmallPreview(Date.now(), { calm: !args.includes('--full'), zip51, zip55: !zip51, zip56: !zip51 && !args.includes('--zip55') && zip56, zip60, zip63: zip60 && !zip60only && !zip133 && !zip169 && !zip172 && !zip179 && !zip182 && !zip183 && !newer && !args.includes('--zip145'), zip66: zip60 && !zip60only, zip133: false, zip140: zip133, zip141: zip133, zip145: args.includes('--zip145'), zip169, zip172, zip179, zip182, zip183, zip186, zip188, zip192, zip193 });
   const { summary } = built;
   // PREVIEW SWITCHES RULE, Zip 56: five more rows are ON on live (read Tue Nov 17, 2026, switch rows only) that the lists in
   // scripts/preview-world-small.ts do not have. They go on the real preview only (a local e2e world keeps its lists, so other zips' browser

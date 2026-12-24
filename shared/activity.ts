@@ -3,7 +3,7 @@
 import { claimViaOf, claimViaWords } from './payCheck';
 import type { ActivityEntry } from './api';
 import { formatPrice } from './money';
-import { formatShortDate } from './time';
+import { formatShortDate, formatTime } from './time';
 
 /**
  * Was this done by someone other than the organizer? A player's own tap (their name), or anything else that is not the
@@ -109,6 +109,8 @@ function lineText(e: ActivityEntry, tz: string, organizer: string, opts: { names
     case 'session_reopened':
       return `${who} reopened${day ? ` ${day}` : ' a session'}`;
     case 'session_rescheduled':
+      // Zip 193: the calendar read fixed the time by itself (the same day, so the two times say it).
+      if (d.source === 'courtreserve' && typeof d.from === 'string' && typeof d.to === 'string') return `Time fixed${forDay} to match CourtReserve: ${formatTime(d.from, tz)} to ${formatTime(d.to, tz)}`;
       return `${who} moved a session${typeof d.from === 'string' ? ` from ${formatShortDate(d.from, tz)}` : ''}${typeof d.to === 'string' ? ` to ${formatShortDate(d.to, tz)}` : ''}`;
     case 'session_shown_early':
       return `${who} showed${day ? ` ${day}` : ' a session'} before the first session date`;

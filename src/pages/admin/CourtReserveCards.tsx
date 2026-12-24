@@ -4,18 +4,20 @@
 //    tile's top right corner, on the folded rows and the open cards alike (booked green check, inside the booking window with no court a
 //    blue hourglass, booking not open yet a gray hourglass; src/crBadge.ts). It stands for the Booked / Not booked words on the game cards
 //    and rows. The override stays in Edit game's court switch.
-//  - CourtReserveCards: the court alert cards (the ac-* card look), at the top of Home: Time does not match (Fix time), No court booked
+//  - CourtReserveCards: the court alert cards (the ac-* card look), at the top of Home: Time fixed (Zip 193: only an X), Time does not match (Fix time), No court booked
 //    (Cancel / Keep / Remind me), may run long (Got it), Court is gone (Keep / Cancel game), Two bookings, 2 courts, Court still booked.
 //  - On a preview only: the Telegrams the reads would have sent, in a dashed box (never sent).
 import type { ReactNode } from 'react';
 import type { AdminDashboard, AdminSessionView, CourtReserveView } from '../../../shared/api';
 import { COURTRESERVE_CANCEL_URL } from '../../../shared/settings';
-import { formatMonthDay, formatShortDate, formatTime } from '../../../shared/time';
+import { cardTime, formatMonthDay, formatShortDate, formatTime } from '../../../shared/time';
 import { api } from '../../lib';
 import { AlertCard, type AcIconName } from '../../AlertCard';
 import { badgeTone } from '../../crBadge';
 import type { AdminCtx } from '../Admin';
 import { useAction } from './action';
+import { hideAll, useX } from './alertDismiss';
+import { XAlert } from './DismissX';
 import { tapsHeld } from './tapGuard';
 import '../../alert-cards.css';
 import '../../courtreserve.css';
@@ -87,14 +89,26 @@ const MANY: Record<Card['kind'], string> = {
 
 /** The court alert cards, at the top of Home. Nothing while the sync is off or nothing is wrong. */
 export function CourtReserveCards({ ctx }: { ctx: AdminCtx }) {
+  const x = useX();
   const view = ctx.d.courtReserve;
   if (!view) return null;
+  const tz = ctx.d.group.timezone;
+  const start = (iso: string) => cardTime(iso, iso, tz).start;
+  // Zip 193: every card has the X, except the two with their own Keep.
+  const keepable = (c: Card) => c.kind === 'nocourt' || c.kind === 'gone';
+  const xOf = (c: Card): [string, string] => [`cr:${c.key}`, `${c.title}|${c.sub}`];
   // A game hidden from the lists (Money page rework) gets no court card, as the old "no court yet" card skipped it.
   const hidden = new Set(ctx.d.sessions.filter((s) => s.hiddenFromList === true).map((s) => s.id));
-  const cards = view.cards.filter((c) => !('id' in c && c.id && hidden.has(c.id)));
-  if (cards.length === 0 && !view.wouldSend?.length) return null;
+  const cards = view.cards.filter((c) => !('id' in c && c.id && hidden.has(c.id)) && (keepable(c) || !x(...xOf(c)).gone));
+  // Zip 193: the times the calendar read fixed by itself, one card each. A new CourtReserve time is a new card.
+  const fixed = (view.fixed ?? []).filter((f) => !hidden.has(f.id));
+  const fixedX = (f: (typeof fixed)[number]): [string, string] => [`cr:fixed:${f.id}`, `${f.start}|${f.from}`];
+  if (cards.length === 0 && !view.wouldSend?.length && fixed.every((f) => x(...fixedX(f)).gone)) return null;
   return (
     <section className="ac-stack cr-cards" aria-label="CourtReserve" data-cr-cards>
+      {fixed.map((f) => (
+        <XAlert key={f.id} x={fixedX(f)} tone="green" icon="clock" title={`Time fixed to ${start(f.start)}`} sub={`${formatShortDate(f.start, tz)} · was ${start(f.from)}`} className="cr-card" data={{ 'data-cr-fixed': f.id }} />
+      ))}
       {/* Zip 189: one card per kind of alert, with a row for each game. */}
       {[...new Set(cards.map((c) => c.kind))].map((kind) => {
         const of = cards.filter((c) => c.kind === kind);
@@ -107,13 +121,14 @@ export function CourtReserveCards({ ctx }: { ctx: AdminCtx }) {
             title={one ? one.title : `${of.length} ${MANY[kind]}`}
             sub={one ? one.sub : kind === 'nocourt' ? 'You can book them on CourtReserve now' : undefined}
             actions={one ? <CrActions ctx={ctx} c={one} /> : undefined}
+            onX={keepable(of[0]) ? undefined : () => hideAll(of.map(xOf))}
             className={`cr-card cr-${kind}`}
             data={{ 'data-cr-card': kind, 'data-cr-key': one?.key }}
           >
             {!one &&
               of.map((c) => (
                 <div className="ac-item" key={c.key} data-cr-row={c.key}>
-                  <p className="ac-item-h">{c.kind === 'nocourt' ? formatShortDate(c.start, ctx.d.group.timezone) : c.title}</p>
+                  <p className="ac-item-h">{c.kind === 'nocourt' ? formatShortDate(c.start, tz) : c.title}</p>
                   {c.kind !== 'nocourt' && c.kind !== 'gone' && <div className="ac-sub">{c.sub}</div>}
                   <div className="ac-actions">
                     <CrActions ctx={ctx} c={c} />

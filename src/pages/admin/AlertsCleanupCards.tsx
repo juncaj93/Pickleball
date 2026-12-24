@@ -1,7 +1,7 @@
 // Zip 123 (🎾123.alerts cleanup), only while "Alerts cleanup" is on: two admin Home cards that replace Telegrams, and the sheet a
 // "moved up from the waiting list" Telegram opens.
 //   TourDoneCard:   every score is in and the tournament is not ended yet. One button: Finish it (scrolls to the End tournament card).
-//   PrizesOverCard: after a refund, the prizes cost more than the ticket money collected. One button: Change prizes (the Prizes sheet).
+//   PrizesOverCard: after a refund, the prizes cost more than the ticket money collected. One button: Edit prizes (the Prizes sheet).
 //   SpotTextSheet:  /admin?spot=<tournament>.<player>: Messages to that one player with "Hi Rowan, a spot opened ..., you're in".
 // The phone number is never drawn on screen: it only goes into the Messages link, the way the "text who hasn't paid" sheet does.
 import { useEffect, useState } from 'react';
@@ -12,6 +12,7 @@ import { AlertCard } from '../../AlertCard';
 import { isIOS } from '../../lib';
 import { Sheet } from '../../ui';
 import type { AdminCtx } from '../Admin';
+import { useX } from './alertDismiss';
 
 /** The tournament card listens for this and opens its Prizes sheet (src/pages/admin/Tournament.tsx). */
 export const OPEN_TOURNAMENT_PRIZES = 'pb:open-tournament-prizes';
@@ -23,11 +24,14 @@ function scrollToEnd() {
   el.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
 }
 
-/** Item 8: "The Cold Open: every score is in". Clears itself once the tournament is ended (the end view goes with it). */
+/** Item 8: every score is in ("Cold Open" / "Finalize winners and prizes"). Clears itself once the tournament is ended (the end view goes with it). */
 export function TourDoneCard({ ctx }: { ctx: AdminCtx }) {
+  const x = useX();
   const t = ctx.d.tournament;
   if (ctx.d.alertsCleanup !== true || !t || !t.end || t.status === 'ended' || t.status === 'canceled') return null;
   const w = tourDoneWords(t.name);
+  const { gone, onX } = x(`tourdone:${t.id}`, 'done');
+  if (gone) return null;
   return (
     <AlertCard
       tone="green"
@@ -39,6 +43,7 @@ export function TourDoneCard({ ctx }: { ctx: AdminCtx }) {
           Finish it
         </button>
       }
+      onX={onX}
       data={{ 'data-ac-tour-done': true }}
     />
   );
@@ -46,18 +51,22 @@ export function TourDoneCard({ ctx }: { ctx: AdminCtx }) {
 
 /** Item 9: prizes cost more than the ticket money after a refund. A warning only: the button opens the Prizes sheet, nothing else. */
 export function PrizesOverCard({ ctx }: { ctx: AdminCtx }) {
+  const x = useX();
   const t = ctx.d.tournament;
   if (ctx.d.alertsCleanup !== true || !t || !t.prizesOver || t.status === 'ended' || t.status === 'canceled') return null;
   const w = prizesOverWords(t.prizesOver.prizeCents, t.prizesOver.ticketsCents);
+  const { gone, onX } = x(`prizes:${t.id}`, w.lines.join('|'));
+  if (gone) return null;
   return (
     <AlertCard
       tone="amber"
       icon="owe"
       title={w.title}
-      sub={w.sub}
+      sub={w.lines.map((l) => <div key={l}>{l}</div>)}
+      onX={onX}
       action={
         <button type="button" className="ac-btn" data-ac-tone="amber" onClick={() => window.dispatchEvent(new Event(OPEN_TOURNAMENT_PRIZES))} data-ac-prizes-over-go>
-          Change prizes
+          Edit prizes
         </button>
       }
       data={{ 'data-ac-prizes-over': true }}
