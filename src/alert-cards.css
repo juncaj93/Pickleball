@@ -733,8 +733,8 @@ html[data-alert-cards][data-theme='dark'] .pop.toast.pop-error {
 }
 
 /* Zip 193: admin Home's cards sit 10 px apart, whichever group they are in. */
-.admin-home.stack-lg,
-.admin-home > .stack {
+html[data-alert-cards] .admin-home.stack-lg,
+html[data-alert-cards] .admin-home > .stack {
   gap: 10px;
 }
 @media (max-width: 340px) {
@@ -743,11 +743,11 @@ html[data-alert-cards][data-theme='dark'] .pop.toast.pop-error {
   }
 }
 /* The games start a little under the last card. */
-.admin-home > * + [aria-labelledby='sessions-title'] {
+html[data-alert-cards] .admin-home > * + [aria-labelledby='sessions-title'] {
   margin-top: 8px;
 }
 /* A group whose cards are all closed takes no room. */
-.admin-home > section:empty {
+html[data-alert-cards] .admin-home > section:empty {
   display: none;
 }
 /* Short of players: Edit, Cancel and Keep on one row, Cancel court under them. A late drop's Clear and Find a sub share the row. */
