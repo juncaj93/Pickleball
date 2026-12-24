@@ -11124,3 +11124,7 @@ Live Wed Dec 23, about 10:55 PM Eastern: deployment `2ba994c2-1cd4-413d-bc32-b09
 - A late drop that owes nothing has only the X, late fees on or off. One whose $14 is owed or kept has Clear and Find a sub, and no X.
 - No X on "Draft the teams" and "Teams need a change": their button is the only way to do it.
 - PREVIEW: /admin?step=193a to 193c (server/zip193Test.ts, docs/PREVIEW_FAKE_DB.md).
+- The Pairs sheet is its own file now, loaded when it is first opened (src/pages/admin/PairsSheet.tsx). Admin first load 379.2 kB (379.3 before; limit 381.4), player 188.8 kB (limit 198.0).
+- Tests on the merged code: unit 6,038 passed, 13 skipped. Browser: every suite script run; fails left are old ones, the same on main (zip153, zip11, and by hand zip81). zip180 (player first view, 2 px) comes and goes on main too. New: e2e/zip193.cjs, tests/zip193-time-fix.test.ts.
+- LIVE Thu Dec 24, 2026, about 3:36 PM Eastern (override flag, tonight's game is canceled). Site 22f26d6f-8e2f-46fb-8822-99c9ceb54bce (main 6bbdff3), rollback 0d365ade-6d5e-426d-aa7a-929c3d3c9f84 (main dfdd790). No Worker deploy needed. Restore point export-20261224203417; Time Travel 000043a9-00000000-0000514b-662a3cb8d9a8ebe7ca974b0adeb57d34.
+- After: the automatic live check passed; integrity checks (22, 8, 14 columns) all 0; games, seats, credit and every game time the same before and after. The first calendar read ran: 6 booked games already matched, nothing moved. The organizer's screens were not opened on live (no PIN).
