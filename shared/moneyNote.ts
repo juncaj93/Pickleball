@@ -1,7 +1,7 @@
 // Zip 51b (Alex, Mon Nov 16): MONEY_NOTE ("Money change note"), ships OFF. Player screen only.
 //
 // When what a player owes changes because of SOMEONE ELSE, that player sees one short amber card at the top of their screen until they tap
-// "Got it". Four events, Alex's words:
+// the card's X (Zip 192; before that a "Got it" button). Four events, Alex's words:
 //   - a sub takes your late-dropped spot, the debt is cleared       "Rowan took your spot. Your $14 is cleared."
 //   - a host with a guest, a sub takes one of the 2 spots           "Rowan took one of your 2 spots. $14 is cleared, $14 still owed."
 //   - the game moved to another day, the late drop is cleared       "Thu's game moved. Your late drop is cleared."   (Zip 49)
@@ -58,6 +58,13 @@ export function moneyNoteText(f: MoneyNoteFacts): string {
     case 'back_in':
       return "You’re back in. Your late drop is cleared.";
   }
+}
+
+/** Zip 192: the card's two lines: the first sentence (bold) and the rest (gray), without their periods. Split at the LAST sentence break, so a name with a period stays whole. */
+export function moneyNoteParts(text: string): { title: string; sub: string } {
+  const i = text.lastIndexOf('. ');
+  const bare = (s: string) => s.replace(/\.$/, '');
+  return i < 0 ? { title: bare(text), sub: '' } : { title: text.slice(0, i), sub: bare(text.slice(i + 2)) };
 }
 
 /** The weekday a game was on, short ("Thu"), in the group's time zone. */

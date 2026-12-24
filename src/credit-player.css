@@ -50,7 +50,7 @@
 
 /* ---------- The credit button in the header ---------- */
 
-/* Zip 190: a round button like the cup and light/dark (36px circle, 44px tap area), the amount over "credit". No tap highlight and
+/* Zip 190: a round button like the cup and light/dark (36px circle, 44px tap area), the amount over "cred" (Zip 192). No tap highlight and
    no outline on a tap; keyboard users get the focus ring. */
 .credit-chip {
   position: relative;
@@ -96,19 +96,23 @@
 }
 .credit-chip > span {
   position: relative;
+  /* Zip 192: the amount 1px lower ("cred" has its own place below). */
+  top: 1px;
   z-index: 1;
 }
 .credit-chip .cc-amount {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 750;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
-/* $112 and up: a little smaller, to stay inside the circle. */
+/* $100 and up: a little smaller, to stay inside the circle. */
 .credit-chip .cc-amount.long {
-  font-size: 12.5px;
+  font-size: 12px;
 }
-.credit-chip .cc-label {
+.credit-chip > .cc-label {
+  /* Zip 192: "cred" 1.5px higher than the amount's 1px drop, so the room above the $ matches the room below on an iPhone. */
+  top: -0.5px;
   margin-top: 1px;
   font-size: 8.5px;
   font-weight: 600;

@@ -8,6 +8,7 @@ import type { GroupView, PlayerSessionView } from '../../shared/api';
 import { formatPrice, venmoNote, venmoPayUrl } from '../../shared/money';
 import { NO_VENMO_STAY_MS, noVenmoMessage, watchVenmoLaunch } from '../venmoFallback';
 import { creditBackNote } from '../../shared/pricing';
+import { moneyNoteParts } from '../../shared/moneyNote';
 import { zonedTimeToUtc } from '../../shared/time';
 import { isUsualDay } from '../../shared/schedule';
 import { listTourOf } from '../../shared/slimTour';
@@ -1507,8 +1508,8 @@ function readFeeSeen(): string[] {
 }
 
 /**
- * Zip 51b "Money change note": one amber card per note ("Rowan took your spot. Your $14 is cleared."), the sentence and one button, until
- * Got it. The card leaves at once; if the save fails it comes back (and shows again next time anyway: the server remembers, not the phone).
+ * Zip 51b "Money change note": one card per note ("Rowan took your spot" over "Your $14 is cleared"), until its X is tapped. Zip 192: blue
+ * with a check, and a small X where the "Got it" button was (the same save). The card leaves at once; if the save fails it comes back.
  */
 function MoneyNotes({ notes }: { notes: NonNullable<GroupView['moneyNotes']> }) {
   const [gone, setGone] = useState<string[]>([]);
@@ -1522,28 +1523,17 @@ function MoneyNotes({ notes }: { notes: NonNullable<GroupView['moneyNotes']> }) 
   };
   return (
     <>
-      {list.map((n) => (
-        <AlertCard
-          key={n.id}
-          tone="amber"
-          icon="owe"
-          title={n.text}
-          label={n.text}
-          data={{ 'data-money-note': n.kind }}
-          actions={
-            <button type="button" className="ac-btn" data-money-note-ok onClick={() => gotIt(n.id)}>
-              Got it
-            </button>
-          }
-        />
-      ))}
+      {list.map((n) => {
+        const { title, sub } = moneyNoteParts(n.text);
+        return <AlertCard key={n.id} tone="blue" icon="ok" title={title} sub={sub} label={n.text} xLabel={n.text} onX={() => gotIt(n.id)} data={{ 'data-money-note': n.kind }} />;
+      })}
     </>
   );
 }
 
 /**
  * "Good news: someone took your spot for Tue, Nov 3. You no longer owe $14." One notice per cleared late fee of THIS
- * player, in the usual banner look, shown each time the site opens until they tap Dismiss (remembered on this phone).
+ * player, in the usual banner look, shown each time the site opens until they close it (remembered on this phone).
  */
 function FeeNotices({ g }: { g: GroupView }) {
   const [seen, setSeen] = useState<string[]>(readFeeSeen);
@@ -1557,7 +1547,7 @@ function FeeNotices({ g }: { g: GroupView }) {
     setSeen(next);
     dismissOnSite([`fee:${id}`]);
   };
-  // Zip 11, Alert cards: "You no longer owe $14" with "Someone took your Tue, Nov 3 spot" under it, and Dismiss (same memory).
+  // Zip 11, Alert cards: "You no longer owe $14" with "Someone took your Tue, Nov 3 spot" under it, and a small X (Zip 192; same memory).
   if (g.alertCards === true) {
     return (
       <>
@@ -1575,11 +1565,7 @@ function FeeNotices({ g }: { g: GroupView }) {
               // the guest's spot says so ("Someone took Sam's Tue, Nov 3 spot").
               sub={n.why === 'sub' ? `Someone took ${n.guest ? `${n.guest}’s` : 'your'} ${day.replace(/ /g, '\u00a0')}\u00a0spot` : `For ${day.replace(/ /g, '\u00a0')}`}
               data={{ 'data-fee-notice': n.why }}
-              action={
-                <button type="button" className="ac-btn ac-out" onClick={() => dismiss(n.id)}>
-                  Dismiss
-                </button>
-              }
+              onX={() => dismiss(n.id)}
             />
           );
         })}
@@ -3638,6 +3624,9 @@ export function SavedScreenView({ saved }: { saved: SavedScreen }) {
   // as on the live screen). Without: in order.
   const above = layout?.above;
   const boxHeight = above ? Math.max(0, ...above.map((a) => a.top + a.h)) : 0;
+  // Zip 192: how many cards the box stands for (1, or 2 and up), so the first heading sits where it will on the live page.
+  const boxed = above ? above.filter((a) => a.kind !== 'future').length : 0;
+  const cards = boxed > 1 || (boxed === 1 && layout?.many) ? 2 : boxed;
   return (
     <MedalsContext.Provider value={v.tourAwards?.medals ?? NO_MEDALS}>
       <p className="sr-only" role="status">
@@ -3645,7 +3634,7 @@ export function SavedScreenView({ saved }: { saved: SavedScreen }) {
       </p>
       {above ? (
         boxHeight > 0 && (
-          <div data-saved-lead inert style={{ position: 'relative', height: boxHeight }}>
+          <div data-saved-lead data-cards={cards || undefined} inert style={{ position: 'relative', height: boxHeight }}>
             {above.map((a, i) => (
               <div key={i} data-saved-above={a.kind} style={{ position: 'absolute', left: 0, right: 0, top: a.top, ...(a.kind === 'hold' ? { height: a.h } : { minHeight: a.h }) }}>
                 {a.kind === 'hold' ? <div className="saved-hold skel" aria-hidden="true" style={{ height: a.h }} /> : piece(a.kind)}

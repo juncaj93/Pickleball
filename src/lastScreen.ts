@@ -50,6 +50,8 @@ export interface SavedLayout {
   items: ({ kind: 'line'; tier: string } | { kind: 'card'; id: string; h: number; /** Where the card's words start, from its top. */ c?: number; /** The height of the card's money row (room only). */ m?: number } | { kind: 'tour'; h: number })[];
   /** Each thing above the list: where it starts and how tall it is. 'hold' is room only (money, one-time cards). */
   above?: { kind: AboveKind; top: number; h: number }[];
+  /** Zip 192: one block above the list holds two cards (an alert or the pay countdown in the tournament block, two time changes). */
+  many?: boolean;
   /** The pay countdown card inside the tournament block: room only. */
   countdown?: number;
   /** The width of the credit chip in the header: room only. */
@@ -96,6 +98,7 @@ export function measureLayout(): SavedLayout | null {
       lead: list ? Math.max(0, round(list.getBoundingClientRect().top - top)) : 0,
       items,
       above,
+      ...(main.querySelector(':scope > .tc-wrap > :not(dialog) ~ :not(dialog), :scope > .ts-bars > .ac ~ .ac') ? { many: true } : {}),
       ...(countdown ? { countdown: round(countdown) } : {}),
       ...(chip ? { chip: round(chip) } : {}),
     };

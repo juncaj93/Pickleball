@@ -1030,11 +1030,11 @@ async function main() {
     assert(!L.Zed.facts.pay, L.Zed.facts.pay && L.Zed.facts.pay.text);
   });
   await check('CREDIT chip only above $0: Wren $9, Zed none ($0 left), Sam none, Ryan none; name says the amount', async () => {
-    assert(L.Wren.facts.chip && L.Wren.facts.chip.text === '$9 credit' && L.Wren.facts.chip.name === '$9 credit. Open your credit', JSON.stringify(L.Wren.facts.chip));
+    assert(L.Wren.facts.chip && L.Wren.facts.chip.text === '$9 cred' && L.Wren.facts.chip.name === '$9 credit. Open your credit', JSON.stringify(L.Wren.facts.chip));
     for (const n of ['Zed', 'Sam', 'Ryan']) assert(!L[n].facts.chip, `${n} has a chip: ${JSON.stringify(L[n].facts.chip)}`);
   });
   await check('cash out pending: chip reads "$9 credit" and its name says so (Pia)', async () => {
-    assert(L.Pia.facts.chip && L.Pia.facts.chip.text === '$9 credit' && /cash out requested/.test(L.Pia.facts.chip.name), JSON.stringify(L.Pia.facts.chip));
+    assert(L.Pia.facts.chip && L.Pia.facts.chip.text === '$9 cred' && /cash out requested/.test(L.Pia.facts.chip.name), JSON.stringify(L.Pia.facts.chip));
   });
   await check('real names with the CREDIT chip at 320 px (Brandon, Mitchel): name whole on one line, not you?, chip and date clear of it', async () => {
     for (const scheme of ['light', 'dark']) {

@@ -12,7 +12,7 @@
  *       the Players tab no longer says it (light and dark).
  *   V1  F-9: Home opens on last month's two venue cards ($30, $96); moving "Court costs charged on" to the 15th keeps both as they were.
  *   N   Zip 51b Money change note: the Settings row (on), Parker's late drop on "Note test", Rowan in from the Players sheet, the amber note at
- *       the top of Parker's screen only (390, 360, 320; light and dark), Got it.
+ *       the top of Parker's screen only (390, 360, 320; light and dark), the X.
  * Screenshots: .data/zip51-shots (not in git).
  */
 const { spawn, spawnSync } = require('node:child_process');
@@ -359,7 +359,7 @@ async function main() {
 
   // ---------------------------------------------------------------- N: Zip 51b, the Money change note
   // "Note test" (7:30 PM): Parker, Quinn, Sage, Christopher Vanderberg. The seed ran before 7:30 AM, so Parker drops out late here (owes $14);
-  // Alex puts Rowan in from the Players sheet (a sub); Parker's screen opens on the amber note at the very top, until Got it.
+  // Alex puts Rowan in from the Players sheet (a sub); Parker's screen opens on the blue note at the very top, until its X.
   const NOTE = 'Rowan took your spot. Your $14 is cleared.';
   await check('N0 Settings > Feature switches has "Money change note", ON in the preview', async () => {
     const { ctx, page } = await adminPage();
@@ -390,16 +390,18 @@ async function main() {
   });
   for (const scheme of ['light', 'dark'])
     for (const width of [390, 360, 320])
-      await check(`N2 Parker's screen opens on the amber note, first on the page, one button (${width} ${scheme})`, async () => {
+      await check(`N2 Parker's screen opens on the blue note, first on the page, one button (${width} ${scheme})`, async () => {
         const { ctx, page } = await playerPage('Parker', { width, scheme });
         const n = page.locator('[data-money-note]');
         await n.first().waitFor({ timeout: 15000 });
         assert((await n.count()) === 1, `one note: ${await n.count()}`);
-        assert(flat(await n.innerText()).startsWith(NOTE), `words: ${flat(await n.innerText())}`);
-        assert((await n.getAttribute('data-money-note')) === 'sub' && (await n.getAttribute('data-alert-card')) === 'amber', 'an amber alert card');
-        const buttons = await n.locator('button').allInnerTexts();
-        assert(buttons.length === 1 && flat(buttons[0]) === 'Got it', `buttons: ${buttons}`);
-        assert(flat(await n.innerText()) === `${NOTE} Got it`, `no other text: ${flat(await n.innerText())}`);
+        assert(flat(await n.innerText()).startsWith(NOTE.split('. ')[0]), `words: ${flat(await n.innerText())}`);
+        assert((await n.getAttribute('data-money-note')) === 'sub' && (await n.getAttribute('data-alert-card')) === 'blue', 'a blue alert card (Zip 192)');
+        // Zip 192: a small X instead of "Got it"; the first sentence is the title, the rest the gray line.
+        const buttons = await n.locator('button').count();
+        assert(buttons === 1 && (await n.locator('button.ac-x').count()) === 1, `one X: ${buttons}`);
+        const [title, gray] = [flat(await n.locator('.ac-title').innerText()), flat(await n.locator('.ac-sub').innerText())];
+        assert(`${title}. ${gray}.` === NOTE, `the two lines: ${title} / ${gray}`);
         const noteY = (await n.boundingBox()).y;
         const firstGame = (await page.locator('.schedule article.sched').first().boundingBox()).y;
         assert(noteY < firstGame, `above the games (${noteY} < ${firstGame})`);
@@ -418,11 +420,11 @@ async function main() {
       await ctx.close();
     }
   });
-  await check('N4 Got it: the note goes at once and stays gone after a reload; the blue Good news line does not take its place', async () => {
+  await check('N4 the X: the note goes at once and stays gone after a reload; the blue Good news line does not take its place', async () => {
     const { ctx, page } = await playerPage('Parker');
     const n = page.locator('[data-money-note]');
     await n.first().waitFor({ timeout: 15000 });
-    await n.locator('button', { hasText: 'Got it' }).click();
+    await n.locator('button.ac-x').click();
     await page.waitForTimeout(200);
     assert((await n.count()) === 0, 'gone at once');
     await page.waitForTimeout(1200);

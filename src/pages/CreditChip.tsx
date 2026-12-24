@@ -99,7 +99,7 @@ export function CreditChip({
         {formatPrice(shown)}
       </span>
       <span className="cc-label" aria-hidden="true">
-        credit
+        cred
       </span>
     </button>
   );

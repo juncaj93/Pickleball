@@ -217,7 +217,7 @@ async function main() {
         await page
           .waitForFunction(() => document.querySelector('header [data-credit-chip] .cc-amount')?.textContent === '$14', null, { timeout: 15000 })
           .catch(() => {});
-        assert((await chipText(page)) === '$14 credit', `chip after the drop: ${await chipText(page)}`);
+        assert((await chipText(page)) === '$14 cred', `chip after the drop: ${await chipText(page)}`);
         await page.locator('header [data-credit-chip]').click();
         const pop = page.locator('[data-credit-pop]');
         await pop.waitFor();
