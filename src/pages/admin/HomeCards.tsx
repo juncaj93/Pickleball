@@ -50,8 +50,8 @@ export function FinalizeCard({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
   const under = n < 4;
   const unconfirmed = unconfirmedPaidWarning(selfPaidNames(s));
   const day = formatShortDate(s.startsAt, tz);
-  // Zip 188 "Auto finalize": the server's own line ("Finalizes itself Wed at noon"). Opening Edit players makes noon wait for it.
-  const autoLine = s.autoFinal && <div className={`ac-sub${s.autoFinal.amber ? ' ac-sub-amber' : ''}`} data-auto-final>{s.autoFinal.text}</div>;
+  // Zip 188 "Auto finalize": an I paid on a seat that dropped out holds noon back, so the card names it. Opening Edit players makes noon wait for it.
+  const autoLine = s.autoFinal && <div className="ac-sub ac-sub-amber" data-auto-final>{s.autoFinal}</div>;
   const edit = () => {
     if (tapsHeld()) return;
     setChanging(true);

@@ -1,9 +1,9 @@
 // Zip 188 (🎾188.autofinal), PREVIEW ONLY: the "188" steps of the Tournament test page (server/tournamentTest.ts calls it; the same preview-only
 // route, nothing on live). One game on the fake database: booked, Alex in, Parker, Rowan, Sage and Quinn in and paid $14 (real calls), Auto
 // finalize on. A preview has no clock, so step b IS the clock: it runs the very job the clock runs, on a game whose noon has passed.
-//   a  the game ended an hour ago: "Finalizes itself <tomorrow> at noon"
+//   a  the game ended an hour ago: its Finalize card, nothing extra on it
 //   b  the same game two days ago, untouched: finalized by the clock's own code, $3 back each, the card with the X
-//   c  the game ended an hour ago and Parker's I paid is not confirmed: who to confirm, no noon line. Mark paid: the noon line is back
+//   c  the game ended an hour ago and Parker's I paid is not confirmed: who to confirm
 // A fixed id, so a second tap starts it over. No other game is touched.
 import type { Ctx } from './context';
 import type { GroupRow, SessionRow } from './repo';

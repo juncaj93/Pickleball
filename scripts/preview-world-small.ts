@@ -916,7 +916,7 @@ export async function buildSmallPreview(
       }
       summary.unshift('Zip 172 (start here): two 2-court games. Tonight (or tomorrow 7 PM): Court 15+16, 8 in (View as Vic, Drop out: admin Home shows the Telegram it would send). In 2 days: 2 courts, no court numbers, 5 in');
     }
-    // Zip 188 (🎾188.autofinal): opens on step a, a game that ended an hour ago ("Finalizes itself ... at noon").
+    // Zip 188 (🎾188.autofinal): opens on step a, a game that ended an hour ago.
     if (opts.zip188) {
       w.env.PREVIEW_CALM = 'on';
       try {

@@ -23,7 +23,7 @@ import type { HouseCard } from '../shared/api';
 import { AUTO_DONE_TASK, AUTO_FINALIZE, AUTO_HOLD_MS, AUTO_HOLD_TASK, AUTO_LOOK_BACK_MS, AUTO_MIN_IN, autoFinalizeAllowed, autoNoonMs, type AutoMarks, type AutoSeat, autoState, headsIn, unconfirmedSeats } from '../shared/autoFinalize';
 import { type CreditRow } from '../shared/credit';
 import { formatPrice } from '../shared/money';
-import { formatShortDate, formatWeekdayShort } from '../shared/time';
+import { formatShortDate } from '../shared/time';
 
 export interface MarkRow {
   session_id: string | null;
@@ -62,17 +62,14 @@ const BACK: ReadonlySet<string> = new Set(['finalized', 'not_played', 'dropped']
 const listOf = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 
 /**
- * The one line on the Finalize card ("Finalizes itself Wed at noon"), or null: the card is exactly as it was. An I paid waiting on a seat that is
- * in is already on the card in amber; one on a seat that left is not, so this names it.
+ * The line on the Finalize card while an I paid on a seat that dropped out holds the game back, or null. One on a seat that is in is already on
+ * the card in amber. The noon itself is never written there (Alex, Dec 24: he knows the rule).
  */
-export function autoLine(o: { session: SessionRow; roster: RosterRow[]; marks: readonly MarkRow[]; organizerId: string | null; onSince: string | null; nowMs: number; tz: string }): { text: string; amber?: true } | null {
+export function autoLine(o: { session: SessionRow; roster: RosterRow[]; marks: readonly MarkRow[]; organizerId: string | null; onSince: string | null; nowMs: number; tz: string }): string | null {
   const s = autoState(o.session, o.roster, autoMarksOf(o.session.id, o.marks, !!o.session.price_lock), o.organizerId, o.onSince, o.nowMs, o.tz);
-  if (s.is === 'no') return null;
-  if (s.is === 'claims') {
-    const left = o.roster.filter((r) => r.status !== 'confirmed' && s.players.includes(r.player_id)).map((r) => r.display_name);
-    return left.length ? { text: `${listOf(left)} tapped I paid and dropped out. Confirm it first.`, amber: true } : null;
-  }
-  return { text: s.is === 'wait' && s.noonMs > o.nowMs ? `Finalizes itself ${formatWeekdayShort(new Date(s.noonMs).toISOString(), o.tz)} at noon` : 'Finalizes itself soon' };
+  if (s.is !== 'claims') return null;
+  const left = o.roster.filter((r) => r.status !== 'confirmed' && s.players.includes(r.player_id)).map((r) => r.display_name);
+  return left.length ? `${listOf(left)} tapped I paid and dropped out. Confirm it first.` : null;
 }
 
 /** After the clock finalized a game: what it did, only when credit went back to someone. Gone with the credit (a Reopen), or after its X. */

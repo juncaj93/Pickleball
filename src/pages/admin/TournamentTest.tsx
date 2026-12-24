@@ -111,9 +111,9 @@ const ZIP183 = [
 ] as const;
 /** Zip 188 (🎾188.autofinal): a game that finalizes itself at noon (server/zip188Test.ts). /admin?step=188b runs step b from a link. */
 const ZIP188 = [
-  { stage: 'zip188_a', no: '188a', label: 'Right after the game', line: 'Home: the after-game card says when it finalizes itself.' },
+  { stage: 'zip188_a', no: '188a', label: 'Right after the game', line: 'Home: the after-game card, as always. Untouched, it finalizes itself tomorrow at noon.' },
   { stage: 'zip188_b', no: '188b', label: 'Noon came, nobody tapped', line: 'The clock’s own job runs on a game from two days ago. Home: the green card with who got credit, and its X. History says it was automatic.' },
-  { stage: 'zip188_c', no: '188c', label: 'An I paid is waiting', line: 'Parker’s I paid is not confirmed: the card says so and has no noon line. Mark Parker paid: the noon line is back.' },
+  { stage: 'zip188_c', no: '188c', label: 'An I paid is waiting', line: 'Parker’s I paid is not confirmed: the card says so, and noon waits for it.' },
 ] as const;
 const THIS_ZIP: readonly string[] = ZIP188.map((w) => w.stage);
 const STEPS = [...ZIP188, ...ZIP183];

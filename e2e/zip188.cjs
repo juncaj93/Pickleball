@@ -2,9 +2,9 @@
  *
  *   node e2e/zip188.cjs      (pictures go to .data/zip188-shots; also run by npm run test:e2e -- zip188)
  *
- *   A  Right after the game: "Finalizes itself <day> at noon" on the Finalize card, light and dark, 390 and 320 px (mocks 1 and 2).
+ *   A  Right after the game: the Finalize card with no word about noon, light and dark, 390 and 320 px (mocks 1 and 2).
  *   B  Noon came: the card with who got credit and its X, in the same place; the X closes it for good (mocks 3 and 4). History says automatic.
- *   C  An I paid waiting: who to confirm, no noon line.
+ *   C  An I paid waiting: who to confirm. One on a seat that dropped out: named on the card.
  *   D  Every card on Home (?alerts=all), past 10:30 PM: one card for the game, no "finalize who played".
  *   E  Edit players open while noon passes: the sheet stays, the clock waits, Confirm wins.
  *   F  Settings > Feature switches: Auto finalize is the first row, and flips.
@@ -45,11 +45,11 @@ async function check(name, fn) {
   };
   try {
     for (const [scheme, width] of [['light', 390], ['dark', 390], ['light', 320], ['dark', 320]]) {
-      await check(`A ${scheme} ${width}: the noon line`, async () => {
+      await check(`A ${scheme} ${width}: the card, no word about noon`, async () => {
         const { page, ctx, errors } = await open('?step=188a', { scheme, width, dsf: 2 });
-        await card(page).locator('[data-auto-final]').waitFor({ timeout: 15000 });
+        await card(page).waitFor({ timeout: 15000 });
         const text = flat(await card(page).innerText());
-        assert(/^Tue, Dec 29 · 5 in 5 played · \$11 each · \$3 credit back each Finalizes itself Wed at noon Everyone played Edit players \/ time$/.test(text), text);
+        assert(/^Tue, Dec 29 · 5 in 5 played · \$11 each · \$3 credit back each Everyone played Edit players \/ time$/.test(text), text);
         await b.noWider(page, 'admin Home');
         await card(page).scrollIntoViewIfNeeded();
         await page.waitForTimeout(400);
@@ -98,6 +98,19 @@ async function check(name, fn) {
       assert(/Parker tapped I paid, not confirmed yet/.test(text) && !/Finalizes itself/.test(text), text);
       await card(page).scrollIntoViewIfNeeded();
       await page.screenshot({ path: path.join(SHOTS, 'C.png') });
+      assert(!errors.length, errors.join('; '));
+      await ctx.close();
+    });
+    await check('C an I paid on a seat that dropped out is named', async () => {
+      const db = new DatabaseSync(path.join(ROOT, '.data', 'zip188-e2e.sqlite'));
+      db.exec('PRAGMA busy_timeout = 4000');
+      db.prepare("UPDATE session_players SET status = 'withdrawn' WHERE session_id = ? AND self_paid_at IS NOT NULL").run(GAME);
+      db.close();
+      const { page, ctx, errors } = await open('?alerts=all', { dsf: 2 });
+      await card(page).locator('[data-auto-final]').waitFor({ timeout: 15000 });
+      assert(flat(await card(page).locator('[data-auto-final]').innerText()) === 'Parker tapped I paid and dropped out. Confirm it first.', flat(await card(page).innerText()));
+      await b.noWider(page, 'admin Home');
+      await page.screenshot({ path: path.join(SHOTS, 'C-left.png') });
       assert(!errors.length, errors.join('; '));
       await ctx.close();
     });

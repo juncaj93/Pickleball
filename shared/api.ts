@@ -533,8 +533,8 @@ export interface AdminSessionView {
   finalized: { at: string; playedCount: number; priceCents: number; creditBackCents: number; flatCents: number } | null;
   /** Over, not canceled, not finalized, and someone was in: shows the Finalize card. */
   needsFinalize: boolean;
-  /** Zip 188 "Auto finalize" (server/autoFinalize.ts): the line on its Finalize card, "Finalizes itself Wed at noon". Missing: the card as it was. */
-  autoFinal?: { text: string; amber?: true };
+  /** Zip 188 "Auto finalize" (server/autoFinalize.ts): an I paid waiting on a seat that dropped out, named on the Finalize card. Missing: nothing to say. */
+  autoFinal?: string;
   /** Reopen is blocked because some credit from this game was already used or refunded: who. */
   reopenBlockedBy: string[];
   /** Reopen waits because a pending refund request is holding credit from this game: who. */

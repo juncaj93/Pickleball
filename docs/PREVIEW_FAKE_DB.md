@@ -350,4 +350,4 @@ game is at 8 PM too), each with Cancel game. Settings > Schedule > Special venue
 
 ## Zip 188 (Auto finalize): the default start
 
-`npm run db:seed:preview` opens on step 188a. One game (id `00000188-...`), Alex, Parker, Rowan, Sage and Quinn in, all paid; Auto finalize on. The three steps are on the Tournament test page and are links: `/admin?step=188a` (ended an hour ago: the noon line), `/admin?step=188b` (two days ago, untouched: a preview has no clock, so the step runs the clock's own job on that game; the green card), `/admin?step=188c` (Parker's I paid waits). Each tap starts that game over; nothing else is touched.
+`npm run db:seed:preview` opens on step 188a. One game (id `00000188-...`), Alex, Parker, Rowan, Sage and Quinn in, all paid; Auto finalize on. The three steps are on the Tournament test page and are links: `/admin?step=188a` (ended an hour ago: the Finalize card), `/admin?step=188b` (two days ago, untouched: a preview has no clock, so the step runs the clock's own job on that game; the green card), `/admin?step=188c` (Parker's I paid waits). Each tap starts that game over; nothing else is touched.

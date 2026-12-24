@@ -219,7 +219,7 @@ describe('never by itself', () => {
     await stays(x, g);
   });
 
-  it('fewer than 4 in: Alex chooses, and the card has no noon line; guests and Alex count', async () => {
+  it('fewer than 4 in: Alex chooses, guests and Alex count', async () => {
     const w = await ready();
     const id = await five(w, ['Blair', 'Casey']);
     w.app.now = ms('2026-10-28T03:00:00Z');
@@ -244,7 +244,6 @@ describe('never by itself', () => {
     await stays(w, id);
     w.app.now = NOON + 4 * HOUR;
     await w.markPaid(id, 'Emery');
-    expect((await w.view(id)).autoFinal.text).toBe('Finalizes itself soon');
     await w.tick(NOON + 4 * HOUR + 5 * MIN); // still a moment for the rest of the edit
     expect(w.game(id).finalized_at).toBeNull();
     await w.tick(NOON + 4 * HOUR + 15 * MIN);
@@ -260,7 +259,7 @@ describe('never by itself', () => {
     await (await w.phone('Frankie')).call('POST', `/api/sessions/${id}/withdraw`, {});
     w.app.now = ms('2026-10-28T03:00:00Z');
     expect(w.seat(id, 'Frankie').self_paid_at).not.toBeNull();
-    expect((await w.view(id)).autoFinal).toEqual({ text: 'Frankie tapped I paid and dropped out. Confirm it first.', amber: true });
+    expect((await w.view(id)).autoFinal).toBe('Frankie tapped I paid and dropped out. Confirm it first.');
     await stays(w, id);
   });
 
@@ -430,11 +429,11 @@ describe('from the review', () => {
 });
 
 describe('admin Home', () => {
-  it('the noon line, then the card with who got credit; the X closes it everywhere', async () => {
+  it('no word about noon, then the card with who got credit; the X closes it everywhere', async () => {
     const w = await ready();
     const id = await five(w);
     w.app.now = ms('2026-10-28T02:01:00Z');
-    expect((await w.view(id)).autoFinal).toEqual({ text: 'Finalizes itself Wed at noon' });
+    expect((await w.view(id)).autoFinal).toBeUndefined();
     await w.tick(NOON);
     const d = await w.dash();
     expect(d.autoFinalizeForAll).toBe(true);
@@ -553,18 +552,17 @@ describe('the preview steps (server/zip188Test.ts)', () => {
     w.app.env.PREVIEW_CALM = 'on';
     const mine = async () => {
       const d = await w.dash();
-      return { line: d.sessions.find((s: any) => s.id === ZIP188_GAME)?.autoFinal?.text ?? null, done: d.autoDone?.[0]?.lines ?? null };
+      return { line: d.sessions.find((s: any) => s.id === ZIP188_GAME)?.autoFinal ?? null, done: d.autoDone?.[0]?.lines ?? null };
     };
     for (let i = 0; i < 2; i++) {
       expect((await step('zip188_a')).status).toBe(200);
-      expect(await mine()).toEqual({ line: 'Finalizes itself Tue at noon', done: null });
+      expect(await mine()).toEqual({ line: null, done: null });
       const b = await step('zip188_b');
       expect(b.data.ran, b.text).toBe(true);
       expect(await mine()).toEqual({ line: null, done: ['5 played · $11 each · $3 credit back each', 'Parker, Quinn, Rowan, Sage'] });
       expect((await step('zip188_c')).status).toBe(200);
       expect(await mine()).toEqual({ line: null, done: null });
       await w.markPaid(ZIP188_GAME, 'Parker');
-      expect((await mine()).line).toBe('Finalizes itself Tue at noon');
       w.books();
     }
   });
