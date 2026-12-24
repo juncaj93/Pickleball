@@ -3589,6 +3589,12 @@ async function main() {
       await players.Alex.locator(`#row-${id} .names-line[title*="Robin"]`).waitFor();
       await tab(admin, 'History').click();
       await admin.getByRole('button', { name: 'Activity' }).click();
+      // Zip 189: several "I'm in" taps within 10 minutes read as one line; a tap on it shows each one.
+      await admin.getByRole('list', { name: 'Activity' }).first().waitFor();
+      for (const more of await admin.locator('button.a-more[aria-expanded="false"]').all()) {
+        await more.click();
+        await admin.waitForTimeout(700);
+      }
       await admin.getByRole('list', { name: 'Activity' }).getByText(`Robin said I’m in for ${day}`).first().waitFor();
       await tab(admin, 'Home').click();
       await showAll(admin);
@@ -4382,7 +4388,7 @@ async function main() {
       await acts.getByText("Robin paid Blair’s credit back").first().waitFor();
       await acts.getByText('Robin finalized Tue, Oct 27: 5 played, $11 each').first().waitFor();
       await acts.getByText('Alex got $3 back as credit for Tue, Oct 27').first().waitFor();
-      assert(!/\bsent\b/i.test(await acts.innerText()), 'never say sent');
+      assert(!/\bsent\b/i.test((await acts.allInnerTexts()).join('\n')), 'never say sent'); // Zip 189: one list per day
       const sheet = await moneyOf(admin, tueId);
       assert(await sheet.locator('[data-reopen]').isDisabled(), 'Reopen should be blocked');
       assert(squash(await sheet.locator('[data-reopen-blocked]').innerText()) === "Credit from this game was already used.", `blocked line was "${await sheet.locator('[data-reopen-blocked]').innerText()}"`);
