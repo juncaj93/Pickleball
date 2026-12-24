@@ -70,6 +70,9 @@ export const ALL_ON_SINCE_ZIP133 = ['alerts_cleanup_on', 'courtreserve_sync_on',
 
 async function main() {
   const args = process.argv.slice(2);
+  // Zip 192: its three cards on the calm start with no tournament (Zip 60's profile).
+  const zip192 = args.includes('--zip192');
+  if (zip192) args.push('--zip60');
   const dry = args.includes('--dry-run');
   const outIdx = args.indexOf('--out');
   const outFile = outIdx >= 0 ? args[outIdx + 1] : null;
@@ -108,7 +111,7 @@ async function main() {
   const zip172 = !zip179 && !zip182 && !zip183 && !newer && zip60 && !zip60only && !args.includes('--zip63') && !args.includes('--zip145') && !args.includes('--zip141') && !args.includes('--zip169');
   const zip169 = zip60 && !zip60only && !args.includes('--zip63') && !args.includes('--zip145') && !args.includes('--zip141') && !zip172 && !zip179 && !zip182 && !zip183 && !newer;
   const zip133 = zip60 && !zip60only && !args.includes('--zip63') && !args.includes('--zip145') && !zip169 && !zip172 && !zip179 && !zip182 && !zip183 && !newer;
-  const built = await buildSmallPreview(Date.now(), { calm: !args.includes('--full'), zip51, zip55: !zip51, zip56: !zip51 && !args.includes('--zip55') && zip56, zip60, zip63: zip60 && !zip60only && !zip133 && !zip169 && !zip172 && !zip179 && !zip182 && !zip183 && !newer && !args.includes('--zip145'), zip66: zip60 && !zip60only, zip133: false, zip140: zip133, zip141: zip133, zip145: args.includes('--zip145'), zip169, zip172, zip179, zip182, zip183, zip186, zip188, zip193 });
+  const built = await buildSmallPreview(Date.now(), { calm: !args.includes('--full'), zip51, zip55: !zip51, zip56: !zip51 && !args.includes('--zip55') && zip56, zip60, zip63: zip60 && !zip60only && !zip133 && !zip169 && !zip172 && !zip179 && !zip182 && !zip183 && !newer && !args.includes('--zip145'), zip66: zip60 && !zip60only, zip133: false, zip140: zip133, zip141: zip133, zip145: args.includes('--zip145'), zip169, zip172, zip179, zip182, zip183, zip186, zip188, zip192, zip193 });
   const { summary } = built;
   // PREVIEW SWITCHES RULE, Zip 56: five more rows are ON on live (read Tue Nov 17, 2026, switch rows only) that the lists in
   // scripts/preview-world-small.ts do not have. They go on the real preview only (a local e2e world keeps its lists, so other zips' browser

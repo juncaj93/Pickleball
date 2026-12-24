@@ -191,7 +191,7 @@ describe('Zip 86: the look rules', () => {
     const r = css('src/player-rhythm86.css');
     expect(r).toMatch(/\.schedule\s*\{\s*gap: 10px;/);
     expect(r).toMatch(/\.schedule > \.week-break\s*\{\s*margin-top: 10px;\s*margin-bottom: 0;/);
-    expect(r).toMatch(/main\.page > \.schedule \+ \.btn\.ghost\.block\s*\{\s*margin-top: -8px;/);
+    expect(r).toMatch(/main\.page > \.schedule \+ \.btn\.ghost\.block\s*\{\s*margin-top: 2px;/); // Zip 192: the page gap went 20 to 10, so 2 keeps it 12
   });
 });
 

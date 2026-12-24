@@ -337,7 +337,7 @@ async function main() {
       const { ctx, page, errors } = await player('Mitchel', scheme, width);
       await check(`${tag}: player sees a "$14 credit" chip left of the date tile (no "You have $14 credit" line) and Use credit as the one green button on the game they owe`, async () => {
         await chip(page).waitFor();
-        assert((await chipText(page)) === '$14 credit', `chip was "${await chipText(page)}"`);
+        assert((await chipText(page)) === '$14 cred', `chip was "${await chipText(page)}"`);
         assert((await chip(page).getAttribute('aria-label')) === '$14 credit. Open your credit', `chip label ${await chip(page).getAttribute('aria-label')}`);
         await chipPlaced(page, tag);
         assert((await page.locator('[data-credit-line]').count()) === 0 && (await page.locator('header').getByText(/You have \$\d+ credit/).count()) === 0, 'the old credit line under the header is gone (the card keeps its own small "You have $14 credit" line)');
@@ -396,7 +396,7 @@ async function main() {
       assert(squash(await pop.innerText()) === 'Alex has your cash out request Cancel', `pop-up was "${await pop.innerText()}"`);
       await tidy(pop, 'waiting pop-up');
       await closePop(page);
-      assert((await chipText(page)) === '$14 credit', `button was "${await chipText(page)}"`);
+      assert((await chipText(page)) === '$14 cred', `button was "${await chipText(page)}"`);
       assert(/cash out requested/.test(await chip(page).getAttribute('aria-label')), 'the button says it is waiting');
       assert((await page.locator('[data-use-credit]').count()) === 0, 'Use credit should be gone while the whole credit is reserved');
       await page.locator('article.sched', { hasText: 'Nov' }).getByRole('link', { name: /^Pay \$14/ }).first().waitFor();
@@ -457,7 +457,7 @@ async function main() {
       await page.locator('.toast', { hasText: 'Put off for now' }).waitFor();
       await card.waitFor({ state: 'detached' });
       const m = await player('Mitchel', 'light', 390);
-      assert((await chipText(m.page)) === '$14 credit', `chip was "${await chipText(m.page)}"`);
+      assert((await chipText(m.page)) === '$14 cred', `chip was "${await chipText(m.page)}"`);
       await m.page.locator('[data-use-credit]').first().waitFor();
       // He asks again, for the next check.
       const sheet = await openPop(m.page);
@@ -510,7 +510,7 @@ async function main() {
       await card.locator('[data-not-now]').click();
       await card.waitFor({ state: 'detached' });
       const m = await player('Mitchel', 'light', 390);
-      assert((await chipText(m.page)) === '$14 credit', `chip was "${await chipText(m.page)}"`);
+      assert((await chipText(m.page)) === '$14 cred', `chip was "${await chipText(m.page)}"`);
       await m.page.locator('[data-use-credit]').first().waitFor();
       await m.ctx.close();
     });
@@ -536,8 +536,8 @@ async function main() {
       await undo.click();
       await chip(page).waitFor();
       // The chip counts up to the new amount, so wait for it to finish.
-      for (let i = 0; i < 40 && (await chipText(page)) !== '$14 credit'; i++) await page.waitForTimeout(100);
-      assert((await chipText(page)) === '$14 credit', 'credit is back');
+      for (let i = 0; i < 40 && (await chipText(page)) !== '$14 cred'; i++) await page.waitForTimeout(100);
+      assert((await chipText(page)) === '$14 cred', 'credit is back');
       assert((await page.getByText('Paid with credit').count()) === 0, 'still paid with credit');
       const row = page.locator('article.sched').filter({ has: page.locator('[data-use-credit]') }).first();
       await row.locator('[data-use-credit]').click();
@@ -564,7 +564,7 @@ async function main() {
         const tag = `${width}px ${scheme}`;
         const { ctx, page, errors } = await player('Julian', scheme, width);
         await check(`${tag}: credit covers part: Use credit is the filled button, Pay is the outline one, the hint says how much; the chip reads CREDIT $5`, async () => {
-          assert((await chipText(page)) === '$5 credit', `chip was "${await chipText(page)}"`);
+          assert((await chipText(page)) === '$5 cred', `chip was "${await chipText(page)}"`);
           const row = page.locator('article.sched').filter({ has: page.locator('[data-use-credit]') }).first();
           const foot = row.locator('.sched-body');
           await foot.locator('[data-use-credit]').waitFor();

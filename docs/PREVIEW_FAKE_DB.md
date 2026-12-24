@@ -357,3 +357,7 @@ game is at 8 PM too), each with Cancel game. Settings > Schedule > Special venue
 ## Zip 193 (Admin alerts): the default start
 
 `npm run db:seed:preview` opens on steps 193a and 193b together; `-- --zip188` builds Zip 188's start. The steps are on the Tournament test page and are links: `/admin?step=193a` (the made-up calendar has a game 30 minutes earlier, so the read moves it: the green card), `/admin?step=193b` (one game in 2 hours, id `00000193-...`: Alex, Parker, Rowan and Sage in, Rowan and Sage not paid, Quinn dropped late with $14 credit), `/admin?step=193c` (the next two games' days close at 9 PM: Edit, Cancel, Keep; step a puts the normal hours back). Only the fixed names; Vic, Wren and Zoe get nothing from step b.
+
+## Zip 192 (Player screen tidy): `--zip192`
+
+`npm run db:seed:preview -- --zip192`: no tournament; three players, one card each. Open each with `?alerts=all&as=<name>` (the calm preview hides alert cards without it). Parker: "Rowan took your spot". Wren: "You no longer owe $14". Zoe: the credit adjustment card (nothing owed, +$5).

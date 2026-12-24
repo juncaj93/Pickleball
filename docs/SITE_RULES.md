@@ -528,9 +528,11 @@ SPEED GUARD (Zip 143, Dec 9): `npm test` fails if admin Home goes above 3 databa
 
 ## Closed alerts (Zip 178, Dec 22, 2026; the code is the truth: src/dismissals.ts, server/dismissals.ts)
 - An X, Dismiss, Hide or Close on a player alert saves on the site for that player (table `alert_dismissals`, 90 days), so it is gone on every phone. A new or changed alert has a new key and shows. A new dismissible card must use `dismissOnSite` / `isDismissed`.
+- Money change note and "You no longer owe $14" / "Your $14 is back as credit" (Zip 192, alert-card style): a small round X, no "Got it" or "Dismiss" button; same memory as before. The money note is blue with a check: first sentence bold, the rest gray.
+- PLAYER SPACING (Zip 192, src/player-rhythm86.css): under the header the same gap whatever the first card is; tournament to alert 10 px, alert to alert 8 px; the first games heading has a little more room under one card than under two or more; with no card it sits 8 px higher than before Zip 192. The header credit button says "cred"; the pop-up says "Your credit".
 - ADMIN HOME (Zip 182): an X on any admin Home card hides it on every device of the organizer (same table, player_id 'organizer', "card#situation"; src/pages/admin/alertDismiss.ts). Another open device follows within its 5 second check. Undo brings it back everywhere. A new card with an X uses `dismissAlert`; never localStorage. A card whose situation changed shows again.
 - The read-only PIN: its X hides the card on that phone only; nothing is sent. Pretend: only the demo copy. "Text" taps on a suggestion card stay on the phone (not an X).
-- View as: an X saves under the player being viewed (the one thing View as writes for real, with "Got it" and the extra time X). Pretend never writes. Still phone only: the Add to Home Screen tip, the standings reveal board and the wheel spin replay.
+- View as: an X saves under the player being viewed (the one thing View as writes for real, with the money change note's X and the extra time X). Pretend never writes. Still phone only: the Add to Home Screen tip, the standings reveal board and the wheel spin replay.
 
 ## "Who are you?" and whose credit it is (Zip 182, Dec 22, 2026; the code is the truth: shared/nameOrder.ts, server/afterGame.ts, shared/afterGame.ts)
 - Names are A to Z (capitals ignored), the organizer first, on the loaded page, in the instant first view and in the admin "View as" list.

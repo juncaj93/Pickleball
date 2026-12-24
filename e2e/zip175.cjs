@@ -73,7 +73,7 @@ async function main() {
       await vp(c, 'pick').waitFor({ timeout: 10000 });
       assert((await c.count()) === 1, `${await c.count()} cards`);
       assert(squash(await c.innerText()) === 'Ryan Smith sent $28 Today · amount did not match Apply to a game Ignore', `only that: ${squash(await c.innerText())}`);
-      for (const b of await c.locator('button').all()) {
+      for (const b of await c.locator('button:not(.ac-x)').all()) {
         const box = await b.boundingBox();
         assert(box.height >= 44, `a button is ${box.height} px high`);
       }

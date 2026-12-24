@@ -2287,7 +2287,7 @@ async function main() {
       assert((await prow.locator('[data-credit-back]').count()) === 0, 'the refund line is gone from the card');
       assert(!/Request refund|Your \$14 is now credit/.test(await prow.innerText()), 'no refund wording on the card');
       const chip = p.locator('header [data-credit-chip]');
-      assert((await chip.innerText()).replace(/\s+/g, ' ').trim() === '$14 credit', `chip was "${await chip.innerText()}"`);
+      assert((await chip.innerText()).replace(/\s+/g, ' ').trim() === '$14 cred', `chip was "${await chip.innerText()}"`);
       assert((await p.locator('[data-credit-line]').count()) === 0, 'the old "You have $14 credit" line is gone');
       // Tapping the button opens the pop-up, ready to ask.
       await chip.click();
@@ -2465,7 +2465,7 @@ async function main() {
         const frow = f.locator('article', { has: f.locator(`#s-${first.id}`) });
         assert((await frow.locator('[data-credit-back]').count()) === 0 && !/Request refund/.test(await frow.innerText()), 'no refund line on the dropped game');
         const chip = f.locator('header [data-credit-chip]');
-        assert((await chip.innerText()).replace(/\s+/g, ' ').trim() === '$14 credit', `chip was "${await chip.innerText()}"`);
+        assert((await chip.innerText()).replace(/\s+/g, ' ').trim() === '$14 cred', `chip was "${await chip.innerText()}"`);
         assert((await f.locator('[data-credit-line]').count()) === 0, 'the old "You have $14 credit" line is gone');
         // The button sits left of light/dark (and the cup), level with it.
         const cb = await chip.boundingBox();
@@ -3654,8 +3654,8 @@ async function main() {
       await row.getByRole('button', { name: 'Drop out' }).click();
       await confirmDrop(p);
       assert((await row.locator('[data-credit-back]').count()) === 0, 'no refund line on the card after a paid drop');
-      await p.locator('header [data-credit-chip]', { hasText: /credit/ }).waitFor();
-      assert((await p.locator('header [data-credit-chip]').innerText()).replace(/\s+/g, ' ').trim() === '$14 credit', 'chip after dropping a paid game');
+      await p.locator('header [data-credit-chip]', { hasText: /cred/ }).waitFor();
+      assert((await p.locator('header [data-credit-chip]').innerText()).replace(/\s+/g, ' ').trim() === '$14 cred', 'chip after dropping a paid game');
       await row.getByRole('button', { name: "I’m in" }).click();
       await row.locator('.tile-check').waitFor();
       await row.locator('.paid-tag', { hasText: 'Paid with credit' }).waitFor();
@@ -4271,7 +4271,7 @@ async function main() {
       await a.reload();
       const chip = a.locator('header [data-credit-chip]');
       await chip.waitFor();
-      assert(squash(await chip.innerText()) === '$3 credit', `chip was "${await chip.innerText()}"`);
+      assert(squash(await chip.innerText()) === '$3 cred', `chip was "${await chip.innerText()}"`);
       assert((await chip.getAttribute('aria-label')) === '$3 credit. Open your credit', `chip label ${await chip.getAttribute('aria-label')}`);
       const cb = await chip.boundingBox();
       const sq = await a.locator('header .today').boundingBox();
@@ -4300,7 +4300,7 @@ async function main() {
       await b.keyboard.press('Escape');
       await pop.waitFor({ state: 'detached' });
       const chip = b.locator('header [data-credit-chip]');
-      assert(squash(await chip.innerText()) === '$3 credit', `chip was "${await chip.innerText()}"`);
+      assert(squash(await chip.innerText()) === '$3 cred', `chip was "${await chip.innerText()}"`);
       assert(/cash out requested/.test(await chip.getAttribute('aria-label')), 'chip label says a cash out is requested');
       // Other players never see Blair's credit or request.
       const html = await players.Emery.content();
@@ -4333,7 +4333,7 @@ async function main() {
       await card.waitFor({ state: 'detached' });
       const b = players.Blair;
       await b.reload();
-      assert(squash(await b.locator('header [data-credit-chip]').innerText()) === '$3 credit', 'the credit is usable again');
+      assert(squash(await b.locator('header [data-credit-chip]').innerText()) === '$3 cred', 'the credit is usable again');
       await b.locator('header [data-credit-chip]').click();
       await b.locator('[data-credit-pop] [data-request-refund]').waitFor();
       assert((await b.locator('[data-refund-pending]').count()) === 0, 'no pending request after Not now');
@@ -4434,7 +4434,7 @@ async function main() {
       const dv = players.Devon;
       await dv.reload();
       await dv.locator('header [data-credit-chip]').waitFor();
-      assert(squash(await dv.locator('header [data-credit-chip]').innerText()) === '$17 credit', `chip was "${await dv.locator('header [data-credit-chip]').innerText()}"`);
+      assert(squash(await dv.locator('header [data-credit-chip]').innerText()) === '$17 cred', `chip was "${await dv.locator('header [data-credit-chip]').innerText()}"`);
       await dv.locator('header [data-credit-chip]').click();
       assert(/Your credit: \$17/.test(await dv.locator('[data-credit-pop]').innerText()), 'pop-up amount');
       await dv.keyboard.press('Escape');
