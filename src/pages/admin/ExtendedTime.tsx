@@ -265,7 +265,7 @@ function OwedCard({ ctx, rows }: { ctx: AdminCtx; rows: Owed[] }) {
               Remind
             </a>
           )}
-          <AcX label="Extra time" onX={x.onX} />
+          {cards && <AcX label="Extra time" onX={x.onX} />}
         </div>
         <ExtRows ctx={ctx} rows={rows} busy={busy} pay={pay} />
       </article>

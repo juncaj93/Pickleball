@@ -561,9 +561,9 @@ async function main() {
       const todo = admin.locator('section[aria-labelledby="todo-title"]');
       if (await todo.count()) {
         await todo.getByRole('heading', { name: 'Needs attention' }).waitFor();
-        while ((await todo.locator('[data-late-drop] .ac-x').count()) > 0) {
+        while ((await todo.locator('[data-late-drop] button').count()) > 0) {
           const n = await todo.locator('article').count();
-          await todo.locator('[data-late-drop] .ac-x').first().click();
+          await todo.locator('[data-late-drop] button').first().click();
           await admin.waitForFunction((was) => document.querySelectorAll('section[aria-labelledby="todo-title"] article').length < was, n);
         }
       }
@@ -2495,7 +2495,7 @@ async function main() {
         await sc.locator('.late-tag').waitFor();
         await sc.locator('.late-line').getByText(/Frankie \d{1,2}:\d{2} (AM|PM)/).waitFor();
         await admin.screenshot({ path: path.join(SHOTS, 'admin-late-drop.png'), fullPage: true });
-        await card.locator('.ac-x').click();
+        await card.getByRole('button', { name: 'Hide', exact: true }).click(); // the plain card (alert cards off)
         await card.waitFor({ state: 'detached' });
         // Logged, with the credit.
         await tab(admin, 'History').click();

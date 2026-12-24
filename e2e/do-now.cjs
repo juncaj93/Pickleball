@@ -155,11 +155,11 @@ async function main() {
     }
   }
 
-  await check('Zip 155: no admin Home card for the night-before check-in, and the cancel card (a game at risk) has no X', async () => {
+  await check('Zip 155: no admin Home card for the night-before check-in, and the cancel card (a game at risk) has an X (Zip 193)', async () => {
     const { ctx, page } = await openHome();
     assert((await page.locator('.dn-card[data-task="night"]').count()) === 0, 'night card on Home');
     assert((await page.getByRole('link', { name: /Text the group/ }).count()) === 0, 'a Text the group link on Home');
-    assert((await page.locator('.dn-card [data-dismiss]').count()) === 0, 'an X on the cancel card');
+    assert((await page.locator('.dn-card[data-task="cancel"]').locator('[data-dismiss], .ac-x').count()) === 1, 'one X on the cancel card');
     // The Telegram message still exists: the clock still builds it, and its /go/ link (tested below) opens Messages.
     await ctx.close();
   });

@@ -11109,3 +11109,11 @@ Live Wed Dec 23, about 10:55 PM Eastern: deployment `2ba994c2-1cd4-413d-bc32-b09
 - PREVIEW: /admin?step=188a to 188c (server/zip188Test.ts, docs/PREVIEW_FAKE_DB.md).
 - LIVE Thu Dec 24, 2026, about 10:55 AM Eastern (override flag, no game on). Site 17371bde-405f-4877-bee7-773cddb23667 (commit 45c9f252), rollback ecf5b680-0007-496d-ab71-1b16a8b29299 (Zip 186). No Worker deploy needed. Restore point export-20261224155124; Time Travel 00004364-00000004-0000514b-0bf441db67cc5562afec3c002b7eb480.
 - After: the automatic live check passed (page, data, clock); integrity checks (22, 8, 14 columns) all 0 before and after; seats, games, finalized games and credit identical before and after; no `auto_finalize_on` mark, so the switch is off. The organizer's screens were not opened on live (no PIN).
+
+## 🎾193.alerts (Thu Dec 24, 2026; no database change)
+
+- Admin alerts: 10 px between cards, an X on every card without its own "no" button, Edit / Cancel / Keep, one late drop card per person, shorter words. Rules: docs/SITE_RULES.md "Admin alerts (Zip 193)".
+- A game whose time does not match its CourtReserve booking moves to the booking's start by itself, once per booking time (server/courtReserve.ts fixTimes, server/moveGame.ts, mark `cr_fixed` in task_log). "Time fixed to 8:30 PM" on Home. A game Alex moved himself is never moved back.
+- A late drop that owes nothing has only the X, late fees on or off. One whose $14 is owed or kept has Clear and Find a sub, and no X.
+- No X on "Draft the teams" and "Teams need a change": their button is the only way to do it.
+- PREVIEW: /admin?step=193a to 193c (server/zip193Test.ts, docs/PREVIEW_FAKE_DB.md).
