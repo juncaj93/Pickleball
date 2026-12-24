@@ -11095,3 +11095,14 @@ Live Wed Dec 23, about 10:55 PM Eastern: deployment `2ba994c2-1cd4-413d-bc32-b09
 - The outside check tells by Telegram (scripts/outside-tell.mjs), not by GitHub issue and email. docs/DEPLOY.md, "The outside check".
 - Needs two GitHub repository secrets, TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID, added by Alex. Until then every run is red, on purpose.
 - Undo: revert the merge commit (the old check needs no secrets).
+
+## 🎾188.autofinal (Thu Dec 24, 2026; no database change; NOT LIVE YET, waiting for Alex's go)
+
+- New switch "Auto finalize" (AUTO_FINALIZE, mark `auto_finalize_on`), newest on top, OFF. On: a game nobody touched finalizes itself at 12:00 noon Eastern the day after, as "Everyone played". Rules: docs/SITE_RULES.md "A game finalizes itself at noon the next day"; code: shared/autoFinalize.ts, server/autoFinalize.ts, run by the 5 minute clock.
+- After it did, and only if credit went back: one card on Home with an X. The 10:30 PM "finalize who played" reminder is deleted, switch on or off, and the Home badge follows.
+- Alex, Dec 24, on the preview: no "Finalizes itself ... at noon" line on the card. Keep the line that says whose I paid to confirm. A game never marked Booked waits for "Yes, we played". A reopened game never finalizes itself again.
+- A fresh reviewer found 4 things, all fixed with a test each: the after card named credit nobody got; a change to the courts mid-save; an edit at 11:59; one failing game held up the others.
+- Money: on a copy of live (deleted since), old code against new with the switch off, 9 days of clock ticks: every answer the same. Switch on: no credit, seat or game row changed (no past game qualified). Integrity checks (22, 8, 14 columns) all 0.
+- Tests, with Zip 186 merged in: unit 6,021 passed, 13 skipped, 0 failed. Browser: 151 of 152 scripts green (admin-motion on a rerun alone, money-rework after its switch list learned the new row); zip153 fails the same on main. Zip 191 merged after that: no site code, its own tests pass.
+- Sizes: admin first load 379.3 kB (limit 381.4), player 187.9 kB (limit 198.0).
+- PREVIEW: /admin?step=188a to 188c (server/zip188Test.ts, docs/PREVIEW_FAKE_DB.md).
