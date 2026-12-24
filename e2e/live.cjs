@@ -313,7 +313,10 @@ async function main() {
       const hit = await t.evaluate((el) => {
         const r = el.getBoundingClientRect();
         const cy = r.top + r.height / 2;
-        return [cy - 22, cy + 21].every((y) => document.elementFromPoint(r.left + r.width / 2, y)?.closest('.filter-toggle'));
+        // 44 px of it answers a tap. (Zip 192: with no card above, the area starts lower, clear of the header, so it is counted, not looked up at one spot.)
+        let n = 0;
+        for (let y = cy - 40; y <= cy + 40; y++) if (document.elementFromPoint(r.left + r.width / 2, y)?.closest('.filter-toggle')) n++;
+        return n >= 43;
       });
       assert(hit, `${w}px: 44px target not hittable`);
       await ctx.close();
