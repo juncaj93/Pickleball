@@ -56,23 +56,20 @@ export interface HeldRow {
  * X (server/dismissals.ts) and (Zip 185) the weekly look's answer (server/house.ts), in the same statement.
  */
 export const venmoHomeRead = (groupId: string, nowMs: number): ReadSpec => ({
-  sql: `SELECT 'seen' AS what, player_id, session_id, tournament_id, amount_cents, NULL AS id, NULL AS payer, NULL AS note, NULL AS subject, received_at, 0 AS second, NULL AS reason
-        FROM venmo_seen WHERE group_id = ?1 AND result = 'would_mark' AND received_at > ?2
+  // At most FIVE lists in one query: Cloudflare refuses a sixth ("too many terms in compound SELECT"), and then every card is gone.
+  sql: `SELECT CASE WHEN result = 'would_mark' THEN 'seen' ELSE 'mail' END AS what, player_id, session_id, tournament_id, amount_cents, NULL AS id, NULL AS payer, NULL AS note, NULL AS subject, received_at,
+          0 AS second, NULL AS reason, 0 AS ignored
+        FROM venmo_seen WHERE group_id = ?1 AND received_at > ?2 AND (result = 'would_mark' OR (result = 'marked_paid' AND player_id IS NOT NULL AND EXISTS (SELECT 1 FROM venmo_held WHERE group_id = ?1)))
         UNION ALL
-        SELECT 'held', h.player_id, h.session_id, h.tournament_id, h.amount_cents, h.id, h.payer, h.note, h.subject, h.received_at, COALESCE(e.reason = 'already_paid', 0), e.reason
+        SELECT 'held', h.player_id, h.session_id, h.tournament_id, h.amount_cents, h.id, h.payer, h.note, h.subject, h.received_at, COALESCE(e.reason = 'already_paid', 0), e.reason,
+          (SELECT COUNT(*) FROM venmo_seen i WHERE i.group_id = ?1 AND i.payer = h.payer AND i.reason LIKE '${IGNORED}%')
         FROM venmo_held h LEFT JOIN venmo_seen e ON e.id = h.id WHERE h.group_id = ?1
         UNION ALL
-        SELECT 'mail', player_id, session_id, tournament_id, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL FROM venmo_seen
-        WHERE group_id = ?1 AND result = 'marked_paid' AND player_id IS NOT NULL AND received_at > ?2 AND EXISTS (SELECT 1 FROM venmo_held WHERE group_id = ?1)
+        SELECT 'taught', player_id, NULL, NULL, NULL, NULL, payer, NULL, NULL, NULL, 0, NULL, 0 FROM venmo_senders WHERE group_id = ?1 AND player_id IS NOT NULL AND EXISTS (SELECT 1 FROM venmo_held WHERE group_id = ?1)
         UNION ALL
-        SELECT 'taught', player_id, NULL, NULL, NULL, NULL, payer, NULL, NULL, NULL, 0, NULL FROM venmo_senders WHERE group_id = ?1 AND player_id IS NOT NULL AND EXISTS (SELECT 1 FROM venmo_held WHERE group_id = ?1)
+        SELECT 'closed', NULL, NULL, NULL, NULL, alert_key, NULL, NULL, NULL, at, 0, NULL, 0 FROM alert_dismissals WHERE group_id = ?1 AND player_id = '${ORGANIZER}' AND alert_key <> '${STAMP}'
         UNION ALL
-        SELECT 'ignored', NULL, NULL, NULL, COUNT(DISTINCT i.id), NULL, i.payer, NULL, NULL, NULL, 0, NULL
-        FROM venmo_held w CROSS JOIN venmo_seen i ON i.group_id = ?1 AND i.payer = w.payer AND i.reason LIKE '${IGNORED}%' WHERE w.group_id = ?1 GROUP BY i.payer
-        UNION ALL
-        SELECT 'closed', NULL, NULL, NULL, NULL, alert_key, NULL, NULL, NULL, at, 0, NULL FROM alert_dismissals WHERE group_id = ?1 AND player_id = '${ORGANIZER}' AND alert_key <> '${STAMP}'
-        UNION ALL
-        SELECT 'house', NULL, NULL, NULL, NULL, detail, NULL, NULL, NULL, at, 0, NULL FROM task_log WHERE group_id = ?1 AND session_id IS NULL AND task = '${LOOK_TASK}' AND kind = 'mark'`,
+        SELECT 'house', NULL, NULL, NULL, NULL, detail, NULL, NULL, NULL, at, 0, NULL, 0 FROM task_log WHERE group_id = ?1 AND session_id IS NULL AND task = '${LOOK_TASK}' AND kind = 'mark'`,
   values: [groupId, new Date(nowMs - SEEN_DAYS * DAY_MS).toISOString()],
 });
 
@@ -84,14 +81,13 @@ export async function venmoHome(ctx: Ctx, groupId: string): Promise<{ seen: Venm
   const rows = await ctx.db
     .prepare(q.sql)
     .bind(...q.values)
-    .all<HeldRow & { what: 'seen' | 'held' | 'mail' | 'taught' | 'ignored' | 'closed' | 'house' }>()
+    .all<HeldRow & { what: 'seen' | 'held' | 'mail' | 'taught' | 'closed' | 'house' }>()
     .then((r) => r.results ?? [])
     .catch(() => []);
   const taught = new Map(rows.filter((r) => r.what === 'taught').map((r) => [r.payer, r.player_id]));
-  const ignored = new Map(rows.filter((r) => r.what === 'ignored').map((r) => [r.payer, Number(r.amount_cents)]));
   return {
     seen: rows.filter((r) => r.what === 'seen' && !!r.player_id).map((r) => ({ playerId: r.player_id!, sessionId: r.session_id, tournamentId: r.tournament_id, amountCents: r.amount_cents === null ? null : Number(r.amount_cents) })),
-    held: rows.filter((r) => r.what === 'held').map((r) => ({ ...r, group_id: groupId, amount_cents: Number(r.amount_cents), taught: taught.get(senderKey(r.payer ?? '')) ?? null, ignored: ignored.get(r.payer) ?? 0 })),
+    held: rows.filter((r) => r.what === 'held').map((r) => ({ ...r, group_id: groupId, amount_cents: Number(r.amount_cents), taught: taught.get(senderKey(r.payer ?? '')) ?? null, ignored: Number(r.ignored) })),
     byMail: mailMarks(rows.filter((r) => r.what === 'mail')),
     closed: rows.filter((r) => r.what === 'closed').map((r) => r.id),
     house: rows.find((r) => r.what === 'house')?.id ?? null,

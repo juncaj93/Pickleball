@@ -2,6 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import type { VenmoRow } from '../shared/venmoAutoPaid';
 import { activityText } from '../shared/activity';
+import { unionTerms } from '../dev/nodeD1';
+import { venmoHomeRead } from '../server/venmoCards';
 import { noteSays } from '../shared/venmoMail';
 import { firstNameFits, payerIs } from '../shared/venmoWho';
 import { DAY } from './harness';
@@ -837,6 +839,16 @@ describe('marked and unmarked by hand, and taps that stopped halfway (the fresh 
   it('money for somebody else is never marked by words; the mail Worker says only "unclear"', () => {
     for (const no of ['Pickleball for Cam', 'pickle for my wife', 'for Cam and me 🥒', 'Cam’s pickleball', "Cam's 🏓", 'tourney for Cam', 'pickleball for me and Cam']) expect(noteSays(no), no).toBeNull();
     for (const yes of ['pickleball for tonight', 'for pickleball', 'thanks for organizing pickleball', 'for last week’s pickleball', "Tuesday's pickleball", 'for the game 🥒', 'for Tue pickle', 'for 2 🎾', "it's pickle time", 'pickleball']) expect(noteSays(yes), yes).toBe('game');
+  });
+});
+
+describe('Cloudflare allows 5 lists in one query', () => {
+  it('the test database refuses a sixth, as Cloudflare does, and Home’s one Venmo read has at most 5', async () => {
+    const list = (n: number) => Array.from({ length: n }, (_, i) => `SELECT ${i}`).join(' UNION ALL ');
+    const w = await world();
+    expect((await w.app.env.DB.prepare(list(5)).all()).results).toHaveLength(5);
+    await expect(w.app.env.DB.prepare(list(6)).all()).rejects.toThrow('too many terms');
+    expect(unionTerms(venmoHomeRead('g', 0).sql)).toBeLessThanOrEqual(5);
   });
 });
 

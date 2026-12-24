@@ -5,6 +5,25 @@ import { join } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import type { D1Database, D1PreparedStatement, D1Result } from '../server/db';
 
+/**
+ * Cloudflare's own limits, which plain SQLite does not have (Zip 186: a query with seven joined lists passed every test here, and on Cloudflare every
+ * Venmo card and closed alert was gone from Home): at most 5 lists joined with UNION, at most 100 values.
+ */
+const known = new Map<string, number>();
+export function unionTerms(sql: string): number {
+  let most = known.get(sql);
+  if (most !== undefined) return most;
+  most = 1;
+  const at = [1];
+  for (const [t] of sql.replace(/--[^\n]*|'(?:[^']|'')*'/g, ' ').matchAll(/\(|\)|\b(?:union|except|intersect)\b/gi)) {
+    if (t === '(') at.push(1);
+    else if (t === ')') at.pop();
+    else most = Math.max(most, ++at[at.length - 1]);
+  }
+  known.set(sql, most);
+  return most;
+}
+
 class Statement implements D1PreparedStatement {
   constructor(
     private db: DatabaseSync,
@@ -17,6 +36,8 @@ class Statement implements D1PreparedStatement {
   }
 
   private args(): SQLInputValue[] {
+    if (unionTerms(this.sql) > 5) throw new Error('D1_ERROR: too many terms in compound SELECT: SQLITE_ERROR');
+    if (this.values.length > 100) throw new Error('D1_ERROR: too many SQL variables: SQLITE_ERROR');
     return this.values.map((v) => (v === undefined ? null : typeof v === 'boolean' ? Number(v) : v)) as SQLInputValue[];
   }
 

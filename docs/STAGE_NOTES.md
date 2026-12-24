@@ -11072,6 +11072,7 @@ History > Activity player filter (/api/admin/activity?player=id; older lines tha
 - Database calls (Cloudflare allows 50 per tap; tests/zip186-venmo.test.ts counts them): two games in one payment need the "Fewer database queries" switch ON, as since Zip 185.
 - ADMIN LOAD: 380.2 KB of 381.4. The Venmo rows and the Settings card load on demand; Home's one read did not grow by a call.
 - A fresh reviewer found 13 things; the worst: a mark by hand left the payment open for the sender's OTHER game. All fixed, a test for each ("the fresh review").
+- FOUND ON THE PREVIEW: Cloudflare refuses more than 5 lists joined with UNION in one query. Home's one Venmo read had grown to 7: no Venmo cards, and closed alerts came back, with every test green. Now 5, and the test database (dev/nodeD1.ts) refuses a sixth, and more than 100 values, like Cloudflare.
 - PREVIEW: /admin?step=v1 to v5 (server/zip186Test.ts, docs/PREVIEW_FAKE_DB.md).
 ## 🎾190.credit: round credit button, small pop-up, cash out link (Wed Dec 23, 2026)
 
