@@ -399,6 +399,18 @@ html[data-alert-cards] .ac-seats .dot {
   }
 }
 
+/* Zip 189: one card for several games, a line and its own buttons for each. */
+html[data-alert-cards] .ac-item {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+html[data-alert-cards] .ac-item-h {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+}
+
 /* A stack of alert cards: 10 px apart, like the mock. */
 html[data-alert-cards] .ac-stack {
   display: flex;

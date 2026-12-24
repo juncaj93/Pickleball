@@ -234,7 +234,7 @@ async function main() {
   });
 
   // ---------------------------------------------------------------- 2. press
-  await check('2. press: a card sinks about 1.5 percent under the thumb, a button shrinks to 95 percent', async () => {
+  await check('2. press: a whole card never shrinks or moves under the thumb (Zip 189), a button shrinks to 95 percent', async () => {
     const { ctx, page } = await openAdmin();
     await settle(page);
     const time = card(page, A).locator('.scard-time');
@@ -244,9 +244,7 @@ async function main() {
     await page.waitForTimeout(200);
     const sunk = await page.evaluate((id) => getComputedStyle(document.getElementById(id)).transform, `session-${A.id}`);
     await page.mouse.up();
-    assert(sunk.startsWith('matrix(0.98'), `card sinks (${sunk})`);
-    await page.waitForTimeout(250);
-    assert((await page.evaluate((id) => getComputedStyle(document.getElementById(id)).transform, `session-${A.id}`)) === 'none', 'springs back');
+    assert(sunk === 'none', `card stays still (${sunk})`);
     const btn = card(page, A).locator('button.icon-round');
     const bb = await btn.boundingBox();
     await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2);

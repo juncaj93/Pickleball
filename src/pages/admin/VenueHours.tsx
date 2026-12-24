@@ -329,19 +329,31 @@ export function VenueConflictCards({ ctx }: { ctx: AdminCtx }) {
   const list = venueConflicts(config, games, tour, tz, Date.parse(ctx.d.now));
   if (list.length === 0) return null;
   const cards = ctx.d.alertCards === true;
+  const buttonFor = (c: (typeof list)[number]) =>
+    c.kind === 'game' ? (
+      <button type="button" className={cards ? 'ac-btn ac-out' : 'btn secondary danger'} data-ac-tone="red" data-vh-cancel={c.id} onClick={() => ctx.open('cancel', c.id)}>
+        Cancel game
+      </button>
+    ) : t?.timeOpen ? (
+      <button type="button" className={cards ? 'ac-btn ac-out' : 'btn secondary'} data-vh-change-time onClick={() => window.dispatchEvent(new CustomEvent(OPEN_TOURNAMENT_TIME))}>
+        Change time
+      </button>
+    ) : null;
   return (
     <section className="stack" aria-label="Venue hours" data-venue-conflicts>
-      {list.map((c) => {
-        const button =
-          c.kind === 'game' ? (
-            <button type="button" className={cards ? 'ac-btn ac-out' : 'btn secondary danger'} data-ac-tone="red" data-vh-cancel={c.id} onClick={() => ctx.open('cancel', c.id)}>
-              Cancel game
-            </button>
-          ) : t?.timeOpen ? (
-            <button type="button" className={cards ? 'ac-btn ac-out' : 'btn secondary'} data-vh-change-time onClick={() => window.dispatchEvent(new CustomEvent(OPEN_TOURNAMENT_TIME))}>
-              Change time
-            </button>
-          ) : null;
+      {/* Zip 189: two or more share one card, a row each. */}
+      {cards && list.length > 1 ? (
+        <AlertCard tone="amber" icon="clock" titleAs="h3" title={`${list.length} times outside venue hours`} data={{ 'data-venue-conflict': 'many' }}>
+          {list.map((c) => (
+            <div className="ac-item" key={c.key} data-vh-row={c.kind}>
+              <p className="ac-item-h">{c.title}</p>
+              <div className="ac-sub">{c.sub}</div>
+              <div className="ac-actions">{buttonFor(c)}</div>
+            </div>
+          ))}
+        </AlertCard>
+      ) : list.map((c) => {
+        const button = buttonFor(c);
         if (cards) {
           return <AlertCard key={c.key} tone="amber" icon="clock" titleAs="h3" title={c.title} sub={c.sub} label={`${c.title} ${c.sub}`} data={{ 'data-venue-conflict': c.kind }} actions={button ?? undefined} />;
         }

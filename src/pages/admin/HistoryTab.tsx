@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { activityText, cleanActivity, doneByOthers, foldAutoCredit, highlightNew } from '../../../shared/activity';
 import type { ActivityEntry, ActivityPage, AdminSessionView } from '../../../shared/api';
-import { formatDateTime, formatShortDate, formatTime, formatTimeRange } from '../../../shared/time';
+import { formatDateTime, formatShortDate, formatTimeRange } from '../../../shared/time';
 import { api, ApiError, storageGet, storageSet } from '../../lib';
 import { Empty, ErrorState, FilterIcon, Sheet, Spinner } from '../../ui';
 import type { AdminCtx } from '../Admin';
+import { ActivityDays } from './ActivityDays';
 import { SessionCard } from './Sessions';
 import { TournamentHistory } from './TournamentHistory';
 import { SkillsHistory } from './SkillsHistory';
@@ -76,17 +77,6 @@ function HistoryTabClassic({ ctx }: { ctx: AdminCtx }) {
   );
 }
 
-/**
- * Admin screens, round 2 (ADMIN_R2): an entry done by someone other than the organizer is highlighted (a player's own tap, for example).
- * `data-by-other` is the highlight's hook; the words "By a player" are for screen readers, so color is not the only cue.
- */
-function otherMark(ctx: AdminCtx, e: ActivityEntry): { className?: string; 'data-by-other'?: string } {
-  return ctx.d.adminR2 === true && doneByOthers(e) ? { className: 'a-other', 'data-by-other': 'yes' } : {};
-}
-function otherNote(ctx: AdminCtx, e: ActivityEntry) {
-  return ctx.d.adminR2 === true && doneByOthers(e) ? <span className="sr-only">By someone else: </span> : null;
-}
-
 /** "Finalize", "All paid", "2 unpaid", or nothing when nobody owed anything. */
 function moneyStatus(s: AdminSessionView): { text: string; tone: 'ok' | 'warn' } | null {
   if (s.state.flags.canceled) return null;
@@ -95,12 +85,6 @@ function moneyStatus(s: AdminSessionView): { text: string; tone: 'ok' | 'warn' }
   if (owing.length) return { text: `${owing.length} unpaid`, tone: 'warn' };
   if (s.roster.some((r) => !r.isOrganizer && r.status === 'confirmed' && r.paymentStatus === 'paid')) return { text: 'All paid', tone: 'ok' };
   return null;
-}
-
-/** Zip 184: each date once: the day sits above the first line of that day, and every line shows only its time. */
-function dayHead(items: ActivityEntry[], i: number, tz: string) {
-  const day = formatShortDate(items[i].createdAt, tz);
-  return i > 0 && formatShortDate(items[i - 1].createdAt, tz) === day ? null : <span className="a-day">{day}</span>;
 }
 
 function PastSessions({ ctx }: { ctx: AdminCtx }) {
@@ -189,18 +173,16 @@ function Activity({ ctx }: { ctx: AdminCtx }) {
   if (entries.length === 0) return <Empty>Nothing has happened yet.</Empty>;
   return (
     <>
-      <ul className="card activity-list" aria-label="Activity">
-        {foldAutoCredit(entries).map((e, i, all) => (
-          <li key={e.id} {...otherMark(ctx, e)}>
-            {dayHead(all, i, tz)}
-            {otherNote(ctx, e)}
-            <span className="a-text">{activityText(e, tz, organizer)}</span>
-            <time className="a-time" dateTime={e.createdAt}>
-              {formatTime(e.createdAt, tz)}
-            </time>
-          </li>
-        ))}
-      </ul>
+      {/* Admin screens, round 2 (ADMIN_R2): an entry done by someone other than the organizer is highlighted, and screen readers hear it. */}
+      <ActivityDays
+        entries={foldAutoCredit(entries)}
+        label="Activity"
+        tz={tz}
+        organizer={organizer}
+        text={(e) => activityText(e, tz, organizer)}
+        marked={(e) => ctx.d.adminR2 === true && doneByOthers(e)}
+        note="By someone else: "
+      />
       {more && (
         <button className="btn ghost block" disabled={busy} onClick={() => load(entries[entries.length - 1].createdAt)}>
           {busy ? 'Loading…' : 'Older'}
@@ -389,18 +371,15 @@ function ActivityV2({
   const freshIds = new Set(fresh.map((e) => e.id));
   const old = fresh.length ? rows.filter((e) => !freshIds.has(e.id)) : rows;
   const list = (items: ActivityEntry[], label: string) => (
-    <ul className="card activity-list" aria-label={label}>
-      {items.map((e, i) => (
-        <li key={e.id} {...(rework ? (highlightNew(e, freshIds.has(e.id)) ? { className: 'a-other', 'data-by-other': 'yes' } : {}) : otherMark(ctx, e))}>
-          {dayHead(items, i, tz)}
-          {rework ? (highlightNew(e, freshIds.has(e.id)) ? <span className="sr-only">New, by someone else: </span> : null) : otherNote(ctx, e)}
-          <span className="a-text">{activityText(e, tz, organizer, nameOf ? { names: nameOf } : {})}</span>
-          <time className="a-time" dateTime={e.createdAt}>
-            {formatTime(e.createdAt, tz)}
-          </time>
-        </li>
-      ))}
-    </ul>
+    <ActivityDays
+      entries={items}
+      label={label}
+      tz={tz}
+      organizer={organizer}
+      text={(e) => activityText(e, tz, organizer, nameOf ? { names: nameOf } : {})}
+      marked={(e) => (rework ? highlightNew(e, freshIds.has(e.id)) : ctx.d.adminR2 === true && doneByOthers(e))}
+      note={rework ? 'New, by someone else: ' : 'By someone else: '}
+    />
   );
   const filter = (
     <button type="button" className={`hist-filter${one.who ? ' on' : ''}`} onClick={() => setPicking(true)} aria-haspopup="dialog" data-history-filter>
