@@ -2,7 +2,7 @@
  *
  *   node e2e/zip182.cjs      (pictures go to .data/zip182-shots; also run by npm run test:e2e -- zip182)
  *
- *   A  "$14.00 from Parker Fake" / "Already paid · ...": one amber card, only an X, light and dark, 390 and 320 px. The X takes it off both phones.
+ *   A  "Parker Fake sent $14" / "Already paid · ...": one amber card, only an X, light and dark, 390 and 320 px. The X takes it off both phones.
  *   B  An X on the "haven't paid" card on one phone: gone on the other open one by itself; Undo brings it back on both. The badge agrees.
  *   C  The read-only PIN: its X hides the card on that phone only, sends nothing, and the organizer still has the card.
  *   E  The credit alert: "$6 for you, $6 for Cam", and Lee, who did not play, gets $14.
@@ -45,7 +45,7 @@ async function check(name, fn) {
         const { page, ctx, errors } = await b.adminHome({ width, scheme, dsf: 2 });
         await second(page).waitFor({ timeout: 10000 });
         const t = flat(await second(page).innerText());
-        assert(/^\$14\.00 from Parker Fake Already paid · Wed, Dec 23$/.test(t), t);
+        assert(/^Parker Fake sent \$14 Already paid · Wed, Dec 23$/.test(t), t);
         assert((await second(page).locator('button, a').count()) === 1 && (await second(page).locator('[data-dismiss]').count()) === 1, 'only the X');
         await b.noWider(page, 'admin Home');
         await second(page).screenshot({ path: path.join(SHOTS, `A-${scheme}-${width}.png`) });

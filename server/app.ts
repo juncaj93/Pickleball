@@ -199,7 +199,7 @@ route('PUT', '/api/admin/venmo-request-switch', admin.setVenmoRequestSwitch);
 route('PUT', '/api/admin/venmo-auto-paid-switch', setVenmoAutoPaidSwitch);
 route('GET', '/api/admin/venmo', venmoList);
 route('GET', '/api/admin/venmo/:id', venmoPaid);
-// Zip 175: the Home card of a Venmo payment the site could not match (Mark paid, Pick who, Ignore).
+// Zip 175: the Home card of a Venmo payment the site could not match (its buttons are Zip 186's: server/venmoTap.ts).
 route('POST', '/api/admin/venmo-card/:id', venmoTap);
 // Zip 182: an X on an admin Home card, for all of the organizer's devices.
 route('POST', '/api/admin/alerts-dismiss', organizerAlertsDismiss);

@@ -341,16 +341,14 @@ async function main() {
       await tab(o.page, 'Settings');
       await o.page.locator('details[data-section="advanced"] > summary').click();
       const sum = o.page.locator('[data-hidden-games] > summary');
+      // Zip 186: one shaded box of plain rows, the count at the right edge, no caret.
       const g = await sum.evaluate((el) => {
         const note = el.querySelector('.set-note').getBoundingClientRect();
-        const title = el.firstElementChild.getBoundingClientRect();
-        const after = getComputedStyle(el, '::after');
         const sr = el.getBoundingClientRect();
-        return { noteRight: note.right, titleRight: title.right, sumRight: sr.right, chevW: parseFloat(after.fontSize), text: el.innerText.replace(/\n/g, ' ').trim() };
+        return { gap: Math.abs(sr.right - note.right), caret: getComputedStyle(el, '::after').content, text: el.innerText.replace(/\s+/g, ' ').trim() };
       });
-      // The count belongs to the title (a dot and the number right after it) and the chevron sits at the far edge, well clear of it.
-      assert(/^Hidden games · \d+/.test(g.text.replace('›', '').trim()) || /Hidden games\s+·\s+\d+/.test(g.text), `reads "Hidden games · n": ${g.text}`);
-      assert(g.sumRight - g.noteRight >= 20, `room between the count and the chevron at ${width} ${scheme}: ${Math.round(g.sumRight - g.noteRight)}px`);
+      assert(/^Hidden games \d+/.test(g.text), `reads "Hidden games n": ${g.text}`);
+      assert(g.gap <= 14 && (g.caret === 'none' || g.caret === 'normal'), `the count is at the edge at ${width} ${scheme}: ${JSON.stringify(g)}`);
       await noOverflow(o.page, `settings ${width}`);
       if (width === 320) await shot(o.page, 'hidden-games-count-320-dark');
       await o.ctx.close();

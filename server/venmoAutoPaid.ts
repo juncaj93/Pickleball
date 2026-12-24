@@ -122,7 +122,7 @@ async function findGame(ctx: Ctx, group: GroupRow, games: SessionRow[], playerId
     }
     else if (row && row.status === 'confirmed') seats.push({ session: s, roster });
   }
-  // Exactly one game: two games that day with this player in both is not a match (Alex marks it; Pick who opens the first).
+  // Exactly one game: two games that day with this player in both is not a match (Alex picks the game).
   if (seats.length + fees.length > 1) return { why: 'two_games', sessionId: (seats[0]?.session ?? fees[0]).id };
   if (fees.length) return { why: feePaid ? 'already_paid' : 'late_fee', playerId, sessionId: fees[0].id };
   if (!seats.length) return games.length === 1 ? { why: 'not_in_game', playerId, sessionId: games[0].id } : { why: 'not_in_game' };
@@ -210,7 +210,7 @@ async function findOne(ctx: Ctx, group: GroupRow, pay: Pay): Promise<Verdict> {
   }
   const games = note.kind === 'game' ? await gamesOn(ctx, group, note, pay.paidAtMs) : [];
   const who = whoIs(players, note.name, pay.payer);
-  // Not sure who: Pick who opens that day's game, when there is one.
+  // Not sure who: that day's game is kept with the row, when there is one.
   const game = games.length ? { sessionId: games[0].id } : {};
   if ('why' in who) return { why: who.why, ...game };
   // The organizer pays the venue, never the group.

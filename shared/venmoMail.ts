@@ -13,7 +13,7 @@
 //  6. (Zip 175) The Transaction ID in the body is the payment's ID: 19 digits on the "paid you" email, 17 capital letters and digits on the "to your
 //     Venmo account" one (only digits were read before, so Justin's, Dec 20, and Brandon's, Dec 21, were refused). An email with no single
 //     Transaction ID is NOT refused any more either: its ID is then made from Venmo's own signature (signatureId), so the same email forwarded twice still counts once. An email whose
-//     body does not show the subject's amount is passed on as `sure: false`: never marked by itself, only shown to Alex.
+//     body does not show the subject's amount is passed on as `sure: false`: never marked by itself, only shown to Alex (Settings > Venmo, and on Home by Zip 186's rule).
 //  7. Paid within the last 7 days (the signature's own time, else the Date header) and not in the future.
 // The amount comes from the signed subject. The note is a line of the body that is EXACTLY one of the site's notes (game or ticket); any other
 // note (a cafe, a friend, a sale) is passed on as null: the words of a personal note never leave the Worker. Zip 185: only a yes or no goes with it,
@@ -21,7 +21,7 @@
 // the note is about a game or a tournament (noteSays).
 //
 // Zip 175: a genuine Venmo email (every check above but the subject) whose subject has "paid" and a dollar amount in a shape nobody has seen is
-// passed on as "unknown" (never marked, shown to Alex with its subject). Every other Venmo email ("You paid ...", transfers) stays quiet.
+// passed on as "unknown" (never marked, shown in Settings > Venmo). Every other Venmo email ("You paid ...", transfers) stays quiet.
 import { verifyDkim, type DkimKeyLookup } from './dkim';
 import { clean, collect, cut, decodeWords, latin1, split, tidy } from './lightMime';
 import { bareAddress, htmlToLines, textToLines } from './waitlistEmail';

@@ -3,7 +3,8 @@
  *
  *   A  player Home (a phone that picked Vic), first open: at most 2 calls (/api/status and /api/group, side by side). Never more.
  *   B  admin Home, first open: exactly 1 call (/api/admin/dashboard).
- *   C  admin tabs: Players, Money, Settings and Home again ask nothing new; History asks 1 (/api/admin/activity).
+ *   C  admin tabs: Players, Money and Home again ask nothing new; History asks 1 (/api/admin/activity); Settings asks 1 since Zip 186
+ *      (/api/admin/venmo, the last two Venmo payments, read only when Settings opens).
  *   D  a player screen left open: its checks are the one tiny "did anything change?" call (/api/group/version), never the full load,
  *      while nothing changes.
  *
@@ -12,7 +13,7 @@
  */
 const { boot, assert } = require('./zip74-boot.cjs');
 
-const LIMITS = { playerHome: 2, adminHome: 1, historyTab: 1 };
+const LIMITS = { playerHome: 2, adminHome: 1, historyTab: 1, settingsTab: 1 };
 let passed = 0;
 let failed = 0;
 async function check(name, fn) {
@@ -60,7 +61,7 @@ const atMostTwice = (calls) => kinds(calls).every((k) => calls.filter((c) => c =
       await ctx.close();
     });
 
-    await check(`B admin Home, first open: exactly ${LIMITS.adminHome} server call; C tabs ask nothing new except History (${LIMITS.historyTab})`, async () => {
+    await check(`B admin Home, first open: exactly ${LIMITS.adminHome} server call; C tabs ask nothing new except History (${LIMITS.historyTab}) and Settings (${LIMITS.settingsTab})`, async () => {
       const { ctx, page, errors } = await b.newPage({ width: 390, organizer: true });
       const calls = listen(page);
       await page.goto(b.BASE + '/admin');
@@ -72,7 +73,7 @@ const atMostTwice = (calls) => kinds(calls).every((k) => calls.filter((c) => c =
         await page.locator('nav.tabbar button', { hasText: tab }).first().click();
         await page.waitForTimeout(1500);
         const extra = calls.filter((c) => c !== 'GET /api/admin/version');
-        const limit = tab === 'History' ? LIMITS.historyTab : 0;
+        const limit = tab === 'History' ? LIMITS.historyTab : tab === 'Settings' ? LIMITS.settingsTab : 0;
         assert(kinds(extra).length <= limit && atMostTwice(extra), `${tab} tab made ${kinds(extra).length} different calls: ${extra.join(', ')}`);
       }
       assert(errors.length === 0, `page errors: ${errors.join(' | ')}`);

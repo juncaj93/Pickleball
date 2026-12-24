@@ -2,7 +2,7 @@
  *
  *   node e2e/zip159.cjs      (also run by npm run test:e2e -- zip159)
  *
- *   - Settings > Feature switches has the row, OFF, with one short status line (readable, no sideways scroll, no page errors);
+ *   - Settings > Feature switches has the row, OFF, with no line under it since Zip 186 (no sideways scroll, no page errors);
  *   - the mail door refuses a wrong secret;
  *   - OFF: an exact email is recorded as "would mark paid" and the seat stays unpaid;
  *   - ON (tapped in Settings): a wrong amount does nothing, the exact one marks the seat paid, History says "Venmo email marked ... paid".
@@ -45,23 +45,6 @@ function liveVars() {
   for (const m of top.matchAll(/^([A-Z_][A-Z0-9_]*)\s*=\s*"([^"]*)"/gm)) if (m[1] !== 'SITE_URL') out[m[1]] = m[2];
   return out;
 }
-const parseRgb = (s) => {
-  const m = /rgba?\(([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)/.exec(s || '');
-  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
-};
-const lum = (c) => {
-  const f = (v) => {
-    const s = v / 255;
-    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
-  };
-  return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
-};
-const contrast = (a, b) => {
-  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
-};
-
-
 async function main() {
   const dbFile = path.join(ROOT, '.data', `zip159-${PORT}.sqlite`);
   mkdirSync(path.join(ROOT, '.data'), { recursive: true });
@@ -158,25 +141,12 @@ async function main() {
   const pay = (over = {}) => ({ kind: 'payment', txnId: String(++txn), amountCents: world.r.owesCents, payer: `${world.r.name.split(' ')[0]} Testperson`, note, paidAtMs: NOW_MS, ...over });
 
   for (const scheme of ['light', 'dark']) {
-    await check(`${scheme}: Settings > Feature switches has "Venmo auto-paid", OFF, one short status line, no overflow`, async () => {
+    await check(`${scheme}: Settings > Feature switches has "Venmo auto-paid", OFF, no line under it, no overflow`, async () => {
       const { ctx, page, row, errors } = await openSettings(scheme);
       const sw = row.locator('[data-venmo-auto-paid-all]');
       assert((await sw.isChecked()) === false, 'switch is OFF');
       assert((await row.locator('.set-name').innerText()).includes('Venmo auto-paid'), 'label');
-      const line = (await row.locator('[data-venmo-status]').innerText()).trim();
-      assert(line === 'No Venmo email yet' || / · /.test(line), `status line: "${line}"`);
-      const c = await row.locator('[data-venmo-status]').evaluate((el) => {
-        const bgOf = (n) => {
-          for (let x = n; x; x = x.parentElement) {
-            const b = getComputedStyle(x).backgroundColor;
-            if (b && b !== 'rgba(0, 0, 0, 0)' && b !== 'transparent') return b;
-          }
-          return 'rgb(255, 255, 255)';
-        };
-        return { fg: getComputedStyle(el).color, bg: bgOf(el) };
-      });
-      const ratio = contrast(parseRgb(c.fg), parseRgb(c.bg));
-      assert(ratio >= 4.5, `status line contrast ${ratio.toFixed(2)} (${c.fg} on ${c.bg})`);
+      assert((await row.locator('[data-venmo-status]').count()) === 0, 'the row has no line of its own (Zip 186: Settings > Venmo)');
       const o = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
       assert(o.sw <= o.cw + 1, `sideways overflow ${o.sw} > ${o.cw}`);
       assert(errors.length === 0, `page errors: ${errors.join(' | ')}`);
@@ -189,16 +159,18 @@ async function main() {
     assert(r.status === 401, `status ${r.status}`);
   });
 
-  await check('OFF: an exact match is only "would mark paid"; the seat stays unpaid; the row shows it', async () => {
+  await check('OFF: an exact match is only "would mark paid"; the seat stays unpaid; Settings > Venmo shows it', async () => {
     const r = await mail(pay());
     assert(r.status === 200 && r.data.result === 'would_mark', JSON.stringify(r));
     const { ctx, page, row } = await openSettings('light');
-    const line = (await row.locator('[data-venmo-status]').innerText()).trim();
-    assert(line.endsWith(`${world.r.name} $${(world.r.owesCents / 100).toFixed(2)} ${dayWords(world.s.startsAt)}: would mark paid`), `line: "${line}"`);
+    void row;
+    await page.locator('[data-venmo-list="ready"]').waitFor({ timeout: 10000 });
+    const line = (await page.locator('[data-venmo-row]').first().innerText()).replace(/\s+/g, ' ').trim();
+    console.log('      ' + line);
+    assert(line.startsWith(`${world.r.name.split(' ')[0]} Testperson Not marked`) && line.includes(`$${world.r.owesCents / 100}`), `line: "${line}"`);
     const dash = await (await ctx.request.get(BASE + '/api/admin/dashboard')).json();
     const seat = dash.sessions.find((s) => s.id === world.s.id).roster.find((x) => x.playerId === world.r.playerId);
     assert(seat.paymentStatus === 'unpaid', `seat ${seat.paymentStatus}`);
-    void page;
     await ctx.close();
   });
 
