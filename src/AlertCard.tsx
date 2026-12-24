@@ -98,13 +98,14 @@ const FIT_MIN_PX = 13.5;
 const FIT_FROM_WIDTH = 360;
 
 /**
- * Keeps a title on one line on screens 360 px and wider: when it would wrap, the font steps down by half a pixel (no lower than 13.5 px).
+ * Keeps a title on one line on screens 360 px and wider: when it would wrap, the font steps down by half a pixel (no lower than 13.5 px;
+ * still two lines there: the full size on two lines).
  * On a narrower screen it keeps its size and wraps into two balanced lines (CSS text-wrap: balance). Look only; re-checked when the card
  * changes size or its words change.
  */
 export function useFitTitle(ref: RefObject<HTMLElement | null>) {
   // What the last fit was done for: the words and the room. A redraw with the same words and width does nothing (no layout work).
-  const done = useRef<{ text: string | null; width: number }>({ text: null, width: -1 });
+  const done = useRef<{ text: string | null; width: number; two?: boolean }>({ text: null, width: -1 });
   const fit = (el: HTMLElement) => {
     // offsetHeight is the laid-out size (a card that is still scaling in its entrance animation measures right).
     const lines = () => el.offsetHeight / (parseFloat(getComputedStyle(el).lineHeight) || 1);
@@ -112,7 +113,7 @@ export function useFitTitle(ref: RefObject<HTMLElement | null>) {
     if (!el.offsetHeight) return;
     const room = el.parentElement?.offsetWidth ?? 0;
     // The same words and room: nothing to do, unless a full-size title wraps (an earlier fit measured before the layout settled).
-    if (done.current.text === el.textContent && Math.abs(done.current.width - room) < 0.5 && (el.style.fontSize !== '' || lines() <= 1.5 || window.innerWidth < FIT_FROM_WIDTH)) return;
+    if (done.current.text === el.textContent && Math.abs(done.current.width - room) < 0.5 && (done.current.two || el.style.fontSize !== '' || lines() <= 1.5 || window.innerWidth < FIT_FROM_WIDTH)) return;
     done.current = { text: el.textContent, width: room };
     el.style.fontSize = '';
     if (window.innerWidth < FIT_FROM_WIDTH) return;
@@ -120,6 +121,11 @@ export function useFitTitle(ref: RefObject<HTMLElement | null>) {
     while (lines() > 1.5 && size - 0.5 >= FIT_MIN_PX) {
       size -= 0.5;
       el.style.fontSize = `${size}px`;
+    }
+    // Zip 194: two lines even at the smallest: the full size then, as every other card's title (it was small AND on two lines).
+    if (el.style.fontSize && lines() > 1.5) {
+      el.style.fontSize = '';
+      done.current.two = true;
     }
   };
   // Every redraw: cheap unless the words changed.
