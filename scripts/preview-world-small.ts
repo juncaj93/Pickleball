@@ -16,7 +16,6 @@ import { holidayFor } from '../shared/holidays';
 import { testDates } from '../server/tournamentTest';
 import { todayKey } from '../server/tournament';
 import { ZIP133_IDS } from '../server/zip133Test';
-import { ZIP182_PAYMENT } from '../server/zip182Test';
 import { ZIP141_SAT, ZIP141_TOURNAMENT } from '../server/zip141Test';
 
 const HOUR = 3_600_000;
@@ -113,7 +112,7 @@ export async function buildSmallPreview(
   /** `zip63`: Zip 60's profile, then the Tournament test page's "Countdown: 2 days left" stage (tickets open, 6 paid; Vic sees the pay countdown). */
   /** `zip60`: Zip 60's profile (the players vote the format): the Zip 55 profile with NO tournament open (Alex taps Create, the default is "Let players vote"; the Tournament test page has the vote stages). */
   /** `zip66`: one more of last month's games, played by Vic, Reese, Rowan and Wren (Zip 66's "Not signed up" row: who played lately). */
-  opts: { calm?: boolean; zip49?: boolean; zip51?: boolean; zip55?: boolean; zip56?: boolean; zip60?: boolean; zip63?: boolean; zip66?: boolean; zip133?: boolean; zip140?: boolean; zip141?: boolean; zip145?: boolean; zip169?: boolean; zip172?: boolean; zip179?: boolean; zip182?: boolean; zip183?: boolean } = {},
+  opts: { calm?: boolean; zip49?: boolean; zip51?: boolean; zip55?: boolean; zip56?: boolean; zip60?: boolean; zip63?: boolean; zip66?: boolean; zip133?: boolean; zip140?: boolean; zip141?: boolean; zip145?: boolean; zip169?: boolean; zip172?: boolean; zip179?: boolean; zip182?: boolean; zip183?: boolean; zip186?: boolean } = {},
 ): Promise<Seed> {
   const keep: string[] = [];
   /** Zip 38 (Christmas skin): the games the player screens need to show it (tonight, tomorrow); kept in the calm profile, hidden from the organizer's lists. */
@@ -936,6 +935,16 @@ export async function buildSmallPreview(
       }
       summary.unshift('Zip 179 (start here): tomorrow 5 PM, Parker is Paid. Players, Parker, Add a guest (up to 3): Parker’s own card shows Pay $14 again. Two games that ended today wait for Finalize: finalize one, then Players > Parker > Add a guest');
     }
+    // Zip 186 (🎾186.venmo): opens on step v1 (its payments live in tables the backup file leaves out: venmoRows below).
+    if (opts.zip186) {
+      w.env.PREVIEW_CALM = 'on';
+      try {
+        await w.org.ok('POST', '/api/admin/tournament-test', { stage: 'zip186_v1' });
+      } finally {
+        delete w.env.PREVIEW_CALM;
+      }
+      summary.unshift('Zip 186 (start here): Settings > Venmo: Parker marked by itself, Vic not. The same card on Home. More: /admin?step=v1 to v5');
+    }
     // Zip 182 (🎾182.followups): the "182" stage. Its payment lives in two tables the backup file leaves out, so those rows are written below.
     if (opts.zip182) {
       w.env.PREVIEW_CALM = 'on';
@@ -958,17 +967,14 @@ export async function buildSmallPreview(
   await w.settle();
   // Zip 56: the backup file (version 3) carries the tournament tables, so they go back with everything else (no second copy: a full
   // tournament's 12-spot cap would refuse a second insert of its spots).
-  const sql = wipeExtras() + (backupToSql(backup) as string) + extraRows(w) + smallSwitchRows(N, !!opts.zip55) + calmSql + (opts.zip182 ? venmoRows(w) : '');
+  const sql = wipeExtras() + (backupToSql(backup) as string) + extraRows(w) + smallSwitchRows(N, !!opts.zip55) + calmSql + (opts.zip182 || opts.zip186 ? venmoRows(w) : '');
   return { sql, summary };
 }
 
-/** Zip 182: the stage's second payment (venmo_seen and venmo_held are not in the backup file). */
+/** The stage's Venmo payments (these tables are not in the backup file). */
 function venmoRows(w: World): string {
   const lit = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v === 'number' ? String(v) : `'${String(v).replace(/'/g, "''")}'`);
   return ['venmo_seen', 'venmo_held', 'venmo_senders']
-    .map((t) => {
-      const row = w.db.raw.prepare(`SELECT * FROM ${t} WHERE id = ?`).get(ZIP182_PAYMENT) as Record<string, unknown>;
-      return `INSERT INTO ${t} (${Object.keys(row).join(', ')}) VALUES (${Object.values(row).map(lit).join(', ')});\n`;
-    })
+    .flatMap((t) => (w.db.raw.prepare(`SELECT * FROM ${t}`).all() as Record<string, unknown>[]).map((row) => `INSERT INTO ${t} (${Object.keys(row).join(', ')}) VALUES (${Object.values(row).map(lit).join(', ')});\n`))
     .join('');
 }

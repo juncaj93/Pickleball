@@ -226,7 +226,7 @@ describe('who and which game', () => {
     expect((await w.tap(c.id, 'apply')).data).toEqual({ ok: true, changed: true });
     expect(w.seat(w.games[0].id, 'Blair')).toMatchObject({ payment_status: 'paid', payment_amount_cents: 1400 });
   });
-  it('no game that day; not in the group; a personal payment: cards', async () => {
+  it('no game that day; not in the group; a personal payment: only the last has no card', async () => {
     const w = await world();
     expect(await w.send({ from: 'Blair Stone', amount: '$14.00', note: 'Pickleball Sat Nov 7 - Blair' })).toMatchObject(card('no_game'));
     expect(await w.send({ from: 'Jo Nobody', amount: '$14.00', who: 'Jo' })).toMatchObject(card('not_in_group'));
@@ -234,8 +234,9 @@ describe('who and which game', () => {
     expect(r).toMatchObject(card('not_player'));
     // Its words never left the mail Worker.
     expect(JSON.stringify(r.sent)).not.toContain('coffee');
-    expect(JSON.stringify(w.held())).not.toContain('coffee');
-    expect(await w.cards()).toHaveLength(3);
+    expect(JSON.stringify(w.log())).not.toContain('coffee');
+    // Alex, Dec 23: random money is only in the Settings list.
+    expect((await w.cards()).map((c) => c.payer).sort()).toEqual(['Blair Stone', 'Jo Nobody']);
   });
   it('already paid: no card', async () => {
     const w = await world();

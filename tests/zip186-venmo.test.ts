@@ -32,6 +32,7 @@ async function vic(games = [0, 1], extra: string[] = []) {
   const [row] = await w.rows();
   return { w, row };
 }
+const more = async (w: World, id: string) => (await w.organizer.call('GET', `/api/admin/venmo/${id}`)).data;
 const fit = (r: VenmoRow, name: string, sessionId?: string) => r.pick!.fits.find((f) => f.name === name && (!sessionId || f.sessionId === sessionId))!;
 const applyBody = (f: { playerId: string; sessionId?: string; tournamentId?: string }, more = {}) => ({ action: 'apply', playerId: f.playerId, sessionId: f.sessionId, tournamentId: f.tournamentId, ...more });
 
@@ -45,7 +46,7 @@ describe('the Venmo card in Settings', () => {
     const rows = await w.rows();
     expect(rows).toMatchObject([
       { name: 'Blair Stone', cents: 1400, state: 'paid', mine: true, status: expect.stringMatching(/^(Tue|Thu), \w{3} \d+ game$/) },
-      { name: 'Dana Reed', cents: 650, state: 'open', status: 'Not marked · not a player' },
+      { name: 'Dana Reed', cents: 650, state: 'ignored', aside: 'quiet', status: 'Ignored' },
     ]);
     expect(JSON.stringify([rows, w.log(), w.held()])).not.toMatch(/coffee|dinner/);
     expect(w.log().map((r) => r.payer)).toEqual(['Vic Lane', 'Dana Reed', 'Blair Stone']);
@@ -93,7 +94,7 @@ describe('what is offered', () => {
     // A stranger, and exactly one player owes exactly that.
     const w = await world({ players: ['Vic'] });
     await w.join(w.games[0].id, 'Vic');
-    await w.send({ from: 'Robin Vale', amount: '$14.00', note: 'x' });
+    await w.send({ from: 'Robin Vale', amount: '$14.00', note: 'pickle' });
     const [r] = await w.rows();
     expect(r).toMatchObject({ status: 'Not marked · not a player', pick: { likely: 0 } });
     expect(r.pick!.player).toBeUndefined();
@@ -104,7 +105,7 @@ describe('what is offered', () => {
     for (const amount of ['$13.00', '$15.00', '$28.00', '$7.00']) {
       await w.send({ from: 'Vic Lane', amount, note: 'x' });
       const [r] = await w.rows();
-      expect(r.pick, amount).toMatchObject({ player: { name: 'Vic' }, fits: [] });
+      expect(r.pick ?? (await more(w, r.id)).pick, amount).toMatchObject({ player: { name: 'Vic' }, fits: [] });
       const before = money(w);
       expect((await w.act(r.id, { action: 'apply', playerId: w.byName.Vic, sessionId: w.games[0].id })).status).toBe(409);
       expect((await w.act(r.id, { action: 'apply', playerId: w.byName.Alex, sessionId: w.games[0].id })).status).toBe(409);
@@ -116,9 +117,9 @@ describe('what is offered', () => {
     await w.credit('Casey', 500);
     await w.join(w.games[0].id, 'Vic', 'Casey');
     await w.guest(w.games[0].id, 'Vic', 'Pat');
-    await w.send({ from: 'Robin Vale', amount: '$28.00', note: 'x' });
+    await w.send({ from: 'Robin Vale', amount: '$28.00', note: 'pickle' });
     expect((await w.rows())[0].pick!.fits.map((f) => f.name)).toEqual(['Vic']);
-    await w.send({ from: 'Robin Vale', amount: '$9.00', note: 'x' });
+    await w.send({ from: 'Robin Vale', amount: '$9.00', note: 'pickle' });
     const [r] = await w.rows();
     expect(r.pick!.fits.map((f) => f.name)).toEqual(['Casey']);
     ok(await w.act(r.id, applyBody(r.pick!.fits[0])));
@@ -274,7 +275,6 @@ describe('Not pickleball and Change game', () => {
     w.app.advance(MIN);
     return { w, before, row: (await w.rows())[0] };
   };
-  const more = async (w: World, id: string) => (await w.organizer.call('GET', `/api/admin/venmo/${id}`)).data;
   it('an automatic one: the words say what is owed again, and exactly that comes back', async () => {
     const { w, before, row } = await auto();
     const o = await more(w, row.id);
@@ -483,7 +483,7 @@ describe('remembering a sender (E)', () => {
     for (const i of [0, 1]) await w.join(w.games[i].id, 'Vic', 'Cam', 'Robin');
     const send = async (from: string) => {
       w.app.advance(MIN);
-      await w.send({ from, amount: '$14.00', note: 'x' });
+      await w.send({ from, amount: '$14.00', note: 'dinner + pickle ' });
       return (await w.rows())[0];
     };
     const a = await send('Vic Lane');
@@ -519,9 +519,9 @@ describe('remembering a sender (E)', () => {
   it('Always ignore: only on the 3rd payment of someone who is no player, and only if tapped', async () => {
     const w = await world();
     await w.join(w.games[0].id, 'Blair');
-    const send = async (note = 'x') => {
+    const send = async (note = 'pickle', amount = '$20.00') => {
       w.app.advance(MIN);
-      const r = await w.send({ from: 'Dana Reed', amount: '$20.00', note });
+      const r = await w.send({ from: 'Dana Reed', amount, note });
       return { r, row: (await w.rows())[0], cards: await w.cards() };
     };
     for (let i = 0; i < 2; i++) {
@@ -535,36 +535,141 @@ describe('remembering a sender (E)', () => {
     expect(third.cards[0].pick!.always).toBe('Dana');
     ok(await w.act(third.row.id, { action: 'always_ignore' }));
     expect(senders(w)).toEqual([{ payer: 'dana reed', player_id: null, always_ignore: 1 }]);
-    // The next one: Ignored in Settings, nothing on Home.
-    const next = await send();
-    expect(next.row).toMatchObject({ state: 'ignored', status: 'Ignored' });
-    expect(next.cards).toEqual([]);
-    // With game or tournament words it always shows.
-    for (const words of ['🥒', 'tourney']) {
-      const said = await send(words);
-      expect(said.row.state).toBe('open');
-      expect(said.cards).toHaveLength(1);
-      ok(await w.act(said.row.id, { action: 'ignore' }));
+    // The next ones: Ignored in Settings, nothing on Home, whatever they say (Alex, Dec 23) and whatever they are worth.
+    for (const [words, amount] of [['x', '$20.00'], ['🥒', '$20.00'], ['tourney', '$14.00'], ['Pickleball for Blair', '$14.00']]) {
+      const next = await send(words, amount);
+      expect(next.row, words).toMatchObject({ state: 'ignored', status: 'Ignored', aside: 'always' });
+      expect(next.cards, words).toEqual([]);
     }
-    // Undo ignore turns it off.
+    // One of them can still be applied, and that does not turn it off.
+    const one = await send('🥒', '$14.00');
+    ok(await w.act(one.row.id, applyBody((await more(w, one.row.id)).pick.fits[0], { other: true })));
+    expect(paid(w, 0, 'Blair')).toBe(true);
+    // Undo ignore turns it off: that one is open in Settings, and the next one with pickleball words is a card again.
     const again = await send();
     ok(await w.act(again.row.id, { action: 'undo_ignore' }));
     expect(senders(w)).toEqual([]);
-    expect((await send()).cards).toHaveLength(2);
+    expect((await w.rows())[0].state).toBe('open');
+    expect(await w.cards()).toEqual([]);
+    expect((await send()).cards).toHaveLength(1);
   });
   it('never for a player, however often he ignores them', async () => {
     const w = await world({ players: ['Vic'] });
     for (let i = 0; i < 4; i++) {
       w.app.advance(MIN);
-      await w.send({ from: 'Vic Lane', amount: '$20.00', note: 'x' });
+      await w.send({ from: 'Vic Lane', amount: '$20.00', note: 'pickle' });
       const [r] = await w.rows();
       expect(r.pick).not.toHaveProperty('always');
       ok(await w.act(r.id, { action: 'ignore' }));
     }
     w.app.advance(MIN);
-    await w.send({ from: 'Vic Lane', amount: '$20.00', note: 'x' });
+    await w.send({ from: 'Vic Lane', amount: '$20.00', note: 'pickle' });
     expect((await w.act((await w.rows())[0].id, { action: 'always_ignore' })).status).toBe(409);
     expect(senders(w)).toEqual([]);
+  });
+});
+
+describe('which payments get a card on Home (Alex, Dec 23)', () => {
+  /** Sends one, and says where it went. */
+  const where = async (w: World, m: { from: string; amount: string; note: string }) => {
+    w.app.advance(MIN);
+    const r = await w.send(m);
+    const [row] = await w.rows();
+    const card = (await w.cards()).find((c) => c.id === row.id);
+    return `${r.result === 'marked_paid' ? 'marked' : card ? 'card' : 'no card'}, ${row.state}${row.aside ? ` (${row.aside})` : ''}`;
+  };
+  const CARD = 'card, open';
+  const NONE = 'no card, ignored (quiet)';
+  it('1. a player and exactly what they owe, one thing or several added together, with a note nobody can read', async () => {
+    const w = await world({ players: ['Vic', 'Christopher', 'Robin S.', 'Robin T.'] });
+    await w.on('extended-time');
+    const t = await tournament(w, ['Vic']);
+    for (const i of [0, 1]) await w.join(w.games[i].id, 'Vic', 'Christopher', 'Robin S.');
+    const vicSends = (amount: string) => where(w, { from: 'Vic Lane', amount, note: 'dinner' });
+    // A game; two games; a ticket; a game and the ticket; both games and the ticket.
+    for (const amount of ['$14.00', '$28.00', '$16.00', '$30.00', '$44.00']) expect(await vicSends(amount), amount).toBe(CARD);
+    // Not what he owes.
+    for (const amount of ['$13.00', '$15.00', '$20.00', '$42.00', '$2.00']) expect(await vicSends(amount), amount).toBe(NONE);
+    expect(t.ticket('Vic')?.paid_cents ?? 0).toBe(0);
+    // Only the first name fits, or two players have the name: maybe theirs, so he sees it.
+    expect(await where(w, { from: 'Chris Vance', amount: '$14.00', note: 'x' })).toBe(CARD);
+    expect(await where(w, { from: 'Robin', amount: '$14.00', note: 'x' })).toBe(CARD);
+    // No player, though somebody owes exactly that; and Alex himself.
+    expect(await where(w, { from: 'Dana Reed', amount: '$14.00', note: 'x' })).toBe(NONE);
+    expect(await where(w, { from: 'Alex Doe', amount: '$14.00', note: 'x' })).toBe(NONE);
+  });
+  it('1. a guest’s share, an I paid that waits, credit, and nothing owed', async () => {
+    const w = await world({ players: ['Vic'] });
+    await w.credit('Casey', 500);
+    await w.join(w.games[0].id, 'Vic', 'Casey', 'Blair');
+    await w.guest(w.games[0].id, 'Vic', 'Pat');
+    await w.iPaid(w.games[0].id, 'Vic');
+    for (const amount of ['$28.00', '$14.00']) expect(await where(w, { from: 'Vic Lane', amount, note: 'x' }), amount).toBe(CARD);
+    expect(await where(w, { from: 'Casey Jones', amount: '$9.00', note: 'x' })).toBe(CARD);
+    expect(await where(w, { from: 'Casey Jones', amount: '$14.00', note: 'x' })).toBe(NONE);
+    await w.markPaid(w.games[0].id, 'Blair');
+    expect(await where(w, { from: 'Blair Stone', amount: '$14.00', note: 'x' })).toBe(NONE);
+  });
+  it('2. pickleball or tournament words or emoji, from anybody, for any amount', async () => {
+    const w = await world({ players: ['Vic'] });
+    await w.join(w.games[0].id, 'Vic');
+    for (const note of ['pickle', 'Pickleball Tuesday!', 'pickle ball', '🎾', '🥒', '🏓 thx', 'tournament', 'Tourney fee', 'For Vic: Pickleball Tue Nov 3 - Vic', 'Pickleball Tue Nov 3 - Dana and Vic'])
+      for (const from of ['Dana Reed', 'Vic Lane']) expect(await where(w, { from, amount: '$20.00', note }), `${from}: ${note}`).toBe(CARD);
+    for (const note of ['pizza', '🍕', 'thanks', 'rent', 'tennis lesson', '']) expect(await where(w, { from: 'Dana Reed', amount: '$20.00', note }), note).toBe(NONE);
+    // The words themselves are nowhere.
+    expect(JSON.stringify([w.log(), w.held()])).not.toMatch(/pizza|rent|Tuesday!|thx|fee/);
+    // A sender's name with the word in it says nothing.
+    expect(await where(w, { from: 'Dill Pickle', amount: '$20.00', note: 'pizza' })).toBe(NONE);
+  });
+  it('3. a second payment, as before; and the money he marked by hand first stays quiet', async () => {
+    const w = await world({ players: ['Vic'] });
+    await w.join(w.games[0].id, 'Vic', 'Blair');
+    const note = w.note(0, 'Vic');
+    expect(await where(w, { from: 'Vic Lane', amount: '$14.00', note })).toBe('marked, paid');
+    expect(await where(w, { from: 'Vic Lane', amount: '$14.00', note })).toBe(CARD);
+    expect((await w.cards()).map((c) => c.action)).toEqual(['again']);
+    await w.markPaid(w.games[0].id, 'Blair');
+    expect(await where(w, { from: 'Blair Stone', amount: '$14.00', note: w.note(0, 'Blair') })).toBe('no card, paid');
+  });
+  it('always ignored: never a card, not even with a site note or a second payment; a certain match is still marked', async () => {
+    const w = await world({ players: ['Vic', 'Cam'] });
+    await w.join(w.games[0].id, 'Vic', 'Cam');
+    w.app.db.raw.prepare("INSERT INTO venmo_senders (group_id, payer, always_ignore, created_at) SELECT id, 'dana reed', 1, '2026-01-01' FROM groups").run();
+    const dana = (amount: string, note: string) => where(w, { from: 'Dana Reed', amount, note });
+    const NEVER = 'no card, ignored (always)';
+    expect(await dana('$14.00', 'pickleball 🥒')).toBe(NEVER);
+    expect(await dana('$20.00', w.note(0, 'Vic'))).toBe(NEVER);
+    expect(await dana('$14.00', w.note(0, 'Vic'))).toBe('marked, paid');
+    expect(await dana('$14.00', w.note(0, 'Vic'))).toBe(NEVER);
+    expect(paid(w, 0, 'Cam')).toBe(false);
+  });
+  it('one that got no card can still be applied from Settings, and only exactly', async () => {
+    const w = await world({ players: ['Vic', 'Cam'] });
+    await w.join(w.games[0].id, 'Vic', 'Cam');
+    expect(await where(w, { from: 'Dana Reed', amount: '$14.00', note: 'pizza' })).toBe(NONE);
+    const [r] = await w.rows();
+    expect(r).not.toHaveProperty('pick');
+    const { pick, undo } = await more(w, r.id);
+    expect([pick.player, pick.fits.map((f: any) => f.name), undo]).toEqual([undefined, ['Cam', 'Vic'], null]);
+    expect((await w.act(r.id, { action: 'ignore' })).data).toEqual({ ok: true, changed: false });
+    expect((await w.act(r.id, applyBody({ playerId: w.byName.Vic, sessionId: w.games[1].id }))).status).toBe(409);
+    expect((await w.rows())[0]).toMatchObject({ state: 'ignored', aside: 'quiet' });
+    ok(await w.act(r.id, applyBody(pick.fits[1])));
+    expect([paid(w, 0, 'Vic'), paid(w, 0, 'Cam')]).toEqual([true, false]);
+    expect((await w.rows())[0]).toMatchObject({ state: 'paid', mine: true });
+  });
+  it('a check that breaks shows the card: money is never hidden by an error', async () => {
+    const w = await world({ players: ['Vic'] });
+    const db = w.app.env.DB as any;
+    w.app.env = { ...w.app.env, DB: { prepare: (q: string) => { if (/AS "ignore"/.test(q)) throw new Error('broken'); return db.prepare(q); }, batch: (l: unknown[]) => db.batch(l) } as any };
+    await w.send({ from: 'Dana Reed', amount: '$20.00', note: 'pizza' });
+    w.app.env = { ...w.app.env, DB: db };
+    expect(await w.cards()).toHaveLength(1);
+  });
+  it('the switch off: no cards at all, and the same words in Settings', async () => {
+    const w = await world({ on: false, players: ['Vic'] });
+    expect(await where(w, { from: 'Dana Reed', amount: '$20.00', note: 'pizza' })).toBe(NONE);
+    expect(await where(w, { from: 'Dana Reed', amount: '$20.00', note: 'pickle' })).toBe('no card, open');
   });
 });
 

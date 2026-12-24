@@ -195,6 +195,10 @@ button.vp-line-btn {
   border: 1px solid var(--line);
   border-radius: var(--r-md);
 }
+.vp-new .vp-game,
+.vp-new .vp-btn.vp-gray {
+  background: var(--surface);
+}
 .vp-game > span {
   min-width: 0;
   overflow-wrap: break-word;

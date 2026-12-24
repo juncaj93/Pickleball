@@ -195,7 +195,7 @@ describe('smaller ones', () => {
     const a = await stamp();
     expect(a).toBeTruthy();
     expect(await stamp()).toBe(a);
-    await w.send({ from: 'Cafe Owner', amount: '$6.50', note: 'coffee' });
+    await w.send({ from: 'Cafe Owner', amount: '$6.50', note: 'pickle' });
     const b = await stamp();
     expect(b).not.toBe(a);
     await w.tap((await w.cards())[0].id, 'ignore');
@@ -203,7 +203,7 @@ describe('smaller ones', () => {
   });
   it('switched off: rows older than 14 days still go', async () => {
     const w = await world();
-    await w.send({ from: 'Cafe Owner', amount: '$6.50', note: 'coffee' });
+    await w.send({ from: 'Cafe Owner', amount: '$6.50', note: 'pickle' });
     await w.on('venmo-auto-paid', false);
     w.app.advance(13 * 86_400_000);
     await w.dash();

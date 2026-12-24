@@ -23,8 +23,11 @@ const Link = ({ go, busy, onClick, tag, children }: { go?: boolean; busy?: boole
   </button>
 );
 
-/** The buttons under one payment. `paid`: this payment marked a game, so it can change game or come off; its `pick` and `undo` words come when it is opened. */
-function PayActions({ cents, pick = NONE, paid, busy, tap }: { cents: number; pick?: VenmoPick; paid?: { undo: string | null; stuck?: string } | null; busy: boolean; tap: Tap }) {
+/**
+ * `aside`: the site put it with the Ignored ones by itself, so only Apply (and Undo ignore, when its sender is always ignored).
+ * The buttons under one payment. `paid`: this payment marked a game, so it can change game or come off; its `pick` and `undo` words come when it is opened.
+ */
+function PayActions({ cents, pick = NONE, paid, aside, busy, tap }: { cents: number; pick?: VenmoPick; paid?: { undo: string | null; stuck?: string } | null; aside?: VenmoRow['aside']; busy: boolean; tap: Tap }) {
   const [step, setStep] = useState<Step>('start');
   // A step's own buttons are gone after it: the keyboard and a screen reader stay on this payment.
   const box = useRef<HTMLDivElement>(null);
@@ -144,6 +147,19 @@ function PayActions({ cents, pick = NONE, paid, busy, tap }: { cents: number; pi
         </Btn>
       </div>,
     );
+  if (aside)
+    return wrap(
+      <div className="vp-two">
+        <Btn kind="go" busy={busy} tag="pick" onClick={pickGame}>
+          Apply to a game
+        </Btn>
+        {aside === 'always' && (
+          <Btn busy={busy} tag="undo-ignore" onClick={() => tap({ action: 'undo_ignore' }, 'Back')}>
+            Undo ignore
+          </Btn>
+        )}
+      </div>,
+    );
   const likely = pick.likely === undefined ? undefined : pick.fits[pick.likely];
   if (likely)
     return wrap(
@@ -212,14 +228,14 @@ const SYMBOL: Record<VenmoRow['state'], { path: string; label: string }> = {
 function PayRow({ ctx, row, isNew, redraw, refresh }: { ctx: AdminCtx; row: VenmoRow; isNew: boolean; redraw: (r: VenmoRow) => void; refresh: () => void }) {
   const [opened, setOpened] = useState<boolean | null>(null);
   const tz = ctx.d.group.timezone;
-  // What a paid one can do is asked when it is opened, never before.
+  // What a paid one can do (or one the site put aside) is asked when it is opened, never before.
   const [paid, setPaid] = useState<{ pick: VenmoPick; undo: string | null; stuck?: string } | null>(null);
   const { busy, tap } = useTap(ctx, row.id, {
     draw: (body, fit) => {
       setOpened(false);
-      if (fit) redraw({ ...row, state: 'paid', mine: true, status: fit.sessionId ? `${fit.label} game` : fit.label, pick: undefined, days: undefined });
-      else if (body.action === 'undo_ignore') redraw({ ...row, state: 'open', status: 'Not marked', pick: undefined });
-      else redraw({ ...row, state: 'ignored', status: 'Ignored', mine: undefined, pick: undefined, days: undefined });
+      if (fit) redraw({ ...row, state: 'paid', mine: true, status: fit.sessionId ? `${fit.label} game` : fit.label, pick: undefined, days: undefined, aside: undefined });
+      else if (body.action === 'undo_ignore') redraw({ ...row, state: 'open', status: 'Not marked', pick: undefined, aside: undefined });
+      else redraw({ ...row, state: 'ignored', status: 'Ignored', mine: undefined, pick: undefined, days: undefined, aside: undefined });
     },
     settled: () => {
       setOpened(null);
@@ -228,7 +244,7 @@ function PayRow({ ctx, row, isNew, redraw, refresh }: { ctx: AdminCtx; row: Venm
   });
   const can = row.state !== 'paid' || !!row.mine;
   const open = can && (opened ?? (row.state === 'open' && row.pick?.likely !== undefined));
-  const ask = open && row.state === 'paid';
+  const ask = open && (row.state === 'paid' || !!row.aside);
   useEffect(() => {
     setPaid(null);
     if (!ask) return undefined;
@@ -270,7 +286,7 @@ function PayRow({ ctx, row, isNew, redraw, refresh }: { ctx: AdminCtx; row: Venm
       )}
       {open && (
         <div className="vp-open" id={id}>
-          {row.state === 'ignored' ? (
+          {row.state === 'ignored' && !row.aside ? (
             <div className="vp-acts vp-two">
               <Btn busy={busy} tag="undo-ignore" onClick={() => tap({ action: 'undo_ignore' }, 'Back')}>
                 Undo ignore
@@ -285,7 +301,7 @@ function PayRow({ ctx, row, isNew, redraw, refresh }: { ctx: AdminCtx; row: Venm
           ) : (
             <>
               {row.days && <p className="vp-line">{row.days.join(' · ')}</p>}
-              <PayActions key={row.state} cents={row.cents} pick={row.state === 'paid' ? paid?.pick : row.pick} paid={row.state === 'paid' ? (paid ?? { undo: null }) : null} busy={busy || (row.state === 'paid' && !paid)} tap={tap} />
+              <PayActions key={row.state} cents={row.cents} pick={ask ? paid?.pick : row.pick} paid={row.state === 'paid' ? (paid ?? { undo: null }) : null} aside={row.aside} busy={busy || (ask && !paid)} tap={tap} />
             </>
           )}
         </div>

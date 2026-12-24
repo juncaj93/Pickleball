@@ -90,6 +90,14 @@ const ZIP182 = [
     line: 'Admin Home: “$14.00 from Parker Fake”, Already paid, only an X. Tap any X: the card is gone on your other phone too (within 5 seconds, or on a reload). View as Parker: “$12 back to your credit”, $6 for you, $6 for Cam. View as Rowan: $6 for you, $6 for Kit, $14 for Lee (did not play). Who are you? is A to Z, Alex first. Tap the stage again to put it all back.',
   },
 ] as const;
+/** Zip 186 (🎾186.venmo): server/zip186Test.ts. /admin?step=v1 runs step v1 from a link. */
+const ZIP186 = [
+  { stage: 'zip186_v1', no: 'v1', label: 'Venmo: one marked, one not', line: 'Settings, top: Parker’s payment marked by itself, Vic’s not. Tap either one. Home has Vic’s card.' },
+  { stage: 'zip186_v2', no: 'v2', label: 'Venmo: a likely match', line: 'Settings: Rowan’s payment opens by itself with the one game it fits. The same on Home.' },
+  { stage: 'zip186_v3', no: 'v3', label: 'Venmo: third time from a stranger', line: 'Dana was ignored twice. Now “Always ignore Dana” is offered, in Settings and on Home.' },
+  { stage: 'zip186_v4', no: 'v4', label: 'Venmo: two games in one payment', line: 'Settings: Parker sent $28 for two games. Tap it: both games, then Not pickleball takes both off.' },
+  { stage: 'zip186_v5', no: 'v5', label: 'Venmo: random money', line: 'Dana sent $14 for pizza: no card on Home. In Settings it is Ignored; tap it and Apply to a game is still there.' },
+] as const;
 /**
  * Zip 183 (🎾183.quick tourney): a whole Pickup tourney night in eight steps (server/zip183Test.ts), one game with 8 in on 2 courts. `no`: the
  * step's number. `open`: what opens by itself on Home after the tap. `as`: the player links under it. /admin?step=5 runs step 5 from a link,
@@ -109,8 +117,9 @@ const ZIP183 = [
   { stage: 'zip183_s7', no: '7', label: 'The end: what players see that night', line: 'Ended 5 minutes ago. The board opens once; after the X it is one row with a Standings button.', as: ['Vic', 'Quinn'] },
   { stage: 'zip183_s8', no: '8', label: 'Next day, and admin History', line: 'Last night’s Pickup tourney is gone from Vic’s page. As Admin: History, Tournaments, Pickup tourneys, tap it.', as: ['Vic'] },
 ] as const;
-const THIS_ZIP: readonly string[] = ZIP183.map((w) => w.stage);
-const isStep = (stage: string) => ZIP183.some((s) => s.stage === stage);
+const THIS_ZIP: readonly string[] = ZIP186.map((w) => w.stage);
+const STEPS = [...ZIP186, ...ZIP183];
+const isStep = (stage: string) => STEPS.some((s) => s.stage === stage);
 /** After steps 1 to 3 the screen opens by itself: the game's gear, then Pickup tourney in it. */
 async function openQuickStep(game: string, what: string) {
   const find = async (sel: string) => {
@@ -150,6 +159,7 @@ const EARLY_LOOK: NightModel = {
 };
 
 const STAGES = [
+  ...ZIP186,
   ...ZIP183,
   ...ZIP182,
   ...ZIP179,
@@ -806,7 +816,7 @@ export default function TournamentTestRow({ ctx, home }: { ctx: AdminCtx; home?:
   useEffect(() => {
     if (!home) return;
     const q = new URLSearchParams(window.location.search);
-    const step = ZIP183.find((s) => s.no === (q.get('step') ?? '').toLowerCase());
+    const step = STEPS.find((s) => s.no === (q.get('step') ?? '').toLowerCase());
     if (!step) return;
     window.history.replaceState(window.history.state, '', '/admin');
     const as = q.get('as');

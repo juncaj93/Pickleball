@@ -27,7 +27,7 @@ import { flagSeconds } from './venmoSecond';
 import * as v from './validate';
 import { viewOnlyCookie } from './viewOnly';
 import { formatShortDate } from '../shared/time';
-import { APPLIED, CARD_DAYS, ELSEWHERE, IGNORED, reasonWords, venmoAmount, type VenmoPick, type VenmoResult, type VenmoRow } from '../shared/venmoAutoPaid';
+import { ALWAYS, APPLIED, CARD_DAYS, ELSEWHERE, IGNORED, QUIET, reasonWords, venmoAmount, type VenmoPick, type VenmoResult, type VenmoRow } from '../shared/venmoAutoPaid';
 import { firstNameFits, payerIs, senderKey } from '../shared/venmoWho';
 
 /** The Settings card shows this many. */
@@ -62,10 +62,14 @@ const PAY = (which: string) => `SELECT v.id, v.group_id, v.amount_cents, v.recei
     CASE WHEN h.id IS NULL THEN 0 ELSE (SELECT COUNT(*) FROM venmo_seen i WHERE i.group_id = v.group_id AND i.payer = v.payer AND i.reason LIKE '${IGNORED}%') END AS ignored
   FROM (${which}) v LEFT JOIN venmo_held h ON h.id = v.id LEFT JOIN sessions s ON s.id = v.session_id LEFT JOIN tournaments t ON t.id = v.tournament_id`;
 
-type State = { is: 'paid'; mine: boolean } | { is: 'ignored' } | { is: 'second' } | { is: 'open' };
+type State = { is: 'paid'; mine: boolean } | { is: 'ignored'; aside?: 'quiet' | 'always' } | { is: 'second' } | { is: 'open' };
 /** `reason`: the one the row has when nobody is tapping it. */
 function stateOf(p: Pay, reason = p.reason): State {
   if (reason?.startsWith(IGNORED)) return { is: 'ignored' };
+  if (reason?.startsWith(QUIET)) return { is: 'ignored', aside: 'quiet' };
+  if (reason?.startsWith(ALWAYS)) return { is: 'ignored', aside: 'always' };
+  // From before Zip 186 (no sender's name on it) and off Home already: answered.
+  if (p.result === 'no_match' && !p.held && !p.payer && !p.player_id && reason !== ELSEWHERE) return { is: 'ignored', aside: 'quiet' };
   if (p.result === 'marked_paid') return { is: 'paid', mine: true };
   if (reason === ELSEWHERE) return { is: 'paid', mine: false };
   if (p.result === 'would_mark' || p.result === 'rejected') return { is: 'open' };
@@ -311,6 +315,7 @@ export async function venmoList(ctx: Ctx): Promise<{ rows: VenmoRow[] }> {
       status,
       ...(state.is === 'paid' && state.mine ? { mine: true as const } : {}),
       ...(state.is === 'second' || (state.is === 'open' && p.result === 'rejected') ? { only: true as const } : {}),
+      ...(state.is === 'ignored' && state.aside ? { aside: state.aside } : {}),
       ...(days && days.length > 1 ? { days } : {}),
       ...(pick ? { pick } : {}),
     });
@@ -325,7 +330,7 @@ async function payOf(ctx: Ctx, group: GroupRow, id: string): Promise<Pay> {
 }
 
 /**
- * GET /api/admin/venmo/:id, when a paid row is opened: the other games it could be for (Change game), and what Not pickleball would do, in words ("Cam
+ * GET /api/admin/venmo/:id, when a paid row is opened (or one the site put aside: only what it could be applied to): the other games it could be for (Change game), and what Not pickleball would do, in words ("Cam
  * will owe $14 for Dec 29 again."), or why neither can be done any more. Reading only.
  */
 export async function venmoPaid(ctx: Ctx): Promise<{ pick: VenmoPick; undo: string | null; stuck?: string }> {
@@ -333,6 +338,11 @@ export async function venmoPaid(ctx: Ctx): Promise<{ pick: VenmoPick; undo: stri
   if (viewOnlyCookie(ctx)) throw new HttpError(403, 'view_only', 'View only.');
   const p = await payOf(ctx, group, v.id(ctx.params.id, 'payment'));
   const state = stateOf(p);
+  const aside = state.is === 'ignored' && !!state.aside;
+  if (aside) {
+    const pic = await pictureOf(ctx, group);
+    return { pick: pickOf(pic, asHeld(p), pic.taught(p.payer)), undo: null };
+  }
   if (state.is !== 'paid' || !state.mine || !p.player_id) throw answered();
   const pic = await pictureOf(ctx, group);
   const marks = await marksOf(ctx, p);
@@ -430,8 +440,8 @@ interface Target {
 async function apply(ctx: Ctx, group: GroupRow, p: Pay, state: State, to: Target) {
   const { playerId, sessionId, tournamentId } = to;
   if (!sessionId === !tournamentId) throw new HttpError(400, 'bad_request', 'Pick a game.');
-  if (p.result === 'rejected' || p.amount_cents === null || state.is === 'ignored' || state.is === 'second') throw answered();
-  if (to.change ? state.is !== 'paid' || !state.mine : state.is !== 'open') throw answered();
+  if (p.result === 'rejected' || p.amount_cents === null || state.is === 'second' || (state.is === 'ignored' && !state.aside)) throw answered();
+  if (to.change ? state.is !== 'paid' || !state.mine : state.is === 'paid') throw answered();
   if (playerId === (await organizerIdOf(ctx.db, group))) throw new HttpError(409, 'organizer', 'You pay the venue: there is nothing to mark.');
   const cents = Number(p.amount_cents);
   const players = await playersOf(ctx, group, p.payer ?? '');
@@ -555,10 +565,13 @@ async function ignore(ctx: Ctx, group: GroupRow, id: string, always: boolean) {
 
 async function undoIgnore(ctx: Ctx, group: GroupRow, id: string) {
   const p = await payOf(ctx, group, id);
-  if (stateOf(p).is !== 'ignored') return { ok: true, changed: false };
+  const state = stateOf(p);
+  if (state.is !== 'ignored' || state.aside === 'quiet') return { ok: true, changed: false };
+  const from = state.aside ? ALWAYS : IGNORED;
   await ctx.db.batch([
-    ctx.db.prepare(`UPDATE venmo_seen SET reason = NULLIF(SUBSTR(reason, ${IGNORED.length + 1}), '') WHERE id = ? AND reason LIKE '${IGNORED}%'`).bind(id),
-    holdAgain(ctx, id),
+    ctx.db.prepare(`UPDATE venmo_seen SET reason = NULLIF(SUBSTR(reason, ${from.length + 1}), '') WHERE id = ? AND reason LIKE '${from}%'`).bind(id),
+    // One from a sender he always ignored never was a card: it is open in Settings now, and the sender's next one is judged as anybody's.
+    ...(state.aside ? [] : [holdAgain(ctx, id)]),
     ...(p.payer ? [ctx.db.prepare('DELETE FROM venmo_senders WHERE group_id = ? AND payer = ? AND player_id IS NULL').bind(group.id, senderKey(p.payer))] : []),
   ]);
   return { ok: true, changed: true };

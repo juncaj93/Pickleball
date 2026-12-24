@@ -74,10 +74,10 @@ export type VenmoPayment = {
   /** false: the body does not show the subject's amount, so nothing is marked by itself (Alex decides). */
   sure: boolean;
   /** Only with no site note: what the payer's own note says it is for (noteSays). Zip 186: all that ever leaves the Worker about a personal note. */
-  says?: NoteSays;
+  says?: MailSays;
 };
 /** A genuine Venmo email with "paid" and an amount in its subject, in a shape the site does not know (Zip 175). Never marked by itself. */
-export type VenmoUnknown = Omit<VenmoPayment, 'ok' | 'payer' | 'sure' | 'says'> & { ok: 'unknown'; subject: string };
+export type VenmoUnknown = Omit<VenmoPayment, 'ok' | 'payer' | 'sure'> & { ok: 'unknown'; subject: string };
 export type VenmoRejected = { ok: false; reason: string; amountCents: number | null; txnId: string | null };
 export type VenmoRead = VenmoPayment | VenmoUnknown | VenmoRejected;
 /** What the unsigned read gives: the ID may still be missing (it then comes from the signature). */
@@ -242,6 +242,8 @@ export function noteFrom(lines: string[]): string | null {
 
 /** What a payer's own note is for. */
 export type NoteSays = 'game' | 'tournament';
+/** What leaves the Worker about a note it cannot read: which kind, or that such words are there but not surely the payer's own or not for them. */
+export type MailSays = NoteSays | 'unclear';
 /** Zip 186 (Alex): anywhere in the note, any capitals. "pickle", "pickleball", "pickle ball", "pickles", "pball", 🎾, 🥒 or 🏓. */
 const SAYS_GAME = /🥒|🏓|🎾|(?<!\p{L})(?:pickle|pball(?!\p{L}))/iu;
 const SAYS_TOURNAMENT = /(?<!\p{L})(?:tournament|tourney)/iu;
@@ -254,6 +256,8 @@ export function noteSays(note: string): NoteSays | null {
   return SAYS_TOURNAMENT.test(note) ? 'tournament' : SAYS_GAME.test(note) ? 'game' : null;
 }
 
+const saysAny = (text: string): boolean => SAYS_TOURNAMENT.test(text) || SAYS_GAME.test(text) || SITE_NOTE_IN.test(text);
+
 /** Where the note ends in the email's text: the first of these after it. */
 const AFTER_NOTE = /^(?:See transaction|Transaction (?:details|ID)|Money credited)\b/i;
 
@@ -261,19 +265,31 @@ const AFTER_NOTE = /^(?:See transaction|Transaction (?:details|ID)|Money credite
 const picturesSaid = (html: string) => html.replace(/<img\b[^>]{0,2000}>/gi, (tag) => ` ${/\balt\s*=\s*"([^"<>]{1,80})"/i.exec(tag)?.[1] ?? ''} `);
 
 /**
- * What the payer's own note says. Read from the note's own element (class "transaction-note"; a real one Alex let us read, Dec 22, has the emoji
+ * The payer's own note. Read from the note's own element (class "transaction-note"; a real one Alex let us read, Dec 22, has the emoji
  * there as the plain character), or from the ONE line between the amount and the transaction's details. More than that is not surely the payer's
- * words (Venmo's own text could be among them), so it says nothing.
+ * words (Venmo's own text could be among them): null.
  */
-function ownNoteSays(html: string, payer: string): NoteSays | null {
+function ownNote(html: string, payer: string): string | null {
   const own = [...html.matchAll(/<(p|div|span|td)\b[^>]{0,200}\btransaction-note\b[^>]{0,1200}>([\s\S]{0,2000}?)<\/\1\s*>/gi)];
-  if (own.length) return own.length === 1 ? noteSays(htmlToLines(picturesSaid(own[0][2])).map((l) => clean(l)).join(' ')) : null;
+  if (own.length) return own.length === 1 ? htmlToLines(picturesSaid(own[0][2])).map((l) => clean(l)).join(' ') : null;
   const lines = htmlToLines(picturesSaid(html)).map((l) => clean(l).replace(/\s+/g, ' ').trim());
   const from = lines.map((l) => l.toLowerCase()).lastIndexOf(`${payer} paid you`.toLowerCase());
   const to = from < 0 ? -1 : lines.findIndex((l, i) => i > from && AFTER_NOTE.test(l));
   if (to < 0) return null;
   const said = lines.slice(from + 1, to).filter((l) => l && !/^\+?\s*\$?\s*[\d,.\s]*$/.test(l));
-  return said.length === 1 ? noteSays(said[0]) : null;
+  return said.length === 1 ? said[0] : null;
+}
+
+/**
+ * All the site ever hears of a note it cannot read. 'unclear' (Alex, Dec 23: every payment with pickleball or tournament words that is not marked is a
+ * card): the words are there, but in a site note with something else around it, or in a layout where the payer's own words cannot be told apart. It
+ * only ever shows a card, never marks. A line with the sender's name in it says nothing.
+ */
+function mailSays(parts: { html?: string | null }, lines: string[], payer: string | null): MailSays | undefined {
+  const own = parts.html && payer && !lines.some(labeled) ? ownNote(parts.html, payer) : null;
+  if (own !== null) return noteSays(own) ?? (saysAny(own) ? 'unclear' : undefined);
+  const all = [...lines, ...(parts.html ? htmlToLines(picturesSaid(parts.html)).map((l) => clean(l)) : [])];
+  return all.some((l) => saysAny(l) && !(payer && l.toLowerCase().includes(payer.toLowerCase()))) ? 'unclear' : undefined;
 }
 
 /** Does the body show this amount: "$11.00", also cut into pieces by the layout ("$" "11" "00", the small raised cents) or "$11" for even dollars. */
@@ -331,13 +347,15 @@ export function readVenmoMail(envelopeFrom: string, raw: Uint8Array): VenmoUnsig
     const odd = unknownPaidSubject(subject);
     if (!odd) return reject('not_a_payment', amount, txnId);
     if (!Number.isFinite(dateMs)) return reject('no_date', odd.amountCents, txnId);
-    return { ok: 'unknown', txnId, amountCents: odd.amountCents, subject: cut(subject.replace(/\s+/g, ' ').trim(), MAX_SUBJECT), note: noteFrom(lines), paidAtMs: dateMs };
+    const siteNote = noteFrom(lines);
+    const words = siteNote === null ? mailSays(parts, lines, subjectName(subject)) : undefined;
+    return { ok: 'unknown', txnId, amountCents: odd.amountCents, subject: cut(subject.replace(/\s+/g, ' ').trim(), MAX_SUBJECT), note: siteNote, paidAtMs: dateMs, ...(words ? { says: words } : {}) };
   }
   if (!Number.isFinite(dateMs)) return reject('no_date', amount, txnId);
   const sure = amountShown(lines, subjectInfo.amountCents);
   const note = noteFrom(lines);
-  // "Pickleball" at the start of a line is a site note this could not read (two that differ, one with a guest): never the payer's own.
-  const says = note === null && !lines.some(labeled) && parts.html ? ownNoteSays(parts.html, subjectInfo.payer) : null;
+  // "Pickleball" at the start of a line is a site note this could not read (two that differ, one with a guest): never surely the payer's own.
+  const says = note === null ? mailSays(parts, lines, subjectInfo.payer) : undefined;
   return { ok: true, txnId, amountCents: subjectInfo.amountCents, payer: subjectInfo.payer, note, paidAtMs: dateMs, sure, ...(says ? { says } : {}) };
 }
 
@@ -390,16 +408,17 @@ export function verifyPaymentBody(body: Record<string, unknown>): Omit<VenmoPaym
   const says = body.says ?? (pickleball === true ? 'game' : undefined);
   if (!c || typeof payer !== 'string' || !payer.trim() || payer.length > 80 || (sure !== undefined && typeof sure !== 'boolean')) return null;
   if (pickleball !== undefined && pickleball !== true) return null;
-  if (says !== undefined && ((says !== 'game' && says !== 'tournament') || c.note !== null)) return null;
-  return { ...c, payer: clean(payer).replace(/\s+/g, ' ').trim(), sure: sure !== false, ...(says ? { says } : {}) };
+  if (!saysFine(says, c.note)) return null;
+  return { ...c, payer: clean(payer).replace(/\s+/g, ' ').trim(), sure: sure !== false, ...(says ? { says: says as MailSays } : {}) };
 }
+const saysFine = (says: unknown, note: string | null): boolean => says === undefined || ((says === 'game' || says === 'tournament' || says === 'unclear') && note === null);
 
 /** Zip 175: what the site accepts for an unknown "paid" email. */
 export function verifyUnknownBody(body: Record<string, unknown>): Omit<VenmoUnknown, 'ok'> | null {
   const c = verifyCommon(body, MAX_SHOWN_CENTS);
-  const { subject } = body;
-  if (!c || typeof subject !== 'string' || !subject.trim() || subject.length > MAX_SUBJECT) return null;
-  return { ...c, subject: clean(subject).replace(/\s+/g, ' ').trim() };
+  const { subject, says } = body;
+  if (!c || !saysFine(says, c.note) || typeof subject !== 'string' || !subject.trim() || subject.length > MAX_SUBJECT) return null;
+  return { ...c, subject: clean(subject).replace(/\s+/g, ' ').trim(), ...(says ? { says: says as MailSays } : {}) };
 }
 
 /** Zip 175: why the Worker refused an email, in the two words the site needs: not a payment to Alex at all, or a check that failed. */

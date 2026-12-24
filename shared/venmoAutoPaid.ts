@@ -53,6 +53,13 @@ export const quietReason = (r: VenmoReason): boolean => r === 'already_paid' || 
 
 /** venmo_seen.reason of a payment Alex ignored: "ignored:" and the reason it had, so Undo ignore puts that back. */
 export const IGNORED = 'ignored:';
+/**
+ * The same prefix idea for the two the site puts aside by itself (Alex, Dec 23): "quiet:" is no player's money as far as it can tell (no pickleball or
+ * tournament words, and no player who owes that much): no Home card, "Ignored" in Settings, and he can still apply it. "always:" is from a sender he
+ * always ignores: never a Home card, whatever it says; Undo ignore turns that off.
+ */
+export const QUIET = 'quiet:';
+export const ALWAYS = 'always:';
 /** venmo_seen.reason of a payment Alex applied himself (its result is 'marked_paid', like an automatic one). */
 export const APPLIED = 'applied';
 /** venmo_seen.reason of a payment whose game was marked paid somewhere else (the game, Money, Players). */
@@ -93,6 +100,8 @@ export interface VenmoRow {
   days?: string[];
   /** A second payment for a paid spot: only Ignore. */
   only?: true;
+  /** Ignored by the site, not by Alex: it can still be applied. 'always': its sender is always ignored, so that can be undone too. */
+  aside?: 'quiet' | 'always';
   pick?: VenmoPick;
 }
 

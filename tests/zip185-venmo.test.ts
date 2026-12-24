@@ -264,6 +264,7 @@ describe('the payer’s own words', () => {
       expect(JSON.stringify([r.sent, w.log(), w.held()])).not.toContain(note);
     }
     expect(paid(w, 0, 'Casey')).toBe(false);
+    // $14 is what Casey owes, so each is a card (Alex, Dec 23).
     expect((await w.cards()).map((c) => c.action)).toEqual(['pick', 'pick', 'pick', 'pick']);
   });
   it('never on the emoji alone: two games at $14, a guest at $14, the wrong amount, nothing owed, a stranger', async () => {

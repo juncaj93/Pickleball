@@ -39,8 +39,6 @@ export interface NotFound {
   playerId?: string;
   sessionId?: string;
   tournamentId?: string;
-  /** Zip 186: "Always ignore" is on for this sender: no Home card, and Ignored in Settings. */
-  ignore?: true;
 }
 export type Verdict = { found: Found } | NotFound;
 
@@ -296,41 +294,8 @@ const JUST_PAID_MS = 30 * 60_000;
  */
 export async function findOwn(ctx: Ctx, group: GroupRow, playerId: string, amountCents: number, paidAtMs: number, says: NoteSays): Promise<Verdict> {
   if (says === 'tournament') return findOwnTicket(ctx, group, playerId, amountCents, paidAtMs);
-  const money: Money = await moneyPicture(ctx.db, group, ctx.nowMs);
-  const shares = await extraOf(ctx, playerId);
-  const recent = (iso: string | null | undefined) => !!iso && Date.parse(iso) >= paidAtMs - JUST_PAID_MS;
-  const things: Thing[] = [];
-  const seats = new Map<string, { session: SessionRow; money: SeatMoney; follows: number }>();
-  const linked = new Set<string>();
-  for (const session of money.sessions) {
-    const roster = money.rosters.get(session.id) ?? [];
-    const row = roster.find((r) => r.player_id === playerId);
-    if (!row) continue;
-    const fee = lateFeeKind(row, session);
-    const m = seatMoney(session, roster, group, money.ledger, playerId);
-    if (row.payment_status === 'paid' && !row.self_paid_at && recent(row.payment_updated_at)) return { why: 'many' };
-    if (fee || row.status !== 'confirmed' || session.status === 'canceled') {
-      // A late fee still owed, or an I paid on a seat they left: an explanation, never marked from here.
-      const cents = fee && m ? dueOf(m) : row.payment_status === 'paid' && row.self_paid_at && !row.refunded_at ? (row.payment_amount_cents ?? 0) : 0;
-      if (cents > 0) things.push({ cents, ok: false });
-      continue;
-    }
-    if (!m || dueOf(m) <= 0) continue;
-    linked.add(row.id);
-    const follows = claimedVia(shares, row.id);
-    const via = shares.some((s) => s.via === row.id);
-    seats.set(session.id, { session, money: m, follows });
-    if (m.claimedCents !== null) things.push({ cents: m.claimedCents + follows, ok: !via || follows > 0, seat: session.id });
-    else for (const cents of [m.ownCents, ...m.guestCents]) if (cents > 0) things.push({ cents, ok: !via, seat: session.id });
-    if (m.rest) things.push({ cents: m.rest.cents, ok: !via, seat: session.id });
-  }
-  for (const s of shares) {
-    if (recent(s.paidAt)) return { why: 'many' };
-    if (s.openCents > 0) things.push({ cents: s.openCents, ok: !s.claimCents, extra: s.sessionId });
-    // An I paid made together with a seat is counted with that seat.
-    if (s.claimCents > 0 && !(s.via && linked.has(s.via))) things.push({ cents: s.claimCents, ok: !s.via && !s.openCents, extra: s.sessionId });
-  }
-  if (things.length > MAX_THINGS) return { why: 'many' };
+  const { things, seats, justPaid } = thingsOf(group, await moneyPicture(ctx.db, group, ctx.nowMs), await extraOf(ctx, playerId), playerId, paidAtMs);
+  if (justPaid || things.length > MAX_THINGS) return { why: 'many' };
   const set = onlySet(things, amountCents);
   if (set === 'more') return { why: 'many' };
   if (!set) return { why: 'amount' };
@@ -350,10 +315,64 @@ export async function findOwn(ctx: Ctx, group: GroupRow, playerId: string, amoun
   parts.push(...extra.found.parts);
   return parts.length <= MAX_PARTS ? { found: { playerId, parts } } : { why: 'too_many' };
 }
+interface Seat {
+  session: SessionRow;
+  money: SeatMoney;
+  follows: number;
+}
+/** Everything this player owes in games and extra court time, each its own thing, and whether anything of theirs was marked paid just now. */
+function thingsOf(group: GroupRow, money: Money, shares: ExtraShare[], playerId: string, paidAtMs: number): { things: Thing[]; seats: Map<string, Seat>; justPaid: boolean } {
+  let justPaid = false;
+  const recent = (iso: string | null | undefined) => !!iso && Date.parse(iso) >= paidAtMs - JUST_PAID_MS;
+  const things: Thing[] = [];
+  const seats = new Map<string, Seat>();
+  const linked = new Set<string>();
+  for (const session of money.sessions) {
+    const roster = money.rosters.get(session.id) ?? [];
+    const row = roster.find((r) => r.player_id === playerId);
+    if (!row) continue;
+    const fee = lateFeeKind(row, session);
+    const m = seatMoney(session, roster, group, money.ledger, playerId);
+    if (row.payment_status === 'paid' && !row.self_paid_at && recent(row.payment_updated_at)) justPaid = true;
+    if (fee || row.status !== 'confirmed' || session.status === 'canceled') {
+      // A late fee still owed, or an I paid on a seat they left: an explanation, never marked from here.
+      const cents = fee && m ? dueOf(m) : row.payment_status === 'paid' && row.self_paid_at && !row.refunded_at ? (row.payment_amount_cents ?? 0) : 0;
+      if (cents > 0) things.push({ cents, ok: false });
+      continue;
+    }
+    if (!m || dueOf(m) <= 0) continue;
+    linked.add(row.id);
+    const follows = claimedVia(shares, row.id);
+    const via = shares.some((s) => s.via === row.id);
+    seats.set(session.id, { session, money: m, follows });
+    if (m.claimedCents !== null) things.push({ cents: m.claimedCents + follows, ok: !via || follows > 0, seat: session.id });
+    else for (const cents of [m.ownCents, ...m.guestCents]) if (cents > 0) things.push({ cents, ok: !via, seat: session.id });
+    if (m.rest) things.push({ cents: m.rest.cents, ok: !via, seat: session.id });
+  }
+  for (const s of shares) {
+    if (recent(s.paidAt)) justPaid = true;
+    if (s.openCents > 0) things.push({ cents: s.openCents, ok: !s.claimCents, extra: s.sessionId });
+    // An I paid made together with a seat is counted with that seat.
+    if (s.claimCents > 0 && !(s.via && linked.has(s.via))) things.push({ cents: s.claimCents, ok: !s.via && !s.openCents, extra: s.sessionId });
+  }
+  return { things, seats, justPaid };
+}
 
 /** The one ticket of theirs that costs exactly this, or why not. */
 async function findOwnTicket(ctx: Ctx, group: GroupRow, playerId: string, amountCents: number, paidAtMs: number): Promise<Verdict> {
-  const open: (Extract<Part, { kind: 'ticket' }> | null)[] = [];
+  const { open, justPaid } = await ticketsOf(ctx, group, playerId, paidAtMs);
+  if (justPaid) return { why: 'many' };
+  // One that owes and cannot be marked now (tickets closed) could be the one.
+  if (open.some((x) => 'owed' in x)) return { why: open.length > 1 ? 'many' : 'tickets_closed' };
+  if (!open.length) return { why: 'not_in_tournament' };
+  const hits = open.flatMap((x) => ('kind' in x && x.cents === amountCents ? [x] : []));
+  return hits.length === 1 ? { found: { playerId, parts: [hits[0]] } } : { why: hits.length ? 'many' : 'amount' };
+}
+
+/** The tickets this player owes; `owed`: one that cannot be marked now (tickets closed). `justPaid`: one was paid just now, or there are too many to tell. */
+async function ticketsOf(ctx: Ctx, group: GroupRow, playerId: string, paidAtMs: number): Promise<{ open: (Extract<Part, { kind: 'ticket' }> | { owed: number })[]; justPaid: boolean }> {
+  const open: (Extract<Part, { kind: 'ticket' }> | { owed: number })[] = [];
+  let justPaid = false;
   // A tournament still selling, or a ticket of theirs with money waiting or owed, or one paid just now.
   interface Ticket { tournament_id: string; price_cents: number; credit_cents: number; paid_cents: number; updated_at: string }
   const mineNow = 'player_id = ? AND (credit_cents + paid_cents < price_cents OR updated_at >= ?)';
@@ -369,23 +388,36 @@ async function findOwnTicket(ctx: Ctx, group: GroupRow, playerId: string, amount
   ]);
   const tickets = new Map(((a.results ?? []) as unknown as Ticket[]).map((k) => [k.tournament_id, k]));
   const tours = (b.results ?? []) as unknown as TournamentRow[];
-  if (tours.length > MAX_PARTS) return { why: 'many' };
-  for (const t of tours) {
+  if (tours.length > MAX_PARTS) justPaid = true;
+  for (const t of tours.slice(0, MAX_PARTS)) {
     const k = tickets.get(t.id);
     const owed = k ? k.price_cents - k.credit_cents - k.paid_cents : 0;
     if (k && owed <= 0) {
-      if (k.paid_cents > 0) return { why: 'many' };
+      if (k.paid_cents > 0) justPaid = true;
       continue;
     }
     const answer = await ticketAnswerNow(ctx, group, t, playerId);
     if (answer) open.push({ kind: 'ticket', t, body: { playerId, action: answer.action, cents: answer.cents }, cents: answer.cents });
-    else if (owed > 0) open.push(null);
+    else if (owed > 0) open.push({ owed });
   }
-  // One that owes and cannot be marked now (tickets closed) could be the one.
-  if (open.includes(null)) return { why: open.length > 1 ? 'many' : 'tickets_closed' };
-  if (!open.length) return { why: 'not_in_tournament' };
-  const hits = open.filter((x) => x!.cents === amountCents);
-  return hits.length === 1 ? { found: { playerId, parts: [hits[0]!] } } : { why: hits.length ? 'many' : 'amount' };
+  return { open, justPaid };
+}
+
+/**
+ * Is this exactly what one of these players owes: one thing, or several added together, games and tickets alike (Alex, Dec 23: only then does a payment
+ * without pickleball or tournament words get a Home card)? One share of a seat counts too while an I paid for all of it waits.
+ */
+export async function owesExactly(ctx: Ctx, group: GroupRow, playerIds: string[], amountCents: number, paidAtMs: number): Promise<boolean> {
+  if (!playerIds.length) return false;
+  const money = await moneyPicture(ctx.db, group, ctx.nowMs);
+  for (const id of playerIds) {
+    const { things, seats } = thingsOf(group, money, await extraOf(ctx, id), id, paidAtMs);
+    const tickets = (await ticketsOf(ctx, group, id, paidAtMs)).open.map((x) => ({ cents: 'owed' in x ? x.owed : x.cents, ok: true }));
+    const all = [...things, ...tickets];
+    // Too many to add up: the card, so he looks.
+    if (all.length > MAX_THINGS || onlySet(all, amountCents) || [...seats.values()].some((x) => [x.money.ownCents, ...x.money.guestCents].includes(amountCents))) return true;
+  }
+  return false;
 }
 
 // ---------- marking ----------
