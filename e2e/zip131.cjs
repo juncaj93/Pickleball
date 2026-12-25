@@ -7,7 +7,7 @@
  *      tile, the status pill at its natural width (not the card's whole width); 320 / 390 / 420, light and dark
  *   B  the Court button on the player's game day card: the court icon (19 px) centered with "Court 4" (within 0.5 px), 320 / 390 / 420,
  *      light and dark, text 100 / 125 / 150 %
- *   C  the organizer's TONIGHT / TMRW tile: the band flush under the tile's top edge, at least 3 px of air above the number, the tile 62 px;
+ *   C  the organizer's TONIGHT / TMRW tile: the band flush under the tile's top edge, at least 3 px of air above the number, the tile 58 px;
  *      320 / 390 / 420, light and dark
  *   D  the team names on the player's night screen (the big Next game names) never cut at 320 with text 125 and 150 %
  *   G  Tournament test: only this zip's start-here stage, its six steps; tapping it sets up tonight's game (Parker, Quinn, Vic, Court 4)
@@ -131,7 +131,7 @@ async function cardsAndCourt() {
       }
     });
 
-    await check('C the TONIGHT / TMRW tile: the band flush at the top, air above the number, 66 px (Zip 197); 320/390/420, light and dark', async () => {
+    await check('C the TONIGHT / TMRW tile: the band flush at the top, air above the number, 58 px (Zip 198); 320/390/420, light and dark', async () => {
       await b.stage('zip121_autoin');
       for (const [label, clock] of [['TONIGHT', null], ['TMRW', '2026-12-02T15:00:00.000Z']]) {
         if (clock) await b.setClock(Date.parse(clock));
@@ -150,7 +150,7 @@ async function cardsAndCourt() {
             assert(new RegExp(label).test(m.text), `not the ${label} tile: ${tag}`);
             assert(m.top <= 1, `the band is not flush at the top: ${tag}`);
             assert(m.air >= 3, `no air above the number: ${tag}`);
-            assert(m.h === 66, `the tile height changed: ${tag}`);
+            assert(m.h === 58, `the tile height changed: ${tag}`);
             await tile.screenshot({ path: path.join(SHOTS, `C-tile-${label}-${width}-${scheme}.png`) });
             assert(!a.errors.length, a.errors.join('; '));
             await a.ctx.close();

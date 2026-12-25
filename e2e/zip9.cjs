@@ -194,7 +194,7 @@ async function main() {
       if (n > 0) assert((await tags.first().innerText()).includes('1.5 hr game · $11 each'), 'the length and price line (Zip 197: no pill)');
       // Every fact once: no other "1.5 hour" words on the short game's own card or row.
       assert(!/1\.5 hour/i.test(rowsText), `no second length on the organizer card: ${rowsText}`);
-      // The TONIGHT and TMRW date boxes: 66 px (Zip 197), the band flush with the box's inner edge on both sides and the top, cut to its round
+      // The TONIGHT and TMRW date boxes: 58 px (Zip 198), the band flush with the box's inner edge on both sides and the top, cut to its round
       // corners, so no light line shows.
       const tiles = await page.evaluate(() => [...document.querySelectorAll('.admin-page .hw-row .tile.day-tonight, .admin-page .hw-row .tile.day-tomorrow')].map((el) => {
         const r = el.getBoundingClientRect();
@@ -204,7 +204,7 @@ async function main() {
         return { h: r.height, w: r.width, cut: cs.overflowX === 'hidden', gaps: [tag.left - r.left - bw, r.right - tag.right - bw, tag.top - r.top - bw] };
       }));
       assert(tiles.length >= 2, `TONIGHT and TMRW date boxes (${tiles.length})`);
-      for (const b of tiles) assert(b.h === 66 && b.w === 66 && b.cut && b.gaps.every((x) => Math.abs(x) <= 0.5), `the band fills the box's top: ${JSON.stringify(b)}`);
+      for (const b of tiles) assert(b.h === 58 && b.w === 58 && b.cut && b.gaps.every((x) => Math.abs(x) <= 0.5), `the band fills the box's top: ${JSON.stringify(b)}`);
       // The normal games carry none.
       for (const s of d0.sessions.filter((x) => x.id !== shortGame.id).slice(0, 6)) {
         const t = await page.locator(`#session-${s.id}`).innerText().catch(() => '');

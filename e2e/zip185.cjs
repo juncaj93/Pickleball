@@ -81,7 +81,7 @@ async function check(name, fn) {
     const openEdit = async (page) => {
       const gear = page.getByRole('button', { name: /^Game menu for/ }).first();
       // The games ahead are folded: open the first one.
-      if (!(await gear.isVisible())) await page.getByText('Booking opens').first().click();
+      if (!(await gear.isVisible())) await page.locator('.hv2-short[data-court="later"]').first().click();
       await gear.click();
       await page.getByRole('menuitem', { name: /Edit game/ }).click();
     };
@@ -100,7 +100,7 @@ async function check(name, fn) {
       // The site does not answer either: no signal, not a new deploy.
       await p.page.route(`${b.BASE}/`, (r) => (r.request().method() === 'HEAD' ? r.abort() : r.continue()));
       await p.page.goto(`${b.BASE}/admin?alerts=all`);
-      await p.page.getByText('Booking opens').first().waitFor({ timeout: 30000 });
+      await p.page.locator('.hv2-short[data-court="later"]').first().waitFor({ timeout: 30000 });
       await openEdit(p.page);
       await p.page.locator('.toast-msg', { hasText: 'That did not load. Check your signal and try again.' }).waitFor({ timeout: 8000 });
       await p.page.locator('dialog[open]').waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});

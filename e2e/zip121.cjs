@@ -5,7 +5,7 @@
  *
  * The preview's calm world on a local server, the clock on Thu Dec 3, 2026, 10:00 AM Eastern. The calendar is the stages' FAKE one (made from
  * the world's own games); the Telegrams are the preview's visible fake.
- *   A  Home rows since Zip 197: no badge, no length; the open row's court / Book / opens button, paid button and gear (69, 69 and 44 by 48 px),
+ *   A  Home rows since Zip 197: no badge, no length; the open row's court / Book / opens button, paid button and gear (62, 64 and 40 by 42 px since Zip 198),
  *      the names under them; no Booked words, no In or Out for him (auto-in). Every width and text size: e2e/zip197.cjs.
  *   B  a game made from a booking: Booked, its court, Alex in
  *   C  Fix time: the usual Change time (the end moves too), then the Moved text; the card goes
@@ -96,7 +96,7 @@ async function sweep(b, name, { clips = [] } = {}) {
       assert((await count(page, '[data-status], [data-inout], .cr-out-tag')) === 0, 'no court switch, no In or Out for him at all (auto-in)');
       // Open the needs and later games too.
       const book = await openRow(page, r.yellow);
-      const grayId = await page.locator('.hv2-short', { hasText: 'Booking opens' }).first().getAttribute('data-session');
+      const grayId = await page.locator('.hv2-short[data-court="later"]').first().getAttribute('data-session');
       const gray = await openRow(page, grayId);
       const green = await openRow(page, dec10.id);
       const names = flat(await green.locator('.names-line').innerText());
@@ -125,14 +125,14 @@ async function sweep(b, name, { clips = [] } = {}) {
       ]) {
         const g = await geo(card);
         const at = `${name}: ${JSON.stringify(g)}`;
-        assert(Math.abs(g.tile.w - 66) <= 0.5 && Math.abs(g.tile.h - 66) <= 0.5, `the 66 px date box (${at})`);
+        assert(Math.abs(g.tile.w - 58) <= 0.5 && Math.abs(g.tile.h - 58) <= 0.5, `the 58 px date box (${at})`);
         assert(/^\d{1,2}:\d{2} (AM|PM)$/.test(g.time), `the time with its minutes (${at})`);
         assert(/^\$\d+\/\d+$/.test(g.paidText) && /^\d+ of \d+ paid\. Open the players list\.$/.test(g.paidLabel), `"$ 3/4", the words read out (${at})`);
         assert(re.test(g.courtText) && g.icon, `the court drawing and ${re} (${at})`);
-        assert(Math.abs(g.court.w - 69) <= 0.5 && Math.abs(g.paid.w - 69) <= 0.5 && Math.abs(g.gear.w - 44) <= 0.5, `69, 69 and 44 px wide (${at})`);
-        for (const k of ['paid', 'court', 'gear']) assert(Math.abs(g[k].h - 48) <= 0.5 && Math.abs(g[k].y - g.court.y) <= 0.5, `${k} 48 px tall, one row (${at})`);
+        assert(Math.abs(g.court.w - 62) <= 0.5 && Math.abs(g.paid.w - 64) <= 0.5 && Math.abs(g.gear.w - 40) <= 0.5, `62, 64 and 40 px wide (${at})`);
+        for (const k of ['paid', 'court', 'gear']) assert(Math.abs(g[k].h - 42) <= 0.5 && Math.abs(g[k].y - g.court.y) <= 0.5, `${k} 42 px tall, one row (${at})`);
         assert(Math.abs(g.paid.x - g.court.r - 6) <= 0.5 && Math.abs(g.gear.x - g.paid.r - 6) <= 0.5, `6 px between them (${at})`);
-        assert(g.balls.r <= g.court.x && g.balls.w <= 83.5, `the balls end before the buttons (${at})`);
+        assert(g.balls.r <= g.court.x && g.balls.w <= 87.5, `the balls end before the buttons (${at})`);
         if (g.names) assert(Math.abs(g.names.x - g.when.x) <= 1 && g.names.y >= g.court.b - 0.5, `the names under it all, from the time's left edge (${at})`);
         assert(g.dirs === 0, `no directions button on the open card (${at})`);
         assert(kind !== 'later' || /^Booking opens [A-Z][a-z]{2} \d{1,2}$/.test(g.opensSr), `reads "Booking opens Dec 8" (${at})`);
