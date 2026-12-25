@@ -131,14 +131,14 @@ async function cardsAndCourt() {
       }
     });
 
-    await check('C the TONIGHT / TMRW tile: the band flush at the top, air above the number, 62 px; 320/390/420, light and dark', async () => {
+    await check('C the TONIGHT / TMRW tile: the band flush at the top, air above the number, 66 px (Zip 197); 320/390/420, light and dark', async () => {
       await b.stage('zip121_autoin');
       for (const [label, clock] of [['TONIGHT', null], ['TMRW', '2026-12-02T15:00:00.000Z']]) {
         if (clock) await b.setClock(Date.parse(clock));
         for (const width of [420, 390, 320]) {
           for (const scheme of ['light', 'dark']) {
             const a = await b.adminHome({ width, scheme, height: 1000 });
-            const tile = a.page.locator('.cr-tilecol .tile.day-tonight, .cr-tilecol .tile.day-tomorrow').first();
+            const tile = a.page.locator('.hw-row .tile.day-tonight, .hw-row .tile.day-tomorrow').first();
             await tile.waitFor({ timeout: 10000 });
             const m = await tile.evaluate((t) => {
               const r = t.getBoundingClientRect();
@@ -150,7 +150,7 @@ async function cardsAndCourt() {
             assert(new RegExp(label).test(m.text), `not the ${label} tile: ${tag}`);
             assert(m.top <= 1, `the band is not flush at the top: ${tag}`);
             assert(m.air >= 3, `no air above the number: ${tag}`);
-            assert(m.h === 62, `the tile height changed: ${tag}`);
+            assert(m.h === 66, `the tile height changed: ${tag}`);
             await tile.screenshot({ path: path.join(SHOTS, `C-tile-${label}-${width}-${scheme}.png`) });
             assert(!a.errors.length, a.errors.join('; '));
             await a.ctx.close();
