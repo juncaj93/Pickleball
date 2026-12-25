@@ -167,6 +167,8 @@ describe('Zip 78: no text under 11 px', () => {
         if (prop !== 'font-size' || val.startsWith('max(11px')) continue;
         // Zip 190 (Alex's picture): the word "cred" inside the header's 36px round button is 8.5px; the button's label says it too.
         if (sel.split('\n').pop()!.trim() === '.credit-chip > .cc-label' && val === '8.5px') continue;
+        // Zip 198 (Alex's pictures): in the organizer Home's 58 px date box the TONIGHT / TMRW word is 9.5px and the month under it 10px.
+        if (f === 'src/home-week.css' && ((sel.endsWith('.tile .day-tag') && val === '9.5px') || (sel.endsWith('.mon') && sel.includes('.day-tonight') && val === '10px'))) continue;
         // Zip 146: clamp(FLOOR, sized to the card, CEILING) with a floor of 11 px or more is the same guarantee as max(11px, ...).
         if (/^clamp\((1[1-9]|[2-9]\d)px,/.test(val)) continue;
         if (/cqw|vw|\d(\.\d+)?em\b|%/.test(val)) bad.push(`${f}: ${sel.split('\n').pop()} ${val} (shrinks with its box)`);

@@ -12,11 +12,12 @@ const TZ = 'America/Detroit';
 const read = (p: string) => readFileSync(join(__dirname, '..', p), 'utf8');
 
 describe('Zip 197: the balls on admin Home', () => {
-  it('4 or fewer stand apart as before; 5 or more overlap and never pass 83 px', () => {
-    for (const n of [1, 2, 3, 4]) expect(ballStep(n)).toBe(22);
-    for (const n of [5, 6, 7]) expect(ballStep(n)).toBe(11);
-    expect(ballStep(10)).toBeCloseTo(66 / 9);
-    for (let n = 1; n <= 40; n++) expect(17 + ballStep(n) * (n - 1)).toBeLessThanOrEqual(83.001);
+  // Zip 198: 15 px balls.
+  it('4 or fewer stand 9 px apart; 5 or more overlap and never pass 80 px', () => {
+    for (const n of [1, 2, 3, 4]) expect(ballStep(n)).toBe(24);
+    for (const n of [5, 6]) expect(ballStep(n)).toBe(13);
+    expect(ballStep(10)).toBeCloseTo(65 / 9);
+    for (let n = 1; n <= 40; n++) expect(15 + ballStep(n) * (n - 1)).toBeLessThanOrEqual(n <= 4 ? 87 : 80.001);
   });
 });
 
