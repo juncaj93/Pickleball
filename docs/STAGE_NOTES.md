@@ -11186,3 +11186,5 @@ Smaller rows and buttons (mocks look-1 to 4), no wrapping on that row from 375 p
 Admin Home only. No database change, no new switch, no new request. Sizes and rules: SITE_RULES "Admin Home: one card per week".
 Test: e2e/zip197.cjs (new checks I one line, J names), run in Chromium and WebKit.
 
+Deployed Fri Dec 25 about 10:45 AM Eastern: Pages d49bb7f5 (source b1a563b), live check fine; rollback b6a175e8 (Zip 197). Before it: export-20261225153959,
+Time Travel bookmark 000044a2-00000000-0000514c-aa8cfe909b382014c35e75e814143ef1; integrity checks all 0. Admin Home load: no server or request change.
