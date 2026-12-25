@@ -284,7 +284,7 @@ async function main() {
     });
   }
 
-  await check('D the organizer tiles keep their court-status ring (the admin screens are untouched)', async () => {
+  await check('D the organizer Home date boxes have one plain outline, no court status (Zip 197), and no player tile', async () => {
     const { ctx, page } = await phone();
     const r = await ctx.request.post(BASE + '/api/admin/login', { data: { pin: PIN }, headers: { Origin: BASE } });
     assert(r.ok(), 'organizer sign-in');
@@ -292,11 +292,11 @@ async function main() {
     await page.locator('.tabbar').waitFor({ timeout: 30000 });
     await sleep(1200);
     const info = await page.evaluate(() => {
-      const ts = [...document.querySelectorAll('.admin-page .tile.ts')];
-      return { n: ts.length, layers: ts.filter((t) => t.querySelectorAll('.tb').length === 2).length, ptile: document.querySelectorAll('.admin-page .ptile').length };
+      const boxes = [...document.querySelectorAll('.admin-page .hw-row .tile:not(.day-tonight):not(.day-tomorrow)')];
+      return { n: boxes.length, outlines: new Set(boxes.map((b) => getComputedStyle(b).borderTopWidth + ' ' + getComputedStyle(b).borderTopColor)).size, rings: document.querySelectorAll('.admin-page .hw-row .tb').length, ptile: document.querySelectorAll('.admin-page .ptile').length };
     });
-    assert(info.n > 0, 'the organizer Home has court-status tiles');
-    assert(info.layers === info.n, `each keeps its two ring layers: ${info.layers} of ${info.n}`);
+    assert(info.n > 0, 'the organizer Home has date boxes');
+    assert(info.outlines === 1 && info.rings === 0, `one plain outline: ${JSON.stringify(info)}`);
     assert(info.ptile === 0, 'no player tile on the organizer screen');
     await ctx.close();
   });
