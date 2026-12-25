@@ -379,9 +379,9 @@ async function main() {
     assert(/^Players · Thu, Nov 12$/.test((await sheet(page).locator('h2').first().innerText()).trim()), 'title');
     await ctx.close();
     // Nothing else opens a roster sheet.
-    const src = readFileSync(path.join(ROOT, 'src/pages/admin/GameMenu.tsx'), 'utf8') + readFileSync(path.join(ROOT, 'src/pages/admin/CardR2.tsx'), 'utf8') + readFileSync(path.join(ROOT, 'src/pages/admin/Sessions.tsx'), 'utf8');
+    const src = ['GameMenu', 'CardR2', 'Sessions', 'HomeRow', 'PastCard', 'HomeV2'].map((f) => readFileSync(path.join(ROOT, `src/pages/admin/${f}.tsx`), 'utf8')).join('');
     const openers = (src.match(/open\('roster'/g) || []).length;
-    assert(openers === 2, `places that open the roster sheet: ${openers} (the card, the gear on a canceled game)`);
+    assert(openers === 3, `places that open the roster sheet: ${openers} (the Home row, the History card, the gear on a canceled game)`);
   });
 
   // ================================================================ Part A
