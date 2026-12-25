@@ -11173,3 +11173,6 @@ Live Wed Dec 23, about 10:55 PM Eastern: deployment `2ba994c2-1cd4-413d-bc32-b09
 - Fresh reviewer: no lost tap. Fixed from it: that tournament line, and old History times. Left: with the court sync off, a closed "Booking opens" row names Alex only to a screen reader.
 - Rules: the last section of docs/SITE_RULES.md. Tests: tests/zip197-home.test.ts, e2e/zip197.cjs (every state, width, theme and text size). e2e/zip100.cjs retired (it checked the old date box badge).
 - Known before this zip: tests/zip195-leaves.test.ts "9 players, 2 court(s)" fails about half the time on the old code too (the draw is random).
+- Old date box ring (dark = booked, gray = not) is gone: the pictures have one plain outline. The open row's court button says it.
+- Tests on the final code: unit 6,024 passed, 13 skipped, 0 failed. Browser: 142 of 142 scripts green (131 in the full run; 11 after their old-look checks were updated or, zip125, rerun: its fake draw is random). Off the suite, old code against new: zip70, 81, 83, 85, 86, 87, 90, 93 fail the same old checks on both, zip94 green on both.
+- Sizes: organizer first load 366.8 kB (368.4 before; limit 381.4), player 184.7 kB (185.3 before; limit 198.0). Admin Home 3 trips and 67 statements, 5 second check 2: the same as before.
