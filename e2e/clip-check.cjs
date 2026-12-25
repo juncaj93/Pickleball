@@ -178,7 +178,9 @@ function findClipping(opts) {
   // where that area shows it, so a tile scrolled out of view is not "on top of" the buttons under the area.
   const drawn = (el) => {
     const r = el.getBoundingClientRect();
-    let box = { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+    // A round header button is a 36 px circle inside its 44 px tap area; two side by side share 4 px of tap area on purpose (Zip 90, Zip 197).
+    const ring = el.matches('.mode-btn') ? 4 : 0;
+    let box = { left: r.left + ring, right: r.right - ring, top: r.top + ring, bottom: r.bottom - ring };
     for (let a = el.parentElement; a && a !== document.documentElement; a = a.parentElement) {
       const acs = getComputedStyle(a);
       if (!a.matches('[class*="scroll"]') || (acs.overflowX === 'visible' && acs.overflowY === 'visible')) continue;
