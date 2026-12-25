@@ -262,11 +262,14 @@ html[data-seat-dots] .hw-when .hw-balls .dots > .dot.dot {
 /* Two lines: the drawing over "15+16", or over the day booking opens. */
 .hw-court.hw-two {
   flex-direction: column;
-  gap: 0;
+  gap: 1px;
   font-size: 0.875rem;
+  line-height: 1.2;
 }
 .hw-court.hw-two .gd-court-ic {
-  margin-block: -1px;
+  width: 1.375em;
+  height: 1.375em;
+  margin-block: -0.5px 0;
   transform: none;
 }
 .hw-paid {
@@ -276,7 +279,7 @@ html[data-seat-dots] .hw-when .hw-balls .dots > .dot.dot {
 }
 .hw-dollar {
   color: var(--ink-2);
-  font-size: 1.29em;
+  font-size: 1.375rem;
   font-weight: 700;
 }
 /* Everybody paid: green. Game day with somebody still owing: amber (Zip 158). */

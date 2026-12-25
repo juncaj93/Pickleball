@@ -319,10 +319,10 @@ function lineText(e: ActivityEntry, tz: string, organizer: string, opts: { names
     // Zip 56 "Tournaments" piece 2 (server/tournamentTickets.ts): tickets, the waitlist and their money.
     // Since Alex's changes, picking the date opens tickets (no spots count: the smart plan follows the players).
     case 'tournament_tickets_opened':
-      return `Tickets opened for ${theTour(d)} (${cents(d.priceCents)}${typeof d.payBy === 'string' ? `, pay by ${d.payBy}` : ''}${typeof d.plays === 'string' ? `, plays ${d.plays}` : ''})`;
+      return `Tickets opened for ${theTour(d)} (${cents(d.priceCents)}${typeof d.payBy === 'string' ? `, pay by ${withMinutes(d.payBy)}` : ''}${typeof d.plays === 'string' ? `, plays ${withMinutes(d.plays)}` : ''})`;
     // Zip 70: the Time box and the Plan box.
     case 'tournament_time':
-      return `${who} moved ${theTour(d)} to ${typeof d.to === 'string' ? d.to : '?'}${typeof d.from === 'string' ? ` (was ${d.from})` : ''}`;
+      return `${who} moved ${theTour(d)} to ${typeof d.to === 'string' ? withMinutes(d.to) : '?'}${typeof d.from === 'string' ? ` (was ${withMinutes(d.from)})` : ''}`;
     case 'tournament_plan':
       return `${who} set ${theTour(d)} plan to ${num(d.expected)} players on ${num(d.courts)} ${num(d.courts) === 1 ? 'court' : 'courts'}`;
     case 'tournament_pay_by':
@@ -698,6 +698,12 @@ function theTour(d: Record<string, unknown>): string {
 /** Zip 56: a number from a line's details (0 when missing). */
 const num = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
 /** Zip 56: an amount from a line's details, as the site writes money ("$16"). */
+/** Zip 197: words saved before every time had its minutes ("7:30 to 10 PM") read like today's ("7:30 to 10:00 PM"). The saved entry stays as it is. */
+export const withMinutes = (words: string): string =>
+  words
+    .replace(/(^|[^\d:])(\d{1,2}) to (?=\d{1,2}(:\d\d)?\s?[AP]M)/g, '$1$2:00 to ')
+    .replace(/(^|[^\d:])(\d{1,2})(\s?[AP]M)\b/g, '$1$2:00$3');
+
 const cents = (x: unknown): string => formatPrice(num(x));
 
 /** The split on a "session_canceled" line (LATE_FEE_SPLIT): { count, priceCents }, or null. */

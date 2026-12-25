@@ -101,7 +101,7 @@ const states = (d) => [
       assert((await p.page.locator('.hw-week .card, .hw-week .hw-row:not(.hv2-short):not(.hw-openrow)').count()) === 0, 'a game never has a card of its own');
       const closed = await p.page.evaluate(() => [...document.querySelectorAll('.hv2-short')].map((r) => ({ id: r.id, btn: r.querySelectorAll('.hw-btn, .hw-gear, a, button').length, text: r.innerText })));
       assert(closed.length > 4 && closed.every((c) => c.btn === 0), JSON.stringify(closed));
-      const text = await p.page.locator('.hw-week').evaluateAll((w) => w.map((e) => e.innerText).join('\n'));
+      const text = await p.page.locator('.hw-week').evaluateAll((w) => w.map((e) => { const c = e.cloneNode(true); c.querySelectorAll('.sr-only, .hv2-a11y').forEach((x) => x.remove()); return c.textContent; }).join('\n'));
       assert(!/\b2 courts\b|\bHR\b|\bCourt \d|Not booked/.test(text), text);
       assert((await p.page.locator('[data-cr-badge]').count()) === 0, 'no badge on a date box');
       assert(/Canceled - Snow storm/.test(await row(p, 'canceled').innerText()), 'a closed canceled game says so');

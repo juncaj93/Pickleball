@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { withMinutes } from '../shared/activity';
 import { clockLabel } from '../shared/bookingHours';
 import { cardTime } from '../shared/time';
 import { planRange, shortClock } from '../shared/tournament';
@@ -34,6 +35,13 @@ describe('Zip 197: every time has minutes and AM or PM', () => {
     expect(planRange(19 * 60 + 30, 150)).toBe('7:30 to 10:00 PM');
     expect(planRange(11 * 60, 120)).toBe('11:00 AM to 1:00 PM');
     expect([0, 12 * 60, 24 * 60].map(clockLabel)).toEqual(['12:00 AM', '12:00 PM', '12:00 AM']);
+  });
+  it('History lines saved before this read the same way', () => {
+    expect(withMinutes('7:30 to 10 PM')).toBe('7:30 to 10:00 PM');
+    expect(withMinutes('8 to 10 PM')).toBe('8:00 to 10:00 PM');
+    expect(withMinutes('11 AM to 1 PM')).toBe('11:00 AM to 1:00 PM');
+    expect(withMinutes('Mon 7 PM')).toBe('Mon 7:00 PM');
+    expect(withMinutes('Tue, Dec 8, 7:00 PM')).toBe('Tue, Dec 8, 7:00 PM');
   });
   it('no code strips ":00" off a time any more', () => {
     for (const p of ['shared/time.ts', 'shared/tournament.ts', 'shared/tournamentCard.ts', 'shared/tournamentNudge.ts', 'shared/earlyBird.ts', 'shared/earlyCreate.ts', 'server/earlyBird.ts', 'shared/venueHours.ts', 'src/pages/admin/CardR2.tsx', 'src/pages/admin/HomeRow.tsx', 'src/pages/admin/Tournament.tsx']) {

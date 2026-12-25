@@ -136,7 +136,7 @@ describe('Finalize: Plays and Pay by on one screen (mock 04)', () => {
     expect([d.start, d.minutes, d.startSet]).toEqual([19 * 60, 180, true]);
     // The History line names the times.
     const opened = (await historyOf(ctx)).find((e) => e.action === 'tournament_tickets_opened')!;
-    expect(activityText(opened as never, 'America/Detroit', 'Alex')).toMatch(/plays 7 to 10 PM/);
+    expect(activityText(opened as never, 'America/Detroit', 'Alex')).toMatch(/plays 7:00 to 10:00 PM/);
   });
   it('a bad Plays is refused and nothing is locked', async () => {
     const ctx = await world({ signUp: ['Blair'], finalize: false });

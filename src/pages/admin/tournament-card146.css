@@ -41,6 +41,10 @@
   position: relative;
   display: block;
 }
+/* Zip 197: never cut off (Tournament.tsx StatusLine sets the size, and the second line when even 11 px is too wide). */
+.tm146-sl-short {
+  display: inline-block;
+}
 .tm146-sl-measure {
   position: absolute;
   left: 0;

@@ -1,7 +1,7 @@
 import type { AdminSessionView } from '../../../shared/api';
 import { dateKeyOf } from '../../../shared/bookingHours';
 import { holidayCovered } from '../../../shared/venueHours';
-import type { CourtSwitch as CourtSwitchValue } from '../../../shared/court';
+import { type CourtSwitch as CourtSwitchValue, courtSwitchOf } from '../../../shared/court';
 import { cancelByIso, formatMonthDay, formatShortDate, formatTime, localParts, ordinal } from '../../../shared/time';
 import { useRef, useState } from 'react';
 import { api, ApiError, isIOS } from '../../lib';

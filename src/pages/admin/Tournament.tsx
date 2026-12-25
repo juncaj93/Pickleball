@@ -345,29 +345,46 @@ const votesLine = (v: NonNullable<AdminTournamentView['votes']>) => (
 
 /**
  * Zip 146: the gray line under the title stays on ONE line. If the full words do not fit beside the pill, the step's name before the " · " is
- * dropped ("Payments · pay by Mon 7 PM" becomes "Pay by Mon 7 PM"); the text also shrinks with the card, the ellipsis is the last resort.
+ * dropped ("Payments · pay by Mon 7:00 PM" becomes "Pay by Mon 7:00 PM"). Zip 197: never cut off. Short words that still do not fit get smaller,
+ * down to the site's 11 px; only past that do they take a second line.
  */
 function StatusLine({ words }: { words: string }) {
   const box = useRef<HTMLSpanElement | null>(null);
   const full = useRef<HTMLSpanElement | null>(null);
+  const brief = useRef<HTMLSpanElement | null>(null);
   const [short, setShort] = useState(false);
   const shortWords = words.startsWith('Game night · ') ? `Night · ${words.slice(13)}` : words.includes(' · ') ? words.slice(words.indexOf(' · ') + 3).replace(/^./, (c) => c.toUpperCase()) : words;
   useEffect(() => {
     const b = box.current;
     const f = full.current;
     if (!b || !f) return;
-    const fit = () => setShort(f.offsetWidth > b.clientWidth + 1);
+    const fit = () => {
+      setShort(f.offsetWidth > b.clientWidth + 1);
+      const s = brief.current;
+      if (!s) return;
+      s.style.fontSize = '';
+      s.style.whiteSpace = '';
+      const share = b.clientWidth / s.offsetWidth;
+      if (share >= 1) return;
+      const px = Math.floor(parseFloat(getComputedStyle(s).fontSize) * share * 10) / 10;
+      s.style.fontSize = `${Math.max(11, px)}px`;
+      if (px < 11) s.style.whiteSpace = 'normal'; // the second line
+    };
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(b);
     return () => ro.disconnect();
-  }, [words]);
+  }, [words, short]);
   return (
     <span ref={box} className="tm86-status tm146-status" data-tm86-status data-tm146-short={short || undefined} aria-label={words}>
       <span ref={full} className={short ? 'tm146-sl-measure' : undefined} aria-hidden={short || undefined}>
         {words}
       </span>
-      {short && <span aria-hidden="true">{shortWords}</span>}
+      {short && (
+        <span ref={brief} className="tm146-sl-short" aria-hidden="true">
+          {shortWords}
+        </span>
+      )}
     </span>
   );
 }

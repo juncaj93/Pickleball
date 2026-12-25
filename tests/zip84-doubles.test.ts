@@ -350,7 +350,7 @@ describe('zip 84 Night 3: 8 players, the end pulled to 9:30 PM, a late drop belo
     const t = await adminTour(ctx);
     expect(t).toMatchObject({ start: 1170, minutes: 120, payBy });
     expect(t.money.courtCents).toBe(9600);
-    for (const n of [...ALL.slice(0, 8), 'Lee']) expect((await card(ctx, n)).timeNote?.title, n).toBe('The Cold Open now ends at 9:30 PM (was 10 PM).');
+    for (const n of [...ALL.slice(0, 8), 'Lee']) expect((await card(ctx, n)).timeNote?.title, n).toBe('The Cold Open now ends at 9:30 PM (was 10:00 PM).');
     expect((await card(ctx, 'Morgan')).timeNote).toBeUndefined();
     log(`night 3: after the move: fit ${JSON.stringify(t.fit ?? t.plan ?? null)?.slice(0, 160)}`);
 
