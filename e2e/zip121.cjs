@@ -156,7 +156,8 @@ async function sweep(b, name, { clips = [] } = {}) {
       const { page, errors, ctx } = await b.adminHome({ width: 390, height: 1400 });
       const g = await openRow(page, r.made[0]);
       assert((await g.getAttribute('data-court')) === 'booked', 'booked');
-      assert(/Court 6/.test(flat(await g.innerText())), 'Court 6');
+      const court = g.locator('.hw-court');
+      assert(flat(await court.innerText()) === '6' && /^Court 6 for /.test(await court.getAttribute('aria-label')), 'the court drawing and 6, read out as Court 6');
       assert(/Alex/.test(flat(await g.innerText())), 'Alex in');
       assert((await count(page, '[data-cr-would] li')) === 0, 'no Telegram for a made game');
       assert(!errors.length, errors.join('; '));
