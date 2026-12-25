@@ -560,8 +560,8 @@ describe('OFF equals main', () => {
     }
     expect(a.box.calls).toBe(calls + 1);
     expect(a.sent).toEqual([]);
-    // The one difference from main while off, accepted: the switch row is read in the tick's same single trip (7 questions, not 6).
-    expect(batches).toEqual([7, 7, 7]);
+    // The one difference from main while off, accepted: the switch row is read in the tick's same single trip (6 questions, not 5).
+    expect(batches).toEqual([6, 6, 6]);
   });
   it('a restore empties the switch row while the box still says on: the next tick tells the box, and nothing is sent', async () => {
     const w = await world({ on: true });
@@ -601,7 +601,7 @@ describe('OFF equals main', () => {
         },
       });
       await w.tick();
-      expect(seen).toEqual(['6']);
+      expect(seen).toEqual(['5']);
       expect(w.sent).toEqual([]);
     }
   });

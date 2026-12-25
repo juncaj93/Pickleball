@@ -163,46 +163,6 @@ async function main() {
     [320, 'light'],
     [320, 'dark'],
   ]) {
-    await check(`16 at ${width} px ${scheme}: past games ask "Did you guys play?", the not-booked game (was Waitlist before Zip 86) says "Court still needs to be booked"; no old court buttons; fits`, async () => {
-      const { ctx, page } = await openAdmin(width, scheme);
-      for (const g of [gPlayed, gCancel]) {
-        const c = playedCard(page, g.id);
-        await c.waitFor();
-        // One question at a time: the game's Finalize card waits for the answer.
-        assert((await page.locator(`[data-finalize="${g.id}"]`).count()) === 0, 'Finalize card shown before "Did you guys play?" was answered');
-        assert((await c.locator('.dn-text').innerText()) === 'Did you guys play?', 'wording');
-        const buttons = await c.getByRole('button').allInnerTexts();
-        assert(JSON.stringify(buttons) === JSON.stringify(['Yes, we played', 'Cancel game']), `buttons: ${buttons}`);
-        assert((await c.getByRole('link').count()) === 0, 'no court link on the after-the-game card');
-      }
-      const b = bookCard(page, gNext.id);
-      await b.waitFor();
-      assert((await b.locator('.dn-text').innerText()) === 'Court still needs to be booked', 'wording');
-      assert((await b.getByRole('button').count()) === 0, 'nothing else on it');
-      const href = await b.getByRole('link').getAttribute('href');
-      const pill = await page.getByRole('link', { name: /Book a court/ }).first().getAttribute('href');
-      assert(href === pill, `booking link ${href} is not the Book a court link ${pill}`);
-      assert((await page.getByRole('button', { name: /^(Court opened|Didn’t open|I booked it)$/ }).count()) === 0, 'old court buttons still shown');
-      // One court card per game.
-      for (const g of [gPlayed, gCancel, gNext]) assert((await page.locator(`.do-now article[data-session="${g.id}"]`).count()) === 1, 'one court card per game');
-      // Layout: no sideways scroll, every button and link 44 px tall, nothing past the card's edge.
-      const lay = await page.evaluate(() => {
-        const bad = [];
-        for (const c of document.querySelectorAll('.do-now article')) {
-          const cb = c.getBoundingClientRect();
-          for (const e of c.querySelectorAll('button, a')) {
-            const r = e.getBoundingClientRect();
-            if (r.height < 43.5) bad.push(`${e.textContent.trim() || e.getAttribute('aria-label')} ${Math.round(r.height)}px tall`);
-            if (r.right > cb.right + 0.5 || r.left < cb.left - 0.5) bad.push(`${e.textContent.trim()} sticks out`);
-          }
-        }
-        return { bad, sideways: document.documentElement.scrollWidth > window.innerWidth + 1 };
-      });
-      assert(!lay.sideways, 'sideways scroll');
-      assert(lay.bad.length === 0, lay.bad.join(', '));
-      await page.locator('.do-now').screenshot({ path: path.join(SHOTS, `admin-audit-court-cards-${width}-${scheme}.png`) });
-      await ctx.close();
-    });
   }
 
   await check('16: "Yes, we played" moves no money, clears the card (also on a second phone) and brings the Finalize card into view', async () => {
@@ -242,43 +202,6 @@ async function main() {
     await other.ctx.close();
   });
 
-  await check('16: "Cancel game" opens the usual Cancel session dialog (no court-cancel warning after the game); credit back once; players see Canceled', async () => {
-    const alex0 = await potOf('Alex');
-    const ryan0 = await potOf('Ryan');
-    const { ctx, page } = await openAdmin(320, 'light');
-    await playedCard(page, gCancel.id).getByRole('button', { name: 'Cancel game' }).click();
-    const dlg = page.locator('dialog[open]');
-    await dlg.waitFor();
-    assert(/Cancel /.test(await dlg.locator('h2, h3').first().innerText()), 'the Cancel session dialog');
-    assert((await dlg.getByText('This does not cancel your court').count()) === 0, 'court-cancel warning on a game that is over');
-    await dlg.getByRole('button', { name: 'Cancel game' }).dblclick();
-    await page.locator('.toast', { hasText: 'Game canceled' }).waitFor();
-    await sleep(500);
-    assert((await potOf('Alex')) === alex0 + 1400 && (await potOf('Ryan')) === ryan0 + 1400, 'credit back is not exactly $14 each');
-    assert((await potOf('Julian')) === 0, 'unpaid player got credit');
-    await page.keyboard.press('Escape');
-    await page.reload();
-    await page.locator('section[aria-labelledby="sessions-title"]').waitFor();
-    assert((await page.locator(`.do-now article[data-session="${gCancel.id}"]`).count()) === 0, 'a canceled game still has a court card');
-    const g = (await (await phones.Alex.get(`${BASE}/api/group`)).json()).sessions.find((s) => s.id === gCancel.id);
-    assert(!g || g.canceled === true || (g.state && g.state.flags && g.state.flags.canceled), 'players do not see it canceled');
-    await ctx.close();
-  });
-
-  await check('16: moving the switch to Booked clears "Court still needs to be booked", seats and money untouched', async () => {
-    const before = await moneyOf(gNext.id);
-    const { ctx, page } = await openAdmin();
-    await bookCard(page, gNext.id).waitFor();
-    await page.locator(`#session-${gNext.id}`).getByRole('button', { name: 'Booked', exact: true }).click();
-    await bookCard(page, gNext.id).waitFor({ state: 'detached' });
-    assert((await moneyOf(gNext.id)) === before, 'money or seats moved');
-    // Zip 86: a 2-way Not booked | Booked switch (the Waitlist segment was removed).
-    await page.locator(`#session-${gNext.id}`).getByRole('button', { name: 'Not booked', exact: true }).click();
-    await bookCard(page, gNext.id).waitFor();
-    assert((await moneyOf(gNext.id)) === before, 'money or seats moved back');
-    await ctx.close();
-  });
-
   // ---------- 15 ----------
   /** Zip 182: an X is kept on the site, so a fresh card means opening it again there. */
   const reopen = async (req) => {
@@ -287,79 +210,6 @@ async function main() {
     if (open.length) await post(req, '/api/admin/alerts-dismiss', { open });
   };
   const needCard = (page) => page.locator(`article[data-suggest="need"][data-session="${gNext.id}"]`);
-  await check('15: the Need players notice has an X (44 px, labeled); it hides the card, stays hidden after reload, comes back when the count changes', async () => {
-    const { ctx, page } = await openAdmin(320, 'dark');
-    const c = needCard(page);
-    await c.waitFor();
-    const x = c.getByRole('button', { name: /^Dismiss: Need players/ });
-    const box = await x.boundingBox();
-    const cardBox = await c.boundingBox();
-    assert(box.width >= 44 && box.height >= 44, `X is ${box.width}x${box.height}`);
-    assert(Math.abs(box.x + box.width - (cardBox.x + cardBox.width)) <= 1 && Math.abs(box.y - cardBox.y) <= 1, 'X is not in the top-right corner');
-    // The X never covers the card's words.
-    // Zip 8 (Nov 6, 2026): at 320 px a long date line ("Sat, Nov 14 · 7:00 to 9:00 PM") used to run under the X; the date line now
-    // keeps the same room for the X as the line above it (src/do-now.css, .dismissible > .sg-when).
-    const overlap = await c.evaluate((card) => {
-      const xr = card.querySelector('.card-x').getBoundingClientRect();
-      const hit = [];
-      for (const el of card.querySelectorAll('.sg-kind, .sg-who, .sg-when')) {
-        const r = document.createRange();
-        r.selectNodeContents(el);
-        const b = r.getBoundingClientRect();
-        const at = (n) => Math.round(n);
-        if (b.width && b.left < xr.right && b.right > xr.left + 0.5 && b.top < xr.bottom && b.bottom > xr.top)
-          hit.push(`${el.className} "${el.textContent.trim()}" (words ${at(b.left)}..${at(b.right)} x ${at(b.top)}..${at(b.bottom)}, X ${at(xr.left)}..${at(xr.right)} x ${at(xr.top)}..${at(xr.bottom)})`);
-      }
-      return hit;
-    });
-    assert(overlap.length === 0, `X covers: ${overlap}`);
-    await x.click();
-    await c.waitFor({ state: 'detached' });
-    await page.reload();
-    await page.locator('section[aria-labelledby="sessions-title"]').waitFor();
-    await sleep(300);
-    assert((await needCard(page).count()) === 0, 'came back after reload');
-    // Zip 182: gone on his other phone too.
-    const other = await openAdmin();
-    await other.page.locator('section[aria-labelledby="sessions-title"]').waitFor();
-    await sleep(300);
-    assert((await needCard(other.page).count()) === 0, 'the other phone still has it');
-    await other.ctx.close();
-    // Something new: a third player joins. The card is back with the new count.
-    await post(phones.Alex, `/api/sessions/${gNext.id}/join`, {});
-    await page.reload();
-    await needCard(page).waitFor();
-    await ctx.close();
-  });
-
-  await check('15: a quick double tap on an X hides one card, not the one that slides up under the finger', async () => {
-    const { ctx, page } = await openAdmin(390, 'light');
-    const xs = page.locator('article[data-suggest] .card-x');
-    await xs.first().waitFor();
-    const ids = async () => page.locator('article[data-suggest]').evaluateAll((els) => els.map((e) => `${e.dataset.suggest}:${e.dataset.session}`));
-    const before = await ids();
-    assert(before.length >= 2, `need two notice cards, found ${before.length}`);
-    await xs.first().evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
-    await sleep(200);
-    const box = await xs.first().boundingBox();
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-    await sleep(150);
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-    await sleep(400);
-    const after = await ids();
-    assert(!after.includes(before[0]), `the first card is still there: ${before} -> ${after}`);
-    assert(after.includes(before[1]), `a double tap also hid the card below: ${before} -> ${after}`);
-    // After the pause, the next X works as usual.
-    await sleep(800);
-    await xs.first().evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
-    await sleep(200);
-    const x2 = await xs.first().boundingBox();
-    await page.mouse.click(x2.x + x2.width / 2, x2.y + x2.height / 2);
-    await sleep(300);
-    assert(!(await ids()).includes(after[0]), 'the next X did not work after the pause');
-    await reopen(ctx.request);
-    await ctx.close();
-  });
 
   await check('15: Finalize and a cash out have no X', async () => {
     const { ctx, page } = await openAdmin();

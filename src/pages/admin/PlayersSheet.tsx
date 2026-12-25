@@ -149,7 +149,7 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
     void run(
       () => api('POST', `/api/admin/sessions/${s.id}/payment`, { playerId: r.playerId, paid: true, seen: r.moneySeen, cents: r.owesCents, ...(r.extCents ? { extCents: r.extCents } : {}) }),
       said ?? `${r.name} marked paid`,
-      opTap({ kind: 'paid', sessionId: s.id, playerId: r.playerId }, 'Mark paid', ctx.d.adminUndo === true),
+      opTap({ kind: 'paid', sessionId: s.id, playerId: r.playerId }, 'Mark paid'),
     );
 
   return (

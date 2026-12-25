@@ -38,12 +38,7 @@ export interface AlertInput {
   nowMs: number;
   timezone: string;
   prefs: AlertPrefs;
-  /**
-   * TEXTS_R2 is on: the game is named "tomorrow's 8:00 PM game" / "tonight's game" instead of the date, and a drop that
-   * created a debt adds "[Name] owes $14". Off or missing: the words are exactly what they always were.
-   */
-  textsR2?: boolean;
-  /** TEXTS_R2 only: what the person who dropped now owes (late fees on and the drop created the debt), in cents. */
+  /** What the person who dropped now owes (late fees on and the drop created the debt), in cents. */
   dropperOwesCents?: number | null;
 }
 
@@ -68,7 +63,6 @@ export function alertLead(ms: number): string {
   return `${Math.floor(hrs / 24)} days`;
 }
 
-
 /**
  * The one message for this tap, or null when nothing is worth a ping.
  * Several reasons at once (a late drop that also leaves 3) make one message.
@@ -88,7 +82,7 @@ export function alertMessage(a: AlertInput): string | null {
   const short = a.prefs.belowMin && b >= MIN_PLAYERS && n < MIN_PLAYERS;
   if (!dropSoon && !short) return null;
 
-  const when = a.textsR2 === true ? alertGame(a.startsAt, a.timezone, a.nowMs, formatTime(a.startsAt, a.timezone)) : alertWhen(a.startsAt, a.timezone);
+  const when = alertGame(a.startsAt, a.timezone, a.nowMs, formatTime(a.startsAt, a.timezone));
 
   const lines: string[] = [];
   if (dropped) {
@@ -96,7 +90,7 @@ export function alertMessage(a: AlertInput): string | null {
     lines.push(`${late}${a.actor.name} dropped out of ${when} (${alertLead(left)} before).`);
 
     lines.push(n < MIN_PLAYERS ? `${n} in now, under ${MIN_PLAYERS}.` : `${n} in now.`);
-    if (a.textsR2 === true && a.dropperOwesCents && a.dropperOwesCents > 0) lines.push(`${a.actor.name} owes ${formatPrice(a.dropperOwesCents)}.`);
+    if (a.dropperOwesCents && a.dropperOwesCents > 0) lines.push(`${a.actor.name} owes ${formatPrice(a.dropperOwesCents)}.`);
   }
   return lines.length ? lines.join(' ') : null;
 }

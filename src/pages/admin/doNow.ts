@@ -31,7 +31,6 @@ export function dashboardTasks(d: AdminDashboard, nowMs: number, adminUrl: strin
     bookingLeadDays: d.group.settings.bookingLeadDays,
     defaultDeadlineHours: CANCEL_BY_HOURS, // Zip 76: one clock, start minus 12 hours (as the server)
     links: { admin: adminUrl, book: COURTRESERVE_BOOKING_URL, cancel: COURTRESERVE_CANCEL_URL },
-    ...(d.textsR2 === true ? { textsR2: true } : {}),
     // Zip 123: the cancel card opens with the early warning (the same moment its first Telegram goes).
     ...(d.alertsCleanup === true ? { cleanup: true } : {}),
   });
@@ -49,7 +48,6 @@ export function textHref(d: AdminDashboard, s: AdminSessionView, nowMs: number, 
   const toNumbers = action.text === 'canceled' && item.phones.length > 0;
   return smsHref(toNumbers ? item.phones : null, item.body, ios);
 }
-
 
 /**
  * Text suggestions the "Do this now" card already covers, so nothing shows

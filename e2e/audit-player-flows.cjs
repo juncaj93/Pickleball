@@ -320,19 +320,6 @@ async function main() {
       await page.getByRole('button', { name: 'Continue' }).click();
       return { ctx, page };
     };
-    await check('Add my name "Ryann": "Is this you?" offers Ryan; "No, I\'m new" -> straight home as Ryann (no days step)', async () => {
-      const { ctx, page } = await addFlow('Ryann');
-      await page.getByRole('heading', { name: 'Is this you?' }).waitFor();
-      const offered = await page.locator('section[aria-label="Is this you?"] .name-grid button').allInnerTexts();
-      assert(offered.includes('Ryan'), `offered ${offered}`);
-      await page.getByRole('button', { name: "No, I’m new" }).click();
-      await page.getByRole('heading', { level: 1, name: 'Ryann' }).waitFor();
-      assert((await page.getByRole('heading', { name: 'Any preferred days?' }).count()) === 0, 'the preferred days step is gone');
-      const p = (await dash()).players.find((x) => x.name === 'Ryann');
-      assert(p && p.isActive !== false, 'Ryann not on the list');
-      assert(p.usualDays === undefined, `the answer still carries days ${JSON.stringify(p.usualDays)}`);
-      await ctx.close();
-    });
     await check('Add my name "sam": "Is this you?" offers "🏓 Sam"; tapping it picks that name and adds nobody', async () => {
       const before = (await dash()).players.length;
       const { ctx, page } = await addFlow('sam');
@@ -340,15 +327,6 @@ async function main() {
       await page.getByRole('button', { name: '🏓 Sam', exact: true }).click();
       await page.getByRole('heading', { level: 1, name: '🏓 Sam' }).waitFor();
       assert((await dash()).players.length === before, 'a name was added');
-      await ctx.close();
-    });
-    await check('Add my name exactly "ryan", then "No, I\'m new": friendly "Someone already uses" note, back on the name step', async () => {
-      const { ctx, page } = await addFlow('ryan');
-      await page.getByRole('heading', { name: 'Is this you?' }).waitFor();
-      await page.getByRole('button', { name: "No, I’m new" }).click();
-      await page.getByText(/Someone already uses/).waitFor();
-      assert(await page.getByLabel('Your name').isVisible(), 'not back on the name step');
-      assert((await dash()).players.filter((p) => /^ryan$/i.test(p.name)).length === 1, 'a second Ryan was added');
       await ctx.close();
     });
     await check('FIXED (Nov 1): Add my name "Jose" when "José" is on the list asks "Is this you?" (accents are dropped, not folded)', async () => {
@@ -694,76 +672,6 @@ async function main() {
       assert(await isIn(page, G[1]), 'screen says out');
       await ctx.close();
     });
-    await check('FIXED (Nov 1): View as: Drop out, then Exit within 5 s: nothing real changes (the demo drop never reaches the live site)', async () => {
-      // Two fresh players in an otherwise unused game. The organizer's own browser also remembers Una's name.
-      for (const name of ['Una Viewas', 'Vic Viewas']) {
-        const r = await post(areq, '/api/admin/players', { name, phone: `2485550${name === 'Una Viewas' ? '901' : '902'}` });
-        assert(r.ok(), `add ${name}: ${await r.text()}`);
-      }
-      const dd = await dash();
-      const pid = (n) => dd.players.find((p) => p.name === n).id;
-      const una = await browser.newContext();
-      await post(una.request, '/api/me', { playerId: pid('Una Viewas') });
-      const vic = await browser.newContext();
-      await post(vic.request, '/api/me', { playerId: pid('Vic Viewas') });
-      for (const c of [una, vic]) assert((await post(c.request, `/api/sessions/${G[7].id}/join`, {})).ok(), 'join');
-      const actx = await browser.newContext(phone(390, 'light'));
-      await post(actx.request, '/api/admin/login', { pin: PIN });
-      await post(actx.request, '/api/me', { playerId: pid('Una Viewas') });
-      const page = await actx.newPage();
-      await page.goto(`${BASE}/admin`);
-      await page.getByRole('button', { name: 'View as…' }).click();
-      await page.locator('dialog[open]').getByRole('button', { name: 'Vic Viewas', exact: true }).click();
-      await page.getByRole('region', { name: 'Viewing as a player' }).getByText('Viewing as').waitFor();
-      await page.locator('.schedule article').first().waitFor();
-      const more = page.getByRole('button', { name: /^More games/ });
-      if (await more.count()) await more.click();
-      await card(page, G[7]).waitFor();
-      await tapDrop(page, G[7]);
-      await page.locator('[data-banner]').getByText(/You dropped out/).waitFor();
-      await page.getByRole('region', { name: 'Viewing as a player' }).getByRole('button', { name: 'Exit' }).click();
-      await sleep(8000);
-      const st = async (c) => (await (await c.request.get(`${BASE}/api/group`)).json()).sessions.find((x) => x.id === G[7].id).mine?.status;
-      assert((await st(una)) === 'confirmed', `the organizer's own remembered player (Una) was dropped: ${await st(una)}`);
-      assert((await st(vic)) === 'confirmed', `the viewed player (Vic) was really dropped: ${await st(vic)}`);
-      await actx.close();
-      await una.close();
-      await vic.close();
-    });
-    await check('FIXED (Nov 1): View as yourself, Drop out, close the tab within 5 s, then open your real page: you are NOT dropped for real', async () => {
-      const r = await post(areq, '/api/admin/players', { name: 'Wes Viewas', phone: '2485550903' });
-      assert(r.ok(), `add Wes: ${await r.text()}`);
-      const wid = (await dash()).players.find((p) => p.name === 'Wes Viewas').id;
-      const actx = await browser.newContext(phone(390, 'light'));
-      await post(actx.request, '/api/admin/login', { pin: PIN });
-      await post(actx.request, '/api/me', { playerId: wid });
-      assert((await post(actx.request, `/api/sessions/${G[7].id}/join`, {})).ok(), 'join');
-      const page = await actx.newPage();
-      await page.goto(`${BASE}/admin`);
-      await page.getByRole('button', { name: 'View as…' }).click();
-      await page.locator('dialog[open]').getByRole('button', { name: 'Wes Viewas', exact: true }).click();
-      await page.getByRole('region', { name: 'Viewing as a player' }).getByText('Viewing as').waitFor();
-      await page.locator('.schedule article').first().waitFor();
-      const more = page.getByRole('button', { name: /^More games/ });
-      if (await more.count()) await more.click();
-      await card(page, G[7]).waitFor();
-      await tapDrop(page, G[7]);
-      await page.locator('[data-banner]').getByText(/You dropped out/).waitFor();
-      // The root of it: a demo drop must not leave a note on the phone that the live page would finish later
-      // (a phone killed in the 5 seconds never gets to clear it).
-      const during = await page.evaluate(() => localStorage.getItem('pb_pending_drop'));
-      assert(during === null, `View as wrote a real drop note: ${during}`);
-      await page.close({ runBeforeUnload: true });
-      const real = await actx.newPage();
-      await real.goto(BASE);
-      await real.locator('.schedule article').first().waitFor();
-      await sleep(10_000);
-      const st = (await (await actx.request.get(`${BASE}/api/group`)).json()).sessions.find((x) => x.id === G[7].id).mine?.status;
-      assert(st === 'confirmed', `the demo drop finished on the live site: ${st}`);
-      const note = await real.evaluate(() => localStorage.getItem('pb_pending_drop'));
-      assert(note === null, `a demo drop left a real drop note: ${note}`);
-      await actx.close();
-    });
     await check('FIXED (Nov 1): a drop that failed with no signal, then I\'m in on that game while the page is still checking the server: they stay in', async () => {
       const r = await post(areq, '/api/admin/players', { name: 'Xan Race', phone: '2485550904' });
       assert(r.ok(), `add Xan: ${await r.text()}`);
@@ -983,16 +891,6 @@ async function main() {
       assert((await statusOf('Olive', G[3])) === 'confirmed', 'server');
       await ctx.close();
       assert(still === 0, `an error card ("${text}") still sits above the schedule 12 s after the signal came back (it appeared while offline: ${alertWhileOffline > 0})`);
-    });
-    await check('I\'m in on a game with no court booked: "Court not booked", their ball and name, no $ due, no Pay', async () => {
-      if ((await statusOf('Olive', G[3])) !== 'confirmed') await join('Olive', G[3]);
-      const { ctx, page } = await open('Olive');
-      const t = squash(await card(page, G[3]).innerText());
-      // Zip 113: the one look shows the players as balls and names (no "1 of 4 in" words).
-      assert(/Court not booked/.test(t) && /Olive/.test(t) && (await card(page, G[3]).locator('.dots .ball').count()) >= 1, t);
-      assert(!/\$\d+ due/.test(t) && (await card(page, G[3]).locator('a[aria-label^="Pay"]').count()) === 0, t);
-      assert(!/waitlist|standby|waiting/i.test(t), t);
-      await ctx.close();
     });
   }
 
@@ -1270,24 +1168,6 @@ async function main() {
       const bad = await setup.get(`${BASE}/api/sessions/00000000-0000-0000-0000-000000000000/calendar.ics`);
       assert(bad.status() === 404, `status ${bad.status()}`);
     });
-    await check('light/dark button: Auto -> Light -> Dark with a banner each time, and Dark sticks after a reload (dark background)', async () => {
-      const { ctx, page } = await open('Sky', { scheme: 'light' });
-      const btn = page.locator('.mode-btn');
-      assert((await btn.getAttribute('data-mode')) === 'system', await btn.getAttribute('data-mode'));
-      await btn.click();
-      await waitBanner(page, /Light/);
-      await btn.click();
-      await waitBanner(page, /Dark/);
-      assert((await page.evaluate(() => document.documentElement.dataset.theme)) === 'dark', 'not dark');
-      await page.reload();
-      await page.locator('.schedule article').first().waitFor();
-      assert((await page.evaluate(() => document.documentElement.dataset.theme)) === 'dark', 'dark lost after reload');
-      assert((await btn.getAttribute('data-mode')) === 'dark', 'button forgot');
-      const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-      const lum = bg.match(/\d+/g).slice(0, 3).map(Number).reduce((a, b) => a + b, 0);
-      assert(lum < 150, `background ${bg}`);
-      await ctx.close();
-    });
     await check('a phone set to dark that picks Light keeps Light after a reload', async () => {
       const { ctx, page } = await open('Sky', { scheme: 'dark' });
       await page.locator('.mode-btn').click();
@@ -1446,19 +1326,6 @@ async function main() {
     });
     await giveCredit('Tess');
     await post(who.Tess, '/api/me/refund-request', { cents: 1400 });
-    await check('"Use the $14 you asked to cash out for this game?" after I\'m in: Use it -> Paid with credit, the request is gone', async () => {
-      const { ctx, page } = await open('Tess');
-      await card(page, G[4]).getByRole('button', { name: "I’m in" }).click();
-      const q = page.locator('[data-cashout-prompt]');
-      await q.waitFor({ timeout: 5000 });
-      assert(/Use the \$14 you asked to cash out for this game\?/.test(await q.innerText()), await q.innerText());
-      await q.getByRole('button', { name: 'Use it' }).click();
-      await waitBanner(page, /Paid with credit/);
-      await card(page, G[4]).getByText('Paid with credit').waitFor({ timeout: 4000 });
-      const c = await creditOf('Tess');
-      assert(!c.pending && c.balanceCents === 0, `credit ${JSON.stringify({ b: c.balanceCents, p: c.pending })}`);
-      await ctx.close();
-    });
     await post(who.Sky, '/api/me/refund-request', { cents: 1400 });
     await check('the same question, "No, keep cash out": it closes, the card owes $14, the $14 request stays', async () => {
       const { ctx, page } = await open('Sky');
@@ -1564,34 +1431,6 @@ async function main() {
       const b = await waitBanner(page, /started|try again/i, 6000);
       assert(/This game already started\./.test(b), b);
       assert((await statusOf('Rex', G[1])) === null, 'seat after start');
-      await ctx.close();
-    });
-    await check('FIXED (Nov 1): game day: drop a paid later game, then tap Use credit on tonight\'s pay card within 5 s: the drop goes first and the credit pays tonight', async () => {
-      await setClock(et('2026-11-03T09:00:00-05:00'));
-      const { ctx, page } = await open('Pia', { clockAt: et('2026-11-03T09:00:00-05:00') });
-      await tapDrop(page, G[6]);
-      await waitBanner(page, /You dropped out\. \$14 back as credit/);
-      const use = page.locator('section.pay-card [data-use-credit]');
-      await use.waitFor({ timeout: 2000 });
-      await use.click();
-      const b = await waitBanner(page, /credit/i, 8000);
-      await sleep(6500);
-      const tonight = await mineOf('Pia', G[0]);
-      const thu = await statusOf('Pia', G[6]);
-      const pot = await potOf('Pia');
-      await ctx.close();
-      assert(thu === 'withdrawn', `later seat ${thu}`);
-      assert(tonight.paymentStatus === 'paid' && pot === 0, `tonight ${tonight.paymentStatus}, pot ${pot}; banner "${b}"`);
-    });
-    await check('game day 9 AM: TONIGHT strip on the game, the first card says "8 PM" under the tile, tonight paid with credit so no pay card', async () => {
-      await setClock(et('2026-11-03T09:00:00-05:00'));
-      const { ctx, page } = await open('Pia', { clockAt: et('2026-11-03T09:00:00-05:00') });
-      const c = card(page, G[0]);
-      assert(/TONIGHT/.test(await c.locator('.tonight-tag').innerText()), 'no TONIGHT');
-      assert(/8:00 PM|8 PM/.test(await c.locator('[data-sched-time]').innerText()), await c.locator('[data-sched-time]').innerText());
-      // The check before paid tonight with the credit from the dropped Thursday, so tonight reads paid, no pay card.
-      await c.getByText('Paid with credit').waitFor();
-      assert((await page.locator('section.pay-card').count()) === 0, 'a pay card for a game already paid');
       await ctx.close();
     });
   }

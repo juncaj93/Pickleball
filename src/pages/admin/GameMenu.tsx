@@ -1,4 +1,3 @@
-import { useInstant } from '../../InstantTaps';
 import { useAction } from './action';
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -6,8 +5,8 @@ import type { AdminSessionView } from '../../../shared/api';
 import { smsHref } from '../../../shared/messages';
 import { formatShortDate } from '../../../shared/time';
 import { holdLive } from '../../busy';
-import { api, ApiError, isIOS } from '../../lib';
-import { GearIcon, MessageIcon, useToast } from '../../ui';
+import { api, isIOS } from '../../lib';
+import { GearIcon, MessageIcon } from '../../ui';
 import { canMove } from '../../motion';
 import type { AdminCtx } from '../Admin';
 import { confirmedReach, sessionTexts } from './textMenu';
@@ -157,25 +156,14 @@ export function GameMenu({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
   };
   const canceled = s.state.flags.canceled;
   // The new layout (ADMIN_V2): take a canceled game off the player screen, or put it back. It only hides: nothing is deleted.
-  const toast = useToast();
   const hidden = s.hiddenFromPlayers === true;
-  // Instant taps (INSTANT_TAPS): both are certain, so they are drawn at once by the shared helper (action.ts). Off: as before.
-  const instantOn = useInstant() !== null;
-  const instantAct = useAction(ctx);
+  const instantAct = useAction();
   const toggleHidden = async () => {
-    if (instantOn)
-      return void (await instantAct.run(
+    return void (await instantAct.run(
         () => api('POST', `/api/admin/sessions/${s.id}/hide`, { hidden: !hidden }),
         hidden ? `${day} shows on the player screen again` : `${day} is off the player screen. Money and history are untouched.`,
         { key: `hide:${s.id}`, patch: (d) => ({ ...d, sessions: d.sessions.map((x) => (x.id === s.id ? { ...x, hiddenFromPlayers: !hidden } : x)) }), what: hidden ? 'Show on player screen' : 'Remove from player screen' },
       ));
-    try {
-      await api('POST', `/api/admin/sessions/${s.id}/hide`, { hidden: !hidden });
-      await ctx.reload();
-      toast(hidden ? `${day} shows on the player screen again` : `${day} is off the player screen. Money and history are untouched.`);
-    } catch (err) {
-      toast(err instanceof ApiError ? err.message : 'That did not work. Try again.', 'error');
-    }
   };
 
   // Zip 121 auto-in (Alex, Dec 3; only while the CourtReserve sync is on): he is in every game by himself. His one way out of THIS game is here:
@@ -184,7 +172,7 @@ export function GameMenu({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
   const me = ctx.d.me;
   const autoIn = crOn(ctx.d) && !!me && !canceled && !s.state.flags.started && !s.state.flags.past && !s.finalized;
   const meIn = !!me && s.roster.some((r) => r.playerId === me.id && r.status === 'confirmed');
-  const seatAct = useAction(ctx);
+  const seatAct = useAction();
   // Zip 151: he is off the roster the moment he taps (as before); then the "You're out" sheet offers the two texts. Closing it without texting is fine.
   const outKeepCourt = () =>
     void seatAct
@@ -196,14 +184,7 @@ export function GameMenu({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
 
   // Round 2 (ADMIN_R2): the holiday note's Undo lives here, not on the card.
   const undoHours = async () => {
-    if (instantOn) return void (await instantAct.run(() => api('POST', `/api/admin/sessions/${s.id}/holiday-hours`, { ok: false }), 'Undone', { key: `hours:${s.id}`, what: 'Undo hours' }));
-    try {
-      await api('POST', `/api/admin/sessions/${s.id}/holiday-hours`, { ok: false });
-      await ctx.reload();
-      toast('Undone');
-    } catch (err) {
-      toast(err instanceof ApiError ? err.message : 'That did not work. Try again.', 'error');
-    }
+    return void (await instantAct.run(() => api('POST', `/api/admin/sessions/${s.id}/holiday-hours`, { ok: false }), 'Undone', { key: `hours:${s.id}`, what: 'Undo hours' }));
   };
 
   const menu = (
@@ -294,13 +275,13 @@ export function GameMenu({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
               Players
             </button>
           )}
-          {ctx.d.adminR2 === true && s.holiday && s.holidayHoursOk && (
+          {s.holiday && s.holidayHoursOk && (
             <button role="menuitem" className="menu-row" data-holiday-undo onClick={pick(() => void undoHours())}>
               <UndoIcon />
               Undo hours confirmed
             </button>
           )}
-          {canceled && ctx.d.adminV2 === true && (
+          {canceled && (
             <button role="menuitem" className="menu-row" data-hide-game onClick={pick(() => void toggleHidden())}>
               <HideIcon />
               {hidden ? 'Show on player screen again' : 'Remove from player screen'}

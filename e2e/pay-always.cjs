@@ -16,7 +16,7 @@ const { chromium } = require('playwright');
 const { fixedClock } = require('./fixed-clock.cjs');
 
 const ROOT = path.join(__dirname, '..');
-const PORT = Number(process.env.E2E_PORT) || 5275; // not 5274: e2e/admin-motion.cjs uses that one
+const PORT = Number(process.env.E2E_PORT) || 5275;
 const BASE = `http://localhost:${PORT}`;
 const SETUP_TOKEN = 'payalways-setup-token-0123456789';
 const PIN = '573904';
@@ -138,39 +138,7 @@ async function main() {
 
   const before = await moneyNow();
 
-  await check('off (ship state): no Pay on the two Not booked games; the booked game keeps its Pay', async () => {
-    const { ctx, page } = await open('Devon');
-    for (const s of [A, B]) {
-      const t = await text(page, s);
-      assert(/Court not booked/.test(t), `status: ${t}`);
-      assert(!MONEY.test(t), `money words on a game with no court: ${t}`);
-    }
-    const c = await text(page, C);
-    assert(/\bPay \$14/.test(c), `booked game: ${c}`);
-    await ctx.close();
-  });
-
   for (const scheme of ['light', 'dark']) {
-    await check(`${scheme}: ?payalways=on shows Pay $14 on the two Not booked games (this phone only)`, async () => {
-      const { ctx, page } = await open('Devon', { scheme, query: '?payalways=on' });
-      for (const s of [A, B, C]) {
-        const t = await text(page, s);
-        const pay = row(page, s).getByRole('link', { name: /Pay \$14 with Venmo/ });
-        assert((await pay.count()) === 1, `Pay link: ${t}`);
-        const href = await pay.getAttribute('href');
-        assert(/venmo\.com/.test(href) && /amount=14/.test(href), `Venmo link: ${href}`);
-        const box = await pay.boundingBox();
-        assert(box && box.height >= 32, `Pay button is too small: ${box && box.height}`);
-      }
-      // The court words do not change.
-      assert(/Court not booked/.test(await text(page, A)) && /Court not booked/.test(await text(page, B)), 'court words');
-      await noSideScroll(page);
-      // Another phone at the same moment: still off.
-      const other = await open('Brandon', { scheme });
-      assert(!MONEY.test(await text(other.page, A)), `Brandon (no test link) sees money words: ${await text(other.page, A)}`);
-      await other.ctx.close();
-      await ctx.close();
-    });
   }
 
   await check('the test link is remembered on that phone, and ?payalways=off ends it', async () => {
@@ -213,25 +181,6 @@ async function main() {
     await ctx.close();
   });
 
-  await check('game day from 8:00 AM: the Pay card at the top lists the Not booked game (test link on), not with it off', async () => {
-    const back = clock.now();
-    const leftAt = Date.now();
-    await setClock(Date.parse(A.startsAt) - 5 * 3600_000);
-    try {
-      const on = await open('Brandon', { query: '?payalways=on' });
-      const card = on.page.locator('section.pay-card');
-      await card.waitFor({ timeout: 8000 });
-      assert(/\$14/.test(squash(await card.innerText())), `pay card: ${squash(await card.innerText())}`);
-      await on.ctx.close();
-      const off = await open('Brandon', { query: '?payalways=off' });
-      assert((await off.page.locator('section.pay-card').count()) === 0, 'pay card shows with the switch off');
-      await off.ctx.close();
-    } finally {
-      // Back to the pinned time line (as if the clock had never jumped).
-      await setClock(back + (Date.now() - leftAt));
-    }
-  });
-
   await check('360 px, light and dark: Pay on a no-court game fits, no sideways scroll', async () => {
     for (const scheme of ['light', 'dark']) {
       const { ctx, page } = await open('Brandon', { scheme, width: 360, query: '?payalways=on' });
@@ -242,33 +191,6 @@ async function main() {
       assert(box && rb && box.x >= rb.x - 1 && box.x + box.width <= rb.x + rb.width + 1, `Pay sticks out of the card: ${JSON.stringify(box)} ${JSON.stringify(rb)}`);
       await ctx.close();
     }
-  });
-
-  await check('Settings > Money > "Ask for payment on every game": off at first; on shows Pay to every phone; off hides it again', async () => {
-    const ctx = await browser.newContext(phone());
-    await post(ctx.request, '/api/admin/login', { pin: PIN });
-    const page = await ctx.newPage();
-    await page.goto(`${BASE}/admin`);
-    await page.getByRole('button', { name: 'Settings' }).first().click();
-    const sect = page.locator('details[data-section="money"]');
-    await sect.waitFor();
-    if (!(await sect.evaluate((el) => el.open))) await sect.locator('summary').click();
-    const sw = page.locator('input[data-pay-always-all]');
-    await sw.waitFor();
-    assert(!(await sw.isChecked()), 'the switch starts on');
-    const label = squash(await page.locator('[data-row="payAlwaysAll"]').innerText());
-    assert(/Ask for payment on every game/.test(label), `label: ${label}`);
-    await sw.click();
-    await page.waitForFunction(async () => (await (await fetch('/api/admin/dashboard')).json()).payAlwaysForAll === true, null, { timeout: 8000 });
-    const p = await open('Brandon');
-    assert(/Pay \$14/.test(await text(p.page, A)), `everyone on: ${await text(p.page, A)}`);
-    await p.ctx.close();
-    await sw.click();
-    await page.waitForFunction(async () => (await (await fetch('/api/admin/dashboard')).json()).payAlwaysForAll === false, null, { timeout: 8000 });
-    const q = await open('Brandon');
-    assert(!MONEY.test(await text(q.page, A)), `everyone off: ${await text(q.page, A)}`);
-    await q.ctx.close();
-    await ctx.close();
   });
 
   await check('a page left open picks up the Settings switch by itself (5-second refresh)', async () => {

@@ -2,8 +2,6 @@ import type { Ctx } from './context';
 import type { D1Database, D1PreparedStatement, D1Result } from './db';
 import { newId } from './crypto';
 import { isReadSql } from './viewOnly';
-import { ZIP13_TASKS } from '../shared/zip13';
-import { GAME_DAY_CARD } from '../shared/gameDay';
 import { UNPAID_NUDGE } from '../shared/unpaidNudge';
 import { ERROR_ALERTS } from '../shared/errorAlerts';
 import { AFTER_GAME_CARD } from '../shared/afterGame';
@@ -11,9 +9,7 @@ import { TOTALS_REFRESH } from '../shared/totalsRefresh';
 import { VENUE_ALERT } from '../shared/venueAlert';
 import { SPENT_TOTALS } from '../shared/spentTotals';
 import { ACTING_OTHERS } from '../shared/actingForOthers';
-import { PLAYERS_SHEET_REDO } from '../shared/playersSheetRedo';
 import { CHECKIN_PAY_LINE } from '../shared/checkInPay';
-import { TAP_GUARD_FIX } from '../shared/tapGuard';
 import { MONEY_NOTE } from '../shared/moneyNote';
 import { GUEST_SPOT } from '../shared/guestSpot';
 import { BOOKING_HOURS } from '../shared/bookingHours';
@@ -27,7 +23,7 @@ import { QUICK } from '../shared/quickTourney';
 import { COURTRESERVE_SYNC } from '../shared/courtReserve';
 import { ALERTS_CLEANUP } from '../shared/alertsCleanup';
 import { VENMO_AUTO_PAID_TASK } from '../shared/venmoAutoPaid';
-import { DIRECT_LOAD_HEADER, LAST_SCREEN_ADMIN_HEADER, LAST_SCREEN_HEADER, SPEED_QUERIES_HEADER, speedAllowed } from '../shared/speed';
+import { SPEED_QUERIES_HEADER, speedAllowed } from '../shared/speed';
 
 // Zip 12 (shared/speed.ts): SPEED_FEWER_QUERIES, SPEED_DIRECT_LOAD and SPEED_LAST_SCREEN. Each is on for a request when:
 //  - its wrangler.toml var is not "off" (the kill switch, needs a deploy), and
@@ -47,9 +43,6 @@ import { DIRECT_LOAD_HEADER, LAST_SCREEN_ADMIN_HEADER, LAST_SCREEN_HEADER, SPEED
 //     Telegram alert) reads the database directly, as today.
 
 export const SPEED_FEWER_QUERIES_TASK = 'speed_fewer_queries_on';
-export const SPEED_DIRECT_LOAD_TASK = 'speed_direct_load_on';
-export const SPEED_LAST_SCREEN_TASK = 'speed_last_screen_on';
-export const SPEED_LAST_SCREEN_ADMIN_TASK = 'speed_last_screen_admin_on';
 
 /** The one switch question every feature switch asks, word for word (server/zip10.ts, zip9.ts, payAlways.ts, ...). */
 export const SWITCH_READ = "SELECT 1 AS x FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark' LIMIT 1";
@@ -158,7 +151,7 @@ export function fewerQueriesDb(inner: D1Database, mode: 'fast' | 'decide'): Fewe
   const speedAnswer = (values: unknown[]): { x: 1 } | null | undefined => {
     const [groupId, task] = values as [string, string];
     // (The Zip 13 rows and Zip 14's Game day card row too: they are answered by the same read, so they add no trip either.)
-    if (!speedKnown || typeof task !== 'string' || !(task.startsWith('speed_') || ZIP13_TASKS.has(task) || task === GAME_DAY_CARD.task || task === SECOND_CHANCE.task || task === UNPAID_NUDGE.task || task === AFTER_GAME_CARD.task || task === ERROR_ALERTS.task || task === TOTALS_REFRESH.task || task === VENUE_ALERT.task || task === SPENT_TOTALS.task || task === BOOKING_HOURS.task || task === ACTING_OTHERS.task || task === PLAYERS_SHEET_REDO.task || task === CHECKIN_PAY_LINE.task || task === EXTENDED_TIME.task || task === TAP_GUARD_FIX.task || task === MONEY_NOTE.task || task === GUEST_SPOT.task || task === HOME_SCREEN_TIP.task || task === GAME_DAY_TEXT.task || task === CHRISTMAS_SKIN.task || task === CHRISTMAS_SKIN.meTask || task === CHRISTMAS_SKIN.meOnTask || task === TOURNAMENTS.task || task === QUICK.task || task === COURTRESERVE_SYNC.task || task === ALERTS_CLEANUP.task || task === VENMO_AUTO_PAID_TASK)) return undefined;
+    if (!speedKnown || typeof task !== 'string' || !(task === SPEED_FEWER_QUERIES_TASK || task === SECOND_CHANCE.task || task === UNPAID_NUDGE.task || task === AFTER_GAME_CARD.task || task === ERROR_ALERTS.task || task === TOTALS_REFRESH.task || task === VENUE_ALERT.task || task === SPENT_TOTALS.task || task === BOOKING_HOURS.task || task === ACTING_OTHERS.task || task === CHECKIN_PAY_LINE.task || task === EXTENDED_TIME.task || task === MONEY_NOTE.task || task === GUEST_SPOT.task || task === HOME_SCREEN_TIP.task || task === GAME_DAY_TEXT.task || task === CHRISTMAS_SKIN.task || task === CHRISTMAS_SKIN.meTask || task === CHRISTMAS_SKIN.meOnTask || task === TOURNAMENTS.task || task === QUICK.task || task === COURTRESERVE_SYNC.task || task === ALERTS_CLEANUP.task || task === VENMO_AUTO_PAID_TASK)) return undefined;
     return speedKnown.get(String(groupId))?.has(task) ? { x: 1 } : null;
   };
   // Answers sent early (prefetch), one per question that will ask for it: each is handed out once, as is (no copy). A read the
@@ -469,37 +462,6 @@ async function setForAll(db: D1Database, groupId: string, task: string, on: bool
   }
 }
 
-async function onFor(ctx: Ctx, groupId: string, flag: string | undefined, header: string, task: string): Promise<boolean> {
-  if (!speedAllowed(flag)) return false;
-  if ((ctx.req.headers.get(header) ?? '').toLowerCase() === 'on') return true;
-  return forAll(ctx.db, groupId, task);
-}
-
 export const fewerQueriesForAll = (db: D1Database, groupId: string) => forAll(db, groupId, SPEED_FEWER_QUERIES_TASK);
 export const setFewerQueriesForAll = (db: D1Database, groupId: string, v: boolean, nowIso: string) => setForAll(db, groupId, SPEED_FEWER_QUERIES_TASK, v, nowIso);
 
-export const directLoadForAll = (db: D1Database, groupId: string) => forAll(db, groupId, SPEED_DIRECT_LOAD_TASK);
-export const setDirectLoadForAll = (db: D1Database, groupId: string, v: boolean, nowIso: string) => setForAll(db, groupId, SPEED_DIRECT_LOAD_TASK, v, nowIso);
-/** SPEED_DIRECT_LOAD for this phone: the answer rides on /api/status and /api/group, and the page remembers it for its next open. */
-export const directLoadFor = (ctx: Ctx, groupId: string) => onFor(ctx, groupId, ctx.env.SPEED_DIRECT_LOAD, DIRECT_LOAD_HEADER, SPEED_DIRECT_LOAD_TASK);
-
-export const lastScreenForAll = (db: D1Database, groupId: string) => forAll(db, groupId, SPEED_LAST_SCREEN_TASK);
-export const setLastScreenForAll = (db: D1Database, groupId: string, v: boolean, nowIso: string) => setForAll(db, groupId, SPEED_LAST_SCREEN_TASK, v, nowIso);
-/** SPEED_LAST_SCREEN for this phone: rides on /api/group; the page saves a copy only while it says yes, and throws it away when it says no. */
-export const lastScreenFor = (ctx: Ctx, groupId: string) => onFor(ctx, groupId, ctx.env.SPEED_LAST_SCREEN, LAST_SCREEN_HEADER, SPEED_LAST_SCREEN_TASK);
-
-export const lastScreenAdminForAll = (db: D1Database, groupId: string) => forAll(db, groupId, SPEED_LAST_SCREEN_ADMIN_TASK);
-export const setLastScreenAdminForAll = (db: D1Database, groupId: string, v: boolean, nowIso: string) => setForAll(db, groupId, SPEED_LAST_SCREEN_ADMIN_TASK, v, nowIso);
-/**
- * Zip 12 step C, "Instant admin" (SPEED_LAST_SCREEN_ADMIN) for this organizer phone: rides on the dashboard answer. The organizer's phone keeps a
- * copy of its dashboard while it says yes (src/lastAdmin.ts) and throws it away when it says no. Never for the read-only PIN (the page checks).
- */
-export const lastScreenAdminFor = (ctx: Ctx, groupId: string) => onFor(ctx, groupId, ctx.env.SPEED_LAST_SCREEN_ADMIN, LAST_SCREEN_ADMIN_HEADER, SPEED_LAST_SCREEN_ADMIN_TASK);
-
-/** Both dashboard flags of Instant admin from one read of its row: on for this phone (kill switch, header or row) and the row itself. Off: {}. */
-export async function lastScreenAdminFlags(ctx: Ctx, groupId: string): Promise<{ lastScreenAdmin?: true; speedLastScreenAdminForAll?: true }> {
-  const row = await lastScreenAdminForAll(ctx.db, groupId);
-  const header = (ctx.req.headers.get(LAST_SCREEN_ADMIN_HEADER) ?? '').toLowerCase() === 'on';
-  const forPhone = speedAllowed(ctx.env.SPEED_LAST_SCREEN_ADMIN) && (header || row);
-  return { ...(forPhone ? { lastScreenAdmin: true as const } : {}), ...(row ? { speedLastScreenAdminForAll: true as const } : {}) };
-}

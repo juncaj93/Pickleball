@@ -12,7 +12,7 @@ const NOON = Date.parse('2026-10-28T16:00:00Z');
 const START = Date.parse('2026-10-28T00:00:00Z');
 const NAMES = ['Blair', 'Casey', 'Devon', 'Emery', 'Frankie', 'Gale', 'Harper'];
 const GUESTS = ['Sam', 'Kit', 'Lee'];
-const LIVE = ['late-fee-split', 'cheaper-fix-switch', 'money-rework', 'totals-refresh-switch', 'spent-totals-switch', 'players-redo-switch', 'extended-time-switch'];
+const LIVE = ['late-fee-split', 'cheaper-fix-switch', 'money-rework', 'totals-refresh-switch', 'spent-totals-switch', 'extended-time-switch'];
 const rng = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0;
   let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);

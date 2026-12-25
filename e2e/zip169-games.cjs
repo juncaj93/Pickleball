@@ -71,10 +71,8 @@ async function main() {
 
   await clock(Date.parse('2026-11-02T09:00:00-05:00'));
   // Live has Alert cards ON for everyone (docs/STAGE_NOTES.md, Zip 13 Q4); the fake world starts with them off (plain cards).
-  await ok(await put(areq, '/api/admin/alert-cards-switch', { on: true }), 'Alert cards on');
 
   await clock(Date.parse('2026-11-02T09:00:00-05:00'));
-  await ok(await put(areq, '/api/admin/alert-cards-switch', { on: true }), 'Alert cards on');
   const rowOf = (page) => page.locator(`#row-${S[1]}`);
   const rect = (loc) => loc.evaluate((el) => { const b = el.getBoundingClientRect(); return { w: b.width, h: b.height, x: b.x, y: b.y }; });
 
@@ -107,6 +105,7 @@ async function main() {
     const row = rowOf(a.page);
     await row.locator('a.pay-btn').click();
     await a.page.locator('dialog.sheet[open]').waitFor();
+    await a.page.waitForTimeout(450); // a person's pace: the double tap guard drops a faster second tap
     await a.page.locator('dialog.sheet[open] .pay-pair .btn').first().click();
     await a.page.waitForTimeout(2500);
     const t = squash(await row.innerText());

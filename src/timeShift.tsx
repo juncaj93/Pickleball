@@ -82,7 +82,7 @@ function openCant(sessionId: string): boolean {
 
 /** The games this player still has to answer for (in, game ahead, start changed after they agreed). */
 export function timeAsks(view: GroupView | null): PlayerSessionView[] {
-  if (!view || view.timeShift === false) return [];
+  if (!view) return [];
   return view.sessions.filter((s) => !!s.timeAsk && s.mine?.status === 'confirmed' && !s.canceled && !s.started);
 }
 
@@ -97,7 +97,7 @@ export function TimeBars({ view, onChanged, onShowAll }: { view: GroupView; onCh
   return (
     <section className="ts-bars" aria-label="Time changes">
       {shown.map((s) => (
-        <TimeBar key={`${s.id}-${s.startsAt}`} s={s} tz={view.group.timezone} onChanged={onChanged} onShowAll={onShowAll} card={view.alertCards === true} />
+        <TimeBar key={`${s.id}-${s.startsAt}`} s={s} tz={view.group.timezone} onChanged={onChanged} onShowAll={onShowAll} />
       ))}
       {!more && asks.length > MAX_SHOWN && (
         <button type="button" className="link-btn quiet-link ts-more" onClick={() => setMore(true)}>
@@ -108,7 +108,7 @@ export function TimeBars({ view, onChanged, onShowAll }: { view: GroupView; onCh
   );
 }
 
-function TimeBar({ s, tz, onChanged, onShowAll, card }: { s: PlayerSessionView; tz: string; onChanged: () => Promise<void>; onShowAll: () => void; card?: boolean }) {
+function TimeBar({ s, tz, onChanged, onShowAll }: { s: PlayerSessionView; tz: string; onChanged: () => Promise<void>; onShowAll: () => void }) {
   const toast = useToast();
   const [state, setState] = useState<'ask' | 'saving' | 'done' | 'gone'>('ask');
   const working = useRef(false);
@@ -144,65 +144,28 @@ function TimeBar({ s, tz, onChanged, onShowAll, card }: { s: PlayerSessionView; 
 
   const busy = state !== 'ask';
   // Zip 11, Alert cards: the same two answers as a blue card, both buttons under the text. No clock icon.
-  if (card) {
-    const confirmed = state === 'done' || state === 'gone';
-    return (
-      <AlertCard
-        as="div"
-        tone="blue"
-        icon="clock"
-        role="region"
-        label={`${lines.title}. ${lines.was}.`}
-        className={`ts-ac${state === 'gone' ? ' ts-gone' : ''}`}
-        data={{ 'data-time-bar': s.id }}
-        title={lines.title}
-        sub={lines.was}
-        actions={
-          <>
-            <button type="button" className="ac-btn ts-yes" disabled={busy} aria-busy={state === 'saving'} onClick={stillIn}>
-              {confirmed ? 'Confirmed' : state === 'saving' ? 'Saving…' : 'Still in'}
-            </button>
-            <button type="button" className="ac-btn ac-out ts-no" disabled={busy} onClick={cant}>
-              Can’t make it
-            </button>
-          </>
-        }
-      />
-    );
-  }
+  const confirmed = state === 'done' || state === 'gone';
   return (
-    <div className={`ts-bar${state === 'gone' ? ' ts-gone' : ''}`} role="region" aria-label={`${lines.title}. ${lines.was}.`} data-time-bar={s.id}>
-      <div className="ts-line1">
-        <span className="ts-clock" aria-hidden="true">
-          <svg viewBox="0 0 20 20">
-            <circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" strokeWidth="2" />
-            <path d="M10 6.2V10l2.6 1.7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </span>
-        <span className="ts-text">
-          <strong className="ts-title">{lines.title}</strong>
-          <span className="ts-was">{lines.was}</span>
-        </span>
-      </div>
-      <div className="ts-line2">
-        <button type="button" className={`btn ts-yes${state === 'done' || state === 'gone' ? ' ts-done' : ''}`} disabled={busy} aria-busy={state === 'saving'} onClick={stillIn}>
-          {state === 'done' || state === 'gone' ? (
-            <>
-              <svg viewBox="0 0 20 20" aria-hidden="true">
-                <path d="M4.5 10.5l3.5 3.5 7.5-8" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-              Confirmed
-            </>
-          ) : state === 'saving' ? (
-            'Saving…'
-          ) : (
-            'Still in'
-          )}
-        </button>
-        <button type="button" className="btn ts-no" disabled={busy} onClick={cant}>
-          Can’t make it
-        </button>
-      </div>
-    </div>
+    <AlertCard
+      as="div"
+      tone="blue"
+      icon="clock"
+      role="region"
+      label={`${lines.title}. ${lines.was}.`}
+      className={`ts-ac${state === 'gone' ? ' ts-gone' : ''}`}
+      data={{ 'data-time-bar': s.id }}
+      title={lines.title}
+      sub={lines.was}
+      actions={
+        <>
+          <button type="button" className="ac-btn ts-yes" disabled={busy} aria-busy={state === 'saving'} onClick={stillIn}>
+            {confirmed ? 'Confirmed' : state === 'saving' ? 'Saving…' : 'Still in'}
+          </button>
+          <button type="button" className="ac-btn ac-out ts-no" disabled={busy} onClick={cant}>
+            Can’t make it
+          </button>
+        </>
+      }
+    />
   );
 }

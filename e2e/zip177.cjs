@@ -84,7 +84,6 @@ async function check(name, fn) {
       });
     }
 
-    await b.call('PUT', '/api/admin/game-day-card-switch', { on: true });
     await b.call('PUT', '/api/admin/guest-spot-switch', { on: true });
     await b.stage('zip172_start');
     const EIGHT = '00000172-0000-4000-8000-000000000001';

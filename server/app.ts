@@ -181,20 +181,13 @@ route('GET', '/api/admin/backup', (ctx) => admin.backupFile(ctx));
 // Zip 18: what the View as copy needs besides the backup (the switch rows and the on/off settings), read only. server/zip18.ts.
 route('GET', '/api/admin/demo-extras', demoExtras);
 route('PUT', '/api/admin/alerts', alerts.updateAlerts);
-route('PUT', '/api/admin/time-shift', admin.setTimeShift);
 route('PUT', '/api/admin/pay-always', admin.setPayAlways);
-route('PUT', '/api/admin/admin-v2', admin.setAdminV2);
-route('PUT', '/api/admin/admin-r2', admin.setAdminR2);
-route('PUT', '/api/admin/admin-r3', admin.setAdminR3);
 route('POST', '/api/admin/players/:id/admin-hide', admin.hidePlayerFromAdmin);
 // Zip 160: the Players sheet's PAYMENT switch, "Pays another way".
 route('PUT', '/api/admin/players/:id/pays-another-way', setPaysAnotherWay);
 route('PUT', '/api/admin/pay-note', admin.setPayNote);
-route('PUT', '/api/admin/player-fix1', admin.setPlayerFix1);
-route('PUT', '/api/admin/texts-r2', admin.setTextsR2);
 route('PUT', '/api/admin/late-fee-split', admin.setLateFeeSplit);
 route('PUT', '/api/admin/money-rework', admin.setMoneyRework);
-route('PUT', '/api/admin/instant-taps', admin.setInstantTaps);
 route('PUT', '/api/admin/adjust-credit-switch', admin.setAdjustCreditSwitch);
 route('PUT', '/api/admin/venmo-request-switch', admin.setVenmoRequestSwitch);
 // Zip 159 "Venmo auto-paid": the Settings row and its one status line (read only when Settings shows the row).
@@ -205,17 +198,8 @@ route('GET', '/api/admin/venmo/:id', venmoPaid);
 route('POST', '/api/admin/venmo-card/:id', venmoTap);
 // Zip 182: an X on an admin Home card, for all of the organizer's devices.
 route('POST', '/api/admin/alerts-dismiss', organizerAlertsDismiss);
-route('PUT', '/api/admin/home-collapse-switch', admin.setHomeCollapseSwitch);
-route('PUT', '/api/admin/last-call-switch', admin.setLastCallSwitch);
 route('PUT', '/api/admin/short-games-switch', admin.setShortGamesSwitch);
-route('PUT', '/api/admin/card-time-switch', admin.setCardTimeSwitch);
-route('PUT', '/api/admin/alert-cards-switch', admin.setAlertCardsSwitch);
 route('PUT', '/api/admin/speed-fewer-queries-switch', admin.setSpeedFewerQueriesSwitch);
-route('PUT', '/api/admin/speed-direct-load-switch', admin.setSpeedDirectLoadSwitch);
-route('PUT', '/api/admin/speed-last-screen-switch', admin.setSpeedLastScreenSwitch);
-route('PUT', '/api/admin/speed-last-screen-admin-switch', admin.setSpeedLastScreenAdminSwitch);
-route('PUT', '/api/admin/seat-dots-switch', admin.setSeatDotsSwitch);
-route('PUT', '/api/admin/game-day-card-switch', admin.setGameDayCardSwitch);
 route('PUT', '/api/admin/unpaid-nudge-switch', admin.setUnpaidNudgeSwitch);
 route('PUT', '/api/admin/error-alerts-switch', admin.setErrorAlertsSwitch);
 route('POST', '/api/admin/error-alerts/test', (ctx) => errorAlerts.errorAlertTest(ctx));
@@ -239,7 +223,6 @@ route('POST', '/api/admin/venue-hours/special', venueHours.saveSpecialHours);
 route('POST', '/api/admin/venue-hours/remove', venueHours.removeSpecialHours);
 route('PUT', '/api/admin/venue-hours/normal', venueHours.saveNormalHours);
 // Zip 35 (server/tapGuardFix.ts): Tap guard fix.
-route('PUT', '/api/admin/tap-guard-switch', admin.setTapGuardFixSwitch);
 // Zip 51b (server/moneyNote.ts): Money change note.
 route('PUT', '/api/admin/money-note-switch', admin.setMoneyNoteSwitch);
 // Zip 42 (server/guestActions.ts): Guest spot. The switch row, Add a guest, and the organizer's Remove guest.
@@ -251,7 +234,6 @@ route('POST', '/api/admin/sessions/:id/guest/share', guest.setGuestShare);
 // Zip 34 (server/checkInPay.ts): Check-in pay line.
 route('PUT', '/api/admin/checkin-pay-switch', admin.setCheckInPaySwitch);
 // Zip 32 (server/playersSheetRedo.ts): Players sheet redo.
-route('PUT', '/api/admin/players-sheet-redo-switch', admin.setPlayersSheetRedoSwitch);
 // Zip 30 (server/actingForOthers.ts): Acting for others.
 route('PUT', '/api/admin/acting-others-switch', admin.setActingOthersSwitch);
 route('PUT', '/api/admin/extended-time-switch', admin.setExtendedTimeSwitch);
@@ -323,13 +305,7 @@ route('POST', '/api/admin/tournament-test', tournamentTestStage);
 route('GET', '/api/tournament/pools-look', poolsLook);
 route('POST', '/api/admin/sessions/:id/second-chance', admin.secondChanceTap);
 // Zip 13 (server/zip13.ts): Players redo, Swap to Alex, Undo on admin toasts.
-route('PUT', '/api/admin/players-redo-switch', admin.setZip13Switch('playersRedo'));
-route('PUT', '/api/admin/swap-button-switch', admin.setZip13Switch('swapButton'));
-route('PUT', '/api/admin/admin-undo-switch', admin.setZip13Switch('adminUndo'));
 route('GET', '/api/admin/players/:id/summary', (ctx) => playersRedo.playerSummary(ctx));
-route('PUT', '/api/admin/tonight-glow-switch', admin.setTonightGlowSwitch);
-route('PUT', '/api/admin/color-cleanup-switch', admin.setColorCleanupSwitch);
-route('PUT', '/api/admin/player-cards-switch', admin.setPlayerCardsSwitch);
 route('PUT', '/api/admin/motion-switch', admin.setMotionSwitch);
 route('POST', '/api/admin/players/:id/credit-adjust', admin.adjustPlayerCredit);
 route('POST', '/api/admin/sessions/:id/hide-from-list', admin.hideFromList);

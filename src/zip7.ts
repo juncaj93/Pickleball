@@ -1,57 +1,21 @@
-// Zip 7: the three look-and-feel switches reach the style sheets as <html> attributes (src/zip7.css only styles under them), the same way
-// motion does. Off = no attribute = every rule in zip7.css is dormant and the site looks exactly as before.
+// The look attributes on <html>. Zip 195: these looks are the only ones now, on every screen that has loaded. The attributes stay because
+// the style sheets (src/zip7.css, src/alert-cards.css, src/gameday.css, src/seat-dots.css) are written under them.
 import { useLayoutEffect } from 'react';
 import { tileDay, type TileDay } from '../shared/zip7';
 
-export interface Zip7Flags {
-  tonightGlow?: boolean;
-  colorCleanup?: boolean;
-  playerCardsSimple?: boolean;
-
-  /** Zip 11, ALERT_CARDS (src/alert-cards.css): rides on the same hook. */
-  alertCards?: boolean;
-  /** Seat dots, SEAT_DOTS (src/seat-dots.css): rides on the same hook. */
-  seatDots?: boolean;
-  /** Zip 14, GAME_DAY_CARD (src/gameday.css): rides on the same hook. */
-  gameDayCard?: boolean;
-}
-
-const ATTRS: [keyof Zip7Flags, string][] = [
-  ['tonightGlow', 'data-tonight-glow'],
-  ['colorCleanup', 'data-color-cleanup'],
-  ['playerCardsSimple', 'data-player-cards'],
-
-  ['alertCards', 'data-alert-cards'],
-  ['seatDots', 'data-seat-dots'],
-  ['gameDayCard', 'data-game-day'],
-];
-
-/** Sets the <html> attributes for the switches that are on for this screen; takes them off when the screen goes away. */
-export function useZip7Root(flags: Zip7Flags | null | undefined, active = true) {
-  const tg = !!flags?.tonightGlow && active;
-  const cc = !!flags?.colorCleanup && active;
-  const pc = !!flags?.playerCardsSimple && active;
-
-  const ac = !!flags?.alertCards && active;
-  const sd = !!flags?.seatDots && active;
-  const gd = !!flags?.gameDayCard && active;
+/** Sets the <html> attributes while a screen with a loaded page is up; takes them off when the screen goes away. A screen still loading a
+ *  player's View as has the alert cards only. */
+export function useZip7Root(loaded: 'all' | 'alerts' | false) {
   useLayoutEffect(() => {
-    const on: Record<string, boolean> = { tonightGlow: tg, colorCleanup: cc, playerCardsSimple: pc, alertCards: ac, seatDots: sd, gameDayCard: gd };
+    if (!loaded) return;
     const root = document.documentElement;
-    const set: string[] = [];
-    for (const [key, attr] of ATTRS) {
-      if (on[key]) {
-        root.setAttribute(attr, 'on');
-        set.push(attr);
-      }
-    }
+    const set = loaded === 'all' ? ['data-tonight-glow', 'data-color-cleanup', 'data-alert-cards', 'data-seat-dots', 'data-game-day'] : ['data-alert-cards'];
+    for (const a of set) root.setAttribute(a, 'on');
     return () => set.forEach((a) => root.removeAttribute(a));
-  }, [tg, cc, pc, ac, sd, gd]);
+  }, [loaded]);
 }
 
-/** TONIGHT_GLOW on: which tag a date tile on the organizer Home wears (undefined with the switch off, so the tile stays exactly as before). */
-export function adminTileDay(d: { tonightGlow?: boolean; now: string; group: { timezone: string } }, s: { startsAt: string; state: { flags: { canceled: boolean; started: boolean } } }): TileDay | undefined {
-  if (d.tonightGlow !== true) return undefined;
+/** Which tag a date tile on the organizer Home wears. */
+export function adminTileDay(d: { now: string; group: { timezone: string } }, s: { startsAt: string; state: { flags: { canceled: boolean; started: boolean } } }): TileDay {
   return tileDay(s.startsAt, d.group.timezone, Date.parse(d.now), !s.state.flags.canceled && !s.state.flags.started);
 }
-

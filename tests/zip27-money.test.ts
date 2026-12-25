@@ -439,7 +439,7 @@ describe('A-05: "Spent matches Totals" (SPENT_TOTALS, ships OFF)', () => {
   });
 
   it('on: a month where the players paid more than the venue was owed reads as a credit for the organizer (off: $0, as main)', async () => {
-    const w = await group(['short-games-switch', 'late-fees', 'money-rework', 'admin-v2', 'admin-r2', 'admin-r3', 'players-redo-switch']);
+    const w = await group(['short-games-switch', 'late-fees', 'money-rework']);
     // Four 2 hour games in November, 4 paid $14 each and played, organizer out: $224 paid against $192 of courts + the $30 membership
     // = $222 owed, a $2 credit month.
     for (const day of ['2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13']) {

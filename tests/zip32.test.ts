@@ -1,14 +1,10 @@
-// Zip 32: "Players sheet redo" (PLAYERS_SHEET_REDO, ships OFF) and the four polish fixes' server-side facts.
-//  - the switch: off at ship, kill switch allowed unless "off", the Settings row, the private link, the History words, the preview list;
+// Zip 32: the Players sheet, and the four polish fixes' server-side facts.
 //  - the facts the new sheet draws from, so it can never drift from what the server does: who marked a payment (a player's own "I paid" is
 //    `selfPaid`, the organizer's Mark paid clears it), the time it was marked, the refusal words when a game is full (the sheet says them
-//    itself when it already knows the game is full), and that a declined player can be given a spot again;
-//  - no money moved by flipping the switch (nothing but one task_log row changes).
+//    itself when it already knows the game is full), and that a declined player can be given a spot again.
 import { describe, expect, it, vi } from 'vitest';
-import { activityText } from '../shared/activity';
-import { PLAYERS_SHEET_REDO, playersSheetRedoAllowed } from '../shared/playersSheetRedo';
 import { DB_LIMIT_MESSAGE } from '../shared/zip10';
-import { buildSmallPreview, BUILDING_ON, smallSwitchRows } from '../scripts/preview-world-small';
+import { buildSmallPreview } from '../scripts/preview-world-small';
 import { createNodeD1 } from '../dev/nodeD1';
 import { HOUR, playerPhone, setupGroup } from './harness';
 
@@ -27,63 +23,6 @@ async function game(w: W) {
   return id;
 }
 const seatOf = async (w: W, id: string, name: string) => (await dash(w)).sessions.find((s: { id: string }) => s.id === id).roster.find((r: { name: string }) => r.name === name);
-
-describe('Players sheet redo: the switch (PLAYERS_SHEET_REDO, ships OFF)', () => {
-  it('off at ship; the kill switch is allowed unless "off"; the Settings row; the private link; the organizer only', async () => {
-    expect(PLAYERS_SHEET_REDO).toEqual({ task: 'players_sheet_redo_on', header: 'X-Players-Sheet', link: 'playerssheet', env: 'PLAYERS_SHEET_REDO', name: 'Players sheet redo' });
-    expect(playersSheetRedoAllowed(undefined)).toBe(true);
-    expect(playersSheetRedoAllowed('on')).toBe(true);
-    expect(playersSheetRedoAllowed(' OFF ')).toBe(false);
-    const w = await setupGroup();
-    const d = await dash(w);
-    expect(d.playersSheetRedo).toBeUndefined();
-    expect(d.playersSheetRedoForAll).toBeUndefined();
-    // The private link for one phone: the header turns it on for that request only.
-    expect((await dash(w, { 'X-Players-Sheet': 'on' })).playersSheetRedo).toBe(true);
-    expect((await dash(w, { 'X-Players-Sheet': 'on' })).playersSheetRedoForAll).toBeUndefined();
-    expect((await dash(w)).playersSheetRedo).toBeUndefined();
-    // The Settings row: on for every organizer phone.
-    expect((await w.organizer.call('PUT', '/api/admin/players-sheet-redo-switch', { on: true })).status).toBe(200);
-    expect(await dash(w)).toMatchObject({ playersSheetRedo: true, playersSheetRedoForAll: true });
-    // The kill switch ("off" in wrangler.toml) beats the row and the link.
-    (w.app.env as unknown as Record<string, unknown>).PLAYERS_SHEET_REDO = 'off';
-    expect((await dash(w)).playersSheetRedo).toBeUndefined();
-    expect((await dash(w, { 'X-Players-Sheet': 'on' })).playersSheetRedo).toBeUndefined();
-    // Players cannot flip it.
-    const blair = await playerPhone(w, 'Blair');
-    expect((await blair.call('PUT', '/api/admin/players-sheet-redo-switch', { on: false })).status).toBe(401);
-    // Off again: the answer has no trace of it.
-    (w.app.env as unknown as Record<string, unknown>).PLAYERS_SHEET_REDO = 'on';
-    expect((await w.organizer.call('PUT', '/api/admin/players-sheet-redo-switch', { on: false })).status).toBe(200);
-    const off = await dash(w);
-    expect(off.playersSheetRedo).toBeUndefined();
-    expect(off.playersSheetRedoForAll).toBeUndefined();
-  });
-
-  it('History says it in words; the preview has the row on (PREVIEW SWITCHES RULE); the row is not listed twice', async () => {
-    const e = { id: 'x', at: '2026-11-12T20:00:00.000Z', sessionId: null, playerId: null, details: {}, actorLabel: 'organizer' } as never;
-    expect(activityText({ ...(e as object), action: 'players_sheet_redo_on' } as never, 'America/Detroit', 'Alex')).toBe('Alex switched “Players sheet redo” on');
-    expect(activityText({ ...(e as object), action: 'players_sheet_redo_off' } as never, 'America/Detroit', 'Alex')).toBe('Alex switched “Players sheet redo” off');
-    expect([...BUILDING_ON]).toContain(PLAYERS_SHEET_REDO.task);
-    const rows = smallSwitchRows(Date.parse('2026-11-12T23:00:00.000Z')).trim().split('\n');
-    expect(rows.filter((r) => r.includes(`'${PLAYERS_SHEET_REDO.task}'`))).toHaveLength(1);
-    expect(new Set(rows).size).toBe(rows.length);
-  });
-
-  it('switching it on or off changes one task_log row and nothing else (no money, no seat, no database change)', async () => {
-    const w = await setupGroup();
-    const id = await game(w);
-    for (const n of ['Blair', 'Casey']) await w.organizer.call('POST', `/api/admin/sessions/${id}/roster`, { playerId: w.byName[n], action: 'confirm' });
-    await w.organizer.call('POST', `/api/admin/sessions/${id}/payment`, { playerId: w.byName.Blair, paid: true });
-    const raw = (w.app as unknown as { db: { raw: { prepare: (s: string) => { all: () => unknown[] } } } }).db.raw;
-    const snap = () => JSON.stringify(['session_players', 'credit_ledger', 'sessions', 'players'].map((t) => raw.prepare(`SELECT * FROM ${t} ORDER BY 1`).all()));
-    const before = snap();
-    await w.organizer.call('PUT', '/api/admin/players-sheet-redo-switch', { on: true });
-    expect(snap()).toBe(before);
-    await w.organizer.call('PUT', '/api/admin/players-sheet-redo-switch', { on: false });
-    expect(snap()).toBe(before);
-  });
-});
 
 describe('Players sheet redo: the facts the sheet draws from', () => {
   it('who marked a payment: a player\'s own "I paid" is selfPaid with its time; the organizer\'s Mark paid is not, and also has a time', async () => {

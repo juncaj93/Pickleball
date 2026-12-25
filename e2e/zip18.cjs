@@ -403,28 +403,6 @@ async function main() {
     assert(m.goAdmin === 0 && m.swap === null, JSON.stringify(m));
   });
 
-
-  await check('View as ignores this phone\'s private test links (round 2): Seat dots off for everyone, ?seatdots=on on the organizer\'s phone: View as Vic has no seat dots, the organizer\'s own page has them', async () => {
-    const org = await phone({ signedIn: true });
-    const put = (on) => org.ctx.request.put(BASE + '/api/admin/seat-dots-switch', { data: { on }, headers: { Origin: BASE } });
-    assert((await put(false)).ok(), 'switch off');
-    try {
-      await org.page.goto(`${BASE}/admin?seatdots=on`);
-      await org.page.locator('.tabbar').waitFor();
-      await viewAs(org.page, 'Vic');
-      const inViewAs = await org.page.evaluate(() => document.documentElement.hasAttribute('data-seat-dots'));
-      await org.page.locator('.viewas-banner button, .viewas-banner .ac-btn', { hasText: 'Exit' }).click();
-      await org.page.locator('.tabbar').waitFor();
-      await openAs(org.page, 'Alex');
-      const ownPage = await org.page.evaluate(() => document.documentElement.hasAttribute('data-seat-dots'));
-      assert(!inViewAs, 'View as followed the private test link');
-      assert(ownPage, "the organizer's own page lost the private test link");
-    } finally {
-      await put(true);
-      await org.ctx.close();
-    }
-  });
-
   // ---------------- Round 2: nothing on the organizer screens is cut off, overlapping or sticking out of its box ----------------
   // e2e/clip-check.cjs on Home (with "+N more" open, then with every game folded: the TONIGHT and TOM rows), Players, Money, History and
   // Settings (every section open), at 390, 360 and 320, light and dark, at normal text, with Safari's text size at 125% (the whole page zooms,

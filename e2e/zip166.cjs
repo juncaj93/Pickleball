@@ -104,6 +104,8 @@ async function main() {
     const { ctx, page } = await open('Ryan', { width: 393 });
     const r = row(page, S[1]);
     const btn = r.locator('[data-exit]');
+    await btn.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+    await page.waitForTimeout(200);
     const b = await btn.boundingBox();
     const cx = b.x + b.width / 2;
     const cy = b.y + b.height / 2;
@@ -122,13 +124,16 @@ async function main() {
     const x = await pop.locator('[data-exit-close]').boundingBox();
     assert(Math.abs(x.width - 30) < 0.6, 'X is a 30 px circle');
     await shot(page, 'popup-393-light');
+    await page.waitForTimeout(450);
     await pop.locator('[data-exit-close]').click();
     assert((await r.locator('[data-exit-pop]').count()) === 0, 'X did not close');
+    await page.waitForTimeout(450); // a person's pace (the double tap guard)
     await btn.click();
     await r.locator('[data-exit-pop]').waitFor();
     await page.touchscreen.tap(20, 20);
     await page.waitForTimeout(150);
     assert((await r.locator('[data-exit-pop]').count()) === 0, 'outside tap did not close');
+    await page.waitForTimeout(450); // a person's pace (the double tap guard)
     await btn.click();
     await r.locator('[data-exit-pop]').waitFor();
     await page.keyboard.press('Escape');

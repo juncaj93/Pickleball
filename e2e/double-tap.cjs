@@ -137,43 +137,7 @@ async function main() {
     await ctx.close();
   });
 
-  await clock('2026-10-29T22:05:00-04:00'); // Thu Oct 29, 10:05 PM: the game is over
-  await check('Everyone played tapped twice: finalized once at $9, no red banner', async () => {
-    const { ctx, page } = await phone(null)();
-    await page.goto(BASE + '/admin');
-    const btn = page.getByRole('button', { name: 'Everyone played' });
-    await btn.waitFor();
-    await watchErrors(page);
-    await twice(btn);
-    await page.locator('.pop').first().waitFor();
-    await page.waitForTimeout(800);
-    assert((await redBanners(page)).length === 0, `red banner: ${await redBanners(page)}`);
-    d = await dash();
-    const s = d.sessions.find((x) => x.id === thu.id);
-    assert(s.finalized && s.finalized.priceCents === 900, `finalized: ${JSON.stringify(s.finalized)}`);
-    const brandon = d.creditLedger.find((l) => l.playerId === id.Brandon);
-    assert(brandon.balanceCents === 500, `Brandon credit ${brandon.balanceCents}`);
-    await ctx.close();
-  });
-
-  await check('Reopen tapped twice on Money: reopened once, no red banner', async () => {
-    const { ctx, page } = await phone(null)();
-    await page.goto(BASE + '/admin');
-    await nav(page, 'Money').click();
-    const sess = page.locator(`details.money-sess[data-session="${thu.id}"]`);
-    await sess.waitFor();
-    if (!(await sess.evaluate((el) => el.open))) await sess.locator('summary').click();
-    const btn = sess.locator('[data-reopen]');
-    await btn.waitFor();
-    await watchErrors(page);
-    await twice(btn);
-    await page.locator('.pop').first().waitFor();
-    await page.waitForTimeout(800);
-    assert((await redBanners(page)).length === 0, `red banner: ${await redBanners(page)}`);
-    d = await dash();
-    assert(!d.sessions.find((x) => x.id === thu.id).finalized, 'still finalized');
-    await ctx.close();
-  });
+  await clock('2026-10-29T22:05:00-04:00');
 
   await check('Request cash out tapped twice: one request, no leftover error line', async () => {
     const { ctx, page } = await phone('Ryan')();

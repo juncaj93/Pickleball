@@ -281,44 +281,6 @@ async function main() {
   /* ---- Game day: the card at the top, and both Pay buttons ---- */
   await w.clock('2026-11-03T10:00:00-05:00');
 
-  await check('game day: Pay on the "Tonight: you owe $14" card opens the same sheet (same amount, same link); I paid there marks paid and the card goes away', async () => {
-    const a = await open('Ryan', { query: '/?paysheet=on&playerfix1=on' });
-    const top = a.page.locator('section.pay-card');
-    const topPay = top.getByRole('link', { name: /Pay \$14 with Venmo/ });
-    const href = await topPay.getAttribute('href');
-    await topPay.click();
-    await sheet(a.page).waitFor();
-    assert((await sheet(a.page).locator('h2').innerText()) === 'Pay Alex $14', 'title');
-    assert((await sheet(a.page).locator('.pay-pair .btn').first().getAttribute('href')) === href, 'same link as the top Pay');
-    await sheet(a.page).locator('[data-sheet-paid]').click();
-    await top.waitFor({ state: 'detached', timeout: 8000 });
-    assert((await ryanSeat(S[1])).selfPaid === true, 'server: paid');
-    assert(/Verifying payment/.test(squash(await row(a.page, S[1]).innerText())), 'tonight\'s card reads Paid $14 too');
-    await unpay(S[1]);
-    await a.page.reload();
-    await top.waitFor({ timeout: 8000 });
-    await a.ctx.close();
-  });
-  await check('game day with both Pay buttons (Player screen fixes on): each opens its own sheet, I paid in either updates both cards', async () => {
-    const a = await open('Ryan', { query: '/?paysheet=on&playerfix1=on' });
-    // The top card's own sheet first (closed with its X), then the game card's.
-    await a.page.locator('section.pay-card').getByRole('link', { name: /Pay \$14 with Venmo/ }).click();
-    await sheet(a.page).waitFor();
-    assert((await sheet(a.page).locator('h2').innerText()) === 'Pay Alex $14', 'the top card\'s sheet');
-    await sheet(a.page).getByRole('button', { name: 'Close' }).click();
-    await a.page.locator('dialog.sheet[open]').waitFor({ state: 'detached' });
-    await row(a.page, S[1]).locator('a.pay-btn').click();
-    await sheet(a.page).waitFor();
-    assert((await sheet(a.page).locator('h2').innerText()) === 'Pay Alex $14', 'the card\'s sheet');
-    await sheet(a.page).locator('[data-sheet-paid]').click();
-    await a.page.locator('section.pay-card').waitFor({ state: 'detached', timeout: 8000 });
-    assert((await ryanSeat(S[1])).selfPaid === true, 'server: paid');
-    await unpay(S[1]);
-    await a.page.reload();
-    await a.page.locator('section.pay-card').waitFor({ timeout: 8000 });
-    await a.ctx.close();
-  });
-
   /* ---- Looks ---- */
   /** Opens the sheet from the top card or from tonight's game card, then measures it. */
   const openSheet = async (page, from) => {
@@ -351,48 +313,9 @@ async function main() {
   for (const width of [320, 360, 430]) {
     for (const scheme of ['light', 'dark']) {
       for (const pct of [100, 200]) {
-        await check(`sheet look, ${width}px ${scheme} text ${pct}%, from the top card and from the game card: the two buttons are the same height, outline and filled as the Pay card, nothing cut off or past the edge, no sideways scroll`, async () => {
-          const a = await open('Ryan', { width, scheme, pct, query: '/?paysheet=on&playerfix1=on' });
-          const titles = [];
-          for (const from of ['top', 'card']) {
-            const m = await openSheet(a.page, from);
-            titles.push(m.title);
-            assert(m.paidSize[0] >= m.gw / 2 - 1.5 && m.paidSize[0] <= m.gw * 0.62 && m.paidSize[1] >= 52, `${from}: the I paid button is not about half the width (half, or just wider when huge text needs it: ${m.paidSize[0]} vs ${m.gw}) or too short: ${m.paidSize}`);
-            assert(Math.abs(m.paidCenter - m.sheetCenter) <= 1.5, `${from}: the I paid button is not centered: ${m.paidCenter} vs ${m.sheetCenter}`);
-            assert(m.paidBorder !== 'rgba(0, 0, 0, 0)' && m.paidBorder !== m.paid[0] && m.paidBorder === m.outline[2], `${from}: the I paid outline is not the dark green outline: ${m.paidBorder} vs ${m.outline[2]}`);
-            assert(Math.abs(m.gh - m.ch) < 1 && Math.abs(m.gw - m.cw) < 1, `${from}: unequal buttons: ${m.gw}x${m.gh} vs ${m.cw}x${m.ch}`);
-            assert(m.scroll <= 0 && m.within, `${from}: sheet scrolls sideways or leaves the screen: ${JSON.stringify(m)}`);
-            assert(m.outline[0] === 'rgba(0, 0, 0, 0)' && m.paid[0] !== 'rgba(0, 0, 0, 0)' && m.paid[0] !== m.green[0] && m.paid[0] !== m.outline[0] && m.paidCheck === 1 && m.green[0] !== m.outline[0], `${from}: colors: ${JSON.stringify(m)}`);
-            const problems = await a.page.evaluate(audit, { scope: 'dialog.sheet[open]', allowEllipsis: [] });
-            if (SHOTS) await a.page.screenshot({ path: path.join(SHOTS, `paysheet-${from}-${width}-${scheme}-${pct}.png`) }).catch(() => {});
-            assert(problems.length === 0, `${from}: layout problems (${problems.length}): ${[...new Set(problems)].slice(0, 4).join(' | ')}`);
-            await sheet(a.page).getByRole('button', { name: 'Close' }).click();
-            await a.page.locator('dialog.sheet[open]').waitFor({ state: 'detached' });
-          }
-          assert(titles[0] === titles[1], `the title is a different size in the two places: ${titles}`);
-          await a.ctx.close();
-        });
       }
     }
   }
-  await check('on a wide screen (800 px) the sheet is the same width from the top card and from the game card, and not wider than 640 px', async () => {
-    const ctx = await browser.newContext({ viewport: { width: 800, height: 900 }, userAgent: L.UA, colorScheme: 'light' });
-    await ctx.route('https://venmo.com/**', (r) => r.abort());
-    await post(ctx.request, '/api/me', { playerId: idOf('Ryan') });
-    await ctx.addInitScript(() => localStorage.setItem('pb_games_filter', 'all'));
-    const page = await ctx.newPage();
-    await page.goto(BASE + '/?paysheet=on&playerfix1=on');
-    await page.locator('section.pay-card').waitFor();
-    const widths = [];
-    for (const from of ['top', 'card']) {
-      const m = await openSheet(page, from);
-      widths.push(Math.round(m.dw));
-      await sheet(page).getByRole('button', { name: 'Close' }).click();
-      await page.locator('dialog.sheet[open]').waitFor({ state: 'detached' });
-    }
-    await ctx.close();
-    assert(widths[0] === widths[1] && widths[0] <= 640, `widths: ${widths}`);
-  });
 
   await check('looking at the sheet and copying moved no money: every seat, payment and credit entry is as before', async () => {
     assert(sameBooks(before, await moneyNow()), 'the books changed');

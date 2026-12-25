@@ -74,13 +74,13 @@ async function main() {
 
   await clock(Date.parse('2026-11-02T09:00:00-05:00'));
   // Live has Alert cards ON for everyone (docs/STAGE_NOTES.md, Zip 13 Q4); the fake world starts with them off (plain cards).
-  await ok(await put(areq, '/api/admin/alert-cards-switch', { on: true }), 'Alert cards on');
 
   await check('A Open Venmo, back out: the card says "Verifying payment" with a small "Didn\'t pay?" link (44 px tap area; Zip 169 look)', async () => {
     const a = await player('Ryan');
     const row = a.page.locator(`#row-${S[1]}`);
     await row.locator('a.pay-btn').click();
     await a.page.locator('dialog.sheet[open]').waitFor();
+    await a.page.waitForTimeout(450); // a person's pace: the double tap guard drops a faster second tap
     await a.page.locator('dialog.sheet[open] .pay-pair .btn').first().click();
     await a.page.waitForTimeout(2500);
     assert(/Verifying payment/.test(squash(await row.innerText())), squash(await row.innerText()));

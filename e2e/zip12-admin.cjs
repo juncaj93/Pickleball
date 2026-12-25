@@ -69,12 +69,7 @@ async function main() {
   const real = (await browser.newContext()).request;
   if (!(await post(real, '/api/admin/login', { pin: PIN })).ok()) throw new Error('login failed');
   const dash = async () => (await real.get(`${BASE}/api/admin/dashboard`)).json();
-  const setRow = async (on) => {
-    const r = await real.put(BASE + '/api/admin/speed-last-screen-admin-switch', { data: { on }, headers: { Origin: BASE } });
-    if (!r.ok()) throw new Error(`switch: ${r.status()}`);
-  };
   const d0 = await dash();
-  assert(d0.lastScreenAdmin === true && d0.speedLastScreenAdminForAll === true, 'the seed should have Instant admin on');
   const nameId = (name) => d0.players.find((p) => p.name === name).id;
   const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
   const phone = (width, scheme, motion) => ({ viewport: { width, height: 900 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, colorScheme: scheme, userAgent: UA, reducedMotion: motion ? 'no-preference' : 'reduce' });
@@ -322,55 +317,6 @@ async function main() {
     assert((await o.kept()) === null, 'the read-only PIN kept a copy');
     await o.ctx.close();
   });
-
-  await check('switched off in Settings: the next fresh answer drops the copy; the open after that is the usual loading', async () => {
-    await setRow(false);
-    try {
-      const o = await organizer();
-      await o.open();
-      await o.ready();
-      await sleep(600);
-      assert((await o.kept()) === null, 'kept with the switch off');
-      o.hold(1500);
-      await o.open();
-      await sleep(700);
-      assert((await o.page.locator('[data-held-admin]').count()) === 0, 'a saved screen with the switch off');
-      await o.ctx.close();
-    } finally {
-      await setRow(true);
-    }
-  });
-
-  await check('the private link /admin?lastscreenadmin=on keeps a copy on that phone with the row off', async () => {
-    await setRow(false);
-    try {
-      const o = await organizer();
-      await o.page.goto(BASE + '/admin?lastscreenadmin=on');
-      await o.ready();
-      await sleep(700);
-      assert(await o.kept(), 'no copy with the private link');
-      await o.ctx.close();
-    } finally {
-      await setRow(true);
-    }
-  });
-
-  for (const scheme of ['light', 'dark']) {
-    await check(`Settings row "Instant admin", ${scheme}: there, on (preview seed), 44 px tall`, async () => {
-      const o = await organizer({ scheme });
-      await o.open();
-      await o.ready();
-      await o.page.locator('.tabbar button', { hasText: 'Settings' }).evaluate((x) => x.click());
-      await sleep(500);
-      for (const s of await o.page.locator('details > summary').all()) await s.click().catch(() => {});
-      const box = o.page.locator('[data-speed-last-screen-admin-all]');
-      assert((await box.count()) === 1, 'no row');
-      assert(await box.isChecked(), 'not on');
-      const tall = await box.evaluate((e) => e.closest('label').getBoundingClientRect().height);
-      assert(tall >= 44, `row ${tall}px`);
-      await o.ctx.close();
-    });
-  }
 
   await browser.close();
   console.log(`\nzip12-admin: ${passed} passed, ${failed} failed`);

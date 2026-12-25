@@ -77,7 +77,6 @@ async function main() {
 
   await clock(Date.parse('2026-11-02T09:00:00-05:00'));
   // Live has Alert cards ON for everyone (docs/STAGE_NOTES.md, Zip 13 Q4); the fake world starts with them off (plain cards).
-  await ok(await put(areq, '/api/admin/alert-cards-switch', { on: true }), 'Alert cards on');
 
   await check('A Open Venmo on the Pay sheet: the sheet closes, the card says "Verifying payment" (Zip 169), no waiting words; one I paid', async () => {
     const a = await player('Ryan');
@@ -88,6 +87,7 @@ async function main() {
     });
     await row.locator('a.pay-btn').click();
     await a.page.locator('dialog.sheet[open]').waitFor();
+    await a.page.waitForTimeout(450); // a person's pace: the double tap guard drops a faster second tap
     await a.page.locator('dialog.sheet[open] .pay-pair .btn').first().click();
     await a.page.waitForTimeout(2500);
     assert((await a.page.locator('dialog.sheet[open]').count()) === 0, 'the sheet closed');
@@ -152,7 +152,6 @@ async function main() {
   });
 
   // Live has Players redo ON for everyone (docs/STAGE_NOTES.md, Zip 13 Q4); the fake world starts with it off.
-  await ok(await put(areq, '/api/admin/players-redo-switch', { on: true }), 'Players redo on');
   for (const scheme of ['light', 'dark'])
     await check(`C ${scheme}: Players > Ryan: PAYMENT at the top with one switch "Pays another way"`, async () => {
       const a = await admin({ scheme });

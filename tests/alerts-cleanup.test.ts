@@ -97,7 +97,7 @@ describe('item 4: the cancel warning in three steps, from the game\'s own cancel
 
   it('the switch off: exactly the old single warning and follow-up', () => {
     const off = dueAt('2026-12-08T02:30:00Z', [tue730], BASE_OPTS).filter((a) => a.id.startsWith('cancel'));
-    expect(off).toEqual([{ id: 'cancel', text: `Tuesday: only 3 players in. Cancel court: ${COURTRESERVE_CANCEL_URL}` }]);
+    expect(off).toEqual([{ id: 'cancel', text: `Tomorrow: only 3 players in. Cancel court: ${COURTRESERVE_CANCEL_URL}` }]);
     expect(dueAt('2026-12-07T12:30:00Z', [tue730], BASE_OPTS)).toEqual([]);
   });
 
@@ -230,7 +230,7 @@ describe('item 3 on the real server: a drop pings only when it leaves the game u
     await out(ctx, s.id, 'Emery'); // 5 to 4
     expect(await texts()).toEqual([]);
     await out(ctx, s.id, 'Devon'); // 4 to 3
-    expect(await texts()).toEqual(['Devon dropped out of Thu Oct 29, 8:00 PM (30 hrs before). 3 in now, under 4.']);
+    expect(await texts()).toEqual(['Devon dropped out of tomorrow’s 8:00 PM game (30 hrs before). 3 in now, under 4.']);
 
     const off = await connected(false);
     const s2 = await sessionOn(off.ctx, '2026-10-29');
@@ -238,7 +238,7 @@ describe('item 3 on the real server: a drop pings only when it leaves the game u
     await off.clear();
     off.ctx.app.now = Date.parse(s2.startsAt) - 30 * HOUR;
     await out(off.ctx, s2.id, 'Emery');
-    expect(await off.texts()).toEqual(['Emery dropped out of Thu Oct 29, 8:00 PM (30 hrs before). 4 in now.']);
+    expect(await off.texts()).toEqual(['Emery dropped out of tomorrow’s 8:00 PM game (30 hrs before). 4 in now.']);
   });
 });
 
@@ -351,7 +351,7 @@ describe('item 1: booking pings are silent whenever the calendar shows the game 
 
   it('switch on: no heads-up and no reminder on booking day for a game the calendar shows booked', async () => {
     const { ctx, sent, app } = await calendarWorld(true);
-    for (const iso of ['2026-10-27T10:46:00.000Z', '2026-10-27T11:31:00.000Z']) {
+    for (const iso of ['2026-10-27T10:56:00.000Z', '2026-10-27T11:31:00.000Z']) {
       ctx.app.now = Date.parse(iso); // Tue 6:46 AM, then 7:31 AM
       await tick(ctx);
     }
@@ -361,7 +361,7 @@ describe('item 1: booking pings are silent whenever the calendar shows the game 
 
   it('switch off: the same day sends the heads-up as before', async () => {
     const { ctx, sent, app } = await calendarWorld(false);
-    ctx.app.now = Date.parse('2026-10-27T10:46:00.000Z');
+    ctx.app.now = Date.parse('2026-10-27T10:56:00.000Z');
     await tick(ctx);
     await app.settle();
     expect(sent.filter((t) => /Booking for Tue Nov 10/.test(t))).toHaveLength(1);

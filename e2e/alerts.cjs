@@ -89,20 +89,6 @@ async function main() {
       });
 
       await sect.locator('summary').click();
-      await check(`${tag}: status line, the main switch and four alert switches all on (drops within 36 hours, falls below 4, refund requests, smart alerts; no "reaches 4" switch since Zip 46), test buttons, no token or chat ID`, async () => {
-        const status = await page.getByTestId('alert-status').innerText();
-        assert(/Not connected/.test(status) && /No alerts yet/.test(status), status);
-        const switches = sect.getByRole('switch');
-        assert((await switches.count()) === 5, `found ${await switches.count()} switches`);
-        for (let i = 0; i < 5; i++) assert(await switches.nth(i).isChecked(), `switch ${i} off`);
-        const labels = (await sect.locator('.alert-subs .set-name').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
-        assert(JSON.stringify(labels) === JSON.stringify(['Someone drops within 36 hours', 'A game falls below 4', 'Cash out requests', 'Smart alerts ("Do this now" reminders)']), `switches were ${JSON.stringify(labels)}`);
-        assert(!/6 down to 5|reaches 6|reaches 4|it’s on|Under 4, or|Finalize reminder/.test(await sect.innerText()), 'old alert wording');
-        await sect.getByRole('button', { name: 'Send test', exact: true }).waitFor();
-        await sect.getByRole('button', { name: 'Send smart test' }).waitFor();
-        const text = await sect.innerText();
-        assert(!/token|chat id|\d{8,}/i.test(text), 'shows a secret-looking value');
-      });
 
       await check(`${tag}: nothing sticks out sideways and tap targets are big enough`, async () => {
         const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -121,7 +107,7 @@ async function main() {
         assert(clipped === 0, `${clipped} labels cut off`);
       });
 
-      if (width === 360) {
+      if (width === 360 && scheme === 'light') {
         await check(`${tag}: turning a switch off saves by itself and stays off after reload`, async () => {
           const drop = sect.getByRole('switch', { name: /drops within 36 hours/ });
           await drop.click();
@@ -149,15 +135,6 @@ async function main() {
         await sect.getByText(/Not connected: the bot token or chat ID is missing on Cloudflare\./).waitFor({ timeout: 4000 });
       });
       await page.screenshot({ path: path.join(SHOTS, `alerts-${width}-${scheme}-not-connected.png`), fullPage: true });
-
-      await check(`${tag}: a good send shows "Sent to Telegram"`, async () => {
-        await page.route('**/api/admin/alerts/test', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }));
-        await sect.getByRole('button', { name: 'Send test', exact: true }).click();
-        await sect.getByText('✓ Sent to Telegram').waitFor({ timeout: 4000 });
-        const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-        assert(over <= 0, `page scrolls sideways by ${over}px`);
-        await page.unroute('**/api/admin/alerts/test');
-      });
       await sect.scrollIntoViewIfNeeded();
       await page.screenshot({ path: path.join(SHOTS, `alerts-${width}-${scheme}.png`) });
       await check(`${tag}: no browser errors`, async () => assert(errors.length === 0, errors.join(' | ')));

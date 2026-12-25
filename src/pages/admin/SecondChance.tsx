@@ -40,7 +40,7 @@ export function SecondChanceHome({ ctx }: { ctx: AdminCtx }) {
   const fake = sc.preview ? (sc.fakeTelegrams ?? []) : [];
   if (sc.cards.length === 0 && fake.length === 0) return null;
   return (
-    <section className={`sc-cards${ctx.d.alertCards === true ? ' ac-stack' : ' stack'}`} aria-label="Same-day games" data-sc-cards>
+    <section className="sc-cards ac-stack" aria-label="Same-day games" data-sc-cards>
       {sc.cards.map((c) => (c.kind === 'chance' ? <ChanceCard key={c.sessionId} ctx={ctx} c={c} /> : <OpenCard key={c.sessionId} ctx={ctx} c={c} />))}
       {fake.length > 0 && <FakeTelegrams ctx={ctx} list={fake} />}
     </section>
@@ -50,7 +50,7 @@ export function SecondChanceHome({ ctx }: { ctx: AdminCtx }) {
 /** Steps 1 and 2: "Thu 7:30 PM was 1 short" -> "Court open tonight?". */
 function ChanceCard({ ctx, c }: { ctx: AdminCtx; c: Extract<ScCard, { kind: 'chance' }> }) {
   const tz = ctx.d.group.timezone;
-  const act = useAction(ctx);
+  const act = useAction();
   const nowMs = Date.parse(ctx.d.secondChance!.now);
   const own = localParts(Date.parse(c.startsAt), tz);
   // Every half hour in the range, none left out (Alex, Nov 8). A time another game already starts at is refused by the server, with a
@@ -138,7 +138,7 @@ function ChanceCard({ ctx, c }: { ctx: AdminCtx; c: Extract<ScCard, { kind: 'cha
 /** Step 3 (and the same-day card), step 4, and the cutoff. */
 function OpenCard({ ctx, c }: { ctx: AdminCtx; c: Extract<ScCard, { kind: 'open' }> }) {
   const tz = ctx.d.group.timezone;
-  const act = useAction(ctx);
+  const act = useAction();
   const nowMs = Date.parse(ctx.d.secondChance!.now);
   const s = ctx.d.sessions.find((x) => x.id === c.sessionId);
   const at = formatTime(c.startsAt, tz);
@@ -225,7 +225,7 @@ function dayWord(iso: string, tz: string, _nowMs: number): string {
 
 /** The unpaid players on a card: the compact rows (MarkPaidRows), with Mark paid and Request (Venmo) or Text. */
 function UnpaidRows({ ctx, s, unpaid }: { ctx: AdminCtx; s: AdminSessionView; unpaid: ScUnpaid[]; nowMs: number }) {
-  const act = useAction(ctx);
+  const act = useAction();
   const rows: MpRow[] = unpaid.map((u) => ({ key: u.playerId, playerId: u.playerId, name: u.name, cents: u.owesCents, session: s }));
   return (
     <div className="sc-unpaid" data-sc-unpaid>
@@ -240,7 +240,7 @@ function UnpaidRows({ ctx, s, unpaid }: { ctx: AdminCtx; s: AdminSessionView; un
           void act.run(
             () => api('POST', `/api/admin/sessions/${s.id}/payment`, { playerId: m.playerId, paid: true, ...(r ? { seen: r.moneySeen } : {}), cents: m.cents }),
             `${m.name} marked paid`,
-            opTap({ kind: 'paid', sessionId: s.id, playerId: m.playerId }, 'Mark paid', ctx.d.adminUndo === true),
+            opTap({ kind: 'paid', sessionId: s.id, playerId: m.playerId }, 'Mark paid'),
           );
         }}
       />
@@ -297,29 +297,10 @@ function Card(props: {
   data: Record<string, string>;
   children?: ReactNode;
 }) {
-  if (props.ctx.d.alertCards === true) {
-    return (
-      <AlertCard tone={props.tone} icon={props.icon} title={props.title} titleAs="h3" sub={props.sub} onX={props.onX} xLabel={props.xLabel} actions={props.actions} className="sc-card" data={props.data}>
-        {props.children}
-      </AlertCard>
-    );
-  }
   return (
-    <article className="card stack sc-card sc-plain" data-sc-tone={props.tone} {...props.data}>
-      <div className="sc-plain-head">
-        <div>
-          <h3>{props.title}</h3>
-          <p className="small muted">{props.sub}</p>
-        </div>
-        {props.onX && (
-          <button type="button" className="link-btn" aria-label={`Dismiss: ${props.xLabel ?? props.title}`} data-dismiss onClick={props.onX}>
-            ✕
-          </button>
-        )}
-      </div>
-      <div className="sc-plain-actions">{props.actions}</div>
+    <AlertCard tone={props.tone} icon={props.icon} title={props.title} titleAs="h3" sub={props.sub} onX={props.onX} xLabel={props.xLabel} actions={props.actions} className="sc-card" data={props.data}>
       {props.children}
-    </article>
+    </AlertCard>
   );
 }
 

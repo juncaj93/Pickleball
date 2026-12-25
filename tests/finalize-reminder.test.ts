@@ -69,9 +69,9 @@ describe('finalize reminder at 10:30 PM Eastern (Zip 8)', () => {
     expect(at(due - 60_000)).toEqual([]);
     const t = at(due);
     expect(t).toHaveLength(1);
-    expect(t[0].text).toBe('Tuesday: finalize who played.');
+    expect(t[0].text).toBe('Tonight: finalize who played.');
     const sent = dueAlerts(t, due, new Set());
-    expect(sent.map((a) => a.text)).toEqual(['Tuesday: finalize who played: https://x.example/admin']);
+    expect(sent.map((a) => a.text)).toEqual(['Tonight: finalize who played: https://x.example/admin']);
     expect(at(due + 20 * HOUR)).toHaveLength(1); // still there the next day
     expect(nextTasks(due, [{ ...g, finalized: true }], new Set(), OPTS).filter((x) => x.kind === 'finalize')).toEqual([]);
   });

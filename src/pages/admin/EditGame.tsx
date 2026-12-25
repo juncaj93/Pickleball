@@ -40,12 +40,8 @@ export function EditGameForm({ ctx, s, onDone }: EditGameProps) {
   const [start, setStart] = useState(startLocal.slice(11));
   const [end, setEnd] = useState(toLocalInputValue(s.endsAt, tz).slice(11));
   const [error, setError] = useState<string | null>(null);
-  // The short label ("Veterans Day", "Court 3"): the new layout only (ADMIN_V2). It is the game's note, changed with Save.
-  const labelOn = ctx.d.adminV2 === true;
   const [label, setLabel] = useState(s.note ?? '');
-  const labelChanged = labelOn && label.trim() !== (s.note ?? '');
-  // Zip 14 (GAME_DAY_CARD): the Court row, picked on the court map, saved with Save. Off: no row, never changed.
-  const courtOn = ctx.d.gameDayCard === true;
+  const labelChanged = label.trim() !== (s.note ?? '');
   const [court, setCourt] = useState<number | null>(s.courtNum ?? null);
   // Zip 172: Courts 1 | 2 (not behind the Game day card: it changes the price and the court cost). A 2-court game picks two courts.
   const savedCourts: 1 | 2 = s.courts === 2 ? 2 : 1;
@@ -60,10 +56,10 @@ export function EditGameForm({ ctx, s, onDone }: EditGameProps) {
     setCourt(c);
     if (courts === 2) setCourt2(c2);
   };
-  const numbersChanged = courtOn && (court !== (s.courtNum ?? null) || (courts === 2 && court2 !== (s.courtNum2 ?? null)));
+  const numbersChanged = court !== (s.courtNum ?? null) || (courts === 2 && court2 !== (s.courtNum2 ?? null));
   // One save for the courts and their numbers together when the game has (or is getting) 2 courts; a 1-court game saves its court as before.
   const courtsSave = courtsChanged || (courts === 2 && numbersChanged);
-  const courtChanged = !courtsSave && courtOn && court !== (s.courtNum ?? null);
+  const courtChanged = !courtsSave && court !== (s.courtNum ?? null);
   // The game's length (2 hours usually): a new start moves the end with it, unless the end is changed by hand.
   const lengthMin = Math.max(30, Math.round((Date.parse(s.endsAt) - Date.parse(s.startsAt)) / 60_000));
   // Zip 24 (BOOKING_HOURS): the tap-to-pick times. Start and length are picked, End is start + length. Off: the time boxes below, exactly as before.
@@ -82,7 +78,7 @@ export function EditGameForm({ ctx, s, onDone }: EditGameProps) {
     const total = Math.min(Number(m[1]) * 60 + Number(m[2]) + lengthMin, 23 * 60 + 59);
     setEnd(`${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`);
   };
-  const { busy, run } = useAction(ctx);
+  const { busy, run } = useAction();
   // Motion: Save spins a small pickleball, then shows a green "Saved" with a check for a moment before the sheet goes
   // (and the toast comes up). The save itself is never held back: only the closing waits, about a third of a second.
   const motion = useMotion();
@@ -130,7 +126,7 @@ export function EditGameForm({ ctx, s, onDone }: EditGameProps) {
       if (statusChanged) await api('POST', `/api/admin/sessions/${s.id}/court-status`, { status });
       if (labelChanged) await api('PUT', `/api/admin/sessions/${s.id}/note`, { note: label.trim() });
       if (courtChanged) await api('PUT', `/api/admin/sessions/${s.id}/court-number`, { court });
-      if (courtsSave) await api('PUT', `/api/admin/sessions/${s.id}/courts`, { courts, fromCourts: savedCourts, ...(courtOn ? { court, court2: courts === 2 ? court2 : null } : {}) });
+      if (courtsSave) await api('PUT', `/api/admin/sessions/${s.id}/courts`, { courts, fromCourts: savedCourts, court, court2: courts === 2 ? court2 : null });
     }, easing ? undefined : savedText());
     if (ok && easing) {
       // The green Saved shows, then the toast comes up and the sheet slides away.
@@ -142,9 +138,6 @@ export function EditGameForm({ ctx, s, onDone }: EditGameProps) {
     } else if (ok) onDone(moved, statusChanged);
     else if (moved) await ctx.reload(); // the move went through even though the switch did not
   }
-
-  // Admin screens, round 3 (ADMIN_R3): no "Court" label above the switch, tighter spacing so the sheet fits one small phone screen.
-  const r3 = ctx.d.adminR3 === true;
   const saveButton = (
     <button className={`btn big${saved ? ' m-saved' : ''}`} type="submit" disabled={busy || saved || blocked || (!started && (!startsAt || !endsAt))} aria-busy={motion && busy ? true : undefined}>
       {saved ? (
@@ -191,7 +184,7 @@ export function EditGameForm({ ctx, s, onDone }: EditGameProps) {
             lengthMin={len}
             onLength={setLen}
             top={!over ? <CourtSwitch value={status} onPick={setStatus} label="Court status" /> : undefined}
-            court={courtOn ? { value: court, value2: court2, two: courts === 2, onChange: pickCourt } : null}
+            court={{ value: court, value2: court2, two: courts === 2, onChange: pickCourt }}
             bottom={courtsOpen ? <CourtsChoice value={courts} onPick={pickCourts} /> : undefined}
           />
         )}
@@ -201,18 +194,16 @@ export function EditGameForm({ ctx, s, onDone }: EditGameProps) {
           </p>
         )}
         {/* "Time may shift": a new start on a game with players in asks them on their Home. Nothing is sent. (Shown only when it applies.) */}
-        {!started && ctx.d.timeShift !== false && timeChanged && startsAt && minute(startsAt) !== minute(s.startsAt) && s.roster.some((r) => r.status === 'confirmed' && r.playerId !== (ctx.d.me?.id ?? null)) && (
+        {!started && timeChanged && startsAt && minute(startsAt) !== minute(s.startsAt) && s.roster.some((r) => r.status === 'confirmed' && r.playerId !== (ctx.d.me?.id ?? null)) && (
           <p className="small ts-note" data-ts-note>
             Players who are in will be asked to confirm the new time.
           </p>
         )}
-        {started && courtOn && <CourtRow value={court} value2={court2} two={courts === 2} onChange={pickCourt} />}
-        {labelOn && (
-          <label className="bh-card bh-note" data-label-field>
+        {started && <CourtRow value={court} value2={court2} two={courts === 2} onChange={pickCourt} />}
+        <label className="bh-card bh-note" data-label-field>
             <span className="bh-lab">Label</span>
-            <input className="bh-box" type="text" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={80} placeholder={courtOn ? "Veterans Day" : "Veterans Day, Court 3"} autoComplete="off" />
+            <input className="bh-box" type="text" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={80} placeholder={"Veterans Day"} autoComplete="off" />
           </label>
-        )}
         {error && <p className="field-error">{error}</p>}
         {s.shownEarly && <HideAgain ctx={ctx} s={s} />}
         {/* One row, pinned at the bottom of the sheet: the blue CourtReserve button (as before, a shorter name) and Save, equal halves. */}
@@ -224,10 +215,9 @@ export function EditGameForm({ ctx, s, onDone }: EditGameProps) {
     );
   }
   return (
-    <form className={`stack edit-game${r3 ? ' edit-game-r3' : ''}`} onSubmit={submit}>
+    <form className="stack edit-game edit-game-r3" onSubmit={submit}>
       {!over && (
         <div className="field">
-          {!r3 && <span id="edit-court-label">Court</span>}
           <CourtSwitch value={status} onPick={setStatus} label="Court status" />
         </div>
       )}
@@ -259,7 +249,7 @@ export function EditGameForm({ ctx, s, onDone }: EditGameProps) {
             </p>
           )}
           {/* "Time may shift": a new start on a game with players in asks them on their Home. Nothing is sent. */}
-          {ctx.d.timeShift !== false && timeChanged && startsAt && minute(startsAt) !== minute(s.startsAt) && s.roster.some((r) => r.status === 'confirmed' && r.playerId !== (ctx.d.me?.id ?? null)) && (
+          {timeChanged && startsAt && minute(startsAt) !== minute(s.startsAt) && s.roster.some((r) => r.status === 'confirmed' && r.playerId !== (ctx.d.me?.id ?? null)) && (
             <p className="small ts-note" data-ts-note>
               Players who are in will be asked to confirm the new time.
             </p>
@@ -267,13 +257,11 @@ export function EditGameForm({ ctx, s, onDone }: EditGameProps) {
         </>
       )}
       {courtsOpen && <CourtsChoice value={courts} onPick={pickCourts} />}
-      {courtOn && <CourtRow value={court} value2={court2} two={courts === 2} onChange={pickCourt} />}
-      {labelOn && (
-        <label className="field" data-label-field>
+      <CourtRow value={court} value2={court2} two={courts === 2} onChange={pickCourt} />
+      <label className="field" data-label-field>
           Label
-          <input type="text" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={80} placeholder={courtOn ? "Veterans Day" : "Veterans Day, Court 3"} autoComplete="off" />
+          <input type="text" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={80} placeholder={"Veterans Day"} autoComplete="off" />
         </label>
-      )}
       {error && <p className="field-error">{error}</p>}
       <CourtReserveLink href={COURTRESERVE_CANCEL_URL}>Change court on CourtReserve</CourtReserveLink>
       {s.shownEarly && <HideAgain ctx={ctx} s={s} />}

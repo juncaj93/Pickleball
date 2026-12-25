@@ -485,7 +485,7 @@ describe('the Text menu and Home suggestion cards', () => {
     }
   });
 
-  it('the Check-in card: from the night-before last call (7:00 PM before an 8:00 PM game), to everyone signed up including the waitlist', async () => {
+  it('the Check-in card: from the night-before last call (7:00 PM before an 8:00 PM game), to a group chat you pick', async () => {
     const ctx = await group();
     expect((await ctx.organizer.call('PUT', '/api/admin/group', { settings: { maxPlayers: 4 } })).status).toBe(200);
     const s = await on(ctx, '2026-11-03');
@@ -496,12 +496,11 @@ describe('the Text menu and Home suggestion cards', () => {
       return { d, all: suggestions(d, ctx.app.now).filter((c) => c.sessionId === s.id) };
     };
     expect((await at('2026-11-02T18:59:00-05:00')).all.map((c) => c.kind)).not.toContain('checkin');
-    const { d, all } = await at('2026-11-02T19:00:00-05:00');
+    const { all } = await at('2026-11-02T19:00:00-05:00');
     const c = all.find((x) => x.kind === 'checkin')!;
     expect(c).toBeDefined();
-    expect(c.body).toBe(`Pickleball tomorrow @ 8pm!\nCan’t make it? Let me know.\n\n${LINK}`);
-    const phonesOf = (names: string[]) => names.map((n) => d.players.find((p: any) => p.name === n).phone);
-    expect([...c.phones].sort()).toEqual(phonesOf(ALL.slice(0, 6)).sort());
+    expect(c.body).toBe(`Pickleball tomorrow @ 8pm!\nStill in? Can’t make it? Tell me by 10 PM tonight to avoid cancel fees.\n\n${LINK}`);
+    expect(c.phones).toEqual([]); // a group chat you pick
     // Still there right before the game; gone once it starts.
     expect((await at('2026-11-03T19:59:00-05:00')).all.map((x) => x.kind)).toContain('checkin');
     expect((await at('2026-11-03T20:00:00-05:00')).all.map((x) => x.kind)).not.toContain('checkin');
@@ -515,11 +514,11 @@ describe('the Text menu and Home suggestion cards', () => {
     expect((await ctx.organizer.call('POST', `/api/admin/sessions/${s.id}/decision`, { decision: 'cancel', confirm: true })).status).toBe(200);
     const d = await dashboard(ctx);
     const item = sessionTexts(d, d.sessions.find((x: any) => x.id === s.id), ctx.app.now).find((i) => i.id === 'canceled')!;
-    expect(item.body).toBe(`Pickleball tomorrow is canceled. If you paid, it’s now your credit. You can request a cash out on the site. ${LINK}`);
+    expect(item.body).toBe(`Pickleball tomorrow is canceled.\nIf you paid, it’s now your credit. You can request a cash out on the site.\n\n${LINK}`);
     ctx.app.now = Date.parse('2026-11-01T12:00:00-05:00');
     const d2 = await dashboard(ctx);
     expect(sessionTexts(d2, d2.sessions.find((x: any) => x.id === s.id), ctx.app.now).find((i) => i.id === 'canceled')!.body).toBe(
-      `Pickleball Thu Nov 5 is canceled. If you paid, it’s now your credit. You can request a cash out on the site. ${LINK}`,
+      `Pickleball Thu Nov 5 is canceled.\nIf you paid, it’s now your credit. You can request a cash out on the site.\n\n${LINK}`,
     );
   });
 
@@ -545,13 +544,13 @@ describe('the Text menu and Home suggestion cards', () => {
     expect(finalPrice(1400, 7)).toBe(800);
     expect(reminderText(d, ctx.byName.Blair, 'Blair')).toMatch(/you owe \$8 for pickleball/);
     expect(reminderText(d, ctx.byName.Alex, 'Alex')).toMatch(/you owe \$3 for pickleball/);
-    for (const n of ['Alex', 'Blair']) expect(reminderText(d, ctx.byName[n], n).endsWith(` ${LINK}`)).toBe(true);
+    for (const n of ['Alex', 'Blair']) expect(reminderText(d, ctx.byName[n], n).endsWith(`\n${LINK}`)).toBe(true);
   });
 
   it('the post-game note: exact words at 6 and at 4, a group chat card that hides after the tap and never says "sent"', async () => {
     for (const [n, words] of [
-      [6, (day: string) => `Pickleball ${day} is final: 6 played, $9 each. If you paid $14, the extra $5 is now credit on your account. ${LINK}`],
-      [4, (day: string) => `Pickleball ${day} is final: 4 played, $14 each. ${LINK}`],
+      [6, `Pickleball tonight is final: 6 played, $9 each.\nIf you paid $14, the extra $5 is now credit on your account.\n\n${LINK}`],
+      [4, `Pickleball tonight is final: 4 played, $14 each.\n\n${LINK}`],
     ] as const) {
       const ctx = await group();
       const s = await nextSession(ctx);
@@ -560,11 +559,10 @@ describe('the Text menu and Home suggestion cards', () => {
       endGame(ctx, s);
       expect((await finalize(ctx, s.id)).status).toBe(200);
       const d = await dashboard(ctx);
-      const day = new Date(s.startsAt).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: TZ });
       // Zip 184: no "Final price" card on Home; the words are still in the game's Text menu.
       expect(suggestions(d, ctx.app.now).filter((c) => c.sessionId === s.id)).toEqual([]);
       const note = sessionTexts(d, d.sessions.find((x: any) => x.id === s.id)!, ctx.app.now).find((i) => i.id === 'final')!;
-      expect(note.body).toBe(words(day));
+      expect(note.body).toBe(words);
       expect(note.chat).toBe(true);
       expect(note.body).not.toMatch(/sent/i);
     }

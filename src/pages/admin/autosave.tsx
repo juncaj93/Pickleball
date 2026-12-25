@@ -28,8 +28,7 @@ export function useAutosave(ctx: AdminCtx) {
     window.clearTimeout(fades.current[id]);
     set(id, { status: 'saving' });
     try {
-      if (instant) await instant.line.add(() => api('PUT', path, body));
-      else await api('PUT', path, body);
+      await instant.line.add(() => api('PUT', path, body));
       set(id, { status: 'saved' });
       ended.current[id] = 'ok';
       fades.current[id] = window.setTimeout(() => setRows((r) => (r[id]?.status === 'saved' ? { ...r, [id]: undefined } : r)), SAVED_SHOW_MS);
@@ -47,7 +46,7 @@ export function useAutosave(ctx: AdminCtx) {
       return false;
     }
   }
-  return { rows, save, instant: !!instant, failed: (id: string) => ended.current[id] === 'failed', invalid: (id: string, message: string) => set(id, { status: 'invalid', message }), clear: (id: string) => set(id, undefined) };
+  return { rows, save, instant: true, failed: (id: string) => ended.current[id] === 'failed', invalid: (id: string, message: string) => set(id, { status: 'invalid', message }), clear: (id: string) => set(id, undefined) };
 }
 
 export type Autosave = ReturnType<typeof useAutosave>;

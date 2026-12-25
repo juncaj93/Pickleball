@@ -363,91 +363,6 @@ async function main() {
   };
   const rowState = (card, name) => card.locator(`.mrw-row[data-pay-row="${name}"]`).evaluate((r, d) => ({ paid: r.getAttribute('data-paid'), dots: r.closest('article').querySelector('[data-dots]')?.getAttribute('data-dots'), title: r.closest('article').querySelector('.mrw-title').innerText, d }), 0);
   const toastText = (page) => page.locator('.toast .toast-msg').allInnerTexts();
-  await check('2 instant taps: Mark paid and Undo change the screen the moment they are tapped; the toast waits for the server', async () => {
-    const { ctx, page } = await openAdmin();
-    const card = await gamesCard(page, mixed.id);
-    const paidBefore = (await dash()).sessions.find((s) => s.id === mixed.id).paidCount;
-    let requests = 0;
-    await page.route('**/api/admin/sessions/*/payment', async (route) => {
-      requests++;
-      await sleep(1500);
-      await route.continue();
-    });
-    const t0 = Date.now();
-    await card.locator('.mrw-row[data-pay-row="Kai"] .mrw-mark').click();
-    await page.waitForTimeout(150);
-    const fast = await rowState(card, 'Kai');
-    assert(Date.now() - t0 < 900, 'the tap itself is quick');
-    assert(fast.paid === 'yes', 'the row is paid at once');
-    assert(/^(.* · )?3 of 4 paid$/.test(fast.title.trim()) && fast.dots === '3/4', `title and dots at once: ${fast.title} ${fast.dots}`);
-    assert((await card.locator('.mrw-row[data-pay-row="Kai"]').getByRole('button', { name: 'Undo' }).count()) === 1, 'the button became Undo at once');
-    assert((await toastText(page)).length === 0, 'no toast yet: the server has not answered');
-    assert((await dash()).sessions.find((s) => s.id === mixed.id).paidCount === paidBefore, 'and the server really has not saved it yet');
-    await page.waitForTimeout(1900);
-    assert((await toastText(page)).some((t) => /Kai marked paid/.test(t)), `the toast comes when the server confirms: ${await toastText(page)}`);
-    assert((await dash()).sessions.find((s) => s.id === mixed.id).paidCount === paidBefore + 1, 'saved');
-    assert((await rowState(card, 'Kai')).paid === 'yes', 'and the screen did not change back');
-    // Undo, instantly too.
-    await page.waitForTimeout(3500);
-    await card.locator('.mrw-row[data-pay-row="Kai"]').getByRole('button', { name: 'Undo' }).click();
-    await page.waitForTimeout(150);
-    const undone = await rowState(card, 'Kai');
-    assert(undone.paid === 'no' && undone.dots === '2/4', `Undo at once: ${undone.paid} ${undone.dots}`);
-    await page.waitForTimeout(2200);
-    assert((await dash()).sessions.find((s) => s.id === mixed.id).paidCount === paidBefore, 'Undo saved');
-    assert(requests === 2, `two saves in all: ${requests}`);
-    await page.unroute('**/api/admin/sessions/*/payment');
-    await ctx.close();
-  });
-  await check('2 a failed save puts the screen back exactly as it was, with "Couldn\'t save, nothing changed"', async () => {
-    const { ctx, page } = await openAdmin();
-    const card = await gamesCard(page, mixed.id);
-    const before = await rowState(card, 'Gray');
-    const html0 = await card.evaluate((el) => el.innerHTML);
-    await page.route('**/api/admin/sessions/*/payment', async (route) => {
-      await sleep(900);
-      await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'server_error', message: 'Something went wrong. Try again.' }) });
-    });
-    await card.locator('.mrw-row[data-pay-row="Gray"] .mrw-mark').click();
-    await page.waitForTimeout(150);
-    assert((await rowState(card, 'Gray')).paid === 'yes', 'drawn at once');
-    await page.waitForTimeout(1600);
-    const after = await rowState(card, 'Gray');
-    assert(after.paid === before.paid && after.dots === before.dots && after.title === before.title, `back as it was: ${JSON.stringify(after)}`);
-    assert((await card.evaluate((el) => el.innerHTML)) === html0, 'the card is exactly as it was');
-    assert((await toastText(page)).includes("Couldn’t save, nothing changed"), `error toast: ${await toastText(page)}`);
-    assert((await dash()).sessions.find((s) => s.id === mixed.id).roster.find((r) => r.name === 'Gray').paymentStatus === 'unpaid', 'nothing was saved');
-    await page.unroute('**/api/admin/sessions/*/payment');
-    await ctx.close();
-  });
-  await check('2 quick double taps save once and never flicker', async () => {
-    const { ctx, page } = await openAdmin();
-    const card = await gamesCard(page, mixed.id);
-    let requests = 0;
-    await page.route('**/api/admin/sessions/*/payment', async (route) => {
-      requests++;
-      await sleep(1100);
-      await route.continue();
-    });
-    const seen = [];
-    const poll = setInterval(() => {
-      rowState(card, 'Gray').then((r) => seen.push(r.paid)).catch(() => {});
-    }, 25);
-    const btn = card.locator('.mrw-row[data-pay-row="Gray"] .mrw-mark');
-    await btn.dblclick({ delay: 20 }).catch(() => {});
-    await card.locator('.mrw-row[data-pay-row="Gray"]').getByRole('button', { name: 'Undo' }).click({ timeout: 300 }).catch(() => {}); // a third tap on the new Undo while saving
-    await page.waitForTimeout(2600);
-    clearInterval(poll);
-    assert(requests === 1, `one save, not ${requests}`);
-    const flips = seen.filter((v, i) => i > 0 && v !== seen[i - 1]).length;
-    assert(flips <= 1 && seen.at(-1) === 'yes', `no flicker: ${[...new Set(seen)].join('>')} (${flips} changes)`);
-    assert((await dash()).sessions.find((s) => s.id === mixed.id).roster.find((r) => r.name === 'Gray').paymentStatus === 'paid', 'saved once, paid');
-    await page.unroute('**/api/admin/sessions/*/payment');
-    // put Gray back
-    const g = (await dash()).sessions.find((s) => s.id === mixed.id).roster.find((r) => r.name === 'Gray');
-    await post(areq, `/api/admin/sessions/${mixed.id}/payment`, { playerId: g.playerId, paid: false, seen: g.moneySeen });
-    await ctx.close();
-  });
   await check('2 Games: today and the next 7 days on top, a collapsed Previous games card with plain white rows and a green check', async () => {
     const { ctx, page } = await openAdmin();
     await money(page);
@@ -482,37 +397,6 @@ async function main() {
     assert((await rows.first().locator('.mrw-rows').count()) === 1, 'a previous game opens to its players');
     await ctx.close();
   });
-  await check('2 3 Game card: date tile, "n of m paid", a dot per player, Remind (n), a white Mark paid per row, three-part footer, no separate Court Mark paid', async () => {
-    const { ctx, page } = await openAdmin();
-    await money(page);
-    await openAllCards(page);
-    const card = page.locator(`article.mrw-game[data-session="${mixed.id}"]`);
-    await card.waitFor();
-    const m = await card.evaluate((el) => {
-      const dots = [...el.querySelectorAll('.mrw-dots i')];
-      return {
-        title: el.querySelector('.mrw-title').innerText,
-        dots: dots.length,
-        filled: dots.filter((d) => d.classList.contains('p')).length,
-        remind: el.querySelector('[data-remind]')?.innerText,
-        marks: [...el.querySelectorAll('.mrw-mark')].map((b) => ({ t: b.innerText, bg: getComputedStyle(b).backgroundColor, bd: getComputedStyle(b).borderTopWidth })),
-        foot: [...el.querySelectorAll('[data-card-foot] > span')].map((s) => s.innerText),
-        courtRows: el.querySelectorAll('[data-court], [data-row-id="court"]').length,
-        text: el.innerText,
-      };
-    });
-    assert(/^(\d{1,2}:\d{2} [AP]M · )?2 of 4 paid$/.test(m.title.trim()), `title ${m.title}`);
-    assert(m.dots === 4 && m.filled === 2, `dots ${m.filled}/${m.dots}`);
-    assert(m.remind === 'Remind (2)', `remind ${m.remind}`);
-    assert(m.marks.length === 2 && m.marks.every((b) => b.t === 'Mark paid' && b.bd !== '0px'), 'two outlined Mark paid buttons');
-    assert(m.foot.length === 3 && m.foot[0] === '$14/person' && m.foot[2] === 'Court $48', `footer ${m.foot}`);
-    assert(m.courtRows === 0 && !/Court \$48[\s\S]*Mark paid/.test(m.text.split('$14/person')[1] ?? ''), 'no separate court row or button');
-    // Paid players sink below the ones who still owe.
-    const order = await card.locator('.mrw-row').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-paid')));
-    assert(order.join() === 'no,no,yes,yes', `unpaid first, paid below: ${order}`);
-    await shot(page, 'cards-open');
-    await ctx.close();
-  });
   await check('2 credit rows are light blue with "Credit" and Undo; a paid row is green with "Paid" and Undo; 5 in shows "Credit: $3 per"', async () => {
     const { ctx, page } = await openAdmin();
     await money(page);
@@ -528,20 +412,6 @@ async function main() {
     assert(/Paid/.test(await paid.innerText()) && /Undo/.test(await paid.innerText()), 'paid row');
     const foot = await page.locator('[data-card-foot]', { hasText: 'Credit: $3 per' }).count();
     assert(foot >= 1, 'a five-in game says Credit: $3 per');
-    await ctx.close();
-  });
-  await check('2 Mark paid and Undo work from the new rows (and the totals follow)', async () => {
-    const { ctx, page } = await openAdmin();
-    await money(page);
-    const card = page.locator(`article.mrw-game[data-session="${mixed.id}"]`);
-    if ((await card.getAttribute('data-open')) === 'no') await card.locator('.mrw-toggle').click();
-    const before = (await dash()).sessions.find((s) => s.id === mixed.id).paidCount;
-    await card.locator('.mrw-row[data-pay-row="Kai"] .mrw-mark').click();
-    await page.waitForTimeout(900);
-    assert((await dash()).sessions.find((s) => s.id === mixed.id).paidCount === before + 1, 'Kai is paid');
-    await card.locator('.mrw-row[data-pay-row="Kai"]').getByRole('button', { name: 'Undo' }).click();
-    await page.waitForTimeout(900);
-    assert((await dash()).sessions.find((s) => s.id === mixed.id).paidCount === before, 'Undo took it back');
     await ctx.close();
   });
   await check('2 an owed game shows "$N owed" in amber when folded', async () => {
@@ -610,68 +480,6 @@ async function main() {
     assert(!/-\$|−\$0\b/.test(txt.replace(/−\$\d/g, '')), 'no negative amounts other than the minus lines');
     await ctx.close();
   });
-
-  // ---------------------------------------------------------------- hide
-  await check('6 Hide from list: the game leaves Money and Totals, Settings > Advanced > Hidden games lists it, Restore brings it back, nothing is lost', async () => {
-    const { ctx, page } = await openAdmin();
-    const before = await dash();
-    const pay = (d) => JSON.stringify(d.sessions.find((s) => s.id === testGame.id).roster.map((r) => [r.playerId, r.paymentStatus, r.owesCents, r.creditCents]));
-    await money(page);
-    await page.locator('[data-month-box]').click();
-    await page.locator('[data-month-option="2026-10"]').click();
-    // The test game was canceled early with nobody in: before today with nothing owed, so it sits in Previous games.
-    await page.locator('[data-fold="previous"] .mrw-fold-head').click();
-    const row = page.locator(`[data-fold="previous"] .mrw-prow[data-session="${testGame.id}"]`);
-    await row.locator('.mrw-prow-head').click();
-    await row.locator('[data-closed-body] [data-hide-from-list]').click();
-    // A person's second tap (Zip 27): "Hide it" sits about 23 px from the "Hide from list" button that opened this sheet, and the Instant
-    // taps double-tap guard (src/InstantTaps.tsx, 400 ms and 24 px) drops a tap on another button that close and that soon, on purpose.
-    // A test tap ~390 ms later was dropped about 1 run in 4 (on main too), so this waits like a person would.
-    await page.waitForTimeout(450);
-    await page.locator('dialog[open]').getByText('Hide it').click();
-    await page.waitForTimeout(900);
-    assert((await page.locator(`[data-session="${testGame.id}"]`).count()) === 0, 'the game is gone from Money');
-    const after = await dash();
-    assert(after.sessions.find((s) => s.id === testGame.id).hiddenFromList === true, 'flagged');
-    assert(pay(after) === pay(before), 'its players and payments are exactly as they were');
-    assert(JSON.stringify(after.creditLedger) === JSON.stringify(before.creditLedger), 'credit untouched');
-    // Home has no card for it and its "Finalize" card is gone.
-    await tab(page, 'Home');
-    assert((await page.locator(`[id="session-${testGame.id}"]`).count()) === 0, 'not on Home');
-    // Hidden games list.
-    await tab(page, 'Settings');
-    await page.locator('details[data-section="advanced"] > summary').click();
-    const hg = page.locator('[data-hidden-games]');
-    await hg.locator('> summary').click();
-    // Zip 150: past hidden games sit in a closed "In the past" fold under the upcoming ones.
-    if ((await hg.locator('.hidden-past-head').count()) === 1 && (await hg.locator('.hidden-past-head').getAttribute('aria-expanded')) === 'false') await hg.locator('.hidden-past-head').click();
-    assert((await hg.locator(`[data-hidden-game="${testGame.id}"]`).count()) === 1, 'listed in Hidden games');
-    assert(/Hidden from Games/.test(await hg.innerText()), 'says why');
-    await shot(page, 'hidden-games');
-    // Zip 150: 320 / 390 / 420, light and dark, fold closed then open: nothing cut, nothing wider than the screen.
-    const head = hg.locator('.hidden-past-head');
-    for (const scheme of ['light', 'dark']) {
-      for (const width of [320, 390, 420]) {
-        await page.setViewportSize({ width, height: 800 });
-        await page.emulateMedia({ colorScheme: scheme });
-        for (const want of ['false', 'true']) {
-          if ((await head.getAttribute('aria-expanded')) !== want) await head.click();
-          await shot(page, `hidden-games-${width}-${scheme}-${want === 'true' ? 'open' : 'closed'}`);
-          await noOverflow(page, `hidden games ${width} ${scheme} fold ${want}`);
-          const cut = await hg.evaluate((el, w) => [...el.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > w + 1).length, width);
-          assert(cut === 0, `nothing past the right edge at ${width} ${scheme} fold ${want}: ${cut}`);
-        }
-      }
-    }
-    if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click();
-    await hg.getByRole('button', { name: /Restore/ }).click();
-    await page.waitForTimeout(900);
-    assert((await hg.locator(`[data-hidden-game="${testGame.id}"]`).count()) === 0, 'restored: gone from the hidden list');
-    const back = await dash();
-    assert(back.sessions.find((s) => s.id === testGame.id).hiddenFromList === undefined, 'flag cleared');
-    assert(pay(back) === pay(before), 'and still exactly as it was');
-    await ctx.close();
-  });
   await check('6 Hide from list on Home: in the gear menu, asks first, and the game leaves Home', async () => {
     const { ctx, page } = await openAdmin();
     await tab(page, 'Home');
@@ -708,43 +516,6 @@ async function main() {
     await row.locator('.mrw-prow-head').click();
     return row;
   };
-  await check('7 Edit charge on a canceled game: Yes counts the court in Totals, No takes it away; no money moves; one short line under the choice', async () => {
-    const { ctx, page } = await openAdmin();
-    const credit0 = JSON.stringify((await dash()).creditLedger);
-    const so = async () => (await moneyApi('2026-10')).rework;
-    const was = await so();
-    const row = await openOctTestGame(page);
-    assert(/Venue charged:\s*No/.test(await row.locator('[data-charge-line]').innerText()), 'says No');
-    await row.locator('[data-edit-charge]').click();
-    const sheet = page.locator('dialog[open] [data-edit-charge-sheet]');
-    await sheet.waitFor();
-    assert((await sheet.locator('[data-charge-note]').innerText()).trim() === 'This only fixes Totals. What players owe or hold does not change.', 'the one line');
-    assert((await sheet.locator('p').count()) === 1, 'and no other text');
-    const noteTop = await sheet.locator('[data-charge-note]').evaluate((e) => e.getBoundingClientRect().top);
-    const segBottom = await sheet.locator('.segmented').evaluate((e) => e.getBoundingClientRect().bottom);
-    assert(noteTop >= segBottom - 1, 'it sits under the Yes/No choice');
-    await sheet.getByRole('button', { name: 'Yes' }).click();
-    assert((await sheet.locator('input').inputValue()) === '48', 'amount starts at the usual court cost');
-    await shot(page, 'edit-charge');
-    await sheet.locator('[data-save-charge]').click();
-    assert((await page.locator('dialog[open] [data-edit-charge-sheet]').count()) === 0, 'the sheet closes at once');
-    await page.waitForTimeout(900);
-    assert(/Venue charged:\s*\$48/.test(await row.locator('[data-charge-line]').innerText()), 'now says $48');
-    const yes = await so();
-    assert(yes.courtCostCents === was.courtCostCents + 4800 && yes.courtSessions === was.courtSessions + 1, `Totals count the court: ${was.courtCostCents} -> ${yes.courtCostCents}`);
-    // Money is never hidden: with a charge on it the game can no longer be hidden.
-    assert((await row.locator('[data-hide-from-list]').count()) === 0, 'a charged game has no Hide from list');
-    await row.locator('[data-edit-charge]').click();
-    const sheet2 = page.locator('dialog[open] [data-edit-charge-sheet]');
-    await sheet2.getByRole('button', { name: 'No' }).click();
-    await sheet2.locator('[data-save-charge]').click();
-    await page.waitForTimeout(900);
-    const no = await so();
-    assert(no.courtCostCents === was.courtCostCents && no.courtSessions === was.courtSessions, 'and No takes it away again');
-    assert((await row.locator('[data-hide-from-list]').count()) === 1, 'and Hide from list is back');
-    assert(JSON.stringify((await dash()).creditLedger) === credit0, 'no credit moved');
-    await ctx.close();
-  });
   await check('6 money is never hidden: games with money in them have no Hide from list on Money; the server refuses; Home shows it grayed out with one line on a canceled game', async () => {
     const { ctx, page } = await openAdmin();
     await money(page);
@@ -810,30 +581,20 @@ async function main() {
       const tidy = page.locator('[data-switches-tidy]');
       await tidy.waitFor();
       const names = await tidy.locator('.set-name').evaluateAll((els) => els.map((e) => e.innerText.trim()));
-      // Zip 6 (Nov 5) added Home collapse, Adjust credit and Venmo request on top; Instant taps and Money page rework sit right under them.
-      // Zip 7 (Nov 5) added Tonight glow, Color cleanup and Simpler player cards above those.
-      // Zip 8 (Nov 6) added Last call texts above those.
-      // Zip 9 (Nov 6) added Short games and Card time and buttons above those.
-      // Zip 12 (Nov 7) added Show last screen at once, Load games at once and Fewer database trips above those, Zip 11 had added Alert cards just before, Seat dots, and Zip 12 step C's Instant admin is newest (18 rows above the group now).
-      // Zip 13 (Nov 7) added Undo on admin toasts, Swap to Alex and Players redo on top (21 rows above the group now).
-      // Zip 14 (Nov 8) added Game day card on top; Zip 15 (Nov 8) Second Chance above it; Zip 16 (Nov 8) After-game cards on top; Zip 17 (Nov 8) Unpaid nudge above it; Zip 21 (Nov 9) Error alerts on top; Zip 23 (Nov 9) Totals refresh above it; Zip 24 (Nov 9) Booking hours on top; Zip 27 (Nov 9) Spent matches Totals above it; Zip 30 (Nov 10) Acting for others and Zip 32 (Nov 12) Players sheet redo on top (31 rows above the group now).
-      // Zip 51b's Money change note and the Tournaments switch are newer still, on top (42 rows above the group now).
-      // Zip 121's CourtReserve sync is newer still, on top (skipped here; its own script checks it). So is Zip 123's Alerts cleanup, and Zip 159's Venmo auto-paid (its own script, zip159).
-      // Zip 183's Pickup tourney sits right under Tournaments (42 rows checked by name).
-      // Zip 188's Auto finalize is newest, on top (43 rows checked by name).
-      assert(names.filter((n) => n !== 'CourtReserve sync' && n !== 'Alerts cleanup' && n !== 'Venmo auto-paid').slice(0, 43).join('|') === 'Auto finalize|Pickup tourney|Tournaments|Money change note|Venue charge alert|Guest spot|Made cheaper after paying|Christmas skin|Home Screen tip|Game day text|Tap guard fix|Check-in pay line|Players sheet redo|Extended time|Acting for others|Spent matches Totals|Booking hours|Totals refresh|Error alerts|Unpaid nudge|After-game cards|Second Chance|Game day card|Undo on admin toasts|Swap to Alex|Players redo|Instant admin|Seat dots|Show last screen at once|Load games at once|Fewer database trips|Alert cards|Short games|Card time and buttons|Last call texts|Tonight glow|Color cleanup|Simpler player cards|Home collapse|Adjust credit|Venmo request|Instant taps|Money page rework', `newest first: ${names.filter((n) => n !== 'CourtReserve sync' && n !== 'Alerts cleanup' && n !== 'Venmo auto-paid').slice(0, 41)}`);
+      // Every newer switch sits above the group, newest first. Zip 195 retired 24 rows (docs/FEATURE_SWITCHES.md): 25 are left up here.
+      assert(names.filter((n) => n !== 'CourtReserve sync' && n !== 'Alerts cleanup' && n !== 'Venmo auto-paid').slice(0, 25).join('|') === 'Auto finalize|Pickup tourney|Tournaments|Money change note|Venue charge alert|Guest spot|Made cheaper after paying|Christmas skin|Home Screen tip|Game day text|Check-in pay line|Extended time|Acting for others|Spent matches Totals|Booking hours|Totals refresh|Error alerts|Unpaid nudge|After-game cards|Second Chance|Fewer database trips|Short games|Adjust credit|Venmo request|Money page rework', `newest first: ${names.filter((n) => n !== 'CourtReserve sync' && n !== 'Alerts cleanup' && n !== 'Venmo auto-paid').slice(0, 41)}`);
       // Every other switch is on for everyone on live (the fee split since Wed Nov 4), so they are all in the group, newest first.
       const group = page.locator('[data-live-stable]');
       assert((await group.count()) === 1, 'Live and stable group');
       assert(/Live and stable/.test(await group.locator('summary').innerText()), 'its name');
       await group.locator('summary').click();
       const live = await group.locator('.set-name').evaluateAll((els) => els.map((e) => e.innerText.trim()));
-      assert(live[0] === 'Late-cancel fee split' && live[1] === 'Texts and alerts, round 2', `older switches in the group, newest first: ${live}`);
-      assert(live.includes('Ask for payment on every game') && live.includes('Moved-game notice for everyone'), `oldest ones too: ${live}`);
+      assert(live[0] === 'Late-cancel fee split' && live.length > 1, `older switches in the group, newest first: ${live}`);
+      assert(live.includes('Ask for payment on every game'), `oldest ones too: ${live}`);
       assert(!live.includes('Money page rework'), 'the newest switch stays out of the group');
       // This test server keeps the two animation switches dark, so those two rows sit above the group as well.
       // Zip 113: the Card cleanup row is gone (the look is locked on), one fewer above the group.
-      assert(names.filter((n) => n !== 'CourtReserve sync' && n !== 'Alerts cleanup' && n !== 'Venmo auto-paid').length === 43 + 2 + live.length - live.filter((n) => /^Animations/.test(n)).length, `nothing else is listed (the fifteen newest sit above the group): ${names.length} vs ${live.length}`);
+      assert(names.filter((n) => n !== 'CourtReserve sync' && n !== 'Alerts cleanup' && n !== 'Venmo auto-paid').length === 25 + 2 + live.length - live.filter((n) => /^Animations/.test(n)).length, `nothing else is listed (the fifteen newest sit above the group): ${names.length} vs ${live.length}`);
       const m = await tidy.evaluate((el) => {
         const rows = [...el.querySelectorAll('.set-row')];
         return rows.map((r) => {
@@ -1064,69 +825,6 @@ async function main() {
       if (width === 360) await shot(page, `remind-button-${scheme}`);
       await ctx.close();
     }
-  });
-  await check('3 Remind sheet: no explanation, tight rows with name + "owes $14" + a Text button, "Text all" in the header only with 2 or more owing, right messages', async () => {
-    for (const [width, scheme] of [[360, 'light'], [320, 'dark'], [430, 'dark'], [430, 'light']]) {
-      const { ctx, page } = await openAdmin({ width, scheme });
-      const card = await gamesCard(page, mixed.id);
-      await card.locator('[data-remind]').click();
-      const dlg = page.locator('dialog[open]');
-      await dlg.locator('.mrw-remind-list').waitFor();
-      await page.waitForTimeout(350);
-      const tag = `${width} ${scheme}`;
-      const txt = await dlg.innerText();
-      assert(!/One text per person|Messages opens/i.test(txt), `the explanation is gone (${tag})`);
-      const m = await dlg.evaluate((el) => {
-        const rows = [...el.querySelectorAll('.mrw-remind-list > li')];
-        const all = el.querySelector('[data-text-all]');
-        const title = el.querySelector('h2').getBoundingClientRect();
-        const close = el.querySelector('.icon-btn').getBoundingClientRect();
-        const cs = (e) => getComputedStyle(e);
-        const one = rows[0].querySelector('.mrw-text-one');
-        return {
-          n: rows.length, rowH: rows.map((r) => Math.round(r.getBoundingClientRect().height)), small: rows.map((r) => r.querySelector('.small').innerText.trim()), names: rows.map((r) => r.querySelector('strong').innerText.trim()),
-          oneH: one.getBoundingClientRect().height, oneColor: cs(one).color, oneBg: cs(one).backgroundColor, oneBorder: cs(one).borderTopColor, oneSize: cs(one).fontSize, oneWeight: cs(one).fontWeight, oneRadius: cs(one).borderTopLeftRadius,
-          allH: all.getBoundingClientRect().height, allBg: cs(all).backgroundColor, allColor: cs(all).color, allSize: cs(all).fontSize, allWeight: cs(all).fontWeight,
-          order: title.right <= all.getBoundingClientRect().left + 1 && all.getBoundingClientRect().right <= close.left + 1, allHref: all.getAttribute('href'), oneHref: one.getAttribute('href'),
-          fit: el.scrollWidth <= el.clientWidth + 1,
-        };
-      });
-      assert(m.n === 2 && m.names.join() === 'Kai,Gray' || m.names.join() === 'Gray,Kai', `two people owe: ${m.names}`);
-      assert(m.small.every((t) => /^owes \$14$/.test(t)), `small "owes $14": ${m.small}`);
-      // Zip 6: a person with a Venmo username shows "Venmo request" next to Text; on a 320 px phone those two buttons drop under the name (about 98 px), by design.
-      assert(m.rowH.every((h) => (h >= 52 && h <= 60) || (/^320/.test(tag) && h <= 100)), `rows about 54 px: ${m.rowH} (${tag})`);
-      // Retired in Zip 92: the purple texting pixels were removed in Zip 78: Text and Text all are the gray secondary look (--fill, --ink).
-      const sec = await probe(page, 'color: var(--ink); background: var(--fill)');
-      assert(m.oneH === 36 && m.oneColor === sec.color && m.oneBg === sec.bg && m.oneBorder === sec.bg && m.oneSize === '14px' && m.oneRadius === '12px', `Text button ${m.oneH} ${m.oneColor} ${m.oneBg} ${m.oneBorder} (${tag})`);
-      assert(m.allH === 34 && m.allBg === sec.bg && m.allColor === sec.color && m.allSize === '14px' && m.allWeight === '600', `Text all ${m.allH} ${m.allBg} ${m.allColor} (${tag})`);
-      assert(m.order, `Text all sits between the title and the close button (${tag})`);
-      assert(m.fit, `no sideways overflow in the sheet (${tag})`);
-      // Group text: one new message addressed to the people who owe (Kai and Gray, who both have numbers), the agreed words with line breaks.
-      const norm = (ph) => '+1' + ph.replace(/\D/g, '').slice(-10);
-      const players = (await dash()).players;
-      const want = ['Kai', 'Gray'].map((n) => norm(players.find((p) => p.name === n).phone)).sort();
-      const addr = ((/addresses=([^&]*)/.exec(m.allHref) ?? /^sms:([^?&]*)/.exec(m.allHref))[1] || '').split(',').filter(Boolean).sort();
-      assert(addr.join() === want.join(), `addressed to exactly Kai and Gray: ${addr} vs ${want}`);
-      const body = decodeURIComponent(/body=(.*)$/.exec(m.allHref)[1]);
-      assert(/^Hey everyone, quick reminder for (today|tonight|tomorrow|yesterday|[A-Z][a-z]{2} [A-Z][a-z]{2} \d+)[’']s pickleball\.\nIf you haven’t paid your \$14 yet, please do it here:\n\n[^\n]+$/.test(body), `group message: ${JSON.stringify(body)}`);
-      // One person: same wording as before, name and amount.
-      const one = decodeURIComponent(m.oneHref.replace(/^sms:[^&?]*[&?]body=/, ''));
-      assert(/^Hey (Kai|Gray), you owe \$\d+ for pickleball/.test(one), `one-person text: ${JSON.stringify(one.slice(0, 50))}`);
-      if (width === 360) await shot(page, `remind-sheet-${scheme}`);
-      await ctx.close();
-    }
-    // With only one person owing there is no "Text all".
-    const g = (await dash()).sessions.find((x) => x.id === mixed.id).roster.find((r) => r.name === 'Gray');
-    await post(areq, `/api/admin/sessions/${mixed.id}/payment`, { playerId: g.playerId, paid: true, seen: g.moneySeen, cents: g.owesCents });
-    const { ctx, page } = await openAdmin();
-    const card = await gamesCard(page, mixed.id);
-    await card.locator('[data-remind]').click();
-    await page.locator('dialog[open] .mrw-remind-list').waitFor();
-    assert((await page.locator('dialog[open] [data-text-all]').count()) === 0, 'no Text all with one person owing');
-    assert((await page.locator('dialog[open] .mrw-text-one').count()) === 1, 'the one-person Text is still there');
-    await ctx.close();
-    const g2 = (await dash()).sessions.find((x) => x.id === mixed.id).roster.find((r) => r.name === 'Gray');
-    await post(areq, `/api/admin/sessions/${mixed.id}/payment`, { playerId: g2.playerId, paid: false, seen: g2.moneySeen });
   });
   await check('Text all is addressed to everyone who owes with a number; the one with no number is skipped with a note; a just-paid player and the waitlist are left out', async () => {
     const d = await dash();

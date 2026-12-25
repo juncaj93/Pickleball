@@ -4,10 +4,8 @@
 import { contrast, resolve } from './cssTokens';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { activityText } from '../shared/activity';
-import { COLOR_CLEANUP_HEADER, PLAYER_CARDS_HEADER, TONIGHT_GLOW_HEADER, tileDay, zip7Allowed } from '../shared/zip7';
+import { tileDay } from '../shared/zip7';
 import { zonedTimeToUtc } from '../shared/time';
-import { PIN, playerPhone, setupGroup, TestApp } from './harness';
 
 const TZ = 'America/Detroit';
 const at = (y: number, m: number, d: number, h: number, min = 0) => zonedTimeToUtc(y, m, d, h, min, TZ);
@@ -58,84 +56,6 @@ describe('tonight / tomorrow tags (Eastern time)', () => {
   });
 });
 
-const SWITCHES = [
-  { name: 'tonight glow', header: TONIGHT_GLOW_HEADER, flag: 'tonightGlow', all: 'tonightGlowForAll', path: '/api/admin/tonight-glow-switch', task: 'tonight_glow_on', var: 'TONIGHT_GLOW', log: 'Tonight glow' },
-  { name: 'color cleanup', header: COLOR_CLEANUP_HEADER, flag: 'colorCleanup', all: 'colorCleanupForAll', path: '/api/admin/color-cleanup-switch', task: 'color_cleanup_on', var: 'COLOR_CLEANUP', log: 'Color cleanup' },
-  { name: 'simpler player cards', header: PLAYER_CARDS_HEADER, flag: 'playerCardsSimple', all: 'playerCardsSimpleForAll', path: '/api/admin/player-cards-switch', task: 'player_cards_on', var: 'PLAYER_CARDS_SIMPLE', log: 'Simpler player cards' },
-] as const;
-
-async function world(env: Record<string, string> = {}) {
-  const app = new TestApp();
-  Object.assign(app.env, env);
-  const w = await setupGroup(app);
-  await w.organizer.call('PUT', '/api/admin/group', { organizerName: 'Alex' });
-  return w;
-}
-type W = Awaited<ReturnType<typeof world>>;
-async function dash(w: W, headers: Record<string, string> = {}) {
-  let r = await w.organizer.call('GET', '/api/admin/dashboard', undefined, headers);
-  if (r.status === 401) {
-    await w.organizer.call('POST', '/api/admin/login', { pin: PIN });
-    r = await w.organizer.call('GET', '/api/admin/dashboard', undefined, headers);
-  }
-  return r.data;
-}
-const group = async (w: W, headers: Record<string, string> = {}) => (await (await playerPhone(w, 'Blair')).call('GET', '/api/group', undefined, headers)).data;
-
-it('Z0 the kill switch var is allowed unless it says off', () => {
-  expect(zip7Allowed(undefined)).toBe(true);
-  expect(zip7Allowed('on')).toBe(true);
-  expect(zip7Allowed(' OFF ')).toBe(false);
-});
-
-describe.each(SWITCHES)('$name switch', (sw) => {
-  it('ships off: no flag on the player view or the dashboard, only the Settings row value', async () => {
-    const w = await world();
-    expect(sw.flag in (await group(w))).toBe(false);
-    const d = await dash(w);
-    expect(sw.flag in d).toBe(false);
-    expect(d[sw.all]).toBe(false);
-  });
-  it('the private header turns it on for that phone only (player and organizer screens)', async () => {
-    const w = await world();
-    expect((await group(w, { [sw.header]: 'on' }))[sw.flag]).toBe(true);
-    expect(sw.flag in (await group(w))).toBe(false);
-    expect((await dash(w, { [sw.header]: 'on' }))[sw.flag]).toBe(true);
-    expect(sw.flag in (await group(w, { [sw.header]: 'yes' }))).toBe(false);
-  });
-  it('the Settings switch turns it on for everyone and off again; one row, logged, organizer only; players notice on their next check', async () => {
-    const w = await world();
-    const blair = await playerPhone(w, 'Blair');
-    const v0 = (await blair.call('GET', '/api/group/version')).data.v;
-    expect((await w.organizer.call('PUT', sw.path, { on: true })).status).toBe(200);
-    await w.organizer.call('PUT', sw.path, { on: true });
-    expect((await w.app.db.prepare('SELECT COUNT(*) AS n FROM task_log WHERE task = ?').bind(sw.task).first<{ n: number }>())?.n).toBe(1);
-    expect((await group(w))[sw.flag]).toBe(true);
-    expect((await dash(w))[sw.all]).toBe(true);
-    expect((await blair.call('GET', '/api/group/version')).data.v).not.toBe(v0);
-    const act = (await w.organizer.call('GET', '/api/admin/activity')).data.entries.find((e: { action: string }) => e.action === sw.task);
-    expect(activityText({ ...act }, 'America/Detroit', 'Alex')).toBe(`Alex switched “${sw.log}” on`);
-    expect((await w.app.client().call('PUT', sw.path, { on: true })).status).toBe(401);
-    expect((await blair.call('PUT', sw.path, { on: false })).status).toBe(401);
-    await w.organizer.call('PUT', sw.path, { on: false });
-    expect(sw.flag in (await group(w))).toBe(false);
-    // Off again: the change stamp is exactly what it was before (no leftover piece).
-    expect((await blair.call('GET', '/api/group/version')).data.v).toBe(v0);
-  });
-  it('the kill switch beats both the header and Settings', async () => {
-    const w = await world({ [sw.var]: 'off' });
-    await w.organizer.call('PUT', sw.path, { on: true });
-    expect(sw.flag in (await group(w, { [sw.header]: 'on' }))).toBe(false);
-    expect(sw.flag in (await dash(w, { [sw.header]: 'on' }))).toBe(false);
-  });
-  it('the server sends the same games either way: the flag is the only difference', async () => {
-    const w = await world();
-    const off = await group(w);
-    const { [sw.flag]: flag, ...rest } = await group(w, { [sw.header]: 'on' });
-    expect(flag).toBe(true);
-    expect(rest).toEqual(off);
-  });
-});
 
 describe('color tokens (src/zip7.css)', () => {
   const css = readFileSync('src/zip7.css', 'utf8');

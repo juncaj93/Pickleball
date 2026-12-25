@@ -101,8 +101,6 @@ describe('zip 58: the preview stages', () => {
       ['Wren', 1, 3],
     ]);
     expect((await group('Vic')).tourAwards.medals.Vic).toBe(2);
-    const sum = (await ctx.organizer.call('PUT', '/api/admin/players-redo-switch', { on: true })).status;
-    void sum;
     const s = await ctx.organizer.call('GET', `/api/admin/players/${c.byName.Vic}/summary`);
     if (s.status === 200) {
       expect(s.data.tournaments).toMatchObject({ played: 3, won: 2, runnerUp: 1 });

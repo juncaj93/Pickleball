@@ -189,7 +189,9 @@ async function main() {
         assert(bb.x >= cb.x - 1 && bb.x + bb.width <= cb.x + cb.width + 1, `bubble inside the card ${tag}`);
         assert((await page.locator('dialog[open]').count()) === 0, 'the row sheet did not open');
         await shot(page, `bubble-${width}-${scheme}`);
+        await page.waitForTimeout(450);
         await more.click();
+        await page.waitForTimeout(300);
         assert((await page.locator('[data-pr-bubble]').count()) === 0, 'tap again closes');
         await more.click();
         await page.keyboard.press('Escape');

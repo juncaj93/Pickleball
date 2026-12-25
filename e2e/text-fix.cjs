@@ -158,7 +158,9 @@ async function main() {
   ]) {
     for (const [note, , word] of GAMES) {
       await check(`${scheme} ${width}px: ${note}: both tabs say ${word}`, async () => {
-        const { ctx, page } = await openAdmin({ scheme, width, query: '?latefees=on&adminr2=off&adminv2=off' });
+        const { ctx, page } = await openAdmin({ scheme, width, query: '?latefees=on' });
+        // Later weeks start folded: open every card.
+        for (let n = await page.locator('.hv2-short').count(); n > 0; n--) await page.locator('.hv2-short').first().click();
         // Zip 151: "Text the players" is a link to a blank text now (no sheet). The two prepared texts and their wording come from the
         // "I'm out, keep game" sheet and the late-cancel sheet, and are covered in tests/text-fix.test.ts.
         const gear = page.getByRole('button', { name: /^Game menu for / }).filter({ visible: true });

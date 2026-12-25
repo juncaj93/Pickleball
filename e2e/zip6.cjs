@@ -74,7 +74,6 @@ async function main() {
   // The preview has both new switches on for everyone; for these tests they start OFF so the private links are what turns them on.
   await put(areq, '/api/admin/adjust-credit-switch', { on: false });
   await put(areq, '/api/admin/venmo-request-switch', { on: false });
-  await put(areq, '/api/admin/home-collapse-switch', { on: false });
   const d0 = await dash();
   assert(d0.adjustCredit === undefined && d0.venmoRequest === undefined, 'both new switches start off');
   const byNote = (d, note) => d.sessions.find((s) => s.note === note);
@@ -207,83 +206,6 @@ async function main() {
     await page.locator(`[data-player="${name}"] [data-r3-gear], [data-player="${name}"] .p-edit`).first().click();
     await page.locator('dialog[open] form').waitFor();
   }
-  await check('switch off: the gear sheet has no Adjust credit row; with ?adjustcredit=on it sits between the name form and Hide player', async () => {
-    const off = await openAdmin();
-    await openGear(off.page, 'Harper');
-    assert((await off.page.locator('[data-adjust-credit-row]').count()) === 0, 'no row with the switch off');
-    await off.ctx.close();
-    const { ctx, page } = await openAdmin({ url: '/admin?adjustcredit=on' });
-    await openGear(page, 'Harper');
-    const order = await page.locator('dialog[open] form').evaluate((f) => [...f.children].map((c) => (c.matches('[data-adjust-credit-row]') ? 'adjust' : c.matches('[data-hide-player]') ? 'hide' : c.matches('button[type="submit"]') ? 'save' : '')).filter(Boolean));
-    assert(order.join(',') === 'save,adjust,hide', `order: ${order.join(',')}`);
-    const hint = await page.locator('[data-adjust-credit-row]').innerText();
-    assert(/Adjust credit/.test(hint) && /Credit \$14/.test(hint), `row text: ${hint}`);
-    await shot(page, 'gear-390-light');
-    await ctx.close();
-  });
-  await check('the Adjust credit sheet: Add/Remove, amount chips, a required reason, "Credit after: $14 → $19", Save off until both are filled', async () => {
-    const { ctx, page } = await openAdmin({ url: '/admin?adjustcredit=on' });
-    await openGear(page, 'Harper');
-    await page.locator('[data-adjust-credit-row]').click();
-    await page.locator('[data-adjust-sheet]').waitFor();
-    assert(/Harper · Credit now \$14/.test(await page.locator('[data-adjust-sub]').innerText()), 'sub line');
-    const save = page.locator('[data-adjust-save]');
-    assert(await save.isDisabled(), 'Save is off with nothing filled');
-    await page.locator('[data-adjust-chip="5"]').click();
-    assert(await save.isDisabled(), 'Save is still off with an amount but no reason');
-    assert(/\$14 → \$19/.test(await page.locator('[data-adjust-after]').innerText()), 'Credit after line');
-    await page.locator('[data-adjust-reason]').fill('Venue refunded his half of the court after the Oct 27 game');
-    assert(await save.isEnabled(), 'Save is on with both');
-    await shot(page, 'adjust-sheet-390-light');
-    // Remove more than the credit: the mistake message, Save off.
-    await page.locator('[data-adjust-dir="remove"]').click();
-    await page.locator('[data-adjust-amount]').fill('20');
-    assert((await page.locator('[data-adjust-error]').innerText()) === "Can’t remove more than the $14 credit Harper has.", 'the mistake message');
-    assert(await save.isDisabled(), 'Save is off over the limit');
-    assert((await page.locator('[data-adjust-after]').count()) === 0, 'no "Credit after" for a bad amount');
-    await shot(page, 'adjust-error-390-light');
-    // Remove all $14 is fine; $0 or a blank is not.
-    await page.locator('[data-adjust-chip="14"]').click();
-    assert(await save.isEnabled(), 'removing exactly the whole credit is allowed');
-    assert(/\$14 → \$0/.test(await page.locator('[data-adjust-after]').innerText()), 'goes to $0, never below');
-    await page.locator('[data-adjust-amount]').fill('0');
-    assert(await save.isDisabled(), 'zero is not an amount');
-    await ctx.close();
-  });
-  await check('saving an Add: toast, the balance becomes $19, the player sees the line and the reason, the admin history keeps it with the time', async () => {
-    const reason = 'Venue refunded the court after the Oct 27 game';
-    const { ctx, page } = await openAdmin({ url: '/admin?adjustcredit=on' });
-    await openGear(page, 'Harper');
-    await page.locator('[data-adjust-credit-row]').click();
-    await page.locator('[data-adjust-chip="5"]').click();
-    await page.locator('[data-adjust-reason]').fill(reason);
-    await page.locator('[data-adjust-save]').click();
-    await page.waitForTimeout(1200);
-    assert((await page.locator('[data-adjust-sheet]').count()) === 0, 'the sheet closed');
-    const d = await dash({ 'X-Adjust-Credit': 'on' });
-    const pot = d.creditLedger.find((l) => l.playerId === nameId(d, 'Harper')).balanceCents;
-    assert(pot === 1900, `Harper has $19 now (${pot})`);
-    // The admin's own money history for Harper.
-    await page.locator('[data-player="Harper"] .r3-open, [data-player="Harper"] .player-open').first().click();
-    const entry = page.locator('[data-credit-entry][data-adjusted="true"]').first();
-    await entry.waitFor();
-    const t = (await entry.innerText()).replace(/\s+/g, ' ');
-    assert(/Harper: credit \+\$5 \$19 now/.test(t), `line 1: ${t}`);
-    assert(/Adjusted by organizer, Thu \d{1,2}:\d{2} (AM|PM)/.test(t), `line 2: ${t}`);
-    assert(t.includes(`Reason: ${reason}`), `line 3: ${t}`);
-    await shot(page, 'money-history-390-light');
-    await ctx.close();
-    // The player's own screen.
-    const p = await openPlayer('Harper');
-    const note = p.page.locator('[data-adjust-note]').first();
-    await note.waitFor();
-    const nt = (await note.innerText()).replace(/\s+/g, ' ');
-    // Zip 11: with Alert cards on (on in the fake world) the Home line is the card "Credit adjusted: +$5" with the reason under it.
-    assert((nt.includes('Credit adjusted by organizer: +$5') || nt.includes('Credit adjusted: +$5')) && nt.includes(reason), `player note: ${nt}`);
-    assert(/\$19 credit/.test(await p.page.locator('[data-credit-chip]').getAttribute('aria-label')), 'the player sees $19');
-    await shot(p.page, 'player-credit-390-light');
-    await p.ctx.close();
-  });
   await check('a stale sheet cannot double-save: a second adjust built on the old balance is refused and the balance stays right', async () => {
     const d = await dash({ 'X-Adjust-Credit': 'on' });
     const id = nameId(d, 'Avery');
@@ -427,29 +349,6 @@ async function main() {
       await ctx.close();
     }
   });
-  await check('320 px: the Adjust credit sheet, a Money game opened to its rows, and the Remind sheet fit', async () => {
-    const { ctx, page } = await openAdmin({ url: '/admin?venmorequest=on&adjustcredit=on', width: 320, height: 700 });
-    await openGear(page, LONG);
-    await page.locator('[data-adjust-credit-row]').click();
-    await page.locator('[data-adjust-chip="14"]').click();
-    await page.locator('[data-adjust-dir="remove"]').click();
-    await page.locator('[data-adjust-amount]').fill('99');
-    await page.waitForTimeout(200);
-    await noSideScroll(page, 'adjust sheet');
-    assert((await overflowing(page, 'dialog[open]')).length === 0, `adjust sheet: ${await overflowing(page, 'dialog[open]')}`);
-    await shot(page, '320-adjust-sheet');
-    await page.keyboard.press('Escape');
-    await page.waitForTimeout(300);
-    const card = await openGame(page, 'Fee split $11');
-    await noSideScroll(page, 'money rows');
-    assert((await overflowing(page, '.mrw-games')).length === 0, `money rows: ${await overflowing(page, '.mrw-games')}`);
-    await shot(page, '320-money-rows');
-    await card.locator('[data-remind]').click();
-    await page.locator('dialog[open]').waitFor();
-    assert((await overflowing(page, 'dialog[open]')).length === 0, `remind: ${await overflowing(page, 'dialog[open]')}`);
-    await shot(page, '320-remind');
-    await ctx.close();
-  });
   await check('320 px: every player screen fits (home, credit sheet, pay card), light and dark', async () => {
     for (const scheme of ['light', 'dark']) {
       for (const name of ['Harper', 'Jordan', 'Avery']) {
@@ -556,32 +455,9 @@ async function main() {
       await p.ctx.close();
     });
   }
-  await check('a canceled game also reads flat in "My games" and "All games", and the Money/Home rows on the organizer side carry no such box', async () => {
-    const p = await openPlayer('Harper', { filter: 'mine' });
-    // Harper paid the canceled game, so it is one of Harper's games.
-    const mine = await flatRow(p.page);
-    if (mine.off) assert(mine.off.top === '0px' && mine.off.bottom === '1px', `My games: ${JSON.stringify(mine.off)}`);
-    await p.ctx.close();
-    const a = await openAdmin({ width: 390 });
-    await tab(a.page, 'Home');
-    const boxes = await a.page.evaluate(() => [...document.querySelectorAll('.scard, .card')].filter((c) => /cancel/i.test(c.getAttribute('data-court') || '') || c.className.includes('canceled')).map((c) => ({ cls: String(c.className).slice(0, 40), radius: getComputedStyle(c).borderTopLeftRadius })));
-    for (const b of boxes) assert(b.radius !== '0px', `an admin card with sharp corners: ${JSON.stringify(b)}`);
-    await shot(a.page, 'admin-home-canceled-390');
-    await a.ctx.close();
-  });
 
   // ---------------------------------------------------------------- HOME_COLLAPSE
   const laterIds = (d) => d.sessions.filter((s) => s.startsAt > '2026-11-16').map((s) => s.id);
-  await check('switch off: Home still shows its LATER list and "More games (N)" with a number', async () => {
-    const p = await openPlayer('Jordan', { filter: 'all' });
-    const label = (await p.page.locator('main button.btn.ghost.block', { hasText: /More games/ }).first().innerText()).trim();
-    assert(/^More games \(\d+\)$/.test(label), `label: ${label}`);
-    await p.page.locator('main button.btn.ghost.block', { hasText: /More games/ }).first().click();
-    await p.page.waitForTimeout(400);
-    assert((await p.page.locator('.schedule > .sched[data-tier="later"]').count()) > 0, 'later rows show after the old button is tapped');
-    assert((await p.page.locator('[data-later-toggle]').count()) === 0, 'no new button');
-    await p.ctx.close();
-  });
   for (const [width, scheme] of [[390, 'light'], [390, 'dark'], [320, 'light'], [320, 'dark']]) {
     await check(`HOME_COLLAPSE on (${width} px, ${scheme}): only this and next week; one "More games" button with no number; collapsed again after a reload`, async () => {
       const p = await openPlayer('Jordan', { width, scheme, filter: 'all', query: '?homecollapse=on' });
@@ -645,23 +521,6 @@ async function main() {
     assert(mine && mine.status === 'confirmed', 'the server has Jordan in');
     assert((await p.page.locator('[data-later-toggle]').innerText()).trim() === 'Show fewer', 'the list stayed open');
     await p.ctx.close();
-  });
-  await check('HOME_COLLAPSE: the Settings row works and flips it on for everyone (no private link needed)', async () => {
-    const { ctx, page } = await openAdmin();
-    await tab(page, 'Settings');
-    for (const s of await page.locator('details > summary').all()) await s.click().catch(() => {});
-    const sw = page.locator('[data-home-collapse-all]');
-    assert(!(await sw.isChecked()), 'starts off');
-    await sw.click();
-    await page.waitForTimeout(900);
-    assert((await dash()).homeCollapseForAll === true, 'on for everyone');
-    const p = await openPlayer('Jordan', { filter: 'all' });
-    assert((await p.page.locator('[data-later-toggle]').count()) === 1, 'players get it with no link');
-    await p.ctx.close();
-    await sw.click();
-    await page.waitForTimeout(900);
-    assert((await dash()).homeCollapseForAll === false, 'and off again');
-    await ctx.close();
   });
 
   await browser.close();

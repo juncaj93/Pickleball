@@ -224,8 +224,7 @@ export function ExtensionOwedCard({ ctx }: { ctx: AdminCtx }) {
 }
 
 function OwedCard({ ctx, rows }: { ctx: AdminCtx; rows: Owed[] }) {
-  const { run, busy } = useAction(ctx);
-  const cards = ctx.d.alertCards === true;
+  const { run, busy } = useAction();
   // Zip 193: the X hides the card until who owes, or how much, changes.
   const x = useX()('extra', rows.map((r) => `${r.sessionId}:${r.playerId}:${r.owedCents}`).sort().join(','));
   if (x.gone) return null;
@@ -241,31 +240,25 @@ function OwedCard({ ctx, rows }: { ctx: AdminCtx; rows: Owed[] }) {
         what: paid ? 'Mark paid' : 'Unmark',
         // Certain: the row leaves at once (instant taps); with Undo on the toasts the save waits 5 seconds and Undo drops it.
         patch: (d) => ({ ...d, extensionOwed: (d.extensionOwed ?? []).filter((x) => !(x.sessionId === r.sessionId && x.playerId === r.playerId)) }),
-        ...(ctx.d.adminUndo === true ? { undo: true } : {}),
+        undo: true,
       },
     );
   return (
-    <section className={cards ? 'ac-stack vr-cards' : 'stack vr-cards'} aria-label="Extra time owed" data-ext-owed>
-      <article className={cards ? 'ac ac-amber vr-card-ac' : 'card vr-card'} {...(cards ? { 'data-alert-card': 'amber' } : {})}>
+    <section className="ac-stack vr-cards" aria-label="Extra time owed" data-ext-owed>
+      <article className="ac ac-amber vr-card-ac" data-alert-card="amber">
         <div className="vr-head">
-          {cards && <AcIcon name="owe" />}
+          <AcIcon name="owe" />
           <div className="vr-title-wrap">
-            {cards ? (
-              <AcTitle as="h3" className="vr-title">
+            <AcTitle as="h3" className="vr-title">
                 Extra time: {rows.length} {rows.length === 1 ? "hasn’t" : "haven’t"} paid
               </AcTitle>
-            ) : (
-              <h3 className="vr-title">
-                Extra time: {rows.length} {rows.length === 1 ? "hasn’t" : "haven’t"} paid
-              </h3>
-            )}
           </div>
           {remind && (
-            <a className={cards ? 'ac-btn vr-remind-ac' : 'vr-remind'} data-ac-tone={cards ? 'purple' : undefined} href={remind} data-ext-remind>
+            <a className="ac-btn vr-remind-ac" data-ac-tone="purple" href={remind} data-ext-remind>
               Remind
             </a>
           )}
-          {cards && <AcX label="Extra time" onX={x.onX} />}
+          <AcX label="Extra time" onX={x.onX} />
         </div>
         <ExtRows ctx={ctx} rows={rows} busy={busy} pay={pay} />
       </article>
@@ -320,13 +313,13 @@ export function ExtensionRowsFor({ ctx, sessionId }: { ctx: AdminCtx; sessionId:
 }
 
 function RowsFor({ ctx, sessionId, rows }: { ctx: AdminCtx; sessionId: string; rows: Owed[] }) {
-  const { run, busy } = useAction(ctx);
+  const { run, busy } = useAction();
   const pay = (r: Owed, paid: boolean) =>
     run(() => api('POST', `/api/admin/sessions/${r.sessionId}/extension-payment`, { playerId: r.playerId, paid, ...(paid && r.claimCents === 0 ? { cents: r.owedCents } : {}) }), paid ? `${r.name} marked paid` : `${r.name} unmarked`, {
       key: `ext:${r.sessionId}:${r.playerId}`,
       what: paid ? 'Mark paid' : 'Unmark',
       patch: (d) => ({ ...d, extensionOwed: (d.extensionOwed ?? []).filter((x) => !(x.sessionId === r.sessionId && x.playerId === r.playerId)) }),
-      ...(ctx.d.adminUndo === true ? { undo: true } : {}),
+      undo: true,
     });
   return (
     <div className="xt-money" data-ext-money={sessionId}>

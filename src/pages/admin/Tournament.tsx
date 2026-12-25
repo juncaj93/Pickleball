@@ -264,13 +264,8 @@ function venueHoursProblem(ctx: AdminCtx, date: string | null, start: number, en
   return r.ok ? null : r.message;
 }
 
-
 /** Zip 66: the Style row ("Players vote" while the vote is open). */
 const styleWords = (t: AdminTournamentView) => (t.formatPending ? 'Players vote' : formatName(t.format));
-
-
-
-
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Zip 86 (🎾86.clean admin, pictures 5, 6 and 7): the tournament card on the organizer's Home, cleaner. The folded head (the name, a gray
@@ -468,7 +463,7 @@ function HomeCard({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentView }) {
   // Zip 87 round 2: the gear is every setting, so it is always there before the night (nothing to change on a canceled one).
   const gear = !canceled && !t.over;
   const tileIso = t.finalDate ? new Date(startMsOf(t.finalDate, t.start, tz)).toISOString() : null;
-  const tile = tileIso ? (ctx.d.tonightGlow === true ? (tileDay(tileIso, tz, Date.parse(ctx.d.now), !canceled) ?? undefined) : undefined) : undefined;
+  const tile = tileIso ? (tileDay(tileIso, tz, Date.parse(ctx.d.now), !canceled) ?? undefined) : undefined;
   return (
     <section ref={cardRef} className={open ? 'tm-hc tm86 tm87 tm-hc-open' : 'tm-hc tm86 tm87'} aria-label={`${t.name}, ${styleShort(t)} tournament`} data-tm-home={ticketsStage ? t.status : true} data-tm-open={open}>
       <h2 className={t.startNow ? 'tm-hc-head tm146-head tm88-head' : 'tm-hc-head tm146-head'} data-long={t.name.length > 16 || undefined}>
@@ -1799,7 +1794,6 @@ function Card({ label, chip, children, className = '', data, line }: { label: st
     </section>
   );
 }
-
 
 export function CreateSheet({ ctx, open, onClose }: { ctx: AdminCtx; open: boolean; onClose: () => void }) {
   // A fresh form each time it opens, so a Create after a Cancel starts clean. Zip 87 round 2: Create only; every later change is on the gear.

@@ -1,3 +1,4 @@
+import { RETIRED_PLAYER } from '../shared/retired';
 import { claimViaOf, takeBackOpen, takeBackUntil } from '../shared/payCheck';
 import { saveDismissals } from './dismissals';
 import { autoInNew } from './autoIn';
@@ -105,22 +106,16 @@ import { NO_SEAT_CREDIT, potBalance, type SeatCredit, seatCredit, usableCredit, 
 import { owedOf, seatOf } from './owed';
 import { cashOutOffer, cashOutOfferRead, cashOutOfferRow, ledgerRead, loadLedger, loadPendingRequests, moneyPicture, moneyPictureFirstReads, pendingRequestsRead, tourFields, tourNamesOf, tourNamesRead } from './credit';
 import { hiddenGameIdsRead } from './hideGame';
-import { directLoadFor, fewerDb, lastScreenFor } from './speed';
+import { fewerDb } from './speed';
 import { agreedValue, isWaitingOnTime } from '../shared/timeShift';
-import { timeShiftFor } from './timeShift';
 import { motionFor, motionSettingRead } from './motion';
 import { payAlwaysFor } from './payAlways';
 import { phoneTagOf } from './phoneTag';
 import { flatOf, groupByIdRead, organizerIdRead, playerNameRead, playersRead, priceOf, type ReadSpec, rosterRead, type RosterRow, type SessionRow, sessionInGroupTrip, sessionStartsRead, specialFlatOf } from './repo';
 import type { GroupSettings } from '../shared/settings';
 import { payNoteFor } from './payNote';
-import { playerFix1For } from './playerFix1';
-import { instantTapsFor } from './instantTaps';
-import { tapGuardFixFlags } from './tapGuardFix';
 import { GUEST_COLUMNS_READ, guestSpotFlags } from './guestSpot';
 import { removeGuestCore } from './guestActions';
-import { homeCollapseFor } from './homeCollapse';
-import { colorCleanupFor, playerCardsFor, tonightGlowFor } from './zip7';
 import { paySheetFor } from './paySheet';
 import { cancelRefundRequest, requestRefund, undoCreditUse, useCashOutOn, useCreditOn } from './creditActions';
 import { playerSessionView } from './views';
@@ -130,13 +125,10 @@ import { afterGuestRemoved, afterTap, watchTap, watchTapReads } from './alerts';
 import { changeStamp, changeStampAndTour } from './stamp';
 import { playerQuickFrom, playerTap, quickRows } from './quick';
 import { hiddenFromPlayers } from './hideGame';
-import { cardTimeFor } from './zip9';
 
 import { dbLimitMessage } from '../shared/zip10';
-import { alertCardsFor } from './zip11';
-import { seatDotsFor } from './seatDots';
 import { goToAdminFor } from './zip13';
-import { gameDayCardFor, gameDayTestFor } from './gameDay';
+import { gameDayTestFor } from './gameDay';
 import { homeScreenTipFor } from './homeScreenTip';
 import { christmasSkinFor, christmasSkinModeFor, setChristmasSkinMeOn } from './christmasSkin';
 import { christmasSkinAllowed } from '../shared/christmasSkin';
@@ -264,7 +256,6 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
             .then((r) => owedFrom(r.results ?? []))
             .catch(() => [])
         : [];
-  const timeShift = await timeShiftFor(ctx, group.id);
   const lateFees = await lateFeesFor(ctx, group.id);
   // Canceled games the organizer removed from the player screen (ADMIN_V2). Nothing else about them changes.
   const hiddenIds = await hiddenFromPlayers(ctx, group.id, sessions);
@@ -341,8 +332,6 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
 
   // PAY_SHEET: the Apple Pay / Zelle number goes to a player's phone only when the sheet is on for that phone.
   const paySheetOn = await paySheetFor(ctx, group.id);
-  // Zip 14 "Game day card" (server/gameDay.ts): the flag and each game's court only while on, so off this answer is exactly main's.
-  const gameDay = await gameDayCardFor(ctx, group.id);
   // Zip 31 "Extended time" (server/extension.ts): this player's own shares, from the rows already loaded above (no extra read).
   const extOn = !!me && !meIsOrganizer && (await extendedTimeFor(ctx, group.id));
   const myShares = extOn ? myExtShares(extRowsOf(sessions, rosters), me!.id) : [];
@@ -350,8 +339,8 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
   const upcoming = sessions
     .filter((s) => Date.parse(s.ends_at) > ctx.nowMs && !hiddenIds.has(s.id))
     .map((s) => {
-      const view = playerSessionView(s, rosters.get(s.id) ?? [], me?.id ?? null, ctx.nowMs, settings, tz, meIsOrganizer, { usableCents: credit.usableCents, hasCredit: credit.balanceCents > 0 || !!credit.pending, seat: mySeat(s.id) }, timeShift, lateFees);
-      const court = gameDay ? courtOrNull(s.court) : null;
+      const view = playerSessionView(s, rosters.get(s.id) ?? [], me?.id ?? null, ctx.nowMs, settings, tz, meIsOrganizer, { usableCents: credit.usableCents, hasCredit: credit.balanceCents > 0 || !!credit.pending, seat: mySeat(s.id) }, lateFees);
+      const court = courtOrNull(s.court);
       // Zip 167: the quiet "Didn't pay" link, only while their own I paid is unconfirmed and young (never for "Pays another way").
       const seatRow = view.mine && me ? (rosters.get(s.id) ?? []).find((r) => r.player_id === me.id) : undefined;
       const until = seatRow && view.mine && view.mine.paymentStatus === 'paid' && seatRow.self_paid_at && !seatRow.refunded_at && view.mine.status === 'confirmed' && !meIsOrganizer && Number(me?.pays_another_way) !== 1 ? takeBackUntil(seatRow.self_paid_at) : null;
@@ -365,7 +354,7 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
   const payDue = payDueOf(owed, tz, ctx.nowMs);
   // The game the shares ride on ("$17 due"): the same rule the organizer's rows use (extRideOn).
   const nextForExt =
-    extOwedCents > 0 ? extRideOn({ playerId: me!.id, sessions, rosters, ledger, reserved, settings, tz, nowMs: ctx.nowMs, timeShift, lateFees, hiddenIds }) : null;
+    extOwedCents > 0 ? extRideOn({ playerId: me!.id, sessions, rosters, ledger, reserved, settings, tz, nowMs: ctx.nowMs, lateFees, hiddenIds }) : null;
   return {
     group: {
       name: group.name,
@@ -387,37 +376,21 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
     viewingAs: !!viewAsName,
     // Zip 178: the alerts this player closed, on any phone (server/dismissals.ts).
     ...(me && dismissed ? { dismissed } : {}),
-    timeShift,
+    // Zip 195: the switches that ended on for everyone (shared/retired.ts). A page left open from before still reads them.
+    ...RETIRED_PLAYER,
     motion: await motionFor(ctx, group.id),
     payAlways: await payAlwaysFor(ctx, group.id),
     payNote: await payNoteFor(ctx, group.id),
-    playerFix1: await playerFix1For(ctx, group.id),
     paySheet: paySheetOn,
-    ...((await instantTapsFor(ctx, group.id)) ? { instantTaps: true } : {}),
-    // Zip 35 "Tap guard fix" (server/tapGuardFix.ts): only while on (off: this answer is exactly main's).
-    ...((await tapGuardFixFlags(ctx, group.id)).on ? { tapGuardFix: true } : {}),
     // Zip 42 "Guest spot" (server/guestSpot.ts): the host's Remove guest link, only while on (off: this answer is exactly main's).
     ...((await guestSpotFlags(ctx, group.id)).on ? { guestSpot: true } : {}),
-    ...((await homeCollapseFor(ctx, group.id)) ? { homeCollapse: true } : {}),
-    ...((await tonightGlowFor(ctx, group.id)) ? { tonightGlow: true } : {}),
-    ...((await colorCleanupFor(ctx, group.id)) ? { colorCleanup: true } : {}),
-    ...((await playerCardsFor(ctx, group.id)) ? { playerCardsSimple: true } : {}),
-    // Zip 12 (server/speed.ts): only while on, so with both off this answer is exactly what it was.
-    ...((await directLoadFor(ctx, group.id)) ? { directLoad: true } : {}),
-    ...((await lastScreenFor(ctx, group.id)) ? { lastScreen: true } : {}),
     // Zip 9. "Short games" for this screen is what requireGroupKey put on the group (the same answer every price on it used).
     ...(group.short_games === true ? { shortGames: true } : {}),
-    ...((await cardTimeFor(ctx, group.id)) ? { cardTimeButtons: true } : {}),
-    // Zip 11. "Alert cards": the one action-card look for every alert (display only).
-    ...((await alertCardsFor(ctx, group.id)) ? { alertCards: true } : {}),
-    // "Seat dots": every empty seat a dashed ring (display only).
-    ...((await seatDotsFor(ctx, group.id)) ? { seatDots: true } : {}),
     // Swap to Alex (Zip 13; Zip 18 moved it into the header): "Alex" + the swap icon goes to Admin. Only on a phone signed in as the
     // organizer (real PIN) showing the organizer's own name; never in View as, never for a player (players: no trip, never there).
     ...(meIsOrganizer && !viewAsName && (await goToAdminFor(ctx, group.id)) ? { goToAdmin: true as const } : {}),
     // Zip 121 auto-in: the organizer's own player only (asked only for him: no other player's answer or trip changes).
     ...(meIsOrganizer && soloId !== null ? { autoIn: true as const } : {}),
-    ...(gameDay ? { gameDayCard: true as const } : {}),
     // Zip 38 "Christmas skin" (3-way: Off, Just me, Everyone). Everyone: one true flag, only inside the window (the phone keeps its own theme choice).
     // Just me: only for the organizer's own player, never in View as: their theme choice (the logo stays the normal one). Never in admin answers. Off: exactly main's.
     ...(skin.all ? { christmasSkin: true as const } : {}),
@@ -433,7 +406,7 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
     // Preview only (shared/previewCalm.ts): never on live.
     ...(previewCalmFor(ctx) ? { previewCalm: true as const } : {}),
     // Preview only (GAME_DAY_TEST is never set on live): this phone sees the next game's date as today.
-    ...(gameDay && gameDayTestFor(ctx) ? { gameDayTest: true as const } : {}),
+    ...(gameDayTestFor(ctx) ? { gameDayTest: true as const } : {}),
     ...(extOn ? { extension: { owedCents: extOwedCents, nextSessionId: nextForExt, shares: myShares } } : {}),
     now: ctx.nowIso,
     // Upcoming sessions only. Money lives in the card at the top on game day.
@@ -479,7 +452,6 @@ export function extRideOn(a: {
   settings: ReturnType<typeof settingsOf>;
   tz: string;
   nowMs: number;
-  timeShift: boolean;
   lateFees: boolean;
   hiddenIds: Set<string>;
 }): string | null {
@@ -491,7 +463,7 @@ export function extRideOn(a: {
     if (Date.parse(s.starts_at) <= a.nowMs || a.hiddenIds.has(s.id) || onTopCard.has(s.id)) continue;
     const roster = a.rosters.get(s.id) ?? [];
     if (!roster.some((r) => r.player_id === a.playerId && r.status === 'confirmed' && r.payment_status === 'unpaid')) continue;
-    const v = playerSessionView(s, roster, a.playerId, a.nowMs, a.settings, a.tz, false, { ...credit, seat: seatOf(a.rosters, a.ledger as never, a.playerId, s.id) }, a.timeShift, a.lateFees);
+    const v = playerSessionView(s, roster, a.playerId, a.nowMs, a.settings, a.tz, false, { ...credit, seat: seatOf(a.rosters, a.ledger as never, a.playerId, s.id) }, a.lateFees);
     if (v.mine && v.mine.status === 'confirmed' && v.mine.paymentStatus === 'unpaid' && v.mine.oweCents > 0) return s.id;
   }
   return null;
@@ -781,7 +753,7 @@ async function freshDropView(ctx: Ctx, who: Awaited<ReturnType<typeof actingOn>>
   const ledger = await loadLedger(ctx.db, who.group.id);
   const seat = isOrganizer ? NO_SEAT_CREDIT : seatCredit(ledger, who.session.id, who.playerId, { paymentStatus: row.payment_status, paidAt: row.paid_at, refundedAt: row.refunded_at });
   const settings = settingsOf(who.group);
-  return playerSessionView(who.session, roster, who.playerId, ctx.nowMs, settings, who.group.timezone, isOrganizer, { usableCents: 0, seat }, false, lateFees).mine;
+  return playerSessionView(who.session, roster, who.playerId, ctx.nowMs, settings, who.group.timezone, isOrganizer, { usableCents: 0, seat }, lateFees).mine;
 }
 
 /** Every player tap goes in the History > Activity log under the player's name. */
@@ -981,7 +953,6 @@ export async function playerCancelRefundRequest(ctx: Ctx) {
 export async function playerStillIn(ctx: Ctx, body: Record<string, unknown>) {
   const who = await actingOn(ctx);
   const shown = v.isoTime(body.startsAt, 'startsAt');
-  if (!(await timeShiftFor(ctx, who.group.id))) throw new HttpError(404, 'not_found', 'Not found.');
   if (who.session.status === 'canceled') throw new HttpError(409, 'session_canceled', 'This game was canceled.');
   if (ctx.nowMs >= Date.parse(who.session.starts_at)) throw new HttpError(409, 'session_started', 'This game already started.');
   if (!shown || Date.parse(shown) !== Date.parse(who.session.starts_at)) throw new HttpError(409, 'time_changed', 'The time changed again. Look at the new time.');

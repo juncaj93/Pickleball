@@ -1,6 +1,6 @@
 import { calmStageGame } from '../../shared/previewCalm';
 import { ActingOthersCard } from './admin/ActingOthers';
-import { InstantContext, useInstant, useInstantRoot, useInstantTracker } from '../InstantTaps';
+import { InstantContext, useInstantRoot, useInstantTracker } from '../InstantTaps';
 import { type ActOptions, opTap, useAction } from './admin/action';
 import { type CSSProperties, Fragment, type FormEvent, lazy, type ReactElement, type ReactNode, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AdminDashboard } from '../../shared/api';
@@ -36,7 +36,7 @@ import { PICKER_MINUTES } from '../../shared/gameLength';
 import { GameTimeCard, startForDate } from './admin/TimePicker';
 import { CourtsChoice } from './admin/CourtsChoice';
 import { olderTaps } from './admin/olderGames';
-import { type SheetKind, SessionCard, SessionSheets } from './admin/Sessions';
+import { type SheetKind, SessionSheets } from './admin/Sessions';
 import { QuickHomeCards } from './admin/QuickTourney';
 import { buildTodo, homeBadgeCount, lateDrops, todoClosed, type TodoItem, todoX } from './admin/todo';
 import { isLongName, namesInOrder } from '../../shared/nameOrder';
@@ -55,7 +55,7 @@ import { DoNowCard, useServerNow } from './admin/DoNowCard';
 import { LevelCheckCard } from './admin/LevelCheck';
 import { OwedVenmoCards } from './admin/VenmoRequest';
 import { ExtensionOwedCard } from './admin/ExtendedTime';
-import { RequestButton, SecondChanceHome, UnpaidTextSheet } from './admin/SecondChance';
+import { SecondChanceHome, UnpaidTextSheet } from './admin/SecondChance';
 import { MarkPaidRows, type MpRow, sharedDate } from './admin/MarkPaidRows';
 // Zip 144: Players, Money, History and Settings load their code when opened (src/pages/admin/tabFiles.ts).
 import { EditGameForm } from './admin/onTap';
@@ -92,7 +92,7 @@ export function AdminApp() {
   const tracker = useInstantTracker();
   // Zip 108: the call carries this phone's History last-seen time, so the History badge's count rides it (no request of its own).
   const load = useLoad(() => api<AdminDashboard>('GET', dashboardPath()), [pretend, demo], tracker);
-  const instant = useInstantRoot(load.data?.instantTaps === true, load.data, load.reload, tracker, load.data?.tapGuardFix === true);
+  const instant = useInstantRoot(load.data !== null, load.data, load.reload, tracker);
   useRefreshOnReturn(load.refresh);
   // Zip 12 step C, "Instant admin" (src/lastAdmin.ts): this phone's copy of its last dashboard, drawn at once with every action held and money
   // dimmed until the first fresh answer. Read once per page open; never in Pretend or the demo.
@@ -281,10 +281,9 @@ function dashboardPath(): string {
  * same time, when the visit saved nothing). No last-seen time yet on this phone: it starts now, so nothing older is ever counted.
  */
 function useHistoryBadge(d: AdminDashboard, tab: Tab): number {
-  const on = d.adminV2 === true || d.moneyRework === true;
   useEffect(() => {
-    if (on && !cleanSeen(storageGet(HISTORY_SEEN_KEY))) storageSet(HISTORY_SEEN_KEY, cleanSeen(d.now) ?? new Date().toISOString());
-  }, [on, d.now]);
+    if (!cleanSeen(storageGet(HISTORY_SEEN_KEY))) storageSet(HISTORY_SEEN_KEY, cleanSeen(d.now) ?? new Date().toISOString());
+  }, [true, d.now]);
   const [held, setHeld] = useState(false);
   useEffect(() => {
     if (tab === 'history') setHeld(true);
@@ -294,7 +293,7 @@ function useHistoryBadge(d: AdminDashboard, tab: Tab): number {
     if (held && tab !== 'history' && fresh) setHeld(false);
     // Only a new answer can lift the hold (leaving History alone must not: its saved time is written just after this screen draws).
   }, [d]);
-  if (!on || tab === 'history' || held || !fresh) return 0;
+  if (tab === 'history' || held || !fresh) return 0;
   return d.historyNew ?? 0;
 }
 
@@ -346,17 +345,13 @@ function Dashboard({ d, reload, quiet, live }: { d: AdminDashboard; reload: () =
   // Motion (the MOTION_ADMIN switch). Visual only; with it off none of this does anything. The player demo (View as)
   // looks after its own motion, so the organizer's steps back while it is showing.
   useAdminMotion(d.motion === true, !viewing);
-  useZip7Root(d, !viewing);
+  useZip7Root(!!d && !viewing && 'all');
   // The browser tab follows the group name from Settings (Zip 29).
   useEffect(() => setSiteName(d.group.name), [d.group.name]);
   const motion = useMotion();
   useSwitchStretch(motion);
   useDetailsEase(motion);
   const ctx: AdminCtx = { d, reload, open: (kind, sessionId) => setSheet({ kind, sessionId }) };
-  // "Admin screens, round 2" (ADMIN_R2): Light/Dark button left of View as, "Admin" under ORGANIZER, no "Updated just now".
-  const r2 = d.adminR2 === true;
-  // Swap to Alex (SWAP_BUTTON, Zip 13). Off: the header and the View as page exactly as before.
-  const swap = d.swapButton === true;
   // Your own player page, the way a player opens it (the group's link): who it shows is this phone's own pick, as always. Nothing signs in or out.
   const goToMyPage = () => {
     // A save still held for its Undo goes first, as the organizer (its toast does not follow you to the player page).
@@ -376,7 +371,7 @@ function Dashboard({ d, reload, quiet, live }: { d: AdminDashboard; reload: () =
   // The organizer screens keep themselves fresh like the player side: one tiny "did anything change?" check every
   // few seconds, the full load only when it did, and never while a sheet or pop-up is open or something is being typed.
   // Settings is left out (it holds fields being edited); coming back to the tab refreshes it the usual way.
-  const [checkedAt, setCheckedAt] = useState(() => Date.now());
+  const [, setCheckedAt] = useState(() => Date.now());
   const onChecked = useCallback(() => setCheckedAt(Date.now()), []);
   useLiveUpdates({ enabled: live && !viewing && tab !== 'settings', version: d.version, reload: quiet, path: '/api/admin/version', onChecked });
   // Each tab keeps its own scroll spot. Tapping the tab you're on starts it
@@ -463,35 +458,30 @@ function Dashboard({ d, reload, quiet, live }: { d: AdminDashboard; reload: () =
       <DemoBar tz={d.group.timezone} />
       <TopBar
         // Swap to Alex (SWAP_BUTTON, Zip 13): no ORGANIZER label; "Admin" and a small swap icon are one button to your own player page.
-        eyebrow={swap ? '' : 'Organizer'}
-        title={r2 || swap ? 'Admin' : d.group.name}
-        onTitle={swap ? { onClick: goToMyPage, label: 'Admin. Switch to your player page' } : undefined}
+        eyebrow=""
+        title="Admin"
+        onTitle={{ onClick: goToMyPage, label: 'Admin. Switch to your player page' }}
         // Signed in with the read-only PIN (server/viewOnly.ts): a small label, and every save is refused by the server.
         titleExtra={d.viewOnly ? <span className="view-only-pill" data-view-only>View only</span> : undefined}
         action={
-          r2 ? (
+          (
             // Round 2: View as… first, then the Light/Dark button, so the button sits right next to the calendar tile. Zip 117 (Alex): no cup
             // here any more (Zip 83 put it left of light/dark); players keep theirs, and so does View as (it is the player's own page).
             <span className="r2-hdr-actions">
               <button className="topbar-btn" onClick={() => setPickViewAs(true)}>
-                {swap ? 'View as' : 'View as…'}
+                View as
               </button>
               <ModeButton />
             </span>
-          ) : (
-            <button className="topbar-btn" onClick={() => setPickViewAs(true)}>
-              {swap ? 'View as' : 'View as…'}
-            </button>
           )
         }
       />
-      {tab !== 'settings' && !r2 && <UpdatedLine at={checkedAt} />}
       <main className={`page has-tabs stack-lg${tab === 'settings' ? '' : ' admin-page'}${tab === 'home' ? ' admin-home' : ''}`}>
         {tab === 'home' && <HomeTab key={fresh} ctx={ctx} onHistory={() => pickTab('history')} />}
         {tab === 'players' && <TabSlot key={fresh} id="players" ctx={ctx} />}
         {tab === 'money' && <TabSlot key={fresh} id="money" ctx={ctx} />}
         {/* The new History keeps its NEW group when you tap the History tab again (that is not leaving the tab). */}
-        {tab === 'history' && <TabSlot key={d.adminV2 === true ? 'v2' : fresh} id="history" ctx={ctx} />}
+        {tab === 'history' && <TabSlot key="v2" id="history" ctx={ctx} />}
         {tab === 'settings' && <TabSlot id="settings" ctx={ctx} />}
       </main>
       <nav className="tabbar" aria-label="Organizer sections">
@@ -556,21 +546,6 @@ function Dashboard({ d, reload, quiet, live }: { d: AdminDashboard; reload: () =
         </div>
       </Sheet>
     </>
-  );
-}
-
-/** "Updated just now": a tiny quiet note near the top. Hidden by the page's CSS while a sheet is open. */
-function UpdatedLine({ at }: { at: number }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 15_000);
-    return () => clearInterval(t);
-  }, []);
-  const mins = Math.floor((now - at) / 60_000);
-  return (
-    <p className="updated-line" data-updated>
-      {mins < 1 ? 'Updated just now' : `Updated ${mins} min ago`}
-    </p>
   );
 }
 
@@ -672,7 +647,7 @@ function HomeTab({ ctx, onHistory }: { ctx: AdminCtx; onHistory?: () => void }) 
         <SecondChanceHome ctx={ctx} />
         <UnpaidTextSheet ctx={ctx} />
         {/* Zip 133: "Did you guys play?" and Finalize for the 133 stage's games only (shared/previewCalm.ts calmStageGame). */}
-        {stage && <DoNowCard ctx={stage} hideBook />}
+        {stage && <DoNowCard ctx={stage} />}
         {stage && <OwedVenmoCards ctx={stage} />}
         {stage && <SuggestionCards ctx={stage} />}
         {[...first, ...rest].some((i) => 'session' in i && calmStageGame(i.session.id)) && (
@@ -721,7 +696,7 @@ function HomeTab({ ctx, onHistory }: { ctx: AdminCtx; onHistory?: () => void }) 
           ))}
         </section>
       )}
-      <DoNowCard ctx={ctx} hideBook={ctx.d.adminV2 === true || ctx.d.adminR2 === true} />
+      <DoNowCard ctx={ctx} />
       <OwedVenmoCards ctx={ctx} />
       {/* Zip 31 "Extended time" (only while on): shares of extra court time still owed, with the same buttons as the card above. */}
       <ExtensionOwedCard ctx={ctx} />
@@ -752,93 +727,39 @@ function HomeTab({ ctx, onHistory }: { ctx: AdminCtx; onHistory?: () => void }) 
   );
 }
 
-
 function TodoCard({ ctx, item }: { ctx: AdminCtx; item: TodoItem }) {
   const tz = ctx.d.group.timezone;
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
+  const [busy] = useState(false);
   // Instant taps (INSTANT_TAPS): the shared helper (admin/action.ts). Off: exactly as before.
-  const instantAct = useAction(ctx);
-  const instantOn = useInstant() !== null;
+  const instantAct = useAction();
   async function act(fn: () => Promise<unknown>, msg: string, opts?: ActOptions) {
-    if (instantOn) return void (await instantAct.run(fn, msg, opts));
-    setBusy(true);
-    try {
-      await fn();
-      await ctx.reload();
-      toast(msg);
-    } catch (err) {
-      toast(err instanceof ApiError ? err.message : 'That did not work. Try again.', 'error');
-    } finally {
-      setBusy(false);
-    }
+    return void (await instantAct.run(fn, msg, opts));
   }
-
-  // Zip 11, Alert cards: the list cards keep their rows and buttons inside the one card look (amber for money owed, gray for late drops).
-  const cards = ctx.d.alertCards === true;
   if (item.kind === 'owed' || item.kind === 'tonight') {
     // Zip 103: "Mark paid today" when any of today's games starts before 5 PM (shared/time.ts isEveningGame), "tonight" when all are evening games.
     const label = item.kind === 'tonight' ? `Mark paid ${item.rows.every((r) => isEveningGame(r.session.startsAt, tz)) ? 'tonight' : 'today'}` : 'Who owes you';
     // Zip 15 round 2 (Alex, Nov 8; live for everyone, a pure cleanup): the compact rows (src/pages/admin/MarkPaidRows.tsx) in the alert
     // card look (on live). The same rows, the same Mark paid tap (Undo, instant taps); the shared date once in the header.
-    if (cards) {
-      const rows: MpRow[] = item.rows.map((r) => ({ key: `${r.session.id}-${r.playerId}`, playerId: r.playerId, name: r.name, cents: r.cents, session: r.session }));
-      const date = sharedDate(rows, tz);
-      return (
-        <article className="ac ac-amber mp-card" aria-label={label} data-alert-card="amber" data-mp-card>
-          <div className="mp-head">
-            <AcIcon name="owe" />
-            <AcTitle as="h3">{label}</AcTitle>
-            {date && <span className="mp-date">{date}</span>}
-            <AcX label={label} onX={() => hideAll(todoX(item))} />
-          </div>
-          <MarkPaidRows
-            ctx={ctx}
-            rows={rows}
-            showDates={!date}
-            disabled={busy}
-            onMark={(m) => {
-              const r = item.rows.find((x) => x.session.id === m.session.id && x.playerId === m.playerId)!;
-              void act(() => api('POST', `/api/admin/sessions/${r.session.id}/payment`, { playerId: r.playerId, paid: true, seen: r.seen, cents: r.cents }), `${r.name} marked paid`, opTap({ kind: 'paid', sessionId: r.session.id, playerId: r.playerId }, 'Mark paid', ctx.d.adminUndo === true));
-            }}
-          />
-        </article>
-      );
-    }
+    const rows: MpRow[] = item.rows.map((r) => ({ key: `${r.session.id}-${r.playerId}`, playerId: r.playerId, name: r.name, cents: r.cents, session: r.session }));
+    const date = sharedDate(rows, tz);
     return (
-      <article className={cards ? 'ac ac-amber' : `card stack${item.kind === 'tonight' ? ' tonight' : ''}`} aria-label={label} {...(cards ? { 'data-alert-card': 'amber' } : {})}>
-        {cards ? (
-          <div className="ac-row">
-            <AcIcon name="owe" />
-            <AcTitle as="h3">{label}</AcTitle>
-          </div>
-        ) : (
-          <h3>{label}</h3>
-        )}
-        <ul className={cards ? 'rows ac-body' : 'rows'}>
-          {item.rows.map((r) => (
-            <li key={`${r.session.id}-${r.playerId}`}>
-              <span className="who">
-                <strong>{r.name}</strong>
-                <span className="small muted">
-                  {formatShortDate(r.session.startsAt, tz)} · {formatPrice(r.cents)}
-                </span>
-              </span>
-              <button
-                className={cards ? 'ac-btn ac-out' : 'btn small secondary'}
-                disabled={busy}
-                aria-label={`Mark ${r.name} paid for ${formatShortDate(r.session.startsAt, tz)}`}
-                onClick={() =>
-                  act(() => api('POST', `/api/admin/sessions/${r.session.id}/payment`, { playerId: r.playerId, paid: true, seen: r.seen, cents: r.cents }), `${r.name} marked paid`, opTap({ kind: 'paid', sessionId: r.session.id, playerId: r.playerId }, 'Mark paid', ctx.d.adminUndo === true))
-                }
-              >
-                Mark paid
-              </button>
-              {/* Zip 15, Second Chance (only while on): Request (Venmo) or Text, one person at a time. */}
-              <RequestButton ctx={ctx} s={r.session} playerId={r.playerId} name={r.name} owesCents={r.cents} />
-            </li>
-          ))}
-        </ul>
+      <article className="ac ac-amber mp-card" aria-label={label} data-alert-card="amber" data-mp-card>
+        <div className="mp-head">
+          <AcIcon name="owe" />
+          <AcTitle as="h3">{label}</AcTitle>
+          {date && <span className="mp-date">{date}</span>}
+          <AcX label={label} onX={() => hideAll(todoX(item))} />
+        </div>
+        <MarkPaidRows
+          ctx={ctx}
+          rows={rows}
+          showDates={!date}
+          disabled={busy}
+          onMark={(m) => {
+            const r = item.rows.find((x) => x.session.id === m.session.id && x.playerId === m.playerId)!;
+            void act(() => api('POST', `/api/admin/sessions/${r.session.id}/payment`, { playerId: r.playerId, paid: true, seen: r.seen, cents: r.cents }), `${r.name} marked paid`, opTap({ kind: 'paid', sessionId: r.session.id, playerId: r.playerId }, 'Mark paid'));
+          }}
+        />
       </article>
     );
   }
@@ -864,22 +785,8 @@ function TodoCard({ ctx, item }: { ctx: AdminCtx; item: TodoItem }) {
         <FindSubLink ctx={ctx} s={s} />
       </>
     );
-    return cards ? (
+    return (
       <AlertCard key={r.playerId} tone="gray" icon="info" titleAs="h3" title={title} sub={sub} label={title} onX={fee || busy ? undefined : seen} actions={buttons || undefined} data={{ 'data-late-drop': r.name }} />
-    ) : (
-      <article key={r.playerId} className="card stack" aria-label={title} data-late-drop={r.name}>
-        <div>
-          <h3>{title}</h3>
-          <div className="small muted">{sub}</div>
-        </div>
-        {buttons ? (
-          <div className="inline-links">{buttons}</div>
-        ) : (
-          <button className="btn small ghost" disabled={busy} onClick={seen}>
-            Hide
-          </button>
-        )}
-      </article>
     );
   });
 }
@@ -935,12 +842,8 @@ function tourStartIso(day: string, start: number, tz: string): string {
 
 function SessionsSection({ ctx }: { ctx: AdminCtx }) {
   const nowMs = useNow();
-  // The new layout (ADMIN_V2): the top 2 games open as full cards, the rest as short rows (tap to open or fold).
-  const v2 = ctx.d.adminV2 === true;
-  // Round 2 (ADMIN_R2) also puts the Book button on the game's own card, so it needs the same list.
-  const r2 = ctx.d.adminR2 === true;
   const serverNow = useServerNow(ctx.d.now);
-  const courtNeeded = v2 || r2 ? new Set(courtCards(ctx.d, serverNow, `${window.location.origin}/admin`).filter((c) => c.kind === 'book').map((c) => c.session.id)) : null;
+  const courtNeeded = new Set(courtCards(ctx.d, serverNow, `${window.location.origin}/admin`).filter((c) => c.kind === 'book').map((c) => c.session.id));
   const [all, setAll] = useState(false);
   const [adding, setAdding] = useState(false);
   const pills = (
@@ -949,7 +852,7 @@ function SessionsSection({ ctx }: { ctx: AdminCtx }) {
         + Add
       </button>
       <CourtReserveLink href={COURTRESERVE_BOOKING_URL} pill>
-        {r2 ? 'Book' : 'Book a court'}
+        Book
       </CourtReserveLink>
     </>
   );
@@ -967,7 +870,7 @@ function SessionsSection({ ctx }: { ctx: AdminCtx }) {
   // game opens so the screen is never all folded. (Without round 2: the top 2, as the new layout always did.)
   // Zip 86: this week's games are full cards, next week and later slim rows, always (no more "the first game opens" when this week is empty).
   const thisWeek = new Set(list.filter((s) => weekLabel(s.startsAt, nowMs, ctx.d.group.timezone) === 'This week').map((s) => s.id));
-  const games = useOpenGames(r2 ? (id) => thisWeek.has(id) : undefined);
+  const games = useOpenGames((id) => thisWeek.has(id));
   // (New layout: a game that needs its court booked is always listed, so its alert is never lost behind "Show all".)
   const shown = all ? list : list.filter((s, i) => i < 6 || courtNeeded?.has(s.id));
   const tz = ctx.d.group.timezone;
@@ -1016,10 +919,8 @@ function SessionsSection({ ctx }: { ctx: AdminCtx }) {
           )}
           {it.kind === 'tour' ? (
             tourRow
-          ) : v2 || r2 ? (
-            <HomeGame ctx={ctx} s={it.s} open={games.isOpen(it.s.id, it.i)} fx={games.justToggled === it.s.id} needsCourt={courtNeeded!.has(it.s.id)} onToggle={() => games.toggle(it.s.id, it.i)} />
           ) : (
-            <SessionCard ctx={ctx} s={it.s} courtNeed={undefined} />
+            <HomeGame ctx={ctx} s={it.s} open={games.isOpen(it.s.id, it.i)} fx={games.justToggled === it.s.id} needsCourt={courtNeeded!.has(it.s.id)} onToggle={() => games.toggle(it.s.id, it.i)} />
           )}
         </Fragment>
       ))}
@@ -1078,8 +979,6 @@ function HalfHourSelect({ value, onChange, label }: { value: string; onChange: (
 /** "+ Add game": a one-off game on any date. Same rules as every session after that. */
 function AddGameForm({ ctx, onDone }: { ctx: AdminCtx; onDone: () => void }) {
   const tz = ctx.d.group.timezone;
-  // Admin screens, round 3 (ADMIN_R3): start and end in 30-minute steps, and a calendar date picker only (no suggested-day chips).
-  const r3 = ctx.d.adminR3 === true;
   const toast = useToast();
   const chips = quickDates(Date.parse(ctx.d.now), tz);
   const [date, setDate] = useState(chips[0].iso);
@@ -1099,8 +998,6 @@ function AddGameForm({ ctx, onDone }: { ctx: AdminCtx; onDone: () => void }) {
     setDate(v);
     if (picker) setStart((cur) => startForDate(v, cur, len, ctx.d.group.venueHours));
   };
-  // Zip 14 (GAME_DAY_CARD): the court, picked on the court map. Off: no row, and nothing is sent.
-  const courtOn = ctx.d.gameDayCard === true;
   const [court, setCourt] = useState<number | null>(null);
   // Zip 172: Courts 1 | 2, as on Edit game. A 2-court game picks two courts.
   const [courts, setCourts] = useState<1 | 2>(1);
@@ -1129,8 +1026,8 @@ function AddGameForm({ ctx, onDone }: { ctx: AdminCtx; onDone: () => void }) {
         startsAt,
         endsAt,
         note: note.trim() || null,
-        ...(courtOn && court !== null ? { court } : {}),
-        ...(courts === 2 ? { courts: 2, ...(courtOn && court2 !== null ? { court2 } : {}) } : {}),
+        ...(court !== null ? { court } : {}),
+        ...(courts === 2 ? { courts: 2, ...(court2 !== null ? { court2 } : {}) } : {}),
       });
       await ctx.reload();
       toast('Game added');
@@ -1152,13 +1049,13 @@ function AddGameForm({ ctx, onDone }: { ctx: AdminCtx; onDone: () => void }) {
           onStart={setStart}
           lengthMin={len}
           onLength={setLen}
-          court={courtOn ? { value: court, value2: court2, two: courts === 2, onChange: pickCourt } : null}
+          court={{ value: court, value2: court2, two: courts === 2, onChange: pickCourt }}
           dateAttr="data-add-date"
           bottom={<CourtsChoice value={courts} onPick={pickCourts} />}
         />
         <label className="bh-card bh-note">
           <span className="bh-lab">Note (optional)</span>
-          <input className="bh-box" type="text" value={note} onChange={(e) => setNote(e.target.value)} maxLength={80} placeholder={courtOn ? 'Bring water' : 'Court 3, bring water'} />
+          <input className="bh-box" type="text" value={note} onChange={(e) => setNote(e.target.value)} maxLength={80} placeholder="Bring water" />
         </label>
         {error && <Notice tone="danger">{error}</Notice>}
         {/* One row, pinned at the bottom of the sheet: a blue CourtReserve button and Add game, equal halves. Here it books a NEW court
@@ -1174,48 +1071,26 @@ function AddGameForm({ ctx, onDone }: { ctx: AdminCtx; onDone: () => void }) {
   }
   return (
     <form className="stack add-game" onSubmit={add}>
-      {r3 ? (
-        <label className="field">
+      <label className="field">
           Date
           <input type="date" data-add-date value={date} onChange={(e) => setDate(e.target.value)} required />
         </label>
-      ) : (
-        <div className="field">
-          <span id="add-date-label">Date</span>
-          <div className="chips" role="group" aria-labelledby="add-date-label">
-            {chips.map((c) => (
-              <button type="button" key={c.iso} className="chip-btn" aria-pressed={date === c.iso} onClick={() => setDate(c.iso)}>
-                {c.label}
-              </button>
-            ))}
-          </div>
-          <input type="date" aria-label="Pick a date" value={date} onChange={(e) => setDate(e.target.value)} required />
-        </div>
-      )}
       <div className="time-pair">
         <label className="field">
           Start
-          {r3 ? (
-            <HalfHourSelect value={start} onChange={setStart} label="Start time" />
-          ) : (
-            <input type="time" value={start} onChange={(e) => setStart(e.target.value)} required />
-          )}
+          <HalfHourSelect value={start} onChange={setStart} label="Start time" />
         </label>
         <label className="field">
           End
-          {r3 ? (
-            <HalfHourSelect value={end} onChange={setEnd} label="End time" />
-          ) : (
-            <input type="time" value={end} onChange={(e) => setEnd(e.target.value)} required />
-          )}
+          <HalfHourSelect value={end} onChange={setEnd} label="End time" />
         </label>
       </div>
       <ShortGameHeadsUp ctx={ctx} minutes={boxMinutes(start, end)} />
       <CourtsChoice value={courts} onPick={pickCourts} />
-      {courtOn && <CourtRow value={court} value2={court2} two={courts === 2} onChange={pickCourt} />}
+      <CourtRow value={court} value2={court2} two={courts === 2} onChange={pickCourt} />
       <label className="field">
         Note (optional)
-        <input type="text" value={note} onChange={(e) => setNote(e.target.value)} maxLength={80} placeholder={courtOn ? 'Bring water' : 'Court 3, bring water'} />
+        <input type="text" value={note} onChange={(e) => setNote(e.target.value)} maxLength={80} placeholder="Bring water" />
       </label>
       {error && <Notice tone="danger">{error}</Notice>}
       <button className="btn block big" type="submit" disabled={busy}>

@@ -159,7 +159,7 @@ async function main() {
     for (const s of await page.locator('details > summary').all()) await s.click().catch(() => {});
     const first = await page.locator('#switches [data-row], [data-switches-tidy] [data-row]').evaluateAll((els) => els.map((e) => e.getAttribute('data-row')).filter((k) => k !== 'guestSpotAll' && k !== 'venueAlertAll' && k !== 'christmasSkinAll' && k !== 'cheaperFixAll' && k !== 'homeScreenTipAll' && k !== 'gameDayTextAll' && k !== 'courtReserveAll' && k !== 'tournamentsAll' && k !== 'quickTourneyAll' && k !== 'moneyNoteAll' && k !== 'alertsCleanupAll' && k !== 'venmoAutoPaidAll' && k !== 'autoFinalizeAll').slice(0, 8)); // (Money change note and Tournaments are newer still)
     // (Zip 35's Tap guard fix, Zip 24's Booking hours row, Zip 27's Spent matches Totals row, Zip 30's Acting for others row Zip 32's Players sheet redo row, Zip 34's Check-in pay line row and Zip 31's Extended time row are newer and sit above it.)
-    assert(first[0] === 'tapGuardFixAll' && first[1] === 'checkInPayAll' && first[2] === 'playersSheetRedoAll' && first[3] === 'extendedTimeAll' && first[4] === 'actingOthersAll' && first[5] === 'spentTotalsAll' && first[6] === 'bookingHoursAll' && first[7] === 'totalsRefreshAll', `newest first: ${first}`);
+    assert(first[0] === 'checkInPayAll' && first[1] === 'extendedTimeAll' && first[2] === 'actingOthersAll' && first[3] === 'spentTotalsAll' && first[4] === 'bookingHoursAll' && first[5] === 'totalsRefreshAll', `newest first: ${first}`);
     const row = page.locator('[data-row="totalsRefreshAll"]');
     assert(/Totals refresh/.test(await row.innerText()), 'row label');
     await row.locator('label').click();
@@ -563,7 +563,9 @@ async function main() {
     assert(sawGames > 0 && sawNone > 0 && sawCredit > 0, `rows with games ${sawGames}, without ${sawNone}, a credit month ${sawCredit}`);
     assert(rows.find((r) => r.month === '2026-10').subs.join('|') === 'No games' && rows.find((r) => r.month === '2026-10').net === '$30', 'October: the membership only, No games');
     await page.screenshot({ path: path.join(SHOTS, 'zip23-month-by-month-open.png'), fullPage: true });
+    await page.waitForTimeout(450); // a person's pace: the double tap guard drops a faster second tap
     await page.locator('[data-fold="month-by-month"] button').click();
+    await page.waitForTimeout(300);
     assert((await page.locator('.tr-mrow').count()) === 0, 'closed again');
     await page.reload();
     await page.locator('[data-totals]').waitFor().catch(() => {});

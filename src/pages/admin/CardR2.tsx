@@ -20,7 +20,7 @@ import { gameMinutes, lengthWords } from '../../../shared/gameLength';
 import { COURT_NAME, directionsUrl } from '../../../shared/zip9';
 import { DirectionsArrowIcon } from '../../CardButtons';
 import { RollText, useJustChanged, useLiveChanged } from '../../motion';
-import { stillInText, tsClass, tsKind, tsTime, useCourtFlip, type TsKind } from '../../timeShift';
+import { tsClass, tsKind, tsTime, useCourtFlip, type TsKind } from '../../timeShift';
 import { DateTile } from '../PlayerHome';
 import { adminTileDay } from '../../zip7';
 import type { AdminCtx } from '../Admin';
@@ -118,7 +118,7 @@ export function SessionCardR2({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSe
     // starting at the pill's left edge. No directions button here (the court button opens the map). Narrow: CrTop puts the pill and the
     // button on their own row (two equal halves) and the gear stays top right. Same data, same taps, same rules as the card above.
     const dayLabel = formatShortDate(s.startsAt, tz);
-    const courtShown = opensPill || needsBook || (todayOrComing && (ctx.d.gameDayCard === true || s.courtNum !== undefined));
+    const courtShown = opensPill || needsBook || (todayOrComing);
     const crLength = shortLength(gameMinutes(s.startsAt, s.endsAt));
     return (
       <div className="r2-wrap">
@@ -208,7 +208,7 @@ export function SessionCardR2({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSe
             </div>
             <div className="r2-mid cr-body">
               {!showSwitch && <div className="court-line top-line">{courtLine(court)}</div>}
-              {s.hiddenFromPlayers && canceled && ctx.d.adminV2 === true && (
+              {s.hiddenFromPlayers && canceled && (
                 <div className="small muted hidden-tag" data-hidden-tag>
                   Not shown to players
                 </div>
@@ -229,7 +229,7 @@ export function SessionCardR2({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSe
                   Cancel the court by {cancelBy!.text}
                 </p>
               )}
-              {s.timeCheck && ctx.d.timeShift !== false && <ConfirmLine ctx={ctx} s={s} />}
+              {s.timeCheck && <ConfirmLine ctx={ctx} s={s} />}
             </div>
           </CrTop>
           {s.state.flags.shortOnPlayers && <ShortPanel ctx={ctx} s={s} />}
@@ -285,7 +285,7 @@ export function SessionCardR2({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSe
               <div className="court-line top-line">{courtLine(court)}</div>
             )}
             {showSwitch && later && <div className="court-sub small muted">{court.text}</div>}
-            {s.hiddenFromPlayers && canceled && ctx.d.adminV2 === true && (
+            {s.hiddenFromPlayers && canceled && (
               <div className="small muted hidden-tag" data-hidden-tag>
                 Not shown to players
               </div>
@@ -312,7 +312,7 @@ export function SessionCardR2({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSe
                 Cancel the court by {cancelBy!.text}
               </p>
             )}
-            {s.timeCheck && ctx.d.timeShift !== false && <ConfirmLine ctx={ctx} s={s} />}
+            {s.timeCheck && <ConfirmLine ctx={ctx} s={s} />}
           </div>
           <div className="r2-gear">
             {/* Zip 32 (bug fix): a played (finalized) game has no gear: its menu (Players, Cancel session) was clipped by the sheet, and Reopen is the way to change it. */}
@@ -357,7 +357,7 @@ export function SessionCardR2({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSe
                     </CourtReserveLink>
                   </span>
                 ) : (
-                  todayOrComing && (ctx.d.gameDayCard === true || s.courtNum !== undefined) && <CourtButton ctx={ctx} s={s} dayLabel={formatShortDate(s.startsAt, tz)} />
+                  todayOrComing && <CourtButton ctx={ctx} s={s} dayLabel={formatShortDate(s.startsAt, tz)} />
                 )}
                 {todayOrComing && <DirectionsButton dayLabel={formatShortDate(s.startsAt, tz)} />}
               </span>
@@ -454,7 +454,7 @@ function ConfirmLine({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
   const sig = confirmAlertSig(s.startsAt, c.waiting.map((w) => w.playerId));
   if (isAlertDismissed(dismissed, key, sig)) return null;
   const tz = ctx.d.group.timezone;
-  const body = ctx.d.textsR2 === true ? stillInTextR2(s.startsAt, tz, Date.parse(ctx.d.now), siteAddress(ctx.d.group.playerLink)) : stillInText(s.startsAt, tz, siteAddress(ctx.d.group.playerLink));
+  const body = stillInTextR2(s.startsAt, tz, Date.parse(ctx.d.now), siteAddress(ctx.d.group.playerLink));
   return (
     <div className="r86-confirm" data-time-check>
       <span className="r86-confirm-words">
@@ -495,7 +495,6 @@ function CourtButton({ ctx, s, dayLabel }: { ctx: AdminCtx; s: AdminSessionView;
   const held = useRef<Hold | null>(null);
   // Review fix: saves sent and not yet read back (until then `saved` may be stale, so a pick is never skipped as "already saved").
   const inflight = useRef(0);
-  const undoOn = ctx.d.adminUndo === true;
   const two = s.courts === 2;
   const saved = two ? courtList(s.courtNum, s.courtNum2) : courtList(s.courtNum);
   const shown = picked !== undefined ? picked : saved;
@@ -509,37 +508,33 @@ function CourtButton({ ctx, s, dayLabel }: { ctx: AdminCtx; s: AdminSessionView;
     setPicked(chosen);
     const said = court === null ? (two ? 'Courts cleared' : 'Court cleared') : `${courtWords(chosen)} saved`;
     let hold: Hold | null = null;
-    if (undoOn) {
-      const dropped = held.current?.undo() === true;
-      held.current = null;
-      if (dropped && same(chosen, saved) && inflight.current === 0) {
-        setPicked(undefined);
-        toast('Undone. Nothing was saved.', 'ok', { keep: true });
-        return;
-      }
-      if (dropped && inflight.current === 0) pending = false;
+    const dropped = held.current?.undo() === true;
+    held.current = null;
+    if (dropped && same(chosen, saved) && inflight.current === 0) {
+      setPicked(undefined);
+      toast('Undone. Nothing was saved.', 'ok', { keep: true });
+      return;
     }
+    if (dropped && inflight.current === 0) pending = false;
     if (same(chosen, saved) && !pending && inflight.current === 0) {
       setPicked(undefined);
       return;
     }
-    if (undoOn) {
-      const h = startHold();
-      hold = held.current = h;
-      toast(said, 'ok', {
-        keep: true,
-        stayMs: ADMIN_UNDO_MS - BANNER_TIMING.fadeIn,
-        action: {
-          label: 'Undo',
-          onClick: () => {
-            if (!h.undo()) return void toast('Already saved. Change it back by hand.', 'ok');
-            if (mine === latest.current) setPicked(undefined);
-            toast('Undone. Nothing was saved.', 'ok', { keep: true });
-            void ctx.reload().catch(() => {});
-          },
+    const h = startHold();
+    hold = held.current = h;
+    toast(said, 'ok', {
+      keep: true,
+      stayMs: ADMIN_UNDO_MS - BANNER_TIMING.fadeIn,
+      action: {
+        label: 'Undo',
+        onClick: () => {
+          if (!h.undo()) return void toast('Already saved. Change it back by hand.', 'ok');
+          if (mine === latest.current) setPicked(undefined);
+          toast('Undone. Nothing was saved.', 'ok', { keep: true });
+          void ctx.reload().catch(() => {});
         },
-      });
-    }
+      },
+    });
     const as = hold ? actingStamp() : '';
     chain.current = chain.current.then(async () => {
       if (hold && !(await hold.decided)) return;
@@ -635,7 +630,6 @@ function InOut({ ctx, s, seat, onSeat }: { ctx: AdminCtx; s: AdminSessionView; s
   const latest = useRef(0);
   const chain = useRef<Promise<unknown>>(Promise.resolve());
   const held = useRef<Hold | null>(null);
-  const undoOn = ctx.d.adminUndo === true;
   const isIn = seat ?? !!mine;
   const waiting = mine?.status === 'waitlisted' && seat === null;
   const send = (goingIn: boolean) => {
@@ -643,32 +637,30 @@ function InOut({ ctx, s, seat, onSeat }: { ctx: AdminCtx; s: AdminSessionView; s
     onSeat(goingIn);
     let said = goingIn ? 'You’re in' : 'You’re out';
     let hold: Hold | null = null;
-    if (undoOn) {
-      // Review fix: a second tap while the first is still held drops the first (nothing saved; never Out then In again, which would free the
-      // seat and put the organizer on the waitlist). Back where the server is: nothing to send at all.
-      const dropped = held.current?.undo() === true;
-      held.current = null;
-      if (dropped && goingIn === !!mine) {
-        onSeat(null);
-        toast('Undone. Nothing was saved.', 'ok', { keep: true });
-        return;
-      }
-      const h = startHold();
-      hold = held.current = h;
-      toast(said, 'ok', {
-        keep: true,
-        stayMs: ADMIN_UNDO_MS - BANNER_TIMING.fadeIn,
-        action: {
-          label: 'Undo',
-          onClick: () => {
-            if (!h.undo()) return void toast('Already saved. Change it back by hand.', 'ok');
-            if (me_ === latest.current) onSeat(null);
-            toast('Undone. Nothing was saved.', 'ok', { keep: true });
-            void ctx.reload().catch(() => {});
-          },
-        },
-      });
+    // Review fix: a second tap while the first is still held drops the first (nothing saved; never Out then In again, which would free the
+    // seat and put the organizer on the waitlist). Back where the server is: nothing to send at all.
+    const dropped = held.current?.undo() === true;
+    held.current = null;
+    if (dropped && goingIn === !!mine) {
+      onSeat(null);
+      toast('Undone. Nothing was saved.', 'ok', { keep: true });
+      return;
     }
+    const h = startHold();
+    hold = held.current = h;
+    toast(said, 'ok', {
+      keep: true,
+      stayMs: ADMIN_UNDO_MS - BANNER_TIMING.fadeIn,
+      action: {
+        label: 'Undo',
+        onClick: () => {
+          if (!h.undo()) return void toast('Already saved. Change it back by hand.', 'ok');
+          if (me_ === latest.current) onSeat(null);
+          toast('Undone. Nothing was saved.', 'ok', { keep: true });
+          void ctx.reload().catch(() => {});
+        },
+      },
+    });
     const as = hold ? actingStamp() : '';
     chain.current = chain.current.then(async () => {
       if (hold && !(await hold.decided)) return;
@@ -740,7 +732,7 @@ export function cancelByFoot(startsAtIso: string, nowMs: number, tz: string): { 
  * becomes plain faint text, "Election Day ✓", with no tab. Undo lives in the game's gear menu.
  */
 function HolidayTab({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
-  const { busy, run } = useAction(ctx);
+  const { busy, run } = useAction();
   if (!s.holiday) return null;
   // Zip 81: a one-day special hours entry on this date already says the venue's hours: no question.
   if (ctx.d.bookingHours === true && holidayCovered(ctx.d.group.venueHours, dateKeyOf(Date.parse(s.startsAt), ctx.d.group.timezone))) return null;
@@ -781,39 +773,36 @@ function StatusButton({ ctx, s, value, onPicked }: { ctx: AdminCtx; s: AdminSess
   // Undo on admin toasts (ADMIN_UNDO, Zip 13): the button moves at once, the save waits 5 seconds (src/undoHold.ts). A newer tap lets the older
   // one save first, so the server always ends on the last tap. Off: saved at once.
   const held = useRef<Hold | null>(null);
-  const undoOn = ctx.d.adminUndo === true;
   const pick = (to: CourtSwitchValue) => {
     const mine = ++latest.current;
     onPicked(to);
     const said = to === 'booked' ? 'Court booked' : 'Court not booked';
     let hold: Hold | null = null;
-    if (undoOn) {
-      // Review fix: the next tap while the last is still held drops it, so only the status the organizer stops on is saved (Not booked to
-      // Booked never saves the Waitlist step in between, which the server would log as "court opened"). Back to the saved status: nothing sent.
-      const dropped = held.current?.undo() === true;
-      held.current = null;
-      if (dropped && to === courtSwitchOf(s)) {
-        onPicked(null);
-        toast('Undone. Nothing was saved.', 'ok', { keep: true });
-        return;
-      }
-      const h = startHold();
-      hold = held.current = h;
-      toast(said, 'ok', {
-        keep: true,
-        stayMs: ADMIN_UNDO_MS - BANNER_TIMING.fadeIn,
-        action: {
-          label: 'Undo',
-          onClick: () => {
-            if (!h.undo()) return void toast('Already saved. Change it back by hand.', 'ok');
-            if (mine === latest.current) onPicked(null);
-            toast('Undone. Nothing was saved.', 'ok', { keep: true });
-            // An older tap may have saved meanwhile: show what the server has now.
-            void ctx.reload().catch(() => {});
-          },
-        },
-      });
+    // Review fix: the next tap while the last is still held drops it, so only the status the organizer stops on is saved (Not booked to
+    // Booked never saves the Waitlist step in between, which the server would log as "court opened"). Back to the saved status: nothing sent.
+    const dropped = held.current?.undo() === true;
+    held.current = null;
+    if (dropped && to === courtSwitchOf(s)) {
+      onPicked(null);
+      toast('Undone. Nothing was saved.', 'ok', { keep: true });
+      return;
     }
+    const h = startHold();
+    hold = held.current = h;
+    toast(said, 'ok', {
+      keep: true,
+      stayMs: ADMIN_UNDO_MS - BANNER_TIMING.fadeIn,
+      action: {
+        label: 'Undo',
+        onClick: () => {
+          if (!h.undo()) return void toast('Already saved. Change it back by hand.', 'ok');
+          if (mine === latest.current) onPicked(null);
+          toast('Undone. Nothing was saved.', 'ok', { keep: true });
+          // An older tap may have saved meanwhile: show what the server has now.
+          void ctx.reload().catch(() => {});
+        },
+      },
+    });
     const as = hold ? actingStamp() : '';
     chain.current = chain.current.then(async () => {
       if (hold && !(await hold.decided)) return;

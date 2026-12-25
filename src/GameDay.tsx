@@ -36,7 +36,7 @@ export function gameDayTestDate(g: GroupView): string | null {
  * A game that has ended is no longer on the player screen at all (the server leaves it out).
  */
 export function isGameDayCard(g: GroupView, s: PlayerSessionView, today: boolean): boolean {
-  if (g.gameDayCard !== true || s.canceled) return false;
+  if (s.canceled) return false;
   if (today) return true;
   const test = gameDayTestDate(g);
   return test !== null && dateKey(s.startsAt, g.group.timezone) === test;

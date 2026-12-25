@@ -365,7 +365,6 @@ describe('zip 82: tap a medal (the wins sheet)', () => {
     expect(o.data).toEqual(r.data);
     const h = await ctx.organizer.call('GET', '/api/admin/tournament-history');
     expect(h.data.wins.find((w: any) => w.name === winner).medals).toBe(2);
-    expect((await ctx.organizer.call('PUT', '/api/admin/players-redo-switch', { on: true })).status).toBe(200);
     const sum = await ctx.organizer.call('GET', `/api/admin/players/${pid}/summary`);
     expect(sum.data.tournaments?.medals, sum.text).toBe(2);
     // Nobody's name: no rows; a missing name is refused; a phone with no name picked is refused.

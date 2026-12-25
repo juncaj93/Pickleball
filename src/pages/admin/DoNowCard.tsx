@@ -1,9 +1,8 @@
-import { useInstant } from '../../InstantTaps';
 import { useAction } from './action';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MarkName, TaskButton, TaskStep } from '../../../shared/tasks';
 import { api, ApiError, isIOS } from '../../lib';
-import { CourtReserveLink, MessageIcon, useToast } from '../../ui';
+import { MessageIcon, useToast } from '../../ui';
 import { SETTLE_MS, settleTaps, tapsHeld, useTapsHeld } from './tapGuard';
 import type { AdminCtx } from '../Admin';
 import { COURTRESERVE_BOOKING_URL } from '../../../shared/settings';
@@ -11,7 +10,6 @@ import { formatShortDate, formatTime } from '../../../shared/time';
 import { courtCards, type CourtCard, type HomeTask, textHref, visibleTasks } from './doNow';
 import { dismissAlert, forgetAlerts, NIGHT, nightKey, useAlertDismissals, useX } from './alertDismiss';
 import { isAlertDismissed, outdated } from './alertDismissCore';
-import { DismissX } from './DismissX';
 import '../../do-now-admin.css';
 import { AlertCard, type AcIconName, type AcTone } from '../../AlertCard';
 import { splitFirst } from '../../../shared/zip11';
@@ -20,14 +18,6 @@ import { splitFirst } from '../../../shared/zip11';
 export function markTask(sessionId: string, mark: MarkName) {
   return api('POST', `/api/admin/sessions/${sessionId}/task-mark`, { mark });
 }
-
-const KIND_LABEL: Record<HomeTask['kind'], string> = {
-  cancel: 'Cancel',
-  night: 'Night before',
-  book: 'Book the court',
-  nocourt: 'No court yet',
-  nocourt_later: 'No court yet',
-};
 
 /**
  * "Do this now": the one most urgent task at the top of Home, in the same
@@ -50,7 +40,7 @@ export function useServerNow(serverNow: string): number {
   return Date.parse(serverNow) + Math.max(0, tick - loadedAt);
 }
 
-export function DoNowCard({ ctx, hideBook }: { ctx: AdminCtx; hideBook?: boolean }) {
+export function DoNowCard({ ctx }: { ctx: AdminCtx }) {
   const nowMs = useServerNow(ctx.d.now);
   const [more, setMore] = useState(false);
   const adminUrl = `${window.location.origin}/admin`;
@@ -67,14 +57,11 @@ export function DoNowCard({ ctx, hideBook }: { ctx: AdminCtx; hideBook?: boolean
   // Games never marked Booked: one court card each ("Court still needs to be booked", or after the game day "Did you guys play?").
   // hideBook (new layout): "Court still needs to be booked" lives on its game's own card instead of up here.
   // Zip 121 "CourtReserve sync" (only while on): its own No court booked card (Cancel / Keep / Remind me) replaces this one.
-  const crSync = ctx.d.courtReserve !== undefined;
-  const x = useX();
-  const courts = courtCards(ctx.d, nowMs, adminUrl).filter((c) => c.kind !== 'book' || !(hideBook || crSync || x(`book:${c.session.id}`, c.session.startsAt).gone));
+  const courts = courtCards(ctx.d, nowMs, adminUrl).filter((c) => c.kind !== 'book');
   if (tasks.length === 0 && courts.length === 0) return null;
   const [first, ...rest] = tasks;
-  const cards = ctx.d.alertCards === true;
   return (
-    <section className={`do-now${cards ? ' ac-stack' : ''}`} aria-labelledby="do-now-title">
+    <section className="do-now ac-stack" aria-labelledby="do-now-title">
       <h2 id="do-now-title" className="sr-only">
         Do this now
       </h2>
@@ -83,7 +70,7 @@ export function DoNowCard({ ctx, hideBook }: { ctx: AdminCtx; hideBook?: boolean
       ))}
       {first && <TaskCard ctx={ctx} task={first} nowMs={nowMs} lead={courts.length === 0} onDismiss={dismiss} />}
       {first && rest.length > 0 && (
-        <button type="button" className={cards ? 'ac-more-link dn-more' : 'link-btn dn-more'} aria-expanded={more} onClick={() => setMore((v) => !v)}>
+        <button type="button" className="ac-more-link dn-more" aria-expanded={more} onClick={() => setMore((v) => !v)}>
           {more ? 'Show less' : `+${rest.length} more`}
         </button>
       )}
@@ -106,9 +93,8 @@ function CourtCardView({ ctx, card }: { ctx: AdminCtx; card: CourtCard }) {
   const s = card.session;
   // Date and start time: two games on one day (an extra game) never look the same.
   const day = `${formatShortDate(s.startsAt, ctx.d.group.timezone)} · ${formatTime(s.startsAt, ctx.d.group.timezone)}`;
-  const cards = ctx.d.alertCards === true;
   const x = useX()(`book:${s.id}`, s.startsAt);
-  if (card.kind === 'book' && cards) {
+  if (card.kind === 'book') {
     // Zip 11, Alert cards: the same card and the same CourtReserve link, as a blue (booking) card with Book on the right.
     return (
       <AlertCard
@@ -126,20 +112,6 @@ function CourtCardView({ ctx, card }: { ctx: AdminCtx; card: CourtCard }) {
           </a>
         }
       />
-    );
-  }
-  if (card.kind === 'book') {
-    return (
-      <article className="card dn-card" data-task="court_book" data-session={s.id} aria-label={`${day}: court still needs to be booked`}>
-        <div className="dn-eyebrow">{day}</div>
-        <p className="dn-text">Court still needs to be booked</p>
-        <div className="dn-btns">
-          {/* The same link, words and look as the "Book a court" pill above the games. */}
-          <CourtReserveLink href={COURTRESERVE_BOOKING_URL} small>
-            {ctx.d.adminR2 === true ? 'Book' : 'Book a court'}
-          </CourtReserveLink>
-        </div>
-      </article>
     );
   }
   const played = async () => {
@@ -185,46 +157,29 @@ function CourtCardView({ ctx, card }: { ctx: AdminCtx; card: CourtCard }) {
       working.current = false;
       setBusy(false);
       // Cards moved only when it saved; after a failure nothing moved, so a retry works at once.
-      // Cards moved only when it saved; after a failure nothing moved, so a retry works at once.
       settleTaps(saved ? SETTLE_MS : 0);
     }
   };
-  if (cards) {
-    // Zip 11, Alert cards: green (after the game), both answers under the text.
-    return (
-      <AlertCard
-        tone="green"
-        icon="ok"
-        label={`${day}: did you guys play?`}
-        data={{ 'data-task': 'court_played', 'data-session': s.id }}
-        title="Did you guys play?"
-        sub={day}
-        actions={
-          <>
-            <button type="button" className="ac-btn" disabled={busy || held} data-action="played" onClick={() => void played()}>
-              {busy ? 'Saving…' : 'Yes, we played'}
-            </button>
-            <button type="button" className="ac-btn ac-out" data-ac-tone="red" disabled={busy || held} data-action="cancel-game" onClick={() => !tapsHeld() && ctx.open('cancel', s.id)}>
-              Cancel game
-            </button>
-          </>
-        }
-      />
-    );
-  }
+  // Zip 11, Alert cards: green (after the game), both answers under the text.
   return (
-    <article className="card dn-card" data-task="court_played" data-session={s.id} aria-label={`${day}: did you guys play?`}>
-      <div className="dn-eyebrow">{day}</div>
-      <p className="dn-text">Did you guys play?</p>
-      <div className="dn-btns">
-        <button type="button" className="btn small" disabled={busy || held} data-action="played" onClick={() => void played()}>
-          {busy ? 'Saving…' : 'Yes, we played'}
-        </button>
-        <button type="button" className="btn small danger" disabled={busy || held} data-action="cancel-game" onClick={() => !tapsHeld() && ctx.open('cancel', s.id)}>
-          Cancel game
-        </button>
-      </div>
-    </article>
+    <AlertCard
+      tone="green"
+      icon="ok"
+      label={`${day}: did you guys play?`}
+      data={{ 'data-task': 'court_played', 'data-session': s.id }}
+      title="Did you guys play?"
+      sub={day}
+      actions={
+        <>
+          <button type="button" className="ac-btn" disabled={busy || held} data-action="played" onClick={() => void played()}>
+            {busy ? 'Saving…' : 'Yes, we played'}
+          </button>
+          <button type="button" className="ac-btn ac-out" data-ac-tone="red" disabled={busy || held} data-action="cancel-game" onClick={() => !tapsHeld() && ctx.open('cancel', s.id)}>
+            Cancel game
+          </button>
+        </>
+      }
+    />
   );
 }
 
@@ -235,35 +190,14 @@ function nightToken(ctx: AdminCtx, t: HomeTask): string {
   return `${s?.startsAt ?? ''}:${s?.confirmedCount ?? 0}:${t.buttons[0]?.label ?? ''}${step ? `:${step}` : ''}`;
 }
 
-function TaskCard({ ctx, task, nowMs, lead, onDismiss }: { ctx: AdminCtx; task: HomeTask; nowMs: number; lead?: boolean; onDismiss?: (t: HomeTask) => void }) {
+function TaskCard({ ctx, task, nowMs, onDismiss }: { ctx: AdminCtx; task: HomeTask; nowMs: number; lead?: boolean; onDismiss?: (t: HomeTask) => void }) {
   const s = ctx.d.sessions.find((x) => x.id === task.sessionId);
   if (!s) return null;
   // A checklist shows the buttons of its first open step only.
   const current = task.steps.find((st) => !st.done && st.enabled);
   const canDismiss = !!onDismiss;
-  if (ctx.d.alertCards === true) return <TaskAlertCard ctx={ctx} task={task} nowMs={nowMs} current={current} onDismiss={canDismiss ? () => onDismiss!(task) : undefined} />;
-  return (
-    <article className={`card dn-card${lead ? ' lead' : ''}${canDismiss ? ' dismissible' : ''}`} data-task={task.kind} data-session={task.sessionId} aria-label={`Do this now: ${task.text}`}>
-      {canDismiss && <DismissX label={task.text} onDismiss={() => onDismiss!(task)} />}
-      <div className="dn-eyebrow">{lead ? 'Do this now' : KIND_LABEL[task.kind]}</div>
-      <p className="dn-text">{task.text}</p>
-      {task.steps.length > 0 ? (
-        <ol className="dn-steps">
-          {task.steps.map((st, i) => (
-            <Step key={st.id} ctx={ctx} task={task} step={st} n={i + 1} current={st === current} nowMs={nowMs} />
-          ))}
-        </ol>
-      ) : (
-        <div className="dn-btns">
-          {task.buttons.map((b, i) => (
-            <Action key={b.id} ctx={ctx} task={task} b={b} primary={i === 0} nowMs={nowMs} />
-          ))}
-        </div>
-      )}
-    </article>
-  );
+  return <TaskAlertCard ctx={ctx} task={task} nowMs={nowMs} current={current} onDismiss={canDismiss ? () => onDismiss!(task) : undefined} />;
 }
-
 
 /** Zip 11, Alert cards: each button's short label and color (the same action; the old label stays as the button's spoken name). */
 const AC_BUTTON: Record<string, { label: string; tone: AcTone; out?: boolean }> = {
@@ -315,39 +249,8 @@ function TaskAlertCard({ ctx, task, nowMs, current, onDismiss }: { ctx: AdminCtx
   );
 }
 
-function Step({ ctx, task, step, n, current, nowMs }: { ctx: AdminCtx; task: HomeTask; step: TaskStep; n: number; current: boolean; nowMs: number }) {
-  const state = step.done ? 'done' : current ? 'now' : 'later';
-  return (
-    <li className={`dn-step ${state}`} data-step={step.id} aria-current={current ? 'step' : undefined}>
-      <span className="dn-num" aria-hidden="true">
-        {step.done ? (
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M5 12.5 10 17 19 7.5" />
-          </svg>
-        ) : (
-          n
-        )}
-      </span>
-      <span className="dn-step-body">
-        <span className="dn-step-label">
-          {step.label}
-          {step.done && <span className="sr-only"> (done)</span>}
-        </span>
-        {current && (
-          <span className="dn-btns">
-            {step.buttons.map((b, i) => (
-              <Action key={b.id} ctx={ctx} task={task} b={b} primary={i === 0} nowMs={nowMs} />
-            ))}
-          </span>
-        )}
-      </span>
-    </li>
-  );
-}
-
 function Action({ ctx, task, b, primary, nowMs, card }: { ctx: AdminCtx; task: HomeTask; b: TaskButton; primary: boolean; nowMs: number; card?: boolean }) {
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
+  const [busy] = useState(false);
   const s = ctx.d.sessions.find((x) => x.id === task.sessionId)!;
   // Zip 11, Alert cards: the short label and the color of the color system; the same action below.
   const look = card ? (AC_BUTTON[b.id] ?? { label: b.label, tone: TASK_TONE[task.kind], out: !primary }) : null;
@@ -356,21 +259,9 @@ function Action({ ctx, task, b, primary, nowMs, card }: { ctx: AdminCtx; task: H
   const label = look ? look.label : b.label;
   // The spoken name starts with the visible words (voice control), then the old full label: "Text: Text the group to confirm".
   const spoken = look && look.label !== b.label ? { 'aria-label': `${look.label}: ${b.label}` } : {};
-  // Instant taps (INSTANT_TAPS): the shared helper (action.ts) shows this button working and keeps a second tap out. Off: as before.
-  const instantOn = useInstant() !== null;
-  const instantAct = useAction(ctx);
+  const instantAct = useAction();
   async function run(fn: () => Promise<unknown>, msg: string | null) {
-    if (instantOn) return void (await instantAct.run(fn, msg ?? undefined, { key: `donow:${task.sessionId}:${b.id}`, what: b.label }));
-    setBusy(true);
-    try {
-      await fn();
-      await ctx.reload();
-      if (msg) toast(msg);
-    } catch (err) {
-      toast(err instanceof ApiError ? err.message : 'That did not work. Try again.', 'error');
-    } finally {
-      setBusy(false);
-    }
+    return void (await instantAct.run(fn, msg ?? undefined, { key: `donow:${task.sessionId}:${b.id}`, what: b.label }));
   }
   const a = b.action;
   if (a.type === 'text') {

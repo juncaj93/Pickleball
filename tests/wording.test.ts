@@ -30,7 +30,6 @@ describe('fewer words on screen', () => {
 
   it('keeps destructive confirmations, errors, and money lines', () => {
     for (const kept of [
-      'Players will see it as canceled, and reminders and payments stop for it.',
       'Cancel the reservation with the venue yourself.',
       'If they never signed up or paid, the name is deleted.',
       'The old link stops working right away.',

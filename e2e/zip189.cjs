@@ -28,7 +28,7 @@ async function check(name, fn) {
   mkdirSync(SHOTS, { recursive: true });
   const b = await boot({ name: 'zip189', port: Number(process.env.E2E_PORT) || 5489, seedIso: '2026-12-03T14:00:00.000Z', nowMs: Date.parse('2026-12-03T15:00:00.000Z') });
   try {
-    for (const sw of ['alert-cards', 'admin-v2']) await b.call('PUT', `/api/admin/${sw}-switch`, { on: true }).catch(() => undefined);
+
     // The stage once (a second run of it would book the added game too), then a second game with no booking, Sunday Dec 6 at 2 PM.
     const r = await b.stage('zip121_nocourt');
     assert(r.ok, JSON.stringify(r));

@@ -23,7 +23,6 @@ const TOMORROW_ID = '00000110-0000-4000-8000-000000000003';
   let failed = 0;
   try {
     await b.setClock(NOW);
-    await b.call('PUT', '/api/admin/tonight-glow-switch', { on: true });
     await b.stage('zip111_check_rule');
     for (const width of [360, 390, 430]) {
       for (const scheme of ['light', 'dark']) {

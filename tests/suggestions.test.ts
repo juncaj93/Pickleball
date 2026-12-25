@@ -102,18 +102,15 @@ describe('Check-in: 4 or more in, from the night-before last call (25 hours befo
     at(ctx, '2026-11-02T23:59:00Z'); // Mon 6:59 PM
     expect(kinds((await now(ctx)).all)).not.toContain('checkin');
     at(ctx, '2026-11-03T00:00:00Z'); // Mon 7:00 PM
-    const { d, all } = await now(ctx);
+    const { all } = await now(ctx);
     const c = all.find((x) => x.kind === 'checkin')!;
     expect(c).toBeDefined();
-    expect(c.body).toBe(`Pickleball tomorrow @ 8pm!\nCan’t make it? Let me know.\n\n${LINK}`);
-    // To the players who are in (numbers), not the waitlist.
-    expect(c.chat).toBe(false);
-    expect(c.who).toBe('4 players');
-    expect(c.phones.sort()).toEqual(['Alex', 'Blair', 'Casey', 'Devon'].map((n) => phoneOf(d, n)).sort());
-    expect(c.missing).toEqual([]);
+    expect(c.body).toBe(`Pickleball tomorrow @ 8pm!\nStill in? Can’t make it? Tell me by 10 PM tonight to avoid cancel fees.\n\n${LINK}`);
+    // A group chat you pick: no numbers.
+    expect([c.chat, c.who, c.phones, c.missing]).toEqual([true, 'Group chat', [], []]);
     // Still there on game day (words change to tonight), until the game starts.
     at(ctx, '2026-11-03T20:00:00Z');
-    expect((await now(ctx)).all.find((x) => x.kind === 'checkin')!.body).toBe(`Pickleball tonight @ 8pm!\nCan’t make it? Let me know.\n\n${LINK}`);
+    expect((await now(ctx)).all.find((x) => x.kind === 'checkin')!.body).toBe(`Pickleball tonight @ 8pm!\nStill in? Can’t make it? Tell me tonight to avoid cancel fees.\n\n${LINK}`);
     at(ctx, '2026-11-04T01:00:00Z');
     expect(kinds((await now(ctx)).all)).not.toContain('checkin');
   });
@@ -129,7 +126,7 @@ describe('Check-in: 4 or more in, from the night-before last call (25 hours befo
     expect(new Date(checkInOpensMs('2026-11-06T00:30:00.000Z', TZ)).toISOString()).toBe('2026-11-04T23:30:00.000Z');
   });
 
-  it('is for 4 or more in (not under 4), and says who is missing a number', async () => {
+  it('is for 4 or more in (not under 4), and is a group chat text at 6 too', async () => {
     const ctx = await group();
     const s = await on(ctx, '2026-11-03');
     await join(ctx, s.id, ['Alex', 'Blair', 'Casey', 'Devon']);
@@ -145,14 +142,7 @@ describe('Check-in: 4 or more in, from the night-before last call (25 hours befo
     await ctx.organizer.call('POST', `/api/admin/sessions/${s.id}/roster`, { playerId: ctx.byName.Emery, action: 'confirm' });
     await ctx.organizer.call('POST', `/api/admin/sessions/${s.id}/roster`, { playerId: ctx.byName.Frankie, action: 'confirm' }); // 6
     const c = (await now(ctx)).all.find((x) => x.kind === 'checkin')!;
-    expect(c.who).toBe('6 players');
-    // A number removed shows up as missing.
-    const d = await dash(ctx);
-    const blair = d.players.find((p: any) => p.name === 'Blair');
-    await ctx.organizer.call('PUT', `/api/admin/players/${blair.id}`, { name: 'Blair', phone: null, isRegular: true, isActive: true, canReceiveSubstituteInvites: true });
-    const c2 = (await now(ctx)).all.find((x) => x.kind === 'checkin')!;
-    expect(c2.missing).toEqual(['Blair']);
-    expect(c2.phones).toHaveLength(5);
+    expect(c.who).toBe('Group chat');
   });
 });
 
@@ -185,7 +175,7 @@ describe('Final price: no card on Home (Zip 184: Alex never sends it)', () => {
     const { all, d } = await now(ctx);
     expect(all.filter((x) => x.sessionId === s.id)).toEqual([]);
     const note = sessionTexts(d, d.sessions.find((x: any) => x.id === s.id)!, ctx.app.now).find((i) => i.id === 'final')!;
-    expect(note.body).toBe(`Pickleball Tue, Nov 3 is final: 6 played, $9 each. If you paid $14, the extra $5 is now credit on your account. ${LINK}`);
+    expect(note.body).toBe(`Pickleball tonight is final: 6 played, $9 each.\nIf you paid $14, the extra $5 is now credit on your account.\n\n${LINK}`);
   });
 });
 
@@ -214,13 +204,13 @@ describe('Payment reminder: a played game, someone unpaid, 7 or more days ago', 
     let c = all.find((x) => x.kind === 'pay')!;
     expect(c.who).toBe('1 player (Devon)');
     expect(c.phones).toEqual([phoneOf(d, 'Devon')]);
-    expect(c.body).toBe(`Hey Devon, you owe $14 for pickleball Thu Oct 29. Pay here: ${LINK}`); // past games keep their dates
+    expect(c.body).toBe(`Hey Devon, you owe $14 for pickleball Thu Oct 29.\nPay here:\n\n${LINK}`); // past games keep their dates
     await ctx.organizer.call('POST', `/api/admin/sessions/${s.id}/payment`, { playerId: ctx.byName.Casey, paid: false });
     ({ d, all } = await now(ctx));
     c = all.find((x) => x.kind === 'pay')!;
     expect(c.who).toBe('2 players');
     expect(c.phones.sort()).toEqual([phoneOf(d, 'Casey'), phoneOf(d, 'Devon')].sort());
-    expect(c.body).toBe(`Hey, you haven’t paid for pickleball yet. Pay here: ${LINK}`);
+    expect(c.body).toBe(`Hey, you haven’t paid for pickleball yet.\nPay here:\n\n${LINK}`);
     // Everyone paid: nothing.
     for (const n of ['Casey', 'Devon']) await ctx.organizer.call('POST', `/api/admin/sessions/${s.id}/payment`, { playerId: ctx.byName[n], paid: true });
     expect(kinds((await now(ctx)).all)).not.toContain('pay');

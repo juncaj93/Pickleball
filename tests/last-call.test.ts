@@ -1,7 +1,6 @@
 // Zip 8, item E: "Last call texts" (LAST_CALL_TEXTS, shared/lastCall.ts). Alex's rules for the night-before last call:
 // 4 or more in: a group chat text (no recipients) asking if everyone is still in and if anyone else is in;
 // 3 or fewer in: a group chat text "Only 3 in. We need 1 more or we cancel the court tonight." (Zip 131 wording).
-// Ships OFF: with the switch off every word is exactly what live sends today.
 import { describe, expect, it } from 'vitest';
 import { makeGoToken } from '../server/go';
 import { checkInTextLastCall, needPlayersTextLastCall, whichGame } from '../shared/lastCall';
@@ -51,12 +50,11 @@ describe('the words', () => {
   });
 });
 
-async function world(flag?: string) {
+async function world() {
   const app = new TestApp();
-  app.env = { ...app.env, CRON_SECRET: SECRET, GO_LINKS: 'on', SITE_URL: 'https://pickleball.juncaj.net', ...(flag ? { LAST_CALL_TEXTS: flag } : {}) };
+  app.env = { ...app.env, CRON_SECRET: SECRET, GO_LINKS: 'on', SITE_URL: 'https://pickleball.juncaj.net' };
   const ctx = await setupGroup(app);
   app.now = Date.parse('2026-11-02T17:00:00Z'); // Mon noon
-  await ctx.organizer.call('PUT', '/api/admin/texts-r2', { on: true });
   const dash = async (h: Record<string, string> = {}) => (await ctx.organizer.call('GET', '/api/admin/dashboard', undefined, h)).data;
   const tue = (await dash()).sessions.find((x: any) => new Date(x.startsAt).toLocaleDateString('en-CA', { timeZone: TZ }) === '2026-11-03');
   await ctx.organizer.call('PUT', `/api/admin/sessions/${tue.id}/booking`, { bookingStatus: 'booked' });
@@ -71,68 +69,23 @@ async function goBody(w: Awaited<ReturnType<typeof world>>, headers: Record<stri
   return res.data.body as string;
 }
 
-describe('the switch', () => {
-  it('ships off: the dashboard has no flag; Need players has the same words either way (Zip 131 round 2)', async () => {
+describe('one wording on the Telegram link and in the Text menu', () => {
+  it('under 4 in, then a 4th joins: Need players, then the check-in, both to the group chat with no recipients', async () => {
     const w = await world();
     for (const n of ['Blair', 'Casey', 'Devon']) await (await playerPhone(w, n)).call('POST', `/api/sessions/${w.tue.id}/join`, {});
     w.app.now = Date.parse('2026-11-02T23:05:00Z');
-    const d = await w.dash();
-    expect(d.lastCallTexts).toBeUndefined();
-    expect(d.lastCallTextsForAll).toBe(false);
     expect(await goBody(w)).toContain('Only 3 in. We need 1 more or we cancel the court tonight.');
-    const s = d.sessions.find((x: any) => x.id === w.tue.id);
-    expect(sessionTexts(d, s, w.app.now).find((i) => i.id === 'need')!.body).toContain('We need 1 more or we cancel the court tonight.');
-  });
-
-  it('this phone only (/admin?lastcall=on header): the new words on the alert link and in the Text menu, no recipients', async () => {
-    const w = await world();
-    const H = { 'X-Last-Call': 'on' };
-    for (const n of ['Blair', 'Casey', 'Devon']) await (await playerPhone(w, n)).call('POST', `/api/sessions/${w.tue.id}/join`, {});
-    w.app.now = Date.parse('2026-11-02T23:05:00Z');
-    expect(await goBody(w, H)).toContain("Only 3 in. We need 1 more or we cancel the court tonight.");
-    let d = await w.dash(H);
-    expect(d.lastCallTexts).toBe(true);
-    let need = sessionTexts(d, d.sessions.find((x: any) => x.id === w.tue.id), w.app.now).find((i) => i.id === 'need')!;
-    expect(need.body).toContain('or we cancel the court tonight.');
+    let d = await w.dash();
+    const need = sessionTexts(d, d.sessions.find((x: any) => x.id === w.tue.id), w.app.now).find((i) => i.id === 'need')!;
+    expect(need.body).toBe(await goBody(w));
     expect(need.chat).toBe(true);
-    expect(need.phones ?? []).toEqual([]);
-    // A 4th joins: the check-in, still to the group chat with no recipients.
+    expect(need.phones).toEqual([]);
     await (await playerPhone(w, 'Emery')).call('POST', `/api/sessions/${w.tue.id}/join`, {});
-    expect(await goBody(w, H)).toContain('Still in? Can’t make it? Tell me by 10 PM tonight to avoid cancel fees.');
-    d = await w.dash(H);
+    expect(await goBody(w)).toContain('Still in? Can’t make it? Tell me by 10 PM tonight to avoid cancel fees.');
+    d = await w.dash();
     const check = sessionTexts(d, d.sessions.find((x: any) => x.id === w.tue.id), w.app.now).find((i) => i.id === 'checkin')!;
-    expect(check.body).toContain('Still in? Can’t make it? Tell me by 10 PM tonight');
+    expect(check.body).toBe(await goBody(w));
     expect(check.chat).toBe(true);
-    expect(check.phones ?? []).toEqual([]);
-    // Other phones are unchanged.
-    expect(await goBody(w)).toContain('4 in so far. Want in? Join now.');
-  });
-
-  it('Settings row: on for everyone with no deploy, logged in Activity; off again: Need players unchanged', async () => {
-    const w = await world();
-    expect((await w.organizer.call('PUT', '/api/admin/last-call-switch', { on: true })).status).toBe(200);
-    w.app.now = Date.parse('2026-11-02T23:05:00Z');
-    expect((await w.dash()).lastCallTextsForAll).toBe(true);
-    expect(await goBody(w)).toContain("We need 4 more or we cancel the court tonight.");
-    const act = (await w.organizer.call('GET', '/api/admin/activity')).data.entries.map((e: any) => e.action);
-    expect(act).toContain('last_call_texts_on');
-    expect((await w.organizer.call('PUT', '/api/admin/last-call-switch', { on: false })).status).toBe(200);
-    expect(await goBody(w)).toContain('Only 0 in. We need 4 more or we cancel the court tonight.');
-  });
-
-  it('the kill switch (LAST_CALL_TEXTS = "off") wins over the Settings row and the private link', async () => {
-    const w = await world('off');
-    await w.organizer.call('PUT', '/api/admin/last-call-switch', { on: true });
-    w.app.now = Date.parse('2026-11-02T23:05:00Z');
-    expect((await w.dash({ 'X-Last-Call': 'on' })).lastCallTexts).toBeUndefined();
-    expect(await goBody(w, { 'X-Last-Call': 'on' })).toContain('Only 0 in. We need 4 more or we cancel the court tonight.');
-  });
-
-  it('with TEXTS_R2 off: Need players has the same words too (Zip 131 round 2)', async () => {
-    const w = await world();
-    await w.organizer.call('PUT', '/api/admin/texts-r2', { on: false });
-    await w.organizer.call('PUT', '/api/admin/last-call-switch', { on: true });
-    w.app.now = Date.parse('2026-11-02T23:05:00Z');
-    expect(await goBody(w)).toBe('Pickleball tomorrow @ 8pm!\nOnly 0 in. We need 4 more or we cancel the court tonight.\n\npickleball.juncaj.net');
+    expect(check.phones).toEqual([]);
   });
 });

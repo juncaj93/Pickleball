@@ -10,7 +10,6 @@ import { AUTO_DONE_TASK, AUTO_HOLD_TASK } from '../shared/autoFinalize';
 import { CANCEL_BY_HOURS } from '../shared/time';
 import { holidayFor } from '../shared/holidays';
 import { hasGuestColumns, SEAT_HEADS } from './guestSpot';
-import { textsR2Allowed } from '../shared/textsR2';
 import { COURTRESERVE_BOOKING_URL, COURTRESERVE_CANCEL_URL } from '../shared/settings';
 import { dueAlerts, MARK_NAMES, markKey, mayAlertSoon, nextTasks, type TaskOptions, type TaskSession } from '../shared/tasks';
 import { type AlertRow, connected, deliver, PAUSED_PREFIX, prefsOf, TIMEOUT_ERROR } from './alerts';
@@ -23,7 +22,6 @@ import { HttpError } from './http';
 import { isPretend } from './pretend';
 import { getSession, type GroupRow, loadCancelCharges, loadRoster, organizerIdOf, PRICE_LOCK_TASK, type SessionRow, settingsOf, visibleFrom } from './repo';
 import { loadLedger } from './credit';
-import { TEXTS_R2_TASK, textsR2ForAlerts } from './textsR2';
 import { HIDDEN_GAME_TASK, MONEY_REWORK_TASK, sessionHasMoney } from './moneyRework';
 import { moneyReworkAllowed } from '../shared/moneyRework';
 import * as v from './validate';
@@ -210,9 +208,7 @@ export async function smartTestAlert(ctx: Ctx) {
       .first<{ id: string; starts_at: string }>();
     if (next) link = `${siteUrlOf(ctx)}/go/${await makeGoToken(ctx.env.CRON_SECRET, next.id, next.starts_at, ctx.nowMs, true)}`;
   }
-  // With TEXTS_R2 on for everyone the real alerts read "Tomorrow: ..." (the test follows the same switch, so it shows what the real ones say).
-  const sample = (await textsR2ForAlerts(ctx, group.id)) ? 'Tomorrow' : 'Tuesday';
-  const text = `TEST smart alert from Pickleball. Nothing to do. Real ones look like: "${sample}: 3 players in, need a 4th. Text the group: ${link}"`;
+  const text = `TEST smart alert from Pickleball. Nothing to do. Real ones look like: "Tomorrow: 3 players in, need a 4th. Text the group: ${link}"`;
   const sent = await deliver(ctx, group.id, text);
   if (!sent.ok) throw new HttpError(502, 'telegram_failed', sent.error);
   return { ok: true };
@@ -271,14 +267,12 @@ async function tickJobs(ctx: Ctx, watch: TickWatch): Promise<TickResult> {
   const theGroup = '(SELECT id FROM groups ORDER BY created_at LIMIT 1)';
   const crAllowed = courtReserveSyncAllowed(ctx.env.COURTRESERVE_SYNC);
   const cleanupAllowed = alertsCleanupAllowed(ctx.env.ALERTS_CLEANUP);
-  const [groupRows, alertRows, offRows, sessionRows, textsR2Rows, reworkRows, ...more] = await ctx.db.batch([
+  const [groupRows, alertRows, offRows, sessionRows, reworkRows, ...more] = await ctx.db.batch([
     ctx.db.prepare('SELECT * FROM groups ORDER BY created_at LIMIT 1'),
     ctx.db.prepare(`SELECT * FROM organizer_alerts WHERE group_id = ${theGroup}`),
     ctx.db.prepare(`SELECT 1 AS x FROM task_log WHERE group_id = ${theGroup} AND kind = 'off' LIMIT 1`),
     // Every game ending after the look-back; the first-date rule is applied below, only to games that pass the quick check.
     ctx.db.prepare(`SELECT * FROM sessions WHERE group_id = ${theGroup} AND ends_at > ? ORDER BY starts_at`).bind(new Date(ctx.nowMs - LOOK_BACK_MS).toISOString()),
-    // TEXTS_R2 "on for everyone": read in the same trip (the clock follows the switch for everyone, never a phone's private link).
-    ctx.db.prepare(`SELECT 1 AS x FROM task_log WHERE group_id = ${theGroup} AND session_id IS NULL AND task = '${TEXTS_R2_TASK}' AND kind = 'mark' LIMIT 1`),
     // MONEY_REWORK "on for everyone", same trip: a game hidden from the lists sends no alerts (the clock follows the switch for everyone).
     ctx.db.prepare(`SELECT 1 AS x FROM task_log WHERE group_id = ${theGroup} AND session_id IS NULL AND task = '${MONEY_REWORK_TASK}' AND kind = 'mark' LIMIT 1`),
     // Zip 21 "Error alerts", same trip, only while set up (not set up: the trip is exactly as before).
@@ -309,7 +303,7 @@ async function tickJobs(ctx: Ctx, watch: TickWatch): Promise<TickResult> {
     if (watch.on) ctx.waitUntil(reportError(ctx.env, ctx.url, ctx.nowMs, { kind: 'clock', job: 'auto finalize' }).catch(() => null));
   }
   try {
-    const result = await tickRest(ctx, group, { alertRows, offRows, sessionRows, textsR2Rows, reworkRows, crRows }, outbox);
+    const result = await tickRest(ctx, group, { alertRows, offRows, sessionRows, reworkRows, crRows }, outbox);
     if (outbox && outbox.size > 0) {
       const f = await outbox.flush(ctx, group.id, group.timezone);
       return { ...result, sent: result.sent + f.sent, failed: result.failed + f.failed };
@@ -326,10 +320,10 @@ type BatchRows = Awaited<ReturnType<D1Database['batch']>>[number];
 async function tickRest(
   ctx: Ctx,
   group: GroupRow,
-  r: { alertRows: BatchRows; offRows: BatchRows; sessionRows: BatchRows; textsR2Rows: BatchRows; reworkRows: BatchRows; crRows: BatchRows | undefined },
+  r: { alertRows: BatchRows; offRows: BatchRows; sessionRows: BatchRows; reworkRows: BatchRows; crRows: BatchRows | undefined },
   outbox: GameOutbox | null,
 ): Promise<TickResult> {
-  const { alertRows, offRows, sessionRows, textsR2Rows, reworkRows } = r;
+  const { alertRows, offRows, sessionRows, reworkRows } = r;
   const crSwitch = r.crRows;
   // Zip 123 item 1: the Eastern dates the calendar shows a booking on (only with Alerts cleanup on and the sync on): booking pings stay quiet.
   let calendarDays: Set<string> | null = null;
@@ -359,13 +353,11 @@ async function tickRest(
   await tickGameText(ctx, group, sessionRows.results as unknown as SessionRow[], outbox);
 
   const settings = settingsOf(group);
-  const textsR2 = textsR2Allowed(ctx.env.TEXTS_R2) && textsR2Rows.results.length > 0;
   const cleanup = outbox !== null;
   const o = {
     tz: group.timezone,
     bookingLeadDays: settings.bookingLeadDays,
     defaultDeadlineHours: CANCEL_BY_HOURS, // Zip 76: one clock, start minus 12 hours
-    ...(textsR2 ? { textsR2: true } : {}),
     ...(cleanup ? { cleanup: true } : {}),
   };
   // Quick check first (plain arithmetic, see mayAlertSoon): only games that could have an alert due now go on.
@@ -422,7 +414,7 @@ async function tickRest(
     ctx.nowMs,
     sessions.map((s) => taskSessionOf(s, countOf.get(s.id) ?? 0, group.timezone, bookedAt.get(s.id) ?? null)),
     markSet,
-    { ...(await goLinks(ctx, taskOptions(ctx, group), sessions)), ...(textsR2 ? { textsR2: true } : {}), ...(cleanup ? { cleanup: true } : {}) },
+    { ...(await goLinks(ctx, taskOptions(ctx, group), sessions)), ...(cleanup ? { cleanup: true } : {}) },
   );
   const startOf = new Map(sessions.map((s) => [s.id, s.starts_at]));
   // Zip 123 item 1: a booking ping (the heads-up and the reminder) never goes for a game whose date the calendar shows a booking on.

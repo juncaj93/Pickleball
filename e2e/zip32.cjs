@@ -128,75 +128,10 @@ async function main() {
     });
     await page.waitForTimeout(250);
   };
-  const setSwitch = (on) => call('PUT', '/api/admin/players-sheet-redo-switch', { on });
   const sheet = (page) => page.locator('dialog.sheet[open]').first();
   const row = (page, name) => page.locator(`dialog.sheet[open] [data-ps-row="${name}"]`);
 
-  // ================================================================ the switch
-  await check('the switch ships OFF in the world, then the Settings row is the TOP row and turns it on for everyone (no deploy)', async () => {
-    // The preview world has it on (PREVIEW SWITCHES RULE); a live site starts with it off: here it is switched off first.
-    assert((await dash()).playersSheetRedoForAll === true, 'the preview world should have the row on');
-    assert((await setSwitch(false)).ok, 'switch off');
-    assert((await dash()).playersSheetRedo === undefined, 'off after the Settings row is off');
-    const { ctx, page } = await openAdmin();
-    await page.locator('.tabbar button', { hasText: 'Settings' }).click();
-    await page.waitForTimeout(400);
-    for (const s of await page.locator('details > summary').all()) await s.click().catch(() => {});
-    const first = await page.locator('#switches [data-row], [data-switches-tidy] [data-row]').evaluateAll((els) => els.map((e) => e.getAttribute('data-row')).filter((k) => k !== 'earlyBirdAll' && k !== 'overachieverAll' && k !== 'courtReserveAll' && k !== 'tournamentsAll' && k !== 'quickTourneyAll' && k !== 'moneyNoteAll' && k !== 'alertsCleanupAll' && k !== 'venmoAutoPaidAll' && k !== 'autoFinalizeAll' && k !== 'guestSpotAll' && k !== 'venueAlertAll' && k !== 'christmasSkinAll' && k !== 'cheaperFixAll' && k !== 'homeScreenTipAll' && k !== 'gameDayTextAll').slice(0, 4));
-    // (Zip 35's Tap guard fix, Zip 34's Check-in pay line row and Zip 31's Extended time row are newer and sit on top of it. The Tournaments and Money change note rows are newer still.)
-    assert(first[0] === 'tapGuardFixAll' && first[1] === 'checkInPayAll' && first[2] === 'playersSheetRedoAll' && first[3] === 'extendedTimeAll', `newest first: ${first}`);
-    const r = page.locator('[data-row="playersSheetRedoAll"]');
-    assert(/Players sheet redo/.test(await r.innerText()), 'row label');
-    assert(!(await r.locator('input[type=checkbox]').isChecked()), 'the row starts off');
-    await r.locator('label').click();
-    await page.waitForTimeout(900);
-    assert((await dash()).playersSheetRedoForAll === true, 'on for everyone after the tap');
-    await ctx.close();
-  });
-
-  await check('OFF: the money cell opens the old sheet, exactly as before (Confirmed chips, Remove buttons, Add someone with Give spot); Zip 87: no Players in the gear menu', async () => {
-    assert((await setSwitch(false)).ok, 'switch off');
-    const { ctx, page } = await openAdmin();
-    await openByMoneyCell(page, g1.id);
-    const dlg = sheet(page);
-    assert((await dlg.locator('[data-players-sheet]').count()) === 0, 'the new sheet showed with the switch off');
-    assert(/Players ·/.test(await dlg.locator('h2').first().innerText()), 'old title');
-    assert((await dlg.getByRole('button', { name: 'Remove', exact: true }).count()) >= 2, 'old pink Remove buttons');
-    assert((await dlg.getByRole('heading', { name: 'Add someone' }).count()) === 1, 'old Add someone list');
-    assert((await dlg.getByRole('button', { name: 'Give spot' }).count()) >= 3, 'old Give spot buttons');
-    assert(!/Remind/.test(await dlg.innerText()), 'no Remind on the old sheet');
-    await closeSheets(page);
-    // Zip 87 (Alex): the gear menu has no Players row any more (the money cell / paid pill is the way in, checked above).
-    await cardOf(page, g1.id).getByRole('button', { name: /^Game menu for/ }).click();
-    assert((await page.getByRole('menuitem', { name: 'Players', exact: true }).count()) === 0, 'no Players row in the gear menu');
-    await ctx.close();
-  });
-
-  await check('the private link for one phone: /admin?playerssheet=on opens the new sheet with the row OFF (and stays for that phone); =off ends it', async () => {
-    assert((await setSwitch(false)).ok, 'switch off');
-    const { ctx, page } = await openAdmin({ url: '/admin?playerssheet=on' });
-    await openByMoneyCell(page, g1.id);
-    assert((await sheet(page).locator('[data-players-sheet]').count()) === 1, 'the private link did not turn it on');
-    await closeSheets(page);
-    await page.goto(BASE + '/admin');
-    await page.locator('article[data-r2-card]').first().waitFor();
-    await openByMoneyCell(page, g1.id);
-    assert((await sheet(page).locator('[data-players-sheet]').count()) === 1, 'it should stay on for that phone');
-    await closeSheets(page);
-    await page.goto(BASE + '/admin?playerssheet=off');
-    await page.locator('article[data-r2-card]').first().waitFor();
-    await openByMoneyCell(page, g1.id);
-    assert((await sheet(page).locator('[data-players-sheet]').count()) === 0, '=off did not end it');
-    await ctx.close();
-    // Another phone never had it.
-    const b = await openAdmin();
-    await openByMoneyCell(b.page, g1.id);
-    assert((await sheet(b.page).locator('[data-players-sheet]').count()) === 0, 'another phone should not see it');
-    await b.ctx.close();
-  });
-
   // ================================================================ the new sheet
-  assert((await setSwitch(true)).ok, 'switch on');
 
   // ================================================================ strict clipping (the Zip 18 rule)
   // (Quinn stays out on purpose: the sheet still needs a name to tap.)
@@ -446,7 +381,7 @@ async function main() {
     // Nothing else opens a roster sheet.
     const src = readFileSync(path.join(ROOT, 'src/pages/admin/GameMenu.tsx'), 'utf8') + readFileSync(path.join(ROOT, 'src/pages/admin/CardR2.tsx'), 'utf8') + readFileSync(path.join(ROOT, 'src/pages/admin/Sessions.tsx'), 'utf8');
     const openers = (src.match(/open\('roster'/g) || []).length;
-    assert(openers === 3, `places that open the roster sheet: ${openers} (the classic card, the round-2 card, the gear on a canceled game)`);
+    assert(openers === 2, `places that open the roster sheet: ${openers} (the card, the gear on a canceled game)`);
   });
 
   // ================================================================ Part A

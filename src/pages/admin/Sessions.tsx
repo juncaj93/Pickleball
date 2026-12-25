@@ -1,15 +1,8 @@
 import { MAX_PLAYERS_LIMIT } from '../../../shared/spots';
-import { crOn } from './CourtReserveCards';
 import { calendarHasNewTime } from './courtAsk';
-import { dateKeyOf } from '../../../shared/bookingHours';
-import { holidayCovered } from '../../../shared/venueHours';
 import { useEffect, useState } from 'react';
-import { rosterLine } from '../../../shared/guestSpot';
 import type { AdminRosterEntry, AdminSessionView } from '../../../shared/api';
 import {
-  canceledMessage,
-  movedMessage,
-  deadlineAlertMessage,
   siteAddress,
   smsHref,
 } from '../../../shared/messages';
@@ -17,42 +10,34 @@ import { isIOS } from '../../lib';
 import { CHARGE_ASK_HOURS, reopenRequestedReason } from '../../../shared/credit';
 import { formatPrice, parseDollars } from '../../../shared/money';
 import { COURTRESERVE_BOOKING_URL, COURTRESERVE_CANCEL_URL, DEFAULT_VENUE_NAME } from '../../../shared/settings';
-import { DateTile, HolidayPill } from '../PlayerHome';
-import { adminTileDay } from '../../zip7';
 import { ClearChoices, EditableDraft, lateFeeLine, PlayersText } from './LateFees';
 import { lateCancelText } from './textMenu';
 import { feeSplitPrice } from '../../../shared/lateFees';
-import { cancelByCardLine, cancelByIso, cancelByShort, cardTime, formatTime, formatShortDate, ordinal, weekFade } from '../../../shared/time';
+import { cancelByIso, cancelByShort, formatShortDate } from '../../../shared/time';
 import { api, ApiError, useNow } from '../../lib';
 import { BANNER_TIMING } from '../../ui';
 import { flushHold, startHold, undoHold, UNDO_MS } from '../../hold';
 import { AlertCard } from '../../AlertCard';
 import { useX } from './alertDismiss';
 import { confirmAlertKey, confirmAlertSig } from './alertDismissCore';
-import { Chip, ConfirmDialog, CourtIcon, CourtReserveLink, Notice, PlayersLine, Sheet, SmsDraft, useToast } from '../../ui';
-import { useInstant } from '../../InstantTaps';
-import { type CourtKind, type CourtSwitch as CourtSwitchValue, courtStatus, courtSwitchOf } from '../../../shared/court';
+import { Chip, ConfirmDialog, CourtIcon, CourtReserveLink, Notice, Sheet, SmsDraft, useToast } from '../../ui';
+import { type CourtKind } from '../../../shared/court';
 import { type AdminCtx } from '../Admin';
-import { CourtSwitch } from './CourtSwitch';
 import { EditGameForm } from './onTap';
 import { SessionCardR2 } from './CardR2';
-import { GameMenu } from './GameMenu';
 import { QuickSheets } from './QuickTourney';
 import { reach, reminderText } from './textMenu';
 import { markTask } from './DoNowCard';
-import { isPlayed, lateDropsAll } from './todo';
+import { isPlayed } from './todo';
 import '../../credit-session.css';
 import '../../admin-cards.css';
-import { stillInText, tsClass, tsKind, tsTime, useCourtFlip, type TsKind } from '../../timeShift';
 import { canceledCreditTextR2, movedTextR2, stillInTextR2 } from '../../../shared/textsR2';
-import { RollText, useJustChanged, useLiveChanged } from '../../motion';
 
 export type SheetKind = 'edit' | 'roster' | 'payments' | 'cancel' | 'canceled' | 'moved' | 'moved_set' | 'you_out' | 'quick';
 
 export { useAction } from './action';
 import { opTap, useAction } from './action';
 import { viewFlat, viewPrice } from '../../../shared/gameLength';
-import { ShortGameTilePill } from './ShortGame';
 import { PlayersSheet } from './PlayersSheet';
 
 /**
@@ -60,122 +45,7 @@ import { PlayersSheet } from './PlayersSheet';
  * about, so its card says it and carries the Book button. With "Admin screens, round 2" on, the card is drawn by CardR2.tsx.
  */
 export function SessionCard({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSessionView; courtNeed?: boolean }) {
-  if (ctx.d.adminR2 === true) return <SessionCardR2 ctx={ctx} s={s} courtNeed={courtNeed} />;
-  return <SessionCardClassic ctx={ctx} s={s} courtNeed={courtNeed} />;
-}
-
-function SessionCardClassic({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSessionView; courtNeed?: boolean }) {
-  const tz = ctx.d.group.timezone;
-  const now = useNow();
-  const live = !s.state.flags.canceled && !s.state.flags.started;
-  const court = courtStatus(
-    { ...s, canceled: s.state.flags.canceled, started: s.state.flags.started, past: s.state.flags.past, bookingOpen: s.state.flags.bookingWindowOpen },
-    tz,
-  );
-  // A canceled game shows why, when the organizer said: "Canceled - Thanksgiving".
-  if (s.state.flags.canceled && s.cancelReason && s.courtState !== 'not_opened') court.text = `Canceled - ${s.cancelReason}`;
-  const later = court.kind === 'later';
-  const switchValue = courtSwitchOf(s);
-  // The switch shows until the game is over. Canceled, started and played games show the gray reason line instead.
-  const showSwitch = !s.state.flags.canceled && !s.state.flags.past && !s.state.flags.started;
-  const start = cardTime(s.startsAt, s.endsAt, tz).start;
-  const cancelBy = live ? cancelByCardLine(s.startsAt, now, tz) : null;
-  const inCount = s.payableCount;
-  // "Time may shift": the court on the tile's border and the time under it (TIME_SHIFT).
-  const ts: TsKind | null = tsKind(court.kind, false);
-  const flip = useCourtFlip(`admin-${s.id}`, ts);
-  // Motion, live changes only: someone joined or dropped (the card blinks a light green), someone paid (the pill flashes).
-  const whoKey = s.roster.filter((r) => r.status === 'confirmed' || r.status === 'waitlisted').map((r) => `${r.playerId}:${r.status}`).join(',');
-  const whoChanged = useLiveChanged(whoKey);
-  const paidFlash = useLiveChanged(s.paidCount);
-  const blink = whoChanged || paidFlash;
-  // The time under the date tile fades quickly when it changes (an Edit game save).
-  const timeFade = useJustChanged(start, 300);
-  return (
-    <article id={`session-${s.id}`} tabIndex={-1} className={`card scard court-${court.kind}${blink ? ' m-blink' : ''}`} data-court={court.kind} data-switch={switchValue} data-fade={weekFade(s.startsAt, now, tz) || undefined} data-remind={s.state.flags.bookingPromptDue || undefined} aria-labelledby={`as-${s.id}`}>
-      <div className="scard-main">
-        <div className="scard-tilecol">
-          <DateTile iso={s.startsAt} tz={tz} ts={tsClass(ts, flip)} day={adminTileDay(ctx.d, s)} />
-          <div className={`scard-time${tsClass(ts, flip)}${timeFade ? ' m-time-fade' : ''}`} data-card-time data-ts={ts ?? undefined} aria-hidden="true">
-            {tsTime(start, ts)}
-          </div>
-          <ShortGameTilePill ctx={ctx} s={s} />
-        </div>
-        <div className="scard-body">
-          <h2 id={`as-${s.id}`} className="sr-only">
-            {formatShortDate(s.startsAt, tz)}, {formatTime(s.startsAt, tz)}
-          </h2>
-          <div className="scard-top">
-            {showSwitch ? <CardSwitch ctx={ctx} s={s} value={switchValue} /> : <div className="court-line top-line">{courtLine(court)}</div>}
-            <div className="card-icons">
-              {!isPlayed(s) && <GameMenu ctx={ctx} s={s} />}
-            </div>
-          </div>
-          {showSwitch && later && <div className="court-sub small muted">{court.text}</div>}
-          {s.hiddenFromPlayers && s.state.flags.canceled && ctx.d.adminV2 === true && (
-            <div className="small muted hidden-tag" data-hidden-tag>
-              Not shown to players
-            </div>
-          )}
-          {courtNeed && !s.state.flags.canceled && (
-            <div className="court-need" data-court-need>
-              Court still needs to be booked
-            </div>
-          )}
-          {s.note && (
-            <div className="game-note">
-              {s.note}
-            </div>
-          )}
-          {s.holiday && <HolidayControl ctx={ctx} s={s} />}
-          {lateDropsAll(s).length > 0 && (
-            <div className="late-line">
-              <span className="late-tag">Late drop</span> {lateDropsAll(s).map((r) => `${r.name} ${formatTime(r.lateDropAt!, tz)}`).join(', ')}
-            </div>
-          )}
-          {!s.state.flags.canceled && (
-            <PlayersLine
-              {...(() => {
-                // Zip 42 "Guest spot": each guest right after its host (no guest: the plain names, as before).
-                const a = rosterLine(s.roster);
-                return { names: a.names, ...(a.guestAt ? { guestAt: a.guestAt } : {}) };
-              })()}
-              everyone={ctx.d.players.map((p) => p.name)}
-              after={live && !crOn(ctx.d) ? <OrganizerInOut ctx={ctx} s={s} /> : undefined}
-            />
-          )}
-          {s.timeCheck && ctx.d.timeShift !== false && <TimeCheck ctx={ctx} s={s} />}
-          {(inCount > 0 || cancelBy) && !s.state.flags.canceled && (
-            <div className="card-meta">
-              {inCount > 0 && (
-                <button
-                  type="button"
-                  className={`paid-pill${paidFlash ? ' m-flash' : ''}`}
-                  data-all-paid={s.paidCount === inCount ? 'yes' : undefined}
-                  aria-label={`${s.paidCount} of ${inCount} paid. Open the players list.`}
-                  onClick={() => ctx.open('roster', s.id)}
-                >
-                  <span>
-                    <RollText text={`${s.paidCount} of ${inCount} paid`} />
-                  </span>
-                </button>
-              )}
-              {cancelBy && <span className="cancel-by-soon">{cancelBy}</span>}
-            </div>
-          )}
-        </div>
-      </div>
-      {courtNeed && !s.state.flags.canceled && (
-        <div className="court-need-btn">
-          {/* The same link, words and look as the "Book a court" pill above the games. */}
-          <CourtReserveLink href={COURTRESERVE_BOOKING_URL} small>
-            Book a court
-          </CourtReserveLink>
-        </div>
-      )}
-      {s.state.flags.shortOnPlayers && <ShortPanel ctx={ctx} s={s} />}
-    </article>
-  );
+  return <SessionCardR2 ctx={ctx} s={s} courtNeed={courtNeed} />;
 }
 
 /**
@@ -186,69 +56,41 @@ export function TimeCheck({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
   const tz = ctx.d.group.timezone;
   const c = s.timeCheck!;
   // TEXTS_R2: "Pickleball tomorrow is confirmed @ 7:30pm!" with line breaks. Off: the words as they were.
-  const body = ctx.d.textsR2 === true ? stillInTextR2(s.startsAt, tz, Date.parse(ctx.d.now), siteAddress(ctx.d.group.playerLink)) : stillInText(s.startsAt, tz, siteAddress(ctx.d.group.playerLink));
+  const body = stillInTextR2(s.startsAt, tz, Date.parse(ctx.d.now), siteAddress(ctx.d.group.playerLink));
   const one = c.waiting.length === 1 ? c.waiting[0] : null;
   // Zip 193: the X, with the same memory as the line on the round 2 card (CardR2.tsx).
   const x = useX()(confirmAlertKey(s.id), confirmAlertSig(s.startsAt, c.waiting.map((w) => w.playerId)));
   if (x.gone) return null;
   // Zip 11, Alert cards: a purple (texting) card inside the game card: "Confirmed 2 of 3", "Waiting on Dan", Text Dan (one Text per person).
-  if (ctx.d.alertCards === true) {
-    return (
-      <AlertCard
-        as="div"
-        tone="purple"
-        icon="clock"
-        className="ts-check-ac"
-        onX={x.onX}
-        data={{ 'data-time-check': true }}
-        title={`Confirmed ${c.confirmedCount} of ${c.inCount}`}
-        sub={c.waiting.length > 0 ? `Waiting on ${c.waiting.map((w) => w.name).join(', ')}` : undefined}
-        action={
-          one ? (
-            <a className="ac-btn" href={smsHref(one.phone, body, isIOS)} aria-label={`Text ${one.name}: ${body}`}>
-              Text {one.name}
-            </a>
-          ) : undefined
-        }
-        actions={
-          c.waiting.length > 1 ? (
-            <>
-              {c.waiting.map((w) => (
-                <a key={w.playerId} className="ac-btn ts-pill" href={smsHref(w.phone, body, isIOS)} aria-label={`Text ${w.name}: ${body}`}>
-                  Text {w.name}
-                </a>
-              ))}
-            </>
-          ) : undefined
-        }
-      />
-    );
-  }
   return (
-    <div className="ts-check" data-time-check>
-      <span className="ts-count">
-        Confirmed {c.confirmedCount} of {c.inCount}
-      </span>
-      {one && (
-        <div className="ts-waiting">
-          <span className="ts-name">Waiting on {one.name}</span>
-          <a className="btn small secondary" href={smsHref(one.phone, body, isIOS)} aria-label={`Text ${one.name}: ${body}`}>
-            Text
+    <AlertCard
+      as="div"
+      tone="purple"
+      icon="clock"
+      className="ts-check-ac"
+      onX={x.onX}
+      data={{ 'data-time-check': true }}
+      title={`Confirmed ${c.confirmedCount} of ${c.inCount}`}
+      sub={c.waiting.length > 0 ? `Waiting on ${c.waiting.map((w) => w.name).join(', ')}` : undefined}
+      action={
+        one ? (
+          <a className="ac-btn" href={smsHref(one.phone, body, isIOS)} aria-label={`Text ${one.name}: ${body}`}>
+            Text {one.name}
           </a>
-        </div>
-      )}
-      {/* Several waiting: one compact row, a small Text button per person (it names them). */}
-      {c.waiting.length > 1 && (
-        <div className="ts-waiting-many">
-          <span className="ts-name">Waiting on</span>
-          {c.waiting.map((w) => (
-            <a key={w.playerId} className="btn small secondary ts-pill" href={smsHref(w.phone, body, isIOS)} aria-label={`Text ${w.name}: ${body}`}>
-              Text {w.name}
-            </a>
-          ))}
-        </div>
-      )}
-    </div>
+        ) : undefined
+      }
+      actions={
+        c.waiting.length > 1 ? (
+          <>
+            {c.waiting.map((w) => (
+              <a key={w.playerId} className="ac-btn ts-pill" href={smsHref(w.phone, body, isIOS)} aria-label={`Text ${w.name}: ${body}`}>
+                Text {w.name}
+              </a>
+            ))}
+          </>
+        ) : undefined
+      }
+    />
   );
 }
 
@@ -263,114 +105,20 @@ export function courtLine(court: { kind: string; text: string }) {
   );
 }
 
-/** The card's one-tap switch. Shows the tap at once, saves it, and puts it back if the save fails. */
-export function CardSwitch({ ctx, s, value }: { ctx: AdminCtx; s: AdminSessionView; value: CourtSwitchValue }) {
-  const { busy, run, pending } = useAction(ctx);
-  const [picked, setPicked] = useState<CourtSwitchValue | null>(null);
-  const shown = picked ?? value;
-  return (
-    <CourtSwitch
-      value={shown}
-      // Instant taps: the switch shows the tap at once and waits (pending) while it saves, as it always did with `busy`.
-      disabled={busy || pending('court')}
-      label={`Court status for ${formatShortDate(s.startsAt, ctx.d.group.timezone)}`}
-      onPick={async (to) => {
-        setPicked(to);
-        // (Undo on admin toasts lives on the round 2 switch, CardR2.tsx, the one live uses; this older one is unchanged.)
-        await run(() => api('POST', `/api/admin/sessions/${s.id}/court-status`, { status: to }), to === 'booked' ? 'Court booked' : 'Court not booked', { key: 'court' });
-        setPicked(null);
-      }}
-    />
-  );
-}
-
 /**
  * The organizer playing: a small gray "I'm in" at the right end of the
  * players row (never a second green button), which turns into "✓ You're in"
  * with a small "Out". Real sign-ups under their name from Settings, with the
  * same rules as everyone.
  */
-/** The organizer's own seat on one game: are they in, and the one tap that flips it (same rules as everyone). */
-export function useOrganizerInOut(ctx: AdminCtx, s: AdminSessionView) {
-  const { busy, run } = useAction(ctx);
-  const toast = useToast();
-  const me = ctx.d.me;
-  const mine = me ? s.roster.find((r) => r.playerId === me.id && (r.status === 'confirmed' || r.status === 'waitlisted')) : undefined;
-  const day = formatShortDate(s.startsAt, ctx.d.group.timezone);
-  const set = (goingIn: boolean) =>
-    run(async () => {
-      const res = await api<{ result: string; position?: number }>('POST', `/api/admin/sessions/${s.id}/me`, { in: goingIn });
-      toast(!goingIn ? "You’re out" : res.result === 'waitlisted' ? `You’re ${ordinal(res.position ?? 1)} on the waitlist` : "You’re in");
-    });
-  return { busy, mine, day, set };
-}
-
-/**
- * The organizer playing: a small gray "I'm in" at the right end of the
- * players row (never a second green button), which turns into "✓ You're in"
- * with a small "Out". Real sign-ups under their name from Settings, with the
- * same rules as everyone.
- */
-function OrganizerInOut({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
-  const { busy, mine, day, set } = useOrganizerInOut(ctx, s);
-  if (!mine) {
-    return (
-      <button className="btn small secondary me-in" disabled={busy} aria-label={`I’m in for ${day}`} onClick={() => set(true)}>
-        {busy ? 'Saving…' : "I’m in"}
-      </button>
-    );
-  }
-  return (
-    <span className="me-state">
-      <span className="me-in-text">{mine.status === 'confirmed' ? "You’re in" : 'Waitlist'}</span>
-      <button className="link-btn me-out" disabled={busy} aria-label={`Out of ${day}`} onClick={() => set(false)}>
-        Out
-      </button>
-    </span>
-  );
-}
 
 /** "Hide this game": puts a game the organizer showed back out of the players' lists. */
-export function HideAgain({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
-  const { busy, run } = useAction(ctx);
+export function HideAgain({ s }: { ctx: AdminCtx; s: AdminSessionView }) {
+  const { busy, run } = useAction();
   return (
     <button className="btn small secondary" disabled={busy} onClick={() => run(() => api('POST', `/api/admin/sessions/${s.id}/show`, { shown: false }), 'Hidden again')}>
       Hide this game
     </button>
-  );
-}
-
-/**
- * Holiday pill for the organizer: "Election Day · check hours" with
- * "Hours OK" (read aloud as "Venue is open normal hours"). Once confirmed it shows "✓ Election Day"
- * with Undo. Saved on the session, so it holds on every device.
- */
-export function HolidayControl({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
-  const { busy, run } = useAction(ctx);
-  if (!s.holiday) return null;
-  // Zip 81: a one-day special hours entry on this date already says the venue's hours: no question.
-  if (ctx.d.bookingHours === true && holidayCovered(ctx.d.group.venueHours, dateKeyOf(Date.parse(s.startsAt), ctx.d.group.timezone))) {
-    return (
-      <div className="holiday-actions" data-holiday="covered">
-        <HolidayPill name={s.holiday} />
-      </div>
-    );
-  }
-  const set = (ok: boolean) =>
-    run(() => api('POST', `/api/admin/sessions/${s.id}/holiday-hours`, { ok }), ok ? 'Venue hours confirmed' : 'Undone');
-  return (
-    <div className="holiday-actions">
-      <HolidayPill name={s.holiday} venueNote confirmed={s.holidayHoursOk} />
-      {s.holidayHoursOk ? (
-        <button className="link-btn" disabled={busy} onClick={() => set(false)}>
-          Undo
-        </button>
-      ) : (
-        <button className="link-btn" disabled={busy} onClick={() => set(true)} aria-label="Venue is open normal hours">
-          Hours OK
-        </button>
-      )}
-    </div>
   );
 }
 
@@ -382,97 +130,46 @@ export function HolidayControl({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView 
 export function ShortPanel({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
   const tz = ctx.d.group.timezone;
   const now = useNow();
-  const { busy, run } = useAction(ctx);
+  const { busy, run } = useAction();
   const passed = Date.parse(cancelByIso(s.startsAt)) <= now;
   const booked = s.bookingStatus === 'booked';
   // Zip 11, Alert cards: the same words and the same four buttons as one card under the game: red before the cancel-by time
   // (a deadline), gray once it passed.
-  if (ctx.d.alertCards === true) {
-    return (
-      <AlertCard
-        as="div"
-        tone={passed ? 'gray' : 'red'}
-        className="short-ac"
-        data={{ 'data-short-panel': true }}
-        title={`${s.confirmedCount} going, ${s.state.flags.playersNeeded} more needed`}
-        sub={passed ? (booked ? 'The cancellation deadline passed, so canceling the court may not be free.' : 'The cancellation deadline passed.') : `Reschedule or cancel by ${cancelByShort(s.startsAt, tz)}.`}
-        subTone={passed ? undefined : 'red'}
-        actions={
-          <>
-            <button className="ac-btn ac-out" disabled={busy} onClick={() => ctx.open('edit', s.id)}>
-              Edit
-            </button>
-            <button className="ac-btn ac-out" data-ac-tone="red" disabled={busy} onClick={() => ctx.open('cancel', s.id)}>
-              Cancel
-            </button>
-            <button
-              className="ac-btn ac-out"
-              data-ac-tone="gray"
-              disabled={busy}
-              onClick={() => run(() => api('POST', `/api/admin/sessions/${s.id}/decision`, { decision: 'keep' }), 'Keeping it as is')}
-            >
-              Keep
-            </button>
-            {booked && (
-              <a className="ac-btn ac-wide" data-ac-tone="blue" href={COURTRESERVE_CANCEL_URL} target="_blank" rel="noopener noreferrer">
-                Cancel court
-                <span className="sr-only"> (opens CourtReserve)</span>
-              </a>
-            )}
-          </>
-        }
-      >
-        {!passed && ctx.d.textsR2 !== true && (
-          <details className="ac-extra">
-            <summary className="small" style={{ cursor: 'pointer', minHeight: 44, display: 'flex', alignItems: 'center' }}>
-              Text this alert to yourself
-            </summary>
-            <SmsDraft to="You" phone={null} body={deadlineAlertMessage(s, tz, cancelByIso(s.startsAt))} />
-          </details>
-        )}
-      </AlertCard>
-    );
-  }
   return (
-    <div className="stack">
-      <p className="small">
-        <strong>{s.confirmedCount} going.</strong> {s.state.flags.playersNeeded} more needed.{' '}
-        {passed
-          ? booked
-            ? 'The cancellation deadline passed, so canceling the court may not be free.'
-            : 'The cancellation deadline passed.'
-          : `Reschedule or cancel by ${cancelByShort(s.startsAt, tz)}.`}
-      </p>
-      <div className="action-strip">
-        <button className="btn small secondary" disabled={busy} onClick={() => ctx.open('edit', s.id)}>
-          Edit game
-        </button>
-        <button className="btn small danger" disabled={busy} onClick={() => ctx.open('cancel', s.id)}>
-          Cancel game
-        </button>
-        {booked && (
-          <CourtReserveLink href={COURTRESERVE_CANCEL_URL} small>
-            Cancel court
-          </CourtReserveLink>
-        )}
-        <button
-          className="btn small ghost"
-          disabled={busy}
-          onClick={() => run(() => api('POST', `/api/admin/sessions/${s.id}/decision`, { decision: 'keep' }), 'Keeping it as is')}
-        >
-          Keep as is
-        </button>
-      </div>
-      {/* TEXTS_R2: "Text this alert to yourself" is gone (almost never used). */}
-      {!passed && ctx.d.textsR2 !== true && (
-        <details>
-          <summary className="small" style={{ cursor: 'pointer', minHeight: 44, display: 'flex', alignItems: 'center' }}>
-            Text this alert to yourself
-          </summary>
-          <SmsDraft to="You" phone={null} body={deadlineAlertMessage(s, tz, cancelByIso(s.startsAt))} />
-        </details>
-      )}
-    </div>
+    <AlertCard
+      as="div"
+      tone={passed ? 'gray' : 'red'}
+      className="short-ac"
+      data={{ 'data-short-panel': true }}
+      title={`${s.confirmedCount} going, ${s.state.flags.playersNeeded} more needed`}
+      sub={passed ? (booked ? 'The cancellation deadline passed, so canceling the court may not be free.' : 'The cancellation deadline passed.') : `Reschedule or cancel by ${cancelByShort(s.startsAt, tz)}.`}
+      subTone={passed ? undefined : 'red'}
+      actions={
+        <>
+          <button className="ac-btn ac-out" disabled={busy} onClick={() => ctx.open('edit', s.id)}>
+            Edit
+          </button>
+          <button className="ac-btn ac-out" data-ac-tone="red" disabled={busy} onClick={() => ctx.open('cancel', s.id)}>
+            Cancel
+          </button>
+          <button
+            className="ac-btn ac-out"
+            data-ac-tone="gray"
+            disabled={busy}
+            onClick={() => run(() => api('POST', `/api/admin/sessions/${s.id}/decision`, { decision: 'keep' }), 'Keeping it as is')}
+          >
+            Keep
+          </button>
+          {booked && (
+            <a className="ac-btn ac-wide" data-ac-tone="blue" href={COURTRESERVE_CANCEL_URL} target="_blank" rel="noopener noreferrer">
+              Cancel court
+              <span className="sr-only"> (opens CourtReserve)</span>
+            </a>
+          )}
+        </>
+      }
+    >
+    </AlertCard>
   );
 }
 
@@ -502,7 +199,7 @@ export function SessionSheets({
     you_out: `You're out`,
   };
   return (
-    <Sheet open={!!s && !!kind} title={kind ? titles[kind as Exclude<SheetKind, 'cancel' | 'quick'>] : ''} onClose={onClose} className={kind === 'roster' && ctx.d.playersSheetRedo === true ? 'ps-sheet' : undefined}>
+    <Sheet open={!!s && !!kind} title={kind ? titles[kind as Exclude<SheetKind, 'cancel' | 'quick'>] : ''} onClose={onClose} className={kind === 'roster' ? 'ps-sheet' : undefined}>
       {s && kind === 'edit' && (
         <EditGameForm
           ctx={ctx}
@@ -512,7 +209,7 @@ export function SessionSheets({
         />
       )}
       {/* "Players sheet redo" (PLAYERS_SHEET_REDO): the new look for everything that opens this sheet (the money cell and the gear's Players). Off: the old sheet, untouched. */}
-      {s && kind === 'roster' && (ctx.d.playersSheetRedo === true ? <PlayersSheet ctx={ctx} s={s} /> : <RosterManager ctx={ctx} s={s} />)}
+      {s && kind === 'roster' && (<PlayersSheet ctx={ctx} s={s} />)}
       {s && kind === 'payments' && <PaymentsManager ctx={ctx} s={s} />}
       {s && kind === 'you_out' && <PlayersText ctx={ctx} s={s} />}
       {s && (kind === 'canceled' || kind === 'moved' || kind === 'moved_set') && <ChangeText ctx={ctx} s={s} canceled={kind === 'canceled'} askCourt={kind === 'moved'} />}
@@ -529,20 +226,15 @@ export function SessionSheets({
  */
 function ChangeText({ ctx, s, canceled, askCourt }: { ctx: AdminCtx; s: AdminSessionView; canceled: boolean; askCourt: boolean }) {
   const tz = ctx.d.group.timezone;
-  const r2 = ctx.d.textsR2 === true;
   // TEXTS_R2: the reason typed on the cancel sheet starts in this box, so it reaches the text.
-  const [reason, setReason] = useState(r2 && canceled ? (s.cancelReason ?? '') : '');
+  const [reason, setReason] = useState(canceled ? (s.cancelReason ?? '') : '');
   const link = siteAddress(ctx.d.group.playerLink);
   // Late fees on and canceled inside 12 hours: the text follows the venue answer (shared/messages.ts). Off: as before.
   const late = canceled ? lateCancelText(ctx.d, s, reason) : null;
   const nowMs = Date.parse(ctx.d.now);
   const body = canceled
-    ? r2
-      ? canceledCreditTextR2(s, tz, nowMs, link, reason)
-      : canceledMessage(s, tz, nowMs, link, reason)
-    : r2
-      ? movedTextR2(s, s.plannedStartsAt ?? s.startsAt, tz, nowMs, link, reason)
-      : movedMessage(s, s.plannedStartsAt ?? s.startsAt, tz, nowMs, link, reason);
+    ? canceledCreditTextR2(s, tz, nowMs, link, reason)
+    : movedTextR2(s, s.plannedStartsAt ?? s.startsAt, tz, nowMs, link, reason);
   if (late) {
     return (
       <div className="stack" data-late-cancel={late.feeKept ? 'fee_kept' : 'waived'}>
@@ -581,7 +273,7 @@ function ChangeText({ ctx, s, canceled, askCourt }: { ctx: AdminCtx; s: AdminSes
  * only asks while the calendar shows no booking for the new time, and goes away by itself once the sync sees it booked (Yes / No still work).
  */
 function CourtForNewTime({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
-  const { busy, run } = useAction(ctx);
+  const { busy, run } = useAction();
   const [answer, setAnswer] = useState<boolean | null>(null);
   if (calendarHasNewTime(ctx.d, s) === true) return null;
   const pick = async (booked: boolean) => {
@@ -601,7 +293,7 @@ function CourtForNewTime({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
       </div>
       {answer === false && (
         <CourtReserveLink href={COURTRESERVE_BOOKING_URL} small>
-          {ctx.d.adminR2 === true ? 'Book' : 'Book a court'}
+          Book
         </CourtReserveLink>
       )}
     </fieldset>
@@ -631,20 +323,13 @@ export function CreditBackList({ s }: { s: AdminSessionView }) {
 
 // ---------- Roster ----------
 
-const ROSTER_LABEL: Record<string, string> = {
-  confirmed: 'Confirmed',
-  waitlisted: 'Waitlist',
-  withdrawn: 'Withdrew',
-  declined: 'Declined',
-};
-
 /**
  * The roster sheet's actions, in one place so the old sheet (RosterManager below) and the new Players sheet (PlayersSheet.tsx, "Players sheet
  * redo") run exactly the same code: Remove (held 5 seconds for Undo, with the money line in the toast), Give spot / To waitlist, and the
  * "full" rule. Moved here unchanged from RosterManager.
  */
 export function useRosterOps(ctx: AdminCtx, s: AdminSessionView) {
-  const { busy, run } = useAction(ctx);
+  const { busy, run } = useAction();
   const toast = useToast();
   const [removing, setRemoving] = useState<AdminRosterEntry | null>(null);
   // Removed people whose Remove is being held for Undo: shown as removed, not sent yet.
@@ -689,85 +374,12 @@ export function useRosterOps(ctx: AdminCtx, s: AdminSessionView) {
   const live = !s.state.flags.canceled && !s.state.flags.started;
   const act = (playerId: string, action: string, msg: string) =>
     // Undo on admin toasts (ADMIN_UNDO): adding someone (Give spot) waits 5 seconds too; Remove already has its own Undo above.
-    run(() => api('POST', `/api/admin/sessions/${s.id}/roster`, { playerId, action }), msg, { key: `roster:${playerId}`, ...(ctx.d.adminUndo === true ? { undo: true } : {}) });
+    run(() => api('POST', `/api/admin/sessions/${s.id}/roster`, { playerId, action }), msg, { key: `roster:${playerId}`, undo: true });
   const inRoster = new Set(s.roster.filter((r) => r.status === 'confirmed').map((r) => r.playerId));
   const others = ctx.d.players.filter((p) => p.isActive && !p.adminHidden && !inRoster.has(p.id));
   // No Max players cap and no waitlist (Zip 113); only the database's 12 stops a Give spot.
   const full = s.confirmedCount >= MAX_PLAYERS_LIMIT;
   return { busy, run, removing, setRemoving, held, removeHeld, live, act, inRoster, others, full };
-}
-
-function RosterManager({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
-  const { busy, removing, setRemoving, held, removeHeld, live, act, others, full } = useRosterOps(ctx, s);
-
-  return (
-    <div className="stack">
-      {!live && <Notice tone="muted">Closed. View only.</Notice>}
-      <ul className="list">
-        {s.roster.map((r) => (
-          <li key={r.playerId} className="stack" style={{ gap: 8 }}>
-            <div className="spread">
-              <div>
-                <strong>{r.name}</strong>
-                <div className="small muted">
-                  {held.has(r.playerId) ? 'Removed' : ROSTER_LABEL[r.status]}
-                </div>
-              </div>
-              <Chip tone={held.has(r.playerId) ? 'muted' : r.status === 'confirmed' ? 'ok' : 'muted'}>{held.has(r.playerId) ? 'Removed' : ROSTER_LABEL[r.status]}</Chip>
-            </div>
-            {live && !held.has(r.playerId) && (
-              <div className="btn-row">
-                {r.status !== 'confirmed' && (
-                  <button className="btn small secondary" disabled={busy || full} onClick={() => act(r.playerId, 'confirm', `${r.name} got a spot`)}>
-                    Give spot
-                  </button>
-                )}
-                {r.status === 'confirmed' && (
-                  <button className="btn small danger" disabled={busy} onClick={() => setRemoving(r)}>
-                    Remove
-                  </button>
-                )}
-              </div>
-            )}
-          </li>
-        ))}
-      </ul>
-      {s.roster.length === 0 && <p className="muted">Nobody has signed up yet.</p>}
-      {live && others.length > 0 && (
-        <>
-          <h3>Add someone</h3>
-          <ul className="list">
-            {others
-              .filter((p) => !s.roster.some((r) => r.playerId === p.id))
-              .map((p) => (
-                <li key={p.id} className="spread">
-                  <span>{p.name}</span>
-                  <div className="row">
-                    <button className="btn small secondary" disabled={busy || full} onClick={() => act(p.id, 'confirm', `${p.name} got a spot`)}>
-                      Give spot
-                    </button>
-
-                  </div>
-                </li>
-              ))}
-          </ul>
-        </>
-      )}
-      <ConfirmDialog
-        open={!!removing}
-        title={`Remove ${removing?.name}?`}
-        body="They’ll show as withdrawn. If they held a spot, it opens up for someone else."
-        confirmLabel="Remove"
-        danger
-        busy={busy}
-        onConfirm={() => {
-          if (removing) removeHeld(removing);
-          setRemoving(null);
-        }}
-        onCancel={() => setRemoving(null)}
-      />
-    </div>
-  );
 }
 
 // ---------- Payments ----------
@@ -808,7 +420,7 @@ export function payChip(r: AdminRosterEntry, s: AdminSessionView): { tone: 'ok' 
 
 export function PaymentsManager({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
   const tz = ctx.d.group.timezone;
-  const { busy, run } = useAction(ctx);
+  const { busy, run } = useAction();
   const [draftFor, setDraftFor] = useState<string | null>(null);
   // The organizer is not a row of their own money: they pay the venue (the court row below).
   // Late fees (shared/lateFees.ts) get their own short list below (Mark paid / Unmark and Clear).
@@ -816,14 +428,14 @@ export function PaymentsManager({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView
   const feeRows = s.roster.filter((r) => r.lateFee);
   const setPaid = (r: AdminRosterEntry, paid: boolean) =>
     // With the amount this screen showed as owed (refused if a Finalize or redo changed it since).
-    run(() => api('POST', `/api/admin/sessions/${s.id}/payment`, { playerId: r.playerId, paid, seen: r.moneySeen, ...(paid && r.owesCents > 0 ? { cents: r.owesCents, ...(r.extCents ? { extCents: r.extCents } : {}) } : {}) }), paid ? `${r.name} marked paid` : `${r.name} marked unpaid`, opTap({ kind: paid ? 'paid' : 'unpaid', sessionId: s.id, playerId: r.playerId }, paid ? 'Mark paid' : 'Unmark', ctx.d.adminUndo === true));
+    run(() => api('POST', `/api/admin/sessions/${s.id}/payment`, { playerId: r.playerId, paid, seen: r.moneySeen, ...(paid && r.owesCents > 0 ? { cents: r.owesCents, ...(r.extCents ? { extCents: r.extCents } : {}) } : {}) }), paid ? `${r.name} marked paid` : `${r.name} marked unpaid`, opTap({ kind: paid ? 'paid' : 'unpaid', sessionId: s.id, playerId: r.playerId }, paid ? 'Mark paid' : 'Unmark'));
   const price = viewFlat(s, ctx.d.group.settings.pricePerPlayerCents);
   const played = isPlayed(s);
   const fin = s.finalized;
   const myId = s.roster.find((r) => r.isOrganizer)?.playerId ?? ctx.d.me?.id ?? null;
   const setCourtPaid = (paid: boolean) =>
     run(() => api('POST', `/api/admin/sessions/${s.id}/payment`, { playerId: myId, paid }), paid ? 'Court marked paid' : 'Court marked due', { key: `court:${s.id}` });
-  const reopen = () => run(() => api('POST', `/api/admin/sessions/${s.id}/reopen`, {}), 'Reopened. Finalize it again from Home.', opTap({ kind: 'reopen', sessionId: s.id }, 'Reopen', ctx.d.adminUndo === true));
+  const reopen = () => run(() => api('POST', `/api/admin/sessions/${s.id}/reopen`, {}), 'Reopened. Finalize it again from Home.', opTap({ kind: 'reopen', sessionId: s.id }, 'Reopen'));
 
   const moneyLine = (r: AdminRosterEntry) => payMoneyLine(r, s, tz);
 
@@ -968,7 +580,7 @@ export function PaymentsManager({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView
                           className="btn small secondary"
                           disabled={busy}
                           data-unmark-credit={r.name}
-                          onClick={() => run(() => api('POST', `/api/admin/sessions/${s.id}/payment`, { playerId: r.playerId, paid: false, seen: r.moneySeen }), `${r.name}’s credit put back`, opTap({ kind: 'creditUndo', sessionId: s.id, playerId: r.playerId }, 'Unmark credit', ctx.d.adminUndo === true))}
+                          onClick={() => run(() => api('POST', `/api/admin/sessions/${s.id}/payment`, { playerId: r.playerId, paid: false, seen: r.moneySeen }), `${r.name}’s credit put back`, opTap({ kind: 'creditUndo', sessionId: s.id, playerId: r.playerId }, 'Unmark credit'))}
                         >
                           Unmark
                         </button>
@@ -1012,9 +624,7 @@ export function PaymentsManager({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView
 
 function CancelSheet({ ctx, s, onClose }: { ctx: AdminCtx; s: AdminSessionView; onClose: () => void }) {
   const tz = ctx.d.group.timezone;
-  const { busy, run } = useAction(ctx);
-  // Undo on admin toasts needs instant taps (the held save and its picture); without it a cancel saves at once, as before.
-  const instantOn = useInstant() !== null;
+  const { busy, run } = useAction();
   const toast = useToast();
   const reopening = s.state.flags.canceled;
   // "Were you charged for this court?" is only asked within 12 hours of the start. No is the default.
@@ -1036,10 +646,8 @@ function CancelSheet({ ctx, s, onClose }: { ctx: AdminCtx; s: AdminSessionView; 
   const flat = viewFlat(s, ctx.d.group.settings.pricePerPlayerCents);
   const splitCents = askWaived && ctx.d.lateFeeSplit === true ? feeSplitPrice(s.shortGame || s.courts === 2 ? viewPrice(s, ctx.d.group.settings) : flat, s.confirmedCount) : null;
   // TEXTS_R2: it starts on No (the venue gives almost no grace, so a late cancel normally keeps the fee). Yes still works exactly as before.
-  const [waived, setWaived] = useState<boolean | null>(rw || ctx.d.textsR2 === true ? false : null);
+  const [waived, setWaived] = useState<boolean | null>(false);
   const [waivedError, setWaivedError] = useState(false);
-  // COLOR_CLEANUP: shorter blurbs on this sheet. The long "fee is kept" line becomes one short sentence (the amounts are the same).
-  const cleanup = ctx.d.colorCleanup === true;
   const keptLine = (lead: string) => (splitCents !== null ? `${lead}: the fee is kept. Everyone signed up owes ${formatPrice(splitCents)}.` : `${lead}: the fee is kept. Everyone signed up owes ${formatPrice(flat)}.`);
   return (
     <ConfirmDialog
@@ -1052,7 +660,6 @@ function CancelSheet({ ctx, s, onClose }: { ctx: AdminCtx; s: AdminSessionView; 
           ) : (
             <>
               {/* COLOR_CLEANUP: the sheet is shorter, this line goes (the Cancel button says it all). */}
-              {!cleanup && <p>Players will see it as canceled, and reminders and payments stop for it.</p>}
               {/* After the start there is no court to cancel any more (and "Cancel by" is in the past). */}
               {!s.state.flags.started && (
                 <Notice tone="warn" title="This does not cancel your court">
@@ -1124,13 +731,7 @@ function CancelSheet({ ctx, s, onClose }: { ctx: AdminCtx; s: AdminSessionView; 
                   </div>
                   <p className="small muted">
                     {waived === false
-                      ? splitCents !== null
-                        ? cleanup
-                          ? keptLine('Yes')
-                          : `Yes: the fee is kept. ${s.confirmedCount} are in, so everyone signed up owes ${formatPrice(splitCents)} (anything paid above that comes back as credit). Late drops still owe ${formatPrice(flat)}.`
-                        : cleanup
-                          ? keptLine('Yes')
-                          : `Yes: the fee is kept, and everyone signed up still owes their ${formatPrice(flat)} (late drops too).`
+                      ? keptLine('Yes')
                       : 'No: everyone gets their money back as credit, nobody owes.'}
                   </p>
                 </fieldset>
@@ -1212,7 +813,7 @@ function CancelSheet({ ctx, s, onClose }: { ctx: AdminCtx; s: AdminSessionView; 
         }
         // Undo on admin toasts (ADMIN_UNDO): the game shows canceled at once and the cancel waits 5 seconds (dropped on Undo: nothing moves,
         // no credit, no alert). The text for the group comes once it has really saved. Reopen is unchanged.
-        const undo = ctx.d.adminUndo === true && !reopening && instantOn;
+        const undo = !reopening;
         const why = reason.trim() || null;
         const ok = await run(
           () =>

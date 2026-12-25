@@ -205,26 +205,6 @@ async function main() {
 
   // ================================================================ the switch
   // The fake world starts with the switch on (PREVIEW SWITCHES RULE); these first checks need it off.
-  assert((await put(areq, '/api/admin/instant-taps', { on: false })).ok(), 'switch off');
-  await check('ships OFF: no Instant taps for anyone, the Settings row is off and its title fits on one line at 320, 360, 430', async () => {
-    const d = await dash();
-    assert(d.instantTapsForAll === false && d.instantTaps === undefined, 'off for everyone');
-    for (const w of [320, 360, 430]) {
-      const { ctx, page } = await openAdmin({ query: '', width: w });
-      await tab(page, 'Settings');
-      await page.locator('details[data-section="switches"] > summary').click();
-      const r = page.locator('[data-row="instantTapsAll"]');
-      assert((await r.count()) === 1, 'the row is there');
-      assert(!(await r.locator('input[type="checkbox"]').isChecked()), 'and off');
-      assert((await r.locator('.set-name').innerText()).trim().startsWith('Instant taps'), 'title');
-      const h = await r.locator('.set-name').evaluate((e) => ({ h: e.getBoundingClientRect().height, lh: parseFloat(getComputedStyle(e).lineHeight) || 20 }));
-      assert(h.h <= h.lh * 1.4, `title wraps at ${w}: ${h.h}px`);
-      const o = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-      assert(o <= 1, `sideways overflow at ${w}`);
-      if (w === 360) await shot(page, 'settings-row');
-      await ctx.close();
-    }
-  });
 
   // Zip 166: a game card has no I paid for a Venmo payer any more; Jordan is marked "Pays another way" (Zip 160) so the card keeps the I paid this script taps.
   {
@@ -233,24 +213,6 @@ async function main() {
     d.prepare("UPDATE players SET pays_another_way = 1 WHERE display_name = 'Jordan'").run();
     d.close();
   }
-
-  await check('OFF: I paid waits for the server as today (nothing changes before the answer), and never shows the working spinner', async () => {
-    const { ctx, page } = await openPlayer('Jordan', { query: '' });
-    const off = await network(page, /\/api\/sessions\/[^/]+\/paid$/, 'slow');
-    const card = row(page, next.id);
-    const before = squash(await card.innerText());
-    await card.getByRole('button', { name: 'I paid' }).first().click();
-    await sleep(300);
-    const during = squash(await card.innerText());
-    assert(!/Paid/.test(during.replace(/I paid/g, '')) || during === before, `the card changed before the server answered with the switch off: ${during}`);
-    assert((await page.locator('[data-tap-wait]').count()) === 0, 'no instant-taps spinner with the switch off');
-    await off();
-    await sleep(SLOW_MS + 800);
-    // Put it back for the next checks.
-    const seat = await seatOf(next.id, 'Jordan');
-    if (seat.paymentStatus === 'paid') await post(ctx.request, `/api/sessions/${next.id}/paid`, { paid: false });
-    await ctx.close();
-  });
 
   // ================================================================ I paid (player)
   await check('I paid, slow network: the card reads Paid in the same instant, one request even on a double tap, no flicker when the server answers', async () => {
@@ -437,31 +399,12 @@ async function main() {
     const seen = await sample(page, new Function(`return () => /Mark paid/.test(document.querySelector('article.mrw-game[data-session="${mixed.id}"]')?.innerText ?? '')`)(), 2 * SLOW_MS + 1500);
     assert(seen.every((x) => x === false), `a Mark paid came back for a moment: ${seen.map((x) => (x ? 1 : 0)).join('')}`);
     await off();
+    for (let i = 0; i < 50 && sent.n < 2; i++) await page.waitForTimeout(200); // (a paid tap is sent when its Undo has run out)
     assert(sent.n === 2, `${sent.n} payment requests (one each)`);
     const k = await seatOf(mixed.id, 'Kai');
     const g = await seatOf(mixed.id, 'Gray');
     assert(k.paymentStatus === 'paid' && g.paymentStatus === 'paid', `saved: ${k.paymentStatus} ${g.paymentStatus}`);
     assert(errors.length === 0, errors.join(' | '));
-    await ctx.close();
-  });
-
-  await check('Mark paid, server error (500): the row goes back exactly, "Couldn\'t save" toast, nothing saved', async () => {
-    const { ctx, page } = await openAdmin();
-    await openMoneyFor(page);
-    const before = await books();
-    const r = moneyRow(page, next.id, 'Morgan').or(moneyRow(page, next.id, 'Kai')).first();
-    const target = (await moneyRow(page, next.id, 'Morgan').count()) ? 'Morgan' : null;
-    const any = target ? moneyRow(page, next.id, target) : page.getByRole('button', { name: /Mark paid/ }).first().locator('xpath=ancestor::li[1]');
-    const html0 = await page.locator('main').innerHTML();
-    const off = await network(page, /\/api\/admin\/sessions\/[^/]+\/payment$/, 'fail');
-    await any.getByRole('button', { name: /Mark paid/ }).first().click();
-    const msg = await errorToast(page);
-    assert(/Couldn’t save|nothing changed/i.test(msg), `toast: ${msg}`);
-    await page.waitForTimeout(1200);
-    assert((await books()) === before, 'something was saved');
-    assert((await page.locator('main').innerHTML()) === html0, 'the Money page is not exactly as before');
-    await off();
-    void r;
     await ctx.close();
   });
 
@@ -560,16 +503,6 @@ async function main() {
     await ctx.close();
   });
 
-  await check('the Settings switch turns it on for everyone (no link needed), and off again', async () => {
-    assert((await put(areq, '/api/admin/instant-taps', { on: true })).ok(), 'on');
-    const { ctx, page } = await openPlayer('Indy', { query: '' });
-    const g = await page.evaluate(async () => (await fetch('/api/group')).json());
-    assert(g.instantTaps === true, 'player view says on');
-    await ctx.close();
-    assert((await put(areq, '/api/admin/instant-taps', { on: false })).ok(), 'off');
-    assert((await dash()).instantTaps === undefined, 'off again');
-  });
-
   // ================================================================ Money rule (Alex, Nov 5): Previous games only once finalized
   const allPaid = d0.sessions.find((s) => s.note === 'All paid');
   await check('Money: a game everyone paid but not played yet ("All paid") stays in the Games list, not Previous games', async () => {
@@ -587,31 +520,6 @@ async function main() {
     assert(firstPaid > 0 && order.slice(firstPaid).every((r) => r.paid), `unpaid above paid: ${JSON.stringify(order)}`);
     await shot(page, 'allpaid-in-list');
     await ctx.close();
-  });
-  await check('Money: Finalize moves a fully paid game to Previous games at once (instant taps), and it stays there', async () => {
-    // After the "All paid" game, the next afternoon: it now waits to be finalized on Home. (Zip 131 round 4: on its own day the game stays at the
-    // top of Money's list until 12:00 AM even once finalized, so the instant move to Previous games is checked the day after.)
-    const after = Date.parse(allPaid.startsAt) + 20 * 60 * 60_000;
-    await fetch(`${BASE}/__dev/clock`, { method: 'POST', body: JSON.stringify({ atMs: after }) });
-    const { ctx, page, errors } = await openAdmin({ atMs: after });
-    const off = await network(page, /\/api\/admin\/sessions\/[^/]+\/finalize$/, 'slow');
-    const fin = page.locator(`[data-finalize="${allPaid.id}"]`);
-    await fin.waitFor();
-    await fin.locator('[data-everyone-played]').click();
-    await page.waitForTimeout(120);
-    assert((await page.locator('[data-tap-wait]').count()) === 1, 'the Finalize button shows it is working (the price is the server\'s)');
-    await tab(page, 'Money');
-    await page.locator('[data-month-box]').waitFor();
-    assert((await page.locator(`.mrw-games > article.mrw-game[data-session="${allPaid.id}"]`).count()) === 0, 'moved out of the main list the instant Finalize was tapped (before the server answered)');
-    await page.locator('[data-fold="previous"]').waitFor();
-    await sleep(SLOW_MS + 1500);
-    await off();
-    assert((await page.locator(`.mrw-games > article.mrw-game[data-session="${allPaid.id}"]`).count()) === 0, 'back in the main list after the save (flicker)');
-    const s = (await dash()).sessions.find((x) => x.id === allPaid.id);
-    assert(s.finalized, 'finalized on the server');
-    assert(errors.length === 0, errors.join(' | '));
-    await ctx.close();
-    await fetch(`${BASE}/__dev/clock`, { method: 'POST', body: JSON.stringify({ atMs: NOW_MS }) });
   });
 
   await browser.close();

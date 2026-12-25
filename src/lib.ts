@@ -1,6 +1,5 @@
-import { DIRECT_LOAD_HEADER, LAST_SCREEN_ADMIN_HEADER, LAST_SCREEN_HEADER, SPEED_QUERIES_HEADER } from '../shared/speed';
-import { ZIP13 } from '../shared/zip13';
-import { GAME_DAY_CARD, GAME_DAY_TEST } from '../shared/gameDay';
+import { SPEED_QUERIES_HEADER, SPEED_QUERIES_LINK } from '../shared/speed';
+import { GAME_DAY_TEST } from '../shared/gameDay';
 import { UNPAID_NUDGE } from '../shared/unpaidNudge';
 import { AFTER_GAME_CARD } from '../shared/afterGame';
 import { TOTALS_REFRESH } from '../shared/totalsRefreshSwitch';
@@ -8,11 +7,9 @@ import { VENUE_ALERT } from '../shared/venueAlertSwitch';
 import { SPENT_TOTALS } from '../shared/spentTotals';
 import { CHEAPER_FIX } from '../shared/cheaperFix';
 import { ACTING_OTHERS, PHONE_TAG_HEADER } from '../shared/actingForOthers';
-import { PLAYERS_SHEET_REDO } from '../shared/playersSheetRedo';
 import { HOME_SCREEN_TIP } from '../shared/homeScreenTip';
 import { BACK_KEY, CHRISTMAS_SKIN, HINT_KEY, THEME_KEY, parseMode, parsePretendDate } from '../shared/christmasSkin';
 import { CHECKIN_PAY_LINE } from '../shared/checkInPay';
-import { TAP_GUARD_FIX } from '../shared/tapGuard';
 import { GUEST_SPOT } from '../shared/guestSpot';
 import { TOURNAMENTS } from '../shared/tournament';
 /** Zip 94: shared/earlyBird.ts EARLY_BIRD.link and .header, written out so the player download stays as small as it was. */
@@ -180,8 +177,6 @@ export const OFFLINE_MESSAGE = 'No signal, try again';
 export async function api<T>(method: string, path: string, body?: unknown, opts: { keepalive?: boolean } = {}): Promise<T> {
   const headers: Record<string, string> = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  // The moved-game notice's private test switch for this phone (?timeshift=on, see server/timeShift.ts).
-  if (timeShiftTest()) headers['X-Time-Shift'] = 'on';
   // The motion's private test switch for this phone (?motion=on, see server/motion.ts).
   if (motionTest()) headers['X-Motion'] = 'on';
   // The organizer screens' own private motion switch (?motionadmin=on, see server/motion.ts).
@@ -190,51 +185,20 @@ export async function api<T>(method: string, path: string, body?: unknown, opts:
   if (payAlwaysTest()) headers['X-Pay-Always'] = 'on';
   // "No Venmo? Pay Alex directly" note, private test switch for this phone (?paynote=on, see server/payNote.ts).
   if (payNoteTest()) headers['X-Pay-Note'] = 'on';
-  // "Player screen small fixes, round 1", private test switch for this phone (?playerfix1=on, see server/playerFix1.ts).
-  if (playerFix1Test()) headers['X-Player-Fix1'] = 'on';
-  // "Texts and alerts, round 2", private test switch for this phone (/admin?textsr2=on, see server/textsR2.ts).
-  if (textsR2Test()) headers['X-Texts-R2'] = 'on';
   // "Late-cancel fee split", private test switch for this phone (/admin?latefeesplit=on, see server/lateFeeSplit.ts).
   if (lateFeeSplitTest()) headers['X-Late-Fee-Split'] = 'on';
   // "Pay sheet", private test switch for this phone (?paysheet=on, see server/paySheet.ts).
   if (paySheetTest()) headers['X-Pay-Sheet'] = 'on';
-  // "New admin layout", private test switch for this phone (/admin?adminv2=on, see server/adminV2.ts).
-  if (adminV2Test()) headers['X-Admin-V2'] = 'on';
-  // "Admin screens, round 2", private test switch for this phone (/admin?adminr2=on, see server/adminR2.ts).
-  if (adminR2Test()) headers['X-Admin-R2'] = 'on';
-  // "Admin screens, round 3", private test switch for this phone (/admin?adminr3=on, see server/adminR3.ts).
-  if (adminR3Test()) headers['X-Admin-R3'] = 'on';
   // "Money page rework", private test switch for this phone (/admin?moneyrework=on, see server/moneyRework.ts).
   if (moneyReworkTest()) headers['X-Money-Rework'] = 'on';
-  // "Instant taps", private test switch for this phone (?instanttaps=on or /admin?instanttaps=on, see server/instantTaps.ts).
-  if (instantTapsTest()) headers['X-Instant-Taps'] = 'on';
   // "Adjust credit" and "Venmo request", private test switches for this phone (/admin?adjustcredit=on, /admin?venmorequest=on).
   if (adjustCreditTest()) headers['X-Adjust-Credit'] = 'on';
   if (venmoRequestTest()) headers['X-Venmo-Request'] = 'on';
-  // "Home collapse", private test switch for this phone (/?homecollapse=on, see server/homeCollapse.ts).
-  if (homeCollapseTest()) headers['X-Home-Collapse'] = 'on';
-  // Zip 7 private test switches for this phone (?tonightglow=on, ?colorcleanup=on, ?playercards=on, see server/zip7.ts).
-  if (zip7Test('tonightglow')) headers['X-Tonight-Glow'] = 'on';
-  if (zip7Test('colorcleanup')) headers['X-Color-Cleanup'] = 'on';
-  if (zip7Test('playercards')) headers['X-Player-Cards'] = 'on';
-  // "Last call texts", private test switch for this phone (/admin?lastcall=on, see server/lastCall.ts).
-  if (lastCallTest()) headers['X-Last-Call'] = 'on';
-  // Zip 9 private test switches for this phone (?shortgames=on, ?cardtime=on; also on /admin, see server/zip9.ts).
+  // Zip 9 private test switch for this phone (?shortgames=on; also on /admin, see server/zip9.ts).
   if (zip9Test('shortgames')) headers['X-Short-Games'] = 'on';
-  if (zip9Test('cardtime')) headers['X-Card-Time'] = 'on';
-
-  // Zip 11 private test switch for this phone (?alertcards=on; also on /admin, see server/zip11.ts).
-  if (zip11Test()) headers['X-Alert-Cards'] = 'on';
-  // Zip 12 private test switches for this phone (?fewerqueries=on, ?directload=on, ?lastscreen=on; see server/speed.ts).
-  if (speedTest('fewerqueries')) headers[SPEED_QUERIES_HEADER] = 'on';
-  if (speedTest('directload')) headers[DIRECT_LOAD_HEADER] = 'on';
-  if (speedTest('lastscreen')) headers[LAST_SCREEN_HEADER] = 'on';
-  if (speedTest('lastscreenadmin')) headers[LAST_SCREEN_ADMIN_HEADER] = 'on';
-  // Seat dots private test switch for this phone (?seatdots=on; also on /admin, see server/seatDots.ts).
-  if (seatDotsTest()) headers['X-Seat-Dots'] = 'on';
-  // Zip 14 "Game day card" private test switch for this phone (?gameday=on; also on /admin), and the preview-only "next game as today"
-  // (?gamedaytest=on; the server ignores it unless GAME_DAY_TEST is set, which only previews have). See server/gameDay.ts.
-  if (gameDayTest(GAME_DAY_CARD.link)) headers[GAME_DAY_CARD.header] = 'on';
+  // Zip 12 "Fewer database trips" private test switch for this phone (?fewerqueries=on, =off ends it; see server/speed.ts).
+  if (gameDayTest(SPEED_QUERIES_LINK)) headers[SPEED_QUERIES_HEADER] = 'on';
+  // Zip 14 "Game day card", the preview-only "next game as today" (?gamedaytest=on; the server ignores it unless GAME_DAY_TEST is set, which only previews have). See server/gameDay.ts.
   if (gameDayTest(GAME_DAY_TEST.link)) headers[GAME_DAY_TEST.header] = 'on';
   // Zip 16 "After-game cards" private test switch for this phone (?aftergame=on, =off ends it). See server/afterGame.ts.
   if (gameDayTest(AFTER_GAME_CARD.link)) headers[AFTER_GAME_CARD.header] = 'on';
@@ -253,8 +217,6 @@ export async function api<T>(method: string, path: string, body?: unknown, opts:
   if (gameDayTest(CHEAPER_FIX.link)) headers[CHEAPER_FIX.header] = 'on';
   // Zip 30 "Acting for others" private test switch for this phone (/admin?actingothers=on, =off ends it). See server/actingForOthers.ts.
   if (gameDayTest(ACTING_OTHERS.link)) headers[ACTING_OTHERS.header] = 'on';
-  // Zip 35 "Tap guard fix" private test switch for this phone (?tapguard=on on any page, =off ends it). See server/tapGuardFix.ts.
-  if (gameDayTest(TAP_GUARD_FIX.link)) headers[TAP_GUARD_FIX.header] = 'on';
   // Zip 42 "Guest spot" private test switch for this phone (/admin?guestspot=on, =off ends it). See server/guestSpot.ts.
   if (gameDayTest(GUEST_SPOT.link)) headers[GUEST_SPOT.header] = 'on';
   // Zip 55 "Tournaments" private test switch for this phone (?tournaments=on on any page, =off ends it). See server/tournament.ts.
@@ -269,8 +231,6 @@ export async function api<T>(method: string, path: string, body?: unknown, opts:
   if (gameDayTest(OVERACHIEVER_LINK)) headers['X-Overachiever'] = 'on';
   // Zip 34 "Check-in pay line" private test switch for this phone (/admin?checkinpay=on, =off ends it). See server/checkInPay.ts.
   if (gameDayTest(CHECKIN_PAY_LINE.link)) headers[CHECKIN_PAY_LINE.header] = 'on';
-  // Zip 32 "Players sheet redo" private test switch for this phone (/admin?playerssheet=on, =off ends it). See server/playersSheetRedo.ts.
-  if (gameDayTest(PLAYERS_SHEET_REDO.link)) headers[PLAYERS_SHEET_REDO.header] = 'on';
   // Zip 24 "Booking hours" private test switch for this phone (/admin?bookinghours=on, =off ends it). See server/bookingHours.ts.
   if (gameDayTest(BOOKING_HOURS.link)) headers[BOOKING_HOURS.header] = 'on';
   // Zip 31 "Extended time" private test switch for this phone (?extendedtime=on, =off ends it). See server/extension.ts.
@@ -293,8 +253,6 @@ export async function api<T>(method: string, path: string, body?: unknown, opts:
   if (gameDayTest(UNPAID_NUDGE.link)) headers[UNPAID_NUDGE.header] = 'on';
   // Preview only (shared/previewCalm.ts): ?alerts=all shows every alert on this phone (?alerts=calm goes back to this zip's cards only).
   if (storageGet('pb_alerts') === 'all') headers[PREVIEW_CALM.header] = 'all';
-  // Zip 13 private test switches for this phone (/admin?playersredo=on, ?swapbutton=on, ?adminundo=on; see server/zip13.ts).
-  for (const z of Object.values(ZIP13)) if (zip13Test(z.link)) headers[z.header] = 'on';
   // "Late drops owe $14", private test switch for this phone (?latefees=on or /admin?latefees=on, see server/lateFees.ts).
   if (lateFeesTest()) headers['X-Late-Fees'] = 'on';
   // Zip 18 round 2 (Alex): View as shows exactly what the player sees, so this phone's own private test links (?nudge=on, ?seatdots=on and
@@ -577,20 +535,6 @@ export function venmoHandsOffToApp(pay: { url: string | null; appUrl: string | n
 }
 
 /**
- * The moved-game notice on this phone only, before it is on for everyone: open the site once with ?timeshift=on
- * (?timeshift=off turns it back off). Remembered in this browser; nothing else changes.
- */
-const TIME_SHIFT_KEY = 'pb_time_shift';
-export function timeShiftTest(): boolean {
-  return storageGet(TIME_SHIFT_KEY) === 'on';
-}
-if (typeof window !== 'undefined') {
-  const want = new URLSearchParams(window.location.search).get('timeshift');
-  if (want === 'on') storageSet(TIME_SHIFT_KEY, 'on');
-  else if (want === 'off') storageRemove(TIME_SHIFT_KEY);
-}
-
-/**
  * "Ask for payment on every game" on this phone only, before it is on for everyone: open the site once with
  * ?payalways=on (?payalways=off turns it back off). Remembered in this browser; nothing else changes.
  */
@@ -616,35 +560,6 @@ if (typeof window !== 'undefined') {
   const want = new URLSearchParams(window.location.search).get('paynote');
   if (want === 'on') storageSet(PAY_NOTE_KEY, 'on');
   else if (want === 'off') storageRemove(PAY_NOTE_KEY);
-}
-
-/**
- * "Player screen small fixes, round 1" on this phone only, before it is on for everyone: open the site once with
- * ?playerfix1=on (?playerfix1=off turns it back off). Remembered in this browser; nothing else changes.
- */
-const PLAYER_FIX1_KEY = 'pb_player_fix1';
-export function playerFix1Test(): boolean {
-  return storageGet(PLAYER_FIX1_KEY) === 'on';
-}
-if (typeof window !== 'undefined') {
-  const want = new URLSearchParams(window.location.search).get('playerfix1');
-  if (want === 'on') storageSet(PLAYER_FIX1_KEY, 'on');
-  else if (want === 'off') storageRemove(PLAYER_FIX1_KEY);
-}
-
-/**
- * "Texts and alerts, round 2" on this phone only, before it is on for everyone: open /admin?textsr2=on once
- * (?textsr2=off turns it back off). Remembered in this browser; nothing else changes. It changes the texts this phone opens and
- * the cancel sheet's default. The Telegram alerts follow the switch for everyone only.
- */
-const TEXTS_R2_KEY = 'pb_texts_r2';
-export function textsR2Test(): boolean {
-  return storageGet(TEXTS_R2_KEY) === 'on';
-}
-if (typeof window !== 'undefined') {
-  const want = new URLSearchParams(window.location.search).get('textsr2');
-  if (want === 'on') storageSet(TEXTS_R2_KEY, 'on');
-  else if (want === 'off') storageRemove(TEXTS_R2_KEY);
 }
 
 /**
@@ -677,24 +592,6 @@ if (typeof window !== 'undefined') {
 }
 
 /**
- * The new organizer layout (History, Money, Home v2) on this phone only, before it is on for everyone: open /admin once
- * with ?adminv2=on (?adminv2=off turns it back off). Remembered in this browser; nothing else changes.
- */
-const ADMIN_V2_KEY = 'pb_admin_v2';
-export function adminV2Test(): boolean {
-  return storageGet(ADMIN_V2_KEY) === 'on';
-}
-if (typeof window !== 'undefined') {
-  const want = new URLSearchParams(window.location.search).get('adminv2');
-  if (want === 'on') storageSet(ADMIN_V2_KEY, 'on');
-  else if (want === 'off') storageRemove(ADMIN_V2_KEY);
-}
-
-/**
- * "Admin screens, round 2" (Home cards, Money, Players, History, header) on this phone only, before it is on for everyone:
- * open /admin once with ?adminr2=on (?adminr2=off turns it back off). Remembered in this browser; nothing else changes.
- */
-/**
  * "Late drops owe $14" on this phone only, before it is on for everyone: open the site (or /admin) once with ?latefees=on
  * (?latefees=off turns it back off). Remembered in this browser. It CHANGES MONEY for this phone's own taps: a late drop
  * that leaves a game short owes, and the organizer's Finalize and late cancel follow the new rules.
@@ -707,27 +604,6 @@ if (typeof window !== 'undefined') {
   const want = new URLSearchParams(window.location.search).get('latefees');
   if (want === 'on') storageSet(LATE_FEES_KEY, 'on');
   else if (want === 'off') storageRemove(LATE_FEES_KEY);
-}
-
-const ADMIN_R2_KEY = 'pb_admin_r2';
-export function adminR2Test(): boolean {
-  return storageGet(ADMIN_R2_KEY) === 'on';
-}
-if (typeof window !== 'undefined') {
-  const want = new URLSearchParams(window.location.search).get('adminr2');
-  if (want === 'on') storageSet(ADMIN_R2_KEY, 'on');
-  else if (want === 'off') storageRemove(ADMIN_R2_KEY);
-}
-
-const ADMIN_R3_KEY = 'pb_admin_r3';
-/** "Admin screens, round 3" on this phone only: open /admin once with ?adminr3=on (?adminr3=off ends it). Remembered in this browser. */
-export function adminR3Test(): boolean {
-  return storageGet(ADMIN_R3_KEY) === 'on';
-}
-if (typeof window !== 'undefined') {
-  const want = new URLSearchParams(window.location.search).get('adminr3');
-  if (want === 'on') storageSet(ADMIN_R3_KEY, 'on');
-  else if (want === 'off') storageRemove(ADMIN_R3_KEY);
 }
 
 /**
@@ -746,20 +622,6 @@ if (typeof window !== 'undefined') {
 }
 
 /**
- * "Instant taps" on this phone only, before it is on for everyone: open the site (or /admin) once with ?instanttaps=on
- * (?instanttaps=off turns it back off). Remembered in this browser; the server saves exactly the same things either way.
- */
-const INSTANT_TAPS_KEY = 'pb_instant_taps';
-export function instantTapsTest(): boolean {
-  return storageGet(INSTANT_TAPS_KEY) === 'on';
-}
-if (typeof window !== 'undefined') {
-  const want = new URLSearchParams(window.location.search).get('instanttaps');
-  if (want === 'on') storageSet(INSTANT_TAPS_KEY, 'on');
-  else if (want === 'off') storageRemove(INSTANT_TAPS_KEY);
-}
-
-/**
  * "Adjust credit" on this phone only, before it is on for everyone: open /admin once with ?adjustcredit=on
  * (?adjustcredit=off turns it back off). Remembered in this browser; organizer screens only.
  */
@@ -774,62 +636,19 @@ if (typeof window !== 'undefined') {
 }
 
 /**
- * "Home collapse" on this phone only, before it is on for everyone: open the site once with ?homecollapse=on
- * (?homecollapse=off turns it back off). Remembered in this browser; the player Home layout only.
- */
-const HOME_COLLAPSE_KEY = 'pb_home_collapse';
-export function homeCollapseTest(): boolean {
-  return storageGet(HOME_COLLAPSE_KEY) === 'on';
-}
-if (typeof window !== 'undefined') {
-  const want = new URLSearchParams(window.location.search).get('homecollapse');
-  if (want === 'on') storageSet(HOME_COLLAPSE_KEY, 'on');
-  else if (want === 'off') storageRemove(HOME_COLLAPSE_KEY);
-}
-
-/**
- * "Last call texts" on this phone only, before it is on for everyone: open /admin?lastcall=on once (?lastcall=off turns it back
- * off). Remembered in this browser; the words of the Check-in and Need players texts only.
- */
-const LAST_CALL_KEY = 'pb_last_call';
-export function lastCallTest(): boolean {
-  return storageGet(LAST_CALL_KEY) === 'on';
-}
-if (typeof window !== 'undefined') {
-  const want = new URLSearchParams(window.location.search).get('lastcall');
-  if (want === 'on') storageSet(LAST_CALL_KEY, 'on');
-  else if (want === 'off') storageRemove(LAST_CALL_KEY);
-}
-
-/**
- * Zip 9 switches on this phone only, before they are on for everyone: open the site once with ?shortgames=on or ?cardtime=on
+ * Zip 9 "Short games" on this phone only, before it is on for everyone: open the site once with ?shortgames=on
  * (the same word with =off turns it back off; works on /admin too). Remembered in this browser. "Short games" really changes the
  * price of 1.5 hour games for that phone's taps, and the server honors it only for the organizer's sign-in (server/zip9.ts): test it on
  * the fake-data preview, or on live only with test players on an extra game.
  */
-export function zip9Test(name: 'shortgames' | 'cardtime'): boolean {
+export function zip9Test(name: 'shortgames'): boolean {
   return storageGet(`pb_${name}`) === 'on';
 }
 if (typeof window !== 'undefined') {
-  for (const name of ['shortgames', 'cardtime']) {
+  for (const name of ['shortgames']) {
     const want = new URLSearchParams(window.location.search).get(name);
     if (want === 'on') storageSet(`pb_${name}`, 'on');
     else if (want === 'off') storageRemove(`pb_${name}`);
-  }
-}
-
-/**
- * Zip 13 (shared/zip13.ts) on this phone only, before it is on for everyone: open /admin once with ?playersredo=on, ?swapbutton=on or
- * ?adminundo=on (=off turns it back off). Remembered in this browser. Organizer screens only (and the organizer's own player page).
- */
-export function zip13Test(link: string): boolean {
-  return storageGet(`pb_${link}`) === 'on';
-}
-if (typeof window !== 'undefined') {
-  for (const z of Object.values(ZIP13)) {
-    const want = new URLSearchParams(window.location.search).get(z.link);
-    if (want === 'on') storageSet(`pb_${z.link}`, 'on');
-    else if (want === 'off') storageRemove(`pb_${z.link}`);
   }
 }
 
@@ -849,8 +668,7 @@ if (typeof window !== 'undefined') {
 }
 
 /**
- * Zip 14 on this phone only: ?gameday=on (the Game day card before it is on for everyone; works on /admin too, where it also shows the
- * Court row) and ?gamedaytest=on (preview only: the next game's date shown as today). The same word with =off ends it. Remembered here.
+ * Zip 14 on this phone only: ?gamedaytest=on (preview only: the next game's date shown as today). The same word with =off ends it. Remembered here.
  */
 export function gameDayTest(link: string): boolean {
   return storageGet(`pb_${link}`) === 'on';
@@ -860,7 +678,7 @@ export const earlyBirdLinkOn = (): boolean => gameDayTest(EARLY_BIRD_LINK);
 if (typeof window !== 'undefined') {
   // Zip 15 too: ?secondchance=on and the preview-only ?noontest=on (the same word with =off ends it).
   // Zip 16 too: ?aftergame=on.
-  for (const link of [GAME_DAY_CARD.link, GAME_DAY_TEST.link, SECOND_CHANCE.link, SECOND_CHANCE_TEST.link, AFTER_GAME_CARD.link, UNPAID_NUDGE.link, TOTALS_REFRESH.link, VENUE_ALERT.link, SPENT_TOTALS.link, CHEAPER_FIX.link, BOOKING_HOURS.link, ACTING_OTHERS.link, PLAYERS_SHEET_REDO.link, CHECKIN_PAY_LINE.link, EXTENDED_TIME.link, HOME_SCREEN_TIP.link, TAP_GUARD_FIX.link, GUEST_SPOT.link, TOURNAMENTS.link, EARLY_BIRD_LINK, OVERACHIEVER_LINK, QUICK_LINK]) {
+  for (const link of [SPEED_QUERIES_LINK, GAME_DAY_TEST.link, SECOND_CHANCE.link, SECOND_CHANCE_TEST.link, AFTER_GAME_CARD.link, UNPAID_NUDGE.link, TOTALS_REFRESH.link, VENUE_ALERT.link, SPENT_TOTALS.link, CHEAPER_FIX.link, BOOKING_HOURS.link, ACTING_OTHERS.link, CHECKIN_PAY_LINE.link, EXTENDED_TIME.link, HOME_SCREEN_TIP.link, GUEST_SPOT.link, TOURNAMENTS.link, EARLY_BIRD_LINK, OVERACHIEVER_LINK, QUICK_LINK]) {
     const want = new URLSearchParams(window.location.search).get(link);
     if (want === 'on') {
       storageSet(`pb_${link}`, 'on');
@@ -907,46 +725,10 @@ if (typeof window !== 'undefined') {
   else if (want === 'calm') storageRemove('pb_alerts');
 }
 
-/** "Seat dots" on this phone only (?seatdots=on, =off to stop; works on /admin too). Remembered in this browser. Look only. */
-export function seatDotsTest(): boolean {
-  return storageGet('pb_seatdots') === 'on';
-}
-if (typeof window !== 'undefined') {
-  const want = new URLSearchParams(window.location.search).get('seatdots');
-  if (want === 'on') storageSet('pb_seatdots', 'on');
-  else if (want === 'off') storageRemove('pb_seatdots');
-}
-
-/**
- * "Alert cards" (Zip 11) on this phone only, before it is on for everyone: open the site once with ?alertcards=on (=off turns it back
- * off; works on /admin too). Remembered in this browser. Look only, safe on any phone.
- */
-export function zip11Test(): boolean {
-  return storageGet('pb_alertcards') === 'on';
-}
-if (typeof window !== 'undefined') {
-  const want = new URLSearchParams(window.location.search).get('alertcards');
-  if (want === 'on') storageSet('pb_alertcards', 'on');
-  else if (want === 'off') storageRemove('pb_alertcards');
-}
-
-// Zip 113: "Card cleanup" is the only look; its old ?cardcleanup test link is gone. A phone that still holds the old key drops it.
-if (typeof window !== 'undefined') storageRemove('pb_cardcleanup');
-
-/**
- * Zip 7 switches on this phone only, before they are on for everyone: open the site once with ?tonightglow=on, ?colorcleanup=on or
- * ?playercards=on (the same word with =off turns it back off). Remembered in this browser; look and feel only.
- */
-export function zip7Test(name: 'tonightglow' | 'colorcleanup' | 'playercards'): boolean {
-  return storageGet(`pb_${name}`) === 'on';
-}
-if (typeof window !== 'undefined') {
-  for (const name of ['tonightglow', 'colorcleanup', 'playercards']) {
-    const want = new URLSearchParams(window.location.search).get(name);
-    if (want === 'on') storageSet(`pb_${name}`, 'on');
-    else if (want === 'off') storageRemove(`pb_${name}`);
-  }
-}
+// Zip 113 and Zip 195: these looks are the only ones, so their old test links are gone. A phone that still holds an old key drops it.
+if (typeof window !== 'undefined')
+  for (const k of 'cardcleanup time_shift player_fix1 texts_r2 admin_v2 admin_r2 admin_r3 instant_taps home_collapse last_call cardtime seatdots alertcards tonightglow colorcleanup playercards directload lastscreen lastscreenadmin playersredo swapbutton adminundo gameday playerssheet tapguard'.split(' '))
+    storageRemove(`pb_${k}`);
 
 /**
  * "Venmo request" on this phone only, before it is on for everyone: open /admin once with ?venmorequest=on
@@ -991,35 +773,17 @@ if (typeof window !== 'undefined') {
 }
 
 /**
- * Zip 12 speed switches on this phone only, before they are on for everyone: open the site once with ?fewerqueries=on,
- * ?directload=on or ?lastscreen=on (the same word with =off turns it back off). Remembered in this browser. None of them changes
- * money or what a tap does; Show last screen at once draws this phone's saved copy (no money in it) with every button held.
- */
-export function speedTest(name: 'fewerqueries' | 'directload' | 'lastscreen' | 'lastscreenadmin'): boolean {
-  return storageGet(`pb_${name}`) === 'on';
-}
-if (typeof window !== 'undefined') {
-  for (const name of ['fewerqueries', 'directload', 'lastscreen', 'lastscreenadmin']) {
-    const want = new URLSearchParams(window.location.search).get(name);
-    if (want === 'on') storageSet(`pb_${name}`, 'on');
-    else if (want === 'off') storageRemove(`pb_${name}`);
-  }
-}
-
-/**
  * "Load games at once" (SPEED_DIRECT_LOAD). The plain site address normally asks "is this site set up?" (/api/status) and only then
- * for the games (/api/group). With the switch on, the last games answer said so (`directLoad`) and this phone remembers it: the next
- * time the page opens, both questions go out together, the moment the code starts. The set-up answer still decides what the page
- * shows (not set up, link only, the group word, or the games); the early games answer is only used if the games are what it shows.
- * Off (the answer no longer says so): forgotten at once, and the page asks one after the other again.
+ * for the games (/api/group). A phone that has shown the games once remembers it: the next time the page opens, both questions go
+ * out together, the moment the code starts. The set-up answer still decides what the page shows (not set up, link only, the group
+ * word, or the games); the early games answer is only used if the games are what it shows.
  */
 const DIRECT_LOAD_KEY = 'pb_direct_load';
 export function directLoadOn(): boolean {
-  return speedTest('directload') || storageGet(DIRECT_LOAD_KEY) === 'on';
+  return storageGet(DIRECT_LOAD_KEY) === 'on';
 }
-export function rememberDirectLoad(on: boolean) {
-  if (on) storageSet(DIRECT_LOAD_KEY, 'on');
-  else storageRemove(DIRECT_LOAD_KEY);
+export function rememberDirectLoad() {
+  storageSet(DIRECT_LOAD_KEY, 'on');
 }
 const early: { status?: Promise<unknown>; group?: Promise<unknown> } = {};
 /** Called once by src/main.tsx before the first draw: starts both questions for the plain address when the switch is on. */

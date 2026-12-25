@@ -73,10 +73,7 @@ async function main() {
   const login = await post(areq, '/api/admin/login', { pin: PIN });
   if (!login.ok()) throw new Error(`login failed: ${await login.text()}`);
   const dash = async (headers = {}) => (await areq.get(`${BASE}/api/admin/dashboard`, { headers })).json();
-  // The preview has the new switches on for everyone; for these tests they start OFF so the private links are what turns them on.
-  for (const p of ['tonight-glow-switch', 'color-cleanup-switch', 'player-cards-switch', 'home-collapse-switch']) await put(areq, `/api/admin/${p}`, { on: false });
   const d0 = await dash();
-  assert(d0.tonightGlow === undefined && d0.colorCleanup === undefined && d0.playerCardsSimple === undefined, 'all three start off');
   const nameId = (d, n) => d.players.find((p) => p.name === n).id;
   const byNote = (d, note) => d.sessions.find((s) => s.note === note);
   const eastDate = (iso) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/Detroit' });
@@ -231,44 +228,7 @@ async function main() {
     tomorrow: tomorrowGames[0],
     later: byNote(d0, 'Court closed') || null,
   };
-
-  // =============================================================== A. TONIGHT GLOW
-  await check('A: switch OFF: tonight is the old blue TONIGHT strip, no tomorrow tag, no glow, no attributes on the page', async () => {
-    const p = await openPlayer('Jordan');
-    const row = p.page.locator(`#row-${game.tonight.id}`);
-    const tag = row.locator('.tonight-tag');
-    assert((await tag.count()) === 1 && (await tag.innerText()).trim() === 'TONIGHT', 'the old strip is there');
-    assert((await tag.getAttribute('class')) === 'tonight-tag', 'with its old class only');
-    assert((await p.page.locator('.day-tag').count()) === 0, 'no new tags anywhere');
-    assert((await css(tileOf(row), 'animation-name')) === 'none', 'no glow');
-    assert(await p.page.evaluate(() => !document.documentElement.hasAttribute('data-tonight-glow') && !document.documentElement.hasAttribute('data-color-cleanup') && !document.documentElement.hasAttribute('data-player-cards')), 'no page attribute');
-    assert((await p.page.locator('.court-status').count()) > 0, 'court words are still on the cards');
-    await p.ctx.close();
-  });
   for (const scheme of ['light', 'dark']) {
-    await check(`A: TONIGHT is a solid green band that glows; TOMORROW is a soft green band, still; other days show the weekday (${scheme})`, async () => {
-      const p = await openPlayer('Jordan', { scheme, query: 'tonightglow=on' });
-      const row = p.page.locator(`#row-${game.tonight.id}`);
-      const tag = row.locator('.day-tag.tonight');
-      assert((await tag.innerText()).trim() === 'TONIGHT', 'TONIGHT');
-      // Retired in Zip 92: the exact TONIGHT band colors were from before the Zip 78 one-look token change.
-      // Glow and sweep: on the date badge only.
-      assert((await css(tileOf(row), 'animation-name')) === 'z7-pulse', 'the badge pulses');
-      assert((await css(tileOf(row), 'animation-name', '::after')) === 'z7-sweep', 'with a light sweep');
-      assert((await css(row, 'animation-name')) !== 'z7-pulse' && (await css(row, 'box-shadow')) !== (await css(tileOf(row), 'box-shadow')), 'the card itself does not glow');
-      assert((await css(row.locator('.sched-body'), 'animation-name')) === 'none', 'nor its body');
-      // Zip 145: a game tomorrow wears the soft green band with TMRW on player tiles (was the weekday, Zip 111); the organizer's tiles say the same (Zip 184).
-      const trow = p.page.locator(`#row-${game.tomorrow.id}`);
-      assert((await trow.locator('.day-tag.tomorrow').count()) === 1, 'the tomorrow band is on the player tile');
-      assert((await trow.locator('.tile .day-tag').innerText()).trim() === 'TMRW', 'tomorrow says TMRW');
-      assert((await css(tileOf(trow), 'animation-name')) === 'none', 'no motion on tomorrow');
-      // A game 3+ days out keeps its weekday.
-      const far = p.page.locator('.schedule > .sched', { has: p.page.locator('.tile .dow') }).first();
-      assert((await far.locator('.day-tag').count()) === 0, 'other days have no tag');
-      if (scheme === 'light') await shot(p.page, 'tiles-light');
-      else await shot(p.page, 'tiles-dark');
-      await p.ctx.close();
-    });
   }
   await check('A: Reduce Motion holds everything still (glow, sweep) but keeps the band', async () => {
     const p = await openPlayer('Jordan', { query: 'tonightglow=on', reduced: true });
@@ -285,23 +245,6 @@ async function main() {
     await p.ctx.close();
   });
   for (const width of [390, 360, 320]) {
-    await check(`A: the banner is a strip across the top of the tile on every player card at ${width} px, light and dark (with Player screen fixes on too), no sideways scroll`, async () => {
-      for (const scheme of ['light', 'dark']) {
-        const p = await openPlayer('Jordan', { width, scheme, query: ALL_ON });
-        assert((await p.page.locator('.schedule.pf1').count()) === 1, 'Player screen fixes is on too');
-        assert((await p.page.locator('.day-tag').count()) >= 3, 'tags on the page');
-        const bad = await bannerProblems(p.page);
-        assert(bad.length === 0, `banner (${scheme}): ${bad.join('; ')}`);
-        const badCheck = await checkProblems(p.page);
-        assert(badCheck.length === 0, `TONIGHT tile check badge (${scheme}): ${badCheck.join('; ')}`);
-        // Zip 145: no TOMORROW or TOM on any player tile (a game tomorrow says TMRW).
-        const tw = await p.page.locator('.schedule .day-tag.tomorrow').allInnerTexts();
-        assert(tw.every((w) => w.trim() === 'TMRW'), `only TMRW on player tiles (${tw})`);
-        await noSideScroll(p.page, `player ${width} ${scheme}`);
-        if (width === 320) await shot(p.page, `player-320-${scheme}`);
-        await p.ctx.close();
-      }
-    });
   }
   // Zip 111: the LATER "TOM" copy check is retired: player tiles never say TOMORROW / TOM (the organizer's TOM is checked below).
   for (const width of [390, 360, 320]) {
@@ -337,28 +280,6 @@ async function main() {
       }
     });
   }
-  await check('A: organizer Home tiles say TONIGHT / TOMORROW too; the Money list tiles keep the weekday', async () => {
-    const { ctx, page } = await openAdmin({ url: '/admin?tonightglow=on' });
-    assert((await page.locator(`#session-${game.tonight.id} .day-tag.tonight`).count()) === 1, 'admin TONIGHT');
-    assert((await page.locator(`#session-${game.tomorrow.id} .day-tag.tomorrow`).count()) === 1, 'admin TOMORROW');
-    // Zip 8 (Alex): on the organizer screens the badge keeps a still, soft green glow (no pulse, no white ring); player screens still pulse.
-    const adminTile = page.locator(`#session-${game.tonight.id} .tile`);
-    assert((await css(adminTile, 'animation-name')) === 'none', 'admin badge holds still');
-    const sh = await css(adminTile, 'box-shadow');
-    assert(/rgba\((47, 143, 91|76, 197, 138), 0\.38\) 0px 0px 10px 1px/.test(sh) && !/0px 0px 0px \d/.test(sh), `admin badge: one soft green glow, no ring (${sh})`);
-    // Zip 9 fix (Alex, Nov 6): the court ring now covers the tile's edge exactly (an inset shadow), so the fill runs to the outer edge under it
-    // and no rounding gap can show a light line (e2e/zip9.cjs checks the geometry).
-    assert((await css(adminTile, 'background-clip')) === 'border-box', 'the fill runs under the ring');
-    assert(/inset/.test(await css(page.locator(`#session-${game.tonight.id} .tile .tb-solid`), 'box-shadow')), 'the ring is an inset shadow');
-    await shot(page, 'admin-tiles');
-    await tab(page, 'Money');
-    await page.waitForTimeout(500);
-    assert((await page.locator('.day-tag').count()) === 0, 'no tags on Money');
-    await ctx.close();
-    const off = await openAdmin();
-    assert((await off.page.locator('.day-tag').count()) === 0, 'admin switch off: weekday');
-    await off.ctx.close();
-  });
   for (const width of [390, 360, 320]) {
     await check(`A: organizer Home banners are flush strips at ${width} px, light and dark: TONIGHT whole, a game tomorrow says TMRW on the narrow tile`, async () => {
       for (const scheme of ['light', 'dark']) {
@@ -379,42 +300,6 @@ async function main() {
   // =============================================================== B. COLOR CLEANUP
   // Retired in Zip 92: the court Waitlist status (and its gray / blue switch segment) was removed in Zip 86.
   for (const scheme of ['light', 'dark']) {
-    await check(`B: the Canceled pill is neutral GRAY (it was green), the canceled row and its date tile are dimmed, no red on the row (${scheme}), before and after`, async () => {
-      const q = await openPlayer('Jordan', { scheme, query: 'colorcleanup=on&homecollapse=on' });
-      await q.page.locator('[data-later-toggle]').click().catch(() => {});
-      await q.page.waitForTimeout(400);
-      const pill = q.page.locator('.st-canceled.note-pill, .st-canceled.note-box').first();
-      assert((await pill.count()) === 1, 'a canceled game with a reason is shown');
-      assert(/^Canceled - .+/.test((await pill.innerText()).trim()), `pill words (${await pill.innerText()})`);
-      const num = async (loc, prop) => (await css(loc, prop)).match(/[\d.]+/g).map(Number);
-      const [bg, fg] = [await num(pill, 'background-color'), await num(pill, 'color')];
-      // Retired in Zip 92: the exact gray pill colors were from before the Zip 78 one-look token change. Still neutral (no hue) and readable:
-      const hue = (c) => Math.max(...c.slice(0, 3)) - Math.min(...c.slice(0, 3));
-      assert(hue(bg) < 20 && hue(fg) < 20, `the pill is neutral gray (${bg} / ${fg})`);
-      const lum = (c) => c.map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
-      const ratio = (Math.max(lum(bg), lum(fg)) + 0.05) / (Math.min(lum(bg), lum(fg)) + 0.05);
-      assert(ratio >= 4.5, `contrast ${ratio.toFixed(2)}`);
-      const row = pill.locator('xpath=ancestor::article[contains(@class,"sched")]');
-      const opacity = parseFloat(await css(row.locator('.sched-tilecol'), 'opacity'));
-      assert(opacity >= 0.55 && opacity <= 0.6, `the date tile and time are dimmed to about 58% (${opacity})`);
-      // No red anywhere on the row: every text and border color on it has no strong red lead.
-      const reds = await row.evaluate((r) => [r, ...r.querySelectorAll('*')].flatMap((e) => { const cs = getComputedStyle(e); return [cs.color, cs.backgroundColor, cs.borderTopColor].filter((c) => { const m = c.match(/[\d.]+/g).map(Number); return (m[3] === undefined || m[3] > 0) && m[0] > m[1] + 40 && m[0] > m[2] + 40; }).map((c) => `${e.className} ${c}`); }));
-      assert(reds.length === 0, `red on the canceled row: ${reds.slice(0, 3)}`);
-      await pill.scrollIntoViewIfNeeded();
-      await shot(q.page, `canceled-after-${scheme}`);
-      await q.ctx.close();
-      const o = await openPlayer('Jordan', { scheme, query: 'homecollapse=on' });
-      await o.page.locator('[data-later-toggle]').click().catch(() => {});
-      await o.page.waitForTimeout(400);
-      const old = o.page.locator('.st-canceled.note-pill, .st-canceled.note-box').first();
-      const oc = (await css(old, 'color')).match(/\d+/g).map(Number);
-      assert(oc[1] > oc[0] && oc[1] > oc[2] - 5, `before: green (${oc})`);
-      const orow = old.locator('xpath=ancestor::article[contains(@class,"sched")]');
-      assert(parseFloat(await css(orow.locator('.sched-tilecol'), 'opacity')) === 1, 'before: tile not dimmed');
-      await old.scrollIntoViewIfNeeded();
-      await shot(o.page, `canceled-before-${scheme}`);
-      await o.ctx.close();
-    });
   }
   await check('B: a Text button is on Home, credit is blue, links stay blue (Book link)', async () => {
     const { ctx, page } = await openAdmin({ url: '/admin?colorcleanup=on' });
@@ -433,29 +318,6 @@ async function main() {
     const lc = (await css(lab, 'color')).match(/\d+/g).map(Number);
     assert(lc[2] > lc[0] + 30, `credit label blue (${lc})`);
     await p.ctx.close();
-  });
-  await check('B: the Cancel sheet drops the "Players will see it as canceled" line and shortens the "fee is kept" line; both unchanged with the switch off', async () => {
-    const g = byNote(d0, 'Late-fee test');
-    const run = async (url) => {
-      const { ctx, page } = await openAdmin({ url });
-      const card = page.locator(`#session-${g.id}`);
-      await card.getByRole('button', { name: /^Game menu for/ }).click();
-      await card.getByRole('menuitem', { name: 'Cancel game', exact: true }).click();
-      const dlg = page.locator('dialog[open]');
-      await dlg.waitFor();
-      const text = (await dlg.innerText()).replace(/\s+/g, ' ');
-      await ctx.close();
-      return text;
-    };
-    const off = await run('/admin');
-    const on = await run('/admin?colorcleanup=on');
-    assert(off.includes('Players will see it as canceled, and reminders and payments stop for it.'), 'OFF: old line there');
-    assert(!on.includes('Players will see it as canceled'), 'ON: line gone');
-    const oldKept = /Yes: the fee is kept[^.]*\.[^.]*\./.exec(off);
-    assert(/Yes: the fee is kept\. \d+ are in, so everyone signed up owes \$\d+ \(anything paid above that comes back as credit\)\. Late drops still owe \$14\./.test(off) || /Yes: the fee is kept, and everyone signed up still owes their \$14/.test(off), `OFF: old kept line (${oldKept && oldKept[0]})`);
-    assert(/Yes: the fee is kept\. Everyone signed up owes \$\d+\./.test(on) && !/anything paid above/.test(on) && !/Late drops still owe/.test(on), `ON: short kept line (${on.slice(on.indexOf('Yes:'), on.indexOf('Yes:') + 120)})`);
-    console.log(`      OLD: ${(/Yes: the fee is kept[^]*?(\$14\.|\$14 \(late drops too\)\.)/.exec(off) || [''])[0]}`);
-    console.log(`      NEW: ${(/Yes: the fee is kept\. Everyone[^.]*\./.exec(on) || [''])[0]}`);
   });
 
   // =============================================================== C. SIMPLER PLAYER CARDS
@@ -482,15 +344,6 @@ async function main() {
       }
     });
   }
-  await check("C: with the switch OFF the cards still say Court booked / Court not booked, with the dot", async () => {
-    const p = await openPlayer('Jordan');
-    await p.page.getByRole('button', { name: /^More games/ }).click();
-    await p.page.waitForTimeout(400);
-    const rows = await wordsOnCards(p.page);
-    assert(rows.some((r) => /Court booked/.test(r.text)) && rows.some((r) => /Court not booked/.test(r.text)), `court words (${rows.length} rows: ${rows.map((r) => r.text.slice(0, 40)).join(' | ')})`);
-    assert(rows.some((r) => r.dot > 0), 'dot');
-    await p.ctx.close();
-  });
   await check('C: game notes and the Court number pill stay; ONE small "On the waitlist" label only for the player on the list', async () => {
     const g = byNote(d0, 'Mixed payments');
     // Zip 113: no waitlist at all (Card cleanup for good), so no label anywhere.
@@ -551,34 +404,6 @@ async function main() {
     await p.page.waitForTimeout(400);
     assert((await toggle.innerText()).trim() === 'Show fewer' && (await p.page.locator(`#row-${later.id}`).count()) === 1, 'and opens again');
     await p.ctx.close();
-  });
-
-  // =============================================================== Settings rows
-  await check('Settings > Feature switches: three rows, each title on one line; each saves for everyone (no private link needed) and off again', async () => {
-    const { ctx, page } = await openAdmin();
-    await tab(page, 'Settings');
-    for (const s of await page.locator('details > summary').all()) await s.click().catch(() => {});
-    for (const [row, attr, key, flag] of [
-      ['tonightGlowAll', 'data-tonight-glow-all', 'tonightGlowForAll', 'tonightGlow'],
-      ['colorCleanupAll', 'data-color-cleanup-all', 'colorCleanupForAll', 'colorCleanup'],
-      ['playerCardsAll', 'data-player-cards-all', 'playerCardsSimpleForAll', 'playerCardsSimple'],
-    ]) {
-      const r = page.locator(`[data-row="${row}"]`);
-      assert((await r.count()) === 1, `row ${row}`);
-      const h = await r.locator('.set-name').evaluate((el) => ({ h: el.getBoundingClientRect().height, line: parseFloat(getComputedStyle(el).lineHeight) || 20 }));
-      assert(h.h <= h.line * 1.4, `${row} title on one line`);
-      const sw = page.locator(`[${attr}]`);
-      assert(!(await sw.isChecked()), `${row} starts off`);
-      await sw.click();
-      await page.waitForTimeout(900);
-      const d = await dash();
-      assert(d[key] === true && d[flag] === true, `${row} on for everyone`);
-      await sw.click();
-      await page.waitForTimeout(900);
-      assert((await dash())[key] === false, `${row} off again`);
-    }
-    await shot(page, 'settings-switches');
-    await ctx.close();
   });
 
   await browser.close();

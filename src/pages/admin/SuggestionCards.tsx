@@ -1,13 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { smsHref } from '../../../shared/messages';
 import { isIOS, storageGet, storageSet, usePretend } from '../../lib';
-import { MessageIcon } from '../../ui';
 import type { AdminCtx } from '../Admin';
 import { pruneTapped, readTapped, type Suggestion, suggestions, type SuggestionKind, type Tapped, visibleSuggestions, writeTapped } from './suggestions';
 import { coveredByDoNow } from './doNow';
 import { dismissAlert, forgetAlerts, TEXT, textKey, useAlertDismissals } from './alertDismiss';
 import { isAlertDismissed, outdated } from './alertDismissCore';
-import { DismissX } from './DismissX';
 import '../../suggestions.css';
 import '../../do-now-admin.css';
 import { AlertCard } from '../../AlertCard';
@@ -19,7 +17,6 @@ const KIND_LABEL: Record<SuggestionKind, string> = {
 };
 
 const SHOWN = 2;
-
 
 /**
  * At the top of Home: a card for each game that needs a text, with one green
@@ -65,66 +62,33 @@ export function SuggestionCards({ ctx }: { ctx: AdminCtx }) {
   };
   // Zip 11, Alert cards: each text card as a purple (texting) card: the same words (the kind as the title, the game and who under
   // it; Zip 193: no preview of the text), the same Text link, the same X. A payment reminder's button says Remind.
-  if (ctx.d.alertCards === true) {
-    return (
-      <section className="ac-stack suggest-cards" aria-label="Texts to send">
-        {list.map((c) => (
-          <AlertCard
-            key={c.key}
-            tone="purple"
-            icon="text"
-            label={`${KIND_LABEL[c.kind]}: ${c.when}`}
-            data={{ 'data-suggest': c.kind, 'data-session': c.sessionId }}
-            title={KIND_LABEL[c.kind]}
-            sub={
-              <>
-                {c.when} · {c.who}
-                {c.missing.length > 0 && <span className="ac-missing missing-numbers">Missing numbers: {c.missing.join(', ')}</span>}
-              </>
-            }
-            action={
-              <a className="ac-btn sg-text" href={smsHref(c.phones.length ? c.phones : null, c.body, isIOS)} onClick={() => tap(c)} aria-label={`${c.kind === 'pay' ? 'Remind' : 'Text'}: ${c.body}`}>
-                {c.kind === 'pay' ? 'Remind' : 'Text'}
-              </a>
-            }
-            onX={() => close(c)}
-            xLabel={`${KIND_LABEL[c.kind]}, ${c.when}`}
-          />
-        ))}
-        {shown.length > SHOWN && (
-          <button className="ac-more-link sg-more" onClick={() => setMore((v) => !v)}>
-            {more ? 'Show fewer' : `${shown.length - SHOWN} more`}
-          </button>
-        )}
-      </section>
-    );
-  }
   return (
-    <section className="stack suggest-cards" aria-label="Texts to send">
+    <section className="ac-stack suggest-cards" aria-label="Texts to send">
       {list.map((c) => (
-        <article
+        <AlertCard
           key={c.key}
-          className="card suggest-card dismissible"
-          aria-label={`${KIND_LABEL[c.kind]}: ${c.when}`}
-          data-suggest={c.kind}
-          data-session={c.sessionId}
-        >
-          {/* Dismiss hides it until the situation changes, on all of the organizer's devices. */}
-          <DismissX label={`${KIND_LABEL[c.kind]}, ${c.when}`} onDismiss={() => close(c)} />
-          <div className="sg-head">
-            <span className="sg-kind">{KIND_LABEL[c.kind]}</span>
-            <span className="sg-who small muted">{c.who}</span>
-          </div>
-          <div className="sg-when">{c.when}</div>
-          {c.missing.length > 0 && <div className="small missing-numbers">Missing numbers: {c.missing.join(', ')}</div>}
-          <a className="btn block sg-text" href={smsHref(c.phones.length ? c.phones : null, c.body, isIOS)} onClick={() => tap(c)} aria-label={`Text: ${c.body}`}>
-            <MessageIcon />
-            Text
-          </a>
-        </article>
+          tone="purple"
+          icon="text"
+          label={`${KIND_LABEL[c.kind]}: ${c.when}`}
+          data={{ 'data-suggest': c.kind, 'data-session': c.sessionId }}
+          title={KIND_LABEL[c.kind]}
+          sub={
+            <>
+              {c.when} · {c.who}
+              {c.missing.length > 0 && <span className="ac-missing missing-numbers">Missing numbers: {c.missing.join(', ')}</span>}
+            </>
+          }
+          action={
+            <a className="ac-btn sg-text" href={smsHref(c.phones.length ? c.phones : null, c.body, isIOS)} onClick={() => tap(c)} aria-label={`${c.kind === 'pay' ? 'Remind' : 'Text'}: ${c.body}`}>
+              {c.kind === 'pay' ? 'Remind' : 'Text'}
+            </a>
+          }
+          onX={() => close(c)}
+          xLabel={`${KIND_LABEL[c.kind]}, ${c.when}`}
+        />
       ))}
       {shown.length > SHOWN && (
-        <button className="link-btn sg-more" onClick={() => setMore((v) => !v)}>
+        <button className="ac-more-link sg-more" onClick={() => setMore((v) => !v)}>
           {more ? 'Show fewer' : `${shown.length - SHOWN} more`}
         </button>
       )}

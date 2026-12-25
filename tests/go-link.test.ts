@@ -74,7 +74,7 @@ describe('the /api/go endpoint', () => {
     await g.ctx.organizer.call('POST', '/api/cron/tick', {}, { 'X-Cron-Secret': SECRET });
     await g.app.settle();
     expect(g.sent).toHaveLength(1);
-    const m = /^Tuesday: 3 players in, need a 4th\. Text the group: https:\/\/pickleball\.juncaj\.net\/go\/([A-Za-z0-9_.-]+)$/.exec(g.sent[0]);
+    const m = /^Tomorrow: 3 players in, need a 4th\. Text the group: https:\/\/pickleball\.juncaj\.net\/go\/([A-Za-z0-9_.-]+)$/.exec(g.sent[0]);
     expect(m).not.toBeNull();
     const r = await g.open(m![1]);
     expect(r.status).toBe(200);
@@ -89,14 +89,14 @@ describe('the /api/go endpoint', () => {
     g.app.now = at('2026-11-03T00:00:00Z');
     await g.ctx.organizer.call('POST', '/api/cron/tick', {}, { 'X-Cron-Secret': SECRET });
     await g.app.settle();
-    expect(g.sent).toEqual(['Tuesday: 3 players in, need a 4th. Text the group']);
+    expect(g.sent).toEqual(['Tomorrow: 3 players in, need a 4th. Text the group']);
   });
 
   it('the TEST smart alert carries a TEST direct link that opens the text but never marks it done', async () => {
     const g = await group();
     expect((await g.ctx.organizer.call('POST', '/api/admin/alerts/smart-test', {})).status).toBe(200);
     await g.app.settle();
-    const m = /^TEST smart alert from Pickleball\. Nothing to do\. Real ones look like: "Tuesday: 3 players in, need a 4th\. Text the group: https:\/\/pickleball\.juncaj\.net\/go\/([A-Za-z0-9_.-]+)"$/.exec(g.sent[0]);
+    const m = /^TEST smart alert from Pickleball\. Nothing to do\. Real ones look like: "Tomorrow: 3 players in, need a 4th\. Text the group: https:\/\/pickleball\.juncaj\.net\/go\/([A-Za-z0-9_.-]+)"$/.exec(g.sent[0]);
     expect(m).not.toBeNull();
     const r = await g.open(m![1]);
     expect(r.status).toBe(200);
@@ -108,14 +108,14 @@ describe('the /api/go endpoint', () => {
     await g.ctx.organizer.call('POST', '/api/admin/alerts/smart-test', {});
     await g.app.settle();
     expect(g.sent[0]).not.toMatch(/\/go\//);
-    expect(g.sent[0]).toBe('TEST smart alert from Pickleball. Nothing to do. Real ones look like: "Tuesday: 3 players in, need a 4th. Text the group"');
+    expect(g.sent[0]).toBe('TEST smart alert from Pickleball. Nothing to do. Real ones look like: "Tomorrow: 3 players in, need a 4th. Text the group"');
   });
 
   it('4 or more: the Check-in text', async () => {
     const g = await group();
     await (await playerPhone(g.ctx, 'Emery')).call('POST', `/api/sessions/${g.tue.id}/join`, {});
     const t = await makeGoToken(SECRET, g.tue.id, g.tue.startsAt, g.app.now);
-    expect((await g.open(t)).data).toMatchObject({ kind: 'checkin', body: 'Pickleball tomorrow @ 8pm!\nCan’t make it? Let me know.\n\npickleball.juncaj.net' });
+    expect((await g.open(t)).data).toMatchObject({ kind: 'checkin', body: 'Pickleball tomorrow @ 8pm!\nStill in? Can’t make it? Tell me by 10 PM tonight to avoid cancel fees.\n\npickleball.juncaj.net' });
   });
 
   it('expired, canceled, unknown or forged links say so and save nothing', async () => {

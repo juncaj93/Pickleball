@@ -283,11 +283,11 @@ async function main() {
     assert((await row.count()) === 1, 'the row is there');
     assert((await row.locator('.set-name').textContent()).includes('After-game cards'), 'its name');
     // Newest first: Zip 23's Totals refresh, Zip 21's Error alerts, then Zip 17's Unpaid nudge sit above it now.
-    const firstTwo = await page.locator('#switches [data-row], [data-switches-tidy] [data-row]').evaluateAll((els) => els.map((e) => e.getAttribute('data-row')).filter((k) => k !== 'guestSpotAll' && k !== 'venueAlertAll' && k !== 'christmasSkinAll' && k !== 'cheaperFixAll' && k !== 'homeScreenTipAll' && k !== 'gameDayTextAll' && k !== 'courtReserveAll' && k !== 'tournamentsAll' && k !== 'quickTourneyAll' && k !== 'moneyNoteAll' && k !== 'alertsCleanupAll' && k !== 'venmoAutoPaidAll' && k !== 'autoFinalizeAll').slice(0, 10));
+    const firstTwo = await page.locator('#switches [data-row], [data-switches-tidy] [data-row]').evaluateAll((els) => els.map((e) => e.getAttribute('data-row')).filter((k) => k !== 'guestSpotAll' && k !== 'venueAlertAll' && k !== 'christmasSkinAll' && k !== 'cheaperFixAll' && k !== 'homeScreenTipAll' && k !== 'gameDayTextAll' && k !== 'courtReserveAll' && k !== 'tournamentsAll' && k !== 'quickTourneyAll' && k !== 'moneyNoteAll' && k !== 'alertsCleanupAll' && k !== 'venmoAutoPaidAll' && k !== 'autoFinalizeAll').slice(0, 8));
     // (Zip 51b's Money change note and the Tournaments switch are newer still and sit on top, and Zip 159's Venmo auto-paid above all.)
     // (Zip 30's Acting for others is newer still and sits on top.)
     // (Zip 32's Players sheet redo is newer still, and Zip 34's Check-in pay line newer again; Zip 31's Extended time sits on top of all.)
-    assert(firstTwo.join('|') === 'tapGuardFixAll|checkInPayAll|playersSheetRedoAll|extendedTimeAll|actingOthersAll|spentTotalsAll|bookingHoursAll|totalsRefreshAll|errorAlertsAll|unpaidNudgeAll', `newest first: ${firstTwo}`);
+    assert(firstTwo.join('|') === 'checkInPayAll|extendedTimeAll|actingOthersAll|spentTotalsAll|bookingHoursAll|totalsRefreshAll|errorAlertsAll|unpaidNudgeAll', `newest first: ${firstTwo}`);
     assert(await row.locator('input').isChecked(), 'on in the seed');
     await row.locator('input').click();
     await page.waitForTimeout(1200);

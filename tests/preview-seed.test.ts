@@ -83,7 +83,7 @@ describe('fake-data preview seed', () => {
 
   it('has the live-ON switches on from the seed, plus the one being built (PREVIEW SWITCHES RULE)', async () => {
     const { dash } = await once();
-    for (const k of ['adminV2ForAll', 'adminR2ForAll', 'adminR3ForAll', 'payAlwaysForAll', 'payNoteForAll', 'timeShiftForAll', 'lateFeesForAll', 'playerFix1ForAll', 'paySheetForAll', 'textsR2ForAll', 'lateFeeSplitForAll', 'moneyReworkForAll', 'instantTapsForAll', 'adjustCreditForAll', 'venmoRequestForAll', 'homeCollapseForAll', 'tonightGlowForAll', 'colorCleanupForAll', 'playerCardsSimpleForAll', 'lastCallTextsForAll', 'shortGamesForAll', 'cardTimeButtonsForAll'])
+    for (const k of ['payAlwaysForAll', 'payNoteForAll', 'lateFeesForAll', 'paySheetForAll', 'lateFeeSplitForAll', 'moneyReworkForAll', 'adjustCreditForAll', 'venmoRequestForAll', 'shortGamesForAll'])
       expect(dash[k], k).toBe(true);
     // Zip 9: one 1.5 hour game, no note (the site already says the length once), priced $11 with Short games on.
     const short = (dash.sessions as any[]).find((x) => Date.parse(x.endsAt) - Date.parse(x.startsAt) === 90 * 60_000);

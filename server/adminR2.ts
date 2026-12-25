@@ -1,8 +1,6 @@
-import type { Ctx } from './context';
 import type { D1Database } from './db';
 import { newId } from './crypto';
 import { prefixRange } from './prefixRange';
-import { ADMIN_R2_HEADER, adminR2Allowed } from '../shared/adminR2';
 
 // "Admin screens, round 2" (ADMIN_R2): the organizer's new Home cards, Money, Players, History and header.
 // On for a request when:
@@ -11,31 +9,6 @@ import { ADMIN_R2_HEADER, adminR2Allowed } from '../shared/adminR2';
 //    /admin?adminr2=on (it then sends the X-Admin-R2: on header: a private test switch for that phone only).
 // Display only. "On for everyone" is one row in task_log (kind 'mark', task 'admin_r2_on', no game): no schema change,
 // the same way "New admin layout" and "Ask for payment on every game" are stored.
-
-const ALL_TASK = 'admin_r2_on';
-
-export async function adminR2ForAll(db: D1Database, groupId: string): Promise<boolean> {
-  const row = await db
-    .prepare("SELECT 1 AS x FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark' LIMIT 1")
-    .bind(groupId, ALL_TASK)
-    .first()
-    .catch(() => null);
-  return !!row;
-}
-
-export async function setAdminR2ForAll(db: D1Database, groupId: string, on: boolean, nowIso: string): Promise<void> {
-  await db.prepare("DELETE FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark'").bind(groupId, ALL_TASK).run();
-  if (on) {
-    await db.prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, at) VALUES (?, ?, NULL, ?, 'mark', ?)").bind(newId(), groupId, ALL_TASK, nowIso).run();
-  }
-}
-
-/** Does the organizer screen use the round 2 layout for this request? */
-export async function adminR2For(ctx: Ctx, groupId: string): Promise<boolean> {
-  if (!adminR2Allowed(ctx.env.ADMIN_R2)) return false;
-  if ((ctx.req.headers.get(ADMIN_R2_HEADER) ?? '').toLowerCase() === 'on') return true;
-  return adminR2ForAll(ctx.db, groupId);
-}
 
 // ---------- Hide player (soft) ----------
 // The organizer hides a player from the organizer's own Players list and pickers (View as, "Add someone" on a game).

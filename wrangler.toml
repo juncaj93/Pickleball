@@ -27,12 +27,12 @@ script_name = "pickleball-error-box"
 # These need NO line (missing = allowed; who gets each one is its Settings > Feature switches row). To kill one, add NAME = "off" here
 # (and in the preview list further down, for a preview), write the same value into
 # tests/fixtures/cloudflare-vars-before-zip45.json so the proof test knows it is meant, then deploy. Double quotes, no indent. These need no line:
-#   TIME_SHIFT, PAY_ALWAYS, ADMIN_V2, PAY_NOTE, ADMIN_R2, ADMIN_R3, LATE_FEES, PLAYER_FIX1, PAY_SHEET, TEXTS_R2, LATE_FEE_SPLIT, MONEY_REWORK,
-#   INSTANT_TAPS, ADJUST_CREDIT, VENMO_REQUEST, HOME_COLLAPSE, TONIGHT_GLOW, COLOR_CLEANUP, PLAYER_CARDS_SIMPLE, LAST_CALL_TEXTS, SHORT_GAMES,
-#   CARD_TIME_BUTTONS, ALERT_CARDS, SPEED_FEWER_QUERIES, SPEED_DIRECT_LOAD, SPEED_LAST_SCREEN, SPEED_LAST_SCREEN_ADMIN, SEAT_DOTS,
-#   PLAYERS_REDO, SWAP_BUTTON, ADMIN_UNDO, GAME_DAY_CARD, SECOND_CHANCE, UNPAID_NUDGE, ERROR_ALERTS, AFTER_GAME_CARD, TOTALS_REFRESH, SPENT_TOTALS,
-#   CHEAPER_FIX, ACTING_FOR_OTHERS, CHECKIN_PAY_LINE, PLAYERS_SHEET_REDO, BOOKING_HOURS, EXTENDED_TIME, HOME_SCREEN_TIP, CHRISTMAS_SKIN,
-#   GAME_DAY_TEXT, TAP_GUARD_FIX, VENMO_AUTO_PAID (Zip 159: "off" = Venmo emails are still recorded, nothing is marked paid).
+#   PAY_ALWAYS, PAY_NOTE, LATE_FEES, PAY_SHEET, LATE_FEE_SPLIT, MONEY_REWORK,
+#   ADJUST_CREDIT, VENMO_REQUEST, SHORT_GAMES,
+#   SPEED_FEWER_QUERIES,
+#   SECOND_CHANCE, UNPAID_NUDGE, ERROR_ALERTS, AFTER_GAME_CARD, TOTALS_REFRESH, SPENT_TOTALS,
+#   CHEAPER_FIX, ACTING_FOR_OTHERS, CHECKIN_PAY_LINE, BOOKING_HOURS, EXTENDED_TIME, HOME_SCREEN_TIP, CHRISTMAS_SKIN,
+#   GAME_DAY_TEXT, VENMO_AUTO_PAID (Zip 159: "off" = Venmo emails are still recorded, nothing is marked paid).
 #   Also no line, since they shipped: GUEST_SPOT (Zip 42), VENUE_ALERT (Zip 43), TOURNAMENTS (Zip 55), AUTO_FINALIZE (Zip 188).
 # The lines below are the ones where a missing value reads DIFFERENTLY: SITE_URL (links would use whatever address was opened), GO_LINKS,
 # MOTION and MOTION_ADMIN (missing = off), and on previews the preview-only switches (missing = off). What each switch does:

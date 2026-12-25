@@ -91,7 +91,7 @@ describe('saved copy: what is kept (never money, phones, Venmo, organizer-only)'
     }
   });
 
-  it('nothing is kept for the organizer\'s View as, a phone with no name, or with the switch off (and an old copy is dropped)', async () => {
+  it('nothing is kept for the organizer\'s View as, or a phone with no name (and an old copy is dropped)', async () => {
     const w = await world();
     const store = new MemStore();
     const avery = w.dash.players.find((p: any) => p.name.startsWith('Avery'));
@@ -102,11 +102,6 @@ describe('saved copy: what is kept (never money, phones, Venmo, organizer-only)'
     const nobody = (await w.call('GET', '/api/group', '', undefined, { 'X-Last-Screen': 'on' })).data as GroupView;
     store.setItem(LAST_SCREEN_KEY, 'old');
     saveLastScreen('plain', nobody, AT, store);
-    expect(store.getItem(LAST_SCREEN_KEY)).toBeNull();
-    const off = (await w.call('GET', '/api/group', await w.phone('Avery'))).data as GroupView;
-    expect(off.lastScreen).toBeUndefined();
-    store.setItem(LAST_SCREEN_KEY, 'old');
-    saveLastScreen('plain', off, AT, store);
     expect(store.getItem(LAST_SCREEN_KEY)).toBeNull();
   });
 });
@@ -195,35 +190,10 @@ describe('a damaged copy never breaks the page', () => {
 });
 
 describe('the two flags on the player answer (only while on)', () => {
-  it('off: missing, so the answer is exactly as before; the private link or the Settings row turns each on; the kill switch wins', async () => {
-    const w = await world();
-    const ck = await w.phone('Casey');
-    const off = (await w.call('GET', '/api/group', ck)).data;
-    expect('directLoad' in off).toBe(false);
-    expect('lastScreen' in off).toBe(false);
-    expect((await w.call('GET', '/api/group', ck, undefined, { 'X-Direct-Load': 'on' })).data.directLoad).toBe(true);
-    expect((await w.call('GET', '/api/group', ck, undefined, { 'X-Last-Screen': 'on' })).data.lastScreen).toBe(true);
-    const origin = { Origin: 'https://preview.example' };
-    expect((await w.call('PUT', '/api/admin/speed-direct-load-switch', w.admin, { on: true }, origin)).status).toBe(200);
-    expect((await w.call('PUT', '/api/admin/speed-last-screen-switch', w.admin, { on: true }, origin)).status).toBe(200);
-    const on = (await w.call('GET', '/api/group', ck)).data;
-    expect(on.directLoad).toBe(true);
-    expect(on.lastScreen).toBe(true);
-    const dash = (await w.call('GET', '/api/admin/dashboard', w.admin)).data;
-    expect([dash.speedDirectLoadForAll, dash.speedLastScreenForAll, 'speedFewerQueriesForAll' in dash]).toEqual([true, true, false]);
-    w.env.SPEED_DIRECT_LOAD = 'off';
-    w.env.SPEED_LAST_SCREEN = 'off';
-    const killed = (await w.call('GET', '/api/group', ck, undefined, { 'X-Direct-Load': 'on', 'X-Last-Screen': 'on' })).data;
-    expect(killed.directLoad).toBeUndefined();
-    expect(killed.lastScreen).toBeUndefined();
-    // History lines say who switched what.
-    const acts = (await w.call('GET', '/api/admin/dashboard', w.admin)).data.audit.map((a: any) => a.action);
-    expect(acts).toEqual(expect.arrayContaining(['speed_direct_load_on', 'speed_last_screen_on']));
-  });
-  it('the preview seed has all three speed rows on (the preview rule)', async () => {
+  it('the preview seed has the speed row on (the preview rule)', async () => {
     const w = await world({}, true);
     const dash = (await w.call('GET', '/api/admin/dashboard', w.admin)).data;
-    expect([dash.speedFewerQueriesForAll, dash.speedDirectLoadForAll, dash.speedLastScreenForAll]).toEqual([true, true, true]);
+    expect(dash.speedFewerQueriesForAll).toBe(true);
   });
 });
 

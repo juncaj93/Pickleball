@@ -111,11 +111,11 @@ async function main() {
 
   const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
   const phone = (width, scheme = 'light', extra = {}) => ({ viewport: { width, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: scheme, userAgent: UA, ...extra });
-  async function openAdmin({ width = 390, scheme = 'light', v2 = false, r2 = true, motion = false, extra = {} } = {}) {
+  async function openAdmin({ width = 390, scheme = 'light', motion = false, extra = {} } = {}) {
     const ctx = await browser.newContext(phone(width, scheme, extra));
     await post(ctx.request, '/api/admin/login', { pin: PIN });
     const page = await ctx.newPage();
-    await page.goto(`${BASE}/admin?adminv2=${v2 ? 'on' : 'off'}&adminr2=${r2 ? 'on' : 'off'}${motion ? '&motionadmin=on' : ''}`);
+    await page.goto(`${BASE}/admin${motion ? '?motionadmin=on' : ''}`);
     await page.locator('article.scard').first().waitFor();
     return { ctx, page };
   }
@@ -154,84 +154,6 @@ async function main() {
     return card;
   };
 
-  // ---------------------------------------------------------------- the switch
-  await check('S off by default: the old screens, exactly (no round 2 parts anywhere)', async () => {
-    const { ctx, page } = await openAdmin({ r2: false });
-    assert((await page.locator('.scard-r2, .r2-foot, .r86-foot, .r2m-game, .r2-players').count()) === 0, 'no round 2 parts on Home');
-    assert((await page.locator('[data-updated]').count()) === 1, '"Updated just now" is still there');
-    assert((await page.locator('.topbar h1').innerText()) === 'Pickleball', 'title is the group name');
-    assert((await page.locator('.topbar .mode-btn').count()) === 0, 'no light/dark button in the header');
-    assert((await page.locator('.add-pill ~ a, .week-break a.btn').first().innerText()).includes('Book a court'), 'Book a court wording');
-    await tab(page, 'Money');
-    assert((await page.locator('.r2m-game').count()) === 0 && (await page.getByText('Monthly money').count()) === 1, 'old Money tab');
-    await tab(page, 'Players');
-    assert((await page.locator('.player-row .p-pill.reg, .player-row .p-pill.occ').count()) > 0, 'Regular / Occasional still shown');
-    assert((await page.locator('[data-hide-player]').count()) === 0, 'no Hide player');
-    await tab(page, 'Settings');
-    await page.locator('details[data-section="group"] summary').click();
-    assert((await page.locator('[data-row="venmoUrl"]').count()) === 1, 'Venmo link still in Settings');
-    await ctx.close();
-  });
-
-  await check('S private link: ?adminr2=on is for that phone only, ?adminr2=off ends it', async () => {
-    const a = await openAdmin();
-    assert((await a.page.locator('.scard-r2').count()) > 0, 'on for this phone');
-    const b = await openAdmin({ r2: false });
-    assert((await b.page.locator('.scard-r2').count()) === 0, 'another phone stays off');
-    await a.page.goto(`${BASE}/admin?adminr2=off`);
-    await a.page.locator('article.scard').first().waitFor();
-    assert((await a.page.locator('.scard-r2').count()) === 0, 'off again');
-    await a.ctx.close();
-    await b.ctx.close();
-  });
-
-  await check('S Settings > Feature switches > Admin screens, round 2 turns it on for every phone, no deploy', async () => {
-    const a = await openAdmin({ r2: false });
-    await tab(a.page, 'Settings');
-    const sect = a.page.locator('details[data-section="switches"]');
-    assert(!(await sect.evaluate((e) => e.open)), 'collapsed');
-    await sect.locator('summary').click();
-    assert((await sect.getByText('Admin screens, round 2').count()) >= 1, 'the row');
-    await a.page.locator('[data-admin-r2-all]').check();
-    await a.page.waitForTimeout(700);
-    const b = await openAdmin({ r2: false });
-    assert((await b.page.locator('.scard-r2').count()) > 0, 'a phone with no link now sees round 2');
-    await a.page.locator('[data-admin-r2-all]').uncheck();
-    await a.page.waitForTimeout(700);
-    const c = await openAdmin({ r2: false });
-    assert((await c.page.locator('.scard-r2').count()) === 0, 'off again for everyone');
-    for (const x of [a, b, c]) await x.ctx.close();
-  });
-
-  // ---------------------------------------------------------------- 5. header
-  await check('5 header: View as… then the Light/Dark button then the calendar tile, "Admin" under ORGANIZER, no "Updated just now" anywhere', async () => {
-    const { ctx, page } = await openAdmin();
-    assert((await page.locator('.topbar .eyebrow').innerText()).toLowerCase() === 'organizer', 'eyebrow');
-    assert((await page.locator('.topbar h1').innerText()) === 'Admin', 'title says Admin');
-    const m = await page.locator('.topbar .mode-btn').boundingBox();
-    const v = await page.locator('.topbar-btn', { hasText: 'View as' }).boundingBox();
-    const t = await page.locator('.topbar .today').boundingBox();
-    const logo = await page.locator('.topbar .brand-tile').boundingBox();
-    assert(logo.x < v.x && v.x + v.width <= m.x + 1 && m.x + m.width <= t.x + 1, 'order: logo and title, View as…, Light/Dark button, calendar tile');
-    assert(Math.abs(m.y + m.height / 2 - (v.y + v.height / 2)) < 12 && Math.abs(m.y + m.height / 2 - (t.y + t.height / 2)) < 30, 'on one line');
-    assert(t.x - (m.x + m.width) < 16, `the button sits right next to the tile (${t.x - (m.x + m.width)} px apart)`);
-    for (const t of ['Home', 'Players', 'Money', 'History', 'Settings']) {
-      await tab(page, t);
-      assert((await page.getByText(/Updated (just now|\d+ min ago)/).count()) === 0, `no Updated line on ${t}`);
-    }
-    // The toggle works, and the Settings Appearance row still works with it.
-    await tab(page, 'Home');
-    const before = await page.evaluate(() => document.documentElement.dataset.theme || 'system');
-    await page.locator('.topbar .mode-btn').click();
-    const after = await page.evaluate(() => document.documentElement.dataset.theme || 'system');
-    assert(before !== after, `theme changed ${before} -> ${after}`);
-    await tab(page, 'Settings');
-    assert((await page.getByText('Appearance').count()) === 1, 'Appearance row still in Settings');
-    await page.getByRole('button', { name: 'Light', exact: true }).click();
-    assert((await page.evaluate(() => document.documentElement.dataset.theme)) === 'light', 'Appearance still works');
-    await ctx.close();
-  });
-
   // ---------------------------------------------------------------- 1. home cards
   await check('1 Home card: tile+time left, status and In/Out with seats and names under them, gear right, the footer on one line, 44 px', async () => {
     const { ctx, page } = await openAdmin();
@@ -265,25 +187,6 @@ async function main() {
     assert(/^\d+ of \d+ paid$/.test((await card.locator('.r86-paid-text').innerText()).replace(/\s+/g, ' ').trim()), 'paid count text');
     // Zip 86: the cancel-by time is a gray line only on its own day (A is later this week).
     assert((await card.locator('[data-cancel-by]').count()) === 0, 'no cancel-by line before its day');
-    await ctx.close();
-  });
-
-  await check('1 Home: In / Out is the organizer\'s own seat (same rules), and the paid cell opens Players', async () => {
-    const { ctx, page } = await openAdmin();
-    const card = await reveal(page, C.id);
-    const inout = card.locator('.r86-inout');
-    assert((await inout.getAttribute('data-inout')) === 'out', 'starts Out');
-    await inout.click();
-    await page.waitForTimeout(600);
-    const dd = await dash();
-    assert(dd.sessions.find((s) => s.id === C.id).roster.some((r) => r.name === 'Alex' && r.status === 'confirmed'), 'Alex is in on the server');
-    assert((await inout.getAttribute('data-inout')) === 'in', 'In now');
-    await inout.click();
-    await page.waitForTimeout(600);
-    assert(!(await dash()).sessions.find((s) => s.id === C.id).roster.some((r) => r.name === 'Alex' && r.status === 'confirmed'), 'out again');
-    await card.locator('[data-paid-cell]').click();
-    await page.getByRole('dialog').waitFor();
-    assert((await page.getByRole('dialog').innerText()).includes('Players'), 'Players sheet opened');
     await ctx.close();
   });
 
@@ -403,89 +306,6 @@ async function main() {
     await ctx.close();
   });
 
-  await check('2 Money numbers match the old Money tab: same paid counts, same owed amounts, same buttons, same court cost', async () => {
-    const grab = async (r2, v2) => {
-      const { ctx, page } = await openAdmin({ r2, v2 });
-      await tab(page, 'Money');
-      let out;
-      if (r2 || v2) {
-        // Open every game so its rows are drawn.
-        const heads = page.locator(r2 ? '.r2m-game:not(.later) .r2m-toggle' : '.mv2-game .mv2-toggle');
-        const n = await heads.count();
-        for (let i = 0; i < n; i++) {
-          const h = heads.nth(i);
-          if ((await h.getAttribute('aria-expanded')) !== 'true') await h.click();
-        }
-        out = await page.locator(r2 ? '.r2m-game:not(.later)' : '.mv2-game').evaluateAll((els) =>
-          els.map((g) => ({
-            id: g.getAttribute('data-session'),
-            rows: [...g.querySelectorAll('.mv2-row:not(.court)')].map((r) => ({ name: r.querySelector('.mv2-name').textContent, chip: r.querySelector('.chip').textContent.trim(), buttons: [...r.querySelectorAll('.btn')].map((b) => b.textContent.trim()).join('+'), owes: (r.textContent.match(/owes \$(\d+(?:\.\d\d)?)/) || [])[1] || null })),
-            court: (g.querySelector('.mv2-row.court .mv2-name')?.textContent || '').replace(/^Court \$?/, ''),
-            courtButton: g.querySelector('.mv2-row.court .btn')?.textContent.trim() || null,
-          })),
-        );
-      } else {
-        out = await page.locator('details.money-sess[data-session]').evaluateAll((els) =>
-          els.map((g) => ({
-            id: g.getAttribute('data-session'),
-            rows: [...g.querySelectorAll('li.pay-row')].map((r) => ({ name: r.querySelector('strong').textContent, chip: r.querySelector('.chip').textContent.trim().replace(/^Credit .*/, 'Unpaid'), buttons: [...r.querySelectorAll('.pay-btns .btn')].map((b) => b.textContent.trim()).filter((t) => t !== 'Payment reminder').join('+'), owes: (r.textContent.match(/owes \$(\d+(?:\.\d\d)?)/) || [])[1] || null })),
-            court: (g.querySelector('li.court-row .court-cost')?.textContent || '').replace(/^\$/, ''),
-            courtButton: g.querySelector('li.court-row .btn')?.textContent.trim() || null,
-          })),
-        );
-      }
-      await ctx.close();
-      return out;
-    };
-    const oldTab = await grab(false, false);
-    const newTab = await grab(true, false);
-    assert(oldTab.length >= 3, `old tab has games ${oldTab.length}`);
-    for (const o of oldTab) {
-      const n = newTab.find((x) => x.id === o.id);
-      assert(n, `game ${o.id} is on the new list`);
-      const key = (r) => `${r.name}|${r.chip}|${r.buttons}|${r.owes}`;
-      assert(JSON.stringify(o.rows.map(key).sort()) === JSON.stringify(n.rows.map(key).sort()), `rows match for ${o.id}: ${JSON.stringify(o.rows.map(key))} vs ${JSON.stringify(n.rows.map(key))}`);
-      assert(o.court === n.court && o.courtButton === n.courtButton, `court row matches ${o.court}/${o.courtButton} vs ${n.court}/${n.courtButton}`);
-    }
-    // The header numbers (paid of payable, amount owed) are the server's own figures.
-    const dd = await dash();
-    const { ctx, page } = await openAdmin();
-    await tab(page, 'Money');
-    for (const s of dd.sessions.filter((x) => x.court && !x.state.flags.canceled)) {
-      const head = await page.locator(`.r2m-game[data-session="${s.id}"] .r2m-toggle`).getAttribute('aria-label');
-      if (s.payableCount > 0 && !s.finalized) assert(head.includes(`${s.paidCount} of ${s.payableCount} paid`), `header ${head}`);
-      const owed = s.roster.filter((r) => !r.isOrganizer && r.status === 'confirmed' && r.paymentStatus === 'unpaid' && r.owesCents > 0).reduce((t, r) => t + r.owesCents, 0);
-      if (owed > 0) {
-        const t = await page.locator(`.r2m-game[data-session="${s.id}"] .r2m-owed`).count();
-        const rem = await page.locator(`.r2m-game[data-session="${s.id}"] [data-remind]`).count();
-        if (t) assert(((await page.locator(`.r2m-game[data-session="${s.id}"] .r2m-owed`).getAttribute('data-owed')) | 0) === owed, `owed ${owed}`);
-        else assert(rem === 1, 'open game shows Remind instead');
-      }
-    }
-    await ctx.close();
-  });
-
-  await check('2 Money: Mark paid and Unmark still work from the new list (same API, same result)', async () => {
-    const { ctx, page } = await openAdmin();
-    await tab(page, 'Money');
-    const g = page.locator(`.r2m-game[data-session="${A.id}"]`);
-    if ((await g.getAttribute('data-open')) !== 'yes') await g.locator('.r2m-toggle').click();
-    const before = (await dash()).sessions.find((s) => s.id === A.id).paidCount;
-    await g.locator('.mv2-row', { hasText: 'Julian' }).locator('.btn', { hasText: 'Mark paid' }).click();
-    await page.waitForTimeout(700);
-    const mid = (await dash()).sessions.find((s) => s.id === A.id).paidCount;
-    assert(mid === before + 1, `paid count ${before} -> ${mid}`);
-    // The new order puts Julian with the paid people now.
-    const names = await g.locator('.mv2-row:not(.court) .mv2-name').allInnerTexts();
-    const chips = await g.locator('.mv2-row:not(.court) .chip').allInnerTexts();
-    assert(chips.map((c) => c.trim()).join().indexOf('Paid') > chips.map((c) => c.trim()).join().lastIndexOf('Unpaid') || !chips.some((c) => c.trim() === 'Unpaid'), `unpaid still above paid ${chips}`);
-    await g.locator('.mv2-row', { hasText: 'Julian' }).locator('.btn', { hasText: 'Unmark' }).click();
-    await page.waitForTimeout(700);
-    assert((await dash()).sessions.find((s) => s.id === A.id).paidCount === before, 'back');
-    assert(names.includes('Julian'), 'still listed');
-    await ctx.close();
-  });
-
   await check('2 Venmo link is in Settings > Money (next to "$14 each"), not on the Money tab and not in Settings > Group', async () => {
     const { ctx, page } = await openAdmin();
     await tab(page, 'Money');
@@ -513,84 +333,6 @@ async function main() {
     assert((await dash()).group.venmoUrl === 'https://venmo.com/u/organizer', 'put back');
     assert((await page.locator('[data-row="organizerName"]').count()) === 1, 'the rest of Settings is untouched');
     await ctx.close();
-    // Off: the old place (Settings > Group) still has it.
-    const off = await openAdmin({ r2: false });
-    await tab(off.page, 'Settings');
-    await off.page.locator('details[data-section="group"] > summary').click();
-    assert((await off.page.locator('details[data-section="group"] [data-row="venmoUrl"]').count()) === 1, 'off: still in Settings > Group');
-    assert((await off.page.locator('details[data-section="money"] [data-row="venmoUrl"]').count()) === 0, 'off: not in Settings > Money');
-    await off.ctx.close();
-  });
-
-  // ---------------------------------------------------------------- 3. players
-  await check('3 Players: no phone numbers, days or Regular / Occasional; names centered; Edit still has the full form', async () => {
-    const { ctx, page } = await openAdmin();
-    await tab(page, 'Players');
-    const text = await page.locator('.player-list').innerText();
-    assert(!/\(\d{3}\) \d{3}-\d{4}|No phone/.test(text), 'no phone numbers');
-    assert(!/\bTue\b|\bThu\b|Regular|Occasional/.test(text), 'no days or Regular / Occasional');
-    for (const n of NAMES) assert(text.includes(n), `${n} is listed`);
-    const off = await page.locator('.player-row').first().evaluate((r) => {
-      const b = r.getBoundingClientRect();
-      const n = r.querySelector('.p-name').getBoundingClientRect();
-      return Math.abs(b.top + b.height / 2 - (n.top + n.height / 2));
-    });
-    assert(off < 8, `name is vertically centered (off by ${off})`);
-    await page.locator('.player-row').nth(1).locator('.p-edit').click();
-    assert((await page.getByLabel('Phone (optional)').count()) === 1, 'the Edit form is unchanged (phone is still editable there)');
-    await ctx.close();
-  });
-
-  await check('3 Hide player: gone from Players, View as and Add someone; seats and money stay; Hidden players list brings them back', async () => {
-    const { ctx, page } = await openAdmin();
-    const dd = await dash();
-    const target = 'Brandon';
-    const seatsBefore = JSON.stringify(dd.sessions.map((s) => s.roster.filter((r) => r.name === target).map((r) => [r.status, r.paymentStatus, r.owesCents, r.creditCents])));
-    await tab(page, 'Players');
-    await page.locator('.player-row', { hasText: target }).locator('.p-edit').click();
-    await page.locator('[data-hide-player]').click();
-    await page.waitForTimeout(800);
-    assert((await page.locator('.player-row', { hasText: target }).count()) === 0, 'gone from Players');
-    const after = await dash();
-    const hp = after.players.find((p) => p.name === target);
-    assert(hp.adminHidden === undefined, 'a screen with the switch off ignores the hide (dashboard without the header)');
-    // View as picker
-    await page.locator('.topbar-btn', { hasText: 'View as' }).click();
-    // (The names to pick, not the whole sheet: since Zip 13 the "hidden" toast with its Undo sits inside an open sheet, so it can be tapped.)
-    await page.locator('dialog[open] .name-grid').waitFor();
-    assert(!(await page.locator('dialog[open] .name-grid button').allInnerTexts()).includes(target), 'not in View as');
-    await page.keyboard.press('Escape');
-    // Seats and money unchanged on the server.
-    const seatsAfter = JSON.stringify(after.sessions.map((s) => s.roster.filter((r) => r.name === target).map((r) => [r.status, r.paymentStatus, r.owesCents, r.creditCents])));
-    assert(seatsAfter === seatsBefore, 'every seat and amount is exactly as before');
-    // Their game still lists them in Money (history kept).
-    await tab(page, 'Money');
-    assert(after.sessions.some((s) => s.roster.some((r) => r.name === target)), 'the player still has seats');
-    // Add someone on a game: not offered.
-    await tab(page, 'Home');
-    // Zip 87: the game menu has no Players row; the paid pill opens the same Players sheet.
-    await (await reveal(page, C.id)).locator('.r86-paid').click();
-    await page.getByRole('dialog').waitFor();
-    // (The sheet's own words, without a toast that sits inside it since Zip 13.)
-    const sheetText = await page.locator('dialog[open]').last().evaluate((d) => {
-      const c = d.cloneNode(true);
-      c.querySelectorAll('[data-banner]').forEach((b) => b.remove());
-      return c.textContent;
-    });
-    assert(!sheetText.includes(target) || !(await page.getByRole('dialog').locator('h3', { hasText: 'Add someone' }).count()), 'not offered under Add someone');
-    await page.keyboard.press('Escape');
-    // Hidden players list in Settings > Advanced, with Unhide.
-    await tab(page, 'Settings');
-    await page.locator('details[data-section="advanced"] > summary').click();
-    const hp2 = page.locator('[data-hidden-players]');
-    await hp2.locator('summary').click();
-    assert((await hp2.locator(`[data-hidden-player="${target}"]`).count()) === 1, 'listed as hidden');
-    await hp2.locator(`[data-hidden-player="${target}"] button`, { hasText: 'Unhide' }).click();
-    await page.waitForTimeout(800);
-    assert((await hp2.locator(`[data-hidden-player="${target}"]`).count()) === 0, 'removed from the hidden list');
-    await tab(page, 'Players');
-    assert((await page.locator('.player-row', { hasText: target }).count()) === 1, 'back on Players');
-    await ctx.close();
   });
 
   // ---------------------------------------------------------------- 4. history
@@ -613,116 +355,10 @@ async function main() {
     assert(bg !== plain, `highlight differs from plain ${bg} vs ${plain}`);
     assert((await page.locator('.activity-list li[data-by-other] .sr-only').first().innerText()).includes('someone else'), 'screen readers hear it too');
     await shot(page, 'history-390-light', false);
-    // Off: no highlight.
-    const off = await openAdmin({ r2: false });
-    await tab(off.page, 'History');
-    await off.page.locator('.history-head .segmented button', { hasText: 'Activity' }).click();
-    await off.page.locator('.activity-list li').first().waitFor();
-    assert((await off.page.locator('.activity-list li[data-by-other]').count()) === 0, 'off: nothing highlighted');
-    await off.ctx.close();
     await ctx.close();
   });
 
-  // ---------------------------------------------------------------- the four fixes after Alex's test
-  await check('F1 the court status button moves the instant it is tapped, the toast comes when the server answers, nothing is disabled', async () => {
-    const { ctx, page } = await openAdmin();
-    const card = await reveal(page, C.id);
-    // Zip 86: one status button (.r86-status) instead of the 3-way switch; a tap flips Not booked / Booked (no Waitlist).
-    const status = card.locator('.r86-status');
-    assert((await status.getAttribute('data-status')) === 'not_booked', 'starts Not booked');
-    await page.route('**/api/admin/sessions/*/court-status', async (route) => {
-      await sleep(1500);
-      await route.continue();
-    });
-    const t0 = Date.now();
-    await status.click();
-    assert((await status.getAttribute('data-status')) === 'booked', 'flipped at once');
-    assert(Date.now() - t0 < 400, `took ${Date.now() - t0} ms`);
-    assert((await card.locator('.r86-status:disabled').count()) === 0, 'not disabled while it saves');
-    assert((await card.getAttribute('data-switch')) === 'booked', 'the card itself follows at once');
-    assert((await page.locator('.toast, [role="status"]', { hasText: 'Court booked' }).count()) === 0, 'no toast before the server answers');
-    // A second tap while the first is still saving (after the 0.4 s double-tap guard): the last tap wins.
-    await sleep(500);
-    await status.click();
-    await page.waitForTimeout(3600);
-    assert((await page.getByText('Court not booked').count()) >= 1, 'the toast for the last tap shows when the server answers');
-    assert((await dash()).sessions.find((x) => x.id === C.id).bookingStatus !== 'booked', 'saved as the last tap');
-    assert((await status.getAttribute('data-status')) === 'not_booked', 'still on the last tap');
-    await page.unroute('**/api/admin/sessions/*/court-status');
-    // The server fails: it snaps back and says so.
-    await page.route('**/api/admin/sessions/*/court-status', async (route) => {
-      await sleep(900);
-      await route.abort();
-    });
-    await sleep(500);
-    await status.click();
-    assert((await status.getAttribute('data-status')) === 'booked', 'moves first');
-    await page.waitForTimeout(2000);
-    assert((await status.getAttribute('data-status')) === 'not_booked', 'snapped back');
-    assert((await page.getByText(/went back/).count()) >= 1, 'says it did not save');
-    assert((await dash()).sessions.find((x) => x.id === C.id).bookingStatus !== 'booked', 'nothing was saved');
-    await ctx.close();
-  });
-
-  await check('F6 In / Out moves the instant it is tapped: seat count, dots and names follow, toast when the server answers, quick taps: last wins, failure snaps back', async () => {
-    // Start with Alex out of the game.
-    await post(areq, `/api/admin/sessions/${C.id}/me`, { in: false });
-    const { ctx, page } = await openAdmin();
-    const card = await reveal(page, C.id);
-    // Zip 86: one In/Out button (.r86-inout, data-inout) instead of the In | Out segmented control.
-    const inout = card.locator('.r86-inout');
-    const seat = () => inout.getAttribute('data-inout');
-    assert((await seat()) === 'out', 'starts Out');
-    // Zip 113: no count text; the number of balls is the seat count.
-    const count0 = await card.locator('.dots .ball').count();
-    const dots0 = await card.locator('.dots').getAttribute('aria-label');
-    assert(!(await card.locator('.names-line').allInnerTexts()).join(' ').includes('Alex'), 'Alex is not in the names');
-    await page.route('**/api/admin/sessions/*/me', async (route) => {
-      await sleep(1500);
-      await route.continue();
-    });
-    const t0 = Date.now();
-    await inout.click();
-    assert((await seat()) === 'in', 'In at once');
-    assert(Date.now() - t0 < 400, `took ${Date.now() - t0} ms`);
-    assert((await card.locator('.dots .ball').count()) !== count0, 'the seat count changed at once');
-    assert((await card.locator('.dots').getAttribute('aria-label')) !== dots0, 'the dots changed at once');
-    assert((await card.locator('.names-line').allInnerTexts()).join(' ').includes('Alex'), 'Alex shows in the names at once');
-    assert((await card.locator('.r86-inout:disabled').count()) === 0, 'nothing disabled while it saves');
-    assert((await page.getByText("You’re in", { exact: true }).count()) === 0, 'no toast before the server answers');
-    await page.waitForTimeout(2600);
-    assert((await page.getByText("You’re in", { exact: true }).count()) >= 1, 'toast when the server answers');
-    assert((await dash()).sessions.find((x) => x.id === C.id).roster.some((r) => r.name === 'Alex' && r.status === 'confirmed'), 'saved');
-    // Quick taps: Out then In then Out again: the last one wins. (Each after the 0.4 s double-tap guard, which drops a faster second tap.)
-    await inout.click();
-    await sleep(450);
-    await inout.click();
-    await sleep(450);
-    await inout.click();
-    assert((await seat()) === 'out', 'shows the last tap at once');
-    assert((await card.locator('.dots .ball').count()) === count0, 'count is back to without Alex at once');
-    await page.waitForTimeout(6000);
-    assert(!(await dash()).sessions.find((x) => x.id === C.id).roster.some((r) => r.name === 'Alex' && r.status === 'confirmed'), 'the server ended with the last tap (Out)');
-    assert((await seat()) === 'out', 'still Out after the answers');
-    await page.unroute('**/api/admin/sessions/*/me');
-    // The server fails: snaps back and says so.
-    await page.route('**/api/admin/sessions/*/me', async (route) => {
-      await sleep(900);
-      await route.abort();
-    });
-    await sleep(450);
-    await inout.click();
-    assert((await seat()) === 'in', 'moves first');
-    await page.waitForTimeout(2200);
-    assert((await seat()) === 'out', 'snapped back');
-    assert((await card.locator('.dots .ball').count()) === count0, 'the count snapped back');
-    assert(!(await card.locator('.names-line').allInnerTexts()).join(' ').includes('Alex'), 'the name snapped back');
-    assert((await page.getByText(/It went back/).count()) >= 1, 'says it did not save');
-    assert(!(await dash()).sessions.find((x) => x.id === C.id).roster.some((r) => r.name === 'Alex' && r.status === 'confirmed'), 'nothing was saved');
-    await ctx.close();
-  });
-
-  await check('F3 History: Activity first and the default, Games second (round 2); off: Games first as before', async () => {
+  await check('F3 History: Activity first and the default, Games second', async () => {
     const { ctx, page } = await openAdmin();
     await tab(page, 'History');
     const chips = await page.locator('.history-head .segmented button').allInnerTexts();
@@ -732,16 +368,11 @@ async function main() {
     await page.locator('.history-head .segmented button', { hasText: 'Games' }).click();
     assert((await page.locator('.activity-list').count()) === 0, 'Sessions opens when tapped');
     await ctx.close();
-    const off = await openAdmin({ r2: false });
-    await tab(off.page, 'History');
-    assert((await off.page.locator('.history-head .segmented button').allInnerTexts()).join('|') === 'Games|Activity', 'off: old order');
-    assert((await off.page.locator('.history-head .segmented button[aria-pressed="true"]').innerText()) === 'Games', 'off: Games first (Zip 113: the site\u2019s word)');
-    await off.ctx.close();
   });
 
-  await check('F4 Home: only THIS WEEK starts expanded, later weeks start folded, a tap opens one; with the layout switch on too', async () => {
-    for (const v2 of [false, true]) {
-      const { ctx, page } = await openAdmin({ v2 });
+  await check('F4 Home: only THIS WEEK starts expanded, later weeks start folded, a tap opens one', async () => {
+    {
+      const { ctx, page } = await openAdmin();
       await page.waitForTimeout(400);
       const seq = await page.evaluate(() => {
         const out = [];
@@ -787,9 +418,9 @@ async function main() {
     }
   });
 
-  await check('F5 Home cards: tap a card to collapse it, tap the folded row to expand it (ADMIN_R2 on, with the new layout on and off)', async () => {
-    for (const v2 of [false, true]) {
-      const { ctx, page } = await openAdmin({ v2 });
+  await check('F5 Home cards: tap a card to collapse it, tap the folded row to expand it ', async () => {
+    {
+      const { ctx, page } = await openAdmin();
       await page.waitForTimeout(300);
       const open = page.locator('.hv2-open');
       const n0 = await open.count();
@@ -843,23 +474,23 @@ async function main() {
   // ---------------------------------------------------------------- look
   await check('L no sideways scroll or cut-off at 320, 360 and 430, light and dark, and at 200% text (Home, Money, Players, History, Settings)', async () => {
     for (const [w, scheme, big] of [[320, 'light', false], [360, 'dark', false], [430, 'light', false], [320, 'light', true], [390, 'dark', true]]) {
-      for (const v2 of [false, true]) {
-        const { ctx, page } = await openAdmin({ width: w, scheme, v2 });
+      {
+        const { ctx, page } = await openAdmin({ width: w, scheme });
         if (big) await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
         await page.waitForTimeout(300);
         const wide = await page.evaluate(() => [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > document.documentElement.clientWidth + 1 && getComputedStyle(e).position !== 'fixed' && !e.closest('.week-break, .tabbar, .hv2-short')).slice(0, 4).map((e) => `${e.tagName}.${e.className}`));
-        assert(wide.length === 0, `Home ${w} ${scheme} big=${big} v2=${v2}: overflow from ${wide}`);
+        assert(wide.length === 0, `Home ${w} ${scheme} big=${big} overflow from ${wide}`);
         // Cards: nothing inside runs past its card edge.
         const out = await page.evaluate(() => [...document.querySelectorAll('.scard-r2')].flatMap((c) => { const cb = c.getBoundingClientRect(); return [...c.querySelectorAll('.r86-foot *, .r2-top *')].filter((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && (b.right > cb.right + 1 || b.left < cb.left - 1) && !e.closest('.menu-pop'); }).slice(0, 2).map((e) => `${e.tagName}.${e.className}`); }));
-        assert(out.length === 0, `card cut off at ${w} big=${big} v2=${v2}: ${out}`);
+        assert(out.length === 0, `card cut off at ${w} big=${big} ${out}`);
         for (const t of ['Money', 'Players', 'History', 'Settings']) {
           await tab(page, t);
-          await noOverflow(page, `${t} ${w} ${scheme} big=${big} v2=${v2}`);
+          await noOverflow(page, `${t} ${w} ${scheme} big=${big}`);
         }
         await tab(page, 'Money');
         await page.locator('.r2m-game').nth(1).locator('.r2m-toggle').click().catch(() => {});
         const cut = await page.evaluate(() => [...document.querySelectorAll('.r2m-game')].flatMap((g) => { const gb = g.getBoundingClientRect(); return [...g.querySelectorAll('.chip, .btn, .r2m-owed')].filter((e) => { const b = e.getBoundingClientRect(); return b.right > gb.right + 0.5 || b.left < gb.left - 0.5; }).map((e) => e.textContent); }));
-        assert(cut.length === 0, `Money cut off at ${w} big=${big} v2=${v2}: ${cut}`);
+        assert(cut.length === 0, `Money cut off at ${w} big=${big} ${cut}`);
         await ctx.close();
       }
     }

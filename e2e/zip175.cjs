@@ -60,7 +60,6 @@ async function main() {
   }
   const cards = (page) => page.locator('[data-venmo-card]');
   const gone = (page) => cards(page).first().waitFor({ state: 'detached', timeout: 8000 });
-  await ok(await put(areq, '/api/admin/alert-cards-switch', { on: true }), 'Alert cards on');
   await ok(await put(areq, '/api/admin/venmo-auto-paid-switch', { on: true }), 'Venmo auto-paid on');
 
   assert((await mail({})).reason === 'amount', 'the $28 for a $14 seat is not marked');

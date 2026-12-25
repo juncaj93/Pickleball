@@ -69,7 +69,7 @@ describe('(a) no words about waiting on a game with no court', () => {
     for (const who of ['Devon', 'Alex', 'Emery', 'Frankie', 'Blair']) {
       const g = await shown(ctx, who);
       for (const id of [noCourt.id, waitlisted.id]) expect(card(g, id), `${who}: ${card(g, id)}`).not.toMatch(FORBIDDEN);
-      expect(card(g, waitlisted.id)).toContain('Court not booked');
+      expect(card(g, waitlisted.id)).not.toMatch(/Court (not )?booked/); // the card says no court words at all
     }
     // Zip 164: the Want in prompt is gone; the answer carries no suggestion.
     expect((await shown(ctx, 'Devon') as any).suggestion).toBeUndefined();
@@ -124,7 +124,6 @@ describe('(b) to (e) no money prompts until a court is booked', () => {
     await post(ctx, 'Devon', `/api/sessions/${booked.id}/join`);
     const g = await shown(ctx, 'Devon');
     expect(card(g, booked.id)).toMatch(/\$14 due|Pay/);
-    expect(card(g, booked.id)).toContain('Court booked');
   });
   it('(e) booked, then changed back to not booked: the prompts go away again and a payment already made stays paid', async () => {
     const { ctx, booked } = await scene();
@@ -134,7 +133,6 @@ describe('(b) to (e) no money prompts until a court is booked', () => {
     expect((await unbook(ctx, booked.id)).status).toBe(200);
     const devon = await shown(ctx, 'Devon');
     expect(card(devon, booked.id)).not.toMatch(PAY);
-    expect(card(devon, booked.id)).toContain('Court not booked');
     const blair = await shown(ctx, 'Blair');
     expect(blair.sessions.find((s) => s.id === booked.id)!.mine!.paymentStatus).toBe('paid');
     expect(card(blair, booked.id)).toMatch(/Verifying payment/); // an unconfirmed I paid (Zip 169)

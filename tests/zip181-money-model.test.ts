@@ -46,7 +46,7 @@ async function play(seed: number, steps: number) {
   const rand = rng(seed);
   const pick = <T,>(list: readonly T[]): T => list[Math.floor(rand() * list.length)];
   const w: W = await world({ guests: true, lateFees: false });
-  for (const [path, on] of [['money-rework', true], ['totals-refresh-switch', true], ['spent-totals-switch', true], ['players-redo-switch', true], ['adjust-credit-switch', true]] as const)
+  for (const [path, on] of [['money-rework', true], ['totals-refresh-switch', true], ['spent-totals-switch', true], ['adjust-credit-switch', true]] as const)
     expect((await admin(w, 'PUT', `/api/admin/${path}`, { on })).status).toBe(200);
   const games: Game[] = [];
   for (let i = 0; i < 2; i++) games.push({ ...(await game(w, i)), courts: 1, canceled: false, final: null, seats: new Map(), cash: new Map() });

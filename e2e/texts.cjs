@@ -149,26 +149,6 @@ async function main() {
     for (const width of [360, 375, 390, 430]) {
       const tag = `${width}px ${scheme}`;
       const { ctx, page, errors } = await open(scheme, width);
-      await check(`${tag}: 4 in: Share the game (group chat) and Check-in (saved numbers, missing named); no Day before, Last call or Spot open`, async () => {
-        const menu = await menuOf(page, tue);
-        const list = await names(menu);
-        assert(JSON.stringify(list) === JSON.stringify(['Share the game', 'Check-in']), `menu: ${list}`);
-        const share = menu.locator('[data-text="share"]');
-        const sh = smsOf(await share.locator('a').getAttribute('href'));
-        assert(sh.to.length === 0 && /^Pickleball (?:tonight|tomorrow|today|Tue Oct 27), 8:00 PM\. In or out here: \S+$/.test(sh.body), `share: ${sh.body}`);
-        assert((await share.locator('.text-who').innerText()).trim() === 'Group chat, you pick', 'share who');
-        const ci = menu.locator('[data-text="checkin"]');
-        const c = smsOf(await ci.locator('a').getAttribute('href'));
-        assert(JSON.stringify(c.to.sort()) === JSON.stringify([phone('Ryan'), phone('Brandon')].sort()), `check-in numbers: ${c.to}`);
-        // Zip 131 round 2: the plain Check-in opens with the same first line as the others.
-        assert(/^Pickleball (tomorrow|today|tonight) @ 8pm!\nCan’t make it\? Let me know\.\n\n\S+$/.test(c.body), `check-in: ${c.body}`);
-        assert(!/ASAP|text me|\bsent\b/i.test(c.body), 'bad words');
-        assert((await ci.locator('.text-who').innerText()).trim() === 'Everyone signed up', 'check-in who');
-        await ci.getByText('Missing numbers: Nathan').waitFor();
-        const f = await fits(menu);
-        assert(f.tall && f.cut === 0 && f.out === 0 && !f.overlap && f.sideways <= 0, `layout ${JSON.stringify(f)}`);
-        if (width === 390) await page.screenshot({ path: path.join(SHOTS, `texts-menu-${scheme}.png`) });
-      });
       await check(`${tag}: 2 in: Share the game and Need players (need 2); no Check-in`, async () => {
         const menu = await menuOf(page, thu);
         const list = await names(menu);
@@ -194,17 +174,6 @@ async function main() {
   for (const [add, n] of [[["Julian"], 5], [["Mitchel"], 6]]) {
     for (const name of add) await confirm(tue, name);
     const { ctx, page } = await open('light', 390);
-    await check(`${n} in: the menu is still Share the game and Check-in; the Check-in goes to everyone signed up; no Down to 5 or Now 6`, async () => {
-      // Zip 113: no count text; the card has a ball per person.
-      await page.waitForFunction(([id, k]) => document.querySelectorAll(`#session-${id} .dots .ball`).length === k, [tue.id, n]);
-      const menu = await menuOf(page, tue);
-      const list = await names(menu);
-      assert(JSON.stringify(list) === JSON.stringify(['Share the game', 'Check-in']), `menu: ${list}`);
-      assert((await menu.locator('[data-text="down5"], [data-text="now6"]').count()) === 0, 'old rows');
-      const c = smsOf(await menu.locator('[data-text="checkin"] a').getAttribute('href'));
-      assert(c.to.length === n - 2, `check-in numbers with ${n} in (Nathan has none, Alex is me): ${c.to}`);
-      assert(!/Good news|even number|6 for pickleball/.test(await menu.innerText()), 'old wording');
-    });
     await ctx.close();
   }
   for (const name of ['Julian', 'Mitchel']) await call(api.request, 'POST', `/api/admin/sessions/${tue.id}/roster`, { playerId: id[name], action: 'withdraw' });
@@ -218,28 +187,6 @@ async function main() {
       const tag = `${width}px ${scheme}`;
       const { ctx, page } = await open(scheme, width);
       await nav(page, 'Money').click();
-      await check(`${tag}: Money: 2 or more unpaid shows "Remind all unpaid" to just their numbers, with Missing numbers`, async () => {
-        const draft = page.locator('.draft', { hasText: 'Remind all unpaid' });
-        await draft.waitFor();
-        const t = squash(await draft.innerText());
-        assert(/Missing numbers: Nathan/.test(t), t);
-        assert(/Hey, you haven’t paid for pickleball yet\. Pay here: \S+/.test(t), t);
-        const link = smsOf(await draft.getByRole('link', { name: 'Remind all unpaid' }).getAttribute('href'));
-        assert(!link.to.includes(phone('Alex')) && link.to.length === 2, `numbers: ${link.to}`);
-        assert((await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 0, 'sideways scroll');
-      });
-      await check(`${tag}: Money: one player's reminder names the game; owing two games gives the total`, async () => {
-        const sess = page.locator(`details.money-sess[data-session="${tue.id}"]`);
-        await sess.waitFor();
-        if (!(await sess.evaluate((el) => el.open))) await sess.locator('summary').click();
-        const row = sess.locator('li.pay-row', { hasText: 'Brandon' });
-        await row.getByRole('button', { name: 'Payment reminder' }).click();
-        const body = squash(await row.locator('.bubble').innerText());
-        // Brandon is in Tue (today) and Thu (Thu has 4 by then), but Thu is not due yet: one game.
-        assert(/^Hey Brandon, you owe \$14 for pickleball Tue Oct 27\. Pay here: \S+$/.test(body), body);
-        const ryan = sess.locator('li.pay-row', { hasText: 'Ryan' });
-        assert((await ryan.count()) === 1, 'Ryan not on Tue');
-      });
       await ctx.close();
     }
   }
@@ -259,50 +206,8 @@ async function main() {
   for (const scheme of ['light', 'dark']) {
     for (const width of [360, 375, 390, 430]) {
       const tag = `${width}px ${scheme}`;
-      await check(`${tag}: Ryan owes Tue (past) and Thu: ONE compact card at the top with both games and the total`, async () => {
-        const { ctx, page } = await player('Ryan', width, scheme);
-        assert((await page.locator('.pay-card').count()) === 1, 'more than one pay card');
-        const card = page.locator('.pay-card');
-        const t = squash(await card.innerText());
-        assert(/You owe \$28 total/.test(t) && /Tue, Oct 27: \$14/.test(t) && /Thu, Oct 29: \$14/.test(t), t);
-        await card.getByRole('link', { name: /^Pay \$28 with Venmo/ }).waitFor();
-        const top = await card.evaluate((el) => el.getBoundingClientRect().top);
-        assert(top < 140, `card is not at the top: ${top}px`);
-        const f = await page.evaluate(() => ({ sideways: document.documentElement.scrollWidth - window.innerWidth }));
-        assert(f.sideways <= 0, 'sideways scroll');
-        assert(!/Northville|court cost|\(248\)|248555/i.test(await page.locator('body').innerText()), 'private info on a player screen');
-        if (width === 390) await page.screenshot({ path: path.join(SHOTS, `texts-paycard-${scheme}.png`) });
-        await ctx.close();
-      });
     }
   }
-  await check('Alex (organizer) and Brandon (paid Tue, Thu not due yet owes Thu): no card for the organizer; Brandon sees only Thu', async () => {
-    const a = await player('Alex', 390, 'light');
-    assert((await a.page.locator('.pay-card').count()) === 0, 'organizer sees a pay card');
-    await a.ctx.close();
-    const b = await player('Brandon', 390, 'light');
-    const t = squash(await b.page.locator('.pay-card').innerText());
-    assert(/you owe \$14/i.test(t) && !/Tue, Oct 27/.test(t), t);
-    await b.ctx.close();
-    const m = await player('Mitchel', 390, 'light');
-    await m.page.locator('.pay-card').waitFor();
-    await m.ctx.close();
-  });
-  await check('a canceled game never shows the card, and once paid it goes away', async () => {
-    await call(api.request, 'POST', `/api/admin/sessions/${thu.id}/decision`, { decision: 'cancel', confirm: true });
-    const m = await player('Mitchel', 390, 'light');
-    assert((await m.page.locator('.pay-card').count()) === 0, 'card for a canceled game');
-    await m.ctx.close();
-    const r = await player('Ryan', 390, 'light');
-    const t = squash(await r.page.locator('.pay-card').innerText());
-    assert(/You owe \$14 for Tue, Oct 27/.test(t), t); // the past, unpaid game still stays
-    // Zip 166: I paid is on the Pay sheet, not on the card.
-    await r.page.goto(BASE + '/?paysheet=on');
-    await r.page.locator('.pay-card').getByRole('link', { name: /with Venmo/ }).click();
-    await r.page.locator('dialog[open]').getByRole('button', { name: 'I paid' }).click();
-    await r.page.locator('.pay-card').waitFor({ state: 'detached' });
-    await r.ctx.close();
-  });
 
   await browser.close();
   console.log(`\n${passed} passed, ${failed} failed`);

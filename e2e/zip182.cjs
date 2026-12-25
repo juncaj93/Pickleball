@@ -33,7 +33,7 @@ async function check(name, fn) {
   const dash = () => b.call('GET', '/api/admin/dashboard');
   const gone = (loc, timeout = 12000) => loc.first().waitFor({ state: 'detached', timeout });
   try {
-    for (const sw of ['venmo-auto-paid', 'venmo-request', 'alert-cards', 'after-game-card', 'guest-spot']) await b.call('PUT', `/api/admin/${sw}-switch`, { on: true });
+    for (const sw of ['venmo-auto-paid', 'venmo-request', 'after-game-card', 'guest-spot']) await b.call('PUT', `/api/admin/${sw}-switch`, { on: true });
     await b.stage('zip182_start');
     // Somebody who owes, for the card with an X and an Undo (B).
     const over = (await dash()).sessions.find((s) => s.id === '00000133-0000-4000-8000-000000000002');

@@ -24,7 +24,6 @@ import { setSmartAlerts, smartAlertsOn } from './tasks';
 import { alertsCleanupOn } from './alertsCleanup';
 import { dropWorthPing } from '../shared/alertsCleanup';
 import { isAdminPage, linkText, ourAddress } from './telegram-links';
-import { textsR2ForAlerts } from './textsR2';
 
 /** A bug can't send more than this many alerts in an hour (test alerts count too). */
 export const MAX_ALERTS_PER_HOUR = 20;
@@ -412,8 +411,7 @@ export async function afterGuestRemoved(ctx: Ctx, watch: AlertWatch | null): Pro
 
 /**
  * Call right after the tap. Sends at most one message, in the background.
- * `dropperOwesCents`: the person who dropped now owes this (late fees on and the drop created the debt). Only the TEXTS_R2
- * wording says so; with that switch off the message is exactly what it always was.
+ * `dropperOwesCents`: the person who dropped now owes this (late fees on and the drop created the debt); the message says so.
  */
 export async function afterTap(ctx: Ctx, watch: AlertWatch | null, dropperOwesCents: number | null = null): Promise<void> {
   if (!watch) return;
@@ -422,6 +420,7 @@ export async function afterTap(ctx: Ctx, watch: AlertWatch | null, dropperOwesCe
     const after = people(await loadRoster(ctx.db, watch.session.id));
     const before = watch.before;
     const input = {
+      dropperOwesCents,
       actor: watch.actor,
       before,
       after,
@@ -445,8 +444,6 @@ export async function afterTap(ctx: Ctx, watch: AlertWatch | null, dropperOwesCe
       input.deadlineMs = lateFeeCutoffMs(watch.session.starts_at, watch.group.timezone);
       text = alertMessage(input) ?? text;
     }
-    // The new wording is the same message with the game named by its day. It only costs a read when there is something to send.
-    if (text && (await textsR2ForAlerts(ctx, watch.group.id))) text = alertMessage({ ...input, textsR2: true, dropperOwesCents }) ?? text;
     // Zip 144: the send runs beside the tap on the database itself (server/speed.ts direct), so its writes never undo the tap's early reads.
     if (text) ctx.waitUntil(deliver(besideRequest(ctx), watch.group.id, text, true));
   } catch {

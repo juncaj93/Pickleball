@@ -3,13 +3,9 @@
 // A fake clock throughout: "now" is Fri Nov 13, 2026, 12:00 PM Eastern.
 import { describe, expect, it } from 'vitest';
 import {
-  backOutDay,
   backOutGame,
-  canceledFeeKeptMessage,
-  canceledTodayMessage,
-  courtCanceledMessage,
 } from '../shared/messages';
-import { canceledFeeKeptTextR2, courtStillBookedTextR2 } from '../shared/textsR2';
+import { canceledFeeKeptTextR2, courtCanceledTextR2, courtStillBookedTextR2 } from '../shared/textsR2';
 import { backOutTexts } from '../src/pages/admin/textMenu';
 
 const TZ = 'America/Detroit';
@@ -47,15 +43,14 @@ describe('the back-out day words', () => {
   });
   it('with no game given the old words stay', () => {
     expect(backOutGame(undefined, undefined, undefined)).toBe("today’s game");
-    expect(backOutDay(undefined, undefined, undefined)).toBe('today');
   });
 });
 
-describe('Text the players: both tabs, both wordings', () => {
-  for (const r2 of [false, true]) {
+describe('Text the players: both tabs', () => {
+  {
     for (const [name, g, word] of cases) {
-      it(`${r2 ? 'new' : 'old'} wording, game ${name}`, () => {
-        const [a, b] = backOutTexts(r2, { startsAt: g.startsAt, tz: TZ, nowMs: NOW });
+      it(`game ${name}`, () => {
+        const [a, b] = backOutTexts({ startsAt: g.startsAt, tz: TZ, nowMs: NOW });
         expect(a.label).toBe('Court canceled');
         expect(b.label).toBe('Court still booked (backup)');
         for (const t of [a, b]) {
@@ -69,35 +64,24 @@ describe('Text the players: both tabs, both wordings', () => {
     }
   }
   it('a game today is word for word what it was', () => {
-    const now = backOutTexts(false, { startsAt: TODAY.startsAt, tz: TZ, nowMs: NOW });
-    const before = backOutTexts(false);
+    const now = backOutTexts({ startsAt: TODAY.startsAt, tz: TZ, nowMs: NOW });
+    const before = backOutTexts();
     expect(now.map((t) => t.body)).toEqual(before.map((t) => t.body));
-    expect(backOutTexts(true, { startsAt: TODAY.startsAt, tz: TZ, nowMs: NOW }).map((t) => t.body)).toEqual(backOutTexts(true).map((t) => t.body));
-    expect(courtCanceledMessage()).toBe(courtCanceledMessage(undefined, undefined, "today’s game"));
+    expect(courtCanceledTextR2()).toBe(courtCanceledTextR2(undefined, undefined, "today’s game"));
     expect(courtStillBookedTextR2()).toBe(courtStillBookedTextR2(undefined, "today’s game"));
   });
   it('only the day word changes: the rest of each text is identical', () => {
-    const t = backOutTexts(false, { startsAt: FOUR_OUT.startsAt, tz: TZ, nowMs: NOW });
-    const old = backOutTexts(false);
+    const t = backOutTexts({ startsAt: FOUR_OUT.startsAt, tz: TZ, nowMs: NOW });
+    const old = backOutTexts();
     expect(t[0].body.replace("Tuesday’s game", "today’s game")).toBe(old[0].body);
     expect(t[1].body.replace("Tuesday’s game", "today’s game")).toBe(old[1].body);
   });
 });
 
-describe('the cancel texts that said "today"', () => {
-  it('fee kept, old wording: names the day', () => {
-    expect(canceledFeeKeptMessage(1400, LINK)).toContain("Today’s game is canceled");
-    expect(canceledFeeKeptMessage(1400, LINK, backOutGame(TOMORROW.startsAt, TZ, NOW))).toContain("Tomorrow’s game is canceled");
-    expect(canceledFeeKeptMessage(1400, LINK, backOutGame(FOUR_OUT.startsAt, TZ, NOW))).toContain("Tuesday’s game is canceled");
-  });
-  it('fee kept, new wording: already right (today, tomorrow, the date)', () => {
+describe('the cancel text names the day', () => {
+  it('fee kept: today, tomorrow, the date', () => {
     expect(canceledFeeKeptTextR2(TODAY as any, TZ, NOW, 1400, LINK)).toContain("Today’s game is canceled");
     expect(canceledFeeKeptTextR2(TOMORROW as any, TZ, NOW, 1400, LINK)).toContain("Tomorrow’s game is canceled");
     expect(canceledFeeKeptTextR2(FOUR_OUT as any, TZ, NOW, 1400, LINK)).toContain('The Tue Nov 17 game is canceled');
-  });
-  it('waived, old wording: Pickleball today / tomorrow / Tuesday is canceled', () => {
-    expect(canceledTodayMessage(LINK)).toContain('Pickleball today is canceled.');
-    expect(canceledTodayMessage(LINK, null, backOutDay(TOMORROW.startsAt, TZ, NOW))).toContain('Pickleball tomorrow is canceled.');
-    expect(canceledTodayMessage(LINK, 'Rain', backOutDay(FOUR_OUT.startsAt, TZ, NOW))).toMatch(/^Pickleball Tuesday is canceled/);
   });
 });

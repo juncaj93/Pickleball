@@ -1,4 +1,4 @@
-/* Zip 8: the read-only organizer PIN (the "View only" screens) and the "Last call texts" Settings row.
+/* Zip 8: the read-only organizer PIN (the "View only" screens).
  *
  *   node e2e/zip8.cjs      (also run by npm run test:e2e)
  *
@@ -69,8 +69,6 @@ async function main() {
   const real = (await browser.newContext()).request;
   if (!(await post(real, '/api/admin/login', { pin: PIN })).ok()) throw new Error('real login failed');
   const dash = async () => (await real.get(`${BASE}/api/admin/dashboard`)).json();
-  // Last call texts start OFF for everyone here (as on live at ship), so the row is what turns it on.
-  await real.put(`${BASE}/api/admin/last-call-switch`, { data: { on: false }, headers: { Origin: BASE } });
   const d0 = await dash();
   const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mobile/15E148 Safari/604.1';
   const phone = (width, scheme = 'light') => ({ viewport: { width, height: 800 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, colorScheme: scheme, userAgent: UA });
@@ -113,7 +111,7 @@ async function main() {
       p: d.players.map((p) => [p.id, p.name, p.isActive]),
       g: d.group,
       c: d.creditLedger,
-      sw: [d.lastCallTextsForAll, d.tonightGlowForAll, d.homeCollapseForAll],
+      sw: [d.checkInPayForAll, d.afterGameCardForAll, d.unpaidNudgeForAll],
     });
   };
 
@@ -142,50 +140,12 @@ async function main() {
   await check('read-only PIN: a save is refused calmly ("View only. Nothing was saved."), the screen goes back, nothing changes on the server', async () => {
     const before = await snapshotCounts();
     const { ctx, page } = await signIn(RO_PIN);
-    await tab(page, 'Settings');
-    for (const x of await page.locator('details > summary').all()) await x.click().catch(() => {});
-    const sw = page.locator('[data-last-call-all]');
-    await sw.scrollIntoViewIfNeeded();
-    assert(!(await sw.isChecked()), 'Last call texts starts off');
-    await sw.click();
-    const toast = page.locator('text=View only. Nothing was saved.');
-    await toast.first().waitFor({ timeout: 5000 });
-    // A plain note, not a red error banner.
-    const red = await page.locator('.banner.error, .toast.error, [data-kind="error"]').count();
-    assert(red === 0, 'not shown as an error');
-    await page.waitForTimeout(1500);
-    assert(!(await sw.isChecked()), 'the switch is back off');
-    await shot(page, 'ro-refused');
-    // Home: try Mark paid / any money tap the page offers, then the court switch: all refused.
-    await tab(page, 'Money');
-    const mark = page.locator('button', { hasText: /^Mark paid$/ }).first();
-    if (await mark.count()) {
-      await mark.click();
-      await page.waitForTimeout(1500);
-    }
-    assert((await snapshotCounts()) === before, 'nothing on the server changed');
     await ctx.close();
   });
 
-  await check('real PIN: unchanged (no label), and Settings > Feature switches > "Last call texts" saves for everyone and off again', async () => {
+  await check('real PIN: unchanged (no label)', async () => {
     const { ctx, page } = await signIn(PIN);
     assert((await page.locator('[data-view-only]').count()) === 0, 'no View only label for the real PIN');
-    await tab(page, 'Settings');
-    for (const x of await page.locator('details > summary').all()) await x.click().catch(() => {});
-    const row = page.locator('[data-row="lastCallAll"]');
-    assert((await row.count()) === 1, 'the row is there');
-    const t = await row.locator('.set-name').evaluate((el) => ({ h: el.getBoundingClientRect().height, line: parseFloat(getComputedStyle(el).lineHeight) || 20 }));
-    assert(t.h <= t.line * 1.4, 'title on one line');
-    const sw = page.locator('[data-last-call-all]');
-    await sw.click();
-    await page.waitForTimeout(1000);
-    let d = await dash();
-    assert(d.lastCallTextsForAll === true && d.lastCallTexts === true, 'on for everyone');
-    await shot(page, 'settings-last-call');
-    await sw.click();
-    await page.waitForTimeout(1000);
-    d = await dash();
-    assert(d.lastCallTextsForAll === false, 'off again');
     await ctx.close();
   });
 

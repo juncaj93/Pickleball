@@ -488,7 +488,6 @@ export async function buildSmallPreview(
     const slots = [[17, 0], [21, 30], [19, 30], [20, 45], [21, 45], [15, 0], [12, 0], [10, 0]].map(([h, m]) => zonedTimeToUtc(pt.year, pt.month, pt.day + dayShift, h, m, TZ));
     const free = slots.filter((t) => t > N + 30 * 60_000 && eastDate(t) === tonightDate && !takenStarts.has(t)).slice(0, 2).sort((a, b) => a - b);
     if (free.length >= 2) {
-      await w.org.ok('PUT', '/api/admin/game-day-card-switch', { on: true });
       for (const [i, start] of free.entries()) {
         const res = await w.org.ok('POST', '/api/admin/sessions', { startsAt: new Date(start).toISOString(), endsAt: new Date(start + 2 * HOUR).toISOString(), note: null, ...(i === 0 ? { court: 3 } : {}) });
         await refresh();
@@ -500,7 +499,6 @@ export async function buildSmallPreview(
         for (const n of i === 0 ? ['Parker', 'Rowan', 'Sage', SMALL_LONG] : ['Parker', 'Rowan', SMALL_LONG]) await join(n, g);
         if (i === 0) await orgPays('Parker', g);
       }
-      await w.org.ok('PUT', '/api/admin/game-day-card-switch', { on: false });
       await refresh();
       summary.push('game day: two extra games tonight, Court 3 (Parker paid; Rowan, Sage, Christopher Vanderberg owe) and Court TBD (Parker, Rowan, Christopher Vanderberg)');
     } else summary.push('game day: no room for two more games tonight (seeded late); the card shows on the tonight game only');

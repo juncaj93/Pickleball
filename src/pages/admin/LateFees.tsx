@@ -21,11 +21,11 @@ export function lateFeeLine(r: AdminRosterEntry): string | null {
 }
 
 /** "Clear": three small choices, each one tap. The money on the seat comes back to them as credit (History says why). */
-export function ClearChoices({ ctx, s, r, onDone }: { ctx: AdminCtx; s: AdminSessionView; r: Pick<AdminRosterEntry, 'playerId' | 'name' | 'isOrganizer'>; onDone?: () => void }) {
-  const { busy, run } = useAction(ctx);
+export function ClearChoices({ s, r, onDone }: { ctx: AdminCtx; s: AdminSessionView; r: Pick<AdminRosterEntry, 'playerId' | 'name' | 'isOrganizer'>; onDone?: () => void }) {
+  const { busy, run } = useAction();
   const [open, setOpen] = useState(false);
   const clear = async (why: LateFeeClearWhy) => {
-    const ok = await run(() => api('POST', `/api/admin/sessions/${s.id}/late-fee`, { playerId: r.playerId, why }), `${r.name}: cleared`, opTap({ kind: 'clear', sessionId: s.id, playerId: r.playerId }, 'Clear', ctx.d.adminUndo === true));
+    const ok = await run(() => api('POST', `/api/admin/sessions/${s.id}/late-fee`, { playerId: r.playerId, why }), `${r.name}: cleared`, opTap({ kind: 'clear', sessionId: s.id, playerId: r.playerId }, 'Clear'));
     if (ok) {
       setOpen(false);
       onDone?.();
@@ -132,7 +132,7 @@ export function EditableDraft({
  * the waitlist, hidden players or the whole group).
  */
 export function PlayersText({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
-  const texts = backOutTexts(ctx.d.textsR2 === true, { startsAt: s.startsAt, tz: ctx.d.group.timezone, nowMs: Date.parse(ctx.d.now) });
+  const texts = backOutTexts({ startsAt: s.startsAt, tz: ctx.d.group.timezone, nowMs: Date.parse(ctx.d.now) });
   const [pick, setPick] = useState<BackOutText['id']>('court_canceled');
   const chosen = texts.find((t) => t.id === pick) ?? texts[0];
   const who = confirmedReach(ctx.d, s, false);

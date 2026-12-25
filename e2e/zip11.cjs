@@ -394,31 +394,19 @@ async function main() {
   }
 
   // ------------------------------------------------------------ Seat dots
-  await check('Seat dots: on = every empty seat a dashed ring (game cards, organizer cards); off = the old solid circle, with Alert cards on or off', async () => {
+  await check('Seat dots: every empty seat is a dashed ring (game cards, organizer cards)', async () => {
     const ringOf = async (page) => page.evaluate(() => [...document.querySelectorAll('.dots .dot')].map((d) => { const st = getComputedStyle(d); return /url\(/.test(st.maskImage || st.webkitMaskImage || ''); }));
-    for (const ac of [true, false]) {
-      assert((await put(real, '/api/admin/alert-cards-switch', { on: ac })).ok(), 'alert cards switch');
-      for (const sd of [true, false]) {
-        assert((await put(real, '/api/admin/seat-dots-switch', { on: sd })).ok(), 'seat dots switch');
-        const p = await openPlayer('Harper');
-        const rings = await ringOf(p.page);
-        assert(rings.length > 3, 'no empty seats on the player screen');
-        assert(rings.every((r) => r === sd), `player seats with alert cards ${ac}, seat dots ${sd}: ${rings.join(',')}`);
-        assert((await p.page.evaluate(() => document.documentElement.hasAttribute('data-seat-dots'))) === sd, 'the html attribute');
-        if (sd && ac) await shot(p.page, 'seatdots-on-player-390-light');
-        if (!sd && !ac) await shot(p.page, 'seatdots-off-player-390-light');
-        await p.ctx.close();
-        const a = await openAdmin();
-        const ar = await ringOf(a.page);
-        assert(ar.length > 0 && ar.every((r) => r === sd), `organizer seats with alert cards ${ac}, seat dots ${sd}`);
-        await a.ctx.close();
-      }
-    }
-    // The private link: one phone only.
-    const t = await openPlayer('Harper', { query: '?seatdots=on' });
-    assert((await ringOf(t.page)).every(Boolean), '?seatdots=on did not turn the rings on for this phone');
-    await t.ctx.close();
-    assert((await put(real, '/api/admin/alert-cards-switch', { on: true })).ok() && (await put(real, '/api/admin/seat-dots-switch', { on: true })).ok(), 'both back on');
+    const p = await openPlayer('Harper');
+    const rings = await ringOf(p.page);
+    assert(rings.length > 3, 'no empty seats on the player screen');
+    assert(rings.every(Boolean), `player seats: ${rings.join(',')}`);
+    assert(await p.page.evaluate(() => document.documentElement.hasAttribute('data-seat-dots')), 'the html attribute');
+    await shot(p.page, 'seatdots-on-player-390-light');
+    await p.ctx.close();
+    const a = await openAdmin();
+    const ar = await ringOf(a.page);
+    assert(ar.length > 0 && ar.every(Boolean), `organizer seats: ${ar.join(',')}`);
+    await a.ctx.close();
   });
 
   await check('the old /t/ link opens the home page', async () => {
@@ -427,42 +415,6 @@ async function main() {
     await page.goto(`${BASE}/t/${'x'.repeat(43)}`);
     await page.waitForFunction(() => window.location.pathname === '/');
     await ctx.close();
-  });
-
-  // ------------------------------------------------------------ OFF: the Settings row off = the old alerts
-  await check('Settings row off: no alert card anywhere, the old alerts are back; ?alertcards=on brings them back on one phone', async () => {
-    const r = await put(real, '/api/admin/alert-cards-switch', { on: false });
-    assert(r.ok(), `switch off: ${r.status()}`);
-    for (const name of ['Jordan', 'Blake', 'Indy']) {
-      const p = await openPlayer(name);
-      assert((await p.page.locator('[data-alert-card]').count()) === 0, `${name} still has alert cards with the switch off`);
-      assert(!(await p.page.evaluate(() => document.documentElement.hasAttribute('data-alert-cards'))), `${name}: <html data-alert-cards> with the switch off`);
-      await shot(p.page, `off-player-${name}-390-light`);
-      await p.ctx.close();
-    }
-    const a = await openAdmin();
-    assert((await a.page.locator('[data-alert-card]').count()) === 0, 'the organizer still has alert cards with the switch off');
-    await shot(a.page, 'off-organizer-home-390-light');
-    await a.ctx.close();
-    const t = await openPlayer('Jordan', { query: '?alertcards=on' });
-    assert((await t.page.locator('[data-alert-card]').count()) > 0, '?alertcards=on did not bring the cards back on this phone');
-    await t.ctx.close();
-    const back = await put(real, '/api/admin/alert-cards-switch', { on: true });
-    assert(back.ok(), 'switch back on');
-  });
-
-  await check('Settings > Feature switches has the "Seat dots" and "Alert cards" rows', async () => {
-    const a = await openAdmin();
-    await a.page.getByRole('button', { name: /Settings/ }).last().click();
-    await a.page.waitForTimeout(400);
-    const row = a.page.locator('[data-row="alertCardsAll"]');
-    if (!(await row.isVisible().catch(() => false))) await a.page.getByText('Feature switches').first().click();
-    await row.waitFor({ timeout: 4000 });
-    assert(/Alert cards/.test(await row.innerText()), 'no Alert cards row');
-    assert(await row.locator('input[data-alert-cards-all]').isChecked(), 'the row is not on in the fake world');
-    const sd = a.page.locator('[data-row="seatDotsAll"]');
-    assert(/Seat dots/.test(await sd.innerText()) && (await sd.locator('input[data-seat-dots-all]').isChecked()), 'no Seat dots row, or it is off in the fake world');
-    await a.ctx.close();
   });
 
   await browser.close();

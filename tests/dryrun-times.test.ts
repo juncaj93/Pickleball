@@ -168,17 +168,17 @@ describe('Telegram drop alert (faked) follows the real start', () => {
     expect(await texts()).toEqual([]);
     ctx.app.now = at('2026-11-02T07:00:00-05:00'); // exactly 36 hours
     await out(ctx, s.id, 'Emery');
-    expect(await texts()).toEqual(['Emery dropped out of Tue Nov 3, 7:00 PM (36 hrs before). 4 in now.']);
+    expect(await texts()).toEqual(['Emery dropped out of tomorrow’s 7:00 PM game (36 hrs before). 4 in now.']);
     await join(ctx, s.id, ['Emery']);
     await texts();
     ctx.app.now = at('2026-11-03T06:59:00-05:00');
     await out(ctx, s.id, 'Emery');
-    expect(await texts()).toEqual(['Emery dropped out of Tue Nov 3, 7:00 PM (12 hrs before). 4 in now.']);
+    expect(await texts()).toEqual(['Emery dropped out of tonight’s game (12 hrs before). 4 in now.']);
     await join(ctx, s.id, ['Emery']);
     await texts();
     ctx.app.now = at('2026-11-03T07:00:00-05:00');
     await out(ctx, s.id, 'Emery');
-    expect(await texts()).toEqual(['Late drop: Emery dropped out of Tue Nov 3, 7:00 PM (12 hrs before). 4 in now.']);
+    expect(await texts()).toEqual(['Late drop: Emery dropped out of tonight’s game (12 hrs before). 4 in now.']);
   });
 
   it('Thu Nov 5 7:30 PM: the alert names 7:30 PM', async () => {
@@ -188,7 +188,7 @@ describe('Telegram drop alert (faked) follows the real start', () => {
     await texts();
     ctx.app.now = at('2026-11-05T09:30:00-05:00');
     await out(ctx, s.id, 'Devon');
-    expect(await texts()).toEqual(['Late drop: Devon dropped out of Thu Nov 5, 7:30 PM (10 hrs before). 3 in now, under 4.']);
+    expect(await texts()).toEqual(['Late drop: Devon dropped out of tonight’s game (10 hrs before). 3 in now, under 4.']);
     expect(plain(alertWhen(NOV5.startsAt, TZ))).toBe('Thu Nov 5, 7:30 PM');
   });
 });
@@ -269,7 +269,7 @@ describe('started, over, Finalize, and the post-game note at the real times', ()
     expect(suggestions(d, ctx.app.now).filter((c) => c.sessionId === s.id)).toEqual([]);
     const note = sessionTexts(d, d.sessions.find((x: any) => x.id === s.id)!, ctx.app.now).find((i) => i.id === 'final');
     expect(note).toBeTruthy();
-    expect(note!.body).toMatch(/^Pickleball Tue, Nov 3 is final: 4 played, \$14 each\./);
+    expect(note!.body).toMatch(/^Pickleball tonight is final: 4 played, \$14 each\./);
   });
 
   it('Thu Nov 5 7:30 PM: started at 7:30, Finalize from 9:30 PM not 9:29; Thu Oct 29 from 9:00 PM EDT', async () => {

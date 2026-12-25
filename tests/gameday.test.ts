@@ -1,12 +1,10 @@
-// Zip 14: the court number per game (migration 0017) and the Game day card switch (GAME_DAY_CARD, ships OFF).
+// Zip 14: the court number per game (migration 0017) on the game cards.
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { activityText } from '../shared/activity';
-import { COURT_ROWS, GAME_DAY_CARD, GAME_DAY_TEST, courtOrNull, tbdText } from '../shared/gameDay';
+import { COURT_ROWS, GAME_DAY_TEST, courtOrNull, tbdText } from '../shared/gameDay';
 import { DAY, firstSession, HOUR, playerPhone, setupGroup, TestApp } from './harness';
 import { DatabaseSync } from 'node:sqlite';
-import { PREVIEW_SWITCHES_ON, ZIP14_SWITCHES_ON } from '../scripts/seed-preview-world';
-import { allowedOnBoth } from './tomlVars';
 
 async function world(env: Record<string, string> = {}) {
   const app = new TestApp();
@@ -18,8 +16,7 @@ async function world(env: Record<string, string> = {}) {
 type W = Awaited<ReturnType<typeof world>>;
 const dash = async (w: W, headers: Record<string, string> = {}) => (await w.organizer.call('GET', '/api/admin/dashboard', undefined, headers)).data;
 const group = async (w: W, name = 'Blair', headers: Record<string, string> = {}) => (await (await playerPhone(w, name)).call('GET', '/api/group', undefined, headers)).data;
-const ON = { [GAME_DAY_CARD.header]: 'on' };
-const setCourt = (w: W, id: string, court: unknown, headers: Record<string, string> = ON) => w.organizer.call('PUT', `/api/admin/sessions/${id}/court-number`, { court }, headers);
+const setCourt = (w: W, id: string, court: unknown, headers: Record<string, string> = {}) => w.organizer.call('PUT', `/api/admin/sessions/${id}/court-number`, { court }, headers);
 const courtOf = (w: W, id: string) => (w.app.db.raw.prepare('SELECT court FROM sessions WHERE id = ?').get(id) as { court: number | null }).court;
 
 describe('migration 0017: one nullable court column, 1 to 16', () => {
@@ -56,58 +53,15 @@ describe('migration 0017: one nullable court column, 1 to 16', () => {
   });
 });
 
-describe('GAME_DAY_CARD ships off: every answer exactly as before', () => {
-  it('off: no flag, no court on any game (player or organizer), and the court cannot be set', async () => {
-    const w = await world();
-    const s = await firstSession(w);
-    w.app.db.raw.prepare('UPDATE sessions SET court = 3 WHERE id = ?').run(s.id);
-    const d = await dash(w);
-    expect(d.gameDayCard).toBeUndefined();
-    expect(d.gameDayCardForAll).toBeUndefined();
-    expect(d.sessions.every((x: any) => !('courtNum' in x))).toBe(true);
-    const g = await group(w);
-    expect(g.gameDayCard).toBeUndefined();
-    expect(g.gameDayTest).toBeUndefined();
-    expect(g.sessions.every((x: any) => !('court' in x))).toBe(true);
-    expect((await setCourt(w, s.id, 5, {})).status).toBe(404);
-    expect(courtOf(w, s.id)).toBe(3);
-  });
-  it('the Settings row turns it on for everyone (Activity line, the player stamp changes); the private link for one phone; the kill switch beats both', async () => {
-    const w = await world();
-    const blair = await playerPhone(w, 'Blair');
-    const v0 = (await blair.call('GET', '/api/group/version')).data.v;
-    expect((await group(w, 'Blair', ON)).gameDayCard).toBe(true);
-    expect((await dash(w, ON)).gameDayCard).toBe(true);
-    expect((await w.organizer.call('PUT', '/api/admin/game-day-card-switch', { on: true })).status).toBe(200);
-    const d = await dash(w);
-    expect(d.gameDayCard).toBe(true);
-    expect(d.gameDayCardForAll).toBe(true);
-    expect((await group(w)).gameDayCard).toBe(true);
-    expect((await blair.call('GET', '/api/group/version')).data.v).not.toBe(v0);
-    const act = (await w.organizer.call('GET', '/api/admin/activity')).data.entries.find((e: any) => e.action === 'game_day_card_on');
-    expect(activityText(act, 'America/Detroit', 'Alex')).toBe('Alex switched “Game day card” on');
-    expect((await blair.call('PUT', '/api/admin/game-day-card-switch', { on: false })).status).toBe(401);
-    await w.organizer.call('PUT', '/api/admin/game-day-card-switch', { on: false });
-    expect((await group(w)).gameDayCard).toBeUndefined();
-    expect((await blair.call('GET', '/api/group/version')).data.v).toBe(v0);
-    const k = await world({ GAME_DAY_CARD: 'off' });
-    await k.organizer.call('PUT', '/api/admin/game-day-card-switch', { on: true });
-    expect((await group(k, 'Blair', ON)).gameDayCard).toBeUndefined();
-    expect((await dash(k, ON)).gameDayCard).toBeUndefined();
-  });
-});
-
 describe('setting a court (organizer only)', () => {
-  it('Edit game: sets 1 to 16, clears with null, refuses anything else; logged; players see it only with the switch on', async () => {
+  it('Edit game: sets 1 to 16, clears with null, refuses anything else; logged; players see it', async () => {
     const w = await world();
     const s = await firstSession(w);
     const r = await setCourt(w, s.id, 3);
     expect(r.status, r.text).toBe(200);
     expect(courtOf(w, s.id)).toBe(3);
-    expect((await dash(w, ON)).sessions.find((x: any) => x.id === s.id).courtNum).toBe(3);
-    expect((await group(w, 'Blair', ON)).sessions.find((x: any) => x.id === s.id).court).toBe(3);
-    // A player without the switch: nothing.
-    expect('court' in (await group(w)).sessions.find((x: any) => x.id === s.id)).toBe(false);
+    expect((await dash(w)).sessions.find((x: any) => x.id === s.id).courtNum).toBe(3);
+    expect((await group(w, 'Blair')).sessions.find((x: any) => x.id === s.id).court).toBe(3);
     for (const bad of [0, 17, 2.5, '3', true, -1]) expect((await setCourt(w, s.id, bad)).status, String(bad)).toBe(400);
     expect(courtOf(w, s.id)).toBe(3);
     expect((await setCourt(w, s.id, 3)).data.changed).toBe(false);
@@ -121,56 +75,48 @@ describe('setting a court (organizer only)', () => {
     // The note is never touched.
     expect((w.app.db.raw.prepare('SELECT note FROM sessions WHERE id = ?').get(s.id) as { note: string | null }).note).toBe(s.note ?? null);
   });
-  it('Add game takes a court with the switch on, and ignores one with it off (as main does)', async () => {
+  it('Add game takes a court', async () => {
     const w = await world();
     const at = new Date(w.app.now + 3 * DAY).toISOString().slice(0, 13) + ':00:00.000Z';
     const end = new Date(Date.parse(at) + 2 * HOUR).toISOString();
-    const off = await w.organizer.call('POST', '/api/admin/sessions', { startsAt: new Date(Date.parse(at) + 5 * DAY).toISOString(), endsAt: new Date(Date.parse(at) + 5 * DAY + 2 * HOUR).toISOString(), note: null, court: 4 });
-    expect(off.status, off.text).toBe(200);
-    expect(courtOf(w, off.data.id)).toBeNull();
-    const r = await w.organizer.call('POST', '/api/admin/sessions', { startsAt: at, endsAt: end, note: null, court: 4 }, ON);
+    const r = await w.organizer.call('POST', '/api/admin/sessions', { startsAt: at, endsAt: end, note: null, court: 4 });
     expect(r.status, r.text).toBe(200);
     expect(courtOf(w, r.data.id)).toBe(4);
     const at2 = new Date(Date.parse(at) + DAY).toISOString();
-    const r2 = await w.organizer.call('POST', '/api/admin/sessions', { startsAt: at2, endsAt: new Date(Date.parse(at2) + 2 * HOUR).toISOString(), note: null }, ON);
+    const r2 = await w.organizer.call('POST', '/api/admin/sessions', { startsAt: at2, endsAt: new Date(Date.parse(at2) + 2 * HOUR).toISOString(), note: null });
     expect(courtOf(w, r2.data.id)).toBeNull();
-    expect((await w.organizer.call('POST', '/api/admin/sessions', { startsAt: new Date(Date.parse(at) + 2 * DAY).toISOString(), endsAt: new Date(Date.parse(at) + 2 * DAY + 2 * HOUR).toISOString(), court: 99 }, ON)).status).toBe(400);
+    expect((await w.organizer.call('POST', '/api/admin/sessions', { startsAt: new Date(Date.parse(at) + 2 * DAY).toISOString(), endsAt: new Date(Date.parse(at) + 2 * DAY + 2 * HOUR).toISOString(), court: 99 })).status).toBe(400);
   });
   it('a player, a phone with no sign-in and the read-only PIN can never set a court', async () => {
     const w = await world();
     w.app.env.ORGANIZER_READONLY_PIN = '86420975';
     const s = await firstSession(w);
     const blair = await playerPhone(w, 'Blair');
-    expect((await blair.call('PUT', `/api/admin/sessions/${s.id}/court-number`, { court: 5 }, ON)).status).toBe(401);
-    expect((await blair.call('PUT', `/api/sessions/${s.id}/court-number`, { court: 5 }, ON)).status).toBe(404);
-    expect((await blair.call('POST', '/api/admin/sessions', { startsAt: '2027-01-01T00:00:00Z', endsAt: '2027-01-01T02:00:00Z', court: 5 }, ON)).status).toBe(401);
+    expect((await blair.call('PUT', `/api/admin/sessions/${s.id}/court-number`, { court: 5 })).status).toBe(401);
+    expect((await blair.call('PUT', `/api/sessions/${s.id}/court-number`, { court: 5 })).status).toBe(404);
+    expect((await blair.call('POST', '/api/admin/sessions', { startsAt: '2027-01-01T00:00:00Z', endsAt: '2027-01-01T02:00:00Z', court: 5 })).status).toBe(401);
     const ro = w.app.client();
     expect((await ro.call('POST', '/api/admin/login', { pin: '86420975' })).status).toBe(200);
-    const res = await ro.call('PUT', `/api/admin/sessions/${s.id}/court-number`, { court: 5 }, ON);
+    const res = await ro.call('PUT', `/api/admin/sessions/${s.id}/court-number`, { court: 5 });
     expect(res.status).toBe(403);
     expect(courtOf(w, s.id)).toBeNull();
   });
 });
 
 describe('preview-only "see the next game as today" (GAME_DAY_TEST)', () => {
-  it('never without GAME_DAY_TEST (live has no such var), only with the switch on, and only for the phone that asks', async () => {
-    const test = { ...ON, [GAME_DAY_TEST.header]: 'on' };
+  it('never without GAME_DAY_TEST (live has no such var), and only for the phone that asks', async () => {
+    const test = { [GAME_DAY_TEST.header]: 'on' };
     const live = await world();
     expect((await group(live, 'Blair', test)).gameDayTest).toBeUndefined();
     const prev = await world({ GAME_DAY_TEST: 'on' });
     expect((await group(prev, 'Blair', test)).gameDayTest).toBe(true);
-    expect((await group(prev, 'Blair', ON)).gameDayTest).toBeUndefined();
-    expect((await group(prev, 'Blair', { [GAME_DAY_TEST.header]: 'on' })).gameDayTest).toBeUndefined();
+    expect((await group(prev, 'Blair')).gameDayTest).toBeUndefined();
   });
-  it('wrangler.toml: GAME_DAY_CARD allowed on live and the preview; GAME_DAY_TEST only in [env.preview.vars]; the preview seed has the row on (and older local worlds do not)', () => {
+  it('wrangler.toml: GAME_DAY_TEST only in [env.preview.vars]', () => {
     const toml = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
-    expect(allowedOnBoth('GAME_DAY_CARD')).toBe(true); // Zip 45: no line needed (missing = allowed)
     const [live, preview] = toml.split('[env.preview.vars]');
     expect(live).not.toMatch(/^GAME_DAY_TEST/m);
     expect(preview).toMatch(/^GAME_DAY_TEST = "on"$/m);
-    expect(ZIP14_SWITCHES_ON).toContain(GAME_DAY_CARD.task);
-    // Not in the list every older local test starts from (their screens stay main's).
-    expect(PREVIEW_SWITCHES_ON as readonly string[]).not.toContain(GAME_DAY_CARD.task);
   });
 });
 
@@ -198,7 +144,7 @@ describe('rollback safety of the demo copy (View as / Pretend), Zip 14 review', 
     const old = await createSandbox(SQL, backup, all.filter((f) => f < '0017').map((f) => readFileSync(`migrations/${f}`, 'utf8')), ORIGIN);
     expect((await old.request('GET', '/api/admin/dashboard', undefined, {}, w.app.now)).status).toBe(200);
     const now = await createSandbox(SQL, backup, all.map((f) => readFileSync(`migrations/${f}`, 'utf8')), ORIGIN);
-    const d = await (await now.request('GET', '/api/admin/dashboard', undefined, ON, w.app.now)).json();
+    const d = await (await now.request('GET', '/api/admin/dashboard', undefined, {}, w.app.now)).json();
     expect(d.sessions.find((x: any) => x.id === s.id).courtNum).toBe(5);
   });
 });

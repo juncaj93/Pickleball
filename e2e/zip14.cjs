@@ -78,7 +78,6 @@ async function main() {
   if (!(await post(real, '/api/admin/login', { pin: PIN })).ok()) throw new Error('login failed');
   const dash = async (headers = {}) => (await real.get(`${BASE}/api/admin/dashboard`, { headers })).json();
   const d0 = await dash();
-  assert(d0.gameDayCard === true && d0.gameDayCardForAll === true, 'the Zip 14 seed should have the Game day card row on');
   const idOf = (name) => d0.players.find((p) => p.name === name).id;
   const tonight = d0.sessions.filter((s) => s.startsAt.startsWith('2026-11-10T2') || s.startsAt.startsWith('2026-11-11T0'));
   const courtGame = tonight.find((s) => s.courtNum === 3);
@@ -399,29 +398,6 @@ async function main() {
     assert(r2.status() === 403, `read-only ${r2.status()}`);
     assert((await dash()).sessions.find((s) => s.id === courtGame.id).courtNum === 3, 'still court 3');
     await pctx.close();
-  });
-
-  await check('Settings > Feature switches: the "Game day card" row turns it off for everyone (players lose the card) and back on', async () => {
-    const { ctx, page } = await openAdmin(390, 'light');
-    await page.locator('.tabbar button', { hasText: 'Settings' }).evaluate((x) => x.click());
-    await page.waitForTimeout(500);
-    for (const s of await page.locator('details > summary').all()) await s.click().catch(() => {});
-    const sw = page.locator('[data-row="gameDayCardAll"] input[role="switch"]');
-    assert(await sw.isChecked(), 'on from the seed');
-    await sw.click();
-    await page.waitForTimeout(1200);
-    assert((await dash()).gameDayCardForAll === undefined, 'off saved');
-    const p = await openPlayer('Indy');
-    assert((await p.page.locator('article.gd').count()) === 0, 'no game day card with the row off');
-    assert((await p.page.locator('html[data-game-day]').count()) === 0, 'no html marker');
-    await p.ctx.close();
-    const q = await openPlayer('Indy', 390, 'light', { url: '/?gameday=on' });
-    assert((await q.page.locator('article.gd').count()) >= 2, 'the private link shows it on this phone only');
-    await q.ctx.close();
-    await sw.click();
-    await page.waitForTimeout(1200);
-    assert((await dash()).gameDayCardForAll === true, 'on again');
-    await ctx.close();
   });
 
   await check('during the game (started, not ended) the card keeps Court 3 and Directions for late arrivals; once it ends it is gone', async () => {

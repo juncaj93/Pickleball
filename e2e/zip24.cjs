@@ -173,7 +173,6 @@ async function main() {
 
   // The switch goes on for everyone (the real Settings call) and Game day card too (so the Court box shows).
   await put(real, '/api/admin/booking-hours-switch', { on: true });
-  await put(real, '/api/admin/game-day-card-switch', { on: true });
   const up = await upcomingAll();
   const target = up[0];
 

@@ -51,10 +51,10 @@ export interface InstantStore<T = any> {
 
 export const InstantContext = createContext<InstantStore | null>(null);
 
-/** Is instant taps on for this screen? null = off (do what you always did). */
+/** This screen's instant taps. Missing only until the page's first load lands (nothing on the page can be tapped before that). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function useInstant<T = any>(): InstantStore<T> | null {
-  return useContext(InstantContext) as InstantStore<T> | null;
+export function useInstant<T = any>(): InstantStore<T> {
+  return useContext(InstantContext) as InstantStore<T>;
 }
 
 /** One per page: a load tracker for useLoad, so a poll that set off before a save can never draw over it. */
@@ -75,8 +75,6 @@ export function useInstantTracker(): LoadTracker {
 // comes within 0.2 s of the last tap (too fast to be aimed: a sheet that opened under the finger). A neighbour that stayed put and is tapped
 // after 0.2 s is a real tap and goes through (Hide from list, then Hide it, 23 px apart). Off: the rule above, unchanged.
 let guards = 0;
-/** How many mounted screens have the Tap guard fix on (one screen at a time in practice). */
-let fixGuards = 0;
 type LastClick = { el: Element; at: number; x: number; y: number; left: number; top: number };
 let lastClick: LastClick | null = null;
 const TEXT_FIELD = 'input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]), textarea, select';
@@ -95,39 +93,35 @@ if (typeof document !== 'undefined') {
       const prev = lastClick;
       const now = performance.now();
       // A label and the switch inside it are one control (the browser clicks the switch for the label).
-      const oldSame = prev && (prev.el === el || prev.el.contains(el) || el.contains(prev.el) || (prev.el instanceof HTMLLabelElement && prev.el.control === el));
-      const fix = fixGuards > 0;
-      const pair = fix && !!prev && ((prev.el instanceof HTMLLabelElement && prev.el.control === el) || (el instanceof HTMLLabelElement && el.control === prev.el));
-      // Switch off: `oldSame`, word for word as before. Tap guard fix on: only the very same element is a repeat.
-      const same = fix ? !!prev && prev.el === el : oldSame;
+      const pair = !!prev && ((prev.el instanceof HTMLLabelElement && prev.el.control === el) || (el instanceof HTMLLabelElement && el.control === prev.el));
+      // Only the very same element is a repeat.
+      const same = !!prev && prev.el === el;
       const close = !!prev && now - prev.at < DOUBLE_TAP_MS && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < DOUBLE_TAP_PX;
       // Tap guard fix: the switch's own click, sent by the browser for the label that was just tapped, is the same tap (and the label stays "the last tap").
       if (pair && close) return;
       // Zip 61: a counter's − and + (the score steppers, `data-tap-repeat`) are meant to be tapped fast: a repeat on the SAME one counts.
       const repeat = !!prev && prev.el === el && el.hasAttribute('data-tap-repeat');
-      if (prev && close && !repeat && dropThisTap({ fix, hasPrev: true, same: !!same, pair, close, quick: fix && !!prev && now - prev.at < REFLEX_MS, prevGoneOrMoved: fix && !same ? prevGoneOrMoved(prev) : false, textField: fix && el.matches(TEXT_FIELD) })) {
+      if (prev && close && !repeat && dropThisTap({ hasPrev: true, same, pair, close, quick: now - prev.at < REFLEX_MS, prevGoneOrMoved: !same && prevGoneOrMoved(prev), textField: el.matches(TEXT_FIELD) })) {
         e.preventDefault();
         e.stopImmediatePropagation();
         return;
       }
-      // Where the button is now (only the Tap guard fix reads it later; off: nothing is measured).
-      const r = fix ? el.getBoundingClientRect() : null;
-      lastClick = { el, at: now, x: e.clientX, y: e.clientY, left: r?.left ?? 0, top: r?.top ?? 0 };
+      // Where the button is now, to tell later if it moved.
+      const r = el.getBoundingClientRect();
+      lastClick = { el, at: now, x: e.clientX, y: e.clientY, left: r.left, top: r.top };
     },
     true,
   );
 }
-/** Turn the page-wide double-tap guard on while a screen with instant taps on is showing. `fix`: the Tap guard fix is on for it too. */
-function useDoubleTapGuard(on: boolean, fix: boolean) {
+/** Turn the page-wide double-tap guard on while a screen with instant taps is showing. */
+function useDoubleTapGuard(on: boolean) {
   useEffect(() => {
     if (!on) return undefined;
     guards++;
-    if (fix) fixGuards++;
     return () => {
       guards--;
-      if (fix) fixGuards--;
     };
-  }, [on, fix]);
+  }, [on]);
 }
 
 // ---------- The button that was tapped shows it is working ----------
@@ -173,7 +167,7 @@ export const actingStamp = actingAs;
  * The root of a screen's instant taps. `data` is what the server sent, `reload` loads it again. Gives back the data with every tap still
  * waiting already drawn in, and the store for <InstantContext.Provider> (null when off: then `view` is `data` itself).
  */
-export function useInstantRoot<T>(on: boolean, data: T | null, reload: () => Promise<unknown>, tracker: LoadTracker, tapGuardFix = false): { view: T | null; store: InstantStore<T> | null } {
+export function useInstantRoot<T>(on: boolean, data: T | null, reload: () => Promise<unknown>, tracker: LoadTracker): { view: T | null; store: InstantStore<T> | null } {
   const toast = useToast();
   const [tick, setTick] = useState(0);
   const reloadRef = useRef(reload);
@@ -188,7 +182,7 @@ export function useInstantRoot<T>(on: boolean, data: T | null, reload: () => Pro
     q.attach();
     return () => q.dispose();
   }, [q]);
-  useDoubleTapGuard(on, tapGuardFix);
+  useDoubleTapGuard(on);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const view = useMemo(() => (on && data !== null && q.size > 0 ? drawPatches(data, q.patches()) : data), [data, tick, on]);
   const store = useMemo<InstantStore<T>>(

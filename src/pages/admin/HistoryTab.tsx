@@ -23,58 +23,7 @@ const tourneyTab = (ctx: AdminCtx) => ctx.d.tournaments === true || ctx.d.quickT
 export function HistoryTab({ ctx }: { ctx: AdminCtx }) {
   // The new layout (ADMIN_V2): Activity first, with a NEW / VIEWED divider. Off: exactly as before.
   // (The Money page rework uses the same screen: its quieter Activity list lives there.)
-  if (ctx.d.adminV2 === true || ctx.d.moneyRework === true) return <HistoryTabV2 ctx={ctx} />;
-  return <HistoryTabClassic ctx={ctx} />;
-}
-
-function HistoryTabClassic({ ctx }: { ctx: AdminCtx }) {
-  // Admin screens, round 2 (ADMIN_R2): Activity first and the default, Sessions second.
-  const r2 = ctx.d.adminR2 === true;
-  const [view, setView] = useState<'sessions' | 'activity' | 'tournaments' | 'skills'>(r2 ? 'activity' : 'sessions');
-  const sessionsChip = (
-    <button aria-pressed={view === 'sessions'} onClick={() => setView('sessions')}>
-      Games
-    </button>
-  );
-  const activityChip = (
-    <button aria-pressed={view === 'activity'} onClick={() => setView('activity')}>
-      Activity
-    </button>
-  );
-  return (
-    <section className="stack history" aria-labelledby="history-title">
-      <div className="history-head">
-        <h2 id="history-title" className="sr-only">
-          History
-        </h2>
-        <div className={tourneyTab(ctx) ? 'segmented tm-hist-seg' : 'segmented'} role="group" aria-label="Show">
-          {r2 ? activityChip : sessionsChip}
-          {r2 ? sessionsChip : activityChip}
-          {/* Zip 58 (picture 46): the third chip, only while Tournaments is on. */}
-          {tourneyTab(ctx) && (
-            <button aria-pressed={view === 'tournaments'} onClick={() => setView('tournaments')} data-history-tournaments>
-              Tournaments
-            </button>
-          )}
-          {/* Zip 79: the fourth option, Skills (each player's levels per tournament), with Tournaments. */}
-          {ctx.d.tournaments === true && (
-            <button aria-pressed={view === 'skills'} onClick={() => setView('skills')} data-history-skills>
-              Skills
-            </button>
-          )}
-        </div>
-      </div>
-      {view === 'skills' && ctx.d.tournaments === true ? (
-        <SkillsHistory ctx={ctx} />
-      ) : view === 'tournaments' && tourneyTab(ctx) ? (
-        <TournamentHistory ctx={ctx} />
-      ) : view === 'sessions' ? (
-        <PastSessions ctx={ctx} />
-      ) : (
-        <Activity ctx={ctx} />
-      )}
-    </section>
-  );
+  return <HistoryTabV2 ctx={ctx} />;
 }
 
 /** "Finalize", "All paid", "2 unpaid", or nothing when nobody owed anything. */
@@ -141,53 +90,6 @@ function PastSessions({ ctx }: { ctx: AdminCtx }) {
       <Sheet open={!!open} title={open ? formatShortDate(open.startsAt, tz) : ''} onClose={() => setOpenId(null)}>
         {open && <SessionCard ctx={ctx} s={open} />}
       </Sheet>
-    </>
-  );
-}
-
-function Activity({ ctx }: { ctx: AdminCtx }) {
-  const tz = ctx.d.group.timezone;
-  const organizer = ctx.d.group.organizerName || 'Organizer';
-  const [entries, setEntries] = useState<ActivityEntry[] | null>(null);
-  const [more, setMore] = useState(false);
-  const [error, setError] = useState<ApiError | null>(null);
-  const [busy, setBusy] = useState(false);
-  async function load(before?: string) {
-    setBusy(true);
-    try {
-      const page = await api<ActivityPage>('GET', `/api/admin/activity${before ? `?before=${encodeURIComponent(before)}` : ''}`);
-      setEntries((cur) => (before && cur ? [...cur, ...page.entries] : page.entries));
-      setMore(page.more);
-      setError(null);
-    } catch (err) {
-      setError(err instanceof ApiError ? err : new ApiError(0, 'error', 'Could not load the activity.'));
-    } finally {
-      setBusy(false);
-    }
-  }
-  useEffect(() => {
-    void load();
-  }, []);
-  if (error && !entries) return <ErrorState error={error} onRetry={() => load()} />;
-  if (!entries) return <Spinner />;
-  if (entries.length === 0) return <Empty>Nothing has happened yet.</Empty>;
-  return (
-    <>
-      {/* Admin screens, round 2 (ADMIN_R2): an entry done by someone other than the organizer is highlighted, and screen readers hear it. */}
-      <ActivityDays
-        entries={foldAutoCredit(entries)}
-        label="Activity"
-        tz={tz}
-        organizer={organizer}
-        text={(e) => activityText(e, tz, organizer)}
-        marked={(e) => ctx.d.adminR2 === true && doneByOthers(e)}
-        note="By someone else: "
-      />
-      {more && (
-        <button className="btn ghost block" disabled={busy} onClick={() => load(entries[entries.length - 1].createdAt)}>
-          {busy ? 'Loading…' : 'Older'}
-        </button>
-      )}
     </>
   );
 }
@@ -377,7 +279,7 @@ function ActivityV2({
       tz={tz}
       organizer={organizer}
       text={(e) => activityText(e, tz, organizer, nameOf ? { names: nameOf } : {})}
-      marked={(e) => (rework ? highlightNew(e, freshIds.has(e.id)) : ctx.d.adminR2 === true && doneByOthers(e))}
+      marked={(e) => (rework ? highlightNew(e, freshIds.has(e.id)) : doneByOthers(e))}
       note={rework ? 'New, by someone else: ' : 'By someone else: '}
     />
   );

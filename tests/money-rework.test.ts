@@ -389,7 +389,6 @@ describe('Hide from list: only a game with no money in it, and it never loses da
   });
   it('H11 the player-side hide (Remove from player screen) and the admin-side hide are two separate marks: neither undoes the other', async () => {
     const { w, s0 } = await canceledGame([], []);
-    await w.organizer.call('PUT', '/api/admin/admin-v2', { on: true });
     const flags = async () => {
       const sv = (await dash(w, on)).sessions.find((s: any) => s.id === s0.id);
       return { player: sv.hiddenFromPlayers, list: sv.hiddenFromList };

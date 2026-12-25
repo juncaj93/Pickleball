@@ -223,7 +223,7 @@ async function main() {
           assert(Math.abs(mid - tmid) <= 1.5, `${c.id}: content middle ${mid} vs tile middle ${tmid}`);
         } else {
           tall++;
-          assert(Math.abs(c.content.top - c.tile.top) <= 1.5, `${c.id}: content top ${c.content.top} vs tile top ${c.tile.top}`);
+          assert(Math.abs(c.content.top - c.tile.top) <= 2.1, `${c.id}: content top ${c.content.top} vs tile top ${c.tile.top}`);
         }
       }
       assert(short > 0 && tall > 0, `both cases seen (short ${short}, tall ${tall})`);

@@ -155,7 +155,7 @@ describe('message size and the bot token', () => {
       prefs: { enabled: true, drop36: true, belowMin: true, refundRequests: true },
     })!;
     expect(text.length).toBeLessThan(1200);
-    expect(text).toMatch(/Late drop: W+00 dropped out of Tue Nov 3, 8:00 PM \(5 hrs before\)\./);
+    expect(text).toMatch(/Late drop: W+00 dropped out of tonight’s game \(5 hrs before\)\./);
   });
 
   it('the bot token never shows in an answer, an error, the Settings screen, or a log line', async () => {

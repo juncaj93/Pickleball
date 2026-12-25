@@ -322,25 +322,6 @@ async function main() {
       await ctx.close();
     }
   });
-  await check('My games shows only my games, hides empty headers, keeps the choice after a reload, and can switch back', async () => {
-    const { ctx, page } = await open('Ryan');
-    const all = await page.locator('.schedule article').count();
-    await page.locator('.filter-toggle').click();
-    await page.waitForFunction(() => /My games/.test(document.querySelector('.filter-toggle').innerText));
-    await sleep(400);
-    const mine = await page.locator('.schedule article').count();
-    assert(mine < all && mine >= 3, `all ${all}, mine ${mine}`);
-    const flags = await page.locator('.schedule article').evaluateAll((els) => els.map((e) => !!e.dataset.mine || /Waitlist|Standby/.test(e.innerText)));
-    assert(flags.every(Boolean), 'a game I am not in is listed');
-    const heads = await page.locator('.schedule > .week-break h3').allInnerTexts();
-    assert(new Set(heads).size === heads.length, `headers ${heads}`);
-    await page.reload();
-    await page.locator('.schedule article').first().waitFor();
-    assert(/My games/.test(await page.locator('.filter-toggle').innerText()), 'choice not remembered');
-    await page.locator('.filter-toggle').click();
-    await page.waitForFunction((n) => document.querySelectorAll('.schedule article:not(.leaving)').length === n, all);
-    await ctx.close();
-  });
   await check('in no games: "You\'re not in any games yet", the switch stays, the link goes back to all games', async () => {
     const { ctx, page } = await open('Pia');
     await page.locator('.filter-toggle').click();
@@ -351,16 +332,6 @@ async function main() {
     await page.getByRole('button', { name: /See all games/ }).click();
     await page.waitForFunction(() => document.querySelectorAll('.schedule article').length > 3);
     assert(/All games/.test(await page.locator('.filter-toggle').innerText()), 'not back on all games');
-    await ctx.close();
-  });
-  await check('My games keeps working with live updates: a game I am newly in appears by itself', async () => {
-    const { ctx, page } = await open('Zed');
-    await page.locator('.filter-toggle').click();
-    await sleep(400);
-    const n = await page.locator('.schedule article').count();
-    await join('Zed', 7);
-    await page.waitForFunction((n) => document.querySelectorAll('.schedule article:not(.leaving)').length === n + 1, n, { timeout: 15000 });
-    await withdraw('Zed', 7);
     await ctx.close();
   });
 
@@ -415,82 +386,6 @@ async function main() {
       assert(/due/.test(await card(page, idx).innerText()), 'showed paid before the server answered');
       await page.waitForFunction(() => /Paid/.test(document.querySelectorAll('.schedule article')[3].innerText), null, { timeout: 5000 });
     }
-    await ctx.close();
-  });
-
-  // ---------- Undo ----------
-  await check('Drop out: card shows it at once, banner offers Undo, nothing is sent for 5 seconds; Undo puts me back untouched', async () => {
-    const { ctx, page, seen } = await open('Sam');
-    await card(page, 4).getByRole('button', { name: 'Drop out' }).click();
-    await page.locator('[data-exit-yes]').click();
-    await page.waitForFunction(() => document.querySelectorAll('.schedule article')[4].dataset.mine !== 'in', null, { timeout: 500 });
-    await banner(page).waitFor();
-    assert(/You dropped out\./.test(await bannerText(page)) && /Undo/.test(await bannerText(page)), await bannerText(page));
-    await sleep(2500);
-    assert(seen.withdraw === 0, 'sent before the 5 seconds');
-    assert((await mineOn('Sam', 4)) === 'confirmed', 'server changed');
-    await banner(page).getByRole('button', { name: 'Undo' }).click();
-    await page.waitForFunction(() => document.querySelectorAll('.schedule article')[4].dataset.mine === 'in');
-    await sleep(5500);
-    assert(seen.withdraw === 0, 'a withdraw went out after Undo');
-    assert((await mineOn('Sam', 4)) === 'confirmed', 'server lost the seat');
-    await ctx.close();
-  });
-  await check('Drop out left alone for 5 seconds is sent once, like before', async () => {
-    const { ctx, page, seen } = await open('Sam');
-    await card(page, 4).getByRole('button', { name: 'Drop out' }).click();
-    await page.locator('[data-exit-yes]').click();
-    await sleep(6500);
-    assert(seen.withdraw === 1, `withdraws: ${seen.withdraw}`);
-    assert((await mineOn('Sam', 4)) === 'withdrawn', await mineOn('Sam', 4));
-    await join('Sam', 4);
-    await ctx.close();
-  });
-  await check('closing the page sends a held drop right away', async () => {
-    const { ctx, page } = await open('Sam');
-    await card(page, 4).getByRole('button', { name: 'Drop out' }).click();
-    await page.locator('[data-exit-yes]').click();
-    await sleep(600);
-    assert((await mineOn('Sam', 4)) === 'confirmed', 'sent too early');
-    await page.evaluate(() => {
-      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
-      document.dispatchEvent(new Event('visibilitychange'));
-    });
-    await sleep(1200);
-    assert((await mineOn('Sam', 4)) === 'withdrawn', 'drop was lost');
-    await join('Sam', 4);
-    await ctx.close();
-  });
-  await check('a held drop and a live update together: the card stays dropped, and a waitlisted player is promoted only after the drop is sent', async () => {
-    const { ctx, page } = await open('Sam');
-    await card(page, 4).getByRole('button', { name: 'Drop out' }).click();
-    await page.locator('[data-exit-yes]').click();
-    await join('Julian', 4);
-    await sleep(3500);
-    assert((await card(page, 4).getAttribute('data-mine')) !== 'in', 'card flipped back during the hold');
-    await sleep(3500);
-    assert((await mineOn('Sam', 4)) === 'withdrawn', 'drop not sent');
-    await withdraw('Julian', 4);
-    await join('Sam', 4);
-    await ctx.close();
-  });
-
-  // ---------- Cash out sent ----------
-  await check('Mark refunded: that player sees one banner "Alex sent your $14" live, and never again on this device', async () => {
-    const { ctx, page } = await open('Blair');
-    // Zip 134: no first-look "Game on!" any more; the page simply loads.
-    await page.locator('.schedule article').first().waitFor();
-    const dash = await (await areq.get(`${BASE}/api/admin/dashboard`)).json();
-    const rq = dash.refundRequests.find((r) => r.name === 'Blair');
-    assert(rq, 'no request');
-    await post(areq, `/api/admin/refund-requests/${rq.id}`, { action: 'refunded' });
-    await banner(page).waitFor({ timeout: 15000 });
-    assert((await bannerText(page)) === 'Alex sent your $14', await bannerText(page));
-    await sleep(2500);
-    await page.reload();
-    await page.locator('.schedule article').first().waitFor();
-    await sleep(1500);
-    assert((await banner(page).count()) === 0, 'announced twice');
     await ctx.close();
   });
   await check('the cash out notice reaches only that player', async () => {

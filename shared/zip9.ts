@@ -1,14 +1,12 @@
-// Zip 9 (Nov 2026): two switches, both shipping OFF.
+// Zip 9 (Nov 2026).
 //  - SHORT_GAMES: a game that is exactly 1.5 hours (End minus Start) is a "short game": its own price table (shared/gameLength.ts),
 //    a heads-up on Add game and Edit game, a small organizer tag, and the right end time on Add to calendar.
 //    THIS ONE CHANGES MONEY for 1.5 hour games (the flat price, the final price, credit back, court cost). Every other game is untouched.
-//  - CARD_TIME_BUTTONS: player cards show the start time and the length ("7:30 PM", "2 hours") under the date tile, and a card
-//    you are in gets one small joined button (Add to calendar | Directions) at the top right of the "You're in" line.
-//    Display only: nothing saved, charged or sent depends on it.
+//  - Player cards show the start time and the length ("7:30 PM", "2 hours") under the date tile, and a card you are in gets one small
+//    joined button (Add to calendar | Directions) at the top right of the "You're in" line. Display only.
 
-/** The phone-only test switches: the page sends these headers when the phone opened the site with ?shortgames=on or ?cardtime=on. */
+/** The phone-only test switch: the page sends this header when the phone opened the site with ?shortgames=on. */
 export const SHORT_GAMES_HEADER = 'X-Short-Games';
-export const CARD_TIME_HEADER = 'X-Card-Time';
 
 /** A wrangler.toml kill switch: allowed unless it says "off". Who gets it is Settings' call. */
 export function zip9Allowed(flag: string | undefined | null): boolean {

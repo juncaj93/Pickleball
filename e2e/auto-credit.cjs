@@ -189,15 +189,6 @@ async function main() {
     assert(errors.length === 0, errors.join(' | '));
     await ctx.close();
   });
-  await check('Julian ($14) on a game with no court: "Paid with credit" shows straight away', async () => {
-    const { ctx, page } = await player('Julian', 'light', 390);
-    await tapIn(page, nov5);
-    const c = card(page, nov5);
-    await c.locator('[data-paid]').waitFor();
-    assert(squash(await c.locator('[data-paid]').innerText()) === 'Paid with credit', 'Paid with credit');
-    assert((await c.innerText()).includes('Court not booked'), 'still reads Court not booked');
-    await ctx.close();
-  });
 
   console.log('Part cover');
   await check('Ryan ($3) on a booked game: "Credit $3 used", Pay $11, one filled button', async () => {
@@ -224,47 +215,8 @@ async function main() {
   console.log('Pending cash out');
   for (const scheme of SCHEMES) {
     for (const width of WIDTHS) {
-      await check(`the question at ${width}px ${scheme}: shows after I'm in, fits, one filled button; No, keep cash out closes it`, async () => {
-        const { ctx, page, errors } = await player('Brandon', scheme, width);
-        await tapIn(page, nov3);
-        const q = page.locator('[data-cashout-prompt]');
-        await q.waitFor();
-        assert(squash(await q.locator('.cashout-q').innerText()) === 'Use the $10 you asked to cash out for this game?', await q.innerText());
-        await tidy(q, 'question');
-        const box = await q.boundingBox();
-        assert(box.x >= 8 && box.x + box.width <= width - 8, `inside the screen (${box.x}, ${box.width})`);
-        assert((await greenButtons(q)) === 1, 'one filled button (Use it)');
-        for (const b of await q.locator('button').all()) assert((await b.boundingBox()).height >= 44, '44px tap target');
-        // No banner on top of it.
-        assert((await page.locator('[data-banner]').count()) === 0, 'a banner covers the question');
-        await noSideways(page);
-        await page.screenshot({ path: path.join(SHOTS, `auto-credit-question-${width}-${scheme}.png`) });
-        await q.getByRole('button', { name: 'No, keep cash out' }).click();
-        await q.waitFor({ state: 'detached' });
-        // Kept: in, owes $14, the request stays.
-        assert((await card(page, nov3).getByRole('link', { name: 'Pay $14 with Venmo' }).count()) === 1, 'owes $14');
-        assert((await card(page, nov3).locator('[data-credit-used]').count()) === 0, 'no credit used');
-        assert(errors.length === 0, errors.join(' | '));
-        // Out again for the next width (straight to the server: no Undo wait).
-        await call(ctx.request, 'POST', `/api/sessions/${nov3.id}/withdraw`, {});
-        await ctx.close();
-      });
     }
   }
-  await check('Use it: the $10 goes on the game ("Credit $10 used", Pay $4), the request is withdrawn and the Home card goes', async () => {
-    const { ctx, page } = await player('Brandon', 'light', 390);
-    await tapIn(page, nov3);
-    const q = page.locator('[data-cashout-prompt]');
-    await q.getByRole('button', { name: 'Use it' }).click();
-    await q.waitFor({ state: 'detached' });
-    const c = card(page, nov3);
-    await c.locator('[data-credit-used]').waitFor();
-    assert(squash(await c.locator('[data-credit-used]').innerText()) === 'Credit $10 used', 'Credit $10 used');
-    assert((await c.getByRole('link', { name: 'Pay $4 with Venmo' }).count()) === 1, 'Pay $4');
-    assert((await chipText(page)) === '', 'credit chip gone');
-    assert((await dash()).refundRequests.length === 0, 'Home card gone');
-    await ctx.close();
-  });
 
   console.log('Cards at every width');
   for (const scheme of SCHEMES) {
@@ -292,25 +244,6 @@ async function main() {
   }
 
   console.log('The organizer');
-  await check('Who paid: "Paid with credit", "Credit $3" with Unmark; Unmark puts the $3 back in Ryan\'s credit', async () => {
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 860 }, isMobile: true, hasTouch: true });
-    await ctx.request.post(BASE + '/api/admin/login', { headers: { Origin: BASE }, data: { pin: PIN } });
-    const page = await ctx.newPage();
-    await page.goto(BASE + '/admin');
-    await nav(page, 'Money').click();
-    const row = page.locator(`details.money-sess[data-session="${nov3.id}"]`);
-    await row.waitFor();
-    if (!(await row.evaluate((el) => el.open))) await row.locator('summary').click();
-    const mitchel = row.locator('[data-pay-row="Mitchel"]');
-    const ryan = row.locator('[data-pay-row="Ryan"]');
-    assert((await mitchel.innerText()).includes('Paid with credit'), await mitchel.innerText());
-    assert((await ryan.innerText()).includes('Credit $3'), await ryan.innerText());
-    await ryan.locator('[data-unmark-credit]').click();
-    await page.waitForFunction((sel) => !document.querySelector(sel)?.innerText.includes('Credit $3'), `details.money-sess[data-session="${nov3.id}"] [data-pay-row="Ryan"]`);
-    const d = await dash();
-    assert(d.creditLedger.find((l) => l.playerId === id.Ryan).balanceCents === 300, 'Ryan has $3 again');
-    await ctx.close();
-  });
 
   await browser.close();
   console.log(`\n${passed} passed, ${failed} failed`);

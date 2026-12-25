@@ -6,7 +6,6 @@ import { seatCredit } from '../shared/credit';
 import { loadLedger } from './credit';
 import { adminSessionView } from './views';
 import { getPlayers, loadRoster, organizerIdOf, settingsOf, type GroupRow, type SessionRow } from './repo';
-import { timeShiftFor } from './timeShift';
 
 // Zip 34: CHECKIN_PAY_LINE (shared/checkInPay.ts), "Check-in pay line". Words only. On for a request when:
 //  - its wrangler.toml var is not "off" (the kill switch, needs a deploy), and
@@ -55,7 +54,6 @@ export async function stillOweOnGame(ctx: Ctx, group: GroupRow, session: Session
     (r) => seatCredit(ledger, session.id, r.player_id, { paymentStatus: r.payment_status, paidAt: r.paid_at, refundedAt: r.refunded_at }),
     null,
     { spent: [], requested: [] },
-    await timeShiftFor(ctx, group.id),
   );
   return stillOwe(view.roster);
 }

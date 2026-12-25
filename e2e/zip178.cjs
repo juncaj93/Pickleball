@@ -23,7 +23,6 @@ async function check(name, fn) {
 (async () => {
   const b = await boot({ port: Number(process.env.E2E_PORT) || 5478, name: 'zip178', calm: false });
   try {
-    await b.call('PUT', '/api/admin/alert-cards-switch', { on: true });
     await b.call('PUT', '/api/admin/adjust-credit-switch', { on: true });
     const dash = await b.call('GET', '/api/admin/dashboard');
     const adjust = async (id, cents, reason) => {

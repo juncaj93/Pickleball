@@ -1,18 +1,13 @@
-// Zip 12 (Nov 2026): speed fixes from the Zip 9c speed check. Three switches, each shipping OFF:
-//  - SPEED_FEWER_QUERIES: the server asks the database fewer times per screen (every feature switch in one read, the same read never
-//    twice in one request). Nothing anyone sees changes: the answers are byte for byte the same (tests/speed-queries.test.ts).
-//  - SPEED_DIRECT_LOAD: the plain site address asks for the group's games at the same time as the "is this site set up?" check,
-//    instead of one after the other. The checks and what they decide are unchanged.
-//  - SPEED_LAST_SCREEN: a returning player sees the last screen this phone saw at once (games, court, balls, names, tagged
-//    "as of 2:14 PM"), with every button held until the fresh answer lands. Never money, phone numbers or anything organizer-only.
+// Zip 12 (Nov 2026): speed fixes from the Zip 9c speed check.
+//  - SPEED_FEWER_QUERIES (a Settings row): the server asks the database fewer times per screen (every feature switch in one read, the same
+//    read never twice in one request). Nothing anyone sees changes: the answers are byte for byte the same (tests/speed-queries.test.ts).
+//  - Load games at once, and the last screen this phone saw drawn at once with its buttons held (never money, phone numbers or anything
+//    organizer-only on the player side). Both are simply how the site works since Zip 195.
 // Not switched (they cannot be): built files keep for a year (public/_headers), and a smaller logo.png.
 
-/** The phone-only test switches: the page sends these headers when the phone opened the site with ?fewerqueries=on, ?directload=on, ?lastscreen=on. */
+/** The phone-only test switch: the page sends this header when the phone opened the site with ?fewerqueries=on. */
 export const SPEED_QUERIES_HEADER = 'X-Speed-Queries';
-export const DIRECT_LOAD_HEADER = 'X-Direct-Load';
-export const LAST_SCREEN_HEADER = 'X-Last-Screen';
-/** Zip 12 step C, "Instant admin" (SPEED_LAST_SCREEN_ADMIN): the organizer phone's private test link /admin?lastscreenadmin=on sends this. */
-export const LAST_SCREEN_ADMIN_HEADER = 'X-Last-Screen-Admin';
+export const SPEED_QUERIES_LINK = 'fewerqueries';
 
 /** A wrangler.toml kill switch: allowed unless it says "off". Who gets it is Settings' call. */
 export function speedAllowed(flag: string | undefined | null): boolean {

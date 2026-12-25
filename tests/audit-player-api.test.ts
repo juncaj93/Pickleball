@@ -284,7 +284,7 @@ describe('1. Sign up', () => {
   });
 
   for (const court of ['not_booked', 'waitlist'] as const) {
-    it(`${court === 'waitlist' ? 'old waitlist (raw SQL)' : court} court: I'm in gives a normal seat (never standby), 'Court not booked', no Pay`, async () => {
+    it(`${court === 'waitlist' ? 'old waitlist (raw SQL)' : court} court: I'm in gives a normal seat (never standby), no court words, no Pay`, async () => {
       const w = await world();
       const g = await on(w, '2026-11-05');
       if (court === 'waitlist') expect((await setCourt(w, g.id, 'waitlist')).status).toBe(200);
@@ -297,8 +297,7 @@ describe('1. Sign up', () => {
       expect(disp.bookingStatus).not.toBe('unavailable');
       expect(disp.courtState).toBeNull();
       const text = card(courtDisplay(raw), g.id);
-      expect(text).toContain('Court not booked');
-      expect(text).not.toMatch(/waitlist|waiting|standby|\bPay\b|\$14 due/i);
+      expect(text).not.toMatch(/Court (not )?booked|waitlist|waiting|standby|\bPay\b|\$14 due/i);
       await books(w);
     });
     it(`${court} court, max 4: the 5th is simply in (no waitlist since Zip 113)`, async () => {

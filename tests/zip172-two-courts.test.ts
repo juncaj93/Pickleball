@@ -12,7 +12,6 @@ import { creditBack, creditBackNote, finalPreview, finalPrice } from '../shared/
 import { COURTRESERVE_BOOKING_URL, COURTRESERVE_CANCEL_URL } from '../shared/settings';
 import { dayAt, dueAlerts, nextTasks, type TaskOptions, type TaskSession } from '../shared/tasks';
 import { lockedPrice, priceLockDetail } from '../server/repo';
-import { GAME_DAY_CARD } from '../shared/gameDay';
 import { HOUR, setupGroup, TestApp } from './harness';
 
 const FLAT = 14_00;
@@ -111,7 +110,7 @@ describe('words: "Court 15+16", the map label, the game day text', () => {
 
 const CRON = 'c'.repeat(40);
 const EXTRA = ['Gray', 'Harper', 'Indy', 'Jules', 'Kai', 'Lane'];
-const ON = { [GAME_DAY_CARD.header]: 'on' };
+const ON = {};
 
 async function world(telegram = true) {
   const app = new TestApp();
@@ -177,21 +176,6 @@ describe('Courts 1 | 2 on the server', () => {
     expect(courtsRow(w, s.id)).toEqual({ courts: 1, court: 15, court2: null });
     const acts2 = (await w.ctx.organizer.call('GET', '/api/admin/activity')).data.entries.filter((e: any) => e.action === 'session_courts_changed');
     expect(activityText(acts2[0], 'America/Detroit', 'Alex')).toMatch(/to 1 court$/);
-  });
-  it('the count alone (Game day card off): no numbers read or changed; bad values refused; same court twice refused', async () => {
-    const w = await world(false);
-    const s = await w.game();
-    expect((await w.setCourts(s.id, { courts: 3 }, {})).status).toBe(400);
-    expect((await w.setCourts(s.id, { courts: '2' }, {})).status).toBe(400);
-    expect((await w.setCourts(s.id, { courts: 2, court: 4, court2: 5 }, {})).status).toBe(200);
-    expect(courtsRow(w, s.id)).toEqual({ courts: 2, court: null, court2: null });
-    expect((await w.setCourts(s.id, { courts: 2, court: 4, court2: 4 })).status).toBe(400);
-    expect((await w.setCourts(s.id, { courts: 2, court: 17, court2: 4 })).status).toBe(400);
-    // The player sees the count but no court numbers (switch off).
-    const g = (await (await w.phone('Blair')).call('GET', '/api/group')).data;
-    const v = g.sessions.find((x: any) => x.id === s.id);
-    expect(v.courts).toBe(2);
-    expect('court' in v || 'court2' in v).toBe(false);
   });
   it('2 courts, 9 played: $12 each, $2 back; the court costs $96; the count cannot change once finalized', async () => {
     const w = await world(false);

@@ -11137,3 +11137,14 @@ Live Wed Dec 23, about 10:55 PM Eastern: deployment `2ba994c2-1cd4-413d-bc32-b09
 - Tests on the merged code: unit 6,114 passed, 13 skipped, 0 failed. Browser: 152 of 153 scripts green in the full run, zip153 green after its test was corrected. Admin first load 379.4 kB (limit 381.4), player 188.9 kB (limit 198.0).
 - LIVE Thu Dec 24, 2026, about 5:50 PM Eastern (override flag, tonight's game is canceled). Site f7a5f49b-1bff-4f3a-ba7c-4a9acc6350f9 (main 5657ca6), rollback 22f26d6f-8e2f-46fb-8822-99c9ceb54bce (main 6bbdff3). No Worker deploy needed. Restore point export-20261224224927; Time Travel 000043c6-00000000-0000514b-5f68f731d997d3f1262244e1f6cacd28.
 - After: the automatic live check passed; integrity checks (22, 8, 14 columns) all 0; games, credit and tournament sign-ups the same before and after. The organizer's screens were not opened on live (no PIN).
+
+## 🎾195.cleanup, part A (Thu Dec 24, 2026; no database change)
+
+- Took out the old side of 24 switches that were on for everyone on live (read on live with the read-only PIN first). The list: top of docs/FEATURE_SWITCHES.md; the rule: docs/SITE_RULES.md "RETIRED SWITCHES". About 5,000 lines of site code gone.
+- Kept: every money switch, every switch that is off anywhere (Christmas skin is off on the preview), the two animation rows, plain feature rows, and Fewer database trips (server only, nothing to download).
+- Freed: organizer first load 379.4 to 368.3 kB (11.1), player 188.9 to 185.2 kB (3.7); all the site's files together about 20 kB. Limits unchanged (381.4, 198.0).
+- Speed: admin Home 3 trips and 67 statements, 5 second check 2, History 2, player Home 5: the same before and after (scripts/zip143-speed.ts, calm, 8 locked in, game night).
+- How "nothing changed" was checked: today's live code with those 24 switches on ran the same browser scripts as the new code, side by side. No check passed on the old and failed on the new.
+- Browser scripts: 12 that only drove the old look are deleted (list at the top of e2e/suite.cjs), and the checks of the old look came out of the rest. Tests tap at a person's pace now where the double tap guard (on for everyone) drops a second tap within 0.2 seconds.
+- Seen on live before this and left alone: on some player cards the first view sits 2 px off the loaded page (zip10, zip12); empty seat circles in dark are faint (1.28 to 1).
+- `shared/retired.ts` still answers "on" for each switch, for a page opened before the deploy.

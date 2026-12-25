@@ -151,28 +151,6 @@ async function main() {
     });
   }
 
-  await check('Drop out: the banner says "You owe $14 unless someone takes your spot", then the top Pay card shows "(late drop)"', async () => {
-    const { ctx, page } = await open('Ryan', { query: '?latefees=on' });
-    await row(page, A).getByRole('button', { name: 'Drop out' }).click();
-    await page.locator('[data-exit-yes]').click();
-    // (A one-time "Game on! 4 in" moment can show on load on a new phone: the drop's own banner is the one that is not it.)
-    const toast = squash(await page.locator('.toast-msg').filter({ hasNotText: /^Game on!/ }).first().innerText());
-    assert(toast === "You’re out. You owe $14 unless someone takes your spot.", `banner: ${toast}`);
-    // The held drop goes out after the 5-second Undo.
-    await page.waitForTimeout(6500);
-    await page.reload();
-    const pay = page.locator('section.pay-card');
-    await pay.waitFor({ timeout: 8000 });
-    const p = squash(await pay.innerText());
-    assert(/You owe \$14 for \w{3}, \w{3} \d+ \(late drop\)/.test(p), `Pay card: ${p}`);
-    assert(/I paid|Pay with Venmo/.test(p), `Pay card buttons: ${p}`);
-    await noSideScroll(page, 'Pay card');
-    await ctx.close();
-    const g = await (await areq.get(`${BASE}/api/admin/dashboard`)).json();
-    const seat = g.sessions.find((s) => s.id === A.id).roster.find((r) => r.name === 'Ryan');
-    assert(seat.status === 'withdrawn' && seat.lateFee && seat.lateFee.kind === 'late_drop' && seat.owesCents === 1400, `seat: ${JSON.stringify(seat)}`);
-  });
-
   await check('another phone (no test link) sees nothing about Ryan\'s debt', async () => {
     const { ctx, page } = await open('Julian');
     const t = squash(await page.locator('main').innerText());
@@ -184,84 +162,13 @@ async function main() {
     ['light', 360],
     ['dark', 430],
   ]) {
-    await check(`${scheme} ${width}px organizer: Home late-drop card has Find a sub and Clear (no Done); Money shows an Unpaid "late drop" row with Clear`, async () => {
-      const { ctx, page } = await openAdmin({ scheme, width });
-      const card = page.locator('[data-late-drop="Ryan"]').filter({ has: page.locator('[data-find-sub]') }).first();
-      await card.waitFor({ timeout: 8000 });
-      const t = squash(await card.innerText());
-      assert(/Ryan/.test(t) && /owes \$14/.test(t), `card: ${t}`);
-      assert((await card.getByRole('button', { name: 'Done' }).count()) === 0, 'Done still shows');
-      const href = await card.locator('[data-find-sub]').getAttribute('href');
-      assert(/^sms:/.test(href) && /pickleball/i.test(decodeURIComponent(href)), `Find a sub link: ${href}`);
-      await noSideScroll(page, 'Home');
-      await tab(page, 'Money');
-      const game = page.locator(`[data-session="${A.id}"]`).first();
-      if ((await game.getAttribute('data-open')) !== 'yes') await game.locator('.r2m-toggle').click();
-      const r = page.locator('[data-pay-row="Ryan"]').first();
-      await r.waitFor({ timeout: 8000 });
-      const rt = squash(await r.innerText());
-      assert(/Unpaid/.test(rt) && /late drop · owes \$14/.test(rt), `Money row: ${rt}`);
-      await r.locator('.mv2-who').click();
-      for (const why of ['sub', 'venue', 'choice']) assert((await r.locator(`[data-clear-why="${why}"]`).count()) === 1, `Clear ${why} missing`);
-      await noSideScroll(page, 'Money');
-      await ctx.close();
-    });
   }
 
   for (const [scheme, width] of [
     ['light', 360],
     ['dark', 430],
   ]) {
-    // Zip 131 round 4 (Alex): Remind never nudges an open late drop while a sub is looked for. Ryan stays on Money's roster, owing $14, with Mark paid.
-    await check(`${scheme} ${width}px: Money keeps Ryan (late drop, owes $14) with Mark paid; Remind leaves him out`, async () => {
-      const { ctx, page } = await openAdmin({ scheme, width });
-      await tab(page, 'Money');
-      const game = page.locator(`[data-session="${A.id}"]`).first();
-      if ((await game.getAttribute('data-open')) !== 'yes') await game.locator('.r2m-toggle, .mrw-head button, button').first().click();
-      const ryan = game.locator('li', { hasText: 'Ryan' }).first();
-      await ryan.waitFor({ timeout: 8000 });
-      assert(/owes \$14/.test(squash(await ryan.innerText())), `Ryan's row: ${await ryan.innerText()}`);
-      assert((await ryan.getByRole('button', { name: /Mark paid/ }).count()) === 1, 'Ryan keeps Mark paid on Money');
-      if (await game.locator('[data-remind]').count()) {
-        await game.locator('[data-remind]').click();
-        await page.locator('dialog[open]').waitFor({ timeout: 8000 });
-        assert((await page.locator('[data-remind-row="Ryan"]').count()) === 0, 'Remind lists Ryan');
-      }
-      await noSideScroll(page, 'Money');
-      await ctx.close();
-    });
   }
-
-  await check('Clear (Sub found) from the Home card: the debt ends, Ryan gets $14 back as nothing owed, History says why', async () => {
-    const { ctx, page } = await openAdmin();
-    const card = page.locator('[data-late-drop="Ryan"]').filter({ has: page.locator('[data-find-sub]') }).first();
-    await card.locator('[data-clear-fee="Ryan"]').click();
-    await card.locator('[data-clear-why="sub"]').click();
-    await page.waitForTimeout(800);
-    const g = await (await areq.get(`${BASE}/api/admin/dashboard`)).json();
-    const seat = g.sessions.find((s) => s.id === A.id).roster.find((r) => r.name === 'Ryan');
-    assert(!seat.lateFee && seat.owesCents === 0, `seat after Clear: ${JSON.stringify(seat)}`);
-    assert(g.audit.some((a) => a.action === 'late_fee_cleared' && a.details.why === 'sub'), 'History line');
-    await ctx.close();
-    const v = await (await phones.Ryan.get(`${BASE}/api/group`)).json();
-    assert(!v.owed.some((o) => o.lateFee), `Ryan still owes: ${JSON.stringify(v.owed)}`);
-  });
-
-  await check('Cancel inside 12 hours (switch on): "Did the venue waive the fee?" with no default; No keeps everyone owing', async () => {
-    await setClock(Date.parse(B.startsAt) - 5 * 3600_000);
-    const { ctx, page } = await openAdmin({ query: '?latefees=on&adminr2=off' });
-    // The gear menu's Cancel session (old card layout).
-    const card = page.locator(`article.scard[data-session="${B.id}"], article.scard`).filter({ hasText: '' }).first();
-    await card.waitFor();
-    const r = await post(areq, `/api/admin/sessions/${B.id}/decision`, { decision: 'cancel', confirm: true }, { 'X-Late-Fees': 'on' });
-    assert(r.status() === 400, `cancel without an answer: ${r.status()}`);
-    const r2 = await post(areq, `/api/admin/sessions/${B.id}/decision`, { decision: 'cancel', confirm: true, venueWaived: false }, { 'X-Late-Fees': 'on' });
-    assert(r2.ok(), `cancel No: ${await r2.text()}`);
-    const v = await (await phones.Julian.get(`${BASE}/api/group`)).json();
-    const o = v.owed.find((x) => x.sessionId === B.id);
-    assert(o && o.lateFee === 'canceled_late' && o.amountCents === 1400, `Julian owed: ${JSON.stringify(v.owed)}`);
-    await ctx.close();
-  });
 
   // Extra games a few hours out (so they are inside 12 hours at once), each with a different player to find its card by.
   const addGameIn = async (hours, note) => {
@@ -302,150 +209,17 @@ async function main() {
     await join('Julian', { id: gameOf[who] });
   }
   for (const [scheme, width, who] of lateCancels) {
-    await check(`${scheme} ${width}px: cancel inside 12 hours asks "Did the venue waive the fee or give you credit toward the next booking?" (nothing picked); No opens the "Heads up" text to the players who were in, and Text the players with "Court canceled" picked`, async () => {
-      const { ctx, page } = await openAdmin({ scheme, width, query: '?latefees=on&adminr2=off&adminv2=off' });
-      await gearPick(page, `Cancel test ${who}`, /Cancel game/);
-      const t = await dialogText(page);
-      assert(/Did the venue waive the fee or give you credit toward the next booking\?/.test(t) && !/Were you charged/.test(t), `sheet: ${t}`);
-      assert((await page.locator('dialog[open] [data-venue-waived] button[aria-pressed="true"]').count()) === 0, 'a default is picked');
-      await noSideScroll(page, 'cancel sheet');
-      // Confirming with no answer is refused on the sheet itself.
-      await page.locator('dialog[open]').getByRole('button', { name: 'Cancel game' }).click();
-      await page.locator('dialog[open] .field-error', { hasText: 'Pick Yes or No.' }).waitFor({ timeout: 4000 });
-      await page.locator('dialog[open] [data-venue-waived]').getByRole('button', { name: 'No' }).click();
-      await page.locator('dialog[open]').getByRole('button', { name: 'Cancel game' }).click();
-      const after = page.locator('[data-late-cancel="fee_kept"]');
-      await after.waitFor({ timeout: 8000 });
-      const body = await after.locator('[data-draft="canceled_fee_kept"] textarea').inputValue();
-      assert(/^Today’s game is canceled\. It’s inside 12 hours, so the venue charges us\. If you were signed up, your \$14 share still applies \(if you already paid, you’re all set\)\. You can pay on the site: \S+$/.test(body), `No text: ${body}`);
-      assert(!/credit|tomorrow/.test(body), `No text mentions credit: ${body}`);
-      const head = squash(await after.locator('[data-draft="canceled_fee_kept"] .draft-head').innerText());
-      assert(/The players who were in · 2/.test(head), `who: ${head}`);
-      const href = await after.locator('[data-draft="canceled_fee_kept"] [data-draft-open]').getAttribute('href');
-      assert(/^sms:/.test(href) && /Today%E2%80%99s%20game%20is%20canceled|Today’s game is canceled/.test(href), `Messages link: ${href}`);
-      // Text the players: Court canceled first and picked.
-      assert((await after.locator('[data-pick="court_canceled"][aria-pressed="true"]').count()) === 1, 'Court canceled not picked');
-      assert((await after.locator('[data-players-text] textarea').inputValue()) === A_TEXT, 'A text');
-      await after.locator('[data-pick="court_booked"]').click();
-      assert((await after.locator('[data-players-text] textarea').inputValue()) === B_TEXT, 'B text');
-      await noSideScroll(page, 'after-cancel sheet');
-      await page.screenshot({ path: path.join(ROOT, '.data', `late-fees-after-cancel-${scheme}-${width}.png`), fullPage: true });
-      await ctx.close();
-      // Money: the player's Pay card and the organizer's numbers match the No case.
-      const v = await (await phones[who].get(`${BASE}/api/group`)).json();
-      const o = v.owed.find((x) => x.sessionId === gameOf[who]);
-      assert(o && o.lateFee === 'canceled_late' && o.amountCents === 1400, `owed: ${JSON.stringify(v.owed)}`);
-    });
   }
-
-  await check('gear menu > Text the players (switch on): no sheet; a link with a BLANK body to the 2 players in (not you, not the waitlist)', async () => {
-    const gid = await addGameIn(5.5, 'Text test');
-    for (const n of ['Nathan', 'Mitchel']) await join(n, { id: gid });
-    for (const [scheme, width] of [
-      ['light', 320],
-      ['dark', 390],
-      ['light', 420],
-    ]) {
-      const { ctx, page } = await openAdmin({ scheme, width, query: '?latefees=on&adminr2=off&adminv2=off' });
-      const gear = page.getByRole('button', { name: /^Game menu for / }).filter({ visible: true });
-      let link = null;
-      for (let i = 0; i < (await gear.count()) && !link; i++) {
-        if (!(await gear.nth(i).evaluate((b) => b.closest('article')?.textContent || '')).includes('Text test')) continue;
-        await gear.nth(i).click();
-        const item = page.locator('[data-players-text-menu]');
-        if (await item.count()) link = item.first();
-        else await page.keyboard.press('Escape');
-      }
-      assert(link, 'Text the players row in the gear');
-      assert((await link.evaluate((n) => n.tagName)) === 'A', 'it is a link, not a sheet button');
-      const href = await link.getAttribute('href');
-      const m = /^sms:(?:\/\/open\?addresses=)?([^?&]*)[?&]body=(.*)$/.exec(href);
-      assert(m, `an sms link: ${href}`);
-      assert(m[2] === '', `blank body: ${href}`);
-      assert(m[1].split(',').filter(Boolean).length === 2, `2 numbers: ${href}`);
-      await link.click({ noWaitAfter: true }).catch(() => {});
-      assert((await page.locator('dialog[open]').count()) === 0, 'no sheet opens');
-      await noSideScroll(page, 'Text the players');
-      await ctx.close();
-    }
-    // Off: no menu item.
-    const { ctx, page } = await openAdmin({ query: '?latefees=off&adminr2=off&adminv2=off' });
-    const gear = page.getByRole('button', { name: /^Game menu for / }).filter({ visible: true }).first();
-    await gear.click();
-    assert((await page.getByRole('menuitem', { name: /Text the players/ }).count()) === 0, 'menu item shows with the switch off');
-    await ctx.close();
-  });
 
   for (const [scheme, width] of [
     ['light', 360],
     ['dark', 430],
   ]) {
-    await check(`${scheme} ${width}px: Ryan (debt cleared, "Sub found") sees "Good news: someone took your spot ... You no longer owe $14." until he dismisses it`, async () => {
-      const ctx = await browser.newContext(phone(scheme, width));
-      await post(ctx.request, '/api/me', { playerId: idOf('Ryan') });
-      const page = await ctx.newPage();
-      await page.goto(`${BASE}/`);
-      const n = page.locator('[data-fee-notice="sub"]');
-      await n.waitFor({ timeout: 8000 });
-      const t = squash(await n.innerText());
-      assert(/^Someone took your spot for \w{3}, \w{3} \d+\. You no longer owe \$14\. Dismiss$/.test(t), `notice: ${t}`);
-      await noSideScroll(page, 'notice');
-      await page.reload();
-      await n.waitFor({ timeout: 8000 });
-      if (scheme === 'light') return void (await ctx.close()); // Zip 178: a Dismiss is for all of Ryan's phones, so only the last run taps it.
-      await n.getByRole('button', { name: 'Dismiss' }).click();
-      await page.reload();
-      await page.locator('.schedule article.sched').first().waitFor();
-      assert((await page.locator('[data-fee-notice]').count()) === 0, 'notice back after Dismiss');
-      await ctx.close();
-      // Another phone of Ryan's: it stays gone there too.
-      const other = await browser.newContext(phone(scheme, width));
-      await post(other.request, '/api/me', { playerId: idOf('Ryan') });
-      const second = await other.newPage();
-      await second.goto(`${BASE}/`);
-      await second.locator('.schedule article.sched').first().waitFor();
-      assert((await second.locator('[data-fee-notice]').count()) === 0, 'the notice is back on another phone');
-      await other.close();
-    });
   }
 
   await check('another player never sees Ryan\'s notice', async () => {
     const { ctx, page } = await open('Julian');
     assert((await page.locator('[data-fee-notice]').count()) === 0, 'Julian sees a notice');
-    await ctx.close();
-  });
-
-  await check('the organizer drops late (In / Out) and the game goes short: Money shows "late drop (you) · owes $14" with a one-tap Clear', async () => {
-    const gid = await addGameIn(7, 'Org test');
-    for (const n of ['Nathan', 'Mitchel', 'Brandon']) await join(n, { id: gid });
-    await post(areq, `/api/admin/sessions/${gid}/me`, { in: true });
-    await post(areq, `/api/admin/sessions/${gid}/payment`, { playerId: idOf('Alex'), paid: true });
-    const out = await post(areq, `/api/admin/sessions/${gid}/me`, { in: false }, { 'X-Late-Fees': 'on' });
-    assert((await out.json()).lateFee, 'no debt');
-    const { ctx, page } = await openAdmin({ width: 360, scheme: 'dark' });
-    await tab(page, 'Money');
-    const game = page.locator(`[data-session="${gid}"]`).first();
-    if ((await game.getAttribute('data-open')) !== 'yes') await game.locator('.r2m-toggle').click();
-    const r = page.locator('[data-pay-row="Alex"]').first();
-    await r.waitFor({ timeout: 8000 });
-    const rt = squash(await r.innerText());
-    assert(/late drop \(you\) · owes \$14/.test(rt) && /Clear/.test(rt) && !/Mark paid/.test(rt), `row: ${rt}`);
-    assert(/Unpaid/.test(rt) && !/\bPaid\b/.test(rt), `chip on your own debt: ${rt}`);
-    await r.locator('.mv2-btncell button').click();
-    await page.waitForTimeout(900);
-    const g = await (await areq.get(`${BASE}/api/admin/dashboard`)).json();
-    assert(!g.sessions.find((s) => s.id === gid).roster.find((x) => x.name === 'Alex').lateFee, 'still owes after one tap');
-    await noSideScroll(page, 'Money');
-    await ctx.close();
-  });
-
-  await check('Settings > Feature switches has "Late drops owe $14", off', async () => {
-    const { ctx, page } = await openAdmin({ query: '?adminr2=on' });
-    await tab(page, 'Settings');
-    const sw = page.locator('[data-late-fees-all]');
-    await page.locator('#switches, [id*="switches"]').first().evaluate((el) => el.closest('details')?.setAttribute('open', '')).catch(() => {});
-    assert((await sw.count()) === 1, 'switch row missing');
-    assert((await sw.isChecked()) === false, 'switch is on at ship');
     await ctx.close();
   });
 

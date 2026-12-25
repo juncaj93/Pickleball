@@ -676,7 +676,6 @@ export async function buildSeed(startMs = Date.now(), opts: { zip13?: boolean; z
     // In the order above (the evening first, so both cards stay "game day" for as much of the day as possible), then by time.
     const free = slots.filter((t) => t > N + 30 * 60_000 && eastDate(t) === tonightDate && !taken.has(t)).slice(0, 2).sort((a, b) => a - b);
     if (free.length >= 2) {
-      await w.org.ok('PUT', '/api/admin/game-day-card-switch', { on: true });
       const made: any[] = [];
       for (const [i, start] of free.slice(0, 2).entries()) {
         const res = await w.org.ok('POST', '/api/admin/sessions', { startsAt: new Date(start).toISOString(), endsAt: new Date(start + 2 * HOUR).toISOString(), note: null, ...(i === 0 ? { court: 3 } : {}) });
@@ -687,7 +686,6 @@ export async function buildSeed(startMs = Date.now(), opts: { zip13?: boolean; z
         if (i === 0) await orgPays('Indy', g);
         made.push(g);
       }
-      await w.org.ok('PUT', '/api/admin/game-day-card-switch', { on: false });
       await refresh();
       summary.push(`Zip 14: two extra games tonight: ${new Date(free[0]).toISOString()} on Court 3 (Indy paid, Jordan, Kai, Morgan owe) and ${new Date(free[1]).toISOString()} with no court (Indy, Jordan, ${LONG_NAME} owe)`);
     } else summary.push('Zip 14: no room for two more games tonight (seeded too late in the day); the game day card shows on the tonight game only');

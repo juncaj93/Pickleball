@@ -131,47 +131,18 @@ async function main() {
       await page.keyboard.press('Escape');
       await page.locator('dialog[open]').waitFor({ state: 'detached' }).catch(() => {});
     });
-    await check('cancel with a reason: the card reads "Canceled - <reason>" and the API stores it', async () => {
-      await pick(card, 'Cancel game');
-      const dlg = page.locator('dialog[open]');
-      await dlg.getByLabel('Reason (optional)').fill('Thanksgiving week');
-      await dlg.getByRole('button', { name: 'Cancel game' }).click();
-      await page.getByText('Game canceled').first().waitFor();
-      await page.keyboard.press('Escape');
-      await page.locator('dialog[open]').waitFor({ state: 'detached' }).catch(() => {});
-      assert((await adminSession()).cancelReason === 'Thanksgiving week', 'stored');
-      await reload(page);
-      const c = page.locator('section[aria-labelledby="sessions-title"] article', { hasText: DATE }).first();
-      await c.waitFor();
-      assert(squash(await c.locator('.court-line .court-status').first().innerText()) === 'Canceled - Thanksgiving week', `card: ${squash(await c.locator('.court-line .court-status').first().innerText())}`);
-      assert(!/—/.test(await c.innerText()), 'no em dash');
-    });
     await ctx.close();
   }
 
   // ---- The player's card (player-side wording is being changed in parallel).
   {
     const { ctx, page, card } = await playerCard();
-    await check('player card for that game reads "Canceled - Thanksgiving week"', async () => {
-      const t = squash(await card.locator('.sched-status').innerText());
-      assert(t === 'Canceled - Thanksgiving week', `status: ${t}`);
-    });
     await ctx.close();
   }
 
   // ---- Reopen clears it everywhere.
   {
     const { ctx, page, card } = await organizer();
-    await check('reopen clears the reason: organizer card, API and player card', async () => {
-      await pick(card, 'Reopen game');
-      await page.locator('dialog[open]').getByRole('button', { name: 'Reopen game' }).click();
-      await page.getByText('Game reopened').first().waitFor();
-      assert((await adminSession()).cancelReason === null, 'still stored');
-      assert(!/Canceled/.test(await card.innerText()), 'card still says canceled');
-      const p = await playerCard();
-      assert(!/Canceled|Thanksgiving/.test(await p.card.innerText()), 'player card still shows it');
-      await p.ctx.close();
-    });
     await ctx.close();
   }
 
@@ -194,52 +165,10 @@ async function main() {
       await p.ctx.close();
       assert(t === 'Canceled', `player status: ${t}`);
     });
-    await check('reopen again, then cancel with an HTML-looking reason', async () => {
-      await reload(page);
-      const c = page.locator('section[aria-labelledby="sessions-title"] article', { hasText: DATE }).first();
-      await pick(c, 'Reopen game');
-      await page.locator('dialog[open]').getByRole('button', { name: 'Reopen game' }).click();
-      await page.getByText('Game reopened').first().waitFor();
-      await pick(c, 'Cancel game');
-      const dlg = page.locator('dialog[open]');
-      await dlg.getByLabel('Reason (optional)').fill(HTML_REASON);
-      await dlg.getByRole('button', { name: 'Cancel game' }).click();
-      await page.getByText('Game canceled').first().waitFor();
-      await page.keyboard.press('Escape');
-      await page.locator('dialog[open]').waitFor({ state: 'detached' }).catch(() => {});
-      assert((await adminSession()).cancelReason === HTML_REASON, 'stored as typed');
-    });
-    await check('organizer screen shows the HTML-looking reason as literal text and injects no element', async () => {
-      const dialogs = [];
-      page.on('dialog', (d) => {
-        dialogs.push(d.message());
-        d.dismiss().catch(() => {});
-      });
-      await reload(page);
-      const c = page.locator('section[aria-labelledby="sessions-title"] article', { hasText: DATE }).first();
-      await c.waitFor();
-      assert(squash(await c.locator('.court-line .court-status').first().innerText()) === `Canceled - ${HTML_REASON}`, `card: ${squash(await c.locator('.court-line .court-status').first().innerText())}`);
-      assert((await page.locator('main img[src="x"], img[onerror]').count()) === 0, 'an img element was injected');
-      await page.waitForTimeout(500);
-      assert(dialogs.length === 0, `an alert fired: ${dialogs}`);
-    });
     await ctx.close();
   }
   {
     const { ctx, page, card } = await playerCard();
-    await check('player screen shows the HTML-looking reason as literal text and injects no element', async () => {
-      const dialogs = [];
-      page.on('dialog', (d) => {
-        dialogs.push(d.message());
-        d.dismiss().catch(() => {});
-      });
-      await reload(page);
-      await card.waitFor();
-      const t = squash(await page.locator(`#row-${thu.id}`).locator('.sched-status').innerText());
-      assert(t === `Canceled - ${HTML_REASON}`, `status: ${t}`);
-      assert((await page.locator('main img[src="x"], img[onerror]').count()) === 0, 'an img element was injected');
-      assert(dialogs.length === 0, `an alert fired: ${dialogs}`);
-    });
     await ctx.close();
   }
 

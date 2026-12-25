@@ -13,7 +13,7 @@
 //    and the Telegram link (server/go.ts) all call it, so the words can never differ between them.
 //  - "Owes" is the money card's meaning (the owesCents the server worked out: price minus credit used, minus cash paid earlier), restricted to
 //    people who are signed up and in (never the waitlist, never the organizer). No money rule, price, seat or database change.
-import { checkInTextR2, whenR2 } from './textsR2';
+import { whenR2 } from './textsR2';
 import { checkInTextLastCall, needPlayersTextLastCall } from './lastCall';
 
 export const CHECKIN_PAY_LINE = { task: 'checkin_pay_line_on', header: 'X-Checkin-Pay', link: 'checkinpay', env: 'CHECKIN_PAY_LINE', name: 'Check-in pay line' } as const;
@@ -69,11 +69,7 @@ export interface CheckInChoice {
   /** Confirmed players in the game (4 or more: a Check-in; under 4: Need players). */
   signedUp: number;
   link: string;
-  /** TEXTS_R2 is on for this screen (the line only exists on top of it, like Last call texts). */
-  r2: boolean;
-  /** LAST_CALL_TEXTS is on for this screen (only counts with r2). */
-  lastCall: boolean;
-  /** CHECKIN_PAY_LINE is on for this screen (only counts with r2). */
+  /** CHECKIN_PAY_LINE is on for this screen. */
   payLine: boolean;
   /** Who signed up (not the organizer) still owes: stillOwe. Nobody: no pay line. */
   owe: readonly string[];
@@ -86,15 +82,6 @@ export function checkInBody(c: CheckInChoice): string {
     // Zip 131 round 2 (Alex): one Need players wording whichever switches are on.
     return needPlayersTextLastCall(c.s, c.tz, c.nowMs, c.signedUp, need, c.link);
   }
-  if (c.r2 && c.payLine && c.owe.length) return checkInTextPayLine(c.s, c.tz, c.nowMs, c.owe, c.link);
-  if (c.r2) return c.lastCall ? checkInTextLastCall(c.s, c.tz, c.nowMs, c.signedUp, c.link) : checkInTextR2(c.s, c.tz, c.nowMs, c.signedUp, c.link);
-  return checkInTextPlain(c.s, c.tz, c.nowMs, c.link);
-}
-
-/**
- * Zip 131 round 2 (Alex): the plain Check-in (Texts round 2 off) opens with the same first line as the others. It replaces the old one-line
- * shared/messages.ts checkInMessage on every screen (that one stays only for the day-word tests).
- */
-export function checkInTextPlain(s: SessionLike, tz: string, nowMs: number, link: string): string {
-  return `${[`Pickleball ${whenR2(s.startsAt, tz, nowMs)}!`, 'Can’t make it? Let me know.'].join('\n')}\n\n${link}`;
+  if (c.payLine && c.owe.length) return checkInTextPayLine(c.s, c.tz, c.nowMs, c.owe, c.link);
+  return checkInTextLastCall(c.s, c.tz, c.nowMs, c.signedUp, c.link);
 }

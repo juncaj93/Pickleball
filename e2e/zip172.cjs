@@ -37,7 +37,6 @@ async function main() {
   mkdirSync(SHOTS, { recursive: true });
   // 9:00 AM Eastern on Thu Nov 19: game 1 lands tonight (game day), game 2 on Sat.
   const w = await boot({ port: Number(process.env.E2E_PORT) || 5472, name: 'zip172' });
-  await w.call('PUT', '/api/admin/game-day-card-switch', { on: true });
   await w.stage('zip172_start');
 
   const open = async (who, opts = {}) => {

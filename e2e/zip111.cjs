@@ -154,7 +154,6 @@ function judge(facts, tag, saved = false) {
   try {
     await b.setClock(NOW);
     await b.call('PUT', '/api/admin/christmas-skin-switch', { mode: 'all' });
-    await b.call('PUT', '/api/admin/tonight-glow-switch', { on: true });
     await b.stage('zip111_check_rule');
     const themeSet = async (page, on) => {
       const logo = page.locator('button.skin-logo');
@@ -163,9 +162,9 @@ function judge(facts, tag, saved = false) {
       await page.waitForTimeout(400);
     };
 
-    await check('A this week cards: every width, light and dark, Christmas on and off, text 100 / 125 / 150 %, Game day card on and off', async () => {
-      for (const gd of [true, false]) {
-        await b.call('PUT', '/api/admin/game-day-card-switch', { on: gd });
+    await check('A this week cards: every width, light and dark, Christmas on and off, text 100 / 125 / 150 %', async () => {
+      const gd = true;
+      {
         for (const width of [320, 375, 390, 420, 440]) {
           for (const scheme of ['light', 'dark']) {
             const { page, ctx, errors } = await b.playerPage('Rowan', { width, scheme, height: 1400 });
@@ -196,31 +195,6 @@ function judge(facts, tag, saved = false) {
             await ctx.close();
           }
         }
-      }
-    });
-
-    await check('B Tonight glow off, Game day card on: the old TONIGHT strip', async () => {
-      await b.call('PUT', '/api/admin/game-day-card-switch', { on: true });
-      await b.call('PUT', '/api/admin/tonight-glow-switch', { on: false });
-      try {
-        for (const scheme of ['light', 'dark']) {
-          const { page, ctx } = await b.playerPage('Rowan', { width: 390, scheme, height: 1400 });
-          await openLater(page);
-          const facts = await cardFacts(page);
-          await page.screenshot({ path: path.join(SHOTS, `B-glowoff-390-${scheme}.png`), fullPage: true });
-          const joined = facts.filter((f) => f.tier === 'this' && f.badge);
-          log.push({ tag: `glow off ${scheme}`, cards: joined.map((f) => `${f.word || f.dow || 'plain'} ${f.badge.dx},${f.badge.dy}`) });
-          if (!BEFORE) {
-            assert(joined.length >= 4, `joined THIS WEEK cards: ${joined.length}`);
-            for (const f of joined) assert(Math.abs(f.badge.dx) <= 1 && Math.abs(f.badge.dy) <= 1, `${f.word || 'plain'} off the corner (dx ${f.badge.dx}, dy ${f.badge.dy})`);
-            assert(joined.some((f) => f.word === 'TONIGHT' || f.word === 'TODAY'), 'a card with the old strip');
-            for (const f of joined.filter((x) => x.word === 'TODAY')) assert(f.badge.clearOfWord, `TODAY strip: the badge touches a letter (gap ${f.badge.gap})`);
-            assert(!joined.some((f) => f.word === 'TOMORROW'), 'no TOMORROW strip');
-          }
-          await ctx.close();
-        }
-      } finally {
-        await b.call('PUT', '/api/admin/tonight-glow-switch', { on: true });
       }
     });
 

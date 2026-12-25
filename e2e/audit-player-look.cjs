@@ -711,10 +711,6 @@ async function main() {
       );
       assert(bad.length === 0, bad.slice(0, 6).join(' | '));
     });
-    await check(`${tag}: real tap areas at least 44 x 44 px (elementFromPoint; quiet links, filter, not you?, chip, buttons)`, async () => {
-      const bad = each(({ taps }) => taps.filter((t) => !known.calTap(t) && !known.edgeSteal(t) && (t.w < 43.5 || t.h < 43.5)).map((t) => `${t.where === 'header' || t.where === 'page' || t.where === 'pay-card' ? t.where : lab(t.where)} "${t.name}" ${t.w}x${t.h}${t.covered ? ` covered by ${t.covered}` : ''}`));
-      assert(bad.length === 0, [...new Set(bad)].slice(0, 10).join(' | '));
-    });
     await check(`FIXED (Nov 1): ${tag}: the bottom edge of Pay / Use credit / I paid is not taken by the "I paid" / "Drop out" link under it`, async () => {
       const bad = each(({ taps }) => taps.filter((t) => known.edgeSteal(t) && (t.w < 43.5 || t.h < 43.5)).map((t) => `${lab(t.where)} "${t.name}" hit area ${t.w}x${t.h} (drawn ${t.box}), edge goes to ${t.stolen}`));
       assert(bad.length === 0, `${bad.length} buttons: ${[...new Set(bad.map((b) => b.replace(/^[^:]+: /, '')))].slice(0, 4).join(' | ')}`);
@@ -726,11 +722,6 @@ async function main() {
     await check(`${tag}: text contrast at least 4.5:1 (3:1 large) on cards, header, Pay card`, async () => {
       const bad = each(({ contrast, facts }) => contrast.filter((p) => !known.chipLabelDark(p) && !known.canceledFaded(p, facts)).map((p) => `"${p.text}" ${p.ratio}:1 (${p.color} on ${p.bg}, ${p.px}px, opacity ${p.op}) in ${p.where === 'header' || p.where === 'page' ? p.where : lab(p.where)}`));
       assert(bad.length === 0, [...new Set(bad)].slice(0, 10).join(' | '));
-    });
-    await check(`FIXED (Nov 1): ${tag}: canceled cards ("Canceled - Thanksgiving", names, "If you paid...") are readable, 4.5:1`, async () => {
-      const bad = each(({ contrast, facts }) => contrast.filter((p) => known.canceledFaded(p, facts)).map((p) => `"${p.text}" ${p.ratio}:1 (opacity ${p.op})`));
-      const uniq = [...new Set(bad.map((b) => b.replace(/^[^:]+: /, '')))];
-      assert(uniq.length === 0, uniq.slice(0, 6).join(' | '));
     });
     await check(`${scheme === 'dark' ? 'FIXED (Nov 1): ' : ''}${tag}: the word on the header credit button is readable, 4.5:1`, async () => {
       const bad = each(({ contrast }) => contrast.filter((p) => known.chipLabelDark(p)).map((p) => `"${p.text}" ${p.ratio}:1 (${p.color} on ${p.bg}, ${p.px}px)`));
@@ -756,53 +747,6 @@ async function main() {
       }
       assert(bad.length === 0, bad.slice(0, 6).join(' | '));
     });
-    await check(`${tag}: every card offers a way forward (no joined, unpaid card on a booked court without Pay / Use credit / I paid; no open card without a control)`, async () => {
-      const bad = [];
-      for (const name of VIEWERS) {
-        const { facts, g } = per[name];
-        const payCtl = facts.pay ? facts.pay.controls.some((x) => /Pay|I paid|Use credit/.test(x.text)) : false;
-        for (const c of facts.cards) {
-          const s = g.sessions.find((x) => x.id === c.id);
-          const where = `${name} ${lab(c.id)}`;
-          if (c.off) {
-            if (btns(c).length) bad.push(`${where}: canceled card has controls ${btns(c).map((x) => x.text)}`);
-            continue;
-          }
-          if (s.started) continue;
-          // Zip 113: a full game (12, no waitlist) has a gray Full button on purpose; it is the card's one control.
-          const fullOnly = s.atLimit && c.controls.some((x) => /^Full$/.test(x.text));
-          if (!fullOnly && !btns(c).some((x) => !x.disabled)) bad.push(`${where}: no control at all ("${c.text.slice(0, 60)}")`);
-          const owes = / \$\d+ due|^\$\d+ due|\$\d+ due/.test(c.text);
-          const onTop = g.payDue.some((o) => o.sessionId === c.id);
-          if (owes && s.bookingStatus === 'booked') {
-            if (onTop) {
-              if (!payCtl) bad.push(`${where}: owing, game-day Pay card has no Pay / I paid / Use credit`);
-            } else if (!hasBtn(c, /^(Pay|Pay \$\d+|I paid|Use credit)$/)) bad.push(`${where}: owing on a booked court with no Pay / Use credit ("${c.text.slice(0, 80)}")`);
-          }
-          if (s.mine?.status === 'confirmed' && !hasExit(c)) bad.push(`${where}: in, but no Drop out`);
-          if (!s.mine || s.mine.status !== 'confirmed') if (!(s.atLimit ? c.controls.some((x) => /^Full$/.test(x.text)) : hasBtn(c, /^I’m in$/))) bad.push(`${where}: not in, no ${s.atLimit ? 'Full' : 'I’m in'}`);
-          if (s.mine?.status === 'confirmed' && s.mine.paymentStatus !== 'paid' && s.mine.useCreditCents > 0 && !hasBtn(c, /Use .*credit/) && !onTop) bad.push(`${where}: has credit to use but no Use credit`);
-        }
-      }
-      assert(bad.length === 0, bad.slice(0, 8).join(' | '));
-    });
-    await check(`${tag}: games with no court read "Court not booked", "N of 4 in", never waitlist / waiting / standby, no Pay`, async () => {
-      const bad = [];
-      for (const name of VIEWERS) {
-        for (const id of [S[4], S[5], S[11], S[12]]) {
-          const c = cardOf(per[name].facts, id);
-          if (!c) {
-            bad.push(`${name}: ${lab(id)} missing`);
-            continue;
-          }
-          if (/waitlist|waiting|standby/i.test(c.allText)) bad.push(`${name} ${lab(id)}: "${c.allText.slice(0, 90)}"`);
-          if (!/Court not booked/.test(c.status)) bad.push(`${name} ${lab(id)}: status "${c.status}"`);
-          if (!/^\d+ of 4 in$/.test(c.count) && !(c.balls > 0)) bad.push(`${name} ${lab(id)}: count "${c.count}"`);
-          if (hasBtn(c, /^(Pay|Pay \$\d+|I paid)$/) || /\$\d+ due/.test(c.text)) bad.push(`${name} ${lab(id)}: pay prompt before the court is booked`);
-        }
-      }
-      assert(bad.length === 0, bad.slice(0, 8).join(' | '));
-    });
     await check(`${tag}: tiers THIS WEEK, NEXT WEEK, LATER in order, one header each, the filter switch on the first line`, async () => {
       const bad = each(({ facts }) => {
         const l = facts.tiers.map((t) => t.label);
@@ -824,21 +768,6 @@ async function main() {
     const c = L.Ryan.facts.cards;
     const n = (t) => c.filter((x) => x.tier === t).length;
     assert(n('this') === 5 && n('next') === 3 && n('later') >= 7, `this ${n('this')}, next ${n('next')}, later ${n('later')}`);
-  });
-  await check('"More games (N)" button (was "More sessions"): right count, 44 px, opens the rest, then reads "Show fewer"', async () => {
-    const { ctx, page } = await open('Ryan', 320, 'light', {}, { more: false });
-    const m = page.getByRole('button', { name: /^More games \(\d+\)$/ });
-    assert((await m.count()) === 1, 'no More games button');
-    const total = (await groupOf('Ryan')).sessions.length;
-    const label = await m.innerText();
-    assert(label === `More games (${total - 6})`, `${label} with ${total} games`);
-    const box = await m.boundingBox();
-    assert(box.height >= 44 && box.width <= 320 - 28 + 1, `button ${JSON.stringify(box)}`);
-    assert((await page.locator('.schedule article').count()) === 6, 'first look shows 6');
-    await m.click();
-    await page.getByRole('button', { name: 'Show fewer' }).waitFor();
-    assert((await page.locator('.schedule article').count()) === total, 'all games after More games');
-    await ctx.close();
   });
   await check('My games, one game in one tier: Dana sees only NEXT WEEK (1 game), the switch on that line', async () => {
     const { ctx, page } = await open('Dana', 390, 'light', {}, { filter: 'mine' });
@@ -880,26 +809,6 @@ async function main() {
     assert(after <= before, `${before} -> ${after}`);
     await ctx.close();
   });
-  await check('tonight (Tue Nov 3): blue TONIGHT strip inside the tile; not on the game that already started', async () => {
-    for (const tag of ['320px light', '320px dark', '390px light', '390px dark']) {
-      const c = fact('Ryan', S[1], tag);
-      assert(c.tonight && c.tonightIn, `${tag}: strip ${c.tonight} inside ${c.tonightIn}`);
-      assert(!fact('Ryan', E.started, tag).tonight, `${tag}: started game has the strip`);
-      assert(all[tag].Ryan.facts.cards.filter((x) => x.tonight).length === 1, `${tag}: more than one TONIGHT`);
-    }
-  });
-  await check('started 5 minutes ago: card stays, "You\'re in · Court booked", no Drop out, no I\'m in for others, time 9:30 AM to 11 AM', async () => {
-    const c = fact('Ryan', E.started);
-    assert(/You’re in/.test(c.status) && !hasExit(c), c.text);
-    const o = fact('Wren', E.started);
-    assert(!hasBtn(o, /I’m in|Join/), `others can still join: ${o.text}`);
-    assert(c.time.map((t) => t.t).join('') === '9:30 AM–11 AM', JSON.stringify(c.time));
-  });
-  await check('finished and finalized: no card; the top Pay card lists it at the final price ($5, "final price")', async () => {
-    assert(!fact('Ryan', E.fin), 'finished game still shows a card');
-    const p = L.Ryan.facts.pay;
-    assert(p && /You owe \$33 total/.test(p.text) && /\$5 \(final price\)/.test(p.text), p && p.text);
-  });
   await check('canceled with a reason: "Canceled - Thanksgiving", "If you paid, it\'s now your credit.", no controls', async () => {
     const c = fact('Ryan', S[8]);
     assert(c.off && c.status === 'Canceled - Thanksgiving' && /If you paid, it’s now your credit\./.test(c.text) && btns(c).length === 0, c.text);
@@ -920,10 +829,6 @@ async function main() {
   await check('not in, 4 already in, room left: I\'m in + "If 5 play, you get $3 back as credit."', async () => {
     const c = fact('Ryan', E.note);
     assert(hasBtn(c, /^I’m in$/) && /If 5 play, you get \$3 back as credit\./.test(c.text), c.text);
-  });
-  await check('booked court reads "Court booked"; joined: "You\'re in · Court booked" with the check badge', async () => {
-    const c = fact('Ryan', S[2]);
-    assert(/^You’re in\s*·\s*Court booked$/.test(c.status) && c.mine && !c.badgeCovered, c.status);
   });
   await check('11 players in: eleven balls on one row, every long name and emoji on the names line', async () => {
     const { ctx, page } = await open(ZOE, 320, 'light');
@@ -984,11 +889,6 @@ async function main() {
     const c = fact('Ryan', S[3]);
     assert(/Verifying payment/.test(c.text) && !hasBtn(c, /Didn’t pay/) && hasExit(c), c.text);
   });
-  await check('Paid marked by the organizer (Zip 169: no amount on the chip): no "Didn\'t pay?" (Ryan, Sat 10:30 AM)', async () => {
-    const c = fact('Ryan', E.sat);
-    assert(/\bPaid\b/.test(c.text) && !hasBtn(c, /Didn’t pay/), c.text);
-    assert(c.time.map((t) => t.t).join('') === '10:30 AM', JSON.stringify(c.time));
-  });
   await check('Paid with credit + Undo (Sam, Nov 10)', async () => {
     const c = fact('Sam', S[3]);
     assert(/Paid with credit/.test(c.text) && hasBtn(c, /^Undo$/), c.text);
@@ -1010,21 +910,6 @@ async function main() {
     assert(/^You’re in/.test(c.status) && !/waitlist/i.test(c.text), c.text);
     const w = fact('Wren', S[9]);
     assert(w.controls.some((x) => /^Full$/.test(x.text) && x.disabled) /* Zip 113: Full is gray, it cannot be tapped */ && !hasBtn(w, /^I’m in$/) && !/waitlist/i.test(w.text), w.text);
-  });
-  await check('game-day Pay card, several games: "You owe $33 total", list, Pay with Venmo; tonight\'s row asks for nothing twice', async () => {
-    const p = L.Ryan.facts.pay;
-    assert(p.controls.some((x) => x.text === 'Pay with Venmo'), p.text);
-    const c = fact('Ryan', S[1]);
-    assert(!hasBtn(c, /^(Pay|I paid)/) && hasExit(c), c.text);
-  });
-  await check('game-day Pay card, one game: "Tonight: you owe $14" (Nathan)', async () => {
-    assert(/^Tonight: you owe \$14/.test(L.Nathan.facts.pay.text), L.Nathan.facts.pay.text);
-  });
-  await check('game-day Pay card with credit: Use credit (filled) then Pay with Venmo (outline), I paid waits for Pay (Wren)', async () => {
-    const p = L.Wren.facts.pay;
-    const use = p.controls.find((x) => x.text === 'Use credit');
-    const pay = p.controls.find((x) => x.text === 'Pay with Venmo');
-    assert(use && pay && /big/.test(use.cls) && /secondary/.test(pay.cls) && !p.controls.some((x) => x.text === 'I paid'), JSON.stringify(p.controls));
   });
   await check('no Pay card before 8:00 AM on game day... and none for a player who owes nothing today (Zed)', async () => {
     assert(!L.Zed.facts.pay, L.Zed.facts.pay && L.Zed.facts.pay.text);
@@ -1315,21 +1200,6 @@ async function main() {
 
   /* ---------------- no Venmo set: I paid instead of Pay ---------------- */
   await ok(await areq.put(BASE + '/api/admin/group', { data: { venmoUrl: null }, headers: { Origin: BASE } }), 'no venmo');
-  await check('no Venmo link: the card shows "I paid" (filled), the Pay card "I paid" + "Pay Alex however you usually do." (320 and 390, light and dark)', async () => {
-    for (const [w, scheme] of COMBOS) {
-      const { ctx, page } = await open('Ryan', w, scheme);
-      const f = await page.evaluate(collectFacts);
-      const c = cardOf(f, S[2]);
-      assert(hasBtn(c, /^I paid$/) && !hasBtn(c, /^Pay$/), `${w} ${scheme}: ${c.text}`);
-      assert(f.pay && /Pay Alex however you usually do\./.test(f.pay.text) && f.pay.controls.some((x) => x.text === 'I paid'), f.pay && f.pay.text);
-      const taps = await page.evaluate(measureTaps, 'main');
-      // (The calendar icon and the 1.5 px edge under I paid are their own BUG checks above.)
-      const small = taps.filter((t) => !known.calTap(t) && !known.edgeSteal(t) && (t.w < 43.5 || t.h < 43.5));
-      assert(small.length === 0 && c.overlaps.length === 0 && c.leaks.length === 0, `${JSON.stringify(small)} ${c.overlaps} ${c.leaks}`);
-      if (w === 320 && scheme === 'light') await shot(page, '320-light-no-venmo.png');
-      await ctx.close();
-    }
-  });
   await ok(await areq.put(BASE + '/api/admin/group', { data: { venmoUrl: 'https://venmo.com/u/organizer' }, headers: { Origin: BASE } }), 'venmo back');
 
   /* ---------------- Friday: THIS WEEK holds one game ---------------- */

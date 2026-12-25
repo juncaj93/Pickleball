@@ -75,13 +75,15 @@ function specDue(g: GameState, from: number, to: number): { id: string; due: num
     const short = g.booked && before && g.confirmed < 4;
     add('cancel', warn, short && !g.marks.has('court_canceled') && afterBooking(warn));
     add('cancel_followup', warn + 30 * MIN, short && afterBooking(warn + 30 * MIN));
-    // Not booked: 6:45 AM and 7:30 AM on the day the court opens (14 days before), until that day ends.
+    // Not booked: 6:55 AM and 7:30 AM on the day the court opens (14 days before), until that day ends.
     const opens = wallDayAt(g.start, -14, 7, 0);
-    add('book', opens - 15 * MIN, !g.booked && before);
+    add('book', opens - 5 * MIN, !g.booked && before);
     add('book_followup', opens + 30 * MIN, !g.booked && before);
-    // Not booked, 4 or more in: 15 minutes after the deadline, if the game is within 24 hours of that.
-    const nc = g.deadline + 15 * MIN;
-    add('nocourt', nc, !g.booked && before && g.confirmed >= 4 && g.start - nc <= 24 * HOUR);
+    // Not booked, 4 or more in: 30 minutes before the deadline, never before 7:00 AM that day and never before the last 24 hours. Only for a
+    // game that starts within 24 hours of 15 minutes after its deadline.
+    const half = wallMinus(g.deadline, 30);
+    const nc = Math.max(half, wallDayAt(half, 0, 7, 0), g.start - 24 * HOUR);
+    add('nocourt', nc, !g.booked && before && g.confirmed >= 4 && g.start - (g.deadline + 15 * MIN) <= 24 * HOUR);
     // Played games: 5 minutes after the end, until finalized.
     add('finalize', g.end + 5 * MIN, !g.finalized && g.confirmed >= 4);
   }
@@ -285,7 +287,7 @@ describe('the clock at its worst moments (the tick API, Telegram stubbed)', () =
     expect(g.sent).toEqual([]);
     g.app.now = LAST_CALL;
     await g.tick();
-    expect(g.sent.map((m) => m.text)).toEqual([expect.stringMatching(/^Tuesday: 3 players in, need a 4th\. Text the group: https:\/\/pickleball\.juncaj\.net\/go\/[\w.-]+$/)]);
+    expect(g.sent.map((m) => m.text)).toEqual([expect.stringMatching(/^Tomorrow: 3 players in, need a 4th\. Text the group: https:\/\/pickleball\.juncaj\.net\/go\/[\w.-]+$/)]);
     for (let i = 1; i <= 12; i++) {
       g.app.now = LAST_CALL + i * 5 * MIN;
       await g.tick();
@@ -297,7 +299,7 @@ describe('the clock at its worst moments (the tick API, Telegram stubbed)', () =
     const { g } = await tueNov3(5);
     g.app.now = LAST_CALL + 20 * MIN;
     await g.tick();
-    expect(g.sent.map((m) => m.text)).toEqual([expect.stringMatching(/^Tuesday: 5 players in\. Text the group to confirm: https:\/\/pickleball\.juncaj\.net\/go\//)]);
+    expect(g.sent.map((m) => m.text)).toEqual([expect.stringMatching(/^Tomorrow: 5 players in\. Text the group to confirm: https:\/\/pickleball\.juncaj\.net\/go\//)]);
     g.app.now += 5 * MIN;
     await g.tick();
     expect(g.sent.length).toBe(1);
@@ -308,7 +310,7 @@ describe('the clock at its worst moments (the tick API, Telegram stubbed)', () =
     // Down from 6:55 PM to 10:05 PM: the 7:00 PM last call is too old; the 10:00 PM cancel warning is fresh.
     g.app.now = at('2026-11-03T03:05:00Z');
     await g.tick();
-    expect(g.sent.map((m) => m.text)).toEqual([expect.stringMatching(/^Tuesday: only 3 players in\. Cancel court: https:\/\/mobileapp\.courtreserve\.com/)]);
+    expect(g.sent.map((m) => m.text)).toEqual([expect.stringMatching(/^Tomorrow: only 3 players in\. Cancel court: https:\/\/mobileapp\.courtreserve\.com/)]);
     // The Home card still shows the night-before task.
     const d = (await g.ctx.organizer.call('GET', '/api/admin/dashboard')).data;
     expect(JSON.stringify(d)).not.toContain('Telegram');
@@ -380,7 +382,7 @@ describe('the clock at its worst moments (the tick API, Telegram stubbed)', () =
     g.sent.length = 0;
     g.app.now = at('2026-11-04T00:00:00Z'); // Tue 7:00 PM
     await g.tick();
-    expect(g.sent.map((m) => m.text)).toEqual([expect.stringMatching(/^Wednesday: 3 players in, need a 4th\. Text the group: /)]);
+    expect(g.sent.map((m) => m.text)).toEqual([expect.stringMatching(/^Tomorrow: 3 players in, need a 4th\. Text the group: /)]);
   });
 
   it('canceled, finalized or switched to Not booked between ticks: the alerts for it stop', async () => {
@@ -411,7 +413,7 @@ describe('the clock at its worst moments (the tick API, Telegram stubbed)', () =
         g.app.now = t;
         await g.tick();
       }
-      expect(g.sent.filter((m) => !/Nov 17/.test(m.text)).map((m) => m.text.split(':')[0])).toEqual(['Tuesday']);
+      expect(g.sent.filter((m) => !/Nov 17/.test(m.text)).map((m) => m.text.split(':')[0])).toEqual(['Tomorrow']);
     }
     // 5 played, finalized before the 10:30 PM reminder: no finalize alert.
     {
@@ -508,7 +510,7 @@ describe('fresh audit D: the clock against cancels and floods', () => {
     gate();
     await g.app.settle();
     g.app.env.DB = real;
-    expect(g.sent.map((m) => m.text).filter((t) => /Text the group/.test(t))).toEqual([expect.stringMatching(/^Tuesday: \d+ players? in/)]);
+    expect(g.sent.map((m) => m.text).filter((t) => /Text the group/.test(t))).toEqual([expect.stringMatching(/^Tomorrow: \d+ players? in/)]);
   });
 
   it('one player toggling in and out all evening can\'t silence the 10:00 PM cancel warning', async () => {
@@ -563,6 +565,6 @@ describe('Sun Nov 1 clock change: ticks through the repeated 1 AM hour', () => {
     }
     // Last call Sat 6:00 PM EDT is 25 wall-clock hours before Sun 7:00 PM EST; deadline Sun 7:00 AM EST.
     // (The Sun 6:15 AM EST game-day check is gone, Zip 11.)
-    expect(hours).toEqual(['Sat 6:00 PM EDT | Sunday', 'Sat 9:00 PM EDT | Sunday', 'Sat 9:30 PM EDT | Sunday']);
+    expect(hours).toEqual(['Sat 6:00 PM EDT | Tomorrow', 'Sat 9:00 PM EDT | Tomorrow', 'Sat 9:30 PM EDT | Tomorrow']);
   });
 });

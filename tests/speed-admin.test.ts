@@ -43,34 +43,13 @@ class MemStore {
   }
 }
 
-describe('Instant admin on the dashboard answer', () => {
-  it('off: no new field at all; the private link or the Settings row turns it on; the kill switch wins', async () => {
-    const w = await world();
-    const off = (await w.call('GET', '/api/admin/dashboard', w.admin)).data;
-    expect('lastScreenAdmin' in off).toBe(false);
-    expect('speedLastScreenAdminForAll' in off).toBe(false);
-    expect((await w.call('GET', '/api/admin/dashboard', w.admin, undefined, { 'X-Last-Screen-Admin': 'on' })).data.lastScreenAdmin).toBe(true);
-    expect((await w.call('PUT', '/api/admin/speed-last-screen-admin-switch', w.admin, { on: true })).status).toBe(200);
-    const on = (await w.call('GET', '/api/admin/dashboard', w.admin)).data;
-    expect([on.lastScreenAdmin, on.speedLastScreenAdminForAll]).toEqual([true, true]);
-    expect(on.audit.some((a: any) => a.action === 'speed_last_screen_admin_on')).toBe(true);
-    w.env.SPEED_LAST_SCREEN_ADMIN = 'off';
-    expect((await w.call('GET', '/api/admin/dashboard', w.admin, undefined, { 'X-Last-Screen-Admin': 'on' })).data.lastScreenAdmin).toBeUndefined();
-  });
-  it('the read-only PIN cannot switch it', async () => {
-    const w = await world();
-    const ro = (await w.call('POST', '/api/admin/login', '', { pin: RO })).cookie;
-    expect((await w.call('PUT', '/api/admin/speed-last-screen-admin-switch', ro, { on: true })).status).toBe(403);
-  });
-});
-
 describe('the organizer copy (src/lastAdmin.ts)', () => {
   async function answers() {
     const w = await world();
     const real = (await w.call('GET', '/api/admin/dashboard', w.admin, undefined, { 'X-Last-Screen-Admin': 'on' })).data as AdminDashboard;
     const ro = (await w.call('POST', '/api/admin/login', '', { pin: RO })).cookie;
     const view = (await w.call('GET', '/api/admin/dashboard', ro, undefined, { 'X-Last-Screen-Admin': 'on' })).data as AdminDashboard;
-    const off = (await w.call('GET', '/api/admin/dashboard', w.admin)).data as AdminDashboard;
+    const { lastScreenAdmin: _on, ...off } = real; // an older build with the switch off
     return { real, view, off };
   }
   it('kept only after a real-PIN answer with the switch on; never for the read-only PIN, Pretend or the demo; off drops it', async () => {
@@ -88,7 +67,7 @@ describe('the organizer copy (src/lastAdmin.ts)', () => {
     saveLastAdmin(real, { pretend: false, demo: true }, AT, store);
     expect(store.getItem(LAST_ADMIN_KEY)).toBeNull();
     saveLastAdmin(real, { pretend: false, demo: false }, AT, store);
-    saveLastAdmin(off, { pretend: false, demo: false }, AT, store);
+    saveLastAdmin(off as AdminDashboard, { pretend: false, demo: false }, AT, store);
     expect(store.getItem(LAST_ADMIN_KEY)).toBeNull();
   });
   it('after Sign out (or a 401), an answer that lands late keeps nothing until the next real sign-in', async () => {

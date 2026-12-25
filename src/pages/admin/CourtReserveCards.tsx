@@ -144,7 +144,7 @@ export function CourtReserveCards({ ctx }: { ctx: AdminCtx }) {
 }
 
 function CrActions({ ctx, c }: { ctx: AdminCtx; c: Card }) {
-  const { busy, run } = useAction(ctx);
+  const { busy, run } = useAction();
   const tz = ctx.d.group.timezone;
   const game = 'id' in c && c.id ? ctx.d.sessions.find((s) => s.id === c.id) : undefined;
   const tap = (body: Record<string, unknown>, said: string) => () => {

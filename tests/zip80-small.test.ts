@@ -23,7 +23,7 @@ async function playAll(ctx: World) {
 describe('zip 80: the organizer\'s Players "Spent" reads the same So far card as Totals', () => {
   it('a month with an ended tournament and a month with hand-added credit: Spent = So far, with and without "Spent matches Totals"', async () => {
     const ctx = await world(10);
-    for (const s of ['money-rework', 'players-redo-switch']) expect((await ctx.organizer.call('PUT', `/api/admin/${s}`, { on: true })).status).toBe(200);
+    for (const s of ['money-rework']) expect((await ctx.organizer.call('PUT', `/api/admin/${s}`, { on: true })).status).toBe(200);
     await draftAndPublish(ctx);
     ctx.app.now = START_MS + 60_000;
     await playAll(ctx);

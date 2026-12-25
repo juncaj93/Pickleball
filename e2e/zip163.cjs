@@ -122,7 +122,6 @@ async function main() {
     });
 
   await clock('2026-11-02T09:00:00-05:00');
-  await ok(await put(areq, '/api/admin/alert-cards-switch', { on: true }), 'Alert cards on');
   await ok(await put(areq, '/api/admin/tournaments-switch', { on: true }), 'tournaments on');
   await ok(await put(areq, '/api/admin/early-bird-switch', { on: true }), 'early bird on');
   await ok(await put(areq, '/api/admin/adjust-credit-switch', { on: true }), 'adjust credit on');

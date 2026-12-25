@@ -17,7 +17,9 @@ import { MARKS, OPTS, SCENARIO, ticks } from './tick-scenarios';
 // were 5ce16421... and c3237a05...).
 // Zip 131 (Dec 5): the booking alerts end at the Book link ("Then set it to Booked" went: the CourtReserve sync fills the court). The
 // fingerprint test puts that line back too, so the stored fingerprint still proves nothing else moved.
-const OLD_CARDS = { noMarks: '9a8288652c1e57b35f60be6e6c45b04e03f9e390f73048ec3392977864d3520e', withMarks: '840b89744515811fae5434564fed85eb05f703cf39967c3f0092ad9f1277f8af' };
+// Zip 195: the sweep uses the words the site has sent since TEXTS_R2 went on ("Tonight", "Tomorrow"), the only ones left in the code.
+// Fingerprints recomputed with the code before Zip 195 and that switch on (the older words gave 9a828865... and 840b8974...).
+const OLD_CARDS = { noMarks: '8762402f0148d121696f86a75a91ec9f41c3349a609b5b9a7dbb92223cefaf16', withMarks: '877b5082d9b69cff438f2ed2ffc48960cac0a2e50ca9043dbf8a08cff20c5427' };
 
 describe('booking alert wording', () => {
   for (const [name, marks] of [['noMarks', new Set<string>()], ['withMarks', MARKS]] as const) {

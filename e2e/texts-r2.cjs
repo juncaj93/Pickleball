@@ -157,57 +157,11 @@ async function main() {
   for (const n of ['Ryan', 'Julian']) await join(n, TWO);
   for (const id of [FOUR, TWO]) await post(areq, `/api/admin/sessions/${id}/court-status`, { status: 'booked' });
 
-  await check('off (the ship state): the plain check-in (Zip 131 round 2: the same first line), to the 4 numbers; "Text this alert to yourself" is still there', async () => {
-    const { ctx, page } = await openAdmin();
-    const list = await textList(page, 'Four in');
-    const checkin = list.find((t) => t.id === 'checkin');
-    assert(checkin, `no check-in: ${JSON.stringify(list)}`);
-    const body = bodyOf(checkin.href);
-    assert(/^Pickleball (tomorrow|today|tonight|\w{3} \w{3} \d+) @ \d{1,2}(:\d{2})?(am|pm)!\nCan’t make it\? Let me know\.\n\n\S+$/.test(body), `plain words: ${JSON.stringify(body)}`);
-    assert(/^sms:\+?\d/.test(checkin.href) || /^sms:\/\/open\?addresses=/.test(checkin.href), `old check-in goes to the numbers: ${checkin.href}`);
-    assert(/Everyone signed up/.test(checkin.who), `who: ${checkin.who}`);
-    await ctx.close();
-    const b = await openAdmin();
-    await gearOf(b.page, 'Two in');
-    await b.page.keyboard.press('Escape');
-    // The short-on-players panel sits on the 2-in card.
-    const card = b.page.locator('article', { hasText: 'Two in' }).first();
-    assert(/Text this alert to yourself/.test(await card.innerText()), 'the yourself item is missing with the switch off');
-    await b.ctx.close();
-  });
-
   for (const [scheme, width] of [
     ['light', 320],
     ['light', 360],
     ['dark', 430],
   ]) {
-    await check(`${scheme} ${width}px, /admin?textsr2=on: check-in is the new 4 lines, no recipients, line breaks as %0A; Share and Need players are new too; nothing off-screen`, async () => {
-      const { ctx, page } = await openAdmin({ scheme, width, query: '?textsr2=on' });
-      await page.evaluate((x) => (window.__layoutW = x), width);
-      const list = await textList(page, 'Four in');
-      await noSideScroll(page, 'text list');
-      const checkin = list.find((t) => t.id === 'checkin');
-      assert(checkin, `no check-in: ${JSON.stringify(list)}`);
-      const body = bodyOf(checkin.href);
-      const lines = body.split('\n');
-      assert(lines.length === 5 && lines[3] === '' && !lines[4].includes(' '), `lines: ${JSON.stringify(lines)}`);
-      assert(/^Pickleball (tomorrow|today|tonight|\w{3} \w{3} \d+) @ \d{1,2}(:\d{2})?(am|pm)!$/.test(lines[0]), `first line: ${lines[0]}`);
-      assert(lines[1] === '4 in so far. Want in? Join now.', `second line: ${lines[1]}`);
-      assert(lines[2] === 'Need to drop out? Do it tonight to avoid cancel fees.', `third line: ${lines[2]}`);
-      assert(!/[–—]/.test(body), 'a dash');
-      assert(/^sms:&body=/.test(checkin.href), `a check-in must open with no recipients: ${checkin.href}`);
-      assert(!checkin.href.includes('\n') && (checkin.href.match(/%0A/g) || []).length === 4, `line breaks must be %0A: ${checkin.href}`);
-      assert(/Group chat/.test(checkin.who), `who: ${checkin.who}`);
-      const share = list.find((t) => t.id === 'share');
-      assert(/^Pickleball .* @ \d{1,2}(:\d{2})?(am|pm)!\nIn or out here:\n\n\S+$/.test(bodyOf(share.href)), `share: ${JSON.stringify(bodyOf(share.href))}`);
-      await ctx.close();
-      const b = await openAdmin({ scheme, width, query: '?textsr2=on' });
-      const need = (await textList(b.page, 'Two in')).find((t) => t.id === 'need');
-      const nb = bodyOf(need.href).split('\n');
-      assert(nb[1] === 'Only 2 in. We need 2 more or we cancel the court tonight.' && nb[2] === '' && nb.length === 4, `need: ${JSON.stringify(nb)}`);
-      assert(/^sms:&body=/.test(need.href), 'need players has recipients');
-      await b.ctx.close();
-    });
   }
 
   await check('/admin?textsr2=on: "Text this alert to yourself" is gone from the 2-in card', async () => {
@@ -217,44 +171,6 @@ async function main() {
     assert(/\bKeep\b/.test(await card.innerText()), 'the rest of the panel went too');
     await ctx.close();
   });
-
-  await check('another phone (no private link) still sees the old words', async () => {
-    const { ctx, page } = await openAdmin();
-    const checkin = (await textList(page, 'Four in')).find((t) => t.id === 'checkin');
-    assert(/Can’t make it\?/.test(bodyOf(checkin.href)), `body: ${bodyOf(checkin.href)}`);
-    await ctx.close();
-  });
-
-  for (const [scheme, width] of [
-    ['light', 360],
-    ['dark', 430],
-  ]) {
-    await check(`${scheme} ${width}px: Settings > Feature switches has "Texts and alerts, round 2", off at ship; turning it on saves with no deploy and every phone gets the new words; off puts the old back`, async () => {
-      const { ctx, page } = await openAdmin({ scheme, width });
-      await page.evaluate((x) => (window.__layoutW = x), width);
-      await page.locator('nav.tabbar').getByRole('button', { name: /^Settings/ }).click();
-      const sect = page.locator('details.set-sect', { hasText: 'Feature switches' });
-      await sect.waitFor();
-      await sect.locator('summary').click();
-      const sw = sect.locator('[data-texts-r2-all]');
-      assert((await sw.count()) === 1, 'switch row missing');
-      assert((await sw.isChecked()) === false, 'switch is on at ship');
-      const rowText = squash(await sect.locator('[data-row="textsR2All"]').innerText());
-      assert(/Texts and alerts, round 2/.test(rowText) && /New wording for texts and Telegram alerts/.test(rowText), `row: ${rowText}`);
-      await noSideScroll(page, 'Settings');
-      await sw.click();
-      await sect.locator('[data-row="textsR2All"] .save-mark.saved').waitFor();
-      assert((await dash()).textsR2ForAll === true, 'not saved');
-      await ctx.close();
-      const other = await openAdmin({ scheme, width });
-      const body = bodyOf((await textList(other.page, 'Four in')).find((t) => t.id === 'checkin').href);
-      assert(/^Pickleball .* @ .*!\n4 in so far/.test(body), `body: ${body}`);
-      await other.ctx.close();
-      // Put it back off for the next run.
-      assert((await put(areq, '/api/admin/texts-r2', { on: false })).ok(), 'off');
-      assert((await dash()).textsR2ForAll === false, 'still on');
-    });
-  }
 
   await check('/admin?textsr2=on, a game canceled well ahead: the credit text says tomorrow or the date, with line breaks', async () => {
     const { ctx, page } = await openAdmin({ query: '?textsr2=on' });
@@ -280,19 +196,6 @@ async function main() {
     for (const n of ['Julian', 'Nathan', 'Mitchel']) await join(n, id);
     return id;
   };
-
-  await check('off: the venue question starts with nothing picked (as it always did); confirming asks to pick', async () => {
-    const id = await lateGame('Off sheet');
-    const { ctx, page } = await openAdmin({ query: '?latefees=on' });
-    await gearPick(page, 'Off sheet', /Cancel game/);
-    const t = await dialogText(page);
-    assert(/Did the venue waive the fee or give you credit toward the next booking\?/.test(t), `sheet: ${t}`);
-    assert((await page.locator('dialog[open] [data-venue-waived] button[aria-pressed="true"]').count()) === 0, 'a default is picked with the switch off');
-    await page.locator('dialog[open]').getByRole('button', { name: 'Cancel game' }).click();
-    await page.locator('dialog[open] .field-error', { hasText: 'Pick Yes or No.' }).waitFor({ timeout: 4000 });
-    await ctx.close();
-    assert((await dash()).sessions.find((s) => s.id === id).state.flags.canceled === false, 'canceled without an answer');
-  });
 
   for (const [scheme, width, note] of [
     ['light', 320, 'No sheet A'],

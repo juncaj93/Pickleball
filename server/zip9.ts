@@ -2,7 +2,7 @@ import type { Ctx } from './context';
 import type { D1Database } from './db';
 import type { GroupRow } from './repo';
 import { newId } from './crypto';
-import { CARD_TIME_HEADER, SHORT_GAMES_HEADER, zip9Allowed } from '../shared/zip9';
+import { SHORT_GAMES_HEADER, zip9Allowed } from '../shared/zip9';
 import { longGamesOn } from './bookingHours';
 
 // Zip 9: SHORT_GAMES and CARD_TIME_BUTTONS (shared/zip9.ts). Each is on for a request when:
@@ -17,7 +17,6 @@ import { longGamesOn } from './bookingHours';
 // clock prices a game only when it finalizes one (server/autoFinalize.ts), and asks withShortGames there too.
 
 export const SHORT_GAMES_TASK = 'short_games_on';
-export const CARD_TIME_TASK = 'card_time_buttons_on';
 
 async function forAll(db: D1Database, groupId: string, task: string): Promise<boolean> {
   const row = await db
@@ -50,10 +49,6 @@ export const setShortGamesForAll = (db: D1Database, groupId: string, v: boolean,
  * follow only the Settings row: a player can never lower their own price by opening a link.
  */
 export const shortGamesFor = (ctx: Ctx, groupId: string, organizer = false) => on(ctx, groupId, ctx.env.SHORT_GAMES, SHORT_GAMES_HEADER, SHORT_GAMES_TASK, organizer);
-
-export const cardTimeForAll = (db: D1Database, groupId: string) => forAll(db, groupId, CARD_TIME_TASK);
-export const setCardTimeForAll = (db: D1Database, groupId: string, v: boolean, nowIso: string) => setForAll(db, groupId, CARD_TIME_TASK, v, nowIso);
-export const cardTimeFor = (ctx: Ctx, groupId: string) => on(ctx, groupId, ctx.env.CARD_TIME_BUTTONS, CARD_TIME_HEADER, CARD_TIME_TASK);
 
 /**
  * Puts this request's SHORT_GAMES answer on the group row, so settingsOf(group) carries it to every price path. Only ever sets the

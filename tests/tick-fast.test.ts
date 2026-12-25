@@ -12,7 +12,8 @@ const golden = JSON.parse(readFileSync(new URL('./fixtures/tick-golden.json', im
 
 describe('the tick speed-up changes nothing', () => {
   it('every card and alert, every 5 minutes Oct 14 to Nov 27, matches the old code word for word and minute for minute', { timeout: 120_000 }, () => {
-    // tick-golden.json was written by the code before the speed-up. It covers
+    // tick-golden.json was written by the code before Zip 195, with "Texts and alerts, round 2" on as on live (its words and times
+    // are the only ones now). It covers
     // the Sun Nov 1 clock change, 7:00, 7:30 and 8:00 PM games, a game with no court and more.
     expect(sweep()).toEqual(golden.noMarks);
     expect(sweep(SCENARIO, MARKS)).toEqual(golden.withMarks);
@@ -20,12 +21,12 @@ describe('the tick speed-up changes nothing', () => {
 
   it('the old alerts include the clock change and each start time', () => {
     const lines: string[] = golden.noMarks.alerts;
-    expect(lines).toContain('Sat, Oct 31, 6:00 PM | s-2026-11-01-190:night | Sunday: 3 players in, need a 4th. Text the group: https://pickleball.juncaj.net/go/s-2026-11-01-190');
+    expect(lines).toContain('Sat, Oct 31, 6:00 PM | s-2026-11-01-190:night | Tomorrow: 3 players in, need a 4th. Text the group: https://pickleball.juncaj.net/go/s-2026-11-01-190');
     expect(lines.some((l) => l.includes(':gameday'))).toBe(false); // Zip 11: the game-day check is deleted
     expect(lines.some((l) => l.startsWith('Sat, Oct 31, 9:00 PM | s-2026-11-01-190:cancel'))).toBe(true); // across the clock change
     expect(lines.some((l) => l.startsWith('Mon, Nov 2, 6:00 PM | s-2026-11-03-190:night'))).toBe(true); // 7:00 PM game
     expect(lines.some((l) => l.startsWith('Wed, Nov 4, 6:30 PM | s-2026-11-05-1930:night'))).toBe(true); // 7:30 PM game
-    expect(lines.some((l) => l.startsWith('Tue, Nov 10, 8:15 AM | s-2026-11-10-200:nocourt'))).toBe(true); // 8:00 PM, no court
+    expect(lines.some((l) => l.startsWith('Tue, Nov 10, 7:30 AM | s-2026-11-10-200:nocourt'))).toBe(true); // 8:00 PM, no court
   });
 
   it('the quick check passes every game whose alert is due, on the scenario', { timeout: 120_000 }, () => {

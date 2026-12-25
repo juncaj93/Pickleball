@@ -1,4 +1,3 @@
-import { useInstant } from '../../InstantTaps';
 import { opTap, useAction } from './action';
 import { useEffect, type FormEvent, useState } from 'react';
 import type { AdminPlayer, AdminRosterEntry, AdminSessionView, CreditEntryView } from '../../../shared/api';
@@ -7,14 +6,12 @@ import { formatPhone } from '../../../shared/messages';
 import { formatPrice, venmoHandleText, venmoRefundUrl } from '../../../shared/money';
 import { formatShortDate } from '../../../shared/time';
 import { api, ApiError, openVenmo, storageGet, storageSet } from '../../lib';
-import { ConfirmDialog, Notice, Sheet, useToast } from '../../ui';
+import { ConfirmDialog, Notice, useToast } from '../../ui';
 import type { AdminCtx } from '../Admin';
-import { balanceOf, heldCents, isPlayed } from './todo';
+import { balanceOf, isPlayed } from './todo';
 import { historyCutoff, OlderButton } from './OlderButton';
 import { resetOlder } from './olderGames';
 import '../../credit-admin.css';
-import { RollText } from '../../motion';
-import { PlayersListR3 } from './PlayersR3';
 import { PlayerDetailsSheet, PlayerEditSheet, PlayersRedoList } from './PlayersRedo';
 import { AdjustCreditRow, AdjustCreditSheet } from './AdjustCredit';
 import { signedPrice } from '../../../shared/adjustCredit';
@@ -34,113 +31,33 @@ export function PlayersTab({ ctx }: { ctx: AdminCtx }) {
   // "Adjust credit" (ADJUST_CREDIT): the sheet it opens from the player's gear sheet.
   const [adjusting, setAdjusting] = useState<AdminPlayer | null>(null);
   const shown = viewing ? ctx.d.players.find((p) => p.id === viewing) ?? null : null;
-  // Admin screens, round 2 (ADMIN_R2): no phone, days or Regular / Occasional on the list, and names the organizer hid are not listed.
-  const r2 = ctx.d.adminR2 === true;
-  const listed = r2 ? ctx.d.players.filter((p) => !p.adminHidden) : ctx.d.players;
-  // Admin screens, round 3 (ADMIN_R3): the two-line rows with the round gear and "Add a person" as the last row. Same Edit sheet.
-  const r3 = ctx.d.adminR3 === true;
+  const listed = ctx.d.players.filter((p) => !p.adminHidden);
   // Players redo (PLAYERS_REDO, Zip 13): the new list and its two sheets. Off: everything below, exactly as before.
-  if (ctx.d.playersRedo === true) {
-    const adjust =
-      ctx.d.adjustCredit === true && editing && editing !== 'new' && ctx.d.me?.id !== editing.id
-        ? () => {
-            setAdjusting(editing);
-            setEditing(null);
-          }
-        : undefined;
-    return (
-      <>
-        <PlayersRedoList ctx={ctx} players={listed} onOpen={setViewing} onAdd={() => setEditing('new')} />
-        <PlayerDetailsSheet
-          ctx={ctx}
-          player={shown}
-          onClose={() => setViewing(null)}
-          onEdit={(p) => {
-            setViewing(null);
-            setEditing(p);
-          }}
-        >
-          {shown && ctx.d.me?.id !== shown.id && <PlayerMoney ctx={ctx} player={shown} bare />}
-        </PlayerDetailsSheet>
-        <PlayerEditSheet open={!!editing} title={editing === 'new' ? 'Add a person' : `Edit ${editing?.name ?? ''}`} onClose={() => setEditing(null)}>
-          {editing && <PlayerForm ctx={ctx} player={editing === 'new' ? null : editing} onDone={() => setEditing(null)} onAdjust={adjust} noPlays />}
-        </PlayerEditSheet>
-        {ctx.d.adjustCredit === true && <AdjustCreditSheet ctx={ctx} player={adjusting} onClose={() => setAdjusting(null)} />}
-      </>
-    );
-  }
+  const adjust =
+    ctx.d.adjustCredit === true && editing && editing !== 'new' && ctx.d.me?.id !== editing.id
+      ? () => {
+          setAdjusting(editing);
+          setEditing(null);
+        }
+      : undefined;
   return (
     <>
-      {r3 ? (
-        <PlayersListR3 ctx={ctx} players={listed} onView={setViewing} onEdit={setEditing} onAdd={() => setEditing('new')} />
-      ) : (
-        <>
-          <ul className={`card player-list${r2 ? ' r2-players' : ''}`} aria-label="Players">
-            {listed.map((p) => {
-              const { owedCents, creditCents } = balanceOf(ctx.d, p.id);
-              // You pay the venue, so there is no player balance on your own row.
-              const isMe = ctx.d.me?.id === p.id;
-              const pot = ctx.d.creditLedger.find((l) => l.playerId === p.id)?.balanceCents ?? 0;
-              const late = p.lateDrops > 0 ? `${p.lateDrops} late drop${p.lateDrops === 1 ? '' : 's'}` : null;
-              const second = r2 ? (late ?? '') : [p.phone ? formatPhone(p.phone) : 'No phone', late].filter(Boolean).join(' · ');
-              return (
-                <li key={p.id} className="player-row" data-player={p.name}>
-                  <button className="player-open" onClick={() => setViewing(p.id)} aria-label={`${p.name}: money and games`}>
-                    <span className="p-line1">
-                      <strong className="p-name">{p.name}</strong>
-                      {!r2 && <span className={`p-pill ${p.isRegular ? 'reg' : 'occ'}`}>{p.isRegular ? 'Regular' : 'Occasional'}</span>}
-                      {p.isNew && <span className="new-tag">New</span>}
-                      {!p.isActive && <span className="p-pill hidden-pill">Hidden</span>}
-                    </span>
-                    {second && <span className="p-line2">{second}</span>}
-                  </button>
-                  <span className="p-money">
-                    {isMe ? null : owedCents > 0 ? (
-                      <span className="p-bal owes"><RollText text={`Owes ${formatPrice(owedCents)}`} /></span>
-                    ) : creditCents > 0 ? (
-                      <span className="p-bal credit"><RollText text={`Credit ${formatPrice(creditCents)}`} /></span>
-                    ) : (
-                      <span className="p-bal zero">$0</span>
-                    )}
-                    {!isMe && heldCents(ctx.d, p.id) > 0 && <span className="p-held"><RollText text={`${formatPrice(heldCents(ctx.d, p.id))} paid ahead`} /></span>}
-                    {!isMe && owedCents > 0 && pot > 0 && <span className="p-held p-pot"><RollText text={`${formatPrice(pot)} credit`} /></span>}
-                    {!isMe && ctx.d.refundRequests.some((r) => r.playerId === p.id) && <span className="p-held p-pot">cash out requested</span>}
-                    <span className="p-played">{p.played} played</span>
-                  </span>
-                  <button className="btn small secondary p-edit" onClick={() => setEditing(p)} aria-label={`Edit ${p.name}`}>
-                    Edit
-                  </button>
-                  {!isMe && <CreditActions ctx={ctx} player={p} />}
-                </li>
-              );
-            })}
-          </ul>
-          <button className="btn block" onClick={() => setEditing('new')}>
-            Add a person
-          </button>
-        </>
-      )}
-      <Sheet open={!!editing} title={editing === 'new' ? 'Add a person' : `Edit ${editing?.name ?? ''}`} onClose={() => setEditing(null)}>
-        {editing && (
-          <PlayerForm
-            ctx={ctx}
-            player={editing === 'new' ? null : editing}
-            onDone={() => setEditing(null)}
-            onAdjust={
-              ctx.d.adjustCredit === true && editing !== 'new' && ctx.d.me?.id !== editing.id
-                ? () => {
-                    setAdjusting(editing);
-                    setEditing(null);
-                  }
-                : undefined
-            }
-          />
-        )}
-      </Sheet>
+      <PlayersRedoList ctx={ctx} players={listed} onOpen={setViewing} onAdd={() => setEditing('new')} />
+      <PlayerDetailsSheet
+        ctx={ctx}
+        player={shown}
+        onClose={() => setViewing(null)}
+        onEdit={(p) => {
+          setViewing(null);
+          setEditing(p);
+        }}
+      >
+        {shown && ctx.d.me?.id !== shown.id && <PlayerMoney ctx={ctx} player={shown} bare />}
+      </PlayerDetailsSheet>
+      <PlayerEditSheet open={!!editing} title={editing === 'new' ? 'Add a person' : `Edit ${editing?.name ?? ''}`} onClose={() => setEditing(null)}>
+        {editing && <PlayerForm ctx={ctx} player={editing === 'new' ? null : editing} onDone={() => setEditing(null)} onAdjust={adjust} noPlays />}
+      </PlayerEditSheet>
       {ctx.d.adjustCredit === true && <AdjustCreditSheet ctx={ctx} player={adjusting} onClose={() => setAdjusting(null)} />}
-      <Sheet open={!!shown} title={shown?.name ?? ''} onClose={() => setViewing(null)}>
-        {shown && <PlayerMoney ctx={ctx} player={shown} />}
-      </Sheet>
     </>
   );
 }
@@ -160,11 +77,9 @@ function readOpenedCredit(playerId: string): number | null {
  * then Mark refunded records it, and Undo takes the last one back. Used on the row and in the sheet.
  */
 function CreditActions({ ctx, player }: { ctx: AdminCtx; player: AdminPlayer }) {
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
+  const [busy] = useState(false);
   const [, bump] = useState(0);
-  const instantOn = useInstant() !== null;
-  const instantAct = useAction(ctx);
+  const instantAct = useAction();
   const ledger = ctx.d.creditLedger.find((l) => l.playerId === player.id);
   if (!ledger || ctx.d.me?.id === player.id) return null;
   // The usable balance: the pot minus a pending request (that one is answered from its Home card).
@@ -175,27 +90,13 @@ function CreditActions({ ctx, player }: { ctx: AdminCtx; player: AdminPlayer }) 
   const pay = venmoRefundUrl(player.venmo ?? null, refundCents, CREDIT_NOTE);
   const tapped = refundCents > 0 && readOpenedCredit(player.id) === refundCents;
   async function mark(refunded: boolean) {
-    if (instantOn) {
-      // Instant taps (INSTANT_TAPS): the button shows it is working (the server decides what is refunded); a second tap is ignored.
-      const latest = [...ledger!.entries].reverse().find((e) => e.kind === 'refunded' && !e.endedAt);
-      return void (await instantAct.run(
-        () => api('POST', `/api/admin/players/${player.id}/credit-refund`, refunded ? { refunded: true, cents: refundCents } : { refunded: false, ...(latest ? { ledgerId: latest.id } : {}) }),
-        refunded ? 'Credit cashed out' : 'Cash out undone',
-        { key: `refund:${player.id}`, what: refunded ? 'Mark refunded' : 'Undo', ...(ctx.d.adminUndo === true ? { undo: true } : {}) },
-      ));
-    }
-    setBusy(true);
-    try {
-      // Undo names the refund this screen shows (the latest), so a second tap or a retry takes back nothing more.
-      const latest = [...ledger!.entries].reverse().find((e) => e.kind === 'refunded' && !e.endedAt);
-      await api('POST', `/api/admin/players/${player.id}/credit-refund`, refunded ? { refunded: true, cents: refundCents } : { refunded: false, ...(latest ? { ledgerId: latest.id } : {}) });
-      await ctx.reload();
-      toast(refunded ? 'Credit cashed out' : 'Cash out undone');
-    } catch (err) {
-      toast(err instanceof ApiError ? err.message : 'That did not work. Try again.', 'error');
-    } finally {
-      setBusy(false);
-    }
+    // Instant taps (INSTANT_TAPS): the button shows it is working (the server decides what is refunded); a second tap is ignored.
+    const latest = [...ledger!.entries].reverse().find((e) => e.kind === 'refunded' && !e.endedAt);
+    return void (await instantAct.run(
+      () => api('POST', `/api/admin/players/${player.id}/credit-refund`, refunded ? { refunded: true, cents: refundCents } : { refunded: false, ...(latest ? { ledgerId: latest.id } : {}) }),
+      refunded ? 'Credit cashed out' : 'Cash out undone',
+      { key: `refund:${player.id}`, what: refunded ? 'Mark refunded' : 'Undo', undo: true },
+    ));
   }
   return (
     <div className="credit-actions" data-credit-actions={player.name}>
@@ -275,11 +176,9 @@ function CreditSection({ ctx, player }: { ctx: AdminCtx; player: AdminPlayer }) 
 /** A player's page: their balance, then each session's money with Mark paid. */
 function PlayerMoney({ ctx, player, bare }: { ctx: AdminCtx; player: AdminPlayer; bare?: boolean }) {
   const tz = ctx.d.group.timezone;
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
+  const [busy] = useState(false);
   const { owedCents, creditCents } = balanceOf(ctx.d, player.id);
-  const instantOn = useInstant() !== null;
-  const instantAct = useAction(ctx);
+  const instantAct = useAction();
   const isMe = ctx.d.me?.id === player.id;
   // Zip 184: past games go back about a month ("Older" for more). One this player still owes for, or is waiting on, stays however old.
   const cutoff = historyCutoff(ctx);
@@ -290,29 +189,14 @@ function PlayerMoney({ ctx, player, bare }: { ctx: AdminCtx; player: AdminPlayer
     .reverse();
   useEffect(() => resetOlder, []);
   async function setPaid(s: AdminSessionView, paid: boolean) {
-    if (instantOn) {
-      // Instant taps (INSTANT_TAPS): drawn at once, the same way the Money page draws it; this row waits, the others still work.
-      const row = s.roster.find((r) => r.playerId === player.id);
-      const seen = row?.moneySeen;
-      return void (await instantAct.run(
-        () => api('POST', `/api/admin/sessions/${s.id}/payment`, { playerId: player.id, paid, ...(seen ? { seen } : {}), ...(paid && row && row.owesCents > 0 ? { cents: row.owesCents } : {}) }),
-        paid ? `${player.name} marked paid` : `${player.name} marked unpaid`,
-        opTap({ kind: paid ? 'paid' : 'unpaid', sessionId: s.id, playerId: player.id }, paid ? 'Mark paid' : 'Unmark', ctx.d.adminUndo === true),
-      ));
-    }
-    setBusy(true);
-    try {
-      const row = s.roster.find((r) => r.playerId === player.id);
-      const seen = row?.moneySeen;
-      // With what this screen showed (the seat, and the amount owed for Mark paid): refused if it changed since.
-      await api('POST', `/api/admin/sessions/${s.id}/payment`, { playerId: player.id, paid, ...(seen ? { seen } : {}), ...(paid && row && row.owesCents > 0 ? { cents: row.owesCents } : {}) });
-      await ctx.reload();
-      toast(paid ? `${player.name} marked paid` : `${player.name} marked unpaid`);
-    } catch (err) {
-      toast(err instanceof ApiError ? err.message : 'That did not work. Try again.', 'error');
-    } finally {
-      setBusy(false);
-    }
+    // Instant taps (INSTANT_TAPS): drawn at once, the same way the Money page draws it; this row waits, the others still work.
+    const row = s.roster.find((r) => r.playerId === player.id);
+    const seen = row?.moneySeen;
+    return void (await instantAct.run(
+      () => api('POST', `/api/admin/sessions/${s.id}/payment`, { playerId: player.id, paid, ...(seen ? { seen } : {}), ...(paid && row && row.owesCents > 0 ? { cents: row.owesCents } : {}) }),
+      paid ? `${player.name} marked paid` : `${player.name} marked unpaid`,
+      opTap({ kind: paid ? 'paid' : 'unpaid', sessionId: s.id, playerId: player.id }, paid ? 'Mark paid' : 'Unmark'),
+    ));
   }
   if (isMe) {
     return (
@@ -413,7 +297,7 @@ function PlayerForm({ ctx, player, onDone, onAdjust, noPlays }: { ctx: AdminCtx;
   const [error, setError] = useState<string | null>(null);
   const [askRemove, setAskRemove] = useState(false);
   // Admin screens, round 2: "Hide player" (soft). Never for yourself.
-  const canHide = ctx.d.adminR2 === true && !!player && ctx.d.me?.id !== player.id;
+  const canHide = !!player && ctx.d.me?.id !== player.id;
 
   async function hidePlayer() {
     if (!player) return;

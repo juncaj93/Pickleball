@@ -8,8 +8,6 @@
 import { inHeads } from '../shared/autoIn';
 import { MIN_PLAYERS } from '../shared/spots';
 import { siteAddress } from '../shared/messages';
-import { textsR2For } from './textsR2';
-import { lastCallFor } from './lastCall';
 import { checkInBody } from '../shared/checkInPay';
 import { checkInPayFlags, stillOweOnGame } from './checkInPay';
 import { withShortGames } from './zip9';
@@ -94,20 +92,16 @@ export async function goText(ctx: Ctx, body: Record<string, unknown>) {
   const n = inHeads(confirmedOf(await loadRoster(ctx.db, session.id)));
   const link = siteAddress(playerLinkFor(ctx, group));
   const s = { startsAt: session.starts_at, endsAt: session.ends_at };
-  // TEXTS_R2 on (everyone, or this phone's private link): the new wording with line breaks. Off: the old words.
-  const r2 = await textsR2For(ctx, group.id);
-  // "Last call texts" (Zip 8) on top of round 2: Alex's last call words. Off: exactly as before.
-  const lastCall = r2 && (await lastCallFor(ctx, group.id));
-  // Zip 34 "Check-in pay line" on top of round 2: only a Check-in (4 or more in) can carry it, and only while somebody signed up still owes.
+  // Zip 34 "Check-in pay line": only a Check-in (4 or more in) can carry it, and only while somebody signed up still owes.
   // Off: only the one switch read runs, and the words are exactly what they were.
   let owe: string[] = [];
-  const payLine = r2 && n >= MIN_PLAYERS && (await checkInPayFlags(ctx, group.id)).on;
+  const payLine = n >= MIN_PLAYERS && (await checkInPayFlags(ctx, group.id)).on;
   if (payLine) {
     // Who owes follows the price the players see for this game: the same rules (Short games, Booking hours) as their own screen.
     await withShortGames(ctx, group);
     owe = await stillOweOnGame(ctx, group, session);
   }
-  const text = checkInBody({ s, tz: group.timezone, nowMs: ctx.nowMs, signedUp: n, link, r2, lastCall, payLine, owe });
+  const text = checkInBody({ s, tz: group.timezone, nowMs: ctx.nowMs, signedUp: n, link, payLine, owe });
   // Opening it counts as the organizer's tap on "Text the group" (not from Pretend or the demo).
   if (!ctx.env.SANDBOX && !read.test) {
     try {

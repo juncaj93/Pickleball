@@ -288,10 +288,10 @@ for (const season of [SPRING, FALL]) {
         await w.tick();
       }
       const lines = w.sent.map((s) => `${eastern(s.at)} | ${s.text.split('\n')[0].replace(/https:\/\/\S+/g, '<link>')}`);
-      // Booking reminders: 6:45 AM and 7:30 AM on each Tue and Thu, for the game 14 days later (whose court opens at 7:00 AM),
+      // Booking reminders: 6:55 AM and 7:30 AM on each Tue and Thu, for the game 14 days later (whose court opens at 7:00 AM),
       // including the ones whose game falls on the other side of the change. Never a duplicate, never an hour off.
       const bookings = lines.filter((l) => / opens at 7:00 AM| opened at 7:00 AM/.test(l));
-      for (const l of bookings) expect(l, l).toMatch(/^(Tue|Thu), [A-Z][a-z]{2} \d{1,2}, (6:45|7:30) AM \| /);
+      for (const l of bookings) expect(l, l).toMatch(/^(Tue|Thu), [A-Z][a-z]{2} \d{1,2}, (6:55|7:30) AM \| /);
       expect(bookings.length).toBe(8); // Tue, Thu, Tue, Thu of the two weeks: 4 days x 2
       expect(new Set(bookings).size).toBe(bookings.length);
       // The two booked games (4 in on the Tuesday after the change, 3 in on the Thursday).
@@ -303,17 +303,17 @@ for (const season of [SPRING, FALL]) {
         return `${x.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' })} ${x.getUTCDate()}`;
       };
       expect(others).toEqual([
-        `Mon, ${md(d4, -1)}, 7:00 PM | Tuesday: 4 players in. Text the group to confirm`,
+        `Mon, ${md(d4, -1)}, 7:00 PM | Tomorrow: 4 players in. Text the group to confirm`,
         `Tue, ${md(d4)}, 7:00 PM | Tonight 8pm game starts in about an hour, 4 in. Text the players: <link>`,
-        `Tue, ${md(d4)}, 10:30 PM | Tuesday: finalize who played`,
-        `Wed, ${md(d3, -1)}, 7:00 PM | Thursday: 3 players in, need a 4th. Text the group`,
-        `Wed, ${md(d3, -1)}, 10:00 PM | Thursday: only 3 players in. Cancel court: <link>`,
-        `Wed, ${md(d3, -1)}, 10:30 PM | Thursday: court canceled? Now cancel the game and text everyone`,
+        `Tue, ${md(d4)}, 10:30 PM | Tonight: finalize who played`,
+        `Wed, ${md(d3, -1)}, 7:00 PM | Tomorrow: 3 players in, need a 4th. Text the group`,
+        `Wed, ${md(d3, -1)}, 10:00 PM | Tomorrow: only 3 players in. Cancel court: <link>`,
+        `Wed, ${md(d3, -1)}, 10:30 PM | Tomorrow: court canceled? Now cancel the game and text everyone`,
       ]);
-      // No Telegram in the night (12:00 to 6:44 AM), including the hour that is skipped or repeated.
+      // No Telegram in the night (12:00 to 6:54 AM), including the hour that is skipped or repeated.
       for (const s of w.sent) {
         const p = localParts(s.at, TZ);
-        expect(p.hour * 60 + p.minute, eastern(s.at)).toBeGreaterThanOrEqual(6 * 60 + 45);
+        expect(p.hour * 60 + p.minute, eastern(s.at)).toBeGreaterThanOrEqual(6 * 60 + 55);
       }
     });
 

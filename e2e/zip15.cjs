@@ -424,6 +424,7 @@ async function main() {
     await sw.click();
     for (let i = 0; i < 20 && (await dash()).secondChanceForAll; i++) await sleep(200);
     assert(!(await dash()).secondChanceForAll, 'the row did not save off');
+    await sleep(600); // a person's pace: the double tap guard drops a faster second tap
     await sw.click();
     for (let i = 0; i < 20 && !(await dash()).secondChanceForAll; i++) await sleep(200);
     assert((await dash()).secondChanceForAll === true, 'the row did not save on');

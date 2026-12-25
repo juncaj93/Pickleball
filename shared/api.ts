@@ -658,30 +658,20 @@ export interface AdminDashboard {
   version: string;
   /** The moved-game notice is on for this screen: Confirmed x of y, Waiting on, the Edit game note (server/timeShift.ts). */
   timeShift?: boolean;
-  /** Settings > "Moved-game notice for everyone" is on. */
-  timeShiftForAll?: boolean;
   /** Settings > "Ask for payment on every game" is on (for everyone). */
   payAlwaysForAll?: boolean;
   /** The new organizer layout (History, Money, Home v2) is on for this screen (server/adminV2.ts). False or missing: the screens look exactly as before. */
   adminV2?: boolean;
-  /** Settings > Feature switches > "New admin layout" is on (for everyone). */
-  adminV2ForAll?: boolean;
   /** "Admin screens, round 2" (Home cards, Money, Players, History, header) is on for this screen (server/adminR2.ts). False or missing: the screens look exactly as before. */
   adminR2?: boolean;
-  /** Settings > Feature switches > "Admin screens, round 2" is on (for everyone). */
-  adminR2ForAll?: boolean;
   /** "Admin screens, round 3" (Edit game, Add game, Settings clean-up, Players layout) is on for this screen (server/adminR3.ts); it also needs round 2 on. False or missing: the screens look exactly as before. */
   adminR3?: boolean;
-  /** Settings > Feature switches > "Admin screens, round 3" is on (for everyone). */
-  adminR3ForAll?: boolean;
   /** "Late drops owe $14" is on for this screen (server/lateFees.ts): the cancel question asks "Did the venue waive the fee?". */
   lateFees?: boolean;
   /** Settings > Feature switches > "Late drops owe $14" is on (for everyone). */
   lateFeesForAll?: boolean;
   /** "Texts and alerts, round 2" is on for this screen (server/textsR2.ts): the new wording of the prefilled texts, no recipients on the check-in, the cancel sheet answering No. False or missing: everything reads and works as before. */
   textsR2?: boolean;
-  /** Settings > Feature switches > "Texts and alerts, round 2" is on (for everyone). */
-  textsR2ForAll?: boolean;
   /** Zip 123 "Alerts cleanup" (shared/alertsCleanup.ts) is on: the Settings row, the cancel card from the early warning, the tournament done and prizes cards. Missing: off. */
   alertsCleanup?: boolean;
   /** "Late-cancel fee split" for this screen (server/lateFeeSplit.ts; the switch alone: it also needs lateFees). Missing: off. */
@@ -694,22 +684,14 @@ export interface AdminDashboard {
   moneyReworkForAll?: boolean;
   /** "Instant taps" is on for this screen (server/instantTaps.ts). Missing: every tap works exactly as before. */
   instantTaps?: boolean;
-  /** Settings > Feature switches > "Instant taps" is on (for everyone). */
-  instantTapsForAll?: boolean;
   /** "Adjust credit" is on for this screen (server/adjustCredit.ts). Missing: the Players sheet has no Adjust credit row. */
   adjustCredit?: boolean;
   /** Settings > Feature switches > "Adjust credit" is on (for everyone). */
   adjustCreditForAll?: boolean;
-  /** Settings > Feature switches > "Home collapse" is on (for everyone). */
-  homeCollapseForAll?: boolean;
   /** "Last call texts" is on for this screen (server/lastCall.ts): the Check-in and Need players words follow Alex's last call rules. Missing: the words are exactly as before. */
   lastCallTexts?: boolean;
-  /** Settings > Feature switches > "Last call texts" is on (for everyone). */
-  lastCallTextsForAll?: boolean;
   /** Zip 35 "Tap guard fix" is on for this screen (server/tapGuardFix.ts): the page ignores only a repeat tap on the same button, or a tap on another button when the first one went away. Missing: the guard is exactly as before. */
   tapGuardFix?: boolean;
-  /** The Settings > Feature switches row for the Tap guard fix: on for every phone, player and organizer. */
-  tapGuardFixForAll?: boolean;
   /** Zip 51b "Money change note" Settings row (server/moneyNote.ts). Missing: off. */
   moneyNoteForAll?: boolean;
   /** Zip 42 "Guest spot" is on for this screen (server/guestSpot.ts): "Add a guest" on the Players sheet. Missing: no guest buttons. */
@@ -722,13 +704,10 @@ export interface AdminDashboard {
   checkInPayForAll?: boolean;
   /** "Tonight glow" is on for this screen / Settings > Feature switches > "Tonight glow" is on (for everyone). */
   tonightGlow?: boolean;
-  tonightGlowForAll?: boolean;
   /** "Color cleanup" is on for this screen / Settings row is on (for everyone). */
   colorCleanup?: boolean;
-  colorCleanupForAll?: boolean;
   /** "Simpler player cards" is on for this screen / Settings row is on (for everyone). */
   playerCardsSimple?: boolean;
-  playerCardsSimpleForAll?: boolean;
   /** "Short games" is on for this screen (server/zip9.ts): 1.5 hour games are priced from their row, the heads-up and tag show. Missing: exactly as before. */
   shortGames?: boolean;
   /** Settings > Feature switches > "Short games" is on (for everyone). */
@@ -737,37 +716,26 @@ export interface AdminDashboard {
   longGames?: boolean;
   /** "Card time and buttons" is on for this screen / Settings row is on (for everyone). Player cards only. */
   cardTimeButtons?: boolean;
-  cardTimeButtonsForAll?: boolean;
 
   /** "Alert cards" is on for this screen (server/zip11.ts) / Settings row is on (for everyone). Display only. */
   alertCards?: boolean;
-  alertCardsForAll?: boolean;
   /** Zip 12: Settings > Feature switches > "Fewer database trips", "Load games at once", "Show last screen at once" (for everyone). */
   speedFewerQueriesForAll?: boolean;
-  speedDirectLoadForAll?: boolean;
-  speedLastScreenForAll?: boolean;
   /** Zip 12 step C "Instant admin" is on for this organizer phone (server/speed.ts): it keeps a copy of this answer (src/lastAdmin.ts). Missing: nothing kept, an old copy thrown away. */
   lastScreenAdmin?: boolean;
-  /** Settings > Feature switches > "Instant admin" is on (for everyone). */
-  speedLastScreenAdminForAll?: boolean;
   /** "Seat dots" is on for this screen / Settings row is on (for everyone). Display only. */
   seatDots?: boolean;
-  seatDotsForAll?: boolean;
   /** Zip 13 (shared/zip13.ts), each only while on (off: the answer is exactly as before). The Players redo, its Settings row. */
   playersRedo?: true;
-  playersRedoForAll?: true;
   /** With the Players redo on: the month the list counts "played" for ("NOV 2026"). */
   playersRedoMonth?: string;
   /** Swap to Alex: the title swap and Go to Admin, and its Settings row. */
   swapButton?: true;
-  swapButtonForAll?: true;
   /** Undo on admin toasts (5 seconds, the save waits), and its Settings row. */
   adminUndo?: true;
-  adminUndoForAll?: true;
   /** Zip 14 "Game day card" (shared/gameDay.ts), only while on (off: the answer is exactly as before): the Court row and map on Add game and
    *  Edit game, and the game's court on each AdminSessionView; and its Settings row. */
   gameDayCard?: true;
-  gameDayCardForAll?: true;
   /** Zip 16 "After-game cards" (shared/afterGame.ts): its Settings row. */
   afterGameCardForAll?: true;
   /** Zip 38 "Christmas skin" (shared/christmasSkin.ts): its Settings row (Just me or Everyone), only while not off. */
@@ -824,7 +792,6 @@ export interface AdminDashboard {
   cheaperFixForAll?: true;
   /** Zip 32 "Players sheet redo" (shared/playersSheetRedo.ts), only while on (off: the answer is exactly as before): the new Players sheet look; and its Settings row. */
   playersSheetRedo?: true;
-  playersSheetRedoForAll?: true;
   /** Zip 30 "Acting for others" (shared/actingForOthers.ts), only while on (off: the answer is exactly as before): the Home card's rows (taps made for someone else, last 7 days, newest first); and its Settings row. */
   actingOthers?: ActingRow[];
   actingOthersForAll?: true;
@@ -873,8 +840,6 @@ export interface AdminDashboard {
   motionAdminForAll?: boolean;
   /** Settings > Feature switches > "No Venmo? note" is on (for everyone). */
   payNoteForAll?: boolean;
-  /** Settings > Feature switches > "Player screen fixes" is on (for everyone). */
-  playerFix1ForAll?: boolean;
   /** Settings > Feature switches > "Pay sheet" is on (for everyone). */
   paySheetForAll?: boolean;
   group: {

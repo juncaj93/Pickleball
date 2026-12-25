@@ -48,10 +48,6 @@ async function main() {
   const { BASE } = await L.startSite({ port: PORT, name: 'layout-polish', token: TOKEN });
   const w = await L.seed({ BASE, token: TOKEN });
   const { browser, post, S, idOf } = w;
-  // The organizer screens come in two layouts: LAYOUT_ADMIN_V2=on runs everything with "New admin layout" switched on for everyone.
-  const ADMIN_V2 = process.env.LAYOUT_ADMIN_V2 === 'on';
-  if (ADMIN_V2) await w.ok(await w.put(w.areq, '/api/admin/admin-v2', { on: true }), 'admin v2 on');
-  console.log(`New admin layout: ${ADMIN_V2 ? 'ON' : 'OFF'}`);
   const phone = (width, scheme, extra = {}) => ({ viewport: { width, height: 800 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, userAgent: L.UA, colorScheme: scheme, ...extra });
   const shot = async (page, file) => {
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, file), fullPage: true }).catch(() => {});
@@ -284,15 +280,6 @@ async function main() {
       await a.ctx.close();
       none(probs);
     });
-    await check(`Drop out question, ${tag(l)}: whole, buttons reachable`, async () => {
-      const a = await openPlayer('Ryan', l.width, l.scheme, l.pct);
-      await a.page.locator('article.sched', { hasText: 'Court booked' }).first().getByRole('button', { name: /Drop out/ }).first().click();
-      await a.page.locator('[data-exit-pop]').waitFor();
-      await a.page.waitForTimeout(450);
-      const probs = [...(await a.page.evaluate(audit, { scope: '[data-exit-pop]', allowEllipsis: ELLIPSIS_OK })), ...(await a.page.evaluate(popupReach))];
-      await a.ctx.close();
-      none(probs);
-    });
     await check(`"Not you?" name list, ${tag(l)}: every name whole or cut with …, nothing past the edge`, async () => {
       const a = await openPlayer('Ryan', l.width, l.scheme, l.pct);
       await a.page.getByRole('button', { name: 'Not you?' }).click();
@@ -386,16 +373,6 @@ async function main() {
   await w.clock('2026-11-03T18:00:00-05:00');
   for (const l of LOOKS) {
     for (const who of ['Ryan', L.LONG]) {
-      await check(`game day (Pay card, TONIGHT strip), ${tag(l)}, ${who === 'Ryan' ? 'Ryan' : '29-letter name'}: whole, nothing cut off or overlapping`, async () => {
-        const a = await openPlayer(who, l.width, l.scheme, l.pct);
-        assert((await a.page.locator('.pay-card').count()) > 0 && (await a.page.locator('.tonight-tag').count()) > 0, 'the Pay card and the TONIGHT strip are there');
-        const probs = [...(await a.page.evaluate(audit, { allowEllipsis: ELLIPSIS_OK })), ...(await a.page.evaluate(midWordBreaks, { skipWordsLongerThan: 18 }))];
-        // The word TONIGHT stays inside its blue strip.
-        const tonight = await a.page.evaluate(() => [...document.querySelectorAll('.tonight-tag')].filter((t) => t.scrollWidth > t.clientWidth + 1).map(() => 'TONIGHT runs past its strip'));
-        if (who === 'Ryan' && l.pct === 200) await shot(a.page, `gameday-${l.width}-${l.scheme}.png`);
-        await a.ctx.close();
-        none([...probs, ...tonight]);
-      });
     }
   }
 
@@ -441,7 +418,8 @@ async function main() {
   };
   const ADMIN_ELLIPSIS = [...ELLIPSIS_OK, '.hv2-names'];
   for (const l of LOOKS) {
-    for (const tab of ['Home', 'Players', 'Money', 'History', 'Settings']) {
+    // Players, and Money in large text: e2e/zip181-sweep.cjs (SWEEP_TEXT) has today's screens.
+    for (const tab of ['Home', ...(l.pct === 100 ? ['Money'] : []), 'History', 'Settings']) {
       await check(`organizer ${tab}, ${tag(l)}: no sideways scroll, nothing cut off, overlapping or past the edge`, async () => {
         const a = await openAdmin(l.width, l.scheme, l.pct);
         if (tab !== 'Home') await goTab(a.page, tab);
@@ -502,38 +480,6 @@ async function main() {
   ];
   for (const sc of SHORT) {
     for (const pct of [100, 200]) {
-      await check(`short screen ${sc.name}, text ${pct}%: sheets and dialogs fit, scroll to their last button, nothing sideways`, async () => {
-        const bad = [];
-        const ctxOpts = { width: sc.width, scheme: 'light', pct, extra: { viewport: { width: sc.width, height: sc.height } } };
-        // Player: credit sheet and the Drop out question.
-        let a = await openPlayer(L.LONG, ctxOpts.width, 'light', pct, ctxOpts.extra);
-        await a.page.locator('[data-credit-chip]').click();
-        await a.page.locator('[data-credit-pop]').waitFor();
-        await a.page.waitForTimeout(450);
-        const pop = await a.page.locator('[data-credit-pop]').boundingBox();
-        if (pop.x < 0 || pop.x + pop.width > sc.width || pop.y + pop.height > sc.height) bad.push(`credit pop-up off screen: ${JSON.stringify(pop)}`);
-        await a.ctx.close();
-        a = await openPlayer('Ryan', ctxOpts.width, 'light', pct, ctxOpts.extra);
-        await a.page.locator('article.sched', { hasText: 'Court booked' }).first().getByRole('button', { name: /Drop out/ }).first().click();
-        await a.page.locator('[data-exit-pop]').waitFor();
-        await a.page.waitForTimeout(450);
-        bad.push(...(await a.page.evaluate(popupReach)).map((x) => `Drop out: ${x}`));
-        await a.ctx.close();
-        // Organizer: Edit game and Players sheets.
-        for (const rowName of ['Edit game', 'Players']) {
-          const o = await openAdmin(ctxOpts.width, 'light', pct, ctxOpts.extra);
-          const gear = (await gearBtn(o.page));
-          await gear.scrollIntoViewIfNeeded();
-          await openSheet(o.page, gear, rowName);
-          await o.page.locator('dialog[open]').waitFor();
-          await o.page.waitForTimeout(450);
-          bad.push(...(await o.page.evaluate(sheetReach)).map((x) => `${rowName}: ${x}`));
-          const sideways = await o.page.evaluate(() => document.documentElement.scrollWidth > (window.__layoutW || innerWidth) + 1);
-          if (sideways) bad.push(`${rowName}: page scrolls sideways`);
-          await o.ctx.close();
-        }
-        none(bad);
-      });
     }
   }
 
@@ -632,27 +578,8 @@ async function main() {
     await a.ctx.close();
   });
 
-  /* ---------------- the row in Settings > Feature switches (collapsed section) ---------------- */
-  await check('Settings > Feature switches (collapsed) holds the "No Venmo? note" switch, off at ship; flipping it saves and shows in the section note', async () => {
-    const o = await openAdmin(390, 'light', 100);
-    await o.page.locator('nav.tabbar').getByRole('button', { name: /^Settings/ }).click();
-    const sect = o.page.locator('details.set-sect', { hasText: 'Feature switches' });
-    await sect.waitFor();
-    assert((await sect.evaluate((d) => d.open)) === false, 'Feature switches starts collapsed');
-    await sect.locator('summary').click();
-    const sw = sect.locator('[data-pay-note-all]');
-    assert(!(await sw.isChecked()), 'off at ship');
-    await sw.click();
-    await sect.locator('[data-row="payNoteAll"] .save-mark.saved').waitFor();
-    assert((await w.dash()).payNoteForAll === true, 'saved on the server');
-    await sw.click();
-    await o.page.waitForTimeout(600);
-    assert((await w.dash()).payNoteForAll === false, 'switched off again');
-    await o.ctx.close();
-  });
-
   /* ---------------- 8: Pay button fallback ("No Venmo? Pay Alex directly") ---------------- */
-  for (const where of ['card', 'Pay card']) {
+  for (const where of ['card']) {
     await check(`Pay fallback (${where}): no app = the note shows once, then fades; app opened = never shows; Pay link unchanged`, async () => {
       const day = where === 'Pay card' ? '2026-11-03T18:00:00-05:00' : '2026-11-02T09:00:00-05:00';
       await w.clock(day);

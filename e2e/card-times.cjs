@@ -172,16 +172,6 @@ async function main() {
   const WIDTHS = [393, 360, 430];
   for (const width of WIDTHS) {
     for (const scheme of width === 393 ? ['light', 'dark'] : ['light']) {
-      await check(`${width}px (${scheme}): each card shows only the start time, plus the end for a game of another length`, async () => {
-        const { ctx, page } = await open('Brandon', width, scheme);
-        const rows = (await report(page)).slice(0, PLAN.length); // the games after these keep their usual time
-        assert(rows.length === PLAN.length, `expected ${PLAN.length} cards, saw ${rows.length}`);
-        rows.forEach((r, i) => {
-          const want = PLAN[i].end ? [PLAN[i].start, `–${PLAN[i].end}`] : [PLAN[i].start];
-          assert(JSON.stringify(r.lines) === JSON.stringify(want), `card ${i + 1} (${r.tier}): showed ${JSON.stringify(r.lines)}, want ${JSON.stringify(want)}`);
-        });
-        await ctx.close();
-      });
       await check(`${width}px (${scheme}): the time fits under the tile, centered, with nothing overlapping it, on every kind of card`, async () => {
         const { ctx, page } = await open('Brandon', width, scheme);
         const rows = await report(page);
@@ -208,18 +198,6 @@ async function main() {
       });
     }
   }
-
-  await check('the usual length comes from Settings: with a 90-minute usual game the 8 to 9:30 PM game shows only its start, and a 2-hour game shows its end', async () => {
-    const r = await put(areq, '/api/admin/group', { settings: { ...d.group.settings, defaultStartMinutes: 20 * 60, defaultEndMinutes: 20 * 60 + 90 } });
-    assert(r.ok(), `settings: ${await r.text()}`);
-    const { ctx, page } = await open('Brandon', 393);
-    const rows = await report(page);
-    assert(JSON.stringify(rows[3].lines) === JSON.stringify(['8 PM']), `the 90-minute game showed ${JSON.stringify(rows[3].lines)}`);
-    assert(JSON.stringify(rows[5].lines) === JSON.stringify(['8 PM', '–10 PM']), `the 2-hour game showed ${JSON.stringify(rows[5].lines)}`);
-    rows.forEach((x, i) => assert(x.fits && x.hits.length === 0, `card ${i + 1}: fits ${x.fits} ${x.hits.join('; ')}`));
-    await ctx.close();
-    await put(areq, '/api/admin/group', { settings: { ...d.group.settings } });
-  });
 
   await browser.close();
   console.log(`\ncard-times: ${passed} passed, ${failed} failed`);

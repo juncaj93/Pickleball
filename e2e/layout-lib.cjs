@@ -145,7 +145,6 @@ async function seed({ BASE, token }) {
   };
   await cancel(S[8], 'Rain');
   // Thu Nov 12 (S3... the third game) moves 30 minutes later: its players get the Still in / Can't make it notice.
-  await ok(await put(areq, '/api/admin/time-shift', { on: true }), 'time shift on');
   d = await dash();
   const moved = d.sessions.find((s) => s.id === S[3]);
   const later = (iso) => new Date(Date.parse(iso) + 30 * 60 * 1000).toISOString();

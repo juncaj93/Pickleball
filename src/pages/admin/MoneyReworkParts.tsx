@@ -172,8 +172,8 @@ export function ChargeLine({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
 }
 
 function EditCharge({ ctx, s, onDone }: { ctx: AdminCtx; s: AdminSessionView; onDone: () => void }) {
-  const { busy, run } = useAction(ctx);
-  const rw = useReworkRun(ctx);
+  const { busy, run } = useAction();
+  const rw = useReworkRun();
   const was = venueCharged(s);
   // Zip 172: a 2-court game's charge is two courts.
   const typical = (s.courtCostCents ?? s.shortGame?.courtCents ?? ctx.d.group.settings.typicalCourtCostCents) * (s.courts === 2 ? 2 : 1);
@@ -251,7 +251,7 @@ export function HideConfirm({ ctx, s, open, onClose }: { ctx: AdminCtx; s: Admin
   const [busy, setBusy] = useState(false);
   const day = formatShortDate(s.startsAt, ctx.d.group.timezone);
   const owed = owedCentsOf(s);
-  const rw = useReworkRun(ctx);
+  const rw = useReworkRun();
   async function hide() {
     const save = () => api('POST', `/api/admin/sessions/${s.id}/hide-from-list`, { hidden: true });
     const msg = `${day} is hidden. Restore it in Settings, Advanced, Hidden games.`;

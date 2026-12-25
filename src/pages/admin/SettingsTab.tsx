@@ -9,12 +9,11 @@ import { checkUsualTime, dateKeyOf, hoursMessageAnyDay } from '../../../shared/b
 import { COURT_DAY_MAX, COURT_LAST_DAY, dayLabel, DEFAULT_VENUE_DAYS, MEMBERSHIP_DAY_MAX } from '../../../shared/venueAlert';
 import '../../venue-alert.css';
 import '../../booking-hours.css';
-import { setPretend, api, ApiError, copyText, getTheme, navigate, setTheme, storageRemove, type ThemeChoice, VIEW_ONLY_MESSAGE } from '../../lib';
+import { setPretend, api, ApiError, navigate, storageRemove, VIEW_ONLY_MESSAGE } from '../../lib';
 import { ConfirmDialog, Notice, parseWhole, Sheet, useToast } from '../../ui';
 import { formatDateTime, formatShortDate, formatTime, localParts } from '../../../shared/time';
 import { type Autosave, AutoInput, SaveMark, SaveProblem, useAutosave } from './autosave';
 import type { AdminCtx } from '../Admin';
-import { useInstant } from '../../InstantTaps';
 import { TournamentScheduleRow } from './Tournament';
 import { SpecialHoursRow } from './VenueHours';
 import { TimeButton } from './TimePicker';
@@ -135,23 +134,16 @@ export function SettingsTab({ ctx }: { ctx: AdminCtx }) {
   const toast = useToast();
   const g = ctx.d.group;
   const auto = useAutosave(ctx);
-  const [firstDate, setFirstDate] = useState(g.firstSessionDate ?? '');
   // Instant taps (INSTANT_TAPS): what the server last confirmed, so a failed save goes back to exactly that (two quick failing flips
   // cannot leave the screen wrong), and a second flip of the access box while it saves is ignored. Off: unused.
   const confirmedAccess = useRef(g.openAccess);
   const savingAccess = useRef(false);
-  const confirmedDate = useRef(g.firstSessionDate ?? '');
-  const latestDate = useRef(g.firstSessionDate ?? '');
   const [openAccess, setOpenAccess] = useState(g.openAccess);
-  const [theme, setThemeChoice] = useState<ThemeChoice>(getTheme);
   const [askRotate, setAskRotate] = useState(false);
   const [curPin, setCurPin] = useState('');
   const [newPin, setNewPin] = useState('');
   const [pinMsg, setPinMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const sections = useOpenSections();
-  // Admin screens, round 3 (ADMIN_R3): Appearance and First session date are gone, the two switch rows moved into Feature
-  // switches, Access and Change PIN moved into Advanced. Same settings, same saves; only where they are shown changes.
-  const r3 = ctx.d.adminR3 === true;
 
   async function changePin(e: FormEvent) {
     e.preventDefault();
@@ -243,9 +235,8 @@ export function SettingsTab({ ctx }: { ctx: AdminCtx }) {
           checked={openAccess}
           onChange={(e) => {
             const next = e.target.checked;
-            if (auto.instant && savingAccess.current) return;
+            if (savingAccess.current) return;
             setOpenAccess(next);
-            if (!auto.instant) return void auto.save('openAccess', { openAccess: next });
             // Instant taps (INSTANT_TAPS): a failed save (any reason) puts the box back where the server has it.
             savingAccess.current = true;
             void auto.save('openAccess', { openAccess: next }).then((ok) => {
@@ -320,47 +311,6 @@ export function SettingsTab({ ctx }: { ctx: AdminCtx }) {
     <>
       {/* The things used most, in one compact card. */}
       {/* Round 3 (ADMIN_R3): this card (Player link + Copy, and the Appearance row) is gone, so the page starts with the settings. */}
-      {!r3 && (
-        <section className="card set-top" aria-label="Quick settings">
-          <div className="set-line">
-            <span className="set-label">
-              <strong>Player link</strong>
-              <code className="set-link">{g.playerLink.replace(/^https?:\/\//, '')}</code>
-            </span>
-            <button className="btn small" onClick={async () => ((await copyText(g.playerLink)) ? toast('Link copied') : toast("Couldn’t copy", 'error'))}>
-              Copy
-            </button>
-          </div>
-          {!r3 && (
-          <div className="set-line">
-            <span className="set-label">
-              <strong>Appearance</strong>
-            </span>
-            <div className="segmented compact" role="group" aria-label="Light or dark">
-              {(
-                [
-                  ['system', 'Auto'],
-                  ['light', 'Light'],
-                  ['dark', 'Dark'],
-                ] as const
-              ).map(([v, label]) => (
-                <button
-                  key={v}
-                  aria-pressed={theme === v}
-                  onClick={() => {
-                    setTheme(v);
-                    setThemeChoice(v);
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-          )}
-        </section>
-      )}
-
       {/* Zip 186: the last Venmo payments, first. The view-only PIN never sees who paid. */}
       {ctx.d.viewOnly !== true && <VenmoCard ctx={ctx} />}
 
@@ -370,10 +320,6 @@ export function SettingsTab({ ctx }: { ctx: AdminCtx }) {
           {text('name', 'Group name', g.name, { maxLength: 60 }, { required: 'Enter a group name.' })}
           {text('organizerName', 'Your name', g.organizerName ?? '', { maxLength: 40 })}
           {/* Round 2 (ADMIN_R2): the Venmo link row lives in Settings > Money instead. */}
-          {ctx.d.adminR2 !== true &&
-            text('venmoUrl', 'Venmo link', g.venmoUrl ?? '', { type: 'url', inputMode: 'url', placeholder: 'https://venmo.com/u/' }, {
-              check: (t) => (/^https?:\/\/\S+\.\S+/.test(t) ? null : 'Enter a full link starting with https://'),
-            })}
           {text('venueName', 'Venue name', g.venueName ?? '', { maxLength: 80, placeholder: DEFAULT_VENUE_NAME })}
           {text('venueAddress', 'Venue street address', g.venueAddress ?? '', { maxLength: 160, autoComplete: 'street-address' })}
         </Section>
@@ -388,8 +334,7 @@ export function SettingsTab({ ctx }: { ctx: AdminCtx }) {
           {money('monthlyMembershipCents', 'Monthly membership', 'Only you see this')}
           {/* Zip 43, Venue charge alert (only while on): the two days the venue charges your card. Off: these rows are not here at all. */}
           {ctx.d.venueAlert === true && <VenueDayRows ctx={ctx} auto={auto} />}
-          {ctx.d.adminR2 === true &&
-            text('venmoUrl', 'Venmo link', g.venmoUrl ?? '', { type: 'url', inputMode: 'url', placeholder: 'https://venmo.com/u/' }, {
+          {text('venmoUrl', 'Venmo link', g.venmoUrl ?? '', { type: 'url', inputMode: 'url', placeholder: 'https://venmo.com/u/' }, {
               hint: 'Where Pay sends players',
               check: (t) => (/^https?:\/\/\S+\.\S+/.test(t) ? null : 'Enter a full link starting with https://'),
             })}
@@ -397,54 +342,15 @@ export function SettingsTab({ ctx }: { ctx: AdminCtx }) {
             hint: 'Shown on the Pay sheet',
             check: (t) => (/^[0-9+().\s-]{7,24}$/.test(t) ? null : 'Enter a phone number, like 248-555-0123.'),
           })}
-          {!r3 && <PayAlwaysRow ctx={ctx} auto={auto} />}
+
         </Section>
 
         <Section id="schedule" title="Schedule" sections={sections}>
-          {!r3 && (
-          <div className="set-row-wrap" data-row="firstSessionDate">
-            <div className="set-row">
-              <label className="set-label" htmlFor="set-first-date">
-                <span className="set-name">
-                  First session <SaveMark state={auto.rows.firstSessionDate} />
-                </span>
-                <span className="set-hint">Nothing before it shows</span>
-              </label>
-              <input
-                id="set-first-date"
-                className="set-input wide"
-                type="date"
-                value={firstDate}
-                onChange={(e) => {
-                  const next = e.target.value;
-                  setFirstDate(next);
-                  latestDate.current = next;
-                  // A date saves right away; a cleared box means "no first date".
-                  if (!next || /^\d{4}-\d{2}-\d{2}$/.test(next))
-                    void auto.save('firstSessionDate', { firstSessionDate: next || null }).then((ok) => {
-                      if (!auto.instant) return;
-                      // Instant taps: a save that did not go through puts the box back to the date the server has.
-                      if (ok) confirmedDate.current = next;
-                      // Only while the box still shows this date: a later pick that is saving (or saved) is never undone.
-                      else if (latestDate.current === next) {
-                        setFirstDate(confirmedDate.current);
-                        auto.clear('firstSessionDate');
-                        if (ctx.d.viewOnly === true) toast(VIEW_ONLY_MESSAGE);
-                        else toast("That didn’t save. It’s back to what it was.", 'error');
-                      }
-                    });
-                }}
-              />
-            </div>
-            <SaveProblem state={auto.rows.firstSessionDate} />
-          </div>
-          )}
           <UsualTimeRow ctx={ctx} />
           {/* Zip 81: special venue hours (only while Booking hours is on). */}
           <SpecialHoursRow ctx={ctx} />
           {whole('checkInHours', 'Day-before check-in (hours before play)')}
           {whole('lastCallHours', 'Last call (hours before play)')}
-          {!r3 && <TimeShiftRow ctx={ctx} auto={auto} />}
           {/* Zip 55 "Tournaments" (only while on for this phone): Create tournament, or the open tournament's page. */}
           <TournamentScheduleRow ctx={ctx} />
           {/* Zip 55, PREVIEW BUILDS ONLY: the Tournament test page (its code is not in a live build at all). */}
@@ -455,12 +361,6 @@ export function SettingsTab({ ctx }: { ctx: AdminCtx }) {
           )}
         </Section>
 
-        {!r3 && (
-          <Section id="access" title="Access" sections={sections}>
-            {accessBody}
-          </Section>
-        )}
-
         <Section id="alerts" title="Alerts" sections={sections}>
           <AlertsBody ctx={ctx} auto={auto} />
         </Section>
@@ -469,31 +369,22 @@ export function SettingsTab({ ctx }: { ctx: AdminCtx }) {
           {/* One shaded box of plain rows, so none of them reads as a section of its own (Zip 186). */}
           <div className="set-box">
             {ADVANCED_SETTINGS.map((x) => whole(x.key, x.label, x.hint))}
-            {ctx.d.adminR2 === true && <HiddenPlayers ctx={ctx} />}
+            <HiddenPlayers ctx={ctx} />
             {ctx.d.moneyRework === true && <HiddenGames ctx={ctx} />}
             {ctx.d.tournaments === true && <HiddenTournaments ctx={ctx} />}
-            {r3 && (
-              <details className="advanced" data-adv="access">
+            <details className="advanced" data-adv="access">
                 <summary>
                   Access<span className="set-note">{g.openAccess ? 'Open' : 'Link only'}</span>
                 </summary>
                 {accessBody}
               </details>
-            )}
-            {r3 && (
-              <details className="advanced" data-adv="pin">
+            <details className="advanced" data-adv="pin">
                 <summary>Change PIN</summary>
                 {pinBody}
               </details>
-            )}
           </div>
         </Section>
 
-        {!r3 && (
-          <Section id="pin" title="Change PIN" sections={sections}>
-            {pinBody}
-          </Section>
-        )}
         <Section id="backup" title="Backup" sections={sections}>
           <a className="btn" href="/api/admin/backup" download>
             Download backup file
@@ -511,21 +402,15 @@ export function SettingsTab({ ctx }: { ctx: AdminCtx }) {
           sections={sections}
         >
           {ctx.d.moneyRework === true ? (
-            <TidySwitches ctx={ctx} auto={auto} r3={r3} />
+            <TidySwitches ctx={ctx} auto={auto} />
           ) : (
             <>
               <NewestSwitches ctx={ctx} auto={auto} />
-              <AdminV2Row ctx={ctx} auto={auto} />
-              <AdminR2Row ctx={ctx} auto={auto} />
-              <AdminR3Row ctx={ctx} auto={auto} />
               <PayNoteRow ctx={ctx} auto={auto} />
-              <PlayerFix1Row ctx={ctx} auto={auto} />
               <PaySheetRow ctx={ctx} auto={auto} />
               <LateFeesRow ctx={ctx} auto={auto} />
-              <TextsR2Row ctx={ctx} auto={auto} />
               <LateFeeSplitRow ctx={ctx} auto={auto} />
-              {r3 && <TimeShiftRow ctx={ctx} auto={auto} />}
-              {r3 && <PayAlwaysRow ctx={ctx} auto={auto} />}
+              <PayAlwaysRow ctx={ctx} auto={auto} />
               <MotionRow ctx={ctx} auto={auto} which="player" />
               <MotionRow ctx={ctx} auto={auto} which="admin" />
             </>
@@ -587,7 +472,6 @@ const ALERT_TOAST: Record<AlertKey, string> = { enabled: 'Telegram alerts', drop
  */
 function AlertsBody({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
   const a = ctx.d.alerts;
-  const r3 = ctx.d.adminR3 === true;
   const tz = ctx.d.group.timezone;
   const [on, setOn] = useState<Record<AlertKey, boolean>>({
     enabled: a.enabled,
@@ -597,20 +481,17 @@ function AlertsBody({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
     smartAlerts: a.smartAlerts,
   });
   const [smartTest, setSmartTest] = useState<{ status: 'sending' } | { status: 'sent' } | { status: 'failed'; message: string } | null>(null);
-  const [test, setTest] = useState<{ status: 'sending' } | { status: 'sent' } | { status: 'failed'; message: string } | null>(null);
+  const [] = useState<{ status: 'sending' } | { status: 'sent' } | { status: 'failed'; message: string } | null>(null);
 
   // Instant taps (INSTANT_TAPS): a failed save puts the switch back where the server last had it, with a toast; a second flip of the
   // same switch while it saves is ignored. Off: as before (the switch stays and "Tap to retry" shows).
-  const instant = useInstant();
   const toast = useToast();
   const confirmedAlerts = useRef(on);
   const savingAlert = useRef(new Set<AlertKey>());
   function flip(key: AlertKey, value: boolean) {
-    if (instant && savingAlert.current.has(key)) return;
+    if (savingAlert.current.has(key)) return;
     setOn((cur) => ({ ...cur, [key]: value }));
     const saved = () => toast(`${ALERT_TOAST[key]} ${value ? 'on' : 'off'}`);
-    // The toast shows when the Feature switches' does (Round 3 or Instant taps), so both kinds of switch answer the same way.
-    if (!instant) return void auto.save(`alert-${key}`, { [key]: value }, '/api/admin/alerts').then((ok) => void (ok && r3 && saved()));
     savingAlert.current.add(key);
     void auto.save(`alert-${key}`, { [key]: value }, '/api/admin/alerts').then((ok) => {
       savingAlert.current.delete(key);
@@ -624,17 +505,6 @@ function AlertsBody({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
       if (ctx.d.viewOnly === true) toast(VIEW_ONLY_MESSAGE);
       else toast("That didn’t save. The switch is back where it was.", 'error');
     });
-  }
-
-  async function sendTest() {
-    setTest({ status: 'sending' });
-    try {
-      await api('POST', '/api/admin/alerts/test', {});
-      setTest({ status: 'sent' });
-    } catch (err) {
-      setTest({ status: 'failed', message: err instanceof ApiError ? err.message : "Couldn’t send the test alert." });
-    }
-    void ctx.reload();
   }
 
   async function sendSmartTest() {
@@ -685,8 +555,7 @@ function AlertsBody({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
       {a.lastOk === false && a.lastError && <p className="set-hint alert-why">{a.lastError}</p>}
       {row('enabled', 'Telegram alerts to me', false)}
       <div className="alert-subs">{ALERT_SWITCHES.map((s) => row(s.key, s.label, true))}</div>
-      {r3 ? (
-        <>
+      <>
           {/* Round 3 (ADMIN_R3): one button. It sends the smart-alert test (a short test message, with the link to the next game). */}
           <div className="alert-test">
             <button type="button" className="btn small secondary" data-smart-test onClick={sendSmartTest} disabled={smartTest?.status === 'sending'}>
@@ -700,33 +569,6 @@ function AlertsBody({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
           </div>
           {smartTest?.status === 'failed' && <Notice tone="danger">{smartTest.message}</Notice>}
         </>
-      ) : (
-        <>
-          <div className="alert-test">
-            <button type="button" className="btn small secondary" onClick={sendTest} disabled={test?.status === 'sending'}>
-              {test?.status === 'sending' ? 'Sending…' : 'Send test'}
-            </button>
-            {test?.status === 'sent' && (
-              <span className="alert-result ok" role="status">
-                ✓ Sent to Telegram
-              </span>
-            )}
-          </div>
-          {test?.status === 'failed' && <Notice tone="danger">{test.message}</Notice>}
-          <div className="alert-test">
-            <button type="button" className="btn small secondary" data-smart-test onClick={sendSmartTest} disabled={smartTest?.status === 'sending' || !on.enabled || !on.smartAlerts}>
-              {smartTest?.status === 'sending' ? 'Sending…' : 'Send smart test'}
-            </button>
-            {smartTest?.status === 'sent' && (
-              <span className="alert-result ok" role="status">
-                ✓ Sent to Telegram
-              </span>
-            )}
-          </div>
-          {smartTest?.status === 'failed' && <Notice tone="danger">{smartTest.message}</Notice>}
-          <p className="set-hint">Only you get these: names, game times and amounts. Smart alerts say what to do next and stop once you tap the button on Home. Smart alerts off also pauses the Second Chance alerts.</p>
-        </>
-      )}
     </>
   );
 }
@@ -837,34 +679,30 @@ function UsualTimeRow({ ctx }: { ctx: AdminCtx }) {
  * Round 3 switch behavior (ADMIN_R3): the switch moves the instant it is tapped, the toast confirms once the server has it,
  * and a failed save snaps the switch back (with a short toast). `snap` false = exactly the old behavior (no toast, no snap back).
  */
-function useFlip(initial: boolean, ctx: AdminCtx, auto: Autosave, key: string, path: string, label: string, snapAsked: boolean) {
+function useFlip(initial: boolean, ctx: AdminCtx, auto: Autosave, key: string, path: string, label: string) {
   const toast = useToast();
   // Instant taps (INSTANT_TAPS): every switch snaps back on a failed save, with a toast, and a second flip while it saves is ignored.
-  const instant = useInstant();
   // Signed in with the read-only PIN (server/viewOnly.ts): every switch snaps back, with the calm "View only" note (never a red error).
   const viewOnly = ctx.d.viewOnly === true;
-  const snap = snapAsked || !!instant || viewOnly;
   const [on, setOn] = useState(initial);
   // What the server last confirmed: a failed save always snaps back to this (so two quick failing taps cannot leave it wrong).
   const confirmed = useRef(initial);
   const saving = useRef(false);
   const flip = (next: boolean) => {
-    if (instant && saving.current) return;
+    if (saving.current) return;
     saving.current = true;
     setOn(next);
     void auto.save(key, { on: next }, path).then((ok) => {
       saving.current = false;
-      if (snap) {
-        if (ok) {
-          confirmed.current = next;
-          toast(`${label} ${next ? 'on' : 'off'}`);
-        } else {
-          setOn(confirmed.current);
-          // The switch is back where it was, so no "tap to retry" line (a retry would save a value the switch no longer shows).
-          auto.clear(key);
-          if (viewOnly) toast(VIEW_ONLY_MESSAGE);
-          else toast("That didn’t save. The switch is back where it was.", 'error');
-        }
+      if (ok) {
+        confirmed.current = next;
+        toast(`${label} ${next ? 'on' : 'off'}`);
+      } else {
+        setOn(confirmed.current);
+        // The switch is back where it was, so no "tap to retry" line (a retry would save a value the switch no longer shows).
+        auto.clear(key);
+        if (viewOnly) toast(VIEW_ONLY_MESSAGE);
+        else toast("That didn’t save. The switch is back where it was.", 'error');
       }
       return ctx.reload();
     });
@@ -878,7 +716,7 @@ function useFlip(initial: boolean, ctx: AdminCtx, auto: Autosave, key: string, p
  * Saves itself. It only changes what the player screen shows; no money moves.
  */
 function PayAlwaysRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
-  const { on, flip } = useFlip(!!ctx.d.payAlwaysForAll, ctx, auto, 'payAlwaysAll', '/api/admin/pay-always', 'Payment on every game', ctx.d.adminR3 === true);
+  const { on, flip } = useFlip(!!ctx.d.payAlwaysForAll, ctx, auto, 'payAlwaysAll', '/api/admin/pay-always', 'Payment on every game');
   return (
     <div className="set-row-wrap" data-row="payAlwaysAll">
       <label className="set-row">
@@ -903,41 +741,12 @@ function PayAlwaysRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
 }
 
 /**
- * "Moved-game notice for everyone": players who are in confirm a moved start time (Still in / Can't make it).
- * Off: only a phone that opened the site with ?timeshift=on sees it (a private test). Saves itself; no money moves.
- */
-function TimeShiftRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
-  const { on, flip } = useFlip(!!ctx.d.timeShiftForAll, ctx, auto, 'timeShiftAll', '/api/admin/time-shift', 'Moved-game notice', ctx.d.adminR3 === true);
-  return (
-    <div className="set-row-wrap" data-row="timeShiftAll">
-      <label className="set-row">
-        <span className="set-label">
-          <span className="set-name">
-            Moved-game notice for everyone <SaveMark state={auto.rows.timeShiftAll} />
-          </span>
-          <span className="set-hint">{ctx.d.moneyRework === true ? "Players confirm a moved start time" : <>Players confirm a new start time. Off: only phones opened with ?timeshift=on</>}</span>
-        </span>
-        <input
-          type="checkbox"
-          role="switch"
-          className="switch"
-          checked={on}
-          data-time-shift-all
-          onChange={(e) => flip(e.target.checked)}
-        />
-      </label>
-      <SaveProblem state={auto.rows.timeShiftAll} />
-    </div>
-  );
-}
-
-/**
  * "Late drops owe $14" (LATE_FEES, shared/lateFees.ts). CHANGES MONEY: a late drop that leaves a game below 4, a no-show
  * with fewer than 4 played, and a late cancel the venue did not waive leave the person owing their $14 (a sub clears it).
  * Off: only phones opened with ?latefees=on (a private test). Saves itself, no deploy.
  */
 function LateFeesRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
-  const { on, flip } = useFlip(!!ctx.d.lateFeesForAll, ctx, auto, 'lateFeesAll', '/api/admin/late-fees', 'Late drops owe $14', false);
+  const { on, flip } = useFlip(!!ctx.d.lateFeesForAll, ctx, auto, 'lateFeesAll', '/api/admin/late-fees', 'Late drops owe $14');
   return (
     <div className="set-row-wrap" data-row="lateFeesAll">
       <label className="set-row">
@@ -969,7 +778,7 @@ function LateFeesRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
  * test). Saves itself, no deploy.
  */
 function PayNoteRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
-  const { on, flip } = useFlip(!!ctx.d.payNoteForAll, ctx, auto, 'payNoteAll', '/api/admin/pay-note', 'No Venmo? note', false);
+  const { on, flip } = useFlip(!!ctx.d.payNoteForAll, ctx, auto, 'payNoteAll', '/api/admin/pay-note', 'No Venmo? note');
   return (
     <div className="set-row-wrap" data-row="payNoteAll">
       <label className="set-row">
@@ -996,77 +805,12 @@ function PayNoteRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
 }
 
 /**
- * "Player screen fixes": on game day, Pay and "I paid" also sit on tonight's game card (the "Tonight: you owe" card at
- * the top stays), and the blue TONIGHT tag gets more room. Display only. Off: only a phone opened with ?playerfix1=on
- * sees it (a private test). Saves itself, no deploy.
- */
-function PlayerFix1Row({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
-  const { on, flip } = useFlip(!!ctx.d.playerFix1ForAll, ctx, auto, 'playerFix1All', '/api/admin/player-fix1', 'Player screen fixes', false);
-  return (
-    <div className="set-row-wrap" data-row="playerFix1All">
-      <label className="set-row">
-        <span className="set-label">
-          <span className="set-name">
-            Player screen fixes <SaveMark state={auto.rows.playerFix1All} />
-          </span>
-          <span className="set-hint">{ctx.d.moneyRework === true ? "Pay on tonight’s card, roomier TONIGHT tag" : <>Pay and I paid on tonight’s game card too, and a roomier TONIGHT tag. Off: only phones opened with ?playerfix1=on</>}</span>
-        </span>
-        <input
-          type="checkbox"
-          role="switch"
-          className="switch"
-          checked={on}
-          data-player-fix1-all
-          onChange={(e) => {
-            flip(e.target.checked);
-          }}
-        />
-      </label>
-      <SaveProblem state={auto.rows.playerFix1All} />
-    </div>
-  );
-}
-
-/**
- * "Texts and alerts, round 2": the new wording for every text the site prepares, the new wording and timing of the Telegram
- * alerts, and the cancel sheet answering No to "Did the venue waive the fee?". No money rule changes. Off: only a phone opened
- * with /admin?textsr2=on sees the new texts (a private test); the Telegram alerts change only when this is on for everyone.
- * Saves itself, no deploy.
- */
-function TextsR2Row({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
-  const { on, flip } = useFlip(!!ctx.d.textsR2ForAll, ctx, auto, 'textsR2All', '/api/admin/texts-r2', 'Texts and alerts, round 2', false);
-  return (
-    <div className="set-row-wrap" data-row="textsR2All">
-      <label className="set-row">
-        <span className="set-label">
-          <span className="set-name">
-            Texts and alerts, round 2 <SaveMark state={auto.rows.textsR2All} />
-          </span>
-          <span className="set-hint">{ctx.d.moneyRework === true ? "New text wording and alert times, cancel sheet starts on No" : <>New wording for texts and Telegram alerts, new alert times, cancel sheet starts on No. Off: only phones opened with /admin?textsr2=on get the new texts</>}</span>
-        </span>
-        <input
-          type="checkbox"
-          role="switch"
-          className="switch"
-          checked={on}
-          data-texts-r2-all
-          onChange={(e) => {
-            flip(e.target.checked);
-          }}
-        />
-      </label>
-      <SaveProblem state={auto.rows.textsR2All} />
-    </div>
-  );
-}
-
-/**
  * "Late-cancel fee split" (LATE_FEE_SPLIT, shared/lateFees.ts). CHANGES MONEY: a cancel inside 12 hours where the venue kept the
  * fee, with 5 or more in, prices every seat like a played game (6 in: $9 each, $5 back as credit to anyone who paid $14).
  * Needs "Late drops owe $14" on. Off: only a phone opened with /admin?latefeesplit=on splits it. Saves itself, no deploy.
  */
 function LateFeeSplitRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
-  const { on, flip } = useFlip(!!ctx.d.lateFeeSplitForAll, ctx, auto, 'lateFeeSplitAll', '/api/admin/late-fee-split', 'Late-cancel fee split', false);
+  const { on, flip } = useFlip(!!ctx.d.lateFeeSplitForAll, ctx, auto, 'lateFeeSplitAll', '/api/admin/late-fee-split', 'Late-cancel fee split');
   return (
     <div className="set-row-wrap" data-row="lateFeeSplitAll">
       <label className="set-row">
@@ -1098,7 +842,7 @@ function LateFeeSplitRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
  * private test). Saves itself, no deploy.
  */
 function PaySheetRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
-  const { on, flip } = useFlip(!!ctx.d.paySheetForAll, ctx, auto, 'paySheetAll', '/api/admin/pay-sheet', 'Pay sheet', false);
+  const { on, flip } = useFlip(!!ctx.d.paySheetForAll, ctx, auto, 'paySheetAll', '/api/admin/pay-sheet', 'Pay sheet');
   return (
     <div className="set-row-wrap" data-row="paySheetAll">
       <label className="set-row">
@@ -1120,99 +864,6 @@ function PaySheetRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
         />
       </label>
       <SaveProblem state={auto.rows.paySheetAll} />
-    </div>
-  );
-}
-
-/**
- * "New admin layout": the organizer's History, Money and Home screens, version 2. Display only: nothing that is saved,
- * charged or sent changes. Off: only a phone opened with /admin?adminv2=on sees it (a private test). Saves itself, no deploy.
- */
-function AdminV2Row({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
-  const { on, flip } = useFlip(!!ctx.d.adminV2ForAll, ctx, auto, 'adminV2All', '/api/admin/admin-v2', 'New admin layout', false);
-  return (
-    <div className="set-row-wrap" data-row="adminV2All">
-      <label className="set-row">
-        <span className="set-label">
-          <span className="set-name">
-            New admin layout <SaveMark state={auto.rows.adminV2All} />
-          </span>
-          <span className="set-hint">{ctx.d.moneyRework === true ? "New History, Money and Home screens" : <>New History, Money and Home screens. Off: only phones opened with /admin?adminv2=on</>}</span>
-        </span>
-        <input
-          type="checkbox"
-          role="switch"
-          className="switch"
-          checked={on}
-          data-admin-v2-all
-          onChange={(e) => {
-            flip(e.target.checked);
-          }}
-        />
-      </label>
-      <SaveProblem state={auto.rows.adminV2All} />
-    </div>
-  );
-}
-
-/**
- * "Admin screens, round 2": the new Home cards, Money list, Players list (with Hide player), History highlight and header.
- * Display only: nothing that is saved, charged or sent changes. Off: only a phone opened with /admin?adminr2=on sees it
- * (a private test). Saves itself, no deploy.
- */
-function AdminR2Row({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
-  const { on, flip } = useFlip(!!ctx.d.adminR2ForAll, ctx, auto, 'adminR2All', '/api/admin/admin-r2', 'Admin screens, round 2', false);
-  return (
-    <div className="set-row-wrap" data-row="adminR2All">
-      <label className="set-row">
-        <span className="set-label">
-          <span className="set-name">
-            Admin screens, round 2 <SaveMark state={auto.rows.adminR2All} />
-          </span>
-          <span className="set-hint">{ctx.d.moneyRework === true ? "New Home cards, Money, Players, History, header" : <>New Home cards, Money, Players, History and header. Off: only phones opened with /admin?adminr2=on</>}</span>
-        </span>
-        <input
-          type="checkbox"
-          role="switch"
-          className="switch"
-          checked={on}
-          data-admin-r2-all
-          onChange={(e) => {
-            flip(e.target.checked);
-          }}
-        />
-      </label>
-      <SaveProblem state={auto.rows.adminR2All} />
-    </div>
-  );
-}
-
-/**
- * "Admin screens, round 3": the new Edit game and Add game forms, the Settings clean-up and the Players page layout.
- * Needs round 2 on as well. Display only: nothing that is saved, charged or sent changes. Off: only a phone opened with
- * /admin?adminr3=on sees it (a private test). Saves itself, no deploy.
- */
-function AdminR3Row({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
-  const { on, flip } = useFlip(!!ctx.d.adminR3ForAll, ctx, auto, 'adminR3All', '/api/admin/admin-r3', 'Admin screens, round 3', true);
-  return (
-    <div className="set-row-wrap" data-row="adminR3All">
-      <label className="set-row">
-        <span className="set-label">
-          <span className="set-name">
-            Admin screens, round 3 <SaveMark state={auto.rows.adminR3All} />
-          </span>
-          <span className="set-hint">{ctx.d.moneyRework === true ? "New Edit game, + Add, Settings, Players. Needs round 2" : <>New Edit game, + Add, Settings order and Players list. Needs round 2 on. Off: only phones opened with /admin?adminr3=on</>}</span>
-        </span>
-        <input
-          type="checkbox"
-          role="switch"
-          className="switch"
-          checked={on}
-          data-admin-r3-all
-          onChange={(e) => flip(e.target.checked)}
-        />
-      </label>
-      <SaveProblem state={auto.rows.adminR3All} />
     </div>
   );
 }
@@ -1269,7 +920,7 @@ function HiddenPlayers({ ctx }: { ctx: AdminCtx }) {
  * /admin?moneyrework=on sees it (a private test). Saves itself, no deploy.
  */
 function MoneyReworkRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
-  const { on, flip } = useFlip(!!ctx.d.moneyReworkForAll, ctx, auto, 'moneyReworkAll', '/api/admin/money-rework', 'Money page rework', true);
+  const { on, flip } = useFlip(!!ctx.d.moneyReworkForAll, ctx, auto, 'moneyReworkAll', '/api/admin/money-rework', 'Money page rework');
   return (
     <div className="set-row-wrap" data-row="moneyReworkAll">
       <label className="set-row">
@@ -1287,34 +938,11 @@ function MoneyReworkRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
 }
 
 /**
- * "Instant taps" (INSTANT_TAPS, server/instantTaps.ts): a tapped button changes the screen at once and saves in the background; a failed
- * save puts the screen back exactly and says what failed. Player and organizer screens. Tap feedback only. Off: only a phone opened with
- * ?instanttaps=on gets it (a private test). Saves itself, no deploy.
- */
-function InstantTapsRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
-  const { on, flip } = useFlip(!!ctx.d.instantTapsForAll, ctx, auto, 'instantTapsAll', '/api/admin/instant-taps', 'Instant taps', true);
-  return (
-    <div className="set-row-wrap" data-row="instantTapsAll">
-      <label className="set-row">
-        <span className="set-label">
-          <span className="set-name">
-            Instant taps <SaveMark state={auto.rows.instantTapsAll} />
-          </span>
-          <span className="set-hint">{ctx.d.moneyRework === true ? 'Buttons react at once, save in the background' : 'Buttons react at once and save in the background. Off: only phones opened with ?instanttaps=on'}</span>
-        </span>
-        <input type="checkbox" role="switch" className="switch" checked={on} data-instant-taps-all onChange={(e) => flip(e.target.checked)} />
-      </label>
-      <SaveProblem state={auto.rows.instantTapsAll} />
-    </div>
-  );
-}
-
-/**
  * "Adjust credit" (ADJUST_CREDIT, server/adjustCredit.ts): the Players sheet gets an Adjust credit row (add or remove credit by hand, with a
  * reason). Off: only a phone opened with /admin?adjustcredit=on. Saves itself, no deploy. Moves no credit by itself.
  */
 function AdjustCreditRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
-  const { on, flip } = useFlip(!!ctx.d.adjustCreditForAll, ctx, auto, 'adjustCreditAll', '/api/admin/adjust-credit-switch', 'Adjust credit', true);
+  const { on, flip } = useFlip(!!ctx.d.adjustCreditForAll, ctx, auto, 'adjustCreditAll', '/api/admin/adjust-credit-switch', 'Adjust credit');
   return (
     <div className="set-row-wrap" data-row="adjustCreditAll">
       <label className="set-row">
@@ -1336,7 +964,7 @@ function AdjustCreditRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
  * ?playercards=on. Each saves itself, no deploy.
  */
 function Zip7Row({ ctx, auto, rowKey, path, name, hint, flag, dataAttr }: { ctx: AdminCtx; auto: Autosave; rowKey: string; path: string; name: string; hint: string; flag: boolean; dataAttr: string }) {
-  const { on, flip } = useFlip(flag, ctx, auto, rowKey, path, name, true);
+  const { on, flip } = useFlip(flag, ctx, auto, rowKey, path, name);
   return (
     <div className="set-row-wrap" data-row={rowKey}>
       <label className="set-row">
@@ -1352,24 +980,6 @@ function Zip7Row({ ctx, auto, rowKey, path, name, hint, flag, dataAttr }: { ctx:
     </div>
   );
 }
-function TonightGlowRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
-  return <Zip7Row ctx={ctx} auto={auto} rowKey="tonightGlowAll" path="/api/admin/tonight-glow-switch" name="Tonight glow" hint="Green TONIGHT and TOMORROW tags, glowing badge" flag={!!ctx.d.tonightGlowForAll} dataAttr="data-tonight-glow-all" />;
-}
-function ColorCleanupRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
-  return <Zip7Row ctx={ctx} auto={auto} rowKey="colorCleanupAll" path="/api/admin/color-cleanup-switch" name="Color cleanup" hint="One color system across the site" flag={!!ctx.d.colorCleanupForAll} dataAttr="data-color-cleanup-all" />;
-}
-/** "Seat dots" (SEAT_DOTS, server/seatDots.ts): every empty seat a dashed ring. Display only. Off: only ?seatdots=on. */
-function SeatDotsRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
-  return <Zip7Row ctx={ctx} auto={auto} rowKey="seatDotsAll" path="/api/admin/seat-dots-switch" name="Seat dots" hint="Empty seats as dashed rings" flag={!!ctx.d.seatDotsForAll} dataAttr="data-seat-dots-all" />;
-}
-/** "Alert cards" (ALERT_CARDS, server/zip11.ts, Zip 11): one action-card look for every alert. Display only. Off: only ?alertcards=on. */
-function AlertCardsRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
-  return <Zip7Row ctx={ctx} auto={auto} rowKey="alertCardsAll" path="/api/admin/alert-cards-switch" name="Alert cards" hint="One slim card look for every alert, one button each" flag={!!ctx.d.alertCardsForAll} dataAttr="data-alert-cards-all" />;
-}
-/** Zip 12 step C, "Instant admin" (SPEED_LAST_SCREEN_ADMIN, server/speed.ts): the organizer screens from the saved copy. Off: only /admin?lastscreenadmin=on. */
-function InstantAdminRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
-  return <Zip7Row ctx={ctx} auto={auto} rowKey="speedLastScreenAdminAll" path="/api/admin/speed-last-screen-admin-switch" name="Instant admin" hint="Your organizer screens show at once, money dimmed, taps wait for fresh data. Not on a game day the first time" flag={!!ctx.d.speedLastScreenAdminForAll} dataAttr="data-speed-last-screen-admin-all" />
-}
 /** Zip 24, "Booking hours" (BOOKING_HOURS, server/bookingHours.ts): tap-to-pick game times, and a game outside the venue hours is refused. Organizer only. Off: only /admin?bookinghours=on. */
 function BookingHoursRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
   return <Zip7Row ctx={ctx} auto={auto} rowKey="bookingHoursAll" path="/api/admin/booking-hours-switch" name="Booking hours" hint="Changes money for 2.5 and 3 hour games ($18 and $21 each). Tap-to-pick times on + Add and Edit game; a game outside the venue hours is blocked" flag={!!ctx.d.bookingHoursForAll} dataAttr="data-booking-hours-all" />;
@@ -1378,11 +988,6 @@ function BookingHoursRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
 function CheckInPayRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
   return <Zip7Row ctx={ctx} auto={auto} rowKey="checkInPayAll" path="/api/admin/checkin-pay-switch" name="Check-in pay line" hint="Check-in text adds a pay line, only while someone signed up still owes. Words only" flag={!!ctx.d.checkInPayForAll} dataAttr="data-checkin-pay-all" />;
 }
-/** Zip 32, "Players sheet redo" (PLAYERS_SHEET_REDO, server/playersSheetRedo.ts): the Players sheet from Alex's mock. Organizer only, look only. Off: only /admin?playerssheet=on. */
-function PlayersSheetRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
-  return <Zip7Row ctx={ctx} auto={auto} rowKey="playersSheetRedoAll" path="/api/admin/players-sheet-redo-switch" name="Players sheet redo" hint="The Players sheet from a game card: who paid, Mark paid and Request on each row, and names to tap to add. Same actions as before" flag={!!ctx.d.playersSheetRedoForAll} dataAttr="data-players-sheet-redo-all" />;
-}
-
 /**
  * Zip 38, "Christmas skin" (CHRISTMAS_SKIN, server/christmasSkin.ts): a look-only Christmas theme on the player screens, a 3-way switch.
  * Off: nothing. Just me: only your own player can tap the normal logo to switch the Christmas theme on and off, on any date (nobody else sees anything).
@@ -1502,11 +1107,6 @@ function MoneyNoteRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
   return <Zip7Row ctx={ctx} auto={auto} rowKey="moneyNoteAll" path="/api/admin/money-note-switch" name="Money change note" hint="A player sees a short note at the top when someone else changes what they owe (a sub, a moved game, back in)" flag={!!ctx.d.moneyNoteForAll} dataAttr="data-money-note-all" />;
 }
 
-/** Zip 35, "Tap guard fix" (TAP_GUARD_FIX, server/tapGuardFix.ts): a quick tap on a neighbouring button works; a repeat tap on the same button is still ignored. Every phone. Off: only ?tapguard=on. */
-function TapGuardRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
-  return <Zip7Row ctx={ctx} auto={auto} rowKey="tapGuardFixAll" path="/api/admin/tap-guard-switch" name="Tap guard fix" hint="A quick tap on the next button works (Hide from list, then Hide it). Tapping the same button twice still counts once" flag={!!ctx.d.tapGuardFixForAll} dataAttr="data-tap-guard-fix-all" />;
-}
-
 /** Zip 31, "Extended time" (EXTENDED_TIME, server/extension.ts): None | +30 min | +1 hr on the Who played sheet, shares on the next game. Moves money. Off: only ?extendedtime=on. */
 function ExtendedTimeRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
   return <Zip7Row ctx={ctx} auto={auto} rowKey="extendedTimeAll" path="/api/admin/extended-time-switch" name="Extended time" hint="Finalize: add +30 min or +1 hr. Each player’s share goes on their next game" flag={!!ctx.d.extendedTimeForAll} dataAttr="data-extended-time-all" />;
@@ -1594,7 +1194,7 @@ function TotalsRefreshRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
  * changes. The TEST button sends one message marked TEST through the same sender, switch on or off (the private test for this switch).
  */
 function ErrorAlertsRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
-  const { on, flip } = useFlip(!!ctx.d.errorAlertsForAll, ctx, auto, 'errorAlertsAll', '/api/admin/error-alerts-switch', 'Error alerts', true);
+  const { on, flip } = useFlip(!!ctx.d.errorAlertsForAll, ctx, auto, 'errorAlertsAll', '/api/admin/error-alerts-switch', 'Error alerts');
   const [test, setTest] = useState<{ status: 'sending' | 'sent' | 'failed'; message?: string } | null>(null);
   async function sendTest() {
     setTest({ status: 'sending' });
@@ -1643,75 +1243,21 @@ function AfterGameRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
 function SecondChanceRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
   return <Zip7Row ctx={ctx} auto={auto} rowKey="secondChanceAll" path="/api/admin/second-chance-switch" name="Second Chance" hint="Same-day games: reopen a game that was 1 short, Text the group cards, Telegrams at 4 in and 4 paid, Venmo Request buttons on Home" flag={!!ctx.d.secondChanceForAll} dataAttr="data-second-chance-all" />;
 }
-/** Zip 14, "Game day card" (GAME_DAY_CARD, server/gameDay.ts): the player game day card and the Court row. Off: only ?gameday=on. */
-function GameDayRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
-  return <Zip7Row ctx={ctx} auto={auto} rowKey="gameDayCardAll" path="/api/admin/game-day-card-switch" name="Game day card" hint="On game day: Court and Directions buttons, the court map. Adds the Court row to + Add and Edit game. Not on a game day the first time" flag={!!ctx.d.gameDayCardForAll} dataAttr="data-game-day-card-all" />;
-}
-/** Zip 13 rows (server/zip13.ts), newest first. All organizer only. Off: only /admin?adminundo=on, ?swapbutton=on, ?playersredo=on. */
-function Zip13Rows({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
-  return (
-    <>
-      <Zip7Row ctx={ctx} auto={auto} rowKey="adminUndoAll" path="/api/admin/admin-undo-switch" name="Undo on admin toasts" hint="5 seconds to undo Mark paid, Finalize, Cancel and more. The save waits, so Undo leaves no trace" flag={!!ctx.d.adminUndoForAll} dataAttr="data-admin-undo-all" />
-      <Zip7Row ctx={ctx} auto={auto} rowKey="swapButtonAll" path="/api/admin/swap-button-switch" name="Swap to Alex" hint="Tap Admin at the top for your player page, Go to Admin to come back" flag={!!ctx.d.swapButtonForAll} dataAttr="data-swap-button-all" />
-      <Zip7Row ctx={ctx} auto={auto} rowKey="playersRedoAll" path="/api/admin/players-redo-switch" name="Players redo" hint="One-line rows with one money chip, details and edit sheets" flag={!!ctx.d.playersRedoForAll} dataAttr="data-players-redo-all" />
-    </>
-  );
-}
-/** Zip 12 speed rows (server/speed.ts). None of them changes money or what a tap does. Off: only ?fewerqueries=on / ?directload=on / ?lastscreen=on. */
-function SpeedRows({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
-  return (
-    <>
-      <Zip7Row ctx={ctx} auto={auto} rowKey="speedLastScreenAll" path="/api/admin/speed-last-screen-switch" name="Show last screen at once" hint="Players see their last screen right away, buttons wait for fresh data" flag={!!ctx.d.speedLastScreenForAll} dataAttr="data-speed-last-screen-all" />
-      <Zip7Row ctx={ctx} auto={auto} rowKey="speedDirectLoadAll" path="/api/admin/speed-direct-load-switch" name="Load games at once" hint="The site address asks for the games without waiting" flag={!!ctx.d.speedDirectLoadForAll} dataAttr="data-speed-direct-load-all" />
-      <Zip7Row ctx={ctx} auto={auto} rowKey="speedFewerQueriesAll" path="/api/admin/speed-fewer-queries-switch" name="Fewer database trips" hint="Same screens, fewer questions to the database" flag={!!ctx.d.speedFewerQueriesForAll} dataAttr="data-speed-fewer-queries-all" />
-    </>
-  );
+/** Zip 12, "Fewer database trips" (SPEED_FEWER_QUERIES, server/speed.ts): how the server reads, never what it answers. Off: only ?fewerqueries=on. */
+function FewerQueriesRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
+  return <Zip7Row ctx={ctx} auto={auto} rowKey="speedFewerQueriesAll" path="/api/admin/speed-fewer-queries-switch" name="Fewer database trips" hint="Same screens, fewer questions to the database" flag={!!ctx.d.speedFewerQueriesForAll} dataAttr="data-speed-fewer-queries-all" />;
 }
 /** "Short games" (SHORT_GAMES, server/zip9.ts, Zip 9): 1.5 hour games get their own price table. CHANGES MONEY. Off: only ?shortgames=on. */
 function ShortGamesRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
   return <Zip7Row ctx={ctx} auto={auto} rowKey="shortGamesAll" path="/api/admin/short-games-switch" name="Short games" hint="Changes money: 1.5 hour games cost $11 each at 4 in" flag={!!ctx.d.shortGamesForAll} dataAttr="data-short-games-all" />;
 }
-/** "Card time and buttons" (CARD_TIME_BUTTONS, server/zip9.ts, Zip 9): time line under the date tile, Calendar | Directions. Off: only ?cardtime=on. */
-function CardTimeRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
-  return <Zip7Row ctx={ctx} auto={auto} rowKey="cardTimeAll" path="/api/admin/card-time-switch" name="Card time and buttons" hint="Start time and length under the date, calendar and directions" flag={!!ctx.d.cardTimeButtonsForAll} dataAttr="data-card-time-all" />;
-}
-/** "Last call texts" (LAST_CALL_TEXTS, server/lastCall.ts, Zip 8): the night-before Check-in and Need players words. Off: only /admin?lastcall=on. */
-function LastCallRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
-  return <Zip7Row ctx={ctx} auto={auto} rowKey="lastCallAll" path="/api/admin/last-call-switch" name="Last call texts" hint="Still in? texts for the group chat" flag={!!ctx.d.lastCallTextsForAll} dataAttr="data-last-call-all" />;
-}
-function PlayerCardsRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
-  return <Zip7Row ctx={ctx} auto={auto} rowKey="playerCardsAll" path="/api/admin/player-cards-switch" name="Simpler player cards" hint="No court status on player cards" flag={!!ctx.d.playerCardsSimpleForAll} dataAttr="data-player-cards-all" />;
-}
-
-/**
- * "Home collapse" (HOME_COLLAPSE, server/homeCollapse.ts): the player Home shows only this week and next week; every later game sits behind
- * one "More sessions" button. Off: only a phone opened with /?homecollapse=on. Saves itself, no deploy. Display only.
- */
-function HomeCollapseRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
-  const { on, flip } = useFlip(!!ctx.d.homeCollapseForAll, ctx, auto, 'homeCollapseAll', '/api/admin/home-collapse-switch', 'Home collapse', true);
-  return (
-    <div className="set-row-wrap" data-row="homeCollapseAll">
-      <label className="set-row">
-        <span className="set-label">
-          <span className="set-name">
-            Home collapse <SaveMark state={auto.rows.homeCollapseAll} />
-          </span>
-          <span className="set-hint">Players see this and next week; later games fold</span>
-        </span>
-        <input type="checkbox" role="switch" className="switch" checked={on} data-home-collapse-all onChange={(e) => flip(e.target.checked)} />
-      </label>
-      <SaveProblem state={auto.rows.homeCollapseAll} />
-    </div>
-  );
-}
-
 /**
  * Zip 159, "Venmo auto-paid" (server/venmoAutoPaid.ts): a Venmo "paid you" email that matches one player and one game (or ticket) exactly marks
  * them paid, the same as Mark paid. Moves money. Off, every email is still recorded. What it did is the Venmo card at the top of Settings (Zip 186).
  */
 function VenmoAutoPaidRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
   const key = 'venmoAutoPaidAll';
-  const { on, flip } = useFlip(!!ctx.d.venmoAutoPaidForAll, ctx, auto, key, '/api/admin/venmo-auto-paid-switch', 'Venmo auto-paid', true);
+  const { on, flip } = useFlip(!!ctx.d.venmoAutoPaidForAll, ctx, auto, key, '/api/admin/venmo-auto-paid-switch', 'Venmo auto-paid');
   return (
     <div className="set-row-wrap" data-row={key}>
       <label className="set-row">
@@ -1732,7 +1278,7 @@ function VenmoAutoPaidRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
  * saved. Off: only a phone opened with /admin?venmorequest=on. Saves itself, no deploy. Only shows links.
  */
 function VenmoRequestRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
-  const { on, flip } = useFlip(!!ctx.d.venmoRequestForAll, ctx, auto, 'venmoRequestAll', '/api/admin/venmo-request-switch', 'Venmo request', true);
+  const { on, flip } = useFlip(!!ctx.d.venmoRequestForAll, ctx, auto, 'venmoRequestAll', '/api/admin/venmo-request-switch', 'Venmo request');
   return (
     <div className="set-row-wrap" data-row="venmoRequestAll">
       <label className="set-row">
@@ -1815,9 +1361,7 @@ function NewestSwitches({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
       <ChristmasSkinRow ctx={ctx} auto={auto} />
       <HomeScreenTipRow ctx={ctx} auto={auto} />
       <GameDayTextRow ctx={ctx} auto={auto} />
-      <TapGuardRow ctx={ctx} auto={auto} />
       <CheckInPayRow ctx={ctx} auto={auto} />
-      <PlayersSheetRow ctx={ctx} auto={auto} />
       <ExtendedTimeRow ctx={ctx} auto={auto} />
       <ActingOthersRow ctx={ctx} auto={auto} />
       <SpentTotalsRow ctx={ctx} auto={auto} />
@@ -1827,22 +1371,10 @@ function NewestSwitches({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
       <UnpaidNudgeRow ctx={ctx} auto={auto} />
       <AfterGameRow ctx={ctx} auto={auto} />
       <SecondChanceRow ctx={ctx} auto={auto} />
-      <GameDayRow ctx={ctx} auto={auto} />
-      <Zip13Rows ctx={ctx} auto={auto} />
-      <InstantAdminRow ctx={ctx} auto={auto} />
-      <SeatDotsRow ctx={ctx} auto={auto} />
-      <SpeedRows ctx={ctx} auto={auto} />
-      <AlertCardsRow ctx={ctx} auto={auto} />
+      <FewerQueriesRow ctx={ctx} auto={auto} />
       <ShortGamesRow ctx={ctx} auto={auto} />
-      <CardTimeRow ctx={ctx} auto={auto} />
-      <LastCallRow ctx={ctx} auto={auto} />
-      <TonightGlowRow ctx={ctx} auto={auto} />
-      <ColorCleanupRow ctx={ctx} auto={auto} />
-      <PlayerCardsRow ctx={ctx} auto={auto} />
-      <HomeCollapseRow ctx={ctx} auto={auto} />
       <AdjustCreditRow ctx={ctx} auto={auto} />
       <VenmoRequestRow ctx={ctx} auto={auto} />
-      <InstantTapsRow ctx={ctx} auto={auto} />
       <MoneyReworkRow ctx={ctx} auto={auto} />
     </>
   );
@@ -1853,25 +1385,15 @@ function NewestSwitches({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
  * switch that is already on for everyone folded into one "Live and stable" group. Which group a row sits in is read once when the
  * page opens, so a row never jumps away while you are flipping it. No behavior change: each row is the same row, with the same switch.
  */
-function TidySwitches({ ctx, auto, r3 }: { ctx: AdminCtx; auto: Autosave; r3: boolean }) {
+function TidySwitches({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
   const d = ctx.d;
   // Newest first (the order the switches were built).
   const all: { key: string; on: boolean; node: ReactNode }[] = [
     { key: 'lateFeeSplitAll', on: !!d.lateFeeSplitForAll, node: <LateFeeSplitRow key="lateFeeSplitAll" ctx={ctx} auto={auto} /> },
-    { key: 'textsR2All', on: !!d.textsR2ForAll, node: <TextsR2Row key="textsR2All" ctx={ctx} auto={auto} /> },
     { key: 'paySheetAll', on: !!d.paySheetForAll, node: <PaySheetRow key="paySheetAll" ctx={ctx} auto={auto} /> },
-    { key: 'playerFix1All', on: !!d.playerFix1ForAll, node: <PlayerFix1Row key="playerFix1All" ctx={ctx} auto={auto} /> },
     { key: 'lateFeesAll', on: !!d.lateFeesForAll, node: <LateFeesRow key="lateFeesAll" ctx={ctx} auto={auto} /> },
-    { key: 'adminR3All', on: !!d.adminR3ForAll, node: <AdminR3Row key="adminR3All" ctx={ctx} auto={auto} /> },
-    { key: 'adminR2All', on: !!d.adminR2ForAll, node: <AdminR2Row key="adminR2All" ctx={ctx} auto={auto} /> },
     { key: 'payNoteAll', on: !!d.payNoteForAll, node: <PayNoteRow key="payNoteAll" ctx={ctx} auto={auto} /> },
-    { key: 'adminV2All', on: !!d.adminV2ForAll, node: <AdminV2Row key="adminV2All" ctx={ctx} auto={auto} /> },
-    ...(r3
-      ? [
-          { key: 'payAlwaysAll', on: !!d.payAlwaysForAll, node: <PayAlwaysRow key="payAlwaysAll" ctx={ctx} auto={auto} /> },
-          { key: 'timeShiftAll', on: !!d.timeShiftForAll, node: <TimeShiftRow key="timeShiftAll" ctx={ctx} auto={auto} /> },
-        ]
-      : []),
+    { key: 'payAlwaysAll', on: !!d.payAlwaysForAll, node: <PayAlwaysRow key="payAlwaysAll" ctx={ctx} auto={auto} /> },
     // The two animation switches are the oldest ones (Nov 1), so they sit last.
     { key: 'motionPlayersAll', on: d.motionPlayersForAll !== false, node: <MotionRow key="motionPlayersAll" ctx={ctx} auto={auto} which="player" /> },
     { key: 'motionAdminAll', on: d.motionAdminForAll !== false, node: <MotionRow key="motionAdminAll" ctx={ctx} auto={auto} which="admin" /> },

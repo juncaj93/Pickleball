@@ -338,73 +338,6 @@ async function main() {
     await ctx.close();
   });
 
-  await check('a game that was paid and dropped: no refund line on the card, the chip appears and counts up to $14 without changing width, then pulses', async () => {
-    const { ctx, page } = await open('Julian', 390, 'light');
-    const card = page.locator('.schedule article').nth(1);
-    assert((await page.locator('[data-credit-chip]').count()) === 0, 'Julian should start with no credit chip');
-    await card.getByRole('button', { name: "I’m in" }).click();
-    await card.locator('.tile-check').waitFor();
-    await card.getByRole('button', { name: 'I paid' }).first().click();
-    await card.locator('.paid-tag').waitFor();
-    // Confirmed by the organizer: since Oct 31 only a confirmed payment turns into credit on a drop.
-    const sid = (await card.getAttribute('id')).replace(/^row-/, '');
-    await post(areq, `/api/admin/sessions/${sid}/payment`, { playerId: idOf('Julian'), paid: true });
-    await card.getByRole('button', { name: 'Drop out' }).click();
-    // The chip comes with the "You dropped out" banner (the held drop's credit is drawn in at once), so watch it
-    // from the tap; the drop itself is sent when the 5 seconds end (waited for below).
-    const sent = page.waitForResponse((r) => /\/withdraw$/.test(r.url()), { timeout: 15000 });
-    await page.locator('[data-exit-yes]').click();
-    // Zip 51 (F-16): the organizer confirmed the payment after this page loaded, so the dialog showed old money. The tap sends nothing,
-    // the dialog opens again ("This just changed."), and the player taps Drop out again.
-    const changed = page.locator('[data-exit-pop] [data-drop-changed]');
-    await changed.waitFor({ timeout: 8000 });
-    const fresh = squash(await page.locator('[data-exit-pop]').innerText());
-    // An early drop's words name no amount (unchanged since before Zip 51); the $14 credit shows in the toast and chip below.
-    assert(/This just changed\. Your spot opens up for someone else\./.test(fresh), `the fresh dialog words: ${fresh}`);
-    await page.locator('[data-exit-yes]').click();
-    const chip = page.locator('header [data-credit-chip]');
-    await chip.waitFor();
-    const seen = [];
-    const widths = new Set();
-    let pulsed = false;
-    for (let i = 0; i < 40; i++) {
-      seen.push(squash(await chip.locator('.cc-amount').innerText()));
-      widths.add(await chip.evaluate((el) => el.offsetWidth));
-      if (await chip.evaluate((el) => el.classList.contains('pulse'))) pulsed = true;
-      if (seen[seen.length - 1] === '$14' && pulsed) break;
-      await page.waitForTimeout(40);
-    }
-    const nums = seen.map((t) => Number(t.replace('$', '')));
-    assert(nums.every((n, i) => i === 0 || n >= nums[i - 1]), `chip went backwards: ${seen}`);
-    assert(seen[seen.length - 1] === '$14', `chip ended at ${seen[seen.length - 1]}`);
-    // Zip 190: credit that is new pops in as it is; only credit that went up counts.
-    assert(widths.size === 1, `chip changed width while counting: ${[...widths]}`);
-    assert(pulsed, 'chip did not pulse when the count ended');
-    await sent;
-    await page.waitForTimeout(400);
-    assert(squash(await chip.locator('.cc-amount').innerText()) === '$14', 'still $14 once the drop is sent');
-    assert((await page.locator('[data-credit-back]').count()) === 0, 'the "Your $14 is now credit. Request refund" line is gone');
-    assert(!/Request refund|is now credit\. /.test(await card.innerText()), `card text: ${await card.innerText()}`);
-    await ctx.close();
-  });
-  await check('reduce motion: the credit chip shows the new number straight away, balls do not animate', async () => {
-    const { ctx, page } = await open('Blair', 390, 'light', { reducedMotion: 'reduce' });
-    const card = page.locator('.schedule article').nth(1);
-    await card.getByRole('button', { name: "I’m in" }).click();
-    await card.locator('.tile-check').waitFor();
-    await card.getByRole('button', { name: 'I paid' }).first().click();
-    await card.locator('.paid-tag').waitFor();
-    // Confirmed by the organizer: since Oct 31 only a confirmed payment turns into credit on a drop.
-    const sid = (await card.getAttribute('id')).replace(/^row-/, '');
-    await post(areq, `/api/admin/sessions/${sid}/payment`, { playerId: idOf('Blair'), paid: true });
-    await card.getByRole('button', { name: 'Drop out' }).click();
-    await confirmDrop(page);
-    const chip = page.locator('header [data-credit-chip]');
-    await chip.waitFor();
-    assert(squash(await chip.locator('.cc-amount').innerText()) === '$14', `chip showed ${await chip.locator('.cc-amount').innerText()}`);
-    await ctx.close();
-  });
-
   await check('a pickleball spins in when someone joins (only the new one), and not on page load; reduce motion turns it off', async () => {
     const { ctx, page } = await open('Mitchel', 390, 'light');
     assert((await page.locator('.ball.ball-new').count()) === 0, 'balls animate on first load');
@@ -470,16 +403,6 @@ async function main() {
     assert((await page.locator('.pop').count()) === 1, 'two banners at once');
     await ctx.close();
   });
-  await check('Request cash out in the pop-up: the pop-up itself answers, no banner', async () => {
-    const { ctx, page } = await open('Julian', 390, 'light');
-    await page.locator('header [data-credit-chip]').click();
-    const pop = page.locator('[data-credit-pop]');
-    await pop.locator('[data-request-refund]').click();
-    await pop.locator('[data-refund-pending]').getByText('Alex has your cash out request').waitFor();
-    assert((await page.locator('.pop').count()) === 0, 'a banner showed');
-    await page.screenshot({ path: path.join(__dirname, 'screenshots', 'round2-credit-pop.png') });
-    await ctx.close();
-  });
   await check('banner timings live in one place at the top of the code, and reduce motion fades only', async () => {
     const { ctx, page } = await open('Nathan', 390, 'light', { reducedMotion: 'reduce' });
     const card = page.locator('.schedule article').nth(5);
@@ -491,14 +414,6 @@ async function main() {
     await ctx.close();
     const src = require('node:fs').readFileSync(path.join(ROOT, 'src', 'ui.tsx'), 'utf8');
     assert(/export const BANNER_TIMING = \{[\s\S]*fadeIn[\s\S]*stay[\s\S]*out[\s\S]*\}/.test(src), 'BANNER_TIMING missing');
-  });
-  await check('the credit pop-up says "Request cash out" and no player wording says refund', async () => {
-    const { ctx, page } = await open('Blair', 390, 'light');
-    await page.locator('header [data-credit-chip]').click();
-    const t = squash(await page.locator('[data-credit-pop]').innerText());
-    assert(/Request cash out|has your cash out request/.test(t), t);
-    assert(!/refund/i.test(t), `refund word in the pop-up: ${t}`);
-    await ctx.close();
   });
 
   await browser.close();

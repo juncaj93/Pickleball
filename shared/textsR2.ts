@@ -12,14 +12,6 @@ import { textDay } from './messages';
 import { COURT_PUBLIC_BOOKING_URL, COURTS_PHONE } from './settings';
 import { isEveningGame, localParts, sameDayWord } from './time';
 
-/** The phone-only test switch: the organizer screen sends this header when the phone opened /admin?textsr2=on. */
-export const TEXTS_R2_HEADER = 'X-Texts-R2';
-
-/** The TEXTS_R2 kill switch (a wrangler.toml var): allowed unless it says "off". Who gets it is Settings' call. */
-export function textsR2Allowed(flag: string | undefined | null): boolean {
-  return (flag ?? 'on').trim().toLowerCase() !== 'off';
-}
-
 // ---------- Day and time words ----------
 
 const dayNumber = (p: { year: number; month: number; day: number }) => Date.UTC(p.year, p.month - 1, p.day) / 86_400_000;

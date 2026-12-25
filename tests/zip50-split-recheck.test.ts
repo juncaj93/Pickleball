@@ -372,8 +372,8 @@ describe('Zip 50 (b): every deep link opens its screen', () => {
     }
     for (const m of src('src/lib.ts').matchAll(/\.get\('([a-z0-9]+)'\)/g)) words.add(m[1]);
     for (const m of src('src/lib.ts').matchAll(/for \(const name of \[([^\]]+)\]\)/g)) for (const w of m[1].matchAll(/'([a-z0-9]+)'/g)) words.add(w[1]);
-    expect(words.size).toBeGreaterThan(40);
-    for (const w of ['lastscreenadmin', 'noontest', 'playersredo', 'venmorequest', 'gamedaytest', 'xmasmode', 'xmasdate']) expect(words.has(w), w).toBe(true);
+    expect(words.size).toBeGreaterThan(30); // Zip 195 took out the links of 24 retired switches
+    for (const w of ['noontest', 'venmorequest', 'gamedaytest', 'xmasmode', 'xmasdate']) expect(words.has(w), w).toBe(true);
     const js = built(mainJs);
     const missing = [...words].filter((w) => !js.includes(`"${w}"`) && !js.includes(`'${w}'`) && !js.includes(`\`${w}\``));
     expect(missing).toEqual([]);

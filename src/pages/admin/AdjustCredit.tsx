@@ -39,7 +39,7 @@ function AdjustForm({ ctx, player, onClose }: { ctx: AdminCtx; player: AdminPlay
   const [direction, setDirection] = useState<AdjustDirection>('add');
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
-  const { busy, run } = useAction(ctx);
+  const { busy, run } = useAction();
   // The pot as this sheet draws it right now: the server only saves while the pot is still exactly this. It follows the screen, so after a
   // "Their credit just changed" answer (which reloads the screen) the next tap is built on the new credit.
   const seen = useRef(pot);
@@ -60,15 +60,13 @@ function AdjustForm({ ctx, player, onClose }: { ctx: AdminCtx; player: AdminPlay
     const done = await run(
       () => api('POST', `/api/admin/players/${player.id}/credit-adjust`, { direction, cents, reason, seen: seenAtTap }),
       `${player.name}: credit ${signedPrice(plan.deltaCents)}, ${formatPrice(plan.afterCents)} now`,
-      ctx.d.adminUndo === true
-        ? {
+      {
             // Undo on admin toasts (ADMIN_UNDO): the sheet closes and the new balance shows at once; the save waits 5 seconds (dropped on Undo).
             key: `adjust:${player.id}`,
             what: 'Adjust credit',
             undo: true,
             patch: (d) => ({ ...d, creditLedger: d.creditLedger.map((l) => (l.playerId === player.id ? { ...l, balanceCents: plan.afterCents, refundCents: Math.max(0, plan.afterCents - l.reservedCents) } : l)) }),
-          }
-        : { key: `adjust:${player.id}`, what: 'Adjust credit', press: true },
+          },
     );
     if (done) onClose();
     else void ctx.reload();

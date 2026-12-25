@@ -41,7 +41,7 @@ describe('the task brain: times (Eastern, America/Detroit)', () => {
   it('night before (8:00 PM game): card and alert at the last call, 25 hours before (7:00 PM Monday), gone at the start', () => {
     expect(tasksAt('2026-11-02T23:59:00Z', [tue])).toEqual([]); // 6:59 PM EST
     const t = tasksAt('2026-11-03T00:00:00Z', [tue]); // 7:00 PM
-    expect(texts(t)).toEqual(['Tuesday: 3 players in, need a 4th.']);
+    expect(texts(t)).toEqual(['Tomorrow: 3 players in, need a 4th.']);
     expect(t[0].alerts[0]).toMatchObject({ id: 'night', dueMs: at('2026-11-03T00:00:00Z') });
     expect(tasksAt('2026-11-04T01:00:00Z', [tue]).filter((x) => x.kind === 'night')).toEqual([]);
   });
@@ -53,7 +53,7 @@ describe('the task brain: times (Eastern, America/Detroit)', () => {
     expect(countLine(0)).toBe('No one in yet, need 4.');
     expect(countLine(5)).toBe('5 players in.');
     const t = tasksAt('2026-11-03T00:00:00Z', [game('2026-11-03', { confirmedCount: 5 })]);
-    expect(t[0].alerts[0].text).toBe(`Tuesday: 5 players in. Text the group to confirm: ${ADMIN}`);
+    expect(t[0].alerts[0].text).toBe(`Tomorrow: 5 players in. Text the group to confirm: ${ADMIN}`);
     expect(t[0].buttons[0]).toMatchObject({ label: 'Text the group to confirm', action: { type: 'text', text: 'checkin' } });
   });
 
@@ -61,15 +61,15 @@ describe('the task brain: times (Eastern, America/Detroit)', () => {
     expect(tasksAt('2026-11-03T02:59:00Z', [tue]).map((x) => x.kind)).toEqual(['night']);
     const t = tasksAt('2026-11-03T03:00:00Z', [tue]);
     expect(t.map((x) => x.kind)).toEqual(['cancel', 'night']);
-    expect(t[0].text).toBe('Tuesday: only 3 players in.');
+    expect(t[0].text).toBe('Tomorrow: only 3 players in.');
     expect(t[0].steps.map((s) => [s.label, s.done, s.enabled])).toEqual([
       ['Cancel the court', false, true],
       ['Cancel the session', false, true],
       ["Text everyone it’s canceled", false, false],
     ]);
     const alerts = Object.fromEntries(t[0].alerts.map((a) => [a.id, a]));
-    expect(alerts.cancel.text).toBe(`Tuesday: only 3 players in. Cancel court: ${COURTRESERVE_CANCEL_URL}`);
-    expect(alerts.cancel_followup).toMatchObject({ dueMs: at('2026-11-03T03:30:00Z'), text: `Tuesday: court canceled? Now cancel the game and text everyone: ${ADMIN}` });
+    expect(alerts.cancel.text).toBe(`Tomorrow: only 3 players in. Cancel court: ${COURTRESERVE_CANCEL_URL}`);
+    expect(alerts.cancel_followup).toMatchObject({ dueMs: at('2026-11-03T03:30:00Z'), text: `Tomorrow: court canceled? Now cancel the game and text everyone: ${ADMIN}` });
     // Canceled on the site at 10:20 PM: the follow-up has nothing left to say; the text step opens.
     const canceled = { ...tue, canceled: true, canceledAt: '2026-11-03T03:20:00Z' };
     const c = tasksAt('2026-11-03T03:30:00Z', [canceled], [markKey(tue.id, 'court_canceled')]);
@@ -95,18 +95,18 @@ describe('the task brain: times (Eastern, America/Detroit)', () => {
     expect(tasksAt('2026-11-03T12:15:00Z', [early])[0].alerts.map((a) => a.id as string)).not.toContain('gameday');
   });
 
-  it('booking day: heads-up at 6:45 AM for the game exactly 14 days out, one follow-up at 7:30 AM, nothing once booked', () => {
+  it('booking day: heads-up at 6:55 AM for the game exactly 14 days out, one follow-up at 7:30 AM, nothing once booked', () => {
     const nov17 = game('2026-11-17', { booked: false, confirmedCount: 0 });
-    expect(tasksAt('2026-11-03T11:44:00Z', [nov17])).toEqual([]);
-    const t = tasksAt('2026-11-03T11:45:00Z', [nov17]); // Tue Nov 3, 6:45 AM EST
+    expect(tasksAt('2026-11-03T11:54:00Z', [nov17])).toEqual([]);
+    const t = tasksAt('2026-11-03T11:55:00Z', [nov17]); // Tue Nov 3, 6:55 AM EST
     expect(t[0].text).toBe('Booking for Tue Nov 17 opens at 7:00 AM.');
     expect(t[0].buttons.map((b) => b.label)).toEqual(['Book on CourtReserve']);
-    expect(t[0].alerts[0]).toMatchObject({ id: 'book', dueMs: at('2026-11-03T11:45:00Z') });
+    expect(t[0].alerts[0]).toMatchObject({ id: 'book', dueMs: at('2026-11-03T11:55:00Z') });
     expect(t[0].alerts[0].text).toBe(`Booking for Tue Nov 17 opens at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}`);
     expect(t[0].alerts[1]).toMatchObject({ id: 'book_followup', dueMs: at('2026-11-03T12:30:00Z') }); // 7:30 AM
     expect(t[0].alerts[1].text).toBe(`Reminder: Booking for Tue Nov 17 opened at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}`);
     expect(tasksAt('2026-11-03T12:30:00Z', [nov17])[0].text).toBe('Booking for Tue Nov 17 opened at 7:00 AM.');
-    expect(tasksAt('2026-11-03T11:45:00Z', [{ ...nov17, booked: true }])).toEqual([]);
+    expect(tasksAt('2026-11-03T11:55:00Z', [{ ...nov17, booked: true }])).toEqual([]);
     // The next day it is just one of the games with no court yet (no alert).
     const next = tasksAt('2026-11-04T12:00:00Z', [nov17]);
     expect(next.map((x) => [x.kind, x.text, x.alerts.length])).toEqual([['nocourt_later', 'Tue Nov 17 has no court yet.', 0]]);
@@ -114,7 +114,7 @@ describe('the task brain: times (Eastern, America/Detroit)', () => {
 
   it('on a holiday: "Thu Nov 26 opens at 7:00 AM (Thanksgiving). Book: ..."', () => {
     const nov26 = game('2026-11-26', { booked: false, confirmedCount: 0, holiday: 'Thanksgiving' });
-    const t = tasksAt('2026-11-12T11:45:00Z', [nov26]); // Thu Nov 12, 6:45 AM
+    const t = tasksAt('2026-11-12T11:55:00Z', [nov26]); // Thu Nov 12, 6:55 AM
     expect(t[0].text).toBe('Booking for Thu Nov 26 opens at 7:00 AM (Thanksgiving).');
     expect(t[0].alerts[0].text).toBe(`Booking for Thu Nov 26 opens at 7:00 AM (Thanksgiving). Book: ${COURTRESERVE_BOOKING_URL}`);
   });
@@ -130,8 +130,8 @@ describe('the task brain: times (Eastern, America/Detroit)', () => {
     expect(tasksAt('2026-11-04T03:05:00Z', [game('2026-11-03', { confirmedCount: 5 })]).map((x) => x.kind)).toEqual([]);
     expect(tasksAt('2026-11-04T03:29:00Z', [game('2026-11-03', { confirmedCount: 5 })]).map((x) => x.kind)).toEqual([]);
     const t = tasksAt('2026-11-04T03:30:00Z', [game('2026-11-03', { confirmedCount: 5 })]);
-    expect(t[0].text).toBe('Tuesday: finalize who played.');
-    expect(t[0].alerts[0].text).toBe(`Tuesday: finalize who played: ${ADMIN}`);
+    expect(t[0].text).toBe('Tonight: finalize who played.');
+    expect(t[0].alerts[0].text).toBe(`Tonight: finalize who played: ${ADMIN}`);
     expect(t[0].buttons.map((b) => [b.label, b.action.type])).toEqual([['Finalize who played', 'finalize']]);
     // Finalized: done (the existing "Final price" card offers the post-game note).
     expect(tasksAt('2026-11-04T03:30:00Z', [game('2026-11-03', { confirmedCount: 5, finalized: true })])).toEqual([]);
@@ -172,10 +172,10 @@ describe('the task brain: times (Eastern, America/Detroit)', () => {
       game('2026-11-10', { confirmedCount: 1, booked: false }),
     ];
     let checked = 0;
-    for (let ms = at('2026-11-01T12:00:00Z'); ms < at('2026-11-12T12:00:00Z'); ms += 15 * MIN) {
+    for (let ms = at('2026-11-01T12:00:00Z'); ms < at('2026-11-12T12:00:00Z'); ms += 5 * MIN) {
       for (const t of nextTasks(ms, sessions, new Set(), OPTS)) {
         // Compared at the moment each alert goes out (the card's words can change later, like "opens" to "opened").
-        for (const a of t.alerts.filter((x) => x.dueMs <= ms && ms < x.dueMs + 15 * MIN)) {
+        for (const a of t.alerts.filter((x) => x.dueMs <= ms && ms < x.dueMs + 5 * MIN)) {
           checked++;
           const lead = t.text.replace(/\.$/, '');
           if (a.id === 'cancel_followup') expect(a.text.startsWith(`${lead.split(':')[0]}: court canceled?`)).toBe(true);
@@ -215,9 +215,9 @@ describe('7:00 PM and 7:30 PM games: every time follows the game', () => {
     expect(iso(t.cancelFollowup)).toBe('2026-11-03T02:30:00.000Z'); // Mon 9:30 PM
     expect(iso(t.finalize)).toBe('2026-11-04T03:30:00.000Z'); // Tue 10:30 PM (Zip 8; was 9:05 PM)
     expect(iso(t.courtOpens)).toBe('2026-10-20T11:00:00.000Z'); // Tue Oct 20, 7:00 AM EDT
-    expect(iso(t.bookingHeadsUp)).toBe('2026-10-20T10:45:00.000Z'); // 6:45 AM
+    expect(iso(t.bookingHeadsUp)).toBe('2026-10-20T10:55:00.000Z'); // 6:55 AM
     expect(iso(t.bookingFollowup)).toBe('2026-10-20T11:30:00.000Z'); // 7:30 AM
-    expect(iso(t.noCourtCheck)).toBe('2026-11-03T12:15:00.000Z'); // Tue 7:15 AM
+    expect(iso(t.noCourtCheck)).toBe('2026-11-03T12:00:00.000Z'); // Tue 7:00 AM: 30 minutes before the deadline, never before 7:00
   });
 
   it('7:30 PM: last call 6:30 PM, cancel warning 9:30 PM, finalize 10:30 PM', () => {
@@ -307,19 +307,19 @@ describe('court status gates the alerts', () => {
   it('booked the morning of the game with 5 in: "Court booked for tonight." and no Telegram at all', () => {
     const before = { ...g7('2026-11-03', { booked: false, confirmedCount: 5 }), id: 'am' };
     const after = { ...before, booked: true, bookedAt: '2026-11-03T13:00:00.000Z' }; // Tue 8:00 AM
-    // Before the tap, the 7:15 AM morning-of check went out; after it, nothing until the game (its time passed at 8:00 AM).
+    // Before the tap, the 7:00 AM morning-of check went out; after it, nothing until the game (its time passed at 8:00 AM).
     const log = simulate('2026-11-03T12:00:00Z', 12, (ms) => [ms < at('2026-11-03T13:00:00Z') ? before : after]);
-    expect(log.map((l) => [new Date(l.ms).toISOString(), l.key])).toEqual([['2026-11-03T12:15:00.000Z', 'am:nocourt']]);
+    expect(log.map((l) => [new Date(l.ms).toISOString(), l.key])).toEqual([['2026-11-03T12:00:00.000Z', 'am:nocourt']]);
     expect(texts(tasksAt('2026-11-03T13:05:00Z', [after]))).toEqual(['Court booked for tonight. Text the group the game is on.']);
   });
 
-  it('morning-of check: 4 or more in and no court, at the deadline + 15 minutes, silent once booked or under 4', () => {
+  it('morning-of check: 4 or more in and no court, 30 minutes before the deadline and never before 7:00 AM, silent once booked or under 4', () => {
     const five = { ...g7('2026-11-03', { booked: false, confirmedCount: 5 }), id: 'five' };
-    const t = tasksAt('2026-11-03T12:15:00Z', [five]); // Tue 7:15 AM
+    const t = tasksAt('2026-11-03T12:00:00Z', [five]); // Tue 7:00 AM
     expect(t[0]).toMatchObject({ kind: 'nocourt', text: 'Tonight: 5 in, no court yet. Check CourtReserve for an opening.' });
-    expect(t[0].alerts[0]).toMatchObject({ id: 'nocourt', dueMs: at('2026-11-03T12:15:00Z'), text: `Tonight: 5 in, no court yet. Check CourtReserve for an opening: ${COURTRESERVE_BOOKING_URL}` });
+    expect(t[0].alerts[0]).toMatchObject({ id: 'nocourt', dueMs: at('2026-11-03T12:00:00Z'), text: `Tonight: 5 in, no court yet. Check CourtReserve for an opening: ${COURTRESERVE_BOOKING_URL}` });
     expect(t[0].buttons.map((b) => b.label)).toEqual(['Book on CourtReserve']);
-    expect(simulate('2026-11-03T05:00:00Z', 15, () => [five]).map((l) => [iso(l.ms), l.key])).toEqual([['2026-11-03T12:15:00.000Z', 'five:nocourt']]);
+    expect(simulate('2026-11-03T05:00:00Z', 15, () => [five]).map((l) => [iso(l.ms), l.key])).toEqual([['2026-11-03T12:00:00.000Z', 'five:nocourt']]);
     expect(simulate('2026-11-03T05:00:00Z', 15, () => [{ ...five, confirmedCount: 3 }])).toEqual([]);
     expect(simulate('2026-11-03T05:00:00Z', 15, () => [{ ...five, booked: true, bookedAt: '2026-11-03T05:00:00.000Z' }]).map((l) => l.key)).not.toContain('five:nocourt');
   });
@@ -343,16 +343,16 @@ describe('court status gates the alerts', () => {
     ]);
   });
 
-  it('across the Sun Nov 1 clock change: booking heads-up at 6:45 AM on both sides, morning-of check at 7:15 AM EST', () => {
+  it('across the Sun Nov 1 clock change: booking heads-up at 6:55 AM on both sides, morning-of check at 7:00 AM EST', () => {
     const sat14 = { ...g7('2026-11-14', { booked: false, confirmedCount: 0 }), id: 'sat14' }; // books Sat Oct 31 (EDT)
     const sun15 = { ...g7('2026-11-15', { booked: false, confirmedCount: 0 }), id: 'sun15' }; // books Sun Nov 1 (EST)
     const sun1 = { ...g7('2026-11-01', { booked: false, confirmedCount: 6 }), id: 'sun1' };
     const log = simulate('2026-10-31T04:00:00Z', 40, () => [sat14, sun15, sun1]);
     expect(log.map((l) => [iso(l.ms), l.key])).toEqual([
-      ['2026-10-31T10:45:00.000Z', 'sat14:book'], // Sat 6:45 AM EDT
+      ['2026-10-31T10:55:00.000Z', 'sat14:book'], // Sat 6:55 AM EDT
       ['2026-10-31T11:30:00.000Z', 'sat14:book_followup'], // Sat 7:30 AM EDT
-      ['2026-11-01T11:45:00.000Z', 'sun15:book'], // Sun 6:45 AM EST
-      ['2026-11-01T12:15:00.000Z', 'sun1:nocourt'], // Sun 7:15 AM EST (deadline 7:00 AM)
+      ['2026-11-01T11:55:00.000Z', 'sun15:book'], // Sun 6:55 AM EST
+      ['2026-11-01T12:00:00.000Z', 'sun1:nocourt'], // Sun 7:00 AM EST (the deadline is 7:00 AM too)
       ['2026-11-01T12:30:00.000Z', 'sun15:book_followup'], // Sun 7:30 AM EST
     ]);
   });
@@ -366,7 +366,7 @@ describe('ticks every 5 minutes', () => {
       ['2026-11-03T00:00:00.000Z', 's-2026-11-03:night'], // Mon 7:00 PM (25 hours before 8:00 PM)
       ['2026-11-03T03:00:00.000Z', 's-2026-11-03:cancel'], // Mon 10:00 PM
       ['2026-11-03T03:30:00.000Z', 's-2026-11-03:cancel_followup'], // Mon 10:30 PM
-      ['2026-11-03T11:45:00.000Z', 's-2026-11-17:book'], // Tue 6:45 AM
+      ['2026-11-03T11:55:00.000Z', 's-2026-11-17:book'], // Tue 6:55 AM
       ['2026-11-03T12:30:00.000Z', 's-2026-11-17:book_followup'], // Tue 7:30 AM
     ]);
     expect(new Set(log.map((l) => l.key)).size).toBe(log.length);
@@ -470,9 +470,9 @@ describe('the tick endpoint', () => {
       g.app.now += 5 * MIN;
     }
     expect(g.sent).toEqual([
-      `Tuesday: 3 players in, need a 4th. Text the group: ${GO}`,
-      `Tuesday: only 3 players in. Cancel court: ${COURTRESERVE_CANCEL_URL}`,
-      `Tuesday: court canceled? Now cancel the game and text everyone`, // plain words: Open site is the way in
+      `Tomorrow: 3 players in, need a 4th. Text the group: ${GO}`,
+      `Tomorrow: only 3 players in. Cancel court: ${COURTRESERVE_CANCEL_URL}`,
+      `Tomorrow: court canceled? Now cancel the game and text everyone`, // plain words: Open site is the way in
       `Booking for Tue Nov 17 opens at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}`,
       `Reminder: Booking for Tue Nov 17 opened at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}`,
     ]);
@@ -483,7 +483,7 @@ describe('the tick endpoint', () => {
 
   it('a first session date: the game on that date still gets its last call; a game before it stays silent', async () => {
     for (const [first, want] of [
-      ['2026-11-03', [`Tuesday: 3 players in, need a 4th. Text the group: ${GO}`]],
+      ['2026-11-03', [`Tomorrow: 3 players in, need a 4th. Text the group: ${GO}`]],
       ['2026-11-04', []],
     ] as const) {
       const g = await smartGroup();
@@ -506,7 +506,7 @@ describe('the tick endpoint', () => {
     const d = await g.dash();
     const { dashboardTasks } = await import('../src/pages/admin/doNow');
     const cards = dashboardTasks(d, g.app.now, ADMIN);
-    expect(cards.find((t) => t.kind === 'night')?.text).toBe('Tuesday: 5 players in.');
+    expect(cards.find((t) => t.kind === 'night')?.text).toBe('Tomorrow: 5 players in.');
     const r = await g.ctx.organizer.call('POST', `/api/admin/sessions/${s.id}/task-mark`, { mark: 'night_text' });
     expect(r.status).toBe(200);
     expect((await g.dash()).taskMarks).toContain(`${s.id}:night_text`);
@@ -557,7 +557,7 @@ describe('the tick endpoint', () => {
     expect((await g.tick()).data.skipped).toBe('alerts_off');
     await g.ctx.organizer.call('PUT', '/api/admin/alerts', { smartAlerts: true, enabled: true });
     await g.tick();
-    expect(g.sent).toEqual([`Tuesday: 3 players in, need a 4th. Text the group: ${GO}`]);
+    expect(g.sent).toEqual([`Tomorrow: 3 players in, need a 4th. Text the group: ${GO}`]);
   });
 
   it('the tick stops early with no group yet, or with Telegram not connected', async () => {
@@ -591,7 +591,7 @@ describe('the tick endpoint', () => {
     expect((await g.tick()).data).toMatchObject({ sent: 0, failed: 0 });
     g.app.now += 10 * MIN;
     expect((await g.tick()).data).toMatchObject({ sent: 1 });
-    expect(g.sent).toEqual([`Tuesday: 4 players in. Text the group to confirm: ${GO}`]);
+    expect(g.sent).toEqual([`Tomorrow: 4 players in. Text the group to confirm: ${GO}`]);
     g.app.now += 5 * MIN;
     expect((await g.tick()).data).toMatchObject({ sent: 0, failed: 0 });
   });
@@ -663,7 +663,7 @@ describe('the tick endpoint', () => {
     const s = await fill(g, '2026-11-03', 3);
     g.app.now = at('2026-11-03T00:00:00Z'); // Mon 7:00 PM: last call for the 8:00 PM game
     await g.tick();
-    expect(g.sent).toEqual([`Tuesday: 3 players in, need a 4th. Text the group: ${GO}`]);
+    expect(g.sent).toEqual([`Tomorrow: 3 players in, need a 4th. Text the group: ${GO}`]);
     // Moved to 8:30 PM: its new last call (7:30 PM) is not sent again.
     expect((await g.ctx.organizer.call('PUT', `/api/admin/sessions/${s.id}/time`, { startsAt: '2026-11-04T01:30:00.000Z', endsAt: '2026-11-04T03:30:00.000Z' })).status).toBe(200);
     g.sent.length = 0;
@@ -674,8 +674,8 @@ describe('the tick endpoint', () => {
     }
     // New deadline 8:30 AM: cancel warning 10:30 PM, follow-up 11:00 PM (the game-day check is gone, Zip 11).
     expect(g.sent.filter((t) => !t.includes('Nov 17'))).toEqual([
-      `Tuesday: only 3 players in. Cancel court: ${COURTRESERVE_CANCEL_URL}`,
-      `Tuesday: court canceled? Now cancel the game and text everyone`, // plain words: Open site is the way in
+      `Tomorrow: only 3 players in. Cancel court: ${COURTRESERVE_CANCEL_URL}`,
+      `Tomorrow: court canceled? Now cancel the game and text everyone`, // plain words: Open site is the way in
     ]);
     const card = (await import('../src/pages/admin/doNow')).dashboardTasks(await g.dash(), at('2026-11-03T12:50:00Z'), ADMIN);
     expect(card[0].text).toBe('Tonight: only 3 players in. Cancel court before 8:30 AM.');
@@ -694,7 +694,7 @@ describe('the tick endpoint', () => {
     g.sent.length = 0;
     g.app.now = at('2026-11-04T00:00:00Z');
     await g.tick();
-    expect(g.sent).toEqual([`Wednesday: 3 players in, need a 4th. Text the group: ${GO}`]);
+    expect(g.sent).toEqual([`Tomorrow: 3 players in, need a 4th. Text the group: ${GO}`]);
   });
 
   it('the hour\'s alert limit is not counted as a failed try', async () => {
@@ -743,7 +743,7 @@ describe('the tick endpoint', () => {
     await fill(g, '2026-11-03', 3);
     g.app.now = at('2026-11-03T00:00:00Z');
     await Promise.all([g.tick(), g.tick(), g.tick()]);
-    expect(g.sent).toEqual([`Tuesday: 3 players in, need a 4th. Text the group: ${GO}`]);
+    expect(g.sent).toEqual([`Tomorrow: 3 players in, need a 4th. Text the group: ${GO}`]);
   });
 
   it('the TEST smart alert is clearly labeled and refused in Pretend', async () => {

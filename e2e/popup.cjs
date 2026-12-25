@@ -158,38 +158,6 @@ async function main() {
       await check(`${tag}: no browser errors`, async () => assert(errors.length === 0, errors.join(' | ')));
       if (width === 390) await page.screenshot({ path: path.join(SHOTS, `popup-${scheme}.png`) });
       await ctx.close();
-
-      const octx = await browser.newContext({ viewport: { width, height: 860 }, isMobile: true, hasTouch: true, colorScheme: scheme });
-      await octx.request.post(BASE + '/api/admin/login', { headers: { Origin: BASE }, data: { pin: PIN } });
-      const op = await octx.newPage();
-      await op.goto(BASE + '/admin');
-      const card = op.locator('section[aria-labelledby="sessions-title"] article', { hasText: 'Election Day' }).first();
-      await card.waitFor();
-      await check(`${tag}: organizer card has the same pill with "Hours OK" next to it, no overlap, nothing cut off; confirmed shows the pill and Undo, no check mark`, async () => {
-        const pill = card.locator('.holiday');
-        const a = await pillInfo(pill);
-        assert(/^Election Day · check hours$/.test(a.text), a.text);
-        assert(a.w <= a.textW + 24, `pill is wider than its text: ${JSON.stringify(a)}`);
-        const row = card.locator('.holiday-actions');
-        const fit = await row.evaluate((el) => {
-          const box = el.getBoundingClientRect();
-          const kids = [...el.children].map((c) => c.getBoundingClientRect());
-          const over = kids.some((k, i) => kids.some((m, j) => j > i && k.left < m.right - 1 && m.left < k.right - 1 && k.top < m.bottom - 1 && m.top < k.bottom - 1));
-          const out = kids.some((k) => k.right > box.right + 1);
-          const cut = [...el.querySelectorAll('*')].some((x) => x.children.length === 0 && x.scrollWidth > x.clientWidth + 1 && getComputedStyle(x).overflow !== 'visible');
-          return { over, out, cut };
-        });
-        assert(!fit.over && !fit.out && !fit.cut, `layout ${JSON.stringify(fit)}`);
-        await card.getByRole('button', { name: 'Venue is open normal hours' }).click();
-        await card.locator('.holiday', { hasText: /^Election Day$/ }).waitFor();
-        assert(!/✓/.test(await row.innerText()), 'a check mark is still there');
-        await card.getByRole('button', { name: 'Undo' }).waitFor();
-        const b = await pillInfo(card.locator('.holiday'));
-        assert(b.size === a.size && b.bg === a.bg && b.color === a.color, 'the pill changed look when confirmed');
-        await card.getByRole('button', { name: 'Undo' }).click();
-        await card.locator('.holiday', { hasText: 'check hours' }).waitFor();
-      });
-      await octx.close();
     }
   }
 

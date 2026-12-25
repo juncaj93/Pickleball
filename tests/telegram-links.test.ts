@@ -45,8 +45,8 @@ describe('tappable words in Telegram alerts', () => {
   it('every alert in six weeks of ticks: no raw address, no /admin link, and the words are the old words', { timeout: 120_000 }, () => {
     const seen = new Set<string>();
     for (const now of ticks()) for (const a of dueAlerts(nextTasks(now, SCENARIO, new Set(), OPTS), now, new Set())) seen.add(a.text);
-    // 26 different alerts since Zip 11 (the old game-day check, 4 of the 30, is gone).
-    expect(seen.size).toBeGreaterThanOrEqual(26);
+    // 18 different alerts ("Tonight" and "Tomorrow" say it for every weekday).
+    expect(seen.size).toBeGreaterThanOrEqual(18);
     for (const text of seen) {
       const linked = linkText(text, isAdminPage);
       expect(linked.text).not.toMatch(/https?:/);
@@ -82,7 +82,7 @@ describe('tappable words in Telegram alerts', () => {
     await ctx.organizer.call('GET', '/api/admin/dashboard');
     expect((await ctx.organizer.call('POST', '/api/admin/alerts/smart-test', {})).status).toBe(200);
     const b = bodies.at(-1);
-    expect(b.text).toBe('TEST smart alert from Pickleball. Nothing to do. Real ones look like: "Tuesday: 3 players in, need a 4th. Text the group"');
+    expect(b.text).toBe('TEST smart alert from Pickleball. Nothing to do. Real ones look like: "Tomorrow: 3 players in, need a 4th. Text the group"');
     expect(b.entities).toHaveLength(1);
     expect(b.text.slice(b.entities[0].offset, b.entities[0].offset + b.entities[0].length)).toBe('Text the group');
     expect(b.entities[0].url).toMatch(/^https:\/\/pickleball\.juncaj\.net\/go\/[A-Za-z0-9_.-]+$/);

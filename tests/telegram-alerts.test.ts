@@ -79,14 +79,14 @@ describe('alert wording', () => {
   };
   const p = (...n: string[]) => n.map((name) => ({ playerId: name.toLowerCase(), name }));
 
-  it('matches the example: Late drop, game time in Eastern with AM/PM, the count and "under 4"', () => {
+  it('matches the example: Late drop, the game named by its day, the count and "under 4"', () => {
     const text = alertMessage({ ...base, before: [...p('A', 'B', 'C'), base.actor], after: p('A', 'B', 'C'), nowMs: Date.parse('2026-11-05T16:00:00.000Z') });
-    expect(text).toBe('Late drop: Ryan dropped out of Thu Nov 5, 8:00 PM (9 hrs before). 3 in now, under 4.');
+    expect(text).toBe('Late drop: Ryan dropped out of tonight’s game (9 hrs before). 3 in now, under 4.');
   });
 
   it('a drop that leaves 4 or more says the count and nothing about 4 or 6', () => {
     const text = alertMessage({ ...base, before: [...p('A', 'B', 'C', 'D', 'E'), base.actor], after: p('A', 'B', 'C', 'D', 'E'), nowMs: Date.parse('2026-11-05T16:00:00.000Z') });
-    expect(text).toBe('Late drop: Ryan dropped out of Thu Nov 5, 8:00 PM (9 hrs before). 5 in now.');
+    expect(text).toBe('Late drop: Ryan dropped out of tonight’s game (9 hrs before). 5 in now.');
     expect(text).not.toMatch(/need|4 or 6/);
   });
 
@@ -117,7 +117,7 @@ describe('Telegram alerts', () => {
     ctx.app.now = Date.parse(s.startsAt) - 36 * HOUR + 60_000;
     await out(ctx, s.id, 'Alex');
     // Zip 113: no waitlist, so never "moved up from the waitlist".
-    expect(await texts()).toEqual(['Alex dropped out of Thu Oct 29, 8:00 PM (35 hrs before). 4 in now.']);
+    expect(await texts()).toEqual(['Alex dropped out of tomorrow’s 8:00 PM game (35 hrs before). 4 in now.']);
   });
 
   it('4 to 3 alerts even days ahead; 4 to 5, 5 to 4, 6 to 5 do not', async () => {
@@ -130,7 +130,7 @@ describe('Telegram alerts', () => {
     await out(ctx, s.id, 'Emery'); // 5 to 4
     expect(await texts()).toEqual([]);
     await out(ctx, s.id, 'Devon'); // 4 to 3, 80 hours ahead
-    expect(await texts()).toEqual(['Devon dropped out of Thu Oct 29, 8:00 PM (3 days before). 3 in now, under 4.']);
+    expect(await texts()).toEqual(['Devon dropped out of the Thu Oct 29, 8:00 PM game (3 days before). 3 in now, under 4.']);
     await clear();
     await join(ctx, s.id, ['Devon']); // 3 to 4: no alert
     expect(await texts()).toEqual([]);
@@ -150,7 +150,7 @@ describe('Telegram alerts', () => {
     await join(ctx, s.id, ['Emery', 'Frankie']); // 4 to 6: nothing special
     expect(await texts()).toEqual([]);
     for (const n of ['Frankie', 'Emery', 'Devon']) await out(ctx, s.id, n); // 6 to 3: only the last drop speaks
-    expect(await texts()).toEqual(['Devon dropped out of Thu Oct 29, 8:00 PM (3 days before). 3 in now, under 4.']);
+    expect(await texts()).toEqual(['Devon dropped out of the Thu Oct 29, 8:00 PM game (3 days before). 3 in now, under 4.']);
     await clear();
     await join(ctx, s.id, ['Devon']); // back to 4
     expect(await texts()).toEqual([]);
@@ -163,13 +163,13 @@ describe('Telegram alerts', () => {
     await clear();
     ctx.app.now = Date.parse(s.startsAt) - 13 * HOUR; // before the deadline
     await out(ctx, s.id, 'Devon');
-    expect(await texts()).toEqual(['Devon dropped out of Tue Oct 27, 8:00 PM (13 hrs before). 3 in now, under 4.']);
+    expect(await texts()).toEqual(['Devon dropped out of tonight’s game (13 hrs before). 3 in now, under 4.']);
     await clear();
     await join(ctx, s.id, ['Devon']); // back to 4: no alert
     await clear();
     ctx.app.now = Date.parse(s.startsAt) - 9 * HOUR; // after it
     await out(ctx, s.id, 'Devon'); // a drop inside 36 hours AND 4 to 3: one message
-    expect(await texts()).toEqual(['Late drop: Devon dropped out of Tue Oct 27, 8:00 PM (9 hrs before). 3 in now, under 4.']);
+    expect(await texts()).toEqual(['Late drop: Devon dropped out of tonight’s game (9 hrs before). 3 in now, under 4.']);
     expect(sent[0].body.chat_id).toBe(CHAT);
     expect(sent[0].body.reply_markup.inline_keyboard[0][0]).toEqual({ text: 'Open site', url: 'https://pickleball.juncaj.net/admin' });
   });
@@ -188,7 +188,7 @@ describe('Telegram alerts', () => {
     ctx.app.now = Date.parse(s.startsAt) - 20 * HOUR;
     const r = await (await playerPhone(ctx, 'Casey')).call('POST', `/api/sessions/${s.id}/withdraw`, {});
     expect(r.status).toBe(200);
-    expect(await texts()).toEqual(['Late drop: Casey dropped out of Tue Oct 27, 8:00 PM (20 hrs before). 3 in now, under 4.']);
+    expect(await texts()).toEqual(['Late drop: Casey dropped out of tonight’s game (20 hrs before). 3 in now, under 4.']);
   });
 
   it('Zip 185: with the late fees on, late means after 10:00 PM the night before (the fee and the Telegram say the same)', async () => {
@@ -205,7 +205,7 @@ describe('Telegram alerts', () => {
       return t;
     };
     expect((await out('Emery', '2026-10-27T01:59:00Z')).join()).not.toContain('Late drop'); // Mon 9:59 PM
-    expect(await out('Devon', '2026-10-27T02:01:00Z')).toEqual(['Late drop: Devon dropped out of Tue Oct 27, 8:00 PM (21 hrs before). 3 in now, under 4.']); // Mon 10:01 PM
+    expect(await out('Devon', '2026-10-27T02:01:00Z')).toEqual(['Late drop: Devon dropped out of tomorrow’s 8:00 PM game (21 hrs before). 3 in now, under 4. Devon owes $14.']); // Mon 10:01 PM
   });
 
   it("never alerts on the organizer's own taps", async () => {

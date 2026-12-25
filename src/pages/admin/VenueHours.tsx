@@ -335,29 +335,28 @@ export function VenueConflictCards({ ctx }: { ctx: AdminCtx }) {
   };
   const list = venueConflicts(config, games, tour, tz, Date.parse(ctx.d.now)).filter((c) => !hide(c).gone);
   if (list.length === 0) return null;
-  const cards = ctx.d.alertCards === true;
   const buttonFor = (c: (typeof list)[number]) =>
     c.kind === 'game' ? (
       <>
-        <button type="button" className={cards ? 'ac-btn ac-out' : 'btn secondary'} data-vh-edit={c.id} onClick={() => ctx.open('edit', c.id)}>
+        <button type="button" className="ac-btn ac-out" data-vh-edit={c.id} onClick={() => ctx.open('edit', c.id)}>
           Edit
         </button>
-        <button type="button" className={cards ? 'ac-btn ac-out' : 'btn secondary danger'} data-ac-tone="red" data-vh-cancel={c.id} onClick={() => ctx.open('cancel', c.id)}>
+        <button type="button" className="ac-btn ac-out" data-ac-tone="red" data-vh-cancel={c.id} onClick={() => ctx.open('cancel', c.id)}>
           Cancel
         </button>
-        <button type="button" className={cards ? 'ac-btn ac-out' : 'btn secondary'} data-vh-keep={c.id} onClick={hide(c).onX}>
+        <button type="button" className="ac-btn ac-out" data-vh-keep={c.id} onClick={hide(c).onX}>
           Keep
         </button>
       </>
     ) : t?.timeOpen ? (
-      <button type="button" className={cards ? 'ac-btn ac-out' : 'btn secondary'} data-vh-change-time onClick={() => window.dispatchEvent(new CustomEvent(OPEN_TOURNAMENT_TIME))}>
+      <button type="button" className="ac-btn ac-out" data-vh-change-time onClick={() => window.dispatchEvent(new CustomEvent(OPEN_TOURNAMENT_TIME))}>
         Change time
       </button>
     ) : null;
   return (
     <section className="stack" aria-label="Venue hours" data-venue-conflicts>
       {/* Zip 189: two or more share one card, a row each. */}
-      {cards && list.length > 1 ? (
+      {list.length > 1 ? (
         <AlertCard tone="amber" icon="clock" titleAs="h3" title={`${list.length} times outside venue hours`} data={{ 'data-venue-conflict': 'many' }}>
           {list.map((c) => (
             <div className="ac-item" key={c.key} data-vh-row={c.kind}>
@@ -374,16 +373,7 @@ export function VenueConflictCards({ ctx }: { ctx: AdminCtx }) {
         </AlertCard>
       ) : list.map((c) => {
         const button = buttonFor(c);
-        if (cards) {
-          return <AlertCard key={c.key} tone="amber" icon="clock" titleAs="h3" title={c.title} sub={c.sub} label={`${c.title} ${c.sub}`} data={{ 'data-venue-conflict': c.kind }} actions={button ?? undefined} onX={c.kind === 'game' ? undefined : hide(c).onX} />;
-        }
-        return (
-          <article key={c.key} className="card stack" aria-label={`${c.title} ${c.sub}`} data-venue-conflict={c.kind}>
-            <h3>{c.title}</h3>
-            <p className="small muted">{c.sub}</p>
-            {button}
-          </article>
-        );
+        return <AlertCard key={c.key} tone="amber" icon="clock" titleAs="h3" title={c.title} sub={c.sub} label={`${c.title} ${c.sub}`} data={{ 'data-venue-conflict': c.kind }} actions={button ?? undefined} onX={c.kind === 'game' ? undefined : hide(c).onX} />;
       })}
     </section>
   );

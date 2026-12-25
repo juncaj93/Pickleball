@@ -2,19 +2,18 @@ import { type ReactNode, useRef, useState } from 'react';
 import type { AdminRosterEntry, AdminSessionView, MonthlyMoney } from '../../../shared/api';
 import { smsHref } from '../../../shared/messages';
 import { formatPrice } from '../../../shared/money';
-import { formatShortDate, formatTime, localParts } from '../../../shared/time';
-import { api, isIOS, useDemoVersion, useLoad, useNow, usePretend } from '../../lib';
-import { Chip, ErrorState, Notice, Sheet, Spinner } from '../../ui';
+import { formatShortDate, localParts } from '../../../shared/time';
+import { api, isIOS, useDemoVersion, useLoad, usePretend } from '../../lib';
+import { Chip, ErrorState, Notice, Spinner } from '../../ui';
 import { RollText } from '../../motion';
 import type { AdminCtx } from '../Admin';
-import { minus, monthName, shiftMonth, STATE_TEXT } from './MonthlyMoney';
+import { minus, monthName, STATE_TEXT } from './MonthlyMoney';
 import { CreditBackList, payChip, payMoneyLine, useAction } from './Sessions';
 import { opTap } from './action';
 import { opKey } from './reworkOptimistic';
-import { useInstant } from '../../InstantTaps';
 import { reminderText } from './textMenu';
 import { isPlayed } from './todo';
-import { type MoneyPerson, owingRows, peopleOf, remindRows, seatNames, undoTakesAll, withOwes } from './moneyList';
+import { type MoneyPerson, peopleOf, remindRows, seatNames, undoTakesAll, withOwes } from './moneyList';
 import { reopenRequestedReason } from '../../../shared/credit';
 import '../../credit-admin.css';
 import { CLEAR_CHOICES } from '../../../shared/lateFees';
@@ -27,71 +26,12 @@ import type { ReworkOp } from './reworkOptimistic';
 import { viewFlat } from '../../../shared/gameLength';
 import { DEFAULT_VENUE_NAME } from '../../../shared/settings';
 
-type View = 'who' | 'totals';
 type Tone = 'ok' | 'info' | 'warn' | 'muted';
-
-/** A canceled game where someone's payment became credit. */
-const creditBackRows = (s: AdminSessionView) => s.roster.filter((r) => !r.isOrganizer && r.creditBackCents > 0);
 
 export const currentMonth = (ctx: AdminCtx) => {
   const p = localParts(Date.parse(ctx.d.now), ctx.d.group.timezone);
   return `${p.year}-${String(p.month).padStart(2, '0')}`;
 };
-
-/**
- * Money, new layout (ADMIN_V2): one slim control row (month stepper, Who paid | Totals), then either every game as a
- * line that opens (Who paid) or the month's numbers on one screen (Totals). It always opens on Who paid and never
- * remembers the last view. Same money, same rules, same actions as the old Money tab; only the layout changed.
- */
-export function MoneyTabV2({ ctx }: { ctx: AdminCtx }) {
-  const [view, setView] = useState<View>('who');
-  const [month, setMonth] = useState(() => currentMonth(ctx));
-  return (
-    <section className="stack money-v2" aria-label="Money">
-      <div className="mv2-controls">
-        <div className="month-picker" role="group" aria-label="Month">
-          <button className="btn small secondary" aria-label="Previous month" onClick={() => setMonth((x) => shiftMonth(x, -1))}>
-            ←
-          </button>
-          <label className="sr-only" htmlFor="mv2-month">
-            Month
-          </label>
-          {/* The month name is drawn by us, centered; the real month picker sits on top, see-through, so a tap still opens it. */}
-          <div className="month-field">
-            <span className="month-label" aria-hidden="true" data-month-label>
-              {shortMonth(month)}
-            </span>
-            <input
-              id="mv2-month"
-              type="month"
-              value={month}
-              onChange={(e) => e.target.value && setMonth(e.target.value)}
-              onClick={(e) => {
-                try {
-                  e.currentTarget.showPicker?.();
-                } catch {
-                  /* some browsers only open it on their own */
-                }
-              }}
-            />
-          </div>
-          <button className="btn small secondary" aria-label="Next month" onClick={() => setMonth((x) => shiftMonth(x, 1))}>
-            →
-          </button>
-        </div>
-        <div className="segmented compact" role="group" aria-label="Who paid or Totals">
-          <button aria-pressed={view === 'who'} onClick={() => setView('who')}>
-            Who paid
-          </button>
-          <button aria-pressed={view === 'totals'} onClick={() => setView('totals')}>
-            Totals
-          </button>
-        </div>
-      </div>
-      {view === 'who' ? <WhoPaid ctx={ctx} /> : <Totals ctx={ctx} month={month} />}
-    </section>
-  );
-}
 
 /** "2026-11" as "Nov 2026". */
 export function shortMonth(month: string): string {
@@ -100,102 +40,13 @@ export function shortMonth(month: string): string {
 
 // ---------- Who paid ----------
 
-function WhoPaid({ ctx }: { ctx: AdminCtx }) {
-  const nowMs = useNow();
-  // Every game with a court to pay for, and a canceled game where payments became credit (same list as the old tab).
-  const canceledWithCredit = ctx.d.sessions.filter((s) => s.state.flags.canceled && creditBackRows(s).length > 0);
-  const withMoney = ctx.d.sessions.filter((s) => (!s.state.flags.canceled && s.court !== null) || canceledWithCredit.includes(s));
-  // Next game first (soonest at the top), then the games already played, most recent first.
-  const upcoming = withMoney.filter((s) => Date.parse(s.startsAt) > nowMs);
-  const started = withMoney.filter((s) => Date.parse(s.startsAt) <= nowMs).reverse();
-  const ordered = [...upcoming, ...started];
-  // The next game starts open; any number can be open at once.
-  const [open, setOpen] = useState<Set<string>>(() => new Set(ordered.length ? [ordered[0].id] : []));
-  const [remind, setRemind] = useState<string | null>(null);
-  const toggle = (id: string) =>
-    setOpen((cur) => {
-      const next = new Set(cur);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  const remindSession = ordered.find((s) => s.id === remind) ?? null;
-  if (ordered.length === 0) return <p className="muted small">Nobody is signed up yet.</p>;
-  return (
-    <>
-      <div className="mv2-games">
-        {ordered.map((s) => (
-          <GameV2 key={s.id} ctx={ctx} s={s} open={open.has(s.id)} onToggle={() => toggle(s.id)} onRemind={() => setRemind(s.id)} sameDay={ordered.filter((x) => formatShortDate(x.startsAt, ctx.d.group.timezone) === formatShortDate(s.startsAt, ctx.d.group.timezone)).length > 1} />
-        ))}
-      </div>
-      <Sheet open={!!remindSession} title={remindSession ? `Remind · ${formatShortDate(remindSession.startsAt, ctx.d.group.timezone)}` : ''} onClose={() => setRemind(null)}>
-        {remindSession && <RemindList ctx={ctx} s={remindSession} />}
-      </Sheet>
-    </>
-  );
-}
-
-
-/** The one-line summary of a game: "1 of 3 paid", "5 played · $11 each", "canceled". */
-function gameSub(s: AdminSessionView, priceCents: number, open: boolean): string {
-  if (s.state.flags.canceled) return 'canceled';
-  if (s.finalized) return `${s.finalized.playedCount} played · $${s.finalized.priceCents / 100} each`;
-  if (s.payableCount > 0) return `${s.paidCount} of ${s.payableCount} paid${open ? ` · ${formatPrice(priceCents)} each` : ''}`;
-  return open ? `${formatPrice(priceCents)} each` : '';
-}
-
-/** The chip on a game's line: what needs doing, most urgent first. */
-function gameChip(s: AdminSessionView): { tone: Tone; label: string } | null {
-  if (s.state.flags.canceled) return { tone: 'muted', label: 'Closed' };
-  if (s.needsFinalize) return { tone: 'warn', label: 'Finalize' };
-  const owing = s.payableCount - s.paidCount;
-  if (owing > 0) return { tone: 'warn', label: `${owing} ${owing === 1 ? 'owes' : 'owe'}` };
-  if (s.court?.paid === false) return { tone: 'warn', label: 'Court due' };
-  if (s.payableCount > 0) return { tone: 'ok', label: 'All paid' };
-  return null;
-}
-
-function GameV2({ ctx, s, open, onToggle, onRemind, sameDay }: { ctx: AdminCtx; s: AdminSessionView; open: boolean; onToggle: () => void; onRemind: () => void; sameDay: boolean }) {
-  const tz = ctx.d.group.timezone;
-  const date = formatShortDate(s.startsAt, tz);
-  const sub = gameSub(s, viewFlat(s, ctx.d.group.settings.pricePerPlayerCents), open);
-  const chip = gameChip(s);
-  const owed = owingRows(s).length;
-  return (
-    <article className={`card mv2-game${open ? ' open' : ''}`} data-session={s.id} data-open={open ? 'yes' : 'no'}>
-      <div className="mv2-head">
-        <button type="button" className="mv2-toggle" aria-expanded={open} aria-label={`${date}${sub ? `, ${sub}` : ''}`} onClick={onToggle}>
-          <span className="mv2-date">{date}</span>
-          <span className="mv2-sub">
-            {sameDay ? `${formatTime(s.startsAt, tz)}${sub ? ' · ' : ''}` : ''}
-            {sub && <RollText text={sub} />}
-          </span>
-        </button>
-        {open && owed > 0 && !s.state.flags.canceled ? (
-          <button type="button" className="btn small secondary mv2-remind" data-remind onClick={onRemind}>
-            Remind {owed}
-          </button>
-        ) : (
-          !open && chip && (
-            <span className="mv2-headchip">
-              <Chip tone={chip.tone}>{chip.label}</Chip>
-            </span>
-          )
-        )}
-      </div>
-      {open && <GameBody ctx={ctx} s={s} />}
-    </article>
-  );
-}
-
 export function GameBody({ ctx, s, r2, rework }: { ctx: AdminCtx; s: AdminSessionView; r2?: boolean; rework?: boolean }) {
   const tz = ctx.d.group.timezone;
   // Zip 78: the venue's name from Settings (blank: the default club name), never a fixed name.
   const venue = ctx.d.group.venueName?.trim() || DEFAULT_VENUE_NAME;
-  const { busy: actionBusy, run: plainRun, pending: plainPending } = useAction(ctx);
-  const instantOn = useInstant() !== null;
+  const { busy: actionBusy, run: plainRun, pending: plainPending } = useAction();
   // The Money page rework draws every tap at once and saves in the background (ReworkOps.tsx); everywhere else a tap waits as it always did.
-  const rwRun = useReworkRun(ctx);
+  const rwRun = useReworkRun();
   const rwBusy = useReworkBusy();
   // Zip 176: one person's share of a host and guest (the same call the Players sheet makes).
   const share = (r: MoneyPerson, paid: boolean) => {
@@ -206,11 +57,11 @@ export function GameBody({ ctx, s, r2, rework }: { ctx: AdminCtx; s: AdminSessio
   const groupAtTap = useRef(new Map<string, boolean>());
   // Instant taps (INSTANT_TAPS) off the Money rework page: the same op is drawn at once by the shared helper (action.ts).
   const run = (fn: () => Promise<unknown>, success?: string, op?: ReworkOp) => {
-    if (instantOn && op && 'playerId' in op) {
+    if (op && 'playerId' in op) {
       const r = s.roster.find((x) => x.playerId === op.playerId);
       if (r && !groupAtTap.current.has(opKey(op))) groupAtTap.current.set(opKey(op), isPaid(r));
     }
-    return rework && rwRun && op ? rwRun(op, fn, success) : plainRun(fn, success, op ? opTap(op, undefined, ctx.d.adminUndo === true) : undefined);
+    return rework && rwRun && op ? rwRun(op, fn, success) : plainRun(fn, success, op ? opTap(op) : undefined);
   };
   const busy = rework && rwRun ? false : actionBusy;
   const fin = s.finalized;
@@ -229,7 +80,7 @@ export function GameBody({ ctx, s, r2, rework }: { ctx: AdminCtx; s: AdminSessio
   // Only with instant taps on: off, rows move exactly as they did (the Money page as built in Zip 4).
   const saving = (r: AdminRosterEntry) => {
     const op: ReworkOp = { kind: 'paid', sessionId: s.id, playerId: r.playerId };
-    return instantOn && (rwBusy(op) || plainPending(opKey(op)));
+    return rwBusy(op) || plainPending(opKey(op));
   };
   const placed = (r: AdminRosterEntry) => {
     const key = opKey({ kind: 'paid', sessionId: s.id, playerId: r.playerId });

@@ -17,8 +17,8 @@ import { TourListRow } from '../TourListRow';
 import { withTourRow } from '../tourRow';
 import { DEFAULT_TIMEZONE, isTodayWord, sameDayTag, sameDayWord, playerDay, suggestDay, formatMonthDay, formatShortDate, cardTime, formatTimeRange, formatWeekday, localParts, weekTier, laterWeekLine, type WeekTier } from '../../shared/time';
 import { creditHintText, creditUsedMessage, droppedText, dropMoneyLine, joinedCreditText } from '../../shared/credit';
-import { adjustedPlayerLine, latestAdjustment, signedPrice } from '../../shared/adjustCredit';
-import { feeClearedNotice, lateCutoffWords, lateDropDialogText, lateDropToast, lateFeeLabel } from '../../shared/lateFees';
+import { latestAdjustment, signedPrice } from '../../shared/adjustCredit';
+import { lateCutoffWords, lateDropDialogText, lateDropToast, lateFeeLabel } from '../../shared/lateFees';
 import { DROP_CHANGED, dropQuote } from '../../shared/dropQuote';
 import { failureWords } from '../instant';
 import { guestLine, hostDropText, removeGuestText } from '../../shared/guestSpot';
@@ -90,8 +90,6 @@ function flatOfGame(g: GroupView | null | undefined, sessionId: string): number 
   if (!g) return 0;
   return viewFlat(g.sessions.find((x) => x.id === sessionId) ?? {}, g.group.priceCents);
 }
-
-const SHOW_FIRST = 6;
 
 const FILTER_KEY = 'pb_games_filter';
 type GameFilter = 'all' | 'mine';
@@ -235,7 +233,6 @@ type JoinResponse = {
   cashOutOffer?: { cents: number; requestCents: number } | null;
 };
 
-
 /**
  * What the banner says after I'm in. With no court booked everyone who taps I'm in is simply in.
  * Credit that went on the game at once is said too: "You're in. $14 credit used." or, part cover on a
@@ -253,9 +250,6 @@ export function joinedText(d: JoinResponse, noCourt = false, priceCents = 0, sho
  */
 /** Zip 58: no medals (the same object every draw, so nothing redraws for it). */
 const NO_MEDALS: Readonly<Record<string, number>> = {};
-
-/** Zip 181: the card look while View as loads (always the same object, so nothing is set up twice). */
-const VIEW_AS_LOADING = { alertCards: true };
 
 export function PlayerHome({
   groupKey,
@@ -303,7 +297,7 @@ export function PlayerHome({
     [groupKey, viewAs?.id, pretend, demo],
     tracker,
   );
-  const instant = useInstantRoot(load.data?.instantTaps === true, load.data, load.reload, tracker, load.data?.tapGuardFix === true);
+  const instant = useInstantRoot(load.data !== null, load.data, load.reload, tracker);
   // Zip 51, preview only (?holdrefresh=on, src/lib.ts): no reload when the page comes back either, so the open dialog really stays old.
   const holdRefreshRef = useRef(false);
   const refreshOnReturn = useCallback(async () => {
@@ -311,7 +305,7 @@ export function PlayerHome({
   }, [load.refresh]);
   useRefreshOnReturn(refreshOnReturn);
   const [switching, setSwitching] = useState(false);
-  const [showAll, setShowAll] = useState(false);
+  const [, setShowAll] = useState(false);
   // Zip 57 (Alex's PM): during a tournament's live window the week's game cards fold into "Show future games" (folded until it ends).
   const [futureOpen, setFutureOpen] = useState(false);
   // "Home collapse" (HOME_COLLAPSE): the later games' one button. Closed on every page load, never remembered.
@@ -352,7 +346,7 @@ export function PlayerHome({
     if (!load.data || !ownPhone) return;
     fresh.current = { at: Date.now(), data: load.data };
     // Each fresh answer says whether the switches are on; the phone follows it (off: the copy and the memory are dropped).
-    rememberDirectLoad(load.data.directLoad === true);
+    rememberDirectLoad();
     // Zip 62: whether this answer had a tournament card, so the next page open starts the card's file at once (src/TournamentSlot.tsx).
     rememberTournament(!!load.data.tournament || !!load.data.quickTourney);
     // The sizes are read after the screen is drawn (an effect runs after the draw).
@@ -406,7 +400,7 @@ export function PlayerHome({
   useLayoutEffect(() => () => setMotion(false), []);
   // Zip 7 switches (Tonight glow, Color cleanup, Simpler player cards): <html> attributes, only while their answer is yes.
   // Zip 181: View as draws its Viewing as card from the first moment (below), so the card's styles are on while the page loads too.
-  useZip7Root(g ?? (viewAs ? VIEW_AS_LOADING : null));
+  useZip7Root(g ? 'all' : viewAs ? 'alerts' : false);
   // Zip 38 "Christmas skin": what the server said. Only this Home screen sets it, and it puts everything back on the way out, so no admin screen
   // carries the theme. Zip 102: until the first answer (null) the skin keeps what this phone started from (public/theme-2.js, the first paint);
   // an error with nothing on screen draws plain but is not written down (an error is not the server's answer, so the next open still starts dressed).
@@ -552,7 +546,7 @@ export function PlayerHome({
     const cash = planCashOut(g.credit.history, cashOutSeen(), Date.parse(g.now));
     if (cash.show) rememberCashOuts(cash.next);
     const notices: { msg: string; ball?: boolean; ok?: boolean }[] = [];
-    if (cash.show) notices.push({ msg: `${upFirst(firstNameOf(g.group.organizerName))} sent your ${formatPrice(cash.show.cents)}`, ...(g.alertCards === true ? { ok: true } : {}) });
+    if (cash.show) notices.push({ msg: `${upFirst(firstNameOf(g.group.organizerName))} sent your ${formatPrice(cash.show.cents)}`, ok: true });
     // Zip 134: no "Game on!" here any more (page load, refresh, live update): planCelebration only marks games at 4 as seen.
     // Zip 11, Alert cards: "Alex sent your $10" carries an OK (it only closes the banner, which still goes by itself).
     const optsOf = (n: { ball?: boolean; ok?: boolean }) => (n.ok ? { ball: n.ball, action: { label: 'OK', onClick: () => {} } } : { ball: n.ball });
@@ -738,15 +732,10 @@ export function PlayerHome({
   // "Home collapse" (HOME_COLLAPSE): THIS WEEK and NEXT WEEK as they are; every later game behind one button. A game opened from a shared
   // link that is a later game opens the fold so the link still lands on it.
   const recentAdjustment = view && g ? latestAdjustment(view.credit.history, Date.parse(g.now)) : null;
-  const collapse = g?.homeCollapse === true;
   const isLater = (s: PlayerSessionView) => weekTier(s.startsAt, Date.parse(g!.now), g!.group.timezone) === 'later';
-  const laterGames = collapse && g ? filtered.filter(isLater) : [];
+  const laterGames = g ? filtered.filter(isLater) : [];
   const laterShown = laterOpen || (!laterFolded && focusIndex >= 0 && laterGames.some((s) => s.id === focusId));
-  const shownSessions = collapse
-    ? filtered.filter((s) => !isLater(s) || laterShown)
-    : showAll || focusIndex >= SHOW_FIRST
-      ? filtered
-      : filtered.slice(0, SHOW_FIRST);
+  const shownSessions = filtered.filter((s) => !isLater(s) || laterShown);
   const rows = useFadeOut(shownSessions);
   useEffect(() => {
     if (!g || choosing || focusIndex < 0 || scrolled.current) return;
@@ -790,14 +779,13 @@ export function PlayerHome({
   const showChip = chipOn;
   const chipStart = !creditOwner ? null : lastBalance.current?.playerId === creditOwner ? lastBalance.current.cents : viewAs ? null : seenCredit(creditOwner);
 
-
   return (
     <InstantContext.Provider value={instant.store}>
       {/* Zip 82: tap a medal (the name at the top, names on game cards): the name's wins, loaded only on the tap. */}
       <WinsProvider path="/api/tournament/wins" me={g?.me?.name ?? null}>
       {/* "View as...": a small bar of its own above the player's real screen. */}
       {/* Zip 181: the gray card also while the page loads (the switch is on for everyone), so Viewing as never changes its look and height. */}
-      {viewAs && (!g || g.alertCards) && (
+      {viewAs && (
         <div className="demo-bars">
           {topBar}
           {/* Zip 11, Alert cards: the same bar, drawn as a gray card with Exit on the right. */}
@@ -820,19 +808,7 @@ export function PlayerHome({
           </div>
         </div>
       )}
-      {viewAs && g && !g.alertCards && (
-        <div className="demo-bars">
-          {topBar}
-          <div className="viewas-banner" role="region" aria-label="Viewing as a player">
-            <span>
-              Viewing as <strong>{viewAs.name}</strong>
-            </span>
-            <button className="btn small" onClick={onExit}>
-              Exit
-            </button>
-          </div>
-        </div>
-      )}
+
       {showSaved ? (
       <SavedTop saved={saved!} skinLogo={skin.mode !== 'off' ? <SkinLogo /> : undefined} />
       ) : (
@@ -1004,13 +980,8 @@ export function PlayerHome({
             {/* Zip 16 (AFTER_GAME_CARD): "$5 back to your credit" after Finalize, once, until closed or 7 days old. */}
             {g.afterGameCard === true && <AfterGameCard g={view!} />}
             {/* The organizer's hand adjustment to this player's credit (recent ones): always told, even with no pay card and no credit chip (credit taken to $0). */}
-            {view!.payDue.length === 0 && recentAdjustment && g.alertCards === true && <AdjustedCard adj={recentAdjustment} />}
-            {view!.payDue.length === 0 && recentAdjustment && g.alertCards !== true && (
-              <p className="credit-adjusted" data-adjust-note data-adjust-home>
-                <b>{adjustedPlayerLine(recentAdjustment.deltaCents, g.group.organizerName)}</b>
-                {recentAdjustment.note && <span>{recentAdjustment.note}</span>}
-              </p>
-            )}
+            {view!.payDue.length === 0 && recentAdjustment && <AdjustedCard adj={recentAdjustment} />}
+
             </>
             )}
             {/* Preview only (calm): just the cards the zips being built change: the owe card (Unpaid nudge on, or it owes more after Finalize) and the after-game card. */}
@@ -1027,7 +998,7 @@ export function PlayerHome({
             {(view!.tournament?.day?.today !== true || futureOpen) && (
             <>
             {g.sessions.length === 0 && <Empty>No upcoming sessions yet.</Empty>}
-            <div className={`schedule${g.playerFix1 ? ' pf1' : ''}`}>
+            <div className="schedule pf1">
               {/* Nothing to list (My games with no games): the switch still has a line of its own. */}
               {g.sessions.length > 0 && rows.length === 0 && (
                 <div className="week-break tier-next filter-only">
@@ -1098,8 +1069,7 @@ export function PlayerHome({
                 );
               })}
             </div>
-            {collapse
-              ? laterGames.length > 0 && (
+            {laterGames.length > 0 && (
                   <button
                     className="btn ghost block"
                     data-later-toggle
@@ -1113,11 +1083,6 @@ export function PlayerHome({
                     }}
                   >
                     {laterShown ? 'Show fewer' : 'More games'}
-                  </button>
-                )
-              : filtered.length > SHOW_FIRST && (
-                  <button className="btn ghost block" onClick={() => setShowAll((v) => !v)}>
-                    {showAll ? 'Show fewer' : `More games (${filtered.length - SHOW_FIRST})`}
                   </button>
                 )}
             </>
@@ -1139,7 +1104,7 @@ export function PlayerHome({
           cents={cashOut.cents}
           onClose={() => setCashOut(null)}
           onChanged={load.reload}
-          {...(g?.alertCards === true ? { card: { requestCents: cashOut.requestCents ?? cashOut.cents, organizer: firstNameOf(g.group.organizerName) } } : {})}
+          {...(g ? { card: { requestCents: cashOut.requestCents ?? cashOut.cents, organizer: firstNameOf(g.group.organizerName) } } : {})}
         />
       )}
       {/* Zip 17, Unpaid nudge: the sheet at the limit, and the Pay sheet for the unpaid games (the toast's Pay and "Pay $42"). */}
@@ -1477,23 +1442,7 @@ function AfterGameCard({ g }: { g: GroupView }) {
     dismissOnSite(card.ids.map((id) => `after:${id}`));
   };
   const data = { 'data-after-game': true, 'data-after-game-cents': String(card.cents) };
-  if (g.alertCards === true) {
-    return <AlertCard as="section" tone="blue" icon="credit" label="Credit back" title={card.title} sub={card.sub} data={data} onX={close} xLabel={card.title} />;
-  }
-  return (
-    <div className="fee-notice" {...data}>
-      <Notice tone="ok">
-        <span className="fee-notice-row">
-          <span>
-            <b>{card.title}</b> · {card.sub}
-          </span>
-          <button type="button" className="btn small ghost" aria-label={`Dismiss: ${card.title}`} data-dismiss onClick={close}>
-            Dismiss
-          </button>
-        </span>
-      </Notice>
-    </div>
-  );
+  return <AlertCard as="section" tone="blue" icon="credit" label="Credit back" title={card.title} sub={card.sub} data={data} onX={close} xLabel={card.title} />;
 }
 
 /** The ids of cleared-debt notices this phone dismissed (shared/lateFees.ts feeClearedNotice). */
@@ -1548,44 +1497,26 @@ function FeeNotices({ g }: { g: GroupView }) {
     dismissOnSite([`fee:${id}`]);
   };
   // Zip 11, Alert cards: "You no longer owe $14" with "Someone took your Tue, Nov 3 spot" under it, and a small X (Zip 192; same memory).
-  if (g.alertCards === true) {
-    return (
-      <>
-        {list.map((n) => {
-          const day = formatShortDate(n.startsAt, tz);
-          const fee = formatPrice(n.feeCents ?? g.group.priceCents);
-          const credit = n.creditCents > 0 ? formatPrice(n.creditCents) : null;
-          return (
-            <AlertCard
-              key={n.id}
-              tone="blue"
-              icon="ok"
-              title={credit ? `Your ${credit} is back as credit` : n.guest ? `You no longer owe ${fee} for ${n.guest}` : `You no longer owe ${fee}`}
-              // The date never splits across lines, and "spot" stays with it (non-breaking spaces; the same words). Zip 49: a sub who took only
-              // the guest's spot says so ("Someone took Sam's Tue, Nov 3 spot").
-              sub={n.why === 'sub' ? `Someone took ${n.guest ? `${n.guest}’s` : 'your'} ${day.replace(/ /g, '\u00a0')}\u00a0spot` : `For ${day.replace(/ /g, '\u00a0')}`}
-              data={{ 'data-fee-notice': n.why }}
-              onX={() => dismiss(n.id)}
-            />
-          );
-        })}
-      </>
-    );
-  }
   return (
     <>
-      {list.map((n) => (
-        <div key={n.id} className="fee-notice" data-fee-notice={n.why}>
-          <Notice tone="ok">
-            <span className="fee-notice-row">
-              <span>{feeClearedNotice(n.why, formatShortDate(n.startsAt, tz), formatPrice(n.feeCents ?? g.group.priceCents), n.creditCents > 0 ? formatPrice(n.creditCents) : null, n.guest ?? null)}</span>
-              <button type="button" className="btn small ghost" onClick={() => dismiss(n.id)}>
-                Dismiss
-              </button>
-            </span>
-          </Notice>
-        </div>
-      ))}
+      {list.map((n) => {
+        const day = formatShortDate(n.startsAt, tz);
+        const fee = formatPrice(n.feeCents ?? g.group.priceCents);
+        const credit = n.creditCents > 0 ? formatPrice(n.creditCents) : null;
+        return (
+          <AlertCard
+            key={n.id}
+            tone="blue"
+            icon="ok"
+            title={credit ? `Your ${credit} is back as credit` : n.guest ? `You no longer owe ${fee} for ${n.guest}` : `You no longer owe ${fee}`}
+            // The date never splits across lines, and "spot" stays with it (non-breaking spaces; the same words). Zip 49: a sub who took only
+            // the guest's spot says so ("Someone took Sam's Tue, Nov 3 spot").
+            sub={n.why === 'sub' ? `Someone took ${n.guest ? `${n.guest}’s` : 'your'} ${day.replace(/ /g, '\u00a0')}\u00a0spot` : `For ${day.replace(/ /g, '\u00a0')}`}
+            data={{ 'data-fee-notice': n.why }}
+            onX={() => dismiss(n.id)}
+          />
+        );
+      })}
     </>
   );
 }
@@ -1597,59 +1528,40 @@ const DEMO_PAID_TOAST = 'Demo, nothing saved. Marked paid on the copy.';
  * "I paid" / "Didn't pay?": the player marks their own payment, for one session or several. "I paid" sends the
  * amount the screen showed for each game, so a price that changed in the meantime is refused, not recorded.
  */
-function usePaid(owed: { sessionId: string; cents: number; extCents?: number }[], onChanged: () => Promise<void>, guard = false) {
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
+function usePaid(owed: { sessionId: string; cents: number; extCents?: number }[]) {
+  const [busy] = useState(false);
   const ids = owed.map((o) => o.sessionId);
   // `guard` is PLAYER_FIX1: only then can the same game have buttons in two places, so only then do they take turns.
-  const blocked = useMoneyInFlight(guard ? ids : []);
-  const instant = useInstant<GroupView>();
+  const blocked = useMoneyInFlight(ids);
+  const instantTaps = useInstant<GroupView>();
   // Zip 160: `via` is an I paid sent by Open Venmo or Copy Venmo on the Pay sheet: the same save, told how it was sent (History), sent with
   // keepalive (the phone may be handing over to the Venmo app), and quiet (no "Marked paid": the card already reads Paid; Copy has its own toast).
   async function set(paid: boolean, via?: ClaimVia) {
-    if (guard && ids.some((id) => inFlight.has(id))) return;
+    if (ids.some((id) => inFlight.has(id))) return;
     const bodyOf = (o: (typeof owed)[number]) =>
       paid ? { paid, cents: o.cents, ...(o.extCents ? { extCents: o.extCents } : {}), ...(via ? { via } : {}) } : { paid };
     const opts = via ? { keepalive: true } : {};
-    if (instant) {
-      // Instant taps (INSTANT_TAPS): "I paid" is certain, so the card reads Paid at once and the Pay card goes; a failed save puts it
-      // back. "Didn't pay?" leaves the amount to the server: the button shows it is working until the answer.
-      const done = guard ? moneyStarted(ids) : () => {};
-      // One tap can cover several games (the "Tonight: you owe" card): if some went through and then one failed, say so plainly.
-      let went = 0;
-      await instant.run({
-        key: `paid:${ids.join(',')}`,
-        patch: paid ? iPaidPatch(ids, serverNow()) : null,
-        save: async () => {
-          for (const o of owed) {
-            // Zip 31: the extra time riding on this game ("$17 due") is paid with it (extCents); none: exactly the old body.
-            await api('POST', `/api/sessions/${o.sessionId}/paid`, bodyOf(o), opts);
-            went++;
-          }
-        },
-        saved: paid ? (demoOn() ? DEMO_PAID_TOAST : via ? null : 'Marked paid') : null,
-        what: paid ? 'I paid' : "Didn’t pay",
-        failText: () => (went > 0 ? `Saved for ${went} of ${owed.length} games; the rest didn’t save. Tap again.` : null),
-      });
-      done();
-      return;
-    }
-    const done = guard ? moneyStarted(ids) : () => {};
-    setBusy(true);
-    const release = holdLive();
-    try {
-      for (const o of owed) await api('POST', `/api/sessions/${o.sessionId}/paid`, bodyOf(o), opts);
-      if (paid && (!via || demoOn())) toast(demoOn() ? DEMO_PAID_TOAST : 'Marked paid');
-      await onChanged();
-    } catch (err) {
-      if (isDemo(err)) toast(err.message);
-      else toast(err instanceof ApiError ? err.message : 'That did not work. Try again.', 'error');
-      await onChanged();
-    } finally {
-      setBusy(false);
-      done();
-      release();
-    }
+    // Instant taps (INSTANT_TAPS): "I paid" is certain, so the card reads Paid at once and the Pay card goes; a failed save puts it
+    // back. "Didn't pay?" leaves the amount to the server: the button shows it is working until the answer.
+    const done = moneyStarted(ids);
+    // One tap can cover several games (the "Tonight: you owe" card): if some went through and then one failed, say so plainly.
+    let went = 0;
+    await instantTaps.run({
+      key: `paid:${ids.join(',')}`,
+      patch: paid ? iPaidPatch(ids, serverNow()) : null,
+      save: async () => {
+        for (const o of owed) {
+          // Zip 31: the extra time riding on this game ("$17 due") is paid with it (extCents); none: exactly the old body.
+          await api('POST', `/api/sessions/${o.sessionId}/paid`, bodyOf(o), opts);
+          went++;
+        }
+      },
+      saved: paid ? (demoOn() ? DEMO_PAID_TOAST : via ? null : 'Marked paid') : null,
+      what: paid ? 'I paid' : "Didn’t pay",
+      failText: () => (went > 0 ? `Saved for ${went} of ${owed.length} games; the rest didn’t save. Tap again.` : null),
+    });
+    done();
+    return;
   }
   // `busy` is this button's own "Saving…"; `blocked` only disables (the other card is saving this game).
   return { busy, blocked, set };
@@ -1812,7 +1724,7 @@ function BlockSheet({ open, state, onClose, onPay }: { open: boolean; state: Nud
  * link, note and I paid as the owe card's Pay, with the amounts the owe card shows for those games. I paid marks those games paid
  * (waiting for the organizer, like every I paid), so a blocked player can sign up again at once.
  */
-function NudgePay({ g, games, open, onClose, onChanged }: { g: GroupView; games: GroupView['owed']; open: boolean; onClose: () => void; onChanged: () => Promise<void> }) {
+function NudgePay({ g, games, open, onClose }: { g: GroupView; games: GroupView['owed']; open: boolean; onClose: () => void; onChanged: () => Promise<void> }) {
   const tz = g.group.timezone;
   const total = games.reduce((sum, o) => sum + o.amountCents, 0);
   const note = venmoNote(
@@ -1821,8 +1733,8 @@ function NudgePay({ g, games, open, onClose, onChanged }: { g: GroupView; games:
     g.me?.name,
   );
   const pay = venmoPayUrl(g.group.venmoUrl, total, note);
-  const paid = usePaid(games.map((o) => ({ sessionId: o.sessionId, cents: o.amountCents })), onChanged, !!g.playerFix1);
-  const payTap = usePayTapped(games.map((o) => o.sessionId).join('_'), g.playerFix1 ? games.map((o) => o.sessionId) : []);
+  const paid = usePaid(games.map((o) => ({ sessionId: o.sessionId, cents: o.amountCents })));
+  const payTap = usePayTapped(games.map((o) => o.sessionId).join('_'), games.map((o) => o.sessionId));
   // The owe card's own rule: the Pay sheet only while it is on and a Venmo link is saved. Otherwise Pay brings the owe card into view
   // (its own Pay or I paid), so the Settings Apple Pay / Zelle number and a missing Venmo link are never guessed here.
   const sheetOn = !!g.paySheet && !!pay.url;
@@ -1931,21 +1843,20 @@ function useMoneyInFlight(ids: string[]): boolean {
  * when they tap. One call per game, earliest first; it stops when a call fails
  * or the credit is used up.
  */
-function useCredit(onChanged: () => Promise<void>, gameIds: string[] = [], guard = false) {
+function useCredit(onChanged: () => Promise<void>, gameIds: string[] = []) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  const blocked = useMoneyInFlight(guard ? gameIds : []);
-  const instant = useInstant();
+  const blocked = useMoneyInFlight(gameIds);
   // Set at once (state waits for a redraw), so a quick second tap is ignored instead of flashing an error.
   const working = useRef(false);
   async function use(sessionIds: string[], owedCents: number, potCents: number) {
-    if (working.current || (guard && sessionIds.some((id) => inFlight.has(id)))) return;
+    if (working.current || (sessionIds.some((id) => inFlight.has(id)))) return;
     working.current = true;
-    const done = guard ? moneyStarted(sessionIds) : () => {};
+    const done = moneyStarted(sessionIds);
     setBusy(true);
     const release = holdLive();
     // Instant taps (INSTANT_TAPS): the server decides how much credit goes where, so the tapped button shows it is working.
-    const unmark = instant ? markPressed() : () => {};
+    const unmark = markPressed();
     let used = 0;
     try {
       // A drop still waiting for Undo goes first, so the credit it gives back is there to use.
@@ -1981,12 +1892,12 @@ function useCredit(onChanged: () => Promise<void>, gameIds: string[] = [], guard
   }
   /** "Undo" under "Paid with credit": the credit goes back, the game is owed again. */
   async function undo(sessionId: string) {
-    if (working.current || (guard && inFlight.has(sessionId))) return;
+    if (working.current || (inFlight.has(sessionId))) return;
     working.current = true;
-    const done = guard ? moneyStarted([sessionId]) : () => {};
+    const done = moneyStarted([sessionId]);
     setBusy(true);
     const release = holdLive();
-    const unmark = instant ? markPressed() : () => {};
+    const unmark = markPressed();
     try {
       await api('POST', `/api/sessions/${sessionId}/undo-credit`, {});
       unmark();
@@ -2091,10 +2002,10 @@ function PayCard({ g, onChanged, enter: enterNow }: { g: GroupView; onChanged: (
     g.me?.name,
   );
   const pay = venmoPayUrl(g.group.venmoUrl, total, note);
-  const paid = usePaid(due.map((o) => ({ sessionId: o.sessionId, cents: o.amountCents })), onChanged, !!g.playerFix1);
-  const credit = useCredit(onChanged, due.map((o) => o.sessionId), !!g.playerFix1);
+  const paid = usePaid(due.map((o) => ({ sessionId: o.sessionId, cents: o.amountCents })));
+  const credit = useCredit(onChanged, due.map((o) => o.sessionId));
   // PLAYER_FIX1 on: tonight's game card has its own Pay too, so a tap here also counts for each game's own card.
-  const payTap = usePayTapped(due.map((o) => o.sessionId).join('_'), g.playerFix1 ? due.map((o) => o.sessionId) : []);
+  const payTap = usePayTapped(due.map((o) => o.sessionId).join('_'), due.map((o) => o.sessionId));
   const watchNoVenmo = useNoVenmoNote(g.group.organizerName, !!g.payNote);
   // PAY_SHEET: Pay opens a small sheet instead of jumping straight into the Venmo app.
   const [sheet, setSheet] = useState(false);
@@ -2110,18 +2021,7 @@ function PayCard({ g, onChanged, enter: enterNow }: { g: GroupView; onChanged: (
   }
   const showCredit = g.credit.usableCents > 0 && covered > 0;
   // Whenever there is credit to use, "Use credit" is the filled button and Pay is its outline twin (same as on the cards).
-  const creditCovers = showCredit;
   const busy = paid.busy || credit.busy || paid.blocked || credit.blocked;
-  const creditBtn = showCredit && (
-    <button
-      className={`btn block ${creditCovers ? 'big' : 'secondary'}`}
-      data-use-credit
-      disabled={busy}
-      onClick={() => credit.use(dueByDate.map((o) => o.sessionId), total, g.credit.usableCents)}
-    >
-      {credit.busy ? 'Saving…' : 'Use credit'}
-    </button>
-  );
   const todayKey = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: tz });
   const tonight = due.length === 1 && todayKey(due[0].startsAt) === todayKey(g.now);
   // A late fee says why: "You owe $14 for Tue, Nov 3 (late drop)" (shared/lateFees.ts rule 7).
@@ -2145,176 +2045,72 @@ function PayCard({ g, onChanged, enter: enterNow }: { g: GroupView; onChanged: (
   const who = firstNameOf(g.group.organizerName);
   // Zip 11, Alert cards: the same card as one amber action card. The same buttons with the same rules: Pay on the right (the Pay
   // sheet or Venmo, exactly as below), and I paid / Use credit as links under the title whenever the card below would show them.
-  if (g.alertCards === true) {
-    // Zip 166: with a Venmo link, no I paid on this card (the Pay sheet has its own), unless the player is marked "Pays another way" or this is a Use credit state (unchanged).
-    const iPaidLink = (!pay.url || iPaidOnCard) && (
-      <button type="button" className="ac-link" data-i-paid disabled={busy} onClick={() => paid.set(true)}>
-        {paid.busy ? 'Saving…' : 'I paid'}
-      </button>
-    );
-    const creditLink = showCredit && (
-      <button type="button" className="ac-link" data-use-credit disabled={busy} onClick={() => credit.use(dueByDate.map((o) => o.sessionId), total, g.credit.usableCents)}>
-        {credit.busy ? 'Saving…' : 'Use credit'}
-      </button>
-    );
-    const several = due.length > 1;
-    const lateList = several && due.some((o) => o.lateFee || detail(o));
-    // Zip 16 (AFTER_GAME_CARD): one game that owes more after Finalize reads "You owe $2 more" / "Tue, Nov 3: final price $11 (5 played)".
-    const more = !several ? oweMoreText(due[0], (iso) => formatShortDate(iso, tz), formatPrice) : null;
-    return (
-      <AlertCard
-        as="section"
-        tone="amber"
-        icon="owe"
-        className={enter ? 'm-enter' : ''}
-        label="Payment"
-        titleAs="h2"
-        data={{ 'data-pay-card': true }}
-        title={<RollText text={more ? more.title : title} />}
-        sub={
-          more ? (
-            more.sub
-          ) : nudgeWords ? (
-            <span className="nudge-owe-line" data-nudge-line>
-              {nudgeLine}
-            </span>
-          ) : several ? (
-            <>
-              {due.length} games
-              {lateList && (
-                <span className="ac-sub-list">
-                  {' · '}
-                  {due.map((o) => `${formatShortDate(o.startsAt, tz)}${why(o)} ${formatPrice(o.amountCents)}`).join(', ')}
-                </span>
-              )}
-            </>
-          ) : detail(due[0]) ? (
-            `${formatPrice(due[0].amountCents)}, ${detail(due[0])}`
-          ) : undefined
-        }
-        links={
-          pay.url ? (
-            iPaidLink || creditLink ? (
-              <>
-                {iPaidLink}
-                {creditLink}
-              </>
-            ) : undefined
-          ) : creditLink || undefined
-        }
-        action={
-          pay.url ? (
-            <a
-              className="ac-btn"
-              href={pay.url}
-              data-app-href={pay.appUrl ?? undefined}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={`Pay ${formatPrice(total)} with Venmo`}
-              data-pay
-              onClick={(e) => {
-                if (sheetOn) {
-                  e.preventDefault();
-                  setSheet(true);
-                  return;
-                }
-                payTap.mark();
-                watchNoVenmo(pay);
-                openVenmo(e, pay);
-              }}
-            >
-              Pay
-            </a>
-          ) : (
-            <button type="button" className="ac-btn" data-i-paid disabled={busy} onClick={() => paid.set(true)}>
-              {paid.busy ? 'Saving…' : 'I paid'}
-            </button>
-          )
-        }
-      >
-        {adjustNote && (
-          <p className="ac-sub ac-extra" data-adjust-note>
-            <b>Credit adjusted: {signedPrice(adjustNote.deltaCents)}</b>
-            {adjustNote.note && <span> · {adjustNote.note}</span>}
-          </p>
-        )}
-        {!pay.url && <p className="ac-sub ac-extra">Pay {who} however you usually do.</p>}
-        {pay.url && !pay.prefilled && (
-          <div className="ac-sub ac-extra ac-note-row">
-            <span>
-              Send {formatPrice(total)} with the note <strong>{note}</strong>
-            </span>
-            <button type="button" className="ac-link" onClick={async () => ((await copyText(note)) ? toast('Note copied') : toast("Couldn’t copy the note.", 'error'))}>
-              Copy note
-            </button>
-          </div>
-        )}
-        {sheetOn && (
-          <PaySheet
-            g={g}
-            open={sheet}
-            onClose={() => setSheet(false)}
-            cents={total}
-            pay={pay}
-            onTapPay={payTap.mark}
-            busy={busy}
-            saving={paid.busy}
-            onPaid={() => {
-              setSheet(false);
-              void paid.set(true);
-            }}
-            onClaim={(via) => {
-              setSheet(false);
-              void paid.set(true, via);
-            }}
-          />
-        )}
-      </AlertCard>
-    );
-  }
+  // Zip 166: with a Venmo link, no I paid on this card (the Pay sheet has its own), unless the player is marked "Pays another way" or this is a Use credit state (unchanged).
+  const iPaidLink = (!pay.url || iPaidOnCard) && (
+    <button type="button" className="ac-link" data-i-paid disabled={busy} onClick={() => paid.set(true)}>
+      {paid.busy ? 'Saving…' : 'I paid'}
+    </button>
+  );
+  const creditLink = showCredit && (
+    <button type="button" className="ac-link" data-use-credit disabled={busy} onClick={() => credit.use(dueByDate.map((o) => o.sessionId), total, g.credit.usableCents)}>
+      {credit.busy ? 'Saving…' : 'Use credit'}
+    </button>
+  );
+  const several = due.length > 1;
+  const lateList = several && due.some((o) => o.lateFee || detail(o));
+  // Zip 16 (AFTER_GAME_CARD): one game that owes more after Finalize reads "You owe $2 more" / "Tue, Nov 3: final price $11 (5 played)".
+  const more = !several ? oweMoreText(due[0], (iso) => formatShortDate(iso, tz), formatPrice) : null;
   return (
-    <section className={`card pay-card${enter ? ' m-enter' : ''}`} aria-label="Payment">
-      <h2>
-        <RollText text={title} />
-      </h2>
-      {nudgeWords ? (
-        <p className="small nudge-owe-line" data-nudge-line>
-          {nudgeLine}
-        </p>
-      ) : due.length > 1 ? (
-        <ul className="pay-list">
-          {due.map((o) => (
-            <li key={o.sessionId}>
-              {formatShortDate(o.startsAt, tz)}
-              {why(o)}: <RollText text={formatPrice(o.amountCents)} />
-              {detail(o) && <span className="muted"> ({detail(o)})</span>}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        detail(due[0]) && (
-          <p className="small">
-            {formatPrice(due[0].amountCents)}, {detail(due[0])}
-          </p>
-        )
-      )}
-      {adjustNote && (
-        <p className="small pay-adjusted" data-adjust-note>
-          <b>{adjustedPlayerLine(adjustNote.deltaCents, g.group.organizerName)}</b>
-          {adjustNote.note && <span>{adjustNote.note}</span>}
-        </p>
-      )}
-      {/* Pay, and a quiet "I paid" right with it for anyone who paid another way (Apple Cash, cash). */}
-      {pay.url ? (
-        <>
-          {creditCovers && creditBtn}
+    <AlertCard
+      as="section"
+      tone="amber"
+      icon="owe"
+      className={enter ? 'm-enter' : ''}
+      label="Payment"
+      titleAs="h2"
+      data={{ 'data-pay-card': true }}
+      title={<RollText text={more ? more.title : title} />}
+      sub={
+        more ? (
+          more.sub
+        ) : nudgeWords ? (
+          <span className="nudge-owe-line" data-nudge-line>
+            {nudgeLine}
+          </span>
+        ) : several ? (
+          <>
+            {due.length} games
+            {lateList && (
+              <span className="ac-sub-list">
+                {' · '}
+                {due.map((o) => `${formatShortDate(o.startsAt, tz)}${why(o)} ${formatPrice(o.amountCents)}`).join(', ')}
+              </span>
+            )}
+          </>
+        ) : detail(due[0]) ? (
+          `${formatPrice(due[0].amountCents)}, ${detail(due[0])}`
+        ) : undefined
+      }
+      links={
+        pay.url ? (
+          iPaidLink || creditLink ? (
+            <>
+              {iPaidLink}
+              {creditLink}
+            </>
+          ) : undefined
+        ) : creditLink || undefined
+      }
+      action={
+        pay.url ? (
           <a
-            className={`btn block ${creditCovers ? 'secondary' : 'big'}`}
+            className="ac-btn"
             href={pay.url}
             data-app-href={pay.appUrl ?? undefined}
             target="_blank"
             rel="noopener noreferrer"
             aria-label={`Pay ${formatPrice(total)} with Venmo`}
+            data-pay
             onClick={(e) => {
               if (sheetOn) {
                 e.preventDefault();
@@ -2326,23 +2122,31 @@ function PayCard({ g, onChanged, enter: enterNow }: { g: GroupView; onChanged: (
               openVenmo(e, pay);
             }}
           >
-            Pay with Venmo
+            Pay
           </a>
-          {!creditCovers && creditBtn}
-          {iPaidOnCard && (
-            <button className="btn block secondary" disabled={busy} onClick={() => paid.set(true)}>
-              {paid.busy ? 'Saving…' : 'I paid'}
-            </button>
-          )}
-        </>
-      ) : (
-        <>
-          {creditCovers && creditBtn}
-          <button className={`btn block ${creditCovers ? 'secondary' : 'big'}`} disabled={busy} onClick={() => paid.set(true)}>
+        ) : (
+          <button type="button" className="ac-btn" data-i-paid disabled={busy} onClick={() => paid.set(true)}>
             {paid.busy ? 'Saving…' : 'I paid'}
           </button>
-          {!creditCovers && creditBtn}
-        </>
+        )
+      }
+    >
+      {adjustNote && (
+        <p className="ac-sub ac-extra" data-adjust-note>
+          <b>Credit adjusted: {signedPrice(adjustNote.deltaCents)}</b>
+          {adjustNote.note && <span> · {adjustNote.note}</span>}
+        </p>
+      )}
+      {!pay.url && <p className="ac-sub ac-extra">Pay {who} however you usually do.</p>}
+      {pay.url && !pay.prefilled && (
+        <div className="ac-sub ac-extra ac-note-row">
+          <span>
+            Send {formatPrice(total)} with the note <strong>{note}</strong>
+          </span>
+          <button type="button" className="ac-link" onClick={async () => ((await copyText(note)) ? toast('Note copied') : toast("Couldn’t copy the note.", 'error'))}>
+            Copy note
+          </button>
+        </div>
       )}
       {sheetOn && (
         <PaySheet
@@ -2364,28 +2168,7 @@ function PayCard({ g, onChanged, enter: enterNow }: { g: GroupView; onChanged: (
           }}
         />
       )}
-      {!pay.url && <p className="small muted">Pay {who} however you usually do.</p>}
-      {pay.url && !pay.prefilled && (
-        <div className="venmo-note">
-          <span className="small">
-            Send {formatPrice(total)} with the note <strong>{note}</strong>
-          </span>
-          <button className="btn small secondary" onClick={async () => ((await copyText(note)) ? toast('Note copied') : toast("Couldn’t copy the note.", 'error'))}>
-            Copy note
-          </button>
-        </div>
-      )}
-    </section>
-  );
-}
-
-/** The organizer's small plain holiday note ("Election Day \u00b7 check hours"). Players no longer see holidays. */
-export function HolidayPill({ name, venueNote, confirmed }: { name: string; venueNote?: boolean; confirmed?: boolean }) {
-  return (
-    <span className="holiday">
-      {name}
-      {venueNote && !confirmed ? ' · check hours' : ''}
-    </span>
+    </AlertCard>
   );
 }
 
@@ -2486,7 +2269,6 @@ const noteLook = (text: string) => (text.trim().length <= NOTE_PILL_MAX ? 'note-
 function RowPay({
   g,
   s,
-  onTop,
   onChanged,
   drop,
 }: {
@@ -2500,16 +2282,14 @@ function RowPay({
   // Zip 31 "Extended time": the extra time owed rides on this game when it is the one the server picked ("$17 due", "incl. $3 extension").
   const extCents = g.extension && g.extension.nextSessionId === s.id && mine.paymentStatus !== 'paid' && mine.oweCents > 0 ? g.extension.owedCents : 0;
   const dueCents = mine.oweCents + extCents;
-  const paid = usePaid([{ sessionId: s.id, cents: mine.oweCents, ...(extCents > 0 ? { extCents } : {}) }], onChanged, !!g.playerFix1);
-  const credit = useCredit(onChanged, [s.id], !!g.playerFix1);
+  const paid = usePaid([{ sessionId: s.id, cents: mine.oweCents, ...(extCents > 0 ? { extCents } : {}) }]);
+  const credit = useCredit(onChanged, [s.id]);
   const payTap = usePayTapped(s.id);
   const watchNoVenmo = useNoVenmoNote(g.group.organizerName, !!g.payNote);
   const rowToast = useToast();
   const busy = paid.busy || credit.busy || paid.blocked || credit.blocked;
   // PAY_SHEET: Pay opens a small sheet instead of jumping straight into the Venmo app.
   const [sheet, setSheet] = useState(false);
-  // PLAYER_FIX1 off: the card at the top takes over the buttons on game day, as always.
-  const chipOnly = onTop && !g.playerFix1;
   // Zip 179 (Alex): paid, then a guest was added: the card keeps saying what is paid and Pay comes back for the rest.
   const claimShort = mine.paymentStatus === 'paid' && mine.claimCents !== undefined && mine.oweCents > 0;
   if (mine.paymentStatus === 'paid' && !claimShort) {
@@ -2579,21 +2359,6 @@ function RowPay({
       )}
     </span>
   );
-  if (chipOnly) {
-    return (
-      <div className="sched-money stacked">
-        {left ? (
-          <span className="chip-pair">
-            {creditChip}
-            {chip}
-          </span>
-        ) : (
-          chip
-        )}
-        <span className="inline-links">{drop}</span>
-      </div>
-    );
-  }
   const pay = venmoPayUrl(g.group.venmoUrl, dueCents, venmoNote(s.startsAt, g.group.timezone, g.me?.name) + (extCents > 0 ? ' + extra time' : ''));
   const filled = 'btn pay-btn';
   const outline = 'btn pay-btn outline';
@@ -2821,43 +2586,22 @@ export function ScheduleRow({
 
   async function run(path: string, label: (data: any) => string, patch?: (v: GroupView) => GroupView, body: Record<string, unknown> = {}) {
     if (working.current) return;
-    if (instantTaps) {
-      // Instant taps (INSTANT_TAPS): a drop sent now is the server's call (late fees, credit), so the tapped button shows it is
-      // working. A failed save puts the screen back with a plain toast.
-      working.current = true;
-      setAskOut(false);
-      const release = holdLive();
-      const what = path === 'withdraw' ? 'Drop out' : undefined;
-      // Zip 51 (F-16): a drop whose money changed is not an error: the dialog comes back with the real words (no toast for it).
-      const res = await instantTaps.run({ key: `seat:${s.id}`, patch: patch ?? null, save: () => api<any>('POST', `/api/sessions/${s.id}/${path}`, body), saved: label, what, quietFail: path === 'withdraw' });
-      working.current = false;
-      release();
-      if (res.status === 'failed' && path === 'withdraw') {
-        if (isDropChanged(res.error)) await askAgain();
-        else if (isDemo(res.error)) toast((res.error as Error).message);
-        else toast(failureWords(res.error, what), 'error');
-      }
-      return;
-    }
+    // Instant taps (INSTANT_TAPS): a drop sent now is the server's call (late fees, credit), so the tapped button shows it is
+    // working. A failed save puts the screen back with a plain toast.
     working.current = true;
-    setBusy(true);
+    setAskOut(false);
     const release = holdLive();
-    let again = false;
-    try {
-      toast(label(await api<any>('POST', `/api/sessions/${s.id}/${path}`, body)));
-      await onChanged();
-    } catch (err) {
-      if (path === 'withdraw' && isDropChanged(err)) again = true;
-      else if (isDemo(err)) toast(err.message);
-      else toast(err instanceof ApiError ? err.message : 'That did not work. Try again.', 'error');
-      if (!again) await onChanged();
-    } finally {
-      working.current = false;
-      setBusy(false);
-      setAskOut(false);
-      release();
+    const what = path === 'withdraw' ? 'Drop out' : undefined;
+    // Zip 51 (F-16): a drop whose money changed is not an error: the dialog comes back with the real words (no toast for it).
+    const res = await instantTaps.run({ key: `seat:${s.id}`, patch: patch ?? null, save: () => api<any>('POST', `/api/sessions/${s.id}/${path}`, body), saved: label, what, quietFail: path === 'withdraw' });
+    working.current = false;
+    release();
+    if (res.status === 'failed' && path === 'withdraw') {
+      if (isDropChanged(res.error)) await askAgain();
+      else if (isDemo(res.error)) toast((res.error as Error).message);
+      else toast(failureWords(res.error, what), 'error');
     }
-    if (again) await askAgain();
+    return;
   }
 
   // Zip 51 (F-16): a dialog asked again for a seat that is gone by then (someone else's tap took it out) closes for good.
@@ -2923,7 +2667,7 @@ export function ScheduleRow({
     const release = holdLive();
     if (instant) setOverlay(s.id, 'join');
     // Instant taps (INSTANT_TAPS): a full game or the waitlist is the server's call, so the button shows it is working.
-    const unmark = !instant && instantTaps ? markPressed() : () => {};
+    const unmark = !instant ? markPressed() : () => {};
     try {
       await sendDropsBeforeJoin(s.id);
       joinToast(s.id, before, await nudgeJoin(s.id, !!nudge && !nudge.state.blocked), isNoCourt(s));
@@ -3025,7 +2769,7 @@ export function ScheduleRow({
   // The court on the tile's border and the time under it (always on; only the moved-game notice has a switch).
   const ts: TsKind | null = tsKind(court.kind);
   const flip = useCourtFlip(s.id, ts);
-  const asking = !held && !!s.timeAsk && g.timeShift !== false && inSession && open;
+  const asking = !held && !!s.timeAsk && inSession && open;
   useEffect(() => {
     if (!asking) return undefined;
     return registerCant(s.id, () => {
@@ -3056,10 +2800,7 @@ export function ScheduleRow({
   const gameDay = isGameDayCard(g, s, !s.canceled && isTodayWord(playerDay(s.startsAt, tz, nowMs).word));
   // Zip 7 switches. TONIGHT_GLOW: the tile wears TONIGHT (or TODAY) on game day (Eastern calendar days); Zip 111: a game tomorrow wears the soft
   // green band with TMRW (Zip 145, playerTileDay). PLAYER_CARDS_SIMPLE: no court words or dot.
-  const dayTag: TileDay | undefined = g.tonightGlow === true ? (gameDay ? 'tonight' : playerTileDay(s.startsAt, tz, nowMs, open && !s.canceled)) : undefined;
-  const simple = g.playerCardsSimple === true;
-  // Zip 9, CARD_TIME_BUTTONS: the start and the length under the tile, and one joined Calendar | Directions button instead of the icon.
-  const cardButtons = g.cardTimeButtons === true;
+  const dayTag: TileDay | undefined = (gameDay ? 'tonight' : playerTileDay(s.startsAt, tz, nowMs, open && !s.canceled));
   // Zip 10's card look (the only look since Zip 113): no count text (only the circles, one row), the people icon before the names, the
   // content centered to the date tile, a filled I'm in; a LATER game is a smaller tinted card with the same slots.
   useTileCenter(rowRef, true);
@@ -3154,12 +2895,11 @@ export function ScheduleRow({
       : null;
 
   // The status line: "You're in · Court booked", the court word with a dot, or Canceled (with the organizer's reason).
-  const courtWord = <span>{court.playerText}</span>;
   let status: ReactNode;
   // A canceled game's reason is shown like a comment: a pill when the reason is short, a soft box when it is long (same words as before).
   const reasonShown = s.canceled && s.courtState !== 'not_opened' && !!s.cancelReason;
   if (s.canceled) status = <span className={`st-canceled${reasonShown ? ` ${noteLook(s.cancelReason!)}` : ''}`}>{s.courtState === 'not_opened' ? court.playerText : s.cancelReason ? `Canceled - ${s.cancelReason}` : 'Canceled'}</span>;
-  else if (isIn && simple)
+  else if (isIn)
     // PLAYER_CARDS_SIMPLE: "You're in" and the calendar icon, nothing about the court (Zip 121b: also on the organizer's auto-in games).
     status = (
       <>
@@ -3169,27 +2909,7 @@ export function ScheduleRow({
         <span className="st-tail">{exitBtn}</span>
       </>
     );
-  else if (simple) status = null;
-  else if (isIn)
-    status = (
-      <>
-        <span className="st-lead">
-          <strong className="st-in">You’re in</strong>
-          <span className="st-sep">·</span>
-        </span>
-        <span className="st-tail">
-          <span className="court-status">{courtWord}</span>
-          {exitBtn}
-        </span>
-      </>
-    );
-  else
-    status = (
-      <span className="court-status">
-        <span className="court-dot" aria-hidden="true" />
-        {courtWord}
-      </span>
-    );
+  else status = null;
 
   // Zip 76: a game at the most it can hold (12, no waitlist) says Full; the I'm in it replaces would always be refused.
   const joinBtn = autoIn ? null : notIn && s.atLimit ? (
@@ -3246,29 +2966,16 @@ export function ScheduleRow({
           const t = cardTime(s.startsAt, s.endsAt, tz, g.group.usualMinutes);
           // CARD_TIME_BUTTONS: the start, and under it a smaller gray line with the length ("2 hours", "1.5 hours"), on every card.
           // The game day card always has both lines ("7:30 PM", "2 hours"), as in the approved mock.
-          if (cardButtons || gameDay) {
-            const length = lengthWords(gameMinutes(s.startsAt, s.endsAt));
-            return (
-              <div className={`sched-time z9-time${tsClass(ts, flip)}`} data-sched-time data-ts={ts ?? undefined}>
-                <span aria-hidden="true">{tsTime(t.start, ts)}</span>
-                {length && (
-                  <span className="z9-length" aria-hidden="true" data-length>
-                    {length}
-                  </span>
-                )}
-                {/* Zip 172: a 2-court game says so, quietly, under the length (never "1 court"). */}
-                {s.courts === 2 && (
-                  <span className="z9-length" aria-hidden="true" data-courts-label>
-                    2 courts
-                  </span>
-                )}
-              </div>
-            );
-          }
+          const length = lengthWords(gameMinutes(s.startsAt, s.endsAt));
           return (
-            <div className={`sched-time${t.end ? ' range' : ''}${tsClass(ts, flip)}`} data-sched-time data-ts={ts ?? undefined}>
+            <div className={`sched-time z9-time${tsClass(ts, flip)}`} data-sched-time data-ts={ts ?? undefined}>
               <span aria-hidden="true">{tsTime(t.start, ts)}</span>
-              {t.end && <span aria-hidden="true">{'\u2013'}{t.end}</span>}
+              {length && (
+                <span className="z9-length" aria-hidden="true" data-length>
+                  {length}
+                </span>
+              )}
+              {/* Zip 172: a 2-court game says so, quietly, under the length (never "1 court"). */}
               {s.courts === 2 && (
                 <span className="z9-length" aria-hidden="true" data-courts-label>
                   2 courts
@@ -3287,7 +2994,7 @@ export function ScheduleRow({
       <div className="sched-body" ref={bodyRef}>
         {status !== null && (
           <div className="sched-head">
-            <div className={`sched-status court-${court.kind}${cardButtons && isIn && open ? ' z9-status' : ''}`} data-court={court.kind}>
+            <div className={`sched-status court-${court.kind}${isIn && open ? ' z9-status' : ''}`} data-court={court.kind}>
               {status}
             </div>
           </div>
@@ -3500,14 +3207,14 @@ export function SavedTop({ saved, skinLogo }: { saved: SavedScreen; skinLogo?: R
 export function SavedScreenView({ saved }: { saved: SavedScreen }) {
   const v = courtDisplay(saved.view);
   // The same <html> markers the live screen sets (Card cleanup, Tonight glow, Color cleanup, Simpler cards), so the cards look the same.
-  useZip7Root(saved.view);
+  useZip7Root('all');
   setSiteDismissals(v.me?.id ?? '', v.dismissed);
   const tz = v.group.timezone;
   const nowMs = Date.parse(v.now);
   const mineOnly = storageGet(FILTER_KEY) === 'mine';
   const filtered = mineOnly ? v.sessions.filter(isMineGame) : v.sessions;
   const later = (s: PlayerSessionView) => weekTier(s.startsAt, nowMs, tz) === 'later';
-  const shown = v.homeCollapse ? filtered.filter((s) => !later(s)) : filtered.slice(0, SHOW_FIRST);
+  const shown = filtered.filter((s) => !later(s));
   const layout = saved.layout && typeof window !== 'undefined' && saved.layout.width === window.innerWidth && Array.isArray(saved.layout.items) ? saved.layout : null;
   const t = v.tournament;
   const folded = t?.day?.today === true;
@@ -3533,13 +3240,11 @@ export function SavedScreenView({ saved }: { saved: SavedScreen }) {
   if (layout) {
     // The live list as it was, piece for piece: a game the copy may not show (ended since) keeps its room as a soft shimmer.
     // As a fresh page load draws it, though: Home collapse folds the later games again, and otherwise only the first 6 cards show.
-    let cardsSeen = 0;
     let inLater = false;
     const items = layout.items.filter((it) => {
       if (it.kind === 'line') inLater = it.tier === 'later';
-      if (v.homeCollapse && inLater) return false;
-      if (it.kind === 'card' && !v.homeCollapse && ++cardsSeen > SHOW_FIRST) return false;
-      return !(it.kind === 'line' && !v.homeCollapse && cardsSeen >= SHOW_FIRST);
+      if (inLater) return false;
+      return true;
     });
     let tagged = false;
     let topGiven = false;
@@ -3665,13 +3370,13 @@ export function SavedScreenView({ saved }: { saved: SavedScreen }) {
               </button>
             </div>
           )}
-          <div className={`schedule saved-copy${v.playerFix1 ? ' pf1' : ''}`} data-saved-copy inert aria-busy="true">
+          <div className="schedule saved-copy pf1" data-saved-copy inert aria-busy="true">
             {rows.length === 0 && <div className="week-break tier-next filter-only">{tag}</div>}
             {body}
           </div>
-          {(v.homeCollapse ? filtered.some(later) : filtered.length > SHOW_FIRST) && (
-            <button type="button" className="btn ghost block" inert data-later-toggle={v.homeCollapse ? '' : undefined} aria-expanded={false}>
-              {v.homeCollapse ? 'More games' : `More games (${filtered.length - SHOW_FIRST})`}
+          {(filtered.some(later)) && (
+            <button type="button" className="btn ghost block" inert data-later-toggle="" aria-expanded={false}>
+              More games
             </button>
           )}
           <div className="page-end" aria-hidden="true" />

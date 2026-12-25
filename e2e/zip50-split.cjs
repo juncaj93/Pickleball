@@ -6,10 +6,10 @@
  * /admin and /admin?... -> admin.html; /admin/ and /admin.html -> 308 to /admin with the ?... kept; a missing /assets/ file -> 404;
  * anything else -> the page. The fake world is the small preview world (scripts/load-small-local.ts), on its own database file.
  * Checks:
- *  1. Signed out: /admin shows the PIN screen and every organizer answer the page got was 401; /admin/?lastscreenadmin=on lands on
- *     /admin?lastscreenadmin=on (308, ?... kept) and the phone remembers the private link; /admin.html lands on /admin.
+ *  1. Signed out: /admin shows the PIN screen and every organizer answer the page got was 401; /admin/?venmorequest=on lands on
+ *     /admin?venmorequest=on (308, ?... kept) and the phone remembers the private link; /admin.html lands on /admin.
  *  2. Organizer: /admin/, /admin?unpaid=<game> (Telegram 1's link opens the "Text who hasn't paid" sheet when Second Chance is on),
- *     /admin?playersredo=on&venmorequest=on (remembered), View as a player from the organizer screens.
+ *     /admin?adjustcredit=on&venmorequest=on (remembered), View as a player from the organizer screens.
  *  3. A private link on /admin works even when the organizer file never arrives (the player download reads it first): one reload, then
  *     Try again, and the link is remembered.
  *  4. Player links never fetch an organizer file: /?as=Parker, /g/<the group key>, /go/..., /gt/preview, /setup, /t/abc.
@@ -187,14 +187,14 @@ async function main() {
     await ctx.close();
   });
 
-  await check('signed out, /admin/?lastscreenadmin=on: 308 to /admin with the ?... kept, the PIN screen, the link remembered', async () => {
+  await check('signed out, /admin/?venmorequest=on: 308 to /admin with the ?... kept, the PIN screen, the link remembered', async () => {
     const { ctx, page } = await phone();
-    await page.goto(SITE + '/admin/?lastscreenadmin=on');
+    await page.goto(SITE + '/admin/?venmorequest=on');
     await page.getByText(/PIN/).first().waitFor({ timeout: 30000 });
     const u = new URL(page.url());
-    assert(u.pathname === '/admin' && u.search === '?lastscreenadmin=on', `landed on ${u.pathname}${u.search}`);
-    assert(page.redirects.some((r) => /^\/admin\/\?lastscreenadmin=on 308 \/admin\?lastscreenadmin=on$/.test(r)), page.redirects.join(' | '));
-    assert((await local(page, 'pb_lastscreenadmin')) === 'on', 'the private link was not remembered');
+    assert(u.pathname === '/admin' && u.search === '?venmorequest=on', `landed on ${u.pathname}${u.search}`);
+    assert(page.redirects.some((r) => /^\/admin\/\?venmorequest=on 308 \/admin\?venmorequest=on$/.test(r)), page.redirects.join(' | '));
+    assert((await local(page, 'pb_venmo_request')) === 'on', 'the private link was not remembered');
     assert(page.errors.length === 0, page.errors.join(' | '));
     await ctx.close();
   });
@@ -232,15 +232,15 @@ async function main() {
     await ctx.close();
   });
 
-  await check('organizer, /admin?playersredo=on&venmorequest=on: the dashboard, both private links remembered', async () => {
+  await check('organizer, /admin?adjustcredit=on&venmorequest=on: the dashboard, both private links remembered', async () => {
     const { ctx, page } = await phone({ organizer: true });
-    await page.goto(SITE + '/admin?playersredo=on&venmorequest=on');
+    await page.goto(SITE + '/admin?adjustcredit=on&venmorequest=on');
     await page.locator('nav.tabbar').waitFor({ timeout: 30000 });
-    assert((await local(page, 'pb_playersredo')) === 'on', 'playersredo not remembered');
+    assert((await local(page, 'pb_adjust_credit')) === 'on', 'adjustcredit not remembered');
     assert((await local(page, 'pb_venmo_request')) === 'on', 'venmorequest not remembered');
-    await page.goto(SITE + '/admin?playersredo=off&venmorequest=off');
+    await page.goto(SITE + '/admin?adjustcredit=off&venmorequest=off');
     await page.locator('nav.tabbar').waitFor({ timeout: 30000 });
-    assert((await local(page, 'pb_playersredo')) === null && (await local(page, 'pb_venmo_request')) === null, '=off did not end them');
+    assert((await local(page, 'pb_adjust_credit')) === null && (await local(page, 'pb_venmo_request')) === null, '=off did not end them');
     assert(page.errors.length === 0, page.errors.join(' | '));
     await ctx.close();
   });

@@ -1,9 +1,6 @@
-import { useId, useRef, useState } from 'react';
+import { useId, useState } from 'react';
 import type { AdminDashboard } from '../../../shared/api';
-import { ApiError } from '../../lib';
-import { useToast } from '../../ui';
 import { useInstant } from '../../InstantTaps';
-import type { AdminCtx } from '../Admin';
 import { applyOps, opKey, type ReworkOp } from './reworkOptimistic';
 
 /** Extras for one tap, used only with instant taps on (INSTANT_TAPS). */
@@ -31,44 +28,24 @@ export interface ActOptions {
  * ignored, other taps still work and save in order, and a failure puts the screen back with a plain toast. `busy` stays false then, so
  * nothing else on the screen is grayed out while one tap saves.
  */
-export function useAction(ctx: AdminCtx) {
-  const toast = useToast();
+export function useAction() {
   const instant = useInstant<AdminDashboard>();
   const id = useId();
-  const [busy, setBusy] = useState(false);
+  const [busy] = useState(false);
   // Set at once (state waits for a redraw), so a quick second tap is ignored instead of flashing an error.
-  const working = useRef(false);
   async function run(fn: () => Promise<unknown>, success?: string, opts: ActOptions = {}) {
-    if (instant) {
-      if (opts.undo && success) {
-        // Held for its Undo window: drawn now, answered now; the save (and onSaved) come 5 seconds later unless Undo is tapped.
-        void instant
-          .run({ key: `act${id}:${opts.key ?? success}`, patch: opts.patch ?? null, save: fn, saved: success, what: opts.what, press: opts.press, undo: true })
-          .then((res) => {
-            if (res.status === 'ok') opts.onSaved?.();
-          });
-        return true;
-      }
-      const res = await instant.run({ key: `act${id}:${opts.key ?? success ?? ''}`, patch: opts.patch ?? null, save: fn, saved: success, what: opts.what, press: opts.press });
-      if (res.status === 'ok') opts.onSaved?.();
-      return res.status === 'ok';
-    }
-    if (working.current) return false;
-    working.current = true;
-    setBusy(true);
-    try {
-      await fn();
-      await ctx.reload();
-      if (success) toast(success);
-      opts.onSaved?.();
+    if (opts.undo && success) {
+      // Held for its Undo window: drawn now, answered now; the save (and onSaved) come 5 seconds later unless Undo is tapped.
+      void instant
+        .run({ key: `act${id}:${opts.key ?? success}`, patch: opts.patch ?? null, save: fn, saved: success, what: opts.what, press: opts.press, undo: true })
+        .then((res) => {
+          if (res.status === 'ok') opts.onSaved?.();
+        });
       return true;
-    } catch (err) {
-      toast(err instanceof ApiError ? err.message : 'That did not work. Try again.', 'error');
-      return false;
-    } finally {
-      working.current = false;
-      setBusy(false);
     }
+    const res = await instant.run({ key: `act${id}:${opts.key ?? success ?? ''}`, patch: opts.patch ?? null, save: fn, saved: success, what: opts.what, press: opts.press });
+    if (res.status === 'ok') opts.onSaved?.();
+    return res.status === 'ok';
   }
   /** Is a tap from this helper still saving? (`key` exactly as passed to run.) Always false with instant taps off. */
   const pending = (key = '') => !!instant?.busy(`act${id}:${key}`);
@@ -79,11 +56,10 @@ export function useAction(ctx: AdminCtx) {
  * A money tap whose result is certain (Mark paid, Unmark, Undo credit, Clear, Reopen), drawn at once the same way the Money page draws
  * it (reworkOptimistic.ts): one key per row, so a second tap on that row waits and another row still works.
  */
-export function opTap(op: ReworkOp, what?: string, undo?: boolean): ActOptions {
+export function opTap(op: ReworkOp, what?: string): ActOptions {
   // Unmark and Unmark credit would have to work out what the person owes again (credit math): that is the server's to say, so those
   // only show the tapped button working. Mark paid (owes nothing after), Clear (owes nothing), Reopen and Hide are certain.
-  const certain = op.kind === 'paid' || op.kind === 'clear' || op.kind === 'reopen' || op.kind === 'hide';
   // With Undo (ADMIN_UNDO) the save waits 5 seconds, so every money tap is drawn at once (an Unmark too: the same picture the Money page
   // draws); the server's answer replaces it once it saves.
-  return { key: opKey(op), patch: certain || undo ? (d) => applyOps(d, [op]) : undefined, what, ...(undo ? { undo: true } : {}) };
+  return { key: opKey(op), patch: (d) => applyOps(d, [op]), what, undo: true };
 }

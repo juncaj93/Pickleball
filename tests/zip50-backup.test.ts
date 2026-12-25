@@ -116,7 +116,7 @@ describe('Zip 50: the backup holds the switches, price locks, alert settings and
     // Zip 178: closed alerts stay out too (90 days; losing them only shows an old alert once more).
     // The world really has what the old file lost.
     expect(locksBefore.length).toBe(11);
-    expect(switchesBefore.length).toBeGreaterThan(10);
+    expect(switchesBefore.length).toBeGreaterThan(8);
     for (const task of ['venue_paid', 'christmas_skin']) expect(switchesBefore.some((r) => String(r.task).startsWith(task)), task).toBe(true);
     expect(switchesBefore.some((r) => r.kind === 'off'), 'Smart alerts off').toBe(true);
     expect(rowsOf(source, 'organizer_alerts')).toHaveLength(1);

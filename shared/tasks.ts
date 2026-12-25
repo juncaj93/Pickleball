@@ -109,12 +109,6 @@ export interface TaskOptions {
   defaultDeadlineHours: number;
   links: TaskLinks;
   /**
-   * TEXTS_R2 is on (shared/textsR2.ts): "Tomorrow:" style day words, the booking heads-up at 6:55 AM, the booking reminder only
-   * for a game still "not booked", no game-day check, "no court yet" 30 minutes before cancel-by (never before 7:00 AM). Off or
-   * missing: every alert is exactly what it always was.
-   */
-  textsR2?: boolean;
-  /**
    * Zip 123 ALERTS_CLEANUP is on (shared/alertsCleanup.ts): the cancel warning comes in steps (early 24 hours before cancel-by, the last call
    * 10 hours before, the follow-up 30 minutes after) with the game's day and time in plain words, and "no court yet" and "finalize who played"
    * send no Telegram (their cards stay). Off or missing: every alert is exactly what it always was.
@@ -196,7 +190,7 @@ export function deadlineMsOf(s: Pick<TaskSession, 'startsAt' | 'cancellationDead
 }
 
 /** All of a game's task times, for the card, the alerts and the tests. */
-export function taskTimes(s: Pick<TaskSession, 'startsAt' | 'endsAt' | 'cancellationDeadlineAt'>, o: Pick<TaskOptions, 'tz' | 'defaultDeadlineHours' | 'bookingLeadDays' | 'textsR2'>) {
+export function taskTimes(s: Pick<TaskSession, 'startsAt' | 'endsAt' | 'cancellationDeadlineAt'>, o: Pick<TaskOptions, 'tz' | 'defaultDeadlineHours' | 'bookingLeadDays'>) {
   const deadline = deadlineMsOf(s, o.defaultDeadlineHours);
   const cancelWarning = wallShift(deadline, o.tz, -CANCEL_WARNING_BEFORE_DEADLINE_MIN);
   // Zip 123 (ALERTS_CLEANUP): the early cancel warning, 24 hours before the game's own cancel-by on the wall clock.
@@ -208,10 +202,10 @@ export function taskTimes(s: Pick<TaskSession, 'startsAt' | 'endsAt' | 'cancella
     cancelWarning,
     cancelEarly,
     cancelFollowup: cancelWarning + CANCEL_FOLLOWUP_AFTER_WARNING_MIN * MIN_MS,
-    noCourtCheck: o.textsR2 === true ? noCourtCheckR2(deadline, o.tz) : deadline + NO_COURT_CHECK_AFTER_DEADLINE_MIN * MIN_MS,
+    noCourtCheck: noCourtCheckR2(deadline, o.tz),
     finalize: finalizeDueMs(s, o.tz),
     courtOpens,
-    bookingHeadsUp: courtOpens - (o.textsR2 === true ? BOOKING_HEADS_UP_BEFORE_OPEN_MIN_R2 : BOOKING_HEADS_UP_BEFORE_OPEN_MIN) * MIN_MS,
+    bookingHeadsUp: courtOpens - BOOKING_HEADS_UP_BEFORE_OPEN_MIN_R2 * MIN_MS,
     bookingFollowup: courtOpens + BOOKING_FOLLOWUP_AFTER_OPEN_MIN * MIN_MS,
     /** The end of the day the court opens: the booking-day card shows until then. */
     bookingDayEnds: dayAt(s.startsAt, o.tz, -o.bookingLeadDays + 1, 0, 0),
@@ -242,9 +236,9 @@ export function dayLabel(startsAt: string, nowMs: number, tz: string): string {
   return formatWeekday(startsAt, tz);
 }
 
-/** The word that starts an alert and its card: "Tomorrow" (TEXTS_R2) or the weekday (as it always was). */
-function labelFor(startsAt: string, nowMs: number, o: Pick<TaskOptions, 'tz' | 'textsR2'>): string {
-  return o.textsR2 === true ? dayLabelR2(startsAt, o.tz, nowMs) : dayLabel(startsAt, nowMs, o.tz);
+/** The word that starts an alert and its card: "Tomorrow". */
+function labelFor(startsAt: string, nowMs: number, o: Pick<TaskOptions, 'tz'>): string {
+  return dayLabelR2(startsAt, o.tz, nowMs);
 }
 
 const players = (n: number) => `${n} ${n === 1 ? 'player' : 'players'}`;
@@ -423,9 +417,9 @@ function noCourtTask(s: TaskSession, nowMs: number, o: TaskOptions): Built | nul
   const alerts: TaskAlert[] = [];
   // The alert exists when the old rule (15 minutes after the deadline) falls inside the 24 hours before the start, as it always did.
   // TEXTS_R2 sends it at its own earlier time, but never before that 24-hour window opens (a 24-hour cancel-by still gets its alert).
-  const oldDue = taskTimes(s, { ...o, textsR2: false }).noCourtCheck;
+  const oldDue = taskTimes(s, o).deadline + NO_COURT_CHECK_AFTER_DEADLINE_MIN * MIN_MS;
   // Zip 123 (ALERTS_CLEANUP): no Telegram any more; the card stays.
-  if (o.cleanup !== true && start - oldDue <= 24 * HOUR_MS) alertIf(alerts, s, 'nocourt', o.textsR2 === true ? Math.max(due, start - 24 * HOUR_MS) : due, `${text.replace(/\.$/, '')}: ${o.links.book}`);
+  if (o.cleanup !== true && start - oldDue <= 24 * HOUR_MS) alertIf(alerts, s, 'nocourt', Math.max(due, start - 24 * HOUR_MS), `${text.replace(/\.$/, '')}: ${o.links.book}`);
   return { id: `nocourt:${s.id}`, kind: 'nocourt', sessionId: s.id, startsAt: s.startsAt, text, buttons: [bookLink(o)], steps: [], alerts, rank: 2 };
 }
 
@@ -434,7 +428,7 @@ function finalizeTask(s: TaskSession, nowMs: number, o: TaskOptions): Built | nu
   if (s.canceled || s.finalized || s.confirmedCount < MIN_PLAYERS) return null;
   const due = taskTimes(s, o).finalize;
   if (nowMs < due) return null;
-  const text = `${o.textsR2 === true ? labelFor(s.startsAt, nowMs, o) : formatWeekday(s.startsAt, o.tz)}: finalize who played.`;
+  const text = `${labelFor(s.startsAt, nowMs, o)}: finalize who played.`;
   const alerts: TaskAlert[] = [];
   // Zip 123 (ALERTS_CLEANUP): no Telegram any more; the card stays.
   if (o.cleanup !== true) alertIf(alerts, s, 'finalize', due, `${text.replace(/\.$/, '')}: ${o.links.admin}`);
@@ -521,7 +515,7 @@ export function mayAlertSoon(
   s: Pick<TaskSession, 'startsAt' | 'endsAt' | 'canceled' | 'booked' | 'finalized' | 'cancellationDeadlineAt'>,
   confirmedCount: number | null,
   nowMs: number,
-  o: Pick<TaskOptions, 'tz' | 'bookingLeadDays' | 'defaultDeadlineHours' | 'textsR2' | 'cleanup'>,
+  o: Pick<TaskOptions, 'tz' | 'bookingLeadDays' | 'defaultDeadlineHours' | 'cleanup'>,
 ): boolean {
   if (s.canceled) return false; // every alert is for a game still on
   const offsets = ZONE_OFFSETS_H[o.tz];
@@ -555,7 +549,7 @@ export function mayAlertSoon(
   }
   // Zip 123 (ALERTS_CLEANUP): "no court yet" sends no Telegram, so only the booking day is left below.
   if (!cleanup && enough && near(deadline + NO_COURT_CHECK_AFTER_DEADLINE_MIN * MIN_MS)) return true;
-  if (!cleanup && o.textsR2 === true && enough) {
+  if (!cleanup && enough) {
     // TEXTS_R2: "no court yet" is due 30 minutes before the deadline, or at 7:00 AM on that day if that is later.
     const before = deadline - NO_COURT_BEFORE_DEADLINE_MIN_R2 * MIN_MS;
     if (near(before) || near(start - 24 * HOUR_MS)) return true;

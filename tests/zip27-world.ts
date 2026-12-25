@@ -13,7 +13,7 @@ export const MORE = ['Gale', 'Harper', 'Indy', 'Jules', 'Kit', 'Lee'];
 export const ALL = ['Alex', 'Blair', 'Casey', 'Devon', 'Emery', 'Frankie', ...MORE];
 
 /** The live switches (Settings rows ON for everyone on Sun Nov 8, per scripts/preview-world-small.ts), plus Booking hours when asked. */
-export const LIVE_SWITCHES = ['short-games-switch', 'late-fees', 'late-fee-split', 'money-rework', 'admin-v2', 'admin-r2', 'admin-r3', 'players-redo-switch'];
+export const LIVE_SWITCHES = ['short-games-switch', 'late-fees', 'late-fee-split', 'money-rework'];
 
 const ok = (res: { status: number; text: string }, what: string) => expect(res.status, `${what}: ${res.text}`).toBe(200);
 

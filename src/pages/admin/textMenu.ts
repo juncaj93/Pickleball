@@ -4,18 +4,7 @@
 import { owesNow } from './moneyList';
 import type { AdminDashboard, AdminRosterEntry, AdminSessionView } from '../../../shared/api';
 import {
-  canceledFeeKeptMessage,
-  canceledMessage,
-  backOutDay,
   backOutGame,
-  canceledTodayMessage,
-  courtCanceledMessage,
-  courtStillBookedMessage,
-  finalMessage,
-  movedMessage,
-  paymentMessage,
-  remindAllMessage,
-  shareMessage,
   siteAddress,
 } from '../../../shared/messages';
 import {
@@ -67,14 +56,10 @@ export function sessionTexts(d: AdminDashboard, s: AdminSessionView, nowMs: numb
   const me = d.me?.id ?? null;
   const items: TextItem[] = [];
   const signed = s.roster.filter((r) => r.status === 'confirmed' || r.status === 'waitlisted');
-  // TEXTS_R2 on: the new wording (shared/textsR2.ts). Off: every word below is exactly as it was.
-  const r2 = d.textsR2 === true;
   // After the game: once finalized, the one post-game note for the group chat.
   if (Date.parse(s.startsAt) <= nowMs) {
     if (s.finalized && !s.state.flags.canceled) {
-      const body = r2
-        ? finalTextR2(s, tz, nowMs, s.finalized.playedCount, s.finalized.priceCents, s.finalized.flatCents, link)
-        : finalMessage(s, tz, s.finalized.playedCount, s.finalized.priceCents, s.finalized.flatCents, link);
+      const body = finalTextR2(s, tz, nowMs, s.finalized.playedCount, s.finalized.priceCents, s.finalized.flatCents, link);
       items.push({ id: 'final', label: 'Final price', body, ...GROUP });
     }
     return items;
@@ -84,26 +69,23 @@ export function sessionTexts(d: AdminDashboard, s: AdminSessionView, nowMs: numb
     // Late fees on and canceled inside 12 hours: the text follows the venue answer (fee kept: confirmed players only).
     const late = lateCancelText(d, s, '');
     if (late) items.push({ id: 'canceled', label: 'Canceled', body: late.body, chat: false, phones: late.reach.phones, missing: late.reach.missing, who: `${late.to} · ${late.reach.count}` });
-    else items.push({ id: 'canceled', label: 'Canceled', body: r2 ? canceledCreditTextR2(s, tz, nowMs, link, s.cancelReason) : canceledMessage(s, tz, nowMs, link), ...toNumbers('Everyone signed up and waiting', signed, me) });
+    else items.push({ id: 'canceled', label: 'Canceled', body: canceledCreditTextR2(s, tz, nowMs, link, s.cancelReason), ...toNumbers('Everyone signed up and waiting', signed, me) });
     return items;
   }
   const n = s.confirmedCount;
 
   if (s.moved && s.plannedStartsAt) {
-    const body = r2 ? movedTextR2(s, s.plannedStartsAt, tz, nowMs, link) : movedMessage(s, s.plannedStartsAt, tz, nowMs, link);
+    const body = movedTextR2(s, s.plannedStartsAt, tz, nowMs, link);
     items.push({ id: 'moved', label: 'Moved', body, ...toNumbers('Everyone signed up and waiting', signed, me) });
   }
-  items.push({ id: 'share', label: 'Share the game', body: r2 ? shareTextR2(s, tz, nowMs, link) : shareMessage(s, tz, nowMs, link), ...GROUP });
-  // "Last call texts" (Zip 8, shared/lastCall.ts) on top of round 2: Alex's last call words for Need players and Check-in. Off: as before.
-  const lastCall = r2 && d.lastCallTexts === true;
+  items.push({ id: 'share', label: 'Share the game', body: shareTextR2(s, tz, nowMs, link), ...GROUP });
   // The words come from the one builder shared with the Telegram link (shared/checkInPay.ts): Need players under 4 in, the Check-in at 4 or
   // more. Zip 34 "Check-in pay line": a soft pay line while somebody signed up still owes (switch off, or everyone paid: the words before).
-  const body = checkInBody({ s, tz, nowMs, signedUp: n, link, r2, lastCall, payLine: d.checkInPay === true, owe: stillOwe(s.roster) });
+  const body = checkInBody({ s, tz, nowMs, signedUp: n, link, payLine: d.checkInPay === true, owe: stillOwe(s.roster) });
   if (n < 4) items.push({ id: 'need', label: 'Need players', body, ...GROUP });
   // 4 or more in: the Check-in goes to everyone signed up, the waitlist too. TEXTS_R2: it opens with NO recipients everywhere (you pick the group chat).
   if (n >= 4) {
-    if (r2) items.push({ id: 'checkin', label: 'Check-in', body, ...GROUP });
-    else items.push({ id: 'checkin', label: 'Check-in', body, ...toNumbers('Everyone signed up', signed, me), who: 'Everyone signed up' });
+    items.push({ id: 'checkin', label: 'Check-in', body, ...GROUP });
   }
   return items;
 }
@@ -152,8 +134,7 @@ export function owedGames(d: AdminDashboard, playerId: string, extra?: AdminSess
 export function reminderText(d: AdminDashboard, playerId: string, name: string, extra?: AdminSessionView): string {
   const games = owedGames(d, playerId, extra);
   const total = games.reduce((n, g) => n + g.cents, 0);
-  if (d.textsR2 === true) return paymentTextR2(name, total, games.map((g) => g.s), d.group.timezone, Date.parse(d.now), siteAddress(d.group.playerLink));
-  return paymentMessage(name, total, games.map((g) => g.s), d.group.timezone, siteAddress(d.group.playerLink));
+  return paymentTextR2(name, total, games.map((g) => g.s), d.group.timezone, Date.parse(d.now), siteAddress(d.group.playerLink));
 }
 
 /** Everyone who owes right now, with their number, for "Remind all unpaid". */
@@ -168,9 +149,9 @@ export function unpaidPeople(d: AdminDashboard) {
 }
 
 /** "Remind all unpaid": the group reminder (TEXTS_R2 on: the new wording). */
-export function remindAllText(d: Pick<AdminDashboard, 'group' | 'textsR2'>): string {
+export function remindAllText(d: Pick<AdminDashboard, 'group'>): string {
   const link = siteAddress(d.group.playerLink);
-  return d.textsR2 === true ? remindAllTextR2(link) : remindAllMessage(link);
+  return remindAllTextR2(link);
 }
 
 // ---------- "Text the players" (LATE_FEES on) ----------
@@ -198,11 +179,11 @@ export interface BackOutText {
  * The two texts for backing out of a game, main one first. Given the game, its day, and now, the words name the day
  * ("today's game", "tomorrow's game", "Tuesday's game"). Without them: "today's game", as before.
  */
-export function backOutTexts(r2 = false, game?: { startsAt: string; tz: string; nowMs: number }): BackOutText[] {
+export function backOutTexts(game?: { startsAt: string; tz: string; nowMs: number }): BackOutText[] {
   const g = backOutGame(game?.startsAt, game?.tz, game?.nowMs);
   return [
-    { id: 'court_canceled', label: 'Court canceled', body: r2 ? courtCanceledTextR2(undefined, undefined, g) : courtCanceledMessage(undefined, undefined, g) },
-    { id: 'court_booked', label: 'Court still booked (backup)', body: r2 ? courtStillBookedTextR2(undefined, g) : courtStillBookedMessage(undefined, g) },
+    { id: 'court_canceled', label: 'Court canceled', body: courtCanceledTextR2(undefined, undefined, g) },
+    { id: 'court_booked', label: 'Court still booked (backup)', body: courtStillBookedTextR2(undefined, g) },
   ];
 }
 
@@ -220,18 +201,15 @@ export function lateCancelText(d: AdminDashboard, s: AdminSessionView, reason: s
   if (d.lateFees !== true || !canceledLate(s)) return null;
   const link = siteAddress(d.group.playerLink);
   const nowMs = Date.parse(d.now);
-  const r2 = d.textsR2 === true;
   // TEXTS_R2: the reason typed on the cancel sheet goes into both versions (it was dropped from the late-cancel ones).
-  const why = r2 ? reason || s.cancelReason || '' : reason;
+  const why = reason || s.cancelReason || '';
   if (s.canceledBy === 'organizer_fee_kept') {
     // With the fee split (LATE_FEE_SPLIT) the share is the split price ("your $9 share"); the words are otherwise the same.
-    const body = r2
-      ? canceledFeeKeptTextR2(s, d.group.timezone, nowMs, s.feeSplit?.priceCents ?? viewFlat(s, d.group.settings.pricePerPlayerCents), link, why)
-      : canceledFeeKeptMessage(s.feeSplit?.priceCents ?? viewFlat(s, d.group.settings.pricePerPlayerCents), link, backOutGame(s.startsAt, d.group.timezone, nowMs));
+    const body = canceledFeeKeptTextR2(s, d.group.timezone, nowMs, s.feeSplit?.priceCents ?? viewFlat(s, d.group.settings.pricePerPlayerCents), link, why);
     return { body, to: 'The players who were in', feeKept: true, reach: confirmedReach(d, s, true) };
   }
   return {
-    body: r2 ? canceledCreditTextR2(s, d.group.timezone, nowMs, link, why) : canceledTodayMessage(link, reason, backOutDay(s.startsAt, d.group.timezone, nowMs)),
+    body: canceledCreditTextR2(s, d.group.timezone, nowMs, link, why),
     to: 'Everyone signed up and waiting',
     feeKept: false,
     reach: reach(s.roster.filter((r) => r.status === 'confirmed' || r.status === 'waitlisted'), d.me?.id ?? null),

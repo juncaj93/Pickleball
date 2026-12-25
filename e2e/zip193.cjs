@@ -31,7 +31,7 @@ async function check(name, fn) {
   const b = await boot({ name: 'zip193', port: Number(process.env.E2E_PORT) || 5493, seedIso: '2026-12-26T14:00:00.000Z', nowMs: Date.parse('2026-12-26T18:00:00.000Z') });
   const dash = () => b.call('GET', '/api/admin/dashboard');
   try {
-    for (const sw of ['alert-cards', 'venmo-request']) await b.call('PUT', `/api/admin/${sw}-switch`, { on: true }).catch(() => undefined);
+    for (const sw of ['venmo-request']) await b.call('PUT', `/api/admin/${sw}-switch`, { on: true }).catch(() => undefined);
 
     await check('A the time is fixed by itself: green, only an X; closed on one device, gone on the next', async () => {
       const r = await b.stage('zip193_a');

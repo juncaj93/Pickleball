@@ -6,7 +6,6 @@ import { HttpError } from './http';
 import { spentByPlayer } from './adminR3';
 import { spentTotalsFlags } from './spentTotals';
 import { MEMBERSHIP_FROM } from '../shared/moneyRework';
-import { zip13For } from './zip13';
 import { monthMoneyOf } from './money';
 import { soFarCard } from '../shared/totalsRefresh';
 import { type GroupRow, organizerIdOf, organizerIdRead, playersRead, rostersRead, sessionsRead } from './repo';
@@ -134,8 +133,6 @@ const EXISTS_READ = 'SELECT id FROM players WHERE id = ? AND group_id = ?';
 /** GET /api/admin/players/:id/summary: the details sheet's month and All time cards. Read only. */
 export async function playerSummary(ctx: Ctx): Promise<PlayerSummary> {
   const group = await requireAdmin(ctx);
-  // Only while the Players redo is on for this phone: with it off the address does not exist, as on main.
-  if (!(await zip13For(ctx, group.id, 'playersRedo'))) throw new HttpError(404, 'not_found', 'Not found.');
   const id = v.id(ctx.params.id, 'player');
   const tz = group.timezone;
   const now = localParts(ctx.nowMs, tz);

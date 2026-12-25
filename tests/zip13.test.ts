@@ -1,8 +1,6 @@
-// Zip 13: Players redo, Swap to Alex, Undo on admin toasts (all three ship OFF), and the projected costs fix (live at deploy).
+// Zip 13: Players redo, Swap to Alex, Undo on admin toasts, and the projected costs fix (live at deploy).
 import { describe, expect, it, vi } from 'vitest';
 import { MONEY_REWORK_HEADER } from '../shared/moneyRework';
-import { ZIP13 } from '../shared/zip13';
-import { activityText } from '../shared/activity';
 import { DAY, firstSession, HOUR, PIN, playerPhone, setupGroup, TestApp } from './harness';
 import { SaveLine, TapQueue } from '../src/instant';
 import { releaseAllHolds, startHold } from '../src/undoHold';
@@ -28,54 +26,10 @@ async function fill(w: W, id: string, names: string[], paid: string[], organizer
     expect(res.status, res.text).toBe(200);
   }
 }
-const flip = (w: W, path: string, on: boolean) => w.organizer.call('PUT', `/api/admin/${path}`, { on });
-const KEYS = ['playersRedo', 'playersRedoForAll', 'playersRedoMonth', 'swapButton', 'swapButtonForAll', 'adminUndo', 'adminUndoForAll'];
-
-describe('the three switches: off by default, a Settings row, a private link, a kill switch', () => {
-  it('off: none of the new fields on the dashboard, and no monthPlayed on any player', async () => {
-    const w = await world();
-    const d = await dash(w);
-    for (const k of KEYS) expect(d[k], k).toBeUndefined();
-    expect(d.players.every((p: any) => p.monthPlayed === undefined)).toBe(true);
-  });
-  for (const [which, path] of [
-    ['playersRedo', 'players-redo-switch'],
-    ['swapButton', 'swap-button-switch'],
-    ['adminUndo', 'admin-undo-switch'],
-  ] as const) {
-    it(`${which}: the Settings row turns it on for every organizer phone, with an Activity line; the kill switch beats it; the private link works alone`, async () => {
-      const w = await world();
-      expect((await flip(w, path, true)).status).toBe(200);
-      let d = await dash(w);
-      expect(d[which]).toBe(true);
-      expect(d[`${which}ForAll`]).toBe(true);
-      const act = (await w.organizer.call('GET', '/api/admin/activity')).data.entries.find((e: any) => e.action === `${ZIP13[which].task.replace(/_on$/, '')}_on`);
-      expect(act).toBeDefined();
-      expect(activityText(act, 'America/Detroit', 'Alex')).toContain(`switched “${ZIP13[which].name}” on`);
-      (w.app.env as unknown as Record<string, unknown>)[ZIP13[which].env] = 'off';
-      d = await dash(w);
-      expect(d[which]).toBeUndefined();
-      expect(d[`${which}ForAll`]).toBe(true);
-      (w.app.env as unknown as Record<string, unknown>)[ZIP13[which].env] = undefined;
-      expect((await flip(w, path, false)).status).toBe(200);
-      d = await dash(w);
-      expect(d[which]).toBeUndefined();
-      d = await dash(w, { [ZIP13[which].header]: 'on' });
-      expect(d[which]).toBe(true);
-      expect(d[`${which}ForAll`]).toBeUndefined();
-    });
-  }
-  it('a player cannot flip a switch', async () => {
-    const w = await world();
-    const ph = await playerPhone(w, 'Blair');
-    expect((await ph.call('PUT', '/api/admin/players-redo-switch', { on: true })).status).toBe(401);
-  });
-});
 
 describe('Players redo: the numbers', () => {
   it('monthPlayed is this month with the old "played" rule; the summary has the month and All time, Spent as the old list counted it', async () => {
     const w = await world();
-    await flip(w, 'players-redo-switch', true);
     const s0 = await firstSession(w);
     await fill(w, s0.id, ['Blair', 'Casey', 'Devon', 'Emery'], ['Blair', 'Casey', 'Devon', 'Emery']);
     w.app.now = Date.parse(s0.endsAt) + HOUR;
@@ -97,7 +51,6 @@ describe('Players redo: the numbers', () => {
   });
   it("the organizer's Spent is Money Totals \"Your cost so far\": 2 four-player games = $30 + 2 x ($48 - 3 x $14) = $42, every month summed for All time", async () => {
     const w = await world();
-    await flip(w, 'players-redo-switch', true);
     const me = (await dash(w)).me;
     const games = (await dash(w)).sessions.filter((s: any) => Date.parse(s.startsAt) > w.app.now).slice(0, 2);
     expect(monthOf(Date.parse(games[0].startsAt))).toBe(monthOf(Date.parse(games[1].startsAt)));
@@ -117,11 +70,9 @@ describe('Players redo: the numbers', () => {
     const sum2 = (await w.organizer.call('GET', `/api/admin/players/${me.id}/summary`, undefined, rw)).data;
     expect(sum2).toEqual(sum);
   });
-  it('the summary is organizer only, read only, 404 for a player who is not in the group, and does not exist with the switch off', async () => {
+  it('the summary is organizer only, read only, 404 for a player who is not in the group', async () => {
     const w = await world();
     const d = await dash(w);
-    expect((await w.organizer.call('GET', `/api/admin/players/${d.players[1].id}/summary`)).status).toBe(404);
-    await flip(w, 'players-redo-switch', true);
     expect((await w.organizer.call('GET', `/api/admin/players/${d.players[1].id}/summary`)).status).toBe(200);
     const ph = await playerPhone(w, 'Blair');
     expect((await ph.call('GET', `/api/admin/players/${d.players[1].id}/summary`)).status).toBe(401);
@@ -133,15 +84,13 @@ describe('Players redo: the numbers', () => {
 });
 
 describe('Swap to Alex: the Go to Admin flag on the player page', () => {
-  it('only a phone signed in as the organizer (real PIN) with the switch on; never a player, never with it off, gone after sign out', async () => {
+  it('only a phone signed in as the organizer (real PIN); never a player, gone after sign out', async () => {
     const w = await world();
     const d = await dash(w);
     // The organizer's own phone: signed in AND picked their own name on the player page.
     const org = w.organizer;
     org.groupKey = w.groupKey;
     expect((await org.call('POST', '/api/me', { playerId: d.me.id })).status).toBe(200);
-    expect((await org.call('GET', '/api/group')).data.goToAdmin).toBeUndefined();
-    await flip(w, 'swap-button-switch', true);
     expect((await org.call('GET', '/api/group')).data.goToAdmin).toBe(true);
     const ph = await playerPhone(w, 'Blair');
     expect((await ph.call('GET', '/api/group')).data.goToAdmin).toBeUndefined();
@@ -149,9 +98,6 @@ describe('Swap to Alex: the Go to Admin flag on the player page', () => {
     // A made-up admin cookie on a player phone: no.
     ph.cookies.set('pb_admin', 'not-a-real-token');
     expect((await ph.call('GET', '/api/group')).data.goToAdmin).toBeUndefined();
-    (w.app.env as unknown as Record<string, unknown>).SWAP_BUTTON = 'off';
-    expect((await org.call('GET', '/api/group')).data.goToAdmin).toBeUndefined();
-    (w.app.env as unknown as Record<string, unknown>).SWAP_BUTTON = undefined;
     await org.call('POST', '/api/admin/logout', {});
     expect((await org.call('GET', '/api/group')).data.goToAdmin).toBeUndefined();
   });
@@ -255,21 +201,6 @@ describe('Undo on admin toasts: the held save (src/undoHold.ts, src/instant.ts)'
   });
 });
 
-describe('the preview seed', () => {
-  it('local test worlds get the three Zip 13 rows only when asked; the preview database has them on, as live does (read Nov 8)', async () => {
-    const { ZIP13_SWITCHES_ON, buildSeed } = await import('../scripts/seed-preview-world');
-    expect([...ZIP13_SWITCHES_ON].sort()).toEqual(Object.values(ZIP13).map((z) => z.task).sort());
-    const src = (await import('node:fs')).readFileSync('scripts/seed-preview.ts', 'utf8');
-    // The preview database is the small world now (Alex, Nov 8); its rows: tests/preview-small.test.ts.
-    expect(src).toContain('buildSmallPreview(Date.now()');
-    const at = Date.parse('2026-11-07T17:00:00.000Z');
-    const rows = (sql: string) => ZIP13_SWITCHES_ON.filter((t) => sql.includes(`'preview-${t}'`));
-    expect(rows((await buildSeed(at, { zip13: true })).sql)).toHaveLength(3);
-    expect(rows((await buildSeed(at, { zip13: true, preview: true })).sql)).toHaveLength(3);
-    expect(rows((await buildSeed(at)).sql)).toHaveLength(0);
-  }, 60_000);
-});
-
 describe('Membership every month from October 2026 (Alex, Nov 7; Totals and the organizer Spent)', () => {
   it('a month from October with no finalized game still counts $30 (so far up to this month, Projected for every month); before October as before', async () => {
     const w = await world();
@@ -287,7 +218,6 @@ describe('Membership every month from October 2026 (Alex, Nov 7; Totals and the 
     expect(feb.membershipCents).toBe(0);
     expect(feb.projected.membershipCents).toBe(3000);
     // The organizer's All time adds every month from October to now (Oct, Nov, Dec at $30 each at least, plus January).
-    await flip(w, 'players-redo-switch', true);
     const me = (await dash(w)).me;
     const sum = (await w.organizer.call('GET', `/api/admin/players/${me.id}/summary`)).data;
     let expected = 0;

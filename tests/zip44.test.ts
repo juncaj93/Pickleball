@@ -33,7 +33,7 @@ describe('the old personal-link routes are gone', () => {
   });
 
   it('nothing the site sends builds a /t/ link (texts, Telegram, Home Screen tip, game day text)', () => {
-    for (const f of ['../server/admin.ts', '../server/alerts.ts', '../server/textsR2.ts', '../server/gameDay.ts', '../server/gameDayText.ts', '../server/go.ts', '../shared/textsR2.ts', '../shared/alerts.ts', '../shared/gameDay.ts', '../shared/lastCall.ts', '../src/pages/admin/textMenu.ts']) {
+    for (const f of ['../server/admin.ts', '../server/alerts.ts', '../server/gameDay.ts', '../server/gameDayText.ts', '../server/go.ts', '../shared/textsR2.ts', '../shared/alerts.ts', '../shared/gameDay.ts', '../shared/lastCall.ts', '../src/pages/admin/textMenu.ts']) {
       expect(read(f), f).not.toMatch(/['"`]\/t\/|\/t\/\$\{/);
     }
   });

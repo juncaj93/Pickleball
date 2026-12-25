@@ -69,7 +69,7 @@ async function main() {
   if (!(await post(real, '/api/admin/login', { pin: PIN })).ok()) throw new Error('login failed');
   const dash = async () => (await real.get(`${BASE}/api/admin/dashboard`)).json();
   const setSwitches = async (on) => {
-    for (const p of ['/api/admin/short-games-switch', '/api/admin/card-time-switch']) {
+    for (const p of ['/api/admin/short-games-switch']) {
       const r = await real.put(BASE + p, { data: { on }, headers: { Origin: BASE } });
       if (!r.ok()) throw new Error(`${p}: ${r.status()}`);
     }
@@ -129,21 +129,6 @@ async function main() {
 
   // ------------------------------------------------------------ OFF
   await setSwitches(false);
-  await check('OFF: player cards have no time line, no joined button, Pay $14 on the 1.5 hour game', async () => {
-    const { ctx, page, errors } = await openPlayer('Jordan');
-    assert((await page.locator('[data-card-buttons]').count()) === 0, 'no joined button');
-    assert((await page.locator('.z9-length').count()) === 0, 'no length line');
-    const c = card(page, shortGame.id);
-    assert((await c.count()) === 1, 'the short game card');
-    const text = await c.innerText();
-    assert(/Pay \$14/.test(text), `Pay $14 with the switch off: ${text}`);
-    // A non-2-hour game keeps the old "–9 PM" end line under the tile.
-    assert(/9 PM/.test(await c.locator('[data-sched-time]').innerText()), 'old end line');
-    assert((await page.locator('.cal-icon-link').count()) === 0, 'no calendar icon since Zip 166');
-    await shot(page, 'off-player');
-    assert(errors.length === 0, errors.join(' | '));
-    await ctx.close();
-  });
   await check('OFF: Add game 7:30 to 9:00 PM shows no heads-up; no tag on the organizer Home', async () => {
     const { ctx, page, errors } = await openAdmin();
     assert((await page.locator('[data-short-tag]').count()) === 0, 'no tag');
@@ -263,8 +248,7 @@ async function main() {
         assert(seen.has('this') || seen.has('next'), `tiers seen: ${[...seen]}`);
         assert(tiers.some((t) => t.len === '2 hours'), 'a 2 hour game says 2 hours');
         // Zip 166: upcoming cards have no calendar | directions button (the game day card keeps Directions: e2e/zip14.cjs).
-        assert((await page.locator('[data-card-buttons]').count()) === 0, 'no joined button');
-        // The time line: start then length, smaller and gray.
+            // The time line: start then length, smaller and gray.
         const style = await c.locator('.z9-length').evaluate((el) => ({ fs: parseFloat(getComputedStyle(el).fontSize), pfs: parseFloat(getComputedStyle(el.parentElement).fontSize), color: getComputedStyle(el).color }));
         assert(style.fs < style.pfs, `smaller (${style.fs} < ${style.pfs})`);
         const w = await page.evaluate(() => ({ doc: document.documentElement.scrollWidth, inner: window.innerWidth }));
@@ -296,14 +280,13 @@ async function main() {
     const e = /DTEND;TZID=[^:]+:\d{8}T(\d{6})/.exec(text)[1];
     assert(s === '193000' && e === '210000', `${s} to ${e}`);
   });
-  await check('Settings > Feature switches shows the two rows, newest first, and they turn the switches off and on', async () => {
+  await check('Settings > Feature switches has Short games, and it turns off and on', async () => {
     const { ctx, page, errors } = await openAdmin();
     await page.locator('.tabbar button', { hasText: 'Settings' }).first().evaluate((x) => x.click());
     await page.waitForTimeout(600);
     for (const x of await page.locator('details > summary').all()) await x.click().catch(() => {});
     const sg = page.locator('[data-short-games-all]');
-    const ct = page.locator('[data-card-time-all]');
-    assert((await sg.count()) === 1 && (await ct.count()) === 1, 'both rows');
+    assert((await sg.count()) === 1, 'the row');
     assert(await sg.isChecked(), 'Short games on');
     await sg.scrollIntoViewIfNeeded();
     await shot(page, 'on-settings', false);

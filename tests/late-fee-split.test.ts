@@ -583,21 +583,17 @@ describe('the switch and the Heads up text', () => {
     expect((await sess(w)).feeSplit).toEqual({ count: 6, priceCents: 900 });
   });
 
-  it('"your $9 share" in the Heads up text (old and round 2 wording), otherwise the same words', async () => {
+  it('"your $9 share" in the Heads up text and only that share', async () => {
     const { w } = await feeKept(6);
     const d = await dash(w);
     const s = d.sessions.find((x: any) => x.id === w.sid);
-    const old = lateCancelText({ ...d, textsR2: false }, s, '')!;
-    expect(old.body).toBe(
-      `Today’s game is canceled. It’s inside 12 hours, so the venue charges us. If you were signed up, your $9 share still applies (if you already paid, you’re all set). You can pay on the site: ${old.body.split('You can pay on the site: ')[1]}`,
-    );
-    const r2 = lateCancelText({ ...d, textsR2: true }, s, '')!;
+    const r2 = lateCancelText(d, s, '')!;
     expect(r2.body).toContain('your $9 share still applies');
     expect(r2.body).not.toContain('$14');
     // Switch off: $14 as before.
     const off = await feeKept(6, { split: 'off' });
     const d2 = await dash(off.w);
     const s2 = d2.sessions.find((x: any) => x.id === off.w.sid);
-    expect(lateCancelText({ ...d2, textsR2: false }, s2, '')!.body).toContain('your $14 share still applies');
+    expect(lateCancelText(d2, s2, '')!.body).toContain('your $14 share still applies');
   });
 });

@@ -1,5 +1,4 @@
 import { formatPrice } from './money';
-import { COURT_PUBLIC_BOOKING_URL, COURTS_PHONE } from './settings';
 import { formatDateTime, localParts, formatMonthDay, formatShortDate, formatTime, formatTimeRange, formatWeekday, sameDayWord } from './time';
 
 // Short, prewritten texts. The site only drafts them; the organizer sends
@@ -42,7 +41,8 @@ export function deadlineAlertMessage(s: SessionLike, tz: string, deadlineIso: st
 // ---------- The Text menu and payment reminders ----------
 // {link} is always the plain site address (pickleball.juncaj.net). Every game
 // time reads like "Tue Nov 3, 8:00 PM". The site only opens Messages with these
-// words; it never sends anything.
+// words; it never sends anything. Zip 195: the wordings below (share, need, check-in, canceled, final, moved, payment, remind all, the
+// deadline reminder) are the first ones; every screen now uses shared/textsR2.ts, lastCall.ts and checkInPay.ts. Only tests read these.
 
 /** "Tue Nov 3, 8:00 PM" */
 export function textWhen(iso: string, tz: string): string {
@@ -81,12 +81,10 @@ export function needPlayersMessage(s: SessionLike, tz: string, nowMs: number, ne
   return `Need ${need} more for pickleball ${textWhenAt(s.startsAt, tz, nowMs)}. In? ${link}`;
 }
 
-
 /** 4 or more signed up. Zip 131: no screen uses this any more (shared/checkInPay.ts checkInTextPlain); kept for the day-word tests. */
 export function checkInMessage(s: SessionLike, tz: string, nowMs: number, link: string): string {
   return `Pickleball ${textWhenAt(s.startsAt, tz, nowMs)}. Can’t make it? Update here: ${link}`;
 }
-
 
 /** One optional line from the organizer, ending with a period. */
 function withReason(text: string, reason?: string | null): string {
@@ -181,29 +179,4 @@ export function backOutGame(startsAt: string | undefined, tz: string | undefined
   if (gap === 0) return "today’s game";
   if (gap === 1) return "tomorrow’s game";
   return `${formatWeekday(startsAt, tz)}’s game`;
-}
-
-/** The same day choice for "Pickleball today is canceled": "today", "tomorrow" or "Tuesday". */
-export function backOutDay(startsAt: string | undefined, tz: string | undefined, nowMs: number | undefined): string {
-  return backOutGame(startsAt, tz, nowMs).replace(/['’]s game$/, '');
-}
-
-/** A. The main one: the court is canceled, the players can book the same slot as non-members. */
-export function courtCanceledMessage(bookingUrl: string = COURT_PUBLIC_BOOKING_URL, phone: string = COURTS_PHONE, game: string = "today’s game"): string {
-  return `Hey guys, sorry, I have to back out of ${game}. I canceled the court, so you can still book the same slot as non-members. It’s only $2 more per person. Book online: ${bookingUrl} or call the courts at ${phone}. Sorry again, hope you can still get it in!`;
-}
-
-/** B. The backup: the venue would not cancel, so the court is still booked under the organizer's name. */
-export function courtStillBookedMessage(phone: string = COURTS_PHONE, game: string = "today’s game"): string {
-  return `Hey guys, sorry, I have to back out of ${game}. The court is still booked under my name, so you can still play. They might charge you $2 more each since the non-member rate is $16. They may be cool though and let you play under my membership pricing. Questions? Call the courts at ${phone}. Sorry again!`;
-}
-
-/** After a cancel inside 12 hours where the venue did NOT waive the fee: everyone who was in still owes their share. */
-export function canceledFeeKeptMessage(priceCents: number, link: string, game: string = "today’s game"): string {
-  return `${game.charAt(0).toUpperCase()}${game.slice(1)} is canceled. It’s inside 12 hours, so the venue charges us. If you were signed up, your ${formatPrice(priceCents)} share still applies (if you already paid, you’re all set). You can pay on the site: ${link}`;
-}
-
-/** After a cancel inside 12 hours where the venue waived the fee: the usual credit text, saying "today" (sent on game day). */
-export function canceledTodayMessage(link: string, reason?: string | null, day: string = 'today'): string {
-  return `${withReason(`Pickleball ${day} is canceled.`, reason)} If you paid, it’s now your credit. You can request a cash out on the site. ${link}`;
 }

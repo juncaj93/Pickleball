@@ -1,3 +1,4 @@
+import { RETIRED_ADMIN } from '../shared/retired';
 import { payChecksOf } from './payCheck';
 import { venmoAutoPaidOn } from './venmoAutoPaid';
 import { houseCards } from './house';
@@ -5,7 +6,6 @@ import { planPart, settleHeld, turnFloor, venmoCardsOf, venmoHome, venmoHomeRead
 import { byPayment, handMarked, handUnmarked } from './venmoHand';
 import { takeBackOpen, takeBackUntil } from '../shared/payCheck';
 import { readOnlyPin, viewOnlyCookie } from './viewOnly';
-import { lastCallFor, lastCallForAll, setLastCallForAll } from './lastCall';
 import { backupObject } from './backupData';
 import { alertRowRead, alertsView, secondCourtWouldSend } from './alerts';
 import type { ActivityPage, AdminDashboard, AdminSessionView, AuditEntry } from '../shared/api';
@@ -13,7 +13,7 @@ import { formatCents, formatPrice } from '../shared/money';
 import { usableFor } from './creditActions';
 import { DEFAULT_VENUE_NAME, normalizeSettings, zelleNumberOf } from '../shared/settings';
 import { MONEY_STATE, reopenBlockers, reopenBlockersRead, sqlText } from './finalize';
-import { directLoadForAll, fewerDb, SWITCH_READ, fewerQueriesForAll, lastScreenAdminFlags, lastScreenForAll, setDirectLoadForAll, setFewerQueriesForAll, setLastScreenAdminForAll, setLastScreenForAll } from './speed';
+import { fewerDb, SWITCH_READ, fewerQueriesForAll, setFewerQueriesForAll } from './speed';
 import { pendingRequestViews, requestPlayersRead } from './creditActions';
 import { formatDateTime, formatShortDate, formatTimeRange, localParts, zonedTimeToUtc } from '../shared/time';
 import { earlyBirdForAll } from './earlyBird';
@@ -25,26 +25,17 @@ import { ADMIN_COOKIE, clearCookie, type Ctx } from './context';
 import { hashPin, newId, randomToken } from './crypto';
 import { motionAdminFor, motionForAll, motionSettingRead, setMotionForAll } from './motion';
 import { adjustCreditFor, adjustCreditForAll, setAdjustCreditForAll } from './adjustCredit';
-import { homeCollapseForAll, setHomeCollapseForAll } from './homeCollapse';
-import { colorCleanupFor, colorCleanupForAll, playerCardsFor, playerCardsForAll, setColorCleanupForAll, setPlayerCardsForAll, setTonightGlowForAll, tonightGlowFor, tonightGlowForAll } from './zip7';
 import { setVenmoRequestForAll, venmoRequestFor, venmoRequestForAll } from './venmoRequest';
 import { VENMO_AUTO_PAID_TASK } from '../shared/venmoAutoPaid';
 import { adjustReasonColumn, cleanReason, planAdjust, signedPrice } from '../shared/adjustCredit';
-import { setTimeShiftForAll, timeShiftFor, timeShiftForAll } from './timeShift';
 import { setPayAlwaysForAll, payAlwaysForAll } from './payAlways';
-import { adminV2For, adminV2ForAll, setAdminV2ForAll } from './adminV2';
-import { adminHiddenPlayerIds, adminHiddenPlayersRead, adminR2For, adminR2ForAll, setAdminHiddenPlayer, setAdminR2ForAll } from './adminR2';
-import { adminR2Allowed } from '../shared/adminR2';
-import { adminR3For, adminR3ForAll, setAdminR3ForAll, spentByPlayer } from './adminR3';
+import { adminHiddenPlayerIds, adminHiddenPlayersRead, setAdminHiddenPlayer } from './adminR2';
 import { payNoteForAll, setPayNoteForAll } from './payNote';
-import { playerFix1ForAll, setPlayerFix1ForAll } from './playerFix1';
-import { setTextsR2ForAll, textsR2For, textsR2ForAll } from './textsR2';
 import { paySheetForAll, setPaySheetForAll } from './paySheet';
 import { finishLateDropClear, lateFeesFor, lateFeesForAll, OPEN_FEE, OPEN_LATE_DROP, setLateFeesForAll } from './lateFees';
 import { FEE_KEPT, feeSplitOf, feeSplitPrice, lateFeeKind, lateFeePriceCents, type LateFeeClearWhy } from '../shared/lateFees';
 import { lateFeeSplitFor, lateFeeSplitForAll, lateFeeSplitSwitch, setLateFeeSplitForAll } from './lateFeeSplit';
 import { hiddenGameIds, hiddenGameIdsRead, setHiddenFromPlayers } from './hideGame';
-import { instantTapsFor, instantTapsForAll, setInstantTapsForAll } from './instantTaps';
 import { hideCanceledEverywhere, hideCanceledOnTourNight } from './zip161';
 import { adminHiddenGameIds, adminHiddenGamesRead, moneyReworkFor, moneyReworkForAll, sessionHasMoney, setAdminHiddenGame, setMoneyReworkForAll } from './moneyRework';
 import { HAS_MONEY_MESSAGE } from '../shared/moneyRework';
@@ -90,13 +81,10 @@ import { courtSwitchOf, shownCourt } from '../shared/court';
 import { everyoneSettingsOf, flatOf, lockFinalizedGames, lockedPrice, PRICE_LOCK_TASK, priceLockCol, priceLockDetail, priceOf, specialFlatOf } from './repo';
 import { cancelChargesRead, hiddenSessionsRead, plannedStartsRead, rostersRead, sessionsRead } from './repo';
 import { monthSessionsRead } from './money';
-import { cardTimeFor, cardTimeForAll, setCardTimeForAll, setShortGamesForAll, shortGamesForAll } from './zip9';
+import { setShortGamesForAll, shortGamesForAll } from './zip9';
 import { zip9Allowed } from '../shared/zip9';
 import { gameMinutes, isShortGame, LONG_MINUTES } from '../shared/gameLength';
 import { bookingHoursAllowed, venueHoursOf } from '../shared/bookingHours';
-import { alertCardsFor, alertCardsForAll, setAlertCardsForAll } from './zip11';
-import { seatDotsFor, seatDotsForAll, setSeatDotsForAll } from './seatDots';
-import { gameDayCardFlags, gameDayCardFor, setGameDayCardForAll } from './gameDay';
 import { setUnpaidNudgeForAll, unpaidNudgeForAll } from './unpaidNudge';
 import { extRideOn } from './player';
 import { adminExtensionPayment, markSharesWithSeat, undoSharesWithSeat, extendedTimeFor, extendedTimeForAll, extRowsOf, followSeat, hasViaShares, setExtendedTimeForAll, unmarkBlockedBy } from './extension';
@@ -112,9 +100,7 @@ import { venueDaysChangedAt, venueDaysHistoryOf, venueDaysOf, normalizeVenueDays
 import { setSpentTotalsForAll, spentTotalsFlags } from './spentTotals';
 import { cheaperFixFlags, cheaperFixFor, setCheaperFixForAll } from './cheaperFix';
 import { actingOthersFlags, actingOthersPicture, setActingOthersForAll, taggedLinesRead } from './actingForOthers';
-import { playersSheetRedoFlags, setPlayersSheetRedoForAll } from './playersSheetRedo';
 import { checkInPayFlags, setCheckInPayForAll } from './checkInPay';
-import { setTapGuardFixForAll, tapGuardFixFlags } from './tapGuardFix';
 import { moneyNoteForAll, recordBackIn, setMoneyNoteForAll } from './moneyNote';
 import { guestSpotFlags, hasGuestColumns, trimGuestShares } from './guestSpot';
 import { removeGuestCore } from './guestActions';
@@ -131,9 +117,7 @@ import { moveGame } from './moveGame';
 import { courtReserveCard, courtReserveFlags, courtReserveHome, courtReserveOn, crNotBookedStatements, crRowsFor, crRowsRead, setCourtReserveForAll } from './courtReserve';
 import { previewCalmFor, previewSiteFor, secondChanceAction, secondChanceFlags, secondChanceMarksRead, secondChanceView, setSecondChanceForAll } from './secondChance';
 import { courtOrNull } from '../shared/gameDay';
-import { setZip13ForAll, zip13Flags } from './zip13';
 import { monthPlayedCounts, monthPlayedRead, playedCountsRead, tallyPlayed } from './playersRedo';
-import type { Zip13Switch } from '../shared/zip13';
 import { DB_LIMIT_MESSAGE } from '../shared/zip10';
 import { type AdminTournamentView, NIGHT_START_MINUTES } from '../shared/tournament';
 import { startMsOf } from '../shared/tournamentTickets';
@@ -180,13 +164,10 @@ const lateDropsRead = (groupId: string): ReadSpec => ({
 async function dashboardReads(ctx: Ctx, group: GroupRow, tourOn: boolean): Promise<{ kind: 'first' | 'all'; sql: string; values: unknown[] }[]> {
   const all = (r: ReadSpec) => ({ kind: 'all' as const, ...r });
   const first = (r: ReadSpec) => ({ kind: 'first' as const, ...r });
-  const adminR2 = await adminR2For(ctx, group.id);
-  const adminR3 = await adminR3For(ctx, group.id);
   const moneyRework = await moneyReworkFor(ctx, group.id);
   const venue = await venueAlertFlags(ctx, group.id);
   const acting = await actingOthersFlags(ctx, group.id);
   const guests = (await guestSpotFlags(ctx, group.id)).on;
-  const redo = await zip13Flags(ctx, group.id, 'playersRedo');
   const saved = organizerPlayerRead(group);
   const cr = await courtReserveFlags(ctx, group.id);
   return [
@@ -211,17 +192,15 @@ async function dashboardReads(ctx: Ctx, group: GroupRow, tourOn: boolean): Promi
     // Zip 160: the Venmo emails seen for an I paid while Venmo auto-paid is off (the Check cards), in this same trip.
     all(venmoHomeRead(group.id, ctx.nowMs)),
     // Zip 68: the rest of the screen's reads, in the order the screen asks them.
-    ...(adminR2 ? [all(adminHiddenPlayersRead(group.id))] : []),
-    // Players "Spent" (round 3): every game, every seat, and the credit pot a second time (the money picture asks it first).
-    // Without the older list, only the games the screen shows: asked up front, so it takes no trip of its own (unless something older is still open).
-    ...(adminR3 && !redo.on
-      ? [all(sessionsRead(group.id, '0000')), all(rostersRead(group.id, '0000')), all(ledgerRead(group.id))]
-      : [all(sessionsRead(group.id, new Date(gamesFromMs(ctx, group)).toISOString(), visibleFrom(group))), all(rostersRead(group.id, new Date(gamesFromMs(ctx, group)).toISOString(), visibleFrom(group)))]),
+    all(adminHiddenPlayersRead(group.id)),
+    // Only the games the screen shows: asked up front, so it takes no trip of its own (unless something older is still open).
+    all(sessionsRead(group.id, new Date(gamesFromMs(ctx, group)).toISOString(), visibleFrom(group))),
+    all(rostersRead(group.id, new Date(gamesFromMs(ctx, group)).toISOString(), visibleFrom(group))),
     all(cancelChargesRead(group.id)),
     ...(moneyRework ? [all(adminHiddenGamesRead(group.id))] : []),
     ...(venue.on ? venueAlertReads(group.id, venue.forAll) : []),
     ...(acting.on ? [all(taggedLinesRead(group.id, ctx.nowMs))] : []),
-    ...(redo.on ? [all(monthPlayedRead(group, ctx.nowMs, ctx.nowIso, guests))] : []),
+    all(monthPlayedRead(group, ctx.nowMs, ctx.nowIso, guests)),
     // Zip 121 "CourtReserve sync": the calendar's copy and marks (one read, only while on).
     ...(cr.on ? [all(crRowsRead(group.id, ctx.nowMs))] : []),
     all(hiddenSessionsRead(group, ctx.nowMs)),
@@ -321,21 +300,12 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
   // Zip 121b only-me rule (shared/autoIn.ts): while auto-in is on (the sync's switch), a game with only the organizer in counts as nobody in.
   const cr = await courtReserveFlags(ctx, group.id);
   const soloId = cr.on ? organizerId : null;
-  const timeShift = await timeShiftFor(ctx, group.id);
-  // "Admin screens, round 2": on for this screen, and the names the organizer hid from the Players list and pickers (only read when on).
-  const adminR2 = await adminR2For(ctx, group.id);
-  const hiddenByOrganizer = adminR2 ? await adminHiddenPlayerIds(ctx.db, group.id) : new Set<string>();
-  // "Admin screens, round 3": on for this screen. Only then is each player's "spent" worked out (read only, for the Players page).
-  const adminR3 = await adminR3For(ctx, group.id);
+  // The names the organizer hid from the Players list and pickers.
+  const hiddenByOrganizer = await adminHiddenPlayerIds(ctx.db, group.id);
   // Zip 27 "Spent matches Totals" (server/spentTotals.ts): Players "Spent" counted the way Totals counts, only while on (off: this answer is exactly main's).
   const spentMatch = await spentTotalsFlags(ctx, group.id);
   // Zip 39 "Made cheaper after paying" (server/cheaperFix.ts): only its Settings row shows here (off: this answer is exactly main's).
   const cheaper = await cheaperFixFlags(ctx, group.id);
-  // Zip 13 (server/zip13.ts): each flag only while on, so with all three off this answer is exactly main's.
-  const redo = await zip13Flags(ctx, group.id, 'playersRedo');
-  // Zip 184: the Players redo gets "Spent" from each player's own summary, so the all-time reads below are only for the older list.
-  const listSpent = adminR3 && !redo.on;
-  const spent = listSpent ? await spentByPlayer(ctx.db, group.id, organizerId, undefined, spentMatch.on).catch(() => new Map<string, number>()) : new Map<string, number>();
   // Each seat's part of the credit pot: credit used on it, cash paid toward it earlier, and what came back from it.
   const potFor = (sessionId: string) => (r: RosterRow) =>
     seatCredit(ledger, sessionId, r.player_id, { paymentStatus: r.payment_status, paidAt: r.paid_at, refundedAt: r.refunded_at });
@@ -432,12 +402,8 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
   // Settings > Money, only while on (off: this answer is exactly main's and nothing more is read).
   const venue = await venueAlertFlags(ctx, group.id);
   const venueNow = venue.on ? await venueAlertsNow(ctx, group, venue.forAll) : null;
-  // Zip 32 "Players sheet redo" (server/playersSheetRedo.ts): the new Players sheet look, only while on (off: this answer is exactly main's).
-  const playersSheet = await playersSheetRedoFlags(ctx, group.id);
   // Zip 34 "Check-in pay line" (server/checkInPay.ts): a pay line in the Check-in text, only while on (off: this answer is exactly main's).
   const checkInPay = await checkInPayFlags(ctx, group.id);
-  // Zip 35 "Tap guard fix" (server/tapGuardFix.ts): which fast tap the page ignores, only while on (off: this answer is exactly main's).
-  const tapGuard = await tapGuardFixFlags(ctx, group.id);
   // Zip 51b "Money change note" (server/moneyNote.ts): the Settings row only (off: this answer is exactly main's).
   const moneyNoteRow = await moneyNoteForAll(ctx.db, group.id);
   // Zip 42 "Guest spot" (server/guestSpot.ts): Add a guest on the Players sheet, only while on (off: this answer is exactly main's).
@@ -486,11 +452,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     : null;
   // Zip 24 "Booking hours" (server/bookingHours.ts): the tap-to-pick times and the hours rule, only while on (off: this answer is exactly main's).
   const hours = await bookingHoursFlags(ctx, group.id);
-  const swap = await zip13Flags(ctx, group.id, 'swapButton');
-  const undo = await zip13Flags(ctx, group.id, 'adminUndo');
-  // Zip 14 (server/gameDay.ts): the Court row and each game's court, only while on (off: this answer is exactly main's).
-  const gameDay = await gameDayCardFlags(ctx, group.id);
-  const month = redo.on ? await monthPlayedCounts(ctx, group) : null;
+  const month = await monthPlayedCounts(ctx, group);
   // Zip 188 "Auto finalize" (server/autoFinalize.ts): the line on a game that waits for Finalize, and the card after the clock did it. From rows
   // already read. Off: no line.
   const marks = await loadMarks(ctx.db, group.id, ctx.nowMs);
@@ -498,16 +460,16 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
   const autoLineOf = (s: SessionRow) => (autoSince && !s.finalized_at ? autoLine({ session: s, roster: rosters.get(s.id) ?? [], marks: marks.rows, organizerId, onSince: autoSince, nowMs: ctx.nowMs, tz: group.timezone }) : null);
   const autoDone = sessions.flatMap((s) => autoDoneCard({ session: s, marks: marks.rows, ledger, nameOf: (id) => (rosters.get(s.id) ?? []).find((r) => r.player_id === id)?.display_name ?? 'Player', tz: group.timezone }) ?? []);
   const sessionViews = sessions.map((s) => {
-    const view = adminSessionView(s, rosters.get(s.id) ?? [], players, ctx.nowMs, settings, group.timezone, organizerId, potFor(s.id), s.status === 'canceled' ? (charges.get(s.id) ?? null) : null, blockers.get(s.id) ?? { spent: [], requested: [] }, timeShift, soloId);
+    const view = adminSessionView(s, rosters.get(s.id) ?? [], players, ctx.nowMs, settings, group.timezone, organizerId, potFor(s.id), s.status === 'canceled' ? (charges.get(s.id) ?? null) : null, blockers.get(s.id) ?? { spent: [], requested: [] }, soloId);
     return {
       ...view,
       ...historyMarks(view, s, rosters.get(s.id) ?? [], creditSessionIds, charges, organizerId, ctx.nowMs),
       ...((a) => (a ? { autoFinal: a } : {}))(autoLineOf(s)),
       hiddenFromPlayers: hiddenIds.has(s.id),
       ...(moneyRework && listHidden.has(s.id) ? { hiddenFromList: true } : {}),
-      ...(gameDay.on && courtOrNull(s.court) !== null ? { courtNum: courtOrNull(s.court)! } : {}),
-      // Zip 172: the second court of a 2-court game, under the same switch as the first.
-      ...(gameDay.on && s.courts === 2 && courtOrNull(s.court2) !== null ? { courtNum2: courtOrNull(s.court2)! } : {}),
+      ...(courtOrNull(s.court) !== null ? { courtNum: courtOrNull(s.court)! } : {}),
+      // Zip 172: the second court of a 2-court game.
+      ...(s.courts === 2 && courtOrNull(s.court2) !== null ? { courtNum2: courtOrNull(s.court2)! } : {}),
     };
   });
   // Zip 15 (server/secondChance.ts): the Home cards, only while on (off: this answer is exactly main's).
@@ -519,7 +481,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     : null;
   // Zip 31 "Extended time": while on, the game each player's extra time rides on (the same rule as their own screen, server/player.ts
   // extRideOn), so the organizer's row for that game shows "$17 (incl. $3 extension)" and its Mark paid takes both. From the rows loaded above.
-  const extOnSeats = (await extendedTimeFor(ctx, group.id)) ? extRideOnSeats(sessions, rosters, ledger, reserved, settings, group.timezone, ctx.nowMs, timeShift, await lateFeesFor(ctx, group.id)) : null;
+  const extOnSeats = (await extendedTimeFor(ctx, group.id)) ? extRideOnSeats(sessions, rosters, ledger, reserved, settings, group.timezone, ctx.nowMs, await lateFeesFor(ctx, group.id)) : null;
   return {
     // Signed in with the read-only PIN (server/viewOnly.ts): the screens show "View only". Absent for the real PIN, so its answer is unchanged.
     ...(viewOnlyCookie(ctx) ? { viewOnly: true as const } : {}),
@@ -540,7 +502,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
       openAccess: !!group.open_access,
       hasGroupWord: !!group.group_word_hash,
     },
-    players: players.map((p) => ({ ...adminPlayerView(p), lateDrops: lateDrops.get(p.id) ?? 0, played: played.get(p.id) ?? 0, ...(listSpent ? { spentCents: spent.get(p.id) ?? 0 } : {}), ...(adminR2 && hiddenByOrganizer.has(p.id) ? { adminHidden: true } : {}), ...(month ? { monthPlayed: month.counts.get(p.id) ?? 0 } : {}) })),
+    players: players.map((p) => ({ ...adminPlayerView(p), lateDrops: lateDrops.get(p.id) ?? 0, played: played.get(p.id) ?? 0, ...(hiddenByOrganizer.has(p.id) ? { adminHidden: true } : {}), monthPlayed: month.counts.get(p.id) ?? 0 })),
     sessions: extOnSeats ? withExtOnSeats(sessionViews, extOnSeats) : sessionViews,
     audit: auditEntries,
     hiddenSessions: (await loadHiddenSessions(ctx.db, group, ctx.nowMs)).map((h) => ({ id: h.id, startsAt: h.starts_at, endsAt: h.ends_at })),
@@ -585,73 +547,34 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     alerts: await alertsView(ctx, group.id),
     now: ctx.nowIso,
     version,
-    timeShift,
-    timeShiftForAll: await timeShiftForAll(ctx.db, group.id),
+    // Zip 195: the switches that ended on for everyone (shared/retired.ts). A page left open from before still reads them.
+    ...RETIRED_ADMIN,
     motion: await motionAdminFor(ctx, group.id),
     motionPlayersForAll: await motionForAll(ctx, group.id, 'player'),
     motionAdminForAll: await motionForAll(ctx, group.id, 'admin'),
     payAlwaysForAll: await payAlwaysForAll(ctx.db, group.id),
-    adminV2: await adminV2For(ctx, group.id),
     payNoteForAll: await payNoteForAll(ctx.db, group.id),
-    playerFix1ForAll: await playerFix1ForAll(ctx.db, group.id),
     paySheetForAll: await paySheetForAll(ctx.db, group.id),
-    adminV2ForAll: await adminV2ForAll(ctx.db, group.id),
-    adminR2,
-    adminR2ForAll: await adminR2ForAll(ctx.db, group.id),
-    adminR3,
-    adminR3ForAll: await adminR3ForAll(ctx.db, group.id),
     lateFees: await lateFeesFor(ctx, group.id),
     lateFeesForAll: await lateFeesForAll(ctx.db, group.id),
-    textsR2: await textsR2For(ctx, group.id),
-    textsR2ForAll: await textsR2ForAll(ctx.db, group.id),
     lateFeeSplit: await lateFeeSplitSwitch(ctx, group.id),
     lateFeeSplitForAll: await lateFeeSplitForAll(ctx.db, group.id),
     moneyRework,
     moneyReworkForAll: await moneyReworkForAll(ctx.db, group.id),
-    ...((await instantTapsFor(ctx, group.id)) ? { instantTaps: true } : {}),
-    instantTapsForAll: await instantTapsForAll(ctx.db, group.id),
     ...((await adjustCreditFor(ctx, group.id)) ? { adjustCredit: true } : {}),
     adjustCreditForAll: await adjustCreditForAll(ctx.db, group.id),
     ...((await venmoRequestFor(ctx, group.id)) ? { venmoRequest: true } : {}),
     venmoRequestForAll: await venmoRequestForAll(ctx.db, group.id),
     // Zip 159 "Venmo auto-paid": the Settings row's state (the shared switch read: no new trip).
     venmoAutoPaidForAll: !!(await ctx.db.prepare(SWITCH_READ).bind(group.id, VENMO_AUTO_PAID_TASK).first().catch(() => null)),
-    homeCollapseForAll: await homeCollapseForAll(ctx.db, group.id),
-    ...((await tonightGlowFor(ctx, group.id)) ? { tonightGlow: true } : {}),
-    tonightGlowForAll: await tonightGlowForAll(ctx.db, group.id),
-    ...((await colorCleanupFor(ctx, group.id)) ? { colorCleanup: true } : {}),
-    colorCleanupForAll: await colorCleanupForAll(ctx.db, group.id),
-    ...((await playerCardsFor(ctx, group.id)) ? { playerCardsSimple: true } : {}),
-    playerCardsSimpleForAll: await playerCardsForAll(ctx.db, group.id),
-    ...((await lastCallFor(ctx, group.id)) ? { lastCallTexts: true } : {}),
-    lastCallTextsForAll: await lastCallForAll(ctx.db, group.id),
     // Zip 9. "Short games" for this screen is what requireAdmin put on the group (the same answer every price on it used).
     ...(group.short_games === true ? { shortGames: true } : {}),
     // Zip 24: the 2.5 and 3 hour rows are priced (Booking hours on for everyone). The picker's price under each length reads it.
     ...(group.long_games === true ? { longGames: true } : {}),
     shortGamesForAll: await shortGamesForAll(ctx.db, group.id),
-    ...((await cardTimeFor(ctx, group.id)) ? { cardTimeButtons: true } : {}),
-    cardTimeButtonsForAll: await cardTimeForAll(ctx.db, group.id),
-    // Zip 11. "Alert cards": the one action-card look for every alert (display only).
-    ...((await alertCardsFor(ctx, group.id)) ? { alertCards: true } : {}),
-    alertCardsForAll: await alertCardsForAll(ctx.db, group.id),
-    // Zip 12 (server/speed.ts): the three speed rows.
-    // Only while on, so with all three off this answer is exactly main's (Settings reads a missing one as off).
+    // Zip 12 (server/speed.ts): Fewer database trips' Settings row, only while on.
     ...((await fewerQueriesForAll(ctx.db, group.id)) ? { speedFewerQueriesForAll: true } : {}),
-    ...((await directLoadForAll(ctx.db, group.id)) ? { speedDirectLoadForAll: true } : {}),
-    ...((await lastScreenForAll(ctx.db, group.id)) ? { speedLastScreenForAll: true } : {}),
-    // Zip 12 step C, Instant admin: only while on (off: the answer is exactly as before).
-    // One read of the row for both flags.
-    ...(await lastScreenAdminFlags(ctx, group.id)),
-    // "Seat dots": every empty seat a dashed ring (display only).
-    ...((await seatDotsFor(ctx, group.id)) ? { seatDots: true } : {}),
-    seatDotsForAll: await seatDotsForAll(ctx.db, group.id),
-    ...(redo.on ? { playersRedo: true as const, playersRedoMonth: month!.label } : {}),
-    ...(redo.forAll ? { playersRedoForAll: true as const } : {}),
-    ...(swap.on ? { swapButton: true as const } : {}),
-    ...(swap.forAll ? { swapButtonForAll: true as const } : {}),
-    ...(undo.on ? { adminUndo: true as const } : {}),
-    ...(undo.forAll ? { adminUndoForAll: true as const } : {}),
+    playersRedoMonth: month.label,
     ...(totals.on ? { totalsRefresh: true as const } : {}),
     ...(totals.forAll ? { totalsRefreshForAll: true as const } : {}),
     ...(venueNow ? { venueAlert: true as const, venueAlerts: venueNow.alerts, venueDays: venueNow.days } : {}),
@@ -661,8 +584,6 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     ...(cheaper.forAll ? { cheaperFixForAll: true as const } : {}),
     ...(checkInPay.on ? { checkInPay: true as const } : {}),
     ...(checkInPay.forAll ? { checkInPayForAll: true as const } : {}),
-    ...(tapGuard.on ? { tapGuardFix: true as const } : {}),
-    ...(tapGuard.forAll ? { tapGuardFixForAll: true as const } : {}),
     ...(moneyNoteRow ? { moneyNoteForAll: true as const } : {}),
     ...(guestSpot.on ? { guestSpot: true as const } : {}),
     ...(guestSpot.forAll ? { guestSpotForAll: true as const } : {}),
@@ -684,14 +605,10 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     ...(earlyBirdAllowed(ctx.env.EARLY_BIRD) ? {} : { earlyBirdKilled: true as const }),
     // Preview only (PREVIEW_CALM exists only in [env.preview.vars]): the Tournament test page, while the switch is on. Never on live.
     ...((tour.on || quick.on) && previewSiteFor(ctx) ? { tournamentTest: true as const } : {}),
-    ...(playersSheet.on ? { playersSheetRedo: true as const } : {}),
-    ...(playersSheet.forAll ? { playersSheetRedoForAll: true as const } : {}),
     ...(actingRows ? { actingOthers: actingRows } : {}),
     ...(acting.forAll ? { actingOthersForAll: true as const } : {}),
     ...(hours.on ? { bookingHours: true as const } : {}),
     ...(hours.forAll ? { bookingHoursForAll: true as const } : {}),
-    ...(gameDay.on ? { gameDayCard: true as const } : {}),
-    ...(gameDay.forAll ? { gameDayCardForAll: true as const } : {}),
     // Zip 16 "After-game cards" (server/afterGame.ts): its Settings row, only while on.
     ...((await afterGameCardForAll(ctx.db, group.id)) ? { afterGameCardForAll: true as const } : {}),
     // Zip 38 (server/christmasSkin.ts): its Settings row (Just me or Everyone), only while not off.
@@ -1380,7 +1297,6 @@ export async function setCourtStatus(ctx: Ctx, body: Record<string, unknown>) {
   await recordCourtBooked(ctx.db, group.id, session.id, false, ctx.nowIso);
   return { ok: true, changed: true, status: to };
 }
-
 
 /** "Show this session" for one that falls before the first session date (or hide it again). */
 export async function showSession(ctx: Ctx, body: Record<string, unknown>) {
@@ -2609,8 +2525,8 @@ export async function addGame(ctx: Ctx, body: Record<string, unknown>) {
   // Zip 24 "Booking hours": a new game must sit inside the venue hours (Zip 81: that date's hours).
   await enforceBookingHours(ctx, group.id, group.timezone, startsAt, endsAt, group.settings_json);
   const note = v.optionalText(body.note, 'note', 80);
-  // Zip 14: the court from the Court row (only there while "Game day card" is on). Off: ignored, exactly as main ignores a field it does not know.
-  const numbersOn = (body.court !== undefined && body.court !== null) || (body.court2 !== undefined && body.court2 !== null) ? await gameDayCardFor(ctx, group.id) : false;
+  // Zip 14: the court from the Court row.
+  const numbersOn = (body.court !== undefined && body.court !== null) || (body.court2 !== undefined && body.court2 !== null);
   let court = numbersOn && body.court !== undefined && body.court !== null ? courtBody(body.court) : null;
   // Zip 172: Add game's Courts 1 | 2 (missing: 1 court, the old insert). A 2-court game may carry two court numbers (lowest first).
   if (body.courts !== undefined && body.courts !== 1 && body.courts !== 2) throw new HttpError(400, 'invalid_courts', 'Pick 1 or 2 courts.');
@@ -2723,15 +2639,6 @@ export async function organizerInOut(ctx: Ctx, body: Record<string, unknown>) {
   return { result: res.changed ? 'withdrawn' : 'not_in_session', ...(res.lateFee ? { lateFee: { cents: flatOf(session, settingsOf(group)) } } : {}) };
 }
 
-/** PUT /api/admin/time-shift { on }: Settings > "Moved-game notice for everyone". Changes no money and no seat. */
-export async function setTimeShift(ctx: Ctx, body: Record<string, unknown>) {
-  const group = await requireAdmin(ctx);
-  const on = v.bool(body.on, 'on');
-  await setTimeShiftForAll(ctx.db, group.id, on, ctx.nowIso);
-  await audit(ctx.db, group.id, null, on ? 'time_shift_on' : 'time_shift_off', {}, ctx.nowIso);
-  return { ok: true, on };
-}
-
 /** PUT /api/admin/pay-always { on }: Settings > "Ask for payment on every game". Display only: changes no money and no seat. */
 export async function setPayAlways(ctx: Ctx, body: Record<string, unknown>) {
   const group = await requireAdmin(ctx);
@@ -2747,27 +2654,6 @@ export async function setPayNote(ctx: Ctx, body: Record<string, unknown>) {
   const on = v.bool(body.on, 'on');
   await setPayNoteForAll(ctx.db, group.id, on, ctx.nowIso);
   await audit(ctx.db, group.id, null, on ? 'pay_note_on' : 'pay_note_off', {}, ctx.nowIso);
-  return { ok: true, on };
-}
-
-/** PUT /api/admin/player-fix1 { on }: Settings > Feature switches > "Player screen fixes". Display only: changes no money and no seat. */
-export async function setPlayerFix1(ctx: Ctx, body: Record<string, unknown>) {
-  const group = await requireAdmin(ctx);
-  const on = v.bool(body.on, 'on');
-  await setPlayerFix1ForAll(ctx.db, group.id, on, ctx.nowIso);
-  await audit(ctx.db, group.id, null, on ? 'player_fix1_on' : 'player_fix1_off', {}, ctx.nowIso);
-  return { ok: true, on };
-}
-
-/**
- * PUT /api/admin/texts-r2 { on }: Settings > Feature switches > "Texts and alerts, round 2". New wording for the prefilled texts and
- * the Telegram alerts, new alert timing, and the cancel sheet answering No by default. Changes no money, amount or game rule.
- */
-export async function setTextsR2(ctx: Ctx, body: Record<string, unknown>) {
-  const group = await requireAdmin(ctx);
-  const on = v.bool(body.on, 'on');
-  await setTextsR2ForAll(ctx.db, group.id, on, ctx.nowIso);
-  await audit(ctx.db, group.id, null, on ? 'texts_r2_on' : 'texts_r2_off', {}, ctx.nowIso);
   return { ok: true, on };
 }
 
@@ -2789,15 +2675,6 @@ export async function setMoneyRework(ctx: Ctx, body: Record<string, unknown>) {
   const on = v.bool(body.on, 'on');
   await setMoneyReworkForAll(ctx.db, group.id, on, ctx.nowIso);
   await audit(ctx.db, group.id, null, on ? 'money_rework_on' : 'money_rework_off', {}, ctx.nowIso);
-  return { ok: true, on };
-}
-
-/** PUT /api/admin/instant-taps { on }: Settings > Feature switches > "Instant taps". Tap feedback only: changes no money, seat or credit. */
-export async function setInstantTaps(ctx: Ctx, body: Record<string, unknown>) {
-  const group = await requireAdmin(ctx);
-  const on = v.bool(body.on, 'on');
-  await setInstantTapsForAll(ctx.db, group.id, on, ctx.nowIso);
-  await audit(ctx.db, group.id, null, on ? 'instant_taps_on' : 'instant_taps_off', {}, ctx.nowIso);
   return { ok: true, on };
 }
 
@@ -2871,7 +2748,6 @@ export async function monthGames(ctx: Ctx): Promise<{ month: string; sessions: A
   const players = await getPlayers(ctx.db, group.id);
   const organizerId = await organizerIdOf(ctx.db, group);
   const soloId = (await courtReserveOn(ctx, group.id)) ? organizerId : null; // Zip 121b only-me rule
-  const timeShift = await timeShiftFor(ctx, group.id);
   const ledger = await loadLedger(ctx.db, group.id);
   const charges = await loadCancelCharges(ctx.db, group.id);
   const creditSessionIds = new Set(ledger.map((e) => e.sessionId).filter((x): x is string => !!x));
@@ -2886,7 +2762,7 @@ export async function monthGames(ctx: Ctx): Promise<{ month: string; sessions: A
     const blockers = s.finalized_at ? await reopenBlockers(ctx, s.id) : { spent: [], requested: [] };
     const hidden = marked.has(s.id) && !sessionHasMoney(s, roster, creditSessionIds, charges, soloId);
     sessions.push({
-      ...adminSessionView(s, roster, players, ctx.nowMs, settings, tz, organizerId, potFor(s.id), s.status === 'canceled' ? (charges.get(s.id) ?? null) : null, blockers, timeShift, soloId),
+      ...adminSessionView(s, roster, players, ctx.nowMs, settings, tz, organizerId, potFor(s.id), s.status === 'canceled' ? (charges.get(s.id) ?? null) : null, blockers, soloId),
       hiddenFromPlayers: hiddenIds.has(s.id),
       ...(hidden ? { hiddenFromList: true } : {}),
     });
@@ -2970,33 +2846,6 @@ export async function setPaySheet(ctx: Ctx, body: Record<string, unknown>) {
   return { ok: true, on };
 }
 
-/** PUT /api/admin/admin-v2 { on }: Settings > Feature switches > "New admin layout". Display only: changes no money and no seat. */
-export async function setAdminV2(ctx: Ctx, body: Record<string, unknown>) {
-  const group = await requireAdmin(ctx);
-  const on = v.bool(body.on, 'on');
-  await setAdminV2ForAll(ctx.db, group.id, on, ctx.nowIso);
-  await audit(ctx.db, group.id, null, on ? 'admin_v2_on' : 'admin_v2_off', {}, ctx.nowIso);
-  return { ok: true, on };
-}
-
-/** PUT /api/admin/admin-r2 { on }: Settings > Feature switches > "Admin screens, round 2". Display only: changes no money and no seat. */
-export async function setAdminR2(ctx: Ctx, body: Record<string, unknown>) {
-  const group = await requireAdmin(ctx);
-  const on = v.bool(body.on, 'on');
-  await setAdminR2ForAll(ctx.db, group.id, on, ctx.nowIso);
-  await audit(ctx.db, group.id, null, on ? 'admin_r2_on' : 'admin_r2_off', {}, ctx.nowIso);
-  return { ok: true, on };
-}
-
-/** PUT /api/admin/admin-r3 { on }: Settings > Feature switches > "Admin screens, round 3". Display only: changes no money and no seat. */
-export async function setAdminR3(ctx: Ctx, body: Record<string, unknown>) {
-  const group = await requireAdmin(ctx);
-  const on = v.bool(body.on, 'on');
-  await setAdminR3ForAll(ctx.db, group.id, on, ctx.nowIso);
-  await audit(ctx.db, group.id, null, on ? 'admin_r3_on' : 'admin_r3_off', {}, ctx.nowIso);
-  return { ok: true, on };
-}
-
 /**
  * PUT /api/admin/late-fees { on }: Settings > Feature switches > "Late drops owe $14". CHANGES MONEY: while on, a late drop
  * that leaves a game short, a no-show with fewer than 4 played, and a late cancel the venue did not waive leave the
@@ -3024,7 +2873,6 @@ export async function hidePlayerFromAdmin(ctx: Ctx, body: Record<string, unknown
   const p = await ctx.db.prepare('SELECT display_name FROM players WHERE id = ? AND group_id = ?').bind(id, group.id).first<{ display_name: string }>();
   if (!p) throw new HttpError(404, 'player_not_found', 'Player not found.');
   if (hidden) {
-    if (!adminR2Allowed(ctx.env.ADMIN_R2)) throw new HttpError(400, 'not_available', 'Hide player is not available right now.');
     if (id === (await organizerIdOf(ctx.db, group))) throw new HttpError(400, 'cannot_hide_self', "You can’t hide yourself.");
   }
   await setAdminHiddenPlayer(ctx.db, group.id, id, hidden, ctx.nowIso);
@@ -3053,7 +2901,6 @@ export async function setSessionNote(ctx: Ctx, body: Record<string, unknown>) {
  */
 export async function setCourtNumber(ctx: Ctx, body: Record<string, unknown>) {
   const { group, session } = await adminSession(ctx);
-  if (!(await gameDayCardFor(ctx, group.id))) throw new HttpError(404, 'not_found', 'Not found.');
   const court = courtBody(body.court);
   const was = courtOrNull(session.court);
   if (was === court) return { ok: true, changed: false, court };
@@ -3075,9 +2922,7 @@ export async function setSessionCourts(ctx: Ctx, body: Record<string, unknown>) 
   const wasCourts = session.courts === 2 ? 2 : 1;
   // Review fix: the screen says what it saw (fromCourts). A card left open on another phone never flips the count back.
   if (body.fromCourts !== undefined && body.fromCourts !== wasCourts) throw new HttpError(409, 'changed', 'This game just changed. Look again.');
-  const numbersSent = body.court !== undefined || body.court2 !== undefined;
-  // The numbers ride the Game day card switch, like the Court row (off: the numbers are never read or changed here).
-  const numbersOn = numbersSent && (await gameDayCardFor(ctx, group.id));
+  const numbersOn = body.court !== undefined || body.court2 !== undefined;
   const wasCourt = courtOrNull(session.court);
   const wasCourt2 = courtOrNull(session.court2);
   let court = numbersOn ? courtBody(body.court) : wasCourt;
@@ -3156,15 +3001,6 @@ export async function setSecondChanceSwitch(ctx: Ctx, body: Record<string, unkno
 /** POST /api/admin/sessions/:id/second-chance { action, minutes? } (server/secondChance.ts): the card's taps, through decide and reschedule. */
 export function secondChanceTap(ctx: Ctx, body: Record<string, unknown>) {
   return secondChanceAction(ctx, body, { decide, reschedule });
-}
-
-/** PUT /api/admin/game-day-card-switch { on }: Settings > Feature switches > "Game day card" (Zip 14). Display only; moves nothing. */
-export async function setGameDayCardSwitch(ctx: Ctx, body: Record<string, unknown>) {
-  const group = await requireAdmin(ctx);
-  const on = v.bool(body.on, 'on');
-  await setGameDayCardForAll(ctx.db, group.id, on, ctx.nowIso);
-  await audit(ctx.db, group.id, null, on ? 'game_day_card_on' : 'game_day_card_off', {}, ctx.nowIso);
-  return { ok: true, on };
 }
 
 /** PUT /api/admin/error-alerts-switch { on }: Settings > Feature switches > "Error alerts" (Zip 21). Telegram to Alex only; no screen changes. */
@@ -3260,24 +3096,6 @@ export async function setGameDayTextSwitch(ctx: Ctx, body: Record<string, unknow
   const on = v.bool(body.on, 'on');
   await setGameDayTextForAll(ctx.db, group.id, on, ctx.nowIso);
   await audit(ctx.db, group.id, null, on ? 'game_day_text_on' : 'game_day_text_off', {}, ctx.nowIso);
-  return { ok: true, on };
-}
-
-/** PUT /api/admin/players-sheet-redo-switch { on }: Settings > Feature switches > "Players sheet redo" (Zip 32). Display only; moves no money. */
-export async function setPlayersSheetRedoSwitch(ctx: Ctx, body: Record<string, unknown>) {
-  const group = await requireAdmin(ctx);
-  const on = v.bool(body.on, 'on');
-  await setPlayersSheetRedoForAll(ctx.db, group.id, on, ctx.nowIso);
-  await audit(ctx.db, group.id, null, on ? 'players_sheet_redo_on' : 'players_sheet_redo_off', {}, ctx.nowIso);
-  return { ok: true, on };
-}
-
-/** PUT /api/admin/tap-guard-switch { on }: Zip 35 "Tap guard fix" for every phone (player and organizer). Which fast tap the page ignores; no data changes. */
-export async function setTapGuardFixSwitch(ctx: Ctx, body: Record<string, unknown>) {
-  const group = await requireAdmin(ctx);
-  const on = v.bool(body.on, 'on');
-  await setTapGuardFixForAll(ctx.db, group.id, on, ctx.nowIso);
-  await audit(ctx.db, group.id, null, on ? 'tap_guard_fix_on' : 'tap_guard_fix_off', {}, ctx.nowIso);
   return { ok: true, on };
 }
 
@@ -3425,15 +3243,6 @@ export async function adjustPlayerCredit(ctx: Ctx, body: Record<string, unknown>
   return { ok: true, balanceCents: plan.afterCents, deltaCents: plan.deltaCents, text: `${p.display_name}: credit ${signedPrice(plan.deltaCents)}, ${formatPrice(plan.afterCents)} now` };
 }
 
-/** PUT /api/admin/last-call-switch { on }: Settings > Feature switches > "Last call texts". The words of two prefilled texts only. */
-export async function setLastCallSwitch(ctx: Ctx, body: Record<string, unknown>) {
-  const group = await requireAdmin(ctx);
-  const on = v.bool(body.on, 'on');
-  await setLastCallForAll(ctx.db, group.id, on, ctx.nowIso);
-  await audit(ctx.db, group.id, null, on ? 'last_call_texts_on' : 'last_call_texts_off', {}, ctx.nowIso);
-  return { ok: true, on };
-}
-
 /** PUT /api/admin/short-games-switch { on }: Settings > Feature switches > "Short games". CHANGES MONEY for 1.5 hour games (shared/gameLength.ts). */
 export async function setShortGamesSwitch(ctx: Ctx, body: Record<string, unknown>) {
   const group = await requireAdmin(ctx);
@@ -3471,111 +3280,6 @@ export async function setSpeedFewerQueriesSwitch(ctx: Ctx, body: Record<string, 
   return { ok: true, on };
 }
 
-/** PUT /api/admin/speed-direct-load-switch { on }: "Load games at once" (Zip 12). The plain address asks for the games with its set-up check. */
-export async function setSpeedDirectLoadSwitch(ctx: Ctx, body: Record<string, unknown>) {
-  const group = await requireAdmin(ctx);
-  const on = v.bool(body.on, 'on');
-  await setDirectLoadForAll(ctx.db, group.id, on, ctx.nowIso);
-  await audit(ctx.db, group.id, null, on ? 'speed_direct_load_on' : 'speed_direct_load_off', {}, ctx.nowIso);
-  return { ok: true, on };
-}
-
-/**
- * PUT /api/admin/speed-last-screen-admin-switch { on }: "Instant admin" (Zip 12 step C). The organizer phone keeps a copy of its dashboard
- * (money in it, shown dimmed) and draws it at once with every action held. Alex: never switch it on for the first time on a game day.
- */
-export async function setSpeedLastScreenAdminSwitch(ctx: Ctx, body: Record<string, unknown>) {
-  const group = await requireAdmin(ctx);
-  const on = v.bool(body.on, 'on');
-  await setLastScreenAdminForAll(ctx.db, group.id, on, ctx.nowIso);
-  await audit(ctx.db, group.id, null, on ? 'speed_last_screen_admin_on' : 'speed_last_screen_admin_off', {}, ctx.nowIso);
-  return { ok: true, on };
-}
-
-/** PUT /api/admin/speed-last-screen-switch { on }: "Show last screen at once" (Zip 12). Phones keep a copy of the player screen (no money). */
-export async function setSpeedLastScreenSwitch(ctx: Ctx, body: Record<string, unknown>) {
-  const group = await requireAdmin(ctx);
-  const on = v.bool(body.on, 'on');
-  await setLastScreenForAll(ctx.db, group.id, on, ctx.nowIso);
-  await audit(ctx.db, group.id, null, on ? 'speed_last_screen_on' : 'speed_last_screen_off', {}, ctx.nowIso);
-  return { ok: true, on };
-}
-
-/** PUT /api/admin/players-redo-switch, /swap-button-switch, /admin-undo-switch { on }: the Zip 13 Settings rows. Nothing else moves. */
-export function setZip13Switch(which: Zip13Switch) {
-  const action = { playersRedo: 'players_redo', swapButton: 'swap_button', adminUndo: 'admin_undo' }[which];
-  return async (ctx: Ctx, body: Record<string, unknown>) => {
-    const group = await requireAdmin(ctx);
-    const on = v.bool(body.on, 'on');
-    await setZip13ForAll(ctx.db, group.id, which, on, ctx.nowIso);
-    await audit(ctx.db, group.id, null, `${action}_${on ? 'on' : 'off'}`, {}, ctx.nowIso);
-    return { ok: true, on };
-  };
-}
-
-/** PUT /api/admin/seat-dots-switch { on }: Settings > Feature switches > "Seat dots". Display only; moves nothing. */
-export async function setSeatDotsSwitch(ctx: Ctx, body: Record<string, unknown>) {
-  const group = await requireAdmin(ctx);
-  const on = v.bool(body.on, 'on');
-  await setSeatDotsForAll(ctx.db, group.id, on, ctx.nowIso);
-  await audit(ctx.db, group.id, null, on ? 'seat_dots_on' : 'seat_dots_off', {}, ctx.nowIso);
-  return { ok: true, on };
-}
-
-/** PUT /api/admin/alert-cards-switch { on }: Settings > Feature switches > "Alert cards" (Zip 11). Display only; moves nothing. */
-export async function setAlertCardsSwitch(ctx: Ctx, body: Record<string, unknown>) {
-  const group = await requireAdmin(ctx);
-  const on = v.bool(body.on, 'on');
-  await setAlertCardsForAll(ctx.db, group.id, on, ctx.nowIso);
-  await audit(ctx.db, group.id, null, on ? 'alert_cards_on' : 'alert_cards_off', {}, ctx.nowIso);
-  return { ok: true, on };
-}
-
-/** PUT /api/admin/card-time-switch { on }: Settings > Feature switches > "Card time and buttons". Player cards only, display only. */
-export async function setCardTimeSwitch(ctx: Ctx, body: Record<string, unknown>) {
-  const group = await requireAdmin(ctx);
-  const on = v.bool(body.on, 'on');
-  await setCardTimeForAll(ctx.db, group.id, on, ctx.nowIso);
-  await audit(ctx.db, group.id, null, on ? 'card_time_buttons_on' : 'card_time_buttons_off', {}, ctx.nowIso);
-  return { ok: true, on };
-}
-
-/** PUT /api/admin/home-collapse-switch { on }: Settings > Feature switches > "Home collapse". Player Home layout only; moves nothing. */
-export async function setHomeCollapseSwitch(ctx: Ctx, body: Record<string, unknown>) {
-  const group = await requireAdmin(ctx);
-  const on = v.bool(body.on, 'on');
-  await setHomeCollapseForAll(ctx.db, group.id, on, ctx.nowIso);
-  await audit(ctx.db, group.id, null, on ? 'home_collapse_on' : 'home_collapse_off', {}, ctx.nowIso);
-  return { ok: true, on };
-}
-
-/** PUT /api/admin/tonight-glow-switch { on }: Settings > Feature switches > "Tonight glow". Date tile tags and glow only; moves nothing. */
-export async function setTonightGlowSwitch(ctx: Ctx, body: Record<string, unknown>) {
-  const group = await requireAdmin(ctx);
-  const on = v.bool(body.on, 'on');
-  await setTonightGlowForAll(ctx.db, group.id, on, ctx.nowIso);
-  await audit(ctx.db, group.id, null, on ? 'tonight_glow_on' : 'tonight_glow_off', {}, ctx.nowIso);
-  return { ok: true, on };
-}
-
-/** PUT /api/admin/color-cleanup-switch { on }: Settings > Feature switches > "Color cleanup". Colors and two Cancel sheet lines only; moves nothing. */
-export async function setColorCleanupSwitch(ctx: Ctx, body: Record<string, unknown>) {
-  const group = await requireAdmin(ctx);
-  const on = v.bool(body.on, 'on');
-  await setColorCleanupForAll(ctx.db, group.id, on, ctx.nowIso);
-  await audit(ctx.db, group.id, null, on ? 'color_cleanup_on' : 'color_cleanup_off', {}, ctx.nowIso);
-  return { ok: true, on };
-}
-
-/** PUT /api/admin/player-cards-switch { on }: Settings > Feature switches > "Simpler player cards". Player card layout only; moves nothing. */
-export async function setPlayerCardsSwitch(ctx: Ctx, body: Record<string, unknown>) {
-  const group = await requireAdmin(ctx);
-  const on = v.bool(body.on, 'on');
-  await setPlayerCardsForAll(ctx.db, group.id, on, ctx.nowIso);
-  await audit(ctx.db, group.id, null, on ? 'player_cards_on' : 'player_cards_off', {}, ctx.nowIso);
-  return { ok: true, on };
-}
-
 /** Zip 31: for each player with extra time owed (no I paid waiting), the game it rides on and how much: "sessionId:playerId" -> cents. */
 function extRideOnSeats(
   sessions: SessionRow[],
@@ -3585,14 +3289,13 @@ function extRideOnSeats(
   settings: ReturnType<typeof settingsOf>,
   tz: string,
   nowMs: number,
-  timeShift: boolean,
   lateFees: boolean,
 ): Map<string, number> {
   const owed = new Map<string, number>();
   for (const x of extRowsOf(sessions, rosters)) if (x.owedCents > 0) owed.set(x.playerId, (owed.get(x.playerId) ?? 0) + x.owedCents);
   const out = new Map<string, number>();
   for (const [playerId, cents] of owed) {
-    const on = extRideOn({ playerId, sessions, rosters, ledger, reserved, settings, tz, nowMs, timeShift, lateFees, hiddenIds: new Set() });
+    const on = extRideOn({ playerId, sessions, rosters, ledger, reserved, settings, tz, nowMs, lateFees, hiddenIds: new Set() });
     if (on) out.set(`${on}:${playerId}`, cents);
   }
   return out;

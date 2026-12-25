@@ -96,8 +96,6 @@ async function main() {
   for (const n of ['Ryan', 'Julian', 'Nathan']) await post(phones[n], `/api/sessions/${A.id}/join`, {});
   // Switches on for everyone (as on live): Venmo request (the money card) and Time may shift (the confirm line).
   await put(areq, '/api/admin/venmo-request-switch', { on: true });
-  await put(areq, '/api/admin/time-shift', { on: true });
-  assert((await put(areq, '/api/admin/admin-r2', { on: true })).ok(), 'admin R2 on');
   const mins = (iso, m) => new Date(Date.parse(iso) + m * 60_000).toISOString();
   let start = mins(A.startsAt, 30);
   assert((await put(areq, `/api/admin/sessions/${A.id}/time`, { startsAt: start, endsAt: mins(A.endsAt, 30) })).ok(), 'moved A');

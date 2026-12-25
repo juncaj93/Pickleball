@@ -1,20 +1,6 @@
-// Zip 7 (Nov 2026): three display-only switches, each shipping OFF.
-//  - TONIGHT_GLOW: the date tile on player cards and admin Home says TONIGHT (solid green band, the date badge glows) or TMRW (soft green band).
-//  - COLOR_CLEANUP: one color system (green in/paid, amber owes, blue links and credit, purple texting only, gray neutral, red cancel/errors).
-//  - PLAYER_CARDS_SIMPLE: player cards drop the court status words and dot; the calendar icon sits only next to "You're in".
-// Nothing saved, charged or sent depends on any of them.
+// Zip 7 (Nov 2026): the TONIGHT and TMRW tags on the date tiles (player cards and admin Home).
 
 import { isTodayWord, playerDay } from './time';
-
-/** The phone-only test switches: the page sends these headers when the phone opened the site with ?tonightglow=on, ?colorcleanup=on or ?playercards=on. */
-export const TONIGHT_GLOW_HEADER = 'X-Tonight-Glow';
-export const COLOR_CLEANUP_HEADER = 'X-Color-Cleanup';
-export const PLAYER_CARDS_HEADER = 'X-Player-Cards';
-
-/** A wrangler.toml kill switch: allowed unless it says "off". Who gets it is Settings' call. */
-export function zip7Allowed(flag: string | undefined | null): boolean {
-  return (flag ?? 'on').trim().toLowerCase() !== 'off';
-}
 
 /** 'tonight' is the game-day state (glow, band color); the band's word is TONIGHT or TODAY by the start time (Zip 103, shared/time.ts sameDayTag). */
 export type TileDay = 'tonight' | 'tomorrow' | null;

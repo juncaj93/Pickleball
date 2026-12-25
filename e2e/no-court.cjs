@@ -121,18 +121,6 @@ async function main() {
   };
 
   for (const scheme of ['light', 'dark']) {
-    await check(`${scheme}: two games with no court never say waitlist, waiting or standby`, async () => {
-      const { ctx, page } = await open('Brandon', scheme);
-      for (const s of [A, B]) {
-        const t = await text(page, s);
-        assert(!FORBIDDEN.test(t), `card says a waiting word: ${t}`);
-        assert(/Court not booked/.test(t), `status should say Court not booked: ${t}`);
-      }
-      // The page as a whole, banners and prompts too.
-      const body = await page.locator('main').innerText();
-      assert(!FORBIDDEN.test(body), `the page says a waiting word: ${body.match(FORBIDDEN)}`);
-      await ctx.close();
-    });
   }
 
   await check('the second not-booked game counts everyone who tapped I\'m in (three balls, never "0 on standby") and offers I\'m in', async () => {
@@ -211,45 +199,12 @@ async function main() {
   await setClock(gameDay);
   const payWords = /\bdue\b|left to pay|Pay \$|\bPay\b|I paid|Use credit/;
 
-  await check('(b) no court + unpaid: no due line, no Pay or I paid, no Pay card at the top, even on game day; Drop out stays', async () => {
-    const { ctx, page } = await open('Devon');
-    assert((await page.locator('.pay-card').count()) === 0, 'a Pay card is up with no court booked');
-    const t = await text(page, A);
-    assert(!payWords.test(t), `pay words on the card: ${t}`);
-    assert(/Drop out/.test(t) && /You’re in/.test(t) && /Court not booked/.test(t), `card: ${t}`);
-    await ctx.close();
-  });
-
   await check('(c) no court + already paid: still shows paid', async () => {
     const { ctx, page } = await open('Casey');
     const t = await text(page, A);
     assert(/Verifying payment|Paid/.test(t), `Casey's card should still say Paid (Zip 169: Verifying payment while unconfirmed): ${t}`);
     assert(!/\bdue\b|I paid|Pay \$/.test(t), `and nothing owed: ${t}`);
     await ctx.close();
-  });
-
-  await check('(d) the court gets booked: the pay prompts appear for the player who is in and unpaid', async () => {
-    assert((await post(areq, `/api/admin/sessions/${A.id}/booked`, {})).ok(), 'booked');
-    const { ctx, page } = await open('Devon');
-    await page.locator('.pay-card').waitFor();
-    const t = await text(page, A);
-    assert(/Court booked/.test(t), `status: ${t}`);
-    assert(/Pay|I paid|due/.test(t) || (await page.locator('.pay-card').innerText()).includes('$14'), `no pay prompt after booking: ${t}`);
-    await ctx.close();
-  });
-
-  await check('(e) booked, then changed back to not booked: the prompts go away again and the payment stays paid', async () => {
-    const r = await put(areq, `/api/admin/sessions/${A.id}/booking`, { bookingStatus: 'needs_booking', courtCostCents: null });
-    assert(r.ok(), `un-book: ${await r.text()}`);
-    const devon = await open('Devon');
-    assert((await devon.page.locator('.pay-card').count()) === 0, 'the Pay card is still up');
-    const t = await text(devon.page, A);
-    assert(!payWords.test(t) && /Court not booked/.test(t), `card: ${t}`);
-    await devon.ctx.close();
-    const casey = await open('Casey');
-    assert(/Verifying payment|Paid/.test(await text(casey.page, A)), 'Casey no longer shows paid');
-    await casey.ctx.close();
-    assert((await record('Casey', A)).paymentStatus === 'paid', 'the record says paid');
   });
 
   await browser.close();

@@ -23,7 +23,6 @@ import { describe, expect, it } from 'vitest';
 import { createNodeD1 } from '../dev/nodeD1';
 import { handleApi } from '../server/app';
 import { switchEnvOf } from '../server/zip18';
-import { ZIP13 } from '../shared/zip13';
 import { buildSeed, previewPin } from '../scripts/seed-preview-world';
 import { tomlSection } from './tomlVars';
 
@@ -36,8 +35,12 @@ const BEFORE = JSON.parse(readFileSync(join(ROOT, 'tests/fixtures/cloudflare-var
 const TOML = readFileSync(join(ROOT, 'wrangler.toml'), 'utf8');
 
 const AFTER: Record<EnvName, Vars> = { production: tomlSection('[vars]', TOML), preview: tomlSection('[env.preview.vars]', TOML) };
-/** Zip 113: the switch behind this variable is gone (Card cleanup is the only look; no kill switch), so nothing reads it any more. */
-const RETIRED = new Set(['CARD_CLEANUP']);
+/** The switches behind these are gone (Zip 113: Card cleanup; Zip 195: 24 that were on for everyone), so nothing reads them any more. */
+const RETIRED = new Set(
+  `CARD_CLEANUP TIME_SHIFT PLAYER_FIX1 ADMIN_V2 ADMIN_R2 ADMIN_R3 TEXTS_R2 INSTANT_TAPS HOME_COLLAPSE TONIGHT_GLOW COLOR_CLEANUP PLAYER_CARDS_SIMPLE
+   LAST_CALL_TEXTS CARD_TIME_BUTTONS ALERT_CARDS SEAT_DOTS PLAYERS_REDO SWAP_BUTTON ADMIN_UNDO GAME_DAY_CARD PLAYERS_SHEET_REDO TAP_GUARD_FIX
+   SPEED_DIRECT_LOAD SPEED_LAST_SCREEN SPEED_LAST_SCREEN_ADMIN`.split(/\s+/),
+);
 const removed = (env: EnvName) => Object.keys(BEFORE[env].plain).filter((k) => !(k in AFTER[env]) && !RETIRED.has(k));
 
 /** Never removed, whatever their value (START_HERE, Zip 45): GO_LINKS, the two motion switches and the preview-only switches. */
@@ -131,13 +134,8 @@ function findReads(): Read[] {
       if (/\}\s*(?::\s*Env\b|=\s*(?:ctx\.)?env\b)/.test(text)) reads.push({ file, line: i + 1, name: '<destructured>', rule: null, text: t });
       const alias = /\b(?:const|let|var)\s+(\w+)\s*(?::[^=]+)?=\s*(?:ctx\.)?env\s*;/.exec(text);
       if (alias && alias[1] !== 'env') reads.push({ file, line: i + 1, name: '<alias>', rule: null, text: t });
-      // The one read by a computed name: server/zip13.ts, zip13Allowed(ctx.env[z.env]) for PLAYERS_REDO, SWAP_BUTTON and ADMIN_UNDO.
-      if (/\benv\[/.test(text)) {
-        const known = file === 'server/zip13.ts' && text.includes('zip13Allowed(ctx.env[z.env])');
-        const fn = sharedRule('zip13Allowed');
-        if (known && fn) for (const z of Object.values(ZIP13)) reads.push({ file, line: i + 1, name: z.env, rule: { kind: 'zip13Allowed', run: fn }, text: t });
-        else reads.push({ file, line: i + 1, name: '<computed>', rule: null, text: t });
-      }
+      // A read by a computed name cannot be checked: refused.
+      if (/\benv\[/.test(text)) reads.push({ file, line: i + 1, name: '<computed>', rule: null, text: t });
     });
   }
   return reads;
@@ -223,7 +221,7 @@ describe('Zip 45: Cloudflare variables (the reduced set)', () => {
     expect(READS.some((r) => r.name === 'PREVIEW_CALM' && r.rule?.kind.startsWith('(v'))).toBe(true);
     expect(READS.some((r) => r.name === 'SITE_URL' && r.rule?.kind === 'v || fallback')).toBe(true);
     expect(READS.filter((r) => r.rule?.kind.includes('through')).map((r) => r.name).sort()).toEqual(
-      ['CARD_TIME_BUTTONS', 'COLOR_CLEANUP', 'PLAYER_CARDS_SIMPLE', 'SHORT_GAMES', 'SPEED_DIRECT_LOAD', 'SPEED_LAST_SCREEN', 'SPEED_LAST_SCREEN_ADMIN', 'TONIGHT_GLOW'].sort(),
+      ['SHORT_GAMES'].sort(),
     );
   });
 
@@ -245,7 +243,7 @@ describe('Zip 45: Cloudflare variables (the reduced set)', () => {
     }
     expect(differences).toEqual([]);
     // 2 places x every read: a few hundred answers, all the same.
-    expect(answers.length).toBeGreaterThan(160);
+    expect(answers.length).toBeGreaterThan(100);
   });
 
   it('every removed variable is an "allowed unless off" switch: missing reads as on, and "off" still works as its kill switch', () => {

@@ -1,6 +1,5 @@
 import { type ReactNode, useState } from 'react';
 import { AcIcon, AcTitle, AcX } from '../../AlertCard';
-import { DismissX } from './DismissX';
 import type { AdminRosterEntry, AdminSessionView } from '../../../shared/api';
 import { formatPrice } from '../../../shared/money';
 import { siteAddress, smsHref } from '../../../shared/messages';
@@ -34,7 +33,7 @@ const dayKey = (ms: number, tz: string) => {
  */
 export function OwedVenmoCards({ ctx }: { ctx: AdminCtx }) {
   const [remind, setRemind] = useState<string | null>(null);
-  const { run, busy } = useAction(ctx);
+  const { run, busy } = useAction();
   const toast = useToast();
   const dismissed = useAlertDismissals();
   if (ctx.d.venmoRequest !== true) return null;
@@ -45,7 +44,7 @@ export function OwedVenmoCards({ ctx }: { ctx: AdminCtx }) {
   if (games.length === 0) return null;
   const remindGame = games.find((g) => g.s.id === remind)?.s ?? null;
   return (
-    <section className={ctx.d.alertCards === true ? 'ac-stack vr-cards' : 'stack vr-cards'} aria-label="Do this now: who hasn’t paid" data-vr-cards>
+    <section className="ac-stack vr-cards" aria-label="Do this now: who hasn’t paid" data-vr-cards>
       {games.map(({ s, rows }) => {
         const undo = () => dismissAlert(owedAlertKey(s.id), owedAlertSig(s.startsAt, rows.map((r) => r.playerId)));
         const x = `${formatWeekdayShort(s.startsAt, tz)}, ${rows.length} ${rows.length === 1 ? "hasn’t" : "haven’t"} paid`;
@@ -56,16 +55,16 @@ export function OwedVenmoCards({ ctx }: { ctx: AdminCtx }) {
         const amounts = new Set(rows.map((r) => r.owesCents + (r.extCents ?? 0)));
         const common = amounts.size === 1 ? rows[0].owesCents + (rows[0].extCents ?? 0) : null;
         return (
-          <article key={s.id} className={ctx.d.alertCards === true ? 'ac ac-amber vr-card-ac' : 'card vr-card'} data-vr-card={s.id} {...(ctx.d.alertCards === true ? { 'data-alert-card': 'amber' } : {})}>
+          <article key={s.id} className="ac ac-amber vr-card-ac" data-vr-card={s.id} data-alert-card="amber">
             <div className="vr-head">
-              {ctx.d.alertCards === true && <AcIcon name="owe" />}
+              <AcIcon name="owe" />
               <div className="vr-title-wrap">
-                <VrTitle cards={ctx.d.alertCards === true}>
+                <VrTitle>
                   {formatWeekdayShort(s.startsAt, tz)}
                   {games.filter((g) => dayKey(Date.parse(g.s.startsAt), tz) === dayKey(Date.parse(s.startsAt), tz)).length > 1 ? ` ${cardTime(s.startsAt, s.startsAt, tz).start}` : ''}: {rows.length}{' '}
                   {rows.length === 1 ? "hasn’t" : "haven’t"} paid
                 </VrTitle>
-                <p className={ctx.d.alertCards === true ? 'small muted vr-sub ac-sub' : 'small muted vr-sub'}>
+                <p className="small muted vr-sub ac-sub">
                   {/* Two games on the same weekday (last Tuesday's and the coming one) would read the same: say which date. */}
                   {games.some((g) => g.s.id !== s.id && formatWeekdayShort(g.s.startsAt, tz) === formatWeekdayShort(s.startsAt, tz) && dayKey(Date.parse(g.s.startsAt), tz) !== dayKey(Date.parse(s.startsAt), tz))
                     ? `${formatShortDate(s.startsAt, tz)} · `
@@ -74,10 +73,10 @@ export function OwedVenmoCards({ ctx }: { ctx: AdminCtx }) {
                   {s.state.flags.canceled ? ' · Canceled late, fee kept' : s.court ? ' · Court booked' : ''}
                 </p>
               </div>
-              <button type="button" className={ctx.d.alertCards === true ? 'ac-btn vr-remind-ac' : 'vr-remind'} data-ac-tone={ctx.d.alertCards === true ? 'purple' : undefined} data-vr-remind onClick={() => setRemind(s.id)}>
+              <button type="button" className="ac-btn vr-remind-ac" data-ac-tone="purple" data-vr-remind onClick={() => setRemind(s.id)}>
                 Remind
               </button>
-              {ctx.d.alertCards === true ? <AcX label={x} onX={hide} /> : <DismissX inline label={x} onDismiss={hide} />}
+              <AcX label={x} onX={hide} />
             </div>
             <ul className="mp-rows" aria-label={`Who owes for ${formatShortDate(s.startsAt, tz)}`} data-vr-rows>
               {rows.map((r) => (
@@ -103,7 +102,7 @@ export function OwedVenmoCards({ ctx }: { ctx: AdminCtx }) {
                       void run(
                         () => api('POST', `/api/admin/sessions/${s.id}/payment`, { playerId: r.playerId, paid: true, seen: r.moneySeen, cents: r.owesCents, ...(r.extCents ? { extCents: r.extCents } : {}) }),
                         `${r.name} marked paid`,
-                        opTap({ kind: 'paid', sessionId: s.id, playerId: r.playerId }, 'Mark paid', ctx.d.adminUndo === true),
+                        opTap({ kind: 'paid', sessionId: s.id, playerId: r.playerId }, 'Mark paid'),
                       )
                     }
                   >
@@ -128,9 +127,8 @@ export function OwedVenmoCards({ ctx }: { ctx: AdminCtx }) {
 }
 
 /** The card's title: with Alert cards on it keeps to one line (AcTitle); off, the same h3 as before. */
-function VrTitle({ cards, children }: { cards: boolean; children: ReactNode }) {
-  if (cards) return <AcTitle as="h3" className="vr-title">{children}</AcTitle>;
-  return <h3 className="vr-title">{children}</h3>;
+function VrTitle({ children }: { children: ReactNode }) {
+  return <AcTitle as="h3" className="vr-title">{children}</AcTitle>;
 }
 
 /**

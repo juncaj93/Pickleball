@@ -44,8 +44,7 @@ export function FinalizeCard({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
   // This game's own price: the normal one, or a 1.5 hour game's row when the server priced it so (shared/gameLength.ts).
   const gp = viewPrice(s, ctx.d.group.settings);
   const price = gp.flatCents;
-  const { busy: saving, run } = useRun(ctx);
-  const undo = ctx.d.adminUndo === true;
+  const { busy: saving, run } = useRun();
   // Dimmed for a moment right after "Yes, we played" brings this card in under the finger.
   const held = useTapsHeld();
   const busy = saving || held;
@@ -75,94 +74,47 @@ export function FinalizeCard({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
           // files the game moves at once (finalized games that are fully paid go to Previous games). A failed save moves it back.
           key: `finalize:${s.id}`,
           // Undo on admin toasts (ADMIN_UNDO): the card goes at once and the save waits 5 seconds (dropped on Undo, then the card is back).
-          patch: undo
-            ? (d) => ({ ...d, sessions: d.sessions.map((x) => (x.id === s.id ? { ...x, finalizing: true, needsFinalize: false } : x)) })
-            : (d) => ({ ...d, sessions: d.sessions.map((x) => (x.id === s.id ? { ...x, finalizing: true } : x)) }),
-          press: !undo,
+          patch: (d) => ({ ...d, sessions: d.sessions.map((x) => (x.id === s.id ? { ...x, finalizing: true, needsFinalize: false } : x)) }),
+          press: false,
           what: 'Finalize',
-          ...(undo ? { undo: true } : {}),
+          undo: true,
         });
   // Zip 11, Alert cards: a green (after the game) card. The same title, the same preview line, the same buttons under it.
-  if (ctx.d.alertCards === true) {
-    return (
-      <article className="ac ac-green ac-stacked finalize-card-ac" aria-label={`Finalize ${day}`} data-finalize={s.id} data-alert-card="green" tabIndex={-1}>
-        <div className="ac-row">
-          <AcIcon name="ok" />
-          <div className="ac-text">
-            <AcTitle as="h3">
-              {day} · {n} in
-            </AcTitle>
-            <div className="ac-sub" data-finalize-preview>
-              {under ? `Only ${n} in. Cancel it (everyone paid gets credit) or finalize anyway at ${formatPrice(price)} each.` : gameFinalPreview(gp, n, formatPrice)}
-            </div>
-            {unconfirmed && (
-              <div className="ac-sub ac-sub-amber" role="note" data-unconfirmed-paid>
-                {unconfirmed}
-              </div>
-            )}
-            {autoLine}
-          </div>
-        </div>
-        <div className="ac-actions">
-          {under ? (
-            <>
-              <button className="ac-btn ac-out" data-ac-tone="red" disabled={busy} onClick={() => !tapsHeld() && ctx.open('cancel', s.id)}>
-                Cancel game
-              </button>
-              <button className="ac-btn ac-out" disabled={busy} onClick={() => finalize(inNow.map((r) => r.playerId))}>
-                Finalize anyway
-              </button>
-            </>
-          ) : (
-            <>
-              <button className="ac-btn" disabled={busy} data-everyone-played onClick={() => finalize(inNow.map((r) => r.playerId))}>
-                {saving ? 'Saving…' : 'Everyone played'}
-              </button>
-              <button className="ac-btn ac-out" disabled={busy} data-change-played onClick={edit}>
-                {changeLabel}
-              </button>
-            </>
-          )}
-        </div>
-        <Sheet open={changing} title={`Who played · ${day}`} onClose={() => setChanging(false)}>
-          {changing &&
-            (ext ? (
-              <WhoPlayedTiles s={s} gp={gp} busy={busy} lateFees={ctx.d.lateFees === true} unconfirmedNames={selfPaidNames(s)} onConfirm={async (ids, extra, out) => (await finalize(ids, extra, out)) && setChanging(false)} />
-            ) : (
-              <WhoPlayed s={s} gp={gp} busy={busy} lateFees={ctx.d.lateFees === true} onConfirm={async (ids, out) => (await finalize(ids, undefined, out)) && setChanging(false)} />
-            ))}
-        </Sheet>
-      </article>
-    );
-  }
   return (
-    <article className="card stack finalize-card" aria-label={`Finalize ${day}`} data-finalize={s.id} tabIndex={-1}>
-      <div>
-        <h3>
-          {day} · {n} in
-        </h3>
-        <div className="small muted" data-finalize-preview>
-          {under ? `Only ${n} in. Cancel it (everyone paid gets credit) or finalize anyway at ${formatPrice(price)} each.` : gameFinalPreview(gp, n, formatPrice)}
+    <article className="ac ac-green ac-stacked finalize-card-ac" aria-label={`Finalize ${day}`} data-finalize={s.id} data-alert-card="green" tabIndex={-1}>
+      <div className="ac-row">
+        <AcIcon name="ok" />
+        <div className="ac-text">
+          <AcTitle as="h3">
+            {day} · {n} in
+          </AcTitle>
+          <div className="ac-sub" data-finalize-preview>
+            {under ? `Only ${n} in. Cancel it (everyone paid gets credit) or finalize anyway at ${formatPrice(price)} each.` : gameFinalPreview(gp, n, formatPrice)}
+          </div>
+          {unconfirmed && (
+            <div className="ac-sub ac-sub-amber" role="note" data-unconfirmed-paid>
+              {unconfirmed}
+            </div>
+          )}
+          {autoLine}
         </div>
       </div>
-      {unconfirmed && <UnconfirmedWarning text={unconfirmed} />}
-      {autoLine && <div className="small muted">{autoLine}</div>}
-      <div className="finalize-btns">
+      <div className="ac-actions">
         {under ? (
           <>
-            <button className="btn danger" disabled={busy} onClick={() => !tapsHeld() && ctx.open('cancel', s.id)}>
+            <button className="ac-btn ac-out" data-ac-tone="red" disabled={busy} onClick={() => !tapsHeld() && ctx.open('cancel', s.id)}>
               Cancel game
             </button>
-            <button className="btn secondary" disabled={busy} onClick={() => finalize(inNow.map((r) => r.playerId))}>
+            <button className="ac-btn ac-out" disabled={busy} onClick={() => finalize(inNow.map((r) => r.playerId))}>
               Finalize anyway
             </button>
           </>
         ) : (
           <>
-            <button className="btn" disabled={busy} data-everyone-played onClick={() => finalize(inNow.map((r) => r.playerId))}>
+            <button className="ac-btn" disabled={busy} data-everyone-played onClick={() => finalize(inNow.map((r) => r.playerId))}>
               {saving ? 'Saving…' : 'Everyone played'}
             </button>
-            <button className="btn secondary" disabled={busy} data-change-played onClick={edit}>
+            <button className="ac-btn ac-out" disabled={busy} data-change-played onClick={edit}>
               {changeLabel}
             </button>
           </>
@@ -170,11 +122,11 @@ export function FinalizeCard({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
       </div>
       <Sheet open={changing} title={`Who played · ${day}`} onClose={() => setChanging(false)}>
         {changing &&
-            (ext ? (
-              <WhoPlayedTiles s={s} gp={gp} busy={busy} lateFees={ctx.d.lateFees === true} unconfirmedNames={selfPaidNames(s)} onConfirm={async (ids, extra, out) => (await finalize(ids, extra, out)) && setChanging(false)} />
-            ) : (
-              <WhoPlayed s={s} gp={gp} busy={busy} lateFees={ctx.d.lateFees === true} onConfirm={async (ids, out) => (await finalize(ids, undefined, out)) && setChanging(false)} />
-            ))}
+          (ext ? (
+            <WhoPlayedTiles s={s} gp={gp} busy={busy} lateFees={ctx.d.lateFees === true} unconfirmedNames={selfPaidNames(s)} onConfirm={async (ids, extra, out) => (await finalize(ids, extra, out)) && setChanging(false)} />
+          ) : (
+            <WhoPlayed s={s} gp={gp} busy={busy} lateFees={ctx.d.lateFees === true} onConfirm={async (ids, out) => (await finalize(ids, undefined, out)) && setChanging(false)} />
+          ))}
       </Sheet>
     </article>
   );
@@ -292,8 +244,8 @@ function readOpened(id: string): boolean {
  * "Mark refunded" takes it off their credit and closes the request. "Not now"
  * gives the amount back to their usable credit and closes the card.
  */
-export function RefundRequestCard({ ctx, r }: { ctx: AdminCtx; r: RefundRequestView }) {
-  const { busy, run } = useRun(ctx);
+export function RefundRequestCard({ r }: { ctx: AdminCtx; r: RefundRequestView }) {
+  const { busy, run } = useRun();
   const [, bump] = useState(0);
   const pay = venmoRefundUrl(r.venmo, r.cents, CREDIT_NOTE);
   // Zip 190: a player who "Pays another way" is not paid back by Venmo: no Venmo button, Mark refunded right away.
@@ -318,89 +270,51 @@ export function RefundRequestCard({ ctx, r }: { ctx: AdminCtx; r: RefundRequestV
       key: `refund:${r.id}`,
       patch: (d) => ({ ...d, refundRequests: d.refundRequests.filter((x) => x.id !== r.id) }),
       what: action === 'refunded' ? 'Mark refunded' : 'Not now',
-      ...(ctx.d.adminUndo === true ? { undo: true } : {}),
+      undo: true,
     });
   // Zip 11, Alert cards: a blue (credit) card, the same three buttons under the text (Venmo, then Mark refunded once it was tapped, Not now).
-  if (ctx.d.alertCards === true) {
-    return (
-      <div ref={card}>
-      <AlertCard
-        tone="blue"
-        icon="credit"
-        label={`${r.name} asked to cash out`}
-        titleAs="h3"
-        data={{ 'data-refund-request': r.name }}
-        title={`${r.name} asked to cash out ${formatPrice(r.cents)}`}
-        sub={another || pay.addressed ? 'Cash out request' : `Cash out request · ${pickInVenmo(r.name, r.venmo)}`}
-        actions={
-          <>
-            {!another && (
-              <a
-                className="ac-btn"
-                href={pay.url}
-                data-app-href={pay.appUrl}
-                data-refund-venmo
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={`Pay ${r.name} ${formatPrice(r.cents)} with Venmo`}
-                onClick={(e) => {
-                  openVenmo(e, pay);
-                  storageSet(`pb_refund_request_opened_${r.id}`, '1');
-                  bump((x) => x + 1);
-                }}
-              >
-                Venmo
-              </a>
-            )}
-            {tapped && (
-              <button className={another ? 'ac-btn' : 'ac-btn ac-out'} disabled={busy} data-mark-refunded onClick={() => act('refunded', `${r.name} cashed out`)}>
-                Mark refunded
-              </button>
-            )}
-            <button className="ac-btn ac-out" disabled={busy} data-not-now onClick={() => act('not_now', 'Put off for now')}>
-              Not now
-            </button>
-          </>
-        }
-      />
-      </div>
-    );
-  }
   return (
-    <article ref={card} className="card stack refund-request" aria-label={`${r.name} asked to cash out`} data-refund-request={r.name}>
-      <h3>
-        {r.name} asked to cash out {formatPrice(r.cents)}
-      </h3>
-      <div className="finalize-btns">
-        {!another && (
-          <a
-            className="btn"
-            href={pay.url}
-            data-app-href={pay.appUrl}
-            data-refund-venmo
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={`Pay ${r.name} ${formatPrice(r.cents)} with Venmo`}
-            onClick={(e) => {
-              openVenmo(e, pay);
-              storageSet(`pb_refund_request_opened_${r.id}`, '1');
-              bump((x) => x + 1);
-            }}
-          >
-            Cash out
-          </a>
-        )}
-        {tapped && (
-          <button className={another ? 'btn' : 'btn secondary'} disabled={busy} data-mark-refunded onClick={() => act('refunded', `${r.name} cashed out`)}>
-            Mark refunded
+    <div ref={card}>
+    <AlertCard
+      tone="blue"
+      icon="credit"
+      label={`${r.name} asked to cash out`}
+      titleAs="h3"
+      data={{ 'data-refund-request': r.name }}
+      title={`${r.name} asked to cash out ${formatPrice(r.cents)}`}
+      sub={another || pay.addressed ? 'Cash out request' : `Cash out request · ${pickInVenmo(r.name, r.venmo)}`}
+      actions={
+        <>
+          {!another && (
+            <a
+              className="ac-btn"
+              href={pay.url}
+              data-app-href={pay.appUrl}
+              data-refund-venmo
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Pay ${r.name} ${formatPrice(r.cents)} with Venmo`}
+              onClick={(e) => {
+                openVenmo(e, pay);
+                storageSet(`pb_refund_request_opened_${r.id}`, '1');
+                bump((x) => x + 1);
+              }}
+            >
+              Venmo
+            </a>
+          )}
+          {tapped && (
+            <button className={another ? 'ac-btn' : 'ac-btn ac-out'} disabled={busy} data-mark-refunded onClick={() => act('refunded', `${r.name} cashed out`)}>
+              Mark refunded
+            </button>
+          )}
+          <button className="ac-btn ac-out" disabled={busy} data-not-now onClick={() => act('not_now', 'Put off for now')}>
+            Not now
           </button>
-        )}
-        <button className="link-btn not-now" disabled={busy} data-not-now onClick={() => act('not_now', 'Put off for now')}>
-          Not now
-        </button>
-      </div>
-      {!another && !pay.addressed && <p className="small muted">{pickInVenmo(r.name, r.venmo)}</p>}
-    </article>
+        </>
+      }
+    />
+    </div>
   );
 }
 
@@ -410,57 +324,42 @@ export function RefundRequestCard({ ctx, r }: { ctx: AdminCtx; r: RefundRequestV
  * their credit (with any credit still on the seat); "Didn't pay" clears it (credit on the seat goes back).
  */
 export function PaymentClaimCard({ ctx, c }: { ctx: AdminCtx; c: AdminDashboard['paymentClaims'][number] }) {
-  const { busy, run } = useRun(ctx);
+  const { busy, run } = useRun();
   const answer = (paid: boolean, msg: string) =>
     run(() => api('POST', `/api/admin/sessions/${c.sessionId}/claim`, { playerId: c.playerId, paid }), msg, {
       key: `claim:${c.sessionId}:${c.playerId}`,
       patch: (d) => ({ ...d, paymentClaims: (d.paymentClaims ?? []).filter((x) => !(x.sessionId === c.sessionId && x.playerId === c.playerId)) }),
       what: paid ? 'Paid' : "Didn’t pay",
-      ...(ctx.d.adminUndo === true ? { undo: true } : {}),
+      undo: true,
     });
   // Zip 11, Alert cards: an amber (owes) card: the same words as a title and the rest, Paid and Didn't pay under it.
-  if (ctx.d.alertCards === true) {
-    const { title, rest } = splitFirst(paymentClaimText(c.name, c.cents, c.why, c.startsAt, ctx.d.group.timezone));
-    return (
-      <AlertCard
-        tone="amber"
-        icon="owe"
-        label={`${c.name} payment not confirmed`}
-        titleAs="h3"
-        data={{ 'data-payment-claim': c.name }}
-        title={title}
-        sub={rest || undefined}
-        onX={hide({ kind: 'payment_claim', claim: c })}
-        actions={
-          <>
-            <button className="ac-btn" disabled={busy} data-claim-paid onClick={() => answer(true, `${c.name}’s ${formatPrice(c.cents)} is credit now`)}>
-              Paid
-            </button>
-            <button className="ac-btn ac-out" disabled={busy} data-claim-not-paid onClick={() => answer(false, 'Cleared')}>
-              Didn’t pay
-            </button>
-          </>
-        }
-      />
-    );
-  }
+  const { title, rest } = splitFirst(paymentClaimText(c.name, c.cents, c.why, c.startsAt, ctx.d.group.timezone));
   return (
-    <article className="card stack payment-claim" aria-label={`${c.name} payment not confirmed`} data-payment-claim={c.name}>
-      <h3>{paymentClaimText(c.name, c.cents, c.why, c.startsAt, ctx.d.group.timezone)}</h3>
-      <div className="finalize-btns">
-        <button className="btn secondary" disabled={busy} data-claim-paid onClick={() => answer(true, `${c.name}’s ${formatPrice(c.cents)} is credit now`)}>
-          Paid
-        </button>
-        <button className="link-btn not-now" disabled={busy} data-claim-not-paid onClick={() => answer(false, 'Cleared')}>
-          Didn’t pay
-        </button>
-      </div>
-    </article>
+    <AlertCard
+      tone="amber"
+      icon="owe"
+      label={`${c.name} payment not confirmed`}
+      titleAs="h3"
+      data={{ 'data-payment-claim': c.name }}
+      title={title}
+      sub={rest || undefined}
+      onX={hide({ kind: 'payment_claim', claim: c })}
+      actions={
+        <>
+          <button className="ac-btn" disabled={busy} data-claim-paid onClick={() => answer(true, `${c.name}’s ${formatPrice(c.cents)} is credit now`)}>
+            Paid
+          </button>
+          <button className="ac-btn ac-out" disabled={busy} data-claim-not-paid onClick={() => answer(false, 'Cleared')}>
+            Didn’t pay
+          </button>
+        </>
+      }
+    />
   );
 }
 
 /** The card's buttons and lists are their own file (VenmoPay.tsx, shared with Settings), fetched only when there is such a card. */
-const VenmoHome = onTap<{ ctx: AdminCtx; c: VenmoCard }>(() => import('./VenmoPay').then((m) => m.VenmoHome), () => {});
+const VenmoHome = onTap<{ c: VenmoCard }>(() => import('./VenmoPay').then((m) => m.VenmoHome), () => {});
 
 /**
  * Zip 186 (🎾186.venmo): "Vic Lane sent $14" / "Dec 22 · note not readable", a Venmo payment the site could not match by itself (server/venmoCards.ts):
@@ -468,7 +367,7 @@ const VenmoHome = onTap<{ ctx: AdminCtx; c: VenmoCard }>(() => import('./VenmoPa
  * Tue, Dec 22") has only an X.
  */
 export function VenmoCardCard({ ctx, c }: { ctx: AdminCtx; c: VenmoCard }) {
-  const { busy, run } = useRun(ctx);
+  const { busy, run } = useRun();
   const title = venmoCardTitle(c);
   const again = c.action === 'again';
   const sub = again ? c.sub : c.at && `${venmoDay(c.at, ctx.d.group.timezone, Date.parse(ctx.d.now))} · ${c.why}`;
@@ -493,7 +392,7 @@ export function VenmoCardCard({ ctx, c }: { ctx: AdminCtx; c: VenmoCard }) {
       {!again && (
         // The room its buttons take, so nothing below moves when their file lands.
         <div className="vp-home" style={{ marginTop: 10, minHeight: c.pick?.likely === undefined ? 44 : 102 }}>
-          <VenmoHome ctx={ctx} c={c} />
+          <VenmoHome c={c} />
         </div>
       )}
     </AlertCard>
@@ -507,7 +406,7 @@ export function VenmoCardCard({ ctx, c }: { ctx: AdminCtx; c: VenmoCard }) {
  * seat's Didn't pay (the player owes it again: their owe card comes back) or the ticket's Didn't pay (its spot goes, as it always did).
  */
 export function PayCheckCard({ ctx, c }: { ctx: AdminCtx; c: PayCheck }) {
-  const { busy, run } = useRun(ctx);
+  const { busy, run } = useRun();
   const tz = ctx.d.group.timezone;
   const answer = (paid: boolean) =>
     run(

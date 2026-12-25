@@ -85,7 +85,7 @@ describe('Zip 18: View as answers exactly what the player sees (the live switche
     }
   }, 120_000);
 
-  it('the switches are really on in View as (the old look is gone): Alert cards, Seat dots, Short games, Players see no count text', async () => {
+  it('the switches are really on in View as (the old look is gone)', async () => {
     const w = await world();
     const sb = await demo(w);
     const g = (await viewAs(sb, w, 'Wren')).data;
@@ -94,18 +94,19 @@ describe('Zip 18: View as answers exactly what the player sees (the live switche
     expect(g.unpaidNudge).toEqual({ limit: 3 });
     // Before this zip the copy had no switch rows: every one read off (the old look Alex saw for Brandon).
     const old = (await viewAs(await demo(w, false), w, 'Wren')).data;
-    for (const k of ['alertCards', 'seatDots', 'gameDayCard', 'afterGameCard', 'unpaidNudge']) expect(old[k], k).toBeUndefined();
+    for (const k of ['shortGames', 'afterGameCard', 'unpaidNudge']) expect(old[k], k).toBeUndefined();
+    expect(old.paySheet).toBe(false);
   }, 120_000);
 
   it('a switch turned OFF on live is off in View as too, and a kill switch set to "off" too (any switch, no View as edit)', async () => {
     const w = await world();
-    expect((await w.organizer.call('PUT', '/api/admin/seat-dots-switch', { on: false }, { Origin: ORIGIN })).status).toBe(200);
-    Object.assign(w.app.env, { ALERT_CARDS: 'off' });
+    expect((await w.organizer.call('PUT', '/api/admin/after-game-card-switch', { on: false }, { Origin: ORIGIN })).status).toBe(200);
+    Object.assign(w.app.env, { UNPAID_NUDGE: 'off' });
     const sb = await demo(w);
     const own = (await (await phoneOf(w, 'Vic')).call('GET', '/api/group')).data;
     const seen = (await viewAs(sb, w, 'Vic')).data;
-    expect(own.seatDots).toBeUndefined();
-    expect(own.alertCards).toBeUndefined();
+    expect(own.afterGameCard).toBeUndefined();
+    expect(own.unpaidNudge).toBeUndefined();
     expect(same(seen)).toEqual(same(own));
   }, 120_000);
 
@@ -186,10 +187,10 @@ describe('Zip 18: GET /api/admin/demo-extras', () => {
     const sb = await demo(w, false);
     const g = (await viewAs(sb, w, 'Vic')).data;
     expect(g.me.name).toBe('Vic');
-    expect(g.alertCards).toBeUndefined();
+    expect(g.shortGames).toBeUndefined();
     // Zip 50: today's backup file (version 2) carries the switch rows itself, so even without the extras the copy has them.
     const v2 = (await viewAs(await demo(w, false, false), w, 'Vic')).data;
-    expect(v2.alertCards).toBe(true);
+    expect(v2.shortGames).toBe(true);
   }, 120_000);
 });
 

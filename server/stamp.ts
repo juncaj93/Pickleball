@@ -3,24 +3,16 @@ import { RECENT_DAYS } from '../shared/history';
 import { sha256 } from './crypto';
 import type { Ctx } from './context';
 import type { GroupRow } from './repo';
-import { timeShiftForAll } from './timeShift';
 import { payAlwaysForAll } from './payAlways';
 import { payNoteForAll } from './payNote';
-import { playerFix1ForAll } from './playerFix1';
-import { instantTapsForAll } from './instantTaps';
 import { motionSetting, motionSettingRead } from './motion';
 import { fewerDb } from './speed';
-import { homeCollapseForAll } from './homeCollapse';
-import { colorCleanupForAll, playerCardsForAll, tonightGlowForAll } from './zip7';
 import { paySheetForAll } from './paySheet';
 import { lateFeesForAll } from './lateFees';
 import { hiddenGameIds, hiddenGameIdsRead } from './hideGame';
-import { cardTimeForAll, shortGamesForAll } from './zip9';
+import { shortGamesForAll } from './zip9';
 import { longGamesOn } from './bookingHours';
 
-import { alertCardsForAll } from './zip11';
-import { seatDotsForAll } from './seatDots';
-import { gameDayCardForAll } from './gameDay';
 import { afterGameCardForAll } from './afterGame';
 import { adminCookieHash, adminTournamentStamp, adminTourReads, playerTournamentStamp, playerTourReads, type TourReads, tournamentsFlags } from './tournament';
 import { playerAwardsFor } from './tournamentEnd';
@@ -153,37 +145,18 @@ export async function changeStampAndTour(
     JSON.stringify([group.name, group.timezone, group.venmo_url, group.organizer_name, group.settings_json, group.first_session_date]),
     me,
     Math.floor(ctx.nowMs / TIME_BUCKET_MS),
-    // The organizer turning the moved-game notice on or off for everyone.
-    (await timeShiftForAll(ctx.db, group.id)) ? 'ts' : '',
     // The organizer turning "Ask for payment on every game" on or off for everyone.
     (await payAlwaysForAll(ctx.db, group.id)) ? 'pa' : '',
     // The organizer turning the "No Venmo?" note on or off for everyone.
     (await payNoteForAll(ctx.db, group.id)) ? 'pn' : '',
-    // The organizer turning "Player screen fixes" on or off for everyone.
-    (await playerFix1ForAll(ctx.db, group.id)) ? 'pf' : '',
     // The organizer turning the Pay sheet on or off for everyone.
     (await paySheetForAll(ctx.db, group.id)) ? 'ps' : '',
     // The organizer turning "Late drops owe $14" on or off for everyone (the drop dialog's words follow it).
     (await lateFeesForAll(ctx.db, group.id)) ? 'lf' : '',
-    // The organizer turning "Instant taps" on or off for everyone (the screen then knows to draw taps at once).
-    (await instantTapsForAll(ctx.db, group.id)) ? 'it' : '',
-    // The organizer turning "Home collapse" on or off for everyone (the Home list then lays out differently).
-    (await homeCollapseForAll(ctx.db, group.id)) ? 'hc' : '',
-    // Zip 7 switches: a segment only exists while a switch is on, so with all three off the stamp is exactly what it was.
-    ...((await tonightGlowForAll(ctx.db, group.id)) ? ['tg'] : []),
-    ...((await colorCleanupForAll(ctx.db, group.id)) ? ['cc'] : []),
-    ...((await playerCardsForAll(ctx.db, group.id)) ? ['pc'] : []),
     // Zip 9 switches: the same rule, a segment only while the switch is on for everyone.
     ...((await shortGamesForAll(ctx.db, group.id)) ? ['sg'] : []),
     // Zip 24: the 2.5 and 3 hour price rows turn on with the Booking hours row (for everyone, kill switch allowing it): a segment only while on, so off the stamp is exactly what it was.
     ...((await longGamesOn(ctx, group.id)) ? ['lg'] : []),
-    ...((await cardTimeForAll(ctx.db, group.id)) ? ['ct'] : []),
-    // Zip 11: the same rule.
-    ...((await alertCardsForAll(ctx.db, group.id)) ? ['ac'] : []),
-    // Seat dots: the same rule.
-    ...((await seatDotsForAll(ctx.db, group.id)) ? ['sd'] : []),
-    // Zip 14, Game day card: the same rule (a court change moves the game's updated_at, which the games read above already covers).
-    ...((await gameDayCardForAll(ctx.db, group.id)) ? ['gd'] : []),
     // Zip 16, After-game cards: the same rule (a new credit record already changes the ledger part above).
     ...((await afterGameCardForAll(ctx.db, group.id)) ? ['ag'] : []),
     // The organizer changing the player animations in Settings (nothing is added until the row is first used).

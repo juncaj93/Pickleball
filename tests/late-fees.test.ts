@@ -832,10 +832,6 @@ describe('the words', () => {
 
 // ---------- round 2 (Alex, Mon Nov 2 evening) ----------
 
-const A_TEXT =
-  "Hey guys, sorry, I have to back out of today’s game. I canceled the court, so you can still book the same slot as non-members. It’s only $2 more per person. Book online: https://app.courtreserve.com/Online/publicbookings/13765?tab=reserve&step=initial or call the courts at 810-207-5698. Sorry again, hope you can still get it in!";
-const B_TEXT =
-  "Hey guys, sorry, I have to back out of today’s game. The court is still booked under my name, so you can still play. They might charge you $2 more each since the non-member rate is $16. They may be cool though and let you play under my membership pricing. Questions? Call the courts at 810-207-5698. Sorry again!";
 
 describe('1a. cancel inside 12 hours with the organizer in the game', () => {
   async function setup() {
@@ -967,12 +963,12 @@ describe('2. Text the players', () => {
     expect(who.count).toBe(3);
     expect(who.phones).not.toContain(phoneOf(ORG));
   });
-  it('the two texts, word for word, in order, with the booking link and the courts\' number', () => {
+  it('the two texts, in order, with the booking link and the courts\' number', () => {
     const t = backOutTexts();
     expect(t.map((x) => x.label)).toEqual(['Court canceled', 'Court still booked (backup)']);
-    expect(t[0].body).toBe(A_TEXT);
-    expect(t[1].body).toBe(B_TEXT);
-    expect(t[0].body).toContain('https://app.courtreserve.com/Online/publicbookings/13765?tab=reserve&step=initial');
+    expect(t[0].body).toBe(
+      'Hey guys, sorry, I have to back out of today’s game.\nI canceled the court, so you can still book the same slot as non-members. It’s only $2 more per person.\nBook online: https://app.courtreserve.com/Online/publicbookings/13765?tab=reserve&step=initial' + '\nor call the courts at 810-207-5698.\nSorry again, hope you can still get it in!',
+    );
     expect(t[1].body).toContain('810-207-5698');
     // Messages opens with the words and the numbers (the site never sends).
     expect(smsHref(['3135550101', '3135550103'], t[0].body, true)).toMatch(/^sms:/);
@@ -1045,13 +1041,13 @@ describe('4. the text after a late cancel follows the venue answer', () => {
     const d = await dash(w);
     return { w, g, d, s: d.sessions.find((x: any) => x.id === g.id) };
   }
-  it('No: "Heads up: today\'s game is canceled ..." to the confirmed players only; the Home card text matches', async () => {
+  it('No: "Today’s game is canceled ..." to the confirmed players only; the Home card text matches', async () => {
     const { d, s } = await canceled(false);
     const t = lateCancelText(d, s, '')!;
     const link = String(d.group.playerLink).replace(/^https?:\/\//, '').replace(/\/$/, '');
     expect(t.feeKept).toBe(true);
     expect(t.body).toBe(
-      `Today’s game is canceled. It’s inside 12 hours, so the venue charges us. If you were signed up, your $14 share still applies (if you already paid, you’re all set). You can pay on the site: ${t.body.match(/site: (\S+)$/)![1]}`,
+      `Today’s game is canceled. It’s inside 12 hours, so the venue charges us.\nIf you were signed up, your $14 share still applies (if you already paid, you’re all set).\nYou can pay on the site:\n\n${t.body.match(/site:\n\n(\S+)$/)![1]}`,
     );
     expect(t.body).not.toMatch(/credit|tomorrow/);
     expect(t.body).toContain(link.split('/')[0]);
@@ -1062,11 +1058,11 @@ describe('4. the text after a late cancel follows the venue answer', () => {
     expect(item.body).toBe(t.body);
     expect(item.phones.sort()).toEqual(confirmedPhones);
   });
-  it('Yes: the credit text, saying "today" (not "tomorrow"), to everyone signed up and waiting', async () => {
+  it('Yes: the credit text, saying "tonight" (not "tomorrow"), to everyone signed up and waiting', async () => {
     const { d, s } = await canceled(true);
     const t = lateCancelText(d, s, 'Rain')!;
     expect(t.feeKept).toBe(false);
-    expect(t.body).toMatch(/^Pickleball today is canceled\. Rain\. If you paid, it’s now your credit\. You can request a cash out on the site\. /);
+    expect(t.body).toMatch(/^Pickleball tonight is canceled\. Rain\.\nIf you paid, it’s now your credit\. You can request a cash out on the site\.\n/);
     expect(t.reach.count).toBe(5);
   });
   it('switch off: the old text stays', async () => {
@@ -1085,7 +1081,7 @@ describe('4. the text after a late cancel follows the venue answer', () => {
 const owedFor = (d: any, id: string) => owedGamesOf(d, id).reduce((n: number, g: any) => n + g.cents, 0);
 
 describe('reminder texts for late-fee debts', () => {
-  const ONE = 'Hey Blair, you owe $14 for pickleball Tue Oct 27. Pay here: club.example';
+  const ONE = 'Hey Blair, you owe $14 for pickleball tonight.\nPay here:\n\nclub.example';
   const phoneOf = (d: any, name: string) => d.players.find((p: any) => p.name === name).phone as string;
 
   async function blairDropsLate(w: W, others: string[] = ['Casey', 'Devon', 'Emery']) {
@@ -1104,7 +1100,7 @@ describe('reminder texts for late-fee debts', () => {
     expect(reminderText(d, w.byName.Blair, 'Blair', s)).toBe(ONE);
     const rows = unpaidRows(s);
     expect(rows.map((r: any) => r.name).sort()).toEqual(['Blair', 'Casey', 'Devon', 'Emery']);
-    for (const r of rows) expect(reminderText(d, r.playerId, r.name, s), r.name).toBe(`Hey ${r.name}, you owe $14 for pickleball Tue Oct 27. Pay here: club.example`);
+    for (const r of rows) expect(reminderText(d, r.playerId, r.name, s), r.name).toBe(`Hey ${r.name}, you owe $14 for pickleball tonight.\nPay here:\n\nclub.example`);
   });
 
   it('2. "Remind all unpaid" includes the late-drop debtor; a paid or cleared debt, a no-debt drop and the organizer are not reminded', async () => {
@@ -1114,7 +1110,7 @@ describe('reminder texts for late-fee debts', () => {
     const all = unpaidPeople(d);
     expect(all.count).toBe(4);
     expect(all.phones).toContain(phoneOf(d, 'Blair'));
-    expect(all.body).toBe("Hey, you haven’t paid for pickleball yet. Pay here: club.example");
+    expect(all.body).toBe("Hey, you haven’t paid for pickleball yet.\nPay here:\n\nclub.example");
     // Paid: the money stays on the game, nothing is owed, no reminder.
     const w2 = await world();
     const g2 = await game(w2);
@@ -1165,7 +1161,7 @@ describe('reminder texts for late-fee debts', () => {
     const card = suggestions(d, Date.parse(d.now)).find((c) => c.kind === 'pay' && c.sessionId === g.id)!;
     expect(card).toBeTruthy();
     expect(card.who).toBe('1 player (Blair)');
-    expect(card.body).toBe(ONE);
+    expect(card.body).toBe(ONE.replace('tonight', 'Tue Oct 27')); // 8 days on: the date
     expect(card.phones).toEqual([phoneOf(d, 'Blair')]);
     // Two debtors: the group reminder, both numbers.
     const w2 = await world();
@@ -1179,7 +1175,7 @@ describe('reminder texts for late-fee debts', () => {
     w2.app.now = g2.start + 8 * 24 * HOUR;
     const d2 = await dash(w2);
     const card2 = suggestions(d2, Date.parse(d2.now)).find((c) => c.kind === 'pay' && c.sessionId === g2.id)!;
-    expect(card2.body).toBe("Hey, you haven’t paid for pickleball yet. Pay here: club.example");
+    expect(card2.body).toBe("Hey, you haven’t paid for pickleball yet.\nPay here:\n\nclub.example");
     expect(card2.phones.sort()).toEqual([phoneOf(d2, 'Blair'), phoneOf(d2, 'Casey')].sort());
   });
 
@@ -1192,7 +1188,7 @@ describe('reminder texts for late-fee debts', () => {
     expect((await admin(w, 'POST', `/api/admin/sessions/${g.id}/decision`, { decision: 'cancel', confirm: true, venueWaived: false })).status).toBe(200);
     let d = await dash(w);
     const s = d.sessions.find((x: any) => x.id === g.id);
-    for (const n of ['Blair', 'Casey', 'Devon']) expect(reminderText(d, w.byName[n], n, s), n).toBe(`Hey ${n}, you owe $14 for pickleball Tue Oct 27. Pay here: club.example`);
+    for (const n of ['Blair', 'Casey', 'Devon']) expect(reminderText(d, w.byName[n], n, s), n).toBe(`Hey ${n}, you owe $14 for pickleball tonight.\nPay here:\n\nclub.example`);
     expect(unpaidRows(s).map((r: any) => r.name).sort()).toEqual(['Blair', 'Casey', 'Devon']);
     // Emery already paid (the money stays): no reminder.
     expect(unpaidPeople(d).count).toBe(3);
@@ -1201,7 +1197,7 @@ describe('reminder texts for late-fee debts', () => {
     w.app.now = g.start + 8 * 24 * HOUR;
     d = await dash(w);
     const card = suggestions(d, Date.parse(d.now)).find((c) => c.kind === 'pay' && c.sessionId === g.id)!;
-    expect(card.body).toBe("Hey, you haven’t paid for pickleball yet. Pay here: club.example");
+    expect(card.body).toBe("Hey, you haven’t paid for pickleball yet.\nPay here:\n\nclub.example");
     expect(card.phones.sort()).toEqual(['Blair', 'Casey', 'Devon'].map((n) => phoneOf(d, n)).sort());
     // Yes (venue waived): nobody owes, nobody is reminded.
     const w2 = await world();
@@ -1224,7 +1220,7 @@ describe('reminder texts for late-fee debts', () => {
     w.app.now = b.start - 20 * HOUR;
     const d = await dash(w);
     expect(owedFor(d, w.byName.Blair)).toBe(2800);
-    expect(reminderText(d, w.byName.Blair, 'Blair')).toBe('Hey Blair, you owe $28 for pickleball. Pay here: club.example');
+    expect(reminderText(d, w.byName.Blair, 'Blair')).toBe('Hey Blair, you owe $28 for pickleball.\nPay here:\n\nclub.example');
     // Without the Thursday game in the window it is the late drop alone, with its date.
     const w2 = await world();
     const a2 = await game(w2, 0);
@@ -1246,7 +1242,7 @@ describe('reminder texts for late-fee debts', () => {
     expect(d.lateFees).toBe(false);
     expect(unpaidPeople(d).phones).not.toContain(phoneOf(d, 'Blair'));
     expect(unpaidPeople(d).count).toBe(3);
-    expect(reminderText(d, w.byName.Blair, 'Blair')).toBe('Hey Blair, you owe $0 for pickleball. Pay here: club.example');
+    expect(reminderText(d, w.byName.Blair, 'Blair')).toBe('Hey Blair, you owe $0 for pickleball.\nPay here:\n\nclub.example');
     w.app.now = g.start + 8 * 24 * HOUR;
     const d2 = await dash(w);
     const card = suggestions(d2, Date.parse(d2.now)).find((c) => c.kind === 'pay' && c.sessionId === g.id)!;

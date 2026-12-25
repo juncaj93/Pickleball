@@ -73,8 +73,6 @@ export function playerSessionView(
   isOrganizer = false,
   /** This player's own credit: what they can spend now, whether any is left (or a refund request is open), and this seat's part of their pot. */
   pot: { usableCents: number; hasCredit?: boolean; seat: SeatCredit } = { usableCents: 0, seat: NO_SEAT_CREDIT },
-  /** The TIME_SHIFT switch: ask a player who is in to confirm a start time that changed after they agreed to one. */
-  timeShift = false,
   /** The LATE_FEES switch for this screen (server/lateFees.ts): the drop dialog and banner say what a late drop costs. */
   lateFees = false,
 ): PlayerSessionView {
@@ -214,7 +212,7 @@ export function playerSessionView(
     // Only a player who is in, on a game still ahead: never the organizer (confirmed automatically), a dropped
     // player or a real standby seat.
     timeAsk:
-      timeShift && mine && !isOrganizer && mine.status === 'confirmed' && !canceled && !started && !session.finalized_at && isWaitingOnTime(mine.time_confirmed, session.starts_at)
+      mine && !isOrganizer && mine.status === 'confirmed' && !canceled && !started && !session.finalized_at && isWaitingOnTime(mine.time_confirmed, session.starts_at)
         ? { wasStartsAt: agreedStart(mine.time_confirmed)! }
         : null,
   };
@@ -268,8 +266,6 @@ export function adminSessionView(
   chargedCents: number | null = null,
   /** Who blocks a reopen: credit from this game already used or refunded, or held by a pending refund request. */
   reopen: { spent: string[]; requested: string[] } = { spent: [], requested: [] },
-  /** The TIME_SHIFT switch: "Confirmed 2 of 3 · Waiting on Dan". */
-  timeShift = false,
   /** Zip 121b only-me rule (shared/autoIn.ts): the organizer's id while auto-in is on (his seat alone counts as nobody in), else null. */
   soloId: string | null = null,
 ): AdminSessionView {
@@ -494,7 +490,7 @@ export function adminSessionView(
     reopenBlockedBy: reopen.spent,
     reopenRequestedBy: reopen.requested,
     eligibleSubstitutes: state.flags.openSpots > 0 ? eligibleSubstitutes(roster, players) : [],
-    timeCheck: timeShift ? timeCheckOf(session, confirmed, organizerId, nowMs) : null,
+    timeCheck: timeCheckOf(session, confirmed, organizerId, nowMs),
   };
 }
 

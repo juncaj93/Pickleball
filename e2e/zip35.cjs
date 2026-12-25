@@ -12,7 +12,7 @@
  *   B2  the guard on real clicks (buttons placed on the page): OFF is today's rule (a close tap on another button is dropped, the same button
  *       twice is not); ON drops the same button twice, lets a neighbour through, and still drops a tap on another button when the first
  *       button went away or moved; text boxes are never dropped;
- *   B3  Hide from list, then Hide it, 14 px and 10 ms apart: OFF drops the second tap (today), ON hides the game;
+ *   B3  Hide from list, then Hide it, 14 px and 10 ms apart: the game is hidden;
  *   B4  Mark paid double tapped (switch OFF and ON): one request, the neighbouring row is NOT paid, and the Undo toast is not hit;
  *   B5  the player's Pay sheet (switch OFF and ON): Pay double tapped opens one sheet, I paid double tapped sends one request.
  */
@@ -83,7 +83,6 @@ async function main() {
   const d0 = await dash();
   assert(d0.instantTaps === true, 'the preview world should have Instant taps on (the guard only runs then)');
   assert(d0.bookingHours === true && d0.bookingHoursForAll === true, 'the preview world should have Booking hours on');
-  assert(d0.tapGuardFixForAll === true, 'the preview world should have Tap guard fix on (PREVIEW SWITCHES RULE)');
 
   // ---- Second Chance: the game near closing (8:00 PM) and its day
   const eastern = (iso) => new Date(iso).toLocaleString('en-US', { timeZone: 'America/Detroit', hour: 'numeric', minute: '2-digit' });
@@ -137,37 +136,6 @@ async function main() {
   const setHours = (on) => call('PUT', '/api/admin/booking-hours-switch', { on });
 
   // ================================================================ Part B
-  const setGuard = (on) => call('PUT', '/api/admin/tap-guard-switch', { on });
-  await check('B1: the Settings row "Tap guard fix" is the TOP row, can be tapped off and on, holds at 390/360/320, light and dark', async () => {
-    assert((await dash()).tapGuardFixForAll === true, 'on in the seed');
-    assert((await setGuard(false)).ok, 'off');
-    assert((await dash()).tapGuardFixForAll === undefined, 'off after the row is off');
-    for (const scheme of ['light', 'dark']) {
-      for (const width of [390, 360, 320]) {
-        const { ctx, page } = await openAdmin({ width, scheme, tab: 'Settings' });
-        for (const s of await page.locator('details > summary').all()) await s.click().catch(() => {});
-        const first = await page.locator('#switches [data-row], [data-switches-tidy] [data-row]').evaluateAll((els) => els.filter((e) => !['earlyBirdAll', 'overachieverAll', 'courtReserveAll', 'tournamentsAll', 'quickTourneyAll', 'moneyNoteAll', 'alertsCleanupAll', 'venmoAutoPaidAll', 'autoFinalizeAll', 'guestSpotAll', 'venueAlertAll', 'christmasSkinAll', 'cheaperFixAll', 'homeScreenTipAll', 'gameDayTextAll'].includes(e.getAttribute('data-row'))).slice(0, 3).map((e) => e.getAttribute('data-row')));
-        assert(first[0] === 'tapGuardFixAll' && first[1] === 'checkInPayAll', `newest first: ${first}`);
-        const r = page.locator('[data-row="tapGuardFixAll"]');
-        await r.scrollIntoViewIfNeeded();
-        assert(/Tap guard fix/.test(await r.innerText()), 'row label');
-        assert(!(await r.locator('input[type=checkbox]').isChecked()), 'the row starts off here');
-        const problems = await page.evaluate(findClipping, { root: '[data-row="tapGuardFixAll"]' });
-        assert(problems.length === 0, `${scheme} ${width}: ${problems.join(' | ')}`);
-        const sideways = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-        assert(sideways <= 1, `${scheme} ${width}: sideways ${sideways}px`);
-        if (scheme === 'light' && width === 390) {
-          await r.locator('label').click();
-          await page.waitForTimeout(900);
-          assert((await dash()).tapGuardFixForAll === true, 'on for everyone after the tap');
-          await r.locator('label').click();
-          await page.waitForTimeout(900);
-          assert((await dash()).tapGuardFixForAll === undefined, 'off again after the second tap');
-        }
-        await ctx.close();
-      }
-    }
-  });
 
   /** Put test buttons on the page, tap them with the real mouse, and report what each received. */
   async function guardScene(page, scene) {
@@ -194,17 +162,16 @@ async function main() {
 
   /** One real-mouse scenario against the guard, on a fresh admin page with the Tap guard fix in the given state. */
   async function lab(on, steps) {
-    const { ctx, page } = await openAdmin({ url: on ? '/admin?tapguard=on' : '/admin?tapguard=off' });
+    const { ctx, page } = await openAdmin({ url: '/admin' });
     assert((await page.evaluate(() => 1)) === 1, 'page');
     await guardScene(page);
     const out = await steps(page);
     await ctx.close();
     return out;
   }
-  await check('B2: the guard on real clicks. OFF is today\'s rule; ON drops a repeat on the same button, lets a neighbour through, and still drops a tap on another button when the first one went away or moved', async () => {
-    assert((await setGuard(false)).ok, 'row off, so only the private link decides');
+  await check('B2: the guard on real clicks. it drops a repeat on the same button, lets a neighbour through, and still drops a tap on another button when the first one went away or moved', async () => {
     // Instant taps (and so the guard) must be on for the page; the world has it on for everyone.
-    for (const on of [false, true]) {
+    for (const on of [true]) {
       // 1. the same button twice, fast
       let h = await lab(on, async (page) => {
         await clickAt(page, '#A');
@@ -287,12 +254,11 @@ async function main() {
       });
       assert(sw.once === true && sw.twice === false, `a label tapped twice, 0.7 s apart, tap guard ${on ? 'ON' : 'OFF'}: ${JSON.stringify(sw)} (each tap must toggle it)`);
     }
-    assert((await setGuard(true)).ok, 'row back on');
   });
 
   /** The Money tab game that can be hidden ("Test game") and its two buttons. */
   async function hideScene(on) {
-    const { ctx, page } = await openAdmin({ url: on ? '/admin?tapguard=on' : '/admin?tapguard=off', tab: 'Money' });
+    const { ctx, page } = await openAdmin({ url: '/admin', tab: 'Money' });
     const requests = [];
     page.on('request', (r) => {
       if (r.method() !== 'POST' && r.method() !== 'PUT') return;
@@ -300,11 +266,10 @@ async function main() {
     });
     return { ctx, page, requests };
   }
-  await check('B3: Hide from list, then Hide it, 14 px and a few milliseconds apart: OFF drops the second tap (today), ON hides the game', async () => {
-    assert((await setGuard(false)).ok, 'row off');
+  await check('B3: Hide from list, then Hide it, 14 px and a few milliseconds apart: the game is hidden', async () => {
     const tests = (await dash()).sessions.filter((s) => s.note === 'Test game');
     assert(tests.length === 1, `the "Test game" scene: ${tests.length}`);
-    for (const on of [false, true]) {
+    for (const on of [true]) {
       const { ctx, page, requests } = await hideScene(on);
       // The test game was canceled early with nobody in: before today with nothing owed, so it sits in Previous games (as in e2e/money-rework.cjs).
       await page.locator('[data-fold="previous"] .mrw-fold-head').click();
@@ -338,15 +303,13 @@ async function main() {
       else assert(requests.length === 0 && (await page.locator('dialog[open]').count()) === 1, `tap guard OFF: today's guard should drop the second tap (requests: ${requests.length}, dialog open: ${await page.locator('dialog[open]').count()})`);
       await ctx.close();
     }
-    assert((await setGuard(true)).ok, 'row back on');
   });
 
-  await check('B4: Mark paid double tapped, tap guard OFF and ON: one request, the row under it is NOT paid, and the Undo toast is not hit', async () => {
+  await check('B4: Mark paid double tapped, the tap guard on: one request, the row under it is NOT paid, and the Undo toast is not hit', async () => {
     const mixed = (await dash()).sessions.find((s) => s.note === 'Mixed payments');
     assert(mixed, 'the Mixed payments game');
-    assert((await setGuard(false)).ok, 'row off, so only the private link decides');
-    for (const on of [false, true]) {
-      const { ctx, page } = await openAdmin({ url: on ? '/admin?tapguard=on' : '/admin?tapguard=off', tab: 'Money' });
+    for (const on of [true]) {
+      const { ctx, page } = await openAdmin({ url: '/admin', tab: 'Money' });
       const payments = [];
       page.on('request', (r) => {
         if (r.method() === 'POST' && /\/api\/admin\/sessions\/[^/]+\/payment$/.test(new URL(r.url()).pathname)) payments.push(r.url());
@@ -373,14 +336,12 @@ async function main() {
       await call('POST', `/api/admin/sessions/${mixed.id}/payment`, { playerId: roster.find((r) => r.name === firstName).playerId, paid: false });
       await ctx.close();
     }
-    assert((await setGuard(true)).ok, 'row back on');
   });
 
-  await check('B5: the Pay sheet (player): Pay double tapped opens ONE sheet, I paid double tapped sends ONE request; tap guard OFF and ON', async () => {
+  await check('B5: the Pay sheet (player): Pay double tapped opens ONE sheet, I paid double tapped sends ONE request; the tap guard on', async () => {
     const vic = (await dash()).players.find((p) => p.name === 'Vic');
     assert(vic, 'Vic in the fake world');
-    assert((await setGuard(false)).ok, 'row off, so only the private link decides');
-    for (const on of [false, true]) {
+    for (const on of [true]) {
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, userAgent: UA, reducedMotion: 'reduce' });
       await shift(ctx);
       await ctx.route(/venmo\.com/, (r) => r.abort());
@@ -392,7 +353,7 @@ async function main() {
         if (r.method() === 'POST' && /\/api\/sessions\/[^/]+\/paid$/.test(new URL(r.url()).pathname)) paid.push(r.url());
       });
       page.on('pageerror', (e) => bad.push(String(e)));
-      await page.goto(BASE + (on ? '/?tapguard=on' : '/?tapguard=off'));
+      await page.goto(BASE + '/');
       const pay = page.locator('a.pay-btn:not(.m-ghost)').first();
       await pay.waitFor({ timeout: 15000 });
       await page.waitForTimeout(2000); // let the first load and the switch answer settle, as a person's first tap would come later than that
@@ -410,7 +371,6 @@ async function main() {
       await call('POST', `/api/admin/sessions/${sid}/payment`, { playerId: vic.id, paid: false });
       await ctx.close();
     }
-    assert((await setGuard(true)).ok, 'row back on');
   });
 
   // ================================================================ Part A (the clock moves to noon on game day)

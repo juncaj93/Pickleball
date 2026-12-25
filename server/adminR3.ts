@@ -1,9 +1,5 @@
-import type { Ctx } from './context';
 import type { D1Database } from './db';
-import { newId } from './crypto';
-import { ADMIN_R3_HEADER, adminR3Allowed } from '../shared/adminR3';
 import { seatCredit } from '../shared/credit';
-import { adminR2For } from './adminR2';
 import { loadLedger } from './credit';
 import { loadRosters, loadSessions } from './repo';
 import { FEE_KEPT } from '../shared/lateFees';
@@ -17,32 +13,6 @@ import { seatIsClaim, seatKeptCents } from './seatMoney';
 //  - round 2 is on for the request too (round 3 only rearranges screens that round 2 introduced).
 // Display only. "On for everyone" is one row in task_log (kind 'mark', task 'admin_r3_on', no game): no schema change,
 // the same way round 2 and the other switches are stored.
-
-const ALL_TASK = 'admin_r3_on';
-
-export async function adminR3ForAll(db: D1Database, groupId: string): Promise<boolean> {
-  const row = await db
-    .prepare("SELECT 1 AS x FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark' LIMIT 1")
-    .bind(groupId, ALL_TASK)
-    .first()
-    .catch(() => null);
-  return !!row;
-}
-
-export async function setAdminR3ForAll(db: D1Database, groupId: string, on: boolean, nowIso: string): Promise<void> {
-  await db.prepare("DELETE FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark'").bind(groupId, ALL_TASK).run();
-  if (on) {
-    await db.prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, at) VALUES (?, ?, NULL, ?, 'mark', ?)").bind(newId(), groupId, ALL_TASK, nowIso).run();
-  }
-}
-
-/** Does the organizer screen use the round 3 layout for this request? Needs round 2 on as well. */
-export async function adminR3For(ctx: Ctx, groupId: string): Promise<boolean> {
-  if (!adminR3Allowed(ctx.env.ADMIN_R3)) return false;
-  const wanted = (ctx.req.headers.get(ADMIN_R3_HEADER) ?? '').toLowerCase() === 'on' || (await adminR3ForAll(ctx.db, groupId));
-  if (!wanted) return false;
-  return adminR2For(ctx, groupId);
-}
 
 /**
  * What each player has spent on games they played, ever, in cents (the Players page "$108 spent"). Read only, from rows that

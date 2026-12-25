@@ -203,8 +203,8 @@ function PayActions({ cents, pick = NONE, paid, aside, busy, tap }: { cents: num
 }
 
 /** One tap on one payment, for both places: the Home card goes at once, and comes back when the answer is no. */
-function useTap(ctx: AdminCtx, id: string, after?: { draw: (body: Record<string, unknown>, fit?: VenmoFit) => void; settled: (ok: boolean) => void }): { busy: boolean; tap: Tap } {
-  const { busy, run, pending } = useAction(ctx);
+function useTap(id: string, after?: { draw: (body: Record<string, unknown>, fit?: VenmoFit) => void; settled: (ok: boolean) => void }): { busy: boolean; tap: Tap } {
+  const { busy, run, pending } = useAction();
   const key = `venmo:${id}`;
   const tap: Tap = (body, done, fit) => {
     after?.draw(body, fit);
@@ -220,8 +220,8 @@ function useTap(ctx: AdminCtx, id: string, after?: { draw: (body: Record<string,
 }
 
 /** Admin Home: the buttons under "Vic Lane sent $14". Visible without a tap (it is an alert). */
-export function VenmoHome({ ctx, c }: { ctx: AdminCtx; c: HomeCard }) {
-  const { busy, tap } = useTap(ctx, c.id);
+export function VenmoHome({ c }: { c: HomeCard }) {
+  const { busy, tap } = useTap(c.id);
   return <PayActions cents={c.cents} pick={c.pick} busy={busy} tap={tap} />;
 }
 
@@ -239,7 +239,7 @@ function PayRow({ ctx, row, isNew, redraw, refresh }: { ctx: AdminCtx; row: Venm
   const tz = ctx.d.group.timezone;
   // What a paid one can do (or one the site put aside) is asked when it is opened, never before.
   const [paid, setPaid] = useState<{ pick: VenmoPick; undo: string | null; stuck?: string } | null>(null);
-  const { busy, tap } = useTap(ctx, row.id, {
+  const { busy, tap } = useTap(row.id, {
     draw: (body, fit) => {
       setOpened(false);
       // Its buttons go: the keyboard and a screen reader stay on this row.

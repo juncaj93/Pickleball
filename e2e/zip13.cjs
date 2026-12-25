@@ -202,52 +202,6 @@ async function main() {
 
   // Zip 152: the +N chip is a real button; its bubble lists the other balances with plain words; it never opens the details sheet.
   for (const [width, scheme] of [[390, 'light'], [390, 'dark'], [320, 'light']]) {
-    await check(`Players +N bubble ${width} px ${scheme}: opens under the chip, captions, ring, aria-expanded; +N again, Escape, a tap elsewhere close it; the row still opens the sheet`, async () => {
-      const { ctx, page, errors } = await openAdmin(width, scheme);
-      await tab(page, 'Players');
-      await page.locator('[data-players-redo]').waitFor();
-      const more = page.locator('[data-pr-more]').first();
-      await more.scrollIntoViewIfNeeded();
-      assert((await more.evaluate((e) => e.tagName)) === 'BUTTON', '+N is a real button');
-      assert((await more.getAttribute('aria-expanded')) === 'false', 'closed at first');
-      await more.click();
-      assert((await more.getAttribute('aria-expanded')) === 'true', 'aria-expanded true');
-      const bub = page.locator('[data-pr-bubble]');
-      await bub.waitFor();
-      assert((await page.locator('dialog[open]').count()) === 0, 'the details sheet did not open');
-      const text = (await bub.innerText()).replace(/\s+/g, ' ');
-      assert(/(Paid ahead \$\d+ for a game|(Credit|Owes) \$\d+ (unpaid|on account))/.test(text), `bubble words: ${text}`);
-      const [bb, cb, mb] = await Promise.all([bub.boundingBox(), page.locator('.pr-card').boundingBox(), more.boundingBox()]);
-      assert(bb.x >= cb.x - 1 && bb.x + bb.width <= cb.x + cb.width + 1, 'the bubble stays inside the card');
-      const bar = await page.locator('.tabbar').boundingBox();
-      assert(bb.y + bb.height <= bar.y + 1 || bb.y >= mb.y + mb.height - 1, 'not under the tab bar');
-      assert(bb.y >= mb.y + mb.height - 1 || bb.y + bb.height <= mb.y + 1, 'the bubble sits beside, not over, the chip');
-      const ring = await more.evaluate((e) => getComputedStyle(e).boxShadow);
-      assert(ring && ring !== 'none', 'a ring while open');
-      await shot(page, `bubble-${width}-${scheme}`);
-      await more.click();
-      assert((await page.locator('[data-pr-bubble]').count()) === 0, '+N again closes it');
-      await more.click();
-      await page.keyboard.press('Escape');
-      assert((await page.locator('[data-pr-bubble]').count()) === 0, 'Escape closes it');
-      await more.click();
-      await page.locator('[data-pr-month]').click();
-      assert((await page.locator('[data-pr-bubble]').count()) === 0, 'a tap elsewhere closes it');
-      // The bubble of a row near the bottom stays clear of the tab bar (flips above when there is no room).
-      const last = page.locator('[data-pr-more]').last();
-      await last.evaluate((e) => e.scrollIntoView({ block: 'end' }));
-      await last.click();
-      const b2 = await page.locator('[data-pr-bubble]').boundingBox();
-      const bar2 = await page.locator('.tabbar').boundingBox();
-      assert(b2.y + b2.height <= bar2.y + 1 || b2.y >= bar2.y + bar2.height, `the bottom row's bubble is clear of the tab bar (${b2.y + b2.height} vs ${bar2.y})`);
-      await shot(page, `bubble-bottom-${width}-${scheme}`);
-      await page.keyboard.press('Escape');
-      // The rest of the row still opens the details sheet.
-      await page.locator('[data-pr-row="Jordan"]').click();
-      await page.locator('dialog[open]').waitFor();
-      assert(errors.length === 0, errors.join('; '));
-      await ctx.close();
-    });
   }
 
   await check('details sheet: tap a row, a bottom sheet (no new screen) with the name, a pencil, NOV 2026 / MONEY / ALL TIME; tap outside closes it', async () => {
@@ -541,73 +495,7 @@ async function main() {
     await page.getByRole('menuitem', { name: /Cancel game/ }).click();
     await page.locator('dialog[open] button', { hasText: /^Cancel game$/ }).click();
   });
-  await undoCase('Give spot (add a player to a game)', async (page) => {
-    const d = await dash();
-    const g = d.sessions.find((s) => !s.state.flags.canceled && Date.parse(s.startsAt) > NOW_MS + 48 * 3600_000 && s.confirmedCount < 8);
-    let card = page.locator(`article#session-${g.id}`);
-    if (!(await card.count())) {
-      const all = page.locator('button', { hasText: /^Show all/ });
-      if (await all.count()) await all.click();
-      if (!(await card.count())) await page.locator(`div#session-${g.id}`).click();
-    }
-    // Zip 87: no Players row in the game menu; the paid pill opens the players list.
-    await card.locator('[data-paid-cell]').click();
-    await page.locator('dialog[open] button', { hasText: 'Give spot' }).first().click();
-  });
-  await undoCase(
-    'Remove from a game (its own older Undo, now tappable over the open sheet)',
-    async (page) => {
-      const d = await dash();
-      const g = d.sessions.find((s) => !s.state.flags.canceled && Date.parse(s.startsAt) > NOW_MS + 48 * 3600_000 && s.confirmedCount >= 2);
-      let card = page.locator(`article#session-${g.id}`);
-      if (!(await card.count())) {
-        const all = page.locator('button', { hasText: /^Show all/ });
-        if (await all.count()) await all.click();
-        if (!(await card.count())) await page.locator(`div#session-${g.id}`).click();
-      }
-      // Zip 87: no Players row in the game menu; the paid pill opens the players list.
-      await card.locator('[data-paid-cell]').click();
-      await page.locator('dialog[open] button', { hasText: /^Remove$/ }).first().click();
-      await page.locator('dialog[open] button', { hasText: /^Remove$/ }).last().click();
-      // The Undo must be what a finger lands on (the open sheet used to cover it for taps).
-      const undo = page.locator('[data-banner] .toast-action', { hasText: 'Undo' }).last();
-      await page.waitForTimeout(500);
-      if (process.env.E2E_DEBUG) console.log('      banners:', JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('[data-banner]')].map((b) => [b.innerText.slice(0, 30), b.parentElement.tagName, b.parentElement.open, b.matches(':popover-open'), b.getBoundingClientRect().height]))), JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('dialog')].map((d) => [d.open, d.querySelector('h2')?.innerText]))));
-      await undo.waitFor();
-      await page.waitForTimeout(400);
-      const box = await undo.boundingBox();
-      const hit = await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('.toast-action'), { x: box.x + box.width / 2, y: box.y + box.height / 2 });
-      assert(hit, 'the Undo over the open sheet can be tapped');
-    },
-  );
-  await undoCase(
-    'Remove from a game, animations on (the confirm box slides shut first)',
-    async (page) => {
-      const d = await dash();
-      const g = d.sessions.find((s) => !s.state.flags.canceled && Date.parse(s.startsAt) > NOW_MS + 48 * 3600_000 && s.confirmedCount >= 2);
-      let card = page.locator(`article#session-${g.id}`);
-      if (!(await card.count())) {
-        const all = page.locator('button', { hasText: /^Show all/ });
-        if (await all.count()) await all.click();
-        if (!(await card.count())) await page.locator(`div#session-${g.id}`).click();
-      }
-      // Zip 87: no Players row in the game menu; the paid pill opens the players list.
-      await card.locator('[data-paid-cell]').click();
-      await page.locator('dialog[open] button', { hasText: /^Remove$/ }).first().click();
-      await page.locator('dialog[open] button', { hasText: /^Remove$/ }).last().click();
-      // The Undo must be what a finger lands on (the open sheet used to cover it for taps).
-      const undo = page.locator('[data-banner] .toast-action', { hasText: 'Undo' }).last();
-      await page.waitForTimeout(500);
-      if (process.env.E2E_DEBUG) console.log('      banners:', JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('[data-banner]')].map((b) => [b.innerText.slice(0, 30), b.parentElement.tagName, b.parentElement.open, b.matches(':popover-open'), b.getBoundingClientRect().height]))), JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('dialog')].map((d) => [d.open, d.querySelector('h2')?.innerText]))));
-      await undo.waitFor();
-      await page.waitForTimeout(400);
-      const box = await undo.boundingBox();
-      const hit = await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('.toast-action'), { x: box.x + box.width / 2, y: box.y + box.height / 2 });
-      assert(hit, 'the Undo over the open sheet can be tapped');
-    },
-    undefined,
-    true,
-  );
+  // Give spot and Remove live in the players sheet's Add and three dots since Zip 32: e2e/zip32.cjs taps them.
   await undoCase('Adjust credit', async (page) => {
     await tab(page, 'Players');
     await page.locator('[data-pr-row="Casey"]').click();
@@ -673,49 +561,6 @@ async function main() {
     void first;
     void second;
     await ctx.close();
-  });
-
-  await check('Undo off (the Settings row off): Mark paid saves at once and its toast has no Undo, as before', async () => {
-    await real.put(`${BASE}/api/admin/admin-undo-switch`, { data: { on: false }, headers: { Origin: BASE } });
-    const { ctx, page, sent } = await openAdmin();
-    await tab(page, 'Money');
-    const n0 = sent.length;
-    await page.locator('article.mrw-game li').filter({ has: page.getByRole('button', { name: /Mark paid/ }) }).first().getByRole('button', { name: /Mark paid/ }).click();
-    await page.waitForTimeout(800);
-    assert(sent.slice(n0).some((x) => /\/payment$/.test(x)), 'saved at once');
-    assert((await page.locator('[data-banner] .toast-action', { hasText: 'Undo' }).count()) === 0, 'no Undo');
-    await real.put(`${BASE}/api/admin/admin-undo-switch`, { data: { on: true }, headers: { Origin: BASE } });
-    await ctx.close();
-  });
-
-  // ================================================================ Settings rows and the private links
-  await check('Settings: three rows (Undo on admin toasts, Swap to Alex, Players redo) at the top of Feature switches, each saves itself', async () => {
-    const { ctx, page } = await openAdmin();
-    await tab(page, 'Settings');
-    const sum = page.locator('details > summary', { hasText: 'Feature switches' });
-    if (await sum.count()) await sum.click();
-    for (const a of ['data-admin-undo-all', 'data-swap-button-all', 'data-players-redo-all']) assert((await page.locator(`[${a}]`).count()) === 1, a);
-    const sw = page.locator('[data-players-redo-all]');
-    await sw.click();
-    await page.waitForTimeout(1200);
-    assert((await dash()).playersRedoForAll === undefined, 'off saved');
-    await sw.click();
-    await page.waitForTimeout(1200);
-    assert((await dash()).playersRedoForAll === true, 'on saved');
-    await ctx.close();
-  });
-
-  await check('kill-switch and private link: with the row off, only /admin?playersredo=on shows the redo on that phone', async () => {
-    await real.put(`${BASE}/api/admin/players-redo-switch`, { data: { on: false }, headers: { Origin: BASE } });
-    let { ctx, page } = await openAdmin();
-    await tab(page, 'Players');
-    assert((await page.locator('[data-players-redo]').count()) === 0, 'off: the old list');
-    await ctx.close();
-    ({ ctx, page } = await openAdmin(390, 'light', { url: '/admin?playersredo=on' }));
-    await tab(page, 'Players');
-    assert((await page.locator('[data-players-redo]').count()) === 1, 'the private link');
-    await ctx.close();
-    await real.put(`${BASE}/api/admin/players-redo-switch`, { data: { on: true }, headers: { Origin: BASE } });
   });
 
   // ================================================================ 4 Projected costs

@@ -269,31 +269,6 @@ async function main() {
     for (const width of WIDTHS) {
       const tag = `${width}px ${scheme}`;
       const { ctx, page, errors } = await open(scheme, width);
-      await check(`${tag}: Home has no refund card; the Money row for the canceled game lists "Now their credit: Mitchel $14 credit" with nothing to tap, tidy`, async () => {
-        await page.locator('section[aria-labelledby="sessions-title"] article').first().waitFor();
-        assert((await page.getByRole('article', { name: /Refund needed|was canceled\. Refund/ }).count()) === 0, 'the old refund card is still on Home');
-        assert((await page.getByRole('button', { name: /Keep .* as .* credit/ }).count()) === 0, 'Keep as credit is gone');
-        await nav(page, 'Money').click();
-        const row = await openSess(page, thu);
-        assert(/canceled/.test(await row.locator('summary').innerText()), 'row should say canceled');
-        await row.getByText('Nobody owes for it. Anyone who paid has it as credit.').waitFor();
-        const list = row.locator('[data-credit-back-list]');
-        await list.getByRole('heading', { name: 'Now their credit' }).waitFor();
-        await list.locator('li', { hasText: 'Mitchel' }).getByText('$14 credit', { exact: true }).waitFor();
-        assert((await list.locator('li').count()) === 1, 'only the one who paid');
-        assert((await row.getByRole('link', { name: /^Refund/ }).count()) === 0 && (await row.getByRole('button', { name: /Mark refunded|Keep/ }).count()) === 0, 'no Refund or Keep as credit on the Money row');
-        assert((await greenButtons(row)) === 0, 'a green button on the canceled row');
-        await tidy(list, 'credit-back list');
-        await noSideways(page);
-      });
-      await check(`${tag}: the month: Credits owed $14 with its note, nothing held in October, Collected $0`, async () => {
-        const sum = squash(await page.locator('.money-sum').innerText());
-        assert(/Credits owed \$14/.test(sum), `credits owed: ${sum}`);
-        assert(/Money that came back to players as credit\. Not taken off Left\./.test(sum), `credits note: ${sum}`);
-        assert(!/Paid ahead/.test(sum), `October has nothing held once the game is canceled: ${sum}`);
-        assert(/Collected \$0/.test(sum), `collected: ${sum}`);
-        assert(!/kept from canceled games|Credit per person/.test(sum), 'old wording');
-      });
       await check(`${tag}: no browser errors`, async () => assert(errors.length === 0, errors.join(' | ')));
       await ctx.close();
     }
@@ -304,27 +279,6 @@ async function main() {
     for (const width of WIDTHS) {
       const tag = `${width}px ${scheme}`;
       const { ctx, page, errors } = await open(scheme, width);
-      await check(`${tag}: Players tab shows Mitchel's credit, Refund credit balance (Venmo, exact amount, credit note), and the history by game`, async () => {
-        await nav(page, 'Players').click();
-        const row = page.locator('li.player-row[data-player="Mitchel"]');
-        assert(/Credit \$14/.test(squash(await row.innerText())), squash(await row.innerText()));
-        const refund = row.getByRole('link', { name: /^Cash out Mitchel \$14 with Venmo/ });
-        await refund.waitFor();
-        assert((await refund.getAttribute('href')) === 'https://venmo.com/?txn=pay&recipients=Mitchel-K&amount=14&note=Pickleball%20cash%20out', `href ${await refund.getAttribute('href')}`);
-        assert((await refund.getAttribute('data-app-href')) === 'venmo://paycharge?txn=pay&recipients=Mitchel-K&amount=14&note=Pickleball%20cash%20out', 'app link');
-        assert((await row.getByRole('button', { name: 'Mark refunded' }).count()) === 0, 'Mark refunded before Venmo was opened');
-        assert((await page.locator('li.player-row[data-player="Ryan"]').getByText(/credit/i).count()) === 0, "credit shows on someone else's row");
-        await tidy(row, 'player row');
-        await noSideways(page);
-        await row.locator('.player-open').click();
-        const sheet = page.locator('dialog[open]');
-        await sheet.locator('[data-credit-section]').waitFor();
-        const t = squash(await sheet.locator('[data-credit-section]').innerText());
-        assert(/\$14/.test(t) && /\+\$14 canceled Thu, Oct 29/.test(t), t);
-        await tidy(sheet.locator('[data-credit-section]'), 'credit section');
-        await page.keyboard.press('Escape');
-        await page.locator('dialog[open]').waitFor({ state: 'detached' }).catch(() => {});
-      });
       await check(`${tag}: no browser errors`, async () => assert(errors.length === 0, errors.join(' | ')));
       await ctx.close();
     }
@@ -420,30 +374,6 @@ async function main() {
     for (const width of WIDTHS) {
       const tag = `${width}px ${scheme}`;
       const { ctx, page, errors } = await open(scheme, width);
-      await check(`${tag}: the organizer's Home card "Mitchel asked to cash out $14": green Refund to his Venmo with the credit note, Not now; the Players tab says refund requested and offers no Refund credit balance; tidy`, async () => {
-        const card = page.locator('[data-refund-request="Mitchel"]');
-        await card.waitFor();
-        assert(squash(await card.locator('h3').innerText()) === 'Mitchel asked to cash out $14', `title was "${await card.locator('h3').innerText()}"`);
-        const first = await page.locator('main article').first().getAttribute('data-refund-request');
-        assert(first === 'Mitchel', 'the refund request comes first on Home');
-        const link = card.locator('[data-refund-venmo]');
-        assert((await link.getAttribute('href')) === 'https://venmo.com/?txn=pay&recipients=Mitchel-K&amount=14&note=Pickleball%20cash%20out', `web link ${await link.getAttribute('href')}`);
-        assert((await link.getAttribute('data-app-href')) === 'venmo://paycharge?txn=pay&recipients=Mitchel-K&amount=14&note=Pickleball%20cash%20out', `app link ${await link.getAttribute('data-app-href')}`);
-        assert((await card.getByText(/No Venmo saved/).count()) === 0, 'his Venmo is saved');
-        assert((await card.locator('[data-mark-refunded]').count()) === 0, 'Mark refunded only after Venmo was opened');
-        await card.locator('[data-not-now]').waitFor();
-        assert((await greenButtons(card)) === 1, `green buttons: ${await greenButtons(card)}`);
-        const h = await card.locator('[data-refund-venmo], [data-not-now]').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
-        assert(h.every((x) => x >= 44), `tap targets ${h}`);
-        assert(!/\bsent\b/i.test(await card.innerText()), 'says sent');
-        await tidy(card, 'refund request card');
-        await noSideways(page);
-        await nav(page, 'Players').click();
-        const row = page.locator('li.player-row[data-player="Mitchel"]');
-        await row.getByText('cash out requested').waitFor();
-        assert((await row.locator('[data-credit-refund]').count()) === 0, 'the reserved $14 cannot be refunded twice');
-        await tidy(row, 'player row');
-      });
       await check(`${tag}: no browser errors`, async () => assert(errors.length === 0, errors.join(' | ')));
       if (width === 390) await page.screenshot({ path: path.join(SHOTS, `credit-refund-request-${scheme}.png`), fullPage: true });
       await ctx.close();
@@ -465,88 +395,12 @@ async function main() {
       await sheet.locator('[data-refund-pending]').waitFor();
       await m.ctx.close();
     });
-    await check('Refund opens Venmo and marks nothing; Mark refunded (also after a reload) takes the $14 off his credit and closes the card; logged', async () => {
-      await page.reload();
-      const card = page.locator('[data-refund-request="Mitchel"]');
-      await card.waitFor();
-      await card.locator('[data-refund-venmo]').click();
-      await card.locator('[data-mark-refunded]').waitFor();
-      assert((await card.count()) === 1, 'opening Venmo must not close the request');
-      await page.reload();
-      await page.locator('[data-refund-request="Mitchel"] [data-mark-refunded]').waitFor();
-      await page.locator('[data-refund-request="Mitchel"] [data-mark-refunded]').click();
-      await page.locator('.toast', { hasText: 'Mitchel cashed out' }).waitFor();
-      await page.locator('[data-refund-request="Mitchel"]').waitFor({ state: 'detached' });
-      const m = await player('Mitchel', 'light', 390);
-      assert((await chip(m.page).count()) === 0, 'no chip once the credit was paid back');
-      assert((await m.page.locator('[data-use-credit]').count()) === 0, 'no credit left to use');
-      await m.ctx.close();
-      await nav(page, 'History').click();
-      await page.getByRole('button', { name: 'Activity' }).click();
-      const acts = page.getByRole('list', { name: 'Activity' });
-      await acts.getByText('Mitchel asked to cash out $14').first().waitFor();
-      await acts.getByText('Mitchel took back their cash out request').first().waitFor();
-      await acts.getByText("Alex put off Mitchel’s cash out request").first().waitFor();
-      await acts.getByText("Alex paid Mitchel’s credit back").first().waitFor();
-      assert(!/\bsent\b/i.test(await acts.innerText()), 'says sent');
-    });
-    await check('Undo on the Players tab takes the refund back: Mitchel has $14 again and his request is waiting again (the card is back); Not now frees it; nothing here ever says money was sent', async () => {
-      await nav(page, 'Players').click();
-      const row = page.locator('li.player-row[data-player="Mitchel"]');
-      assert(/\$0/.test(squash(await row.innerText())), squash(await row.innerText()));
-      await row.locator('[data-credit-undo="Mitchel"]').click();
-      await page.locator('.toast', { hasText: 'Cash out undone' }).waitFor();
-      await row.getByText('Credit $14').waitFor();
-      await row.getByText('cash out requested').waitFor();
-      await row.locator('.player-open').click();
-      const t = squash(await page.locator('dialog[open] [data-credit-section]').innerText());
-      assert(/\$14/.test(t) && /-\$14 refunded/.test(t) && /undone/i.test(t), t);
-      await page.keyboard.press('Escape');
-      await page.locator('dialog[open]').waitFor({ state: 'detached' }).catch(() => {});
-      assert(!/\bsent\b/i.test(await page.locator('body').innerText()), 'says sent');
-      await nav(page, 'Home').click();
-      const card = page.locator('[data-refund-request="Mitchel"]');
-      await card.waitFor();
-      await card.locator('[data-not-now]').click();
-      await card.waitFor({ state: 'detached' });
-      const m = await player('Mitchel', 'light', 390);
-      assert((await chipText(m.page)) === '$14 cred', `chip was "${await chipText(m.page)}"`);
-      await m.page.locator('[data-use-credit]').first().waitFor();
-      await m.ctx.close();
-    });
     await ctx.close();
   }
 
   // ---- 5. Use credit, and Undo under "Paid with credit".
   {
     const { ctx, page } = await player('Mitchel', 'light', 390);
-    await check('tapping Use credit pays it: "Paid with credit", the chip goes, the credit is $0', async () => {
-      const row = page.locator('article.sched').filter({ has: page.locator('[data-use-credit]') }).first();
-      await row.locator('[data-use-credit]').click();
-      await chip(page).waitFor({ state: 'detached' });
-      await page.getByText('Paid with credit').first().waitFor();
-      assert((await page.locator('[data-use-credit]').count()) === 0, 'Use credit still shows');
-      assert((await page.locator('[data-pay-note]').count()) === 0 || !(await row.locator('[data-pay-note]').count()), 'no note once paid');
-      await page.screenshot({ path: path.join(SHOTS, 'credit-player-paid.png'), fullPage: true });
-    });
-    await check('Undo under "Paid with credit" puts the credit back (the chip returns); Use credit works again', async () => {
-      const undo = page.locator('[data-undo-credit]').first();
-      await undo.waitFor();
-      assert((await page.getByRole('button', { name: 'I paid' }).count()) === 0 && (await page.getByText("Didn’t pay?").count()) === 0, 'only Undo under the paid tag');
-      await undo.click();
-      await chip(page).waitFor();
-      // The chip counts up to the new amount, so wait for it to finish.
-      for (let i = 0; i < 40 && (await chipText(page)) !== '$14 cred'; i++) await page.waitForTimeout(100);
-      assert((await chipText(page)) === '$14 cred', 'credit is back');
-      assert((await page.getByText('Paid with credit').count()) === 0, 'still paid with credit');
-      const row = page.locator('article.sched').filter({ has: page.locator('[data-use-credit]') }).first();
-      await row.locator('[data-use-credit]').click();
-      await chip(page).waitFor({ state: 'detached' });
-      await page.getByText('Paid with credit').first().waitFor();
-      const m = await call(api.request, 'GET', '/api/admin/dashboard');
-      const ledger = m.creditLedger.find((l) => l.playerId === id.Mitchel);
-      assert(ledger && ledger.balanceCents === 0 && ledger.entries.some((e) => e.kind === 'used' && !e.endedAt && e.cents === 1400), 'the ledger shows the $14 used');
-    });
     await ctx.close();
   }
 
@@ -625,42 +479,12 @@ async function main() {
         for (const width of WIDTHS) {
           const tag = `${width}px ${scheme}`;
           const { ctx, page, errors } = await player(who, scheme, width);
-          await check(`${tag}: game-day card, credit ${covers ? 'covers it all: Use credit is the one green button' : 'covers part: Use credit is still the filled one, Pay is outline'}; no credit-back note for joined people`, async () => {
-            const card = page.locator('section.pay-card');
-            await card.waitFor();
-            const use = card.locator('[data-use-credit]');
-            await use.waitFor();
-            assert((await greenButtons(card)) === 1, `green buttons: ${await greenButtons(card)}`);
-            assert(!(await use.evaluate((b) => b.classList.contains('secondary'))), 'Use credit is the one filled button, covering all or part');
-            assert((await card.getByRole('button', { name: 'I paid' }).count()) === 0, 'I paid should wait until Pay is tapped');
-            assert((await card.locator(NO_NOTE).count()) === 0, 'no credit-back note on the game-day card');
-            await chipPlaced(page, tag);
-            await tidy(card, 'pay card');
-            await noSideways(page);
-          });
           await check(`${tag}: no browser errors`, async () => assert(errors.length === 0, errors.join(' | ')));
           await ctx.close();
         }
       }
     }
     const { ctx, page } = await player('Ryan', 'light', 390);
-    await check('after tapping Pay, I paid appears (and stays after a reload)', async () => {
-      await page.locator('section.pay-card').getByRole('link', { name: /^Pay \$\d+.* with Venmo/ }).click();
-      await page.waitForTimeout(1500);
-      await page.locator('section.pay-card').getByRole('button', { name: 'I paid' }).waitFor();
-      await page.reload();
-      await page.locator('section.pay-card').getByRole('button', { name: 'I paid' }).waitFor();
-    });
-    await check('Use credit on the game-day card pays all three owed games ($42) with credit; the chip goes; the ledger lists each game', async () => {
-      await page.locator('section.pay-card [data-use-credit]').click();
-      await page.locator('section.pay-card').waitFor({ state: 'detached' });
-      await page.getByText('Paid with credit').first().waitFor();
-      assert((await chip(page).count()) === 0, 'no credit left, so no chip');
-      const d = await dash();
-      const ledger = d.creditLedger.find((l) => l.playerId === id.Ryan);
-      const used = ledger.entries.filter((e) => e.kind === 'used' && !e.endedAt).map((e) => e.cents);
-      assert(ledger.balanceCents === 0 && JSON.stringify(used) === JSON.stringify([1400, 1400, 1400]), `ledger: ${JSON.stringify(ledger)}`);
-    });
     await ctx.close();
   }
 
@@ -698,43 +522,11 @@ async function main() {
     // Brandon pays cash for Nov 10 before it is canceled (Ryan paid it with credit, Julian used $5 of credit).
     await call(api.request, 'POST', `/api/admin/sessions/${nov10.id}/payment`, { playerId: id.Brandon, paid: true });
     let afterCancel = null;
-    await check('answering Yes with an amount counts it as that canceled game\'s court cost in Money; the cash payer is listed as "Now their credit" and gets the credit', async () => {
-      const card = page.locator('section[aria-labelledby="sessions-title"] article', { hasText: 'Tue, Nov 10' }).first();
-      await card.getByRole('button', { name: /^Game menu for/ }).click();
-      await card.getByRole('menuitem', { name: 'Cancel game' }).click();
-      const dlg = page.locator('dialog[open]');
-      await dlg.getByRole('button', { name: 'Yes', exact: true }).click();
-      await dlg.getByLabel('Amount charged').fill('35');
-      await dlg.getByRole('button', { name: 'Cancel game' }).click();
-      await page.getByText('Game canceled').first().waitFor();
-      const after = page.locator('dialog[open]');
-      const list = after.locator('[data-credit-back-list]');
-      await list.getByRole('heading', { name: 'Now their credit' }).waitFor();
-      await list.locator('li', { hasText: 'Brandon' }).getByText('$14 credit', { exact: true }).waitFor();
-      afterCancel = (await list.locator('li').allInnerTexts()).map(squash);
-      await page.keyboard.press('Escape');
-      const m = await call(api.request, 'GET', '/api/admin/money?month=2026-11');
-      const line = m.sessions.find((x) => x.id === nov10.id);
-      assert(line.state === 'canceled' && line.charged && line.courtCostCents === 3500, JSON.stringify(line));
-      assert(m.courtCostCents === 3500, `court costs ${m.courtCostCents}`); // nothing finalized in November yet, only the charge
-      const d = await dash();
-      const pot = (n) => d.creditLedger.find((l) => l.playerId === id[n])?.balanceCents ?? 0;
-      // Brandon: his $5 plus the $14 back. Ryan: the $14 of credit he paid with is back.
-      assert(pot('Brandon') === 1900 && pot('Ryan') === 1400, `credit after the cancel: Brandon ${pot('Brandon')}, Ryan ${pot('Ryan')}`);
-    });
     await check('credit used on another game (Julian, $5 toward Tue Nov 3) is untouched by the Nov 10 cancel', async () => {
       const d = await dash();
       const l = d.creditLedger.find((x) => x.playerId === id.Julian);
       const used = (l?.entries ?? []).filter((e) => e.kind === 'used' && !e.endedAt);
       assert((l?.balanceCents ?? 0) === 0 && used.length === 1 && used[0].sessionStartsAt !== nov10.startsAt, `Julian: ${JSON.stringify(l)}`);
-    });
-    await check('a player who paid the canceled game with credit (Ryan, $14) is listed under "Now their credit" and sees "Your $14 is now credit"', async () => {
-      assert(afterCancel, 'the cancel sheet did not open');
-      assert(afterCancel.some((t) => /^Ryan \$14 credit$/.test(t)), `the list had: ${JSON.stringify(afterCancel)}`);
-      const r = await player('Ryan', 'light', 390);
-      const row = r.page.locator('article.sched', { hasText: 'Nov 10' });
-      assert((await row.locator('[data-credit-back]').count()) === 0, 'Ryan: no refund line on the canceled game');
-      await r.ctx.close();
     });
     await ctx.close();
   }

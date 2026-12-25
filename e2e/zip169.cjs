@@ -86,7 +86,6 @@ async function main() {
   const dialog = (page) => page.locator('dialog.sheet[open]');
 
   await clock(Date.parse('2026-11-02T09:00:00-05:00'));
-  await ok(await put(areq, '/api/admin/alert-cards-switch', { on: true }), 'Alert cards on');
   await ok(await put(areq, '/api/admin/tournaments-switch', { on: true }), 'tournaments on');
   const tour = await ok(
     await post(areq, '/api/admin/tournament', { name: 'The Cold Open', dates: [DATE], ticketCents: 1800, creditCents: 1400, visibility: 'all', format: 'doubles' }),
@@ -134,6 +133,7 @@ async function main() {
   };
   const sheetTitle = async (page) => squash(await dialog(page).locator('h2').first().innerText());
   const venmoTap = async (page) => {
+    await page.waitForTimeout(450); // a person's pace: the double tap guard drops a faster second tap
     await dialog(page).locator('.pay-pair a.btn').first().click();
     await page.waitForTimeout(900);
   };
@@ -155,6 +155,7 @@ async function main() {
     const t = await mineOf('Fa');
     assert(t.me !== null && t.tickets.mine === null || (t.tickets.mine.claimCents === 0 && t.tickets.mine.paidCents === 0), 'on the list, unpaid');
     await p.page.screenshot({ path: path.join(SHOTS, 'B2-pay-step.png') });
+    await p.page.waitForTimeout(450);
     await d.locator('[data-pay-later]').click();
     await p.page.waitForTimeout(500);
     assert((await dialog(p.page).count()) === 0, 'closed');
@@ -215,14 +216,18 @@ async function main() {
   await check('C Didn\'t pay? on the slim row and in the sheet; I paid also verifies', async () => {
     const p = await player('Fa');
     await payOpen(p.page);
+    await p.page.waitForTimeout(450);
     await dialog(p.page).locator('[data-sheet-paid]').click();
     await dialog(p.page).locator('[data-pay-verifying]').waitFor({ timeout: 8000 });
     // In the sheet: Didn't pay? brings the Pay buttons back.
+    await p.page.waitForTimeout(450);
     await dialog(p.page).locator('[data-take-back]').click();
     await dialog(p.page).locator('.pay-pair').waitFor({ timeout: 8000 });
     assert((await mineOf('Fa')).tickets.mine.claimCents === 0, 'taken back from the sheet');
+    await p.page.waitForTimeout(450);
     await dialog(p.page).locator('[data-sheet-paid]').click();
     await dialog(p.page).locator('[data-pay-verifying]').waitFor({ timeout: 8000 });
+    await p.page.waitForTimeout(450);
     await dialog(p.page).locator('[data-pay-done]').click();
     await p.page.waitForTimeout(400);
     // The slim row's link.
@@ -236,6 +241,7 @@ async function main() {
   await check('C Alex taps Not paid while the sheet shows "Verifying payment": the Pay buttons come back (no stuck Verifying)', async () => {
     const p = await player('Fa');
     await payOpen(p.page);
+    await p.page.waitForTimeout(450);
     await dialog(p.page).locator('[data-sheet-paid]').click();
     await dialog(p.page).locator('[data-pay-verifying]').waitFor({ timeout: 8000 });
     await ok(await post(areq, `/api/admin/tournament/${tour.id}/ticket`, { playerId: idOf('Fa'), action: 'reject' }), 'Not paid');
@@ -255,6 +261,7 @@ async function main() {
     await card.locator('[data-tc-lock]').click();
     await dialog(p.page).locator('[data-pay-sheet]').waitFor({ timeout: 8000 });
     await venmoTap(p.page);
+    await p.page.waitForTimeout(450);
     await dialog(p.page).locator('[data-pay-done]').click();
     await p.page.waitForTimeout(500);
     const text = squash(await card.innerText());
