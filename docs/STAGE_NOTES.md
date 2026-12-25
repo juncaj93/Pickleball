@@ -11178,3 +11178,11 @@ Live Wed Dec 23, about 10:55 PM Eastern: deployment `2ba994c2-1cd4-413d-bc32-b09
 - Sizes: organizer first load 366.8 kB (368.4 before; limit 381.4), player 184.7 kB (185.3 before; limit 198.0). Admin Home 3 trips and 67 statements, 5 second check 2: the same as before.
 - LIVE Fri Dec 25, 2026, 6:00 AM Eastern (override flag, no game on). Site b6a175e8-70fd-4126-8b98-c653be148fcf (main 1ab7cd6), rollback c1ed0e37-54ca-4685-8cb1-0aa6e599284c (main 2f1ece1). No Worker deploy needed. Restore point export-20261225105751; Time Travel 00004466-00000000-0000514c-337915504898b1ac476f93321ca43920.
 - After: the automatic live check passed; integrity checks (22, 8, 14 columns) all 0 before and after. The organizer's screens were not opened on live (no PIN).
+
+## Zip 198 (🎾198.fit): smaller admin Home cards, the buttons on one line (Fri Dec 25, 2026)
+
+Alex's iPhone Air showed the open game's gear dropping to a second line: the row had about 1 px to spare and Safari draws a hair wider.
+Smaller rows and buttons (mocks look-1 to 4), no wrapping on that row from 375 px up, and names on games not yet open for booking.
+Admin Home only. No database change, no new switch, no new request. Sizes and rules: SITE_RULES "Admin Home: one card per week".
+Test: e2e/zip197.cjs (new checks I one line, J names), run in Chromium and WebKit.
+

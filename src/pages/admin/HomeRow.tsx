@@ -32,7 +32,7 @@ export function rowCourt(s: AdminSessionView, tz: string) {
   return court;
 }
 
-/** The date box, 66 px. */
+/** The date box, 58 px. */
 function RowTile({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
   return (
     <div className="hw-date">
@@ -88,7 +88,6 @@ function RowLines({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
 
 /** What a folded row shows (its wrapper, the tap and the words it reads out are in HomeV2.tsx). */
 export function FoldedRow({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
-  const court = rowCourt(s, ctx.d.group.timezone);
   const { names, guestAt } = rosterLine(s.roster);
   const canceled = s.state.flags.canceled;
   return (
@@ -98,12 +97,8 @@ export function FoldedRow({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
         <div className="hw-head">
           <RowWhen ctx={ctx} s={s} names={names} />
         </div>
-        {canceled ? null : court.kind === 'later' ? (
-          // Booking is not open yet: the day it opens, in the names' place (as before; picture 3).
-          <div className="hw-note hw-names">{court.text}</div>
-        ) : (
-          <RowNames ctx={ctx} names={names} {...(guestAt ? { guestAt } : {})} />
-        )}
+        {/* Names on every row, booking open or not (Zip 198); the row's spoken label says when booking opens (HomeV2.tsx). */}
+        {!canceled && <RowNames ctx={ctx} names={names} {...(guestAt ? { guestAt } : {})} />}
         <RowLines ctx={ctx} s={s} />
       </div>
     </>

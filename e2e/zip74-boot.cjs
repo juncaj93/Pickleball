@@ -4,7 +4,7 @@
 const { spawn, spawnSync } = require('node:child_process');
 const { readFileSync, mkdirSync, rmSync, openSync } = require('node:fs');
 const path = require('node:path');
-const { chromium } = require('playwright');
+const { chromium, webkit } = require('playwright');
 
 const ROOT = path.join(__dirname, '..');
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
@@ -45,7 +45,7 @@ async function boot({ port = Number(process.env.E2E_PORT) || 5476, seedIso = '20
     await fetch(`${BASE}/__dev/clock`, { method: 'POST', body: JSON.stringify({ atMs: ms }) });
   };
   await setClock(nowMs);
-  const browser = await chromium.launch();
+  const browser = await (process.env.E2E_BROWSER === 'webkit' ? webkit : chromium).launch();
   const shift = (ctx) =>
     ctx.addInitScript((delta) => {
       const Real = Date;

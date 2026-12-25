@@ -41,7 +41,7 @@ export const paidSlash = (paid: number, inCount: number): string => `${paid}/${i
 export const paidShort = (paid: number, inCount: number): string => `${paid} of ${inCount}`;
 
 /**
- * How far each ball sits from the one before it, in px (17 px balls). 4 or fewer: side by side, 5 px apart (22). 5 or more: one stack,
- * min(11, 66 / (n - 1)), so the row is never wider than 83 px and never reaches the buttons.
+ * From one ball's left edge to the next, in px (15 px balls). 4 or fewer: side by side, 9 px apart (24). 5 or more: one stack,
+ * min(13, 65 / (n - 1)), so the row is never wider than 80 px. On a narrow phone home-week.css draws them closer still.
  */
-export const ballStep = (n: number): number => (n <= 4 ? 22 : Math.min(11, 66 / (n - 1)));
+export const ballStep = (n: number): number => (n <= 4 ? 24 : Math.min(13, 65 / (n - 1)));

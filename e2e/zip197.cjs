@@ -138,9 +138,9 @@ const states = (d) => [
       for (const [id, [court, money]] of Object.entries(want)) {
         const f = facts[id];
         assert(f && f.court === court && f.icon && f.money === money, `${id}: ${JSON.stringify(f)}`);
-        assert(f.cs === '69x48' && f.ms === '69x48' && f.gs === '44x48', `${id} sizes: ${JSON.stringify(f)}`);
+        assert(f.cs === '62x42' && f.ms === '64x42' && f.gs === '40x42', `${id} sizes: ${JSON.stringify(f)}`);
       }
-      assert(facts.canceled.court === null && facts.canceled.money === null && facts.canceled.gs === '44x48', `canceled: only the gear ${JSON.stringify(facts.canceled)}`);
+      assert(facts.canceled.court === null && facts.canceled.money === null && facts.canceled.gs === '40x42', `canceled: only the gear ${JSON.stringify(facts.canceled)}`);
       assert(facts.tonight.day === 'yes' && !facts.nonum.day && facts.tmrw.all === 'yes', 'the game day and all paid colors');
       assert((await row(p, 'book').locator('a.hw-book').getAttribute('target')) === '_blank', 'Book opens the booking page');
       // The taps.
@@ -193,17 +193,17 @@ const states = (d) => [
       await p.ctx.close();
     });
 
-    await check('E the balls: 1 to 12 on one line, 83 px at most', async () => {
+    await check('E the balls: 1 to 12 on one line, never under the buttons', async () => {
       for (const from of [1, 7]) {
         const list = Array.from({ length: 6 }, (_, i) => game(base, `n${from + i}`, `2027-01-0${4 + i > 9 ? 9 : 4 + i}`, `${10 + i}:00`, { n: from + i, court: 3 }));
-        const p = await home({ sessions: list, all: true });
+        const p = await home({ sessions: list, all: true, width: 390 });
         const bad = await p.page.evaluate(() =>
           [...document.querySelectorAll('.hw-row')].flatMap((r) => {
             const balls = [...r.querySelectorAll('.hw-balls .dots > *')].map((x) => x.getBoundingClientRect());
             const n = Number(r.id.replace('session-n', ''));
             const w = balls.at(-1).right - balls[0].left;
             const line = new Set(balls.map((x) => Math.round(x.top))).size;
-            return balls.length === Math.max(4, n) && w <= 83.5 && line === 1 && balls.every((x) => Math.abs(x.width - 17) < 0.6) ? [] : [`${n}: ${balls.length} balls, ${w} px, ${line} lines, ${balls[0].width}`];
+            return balls.length === Math.max(4, n) && w <= (n <= 4 ? 87.5 : 80.5) && line === 1 && balls.every((x) => Math.abs(x.width - 15) < 0.6) && balls.at(-1).right <= r.querySelector('.hw-btns').getBoundingClientRect().left - 4 ? [] : [`${n}: ${balls.length} balls, ${w} px, ${line} lines, ${balls[0].width}`];
           }),
         );
         assert(!bad.length, bad.join('; '));
@@ -250,6 +250,42 @@ const states = (d) => [
         await p.ctx.close();
       }
       assert(!bad.length, `${bad.length}: ${bad.slice(0, 12).join(' | ')}`);
+    });
+
+    await check('I one line at 420, 390 and 375, with room to spare; 320 may take two rows', async () => {
+      const list = [4, 5, 9, 12].map((n, i) => game(base, `o${n}`, `2027-01-0${4 + i}`, ['12:30', '10:30', '19:30', '22:00'][i], { n, court: 16, paid: n - 2 }));
+      list.push(game(base, 'o2c', '2027-01-08', '12:30', { n: 12, courts: 2, court: 15, court2: 16, paid: 10 }), game(base, 'obk', '2027-01-09', '12:30', { n: 4, needs: true }));
+      for (const width of [420, 390, 375, 320]) {
+        const p = await home({ sessions: list, all: true, width, scheme: width === 390 ? 'dark' : 'light' });
+        const rows = await p.page.evaluate(() =>
+          [...document.querySelectorAll('.hw-openrow')].map((r) => {
+            const box = (e) => e.getBoundingClientRect();
+            const head = box(r.querySelector('.hw-head'));
+            const btns = [...r.querySelectorAll('.hw-btns > .hw-btn, .hw-btns > .hw-gear')].map(box);
+            const when = box(r.querySelector('.hw-when'));
+            const range = document.createRange();
+            range.selectNodeContents(r.querySelector('.hw-time'));
+            const balls = [...r.querySelectorAll('.hw-balls .dots > *')].map(box);
+            const used = Math.max(range.getBoundingClientRect().right, balls.at(-1).right);
+            return { id: r.id, tops: new Set(btns.map((b) => Math.round(b.top))).size, under: btns[0].top >= when.bottom - 1, slack: Math.round((btns[0].left - used) * 10) / 10, over: btns.at(-1).right - head.right };
+          }),
+        );
+        console.log(`        ${width}: least room ${Math.min(...rows.map((r) => r.slack))} px`);
+        for (const r of rows) {
+          assert(r.tops === 1 && r.over <= 0.5, `${width} ${JSON.stringify(r)}`);
+          if (width >= 375) assert(!r.under && r.slack >= 4, `${width} ${JSON.stringify(r)}`);
+        }
+        await p.page.screenshot({ path: path.join(SHOTS, `oneline-${width}.png`), fullPage: true });
+        await p.ctx.close();
+      }
+    });
+
+    await check('J a closed game that is not open for booking shows its names', async () => {
+      const p = await home();
+      const t = await row(p, 'later').innerText();
+      assert(/Vic/.test(t) && !/Booking opens/.test(t), t);
+      assert(/Booking opens/.test(await row(p, 'later').getAttribute('aria-label')), 'still read out');
+      await p.ctx.close();
     });
 
     await check('G the saved first view is the loaded page', async () => {
