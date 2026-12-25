@@ -161,7 +161,6 @@ export function TournamentScheduleRow({ ctx }: { ctx: AdminCtx }) {
       <button type="button" className="set-row tm-set-row" onClick={() => (current ? toast('Finish or cancel the current one first.') : setOpen('create'))} data-tm-schedule-row>
         <span className="set-label">
           <span className="set-name">Create tournament</span>
-          <span className="set-hint">Doubles, once a year</span>
         </span>
       </button>
       {t && (

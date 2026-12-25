@@ -354,9 +354,13 @@ game is at 8 PM too), each with Cancel game. Settings > Schedule > Special venue
 
 `npm run db:seed:preview` opens on step 188a. One game (id `00000188-...`), Alex, Parker, Rowan, Sage and Quinn in, all paid; Auto finalize on. The three steps are on the Tournament test page and are links: `/admin?step=188a` (ended an hour ago: the Finalize card), `/admin?step=188b` (two days ago, untouched: a preview has no clock, so the step runs the clock's own job on that game; the green card), `/admin?step=188c` (Parker's I paid waits). Each tap starts that game over; nothing else is touched.
 
-## Zip 193 (Admin alerts): the default start
+## Zip 195 (Cleanup): the default start
 
-`npm run db:seed:preview` opens on steps 193a and 193b together; `-- --zip188` builds Zip 188's start. The steps are on the Tournament test page and are links: `/admin?step=193a` (the made-up calendar has a game 30 minutes earlier, so the read moves it: the green card), `/admin?step=193b` (one game in 2 hours, id `00000193-...`: Alex, Parker, Rowan and Sage in, Rowan and Sage not paid, Quinn dropped late with $14 credit), `/admin?step=193c` (the next two games' days close at 9 PM: Edit, Cancel, Keep; step a puts the normal hours back). Only the fixed names; Vic, Wren and Zoe get nothing from step b.
+`npm run db:seed:preview` opens on step 195a's game (its Venmo card comes with a tap on the step or its link); `-- --zip193` builds Zip 193's start. Two steps, both links: `/admin?step=195a` (yesterday's game, finalized cheaper with six in; Quinn never paid and "Quinn Fake" sent $14: the Venmo card with Apply; id `00000195-...`), `/admin?step=195b` (an Americano Pickup tourney in Round 4 that somebody just left: the night card offers Add a round; Sam, Wren's guest, has not paid). Each tap starts its own game over and puts the other step's away. Code: server/zip195Test.ts.
+
+## Zip 193 (Admin alerts): `--zip193`
+
+`npm run db:seed:preview` (with `-- --zip193`) opens on steps 193a and 193b together; `-- --zip188` builds Zip 188's start. The steps are on the Tournament test page and are links: `/admin?step=193a` (the made-up calendar has a game 30 minutes earlier, so the read moves it: the green card), `/admin?step=193b` (one game in 2 hours, id `00000193-...`: Alex, Parker, Rowan and Sage in, Rowan and Sage not paid, Quinn dropped late with $14 credit), `/admin?step=193c` (the next two games' days close at 9 PM: Edit, Cancel, Keep; step a puts the normal hours back). Only the fixed names; Vic, Wren and Zoe get nothing from step b.
 
 ## Zip 192 (Player screen tidy): `--zip192`
 

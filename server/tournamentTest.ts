@@ -31,6 +31,7 @@ import { isZip182Stage, zip182Stage } from './zip182Test';
 import { isZip186Stage, zip186Stage } from './zip186Test';
 import { isZip188Stage, zip188Stage } from './zip188Test';
 import { isZip193Stage, zip193Stage } from './zip193Test';
+import { isZip195Stage, zip195Stage } from './zip195Test';
 import { isZip141Stage, zip141Stage } from './zip141Test';
 import { ZIP169_STAGES, isZip169Stage, zip169Stage } from './zip169Test';
 import { ZIP183_STAGES, isZip183Stage, zip183Stage } from './zip183Test';
@@ -640,6 +641,8 @@ export async function tournamentTestStage(ctx: Ctx, body: Record<string, unknown
   // Zip 186 (🎾186.venmo): Venmo payments, marked and not (server/zip186Test.ts).
   if (isZip186Stage(body.stage)) return zip186Stage(ctx, group, body.stage);
   if (isZip182Stage(body.stage)) return zip182Stage(ctx, group, body.stage);
+  // Zip 195 (🎾195.cleanup): a payment above the final price, a player who leaves a Pickup tourney (server/zip195Test.ts).
+  if (isZip195Stage(body.stage)) return zip195Stage(ctx, group, body.stage);
   // Zip 193 (🎾193.alerts): the time fixed by itself, a late drop and who hasn't paid, venue hours (server/zip193Test.ts).
   if (isZip193Stage(body.stage)) return zip193Stage(ctx, group, body.stage, (stage) => tournamentTestStage(ctx, { ...body, stage }));
   // Zip 188 (🎾188.autofinal): a game that finalizes itself at noon (server/zip188Test.ts).

@@ -112,7 +112,7 @@ export async function buildSmallPreview(
   /** `zip63`: Zip 60's profile, then the Tournament test page's "Countdown: 2 days left" stage (tickets open, 6 paid; Vic sees the pay countdown). */
   /** `zip60`: Zip 60's profile (the players vote the format): the Zip 55 profile with NO tournament open (Alex taps Create, the default is "Let players vote"; the Tournament test page has the vote stages). */
   /** `zip66`: one more of last month's games, played by Vic, Reese, Rowan and Wren (Zip 66's "Not signed up" row: who played lately). */
-  opts: { calm?: boolean; zip49?: boolean; zip51?: boolean; zip55?: boolean; zip56?: boolean; zip60?: boolean; zip63?: boolean; zip66?: boolean; zip133?: boolean; zip140?: boolean; zip141?: boolean; zip145?: boolean; zip169?: boolean; zip172?: boolean; zip179?: boolean; zip182?: boolean; zip183?: boolean; zip186?: boolean; zip188?: boolean; zip192?: boolean; zip193?: boolean } = {},
+  opts: { calm?: boolean; zip49?: boolean; zip51?: boolean; zip55?: boolean; zip56?: boolean; zip60?: boolean; zip63?: boolean; zip66?: boolean; zip133?: boolean; zip140?: boolean; zip141?: boolean; zip145?: boolean; zip169?: boolean; zip172?: boolean; zip179?: boolean; zip182?: boolean; zip183?: boolean; zip186?: boolean; zip188?: boolean; zip192?: boolean; zip193?: boolean; zip195?: boolean } = {},
 ): Promise<Seed> {
   const keep: string[] = [];
   /** Zip 38 (Christmas skin): the games the player screens need to show it (tonight, tomorrow); kept in the calm profile, hidden from the organizer's lists. */
@@ -912,6 +912,16 @@ export async function buildSmallPreview(
         delete w.env.PREVIEW_CALM;
       }
       summary.unshift('Zip 172 (start here): two 2-court games. Tonight (or tomorrow 7 PM): Court 15+16, 8 in (View as Vic, Drop out: admin Home shows the Telegram it would send). In 2 days: 2 courts, no court numbers, 5 in');
+    }
+    // Zip 195 (🎾195.cleanup): opens on step a (a payment above the final price).
+    if (opts.zip195) {
+      w.env.PREVIEW_CALM = 'on';
+      try {
+        await w.org.ok('POST', '/api/admin/tournament-test', { stage: 'zip195_a' });
+      } finally {
+        delete w.env.PREVIEW_CALM;
+      }
+      summary.unshift('Zip 195 (start here): a payment above the final price (Quinn). Two steps, one at a time (195b: a Pickup tourney somebody left, Add a round): Home > Tournament test, or /admin?step=195a and 195b.');
     }
     // Zip 193 (🎾193.alerts): opens on step a (the time fixed by itself) with step b's game (a late drop, two not paid) beside it.
     if (opts.zip193) {

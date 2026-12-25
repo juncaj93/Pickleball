@@ -157,10 +157,10 @@ export function compareRows(x: OverRow, y: OverRow): number {
 
 /**
  * The winners: every player tied with the top row on all the tie rules (usually one). None before any game has a score. `skip`: the organizer
- * (Alex, round 2: when he is on top he is skipped and the next player wins).
+ * (Alex, round 2: when he is on top he is skipped and the next player wins). `left`: Zip 195, Americano players who left early (never suggested).
  */
-export function overWinners(table: readonly OverRow[], skip?: string | null): OverRow[] {
-  const rows = skip ? table.filter((r) => r.id !== skip) : table;
+export function overWinners(table: readonly OverRow[], skip?: string | null, left?: ReadonlySet<string>): OverRow[] {
+  const rows = table.filter((r) => r.id !== skip && !left?.has(r.id));
   const top = rows[0];
   if (!top || !top.games) return [];
   return rows.filter((r) => r.games > 0 && compareRows(r, top) === 0);

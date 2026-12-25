@@ -72,7 +72,19 @@ The rules are in `docs/SITE_RULES.md` (DEPLOY WINDOWS); this is the short list o
    `curl -s -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/pickleball-club/deployments/<deployment id>/rollback"`
    A Worker: `npx wrangler rollback <version id> --config <its toml>`. Then `npm run live-check` again. Do not try to fix forward first.
 
-### The outside check (GitHub, free; tells by Telegram since Zip 191)
+### The outside check (free; tells by Telegram)
+
+**The Google timer (Zip 195).** GitHub starts its hourly runs hours late, so the dependable timer is `scripts/outside-timer.gs`: a Google Apps Script
+in Alex's own Google account, every 10 minutes, free, not on Cloudflare. It asks the same three questions and sends the same two Telegrams
+(wrong after 3 tries, fine again). Alex sets it up once:
+1. script.google.com > New project. Delete what is there and paste the whole file.
+2. Put the bot token and the chat ID between the quotes at the top. (They stay in his private Google project, never in this repository.)
+3. Pick "start" next to Run, press Run, and Allow. Telegram says "The outside check is on."
+
+Then remove the `schedule:` lines from `.github/workflows/outside-check.yml`, so only one of them tells (Run workflow by hand stays). A new bot token must
+be typed there too. Stop it: pick "stop", press Run. Tests: `tests/zip195-outside-timer.test.ts`.
+
+**GitHub's hourly run (until the Google timer is on).**
 
 - `.github/workflows/outside-check.yml` runs the same look from GitHub every hour, outside Cloudflare. No player data; `/api/up`
   answers only: data ok or not, clock ok or not, minutes since the clock last ran.

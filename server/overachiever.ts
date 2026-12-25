@@ -10,9 +10,8 @@ import * as v from './validate';
 import { requireAdmin } from './auth';
 import { SWITCH_READ } from './speed';
 import { audit } from './repo';
-import type { AdminOverachiever, TournamentFormat } from '../shared/tournament';
+import type { AdminOverachiever, AdminRoundsView, TournamentFormat } from '../shared/tournament';
 import { avgOf, OVERACHIEVER, overCentsFor, overSavedOf, overTable, overWinners, type OverRow, type OverWon, splitCents } from '../shared/overachiever';
-import type { AdminRoundGame } from '../shared/tournament';
 import { doublesOverGames, type DayRows } from './tournamentDay';
 import { levelsOf } from './americanoDay';
 import type { SignupRow, TournamentRow } from './tournament';
@@ -23,7 +22,7 @@ import type { TicketWithName } from './tournamentMoney';
 export const overCentsOf = (t: TournamentRow & { award_pick?: string | null }, style: TournamentFormat): number =>
   t.over_on ? overCentsFor(overSavedOf(t.award_pick), style, isPartner(t)) : 0;
 
-/** The night's table and the names, from the rows already read. `rounds`: the Americano view's games (already worked out). */
+/** The night's table and the names, from the rows already read. `rounds`: the Americano view (already worked out). `left`: who left early. */
 export function overNight(
   t: TournamentRow,
   format: TournamentFormat,
@@ -32,30 +31,30 @@ export function overNight(
   day: DayRows,
   tz: string,
   nowMs: number,
-  rounds?: readonly AdminRoundGame[],
-): { table: OverRow[]; names: Map<string, string> } {
+  rounds?: Pick<AdminRoundsView, 'games' | 'players'>,
+): { table: OverRow[]; names: Map<string, string>; left: Set<string> } {
   const names = new Map<string, string>();
   for (const s of signups) names.set(s.player_id, s.display_name);
   for (const k of tickets) names.set(k.player_id, k.display_name);
   const levels = levelsOf(signups);
   if (format === 'americano') {
-    const list = rounds ?? [];
+    const list = rounds?.games ?? [];
     const games = list
       .filter((g) => g.status === 'done' && typeof g.scoreA === 'number' && typeof g.scoreB === 'number')
       .map((g) => ({ a: g.a.ids, b: g.b.ids, scoreA: g.scoreA as number, scoreB: g.scoreB as number }));
     const players = [...new Set(list.flatMap((g) => [...g.a.ids, ...g.b.ids]))];
-    return { table: overTable(games, levels, sortByName(players, names)), names };
+    return { table: overTable(games, levels, sortByName(players, names)), names, left: new Set((rounds?.players ?? []).filter((p) => p.left).map((p) => p.id)) };
   }
   const d = doublesOverGames(t, day, tz, nowMs);
-  return { table: overTable(d.games, levels, sortByName(d.players, names)), names };
+  return { table: overTable(d.games, levels, sortByName(d.players, names)), names, left: new Set() };
 }
 
 const sortByName = (ids: string[], names: Map<string, string>) => [...ids].sort((x, y) => (names.get(x) ?? '').localeCompare(names.get(y) ?? ''));
 
 /** The rows of the list under the organizer's Standings (and Finalize's): every player, best first, the winner(s) marked. The organizer is never
  * marked (Alex, round 2: skipped, the next player wins). */
-export function overRowsOf(table: readonly OverRow[], names: Map<string, string>, orgId: string | null) {
-  const top = new Set(overWinners(table, orgId).map((r) => r.id));
+export function overRowsOf(table: readonly OverRow[], names: Map<string, string>, orgId: string | null, left?: ReadonlySet<string>) {
+  const top = new Set(overWinners(table, orgId, left).map((r) => r.id));
   return table.map((r) => ({
     key: r.id,
     name: names.get(r.id) ?? 'A player',
@@ -67,18 +66,18 @@ export function overRowsOf(table: readonly OverRow[], names: Map<string, string>
 }
 
 /** The organizer's list under the Standings: every player (name, average above expected, games), best first, the leader(s) marked. */
-export function adminOver(cents: number, table: readonly OverRow[], names: Map<string, string>, orgId: string | null): AdminOverachiever {
-  return { cents, rows: overRowsOf(table, names, orgId).map(({ key: _k, org: _o, ...r }) => r) };
+export function adminOver(cents: number, table: readonly OverRow[], names: Map<string, string>, orgId: string | null, left?: ReadonlySet<string>): AdminOverachiever {
+  return { cents, rows: overRowsOf(table, names, orgId, left).map(({ key: _k, org: _o, ...r }) => r) };
 }
 
 /**
  * What End records and pays. `pick`: the organizer's choice at Finalize (a player, or 'none': nobody); else the computed winners (a tie shares
  * the amount; the organizer is skipped). Null when the award is off, nobody has a scored game, or the organizer picked nobody.
  */
-export function overAtEnd(cents: number, table: readonly OverRow[], names: Map<string, string>, orgId: string | null, pick: string | null = null): OverWon | null {
+export function overAtEnd(cents: number, table: readonly OverRow[], names: Map<string, string>, orgId: string | null, pick: string | null = null, left?: ReadonlySet<string>): OverWon | null {
   if (cents <= 0 || pick === 'none') return null;
   const chosen = pick ? table.find((r) => r.id === pick && r.id !== orgId) : undefined;
-  const won = chosen ? [chosen] : overWinners(table, orgId);
+  const won = chosen ? [chosen] : overWinners(table, orgId, left);
   if (!won.length) return null;
   const split = splitCents(cents, won.length);
   return {

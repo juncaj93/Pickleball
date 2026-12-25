@@ -94,7 +94,7 @@ export function AmericanoCards({ ctx, t }: { ctx: AdminCtx; t: AdminTournamentVi
   if (!r) return null;
   return (
     <>
-      {r.tied && r.tied.length > 0 && (
+      {r.tied && r.tied.length > 0 && !t.end && (
         <XAlert x={[`tied:${t.id}`, r.tied.join(',')]} as="section" tone="amber" icon="info" label="Tied" title={`Tied at the end: ${r.tied.join(', ')}.`} sub={AMERICANO_TIED_WORDS} data={{ 'data-tm-am-tied': true }} />
       )}
       {nightOn(ctx, t) ? <NightCard ctx={ctx} t={t} r={r} /> : <RoundsCard ctx={ctx} t={t} r={r} />}

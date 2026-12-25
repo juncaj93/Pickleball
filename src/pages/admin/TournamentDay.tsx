@@ -76,7 +76,11 @@ export function TournamentDayCards({ ctx, t }: { ctx: AdminCtx; t: AdminTourname
       {d && d.phase === 'published' && d.fix && <FixTeamsCard ctx={ctx} t={t} d={d} />}
       {/* Zip 58: once the Final (or the last round) is in, End tournament replaces the round results, Pause and Player left. */}
       {t.end ? (
-        <EndCards ctx={ctx} t={t} end={t.end} />
+        <>
+          {/* Zip 195: a player left and that ended the night early: the night card stays while it can offer a round to add. */}
+          {t.format === 'americano' && t.rounds?.bonus && <AmericanoCards ctx={ctx} t={t} />}
+          <EndCards ctx={ctx} t={t} end={t.end} />
+        </>
       ) : (
         <>
           {d && d.phase === 'published' && t.format === 'doubles' && (nightOn(ctx, t) ? <NightControls ctx={ctx} t={t} d={d} /> : <PublishedCard ctx={ctx} t={t} d={d} />)}

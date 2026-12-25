@@ -107,20 +107,20 @@ export interface EndPlan {
  */
 export interface OverInputs {
   signups?: readonly SignupRow[];
-  rounds?: ReturnType<typeof adminRoundsView>['games'];
+  rounds?: ReturnType<typeof adminRoundsView>;
 }
 
 function overOf(t: EndRow, format: TournamentFormat, signups: readonly SignupRow[], tickets: readonly TicketWithName[], day: DayRows, tz: string, nowMs: number, orgId: string | null, given: OverInputs = {}) {
   const cents = overCentsOf(t, format);
   if (cents <= 0) return { over: null, card: {} };
   if (given.signups) signups = given.signups;
-  const rounds = format === 'americano' ? (given.rounds ?? adminRoundsView(t, signups, tickets, day.games, tz, nowMs).games) : undefined;
+  const rounds = format === 'americano' ? (given.rounds ?? adminRoundsView(t, signups, tickets, day.games, tz, nowMs)) : undefined;
   const n = overNight(t, format, signups, tickets, day, tz, nowMs, rounds);
   // Round 2 (Finalize): the organizer's own choice in Edit awards (a player, or nobody) wins over the computed one; a choice no longer in the
   // table (cannot happen once the night is over) falls back to the computed winner.
   const saved = overPickOf(t.award_pick);
   const pick = saved === 'none' || (saved && saved !== orgId && n.table.some((r) => r.id === saved)) ? saved : null;
-  const over = overAtEnd(cents, n.table, n.names, orgId, pick);
+  const over = overAtEnd(cents, n.table, n.names, orgId, pick, n.left);
   if (!n.table.length) return { over, card: {} };
   const free = over?.winners.find((w) => w.id === orgId)?.name;
   return {
@@ -131,7 +131,7 @@ function overOf(t: EndRow, format: TournamentFormat, signups: readonly SignupRow
         cents,
         avg: over?.avg ?? 0,
         ...(free ? { noCredit: free } : {}),
-        rows: overRowsOf(n.table, n.names, orgId),
+        rows: overRowsOf(n.table, n.names, orgId, n.left),
         winners: over ? over.winners.map((w) => w.id) : [],
         ...(pick ? { picked: pick } : {}),
       },
@@ -270,9 +270,11 @@ export function endPlan(t: EndRow, format: TournamentFormat, signups: readonly S
   const o = americanoOutcome(t, signups, tickets, day.games, tz, nowMs);
   if (!o.ready || o.table.length < 2) return null;
   const ids = o.table.map((r) => r.id);
-  const firstId = pick.first && ids.includes(pick.first) ? pick.first : ids[0];
-  const secondId = pick.second && ids.includes(pick.second) && pick.second !== firstId ? pick.second : ids.find((x) => x !== firstId)!;
-  const order = [firstId, secondId, ...ids.filter((x) => x !== firstId && x !== secondId)];
+  // Zip 195 (Alex): a player who left early is never suggested. They stay on the board, and Edit awards can still pick them.
+  const suggest = [...ids.filter((x) => !o.gone.has(x)), ...ids.filter((x) => o.gone.has(x))];
+  const firstId = pick.first && ids.includes(pick.first) ? pick.first : suggest[0];
+  const secondId = pick.second && ids.includes(pick.second) && pick.second !== firstId ? pick.second : suggest.find((x) => x !== firstId)!;
+  const order = [firstId, secondId, ...suggest.filter((x) => x !== firstId && x !== secondId)];
   const asPick = (id: string): AwardPick => ({ key: id, name: nameOf(id) });
   const results: ResultRow[] = o.table.map((r) => ({
     playerId: r.id,
@@ -291,7 +293,7 @@ export function endPlan(t: EndRow, format: TournamentFormat, signups: readonly S
     view: {
       format,
       hero: `Round ${o.rounds} of ${o.rounds}`,
-      done: { kicker: `Round ${o.rounds} is done`, title: `${nameOf(ids[0])} finished first`, sub: `${nameOf(ids[1])} was second.` },
+      done: { kicker: `Round ${o.rounds} is done`, title: `${nameOf(suggest[0])} finished first`, sub: `${nameOf(suggest[1])} was second.` },
       first: asPick(firstId),
       second: asPick(secondId),
       third: null,

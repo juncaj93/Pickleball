@@ -170,13 +170,13 @@ async function night(n: number, courts: 1 | 2, kind: Kind, seed: number) {
         m.p++, (m.f += f), (m.a += a), (m.w += f > a ? 1 : 0), m.partners.add(us.find((y) => y !== x)!);
       }
   const counts = [...row].filter(([x]) => x !== left).map(([, m]) => m.p);
-  const e = t.end;
+  let e = t.end;
   expect(e, 'the End card').toBeTruthy();
   const place = (x: string) => {
     const m = row.get(x)!;
     return m.p ? [m.f / m.p, (m.f - m.a) / m.p, m.w / m.p] : [-1, 0, 0];
   };
-  // The board holds a player who left too, by their games so far (and End suggests them for a prize; Alex can pick somebody else).
+  // The board holds a player who left too, by their games so far (Zip 195: End never suggests them for a prize; Edit awards can still pick them).
   const board = t.rounds.standings.map((s: any) => byName[s.name]);
   const stayed = board.filter((x: string) => x !== left);
   for (let i = 1; i < stayed.length; i++) {
@@ -187,18 +187,31 @@ async function night(n: number, courts: 1 | 2, kind: Kind, seed: number) {
   // Payout.
   const seenBefore = JSON.stringify((await (await phone(names[1])).call('GET', '/api/group')).data.tournament);
   expect(seenBefore).not.toMatch(/overachiev/i);
+  // Zip 195: Edit awards can still pick a player who left, for a place and for the Overachiever.
+  if (left) {
+    const save = (first: string, second: string, overPick: string | null) =>
+      organizer.call('POST', `/api/admin/tournament/${id}/awards`, { action: 'save', first, second, championCents: 1400, secondCents: 700, weeks: 1, overPick });
+    expect(e.choices.map((c: any) => c.key)).toContain(left);
+    ok(await save(left, stayed[1], left), 'pick the player who left');
+    e = (await tour()).end;
+    expect([e.first.name, e.second.name]).toEqual([nameOf.get(left), nameOf.get(stayed[1])]);
+    expect(JSON.stringify(e.over)).toContain(nameOf.get(left)!);
+    ok(await save(stayed[0], stayed[1], null), 'back to the suggestion');
+    e = (await tour()).end;
+  }
   const endTap = () => organizer.call('POST', `/api/admin/tournament/${id}/awards`, { action: 'end', seen: e.seen });
   ok(await endTap(), 'Finalize');
   await endTap(); // a second tap pays nothing more
   const got = app.db.raw.prepare("SELECT player_id, amount_cents, reason FROM credit_ledger WHERE reason LIKE ? AND kind = 'kept' AND ended_at IS NULL").all(`tour:${id}:%`) as { player_id: string; amount_cents: number; reason: string }[];
   const prize = (w: string) => got.filter((g) => g.reason === `tour:${id}:${w}`).map((g) => [nameOf.get(g.player_id), Number(g.amount_cents)]);
   const [first, second] = [e.first.name, e.second.name];
-  expect([first, second]).toEqual([nameOf.get(board[0]), nameOf.get(board[1])]);
+  expect([first, second]).toEqual([nameOf.get(stayed[0]), nameOf.get(stayed[1])]);
   expect(prize('champion'), 'first').toEqual(first === 'Alex' ? [] : [[first, 1400]]);
   expect(prize('second'), 'second').toEqual(second === 'Alex' ? [] : [[second, 700]]);
   const over = prize('overachiever');
   expect(over.reduce((s, [, c]) => s + (c as number), 0), 'Overachiever').toBe(700);
   expect(over.map(([x]) => x)).not.toContain('Alex');
+  if (left) expect(over.map(([x]) => x)).not.toContain(nameOf.get(left));
   for (const sql of SQL) for (const [k, x] of Object.entries(app.db.raw.prepare(sql).get() as Record<string, number>)) if (!k.startsWith('info_')) expect(Number(x), k).toBe(0);
   // Everybody's phone opens after the night.
   app.now += 60 * MIN;

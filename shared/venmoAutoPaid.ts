@@ -76,6 +76,8 @@ export interface VenmoFit {
   /** Two games that add up to exactly the amount: the second one. One Apply marks both, or neither. */
   alsoId?: string;
   tournamentId?: string;
+  /** Zip 195: the game finalized cheaper than this payment: what they owe there. The rest becomes their credit. Missing: exactly the payment. */
+  owesCents?: number;
   /** "Tue, Dec 29", "Tue, Dec 29 + Thu, Dec 31" (PAIR between them), or the tournament's name. */
   label: string;
 }

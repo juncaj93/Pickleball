@@ -11148,3 +11148,15 @@ Live Wed Dec 23, about 10:55 PM Eastern: deployment `2ba994c2-1cd4-413d-bc32-b09
 - Browser scripts: 12 that only drove the old look are deleted (list at the top of e2e/suite.cjs), and the checks of the old look came out of the rest. Tests tap at a person's pace now where the double tap guard (on for everyone) drops a second tap within 0.2 seconds.
 - Seen on live before this and left alone: on some player cards the first view sits 2 px off the loaded page (zip10, zip12); empty seat circles in dark are faint (1.28 to 1).
 - `shared/retired.ts` still answers "on" for each switch, for a page opened before the deploy.
+- Deployed Fri Dec 25, 12:38 AM Eastern: e464625a-83dc-4870-97d7-77575845953c (main 8a45cb4). Roll back to f7a5f49b-1bff-4f3a-ba7c-4a9acc6350f9 (main 5657ca6). Bookmark 0000441b-00000000-0000514c-eb04402a07f6b082a19a1a24ec588163, export-20261225052353. Safety checks 0 before and after.
+
+## 🎾195.cleanup, parts B to H (Fri Dec 25, 2026; no database change)
+
+- B: an Americano player who left early is not suggested for 1st, 2nd or Overachiever (server/tournamentEnd.ts, shared/overachiever.ts). Still on the board; Edit awards can pick them.
+- C: after a player leaves, the existing Add a round card offers a round while the games lost are not made up, the round fits the court time and the Time check would not ask for shorter games right after (shared/leftRounds.ts, server/americanoDay.ts). Only once a round or less is still waiting. Nothing is added without a tap.
+- C, a bug found on the way: the Time check read the round length from a game that was off, so "play to 9" was asked again after the tap.
+- D: a Venmo payment of exactly the up-front price for the one game of that player that finalized cheaper gets Apply (server/venmoParts.ts oversOf, venmoPicks.ts, venmoTap.ts). It pays what is owed and the rest is their credit, saved together; Undo takes both back. Two such games, a late fee, extra court time, or an I paid waiting: no Apply.
+- E: scripts/outside-timer.gs, a free Google Apps Script timer for the outside check (docs/DEPLOY.md). GitHub's hourly run stays until Alex says the timer is on.
+- F: Organizer Players list, a guest's unpaid line is "Guest of Sam Lee · owes $14". G: "Doubles, once a year" is gone. H: Remove guest sits in the same spot on the first view and the loaded page when Paid shows.
+- Preview steps: 195a (the Venmo card), 195b (Add a round after a player left).
+- Tests: unit 6,020 passed; browser 142 of 142 scripts, 2,686 checks (zip169 and zip180 one check each only on the busy machine, green alone); types clean. Sizes and database trips as after part A.

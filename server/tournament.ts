@@ -1694,7 +1694,7 @@ export async function adminTournamentFor(
     ...(roundsView ? { rounds: roundsView } : {}),
     // Zip 58: End tournament, once the Final (or the last round) is in.
     ...(() => {
-      const end = dayRows && decided ? adminEndView(ts, shownFormat, rows, tickets, dayRows, tz, ctx.nowMs, orgId ?? null, { signups: allSignups, rounds: roundsView?.games }) : null;
+      const end = dayRows && decided ? adminEndView(ts, shownFormat, rows, tickets, dayRows, tz, ctx.nowMs, orgId ?? null, { signups: allSignups, rounds: roundsView ?? undefined }) : null;
       return end ? { end } : {};
     })(),
     ticketCents: t.ticket_cents,
@@ -1713,8 +1713,8 @@ export async function adminTournamentFor(
       const cents = overCentsFor(overSavedOf(t.award_pick), shownFormat, isPartner(ts));
       // Off ($0, or Locked doubles and Pick your partner before an amount is set in Prizes): no list under the Standings, nothing worked out.
       if (cents <= 0) return {};
-      const n = overNight(ts, shownFormat, allSignups, tickets, dayRows, tz, ctx.nowMs, roundsView?.games);
-      return { overachiever: adminOver(cents, n.table, n.names, orgId ?? null) };
+      const n = overNight(ts, shownFormat, allSignups, tickets, dayRows, tz, ctx.nowMs, roundsView ?? undefined);
+      return { overachiever: adminOver(cents, n.table, n.names, orgId ?? null, n.left) };
     })(),
     ...(prizesOverNow ? { prizesOver: { prizeCents: prizeCostNow, ticketsCents: ticketsNow } } : {}),
     offeredDates: storedDays(t.offered_dates),

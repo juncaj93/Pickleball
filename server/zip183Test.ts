@@ -37,10 +37,21 @@ const NIGHT: Partial<Record<Zip183Stage, { ago: number; format: 'americano' | 'd
 /** The losing side's points, game after game (the winning side changes too, so the standings spread out). */
 const LOW = [5, 8, 3, 9, 6, 7, 4, 9, 2, 8, 6, 5, 7, 3];
 
-export async function zip183Stage(ctx: Ctx, group: GroupRow, stage: Zip183Stage) {
+/** Every Pickup tourney of the fake group, and this game's own rows. */
+export async function clearZip183(ctx: Ctx, group: GroupRow) {
+  await ctx.db.batch([
+    ...['quick_ties', 'quick_games', 'quick_teams', 'quick_people'].map((t) => ctx.db.prepare(`DELETE FROM ${t} WHERE tournament_id IN (SELECT id FROM quick_tourneys WHERE group_id = ?)`).bind(group.id)),
+    ctx.db.prepare('DELETE FROM quick_tourneys WHERE group_id = ?').bind(group.id),
+    ...['credit_ledger', 'session_players', 'task_log', 'admin_audit_log'].map((t) => ctx.db.prepare(`DELETE FROM ${t} WHERE session_id = ?`).bind(ZIP183_GAME)),
+    ctx.db.prepare('DELETE FROM sessions WHERE id = ?').bind(ZIP183_GAME),
+  ]);
+}
+
+/** `as`: another moment of the night than the step's own (Zip 195's step b). */
+export async function zip183Stage(ctx: Ctx, group: GroupRow, stage: Zip183Stage, as?: { ago: number; format: 'americano' | 'doubles' | 'partner'; scored: number }) {
   const tz = group.timezone;
   const admin = await import('./admin');
-  const night = NIGHT[stage];
+  const night = as ?? NIGHT[stage];
   // The start: on a 5 minute mark. The next day's step: yesterday 8 to 10 PM.
   const p = localParts(ctx.nowMs, tz);
   const minuteNow = p.hour * 60 + p.minute;
@@ -50,12 +61,7 @@ export async function zip183Stage(ctx: Ctx, group: GroupRow, stage: Zip183Stage)
   const on = at(ctx.nowMs, { id: ZIP183_GAME });
 
   // Clean: every Pickup tourney of the fake group, and this game's own rows from the last tap.
-  await ctx.db.batch([
-    ...['quick_ties', 'quick_games', 'quick_teams', 'quick_people'].map((t) => ctx.db.prepare(`DELETE FROM ${t} WHERE tournament_id IN (SELECT id FROM quick_tourneys WHERE group_id = ?)`).bind(group.id)),
-    ctx.db.prepare('DELETE FROM quick_tourneys WHERE group_id = ?').bind(group.id),
-    ...['credit_ledger', 'session_players', 'task_log', 'admin_audit_log'].map((t) => ctx.db.prepare(`DELETE FROM ${t} WHERE session_id = ?`).bind(ZIP183_GAME)),
-    ctx.db.prepare('DELETE FROM sessions WHERE id = ?').bind(ZIP183_GAME),
-  ]);
+  await clearZip183(ctx, group);
   // One game per start time: 5 minutes earlier while a regular game holds this one.
   while (await ctx.db.prepare('SELECT 1 AS x FROM sessions WHERE group_id = ? AND ? IN (starts_at, planned_starts_at)').bind(group.id, new Date(startMs).toISOString()).first()) startMs -= 5 * MIN;
   await setQuickSwitch(ctx, { on: true });
@@ -112,7 +118,7 @@ export async function zip183Stage(ctx: Ctx, group: GroupRow, stage: Zip183Stage)
     if (!g) break;
     const steps = Math.min(night.scored, list.length) / 2;
     clock = Math.min(startMs + Math.round((Math.floor(i / 2) + 1) * Math.min(13 * MIN, (room - 3 * MIN) / steps)), startMs + room - MIN) + (i % 2) * 20_000;
-    const low = LOW[(i * 5 + 3) % LOW.length];
+    const low = Math.min(LOW[(i * 5 + 3) % LOW.length], g.playTo - 2);
     const win = (i * 7) % 3 !== 1;
     const body = { action: q?.tour.rounds ? 'score' : 'result', num: g.num, winner: win ? 'a' : 'b', a: win ? g.playTo : low, b: win ? low : g.playTo, seen: 'stamp' in g ? String(g.stamp ?? '') : '' };
     for (let k = 0; ; k++) {

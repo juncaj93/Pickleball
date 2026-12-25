@@ -125,13 +125,13 @@ describe('credit and lower amounts', () => {
     expect(await w.cards()).toMatchObject([{ cents: 1400, action: 'again' }]);
     expect(await w.line()).toBe('Casey Jones $14 · Not marked · already paid');
   });
-  it('after Finalize at a lower price: the lower price matches, the old $14 is a card', async () => {
+  it('after Finalize at a lower price: the lower price matches, the old $14 is a card (Zip 195: with Apply, the rest is credit)', async () => {
     const w = await world();
     await w.join(w.games[0].id, 'Blair', 'Casey', 'Devon', 'Emery', 'Frankie');
     expect(await w.finalize(w.games[0].id)).toBe(1100);
     expect(await w.send({ from: 'Blair Stone', amount: '$14.00', who: 'Blair' })).toMatchObject(card('amount'));
     expect(await w.send({ from: 'Casey Jones', amount: '$11.00', who: 'Casey' })).toMatchObject(MARKED);
-    expect(await w.cards()).toMatchObject([{ cents: 1400, action: 'pick', pick: { player: { name: 'Blair' }, fits: [] } }]);
+    expect(await w.cards()).toMatchObject([{ cents: 1400, action: 'pick', pick: { player: { name: 'Blair' }, fits: [{ name: 'Blair', owesCents: 1100 }] } }]);
   });
   it('an I paid waiting with another amount: a card; with the same amount: confirmed', async () => {
     const w = await world();

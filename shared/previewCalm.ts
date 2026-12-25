@@ -17,5 +17,5 @@ export const ADMIN_CALM_SHOWS = ['secondChance'] as const;
  * (server/zip133Test.ts, ids starting with this), so the money walk-through is on Home and nothing else piles up.
  */
 export const CALM_STAGE_GAMES = '00000133-';
-/** Zips 188 and 193: their own stages' games too (server/zip188Test.ts, server/zip193Test.ts). */
-export const calmStageGame = (id: string) => /^00000(133|188|193)-/.test(id);
+/** Zips 188, 193 and 195: their own stages' games too (server/zip188Test.ts, server/zip193Test.ts, server/zip195Test.ts). */
+export const calmStageGame = (id: string) => /^00000(133|188|193|195)-/.test(id);

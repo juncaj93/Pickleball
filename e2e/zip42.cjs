@@ -368,12 +368,12 @@ async function main() {
         assert(flat(await parker.locator('[data-ps-paid-chip]').innerText()) === 'Paid $14', 'Parker: Paid $14');
         assert((await parker.locator('[data-ps-markpaid]').count()) === 0, 'Parker: no buttons');
         const billy = dlg.locator('[data-ps-guest="Billy"]');
-        assert(flat(await billy.locator('[data-ps-guest-line]').innerText()) === 'Guest of Parker · Parker owes $14', await billy.locator('[data-ps-guest-line]').innerText());
+        assert(flat(await billy.locator('[data-ps-guest-line]').innerText()) === 'Guest of Parker · owes $14', await billy.locator('[data-ps-guest-line]').innerText());
         assert((await billy.locator('[data-ps-markpaid="Billy"]').count()) === 1, 'Billy: Mark paid');
         const rowan = dlg.locator('[data-ps-row="Rowan"]');
         assert(flat(await rowan.locator('[data-ps-owes-line]').innerText()) === 'Owes $14', await rowan.locator('[data-ps-owes-line]').innerText());
         const sam = dlg.locator('[data-ps-guest="Sam"]');
-        assert(flat(await sam.locator('[data-ps-guest-line]').innerText()) === 'Guest of Rowan · Rowan owes $14', 'Sam line');
+        assert(flat(await sam.locator('[data-ps-guest-line]').innerText()) === 'Guest of Rowan · owes $14', 'Sam line');
         await rowan.locator('.ps-dots').click();
         await page.waitForTimeout(250);
         // Zip 179: up to 3 guests, so Add a guest stays with one.

@@ -1651,6 +1651,8 @@ export async function applyPayment(
   auditExtra?: Record<string, unknown>,
   /** Zip 175: an Unmark that only takes off an I paid still waiting (one confirmed at the same moment stays, nothing changes). */
   onlyClaim = false,
+  /** Zip 195: this much came on top of what is owed (a Venmo payment of the up-front price, the game finalized cheaper): their credit, in the same batch. */
+  overCents = 0,
 ) {
   const roster = await loadRoster(ctx.db, session.id);
   // The organizer pays the venue, not the other players. Their Mark paid / Unmark mean "Court paid" / "Court due".
@@ -1794,7 +1796,11 @@ export async function applyPayment(
     }
     // Only while the seat is still in and unpaid with exactly that credit on it: a drop, a double tap or a
     // Use credit at the same moment can't record a payment on a seat that left or changed.
-    const res = await ctx.db
+    // Zip 195: more than the final price came in: exactly as if it had been paid before Finalize. The whole payment is on the seat, and what is
+    // above the final price is one 'finalized' credit, which Unmark takes back with it (undoSeatBackStatements).
+    if (overCents > 0 && (self || fee || !session.finalized_at || row.played !== 1)) throw new HttpError(409, 'changed', 'This game just changed. Look again.');
+    const asRead = `${session.finalized_at ?? ''}:${session.final_price_cents ?? -1}`;
+    const mark = ctx.db
       .prepare(
         `UPDATE session_players SET payment_status = 'paid', paid_at = ?1, payment_amount_cents = ?2, self_paid_at = ?3,
            payment_updated_at = ?1, updated_at = ?1
@@ -1806,8 +1812,26 @@ export async function applyPayment(
       )
       // Zip 179: and with the same guests: one added (or removed) at this very moment changes the price, so look again (never a free guest).
       // The finalize as read (when and at what price): a Reopen or a redo since, even at the same price, means look again.
-      .bind(ctx.nowIso, price, self ? ctx.nowIso : null, session.id, playerId, used, `${session.finalized_at ?? ''}:${session.final_price_cents ?? -1}`, ...(row.guest_name === undefined ? [] : [row.guest_name, row.guest_status ?? null]))
-      .run();
+      .bind(ctx.nowIso, price + overCents, self ? ctx.nowIso : null, session.id, playerId, used, asRead, ...(row.guest_name === undefined ? [] : [row.guest_name, row.guest_status ?? null]));
+    const [res] =
+      overCents > 0
+        ? await ctx.db.batch([
+            mark,
+            ...creditBackStatements(ctx.db, {
+              groupId: group.id,
+              sessionId: session.id,
+              playerId,
+              cents: overCents,
+              reason: 'finalized',
+              playedCount: session.final_played_count ?? null,
+              nowIso: ctx.nowIso,
+              settle: false,
+              // Only on the payment this very batch wrote.
+              guard: `EXISTS (SELECT 1 FROM session_players WHERE session_id = ${sqlText(session.id)} AND player_id = ${sqlText(playerId)} AND self_paid_at IS NULL
+                AND payment_updated_at = ${sqlText(ctx.nowIso)} AND payment_amount_cents = ${price + overCents})`,
+            }),
+          ])
+        : [await mark.run()];
     if (res.meta.changes !== 1) {
       const now = (await loadRoster(ctx.db, session.id)).find((r) => r.player_id === playerId);
       if (now?.payment_status === 'paid') return { ok: true, changed: false };
@@ -1819,7 +1843,7 @@ export async function applyPayment(
       session.id,
       self ? 'player_self_paid' : 'marked_paid',
       // Zip 160: auditExtra also on a player's own I paid (how it was sent: `payTap`); absent, exactly as before.
-      { player: row.display_name, amountCents: price, cashCents: price - used, creditCents: used, ...auditExtra },
+      { player: row.display_name, amountCents: price + overCents, cashCents: price + overCents - used, creditCents: used, ...(overCents > 0 ? { creditBackCents: overCents } : {}), ...auditExtra },
       ctx.nowIso,
       actor ?? (self ? self : 'organizer'),
       self ? phoneTagOf(ctx) : null,

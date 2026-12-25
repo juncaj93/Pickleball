@@ -47,7 +47,7 @@ export interface SavedLayout {
   width: number;
   lead: number;
   /** The live list in order: each section line (by its tier), each card (by game id, with its height), and the tournament's row. */
-  items: ({ kind: 'line'; tier: string } | { kind: 'card'; id: string; h: number; /** Where the card's words start, from its top. */ c?: number; /** The height of the card's money row (room only). */ m?: number } | { kind: 'tour'; h: number })[];
+  items: ({ kind: 'line'; tier: string } | { kind: 'card'; id: string; h: number; /** Where the card's words start, from its top. */ c?: number; /** The height of the card's money row (room only). */ m?: number; /** Zip 195: how far in "Remove guest" starts on that row. */ g?: number } | { kind: 'tour'; h: number })[];
   /** Each thing above the list: where it starts and how tall it is. 'hold' is room only (money, one-time cards). */
   above?: { kind: AboveKind; top: number; h: number }[];
   /** Zip 192: one block above the list holds two cards (an alert or the pay countdown in the tournament block, two time changes). */
@@ -80,8 +80,11 @@ export function measureLayout(): SavedLayout | null {
         const box = e.getBoundingClientRect();
         const first = e.querySelector('.sched-body')?.firstElementChild;
         const c = first ? round(first.getBoundingClientRect().top - box.top) : undefined;
-        const m = e.querySelector('.sched-money:not(:has([data-join], [data-full]))')?.getBoundingClientRect().height;
-        items.push({ kind: 'card', id: e.id.slice(4), h: round(box.height), ...(c !== undefined ? { c } : {}), ...(m ? { m: round(m) } : {}) });
+        const row = e.querySelector('.sched-money:not(:has([data-join], [data-full]))');
+        const m = row?.getBoundingClientRect().height;
+        const link = m ? row!.querySelector('[data-remove-guest]') : null;
+        const g = link ? round(link.getBoundingClientRect().left - row!.getBoundingClientRect().left) : 0;
+        items.push({ kind: 'card', id: e.id.slice(4), h: round(box.height), ...(c !== undefined ? { c } : {}), ...(m ? { m: round(m) } : {}), ...(g > 0 ? { g } : {}) });
       } else if (e.matches('article.tl-row')) items.push({ kind: 'tour', h: round(e.getBoundingClientRect().height) });
     });
     const above: NonNullable<SavedLayout['above']> = [];

@@ -130,8 +130,13 @@ const ZIP193 = [
   { stage: 'zip193_b', no: '193b', label: 'Late drop and who hasn’t paid', line: 'A game in 2 hours. Home: Rowan and Sage haven’t paid, Quinn dropped late.' },
   { stage: 'zip193_c', no: '193c', label: 'Outside venue hours', line: 'Home: Edit, Cancel and Keep for each game.' },
 ] as const;
-const THIS_ZIP: readonly string[] = ZIP193.map((w) => w.stage);
-const STEPS = [...ZIP193, ...ZIP188, ...ZIP186, ...ZIP183];
+/** Zip 195 (🎾195.cleanup): a payment above the final price, and a player who leaves (server/zip195Test.ts). */
+const ZIP195 = [
+  { stage: 'zip195_a', no: '195a', label: 'Paid more than the final price', line: 'Home: Quinn sent $14 and owes less now. Apply, then Settings > Venmo: Not pickleball takes both back.' },
+  { stage: 'zip195_b', no: '195b', label: 'Somebody left the Pickup tourney', line: 'Home: the night card offers Add a round. Edit players on that game: Sam’s line as Wren’s guest.' },
+] as const;
+const THIS_ZIP: readonly string[] = ZIP195.map((w) => w.stage);
+const STEPS = [...ZIP195, ...ZIP193, ...ZIP188, ...ZIP186, ...ZIP183];
 const isStep = (stage: string) => STEPS.some((s) => s.stage === stage);
 /** After steps 1 to 3 the screen opens by itself: the game's gear, then Pickup tourney in it. */
 async function openQuickStep(game: string, what: string) {
@@ -172,6 +177,7 @@ const EARLY_LOOK: NightModel = {
 };
 
 const STAGES = [
+  ...ZIP195,
   ...ZIP193,
   ...ZIP188,
   ...ZIP186,

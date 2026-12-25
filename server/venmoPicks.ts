@@ -1,9 +1,10 @@
 // Zip 186 (🎾186.venmo): what a Venmo payment could be for, worked out from rows the caller has already read (admin Home has all of them, so its
 // cards cost no new read; the Settings card reads them only while a payment is not marked). Nothing here writes.
 //
-// The rule is Alex's: a game is only offered when the amount is EXACTLY what Mark paid would take there. Never a split, never a part, never credit.
+// The rule is Alex's: a game is only offered when the amount is EXACTLY what Mark paid would take there. Never a split, never a part.
+// One exception (Zip 195): the up-front price of a game that finalized cheaper since (overOf). It pays what is owed, and the rest is their credit.
 import type { GroupRow, PlayerRow, RosterRow, SessionRow } from './repo';
-import { claimedVia, dueOf, type ExtraShare, extraShares, whichSeats, withExtra } from './venmoParts';
+import { claimedVia, dueOf, type ExtraShare, extraShares, oversOf, whichSeats, withExtra } from './venmoParts';
 import { seatMoney, type SeatMoney, type SeatsMarked } from './venmoCards';
 import type { CreditRow } from '../shared/credit';
 import { lateFeeKind } from '../shared/lateFees';
@@ -137,6 +138,17 @@ export function fitsOf(p: Picture, cents: number): VenmoFit[] {
   });
 }
 
+/**
+ * Zip 195: nothing of this player's is exactly this amount, and it is the up-front price of ONE game of theirs that finalized cheaper: that game. Two
+ * such games, or a payment that names another one: nothing.
+ */
+function overOf(p: Picture, cents: number, playerId: string, names: string | null | undefined): VenmoFit[] {
+  const all = oversOf(p, playerId, cents);
+  if (all.length !== 1 || (names && names !== all[0].session.id)) return [];
+  const { session, money } = all[0];
+  return [{ playerId, name: p.players.find((x) => x.id === playerId)!.display_name, sessionId: session.id, label: formatShortDate(session.starts_at, p.group.timezone), owesCents: money.owedCents }];
+}
+
 /** Who the sender is, as sure as their own name: the one player, or whether anyone here even has their first name. */
 export function senderOf(players: readonly PlayerRow[], payer: string | null, taughtId: string | null): { player: PlayerRow | null; stranger: boolean } {
   if (!payer) return { player: null, stranger: false };
@@ -154,13 +166,15 @@ export function pickOf(p: Picture, pay: PickFor, taughtId: string | null, ignore
   );
   // The rest of a payment whose first part is marked is for one more thing only.
   const pairs = (pay.reason as VenmoReason) === 'rest' ? [] : pairsOf(p, pay.amount_cents, without && { playerId: without.playerId, games: without.games ?? [] });
-  const fits = [...single, ...pairs];
+  const exact = [...single, ...pairs];
   const sender = senderOf(p.players, pay.payer, taughtId);
   // The site's own note names the player; else the sender is the player.
   const note = pay.note ? readSiteNote(pay.note) : null;
   const named = note ? whoIs(p.players.map((x) => ({ ...x, taught: x.id === taughtId })), note.name, pay.payer ?? '') : null;
   const id = without?.playerId ?? pay.player_id ?? (named && 'player' in named ? named.player.id : (sender.player?.id ?? null));
   const player = id && id !== p.organizerId ? p.players.find((x) => x.id === id) : undefined;
+  const over = player && !without && (pay.reason as VenmoReason) !== 'rest' && !exact.some((f) => f.playerId === player.id) ? overOf(p, pay.amount_cents, player.id, pay.session_id) : [];
+  const fits = [...exact, ...over];
   const mine = fits.filter((f) => f.playerId === player?.id);
   const spot = mine.find((f) => !f.alsoId && (f.sessionId ? f.sessionId === pay.session_id : f.tournamentId === pay.tournament_id));
   // Likely (Alex): their one game that fits, or the only thing anybody owes at exactly that amount. Never when the site already saw more than one
@@ -186,7 +200,7 @@ export function pickOf(p: Picture, pay: PickFor, taughtId: string | null, ignore
           !r.self_paid_at &&
           (r.paid_at ?? '') >= (pay.received_at ?? '9') &&
           // (For two games, any one of them.)
-          (!!one.alsoId || Number(r.payment_amount_cents) >= pay.amount_cents) &&
+          (!!one.alsoId || Number(r.payment_amount_cents) >= (one.owesCents ?? pay.amount_cents)) &&
           !p.byMail?.has(`${r.player_id}:${s.id}`) &&
           !p.byMail?.has(`${r.player_id}:`),
       ),

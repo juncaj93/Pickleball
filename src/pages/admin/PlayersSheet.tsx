@@ -343,7 +343,7 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
             const gm = pm && gst.shareCents !== undefined ? { cents: gst.shareCents, owes: gst.owesCents ?? 0 } : null;
             const gPaid = !!gm && gst.paid === true;
             const spotOwed = gst.status === 'late' && !latePair;
-            // The guest's row, right under the host: "Guest of Parker · Parker owes $14" and its own Mark paid (Zip 179: the one Request is on the host's row).
+            // The guest's row, right under the host: "Guest of Parker · owes $14" and its own Mark paid (Zip 179: the one Request is on the host's row).
             return (
               <li key={`${r.playerId}:guest${i}`} className="ps-row ps-guest-row" data-ps-guest={gst.name} data-ps-state={gm ? (gPaid ? 'paid' : 'owes') : 'guest'}>
                 <span className="ps-link" aria-hidden="true" />
@@ -360,9 +360,7 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
                     {gm && !gPaid ? (
                       <>
                         {' · '}
-                        <span className="ps-owes">
-                          {r.name} owes {formatPrice(gm.owes)}
-                        </span>
+                        <span className="ps-owes">owes {formatPrice(gm.owes)}</span>
                       </>
                     ) : null}
                   </span>

@@ -46,7 +46,7 @@ async function main() {
   await ok(await put(areq, `/api/admin/tournament/${tour.id}/date`, { date: '2026-12-05' }), 'pick the date');
 
   const names = [];
-  const enrich = (v, far) => {
+  const enrich = (v, far, paid) => {
     v.lastScreen = true;
     v.christmasSkin = true;
     v.goToAdmin = true;
@@ -69,15 +69,17 @@ async function main() {
       v.guestSpot = true;
       first.mine.guests = [{ name: 'Cam', status: 'confirmed', shareCents: 1400 }];
       first.mine.guest = first.mine.guests[0];
+      // Zip 195: paid, guest included (the Paid chip stands before "Remove guest").
+      if (paid) Object.assign(first.mine, { paymentStatus: 'paid', oweCents: 0 });
       const second = v.sessions.filter((s) => !s.canceled && !s.past)[1];
       second.canceled = true;
       second.cancelReason = 'Holiday';
     }
   };
 
-  const phone = (scheme) => ({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, userAgent: L.UA, colorScheme: scheme, reducedMotion: 'reduce' });
-  async function open(scheme, far) {
-    const ctx = await browser.newContext(phone(scheme));
+  const phone = (scheme, width = 390) => ({ viewport: { width, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, userAgent: L.UA, colorScheme: scheme, reducedMotion: 'reduce' });
+  async function open(scheme, far, paid = false, width = 390) {
+    const ctx = await browser.newContext(phone(scheme, width));
     await post(ctx.request, '/api/me', { playerId: idOf('Fe') });
     await ctx.addInitScript(() => {
       try {
@@ -95,7 +97,7 @@ async function main() {
       if (!answer) {
         const res = await route.fetch();
         answer = await res.json();
-        enrich(answer, far);
+        enrich(answer, far, paid);
       }
       await route.fulfill({ json: answer });
     });
@@ -172,6 +174,34 @@ async function main() {
       // (2 px: the words of a card with nobody in it sit 2 px lower on the first view, on live before Zip 195 too.)
       const moved = live.places.filter((a, i) => !first.places[i] || a.some((x, j) => (typeof x === 'number' ? Math.abs(x - first.places[i][j]) > 2 : x !== first.places[i][j])));
       assert(moved.length === 0 && live.places.length === first.places.length, `moved: ${JSON.stringify(moved)} first view: ${JSON.stringify(first.places)}`);
+      assert(p.errors.length === 0, p.errors.join(' | '));
+      await p.ctx.close();
+    });
+
+  // Zip 195: a game that is paid with a guest in it: "Remove guest" stands in one place, before and after the Paid chip appears.
+  for (const [scheme, width] of [['light', 390], ['dark', 390], ['light', 320], ['dark', 430]])
+    await check(`${scheme} ${width}: a paid game with a guest: "Remove guest" does not move when "Paid" appears`, async () => {
+      const p = await open(scheme, true, true, width);
+      const at = () =>
+        p.page.evaluate(() => {
+          const el = document.querySelector('article.sched [data-remove-guest]');
+          const r = el.getBoundingClientRect();
+          const card = el.closest('article').getBoundingClientRect();
+          return { left: Math.round(r.left), top: Math.round(r.top - card.top), h: Math.round(card.height), paid: /Paid/.test(el.closest('.sched-money').textContent) };
+        });
+      const live = await at();
+      assert(live.paid, 'the loaded page shows no Paid chip');
+      await p.page.screenshot({ path: path.join(SHOTS, `live-${scheme}-${width}-paid.png`) });
+      p.hold(5000);
+      await p.page.goto(BASE + '/', { waitUntil: 'commit' });
+      await p.page.locator('[data-saved-copy] article.sched [data-remove-guest]').first().waitFor({ timeout: 4000 });
+      await p.page.waitForTimeout(500);
+      const first = await at();
+      await p.page.screenshot({ path: path.join(SHOTS, `first-${scheme}-${width}-paid.png`) });
+      assert(!first.paid, 'the first view shows Paid');
+      for (const k of ['left', 'top', 'h']) assert(Math.abs(first[k] - live[k]) <= 1, `${k}: first view ${first[k]}, loaded ${live[k]}`);
+      const wide = await p.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      assert(wide <= 0, `${wide}px wider than the phone`);
       assert(p.errors.length === 0, p.errors.join(' | '));
       await p.ctx.close();
     });

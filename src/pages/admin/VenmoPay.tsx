@@ -64,7 +64,7 @@ function PayActions({ cents, pick = NONE, paid, aside, busy, tap }: { cents: num
           ))}
         </strong>
         <span className="vp-sub">
-          {f.name} owes {amount}
+          {f.name} owes {f.owesCents ? venmoAmount(f.owesCents) : amount}
         </span>
       </span>
       <button type="button" className="vp-btn vp-go" disabled={busy} data-vp="apply" aria-label={`Apply ${amount} to ${f.name}, ${f.label}`} onClick={() => apply(f)}>

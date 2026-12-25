@@ -93,7 +93,7 @@ module.exports = {
   'zip104',
   'zip107',
   'zip108',
-  // zip110 retired by zip111 (Zip 111: one place for the badge, no TOMORROW on player tiles); run by hand only for history.
+  // zip110 retired by zip111 (Zip 111: one place for the badge, no TOMORROW on player tiles); its script was deleted in Zip 195.
   'zip111',
   'zip112',
   'zip113',
@@ -151,5 +151,6 @@ module.exports = {
   'zip189',
   'zip188',
   'zip193',
+  'zip195',
   ],
 };

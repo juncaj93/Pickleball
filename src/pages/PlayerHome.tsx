@@ -2524,6 +2524,7 @@ export function ScheduleRow({
   minHeight,
   contentTop,
   moneyRoom,
+  guestAt,
   prev,
   top,
 }: {
@@ -2538,6 +2539,8 @@ export function ScheduleRow({
   contentTop?: number;
   /** Zip 180, the saved copy: the height of the money row on the live card. Held empty, so the balls and names do not move at the swap. */
   moneyRoom?: number;
+  /** Zip 195: the saved copy: how far in "Remove guest" starts there (after the Paid chip, which the copy never shows). */
+  guestAt?: number;
   /**
    * Zip 12, the first fresh screen after the saved copy: this card as the copy showed it (null: the copy did not have it). Only what
    * changed fades in (the balls and names, the status, a whole new card, and the buttons and money lines the copy never draws).
@@ -3032,7 +3035,11 @@ export function ScheduleRow({
         {held && moneyRoom ? (
           <>
             <div className="sched-money stacked" data-saved-money style={{ height: moneyRoom }}>
-              {dropLink && moneyRoom < 40 && <span className="inline-links">{dropLink}</span>}
+              {dropLink && moneyRoom < 40 && (
+                <span className="inline-links" style={guestAt ? { marginLeft: guestAt } : undefined}>
+                  {dropLink}
+                </span>
+              )}
             </div>
             {/* Zip 194: room for a Pay button (44 px): "Remove guest" goes under it, as on the loaded page. */}
             {dropLink && moneyRoom >= 40 && <div className="sched-links inline-links">{dropLink}</div>}
@@ -3222,8 +3229,8 @@ export function SavedScreenView({ saved }: { saved: SavedScreen }) {
   const rows = withTourRow(shown.map((s) => ({ s, leaving: false })), tourRow, shown.length < filtered.length);
   const asOf = asOfText(saved.savedAt, tz);
   const byId = new Map(filtered.map((s) => [s.id, s]));
-  const row = (s: PlayerSessionView, tier: WeekTier, top: boolean, h?: number, c?: number, m?: number) => (
-    <ScheduleRow key={s.id} s={s} g={v} tier={tier} held top={top} minHeight={h} contentTop={c} moneyRoom={m} onChanged={noopAsync} setOverlay={noop} joinToast={noop} />
+  const row = (s: PlayerSessionView, tier: WeekTier, top: boolean, h?: number, c?: number, m?: number, g?: number) => (
+    <ScheduleRow key={s.id} s={s} g={v} tier={tier} held top={top} minHeight={h} contentTop={c} moneyRoom={m} guestAt={g} onChanged={noopAsync} setOverlay={noop} joinToast={noop} />
   );
   const tag = (
     <span className="saved-asof" data-saved-asof>
@@ -3273,7 +3280,7 @@ export function SavedScreenView({ saved }: { saved: SavedScreen }) {
       return (
         <Fragment key={it.kind === 'card' ? it.id : 'tour'}>
           {line && <WeekLine />}
-          {it.kind === 'card' ? row(byId.get(it.id)!, tier, top, it.h, it.c, it.m) : tour(tier, it.h)}
+          {it.kind === 'card' ? row(byId.get(it.id)!, tier, top, it.h, it.c, it.m, it.g) : tour(tier, it.h)}
         </Fragment>
       );
     });

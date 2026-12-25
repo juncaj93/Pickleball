@@ -12,7 +12,7 @@
 // only that is ever taken off, only while the seat's payment is still the very one it made. History is written by the same Mark paid as always.
 import type { Ctx } from './context';
 import { requireAdmin } from './auth';
-import { setPaymentFor } from './admin';
+import { applyPayment, setPaymentFor } from './admin';
 import { moneyPicture } from './credit';
 import { adminExtensionPayment } from './extension';
 import { setSharesFor } from './guestActions';
@@ -22,7 +22,7 @@ import { adminTournamentFor, TOURNAMENT_COLS, type TournamentRow, tournamentsFla
 import { ticketActionFor, ticketAnswerNow, ticketUnmark } from './tournamentTickets';
 import { playersOf } from './venmoAutoPaid';
 import { doneElsewhere, type HeldRow, mailMarks, markSeats, planPart, seatMoney, settleHeld, shareNames, stoppedTurn, TURN, turnFloor, withTurn } from './venmoCards';
-import { extraOf } from './venmoParts';
+import { extraOf, oversOf } from './venmoParts';
 import { type Picture, pickOf, seatInFull, seatTakes } from './venmoPicks';
 import { flagSeconds } from './venmoSecond';
 import * as v from './validate';
@@ -609,9 +609,14 @@ async function apply(ctx: Ctx, group: GroupRow, p: Pay, state: State, token: str
     if (!session) throw again();
     const m = seatMoney(session, roster, group, now.ledger, playerId);
     const takes = seatTakes(session, m, await extraOf(ctx, playerId), cents);
-    if (!m || !takes) throw wrong();
-    const { which, extCents } = takes;
-    marks.push(() => markSeats(ctx, group, session, m, which, cents - extCents, { ...by, ...shareNames(m, which) }, extCents));
+    if (m && takes) marks.push(() => markSeats(ctx, group, session, m, takes.which, cents - takes.extCents, { ...by, ...shareNames(m, takes.which) }, takes.extCents));
+    else {
+      // Zip 195: the up-front price of the one game of theirs that finalized cheaper: what they owe is paid, the rest is their credit.
+      const overs = to.change || to.other || before.first.length ? [] : oversOf({ ...now, group }, playerId, cents);
+      if (overs.length !== 1 || overs[0].session.id !== sessionId) throw wrong();
+      const { money, over } = overs[0];
+      marks.push(async () => (await applyPayment(ctx, group, session, playerId, true, null, undefined, money.owedCents, money.seen, by, false, over)).changed);
+    }
   } else {
     const t = await ctx.db.prepare(`SELECT ${TOURNAMENT_COLS} FROM tournaments WHERE id = ? AND group_id = ?`).bind(tournamentId!, group.id).first<TournamentRow>();
     const answer = t ? await ticketAnswerNow(ctx, group, t, playerId) : null;

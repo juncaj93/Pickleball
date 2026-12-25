@@ -23,9 +23,10 @@ import { dropBrokenBreaks, lateSpans, type LateMark, nudgeWords, openMarks, pars
 import { reorderAmericano, sitWords } from '../shared/firstSit';
 import { firstAnswer, saidScore } from '../shared/partnerTaps';
 import { americanoScoreProblem, MAX_SCORE } from '../shared/scores';
+import { leftFits, type LeftGame, leftMinutes, leftWants } from '../shared/leftRounds';
 import { americanoNight, bonusRound, onCourtFor, gamesDiffer, isAmericanoSlot, type Levels, pairSlot, pointsTable, slotPair, winLoss } from '../shared/americanoSchedule';
 import { ppgLines } from '../shared/ppg';
-import { americanoPlan, BREAK_MINUTES, clockLabel, type GameTo, ROUND_MINUTES, WARM_UP } from '../shared/tournamentPlan';
+import { americanoPlan, BREAK_MINUTES, clockLabel, END_BUFFER, type GameTo, ROUND_MINUTES, WARM_UP } from '../shared/tournamentPlan';
 import { type RoundState, timeCheck, timeCheckWords } from '../shared/tournamentSchedule';
 import { breakStarts, breakState, lateCarry, nightPace, pendingLate, provisionalCarry, paceForCheck, pacing, type PaceResult, type PaceRound } from '../shared/smartPacing';
 import { startMsOf } from '../shared/tournamentTickets';
@@ -165,6 +166,8 @@ export interface AmFacts {
   /** Zip 89: the planned rounds (the rest are bonus rounds the organizer added), the live pace and the bonus offer. */
   plannedRounds: number;
   pace: PaceResult;
+  /** Zip 195: what an added round is played to. */
+  addTo: GameTo;
   /** Zip 89: Round 1 is being played ("Warm up 5 to 10 min, then play."), and the break on now (the round after it, until when: ms). */
   warmUp: boolean;
   breakNow: { round: number; until: number } | null;
@@ -261,6 +264,10 @@ export function amFacts(t: TournamentRow, signups: readonly SignupRow[], tickets
     lateMarks.length > 0,
     (r) => (byRound.get(r) ?? []).map((g) => (g.row ? pinOf(g.row.claim_at, g.row.court)?.at : undefined)).filter((x): x is number => x !== undefined),
   );
+  // Zip 195 (part C): when the first player left (ms), and the games added after that. Such a game may start only from when it was added.
+  const leftTimes = games.filter((g) => g.skipped && g.leftBy && g.resultAt).map((g) => Date.parse(g.resultAt!));
+  const leftAt = leftTimes.length ? Math.min(...leftTimes) : null;
+  const addedLater = (g: AmGame) => leftAt !== null && !!g.row && Date.parse(g.row.created_at) > leftAt;
   const roll = rollCourts(
     games.map((g) => {
       const at = g.resultAt ?? claimTime(g.claimAt);
@@ -276,7 +283,7 @@ export function amFacts(t: TournamentRow, signups: readonly SignupRow[], tickets
         doneAt: finished ? (at ? Date.parse(at) : -1e15) : g.skipped && pin ? nowMs : null,
         ...(g.skipped && !at && !pin ? { gone: true } : {}),
         ...(pin ? { pin } : {}),
-        ...(breaks.has(g.round) ? { from: breaks.get(g.round)! } : {}),
+        ...(breaks.has(g.round) ? { from: breaks.get(g.round)! } : addedLater(g) ? { from: Date.parse(g.row!.created_at) } : {}),
       };
     }),
     courtsOf(t),
@@ -365,7 +372,8 @@ export function amFacts(t: TournamentRow, signups: readonly SignupRow[], tickets
     states.push({
       round: r,
       pool: true,
-      playTo: Math.max(...list.map((g) => g.playTo), 7) as GameTo,
+      // Zip 195: not of a game that is off (a player left): "play to 9" never reaches it, and the same question came back after the tap.
+      playTo: Math.max(...(list.some((g) => !g.skipped) ? list.filter((g) => !g.skipped) : list).map((g) => g.playTo), 7) as GameTo,
       done,
       anyResult: list.some((g) => !!g.winner || !!g.claim),
       // Zip 92: a round with a game on a court is never shortened.
@@ -441,10 +449,38 @@ export function amFacts(t: TournamentRow, signups: readonly SignupRow[], tickets
   const lateNow = openMarks(lateMarks).filter((m) => roster.includes(m.u) && !gone.has(m.u));
   // Zip 118: games on a court past their table time with no score yet (the players' card nudges Enter score).
   const dueNums = new Set(t.paused_at ? [] : games.filter((g) => (onCourtMin(g) ?? -1) >= (ROUND_MINUTES[g.playTo as GameTo] ?? ROUND_MINUTES[11])).map((g) => g.num));
+  // Zip 195 (part C): somebody left, so games are off: the same offer, for a round that makes up for them and evens out who plays, while the
+  // night still ends in time with it (shared/leftRounds.ts). The fast night's own offer goes first.
+  const leftRound = (() => {
+    if (pace.offer || !stored.length || leftAt === null || !started || over || t.paused_at || check?.suggest) return null;
+    const list: LeftGame[] = games.map((g) => ({
+      players: [...g.a, ...g.b],
+      playTo: g.playTo,
+      off: g.skipped,
+      done: !g.skipped && decided(g),
+      onCourt: g.live ? onCourtMin(g) : null,
+      took: !g.skipped && g.started && g.startMs !== null && g.resultAt ? Math.max(0, (Date.parse(g.resultAt) - playFrom(g.round, g.startMs)) / 60_000) : null,
+      added: addedLater(g),
+    }));
+    // Only once a round or less is still waiting: earlier nobody can tell how long the night takes, and the site would soon ask for shorter games.
+    if (list.filter((g) => !g.off && !g.done && g.onCourt === null).length > courtsOf(t)) return null;
+    const still = roster.filter((id) => !gone.has(id));
+    if (!leftWants(list, still, onCourtFor(still.length, courtsOf(t)))) return null;
+    const round = bonusRound(games.map((g) => ({ round: g.round, court: g.court, a: g.a, b: g.b, skipped: g.skipped })), roster, gone, courtsOf(t), t.id, levels);
+    if (!round?.length) return null;
+    const to = Math.min(plan.gameTo, ...lowered.map((g) => g.playTo)) as GameTo;
+    if (!leftFits(nowMin, leftMinutes(list, round.map((g) => ({ players: [...g.a, ...g.b], playTo: to })), courtsOf(t)), real.start + real.minutes)) return null;
+    // The Time check itself, as it would read the night with the round in it: inside its aim (without the few minutes it lets go), so it does not
+    // ask for shorter games right after the tap.
+    const later: RoundState[] = [...shared.map((r) => ({ ...r, keep: false })), { round: rounds + 1, pool: true, playTo: to, done: false, credit: 0 }];
+    const after = timeCheck(later, real.start + WARM_UP, real.start + real.minutes, nowMin, paceForCheck(true, measured.pace, measured.counted));
+    return after.suggest || after.finish > real.start + real.minutes - END_BUFFER ? null : { to, offer: { kind: 'round' as const, key: `left:${gone.size}:${rounds}:${list.filter((g) => g.off).length}` } };
+  })();
+  const offer = pace.offer ?? leftRound?.offer ?? null;
   // Zip 119 (Alex, Dec 3): no offer while a player is late (the offer comes back on They're here or Not coming).
   return {
     dueNums,
-    stored: stored.length > 0, games, rounds, roster, names, levels, gone, sits, plan, started, over, roundNow, anyResult, check, shorter, start: real.start, end: real.start + real.minutes, roundStart, courtsNow, plannedRounds, pace: lateNow.length ? { ...pace, offer: null } : pace, warmUp,
+    stored: stored.length > 0, games, rounds, roster, names, levels, gone, sits, plan, started, over, roundNow, anyResult, check, shorter, start: real.start, end: real.start + real.minutes, roundStart, courtsNow, plannedRounds, pace: { ...pace, offer: lateNow.length ? null : offer }, addTo: pace.offer ? plan.gameTo : (leftRound?.to ?? plan.gameTo), warmUp,
     breakNow: started && !over && !t.paused_at ? brk.now : null,
     lateMarks,
     lateNow,
@@ -1137,7 +1173,7 @@ async function addBonusRound(ctx: Ctx, group: { id: string; timezone: string }, 
              SELECT ?, ?, ?, ?, ?, 'pool', NULL, ?, ?, ?, 0, ?, ? WHERE ${none}
                AND EXISTS (SELECT 1 FROM tournaments tt WHERE tt.id = ? AND tt.status = 'tickets')`,
           )
-          .bind(newId(), t.id, first + i, last + 1, g.court, pairSlot(g.a), pairSlot(g.b), before.plan.gameTo, nowIso, nowIso, t.id, last, nowIso, t.id),
+          .bind(newId(), t.id, first + i, last + 1, g.court, pairSlot(g.a), pairSlot(g.b), before.addTo, nowIso, nowIso, t.id, last, nowIso, t.id),
       ),
     )
     .then((r) => r.reduce((n, x) => n + (x.meta?.changes ?? 0), 0))

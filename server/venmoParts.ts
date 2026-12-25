@@ -8,12 +8,13 @@
 import type { Ctx } from './context';
 import { moneyPicture } from './credit';
 import { adminExtensionPayment } from './extension';
-import { loadRoster, type GroupRow, type RosterRow, type SessionRow } from './repo';
+import { flatOf, loadRoster, settingsOf, type GroupRow, type RosterRow, type SessionRow } from './repo';
 import { ticketActionFor, ticketAnswerNow } from './tournamentTickets';
 import { TOURNAMENT_COLS, type TournamentRow } from './tournament';
 import { markSeats, shareNames, seatMoney, type SeatMoney, type SeatsMarked } from './venmoCards';
 import type { CreditRow } from '../shared/credit';
 import { extOwed } from '../shared/extension';
+import { seatUnits } from '../shared/guestSpot';
 import { lateFeeKind } from '../shared/lateFees';
 import { localParts, zonedTimeToUtc } from '../shared/time';
 import { seatsPaidBy, type VenmoReason } from '../shared/venmoAutoPaid';
@@ -143,6 +144,28 @@ export function withExtra(m: SeatMoney, shares: ExtraShare[], amountCents: numbe
   const due = dueOf(m);
   if (open > 0 && due > 0 && !m.rest && amountCents === due + open) return says || !whichSeats(m, amountCents) ? { which: 'all', extCents: open } : 'unclear';
   return says ? 'unclear' : null;
+}
+
+/**
+ * Zip 195: a payment of exactly the up-front price for a game that finalized cheaper since ("$14", and it is $10 now): what is over, else 0. Only a
+ * played seat nothing was said about yet: no I paid waiting, no late fee, no extra court time.
+ */
+export function overOn(session: SessionRow, m: SeatMoney | null, shares: ExtraShare[], group: GroupRow, cents: number): number {
+  if (!m || m.paid || m.claimedCents !== null || m.owedCents <= 0 || !session.finalized_at || session.status === 'canceled') return 0;
+  if (m.row.status !== 'confirmed' || m.row.played !== 1 || lateFeeKind(m.row, session)) return 0;
+  if (shares.some((s) => s.via === m.row.id || (s.sessionId === session.id && s.openCents + s.claimCents > 0))) return 0;
+  const cheaper = (flatOf(session, settingsOf(group)) - Number(session.final_price_cents ?? 0)) * seatUnits(m.row);
+  return cheaper > 0 && cents === m.owedCents + cheaper ? cheaper : 0;
+}
+/** Every game of this player's it could be: only when there is exactly one is it offered (server/venmoPicks.ts), and the money moved (server/venmoTap.ts). */
+export function oversOf(p: { group: GroupRow; sessions: SessionRow[]; rosters: Map<string, RosterRow[]>; ledger: CreditRow[] }, playerId: string, cents: number): { session: SessionRow; money: SeatMoney; over: number }[] {
+  const shares = extraShares([...p.rosters.values()].flat().filter((r) => r.player_id === playerId));
+  return p.sessions.flatMap((session) => {
+    const roster = p.rosters.get(session.id) ?? [];
+    const money = session.finalized_at && roster.some((r) => r.player_id === playerId) ? seatMoney(session, roster, p.group, p.ledger, playerId) : null;
+    const over = overOn(session, money, shares, p.group, cents);
+    return money && over ? [{ session, money, over }] : [];
+  });
 }
 
 // ---------- money Alex counted by hand ----------
@@ -419,7 +442,7 @@ export async function owesExactly(ctx: Ctx, group: GroupRow, playerIds: string[]
     const tickets = mine.open.map((x) => ({ cents: 'owed' in x ? x.owed : x.cents, ok: true }));
     const all = [...things, ...tickets];
     // Too many to add up: the card, so he looks.
-    if (all.length > MAX_THINGS || onlySet(all, amountCents) || [...seats.values()].some((x) => [x.money.ownCents, ...x.money.guestCents].includes(amountCents))) owes = true;
+    if (all.length > MAX_THINGS || onlySet(all, amountCents) || [...seats.values()].some((x) => [x.money.ownCents, ...x.money.guestCents].includes(amountCents)) || oversOf({ group, ...money }, id, amountCents).length === 1) owes = true;
     paidNow ||= justPaid || mine.justPaid;
   }
   return { owes, paidNow };
