@@ -194,32 +194,17 @@ async function main() {
       if (n > 0) assert((await tags.first().innerText()).includes('1.5 hr game · $11 each'), 'the length and price line (Zip 197: no pill)');
       // Every fact once: no other "1.5 hour" words on the short game's own card or row.
       assert(!/1\.5 hour/i.test(rowsText), `no second length on the organizer card: ${rowsText}`);
-      // The TONIGHT and TOM tiles (Zip 9 fix): the ring covers the tile's edge exactly and the strip runs under it, so no light line shows.
-      const tiles = await page.evaluate(() => [...document.querySelectorAll('.admin-page .tile.ts.day-tonight, .admin-page .tile.ts.day-tomorrow')].map((el) => {
+      // The TONIGHT and TMRW date boxes: 66 px (Zip 197), the band flush with the box's inner edge on both sides and the top, cut to its round
+      // corners, so no light line shows.
+      const tiles = await page.evaluate(() => [...document.querySelectorAll('.admin-page .hw-row .tile.day-tonight, .admin-page .hw-row .tile.day-tomorrow')].map((el) => {
         const r = el.getBoundingClientRect();
-        const ring = el.querySelector('.tb-solid');
-        const rr = ring.getBoundingClientRect();
+        const cs = getComputedStyle(el);
+        const bw = parseFloat(cs.borderLeftWidth);
         const tag = el.querySelector('.day-tag').getBoundingClientRect();
-        const cs = getComputedStyle(ring);
-        return { inset: cs.boxShadow.includes('inset'), bw: parseFloat(cs.borderLeftWidth), ringOut: [r.left - rr.left, rr.right - r.right], tag: [tag.left - rr.left, rr.right - tag.right], clip: getComputedStyle(el).backgroundClip };
+        return { h: r.height, w: r.width, cut: cs.overflowX === 'hidden', gaps: [tag.left - r.left - bw, r.right - tag.right - bw, tag.top - r.top - bw] };
       }));
-      assert(tiles.length >= 2, `TONIGHT and TOM tiles (${tiles.length})`);
-      for (const t of tiles) {
-        assert(t.inset && t.bw === 0, `ring is an inset shadow: ${JSON.stringify(t)}`);
-        assert(t.ringOut[0] >= 0 && t.ringOut[1] >= 0, `ring reaches past the tile edge: ${JSON.stringify(t)}`);
-        assert(Math.abs(t.tag[0]) < 0.01 && Math.abs(t.tag[1]) < 0.01, `strip runs to the ring's outer edge: ${JSON.stringify(t)}`);
-        assert(t.clip === 'border-box', `fill to the outer edge: ${JSON.stringify(t)}`);
-      }
-      // The tile keeps its height and the word and date stay where they were (the strip starts 1.5 px higher and is 1.5 px taller on top):
-      // the word starts 5 px below the tile's inner top edge, as before the fix, and the TONIGHT/TOM tile is as tall as on main (60.34 px at 390).
-      const spots = await page.evaluate(() => [...document.querySelectorAll('.admin-page .scard .tile.ts.day-tonight, .admin-page .scard .tile.ts.day-tomorrow')].map((el) => {
-        const tag = el.querySelector('.day-tag');
-        const r = el.getBoundingClientRect();
-        const word = tag.getBoundingClientRect().top + parseFloat(getComputedStyle(tag).paddingTop) - (r.top + parseFloat(getComputedStyle(el).borderTopWidth));
-        return { word, h: r.height };
-      }));
-      // Since the Zip 86 cards the TONIGHT/TOM tile is 62.64 px tall at 390 (it was 60.34).
-      for (const x of spots) assert(Math.abs(x.word - 5) < 0.05 && Math.abs(x.h - Number(process.env.ZIP9_TILE_H || 62.640625)) < 0.5, `word and height as before: ${JSON.stringify(spots)}`);
+      assert(tiles.length >= 2, `TONIGHT and TMRW date boxes (${tiles.length})`);
+      for (const b of tiles) assert(b.h === 66 && b.w === 66 && b.cut && b.gaps.every((x) => Math.abs(x) <= 0.5), `the band fills the box's top: ${JSON.stringify(b)}`);
       // The normal games carry none.
       for (const s of d0.sessions.filter((x) => x.id !== shortGame.id).slice(0, 6)) {
         const t = await page.locator(`#session-${s.id}`).innerText().catch(() => '');
