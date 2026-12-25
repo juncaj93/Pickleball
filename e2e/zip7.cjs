@@ -174,7 +174,10 @@ async function main() {
         // Centered across the FULL strip, on every tile (the badge never pushes the word aside).
         if (Math.abs(wr.left + wr.width / 2 - (r.left + r.width / 2)) > 1) out.push(`${name}: the word ${word} is off center by ${(wr.left + wr.width / 2 - (r.left + r.width / 2)).toFixed(1)} px`);
         if (word === 'TMRW' && t.classList.contains('tonight')) out.push('TONIGHT must never be shortened');
-        if (parseFloat(getComputedStyle(t).borderTopLeftRadius) < 2) out.push(`${name}: strip corners are not rounded to the tile`);
+        // Zip 197: the organizer Home's date box cuts the strip to its own rounded edge instead of the strip rounding itself.
+        const box = getComputedStyle(tile);
+        const boxCuts = box.overflowX === 'hidden' && parseFloat(box.borderTopLeftRadius) >= 2;
+        if (!boxCuts && parseFloat(getComputedStyle(t).borderTopLeftRadius) < 2) out.push(`${name}: strip corners are not rounded to the tile`);
       }
       return out;
     });

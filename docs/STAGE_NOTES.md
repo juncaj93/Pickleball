@@ -11162,3 +11162,14 @@ Live Wed Dec 23, about 10:55 PM Eastern: deployment `2ba994c2-1cd4-413d-bc32-b09
 - Tests: unit 6,020 passed; browser 142 of 142 scripts, 2,686 checks (zip169 and zip180 one check each only on the busy machine, green alone); types clean. Sizes and database trips as after part A.
 - Deployed Fri Dec 25, 2:05 AM Eastern: c1ed0e37-54ca-4685-8cb1-0aa6e599284c (main 2f1ece1). Roll back to e464625a-83dc-4870-97d7-77575845953c (part A, main 8a45cb4). Bookmark 00004434-00000000-0000514c-98a670633d8afd522d20070147802eb0, export-20261225070433. Safety checks 0 before and after. Sizes: player 185.3 kB, organizer 368.4 kB.
 - Waiting on Alex: the Google timer's 3 steps. After that, take the `schedule:` lines out of .github/workflows/outside-check.yml.
+
+## 🎾197.home (Fri Dec 25, 2026; no database change)
+
+- Admin Home, from Alex's four pictures: one card per week (src/pages/Admin.tsx `[data-week-card]`), every game a row inside it (src/pages/admin/HomeRow.tsx, src/home-week.css), an open game grows in place. 66 px date box, no badge, no length, no "2 courts". Court and money buttons 69 x 48, gear 44 x 48, 6 px apart. Past games in History keep their own card (PastCard.tsx).
+- Header: "View as" is a round eye button (`[data-view-as]`).
+- Balls: 5 or more overlap on one line, never past 83 px (`ballStep`, src/crBadge.ts). Admin Home only.
+- Times everywhere on screen have minutes and AM/PM: "7:30 to 10:00 PM". History lines saved before this are shown the same way (`withMinutes`, shared/activity.ts); the saved rows are untouched. Texts and Telegrams to people keep their words, and so do the time picker's chips.
+- The tournament card's gray line is never cut: the full words, then the short ones ("Pay by Mon 7:00 PM"), then smaller to 11 px, then two lines.
+- Fresh reviewer: no lost tap. Fixed from it: that tournament line, and old History times. Left: with the court sync off, a closed "Booking opens" row names Alex only to a screen reader.
+- Rules: the last section of docs/SITE_RULES.md. Tests: tests/zip197-home.test.ts, e2e/zip197.cjs (every state, width, theme and text size). e2e/zip100.cjs retired (it checked the old date box badge).
+- Known before this zip: tests/zip195-leaves.test.ts "9 players, 2 court(s)" fails about half the time on the old code too (the draw is random).

@@ -251,7 +251,7 @@ const overlap = (a, b) => a && b && a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0
             if (m.cups) out.push('a cup');
             // Zip 197: View as is the round eye button, the same size as the light/dark one.
             if (Math.abs(m.va.w - m.mode.w) > 0.5 || Math.abs(m.va.h - m.mode.h) > 0.5) out.push('the eye and the light/dark button differ');
-            if (overlap(m.va, m.mode) || overlap(m.mode, m.date) || overlap(m.va, m.date) || overlap(m.title, m.va)) out.push('overlap');
+            if (overlap({ ...m.va, w: m.va.w - 8 }, m.mode) || overlap(m.mode, m.date) || overlap(m.va, m.date) || overlap(m.title, m.va)) out.push('overlap');
             if (m.date.x + m.date.w > width + 0.5) out.push('the date off the screen');
             if (Math.abs(m.mode.y + m.mode.h / 2 - (m.date.y + m.date.h / 2)) > 6) out.push('the theme button and the date not on one line');
             if (m.wide) out.push('wider than the screen');

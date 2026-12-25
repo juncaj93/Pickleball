@@ -118,6 +118,9 @@ function audit(opts) {
       })
       .filter((q) => q.right - q.left > 0.5 && q.bottom - q.top > 0.5);
     if (!rects.length) continue;
+    // A round header button is a 36 px circle inside its 44 px tap area, and two side by side share 4 px of tap area on purpose
+    // (Zip 90, Zip 197): measure the circle that is drawn.
+    if (e.matches('.mode-btn')) for (const q of rects) Object.assign(q, { left: q.left + 4, right: q.right - 4, top: q.top + 4, bottom: q.bottom - 4 });
     atoms.push({ e, rects, fixed: !!e.closest('.toast, .pop, .tabbar, [role="status"], .menu-pop, .m-ptr') });
   }
   const inter = (a, b) => {

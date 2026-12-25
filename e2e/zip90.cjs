@@ -415,12 +415,12 @@ const header = (page) =>
         for (const scheme of ['light', 'dark']) {
           const a = await b.adminHome({ width, scheme });
           await a.page.locator('.r2-hdr-actions .mode-btn:not([data-view-as])').waitFor({ timeout: 15000 });
-          // Zip 117 (Alex): no cup in the organizer's header; View as is about 4 px from the light/dark circle, the circle about 8 px from the date.
+          // Zip 117 (Alex): no cup in the organizer's header; the eye's circle is about 4 px from the light/dark one, the circle about 8 px from the date.
           const r = await a.page.evaluate(() => {
             const r = (e) => e.getBoundingClientRect();
             const va = document.querySelector('.r2-hdr-actions [data-view-as]'), mode = document.querySelector('.r2-hdr-actions .mode-btn:not([data-view-as])'), day = document.querySelector('.topbar .today'), h1 = document.querySelector('.topbar h1');
             const mid = (x) => r(x).top + r(x).height / 2;
-            return { cups: document.querySelectorAll('.topbar .cup-btn').length, vaToMode: r(mode).left + 4 - r(va).right, modeToDate: r(day).left - (r(mode).right - 4), oneLine: [va, mode, day].every((x) => Math.abs(mid(x) - mid(h1)) <= 6), taps: r(mode).width >= 44 && r(mode).height >= 44, wide: document.documentElement.scrollWidth > innerWidth };
+            return { cups: document.querySelectorAll('.topbar .cup-btn').length, vaToMode: r(mode).left + 4 - (r(va).right - 4), modeToDate: r(day).left - (r(mode).right - 4), oneLine: [va, mode, day].every((x) => Math.abs(mid(x) - mid(h1)) <= 6), taps: r(mode).width >= 44 && r(mode).height >= 44, wide: document.documentElement.scrollWidth > innerWidth };
           });
           assert(r.cups === 0 && Math.abs(r.vaToMode - 4) <= 0.6 && Math.abs(r.modeToDate - 8) <= 0.6 && r.oneLine && r.taps && !r.wide, `admin ${width} ${scheme}: ${JSON.stringify(r)}`);
           if (scheme === 'light') await shot(a.page, `I-admin-${width}`);

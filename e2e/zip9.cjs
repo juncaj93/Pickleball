@@ -191,7 +191,7 @@ async function main() {
       const rowsText = await page.locator(`#session-${shortGame.id}`).innerText().catch(() => '');
       const n = await tags.count();
       assert(n > 0 || /1\.5 hr game · \$11 each/.test(rowsText), `a tag on the short game (${n}) ${rowsText}`);
-      if (n > 0) assert((await tags.first().innerText()).includes('1.5 HR'), 'pill text');
+      if (n > 0) assert((await tags.first().innerText()).includes('1.5 hr game · $11 each'), 'the length and price line (Zip 197: no pill)');
       // Every fact once: no other "1.5 hour" words on the short game's own card or row.
       assert(!/1\.5 hour/i.test(rowsText), `no second length on the organizer card: ${rowsText}`);
       // The TONIGHT and TOM tiles (Zip 9 fix): the ring covers the tile's edge exactly and the strip runs under it, so no light line shows.

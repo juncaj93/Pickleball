@@ -407,7 +407,7 @@ async function main() {
       });
       assert(r.sw <= r.vw + 1 && r.right <= r.vw + 1, `${w} big=${big}: past the edge (${r.right} > ${r.vw})`);
       const sameRow = Math.abs(r.v.top - r.m.top) < 12;
-      if (sameRow) assert(r.v.right <= r.m.left + 1, `${w} big=${big}: View as… is left of the button`);
+      if (sameRow) assert(r.v.right <= r.m.left + 5, `${w} big=${big}: View as is left of the button (their tap areas share 4 px, the circles are 4 px apart)`);
       if (Math.abs(r.m.top - r.t.top) < 30) assert(r.m.right <= r.t.left + 1, `${w} big=${big}: the button is left of the tile`);
       if (w >= 360 && !big) assert(sameRow && Math.abs(r.m.top - r.t.top) < 30, `${w}: all on one line`);
       await ctx.close();
