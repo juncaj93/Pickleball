@@ -11160,3 +11160,5 @@ Live Wed Dec 23, about 10:55 PM Eastern: deployment `2ba994c2-1cd4-413d-bc32-b09
 - F: Organizer Players list, a guest's unpaid line is "Guest of Sam Lee · owes $14". G: "Doubles, once a year" is gone. H: Remove guest sits in the same spot on the first view and the loaded page when Paid shows.
 - Preview steps: 195a (the Venmo card), 195b (Add a round after a player left).
 - Tests: unit 6,020 passed; browser 142 of 142 scripts, 2,686 checks (zip169 and zip180 one check each only on the busy machine, green alone); types clean. Sizes and database trips as after part A.
+- Deployed Fri Dec 25, 2:05 AM Eastern: c1ed0e37-54ca-4685-8cb1-0aa6e599284c (main 2f1ece1). Roll back to e464625a-83dc-4870-97d7-77575845953c (part A, main 8a45cb4). Bookmark 00004434-00000000-0000514c-98a670633d8afd522d20070147802eb0, export-20261225070433. Safety checks 0 before and after. Sizes: player 185.3 kB, organizer 368.4 kB.
+- Waiting on Alex: the Google timer's 3 steps. After that, take the `schedule:` lines out of .github/workflows/outside-check.yml.
