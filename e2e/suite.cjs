@@ -86,7 +86,7 @@ module.exports = {
   'zip62',
   'zip63',
   'zip99',
-  'zip100',
+  // zip100 retired in Zip 197: the card's bottom row it measured is gone; zip197 measures the new buttons at every width and text size.
   'zip101',
   'zip102',
   'zip103',
@@ -152,5 +152,6 @@ module.exports = {
   'zip188',
   'zip193',
   'zip195',
+  'zip197',
   ],
 };

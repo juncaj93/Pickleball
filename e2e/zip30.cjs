@@ -330,7 +330,7 @@ async function main() {
   await check('View as: taps in the demo copy never reach the real site, so nothing new shows up', async () => {
     const before = (await dash()).actingOthers.length;
     const { ctx, page } = await openAdmin();
-    await page.locator('.topbar-btn', { hasText: 'View as' }).first().click();
+    await page.locator('.mode-btn[data-view-as]').first().click();
     await page.locator('dialog.sheet[open] .name-grid button', { hasText: 'Gray' }).click();
     await page.locator('.schedule article').first().waitFor({ timeout: 15000 });
     const btn = page.locator('[data-join]').first();

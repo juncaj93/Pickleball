@@ -320,7 +320,7 @@ async function main() {
   await check('light and dark switch: colors fade over about 200 ms and the icon turns 180 degrees', async () => {
     const { ctx, page } = await open('Ryan');
     await settle(page);
-    await page.locator('.mode-btn').click();
+    await page.locator('.mode-btn:not([data-view-as])').click();
     await page.waitForTimeout(40);
     assert((await page.evaluate(() => document.documentElement.classList.contains('m-theme-fade'))), 'fade class on');
     const turning = await page.evaluate(() => document.querySelector('.mode-btn svg').getAnimations().length);

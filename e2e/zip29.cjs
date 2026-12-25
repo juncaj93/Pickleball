@@ -588,25 +588,23 @@ async function main() {
             const len = c.querySelector('[data-card-length]');
             const time = c.querySelector('[data-card-time]');
             const paid = c.querySelector('[data-paid-cell]');
-            // Zip 86: the money cell is the foot's "x of y paid" button (.r86-paid): a check mark when all paid, else "$".
-            const dol = c.querySelector('.r86-paid-mark');
-            const txt = c.querySelector('.r86-paid-text');
+            // Zip 86: the money cell is the "$ 3/4" button (Zip 197: no circle; the "$" is green when all paid).
+            const dol = c.querySelector('.hw-dollar');
+            const txt = c.querySelector('.hw-dollar + span');
             const cj = c.querySelector('[data-court-joined]');
             const dir = c.querySelector('[data-court-directions]');
             const cancel = c.querySelector('[data-cancel-by]');
-            const foot = c.querySelector('[data-r2-foot]');
+            const foot = c.querySelector('.hw-btns');
             // Zip 86: the court button and the Directions button are two buttons in the card's foot (no more "Court 13 | arrow" in one).
             return {
               id,
               btnLook: cj && dir ? { bg: getComputedStyle(cj).backgroundColor, color: getComputedStyle(cj).color, h: R(cj).h, dirBg: getComputedStyle(dir).backgroundColor, arrow: getComputedStyle(dir).color, dirH: R(dir).h } : null,
-              stacked: getComputedStyle(c.querySelector('.scard-tilecol')).flexDirection === 'row',
-              cardW: R(c).w - 24,
               len: len ? { text: len.textContent, size: parseFloat(rgb(len, 'fontSize')), weight: rgb(len, 'fontWeight'), color: rgb(len, 'color'), r: R(len) } : null,
               time: time ? { size: parseFloat(rgb(time, 'fontSize')), weight: rgb(time, 'fontWeight'), color: rgb(time, 'color') } : null,
               paid: paid
-                ? { state: paid.getAttribute('data-paid-state'), gd: paid.getAttribute('data-gameday-owed'), text: txt.textContent, hasCheck: !!dol.querySelector('svg'), dolText: dol.textContent, dolBg: rgb(dol, 'backgroundColor'), dolW: R(dol).w, dolH: R(dol).h, txtColor: rgb(txt, 'color'), txtSize: parseFloat(rgb(txt, 'fontSize')), rem: parseFloat(root.fontSize), ink: rgb(txt, 'color'), cardBg: rgb(c, 'backgroundColor') }
+                ? { state: paid.getAttribute('data-paid-state'), gd: paid.getAttribute('data-gameday-owed'), text: txt.textContent, hasCheck: !!dol.querySelector('svg'), dolText: dol.textContent, dolBg: rgb(dol, 'backgroundColor'), dolColor: rgb(dol, 'color'), dolW: R(dol).w, dolH: R(dol).h, txtColor: rgb(txt, 'color'), txtSize: parseFloat(rgb(txt, 'fontSize')), rem: parseFloat(root.fontSize), ink: rgb(txt, 'color'), cardBg: rgb(c, 'backgroundColor') }
                 : null,
-              court: cj ? { text: cj.textContent.trim(), href: dir && dir.getAttribute('href'), target: dir && dir.getAttribute('target'), r: R(cj), cell: R(cj.closest('[data-r2-foot]')) } : null,
+              court: cj ? { text: cj.textContent.trim(), href: dir && dir.getAttribute('href'), target: dir && dir.getAttribute('target'), r: R(cj), cell: R(cj.closest('.hw-btns')) } : null,
               cancelBy: !!cancel,
               foot: foot ? R(foot) : null,
               primary: root.getPropertyValue('--primary').trim(),
@@ -616,31 +614,19 @@ async function main() {
           });
         });
         const sessions = world.sessions;
-        const withLen = cards.filter((c) => c.len);
-        await check(`item 3 (${tag}): every organizer game tile shows its own length under the time, small and gray`, async () => {
-          assert(cards.length >= 6, `${cards.length} cards`);
-          for (const c of cards) {
-            const s = sessions.find((x) => x.id === c.id);
-            assert(c.len && c.len.text === lengthOf(s), `${c.id.slice(0, 8)}: ${c.len && c.len.text} vs ${lengthOf(s)}`);
-            assert(Number(c.len.weight) <= 500 && c.len.size < c.time.size, `${c.id.slice(0, 8)}: weight ${c.len.weight} size ${c.len.size} vs time ${c.time.size}`);
-            assert(c.len.r.r - c.len.r.x <= (c.stacked ? c.cardW : 58), `${c.id.slice(0, 8)}: the line is wider than its column (${(c.len.r.r - c.len.r.x).toFixed(1)} px)`);
-          }
+        await check(`item 3 (${tag}): Zip 197: no length on admin Home (it stays on History and the player's screens)`, async () => {
+          assert(cards.length >= 6 && cards.every((c) => c.time && !c.len), `${cards.length} cards`);
         });
         await check(`item 4a (${tag}): Court 13 | arrow on a game with a court number (the arrow is the player's Directions link); the clock cell where there is none`, async () => {
           const tonight = cards.find((c) => c.id === world.tonightId);
-          assert(tonight.court && tonight.court.text === 'Court 13', `tonight's button ${JSON.stringify(tonight.court)}`);
+          assert(tonight.court && tonight.court.text === '13', `tonight's button ${JSON.stringify(tonight.court)}`);
           assert(tonight.court.href === playerDirections && tonight.court.target === '_blank', `directions ${tonight.court.href} vs player ${playerDirections}`);
           assert(tonight.court.r.x >= tonight.court.cell.x - 0.5 && tonight.court.r.r <= tonight.court.cell.r + 0.5, `the button runs out of its cell: ${JSON.stringify(tonight.court.r)} cell ${JSON.stringify(tonight.court.cell)}`);
           assert(!tonight.cancelBy, 'a clock next to the court button');
-          // Zip 86 (picture 10): the court button and the Directions button are two soft blue 44 px buttons side by side (was one 32 px
-          // periwinkle-outlined "Court 13 | arrow" button like the player card's).
-          const bl = tonight.btnLook;
-          assert(bl, 'no Court and Directions buttons');
-          assert(bl.bg === bl.dirBg && bl.color === bl.arrow && bl.bg !== 'rgba(0, 0, 0, 0)', `court ${bl.bg} ${bl.color} vs directions ${bl.dirBg} ${bl.arrow}`);
-          assert(bl.h >= 43.5 && bl.dirH >= 43.5, `heights ${bl.h} / ${bl.dirH}`);
+          assert(tonight.btnLook && tonight.btnLook.h >= 47.5 && tonight.btnLook.dirH >= 43.5, `the court and Directions buttons ${JSON.stringify(tonight.btnLook)}`);
           for (const c of cards) {
             const s = sessions.find((x) => x.id === c.id);
-            if (s.courtNum !== undefined) assert(c.court && c.court.text === `Court ${s.courtNum}`, `${c.id.slice(0, 8)}: court ${s.courtNum} but button ${c.court && c.court.text}`);
+            if (s.courtNum !== undefined) assert(c.court && c.court.text === String(s.courtNum), `${c.id.slice(0, 8)}: court ${s.courtNum} but button ${c.court && c.court.text}`);
             // (Zip 86 round 2: a game with no court number may show the gray "Court ?" picker button; it never says a court number.)
           else assert(!c.court, `${c.id.slice(0, 8)}: a court button on a game with no court number`);
           }
@@ -652,8 +638,8 @@ async function main() {
             ([quiet, needs]) => {
               const one = (id) => {
                 const c = document.getElementById(`session-${id}`);
-                const end = c && c.querySelector('[data-r2-foot]');
-                return end ? { joined: !!end.querySelector('[data-court-joined]'), clock: !!c.querySelector('[data-cancel-by]'), book: !!end.querySelector('[data-court-need]'), text: [...end.querySelectorAll('.r86-court')].map((b) => b.textContent.trim()).join('') } : null;
+                const end = c && c.querySelector('.hw-btns');
+                return end ? { joined: !!end.querySelector('[data-court-joined]'), clock: !!c.querySelector('[data-cancel-by]'), book: !!end.querySelector('[data-court-need]'), text: [...end.querySelectorAll('.hw-court')].map((b) => b.textContent.trim()).join('') } : null;
               };
               return { quiet: one(quiet), needs: one(needs) };
             },
@@ -664,35 +650,22 @@ async function main() {
           // Thu 12's game still needs its court booked: the Book button stays, no court button.
           assert(cell.needs && !cell.needs.joined && cell.needs.book, `court-needed game cell: ${JSON.stringify(cell.needs)}`);
         });
-        await check(`item 4b (${tag}): money cell: all paid is a green check, anyone owing is a gray $ (Zip 86), the 24 px mark`, async () => {
+        await check(`item 4b (${tag}): money cell: "$ 3/4", green when all paid, gray when anyone owes`, async () => {
           const withPaid = cards.filter((c) => c.paid);
           const owed = withPaid.filter((c) => c.paid.state === 'owed');
           const all = withPaid.filter((c) => c.paid.state === 'all');
           assert(owed.length >= 3 && all.length >= 1, `states: ${withPaid.map((c) => c.paid.state + ':' + c.paid.text).join(', ')}`);
-          for (const c of all) {
-            const p = c.paid;
-            assert(p.hasCheck && p.dolText.trim() === '', `${p.text}: no check`);
-            const [, a, b] = /^(\d+) of (\d+)/.exec(p.text) || []; // "3 of 3 paid" (Zip 86 adds "paid")
-            assert(a === b, `all-paid but ${p.text}`);
-            assert(lum(parseRgb(p.dolBg)) > 0 && p.dolBg !== 'rgba(0, 0, 0, 0)', `circle ${p.dolBg}`);
+          for (const c of withPaid) {
+            const [a, b] = (/^(\d+)\/(\d+)$/.exec(c.paid.text) || []).slice(1).map(Number);
+            assert(c.paid.dolText.trim() === '$' && !c.paid.hasCheck && (c.paid.state === 'all' ? a === b : c.paid.state !== 'owed' || a < b), JSON.stringify(c.paid));
           }
-          for (const c of owed) {
-            const p = c.paid;
-            assert(!p.hasCheck && p.dolText.trim() === '$', `${p.text}: the circle says "${p.dolText}"`);
-            const [a, b] = (/^(\d+) of (\d+)/.exec(p.text) || []).slice(1).map(Number);
-            assert(a < b, `owed but ${p.text}`);
-          }
-          // Zip 86 (picture 10): the owed mark is a soft gray "$" (was amber), the all-paid mark a green check; the words are plain ink on both.
-          // Zip 158: on game day (data-gameday-owed) the owed pill is amber instead (e2e/zip158.cjs checks that look); every other owed card stays gray.
+          // Zip 197: no circle; the "$" is green when everybody paid, gray when somebody owes (game day: amber, e2e/zip158.cjs).
           const grayOwed = owed.filter((c) => !c.paid.gd);
           assert(grayOwed.length > 0, 'an owed card that is not on game day');
-          const dolOwed = parseRgb(grayOwed[0].paid.dolBg);
-          const dolAll = parseRgb(all[0].paid.dolBg);
-          assert(Math.max(...dolOwed) - Math.min(...dolOwed) <= 40, `owed circle is not gray: ${grayOwed[0].paid.dolBg}`);
-          assert(dolAll[1] > dolAll[0] + 30, `all-paid circle is not green: ${all[0].paid.dolBg}`);
-          // Retired in Zip 92: the amber "owed" words were removed in Zip 86 (both states use the ink color now).
-          // The mark is 24 px (Zip 86; was 1.3125rem).
-          for (const c of withPaid) assert(Math.abs(c.paid.dolW - 24) <= 0.6 && Math.abs(c.paid.dolH - 24) <= 0.6, `circle ${c.paid.dolW}x${c.paid.dolH} vs 24`);
+          const g = parseRgb(grayOwed[0].paid.dolColor);
+          const ok = parseRgb(all[0].paid.dolColor);
+          assert(Math.max(...g) - Math.min(...g) <= 40, `owed "$" is not gray: ${grayOwed[0].paid.dolColor}`);
+          assert(ok[1] > ok[0] + 30, `all-paid "$" is not green: ${all[0].paid.dolColor}`);
         });
         await check(`money cards (${tag}): one card, "Who hasn't paid": Mark paid next to Request or Text on every row, Remind on every game, the second card is gone, nothing cut off`, async () => {
           const m = await page.evaluate(() => ({
@@ -858,8 +831,8 @@ async function main() {
           for (const r of rows) {
             assert(r.band.h >= 15.9, `${r.word}: band ${r.band.h.toFixed(2)} px tall`);
             assert(r.font >= 7.4, `${r.word}: ${r.font.toFixed(2)} px type`);
-            // Zip 78: the organizer's small date tile is 58 px (was 48) so the 11 px TONIGHT fits.
-            assert(r.tile.w >= 57.5 && r.tile.w <= 58.5, `${r.word}: the folded tile is ${r.tile.w.toFixed(1)} px wide (it is 58 px)`);
+            // Zip 78: Zip 197: 66 px on admin Home (was 58).
+            assert(r.tile.w >= 65.5 && r.tile.w <= 66.5, `${r.word}: the folded tile is ${r.tile.w.toFixed(1)} px wide (it is 66 px)`);
           }
           const t = rows.find((r) => /day-tonight/.test(r.cls));
           const bg = parseRgb(t.bg);

@@ -155,22 +155,18 @@ async function main() {
   };
 
   // ---------------------------------------------------------------- 1. home cards
-  await check('1 Home card: tile+time left, status and In/Out with seats and names under them, gear right, the footer on one line, 44 px', async () => {
+  await check('1 Home card (Zip 197): date box left, time and balls beside it, the court and paid buttons and the gear on one line, names under them', async () => {
     const { ctx, page } = await openAdmin();
     const card = await reveal(page, A.id);
     const tile = await card.locator('.tile').boundingBox();
-    // Zip 86: the 3-way court switch is now one status button and one In/Out button (.r86-actions).
-    const sw = await card.locator('.r86-actions').boundingBox();
-    const gear = await card.locator('.game-menu .icon-round').boundingBox();
+    const when = await card.locator('.hw-when').boundingBox();
     const names = await card.locator('.names-line').first().boundingBox();
-    assert(tile.x < sw.x && sw.x + sw.width <= gear.x + 1, 'tile | status and In/Out | gear, left to right');
-    assert(names.y > sw.y + sw.height - 1 && names.x >= sw.x - 1, 'names sit under the status and In/Out buttons');
-    assert((await card.locator('.scard-time').innerText()).length > 0, 'the time is under the tile');
-    // Zip 86: the 3 equal footer cells with thin dividers (.r2-cell) were removed: the footer is the paid pill, the court button (or Book)
-    // and directions, each 44 px to tap, on one line.
-    const foot = await card.locator('.r86-paid, .r86-court, .r86-book, .r86-dir').evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().height > 0).map((e) => [Math.round(e.getBoundingClientRect().height), Math.round(e.getBoundingClientRect().top)]));
-    assert(foot.length >= 2 && foot.every(([h]) => h >= 44) && new Set(foot.map(([, t]) => t)).size === 1, `footer ${JSON.stringify(foot)}`);
-    assert((await card.locator('.r2-cell, .r2-courtbtn, .r2-cancel').count()) === 0, 'the old 3-cell footer is gone');
+    const sw = await card.locator('.r86-actions').boundingBox();
+    assert(tile.x + tile.width <= when.x && Math.round(tile.width) === 66, 'the 66 px date box, then the time');
+    assert(/^\d{1,2}:\d{2} (AM|PM)$/.test((await card.locator('.hw-time').innerText()).trim()), 'the time with its minutes');
+    const foot = await card.locator('.hw-btns .hw-btn, .hw-btns .icon-round').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((b) => [Math.round(b.height), Math.round(b.top), b.bottom]));
+    assert(foot.length === 3 && foot.every(([h]) => h === 48) && new Set(foot.map(([, t]) => t)).size === 1, `buttons ${JSON.stringify(foot)}`);
+    assert(names.y >= foot[0][2] - 1 && Math.abs(names.x - when.x) <= 1 && sw.y >= names.y + names.height - 1, 'names under them, then the status, In/Out and directions');
     await shot(page, 'home-390-light', true);
     await ctx.close();
   });
@@ -183,20 +179,20 @@ async function main() {
     // (The one In button carries a single check mark; never an X icon.)
     assert((await card.locator('.r86-inout svg').count()) === 1, 'In has one check mark, no other icon');
     assert((await card.locator('.r86-inout').innerText()).trim() === 'In' && (await card.locator('.r86-inout').getAttribute('data-inout')) === 'in', 'one In button');
-    assert((await card.locator('.r86-paid-mark').innerText()).trim() === '$', '$ mark while someone owes');
-    assert(/^\d+ of \d+ paid$/.test((await card.locator('.r86-paid-text').innerText()).replace(/\s+/g, ' ').trim()), 'paid count text');
+    assert((await card.locator('.hw-dollar').innerText()).trim() === '$', '$ mark while someone owes');
+    assert(/^\d+\/\d+$/.test((await card.locator('.hw-dollar + span').innerText()).replace(/\s+/g, ' ').trim()), 'paid count text');
     // Zip 86: the cancel-by time is a gray line only on its own day (A is later this week).
     assert((await card.locator('[data-cancel-by]').count()) === 0, 'no cancel-by line before its day');
     await ctx.close();
   });
 
-  await check('1 Book replaces "Book a court" everywhere in admin: blue Book with the arrow when a court is needed', async () => {
+  await check('1 Book replaces "Book a court" everywhere in admin: amber Book when a court is needed', async () => {
     const { ctx, page } = await openAdmin();
     await reveal(page, C.id);
-    const needing = page.locator('article.scard-r2 [data-court-need]');
+    const needing = page.locator('article.hw-openrow [data-court-need]');
     assert((await needing.count()) >= 1, 'a card that needs a court has the Book cell');
-    const a = needing.first().locator('a');
-    assert((await a.evaluate((e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim())) === 'Book' && (await a.locator('svg').count()) === 1, 'Book with an arrow');
+    const a = needing.first();
+    assert((await a.locator('span:not(.sr-only)').innerText()).trim() === 'Book' && (await a.locator('.gd-court-ic').count()) === 1, 'the court drawing and Book');
     assert((await a.getAttribute('target')) === '_blank', 'opens CourtReserve in a new tab');
     // Cards that already have a court show the cancel time instead.
     assert((await (await reveal(page, A.id)).locator('[data-court-need]').count()) === 0, 'booked game has no Book cell');
@@ -209,29 +205,29 @@ async function main() {
     await ctx.close();
   });
 
-  await check('1 Holiday: faint tab under the card with an outlined Yes; confirmed becomes plain "Name ✓"; Undo is in the gear menu', async () => {
+  await check('1 Holiday: a line in the row with an outlined Yes; confirmed becomes plain "Name ✓"; Undo is in the gear menu', async () => {
     const { ctx, page } = await openAdmin();
     const card = await reveal(page, holidayGame.id);
     await card.scrollIntoViewIfNeeded();
-    const tabEl = page.locator(`#session-${holidayGame.id} ~ .r2-holiday-row .r2-holiday-tab`);
+    const tabEl = page.locator(`#session-${holidayGame.id} .r2-holiday-row .r2-holiday-tab`);
     assert((await tabEl.count()) === 1, 'tab under the card');
     const cb = await card.boundingBox();
     const tb = await tabEl.boundingBox();
-    assert(tb.y >= cb.y + cb.height - 2 && tb.x + tb.width <= cb.x + cb.width + 1 && tb.x + tb.width > cb.x + cb.width * 0.8, `tab is below the card, toward the right ${JSON.stringify([cb, tb])}`);
+    assert(tb.y > cb.y + 60 && tb.y + tb.height <= cb.y + cb.height && tb.x + tb.width <= cb.x + cb.width + 1, `a line inside the game's row ${JSON.stringify([cb, tb])}`);
     assert((await tabEl.innerText()).includes('hours confirmed?'), 'wording');
     const yes = tabEl.locator('.r2-yes');
     assert((await yes.innerText()) === 'Yes' && parseFloat(await yes.evaluate((e) => getComputedStyle(e).borderTopWidth)) >= 1, 'outlined Yes');
     await yes.click();
     await page.waitForTimeout(600);
-    assert((await page.locator(`#session-${holidayGame.id} ~ .r2-holiday-row`).count()) === 0, 'tab gone');
-    const done = page.locator(`#session-${holidayGame.id} ~ .r2-holiday-done`);
+    assert((await page.locator(`#session-${holidayGame.id} .r2-holiday-row`).count()) === 0, 'tab gone');
+    const done = page.locator(`#session-${holidayGame.id} .r2-holiday-done`);
     assert((await done.innerText()).replace(/\s+/g, ' ').includes(`${holidayGame.holiday} ✓`), 'faint "Name ✓"');
     assert((await done.locator('button').count()) === 0, 'no button, no tab');
     assert((await dash()).sessions.find((s) => s.id === holidayGame.id).holidayHoursOk === true, 'saved');
     await card.locator('.game-menu .icon-round').click();
     await page.locator('[data-holiday-undo]').click();
     await page.waitForTimeout(600);
-    assert((await page.locator(`#session-${holidayGame.id} ~ .r2-holiday-row .r2-holiday-tab`).count()) === 1, 'Undo from the gear brings the tab back');
+    assert((await page.locator(`#session-${holidayGame.id} .r2-holiday-row .r2-holiday-tab`).count()) === 1, 'Undo from the gear brings the tab back');
     await ctx.close();
   });
 
@@ -377,9 +373,9 @@ async function main() {
       const seq = await page.evaluate(() => {
         const out = [];
         let label = null;
-        for (const el of document.querySelector('section[aria-labelledby="sessions-title"]').children) {
+        for (const el of document.querySelectorAll('section[aria-labelledby="sessions-title"] :is(.week-break, .hw-row)')) {
           if (el.classList.contains('week-break')) label = el.querySelector('h3')?.textContent.trim();
-          else if (el.matches('.r2-wrap, .hv2-open, .hv2-shortwrap, article.scard')) out.push({ label, open: !!el.querySelector('article.scard') || el.matches('article.scard') });
+          else out.push({ label, open: el.matches('article') });
         }
         return out;
       });
@@ -404,8 +400,8 @@ async function main() {
       const r = await page.evaluate(() => {
         const q = (s) => document.querySelector(s).getBoundingClientRect();
         const vw = document.documentElement.clientWidth;
-        const v = [...document.querySelectorAll('.topbar-btn')].find((b) => b.textContent.includes('View as')).getBoundingClientRect();
-        const m = q('.topbar .mode-btn');
+        const v = q('.topbar .mode-btn[data-view-as]');
+        const m = q('.topbar .mode-btn:not([data-view-as])');
         const t = q('.topbar .today');
         return { vw, sw: document.documentElement.scrollWidth, v, m, t, right: Math.max(v.right, m.right, t.right) };
       });
@@ -439,24 +435,22 @@ async function main() {
       assert((await page.locator('.hv2-open').count()) === n0 && (await page.locator(`article#session-${id}`).count()) === 1, 'the card expanded again');
       // Tapping words on the card (the names) and an empty footer corner folds it too.
       // Zip 113: the players row (balls, then names when anyone is in) is always drawn; an empty game has no names line.
-      await page.locator(`article#session-${id} .players-line`).first().click();
+      await page.locator(`article#session-${id} .hw-names`).first().click();
       await page.waitForTimeout(350);
       assert((await page.locator(`article#session-${id}`).count()) === 0, 'tapping the names folds it');
       await page.locator(`div#session-${id}`).click();
       await page.waitForTimeout(350);
-      // Zip 86: the footer is .r86-foot and its paid pill stretches to the next button, so the empty space is the gap after the paid pill.
-      const fb = await page.locator(`article#session-${id} .r86-foot`).boundingBox();
-      const pb = await page.locator(`article#session-${id} .r86-paid`).boundingBox();
-      await page.locator(`article#session-${id} .r86-foot`).click({ position: { x: pb.x + pb.width - fb.x + 3, y: pb.y + pb.height / 2 - fb.y } });
+      // The time is not a button either: a tap on it folds the game.
+      await page.locator(`article#session-${id} .hw-time`).click();
       await page.waitForTimeout(350);
-      assert((await page.locator(`article#session-${id}`).count()) === 0, 'tapping the footer\'s empty gap folds it');
+      assert((await page.locator(`article#session-${id}`).count()) === 0, 'tapping the time folds it');
       await page.locator(`div#session-${id}`).click();
       await page.waitForTimeout(350);
       // Controls do their own job and never fold the card: the gear, In/Out, the court switch.
       const card = page.locator(`article#session-${id}`);
       await card.locator('.game-menu .icon-round').click();
       await page.keyboard.press('Escape');
-      await card.locator('.r86-paid').click();
+      await card.locator('.hw-paid').click();
       await page.getByRole('dialog').waitFor();
       await page.keyboard.press('Escape');
       await page.waitForTimeout(350);
@@ -466,7 +460,7 @@ async function main() {
       const lid = (await later.getAttribute('data-session'));
       await later.click();
       await page.waitForTimeout(350);
-      assert((await page.locator(`article#session-${lid} .r86-foot`).count()) === 1, 'a later-week game opens with its footer');
+      assert((await page.locator(`article#session-${lid} .hw-btns`).count()) === 1, 'a later-week game opens with its footer');
       await ctx.close();
     }
   });
@@ -481,7 +475,7 @@ async function main() {
         const wide = await page.evaluate(() => [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > document.documentElement.clientWidth + 1 && getComputedStyle(e).position !== 'fixed' && !e.closest('.week-break, .tabbar, .hv2-short')).slice(0, 4).map((e) => `${e.tagName}.${e.className}`));
         assert(wide.length === 0, `Home ${w} ${scheme} big=${big} overflow from ${wide}`);
         // Cards: nothing inside runs past its card edge.
-        const out = await page.evaluate(() => [...document.querySelectorAll('.scard-r2')].flatMap((c) => { const cb = c.getBoundingClientRect(); return [...c.querySelectorAll('.r86-foot *, .r2-top *')].filter((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && (b.right > cb.right + 1 || b.left < cb.left - 1) && !e.closest('.menu-pop'); }).slice(0, 2).map((e) => `${e.tagName}.${e.className}`); }));
+        const out = await page.evaluate(() => [...document.querySelectorAll('.hw-row')].flatMap((c) => { const cb = c.getBoundingClientRect(); return [...c.querySelectorAll('.hw-main *')].filter((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && (b.right > cb.right + 1 || b.left < cb.left - 1) && !e.closest('.menu-pop'); }).slice(0, 2).map((e) => `${e.tagName}.${e.className}`); }));
         assert(out.length === 0, `card cut off at ${w} big=${big} ${out}`);
         for (const t of ['Money', 'Players', 'History', 'Settings']) {
           await tab(page, t);
@@ -498,7 +492,7 @@ async function main() {
 
   await check('L tap targets: every button and link on the new Home card and Money list is at least 44 px to tap', async () => {
     const { ctx, page } = await openAdmin();
-    const small = await page.evaluate(() => [...document.querySelectorAll('.scard-r2 button, .scard-r2 a, .r2-holiday-tab button')].filter((e) => !e.closest('.menu-pop')).map((e) => {
+    const small = await page.evaluate(() => [...document.querySelectorAll('.hw-openrow button, .hw-openrow a')].filter((e) => !e.closest('.menu-pop')).map((e) => {
       // An invisible ::before pseudo-element extends the tap area: measure the area a finger can hit.
       const b = e.getBoundingClientRect();
       const pb = getComputedStyle(e, '::before');

@@ -73,7 +73,7 @@ const cutOrBroken = (page, sel) =>
         for (const scheme of ['light', 'dark']) {
           const { page, ctx, errors } = await b.adminHome({ width, scheme });
           const head = flat(await page.locator('[data-tm86-status]').textContent());
-          assert(head === 'Payments · pay by Mon 7 PM', `status line: ${head}`);
+          assert(head === 'Payments · pay by Mon 7:00 PM', `status line: ${head}`);
           assert(flat(await page.locator('[data-tm-stage]').textContent()) === '4 unpaid', 'the pill');
           await page.locator('[data-tm-home-toggle]').click();
           await page.waitForTimeout(300);
@@ -81,7 +81,7 @@ const cutOrBroken = (page, sel) =>
           assert((await page.locator('[data-tm-steps="1"] .tm87-done').count()) === 1, 'Sign up done');
           assert((await page.locator('[data-tm-steps="1"] [aria-current="step"]').textContent()).includes('Payments'), 'Payments current');
           const when = flat(await page.locator('[data-tm86-when]').textContent());
-          assert(when.startsWith('TUE1DEC7:30 to 10 PM2 courts · Locked doubles · $18'), `When: ${when}`);
+          assert(when.startsWith('TUE1DEC7:30 to 10:00 PM2 courts · Locked doubles · $18'), `When: ${when}`);
           assert(!/pay by/.test(when), 'no pay by in When');
           const tickets = flat(await page.locator('.tm86-grid [data-tm-tickets]').textContent());
           // Zip 87: Players (was Tickets), of everyone who can make the date (10), not the plan's 8.
@@ -161,7 +161,7 @@ const cutOrBroken = (page, sel) =>
       for (const scheme of ['light', 'dark']) {
         for (const width of [320, 390, 420]) {
           const { page, ctx, errors } = await b.adminHome({ width, scheme });
-          const first = page.locator('.scard86').first();
+          const first = page.locator('.hw-openrow').first();
           assert((await first.getAttribute('data-me-in')) === 'yes', 'In');
           // Round 2: no green stripe on the left, In or Out (the floating frame only).
           const lb = await first.evaluate((e) => [getComputedStyle(e).borderLeftWidth, getComputedStyle(e).borderTopWidth]);
@@ -171,23 +171,16 @@ const cutOrBroken = (page, sel) =>
           assert((await page.locator('.court-switch').count()) === 0, 'no 3-way switch on Home');
           // No card has the focus when Home opens (the old green or lime ring).
           assert(await page.evaluate(() => !document.activeElement || !document.activeElement.closest('.scard, .hv2-short')), 'a card has the focus on load');
-          // Bottom row: 44 px, one line.
-          const foot = await first.locator('.r86-paid, .r86-court, .r86-book, .r86-dir').evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().height > 0).map((e) => [Math.round(e.getBoundingClientRect().height), Math.round(e.getBoundingClientRect().top)]));
-          assert(foot.length === 3 && foot.every(([h]) => h === 44) && new Set(foot.map(([, t]) => t)).size === 1, `foot ${JSON.stringify(foot)}`);
-          assert(flat(await first.locator('.r86-paid').textContent()) === '3 of 3 paid', 'paid pill');
-          assert(flat(await first.locator('.r86-court').textContent()) === 'Court 4', 'court 4');
-          // Balls and names on one line (when they fit, 390 and up).
-          if (width >= 390) {
-            const tops = await first.locator('.cl-players .players-top, .cl-players .names-line').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2)));
-            assert(Math.abs(tops[0] - tops[1]) <= 12, `balls and names ${tops}`);
-          }
-          const second = page.locator('.scard86').nth(1);
+          // Zip 197: the court and paid buttons, 48 px, one line.
+          const foot = await first.locator('.hw-btns .hw-btn').evaluateAll((els) => els.map((e) => [Math.round(e.getBoundingClientRect().height), Math.round(e.getBoundingClientRect().top)]));
+          assert(foot.length === 2 && foot.every(([h]) => h === 48) && new Set(foot.map(([, t]) => t)).size === 1, `foot ${JSON.stringify(foot)}`);
+          assert(flat(await first.locator('.hw-paid').textContent()) === '$3/3', 'paid pill');
+          assert(flat(await first.locator('.hw-court').textContent()) === '4', 'court 4');
+          const second = page.locator('.hw-openrow').nth(1);
           assert(flat(await second.locator('.r86-status').textContent()) === 'Not booked', 'Not booked');
           assert(flat(await second.locator('.r86-inout').textContent()) === 'Out', 'Out');
           assert((await second.getAttribute('data-me-in')) === null, 'Out');
-          const border = await second.evaluate((e) => getComputedStyle(e).borderTopStyle);
-          assert(border === 'solid', `no dashed outline (${border})`);
-          const bad = await cutOrBroken(page, '.scard86');
+          const bad = await cutOrBroken(page, '.hw-openrow');
           assert(bad.length === 0, `cards at ${width} ${scheme}: ${bad.join('; ')}`);
           await b.noWider(page, `cards ${width} ${scheme}`);
           await page.screenshot({ path: path.join(SHOTS, `B-cards-${width}-${scheme}.png`), fullPage: true });
@@ -197,7 +190,7 @@ const cutOrBroken = (page, sel) =>
       }
       // The taps: Booked -> Not booked, then Undo: nothing saved.
       const { page, ctx } = await b.adminHome({ width: 390 });
-      const first = page.locator('.scard86').first();
+      const first = page.locator('.hw-openrow').first();
       const id = (await first.getAttribute('id')).replace('session-', '');
       const undo = (await b.call('GET', '/api/admin/dashboard')).adminUndo === true;
       await first.locator('.r86-status').click();
@@ -232,26 +225,26 @@ const cutOrBroken = (page, sel) =>
       assert(/400/.test(refused), `waitlist refused (${refused})`);
       // The quick court picker (Zip 87: the venue's court map, as in Add / Edit game): Court 4 opens it; one tap on 7 saves (after the Undo
       // window), Clear clears.
-      await first.locator('.r86-court').click();
+      await first.locator('.hw-court').click();
       await page.waitForTimeout(500);
       assert((await page.locator('[data-court-map="pick"] [data-court-cell]').count()) === 16, '16 courts on the map');
       assert((await page.locator('[data-court-map="pick"]').textContent()).includes('ENTRANCE'), 'the venue map');
       assert((await page.locator('[data-court-map="pick"] [data-court-cell="4"]').getAttribute('aria-pressed')) === 'true', 'court 4 lit');
       assert(flat(await page.locator('[data-court-map="pick"] .cm-title').textContent()).startsWith('Court for '), 'the title');
       await page.locator('[data-court-map="pick"] [data-court-cell="7"]').click();
-      assert(flat(await first.locator('.r86-court').textContent()) === 'Court 7', 'Court 7 at once');
+      assert(flat(await first.locator('.hw-court').textContent()) === '7', 'Court 7 at once');
       await page.waitForTimeout(7000);
       s1 = (await b.call('GET', '/api/admin/dashboard')).sessions.find((x) => x.id === id);
       assert(s1.courtNum === 7, `court 7 saved (${s1.courtNum})`);
       if (undo) {
-        await first.locator('.r86-court').click();
+        await first.locator('.hw-court').click();
         await page.waitForTimeout(500);
         assert(flat(await page.locator('[data-court-map="pick"] [data-court-clear]').textContent()) === 'Clear', 'Clear');
         await page.locator('[data-court-map="pick"] [data-court-clear]').click();
-        assert(flat(await first.locator('.r86-court').textContent()) === 'Court ?', 'Court ? at once');
+        assert(flat(await first.locator('.hw-court').textContent()) === '?', 'Court ? at once');
         await page.locator('.toast-action').click();
         await page.waitForTimeout(6500);
-        assert(flat(await first.locator('.r86-court').textContent()) === 'Court 7', 'Undo keeps Court 7');
+        assert(flat(await first.locator('.hw-court').textContent()) === '7', 'Undo keeps Court 7');
         s1 = (await b.call('GET', '/api/admin/dashboard')).sessions.find((x) => x.id === id);
         assert(s1.courtNum === 7, 'Undo: nothing saved');
       }
@@ -292,9 +285,9 @@ const cutOrBroken = (page, sel) =>
         const { page, ctx } = await b.adminHome({ width: 390 });
         await page.addStyleTag({ content: `html { font-size: ${size} !important; }` });
         await page.waitForTimeout(400);
-        const w = await page.locator('.scard86 .tile').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)));
-        assert(w.length >= 2 && w.every((x) => x <= 56), `tiles at ${size}: ${w}`);
-        const tag = await page.locator('.scard86 .day-tag').first().evaluate((e) => [e.scrollWidth, e.clientWidth]);
+        const w = await page.locator('.hw-openrow .tile').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)));
+        assert(w.length >= 2 && w.every((x) => x === 66), `tiles at ${size}: ${w}`);
+        const tag = await page.locator('.hw-openrow .day-tag').first().evaluate((e) => [e.scrollWidth, e.clientWidth]);
         assert(tag[0] <= tag[1] + 1, `TONIGHT fits at ${size}: ${tag}`);
         await page.screenshot({ path: path.join(SHOTS, `C-tile-${size.replace('%', '')}.png`) });
         await ctx.close();
@@ -306,7 +299,7 @@ const cutOrBroken = (page, sel) =>
       const { page, ctx } = await b.adminHome({ width: 390 });
       const row = page.locator('[data-tour-row="admin"]');
       assert((await row.count()) === 1, 'one row');
-      assert(flat(await row.textContent()) === 'TUE1DECTournamentThe Cold Open7:30 to 10 PM · 6 of 10 locked in', flat(await row.textContent()));
+      assert(flat(await row.textContent()) === 'TUE1DECTournamentThe Cold Open7:30 to 10:00 PM · 6 of 10 locked in', flat(await row.textContent()));
       assert((await row.locator('button').count()) === 0, 'no button');
       await ctx.close();
     });
@@ -367,7 +360,7 @@ const cutOrBroken = (page, sel) =>
           const { page, ctx, errors } = await b.adminHome({ width, scheme });
           await page.locator('[data-tm-home-toggle]').click();
           await page.waitForTimeout(400);
-          const bad = await cutOrBroken(page, '.tm86, .scard86, [data-tour-row]');
+          const bad = await cutOrBroken(page, '.tm86, .hw-openrow, [data-tour-row]');
           assert(bad.length === 0, `skin ${width} ${scheme}: ${bad.join('; ')}`);
           await b.noWider(page, `skin ${width} ${scheme}`);
           await page.screenshot({ path: path.join(SHOTS, `G-skin-${width}-${scheme}.png`), fullPage: true });

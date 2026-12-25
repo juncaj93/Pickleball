@@ -6,7 +6,7 @@
  *      lights BOTH courts and says "Court map. Your game is on Courts 15 and 16."; no card anywhere says "1 court".
  *   B  The game in 2 days (2 courts, no numbers yet) shows only the "2 courts" label.
  *   C  Larger Text (125% and 150%): the card still fits (nothing wider than the screen, the label inside the card).
- *   D  Organizer: the card reads "Court 15+16"; Edit game has the Courts 1 | 2 choice on 2.
+ *   D  Organizer: the court button reads "15+16"; Edit game has the Courts 1 | 2 choice on 2.
  *   E  Vic drops out (8 to 7): admin Home shows the Telegram it would send ("... is down to 7. Cancel the second court and tell the group.").
  */
 const path = require('node:path');
@@ -113,12 +113,12 @@ async function main() {
     }
   });
 
-  await check('D organizer: the card reads "Court 15+16" and "2 courts"; Edit game shows Courts on 2', async () => {
+  await check('D organizer: the court button reads "15+16", no "2 courts" line (Zip 197); Edit game shows Courts on 2', async () => {
     const a = await w.adminHome({ width: 393 });
-    const btn = a.page.locator('button', { hasText: 'Court 15+16' }).first();
+    const btn = a.page.locator('button.hw-court', { hasText: '15+16' }).first();
     await btn.waitFor({ timeout: 15000 });
     const card = a.page.locator('article', { has: btn }).first();
-    assert((await card.locator('[data-card-courts]').count()) === 1, 'the "2 courts" line on the organizer card');
+    assert((await card.locator('[data-card-courts]').count()) === 0 && /2 courts/.test(await card.locator('h2').textContent()), 'no "2 courts" line (a screen reader still hears it)');
     await card.screenshot({ path: path.join(SHOTS, 'D-admin-card.png') });
     await card.getByRole('button', { name: /^Game menu for/ }).click();
     await a.page.getByRole('menuitem', { name: 'Edit game' }).click();

@@ -24,7 +24,6 @@ import { Chip, ConfirmDialog, CourtIcon, CourtReserveLink, Notice, Sheet, SmsDra
 import { type CourtKind } from '../../../shared/court';
 import { type AdminCtx } from '../Admin';
 import { EditGameForm } from './onTap';
-import { SessionCardR2 } from './CardR2';
 import { QuickSheets } from './QuickTourney';
 import { reach, reminderText } from './textMenu';
 import { markTask } from './DoNowCard';
@@ -39,14 +38,6 @@ export { useAction } from './action';
 import { opTap, useAction } from './action';
 import { viewFlat, viewPrice } from '../../../shared/gameLength';
 import { PlayersSheet } from './PlayersSheet';
-
-/**
- * One organizer game card. `courtNeed` (new layout, or round 2): this game is the one "Court still needs to be booked" is
- * about, so its card says it and carries the Book button. With "Admin screens, round 2" on, the card is drawn by CardR2.tsx.
- */
-export function SessionCard({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSessionView; courtNeed?: boolean }) {
-  return <SessionCardR2 ctx={ctx} s={s} courtNeed={courtNeed} />;
-}
 
 /**
  * "Confirmed 2 of 3" on a game whose start time changed after players were in, and "Waiting on Dan" with a

@@ -150,13 +150,10 @@ export function saveLineNextMs(untilMs: number, nowMs: number): number {
   return nowMs + (rest === 0 ? step : rest) + 1;
 }
 
-/** "7:00 PM" to "7 PM" (the card's short clock; shared/tournamentCard.ts has the organizer's copy). */
-const clockShort = (s: string): string => s.replace(/:00(?=\s?[AP]M)/g, '');
-
 /**
  * The player's card while they can lock in (picture 1, C2), for a tournament with an early bird: before the deadline the button strikes the
  * regular price ("Lock in · ~~$20~~ $18") and the line under the buttons counts down ("Save $2 for 2 more days", gold on the last day); after
- * it, "Lock in · $20" and "Pay by Mon 7 PM". The strike only on a ticket with nothing on it yet (credit used part: the button shows what is
+ * it, "Lock in · $20" and "Pay by Mon 7:00 PM". The strike only on a ticket with nothing on it yet (credit used part: the button shows what is
  * left, plain). Null: no early bird (the card exactly as before).
  */
 export function earlyCardOf(
@@ -171,5 +168,5 @@ export function earlyCardOf(
   if (empty && k.priceCents === e.earlyCents && e.earlyCents < e.regularCents) {
     return { strikeCents: e.regularCents, line: saveLine(e.regularCents - e.earlyCents, Date.parse(e.until), nowMs, tz) };
   }
-  return { strikeCents: null, line: k.payBy ? { text: `Pay by ${clockShort(payByWords(k.payBy))}`, gold: false } : null };
+  return { strikeCents: null, line: k.payBy ? { text: `Pay by ${payByWords(k.payBy)}`, gold: false } : null };
 }

@@ -178,7 +178,7 @@ async function main() {
     return p;
   }
   const viewAs = async (page) => {
-    await page.locator('.topbar-btn', { hasText: 'View as' }).click();
+    await page.locator('.mode-btn[data-view-as]').click();
     await page.locator('.name-grid button', { hasText: /^Vic$/ }).click();
   };
   const clean = async (page) => {

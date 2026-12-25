@@ -5,11 +5,8 @@
  *
  * The preview's calm world on a local server, the clock on Thu Dec 3, 2026, 10:00 AM Eastern. The calendar is the stages' FAKE one (made from
  * the world's own games); the Telegrams are the preview's visible fake.
- *   A  Zip 121b: the tile badge (green check, blue hourglass, gray hourglass) on folded rows and open cards, no old circle; no Booked
- *      words, no In or Out for him (auto-in); the open card: the folded row's tile with the time and "2 HR" under it, [3 of 4] [Court 4 /
- *      Book / Opens 12/8] [gear] in one row (equal widths, 44 px), the balls and the names at the pill's left edge, no directions button
- *   K  Zip 121b: every width, scheme and text size (100 / 125 / 150 / 200 %): nothing cut, nothing overlapping, 320 stacks the pill and the
- *      button beside the tile (pictures: layout-<width>-<scheme>-<size>.png)
+ *   A  Home rows since Zip 197: no badge, no length; the open row's court / Book / opens button, paid button and gear (69, 69 and 44 by 48 px),
+ *      the names under them; no Booked words, no In or Out for him (auto-in). Every width and text size: e2e/zip197.cjs.
  *   B  a game made from a booking: Booked, its court, Alex in
  *   C  Fix time: the usual Change time (the end moves too), then the Moved text; the card goes
  *   D  No court booked: Cancel opens the usual Cancel sheet (nothing canceled here), Keep and Remind me hide the card
@@ -87,35 +84,19 @@ async function sweep(b, name, { clips = [] } = {}) {
   mkdirSync(SHOTS, { recursive: true });
   const b = await boot({ name: 'zip121', port: Number(process.env.E2E_PORT) || 5521, seedIso: '2026-12-03T14:00:00.000Z', nowMs: NOW });
   try {
-    await check('A tile badges (green, blue, gray), the open card layout, Court / Book / Opens', async () => {
+    await check('A Home rows (Zip 197): no badge, no In pill, the court / Book / opens button, the paid button and the gear', async () => {
       const r = await b.stage('zip121_icons');
       assert(r.ok, `stage: ${JSON.stringify(r)}`);
       // Thu Dec 10 (booked, Court 2) with five in: Parker, Quinn, Rowan, Sage and Alex (Alex's picture).
       const dec10 = (await b.call('GET', '/api/admin/dashboard')).sessions.find((x) => x.startsAt.startsWith('2026-12-11T01'));
       for (const n of ['Parker', 'Quinn', 'Rowan', 'Sage', 'Alex']) await (await b.phone(n)).post(`/api/sessions/${dec10.id}/join`, {});
       const { page, errors, ctx } = await b.adminHome({ width: 420, height: 1600 });
-      // Zip 121b: the status is a 22 px badge on the date tile's corner (folded rows and open cards), never the old circle.
-      assert((await count(page, '.cr-circle')) === 0, 'no old status circle anywhere');
-      assert((await count(page, '[data-cr-status="booked"]')) >= 2, 'green checks');
-      assert((await count(page, '[data-cr-status="needs"]')) === 1, 'one blue hourglass (the one game not booked inside the window)');
-      assert((await count(page, '[data-cr-status="later"]')) >= 1, 'a gray hourglass past the window');
-      assert((await count(page, '.hv2-short[data-cr] .cr-tilebox > [data-cr-badge]')) >= 2, 'the folded rows carry the badge on the tile corner');
-      assert((await count(page, '.tile [data-cr-badge]')) === 0, 'never inside a tile (a TONIGHT or TOMORROW tile clips what is inside it)');
-      const fb = await page.locator('.hv2-short[data-cr] .cr-tilebox').first().evaluate((w) => {
-        const t = w.querySelector('.tile').getBoundingClientRect();
-        const b = w.querySelector('[data-cr-badge]').getBoundingClientRect();
-        const m = w.closest('.hv2-short').querySelector('.hv2-main').getBoundingClientRect();
-        return { w: b.width, out: b.right > t.right && b.top < t.top, clear: b.right <= m.left + 0.5 };
-      });
-      assert(Math.round(fb.w) === 22 && fb.out && fb.clear, `folded badge: 22 px, past the corner, clear of the words: ${JSON.stringify(fb)}`);
-      assert((await count(page, '.hv2-short[data-cr] .hv2-side [data-cr-badge], .hv2-short[data-cr] .hv2-side')) === 0, 'nothing left at the right of a folded row');
-      assert((await count(page, '.hv2-pill.sw-booked, .hv2-pill.sw-not_booked, [data-status]')) === 0, 'no Booked / Not booked words, no court switch');
-      assert((await count(page, '.hv2-in, [data-inout="in"]')) === 0, 'no In pill');
-      assert((await count(page, '.cr-out-tag, [data-inout="out"], [data-inout]')) === 0, 'no In or Out for him at all (auto-in)');
-      assert((await count(page, 'button [data-cr-badge], button[data-cr-badge], a [data-cr-badge]')) === 0, 'the badge is not a button');
-      // Open the blue (needs) and gray (later) games too.
+      // Zip 197 (Alex): no court badge on admin Home's date boxes, no length and no "2 courts" line.
+      assert((await count(page, '[data-cr-badge], .cr-circle, [data-card-length], [data-card-courts]')) === 0, 'no badge, no length, no "2 courts"');
+      assert((await count(page, '[data-status], [data-inout], .cr-out-tag')) === 0, 'no court switch, no In or Out for him at all (auto-in)');
+      // Open the needs and later games too.
       const book = await openRow(page, r.yellow);
-      const grayId = await page.locator('.hv2-short:has([data-cr-status="later"])').first().getAttribute('data-session');
+      const grayId = await page.locator('.hv2-short', { hasText: 'Booking opens' }).first().getAttribute('data-session');
       const gray = await openRow(page, grayId);
       const green = await openRow(page, dec10.id);
       const names = flat(await green.locator('.names-line').innerText());
@@ -128,61 +109,36 @@ async function sweep(b, name, { clips = [] } = {}) {
             const r = e.getBoundingClientRect();
             return { x: r.left, y: r.top, w: r.width, h: r.height, r: r.right, b: r.bottom };
           };
-          const badge = c.querySelector('[data-cr-badge]');
-          const cs = (sel, prop) => {
-            const e = c.querySelector(sel);
-            return e ? getComputedStyle(e)[prop] : null;
-          };
+          const court = c.querySelector('.hw-court')?.cloneNode(true);
+          court?.querySelectorAll('.sr-only').forEach((x) => x.remove());
           return {
-            tile: box('.cr-tilecol .tile'), badge: box('[data-cr-badge]'), time: c.querySelector('.cr-tilecol [data-card-time]')?.textContent?.trim(),
-            len: c.querySelector('.cr-tilecol [data-card-length]')?.textContent?.trim(), paid: box('[data-paid-cell]'), court: box('.cr-court > :is(.r86-court, .r86-book, .cr-opens)'),
-            gear: box('.cr-gear .icon-round'), balls: box('.cr-body .players-top'), names: box('.cr-body .names-line'),
-            paidText: c.querySelector('[data-paid-cell] .r86-paid-text')?.textContent?.trim(), paidLabel: c.querySelector('[data-paid-cell]')?.getAttribute('aria-label'),
-            mark: c.querySelector('[data-paid-cell] .r86-paid-mark')?.textContent?.trim(),
-            // The words on the button (the screen-reader-only words left out).
-            courtText: (() => {
-              const e = c.querySelector('.cr-court > :is(.r86-court, .r86-book, .cr-opens)')?.cloneNode(true);
-              e?.querySelectorAll('.sr-only').forEach((x) => x.remove());
-              return e?.textContent?.replace(/\s+/g, ' ').trim();
-            })(),
-            opensSr: c.querySelector('.cr-opens .sr-only')?.textContent?.trim() ?? null,
-            courtBg: cs('.cr-court .r86-court, .cr-court .btn, .cr-court .cr-opens', 'backgroundColor'), badgeBg: badge ? getComputedStyle(badge).backgroundColor : null,
-            opensOpacity: cs('.cr-opens', 'opacity'), gearRadius: cs('.cr-gear .icon-round', 'borderTopLeftRadius'), dirs: c.querySelectorAll('[data-court-directions], .r86-dir').length,
-            when: c.querySelectorAll('.cr-when').length, fit: c.querySelector('.cr-top')?.getAttribute('data-fit') ?? 'wide',
+            tile: box('.hw-date .tile'), time: c.querySelector('[data-card-time]')?.textContent?.trim(), paid: box('[data-paid-cell]'), court: box('.hw-court'), gear: box('.hw-gear .icon-round'),
+            when: box('.hw-when'), balls: box('.hw-balls .dots'), names: box('.names-line'), paidText: c.querySelector('[data-paid-cell]')?.textContent?.trim(),
+            paidLabel: c.querySelector('[data-paid-cell]')?.getAttribute('aria-label'), courtText: court?.textContent?.replace(/\s+/g, ' ').trim(),
+            opensSr: c.querySelector('[data-cr-opens] .sr-only')?.textContent?.trim() ?? null, icon: !!c.querySelector('.hw-court .gd-court-ic'), dirs: c.querySelectorAll('[data-court-directions], .r86-dir').length,
           };
         });
-      const folded = await page.locator('.hv2-short[data-cr] .tile').first().boundingBox();
       for (const [name, card, re, kind] of [
-        ['green', green, /^Court \d+$/, 'booked'],
-        ['blue', book, /^Book$/, 'needs'],
-        ['gray', gray, /^Opens \d{1,2}\/\d{1,2}$/, 'later'],
+        ['booked', green, /^\d+$/, 'booked'],
+        ['needs', book, /^Book$/, 'needs'],
+        ['later', gray, /^\d{1,2}\/\d{1,2}$/, 'later'],
       ]) {
         const g = await geo(card);
         const at = `${name}: ${JSON.stringify(g)}`;
-        assert(g.fit === 'wide', `one row at 420 (${at})`);
-        assert(Math.abs(g.tile.w - folded.width) <= 0.5 && Math.abs(g.tile.h - folded.height) <= 0.5, `the tile is the folded row's size (${at})`);
-        assert(Math.round(g.badge.w) === 22 && g.badge.r > g.tile.r && g.badge.y < g.tile.y, `22 px badge sticking out past the tile's top right corner (${at})`);
-        assert(/^\d{1,2}(:\d{2})? (AM|PM)$/.test(g.time) && /^(1|1\.5|2|2\.5|3) HR$/.test(g.len), `the time and the short length under the tile (${at})`);
-        assert(g.when === 0, `no "8 PM · 2 hours" line beside the tile (${at})`);
-        assert(/^\d+ of \d+$/.test(g.paidText) && g.mark === '$' && /^\d+ of \d+ paid\. Open the players list\.$/.test(g.paidLabel), `"3 of 4" with the $ (the word paid only read out) (${at})`);
-        assert(re.test(g.courtText), `the court button says ${re} (${at})`);
-        assert(Math.abs(g.paid.w - g.court.w) <= 1, `pill and button the same width (${at})`);
-        for (const k of ['paid', 'court', 'gear']) assert(Math.abs(g[k].h - 44) <= 0.5, `${k} 44 px tall (${at})`);
-        assert(Math.abs(g.gear.w - 44) <= 0.5 && g.gearRadius === '12px', `the gear is a 44 px rounded square (${at})`);
-        assert(Math.abs(g.paid.y - g.court.y) <= 0.5 && Math.abs(g.paid.y - g.gear.y) <= 0.5, `pill, button and gear on one row (${at})`);
-        assert(g.paid.r <= g.court.x && g.court.r <= g.gear.x, `nothing overlaps (${at})`);
-        assert(Math.abs(g.balls.x - g.paid.x) <= 1 && g.balls.y >= g.paid.b, `the balls under the pill, same left edge (${at})`);
-        if (g.names) assert(Math.abs(g.names.x - g.paid.x) <= 1, `the names start at the pill's left edge (${at})`);
+        assert(Math.abs(g.tile.w - 66) <= 0.5 && Math.abs(g.tile.h - 66) <= 0.5, `the 66 px date box (${at})`);
+        assert(/^\d{1,2}:\d{2} (AM|PM)$/.test(g.time), `the time with its minutes (${at})`);
+        assert(/^\$\d+\/\d+$/.test(g.paidText) && /^\d+ of \d+ paid\. Open the players list\.$/.test(g.paidLabel), `"$ 3/4", the words read out (${at})`);
+        assert(re.test(g.courtText) && g.icon, `the court drawing and ${re} (${at})`);
+        assert(Math.abs(g.court.w - 69) <= 0.5 && Math.abs(g.paid.w - 69) <= 0.5 && Math.abs(g.gear.w - 44) <= 0.5, `69, 69 and 44 px wide (${at})`);
+        for (const k of ['paid', 'court', 'gear']) assert(Math.abs(g[k].h - 48) <= 0.5 && Math.abs(g[k].y - g.court.y) <= 0.5, `${k} 48 px tall, one row (${at})`);
+        assert(Math.abs(g.paid.x - g.court.r - 6) <= 0.5 && Math.abs(g.gear.x - g.paid.r - 6) <= 0.5, `6 px between them (${at})`);
+        assert(g.balls.r <= g.court.x && g.balls.w <= 83.5, `the balls end before the buttons (${at})`);
+        if (g.names) assert(Math.abs(g.names.x - g.when.x) <= 1 && g.names.y >= g.court.b - 0.5, `the names under it all, from the time's left edge (${at})`);
         assert(g.dirs === 0, `no directions button on the open card (${at})`);
-        // The badge's color is the button's color: green Court, blue Book, gray Opens.
-        assert(g.badgeBg === g.courtBg, `badge ${g.badgeBg} = button ${g.courtBg} (${at})`);
-        assert(kind !== 'later' || Number(g.opensOpacity) <= 0.55, `Opens is faded (${at})`);
-        assert(kind !== 'later' || /^Booking opens [A-Z][a-z]{2} \d{1,2}$/.test(g.opensSr), `Opens reads "Booking opens Dec 8" (${at})`);
-        // The badge stays clear of the pill (it sticks out into the gap only).
-        assert(g.badge.r <= g.paid.x + 0.5, `the badge does not touch the pill (${at})`);
+        assert(kind !== 'later' || /^Booking opens [A-Z][a-z]{2} \d{1,2}$/.test(g.opensSr), `reads "Booking opens Dec 8" (${at})`);
       }
-      // Opens is not a button: not in the tab order, nothing to tap.
-      assert((await gray.locator('.cr-opens').evaluate((e) => e.tagName === 'SPAN' && e.tabIndex < 0 && !e.closest('button, a'))), 'Opens is not tappable');
+      // The opens date is not a button: not in the tab order, nothing to tap.
+      assert((await gray.locator('[data-cr-opens]').evaluate((e) => e.tagName === 'SPAN' && e.tabIndex < 0 && !e.closest('button, a'))), 'the opens date is not tappable');
       // The 5 names fit on one line at 420 and at 390.
       for (const width of [420, 390]) {
         await page.setViewportSize({ width, height: 1600 });
@@ -194,90 +150,12 @@ async function sweep(b, name, { clips = [] } = {}) {
       await ctx.close();
     });
 
-    await check('K every width, scheme and text size: the open cards never cut or overlap; 320 stacks the pill and the button beside the tile', async () => {
-      await b.stage('zip121_icons');
-      const widths = ALL ? [320, 375, 390, 420, 440] : [320, 390, 420];
-      for (const width of widths) {
-        for (const scheme of ['light', 'dark']) {
-          const p = await b.adminHome({ width, scheme, height: 1800 });
-          // Open the blue and gray games and Thu Dec 10 (the one with players).
-          const ids = await p.page.evaluate(() =>
-            [...document.querySelectorAll('.hv2-short[data-cr]')]
-              .filter((r) => r.querySelector('[data-cr-status="needs"], [data-cr-status="later"]') || r.querySelector('.day')?.textContent === '10')
-              .map((r) => r.getAttribute('data-session')),
-          );
-          for (const id of ids) await openRow(p.page, id);
-          await p.page.waitForTimeout(300);
-          for (const size of ['100%', '125%', '150%', '200%']) {
-            await p.page.evaluate((s) => (document.documentElement.style.fontSize = s), size);
-            await p.page.waitForTimeout(250);
-            await b.noWider(p.page, `cards at ${width} ${scheme} ${size}`);
-            const bad = await p.page.evaluate(() => {
-              const out = [];
-              for (const c of document.querySelectorAll('[data-r2-card][data-cr]')) {
-                const day = c.querySelector('.tile .day')?.textContent;
-                const els = [...c.querySelectorAll('[data-paid-cell], .cr-court > :is(.r86-court, .r86-book, .cr-opens), .cr-gear .icon-round, .cr-tilecol, .cr-body .players-top, [data-cr-badge]')];
-                // Cut: any visible word or icon reaching past its box (the hidden screen-reader words do not count).
-                const cut = (e) => {
-                  const box = e.getBoundingClientRect();
-                  const range = document.createRange();
-                  for (const n of e.querySelectorAll('*:not(.sr-only):not(.sr-only *)')) {
-                    const r = n.getBoundingClientRect();
-                    if (r.width && (r.left < box.left - 0.5 || r.right > box.right + 0.5)) return true;
-                  }
-                  for (const t of e.childNodes) {
-                    if (t.nodeType !== 3 || !t.textContent.trim()) continue;
-                    range.selectNodeContents(t);
-                    const r = range.getBoundingClientRect();
-                    if (r.left < box.left - 0.5 || r.right > box.right + 0.5) return true;
-                  }
-                  return false;
-                };
-                for (const e of c.querySelectorAll('[data-paid-cell], .cr-court .r86-court, .cr-court .btn, .cr-court .cr-opens'))
-                  if (cut(e)) out.push(`${day}: ${e.className} cut`);
-                // The time and the length stay inside the tile's 58 px column.
-                const col = c.querySelector('.cr-tilecol')?.getBoundingClientRect();
-                const range = document.createRange();
-                for (const e of c.querySelectorAll('.cr-tilecol [data-card-time], .cr-tilecol [data-card-length]')) {
-                  range.selectNodeContents(e);
-                  const r = range.getBoundingClientRect();
-                  if (col && (r.left < col.left - 0.5 || r.right > col.right + 0.5)) out.push(`${day}: ${e.className} runs past the tile column`);
-                }
-                const rs = els.map((e) => [e.className, e.getBoundingClientRect(), e]);
-                for (let i = 0; i < rs.length; i++)
-                  for (let j = i + 1; j < rs.length; j++) {
-                    const [a, ra, ea] = rs[i];
-                    const [bb, rb, eb] = rs[j];
-                    if (ea.contains(eb) || eb.contains(ea)) continue; // the badge belongs to the tile's block
-                    if (ra.width && rb.width && ra.left < rb.right - 0.5 && rb.left < ra.right - 0.5 && ra.top < rb.bottom - 0.5 && rb.top < ra.bottom - 0.5) out.push(`${day}: ${a} overlaps ${bb}`);
-                  }
-                const card = c.getBoundingClientRect();
-                for (const [n, r] of rs) if (r.right > card.right + 0.5 || r.left < card.left - 0.5) out.push(`${day}: ${n} outside the card`);
-              }
-              return out;
-            });
-            assert(!bad.length, `${width} ${scheme} ${size}: ${bad.join(' | ')}`);
-            if (width === 320 && size === '100%') {
-              const fits = await p.page.locator('.cr-top[data-fit]').count();
-              assert(fits >= 1, '320: the pill and the button leave the single row');
-            }
-            if (ALL || (size === '100%' && [320, 390, 420].includes(width)) || (width === 320 && size === '200%')) {
-              const sec = p.page.locator('section[aria-labelledby="sessions-title"]').first();
-              await sec.screenshot({ path: path.join(SHOTS, `layout-${width}-${scheme}-${size.replace('%', '')}.png`), animations: 'disabled' });
-            }
-          }
-          assert(!p.errors.length, `${width} ${scheme}: script errors ${p.errors.join('; ')}`);
-          await p.ctx.close();
-        }
-      }
-    });
-
     await check('B a booking on a free day makes the game: Booked, its court, Alex in', async () => {
       const r = await b.stage('zip121_created');
       assert(r.ok && r.made.length === 1, `stage: ${JSON.stringify(r)}`);
       const { page, errors, ctx } = await b.adminHome({ width: 390, height: 1400 });
       const g = await openRow(page, r.made[0]);
-      assert((await g.locator('[data-cr-status="booked"]').count()) === 1, 'booked');
+      assert((await g.getAttribute('data-court')) === 'booked', 'booked');
       assert(/Court 6/.test(flat(await g.innerText())), 'Court 6');
       assert(/Alex/.test(flat(await g.innerText())), 'Alex in');
       assert((await count(page, '[data-cr-would] li')) === 0, 'no Telegram for a made game');
@@ -291,7 +169,7 @@ async function sweep(b, name, { clips = [] } = {}) {
       const { page, errors, ctx } = await b.adminHome({ width: 390, height: 1400 });
       const c = page.locator(`[data-cr-fixed="${r.game}"]`);
       assert((await c.count()) === 1 && (await card(page, 'mismatch').count()) === 0, 'the green card, no mismatch card');
-      assert(/^Time fixed to 7:30 PM \w{3}, \w{3} \d+ · was 8 PM$/.test(flat(await c.innerText())), await c.innerText());
+      assert(/^Time fixed to 7:30 PM \w{3}, \w{3} \d+ · was 8:00 PM$/.test(flat(await c.innerText())), await c.innerText());
       assert((await c.locator('button').count()) === 1, 'only the X');
       await c.locator('.ac-x').click();
       await c.waitFor({ state: 'detached', timeout: 8000 });
@@ -391,7 +269,7 @@ async function sweep(b, name, { clips = [] } = {}) {
       const { page, errors, ctx } = await b.adminHome({ width: 390, height: 1400 });
       const lines = await page.locator('[data-cr-would] li').allInnerTexts();
       assert(lines.length === 1 && /can’t be read/.test(lines[0]), `one Telegram: ${lines}`);
-      assert((await count(page, '[data-cr-status="booked"]')) >= 2, 'the booked games stay booked');
+      assert((await count(page, '.hw-row[data-court="booked"]')) >= 2, 'the booked games stay booked');
       assert(!errors.length, errors.join('; '));
       await ctx.close();
     });
@@ -509,14 +387,14 @@ async function sweep(b, name, { clips = [] } = {}) {
             const t = flat(await row.innerText());
             assert(/Alex/.test(t), `his name on the row: ${t}`);
             assert(!/\b(In|Out|I’m in|Drop out)\b/.test(t.replace(/Alex/g, '')), `no In or Out words on the row: ${t}`);
-            assert((await row.locator('[data-inout], .cr-out-tag, .hv2-in').count()) === 0, 'no In or Out pill on the row');
+            assert((await row.locator('[data-inout], .cr-out-tag').count()) === 0, 'no In or Out pill on the row');
             await shot(page, 'row', width, scheme, row);
           }
           const g = await openRow(page, r.game);
           const card = flat(await g.innerText());
           assert(/Alex/.test(card), 'his name on the card');
-          assert((await g.locator('[data-inout], .cr-out-tag, .hv2-in').count()) === 0, 'no In or Out pill on the card');
-          const before = await g.locator('[data-cr-status]').first().getAttribute('data-cr-status');
+          assert((await g.locator('[data-inout], .cr-out-tag').count()) === 0, 'no In or Out pill on the card');
+          const before = await g.getAttribute('data-court');
           await g.locator('button.icon-round[aria-haspopup="menu"]').first().click();
           const menu = page.locator('.menu-pop');
           await menu.waitFor();
@@ -538,7 +416,7 @@ async function sweep(b, name, { clips = [] } = {}) {
           assert(posts.some(([u, d]) => u.endsWith(`/api/admin/sessions/${r.game}/me`) && JSON.parse(d).keepCourt === true && JSON.parse(d).in === false), `one I'm out, keep game: ${JSON.stringify(posts)}`);
           const g2 = page.locator(`#session-${r.game}`);
           if (!(await g2.count())) await openRow(page, r.game);
-          const after = await page.locator(`#session-${r.game} [data-cr-status], .hv2-short[data-session="${r.game}"] [data-cr-status]`).first().getAttribute('data-cr-status');
+          const after = await page.locator(`#session-${r.game}`).first().getAttribute('data-court');
           assert(after === before, `the court as it was: ${before} then ${after}`);
           assert((await page.locator(`#session-${r.game} [data-inout], .hv2-short[data-session="${r.game}"] [data-inout]`).count()) === 0, 'nothing on the row while he is out');
           await page.locator(`#session-${r.game} button.icon-round[aria-haspopup="menu"]`).first().click();

@@ -6,7 +6,7 @@ import { api, ApiError, storageGet, storageSet } from '../../lib';
 import { Empty, ErrorState, FilterIcon, Sheet, Spinner } from '../../ui';
 import type { AdminCtx } from '../Admin';
 import { ActivityDays } from './ActivityDays';
-import { SessionCard } from './Sessions';
+import { PastCard } from './PastCard';
 import { TournamentHistory } from './TournamentHistory';
 import { SkillsHistory } from './SkillsHistory';
 import { lateDropsAll } from './todo';
@@ -88,7 +88,7 @@ function PastSessions({ ctx }: { ctx: AdminCtx }) {
       </ul>
       <OlderButton ctx={ctx} />
       <Sheet open={!!open} title={open ? formatShortDate(open.startsAt, tz) : ''} onClose={() => setOpenId(null)}>
-        {open && <SessionCard ctx={ctx} s={open} />}
+        {open && <PastCard ctx={ctx} s={open} />}
       </Sheet>
     </>
   );

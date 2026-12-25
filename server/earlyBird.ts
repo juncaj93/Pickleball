@@ -119,7 +119,7 @@ export async function setEarlyBird(ctx: Ctx, body: Record<string, unknown>) {
     const ms = Date.parse(until);
     if (ms <= ctx.nowMs) throw new HttpError(400, 'invalid_early', 'Pick an early price end that has not passed.');
     if (ms >= earlyLatestMs(t, group.timezone, ctx.nowMs)) {
-      throw new HttpError(400, 'invalid_early', t.pay_by ? `Pick an end before Pay by (${payByLabel(t.pay_by, group.timezone, t.final_date)}).` : 'Pick an end before Pay by (the night before the tournament, 7 PM).');
+      throw new HttpError(400, 'invalid_early', t.pay_by ? `Pick an end before Pay by (${payByLabel(t.pay_by, group.timezone, t.final_date)}).` : 'Pick an end before Pay by (the night before the tournament, 7:00 PM).');
     }
   }
   const same = (t.early_cents ?? null) === cents && (t.early_until ?? null) === until;

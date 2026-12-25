@@ -122,14 +122,14 @@ const scan = (page, sel) =>
       });
     });
 
-    await check('C after: Lock in and "Pay by <day> 7 PM"; Parker locked in early sees nothing new', async () => {
+    await check('C after: Lock in and "Pay by <day> 7:00 PM"; Parker locked in early sees nothing new', async () => {
       await b.stage('zip94_over');
       await sweep('over', (w, scheme) => b.playerPage('Vic', { width: w, scheme }), async (page) => {
         const out = [];
         const t = await lockText(page);
         if (t !== 'Lock in') out.push(`label "${t}"`);
         const line = flat(await page.locator('[data-tc-early]').first().textContent());
-        if (!/^Pay by [A-Z][a-z]{2} 7 PM$/.test(line)) out.push(`line "${line}"`);
+        if (!/^Pay by [A-Z][a-z]{2} 7:00 PM$/.test(line)) out.push(`line "${line}"`);
         return out;
       });
       const { page, ctx } = await b.playerPage('Parker', { width: 375 });

@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { alertWhen } from '../shared/alerts';
 import { checkInMessage, dayWord, deadlineAlertMessage, needPlayersMessage, shareMessage, textWhen, textWhenAt } from '../shared/messages';
-import { formatTime, formatTimeRange, formatTimeShort, localParts, playerDay, suggestDay, weekLabel, weekTier } from '../shared/time';
+import { formatTime, formatTimeRange, localParts, playerDay, suggestDay, weekLabel, weekTier } from '../shared/time';
 import { suggestions } from '../src/pages/admin/suggestions';
 import { sessionTexts } from '../src/pages/admin/textMenu';
 import { buildTodo } from '../src/pages/admin/todo';
@@ -99,11 +99,9 @@ describe('moving the games', () => {
       const s = await on(ctx, g.date);
       expect(localParts(Date.parse(s.startsAt), TZ)).toMatchObject({ hour: 19, minute: 0 });
       expect(plain(formatTimeRange(s.startsAt, s.endsAt, TZ))).toBe('7:00 to 9:00 PM');
-      expect(plain(formatTimeShort(s.startsAt, s.endsAt, TZ))).toBe('7–9 PM');
     }
     const thu = await on(ctx, NOV5.date);
     expect(plain(formatTimeRange(thu.startsAt, thu.endsAt, TZ))).toBe('7:30 to 9:30 PM');
-    expect(plain(formatTimeShort(thu.startsAt, thu.endsAt, TZ))).toBe('7:30–9:30 PM');
   });
 });
 

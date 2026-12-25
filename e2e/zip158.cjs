@@ -146,7 +146,7 @@ async function main() {
         const card = document.getElementById(`session-${id}`);
         const pill = card && card.querySelector('[data-paid-cell]');
         if (!pill) return null;
-        const mark = pill.querySelector('.r86-paid-mark');
+        const mark = pill.querySelector('.hw-dollar');
         const cs = getComputedStyle(pill);
         const r = pill.getBoundingClientRect();
         return { state: pill.getAttribute('data-paid-state'), gd: pill.getAttribute('data-gameday-owed'), bg: cs.backgroundColor, ink: cs.color, markBg: getComputedStyle(mark).backgroundColor, markInk: getComputedStyle(mark).color, w: r.width, h: r.height, text: pill.textContent.trim() };
@@ -176,20 +176,20 @@ async function main() {
       assert(s.bg === wantBg.bg && s.ink === wantBg.fg, `amber tones: got ${s.bg} / ${s.ink}, wanted ${wantBg.bg} / ${wantBg.fg}`);
       const c = contrast(parseRgb(s.ink), parseRgb(s.bg));
       assert(c >= 4.5, `text contrast ${c.toFixed(2)}`);
-      const cm = contrast(parseRgb(s.markInk), parseRgb(s.markBg));
-      assert(cm >= 4.5, `$ circle contrast ${cm.toFixed(2)}`);
+      const cm = contrast(parseRgb(s.markInk), parseRgb(s.bg)); // Zip 197: no circle, the "$" sits on the button
+      assert(cm >= 4.5, `$ contrast ${cm.toFixed(2)}`);
     });
     await check(`${scheme}: game day with everyone paid is green, not amber`, async () => {
       const s = states.paid;
       assert(s && s.state === 'all' && !s.gd, `all-paid pill: ${JSON.stringify(s)}`);
-      const rgb = parseRgb(s.markBg);
-      assert(rgb[1] > rgb[0] && rgb[1] > rgb[2], `$ circle should be green: ${s.markBg}`);
+      const rgb = parseRgb(s.markInk);
+      assert(rgb[1] > rgb[0] && rgb[1] > rgb[2], `the $ should be green: ${s.markInk}`);
     });
     await check(`${scheme}: same size (text width aside), same words`, async () => {
       const a = states.owed;
       const l = states.later;
       assert(Math.abs(a.w - l.w) < 4 && Math.abs(a.h - l.h) < 1, `size ${a.w}x${a.h} vs ${l.w}x${l.h}`);
-      assert(/^\$?\s*\d+ of \d+( paid)?$/.test(a.text.replace(/\s+/g, ' ')), `words: "${a.text}"`);
+      assert(/^\$\s*\d+\/\d+$/.test(a.text.replace(/\s+/g, ' ')), `words: "${a.text}"`);
     });
     await ctx.close();
   }

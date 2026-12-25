@@ -1,0 +1,352 @@
+/* Zip 197 (Alex's pictures, Dec 25): the organizer's Home, one card per week. A row is [66 px date box] [time, balls, names, note]; an open game
+   is the same row with its court, money and gear buttons beside the time and balls (src/pages/admin/HomeRow.tsx). Colors are the site's tokens. */
+
+/* ---------- The week's card ---------- */
+.hw-week {
+  position: relative;
+  padding: 0;
+}
+/* An open gear menu hangs over the cards under it. */
+.hw-week:has(.menu-pop) {
+  z-index: 30;
+}
+.hw-week > * + * {
+  border-top: 1px solid var(--line);
+}
+.hw-week > :first-child {
+  --hw-top-r: calc(var(--card-r) - 1px);
+}
+.hw-week > :last-child {
+  --hw-bottom-r: calc(var(--card-r) - 1px);
+}
+
+/* ---------- A row ---------- */
+.hw-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 66px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px;
+  border-radius: var(--hw-top-r, 0) var(--hw-top-r, 0) var(--hw-bottom-r, 0) var(--hw-bottom-r, 0);
+  background: none;
+  scroll-margin-top: 16px;
+  scroll-margin-bottom: calc(env(safe-area-inset-bottom) + 96px);
+  -webkit-tap-highlight-color: transparent;
+}
+.hv2-short.hw-row {
+  cursor: pointer;
+}
+/* The older open-card look (styles.css .scard, admin-cards.css, motion.css) does not reach a row. */
+.scard.hw-row {
+  gap: 12px;
+  padding: 12px;
+  border: 0;
+  background: none;
+  container: none;
+}
+.hw-row:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+
+/* ---------- The date box: 66 px square, no badge ---------- */
+.hw-row .hw-date .tile {
+  width: 66px;
+  height: 66px;
+  box-sizing: border-box;
+  padding: 0;
+  gap: 1px;
+  border-radius: 14px;
+  container-type: normal;
+}
+.hw-row .hw-date .tile .dow,
+.hw-row .hw-date .tile .mon {
+  font-size: 12px;
+  letter-spacing: 0.05em;
+}
+.hw-row .hw-date .tile .mon {
+  color: var(--ink-2);
+}
+.hw-row .hw-date .tile .day {
+  margin: 0;
+  font-size: 23px;
+}
+/* TONIGHT / TODAY / TMRW: the green band across the top, its word centered, cut to the box's own rounded edge. */
+:root[data-tonight-glow] .hw-row .hw-date .tile.day-tonight,
+:root[data-tonight-glow] .hw-row .hw-date .tile.day-tomorrow {
+  justify-content: flex-start;
+  overflow: hidden;
+  gap: 2px;
+}
+:root[data-tonight-glow] .hw-row .hw-date .tile .day-tag {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 20px;
+  margin: 0 0 1px;
+  padding: 0;
+  border-radius: 0;
+  font-size: 12px;
+  line-height: 1;
+  letter-spacing: 0;
+}
+
+/* ---------- Time, balls, names, note ---------- */
+.hw-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7.5px;
+}
+.hw-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px 6px;
+  /* 10 px from the balls to the names. */
+  margin-bottom: 1.5px;
+}
+.hw-when {
+  flex: 999 0 83px;
+  width: 83px;
+  min-width: min-content;
+}
+.hw-time {
+  margin-top: -2px;
+  font-size: 1.0625rem;
+  font-weight: 800;
+  line-height: 1.3125rem;
+  white-space: nowrap;
+}
+html[data-motion='on'][data-motion-admin] .hw-time.m-time-fade {
+  animation: m-time-fade 240ms ease-out;
+}
+.hw-when .hw-balls {
+  container-type: normal;
+  height: 17px;
+  margin-top: 7px;
+}
+.hw-when .hw-balls .dots.one-row {
+  --cl-ball: 17px;
+  max-width: none;
+}
+.hw-when .hw-balls .dots.one-row > * {
+  box-sizing: border-box;
+  width: 17px;
+  height: 17px;
+}
+.hw-when .hw-balls .dots.one-row > * + * {
+  margin-left: calc(var(--hw-step) - 17px);
+}
+/* The empty spots: the site's dashed ring, a little finer at 17 px (Seat dots, src/seat-dots.css). */
+html[data-seat-dots] .hw-when .hw-balls .dots > .dot.dot {
+  --hw-ring: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='10' cy='10' r='9.3' fill='none' stroke='%23000' stroke-width='1.25' pathLength='64' stroke-dasharray='2.4 1.6'/%3E%3C/svg%3E");
+  -webkit-mask-image: var(--hw-ring);
+  mask-image: var(--hw-ring);
+}
+/* 5 or more: each ball over the one before it, a thin ring in the card's color between them. */
+.hw-when .hw-stack .dots.one-row > * {
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 0 0 1.5px var(--surface);
+}
+.hw-names .names-line.with-icon {
+  gap: 7px;
+  margin: 0;
+  font-size: 0.906rem;
+  line-height: 1.3;
+}
+.hw-names .names-line.with-icon .people-icon {
+  height: 1.3em;
+}
+.hw-note {
+  display: block;
+  color: var(--ink-2);
+  font-size: 0.906rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.hw-line {
+  min-height: 0;
+}
+.hw-row .hw-line .court-status {
+  font-size: 0.92rem;
+  line-height: 1.3;
+}
+.hw-row[data-court='off'] .hw-line .court-status {
+  color: var(--muted-fg);
+}
+/* Canceled: under the time, in the balls' place. */
+.hw-when > .hw-line {
+  margin-top: 5px;
+}
+.hw-main > :is(.late-line, .hidden-tag, .r86-cancel-by) {
+  margin: 0;
+}
+
+/* ---------- The open game's buttons: court 69, money 69, gear 44, all 48 tall, 6 px apart ---------- */
+.hw-btns {
+  flex: 1 0 auto;
+  max-width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  /* 48 px beside 44 px of time and balls: the names stay where they are on a folded row. */
+  margin-block: -3px -2px;
+}
+.hw-btn {
+  position: relative;
+  box-sizing: border-box;
+  flex: 1 0 69px;
+  min-width: max-content;
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 3px;
+  border: 0;
+  border-radius: 12px;
+  font: inherit;
+  font-size: 1.0625rem;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--fast) var(--ease);
+}
+.hw-btn:active {
+  transform: scale(0.97);
+}
+.hw-btn:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.hw-btn .gd-court-ic {
+  flex: none;
+  width: 1.25em;
+  height: 1.25em;
+  /* The digits sit a little above the middle of their line: the drawing lines up with them. */
+  transform: translateY(-1.5px);
+}
+.hw-court {
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+}
+.hw-court.hw-none,
+.hw-court.hw-opens {
+  background: var(--fill);
+  color: var(--ink-2);
+}
+.hw-court.hw-opens {
+  cursor: default;
+}
+.hw-court.hw-opens:active {
+  transform: none;
+}
+.hw-court.hw-book {
+  gap: 4px;
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+  font-size: 0.9375rem;
+}
+.hw-court.hw-book .gd-court-ic {
+  width: 1.4em;
+  height: 1.4em;
+}
+/* Two lines: the drawing over "15+16", or over the day booking opens. */
+.hw-court.hw-two {
+  flex-direction: column;
+  gap: 0;
+  font-size: 0.875rem;
+}
+.hw-court.hw-two .gd-court-ic {
+  margin-block: -1px;
+  transform: none;
+}
+.hw-paid {
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.hw-dollar {
+  color: var(--ink-2);
+  font-size: 1.29em;
+  font-weight: 700;
+}
+/* Everybody paid: green. Game day with somebody still owing: amber (Zip 158). */
+.hw-paid[data-paid-state='all'] .hw-dollar {
+  color: var(--ok-fg);
+}
+.hw-paid[data-gameday-owed='yes'] {
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+  border-color: var(--warn-edge);
+  box-shadow: 0 0 0 1px var(--warn-edge);
+}
+.hw-paid[data-gameday-owed='yes'] .hw-dollar {
+  color: var(--warn-fg);
+}
+.hw-gear {
+  flex: none;
+}
+.hw-gear .icon-round {
+  width: 44px;
+  height: 48px;
+  margin: 0;
+  border-radius: 12px;
+}
+.hw-gear .icon-round::before {
+  inset: 0;
+}
+.hw-gear .icon-round::after {
+  inset: 0;
+  border-radius: 12px;
+  background: var(--fill);
+}
+.hw-gear .icon-round[aria-expanded='true']::after {
+  background: var(--ink);
+}
+
+/* ---------- An open game's own lines ---------- */
+/* Short on players: the panel takes the row's whole width. */
+.hw-wide {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+/* The holiday question sits in the row, under the names (it hung under the card before). */
+.hw-main .r2-holiday-row {
+  justify-content: flex-start;
+  margin: 0;
+}
+.hw-main .r2-holiday-tab {
+  justify-content: flex-start;
+  padding: 4px 6px 4px 10px;
+  border-top: 1px solid color-mix(in srgb, var(--holiday-fg) 28%, transparent);
+  border-radius: 10px;
+  font-size: 0.8rem;
+}
+.hw-main .r2-holiday-done {
+  margin: 0;
+  text-align: left;
+  font-size: 0.8rem;
+}
+
+/* 320 px: the buttons (194 px) are a little wider than the words' column, so they share it, still one line. */
+@container pbwide (max-width: 18.5rem) {
+  .hw-btn {
+    flex-basis: 56px;
+  }
+}
+/* Big text: the date box moves over the words, so they get the whole card. */
+@container pbwide (max-width: 13rem) {
+  .hw-row,
+  .scard.hw-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -4,7 +4,7 @@
  *
  * The world is the preview's calm profile as of Fri Nov 20 2026, 12 PM Eastern (e2e/zip74-boot.cjs), then the Tournament test stage
  * "Venue hours: winter set and holidays" (the flyers' hours and a game on Thu Nov 26 at 8 PM).
- *   A  Home: the amber card first ("Thu Nov 26: the venue closes at noon." / "Your 8 PM game is after that.", Cancel game) at 320/390/420,
+ *   A  Home: the amber card first ("Thu Nov 26: the venue closes at 12:00 PM." / "Your 8 PM game is after that.", Cancel game) at 320/390/420,
  *      light and dark; no page wider than the screen; the Nov 26 game card has no "hours confirmed?" question.
  *   B  Settings > Schedule: the row and its hint; Change: the normal line, the six entries soonest first, Christmas Closed in red; a tap opens
  *      a row in place (Edit, Remove), a second tap closes it. 320/390/420, light and dark.
@@ -79,10 +79,10 @@ async function check(name, fn) {
         const cards = a.page.locator('[data-venue-conflict="game"]');
         await cards.first().waitFor({ timeout: 10000 });
         assert((await cards.count()) === 2, `cards: ${await cards.count()}`);
-        assert(flat(await cards.nth(1).innerText()).includes('Thu Dec 24: the venue closes at 2 PM.'), 'the Christmas Eve card second');
+        assert(flat(await cards.nth(1).innerText()).includes('Thu Dec 24: the venue closes at 2:00 PM.'), 'the Christmas Eve card second');
         const card = cards.first();
         const text = flat(await card.innerText());
-        assert(text.includes('Thu Nov 26: the venue closes at noon.') && text.includes('Your 8 PM game is after that.'), `the words: ${text}`);
+        assert(text.includes('Thu Nov 26: the venue closes at 12:00 PM.') && text.includes('Your 8:00 PM game is after that.'), `the words: ${text}`);
         const btn = card.locator('[data-vh-cancel]');
         assert(flat(await btn.innerText()) === 'Cancel', 'Cancel');
         assert(flat(await card.locator('.ac-actions').innerText()) === 'Edit Cancel Keep', 'Edit, Cancel, Keep');
@@ -117,7 +117,7 @@ async function check(name, fn) {
         await a.page.locator('[data-special-change]').click();
         const list = a.page.locator('[data-vh-list]');
         await list.waitFor({ timeout: 5000 });
-        assert(flat(await a.page.locator('[data-vh-normal]').innerText()) === 'Normal: Mon to Sat 8 AM to 10 PM · Sun 8 AM to 7 PM', 'normal line');
+        assert(flat(await a.page.locator('[data-vh-normal]').innerText()) === 'Normal: Mon to Sat 8:00 AM to 10:00 PM · Sun 8:00 AM to 7:00 PM', 'normal line');
         const names = await a.page.locator('[data-vh-item] .vh-name').allInnerTexts();
         assert(JSON.stringify(names) === JSON.stringify(['Winter hours', 'Thanksgiving', 'Christmas Eve', 'Christmas', 'New Year’s Eve', 'New Year’s Day']), `order: ${names}`);
         const closed = a.page.locator('[data-vh-closed]');
@@ -125,7 +125,7 @@ async function check(name, fn) {
         const red = await closed.evaluate((el) => getComputedStyle(el).color);
         assert(red !== (await a.page.locator('[data-vh-item="Christmas"] .vh-sub').evaluate((el) => getComputedStyle(el).color)), 'Closed is not red');
         const thanks = a.page.locator('[data-vh-item="Thanksgiving"] [data-vh-toggle]');
-        assert(flat(await thanks.innerText()) === 'Thanksgiving Thu Nov 26 · 8 AM to noon', `row: ${flat(await thanks.innerText())}`);
+        assert(flat(await thanks.innerText()) === 'Thanksgiving Thu Nov 26 · 8:00 AM to 12:00 PM', `row: ${flat(await thanks.innerText())}`);
         await thanks.click();
         await a.page.locator('[data-vh-edit]').waitFor({ timeout: 3000 });
         assert((await a.page.locator('[data-vh-remove]').count()) === 1, 'Remove');
@@ -159,9 +159,9 @@ async function check(name, fn) {
       await grid.waitFor();
       assert(flat(await a.page.locator('.bh-grid-sheet h2').innerText()) === 'End · Mon', 'grid title');
       const chips = await grid.locator('[data-chip]').evaluateAll((els) => els.map((e) => [e.getAttribute('data-chip'), e.disabled, e.getAttribute('aria-pressed')]));
-      assert(chips.length === 37 && chips[0][0] === '06:00' && chips[36][0] === '00:00', `6 AM to 12 AM: ${chips.length}`);
+      assert(chips.length === 37 && chips[0][0] === '06:00' && chips[36][0] === '00:00', `6:00 AM to 12:00 AM: ${chips.length}`);
       assert(chips.find((c) => c[0] === '08:00')[1] === true && chips.find((c) => c[0] === '12:00')[1] === false, 'an end at or before the start is dimmed; noon is one tap');
-      assert(chips.find((c) => c[0] === '22:00')[2] === 'true', '10 PM picked');
+      assert(chips.find((c) => c[0] === '22:00')[2] === 'true', '10:00 PM picked');
       await h.noWider(a.page, `grid ${scheme}`);
       await shot(a.page, `C-grid-${scheme}`);
       await a.page.locator('.bh-grid-sheet').getByRole('button', { name: 'Close' }).click();
@@ -206,7 +206,7 @@ async function check(name, fn) {
     await pickTime(a.page, '[data-vh-day-open]', '10:00');
     await pickTime(a.page, '[data-vh-day-close]', '18:00');
     await tapSave(a.page);
-    await a.page.waitForFunction(() => document.querySelector('[data-vh-item="Club night"]')?.textContent?.includes('10 AM to 6 PM'), null, { timeout: 5000 });
+    await a.page.waitForFunction(() => document.querySelector('[data-vh-item="Club night"]')?.textContent?.includes('10:00 AM to 6:00 PM'), null, { timeout: 5000 });
     await a.page.waitForTimeout(600);
     await a.page.locator('[data-vh-item="Club night"] [data-vh-toggle]').click();
     await a.page.locator('[data-vh-remove]').click();
@@ -249,7 +249,7 @@ async function check(name, fn) {
       await card.waitFor({ timeout: 10000 });
       const text = flat(await card.innerText());
       // 7:30 PM starts before the 9 PM close, so it ENDS after it.
-      assert(text.includes('the venue closes at 9 PM.') && text.includes('Your tournament ends after that.'), text);
+      assert(text.includes('the venue closes at 9:00 PM.') && text.includes('Your tournament ends after that.'), text);
       await shot(a.page, `F-card-${scheme}`);
       await card.locator('[data-vh-change-time]').click();
       await a.page.locator('[data-tm-time-box]').waitFor({ timeout: 5000 });
@@ -303,7 +303,7 @@ async function check(name, fn) {
     await a.page.locator('[data-vh-edit]').click();
     await pickTime(a.page, '[data-vh-close="Fri"]', '21:00');
     await tapSave(a.page);
-    await a.page.waitForFunction(() => document.querySelector('[data-vh-item="Winter hours"]')?.textContent?.includes('Fri 8 AM to 9 PM'), null, { timeout: 5000 });
+    await a.page.waitForFunction(() => document.querySelector('[data-vh-item="Winter hours"]')?.textContent?.includes('Fri 8:00 AM to 9:00 PM'), null, { timeout: 5000 });
     assert(a.errors.length === 0, a.errors.join('; '));
     await a.ctx.close();
   });

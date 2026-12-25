@@ -22,6 +22,9 @@ export function opensShort(iso: string, tz: string): string {
   return `Opens ${p.month}/${p.day}`;
 }
 
+/** Zip 197: "12/8", under the court drawing on Home's court button while booking is not open yet. */
+export const opensDate = (iso: string, tz: string): string => opensShort(iso, tz).slice(6);
+
 /** The game's length under the time, short: "1 HR", "1.5 HR", "2 HR", "2.5 HR" (an odd length keeps its minutes: "1 HR 40 MIN"). */
 export function shortLength(minutes: number): string {
   if (!(minutes > 0)) return '';
@@ -31,6 +34,14 @@ export function shortLength(minutes: number): string {
   return h > 0 ? `${h} HR ${m} MIN` : `${m} MIN`;
 }
 
-/** The paid pill's words: "3 of 4" (the word "paid" lives in the screen-reader label only). */
+/** Zip 197: Home's money button, "3/4" beside the "$" (the word "paid" lives in the screen-reader label only). */
+export const paidSlash = (paid: number, inCount: number): string => `${paid}/${inCount}`;
+
+/** The paid pill's words on a History game: "3 of 4" (the word "paid" lives in the screen-reader label only). */
 export const paidShort = (paid: number, inCount: number): string => `${paid} of ${inCount}`;
 
+/**
+ * How far each ball sits from the one before it, in px (17 px balls). 4 or fewer: side by side, 5 px apart (22). 5 or more: one stack,
+ * min(11, 66 / (n - 1)), so the row is never wider than 83 px and never reaches the buttons.
+ */
+export const ballStep = (n: number): number => (n <= 4 ? 22 : Math.min(11, 66 / (n - 1)));

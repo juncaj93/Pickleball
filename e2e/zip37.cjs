@@ -290,7 +290,7 @@ async function main() {
     assert((await va.ctx.request.post(BASE + '/api/admin/login', { data: { pin: PIN }, headers: { Origin: BASE } })).ok(), 'admin login');
     await va.page.goto(`${BASE}/admin`);
     await va.page.locator('.tabbar').waitFor();
-    await va.page.locator('.topbar-btn', { hasText: 'View as' }).click();
+    await va.page.locator('.mode-btn[data-view-as]').click();
     await va.page.locator('.name-grid button', { hasText: /^Parker$/ }).click();
     await va.page.waitForFunction(() => document.querySelector('.topbar h1')?.textContent === 'Parker', null, { timeout: 20000 });
     await va.page.locator('.schedule article').first().waitFor();

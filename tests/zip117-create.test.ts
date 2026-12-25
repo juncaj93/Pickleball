@@ -105,7 +105,7 @@ describe('the starting numbers and the limit (shared/earlyCreate.ts)', () => {
   it('the words: the gear sheet’s rules, the same on the phone and the server', () => {
     const limit = earlyLimitMs([DATE], TZ, NOW);
     const words = limitWordsOf(limit, TZ);
-    expect(words).toBe('Wed, Nov 11, 7 PM');
+    expect(words).toBe('Wed, Nov 11, 7:00 PM');
     const check = (earlyCents: number, untilIso: string | null, regular = 2000) => earlyCreateProblem({ earlyCents, untilIso }, regular, NOW, limit, words);
     expect(check(1800, UNTIL)).toBeNull();
     expect(check(1900, PAY_BY.replace('00:00:00', '23:59:00').replace('11-12', '11-11'))).toBeNull();
@@ -116,8 +116,8 @@ describe('the starting numbers and the limit (shared/earlyCreate.ts)', () => {
     expect(check(1850, UNTIL)).toBe('Type the early price in whole dollars.');
     expect(check(1800, null)).toBe('Pick the day the early price ends.');
     expect(check(1800, '2026-10-26T15:00:00.000Z')).toBe('Pick an early price end that has not passed.');
-    expect(check(1800, PAY_BY)).toBe('The early price must end before Pay by (Wed, Nov 11, 7 PM).');
-    expect(check(1800, '2026-11-12T01:00:00.000Z')).toBe('The early price must end before Pay by (Wed, Nov 11, 7 PM).');
+    expect(check(1800, PAY_BY)).toBe('The early price must end before Pay by (Wed, Nov 11, 7:00 PM).');
+    expect(check(1800, '2026-11-12T01:00:00.000Z')).toBe('The early price must end before Pay by (Wed, Nov 11, 7:00 PM).');
   });
 });
 
@@ -158,13 +158,13 @@ describe('Create tournament with Early bird pricing on', () => {
     await bad({ earlyCents: 2000, earlyUntil: UNTIL }, 'The early price must be lower than the regular price.');
     await bad({ earlyCents: 2200, earlyUntil: UNTIL }, 'The early price must be lower than the regular price.');
     await bad({ earlyCents: 1850, earlyUntil: UNTIL }, 'Type the early price in whole dollars.');
-    await bad({ earlyCents: 1800, earlyUntil: PAY_BY }, 'The early price must end before Pay by (Wed, Nov 11, 7 PM).');
-    await bad({ earlyCents: 1800, earlyUntil: '2026-11-13T00:00:00.000Z' }, 'The early price must end before Pay by (Wed, Nov 11, 7 PM).');
+    await bad({ earlyCents: 1800, earlyUntil: PAY_BY }, 'The early price must end before Pay by (Wed, Nov 11, 7:00 PM).');
+    await bad({ earlyCents: 1800, earlyUntil: '2026-11-13T00:00:00.000Z' }, 'The early price must end before Pay by (Wed, Nov 11, 7:00 PM).');
     await bad({ earlyCents: 1800, earlyUntil: '2026-10-25T23:00:00.000Z' }, 'Pick an early price end that has not passed.');
     await bad({ earlyCents: 1800 }, 'Pick the day the early price ends.');
     await bad({ earlyUntil: UNTIL }, 'Type an early price, or clear the day.');
     // Three dates: the earliest (Thu Nov 5) sets the limit, Wed Nov 4, 7 PM.
-    await bad({ dates: ['2026-11-05', DATE], earlyCents: 1800, earlyUntil: UNTIL }, 'The early price must end before Pay by (Wed, Nov 4, 7 PM).');
+    await bad({ dates: ['2026-11-05', DATE], earlyCents: 1800, earlyUntil: UNTIL }, 'The early price must end before Pay by (Wed, Nov 4, 7:00 PM).');
     expect((await create(base, { ...BASE, earlyCents: 1800, earlyUntil: UNTIL })).status).toBe(200);
     expect(rows(base)).toHaveLength(1);
   });

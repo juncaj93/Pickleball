@@ -28,7 +28,7 @@ const noop = () => undefined;
  */
 const WALK = [
   { stage: 'zip137_s01', label: 'Create form: Americano, $20, early $18', line: 'No tournament. Settings > Schedule > Create tournament: pick a January date (the 9th), Format Americano, Early price $18, Regular price $20, Early until 12/31, Who can see it: Only me. Open sign-up.' },
-  { stage: 'zip137_s02', label: 'Sign-ups open: ticket, early price, Pay by', line: 'Five locked in, three signed up not paid, two out. View as Vic: Lock in $20 with $18 struck, “Save $2 for 23 more days”. View as Parker: locked in. Admin: Pay by Thu 7 PM, 3 unpaid. Americano was picked on Create: no format vote, and the ticket says Americano (no TBD).' },
+  { stage: 'zip137_s02', label: 'Sign-ups open: ticket, early price, Pay by', line: 'Five locked in, three signed up not paid, two out. View as Vic: Lock in $20 with $18 struck, “Save $2 for 23 more days”. View as Parker: locked in. Admin: Pay by Thu 7:00 PM, 3 unpaid. Americano was picked on Create: no format vote, and the ticket says Americano (no TBD).' },
   { stage: 'zip137_s03', label: 'Night before Round 1: schedule and who sits', line: 'Two days out, ten locked in. Admin Home: the Rounds panel, then All rounds (courts, partners, who sits each round). View as Vic: Your rounds, Round 4 a break. All levels are equal, so no balance to see.' },
   { stage: 'zip137_s04', label: 'Round 3 in progress: board hidden from players', line: 'Rounds 1 and 2 in, on pace. Admin: night card, then Standings (only you). View as Vic: Enter score, YOUR ROUNDS, no standings.' },
   { stage: 'zip137_s05', label: 'Running fast: Add a round for a bonus', line: 'Ahead of time. Admin Home: green “Ahead of time” with Add a round, tap it, Yes: the confirm first says “Some players will play one game more.” (the night is 5 even rounds), Yes: Round 6 joins on every phone (View as Vic).' },
@@ -45,7 +45,7 @@ const ZIP141 = [
   {
     stage: 'zip141_start',
     label: 'Both counts, the calm preview’s start',
-    line: 'Saturday 12 PM has only Alex (auto-in); every game before it has 4. View as Vic: the Saturday game card shows Alex in with 1 filled ball. And “The Americano Classic” with nobody signed up: View as Vic or Alex, Sign up: every level shows an empty dashed circle.',
+    line: 'Saturday 12:00 PM has only Alex (auto-in); every game before it has 4. View as Vic: the Saturday game card shows Alex in with 1 filled ball. And “The Americano Classic” with nobody signed up: View as Vic or Alex, Sign up: every level shows an empty dashed circle.',
   },
   { stage: 'zip141_levels', label: 'Tournament sign-up with nobody signed up', line: 'The club has history (1 at 2.5, 3 at 3.0, 6 at 3.5) but nobody on this list. Sign up, step 1: all five circles empty. Sign up as Alex at 3.5, then View as Vic: one ball on 3.5 only.' },
 ] as const;
@@ -71,7 +71,7 @@ const ZIP172 = [
   {
     stage: 'zip172_start',
     label: '172: two courts (start here)',
-    line: 'Two games with 2 courts. Tonight (or tomorrow 7 PM): Court 15+16, 8 in. View as Vic, Drop out: back on admin Home, the Telegram it would send (“… is down to 7. Cancel the second court and tell the group.”). In 2 days: 2 courts, no court numbers, 5 in: the cards say “2 courts”, no “If 6 play” note. Tap the stage again to put both back.',
+    line: 'Two games with 2 courts. Tonight (or tomorrow 7:00 PM): Court 15+16, 8 in. View as Vic, Drop out: back on admin Home, the Telegram it would send (“… is down to 7. Cancel the second court and tell the group.”). In 2 days: 2 courts, no court numbers, 5 in: the cards say “2 courts”, no “If 6 play” note. Tap the stage again to put both back.',
   },
 ] as const;
 /** Zip 179 (🎾179.guests): up to 3 guests, and a guest after paying. The same three games as Zip 133 (server/zip133Test.ts). */
@@ -79,7 +79,7 @@ const ZIP179 = [
   {
     stage: 'zip133_org_guest',
     label: '179: guests (start here)',
-    line: 'Tomorrow 5 PM, Parker is Paid. Players > Parker’s three dots > Add a guest, up to 3: Paid $14 stays, and Parker’s own card shows Pay again. Two games that ended today: Finalize one, then Players > Parker’s three dots > Add a guest: that guest owes the final price. Alex can bring guests too (Alex’s three dots). Tap the stage again to put the games back.',
+    line: 'Tomorrow 5:00 PM, Parker is Paid. Players > Parker’s three dots > Add a guest, up to 3: Paid $14 stays, and Parker’s own card shows Pay again. Two games that ended today: Finalize one, then Players > Parker’s three dots > Add a guest: that guest owes the final price. Alex can bring guests too (Alex’s three dots). Tap the stage again to put the games back.',
   },
 ] as const;
 /** Zip 182 (🎾182.followups): server/zip182Test.ts. */
@@ -212,11 +212,11 @@ const STAGES = [
   {
     stage: 'zip131_start',
     label: '131: cleanup (start here)',
-    line: 'You are in every game. Tonight at 8 PM (tomorrow once it is past 7:30) has Parker, Quinn and Vic in, not paid, on Court 4.',
+    line: 'You are in every game. Tonight at 8:00 PM (tomorrow once it is past 7:30) has Parker, Quinn and Vic in, not paid, on Court 4.',
     steps: [
       'Money, Games: tonight’s game is first. Mark paid for Parker, Quinn and Vic: it stays first until midnight.',
-      'Home, tonight’s gear, Edit game, Start 7:30 PM, Save: the Moved sheet asks “Is the court booked for the new time?” (CourtReserve says 8 PM).',
-      'Edit game again, Start 8 PM, Save: no question this time (the calendar already has 8 PM).',
+      'Home, tonight’s gear, Edit game, Start 7:30 PM, Save: the Moved sheet asks “Is the court booked for the new time?” (CourtReserve says 8:00 PM).',
+      'Edit game again, Start 8:00 PM, Save: no question this time (the calendar already has 8:00 PM).',
       'Settings: every switch is on.',
       'For the late drop, tap “131: late drop” below and follow its steps.',
       'Earlier rounds: All tests, “116: venue money, The Cold Open played” (Money Dec $150 owed, no card for the night).',
@@ -287,7 +287,7 @@ const STAGES = [
     label: '121: courtreserve, status icons',
     line: 'Home: a small badge on each date tile: the next game booked on the calendar (green check, green Court 4), the one after it not booked yet (blue hourglass, blue Book), games past the 14 days gray (gray hourglass, a faded "Opens 12/8"). Open a game: tile with the time and "2 HR" under it, then [0 of 4] [Court] [gear], the balls, the names. No Booked words, no In pill.',
   },
-  { stage: 'zip121_created', label: '121: courtreserve, game made for you', line: 'A booking on a day with no game (7 PM, Court 6): the game is made, Booked, Court 6, you are in. No Telegram.' },
+  { stage: 'zip121_created', label: '121: courtreserve, game made for you', line: 'A booking on a day with no game (7:00 PM, Court 6): the game is made, Booked, Court 6, you are in. No Telegram.' },
   { stage: 'zip121_fixtime', label: '121: courtreserve, Fix time', line: 'CourtReserve has the blue game 30 minutes earlier: the game moves by itself and Home shows a green "Time fixed to" card with an X (Zip 193).' },
   { stage: 'zip121_nocourt', label: '121: courtreserve, no court within 14 days', line: 'No court booked for the blue game: Cancel (the usual cancel), Keep (quiet until 3 days before), Remind me (back tomorrow).' },
   {
@@ -373,19 +373,19 @@ const STAGES = [
   {
     stage: 'zip118_endtime',
     label: '118: end time with 8 players',
-    line: 'Pay by day, 8 of 10 locked in, 7:30 to 10 PM on 2 courts. The card: “8 players fit in 2 hours, ends 9:30 PM. Saves about $24.” The gear, Time: the same line with Use (sets 7:30 to 9:30; Save confirms). Nothing changes by itself.',
+    line: 'Pay by day, 8 of 10 locked in, 7:30 to 10:00 PM on 2 courts. The card: “8 players fit in 2 hours, ends 9:30 PM. Saves about $24.” The gear, Time: the same line with Use (sets 7:30 to 9:30; Save confirms). Nothing changes by itself.',
   },
   // Zip 117 (🎾117.create tourney): Early price and Regular price on Create tournament; the admin header without the cup.
   {
     stage: 'zip117_create_on',
     label: '117: create, early bird on (start here)',
-    line: 'No tournament, Early bird pricing on (as live). Settings > Schedule > Create tournament: Early price $18, Regular price $20, Early until (3 days before Pay by, 7 PM). Light some dates; Open sign-up. The gear then shows the same three.',
+    line: 'No tournament, Early bird pricing on (as live). Settings > Schedule > Create tournament: Early price $18, Regular price $20, Early until (3 days before Pay by, 7:00 PM). Light some dates; Open sign-up. The gear then shows the same three.',
   },
   { stage: 'zip117_create_off', label: '117: create, early bird off', line: 'Early bird pricing off. Settings > Schedule > Create tournament as before: one box, Each player pays $16.' },
   {
     stage: 'zip117_bad',
     label: '117: create, a bad entry',
-    line: 'Early bird on. Settings > Schedule > Create tournament: type an early price of $20 (or more), or pick the last day at 7 PM (later times are not offered). Open sign-up: a red line under the form, nothing saved.',
+    line: 'Early bird on. Settings > Schedule > Create tournament: type an early price of $20 (or more), or pick the last day at 7:00 PM (later times are not offered). Open sign-up: a red line under the form, nothing saved.',
   },
   { stage: 'zip117_gear', label: '117: edit the prices later', line: 'Winter Classic made by Create with $18 / $20, nobody locked in. Home: the tournament’s gear: Ticket price, Early price, Early price until; change them, Save.' },
   { stage: 'zip117_before', label: '117: lock in before the early end', line: 'Early price ends in 3 days. View as Vic: Lock in · $20 $18 (struck), “Save $2 for 3 more days”; Lock in asks $18.' },
@@ -395,7 +395,7 @@ const STAGES = [
   {
     stage: 'zip116_cold_open',
     label: '116: venue money, The Cold Open played (start here)',
-    line: 'The Cold Open played on the 1st (5 teams, 10 players, 2 courts, 7:30 to 10 PM, $18, 9 paid), ended. Courts charged on the 1st, last month marked paid. Home: no venue card. Money > Totals, this month: The Cold Open 2 courts · 2.5 hrs $120 in Owed to venue, its tickets 9 x $18 under Players paid, its prizes. Last month: Paid to the venue.',
+    line: 'The Cold Open played on the 1st (5 teams, 10 players, 2 courts, 7:30 to 10:00 PM, $18, 9 paid), ended. Courts charged on the 1st, last month marked paid. Home: no venue card. Money > Totals, this month: The Cold Open 2 courts · 2.5 hrs $120 in Owed to venue, its tickets 9 x $18 under Players paid, its prizes. Last month: Paid to the venue.',
   },
   {
     stage: 'zip116_mark_paid',
@@ -547,13 +547,13 @@ const STAGES = [
   {
     stage: 'zip111_check_rule',
     label: '111: check rule',
-    line: 'View as Rowan. THIS WEEK: he is in a game TODAY (before 5 PM), TONIGHT, tomorrow (its weekday, no strip) and one two days out; one more game this week he is not in. NEXT WEEK and LATER: one game each, he is in. The green check sits centered on the tile’s top right corner on every card, same spot as the plain one. No check on the game he is not in. Try light and dark, Christmas on and off. Use it Monday to Friday, before 4 PM for the TODAY card.',
+    line: 'View as Rowan. THIS WEEK: he is in a game TODAY (before 5:00 PM), TONIGHT, tomorrow (its weekday, no strip) and one two days out; one more game this week he is not in. NEXT WEEK and LATER: one game each, he is in. The green check sits centered on the tile’s top right corner on every card, same spot as the plain one. No check on the game he is not in. Try light and dark, Christmas on and off. Use it Monday to Friday, before 4:00 PM for the TODAY card.',
   },
   // Zip 110 (🎾110.check fix): the green check on THIS WEEK cards, with and without the day word. View as Rowan.
   {
     stage: 'zip110_this_week',
     label: '110: this week cards',
-    line: 'View as Rowan. THIS WEEK: he is in a game TODAY (before 5 PM), TONIGHT, TOMORROW and one two days out; one more game this week he is not in. The green check clears the word on the first three and sits centered on the tile’s corner on the plain one, like NEXT WEEK. No check on the game he is not in. Try light and dark, Christmas on and off. Use it Monday to Friday, before 4 PM for the TODAY card.',
+    line: 'View as Rowan. THIS WEEK: he is in a game TODAY (before 5:00 PM), TONIGHT, TOMORROW and one two days out; one more game this week he is not in. The green check clears the word on the first three and sits centered on the tile’s corner on the plain one, like NEXT WEEK. No check on the game he is not in. Try light and dark, Christmas on and off. Use it Monday to Friday, before 4:00 PM for the TODAY card.',
   },
   // Zip 108 (🎾108.badges): the green number on the History tab. Each saves THIS phone's History last-seen time (server/tournamentTest.ts).
   {
@@ -634,7 +634,7 @@ const STAGES = [
   {
     stage: 'zip94_over',
     label: '94: early price over',
-    line: 'The early price ended 2 hours ago; Quinn locked in after it at $20. View as Vic: “Lock in · $20” and “Pay by <day> 7 PM”. The 5 who locked in early keep $18.',
+    line: 'The early price ended 2 hours ago; Quinn locked in after it at $20. View as Vic: “Lock in · $20” and “Pay by <day> 7:00 PM”. The 5 who locked in early keep $18.',
   },
   {
     stage: 'zip94_mixed',
@@ -645,7 +645,7 @@ const STAGES = [
   {
     stage: 'zip92_court_time',
     label: '92: court time line',
-    line: 'The Cold Open tomorrow, 7:30 to 10 PM on 2 courts, 8 of 10 locked in. Tap the card open: under the “2 courts · Locked doubles” line, the gray line “8 locked in: 9:30 is enough, you could cancel 30 min.” At 10 it says “10 locked in: 2 courts, 7:30 to 10 fits.” A suggestion only: nothing is booked or charged.',
+    line: 'The Cold Open tomorrow, 7:30 to 10:00 PM on 2 courts, 8 of 10 locked in. Tap the card open: under the “2 courts · Locked doubles” line, the gray line “8 locked in: 9:30 is enough, you could cancel 30 min.” At 10 it says “10 locked in: 2 courts, 7:30 to 10 fits.” A suggestion only: nothing is booked or charged.',
   },
   {
     stage: 'zip92_twelve',
@@ -690,15 +690,15 @@ const STAGES = [
   { stage: 'zip88_sitting', label: 'Night: player view while sitting', line: 'Rounds 1 to 3 in, Round 4 on, Vic sits. View as Vic: the break card and Currently playing with both courts. Enter Court 1’s score on Home: when Vic’s Round 5 game reaches a court, his phone shows it within one check (5 s).' },
   // Zip 87 (🎾87.card polish): the tournament card before the night, by time, and Prizes for both styles. Tap the card open on Home.
   { stage: 'zip87_early', label: 'Card: early payments (start here)', line: 'Pay by is the night before. Tickets soft green “6 of 10 locked in”, Remind plain with amber “4 haven’t paid”, Prizes “Not set yet”, Money green “+$42 if all pay”. The gear opens Change (Plans changed? at the bottom).' },
-  { stage: 'zip87_payday', label: 'Card: Pay by day', line: 'The night is tomorrow and Pay by is today. Tickets “8 of 10 locked in”, Remind amber “2 left · due 7 PM” (11:30 PM when it is past 7 PM), the status line “pay by today”.' },
+  { stage: 'zip87_payday', label: 'Card: Pay by day', line: 'The night is tomorrow and Pay by is today. Tickets “8 of 10 locked in”, Remind amber “2 left · due 7:00 PM” (11:30 PM when it is past 7:00 PM), the status line “pay by today”.' },
   { stage: 'zip87_past', label: 'Card: past Pay by', line: 'Pay by passed an hour ago, Quinn and Reese have not paid. Tickets “8 of 10 locked in”, Remind red “2 past due” (opens Messages), pill “2 unpaid”. (9 locked in would switch to Americano by the odd-count rule.)' },
   { stage: 'zip87_paid', label: 'Card: everyone paid', line: 'Everyone paid before game day. Tickets solid green “All 10 locked in”, Remind quiet “Everyone paid” (does nothing), pill “10 locked in”.' },
-  { stage: 'zip87_gameday', label: 'Card: game day, prizes not set', line: 'The night is today (7:30 PM, later in the evening). TONIGHT on the tile, Game night is the step. Teams amber “Draft before 7:30” (opens the draft above), Prizes amber “Set before tonight”.' },
+  { stage: 'zip87_gameday', label: 'Card: game day, prizes not set', line: 'The night is today (7:30 PM, later in the evening). TONIGHT on the tile, Game night is the step. Teams amber “Draft before 7:30 PM” (opens the draft above), Prizes amber “Set before tonight”.' },
   { stage: 'zip87_allset', label: 'Card: game day, all set', line: 'The 5 teams are published and the prizes are set. Teams soft green “5 teams set”, Prizes soft green “$14 each to winners”, Money “You keep +$14”.' },
   { stage: 'zip87_prizes', label: 'Prizes: both styles', line: 'Tap the card open, then Prizes. “Tickets $162 − courts $120 = $42 left”, Use these fills Locked doubles $14 / $0 (Costs $28, You keep +$14) and If Americano $14 / $7 (Costs $21, You keep +$21). Save, then Prizes shows “$14 each to winners”.' },
   // Zip 86 (🎾86.clean admin): the cleaner tournament card and game cards, the tournament row in the week lists.
-  { stage: 'zip86_payments', label: 'Tournament card: payments (start here)', line: 'The Cold Open’s numbers: 6 of 8 locked in, 4 haven’t paid, 10 expected. Home: tap the card open: the 4 steps, Tue Dec 1 · 7:30 to 10 PM, Change, then Tickets, Remind, Prizes and Money. Money: 5 paid $90, courts $120, so far −$30; if all 10 pay +$14 after the suggested $28.' },
-  { stage: 'zip86_home', label: 'Admin Home: booked tonight + not booked', line: 'A game tonight (tomorrow after 7 PM): Booked, you In, Parker, Sage and Christopher Vanderberg, 3 of 3 paid, Court 4. The next day: Not booked, Rowan only, Book (the court still needs booking). Tap Booked (it moves to Not booked, Undo in the toast) and In (it goes Out, Undo).' },
+  { stage: 'zip86_payments', label: 'Tournament card: payments (start here)', line: 'The Cold Open’s numbers: 6 of 8 locked in, 4 haven’t paid, 10 expected. Home: tap the card open: the 4 steps, Tue Dec 1 · 7:30 to 10:00 PM, Change, then Tickets, Remind, Prizes and Money. Money: 5 paid $90, courts $120, so far −$30; if all 10 pay +$14 after the suggested $28.' },
+  { stage: 'zip86_home', label: 'Admin Home: booked tonight + not booked', line: 'A game tonight (tomorrow after 7:00 PM): Booked, you In, Parker, Sage and Christopher Vanderberg, 3 of 3 paid, Court 4. The next day: Not booked, Rowan only, Book (the court still needs booking). Tap Booked (it moves to Not booked, Undo in the toast) and In (it goes Out, Undo).' },
   { stage: 'zip86_next', label: 'Tournament next week (row, no button)', line: 'The Cold Open on next week’s Tuesday. View as Parker: the big card at the top and, under NEXT WEEK, the slim dark row with no button. Zip 99: when no game comes before it, the row is hidden (the big card says it).' },
   { stage: 'zip86_signup', label: 'Tournament in 2 weeks: Sign up', line: 'The Cold Open the week after next. View as Quinn (not on the list): the row under LATER has a lime Sign up; it opens the same Sign up sheet as the big card. Zip 99: games come before it, so the row stays.' },
   { stage: 'zip86_lockin', label: 'Tournament in 2 weeks: Lock in', line: 'The same night. View as Vic (on the list, not paid): the row has a lime Lock in; it runs the big card’s Lock in (credit first, then the Pay sheet).' },
@@ -714,7 +714,7 @@ const STAGES = [
   // here), Americano: last round in, Final done: End tournament, History with tournaments (below).
   { stage: 'zip82_tie', label: 'Tie game on (All games)', line: 'Three teams level, the wheel already spun: Game A is on, Game B up next. Home: All games shows Needs a score and the Game A card.' },
   // Zip 81 (🎾81.venue hours): special venue hours (no tournament).
-  { stage: 'venue_winter', label: 'Venue hours: winter set and holidays (start here)', line: 'The flyers’ hours: Winter hours Nov 23 to Jan 31, Thanksgiving 8 AM to noon, Christmas Eve, Christmas Closed, New Year’s Eve and Day. A game on Thu Nov 26 at 8 PM: Home shows “Thu Nov 26: the venue closes at noon.” with Cancel game. Settings > Schedule > Special venue hours > Change.' },
+  { stage: 'venue_winter', label: 'Venue hours: winter set and holidays (start here)', line: 'The flyers’ hours: Winter hours Nov 23 to Jan 31, Thanksgiving 8:00 AM to 12:00 PM, Christmas Eve, Christmas Closed, New Year’s Eve and Day. A game on Thu Nov 26 at 8:00 PM: Home shows “Thu Nov 26: the venue closes at noon.” with Cancel game. Settings > Schedule > Special venue hours > Change.' },
   { stage: 'venue_none', label: 'Venue hours: none', line: 'Normal hours only: no special entries, no amber card. Settings > Schedule > Special venue hours says None; Add special hours from there.' },
   // Zip 79 (🎾79.results skills): the results row (both styles; the row's time: the night and the whole next day) and the skills history.
   { stage: 'zip79_night', label: 'Results: the night after the reveal (start here)', line: 'Americano, revealed 30 minutes ago. View as Vic: the final board once (X closes it), then one row: The Cold Open and Standings, Your rounds under it. Tap Standings: the final board; X closes it.' },
@@ -739,10 +739,10 @@ const STAGES = [
   { stage: 'zip71_taps', label: 'First score counts', line: 'Tonight, Game 1, no scores yet. View as Vic: Enter score (5 seconds to Undo). Then view as Wren or Parker: Game 1 is in, no buttons, nothing to answer. Home: Done, Fix.' },
   { stage: 'zip71_am', label: 'First score counts: Americano', line: 'Tonight, Round 1, no scores yet. View as Vic: Enter score, Submit. Then view as anyone in his game: the score is in, no Enter score, nothing to answer.' },
   { stage: 'zip71_teams', label: 'Projected teams', line: 'The pictures’ 8 on the list, the vote open. Home: open the card, Edit, then the last row of Levels: Projected teams. Change a level with the pencil: the open list follows.' },
-  // Zip 70 (🎾70.time): The Cold Open as it is on live ($18, credits $0, 2 courts, 7:30 to 10 PM, a Tuesday a week or more out). The format above does not apply.
-  { stage: 'zip70_start', label: 'Time and Plan (start here)', line: 'Like live: 6 locked in of 8, Vic and Zoe unpaid. Home: open the card: Time 7:30 to 10 PM, Plan 8 players, You make if it fills +$6. Tap Time (move the end, Save), tap Plan (Expect, Courts, Save). View as Vic: 7:30 PM / to 10 PM on the ticket.' },
+  // Zip 70 (🎾70.time): The Cold Open as it is on live ($18, credits $0, 2 courts, 7:30 to 10:00 PM, a Tuesday a week or more out). The format above does not apply.
+  { stage: 'zip70_start', label: 'Time and Plan (start here)', line: 'Like live: 6 locked in of 8, Vic and Zoe unpaid. Home: open the card: Time 7:30 to 10:00 PM, Plan 8 players, You make if it fills +$6. Tap Time (move the end, Save), tap Plan (Expect, Courts, Save). View as Vic: 7:30 PM / to 10:00 PM on the ticket.' },
   { stage: 'zip70_loss', label: 'Time and Plan: it would cost you', line: 'The same, 7:00 to 10:00 PM (3 hours): Your cost if it fills, in red, no minus.' },
-  { stage: 'zip70_moved', label: 'Time moved (players’ card)', line: 'The end moved to 9:30 PM. View as Vic: The Cold Open now ends at 9:30 PM (was 10 PM), with an X; the ticket says to 9:30 PM.' },
+  { stage: 'zip70_moved', label: 'Time moved (players’ card)', line: 'The end moved to 9:30 PM. View as Vic: The Cold Open now ends at 9:30 PM (was 10:00 PM), with an X; the ticket says to 9:30 PM.' },
   { stage: 'zip70_late', label: 'Late drop (8 locked in, Pay by passed)', line: 'Pay by an hour ago, 8 locked in. View as Parker, Drop out: no credit back unless someone takes your spot (two lines). Dropping keeps the $18 until someone pays for the spot.' },
   { stage: 'zip70_finalize', label: 'Finalize for 9', line: 'Sign-up open, 9 can make one date. As you: Edit, Pick the date, tap it: Time, Courts, Pay by, Americano for 9 and the money line.' },
   // Zip 58 (🎾58.tourney4): ties, the Final, End tournament and the records. "The Cold Open", Locked doubles, the four teams (Net Ninjas Vic and

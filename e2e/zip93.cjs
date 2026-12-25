@@ -150,7 +150,7 @@ const pixelDiff = (page, a, b) =>
           for (const pct of SIZES) {
             const { page, ctx, errors } = await b.adminHome({ width, scheme });
             if (pct !== 100) await zoom(page, pct);
-            await page.locator('.scard86 .r86-court').first().click();
+            await page.locator('.hw-openrow .hw-court').first().click();
             await page.locator('dialog.cm[open] [data-court-cell]').first().waitFor({ timeout: 8000 });
             await page.waitForTimeout(400);
             const m = await measureMap(page);
@@ -183,8 +183,8 @@ const pixelDiff = (page, a, b) =>
               });
               await page.mouse.click(at.x, at.y);
               await page.waitForTimeout(300);
-              const now = flat(await page.locator('.scard86 .r86-court').first().textContent());
-              if (now !== 'Court 13') bad.push(`a tap on 13's bottom edge gave "${now}"`);
+              const now = flat(await page.locator('.hw-openrow .hw-court').first().textContent());
+              if (now !== '13') bad.push(`a tap on 13's bottom edge gave "${now}"`);
               await page.locator('.toast button, [data-undo]').first().click().catch(() => undefined);
             }
             assert(!errors.length, errors.join('; '));

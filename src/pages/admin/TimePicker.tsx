@@ -194,7 +194,7 @@ export function TimeGridSheet({
           onClose();
         }}
       >
-        {m >= 24 * 60 ? '12 AM' : chipLabel(m)}
+        {m >= 24 * 60 ? '12:00 AM' : chipLabel(m)}
       </button>
     );
   };

@@ -22,7 +22,7 @@ import '../admin-held.css';
 import { useLiveUpdates } from '../live';
 import { DemoBar, PretendPicker } from './admin/Pretend';
 import { ModeButton, TopBar } from '../Shell';
-import { CourtReserveLink, DollarIcon, Empty, ErrorState, GearIcon, HistoryIcon, HomeIcon, Notice, PeopleIcon, Sheet, useToast } from '../ui';
+import { CourtReserveLink, DollarIcon, Empty, ErrorState, EyeIcon, GearIcon, HistoryIcon, HomeIcon, Notice, PeopleIcon, Sheet, useToast } from '../ui';
 import { useZip7Root } from '../zip7';
 import { setSiteName } from '../siteName';
 import { AcIcon, AcTitle, AcX, AlertCard } from '../AlertCard';
@@ -468,8 +468,9 @@ function Dashboard({ d, reload, quiet, live }: { d: AdminDashboard; reload: () =
             // Round 2: View as… first, then the Light/Dark button, so the button sits right next to the calendar tile. Zip 117 (Alex): no cup
             // here any more (Zip 83 put it left of light/dark); players keep theirs, and so does View as (it is the player's own page).
             <span className="r2-hdr-actions">
-              <button className="topbar-btn" onClick={() => setPickViewAs(true)}>
-                View as
+              {/* Zip 197: a round eye button, the light/dark button's own shape and size. */}
+              <button type="button" className="mode-btn" aria-label="View as" onClick={() => setPickViewAs(true)} data-view-as>
+                <EyeIcon />
               </button>
               <ModeButton />
             </span>
@@ -895,6 +896,14 @@ function SessionsSection({ ctx }: { ctx: AdminCtx }) {
   const items: Item[] = shown.map((s, i) => ({ kind: 'game' as const, s, i }));
   if (tourAt && tourIndex >= 0) items.splice(tourIndex, 0, { kind: 'tour', at: tourAt });
   const atOf = (it: Item) => (it.kind === 'tour' ? it.at : it.s.startsAt);
+  // Zip 197: a week's games share ONE card. The tournament's dark row stays on its own, in date order (games after it start a second card).
+  const blocks: { week: number; first: boolean; items: Item[] }[] = [];
+  for (const it of items) {
+    const week = weekStart(atOf(it), tz);
+    const last = blocks.at(-1);
+    if (last && last.week === week && it.kind === 'game' && last.items[0].kind === 'game') last.items.push(it);
+    else blocks.push({ week, first: last?.week !== week, items: [it] });
+  }
 
   return (
     <section className="stack" aria-labelledby="sessions-title">
@@ -908,19 +917,26 @@ function SessionsSection({ ctx }: { ctx: AdminCtx }) {
         </div>
       )}
       {list.length === 0 && <Empty>No upcoming sessions.</Empty>}
-      {items.map((it, i) => (
-        <Fragment key={it.kind === 'tour' ? 'tour' : it.s.id}>
-          {(i === 0 || weekStart(atOf(it), tz) !== weekStart(atOf(items[i - 1]), tz)) && (
+      {blocks.map((b, i) => (
+        <Fragment key={b.items[0].kind === 'tour' ? 'tour' : `${b.week}${b.first ? '' : '-2'}`}>
+          {b.first && (
             <div className="week-break">
-              <h3>{weekLabel(atOf(it), nowMs, tz)}</h3>
+              <h3>{weekLabel(atOf(b.items[0]), nowMs, tz)}</h3>
               {/* "+ Add game" and "Book a court" (round 2: "Book") ride on the first divider line, adding no height. */}
               {i === 0 && pills}
             </div>
           )}
-          {it.kind === 'tour' ? (
+          {b.items[0].kind === 'tour' ? (
             tourRow
           ) : (
-            <HomeGame ctx={ctx} s={it.s} open={games.isOpen(it.s.id, it.i)} fx={games.justToggled === it.s.id} needsCourt={courtNeeded!.has(it.s.id)} onToggle={() => games.toggle(it.s.id, it.i)} />
+            <div className="card hw-week" data-week-card>
+              {b.items.map(
+                (it) =>
+                  it.kind === 'game' && (
+                    <HomeGame key={it.s.id} ctx={ctx} s={it.s} open={games.isOpen(it.s.id, it.i)} fx={games.justToggled === it.s.id} needsCourt={courtNeeded!.has(it.s.id)} onToggle={() => games.toggle(it.s.id, it.i)} />
+                  ),
+              )}
+            </div>
           )}
         </Fragment>
       ))}

@@ -59,14 +59,14 @@ describe('zip 84: live venue hours on a local copy', () => {
     expect(t.status, t.text).toBe(200);
     const id = t.data.id;
     const late = await w.organizer.call('PUT', `/api/admin/tournament/${id}/date`, { date: '2026-12-01', start: H(21), minutes: 150, courts: 2 });
-    expect(late.status, 'Finalize 9 to 11:30 PM').toBe(400);
+    expect(late.status, 'Finalize 9:00 to 11:30 PM').toBe(400);
     expect(late.text).toContain('The venue is open 8:00 AM to 11:00 PM on this day (Winter hours).');
     const fin = await w.organizer.call('PUT', `/api/admin/tournament/${id}/date`, { date: '2026-12-01', start: H(19, 30), minutes: 150, courts: 2 });
     expect(fin.status, fin.text).toBe(200);
     expect((await w.organizer.call('PUT', `/api/admin/tournament/${id}/time`, { start: H(19, 30), minutes: 240 })).status, 'end 11:30 PM').toBe(400);
     expect((await w.organizer.call('PUT', `/api/admin/tournament/${id}/time`, { start: H(21, 30), minutes: 150 })).status, 'start 9:30, end midnight').toBe(400);
     const to11 = await w.organizer.call('PUT', `/api/admin/tournament/${id}/time`, { start: H(19, 30), minutes: 210 });
-    expect(to11.status, `end exactly 11 PM: ${to11.text}`).toBe(200);
+    expect(to11.status, `end exactly 11:00 PM: ${to11.text}`).toBe(200);
     const back = await w.organizer.call('PUT', `/api/admin/tournament/${id}/time`, { start: H(19, 30), minutes: 150 });
     expect(back.status, back.text).toBe(200);
     // No conflict card for The Cold Open itself.
@@ -99,7 +99,7 @@ describe('zip 84: live venue hours on a local copy', () => {
     const games = d.sessions.map((s: any) => ({ id: s.id, startsAt: s.startsAt, endsAt: s.endsAt, canceled: s.status === 'canceled', finalized: s.finalized !== null }));
     const list = venueConflicts(d.group.venueHours, games, null, TZ, Date.parse(d.now));
     const mine = list.find((c) => c.id === w.thanksgivingId);
-    expect(mine, JSON.stringify(list)).toMatchObject({ title: 'Thu Nov 26: the venue closes at noon.', sub: 'Your 7 PM game is after that.' });
+    expect(mine, JSON.stringify(list)).toMatchObject({ title: 'Thu Nov 26: the venue closes at 12:00 PM.', sub: 'Your 7:00 PM game is after that.' });
     // Every card is about a date that really is short (no false alarms on ordinary Tue/Thu games inside winter hours).
     for (const c of list) expect(['2026-11-26', '2026-12-24', '2026-12-25'], `${c.date}: ${c.title}`).toContain(c.date);
   });

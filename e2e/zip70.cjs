@@ -233,12 +233,12 @@ async function main() {
   assert(info.date === '2026-12-01', `The Cold Open on Tue Dec 1, is ${info.date}`);
   for (const width of WIDTHS)
     for (const scheme of SCHEMES)
-      await check(`A ${width} ${scheme}: Date Tue Dec 1, Time 7:30 to 10 PM, Plan 8 players, You make if it fills +$6 (green), Locked in 6 of 8; no row wraps`, async () => {
+      await check(`A ${width} ${scheme}: Date Tue Dec 1, Time 7:30 to 10:00 PM, Plan 8 players, You make if it fills +$6 (green), Locked in 6 of 8; no row wraps`, async () => {
         const a = await adminPage({ width, scheme });
         await a.page.locator('[data-tm-home]').waitFor({ timeout: 15000 });
         await openCard(a.page);
         const rows = await rowsOf(a.page);
-        const want = ['Style Locked doubles', 'Not signed up 1', 'Date Tue Dec 1', 'Time 7:30 to 10 PM', 'Plan 8 players · 2 courts · 2.5 hrs', 'You make if it fills +$6', 'Locked in 6 of 8', 'Not paid yet 2', 'Ticket $18 · pay by Mon 7:00 PM'];
+        const want = ['Style Locked doubles', 'Not signed up 1', 'Date Tue Dec 1', 'Time 7:30 to 10:00 PM', 'Plan 8 players · 2 courts · 2.5 hrs', 'You make if it fills +$6', 'Locked in 6 of 8', 'Not paid yet 2', 'Ticket $18 · pay by Mon 7:00 PM'];
         assert(JSON.stringify(rows) === JSON.stringify(want), JSON.stringify(rows));
         const money = a.page.locator('[data-tm-row-money]');
         assert((await colorOf(money)) === (await varColor(a.page, '--ok-fg')), 'the +$6 is green (--ok-fg)');
@@ -293,7 +293,7 @@ async function main() {
     const v = await vicCard({ width: 390 });
     const note = v.page.locator('[data-time-note]');
     await note.waitFor({ timeout: 10000 });
-    assert(/The Cold Open now ends at 9:30 PM \(was 10 PM\)\./.test(flat(await note.innerText())) && /Based on the number of players locked in\./.test(await note.innerText()), await note.innerText());
+    assert(/The Cold Open now ends at 9:30 PM \(was 10:00 PM\)\./.test(flat(await note.innerText())) && /Based on the number of players locked in\./.test(await note.innerText()), await note.innerText());
     assert(flat(await v.page.locator('[data-tc-stub-end]').innerText()) === 'to 9:30 PM', await v.page.locator('[data-tc-stub-end]').innerText());
     await v.ctx.close();
   });
@@ -396,18 +396,18 @@ async function main() {
   await stage('zip70_start');
   for (const width of WIDTHS)
     for (const scheme of SCHEMES)
-      await check(`F ${width} ${scheme}: Vic's ticket: "7:30 PM" then "to 10 PM" under Dec 1, not cut`, async () => {
+      await check(`F ${width} ${scheme}: Vic's ticket: "7:30 PM" then "to 10:00 PM" under Dec 1, not cut`, async () => {
         const v = await vicCard({ width, scheme });
         const stub = v.page.locator('[data-tc-stub]').first();
         assert(flat(await stub.locator('.tc-time').innerText()) === '7:30 PM', await stub.locator('.tc-time').innerText());
         const end = stub.locator('[data-tc-stub-end]');
-        assert(flat(await end.innerText()) === 'to 10 PM', await end.innerText());
+        assert(flat(await end.innerText()) === 'to 10:00 PM', await end.innerText());
         const cut = await end.evaluate((el) => {
           const s = el.closest('.tc-stub').getBoundingClientRect();
           const b = el.getBoundingClientRect();
           return b.left < s.left - 0.5 || b.right > s.right + 0.5 || el.scrollWidth > el.clientWidth + 1;
         });
-        assert(!cut, '"to 10 PM" is cut');
+        assert(!cut, '"to 10:00 PM" is cut');
         assert((await v.page.locator('[data-time-note]').count()) === 0, 'no moved card before a move');
         await fits(v.page, '.tc-short');
         await v.page.locator('.tc-short').first().screenshot({ path: path.join(SHOTS, `F-ticket-${width}-${scheme}.png`) });
@@ -418,11 +418,11 @@ async function main() {
   await stage('zip70_moved');
   for (const width of WIDTHS)
     for (const scheme of SCHEMES)
-      await check(`G ${width} ${scheme}: "The Cold Open now ends at 9:30 PM (was 10 PM)." first on Home, with an X; the ticket says to 9:30 PM`, async () => {
+      await check(`G ${width} ${scheme}: "The Cold Open now ends at 9:30 PM (was 10:00 PM)." first on Home, with an X; the ticket says to 9:30 PM`, async () => {
         const v = await vicCard({ width, scheme });
         const note = v.page.locator('[data-time-note]');
         await note.waitFor({ timeout: 10000 });
-        assert(flat(await note.locator('.ac-title').innerText()) === 'The Cold Open now ends at 9:30 PM (was 10 PM).', await note.innerText());
+        assert(flat(await note.locator('.ac-title').innerText()) === 'The Cold Open now ends at 9:30 PM (was 10:00 PM).', await note.innerText());
         assert(flat(await note.locator('.ac-sub').innerText()) === 'Based on the number of players locked in.', await note.innerText());
         const nb = await note.boundingBox();
         const tb = await v.page.locator('.tc-short').first().boundingBox();

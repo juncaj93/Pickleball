@@ -324,7 +324,7 @@ async function main() {
             tapH: r.height,
             sameLine: Math.abs(r.top + r.height / 2 - (end.top + end.height / 2)) < 12,
             noOverlap: r.right <= end.left + 1,
-            viewAs: [...document.querySelectorAll('.topbar-btn')].map((b) => b.innerText.trim()),
+            viewAs: [...document.querySelectorAll('.mode-btn[data-view-as]')].map((b) => b.getAttribute('aria-label')),
           };
         });
         assert(m.eyebrow === 0, 'no ORGANIZER label');
@@ -363,7 +363,7 @@ async function main() {
 
   await check('View as: no "Go to Admin" at the bottom any more (Zip 18: a player never has it); Exit in the bar goes back', async () => {
     const { ctx, page } = await openAdmin();
-    await page.locator('.topbar-btn', { hasText: 'View as' }).click();
+    await page.locator('.mode-btn[data-view-as]').click();
     await page.locator('dialog[open] .name-grid button', { hasText: 'Casey' }).click();
     await page.locator('.schedule article').first().waitFor();
     assert((await page.locator('[data-go-admin], [data-title-swap]').count()) === 0, 'no swap controls in View as');

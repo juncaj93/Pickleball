@@ -57,7 +57,7 @@ export function earlyDays(days: readonly string[], tz: string, nowMs: number): s
 
 /**
  * Create's check, the same words on the phone and the server (the gear sheet's rules, Zip 94): whole dollars, lower than the regular price,
- * still to come, before Pay by. Null: fine. `limitWords` names that Pay by ("Mon, Dec 14, 7 PM").
+ * still to come, before Pay by. Null: fine. `limitWords` names that Pay by ("Mon, Dec 14, 7:00 PM").
  */
 export function earlyCreateProblem(
   e: { earlyCents: number; untilIso: string | null },
@@ -76,14 +76,14 @@ export function earlyCreateProblem(
   return null;
 }
 
-/** "Mon, Dec 14, 7 PM": the limit as the error names it. */
+/** "Mon, Dec 14, 7:00 PM": the limit as the error names it. */
 export function limitWordsOf(limitMs: number, tz: string): string {
-  if (!Number.isFinite(limitMs)) return 'the night before the tournament, 7 PM';
+  if (!Number.isFinite(limitMs)) return 'the night before the tournament, 7:00 PM';
   const p = localParts(limitMs, tz);
   const day = dayParts(`${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`);
   const wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][day.weekday];
   const mo = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][p.month - 1];
   const h = p.hour % 12 === 0 ? 12 : p.hour % 12;
-  const clock = p.minute ? `${h}:${String(p.minute).padStart(2, '0')}` : `${h}`;
+  const clock = `${h}:${String(p.minute).padStart(2, '0')}`;
   return `${wd}, ${mo} ${p.day}, ${clock} ${p.hour < 12 ? 'AM' : 'PM'}`;
 }

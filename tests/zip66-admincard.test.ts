@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { playerPhone, setupGroup } from './harness';
-import { nsGroupText, nsPersonText, shortClock, signupCloseDefault, signupReminderText } from '../shared/tournamentNudge';
+import { nsGroupText, nsPersonText, signupCloseDefault, signupReminderText } from '../shared/tournamentNudge';
 import { missedDate } from '../shared/tournamentNudge';
 import type { PlayerTournamentView } from '../shared/tournament';
 import { statusWords } from '../shared/tournamentCard';
@@ -65,9 +65,7 @@ const dash = async (ctx: Ctx) => (await ctx.organizer.call('GET', '/api/admin/da
 const groupOf = async (ctx: Ctx, name: string) => (await (await playerPhone(ctx, name)).call('GET', '/api/group')).text;
 
 describe('the reminder words (shared)', () => {
-  it('the short day and clock, the copied text', () => {
-    expect(shortClock('2026-11-25T01:00:00.000Z', TZ)).toBe('8 PM');
-    expect(shortClock('2026-11-25T00:30:00.000Z', TZ)).toBe('7:30 PM');
+  it('the copied text', () => {
     expect(signupReminderText(['Vic', 'Reese'], 'The Cold Open', 'pickleball.juncaj.net')).toBe(
       'Vic, Reese: please sign up for The Cold Open on every date you can make. pickleball.juncaj.net',
     );

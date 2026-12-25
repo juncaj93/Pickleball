@@ -823,6 +823,14 @@ export const GearIcon = () => (
   </svg>
 );
 
+/** Zip 197: an eye, the organizer's round "View as" button. */
+export const EyeIcon = () => (
+  <svg {...ICON} strokeWidth={2.2} data-icon="eye">
+    <path d="M2 12S5.8 5.2 12 5.2 22 12 22 12 18.2 18.8 12 18.8 2 12 2 12Z" />
+    <circle cx="12" cy="12" r="3.1" />
+  </svg>
+);
+
 /** A speech bubble: the card's "Text" button. */
 export const MessageIcon = () => (
   <svg {...ICON} data-icon="message">

@@ -183,7 +183,7 @@ async function main() {
         const label = chip.querySelector('.cc-label');
         const amt = chip.querySelector('.cc-amount');
         const h1 = document.querySelector('header h1');
-        const tools = document.querySelector('header .mode-btn');
+        const tools = document.querySelector('header .mode-btn:not([data-view-as])');
         const today = document.querySelector('header .today');
         return {
           chip: r(chip), label: r(label), amt: r(amt), h1: r(h1), mode: r(tools), today: r(today),
@@ -220,7 +220,7 @@ async function main() {
         const m = await a.page.evaluate(midWordBreaks, { sel: 'header h1, header .not-you, header .eyebrow, header .today span, header .cc-label' });
         const h = await a.page.evaluate(() => {
           const h1 = document.querySelector('header h1');
-          const mode = document.querySelector('header .mode-btn').getBoundingClientRect();
+          const mode = document.querySelector('header .mode-btn:not([data-view-as])').getBoundingClientRect();
           const today = document.querySelector('header .today').getBoundingClientRect();
           const r = h1.getBoundingClientRect();
           return { overlapMode: Math.min(r.right, mode.right) - Math.max(r.left, mode.left) > 1 && Math.min(r.bottom, mode.bottom) - Math.max(r.top, mode.top) > 1, mode: mode.width, today: today.width };
@@ -395,7 +395,7 @@ async function main() {
   async function gearBtn(page) {
     const gear = page.locator('article.scard:not(.court-off) .game-menu > button');
     for (let i = 0; i < 8 && (await gear.count()) === 0; i++) {
-      const row = page.locator('.hv2-short:not(:has(.hv2-pill.off))').first();
+      const row = page.locator('.hv2-short:not([data-court="off"])').first();
       if (!(await row.count())) break;
       await row.click();
       await page.waitForTimeout(250);

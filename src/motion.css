@@ -641,20 +641,17 @@ html[data-motion='on'][data-motion-admin] main.page {
 /* ---- 2. Press: small buttons shrink. Zip 189 (Alex): a whole card never shrinks or moves when touched (a long one jumped while scrolling). ---- */
 html[data-motion='on'][data-motion-admin] .icon-round,
 html[data-motion='on'][data-motion-admin] .paid-pill,
-html[data-motion='on'][data-motion-admin] .topbar-btn,
 html[data-motion='on'][data-motion-admin] .chip-btn {
   transition: transform var(--t-tap) var(--ease-spring);
 }
 html[data-motion='on'][data-motion-admin] .icon-round:active,
 html[data-motion='on'][data-motion-admin] .paid-pill:active,
-html[data-motion='on'][data-motion-admin] .topbar-btn:active,
 html[data-motion='on'][data-motion-admin] .chip-btn:active {
   transform: scale(0.95);
 }
 @media (prefers-reduced-motion: reduce) {
   html[data-motion='on'][data-motion-admin] .icon-round:active,
   html[data-motion='on'][data-motion-admin] .paid-pill:active,
-  html[data-motion='on'][data-motion-admin] .topbar-btn:active,
   html[data-motion='on'][data-motion-admin] .chip-btn:active {
     transform: none;
   }

@@ -264,12 +264,6 @@
   width: 20px;
   height: 20px;
 }
-.r86-book {
-  flex: none;
-}
-.r86-book .btn.external {
-  min-height: 44px;
-}
 
 /* Narrow phones: the two top buttons a little tighter. */
 @media (max-width: 359px) {

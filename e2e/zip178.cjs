@@ -65,7 +65,7 @@ async function check(name, fn) {
       const org = await b.newPage({ organizer: true });
       await org.page.goto(`${b.BASE}/admin`);
       await org.page.locator('.tabbar').waitFor({ timeout: 30000 });
-      await org.page.locator('.topbar-btn', { hasText: 'View as' }).click();
+      await org.page.locator('.mode-btn[data-view-as]').click();
       await org.page.locator('.name-grid button', { hasText: new RegExp(`^${who.name}$`) }).click();
       await settle(org.page);
       await x(org.page).click();

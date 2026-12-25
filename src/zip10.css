@@ -153,18 +153,6 @@ html:root .scard-r2 .cl-players .players-top {
 html:root .cl-players .players-top .cl-balls {
   flex: 1 1 auto;
 }
-/* The folded row: the time on the left of the first line, the circles to its right; the people icon before the names. */
-html:root .hv2-count.cl-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-html:root .hv2-count.cl-row > strong {
-  flex: none;
-}
-html:root .hv2-count.cl-row > .cl-balls {
-  flex: 1 1 auto;
-}
 html:root .cl-names {
   display: flex;
   align-items: center;
@@ -174,20 +162,6 @@ html:root .cl-names {
 html:root .cl-names .cl-names-text {
   min-width: 0;
   overflow-wrap: break-word;
-}
-
-/* Zip 18 round 2: the folded Home row never cuts its circles off. The strip keeps room for every circle at its tightest tuck (13 px balls,
-   6 px apart at -7 px), and when the line next to the time is too narrow for that (a 320 px phone, big text) the circles move under the time
-   instead of being cut. The row grows for it (styles.css .hv2-short). */
-html:root .hv2-count.cl-row {
-  flex-wrap: wrap;
-  row-gap: 2px;
-  overflow: visible;
-}
-html:root .hv2-count.cl-row > .cl-balls {
-  /* The strip measures its own width for the tuck (container), so it cannot size itself from the circles: this is every circle at the
-     tightest tuck (13 px balls at -7 px: 6 px each after the first). --n comes from HomeV2.tsx. */
-  min-width: calc(13px + (var(--n, 4) - 1) * 6px);
 }
 
 /* Zip 121b gave the organizer's own auto-in cards their own grid (the words spread over the date tile's height). Zip 131 (Alex): it pushed

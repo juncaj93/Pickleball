@@ -594,27 +594,6 @@ html[data-input='pointer'] :focus-visible {
   border-radius: 50%;
 }
 
-/* "View as…": a soft gray pill, like an iPhone toolbar button. */
-.topbar-btn {
-  flex: none;
-  min-height: 44px;
-  padding: 0 14px;
-  border-radius: 999px;
-  border: 0;
-  background: var(--fill);
-  color: var(--ink);
-  font: inherit;
-  font-size: 0.86rem;
-  font-weight: 650;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: transform var(--fast) var(--ease), background-color var(--fast);
-}
-.topbar-btn:active {
-  transform: scale(0.96);
-  background: var(--fill-press);
-}
-
 .topbar .sub {
   margin-top: 2px;
   color: var(--ink-2);
@@ -4043,7 +4022,6 @@ dialog.sheet[open]::backdrop {
   .btn:active:not(:disabled),
   .chip-btn:active,
   .tabbar button:active,
-  .topbar-btn:active,
   .icon-btn:active,
   .icon-round:active::after,
   .mode-btn:active::after {
@@ -4066,10 +4044,6 @@ dialog.sheet[open]::backdrop {
   }
   .topbar h1 {
     font-size: 1.22rem;
-  }
-  .topbar-btn {
-    padding: 0 11px;
-    font-size: 0.8rem;
   }
   .sched,
   .scard-main {
@@ -4590,120 +4564,6 @@ dialog.sheet[open]::backdrop {
 .hv2-a11y:focus {
   left: 8px;
   top: 8px;
-}
-/* A short row: the same card width, padding and gaps as the full cards, and the same height every time (3.6rem). Two lines at most,
-   each cut off with an ellipsis, so nothing ever wraps to a third line. */
-.hv2-short {
-  display: grid;
-  /* Zip 18 round 3: the small tile is 48 px (was 44) so TONIGHT keeps a clear margin inside the tile's rounded border. */
-  grid-template-columns: 58px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-  /* Zip 18 round 2: at least 3.4rem (the same as before for a plain tile) and taller when something needs it (a TOM / TONIGHT tile,
-     the circles under the time on a narrow phone, big text), instead of cutting it off at the bottom. */
-  min-height: 3.4rem;
-  padding: 3px 12px;
-  box-sizing: border-box;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-.hv2-short:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 2px;
-}
-/* The small date tile, centered. */
-.hv2-short .tile {
-  /* Zip 78: 58 px (was 48) so TONIGHT fits at 11 px, the smallest text on the site. */
-  width: 58px;
-  box-sizing: border-box;
-  align-self: center;
-  padding: 3px 0 4px;
-  border-radius: 10px;
-}
-.hv2-short .tile .dow,
-.hv2-short .tile .mon {
-  font-size: max(11px, 0.56rem);
-}
-.hv2-short .tile .day {
-  font-size: 1.12rem;
-  margin: 1px 0;
-}
-.hv2-main {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.hv2-count,
-.hv2-names {
-  min-width: 0;
-  white-space: normal;
-  overflow-wrap: break-word;
-}
-.hv2-count {
-  font-size: 0.97rem;
-  line-height: 1.25;
-}
-.hv2-names {
-  font-size: 0.82rem;
-  line-height: 1.25;
-  color: var(--ink-2);
-}
-.hv2-side {
-  display: grid;
-  grid-template-columns: auto 2.5rem 16px;
-  align-items: center;
-  gap: 4px;
-  white-space: nowrap;
-}
-.hv2-side > .hv2-pill {
-  grid-column: 1;
-  justify-self: end;
-}
-.hv2-side > .hv2-in {
-  grid-column: 2;
-  justify-self: center;
-}
-/* Zip 85 (🎾84 dry run): on a narrow phone (320 and 360) the right side stacks, the court chip with "In" under it (no empty columns kept for
-   them), so the time and the names get the room and wrap between words only, never in the middle of one. */
-@container pbwide (max-width: 21rem) {
-  .hv2-side {
-    grid-template-columns: auto;
-    justify-items: end;
-    row-gap: 4px;
-  }
-  .hv2-side > .hv2-pill,
-  .hv2-side > .hv2-in {
-    grid-column: 1;
-  }
-}
-.hv2-pill {
-  border-radius: 999px;
-  padding: var(--chip-pad);
-  font-size: var(--chip-font);
-  font-weight: var(--chip-weight);
-  line-height: 1.2;
-  white-space: nowrap;
-}
-.hv2-pill.sw-not_booked {
-  background: var(--sw-notbooked-bg);
-  color: var(--sw-notbooked-fg);
-}
-.hv2-pill.sw-booked {
-  background: var(--sw-booked-bg);
-  color: var(--sw-booked-fg);
-}
-.hv2-pill.off {
-  background: var(--muted-bg);
-  color: var(--muted-fg);
-}
-.hv2-in {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  font-size: 0.78rem;
-  font-weight: 700;
-  color: var(--ok-fg);
 }
 /* "Court still needs to be booked" and the Book a court button live only on the opened card. */
 .court-need {

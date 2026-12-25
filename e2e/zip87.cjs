@@ -61,11 +61,11 @@ const cutOrBroken = (page, sel) =>
 
 /** What each stage must show: the status line, the pill, the step, the tile's tag, and every button as "tone|words". */
 const STATES = {
-  zip87_early: { status: 'Payments · pay by Mon 7 PM', pill: '4 unpaid', step: '1', tile: 'date', buttons: ['soft|Players6 of 10 locked in', 'plain|Remind4 haven’t paid', 'plain|PrizesNot set yet', 'plain|Money+$42 if all pay'] },
-  zip87_payday: { status: 'Payments · pay by today 7 PM', pill: '2 unpaid', step: '1', tile: 'tomorrow', buttons: ['soft|Players8 of 10 locked in', 'amber|Remind2 left · due 7 PM', 'plain|PrizesNot set yet', 'plain|Money+$42 if all pay'] },
+  zip87_early: { status: 'Payments · pay by Mon 7:00 PM', pill: '4 unpaid', step: '1', tile: 'date', buttons: ['soft|Players6 of 10 locked in', 'plain|Remind4 haven’t paid', 'plain|PrizesNot set yet', 'plain|Money+$42 if all pay'] },
+  zip87_payday: { status: 'Payments · pay by today 7:00 PM', pill: '2 unpaid', step: '1', tile: 'tomorrow', buttons: ['soft|Players8 of 10 locked in', 'amber|Remind2 left · due 7:00 PM', 'plain|PrizesNot set yet', 'plain|Money+$42 if all pay'] },
   zip87_past: { status: 'Payments · Pay by passed', pill: '2 unpaid', step: '1', tile: 'date', buttons: ['soft|Players8 of 10 locked in', 'red|Remind2 past due', 'plain|PrizesNot set yet', 'plain|Money+$42 if all pay'] },
   zip87_paid: { status: 'Payments · all paid', pill: '10 locked in', step: '1', tile: 'date', buttons: ['solid|PlayersAll 10 locked in', 'quiet|RemindEveryone paid', 'plain|PrizesNot set yet', 'plain|Money+$42 · all paid'] },
-  zip87_gameday: { status: 'Game night · 7:30 PM', pill: '10 locked in', step: '2', tile: 'tonight', buttons: ['solid|PlayersAll 10 locked in', 'amber|TeamsDraft before 7:30', 'amber|PrizesSet before tonight', 'plain|Money+$42 · all paid'] },
+  zip87_gameday: { status: 'Game night · 7:30 PM', pill: '10 locked in', step: '2', tile: 'tonight', buttons: ['solid|PlayersAll 10 locked in', 'amber|TeamsDraft before 7:30 PM', 'amber|PrizesSet before tonight', 'plain|Money+$42 · all paid'] },
   zip87_allset: { status: 'Game night · 7:30 PM', pill: '10 locked in', step: '2', tile: 'tonight', buttons: ['solid|PlayersAll 10 locked in', 'soft|Teams5 teams set', 'soft|Prizes$14 each to winners', 'plain|MoneyYou keep +$14'] },
 };
 
@@ -409,7 +409,7 @@ const norm = (xs) => xs.map((x) => x.replace(/\s+/g, ''));
         await page.waitForTimeout(500);
         const sheet = page.locator('[data-tm86-change-sheet]');
         const words = flat(await sheet.textContent());
-        assert(words.includes('Start time7 to 7:30 PM, by players') && words.includes('Ends10 PM close'), words);
+        assert(words.includes('Start time7:00 to 7:30 PM, by players') && words.includes('Ends10:00 PM close'), words);
         assert((await sheet.locator('[data-tm87-offer]').count()) === 1, 'dates offered');
         assert((await sheet.locator('[data-tm-reschedule]').count()) === 0 && (await sheet.locator('[data-tm-cancel-tournament]').count()) === 1, 'Cancel only');
         await sheet.locator('[data-tm87-offer-toggle]').click();
@@ -422,14 +422,14 @@ const norm = (xs) => xs.map((x) => x.replace(/\s+/g, ''));
       await b.stage('zip86_home');
       for (const scheme of ['light', 'dark']) {
         const { page, ctx, errors } = await b.adminHome({ width: 390, scheme });
-        const first = page.locator('.scard86').first();
-        await first.locator('.r86-court').click();
+        const first = page.locator('.hw-openrow').first();
+        await first.locator('.hw-court').click();
         await page.waitForTimeout(500);
         const map = page.locator('[data-court-map="pick"]');
         assert((await map.count()) === 1, 'the court map opens');
         assert((await map.locator('[data-court-cell]').count()) === 16 && (await map.textContent()).includes('ENTRANCE'), 'the venue map');
         // The current court is lit (Court 4 from the stage; the dark pass sees the 9 the light pass saved).
-        const now = flat(await first.locator('.r86-court').textContent()).replace('Court ', '');
+        const now = flat(await first.locator('.hw-court').textContent()).replace('Court ', '');
         const lit = await map.locator('[data-court-cell]').evaluateAll((els) => els.filter((e) => e.getAttribute('aria-pressed') === 'true' && e.classList.contains('me')).map((e) => e.dataset.courtCell));
         assert(JSON.stringify(lit) === JSON.stringify([now]) && (scheme === 'dark' || now === '4'), `current court lit (${lit}, Court ${now})`);
         assert(flat(await map.locator('[data-court-clear]').textContent()) === 'Clear', 'Clear');
@@ -438,7 +438,7 @@ const norm = (xs) => xs.map((x) => x.replace(/\s+/g, ''));
         if (scheme === 'light') {
           // One tap saves (after the Undo window when Undo is on), and the button shows it at once.
           await map.locator('[data-court-cell="9"]').click();
-          assert(flat(await first.locator('.r86-court').textContent()) === 'Court 9', 'Court 9 at once');
+          assert(flat(await first.locator('.hw-court').textContent()) === '9', 'Court 9 at once');
           await page.waitForTimeout(7000);
           const id = (await first.getAttribute('id')).replace('session-', '');
           const sv = (await b.call('GET', '/api/admin/dashboard')).sessions.find((x) => x.id === id);

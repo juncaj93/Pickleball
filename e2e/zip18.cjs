@@ -141,7 +141,7 @@ async function main() {
   async function viewAs(page, name) {
     await page.goto(`${BASE}/admin`);
     await page.locator('.tabbar').waitFor();
-    await page.locator('.topbar-btn', { hasText: 'View as' }).click();
+    await page.locator('.mode-btn[data-view-as]').click();
     await page.locator('.name-grid button', { hasText: new RegExp(`^${name}$`) }).click();
     await page.waitForFunction((n) => document.querySelector('.topbar h1')?.textContent === n, name, { timeout: 20000 });
     await page.locator('.schedule article').first().waitFor();
@@ -156,7 +156,7 @@ async function main() {
       const h1 = r(document.querySelector('.topbar h1'));
       const nv = document.querySelector('.topbar .not-you');
       const notYou = r(nv);
-      const mode = r(document.querySelector('.topbar .mode-btn'));
+      const mode = r(document.querySelector('.topbar .mode-btn:not([data-view-as])'));
       const today = r(document.querySelector('.topbar .today'));
       const swap = document.querySelector('.topbar [data-title-swap]');
       const icon = swap?.querySelector('.swap-icon');
@@ -381,7 +381,7 @@ async function main() {
     // Parker: Still in on the moved game.
     await org.page.locator('.viewas-banner button, .viewas-banner .ac-btn', { hasText: 'Exit' }).click();
     await org.page.locator('.tabbar').waitFor();
-    await org.page.locator('.topbar-btn', { hasText: 'View as' }).click();
+    await org.page.locator('.mode-btn[data-view-as]').click();
     await org.page.locator('.name-grid button', { hasText: /^Parker$/ }).click();
     await org.page.waitForFunction(() => document.querySelector('.topbar h1')?.textContent === 'Parker', null, { timeout: 20000 });
     const still = org.page.locator('.ts-yes').first();
@@ -554,7 +554,7 @@ async function main() {
   const presetInfo = await (async () => {
     const { ctx, page } = await phone({ signedIn: true });
     await openAdmin(page);
-    await page.locator('.topbar-btn', { hasText: 'View as' }).click();
+    await page.locator('.mode-btn[data-view-as]').click();
     const labels = await page.locator('.pretend-presets button').allTextContents();
     const forLine = await page.locator('.pretend-pick p.small:not(.muted)').first().textContent();
     await ctx.close();
@@ -591,7 +591,7 @@ async function main() {
         if (r.url().includes('/api/') && r.method() !== 'GET') sent.push(`${r.method()} ${r.url()}`);
       });
       await openAdmin(org.page);
-      await org.page.locator('.topbar-btn', { hasText: 'View as' }).click();
+      await org.page.locator('.mode-btn[data-view-as]').click();
       if (typed) {
         await org.page.locator('#pretend-at').fill(typed);
         await org.page.locator('.pretend-custom button[type="submit"]').click();
@@ -633,7 +633,7 @@ async function main() {
       bookCell.foldedAtFirst = !opened;
       const playerP = {};
       for (const who of [inNext, 'Vic']) {
-        await org.page.locator('.topbar-btn', { hasText: 'View as' }).click();
+        await org.page.locator('.mode-btn[data-view-as]').click();
         await org.page.locator('.name-grid button', { hasText: new RegExp(`^${who}$`) }).click();
         await org.page.waitForFunction((n) => document.querySelector('.topbar h1')?.textContent === n, who, { timeout: 20000 });
         await org.page.locator('.schedule article').first().waitFor();

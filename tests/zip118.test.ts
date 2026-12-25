@@ -188,8 +188,8 @@ describe('zip 118: the end time from the player count', () => {
     endTimeLine({ n, courts: o.courts ?? 2, start: 19 * 60 + 30, minutes: o.minutes ?? 150, format: o.format ?? 'doubles' });
   it("Alex's example and the others", () => {
     expect(at(8)).toEqual({ text: '8 players fit in 2 hours, ends 9:30 PM. Saves about $24.', start: 19 * 60 + 30, minutes: 120 });
-    expect(at(10)?.text).toBe('10 players fit in 2.5 hours, ends 10 PM.');
-    expect(at(16)).toEqual({ text: '16 players need 3 hours, 7 to 10 PM. About $24 more.', start: 19 * 60, minutes: 180 });
+    expect(at(10)?.text).toBe('10 players fit in 2.5 hours, ends 10:00 PM.');
+    expect(at(16)).toEqual({ text: '16 players need 3 hours, 7:00 to 10:00 PM. About $24 more.', start: 19 * 60, minutes: 180 });
     expect(at(5)).toBeNull();
   });
 });

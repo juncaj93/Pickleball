@@ -483,7 +483,7 @@ async function main() {
         const anims = mine();
         const names = anims.map((a) => a.animationName);
         const settled = Promise.allSettled(anims.map((a) => a.finished));
-        const btn = document.querySelector('.mode-btn');
+        const btn = document.querySelector('.mode-btn:not([data-view-as])');
         if (btn) { btn.click(); await new Promise((r) => setTimeout(r, 250)); btn.click(); await new Promise((r) => setTimeout(r, 250)); btn.click(); }
         const out = await settled;
         return { total: anims.length, names: [...new Set(names)], rejected: out.filter((o) => o.status === 'rejected').length, lastJingle: names.filter((n) => n === 'xjingle').length };

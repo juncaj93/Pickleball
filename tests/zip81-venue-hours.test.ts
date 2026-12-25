@@ -4,8 +4,8 @@
 // The harness clock is Monday Oct 26, 2026, 12 PM Eastern.
 import { describe, expect, it } from 'vitest';
 import { setupGroup } from './harness';
-import { activeSpecials, checkBookingTimes, dayRule, DEFAULT_VENUE_HOURS, hoursMessage, type SpecialHours, type VenueHoursConfig, venueHoursOf } from '../shared/bookingHours';
-import { holidayCovered, readSpecial, shortClock, specialHint, specialLines, venueConflicts, weekWords } from '../shared/venueHours';
+import { activeSpecials, checkBookingTimes, clockLabel, dayRule, DEFAULT_VENUE_HOURS, hoursMessage, type SpecialHours, type VenueHoursConfig, venueHoursOf } from '../shared/bookingHours';
+import { holidayCovered, readSpecial, specialHint, specialLines, venueConflicts, weekWords } from '../shared/venueHours';
 import { pickTimes } from '../shared/secondChanceTimes';
 import { activityText } from '../shared/activity';
 import { zonedTimeToUtc } from '../shared/time';
@@ -48,13 +48,13 @@ describe('the rule for a date (shared/bookingHours.ts dayRule)', () => {
 });
 
 describe('the words', () => {
-  it('short clock: 8 AM, noon, 11 PM, 7:30 PM, midnight', () => {
-    expect([H(8), H(12), H(23), H(19, 30), H(24)].map(shortClock)).toEqual(['8 AM', 'noon', '11 PM', '7:30 PM', 'midnight']);
+  it('the clock always has minutes and AM or PM', () => {
+    expect([H(8), H(12), H(23), H(19, 30), H(24)].map(clockLabel)).toEqual(['8:00 AM', '12:00 PM', '11:00 PM', '7:30 PM', '12:00 AM']);
   });
   it('the normal line and a list row (picture 2)', () => {
-    expect(weekWords(DEFAULT_VENUE_HOURS.normal)).toBe('Mon to Sat 8 AM to 10 PM · Sun 8 AM to 7 PM');
-    expect(specialLines(FLYER_HOURS[0] as SpecialHours)).toEqual({ dates: 'Nov 23 to Jan 31', hours: 'Mon to Sat 8 AM to 11 PM · Sun 8 AM to 7 PM', closed: false });
-    expect(specialLines(FLYER_HOURS[1] as SpecialHours)).toEqual({ dates: 'Thu Nov 26', hours: '8 AM to noon', closed: false });
+    expect(weekWords(DEFAULT_VENUE_HOURS.normal)).toBe('Mon to Sat 8:00 AM to 10:00 PM · Sun 8:00 AM to 7:00 PM');
+    expect(specialLines(FLYER_HOURS[0] as SpecialHours)).toEqual({ dates: 'Nov 23 to Jan 31', hours: 'Mon to Sat 8:00 AM to 11:00 PM · Sun 8:00 AM to 7:00 PM', closed: false });
+    expect(specialLines(FLYER_HOURS[1] as SpecialHours)).toEqual({ dates: 'Thu Nov 26', hours: '8:00 AM to 12:00 PM', closed: false });
     expect(specialLines(FLYER_HOURS[3] as SpecialHours)).toEqual({ dates: 'Fri Dec 25', hours: null, closed: true });
   });
   it('the Settings hint: the running (or next) range and how many single days', () => {
@@ -126,7 +126,7 @@ describe('the conflicts on organizer Home (venueConflicts)', () => {
   const game = (id: string, s: string, e: string, extra: Partial<{ canceled: boolean; finalized: boolean }> = {}) => ({ id, startsAt: s, endsAt: e, canceled: false, ...extra });
   it('Thanksgiving 8 PM: closes at noon, your game is after that (picture 5); a canceled one shows nothing', () => {
     expect(venueConflicts(FLYERS, [game('a', at(2026, 11, 26, 20), at(2026, 11, 26, 22))], null, TZ, now)).toEqual([
-      { key: 'game:a', kind: 'game', id: 'a', date: '2026-11-26', title: 'Thu Nov 26: the venue closes at noon.', sub: 'Your 8 PM game is after that.' },
+      { key: 'game:a', kind: 'game', id: 'a', date: '2026-11-26', title: 'Thu Nov 26: the venue closes at 12:00 PM.', sub: 'Your 8:00 PM game is after that.' },
     ]);
     expect(venueConflicts(FLYERS, [game('a', at(2026, 11, 26, 20), at(2026, 11, 26, 22), { canceled: true })], null, TZ, now)).toEqual([]);
   });
@@ -139,13 +139,13 @@ describe('the conflicts on organizer Home (venueConflicts)', () => {
       now,
     );
     expect(list.map((c) => [c.id, c.title, c.sub])).toEqual([
-      ['e', 'Thu Dec 24: the venue closes at 2 PM.', 'Your 1 PM game ends after that.'],
-      ['x', 'Fri Dec 25: the venue is closed.', 'Your 8 PM game is that day.'],
+      ['e', 'Thu Dec 24: the venue closes at 2:00 PM.', 'Your 1:00 PM game ends after that.'],
+      ['x', 'Fri Dec 25: the venue is closed.', 'Your 8:00 PM game is that day.'],
     ]);
   });
   it('the finalized tournament: "Your tournament is after that."', () => {
     const list = venueConflicts(FLYERS, [], { id: 't', date: '2026-11-26', start: H(19, 30), minutes: 150 }, TZ, now);
-    expect(list).toEqual([{ key: 'tournament:t', kind: 'tournament', id: 't', date: '2026-11-26', title: 'Thu Nov 26: the venue closes at noon.', sub: 'Your tournament is after that.' }]);
+    expect(list).toEqual([{ key: 'tournament:t', kind: 'tournament', id: 't', date: '2026-11-26', title: 'Thu Nov 26: the venue closes at 12:00 PM.', sub: 'Your tournament is after that.' }]);
   });
   it('the holiday question is skipped only when a one-day entry covers the date', () => {
     expect(holidayCovered(FLYERS, '2026-11-26')).toBe(true);
@@ -183,7 +183,7 @@ describe('the server', () => {
     d = (await w.organizer.call('GET', '/api/admin/dashboard')).data;
     expect(d.group.venueHours.specials.map((e: SpecialHours) => e.name)).toEqual(['Winter hours']);
     const lines = d.audit.map((e: any) => activityText(e, TZ, 'Alex'));
-    expect(lines).toContain('Alex added special venue hours: Thanksgiving, Thu Nov 26 · 8 AM to noon');
+    expect(lines).toContain('Alex added special venue hours: Thanksgiving, Thu Nov 26 · 8:00 AM to 12:00 PM');
     expect(lines).toContain('Alex changed special venue hours: Thanksgiving, Thu Nov 26 · Closed');
     expect(lines).toContain('Alex removed special venue hours: Thanksgiving');
   });

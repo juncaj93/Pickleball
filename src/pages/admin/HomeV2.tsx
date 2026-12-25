@@ -1,18 +1,13 @@
-import { type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import type { AdminSessionView } from '../../../shared/api';
-import { lineText, rosterLine } from '../../../shared/guestSpot';
-import { type CourtSwitch, courtStatus, courtSwitchOf } from '../../../shared/court';
-import { countText, MIN_PLAYERS } from '../../../shared/spots';
-import { cardTime, formatShortDate } from '../../../shared/time';
-import { tsKind, tsTime } from '../../timeShift';
-import { DateTile } from '../PlayerHome';
-import { adminTileDay } from '../../zip7';
+import { rosterLine } from '../../../shared/guestSpot';
+import { type CourtSwitch, courtSwitchOf } from '../../../shared/court';
+import { countText } from '../../../shared/spots';
+import { formatShortDate } from '../../../shared/time';
 import type { AdminCtx } from '../Admin';
-import { SessionCard } from './Sessions';
+import { FoldedRow, OpenRow, rowCourt } from './HomeRow';
 import { menuJustDismissed } from './menuDismiss';
-import { shortGameLine } from './ShortGame';
-import { PeopleIcon, SpotDots } from '../../ui';
-import { circleKind, circleWords, crOn, TileBadge } from './CourtReserveCards';
+import { circleKind, circleWords, crOn } from './CourtReserveCards';
 
 /** Things inside a card that do their own job when tapped: a tap on them never folds the game. */
 const OWN_TAP =
@@ -45,8 +40,8 @@ export function useOpenGames(openByDefault?: (id: string, index: number) => bool
 }
 
 /**
- * One game on Home in the new layout: the full card (exactly today's) when open, a short row when folded.
- * Tap the date tile, or any empty space on the card or the row, to open or fold it.
+ * One game on Home, a row of its week's card (Zip 197): open or folded it is the same row, and an open one grows in place (HomeRow.tsx).
+ * Tap the date box, or any empty space on the row, to open or fold it.
  */
 export function HomeGame({
   ctx,
@@ -85,7 +80,7 @@ export function HomeGame({
         <button type="button" className="hv2-a11y" aria-expanded="true" onClick={onToggle}>
           Fold {date}
         </button>
-        <SessionCard ctx={ctx} s={s} courtNeed={needsCourt} />
+        <OpenRow ctx={ctx} s={s} courtNeed={needsCourt} />
       </FoldArea>
     );
   }
@@ -114,36 +109,15 @@ function FoldArea({ onToggle, className, children, ...rest }: { onToggle: () => 
   );
 }
 
-/** The folded game: date tile, "2 of 4 in" and the start time, names in small text, the court pill, "In" if you are, a chevron. */
+/** The folded game: the row itself (HomeRow.tsx), one tap target. Its label says what the row shows, and the court's status in words. */
 function ShortRow({ ctx, s, fx, onToggle }: { ctx: AdminCtx; s: AdminSessionView; fx: boolean; onToggle: () => void }) {
   const tz = ctx.d.group.timezone;
-  const court = courtStatus(
-    {
-      ...s,
-      canceled: s.state.flags.canceled,
-      started: s.state.flags.started,
-      past: s.state.flags.past,
-      bookingOpen: s.state.flags.bookingWindowOpen,
-    },
-    tz,
-  );
+  const court = rowCourt(s, tz);
   const switchValue = courtSwitchOf(s);
   const canceled = s.state.flags.canceled;
-  // Zip 42 "Guest spot": guests are names (and balls) right after their hosts; no guest: the same list.
-  const inLine = rosterLine(s.roster);
-  const names = inLine.names;
+  const count = rosterLine(s.roster).names.length;
   const me = ctx.d.me;
   const mine = !!me && s.roster.some((r) => r.playerId === me.id && r.status === 'confirmed');
-  const ts = tsKind(court.kind);
-  const start = tsTime(cardTime(s.startsAt, s.endsAt, tz).start, ts);
-  const date = formatShortDate(s.startsAt, tz);
-  // The second line is always one line (it is cut off with an ellipsis): who is in, or when booking opens. Never a sentence or a button.
-  // Zip 9 "Short games": a 1.5 hour game's row says so on its second line ("1.5 hr game · $11 each"); the names show when it opens.
-  const tag = canceled ? null : shortGameLine(ctx, s);
-  // Zip 181: a canceled game with no reason says when it was (the title and the pill already say Canceled).
-  const second = canceled ? (s.cancelReason ?? start) : tag ? tag : court.kind === 'later' ? court.text : names.length > 0 ? lineText(inLine) : 'Nobody in yet';
-  // Zip 121 "CourtReserve sync" (only while on): the court circle at the far right instead of the Booked / Not booked words. Auto-in (Alex,
-  // Dec 3): no In or Out on the row at all (his one way out is the gear's "Out, keep court").
   const cr = crOn(ctx.d);
   const circle = cr && !canceled ? circleKind(court) : null;
   const key = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -154,80 +128,24 @@ function ShortRow({ ctx, s, fx, onToggle }: { ctx: AdminCtx; s: AdminSessionView
     }
   };
   return (
-    <div className="hv2-shortwrap">
-      <div
-        id={`session-${s.id}`}
-        className={`card hv2-short${fx ? ' hv2-fx' : ''}`}
-        role="button"
-        tabIndex={0}
-        aria-expanded="false"
-        aria-label={`${date}, ${canceled ? 'canceled' : `${countText(names.length, Number.POSITIVE_INFINITY)}, ${circle ? circleWords(circle, s, tz) : cr ? court.text : SWITCH_LABEL[switchValue]}`}${mine && !cr ? ", you’re in" : ''}. Open.`}
-        data-session={s.id}
-        data-court={court.kind}
-        data-switch={switchValue}
-        data-cr={cr || undefined}
-        onClick={() => {
-          if (window.getSelection()?.toString()) return;
-          onToggle();
-        }}
-        onKeyDown={key}
-      >
-        {cr ? (
-          // Zip 121b: the court status badge on the tile's corner, beside the tile (a TONIGHT tile clips what is inside it); the row's label says its words.
-          <span className="cr-tilebox">
-            <DateTile iso={s.startsAt} tz={tz} day={adminTileDay(ctx.d, s)} />
-            {!canceled && circle && <TileBadge kind={circle} />}
-          </span>
-        ) : (
-          <DateTile iso={s.startsAt} tz={tz} day={adminTileDay(ctx.d, s)} />
-        )}
-        {
-          // Zip 10's card look (the only one since Zip 113): the time on the left of the first line, the circles to its right; the people icon before the names.
-          <div className="hv2-main">
-            <div className="hv2-count cl-row">
-              <strong>{canceled ? 'Canceled' : start}</strong>
-              {!canceled && (
-                // Zip 18 round 2: --n (the circles drawn, as SpotDots draws them: at least MIN_PLAYERS) lets the row keep room for every circle (zip10.css).
-                <span className="cl-balls" style={{ '--n': Math.max(MIN_PLAYERS, names.length) } as CSSProperties}>
-                  <SpotDots names={names} oneRow />
-                </span>
-              )}
-            </div>
-            <div className="hv2-names">
-              {!canceled && !tag && court.kind !== 'later' && names.length > 0 ? (
-                <span className="cl-names">
-                  <span className="people-icon">
-                    <PeopleIcon />
-                  </span>
-                  <span className="cl-names-text">{second}</span>
-                </span>
-              ) : (
-                second
-              )}
-            </div>
-          </div>
-        }
-        {cr ? (
-          // Zip 121b: the status moved to the tile's badge; only Canceled stays here.
-          canceled ? (
-            <div className="hv2-side" aria-hidden="true">
-              <span className="hv2-pill off">Canceled</span>
-            </div>
-          ) : null
-        ) : (
-        <div className="hv2-side">
-          {canceled ? <span className="hv2-pill off">Canceled</span> : <span className={`hv2-pill sw-${switchValue}`}>{SWITCH_LABEL[switchValue]}</span>}
-          {mine && !canceled && (
-            <span className="hv2-in">
-              <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
-                <path d="m2.6 6.3 2.2 2.2 4.6-4.8" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-              In
-            </span>
-          )}
-        </div>
-        )}
-      </div>
+    <div
+      id={`session-${s.id}`}
+      className={`hw-row hv2-short${fx ? ' hv2-fx' : ''}`}
+      role="button"
+      tabIndex={0}
+      aria-expanded="false"
+      aria-label={`${formatShortDate(s.startsAt, tz)}, ${canceled ? 'canceled' : `${countText(count, Number.POSITIVE_INFINITY)}, ${circle ? circleWords(circle, s, tz) : cr ? court.text : SWITCH_LABEL[switchValue]}`}${mine && !cr ? ", you’re in" : ''}. Open.`}
+      data-session={s.id}
+      data-court={court.kind}
+      data-switch={switchValue}
+      data-cr={cr || undefined}
+      onClick={() => {
+        if (window.getSelection()?.toString()) return;
+        onToggle();
+      }}
+      onKeyDown={key}
+    >
+      <FoldedRow ctx={ctx} s={s} />
     </div>
   );
 }

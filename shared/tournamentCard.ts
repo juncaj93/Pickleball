@@ -34,14 +34,11 @@ export const dayKeyOf = (ms: number, tz: string): string => {
 export const isGameDay = (t: Pick<AdminTournamentView, 'status' | 'finalDate'>, nowIso: string, tz: string): boolean =>
   t.status === 'tickets' && !!t.finalDate && t.finalDate === dayKeyOf(Date.parse(nowIso), tz);
 
-/** "Mon 7 PM" (no ":00"). */
-export const clockShort = (s: string): string => s.replace(/:00(?=\s?[AP]M)/g, '');
-
 /** The locked-in number every organizer row uses (the server's count). */
 const lockedNumOf = (t: AdminTournamentView): number => t.lockedIn ?? (t.tickets ?? []).filter((k) => k.place === 'spot' && !k.out).length;
 
 /**
- * The gray line under the name: "Payments · pay by Mon 7 PM" ("pay by today 7 PM" on the day), "Payments · Pay by passed", "Payments · all
+ * The gray line under the name: "Payments · pay by Mon 7:00 PM" ("pay by today 7:00 PM" on the day), "Payments · Pay by passed", "Payments · all
  * paid" (Zip 87: nobody left to pay), "Sign up · open", "Game night · 7:30 PM", "Done", "Canceled". `due`: how many still have to pay
  * (dueOf); left out, as before Zip 87.
  */
@@ -56,7 +53,7 @@ export function statusWords(t: AdminTournamentView, nowIso: string, tz: string, 
     if (due === 0) return 'Payments · all paid';
     if (t.payBy && Date.parse(nowIso) < Date.parse(t.payBy)) {
       const today = dayKeyOf(Date.parse(t.payBy), tz) === dayKeyOf(Date.parse(nowIso), tz);
-      return `Payments · pay by ${clockShort(today ? `today ${payByLabel(t.payBy, tz).split(' ').slice(1).join(' ')}` : payByLabel(t.payBy, tz, t.finalDate))}`;
+      return `Payments · pay by ${today ? `today ${payByLabel(t.payBy, tz).split(' ').slice(1).join(' ')}` : payByLabel(t.payBy, tz, t.finalDate)}`;
     }
     if (t.payBy && due !== undefined) return 'Payments · Pay by passed';
     return `Payments · ${lockedNumOf(t)} locked in`;
@@ -261,7 +258,7 @@ export interface CardButton {
  * Tickets: soft green "6 of 10 locked in" until everyone who can make it is in, then solid "All 10 locked in".
  * Remind: plain, amber words "4 haven't paid"; on the Pay by day an amber tint "2 left · due 7 PM"; after Pay by with someone unpaid a red tint
  *   "1 past due"; nobody to remind: quiet ("Everyone paid", "Every spot taken", "No pay by set"). On game day the spot is Teams (Locked doubles)
- *   or Rounds (Americano: always soft green "6 rounds ready", nothing to do). Locked doubles: amber "Draft before 7:30" until published, then
+ *   or Rounds (Americano: always soft green "6 rounds ready", nothing to do). Locked doubles: amber "Draft before 7:30 PM" until published, then
  *   soft green "5 teams set".
  * Prizes: plain "Not set yet"; on game day amber "Set before tonight"; once set soft green ("$14 each to winners"), never solid.
  * Money: plain; the line green at 0 or more ("+$42 if all pay"), red below ("−$6 if all pay"); on game day with prizes set "You keep +$14".
@@ -283,9 +280,9 @@ export function cardButtons(t: AdminTournamentView, nowIso: string, tz: string, 
       subTone: !all ? 'gray' : solid ? 'white' : 'green',
     },
   ];
-  const start = shortClock(t.start).replace(/ [AP]M$/, '');
+  const start = shortClock(t.start);
   // Zip 115 (ADMIN 1 and 5): Pick your partner. Before game day: Pairs ("4 pairs · 2 waiting · 1 looking", the line `pairs` the card counts)
-  // and Text group (Messages with everyone's number and the invite). Game day: Teams ("Lock before 7:30" until the pairs are locked, then
+  // and Text group (Messages with everyone's number and the invite). Game day: Teams ("Lock before 7:30 PM" until the pairs are locked, then
   // "4 teams · locked") and Courts (the venue's numbers: "15 and 16", amber "Set courts" until set).
   if (t.pickPartner) {
     out.length = 0;
@@ -319,7 +316,7 @@ export function cardButtons(t: AdminTournamentView, nowIso: string, tz: string, 
     } else if (passed) {
       out.push({ key: 'remind', title: 'Remind', sub: `${due} past due`, tone: 'red', subTone: 'red' });
     } else if (t.payBy && dayKeyOf(Date.parse(t.payBy), tz) === dayKeyOf(now, tz)) {
-      out.push({ key: 'remind', title: 'Remind', sub: `${due} left · due ${clockShort(payByLabel(t.payBy, tz).split(' ').slice(1).join(' '))}`, tone: 'amber', subTone: 'amber' });
+      out.push({ key: 'remind', title: 'Remind', sub: `${due} left · due ${payByLabel(t.payBy, tz).split(' ').slice(1).join(' ')}`, tone: 'amber', subTone: 'amber' });
     } else {
       out.push({ key: 'remind', title: 'Remind', sub: `${due} ${due === 1 ? 'hasn’t' : 'haven’t'} paid`, tone: 'plain', subTone: 'amber' });
     }
@@ -356,8 +353,8 @@ export function pillOf(t: AdminTournamentView): { words: string; unpaid: boolean
  * the 10 minute warm-up, 20 minutes kept free) gives everyone a full night: games to 11 and the fairness rule's minimum of regular games
  * (Locked doubles 3, Americano 4), in the style the count plays. Bonus rounds on a fast night are upside on top. Words:
  *   "8 players fit in 2 hours, ends 9:30 PM. Saves about $24."     less court time is enough
- *   "10 players fit in 2.5 hours, ends 10 PM."                      the booking is right
- *   "14 players need 3 hours, 7 to 10 PM. About $24 more."          more court time (the end moves later up to 10 PM, then the start earlier)
+ *   "10 players fit in 2.5 hours, ends 10:00 PM."                      the booking is right
+ *   "14 players need 3 hours, 7:00 to 10:00 PM. About $24 more."          more court time (the end moves later up to 10 PM, then the start earlier)
  * A suggestion only: the organizer changes the time himself (nothing is booked, moved or charged). Null below 6 players or with nothing that
  * gives a full night within an hour and a half more. No server call.
  */
@@ -373,7 +370,7 @@ export function endTimeLine(o: { n: number; courts: number; start: number; minut
     return plan.fits && plan.gameTo === 11 && each >= min;
   };
   const hours = (m: number) => `${m % 60 === 0 ? m / 60 : (m / 60).toFixed(1)} ${m === 60 ? 'hour' : 'hours'}`;
-  const clock = (m: number) => shortClock(((m % 1440) + 1440) % 1440).replace(':00 ', ' ');
+  const clock = (m: number) => shortClock(((m % 1440) + 1440) % 1440);
   const money = (m: number) => formatPrice(Math.round((o.courts * m * COURT_CENTS_PER_HOUR) / 60));
   const who = `${n} players`;
   if (full(o.minutes)) {

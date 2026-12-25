@@ -1170,7 +1170,7 @@ async function main() {
     });
     await check('a phone set to dark that picks Light keeps Light after a reload', async () => {
       const { ctx, page } = await open('Sky', { scheme: 'dark' });
-      await page.locator('.mode-btn').click();
+      await page.locator('.mode-btn:not([data-view-as])').click();
       await page.reload();
       await page.locator('.schedule article').first().waitFor();
       const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);

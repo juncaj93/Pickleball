@@ -207,7 +207,7 @@ const brokenWords = (page, sel) =>
           await t.ctx.close();
           // Organizer Home: the folded rows never break a word; the card's "After full prizes" = the Plan box's.
           const a = await h.adminHome({ width, scheme });
-          const broken = await brokenWords(a.page, '.hv2-names, .hv2-count');
+          const broken = await brokenWords(a.page, '.hv2-short .hw-main');
           if (broken.length) problems.push(`${tag} admin rows break words: ${broken.join(', ')}`);
           await a.page.locator('[data-tm-home-toggle]').first().click();
           await sleep(400);

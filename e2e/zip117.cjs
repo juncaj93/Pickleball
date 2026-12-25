@@ -148,7 +148,7 @@ const overlap = (a, b) => a && b && a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0
       }
     });
 
-    await check('C bad entries: $20 early on $20, then the last day at 7 PM (later times not offered): a red line each, nothing saved', async () => {
+    await check('C bad entries: $20 early on $20, then the last day at 7:00 PM (later times not offered): a red line each, nothing saved', async () => {
       await b.stage('zip117_bad');
       const { page, ctx } = await b.adminHome({ width: 375 });
       await openCreate(page);
@@ -169,7 +169,7 @@ const overlap = (a, b) => a && b && a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0
       await page.locator('[data-tm117-time]').selectOption(String(19 * 60));
       await page.locator('[data-tm-open-signup]').click();
       await page.waitForTimeout(600);
-      assert(flat(await page.locator('[data-tm-error]').textContent()) === 'The early price must end before Pay by (Wed, Dec 2, 7 PM).', 'the Pay by line');
+      assert(flat(await page.locator('[data-tm-error]').textContent()) === 'The early price must end before Pay by (Wed, Dec 2, 7:00 PM).', 'the Pay by line');
       await page.locator('[data-tm-error]').scrollIntoViewIfNeeded();
       await page.screenshot({ path: path.join(SHOTS, 'C-bad-pay-by.png') });
       const d = await b.call('GET', '/api/admin/dashboard');
@@ -237,12 +237,11 @@ const overlap = (a, b) => a && b && a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0
                 return { x: r.x, y: r.y, w: r.width, h: r.height };
               };
               const bar = document.querySelector('.topbar');
-              const va = [...bar.querySelectorAll('.topbar-btn')].find((x) => /View as/.test(x.textContent));
+              const va = bar.querySelector('.mode-btn[data-view-as]');
               return {
                 cups: bar.querySelectorAll('[data-cup], .cup-btn').length,
                 va: box(va),
-                pad: va ? getComputedStyle(va).paddingLeft : null,
-                mode: box(bar.querySelector('.mode-btn')),
+                mode: box(bar.querySelector('.mode-btn:not([data-view-as])')),
                 date: box(bar.querySelector('.topbar-end').lastElementChild),
                 title: box(bar.querySelector('.topbar-text')),
                 wide: document.documentElement.scrollWidth > window.innerWidth,
@@ -250,8 +249,8 @@ const overlap = (a, b) => a && b && a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0
             });
             const out = [];
             if (m.cups) out.push('a cup');
-            // Before the cup (Zip 83 made it 10 px everywhere): 14 px sides; 11 px up to 380 px wide and 10 px up to 340, as before.
-            if (m.pad !== (width <= 340 ? '10px' : width <= 380 ? '11px' : '14px')) out.push(`View as padding ${m.pad}`);
+            // Zip 197: View as is the round eye button, the same size as the light/dark one.
+            if (Math.abs(m.va.w - m.mode.w) > 0.5 || Math.abs(m.va.h - m.mode.h) > 0.5) out.push('the eye and the light/dark button differ');
             if (overlap(m.va, m.mode) || overlap(m.mode, m.date) || overlap(m.va, m.date) || overlap(m.title, m.va)) out.push('overlap');
             if (m.date.x + m.date.w > width + 0.5) out.push('the date off the screen');
             if (Math.abs(m.mode.y + m.mode.h / 2 - (m.date.y + m.date.h / 2)) > 6) out.push('the theme button and the date not on one line');
@@ -264,7 +263,7 @@ const overlap = (a, b) => a && b && a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0
       assert(!bad.length, bad.join('\n        '));
       for (const scheme of ['light', 'dark']) {
         const { page, ctx } = await b.adminHome({ width: 390, scheme });
-        await page.locator('.topbar .topbar-btn', { hasText: 'View as' }).first().click();
+        await page.locator('.topbar .mode-btn[data-view-as]').first().click();
         await page.getByRole('button', { name: 'Vic', exact: true }).click();
         await page.locator('[data-cup]').first().waitFor({ timeout: 15000 });
         assert((await page.locator('[data-cup]').count()) === 1, 'View as Vic: the cup');

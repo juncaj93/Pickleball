@@ -44,26 +44,6 @@
   background: var(--fill);
   color: var(--ink-2);
 }
-/* The folded row: the tile and its badge in one box, in the tile's place. */
-.hv2-short[data-cr] > .cr-tilebox {
-  position: relative;
-  align-self: center;
-  grid-area: auto;
-}
-/* No status on the right any more: no empty column (only a canceled row keeps its pill there). */
-.hv2-short[data-cr]:not(:has(> .hv2-side)) {
-  grid-template-columns: 58px minmax(0, 1fr);
-}
-@container pbwide (max-width: 17rem) {
-  .hv2-short[data-cr] > .cr-tilebox {
-    grid-area: tile;
-  }
-  /* Big text: the tile keeps its 58 px column, so neither it nor its badge runs over the words. */
-  .hv2-short[data-cr] {
-    grid-template-columns: 58px minmax(0, 1fr);
-    column-gap: 12px;
-  }
-}
 
 /* ---------- Zip 121b: the open game card (src/pages/admin/CardR2.tsx, sync on) ---------- */
 /* [tile + time + length] | [paid pill] [court button] [gear]
@@ -222,8 +202,7 @@
   display: flex;
   min-width: 0;
 }
-.cr86 .cr-court > :is(.r86-court, .r86-book, .cr-opens),
-.cr86 .cr-court .r86-book .btn {
+.cr86 .cr-court > :is(.r86-court, .r86-book, .cr-opens) {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -251,25 +230,6 @@
 .cr86 .cr-court .r86-court.r86-court-none {
   background: var(--fill);
   color: var(--ink-2);
-}
-.cr86 .cr-court .r86-book {
-  padding: 0;
-  background: none;
-}
-.cr86 .cr-court .r86-book .btn {
-  background: var(--info-bg);
-  color: var(--info-fg);
-}
-/* The arrow the same size as the word. */
-.cr86 .cr-court .r86-book .btn .ext-icon {
-  width: 1em;
-  height: 1em;
-}
-.cr86 .cr-court .cr-opens {
-  background: var(--fill);
-  color: var(--ink-2);
-  opacity: 0.5;
-  cursor: default;
 }
 
 /* The gear: a 44 px gray rounded square, the same height and rounding as the pill and the button. */

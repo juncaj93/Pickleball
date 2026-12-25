@@ -754,7 +754,7 @@ function LateFeesRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
           <span className="set-name">
             Late drops owe $14 <SaveMark state={auto.rows.lateFeesAll} />
           </span>
-          <span className="set-hint">{ctx.d.moneyRework === true ? "Changes money: a drop after 10 PM the night before that leaves under 4 owes $14 unless a sub steps in" : <>Changes money: after 10:00 PM the night before, a drop that leaves fewer than 4 owes unless someone takes the spot. Off: only phones opened with ?latefees=on</>}</span>
+          <span className="set-hint">{ctx.d.moneyRework === true ? "Changes money: a drop after 10:00 PM the night before that leaves under 4 owes $14 unless a sub steps in" : <>Changes money: after 10:00 PM the night before, a drop that leaves fewer than 4 owes unless someone takes the spot. Off: only phones opened with ?latefees=on</>}</span>
         </span>
         <input
           type="checkbox"
@@ -1072,7 +1072,7 @@ function EarlyBirdRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
 
 /** Zip 188, "Auto finalize" (AUTO_FINALIZE, server/autoFinalize.ts): the clock taps Everyone played at noon. Moves money (credit back). Ships off on live. */
 function AutoFinalizeRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
-  return <Zip7Row ctx={ctx} auto={auto} rowKey="autoFinalizeAll" path="/api/admin/auto-finalize-switch" name="Auto finalize" hint="A game you haven’t touched finalizes itself at noon the next day, as Everyone played. Only games that end after you turn this on" flag={!!ctx.d.autoFinalizeForAll} dataAttr="data-auto-finalize-all" />;
+  return <Zip7Row ctx={ctx} auto={auto} rowKey="autoFinalizeAll" path="/api/admin/auto-finalize-switch" name="Auto finalize" hint="A game you haven’t touched finalizes itself at 12:00 PM the next day, as Everyone played. Only games that end after you turn this on" flag={!!ctx.d.autoFinalizeForAll} dataAttr="data-auto-finalize-all" />;
 }
 
 /** Zip 183, "Pickup tourney" (QUICK_TOURNEY, server/quick.ts): the gear's row on a game with 6 or more in. No money moves. Ships off on live.

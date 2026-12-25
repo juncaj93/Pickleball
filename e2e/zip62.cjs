@@ -287,7 +287,7 @@ async function main() {
       await a.page.goto(`${BASE}/admin`);
       await a.page.locator('.tabbar').waitFor({ timeout: 30000 });
       await a.page.waitForFunction(() => performance.getEntriesByType('resource').some((e) => /TournamentHome/.test(e.name)), null, { timeout: 15000 });
-      await a.page.locator('.topbar-btn', { hasText: 'View as' }).click();
+      await a.page.locator('.mode-btn[data-view-as]').click();
       await a.page.evaluate(() => {
         window.__zip62.shell = null;
         window.__zip62.card = null;

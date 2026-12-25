@@ -280,23 +280,6 @@
   background: color-mix(in srgb, var(--gd-blue) 10%, transparent);
 }
 
-/* Book (with the arrow the CourtReserve link already carries) when a court is needed. */
-.r2-book {
-  display: inline-flex;
-}
-.r2-book .btn.external {
-  position: relative;
-  min-height: var(--btn-h-sm);
-  padding: 2px 14px;
-  border-radius: var(--btn-r);
-  font-size: 0.86rem;
-}
-.r2-book .btn.external::before {
-  content: '';
-  position: absolute;
-  inset: -5px -2px;
-}
-
 /* ---- Holiday: a faint tab under the card, bottom right. Confirmed: plain faint text, no tab. ---- */
 .r2-holiday-row {
   display: flex;
@@ -635,10 +618,6 @@
 }
 /* Small phones: a little less padding so the logo, Admin, View as…, the button and the tile fit on one line. */
 @media (max-width: 340px) {
-  .r2-hdr-actions .topbar-btn {
-    padding: 0 10px;
-    font-size: 0.8rem;
-  }
   .r2-hdr-actions .mode-btn {
     width: 44px;
   }

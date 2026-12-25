@@ -119,15 +119,15 @@ describe('THE money line (one function everywhere)', () => {
   });
 
   it('the time card words and the short clock', () => {
-    expect(shortClock(22 * 60)).toBe('10 PM');
+    expect(shortClock(22 * 60)).toBe('10:00 PM');
     expect(shortClock(21 * 60 + 30)).toBe('9:30 PM');
     expect(timeMoveWords('The Cold Open', { start: 1170, minutes: 150 }, { start: 1170, minutes: 120 })).toEqual({
-      title: 'The Cold Open now ends at 9:30 PM (was 10 PM).',
+      title: 'The Cold Open now ends at 9:30 PM (was 10:00 PM).',
       sub: 'Based on the number of players locked in.',
     });
-    expect(timeMoveWords('The Cold Open', { start: 1170, minutes: 150 }, { start: 1200, minutes: 120 })!.title).toBe('The Cold Open now starts at 8 PM (was 7:30 PM).');
+    expect(timeMoveWords('The Cold Open', { start: 1170, minutes: 150 }, { start: 1200, minutes: 120 })!.title).toBe('The Cold Open now starts at 8:00 PM (was 7:30 PM).');
     expect(timeMoveWords('The Cold Open', { start: 1170, minutes: 150 }, { start: 1200, minutes: 150 })!.title).toBe(
-      'The Cold Open now starts at 8 PM (was 7:30 PM) and ends at 10:30 PM (was 10 PM).',
+      'The Cold Open now starts at 8:00 PM (was 7:30 PM) and ends at 10:30 PM (was 10:00 PM).',
     );
     expect(timeMoveWords('The Cold Open', { start: 1170, minutes: 150 }, { start: 1170, minutes: 150 })).toBeNull();
   });
@@ -374,13 +374,13 @@ describe('Time and Plan (pictures 1, 2, 3, 6, 7)', () => {
     expect(t.money.courtCents).toBe(9600);
     const c = await card(ctx, 'Blair');
     expect(c).toMatchObject({ start: 1170, minutes: 120, startSet: true });
-    expect(c.timeNote).toMatchObject({ title: 'The Cold Open now ends at 9:30 PM (was 10 PM).', sub: 'Based on the number of players locked in.' });
+    expect(c.timeNote).toMatchObject({ title: 'The Cold Open now ends at 9:30 PM (was 10:00 PM).', sub: 'Based on the number of players locked in.' });
     // Not on the list: no card.
     expect((await card(ctx, 'Morgan')).timeNote).toBeUndefined();
     // The start moves too: the card says both, "was" is still the time players were told first.
     expect((await ctx.organizer.call('PUT', `/api/admin/tournament/${ctx.tid}/time`, { start: 1200, minutes: 90 })).status).toBe(200);
     const c2 = await card(ctx, 'Blair');
-    expect(c2.timeNote.title).toBe('The Cold Open now starts at 8 PM (was 7:30 PM) and ends at 9:30 PM (was 10 PM).');
+    expect(c2.timeNote.title).toBe('The Cold Open now starts at 8:00 PM (was 7:30 PM) and ends at 9:30 PM (was 10:00 PM).');
     expect(c2.timeNote.key).not.toBe(c.timeNote.key);
     // The 3 hour cutoff follows the new start (8 PM: 5 PM).
     ctx.app.now = CUTOFF_MS + 15 * 60_000;
@@ -391,7 +391,7 @@ describe('Time and Plan (pictures 1, 2, 3, 6, 7)', () => {
     expect((await ctx.organizer.call('PUT', `/api/admin/tournament/${ctx.tid}/time`, { start: 1170, minutes: 150 })).status).toBe(200);
     expect((await card(ctx, 'Blair')).timeNote).toBeUndefined();
     const h = await history(ctx);
-    expect(activityText(h.find((e) => e.action === 'tournament_time') as never, 'America/Detroit', 'Alex')).toMatch(/moved The Cold Open to 7:30 to 10 PM \(was 8 to 9:30 PM\)/);
+    expect(activityText(h.find((e) => e.action === 'tournament_time') as never, 'America/Detroit', 'Alex')).toMatch(/moved The Cold Open to 7:30 to 10:00 PM \(was 8:00 to 9:30 PM\)/);
   });
 
   it('the time stays once the night window opens or the teams are published; a start too soon and a Pay by after the new cutoff are refused', async () => {

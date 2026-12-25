@@ -85,7 +85,7 @@ const greenButtons = (loc) =>
 async function chipPlaced(page, what) {
   const r = await page.evaluate(() => {
     const chip = document.querySelector('header [data-credit-chip]');
-    const next = document.querySelector('header .topbar-tools .mode-btn');
+    const next = document.querySelector('header .topbar-tools .mode-btn:not([data-view-as])');
     const h1 = document.querySelector('header h1');
     const c = chip.getBoundingClientRect();
     const n = next.getBoundingClientRect();

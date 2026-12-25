@@ -67,7 +67,7 @@ describe('Zip 86: the Money sheet = the card = Totals, to the cent', () => {
     expect(t.lockedIn).toBe(6);
     expect(t.spots).toBe(8);
     expect(stepOf(t)).toBe(1);
-    expect(statusWords(t, new Date(ctx.app.now).toISOString(), 'America/Detroit')).toBe('Payments · pay by Mon 7 PM');
+    expect(statusWords(t, new Date(ctx.app.now).toISOString(), 'America/Detroit')).toBe('Payments · pay by Mon 7:00 PM');
     expect(prizeWords(t)).toBeNull();
     const ms = moneySheet(t)!;
     expect(ms).toMatchObject({

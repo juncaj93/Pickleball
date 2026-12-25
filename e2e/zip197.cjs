@@ -1,0 +1,290 @@
+/* Zip 197 (🎾197.home): admin Home's week cards, in a real browser.
+ *
+ *   node e2e/zip197.cjs            (ZIP197_ONLY=A,B runs some)
+ *
+ * A local server with the preview's made-up world. The games on Home are made up here (the server's own dashboard with its games replaced in
+ * the browser only), so every state a game can have is on one page. Made-up names only.
+ *   A  one card per week; a game that opens grows inside its week's card; closed rows have no buttons, badge, length or "2 courts"
+ *   B  the open row's buttons: the size, the words in every state, and each tap (court, money, gear, fold)
+ *   C  nothing a card could show is gone: late drop, cancel-by, confirm line and its Text links, short panel, holiday, hidden, canceled, short game
+ *   D  the CourtReserve sync off: the status button, In / Out and directions
+ *   E  the balls: 1 to 12 players on one line, never over 83 px
+ *   F  every width (320, 375, 390, 420), light and dark, text 100 / 150 / 200 %: nothing cut, overlapping or past the card
+ *   G  the saved first view (while loading) is the loaded page
+ *   H  the header: the round eye button, the light/dark button's size, opens View as
+ */
+const path = require('node:path');
+const { mkdirSync } = require('node:fs');
+const { boot, assert, flat, ROOT } = require('./zip74-boot.cjs');
+
+const SHOTS = path.join(ROOT, '.data', 'zip197-shots');
+const ONLY = process.env.ZIP197_ONLY || '';
+const NOW = Date.parse('2026-12-29T12:00:00.000Z'); // Tue Dec 29, 7:00 AM Eastern
+let passed = 0;
+let failed = 0;
+async function check(name, fn) {
+  if (ONLY && !ONLY.split(',').includes(name.split(' ')[0])) return;
+  const t0 = Date.now();
+  try {
+    await fn();
+    passed++;
+    console.log(`  ✓ ${name} (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+  } catch (err) {
+    failed++;
+    console.log(`  ✗ ${name}\n        ${String(err && err.stack ? err.stack : err).split('\n').slice(0, 5).join('\n        ')}`);
+  }
+}
+
+const N = ['Alex', 'Vic', 'Rowan', 'Sage', 'Quinn', 'Wren', 'Zoe', 'Reese', 'Christopher Vanderberg', 'Parker', 'Sam', 'Lee'];
+/** A made-up game: the server's own game with these facts. */
+function game(base, id, day, hm, o = {}) {
+  const s = structuredClone(base.sessions[0]);
+  const st = new Date(`${day}T${hm}:00-05:00`).toISOString();
+  s.id = id;
+  s.startsAt = s.plannedStartsAt = st;
+  s.endsAt = new Date(Date.parse(st) + (o.min || 120) * 60_000).toISOString();
+  const names = N.slice(0, o.n ?? 2);
+  s.roster = names.map((name, i) => ({ playerId: i ? `p-${i}` : base.me.id, name, status: 'confirmed', isOrganizer: !i, paymentStatus: 'unpaid', owesCents: i ? 1200 : 0, phone: null, guests: o.guests && i === 1 ? o.guests.map((g) => ({ name: g, status: 'confirmed' })) : [] }));
+  for (const name of o.late || []) s.roster.push({ playerId: `l-${name}`, name, status: 'withdrawn', isOrganizer: false, paymentStatus: 'unpaid', owesCents: 0, phone: null, guests: [], lateDrop: true, lateDropAt: new Date(Date.parse(st) - 5 * 3_600_000).toISOString() });
+  Object.assign(s, { confirmedCount: names.length, payableCount: Math.max(0, names.length - 1), paidCount: o.paid || 0, note: o.note ?? null, courtNum: o.court ?? null, courtNum2: o.court2 ?? null, courts: o.courts ?? 1, status: 'scheduled', finalized: null, holiday: null, timeCheck: null, hiddenFromPlayers: false, cancelReason: null });
+  s.bookingStatus = o.needs || o.later ? 'needs_booking' : 'booked';
+  s.bookingOpensAt = o.later ? new Date(`${o.later}T00:00:00-05:00`).toISOString() : new Date(Date.parse(st) - 14 * 86_400_000).toISOString();
+  Object.assign(s.state.flags, { canceled: false, started: false, past: false, shortOnPlayers: false, bookingWindowOpen: !o.later }, o.flags || {});
+  return Object.assign(s, o.over || {});
+}
+const wait = (name) => ({ playerId: `w-${name}`, name, phone: '(313) 555-0111', wasStartsAt: '2026-12-29T23:00:00.000Z' });
+const states = (d) => [
+  game(d, 'tonight', '2026-12-29', '19:30', { n: 7, court: 15, court2: 16, courts: 2, paid: 2, note: 'Bring water', late: ['Mo', 'Jude'], over: { timeCheck: { confirmedCount: 3, inCount: 5, waiting: [wait('Dan'), wait('Christopher')] } } }),
+  game(d, 'tmrw', '2026-12-30', '10:30', { n: 3, court: 4, paid: 2, flags: { shortOnPlayers: true, playersNeeded: 1, underfilled: true }, over: { holiday: 'New Year’s Eve Eve' } }),
+  game(d, 'nonum', '2026-12-31', '19:30', { n: 5, over: { holiday: 'New Year’s Eve', holidayHoursOk: true } }),
+  game(d, 'book', '2027-01-02', '19:30', { n: 6, needs: true }),
+  game(d, 'later', '2027-01-05', '19:30', { n: 2, later: '2026-12-31' }),
+  game(d, 'empty', '2027-01-06', '17:00', { n: 0, court: 1 }),
+  game(d, 'canceled', '2027-01-07', '19:30', { n: 3, note: 'Was the big one', flags: { canceled: true }, over: { status: 'canceled', cancelReason: 'Snow storm, roads are bad', hiddenFromPlayers: true } }),
+  game(d, 'short', '2027-01-12', '19:30', { n: 2, guests: ['Mia', 'Ken'], min: 90, court: 2, over: { shortGame: { minutes: 90, flatCents: 1100, courtCents: 3600 } } }),
+  game(d, 'full', '2027-01-14', '19:30', { n: 12, court: 12, paid: 11, note: 'A long note that goes on and on to see how it wraps inside the row on a narrow phone' }),
+  game(d, 'two', '2027-01-15', '19:30', { n: 9, courts: 2, paid: 1 }),
+];
+
+(async () => {
+  mkdirSync(SHOTS, { recursive: true });
+  const b = await boot({ name: 'zip197', port: Number(process.env.E2E_PORT) || 5697, seedIso: '2026-12-29T11:00:00.000Z', nowMs: NOW });
+  try {
+    await b.stage('zip121_icons');
+    const base = await b.call('GET', '/api/admin/dashboard');
+    assert(base.courtReserve !== undefined && base.sessions.length > 0, 'the stage has the sync on and games');
+    const quiet = { ...base, alerts: [], courtReserve: { ...base.courtReserve, cards: [], fixed: [], wouldSend: undefined } };
+    /** Home with these games. `all`: every game opened. */
+    async function home({ sessions = states(base), sync = true, all = false, ...opts } = {}) {
+      const d = { ...quiet, sessions };
+      if (!sync) d.courtReserve = undefined;
+      const p = await b.newPage({ height: 1000, organizer: true, ...opts });
+      p.hold = null;
+      await p.page.route('**/api/admin/dashboard*', async (r) => {
+        if (p.hold) await p.hold;
+        await r.fulfill({ json: d });
+      });
+      await p.page.goto(`${b.BASE}/admin`);
+      await p.page.locator('.hw-week').first().waitFor({ timeout: 20_000 });
+      const show = p.page.getByRole('button', { name: /^Show all/ });
+      if (await show.count()) await show.first().click();
+      if (all) for (const s of sessions) if (await p.page.locator(`#session-${s.id}.hv2-short`).count()) await p.page.locator(`#session-${s.id} .hw-time`).click();
+      await p.page.waitForTimeout(350);
+      return p;
+    }
+    const row = (p, id) => p.page.locator(`#session-${id}`);
+
+    await check('A one card per week; opening grows inside it; closed rows are plain', async () => {
+      const p = await home();
+      const weeks = await p.page.evaluate(() => [...document.querySelectorAll('.hw-week')].map((w) => [...w.querySelectorAll('.hw-row')].map((r) => r.id.replace('session-', ''))));
+      assert(JSON.stringify(weeks) === JSON.stringify([['tonight', 'tmrw', 'nonum', 'book'], ['later', 'empty', 'canceled'], ['short', 'full', 'two']]), JSON.stringify(weeks));
+      assert((await p.page.locator('.hw-week .card, .hw-week .hw-row:not(.hv2-short):not(.hw-openrow)').count()) === 0, 'a game never has a card of its own');
+      const closed = await p.page.evaluate(() => [...document.querySelectorAll('.hv2-short')].map((r) => ({ id: r.id, btn: r.querySelectorAll('.hw-btn, .hw-gear, a, button').length, text: r.innerText })));
+      assert(closed.length > 4 && closed.every((c) => c.btn === 0), JSON.stringify(closed));
+      const text = await p.page.locator('.hw-week').evaluateAll((w) => w.map((e) => e.innerText).join('\n'));
+      assert(!/\b2 courts\b|\bHR\b|\bCourt \d|Not booked/.test(text), text);
+      assert((await p.page.locator('[data-cr-badge]').count()) === 0, 'no badge on a date box');
+      assert(/Canceled - Snow storm/.test(await row(p, 'canceled').innerText()), 'a closed canceled game says so');
+      // Open one: same card, still between its neighbors; tap again: closed.
+      await row(p, 'empty').locator('.hw-time').click();
+      await p.page.locator('article#session-empty').waitFor();
+      const at = await p.page.locator('.hw-week').nth(1).evaluate((w) => [...w.querySelectorAll('.hw-row')].map((r) => `${r.tagName} ${r.id}`));
+      assert(JSON.stringify(at) === JSON.stringify(['DIV session-later', 'ARTICLE session-empty', 'DIV session-canceled']), JSON.stringify(at));
+      await row(p, 'empty').locator('.hw-time').click();
+      await p.page.locator('div#session-empty.hv2-short').waitFor();
+      assert(!p.errors.length, p.errors.join('; '));
+      await p.ctx.close();
+    });
+
+    await check('B the buttons: size, words and taps', async () => {
+      const p = await home({ all: true, width: 420 });
+      const facts = await p.page.evaluate(() =>
+        Object.fromEntries(
+          [...document.querySelectorAll('.hw-openrow')].map((r) => {
+            const words = (e) => {
+              if (!e) return null;
+              const c = e.cloneNode(true);
+              c.querySelectorAll('.sr-only').forEach((x) => x.remove());
+              return c.textContent.replace(/\s+/g, ' ').trim();
+            };
+            const c = r.querySelector('.hw-court');
+            const m = r.querySelector('.hw-paid');
+            const w = (e) => (e ? [Math.round(e.getBoundingClientRect().width), Math.round(e.getBoundingClientRect().height)].join('x') : null);
+            return [r.id.replace('session-', ''), { court: words(c), icon: !!c?.querySelector('.gd-court-ic'), cs: w(c), money: words(m), ms: w(m), gs: w(r.querySelector('.hw-gear .icon-round')), day: m?.dataset.gamedayOwed, all: m?.dataset.allPaid }];
+          }),
+        ),
+      );
+      const want = { tonight: ['15+16', '$2/6'], tmrw: ['4', '$2/2'], nonum: ['?', '$0/4'], book: ['Book', '$0/5'], later: ['12/31', '$0/1'], empty: ['1', '$0/0'], short: ['2', '$0/1'], full: ['12', '$11/11'], two: ['?', '$1/8'] };
+      for (const [id, [court, money]] of Object.entries(want)) {
+        const f = facts[id];
+        assert(f && f.court === court && f.icon && f.money === money, `${id}: ${JSON.stringify(f)}`);
+        assert(f.cs === '69x48' && f.ms === '69x48' && f.gs === '44x48', `${id} sizes: ${JSON.stringify(f)}`);
+      }
+      assert(facts.canceled.court === null && facts.canceled.money === null && facts.canceled.gs === '44x48', `canceled: only the gear ${JSON.stringify(facts.canceled)}`);
+      assert(facts.tonight.day === 'yes' && !facts.nonum.day && facts.tmrw.all === 'yes', 'the game day and all paid colors');
+      assert((await row(p, 'book').locator('a.hw-book').getAttribute('target')) === '_blank', 'Book opens the booking page');
+      // The taps.
+      await row(p, 'tmrw').locator('.hw-court').click();
+      await p.page.locator('dialog[open]').waitFor();
+      await p.page.keyboard.press('Escape');
+      await p.page.locator('dialog[open]').waitFor({ state: 'detached' });
+      await row(p, 'tmrw').locator('.hw-paid').click();
+      await p.page.locator('dialog[open]').waitFor();
+      await p.page.keyboard.press('Escape');
+      await p.page.locator('dialog[open]').waitFor({ state: 'detached' });
+      await row(p, 'nonum').locator('.hw-gear button').first().click();
+      const menu = p.page.locator('.menu-pop');
+      await menu.waitFor();
+      // The menu lies over the rows under it: every item is the thing you would tap.
+      const covered = await menu.evaluate((m) => [...m.querySelectorAll('button, a')].filter((e) => { const r = e.getBoundingClientRect(); const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.top >= 0 && r.bottom < innerHeight - 90 && !e.contains(t); }).map((e) => e.textContent));
+      assert(covered.length === 0, `covered: ${covered}`);
+      await p.page.keyboard.press('Escape');
+      assert((await p.page.locator('article#session-nonum').count()) === 1, 'the gear did not fold it');
+      assert(!p.errors.length, p.errors.join('; '));
+      await p.ctx.close();
+    });
+
+    await check('C nothing a card could show is gone', async () => {
+      const p = await home({ all: true });
+      const t = async (id) => flat(await row(p, id).innerText());
+      const tonight = await t('tonight');
+      for (const w of ['TONIGHT', '7:30 PM', 'Bring water', 'Late drop Mo 2:30 PM, Jude 2:30 PM', 'Cancel the court by 7:30 AM', '3 of 5 confirmed', 'Text Dan', 'Text Christopher']) assert(tonight.includes(w), `${w}: ${tonight}`);
+      assert((await row(p, 'tonight').locator('a[href^="sms:"]').count()) === 2, 'the Text links');
+      const tmrw = await t('tmrw');
+      for (const w of ['TMRW', '10:30 AM', 'hours confirmed?', 'Yes', '3 going, 1 more needed', 'Edit', 'Cancel', 'Keep']) assert(tmrw.includes(w), `${w}: ${tmrw}`);
+      assert(/New Year’s Eve/.test(await t('nonum')), 'the confirmed holiday');
+      const c = await t('canceled');
+      for (const w of ['Canceled - Snow storm, roads are bad', 'Was the big one', 'Not shown to players']) assert(c.includes(w), `${w}: ${c}`);
+      assert(/1\.5 hr game · \$11 each/.test(await t('short')), await t('short'));
+      assert(/Vic \+ Mia \(guest\) \+ Ken \(guest\)/.test(await t('short')), 'guests beside their host');
+      assert(/Nobody in yet/.test(await t('empty')), 'nobody in');
+      assert(/^Tue, Jan 5, 7:30 PM/.test(flat(await row(p, 'later').locator('h2').textContent())), 'the heading a screen reader hears');
+      assert(/2 courts/.test(await row(p, 'two').locator('h2').textContent()), 'two courts are read out');
+      await p.ctx.close();
+    });
+
+    await check('D the sync off: status, In / Out and directions stay', async () => {
+      const p = await home({ all: true, sync: false });
+      for (const id of ['tonight', 'nonum', 'book', 'full']) {
+        const r = row(p, id);
+        assert((await r.locator('.r86-status').count()) === 1 && (await r.locator('.r86-inout').count()) === 1 && (await r.locator('.r86-dir').count()) === 1, id);
+      }
+      assert(/Booking opens/.test(await row(p, 'later').innerText()), 'the day booking opens');
+      await p.ctx.close();
+    });
+
+    await check('E the balls: 1 to 12 on one line, 83 px at most', async () => {
+      for (const from of [1, 7]) {
+        const list = Array.from({ length: 6 }, (_, i) => game(base, `n${from + i}`, `2027-01-0${4 + i > 9 ? 9 : 4 + i}`, `${10 + i}:00`, { n: from + i, court: 3 }));
+        const p = await home({ sessions: list, all: true });
+        const bad = await p.page.evaluate(() =>
+          [...document.querySelectorAll('.hw-row')].flatMap((r) => {
+            const balls = [...r.querySelectorAll('.hw-balls .dots > *')].map((x) => x.getBoundingClientRect());
+            const n = Number(r.id.replace('session-n', ''));
+            const w = balls.at(-1).right - balls[0].left;
+            const line = new Set(balls.map((x) => Math.round(x.top))).size;
+            return balls.length === Math.max(4, n) && w <= 83.5 && line === 1 && balls.every((x) => Math.abs(x.width - 17) < 0.6) ? [] : [`${n}: ${balls.length} balls, ${w} px, ${line} lines, ${balls[0].width}`];
+          }),
+        );
+        assert(!bad.length, bad.join('; '));
+        await p.ctx.close();
+      }
+    });
+
+    await check('F every width, light and dark, text size: nothing cut, overlapping or past the card', async () => {
+      const bad = [];
+      for (const [width, scheme] of [[320, 'light'], [320, 'dark'], [375, 'light'], [390, 'dark'], [390, 'light'], [420, 'light'], [420, 'dark']]) {
+        const p = await home({ all: true, width, scheme });
+        for (const size of ['100%', '150%', '200%']) {
+          await p.page.evaluate((s) => (document.documentElement.style.fontSize = s), size);
+          await p.page.waitForTimeout(200);
+          const out = await p.page.evaluate(() => {
+            const o = [];
+            if (document.documentElement.scrollWidth > innerWidth) o.push(`page ${document.documentElement.scrollWidth} wide`);
+            for (const r of document.querySelectorAll('.hw-row')) {
+              const R = r.getBoundingClientRect();
+              const id = r.id.replace('session-', '');
+              const els = [...r.querySelectorAll('.hw-btn, .hw-gear, .hw-date, .hw-time, .hw-balls .dots, .hw-names, .hw-note, .late-line, .r86-cancel-by, .hw-line')].map((e) => [e, e.getBoundingClientRect()]);
+              for (const [e, b] of els) if (b.right > R.right - 8 || b.left < R.left + 8 || b.bottom > R.bottom - 6 || b.top < R.top + 6) o.push(`${id}: ${e.className} past the row`);
+              for (let i = 0; i < els.length; i++)
+                for (let j = i + 1; j < els.length; j++) {
+                  const [ea, a] = els[i];
+                  const [eb, b] = els[j];
+                  if (ea.contains(eb) || eb.contains(ea)) continue;
+                  if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5) o.push(`${id}: ${ea.className} over ${eb.className}`);
+                }
+              for (const e of r.querySelectorAll('.hw-btn')) {
+                const b = e.getBoundingClientRect();
+                for (const c of e.querySelectorAll('svg, span:not(.sr-only):not(.sr-only *)')) {
+                  const x = c.getBoundingClientRect();
+                  if (x.left < b.left + 1 || x.right > b.right - 1) o.push(`${id}: ${e.className} cuts its words`);
+                }
+              }
+            }
+            return [...new Set(o)];
+          });
+          bad.push(...out.map((x) => `${width} ${scheme} ${size} ${x}`));
+          if (size === '100%') await p.page.screenshot({ path: path.join(SHOTS, `home-${width}-${scheme}.png`), fullPage: true });
+        }
+        if (p.errors.length) bad.push(`${width} ${scheme}: ${p.errors.join('; ')}`);
+        await p.ctx.close();
+      }
+      assert(!bad.length, `${bad.length}: ${bad.slice(0, 12).join(' | ')}`);
+    });
+
+    await check('G the saved first view is the loaded page', async () => {
+      const p = await home();
+      const look = () => p.page.evaluate(() => [...document.querySelectorAll('.hw-week, .hw-row, .hw-btn, .hw-date, .hw-time, .hw-balls, .hw-names, .hw-note, .topbar .mode-btn')].map((e) => { const r = e.getBoundingClientRect(); return `${e.className} ${[r.left, r.top + scrollY, r.width, r.height].map(Math.round)} ${e.textContent}`; }).join('\n'));
+      await p.page.reload();
+      await p.page.locator('.hw-week').first().waitFor();
+      await p.page.waitForTimeout(600);
+      const loaded = await look();
+      let go;
+      p.hold = new Promise((r) => (go = r));
+      await p.page.reload();
+      await p.page.locator('.hw-week').first().waitFor({ timeout: 5000 });
+      await p.page.waitForTimeout(600);
+      const saved = await look();
+      go();
+      const a = loaded.split('\n');
+      const s = saved.split('\n');
+      assert(a.length > 40 && loaded === saved, `differs: ${a.filter((x, i) => x !== s[i]).slice(0, 3).join(' | ')} // ${s.filter((x, i) => x !== a[i]).slice(0, 3).join(' | ')}`);
+      await p.ctx.close();
+    });
+
+    await check('H the header: the round eye button opens View as', async () => {
+      for (const width of [320, 420]) {
+        const p = await home({ width });
+        const g = await p.page.evaluate(() => [...document.querySelectorAll('.topbar .mode-btn')].map((e) => { const r = e.getBoundingClientRect(); return { name: e.getAttribute('aria-label'), w: r.width, h: r.height, x: r.left, r: r.right, text: e.textContent.trim() }; }));
+        assert(g.length === 2 && g[0].name === 'View as' && g[0].text === '' && g[0].w === g[1].w && g[0].h === g[1].h && g[0].w >= 44 && g[0].r <= g[1].x + 9, JSON.stringify(g));
+        await p.page.getByRole('button', { name: 'View as' }).click();
+        await p.page.locator('dialog[open]').waitFor();
+        await p.ctx.close();
+      }
+    });
+  } finally {
+    await b.close();
+  }
+  console.log(`\nzip197: ${passed} passed, ${failed} failed`);
+  process.exit(failed ? 1 : 0);
+})();

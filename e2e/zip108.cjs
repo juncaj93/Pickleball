@@ -242,7 +242,7 @@ const barFacts = (page) =>
     const p = await adminWith(made.seen);
     // (C's Parker taps are at the same frozen clock time, so the number here can be more than 3.)
     assert(/^[1-9]/.test((await badge(p.page, 'history')) || ''), 'the badge first');
-    await p.page.locator('.topbar-btn', { hasText: 'View as' }).click();
+    await p.page.locator('.mode-btn[data-view-as]').click();
     await p.page.locator('dialog .name-grid button', { hasText: 'Vic' }).click();
     await p.page.waitForTimeout(1500);
     assert((await p.page.locator('.tabbar').count()) === 0, 'no tab bar in View as');

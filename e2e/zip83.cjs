@@ -162,9 +162,9 @@ const DATE_RE = /^[A-Z][a-z]{2} [A-Z][a-z]{2} \d{1,2}, \d{4}$/;
     for (const { width, scheme } of SIZES) {
       const a = await h.adminHome({ width, scheme });
       assert((await a.page.locator('.topbar [data-cup]').count()) === 0, `admin ${width} ${scheme}: a cup`);
-      assert((await a.page.locator('.topbar .mode-btn').count()) === 1, `admin ${width} ${scheme}: light/dark`);
+      assert((await a.page.locator('.topbar .mode-btn:not([data-view-as])').count()) === 1, `admin ${width} ${scheme}: light/dark`);
       if (width >= 390) {
-        const rows = await a.page.evaluate(() => [document.querySelector('.topbar h1').getBoundingClientRect().top, document.querySelector('.topbar .mode-btn').getBoundingClientRect().bottom]);
+        const rows = await a.page.evaluate(() => [document.querySelector('.topbar h1').getBoundingClientRect().top, document.querySelector('.topbar .mode-btn:not([data-view-as])').getBoundingClientRect().bottom]);
         assert(rows[1] > rows[0], `admin ${width}: light/dark dropped under the title`);
       }
       await h.noWider(a.page, `admin ${width} ${scheme}`);
@@ -186,7 +186,7 @@ const DATE_RE = /^[A-Z][a-z]{2} [A-Z][a-z]{2} \d{1,2}, \d{4}$/;
     for (const scheme of ['light', 'dark']) {
       const p = await h.playerPage('Parker', { width: 390, scheme });
       assert((await p.page.locator('[data-cup]').count()) === 0, 'no cup for Parker');
-      const m = await p.page.locator('.mode-btn').boundingBox();
+      const m = await p.page.locator('.mode-btn:not([data-view-as])').boundingBox();
       assert(Math.abs(m.x - before[scheme].x) < 0.5 && Math.abs(m.y - before[scheme].y) < 0.5, `light/dark moved: ${JSON.stringify(m)} vs ${JSON.stringify(before[scheme])}`);
       const r = await p.page.evaluate(() => fetch('/api/tournament/champions').then((x) => x.json()));
       assert(JSON.stringify(r) === '{"tournaments":[]}', `wall JSON ${JSON.stringify(r)}`);
@@ -195,7 +195,7 @@ const DATE_RE = /^[A-Z][a-z]{2} [A-Z][a-z]{2} \d{1,2}, \d{4}$/;
       await p.ctx.close();
       const a = await h.adminHome({ width: 390, scheme });
       assert((await a.page.locator('[data-cup]').count()) === 0, 'no cup on organizer Home');
-      assert((await a.page.locator('.mode-btn').count()) === 1, 'light/dark still there');
+      assert((await a.page.locator('.mode-btn:not([data-view-as])').count()) === 1, 'light/dark still there');
       await a.ctx.close();
     }
   });

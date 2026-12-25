@@ -26,15 +26,15 @@ const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/6
 
 /** Games, in order: start (minutes from the usual 8:00 PM start), length in minutes, and what the card should show. */
 const PLAN = [
-  { from: -60, len: 120, start: '7 PM', end: null }, // 7:00 PM
+  { from: -60, len: 120, start: '7:00 PM', end: null }, // 7:00 PM
   { from: -30, len: 120, start: '7:30 PM', end: null }, // 7:30 PM
   { from: -570, len: 120, start: '10:30 AM', end: null }, // 10:30 AM
-  { from: 0, len: 90, start: '8 PM', end: '9:30 PM' }, // not the usual length
-  { from: -30, len: 150, start: '7:30 PM', end: '10 PM' }, // not the usual length, half-hour start
-  { from: 0, len: 120, start: '8 PM', end: null }, // the usual game
+  { from: 0, len: 90, start: '8:00 PM', end: '9:30 PM' }, // not the usual length
+  { from: -30, len: 150, start: '7:30 PM', end: '10:00 PM' }, // not the usual length, half-hour start
+  { from: 0, len: 120, start: '8:00 PM', end: null }, // the usual game
   { from: -570, len: 180, start: '10:30 AM', end: '1:30 PM' }, // the widest text
   { from: -30, len: 120, start: '7:30 PM', end: null },
-  { from: -60, len: 90, start: '7 PM', end: '8:30 PM' },
+  { from: -60, len: 90, start: '7:00 PM', end: '8:30 PM' },
   { from: -570, len: 120, start: '10:30 AM', end: null },
 ];
 

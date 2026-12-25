@@ -52,7 +52,7 @@ import { nightOnAt } from './nightCardData';
 import { partnerPlan } from '../../../shared/partnerSchedule';
 import { pairsButtonLine, textGroupHref, waitingCount } from './Pairs';
 import { orNothing } from '../../staleFile';
-import { type ButtonTone, cardButtons, clockShort, courtTimeLine, dueOf, endTimeLine, isGameDay, moneyAllPaid, moneyButtonWords, moneySheet, pillOf, plannedStyle, prizesOf, STEPS, statusWords, stepOf, styleShort, type SubTone, ticketCount, ticketGroups, ticketWords } from '../../../shared/tournamentCard';
+import { type ButtonTone, cardButtons, courtTimeLine, dueOf, endTimeLine, isGameDay, moneyAllPaid, moneyButtonWords, moneySheet, pillOf, plannedStyle, prizesOf, STEPS, statusWords, stepOf, styleShort, type SubTone, ticketCount, ticketGroups, ticketWords } from '../../../shared/tournamentCard';
 import { DateTile } from '../PlayerHome';
 import { tileDay } from '../../../shared/zip7';
 import { type BoxesDraft, draftOf, PrizeBoxes, sendOf } from './PrizeBoxes';
@@ -791,7 +791,7 @@ function NightBody({ ctx, t, onTickets }: { ctx: AdminCtx; t: AdminTournamentVie
 
 /**
  * Zip 87 round 2 (Alex): the gear is ALL the tournament's settings, one sheet, one Save. Date, Time (before the date is final: "7 to 7:30 PM, by
- * players" and "10 PM close"), Courts, Players you expect, Courts cost (Zip 86's Change), then Style, Ticket price, Pay by, Who can see it, Name
+ * players" and "10:00 PM close"), Courts, Players you expect, Courts cost (Zip 86's Change), then Style, Ticket price, Pay by, Who can see it, Name
  * and, during sign-up, the dates offered (the old Edit page, now gone). "Plans changed?" Reschedule | Cancel last, then Save. Save sends only what
  * changed, with today's calls: PUT /api/admin/tournament/:id (name, dates, price, style, who; the prize boxes as they are), PUT .../time,
  * PUT .../plan, PUT .../pay-by. Prizes live only in Prizes; the money only in Money.
@@ -1004,7 +1004,7 @@ function ChangeBody({ ctx, t, plans, onDone, onDates }: { ctx: AdminCtx; t: Admi
               >
                 {starts.map((x) => (
                   <option key={x} value={x}>
-                    {clockShort(timeWords(x))}
+                    {timeWords(x)}
                   </option>
                 ))}
               </select>
@@ -1012,7 +1012,7 @@ function ChangeBody({ ctx, t, plans, onDone, onDates }: { ctx: AdminCtx; t: Admi
               <select className="tm86-box tm86-select" aria-label="End" value={end} disabled={busy} onChange={(e) => setEnd(Number(e.target.value))} data-tm-time-end>
                 {ends.map((x) => (
                   <option key={x} value={x}>
-                    {clockShort(timeWords(x % (24 * 60)))}
+                    {timeWords(x % (24 * 60))}
                   </option>
                 ))}
               </select>
@@ -1028,11 +1028,11 @@ function ChangeBody({ ctx, t, plans, onDone, onDates }: { ctx: AdminCtx; t: Admi
           {/* Before the date is final (the old Create and Edit page's facts): the players pick the start; the venue closes at 10. */}
           <div className="tm86-field">
             <span className="tm86-label">Start time</span>
-            <b className="tm86-fixed">7 to 7:30 PM, by players</b>
+            <b className="tm86-fixed">7:00 to 7:30 PM, by players</b>
           </div>
           <div className="tm86-field">
             <span className="tm86-label">Ends</span>
-            <b className="tm86-fixed">10 PM close</b>
+            <b className="tm86-fixed">10:00 PM close</b>
           </div>
         </>
       )}
@@ -1133,7 +1133,7 @@ function ChangeBody({ ctx, t, plans, onDone, onDates }: { ctx: AdminCtx; t: Admi
             <div className={ebFixed ? 'tm86-field' : 'tm86-field tm87-stack'} data-tm94-early-until>
               <span className="tm86-label">Early price until</span>
               {ebFixed ? (
-                <b className="tm86-fixed">{clockShort(payByLabel(eb.until!, tz, t.finalDate))}</b>
+                <b className="tm86-fixed">{payByLabel(eb.until!, tz, t.finalDate)}</b>
               ) : (
                 <span className="tm87-pay">
                   <select className="tm86-box tm86-select" aria-label="Early price until, day" value={ebDay} disabled={busy} onChange={(e) => setEbDay(e.target.value)} data-tm94-early-day>
@@ -1147,7 +1147,7 @@ function ChangeBody({ ctx, t, plans, onDone, onDates }: { ctx: AdminCtx; t: Admi
                   <select className="tm86-box tm86-select" aria-label="Early price until, time" value={ebMin} disabled={busy} onChange={(e) => setEbMin(Number(e.target.value))} data-tm94-early-time>
                     {ebTimes.map((m) => (
                       <option key={m} value={m}>
-                        {clockShort(timeWords(m))}
+                        {timeWords(m)}
                       </option>
                     ))}
                   </select>
@@ -1171,7 +1171,7 @@ function ChangeBody({ ctx, t, plans, onDone, onDates }: { ctx: AdminCtx; t: Admi
             <select className="tm86-box tm86-select" aria-label="Pay by time" value={payMin} disabled={busy} onChange={(e) => setPayMin(Number(e.target.value))} data-tm-pay-time>
               {payTimes.map((m) => (
                 <option key={m} value={m}>
-                  {clockShort(timeWords(m))}
+                  {timeWords(m)}
                 </option>
               ))}
             </select>
@@ -1915,11 +1915,11 @@ function CreateForm({ ctx, onDone }: { ctx: AdminCtx; onDone: () => void }) {
         <div className="tm-facts">
           <div className="tm-fact">
             <span>Start time</span>
-            <b>7 to 7:30 PM, by players</b>
+            <b>7:00 to 7:30 PM, by players</b>
           </div>
           <div className="tm-fact">
             <span>Ends</span>
-            <b>10 PM close</b>
+            <b>10:00 PM close</b>
           </div>
         </div>
       </Card>
@@ -1984,7 +1984,7 @@ function CreateForm({ ctx, onDone }: { ctx: AdminCtx; onDone: () => void }) {
                 >
                   {timeList.map((m) => (
                     <option key={m} value={m}>
-                      {clockShort(timeWords(m))}
+                      {timeWords(m)}
                     </option>
                   ))}
                 </select>

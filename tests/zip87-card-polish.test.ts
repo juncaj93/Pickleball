@@ -301,13 +301,13 @@ describe('zip 87: "6 of 10", the buttons over time, the status line, the pill', 
       prizes: 'plain|gray|Not set yet',
       money: 'plain|green|+$42 if all pay',
     });
-    expect(statusWords(early, now, tz, dueOf(early).length)).toBe('Payments · pay by Mon 7 PM');
+    expect(statusWords(early, now, tz, dueOf(early).length)).toBe('Payments · pay by Mon 7:00 PM');
     expect(pillOf(early)).toEqual({ words: '4 unpaid', unpaid: true });
     expect(stepOf(early)).toBe(1);
     // Pay by day (Mon Nov 30, 10 AM): amber tint "2 left · due 7 PM".
     const payDay = view(['Alex', 'P', 'R', 'S', 'C', 'W', 'V', 'Z']);
-    expect(words(payDay, '2026-11-30T15:00:00.000Z').remind).toBe('amber|amber|2 left · due 7 PM');
-    expect(statusWords(payDay, '2026-11-30T15:00:00.000Z', tz, 2)).toBe('Payments · pay by today 7 PM');
+    expect(words(payDay, '2026-11-30T15:00:00.000Z').remind).toBe('amber|amber|2 left · due 7:00 PM');
+    expect(statusWords(payDay, '2026-11-30T15:00:00.000Z', tz, 2)).toBe('Payments · pay by today 7:00 PM');
     // After Pay by (Mon Nov 30, 8 PM): red tint "1 past due", the pill still counts them.
     const past = view(['Alex', 'P', 'R', 'S', 'C', 'W', 'V', 'Z', 'Q']);
     expect(words(past, '2026-12-01T01:00:00.000Z').remind).toBe('red|red|1 past due');
@@ -335,7 +335,7 @@ describe('zip 87: "6 of 10", the buttons over time, the status line, the pill', 
     expect(statusWords(day, at, tz, 0)).toBe('Game night · 7:30 PM');
     expect(words(day, at)).toEqual({
       tickets: 'solid|white|All 10 locked in',
-      teams: 'amber|amber|Draft before 7:30',
+      teams: 'amber|amber|Draft before 7:30 PM',
       prizes: 'amber|amber|Set before tonight',
       money: 'plain|green|+$42 if all pay',
     });

@@ -42,8 +42,8 @@ export function isGameDayCard(g: GroupView, s: PlayerSessionView, today: boolean
   return test !== null && dateKey(s.startsAt, g.group.timezone) === test;
 }
 
-/** Zip 131: the small court drawn beside "Court 3" on the player's game day button (19 px, the admin side has none). */
-const CourtIcon = () => (
+/** Zip 131: the small court drawn beside "Court 3" on the player's game day button (19 px). Zip 197: the organizer's Home court button too. */
+export const CourtIcon = () => (
   <svg className="gd-court-ic" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-icon="court">
     <rect x="1.5" y="5" width="21" height="14" rx="1.2" />
     <path d="M12 5v14M7.6 5v14M16.4 5v14M1.5 12h6.1M16.4 12h6.1" />

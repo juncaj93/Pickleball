@@ -301,44 +301,23 @@ async function main() {
       const cards = page.locator('[data-r2-card]');
       assert((await cards.count()) > 2, 'Home cards');
       assert((await page.locator('[data-r2-card] .players-count').count()) === 0, 'no players-count');
-      assert((await page.locator('[data-r2-card] .cl-players').count()) > 0, 'cl-players');
       assert((await page.locator('[data-r2-card] .names-line.with-icon .people-icon').count()) > 0, 'people icon');
       const first = cards.first();
       // Zip 86: the court switch on the card is one status button (the 2-way switch is in Edit game), and In | Out and the paid pill are the card's 44 px buttons.
-      for (const sel of ['.court-switch, .court-line, .r86-status', '.r2-inout, .r86-inout', '.r2-paidcell, [data-paid-cell]', '.r2-gear']) assert((await first.locator(sel).count()) > 0, `${sel} on the card`);
+      for (const sel of ['.court-switch, .court-line, .r86-status', '.r2-inout, .r86-inout', '.r2-paidcell, [data-paid-cell]', '.hw-gear .game-menu']) assert((await first.locator(sel).count()) > 0, `${sel} on the card`);
       const cardText = await cards.evaluateAll((els) => els.map((e) => e.innerText).join('\n'));
       assert(!/\b\d+ of 4 in\b|\b\d+ in\b(?!\s*·)|\b\d+ in, full\b/.test(cardText.replace(/You’re in|I’m in/g, '')), 'no count text on the organizer cards');
-      // Tighter Home cards (Alex, after the preview; Zip 86 cards): the circles 12 px under the note, the names beside them.
-      const gaps = await page.evaluate(() =>
-        [...document.querySelectorAll('[data-r2-card]')]
-          .map((c) => {
-            const note = c.querySelector('.r2-mid .game-note');
-            // A late-drop line sits between the note and the circles on purpose (Zip 11 seeds one such game): not this measure.
-            if (c.querySelector('.r2-mid .late-line')) return null;
-            const ball = c.querySelector('.cl-players .dots > *');
-            const text = c.querySelector('.cl-players .names-text');
-            if (!note || !ball || !text) return null;
-            const b = c.querySelector('.cl-players .dots').getBoundingClientRect();
-            const t = text.getBoundingClientRect();
-            return { note: c.querySelector('.cl-players').getBoundingClientRect().top - note.getBoundingClientRect().bottom, names: t.top - b.bottom, sameLine: t.top < b.bottom && t.bottom > b.top && t.left >= b.right };
-          })
-          .filter(Boolean),
-      );
-      assert(gaps.length > 2, 'cards with a note');
-      // Zip 86 cards: the circles' line starts 12 px under the note, and the names sit on that line to the right of the circles (several lines
-      // of names stay beside them); only when they cannot fit there do they start the line under them, about 6 px down.
-      for (const g of gaps) assert(Math.abs(g.note - 12) <= 1.5 && (g.sameLine || Math.abs(g.names - 6) <= 1.5), `card gaps ${JSON.stringify(g)}`);
       const rows = page.locator('.hv2-short');
       assert((await rows.count()) > 3, 'folded rows');
-      for (const t of await page.locator('.hv2-count.cl-row > strong').allInnerTexts()) assert(/^(~?\d{1,2}(:\d\d)? (AM|PM)|Canceled)$/.test(t.trim()), `row first line is the time: «${t}»`);
-      assert((await page.locator('.hv2-count.cl-row .cl-balls .dots').count()) > 3, 'row balls');
-      assert((await page.locator('.hv2-names .cl-names .people-icon').count()) > 0, 'row people icon');
+      for (const t of await page.locator('.hv2-short .hw-time').allInnerTexts()) assert(/^\d{1,2}:\d\d (AM|PM)$/.test(t.trim()), `row first line is the time: «${t}»`);
+      assert((await page.locator('.hv2-short .cl-balls .dots').count()) > 3, 'row balls');
+      assert((await page.locator('.hv2-short .hw-names .people-icon').count()) > 0, 'row people icon');
       // One row of balls on the rows too, inside the row.
       await still(page);
       const rowsBad = await page.evaluate(() =>
-        [...document.querySelectorAll('.hv2-count.cl-row .dots')]
-          .filter((d) => new Set([...d.children].map((b) => { const r = b.getBoundingClientRect(); return Math.round(r.top + r.height / 2); })).size > 1 || [...d.children].pop().getBoundingClientRect().right > d.closest('.hv2-main').getBoundingClientRect().right + 0.5)
-          .map((d) => `${d.closest('.hv2-short').id}: ${d.children.length} balls, last right ${[...d.children].pop().getBoundingClientRect().right}, main right ${d.closest('.hv2-main').getBoundingClientRect().right}`),
+        [...document.querySelectorAll('.hv2-short .hw-balls .dots')]
+          .filter((d) => new Set([...d.children].map((b) => { const r = b.getBoundingClientRect(); return Math.round(r.top + r.height / 2); })).size > 1 || [...d.children].pop().getBoundingClientRect().right > d.closest('.hw-main').getBoundingClientRect().right + 0.5)
+          .map((d) => `${d.closest('.hv2-short').id}: ${d.children.length} balls, last right ${[...d.children].pop().getBoundingClientRect().right}, main right ${d.closest('.hw-main').getBoundingClientRect().right}`),
       );
       assert(rowsBad.length === 0, `row balls on one row, inside the row: ${rowsBad.join('; ')}`);
       const body = await page.locator('main, body').first().innerText();

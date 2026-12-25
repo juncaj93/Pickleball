@@ -5,23 +5,14 @@
 //    on one date. A one-day entry may sit inside a range: it beats the range on its date.
 //  - `venueConflicts`: every game still to come (not canceled) and the finalized tournament whose time is outside its date's hours. Worked
 //    out on the organizer's phone from what Home already has (no server call, no database trip). Nothing changes on its own.
-import { activeSpecials, dateKeyOf, type DayHours, dayRule, daysBetween, type DayRule, isDateKey, MIDNIGHT, RANGE_MAX_DAYS, SPECIAL_NAME_MAX, SPECIALS_MAX, type SpecialHours, type VenueHoursConfig, weekdayOfDate } from './bookingHours';
+import { activeSpecials, clockLabel, dateKeyOf, type DayHours, dayRule, daysBetween, type DayRule, isDateKey, MIDNIGHT, RANGE_MAX_DAYS, SPECIAL_NAME_MAX, SPECIALS_MAX, type SpecialHours, type VenueHoursConfig, weekdayOfDate } from './bookingHours';
 import { localParts } from './time';
 
 const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** "8 AM", "8:30 AM", "noon", "midnight", "11 PM" (minutes after midnight). */
-export function shortClock(m: number): string {
-  if (m === 12 * 60) return 'noon';
-  if (m === 0 || m === MIDNIGHT) return 'midnight';
-  const h = Math.floor(m / 60) % 24;
-  const mm = m % 60;
-  return `${h % 12 === 0 ? 12 : h % 12}${mm ? `:${String(mm).padStart(2, '0')}` : ''} ${h < 12 ? 'AM' : 'PM'}`;
-}
-
-/** "8 AM to noon". */
-export const hoursShort = (h: DayHours) => `${shortClock(h.open)} to ${shortClock(h.close)}`;
+/** "8:00 AM to 12:00 PM" (Zip 197: every time has its minutes and AM or PM, noon and midnight too). */
+export const hoursShort = (h: DayHours) => `${clockLabel(h.open)} to ${clockLabel(h.close)}`;
 
 /** "Nov 26" for "2026-11-26". */
 export function monthDay(date: string): string {
@@ -191,11 +182,11 @@ function outWhy(rule: DayRule, startMin: number, endMin: number): 'closed' | 'ea
 
 function conflictWords(rule: DayRule, date: string, why: 'closed' | 'early' | 'late', startMin: number, what: (time: string) => string): { title: string; sub: string } {
   const d = dayDate(date);
-  const subject = what(shortClock(startMin));
+  const subject = what(clockLabel(startMin));
   if (why === 'closed') return { title: `${d}: the venue is closed.`, sub: `${subject} is that day.` };
-  if (why === 'early') return { title: `${d}: the venue opens at ${shortClock(rule.hours!.open)}.`, sub: `${subject} is before that.` };
+  if (why === 'early') return { title: `${d}: the venue opens at ${clockLabel(rule.hours!.open)}.`, sub: `${subject} is before that.` };
   const close = rule.hours!.close;
-  return { title: `${d}: the venue closes at ${shortClock(close)}.`, sub: startMin >= close ? `${subject} is after that.` : `${subject} ends after that.` };
+  return { title: `${d}: the venue closes at ${clockLabel(close)}.`, sub: startMin >= close ? `${subject} is after that.` : `${subject} ends after that.` };
 }
 
 /**

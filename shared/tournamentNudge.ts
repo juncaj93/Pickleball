@@ -32,13 +32,6 @@ export function signupCloseDefault(nowMs: number, tz: string): string {
   return new Date(zonedTimeToUtc(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), 20, 0, tz)).toISOString();
 }
 
-/** "8 PM", "7:30 PM" (Eastern, 12-hour clock, no ":00"). */
-export function shortClock(iso: string, tz: string): string {
-  const p = localParts(Date.parse(iso), tz);
-  const h = p.hour % 12 === 0 ? 12 : p.hour % 12;
-  return `${h}${p.minute ? `:${String(p.minute).padStart(2, '0')}` : ''} ${p.hour < 12 ? 'AM' : 'PM'}`;
-}
-
 /** "Tue Nov 24" (Eastern) for a moment. */
 export function shortDay(iso: string, tz: string): string {
   const p = localParts(Date.parse(iso), tz);

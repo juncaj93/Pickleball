@@ -439,23 +439,23 @@ export function organizerCost(plan: SmartPlan, ticketCents: number, prizeCents: 
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
-/** "7:30" or "8" (no ":00"), and AM or PM. */
+/** "7:30" or "8:00" (Zip 197: always the minutes), and AM or PM. */
 function clockParts(mins: number): { text: string; half: 'AM' | 'PM' } {
   const m = ((mins % 1440) + 1440) % 1440;
   const h = Math.floor(m / 60);
   const min = m % 60;
   const h12 = h % 12 === 0 ? 12 : h % 12;
-  return { text: min ? `${h12}:${pad2(min)}` : String(h12), half: h < 12 ? 'AM' : 'PM' };
+  return { text: `${h12}:${pad2(min)}`, half: h < 12 ? 'AM' : 'PM' };
 }
 
-/** "7:30 to 10 PM", "8 to 10 PM", "7:30 to 9:30 PM" (the pictures' way). */
+/** "7:30 to 10:00 PM", "8:00 to 10:00 PM", "11:00 AM to 1:00 PM". */
 export function planRange(start: number, minutes: number): string {
   const a = clockParts(start);
   const b = clockParts(start + minutes);
   return a.half === b.half ? `${a.text} to ${b.text} ${b.half}` : `${a.text} ${a.half} to ${b.text} ${b.half}`;
 }
 
-/** Zip 70: "10 PM", "9:30 PM" (the pictures' short clock: no ":00"). */
+/** "10:00 PM", "9:30 PM" (Zip 197: always the minutes). */
 export function shortClock(mins: number): string {
   const c = clockParts(mins);
   return `${c.text} ${c.half}`;
