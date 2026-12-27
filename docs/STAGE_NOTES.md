@@ -11188,3 +11188,9 @@ Test: e2e/zip197.cjs (new checks I one line, J names), run in Chromium and WebKi
 
 Deployed Fri Dec 25 about 10:45 AM Eastern: Pages d49bb7f5 (source b1a563b), live check fine; rollback b6a175e8 (Zip 197). Before it: export-20261225153959,
 Time Travel bookmark 000044a2-00000000-0000514c-aa8cfe909b382014c35e75e814143ef1; integrity checks all 0. Admin Home load: no server or request change.
+
+## Zip 199 (🎾199.cancel): a canceled game drops its old comment (Sat Dec 26, 2026; no database change)
+
+- A canceled game shows only "Canceled - reason" (or "Canceled"), players and organizer. server/views.ts sends no comment for it; the saved one stays and returns if the game is brought back.
+- Tests: unit 6,025 passed, 1 failed on the final run of the full suite (a test that looked up a canceled practice game by its comment; fixed, then passed). Browser: cancel-reason, zip197, zip35, money-rework, zip6, zip7, zip24, zip181-stale, instant-taps, audit-player-look, zip12-admin green. zip29 (42 checks) and layout-polish (2, organizer Home at 200% text) fail the same on the old code.
+- LIVE Sat Dec 26 about 7:40 PM Eastern (override flag, no game on). Site 443ddef8-d32c-4884-a200-990cba17c3dd (main 7a90801), rollback d49bb7f5-5441-419b-801c-af39300c6d50. Restore point export-20261227003727; Time Travel 00004641-00000000-0000514e-8f9abc26416963ead982613187416bd1. Live check fine; integrity checks (22) all 0 before and after.
