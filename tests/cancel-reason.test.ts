@@ -163,3 +163,25 @@ describe('migration 0014', () => {
     expect(rows).toEqual([{ id: 's1', status: 'canceled', cancel_reason: null }]);
   });
 });
+
+describe('a canceled game hides its comment (Zip 199)', () => {
+  const saved = (ctx: Ctx, id: string) => (ctx.app.db.raw.prepare('SELECT note FROM sessions WHERE id = ?').get(id) as { note: string | null }).note;
+
+  for (const reason of ['Holiday', undefined]) {
+    it(`${reason ? 'with' : 'without'} a reason: hidden from both, still saved, back when brought back`, async () => {
+      const ctx = await setupGroup();
+      const s = await firstSession(ctx);
+      expect((await ctx.organizer.call('PUT', `/api/admin/sessions/${s.id}/note`, { note: 'NYE' })).status).toBe(200);
+      expect((await playerView(ctx, s.id)).note).toBe('NYE');
+      expect((await cancel(ctx, s.id, reason ? { reason } : {})).status).toBe(200);
+      for (const view of [await adminView(ctx, s.id), await playerView(ctx, s.id)]) {
+        expect(view.note).toBeNull();
+        expect(view.cancelReason).toBe(reason ?? null);
+      }
+      expect(saved(ctx, s.id)).toBe('NYE');
+      await ctx.organizer.call('POST', `/api/admin/sessions/${s.id}/decision`, { decision: 'reopen' });
+      expect((await adminView(ctx, s.id)).note).toBe('NYE');
+      expect((await playerView(ctx, s.id)).note).toBe('NYE');
+    });
+  }
+});

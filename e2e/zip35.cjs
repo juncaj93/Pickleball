@@ -267,7 +267,7 @@ async function main() {
     return { ctx, page, requests };
   }
   await check('B3: Hide from list, then Hide it, 14 px and a few milliseconds apart: the game is hidden', async () => {
-    const tests = (await dash()).sessions.filter((s) => s.note === 'Test game');
+    const tests = (await dash()).sessions.filter((s) => s.cancelReason === 'Test game');
     assert(tests.length === 1, `the "Test game" scene: ${tests.length}`);
     for (const on of [true]) {
       const { ctx, page, requests } = await hideScene(on);

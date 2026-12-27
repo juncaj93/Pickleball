@@ -630,3 +630,6 @@ SPEED GUARD (Zip 143, Dec 9): `npm test` fails if admin Home goes above 3 databa
 - THE MONEY BUTTON: "$ 0/6", no circle. The "$" is green when everybody paid; the button is amber on game day while somebody owes. A tap opens the players list; a screen reader hears "0 of 6 paid. Open the players list."
 - UNDER THE NAMES, full width, only when they apply: Late drop, "Cancel the court by", the confirm line with its Text links, the holiday line, "Not shown to players", the short on players panel. With the CourtReserve sync off: the status button, In / Out and directions in one row.
 - The tests: e2e/zip197.cjs has every state a row can show; add a new one there first.
+
+## Canceled games (Zip 199, Alex, Dec 26, 2026)
+- A canceled game shows only "Canceled - reason" (or only "Canceled"), never the comment it had, on player and organizer screens. The comment stays saved and returns if the game is brought back (server/views.ts).

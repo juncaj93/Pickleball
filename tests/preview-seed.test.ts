@@ -163,7 +163,7 @@ describe('fake-data preview seed', () => {
     const cookie = login.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
     const dash = (await get('/api/admin/dashboard', cookie)).data;
     const games = dash.sessions as any[];
-    const by = (note: string) => games.find((g) => g.note === note);
+    const by = (note: string) => games.find((g) => (g.status === 'canceled' ? g.cancelReason : g.note) === note); // Zip 199: a canceled game sends no comment
     // The old test game: canceled early, nobody in, no money (so it can be hidden).
     expect(by('Test game')).toMatchObject({ confirmedCount: 0, status: 'canceled', roster: [], chargedCents: null });
     expect(Date.parse(by('Test game').endsAt)).toBeLessThan(wed);

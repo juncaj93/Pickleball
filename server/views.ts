@@ -197,7 +197,8 @@ export function playerSessionView(
     holiday: holidayFor(session.starts_at, tz),
     courtState: shownCourt(session.booking_status, session.court_state).courtState,
     extra: !!session.is_extra,
-    note: session.note,
+    // Zip 199: a canceled game shows only "Canceled" and its reason. The comment stays saved and comes back with the game.
+    note: canceled ? null : session.note,
     bookingOpen: nowMs >= bookingOpensMs(session.starts_at, settings.bookingLeadDays, tz),
     bookingOpensAt: new Date(bookingOpensMs(session.starts_at, settings.bookingLeadDays, tz)).toISOString(),
     past: nowMs >= Date.parse(session.ends_at),
@@ -469,7 +470,7 @@ export function adminSessionView(
     plannedStartsAt: session.planned_starts_at,
     moved: !!session.planned_starts_at && session.planned_starts_at !== session.starts_at,
     extra: !!session.is_extra,
-    note: session.note,
+    note: session.status === 'canceled' ? null : session.note,
     bookingOpensAt: new Date(bookingOpensMs(session.starts_at, settings.bookingLeadDays, tz)).toISOString(),
     shownEarly: !!session.shown_early,
     holiday: holidayFor(session.starts_at, tz),

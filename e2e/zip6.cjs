@@ -234,7 +234,9 @@ async function main() {
   // The Money cards are titled by date, so a game is found by its id (from the dashboard), not its note.
   async function openGame(page, note) {
     await money(page);
-    const id = byNote(await dash(), note).id;
+    const d = await dash();
+    // Zip 199: a canceled game sends no comment, so the late-canceled fee split game is found by who is on it.
+    const id = (byNote(d, note) ?? d.sessions.find((s) => s.status === 'canceled' && s.roster.some((r) => r.name === LONG))).id;
     const card = page.locator(`.mrw-game[data-session="${id}"]`).first();
     if (!(await card.count())) throw new Error(`no card for ${note}; cards: ${(await page.locator('.mrw-game, [data-fold]').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').slice(0, 60)).join(' | ')}`);
     if ((await card.getAttribute('data-open')) !== 'yes') await card.locator('.mrw-toggle').click();

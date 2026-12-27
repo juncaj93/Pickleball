@@ -72,7 +72,7 @@ async function main() {
   const dash = async (headers = {}) => (await areq.get(`${BASE}/api/admin/dashboard`, { headers })).json();
   const moneyApi = async (month, headers = { 'X-Money-Rework': 'on' }) => (await areq.get(`${BASE}/api/admin/money?month=${month}`, { headers })).json();
   const d0 = await dash();
-  const byNote = (d, note) => d.sessions.find((s) => s.note === note);
+  const byNote = (d, note) => d.sessions.find((s) => (s.status === 'canceled' ? s.cancelReason : s.note) === note); // Zip 199
   const court = d0.sessions.find((s) => s.cancelReason === 'Court closed');
   const testGame = byNote(d0, 'Test game');
   const lateGame = byNote(d0, 'Late-fee test');
