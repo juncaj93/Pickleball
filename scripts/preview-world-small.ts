@@ -876,30 +876,34 @@ export async function buildSmallPreview(
     summary.unshift('Zip 145 (view as Vic): tonight 8:15 PM (Vic in, TONIGHT tile) and tomorrow 6:45 PM (Vic in, TMRW tile with the check), tomorrow 8:00 PM (Vic out, TMRW, no check), two days out (weekday)');
   }
 
-  // Zip 200 (🎾200.admin): three of the site's own regular games, nothing else. The first two are booked (Edit game, Add someone, the grey
-  // holiday tag when one of them is a holiday); the third is not booked, so its gear has "Mark booked".
+  // Zip 200 (🎾200.admin): three games of its own on the next three days, nothing else, so no alert card shows. Day 1 and day 3 are booked
+  // (Edit game, Add someone, the grey holiday tag when day 3 is a holiday); day 2 is not booked, so its gear has "Mark booked".
   if (opts.zip200) {
-    const dash = await w.org.ok('GET', '/api/admin/dashboard');
-    const games = (dash.sessions as any[])
-      .filter((g) => Date.parse(g.startsAt) > N + 2 * HOUR && g.status !== 'canceled')
-      .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
-      .slice(0, 3);
-    const seats = [['Vic', 'Quinn', 'Parker'], ['Rowan'], ['Sage', SMALL_LONG]];
-    for (const [i, g] of games.entries()) {
-      for (const n of seats[i]!) if (!(g.roster as any[]).some((r) => r.name === n && r.status === 'confirmed')) await join(n, g);
-      if (i < 2) {
-        await setCourt(g, 'booked');
-        await w.org.ok('PUT', `/api/admin/sessions/${g.id}/court-number`, { court: i === 0 ? 4 : 8 });
-      } else await setCourt(g, 'not_booked');
-      if (g.holiday) await w.org.ok('POST', `/api/admin/sessions/${g.id}/holiday-hours`, { ok: true });
+    const plan = [
+      { days: 1, hour: 19, court: 4, names: ['Vic', 'Quinn', 'Parker'] },
+      { days: 2, hour: 19, court: null, names: ['Rowan', 'Reese', 'Vic'] },
+      { days: 3, hour: 18, court: 8, names: ['Sage', SMALL_LONG, 'Parker'] },
+    ];
+    const games: any[] = [];
+    for (const g of plan) {
+      const made = await makeAt(localAt(N + g.days * DAY, g.hour), 120);
+      for (const n of g.names) await join(n, made);
+      if (g.court === null) await setCourt(made, 'not_booked');
+      else {
+        await setCourt(made, 'booked');
+        await w.org.ok('PUT', `/api/admin/sessions/${made.id}/court-number`, { court: g.court });
+      }
+      games.push(made);
     }
+    const holidays = ((await w.org.ok('GET', '/api/admin/dashboard')).sessions as any[]).filter((s) => s.holiday && games.some((g) => g.id === s.id));
+    for (const s of holidays) await w.org.ok('POST', `/api/admin/sessions/${s.id}/holiday-hours`, { ok: true });
     keep.length = 0;
     keep.push(...games.map((g) => g.id));
     venueKeep.length = 0;
     recentKeep.length = 0;
     lateMove = undefined;
     await refresh();
-    summary.unshift('Zip 200 (start here): three games. The first two are booked (Edit game; the players list for Add someone). The third is not booked: its gear has Mark booked. + Add opens Add game');
+    summary.unshift('Zip 200 (start here): three games on the next three days. The first and third are booked (Edit game; the players list for Add someone). The second is not booked: its gear has Mark booked. + Add opens Add game');
   }
 
   let calmSql = '';
