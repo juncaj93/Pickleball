@@ -8,7 +8,7 @@
 export const LIVE_SWITCHES_ON: readonly string[] = [
   'acting_others_on', 'adjust_credit_on', 'admin_r2_on', 'admin_r3_on', 'admin_undo_on', 'admin_v2_on', 'after_game_card_on', 'alert_cards_on',
   'alerts_cleanup_on', 'auto_finalize_on', 'booking_hours_on', 'card_cleanup_on', 'card_time_buttons_on', 'cheaper_fix_on', 'checkin_pay_line_on',
-  'christmas_skin_on', 'color_cleanup_on', 'courtreserve_sync_on', 'deadline_notes_on', 'early_bird_on', 'error_alerts_on', 'extended_time_on', 'game_day_card_on',
+  'christmas_skin_on', 'color_cleanup_on', 'courtreserve_sync_on', 'early_bird_on', 'error_alerts_on', 'extended_time_on', 'game_day_card_on',
   'game_day_text_on', 'guest_spot_on', 'home_collapse_on', 'home_screen_tip_on', 'instant_taps_on', 'last_call_texts_on', 'late_fee_split_on',
   'late_fees_on', 'money_note_on', 'money_rework_on', 'overachiever_on', 'pay_always_on', 'pay_note_on', 'pay_sheet_on', 'player_cards_on',
   'player_fix1_on', 'players_redo_on', 'players_sheet_redo_on', 'quick_tourney_on', 'seat_dots_on', 'second_chance_on', 'short_games_on',
