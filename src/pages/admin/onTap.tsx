@@ -35,4 +35,4 @@ export function onTap<P extends object>(get: () => Promise<ComponentType<P>>, cl
 }
 
 /** The Edit game form (EditGame.tsx): GameMenu.tsx and tabFiles.ts ask for it ahead. */
-export const EditGameForm = onTap<EditGameProps>(() => import('./EditGame').then((m) => m.EditGameForm), (p) => p.onDone(false, false));
+export const EditGameForm = onTap<EditGameProps>(() => import('./EditGame').then((m) => m.EditGameForm), (p) => p.onDone(false));

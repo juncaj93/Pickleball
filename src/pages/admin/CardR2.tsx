@@ -326,11 +326,18 @@ export function cancelByFoot(startsAtIso: string, nowMs: number, tz: string): { 
  * The holiday note: a faint tab under the card at the bottom right, "Election Day · hours confirmed? [Yes]". Once confirmed it
  * becomes plain faint text, "Election Day ✓", with no tab. Undo lives in the game's gear menu.
  */
+/** Zip 81: a one-day special hours entry on this date already says the venue's hours: nothing to ask or show. */
+const holidaySkipped = (ctx: AdminCtx, s: AdminSessionView) => ctx.d.bookingHours === true && holidayCovered(ctx.d.group.venueHours, dateKeyOf(Date.parse(s.startsAt), ctx.d.group.timezone));
+
+/** Zip 200: the holiday's name once its hours are confirmed (admin Home's grey tag, HomeRow.tsx), else null. */
+export function holidayTagOf(ctx: AdminCtx, s: AdminSessionView): string | null {
+  return s.holiday && s.holidayHoursOk && !holidaySkipped(ctx, s) ? s.holiday : null;
+}
+
 export function HolidayTab({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
   const { busy, run } = useAction();
   if (!s.holiday) return null;
-  // Zip 81: a one-day special hours entry on this date already says the venue's hours: no question.
-  if (ctx.d.bookingHours === true && holidayCovered(ctx.d.group.venueHours, dateKeyOf(Date.parse(s.startsAt), ctx.d.group.timezone))) return null;
+  if (holidaySkipped(ctx, s)) return null;
   if (s.holidayHoursOk) {
     return (
       <div className="r2-holiday-done" data-holiday="confirmed">

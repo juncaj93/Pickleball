@@ -1,4 +1,4 @@
-import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, type ReactNode, type RefObject, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AdminGuest, AdminRosterEntry, AdminSessionView } from '../../../shared/api';
 import { MAX_GUESTS, namesAnd } from '../../../shared/guestSpot';
 import { formatPrice } from '../../../shared/money';
@@ -24,6 +24,32 @@ import '../../guest-spot.css';
 const PastGuests = lazy(() => import('./PastGuests').catch(() => ({ default: () => null })));
 
 /**
+ * Zip 200: names sit 4 across; a name that does not fit one cell takes two (data-wide), and one too long even for two wraps (data-wrap).
+ * Measured, not guessed from the letter count, so big text and narrow phones are right too. `names` null: the list is closed.
+ */
+function useWideNames(ref: RefObject<HTMLUListElement | null>, names: string | null) {
+  useLayoutEffect(() => {
+    const ul = ref.current;
+    if (!ul || names === null) return;
+    const fit = () => {
+      for (const li of ul.children as HTMLCollectionOf<HTMLElement>) {
+        delete li.dataset.wide;
+        delete li.dataset.wrap;
+        const btn = li.firstElementChild as HTMLElement;
+        if (btn.scrollWidth <= btn.clientWidth) continue;
+        li.dataset.wide = '';
+        if (btn.scrollWidth > btn.clientWidth) li.dataset.wrap = '';
+      }
+    };
+    fit();
+    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+    watch?.observe(ul);
+    void document.fonts?.ready.then(fit);
+    return () => watch?.disconnect();
+  }, [ref, names]);
+}
+
+/**
  * The "Players · Thu, Nov 12" sheet, redone (PLAYERS_SHEET_REDO, Zip 32, Alex's mock mocks/1_players_sheet). Everything on it is an action the
  * old sheet or the money card already has, run by the same code:
  *   - Remind: the Remind sheet the Home money card opens (the Money rework's, or the older list, whichever that card opens).
@@ -38,6 +64,10 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
   const ops = useRosterOps(ctx, s);
   const { busy, run, removing, setRemoving, held, removeHeld, live, act, others, full } = ops;
   const [remind, setRemind] = useState(false);
+  // Zip 200: "Add someone" is closed every time the sheet opens; the sort starts at Most games.
+  const [addOpen, setAddOpen] = useState(false);
+  const [byName, setByName] = useState(false);
+  const chipsRef = useRef<HTMLUListElement>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   // Zip 42 "Guest spot": "Add a guest" (the host's row menu, while the switch is on) and the organizer's "Remove guest".
   const guestOn = ctx.d.guestSpot === true;
@@ -67,9 +97,11 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
   // One share of this game (a give-back only ever moves whole shares).
   const flatCents = viewFlat(s, ctx.d.group.settings.pricePerPlayerCents);
 
-  // The names to tap: everyone eligible and not in the game, never-signed-up first, then the ones who declined or dropped.
-  const hadRow = new Set(s.roster.map((r) => r.playerId));
-  const chips = [...others.filter((p) => p.id !== meId && !hadRow.has(p.id)), ...others.filter((p) => p.id !== meId && hadRow.has(p.id))];
+  // The names to tap: everyone eligible and not in the game. Zip 200: most games played first (players[].played, already in the dashboard) or A to Z.
+  const chips = others
+    .filter((p) => p.id !== meId)
+    .sort((a, b) => (byName ? 0 : b.played - a.played) || a.name.localeCompare(b.name));
+  useWideNames(chipsRef, addOpen ? chips.map((p) => p.name).join('\u0001') : null);
   const toggle = (id: string) =>
     setPicked((cur) => {
       const next = new Set(cur);
@@ -95,6 +127,7 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
       return;
     }
     setPicked(new Set());
+    setAddOpen(false);
     for (const p of chosen) {
       // The same call and words as Give spot. If the server says no (the game filled up), it says why and the rest are not tried.
       if (!(await act(p.id, 'confirm', `${p.name} got a spot`))) break;
@@ -404,28 +437,36 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
 
       {live && chips.length > 0 && (
         <section className="ps-add" aria-label="Add someone" data-ps-add>
-          <h3 className="ps-add-title">Add someone</h3>
-          <ul className="ps-chips">
-            {chips.map((p) => {
-              const on = picked.has(p.id);
-              return (
+          <div className="ps-add-head">
+            <button type="button" className="ps-add-bar" data-ps-add-bar aria-expanded={addOpen} onClick={() => setAddOpen((v) => !v)}>
+              <span>Add someone</span>
+              <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d={addOpen ? 'm4 10 4-4 4 4' : 'm4 6 4 4 4-4'} />
+              </svg>
+            </button>
+            {addOpen && (
+              <button type="button" className="ps-sort" data-tap-repeat data-ps-sort={byName ? 'name' : 'games'} aria-label={`Sorted ${byName ? 'A to Z' : 'by most games'}. Tap to sort ${byName ? 'by most games' : 'A to Z'}.`} onClick={() => setByName((v) => !v)}>
+                {byName ? 'A to Z' : 'Most games'} <span aria-hidden="true">⇅</span>
+              </button>
+            )}
+          </div>
+          {addOpen && (
+            <ul className="ps-chips" ref={chipsRef}>
+              {chips.map((p) => (
                 <li key={p.id}>
-                  <button type="button" className="ps-pick" aria-pressed={on} data-ps-chip={p.name} onClick={() => toggle(p.id)}>
+                  <button type="button" className="ps-pick" aria-pressed={picked.has(p.id)} data-ps-chip={p.name} onClick={() => toggle(p.id)}>
                     <span>{p.name}</span>
-                    {on && (
-                      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d="m3.6 8.4 2.8 2.8 6-6.4" />
-                      </svg>
-                    )}
                   </button>
                 </li>
-              );
-            })}
-          </ul>
-          {chosen.length > 0 && (
-            <button type="button" className="ps-add-btn" data-ps-add-btn disabled={busy} onClick={() => void add()}>
-              {chosen.length === 1 ? `Add ${chosen[0].name}` : `Add ${chosen.length} players`}
-            </button>
+              ))}
+            </ul>
+          )}
+          {addOpen && chosen.length > 0 && (
+            <div className="ps-add-foot">
+              <button type="button" className="ps-add-btn" data-ps-add-btn disabled={busy} onClick={() => void add()}>
+                {chosen.length === 1 ? `Add ${chosen[0].name}` : `Add ${chosen.length} players`}
+              </button>
+            </div>
           )}
         </section>
       )}

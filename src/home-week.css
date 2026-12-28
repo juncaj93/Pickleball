@@ -353,10 +353,28 @@ html[data-seat-dots] .hw-when .hw-balls .dots > .dot.dot {
   border-radius: 10px;
   font-size: 0.8rem;
 }
-.hw-main .r2-holiday-done {
-  margin: 0;
-  text-align: left;
-  font-size: 0.8rem;
+/* Zip 200: the confirmed holiday, a small grey outlined tag at the right end of the names line (its own line when both do not fit). */
+.hw-names {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.hw-names > :not(.hw-tag) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.hw-tag {
+  box-sizing: border-box;
+  max-width: 100%;
+  margin: -2px 0 -2px auto;
+  padding: 2px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  color: var(--ink-2);
+  font-size: 0.72rem;
+  font-weight: 400;
+  line-height: 1.25;
 }
 
 /* A 375 px phone: each button a little narrower, so the longest time ("12:30 PM") still has room beside them. */

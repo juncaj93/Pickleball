@@ -33,7 +33,7 @@
 }
 
 /* The title bar is solid and above the content: what scrolls goes UNDER it and is cut at its bottom edge (it used to be see-through, so the
-   Not booked / Waitlist / Booked control showed through and over the title). */
+   old court status control showed through and over the title). */
 dialog.sheet:has(.bh-form) .sheet-head,
 dialog.sheet.bh-grid-sheet .sheet-head {
   background: var(--sheet-bg);
@@ -73,13 +73,6 @@ dialog.sheet.bh-grid-sheet .sheet-head {
   border: 1px solid var(--line);
   background: var(--surface);
 }
-.bh-top {
-  padding-top: 4px;
-  padding-bottom: 4px;
-}
-.bh-top .court-switch {
-  background: var(--sheet-bg);
-}
 .bh-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -92,6 +85,15 @@ dialog.sheet.bh-grid-sheet .sheet-head {
 }
 .bh-row + .bh-row {
   margin-top: 2px;
+}
+/* Big text: two boxes would not fit side by side, so one per row. */
+.bh-form {
+  container: bhform / inline-size;
+}
+@container bhform (max-width: 17rem) {
+  .bh-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .bh-cell {
   display: flex;
@@ -165,7 +167,7 @@ dialog.sheet.bh-grid-sheet .sheet-head {
   outline: 3px solid var(--focus);
   outline-offset: 1px;
 }
-button.bh-box {
+button.bh-box:not(:disabled) {
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
@@ -176,7 +178,58 @@ button.bh-box:focus-visible,
   outline: 3px solid var(--focus);
   outline-offset: 1px;
 }
-.bh-end {
+.bh-card .bh-locked {
+  color: var(--ink-2);
+  border-style: dashed;
+  cursor: default;
+}
+/* The Court label line: the word, and the second court's link at its right end. */
+.bh-labline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 8px;
+}
+.bh-courtlink {
+  position: relative;
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--bh-blue);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+/* A small word with a finger-sized tap area. */
+.bh-courtlink::after {
+  content: '';
+  position: absolute;
+  inset: -12px -8px -6px;
+}
+.bh-courtlink:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 1px;
+}
+.bh-courtpair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+/* Length: one box, "2 hr" and the price at its right end. */
+.bh-lenvalue {
+  display: flex;
+  flex-wrap: wrap;
+  flex: 1;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 8px;
+}
+.bh-lenvalue small {
+  font-size: 0.8rem;
+  font-weight: 600;
   color: var(--ink-2);
 }
 .bh-updown {
@@ -205,19 +258,15 @@ button.bh-box:focus-visible,
   color: var(--bh-blue);
 }
 
-/* Length: two buttons today (1.5 hr, 2 hr), each with its price under it. */
-.bh-len {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-top: 6px;
-}
+/* The length choices, under the Length box while open. */
 .bh-lens {
   display: flex;
+  flex-wrap: wrap;
   gap: 7px;
+  margin-top: 10px;
 }
 .bh-lenbtn {
-  flex: 1 1 0;
+  flex: 1 1 3.9rem;
   min-width: 0;
   min-height: 48px;
   padding: 3px 4px;

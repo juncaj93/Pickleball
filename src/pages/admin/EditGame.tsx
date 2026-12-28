@@ -2,7 +2,8 @@ import '../../admin-r3.css';
 import { type FormEvent, useState } from 'react';
 import { checkBookingTimes } from '../../../shared/bookingHours';
 import type { AdminSessionView } from '../../../shared/api';
-import { type CourtSwitch as CourtSwitchValue, courtSwitchOf } from '../../../shared/court';
+import { viewFlat } from '../../../shared/gameLength';
+import { formatPrice } from '../../../shared/money';
 import { COURTRESERVE_CANCEL_URL } from '../../../shared/settings';
 import { cancelByShort, formatShortDate, formatTimeRange, fromLocalInputValue, toLocalInputValue } from '../../../shared/time';
 import { api } from '../../lib';
@@ -10,18 +11,17 @@ import { CourtReserveLink, Pickleball, useToast } from '../../ui';
 import { canMove, useMotion } from '../../motion';
 import type { AdminCtx } from '../Admin';
 import { CourtsChoice } from './CourtsChoice';
-import { CourtSwitch } from './CourtSwitch';
 import { HideAgain, useAction } from './Sessions';
 import { boxMinutes, ShortGameHeadsUp } from './ShortGame';
 import { CourtRow } from '../../GameDay';
 import { GameTimeCard, startForDate } from './TimePicker';
 
 /**
- * "Edit game": the court status, the date and times, and the CourtReserve
- * link in one sheet with one Save. Moving the game works exactly like the old
- * Move session (same server call, players are not texted). Changing only the
- * status saves only the status. The cancel-by time is not a field: it is
- * always 12 hours before the start and moves with it.
+ * "Edit game": the date and times, the court and the CourtReserve link in one
+ * sheet with one Save. Moving the game works exactly like the old Move session
+ * (same server call, players are not texted). The cancel-by time is not a
+ * field: it is always 12 hours before the start and moves with it. Zip 200:
+ * no Not booked | Booked here; the gear's "Mark booked" is the way by hand.
  */
 /** How long the green Saved shows before the toast comes up and the sheet slides away (motion only). */
 const SAVED_SHOW_MS = 360;
@@ -29,13 +29,11 @@ const SAVED_SHOW_MS = 360;
 export interface EditGameProps {
   ctx: AdminCtx;
   s: AdminSessionView;
-  onDone: (moved: boolean, statusChanged: boolean) => void;
+  onDone: (moved: boolean) => void;
 }
 export function EditGameForm({ ctx, s, onDone }: EditGameProps) {
   const tz = ctx.d.group.timezone;
   const startLocal = toLocalInputValue(s.startsAt, tz);
-  const current = courtSwitchOf(s);
-  const [status, setStatus] = useState<CourtSwitchValue>(current);
   const [date, setDate] = useState(startLocal.slice(0, 10));
   const [start, setStart] = useState(startLocal.slice(11));
   const [end, setEnd] = useState(toLocalInputValue(s.endsAt, tz).slice(11));
@@ -85,21 +83,19 @@ export function EditGameForm({ ctx, s, onDone }: EditGameProps) {
   const toast = useToast();
   const [saved, setSaved] = useState(false);
   const started = s.state.flags.started;
-  const over = s.state.flags.past;
   const startsAt = date && start ? fromLocalInputValue(`${date}T${start}`, tz) : null;
   // Picker: End is the start plus the length (a game that ends after midnight, which only an old game can, is still right).
   const endsAt = picker ? (startsAt ? new Date(Date.parse(startsAt) + len * 60_000).toISOString() : null) : date && end ? fromLocalInputValue(`${date}T${end}`, tz) : null;
   // Compared to the minute (the boxes hold minutes): a stored time with seconds never counts as a change.
   const minute = (iso: string) => Math.floor(Date.parse(iso) / 60_000);
   const timeChanged = !started && !!startsAt && !!endsAt && (minute(startsAt) !== minute(s.startsAt) || minute(endsAt) !== minute(s.endsAt));
-  const statusChanged = status !== current;
   // Zip 24: the hours rule on a CHANGED time only (the pickers cannot offer an out-of-hours time, so this is the backstop: a date change on
   // an odd-length game). An old game that is outside the hours and is not being moved is never blocked.
   const hoursCheck = picker && timeChanged && startsAt && endsAt ? checkBookingTimes(startsAt, endsAt, tz, ctx.d.group.venueHours) : null;
   const blocked = hoursCheck !== null && !hoursCheck.ok;
 
   const savedText = () =>
-    timeChanged || labelChanged || (courtsSave && statusChanged)
+    timeChanged || labelChanged
       ? 'Game saved'
       : courtsSave
         ? courts === 2
@@ -107,23 +103,20 @@ export function EditGameForm({ ctx, s, onDone }: EditGameProps) {
           : courtsChanged
             ? '1 court saved'
             : 'Court saved'
-        : courtChanged && !statusChanged
-          ? court === null
-            ? 'Court cleared'
-            : `Court ${court} saved`
-          : 'Court status saved';
+        : court === null
+          ? 'Court cleared'
+          : `Court ${court} saved`;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!timeChanged && !statusChanged && !labelChanged && !courtChanged && !courtsSave) return onDone(false, false);
+    if (!timeChanged && !labelChanged && !courtChanged && !courtsSave) return onDone(false);
     let moved = false;
     const easing = motion && canMove();
     const ok = await run(async () => {
-      // The move first (it can be turned down: a time already taken, in the past), then the status.
+      // The move first (it can be turned down: a time already taken, in the past), then the rest.
       // Zip 76 (the 🎾75 audit): only a new START opens the "Moved" text; a new end time alone saves with no moved text.
       if (timeChanged) moved = !!(await api<{ changed: boolean }>('PUT', `/api/admin/sessions/${s.id}/time`, { startsAt, endsAt })).changed && minute(startsAt) !== minute(s.startsAt);
-      if (statusChanged) await api('POST', `/api/admin/sessions/${s.id}/court-status`, { status });
       if (labelChanged) await api('PUT', `/api/admin/sessions/${s.id}/note`, { note: label.trim() });
       if (courtChanged) await api('PUT', `/api/admin/sessions/${s.id}/court-number`, { court });
       if (courtsSave) await api('PUT', `/api/admin/sessions/${s.id}/courts`, { courts, fromCourts: savedCourts, court, court2: courts === 2 ? court2 : null });
@@ -134,9 +127,9 @@ export function EditGameForm({ ctx, s, onDone }: EditGameProps) {
       await new Promise((r) => setTimeout(r, SAVED_SHOW_MS));
       toast(savedText());
       // Even if the sheet was closed during the Saved moment, the follow-up step (Moved text) still happens, as with the motion off.
-      onDone(moved, statusChanged);
-    } else if (ok) onDone(moved, statusChanged);
-    else if (moved) await ctx.reload(); // the move went through even though the switch did not
+      onDone(moved);
+    } else if (ok) onDone(moved);
+    else if (moved) await ctx.reload(); // the move went through even though a later save did not
   }
   const saveButton = (
     <button className={`btn big${saved ? ' m-saved' : ''}`} type="submit" disabled={busy || saved || blocked || (!started && (!startsAt || !endsAt))} aria-busy={motion && busy ? true : undefined}>
@@ -164,30 +157,19 @@ export function EditGameForm({ ctx, s, onDone }: EditGameProps) {
   if (picker) {
     return (
       <form className="stack edit-game bh-form" onSubmit={submit} data-bh-form="edit">
-        {started ? (
-          <div className="bh-card" data-bh-card="times">
-            {!over && (
-              <div className="bh-top">
-                <CourtSwitch value={status} onPick={setStatus} label="Court status" />
-              </div>
-            )}
-            <p className="small muted">This game already started, so the date and time are locked.</p>
-            {courtsOpen && <CourtsChoice value={courts} onPick={pickCourts} />}
-          </div>
-        ) : (
-          <GameTimeCard
-            ctx={ctx}
-            date={date}
-            onDate={pickDate}
-            start={start}
-            onStart={setStart}
-            lengthMin={len}
-            onLength={setLen}
-            top={!over ? <CourtSwitch value={status} onPick={setStatus} label="Court status" /> : undefined}
-            court={{ value: court, value2: court2, two: courts === 2, onChange: pickCourt }}
-            bottom={courtsOpen ? <CourtsChoice value={courts} onPick={pickCourts} /> : undefined}
-          />
-        )}
+        {started && <p className="small muted">This game already started, so the date and time are locked.</p>}
+        <GameTimeCard
+          ctx={ctx}
+          date={date}
+          onDate={pickDate}
+          start={start}
+          onStart={setStart}
+          lengthMin={len}
+          onLength={setLen}
+          court={{ value: court, value2: court2, two: courts === 2, onChange: pickCourt }}
+          courts={courtsOpen ? { value: courts, onPick: pickCourts } : undefined}
+          locked={started ? { price: `${formatPrice(viewFlat(s, ctx.d.group.settings.pricePerPlayerCents))} each` } : undefined}
+        />
         {!started && blocked && hoursCheck && !hoursCheck.ok && (
           <p className="field-error bh-message" data-bh-message role="alert">
             {hoursCheck.message}
@@ -199,7 +181,6 @@ export function EditGameForm({ ctx, s, onDone }: EditGameProps) {
             Players who are in will be asked to confirm the new time.
           </p>
         )}
-        {started && <CourtRow value={court} value2={court2} two={courts === 2} onChange={pickCourt} />}
         <label className="bh-card bh-note" data-label-field>
             <span className="bh-lab">Label</span>
             <input className="bh-box" type="text" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={80} placeholder={"Veterans Day"} autoComplete="off" />
@@ -216,11 +197,6 @@ export function EditGameForm({ ctx, s, onDone }: EditGameProps) {
   }
   return (
     <form className="stack edit-game edit-game-r3" onSubmit={submit}>
-      {!over && (
-        <div className="field">
-          <CourtSwitch value={status} onPick={setStatus} label="Court status" />
-        </div>
-      )}
       <p className="small cancel-by-line" data-cancel-by>
         Cancel by {cancelByShort(timeChanged && startsAt ? startsAt : s.startsAt, tz)}, set automatically.
       </p>

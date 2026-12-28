@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import type { AdminSessionView } from '../../../shared/api';
 import { smsHref } from '../../../shared/messages';
 import { formatShortDate } from '../../../shared/time';
+import { courtStatus } from '../../../shared/court';
 import { holdLive } from '../../busy';
 import { api, isIOS } from '../../lib';
 import { GearIcon, MessageIcon } from '../../ui';
@@ -182,6 +183,19 @@ export function GameMenu({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
       });
   const backIn = () => void seatAct.run(() => api('POST', `/api/admin/sessions/${s.id}/me`, { in: true }), `You’re back in for ${day}`, { key: `seat:${s.id}` });
 
+  // Zip 200: the backup for a booking the calendar did not bring in. Only while this game is missing its booking (not booked, booking open,
+  // still to come). The same court-status call the old Not booked | Booked control used; the save waits 5 seconds for Undo.
+  const { canceled: off, started, past, bookingWindowOpen } = s.state.flags;
+  const missing = !s.finalized && courtStatus({ ...s, canceled: off, started, past, bookingOpen: bookingWindowOpen }, tz).kind === 'needs';
+  const bookAct = useAction();
+  const markBooked = () =>
+    void bookAct.run(() => api('POST', `/api/admin/sessions/${s.id}/court-status`, { status: 'booked' }), 'Court booked', {
+      key: `court:${s.id}`,
+      patch: (d) => ({ ...d, sessions: d.sessions.map((x) => (x.id === s.id ? { ...x, bookingStatus: 'booked' as const } : x)) }),
+      what: 'Mark booked',
+      undo: true,
+    });
+
   // Round 2 (ADMIN_R2): the holiday note's Undo lives here, not on the card.
   const undoHours = async () => {
     return void (await instantAct.run(() => api('POST', `/api/admin/sessions/${s.id}/holiday-hours`, { ok: false }), 'Undone', { key: `hours:${s.id}`, what: 'Undo hours' }));
@@ -246,6 +260,12 @@ export function GameMenu({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
             <button role="menuitem" className="menu-row" onClick={pick(() => ctx.open('edit', s.id))}>
               <EditIcon />
               Edit game
+            </button>
+          )}
+          {missing && (
+            <button role="menuitem" className="menu-row" data-mark-booked onClick={pick(markBooked)}>
+              <CheckIcon />
+              Mark booked
             </button>
           )}
           {autoIn &&
@@ -401,6 +421,13 @@ function BackIcon() {
       <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" />
       <path d="M10 8l4 4-4 4" />
       <path d="M4 12h10" />
+    </svg>
+  );
+}
+function CheckIcon() {
+  return (
+    <svg {...ICON}>
+      <path d="m5 12.5 4.5 4.5L19 7.5" />
     </svg>
   );
 }

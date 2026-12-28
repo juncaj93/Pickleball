@@ -1,6 +1,6 @@
 import '../../booking-hours.css';
-import { type ReactNode, useState } from 'react';
-import { clockLabel, dayRule, fitStart, hoursLine, lengthChoices, lengthFits, startSlots, type VenueHoursConfig, weekdayOfDate } from '../../../shared/bookingHours';
+import { useState } from 'react';
+import { clockLabel, dayRule, fitStart, hoursLine, lengthChoices, lengthFits, lengthLabel, startSlots, type VenueHoursConfig, weekdayOfDate } from '../../../shared/bookingHours';
 import { hhmmToMinutes, minutesToHHMM } from '../../../shared/settings';
 import { CourtRow } from '../../GameDay';
 import { Sheet } from '../../ui';
@@ -9,7 +9,8 @@ import type { AdminCtx } from '../Admin';
 // Zip 24 (BOOKING_HOURS): the tap-to-pick game times on Add game and Edit game. Replaces the phone's own time boxes. It can only offer
 // times inside the venue hours for the chosen date (shared/bookingHours.ts), so an out-of-hours game cannot be picked.
 //
-// Card 1: Date and Court (halves), Start (opens the grid) and End (auto, muted), then Length: 1.5 hr / 2 hr with "$N each" under each.
+// Card 1 (Zip 200): Date and Court (halves), Start (opens the grid) and Length (one box, "2 hr  $14 each"; a tap opens the choices in a row
+// under it). No End box. The second court is a link on the Court label line.
 // The Start grid is its own sheet: AM and PM, chips every 30 minutes, 4 per row, no AM/PM on a chip. A start where the chosen length would
 // pass closing is faded and cannot be tapped; a length that would pass closing for the chosen start says "past close".
 
@@ -48,10 +49,10 @@ export function GameTimeCard({
   onStart,
   lengthMin,
   onLength,
-  top,
   court,
   dateAttr,
-  bottom,
+  courts,
+  locked,
 }: {
   ctx: AdminCtx;
   date: string;
@@ -60,40 +61,47 @@ export function GameTimeCard({
   onStart: (v: string) => void;
   lengthMin: number;
   onLength: (minutes: number) => void;
-  /** Edit game: the status control, first thing in the card. */
-  top?: ReactNode;
-  /** The court (only while Game day card is on). Left out: the Date box takes the whole row. */
   court?: { value: number | null; onChange: (court: number | null, court2: number | null) => void; /** Zip 172: a 2-court game picks two. */ two?: boolean; value2?: number | null } | null;
   /** The data-attribute name the existing tests look for on the date box. */
   dateAttr?: string;
-  /** Zip 172, Edit game: the Courts 1 | 2 choice, last thing in the card. */
-  bottom?: ReactNode;
+  /** The "+ 2nd court" / "Back to 1" link. Left out: a canceled or finalized game, whose count cannot change. */
+  courts?: { value: 1 | 2; onPick: (n: 1 | 2) => void };
+  /** A game that already started: its date, start and length show but cannot change. `price` is that game's own price each. */
+  locked?: { price: string };
 }) {
   const [grid, setGrid] = useState(false);
+  const [lengths, setLengths] = useState(false);
   // Zip 81: the hours of the picked DATE (a special entry, a closed day), else the weekday's normal hours as before.
   const weekday = ctx.d.group.venueHours && weekdayOfDate(date) !== null ? dayRule(ctx.d.group.venueHours, date) : (weekdayOfDate(date) ?? 1);
   const closedDay = typeof weekday !== 'number' && weekday.hours === null;
   const startMin = hhmmToMinutes(start);
-  const endLabel = startMin === null ? '' : clockLabel(startMin + lengthMin);
   const choices = lengthChoices(weekday, startMin, ctx.d.group.settings, ctx.d.shortGames === true, ctx.d.longGames === true);
+  const current = choices.find((c) => c.minutes === lengthMin);
+  const price = locked ? locked.price : current ? (current.fits ? current.price : 'past close') : '';
   const slots = startSlots(weekday);
   return (
     <div className="bh-card" data-bh-card="times">
-      {top && <div className="bh-top">{top}</div>}
       <div className="bh-row">
         <label className="bh-cell">
           <span className="bh-lab">Date</span>
-          <span className="bh-box bh-date">
+          <span className={`bh-box bh-date${locked ? ' bh-locked' : ''}`}>
             <span className="bh-date-text" data-bh-date-text>
               {dateText(date)}
             </span>
-            <input type="date" className="bh-date-input" {...(dateAttr ? { [dateAttr]: '' } : {})} value={date} onChange={(e) => onDate(e.target.value)} required />
+            {!locked && <input type="date" className="bh-date-input" {...(dateAttr ? { [dateAttr]: '' } : {})} value={date} onChange={(e) => onDate(e.target.value)} required />}
           </span>
         </label>
         {court && (
           <div className="bh-cell" data-bh-court>
-            <span className="bh-lab" aria-hidden="true">
-              {court.two ? 'Courts' : 'Court'}
+            <span className="bh-labline" {...(courts ? { 'data-courts-choice': courts.value } : {})}>
+              <span className="bh-lab" aria-hidden="true">
+                {court.two ? 'Courts' : 'Court'}
+              </span>
+              {courts && (
+                <button type="button" className="bh-courtlink" data-courts={courts.value === 2 ? 1 : 2} onClick={() => courts.onPick(courts.value === 2 ? 1 : 2)}>
+                  {courts.value === 2 ? 'Back to 1' : '+ 2nd court'}
+                </button>
+              )}
             </span>
             <CourtRow value={court.value} value2={court.value2 ?? null} two={court.two} onChange={court.onChange} stacked />
           </div>
@@ -104,21 +112,23 @@ export function GameTimeCard({
           <span className="bh-lab" id="bh-start-label">
             Start
           </span>
-          <button type="button" className="bh-box bh-start" data-bh-start aria-haspopup="dialog" aria-labelledby="bh-start-label bh-start-value" onClick={() => setGrid(true)}>
+          <button type="button" className={`bh-box bh-start${locked ? ' bh-locked' : ''}`} data-bh-start disabled={!!locked} aria-haspopup="dialog" aria-labelledby="bh-start-label bh-start-value" onClick={() => setGrid(true)}>
             <span id="bh-start-value">{startMin === null ? 'Pick' : clockLabel(startMin)}</span>
           </button>
         </div>
         <div className="bh-cell">
-          <span className="bh-lab">End</span>
-          <div className="bh-box bh-end" data-bh-end>
-            {endLabel}
-          </div>
+          <span className="bh-lab" id="bh-len-label">
+            Length
+          </span>
+          <button type="button" className={`bh-box bh-lenbox${locked ? ' bh-locked' : ''}`} data-bh-len disabled={!!locked} aria-expanded={lengths} aria-labelledby="bh-len-label bh-len-value" onClick={() => setLengths((v) => !v)}>
+            <span id="bh-len-value" className="bh-lenvalue">
+              <span>{current?.label ?? lengthLabel(lengthMin)}</span>
+              <small>{price}</small>
+            </span>
+          </button>
         </div>
       </div>
-      <div className="bh-len">
-        <span className="bh-lab" id="bh-len-label">
-          Length
-        </span>
+      {lengths && !locked && (
         <div className="bh-lens" role="group" aria-labelledby="bh-len-label">
           {choices.map((c) => (
             <button
@@ -129,15 +139,17 @@ export function GameTimeCard({
               aria-pressed={c.minutes === lengthMin}
               aria-disabled={!c.fits || undefined}
               disabled={!c.fits}
-              onClick={() => onLength(c.minutes)}
+              onClick={() => {
+                onLength(c.minutes);
+                setLengths(false);
+              }}
             >
               <span className="bh-len-name">{c.label}</span>
               <small>{c.fits ? c.price : 'past close'}</small>
             </button>
           ))}
         </div>
-      </div>
-      {bottom}
+      )}
       <TimeGridSheet
         open={grid}
         title={`Start time · ${weekdayDate(date)}`}

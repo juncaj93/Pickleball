@@ -290,15 +290,27 @@ export function CourtRow({
   onChange: (court: number | null, court2: number | null) => void;
   stacked?: boolean;
 }) {
+  // Zip 200: in the picker card a 2-court game shows two boxes, one number each; either one opens the same two-court map.
   const [open, setOpen] = useState(false);
   const rowRef = useRef<HTMLButtonElement>(null);
   const courts = two ? courtList(value, value2) : courtList(value);
   return (
     <>
-      <button ref={rowRef} type="button" className={stacked ? 'gd-court-row bh-box bh-courtbox' : 'gd-court-row'} data-court-row={courts.length ? courts.join('+') : 'unset'} aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        <span className={stacked ? 'sr-only' : 'gd-court-label'}>{two ? 'Courts' : 'Court'}</span>
-        <span className={`gd-court-value${courts.length === 0 ? ' unset' : ''}`}>{courtWords(courts) ?? 'Not set'}</span>
-      </button>
+      {stacked && two ? (
+        <div className="bh-courtpair" data-court-row={courts.length ? courts.join('+') : 'unset'}>
+          {[0, 1].map((i) => (
+            <button key={i} ref={i === 0 ? rowRef : undefined} type="button" className="gd-court-row bh-box bh-courtbox" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+              <span className="sr-only">{i === 0 ? 'First court' : 'Second court'}</span>
+              <span className={`gd-court-value${courts[i] === undefined ? ' unset' : ''}`}>{courts[i] ?? 'Pick'}</span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <button ref={rowRef} type="button" className={stacked ? 'gd-court-row bh-box bh-courtbox' : 'gd-court-row'} data-court-row={courts.length ? courts.join('+') : 'unset'} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+          <span className={stacked ? 'sr-only' : 'gd-court-label'}>{two ? 'Courts' : 'Court'}</span>
+          <span className={`gd-court-value${courts.length === 0 ? ' unset' : ''}`}>{courtWords(courts) ?? 'Not set'}</span>
+        </button>
+      )}
       <CourtMap
         open={open}
         onClose={() => setOpen(false)}

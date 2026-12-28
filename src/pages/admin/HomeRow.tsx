@@ -13,7 +13,7 @@ import { NamesLine, SpotDots } from '../../ui';
 import { adminTileDay } from '../../zip7';
 import { DateTile } from '../PlayerHome';
 import type { AdminCtx } from '../Admin';
-import { cancelByFoot, ConfirmLine, CourtButton, DirectionsButton, HolidayTab, InOut, StatusButton } from './CardR2';
+import { cancelByFoot, ConfirmLine, CourtButton, DirectionsButton, HolidayTab, holidayTagOf, InOut, StatusButton } from './CardR2';
 import { crOn } from './CourtReserveCards';
 import { GameMenu } from './GameMenu';
 import { courtLine, ShortPanel } from './Sessions';
@@ -105,10 +105,17 @@ export function FoldedRow({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
   );
 }
 
-function RowNames({ ctx, names, guestAt }: { ctx: AdminCtx; names: string[]; guestAt?: boolean[] }) {
+/** The names, and on an open game the confirmed holiday's grey tag at the right end of their line (Zip 200). `names` null: the tag alone. */
+function RowNames({ ctx, names, guestAt, tag }: { ctx: AdminCtx; names: string[] | null; guestAt?: boolean[]; tag?: string | null }) {
   return (
     <div className="hw-names">
-      {names.length === 0 ? <span className="hw-note">Nobody in yet</span> : <NamesLine names={names} everyone={ctx.d.players.map((p) => p.name)} icon {...(guestAt ? { guestAt } : {})} />}
+      {names === null ? null : names.length === 0 ? <span className="hw-note">Nobody in yet</span> : <NamesLine names={names} everyone={ctx.d.players.map((p) => p.name)} icon {...(guestAt ? { guestAt } : {})} />}
+      {tag && (
+        <span className="hw-tag" data-holiday="confirmed">
+          {tag}
+          <span className="sr-only">, venue hours confirmed</span>
+        </span>
+      )}
     </div>
   );
 }
@@ -161,6 +168,7 @@ export function OpenRow({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSessionV
   const cancelToday = !!cancelBy && dayNum(Date.parse(cancelByIso(s.startsAt))) === today;
   const dayLabel = formatShortDate(s.startsAt, tz);
   const late = lateDropsAll(s);
+  const tag = holidayTagOf(ctx, s);
   return (
     <article
       id={`session-${s.id}`}
@@ -229,7 +237,7 @@ export function OpenRow({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSessionV
             )}
           </div>
         </div>
-        {!canceled && <RowNames ctx={ctx} names={names} {...(guestAt ? { guestAt } : {})} />}
+        {(!canceled || tag) && <RowNames ctx={ctx} names={canceled ? null : names} tag={tag} {...(guestAt ? { guestAt } : {})} />}
         {!showSwitch && !canceled && <RowStatus ctx={ctx} s={s} />}
         <RowLines ctx={ctx} s={s} />
         {/* The CourtReserve sync is off: the court status button, the organizer's own In / Out and directions, in one row under the names. */}
@@ -257,7 +265,7 @@ export function OpenRow({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSessionV
           </p>
         )}
         {s.timeCheck && <ConfirmLine ctx={ctx} s={s} />}
-        {s.holiday && <HolidayTab ctx={ctx} s={s} />}
+        {s.holiday && !tag && <HolidayTab ctx={ctx} s={s} />}
       </div>
       {s.state.flags.shortOnPlayers && (
         <div className="hw-wide">

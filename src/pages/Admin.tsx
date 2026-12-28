@@ -1067,7 +1067,7 @@ function AddGameForm({ ctx, onDone }: { ctx: AdminCtx; onDone: () => void }) {
           onLength={setLen}
           court={{ value: court, value2: court2, two: courts === 2, onChange: pickCourt }}
           dateAttr="data-add-date"
-          bottom={<CourtsChoice value={courts} onPick={pickCourts} />}
+          courts={{ value: courts, onPick: pickCourts }}
         />
         <label className="bh-card bh-note">
           <span className="bh-lab">Note (optional)</span>

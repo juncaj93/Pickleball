@@ -378,50 +378,117 @@ html[data-theme='dark'] .ps {
   }
 }
 
-/* ADD SOMEONE: a tappable chip for every eligible name, wrapping onto as many lines as it needs. */
+/* ADD SOMEONE (Zip 200): one bar, closed until tapped. Open: names only, 4 across; a long name takes two cells. */
 .ps-add {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
+  container-type: inline-size;
 }
-.ps-add-title {
-  margin: 4px 0 0;
-  color: var(--ps-sub);
-  font-size: 0.85rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.ps-chips {
+.ps-add-head {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.ps-add-bar {
+  flex: 1 1 10rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
+  min-width: 0;
+  min-height: 46px;
+  padding: 6px 18px;
+  border: 1px solid var(--ps-line);
+  border-radius: 16px;
+  background: var(--ps-card);
+  color: var(--ps-ink);
+  font: inherit;
+  font-size: 1.02rem;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+.ps-sort {
+  flex: none;
+  margin-left: auto;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--ps-sub);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ps-chips {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
+/* Big text: fewer across, so names keep their room. */
+@container (max-width: 17rem) {
+  .ps-chips {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (max-width: 13rem) {
+  .ps-chips {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.ps-chips > li {
+  display: flex;
+  min-width: 0;
+}
+.ps-chips > li[data-wide] {
+  grid-column: span 2;
+}
 .ps-pick {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  max-width: 100%;
-  padding: 0 18px;
-  border: 1.5px solid var(--ps-line);
-  border-radius: 999px;
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 2px 6px;
+  overflow: hidden;
+  border: 1px solid var(--ps-line);
+  border-radius: 12px;
   background: var(--ps-card);
   color: var(--ps-ink);
   font: inherit;
-  font-size: 1rem;
+  font-size: 0.92rem;
   font-weight: 700;
-  text-align: left;
-  overflow-wrap: anywhere;
+  line-height: 1.2;
+  white-space: nowrap;
   cursor: pointer;
 }
+.ps-chips > li[data-wrap] .ps-pick {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .ps-pick[aria-pressed='true'] {
-  border: 2px solid var(--ps-green-fill);
-  padding: 0 17px;
-  color: var(--ps-green-ink);
+  border-color: var(--ps-green-fill);
+  background: var(--ps-green-fill);
+  color: var(--ps-green-fill-ink);
+}
+.ps-add-bar:focus-visible,
+.ps-sort:focus-visible,
+.ps-pick:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 1px;
+}
+/* "Add N players" stays on screen however many names there are. */
+.ps-add-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding: 6px 0 2px;
+  background: var(--sheet-bg);
 }
 .ps-add-btn {
   min-height: 52px;

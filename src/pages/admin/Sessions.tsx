@@ -195,8 +195,8 @@ export function SessionSheets({
         <EditGameForm
           ctx={ctx}
           s={s}
-          // A real move opens the Moved text (and, unless the switch was just set, "Is the court booked for the new time?").
-          onDone={(moved, statusChanged) => (moved ? ctx.open(statusChanged ? 'moved_set' : 'moved', s.id) : onClose())}
+          // A real move opens the Moved text and "Is the court booked for the new time?".
+          onDone={(moved) => (moved ? ctx.open('moved', s.id) : onClose())}
         />
       )}
       {/* "Players sheet redo" (PLAYERS_SHEET_REDO): the new look for everything that opens this sheet (the money cell and the gear's Players). Off: the old sheet, untouched. */}
