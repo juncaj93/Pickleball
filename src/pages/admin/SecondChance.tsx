@@ -249,7 +249,7 @@ function UnpaidRows({ ctx, s, unpaid }: { ctx: AdminCtx; s: AdminSessionView; un
 }
 
 /**
- * "Request" for one person (Second Chance on): opens Venmo with their @name, what they owe and "Pickleball Tue Nov 3" (the Remind sheet's
+ * "Request" for one person (Second Chance on): opens Venmo with their @name, what they owe and "Pickleball Tue Nov 3 - Ryan" (the Remind sheet's
  * own link builder, venmoRequestLinks: the app link with a web fallback, %20 spaces). No Venmo saved: "Text" (Messages to them with the
  * usual payment text). Neither: nothing. Nothing is charged; you still tap Mark paid.
  */
@@ -257,7 +257,7 @@ export function RequestButton({ ctx, s, playerId, name, owesCents, nowMs }: { ct
   if (!ctx.d.secondChance || owesCents <= 0) return null;
   const tz = ctx.d.group.timezone;
   const p = ctx.d.players.find((x) => x.id === playerId);
-  const link = venmoRequestLinks(p?.venmo ?? null, owesCents, s.startsAt, tz);
+  const link = venmoRequestLinks(p?.venmo ?? null, owesCents, s.startsAt, tz, name);
   if (link) {
     return (
       <a

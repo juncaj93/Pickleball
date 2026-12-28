@@ -22,7 +22,7 @@ import { AUTO_FINALIZE } from '../shared/autoFinalize';
 import type { VenmoSeenClaim } from '../shared/payCheck';
 import { formatShortDate } from '../shared/time';
 import { CARD_DAYS, ELSEWHERE, IGNORED, reasonWords, seatsPaidBy, type VenmoCard } from '../shared/venmoAutoPaid';
-import { type NoteDay, readSiteNote } from '../shared/venmoMail';
+import { type NoteDay, readBareNote, readSiteNote } from '../shared/venmoMail';
 import { senderKey } from '../shared/venmoWho';
 
 /** server/house.ts LOOK_TASK, named here so the two files do not import each other. */
@@ -198,9 +198,9 @@ const seatOfRow = (ledger: CreditRow[], sessionId: string, r: RosterRow) => seat
 /** Which game or tournament a payment's own words name: an unknown email's own subject, else "Tue, Dec 22" or the tournament's name from the note, else nothing. */
 export function venmoCardSub(note: string | null, subject: string | null): string {
   if (subject) return subject;
-  const n = note ? readSiteNote(note) : null;
+  const n = note ? (readSiteNote(note) ?? readBareNote(note)) : null;
   const day = (d: NoteDay) => `${d.weekday}, ${MONTHS[d.month - 1]} ${d.day}`;
-  if (n?.kind === 'game') return `${day(n)}${n.extra ? ' + extra time' : ''}`;
+  if (n?.kind === 'game') return `${day(n)}${'extra' in n && n.extra ? ' + extra time' : ''}`;
   if (n?.kind === 'games') return n.days.map((d) => `${day(d)}${d.count > 1 ? ` (${d.count} games)` : ''}`).join(' · ');
   if (n?.kind === 'extra') return 'Extra court time';
   if (n?.kind === 'ticket') return n.tournament;

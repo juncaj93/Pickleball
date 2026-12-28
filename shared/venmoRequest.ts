@@ -1,5 +1,5 @@
 // "Venmo request" (VENMO_REQUEST, Nov 2026): a blue "Venmo request ↗" link per person who still owes, shown only when that player has a
-// Venmo username saved. It opens Venmo with that person, the amount THAT person owes and the note "Pickleball Tue Nov 3".
+// Venmo username saved. It opens Venmo with that person, the amount THAT person owes and the note "Pickleball Tue Nov 3 - Ryan".
 // One request per person, never a group request (Venmo turns several people into a split and does not find the accounts).
 // Link format: the same app link with a web fallback as the player's Pay button (venmo://paycharge?txn=charge&recipients=USER&...), because
 // the plain web link showed "+" for spaces in the note on a phone.
@@ -29,8 +29,8 @@ export function venmoUsername(handle: string | null | undefined): string | null 
  *   url     https://venmo.com/?txn=charge&recipients=USER&amount=14&note=Pickleball%20Tue%20Nov%203   (a computer, or a phone without the app)
  * The note is encoded once with real %20 spaces (never "+"), which is how the Pay link shows real spaces in the note on a phone. One
  * account per link (`recipients=` holds ONE name, never a list: Venmo turns a list into a split). Null when there is no username or
- * nothing is owed. Zip 179: `name` (a player with guests) makes the note the Pay button's own, "Pickleball Tue Nov 3 - Parker", so Venmo auto-paid
- * can mark every seat the payment covers; `extraTime` adds " + extra time", as Pay does (auto-paid leaves those to the organizer).
+ * nothing is owed. `name` makes the note the Pay button's own, "Pickleball Tue Nov 3 - Parker", so Venmo auto-paid can read who it is for
+ * (Zip 202: every request passes it); `extraTime` adds " + extra time", as Pay does.
  */
 export function venmoRequestLinks(handle: string | null | undefined, owesCents: number, startsAt: string, tz: string, name?: string | null, extraTime = false): { url: string; appUrl: string } | null {
   const user = venmoUsername(handle);

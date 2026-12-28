@@ -14,7 +14,7 @@ import type { AdminCtx } from '../Admin';
 import { opTap, useAction } from './action';
 import { RemindList } from './MoneyV2';
 import { ReworkRemind } from './MoneyReworkParts';
-import { owedHomeGames, requestName } from './moneyList';
+import { owedHomeGames } from './moneyList';
 import '../../mark-paid.css';
 import '../../venmo-request.css';
 
@@ -137,7 +137,7 @@ function VrTitle({ children }: { children: ReactNode }) {
  */
 export function RowRequest({ ctx, s, r }: { ctx: AdminCtx; s: AdminSessionView; r: AdminRosterEntry }) {
   const p = ctx.d.players.find((x) => x.id === r.playerId);
-  const link = venmoRequestLinks(p?.venmo ?? null, r.owesCents + (r.extCents ?? 0), s.startsAt, ctx.d.group.timezone, requestName(r), !!r.extCents);
+  const link = venmoRequestLinks(p?.venmo ?? null, r.owesCents + (r.extCents ?? 0), s.startsAt, ctx.d.group.timezone, r.name, !!r.extCents);
   if (link) {
     return (
       <a

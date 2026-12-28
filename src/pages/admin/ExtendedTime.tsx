@@ -274,7 +274,7 @@ function ExtRows({ ctx, rows, busy, pay }: { ctx: AdminCtx; rows: Owed[]; busy: 
           {rows.map((r) => {
             const p = ctx.d.players.find((x) => x.id === r.playerId);
             const amount = r.claimCents > 0 ? r.claimCents : r.owedCents;
-            const link = venmoRequestLinks(p?.venmo ?? null, amount, r.startsAt, tz);
+            const link = venmoRequestLinks(p?.venmo ?? null, amount, r.startsAt, tz, r.name);
             return (
               <li key={`${r.sessionId}:${r.playerId}`} className="mp-row xt-row" data-ext-row={r.name}>
                 <span className="mp-name">

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { seatsPaidBy } from '../shared/venmoAutoPaid';
 import { venmoRequestLinks } from '../shared/venmoRequest';
-import { owedHomeGames, remindRows, requestName } from '../src/pages/admin/moneyList';
+import { owedHomeGames, remindRows } from '../src/pages/admin/moneyList';
 import { reminderText } from '../src/pages/admin/textMenu';
 import { type World, tournament, world } from './zip175-world';
 
@@ -101,7 +101,7 @@ describe('one Request per player, for all they still owe (Alex, Dec 22)', () => 
     const s = d.sessions.find((x: any) => x.id === id);
     const rows = remindRows(s).filter((r) => r.name === 'Blair');
     expect(rows).toHaveLength(1);
-    const q = new URL(venmoRequestLinks('blair-venmo', rows[0].owesCents, s.startsAt, d.group.timezone, requestName(rows[0]))!.url).searchParams;
+    const q = new URL(venmoRequestLinks('blair-venmo', rows[0].owesCents, s.startsAt, d.group.timezone, rows[0].name)!.url).searchParams;
     return { amount: q.get('amount')!, note: q.get('note')!, text: reminderText(d, rows[0].playerId, 'Blair', s), n: remindRows(s).length };
   }
   const pays = (w: World, r: { amount: string; note: string }) => w.send({ from: 'Blair Stone', amount: `$${Number(r.amount).toFixed(2)}`, note: r.note });
@@ -194,11 +194,11 @@ describe('one Request per player, for all they still owe (Alex, Dec 22)', () => 
     const g = owedHomeGames(await w.dash()).find((x) => x.s.id === id);
     expect(g?.rows.map((r) => [r.name, r.owesCents])).toEqual([['Blair', 1400]]);
   });
-  it('a player with no guests: the request is as it always was (no name in the note)', async () => {
+  it('Zip 202: a player with no guests gets their name on the note too', async () => {
     const w = await world();
     const id = w.games[0].id;
     await w.join(id, 'Blair');
-    expect((await request(w, id)).note).toMatch(/^Pickleball \w{3} \w{3} \d+$/);
+    expect((await request(w, id)).note).toMatch(/^Pickleball \w{3} \w{3} \d+ - Blair$/);
   });
 });
 

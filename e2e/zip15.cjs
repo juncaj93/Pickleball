@@ -276,13 +276,13 @@ async function main() {
     await ctx.close();
   });
 
-  await check('Request and Text on the cards: Venmo with %20 (never +), the amount and "Pickleball Tue Dec 1"; Gray (no Venmo) gets Text', async () => {
+  await check('Request and Text on the cards: Venmo with %20 (never +), the amount and "Pickleball Tue Dec 1 - Harper"; Gray (no Venmo) gets Text', async () => {
     const { ctx, page } = await admin();
     const card = page.locator(`[data-sc-card="reopened"]`);
     const req = card.locator('[data-sc-request="Harper"]');
     const href = await req.getAttribute('href');
-    assert(href === 'https://venmo.com/?txn=charge&recipients=harper-fake&amount=14&note=Pickleball%20Tue%20Dec%201', href);
-    assert((await req.getAttribute('data-app-href')) === 'venmo://paycharge?txn=charge&recipients=harper-fake&amount=14&note=Pickleball%20Tue%20Dec%201', 'app link');
+    assert(href === 'https://venmo.com/?txn=charge&recipients=harper-fake&amount=14&note=Pickleball%20Tue%20Dec%201%20-%20Harper', href);
+    assert((await req.getAttribute('data-app-href')) === 'venmo://paycharge?txn=charge&recipients=harper-fake&amount=14&note=Pickleball%20Tue%20Dec%201%20-%20Harper', 'app link');
     assert(!href.includes('+'), 'a plus sign');
     const text = await card.locator('[data-sc-textone="Gray"]').getAttribute('href');
     assert(text.startsWith('sms:') && /Gray%2C%20you%20owe%20%2414/.test(text), text);

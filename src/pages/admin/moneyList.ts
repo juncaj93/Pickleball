@@ -33,9 +33,6 @@ export const remindRows = (s: AdminSessionView) => owingRows(s).filter((r) => !o
 /** What is still owed on a game, in cents: the people in unpaidRows (and claimShort), added up. */
 export const owedCentsOf = (s: AdminSessionView) => owingRows(s).reduce((sum, r) => sum + r.owesCents, 0);
 
-/** Zip 179: the name a Venmo request's note carries: the player's when guests are on their tab, so auto-paid can mark every seat it pays. */
-export const requestName = (r: { name: string; guests?: AdminGuest[] }): string | null => (r.guests?.length ? r.name : null);
-
 /** The guests on a seat who are in (up to 3, Zip 179). */
 export const guestsInRow = (r: AdminRosterEntry): AdminGuest[] => (r.guests ?? []).filter((g) => g.status === 'confirmed');
 

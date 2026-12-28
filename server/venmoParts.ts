@@ -109,6 +109,8 @@ export interface ExtraShare {
   openCents: number;
   /** An I paid waiting for Alex. */
   claimCents: number;
+  /** The whole share after credit, paid or not. */
+  fullCents: number;
   /** The seat it was paid together with ("$17 due"), or null. */
   via: string | null;
   paidAt: string | null;
@@ -124,7 +126,7 @@ export async function extraOf(ctx: Ctx, playerId: string): Promise<ExtraShare[]>
 }
 /** The same from seats already read. */
 export const extraShares = (rows: readonly (Pick<RosterRow, 'session_id' | 'ext_cents' | 'ext_credit_cents' | 'ext_paid_cents' | 'ext_claim_cents' | 'ext_via'> & { ext_paid_at?: string | null })[]): ExtraShare[] =>
-  rows.filter((r) => (r.ext_cents ?? null) !== null || (r.ext_via ?? null) !== null).map((r) => ({ sessionId: r.session_id, openCents: extOwed(r), claimCents: Number(r.ext_claim_cents ?? 0), via: r.ext_via ?? null, paidAt: r.ext_paid_at ?? null }));
+  rows.filter((r) => (r.ext_cents ?? null) !== null || (r.ext_via ?? null) !== null).map((r) => ({ sessionId: r.session_id, openCents: extOwed(r), claimCents: Number(r.ext_claim_cents ?? 0), fullCents: Math.max(0, Number(r.ext_cents ?? 0) - Number(r.ext_credit_cents ?? 0)), via: r.ext_via ?? null, paidAt: r.ext_paid_at ?? null }));
 const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
 const openExtra = (shares: ExtraShare[]) => sum(shares.map((s) => s.openCents));
 export const claimedVia = (shares: ExtraShare[], seatId: string) => sum(shares.filter((s) => s.via === seatId).map((s) => s.claimCents));
@@ -224,7 +226,7 @@ export async function countedByHand(ctx: Ctx, group: GroupRow, f: Found, paidAtM
 type Money = Awaited<ReturnType<typeof moneyPicture>>;
 
 /** "Pickleball Tue Nov 3, Thu Nov 5 - Ryan": every game the note names, or nothing. */
-export async function findGames(ctx: Ctx, group: GroupRow, note: Extract<SiteNote, { kind: 'games' }>, playerId: string, amountCents: number, paidAtMs: number): Promise<Verdict> {
+export async function findGames(ctx: Ctx, group: GroupRow, note: Pick<Extract<SiteNote, { kind: 'games' }>, 'days'>, playerId: string, amountCents: number, paidAtMs: number): Promise<Verdict> {
   if (sum(note.days.map((d) => d.count)) > MAX_PARTS) return { why: 'too_many' };
   const parts: Extract<Part, { kind: 'game' }>[] = [];
   let ledger: CreditRow[] | null = null;

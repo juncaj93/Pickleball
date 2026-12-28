@@ -172,7 +172,7 @@ function noteDays(text: string): (NoteDay & { count: number })[] | null {
 /**
  * One of the site's own Venmo notes, exactly as the site writes them, or null:
  *   game    "Pickleball Tue Dec 15 - Ryan" (shared/money.ts venmoNote); Zip 185: also "... - Ryan + extra time".
- *           The organizer's own Venmo request ("Pickleball Tue Dec 15", no name) is not read: it stays for Alex
+ *           The same notes with no name are read apart, by readBareNote (Zip 202)
  *   games   Zip 185: "Pickleball Tue Nov 3, Thu Nov 5 - Ryan", "Pickleball 4 games on Thu Nov 19 - Ryan", "Pickleball Tue Nov 17, Thu Nov 19 (3 games) - Ryan"
  *   extra   Zip 185: "Pickleball extra court time - Ryan"
  *   ticket  "The Cold Open ticket - Peter" (src/tournament/TournamentHome.tsx and the You owe card)
@@ -200,6 +200,25 @@ export function readSiteNote(line: string): SiteNote | null {
     return { kind: 'ticket', tournament, name };
   }
   return null;
+}
+
+/** Zip 202: a site note with no name: the day or days it is for, or extra court time. */
+export type BareNote = (NoteDay & { kind: 'game' }) | { kind: 'games'; days: (NoteDay & { count: number })[] } | { kind: 'extra' };
+
+/**
+ * Zip 202: the site's own note with no name ("Pickleball Tue Dec 29"), which the organizer's Venmo request wrote until then. Exactly that and
+ * nothing around it, or null. Who paid then comes from the payer alone (server/venmoAutoPaid.ts findBare).
+ */
+export function readBareNote(line: string): BareNote | null {
+  const t = tidyNote(line);
+  const mine = t.length <= 140 ? /^Pickleball (.{1,110})$/.exec(t) : null;
+  if (!mine) return null;
+  if (mine[1] === 'extra court time') return { kind: 'extra' };
+  const one = ONE_DAY.exec(mine[1]);
+  const day = one && dayOf(one[1], one[2], one[3]);
+  if (day) return { kind: 'game', ...day };
+  const days = noteDays(mine[1]);
+  return days ? { kind: 'games', days } : null;
 }
 
 export const weekdayName = (i: number) => WEEKDAYS[i];
@@ -272,13 +291,16 @@ const AFTER_NOTE = /^(?:See transaction|Transaction (?:details|ID)|Money credite
 /** An emoji sent as a small picture reads as its alt text. */
 const picturesSaid = (html: string) => html.replace(/<img\b[^>]{0,2000}>/gi, (tag) => ` ${/\balt\s*=\s*"([^"<>]{1,80})"/i.exec(tag)?.[1] ?? ''} `);
 
+/** The note's own element in Venmo's email. */
+const NOTE_ELEMENT = /<(p|div|span|td)\b[^>]{0,200}\btransaction-note\b[^>]{0,1200}>([\s\S]{0,2000}?)<\/\1\s*>/gi;
+
 /**
  * The payer's own note. Read from the note's own element (class "transaction-note"; a real one Alex let us read, Dec 22, has the emoji
  * there as the plain character), or from the ONE line between the amount and the transaction's details. More than that is not surely the payer's
  * words (Venmo's own text could be among them): null.
  */
 function ownNote(html: string, payer: string): string | null {
-  const own = [...html.matchAll(/<(p|div|span|td)\b[^>]{0,200}\btransaction-note\b[^>]{0,1200}>([\s\S]{0,2000}?)<\/\1\s*>/gi)];
+  const own = [...html.matchAll(NOTE_ELEMENT)];
   if (own.length) return own.length === 1 ? htmlToLines(picturesSaid(own[0][2])).map((l) => clean(l)).join(' ') : null;
   const lines = htmlToLines(picturesSaid(html)).map((l) => clean(l).replace(/\s+/g, ' ').trim());
   const from = lines.map((l) => l.toLowerCase()).lastIndexOf(`${payer} paid you`.toLowerCase());
@@ -286,6 +308,22 @@ function ownNote(html: string, payer: string): string | null {
   if (to < 0) return null;
   const said = lines.slice(from + 1, to).filter((l) => l && !/^\+?\s*\$?\s*[\d,.\s]*$/.test(l));
   return said.length === 1 ? said[0] : null;
+}
+
+/**
+ * Zip 202: a note with no name counts only when it is surely the payer's WHOLE note (ownNote), never one line picked out of a longer one
+ * ("Pickleball Tue Dec 29" with "for Cam" under it is a card).
+ */
+function bareNoteOf(parts: { html?: string | null }, payer: string): string | null {
+  const own = parts.html ? ownNote(parts.html, payer) : null;
+  if (own === null || !readBareNote(own)) return null;
+  const note = tidyNote(own);
+  // With no note element, ownNote skips lines that are only a number ("+1"), so the details must start right under the note.
+  if (![...parts.html!.matchAll(NOTE_ELEMENT)].length) {
+    const lines = htmlToLines(picturesSaid(parts.html!)).map((l) => clean(l).trim()).filter(Boolean);
+    if (!lines.some((l, i) => tidyNote(l) === note && AFTER_NOTE.test(lines[i + 1] ?? ''))) return null;
+  }
+  return note;
 }
 
 /**
@@ -361,7 +399,7 @@ export function readVenmoMail(envelopeFrom: string, raw: Uint8Array): VenmoUnsig
   }
   if (!Number.isFinite(dateMs)) return reject('no_date', amount, txnId);
   const sure = amountShown(lines, subjectInfo.amountCents);
-  const note = noteFrom(lines);
+  const note = noteFrom(lines) ?? bareNoteOf(parts, subjectInfo.payer);
   // "Pickleball" at the start of a line is a site note this could not read (two that differ, one with a guest): never surely the payer's own.
   const says = note === null ? mailSays(parts, lines, subjectInfo.payer) : undefined;
   return { ok: true, txnId, amountCents: subjectInfo.amountCents, payer: subjectInfo.payer, note, paidAtMs: dateMs, sure, ...(says ? { says } : {}) };
@@ -401,7 +439,7 @@ function verifyCommon(body: Record<string, unknown>, maxCents: number): { txnId:
   const { txnId, amountCents, note, paidAtMs } = body;
   if (typeof txnId !== 'string' || !isPaymentId(txnId)) return null;
   if (typeof amountCents !== 'number' || !Number.isSafeInteger(amountCents) || amountCents <= 0 || amountCents > maxCents) return null;
-  if (note !== null && (typeof note !== 'string' || note.length > 140 || !readSiteNote(note))) return null;
+  if (note !== null && (typeof note !== 'string' || note.length > 140 || !(readSiteNote(note) ?? readBareNote(note)))) return null;
   if (typeof paidAtMs !== 'number' || !Number.isFinite(paidAtMs)) return null;
   return { txnId, amountCents, note: note === null ? null : tidyNote(note), paidAtMs };
 }

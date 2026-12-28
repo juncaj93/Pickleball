@@ -4,7 +4,6 @@ import { formatPrice } from '../../../shared/money';
 import { openVenmo } from '../../lib';
 import { venmoRequestLinks } from '../../../shared/venmoRequest';
 import type { AdminCtx } from '../Admin';
-import { requestName } from './moneyList';
 import '../../venmo-request.css';
 
 type RequestRow = Pick<AdminRosterEntry, 'playerId' | 'name' | 'owesCents' | 'guests'>;
@@ -13,11 +12,11 @@ type RequestRow = Pick<AdminRosterEntry, 'playerId' | 'name' | 'owesCents' | 'gu
 export function requestUrlFor(ctx: AdminCtx, s: AdminSessionView, r: RequestRow): { url: string; appUrl: string } | null {
   if (ctx.d.venmoRequest !== true) return null;
   const handle = ctx.d.players.find((p) => p.id === r.playerId)?.venmo ?? null;
-  return venmoRequestLinks(handle, r.owesCents, s.startsAt, ctx.d.group.timezone, requestName(r));
+  return venmoRequestLinks(handle, r.owesCents, s.startsAt, ctx.d.group.timezone, r.name);
 }
 
 /**
- * "Venmo request ↗" (VENMO_REQUEST): a blue link that opens Venmo with this person, the amount they owe and the note "Pickleball Tue Nov 3".
+ * "Venmo request ↗" (VENMO_REQUEST): a blue link that opens Venmo with this person, the amount they owe and the note "Pickleball Tue Nov 3 - Ryan".
  * One request per person. Nothing is sent or saved; the organizer still taps Mark paid himself. `short` is the row label "Request ↗".
  */
 export function VenmoRequestLink({ ctx, s, r, short }: { ctx: AdminCtx; s: AdminSessionView; r: RequestRow; short?: boolean }) {

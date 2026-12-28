@@ -38,7 +38,7 @@ import { mySignup, TOURNAMENT_COLS, type TournamentRow } from './tournament';
 import { sendGmailConfirmation } from './waitlistEmail';
 import { SWITCH_READ } from './speed';
 import { lateFeeKind } from '../shared/lateFees';
-import { type MailSays, readSiteNote, subjectName, verifyPaymentBody, verifyRejectedBody, verifyUnknownBody, type SiteNote } from '../shared/venmoMail';
+import { type BareNote, type MailSays, readBareNote, readSiteNote, subjectName, verifyPaymentBody, verifyRejectedBody, verifyUnknownBody, type SiteNote } from '../shared/venmoMail';
 import { firstNameFits, type Learned, namesAgree, nameWords, payerIs, senderKey, whoIs, type WhoPlayer } from '../shared/venmoWho';
 import { ALWAYS, CARD_DAYS, QUIET, quietReason, venmoAutoPaidAllowed, VENMO_AUTO_PAID_TASK, type VenmoReason, type VenmoResult } from '../shared/venmoAutoPaid';
 
@@ -94,10 +94,10 @@ export async function playersOf(ctx: Ctx, group: GroupRow, payer: string): Promi
   return res.results ?? [];
 }
 
-/** Zip 185: whom this payer's earlier payments were for, by the site's own notes (never one Alex applied by hand, `reason`), and who has been paid for by others (`other`). Kept 120 days with the emails' rows. */
+/** Zip 185: whom this payer's earlier payments were for, by the site's own notes that name a player (never one Alex applied by hand, `reason`), and who has been paid for by others (`other`). Kept 120 days with the emails' rows. */
 async function learnedOf(ctx: Ctx, group: GroupRow, payer: string): Promise<Learned[]> {
   const res = await ctx.db
-    .prepare("SELECT player_id AS playerId, payer, COUNT(*) AS times FROM venmo_seen WHERE group_id = ?1 AND result = 'marked_paid' AND reason IS NULL AND payer IS NOT NULL AND note IS NOT NULL AND player_id IS NOT NULL GROUP BY player_id, payer")
+    .prepare("SELECT player_id AS playerId, payer, COUNT(*) AS times FROM venmo_seen WHERE group_id = ?1 AND result = 'marked_paid' AND reason IS NULL AND payer IS NOT NULL AND note LIKE '% - %' AND player_id IS NOT NULL GROUP BY player_id, payer")
     .bind(group.id)
     .all<Learned & { payer: string }>();
   // Another payer only matters with the same first name: "Vic Doe" for a payer "Vic Other" (a friend who once paid for Vic says nothing).
@@ -138,6 +138,41 @@ async function findGame(ctx: Ctx, group: GroupRow, games: SessionRow[], playerId
   if (extra === 'unclear') return { why: 'extra_time', sessionId: session.id };
   const which = extra ? extra.which : whichSeats(money, amountCents);
   return which ? { found: { playerId, parts: [{ kind: 'game', session, money, which, cents: amountCents, extCents: extra?.extCents ?? 0 }] } } : { why: 'amount', ...at };
+}
+
+/**
+ * Zip 202: the request for extra court time alone carries the day's note ("Pickleball Tue Dec 29"), like a game's. So when the note's day has an
+ * extra time share of exactly this amount, that is what it pays, not a second payment for a paid seat. The seat fitting too: Alex decides.
+ */
+async function orDaysExtra(ctx: Ctx, v: Verdict, games: SessionRow[], playerId: string, amountCents: number): Promise<Verdict> {
+  if (!games.length) return v;
+  const shares = (await extraOf(ctx, playerId)).filter((s) => games.some((g) => g.id === s.sessionId));
+  const open = shares.filter((s) => !s.via && (s.openCents === amountCents || s.claimCents === amountCents));
+  // That day's share of this amount is paid already (by hand, perhaps with this very money): never mark the seat too, nor say "Already paid" for it.
+  if (!open.length) return shares.some((s) => s.fullCents === amountCents) && ('found' in v || v.why === 'already_paid') ? { why: 'many' } : v;
+  if ('found' in v || open.length > 1) return { why: 'many' };
+  if (v.why !== 'already_paid' && v.why !== 'amount') return v;
+  return { found: { playerId, parts: [{ kind: 'extra', session: games.find((g) => g.id === open[0].sessionId)!, cents: amountCents }] } };
+}
+
+/**
+ * Zip 202: a note with no name. The payer must clearly be one player (and never have paid for anyone else), and owe exactly this for the day or
+ * days the note names. Anything short of that is the card.
+ */
+async function findBare(ctx: Ctx, group: GroupRow, note: BareNote, players: WhoPlayer[], organizer: string | null, pay: Pay): Promise<Verdict> {
+  const games = note.kind === 'game' ? await gamesOn(ctx, group, note, pay.paidAtMs) : [];
+  const game = games.length ? { sessionId: games[0].id } : {};
+  const who = pay.payer ? payerIs(players, pay.payer, await learnedOf(ctx, group, pay.payer)) : null;
+  if (!who?.alone) {
+    const first = nameWords(pay.payer)[0];
+    const named = players.filter((p) => nameWords(p.display_name)[0] === first).length;
+    return { why: who || named === 1 ? 'many' : named ? 'same_name' : 'not_player', ...game };
+  }
+  const id = who.player.id;
+  if (id === organizer) return { why: 'organizer', ...game };
+  if (note.kind === 'games') return findGames(ctx, group, note, id, pay.amountCents, pay.paidAtMs);
+  if (note.kind === 'extra') return findExtra(ctx, group, id, pay.amountCents);
+  return orDaysExtra(ctx, await findGame(ctx, group, games, id, pay.amountCents, false), games, id, pay.amountCents);
 }
 
 /** A ticket note: the one tournament of that name (not canceled) the player is on the list of, and the amount exactly what the answer takes. */
@@ -198,6 +233,8 @@ async function findOne(ctx: Ctx, group: GroupRow, pay: Pay): Promise<Verdict> {
   const note = pay.note ? readSiteNote(pay.note) : null;
   const players = await playersOf(ctx, group, pay.payer);
   const organizer = await organizerIdOf(ctx.db, group);
+  const bare = pay.note && !note ? readBareNote(pay.note) : null;
+  if (bare) return findBare(ctx, group, bare, players, organizer, pay);
   if (!note) {
     // Zip 185, wider in Zip 186: the payer's own words say it is for a game or a tournament (all the site ever hears of them), the payer is one
     // player who never paid for anyone else, and the amount is one thing of that kind. Anything short of that is the card, as always.
@@ -218,7 +255,9 @@ async function findOne(ctx: Ctx, group: GroupRow, pay: Pay): Promise<Verdict> {
   if (who.player.id === organizer) return { why: 'organizer', ...game };
   if (note.kind === 'games') return findGames(ctx, group, note, who.player.id, pay.amountCents, pay.paidAtMs);
   if (note.kind === 'extra') return findExtra(ctx, group, who.player.id, pay.amountCents);
-  return note.kind === 'game' ? findGame(ctx, group, games, who.player.id, pay.amountCents, !!note.extra) : findTicket(ctx, group, note, who.player.id, pay.amountCents);
+  if (note.kind !== 'game') return findTicket(ctx, group, note, who.player.id, pay.amountCents);
+  const seat = await findGame(ctx, group, games, who.player.id, pay.amountCents, !!note.extra);
+  return note.extra ? seat : orDaysExtra(ctx, seat, games, who.player.id, pay.amountCents);
 }
 
 // ---------- the door ----------
