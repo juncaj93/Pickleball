@@ -11194,3 +11194,15 @@ Time Travel bookmark 000044a2-00000000-0000514c-aa8cfe909b382014c35e75e814143ef1
 - A canceled game shows only "Canceled - reason" (or "Canceled"), players and organizer. server/views.ts sends no comment for it; the saved one stays and returns if the game is brought back.
 - Tests: unit 6,025 passed, 1 failed on the final run of the full suite (a test that looked up a canceled practice game by its comment; fixed, then passed). Browser: cancel-reason, zip197, zip35, money-rework, zip6, zip7, zip24, zip181-stale, instant-taps, audit-player-look, zip12-admin green. zip29 (42 checks) and layout-polish (2, organizer Home at 200% text) fail the same on the old code.
 - LIVE Sat Dec 26 about 7:40 PM Eastern (override flag, no game on). Site 443ddef8-d32c-4884-a200-990cba17c3dd (main 7a90801), rollback d49bb7f5-5441-419b-801c-af39300c6d50. Restore point export-20261227003727; Time Travel 00004641-00000000-0000514e-8f9abc26416963ead982613187416bd1. Live check fine; integrity checks (22) all 0 before and after.
+
+## Zip 200 (Admin redesign), live Mon Dec 28, 2026, about 12:05 PM Eastern
+
+- Holiday tag (confirmed hours) is a small grey pill on the names line. Players popup: "Add someone" section, closed until tapped, 4 names across, Most games or A to Z.
+- Edit game and Add game share one card (Date, Court, Start, Length). "+ 2nd court" replaced the Courts 1|2 control. Edit game lost Not booked | Booked; the gear has "Mark booked" only when a booking is missing.
+- Preview and test copy now start with all 60 live switches on (scripts/live-switches.ts).
+- No database change, no Worker change.
+- Deployment 6d7fc854-c694-49bc-be6f-5f5b84ff2fce (commit a974394). Rollback: 443ddef8-d32c-4884-a200-990cba17c3dd.
+- Restore point export-20261228170403; Time Travel bookmark 0000483e-00000000-0000514f-8721b1661ba305ee83350865038e0a6f. Money checks all zero before and after; live check fine.
+- Unit tests 6,025 passed, 13 skipped, 1 failed: tests/zip195-leaves (tournament rounds) fails about half its runs on the old code too. It passed on rerun.
+- Browser tests: zip200 6/6, zip24 26/26, zip32 47/47, zip172 6/6, zip113 10/10, admin-r2 14/16 (the two card-size checks fail on the old code too).
+- Admin first load 367.9 kB (366.9 before), limit 381.4.
