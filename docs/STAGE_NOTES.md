@@ -11250,7 +11250,7 @@ Time Travel bookmark 000044a2-00000000-0000514c-aa8cfe909b382014c35e75e814143ef1
 - Known edges: a late joiner at 4 in reads "please pay" though a drop could still cost them; the note sits under the button when "Use credit" or "Paid with credit" takes the space beside it; no note while "Verifying payment".
 - Deployed Mon Dec 28, 2026, about 6:45 PM Eastern (loud hours, overridden as the zip asked; no game that night). Deployment 67c38668-b58c-4c5f-a6fd-f2d5a02b3f2f (commit 6488102). Rollback: 2a8a186c-de30-4319-b776-bdbc063d9e66.
 - Restore point export-20261228234427; Time Travel bookmark 00004898-00000000-0000514f-45a96cc2aa3457e567b59e499e892009. Money checks all zero before and after; live check fine.
-- The "Deadline notes" row is still OFF on live. After it is turned on, add `deadline_notes_on` to scripts/live-switches.ts.
+- "Deadline notes" turned ON for everyone at 6:50 PM Eastern (one task_log row and its History line; Alex OK'd the write). Live check fine and money checks all zero after.
 - Unit tests 6,071 passed, 13 skipped. Browser: zip204 12/12. The other zips' scripts whose Settings row order moved were edited but not run.
 - Admin Home: unchanged (3 database trips, 67 reads).
 
