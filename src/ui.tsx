@@ -427,6 +427,7 @@ export function Sheet({
   className,
   hideClose,
   titleAfter,
+  titleSr,
   calmFocus,
   back,
 }: {
@@ -442,6 +443,8 @@ export function Sheet({
   hideClose?: boolean;
   /** Something right after the title, on its line (the Players redo's small pencil). Left out: exactly as before. */
   titleAfter?: ReactNode;
+  /** Words only a screen reader hears, before the title (Zip 201: the Players sheet's title is just the date and time). */
+  titleSr?: string;
   /**
    * Zip 55 (the tournament sheets only): on open, focus the sheet itself instead of its first button, so the ✕ does not light up with a
    * focus ring on a tap. Keyboard users still get Tab, Escape and rings (:focus-visible). Left out: exactly as before.
@@ -586,7 +589,10 @@ export function Sheet({
                 {titleAfter}
               </div>
             ) : (
-              <h2 id={titleId}>{title}</h2>
+              <h2 id={titleId}>
+                {titleSr && <span className="sr-only">{titleSr} </span>}
+                {title}
+              </h2>
             )}
             {headerAction}
             {back !== undefined && <span className="sheet-back-room" aria-hidden="true" />}

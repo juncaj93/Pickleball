@@ -646,3 +646,6 @@ SPEED GUARD (Zip 143, Dec 9): `npm test` fails if admin Home goes above 3 databa
 - "Mark booked" is the by-hand backup, in the game's gear menu only while the booking is missing: not booked, booking window open, not canceled, not started. Same court-status call as before, with Undo.
 - Tests: e2e/zip200.cjs.
 - ZIP 203: on an admin Home game with a note and the confirmed holiday tag, when the tag does not fit beside the names, the note sits left of the tag on one line under them (a long note wraps there; the tag stays top right). Otherwise both stay where Zip 200 put them.
+
+## Players popup: one top row (Zip 201, Alex, Dec 28, 2026)
+- The admin Players sheet (the $ button on a game) has one top row: the game's date and time ("Tue, Dec 29 · 7:30 PM"), Remind (only when someone owes), X. No "Players ·" bar, no line under it, no "x of y paid · $14 each" and no "Nobody to pay yet". A canceled or closed game keeps its "View only" / "Closed." line. A screen reader hears "Players list for" first. The row stays put while the list scrolls.

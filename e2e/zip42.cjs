@@ -14,7 +14,7 @@
  *       card reads Paid $14 with three balls and the CREDIT chip shows $14
  *   P5  Parker sees the pair, his own name bold, and no Remove guest
  *   A1  organizer Home: the card names "Rowan + Sam (guest)" and has four balls
- *   A2  Players sheet (round 2): each host and guest one tinted group; Parker paid with Billy owing; Rowan and Sam each owe $14; "1 of 5 paid"
+ *   A2  Players sheet (round 2): each host and guest one tinted group; Parker paid with Billy owing; Rowan and Sam each owe $14; no paid count (Zip 201)
  *   A4  Mark paid on Sam's row pays Sam's $14 only; Didn't pay? undoes it.  C1  every confirm: two equal buttons, back-out in red outline
  *   W1  Who played: guest tiles, guest out and host out
  *   A3  Add a guest for Parker (Lee): the panel's words, the new row, Parker owes $28; then Remove guest on Lee's row; Remove Rowan's words
@@ -355,7 +355,7 @@ async function main() {
       await check(`A2 Players sheet grouped: Parker paid with Billy owing, Rowan and Sam each owing, Add a guest only where none (${width} ${scheme})`, async () => {
         const { ctx, page } = await adminPage({ scheme, width });
         const dlg = await openSheet(page, gA.id);
-        assert(/1 of 5 paid/.test(flat(await dlg.locator('[data-ps-summary]').innerText())), `people count: ${flat(await dlg.locator('[data-ps-summary]').innerText())}`);
+        assert(!/of 5 paid/.test(flat(await dlg.innerText())), 'the paid count is gone (Zip 201)');
         // Each pair is ONE group: the host on top, the guest under it.
         for (const [host, guest] of [['Parker', 'Billy'], ['Rowan', 'Sam']]) {
           const grp = dlg.locator(`[data-ps-pair="${host}"]`);
