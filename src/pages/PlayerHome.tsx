@@ -18,10 +18,11 @@ import { withTourRow } from '../tourRow';
 import { DEFAULT_TIMEZONE, isTodayWord, sameDayTag, sameDayWord, playerDay, suggestDay, formatMonthDay, formatShortDate, cardTime, formatTimeRange, formatWeekday, localParts, weekTier, laterWeekLine, type WeekTier } from '../../shared/time';
 import { creditHintText, creditUsedMessage, droppedText, dropMoneyLine, joinedCreditText } from '../../shared/credit';
 import { latestAdjustment, signedPrice } from '../../shared/adjustCredit';
-import { lateCutoffWords, lateDropDialogText, lateDropToast, lateFeeLabel } from '../../shared/lateFees';
+import { lateCutoffWords, lateDropDialogText, lateDropToast, lateFeeLabel, thenCreditText } from '../../shared/lateFees';
 import { DROP_CHANGED, dropQuote } from '../../shared/dropQuote';
 import { failureWords } from '../instant';
 import { guestLine, hostDropText, removeGuestText } from '../../shared/guestSpot';
+import { deadlineNote } from '../../shared/deadlineNote';
 import '../guest-spot.css';
 import { MIN_PLAYERS } from '../../shared/spots';
 import { CashOutPrompt } from './CashOutPrompt';
@@ -2292,6 +2293,28 @@ function RowPay({
   const [sheet, setSheet] = useState(false);
   // Zip 179 (Alex): paid, then a guest was added: the card keeps saying what is paid and Pay comes back for the rest.
   const claimShort = mine.paymentStatus === 'paid' && mine.claimCents !== undefined && mine.oweCents > 0;
+  // Zip 204 "Deadline notes": the short note beside Pay, or beside the Paid pill (shared/deadlineNote.ts says which words, if any).
+  const noteLines =
+    mine.deadline && !s.canceled
+      ? deadlineNote({ info: mine.deadline, startsAt: s.startsAt, heads: s.confirmed.length, paid: mine.paymentStatus === 'paid' && !claimShort, owesCents: mine.oweCents, nowMs: Date.parse(g.now), tz: g.group.timezone })
+      : null;
+  const noteEl = noteLines && (
+    <p className={`dl-note${noteLines.length > 2 ? ' dl-three' : ''}`} data-deadline-note>
+      {noteLines.map((line, i) => (
+        <span key={i}>{i < noteLines.length - 1 ? `${line} ` : line}</span>
+      ))}
+    </p>
+  );
+  /** `el` with the note to its right (under it when `below`: too wide to share a line); just `el` when there is no note. */
+  const withNote = (el: ReactNode, below = false) =>
+    noteEl ? (
+      <div className={`dl-row${below ? ' dl-below' : ''}`}>
+        {el}
+        {noteEl}
+      </div>
+    ) : (
+      el
+    );
   if (mine.paymentStatus === 'paid' && !claimShort) {
     // Zip 169: an unconfirmed I paid reads "Verifying payment" (Didn't pay? for 5 minutes, then just the words until a Venmo email matches or
     // Alex answers); once confirmed the chip says "Paid" (no amount, Alex: Zip 169). "Paid with credit" is as it was.
@@ -2299,11 +2322,15 @@ function RowPay({
     return (
       <div className={`sched-money stacked${verifying ? ' vf-money' : ''}`}>
         {verifying ? (
+          // (No pill while verifying, so no note: "Verifying payment" takes the whole row.)
           <Verifying right={<TakeBackLink until={mine.takeBackUntil} disabled={paid.busy || paid.blocked || credit.busy || credit.blocked} onTap={() => void paid.set(false)} />} />
         ) : (
-          <span className="pchip chip-ok paid-tag" data-paid>
-            <RollText text={mine.paidWithCredit ? 'Paid with credit' : 'Paid'} />
-          </span>
+          withNote(
+            <span className="pchip chip-ok paid-tag" data-paid>
+              <RollText text={mine.paidWithCredit ? 'Paid with credit' : 'Paid'} />
+            </span>,
+            mine.paidWithCredit === true,
+          )
         )}
         <span className="inline-links">
           {/* Credit use can be taken back; only their own "I paid" can be undone here, the organizer's stays. */}
@@ -2440,10 +2467,13 @@ function RowPay({
         {!cleanRow && creditChip}
         {!cleanRow && chip}
         {creditHint}
-        <span className="sched-btns">
-          {showCredit && creditBtn}
-          {payBtn}
-        </span>
+        {withNote(
+          <span className="sched-btns">
+            {showCredit && creditBtn}
+            {payBtn}
+          </span>,
+          showCredit,
+        )}
         {cleanRow && paidChip}
         {cleanRow && creditChip}
         {cleanRow && iPaid}
@@ -2845,13 +2875,15 @@ export function ScheduleRow({
   const dropMoney = mine ? dropMoneyLine(mine.dropCreditCents, mine.dropCashCents, mine.dropClaimCents ?? 0, firstNameOf(g.group.organizerName)) : '';
   const late = mine?.lateDrop;
   const cutoff = late ? lateCutoffWords(late.cancelByAt, tz) : '';
+  // Zip 204: a paid player is also told where the money goes if someone takes the spot (an unconfirmed "I paid": only once it is confirmed).
+  const thenCredit = mine?.deadline ? thenCreditText(mine.selfPaid && mine.paymentStatus === 'paid' ? firstNameOf(g.group.organizerName) : null) : '';
   const dropText: string = myGuest
               ? // Zip 42: the guest drops out too. "You still owe $28 if no one takes your 2 spots" only for a late drop (mocks 4 and 5).
                 // Round 3: the wording follows how many spots the game would be short (2, 1 or none).
                 hostDropText(
                   myGuests.map((x) => x.name),
                   late && myGuest.status === 'confirmed'
-                    ? { cutoff, spots: late.owes ? (late.guestSpots ?? myGuests.length + 1) : 0, owesCents: late.feeCents, paid: late.paid, backCents: late.pairBackCents ?? 0 }
+                    ? { cutoff, spots: late.owes ? (late.guestSpots ?? myGuests.length + 1) : 0, owesCents: late.feeCents, paid: late.paid, backCents: late.pairBackCents ?? 0, then: thenCredit }
                     : null,
                   formatPrice,
                   mine && !(late?.owes) ? dropMoneyLine(mine.dropCreditCents, mine.dropCashCents, mine.dropClaimCents ?? 0, firstNameOf(g.group.organizerName)) : '',
@@ -2864,6 +2896,7 @@ export function ScheduleRow({
                   formatPrice(late.feeCents),
                   mine.dropCreditCents + mine.dropCashCents > 0 ? `your ${formatPrice(mine.dropCreditCents + mine.dropCashCents)} comes back as credit` : null,
                   late.paid,
+                  thenCredit,
                 )
               : // Zip 76: what happens to money already paid, in the toast's words.
                 `Your spot opens up for someone else.${dropMoney}`;

@@ -11240,3 +11240,12 @@ Time Travel bookmark 000044a2-00000000-0000514c-aa8cfe909b382014c35e75e814143ef1
 - Unit tests 6,040 passed, 13 skipped. Full browser run before merging 201 and 203: 140 of 143 scripts green. After the merge: zip15, zip6, zip175, zip179, zip200, zip32 and layout-polish green.
 - Fail without this zip too: admin-r2 (same two card-size checks), zip29 (the same 275 pass, 42 fail on main), zip197 "C nothing a card could show is gone" (flaky, 2 of 4 runs on main).
 - Admin first load 368.4 kB (368.4 before), limit 381.4.
+
+## Zip 204 (pay or drop notes by Pay), built Mon Dec 28, 2026
+
+- A short grey note beside Pay (or the Paid pill) says when to pay, or drop, so nobody is charged for a late drop. The words and cases are in docs/SITE_RULES.md. Rules: shared/deadlineNote.ts.
+- Drop out popup after the cutoff now tells a paid player the money comes back as credit (once confirmed, for an unconfirmed "I paid").
+- Guests added or removed by someone else now reach open phones within 5 seconds (server/stamp.ts). Before, it took up to 10 minutes.
+- Switch: Settings > Deadline notes (kill switch variable DEADLINE_NOTES). Private test link: `?deadlinenotes=on`. No database change.
+- Known edges: a late joiner at 4 in reads "please pay" though a drop could still cost them; the note sits under the button when "Use credit" or "Paid with credit" takes the space beside it; no note while "Verifying payment".
+

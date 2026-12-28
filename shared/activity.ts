@@ -423,6 +423,10 @@ function lineText(e: ActivityEntry, tz: string, organizer: string, opts: { names
     case 'tournament_award_seen':
       return `${player} saw their ${tourName(d)} award`;
     // Zip 183 "Pickup tourney" (server/quick.ts): the switch, and a night from start to end.
+    case 'deadline_notes_on':
+      return `${who} switched “Deadline notes” on`;
+    case 'deadline_notes_off':
+      return `${who} switched “Deadline notes” off`;
     case 'auto_finalize_on':
       return `${who} switched “Auto finalize” on`;
     case 'auto_finalize_off':

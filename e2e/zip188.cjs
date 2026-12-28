@@ -7,7 +7,7 @@
  *   C  An I paid waiting: who to confirm. One on a seat that dropped out: named on the card.
  *   D  Every card on Home (?alerts=all), past 10:30 PM: one card for the game, no "finalize who played".
  *   E  Edit players open while noon passes: the sheet stays, the clock waits, Confirm wins.
- *   F  Settings > Feature switches: Auto finalize is the first row, and flips.
+ *   F  Settings > Feature switches: Auto finalize is the second row (Zip 204's is newer), and flips.
  */
 const path = require('node:path');
 const { mkdirSync } = require('node:fs');
@@ -162,8 +162,10 @@ async function check(name, fn) {
       await page.getByRole('button', { name: /^Settings/ }).or(page.getByRole('tab', { name: /^Settings/ })).first().click();
       const sec = page.locator('details[data-section="switches"]');
       await sec.locator('summary').first().click();
-      const first = sec.locator('[data-row]').first();
-      assert((await first.getAttribute('data-row')) === 'autoFinalizeAll', await first.getAttribute('data-row'));
+      // (Zip 204's "Deadline notes" is newer and sits on top.)
+      const rows = await sec.locator('[data-row]').evaluateAll((els) => els.map((e) => e.getAttribute('data-row')));
+      assert(rows[1] === 'autoFinalizeAll', rows.slice(0, 3).join(', '));
+      const first = sec.locator('[data-row="autoFinalizeAll"]');
       await first.scrollIntoViewIfNeeded();
       await page.screenshot({ path: path.join(SHOTS, 'F.png') });
       const box = first.locator('[data-auto-finalize-all]');

@@ -43,7 +43,7 @@ export const SMALL_NO_NUMBER = 'Reese';
 // since Sun Nov 8 evening (Alex, Zip 18 round 2).
 export const LATER_ON_LIVE: readonly string[] = ['game_day_card_on', 'second_chance_on', 'after_game_card_on', 'unpaid_nudge_on'];
 /** Being built: Guest spot (Zip 42). Venue charge alert (Zip 43), its row back-dated (smallSwitchRows). Tap guard fix (Zip 35). Extended time (Zip 31) is still being tried too. Check-in pay line (Zip 34) is still being tried too. Players sheet redo (Zip 32) is still being tried too. Acting for others (Zip 30) is still being tried too. Spent matches Totals (Zip 27), Booking hours (Zip 24) and Totals refresh (Zip 23) shipped OFF and are still being tried, so they stay on here too. */
-export const BUILDING_ON: readonly string[] = ['auto_finalize_on', 'quick_tourney_on', 'venue_alert_on', 'totals_refresh_on', 'booking_hours_on', 'spent_totals_on', 'acting_others_on', 'players_sheet_redo_on', 'checkin_pay_line_on', 'extended_time_on', 'tap_guard_fix_on', 'guest_spot_on', 'money_note_on', 'tournaments_on', 'overachiever_on'];
+export const BUILDING_ON: readonly string[] = ['deadline_notes_on', 'auto_finalize_on', 'quick_tourney_on', 'venue_alert_on', 'totals_refresh_on', 'booking_hours_on', 'spent_totals_on', 'acting_others_on', 'players_sheet_redo_on', 'checkin_pay_line_on', 'extended_time_on', 'tap_guard_fix_on', 'guest_spot_on', 'money_note_on', 'tournaments_on', 'overachiever_on'];
 
 /**
  * `venueNow` (Zip 55's calm profile): the Venue charge alert row is ON (live has it on) but dated NOW, so no past charge day raises a card and
@@ -112,7 +112,7 @@ export async function buildSmallPreview(
   /** `zip63`: Zip 60's profile, then the Tournament test page's "Countdown: 2 days left" stage (tickets open, 6 paid; Vic sees the pay countdown). */
   /** `zip60`: Zip 60's profile (the players vote the format): the Zip 55 profile with NO tournament open (Alex taps Create, the default is "Let players vote"; the Tournament test page has the vote stages). */
   /** `zip66`: one more of last month's games, played by Vic, Reese, Rowan and Wren (Zip 66's "Not signed up" row: who played lately). */
-  opts: { calm?: boolean; zip49?: boolean; zip51?: boolean; zip55?: boolean; zip56?: boolean; zip60?: boolean; zip63?: boolean; zip66?: boolean; zip133?: boolean; zip140?: boolean; zip141?: boolean; zip145?: boolean; zip169?: boolean; zip172?: boolean; zip179?: boolean; zip182?: boolean; zip183?: boolean; zip186?: boolean; zip188?: boolean; zip192?: boolean; zip193?: boolean; zip195?: boolean; zip200?: boolean } = {},
+  opts: { calm?: boolean; zip49?: boolean; zip51?: boolean; zip55?: boolean; zip56?: boolean; zip60?: boolean; zip63?: boolean; zip66?: boolean; zip133?: boolean; zip140?: boolean; zip141?: boolean; zip145?: boolean; zip169?: boolean; zip172?: boolean; zip179?: boolean; zip182?: boolean; zip183?: boolean; zip186?: boolean; zip188?: boolean; zip192?: boolean; zip193?: boolean; zip195?: boolean; zip200?: boolean; zip204?: boolean } = {},
 ): Promise<Seed> {
   const keep: string[] = [];
   /** Zip 38 (Christmas skin): the games the player screens need to show it (tonight, tomorrow); kept in the calm profile, hidden from the organizer's lists. */
@@ -904,6 +904,35 @@ export async function buildSmallPreview(
     lateMove = undefined;
     await refresh();
     summary.unshift('Zip 200 (start here): three games on the next three days. The first and third are booked (Edit game; the players list for Add someone). The second is not booked: its gear has Mark booked. + Add opens Add game');
+  }
+
+  // Zip 204 (🎾204.deadline): four games of its own for the note by Pay, nothing else. Alex is in each one (a seat, as on live). Tonight's
+  // seats are taken two days ago (before the 10:00 PM cutoff), so tonight reads "Past deadline: you still owe" for Rowan (with a guest, $28).
+  if (opts.zip204) {
+    const soon = Math.ceil((N + 30 * 60_000) / 900_000) * 900_000;
+    const mk = async (start: number, names: string[]) => {
+      const g = await makeAt(start, 120);
+      await setCourt(g, 'booked');
+      await orgIn(g);
+      for (const n of names) await join(n, g);
+      return g;
+    };
+    w.now = N - 2 * DAY;
+    const tonight = await mk(Math.max(localAt(N, 20, 15), soon), ['Rowan', 'Quinn']);
+    await w.org.ok('PUT', '/api/admin/guest-spot-switch', { on: true });
+    await w.org.ok('POST', `/api/admin/sessions/${tonight.id}/guest`, { playerId: w.ids.Rowan, name: 'Sam' });
+    w.now = N;
+    const tomorrow = await mk(localAt(N + DAY, 19), ['Vic', 'Parker']);
+    const twoDays = await mk(localAt(N + 2 * DAY, 19), ['Vic', 'Quinn', 'Sage']);
+    await orgPays('Quinn', twoDays);
+    const later = await mk(localAt(N + 3 * DAY, 18), ['Vic', 'Rowan', 'Parker', 'Sage']);
+    keep.length = 0;
+    keep.push(tonight.id, tomorrow.id, twoDays.id, later.id);
+    venueKeep.length = 0;
+    recentKeep.length = 0;
+    lateMove = undefined;
+    await refresh();
+    summary.unshift('Zip 204 (start here): View as Vic (tomorrow, 2 days, 3 days: the three pay-by notes), Quinn (paid, 2 days: Drop by tomorrow night), Rowan (tonight with a guest: Past deadline, you still owe $28)');
   }
 
   let calmSql = '';

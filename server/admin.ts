@@ -31,6 +31,7 @@ import { adjustReasonColumn, cleanReason, planAdjust, signedPrice } from '../sha
 import { setPayAlwaysForAll, payAlwaysForAll } from './payAlways';
 import { adminHiddenPlayerIds, adminHiddenPlayersRead, setAdminHiddenPlayer } from './adminR2';
 import { payNoteForAll, setPayNoteForAll } from './payNote';
+import { deadlineNotesForAll } from './deadlineNote';
 import { paySheetForAll, setPaySheetForAll } from './paySheet';
 import { finishLateDropClear, lateFeesFor, lateFeesForAll, OPEN_FEE, OPEN_LATE_DROP, setLateFeesForAll } from './lateFees';
 import { FEE_KEPT, feeSplitOf, feeSplitPrice, lateFeeKind, lateFeePriceCents, type LateFeeClearWhy } from '../shared/lateFees';
@@ -554,6 +555,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     motionAdminForAll: await motionForAll(ctx, group.id, 'admin'),
     payAlwaysForAll: await payAlwaysForAll(ctx.db, group.id),
     payNoteForAll: await payNoteForAll(ctx.db, group.id),
+    ...((await deadlineNotesForAll(ctx.db, group.id)) ? { deadlineNotesForAll: true as const } : {}),
     paySheetForAll: await paySheetForAll(ctx.db, group.id),
     lateFees: await lateFeesFor(ctx, group.id),
     lateFeesForAll: await lateFeesForAll(ctx.db, group.id),

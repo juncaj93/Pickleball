@@ -46,6 +46,8 @@ export interface Env {
   PAY_ALWAYS?: string;
   /** "No Venmo? Pay Alex directly" note: the kill switch, allowed unless "off". Who sees it: Settings > Feature switches, ?paynote=on (server/payNote.ts). A wrangler.toml var. */
   PAY_NOTE?: string;
+  /** Zip 204 "Deadline notes" (server/deadlineNote.ts): "off" hides the note whatever the Settings row says. Missing: allowed. No wrangler.toml line. */
+  DEADLINE_NOTES?: string;
   /** "Pay sheet" (Pay opens a small bottom sheet): the kill switch, allowed unless "off". Who sees it: Settings > Feature switches, ?paysheet=on (server/paySheet.ts). A wrangler.toml var. */
   PAY_SHEET?: string;
   /** "Late drops owe $14": the kill switch, allowed unless "off". Who gets it: Settings > Feature switches, ?latefees=on (server/lateFees.ts). A wrangler.toml var. Changes money. */

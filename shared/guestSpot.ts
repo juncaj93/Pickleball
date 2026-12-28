@@ -240,7 +240,7 @@ export function guestViewsOf(r: GuestCols): GuestView[] {
  */
 export function hostDropText(
   guest: string | readonly string[],
-  late: { cutoff: string; spots: number; owesCents: number; paid?: boolean; backCents?: number } | null,
+  late: { cutoff: string; spots: number; owesCents: number; paid?: boolean; backCents?: number; then?: string } | null,
   fmt: (cents: number) => string,
   moneyLine = '',
 ): string {
@@ -257,7 +257,7 @@ export function hostDropText(
   const whose = many ? '' : 'Your guest’s';
   // Zip 76: already paid: the money stays on the game, nothing more is owed.
   if (late.paid)
-    return `${past} Your ${fmt(late.owesCents)} stays on this game unless someone takes ${spotWord}.${
+    return `${past} Your ${fmt(late.owesCents)} stays on this game unless someone takes ${spotWord}.${late.then ? ` ${late.then}.` : ''}${
       spare === 0 ? '' : late.backCents ? ` ${many ? 'The other' : whose} ${fmt(late.backCents)} comes back as credit.` : many ? '' : ` ${whose} spot isn’t needed.`
     }`;
   return `${past} If no one takes ${spotWord}, you still owe ${fmt(late.owesCents)}.${spare > 0 && !many ? ` ${whose} spot isn’t needed.` : ''}`;

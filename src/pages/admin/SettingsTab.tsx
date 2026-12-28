@@ -1070,6 +1070,12 @@ function EarlyBirdRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
   return <Zip7Row ctx={ctx} auto={auto} rowKey="earlyBirdAll" path="/api/admin/early-bird-switch" name="Early bird pricing" hint="A tournament can have a lower price for players who lock in before a day you pick (the tournament’s gear). Only tournaments set up with one. Moves money" flag={!!ctx.d.earlyBirdForAll} dataAttr="data-early-bird-all" />;
 }
 
+/** Zip 204, "Deadline notes" (DEADLINE_NOTES, server/deadlineNote.ts): the pay or drop by note on the player's "You're in" card, and the extra
+ *  sentence in the Drop out popup. Words only: nothing about who is charged changes. Private test: ?deadlinenotes=on (that phone only). */
+function DeadlineNotesRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
+  return <Zip7Row ctx={ctx} auto={auto} rowKey="deadlineNotesAll" path="/api/admin/deadline-notes-switch" name="Deadline notes" hint="A short note by Pay: when to pay, or drop, so nobody gets charged for a late drop. Needs late fees on" flag={!!ctx.d.deadlineNotesForAll} dataAttr="data-deadline-notes-all" />;
+}
+
 /** Zip 188, "Auto finalize" (AUTO_FINALIZE, server/autoFinalize.ts): the clock taps Everyone played at noon. Moves money (credit back). Ships off on live. */
 function AutoFinalizeRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
   return <Zip7Row ctx={ctx} auto={auto} rowKey="autoFinalizeAll" path="/api/admin/auto-finalize-switch" name="Auto finalize" hint="A game you haven’t touched finalizes itself at 12:00 PM the next day, as Everyone played. Only games that end after you turn this on" flag={!!ctx.d.autoFinalizeForAll} dataAttr="data-auto-finalize-all" />;
@@ -1346,6 +1352,7 @@ function MotionRow({ ctx, auto, which }: { ctx: AdminCtx; auto: Autosave; which:
 function NewestSwitches({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
   return (
     <>
+      <DeadlineNotesRow ctx={ctx} auto={auto} />
       <AutoFinalizeRow ctx={ctx} auto={auto} />
       <QuickTourneyRow ctx={ctx} auto={auto} />
       <VenmoAutoPaidRow ctx={ctx} auto={auto} />

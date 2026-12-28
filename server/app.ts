@@ -24,6 +24,7 @@ import { saveLevelCheck, saveRec } from './levelCheck';
 import { refundCreditBalance, resolveRefundRequest } from './creditActions';
 import { finalizeSession, reopenFinalize } from './finalize';
 import { holdAutoFinalize, setAutoFinalizeSwitch } from './autoFinalize';
+import { setDeadlineNotesSwitch } from './deadlineNote';
 import { enterGroupWord, runSetup, setupStatus } from './setup';
 import { requireAdmin } from './auth';
 import { demoExtras } from './zip18';
@@ -295,6 +296,7 @@ route('GET', '/api/admin/skills', tournamentEnd.skillsHistory);
 // the tournament routes above: a Pickup tourney's id sends them to its own tables.)
 route('PUT', '/api/admin/auto-finalize-switch', setAutoFinalizeSwitch);
 route('PUT', '/api/admin/quick-tourney-switch', quick.setQuickSwitch);
+route('PUT', '/api/admin/deadline-notes-switch', setDeadlineNotesSwitch);
 route('POST', '/api/admin/quick-tourney', quick.startQuick);
 route('POST', '/api/admin/quick-tourney/:id/end', quick.endQuick);
 route('POST', '/api/admin/quick-tourney/:id/throw-away', (ctx) => quick.throwAwayQuick(ctx));

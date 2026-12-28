@@ -33,6 +33,7 @@ import { newId } from './crypto';
 import { claimSlot, releaseSlot } from './rate';
 import { auditLateFeeOwed, clearLateDrop, confirmAttendance, decline, existingRowRead, guestRowRead, joinSession, onSeatRead, recordLateDrop, withdraw } from './roster';
 import { lateFeesFor } from './lateFees';
+import { deadlineNotesFor } from './deadlineNote';
 import { cheaperFixFor } from './cheaperFix';
 import { markMoneyNoteSeen, moneyNoteForAll, moneyNoteOnAtRead, moneyNotesFor, type MoneyNote } from './moneyNote';
 
@@ -257,6 +258,8 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
             .catch(() => [])
         : [];
   const lateFees = await lateFeesFor(ctx, group.id);
+  // Zip 204 "Deadline notes" (server/deadlineNote.ts): never for the organizer's own player, so it is not even asked for them.
+  const deadlineNotes = !meIsOrganizer && !!me && lateFees && (await deadlineNotesFor(ctx, group.id));
   // Canceled games the organizer removed from the player screen (ADMIN_V2). Nothing else about them changes.
   const hiddenIds = await hiddenFromPlayers(ctx, group.id, sessions);
   // Zip 16 "After-game cards" (server/afterGame.ts): the owe card's "more" and the credit-back list, only while on (off: exactly main's).
@@ -339,7 +342,7 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
   const upcoming = sessions
     .filter((s) => Date.parse(s.ends_at) > ctx.nowMs && !hiddenIds.has(s.id))
     .map((s) => {
-      const view = playerSessionView(s, rosters.get(s.id) ?? [], me?.id ?? null, ctx.nowMs, settings, tz, meIsOrganizer, { usableCents: credit.usableCents, hasCredit: credit.balanceCents > 0 || !!credit.pending, seat: mySeat(s.id) }, lateFees);
+      const view = playerSessionView(s, rosters.get(s.id) ?? [], me?.id ?? null, ctx.nowMs, settings, tz, meIsOrganizer, { usableCents: credit.usableCents, hasCredit: credit.balanceCents > 0 || !!credit.pending, seat: mySeat(s.id) }, lateFees, deadlineNotes);
       const court = courtOrNull(s.court);
       // Zip 167: the quiet "Didn't pay" link, only while their own I paid is unconfirmed and young (never for "Pays another way").
       const seatRow = view.mine && me ? (rosters.get(s.id) ?? []).find((r) => r.player_id === me.id) : undefined;

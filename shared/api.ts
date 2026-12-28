@@ -1,4 +1,5 @@
 import type { LateFeeKind } from './lateFees';
+import type { DeadlineInfo } from './deadlineNote';
 import type { ActingRow } from './actingForOthers';
 import type { AdminTournamentView, PlayerTournamentView, PlayerTournamentsView, TourAwardsView } from './tournament';
 // Shapes of the JSON the API returns. Shared by server and browser.
@@ -117,6 +118,8 @@ export interface PlayerSessionView {
      * dialog's wording); `removeOwes`, removing the guest alone would leave the game below 4 (the guest's share stays owed).
      */
     lateDrop?: { cancelByAt: string; owes: boolean; paid: boolean; feeCents: number; guestSpots?: number; removeOwes?: boolean; pairBackCents?: number };
+    /** Zip 204 "Deadline notes" (shared/deadlineNote.ts): only for a player who is in, with that switch and late fees on. Never the organizer. */
+    deadline?: DeadlineInfo;
     /** Zip 42 "Guest spot": this player's guest for this game (in or waiting) and one person's share. Missing: no guest. */
     guest?: { name: string; status: 'confirmed'; shareCents: number };
     /** Zip 179: every guest of theirs who is in (up to 3); `guest` above is the first, for a page opened before this. */
@@ -892,6 +895,8 @@ export interface AdminDashboard {
   autoDone?: HouseCard[];
   /** Zip 188 "Auto finalize": its Settings row, only while on. */
   autoFinalizeForAll?: true;
+  /** Zip 204 (server/deadlineNote.ts): the "Deadline notes" Settings row is on for everyone. */
+  deadlineNotesForAll?: true;
   /** Zip 182: the Home cards closed with an X on any of the organizer's devices, "card#situation" (server/dismissals.ts). */
   alertsClosed?: string[];
   /** Unconfirmed "I paid" on a seat that left or a canceled game: the organizer decides (shared/credit.ts isPaymentClaim). */

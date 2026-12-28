@@ -172,14 +172,23 @@ export function lateCutoffWords(cutoffIso: string, tz: string): string {
  * Owes: "It's past the Mon 10:00 PM cutoff. If no one takes your spot, you still owe $14."
  * Not short: the money comes back as credit (or nothing is owed when nothing was paid).
  */
-export function lateDropDialogText(time: string, owes: boolean, feeText: string, moneyBackText: string | null, paid = false): string {
+export function lateDropDialogText(time: string, owes: boolean, feeText: string, moneyBackText: string | null, paid = false, then = ''): string {
   // Zip 76: a player who already paid owes nothing more; their money stays on the game (the toast's own words).
   const what = !owes
     ? `Enough players are still in, so ${moneyBackText || 'you owe nothing'}`
     : paid
-      ? `Your ${feeText} stays on this game unless someone takes your spot`
+      ? // Zip 204 ("Deadline notes"): and what happens when someone does (a sub's money comes back as credit, server/roster.ts).
+        `Your ${feeText} stays on this game unless someone takes your spot${then ? `. ${then}` : ''}`
       : `If no one takes your spot, you still owe ${feeText}`;
   return `It’s past the ${time} cutoff. ${what}.`;
+}
+
+/**
+ * Zip 204 ("Deadline notes"): what happens to a paid player's money once someone takes their spot. `confirmer`: the organizer's name while
+ * their "I paid" is not confirmed (the money is not credit until it is, server/roster.ts), else null.
+ */
+export function thenCreditText(confirmer: string | null = null): string {
+  return `Then it comes back as credit${confirmer ? ` once ${confirmer} confirms your payment` : ''}`;
 }
 
 /** The drop banner when the drop leaves the game short. */

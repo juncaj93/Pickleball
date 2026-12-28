@@ -341,7 +341,7 @@ async function check(name, fn) {
         await page.waitForTimeout(400);
         await shot(page, `F-switches-${scheme}`);
         const names = await page.locator('.set-sect').last().locator('.set-row-wrap').evaluateAll((l) => l.map((x) => x.dataset.row).filter(Boolean));
-        assert(names.indexOf('quickTourneyAll') < names.indexOf('venmoAutoPaidAll') && names.indexOf('venmoAutoPaidAll') < names.indexOf('overachieverAll') && names.indexOf('quickTourneyAll') <= 1, names.slice(0, 5).join(', '));
+        assert(names.indexOf('quickTourneyAll') < names.indexOf('venmoAutoPaidAll') && names.indexOf('venmoAutoPaidAll') < names.indexOf('overachieverAll') && names.indexOf('quickTourneyAll') <= 2, names.slice(0, 5).join(', '));
         await ctx.close();
       });
 

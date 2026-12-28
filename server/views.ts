@@ -75,6 +75,8 @@ export function playerSessionView(
   pot: { usableCents: number; hasCredit?: boolean; seat: SeatCredit } = { usableCents: 0, seat: NO_SEAT_CREDIT },
   /** The LATE_FEES switch for this screen (server/lateFees.ts): the drop dialog and banner say what a late drop costs. */
   lateFees = false,
+  /** Zip 204 "Deadline notes" for this screen (server/deadlineNote.ts): the card's note needs what a drop would cost. */
+  deadlineNotes = false,
 ): PlayerSessionView {
   const confirmed = confirmedOf(roster);
   // No waitlist (Zip 113, for good). An old waitlisted row (none on live) reads as not in yet: their I'm in takes a seat like anyone's.
@@ -93,8 +95,8 @@ export function playerSessionView(
   // Zip 42 "Guest spot": guests count like players, and a seat with its guest in pays (and drops) for two. No guest: as before.
   const heads = headCount(confirmed);
   const myUnits = mine ? seatUnits(mine) : 1;
-  const lateWindow =
-    lateFees && !!mine && mine.status === 'confirmed' && !canceled && !started && nowMs >= lateFeeCutoffMs(session.starts_at, tz);
+  const inNow = !!mine && mine.status === 'confirmed' && !canceled;
+  const lateWindow = lateFees && inNow && !started && nowMs >= lateFeeCutoffMs(session.starts_at, tz);
   // Nobody waits anymore (Zip 113), so nobody can take a dropped spot by themselves.
   const waitersLeft = 0;
   // Round 3 (Alex): a host and guest leaving owe only the spots the game is short: 4 minus everyone left, at most the spots they take.
@@ -102,9 +104,18 @@ export function playerSessionView(
   // Zip 179: the same with up to 3 guests: `myHeads` people leave, `mySpots` spots are theirs (the ones already owed too).
   const myHeads = 1 + (mine ? guestsInOf(mine).length : 0);
   const mySpots = myHeads + (mine && mine.status === 'confirmed' ? guestsLateOf(mine).length : 0);
-  const shortSpots = lateWindow ? lateShortSpots(heads - myHeads + waitersLeft, mySpots, FEE_MIN_PLAYERS) : 0;
-  const dropOwes = lateWindow && (mySpots === 1 ? dropLeavesShort(heads - (myUnits - 1), waitersLeft) : shortSpots > 0);
+  // What all their seats leaving after the cutoff would do, whatever the time is now (Zip 204's note asks before the cutoff too).
+  const shortIfDrop = inNow ? lateShortSpots(heads - myHeads + waitersLeft, mySpots, FEE_MIN_PLAYERS) : 0;
+  const owesIfDrop = inNow && (mySpots === 1 ? dropLeavesShort(heads - (myUnits - 1), waitersLeft) : shortIfDrop > 0);
+  const shortSpots = lateWindow ? shortIfDrop : 0;
+  const dropOwes = lateWindow && owesIfDrop;
   const owedUnits = mySpots === 1 ? myUnits : Math.max(1, shortSpots);
+  // What such a drop leaves them owing (or keeping on the game): the Drop out popup's sum and, before the cutoff, the card note's.
+  const feeLeft = (units: number) => {
+    if (isOrganizer) return { paid: false, feeCents: feeCents * units };
+    const covered = paidNow > 0 ? paidNow : pot.seat.usedCents + pot.seat.cashCents;
+    return covered > 0 && covered < feeCents * units ? { paid: false, feeCents: feeCents * units - covered } : { paid: covered > 0, feeCents: feeCents * units };
+  };
   // Removing my guest alone (I stay) leaves the game below 4: the guest's share stays owed until someone takes the spot.
   const removeOwes = lateWindow && !isOrganizer && !!mine && guestIn(mine) && heads - 1 + waitersLeft < FEE_MIN_PLAYERS;
   const openFee = mine ? lateFeeKind(mine, session, isOrganizer) : null;
@@ -141,11 +152,7 @@ export function playerSessionView(
                 // Zip 27 (A-02): a seat paid below the fee (the game was made longer after the payment) would owe only the rest: the dialog says
                 // that ("you still owe $3"). Every other seat: exactly as before.
                 // Zip 49 (F-3): the same for part credit on an unpaid seat ($3 credit: "You owe $11"), so the words match what stays owed.
-                ...(() => {
-                  if (isOrganizer) return { paid: false, feeCents: feeCents * owedUnits };
-                  const covered = paidNow > 0 ? paidNow : pot.seat.usedCents + pot.seat.cashCents;
-                  return covered > 0 && covered < feeCents * owedUnits ? { paid: false, feeCents: feeCents * owedUnits - covered } : { paid: covered > 0, feeCents: feeCents * owedUnits };
-                })(),
+                ...feeLeft(owedUnits),
                 // Zip 42 round 3: only for a host with a guest: how many spots a drop would leave short (0 to 2), and whether removing the
                 // guest alone would leave the game below 4.
                 ...(mySpots > 1 ? { guestSpots: shortSpots, ...(guestIn(mine) ? { removeOwes } : {}) } : {}),
@@ -153,6 +160,16 @@ export function playerSessionView(
                 ...(mySpots > 1 && dropOwes && shortSpots < mySpots && !isOrganizer && !claimed
                   ? { pairBackCents: Math.max(0, (paidNow > 0 ? paidNow : pot.seat.usedCents + pot.seat.cashCents) - feeCents * shortSpots) }
                   : {}),
+              },
+            }
+          : {}),
+        // Zip 204: only for a game still on, while a late drop costs something (late fees on). Never for the organizer (NO_MONEY below).
+        ...(deadlineNotes && lateFees && inNow && !isOrganizer && !session.finalized_at && nowMs < Date.parse(session.ends_at)
+          ? {
+              deadline: {
+                cutoffAt: new Date(lateFeeCutoffMs(session.starts_at, tz)).toISOString(),
+                dropCents: owesIfDrop ? feeLeft(mySpots === 1 ? myUnits : Math.max(1, shortIfDrop)).feeCents : 0,
+                joinedLate: Date.parse(mine.confirmed_at ?? mine.claimed_at) >= lateFeeCutoffMs(session.starts_at, tz),
               },
             }
           : {}),

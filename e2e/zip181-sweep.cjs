@@ -20,7 +20,7 @@ const problems = new Map();
 // Zip 194: the switches that are on on the live site (Dec 24, 2026). The fake world starts without a few of them (CourtReserve sync is the big one:
 // it changes every organizer card), so without this the sweep looked at screens nobody has any more.
 const LIVE_SWITCHES = `acting_others adjust_credit admin_r2 admin_r3 admin_undo admin_v2 after_game_card alert_cards alerts_cleanup auto_finalize booking_hours
-  card_cleanup card_time_buttons cheaper_fix checkin_pay_line christmas_skin color_cleanup courtreserve_sync early_bird extended_time game_day_card
+  card_cleanup card_time_buttons cheaper_fix checkin_pay_line christmas_skin color_cleanup courtreserve_sync deadline_notes early_bird extended_time game_day_card
   game_day_text guest_spot home_collapse home_screen_tip instant_taps last_call_texts late_fee_split late_fees money_note money_rework overachiever pay_always
   pay_note pay_sheet player_cards player_fix1 players_redo players_sheet_redo quick_tourney seat_dots second_chance short_games speed_direct_load
   speed_fewer_queries speed_last_screen_admin speed_last_screen spent_totals swap_button tap_guard_fix texts_r2 time_shift tonight_glow totals_refresh

@@ -185,6 +185,7 @@ export async function api<T>(method: string, path: string, body?: unknown, opts:
   if (payAlwaysTest()) headers['X-Pay-Always'] = 'on';
   // "No Venmo? Pay Alex directly" note, private test switch for this phone (?paynote=on, see server/payNote.ts).
   if (payNoteTest()) headers['X-Pay-Note'] = 'on';
+  if (deadlineNotesTest()) headers['X-Deadline-Notes'] = 'on';
   // "Late-cancel fee split", private test switch for this phone (/admin?latefeesplit=on, see server/lateFeeSplit.ts).
   if (lateFeeSplitTest()) headers['X-Late-Fee-Split'] = 'on';
   // "Pay sheet", private test switch for this phone (?paysheet=on, see server/paySheet.ts).
@@ -560,6 +561,20 @@ if (typeof window !== 'undefined') {
   const want = new URLSearchParams(window.location.search).get('paynote');
   if (want === 'on') storageSet(PAY_NOTE_KEY, 'on');
   else if (want === 'off') storageRemove(PAY_NOTE_KEY);
+}
+
+/**
+ * The deadline note by Pay (Zip 204) on this phone only, before it is on for everyone: open the site once with ?deadlinenotes=on
+ * (?deadlinenotes=off turns it back off). Remembered in this browser; nothing else changes.
+ */
+const DEADLINE_NOTES_KEY = 'pb_deadline_notes';
+export function deadlineNotesTest(): boolean {
+  return storageGet(DEADLINE_NOTES_KEY) === 'on';
+}
+if (typeof window !== 'undefined') {
+  const want = new URLSearchParams(window.location.search).get('deadlinenotes');
+  if (want === 'on') storageSet(DEADLINE_NOTES_KEY, 'on');
+  else if (want === 'off') storageRemove(DEADLINE_NOTES_KEY);
 }
 
 /**

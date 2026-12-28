@@ -9,6 +9,7 @@ import { motionSetting, motionSettingRead } from './motion';
 import { fewerDb } from './speed';
 import { paySheetForAll } from './paySheet';
 import { lateFeesForAll } from './lateFees';
+import { deadlineNotesForAll } from './deadlineNote';
 import { hiddenGameIds, hiddenGameIdsRead } from './hideGame';
 import { shortGamesForAll } from './zip9';
 import { longGamesOn } from './bookingHours';
@@ -84,14 +85,16 @@ export async function changeStampAndTour(
   const pastFrom = new Date(ctx.nowMs - PAST_MS).toISOString();
   const myPastFrom = new Date(ctx.nowMs - MY_PAST_MS).toISOString();
   // withTime: this player's "Still in" answers (migration 0016). Everything else still works if that column is missing.
-  const reads = (withTime: boolean): { sql: string; values: unknown[] }[] => [
+  // withGuests (Zip 204): who has a guest in, so a guest added or removed by someone else reaches every open phone at once (it changes who is in,
+  // and the card's deadline note with it). Only the hash of it ever leaves. A database without the Guest spot columns reads as before.
+  const reads = (withTime: boolean, withGuests = withTime): { sql: string; values: unknown[] }[] => [
     {
       sql: `SELECT id, status, starts_at, ends_at, court_state, booking_status, cancel_reason, finalized_at, final_price_cents, final_played_count, is_extra, note, holiday_hours_ok_at, updated_at
          FROM sessions WHERE group_id = ? AND ends_at > ? ORDER BY starts_at`,
       values: [group.id, pastFrom],
     },
     {
-      sql: `SELECT sp.session_id, sp.player_id, sp.status, sp.claim_seq, sp.confirm_seq, sp.attendance_confirmed_at, sp.promoted_at
+      sql: `SELECT sp.session_id, sp.player_id, sp.status, sp.claim_seq, sp.confirm_seq, sp.attendance_confirmed_at, sp.promoted_at${withGuests ? ', sp.guest_name, sp.guest_status' : ''}
          FROM session_players sp JOIN sessions s ON s.id = sp.session_id
          WHERE s.group_id = ? AND s.ends_at > ? ORDER BY sp.session_id, sp.player_id`,
       values: [group.id, upcomingFrom],
@@ -109,7 +112,7 @@ export async function changeStampAndTour(
   ];
   // Zip 178: the alerts this player closed ride on the player's own row (no extra statement, no extra trip). Left off the retry below, so a
   // database without the table still answers.
-  const queries = (withTime: boolean) => reads(withTime).map((r) => ctx.db.prepare(r.sql).bind(...r.values));
+  const queries = (withTime: boolean, withGuests = withTime) => reads(withTime, withGuests).map((r) => ctx.db.prepare(r.sql).bind(...r.values));
   // Zip 62: the tournament card's reads, in this same trip (only while the switch is on for this phone and a name is picked; off: none, the
   // batch is exactly main's). The switch question is answered from the switch rows the request already read (no trip).
   const tour = playerId && (await tournamentsFlags(ctx, group.id)).on ? playerTourReads(ctx, group, playerId, await adminCookieHash(ctx)) : null;
@@ -124,7 +127,8 @@ export async function changeStampAndTour(
     ...(trip ? trip.reads.map((r) => ({ kind: 'all' as const, ...r })) : []),
     ...alsoRead.map((r) => ({ kind: 'all' as const, ...r })),
   ]);
-  const { results, pre } = await batchWithTour(ctx, () => ctx.db.batch(queries(true)).catch(() => ctx.db.batch(queries(false))), queries(true), trip);
+  const plain = () => ctx.db.batch(queries(true)).catch(() => ctx.db.batch(queries(true, false))).catch(() => ctx.db.batch(queries(false)));
+  const { results, pre } = await batchWithTour(ctx, plain, queries(true), trip);
   const [sessions, roster, mine, ledger, requests, players, self] = results;
   // Zip 85: read in the tournament card's part of this trip (none while the switch is off for this phone).
   const owedView: OwedTicketView[] = pre?.owed ?? [];
@@ -155,6 +159,8 @@ export async function changeStampAndTour(
     (await lateFeesForAll(ctx.db, group.id)) ? 'lf' : '',
     // Zip 9 switches: the same rule, a segment only while the switch is on for everyone.
     ...((await shortGamesForAll(ctx.db, group.id)) ? ['sg'] : []),
+    // Zip 204 "Deadline notes": the card's note comes and goes with this row (a segment only while on, so off the stamp is as before).
+    ...((await deadlineNotesForAll(ctx.db, group.id)) ? ['dn'] : []),
     // Zip 24: the 2.5 and 3 hour price rows turn on with the Booking hours row (for everyone, kill switch allowing it): a segment only while on, so off the stamp is exactly what it was.
     ...((await longGamesOn(ctx, group.id)) ? ['lg'] : []),
     // Zip 16, After-game cards: the same rule (a new credit record already changes the ledger part above).

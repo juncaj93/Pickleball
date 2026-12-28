@@ -175,6 +175,8 @@ export const MINE_FIELDS: Fields<Mine> = {
   takeBackUntil: MONEY, verifying: MONEY, signupAt: KEEP, oweCents: MONEY, claimCents: MONEY, dropCreditCents: MONEY, dropCashCents: MONEY,
   dropClaimCents: MONEY, standby: KEEP, creditCents: MONEY, paidEarlierCents: MONEY, paidWithCredit: MONEY, useCreditCents: MONEY,
   lateDrop: MONEY, guest: KEEP, guests: KEEP, guestOwed: MONEY, guestsOwed: MONEY, lateFee: MONEY, creditBackCents: MONEY,
+  // Zip 204: the note says money and follows whether they paid; like Pay it is not drawn in the copy (its room is held with the money row).
+  deadline: MONEY,
 };
 export const GUEST_FIELDS: Fields<NonNullable<Mine['guests']>[number]> = { name: KEEP, status: KEEP, shareCents: MONEY };
 export const AWARDS_FIELDS: Fields<TourAwardsView> = { ticker: KEEP, congrats: out('the prize card: money and a surprise'), medals: KEEP };

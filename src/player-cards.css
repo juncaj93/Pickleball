@@ -542,6 +542,66 @@
   border-radius: 12px;
   font-size: 1rem;
 }
+/* ---- Zip 204: the pay or drop by note, to the right of Pay (or of the Paid pill) ----
+   The note takes what is left of the row and wraps inside it, so it never passes the card's padding. Two lines are 13px, three are 12px with
+   14px lines (42px, under the 44px button). The pill is shorter than the note, so the note borrows a few pixels above and below instead of
+   making a Paid card taller. "Use credit" and "Paid with credit" leave no room beside them, so there the note goes underneath.
+   Sizes are in rem: they grow with the phone's text size. */
+.schedule .dl-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  max-width: 100%;
+}
+.schedule .dl-row > .sched-btns,
+.schedule .dl-row > .pchip {
+  flex: none;
+}
+.schedule .dl-note {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1rem;
+  color: var(--ink-2);
+  overflow-wrap: break-word;
+}
+.schedule .dl-note.dl-three {
+  font-size: 0.75rem;
+  line-height: 0.875rem;
+}
+.schedule .dl-note > span {
+  display: block;
+}
+.schedule .dl-row > .pchip + .dl-note {
+  margin-block: -3px;
+  margin-inline-start: 6px;
+}
+.schedule .dl-row.dl-below {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.schedule .dl-row.dl-below > .dl-note {
+  margin: 0;
+}
+.schedule .dl-row.dl-below > .dl-note > span {
+  display: inline;
+}
+/* Very big text on a narrow phone: no room beside the button, so the note goes under it. */
+@container pbwide (max-width: 13rem) {
+  .schedule .dl-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .schedule .dl-row > .pchip + .dl-note {
+    margin: 0;
+  }
+}
+
 /* The one line of small links under the money line. */
 .schedule .inline-links {
   display: inline-flex;
