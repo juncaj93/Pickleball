@@ -11216,3 +11216,12 @@ Time Travel bookmark 000044a2-00000000-0000514c-aa8cfe909b382014c35e75e814143ef1
 - Restore point export-20261228190150; Time Travel bookmark 00004858-00000002-0000514f-a25f10f5bb7a8d29051e936bd821a853. Money checks all zero before and after; live check fine.
 - Unit tests 6,026 passed, 13 skipped. Browser: zip32 48/48, zip42 33/33, zip197 10/10, money-rework 28/28, zip200 6/6, zip24 26/26, zip172 6/6, zip113 10/10, zip133 8/8.
 - Admin first load 368.0 kB (367.9 before), limit 381.4.
+
+## Zip 203 (note and holiday tag share a line), live Mon Dec 28, 2026, about 2:30 PM Eastern
+
+- Admin Home: when the holiday tag does not fit beside the names, the game's note sits left of it on one line. A long note wraps there.
+- Also: at very large text the Home buttons drop below the time instead of covering it (old bug).
+- No database change, no Worker change.
+- Deployment 53ad4abd-98c6-412f-baa1-3f3a1fe9f140 (commit 3c0db28). Rollback: b4ae1029-0d1b-442b-bd0d-0cddac0e8dd5.
+- Restore point export-20261228192743; Time Travel bookmark 0000485d-00000000-0000514f-ed0f5fd4fa969b80f817bee54433d90b. Money checks all zero; live check fine.
+- Unit tests 6,026 passed, 13 skipped. Browser: zip200 7/7, zip197 10/10, zip131 10/10, gates 32/32, card-times 8/8, court 18/18, admin-r2 14/16 (same two fail on the code before this).
