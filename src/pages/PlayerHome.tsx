@@ -53,7 +53,7 @@ import '../player-cards.css';
 import '../player-rhythm86.css';
 import '../motion.css';
 import { BLOCKED_CODE, blockSheet, NUDGE_TOAST_MS, nudgeState, nudgeToast, oweLine, oweTitle, type NudgeState } from '../../shared/unpaidNudge';
-import { registerCant, TileBorders, TimeBars, tsClass, tsKind, tsTime, useCourtFlip, type TsKind } from '../timeShift';
+import { registerCant, TileBorders, TimeBars, tsClass, tsKind, useCourtFlip, type TsKind } from '../timeShift';
 import { gameCreditBackNote, gameMinutes, lengthWords, viewFlat, viewPrice } from '../../shared/gameLength';
 import { ExitButton } from '../ExitButton';
 import { HomeScreenTip } from '../homeScreenTip';
@@ -2802,6 +2802,8 @@ export function ScheduleRow({
   // The court on the tile's border and the time under it (always on; only the moved-game notice has a switch).
   const ts: TsKind | null = tsKind(court.kind);
   const flip = useCourtFlip(s.id, ts);
+  // Zip 205: no court booked yet, so the start time reads "~7:30 PM" (and "about ..." in the card's read-out heading). Gone once booked.
+  const about = isNoCourt(s);
   const asking = !held && !!s.timeAsk && inSession && open;
   useEffect(() => {
     if (!asking) return undefined;
@@ -3004,8 +3006,8 @@ export function ScheduleRow({
           // The game day card always has both lines ("7:30 PM", "2 hours"), as in the approved mock.
           const length = lengthWords(gameMinutes(s.startsAt, s.endsAt));
           return (
-            <div className={`sched-time z9-time${tsClass(ts, flip)}`} data-sched-time data-ts={ts ?? undefined}>
-              <span aria-hidden="true">{tsTime(t.start, ts)}</span>
+            <div className={`sched-time z9-time${tsClass(ts, flip)}${about && t.start.length > 7 ? ' t-long' : ''}`} data-sched-time data-ts={ts ?? undefined}>
+              <span aria-hidden="true">{about ? `~${t.start}` : t.start}</span>
               {length && (
                 <span className="z9-length" aria-hidden="true" data-length>
                   {length}
@@ -3023,7 +3025,7 @@ export function ScheduleRow({
         </div>
       </div>
       <h2 id={`s-${s.id}`} className="sr-only">
-        {formatWeekday(s.startsAt, tz)}, {formatMonthDay(s.startsAt, tz)}, {formatTimeRange(s.startsAt, s.endsAt, tz)}
+        {formatWeekday(s.startsAt, tz)}, {formatMonthDay(s.startsAt, tz)}, {about ? 'about ' : ''}{formatTimeRange(s.startsAt, s.endsAt, tz)}
         {s.courts === 2 ? ', 2 courts' : ''}
         {isIn ? ". You’re in" : ''}
       </h2>

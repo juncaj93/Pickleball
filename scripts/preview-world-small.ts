@@ -112,7 +112,7 @@ export async function buildSmallPreview(
   /** `zip63`: Zip 60's profile, then the Tournament test page's "Countdown: 2 days left" stage (tickets open, 6 paid; Vic sees the pay countdown). */
   /** `zip60`: Zip 60's profile (the players vote the format): the Zip 55 profile with NO tournament open (Alex taps Create, the default is "Let players vote"; the Tournament test page has the vote stages). */
   /** `zip66`: one more of last month's games, played by Vic, Reese, Rowan and Wren (Zip 66's "Not signed up" row: who played lately). */
-  opts: { calm?: boolean; zip49?: boolean; zip51?: boolean; zip55?: boolean; zip56?: boolean; zip60?: boolean; zip63?: boolean; zip66?: boolean; zip133?: boolean; zip140?: boolean; zip141?: boolean; zip145?: boolean; zip169?: boolean; zip172?: boolean; zip179?: boolean; zip182?: boolean; zip183?: boolean; zip186?: boolean; zip188?: boolean; zip192?: boolean; zip193?: boolean; zip195?: boolean; zip200?: boolean; zip204?: boolean } = {},
+  opts: { calm?: boolean; zip49?: boolean; zip51?: boolean; zip55?: boolean; zip56?: boolean; zip60?: boolean; zip63?: boolean; zip66?: boolean; zip133?: boolean; zip140?: boolean; zip141?: boolean; zip145?: boolean; zip169?: boolean; zip172?: boolean; zip179?: boolean; zip182?: boolean; zip183?: boolean; zip186?: boolean; zip188?: boolean; zip192?: boolean; zip193?: boolean; zip195?: boolean; zip200?: boolean; zip204?: boolean; zip205?: boolean } = {},
 ): Promise<Seed> {
   const keep: string[] = [];
   /** Zip 38 (Christmas skin): the games the player screens need to show it (tonight, tomorrow); kept in the calm profile, hidden from the organizer's lists. */
@@ -933,6 +933,28 @@ export async function buildSmallPreview(
     lateMove = undefined;
     await refresh();
     summary.unshift('Zip 204 (start here): View as Vic (tomorrow, 2 days, 3 days: the three pay-by notes), Quinn (paid, 2 days: Drop by tomorrow night), Rowan (tonight with a guest: Past deadline, you still owe $28)');
+  }
+
+  // Zip 205 (🎾205.tilde): four games for the "~" on the time of a game with no court booked, Alex and Vic in each. Only tomorrow's is booked.
+  if (opts.zip205) {
+    const mk = async (start: number, booked: boolean) => {
+      const g = await makeAt(start, 120);
+      await setCourt(g, booked ? 'booked' : 'not_booked');
+      await orgIn(g);
+      await join('Vic', g);
+      return g;
+    };
+    const tomorrow = await mk(localAt(N + DAY, 19, 30), true);
+    const twoDays = await mk(localAt(N + 2 * DAY, 19, 30), false);
+    const nextWeek = await mk(localAt(N + 8 * DAY, 19, 30), false);
+    const later = await mk(localAt(N + 15 * DAY, 10, 30), false);
+    keep.length = 0;
+    keep.push(tomorrow.id, twoDays.id, nextWeek.id, later.id);
+    venueKeep.length = 0;
+    recentKeep.length = 0;
+    lateMove = undefined;
+    await refresh();
+    summary.unshift('Zip 205 (start here): View as Vic. Tomorrow is booked (no "~"); 2 days, next week and Later are not booked ("~" before the time). Mark booked on admin Home takes it off');
   }
 
   let calmSql = '';
