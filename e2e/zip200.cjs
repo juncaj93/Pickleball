@@ -120,6 +120,65 @@ async function check(name, fn) {
       await p.ctx.close();
     });
 
+    await check('G Zip 203: the note sits left of the tag when the tag does not fit beside the names', async () => {
+      const LONG = ['Christopher Vanderberg', 'Rowan', 'Quinn', 'Wren'];
+      const set = (names, note) => (d) => {
+        const s = d.sessions.find((x) => x.id === near);
+        Object.assign(s, { holiday: 'New Year’s Eve', holidayHoursOk: true, note });
+        s.roster = names.map((name, i) => ({ playerId: `n${i}`, name, status: 'confirmed', isOrganizer: false, paymentStatus: 'unpaid', owesCents: 1400, phone: null, guests: [] }));
+        s.confirmedCount = s.payableCount = names.length;
+      };
+      const measure = (p) =>
+        p.page.evaluate((id) => {
+          const r = document.getElementById(`session-${id}`);
+          const box = (e) => e.getBoundingClientRect();
+          const tag = r.querySelector('.hw-tag');
+          const note = r.querySelector('[data-game-note]');
+          const who = box(r.querySelector('[data-hw-who]'));
+          const t = box(tag);
+          const n = box(note);
+          const range = document.createRange();
+          range.selectNodeContents(tag.firstChild);
+          const word = document.createRange();
+          word.selectNodeContents(note.firstChild);
+          return {
+            notes: r.querySelectorAll('[data-game-note]').length,
+            tagBelowNames: t.top >= who.bottom - 4,
+            noteBelowNames: n.top >= who.bottom - 4,
+            left: n.right <= t.left + 0.5 && n.top < t.bottom && t.top < n.bottom,
+            textOff: Math.abs(range.getClientRects()[0].bottom - word.getClientRects()[0].bottom),
+            tagHeight: Math.round(t.height),
+            noteHeight: Math.round(n.height),
+            past: document.documentElement.scrollWidth - window.innerWidth,
+            // The time's own words never run under the court, money or gear buttons.
+            covered: (() => {
+              const time = document.createRange();
+              time.selectNodeContents(r.querySelector('[data-card-time]'));
+              const a = time.getBoundingClientRect();
+              return [...r.querySelectorAll('.hw-btns > *')].some((e) => box(e).left < a.right - 0.5 && box(e).right > a.left && box(e).top < a.bottom - 2 && box(e).bottom > a.top + 2);
+            })(),
+          };
+        }, near);
+      for (const width of [420, 390, 375])
+        for (const scheme of ['light', 'dark'])
+          for (const scale of [1, 2]) {
+            for (const [kind, names, note] of [['beside', LONG, 'NYE'], ['wraps', LONG, 'NYE, bring extra balls and a warm jacket'], ['fits', ['Vic'], 'NYE']]) {
+              const p = await home(near, { patch: set(names, note), width });
+              await p.page.emulateMedia({ colorScheme: scheme });
+              if (scale === 2) await p.page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+              await p.page.waitForTimeout(400);
+              const m = await measure(p);
+              const at = `${kind} ${width} ${scheme} ${scale}x: ${JSON.stringify(m)}`;
+              assert(m.notes === 1 && m.past <= 0 && !m.covered, at);
+              if (scale === 1 && kind !== 'fits') assert(m.left && m.tagBelowNames && m.textOff <= 2 && m.tagHeight <= 22, at);
+              if (scale === 1 && kind === 'wraps') assert(m.noteHeight > 25, at);
+              if (scale === 1 && kind === 'fits') assert(!m.tagBelowNames && m.noteBelowNames, at);
+              await p.page.locator(`#session-${near}`).screenshot({ path: path.join(SHOTS, `203-${kind}-${width}-${scheme}-${scale}x.png`) });
+              await p.ctx.close();
+            }
+          }
+    });
+
     await check('B Add someone', async () => {
       let p = await home(near);
       await openPlayers(p, near);

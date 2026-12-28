@@ -1,4 +1,4 @@
-import { type CSSProperties, useState } from 'react';
+import { type CSSProperties, useLayoutEffect, useRef, useState } from 'react';
 import type { AdminSessionView } from '../../../shared/api';
 import { type CourtSwitch as CourtSwitchValue, courtStatus, courtSwitchOf } from '../../../shared/court';
 import { rosterLine } from '../../../shared/guestSpot';
@@ -67,12 +67,12 @@ function RowStatus({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
   return <div className="court-line top-line hw-line">{courtLine(rowCourt(s, ctx.d.group.timezone))}</div>;
 }
 
-/** The lines both rows share: the note and the short game's price line. */
-function RowLines({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
+/** The lines both rows share: the note and the short game's price line. `noteUp`: the note is beside the holiday tag instead. */
+function RowLines({ ctx, s, noteUp }: { ctx: AdminCtx; s: AdminSessionView; noteUp?: boolean }) {
   const short = s.state.flags.canceled ? null : shortGameLine(ctx, s);
   return (
     <>
-      {s.note && (
+      {s.note && !noteUp && (
         <div className="hw-note" data-game-note>
           {s.note}
         </div>
@@ -105,11 +105,56 @@ export function FoldedRow({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
   );
 }
 
-/** The names, and on an open game the confirmed holiday's grey tag at the right end of their line (Zip 200). `names` null: the tag alone. */
-function RowNames({ ctx, names, guestAt, tag }: { ctx: AdminCtx; names: string[] | null; guestAt?: boolean[]; tag?: string | null }) {
+/**
+ * The names, and on an open game the confirmed holiday's grey tag at the right end of their line (Zip 200). `names` null: the tag alone.
+ * Zip 203: when the tag does not fit beside the names, the game's note sits left of it on the next line (`onBeside` takes it from RowLines).
+ */
+function RowNames({ ctx, names, guestAt, tag, note, beside, onBeside }: { ctx: AdminCtx; names: string[] | null; guestAt?: boolean[]; tag?: string | null; note?: string | null; beside?: boolean; onBeside?: (v: boolean) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const both = !!tag && !!note;
+  // Measured before the screen is painted, and again when the width or the text size changes.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || !onBeside) return undefined;
+    const tagEl = el.querySelector<HTMLElement>(':scope > .hw-tag');
+    if (!both || !tagEl) {
+      onBeside(false);
+      return undefined;
+    }
+    const measure = () => {
+      const line = el.querySelector<HTMLElement>(':scope > [data-hw-who]');
+      if (!line) return onBeside(true);
+      // The names' width on one line, whatever the row looks like right now.
+      const was = line.style.cssText;
+      line.style.cssText = 'flex: 0 0 auto; width: max-content';
+      const need = line.getBoundingClientRect().width + parseFloat(getComputedStyle(el).columnGap || '0') + tagEl.getBoundingClientRect().width;
+      line.style.cssText = was;
+      onBeside(need > el.getBoundingClientRect().width + 0.5);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(() => requestAnimationFrame(measure));
+    ro.observe(el);
+    ro.observe(tagEl);
+    let live = true;
+    void document.fonts?.ready.then(() => live && measure());
+    return () => {
+      live = false;
+      ro.disconnect();
+    };
+  }, [both, tag, names?.join('|'), onBeside]);
   return (
-    <div className="hw-names">
-      {names === null ? null : names.length === 0 ? <span className="hw-note">Nobody in yet</span> : <NamesLine names={names} everyone={ctx.d.players.map((p) => p.name)} icon {...(guestAt ? { guestAt } : {})} />}
+    <div className={`hw-names${beside ? ' hw-beside' : ''}`} ref={box}>
+      {names === null ? null : (
+        <div data-hw-who>
+          {names.length === 0 ? <span className="hw-note">Nobody in yet</span> : <NamesLine names={names} everyone={ctx.d.players.map((p) => p.name)} icon {...(guestAt ? { guestAt } : {})} />}
+        </div>
+      )}
+      {beside && note && (
+        <div className="hw-note" data-game-note>
+          {note}
+        </div>
+      )}
       {tag && (
         <span className="hw-tag" data-holiday="confirmed">
           {tag}
@@ -133,6 +178,7 @@ export function OpenRow({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSessionV
   const [picked, setPicked] = useState<CourtSwitchValue | null>(null);
   const switchValue = picked ?? courtSwitchOf(s);
   const [seat, setSeat] = useState<boolean | null>(null);
+  const [noteBeside, setNoteBeside] = useState(false);
   const me = ctx.d.me;
   const mineRow = me ? s.roster.find((r) => r.playerId === me.id && r.status === 'confirmed') : undefined;
   // Zip 42 "Guest spot": each guest right after its host (rosterLine gives the plain names when there is no guest).
@@ -237,9 +283,9 @@ export function OpenRow({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSessionV
             )}
           </div>
         </div>
-        {(!canceled || tag) && <RowNames ctx={ctx} names={canceled ? null : names} tag={tag} {...(guestAt ? { guestAt } : {})} />}
+        {(!canceled || tag) && <RowNames ctx={ctx} names={canceled ? null : names} tag={tag} note={s.note} beside={noteBeside} onBeside={setNoteBeside} {...(guestAt ? { guestAt } : {})} />}
         {!showSwitch && !canceled && <RowStatus ctx={ctx} s={s} />}
-        <RowLines ctx={ctx} s={s} />
+        <RowLines ctx={ctx} s={s} noteUp={noteBeside && !!tag} />
         {/* The CourtReserve sync is off: the court status button, the organizer's own In / Out and directions, in one row under the names. */}
         {!cr && !canceled && (
           <div className="r86-actions" data-r86-actions>
