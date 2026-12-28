@@ -11225,3 +11225,18 @@ Time Travel bookmark 000044a2-00000000-0000514c-aa8cfe909b382014c35e75e814143ef1
 - Deployment 53ad4abd-98c6-412f-baa1-3f3a1fe9f140 (commit 3c0db28). Rollback: b4ae1029-0d1b-442b-bd0d-0cddac0e8dd5.
 - Restore point export-20261228192743; Time Travel bookmark 0000485d-00000000-0000514f-ed0f5fd4fa969b80f817bee54433d90b. Money checks all zero; live check fine.
 - Unit tests 6,026 passed, 13 skipped. Browser: zip200 7/7, zip197 10/10, zip131 10/10, gates 32/32, card-times 8/8, court 18/18, admin-r2 14/16 (same two fail on the code before this).
+
+## Zip 202 (Venmo request notes get read), live Mon Dec 28, 2026, about 3:55 PM Eastern
+
+- Cause of the held payment: the Request link put a name on the note only when the player had a guest, and the mail reader needed a name.
+- Every Venmo Request link now ends the note with the player's name. Refund notes are unchanged.
+- A note with no name (one day, several days, extra court time) is marked only when the sender clearly matches one player who owes exactly that amount for those days, the body shows the amount, and it is not the organizer. Anything else stays a card.
+- A day note whose amount is that day's extra-time share pays the share, because the Request button for extra time writes the plain day note.
+- The held payment was not touched. Alex applies it.
+- No database change. Mail Worker deployed: version e7ad3f67-7c7e-4a39-a1fd-7547dd1e3be0. Rollback: ccb17cb3-e476-4ae6-b2ff-60a41ccfda8d.
+- Roll the mail Worker back whenever the site is rolled back: the old site refuses a no-name note and the new Worker does not retry.
+- Site deployment 2a8a186c-de30-4319-b776-bdbc063d9e66 (commit ccf07f6). Rollback: 53ad4abd-98c6-412f-baa1-3f3a1fe9f140.
+- Restore point export-20261228205027; Time Travel bookmark 00004870-00000000-0000514f-87b6e3ad564d5bc7beab61860f25e809. Money checks all zero before and after; live check fine.
+- Unit tests 6,040 passed, 13 skipped. Full browser run before merging 201 and 203: 140 of 143 scripts green. After the merge: zip15, zip6, zip175, zip179, zip200, zip32 and layout-polish green.
+- Fail without this zip too: admin-r2 (same two card-size checks), zip29 (the same 275 pass, 42 fail on main), zip197 "C nothing a card could show is gone" (flaky, 2 of 4 runs on main).
+- Admin first load 368.4 kB (368.4 before), limit 381.4.
