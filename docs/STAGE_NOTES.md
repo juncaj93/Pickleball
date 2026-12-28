@@ -11206,3 +11206,13 @@ Time Travel bookmark 000044a2-00000000-0000514c-aa8cfe909b382014c35e75e814143ef1
 - Unit tests 6,025 passed, 13 skipped, 1 failed: tests/zip195-leaves (tournament rounds) fails about half its runs on the old code too. It passed on rerun.
 - Browser tests: zip200 6/6, zip24 26/26, zip32 47/47, zip172 6/6, zip113 10/10, admin-r2 14/16 (the two card-size checks fail on the old code too).
 - Admin first load 367.9 kB (366.9 before), limit 381.4.
+
+## Zip 201 (shorter Players popup), live Mon Dec 28, 2026, about 2:05 PM Eastern
+
+- The admin Players popup has one top row: date and time, Remind, X. The "Players ·" bar, "x of y paid", "$14 each" and "Nobody to pay yet" are gone.
+- tests/zip195-leaves was flaky because random ids made every run a different night. It now starts from the same ids, and its pretend games to 9 or 7 take less time. No site change.
+- No database change, no Worker change.
+- Deployment b4ae1029-0d1b-442b-bd0d-0cddac0e8dd5 (commit 8e2e017). Rollback: 6d7fc854-c694-49bc-be6f-5f5b84ff2fce.
+- Restore point export-20261228190150; Time Travel bookmark 00004858-00000002-0000514f-a25f10f5bb7a8d29051e936bd821a853. Money checks all zero before and after; live check fine.
+- Unit tests 6,026 passed, 13 skipped. Browser: zip32 48/48, zip42 33/33, zip197 10/10, money-rework 28/28, zip200 6/6, zip24 26/26, zip172 6/6, zip113 10/10, zip133 8/8.
+- Admin first load 368.0 kB (367.9 before), limit 381.4.
