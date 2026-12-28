@@ -205,7 +205,7 @@ async function main() {
     await ctx.close();
   });
 
-  await check('1 Holiday: a line in the row with an outlined Yes; confirmed becomes plain "Name ✓"; Undo is in the gear menu', async () => {
+  await check('1 Holiday: a line in the row with an outlined Yes; confirmed becomes a small grey tag; Undo is in the gear menu', async () => {
     const { ctx, page } = await openAdmin();
     const card = await reveal(page, holidayGame.id);
     await card.scrollIntoViewIfNeeded();
@@ -220,8 +220,10 @@ async function main() {
     await yes.click();
     await page.waitForTimeout(600);
     assert((await page.locator(`#session-${holidayGame.id} .r2-holiday-row`).count()) === 0, 'tab gone');
-    const done = page.locator(`#session-${holidayGame.id} .r2-holiday-done`);
-    assert((await done.innerText()).replace(/\s+/g, ' ').includes(`${holidayGame.holiday} ✓`), 'faint "Name ✓"');
+    // Zip 200: a small grey outlined pill at the end of the names line, no check mark.
+    const done = page.locator(`#session-${holidayGame.id} .hw-tag[data-holiday="confirmed"]`);
+    const words = (await done.textContent()).replace(/\s+/g, ' ');
+    assert(words.includes(holidayGame.holiday) && words.includes('venue hours confirmed') && !words.includes('✓'), `grey tag ${words}`);
     assert((await done.locator('button').count()) === 0, 'no button, no tab');
     assert((await dash()).sessions.find((s) => s.id === holidayGame.id).holidayHoursOk === true, 'saved');
     await card.locator('.game-menu .icon-round').click();

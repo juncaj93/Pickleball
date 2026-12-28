@@ -122,7 +122,8 @@ async function main() {
   const closeTop = async (page) => {
     // The sheet's own X is the first in its header (a Start grid inside it has one more, in a closed dialog).
     await page.locator('dialog.sheet[open] .icon-btn').first().click();
-    await page.waitForTimeout(250);
+    // Past the page's double-tap guard (400 ms): the sheet's X can sit where the next game's gear is.
+    await page.waitForTimeout(500);
   };
   const GRID = '.bh-grid-sheet[open]';
   const pickStart = async (page, hhmm) => {
@@ -132,8 +133,32 @@ async function main() {
     await page.waitForTimeout(250);
   };
   const startText = (page) => page.locator('[data-bh-start]').innerText();
-  const endText = (page) => page.locator('[data-bh-end]').innerText();
-  const pressedLen = (page) => page.locator('.bh-lenbtn[aria-pressed="true"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-len')));
+  // Zip 200: no End box, and Length is one box whose choices open under it. The end is the start plus the box's length.
+  const lenBox = (page) => page.locator('[data-bh-len]').innerText();
+  const endText = async (page) => {
+    const [t, ap] = (await startText(page)).split(' ');
+    const [h, m] = t.split(':').map(Number);
+    const total = ((h % 12) + (ap === 'PM' ? 12 : 0)) * 60 + m + Math.round(parseFloat(await lenBox(page)) * 60);
+    const hh = Math.floor(total / 60) % 24;
+    return `${hh % 12 || 12}:${String(total % 60).padStart(2, '0')} ${hh >= 12 ? 'PM' : 'AM'}`;
+  };
+  const openLens = async (page) => {
+    const box = page.locator('[data-bh-len]');
+    if ((await box.getAttribute('aria-expanded')) !== 'true') await box.click();
+    await page.locator('.bh-lens').waitFor();
+  };
+  const pickLen = async (page, len) => {
+    await openLens(page);
+    await page.locator(`.bh-lenbtn[data-len="${len}"]`).click();
+    await page.waitForTimeout(150);
+  };
+  /** The picked choice (none for a game whose length is not one of the choices); the row is closed again after. */
+  const pressedLen = async (page) => {
+    await openLens(page);
+    const out = await page.locator('.bh-lenbtn[aria-pressed="true"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-len')));
+    await page.locator('[data-bh-len]').click();
+    return out;
+  };
   const tzParts = (iso) => new Date(Date.parse(iso)).toLocaleString('en-US', { timeZone: 'America/Detroit', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
   const hours = { open: '8:00 AM', closeMonSat: '10:00 PM', closeSun: '7:00 PM' };
   const MSG_ANY = 'The venue is open 8:00 AM to 10:00 PM (Sundays 8:00 AM to 7:00 PM). Pick times inside those hours.';
@@ -177,14 +202,14 @@ async function main() {
   const target = up[0];
 
   // ---------------------------------------------------------------- Add game
-  await check('ADD: two cards, no section titles, Date and Court halves, Start and End halves, Length, then the Note card and the Add game button, no extra wording', async () => {
+  await check('ADD: two cards, no section titles, Date and Court halves, Start and Length halves, then the Note card and the Add game button, no extra wording', async () => {
     const h = await openAdmin({ width: 420, height: 912 });
     await openAdd(h.page);
     const f = h.page.locator('form.bh-form');
     assert((await f.locator('.bh-card').count()) === 2, 'two cards');
     const card1 = f.locator('.bh-card').first();
     const labels = await card1.locator('.bh-lab').allInnerTexts();
-    assert(labels.join('|') === 'Date|Court|Start|End|Length', `card 1 labels: ${labels}`);
+    assert(labels.join('|') === 'Date|Court|Start|Length', `card 1 labels: ${labels}`);
     assert((await f.locator('.bh-card').nth(1).locator('.bh-lab').innerText()) === 'Note (optional)', 'card 2 is the Note');
     // Nothing above the cards, nothing between them and the button except the cards themselves.
     const kids = await f.evaluate((el) => [...el.children].map((c) => c.className.split(' ')[0] + (c.tagName === 'BUTTON' ? ':' + c.textContent : '')));
@@ -195,8 +220,8 @@ async function main() {
     const addHref = await f.locator('[data-bh-actions] a').getAttribute('href');
     assert(addHref === 'https://mobileapp.courtreserve.com/Online/Reservations/Bookings/13765?sId=19442', `Add game Book court link: ${addHref}`);
     const text = (await card1.innerText()).replace(/\s+/g, ' ');
-    assert(/^Date .*Court .*Not set Start 8:00 PM End 10:00 PM Length 1.5 hr \$11 each 2 hr \$14 each 2.5 hr past close 3 hr past close( Courts 1 2)?$/.test(text), `card 1 words: ${text}`);
-    // The Court box is a half; Date is a half; Start a half; End a half.
+    assert(/^Date .*Court( \+ 2nd court)? .*Not set Start 8:00 PM Length 2 hr \$14 each$/.test(text), `card 1 words: ${text}`);
+    // The Court box is a half; Date is a half; Start a half; Length a half.
     const w = await card1.locator('.bh-box').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)));
     assert(w.length === 4 && Math.abs(w[0] - w[1]) <= 1 && Math.abs(w[2] - w[3]) <= 1 && Math.abs(w[0] - w[2]) <= 1, `four equal halves: ${w}`);
     // The boxes inside use the sheet's own background; the card is the card color.
@@ -207,8 +232,7 @@ async function main() {
       return { sheet, card, box };
     });
     assert(colors.box === colors.sheet && colors.card !== colors.sheet, `boxes use the sheet's background: ${JSON.stringify(colors)}`);
-    // The end box is muted and not tappable (a div, not a button); Start is a button.
-    assert((await h.page.locator('[data-bh-end]').evaluate((e) => e.tagName)) === 'DIV', 'End is not a control');
+    assert((await h.page.locator('[data-bh-end]').count()) === 0, 'no End box (Zip 200)');
     assert((await h.page.locator('[data-bh-start]').evaluate((e) => e.tagName)) === 'BUTTON', 'Start is a button');
     await h.ctx.close();
   });
@@ -304,6 +328,7 @@ async function main() {
     const h = await openAdmin({ width: 420, height: 912 });
     await openAdd(h.page);
     await h.page.locator('dialog.sheet[open] input[type="date"]').fill('2026-11-11');
+    await openLens(h.page);
     const btns = await h.page.locator('.bh-lenbtn').evaluateAll((els) => els.map((e) => [e.getAttribute('data-len'), e.querySelector('.bh-len-name').textContent, e.querySelector('small').textContent, e.disabled]));
     // 8:00 PM start (the usual): 2.5 and 3 hr would end after 10:00 PM, so they are there but faded and say "past close".
     assert(JSON.stringify(btns) === JSON.stringify([['90', '1.5 hr', '$11 each', false], ['120', '2 hr', '$14 each', false], ['150', '2.5 hr', 'past close', true], ['180', '3 hr', 'past close', true]]), JSON.stringify(btns));
@@ -328,9 +353,10 @@ async function main() {
     assert(s150.shortGame && s150.shortGame.flatCents === 1800 && s150.shortGame.courtCents === 6000, `2.5 hr priced $18 / court $60 by the server: ${JSON.stringify(s150.shortGame)}`);
     assert(s180.shortGame && s180.shortGame.flatCents === 2100 && s180.shortGame.courtCents === 7200, `3 hr priced $21 / court $72 by the server: ${JSON.stringify(s180.shortGame)}`);
     // 8:30 PM is faded while 2 hr is picked, so pick 1.5 hr first, then 8:30 PM.
-    await h.page.locator('.bh-lenbtn[data-len="90"]').click();
+    await pickLen(h.page, '90');
     await pickStart(h.page, '20:30');
     assert((await startText(h.page)) === '8:30 PM' && (await endText(h.page)) === '10:00 PM', `8:30 PM + 1.5 hr: ${await startText(h.page)} ${await endText(h.page)}`);
+    await openLens(h.page);
     const two = h.page.locator('.bh-lenbtn[data-len="120"]');
     assert((await two.isDisabled()) && (await two.locator('small').innerText()) === 'past close', '2 hr says past close');
     const st = await two.evaluate((e) => ({ b: getComputedStyle(e).borderStyle, o: Number(getComputedStyle(e).opacity) }));
@@ -341,10 +367,11 @@ async function main() {
     for (const scheme of ['light', 'dark']) {
       const h = await openAdmin({ width: 420, height: 912, scheme });
       await openAdd(h.page);
-      const read = () => h.page.locator('.bh-lenbtn').evaluateAll((els) => els.map((e) => ({ len: e.getAttribute('data-len'), name: e.querySelector('.bh-len-name').textContent, sub: e.querySelector('small').textContent, off: e.disabled, dashed: getComputedStyle(e).borderStyle === 'dashed', faded: Number(getComputedStyle(e).opacity) < 0.6 })));
+      const read = async () => (await openLens(h.page), h.page.locator('.bh-lenbtn')).evaluateAll((els) => els.map((e) => ({ len: e.getAttribute('data-len'), name: e.querySelector('.bh-len-name').textContent, sub: e.querySelector('small').textContent, off: e.disabled, dashed: getComputedStyle(e).borderStyle === 'dashed', faded: Number(getComputedStyle(e).opacity) < 0.6 })));
+
       const want = (rows, spec) => spec.forEach(([len, name, sub, off], i) => assert(rows[i].len === len && rows[i].name === name && rows[i].sub === sub && rows[i].off === off && rows[i].dashed === off && rows[i].faded === off, `${scheme}: ${JSON.stringify(rows[i])} vs ${[len, name, sub, off]}`));
       await h.page.locator('dialog.sheet[open] input[type="date"]').fill('2026-11-11'); // a Wednesday
-      await h.page.locator('.bh-lenbtn[data-len="90"]').click();
+      await pickLen(h.page, '90');
       await pickStart(h.page, '17:00');
       const rows = await read();
       assert(rows.length === 4, `${scheme}: four buttons, got ${rows.length}`);
@@ -357,10 +384,10 @@ async function main() {
       want(await read(), [['90', '1.5 hr', '$11 each', false], ['120', '2 hr', 'past close', true], ['150', '2.5 hr', 'past close', true], ['180', '3 hr', 'past close', true]]);
       // Sunday closes at 7:00 PM: from 4:30 PM a 2.5 hr game ends exactly 7:00 PM (allowed), a 3 hr game does not fit.
       await h.page.locator('dialog.sheet[open] input[type="date"]').fill('2026-11-15');
-      await h.page.locator('.bh-lenbtn[data-len="90"]').click();
+      await pickLen(h.page, '90');
       await pickStart(h.page, '16:30');
       want(await read(), [['90', '1.5 hr', '$11 each', false], ['120', '2 hr', '$14 each', false], ['150', '2.5 hr', '$18 each', false], ['180', '3 hr', 'past close', true]]);
-      await h.page.locator('.bh-lenbtn[data-len="150"]').click();
+      await pickLen(h.page, '150');
       assert((await endText(h.page)) === '7:00 PM', 'a 2.5 hr game from 4:30 PM on a Sunday ends exactly 7:00 PM');
       await shot(h.page, `four-${scheme}`);
       await h.ctx.close();
@@ -370,9 +397,9 @@ async function main() {
     const h = await openAdmin({ width: 420, height: 912 });
     await openAdd(h.page);
     await h.page.locator('dialog.sheet[open] input[type="date"]').fill('2026-12-10');
-    await h.page.locator('.bh-lenbtn[data-len="90"]').click();
+    await pickLen(h.page, '90');
     await pickStart(h.page, '17:00');
-    await h.page.locator('.bh-lenbtn[data-len="180"]').click();
+    await pickLen(h.page, '180');
     assert((await endText(h.page)) === '8:00 PM', `end 8:00 PM: ${await endText(h.page)}`);
     await h.page.getByRole('button', { name: 'Add game', exact: true }).click();
     await h.page.waitForTimeout(900);
@@ -391,7 +418,7 @@ async function main() {
     const h = await openAdmin({ width: 420, height: 912 });
     await openAdd(h.page);
     await h.page.locator('dialog.sheet[open] input[type="date"]').fill('2026-11-27');
-    await h.page.locator('.bh-lenbtn[data-len="90"]').click();
+    await pickLen(h.page, '90');
     await pickStart(h.page, '19:30');
     assert((await endText(h.page)) === '9:00 PM', 'end shows 9:00 PM');
     await h.page.locator('dialog.sheet[open] input[type="text"]').fill('Bring water');
@@ -414,13 +441,13 @@ async function main() {
     const h = await openAdmin({ width: 420, height: 912 });
     await openAdd(h.page);
     await h.page.locator('dialog.sheet[open] input[type="date"]').fill('2026-11-25');
-    await h.page.locator('[data-bh-court] button').click();
+    await h.page.locator('[data-bh-court] .gd-court-row').click();
     await h.page.locator('dialog.cm[open]').waitFor();
     await h.page.locator('dialog.cm[open] [data-court]').first().click().catch(async () => {
       await h.page.locator('dialog.cm[open] button').nth(1).click();
     });
     await h.page.waitForTimeout(300);
-    const label = (await h.page.locator('[data-bh-court] button').innerText()).replace(/\s+/g, ' ').trim();
+    const label = (await h.page.locator('[data-bh-court] .gd-court-row').innerText()).replace(/\s+/g, ' ').trim();
     assert(/^(Court )?Court \d+$/.test(label), `court picked: ${label}`);
     await h.page.getByRole('button', { name: 'Add game', exact: true }).click();
     await h.page.waitForTimeout(900);
@@ -452,7 +479,7 @@ async function main() {
         await h.ctx.close();
       }
   });
-  await check('DATE BOX: the date text is vertically centered in its box, at the same height as Start and End, light and dark, and still after picking a new date', async () => {
+  await check('DATE BOX: the date text is vertically centered in its box, at the same height as Start and Length, light and dark, and still after picking a new date', async () => {
     for (const scheme of ['light', 'dark']) {
       const h = await openAdmin({ width: 420, height: 912, scheme });
       await openAdd(h.page);
@@ -461,7 +488,7 @@ async function main() {
         const txt = await rectOf(h.page, '[data-bh-date-text]');
         const startBox = await rectOf(h.page, '[data-bh-start]');
         const startTxt = await rectOf(h.page, '#bh-start-value');
-        const endBox = await rectOf(h.page, '[data-bh-end]');
+        const endBox = await rectOf(h.page, '[data-bh-len]');
         assert(Math.abs(box.h - startBox.h) <= 1 && Math.abs(box.h - endBox.h) <= 1, `${scheme} ${when}: same box height ${box.h} ${startBox.h} ${endBox.h}`);
         const dOff = (txt.t + txt.b) / 2 - (box.t + box.b) / 2;
         const sOff = (startTxt.t + startTxt.b) / 2 - (startBox.t + startBox.b) / 2;
@@ -491,7 +518,7 @@ async function main() {
     const css = () => h.page.evaluate(() => { const v = document.querySelector('[data-bh-court] .gd-court-value'); const d = document.querySelector('[data-bh-date-text]'); const c = getComputedStyle(v); return { w: c.fontWeight, color: c.color, dateW: getComputedStyle(d).fontWeight, dateColor: getComputedStyle(d).color, unset: v.classList.contains('unset') }; });
     const a = await css();
     assert(a.unset && Number(a.w) === 400 && a.color !== a.dateColor, `Not set: ${JSON.stringify(a)}`);
-    await h.page.locator('[data-bh-court] button').click();
+    await h.page.locator('[data-bh-court] .gd-court-row').click();
     await h.page.locator('dialog.cm[open]').waitFor();
     await h.page.locator('dialog.cm[open] [data-court]').first().click().catch(async () => { await h.page.locator('dialog.cm[open] button').nth(1).click(); });
     await h.page.waitForTimeout(400);
@@ -549,14 +576,13 @@ async function main() {
   });
 
   // ---------------------------------------------------------------- Edit game
-  await check('EDIT: status control first in card 1, then Date/Court, Start/End, Length; card 2 is Label; then the CourtReserve button and Save; the "Cancel by" line is gone', async () => {
+  await check('EDIT: no status control (Zip 200); Date/Court, Start/Length; card 2 is Label; then the CourtReserve button and Save; the "Cancel by" line is gone', async () => {
     const h = await openAdmin({ width: 420, height: 912 });
     await openEdit(h.page, target.id);
     const f = h.page.locator('form.bh-form');
     assert((await f.locator('.bh-card').count()) === 2, 'two cards');
-    const first = await f.locator('.bh-card').first().evaluate((c) => c.firstElementChild.className + '|' + !!c.querySelector('.court-switch'));
-    assert(first.startsWith('bh-top') && first.endsWith('true'), `the status control is first: ${first}`);
-    assert((await f.locator('.bh-card').first().locator('.bh-lab').allInnerTexts()).join('|') === 'Date|Court|Start|End|Length', 'card 1 labels');
+    assert((await f.locator('.court-switch').count()) === 0, 'no Not booked | Booked switch');
+    assert((await f.locator('.bh-card').first().locator('.bh-lab').allInnerTexts()).join('|') === 'Date|Court|Start|Length', 'card 1 labels');
     assert((await f.locator('.bh-card').nth(1).locator('.bh-lab').innerText()) === 'Label', 'card 2 is the Label');
     const kids = await f.evaluate((el) => [...el.children].map((c) => c.className.split(' ')[0]));
     assert(kids.join('|') === 'bh-card|bh-card|bh-actions', `form children: ${kids}`);
@@ -589,7 +615,7 @@ async function main() {
     const spare = (await upcomingAll()).find((x) => x.id !== target.id && /T0[0-2]:/.test(x.startsAt) || false) || up[1];
     await openEdit(h.page, spare.id);
     const day = new Date(Date.parse(spare.startsAt)).toLocaleDateString('en-CA', { timeZone: 'America/Detroit' });
-    await h.page.locator('.bh-lenbtn[data-len="90"]').click();
+    await pickLen(h.page, '90');
     await pickStart(h.page, '19:30');
     assert((await endText(h.page)) === '9:00 PM', 'end 9:00 PM');
     await h.page.locator('dialog.sheet[open]').getByRole('button', { name: 'Save' }).click();

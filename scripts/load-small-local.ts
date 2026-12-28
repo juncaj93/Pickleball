@@ -5,6 +5,7 @@
 //   --zip49 it is the preview profile of Zip 49: e2e/zip49.cjs; with --zip51 the preview profile of Zip 51: e2e/zip51.cjs; with --zip55 --zip56 the
 //   preview profile of Zip 56: e2e/zip56.cjs; with --zip55 --zip60 Zip 60's: no tournament open, e2e/zip60.cjs; add --zip66 for Zip 66's played-lately game, e2e/zip66.cjs)
 import { rmSync } from 'node:fs';
+import { liveSwitchSql } from './live-switches';
 import { createNodeD1 } from '../dev/nodeD1';
 import { buildSmallPreview } from './preview-world-small';
 
@@ -21,12 +22,15 @@ const zip140 = process.argv.includes('--zip140');
 const zip141 = process.argv.includes('--zip141');
 const zip169 = process.argv.includes('--zip169');
 const zip192 = process.argv.includes('--zip192');
-const [out, at] = process.argv.slice(2).filter((a) => a !== '--' && a !== '--calm' && a !== '--zip49' && a !== '--zip51' && a !== '--zip55' && a !== '--zip56' && a !== '--zip60' && a !== '--zip66' && a !== '--zip63' && a !== '--zip133' && a !== '--zip140' && a !== '--zip141' && a !== '--zip169' && a !== '--zip192');
+// --live: every switch that is on on live (scripts/live-switches.ts), as the preview has them. --zip200: Zip 200's calm screen.
+const live = process.argv.includes('--live');
+const zip200 = process.argv.includes('--zip200');
+const [out, at] = process.argv.slice(2).filter((a) => a !== '--' && a !== '--calm' && a !== '--zip49' && a !== '--zip51' && a !== '--zip55' && a !== '--zip56' && a !== '--zip60' && a !== '--zip66' && a !== '--zip63' && a !== '--zip133' && a !== '--zip140' && a !== '--zip141' && a !== '--zip169' && a !== '--zip192' && a !== '--live' && a !== '--zip200');
 if (!out) throw new Error('Usage: vite-node scripts/load-small-local.ts -- <file.sqlite> [ISO time]');
 const startMs = at ? Date.parse(at) : Date.now();
 if (Number.isNaN(startMs)) throw new Error(`Not a time: ${at}`);
-const { sql, summary } = await buildSmallPreview(startMs, { calm, zip49, zip51, zip55, zip56, zip60, zip66, zip63, zip133, zip140, zip141, zip169, zip192 });
+const { sql, summary } = await buildSmallPreview(startMs, { calm, zip49, zip51, zip55, zip56, zip60, zip66, zip63, zip133, zip140, zip141, zip169, zip192, zip200 });
 rmSync(out, { force: true });
 const db = createNodeD1(out);
-db.raw.exec(sql);
+db.raw.exec(sql + (live ? liveSwitchSql(startMs) : ''));
 console.log(`Loaded the small fake world for ${new Date(startMs).toISOString()} into ${out}\n${summary.join('\n')}`);

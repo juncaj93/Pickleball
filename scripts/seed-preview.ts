@@ -26,6 +26,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { LIVE_SWITCHES_ON, liveSwitchSql } from './live-switches';
 import { buildSmallPreview } from './preview-world-small';
 
 // ---- the two databases, spelled out so a typo can never point this at the real one --------------------
@@ -57,16 +58,6 @@ function guardTarget() {
   if (odd.length) throw new Error(`Refusing: the target has a group that is not marked fake (${JSON.stringify(odd)}).`);
   return { id, groups: groups.length };
 }
-
-/** Rows ON on live (read Tue Nov 17, 2026) that the small world's switch lists leave out (Zip 56, PREVIEW SWITCHES RULE). */
-export const LIVE_ON_SINCE_ZIP56 = ['cheaper_fix_on', 'error_alerts_on', 'game_day_text_on', 'home_screen_tip_on', 'christmas_skin_me'] as const;
-/**
- * PREVIEW SWITCHES RULE (Alex, Dec 5, 2026: he runs live with EVERY switch on): the rows the lists above still leave off (Zip 133 read them on a
- * fresh calm preview): Alerts cleanup, CourtReserve sync and Early bird pricing. (Christmas skin stays "Just me", as on live; the two Animations
- * rows are on through [env.preview.vars] MOTION and MOTION_ADMIN.)
- * Zip 182: Venmo auto-paid too (on since Zip 175; its Home cards show only then. No email reaches a preview).
- */
-export const ALL_ON_SINCE_ZIP133 = ['alerts_cleanup_on', 'courtreserve_sync_on', 'early_bird_on', 'venmo_auto_paid_on'] as const;
 
 async function main() {
   const args = process.argv.slice(2);
@@ -107,19 +98,19 @@ async function main() {
   const zip193 = newer && !zip186 && !zip188 && args.includes('--zip193');
   // Zip 195 (🎾195.cleanup): the default opens on its steps a and b; `--zip193` builds Zip 193's start instead.
   const zip195 = newer && !zip186 && !zip188 && !zip193;
+  // Zip 200 (🎾200.admin): the default opens on its own three games; `--zip195` builds Zip 195's start instead.
+  const zip200 = zip195 && !args.includes('--zip195');
   const zip183 = zip60 && !zip60only && !older && !newer && !args.includes('--zip179') && !args.includes('--zip182');
   const zip182 = zip60 && !zip60only && !older && !zip183 && !newer && !args.includes('--zip179');
   const zip179 = zip60 && !zip60only && !zip182 && !zip183 && !newer && !['--zip63', '--zip145', '--zip141', '--zip169', '--zip172'].some((f) => args.includes(f));
   const zip172 = !zip179 && !zip182 && !zip183 && !newer && zip60 && !zip60only && !args.includes('--zip63') && !args.includes('--zip145') && !args.includes('--zip141') && !args.includes('--zip169');
   const zip169 = zip60 && !zip60only && !args.includes('--zip63') && !args.includes('--zip145') && !args.includes('--zip141') && !zip172 && !zip179 && !zip182 && !zip183 && !newer;
   const zip133 = zip60 && !zip60only && !args.includes('--zip63') && !args.includes('--zip145') && !zip169 && !zip172 && !zip179 && !zip182 && !zip183 && !newer;
-  const built = await buildSmallPreview(Date.now(), { calm: !args.includes('--full'), zip51, zip55: !zip51, zip56: !zip51 && !args.includes('--zip55') && zip56, zip60, zip63: zip60 && !zip60only && !zip133 && !zip169 && !zip172 && !zip179 && !zip182 && !zip183 && !newer && !args.includes('--zip145'), zip66: zip60 && !zip60only, zip133: false, zip140: zip133, zip141: zip133, zip145: args.includes('--zip145'), zip169, zip172, zip179, zip182, zip183, zip186, zip188, zip192, zip193, zip195 });
+  const built = await buildSmallPreview(Date.now(), { calm: !args.includes('--full'), zip51, zip55: !zip51, zip56: !zip51 && !args.includes('--zip55') && zip56, zip60, zip63: zip60 && !zip60only && !zip133 && !zip169 && !zip172 && !zip179 && !zip182 && !zip183 && !newer && !args.includes('--zip145'), zip66: zip60 && !zip60only, zip133: false, zip140: zip133, zip141: zip133, zip145: args.includes('--zip145'), zip169, zip172, zip179, zip182, zip183, zip186, zip188, zip192, zip193, zip195: zip195 && !zip200, zip200 });
   const { summary } = built;
-  // PREVIEW SWITCHES RULE, Zip 56: five more rows are ON on live (read Tue Nov 17, 2026, switch rows only) that the lists in
-  // scripts/preview-world-small.ts do not have. They go on the real preview only (a local e2e world keeps its lists, so other zips' browser
-  // checks see the world they were written for). Home Screen tip and Game day text are on on every preview anyway ([env.preview.vars]).
-  const sql = built.sql + [...LIVE_ON_SINCE_ZIP56, ...ALL_ON_SINCE_ZIP133].map((task) => `INSERT OR IGNORE INTO task_log (id, group_id, session_id, task, kind, at) SELECT 'preview-${task}', id, NULL, '${task}', 'mark', '${new Date().toISOString()}' FROM groups;`).join('\n') + '\n';
-  summary.push(`Also ON, as on live: ${LIVE_ON_SINCE_ZIP56.join(', ')}; and (every switch on, Dec 5): ${ALL_ON_SINCE_ZIP133.join(', ')}`);
+  // PREVIEW STARTS LIKE LIVE (SITE_RULES): every switch that is on on live, CourtReserve sync among them, every time (scripts/live-switches.ts).
+  const sql = built.sql + liveSwitchSql(Date.now());
+  summary.push(`Switches: all ${LIVE_SWITCHES_ON.length} that are on on live`);
   for (const s of summary) console.log('  - ' + s);
 
   if (outFile) writeFileSync(outFile, sql);

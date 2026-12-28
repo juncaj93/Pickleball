@@ -112,7 +112,7 @@ export async function buildSmallPreview(
   /** `zip63`: Zip 60's profile, then the Tournament test page's "Countdown: 2 days left" stage (tickets open, 6 paid; Vic sees the pay countdown). */
   /** `zip60`: Zip 60's profile (the players vote the format): the Zip 55 profile with NO tournament open (Alex taps Create, the default is "Let players vote"; the Tournament test page has the vote stages). */
   /** `zip66`: one more of last month's games, played by Vic, Reese, Rowan and Wren (Zip 66's "Not signed up" row: who played lately). */
-  opts: { calm?: boolean; zip49?: boolean; zip51?: boolean; zip55?: boolean; zip56?: boolean; zip60?: boolean; zip63?: boolean; zip66?: boolean; zip133?: boolean; zip140?: boolean; zip141?: boolean; zip145?: boolean; zip169?: boolean; zip172?: boolean; zip179?: boolean; zip182?: boolean; zip183?: boolean; zip186?: boolean; zip188?: boolean; zip192?: boolean; zip193?: boolean; zip195?: boolean } = {},
+  opts: { calm?: boolean; zip49?: boolean; zip51?: boolean; zip55?: boolean; zip56?: boolean; zip60?: boolean; zip63?: boolean; zip66?: boolean; zip133?: boolean; zip140?: boolean; zip141?: boolean; zip145?: boolean; zip169?: boolean; zip172?: boolean; zip179?: boolean; zip182?: boolean; zip183?: boolean; zip186?: boolean; zip188?: boolean; zip192?: boolean; zip193?: boolean; zip195?: boolean; zip200?: boolean } = {},
 ): Promise<Seed> {
   const keep: string[] = [];
   /** Zip 38 (Christmas skin): the games the player screens need to show it (tonight, tomorrow); kept in the calm profile, hidden from the organizer's lists. */
@@ -874,6 +874,32 @@ export async function buildSmallPreview(
     lateMove = undefined;
     await refresh();
     summary.unshift('Zip 145 (view as Vic): tonight 8:15 PM (Vic in, TONIGHT tile) and tomorrow 6:45 PM (Vic in, TMRW tile with the check), tomorrow 8:00 PM (Vic out, TMRW, no check), two days out (weekday)');
+  }
+
+  // Zip 200 (🎾200.admin): three of the site's own regular games, nothing else. The first two are booked (Edit game, Add someone, the grey
+  // holiday tag when one of them is a holiday); the third is not booked, so its gear has "Mark booked".
+  if (opts.zip200) {
+    const dash = await w.org.ok('GET', '/api/admin/dashboard');
+    const games = (dash.sessions as any[])
+      .filter((g) => Date.parse(g.startsAt) > N + 2 * HOUR && g.status !== 'canceled')
+      .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
+      .slice(0, 3);
+    const seats = [['Vic', 'Quinn', 'Parker'], ['Rowan'], ['Sage', SMALL_LONG]];
+    for (const [i, g] of games.entries()) {
+      for (const n of seats[i]!) if (!(g.roster as any[]).some((r) => r.name === n && r.status === 'confirmed')) await join(n, g);
+      if (i < 2) {
+        await setCourt(g, 'booked');
+        await w.org.ok('PUT', `/api/admin/sessions/${g.id}/court-number`, { court: i === 0 ? 4 : 8 });
+      } else await setCourt(g, 'not_booked');
+      if (g.holiday) await w.org.ok('POST', `/api/admin/sessions/${g.id}/holiday-hours`, { ok: true });
+    }
+    keep.length = 0;
+    keep.push(...games.map((g) => g.id));
+    venueKeep.length = 0;
+    recentKeep.length = 0;
+    lateMove = undefined;
+    await refresh();
+    summary.unshift('Zip 200 (start here): three games. The first two are booked (Edit game; the players list for Add someone). The third is not booked: its gear has Mark booked. + Add opens Add game');
   }
 
   let calmSql = '';

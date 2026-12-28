@@ -130,6 +130,12 @@ async function main() {
   };
   const sheet = (page) => page.locator('dialog.sheet[open]').first();
   const row = (page, name) => page.locator(`dialog.sheet[open] [data-ps-row="${name}"]`);
+  // Zip 200: the names to add sit behind "Add someone", closed every time the sheet opens.
+  const openAdd = async (dlg) => {
+    const bar = dlg.locator('[data-ps-add-bar]');
+    await bar.scrollIntoViewIfNeeded();
+    if ((await bar.getAttribute('aria-expanded')) !== 'true') await bar.click();
+  };
 
   // ================================================================ the new sheet
 
@@ -159,6 +165,7 @@ async function main() {
             const view = page.viewportSize();
             const popOk = pop && pop.x >= 0 && pop.x + pop.width <= view.width && pop.y >= 0 && pop.y + pop.height <= view.height;
             await page.keyboard.press('Escape');
+            await openAdd(dlg);
             await dlg.locator('[data-ps-chip]').first().scrollIntoViewIfNeeded();
             await dlg.locator('[data-ps-chip]').first().click();
             const addBtn = dlg.locator('[data-ps-add-btn]');
@@ -185,7 +192,7 @@ async function main() {
           });
   }
 
-  await check('the layout: header, "1 of 3 paid · $14 each" with Remind, one grey "Reese declined" line, ONE card of rows, ADD SOMEONE chips; Alex (the host) is first as "Alex (you)" (Zip 133: his row holds Add a guest)', async () => {
+  await check('the layout: header, "1 of 3 paid · $14 each" with Remind, one grey "Reese declined" line, ONE card of rows, Add someone (closed, then chips); Alex (the host) is first as "Alex (you)" (Zip 133: his row holds Add a guest)', async () => {
     const { ctx, page } = await openAdmin();
     await openByMoneyCell(page, g1.id);
     const dlg = sheet(page);
@@ -205,6 +212,8 @@ async function main() {
     assert((await dlg.locator('[data-ps-row] .ps-dots').count()) === 4, 'three-dot menus');
     // No big pink buttons, no "Confirmed" words, no Give spot buttons.
     assert((await dlg.getByRole('button', { name: 'Give spot' }).count()) === 0 && !/Confirmed/.test(await dlg.innerText()), 'old pieces still there');
+    assert((await dlg.locator('[data-ps-chip]').count()) === 0, 'Add someone starts closed (Zip 200)');
+    await openAdd(dlg);
     const chips = await dlg.locator('[data-ps-chip]').allInnerTexts();
     assert(JSON.stringify([...chips].sort()) === JSON.stringify(['Quinn', 'Reese', 'Rowan', 'Sage', 'Wren', 'Zoe']), `chips: ${chips}`);
     assert(chips[chips.length - 1] === 'Reese' || chips.includes('Reese'), 'the declined player is a chip too');
@@ -321,19 +330,23 @@ async function main() {
     await page.waitForTimeout(6500);
     assert((await sessionOf(g1.id)).roster.find((r) => r.name === 'Parker').status === 'withdrawn', 'Parker removed');
     await page.waitForTimeout(600);
+    await openAdd(dlg);
     assert((await dlg.locator('[data-ps-chip="Parker"]').count()) === 1, 'Parker is a name to add again');
     await ctx.close();
   });
 
   await putBack(); // Parker is back in (whatever the check above did), for the checks below
 
-  await check('Add: tap a chip (green outline plus check), tap again to unselect; "Add Wren" for one, "Add 2 players" for two; it runs Give spot (toast "Wren got a spot"); a declined player is a chip and can be given a spot', async () => {
+  await check('Add: tap a chip (filled green), tap again to unselect; "Add Wren" for one, "Add 2 players" for two; it runs Give spot (toast "Wren got a spot"); a declined player is a chip and can be given a spot', async () => {
     const { ctx, page } = await openAdmin();
     await openByMoneyCell(page, g1.id);
     const dlg = sheet(page);
+    await openAdd(dlg);
     const wren = dlg.locator('[data-ps-chip="Wren"]');
     await wren.click();
-    assert((await wren.getAttribute('aria-pressed')) === 'true' && (await wren.locator('svg').count()) === 1, 'selected look');
+    // Zip 200: a picked name is filled green (no check mark).
+    const plain = await dlg.locator('[data-ps-chip="Zoe"]').evaluate((e) => getComputedStyle(e).backgroundColor);
+    assert((await wren.getAttribute('aria-pressed')) === 'true' && (await wren.evaluate((e) => getComputedStyle(e).backgroundColor)) !== plain, 'selected look');
     assert((await dlg.locator('[data-ps-add-btn]').innerText()) === 'Add Wren', await dlg.locator('[data-ps-add-btn]').innerText());
     // Zip 133: Alex's own row makes this sheet scroll, so the Add bar sliding in or out moves the chips for a moment; tap after it settles, like a finger.
     await page.waitForTimeout(600);

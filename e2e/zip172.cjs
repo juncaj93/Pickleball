@@ -113,7 +113,7 @@ async function main() {
     }
   });
 
-  await check('D organizer: the court button reads "15+16", no "2 courts" line (Zip 197); Edit game shows Courts on 2', async () => {
+  await check('D organizer: the court button reads "15+16", no "2 courts" line (Zip 197); Edit game shows two court boxes', async () => {
     const a = await w.adminHome({ width: 393 });
     const btn = a.page.locator('button.hw-court', { hasText: '15+16' }).first();
     await btn.waitFor({ timeout: 15000 });
@@ -125,7 +125,8 @@ async function main() {
     const choice = a.page.locator('dialog[open] [data-courts-choice]');
     await choice.waitFor({ timeout: 8000 });
     assert((await choice.getAttribute('data-courts-choice')) === '2', `courts choice ${await choice.getAttribute('data-courts-choice')}`);
-    assert((await choice.locator('[data-courts="2"]').getAttribute('aria-pressed')) === 'true', '2 pressed');
+    // Zip 200: no 1 | 2 control; with 2 courts the label reads Courts, with two boxes and "Back to 1".
+    assert((await choice.innerText()).includes('Back to 1') && (await a.page.locator('dialog[open] .bh-courtpair button').count()) === 2, 'two court boxes and Back to 1');
     await a.page.screenshot({ path: path.join(SHOTS, 'D-edit-game.png') });
     assert(a.errors.length === 0, a.errors.join(' | '));
     await a.ctx.close();

@@ -192,9 +192,10 @@ button.bh-box:focus-visible,
   gap: 2px 8px;
 }
 .bh-courtlink {
-  position: relative;
-  margin: 0 0 0 auto;
-  padding: 0;
+  /* A small word with a finger-sized tap area: the padding is given back as negative margin, so the label line stays its height. */
+  margin: -12px -8px -8px auto;
+  padding: 12px 8px 8px;
+  min-height: 40px;
   border: 0;
   background: none;
   color: var(--bh-blue);
@@ -202,12 +203,6 @@ button.bh-box:focus-visible,
   font-size: 0.85rem;
   font-weight: 700;
   cursor: pointer;
-}
-/* A small word with a finger-sized tap area. */
-.bh-courtlink::after {
-  content: '';
-  position: absolute;
-  inset: -12px -8px -6px;
 }
 .bh-courtlink:focus-visible {
   outline: 3px solid var(--focus);

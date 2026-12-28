@@ -2,7 +2,8 @@
  *
  *   node e2e/zip200.cjs            (ZIP200_ONLY=A,B runs some)
  *
- * A local server with the preview's made-up world. Made-up names only.
+ * A local server with the preview's made-up world AND every switch that is on on live (--live: CourtReserve sync among them), so Home looks
+ * like the real site. Made-up names only.
  *   A  the confirmed holiday is a grey tag on the names line (its own line when the names are long, and on a canceled game)
  *   B  Add someone: closed, opens 4 across, both sorts, add 1 and several, closes after, the full-game words, 17 names on 420 x 912
  *   C  Edit game: no End box and no status control; time, length, court, 2nd court and back are saved; a started game is locked
@@ -34,7 +35,9 @@ async function check(name, fn) {
 
 (async () => {
   mkdirSync(SHOTS, { recursive: true });
-  const b = await boot({ name: 'zip200', port: Number(process.env.E2E_PORT) || 5700, seedIso: '2026-12-29T11:00:00.000Z', nowMs: NOW });
+  // Live has the Animations switches on (wrangler.toml); the local server reads them from here.
+  Object.assign(process.env, { MOTION: 'on', MOTION_ADMIN: 'on', GO_LINKS: 'on' });
+  const b = await boot({ flags: ['--live'], name: 'zip200', port: Number(process.env.E2E_PORT) || 5700, seedIso: '2026-12-29T11:00:00.000Z', nowMs: NOW });
   try {
     const dash = () => b.call('GET', '/api/admin/dashboard');
     const find = async (id) => (await dash()).sessions.find((s) => s.id === id);
@@ -44,6 +47,7 @@ async function check(name, fn) {
       await b.call('POST', '/api/admin/sessions', { startsAt, endsAt: new Date(Date.parse(startsAt) + min * 60_000).toISOString(), note: null });
       return (await dash()).sessions.find((s) => !before.has(s.id)).id;
     };
+    assert((await dash()).courtReserve !== undefined, 'CourtReserve sync is on, as on live');
     const near = await add('2027-01-04T23:00:00.000Z'); // Mon Jan 4, 6 PM
     const far = await add('2027-02-08T23:00:00.000Z');
 
@@ -292,6 +296,7 @@ async function check(name, fn) {
     });
 
     await check('F every width, light and dark, big text', async () => {
+      await b.call('POST', `/api/admin/sessions/${near}/court-status`, { status: 'not_booked' });
       const bad = [];
       for (const width of [420, 390, 375])
         for (const scheme of ['light', 'dark'])
@@ -318,6 +323,16 @@ async function check(name, fn) {
             };
             await grow();
             await look('home', `#session-${near}`);
+            await gear(p, near);
+            const mark = p.page.locator('[data-mark-booked]');
+            await mark.waitFor();
+            await p.page.waitForTimeout(200);
+            await p.page.screenshot({ path: path.join(SHOTS, `mark-booked-${tag}.png`) });
+            // Every row can be reached: on screen, or the menu scrolls to it.
+            await mark.scrollIntoViewIfNeeded();
+            const at = await mark.boundingBox();
+            if (at.x < 0 || at.x + at.width > width || at.y < 0 || at.y + at.height > 912) bad.push(`mark-booked-${tag}: ${JSON.stringify(at)}`);
+            await p.page.keyboard.press('Escape');
             await openPlayers(p, near);
             await look('players-closed', 'dialog[open]');
             await dlg(p).locator('[data-ps-add-bar]').click();

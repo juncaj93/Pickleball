@@ -206,7 +206,7 @@ const cut = (page, sel) =>
       }
     });
 
-    await check('D Edit game at 150 %: Not booked and Booked side by side', async () => {
+    await check('D Edit game at 150 %: no booked switch (Zip 200), no split words, nothing sideways', async () => {
       await b.stage('none');
       for (const width of [320, 375]) {
         const { page, ctx } = await b.adminHome({ width });
@@ -215,12 +215,14 @@ const cut = (page, sel) =>
         await page.waitForTimeout(500);
         await page.getByRole('button', { name: /^Game menu for/ }).first().click();
         await page.getByText('Edit game', { exact: true }).first().click();
-        await page.waitForTimeout(800);
-        const tops = await page.evaluate(() => [...document.querySelectorAll('dialog[open] .court-switch button')].map((x) => Math.round(x.getBoundingClientRect().top)));
-        assert(tops.length === 2 && tops[0] === tops[1], `Edit game ${width}: court switch rows ${tops.join(', ')}`);
-        const sp = await splitWords(page, 'dialog[open] .court-switch');
+        await page.locator('dialog[open] form.bh-form').waitFor();
+        await page.waitForTimeout(500);
+        assert((await page.locator('dialog[open] .court-switch').count()) === 0, 'no booked switch');
+        const sp = await splitWords(page, 'dialog[open] form.bh-form');
         assert(!sp.length, `Edit game ${width}: ${JSON.stringify(sp)}`);
-        await page.locator('dialog[open] .court-switch').screenshot({ path: path.join(SHOTS, `D-edit-switch-${width}-150.png`) });
+        const side = await page.locator('dialog[open]').first().evaluate((d) => d.scrollWidth - d.clientWidth);
+        assert(side <= 1, `Edit game ${width}: sideways ${side}px`);
+        await page.screenshot({ path: path.join(SHOTS, `D-edit-${width}-150.png`) });
         await ctx.close();
       }
     });

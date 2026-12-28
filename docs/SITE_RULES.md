@@ -90,6 +90,11 @@ THE NEWEST FEATURE SWITCH GOES AT THE TOP of that list, always; no switch has a 
 ## PREVIEW SWITCHES RULE (added Nov 4)
 A preview must behave like live. Every feature switch that is ON on live must be ON by default on the preview (no ?something=on needed), and the switch for the feature being built is ON on its own preview too. List which switches the preview has on in the report. A tester should never have to flip a switch to see what live shows.
 
+## PREVIEW STARTS LIKE LIVE (Zip 200, Alex, Dec 28, 2026; every channel)
+- Every preview starts, by default, with EVERY switch that is on on live, CourtReserve sync included. No link or setting to turn anything on.
+- The one list is scripts/live-switches.ts. `npm run db:seed:preview` always adds all of it. Read live's switch rows (read only) before a re-seed and add any that are new.
+- Screenshots and browser tests of a screen use the same: `load-small-local.ts --live` (e2e boot: `flags: ['--live']`), with MOTION, MOTION_ADMIN and GO_LINKS on. A screen shown with a live switch off does not count.
+
 ## PREVIEW CALM RULE (added Nov 11, 2026, by Alex; every channel follows it)
 A preview opens CALM. Admin Home and player Home show only the one or two games and the alerts or cards needed to test THIS zip. No pile of "haven't paid" cards (Mark paid / Request / Remind rows), no extra games, no unrelated alerts. Everything else stays out of sight: seed it only behind a separate link or a separate seed command, never on the default Home. Use only the fixed names in docs/PREVIEW_FAKE_DB.md.
 Before you report, open the preview at phone width (390 px wide, light AND dark) and look at the first screen of admin Home and player Home yourself. If it needs more than one screen of scrolling to find what Alex must tap, it is not calm. Say in the report, in one line, what the first screen shows. Alex must be able to find every "what to tap" item within two taps of the preview link.
