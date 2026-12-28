@@ -222,6 +222,28 @@ async function main() {
     await ctx.close();
   });
 
+  await check('Zip 201: the top row (date and time, Remind, X) at 420, 390 and 375, text at 100 to 200%: nothing cut or overlapping', async () => {
+    const bad = [];
+    for (const width of [420, 390, 375])
+      for (const pct of [100, 125, 150, 200]) {
+        const { ctx, page } = await openAdmin({ width });
+        await openByMoneyCell(page, g1.id);
+        await page.addStyleTag({ content: `html{font-size:${pct}% !important}` });
+        await page.waitForTimeout(300);
+        const out = await sheet(page).evaluate((d) => {
+          const box = d.getBoundingClientRect();
+          const els = ['h2', '[data-ps-remind]', '.icon-btn'].map((q) => d.querySelector(`.sheet-head ${q}`));
+          const at = els.map((e) => e.getBoundingClientRect());
+          const found = els.filter((e, i) => e.scrollWidth > e.clientWidth + 1 || at[i].left < box.left - 1 || at[i].right > box.right + 1).map((e) => `cut ${e.tagName}`);
+          for (const [i, j] of [[0, 1], [0, 2], [1, 2]]) if (at[i].left < at[j].right - 1 && at[j].left < at[i].right - 1 && at[i].top < at[j].bottom - 1 && at[j].top < at[i].bottom - 1) found.push(`overlap ${i}-${j}`);
+          return found;
+        });
+        if (out.length) bad.push(`${width} ${pct}%: ${out}`);
+        await ctx.close();
+      }
+    assert(!bad.length, bad.join(' | '));
+  });
+
   // The 3-player game, before any test below changes it.
   await clipRun('3 players');
 

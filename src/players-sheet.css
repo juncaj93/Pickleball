@@ -53,7 +53,7 @@ html[data-theme='dark'] .ps {
   flex: 1;
   min-width: 0;
   /* One line on a 375 px phone too. */
-  font-size: clamp(1rem, 4.5vw, 1.15rem);
+  font-size: max(11px, clamp(1rem, 4.5vw, 1.15rem));
 }
 /* Very big text: the date gets the line to itself, Remind and the ✕ go under it, on the right. */
 @container (max-width: 17rem) {
