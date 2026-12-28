@@ -1,4 +1,5 @@
 import { lazy, type ReactNode, type RefObject, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { AdminGuest, AdminRosterEntry, AdminSessionView } from '../../../shared/api';
 import { MAX_GUESTS, namesAnd } from '../../../shared/guestSpot';
 import { formatPrice } from '../../../shared/money';
@@ -50,7 +51,7 @@ function useWideNames(ref: RefObject<HTMLUListElement | null>, names: string | n
 }
 
 /**
- * The "Players · Thu, Nov 12" sheet, redone (PLAYERS_SHEET_REDO, Zip 32, Alex's mock mocks/1_players_sheet). Everything on it is an action the
+ * The Players sheet, redone (PLAYERS_SHEET_REDO, Zip 32, Alex's mock mocks/1_players_sheet). Everything on it is an action the
  * old sheet or the money card already has, run by the same code:
  *   - Remind: the Remind sheet the Home money card opens (the Money rework's, or the older list, whichever that card opens).
  *   - Mark paid and Request: the Home money card's own call and its own Request link (VenmoRequest.tsx RowRequest), same Undo.
@@ -58,7 +59,7 @@ function useWideNames(ref: RefObject<HTMLUListElement | null>, names: string | n
  *   - Add: the old Give spot (same call, same rules, same refusal messages), for several names one after the other.
  * The sheet draws only what the server sent; nothing here changes a price, a seat or a credit.
  */
-export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
+export function PlayersSheet({ ctx, s, remindSlot }: { ctx: AdminCtx; s: AdminSessionView; remindSlot: HTMLElement | null }) {
   const tz = ctx.d.group.timezone;
   const toast = useToast();
   const ops = useRosterOps(ctx, s);
@@ -187,28 +188,16 @@ export function PlayersSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView })
 
   return (
     <div className="ps" data-players-sheet>
-      <div className="ps-summary" data-ps-summary>
-        <p className="ps-count">
-          {s.payableCount > 0 ? (
-            <>
-              <b>
-                {s.paidCount} of {s.payableCount} paid
-              </b>
-              <span className="ps-each"> · {formatPrice(price)} each</span>
-            </>
-          ) : (
-            <>
-              <b>{canceled ? 'Canceled' : 'Nobody to pay yet'}</b>
-              {!canceled && <span className="ps-each"> · {formatPrice(price)} each</span>}
-            </>
-          )}
-        </p>
-        {anyOwes && !canceled && (
+      {/* Zip 201: no "x of y paid · $14 each" line (each row says its own). Remind goes up beside the date, before the ✕. */}
+      {anyOwes &&
+        !canceled &&
+        remindSlot &&
+        createPortal(
           <button type="button" className="ps-remind" data-ps-remind onClick={() => setRemind(true)}>
             Remind
-          </button>
+          </button>,
+          remindSlot,
         )}
-      </div>
 
       {!live && (
         <p className="ps-closed" data-ps-closed>

@@ -13,7 +13,7 @@ import { COURTRESERVE_BOOKING_URL, COURTRESERVE_CANCEL_URL, DEFAULT_VENUE_NAME }
 import { ClearChoices, EditableDraft, lateFeeLine, PlayersText } from './LateFees';
 import { lateCancelText } from './textMenu';
 import { feeSplitPrice } from '../../../shared/lateFees';
-import { cancelByIso, cancelByShort, formatShortDate } from '../../../shared/time';
+import { cancelByIso, cancelByShort, formatShortDate, formatTime } from '../../../shared/time';
 import { api, ApiError, useNow } from '../../lib';
 import { BANNER_TIMING } from '../../ui';
 import { flushHold, startHold, undoHold, UNDO_MS } from '../../hold';
@@ -174,6 +174,7 @@ export function SessionSheets({
   onClose: () => void;
 }) {
   const s = sheet ? ctx.d.sessions.find((x) => x.id === sheet.sessionId) : undefined;
+  const [remindSlot, setRemindSlot] = useState<HTMLElement | null>(null);
   const tz = ctx.d.group.timezone;
   const title = s ? `${formatShortDate(s.startsAt, tz)}` : '';
   const kind = s ? sheet!.kind : null;
@@ -182,7 +183,9 @@ export function SessionSheets({
   if (kind === 'quick' && s) return <QuickSheets ctx={ctx} s={s} onClose={onClose} />;
   const titles: Record<Exclude<SheetKind, 'cancel' | 'quick'>, string> = {
     edit: s ? `Edit game · ${formatShortDate(s.startsAt, tz).replace(',', '')}` : '',
-    roster: `Players · ${title}`,
+    // Zip 201: the date and time only (a screen reader still hears that it is the players list).
+    // (A narrow line breaks after the dot, never inside the date or the time.)
+    roster: s ? `${title.replace(/ /g, '\u00a0')}\u00a0· ${formatTime(s.startsAt, tz).replace(' ', '\u00a0')}` : '',
     payments: `Money · ${title}`,
     canceled: `Canceled · ${title}`,
     moved: `Moved · ${title}`,
@@ -190,7 +193,15 @@ export function SessionSheets({
     you_out: `You're out`,
   };
   return (
-    <Sheet open={!!s && !!kind} title={kind ? titles[kind as Exclude<SheetKind, 'cancel' | 'quick'>] : ''} onClose={onClose} className={kind === 'roster' ? 'ps-sheet' : undefined}>
+    <Sheet
+      open={!!s && !!kind}
+      title={kind ? titles[kind as Exclude<SheetKind, 'cancel' | 'quick'>] : ''}
+      titleSr={kind === 'roster' ? 'Players list for' : undefined}
+      // Zip 201: the Players sheet's Remind sits in this top row; the sheet itself draws it here (it knows who owes).
+      headerAction={kind === 'roster' ? <span className="ps-head-slot" ref={setRemindSlot} /> : undefined}
+      onClose={onClose}
+      className={kind === 'roster' ? 'ps-sheet' : undefined}
+    >
       {s && kind === 'edit' && (
         <EditGameForm
           ctx={ctx}
@@ -200,7 +211,7 @@ export function SessionSheets({
         />
       )}
       {/* "Players sheet redo" (PLAYERS_SHEET_REDO): the new look for everything that opens this sheet (the money cell and the gear's Players). Off: the old sheet, untouched. */}
-      {s && kind === 'roster' && (<PlayersSheet ctx={ctx} s={s} />)}
+      {s && kind === 'roster' && (<PlayersSheet ctx={ctx} s={s} remindSlot={remindSlot} />)}
       {s && kind === 'payments' && <PaymentsManager ctx={ctx} s={s} />}
       {s && kind === 'you_out' && <PlayersText ctx={ctx} s={s} />}
       {s && (kind === 'canceled' || kind === 'moved' || kind === 'moved_set') && <ChangeText ctx={ctx} s={s} canceled={kind === 'canceled'} askCourt={kind === 'moved'} />}

@@ -17,8 +17,6 @@
   --ps-amber-line: var(--warn-edge);
   --ps-blue: var(--info-fg);
   --ps-blue-line: var(--info-edge);
-  --ps-purple-fill: var(--fill);
-  --ps-purple-fill-ink: var(--ink);
   --ps-danger: var(--danger-fg);
   --ps-pop-shadow: 0 10px 28px color-mix(in srgb, var(--ink) 20%, transparent);
 }
@@ -42,37 +40,56 @@ html[data-theme='dark'] .ps {
   font-family: var(--body);
 }
 
-/* "1 of 3 paid · $14 each" and the purple Remind button. */
-.ps-summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+/* Zip 201: ONE top row (the date and time, Remind, ✕), no line under it, a small gap above. The row stays put while a long list scrolls. */
+.ps-sheet .sheet-head {
+  padding-top: 16px;
+  padding-bottom: 8px;
+  border-bottom: 0;
+  gap: 8px;
   flex-wrap: wrap;
-  gap: 8px 12px;
+  container-type: inline-size;
 }
-.ps-count {
-  margin: 0;
+.ps-sheet .sheet-head h2 {
+  flex: 1;
   min-width: 0;
-  font-size: 1.15rem;
-  line-height: 1.25;
+  /* One line on a 375 px phone too. */
+  font-size: clamp(1rem, 4.5vw, 1.15rem);
 }
-.ps-count b {
-  font-weight: 800;
+/* Very big text: the date gets the line to itself, Remind and the ✕ go under it, on the right. */
+@container (max-width: 17rem) {
+  .ps-sheet .sheet-head h2 {
+    flex-basis: 100%;
+    font-size: 1.15rem;
+  }
+  /* The ✕ follows Remind to the right edge. */
+  .ps-sheet .sheet-head .ps-remind {
+    margin-left: auto;
+  }
+  .ps-sheet .sheet-head .ps-head-slot:has(.ps-remind) ~ .icon-btn {
+    margin-left: 0;
+  }
 }
-.ps-each {
-  color: var(--ps-sub);
-  font-weight: 700;
-  white-space: nowrap;
+.ps-sheet .sheet-head .icon-btn {
+  flex: none;
+  margin-left: auto;
 }
+.ps-sheet .sheet-body {
+  padding-top: 8px;
+}
+/* The slot Remind is drawn into: no box of its own, so an empty one takes no room. */
+.ps-head-slot {
+  display: contents;
+}
+
 .ps-remind {
   flex: none;
   min-height: 44px;
-  padding: 0 22px;
+  padding: 0 15px;
   border: 0;
   border-radius: 999px;
-  background: var(--ps-purple-fill);
-  color: var(--ps-purple-fill-ink);
-  font: inherit;
+  background: var(--fill);
+  color: var(--ink);
+  font-family: var(--body);
   font-size: 1rem;
   font-weight: 800;
   cursor: pointer;

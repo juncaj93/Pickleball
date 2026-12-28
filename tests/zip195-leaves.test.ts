@@ -2,7 +2,7 @@
 //   B  they stay on the board, are never suggested for 1st, 2nd or Overachiever, and Edit awards can still pick them.
 //   C  their games are off, so the organizer is offered rounds to add (nothing is added by itself): with them everyone left plays about the same
 //      number of games, and the night still ends in time. The Pickup tourney too.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { leftFits, type LeftGame, leftMinutes, leftWants } from '../shared/leftRounds';
 import { overWinners } from '../shared/overachiever';
 import { books } from './zip58-world';
@@ -11,8 +11,20 @@ import { admin, begin, cardOf, quickOf, quickWorld, theRest } from './zip183-wor
 const PEOPLE = ['Alex', 'Blair', 'Casey', 'Devon', 'Emery', 'Frankie', 'Gale', 'Harper', 'Indy', 'Jules'];
 const MIN = 60_000;
 
+// Zip 201: who sits where (and so who leaves) follows the players' and the night's ids. Random ids made every run a different night, and the
+// night with the offered rounds a different one from the night without, so this file failed about half its runs. Each night now starts from
+// the same ids. SEED=1..n tries others.
+function sameIds() {
+  let x = (Number(process.env.SEED) || 1) * 7919;
+  const hex = (n: number) => Array.from({ length: n }, () => ((x = (x * 48271) % 2147483647) % 16).toString(16)).join('');
+  vi.spyOn(crypto, 'randomUUID').mockImplementation(() => `${hex(8)}-${hex(4)}-4${hex(3)}-8${hex(3)}-${hex(12)}`);
+}
+/** A shorter game is a quicker one (the site's own table: 20, 16 and 13 minutes to 11, 9 and 7). */
+const SHORTER: Record<number, number> = { 11: 1, 9: 0.8, 7: 0.65 };
+
 /** A Pickup Americano of 2 hours: somebody leaves after `after` games. `take`: Alex adds every round he is offered. */
 export async function night(n: number, courts: 1 | 2, take: boolean, o: { after?: number; leavers?: number; minutes?: number; onAsk?: (key: string) => void } = {}) {
+  sameIds();
   const ctx = await quickWorld({ names: PEOPLE.slice(0, n - 2), guests: { Blair: ['Sam', 'Billy'] }, courts });
   const { app } = ctx;
   const rest = theRest(ctx);
@@ -84,7 +96,7 @@ export async function night(n: number, courts: 1 | 2, take: boolean, o: { after?
     for (const p of gone) expect(on).not.toContain(p);
     const g = live[0];
     // The first round has its warm-up.
-    app.now += (((o.minutes ?? 12) + (g.round === 1 ? 10 : 0)) / live.length) * MIN;
+    app.now += (((o.minutes ?? 12) * (SHORTER[g.playTo] ?? 1) + (g.round === 1 ? 10 : 0)) / live.length) * MIN;
     const x = await tap({ action: 'score', num: g.num, a: g.playTo, b: (g.num * 3) % g.playTo, seen: g.stamp ?? '' });
     if (x.status === 409 && x.data.error === 'not_yet') {
       app.now += 5 * MIN;
@@ -96,7 +108,7 @@ export async function night(n: number, courts: 1 | 2, take: boolean, o: { after?
   }
   const t = await tourOf();
   const stay = t.rounds.players.map((p: any) => p.id).filter((p: string) => !gone.includes(p)).map((p: string) => plays.get(p) ?? 0);
-  const out = { ctx, id, t, tap, gone, added, asks, offers, first, rest, least: Math.min(...stay), most: Math.max(...stay), minutes: (app.now - started) / MIN };
+  const out = { ctx, id, t, tap, gone, added, asks, offers, first, rest, count, least: Math.min(...stay), most: Math.max(...stay), minutes: (app.now - started) / MIN };
   if (process.env.MODEL_LOG) console.log(`${n}p ${courts}c take=${take} left=${gone.length}: ${out.least} to ${out.most} games, ${Math.round(out.minutes)} min, ${added} added`);
   return out;
 }
@@ -109,7 +121,8 @@ describe('C: a player leaves, and rounds are offered to make up for the games th
     // The same words and tap as every "Add a round".
     if (yes.first) expect(yes.first).toMatchObject({ kind: 'round' });
     expect(yes.least).toBeGreaterThanOrEqual(no.least);
-    if (yes.added) expect(yes.minutes, 'more of the court time is played').toBeGreaterThan(no.minutes);
+    // (Games, not minutes: an added round can come with shorter games, so the night need not last longer.)
+    if (yes.added) expect(yes.count, 'more games are played').toBeGreaterThan(no.count);
     // (The courts close at 130 minutes: it began 10 minutes early.)
     expect(yes.minutes, 'it ends in time').toBeLessThanOrEqual(130);
     expect(yes.asks, 'to 9, then to 7 at most').toBeLessThanOrEqual(2);

@@ -192,15 +192,16 @@ async function main() {
           });
   }
 
-  await check('the layout: header, "1 of 3 paid · $14 each" with Remind, one grey "Reese declined" line, ONE card of rows, Add someone (closed, then chips); Alex (the host) is first as "Alex (you)" (Zip 133: his row holds Add a guest)', async () => {
+  await check('the layout: one top row (date and time, Remind, X; Zip 201), one grey "Reese declined" line, ONE card of rows, Add someone (closed, then chips); Alex (the host) is first as "Alex (you)" (Zip 133: his row holds Add a guest)', async () => {
     const { ctx, page } = await openAdmin();
     await openByMoneyCell(page, g1.id);
     const dlg = sheet(page);
-    assert((await dlg.locator('h2').first().innerText()) === 'Players · Thu, Nov 12', await dlg.locator('h2').first().innerText());
+    const title = async () => (await dlg.locator('h2').first().innerText()).replace(/\s+/g, ' ').trim();
+    assert(/^Players list for Thu, Nov 12 · \d{1,2}:\d{2} [AP]M$/.test(await title()), await title());
+    assert((await dlg.locator('h2 .sr-only').innerText()).trim() === 'Players list for', 'the screen reader words');
     assert((await dlg.getByRole('button', { name: 'Close' }).count()) === 1, 'the X');
-    const summary = (await dlg.locator('[data-ps-summary] .ps-count').innerText()).replace(/\s+/g, ' ');
-    assert(summary === '1 of 3 paid · $14 each', summary);
-    assert((await dlg.locator('[data-ps-remind]').innerText()) === 'Remind', 'Remind');
+    assert(!/\d of \d paid|\$14 each|Nobody to pay/.test(await dlg.innerText()), 'the old summary line is still there');
+    assert((await dlg.locator('.sheet-head [data-ps-remind]').innerText()) === 'Remind', 'Remind in the top row');
     assert((await dlg.locator('[data-ps-declined]').innerText()).replace(/\s+/g, ' ') === 'Reese declined', await dlg.locator('[data-ps-declined]').innerText());
     assert((await dlg.locator('[data-ps-declined] button, [data-ps-declined] a').count()) === 0, 'no button on the notice');
     assert((await dlg.locator('ul[data-ps-list]').count()) === 1, 'one card');
@@ -269,7 +270,7 @@ async function main() {
     await page.waitForTimeout(800);
     const line = (await row(page, 'Vic').locator('[data-ps-paid-line]').innerText()).replace(/\s+/g, ' ');
     assert(/^You marked it paid · \d{1,2}:\d{2}/.test(line), line);
-    assert(/^2 of 3 paid/.test((await sheet(page).locator('.ps-count').innerText()).replace(/\s+/g, ' ')), 'summary follows');
+    assert((await sheet(page).locator('[data-ps-paid-chip]').count()) === 2, 'two of three rows read paid');
     await ctx.close();
   });
 
@@ -293,7 +294,7 @@ async function main() {
     const b = await openAdmin();
     await openByMoneyCell(b.page, g1.id);
     assert((await sheet(b.page).locator('[data-ps-remind]').count()) === 0, 'Remind with nobody owing');
-    assert(/^3 of 3 paid/.test((await sheet(b.page).locator('.ps-count').innerText()).replace(/\s+/g, ' ')), 'all paid');
+    assert((await sheet(b.page).locator('[data-ps-paid-chip]').count()) === 3 && (await sheet(b.page).locator('[data-ps-owes-line]').count()) === 0, 'all paid');
     await b.ctx.close();
   });
 
@@ -389,7 +390,7 @@ async function main() {
     await page.keyboard.press('Escape');
     await openByMoneyCell(page, g1.id);
     await page.locator('dialog.sheet[open] [data-players-sheet]').waitFor();
-    assert(/^Players · Thu, Nov 12$/.test((await sheet(page).locator('h2').first().innerText()).trim()), 'title');
+    assert(/^Players list for Thu, Nov 12 · /.test((await sheet(page).locator('h2').first().innerText()).replace(/\s+/g, ' ').trim()), 'title');
     await ctx.close();
     // Nothing else opens a roster sheet.
     const src = ['GameMenu', 'CardR2', 'Sessions', 'HomeRow', 'PastCard', 'HomeV2'].map((f) => readFileSync(path.join(ROOT, `src/pages/admin/${f}.tsx`), 'utf8')).join('');

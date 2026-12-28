@@ -645,3 +645,6 @@ SPEED GUARD (Zip 143, Dec 9): `npm test` fails if admin Home goes above 3 databa
 - Edit game and Add game share one card: Date | Court, then Start | Length. No End box. Length is one box ("2 hr", "$14 each"); a tap opens the choices in a row under it and a pick closes them. "+ 2nd court" / "Back to 1" sit on the Court label line; 2 courts show two boxes. Then Label (Add game: Note) and the two pinned buttons. It fits 420 x 912 without scrolling. A started game looks the same with date, start and length locked.
 - "Mark booked" is the by-hand backup, in the game's gear menu only while the booking is missing: not booked, booking window open, not canceled, not started. Same court-status call as before, with Undo.
 - Tests: e2e/zip200.cjs.
+
+## Players popup: one top row (Zip 201, Alex, Dec 28, 2026)
+- The admin Players sheet (the $ button on a game) has one top row: the game's date and time ("Tue, Dec 29 · 7:30 PM"), Remind (only when someone owes), X. No "Players ·" bar, no line under it, no "x of y paid · $14 each" and no "Nobody to pay yet". A canceled or closed game keeps its "View only" / "Closed." line. A screen reader hears "Players list for" first. The row stays put while the list scrolls.
