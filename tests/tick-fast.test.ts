@@ -15,6 +15,8 @@ describe('the tick speed-up changes nothing', () => {
     // tick-golden.json was written by the code before Zip 195, with "Texts and alerts, round 2" on as on live (its words and times
     // are the only ones now). It covers
     // the Sun Nov 1 clock change, 7:00, 7:30 and 8:00 PM games, a game with no court and more.
+    // Dec 29, 2026 (Alex): the checklist's "Cancel the court" became "Cancel court". Only the two card fingerprints were recomputed: with
+    // those words put back they matched the old ones exactly, and no alert line moved (golden-wording.test.ts keeps proving it).
     expect(sweep()).toEqual(golden.noMarks);
     expect(sweep(SCENARIO, MARKS)).toEqual(golden.withMarks);
   });

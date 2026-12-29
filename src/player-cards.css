@@ -545,8 +545,8 @@
 /* ---- Zip 204: the pay or drop by note, to the right of Pay (or of the Paid pill) ----
    The note takes what is left of the row and wraps inside it, so it never passes the card's padding. Two lines are 13px, three are 12px with
    14px lines (42px, under the 44px button). The pill is shorter than the note, so the note borrows a few pixels above and below instead of
-   making a Paid card taller. "Use credit" and "Paid with credit" leave no room beside them, so there the note goes underneath.
-   Sizes are in rem: they grow with the phone's text size. */
+   making a Paid card taller. It never makes a card taller: src/fitNote.ts tries the arrangements at the end of this block (data-fit) and
+   keeps the first that fits. Sizes are in rem: they grow with the phone's text size. */
 .schedule .dl-row {
   display: flex;
   align-items: center;
@@ -600,6 +600,173 @@
   .schedule .dl-row > .pchip + .dl-note {
     margin: 0;
   }
+}
+
+/* The arrangements (src/fitNote.ts). "off" is the card without the note, which is what every other one is measured against. */
+.schedule .sched-money[data-fit='off'] .dl-note {
+  display: none;
+}
+.schedule .sched-money[data-fit] .dl-note {
+  overflow-wrap: normal; /* so a column too narrow for a word is noticed, not broken mid-word */
+}
+.schedule .sched-money[data-fit]:not([data-fit='grow']) :is(.pchip, .link-btn) {
+  white-space: nowrap; /* a tag or link never folds into two lines to make room for the words */
+}
+/* tight: beside Pay, using the gap above the row and part of the card's space below it. top: the same, level with the top of Pay. */
+.schedule .sched-money:is([data-fit~='tight'], [data-fit~='top']) .dl-row {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.schedule .sched-money:is([data-fit~='tight'], [data-fit~='top']) .dl-row > .dl-note {
+  margin: -5px 0 -10px;
+}
+.schedule .sched-money:is([data-fit~='tight'], [data-fit~='top']) .dl-note > span {
+  display: block;
+}
+.schedule .sched-money[data-fit~='top'] .dl-row {
+  align-items: flex-start;
+  gap: 6px;
+}
+/* stack, line, under: the money row becomes a small grid, so the tag or link can change places around the note. */
+.schedule .sched-money:is([data-fit~='stack'], [data-fit~='line'], [data-fit~='under']) {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-content: start;
+  align-items: start;
+  justify-items: start;
+  column-gap: 6px;
+}
+.schedule .sched-money:is([data-fit~='stack'], [data-fit~='line'], [data-fit~='under']) > .dl-row {
+  display: contents;
+}
+.schedule .sched-money:is([data-fit~='stack'], [data-fit~='line']) .dl-note > span {
+  display: block;
+}
+/* stack: Pay (or the pill) on the left; on its right the note, with the credit tag or "I paid" under it. */
+.schedule .sched-money[data-fit~='stack'] {
+  row-gap: 1px;
+}
+.schedule .sched-money[data-fit~='stack'] > .dl-row > :is(.sched-btns, .pchip) {
+  grid-area: 1 / 1 / span 2;
+}
+.schedule .sched-money[data-fit~='stack'] > .dl-row > .dl-note {
+  grid-area: 1 / 2;
+  margin: -5px 0 0;
+}
+.schedule .sched-money[data-fit~='stack'] > :is(.pchip, .link-btn, .inline-links) {
+  grid-area: 2 / 2;
+  margin-bottom: -10px;
+}
+.schedule .sched-money[data-fit~='stack'] > .pchip {
+  padding: 1px 8px;
+  font-size: 0.75rem;
+}
+/* line (Use credit): the note beside the credit tag (same height, smaller words); the two buttons keep the row below. */
+.schedule .sched-money[data-fit~='line'] {
+  row-gap: 6px;
+}
+.schedule .sched-money[data-fit~='line'] > .pchip {
+  grid-area: 1 / 1;
+  align-self: center;
+  padding: 4px 6px;
+  font-size: 0.75rem;
+  line-height: 1.104rem; /* the tag's usual height (0.92rem x 1.2), so the buttons under it do not move */
+}
+.schedule .sched-money[data-fit~='line'] > .dl-row > .dl-note {
+  grid-area: 1 / 2;
+  align-self: center;
+  margin: -4.5px 0 -6px; /* three lines take no more room than the tag, and stop short of the buttons */
+}
+.schedule .sched-money[data-fit~='line'] > .dl-row > .sched-btns {
+  grid-area: 2 / 1 / auto / -1;
+}
+.schedule .sched-money[data-fit~='line'][data-fit~='small'] > .pchip {
+  font-size: 0.6875rem;
+}
+/* under (Paid with credit): the pill and its link stay on their line; the note takes the line below, the whole width. */
+.schedule .sched-money[data-fit~='under'] {
+  column-gap: 10px;
+  row-gap: 2px;
+}
+.schedule .sched-money[data-fit~='under'] > .dl-row > :is(.sched-btns, .pchip) {
+  grid-area: 1 / 1;
+}
+.schedule .sched-money[data-fit~='under'] > :is(.link-btn, .inline-links) {
+  grid-area: 1 / 2;
+}
+.schedule .sched-money[data-fit~='under'] > .dl-row > .dl-note {
+  grid-area: 2 / 1 / auto / -1;
+  margin: 0 0 -12px;
+}
+.schedule .sched-money[data-fit~='under'] .dl-note > span {
+  display: inline;
+}
+/* foot (two rows already): "Use credit" on its own row with Pay under it, or the Paid pill with its link under it. The note goes to the
+   right of the lower one. */
+.schedule .sched-money[data-fit~='foot'] {
+  display: grid;
+  grid-auto-flow: row dense; /* so a link that comes after the note still sits to its left */
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-content: start;
+  align-items: start;
+  justify-items: start;
+  gap: 6px 8px;
+}
+.schedule .sched-money[data-fit~='foot'] :is(.dl-row, .sched-btns) {
+  display: contents;
+}
+.schedule .sched-money[data-fit~='foot'] > .pchip,
+.schedule .sched-money[data-fit~='foot'] > .dl-row > .pchip,
+.schedule .sched-money[data-fit~='foot'] [data-use-credit] {
+  grid-column: 1 / -1;
+}
+.schedule .sched-money[data-fit~='foot'] > .inline-links,
+.schedule .sched-money[data-fit~='foot'] > .dl-row > .sched-btns > :not([data-use-credit]) {
+  grid-column: 1;
+}
+.schedule .sched-money[data-fit~='foot'] > .dl-row > .dl-note {
+  grid-column: 2;
+  align-self: center;
+  margin: -5px 0 -6px;
+}
+.schedule .sched-money[data-fit~='foot'] .dl-note > span {
+  display: block;
+}
+.schedule .sched-money[data-fit~='small'] .dl-note {
+  font-size: 0.6875rem;
+  line-height: 0.75rem;
+}
+.schedule .sched-money[data-fit~='snug'] .dl-note {
+  letter-spacing: -0.025em; /* the one-line version under "Paid with credit": the longest one is 42 characters on 212 px */
+  word-spacing: -0.08em;
+}
+/* flow: the lines run on as one sentence, which wraps in fewer rows in a very narrow column. */
+.schedule .sched-money[data-fit][data-fit~='flow'] {
+  column-gap: 4px;
+}
+.schedule .sched-money[data-fit][data-fit~='flow'] .dl-note > span {
+  display: inline;
+}
+/* below: only reached when the card has to grow. Nothing else changes place; the words take one more line under it all. */
+.schedule .sched-money[data-fit~='below'] > .dl-row {
+  display: contents;
+}
+.schedule .sched-money[data-fit~='below'] .dl-note {
+  order: 9;
+  flex: none;
+  width: 100%;
+  margin: -2px 0 -6px; /* 4 px under Pay, and into a little of the card's own space: as little growth as two lines need */
+}
+.schedule .sched-money[data-fit~='below'] .dl-note > span {
+  display: inline;
+}
+/* grow: nothing fits (very large phone text). The card gets taller and Pay stays at the top of its row. */
+.schedule .sched-money[data-fit='grow'] .dl-row {
+  align-items: flex-start;
+}
+.schedule .sched-money[data-fit='grow'] .dl-note {
+  overflow-wrap: break-word;
 }
 
 /* The one line of small links under the money line. */

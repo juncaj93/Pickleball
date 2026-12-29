@@ -346,11 +346,11 @@ function cancelTask(s: TaskSession, nowMs: number, marks: Marks, o: TaskOptions)
   const steps: TaskStep[] = [
     {
       id: 'court',
-      label: 'Cancel the court',
+      label: 'Cancel court',
       done: courtDone,
       enabled: true,
       buttons: [
-        { id: 'court-link', label: 'Cancel the court', action: { type: 'link', href: o.links.cancel } },
+        { id: 'court-link', label: 'Cancel court', action: { type: 'link', href: o.links.cancel } },
         { id: 'court-done', label: 'Court canceled', action: { type: 'mark', mark: 'court_canceled' } },
       ],
     },

@@ -130,10 +130,10 @@ export function secondCourtDown(courts: number | null | undefined, before: numbe
   return courts === 2 && before >= TWO_COURT_SEATS && after < TWO_COURT_SEATS;
 }
 
-/** "Tue, Dec 22 is down to 7. Cancel the second court and tell the group." (no names, no links, no money). */
+/** "Tue, Dec 22 is down to 7. Cancel second court and tell the group." (no names, no links, no money). */
 export function secondCourtDownMessage(startsAt: string, inCount: number, tz: string): string {
-  return `${formatShortDate(startsAt, tz)} is down to ${inCount}. Cancel the second court and tell the group.`;
+  return `${formatShortDate(startsAt, tz)} is down to ${inCount}. Cancel second court and tell the group.`;
 }
 
 /** Zip 172: the extra line on the night-before Telegram for a 2-court game under 8. */
-export const SECOND_COURT_NIGHT_LINE = 'Still under 8. Cancel the second court?';
+export const SECOND_COURT_NIGHT_LINE = 'Still under 8. Cancel second court?';

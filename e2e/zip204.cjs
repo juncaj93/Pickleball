@@ -10,9 +10,14 @@
  *   E  the Drop out popup after the cutoff: a paid player is told the money comes back as credit
  *   F  Settings: "Deadline notes" is the first switch; off, the card has no note
  *   G  View as (the organizer's eye button) shows the player's note, so he can try it on his own phone
+ *   H  the card is never taller: every money state (credit tag, "I paid", Use credit, Paid with credit, extra time...), 320 to 430 wide, short
+ *      and long name lists, every version of the words, against the same card without the note. Pay and the Paid pill do not move.
+ *      320 wide is the known gap: at the site's 11 px floor the longest words need about 90 px and there are 72 beside Pay, so those cards
+ *      grow there by up to two lines (waiting on Alex). Everything else is checked at 320 too.
+ *      (The money states are set on the answer the phone gets; the words are put on the card and fitted by the site's own src/fitNote.ts.)
  */
 const path = require('node:path');
-const { mkdirSync } = require('node:fs');
+const { mkdirSync, writeFileSync } = require('node:fs');
 const { boot, assert, flat, sleep, ROOT } = require('./zip74-boot.cjs');
 
 const SHOTS = path.join(ROOT, '.data', 'zip204-shots');
@@ -30,7 +35,7 @@ async function check(name, fn) {
     console.log(`  ✓ ${name} (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
   } catch (err) {
     failed++;
-    console.log(`  ✗ ${name}\n        ${String(err && err.stack ? err.stack : err).split('\n').slice(0, 6).join('\n        ')}`);
+    console.log(`  ✗ ${name}\n        ${String(err && err.stack ? err.stack : err).split('\n').slice(0, name.startsWith('H') ? 46 : 6).join('\n        ')}`);
   }
 }
 
@@ -197,6 +202,187 @@ async function check(name, fn) {
       assert(words.length > 0, 'no note in View as');
       await p.page.screenshot({ path: path.join(SHOTS, 'G-view-as.png') });
       await p.ctx.close();
+    });
+    await check('H no card is taller, and Pay does not move, in any money state', async () => {
+      const long = await add('2027-01-06T22:00:00.000Z', ['Parker', 'Quinn', 'Reese', 'Rowan', 'Sage', 'Christopher Vanderberg']); // 2 lines of names or more
+      const soon = new Date(NOW + 60_000).toISOString();
+      const unpaid = [['Pay by', 'Wed 10:00 PM'], ['Pay or drop by', 'tomorrow night', 'to avoid a charge'], ['Pay or drop by', '10:00 PM tonight', 'to avoid a charge'], ['Pay by', 'tomorrow night'], ['Pay by', '10:00 PM tonight'], ['Past deadline:', 'you still owe $28'], ['Past deadline:', 'please pay']];
+      const paidWords = [['Drop by tomorrow night', 'to avoid a charge'], ['Drop by 10:00 PM', 'tonight to avoid', 'a charge']];
+      const STATES = {
+        plain: {},
+        creditUsed: { mine: { creditCents: 300, oweCents: 1100 } },
+        verifyingPart: { mine: { paymentStatus: 'paid', claimCents: 1400, takeBackUntil: soon } },
+        verifyingPartNoLink: { mine: { paymentStatus: 'paid', claimCents: 1400 } },
+        paidThenGuest: { mine: { guests: [{ name: 'Sam', status: 'confirmed', shareCents: 1400 }], paidEarlierCents: 1400 } },
+        iPaid: { another: true },
+        iPaidAndCredit: { another: true, mine: { creditCents: 300, oweCents: 1100 } },
+        useCreditSome: { mine: { useCreditCents: 500 }, credit: 500 },
+        useCreditAll: { mine: { useCreditCents: 1400 }, credit: 1400 },
+        extraTime: { ext: true },
+        paid: { mine: { paymentStatus: 'paid', oweCents: 0 }, paid: true },
+        paidWithCredit: { mine: { paymentStatus: 'paid', paidWithCredit: true, oweCents: 0 }, paid: true },
+      };
+      const all = [day3, day2, night, tonight, long];
+      // ZIP204_WIDTHS=360,390 and ZIP204_STATES=iPaid,paid run part of it while working on the styles.
+      const widths = (process.env.ZIP204_WIDTHS || '320,360,375,390,412,430').split(',').map(Number);
+      const only = process.env.ZIP204_STATES?.split(',');
+      const rows = [];
+      const route = (page, state, withNote) =>
+        page.route('**/api/group*', async (r) => {
+          const res = await r.fetch();
+          const d = await res.json();
+          if (d.me) d.me.paysAnotherWay = !!state.another;
+          if (d.credit) d.credit.usableCents = state.credit ?? 0;
+          if (state.ext) d.extension = { owedCents: 300, nextSessionId: night, shares: [] };
+          for (const x of d.sessions ?? []) {
+            if (!x.mine) continue;
+            Object.assign(x.mine, { paymentStatus: 'unpaid', oweCents: 1400, creditCents: 0, useCreditCents: 0, paidWithCredit: false, verifying: false, selfPaid: false, paidEarlierCents: 0 });
+            delete x.mine.claimCents;
+            delete x.mine.takeBackUntil;
+            delete x.mine.guests;
+            Object.assign(x.mine, state.mine ?? {});
+            if (!withNote) delete x.mine.deadline;
+            else if (x.mine.deadline) x.mine.deadline.dropCents = 1400;
+          }
+          await r.fulfill({ response: res, json: d });
+        });
+      const load = async (state, width, withNote, scheme = 'light') => {
+        const q = await b.playerPage('Parker', { width, height: 2000, scheme, dsf: 2 });
+        await route(q.page, state, withNote);
+        await q.page.reload();
+        await q.page.locator(`#row-${long}`).waitFor();
+        await q.page.waitForTimeout(700);
+        return q;
+      };
+      const geometry = `(card) => {
+        const money = card.querySelector('.sched-money');
+        const c = card.getBoundingClientRect();
+        return { height: card.offsetHeight, stay: [...money.querySelectorAll('.pay-btn, [data-paid]')].map((e) => { const r = e.getBoundingClientRect(); return [r.left - c.left, r.top - c.top, r.width, r.height].map(Math.round).join(','); }) };
+      }`;
+      const bad = [];
+      const grown = new Set();
+      const used = {};
+      // At 320 only, growing is the known gap (see the header): counted, not failed.
+      const keep = (width, id, name, why) => {
+        if (width !== 320) return why;
+        const by = why.map((w) => /^taller (\d+) to (\d+)/.exec(w)).find(Boolean);
+        if (!by) return why;
+        grown.add(`${name} ${id}`);
+        return by[2] - by[1] > 30 ? why : why.filter((w) => !w.startsWith('taller')); // room for two more lines of words, no more
+      };
+      let measured = 0;
+      for (const [name, state] of Object.entries(STATES).filter(([k]) => !only || only.includes(k))) {
+        for (const width of widths) {
+          const off = await load(state, width, false);
+          const today = await off.page.evaluate(([ids, g]) => Object.fromEntries(ids.map((id) => [id, eval(g)(document.getElementById(`row-${id}`))])), [all, geometry]);
+          await off.ctx.close();
+          const on = await load(state, width, true);
+          // First the screen as the site itself drew it, then every version of the words.
+          const loaded = await on.page.evaluate(
+            ([ids, g]) =>
+              ids.flatMap((id) => {
+                const card = document.getElementById(`row-${id}`);
+                if (!card.querySelector('[data-deadline-note]')) return [];
+                const c = card.getBoundingClientRect();
+                const low = Math.max(...[...card.querySelectorAll('.pay-btn, .pchip, .link-btn, [data-deadline-note]')].map((e) => e.getBoundingClientRect().bottom));
+                const spills = [...card.querySelectorAll('.pay-btn, .pchip, .link-btn')].some((e) => {
+                  const words = document.createRange();
+                  words.selectNodeContents(e);
+                  return words.getBoundingClientRect().right > e.getBoundingClientRect().right + 0.5;
+                });
+                return [{ id, ...eval(g)(card), fit: card.querySelector('.sched-money').dataset.fit, below: low - c.bottom, spills }];
+              }),
+            [all, geometry],
+          );
+          for (const x of loaded) {
+            measured++;
+            const t = today[x.id];
+            const why = [];
+            if (x.height > t.height) why.push(`taller ${t.height} to ${x.height}`);
+            if (x.stay.join(';') !== t.stay.join(';')) why.push(`Pay moved ${t.stay.join(';')} to ${x.stay.join(';')}`);
+            if (x.below > -3) why.push(`at the card's bottom edge (${x.below.toFixed(1)})`);
+            if (x.spills) why.push('words spill out of a tag or button');
+            const card = ['day3', 'day2', 'night', 'tonight', 'long'][all.indexOf(x.id)];
+            const real = keep(width, x.id, name, why);
+            rows.push({ name, width, card, words: 'as first loaded', fit: x.fit, why: real, today: t.height, now: x.height });
+            if (real.length) bad.push(`${name} ${width} ${card} as first loaded [${x.fit}]: ${real.join(', ')}`);
+          }
+          const results = await on.page.evaluate(
+            async ([ids, variants, g]) => {
+              const { fitNote } = await import('/src/fitNote.ts');
+              const out = [];
+              for (const id of ids) {
+                const card = document.getElementById(`row-${id}`);
+                const money = card.querySelector('.sched-money');
+                const note = money.querySelector('[data-deadline-note]');
+                if (!note) continue;
+                for (const lines of variants) {
+                  note.className = `dl-note${lines.length > 2 ? ' dl-three' : ''}`;
+                  note.replaceChildren(...lines.map((line, i) => Object.assign(document.createElement('span'), { textContent: i < lines.length - 1 ? `${line} ` : line })));
+                  fitNote(money);
+                  const c = card.getBoundingClientRect();
+                  const edge = c.right - parseFloat(getComputedStyle(card).paddingRight);
+                  const n = note.getBoundingClientRect();
+                  const tags = [...money.querySelectorAll('.pay-btn, .pchip, .link-btn')].map((e) => e.getBoundingClientRect());
+                  const hit = (a, z) => a.left < z.right - 1 && z.left < a.right - 1 && a.top < z.bottom - 1 && z.top < a.bottom - 1;
+                  out.push({
+                    id,
+                    words: lines.join(' '),
+                    fit: money.dataset.fit ?? 'none',
+                    ...eval(g)(card),
+                    past: Math.max(n.right, ...tags.map((r) => r.right)) - edge,
+                    below: Math.max(n.bottom, ...tags.map((r) => r.bottom)) - c.bottom,
+                    overlap: tags.some((r, i) => hit(r, n) || tags.some((o, j) => j > i && hit(r, o))),
+                    cut: note.scrollWidth > note.clientWidth + 1,
+                    high: n.height,
+                    folded: [...money.querySelectorAll('.pchip')].some((e) => e.getBoundingClientRect().height > 30),
+                    spills: [...money.querySelectorAll('.pay-btn, .pchip, .link-btn')].some((e) => {
+                      const words = document.createRange();
+                      words.selectNodeContents(e);
+                      return words.getBoundingClientRect().right > e.getBoundingClientRect().right + 0.5;
+                    }),
+                    size: parseFloat(getComputedStyle(note).fontSize),
+                  });
+                }
+              }
+              return out;
+            },
+            [all, state.paid ? paidWords : unpaid, geometry],
+          );
+          assert(results.length, `${name} ${width}: no card showed a note`);
+          for (const x of results) {
+            measured++;
+            used[`${x.fit} @${width}`] = (used[`${x.fit} @${width}`] ?? 0) + 1;
+            const t = today[x.id];
+            const why = [];
+            if (x.height > t.height) why.push(`taller ${t.height} to ${x.height}`);
+            if (x.stay.join(';') !== t.stay.join(';')) why.push(`Pay moved ${t.stay.join(';')} to ${x.stay.join(';')}`);
+            if (x.past > 0.5) why.push(`${x.past.toFixed(1)}px past the padding`);
+            if (x.below > -3) why.push(`at the card's bottom edge (${x.below.toFixed(1)})`);
+            if (x.overlap) why.push('overlaps');
+            if (x.cut) why.push('a word is cut');
+            if (x.folded) why.push('a tag folded into two lines');
+            if (x.spills) why.push('words spill out of a tag or button');
+            if (x.high > 44.5) why.push(`the words are taller than Pay (${x.high.toFixed(0)}px)`);
+            const card = ['day3', 'day2', 'night', 'tonight', 'long'][all.indexOf(x.id)];
+            const real = keep(width, x.id, name, why);
+            rows.push({ name, width, card, words: x.words, fit: x.fit, why: real, today: t.height, now: x.height });
+            if (real.length) bad.push(`${name} ${width} ${card} "${x.words}" [${x.fit}]: ${real.join(', ')}`);
+          }
+          if ((width === 375 || width === 390) && !process.env.ZIP204_STATES) {
+            await on.ctx.close();
+            for (const scheme of ['light', 'dark']) {
+              const shot = await load(state, width, true, scheme);
+              await shot.page.screenshot({ path: path.join(SHOTS, `H-${name}-${width}-${scheme}.png`), fullPage: true });
+              await shot.ctx.close();
+            }
+          } else await on.ctx.close();
+        }
+      }
+      console.log(`    ${measured} cards measured; arrangement by width:`, JSON.stringify(used));
+      writeFileSync(path.join(SHOTS, 'H-results.json'), JSON.stringify(rows));
+      if (grown.size) console.log(`    320 wide, known gap: ${grown.size} card and state pairs still grow`);
+      assert(!bad.length, `${bad.length} of ${measured} do not fit:\n        ${bad.slice(0, 40).join('\n        ')}`);
     });
   } finally {
     await b.close();

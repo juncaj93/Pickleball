@@ -71,7 +71,7 @@ const ZIP172 = [
   {
     stage: 'zip172_start',
     label: '172: two courts (start here)',
-    line: 'Two games with 2 courts. Tonight (or tomorrow 7:00 PM): Court 15+16, 8 in. View as Vic, Drop out: back on admin Home, the Telegram it would send (“… is down to 7. Cancel the second court and tell the group.”). In 2 days: 2 courts, no court numbers, 5 in: the cards say “2 courts”, no “If 6 play” note. Tap the stage again to put both back.',
+    line: 'Two games with 2 courts. Tonight (or tomorrow 7:00 PM): Court 15+16, 8 in. View as Vic, Drop out: back on admin Home, the Telegram it would send (“… is down to 7. Cancel second court and tell the group.”). In 2 days: 2 courts, no court numbers, 5 in: the cards say “2 courts”, no “If 6 play” note. Tap the stage again to put both back.',
   },
 ] as const;
 /** Zip 179 (🎾179.guests): up to 3 guests, and a guest after paying. The same three games as Zip 133 (server/zip133Test.ts). */

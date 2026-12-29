@@ -466,7 +466,7 @@ export const SECOND_COURT_WOULD_TASK = 'court2_down_would';
 export const SECOND_COURT_HOLD_MS = 10_000;
 
 /**
- * Zip 172: "Tue, Dec 22 is down to 7. Cancel the second court and tell the group." Sent once per crossing: the tap that crosses claims it
+ * Zip 172: "Tue, Dec 22 is down to 7. Cancel second court and tell the group." Sent once per crossing: the tap that crosses claims it
  * with ONE statement (a rate_events row written only when none was written in the last few seconds), so two drops at once send it once.
  * Not a player-caused alert for the hourly limit (no names, no links, and it must not be turned away). The preview never sends: it writes
  * a "would send" row instead (shown on admin Home). Never throws.

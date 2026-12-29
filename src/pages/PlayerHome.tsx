@@ -23,6 +23,7 @@ import { DROP_CHANGED, dropQuote } from '../../shared/dropQuote';
 import { failureWords } from '../instant';
 import { guestLine, hostDropText, removeGuestText } from '../../shared/guestSpot';
 import { deadlineNote } from '../../shared/deadlineNote';
+import { useFitNote } from '../fitNote';
 import '../guest-spot.css';
 import { MIN_PLAYERS } from '../../shared/spots';
 import { CashOutPrompt } from './CashOutPrompt';
@@ -2294,6 +2295,8 @@ function RowPay({
   // Zip 179 (Alex): paid, then a guest was added: the card keeps saying what is paid and Pay comes back for the rest.
   const claimShort = mine.paymentStatus === 'paid' && mine.claimCents !== undefined && mine.oweCents > 0;
   // Zip 204 "Deadline notes": the short note beside Pay, or beside the Paid pill (shared/deadlineNote.ts says which words, if any).
+  const moneyRef = useRef<HTMLDivElement>(null);
+  useFitNote(moneyRef);
   const noteLines =
     mine.deadline && !s.canceled
       ? deadlineNote({ info: mine.deadline, startsAt: s.startsAt, heads: s.confirmed.length, paid: mine.paymentStatus === 'paid' && !claimShort, owesCents: mine.oweCents, nowMs: Date.parse(g.now), tz: g.group.timezone })
@@ -2320,7 +2323,7 @@ function RowPay({
     // Alex answers); once confirmed the chip says "Paid" (no amount, Alex: Zip 169). "Paid with credit" is as it was.
     const verifying = mine.verifying === true && !mine.paidWithCredit;
     return (
-      <div className={`sched-money stacked${verifying ? ' vf-money' : ''}`}>
+      <div ref={moneyRef} className={`sched-money stacked${verifying ? ' vf-money' : ''}`}>
         {verifying ? (
           // (No pill while verifying, so no note: "Verifying payment" takes the whole row.)
           <Verifying right={<TakeBackLink until={mine.takeBackUntil} disabled={paid.busy || paid.blocked || credit.busy || credit.blocked} onTap={() => void paid.set(false)} />} />
@@ -2462,7 +2465,7 @@ function RowPay({
           }}
         />
       )}
-      <div className={`sched-money pay-line${cleanRow ? ' pay-clean' : ''}`} data-pay-row={cleanRow ? 'clean' : undefined}>
+      <div ref={moneyRef} className={`sched-money pay-line${cleanRow ? ' pay-clean' : ''}`} data-pay-row={cleanRow ? 'clean' : undefined}>
         {!cleanRow && paidChip}
         {!cleanRow && creditChip}
         {!cleanRow && chip}
