@@ -1,6 +1,6 @@
 /* Credit used automatically at I'm in, on a phone (fake data only):
  *   - full cover: "Paid with credit" at once, no Pay, on a booked game and on one with no court
- *   - part cover: "Credit $3 used", then "$11 due" and Pay only once the court is booked
+ *   - part cover: "$3 credit used", then "$11 due" and Pay only once the court is booked
  *   - the header credit chip goes down at once
  *   - a pending cash out: the small bottom question "Use the $10 you asked to cash out for this game?"
  *     (Use it / No, keep cash out), the organizer's Home card disappearing
@@ -191,18 +191,18 @@ async function main() {
   });
 
   console.log('Part cover');
-  await check('Ryan ($3) on a booked game: "Credit $3 used", Pay $11, one filled button', async () => {
+  await check('Ryan ($3) on a booked game: "$3 credit used", Pay $11, one filled button', async () => {
     const { ctx, page } = await player('Ryan', 'light', 390);
     await tapIn(page, nov3);
     const c = card(page, nov3);
     await c.locator('[data-credit-used]').waitFor();
-    assert(squash(await c.locator('[data-credit-used]').innerText()) === 'Credit $3 used', await c.locator('[data-credit-used]').innerText());
+    assert(squash(await c.locator('[data-credit-used]').innerText()) === '$3 credit used', await c.locator('[data-credit-used]').innerText());
     assert((await c.getByRole('link', { name: 'Pay $11 with Venmo' }).count()) === 1, 'Pay $11');
     assert((await greenButtons(c)) <= 1, 'more than one filled button');
     assert((await chipText(page)) === '', 'credit chip gone ($0 left)');
     await ctx.close();
   });
-  await check('Bartholomew ($3) on a game with no court: only "Credit $3 used"; no $11 due, no Pay until Court booked', async () => {
+  await check('Bartholomew ($3) on a game with no court: only "$3 credit used"; no $11 due, no Pay until Court booked', async () => {
     const { ctx, page } = await player('Bartholomew', 'light', 390);
     await tapIn(page, nov5);
     const c = card(page, nov5);

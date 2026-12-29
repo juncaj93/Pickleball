@@ -2348,11 +2348,11 @@ function RowPay({
     );
   }
   const left = mine.creditCents > 0;
-  // Credit already on the seat (used at sign-up, or with Use credit): its own small chip, even before a court is booked.
-  const creditChip = left && (
-    <span className="pchip chip-credit-used" data-credit-used>
-      <RollText text={`Credit ${formatPrice(mine.creditCents)} used`} />
-    </span>
+  // Credit already on the seat (used at sign-up, or with Use credit): a quiet line under the Pay row (Zip 209), even before a court is booked.
+  const creditLine = left && (
+    <p className="credit-used-line" data-credit-used>
+      <RollText text={`${formatPrice(mine.creditCents)} credit used`} />
+    </p>
   );
   const paidCents = claimShort ? (mine.claimCents ?? 0) : mine.guests?.length ? mine.paidEarlierCents : 0;
   const paidChip = paidCents > 0 && (
@@ -2370,8 +2370,8 @@ function RowPay({
     );
     return (
       <div className="sched-money stacked">
-        {creditChip}
         {useNow}
+        {creditLine}
         <span className="inline-links">{drop}</span>
       </div>
     );
@@ -2400,7 +2400,7 @@ function RowPay({
   const creditHint = showCredit && !left ? <span className="credit-hint sr-only">{creditHintText(mine.useCreditCents, g.credit.usableCents, mine.oweCents)}</span> : null;
   const payLabel = `Pay ${formatPrice(dueCents)}`;
   // Zip 166 (the clean money row): a Venmo payer who is not in a Use credit state has no amber "$14 due" chip (Pay says the amount), the
-  // blue "Credit $5 used" pill sits to the right of Pay, and there is no I paid on the card (the Pay sheet has its own). Only a player marked
+  // "$5 credit used" line sits under Pay (Zip 209), and there is no I paid on the card (the Pay sheet has its own). Only a player marked
   // "Pays another way" (Zip 160) keeps a quiet I paid, on the Pay row when it fits.
   const cleanRow = !!pay.url && !showCredit;
   const another = g.me?.paysAnotherWay === true;
@@ -2467,7 +2467,6 @@ function RowPay({
       )}
       <div ref={moneyRef} className={`sched-money pay-line${cleanRow ? ' pay-clean' : ''}`} data-pay-row={cleanRow ? 'clean' : undefined}>
         {!cleanRow && paidChip}
-        {!cleanRow && creditChip}
         {!cleanRow && chip}
         {creditHint}
         {withNote(
@@ -2478,8 +2477,8 @@ function RowPay({
           showCredit,
         )}
         {cleanRow && paidChip}
-        {cleanRow && creditChip}
         {cleanRow && iPaid}
+        {creditLine}
       </div>
       <div className={`sched-links inline-links${extCents > 0 ? ' xt-incl-row' : ''}`}>
         {!cleanRow && iPaid}

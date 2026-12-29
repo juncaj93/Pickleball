@@ -602,6 +602,21 @@
   }
 }
 
+/* Zip 209: "$3 credit used", a plain quiet line on its own row under Pay, in the note's color and weight. */
+.schedule .credit-used-line {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1rem;
+  color: var(--ink-2);
+}
+/* Last on the money row, the whole width, in the flex row and in every fitNote grid. */
+.schedule .sched-money.pay-line > .credit-used-line {
+  order: 10;
+  flex: 0 0 100%;
+  grid-column: 1 / -1;
+}
+
 /* The arrangements (src/fitNote.ts). "off" is the card without the note, which is what every other one is measured against. */
 .schedule .sched-money[data-fit='off'] .dl-note {
   display: none;

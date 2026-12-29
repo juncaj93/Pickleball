@@ -456,11 +456,11 @@ async function main() {
       const foot = page.locator('article.sched .sched-body', { hasText: 'Pay $9' }).first();
       await foot.waitFor();
       assert((await foot.locator('[data-use-credit]').count()) === 0, 'Use credit still shows');
-      // Zip 166: the clean money row: Pay $9 (no I paid on the card, no amber chip); the credit on the seat is the "Credit $5 used" pill beside it.
+      // Zip 166: the clean money row: Pay $9 (no I paid on the card, no amber chip); the credit on the seat is the "$5 credit used" line under it.
       assert((await foot.getByRole('button', { name: 'I paid' }).count()) === 0, 'I paid is gone from the card');
       const card = page.locator('article.sched', { hasText: 'Pay $9' }).first();
       const used = squash(await card.locator('[data-credit-used]').innerText());
-      assert(used === 'Credit $5 used' && (await card.locator('[data-owe]').count()) === 0, `after-credit chips: "${used}"`);
+      assert(used === '$5 credit used' && (await card.locator('[data-owe]').count()) === 0, `after-credit chips: "${used}"`);
     });
     await ctx.close();
   }

@@ -192,7 +192,7 @@ html[data-motion='on'] .sched.m-joined .tile-check svg path {
 html[data-motion='on'] .sched.m-fresh .pay-btn {
   animation: m-scale-in var(--t-ui) var(--ease-spring) backwards;
 }
-html[data-motion='on'] .sched.m-fresh .chip-credit-used {
+html[data-motion='on'] .sched.m-fresh .credit-used-line {
   animation: m-slide-in var(--t-ui) var(--ease-out) backwards;
 }
 html[data-motion='on'] .sched.m-paid .paid-tag {
