@@ -542,6 +542,26 @@
   border-radius: 12px;
   font-size: 1rem;
 }
+/* Zip 209: "$3 credit used" as a quiet second line inside Pay. The button grows with a long amount or large text and never clips. */
+.schedule .pay-btn.pay-two {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  min-width: 6.75rem;
+  min-height: 3.25rem;
+  padding-block: 0.5rem 0.4375rem;
+  line-height: 1.1875rem;
+  white-space: nowrap;
+}
+.schedule .pay-credit {
+  font-size: 0.65625rem;
+  font-weight: 500;
+  line-height: 0.875rem;
+  opacity: 0.72;
+}
+
 /* ---- Zip 204: the pay or drop by note, to the right of Pay (or of the Paid pill) ----
    The note takes what is left of the row and wraps inside it, so it never passes the card's padding. Two lines are 13px, three are 12px with
    14px lines (42px, under the 44px button). The pill is shorter than the note, so the note borrows a few pixels above and below instead of
@@ -600,21 +620,6 @@
   .schedule .dl-row > .pchip + .dl-note {
     margin: 0;
   }
-}
-
-/* Zip 209: "$3 credit used", a plain quiet line on its own row under Pay, in the note's color and weight. */
-.schedule .credit-used-line {
-  margin: 0;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  line-height: 1rem;
-  color: var(--ink-2);
-}
-/* Last on the money row, the whole width, in the flex row and in every fitNote grid. */
-.schedule .sched-money.pay-line > .credit-used-line {
-  order: 10;
-  flex: 0 0 100%;
-  grid-column: 1 / -1;
 }
 
 /* The arrangements (src/fitNote.ts). "off" is the card without the note, which is what every other one is measured against. */

@@ -52,7 +52,7 @@ function tidy(card: HTMLElement, money: HTMLElement, note: HTMLElement, stay: nu
   const names = card.querySelector('.sched-main')?.getBoundingClientRect();
   if (names && n.top < names.bottom - 0.5) return false;
   // Buttons, tags and links anywhere on the card (the line under the money row too): inside it, and none on top of another or of the words.
-  const shown = [...card.querySelectorAll('.pay-btn, .pchip, .link-btn, .xt-incl, .credit-used-line')].filter((el) => el.getBoundingClientRect().width > 0);
+  const shown = [...card.querySelectorAll('.pay-btn, .pchip, .link-btn, .xt-incl')].filter((el) => el.getBoundingClientRect().width > 0);
   if (!shown.every(holdsItsWords)) return false;
   const tags = shown.map((el) => el.getBoundingClientRect());
   return tags.every((r, i) => r.right <= right + 0.5 && r.bottom <= c.bottom - 3 && !touches(r, n) && tags.every((o, j) => j <= i || !touches(r, o)));

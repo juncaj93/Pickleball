@@ -2348,11 +2348,12 @@ function RowPay({
     );
   }
   const left = mine.creditCents > 0;
-  // Credit already on the seat (used at sign-up, or with Use credit): a quiet line under the Pay row (Zip 209), even before a court is booked.
-  const creditLine = left && (
-    <p className="credit-used-line" data-credit-used>
-      <RollText text={`${formatPrice(mine.creditCents)} credit used`} />
-    </p>
+  // Credit already on the seat (used at sign-up, or with Use credit). Zip 209: with a Pay button it is a small line inside Pay; with none
+  // (nothing due yet, or only I paid) it stays its own small chip.
+  const creditChip = left && (
+    <span className="pchip chip-credit-used" data-credit-used>
+      <RollText text={`Credit ${formatPrice(mine.creditCents)} used`} />
+    </span>
   );
   const paidCents = claimShort ? (mine.claimCents ?? 0) : mine.guests?.length ? mine.paidEarlierCents : 0;
   const paidChip = paidCents > 0 && (
@@ -2370,8 +2371,8 @@ function RowPay({
     );
     return (
       <div className="sched-money stacked">
+        {creditChip}
         {useNow}
-        {creditLine}
         <span className="inline-links">{drop}</span>
       </div>
     );
@@ -2399,20 +2400,21 @@ function RowPay({
   );
   const creditHint = showCredit && !left ? <span className="credit-hint sr-only">{creditHintText(mine.useCreditCents, g.credit.usableCents, mine.oweCents)}</span> : null;
   const payLabel = `Pay ${formatPrice(dueCents)}`;
+  const creditText = left && pay.url ? `${formatPrice(mine.creditCents)} credit used` : null;
   // Zip 166 (the clean money row): a Venmo payer who is not in a Use credit state has no amber "$14 due" chip (Pay says the amount), the
-  // "$5 credit used" line sits under Pay (Zip 209), and there is no I paid on the card (the Pay sheet has its own). Only a player marked
+  // credit on the seat reads inside Pay ("$5 credit used", Zip 209), and there is no I paid on the card (the Pay sheet has its own). Only a player marked
   // "Pays another way" (Zip 160) keeps a quiet I paid, on the Pay row when it fits.
   const cleanRow = !!pay.url && !showCredit;
   const another = g.me?.paysAnotherWay === true;
   // Always pay first when credit does not cover it; "I paid" stays for anyone who paid another way.
   const payBtn = pay.url ? (
     <a
-      className={showCredit ? outline : `${filled} pay-blue`}
+      className={`${showCredit ? outline : `${filled} pay-blue`}${creditText ? ' pay-two' : ''}`}
       href={pay.url}
       data-app-href={pay.appUrl ?? undefined}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label={`Pay ${formatPrice(dueCents)} with Venmo`}
+      aria-label={`Pay ${formatPrice(dueCents)} with Venmo${creditText ? `, ${creditText}` : ''}`}
       onClick={(e) => {
         if (g.paySheet) {
           e.preventDefault();
@@ -2432,6 +2434,11 @@ function RowPay({
       }}
     >
       {left || cleanRow ? <RollText text={payLabel} /> : 'Pay'}
+      {creditText && (
+        <span className="pay-credit" data-credit-used>
+          <RollText text={creditText} />
+        </span>
+      )}
     </a>
   ) : (
     <button className={showCredit ? outline : filled} disabled={busy} onClick={() => paid.set(true)}>
@@ -2467,6 +2474,7 @@ function RowPay({
       )}
       <div ref={moneyRef} className={`sched-money pay-line${cleanRow ? ' pay-clean' : ''}`} data-pay-row={cleanRow ? 'clean' : undefined}>
         {!cleanRow && paidChip}
+        {!cleanRow && !pay.url && creditChip}
         {!cleanRow && chip}
         {creditHint}
         {withNote(
@@ -2478,7 +2486,6 @@ function RowPay({
         )}
         {cleanRow && paidChip}
         {cleanRow && iPaid}
-        {creditLine}
       </div>
       <div className={`sched-links inline-links${extCents > 0 ? ' xt-incl-row' : ''}`}>
         {!cleanRow && iPaid}
