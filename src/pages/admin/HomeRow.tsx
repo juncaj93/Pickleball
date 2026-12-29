@@ -307,7 +307,13 @@ export function OpenRow({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSessionV
         )}
         {cancelToday && (
           <p className="r86-cancel-by" data-cancel-by>
-            Cancel the court by {cancelBy!.text}
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="8" cy="8" r="6.4" />
+              <path d="M8 4.6V8l2.3 1.5" />
+            </svg>
+            <span>
+              Cancel court by <b>{cancelBy!.text}</b>
+            </span>
           </p>
         )}
         {s.timeCheck && <ConfirmLine ctx={ctx} s={s} />}

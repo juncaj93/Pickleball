@@ -195,8 +195,32 @@ html[data-seat-dots] .hw-when .hw-balls .dots > .dot.dot {
 .hw-when > .hw-line {
   margin-top: 5px;
 }
-.hw-main > :is(.late-line, .hidden-tag, .r86-cancel-by) {
+.hw-main > :is(.late-line, .hidden-tag) {
   margin: 0;
+}
+/* Zip 206 (picture 4A): the court-cancel deadline, set apart by a dashed line the width of this column. 8px above the line (4 is the
+   column's own gap) and 8px under it. */
+.hw-main > .r86-cancel-by {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 4px 0 0;
+  padding-top: 8px;
+  border-top: 1px dashed color-mix(in srgb, var(--ink-2) 32%, transparent);
+  font-size: 0.86rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ink);
+}
+.r86-cancel-by svg {
+  flex: none;
+  width: 1.15em;
+  height: 1.3em;
+  color: var(--warn-edge);
+}
+.r86-cancel-by b {
+  font-weight: 800;
+  white-space: nowrap;
 }
 
 /* ---------- The open game's buttons: court 62, money 64, gear 40, all 42 tall, 6 px apart ---------- */

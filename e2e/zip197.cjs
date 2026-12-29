@@ -168,7 +168,7 @@ const states = (d) => [
       const p = await home({ all: true });
       const t = async (id) => flat(await row(p, id).innerText());
       const tonight = await t('tonight');
-      for (const w of ['TONIGHT', '7:30 PM', 'Bring water', 'Late drop Mo 2:30 PM, Jude 2:30 PM', 'Cancel the court by 7:30 AM', '3 of 5 confirmed', 'Text Dan', 'Text Christopher']) assert(tonight.includes(w), `${w}: ${tonight}`);
+      for (const w of ['TONIGHT', '7:30 PM', 'Bring water', 'Late drop Mo 2:30 PM, Jude 2:30 PM', 'Cancel court by 7:30 AM', '3 of 5 confirmed', 'Text Dan', 'Text Christopher']) assert(tonight.includes(w), `${w}: ${tonight}`);
       assert((await row(p, 'tonight').locator('a[href^="sms:"]').count()) === 2, 'the Text links');
       const tmrw = await t('tmrw');
       for (const w of ['TMRW', '10:30 AM', 'hours confirmed?', 'Yes', '3 going, 1 more needed', 'Edit', 'Cancel', 'Keep']) assert(tmrw.includes(w), `${w}: ${tmrw}`);
