@@ -191,13 +191,13 @@ async function main() {
   });
 
   console.log('Part cover');
-  await check('Ryan ($3) on a booked game: "Credit $3 used", Pay $11, one filled button', async () => {
+  await check('Ryan ($3) on a booked game: "$3 credit used" inside Pay $11, one filled button', async () => {
     const { ctx, page } = await player('Ryan', 'light', 390);
     await tapIn(page, nov3);
     const c = card(page, nov3);
     await c.locator('[data-credit-used]').waitFor();
-    assert(squash(await c.locator('[data-credit-used]').innerText()) === 'Credit $3 used', await c.locator('[data-credit-used]').innerText());
-    assert((await c.getByRole('link', { name: 'Pay $11 with Venmo' }).count()) === 1, 'Pay $11');
+    assert(squash(await c.locator('[data-credit-used]').innerText()) === '$3 credit used', await c.locator('[data-credit-used]').innerText());
+    assert((await c.getByRole('link', { name: 'Pay $11 with Venmo, $3 credit used' }).count()) === 1, 'Pay $11');
     assert((await greenButtons(c)) <= 1, 'more than one filled button');
     assert((await chipText(page)) === '', 'credit chip gone ($0 left)');
     await ctx.close();

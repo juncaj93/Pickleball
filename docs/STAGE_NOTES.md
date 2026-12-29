@@ -11277,3 +11277,14 @@ Time Travel bookmark 000044a2-00000000-0000514c-aa8cfe909b382014c35e75e814143ef1
 - LIVE Tue Dec 29, about 2:11 AM Eastern (override flag, no game on). Site d9a56dbc-cbee-4ea1-bfc0-af28a878197f (commit 2bbac74), rollback 1c2b09ea-cf65-4caa-9518-7017a426e580 (commit daca144, Zip 204 follow-up). No Worker deploy. Restore point export-20261229071042; Time Travel 000048f1-00000002-00005150-ed49494cfda3f6c1cfad0cb07c87b3a8.
 - Tests: full unit suite 6,071 passed, 13 skipped (before merging the Zip 204 follow-ups; 88 targeted tests after). Browser: zip197 10/10, zip204 13/13. No fresh reviewer (the zip said none).
 - Integrity checks (22 columns) all 0 before and after; deploy live check fine.
+
+## Zip 209: "$3 credit used" inside the Pay button (deployed Tue Dec 29, 2026, about 3:35 PM Eastern)
+
+- Player game cards: with a Pay button, the "Credit $3 used" pill is gone and the words are a small second line inside Pay (spoken label too).
+  Rows with no Pay button keep the pill; "Paid" and "Paid with credit" are unchanged.
+- Differences from the mock: the small line is 11px, not 10.5px (the Zip 78 floor); its opacity is 0.87 light and 0.78 dark, not 0.72
+  (to reach 4.5 to 1 contrast).
+- Deployment `2c20261a`; rollback to `d9a56dbc`. Time Travel bookmark `000049a0-00000000-00005150-c10727e397942d4759d23c2af1bad376`;
+  export `export-20261229202954` in pickleball-backups. No database change. Integrity checks all 0.
+- Tests: full unit suite run (6 failures from this change, fixed, those files and the card fit rerun green), browser zip166, auto-credit,
+  credit, zip204, zip12, gates 189 green.

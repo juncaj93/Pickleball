@@ -120,6 +120,7 @@
   --card-info-fg: #a8c7f4;
   /* The pictures' blue (#3b78c8) and gray (#8a948d) are 4.46:1 and 3.1:1 on white; these two are the nearest shades that reach 4.5:1. */
   --verify-blue: #3569b6;
+  --pay-credit-opacity: 0.87; /* Zip 209: the small line inside Pay, 4.5 to 1 or better */
   --vf-sub-ink: #687269;
   --vf-ring-dark: #3c4b52;
   --vf-link-on-card: #ffffff;
@@ -243,6 +244,7 @@
     --info-edge: #6fa3ea;
     --on-info: #0b1b30;
     --verify-blue: #6fa3ea;
+    --pay-credit-opacity: 0.78; /* Zip 209: the small line inside Pay, 4.5 to 1 or better */
     --vf-sub-ink: #8a948d;
     --danger-edge: #ff8f7e;
     --purple-fg: #c4afef;
@@ -311,6 +313,7 @@
   --info-edge: #6fa3ea;
   --on-info: #0b1b30;
   --verify-blue: #6fa3ea;
+  --pay-credit-opacity: 0.78; /* Zip 209: the small line inside Pay, 4.5 to 1 or better */
   --vf-sub-ink: #8a948d;
   --danger-edge: #ff8f7e;
   --purple-fg: #c4afef;

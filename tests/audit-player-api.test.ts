@@ -525,7 +525,7 @@ describe('2. Drop out', () => {
         } else if (potAfterDrop > 0) {
           expect(r).toMatchObject({ creditCents: potAfterDrop });
           expect(m.creditCents).toBe(potAfterDrop);
-          expect(text).toContain(`Credit $${potAfterDrop / 100} used`);
+          expect(text).toContain(court === 'booked' ? `$${potAfterDrop / 100} credit used` : `Credit $${potAfterDrop / 100} used`);
           if (court === 'booked') expect(text).toMatch(new RegExp(`Pay \\$${(PRICE - potAfterDrop) / 100}`));
         } else {
           expect(m.paymentStatus).toBe('unpaid');
@@ -725,19 +725,19 @@ describe('3. Payment states and buttons', () => {
     await books(w);
   });
 
-  it('part credit: "Credit $3 used", "$11 due", Pay $11; I paid records the whole $14', async () => {
+  it('part credit: "$3 credit used", "$11 due", Pay $11; I paid records the whole $14', async () => {
     const w = await world({ court: 'booked' });
     givePot(w, 'Casey', 300);
     const g = await on(w, '2026-11-03');
     await join(w, g.id, 'Casey');
     const v = await shown(w, 'Casey');
     const text = card(v, g.id);
-    expect(text).toContain('Credit $3 used');
+    expect(text).toContain('$3 credit used');
     expect(text).not.toContain('$11 due');
     expect(text).toContain('Pay $11');
     expect((await iPaid(w, g.id, 'Casey', true, 1100)).status).toBe(200);
     expect(seatRow(w, g.id, 'Casey')).toMatchObject({ payment_status: 'paid', payment_amount_cents: 1400 });
-    // Didn't pay? undoes only the cash: back to "Credit $3 used, $11 due".
+    // Didn't pay? undoes only the cash: back to "$3 credit used, $11 due".
     expect((await iPaid(w, g.id, 'Casey', false)).status).toBe(200);
     expect(await mine(w, 'Casey', g.id)).toMatchObject({ paymentStatus: 'unpaid', creditCents: 300, oweCents: 1100 });
     await books(w);
