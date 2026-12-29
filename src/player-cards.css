@@ -676,12 +676,12 @@
 .schedule .sched-money[data-fit~='line'] > .dl-row > .dl-note {
   grid-area: 1 / 2;
   align-self: center;
-  margin: -4px 0 -6px;
+  margin: -4.5px 0 -6px; /* three lines take no more room than the tag, and stop short of the buttons */
 }
 .schedule .sched-money[data-fit~='line'] > .dl-row > .sched-btns {
   grid-area: 2 / 1 / auto / -1;
 }
-.schedule .sched-money[data-fit~='line']:is([data-fit~='small'], [data-fit~='tiny']) > .pchip {
+.schedule .sched-money[data-fit~='line'][data-fit~='small'] > .pchip {
   font-size: 0.6875rem;
 }
 /* under (Paid with credit): the pill and its link stay on their line; the note takes the line below, the whole width. */
@@ -737,9 +737,9 @@
   font-size: 0.6875rem;
   line-height: 0.75rem;
 }
-.schedule .sched-money[data-fit~='tiny'] .dl-note {
-  font-size: 0.625rem;
-  line-height: 0.6875rem;
+.schedule .sched-money[data-fit~='snug'] .dl-note {
+  letter-spacing: -0.025em; /* the one-line version under "Paid with credit": the longest one is 42 characters on 212 px */
+  word-spacing: -0.08em;
 }
 /* flow: the lines run on as one sentence, which wraps in fewer rows in a very narrow column. */
 .schedule .sched-money[data-fit][data-fit~='flow'] {
@@ -747,15 +747,6 @@
 }
 .schedule .sched-money[data-fit][data-fit~='flow'] .dl-note > span {
   display: inline;
-}
-.schedule .sched-money[data-fit][data-fit~='micro'],
-.schedule .sched-money[data-fit~='top'][data-fit~='micro'] .dl-row {
-  column-gap: 4px;
-}
-.schedule .sched-money[data-fit~='micro'] .dl-note {
-  font-size: 0.5625rem;
-  line-height: 0.625rem;
-  letter-spacing: -0.02em;
 }
 /* grow: nothing fits (very large phone text). The card gets taller and Pay stays at the top of its row. */
 .schedule .sched-money[data-fit='grow'] .dl-row {

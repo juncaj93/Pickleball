@@ -11,11 +11,9 @@ import { type RefObject, useEffect, useLayoutEffect } from 'react';
  * nothing is pushed down. If none fits (very large phone text) the card grows instead, with Pay still where it was.
  */
 export const NOTE_FITS = [
-  'base', 'tight', 'tight small', 'stack', 'stack small', 'line', 'line small', 'under', 'under small', 'foot', 'foot small',
-  // The narrowest phones (320 wide): level with the top of Pay, or the words running on as one sentence.
-  'top tiny', 'stack tiny', 'stack flow tiny', 'line tiny', 'under tiny', 'foot tiny', 'foot flow tiny',
-  // Last resort, 320 wide: one size smaller still (9px), which keeps the longest wording to three lines.
-  'top micro', 'stack micro',
+  'base', 'tight', 'tight small', 'stack', 'stack small', 'line', 'line small', 'under', 'under small', 'under small snug', 'foot', 'foot small',
+  // Narrow phones: level with the top of Pay, or the words running on as one sentence. Never under 11 px (the site's floor, Zip 78).
+  'top small', 'stack flow small', 'foot flow small',
 ] as const;
 
 /** The things that must not move, as offsets from the card's corner. */

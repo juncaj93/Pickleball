@@ -11262,3 +11262,11 @@ Time Travel bookmark 000044a2-00000000-0000514c-aa8cfe909b382014c35e75e814143ef1
 - LIVE Mon Dec 28, 2026, about 7:40 PM Eastern (override flag, no game on; tonight's game was canceled). Site 4511c2d6-9e5b-4035-a46d-d2c7cab3bf12 (commit f6de444), rollback 67c38668-b58c-4c5f-a6fd-f2d5a02b3f2f (Zip 204). No Worker deploy. Restore point export-20261229003730; Time Travel 000048a3-00000000-00005150-296f2b5ff5125ac768fef62d4a88043d.
 - Tests: tsc clean; unit 6,071 passed, 13 skipped, 0 failed; after the last preview-seed edit, the 32 files that use it 556 passed. Browser: zip205 4, zip204 12, card-times, zip9, zip12, zip14, zip41, zip180, court, audit-player-look green. zip29: 275 passed, 42 failed, the same 42 on main before this zip (item 4a court button colors, item 4c TONIGHT band). zip204.cjs is not in e2e/suite.cjs.
 - Integrity checks (22, 8, 14 columns) all 0 before and after.
+
+## Zip 204 follow-up (the note never makes its card taller), Mon Dec 28, 2026. NOT DEPLOYED
+
+- On the branch `claude/festive-fermi-6tb9os` only. Live still runs the first Zip 204 look, where a card can grow.
+- src/fitNote.ts measures each card and picks an arrangement: from 360 wide up, no card grows and Pay and the Paid pill do not move, in every money state, at 11px or more.
+- Not deployed because 320-wide phones cannot fit the longest wording beside Pay at the site's 11px floor (Zip 78): those cards still grow (Pay does not move). Waiting on Alex: ship as is, allow 10px and 9px on 320 only (built in commit 1311fd6, every card fits), or drop the note there.
+- Very large phone text can still grow a card (seen at 125% on 360 wide and 150% on 430).
+- Tests: tsc clean; unit 6,071 passed, 13 skipped; build speed guard ok (player 187.0 kB of 188.6). Browser: zip204 13, zip181-sweep 525, zip205, card-times, zip9 green; before the 11px change also zip16, 23, 27, 30, 34, 38, 39, 42, 186, 188, zip12, pay-sheet, late-fees green. No database change.
