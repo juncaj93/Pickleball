@@ -944,7 +944,9 @@ export async function buildSmallPreview(
       await join('Vic', g);
       return g;
     };
-    const tomorrow = await mk(localAt(N + DAY, 19, 30), true);
+    const tomorrow = await mk(localAt(N + DAY, 19), true);
+    // Four in, so admin Home does not ask about a booked game that is short.
+    for (const n of ['Parker', 'Rowan']) await join(n, tomorrow);
     const twoDays = await mk(localAt(N + 2 * DAY, 19, 30), false);
     const nextWeek = await mk(localAt(N + 8 * DAY, 19, 30), false);
     const later = await mk(localAt(N + 15 * DAY, 10, 30), false);
