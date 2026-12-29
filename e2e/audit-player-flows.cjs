@@ -542,7 +542,7 @@ async function main() {
     await check('part credit: card shows "Credit $5 used" and Pay $9; Drop out says "$5 credit returned."; sent -> pot $5', async () => {
       const { ctx, page } = await open('Emery');
       const t = squash(await card(page, G[0]).innerText());
-      assert(/Credit \$5 used/.test(t) && /Pay \$9/.test(t), t);
+      assert(/\$5 credit used/.test(t) && /Pay \$9/.test(t), t); // (Zip 209: the words are inside Pay)
       await tapDrop(page, G[0]);
       const b = await waitBanner(page, /You dropped out/);
       assert(/You dropped out\. \$5 credit returned\./.test(b), b);

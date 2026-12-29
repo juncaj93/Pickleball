@@ -56,7 +56,9 @@ export function smallSwitchRows(nowMs: number, venueNow = false): string {
   const q = localParts(nowMs, TZ);
   const venueAt = venueNow ? at : new Date(zonedTimeToUtc(q.month === 1 ? q.year - 1 : q.year, q.month === 1 ? 12 : q.month - 1, 1, 0, 0, TZ)).toISOString();
   const rows = [...PREVIEW_SWITCHES_ON.filter((t) => !OFF_ON_LIVE.includes(t)), ...ZIP13_SWITCHES_ON, ...LATER_ON_LIVE, ...BUILDING_ON];
-  return [...new Set(rows)].map((task) => `INSERT INTO task_log (id, group_id, session_id, task, kind, at) SELECT 'preview-${task}', id, NULL, '${task}', 'mark', '${task === 'venue_alert_on' ? venueAt : at}' FROM groups;`).join('\n') + '\n';
+  // SEED_WITHOUT (a comma list, browser tests only): switches left off in the world built, for a script that tests the rule as it is without them.
+  const without = (typeof process === 'undefined' ? '' : (process.env.SEED_WITHOUT ?? '')).split(',');
+  return [...new Set(rows)].filter((t) => !without.includes(t)).map((task) => `INSERT INTO task_log (id, group_id, session_id, task, kind, at) SELECT 'preview-${task}', id, NULL, '${task}', 'mark', '${task === 'venue_alert_on' ? venueAt : at}' FROM groups;`).join('\n') + '\n';
 }
 
 /**

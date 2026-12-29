@@ -65,7 +65,8 @@ async function main() {
   const dbFile = path.join(ROOT, '.data', `zip31-${PORT}.sqlite`);
   mkdirSync(path.join(ROOT, '.data'), { recursive: true });
   rmSync(dbFile, { force: true });
-  const seeded = spawnSync('npx', ['vite-node', 'scripts/load-small-local.ts', '--', dbFile, SEED_ISO], { cwd: ROOT, encoding: 'utf8' });
+  // These checks look at credit in the player's pot: Zip 208's "Credit to next game" (which moves it onto their next game) stays off here.
+  const seeded = spawnSync('npx', ['vite-node', 'scripts/load-small-local.ts', '--', dbFile, SEED_ISO], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, SEED_WITHOUT: 'credit_next_game_on' } });
   if (seeded.status !== 0) throw new Error(`could not build the fake world: ${seeded.stderr || seeded.stdout}`);
   const server = spawn('npx', ['vite', '--port', String(PORT), '--strictPort'], {
     cwd: ROOT,
