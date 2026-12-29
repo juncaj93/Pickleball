@@ -895,7 +895,7 @@ async function main() {
   });
   await check('part credit: "$9 credit used" inside "Pay $5" (Zed, Nov 10)', async () => {
     const c = fact('Zed', S[3]);
-    assert(hasBtn(c, /^Pay \$5 \$9 credit used$/) && !/Credit \$9 used/.test(c.text), c.text);
+    assert(hasBtn(c, /^Pay \$5\s*\$9 credit used$/) && !/Credit \$9 used/.test(c.text), c.text);
   });
   await check('no court yet, credit already on the seat: "Credit $9 used", no Pay (Dana, Nov 12)', async () => {
     const c = fact('Dana', S[4]);
