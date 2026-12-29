@@ -25,6 +25,7 @@ import { refundCreditBalance, resolveRefundRequest } from './creditActions';
 import { finalizeSession, reopenFinalize } from './finalize';
 import { holdAutoFinalize, setAutoFinalizeSwitch } from './autoFinalize';
 import { setDeadlineNotesSwitch } from './deadlineNote';
+import { placingCtx, setCreditNextGameSwitch } from './creditNext';
 import { enterGroupWord, runSetup, setupStatus } from './setup';
 import { requireAdmin } from './auth';
 import { demoExtras } from './zip18';
@@ -297,6 +298,7 @@ route('GET', '/api/admin/skills', tournamentEnd.skillsHistory);
 route('PUT', '/api/admin/auto-finalize-switch', setAutoFinalizeSwitch);
 route('PUT', '/api/admin/quick-tourney-switch', quick.setQuickSwitch);
 route('PUT', '/api/admin/deadline-notes-switch', setDeadlineNotesSwitch);
+route('PUT', '/api/admin/credit-next-game-switch', setCreditNextGameSwitch);
 route('POST', '/api/admin/quick-tourney', quick.startQuick);
 route('POST', '/api/admin/quick-tourney/:id/end', quick.endQuick);
 route('POST', '/api/admin/quick-tourney/:id/throw-away', (ctx) => quick.throwAwayQuick(ctx));
@@ -375,6 +377,8 @@ export async function handleApi(req: Request, env: Env, nowMs = Date.now(), wait
       throw new HttpError(404, 'not_found', 'Not found.');
     }
     const body = req.method === 'POST' || req.method === 'PUT' ? await readJson(req) : {};
+    // Zip 208 (server/creditNext.ts): every batch that can give a player credit also puts it on their next unpaid game (nothing while the row is off).
+    ctx = placingCtx(ctx);
     const speed = withFewerQueries(ctx);
     ctx = speed.ctx;
     fewer = speed.db;

@@ -104,13 +104,15 @@ async function main() {
   const zip204 = zip200 && !args.includes('--zip200');
   // Zip 205 (🎾205.tilde): the default opens on its own four games for the "~" on a time with no court booked; `--zip204` builds Zip 204's start instead.
   const zip205 = zip204 && !args.includes('--zip204');
+  // Zip 208 (🎾208.credit): the default opens on its own three games for credit going to the next game; `--zip205` builds Zip 205's start instead.
+  const zip208 = zip205 && !args.includes('--zip205');
   const zip183 = zip60 && !zip60only && !older && !newer && !args.includes('--zip179') && !args.includes('--zip182');
   const zip182 = zip60 && !zip60only && !older && !zip183 && !newer && !args.includes('--zip179');
   const zip179 = zip60 && !zip60only && !zip182 && !zip183 && !newer && !['--zip63', '--zip145', '--zip141', '--zip169', '--zip172'].some((f) => args.includes(f));
   const zip172 = !zip179 && !zip182 && !zip183 && !newer && zip60 && !zip60only && !args.includes('--zip63') && !args.includes('--zip145') && !args.includes('--zip141') && !args.includes('--zip169');
   const zip169 = zip60 && !zip60only && !args.includes('--zip63') && !args.includes('--zip145') && !args.includes('--zip141') && !zip172 && !zip179 && !zip182 && !zip183 && !newer;
   const zip133 = zip60 && !zip60only && !args.includes('--zip63') && !args.includes('--zip145') && !zip169 && !zip172 && !zip179 && !zip182 && !zip183 && !newer;
-  const built = await buildSmallPreview(Date.now(), { calm: !args.includes('--full'), zip51, zip55: !zip51, zip56: !zip51 && !args.includes('--zip55') && zip56, zip60, zip63: zip60 && !zip60only && !zip133 && !zip169 && !zip172 && !zip179 && !zip182 && !zip183 && !newer && !args.includes('--zip145'), zip66: zip60 && !zip60only, zip133: false, zip140: zip133, zip141: zip133, zip145: args.includes('--zip145'), zip169, zip172, zip179, zip182, zip183, zip186, zip188, zip192, zip193, zip195: zip195 && !zip200, zip200: zip200 && !zip204, zip204: zip204 && !zip205, zip205 });
+  const built = await buildSmallPreview(Date.now(), { calm: !args.includes('--full'), zip51, zip55: !zip51, zip56: !zip51 && !args.includes('--zip55') && zip56, zip60, zip63: zip60 && !zip60only && !zip133 && !zip169 && !zip172 && !zip179 && !zip182 && !zip183 && !newer && !args.includes('--zip145'), zip66: zip60 && !zip60only, zip133: false, zip140: zip133, zip141: zip133, zip145: args.includes('--zip145'), zip169, zip172, zip179, zip182, zip183, zip186, zip188, zip192, zip193, zip195: zip195 && !zip200, zip200: zip200 && !zip204, zip204: zip204 && !zip205, zip205: zip205 && !zip208, zip208 });
   const { summary } = built;
   // PREVIEW STARTS LIKE LIVE (SITE_RULES): every switch that is on on live, CourtReserve sync among them, every time (scripts/live-switches.ts).
   const sql = built.sql + liveSwitchSql(Date.now());

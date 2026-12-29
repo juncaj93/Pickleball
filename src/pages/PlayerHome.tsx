@@ -686,7 +686,11 @@ export function PlayerHome({
   const realBalance = credit?.balanceCents ?? 0;
   const laterCredit = prizeCard?.laterCreditCents ?? 0;
   // Zip 130 round 3: two cards may land on the chip (the place's credit, then the Overachiever's): each is held back until its own lands.
-  const cardCents = (k: 'credit' | 'over') => (!prizeCard ? 0 : k === 'credit' ? prizeCard.creditCents : (prizeCard.overCents ?? 0));
+  // Zip 208: a prize that went straight onto their next game is not in the chip, so it neither waits for the card nor lands there.
+  const prizeAt = prizeCard ? (credit?.history ?? []).find((e) => e.kind === 'kept' && (e.tourWhy === 'champion' || e.tourWhy === 'second' || e.tourWhy === 'overachiever'))?.at : undefined;
+  const onGame = prizeAt ? (credit?.history ?? []).reduce((sum, e) => sum + (e.reason === 'placed' && e.at === prizeAt ? e.cents : 0), 0) : 0;
+  const cardCents = (k: 'credit' | 'over') =>
+    !prizeCard ? 0 : k === 'credit' ? Math.max(0, prizeCard.creditCents - onGame) : Math.max(0, (prizeCard.overCents ?? 0) - Math.max(0, onGame - prizeCard.creditCents));
   const heldCredit = (['credit', 'over'] as const).reduce((sum, k) => sum + (pz[k] !== 'landed' ? cardCents(k) : 0), 0);
   const creditHeld = heldCredit > 0;
   const heldBalance = prizeCard ? Math.max(0, realBalance - laterCredit - heldCredit) : realBalance;

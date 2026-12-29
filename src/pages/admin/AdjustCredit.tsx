@@ -44,6 +44,9 @@ function AdjustForm({ ctx, player, onClose }: { ctx: AdminCtx; player: AdminPlay
   // "Their credit just changed" answer (which reloads the screen) the next tap is built on the new credit.
   const seen = useRef(pot);
   seen.current = pot;
+  // And the newest entry of it (Zip 208: credit added can go straight onto a game, which leaves the pot as it was).
+  const lastSeen = useRef('');
+  lastSeen.current = (ledger?.entries ?? []).reduce((m, e) => (e.at > m ? e.at : m), '');
   const cents = amount.trim() === '' ? null : parseDollars(amount);
   const typed = amount.trim() !== '';
   // The amount's own mistakes (a dummy reason keeps the reason out of it); the reason is only checked for the Save button.
@@ -57,9 +60,11 @@ function AdjustForm({ ctx, player, onClose }: { ctx: AdminCtx; player: AdminPlay
     // redrawn the sheet with the NEW balance (and moved `seen.current` with it): reading the ref then sent the new balance and the server
     // refused with "credit just changed". The server's check stays as it was (it still catches a real change during those 5 seconds).
     const seenAtTap = seen.current;
+    const seenLast = lastSeen.current;
     const done = await run(
-      () => api('POST', `/api/admin/players/${player.id}/credit-adjust`, { direction, cents, reason, seen: seenAtTap }),
-      `${player.name}: credit ${signedPrice(plan.deltaCents)}, ${formatPrice(plan.afterCents)} now`,
+      () => api('POST', `/api/admin/players/${player.id}/credit-adjust`, { direction, cents, reason, seen: seenAtTap, seenLast }),
+      // Zip 208: with "Credit to next game" on, credit added may go straight onto their next game, so the toast does not say what is left.
+      `${player.name}: credit ${signedPrice(plan.deltaCents)}${ctx.d.creditNextGameForAll && direction === 'add' ? '' : `, ${formatPrice(plan.afterCents)} now`}`,
       {
             // Undo on admin toasts (ADMIN_UNDO): the sheet closes and the new balance shows at once; the save waits 5 seconds (dropped on Undo).
             key: `adjust:${player.id}`,

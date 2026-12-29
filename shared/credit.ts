@@ -17,7 +17,10 @@ export type CreditKind = 'kept' | 'used' | 'refunded';
  * toward a seat whose price then went up (a reopen and a redo with fewer
  * players): the pot is unchanged, the seat owes the rest. Never shown.
  */
-export type CreditReason = 'finalized' | 'not_played' | 'dropped' | 'canceled' | 'migrated' | 'request' | 'cash' | 'adjusted' | 'extension' | 'tournament' | 'final_kept';
+export type CreditReason = 'finalized' | 'not_played' | 'dropped' | 'canceled' | 'migrated' | 'request' | 'cash' | 'adjusted' | 'extension' | 'tournament' | 'final_kept' | 'placed' | 'pulled';
+// 'placed' (Zip 208, server/creditNext.ts): credit that came back (or was given) and went by itself onto the player's soonest unpaid game ('used', with that
+// game). The words are the ones every use has ("$3 used for Jan 1"). 'pulled': a placed
+// entry a Reopen or an Unmark took back off that game (ended).
 // 'final_kept' (Zip 179): what Finalize gave back, once a guest was added to that seat after Finalize. The payment itself now reads as the final
 // price, so this is no longer "paid above the final price"; the words are the same. server/guestActions.ts makes it and turns it back.
 // 'tournament' (Zip 56, shared/tournamentTickets.ts): credit used on a tournament ticket ('used', column "tour:<tournament id>"), or a ticket's

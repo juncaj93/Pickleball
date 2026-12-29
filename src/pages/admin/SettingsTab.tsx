@@ -1070,6 +1070,12 @@ function EarlyBirdRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
   return <Zip7Row ctx={ctx} auto={auto} rowKey="earlyBirdAll" path="/api/admin/early-bird-switch" name="Early bird pricing" hint="A tournament can have a lower price for players who lock in before a day you pick (the tournament’s gear). Only tournaments set up with one. Moves money" flag={!!ctx.d.earlyBirdForAll} dataAttr="data-early-bird-all" />;
 }
 
+/** Zip 208, "Credit to next game" (CREDIT_NEXT_GAME, server/creditNext.ts): new credit goes onto the player's soonest unpaid game by itself. Moves credit.
+ *  Ships off. Off: credit waits in the pot for I'm in or "Use credit", as before. */
+function CreditNextGameRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
+  return <Zip7Row ctx={ctx} auto={auto} rowKey="creditNextGameAll" path="/api/admin/credit-next-game-switch" name="Credit to next game" hint="New credit goes straight onto the player’s soonest unpaid game they are in. Credit they already have stays put. Moves credit" flag={!!ctx.d.creditNextGameForAll} dataAttr="data-credit-next-game-all" />;
+}
+
 /** Zip 204, "Deadline notes" (DEADLINE_NOTES, server/deadlineNote.ts): the pay or drop by note on the player's "You're in" card, and the extra
  *  sentence in the Drop out popup. Words only: nothing about who is charged changes. Private test: ?deadlinenotes=on (that phone only). */
 function DeadlineNotesRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
@@ -1352,6 +1358,7 @@ function MotionRow({ ctx, auto, which }: { ctx: AdminCtx; auto: Autosave; which:
 function NewestSwitches({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
   return (
     <>
+      <CreditNextGameRow ctx={ctx} auto={auto} />
       <DeadlineNotesRow ctx={ctx} auto={auto} />
       <AutoFinalizeRow ctx={ctx} auto={auto} />
       <QuickTourneyRow ctx={ctx} auto={auto} />

@@ -103,6 +103,7 @@ async function lateFeeClearsFor(ctx: Ctx, groupId: string, playerId: string): Pr
   }
   return out;
 }
+import { REVEAL_OVER_HOLD_MS } from '../shared/reveal';
 import { NO_SEAT_CREDIT, potBalance, type SeatCredit, seatCredit, usableCredit, visibleEntries } from '../shared/credit';
 import { owedOf, seatOf } from './owed';
 import { cashOutOffer, cashOutOfferRead, cashOutOfferRow, ledgerRead, loadLedger, loadPendingRequests, moneyPicture, moneyPictureFirstReads, pendingRequestsRead, tourFields, tourNamesOf, tourNamesRead } from './credit';
@@ -174,6 +175,31 @@ export async function viewer(ctx: Ctx): Promise<Viewer> {
   return { group, playerId: await currentPlayerId(ctx, group), viewAsName: null };
 }
 
+/**
+ * Zip 208: a tournament prize goes onto the winner's next unpaid game at End (server/creditNext.ts), but while the night's reveal is still playing
+ * nothing on the winner's screen may tell it first (Zip 77: the credit itself waits below). So for that minute the game still reads as it did. Only a
+ * phone whose player won credit in the last minute asks anything here. Display only.
+ */
+async function withoutRevealedPrize<P extends Pick<Awaited<ReturnType<typeof moneyPicture>>, 'ledger' | 'rosters'>>(ctx: Ctx, pic: P, playerId: string | null): Promise<P> {
+  const prizes = pic.ledger.filter(
+    (e) => e.playerId === playerId && e.kind === 'kept' && !e.endedAt && (e.tourWhy === 'champion' || e.tourWhy === 'second' || e.tourWhy === 'overachiever') && ctx.nowMs - Date.parse(e.createdAt) < REVEAL_OVER_HOLD_MS,
+  );
+  if (!prizes.length) return pic;
+  const names = await tourNamesOf(ctx.db, prizes, { everyoneOnly: true, nowMs: ctx.nowMs });
+  const at = new Set(prizes.filter((e) => names.get(e.tourId as string)?.revealing).map((e) => e.createdAt));
+  const early = pic.ledger.filter((e) => e.playerId === playerId && e.reason === 'placed' && at.has(e.createdAt));
+  if (!early.length) return pic;
+  const rosters = new Map(pic.rosters);
+  for (const e of early)
+    rosters.set(
+      e.sessionId as string,
+      (rosters.get(e.sessionId as string) ?? []).map((r) =>
+        r.player_id === playerId && r.payment_status === 'paid' && r.payment_updated_at === e.createdAt ? { ...r, payment_status: 'unpaid' as const, paid_at: null, payment_amount_cents: null } : r,
+      ),
+    );
+  return { ...pic, rosters, ledger: pic.ledger.filter((e) => !early.includes(e)) };
+}
+
 /** GET /api/group/version: the tiny "did anything change?" answer the open page asks every few seconds. */
 export async function groupVersion(ctx: Ctx): Promise<Response> {
   const { group, playerId } = await viewer(ctx);
@@ -220,7 +246,7 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
   const tz = group.timezone;
   const allPlayers = await getPlayers(ctx.db, group.id);
   const players = allPlayers.filter((p) => p.is_active);
-  const { sessions, rosters, ledger, reserved } = await moneyPicture(ctx.db, group, ctx.nowMs);
+  const { sessions, rosters, ledger, reserved } = await withoutRevealedPrize(ctx, await moneyPicture(ctx.db, group, ctx.nowMs), meId);
   const me = (viewAsName ? allPlayers : players).find((p) => p.id === meId) ?? null;
   // The organizer pays the venue, so they never owe, pay or earn credit as a player.
   const organizerId = await organizerIdOf(ctx.db, group);

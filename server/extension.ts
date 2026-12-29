@@ -19,6 +19,7 @@ import type { D1Database, D1PreparedStatement } from './db';
 import { newId } from './crypto';
 import { HttpError } from './http';
 import { USABLE } from './credit';
+import { PLACED_CENTS, takeBackPlacedStatements } from './creditNext';
 import { audit, type GroupRow, loadRoster, organizerIdOf, type RosterRow, type SessionRow } from './repo';
 import * as v from './validate';
 import {
@@ -515,8 +516,18 @@ const HANDED_BACK = (x: string) => `(${x}.ext_claim_cents = 0 AND ${x}.ext_last_
  */
 async function unpaidFollow(ctx: Ctx, sessionId: string, playerId: string, claimsOnly: boolean) {
   const bind = (sql: string) => ctx.db.prepare(sql).bind(ctx.nowIso, sessionId, playerId, claimsOnly ? 1 : 0);
+  // Zip 208: that credit may have gone by itself onto a later game: it comes off it first (server/creditNext.ts).
+  const pull = claimsOnly
+    ? []
+    : takeBackPlacedStatements(ctx.db, {
+        nowIso: ctx.nowIso,
+        needs: `SELECT x.player_id AS player_id, SUM(-(x.ext_credit_cents + x.ext_paid_cents - x.ext_last_cents)) AS cents FROM session_players x
+          WHERE ${VIA().replace('?2', sqlText(sessionId)).replace('?3', sqlText(playerId))} AND ${HANDED_BACK('x')} GROUP BY x.player_id`,
+        guard: SEAT_UNPAID.replace('?2', sqlText(sessionId)).replace('?3', sqlText(playerId)),
+      });
   const results = await ctx.db
     .batch([
+      ...pull,
       // 1. Credit handed back from such a payment comes back off the pot (only while the player still has it; else the Unmark was refused first).
       bind(`INSERT INTO credit_ledger (id, group_id, player_id, kind, amount_cents, session_id, created_at, reason)
         SELECT lower(hex(randomblob(16))), s.group_id, x.player_id, 'used', MIN(x.ext_last_cents, -(x.ext_credit_cents + x.ext_paid_cents - x.ext_last_cents)), NULL, ?1, 'ext:' || x.session_id
@@ -535,7 +546,7 @@ async function unpaidFollow(ctx: Ctx, sessionId: string, playerId: string, claim
              AND (ext_claim_cents > 0 OR (?4 = 0 AND ext_last_cents > 0 AND ext_credit_cents + ext_paid_cents - ext_last_cents >= 0))`),
     ])
     .catch(oldDatabase);
-  return results ? results[2] : null;
+  return results ? results[pull.length + 2] : null;
 }
 
 /**
@@ -546,7 +557,7 @@ export async function unmarkBlockedBy(db: D1Database, sessionId: string, playerI
   const row = await db
     .prepare(
       `SELECT p.display_name AS name, -(x.ext_credit_cents + x.ext_paid_cents - x.ext_last_cents) AS cents FROM session_players x JOIN players p ON p.id = x.player_id
-       WHERE ${VIA().replace('?2', '?1').replace('?3', '?2')} AND ${HANDED_BACK('x')} AND ${USABLE('x.player_id')} < -(x.ext_credit_cents + x.ext_paid_cents - x.ext_last_cents) LIMIT 1`,
+       WHERE ${VIA().replace('?2', '?1').replace('?3', '?2')} AND ${HANDED_BACK('x')} AND ${USABLE('x.player_id')} + ${PLACED_CENTS('x.player_id')} < -(x.ext_credit_cents + x.ext_paid_cents - x.ext_last_cents) LIMIT 1`,
     )
     .bind(sessionId, playerId)
     .first<{ name: string; cents: number }>()

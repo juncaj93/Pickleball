@@ -438,6 +438,11 @@ function cloneDb(rich: boolean) {
   return d;
 }
 
+/** Zip 208 "Credit to next game" on in every world from here (new credit goes by itself onto the next unpaid game). FUZZ_NEXT=1: in all of them. */
+let nextGame = !!process.env.FUZZ_NEXT;
+const NEXT_SEQS = Math.ceil(SEQS / 3);
+const NEXT_PAR = Math.ceil(PAR_SEQS / 3);
+
 class FuzzApp {
   db: ReturnType<typeof cloneDb>;
   env: { DB: ReturnType<typeof cloneDb>; SETUP_TOKEN: string };
@@ -447,6 +452,7 @@ class FuzzApp {
     this.env = { DB: this.db, SETUP_TOKEN: 'unused' };
     // The rich start's own steps took a few seconds.
     this.now = MONDAY_NOON + (rich ? 60_000 : 0);
+    if (nextGame) this.db.raw.exec("INSERT INTO task_log (id, group_id, session_id, task, kind, at) SELECT 'next-game', id, NULL, 'credit_next_game_on', 'mark', '2026-10-01T00:00:00.000Z' FROM groups");
   }
   background: Promise<unknown>[] = [];
   async settle() {
@@ -1151,6 +1157,18 @@ describe('ledger fuzz: random sequences, invariants after every step', () => {
 
   it(`${PAR_SEQS} sequences of ${PAR_STEPS} steps, mostly two taps at once`, async () => {
     await fuzz('concurrent', PAR_SEQS, PAR_STEPS, 0.6, 10_000_000);
+  }, 600_000);
+
+  // Zip 208: the same walks with the switch on. Seeds of their own.
+  it(`${NEXT_SEQS} + ${NEXT_PAR} sequences with "Credit to next game" on`, async () => {
+    const was = nextGame;
+    nextGame = true;
+    try {
+      await fuzz('next game, mixed', NEXT_SEQS, STEPS, 0.1, 20_000_000);
+      await fuzz('next game, concurrent', NEXT_PAR, PAR_STEPS, 0.6, 30_000_000);
+    } finally {
+      nextGame = was;
+    }
   }, 600_000);
 
   it.runIf(!!process.env.FUZZ_REPLAY)('replay one sequence (FUZZ_REPLAY=seed:par:steps, or a JSON step list)', async () => {

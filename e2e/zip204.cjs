@@ -8,7 +8,7 @@
  *   C  320 wide and 200% text: inside the card's padding and the screen (it may wrap more and the card may grow)
  *   D  paid: beside the Paid pill, card no taller than without it
  *   E  the Drop out popup after the cutoff: a paid player is told the money comes back as credit
- *   F  Settings: "Deadline notes" is the first switch; off, the card has no note
+ *   F  Settings: "Deadline notes" is the second switch; off, the card has no note
  *   G  View as (the organizer's eye button) shows the player's note, so he can try it on his own phone
  *   H  the card is never taller: every money state (credit tag, "I paid", Use credit, Paid with credit, extra time...), 320 to 430 wide, short
  *      and long name lists, every version of the words, against the same card without the note. Pay and the Paid pill do not move.
@@ -172,12 +172,13 @@ async function check(name, fn) {
       await b.setClock(NOW);
     });
 
-    await check('F Settings: Deadline notes is first, and off means no note', async () => {
+    await check('F Settings: Deadline notes is second, and off means no note', async () => {
       const p = await b.adminHome({ width: 390, dsf: 2 });
       await p.page.getByRole('button', { name: /^Settings/ }).or(p.page.getByRole('tab', { name: /^Settings/ })).first().click();
       const sec = p.page.locator('details[data-section="switches"]');
       await sec.locator('summary').first().click();
-      const first = sec.locator('[data-row]').first();
+      // Zip 208: "Credit to next game" sits above it now.
+      const first = sec.locator('[data-row]').nth(1);
       assert((await first.getAttribute('data-row')) === 'deadlineNotesAll', await first.getAttribute('data-row'));
       await first.scrollIntoViewIfNeeded();
       await p.page.screenshot({ path: path.join(SHOTS, 'F-settings.png') });
