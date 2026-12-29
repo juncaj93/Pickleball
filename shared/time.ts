@@ -405,12 +405,12 @@ export function cancelByIso(startsAtIso: string): string {
   return new Date(Date.parse(startsAtIso) - CANCEL_BY_HOURS * 3_600_000).toISOString();
 }
 
-/** A cancel-by time before this hour of the morning is also said all the day before (Zip 208). */
+/** A cancel-by time before this hour of the morning is also said all the day before (Zip 207 fixes). */
 export const CANCEL_BY_EARLY_HOUR = 7;
 
 /**
  * Is it a day to say "Cancel court by" on admin Home? The deadline's own day, until it passes. A deadline before 7:00 AM (a 2:00 PM game: 2:00 AM)
- * would only show while everyone sleeps, so it is said all the day before too (Zip 208).
+ * would only show while everyone sleeps, so it is said all the day before too (Zip 207 fixes).
  */
 export function cancelByShows(startsAtIso: string, nowMs: number, tz: string): boolean {
   const at = Date.parse(cancelByIso(startsAtIso));

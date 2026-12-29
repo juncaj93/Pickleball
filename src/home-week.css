@@ -258,7 +258,7 @@ html[data-seat-dots] .hw-when .hw-balls .dots > .dot.dot {
   -webkit-tap-highlight-color: transparent;
   transition: transform var(--fast) var(--ease);
 }
-/* Zip 208: 44 px to tap around the 42 px drawing (the money button's 1 px border counts from inside). */
+/* Zip 207 fixes: 44 px to tap around the 42 px drawing (the money button's 1 px border counts from inside). */
 .hw-btn::before {
   content: '';
   position: absolute;

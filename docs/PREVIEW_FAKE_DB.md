@@ -366,9 +366,13 @@ game is at 8 PM too), each with Cancel game. Settings > Schedule > Special venue
 
 `npm run db:seed:preview -- --zip192`: no tournament; three players, one card each. Open each with `?alerts=all&as=<name>` (the calm preview hides alert cards without it). Parker: "Rowan took your spot". Wren: "You no longer owe $14". Zoe: the credit adjustment card (nothing owed, +$5).
 
-## Zip 205 (the "~" on a time with no court): the default start
+## Zip 208 (Credit to next game): the default start
 
-`npm run db:seed:preview` opens on four games, Alex and Vic in each. View as **Vic**: tomorrow is booked (plain time); 2 days out, next week and Later (10:30 AM) are not booked ("~" before the time). Admin Home > the game's gear > Mark booked takes the "~" off. `-- --zip204` builds Zip 204's start.
+`npm run db:seed:preview` opens on three booked games (2, 3 and 5 days out), Alex in each, "Credit to next game" on. **Vic** has $3 on the first and is in the second ($14 due): drop the first and the second says $11 due. **Quinn** paid the first and is in the second: cancel the first and the second is Paid. **Rowan** is in all three with no credit: add $20 in Adjust credit and the first is Paid, the second has $6 on it.
+
+## Zip 205 (the "~" on a time with no court): `--zip205`
+
+`npm run db:seed:preview -- --zip205` opens on four games, Alex and Vic in each. View as **Vic**: tomorrow is booked (plain time); 2 days out, next week and Later (10:30 AM) are not booked ("~" before the time). Admin Home > the game's gear > Mark booked takes the "~" off. `-- --zip204` builds Zip 204's start.
 
 ## Zip 204 (Deadline notes): `--zip204`
 

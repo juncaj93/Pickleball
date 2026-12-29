@@ -202,11 +202,11 @@ export async function hasPendingRequest(db: D1Database, playerId: string): Promi
 }
 
 /** SQL for a player's pot right now (`player` is a bound parameter like "?3"). */
-const POT = (player: string) =>
+export const POT = (player: string) =>
   `(SELECT COALESCE(SUM(CASE kind WHEN 'kept' THEN amount_cents WHEN 'used' THEN -amount_cents ELSE -(amount_cents - five_cents) END), 0)
     FROM credit_ledger WHERE player_id = ${player} AND ended_at IS NULL)`;
 /** SQL for what a pending refund request holds back. */
-const RESERVED = (player: string) => `(SELECT COALESCE(SUM(amount_cents), 0) FROM refund_requests WHERE player_id = ${player} AND status = 'pending')`;
+export const RESERVED = (player: string) => `(SELECT COALESCE(SUM(amount_cents), 0) FROM refund_requests WHERE player_id = ${player} AND status = 'pending')`;
 /** SQL for what a player can spend or ask back right now: the pot minus a pending request. */
 export const USABLE = (player: string) => `(${POT(player)} - ${RESERVED(player)})`;
 
@@ -226,11 +226,11 @@ function sqlText(value: string): string {
 // can't leave money half-moved (a batch is all or nothing).
 
 /** SQL for the live credit (from the pot) used on the seat of row `sp` of session_players. */
-const SEAT_USED = (sp: string) =>
+export const SEAT_USED = (sp: string) =>
   `(SELECT COALESCE(SUM(l.amount_cents), 0) FROM credit_ledger l
     WHERE l.kind = 'used' AND l.session_id = ${sp}.session_id AND l.player_id = ${sp}.player_id AND l.ended_at IS NULL AND COALESCE(l.reason, '') <> 'cash')`;
 /** SQL for the live cash held against that seat (a 'cash' pair: paid earlier, before its price went up). */
-const SEAT_CASH = (sp: string) =>
+export const SEAT_CASH = (sp: string) =>
   `(SELECT COALESCE(SUM(l.amount_cents), 0) FROM credit_ledger l
     WHERE l.kind = 'used' AND l.session_id = ${sp}.session_id AND l.player_id = ${sp}.player_id AND l.ended_at IS NULL AND l.reason = 'cash')`;
 /** SQL for the cash in the seat's payment beyond the credit and held cash on it (0 when not paid, or settled). */
@@ -627,8 +627,9 @@ export function splitSeatStatements(
       statements.push(
         db
           .prepare(
-            `INSERT INTO credit_ledger (id, group_id, player_id, kind, amount_cents, session_id, created_at)
-             SELECT ?1, ?2, ?3, 'used', ?4, ?5, ?6
+            // Zip 208: what stays of credit that went on by itself is still that ('placed'), so a Reopen can take it back.
+            `INSERT INTO credit_ledger (id, group_id, player_id, kind, amount_cents, session_id, created_at, reason)
+             SELECT ?1, ?2, ?3, 'used', ?4, ?5, ?6, CASE WHEN NOT EXISTS (SELECT 1 FROM credit_ledger WHERE id IN (${ids}) AND COALESCE(reason, '') <> 'placed') THEN 'placed' END
              WHERE EXISTS (SELECT 1 FROM credit_ledger WHERE id = ${first} AND ended_at = ?6 AND ended_reason = '${why}') AND ${guard}
                AND NOT EXISTS (SELECT 1 FROM credit_ledger WHERE session_id = ?5 AND player_id = ?3 AND kind = 'used' AND COALESCE(reason, '') <> 'cash' AND ended_at IS NULL)`,
           )
@@ -751,6 +752,13 @@ export function undoSeatBackStatements(db: D1Database, sessionId: string, player
       .bind(...values),
     db.prepare(`UPDATE credit_ledger SET ended_at = ?1, ended_reason = 'undone' WHERE ${TRIM_BACK('tb')} AND ${all}`).bind(...values),
   ];
+}
+
+/** Zip 208 (server/creditNext.ts takeBackPlacedStatements): the credit an Unmark of this seat needs back in the pot, as SQL giving player_id, cents. */
+export function seatBackNeeds(sessionId: string, playerId: string): string {
+  const own = (sql: string) => sql.replaceAll('?2', sqlText(sessionId)).replaceAll('?3', sqlText(playerId));
+  return own(`SELECT ?3 AS player_id, (SELECT COALESCE(SUM(amount_cents), 0) FROM credit_ledger WHERE kind = 'kept' AND session_id = ?2 AND player_id = ?3 AND ended_at IS NULL AND reason = 'finalized')
+    + (SELECT COALESCE(SUM(amount_cents), 0) FROM credit_ledger WHERE ${TRIM_BACK('tb')}) AS cents`);
 }
 
 /** SQL: this seat still has trim credit live (see undoSeatBackStatements); ?2 session, ?3 player. */
@@ -876,16 +884,24 @@ export async function refundCredit(
  */
 export async function adjustCreditEntry(
   db: D1Database,
-  args: { groupId: string; playerId: string; kind: 'kept' | 'used'; cents: number; seenCents: number; reasonColumn: string; nowIso: string },
+  args: { groupId: string; playerId: string; kind: 'kept' | 'used'; cents: number; seenCents: number; /** The newest entry the screen showed ('' = none); null: the page did not say. */ seenLast: string | null; reasonColumn: string; nowIso: string },
 ): Promise<{ done: boolean; id: string }> {
   const id = newId();
+  // Zip 208 "Credit to next game": credit added can go straight onto a game, and the pot is then what the screen showed before the tap. So the screen
+  // also says the newest entry it knew (`seenLast`): credit that moved on by itself after that is a change it has not seen, and nothing is added. An
+  // older page does not say it: there, the same amount for the same reason as one that moved on in the last 10 minutes is that tap again.
+  const moved = (at: string) => `EXISTS (SELECT 1 FROM credit_ledger b WHERE b.player_id = ?3 AND b.kind = 'used' AND b.reason IN ('placed', 'pulled') AND b.created_at ${at})`;
+  const unseen =
+    args.seenLast !== null
+      ? moved('> ?9')
+      : `EXISTS (SELECT 1 FROM credit_ledger a WHERE a.player_id = ?3 AND a.ended_at IS NULL AND a.kind = 'kept' AND a.amount_cents = ?5 AND a.reason = ?7 AND a.created_at > ?9 AND ${moved('= a.created_at')})`;
   const out = await db
     .prepare(
       `INSERT INTO credit_ledger (id, group_id, player_id, kind, amount_cents, five_cents, created_at, reason)
        SELECT ?1, ?2, ?3, ?4, ?5, 0, ?6, ?7
-       WHERE MAX(0, ${POT('?3')}) = ?8 AND (?4 = 'kept' OR ?5 <= MAX(0, ${POT('?3')} - ${RESERVED('?3')}))`,
+       WHERE MAX(0, ${POT('?3')}) = ?8 AND (?4 = 'kept' OR ?5 <= MAX(0, ${POT('?3')} - ${RESERVED('?3')})) AND NOT (?4 = 'kept' AND ${unseen})`,
     )
-    .bind(id, args.groupId, args.playerId, args.kind, args.cents, args.nowIso, args.reasonColumn, args.seenCents)
+    .bind(id, args.groupId, args.playerId, args.kind, args.cents, args.nowIso, args.reasonColumn, args.seenCents, args.seenLast ?? new Date(Date.parse(args.nowIso) - 600_000).toISOString())
     .run();
   return { done: out.meta.changes === 1, id };
 }

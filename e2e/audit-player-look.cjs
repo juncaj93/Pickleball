@@ -893,9 +893,9 @@ async function main() {
     const c = fact('Sam', S[3]);
     assert(/Paid with credit/.test(c.text) && hasBtn(c, /^Undo$/), c.text);
   });
-  await check('part credit: "Credit $9 used" + "Pay $5" (Zed, Nov 10)', async () => {
+  await check('part credit: "$9 credit used" inside "Pay $5" (Zed, Nov 10)', async () => {
     const c = fact('Zed', S[3]);
-    assert(/Credit \$9 used/.test(c.text) && hasBtn(c, /^Pay \$5$/), c.text);
+    assert(hasBtn(c, /^Pay \$5 \$9 credit used$/) && !/Credit \$9 used/.test(c.text), c.text);
   });
   await check('no court yet, credit already on the seat: "Credit $9 used", no Pay (Dana, Nov 12)', async () => {
     const c = fact('Dana', S[4]);

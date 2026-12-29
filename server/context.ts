@@ -18,6 +18,8 @@ export interface Ctx {
   waitUntil: (work: Promise<unknown>) => void;
   /** Zip 183: this tap is about a Pickup tourney (server/quick.ts): `db` then answers with the quick tables under the tournament tables' names. */
   quick?: import('./quick').QuickCtx;
+  /** Zip 208 (server/creditNext.ts): this request's database puts new credit on the player's next unpaid game; held while a tap needs two batches. */
+  placing?: import('./creditNext').Placing;
 }
 
 /** Without Cloudflare's waitUntil (tests, local dev), background work just runs. */

@@ -9,6 +9,7 @@ import { reopenRequestedReason } from '../shared/credit';
 import { requireAdmin } from './auth';
 import type { Ctx } from './context';
 import { creditBackStatements, holdCashStatements, repriceStatements, USABLE } from './credit';
+import { holdPlacing, PLACED_PART, placingOnlyIf, takeBackPlacedStatements } from './creditNext';
 import { HttpError } from './http';
 import { writeMark } from './tasks';
 import { lateFeesFor } from './lateFees';
@@ -317,12 +318,13 @@ async function usedOn(ctx: Ctx, sessionId: string, playerId: string): Promise<nu
  * Who stops a reopen. `spent`: players whose credit from this game is no
  * longer all in their pot (some was used or refunded). `requested`: players
  * who still have it, but a pending refund request is holding part of it.
+ * Zip 208: credit that went by itself onto a later game that is still open counts as still there (reopenChecked pulls it back first).
  * Both empty means Reopen is allowed.
  */
 /** reopenBlockers' one read, word for word (SPEED_FEWER_QUERIES sends the dashboard's, one per finalized game, in one trip). */
-export const reopenBlockersRead = (sessionId: string) => ({
+export const reopenBlockersRead = (sessionId: string, nowIso: string) => ({
   sql: `SELECT p.display_name AS name, SUM(l.amount_cents) AS back,
-         (SELECT COALESCE(SUM(CASE kind WHEN 'kept' THEN amount_cents WHEN 'used' THEN -amount_cents ELSE -(amount_cents - five_cents) END), 0)
+         (SELECT COALESCE(SUM(CASE kind WHEN 'kept' THEN amount_cents WHEN 'used' THEN -amount_cents ELSE -(amount_cents - five_cents) END + ${PLACED_PART('x', nowIso)}), 0)
             FROM credit_ledger x WHERE x.player_id = l.player_id AND x.ended_at IS NULL) AS pot,
          (SELECT COALESCE(SUM(amount_cents), 0) FROM refund_requests r WHERE r.player_id = l.player_id AND r.status = 'pending') AS reserved
        FROM credit_ledger l JOIN players p ON p.id = l.player_id
@@ -332,7 +334,7 @@ export const reopenBlockersRead = (sessionId: string) => ({
 });
 
 export async function reopenBlockers(ctx: Ctx, sessionId: string): Promise<{ spent: string[]; requested: string[] }> {
-  const r = reopenBlockersRead(sessionId);
+  const r = reopenBlockersRead(sessionId, ctx.nowIso);
   const { results } = await ctx.db
     .prepare(r.sql)
     .bind(...r.values)
@@ -358,7 +360,8 @@ export async function reopenFinalize(ctx: Ctx) {
   // Every reason Reopen would stop is checked BEFORE any extra time money moves (a refused Reopen moves nothing): an unconfirmed I paid on a
   // seat, an I paid on a share (the unwind refuses it before writing), and the credit checks with the shares' give-back counted in.
   await reopenPrecheck(ctx, group, session);
-  const was = await unwindForReopen(ctx, group, session);
+  // Zip 208: what the shares give back waits for the Reopen itself (which may need it) before it goes on to a next game.
+  const was = await holdPlacing(ctx, () => unwindForReopen(ctx, group, session));
   try {
     return await reopenChecked(ctx, group, session);
   } catch (err) {
@@ -375,7 +378,7 @@ async function reopenPrecheck(ctx: Ctx, group: GroupRow, session: SessionRow) {
   const roster = await loadRoster(ctx.db, session.id);
   if (!hasExtension(session, roster)) return;
   const back = new Map(roster.map((r) => [r.player_id, Math.max(0, (r.ext_credit_cents ?? 0) + (r.ext_paid_cents ?? 0))]));
-  const r = reopenBlockersRead(session.id);
+  const r = reopenBlockersRead(session.id, ctx.nowIso);
   const { results } = await ctx.db
     .prepare(r.sql.replace('SELECT p.display_name AS name,', 'SELECT l.player_id AS pid, p.display_name AS name,'))
     .bind(...r.values)
@@ -422,7 +425,16 @@ async function reopenChecked(ctx: Ctx, group: GroupRow, session: SessionRow) {
   const allThere = `NOT EXISTS (SELECT 1 FROM (SELECT player_id, SUM(amount_cents) AS back FROM credit_ledger
       WHERE kind = 'kept' AND session_id = ?2 AND ended_at IS NULL AND reason IN ('finalized', 'not_played') GROUP BY player_id) b
     WHERE ${USABLE('b.player_id')} < b.back)`;
-  const [taken, , unfinalized] = await ctx.db.batch([
+  const flatNow = flatOf(session, settingsOf(group));
+  // Zip 208: credit from this game that went by itself onto a later game comes off it first (only for a player who is short of it now).
+  const pull = takeBackPlacedStatements(ctx.db, {
+    nowIso: now,
+    needs: `SELECT player_id, SUM(amount_cents) AS cents FROM credit_ledger WHERE kind = 'kept' AND session_id = ${sqlText(session.id)} AND ended_at IS NULL AND reason IN ('finalized', 'not_played') GROUP BY player_id`,
+    guard: `(SELECT finalized_at FROM sessions WHERE id = ${sqlText(session.id)}) = ${sqlText(session.finalized_at ?? 'x')}
+      AND NOT EXISTS (SELECT 1 FROM session_players u WHERE u.session_id = ${sqlText(session.id)} AND u.status = 'confirmed' AND u.payment_status = 'paid' AND u.refunded_at IS NULL AND u.self_paid_at IS NOT NULL AND COALESCE(u.payment_amount_cents, 0) < ${Math.trunc(flatNow)})`,
+  });
+  const batch = [
+    ...pull,
     // Only while the game is still the finalize this Reopen looked at (a newer Finalize from another device keeps its credit).
     ctx.db
       .prepare(`UPDATE credit_ledger SET ended_at = ?1, ended_reason = 'undone' WHERE ${backRows} AND ${allThere} AND (SELECT finalized_at FROM sessions WHERE id = ?2) = ?3 AND NOT EXISTS (${unconfirmedShort})`)
@@ -453,7 +465,10 @@ async function reopenChecked(ctx: Ctx, group: GroupRow, session: SessionRow) {
       .prepare("UPDATE session_players SET late_drop_at = NULL, late_drop_done_at = NULL, updated_at = ?1 WHERE session_id = ?2 AND status = 'confirmed' AND late_drop_at = ?3 AND (SELECT finalized_at FROM sessions WHERE id = ?2) IS NULL")
       .bind(now, session.id, session.finalized_at),
     ...repriceStatements(ctx.db, session.id, flatOf(session, settingsOf(group)), now, await hasGuestColumns(ctx.db)),
-  ]);
+  ];
+  // Zip 208: a Reopen that found the game changed gives the shares back their credit (restoreAfterFailedReopen), so none of it moves on before.
+  const done = await placingOnlyIf(ctx, `EXISTS (SELECT 1 FROM sessions ro WHERE ro.id = ${sqlText(session.id)} AND ro.finalized_at IS NULL)`, () => ctx.db.batch(batch));
+  const [taken, , unfinalized] = done.slice(pull.length);
   if (unfinalized.meta.changes !== 1) {
     const late = (
       await ctx.db

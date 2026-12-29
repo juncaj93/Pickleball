@@ -61,7 +61,8 @@ async function main() {
   const dbFile = path.join(ROOT, '.data', 'zip42.sqlite');
   mkdirSync(SHOTS, { recursive: true });
   rmSync(dbFile, { force: true });
-  const seeded = spawnSync('npx', ['vite-node', 'scripts/load-small-local.ts', '--', dbFile, SEED_ISO, '--calm'], { cwd: ROOT, encoding: 'utf8' });
+  // These checks look at credit in the player's pot: Zip 208's "Credit to next game" (which moves it onto their next game) stays off here.
+  const seeded = spawnSync('npx', ['vite-node', 'scripts/load-small-local.ts', '--', dbFile, SEED_ISO, '--calm'], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, SEED_WITHOUT: 'credit_next_game_on' } });
   if (seeded.status !== 0) throw new Error(`could not build the calm world: ${seeded.stderr || seeded.stdout}`);
   if (await fetch(`${BASE}/api/status`).then((r) => r.ok, () => false)) throw new Error(`port ${PORT} is already in use`);
   const server = spawn('npx', ['vite', '--port', String(PORT), '--strictPort'], {
@@ -542,7 +543,7 @@ async function main() {
     await page.locator('.tabbar button', { hasText: 'Settings' }).click();
     await page.waitForTimeout(400);
     for (const s of await page.locator('details > summary').all()) await s.click().catch(() => {});
-    const first = await page.locator('#switches [data-row], [data-switches-tidy] [data-row]').evaluateAll((els) => els.map((e) => e.getAttribute('data-row')).filter((k) => k !== 'earlyBirdAll' && k !== 'overachieverAll' && k !== 'courtReserveAll' && k !== 'tournamentsAll' && k !== 'quickTourneyAll' && k !== 'moneyNoteAll' && k !== 'venueAlertAll' && k !== 'alertsCleanupAll' && k !== 'venmoAutoPaidAll' && k !== 'autoFinalizeAll' && k !== 'deadlineNotesAll')[0]);
+    const first = await page.locator('#switches [data-row], [data-switches-tidy] [data-row]').evaluateAll((els) => els.map((e) => e.getAttribute('data-row')).filter((k) => k !== 'earlyBirdAll' && k !== 'overachieverAll' && k !== 'courtReserveAll' && k !== 'tournamentsAll' && k !== 'quickTourneyAll' && k !== 'moneyNoteAll' && k !== 'venueAlertAll' && k !== 'alertsCleanupAll' && k !== 'venmoAutoPaidAll' && k !== 'autoFinalizeAll' && k !== 'creditNextGameAll' && k !== 'deadlineNotesAll')[0]);
     // (Zip 51b's Money change note and the later Tournaments row are newer and sit on top of it.)
     assert(first === 'guestSpotAll', `top row: ${first}`);
     assert(/Guest spot/.test(await page.locator('[data-row="guestSpotAll"]').innerText()), 'label');

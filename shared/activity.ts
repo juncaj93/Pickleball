@@ -163,7 +163,7 @@ function lineText(e: ActivityEntry, tz: string, organizer: string, opts: { names
     case 'credit_kept_undone':
       return `${who} undid keeping ${player}’s payment as credit${forDay}`;
     case 'credit_used':
-      return `${typeof d.amountCents === 'number' ? `${player} used ${formatPrice(d.amountCents)} credit${forDay}` : `${player} used credit${forDay}`}${d.auto === true ? ' (automatic at sign-up)' : ''}`;
+      return `${typeof d.amountCents === 'number' ? `${player} used ${formatPrice(d.amountCents)} credit${forDay}` : `${player} used credit${forDay}`}${d.auto === true ? (d.placed === true ? ' (automatic)' : ' (automatic at sign-up)') : ''}`;
     case 'cash_out_used':
       return `${player} put ${typeof d.fromRequestCents === 'number' ? formatPrice(d.fromRequestCents) : 'part'} of their cash out request toward the game${forDay}`;
     case 'credit_undone':
@@ -423,6 +423,11 @@ function lineText(e: ActivityEntry, tz: string, organizer: string, opts: { names
     case 'tournament_award_seen':
       return `${player} saw their ${tourName(d)} award`;
     // Zip 183 "Pickup tourney" (server/quick.ts): the switch, and a night from start to end.
+    // Zip 208 "Credit to next game" (server/creditNext.ts): the switch.
+    case 'credit_next_game_on':
+      return `${who} switched “Credit to next game” on`;
+    case 'credit_next_game_off':
+      return `${who} switched “Credit to next game” off`;
     case 'deadline_notes_on':
       return `${who} switched “Deadline notes” on`;
     case 'deadline_notes_off':
@@ -810,7 +815,7 @@ const playerOf = (e: ActivityEntry) => (typeof e.details.player === 'string' ? e
  * the log keeps both.
  */
 export function foldAutoCredit(entries: ActivityEntry[]): ActivityEntry[] {
-  const autos = entries.filter((e) => e.action === 'credit_used' && e.details.auto === true && num(e.details.amountCents) > 0);
+  const autos = entries.filter((e) => e.action === 'credit_used' && e.details.auto === true && e.details.placed !== true && num(e.details.amountCents) > 0);
   if (autos.length === 0) return entries;
   const into = new Map<string, number>();
   const gone = new Set<string>();

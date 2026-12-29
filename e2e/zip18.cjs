@@ -488,7 +488,7 @@ async function main() {
             if (await more.count()) await more.first().click();
             await page.waitForTimeout(400);
             for (const k of await page.evaluate(() => [...document.querySelectorAll('.ptile')].map((t) => (t.classList.contains('day-tonight') ? 'TONIGHT' : t.classList.contains('day-tomorrow') ? (/TMRW/.test(t.innerText) ? 'TMRW' : 'TOMORROW') : 'plain')))) kinds.add(k);
-            // Zip 208, known: on a 360 px phone at Safari 150% the "Paid $14" pill beside Pay is squeezed by the Zip 204 note, so its words sit 1.6 px from
+            // Zip 207 fixes, known: on a 360 px phone at Safari 150% the "Paid $14" pill beside Pay is squeezed by the Zip 204 note, so its words sit 1.6 px from
             // the right edge (inside it, not cut). Told Alex; anything closer than 1 px, or any other place, still fails.
             const tight = (p) => width === 360 && size.name === 'Safari text 150%' && Number((/^text touches its tile edge: "Paid \$14" only ([\d.]+) px from the inside edge of span\.pchip\.chip-ok\.paid-tag/.exec(p) || [])[1]) >= 1;
             for (const p of await page.evaluate(findClipping, { root: 'body' })) if (!tight(p)) found.push(`${who}: ${p}`);

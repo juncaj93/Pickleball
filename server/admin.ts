@@ -32,6 +32,7 @@ import { setPayAlwaysForAll, payAlwaysForAll } from './payAlways';
 import { adminHiddenPlayerIds, adminHiddenPlayersRead, setAdminHiddenPlayer } from './adminR2';
 import { payNoteForAll, setPayNoteForAll } from './payNote';
 import { deadlineNotesForAll } from './deadlineNote';
+import { creditNextGameForAll, takeBackPlacedStatements } from './creditNext';
 import { paySheetForAll, setPaySheetForAll } from './paySheet';
 import { finishLateDropClear, lateFeesFor, lateFeesForAll, OPEN_FEE, OPEN_LATE_DROP, setLateFeesForAll } from './lateFees';
 import { FEE_KEPT, feeSplitOf, feeSplitPrice, lateFeeKind, lateFeePriceCents, type LateFeeClearWhy } from '../shared/lateFees';
@@ -70,7 +71,7 @@ import {
 } from './repo';
 import { type CreditEntryView } from '../shared/api';
 import { balanceAfterEntry, CHARGE_ASK_HOURS, theName, isPaymentClaim, moneySeen, potBalance, seatCredit, usableCredit, visibleEntries } from '../shared/credit';
-import { adjustCreditEntry, holdShortCashStatements, creditBackLeft, loadLedger, creditBackStatements, repriceStatements, splitSeatStatements, type SplitSeat, unsplitStatements, creditReturnedAt, hasPendingRequest, moneyBackAt, moneyPicture, returnSeatCredit, returnSeatCreditStatements, seatMoneyBackStatements, undoSeatBackStatements, TRIM_BACK_LIVE, trimBackLeft, moneyPictureFirstReads, pendingRequestsRead, tourFields, tourNamesOf, tourNamesRead, ledgerRead } from './credit';
+import { adjustCreditEntry, holdShortCashStatements, creditBackLeft, loadLedger, creditBackStatements, repriceStatements, splitSeatStatements, type SplitSeat, unsplitStatements, creditReturnedAt, hasPendingRequest, moneyBackAt, moneyPicture, returnSeatCredit, returnSeatCreditStatements, seatMoneyBackStatements, seatBackNeeds, undoSeatBackStatements, TRIM_BACK_LIVE, trimBackLeft, moneyPictureFirstReads, pendingRequestsRead, tourFields, tourNamesOf, tourNamesRead, ledgerRead } from './credit';
 import { auditLateFeeOwed, clearLateDrop, confirmAttendance, joinSession, recordLateDrop, setCourtPaid, withdraw } from './roster';
 import { adminPlayerView, adminSessionView } from './views';
 import { onlyOrganizerIn } from '../shared/autoIn';
@@ -368,7 +369,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
         ...((await secondChanceFlags(ctx, group.id)).on ? [secondChanceMarksRead(ctx, group.id, sessions)].filter((r): r is ReadSpec => r !== null).map((r) => ({ kind: 'all' as const, ...r })) : []),
       ]
     : [];
-  await fewerDb(ctx)?.prefetch([...sessions.filter((s) => s.finalized_at).map((s) => ({ kind: 'all' as const, ...reopenBlockersRead(s.id) })), ...laterReads]);
+  await fewerDb(ctx)?.prefetch([...sessions.filter((s) => s.finalized_at).map((s) => ({ kind: 'all' as const, ...reopenBlockersRead(s.id, ctx.nowIso) })), ...laterReads]);
   for (const s of sessions) if (s.finalized_at) blockers.set(s.id, await reopenBlockers(ctx, s.id));
   const recent = recentAuditRead(group.id);
   const { results: auditRows } = await ctx.db
@@ -556,6 +557,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     payAlwaysForAll: await payAlwaysForAll(ctx.db, group.id),
     payNoteForAll: await payNoteForAll(ctx.db, group.id),
     ...((await deadlineNotesForAll(ctx.db, group.id)) ? { deadlineNotesForAll: true as const } : {}),
+    ...((await creditNextGameForAll(ctx.db, group.id)) ? { creditNextGameForAll: true as const } : {}),
     paySheetForAll: await paySheetForAll(ctx.db, group.id),
     lateFees: await lateFeesFor(ctx, group.id),
     lateFeesForAll: await lateFeesForAll(ctx.db, group.id),
@@ -1591,7 +1593,7 @@ async function setPaymentNow(ctx: Ctx, group: GroupRow, session: SessionRow, bod
   // refused when that extra time was handed back as credit since and the player no longer has it.
   const via = playerId !== group.organizer_player_id && (await hasViaShares(ctx.db, session.id, playerId));
   if (via && !paid) {
-    const blocked = await unmarkBlockedBy(ctx.db, session.id, playerId);
+    const blocked = await unmarkBlockedBy(ctx.db, session.id, playerId, ctx.nowIso);
     if (blocked) throw new HttpError(409, 'extension_handed_back', blocked);
   }
   // The row showed "$17 (incl. $3 extension)": Mark paid takes both in one tap. The shares go first (only if they still owe exactly what the
@@ -1887,7 +1889,19 @@ export async function applyPayment(
     }
     // Everything below was worked out for the game as read: a Finalize or Reopen landing first means look again.
     const finalizeAsRead = `${session.finalized_at ?? ''}:${session.final_price_cents ?? -1}`;
-    const [, , unpaid] = await ctx.db.batch([
+    // Zip 208: credit from this payment that went by itself onto a later game comes off it first, so an Unmark is not refused for a move nobody made.
+    const pull = self
+      ? []
+      : takeBackPlacedStatements(ctx.db, {
+          nowIso: ctx.nowIso,
+          // Not on a finalized game: the steps below count on the seat's credit as read to give back what is above the final price. Refused there, as before.
+          ...(session.finalized_at ? {} : { own: { sessionId: session.id, returns: latestCash <= 0 } }),
+          needs: seatBackNeeds(session.id, playerId),
+          guard: `(SELECT COALESCE(finalized_at, '') || ':' || COALESCE(final_price_cents, -1) FROM sessions WHERE id = ${sqlText(session.id)}) = '${finalizeAsRead.replace(/'/g, '')}'
+            AND EXISTS (SELECT 1 FROM session_players g WHERE g.session_id = ${sqlText(session.id)} AND g.player_id = ${sqlText(playerId)} AND g.payment_status = 'paid' AND g.refunded_at IS NULL${onlyClaim ? ' AND g.self_paid_at IS NOT NULL' : ''})`,
+        });
+    const unmarkOut = await ctx.db.batch([
+      ...pull,
       // The money back from this payment (paid above the final price), and (Zip 49 review) credit a trim gave back from this still-paid seat,
       // go back together: Zip 52, all or nothing with the "unpaid" step below (or the Unmark is refused below and nothing moves).
       // Zip 167 (review): a player's own Didn't pay never ends credit on a seat that was confirmed in the meantime (self_paid_at gone).
@@ -1941,6 +1955,7 @@ export async function applyPayment(
           })
         : []),
     ]);
+    const unpaid = unmarkOut[pull.length + 2];
     if (unpaid.meta.changes !== 1) {
       // Zip 167: a player's own Didn't pay lost a race with a confirm (Venmo email, Alex's Paid): the payment stays, nothing is undone.
       if (self && (await loadRoster(ctx.db, session.id)).find((r) => r.player_id === playerId)?.self_paid_at === null) return { ok: true, changed: false };
@@ -2782,7 +2797,7 @@ export async function monthGames(ctx: Ctx): Promise<{ month: string; sessions: A
   const potFor = (sessionId: string) => (r: RosterRow) => seatCredit(ledger, sessionId, r.player_id, { paymentStatus: r.payment_status, paidAt: r.paid_at, refundedAt: r.refunded_at });
   const sessions: AdminDashboard['sessions'] = [];
   // SPEED_FEWER_QUERIES: every game's roster and finalized check in one trip (nothing when it is off).
-  await fewerDb(ctx)?.prefetch(rows.flatMap((s) => [{ kind: 'all' as const, ...rosterRead(s.id) }, ...(s.finalized_at ? [{ kind: 'all' as const, ...reopenBlockersRead(s.id) }] : [])]));
+  await fewerDb(ctx)?.prefetch(rows.flatMap((s) => [{ kind: 'all' as const, ...rosterRead(s.id) }, ...(s.finalized_at ? [{ kind: 'all' as const, ...reopenBlockersRead(s.id, ctx.nowIso) }] : [])]));
   for (const s of rows) {
     const roster = await loadRoster(ctx.db, s.id);
     const blockers = s.finalized_at ? await reopenBlockers(ctx, s.id) : { spent: [], requested: [] };
@@ -3252,6 +3267,8 @@ export async function adjustPlayerCredit(ctx: Ctx, body: Record<string, unknown>
   if (seen === null) throw new HttpError(400, 'bad_request', 'Look at their credit again, then try once more.');
   const { potCents, reservedCents } = await usableFor(ctx, group, playerId);
   if (potCents !== seen) throw new HttpError(409, 'credit_changed', 'Their credit just changed. Look again.');
+  // Zip 208: the newest entry of their credit the screen showed. An older page does not send it.
+  const seenLast = typeof body.seenLast === 'string' && /^[0-9TZ:.\-]{0,30}$/.test(body.seenLast) ? body.seenLast : null;
   const plan = planAdjust({ direction, cents, reason: cleanReason(body.reason), potCents, reservedCents, name: p.display_name });
   if (!plan.ok) throw new HttpError(400, 'bad_adjustment', plan.error);
   const note = cleanReason(body.reason);
@@ -3261,12 +3278,15 @@ export async function adjustPlayerCredit(ctx: Ctx, body: Record<string, unknown>
     kind: direction === 'add' ? 'kept' : 'used',
     cents: cents as number,
     seenCents: seen,
+    seenLast,
     reasonColumn: adjustReasonColumn(note),
     nowIso: ctx.nowIso,
   });
   if (!made.done) throw new HttpError(409, 'credit_changed', 'Their credit just changed. Look again.');
-  await audit(ctx.db, group.id, null, 'credit_adjusted', { player: p.display_name, playerId, deltaCents: plan.deltaCents, balanceAfterCents: plan.afterCents, reason: note, ledgerId: made.id }, ctx.nowIso);
-  return { ok: true, balanceCents: plan.afterCents, deltaCents: plan.deltaCents, text: `${p.display_name}: credit ${signedPrice(plan.deltaCents)}, ${formatPrice(plan.afterCents)} now` };
+  // Zip 208: credit added may already sit on their next game, so what is left is read again (only while "Credit to next game" is on).
+  const afterCents = direction === 'add' && ctx.placing && (await creditNextGameForAll(ctx.db, group.id)) ? (await usableFor(ctx, group, playerId)).potCents : plan.afterCents;
+  await audit(ctx.db, group.id, null, 'credit_adjusted', { player: p.display_name, playerId, deltaCents: plan.deltaCents, balanceAfterCents: afterCents, reason: note, ledgerId: made.id }, ctx.nowIso);
+  return { ok: true, balanceCents: afterCents, deltaCents: plan.deltaCents, text: `${p.display_name}: credit ${signedPrice(plan.deltaCents)}, ${formatPrice(afterCents)} now` };
 }
 
 /** PUT /api/admin/short-games-switch { on }: Settings > Feature switches > "Short games". CHANGES MONEY for 1.5 hour games (shared/gameLength.ts). */

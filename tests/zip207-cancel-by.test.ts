@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { cancelByShows, zonedTimeToUtc } from '../shared/time';
 
-// Zip 208 (Alex, Dec 29, 2026): "Cancel court by" on admin Home shows on the deadline's own day; a deadline before 7:00 AM shows all the day before too.
+// Zip 207 fixes (Alex, Dec 29, 2026): "Cancel court by" on admin Home shows on the deadline's own day; a deadline before 7:00 AM shows all the day before too.
 const TZ = 'America/Detroit';
 const at = (d: number, h: number, m = 0, mo = 12, y = 2026) => zonedTimeToUtc(y, mo, d, h, m, TZ);
 const iso = (ms: number) => new Date(ms).toISOString();
 const shows = (start: number, now: number) => cancelByShows(iso(start), now, TZ);
 
-describe('Zip 208: the days "Cancel court by" shows', () => {
+describe('Zip 207 fixes: the days "Cancel court by" shows', () => {
   it('a 2:00 PM game (cancel by 2:00 AM): all the day before, then until it passes', () => {
     const start = at(31, 14);
     expect(shows(start, at(29, 23, 59))).toBe(false);

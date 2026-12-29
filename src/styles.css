@@ -2134,7 +2134,7 @@ html:root .r2m-tile:not(.closed) i.dow-off {
 .btn.pill::before {
   content: '';
   position: absolute;
-  /* Zip 208: 44 px tall, over the edge of the card under it. */
+  /* Zip 207 fixes: 44 px tall, over the edge of the card under it. */
   inset: -10px -2px;
   z-index: 1;
 }

@@ -14,6 +14,7 @@ import { requireAdmin } from './auth';
 import { HttpError } from './http';
 import * as v from './validate';
 import { creditBackLeft, holdShortCashStatements, splitSeatStatements, USABLE } from './credit';
+import { takeBackPlacedStatements } from './creditNext';
 import type { D1PreparedStatement } from './db';
 import { newId } from './crypto';
 import { GUESTS_OWED, guestSqlText } from './guestSql';
@@ -532,7 +533,16 @@ async function writeSeat(
   const base = onSeatCents - (replace ? live.filter((x) => x.reason === 'cash' && x.kind === 'used').reduce((sum, x) => sum + x.amount_cents, 0) : 0);
   const over = `(SELECT COALESCE(SUM(amount_cents), 0) FROM credit_ledger WHERE kind = 'used' AND session_id = ${sqlText(session.id)} AND player_id = ${sqlText(row.player_id)} AND ended_at IS NULL) = ${Math.trunc(base)}`;
   const kept = newId();
+  // Zip 208: credit Finalize gave back that went by itself onto a later game comes off it first (server/creditNext.ts).
+  const pull = takeBack
+    ? takeBackPlacedStatements(ctx.db, {
+        nowIso: now,
+        needs: `SELECT ${sqlText(row.player_id)} AS player_id, ${Math.trunc(takeBack.cents)} AS cents`,
+        guard: `EXISTS (SELECT 1 FROM session_players g WHERE g.id = ${sqlText(row.id)} AND g.status = 'confirmed' AND g.payment_status = '${row.payment_status === 'paid' ? 'paid' : 'unpaid'}' AND g.updated_at = ${sqlText(row.updated_at ?? '')})`,
+      })
+    : [];
   const out = await ctx.db.batch([
+    ...pull,
     ctx.db
       .prepare(
         `UPDATE session_players SET payment_status = '${target.status}', paid_at = ${target.status === 'paid' ? 'COALESCE(paid_at, ?1)' : 'NULL'}, payment_amount_cents = ?2,
@@ -557,5 +567,5 @@ async function writeSeat(
         ]
       : []),
   ]);
-  return out[0].meta.changes === 1;
+  return out[pull.length].meta.changes === 1;
 }

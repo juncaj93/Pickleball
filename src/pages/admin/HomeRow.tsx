@@ -209,7 +209,7 @@ export function OpenRow({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSessionV
   // Zip 158: amber on the game's own date (Eastern) while it has not ended and somebody confirmed still owes.
   const gameDayOwed = paidState === 'owed' && !canceled && !isPlayed(s) && gameDay === today && !(now >= Date.parse(s.endsAt));
   const meIn = seat !== null ? seat : mineRow?.status === 'confirmed';
-  // Zip 86: the court-cancel deadline, on the day it falls (and before it passes). Zip 208: one before 7:00 AM, the day before too ("Thu 2:00 AM").
+  // Zip 86: the court-cancel deadline, on the day it falls (and before it passes). Zip 207 fixes: one before 7:00 AM, the day before too ("Thu 2:00 AM").
   const cancelBy = live ? cancelByFoot(s.startsAt, now, tz) : null;
   const cancelToday = !!cancelBy && cancelByShows(s.startsAt, now, tz);
   const dayLabel = formatShortDate(s.startsAt, tz);

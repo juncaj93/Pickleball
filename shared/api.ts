@@ -897,6 +897,8 @@ export interface AdminDashboard {
   autoFinalizeForAll?: true;
   /** Zip 204 (server/deadlineNote.ts): the "Deadline notes" Settings row is on for everyone. */
   deadlineNotesForAll?: true;
+  /** Zip 208 "Credit to next game" (server/creditNext.ts): its Settings row is on. */
+  creditNextGameForAll?: true;
   /** Zip 182: the Home cards closed with an X on any of the organizer's devices, "card#situation" (server/dismissals.ts). */
   alertsClosed?: string[];
   /** Unconfirmed "I paid" on a seat that left or a canceled game: the organizer decides (shared/credit.ts isPaymentClaim). */

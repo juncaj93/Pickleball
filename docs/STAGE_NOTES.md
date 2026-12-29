@@ -11288,3 +11288,15 @@ Time Travel bookmark 000044a2-00000000-0000514c-aa8cfe909b382014c35e75e814143ef1
   export `export-20261229202954` in pickleball-backups. No database change. Integrity checks all 0.
 - Tests: full unit suite run (6 failures from this change, fixed, those files and the card fit rerun green), browser zip166, auto-credit,
   credit, zip204, zip12, gates 189 green.
+
+## Zip 208 ("Credit to next game"), deployed Tue Dec 29, 2026, about 4:54 PM Eastern, switch OFF
+
+- Any new credit (drop, removal, cancel, Finalize, price drop, guest removed, prize, Adjust credit, cash out answered) goes straight onto the player's soonest unpaid game they are in, the rest onto the one after. One shared step at the database layer, in the same save as the credit: server/creditNext.ts. Rules: docs/SITE_RULES.md, last section. No backfill, no tournament tickets.
+- Switch: Settings > Credit to next game (first row; kill switch variable CREDIT_NEXT_GAME). OFF on live until Alex turns it on; ON on the preview. No database change.
+- Reopen and Unmark take that credit back off a later game first. Refused, as when a player used it themselves: an "I paid" waiting on that game, or that game is over.
+- Adjust credit also sends the newest entry the screen showed, so a slow double tap cannot add twice.
+- Known edges: (1) after a Reopen, cash held on the next game cannot be unmarked there; if that cash never came, remove the credit with Adjust credit once it comes back. (2) Older than this zip and the same with the switch off: a seat with held cash plus credit, guest removed, then Unmark, also takes back the cash that came back for the guest.
+- Site 2f55e7be-6c22-415b-9eb0-96391f0c98c3 (commit c4bf50e). Rollback: 2c20261a-f6a9-4dfa-9bca-7fc1b44b6d7d (commit 341f507, Zip 209). No Worker deploy.
+- Restore point export-20261229215228; Time Travel 000049b1-00000000-00005150-12c5b41367b504c1b708c074b6694702. Integrity checks (22 columns) all 0 before and after; live check fine.
+- Tests: tsc clean; full unit suite on the merged code 6,117 passed, 13 skipped. tests/zip208-credit.test.ts has 45, one of them random play (920 longer games run by hand, switch on and off). A fresh reviewer looked three times; its last finding was fixed after that, with a test.
+- Browser: 41 scripts run. 40 green (money-rework, zip31, zip42 and audit-player-flows after their old expectations were updated). zip49 has 6 failures (the "L1 Drop out words" checks), the same 6 on the code live before this zip. zip31, zip42 and zip49 now build their world with this switch off (SEED_WITHOUT). zip49 rerun after that edit: the same 6 only.
