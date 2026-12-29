@@ -303,7 +303,7 @@ html[data-theme='dark'] .ps {
 .ps-dots::after {
   content: '';
   position: absolute;
-  inset: -4px;
+  inset: -5px;
 }
 .ps-pop {
   position: absolute;

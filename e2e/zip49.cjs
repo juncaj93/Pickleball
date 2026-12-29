@@ -164,8 +164,8 @@ async function main() {
   // ---------------------------------------------------------------- L1: the two drop dialogs
   // Zip 76 (MUST 2): a seat already paid (an I paid waiting too) says "Your $14 stays on this game unless ...", never "you still owe".
   const words = [
-    [g1, "Your guest Sam drops out too. Your $14 stays on this game unless someone takes your spot. Your guest’s spot isn’t needed."],
-    [g2, 'Your guest Sam drops out too. Your $28 stays on this game unless someone takes your 2 spots.'],
+    [g1, "Your guest Sam drops out too. Your $14 stays on this game unless someone takes your spot. Then it comes back as credit once Alex confirms your payment. Your guest’s spot isn’t needed."],
+    [g2, 'Your guest Sam drops out too. Your $28 stays on this game unless someone takes your 2 spots. Then it comes back as credit once Alex confirms your payment.'],
   ];
   for (const scheme of ['light', 'dark'])
     for (const width of [390, 360, 320])

@@ -354,7 +354,7 @@ function cancelTask(s: TaskSession, nowMs: number, marks: Marks, o: TaskOptions)
         { id: 'court-done', label: 'Court canceled', action: { type: 'mark', mark: 'court_canceled' } },
       ],
     },
-    { id: 'session', label: 'Cancel the session', done: s.canceled, enabled: true, buttons: [{ id: 'cancel', label: 'Cancel the session', action: { type: 'cancel' } }] },
+    { id: 'session', label: 'Cancel game', done: s.canceled, enabled: true, buttons: [{ id: 'cancel', label: 'Cancel game', action: { type: 'cancel' } }] },
     {
       id: 'text',
       label: "Text everyone it’s canceled",

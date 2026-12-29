@@ -193,9 +193,9 @@ button.bh-box:focus-visible,
 }
 .bh-courtlink {
   /* A small word with a finger-sized tap area: the padding is given back as negative margin, so the label line stays its height. */
-  margin: -12px -8px -8px auto;
-  padding: 12px 8px 8px;
-  min-height: 40px;
+  margin: -18px -8px -8px auto;
+  padding: 18px 8px 8px;
+  min-height: 46px;
   border: 0;
   background: none;
   color: var(--bh-blue);

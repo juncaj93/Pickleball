@@ -792,7 +792,7 @@ function TodoCard({ ctx, item }: { ctx: AdminCtx; item: TodoItem }) {
   });
 }
 
-/** Sessions before the first session date, with "Show this session". */
+/** Sessions before the first session date, with "Show this game". */
 function HiddenSessions({ ctx }: { ctx: AdminCtx }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -801,7 +801,7 @@ function HiddenSessions({ ctx }: { ctx: AdminCtx }) {
   return (
     <section className="card stack" aria-labelledby="hidden-title">
       <h2 id="hidden-title" className="section-title" style={{ margin: 0 }}>
-        Before your first session date
+        Before your first game date
       </h2>
       <ul className="rows">
         {ctx.d.hiddenSessions.map((h) => (
@@ -916,7 +916,7 @@ function SessionsSection({ ctx }: { ctx: AdminCtx }) {
           {pills}
         </div>
       )}
-      {list.length === 0 && <Empty>No upcoming sessions.</Empty>}
+      {list.length === 0 && <Empty>No upcoming games.</Empty>}
       {blocks.map((b, i) => (
         <Fragment key={b.items[0].kind === 'tour' ? 'tour' : `${b.week}${b.first ? '' : '-2'}`}>
           {b.first && (

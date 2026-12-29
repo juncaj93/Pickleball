@@ -360,7 +360,7 @@ async function main() {
       await r.fulfill({ response: res, json: { ...body, sessions: [], owed: [], payDue: [] } });
     });
     await p.page.reload();
-    await p.page.getByText('No upcoming sessions yet.').waitFor();
+    await p.page.getByText('No upcoming games yet.').waitFor();
     await snap(p.page, 'player', '18-empty', 'Empty: no games on the schedule', t);
     await p.ctx.unroute('**/api/group');
     await p.ctx.route('**/api/group', (r) => r.abort('internetdisconnected'));

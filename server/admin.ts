@@ -715,7 +715,7 @@ export async function updateBooking(ctx: Ctx, body: Record<string, unknown>) {
     cancellation_deadline_at: v.isoTime(body.cancellationDeadlineAt, 'cancellationDeadlineAt'),
   };
   if (next.cancellation_deadline_at && next.cancellation_deadline_at > session.starts_at) {
-    throw new HttpError(400, 'invalid_cancellationDeadlineAt', 'The cancellation deadline must be before the session starts.');
+    throw new HttpError(400, 'invalid_cancellationDeadlineAt', 'The cancellation deadline must be before the game starts.');
   }
   const changes: Record<string, { from: unknown; to: unknown }> = {};
   for (const [k, val] of Object.entries(next)) {
@@ -1342,7 +1342,7 @@ export async function reschedule(ctx: Ctx, body: Record<string, unknown>, whileC
   if (!startsAt || !endsAt) throw new HttpError(400, 'invalid_time', 'Pick a date, start time, and end time.');
   const length = Date.parse(endsAt) - Date.parse(startsAt);
   if (length <= 0) throw new HttpError(400, 'invalid_time', 'The end time must be after the start time.');
-  if (length > 6 * 3600_000) throw new HttpError(400, 'invalid_time', 'A session can be at most 6 hours long.');
+  if (length > 6 * 3600_000) throw new HttpError(400, 'invalid_time', 'A game can be at most 6 hours long.');
   if (Date.parse(startsAt) <= ctx.nowMs) throw new HttpError(400, 'invalid_time', 'Pick a time in the future.');
   if (startsAt === session.starts_at && endsAt === session.ends_at) return { ok: true, changed: false };
   await moveGame(ctx, group, session, startsAt, endsAt, { restoring }); // Zip 193: server/moveGame.ts

@@ -73,7 +73,7 @@
 .mrw-month::before {
   content: '';
   position: absolute;
-  inset: -1px 0;
+  inset: -3px 0;
 }
 .mrw-month[aria-expanded='true'] {
   border-color: var(--line-strong);

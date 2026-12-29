@@ -164,6 +164,28 @@ const states = (d) => [
       await p.ctx.close();
     });
 
+    await check('C Zip 208: an afternoon game says "Cancel court by" the day before, with the weekday; an evening game does not', async () => {
+      // Tue Dec 29, 7:00 AM: both games are tomorrow.
+      const p = await home({ all: true, sessions: [game(base, 'early', '2026-12-30', '14:00', { n: 4, court: 3 }), game(base, 'eve', '2026-12-30', '19:30', { n: 4, court: 4 })] });
+      assert(flat(await row(p, 'early').locator('[data-cancel-by]').innerText()) === 'Cancel court by Wed 2:00 AM', flat(await row(p, 'early').innerText()));
+      assert((await row(p, 'eve').locator('[data-cancel-by]').count()) === 0, 'an evening game says it on its own day only');
+      await p.ctx.close();
+    });
+
+    await check('C Zip 208: every button on an open row is 44 px to tap', async () => {
+      const p = await home({ all: true });
+      const small = await p.page.evaluate(() =>
+        [...document.querySelectorAll('.hw-openrow .hw-btns :is(button, a)')].flatMap((b) => {
+          b.scrollIntoView({ block: 'center' });
+          const r = b.getBoundingClientRect();
+          const mine = (y) => b.contains(document.elementFromPoint(r.left + r.width / 2, y));
+          return mine(r.top - 0.9) && mine(r.bottom + 0.9) ? [] : [b.getAttribute('aria-label') || b.textContent];
+        }),
+      );
+      assert(!small.length, `under 44 px: ${small}`);
+      await p.ctx.close();
+    });
+
     await check('C nothing a card could show is gone', async () => {
       const p = await home({ all: true });
       const t = async (id) => flat(await row(p, id).innerText());

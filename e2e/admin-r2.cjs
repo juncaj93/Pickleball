@@ -162,10 +162,10 @@ async function main() {
     const when = await card.locator('.hw-when').boundingBox();
     const names = await card.locator('.names-line').first().boundingBox();
     const sw = await card.locator('.r86-actions').boundingBox();
-    assert(tile.x + tile.width <= when.x && Math.round(tile.width) === 66, 'the 66 px date box, then the time');
+    assert(tile.x + tile.width <= when.x && Math.round(tile.width) === 58, 'the 58 px date box, then the time');
     assert(/^\d{1,2}:\d{2} (AM|PM)$/.test((await card.locator('.hw-time').innerText()).trim()), 'the time with its minutes');
     const foot = await card.locator('.hw-btns .hw-btn, .hw-btns .icon-round').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((b) => [Math.round(b.height), Math.round(b.top), b.bottom]));
-    assert(foot.length === 3 && foot.every(([h]) => h === 48) && new Set(foot.map(([, t]) => t)).size === 1, `buttons ${JSON.stringify(foot)}`);
+    assert(foot.length === 3 && foot.every(([h]) => h === 42) && new Set(foot.map(([, t]) => t)).size === 1, `buttons ${JSON.stringify(foot)}`);
     assert(names.y >= foot[0][2] - 1 && Math.abs(names.x - when.x) <= 1 && sw.y >= names.y + names.height - 1, 'names under them, then the status, In/Out and directions');
     await shot(page, 'home-390-light', true);
     await ctx.close();

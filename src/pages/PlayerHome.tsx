@@ -999,7 +999,7 @@ export function PlayerHome({
             )}
             {(view!.tournament?.day?.today !== true || futureOpen) && (
             <>
-            {g.sessions.length === 0 && <Empty>No upcoming sessions yet.</Empty>}
+            {g.sessions.length === 0 && <Empty>No upcoming games yet.</Empty>}
             <div className="schedule pf1">
               {/* Nothing to list (My games with no games): the switch still has a line of its own. */}
               {g.sessions.length > 0 && rows.length === 0 && (

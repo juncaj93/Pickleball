@@ -55,7 +55,7 @@ export async function moveGame(ctx: Ctx, group: GroupRow, session: SessionRow, s
       await move.run();
     }
   } catch (err) {
-    if (err instanceof Error && /UNIQUE/i.test(err.message)) throw new HttpError(409, 'time_taken', "There’s already a session at that time.");
+    if (err instanceof Error && /UNIQUE/i.test(err.message)) throw new HttpError(409, 'time_taken', "There’s already a game at that time.");
     throw err;
   }
   if (moved) await audit(ctx.db, group.id, session.id, 'session_rescheduled', { from: session.starts_at, to: startsAt, ...(o.source ? { source: o.source } : {}) }, ctx.nowIso);

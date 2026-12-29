@@ -581,8 +581,8 @@ async function main() {
       const tidy = page.locator('[data-switches-tidy]');
       await tidy.waitFor();
       const names = await tidy.locator('.set-name').evaluateAll((els) => els.map((e) => e.innerText.trim()));
-      // Every newer switch sits above the group, newest first. Zip 195 retired 24 rows (docs/FEATURE_SWITCHES.md): 25 are left up here.
-      assert(names.filter((n) => n !== 'CourtReserve sync' && n !== 'Alerts cleanup' && n !== 'Venmo auto-paid').slice(0, 25).join('|') === 'Auto finalize|Pickup tourney|Tournaments|Money change note|Venue charge alert|Guest spot|Made cheaper after paying|Christmas skin|Home Screen tip|Game day text|Check-in pay line|Extended time|Acting for others|Spent matches Totals|Booking hours|Totals refresh|Error alerts|Unpaid nudge|After-game cards|Second Chance|Fewer database trips|Short games|Adjust credit|Venmo request|Money page rework', `newest first: ${names.filter((n) => n !== 'CourtReserve sync' && n !== 'Alerts cleanup' && n !== 'Venmo auto-paid').slice(0, 41)}`);
+      // Every newer switch sits above the group, newest first. Zip 195 retired 24 rows (docs/FEATURE_SWITCHES.md): 25 were left up here; Zip 204 added Deadline notes.
+      assert(names.filter((n) => n !== 'CourtReserve sync' && n !== 'Alerts cleanup' && n !== 'Venmo auto-paid').slice(0, 26).join('|') === 'Deadline notes|Auto finalize|Pickup tourney|Tournaments|Money change note|Venue charge alert|Guest spot|Made cheaper after paying|Christmas skin|Home Screen tip|Game day text|Check-in pay line|Extended time|Acting for others|Spent matches Totals|Booking hours|Totals refresh|Error alerts|Unpaid nudge|After-game cards|Second Chance|Fewer database trips|Short games|Adjust credit|Venmo request|Money page rework', `newest first: ${names.filter((n) => n !== 'CourtReserve sync' && n !== 'Alerts cleanup' && n !== 'Venmo auto-paid').slice(0, 41)}`);
       // Every other switch is on for everyone on live (the fee split since Wed Nov 4), so they are all in the group, newest first.
       const group = page.locator('[data-live-stable]');
       assert((await group.count()) === 1, 'Live and stable group');
@@ -594,7 +594,7 @@ async function main() {
       assert(!live.includes('Money page rework'), 'the newest switch stays out of the group');
       // This test server keeps the two animation switches dark, so those two rows sit above the group as well.
       // Zip 113: the Card cleanup row is gone (the look is locked on), one fewer above the group.
-      assert(names.filter((n) => n !== 'CourtReserve sync' && n !== 'Alerts cleanup' && n !== 'Venmo auto-paid').length === 25 + 2 + live.length - live.filter((n) => /^Animations/.test(n)).length, `nothing else is listed (the fifteen newest sit above the group): ${names.length} vs ${live.length}`);
+      assert(names.filter((n) => n !== 'CourtReserve sync' && n !== 'Alerts cleanup' && n !== 'Venmo auto-paid').length === 26 + 2 + live.length - live.filter((n) => /^Animations/.test(n)).length, `nothing else is listed (the fifteen newest sit above the group): ${names.length} vs ${live.length}`);
       const m = await tidy.evaluate((el) => {
         const rows = [...el.querySelectorAll('.set-row')];
         return rows.map((r) => {

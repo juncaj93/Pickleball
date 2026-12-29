@@ -24,7 +24,7 @@
 .vr-link::before {
   content: '';
   position: absolute;
-  inset: -4px 0;
+  inset: -6px 0;
 }
 /* On a Money row, next to Mark paid: 13 px text, 34 px high ("Request ↗"). */
 .vr-link.vr-short {
@@ -34,7 +34,7 @@
   border-radius: 11px;
 }
 .vr-link.vr-short::before {
-  inset: -5px 0;
+  inset: -7px 0;
 }
 
 /* Remind sheet: the link and the purple Text button sit together. */

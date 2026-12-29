@@ -64,7 +64,7 @@ describe('the task brain: times (Eastern, America/Detroit)', () => {
     expect(t[0].text).toBe('Tomorrow: only 3 players in.');
     expect(t[0].steps.map((s) => [s.label, s.done, s.enabled])).toEqual([
       ['Cancel court', false, true],
-      ['Cancel the session', false, true],
+      ['Cancel game', false, true],
       ["Text everyone it’s canceled", false, false],
     ]);
     const alerts = Object.fromEntries(t[0].alerts.map((a) => [a.id, a]));

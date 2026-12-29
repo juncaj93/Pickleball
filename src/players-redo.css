@@ -232,7 +232,7 @@ button.pr-more {
 button.pr-more::after {
   content: '';
   position: absolute;
-  inset: -15px -10px;
+  inset: -16px -10px;
 }
 button.pr-more.pr-t-owes {
   background: var(--warn-bg);

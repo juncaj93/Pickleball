@@ -258,6 +258,12 @@ html[data-seat-dots] .hw-when .hw-balls .dots > .dot.dot {
   -webkit-tap-highlight-color: transparent;
   transition: transform var(--fast) var(--ease);
 }
+/* Zip 208: 44 px to tap around the 42 px drawing (the money button's 1 px border counts from inside). */
+.hw-btn::before {
+  content: '';
+  position: absolute;
+  inset: -2px 0;
+}
 .hw-btn:active {
   transform: scale(0.97);
 }
@@ -348,7 +354,7 @@ html[data-seat-dots] .hw-when .hw-balls .dots > .dot.dot {
   border-radius: 11px;
 }
 .hw-gear .icon-round::before {
-  inset: 0;
+  inset: -2px 0;
 }
 .hw-gear .icon-round::after {
   inset: 0;

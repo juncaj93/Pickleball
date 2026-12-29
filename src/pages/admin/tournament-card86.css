@@ -271,6 +271,11 @@
   text-align: center;
   text-align-last: center;
 }
+/* Zip 208: the phone sizes a time box for thinner letters than it draws, which cut the M off "10:00 PM". */
+.tm86-times .tm86-select {
+  min-width: 5.7em;
+  padding: 0 4px;
+}
 .tm86-to {
   color: var(--ink-2);
 }

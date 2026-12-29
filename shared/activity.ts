@@ -105,17 +105,17 @@ function lineText(e: ActivityEntry, tz: string, organizer: string, opts: { names
     case 'session_added':
       return `${who} added a game${forDay}`;
     case 'session_canceled':
-      return `${who} canceled${day ? ` ${day}` : ' a session'}${d.feeKept === true ? (splitOf(d) ? ` (venue did not waive the fee: ${splitOf(d)!.count} were in, everyone in owes ${formatPrice(splitOf(d)!.priceCents)})` : ' (venue did not waive the fee: everyone in still owes)') : d.venueWaived === true ? ' (venue waived the fee)' : typeof d.chargedCents === 'number' && d.chargedCents > 0 ? ` (venue charged ${formatPrice(d.chargedCents)})` : ''}`;
+      return `${who} canceled${day ? ` ${day}` : ' a game'}${d.feeKept === true ? (splitOf(d) ? ` (venue did not waive the fee: ${splitOf(d)!.count} were in, everyone in owes ${formatPrice(splitOf(d)!.priceCents)})` : ' (venue did not waive the fee: everyone in still owes)') : d.venueWaived === true ? ' (venue waived the fee)' : typeof d.chargedCents === 'number' && d.chargedCents > 0 ? ` (venue charged ${formatPrice(d.chargedCents)})` : ''}`;
     case 'session_reopened':
-      return `${who} reopened${day ? ` ${day}` : ' a session'}`;
+      return `${who} reopened${day ? ` ${day}` : ' a game'}`;
     case 'session_rescheduled':
       // Zip 193: the calendar read fixed the time by itself (the same day, so the two times say it).
       if (d.source === 'courtreserve' && typeof d.from === 'string' && typeof d.to === 'string') return `Time fixed${forDay} to match CourtReserve: ${formatTime(d.from, tz)} to ${formatTime(d.to, tz)}`;
-      return `${who} moved a session${typeof d.from === 'string' ? ` from ${formatShortDate(d.from, tz)}` : ''}${typeof d.to === 'string' ? ` to ${formatShortDate(d.to, tz)}` : ''}`;
+      return `${who} moved a game${typeof d.from === 'string' ? ` from ${formatShortDate(d.from, tz)}` : ''}${typeof d.to === 'string' ? ` to ${formatShortDate(d.to, tz)}` : ''}`;
     case 'session_shown_early':
-      return `${who} showed${day ? ` ${day}` : ' a session'} before the first session date`;
+      return `${who} showed${day ? ` ${day}` : ' a game'} before the first game date`;
     case 'session_hidden_again':
-      return `${who} hid${day ? ` ${day}` : ' a session'} again`;
+      return `${who} hid${day ? ` ${day}` : ' a game'} again`;
     case 'holiday_hours_confirmed':
       return d.source === 'courtreserve' ? `Venue hours confirmed${forDay}: a court is booked that day` : `${who} confirmed venue hours${forDay}`;
     case 'holiday_hours_unconfirmed':
@@ -130,9 +130,9 @@ function lineText(e: ActivityEntry, tz: string, organizer: string, opts: { names
     case 'venue_hours_normal':
       return `${who} changed the normal venue hours${typeof d.when === 'string' ? ` to ${d.when}` : ''}`;
     case 'decision_keep':
-      return `${who} kept${day ? ` ${day}` : ' a session'} as is`;
+      return `${who} kept${day ? ` ${day}` : ' a game'} as is`;
     case 'decision_try_fill':
-      return `${who} chose to fill${day ? ` ${day}` : ' a session'}`;
+      return `${who} chose to fill${day ? ` ${day}` : ' a game'}`;
     case 'session_finalized':
       // Zip 188: `auto`, done by the clock at noon (server/autoFinalize.ts), not by the organizer's own tap.
       return `${d.auto === true ? `${day ?? 'A game'} finalized automatically` : `${who} finalized${day ? ` ${day}` : ' a game'}`}${typeof d.played === 'number' ? `: ${d.played} played` : ''}${typeof d.priceCents === 'number' ? `, ${formatPrice(d.priceCents)} each` : ''}`;

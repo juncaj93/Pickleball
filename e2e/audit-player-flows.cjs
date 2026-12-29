@@ -1245,7 +1245,7 @@ async function main() {
       assert(/Ask the organizer/.test(await page.locator('main').innerText()), 'no next step');
       await ctx.close();
     });
-    await check('empty state: no games at all says "No upcoming sessions yet."', async () => {
+    await check('empty state: no games at all says "No upcoming games yet."', async () => {
       const ctx = await browser.newContext(phone(390, 'light'));
       await post(ctx.request, '/api/me', { playerId: idOf('Pia') });
       const page = await ctx.newPage();
@@ -1255,7 +1255,7 @@ async function main() {
         await r.fulfill({ response: res, json: { ...j, sessions: [], payDue: [], owed: [], suggestion: null } });
       });
       await page.goto(BASE);
-      await page.getByText('No upcoming sessions yet.').waitFor();
+      await page.getByText('No upcoming games yet.').waitFor();
       await ctx.close();
     });
     await check('empty state: My games with no games says "You\'re not in any games yet" and See all games goes back', async () => {

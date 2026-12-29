@@ -169,7 +169,7 @@ html[data-game-day] .schedule > .sched.gd .sched-main {
 .gd-btn::before {
   content: '';
   position: absolute;
-  inset: -7px 0;
+  inset: -9px 0;
 }
 .gd-btn:active {
   background: color-mix(in srgb, var(--gd-blue) 10%, transparent);

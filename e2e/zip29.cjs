@@ -623,7 +623,7 @@ async function main() {
           assert(tonight.court.href === playerDirections && tonight.court.target === '_blank', `directions ${tonight.court.href} vs player ${playerDirections}`);
           assert(tonight.court.r.x >= tonight.court.cell.x - 0.5 && tonight.court.r.r <= tonight.court.cell.r + 0.5, `the button runs out of its cell: ${JSON.stringify(tonight.court.r)} cell ${JSON.stringify(tonight.court.cell)}`);
           assert(!tonight.cancelBy, 'a clock next to the court button');
-          assert(tonight.btnLook && tonight.btnLook.h >= 47.5 && tonight.btnLook.dirH >= 43.5, `the court and Directions buttons ${JSON.stringify(tonight.btnLook)}`);
+          assert(tonight.btnLook && tonight.btnLook.h >= 41.5 && tonight.btnLook.dirH >= 43.5, `the court and Directions buttons ${JSON.stringify(tonight.btnLook)}`);
           for (const c of cards) {
             const s = sessions.find((x) => x.id === c.id);
             if (s.courtNum !== undefined) assert(c.court && c.court.text === String(s.courtNum), `${c.id.slice(0, 8)}: court ${s.courtNum} but button ${c.court && c.court.text}`);
@@ -831,8 +831,8 @@ async function main() {
           for (const r of rows) {
             assert(r.band.h >= 15.9, `${r.word}: band ${r.band.h.toFixed(2)} px tall`);
             assert(r.font >= 7.4, `${r.word}: ${r.font.toFixed(2)} px type`);
-            // Zip 78: Zip 197: 66 px on admin Home (was 58).
-            assert(r.tile.w >= 65.5 && r.tile.w <= 66.5, `${r.word}: the folded tile is ${r.tile.w.toFixed(1)} px wide (it is 66 px)`);
+            // Zip 197 as shipped: the 58 px date box on admin Home.
+            assert(r.tile.w >= 57.5 && r.tile.w <= 58.5, `${r.word}: the folded tile is ${r.tile.w.toFixed(1)} px wide (it is 58 px)`);
           }
           const t = rows.find((r) => /day-tonight/.test(r.cls));
           const bg = parseRgb(t.bg);

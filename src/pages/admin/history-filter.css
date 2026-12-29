@@ -26,7 +26,7 @@
 .week-break .hist-filter::before {
   content: '';
   position: absolute;
-  inset: -9px -6px;
+  inset: -10px -6px;
 }
 .week-break .hist-filter.on {
   color: var(--ok-fg);

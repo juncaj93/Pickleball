@@ -576,7 +576,7 @@ function AlertsBody({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
 /**
  * Settings > Schedule > Usual game time: the start and end for NEW Tue and
  * Thu games. One compact row; "Change" opens a small sheet. Existing games
- * keep their times (change one game from its Edit booking).
+ * keep their times (change one with Edit game).
  */
 function UsualTimeRow({ ctx }: { ctx: AdminCtx }) {
   const g = ctx.d.group.settings;
@@ -648,7 +648,7 @@ function UsualTimeRow({ ctx }: { ctx: AdminCtx }) {
       </div>
       <Sheet open={open} title="Usual game time" onClose={() => setOpen(false)}>
         <form className="stack" onSubmit={save}>
-          <p className="small muted">For new Tuesday and Thursday games only. Games already on the schedule keep their times; change one from its Edit booking.</p>
+          <p className="small muted">For new Tuesday and Thursday games only. Games already on the schedule keep their times; change one with Edit game.</p>
           {/* Zip 81 (Alex): no native time pickers: the game Start time's own 30-minute grid. */}
           <div className="time-pair">
             <div className="field">
