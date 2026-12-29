@@ -11270,3 +11270,10 @@ Time Travel bookmark 000044a2-00000000-0000514c-aa8cfe909b382014c35e75e814143ef1
 - Wording, organizer side only: "Cancel court by 7:30 AM", "Cancel court", "Cancel second court", "Cancel 7:30 PM court" (still-booked card). Player texts unchanged.
 - Deployment `1c2b09ea-cf65-4caa-9518-7017a426e580` (commit daca144). Roll back to `4511c2d6-9e5b-4035-a46d-d2c7cab3bf12` (f6de444). Restore point `000048e9-00000000-00005150-06d4ed95f6050d505034d6092de62117`; export-20261229062957. Integrity checks all 0 before and after. Live check all fine. No database change; neither Worker needed a deploy.
 - Tests: tsc clean; unit 6,071 passed, 13 skipped; build speed guard ok (player 187.2 kB of 188.6). Browser: zip204 13, zip197 10, zip172 6, zip121 12, zip24 26, late-fees 5, zip181-sweep; before the wording change also zip205, card-times, zip9, zip16, 23, 27, 30, 34, 38, 39, 42, 186, 188, pay-sheet green. admin-r2 14 passed, 2 failed (44px tap targets), and the same two fail on the code that was live before. zip29 275 passed, 42 failed, and the 42 are line for line the same on f6de444 (old expectations, not from this deploy).
+
+## Zip 206 ("Cancel court by" set apart on admin Home), Tue Dec 29, 2026
+
+- Admin Home only: the line now has a dashed divider above it, an amber clock, semibold words and a bold time (picture 4A). Shows on the same days. Look only, no switch, no database change.
+- LIVE Tue Dec 29, about 3:11 AM Eastern (override flag, no game on). Site d9a56dbc-cbee-4ea1-bfc0-af28a878197f (commit 2bbac74), rollback 1c2b09ea-cf65-4caa-9518-7017a426e580 (commit daca144, Zip 204 follow-up). No Worker deploy. Restore point export-20261229071042; Time Travel 000048f1-00000002-00005150-ed49494cfda3f6c1cfad0cb07c87b3a8.
+- Tests: full unit suite 6,071 passed, 13 skipped (before merging the Zip 204 follow-ups; 88 targeted tests after). Browser: zip197 10/10, zip204 13/13. No fresh reviewer (the zip said none).
+- Integrity checks (22 columns) all 0 before and after; deploy live check fine.
