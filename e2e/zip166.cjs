@@ -173,30 +173,32 @@ async function main() {
     await ctx.close();
   });
 
-  await check('credit applied: Pay $9 first, the blue "Credit $5 used" pill to its right, same top', async () => {
+  await check('credit applied: "$5 credit used" sits inside Pay $9, centered under the amount, no pill', async () => {
     const { ctx, page } = await open('Pia', { width: 393 });
     const r = row(page, S[1]);
     const pay = r.locator('a.pay-btn');
-    assert(squash(await pay.innerText()) === 'Pay $9', `Pay: ${await pay.innerText()}`);
+    assert(squash(await pay.innerText()) === 'Pay $9 $5 credit used', `Pay: ${await pay.innerText()}`);
+    assert((await pay.getAttribute('aria-label')) === 'Pay $9 with Venmo, $5 credit used', 'spoken label');
+    assert((await r.locator('.pchip[data-credit-used]').count()) === 0, 'pill still there');
     const pill = r.locator('[data-credit-used]');
-    assert(squash(await pill.innerText()) === 'Credit $5 used', 'pill');
+    assert(squash(await pill.innerText()) === '$5 credit used', 'line');
     const a = await pay.boundingBox();
     const c = await pill.boundingBox();
     await shot(page, 'pia-393');
-    assert(c.x >= a.x + a.width, `pill is not to the right of Pay: pay ${JSON.stringify(a)} pill ${JSON.stringify(c)}`);
+    assert(c.x >= a.x && c.x + c.width <= a.x + a.width && c.y > a.y && c.y + c.height <= a.y + a.height && Math.abs(c.x + c.width / 2 - (a.x + a.width / 2)) < 1, `pay ${JSON.stringify(a)} line ${JSON.stringify(c)}`);
     assert((await r.locator('[data-owe]').count()) === 0 && !/I paid/.test(await r.innerText()), 'chip or I paid');
     await shot(page, 'pia-393');
     await ctx.close();
   });
 
   for (const width of [375, 393, 430])
-    await check(`next week's card ${width}: Pay $9 and the credit pill on one line, Pay first`, async () => {
+    await check(`next week's card ${width}: the credit line stays inside Pay $9`, async () => {
       const { ctx, page } = await open('Pia', { width });
       const r = row(page, S[6]);
       const a = await r.locator('a.pay-btn').boundingBox();
       const c = await r.locator('[data-credit-used]').boundingBox();
       await shot(page, `pia-next-${width}`);
-      assert(c.x >= a.x + a.width && Math.abs(c.y + c.height / 2 - (a.y + a.height / 2)) < 12, `pay ${JSON.stringify(a)} pill ${JSON.stringify(c)}`);
+      assert(c.x >= a.x && c.x + c.width <= a.x + a.width && c.y > a.y && c.y + c.height <= a.y + a.height && Math.abs(c.x + c.width / 2 - (a.x + a.width / 2)) < 1, `pay ${JSON.stringify(a)} line ${JSON.stringify(c)}`);
       await ctx.close();
     });
 

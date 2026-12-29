@@ -143,7 +143,7 @@ export function RollText({ text }: { text: string }) {
 
 type Snap = { kind: 'join' | 'owe' | 'paid' | 'credit'; w: number; bg: string; color: string; at: number; pay: HTMLElement | null; payBox: { x: number; y: number; w: number; h: number } | null };
 
-const CONTROL = '[data-join],[data-owe],[data-paid],[data-credit-used]';
+const CONTROL = '[data-join],[data-owe],[data-paid],.pchip[data-credit-used]';
 const kindOf = (el: HTMLElement): Snap['kind'] => (el.hasAttribute('data-join') ? 'join' : el.hasAttribute('data-owe') ? 'owe' : el.hasAttribute('data-paid') ? 'paid' : 'credit');
 /** A morph waits this long for the server's answer (the card draws I'm in at once; the amount arrives a moment later). */
 const MORPH_WAIT_MS = 2500;

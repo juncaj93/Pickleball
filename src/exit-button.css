@@ -138,7 +138,7 @@
   z-index: 6;
 }
 
-/* The clean money row (Zip 166): Pay, then the "Credit $5 used" pill to its right on the same line when it fits (never the other way round);
+/* The clean money row (Zip 166): Pay ("$5 credit used" is inside it, Zip 209);
    a tighter gap so it fits on a 375 phone for next week's smaller tile. A player who pays another way has I paid here too. */
 .schedule .sched-money.pay-clean {
   column-gap: 8px;

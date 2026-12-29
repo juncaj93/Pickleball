@@ -298,7 +298,7 @@ describe('M: sign up on every court status with every credit amount', () => {
             expect(text).toContain(`Pay $${owe / 100}`);
             expect(text).not.toContain(`$${owe / 100} due`);
             expect(text).not.toContain('I paid');
-            if (used > 0) expect(text).toContain(`Credit $${used / 100} used`);
+            if (used > 0) expect(text).toContain(`$${used / 100} credit used`);
           }
           // The I'm in banner says what is due only where the card shows it.
           const noCourt = isNoCourt(sOf(await view(w, 'Blair'), g.id));

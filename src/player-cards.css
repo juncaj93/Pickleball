@@ -542,6 +542,26 @@
   border-radius: 12px;
   font-size: 1rem;
 }
+/* Zip 209: "$3 credit used" as a quiet second line inside Pay. The button grows with a long amount or large text and never clips. */
+.schedule .pay-btn.pay-two {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  min-width: 6.75rem;
+  min-height: 3.25rem;
+  padding-block: 0.5rem 0.4375rem;
+  line-height: 1.1875rem;
+  white-space: nowrap;
+}
+.schedule .pay-credit {
+  font-size: 0.6875rem; /* the mock's 10.5px, raised to the site's 11px floor (Zip 78) */
+  font-weight: 500;
+  line-height: 0.875rem;
+  opacity: var(--pay-credit-opacity, 0.87);
+}
+
 /* ---- Zip 204: the pay or drop by note, to the right of Pay (or of the Paid pill) ----
    The note takes what is left of the row and wraps inside it, so it never passes the card's padding. Two lines are 13px, three are 12px with
    14px lines (42px, under the 44px button). The pill is shorter than the note, so the note borrows a few pixels above and below instead of
