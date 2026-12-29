@@ -184,7 +184,7 @@ export function AlertCard({
   titleAs?: 'p' | 'h2' | 'h3';
   /** One gray line under the title (or a node such as the pickleball circles). */
   sub?: ReactNode;
-  /** The sub line in another color ("Cancel the court before 7:00 AM" in red). */
+  /** The sub line in another color ("Cancel court before 7:00 AM" in red). */
   subTone?: AcTone;
   /** Link-style extras under the title, in the card's color. */
   links?: ReactNode;

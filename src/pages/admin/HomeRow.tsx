@@ -307,7 +307,7 @@ export function OpenRow({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSessionV
         )}
         {cancelToday && (
           <p className="r86-cancel-by" data-cancel-by>
-            Cancel the court by {cancelBy!.text}
+            Cancel court by {cancelBy!.text}
           </p>
         )}
         {s.timeCheck && <ConfirmLine ctx={ctx} s={s} />}

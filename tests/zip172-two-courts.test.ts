@@ -252,7 +252,7 @@ describe('Courts 1 | 2 on the server', () => {
 });
 
 describe('the Telegram when a 2-court game drops from 8 to 7', () => {
-  const DOWN = /^\w{3}, \w{3} \d+ is down to 7\. Cancel the second court and tell the group\.$/;
+  const DOWN = /^\w{3}, \w{3} \d+ is down to 7\. Cancel second court and tell the group\.$/;
   it('fires once at 8 to 7, not again at 7 to 6; climbing back to 8 and dropping again sends it again', async () => {
     const w = await world();
     const s = await w.game();
@@ -305,7 +305,7 @@ describe('the Telegram when a 2-court game drops from 8 to 7', () => {
     const [a, b] = [await w.phone('Indy'), await w.phone('Harper')];
     await Promise.all([a.call('POST', `/api/sessions/${s.id}/withdraw`, {}), b.call('POST', `/api/sessions/${s.id}/withdraw`, {})]);
     const t = await w.texts();
-    expect(t.filter((x) => /Cancel the second court/.test(x))).toHaveLength(1);
+    expect(t.filter((x) => /Cancel second court/.test(x))).toHaveLength(1);
   });
   it('review fix: a re-crossing 15 seconds later still sends', async () => {
     const w = await world();
@@ -318,7 +318,7 @@ describe('the Telegram when a 2-court game drops from 8 to 7', () => {
     w.app.advance(15_000);
     await w.join(s.id, ['Indy']);
     await w.out(s.id, 'Indy');
-    expect((await w.texts()).filter((x) => /Cancel the second court/.test(x))).toHaveLength(2);
+    expect((await w.texts()).filter((x) => /Cancel second court/.test(x))).toHaveLength(2);
   });
   it('the rule itself', () => {
     expect(secondCourtDown(2, 8, 7)).toBe(true);
@@ -356,10 +356,10 @@ describe('the night-before Telegram: one more line for a 2-court game under 8', 
     const [text] = night(g({ courts: 2 }));
     const [plain] = night(g({}));
     expect(text).toBe(`${plain}\n${SECOND_COURT_NIGHT_LINE}`);
-    expect(SECOND_COURT_NIGHT_LINE).toBe('Still under 8. Cancel the second court?');
+    expect(SECOND_COURT_NIGHT_LINE).toBe('Still under 8. Cancel second court?');
   });
   it('2 courts at 7 adds it; at 8 or more nothing extra; 1 court never', () => {
-    expect(night(g({ courts: 2, confirmedCount: 7 }))[0]).toMatch(/\nStill under 8\. Cancel the second court\?$/);
+    expect(night(g({ courts: 2, confirmedCount: 7 }))[0]).toMatch(/\nStill under 8\. Cancel second court\?$/);
     expect(night(g({ courts: 2, confirmedCount: 8 }))[0]).not.toMatch(/second court/);
     expect(night(g({ courts: 2, confirmedCount: 10 }))[0]).not.toMatch(/second court/);
     expect(night(g({ confirmedCount: 5 }))[0]).not.toMatch(/second court/);

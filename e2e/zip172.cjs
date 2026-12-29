@@ -7,7 +7,7 @@
  *   B  The game in 2 days (2 courts, no numbers yet) shows only the "2 courts" label.
  *   C  Larger Text (125% and 150%): the card still fits (nothing wider than the screen, the label inside the card).
  *   D  Organizer: the court button reads "15+16"; Edit game has the Courts 1 | 2 choice on 2.
- *   E  Vic drops out (8 to 7): admin Home shows the Telegram it would send ("... is down to 7. Cancel the second court and tell the group.").
+ *   E  Vic drops out (8 to 7): admin Home shows the Telegram it would send ("... is down to 7. Cancel second court and tell the group.").
  */
 const path = require('node:path');
 const { mkdirSync } = require('node:fs');
@@ -139,7 +139,7 @@ async function main() {
     const d = await w.call('GET', '/api/admin/dashboard');
     const would = d.court2WouldSend || [];
     assert(would.length === 1, `would-send rows ${JSON.stringify(would)}`);
-    assert(/is down to 7\. Cancel the second court and tell the group\.$/.test(would[0].text), would[0].text);
+    assert(/is down to 7\. Cancel second court and tell the group\.$/.test(would[0].text), would[0].text);
     const a = await w.adminHome({ width: 393 });
     const box = a.page.locator('[data-court2-would]');
     await box.waitFor({ timeout: 10000 });

@@ -63,7 +63,7 @@ describe('the task brain: times (Eastern, America/Detroit)', () => {
     expect(t.map((x) => x.kind)).toEqual(['cancel', 'night']);
     expect(t[0].text).toBe('Tomorrow: only 3 players in.');
     expect(t[0].steps.map((s) => [s.label, s.done, s.enabled])).toEqual([
-      ['Cancel the court', false, true],
+      ['Cancel court', false, true],
       ['Cancel the session', false, true],
       ["Text everyone it’s canceled", false, false],
     ]);
@@ -282,7 +282,7 @@ describe('court status gates the alerts', () => {
     // The card: the unbooked game shows only "has no court yet" (no cancel-court steps).
     const t = tasksAt('2026-11-03T02:10:00Z', [booked, none]);
     expect(t.filter((x) => x.sessionId === 'no').map((x) => [x.kind, x.text])).toEqual([['nocourt_later', 'Tue Nov 3 has no court yet.']]);
-    expect(t.find((x) => x.sessionId === 'yes' && x.kind === 'cancel')!.steps[0].label).toBe('Cancel the court');
+    expect(t.find((x) => x.sessionId === 'yes' && x.kind === 'cancel')!.steps[0].label).toBe('Cancel court');
   });
 
   it('"I booked it" after alert times passed: those alerts are never sent; later ones still are', () => {
