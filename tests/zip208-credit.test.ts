@@ -611,6 +611,22 @@ describe('credit that moved on, and the organizer fixing the game it came from (
     // The cash never came and the Reopen took the credit: nothing is left anywhere.
     expect([w.pot('Casey'), w.on1(1, 'Casey')]).toEqual([0, part(0)]);
   });
+  it('on a finalized game the seat’s own credit is left alone: the Unmark is refused as before, nothing gets stuck', async () => {
+    const w = await ready({ players: ['Gale', 'Harper'] });
+    await w.join(w.g[0], ...SIX);
+    await w.markPaid(w.g[0], 'Casey');
+    await w.guest(w.g[0], 'Casey', 'Sam');
+    await w.credit('Casey', 500);
+    await w.markPaid(w.g[0], 'Casey');
+    expect(reads(w, 0, 'Casey')).toEqual({ credit: 500, status: 'paid', amount: 2800, cash: 1400 });
+    await w.finalize(w.g[0]);
+    const pot = w.pot('Casey');
+    expect(pot).toBeGreaterThan(500);
+    expect((await w.organizer.call('POST', `/api/admin/players/${w.byName.Casey}/credit-adjust`, { direction: 'remove', cents: 500, reason: 'x', seen: pot })).status).toBe(200);
+    const before = reads(w, 0, 'Casey');
+    expect((await w.unmark(0, 'Casey')).status).toBe(409);
+    expect([reads(w, 0, 'Casey'), w.pot('Casey')]).toEqual([before, pot - 500]);
+  });
   it('a Reopen never takes credit off a game already played: it is refused, as when the player used it', async () => {
     const w = await ready({ players: ['Gale'] });
     await finalized(w);

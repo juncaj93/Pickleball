@@ -1894,7 +1894,8 @@ export async function applyPayment(
       ? []
       : takeBackPlacedStatements(ctx.db, {
           nowIso: ctx.nowIso,
-          own: { sessionId: session.id, returns: latestCash <= 0 },
+          // Not on a finalized game: the steps below count on the seat's credit as read to give back what is above the final price. Refused there, as before.
+          ...(session.finalized_at ? {} : { own: { sessionId: session.id, returns: latestCash <= 0 } }),
           needs: seatBackNeeds(session.id, playerId),
           guard: `(SELECT COALESCE(finalized_at, '') || ':' || COALESCE(final_price_cents, -1) FROM sessions WHERE id = ${sqlText(session.id)}) = '${finalizeAsRead.replace(/'/g, '')}'
             AND EXISTS (SELECT 1 FROM session_players g WHERE g.session_id = ${sqlText(session.id)} AND g.player_id = ${sqlText(playerId)} AND g.payment_status = 'paid' AND g.refunded_at IS NULL${onlyClaim ? ' AND g.self_paid_at IS NOT NULL' : ''})`,
