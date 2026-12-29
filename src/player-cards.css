@@ -559,7 +559,7 @@
   font-size: 0.65625rem;
   font-weight: 500;
   line-height: 0.875rem;
-  opacity: 0.72;
+  opacity: var(--pay-credit-opacity, 0.87);
 }
 
 /* ---- Zip 204: the pay or drop by note, to the right of Pay (or of the Paid pill) ----
