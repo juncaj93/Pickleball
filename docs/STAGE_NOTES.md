@@ -11274,6 +11274,6 @@ Time Travel bookmark 000044a2-00000000-0000514c-aa8cfe909b382014c35e75e814143ef1
 ## Zip 206 ("Cancel court by" set apart on admin Home), Tue Dec 29, 2026
 
 - Admin Home only: the line now has a dashed divider above it, an amber clock, semibold words and a bold time (picture 4A). Shows on the same days. Look only, no switch, no database change.
-- LIVE Tue Dec 29, about 3:11 AM Eastern (override flag, no game on). Site d9a56dbc-cbee-4ea1-bfc0-af28a878197f (commit 2bbac74), rollback 1c2b09ea-cf65-4caa-9518-7017a426e580 (commit daca144, Zip 204 follow-up). No Worker deploy. Restore point export-20261229071042; Time Travel 000048f1-00000002-00005150-ed49494cfda3f6c1cfad0cb07c87b3a8.
+- LIVE Tue Dec 29, about 2:11 AM Eastern (override flag, no game on). Site d9a56dbc-cbee-4ea1-bfc0-af28a878197f (commit 2bbac74), rollback 1c2b09ea-cf65-4caa-9518-7017a426e580 (commit daca144, Zip 204 follow-up). No Worker deploy. Restore point export-20261229071042; Time Travel 000048f1-00000002-00005150-ed49494cfda3f6c1cfad0cb07c87b3a8.
 - Tests: full unit suite 6,071 passed, 13 skipped (before merging the Zip 204 follow-ups; 88 targeted tests after). Browser: zip197 10/10, zip204 13/13. No fresh reviewer (the zip said none).
 - Integrity checks (22 columns) all 0 before and after; deploy live check fine.
