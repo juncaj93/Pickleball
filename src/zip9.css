@@ -67,6 +67,20 @@
 .schedule .sched-time.z9-time {
   line-height: 1.2;
 }
+/* Zip 205: "~10:30 AM" (no court yet) is a character longer than any plain time: only those are a touch smaller, so the time stays on one
+   line inside the date tile's column. "~7:30 PM" keeps the usual size. The LATER card's 56 px column also needs tighter letters. */
+html:root .schedule > .sched.tier-this .sched-time.t-long {
+  font-size: max(11px, min(0.95rem, 17.8cqw));
+  letter-spacing: -0.02em;
+}
+html:root .schedule > .sched.tier-next .sched-time.t-long {
+  font-size: max(11px, min(0.82rem, 17.8cqw));
+  letter-spacing: -0.02em;
+}
+html:root .schedule > .sched.cl-later .sched-time.t-long {
+  font-size: max(11px, min(0.72rem, 17.8cqw));
+  letter-spacing: -0.045em;
+}
 .schedule .sched-time.z9-time .z9-length {
   display: block;
   margin-top: 1px;

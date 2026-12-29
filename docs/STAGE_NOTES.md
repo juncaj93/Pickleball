@@ -11254,3 +11254,11 @@ Time Travel bookmark 000044a2-00000000-0000514c-aa8cfe909b382014c35e75e814143ef1
 - Unit tests 6,071 passed, 13 skipped. Browser: zip204 12/12. The other zips' scripts whose Settings row order moved were edited but not run.
 - Admin Home: unchanged (3 database trips, 67 reads).
 
+
+## Zip 205 ("~" on a time with no court booked), Mon Dec 28, 2026
+
+- Player game cards only: a game whose court is not booked (src/courtDisplay.ts isNoCourt) shows "~" before its start time; the card's read-out heading says "about". 9-character times ("~10:30 AM") are a touch smaller (src/zip9.css `.t-long`) so they stay on one line. No switch, no database change.
+- Preview default start is now Zip 205's four games (docs/PREVIEW_FAKE_DB.md).
+- LIVE Mon Dec 28, 2026, about 7:40 PM Eastern (override flag, no game on; tonight's game was canceled). Site 4511c2d6-9e5b-4035-a46d-d2c7cab3bf12 (commit f6de444), rollback 67c38668-b58c-4c5f-a6fd-f2d5a02b3f2f (Zip 204). No Worker deploy. Restore point export-20261229003730; Time Travel 000048a3-00000000-00005150-296f2b5ff5125ac768fef62d4a88043d.
+- Tests: tsc clean; unit 6,071 passed, 13 skipped, 0 failed; after the last preview-seed edit, the 32 files that use it 556 passed. Browser: zip205 4, zip204 12, card-times, zip9, zip12, zip14, zip41, zip180, court, audit-player-look green. zip29: 275 passed, 42 failed, the same 42 on main before this zip (item 4a court button colors, item 4c TONIGHT band). zip204.cjs is not in e2e/suite.cjs.
+- Integrity checks (22, 8, 14 columns) all 0 before and after.
