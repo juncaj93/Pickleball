@@ -265,37 +265,41 @@ export async function placingOnlyIf<T>(ctx: Ctx, sql: string, work: () => Promis
 
 // ---------- taking it back ----------
 
-/** SQL over a live 'used' ledger alias: credit this step put on a seat that is still in an open game (never one with an "I paid" waiting for an answer). */
-const PLACED = (u: string) =>
+/**
+ * SQL over a live 'used' ledger alias: credit this step put on a seat in a game still to come (never one with an "I paid" waiting for an answer). A game
+ * that is over keeps it: the redo could not put it back there, and a player who had settled that game would owe on it again.
+ */
+const PLACED = (u: string, nowIso: string) =>
   `${u}.reason = 'placed' AND ${u}.kind = 'used' AND ${u}.ended_at IS NULL AND EXISTS (SELECT 1 FROM sessions os JOIN session_players op ON op.session_id = os.id
-     WHERE os.id = ${u}.session_id AND op.player_id = ${u}.player_id AND os.status <> 'canceled' AND os.finalized_at IS NULL AND op.status = 'confirmed'
+     WHERE os.id = ${u}.session_id AND op.player_id = ${u}.player_id AND os.status <> 'canceled' AND os.finalized_at IS NULL AND os.ends_at > ${sqlText(nowIso)} AND op.status = 'confirmed'
        AND op.refunded_at IS NULL AND op.self_paid_at IS NULL AND op.payment_status IN ('paid', 'unpaid'))`;
 
 /** SQL inside a SUM over a player's live ledger rows (`x`): what takeBackPlacedStatements could pull back. No extra row is read for it. */
-export const PLACED_PART = (x: string) => `CASE WHEN ${PLACED(x)} THEN ${x}.amount_cents ELSE 0 END`;
+export const PLACED_PART = (x: string, nowIso: string) => `CASE WHEN ${PLACED(x, nowIso)} THEN ${x}.amount_cents ELSE 0 END`;
 
 /** SQL: how much placed credit a player has that takeBackPlacedStatements could pull back. */
-export const PLACED_CENTS = (player: string) => `(SELECT COALESCE(SUM(pu.amount_cents), 0) FROM credit_ledger pu WHERE pu.player_id = ${player} AND ${PLACED('pu')})`;
+export const PLACED_CENTS = (player: string, nowIso: string) => `(SELECT COALESCE(SUM(pu.amount_cents), 0) FROM credit_ledger pu WHERE pu.player_id = ${player} AND ${PLACED('pu', nowIso)})`;
 
 /**
  * Before a Reopen or an Unmark takes credit back out of the pot: for each player short of what it needs (`needs`: SQL giving player_id, cents), placed
  * credit comes off their open games, the latest game first, just enough whole entries to cover it. All or nothing: a player who could not be covered
- * (they used it themselves or cashed it out) means nothing is pulled for anyone, and the caller refuses as before. Only while `guard` holds, and never
- * off `notSession` (the very seat being unmarked: its own credit comes back by itself). The seat owes that much again; cash paid on it is held against
+ * (they used it themselves or cashed it out) means nothing is pulled for anyone, and the caller refuses as before. Only while `guard` holds,. The very
+ * seat being unmarked (`own`) comes last, and only its entry ends: the Unmark itself does the rest of that seat. The seat owes that much again; cash paid on it is held against
  * it (a 'cash' pair, as a Reopen does), each with the History line the organizer's own Unmark writes. The entries end with reason 'pulled', so the game
  * can get credit again (an entry the organizer took off it cannot). Statements for the FRONT of the caller's batch.
  */
-export function takeBackPlacedStatements(db: D1Database, o: { nowIso: string; needs: string; guard: string; notSession?: string }): D1PreparedStatement[] {
+export function takeBackPlacedStatements(db: D1Database, o: { nowIso: string; needs: string; guard: string; own?: { sessionId: string; /** Its credit comes back with this Unmark, so it must not go straight back on. */ returns: boolean } }): D1PreparedStatement[] {
   const now = sqlText(o.nowIso);
+  const own = (u: string) => (o.own ? `${u}.session_id = ${sqlText(o.own.sessionId)}` : '0');
   const pick = `need AS MATERIALIZED (SELECT n.player_id AS player_id, n.cents - (${POT('n.player_id')} - ${RESERVED('n.player_id')}) AS cents FROM (${o.needs}) n),
     lined AS MATERIALIZED (
       SELECT u.id, u.group_id, u.session_id, u.player_id, u.amount_cents, need.cents AS short,
-        SUM(u.amount_cents) OVER (PARTITION BY u.player_id ORDER BY s.starts_at DESC, u.rowid DESC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS so_far
+        SUM(u.amount_cents) OVER (PARTITION BY u.player_id ORDER BY ${own('u')}, s.starts_at DESC, u.rowid DESC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS so_far
       FROM need JOIN credit_ledger u ON u.player_id = need.player_id JOIN sessions s ON s.id = u.session_id
-      WHERE need.cents > 0 AND ${PLACED('u')}${o.notSession ? ` AND u.session_id <> ${sqlText(o.notSession)}` : ''}),
+      WHERE need.cents > 0 AND CASE WHEN ${own('u')} THEN u.reason = 'placed' AND u.kind = 'used' AND u.ended_at IS NULL ELSE ${PLACED('u', o.nowIso)} END),
     pick AS MATERIALIZED (SELECT * FROM lined WHERE so_far - amount_cents < short
       AND NOT EXISTS (SELECT 1 FROM need x WHERE x.cents > (SELECT COALESCE(SUM(y.amount_cents), 0) FROM lined y WHERE y.player_id = x.player_id) AND x.cents > 0)),
-    seats AS MATERIALIZED (SELECT group_id, session_id, player_id, SUM(amount_cents) AS cents, ROW_NUMBER() OVER (ORDER BY player_id, session_id) AS n FROM pick GROUP BY group_id, session_id, player_id)`;
+    seats AS MATERIALIZED (SELECT group_id, session_id, player_id, SUM(amount_cents) AS cents, ROW_NUMBER() OVER (ORDER BY player_id, session_id) AS n FROM pick WHERE NOT ${own('pick')} GROUP BY group_id, session_id, player_id)`;
   const cash = `(COALESCE(sp.payment_amount_cents, 0) - ${SEAT_USED('sp')} - ${SEAT_CASH('sp')})`;
   return [
     db.prepare(
@@ -317,6 +321,6 @@ export function takeBackPlacedStatements(db: D1Database, o: { nowIso: string; ne
        UPDATE session_players SET payment_status = 'unpaid', paid_at = NULL, payment_amount_cents = NULL, self_paid_at = NULL, payment_updated_at = ${now}, updated_at = ${now}
        WHERE payment_status = 'paid' AND EXISTS (SELECT 1 FROM seats WHERE seats.session_id = session_players.session_id AND seats.player_id = session_players.player_id) AND ${o.guard}`,
     ),
-    db.prepare(`WITH ${pick} UPDATE credit_ledger SET ended_at = ${now}, ended_reason = 'unmarked', reason = 'pulled' WHERE id IN (SELECT id FROM pick) AND ended_at IS NULL AND ${o.guard}`),
+    db.prepare(`WITH ${pick} UPDATE credit_ledger SET ended_at = ${now}, ended_reason = 'unmarked', reason = ${o.own?.returns ? `CASE WHEN ${own('credit_ledger')} THEN reason ELSE 'pulled' END` : `'pulled'`} WHERE id IN (SELECT id FROM pick) AND ended_at IS NULL AND ${o.guard}`),
   ];
 }

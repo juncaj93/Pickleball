@@ -553,11 +553,11 @@ async function unpaidFollow(ctx: Ctx, sessionId: string, playerId: string, claim
  * Before the organizer Unmarks a seat: extra time paid with it that was handed back as credit and the player has since used or cashed out
  * can't be taken back, so the Unmark is refused with what happened (as main refuses a Reopen when credit back was used). Else null.
  */
-export async function unmarkBlockedBy(db: D1Database, sessionId: string, playerId: string): Promise<string | null> {
+export async function unmarkBlockedBy(db: D1Database, sessionId: string, playerId: string, nowIso: string): Promise<string | null> {
   const row = await db
     .prepare(
       `SELECT p.display_name AS name, -(x.ext_credit_cents + x.ext_paid_cents - x.ext_last_cents) AS cents FROM session_players x JOIN players p ON p.id = x.player_id
-       WHERE ${VIA().replace('?2', '?1').replace('?3', '?2')} AND ${HANDED_BACK('x')} AND ${USABLE('x.player_id')} + ${PLACED_CENTS('x.player_id')} < -(x.ext_credit_cents + x.ext_paid_cents - x.ext_last_cents) LIMIT 1`,
+       WHERE ${VIA().replace('?2', '?1').replace('?3', '?2')} AND ${HANDED_BACK('x')} AND ${USABLE('x.player_id')} + ${PLACED_CENTS('x.player_id', nowIso)} < -(x.ext_credit_cents + x.ext_paid_cents - x.ext_last_cents) LIMIT 1`,
     )
     .bind(sessionId, playerId)
     .first<{ name: string; cents: number }>()

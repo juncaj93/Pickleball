@@ -594,6 +594,32 @@ describe('credit that moved on, and the organizer fixing the game it came from (
       expect(reads(w, 1, 'Casey')).toEqual({ credit: back, status: 'paid', amount: 1400, cash: 1400 - back });
     }
   });
+  it('Unmark counts credit that sits on the seat itself: not refused as “already used”', async () => {
+    const w = await ready({ players: ['Gale'] });
+    await w.join(w.g[0], ...SIX);
+    for (const n of SIX) await w.markPaid(w.g[0], n);
+    await w.join(w.g[1], 'Casey');
+    await w.guest(w.g[1], 'Casey', 'Sam');
+    const back = 1400 - (await w.finalize(w.g[0]));
+    await w.markPaid(w.g[1], 'Casey');
+    expect(reads(w, 1, 'Casey')).toEqual({ credit: back, status: 'paid', amount: 2800, cash: 0 });
+    expect((await w.organizer.call('POST', `/api/admin/sessions/${w.g[1]}/guest/remove`, { playerId: w.byName.Casey })).status).toBe(200);
+    expect((await w.reopen(0)).status).toBe(200);
+    expect(w.pot('Casey')).toBe(1400 - back);
+    const r = await w.unmark(1, 'Casey');
+    expect(r.status, r.text).toBe(200);
+    // The cash never came and the Reopen took the credit: nothing is left anywhere.
+    expect([w.pot('Casey'), w.on1(1, 'Casey')]).toEqual([0, part(0)]);
+  });
+  it('a Reopen never takes credit off a game already played: it is refused, as when the player used it', async () => {
+    const w = await ready({ players: ['Gale'] });
+    await finalized(w);
+    await w.markPaid(w.g[1], 'Casey');
+    w.app.now = Date.parse(w.games[1].startsAt) + 3 * HOUR;
+    const before = reads(w, 1, 'Casey');
+    expect((await w.reopen(0)).status).toBe(409);
+    expect([reads(w, 1, 'Casey'), w.pot('Casey')]).toEqual([before, 0]);
+  });
   it('an “I paid” waiting on the next game is not touched: Reopen says so until it is answered', async () => {
     const w = await ready({ players: ['Gale'] });
     await finalized(w);
@@ -682,6 +708,7 @@ describe('credit that moved on, and the organizer fixing the game it came from (
       const held = new Map(SIX.map((n) => [n, value(n)]));
       const fixes = ['finalize', 'finalize', 'reopen', 'reopen', 'unmark', 'mark', 'mark', 'credit', 'unguest'] as const;
       let fixing = false;
+      const before: Record<number, [string, number][]> = {};
       for (let i = 0; i < 45; i++) {
         const n = Math.floor(rnd() * (fixing ? 3 : 4));
         const who = pick(['Casey', 'Casey', 'Devon', 'Blair']);
@@ -702,8 +729,13 @@ describe('credit that moved on, and the organizer fixing the game it came from (
         else if (kind === 'undo') r = await mine('undo-credit');
         else if (kind === 'use') r = await mine('use-credit');
         else if (kind === 'guest') r = await post(`/api/admin/sessions/${w.g[n]}/guest`, { playerId: w.byName[who], name: 'Sam' });
-        else if (kind === 'unguest') r = await post(`/api/admin/sessions/${w.g[n]}/guest/remove`, { playerId: w.byName[who] });
-        else if (kind === 'credit') {
+        else if (kind === 'unguest') {
+          r = await post(`/api/admin/sessions/${w.g[n]}/guest/remove`, { playerId: w.byName[who] });
+          // The guest gone again: the cash that was held toward the bigger price is the seat's payment again.
+          const x = reads(w, n, who);
+          const again = (seatPay() ?? 0) - x.credit - x.cash;
+          if (r.status === 200 && !cash.has(key) && again > 0) cash.set(key, again);
+        } else if (kind === 'credit') {
           const c = pick([300, 500, 1400, 2000]);
           r = await post(`/api/admin/players/${w.byName[who]}/credit-adjust`, { direction: 'add', cents: c, reason: `r${i}`, seen: w.pot(who) });
           if (r.status === 200) want += c;
@@ -712,9 +744,15 @@ describe('credit that moved on, and the organizer fixing the game it came from (
           if (n > 1) continue;
           if (w.app.now < at) w.app.now = at;
           fixing = true;
+          const was = [...cash].filter(([k]) => k.startsWith(`${n}:`));
           const inGame = SIX.filter((x) => w.seat(w.g[n], x)?.status === 'confirmed');
           r = await post(`/api/admin/sessions/${w.g[n]}/finalize`, { played: inGame.filter(() => rnd() < 0.9).map((x) => w.byName[x]) });
-        } else if (kind === 'reopen') r = await w.reopen(n);
+          if (r.status === 200) before[n] = was;
+        } else if (kind === 'reopen') {
+          r = await w.reopen(n);
+          // A player marked as not there got their payment back at Finalize; the Reopen puts it back on the seat.
+          if (r.status === 200) for (const [k, c] of before[n] ?? []) if (w.seat(w.g[n], k.slice(2))?.payment_status === 'paid' && !cash.has(k)) cash.set(k, c);
+        }
         else if (kind === 'mark') {
           const was = seatPay();
           const x = reads(w, n, who);
@@ -727,8 +765,17 @@ describe('credit that moved on, and the organizer fixing the game it came from (
           }
         } else {
           const was = seatPay();
+          const undone = () =>
+            Number((w.db.prepare("SELECT COALESCE(SUM(amount_cents), 0) AS c FROM credit_ledger WHERE session_id = ? AND player_id = ? AND kind = 'kept' AND ended_reason = 'undone' AND reason = 'dropped'").get(w.g[n], w.byName[who]) as { c: number }).c);
+          const undone0 = undone();
           r = await w.unmark(n, who);
-          if (r.status === 200 && was !== null && seatPay() === null) want -= cash.get(key) ?? 0;
+          // The latest cash is gone, also when what is left on the seat (cash held from before, credit) covers it again.
+          if (r.status === 200 && was !== null && r.text.includes('"changed":true')) {
+            // As before Zip 208 (the switch off does the same): with no latest cash on the seat, what came back from it when a guest
+            // was removed is taken back whole, also when it was cash from an earlier payment.
+            want -= cash.get(key) ?? undone() - undone0;
+            cash.delete(key);
+          }
         }
         log.push(`${i} ${kind} ${key} ${r.status}`);
         const why = () => `seed ${seed}\n${log.join('\n')}`;
@@ -736,7 +783,10 @@ describe('credit that moved on, and the organizer fixing the game it came from (
         for (const x of SIX) {
           if (x === who) held.set(x, value(x));
           expect(value(x), `${x}: ${why()}`).toBe(held.get(x));
-          for (let g = 0; g < 4; g++) if (w.seat(w.g[g], x)?.payment_status !== 'paid') cash.delete(`${g}:${x}`);
+          for (let g = 0; g < 4; g++) {
+            const s = w.seat(w.g[g], x);
+            if (s?.payment_status !== 'paid' || s.refunded_at) cash.delete(`${g}:${x}`);
+          }
           expect(w.pot(x), why()).toBeGreaterThanOrEqual(0);
           // No seat of a game still open takes more than its price.
           for (let g = 0; g < 4; g++) {

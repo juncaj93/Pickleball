@@ -322,9 +322,9 @@ async function usedOn(ctx: Ctx, sessionId: string, playerId: string): Promise<nu
  * Both empty means Reopen is allowed.
  */
 /** reopenBlockers' one read, word for word (SPEED_FEWER_QUERIES sends the dashboard's, one per finalized game, in one trip). */
-export const reopenBlockersRead = (sessionId: string) => ({
+export const reopenBlockersRead = (sessionId: string, nowIso: string) => ({
   sql: `SELECT p.display_name AS name, SUM(l.amount_cents) AS back,
-         (SELECT COALESCE(SUM(CASE kind WHEN 'kept' THEN amount_cents WHEN 'used' THEN -amount_cents ELSE -(amount_cents - five_cents) END + ${PLACED_PART('x')}), 0)
+         (SELECT COALESCE(SUM(CASE kind WHEN 'kept' THEN amount_cents WHEN 'used' THEN -amount_cents ELSE -(amount_cents - five_cents) END + ${PLACED_PART('x', nowIso)}), 0)
             FROM credit_ledger x WHERE x.player_id = l.player_id AND x.ended_at IS NULL) AS pot,
          (SELECT COALESCE(SUM(amount_cents), 0) FROM refund_requests r WHERE r.player_id = l.player_id AND r.status = 'pending') AS reserved
        FROM credit_ledger l JOIN players p ON p.id = l.player_id
@@ -334,7 +334,7 @@ export const reopenBlockersRead = (sessionId: string) => ({
 });
 
 export async function reopenBlockers(ctx: Ctx, sessionId: string): Promise<{ spent: string[]; requested: string[] }> {
-  const r = reopenBlockersRead(sessionId);
+  const r = reopenBlockersRead(sessionId, ctx.nowIso);
   const { results } = await ctx.db
     .prepare(r.sql)
     .bind(...r.values)
@@ -378,7 +378,7 @@ async function reopenPrecheck(ctx: Ctx, group: GroupRow, session: SessionRow) {
   const roster = await loadRoster(ctx.db, session.id);
   if (!hasExtension(session, roster)) return;
   const back = new Map(roster.map((r) => [r.player_id, Math.max(0, (r.ext_credit_cents ?? 0) + (r.ext_paid_cents ?? 0))]));
-  const r = reopenBlockersRead(session.id);
+  const r = reopenBlockersRead(session.id, ctx.nowIso);
   const { results } = await ctx.db
     .prepare(r.sql.replace('SELECT p.display_name AS name,', 'SELECT l.player_id AS pid, p.display_name AS name,'))
     .bind(...r.values)

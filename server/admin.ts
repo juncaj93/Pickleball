@@ -369,7 +369,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
         ...((await secondChanceFlags(ctx, group.id)).on ? [secondChanceMarksRead(ctx, group.id, sessions)].filter((r): r is ReadSpec => r !== null).map((r) => ({ kind: 'all' as const, ...r })) : []),
       ]
     : [];
-  await fewerDb(ctx)?.prefetch([...sessions.filter((s) => s.finalized_at).map((s) => ({ kind: 'all' as const, ...reopenBlockersRead(s.id) })), ...laterReads]);
+  await fewerDb(ctx)?.prefetch([...sessions.filter((s) => s.finalized_at).map((s) => ({ kind: 'all' as const, ...reopenBlockersRead(s.id, ctx.nowIso) })), ...laterReads]);
   for (const s of sessions) if (s.finalized_at) blockers.set(s.id, await reopenBlockers(ctx, s.id));
   const recent = recentAuditRead(group.id);
   const { results: auditRows } = await ctx.db
@@ -1593,7 +1593,7 @@ async function setPaymentNow(ctx: Ctx, group: GroupRow, session: SessionRow, bod
   // refused when that extra time was handed back as credit since and the player no longer has it.
   const via = playerId !== group.organizer_player_id && (await hasViaShares(ctx.db, session.id, playerId));
   if (via && !paid) {
-    const blocked = await unmarkBlockedBy(ctx.db, session.id, playerId);
+    const blocked = await unmarkBlockedBy(ctx.db, session.id, playerId, ctx.nowIso);
     if (blocked) throw new HttpError(409, 'extension_handed_back', blocked);
   }
   // The row showed "$17 (incl. $3 extension)": Mark paid takes both in one tap. The shares go first (only if they still owe exactly what the
@@ -1894,7 +1894,7 @@ export async function applyPayment(
       ? []
       : takeBackPlacedStatements(ctx.db, {
           nowIso: ctx.nowIso,
-          notSession: session.id,
+          own: { sessionId: session.id, returns: latestCash <= 0 },
           needs: seatBackNeeds(session.id, playerId),
           guard: `(SELECT COALESCE(finalized_at, '') || ':' || COALESCE(final_price_cents, -1) FROM sessions WHERE id = ${sqlText(session.id)}) = '${finalizeAsRead.replace(/'/g, '')}'
             AND EXISTS (SELECT 1 FROM session_players g WHERE g.session_id = ${sqlText(session.id)} AND g.player_id = ${sqlText(playerId)} AND g.payment_status = 'paid' AND g.refunded_at IS NULL${onlyClaim ? ' AND g.self_paid_at IS NOT NULL' : ''})`,
@@ -2796,7 +2796,7 @@ export async function monthGames(ctx: Ctx): Promise<{ month: string; sessions: A
   const potFor = (sessionId: string) => (r: RosterRow) => seatCredit(ledger, sessionId, r.player_id, { paymentStatus: r.payment_status, paidAt: r.paid_at, refundedAt: r.refunded_at });
   const sessions: AdminDashboard['sessions'] = [];
   // SPEED_FEWER_QUERIES: every game's roster and finalized check in one trip (nothing when it is off).
-  await fewerDb(ctx)?.prefetch(rows.flatMap((s) => [{ kind: 'all' as const, ...rosterRead(s.id) }, ...(s.finalized_at ? [{ kind: 'all' as const, ...reopenBlockersRead(s.id) }] : [])]));
+  await fewerDb(ctx)?.prefetch(rows.flatMap((s) => [{ kind: 'all' as const, ...rosterRead(s.id) }, ...(s.finalized_at ? [{ kind: 'all' as const, ...reopenBlockersRead(s.id, ctx.nowIso) }] : [])]));
   for (const s of rows) {
     const roster = await loadRoster(ctx.db, s.id);
     const blockers = s.finalized_at ? await reopenBlockers(ctx, s.id) : { spent: [], requested: [] };
