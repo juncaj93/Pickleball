@@ -20,6 +20,7 @@ import { MARKS, OPTS, SCENARIO, ticks } from './tick-scenarios';
 // Zip 195: the sweep uses the words the site has sent since TEXTS_R2 went on ("Tonight", "Tomorrow"), the only ones left in the code.
 // Fingerprints recomputed with the code before Zip 195 and that switch on (the older words gave 9a828865... and 840b8974...).
 // Zip 204 follow-up (Alex, Dec 29, 2026): the cancel checklist says "Cancel court", not "Cancel the court"; put back below like the rest.
+// Zip 208 (Alex, Dec 29, 2026): the same checklist says "Cancel game", not "Cancel the session"; put back below too.
 const OLD_CARDS = { noMarks: '8762402f0148d121696f86a75a91ec9f41c3349a609b5b9a7dbb92223cefaf16', withMarks: '877b5082d9b69cff438f2ed2ffc48960cac0a2e50ca9043dbf8a08cff20c5427' };
 
 describe('booking alert wording', () => {
@@ -38,6 +39,7 @@ describe('booking alert wording', () => {
           .replace(/(\. Book: [^"\\]+)"/g, `$1\\nThen tap I booked it: ${OPTS.links.admin}"`)
           .replaceAll('Booking for ', '')
           .replaceAll('Now cancel the game', 'Now cancel the session')
+          .replaceAll('"label":"Cancel game"', '"label":"Cancel the session"')
           .replaceAll('"label":"Cancel court"', '"label":"Cancel the court"')
           .replaceAll('’', "'");
         back.update(old);
