@@ -748,6 +748,19 @@
 .schedule .sched-money[data-fit][data-fit~='flow'] .dl-note > span {
   display: inline;
 }
+/* below: only reached when the card has to grow. Nothing else changes place; the words take one more line under it all. */
+.schedule .sched-money[data-fit~='below'] > .dl-row {
+  display: contents;
+}
+.schedule .sched-money[data-fit~='below'] .dl-note {
+  order: 9;
+  flex: none;
+  width: 100%;
+  margin: -2px 0 -6px; /* 4 px under Pay, and into a little of the card's own space: as little growth as two lines need */
+}
+.schedule .sched-money[data-fit~='below'] .dl-note > span {
+  display: inline;
+}
 /* grow: nothing fits (very large phone text). The card gets taller and Pay stays at the top of its row. */
 .schedule .sched-money[data-fit='grow'] .dl-row {
   align-items: flex-start;

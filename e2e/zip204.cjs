@@ -13,7 +13,7 @@
  *   H  the card is never taller: every money state (credit tag, "I paid", Use credit, Paid with credit, extra time...), 320 to 430 wide, short
  *      and long name lists, every version of the words, against the same card without the note. Pay and the Paid pill do not move.
  *      320 wide is the known gap: at the site's 11 px floor the longest words need about 90 px and there are 72 beside Pay, so those cards
- *      still grow there (waiting on Alex). Everything else is checked at 320 too.
+ *      grow there by up to two lines (waiting on Alex). Everything else is checked at 320 too.
  *      (The money states are set on the answer the phone gets; the words are put on the card and fitted by the site's own src/fitNote.ts.)
  */
 const path = require('node:path');
@@ -265,8 +265,10 @@ async function check(name, fn) {
       // At 320 only, growing is the known gap (see the header): counted, not failed.
       const keep = (width, id, name, why) => {
         if (width !== 320) return why;
-        if (why.some((w) => w.startsWith('taller'))) grown.add(`${name} ${id}`);
-        return why.filter((w) => !w.startsWith('taller') && !w.startsWith('the words are taller'));
+        const by = why.map((w) => /^taller (\d+) to (\d+)/.exec(w)).find(Boolean);
+        if (!by) return why;
+        grown.add(`${name} ${id}`);
+        return by[2] - by[1] > 30 ? why : why.filter((w) => !w.startsWith('taller')); // room for two more lines of words, no more
       };
       let measured = 0;
       for (const [name, state] of Object.entries(STATES).filter(([k]) => !only || only.includes(k))) {
@@ -283,7 +285,12 @@ async function check(name, fn) {
                 if (!card.querySelector('[data-deadline-note]')) return [];
                 const c = card.getBoundingClientRect();
                 const low = Math.max(...[...card.querySelectorAll('.pay-btn, .pchip, .link-btn, [data-deadline-note]')].map((e) => e.getBoundingClientRect().bottom));
-                return [{ id, ...eval(g)(card), fit: card.querySelector('.sched-money').dataset.fit, below: low - c.bottom }];
+                const spills = [...card.querySelectorAll('.pay-btn, .pchip, .link-btn')].some((e) => {
+                  const words = document.createRange();
+                  words.selectNodeContents(e);
+                  return words.getBoundingClientRect().right > e.getBoundingClientRect().right + 0.5;
+                });
+                return [{ id, ...eval(g)(card), fit: card.querySelector('.sched-money').dataset.fit, below: low - c.bottom, spills }];
               }),
             [all, geometry],
           );
@@ -294,6 +301,7 @@ async function check(name, fn) {
             if (x.height > t.height) why.push(`taller ${t.height} to ${x.height}`);
             if (x.stay.join(';') !== t.stay.join(';')) why.push(`Pay moved ${t.stay.join(';')} to ${x.stay.join(';')}`);
             if (x.below > -3) why.push(`at the card's bottom edge (${x.below.toFixed(1)})`);
+            if (x.spills) why.push('words spill out of a tag or button');
             const card = ['day3', 'day2', 'night', 'tonight', 'long'][all.indexOf(x.id)];
             const real = keep(width, x.id, name, why);
             rows.push({ name, width, card, words: 'as first loaded', fit: x.fit, why: real, today: t.height, now: x.height });
@@ -328,6 +336,11 @@ async function check(name, fn) {
                     cut: note.scrollWidth > note.clientWidth + 1,
                     high: n.height,
                     folded: [...money.querySelectorAll('.pchip')].some((e) => e.getBoundingClientRect().height > 30),
+                    spills: [...money.querySelectorAll('.pay-btn, .pchip, .link-btn')].some((e) => {
+                      const words = document.createRange();
+                      words.selectNodeContents(e);
+                      return words.getBoundingClientRect().right > e.getBoundingClientRect().right + 0.5;
+                    }),
                     size: parseFloat(getComputedStyle(note).fontSize),
                   });
                 }
@@ -349,6 +362,7 @@ async function check(name, fn) {
             if (x.overlap) why.push('overlaps');
             if (x.cut) why.push('a word is cut');
             if (x.folded) why.push('a tag folded into two lines');
+            if (x.spills) why.push('words spill out of a tag or button');
             if (x.high > 44.5) why.push(`the words are taller than Pay (${x.high.toFixed(0)}px)`);
             const card = ['day3', 'day2', 'night', 'tonight', 'long'][all.indexOf(x.id)];
             const real = keep(width, x.id, name, why);

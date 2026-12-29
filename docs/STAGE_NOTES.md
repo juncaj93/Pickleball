@@ -11265,8 +11265,8 @@ Time Travel bookmark 000044a2-00000000-0000514c-aa8cfe909b382014c35e75e814143ef1
 
 ## Zip 204 follow-up (the note never makes its card taller), Mon Dec 28, 2026. NOT DEPLOYED
 
-- On the branch `claude/festive-fermi-6tb9os` only. Live still runs the first Zip 204 look, where a card can grow.
+- On the branch `claude/festive-fermi-6tb9os` only. Live still runs the first Zip 204 look (measured Dec 28: cards grow 17 to 37px on a 390 phone with "I paid", Use credit or Paid with credit; on 320 they grow up to 70px and Pay moves down).
 - src/fitNote.ts measures each card and picks an arrangement: from 360 wide up, no card grows and Pay and the Paid pill do not move, in every money state, at 11px or more.
-- Not deployed because 320-wide phones cannot fit the longest wording beside Pay at the site's 11px floor (Zip 78): those cards still grow (Pay does not move). Waiting on Alex: ship as is, allow 10px and 9px on 320 only (built in commit 1311fd6, every card fits), or drop the note there.
-- Very large phone text can still grow a card (seen at 125% on 360 wide and 150% on 430).
+- Not deployed because 320-wide phones cannot fit the longest wording beside Pay at the site's 11px floor (Zip 78): those cards grow 22px (the words move under Pay; Pay does not move). Waiting on Alex: ship as is, allow 10px and 9px on 320 only (the styles are in commit 1311fd6; with them every card fits), or drop the note there.
+- Very large phone text can still grow a card a little (16px at 125% on 360 wide, 6px at 150% on 430).
 - Tests: tsc clean; unit 6,071 passed, 13 skipped; build speed guard ok (player 187.0 kB of 188.6). Browser: zip204 13, zip181-sweep 525, zip205, card-times, zip9 green; before the 11px change also zip16, 23, 27, 30, 34, 38, 39, 42, 186, 188, zip12, pay-sheet, late-fees green. No database change.

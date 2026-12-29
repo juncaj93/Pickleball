@@ -8,12 +8,15 @@ import { type RefObject, useEffect, useLayoutEffect } from 'react';
  * order: the approved look; the same words borrowing the space around the row; smaller words; the tag or link moved under the note; the
  * note beside the credit tag above the buttons; the note on the line under the Paid pill; the note beside the lower of two stacked rows; the
  * smallest words. Each is tried as it lies, then with the money row held at its old height, so the words use the card's spare space and
- * nothing is pushed down. If none fits (very large phone text) the card grows instead, with Pay still where it was.
+ * nothing is pushed down. If none fits (320 wide, very large phone text) the card grows by as little as any arrangement needs, with Pay
+ * still where it was.
  */
 export const NOTE_FITS = [
   'base', 'tight', 'tight small', 'stack', 'stack small', 'line', 'line small', 'under', 'under small', 'under small snug', 'foot', 'foot small',
   // Narrow phones: level with the top of Pay, or the words running on as one sentence. Never under 11 px (the site's floor, Zip 78).
   'top small', 'stack flow small', 'foot flow small',
+  // For a card that has to grow anyway: everything stays where it is today and the words get their own line at the foot.
+  'below small',
 ] as const;
 
 /** The things that must not move, as offsets from the card's corner. */
@@ -27,9 +30,17 @@ function anchors(card: HTMLElement, money: HTMLElement): number[] {
 
 const touches = (a: DOMRect, b: DOMRect) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
 
-/** Is the arrangement now on the card one we can keep? */
-function fits(card: HTMLElement, money: HTMLElement, note: HTMLElement, height: number, stay: number[]): boolean {
-  if (card.offsetHeight > height) return false;
+/** Do an element's own words stay inside it? (A tag squeezed into a narrow column lets its words hang out past the card.) */
+function holdsItsWords(el: Element): boolean {
+  const words = document.createRange();
+  words.selectNodeContents(el);
+  const w = words.getBoundingClientRect();
+  const box = el.getBoundingClientRect();
+  return w.right <= box.right + 0.5 && w.left >= box.left - 0.5;
+}
+
+/** Is the arrangement now on the card tidy: Pay unmoved, everything readable, inside the card and apart? Height is judged by the caller. */
+function tidy(card: HTMLElement, money: HTMLElement, note: HTMLElement, stay: number[]): boolean {
   if (anchors(card, money).some((v, i) => Math.abs(v - stay[i]) > 0.5)) return false;
   if (note.scrollWidth > note.clientWidth + 1) return false; // a word does not fit its column
   const c = card.getBoundingClientRect();
@@ -41,7 +52,9 @@ function fits(card: HTMLElement, money: HTMLElement, note: HTMLElement, height: 
   const names = card.querySelector('.sched-main')?.getBoundingClientRect();
   if (names && n.top < names.bottom - 0.5) return false;
   // Buttons, tags and links anywhere on the card (the line under the money row too): inside it, and none on top of another or of the words.
-  const tags = [...card.querySelectorAll('.pay-btn, .pchip, .link-btn, .xt-incl')].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0);
+  const shown = [...card.querySelectorAll('.pay-btn, .pchip, .link-btn, .xt-incl')].filter((el) => el.getBoundingClientRect().width > 0);
+  if (!shown.every(holdsItsWords)) return false;
+  const tags = shown.map((el) => el.getBoundingClientRect());
   return tags.every((r, i) => r.right <= right + 0.5 && r.bottom <= c.bottom - 3 && !touches(r, n) && tags.every((o, j) => j <= i || !touches(r, o)));
 }
 
@@ -70,18 +83,19 @@ export function fitNote(money: HTMLElement): void {
   const height = card.offsetHeight;
   const row = money.offsetHeight;
   const stay = anchors(card, money);
-  for (const fit of NOTE_FITS) {
+  let pick: { fit: string; held: string; height: number } | null = null; // the first that is no taller, else the least tall
+  search: for (const fit of NOTE_FITS) {
     money.dataset.fit = fit;
     for (const held of ['', `${row}px`]) {
       money.style.height = held;
-      if (fits(card, money, note, height, stay)) {
-        fitted.set(money, state(card, money));
-        return;
-      }
+      if (!tidy(card, money, note, stay)) continue;
+      const tall = card.offsetHeight;
+      if (!pick || tall < pick.height) pick = { fit, held, height: tall };
+      if (tall <= height) break search;
     }
   }
-  money.style.height = '';
-  money.dataset.fit = 'grow';
+  money.dataset.fit = pick?.fit ?? 'grow';
+  money.style.height = pick?.held ?? '';
   fitted.set(money, state(card, money));
 }
 
