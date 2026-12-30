@@ -22,6 +22,8 @@
 const path = require('node:path');
 const { mkdirSync } = require('node:fs');
 const { boot, assert, flat, ROOT } = require('./zip74-boot.cjs');
+// These checks look at credit in the player's pot: Zip 208's "Credit to next game" (which moves it onto their next game) stays off here.
+process.env.SEED_WITHOUT = 'credit_next_game_on';
 
 const SHOTS = path.join(ROOT, '.data', 'zip131-shots');
 mkdirSync(SHOTS, { recursive: true });
