@@ -11344,3 +11344,11 @@ Time Travel bookmark 000044a2-00000000-0000514c-aa8cfe909b382014c35e75e814143ef1
 - Restore point export-20261230230851; Time Travel 00004af9-00000000-00005151-8df28a02b68ed4fd3450ba4a2000ddfd. Integrity checks (22, 8, 14 columns) all 0 before and after; live check fine.
 - Tests: tsc clean; unit 6,162 passed, 13 skipped. Older tests that expected the replaced follow-up or last call were updated; a one-off check over all 12,684 ticks of both tick sweeps showed only those four alerts gone. No browser scripts (no screen change). No fresh reviewer: the author reviewed the diff.
 - Preview default start is now Zip 212: one game tomorrow at 2:00 PM with 3 in, and the final call as "would send" on admin Home (`--zip211` builds Zip 211's start).
+
+## Zip 212 fix (no "Last call" or follow-up after a final call), deployed Wed Dec 30, 2026, about 6:45 PM Eastern
+
+- Alex: an 8:30 PM game must not ping at 10:00 and again at 10:30. Once a game's final call went (from the clock or on a drop Telegram), or is going on the same clock run, no last call and no follow-up is sent (shared/tasks.ts dueAlerts). He keeps the 30 minute rule and wants no next-morning "cancel the game" reminder.
+- "Court is gone" (tested with 1, 2 and 3 in) tells him after he cancels the court. It does not send when the canceled court was the only booking on the calendar (an empty calendar reads as a failed read), or when he set the game to Not booked by hand before the next read.
+- Site a850e1f9-b5c1-4885-9788-f07596b04250 (commit 19f4c10). Rollback: 151ceb35-9684-4c26-b82d-0c4e8f8e00a8 (commit 084a4c7). No database change, no Worker deploy. Loud hours override; no game on.
+- Restore point export-20261230234217; Time Travel 00004b02-00000000-00005151-cc71a448082d76ab7a9cbb8b50990420. Integrity checks all 0 before and after; live check fine.
+- Tests: tsc clean; unit 6,168 passed, 13 skipped.
