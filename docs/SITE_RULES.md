@@ -685,3 +685,13 @@ SPEED GUARD (Zip 143, Dec 9): `npm test` fails if admin Home goes above 3 databa
 - Games from earlier months stay on top while somebody owes or they still need finalizing, and a fully paid one stays until it is finalized. "Previous games" holds the current month only.
 - When the list runs into another month, each month's first card has its name above it ("JANUARY"). This month's cards at the very top have none. The month box still says the current month.
 - Any other month picked: only its own games, no month lines. Totals and every money number are unchanged.
+
+## The 10 PM final call (Zip 212, Alex, Dec 30, 2026; the code is the truth: shared/finalCall.ts, shared/tasks.ts finalCallDue)
+
+- One extra Telegram for EVERY game that is under 4 in, whose court still shows booked, that has not started or been finalized, and whose cancel-by (the game's own saved one) has not passed. With CourtReserve sync on, the CourtReserve calendar decides "booked": a "Court canceled" tap does not stop it while the booking is still there. With the sync off or never read, the site's own court status and the tap decide, and a game canceled on the site gets no final call (the site cannot tell whether its court was canceled).
+- When: 10:00 PM or 2 hours before cancel-by, whichever comes first. A cancel-by from midnight to noon: 10:00 PM the evening before. A cancel-by later than noon: 2 hours before it, never after 10:00 PM. Examples: 9:00 AM game 7:00 PM, 10:00 AM game 8:00 PM, 11:00 AM game 9:00 PM, 12:00 PM game 10:00 PM, 2:00 PM game 10:00 PM. Eastern wall clock.
+- Once per game. Court canceled in CourtReserve or a 4th in before then: nothing. A court booked after that time: nothing.
+- Words: "Final call. Thu Dec 31, 2:00 PM: only 3 in, court still booked. No 4th? Cancel by 2:00 AM tonight. Cancel court: <link>". A game canceled on the site: "Final call. Thu Dec 31, 2:00 PM: game canceled, court still booked. Cancel by ...". "tonight", "tomorrow" or "today" go by when it is read.
+- Never two at once: a cancel follow-up due at the same time or within 30 minutes is not sent, nor a "Last call" due within 5 minutes (an 8:00 PM game). Every other alert keeps its time. For a game canceled before the final call time, "canceled, court still booked" waits and the final call says it.
+- A game that first drops under 4 after that time and before cancel-by: the drop Telegram carries "Cancel by ... Cancel court: <link>" and counts as the final call.
+- Same Telegram on/off settings as the other cancel alerts. No new switch, no screen change, no database change.

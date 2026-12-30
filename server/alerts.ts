@@ -23,6 +23,10 @@ import * as v from './validate';
 import { setSmartAlerts, smartAlertsOn } from './tasks';
 import { alertsCleanupOn } from './alertsCleanup';
 import { dropWorthPing } from '../shared/alertsCleanup';
+import { cancelByAndLink, FINAL_CALL_TASK, finalCallMs } from '../shared/finalCall';
+import { MIN_PLAYERS } from '../shared/spots';
+import { deadlineMsOf } from '../shared/tasks';
+import { CANCEL_BY_HOURS } from '../shared/time';
 import { isAdminPage, linkText, ourAddress } from './telegram-links';
 
 /** A bug can't send more than this many alerts in an hour (test alerts count too). */
@@ -445,9 +449,39 @@ export async function afterTap(ctx: Ctx, watch: AlertWatch | null, dropperOwesCe
       text = alertMessage(input) ?? text;
     }
     // Zip 144: the send runs beside the tap on the database itself (server/speed.ts direct), so its writes never undo the tap's early reads.
-    if (text) ctx.waitUntil(deliver(besideRequest(ctx), watch.group.id, text, true));
+    if (text) ctx.waitUntil(sendDropAlert(besideRequest(ctx), watch.group, watch.session, text, before.length, after.length));
   } catch {
     // An alert is never worth failing a tap over.
+  }
+}
+
+/**
+ * Zip 212: a drop (a tap, or a guest taken off by the host) that first leaves a booked game under 4 AFTER its final-call time and before
+ * cancel-by IS the final call: the drop Telegram also gives the cancel-by and the Cancel court link, and takes the final call's claim so the
+ * clock never sends a second one. Every other drop Telegram is word for word as before. Never throws.
+ */
+export async function sendDropAlert(ctx: Ctx, group: GroupRow, session: SessionRow, text: string, before: number, after: number): Promise<void> {
+  try {
+    const cancelBy = deadlineMsOf({ startsAt: session.starts_at, cancellationDeadlineAt: session.cancellation_deadline_at }, CANCEL_BY_HOURS);
+    const isFinal =
+      before >= MIN_PLAYERS && after < MIN_PLAYERS && session.booking_status === 'booked' && session.status !== 'canceled' && !session.finalized_at &&
+      ctx.nowMs >= finalCallMs(cancelBy, group.timezone) && ctx.nowMs < cancelBy && ctx.nowMs < Date.parse(session.starts_at);
+    if (!isFinal) {
+      await deliver(ctx, group.id, text, true);
+      return;
+    }
+    const claimId = newId();
+    await ctx.db
+      .prepare("INSERT OR IGNORE INTO task_log (id, group_id, session_id, task, kind, at) VALUES (?, ?, ?, ?, 'sent', ?)")
+      .bind(claimId, group.id, session.id, FINAL_CALL_TASK, ctx.nowIso)
+      .run();
+    // Still a player-caused message (names never become links): only the one CourtReserve address is linked.
+    const full = `${text} ${cancelByAndLink(cancelBy, ctx.nowMs, group.timezone, COURTRESERVE_CANCEL_URL)}`;
+    const sent = await deliver(ctx, group.id, full, true, COURTRESERVE_CANCEL_URL, false, true);
+    // Not sent: the claim goes back, so the clock's final call can still go.
+    if (!sent.ok && sent.error !== TIMEOUT_ERROR) await ctx.db.prepare('DELETE FROM task_log WHERE id = ?').bind(claimId).run();
+  } catch {
+    // An alert is never worth failing anything over.
   }
 }
 

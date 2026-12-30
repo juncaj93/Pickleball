@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { alertMessage, DEFAULT_ALERT_PREFS } from '../shared/alerts';
 import { smsHref } from '../shared/messages';
 import { COURTRESERVE_BOOKING_URL, COURTRESERVE_CANCEL_URL } from '../shared/settings';
-import { dayAt, dueAlerts, mayAlertSoon, nextTasks, type TaskOptions, type TaskSession } from '../shared/tasks';
+import { dayAt, dueAlerts, finalCallAlerts, mayAlertSoon, nextTasks, type TaskOptions, type TaskSession } from '../shared/tasks';
 import {
   alertGame,
   canceledCreditTextR2,
@@ -366,7 +366,8 @@ function alertsOver(sessions: TaskSession[], o: TaskOptions, from: string, to: s
   const sent = new Set<string>();
   const out: { at: number; id: string; text: string }[] = [];
   for (let now = at(from); now <= at(to); now += 5 * MIN) {
-    for (const a of dueAlerts(nextTasks(now, sessions, marks, o), now, sent)) {
+    // As the clock does it (server/tasks.ts): the final call (Zip 212) with every other alert.
+    for (const a of dueAlerts([{ alerts: finalCallAlerts(now, sessions, marks, o) }, ...nextTasks(now, sessions, marks, o)], now, sent)) {
       sent.add(a.key);
       out.push({ at: now, id: a.id, text: a.text });
     }
@@ -386,9 +387,15 @@ describe('Texts: Telegram wording (clock brain)', () => {
   });
   it('#2 and #3 cancel warning and follow-up keep their words with Tomorrow', () => {
     const list = alertsOver([game('2026-11-03')], R2, '2026-11-02T22:00:00Z', '2026-11-03T05:00:00Z');
+    // Zip 212: for this 8:00 PM game the 10:00 PM final call takes the place of both.
     expect(list.filter((a) => a.id !== 'night').map((a) => [when(a.at), a.text])).toEqual([
-      ['Mon, 10:00 PM', `Tomorrow: only 3 players in. Cancel court: ${COURTRESERVE_CANCEL_URL}`],
-      ['Mon, 10:30 PM', `Tomorrow: court canceled? Now cancel the game and text everyone: ${ADMIN}`],
+      ['Mon, 10:00 PM', `Final call. Tue Nov 3, 8:00 PM: only 3 in, court still booked. No 4th? Cancel by 8:00 AM tomorrow. Cancel court: ${COURTRESERVE_CANCEL_URL}`],
+    ]);
+    // A 6:00 PM game's two pings are clear of 10:00 PM: same words as before.
+    const six = alertsOver([game('2026-11-03', {}, 18, 0)], R2, '2026-11-03T00:00:00Z', '2026-11-03T02:00:00Z');
+    expect(six.filter((a) => a.id !== 'night').map((a) => [when(a.at), a.text])).toEqual([
+      ['Mon, 8:00 PM', `Tomorrow: only 3 players in. Cancel court: ${COURTRESERVE_CANCEL_URL}`],
+      ['Mon, 8:30 PM', `Tomorrow: court canceled? Now cancel the game and text everyone: ${ADMIN}`],
     ]);
   });
   it('#4 the game-day check is gone (Zip 11 deleted it)', () => {
@@ -571,13 +578,13 @@ describe('Texts: the real tick endpoint', () => {
     await fill(g, '2026-11-05', 5);
     return g;
   };
-  it('48 hours of ticks send the five alerts once each and no game-day check', async () => {
+  it('48 hours of ticks send each alert once and no game-day check', async () => {
     const g = await setup();
     await runHours(g, 48);
     expect(g.sent).toEqual([
       `Tomorrow: 3 players in, need a 4th. Text the group: ${GO}`,
-      `Tomorrow: only 3 players in. Cancel court: ${COURTRESERVE_CANCEL_URL}`,
-      `Tomorrow: court canceled? Now cancel the game and text everyone`,
+      // Zip 212: the 10:00 PM final call takes the place of the 10:00 PM last call and the 10:30 PM follow-up.
+      `Final call. Tue Nov 3, 8:00 PM: only 3 in, court still booked. No 4th? Cancel by 8:00 AM tomorrow. Cancel court: ${COURTRESERVE_CANCEL_URL}`,
       `Booking for Tue Nov 17 opens at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}`,
       `Reminder: Booking for Tue Nov 17 opened at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}`,
     ]);

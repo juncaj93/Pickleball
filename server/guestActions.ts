@@ -29,7 +29,7 @@ import { dbLimitMessage } from '../shared/zip10';
 import { cleanGuestName, GUEST_NAME_MAX, type GuestPack, guestsInOf, guestsLateOf, guestsOf, guestsPayingOf, headCount, MAX_GUESTS, namesAnd, packGuests, sameGuest, seatUnits, sharesPaid } from '../shared/guestSpot';
 import { FEE_MIN_PLAYERS, lateFeeCutoffMs } from '../shared/lateFees';
 import { LEAVES_SHORT, lateFeesFor } from './lateFees';
-import { connected, deliver, prefsOfGroup } from './alerts';
+import { connected, prefsOfGroup, sendDropAlert } from './alerts';
 import { isPretend } from './pretend';
 import { alertWhen } from '../shared/alerts';
 import { confirmedOf } from './repo';
@@ -311,7 +311,7 @@ export async function removeGuestCore(ctx: Ctx, group: GroupRow, session: Sessio
   if (back > 0) await audit(ctx.db, group.id, session.id, 'credit_back', { player: host.display_name, playerId, amountCents: back, reason: 'guest_removed' }, now);
 
   // Zip 133: the organizer removing his own guest (from his own player card) is his own tap: silent, like every organizer tap.
-  if (by === 'host' && playerId !== organizerId) await notifyGuestRemoved(ctx, group, session, host.display_name, guest);
+  if (by === 'host' && playerId !== organizerId) await notifyGuestRemoved(ctx, group, session, host.display_name, guest, wasIn);
   return { ok: true, guest, creditBackCents: back, ...(owed ? { lateOwesCents: owedCents } : {}) };
 }
 
@@ -342,7 +342,7 @@ export function guestRemovedMessage(host: string, guest: string, when: string, n
   return `${host} removed guest ${guest} from ${when}. ${n < 4 ? `${n} in now, under 4.` : `${n} in now.`}`;
 }
 
-async function notifyGuestRemoved(ctx: Ctx, group: GroupRow, session: SessionRow, host: string, guest: string) {
+async function notifyGuestRemoved(ctx: Ctx, group: GroupRow, session: SessionRow, host: string, guest: string, wasIn: boolean) {
   try {
     if (ctx.env.SANDBOX || isPretend(ctx.db) || !connected(ctx.env)) return;
     const prefs = await prefsOfGroup(ctx.db, group.id);
@@ -350,7 +350,8 @@ async function notifyGuestRemoved(ctx: Ctx, group: GroupRow, session: SessionRow
     const n = inHeads(confirmedOf(await loadRoster(ctx.db, session.id)));
     // Zip 123 (Alerts cleanup on): a guest leaving is a drop like any other: a ping only when it leaves fewer than 4 in.
     if (!dropWorthPing(n) && (await alertsCleanupOn(ctx, group.id))) return;
-    ctx.waitUntil(deliver(ctx, group.id, guestRemovedMessage(host, guest, alertWhen(session.starts_at, group.timezone), n), true));
+    // Zip 212: a guest leaving after the final-call time can be the final call too (server/alerts.ts sendDropAlert).
+    ctx.waitUntil(sendDropAlert(ctx, group, session, guestRemovedMessage(host, guest, alertWhen(session.starts_at, group.timezone), n), wasIn ? n + 1 : n, n));
   } catch {
     // An alert is never worth failing a tap over.
   }

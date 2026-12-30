@@ -20,6 +20,7 @@ import {
   BROKEN_TASK,
   BROKEN_TEXT,
   brokenLongEnough,
+  calendarBookedGames,
   COURTRESERVE_SYNC,
   CR_FAKE_TASK,
   CR_FEED_TASK,
@@ -48,6 +49,7 @@ import {
   issueWords,
   marksFrom,
   MAX_ALERTS_PER_POLL,
+  NO_MARKS,
   overlaps,
   parseFeed,
   PAUSE_RESTARTS_STREAK_MS,
@@ -56,6 +58,7 @@ import {
   syncPlan,
 } from '../shared/courtReserve';
 import { COURTRESERVE_CANCEL_URL, DEFAULT_VENUE_NAME } from '../shared/settings';
+import { FINAL_CALL_TASK } from '../shared/finalCall';
 import type { CourtReserveView } from '../shared/api';
 import { type AlertRow, connected, deliver, PAUSED_PREFIX, prefsOf, TIMEOUT_ERROR } from './alerts';
 import type { Ctx } from './context';
@@ -191,6 +194,7 @@ const gameOf = (s: SessionRow, counts: ReadonlyMap<string, number>): CrGame => (
   endsAt: s.ends_at,
   canceled: s.status === 'canceled',
   canceledAt: s.canceled_at,
+  cancelBy: s.cancellation_deadline_at,
   booked: s.booking_status === 'booked',
   court: typeof s.court === 'number' ? s.court : null,
   ...(s.courts === 2 ? { courts: 2, court2: typeof s.court2 === 'number' ? s.court2 : null } : {}),
@@ -240,6 +244,8 @@ export interface PollResult {
   moved: Map<string, Pick<SessionRow, 'starts_at' | 'ends_at' | 'cancellation_deadline_at' | 'admin_decision' | 'decision_at'>>;
   /** Zip 123: the bookings this read went by (the good read, else the last good copy), so the clock can keep booking pings quiet. */
   events?: readonly CrEvent[];
+  /** Zip 212: the games those bookings still hold a court for, canceled games too (the clock's final call). */
+  onCalendar?: ReadonlySet<string>;
 }
 
 const EMPTY = (read: PollResult['read']): PollResult => ({ read, created: 0, booked: 0, unbooked: 0, sent: 0, status: new Map(), moved: new Map() });
@@ -288,7 +294,8 @@ async function pollInner(ctx: Ctx, group: GroupRow, alerts: AlertGate, outbox: G
     }
     const since = down ? Date.parse(down.at) : ctx.nowMs;
     const sent = sendOk && brokenLongEnough(ctx.nowMs, since) ? await send(ctx, group, [{ sessionId: null, task: BROKEN_TASK, text: BROKEN_TEXT }], loaded.rows) : 0;
-    return { ...EMPTY('broken'), sent, ...(copy ? { events: copy.events } : {}) };
+    const held = copy && calendarBookedGames({ nowMs: ctx.nowMs, tz: group.timezone, events: copy.events, games: loaded.sessions.map((s) => gameOf(s, loaded.counts)), tours: loaded.tours, marks: NO_MARKS });
+    return { ...EMPTY('broken'), sent, ...(copy ? { events: copy.events, onCalendar: held! } : {}) };
   }
   // Zip 138: it reads, so the streak of failed reads (if any) is over; the next failure starts a new hour.
   if (loaded.rows.some((r) => r.session_id === null && r.task === DOWN_SINCE_TASK && r.kind === 'mark')) {
@@ -329,7 +336,8 @@ async function pollInner(ctx: Ctx, group: GroupRow, alerts: AlertGate, outbox: G
 
   const marks = marksFrom(loaded.rows.filter((r) => r.kind === 'mark'));
   const games = loaded.sessions.map((s) => gameOf(s, loaded.counts));
-  const input: CrInput = { nowMs: ctx.nowMs, tz: group.timezone, events: read.events, games, tours: loaded.tours, marks, bookingLeadDays: settingsOf(group).bookingLeadDays };
+  const finalCalled = new Set(loaded.rows.filter((r) => r.kind === 'sent' && r.task === FINAL_CALL_TASK).map((r) => r.session_id ?? ''));
+  const input: CrInput = { nowMs: ctx.nowMs, tz: group.timezone, events: read.events, games, tours: loaded.tours, marks, bookingLeadDays: settingsOf(group).bookingLeadDays, finalCalled };
   const plan = syncPlan(input);
   const result: PollResult = { read: 'ok', created: 0, booked: 0, unbooked: 0, sent: 0, status: new Map(), moved: new Map(), events: read.events };
   const byId = new Map(loaded.sessions.map((s) => [s.id, s]));
@@ -452,6 +460,7 @@ async function pollInner(ctx: Ctx, group: GroupRow, alerts: AlertGate, outbox: G
     return { ...input, games: nowGames, marks: { ...nowMarks, keep: new Map([...nowMarks.keep].filter(([id]) => !plan.unbook.some((u) => u.gone && u.id === id))) } } satisfies CrInput;
   };
   await fixTimes(ctx, group, courtIssues(now()), byId, result);
+  result.onCalendar = calendarBookedGames(now());
   if (sendOk) {
     const at = now();
     const list = crAlerts(at, plan, courtIssues(at), { bookings: COURTRESERVE_CANCEL_URL });

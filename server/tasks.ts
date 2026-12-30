@@ -11,7 +11,7 @@ import { CANCEL_BY_HOURS } from '../shared/time';
 import { holidayFor } from '../shared/holidays';
 import { hasGuestColumns, SEAT_HEADS } from './guestSpot';
 import { COURTRESERVE_BOOKING_URL, COURTRESERVE_CANCEL_URL } from '../shared/settings';
-import { dueAlerts, MARK_NAMES, markKey, mayAlertSoon, nextTasks, type TaskOptions, type TaskSession } from '../shared/tasks';
+import { dueAlerts, finalCallAlerts, MARK_NAMES, markKey, mayAlertSoon, nextTasks, type TaskOptions, type TaskSession } from '../shared/tasks';
 import { type AlertRow, connected, deliver, PAUSED_PREFIX, prefsOf, TIMEOUT_ERROR } from './alerts';
 import { requireAdmin } from './auth';
 import type { Ctx } from './context';
@@ -327,6 +327,8 @@ async function tickRest(
   const crSwitch = r.crRows;
   // Zip 123 item 1: the Eastern dates the calendar shows a booking on (only with Alerts cleanup on and the sync on): booking pings stay quiet.
   let calendarDays: Set<string> | null = null;
+  // Zip 212: the games the calendar still holds a court for (null: the sync is off or has nothing to go by).
+  let onCalendar: ReadonlySet<string> | null = null;
   // Zip 121 (server/courtReserve.ts): read the calendar first (statuses and missing games stay right even with Telegram off or not set up),
   // then the old booking alerts below read the Booked it just set, so a booked game stays quiet. Never throws.
   if (crSwitch && crSwitch.results.length > 0) {
@@ -339,6 +341,7 @@ async function tickRest(
       if (moved) Object.assign(s, moved);
     }
     if (outbox && cr.events) calendarDays = bookedDays(cr.events, group.timezone);
+    onCalendar = cr.onCalendar ?? null;
     // Zip 121b auto-in (server/autoIn.ts): any game made since the switch went on that the organizer is not on yet, however it was made.
     await autoInCatchUp(ctx, group);
   }
@@ -410,12 +413,11 @@ async function tickRest(
     return !!t && (t.n >= MAX_TRIES || ctx.nowMs - t.last < RETRY_AFTER_MS);
   };
 
-  const tasks = nextTasks(
-    ctx.nowMs,
-    sessions.map((s) => taskSessionOf(s, countOf.get(s.id) ?? 0, group.timezone, bookedAt.get(s.id) ?? null)),
-    markSet,
-    { ...(await goLinks(ctx, taskOptions(ctx, group), sessions)), ...(cleanup ? { cleanup: true } : {}) },
-  );
+  const facts = sessions.map((s) => taskSessionOf(s, countOf.get(s.id) ?? 0, group.timezone, bookedAt.get(s.id) ?? null));
+  const options = { ...(await goLinks(ctx, taskOptions(ctx, group), sessions)), ...(cleanup ? { cleanup: true } : {}), onCalendar };
+  const tasks = nextTasks(ctx.nowMs, facts, markSet, options);
+  // Zip 212: the final call first (it is the most urgent), from the same facts.
+  const finals = { alerts: finalCallAlerts(ctx.nowMs, facts, markSet, options) };
   const startOf = new Map(sessions.map((s) => [s.id, s.starts_at]));
   // Zip 123 item 1: a booking ping (the heads-up and the reminder) never goes for a game whose date the calendar shows a booking on.
   const calendarQuiet = (a: { key: string; id: string }) =>
@@ -423,16 +425,16 @@ async function tickRest(
   let sent = 0;
   let failed = 0;
   const began = Date.now();
-  for (const alert of dueAlerts(tasks, ctx.nowMs, sentSet).filter((a) => !waiting(a.key) && !calendarQuiet(a)).slice(0, MAX_PER_TICK)) {
+  for (const alert of dueAlerts([finals, ...tasks], ctx.nowMs, sentSet).filter((a) => !waiting(a.key) && !calendarQuiet(a)).slice(0, MAX_PER_TICK)) {
     if (Date.now() - began > TICK_BUDGET_MS) break;
     const [sessionId, task] = alert.key.split(':');
     const claimId = newId();
     const claim = await ctx.db
       // Only while the game is still on: a cancel or finalize saved since this tick read the games (it can take
-      // a few seconds when Telegram is slow) stops its alerts here.
+      // a few seconds when Telegram is slow) stops its alerts here. Zip 212: a canceled game's final call, only while it is still canceled.
       .prepare(
         `INSERT OR IGNORE INTO task_log (id, group_id, session_id, task, kind, at)
-         SELECT ?1, ?2, ?3, ?4, 'sent', ?5 WHERE EXISTS (SELECT 1 FROM sessions WHERE id = ?3 AND status <> 'canceled' AND finalized_at IS NULL)`,
+         SELECT ?1, ?2, ?3, ?4, 'sent', ?5 WHERE EXISTS (SELECT 1 FROM sessions WHERE id = ?3 AND status ${alert.canceledGame ? '=' : '<>'} 'canceled' AND finalized_at IS NULL)`,
       )
       .bind(claimId, group.id, sessionId, task, ctx.nowIso)
       .run();

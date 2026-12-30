@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { COURTRESERVE_BOOKING_URL, COURTRESERVE_CANCEL_URL } from '../shared/settings';
-import { CATCH_UP_MS, countLine, dayAt, dueAlerts, markKey, nextTasks, type Task, type TaskOptions, type TaskSession, taskTimes } from '../shared/tasks';
+import { CATCH_UP_MS, countLine, dayAt, dueAlerts, finalCallAlerts, markKey, nextTasks, type Task, type TaskOptions, type TaskSession, taskTimes } from '../shared/tasks';
 import { HOUR, playerPhone, sentText, setupGroup, TestApp } from './harness';
 
 // "Do this now" and smart Telegram alerts. A fake clock throughout; Telegram
@@ -67,9 +67,16 @@ describe('the task brain: times (Eastern, America/Detroit)', () => {
       ['Cancel game', false, true],
       ["Text everyone it’s canceled", false, false],
     ]);
-    const alerts = Object.fromEntries(t[0].alerts.map((a) => [a.id, a]));
+    // Zip 212: an 8:00 PM game's last call is due at 10:00 PM too, and its follow-up 30 minutes later: the final call is the one Telegram.
+    expect(t[0].alerts).toEqual([]);
+    expect(finalCallAlerts(at('2026-11-03T03:00:00Z'), [tue], new Set(), OPTS)).toMatchObject([
+      { id: 'cr_final', dueMs: at('2026-11-03T03:00:00Z'), text: `Final call. Tue Nov 3, 8:00 PM: only 3 in, court still booked. No 4th? Cancel by 8:00 AM tomorrow. Cancel court: ${COURTRESERVE_CANCEL_URL}` },
+    ]);
+    // A 6:00 PM game's last call (8:00 PM) and follow-up (8:30 PM) are clear of 10:00 PM: their words are as before.
+    const six = tasksAt('2026-11-03T01:00:00Z', [game('2026-11-03', {}, 18)]).find((x) => x.kind === 'cancel')!;
+    const alerts = Object.fromEntries(six.alerts.map((a) => [a.id, a]));
     expect(alerts.cancel.text).toBe(`Tomorrow: only 3 players in. Cancel court: ${COURTRESERVE_CANCEL_URL}`);
-    expect(alerts.cancel_followup).toMatchObject({ dueMs: at('2026-11-03T03:30:00Z'), text: `Tomorrow: court canceled? Now cancel the game and text everyone: ${ADMIN}` });
+    expect(alerts.cancel_followup).toMatchObject({ dueMs: at('2026-11-03T01:30:00Z'), text: `Tomorrow: court canceled? Now cancel the game and text everyone: ${ADMIN}` });
     // Canceled on the site at 10:20 PM: the follow-up has nothing left to say; the text step opens.
     const canceled = { ...tue, canceled: true, canceledAt: '2026-11-03T03:20:00Z' };
     const c = tasksAt('2026-11-03T03:30:00Z', [canceled], [markKey(tue.id, 'court_canceled')]);
@@ -194,7 +201,10 @@ function simulate(fromIso: string, hours: number, sessions: (ms: number) => Task
   const sent = new Set<string>();
   const log: { ms: number; key: string; text: string }[] = [];
   for (let ms = at(fromIso); ms <= at(fromIso) + hours * HOUR; ms += 5 * MIN) {
-    for (const a of dueAlerts(nextTasks(ms, sessions(ms), new Set(marks(ms)), OPTS), ms, sent)) {
+    // As the clock does it (server/tasks.ts): the final call (Zip 212) with every other alert.
+    const list = sessions(ms);
+    const seen = new Set(marks(ms));
+    for (const a of dueAlerts([{ alerts: finalCallAlerts(ms, list, seen, OPTS) }, ...nextTasks(ms, list, seen, OPTS)], ms, sent)) {
       sent.add(a.key);
       log.push({ ms, key: a.key, text: a.text });
     }
@@ -247,7 +257,7 @@ describe('7:00 PM and 7:30 PM games: every time follows the game', () => {
     expect(log.map((l) => [iso(l.ms), l.key])).toEqual([
       ['2026-11-02T23:00:00.000Z', 'g7:night'], // Mon 6:00 PM
       ['2026-11-03T02:00:00.000Z', 'g7:cancel'], // Mon 9:00 PM
-      ['2026-11-03T02:30:00.000Z', 'g7:cancel_followup'], // Mon 9:30 PM
+      ['2026-11-03T03:00:00.000Z', 'g7:cr_final'], // Mon 10:00 PM (Zip 212; no 9:30 PM follow-up so close to it)
     ]);
   });
 
@@ -260,7 +270,7 @@ describe('7:00 PM and 7:30 PM games: every time follows the game', () => {
     expect(log.map((l) => [iso(l.ms), l.key])).toEqual([
       ['2026-11-02T23:00:00.000Z', 'mv:night'], // sent for 7:00 PM; not repeated at 6:30 PM
       ['2026-11-03T02:30:00.000Z', 'mv:cancel'], // Mon 9:30 PM (was 9:00)
-      ['2026-11-03T03:00:00.000Z', 'mv:cancel_followup'], // Mon 10:00 PM
+      ['2026-11-03T03:00:00.000Z', 'mv:cr_final'], // Mon 10:00 PM: the final call, not the follow-up due then (Zip 212)
     ]);
     // A moved game whose new last call is still ahead gets it at the new time.
     const early = { ...at7('2026-11-05'), id: 'e' };
@@ -278,7 +288,7 @@ describe('court status gates the alerts', () => {
     const booked = { ...g7('2026-11-03'), id: 'yes' };
     const none = { ...g7('2026-11-03', { booked: false }), id: 'no' };
     const log = simulate('2026-11-02T17:00:00Z', 30, () => [booked, none]);
-    expect(log.map((l) => l.key)).toEqual(['yes:night', 'yes:cancel', 'yes:cancel_followup']);
+    expect(log.map((l) => l.key)).toEqual(['yes:night', 'yes:cancel', 'yes:cr_final']);
     // The card: the unbooked game shows only "has no court yet" (no cancel-court steps).
     const t = tasksAt('2026-11-03T02:10:00Z', [booked, none]);
     expect(t.filter((x) => x.sessionId === 'no').map((x) => [x.kind, x.text])).toEqual([['nocourt_later', 'Tue Nov 3 has no court yet.']]);
@@ -291,7 +301,7 @@ describe('court status gates the alerts', () => {
     const after = { ...before, booked: true, bookedAt };
     const log = simulate('2026-11-02T17:00:00Z', 30, (ms) => [ms < Date.parse(bookedAt) ? before : after]);
     expect(log.map((l) => [iso(l.ms), l.key])).toEqual([
-      ['2026-11-03T02:30:00.000Z', 'late:cancel_followup'], // 9:30 PM
+      ['2026-11-03T03:00:00.000Z', 'late:cr_final'], // 10:00 PM, after the booking (the 9:30 PM follow-up gives way to it)
     ]);
     // The card: the one-time "Court booked" text card (no Telegram), plus the cancel checklist (3 in).
     const t = tasksAt('2026-11-03T02:25:00Z', [after]);
@@ -337,9 +347,8 @@ describe('court status gates the alerts', () => {
       ['2026-11-04T23:00:00.000Z', 'seven:night'], // Wed 6:00 PM
       ['2026-11-05T00:00:00.000Z', 'eight:night'], // Wed 7:00 PM
       ['2026-11-05T02:00:00.000Z', 'seven:cancel'], // 9:00 PM
-      ['2026-11-05T02:30:00.000Z', 'seven:cancel_followup'],
-      ['2026-11-05T03:00:00.000Z', 'eight:cancel'], // 10:00 PM
-      ['2026-11-05T03:30:00.000Z', 'eight:cancel_followup'],
+      ['2026-11-05T03:00:00.000Z', 'seven:cr_final'], // 10:00 PM, one final call each (Zip 212)
+      ['2026-11-05T03:00:00.000Z', 'eight:cr_final'],
     ]);
   });
 
@@ -364,8 +373,7 @@ describe('ticks every 5 minutes', () => {
     const log = simulate('2026-11-02T17:00:00Z', 48, sessions);
     expect(log.map((l) => [new Date(l.ms).toISOString(), l.key])).toEqual([
       ['2026-11-03T00:00:00.000Z', 's-2026-11-03:night'], // Mon 7:00 PM (25 hours before 8:00 PM)
-      ['2026-11-03T03:00:00.000Z', 's-2026-11-03:cancel'], // Mon 10:00 PM
-      ['2026-11-03T03:30:00.000Z', 's-2026-11-03:cancel_followup'], // Mon 10:30 PM
+      ['2026-11-03T03:00:00.000Z', 's-2026-11-03:cr_final'], // Mon 10:00 PM, instead of the 10:00 and 10:30 PM cancel pings (Zip 212)
       ['2026-11-03T11:55:00.000Z', 's-2026-11-17:book'], // Tue 6:55 AM
       ['2026-11-03T12:30:00.000Z', 's-2026-11-17:book_followup'], // Tue 7:30 AM
     ]);
@@ -379,8 +387,7 @@ describe('ticks every 5 minutes', () => {
     const log = simulate('2026-10-31T12:00:00Z', 60, () => [sun, mon]);
     expect(log.map((l) => [new Date(l.ms).toISOString(), l.key])).toEqual([
       ['2026-10-31T23:00:00.000Z', 'sun:night'], // Sat Oct 31, 7:00 PM EDT (same clock time, across the change)
-      ['2026-11-01T02:00:00.000Z', 'sun:cancel'], // Sat 10:00 PM EDT
-      ['2026-11-01T02:30:00.000Z', 'sun:cancel_followup'],
+      ['2026-11-01T02:00:00.000Z', 'sun:cr_final'], // Sat 10:00 PM EDT
       ['2026-11-02T00:00:00.000Z', 'mon:night'], // Sun 7:00 PM EST
     ]);
   });
@@ -457,7 +464,7 @@ async function fill(g: Awaited<ReturnType<typeof smartGroup>>, date: string, n: 
 }
 
 describe('the tick endpoint', () => {
-  it('48 hours of ticks through the API: the same five alerts, once each, with no phone numbers or money (Zip 11: no game-day check)', async () => {
+  it('48 hours of ticks through the API: the same alerts, once each, with no phone numbers or money (Zip 11: no game-day check)', async () => {
     const g = await smartGroup();
     g.app.now = at('2026-11-02T17:00:00Z'); // Mon Nov 2, noon EST
     await g.dash(); // makes the games up to six weeks out
@@ -471,8 +478,8 @@ describe('the tick endpoint', () => {
     }
     expect(g.sent).toEqual([
       `Tomorrow: 3 players in, need a 4th. Text the group: ${GO}`,
-      `Tomorrow: only 3 players in. Cancel court: ${COURTRESERVE_CANCEL_URL}`,
-      `Tomorrow: court canceled? Now cancel the game and text everyone`, // plain words: Open site is the way in
+      // Zip 212: the 10:00 PM final call takes the place of the 10:00 PM last call and the 10:30 PM follow-up.
+      `Final call. Tue Nov 3, 8:00 PM: only 3 in, court still booked. No 4th? Cancel by 8:00 AM tomorrow. Cancel court: ${COURTRESERVE_CANCEL_URL}`,
       `Booking for Tue Nov 17 opens at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}`,
       `Reminder: Booking for Tue Nov 17 opened at 7:00 AM. Book: ${COURTRESERVE_BOOKING_URL}`,
     ]);
@@ -674,6 +681,8 @@ describe('the tick endpoint', () => {
     }
     // New deadline 8:30 AM: cancel warning 10:30 PM, follow-up 11:00 PM (the game-day check is gone, Zip 11).
     expect(g.sent.filter((t) => !t.includes('Nov 17'))).toEqual([
+      // Zip 212: the final call at 10:00 PM; the warnings more than 5 and 30 minutes from it keep their times.
+      `Final call. Tue Nov 3, 8:30 PM: only 3 in, court still booked. No 4th? Cancel by 8:30 AM tomorrow. Cancel court: ${COURTRESERVE_CANCEL_URL}`,
       `Tomorrow: only 3 players in. Cancel court: ${COURTRESERVE_CANCEL_URL}`,
       `Tomorrow: court canceled? Now cancel the game and text everyone`, // plain words: Open site is the way in
     ]);

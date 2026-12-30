@@ -12,7 +12,7 @@ import {
   tourDoneWords,
 } from '../shared/alertsCleanup';
 import { COURTRESERVE_BOOKING_URL, COURTRESERVE_CANCEL_URL } from '../shared/settings';
-import { dayAt, dueAlerts, markKey, mayAlertSoon, nextTasks, type TaskOptions, type TaskSession } from '../shared/tasks';
+import { dayAt, dueAlerts, finalCallAlerts, markKey, mayAlertSoon, nextTasks, type TaskOptions, type TaskSession } from '../shared/tasks';
 import { HOUR, playerPhone, setupGroup, TestApp, withoutIds } from './harness';
 import { draftAndPublish, START_MS, world as nightWorld } from './zip58-world';
 
@@ -55,12 +55,14 @@ describe('item 4: the cancel warning in three steps, from the game\'s own cancel
   const tue730 = game('2026-12-08', 19, 30);
   const early = `Tue Dec 8, 7:30 PM: only 3 in. Cancel by Tue 7:30 AM to avoid the fee. Cancel court: ${COURTRESERVE_CANCEL_URL}`;
 
-  it('7:30 PM game: early 24 hours before cancel-by, last call 10 hours before, follow-up 30 minutes after', () => {
+  it('7:30 PM game: early 24 hours before cancel-by, last call 10 hours before, the final call in place of the follow-up', () => {
     expect(dueAt('2026-12-07T12:29:00Z', [tue730]).filter((a) => a.id.startsWith('cancel'))).toEqual([]);
     expect(dueAt('2026-12-07T12:30:00Z', [tue730])).toEqual([{ id: 'cancel_early', text: early }]); // Mon 7:30 AM EST
     expect(dueAt('2026-12-08T02:30:00Z', [tue730]).filter((a) => a.id.startsWith('cancel'))).toEqual([{ id: 'cancel', text: `Last call. ${early}` }]); // Mon 9:30 PM
-    expect(dueAt('2026-12-08T03:00:00Z', [tue730], ON, [], [`${tue730.id}:cancel`]).filter((a) => a.id.startsWith('cancel'))).toEqual([
-      { id: 'cancel_followup', text: `Tue Dec 8, 7:30 PM: still only 3 in. Court canceled? Now cancel the game and text everyone: ${ADMIN}` },
+    // Zip 212: the follow-up would be due at 10:00 PM, when the final call goes: only the final call is sent.
+    expect(dueAt('2026-12-08T03:00:00Z', [tue730], ON, [], [`${tue730.id}:cancel`]).filter((a) => a.id.startsWith('cancel'))).toEqual([]);
+    expect(finalCallAlerts(at('2026-12-08T03:00:00Z'), [tue730], new Set(), ON).map((a) => a.text)).toEqual([
+      `Final call. Tue Dec 8, 7:30 PM: only 3 in, court still booked. No 4th? Cancel by 7:30 AM tomorrow. Cancel court: ${COURTRESERVE_CANCEL_URL}`,
     ]);
   });
 
@@ -281,7 +283,8 @@ describe('item 7 on the real server: two pings for the same game on one clock ru
     await tick(ctx);
     const got = await texts();
     expect(got).toHaveLength(2);
-    expect(got.some((t) => t.startsWith('Last call. Tue Oct 27, 8:00 PM: only 3 in.'))).toBe(true);
+    // Zip 212: the Tue 8:00 PM game's 10:00 PM ping is the final call (it was the last call).
+    expect(got.some((t) => t.startsWith('Final call. Tue Oct 27, 8:00 PM: only 3 in, court still booked. No 4th? Cancel by 8:00 AM tomorrow.'))).toBe(true);
     expect(got.some((t) => t.startsWith('Thu Oct 29, 8:00 PM: only 3 in. Cancel by Tue 10:00 PM'))).toBe(true);
     expect(got.every((t) => !t.includes('things open'))).toBe(true);
   });

@@ -6,7 +6,8 @@
 // The feed (proved in zip 120): ical.net, every time UTC ("Z"), no VTIMEZONE, no STATUS, SUMMARY "Pickleball", the court in DESCRIPTION
 // ("Court #1 - JPMorgan Chase"; two courts are ONE event: "Court #15, Court #16"), UID like "CR_13765@<booking id>". Only his own bookings.
 // The link itself is a secret: it is never in this file, a test, a log or a screen.
-import { localParts, formatTime, zonedTimeToUtc } from './time';
+import { CANCEL_BY_HOURS, localParts, formatTime, zonedTimeToUtc } from './time';
+import { FINAL_CALL_NEAR_MS, finalCallMs } from './finalCall';
 import { textDay } from './messages';
 
 export const COURTRESERVE_SYNC = { task: 'courtreserve_sync_on', env: 'COURTRESERVE_SYNC', name: 'CourtReserve sync' } as const;
@@ -185,6 +186,8 @@ export interface CrGame {
   endsAt: string;
   canceled: boolean;
   canceledAt?: string | null;
+  /** Zip 212: the game's saved cancel-by (missing or null: 12 hours before the start). */
+  cancelBy?: string | null;
   booked: boolean;
   court: number | null;
   /** Zip 172: 2 for a 2-court game (missing or 1: one court), and its second court. */
@@ -229,6 +232,8 @@ export interface CrInput {
   tours: readonly CrTour[];
   marks: CrMarks;
   bookingLeadDays?: number;
+  /** Zip 212: games whose final call already went (shared/finalCall.ts). */
+  finalCalled?: ReadonlySet<string>;
 }
 
 /** "2026-12-08", the Eastern date of a time. */
@@ -397,6 +402,41 @@ export function courtSet(courts: readonly number[]): { list: number[]; court: nu
   const list = [...new Set(courts.map(validCourt).filter((c): c is number => c !== null))].sort((a, b) => a - b);
   if (list.length === 0) return { list, court: null, courts: null, court2: null };
   return { list, court: list[0], courts: list.length >= 2 ? 2 : 1, court2: list.length >= 2 ? list[1] : null };
+}
+
+/**
+ * Zip 212: the games whose court the calendar still shows booked, canceled ones too. A live game: it has a booking that day (as paired
+ * above). A canceled game: a booking no live game took, one booking per game, the closest start first; with another game live that day it
+ * must overlap the canceled game's time. A tournament night's bookings are the tournament's.
+ */
+export function calendarBookedGames(i: CrInput): Set<string> {
+  const out = new Set<string>();
+  for (const d of daysOf(i)) {
+    if (d.tour) continue;
+    for (const id of d.pair.keys()) out.add(id);
+    for (const ev of d.free) {
+      const s = Date.parse(ev.start);
+      const g = d.canceled
+        .filter((x) => !out.has(x.id) && (d.live.length === 0 || overlaps(s, endOf(ev.start, ev.end), Date.parse(x.startsAt), endOf(x.startsAt, x.endsAt))))
+        .sort((a, b) => Math.abs(Date.parse(a.startsAt) - s) - Math.abs(Date.parse(b.startsAt) - s))[0];
+      if (g) out.add(g.id);
+    }
+  }
+  return out;
+}
+
+/**
+ * Zip 212: does the final call stand in for this "canceled, court still booked" ping? Only for a game canceled before the final-call time:
+ * from 30 minutes before that time (it is about to go, or going) and, once it went, for the first ping and any repeat due within 30 minutes
+ * of it. If it never goes, the ping goes as before once the hour's catch-up is over.
+ */
+function finalCallCovers(i: CrInput, g: CrGame | undefined, dueMs: number | null): boolean {
+  if (!g || g.finalized) return false;
+  const final = finalCallMs(g.cancelBy ? Date.parse(g.cancelBy) : Date.parse(g.startsAt) - CANCEL_BY_HOURS * 3600_000, i.tz);
+  if (g.canceledAt && Date.parse(g.canceledAt) >= final) return false;
+  if (i.nowMs >= final - FINAL_CALL_NEAR_MS && i.nowMs < final + 2 * FINAL_CALL_NEAR_MS) return true;
+  if (!i.finalCalled?.has(g.id)) return false;
+  return dueMs === null || Math.abs(dueMs - final) <= FINAL_CALL_NEAR_MS;
 }
 
 // ---------- What to show and send ----------
@@ -604,10 +644,11 @@ export function crAlerts(i: CrInput, plan: SyncPlan, issues: readonly CrIssue[],
     } else if (x.kind === 'still_booked') {
       const start = Date.parse(x.start);
       const words = `${crDay(x.start, tz)} is canceled on the site, but the ${crTime(x.start, tz)} court is still booked. Your bookings: ${links.bookings}`;
-      out.push({ sessionId: x.id, task: 'cr_cxl', text: words });
+      if (!finalCallCovers(i, games.get(x.id), null)) out.push({ sessionId: x.id, task: 'cr_cxl', text: words });
       // Again 18 hours before, only when the first one went before that (a late cancel gets the one message).
       const canceledAt = x.canceledAt ? Date.parse(x.canceledAt) : 0;
-      if (i.nowMs >= start - STILL_BOOKED_AGAIN_MS && canceledAt < start - STILL_BOOKED_AGAIN_MS) out.push({ sessionId: x.id, task: 'cr_cxl18', text: `Reminder: ${words}` });
+      const again = start - STILL_BOOKED_AGAIN_MS;
+      if (i.nowMs >= again && canceledAt < again && !finalCallCovers(i, games.get(x.id), again)) out.push({ sessionId: x.id, task: 'cr_cxl18', text: `Reminder: ${words}` });
     }
   }
   return out;
