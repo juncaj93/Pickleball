@@ -13,7 +13,7 @@ import { COURTRESERVE_BOOKING_URL, COURTRESERVE_CANCEL_URL, DEFAULT_VENUE_NAME }
 import { ClearChoices, EditableDraft, lateFeeLine, PlayersText } from './LateFees';
 import { lateCancelText } from './textMenu';
 import { feeSplitPrice } from '../../../shared/lateFees';
-import { cancelByIso, cancelByShort, formatShortDate, formatTime } from '../../../shared/time';
+import { cancelByIso, cancelByShort, cancelByWords, formatShortDate, formatTime } from '../../../shared/time';
 import { api, ApiError, useNow } from '../../lib';
 import { BANNER_TIMING } from '../../ui';
 import { flushHold, startHold, undoHold, UNDO_MS } from '../../hold';
@@ -133,7 +133,7 @@ export function ShortPanel({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
       className="short-ac"
       data={{ 'data-short-panel': true }}
       title={`${s.confirmedCount} going, ${s.state.flags.playersNeeded} more needed`}
-      sub={passed ? (booked ? 'The cancellation deadline passed, so canceling the court may not be free.' : 'The cancellation deadline passed.') : `Reschedule or cancel by ${cancelByShort(s.startsAt, tz)}.`}
+      sub={passed ? (booked ? 'The cancellation deadline passed, so canceling the court may not be free.' : 'The cancellation deadline passed.') : `Reschedule or cancel by ${cancelByWords(s.startsAt, now, tz)}.`}
       subTone={passed ? undefined : 'red'}
       actions={
         <>
@@ -632,6 +632,7 @@ function CancelSheet({ ctx, s, onClose }: { ctx: AdminCtx; s: AdminSessionView; 
   // "Were you charged for this court?" is only asked within 12 hours of the start. No is the default.
   const start = Date.parse(s.startsAt);
   const serverNow = Date.parse(ctx.d.now);
+  const now = useNow(); // the "Cancel by" words follow the clock on an open sheet (Zip 210)
   const askCharge = !reopening && serverNow >= start - CHARGE_ASK_HOURS * 3600_000 && serverNow < start;
   // The Money page rework (MONEY_REWORK): the sheet always asks "Were you charged?", starting on No more than 12 hours out and on Yes inside
   // the 12 hours (the venue almost never gives grace). The answer can be flipped either way before Cancel.
@@ -667,7 +668,7 @@ function CancelSheet({ ctx, s, onClose }: { ctx: AdminCtx; s: AdminSessionView; 
                 <Notice tone="warn" title="This does not cancel your court">
                   Cancel the reservation with the venue yourself.
                   {/* Zip 76 (the 🎾75 audit): past the cancel-by, say it passed instead of asking for a time already gone. */}
-                  {Date.parse(cancelByIso(s.startsAt)) <= serverNow ? ` The free cancel time passed (${cancelByShort(s.startsAt, tz)}).` : ` Cancel by ${cancelByShort(s.startsAt, tz)}.`}
+                  {Date.parse(cancelByIso(s.startsAt)) <= now ? ` The free cancel time passed (${cancelByShort(s.startsAt, tz)}).` : ` Cancel by ${cancelByWords(s.startsAt, now, tz)}.`}
                 </Notice>
               )}
               {s.bookingStatus === 'booked' && (

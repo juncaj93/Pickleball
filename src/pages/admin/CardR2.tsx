@@ -2,7 +2,7 @@ import type { AdminSessionView } from '../../../shared/api';
 import { dateKeyOf } from '../../../shared/bookingHours';
 import { holidayCovered } from '../../../shared/venueHours';
 import { type CourtSwitch as CourtSwitchValue, courtSwitchOf } from '../../../shared/court';
-import { cancelByIso, formatMonthDay, formatShortDate, formatTime, localParts, ordinal } from '../../../shared/time';
+import { cancelByIso, cancelByWords, formatShortDate, ordinal } from '../../../shared/time';
 import { useRef, useState } from 'react';
 import { api, ApiError, isIOS } from '../../lib';
 import { siteAddress, smsHref } from '../../../shared/messages';
@@ -304,21 +304,14 @@ export function InOut({ ctx, s, seat, onSeat }: { ctx: AdminCtx; s: AdminSession
 }
 
 /**
- * A clock and the time to cancel the court by ("8:00 AM", "Wed 7:00 AM", "Nov 25 7:00 AM"). Red inside the last 24 hours, quiet gray
- * before that. Nothing once the time has passed.
+ * The time to cancel the court by, in words ("tomorrow 2:00 AM", "tonight 10:00 PM", "Wed 7:00 AM"; shared/time.ts cancelByWords).
+ * `soon` inside the last 24 hours. Nothing once the time has passed.
  */
 export function cancelByFoot(startsAtIso: string, nowMs: number, tz: string): { text: string; soon: boolean } | null {
-  const atIso = cancelByIso(startsAtIso);
-  const at = Date.parse(atIso);
+  const at = Date.parse(cancelByIso(startsAtIso));
   if (nowMs >= at) return null;
-  const clock = formatTime(atIso, tz).replace(/[  ]/g, ' ');
-  const day = (ms: number) => {
-    const p = localParts(ms, tz);
-    return Date.UTC(p.year, p.month - 1, p.day);
-  };
-  const ahead = Math.round((day(at) - day(nowMs)) / 86_400_000);
-  const weekday = new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short' }).format(new Date(at));
-  const text = ahead <= 0 ? clock : ahead < 7 ? `${weekday} ${clock}` : `${formatMonthDay(atIso, tz)} ${clock}`;
+  // The day word may wrap away from the time on a narrow phone with big text; "12:30 AM" stays whole.
+  const text = cancelByWords(startsAtIso, nowMs, tz).replace(/ (?=[AP]M$)/, '\u00a0');
   return { text, soon: at - nowMs <= 24 * 3_600_000 };
 }
 
