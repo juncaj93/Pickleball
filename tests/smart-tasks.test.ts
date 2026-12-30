@@ -679,12 +679,9 @@ describe('the tick endpoint', () => {
       await g.tick();
       g.app.now += 5 * MIN;
     }
-    // New deadline 8:30 AM: cancel warning 10:30 PM, follow-up 11:00 PM (the game-day check is gone, Zip 11).
+    // New deadline 8:30 AM. Zip 212: the final call at 10:00 PM is the last word: no 10:30 PM warning, no 11:00 PM follow-up.
     expect(g.sent.filter((t) => !t.includes('Nov 17'))).toEqual([
-      // Zip 212: the final call at 10:00 PM; the warnings more than 5 and 30 minutes from it keep their times.
       `Final call. Tue Nov 3, 8:30 PM: only 3 in, court still booked. No 4th? Cancel by 8:30 AM tomorrow. Cancel court: ${COURTRESERVE_CANCEL_URL}`,
-      `Tomorrow: only 3 players in. Cancel court: ${COURTRESERVE_CANCEL_URL}`,
-      `Tomorrow: court canceled? Now cancel the game and text everyone`, // plain words: Open site is the way in
     ]);
     const card = (await import('../src/pages/admin/doNow')).dashboardTasks(await g.dash(), at('2026-11-03T12:50:00Z'), ADMIN);
     expect(card[0].text).toBe('Tonight: only 3 players in. Cancel court before 8:30 AM.');

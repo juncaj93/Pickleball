@@ -150,6 +150,25 @@ describe('other cancel pings close to it: only the final call', () => {
     expect(run(game('2026-12-31', 19))).toEqual(['Wed, Dec 30, 7:00 AM cancel_early', 'Wed, Dec 30, 9:00 PM cancel', 'Wed, Dec 30, 10:00 PM cr_final']);
   });
 
+  it('8:30 PM: the final call at 10:00, then no last call at 10:30 and no follow-up at 11:00', () => {
+    expect(run(game('2026-12-31', 20, 30))).toEqual(['Wed, Dec 30, 8:30 AM cancel_early', 'Wed, Dec 30, 10:00 PM cr_final']);
+    expect(run(game('2026-12-31', 20, 30), '2026-12-29T00:00:00Z', '2027-01-01T00:00:00Z', OPTS)).toEqual(['Wed, Dec 30, 10:00 PM cr_final']);
+  });
+
+  it('a final call that went on a drop message counts too; one that never went holds nothing back', () => {
+    const s = game('2026-12-31', 20, 30);
+    const at1030 = at('2026-12-31T03:30:00Z'); // Wed 10:30 PM, this game's last call
+    const tasks = nextTasks(at1030, [s], NONE, ON);
+    expect(dueAlerts(tasks, at1030, new Set([`${s.id}:cr_final`])).map((a) => a.id)).toEqual([]);
+    expect(dueAlerts(tasks, at1030, NONE).map((a) => a.id)).toEqual(['cancel']);
+  });
+
+  it('the clock catching up, both due on one run: only the final call', () => {
+    const s = game('2026-12-31', 19, 30); // last call 9:30, final call 10:00
+    const t = at('2026-12-31T03:05:00Z');
+    expect(dueAlerts([{ alerts: finalCallAlerts(t, [s], NONE, ON) }, ...nextTasks(t, [s], NONE, ON)], t, NONE).map((a) => a.id)).toEqual(['cr_final']);
+  });
+
   it('morning games: their earlier pings keep their times', () => {
     expect(run(game('2026-12-31', 9))).toEqual(['Tue, Dec 29, 9:00 PM cancel_early', 'Wed, Dec 30, 11:00 AM cancel', 'Wed, Dec 30, 11:30 AM cancel_followup', 'Wed, Dec 30, 7:00 PM cr_final']);
     expect(run(game('2026-12-31', 12))).toContain('Wed, Dec 30, 2:30 PM cancel_followup');
@@ -377,6 +396,24 @@ describe('the real clock', () => {
     expect(await w.got()).toEqual(['Emery dropped out of tomorrow’s 8:00 PM game (23 hrs before). 3 in now, under 4.']);
     await w.tick(TEN_PM);
     expect(about8pm(await w.got())).toEqual([FINAL]);
+  });
+
+  it.each([
+    [1, ['Blair']],
+    [2, ['Blair', 'Casey']],
+    [3, ['Blair', 'Casey', 'Devon']],
+  ])('%i in, he cancels the court after the final call: "Court is gone", and nothing more about this game', async (n, names) => {
+    const w = await world(names);
+    await w.tick(TEN_PM);
+    expect(about8pm(await w.got())).toEqual([FINAL.replace('only 3 in', `only ${n} in`)]);
+    w.feed.body = NOT_BOOKED;
+    await w.tick(TEN_PM + 30 * MIN);
+    expect(about8pm(await w.got())).toEqual([`Court is gone for Tue Oct 27, ${n} in. CourtReserve no longer shows the booking. Keep the game or cancel it on Home.`]);
+    // Every half hour to past the start: no last call, no follow-up, no "cancel the game" reminder, no repeat.
+    for (let t = TEN_PM + HOUR; t <= at('2026-10-28T01:00:00Z'); t += 30 * MIN) {
+      await w.tick(t);
+      expect(about8pm(await w.got()).filter((x) => /Cancel|cancel|Court is gone/.test(x))).toEqual([]);
+    }
   });
 
   it('Smart alerts off: no final call, like the other cancel alerts', async () => {

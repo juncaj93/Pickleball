@@ -625,7 +625,16 @@ export function mayAlertSoon(
   return false;
 }
 
-/** The alerts to send on this tick: due within the catch-up window and not sent yet. */
+/**
+ * The alerts to send on this tick: due within the catch-up window and not sent yet. Zip 212 (Alex): once a game has had its final call, or
+ * is getting it on this tick, no "Last call" or follow-up goes after it.
+ */
 export function dueAlerts(tasks: readonly Pick<Task, 'alerts'>[], nowMs: number, sent: ReadonlySet<string>): TaskAlert[] {
-  return tasks.flatMap((t) => t.alerts).filter((a) => a.dueMs <= nowMs && nowMs < a.dueMs + CATCH_UP_MS && !sent.has(a.key));
+  const due = tasks.flatMap((t) => t.alerts).filter((a) => a.dueMs <= nowMs && nowMs < a.dueMs + CATCH_UP_MS && !sent.has(a.key));
+  const going = new Set(due.filter((a) => a.id === FINAL_CALL_TASK).map((a) => a.key));
+  return due.filter((a) => {
+    if (a.id !== 'cancel' && a.id !== 'cancel_followup') return true;
+    const final = `${a.key.slice(0, a.key.lastIndexOf(':'))}:${FINAL_CALL_TASK}`;
+    return !sent.has(final) && !going.has(final);
+  });
 }
