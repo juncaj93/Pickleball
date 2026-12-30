@@ -11327,3 +11327,11 @@ Time Travel bookmark 000044a2-00000000-0000514c-aa8cfe909b382014c35e75e814143ef1
 - Site a1de4227-b61c-4226-8a90-79f9849b6ac4 (commit ed0df4e). Rollback: d96bc241-bff3-4e2a-a32d-184ca7d5a8e8 (commit dc82515). No database change.
 - Restore point export-20261230164919; Time Travel 00004aa0-00000000-00005151-a5812108bc3cc4174585fec23b0a7412. Integrity checks all 0; live check fine.
 - Tests: tsc clean; unit 6,127 passed, 13 skipped; admin-r2, zip24, zip29, zip197 green.
+
+## Zip 211 (Money > Games shows upcoming games across months), deployed Wed Dec 30, 2026, about 12:29 PM Eastern
+
+- With the current month picked, the list runs into next month (today and 7 days) and keeps earlier months' games that still need money; month lines name them. Rule: docs/SITE_RULES.md, last section. Listing only: no money number changed. No switch, no database change.
+- Site eacfde16-a54d-4f69-a724-d11f5591398c (commit 689a486). Rollback: a1de4227-b61c-4226-8a90-79f9849b6ac4 (commit ed0df4e, Zip 210). No Worker deploy.
+- Restore point export-20261230172720; Time Travel 00004aa8-00000002-00005151-ab9e3cff04b3f5df754b1231cba302cf. Integrity checks (22, 8, 14 columns) all 0 before and after; live check fine.
+- Tests, merged with Zip 210: tsc clean; unit 6,131 passed, 13 skipped. Browser (before the last Zip 210 time-wording merge): zip211 6, money-rework 28, instant-taps 13, gates 32, zip131 10, card-times 8. No fresh reviewer (the zip said none).
+- Preview default start is now Zip 211's three games (docs/PREVIEW_FAKE_DB.md).
