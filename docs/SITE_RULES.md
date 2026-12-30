@@ -678,3 +678,10 @@ SPEED GUARD (Zip 143, Dec 9): `npm test` fails if admin Home goes above 3 databa
 - Unmark never puts the credit back on that game, or on another game it was already unmarked from.
 - Games come before tournaments. A tournament sign-up holds nothing back and tickets never get credit by themselves; Lock in or Hold uses what is left.
 - Reopen and Unmark after Finalize may need that credit back: what this step put on a game still to come is taken off it first (latest game first). Cash the player paid on that game stays on it, so they owe just that credit again until the redo. Credit the player used themselves or cashed out still stops a Reopen or Unmark, as before, and so does an I paid waiting on that next game (answer it first). Credit on a game that is already over stays there and stops it too.
+
+## Money > Games runs across months (Zip 211, Alex, Dec 30, 2026; the code is the truth: src/pages/admin/moneyRework.ts splitGames)
+
+- With the current month picked, the list shows today and the next 7 days, next month's days included, in date order.
+- Games from earlier months stay on top while somebody owes or they still need finalizing, and a fully paid one stays until it is finalized. "Previous games" holds the current month only.
+- When the list runs into another month, each month's first card has its name above it ("JANUARY"). This month's cards at the very top have none. The month box still says the current month.
+- Any other month picked: only its own games, no month lines. Totals and every money number are unchanged.
