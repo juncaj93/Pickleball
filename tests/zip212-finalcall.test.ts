@@ -358,6 +358,16 @@ describe('the real clock', () => {
     expect(await w.got()).toEqual([`Emery dropped out of tomorrow’s 8:00 PM game (21 hrs before). 3 in now, under 4. Cancel by 8:00 AM tomorrow. Cancel court: ${COURTRESERVE_CANCEL_URL}`]);
     await w.tick(TEN_PM + 25 * MIN);
     expect(about8pm(await w.got())).toEqual([]);
+    // Back in and out again: once per game, so this drop is the plain message.
+    w.app.now = TEN_PM + 30 * MIN;
+    await w.join('Emery');
+    await w.got();
+    w.app.now = TEN_PM + 35 * MIN;
+    await w.drop('Emery');
+    const again = await w.got();
+    expect(again).toHaveLength(1);
+    expect(again[0]).toContain('Emery dropped out');
+    expect(again[0]).not.toContain('Cancel court');
   });
 
   it('a drop before 10:00 PM: the drop message as before, then the final call', async () => {

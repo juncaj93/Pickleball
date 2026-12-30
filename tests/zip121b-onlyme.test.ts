@@ -223,7 +223,7 @@ describe('Zip 121b: the only-me rule (money only since Zip 141)', () => {
     expect(nobody.length).toBe(1);
     expect(nobody[0]).toMatch(/no one in/);
     expect(alex).toEqual(blair);
-    expect(alex[0]).toMatch(/1 player in/);
+    expect(alex[0]).toMatch(/only 1 in/); // this 8:00 PM game's ping is the final call (Zip 212)
     expect(alex).not.toEqual(nobody);
   });
 });

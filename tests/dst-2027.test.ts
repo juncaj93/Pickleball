@@ -307,8 +307,8 @@ for (const season of [SPRING, FALL]) {
         `Tue, ${md(d4)}, 7:00 PM | Tonight 8pm game starts in about an hour, 4 in. Text the players: <link>`,
         `Tue, ${md(d4)}, 10:30 PM | Tonight: finalize who played`,
         `Wed, ${md(d3, -1)}, 7:00 PM | Tomorrow: 3 players in, need a 4th. Text the group`,
-        `Wed, ${md(d3, -1)}, 10:00 PM | Tomorrow: only 3 players in. Cancel court: <link>`,
-        `Wed, ${md(d3, -1)}, 10:30 PM | Tomorrow: court canceled? Now cancel the game and text everyone`,
+        // Zip 212: one final call at 10:00 PM instead of the 10:00 PM warning and the 10:30 PM follow-up.
+        `Wed, ${md(d3, -1)}, 10:00 PM | Final call. Thu ${md(d3)}, 8:00 PM: only 3 in, court still booked. No 4th? Cancel by 8:00 AM tomorrow. Cancel court: <link>`,
       ]);
       // No Telegram in the night (12:00 to 6:54 AM), including the hour that is skipped or repeated.
       for (const s of w.sent) {

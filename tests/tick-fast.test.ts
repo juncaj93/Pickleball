@@ -18,6 +18,7 @@ describe('the tick speed-up changes nothing', () => {
     // Dec 29, 2026 (Alex): the checklist's "Cancel the court" became "Cancel court". Only the two card fingerprints were recomputed: with
     // those words put back they matched the old ones exactly, and no alert line moved (golden-wording.test.ts keeps proving it).
     // Zip 207 fixes (the same day): "Cancel the session" became "Cancel game", recomputed and proved the same way.
+    // Zip 212 (Dec 30): four alert lines gone, the ones the 10 PM final call stands in for; the rest identical (golden-wording.test.ts).
     expect(sweep()).toEqual(golden.noMarks);
     expect(sweep(SCENARIO, MARKS)).toEqual(golden.withMarks);
   });

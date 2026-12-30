@@ -21,7 +21,11 @@ import { MARKS, OPTS, SCENARIO, ticks } from './tick-scenarios';
 // Fingerprints recomputed with the code before Zip 195 and that switch on (the older words gave 9a828865... and 840b8974...).
 // Zip 204 follow-up (Alex, Dec 29, 2026): the cancel checklist says "Cancel court", not "Cancel the court"; put back below like the rest.
 // Zip 207 fixes (Alex, Dec 29, 2026): the same checklist says "Cancel game", not "Cancel the session"; put back below too.
-const OLD_CARDS = { noMarks: '8762402f0148d121696f86a75a91ec9f41c3349a609b5b9a7dbb92223cefaf16', withMarks: '877b5082d9b69cff438f2ed2ffc48960cac0a2e50ca9043dbf8a08cff20c5427' };
+// Zip 212 (Dec 30, the 10 PM final call): a cancel follow-up within 30 minutes of the final call, and a last call due with it, are no
+// longer alerts of the card. A one-off check ran main's brain and the new one at all 12,684 ticks of both sweeps: identical once those
+// four alerts are taken out (two 7:00 PM games' follow-ups; one 8:00 PM game's last call and follow-up). Fingerprints recomputed then
+// (before: 8762402f... and 877b5082...).
+const OLD_CARDS = { noMarks: '8574297a9f99bacaaf94a921dad85dce3fc748b5494c35b39e7210a9e1a77792', withMarks: '7099fc9e781158cac26a342c0c9da03ca3186ef191eb0680bd653b5f521f3082' };
 
 describe('booking alert wording', () => {
   for (const [name, marks] of [['noMarks', new Set<string>()], ['withMarks', MARKS]] as const) {

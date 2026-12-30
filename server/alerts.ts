@@ -471,10 +471,15 @@ export async function sendDropAlert(ctx: Ctx, group: GroupRow, session: SessionR
       return;
     }
     const claimId = newId();
-    await ctx.db
+    const claim = await ctx.db
       .prepare("INSERT OR IGNORE INTO task_log (id, group_id, session_id, task, kind, at) VALUES (?, ?, ?, ?, 'sent', ?)")
       .bind(claimId, group.id, session.id, FINAL_CALL_TASK, ctx.nowIso)
       .run();
+    // Once per game: the final call already went (or an earlier drop carried it), so this drop is the plain one.
+    if (claim.meta.changes !== 1) {
+      await deliver(ctx, group.id, text, true);
+      return;
+    }
     // Still a player-caused message (names never become links): only the one CourtReserve address is linked.
     const full = `${text} ${cancelByAndLink(cancelBy, ctx.nowMs, group.timezone, COURTRESERVE_CANCEL_URL)}`;
     const sent = await deliver(ctx, group.id, full, true, COURTRESERVE_CANCEL_URL, false, true);

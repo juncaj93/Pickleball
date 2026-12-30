@@ -310,7 +310,7 @@ describe('the clock at its worst moments (the tick API, Telegram stubbed)', () =
     // Down from 6:55 PM to 10:05 PM: the 7:00 PM last call is too old; the 10:00 PM cancel warning is fresh.
     g.app.now = at('2026-11-03T03:05:00Z');
     await g.tick();
-    expect(g.sent.map((m) => m.text)).toEqual([expect.stringMatching(/^Tomorrow: only 3 players in\. Cancel court: https:\/\/mobileapp\.courtreserve\.com/)]);
+    expect(g.sent.map((m) => m.text)).toEqual([expect.stringMatching(/^Final call\. Tue Nov 3, 8:00 PM: only 3 in, .*Cancel court: https:\/\/mobileapp\.courtreserve\.com/)]);
     // The Home card still shows the night-before task.
     const d = (await g.ctx.organizer.call('GET', '/api/admin/dashboard')).data;
     expect(JSON.stringify(d)).not.toContain('Telegram');
@@ -534,7 +534,8 @@ describe('fresh audit D: the clock against cancels and floods', () => {
       await g.app.settle();
     }
     const clock = g.sent.map((m) => m.text).filter((t) => /Cancel court|court canceled\?/.test(t));
-    expect(clock.length).toBe(2);
+    // Zip 212: for this 8:00 PM game the warning is the one 10:00 PM final call, and no later drop repeats the court link.
+    expect(clock).toEqual([expect.stringMatching(/^Final call\. Tue Nov 3, 8:00 PM: only 3 in/)]);
     // The player's own alerts stopped at 15 an hour.
     const inHour = g.sent.filter((m) => m.at > at('2026-11-03T02:45:00Z') && !/Cancel court|court canceled\?/.test(m.text));
     expect(inHour.length).toBeLessThanOrEqual(15);
@@ -565,6 +566,7 @@ describe('Sun Nov 1 clock change: ticks through the repeated 1 AM hour', () => {
     }
     // Last call Sat 6:00 PM EDT is 25 wall-clock hours before Sun 7:00 PM EST; deadline Sun 7:00 AM EST.
     // (The Sun 6:15 AM EST game-day check is gone, Zip 11.)
-    expect(hours).toEqual(['Sat 6:00 PM EDT | Tomorrow', 'Sat 9:00 PM EDT | Tomorrow', 'Sat 9:30 PM EDT | Tomorrow']);
+    // Zip 212: the 10:00 PM final call takes the place of the 9:30 PM follow-up.
+    expect(hours).toEqual(['Sat 6:00 PM EDT | Tomorrow', 'Sat 9:00 PM EDT | Tomorrow', 'Sat 10:00 PM EDT | Final call. Sun Nov 1, 7']);
   });
 });

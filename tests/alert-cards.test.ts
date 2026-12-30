@@ -110,7 +110,8 @@ describe('dead code that is gone (Zip 11)', () => {
     {
       const ids = new Set<string>();
       for (let ms = Date.parse('2026-11-02T12:00:00Z'); ms < Date.parse('2026-11-04T01:00:00Z'); ms += 5 * 60_000) {
-        for (const t of nextTasks(ms, [game(3)], new Set(), opts())) for (const a of t.alerts) ids.add(a.id);
+        // A 6:00 PM game: its follow-up (8:30 PM) is clear of the 10:00 PM final call (Zip 212), so both warnings still go.
+        for (const t of nextTasks(ms, [{ ...game(3), startsAt: '2026-11-03T23:00:00.000Z', endsAt: '2026-11-04T01:00:00.000Z' }], new Set(), opts())) for (const a of t.alerts) ids.add(a.id);
       }
       expect([...ids]).not.toContain('gameday');
       expect([...ids]).toContain('cancel');
