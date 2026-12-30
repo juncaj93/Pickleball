@@ -11335,3 +11335,12 @@ Time Travel bookmark 000044a2-00000000-0000514c-aa8cfe909b382014c35e75e814143ef1
 - Restore point export-20261230172720; Time Travel 00004aa8-00000002-00005151-ab9e3cff04b3f5df754b1231cba302cf. Integrity checks (22, 8, 14 columns) all 0 before and after; live check fine.
 - Tests, merged with Zip 210: tsc clean; unit 6,131 passed, 13 skipped. Browser (before the last Zip 210 time-wording merge): zip211 6, money-rework 28, instant-taps 13, gates 32, zip131 10, card-times 8. No fresh reviewer (the zip said none).
 - Preview default start is now Zip 211's three games (docs/PREVIEW_FAKE_DB.md).
+
+## Zip 212 (the 10 PM final call to cancel a booked court), deployed Wed Dec 30, 2026, about 6:10 PM Eastern
+
+- One extra Telegram for a game under 4 (or canceled on the site with the court still in CourtReserve), at 10:00 PM or 2 hours before cancel-by, whichever is first. Rule: docs/SITE_RULES.md, "The 10 PM final call". Code: shared/finalCall.ts. No switch, no screen change, no database change, no Worker deploy.
+- What it takes the place of: a cancel follow-up due within 30 minutes (7:00, 7:30 and 8:00 PM games) and, for 8:00 PM games, the 10:00 PM "Last call".
+- Site 151ceb35-9684-4c26-b82d-0c4e8f8e00a8 (commit 084a4c7). Rollback: eacfde16-a54d-4f69-a724-d11f5591398c (commit 689a486, Zip 211). Loud hours override (the zip said so); no game on that evening.
+- Restore point export-20261230230851; Time Travel 00004af9-00000000-00005151-8df28a02b68ed4fd3450ba4a2000ddfd. Integrity checks (22, 8, 14 columns) all 0 before and after; live check fine.
+- Tests: tsc clean; unit 6,162 passed, 13 skipped. Older tests that expected the replaced follow-up or last call were updated; a one-off check over all 12,684 ticks of both tick sweeps showed only those four alerts gone. No browser scripts (no screen change). No fresh reviewer: the author reviewed the diff.
+- Preview default start is now Zip 212: one game tomorrow at 2:00 PM with 3 in, and the final call as "would send" on admin Home (`--zip211` builds Zip 211's start).
