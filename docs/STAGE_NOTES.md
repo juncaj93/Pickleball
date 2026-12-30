@@ -11313,3 +11313,10 @@ Time Travel bookmark 000044a2-00000000-0000514c-aa8cfe909b382014c35e75e814143ef1
 - Restore point export-20261230023639; Time Travel 000049ef-00000002-00005151-92dec51a27a56b941297f4c95de69354. Integrity checks (22, 8, 14 columns) all 0 before and after; live check fine.
 - Tests, on the code merged with Zips 208 and 209: tsc clean; unit 6,122 passed, 13 skipped. Browser: 141 of 145 scripts green in the full run; the other 4 green
   after their old expectations were updated (only test files changed after that run). No fresh reviewer: the author reviewed the diff.
+
+## Zip 210 (cancel-by times say "today", "tonight" or "tomorrow"), deployed Wed Dec 30, 2026, about 11:18 AM Eastern
+
+- Admin Home, the Edit game sheet, the short-game card and the Cancel sheet (shared/time.ts cancelByWords). A time already passed keeps the weekday. Telegram messages unchanged. No switch (wording only).
+- Site d96bc241-bff3-4e2a-a32d-184ca7d5a8e8 (commit dc82515). Rollback: d4569c6f-d803-4c78-a897-2ae0cd81379b (commit 61e737d). No database change, no Worker deploy.
+- Restore point export-20261230161624; Time Travel 00004a98-00000002-00005151-6ef26c255699d8283f04eb1aa87b229c. Integrity checks all 0 before and after; live check fine.
+- Tests: tsc clean; unit 6,129 passed, 13 skipped (before the one-line wrap fix; zip207 and zip210 rerun after). Browser: admin-r2, zip24, zip29, zip197 green; zip197 fit and first-view checks rerun after the wrap fix. No fresh reviewer (the zip said none).
