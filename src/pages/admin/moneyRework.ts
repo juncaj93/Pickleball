@@ -62,16 +62,19 @@ export interface GamesView {
 }
 
 /**
- * Split one month's games into the three places the Games tab shows them.
- *  - The current month: today and the next 7 days are the main list, games further out are not shown, games before today are
- *    "Previous games" (unless somebody still owes for one, which stays on top so nobody is forgotten).
- *  - Any other month: every game is in the main list, except fully paid finalized ones, which go to "Previous games".
+ * Split the games into the three places the Games tab shows them.
+ *  - The current month: today and the next 7 days are the main list, including days in next month (Zip 211); games further out are not
+ *    shown, this month's games before today are "Previous games" (unless somebody still owes for one, which stays on top so nobody is
+ *    forgotten). A game from an EARLIER month is listed only while it still needs money, or is fully paid and not finalized yet; it is
+ *    never in "Previous games" (that keeps its own month).
+ *  - Any other month: only that month's games, all in the main list except fully paid finalized ones, which go to "Previous games".
  * A fully paid game goes to "Previous games" once it is FINALIZED; until then it stays in the main list in its date spot (Zip 136).
  * Zip 131 round 4: today's game (current month) is always first in the main list until 12:00 AM, then follows the rules above.
  */
 export function splitGames(sessions: AdminSessionView[], month: string, nowMs: number, tz: string): GamesView {
-  const all = listedGames(sessions, nowMs).filter((g) => monthOf(Date.parse(g.s.startsAt), tz) === month);
   const current = monthOf(nowMs, tz) === month;
+  // Zip 211: the current month looks across months (the week ahead, and old money); a picked other month only at its own games.
+  const all = listedGames(sessions, nowMs).filter((g) => current || monthOf(Date.parse(g.s.startsAt), tz) === month);
   const p = localParts(nowMs, tz);
   const todayStart = zonedTimeToUtc(p.year, p.month, p.day, 0, 0, tz);
   const windowEnd = zonedTimeToUtc(p.year, p.month, p.day + 8, 0, 0, tz);
@@ -82,7 +85,14 @@ export function splitGames(sessions: AdminSessionView[], month: string, nowMs: n
   const isToday = (g: RwGame) => current && Date.parse(g.s.startsAt) >= todayStart && Date.parse(g.s.startsAt) < tomorrowStart;
   for (const g of all) {
     const start = Date.parse(g.s.startsAt);
-    if (isToday(g)) main.push(g);
+    const of = monthOf(Date.parse(g.s.startsAt), tz);
+    if (current && of < month) {
+      // Zip 211: left over from an earlier month.
+      if (needsMoney(g.s) || (fullyPaid(g.s) && !finalizedForList(g.s))) main.push(g);
+    } else if (current && of > month) {
+      // Zip 211: next month, only as far as the 7 days reach.
+      if (start < windowEnd) main.push(g);
+    } else if (isToday(g)) main.push(g);
     else if (fullyPaid(g.s) && finalizedForList(g.s)) previous.push(g);
     else if (current && start >= windowEnd) continue; // beyond the 7 days: not on the Games tab (its money is in Totals)
     else if (fullyPaid(g.s)) main.push(g); // everyone paid, not finalized yet: stays in the main list
@@ -94,6 +104,18 @@ export function splitGames(sessions: AdminSessionView[], month: string, nowMs: n
   main.sort(byDate);
   previous.sort((a, b) => byDate(b, a));
   return { main, previous };
+}
+
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/**
+ * Zip 211: the month line above each card of the main list (null: no line). Only in the current month's view, and only when it runs into
+ * another month: then every month's first card is named. This month's cards at the very top need no line (the month box says it).
+ */
+export function monthLines(games: RwGame[], month: string, nowMs: number, tz: string): (string | null)[] {
+  const keys = games.map((g) => monthOf(Date.parse(g.s.startsAt), tz));
+  if (month !== monthOf(nowMs, tz)) return keys.map(() => null);
+  return keys.map((k, i) => (k === keys[i - 1] || (i === 0 && k === month) ? null : MONTH_NAMES[Number(k.slice(5)) - 1]));
 }
 
 export interface MonthChoice {

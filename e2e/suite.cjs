@@ -41,6 +41,7 @@ module.exports = {
   'text-fix',
   'late-fee-split',
   'money-rework',
+  'zip211',
   'instant-taps',
   'zip6',
   'zip7',

@@ -7,7 +7,7 @@ import type { ActivityEntry, AdminSessionView } from '../shared/api';
 import { zonedTimeToUtc } from '../shared/time';
 import { smsHref } from '../shared/messages';
 import { applyOps } from '../src/pages/admin/reworkOptimistic';
-import { canTextAll, creditPerPlayerCents, fullyPaid, groupRemindText, missingNumberNote, textAllRecipients, monthBoxLabel, monthChoices, monthOf, monthRows, monthRowLabel, shiftMonthKey, splitGames } from '../src/pages/admin/moneyRework';
+import { canTextAll, creditPerPlayerCents, fullyPaid, groupRemindText, missingNumberNote, textAllRecipients, monthBoxLabel, monthChoices, monthLines, monthOf, monthRows, monthRowLabel, shiftMonthKey, splitGames } from '../src/pages/admin/moneyRework';
 
 const TZ = 'America/Detroit';
 // Wed Nov 4, 2026, 6:00 PM Eastern: the day this was built.
@@ -332,5 +332,58 @@ describe('Text all: who Messages opens to', () => {
     expect(decodeURIComponent(ios.split('&body=')[1])).toBe("Hey everyone, quick reminder for today’s pickleball.\nIf you haven’t paid your $14 yet, please do it here:\n\npickleball.juncaj.net");
     // One person alone keeps its own link: that number only.
     expect(smsHref(num(1), 'x', true)).toBe('sms:+13135550101&body=x');
+  });
+});
+
+describe('Zip 211: the current month view runs across months', () => {
+  // Wed Dec 30, 2026, 10:00 AM Eastern: the day it was reported.
+  const DEC30 = zonedTimeToUtc(2026, 12, 30, 10, 0, TZ);
+  const on = (y: number, m: number, d: number) => new Date(zonedTimeToUtc(y, m, d, 19, 0, TZ)).toISOString();
+  const done = { finalized: { priceCents: 1400 } };
+  const allPaid = () => [paidSeat(), paidSeat()];
+  const lines = (v: ReturnType<typeof splitGames>, month: string, now: number) => monthLines(v.main, month, now, TZ);
+
+  it('the next 7 days cross into next month and next year, in date order, with a JANUARY line only', () => {
+    const thu = game(on(2026, 12, 31));
+    const fri = game(on(2027, 1, 1));
+    const last = game(on(2027, 1, 6));
+    const beyond = game(on(2027, 1, 7));
+    const v = splitGames([beyond, fri, last, thu], '2026-12', DEC30, TZ);
+    expect(ids(v.main)).toEqual([thu.id, fri.id, last.id]);
+    expect(v.previous).toHaveLength(0);
+    expect(lines(v, '2026-12', DEC30)).toEqual([null, 'January', null]);
+  });
+  it('earlier months: owed and not-yet-finalized games stay on top and are labelled; finished ones are not listed at all', () => {
+    const now = zonedTimeToUtc(2027, 1, 2, 10, 0, TZ);
+    const owed = game(on(2026, 12, 29), done, [seat(), paidSeat()]);
+    const paidOpen = game(on(2026, 12, 30), {}, allPaid());
+    const needsFinal = game(on(2026, 12, 31), { needsFinalize: true }, [seat({ owesCents: 0 })]);
+    const finished = game(on(2026, 12, 22), done, allPaid());
+    const canceled = game(on(2026, 12, 23), { state: { flags: { canceled: true } }, court: null, payableCount: 0, paidCount: 0 }, [seat({ status: 'withdrawn', owesCents: 0 })]);
+    const jan = game(on(2027, 1, 5));
+    const janDone = game(on(2027, 1, 1), done, allPaid());
+    const v = splitGames([jan, owed, paidOpen, needsFinal, finished, canceled, janDone], '2027-01', now, TZ);
+    expect(ids(v.main)).toEqual([owed.id, paidOpen.id, needsFinal.id, jan.id]);
+    expect(ids(v.previous)).toEqual([janDone.id]);
+    expect(lines(v, '2027-01', now)).toEqual(['December', null, null, 'January']);
+  });
+  it('another month picked: only its own games, no line; a next-month game shows there too', () => {
+    const thu = game(on(2026, 12, 31));
+    const fri = game(on(2027, 1, 1));
+    const owedNov = game(on(2026, 11, 20), done, [seat(), paidSeat()]);
+    const jan = splitGames([thu, fri, owedNov], '2027-01', DEC30, TZ);
+    expect(ids(jan.main)).toEqual([fri.id]);
+    expect(lines(jan, '2027-01', DEC30)).toEqual([null]);
+    const nov = splitGames([thu, fri, owedNov], '2026-11', DEC30, TZ);
+    expect(ids(nov.main)).toEqual([owedNov.id]);
+    expect(lines(nov, '2026-11', DEC30)).toEqual([null]);
+  });
+  it('the same day number in two months keeps both, in date order', () => {
+    const now = zonedTimeToUtc(2027, 1, 1, 10, 0, TZ);
+    const dec1 = game(on(2026, 12, 1), done, [seat(), paidSeat()]);
+    const jan1 = game(on(2027, 1, 1));
+    const v = splitGames([jan1, dec1], '2027-01', now, TZ);
+    expect(ids(v.main)).toEqual([dec1.id, jan1.id]);
+    expect(lines(v, '2027-01', now)).toEqual(['December', 'January']);
   });
 });
