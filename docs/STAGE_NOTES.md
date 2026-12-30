@@ -11320,3 +11320,10 @@ Time Travel bookmark 000044a2-00000000-0000514c-aa8cfe909b382014c35e75e814143ef1
 - Site d96bc241-bff3-4e2a-a32d-184ca7d5a8e8 (commit dc82515). Rollback: d4569c6f-d803-4c78-a897-2ae0cd81379b (commit 61e737d). No database change, no Worker deploy.
 - Restore point export-20261230161624; Time Travel 00004a98-00000002-00005151-6ef26c255699d8283f04eb1aa87b229c. Integrity checks all 0 before and after; live check fine.
 - Tests: tsc clean; unit 6,129 passed, 13 skipped (before the one-line wrap fix; zip207 and zip210 rerun after). Browser: admin-r2, zip24, zip29, zip197 green; zip197 fit and first-view checks rerun after the wrap fix. No fresh reviewer (the zip said none).
+
+## Zip 210 change (time alone inside 24 hours), deployed Wed Dec 30, 2026, about 11:50 AM Eastern
+
+- "today", "tonight", "tomorrow" dropped (Alex). Under 24 hours: "2:00 AM". 24 hours or more: weekday, or date from a week out.
+- Site a1de4227-b61c-4226-8a90-79f9849b6ac4 (commit ed0df4e). Rollback: d96bc241-bff3-4e2a-a32d-184ca7d5a8e8 (commit dc82515). No database change.
+- Restore point export-20261230164919; Time Travel 00004aa0-00000000-00005151-a5812108bc3cc4174585fec23b0a7412. Integrity checks all 0; live check fine.
+- Tests: tsc clean; unit 6,127 passed, 13 skipped; admin-r2, zip24, zip29, zip197 green.

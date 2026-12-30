@@ -304,13 +304,13 @@ export function InOut({ ctx, s, seat, onSeat }: { ctx: AdminCtx; s: AdminSession
 }
 
 /**
- * The time to cancel the court by, in words ("tomorrow 2:00 AM", "tonight 10:00 PM", "Wed 7:00 AM"; shared/time.ts cancelByWords).
+ * The time to cancel the court by, in words ("2:00 AM" inside 24 hours, else "Wed 7:00 AM"; shared/time.ts cancelByWords).
  * `soon` inside the last 24 hours. Nothing once the time has passed.
  */
 export function cancelByFoot(startsAtIso: string, nowMs: number, tz: string): { text: string; soon: boolean } | null {
   const at = Date.parse(cancelByIso(startsAtIso));
   if (nowMs >= at) return null;
-  // The day word may wrap away from the time on a narrow phone with big text; "12:30 AM" stays whole.
+  // A weekday or date may wrap away from the time on a narrow phone with big text; "12:30 AM" stays whole.
   const text = cancelByWords(startsAtIso, nowMs, tz).replace(/ (?=[AP]M$)/, '\u00a0');
   return { text, soon: at - nowMs <= 24 * 3_600_000 };
 }
