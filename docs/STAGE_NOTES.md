@@ -11300,3 +11300,16 @@ Time Travel bookmark 000044a2-00000000-0000514c-aa8cfe909b382014c35e75e814143ef1
 - Restore point export-20261229215228; Time Travel 000049b1-00000000-00005150-12c5b41367b504c1b708c074b6694702. Integrity checks (22 columns) all 0 before and after; live check fine.
 - Tests: tsc clean; full unit suite on the merged code 6,117 passed, 13 skipped. tests/zip208-credit.test.ts has 45, one of them random play (920 longer games run by hand, switch on and off). A fresh reviewer looked three times; its last finding was fixed after that, with a test.
 - Browser: 41 scripts run. 40 green (money-rework, zip31, zip42 and audit-player-flows after their old expectations were updated). zip49 has 6 failures (the "L1 Drop out words" checks), the same 6 on the code live before this zip. zip31, zip42 and zip49 now build their world with this switch off (SEED_WITHOUT). zip49 rerun after that edit: the same 6 only.
+
+## Zip 207 fixes (findings 2 to 6 of the Zip 207 audit), deployed Tue Dec 29, 2026, about 9:38 PM Eastern
+
+- Admin Home: a "Cancel court by" time before 7:00 AM also shows all the day before, with the weekday (shared/time.ts cancelByShows). Evening games unchanged.
+- Tournament setup popup: the time box fits "10:00 PM". Words: "Cancel game" on the cancel checklist, and "game" for "session" or "booking" in a few lines and errors.
+- Small admin buttons: 44 px to tap by an invisible edge; the look and places are the same at 320, 360, 390 and 420.
+- Old checks updated to the site: zip29, zip49, admin-r2, money-rework, zip18; then round2, audit-player-look (Zip 209's credit line inside Pay) and zip51, zip131,
+  zip186, zip188 (Zip 208's switch; zip51 and zip131 build their world with it off, as on live). The card fingerprints were recomputed for "Cancel game" only.
+- Known, not fixed (found by zip18): on a 360 px phone with Safari at 150%, the Zip 204 note squeezes the "Paid $14" pill beside Pay, so its words sit off center. Not cut off.
+- Site d4569c6f-d803-4c78-a897-2ae0cd81379b (commit 61e737d). Rollback: 2f55e7be-6c22-415b-9eb0-96391f0c98c3 (commit c4bf50e, Zip 208). No database change, no Worker deploy.
+- Restore point export-20261230023639; Time Travel 000049ef-00000002-00005151-92dec51a27a56b941297f4c95de69354. Integrity checks (22, 8, 14 columns) all 0 before and after; live check fine.
+- Tests, on the code merged with Zips 208 and 209: tsc clean; unit 6,122 passed, 13 skipped. Browser: 141 of 145 scripts green in the full run; the other 4 green
+  after their old expectations were updated (only test files changed after that run). No fresh reviewer: the author reviewed the diff.
