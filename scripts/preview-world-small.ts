@@ -116,7 +116,7 @@ export async function buildSmallPreview(
   /** `zip63`: Zip 60's profile, then the Tournament test page's "Countdown: 2 days left" stage (tickets open, 6 paid; Vic sees the pay countdown). */
   /** `zip60`: Zip 60's profile (the players vote the format): the Zip 55 profile with NO tournament open (Alex taps Create, the default is "Let players vote"; the Tournament test page has the vote stages). */
   /** `zip66`: one more of last month's games, played by Vic, Reese, Rowan and Wren (Zip 66's "Not signed up" row: who played lately). */
-  opts: { calm?: boolean; zip49?: boolean; zip51?: boolean; zip55?: boolean; zip56?: boolean; zip60?: boolean; zip63?: boolean; zip66?: boolean; zip133?: boolean; zip140?: boolean; zip141?: boolean; zip145?: boolean; zip169?: boolean; zip172?: boolean; zip179?: boolean; zip182?: boolean; zip183?: boolean; zip186?: boolean; zip188?: boolean; zip192?: boolean; zip193?: boolean; zip195?: boolean; zip200?: boolean; zip204?: boolean; zip205?: boolean; zip208?: boolean } = {},
+  opts: { calm?: boolean; zip49?: boolean; zip51?: boolean; zip55?: boolean; zip56?: boolean; zip60?: boolean; zip63?: boolean; zip66?: boolean; zip133?: boolean; zip140?: boolean; zip141?: boolean; zip145?: boolean; zip169?: boolean; zip172?: boolean; zip179?: boolean; zip182?: boolean; zip183?: boolean; zip186?: boolean; zip188?: boolean; zip192?: boolean; zip193?: boolean; zip195?: boolean; zip200?: boolean; zip204?: boolean; zip205?: boolean; zip208?: boolean; zip211?: boolean } = {},
 ): Promise<Seed> {
   const keep: string[] = [];
   /** Zip 38 (Christmas skin): the games the player screens need to show it (tonight, tomorrow); kept in the calm profile, hidden from the organizer's lists. */
@@ -993,6 +993,38 @@ export async function buildSmallPreview(
     lateMove = undefined;
     await refresh();
     summary.unshift('Zip 205 (start here): View as Vic. Tomorrow is booked (no "~"); 2 days, next week and Later are not booked ("~" before the time). Mark booked on admin Home takes it off');
+  }
+
+  // Zip 211 (🎾211.moneyweek): Money > Games across months. A game tomorrow, one on the 1st of next month (when that is within the week, else
+  // in 2 days), and one left from last month that Quinn still owes for. Alex, Parker, Rowan and Sage in each new one, nobody paid.
+  if (opts.zip211) {
+    const q = localParts(N, TZ);
+    const nextFirst = zonedTimeToUtc(q.year, q.month, q.day, 19, 0, TZ) < zonedTimeToUtc(q.year, q.month + 1, 1, 19, 0, TZ) - 7 * DAY ? null : zonedTimeToUtc(q.year, q.month + 1, 1, 19, 0, TZ);
+    const mk = async (start: number) => {
+      const g = await makeAt(start, 120);
+      await setCourt(g, 'booked');
+      await orgIn(g);
+      for (const n of ['Parker', 'Rowan', 'Sage']) await join(n, g);
+      return g;
+    };
+    const tomorrow = await mk(localAt(N + DAY, 19));
+    const next = await mk(nextFirst !== null && nextFirst > localAt(N + DAY, 23) ? nextFirst : localAt(N + 2 * DAY, 19));
+    // Left from last month: made as a coming game (the site refuses a past one), then moved back and finalized with Quinn still owing $14.
+    const old = await makeAt(localAt(N + 6 * DAY, 9), 120);
+    await setCourt(old, 'booked');
+    await orgIn(old);
+    for (const n of ['Quinn', 'Parker', 'Rowan', 'Sage']) await join(n, old);
+    for (const n of ['Parker', 'Rowan', 'Sage']) await orgPays(n, old);
+    const oldStart = zonedTimeToUtc(q.year, q.month - 1, 20, 19, 0, TZ);
+    w.db.raw.prepare('UPDATE sessions SET starts_at = ?, ends_at = ?, shown_early = 1 WHERE id = ?').run(new Date(oldStart).toISOString(), new Date(oldStart + 2 * HOUR).toISOString(), old.id);
+    await w.org.ok('POST', `/api/admin/sessions/${old.id}/finalize`, { everyone: true });
+    keep.length = 0;
+    keep.push(tomorrow.id, next.id, old.id);
+    venueKeep.length = 0;
+    recentKeep.length = 0;
+    lateMove = undefined;
+    await refresh();
+    summary.unshift('Zip 211 (start here): Money > Games shows a game Quinn owes for from last month, tomorrow, and one on the 1st of next month, each under its month line');
   }
 
   let calmSql = '';

@@ -1,5 +1,5 @@
 import { ExtensionRowsFor } from './ExtendedTime';
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AdminSessionView, MonthlyMoney } from '../../../shared/api';
 import { formatPrice } from '../../../shared/money';
 import { isUsualDay } from '../../../shared/schedule';
@@ -12,7 +12,7 @@ import { minus, monthName } from './MonthlyMoney';
 import { currentMonth, GameBody } from './MoneyV2';
 import { ReworkRemind } from './MoneyReworkParts';
 import { remindRows, owedCentsOf } from './moneyList';
-import { creditPerPlayerCents, fullyPaid, monthBoxLabel, monthChoices, monthRowLabel, monthRows, type RwGame, splitGames } from './moneyRework';
+import { creditPerPlayerCents, fullyPaid, monthBoxLabel, monthChoices, monthLines, monthRowLabel, monthRows, type RwGame, splitGames } from './moneyRework';
 import { ReworkOpsProvider, useReworkPatch } from './ReworkOps';
 import { TotalsRefresh } from './TotalsRefresh';
 import { TicketsOwedCard } from './TicketsOwed';
@@ -197,6 +197,7 @@ function GamesRework({ ctx, month }: { ctx: AdminCtx; month: string }) {
   const toggle = (id: string) => setOver((cur) => ({ ...cur, [id]: !(cur[id] ?? id === firstId) }));
   const [remind, setRemind] = useState<string | null>(null);
   const all = [...main, ...previous];
+  const lines = monthLines(main, month, nowMs, tz);
   const remindSession = all.find((g) => g.s.id === remind)?.s ?? null;
   const sameDay = (s: AdminSessionView) => all.filter((g) => formatShortDate(g.s.startsAt, tz) === formatShortDate(s.startsAt, tz)).length > 1;
   if (older && !own) return loaded.error ? <ErrorState error={loaded.error} onRetry={loaded.reload} /> : <Spinner />;
@@ -214,8 +215,15 @@ function GamesRework({ ctx, month }: { ctx: AdminCtx; month: string }) {
     <>
       <TicketsOwedCard ctx={ctx} />
       <div className="mrw-games">
-        {main.map((g) => (
-          <GameCard key={g.s.id} ctx={ctx} g={g} open={isOpen(g.s.id)} onToggle={() => toggle(g.s.id)} onRemind={() => setRemind(g.s.id)} sameDay={sameDay(g.s)} />
+        {main.map((g, i) => (
+          <Fragment key={g.s.id}>
+            {lines[i] && (
+              <div className="week-break mrw-monthline" data-month-line>
+                <h3>{lines[i]}</h3>
+              </div>
+            )}
+            <GameCard ctx={ctx} g={g} open={isOpen(g.s.id)} onToggle={() => toggle(g.s.id)} onRemind={() => setRemind(g.s.id)} sameDay={sameDay(g.s)} />
+          </Fragment>
         ))}
         {previous.length > 0 && <FoldList ctx={ctx} id="previous" title="Previous games" games={previous} sameDay={sameDay} />}
       </div>

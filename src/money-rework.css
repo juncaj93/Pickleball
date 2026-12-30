@@ -194,6 +194,12 @@
   flex-direction: column;
   gap: 8px;
 }
+/* Zip 211: the month line, the same quiet label and thin line as Home's section headers (.week-break). */
+.mrw-games > .mrw-monthline {
+  margin: 6px 4px 0;
+  font-size: 0.8rem;
+  letter-spacing: 0.14em;
+}
 .mrw-game,
 .mrw-fold {
   padding: 0;

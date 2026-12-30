@@ -25,11 +25,12 @@ const zip192 = process.argv.includes('--zip192');
 // --live: every switch that is on on live (scripts/live-switches.ts), as the preview has them. --zip200: Zip 200's calm screen.
 const live = process.argv.includes('--live');
 const zip200 = process.argv.includes('--zip200');
-const [out, at] = process.argv.slice(2).filter((a) => a !== '--' && a !== '--calm' && a !== '--zip49' && a !== '--zip51' && a !== '--zip55' && a !== '--zip56' && a !== '--zip60' && a !== '--zip66' && a !== '--zip63' && a !== '--zip133' && a !== '--zip140' && a !== '--zip141' && a !== '--zip169' && a !== '--zip192' && a !== '--live' && a !== '--zip200');
+const zip211 = process.argv.includes('--zip211');
+const [out, at] = process.argv.slice(2).filter((a) => a !== '--' && a !== '--calm' && a !== '--zip49' && a !== '--zip51' && a !== '--zip55' && a !== '--zip56' && a !== '--zip60' && a !== '--zip66' && a !== '--zip63' && a !== '--zip133' && a !== '--zip140' && a !== '--zip141' && a !== '--zip169' && a !== '--zip192' && a !== '--live' && a !== '--zip200' && a !== '--zip211');
 if (!out) throw new Error('Usage: vite-node scripts/load-small-local.ts -- <file.sqlite> [ISO time]');
 const startMs = at ? Date.parse(at) : Date.now();
 if (Number.isNaN(startMs)) throw new Error(`Not a time: ${at}`);
-const { sql, summary } = await buildSmallPreview(startMs, { calm, zip49, zip51, zip55, zip56, zip60, zip66, zip63, zip133, zip140, zip141, zip169, zip192, zip200 });
+const { sql, summary } = await buildSmallPreview(startMs, { calm, zip49, zip51, zip55, zip56, zip60, zip66, zip63, zip133, zip140, zip141, zip169, zip192, zip200, zip211 });
 rmSync(out, { force: true });
 const db = createNodeD1(out);
 db.raw.exec(sql + (live ? liveSwitchSql(startMs) : ''));

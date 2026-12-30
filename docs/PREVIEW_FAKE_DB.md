@@ -378,3 +378,7 @@ game is at 8 PM too), each with Cancel game. Settings > Schedule > Special venue
 
 `npm run db:seed:preview -- --zip204` opens on four games, all on Courts booked, Alex in each. View as **Vic**: tomorrow ("Pay or drop by 10:00 PM tonight"), 2 days out ("Pay or drop by tomorrow night"), 3 days out ("Pay by" the weekday). View as **Quinn**: paid, 2 days out ("Drop by tomorrow night"). View as **Rowan**: tonight with a guest, past the deadline ("you still owe $28"). Seed it before 10:00 PM, or tomorrow's note is already past its cutoff. `-- --zip200` builds Zip 200's start.
 
+
+## Zip 211 (Money > Games across months): the default start
+
+`npm run db:seed:preview` opens on three games: one on the 20th of last month that **Quinn** still owes $14 for, one tomorrow and one on the 1st of next month (in 2 days when the 1st is more than a week out), Alex, Parker, Rowan and Sage in the last two, nobody paid. Admin > Money: the month lines name each month. `-- --zip208` builds Zip 208's start.
