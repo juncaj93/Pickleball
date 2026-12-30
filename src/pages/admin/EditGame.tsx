@@ -5,8 +5,8 @@ import type { AdminSessionView } from '../../../shared/api';
 import { viewFlat } from '../../../shared/gameLength';
 import { formatPrice } from '../../../shared/money';
 import { COURTRESERVE_CANCEL_URL } from '../../../shared/settings';
-import { cancelByShort, formatShortDate, formatTimeRange, fromLocalInputValue, toLocalInputValue } from '../../../shared/time';
-import { api } from '../../lib';
+import { cancelByWords, formatShortDate, formatTimeRange, fromLocalInputValue, toLocalInputValue } from '../../../shared/time';
+import { api, useNow } from '../../lib';
 import { CourtReserveLink, Pickleball, useToast } from '../../ui';
 import { canMove, useMotion } from '../../motion';
 import type { AdminCtx } from '../Admin';
@@ -33,6 +33,7 @@ export interface EditGameProps {
 }
 export function EditGameForm({ ctx, s, onDone }: EditGameProps) {
   const tz = ctx.d.group.timezone;
+  const now = useNow(); // the "Cancel by" words follow the clock on an open sheet (Zip 210)
   const startLocal = toLocalInputValue(s.startsAt, tz);
   const [date, setDate] = useState(startLocal.slice(0, 10));
   const [start, setStart] = useState(startLocal.slice(11));
@@ -198,7 +199,7 @@ export function EditGameForm({ ctx, s, onDone }: EditGameProps) {
   return (
     <form className="stack edit-game edit-game-r3" onSubmit={submit}>
       <p className="small cancel-by-line" data-cancel-by>
-        Cancel by {cancelByShort(timeChanged && startsAt ? startsAt : s.startsAt, tz)}, set automatically.
+        Cancel by {cancelByWords(timeChanged && startsAt ? startsAt : s.startsAt, now, tz)}, set automatically.
       </p>
       {started ? (
         <p className="small muted">This game already started, so the date and time are locked.</p>

@@ -220,7 +220,6 @@ html[data-seat-dots] .hw-when .hw-balls .dots > .dot.dot {
 }
 .r86-cancel-by b {
   font-weight: 800;
-  white-space: nowrap;
 }
 
 /* ---------- The open game's buttons: court 62, money 64, gear 40, all 42 tall, 6 px apart ---------- */

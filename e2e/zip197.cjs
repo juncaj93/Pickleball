@@ -167,7 +167,7 @@ const states = (d) => [
     await check('C Zip 207 fixes: an afternoon game says "Cancel court by" the day before, with the weekday; an evening game does not', async () => {
       // Tue Dec 29, 7:00 AM: both games are tomorrow.
       const p = await home({ all: true, sessions: [game(base, 'early', '2026-12-30', '14:00', { n: 4, court: 3 }), game(base, 'eve', '2026-12-30', '19:30', { n: 4, court: 4 })] });
-      assert(flat(await row(p, 'early').locator('[data-cancel-by]').innerText()) === 'Cancel court by Wed 2:00 AM', flat(await row(p, 'early').innerText()));
+      assert(flat(await row(p, 'early').locator('[data-cancel-by]').innerText()) === 'Cancel court by tomorrow 2:00 AM', flat(await row(p, 'early').innerText()));
       assert((await row(p, 'eve').locator('[data-cancel-by]').count()) === 0, 'an evening game says it on its own day only');
       await p.ctx.close();
     });
@@ -190,7 +190,7 @@ const states = (d) => [
       const p = await home({ all: true });
       const t = async (id) => flat(await row(p, id).innerText());
       const tonight = await t('tonight');
-      for (const w of ['TONIGHT', '7:30 PM', 'Bring water', 'Late drop Mo 2:30 PM, Jude 2:30 PM', 'Cancel court by 7:30 AM', '3 of 5 confirmed', 'Text Dan', 'Text Christopher']) assert(tonight.includes(w), `${w}: ${tonight}`);
+      for (const w of ['TONIGHT', '7:30 PM', 'Bring water', 'Late drop Mo 2:30 PM, Jude 2:30 PM', 'Cancel court by today 7:30 AM', '3 of 5 confirmed', 'Text Dan', 'Text Christopher']) assert(tonight.includes(w), `${w}: ${tonight}`);
       assert((await row(p, 'tonight').locator('a[href^="sms:"]').count()) === 2, 'the Text links');
       const tmrw = await t('tmrw');
       for (const w of ['TMRW', '10:30 AM', 'hours confirmed?', 'Yes', '3 going, 1 more needed', 'Edit', 'Cancel', 'Keep']) assert(tmrw.includes(w), `${w}: ${tmrw}`);

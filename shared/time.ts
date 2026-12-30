@@ -427,6 +427,28 @@ export function cancelByShort(startsAtIso: string, tz: string): string {
   return `${fmt(tz, { weekday: 'short' }).format(new Date(at))} ${formatTime(at, tz)}`;
 }
 
+/** A cancel-by time at or after this hour is "tonight", and from this hour on a small-hours one tomorrow is "tonight" too (Zip 210). */
+export const CANCEL_BY_EVENING_HOUR = 17;
+
+/**
+ * "today 11:00 AM", "tonight 10:00 PM", "tomorrow 2:00 AM", "Thu 7:30 AM", "Jan 8 7:00 AM": the cancel-by time as said to the organizer while it
+ * is still ahead (Zip 210). Once it has passed it is the weekday and the time, as cancelByShort: "tonight" would be wrong for a time gone by.
+ */
+export function cancelByWords(startsAtIso: string, nowMs: number, tz: string): string {
+  const atIso = cancelByIso(startsAtIso);
+  const at = Date.parse(atIso);
+  const clock = formatTime(atIso, tz).replace(/[\u202f\u00a0]/g, ' ');
+  const weekday = () => fmt(tz, { weekday: 'short' }).format(new Date(at));
+  if (nowMs >= at) return `${weekday()} ${clock}`;
+  const p = localParts(at, tz);
+  const now = localParts(nowMs, tz);
+  const ahead = Math.round((Date.UTC(p.year, p.month - 1, p.day) - Date.UTC(now.year, now.month - 1, now.day)) / 86_400_000);
+  const early = p.hour < CANCEL_BY_EARLY_HOUR;
+  if (ahead <= 0) return `${early || p.hour >= CANCEL_BY_EVENING_HOUR ? 'tonight' : 'today'} ${clock}`;
+  if (ahead === 1) return `${early && now.hour >= CANCEL_BY_EVENING_HOUR ? 'tonight' : 'tomorrow'} ${clock}`;
+  return `${ahead < 7 ? weekday() : formatMonthDay(atIso, tz)} ${clock}`;
+}
+
 /**
  * The red line on a game card: "Cancel by 8:00 AM today". Only in the last 24
  * hours before the cancel-by time; before that (and after it passes) the card
