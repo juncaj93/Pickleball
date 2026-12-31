@@ -1,7 +1,7 @@
 // Zip 213 (🎾213.creditline): a canceled game says "Your $14 is now credit." to everyone whose money on that game is credit now
 // (shared/credit.ts canceledCreditCents), with their own real amount from the money records. Alex is the organizer; every name is made up.
 import { describe, expect, it } from 'vitest';
-import { canceledCreditCents, type CreditRow } from '../shared/credit';
+import { canceledCreditCents, potBalance, type CreditRow } from '../shared/credit';
 import { sanitize } from '../src/lastScreen';
 import { world } from './zip175-world';
 
@@ -217,6 +217,75 @@ describe('money that did not become credit is never claimed', () => {
   });
 });
 
+describe('credit moving between games', () => {
+  // `b` is another game, `a` the one that gets canceled.
+  const balance = async (w: Awaited<ReturnType<typeof ready>>) => (await w.view('Blair')).credit.balanceCents as number;
+
+  it('a Reopen on another game takes its $3 back: $11, then no line once that is cashed out', async () => {
+    const w = await ready(['Frankie2']);
+    const [b, a] = w.g;
+    await w.join(b, 'Blair', 'Casey', 'Devon', 'Emery', 'Frankie');
+    await w.markPaid(b, 'Blair');
+    const price = await w.finalize(b);
+    const over = 1400 - price;
+    expect(over).toBeGreaterThan(0);
+    await w.join(a, 'Blair', 'Casey', 'Devon', 'Emery');
+    await w.markPaid(a, 'Blair');
+    await w.cancel(a);
+    expect(await w.line('Blair', a)).toBe(1400);
+    expect((await w.organizer.call('POST', `/api/admin/sessions/${b}/reopen`, {})).status).toBe(200);
+    expect(await balance(w)).toBe(1400 - over);
+    expect(await w.line('Blair', a)).toBe(1400 - over);
+    await w.cashOut('Blair', 1400 - over);
+    expect(await balance(w)).toBe(0);
+    expect(await w.line('Blair', a)).toBeNull();
+  });
+
+  /** $14 given by hand and used on `b`; `a` paid in cash and canceled. */
+  const twoPots = async () => {
+    const w = await ready();
+    const [b, a] = w.g;
+    await w.credit('Blair', 1400);
+    await w.join(b, ...FOUR, 'Frankie');
+    await w.join(a, ...FOUR);
+    await w.markPaid(a, 'Blair');
+    await w.cancel(a);
+    expect(await w.line('Blair', a)).toBe(1400);
+    return { w, a, b };
+  };
+
+  it('off another game and on again, then cashed out: the money left is on that game, so no line', async () => {
+    const { w, a, b } = await twoPots();
+    await w.drop('Blair', b);
+    await w.join(b, 'Blair');
+    await w.cashOut('Blair', 1400);
+    expect(await balance(w)).toBe(0);
+    expect(await w.line('Blair', a)).toBeNull();
+  });
+
+  it('older credit that comes back later is cashed out first', async () => {
+    const { w, a, b } = await twoPots();
+    await w.drop('Blair', b);
+    await w.cashOut('Blair', 1400);
+    expect(await balance(w)).toBe(1400);
+    expect(await w.line('Blair', a)).toBe(1400);
+  });
+
+  it('cashed out, then other credit used on the same game: the cancel gives that back', async () => {
+    const w = await ready();
+    await w.join(w.g[0], ...FOUR, 'Frankie');
+    await w.markPaid(w.g[0], 'Blair');
+    await w.drop('Blair');
+    await w.cashOut('Blair', 1400);
+    await w.credit('Blair', 1400);
+    await w.join(w.g[0], 'Blair');
+    expect((await w.card('Blair')).mine).toMatchObject({ paidWithCredit: true });
+    await w.cancel();
+    expect(await balance(w)).toBe(1400);
+    expect(await w.line('Blair')).toBe(1400);
+  });
+});
+
 describe('after the cancel', () => {
   it('reopened: no line; canceled again: $14, not $28', async () => {
     const w = await ready();
@@ -276,6 +345,40 @@ describe('the sum, on bare records', () => {
   });
   it('credit Alex took off by hand is left out, like a cash out', () => {
     expect(canceledCreditCents([row('kept', 1400, 1, { reason: 'canceled' }), row('used', 1400, 2, { sessionId: null, reason: 'adjusted' })], 'p', 'g')).toBe(0);
+  });
+  it('spent, then taken back by a Reopen: this game’s money covers that spend, so all $14 still became credit', () => {
+    const rows = [
+      row('kept', 300, 1, { sessionId: 'other', reason: 'finalized', endedAt: '2026-11-04T12:00:00.000Z', endedReason: 'undone' }),
+      row('used', 300, 2, { sessionId: 'next' }),
+      row('kept', 1400, 3, { reason: 'canceled' }),
+    ];
+    expect(canceledCreditCents(rows, 'p', 'g')).toBe(1400);
+    // The other $11 cashed out: what is left of it is the $3 on the next game.
+    expect(canceledCreditCents([...rows, row('refunded', 1100, 5, { sessionId: null })], 'p', 'g')).toBe(300);
+  });
+  it('random money histories: never a negative, never more than came back, never more than is in the pot or spent', () => {
+    let seed = 7;
+    const rand = (k: number) => (seed = (seed * 48271) % 2147483647) % k;
+    for (let run = 0; run < 3000; run += 1) {
+      const rows: CreditRow[] = [];
+      for (let i = 0; i < 12; i += 1) {
+        const kind = (['kept', 'used', 'used', 'refunded'] as const)[rand(4)];
+        const at = `2026-11-01T12:${String(i).padStart(2, '0')}:00.000Z`;
+        const have = potBalance(rows, 'p');
+        if (kind !== 'kept' && have === 0) continue;
+        rows.push(row(kind, kind === 'kept' ? 100 * (1 + rand(20)) : 100 * (1 + rand(have / 100)), 1, { createdAt: at, sessionId: ['g', 'h', null][rand(kind === 'refunded' ? 1 : 3)] }));
+        // Sometimes an earlier use goes back to the pot.
+        const open = rows.filter((r) => r.kind === 'used' && !r.endedAt && r.createdAt < at);
+        if (open.length && rand(3) === 0) Object.assign(open[rand(open.length)], { endedAt: at.replace(':00.000Z', ':30.000Z'), endedReason: ['dropped', 'canceled', 'undone'][rand(3)] });
+      }
+      const got = canceledCreditCents(rows, 'p', 'g');
+      const here = (r: CreditRow) => r.sessionId === 'g';
+      const cameBack = rows.filter((r) => (r.kind === 'kept' && here(r)) || (r.kind === 'used' && here(r) && (r.endedReason === 'dropped' || r.endedReason === 'canceled'))).reduce((s, r) => s + r.cents, 0);
+      const spent = rows.filter((r) => r.kind === 'used' && !r.endedAt && !here(r)).reduce((s, r) => s + r.cents, 0);
+      expect(got).toBeGreaterThanOrEqual(0);
+      expect(got).toBeLessThanOrEqual(cameBack);
+      expect(got).toBeLessThanOrEqual(potBalance(rows, 'p') + spent);
+    }
   });
   it('another player’s money on the same game is not theirs', () => {
     expect(canceledCreditCents([row('kept', 1400, 1, { playerId: 'q', reason: 'canceled' })], 'p', 'g')).toBe(0);
