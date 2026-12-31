@@ -42,24 +42,16 @@ export const byWhen = (ms: number, tz: string): string => {
 /** "only 3 in" / "only 1 in" / "no one in". */
 export const shortCount = (n: number): string => (n <= 0 ? 'no one in' : `only ${n} in`);
 
-// ---------- Item 4: the cancel warning in steps ----------
-/** The early warning: this long before the game's own cancel-by (24 hours). */
+// ---------- Item 4: the cancel warning ----------
+/** The cancel card on Home opens this long before the game's own cancel-by (24 hours). No Telegram goes then. */
 export const CANCEL_EARLY_BEFORE_DEADLINE_MIN = 24 * 60;
 
-export type CancelStep = 'early' | 'last' | 'followup';
-
 /**
- * The three cancel Telegrams. `deadlineMs` is the game's own cancel-by (start minus 12 hours since Zip 76, or the time saved on the game).
- *   early:    "Tue Dec 8, 7:30 PM: only 3 in. Cancel by Tue 7:30 AM to avoid the fee. Cancel court: <CourtReserve>"
- *   last:     "Last call. Tue Dec 8, 7:30 PM: only 3 in. Cancel by Tue 7:30 AM to avoid the fee. Cancel court: <CourtReserve>"
- *   followup: "Tue Dec 8, 7:30 PM: still only 3 in. Court canceled? Now cancel the game and text everyone: <admin>" (the admin address is
- *             plain words in Telegram; the Open site button goes there)
+ * The "Last call" Telegram. `deadlineMs` is the game's own cancel-by (start minus 12 hours since Zip 76, or the time saved on the game).
+ *   "Last call. Tue Dec 8, 7:30 PM: only 3 in. Cancel by Tue 7:30 AM to avoid the fee. Cancel court: <CourtReserve>"
  */
-export function cancelStepText(step: CancelStep, startsAt: string, n: number, deadlineMs: number, tz: string, links: { cancel: string; admin: string }): string {
-  const when = gameWhen(startsAt, tz);
-  if (step === 'followup') return `${when}: still ${shortCount(n)}. Court canceled? Now cancel the game and text everyone: ${links.admin}`;
-  const body = `${when}: ${shortCount(n)}. Cancel by ${byWhen(deadlineMs, tz)} to avoid the fee. Cancel court: ${links.cancel}`;
-  return step === 'last' ? `Last call. ${body}` : body;
+export function lastCallText(startsAt: string, n: number, deadlineMs: number, tz: string, cancelLink: string): string {
+  return `Last call. ${gameWhen(startsAt, tz)}: ${shortCount(n)}. Cancel by ${byWhen(deadlineMs, tz)} to avoid the fee. Cancel court: ${cancelLink}`;
 }
 
 // ---------- Item 3: the drop Telegram ----------

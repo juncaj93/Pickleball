@@ -54,7 +54,6 @@ export const STALE_AFTER_MS = 10 * 60_000;
 /** Court changes are told on Telegram only for a game starting within this long. */
 export const COURT_CHANGE_ALERT_MS = 24 * 3600_000;
 /** "Still booked" again this long before a canceled game (well before the 12 hour cancel-by). */
-export const STILL_BOOKED_AGAIN_MS = 18 * 3600_000;
 /** Keep / Remind me count "close" from this long before the game. */
 export const CLOSE_MS = 3 * 86_400_000;
 /** Remind me: back tomorrow (this long), or sooner when the game is close. */
@@ -427,16 +426,14 @@ export function calendarBookedGames(i: CrInput): Set<string> {
 
 /**
  * Zip 212: does the final call stand in for this "canceled, court still booked" ping? Only for a game canceled before the final-call time:
- * from 30 minutes before that time (it is about to go, or going) and, once it went, for the first ping and any repeat due within 30 minutes
- * of it. If it never goes, the ping goes as before once the hour's catch-up is over.
+ * from 30 minutes before that time (it is about to go, or going) and, once it went, for good. If it never goes, the ping goes as before once the hour's catch-up is over.
  */
-function finalCallCovers(i: CrInput, g: CrGame | undefined, dueMs: number | null): boolean {
+function finalCallCovers(i: CrInput, g: CrGame | undefined): boolean {
   if (!g || g.finalized) return false;
   const final = finalCallMs(g.cancelBy ? Date.parse(g.cancelBy) : Date.parse(g.startsAt) - CANCEL_BY_HOURS * 3600_000, i.tz);
   if (g.canceledAt && Date.parse(g.canceledAt) >= final) return false;
   if (i.nowMs >= final - FINAL_CALL_NEAR_MS && i.nowMs < final + 2 * FINAL_CALL_NEAR_MS) return true;
-  if (!i.finalCalled?.has(g.id)) return false;
-  return dueMs === null || Math.abs(dueMs - final) <= FINAL_CALL_NEAR_MS;
+  return i.finalCalled?.has(g.id) === true;
 }
 
 // ---------- What to show and send ----------
@@ -617,7 +614,7 @@ function whenWords(iso: string, nowMs: number, tz: string): string {
 }
 
 /**
- * The Telegrams this read asks for: rule 2 (a court change within 24 hours), 6, 7, 8 and 9 (and 9's second one 18 hours before). Each has
+ * The Telegrams this read asks for: rule 2 (a court change within 24 hours), 6, 7, 8 and 9. Each has
  * its own claim, so the same one is never sent twice. A new game (rule 1), Fix time (5), No court (10) and may run long (11) send nothing.
  */
 export function crAlerts(i: CrInput, plan: SyncPlan, issues: readonly CrIssue[], links: AlertLinks): CrAlert[] {
@@ -642,13 +639,9 @@ export function crAlerts(i: CrInput, plan: SyncPlan, issues: readonly CrIssue[],
     } else if (x.kind === 'gone') {
       out.push({ sessionId: x.id, task: CR_GONE, text: `Court is gone for ${crDay(x.start, tz)}, ${x.inCount} in. CourtReserve no longer shows the booking. Keep the game or cancel it on Home.` });
     } else if (x.kind === 'still_booked') {
-      const start = Date.parse(x.start);
       const words = `${crDay(x.start, tz)} is canceled on the site, but the ${crTime(x.start, tz)} court is still booked. Your bookings: ${links.bookings}`;
-      if (!finalCallCovers(i, games.get(x.id), null)) out.push({ sessionId: x.id, task: 'cr_cxl', text: words });
-      // Again 18 hours before, only when the first one went before that (a late cancel gets the one message).
-      const canceledAt = x.canceledAt ? Date.parse(x.canceledAt) : 0;
-      const again = start - STILL_BOOKED_AGAIN_MS;
-      if (i.nowMs >= again && canceledAt < again && !finalCallCovers(i, games.get(x.id), again)) out.push({ sessionId: x.id, task: 'cr_cxl18', text: `Reminder: ${words}` });
+      // Once per game (Alex, Dec 30, 2026: no second reminder 18 hours before).
+      if (!finalCallCovers(i, games.get(x.id))) out.push({ sessionId: x.id, task: 'cr_cxl', text: words });
     }
   }
   return out;

@@ -15,7 +15,7 @@ free plan and costs $0.
 **Courts gate the alerts.** CourtReserve opens each date 14 days ahead at
 7:00 AM, and courts also free up later when people cancel. A game only
 counts as having a court once it shows Booked (the CourtReserve sync fills it in).
-Until then it gets no last call, no cancel warning or follow-up, no game-day
+Until then it gets no last call, no cancel warning, no game-day
 cancel check, and no cancel-court steps on the card. Those start after the
 tap, and only for alert times still ahead. If you book after a time has
 passed, that alert is skipped, never sent late.
@@ -30,7 +30,6 @@ clock change doesn't shift anything.
 | --- | --- | --- | --- |
 | Night-before last call, booked only: 25 h before the start (`NIGHT_LAST_CALL_BEFORE_START_MIN`) | 6:00 PM day before | 6:30 PM | 7:00 PM |
 | Cancel warning, booked and under 4: 10 h before the deadline (`CANCEL_WARNING_BEFORE_DEADLINE_MIN`) | 9:00 PM night before | 9:30 PM | 10:00 PM |
-| Cancel follow-up: 30 min later (`CANCEL_FOLLOWUP_AFTER_WARNING_MIN`) | 9:30 PM | 10:00 PM | 10:30 PM |
 | Game-day check: deleted in Zip 11 (Nov 7, 2026; it was already off under Texts round 2). | | | |
 | Morning-of no-court check, 4+ in: deadline + 15 min (`NO_COURT_CHECK_AFTER_DEADLINE_MIN`) | 7:15 AM | 7:45 AM | 8:15 AM |
 | Finalize: 10:30 PM game night, or 5 min after the end if later (`FINALIZE_REMINDER_TIME`, `FINALIZE_AFTER_END_MIN`; Zip 8, was 5 min after the end) | 10:30 PM | 10:30 PM | 10:30 PM |
@@ -40,7 +39,7 @@ What each task shows and sends, most urgent first:
 
 | Task | Card | Telegram |
 | --- | --- | --- |
-| Cancel checklist (booked, under 4, from the cancel warning) | 1. Cancel court + **Court canceled**<br>2. Cancel the session<br>3. Text everyone it's canceled<br>On game day the words name the deadline: "Tonight: only 3 players in. Cancel court before 7:00 AM." | Cancel warning ("Tuesday: only 3 players in. Cancel court: ...").<br>Follow-up only while the game is not canceled on the site.<br>(The old game-day check was deleted in Zip 11.) |
+| Cancel checklist (booked, under 4, from the cancel warning) | 1. Cancel court + **Court canceled**<br>2. Cancel the session<br>3. Text everyone it's canceled<br>On game day the words name the deadline: "Tonight: only 3 players in. Cancel court before 7:00 AM." | Cancel warning ("Tuesday: only 3 players in. Cancel court: ..."). No follow-up (Alex, Dec 30, 2026).<br>(The old game-day check was deleted in Zip 11.) |
 | Court opens today (the game exactly 14 days out, not booked) | "Thu Nov 26 opens at 7:00 AM (Thanksgiving)." (after 7:00, "opened"), on Home: the court card "Court still needs to be booked" with **Book a court** | 6:45 AM: "Thu Nov 26 opens at 7:00 AM (Thanksgiving). Book: ..." (the Book link only; Zip 131). 7:30 AM: one reminder if still not booked |
 | No court, 4 or more in, starts within 24 h | "Tonight: 5 in, no court yet. Check CourtReserve for an opening." (on Home: the court card) | At the deadline + 15 min, silent once booked |
 | Night before (booked) | "Tuesday: 3 players in, need a 4th." + **Text the group**, or "Tuesday: 5 players in." + **Text the group to confirm**. Either way, Messages opens with no recipients | At the last call, unless the text button was already tapped |
@@ -74,7 +73,7 @@ These win over everything above. The clock (the `/api/cron/tick` the Worker knoc
 | Alert | What it does |
 | --- | --- |
 | Night-before last call | "Tomorrow: 5 players in. Text the group to confirm" / "Tomorrow: 3 players in, need a 4th. Text the group" (the link opens the check-in / need-players text) |
-| Cancel warning, cancel follow-up | "Tomorrow: ..." |
+| Cancel warning | "Tomorrow: ..." |
 | Game-day check (45 min before cancel-by) | not sent (deleted in Zip 11) |
 | Booking heads-up (game 14 days out, not booked) | 6:55 AM (the clock ticks every 5 minutes, so an exact 6:58 is not possible; a missed tick still sends it up to an hour late) |
 | Booking reminder | 7:30 AM only while the game is Not booked (skips Booked, Waitlist and Canceled) |
@@ -92,12 +91,10 @@ Fewer, smarter Telegrams. Off: every Telegram is exactly as above. On (the code 
 - **Booking pings quiet when the calendar shows the court.** The booking-day heads-up and reminder, and Second Chance's "Book it now", are not sent for a game whose Eastern date has a booking in the last good CourtReserve calendar copy (only while CourtReserve sync is on). This covers "Not booked" set by hand while the calendar still shows the booking. The copy is at most one clock run (5 minutes) old.
 - **Removed:** "No court yet" and "Finalize who played" send no Telegram. Their Home cards stay.
 - **Drops:** a drop (a tap, the organizer removing a guest) pings only when it leaves the game under 4 (the only-me rule: a game with only the organizer counts 0). 5 to 4 and 6 to 5 say nothing.
-- **Cancel warning in steps** for a booked game under 4, from the game's own cancel-by (start minus 12 hours, or the time saved on the booking):
-  - early, 24 hours before cancel-by: "Tue Dec 8, 7:30 PM: only 3 in. Cancel by Tue 7:30 AM to avoid the fee. Cancel court: <CourtReserve>"
-  - last call, 10 hours before cancel-by (the old warning's time): "Last call. " then the same words
-  - follow-up, 30 minutes after the last call, only while the game is not canceled and still under 4: "Tue Dec 8, 7:30 PM: still only 3 in. Court canceled? Now cancel the game and text everyone: <admin>"
-  - Never for a canceled game, a game back to 4 or more, a past game, or an early or last call once "Court canceled" is tapped. The cancel card on Home opens with the early step.
-- **Final call (Zip 212, with the switch on or off):** one more ping at 10:00 PM, or 2 hours before cancel-by if that is sooner, for a game under 4 whose court still shows booked. It replaces a follow-up due within 30 minutes and a last call due within 5, and once it went no last call or follow-up follows it. The rule: docs/SITE_RULES.md, "The 10 PM final call".
+- **Cancel warning** for a booked game under 4, from the game's own cancel-by (start minus 12 hours, or the time saved on the booking):
+  - last call, 10 hours before cancel-by (the old warning's time): "Last call. Tue Dec 8, 7:30 PM: only 3 in. Cancel by Tue 7:30 AM to avoid the fee. Cancel court: <CourtReserve>"
+  - Never for a canceled game, a game back to 4 or more, a past game, or once "Court canceled" is tapped. The cancel card on Home opens 24 hours before cancel-by (no Telegram then; the early warning and the follow-up went Dec 30, 2026).
+- **Final call (Zip 212, with the switch on or off):** one more ping at 10:00 PM, or 2 hours before cancel-by if that is sooner, for a game under 4 whose court still shows booked. It replaces a last call due within 5 minutes, and once it went no last call follows it. The rule: docs/SITE_RULES.md, "The 10 PM final call".
 - **One message per game per clock run.** Pings for the same game due on the same run (a smart alert, a Second Chance ping, a game-day text, a CourtReserve game alert) go out as one Telegram: "Tue Dec 8, 7:30 PM, 2 things open:" then each ping on its own line. Never two games in one message. Each ping keeps its own once-only claim; the 20 an hour cap counts the one message. Pings due at different times of day are separate messages.
 - **Tournament waiting list:** when a paid player moves up into a spot (someone backed out, was taken off, or Alex confirmed or marked a payment), one Telegram per move up: "The Cold Open: Rowan moved up from the waiting list into a spot.\nText to send: Hi Rowan, a spot opened for The Cold Open on Thu Dec 10 at 7:30 PM, you’re in\nOpen it in Messages: <link>". Only with a phone saved; the phone is never in the Telegram. The link opens admin Home's sheet (/admin?spot=<tournament>.<player>), which opens Messages to that player. Not sent for the player's own tap.
 - **No Telegram, two admin Home cards** (very top): "<name>: every score is in" (Finish it scrolls to End tournament; gone once ended) and "Prizes are more than the ticket money" once a paid player got a refund and the prizes set now cost more than the confirmed ticket money (Change prizes opens the Prizes sheet; nothing moves by itself).
@@ -151,7 +148,7 @@ Cloudflare cron (every 5 min)
   to the same address, but only where a tap does the job: "Text the group"
   opens the direct text link, "Cancel court", "Book" and "Check CourtReserve
   for an opening" open CourtReserve. Words that pointed at /admin ("Then tap
-  I booked it", "finalize who played", the cancel follow-up) stay as plain
+  I booked it", "finalize who played") stay as plain
   words; the "Open site" button under every message opens /admin. With
   GO_LINKS off, "Text the group" is plain words too. The alert words and
   send times are unchanged (`server/telegram-links.ts`). The TEST smart

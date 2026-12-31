@@ -385,17 +385,16 @@ describe('Texts: Telegram wording (clock brain)', () => {
     const a3 = dueAlerts(nextTasks(at('2026-11-03T00:00:00Z'), [three], new Set(), R2), at('2026-11-03T00:00:00Z'), new Set());
     expect(a3.map((a) => a.text)).toEqual([`Tomorrow: 3 players in, need a 4th. Text the group: ${ADMIN}`]);
   });
-  it('#2 and #3 cancel warning and follow-up keep their words with Tomorrow', () => {
+  it('#2 cancel warning keeps its words with Tomorrow; no follow-up (#3 is gone)', () => {
     const list = alertsOver([game('2026-11-03')], R2, '2026-11-02T22:00:00Z', '2026-11-03T05:00:00Z');
-    // Zip 212: for this 8:00 PM game the 10:00 PM final call takes the place of both.
+    // Zip 212: for this 8:00 PM game the 10:00 PM final call takes the place of the warning.
     expect(list.filter((a) => a.id !== 'night').map((a) => [when(a.at), a.text])).toEqual([
       ['Mon, 10:00 PM', `Final call. Tue Nov 3, 8:00 PM: only 3 in, court still booked. No 4th? Cancel by 8:00 AM tomorrow. Cancel court: ${COURTRESERVE_CANCEL_URL}`],
     ]);
-    // A 6:00 PM game's two pings are clear of 10:00 PM: same words as before.
+    // A 6:00 PM game's warning is clear of 10:00 PM: same words as before.
     const six = alertsOver([game('2026-11-03', {}, 18, 0)], R2, '2026-11-03T00:00:00Z', '2026-11-03T02:00:00Z');
     expect(six.filter((a) => a.id !== 'night').map((a) => [when(a.at), a.text])).toEqual([
       ['Mon, 8:00 PM', `Tomorrow: only 3 players in. Cancel court: ${COURTRESERVE_CANCEL_URL}`],
-      ['Mon, 8:30 PM', `Tomorrow: court canceled? Now cancel the game and text everyone: ${ADMIN}`],
     ]);
   });
   it('#4 the game-day check is gone (Zip 11 deleted it)', () => {

@@ -106,16 +106,16 @@ describe('dead code that is gone (Zip 11)', () => {
     }
   });
 
-  it('the game-day check (6:15 / 7:15 AM) is gone; the night-before warning and its follow-up stay', () => {
+  it('the game-day check (6:15 / 7:15 AM) is gone; the night-before warning stays, its follow-up is gone too', () => {
     {
       const ids = new Set<string>();
       for (let ms = Date.parse('2026-11-02T12:00:00Z'); ms < Date.parse('2026-11-04T01:00:00Z'); ms += 5 * 60_000) {
-        // A 6:00 PM game: its follow-up (8:30 PM) is clear of the 10:00 PM final call (Zip 212), so both warnings still go.
+        // A 6:00 PM game: its warning (8:00 PM) is clear of the 10:00 PM final call (Zip 212), so it still goes.
         for (const t of nextTasks(ms, [{ ...game(3), startsAt: '2026-11-03T23:00:00.000Z', endsAt: '2026-11-04T01:00:00.000Z' }], new Set(), opts())) for (const a of t.alerts) ids.add(a.id);
       }
       expect([...ids]).not.toContain('gameday');
       expect([...ids]).toContain('cancel');
-      expect([...ids]).toContain('cancel_followup');
+      expect([...ids]).not.toContain('cancel_followup');
     }
     expect('gamedayCheck' in taskTimes(game(3), opts())).toBe(false);
   });

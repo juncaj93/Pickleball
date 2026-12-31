@@ -138,20 +138,16 @@ describe('other cancel pings close to it: only the final call', () => {
   const cancels = (l: string) => / (cancel|cancel_early|cancel_followup|cr_final)$/.test(l);
   const run = (s: TaskSession, from = '2026-12-29T00:00:00Z', to = '2027-01-01T00:00:00Z', o = ON) => sweep([s], from, to, o).filter(cancels);
 
-  it('7:30 PM: the follow-up is exactly 10:00 PM, so only the final call', () => {
-    expect(run(game('2026-12-31', 19, 30))).toEqual(['Wed, Dec 30, 7:30 AM cancel_early', 'Wed, Dec 30, 9:30 PM cancel', 'Wed, Dec 30, 10:00 PM cr_final']);
+  it('7:30 PM: the last call at 9:30, then the final call at 10:00', () => {
+    expect(run(game('2026-12-31', 19, 30))).toEqual(['Wed, Dec 30, 9:30 PM cancel', 'Wed, Dec 30, 10:00 PM cr_final']);
   });
 
-  it('8:00 PM: the last call is exactly 10:00 PM too, so only the final call (and no follow-up at 10:30)', () => {
-    expect(run(game('2026-12-31', 20))).toEqual(['Wed, Dec 30, 8:00 AM cancel_early', 'Wed, Dec 30, 10:00 PM cr_final']);
+  it('8:00 PM: the last call is exactly 10:00 PM too, so only the final call', () => {
+    expect(run(game('2026-12-31', 20))).toEqual(['Wed, Dec 30, 10:00 PM cr_final']);
   });
 
-  it('7:00 PM: the 9:30 PM follow-up is 30 minutes before, so only the final call', () => {
-    expect(run(game('2026-12-31', 19))).toEqual(['Wed, Dec 30, 7:00 AM cancel_early', 'Wed, Dec 30, 9:00 PM cancel', 'Wed, Dec 30, 10:00 PM cr_final']);
-  });
-
-  it('8:30 PM: the final call at 10:00, then no last call at 10:30 and no follow-up at 11:00', () => {
-    expect(run(game('2026-12-31', 20, 30))).toEqual(['Wed, Dec 30, 8:30 AM cancel_early', 'Wed, Dec 30, 10:00 PM cr_final']);
+  it('8:30 PM: the final call at 10:00, then no last call at 10:30', () => {
+    expect(run(game('2026-12-31', 20, 30))).toEqual(['Wed, Dec 30, 10:00 PM cr_final']);
     expect(run(game('2026-12-31', 20, 30), '2026-12-29T00:00:00Z', '2027-01-01T00:00:00Z', OPTS)).toEqual(['Wed, Dec 30, 10:00 PM cr_final']);
   });
 
@@ -169,9 +165,9 @@ describe('other cancel pings close to it: only the final call', () => {
     expect(dueAlerts([{ alerts: finalCallAlerts(t, [s], NONE, ON) }, ...nextTasks(t, [s], NONE, ON)], t, NONE).map((a) => a.id)).toEqual(['cr_final']);
   });
 
-  it('morning games: their earlier pings keep their times', () => {
-    expect(run(game('2026-12-31', 9))).toEqual(['Tue, Dec 29, 9:00 PM cancel_early', 'Wed, Dec 30, 11:00 AM cancel', 'Wed, Dec 30, 11:30 AM cancel_followup', 'Wed, Dec 30, 7:00 PM cr_final']);
-    expect(run(game('2026-12-31', 12))).toContain('Wed, Dec 30, 2:30 PM cancel_followup');
+  it('morning games: the last call keeps its time', () => {
+    expect(run(game('2026-12-31', 9))).toEqual(['Wed, Dec 30, 11:00 AM cancel', 'Wed, Dec 30, 7:00 PM cr_final']);
+    expect(run(game('2026-12-31', 12))).toEqual(['Wed, Dec 30, 2:00 PM cancel', 'Wed, Dec 30, 10:00 PM cr_final']);
   });
 
   it('with Alerts cleanup off too', () => {
@@ -243,22 +239,16 @@ describe('the calendar side', () => {
     expect(pings(input([canceled]))).toEqual(['cr_cxl']);
     expect(pings(input([canceled], { nowMs: at('2026-12-31T02:30:00Z') }))).toEqual([]); // 9:30 PM
     expect(pings(input([canceled], { nowMs: at('2026-12-31T03:00:00Z') }))).toEqual([]);
-    // Once it went, no first ping. (The 8:00 PM reminder was already sent at its own time: its claim stops a repeat.)
-    expect(pings(input([canceled], { nowMs: at('2026-12-31T04:00:00Z'), finalCalled: new Set(['a']) }))).toEqual(['cr_cxl18']);
+    // Once it went, nothing.
+    expect(pings(input([canceled], { nowMs: at('2026-12-31T04:00:00Z'), finalCalled: new Set(['a']) }))).toEqual([]);
     // It never went (say a failed send): the ping goes as before.
-    expect(pings(input([canceled], { nowMs: at('2026-12-31T04:00:00Z') }))).toEqual(['cr_cxl', 'cr_cxl18']);
+    expect(pings(input([canceled], { nowMs: at('2026-12-31T04:00:00Z') }))).toEqual(['cr_cxl']);
     // Canceled after the final-call time: the ping covers it, at once.
-    expect(pings(input([{ ...canceled, canceledAt: '2026-12-31T03:05:00.000Z' }], { nowMs: at('2026-12-31T03:10:00Z') }))).toEqual(['cr_cxl']); // canceled after 8:00 PM: no 18 hour repeat
+    expect(pings(input([{ ...canceled, canceledAt: '2026-12-31T03:05:00.000Z' }], { nowMs: at('2026-12-31T03:10:00Z') }))).toEqual(['cr_cxl']);
   });
 
-  it('the 18 hour reminder keeps its own time unless it is within 30 minutes of the final call', () => {
-    // 2:00 PM game: the reminder is Wed 8:00 PM, 2 hours before the final call.
-    expect(pings(input([canceled], { nowMs: at('2026-12-31T01:00:00Z') }))).toEqual(['cr_cxl', 'cr_cxl18']);
-    // 4:00 PM game: the reminder is exactly 10:00 PM: only the final call.
-    const four = { ...canceled, startsAt: '2026-12-31T21:00:00.000Z', endsAt: '2026-12-31T23:00:00.000Z' };
-    const i = input([four], { nowMs: at('2026-12-31T03:00:00Z'), events: [{ ...ev, start: four.startsAt, end: four.endsAt }] });
-    expect(pings(i)).toEqual([]);
-    expect(pings({ ...i, nowMs: at('2026-12-31T05:00:00Z'), finalCalled: new Set(['a']) })).toEqual([]);
+  it('no second "still booked" reminder 18 hours before the game', () => {
+    expect(pings(input([canceled], { nowMs: at('2026-12-31T01:00:00Z') }))).toEqual(['cr_cxl']); // Wed 8:00 PM, 18 hours before
   });
 });
 

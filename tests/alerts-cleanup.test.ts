@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  cancelStepText,
+  lastCallText,
   dropWorthPing,
   mergedText,
   prizesOver,
@@ -50,70 +50,63 @@ function dueAt(iso: string, sessions: TaskSession[], o: TaskOptions = ON, marks:
   return dueAlerts(nextTasks(now, sessions, new Set(marks), o), now, new Set(sent)).map((a) => ({ id: a.id as string, text: a.text }));
 }
 
-describe('item 4: the cancel warning in three steps, from the game\'s own cancel-by', () => {
-  // Tue Dec 8, 7:30 PM: cancel-by Tue 7:30 AM (12 hours before). Early Mon 7:30 AM, last call Mon 9:30 PM, follow-up Mon 10:00 PM.
+describe('item 4: the cancel warning, from the game\'s own cancel-by', () => {
+  // Tue Dec 8, 7:30 PM: cancel-by Tue 7:30 AM (12 hours before). Card from Mon 7:30 AM, last call Mon 9:30 PM, final call Mon 10:00 PM.
   const tue730 = game('2026-12-08', 19, 30);
-  const early = `Tue Dec 8, 7:30 PM: only 3 in. Cancel by Tue 7:30 AM to avoid the fee. Cancel court: ${COURTRESERVE_CANCEL_URL}`;
+  const words = `Tue Dec 8, 7:30 PM: only 3 in. Cancel by Tue 7:30 AM to avoid the fee. Cancel court: ${COURTRESERVE_CANCEL_URL}`;
+  const cancels = (list: { id: string; text: string }[]) => list.filter((a) => a.id.startsWith('cancel'));
 
-  it('7:30 PM game: early 24 hours before cancel-by, last call 10 hours before, the final call in place of the follow-up', () => {
-    expect(dueAt('2026-12-07T12:29:00Z', [tue730]).filter((a) => a.id.startsWith('cancel'))).toEqual([]);
-    expect(dueAt('2026-12-07T12:30:00Z', [tue730])).toEqual([{ id: 'cancel_early', text: early }]); // Mon 7:30 AM EST
-    expect(dueAt('2026-12-08T02:30:00Z', [tue730]).filter((a) => a.id.startsWith('cancel'))).toEqual([{ id: 'cancel', text: `Last call. ${early}` }]); // Mon 9:30 PM
-    // Zip 212: the follow-up would be due at 10:00 PM, when the final call goes: only the final call is sent.
-    expect(dueAt('2026-12-08T03:00:00Z', [tue730], ON, [], [`${tue730.id}:cancel`]).filter((a) => a.id.startsWith('cancel'))).toEqual([]);
+  it('7:30 PM game: nothing 24 hours before (the card still opens), last call 10 hours before, then the final call, no follow-up', () => {
+    expect(cancels(dueAt('2026-12-07T12:30:00Z', [tue730]))).toEqual([]); // Mon 7:30 AM EST
+    const card = (iso: string) => nextTasks(at(iso), [tue730], new Set(), ON).filter((t) => t.kind === 'cancel').length;
+    expect([card('2026-12-07T12:29:00Z'), card('2026-12-07T12:30:00Z')]).toEqual([0, 1]);
+    expect(cancels(dueAt('2026-12-08T02:30:00Z', [tue730]))).toEqual([{ id: 'cancel', text: `Last call. ${words}` }]); // Mon 9:30 PM
+    expect(cancels(dueAt('2026-12-08T03:00:00Z', [tue730], ON, [], [`${tue730.id}:cancel`]))).toEqual([]);
     expect(finalCallAlerts(at('2026-12-08T03:00:00Z'), [tue730], new Set(), ON).map((a) => a.text)).toEqual([
       `Final call. Tue Dec 8, 7:30 PM: only 3 in, court still booked. No 4th? Cancel by 7:30 AM tomorrow. Cancel court: ${COURTRESERVE_CANCEL_URL}`,
     ]);
   });
 
-  it('10:00 AM game: cancel-by the night before (Mon 10:00 PM): early Sun 10:00 PM, last call Mon noon, follow-up Mon 12:30 PM', () => {
+  it('10:00 AM game: cancel-by Mon 10:00 PM: last call Mon noon, and no follow-up at 12:30 PM', () => {
     const tue10 = game('2026-12-08', 10, 0, { confirmedCount: 2 });
-    const words = `Tue Dec 8, 10:00 AM: only 2 in. Cancel by Mon 10:00 PM to avoid the fee. Cancel court: ${COURTRESERVE_CANCEL_URL}`;
-    expect(dueAt('2026-12-07T03:00:00Z', [tue10])).toEqual([{ id: 'cancel_early', text: words }]); // Sun 10:00 PM
-    expect(dueAt('2026-12-07T17:00:00Z', [tue10]).filter((a) => a.id.startsWith('cancel'))).toEqual([{ id: 'cancel', text: `Last call. ${words}` }]);
-    expect(dueAt('2026-12-07T17:30:00Z', [tue10], ON, [], [`${tue10.id}:cancel`]).filter((a) => a.id.startsWith('cancel'))).toEqual([
-      { id: 'cancel_followup', text: `Tue Dec 8, 10:00 AM: still only 2 in. Court canceled? Now cancel the game and text everyone: ${ADMIN}` },
+    expect(cancels(dueAt('2026-12-07T03:00:00Z', [tue10]))).toEqual([]); // Sun 10:00 PM
+    expect(cancels(dueAt('2026-12-07T17:00:00Z', [tue10]))).toEqual([
+      { id: 'cancel', text: `Last call. Tue Dec 8, 10:00 AM: only 2 in. Cancel by Mon 10:00 PM to avoid the fee. Cancel court: ${COURTRESERVE_CANCEL_URL}` },
     ]);
+    expect(cancels(dueAt('2026-12-07T17:30:00Z', [tue10], ON, [], [`${tue10.id}:cancel`]))).toEqual([]);
   });
 
-  it('the game\'s own cancel-by (a time saved on the booking) moves every step with it', () => {
+  it('the game\'s own cancel-by (a time saved on the booking) moves the last call with it', () => {
     const own = game('2026-12-08', 19, 30, { cancellationDeadlineAt: '2026-12-08T14:00:00Z' }); // Tue 9:00 AM
-    expect(dueAt('2026-12-07T14:00:00Z', [own])[0].text).toContain('Cancel by Tue 9:00 AM to avoid the fee.');
-    expect(dueAt('2026-12-08T04:00:00Z', [own]).map((a) => a.id)).toContain('cancel');
+    expect(cancels(dueAt('2026-12-08T04:00:00Z', [own]))).toEqual([{ id: 'cancel', text: expect.stringContaining('Cancel by Tue 9:00 AM to avoid the fee.') }]);
   });
 
-  it('silent once canceled, back to 4 or more, the court marked canceled (no early or last), past the start, or never booked', () => {
+  it('silent once canceled, back to 4 or more, the court marked canceled, past the start, or never booked; once only', () => {
     const canceled = { ...tue730, canceled: true, canceledAt: '2026-12-07T20:00:00Z' };
     for (const iso of ['2026-12-08T02:30:00Z', '2026-12-08T03:00:00Z']) {
-      expect(dueAt(iso, [canceled]).filter((a) => a.id.startsWith('cancel'))).toEqual([]);
-      expect(dueAt(iso, [{ ...tue730, confirmedCount: 4 }]).filter((a) => a.id.startsWith('cancel'))).toEqual([]);
-      expect(dueAt(iso, [{ ...tue730, booked: false }]).filter((a) => a.id.startsWith('cancel'))).toEqual([]);
+      expect(cancels(dueAt(iso, [canceled]))).toEqual([]);
+      expect(cancels(dueAt(iso, [{ ...tue730, confirmedCount: 4 }]))).toEqual([]);
+      expect(cancels(dueAt(iso, [{ ...tue730, booked: false }]))).toEqual([]);
+      expect(cancels(dueAt(iso, [tue730], ON, [markKey(tue730.id, 'court_canceled')]))).toEqual([]);
     }
-    expect(dueAt('2026-12-08T02:30:00Z', [tue730], ON, [markKey(tue730.id, 'court_canceled')]).filter((a) => a.id.startsWith('cancel'))).toEqual([]);
-    // The follow-up still asks (court canceled, game not canceled yet): that is its job.
-    expect(dueAt('2026-12-08T03:00:00Z', [tue730], ON, [markKey(tue730.id, 'court_canceled')]).map((a) => a.id)).toEqual(['cancel_followup']);
     expect(dueAt('2026-12-09T01:00:00Z', [tue730])).toEqual([]);
-    // Each step once: already sent, never again.
-    expect(dueAt('2026-12-07T12:30:00Z', [tue730], ON, [], [`${tue730.id}:cancel_early`])).toEqual([]);
+    expect(cancels(dueAt('2026-12-08T02:30:00Z', [tue730], ON, [], [`${tue730.id}:cancel`]))).toEqual([]);
   });
 
-  it('the switch off: exactly the old single warning and follow-up', () => {
-    const off = dueAt('2026-12-08T02:30:00Z', [tue730], BASE_OPTS).filter((a) => a.id.startsWith('cancel'));
-    expect(off).toEqual([{ id: 'cancel', text: `Tomorrow: only 3 players in. Cancel court: ${COURTRESERVE_CANCEL_URL}` }]);
+  it('the switch off: exactly the old single warning', () => {
+    expect(cancels(dueAt('2026-12-08T02:30:00Z', [tue730], BASE_OPTS))).toEqual([{ id: 'cancel', text: `Tomorrow: only 3 players in. Cancel court: ${COURTRESERVE_CANCEL_URL}` }]);
     expect(dueAt('2026-12-07T12:30:00Z', [tue730], BASE_OPTS)).toEqual([]);
   });
 
-  it('the clock\'s quick check wakes for the early step only with the switch on', () => {
-    const s = { ...tue730 };
-    expect(mayAlertSoon(s, 3, at('2026-12-07T12:31:00Z'), ON)).toBe(true);
-    expect(mayAlertSoon(s, 3, at('2026-12-07T12:31:00Z'), BASE_OPTS)).toBe(false);
-    expect(mayAlertSoon(s, 4, at('2026-12-07T12:31:00Z'), ON)).toBe(false);
+  it('the clock\'s quick check no longer wakes 24 hours before cancel-by', () => {
+    expect(mayAlertSoon(tue730, 3, at('2026-12-07T12:31:00Z'), ON)).toBe(false);
+    expect(mayAlertSoon(tue730, 3, at('2026-12-08T02:31:00Z'), ON)).toBe(true);
   });
 
   it('the words: plain, no em dashes, Eastern 12-hour', () => {
-    const t = cancelStepText('early', tue730.startsAt, 1, at('2026-12-08T12:30:00Z'), TZ, { cancel: 'C', admin: 'A' });
-    expect(t).toBe('Tue Dec 8, 7:30 PM: only 1 in. Cancel by Tue 7:30 AM to avoid the fee. Cancel court: C');
-    expect(cancelStepText('early', tue730.startsAt, 0, at('2026-12-08T12:30:00Z'), TZ, { cancel: 'C', admin: 'A' })).toContain('no one in');
+    const t = lastCallText(tue730.startsAt, 1, at('2026-12-08T12:30:00Z'), TZ, 'C');
+    expect(t).toBe('Last call. Tue Dec 8, 7:30 PM: only 1 in. Cancel by Tue 7:30 AM to avoid the fee. Cancel court: C');
+    expect(lastCallText(tue730.startsAt, 0, at('2026-12-08T12:30:00Z'), TZ, 'C')).toContain('no one in');
     expect(t).not.toMatch(/—/);
   });
 });
@@ -276,8 +269,8 @@ describe('item 7 on the real server: two pings for the same game on one clock ru
     const thu = await sessionOn(ctx, '2026-10-29');
     for (const s of [tue, thu]) await join(ctx, s.id, ['Blair', 'Casey', 'Devon']);
     await ctx.organizer.call('PUT', `/api/admin/sessions/${tue.id}/booking`, { bookingStatus: 'booked' });
-    // Thu's cancel-by Tue 10:00 PM: its early step (24 hours before) is Mon 10:00 PM too.
-    await ctx.organizer.call('PUT', `/api/admin/sessions/${thu.id}/booking`, { bookingStatus: 'booked', cancellationDeadlineAt: '2026-10-28T02:00:00.000Z' });
+    // Thu's cancel-by saved as Tue 8:00 AM too: its final call is Mon 10:00 PM as well.
+    await ctx.organizer.call('PUT', `/api/admin/sessions/${thu.id}/booking`, { bookingStatus: 'booked', cancellationDeadlineAt: '2026-10-27T12:00:00.000Z' });
     await clear();
     ctx.app.now = Date.parse('2026-10-27T02:00:00.000Z') + MIN; // Mon 10:01 PM
     await tick(ctx);
@@ -285,7 +278,7 @@ describe('item 7 on the real server: two pings for the same game on one clock ru
     expect(got).toHaveLength(2);
     // Zip 212: the Tue 8:00 PM game's 10:00 PM ping is the final call (it was the last call).
     expect(got.some((t) => t.startsWith('Final call. Tue Oct 27, 8:00 PM: only 3 in, court still booked. No 4th? Cancel by 8:00 AM tomorrow.'))).toBe(true);
-    expect(got.some((t) => t.startsWith('Thu Oct 29, 8:00 PM: only 3 in. Cancel by Tue 10:00 PM'))).toBe(true);
+    expect(got.some((t) => t.startsWith('Final call. Thu Oct 29, 8:00 PM: only 3 in, court still booked. No 4th? Cancel by 8:00 AM tomorrow.'))).toBe(true);
     expect(got.every((t) => !t.includes('things open'))).toBe(true);
   });
 });

@@ -57,7 +57,7 @@ describe('the task brain: times (Eastern, America/Detroit)', () => {
     expect(t[0].buttons[0]).toMatchObject({ label: 'Text the group to confirm', action: { type: 'text', text: 'checkin' } });
   });
 
-  it('10:00 PM under 4: the cancel checklist and its alert; 10:30 PM follow-up only while not canceled', () => {
+  it('10:00 PM under 4: the cancel checklist and its alert; no follow-up', () => {
     expect(tasksAt('2026-11-03T02:59:00Z', [tue]).map((x) => x.kind)).toEqual(['night']);
     const t = tasksAt('2026-11-03T03:00:00Z', [tue]);
     expect(t.map((x) => x.kind)).toEqual(['cancel', 'night']);
@@ -67,17 +67,17 @@ describe('the task brain: times (Eastern, America/Detroit)', () => {
       ['Cancel game', false, true],
       ["Text everyone it’s canceled", false, false],
     ]);
-    // Zip 212: an 8:00 PM game's last call is due at 10:00 PM too, and its follow-up 30 minutes later: the final call is the one Telegram.
+    // Zip 212: an 8:00 PM game's last call is due at 10:00 PM too: the final call is the one Telegram.
     expect(t[0].alerts).toEqual([]);
     expect(finalCallAlerts(at('2026-11-03T03:00:00Z'), [tue], new Set(), OPTS)).toMatchObject([
       { id: 'cr_final', dueMs: at('2026-11-03T03:00:00Z'), text: `Final call. Tue Nov 3, 8:00 PM: only 3 in, court still booked. No 4th? Cancel by 8:00 AM tomorrow. Cancel court: ${COURTRESERVE_CANCEL_URL}` },
     ]);
-    // A 6:00 PM game's last call (8:00 PM) and follow-up (8:30 PM) are clear of 10:00 PM: their words are as before.
+    // A 6:00 PM game's last call (8:00 PM) is clear of 10:00 PM: its words are as before, and it is the only alert.
     const six = tasksAt('2026-11-03T01:00:00Z', [game('2026-11-03', {}, 18)]).find((x) => x.kind === 'cancel')!;
     const alerts = Object.fromEntries(six.alerts.map((a) => [a.id, a]));
     expect(alerts.cancel.text).toBe(`Tomorrow: only 3 players in. Cancel court: ${COURTRESERVE_CANCEL_URL}`);
-    expect(alerts.cancel_followup).toMatchObject({ dueMs: at('2026-11-03T01:30:00Z'), text: `Tomorrow: court canceled? Now cancel the game and text everyone: ${ADMIN}` });
-    // Canceled on the site at 10:20 PM: the follow-up has nothing left to say; the text step opens.
+    expect(Object.keys(alerts)).toEqual(['cancel']);
+    // Canceled on the site at 10:20 PM: nothing left to send; the text step opens.
     const canceled = { ...tue, canceled: true, canceledAt: '2026-11-03T03:20:00Z' };
     const c = tasksAt('2026-11-03T03:30:00Z', [canceled], [markKey(tue.id, 'court_canceled')]);
     expect(c.map((x) => x.kind)).toEqual(['cancel']);
@@ -185,8 +185,7 @@ describe('the task brain: times (Eastern, America/Detroit)', () => {
         for (const a of t.alerts.filter((x) => x.dueMs <= ms && ms < x.dueMs + 5 * MIN)) {
           checked++;
           const lead = t.text.replace(/\.$/, '');
-          if (a.id === 'cancel_followup') expect(a.text.startsWith(`${lead.split(':')[0]}: court canceled?`)).toBe(true);
-          else if (a.id === 'book_followup') expect(a.text.startsWith(`Reminder: ${t.text}`)).toBe(true);
+          if (a.id === 'book_followup') expect(a.text.startsWith(`Reminder: ${t.text}`)).toBe(true);
           else if (a.id === 'cancel') expect(a.text.startsWith(t.text.split(' Cancel court before')[0])).toBe(true);
           else expect(a.text.startsWith(lead)).toBe(true);
         }
@@ -217,12 +216,11 @@ describe('7:00 PM and 7:30 PM games: every time follows the game', () => {
   const at730 = (date: string, over: Partial<TaskSession> = {}) => game(date, over, 19, 30);
   const iso = (ms: number) => new Date(ms).toISOString();
 
-  it('7:00 PM: last call 6:00 PM, cancel warning 9:00 PM (+9:30 follow-up), finalize 10:30 PM, booking 8:30 AM', () => {
+  it('7:00 PM: last call 6:00 PM, cancel warning 9:00 PM, finalize 10:30 PM, booking 8:30 AM', () => {
     const t = taskTimes(at7('2026-11-03'), OPTS);
     expect(iso(t.nightLastCall)).toBe('2026-11-02T23:00:00.000Z'); // Mon 6:00 PM EST
     expect(iso(t.deadline)).toBe('2026-11-03T12:00:00.000Z'); // Tue 7:00 AM
     expect(iso(t.cancelWarning)).toBe('2026-11-03T02:00:00.000Z'); // Mon 9:00 PM
-    expect(iso(t.cancelFollowup)).toBe('2026-11-03T02:30:00.000Z'); // Mon 9:30 PM
     expect(iso(t.finalize)).toBe('2026-11-04T03:30:00.000Z'); // Tue 10:30 PM (Zip 8; was 9:05 PM)
     expect(iso(t.courtOpens)).toBe('2026-10-20T11:00:00.000Z'); // Tue Oct 20, 7:00 AM EDT
     expect(iso(t.bookingHeadsUp)).toBe('2026-10-20T10:55:00.000Z'); // 6:55 AM

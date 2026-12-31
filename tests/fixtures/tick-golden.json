@@ -15,18 +15,16 @@
       "Thu, Nov 5, 10:30 PM | s-2026-11-05-1930:finalize | Tonight: finalize who played: https://pickleball.juncaj.net/admin",
       "Fri, Nov 6, 9:00 AM | s-2026-11-07-100:night | Tomorrow: 3 players in, need a 4th. Text the group: https://pickleball.juncaj.net/go/s-2026-11-07-100",
       "Fri, Nov 6, 12:00 PM | s-2026-11-07-100:cancel | Tomorrow: only 3 players in. Cancel court: https://mobileapp.courtreserve.com/Online/Bookings/List/13765?type=1",
-      "Fri, Nov 6, 12:30 PM | s-2026-11-07-100:cancel_followup | Tomorrow: court canceled? Now cancel the game and text everyone: https://pickleball.juncaj.net/admin",
       "Tue, Nov 10, 7:30 AM | s-2026-11-10-200:nocourt | Tonight: 5 in, no court yet. Check CourtReserve for an opening: https://mobileapp.courtreserve.com/Online/Reservations/Bookings/13765?sId=19442",
       "Tue, Nov 10, 10:30 PM | s-2026-11-10-200:finalize | Tonight: finalize who played: https://pickleball.juncaj.net/admin",
       "Wed, Nov 11, 10:00 AM | s-2026-11-12-200:cancel | Tomorrow: only 2 players in. Cancel court: https://mobileapp.courtreserve.com/Online/Bookings/List/13765?type=1",
-      "Wed, Nov 11, 10:30 AM | s-2026-11-12-200:cancel_followup | Tomorrow: court canceled? Now cancel the game and text everyone: https://pickleball.juncaj.net/admin",
       "Wed, Nov 11, 7:00 PM | s-2026-11-12-200:night | Tomorrow: 2 players in, need 2 more. Text the group: https://pickleball.juncaj.net/go/s-2026-11-12-200",
       "Thu, Nov 12, 6:55 AM | s-2026-11-26-190:book | Booking for Thu Nov 26 opens at 7:00 AM (Thanksgiving). Book: https://mobileapp.courtreserve.com/Online/Reservations/Bookings/13765?sId=19442",
       "Thu, Nov 12, 7:30 AM | s-2026-11-26-190:book_followup | Reminder: Booking for Thu Nov 26 opened at 7:00 AM (Thanksgiving). Book: https://mobileapp.courtreserve.com/Online/Reservations/Bookings/13765?sId=19442",
       "Thu, Nov 26, 7:00 AM | s-2026-11-26-190:nocourt | Tonight: 4 in, no court yet. Check CourtReserve for an opening: https://mobileapp.courtreserve.com/Online/Reservations/Bookings/13765?sId=19442",
       "Thu, Nov 26, 10:30 PM | s-2026-11-26-190:finalize | Tonight: finalize who played: https://pickleball.juncaj.net/admin"
     ],
-    "cards": "b314b0c5b63abd9f7f06c4442c2a41f6e79fbb45e1ffa93d6956bf1e14933162"
+    "cards": "573edb339f06169c6dafeb7e81dea42b3fd5a6416bc0f720852bceb76235c8e8"
   },
   "withMarks": {
     "alerts": [
@@ -43,16 +41,14 @@
       "Thu, Nov 5, 10:30 PM | s-2026-11-05-1930:finalize | Tonight: finalize who played: https://pickleball.juncaj.net/admin",
       "Fri, Nov 6, 9:00 AM | s-2026-11-07-100:night | Tomorrow: 3 players in, need a 4th. Text the group: https://pickleball.juncaj.net/go/s-2026-11-07-100",
       "Fri, Nov 6, 12:00 PM | s-2026-11-07-100:cancel | Tomorrow: only 3 players in. Cancel court: https://mobileapp.courtreserve.com/Online/Bookings/List/13765?type=1",
-      "Fri, Nov 6, 12:30 PM | s-2026-11-07-100:cancel_followup | Tomorrow: court canceled? Now cancel the game and text everyone: https://pickleball.juncaj.net/admin",
       "Tue, Nov 10, 7:30 AM | s-2026-11-10-200:nocourt | Tonight: 5 in, no court yet. Check CourtReserve for an opening: https://mobileapp.courtreserve.com/Online/Reservations/Bookings/13765?sId=19442",
       "Tue, Nov 10, 10:30 PM | s-2026-11-10-200:finalize | Tonight: finalize who played: https://pickleball.juncaj.net/admin",
-      "Wed, Nov 11, 10:30 AM | s-2026-11-12-200:cancel_followup | Tomorrow: court canceled? Now cancel the game and text everyone: https://pickleball.juncaj.net/admin",
       "Wed, Nov 11, 7:00 PM | s-2026-11-12-200:night | Tomorrow: 2 players in, need 2 more. Text the group: https://pickleball.juncaj.net/go/s-2026-11-12-200",
       "Thu, Nov 12, 6:55 AM | s-2026-11-26-190:book | Booking for Thu Nov 26 opens at 7:00 AM (Thanksgiving). Book: https://mobileapp.courtreserve.com/Online/Reservations/Bookings/13765?sId=19442",
       "Thu, Nov 12, 7:30 AM | s-2026-11-26-190:book_followup | Reminder: Booking for Thu Nov 26 opened at 7:00 AM (Thanksgiving). Book: https://mobileapp.courtreserve.com/Online/Reservations/Bookings/13765?sId=19442",
       "Thu, Nov 26, 7:00 AM | s-2026-11-26-190:nocourt | Tonight: 4 in, no court yet. Check CourtReserve for an opening: https://mobileapp.courtreserve.com/Online/Reservations/Bookings/13765?sId=19442",
       "Thu, Nov 26, 10:30 PM | s-2026-11-26-190:finalize | Tonight: finalize who played: https://pickleball.juncaj.net/admin"
     ],
-    "cards": "1f80e8b5204faf884911aa016f11be4c1147c25ad7e5a95929e19d99dc2a0e8d"
+    "cards": "058a91773a7651c40b034d4d76a116ba6cb3f6bd7183f1ea5fb045e43bbd67b6"
   }
 }

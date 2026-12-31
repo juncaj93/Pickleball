@@ -335,13 +335,13 @@ describe('the rules (syncPlan, courtIssues, crAlerts)', () => {
     expect(syncPlan(input([], [game('g1', tue, { booked: true, inCount: 0 })], { marks: seen })).unbook).toEqual([{ id: 'g1', gone: false }]);
   });
 
-  it('rule 9: canceled on the site with the court still booked: right away, and again 18 hours before if canceled before that', () => {
+  it('rule 9: canceled on the site with the court still booked: right away, once, no second one 18 hours before', () => {
     const i = input(one(), [game('g1', tue, { canceled: true, canceledAt: new Date(NOW - HOUR).toISOString() })]);
     const issues = courtIssues(i);
     expect(issues).toEqual([{ kind: 'still_booked', id: 'g1', date: '2026-12-08', start: tue, canceledAt: new Date(NOW - HOUR).toISOString() }]);
     expect(crAlerts(i, syncPlan(i), issues, LINKS).map((a) => a.task)).toEqual(['cr_cxl']);
     const at18 = { ...i, nowMs: Date.parse(tue) - 18 * HOUR + 60_000 };
-    expect(crAlerts(at18, syncPlan(at18), courtIssues(at18), LINKS).map((a) => a.task)).toEqual(['cr_cxl', 'cr_cxl18']);
+    expect(crAlerts(at18, syncPlan(at18), courtIssues(at18), LINKS).map((a) => a.task)).toEqual(['cr_cxl']);
     const lateCancel = input(one(), [game('g1', tue, { canceled: true, canceledAt: new Date(Date.parse(tue) - 10 * HOUR).toISOString() })], { nowMs: Date.parse(tue) - 9 * HOUR });
     expect(crAlerts(lateCancel, syncPlan(lateCancel), courtIssues(lateCancel), LINKS).map((a) => a.task)).toEqual(['cr_cxl']);
     // The court canceled on CourtReserve: the card clears.

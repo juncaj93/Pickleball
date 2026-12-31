@@ -12,8 +12,8 @@ import { MIN_PLAYERS } from './spots';
 import { formatTime, formatWeekday, localParts, sameDayWord, zonedTimeToUtc } from './time';
 import { textDay } from './messages';
 import { dayLabelR2 } from './textsR2';
-import { CANCEL_EARLY_BEFORE_DEADLINE_MIN, cancelStepText } from './alertsCleanup';
-import { FINAL_CALL_BEFORE_CANCEL_BY_MIN, FINAL_CALL_HOUR, FINAL_CALL_NEAR_MS, FINAL_CALL_TASK, finalCallMs, finalCallText } from './finalCall';
+import { CANCEL_EARLY_BEFORE_DEADLINE_MIN, lastCallText } from './alertsCleanup';
+import { FINAL_CALL_BEFORE_CANCEL_BY_MIN, FINAL_CALL_HOUR, FINAL_CALL_TASK, finalCallMs, finalCallText } from './finalCall';
 import { SECOND_COURT_NIGHT_LINE, TWO_COURT_SEATS } from './alerts';
 
 /** What the task brain needs to know about one game. Nothing private. */
@@ -67,8 +67,8 @@ export interface TaskStep {
   buttons: TaskButton[];
 }
 
-/** 'cancel_early' (Zip 123, ALERTS_CLEANUP only): the cancel warning 24 hours before cancel-by. 'cr_final' (Zip 212): the final call (shared/finalCall.ts). */
-export type AlertId = 'night' | 'cancel_early' | 'cancel' | 'cancel_followup' | typeof FINAL_CALL_TASK | 'book' | 'book_followup' | 'nocourt' | 'finalize';
+/** 'cr_final' (Zip 212): the final call (shared/finalCall.ts). */
+export type AlertId = 'night' | 'cancel' | typeof FINAL_CALL_TASK | 'book' | 'book_followup' | 'nocourt' | 'finalize';
 
 export interface TaskAlert {
   /** "sessionId:alertId": sent at most once. */
@@ -141,8 +141,6 @@ const HOUR_MS = 60 * MIN_MS;
 export const NIGHT_LAST_CALL_BEFORE_START_MIN = 25 * 60;
 /** Cancel warning when under 4: this long before the cancellation deadline. 7:00 AM deadline: 9:00 PM the night before. Booked games only. */
 export const CANCEL_WARNING_BEFORE_DEADLINE_MIN = 10 * 60;
-/** The cancel follow-up ("court canceled? Now cancel the session"): this long after the cancel warning. */
-export const CANCEL_FOLLOWUP_AFTER_WARNING_MIN = 30;
 /** Finalize reminder: never sooner than this long after the game ends. */
 export const FINALIZE_AFTER_END_MIN = 5;
 /**
@@ -201,7 +199,7 @@ export function deadlineMsOf(s: Pick<TaskSession, 'startsAt' | 'cancellationDead
 export function taskTimes(s: Pick<TaskSession, 'startsAt' | 'endsAt' | 'cancellationDeadlineAt'>, o: Pick<TaskOptions, 'tz' | 'defaultDeadlineHours' | 'bookingLeadDays'>) {
   const deadline = deadlineMsOf(s, o.defaultDeadlineHours);
   const cancelWarning = wallShift(deadline, o.tz, -CANCEL_WARNING_BEFORE_DEADLINE_MIN);
-  // Zip 123 (ALERTS_CLEANUP): the early cancel warning, 24 hours before the game's own cancel-by on the wall clock.
+  // Zip 123 (ALERTS_CLEANUP): when the cancel card opens, 24 hours before the game's own cancel-by on the wall clock (no Telegram then).
   const cancelEarly = wallShift(deadline, o.tz, -CANCEL_EARLY_BEFORE_DEADLINE_MIN);
   const courtOpens = dayAt(s.startsAt, o.tz, -o.bookingLeadDays, COURT_OPENS_TIME.hour, COURT_OPENS_TIME.minute);
   return {
@@ -209,7 +207,6 @@ export function taskTimes(s: Pick<TaskSession, 'startsAt' | 'endsAt' | 'cancella
     deadline,
     cancelWarning,
     cancelEarly,
-    cancelFollowup: cancelWarning + CANCEL_FOLLOWUP_AFTER_WARNING_MIN * MIN_MS,
     noCourtCheck: noCourtCheckR2(deadline, o.tz),
     finalize: finalizeDueMs(s, o.tz),
     courtOpens,
@@ -366,7 +363,7 @@ export function finalCallAlerts(nowMs: number, sessions: readonly TaskSession[],
 function cancelTask(s: TaskSession, nowMs: number, marks: Marks, o: TaskOptions): Built | null {
   const start = Date.parse(s.startsAt);
   const times = taskTimes(s, o);
-  // Zip 123 (ALERTS_CLEANUP): the card opens with the early warning, so the card and its first Telegram agree.
+  // Zip 123 (ALERTS_CLEANUP): the card opens 24 hours before cancel-by.
   const opens = o.cleanup === true ? times.cancelEarly : times.cancelWarning;
   if (nowMs >= start || nowMs < opens) return null;
   const courtDone = marks.has(markKey(s.id, 'court_canceled'));
@@ -406,22 +403,14 @@ function cancelTask(s: TaskSession, nowMs: number, marks: Marks, o: TaskOptions)
     },
   ];
   const alerts: TaskAlert[] = [];
-  // Zip 212: the final call takes the place of a follow-up due within 30 minutes of it, and of a last call due at the same time.
+  // Zip 212: the final call takes the place of a last call due at the same time. The last call is the only other cancel Telegram here (Alex,
+  // Dec 30, 2026: no early warning and no follow-up).
   const final = finalCallDue(s, marks, o);
-  const followupCovered = final !== null && Math.abs(times.cancelFollowup - final) <= FINAL_CALL_NEAR_MS;
   const lastCovered = final !== null && Math.abs(times.cancelWarning - final) < 5 * MIN_MS;
-  if (!s.canceled && o.cleanup === true) {
-    // Zip 123: early, last call, then the follow-up, each in plain words with the game's day and time and its own cancel-by.
-    const links = { cancel: o.links.cancel, admin: o.links.admin };
-    if (!courtDone) {
-      alertIf(alerts, s, 'cancel_early', times.cancelEarly, cancelStepText('early', s.startsAt, n, deadline, o.tz, links), true);
-      if (!lastCovered) alertIf(alerts, s, 'cancel', times.cancelWarning, cancelStepText('last', s.startsAt, n, deadline, o.tz, links), true);
-    }
-    if (!followupCovered) alertIf(alerts, s, 'cancel_followup', times.cancelFollowup, cancelStepText('followup', s.startsAt, n, deadline, o.tz, links), true);
-  } else if (!s.canceled) {
-    if (!courtDone && !lastCovered) alertIf(alerts, s, 'cancel', opens, `${lead} Cancel court: ${o.links.cancel}`, true);
-    if (!followupCovered) alertIf(alerts, s, 'cancel_followup', times.cancelFollowup, `${day}: court canceled? Now cancel the game and text everyone: ${o.links.admin}`, true);
-    // The game-day check (6:15 / 7:15 AM) is gone (TEXTS_R2, then deleted for good in Zip 11): the cancel warning the night before and its follow-up are enough.
+  if (!s.canceled && !courtDone && !lastCovered) {
+    // Zip 123 (ALERTS_CLEANUP): plain words with the game's day and time and its own cancel-by.
+    const words = o.cleanup === true ? lastCallText(s.startsAt, n, deadline, o.tz, o.links.cancel) : `${lead} Cancel court: ${o.links.cancel}`;
+    alertIf(alerts, s, 'cancel', times.cancelWarning, words, true);
   }
   return { id: `cancel:${s.id}`, kind: 'cancel', sessionId: s.id, startsAt: s.startsAt, text, buttons: [], steps, alerts, rank: 0 };
 }
@@ -599,8 +588,7 @@ export function mayAlertSoon(
     if (near(start - NIGHT_LAST_CALL_BEFORE_START_MIN * MIN_MS)) return true;
     if (short) {
       const warning = deadline - CANCEL_WARNING_BEFORE_DEADLINE_MIN * MIN_MS;
-      if (near(warning) || near(warning + CANCEL_FOLLOWUP_AFTER_WARNING_MIN * MIN_MS)) return true;
-      if (cleanup && near(deadline - CANCEL_EARLY_BEFORE_DEADLINE_MIN * MIN_MS)) return true;
+      if (near(warning)) return true;
     }
     return false;
   }
@@ -627,13 +615,13 @@ export function mayAlertSoon(
 
 /**
  * The alerts to send on this tick: due within the catch-up window and not sent yet. Zip 212 (Alex): once a game has had its final call, or
- * is getting it on this tick, no "Last call" or follow-up goes after it.
+ * is getting it on this tick, no "Last call" goes after it.
  */
 export function dueAlerts(tasks: readonly Pick<Task, 'alerts'>[], nowMs: number, sent: ReadonlySet<string>): TaskAlert[] {
   const due = tasks.flatMap((t) => t.alerts).filter((a) => a.dueMs <= nowMs && nowMs < a.dueMs + CATCH_UP_MS && !sent.has(a.key));
   const going = new Set(due.filter((a) => a.id === FINAL_CALL_TASK).map((a) => a.key));
   return due.filter((a) => {
-    if (a.id !== 'cancel' && a.id !== 'cancel_followup') return true;
+    if (a.id !== 'cancel') return true;
     const final = `${a.key.slice(0, a.key.lastIndexOf(':'))}:${FINAL_CALL_TASK}`;
     return !sent.has(final) && !going.has(final);
   });

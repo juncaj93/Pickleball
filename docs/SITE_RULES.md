@@ -693,6 +693,12 @@ SPEED GUARD (Zip 143, Dec 9): `npm test` fails if admin Home goes above 3 databa
 - Once per game. Court canceled in CourtReserve or a 4th in before then: nothing. A court booked after that time: nothing.
 - Words: "Final call. Thu Dec 31, 2:00 PM: only 3 in, court still booked. No 4th? Cancel by 2:00 AM tonight. Cancel court: <link>". A game canceled on the site: "Final call. Thu Dec 31, 2:00 PM: game canceled, court still booked. Cancel by ...". "tonight", "tomorrow" or "today" go by when it is read.
 - Once a game has had its final call (from the clock, or on a drop Telegram), no "Last call" and no follow-up is sent after it (an 8:30 PM game pings at 10:00 PM only). No next-morning "cancel the game" reminder: "Court is gone" tells him after he cancels the court.
-- Never two at once: a cancel follow-up due at the same time or within 30 minutes is not sent, nor a "Last call" due within 5 minutes (an 8:00 PM game). Every other alert keeps its time. For a game canceled before the final call time, "canceled, court still booked" waits and the final call says it.
+- Never two at once: a "Last call" due within 5 minutes of the final call (an 8:00 PM game) is not sent. Every other alert keeps its time. For a game canceled before the final call time, "canceled, court still booked" waits and the final call says it.
 - A game that first drops under 4 after that time and before cancel-by: the drop Telegram carries "Cancel by ... Cancel court: <link>" and counts as the final call.
 - Same Telegram on/off settings as the other cancel alerts. No new switch, no screen change, no database change.
+
+## Fewer cancel Telegrams (Alex, Dec 30, 2026; the code is the truth: shared/tasks.ts cancelTask, shared/courtReserve.ts crAlerts)
+
+- A booked game under 4 gets at most two cancel Telegrams: "Last call" (10 hours before cancel-by) and the final call above. "Last call" is skipped when the final call goes first or at the same time.
+- GONE: the early warning 24 hours before cancel-by (the cancel card on Home still opens then), the follow-up "Court canceled? Now cancel the game and text everyone", and the second "still booked" reminder 18 hours before the game.
+- KEPT: the one "canceled on the site, court still booked" Telegram when he cancels a game whose court is still booked (around the final call time, the final call says it instead).

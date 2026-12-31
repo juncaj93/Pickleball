@@ -25,7 +25,9 @@ import { MARKS, OPTS, SCENARIO, ticks } from './tick-scenarios';
 // longer alerts of the card. A one-off check ran main's brain and the new one at all 12,684 ticks of both sweeps: identical once those
 // four alerts are taken out (two 7:00 PM games' follow-ups; one 8:00 PM game's last call and follow-up). Fingerprints recomputed then
 // (before: 8762402f... and 877b5082...).
-const OLD_CARDS = { noMarks: '8574297a9f99bacaaf94a921dad85dce3fc748b5494c35b39e7210a9e1a77792', withMarks: '7099fc9e781158cac26a342c0c9da03ca3186ef191eb0680bd653b5f521f3082' };
+// Alex, Dec 30, 2026: the cancel follow-up (and the early warning, off in this sweep) is gone. Old brain against new at all ticks: identical
+// once those alerts are taken out. Fingerprints recomputed then (before: 8574297a... and 7099fc9e...).
+const OLD_CARDS = { noMarks: 'aebe74326eaf5de04415b3a3535b5adad8e8ccf5e548bcb3e201c9b63222c2b1', withMarks: '0acb3d6dd5fd3a87fe52cb0839efd5ae5fee6287823ca4adf787f595bb988dd0' };
 
 describe('booking alert wording', () => {
   for (const [name, marks] of [['noMarks', new Set<string>()], ['withMarks', MARKS]] as const) {
