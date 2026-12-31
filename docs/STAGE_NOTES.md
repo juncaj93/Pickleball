@@ -11402,3 +11402,14 @@ Time Travel bookmark 000044a2-00000000-0000514c-aa8cfe909b382014c35e75e814143ef1
 - To run the integrity checks by hand, use `--command` with the file's text: `wrangler d1 execute --remote --file` returns only a summary, never the columns.
 - Noticed, not changed: the Home badge counts courts to book on games hidden from the list too (src/pages/admin/todo.ts homeBadgeCount). On the preview that is most of its "7".
 - No read-only PIN in this session, so no signed-in look at live. No fresh reviewer: the author reviewed the diff.
+
+## Zip 216 (admin Home: shorter buttons, canceled games open, shorter menu, "Cancel court by"), deployed Thu Dec 31, 2026, about 5:40 PM Eastern
+
+- All behind "New admin Home" (`new_home_on`, still off on live). Switch off: unchanged.
+- Row buttons 44 px (gear 64). A canceled game opens with the same gray row: Edit note, Players, gear. Game menu tiles are 58 px with the icon beside the name.
+- Added mid-zip by Alex: "Cancel court by" on admin Home is hidden at 5 or more in (1 court) or 9 or more (2 courts). Only that line; no alert, reminder or Telegram reads it. Kept behind the switch like the rest of the zip; asked Alex whether he wants it with the switch off too.
+- Site 9b700bab-7dd4-4318-9402-529d99f929bc (commit ed7dddf). Rollback: a92b546a-7828-40e4-8bf7-7178b65ba5c8 (commit 89dc7df). No database change, no Worker deploy. Loud hours override (the zip said so); both games that day were canceled.
+- Restore point export-20261231223855; Time Travel 00004c30-00000000-00005152-4052a26f2454e11836ccaa800815f65b. Integrity checks (22, 8, 14 columns) all 0 before the deploy, the 22 again after; live check fine.
+- Tests: tsc clean. Unit: 6,237 passed, 13 skipped, 0 failed (before the "Cancel court by" rule; its test and the related files after it: 59 passed). Browser: zip215 9 of 9, zip197 15 of 15 (both looks), 10 smoke scripts 141 checks green.
+- Admin first load 377.8 to 377.9 kB compressed (limit 381.4: little room left). No new database reads.
+- No read-only PIN in this session, so no signed-in look at live. No fresh reviewer (the zip said look only).
