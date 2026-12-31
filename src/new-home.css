@@ -1,5 +1,5 @@
 /* Zip 215 "New admin Home" (Alex's pictures, Dec 31): the week cards (.nh, on top of home-week.css) and the gear's sheet of tiles (.gm).
-   Nothing here reaches a page with the switch off. Colors are the site's tokens, plus one color per kind of tile. */
+   Nothing here reaches a page with the switch off. Colors are the site's tokens; the tiles' own (--gm-*) are in the token list in styles.css. */
 
 /* ---------- The row: a 66 px date box; time, balls and names in the same spot open or closed ---------- */
 .nh .hw-row.hw-row {
@@ -22,7 +22,7 @@
 }
 :root[data-tonight-glow] .nh .hw-row .hw-date .tile .day-tag {
   height: 18px;
-  font-size: 10.5px;
+  font-size: 11px;
 }
 .nh .hw-main {
   gap: 0;
@@ -266,36 +266,15 @@ body:has(.tabbar) dialog.sheet.gm-sheet {
 dialog.sheet:is(.gm-sheet, .cn-sheet) {
   --gm-bg: var(--surface);
   --gm-tile: 6%;
-  --gm-group: #1e6a48;
-  --gm-edit: #6a4bb0;
-  --gm-players: #1f6391;
-  --gm-out: #9a5a12;
-  --gm-plain: #55606b;
-  --gm-eye: #0f766e;
-  --gm-list: #8a4a5c;
 }
 :root[data-theme='dark'] dialog.sheet:is(.gm-sheet, .cn-sheet) {
   --gm-bg: var(--sheet-bg);
   --gm-tile: 9%;
-  --gm-group: #74d9a6;
-  --gm-edit: #c6b3ff;
-  --gm-players: #8fd0f7;
-  --gm-out: #f2bd70;
-  --gm-plain: #c3ccd6;
-  --gm-eye: #6fd6cc;
-  --gm-list: #efb0c0;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) dialog.sheet:is(.gm-sheet, .cn-sheet) {
     --gm-bg: var(--sheet-bg);
     --gm-tile: 9%;
-    --gm-group: #74d9a6;
-    --gm-edit: #c6b3ff;
-    --gm-players: #8fd0f7;
-    --gm-out: #f2bd70;
-    --gm-plain: #c3ccd6;
-    --gm-eye: #6fd6cc;
-    --gm-list: #efb0c0;
   }
 }
 @media (min-width: 700px) {

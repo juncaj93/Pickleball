@@ -134,6 +134,14 @@
   /* Zip 78: the court switch's three states, defined once (src/admin-cards.css and the folded Home rows read them). */
   --sw-notbooked-bg: var(--warn-edge);
   --sw-notbooked-fg: var(--ball-ink);
+  /* Zip 215: the game menu's tiles, one color per kind. */
+  --gm-group: #1e6a48;
+  --gm-edit: #6a4bb0;
+  --gm-players: #1f6391;
+  --gm-out: #9a5a12;
+  --gm-plain: #55606b;
+  --gm-eye: #0f766e;
+  --gm-list: #8a4a5c;
   --sw-booked-bg: var(--primary);
   --sw-booked-fg: var(--primary-ink);
   --holiday-fg: var(--purple-fg);
@@ -202,6 +210,13 @@
    The same values twice: once for "follow the phone", once for "Dark". */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
+    --gm-group: #74d9a6;
+    --gm-edit: #c6b3ff;
+    --gm-players: #8fd0f7;
+    --gm-out: #f2bd70;
+    --gm-plain: #c3ccd6;
+    --gm-eye: #6fd6cc;
+    --gm-list: #efb0c0;
     --bg: #0f1612;
     --surface: #18221c;
     --surface-2: #1f2320;
@@ -272,6 +287,13 @@
 }
 
 :root[data-theme='dark'] {
+  --gm-group: #74d9a6;
+  --gm-edit: #c6b3ff;
+  --gm-players: #8fd0f7;
+  --gm-out: #f2bd70;
+  --gm-plain: #c3ccd6;
+  --gm-eye: #6fd6cc;
+  --gm-list: #efb0c0;
   --bg: #0f1612;
   --surface: #18221c;
   --surface-2: #1f2320;
