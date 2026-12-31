@@ -11370,4 +11370,14 @@ Time Travel bookmark 000044a2-00000000-0000514c-aa8cfe909b382014c35e75e814143ef1
 - Tests: tsc clean; unit 6,202 passed, 13 skipped. Browser: all 147 scripts green on the first version; after the fixes to the sum, zip213 and audit-player-look rerun green.
 - Page size: player and admin first load up about 0.7 kB compressed, inside the limit. No new database trips.
 - Preview: added one made-up canceled game, Sat Jan 2, 2027 (Parker, Sage, Rowan paid; Quinn did not). Not part of the seed, so the next re-seed removes it.
-- Noticed, not changed: the admin "is credit now" wording may double the amount after drop, rejoin, cancel (seen in the code, not tested).
+- Noticed at the time: the admin "is credit now" wording may double the amount after drop, rejoin, cancel. Fixed the same day, see "Zip 213 follow-up" below.
+
+## Zip 213 follow-up: admin credit amount counted twice (Thu Dec 31)
+
+- Confirmed on made-up data: paid $14, drop, rejoin, cancel showed $28 on admin ($14 on the card). After a paid guest was removed it could show $14 instead of $28.
+- Display only (shared/credit.ts seatCredit, non-paid seats that had credit used). Money records and totals unchanged. No database change.
+- Live, read only, before and after: 93 seats, 0 differ from the old math. No real player or admin number was wrong.
+- Known exception (older): credit Finalize gave back, then reopen and cancel: admin number leaves it out, the card counts it. 0 such records on live.
+- Deployed about 12:40 PM: 07b648d2-5b8f-4c45-98cd-b1acff6dee59 (commit e56b965). Rollback: af35f1c5-82be-422a-b7dc-ce47e41a6d00.
+- Backup export-20261231173643, Time Travel bookmark 00004be1-00000002-00005152-3093be1668502a99ef3dff7bc3549c21. Integrity checks all 0 before and after. Live check all fine.
+- Tests: unit 6,213 passed, 13 skipped; browser 147 of 147. The only change after the run was one sentence in docs/SITE_RULES.md.
