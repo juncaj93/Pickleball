@@ -182,7 +182,9 @@ export const NO_SEAT_CREDIT: SeatCredit = { usedCents: 0, cashCents: 0, backCent
  * paid again (after a drop and a return, or a cancel and a reopen) only
  * counts what came back from its current payment, which can only be the
  * part above the final price (everything else settles the seat first); a
- * settled or unpaid seat counts them all ("Your $28 is now credit").
+ * settled or unpaid seat counts them all ("Your $28 is now credit"). Money that came back, went on the seat again and came back again is
+ * the same money (Zip 213 follow-up): a seat that used credit is replayed the way the player's card is (canceledCreditCents), except that
+ * cash outs and hand removals are left in, since this is what came back, not what is left.
  */
 export function seatCredit(rows: CreditRow[], sessionId: string, playerId: string, seat: SeatLike): SeatCredit {
   const all = rows.filter((r) => r.sessionId === sessionId && r.playerId === playerId);
@@ -199,10 +201,18 @@ export function seatCredit(rows: CreditRow[], sessionId: string, playerId: strin
     ? []
     : all.filter((r, i) => isReturn(r) && !all.some((x, j) => j > i && x.kind === 'used' && x.reason !== 'cash' && x.createdAt >= r.endedAt!));
   const backReason = backs[0]?.reason ?? (returned[0]?.endedReason as CreditReason | undefined) ?? null;
+  // The replay is only needed once credit has been on this seat: without that, nothing can be counted twice.
+  const replay = !current && all.some((r) => r.kind === 'used' && r.reason !== 'cash');
+  const cameBack = () =>
+    canceledCreditCents(
+      rows.filter((r) => r.kind !== 'refunded' && !(r.kind === 'used' && r.reason === 'adjusted') && !(r.reason === 'final_kept' && r.sessionId === sessionId)),
+      playerId,
+      sessionId,
+    );
   return {
     usedCents: used,
     cashCents: cash,
-    backCents: backs.reduce((sum, r) => sum + r.cents, 0) + returned.reduce((sum, r) => sum + r.cents, 0),
+    backCents: replay ? cameBack() : backs.reduce((sum, r) => sum + r.cents, 0) + returned.reduce((sum, r) => sum + r.cents, 0),
     backReason,
     finalizedBackCents: backs.filter((r) => r.reason === 'finalized' || r.reason === 'not_played').reduce((sum, r) => sum + r.cents, 0),
     trimBackCents: current && seat.paidAt ? mine.filter((r) => r.kind === 'kept' && r.reason === 'dropped' && r.createdAt >= seat.paidAt!).reduce((sum, r) => sum + r.cents, 0) : 0,
