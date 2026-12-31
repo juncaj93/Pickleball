@@ -100,6 +100,7 @@ async function main() {
         assert(Math.abs(first.h - live.h) <= 2, `card height: first ${first.h}, loaded ${live.h}`);
         assert(Math.abs(first.status.top - live.status.top) <= 2, `"Canceled": first at ${first.status.top}, loaded at ${live.status.top}`);
         assert(p.errors.length === 0, p.errors.join(' | '));
+        await p.page.unrouteAll({ behavior: 'ignoreErrors' });
         await p.ctx.close();
       });
     }

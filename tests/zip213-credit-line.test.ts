@@ -53,7 +53,7 @@ describe('who sees the line', () => {
     expect(await w.line('Alex')).toBeNull();
   });
 
-  it('paid, then backed out, then the game was canceled: still $14 (Joe)', async () => {
+  it('paid, then backed out, then the game was canceled: still $14', async () => {
     const w = await ready();
     await w.join(w.g[0], ...FOUR, 'Frankie');
     await w.markPaid(w.g[0], 'Blair');
