@@ -383,6 +383,10 @@ game is at 8 PM too), each with Cancel game. Settings > Schedule > Special venue
 
 `npm run db:seed:preview -- --zip211` opens on three games: one on the 20th of last month that **Quinn** still owes $14 for, one tomorrow and one on the 1st of next month (in 2 days when the 1st is more than a week out), Alex, Parker, Rowan and Sage in the last two, nobody paid. Admin > Money: the month lines name each month. `-- --zip208` builds Zip 208's start.
 
-## Zip 212 (the 10 PM final call): the default start
+## Zip 212 (the 10 PM final call): `--zip212`
 
-`npm run db:seed:preview` opens on one booked game tomorrow at 2:00 PM with Alex, Parker and Rowan in. Admin Home shows the final call it would send that night under "Telegram (preview, not sent)".
+`npm run db:seed:preview -- --zip212` opens on one booked game tomorrow at 2:00 PM with Alex, Parker and Rowan in. Admin Home shows the final call it would send that night under "Telegram (preview, not sent)".
+
+## Zip 215 (New admin Home): the default start
+
+`npm run db:seed:preview` opens on four games, with every switch that is on on live plus "New admin Home". Tomorrow 1:00 PM: Court 13, the note "The OGs", Alex, Parker (paid), Quinn and Sage. Tomorrow 7:00 PM: canceled, "Holiday" (its gear has Edit cancel note). In 4 days: Court 1, **Reese** (no phone number saved) and Rowan, Alex out. In 6 days: 6 in, no court booked (Mark booked, Pickup tourney). When tomorrow is a holiday its hours are confirmed, so Undo hours shows. `-- --zip212` builds Zip 212's start.

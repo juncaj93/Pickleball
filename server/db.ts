@@ -48,6 +48,8 @@ export interface Env {
   PAY_NOTE?: string;
   /** Zip 204 "Deadline notes" (server/deadlineNote.ts): "off" hides the note whatever the Settings row says. Missing: allowed. No wrangler.toml line. */
   DEADLINE_NOTES?: string;
+  /** Zip 215 "New admin Home" (server/newHome.ts): "off" keeps the old look whatever the Settings row says. Missing: allowed. No wrangler.toml line. */
+  NEW_HOME?: string;
   /** "off" switches Zip 208's "Credit to next game" off for good (missing = allowed; the Settings row decides). */
   CREDIT_NEXT_GAME?: string;
   /** "Pay sheet" (Pay opens a small bottom sheet): the kill switch, allowed unless "off". Who sees it: Settings > Feature switches, ?paysheet=on (server/paySheet.ts). A wrangler.toml var. */

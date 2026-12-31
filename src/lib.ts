@@ -186,6 +186,8 @@ export async function api<T>(method: string, path: string, body?: unknown, opts:
   // "No Venmo? Pay Alex directly" note, private test switch for this phone (?paynote=on, see server/payNote.ts).
   if (payNoteTest()) headers['X-Pay-Note'] = 'on';
   if (deadlineNotesTest()) headers['X-Deadline-Notes'] = 'on';
+  // "New admin Home", private test switch for this phone (/admin?newhome=on, see server/newHome.ts).
+  if (newHomeTest()) headers['X-New-Home'] = 'on';
   // "Late-cancel fee split", private test switch for this phone (/admin?latefeesplit=on, see server/lateFeeSplit.ts).
   if (lateFeeSplitTest()) headers['X-Late-Fee-Split'] = 'on';
   // "Pay sheet", private test switch for this phone (?paysheet=on, see server/paySheet.ts).
@@ -575,6 +577,23 @@ if (typeof window !== 'undefined') {
   const want = new URLSearchParams(window.location.search).get('deadlinenotes');
   if (want === 'on') storageSet(DEADLINE_NOTES_KEY, 'on');
   else if (want === 'off') storageRemove(DEADLINE_NOTES_KEY);
+}
+
+/**
+ * "New admin Home" (Zip 215) on this phone only, before it is on for everyone: open /admin?newhome=on once (?newhome=off turns it back off).
+ * Remembered in this browser; nothing else changes. The kept copy of the last dashboard goes with it, so the first view is never the other look.
+ */
+const NEW_HOME_KEY = 'pb_new_home';
+export function newHomeTest(): boolean {
+  return storageGet(NEW_HOME_KEY) === 'on';
+}
+if (typeof window !== 'undefined') {
+  const want = new URLSearchParams(window.location.search).get('newhome');
+  if (want === 'on' || want === 'off') {
+    if (newHomeTest() !== (want === 'on')) storageRemove('pb_last_admin');
+    if (want === 'on') storageSet(NEW_HOME_KEY, 'on');
+    else storageRemove(NEW_HOME_KEY);
+  }
 }
 
 /**

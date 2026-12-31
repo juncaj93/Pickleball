@@ -32,6 +32,7 @@ import { setPayAlwaysForAll, payAlwaysForAll } from './payAlways';
 import { adminHiddenPlayerIds, adminHiddenPlayersRead, setAdminHiddenPlayer } from './adminR2';
 import { payNoteForAll, setPayNoteForAll } from './payNote';
 import { deadlineNotesForAll } from './deadlineNote';
+import { newHomeView } from './newHome';
 import { creditNextGameForAll, takeBackPlacedStatements } from './creditNext';
 import { paySheetForAll, setPaySheetForAll } from './paySheet';
 import { finishLateDropClear, lateFeesFor, lateFeesForAll, OPEN_FEE, OPEN_LATE_DROP, setLateFeesForAll } from './lateFees';
@@ -564,6 +565,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     motionAdminForAll: await motionForAll(ctx, group.id, 'admin'),
     payAlwaysForAll: await payAlwaysForAll(ctx.db, group.id),
     payNoteForAll: await payNoteForAll(ctx.db, group.id),
+    ...(await newHomeView(ctx, group.id)),
     ...((await deadlineNotesForAll(ctx.db, group.id)) ? { deadlineNotesForAll: true as const } : {}),
     ...((await creditNextGameForAll(ctx.db, group.id)) ? { creditNextGameForAll: true as const } : {}),
     paySheetForAll: await paySheetForAll(ctx.db, group.id),
@@ -764,6 +766,21 @@ export async function updateBooking(ctx: Ctx, body: Record<string, unknown>) {
   await audit(ctx.db, group.id, session.id, 'booking_updated', changes, ctx.nowIso);
   if (changes.booking_status) await recordCourtBooked(ctx.db, group.id, session.id, next.booking_status === 'booked', ctx.nowIso);
   return { ok: true, changed: true };
+}
+
+/**
+ * Zip 215, PUT /api/admin/sessions/:id/cancel-note { reason }: new words for a canceled game's reason ("Canceled - Snow"), the organizer only.
+ * One column of one game, and nothing else: no money, no Telegram, no text, no hidden or "last changed" mark. Empty = just "Canceled".
+ * Players see it on their next check (server/stamp.ts reads the reason itself).
+ */
+export async function setCancelNote(ctx: Ctx, body: Record<string, unknown>) {
+  const { session } = await adminSession(ctx);
+  if (body.reason !== null && typeof body.reason !== 'string') throw new HttpError(400, 'invalid_reason', 'The reason must be text.');
+  const reason = v.cancelReason(body.reason);
+  // The status is asked again in the save itself: a game reopened a moment ago never gets a cancel reason.
+  const { meta } = await ctx.db.prepare("UPDATE sessions SET cancel_reason = ? WHERE id = ? AND status = 'canceled'").bind(reason, session.id).run();
+  if (meta.changes !== 1) throw new HttpError(409, 'not_canceled', 'This game is not canceled, so it has no cancel note.');
+  return { ok: true, reason };
 }
 
 export async function decide(ctx: Ctx, body: Record<string, unknown>) {

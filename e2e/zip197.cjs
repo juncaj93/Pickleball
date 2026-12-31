@@ -1,4 +1,5 @@
-/* Zip 197 (🎾197.home): admin Home's week cards, in a real browser.
+/* Zip 197 (🎾197.home): admin Home's week cards, in a real browser. Since Zip 215 in the "New admin Home" look (the buttons on their own gray
+ * row); ZIP197_OLD=1 runs every check on the look with that switch off.
  *
  *   node e2e/zip197.cjs            (ZIP197_ONLY=A,B runs some)
  *
@@ -11,6 +12,7 @@
  *   E  the balls: 1 to 12 players on one line, never over 83 px
  *   F  every width (320, 375, 390, 420), light and dark, text 100 / 150 / 200 %: nothing cut, overlapping or past the card
  *   G  the saved first view (while loading) is the loaded page
+ *   K  the switch off is the look before Zip 215: the buttons beside the time, 42 px tall, and the pop-up menu
  *   H  the header: the round eye button, the light/dark button's size, opens View as
  */
 const path = require('node:path');
@@ -19,6 +21,7 @@ const { boot, assert, flat, ROOT } = require('./zip74-boot.cjs');
 
 const SHOTS = path.join(ROOT, '.data', 'zip197-shots');
 const ONLY = process.env.ZIP197_ONLY || '';
+const NEW = process.env.ZIP197_OLD !== '1';
 const NOW = Date.parse('2026-12-29T12:00:00.000Z'); // Tue Dec 29, 7:00 AM Eastern
 let passed = 0;
 let failed = 0;
@@ -75,8 +78,8 @@ const states = (d) => [
     assert(base.courtReserve !== undefined && base.sessions.length > 0, 'the stage has the sync on and games');
     const quiet = { ...base, alerts: [], courtReserve: { ...base.courtReserve, cards: [], fixed: [], wouldSend: undefined } };
     /** Home with these games. `all`: every game opened. */
-    async function home({ sessions = states(base), sync = true, all = false, ...opts } = {}) {
-      const d = { ...quiet, sessions };
+    async function home({ sessions = states(base), sync = true, all = false, look = NEW, ...opts } = {}) {
+      const d = { ...quiet, sessions, ...(look ? { newHome: true } : {}) };
       if (!sync) d.courtReserve = undefined;
       const p = await b.newPage({ height: 1000, organizer: true, ...opts });
       p.hold = null;
@@ -102,7 +105,7 @@ const states = (d) => [
       const closed = await p.page.evaluate(() => [...document.querySelectorAll('.hv2-short')].map((r) => ({ id: r.id, btn: r.querySelectorAll('.hw-btn, .hw-gear, a, button').length, text: r.innerText })));
       assert(closed.length > 4 && closed.every((c) => c.btn === 0), JSON.stringify(closed));
       const text = await p.page.locator('.hw-week').evaluateAll((w) => w.map((e) => { const c = e.cloneNode(true); c.querySelectorAll('.sr-only, .hv2-a11y').forEach((x) => x.remove()); return c.textContent; }).join('\n'));
-      assert(!/\b2 courts\b|\bHR\b|\bCourt \d|Not booked/.test(text), text);
+      assert(!/\b2 courts\b|\bHR\b|Not booked/.test(text) && (NEW || !/\bCourt \d/.test(text)), text);
       assert((await p.page.locator('[data-cr-badge]').count()) === 0, 'no badge on a date box');
       assert(/Canceled - Snow storm/.test(await row(p, 'canceled').innerText()), 'a closed canceled game says so');
       // Open one: same card, still between its neighbors; tap again: closed.
@@ -137,10 +140,13 @@ const states = (d) => [
       const want = { tonight: ['15+16', '$2/6'], tmrw: ['4', '$2/2'], nonum: ['?', '$0/4'], book: ['Book', '$0/5'], later: ['12/31', '$0/1'], empty: ['1', '$0/0'], short: ['2', '$0/1'], full: ['12', '$11/11'], two: ['?', '$1/8'] };
       for (const [id, [court, money]] of Object.entries(want)) {
         const f = facts[id];
-        assert(f && f.court === court && f.icon && f.money === money, `${id}: ${JSON.stringify(f)}`);
-        assert(f.cs === '62x42' && f.ms === '64x42' && f.gs === '40x42', `${id} sizes: ${JSON.stringify(f)}`);
+        const says = NEW ? [/^\d+$/.test(court) ? `Court ${court}` : court, `${money} paid`] : [court, money];
+        assert(f && f.court === says[0] && f.icon && f.money === says[1], `${id}: ${JSON.stringify(f)}`);
+        // New: the two share the row evenly, 54 px tall, the gear 84 wide.
+        if (NEW) assert(/^1[23]\dx54$/.test(f.cs) && f.cs === f.ms && f.gs === '84x54', `${id} sizes: ${JSON.stringify(f)}`);
+        else assert(f.cs === '62x42' && f.ms === '64x42' && f.gs === '40x42', `${id} sizes: ${JSON.stringify(f)}`);
       }
-      assert(facts.canceled.court === null && facts.canceled.money === null && facts.canceled.gs === '40x42', `canceled: only the gear ${JSON.stringify(facts.canceled)}`);
+      assert(facts.canceled.court === null && facts.canceled.money === null && facts.canceled.gs === (NEW ? '56x54' : '40x42'), `canceled: only the gear ${JSON.stringify(facts.canceled)}`);
       assert(facts.tonight.day === 'yes' && !facts.nonum.day && facts.tmrw.all === 'yes', 'the game day and all paid colors');
       assert((await row(p, 'book').locator('a.hw-book').getAttribute('target')) === '_blank', 'Book opens the booking page');
       // The taps.
@@ -153,10 +159,10 @@ const states = (d) => [
       await p.page.keyboard.press('Escape');
       await p.page.locator('dialog[open]').waitFor({ state: 'detached' });
       await row(p, 'nonum').locator('.hw-gear button').first().click();
-      const menu = p.page.locator('.menu-pop');
+      const menu = p.page.locator(NEW ? 'dialog.gm-sheet[open]' : '.menu-pop');
       await menu.waitFor();
       // The menu lies over the rows under it: every item is the thing you would tap.
-      const covered = await menu.evaluate((m) => [...m.querySelectorAll('button, a')].filter((e) => { const r = e.getBoundingClientRect(); const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.top >= 0 && r.bottom < innerHeight - 90 && !e.contains(t); }).map((e) => e.textContent));
+      const covered = await menu.evaluate((m) => [...m.querySelectorAll('button, a')].filter((e) => { const r = e.getBoundingClientRect(); const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.top >= 0 && r.bottom < innerHeight - 90 && r.width > 2 && !e.contains(t); }).map((e) => e.textContent));
       assert(covered.length === 0, `covered: ${covered}`);
       await p.page.keyboard.press('Escape');
       assert((await p.page.locator('article#session-nonum').count()) === 1, 'the gear did not fold it');
@@ -178,6 +184,7 @@ const states = (d) => [
         [...document.querySelectorAll('.hw-openrow .hw-btns :is(button, a)')].flatMap((b) => {
           b.scrollIntoView({ block: 'center' });
           const r = b.getBoundingClientRect();
+          if (r.height >= 46) return [];
           const mine = (y) => b.contains(document.elementFromPoint(r.left + r.width / 2, y));
           return mine(r.top - 0.9) && mine(r.bottom + 0.9) ? [] : [b.getAttribute('aria-label') || b.textContent];
         }),
@@ -225,7 +232,7 @@ const states = (d) => [
             const n = Number(r.id.replace('session-n', ''));
             const w = balls.at(-1).right - balls[0].left;
             const line = new Set(balls.map((x) => Math.round(x.top))).size;
-            return balls.length === Math.max(4, n) && w <= (n <= 4 ? 87.5 : 80.5) && line === 1 && balls.every((x) => Math.abs(x.width - 15) < 0.6) && balls.at(-1).right <= r.querySelector('.hw-btns').getBoundingClientRect().left - 4 ? [] : [`${n}: ${balls.length} balls, ${w} px, ${line} lines, ${balls[0].width}`];
+            return balls.length === Math.max(4, n) && w <= (n <= 4 ? 87.5 : 80.5) && line === 1 && balls.every((x) => Math.abs(x.width - 15) < 0.6) && (r.querySelector('.nh-bar') ? balls[0].bottom <= r.querySelector('.nh-bar').getBoundingClientRect().top - 4 : balls.at(-1).right <= r.querySelector('.hw-btns').getBoundingClientRect().left - 4) ? [] : [`${n}: ${balls.length} balls, ${w} px, ${line} lines, ${balls[0].width}`];
           }),
         );
         assert(!bad.length, bad.join('; '));
@@ -289,13 +296,14 @@ const states = (d) => [
             range.selectNodeContents(r.querySelector('.hw-time'));
             const balls = [...r.querySelectorAll('.hw-balls .dots > *')].map(box);
             const used = Math.max(range.getBoundingClientRect().right, balls.at(-1).right);
-            return { id: r.id, tops: new Set(btns.map((b) => Math.round(b.top))).size, under: btns[0].top >= when.bottom - 1, slack: Math.round((btns[0].left - used) * 10) / 10, over: btns.at(-1).right - head.right };
+            return { id: r.id, tops: new Set(btns.map((b) => Math.round(b.top))).size, under: btns[0].top >= when.bottom - 1, slack: Math.round((btns[0].left - used) * 10) / 10, over: btns.at(-1).right - head.right, cut: [...r.querySelectorAll('.hw-btns > .hw-btn')].some((e) => { const o = box(e); return [...e.querySelectorAll(':scope > :not(.sr-only)')].some((c) => box(c).left < o.left + 4 || box(c).right > o.right - 4); }), h: Math.round(btns[0].height) };
           }),
         );
         console.log(`        ${width}: least room ${Math.min(...rows.map((r) => r.slack))} px`);
         for (const r of rows) {
-          assert(r.tops === 1 && r.over <= 0.5, `${width} ${JSON.stringify(r)}`);
-          if (width >= 375) assert(!r.under && r.slack >= 4, `${width} ${JSON.stringify(r)}`);
+          assert((r.tops === 1 || (NEW && width < 375)) && r.over <= 0.5, `${width} ${JSON.stringify(r)}`);
+          if (NEW) assert(r.under && !r.cut && r.h === 54, `${width} ${JSON.stringify(r)}`);
+          else if (width >= 375) assert(!r.under && r.slack >= 4, `${width} ${JSON.stringify(r)}`);
         }
         await p.page.screenshot({ path: path.join(SHOTS, `oneline-${width}.png`), fullPage: true });
         await p.ctx.close();
@@ -327,6 +335,21 @@ const states = (d) => [
       const a = loaded.split('\n');
       const s = saved.split('\n');
       assert(a.length > 40 && loaded === saved, `differs: ${a.filter((x, i) => x !== s[i]).slice(0, 3).join(' | ')} // ${s.filter((x, i) => x !== a[i]).slice(0, 3).join(' | ')}`);
+      await p.ctx.close();
+    });
+
+    await check('K the switch off is the look before Zip 215', async () => {
+      const p = await home({ all: true, look: false, width: 420 });
+      const f = await p.page.evaluate(() => ({
+        n: document.querySelectorAll('.nh, .nh-bar, .nh-note, .nh-game').length,
+        tile: document.querySelector('.hw-date .tile').offsetWidth,
+        btn: [...document.querySelectorAll('.hw-openrow .hw-btns > .hw-btn')].map((e) => e.offsetHeight),
+        beside: [...document.querySelectorAll('.hw-openrow .hw-btns')].every((e) => e.parentElement.classList.contains('hw-head')),
+      }));
+      assert(f.n === 0 && f.tile === 58 && f.beside && f.btn.every((h) => h === 42), JSON.stringify(f));
+      await row(p, 'nonum').locator('.hw-gear button').first().click();
+      await p.page.locator('.menu-pop[role=menu]').waitFor();
+      assert((await p.page.locator('.gm').count()) === 0 && /Undo hours confirmed/.test(await p.page.locator('.menu-pop').innerText()), 'the pop-up menu as it was');
       await p.ctx.close();
     });
 

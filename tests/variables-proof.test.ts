@@ -188,6 +188,7 @@ describe('Zip 45: Cloudflare variables (the reduced set)', () => {
     VENMO_AUTO_PAID: { missing: true, off: false }, // Zip 159, allowed unless "off" (the Settings row ships OFF)
     AUTO_FINALIZE: { missing: true, off: false }, // Zip 188, allowed unless "off" (the Settings row ships OFF)
     CREDIT_NEXT_GAME: { missing: true, off: false }, // Zip 208, allowed unless "off" (the Settings row ships OFF)
+    NEW_HOME: { missing: true, off: false }, // Zip 215, allowed unless "off" (the Settings row ships OFF)
     DEADLINE_NOTES: { missing: true, off: false }, // Zip 204, allowed unless "off" (the Settings row ships OFF)
   };
   // Zip 121: COURTRESERVE_FEED_URL is a secret added after Zip 45 (the calendar link, never in wrangler.toml); COURTRESERVE_FETCH a test hook.

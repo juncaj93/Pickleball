@@ -1076,6 +1076,12 @@ function CreditNextGameRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
   return <Zip7Row ctx={ctx} auto={auto} rowKey="creditNextGameAll" path="/api/admin/credit-next-game-switch" name="Credit to next game" hint="New credit goes straight onto the player’s soonest unpaid game they are in. Credit they already have stays put. Moves credit" flag={!!ctx.d.creditNextGameForAll} dataAttr="data-credit-next-game-all" />;
 }
 
+/** Zip 215, "New admin Home" (NEW_HOME, server/newHome.ts): the week cards' gray button row and the gear's menu of tiles. A look only.
+ *  Private test: /admin?newhome=on (that phone only). Ships off on live. */
+function NewHomeRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
+  return <Zip7Row ctx={ctx} auto={auto} rowKey="newHomeAll" path="/api/admin/new-home-switch" name="New admin Home" hint="Bigger buttons on their own row under an open game, and a game menu with large tiles" flag={!!ctx.d.newHomeForAll} dataAttr="data-new-home-all" />;
+}
+
 /** Zip 204, "Deadline notes" (DEADLINE_NOTES, server/deadlineNote.ts): the pay or drop by note on the player's "You're in" card, and the extra
  *  sentence in the Drop out popup. Words only: nothing about who is charged changes. Private test: ?deadlinenotes=on (that phone only). */
 function DeadlineNotesRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
@@ -1358,6 +1364,7 @@ function MotionRow({ ctx, auto, which }: { ctx: AdminCtx; auto: Autosave; which:
 function NewestSwitches({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
   return (
     <>
+      <NewHomeRow ctx={ctx} auto={auto} />
       <CreditNextGameRow ctx={ctx} auto={auto} />
       <DeadlineNotesRow ctx={ctx} auto={auto} />
       <AutoFinalizeRow ctx={ctx} auto={auto} />

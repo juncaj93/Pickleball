@@ -69,7 +69,7 @@ export function ConfirmLine({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) 
  * at once; with Undo on the toast has Undo and the save waits 5 seconds (a second pick inside that time replaces the first, nothing sent for
  * it). Only while "Game day card" is on (the server takes court numbers only then).
  */
-export function CourtButton({ ctx, s, dayLabel, row }: { ctx: AdminCtx; s: AdminSessionView; dayLabel: string; /** Zip 197: the Home row's look, the court drawing and the number. */ row?: boolean }) {
+export function CourtButton({ ctx, s, dayLabel, row, words }: { ctx: AdminCtx; s: AdminSessionView; dayLabel: string; /** Zip 197: the Home row's look, the court drawing and the number. */ row?: boolean; /** Zip 215: "Court 13" on the row's button, not just the number. */ words?: boolean }) {
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -177,7 +177,7 @@ export function CourtButton({ ctx, s, dayLabel, row }: { ctx: AdminCtx; s: Admin
         {row ? (
           <>
             <CourtIcon />
-            <span>{shown.length === 0 ? '?' : shown.join('+')}</span>
+            <span>{shown.length === 0 ? '?' : words && shown.length === 1 ? courtWords(shown) : shown.join('+')}</span>
           </>
         ) : shown.length === 0 ? (
           two ? 'Courts ?' : 'Court ?'

@@ -172,13 +172,13 @@ async function check(name, fn) {
       await b.setClock(NOW);
     });
 
-    await check('F Settings: Deadline notes is second, and off means no note', async () => {
+    await check('F Settings: Deadline notes is third, and off means no note', async () => {
       const p = await b.adminHome({ width: 390, dsf: 2 });
       await p.page.getByRole('button', { name: /^Settings/ }).or(p.page.getByRole('tab', { name: /^Settings/ })).first().click();
       const sec = p.page.locator('details[data-section="switches"]');
       await sec.locator('summary').first().click();
-      // Zip 208: "Credit to next game" sits above it now.
-      const first = sec.locator('[data-row]').nth(1);
+      // Zips 208 and 215: "New admin Home" and "Credit to next game" sit above it now.
+      const first = sec.locator('[data-row]').nth(2);
       assert((await first.getAttribute('data-row')) === 'deadlineNotesAll', await first.getAttribute('data-row'));
       await first.scrollIntoViewIfNeeded();
       await p.page.screenshot({ path: path.join(SHOTS, 'F-settings.png') });

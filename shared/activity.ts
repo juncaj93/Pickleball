@@ -428,6 +428,10 @@ function lineText(e: ActivityEntry, tz: string, organizer: string, opts: { names
       return `${who} switched “Credit to next game” on`;
     case 'credit_next_game_off':
       return `${who} switched “Credit to next game” off`;
+    case 'new_home_on':
+      return `${who} switched “New admin Home” on`;
+    case 'new_home_off':
+      return `${who} switched “New admin Home” off`;
     case 'deadline_notes_on':
       return `${who} switched “Deadline notes” on`;
     case 'deadline_notes_off':

@@ -20,6 +20,7 @@ import { courtLine, ShortPanel } from './Sessions';
 import { shortGameLine } from './ShortGame';
 import { isPlayed, lateDropsAll } from './todo';
 import '../../home-week.css';
+import '../../new-home.css';
 
 // Zip 197 (Alex's pictures, Dec 25): one row of a week card on the organizer's Home. The folded and the open game are the SAME row: the date
 // box, the time, the balls under it, the names, then the note. An open game only adds: the court, money and gear buttons beside the time and
@@ -67,16 +68,31 @@ function RowStatus({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
   return <div className="court-line top-line hw-line">{courtLine(rowCourt(s, ctx.d.group.timezone))}</div>;
 }
 
+/** The game's note. New admin Home (Zip 215): a small speech bubble with its icon. */
+function GameNote({ ctx, note }: { ctx: AdminCtx; note: string }) {
+  if (!ctx.d.newHome) {
+    return (
+      <div className="hw-note" data-game-note>
+        {note}
+      </div>
+    );
+  }
+  return (
+    <div className="hw-note nh-note" data-game-note>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M4 5h16v11H10l-5 4v-4H4z" />
+      </svg>
+      <span>{note}</span>
+    </div>
+  );
+}
+
 /** The lines both rows share: the note and the short game's price line. `noteUp`: the note is beside the holiday tag instead. */
 function RowLines({ ctx, s, noteUp }: { ctx: AdminCtx; s: AdminSessionView; noteUp?: boolean }) {
   const short = s.state.flags.canceled ? null : shortGameLine(ctx, s);
   return (
     <>
-      {s.note && !noteUp && (
-        <div className="hw-note" data-game-note>
-          {s.note}
-        </div>
-      )}
+      {s.note && !noteUp && <GameNote ctx={ctx} note={s.note} />}
       {short && (
         <div className="hw-note" data-short-tag>
           {short}
@@ -150,11 +166,7 @@ function RowNames({ ctx, names, guestAt, tag, note, beside, onBeside }: { ctx: A
           {names.length === 0 ? <span className="hw-note">Nobody in yet</span> : <NamesLine names={names} everyone={ctx.d.players.map((p) => p.name)} icon {...(guestAt ? { guestAt } : {})} />}
         </div>
       )}
-      {beside && note && (
-        <div className="hw-note" data-game-note>
-          {note}
-        </div>
-      )}
+      {beside && note && <GameNote ctx={ctx} note={note} />}
       {tag && (
         <span className="hw-tag" data-holiday="confirmed">
           {tag}
@@ -215,6 +227,56 @@ export function OpenRow({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSessionV
   const dayLabel = formatShortDate(s.startsAt, tz);
   const late = lateDropsAll(s);
   const tag = holidayTagOf(ctx, s);
+  // New admin Home (Zip 215): the same buttons, on their own gray row under the game (a canceled game: only its gear, top right).
+  const bar = ctx.d.newHome === true;
+  const btns = (
+    <div className={bar && !canceled ? 'hw-btns nh-bar' : 'hw-btns'}>
+      {!canceled &&
+        (opens ? (
+          <span className="hw-btn hw-court hw-two hw-opens" data-cr-opens>
+            <CourtIcon />
+            <span aria-hidden="true">{opensDate(s.bookingOpensAt!, tz)}</span>
+            <span className="sr-only">Booking opens {formatMonthDay(s.bookingOpensAt, tz)}</span>
+          </span>
+        ) : needsBook ? (
+          <a className="hw-btn hw-court hw-book" href={COURTRESERVE_BOOKING_URL} target="_blank" rel="noopener noreferrer" data-court-need>
+            <CourtIcon />
+            <span className="sr-only">Court still needs to be booked. </span>
+            <span>Book</span>
+            <span className="sr-only"> (opens CourtReserve)</span>
+          </a>
+        ) : (
+          // Zip 29: today's game and the coming ones; a game on an earlier day has no court button.
+          gameDay >= today && <CourtButton ctx={ctx} s={s} dayLabel={dayLabel} row {...(bar ? { words: true } : {})} />
+        ))}
+      {!canceled && (
+        <button
+          type="button"
+          className="hw-btn hw-paid"
+          data-paid-cell
+          data-paid-state={paidState}
+          data-gameday-owed={gameDayOwed ? 'yes' : undefined}
+          data-all-paid={paidState === 'all' ? 'yes' : undefined}
+          aria-label={`${s.paidCount} of ${inCount} paid. Open the players list.`}
+          onClick={() => ctx.open('roster', s.id)}
+        >
+          <span className="hw-dollar" aria-hidden="true">
+            $
+          </span>
+          <span>
+            <RollText text={paidSlash(s.paidCount, inCount)} />
+            {bar && ' paid'}
+          </span>
+        </button>
+      )}
+      {/* Zip 32: a played (finalized) game has no gear. */}
+      {!isPlayed(s) && (
+        <div className="hw-gear">
+          <GameMenu ctx={ctx} s={s} />
+        </div>
+      )}
+    </div>
+  );
   return (
     <article
       id={`session-${s.id}`}
@@ -237,51 +299,7 @@ export function OpenRow({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSessionV
       <div className="hw-main">
         <div className="hw-head">
           <RowWhen ctx={ctx} s={s} names={names} />
-          <div className="hw-btns">
-            {!canceled &&
-              (opens ? (
-                <span className="hw-btn hw-court hw-two hw-opens" data-cr-opens>
-                  <CourtIcon />
-                  <span aria-hidden="true">{opensDate(s.bookingOpensAt!, tz)}</span>
-                  <span className="sr-only">Booking opens {formatMonthDay(s.bookingOpensAt, tz)}</span>
-                </span>
-              ) : needsBook ? (
-                <a className="hw-btn hw-court hw-book" href={COURTRESERVE_BOOKING_URL} target="_blank" rel="noopener noreferrer" data-court-need>
-                  <CourtIcon />
-                  <span className="sr-only">Court still needs to be booked. </span>
-                  <span>Book</span>
-                  <span className="sr-only"> (opens CourtReserve)</span>
-                </a>
-              ) : (
-                // Zip 29: today's game and the coming ones; a game on an earlier day has no court button.
-                gameDay >= today && <CourtButton ctx={ctx} s={s} dayLabel={dayLabel} row />
-              ))}
-            {!canceled && (
-              <button
-                type="button"
-                className="hw-btn hw-paid"
-                data-paid-cell
-                data-paid-state={paidState}
-                data-gameday-owed={gameDayOwed ? 'yes' : undefined}
-                data-all-paid={paidState === 'all' ? 'yes' : undefined}
-                aria-label={`${s.paidCount} of ${inCount} paid. Open the players list.`}
-                onClick={() => ctx.open('roster', s.id)}
-              >
-                <span className="hw-dollar" aria-hidden="true">
-                  $
-                </span>
-                <span>
-                  <RollText text={paidSlash(s.paidCount, inCount)} />
-                </span>
-              </button>
-            )}
-            {/* Zip 32: a played (finalized) game has no gear. */}
-            {!isPlayed(s) && (
-              <div className="hw-gear">
-                <GameMenu ctx={ctx} s={s} />
-              </div>
-            )}
-          </div>
+          {(!bar || canceled) && btns}
         </div>
         {(!canceled || tag) && <RowNames ctx={ctx} names={canceled ? null : names} tag={tag} note={s.note} beside={noteBeside} onBeside={setNoteBeside} {...(guestAt ? { guestAt } : {})} />}
         {!showSwitch && !canceled && <RowStatus ctx={ctx} s={s} />}
@@ -324,6 +342,7 @@ export function OpenRow({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSessionV
           <ShortPanel ctx={ctx} s={s} />
         </div>
       )}
+      {bar && !canceled && btns}
     </article>
   );
 }

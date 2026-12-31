@@ -8,6 +8,7 @@
 // Everything is played out on a throwaway in-memory copy of the real site with a fake clock, through the real site rules (joins, pays,
 // cancels, Finalize), so every number on the preview is honest. Nothing here reads or writes anything but that copy.
 
+import { NEW_HOME } from '../shared/newHome';
 import { backupToSql } from './backup-sql.mjs';
 import { extraRows, FAKE_GROUP_NAME, OFF_ON_LIVE, PREVIEW_SWITCHES_ON, previewPin, SETUP_TOKEN, wipeExtras, World, ZIP13_SWITCHES_ON, type Seed } from './seed-preview-world';
 import { lateFeeCutoffMs } from '../shared/lateFees';
@@ -118,7 +119,7 @@ export async function buildSmallPreview(
   /** `zip63`: Zip 60's profile, then the Tournament test page's "Countdown: 2 days left" stage (tickets open, 6 paid; Vic sees the pay countdown). */
   /** `zip60`: Zip 60's profile (the players vote the format): the Zip 55 profile with NO tournament open (Alex taps Create, the default is "Let players vote"; the Tournament test page has the vote stages). */
   /** `zip66`: one more of last month's games, played by Vic, Reese, Rowan and Wren (Zip 66's "Not signed up" row: who played lately). */
-  opts: { calm?: boolean; zip49?: boolean; zip51?: boolean; zip55?: boolean; zip56?: boolean; zip60?: boolean; zip63?: boolean; zip66?: boolean; zip133?: boolean; zip140?: boolean; zip141?: boolean; zip145?: boolean; zip169?: boolean; zip172?: boolean; zip179?: boolean; zip182?: boolean; zip183?: boolean; zip186?: boolean; zip188?: boolean; zip192?: boolean; zip193?: boolean; zip195?: boolean; zip200?: boolean; zip204?: boolean; zip205?: boolean; zip208?: boolean; zip211?: boolean; zip212?: boolean } = {},
+  opts: { calm?: boolean; zip49?: boolean; zip51?: boolean; zip55?: boolean; zip56?: boolean; zip60?: boolean; zip63?: boolean; zip66?: boolean; zip133?: boolean; zip140?: boolean; zip141?: boolean; zip145?: boolean; zip169?: boolean; zip172?: boolean; zip179?: boolean; zip182?: boolean; zip183?: boolean; zip186?: boolean; zip188?: boolean; zip192?: boolean; zip193?: boolean; zip195?: boolean; zip200?: boolean; zip204?: boolean; zip205?: boolean; zip208?: boolean; zip211?: boolean; zip212?: boolean; zip215?: boolean } = {},
 ): Promise<Seed> {
   const keep: string[] = [];
   /** Zip 38 (Christmas skin): the games the player screens need to show it (tonight, tomorrow); kept in the calm profile, hidden from the organizer's lists. */
@@ -1049,6 +1050,42 @@ export async function buildSmallPreview(
     summary.unshift('Zip 212 (start here): admin Home shows the 10 PM final call for tomorrow at 2:00 PM (3 in, court booked) under "Telegram (preview, not sent)"');
   }
 
+  // Zip 215 (🎾215.adminhome): the new admin Home, its switch on (kept out of BUILDING_ON, so the older browser scripts still test today's look).
+  // Tomorrow at 1:00 PM (a note, one payment, a confirmed holiday when that day is one), tomorrow evening canceled with a reason, a game with
+  // Reese (no phone number saved), and one with 6 in and no court booked (Mark booked, Pickup tourney).
+  let newHomeSql = '';
+  if (opts.zip215) {
+    const booked = async (start: number, court: number, note: string | null = null) => {
+      const g = await makeAt(start, 120, note);
+      await setCourt(g, 'booked');
+      await w.org.ok('PUT', `/api/admin/sessions/${g.id}/court-number`, { court });
+      return g;
+    };
+    const first = await booked(localAt(N + DAY, 13), 13, 'The OGs');
+    await orgIn(first);
+    for (const n of ['Parker', 'Quinn', 'Sage']) await join(n, first);
+    await orgPays('Parker', first);
+    const off = await booked(localAt(N + DAY, 19), 4);
+    for (const n of ['Vic', 'Rowan']) await join(n, off);
+    const second = await booked(localAt(N + 4 * DAY, 20), 1);
+    for (const n of ['Reese', 'Rowan']) await join(n, second);
+    const third = await makeAt(localAt(N + 6 * DAY, 20), 120);
+    await setCourt(third, 'not_booked');
+    await orgIn(third);
+    for (const n of ['Vic', 'Quinn', 'Rowan', 'Sage', 'Parker']) await join(n, third);
+    const mine = [first.id, off.id, second.id, third.id];
+    for (const s of (await w.org.ok('GET', '/api/admin/dashboard')).sessions as any[]) if (s.holiday && mine.includes(s.id)) await w.org.ok('POST', `/api/admin/sessions/${s.id}/holiday-hours`, { ok: true });
+    await w.org.ok('POST', `/api/admin/sessions/${off.id}/decision`, { decision: 'cancel', confirm: true, venueWaived: true, reason: 'Holiday' });
+    keep.length = 0;
+    keep.push(...mine);
+    venueKeep.length = 0;
+    recentKeep.length = 0;
+    lateMove = undefined;
+    await refresh();
+    newHomeSql = `INSERT INTO task_log (id, group_id, session_id, task, kind, at) SELECT 'preview-new_home_on', id, NULL, '${NEW_HOME.task}', 'mark', '${new Date(N).toISOString()}' FROM groups;\n`;
+    summary.unshift('Zip 215 (start here): the new admin Home. Tomorrow 1:00 PM (note, 1 of 3 paid), tomorrow 7:00 PM canceled (Edit cancel note), a game with Reese (Missing Reese\u2019s phone #), and one with 6 in and no court (Mark booked, Pickup tourney)');
+  }
+
   let calmSql = '';
   if (opts.calm) {
     // The calm profile keeps the zip's games (Zip 49's three with `zip49`, else Zip 42's guest games and late scenes) and Zip 43's two last-month
@@ -1190,7 +1227,7 @@ export async function buildSmallPreview(
   await w.settle();
   // Zip 56: the backup file (version 3) carries the tournament tables, so they go back with everything else (no second copy: a full
   // tournament's 12-spot cap would refuse a second insert of its spots).
-  const sql = wipeExtras() + (backupToSql(backup) as string) + extraRows(w) + smallSwitchRows(N, !!opts.zip55) + calmSql + finalCallSql + (opts.zip182 || opts.zip186 ? venmoRows(w) : '');
+  const sql = wipeExtras() + (backupToSql(backup) as string) + extraRows(w) + smallSwitchRows(N, !!opts.zip55) + calmSql + finalCallSql + newHomeSql + (opts.zip182 || opts.zip186 ? venmoRows(w) : '');
   return { sql, summary };
 }
 

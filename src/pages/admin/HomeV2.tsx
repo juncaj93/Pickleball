@@ -1,9 +1,10 @@
-import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AdminSessionView } from '../../../shared/api';
 import { rosterLine } from '../../../shared/guestSpot';
 import { type CourtSwitch, courtSwitchOf } from '../../../shared/court';
 import { countText } from '../../../shared/spots';
 import { formatShortDate } from '../../../shared/time';
+import { canMove } from '../../motion';
 import type { AdminCtx } from '../Admin';
 import { FoldedRow, OpenRow, rowCourt } from './HomeRow';
 import { menuJustDismissed } from './menuDismiss';
@@ -74,17 +75,79 @@ export function HomeGame({
     const a = document.activeElement;
     if (!a || a === document.body) document.getElementById(`session-${s.id}`)?.focus({ preventScroll: true });
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (open) {
-    return (
-      <FoldArea onToggle={onToggle} className={`hv2-open${fx ? ' hv2-fx' : ''}`} data-game-open={s.id}>
-        <button type="button" className="hv2-a11y" aria-expanded="true" onClick={onToggle}>
-          Fold {date}
-        </button>
-        <OpenRow ctx={ctx} s={s} courtNeed={needsCourt} />
-      </FoldArea>
-    );
-  }
-  return <ShortRow ctx={ctx} s={s} fx={fx} onToggle={onToggle} />;
+  const slide = ctx.d.newHome === true;
+  const { box, before } = useSlide(open, slide);
+  const flip = () => {
+    before();
+    onToggle();
+  };
+  // The new look slides the row's height instead of fading the row in.
+  const fade = fx && !slide;
+  const row = open ? (
+    <FoldArea onToggle={flip} className={`hv2-open${fade ? ' hv2-fx' : ''}`} data-game-open={s.id}>
+      <button type="button" className="hv2-a11y" aria-expanded="true" onClick={flip}>
+        Fold {date}
+      </button>
+      <OpenRow ctx={ctx} s={s} courtNeed={needsCourt} />
+    </FoldArea>
+  ) : (
+    <ShortRow ctx={ctx} s={s} fx={fade} onToggle={flip} />
+  );
+  return slide ? (
+    <div className="nh-game" ref={box}>
+      {row}
+    </div>
+  ) : (
+    row
+  );
+}
+
+/** New admin Home (Zip 215): a game that opens or folds slides its height. Nothing moves with Reduce Motion or the organizer motion switch off. */
+const SLIDE_MS = 220;
+function useSlide(open: boolean, on: boolean) {
+  const box = useRef<HTMLDivElement>(null);
+  /** The height just before the tap, and (folding) a picture of the open row that stays on top while it slides shut. */
+  const from = useRef<{ h: number; ghost: HTMLElement | null } | null>(null);
+  const stop = useRef<(() => void) | null>(null);
+  useEffect(() => () => stop.current?.(), []);
+  const before = () => {
+    from.current = null;
+    const el = box.current;
+    if (!on || !el || !canMove() || typeof el.animate !== 'function') return;
+    const h = el.getBoundingClientRect().height;
+    stop.current?.();
+    let ghost: HTMLElement | null = null;
+    if (open && el.firstElementChild) {
+      ghost = el.firstElementChild.cloneNode(true) as HTMLElement;
+      for (const x of [ghost, ...ghost.querySelectorAll('*')]) for (const a of ['id', 'data-game-open', 'data-game-gear', 'data-r2-card']) x.removeAttribute(a);
+      ghost.querySelectorAll('dialog').forEach((d) => d.remove());
+      ghost.classList.add('nh-ghost');
+      ghost.setAttribute('aria-hidden', 'true');
+      ghost.inert = true;
+    }
+    from.current = { h, ghost };
+  };
+  useLayoutEffect(() => {
+    const el = box.current;
+    const was = from.current;
+    from.current = null;
+    if (!el || !was) return;
+    const to = el.getBoundingClientRect().height;
+    if (Math.abs(to - was.h) < 1) return;
+    if (was.ghost) el.append(was.ghost);
+    el.classList.add('nh-sliding');
+    const anim = el.animate([{ height: `${was.h}px` }, { height: `${to}px` }], { duration: SLIDE_MS, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    const done = () => {
+      stop.current = null;
+      anim.onfinish = null;
+      anim.cancel();
+      was.ghost?.remove();
+      el.classList.remove('nh-sliding');
+    };
+    stop.current = done;
+    anim.onfinish = done;
+  }, [open]);
+  return { box, before };
 }
 
 /** Taps on empty space (not on a button, link or field, and not while selecting text) flip the game. */

@@ -1,0 +1,578 @@
+/* Zip 215 "New admin Home" (Alex's pictures, Dec 31): the week cards (.nh, on top of home-week.css) and the gear's sheet of tiles (.gm).
+   Nothing here reaches a page with the switch off. Colors are the site's tokens, plus one color per kind of tile. */
+
+/* ---------- The row: a 66 px date box; time, balls and names in the same spot open or closed ---------- */
+.nh .hw-row.hw-row {
+  grid-template-columns: 66px minmax(0, 1fr);
+  align-items: start;
+  gap: 0 12px;
+  padding: 12px;
+}
+.nh .hw-row .hw-date .tile {
+  width: 66px;
+  height: 66px;
+  border-radius: 15px;
+}
+.nh .hw-row .hw-date .tile .day {
+  font-size: 23px;
+}
+:root[data-tonight-glow] .nh .hw-row .hw-date .tile:is(.day-tonight, .day-tomorrow) .day {
+  font-size: 22px;
+  line-height: 22px;
+}
+:root[data-tonight-glow] .nh .hw-row .hw-date .tile .day-tag {
+  height: 18px;
+  font-size: 10.5px;
+}
+.nh .hw-main {
+  gap: 0;
+}
+.nh .hw-head {
+  margin: 0;
+}
+.nh .hw-time {
+  margin-top: 3px;
+  font-size: 1.125rem;
+  line-height: 1.125rem;
+}
+.nh .hw-when .hw-balls {
+  margin-top: 6px;
+}
+.nh .hw-when > .hw-line {
+  margin-top: 6px;
+}
+/* Everything under the time and balls: one small step apart. */
+.nh .hw-main > :not(.hw-head) {
+  margin-top: 5px;
+}
+.nh .hw-names .names-line.with-icon {
+  font-size: 0.875rem;
+  line-height: 1rem;
+}
+.nh .hw-names > .hw-note,
+.nh .hw-names > [data-hw-who] > .hw-note {
+  font-size: 0.875rem;
+  line-height: 1rem;
+}
+/* The holiday's tag never makes the names' line taller. */
+.nh .hw-tag {
+  margin-block: -4px;
+}
+
+/* ---------- The game's note: a small speech bubble ---------- */
+.nh .nh-note {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: flex-start;
+  gap: 7px;
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 5px 11px;
+  border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent);
+  border-radius: 4px 12px 12px;
+  background: color-mix(in srgb, var(--ink) 3.5%, transparent);
+  font-size: 0.85rem;
+  line-height: 1.25;
+}
+.nh .hw-main > .nh-note {
+  margin-top: 9px;
+}
+.nh .hw-names.hw-beside {
+  align-items: flex-start;
+  row-gap: 9px;
+}
+.nh .hw-names.hw-beside > .nh-note[data-game-note] {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+.nh .hw-names.hw-beside > .hw-tag {
+  margin-block: 4px 0;
+}
+.nh-note svg {
+  flex: none;
+  width: 13px;
+  height: 1.25em;
+  opacity: 0.75;
+}
+.nh-note > span {
+  min-width: 0;
+}
+
+/* ---------- An open game's buttons: their own light gray row, the card's full width ---------- */
+.nh .nh-bar {
+  grid-column: 1 / -1;
+  flex-wrap: nowrap;
+  gap: 8px;
+  max-width: none;
+  margin: 14px -12px -12px;
+  padding: 13px 12px 12px;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 var(--hw-bottom-r, 0) var(--hw-bottom-r, 0);
+  background: color-mix(in srgb, var(--ink) 2.5%, var(--surface));
+  box-shadow: inset 0 9px 12px -10px rgb(0 0 0 / 18%);
+}
+.nh .nh-bar > .hw-btn.hw-btn {
+  /* The two are the same width; one with long words may take a little more. */
+  flex: 1 1 0;
+  width: auto;
+  min-height: 54px;
+  flex-direction: row;
+  gap: 8px;
+  padding: 0 6px;
+  /* The same edge on both (the court's is clear), so they are exactly as wide. */
+  border: 1px solid transparent;
+  border-radius: 14px;
+  font-size: 1.1875rem;
+  line-height: 1;
+}
+.nh .nh-bar > .hw-btn.hw-paid {
+  border-color: var(--line);
+}
+.nh .nh-bar > .hw-btn.hw-paid[data-gameday-owed='yes'] {
+  border-color: var(--warn-edge);
+}
+.nh .nh-bar > .hw-btn::before {
+  content: none;
+}
+.nh .nh-bar > .hw-btn .gd-court-ic.gd-court-ic {
+  width: 23px;
+  height: 23px;
+  margin: 0;
+}
+.nh .nh-bar .hw-dollar {
+  font-size: 1.375rem;
+}
+.nh .nh-bar .hw-gear {
+  flex: 0 0 84px;
+}
+.nh .nh-bar .hw-gear .icon-round {
+  width: 100%;
+  height: 54px;
+}
+.nh .hw-gear .icon-round,
+.nh .hw-gear .icon-round::after {
+  border-radius: 14px;
+}
+.nh .hw-gear .icon-round svg {
+  width: 23px;
+  height: 23px;
+}
+.nh .hw-gear .icon-round::before {
+  inset: 0;
+}
+/* The menu is a sheet now, over a dim: the gear stays as it is (the pop-up's dark gear is the old look). */
+.icon-round[aria-haspopup='dialog'][data-game-gear][aria-expanded='true'] {
+  color: var(--ink);
+}
+.icon-round[aria-haspopup='dialog'][data-game-gear][aria-expanded='true']::after {
+  background: var(--fill);
+}
+/* A canceled game: no gray row, its gear top right. The words keep clear of it open or closed, so they never move. */
+.nh .hw-openrow .hw-btns:not(.nh-bar) {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  margin: 0;
+}
+.nh .hw-btns:not(.nh-bar) .hw-gear .icon-round {
+  width: 56px;
+  height: 54px;
+}
+.nh .hw-when:has(> .hw-line) {
+  padding-right: 64px;
+}
+.nh .hw-openrow[data-court='off'] .hw-names {
+  padding-right: 64px;
+}
+.nh .hw-main > .r86-cancel-by {
+  margin-top: 9px;
+}
+.nh .hw-wide {
+  margin-top: 12px;
+}
+
+/* ---------- Opening and closing slides the height ---------- */
+.nh-game {
+  position: relative;
+}
+.nh-game.nh-sliding {
+  overflow: hidden;
+  overflow: clip;
+}
+.nh-ghost.nh-ghost {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  background: var(--surface);
+  pointer-events: none;
+}
+
+/* A 375 px phone: smaller words and a narrower gear, so "Court 13" and "$ 10/11 paid" fit whole. */
+@container pbwide (max-width: 23rem) {
+  .nh .nh-bar {
+    gap: 7px;
+  }
+  .nh .nh-bar > .hw-btn.hw-btn {
+    gap: 6px;
+    padding: 0 4px;
+    font-size: 1.0625rem;
+  }
+  .nh .nh-bar > .hw-btn .gd-court-ic.gd-court-ic {
+    width: 21px;
+    height: 21px;
+  }
+  .nh .nh-bar .hw-dollar {
+    font-size: 1.1875rem;
+  }
+  .nh .nh-bar .hw-gear {
+    flex-basis: 68px;
+  }
+}
+/* Larger text or a very narrow phone: the buttons take a second line. Never cut, never overlapping. */
+@container pbwide (max-width: 19rem) {
+  .nh .nh-bar {
+    flex-wrap: wrap;
+  }
+  .nh .nh-bar .hw-gear {
+    flex: 1 0 60px;
+  }
+}
+@container pbwide (max-width: 13rem) {
+  .nh .hw-row.hw-row {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 8px;
+  }
+  /* The date box is over the words here, so a canceled game's gear sits beside the words, not on the box. */
+  .nh .hw-openrow .hw-btns:not(.nh-bar) {
+    position: static;
+  }
+  .nh .hw-when:has(> .hw-line),
+  .nh .hw-openrow[data-court='off'] .hw-names {
+    padding-right: 0;
+  }
+}
+
+/* ---------- The game menu: a sheet from the bottom of the screen ---------- */
+dialog.sheet.gm-sheet,
+body:has(.tabbar) dialog.sheet.gm-sheet {
+  width: 100%;
+  max-width: 640px;
+  max-height: 88dvh;
+  margin: auto auto 0;
+  border-radius: 26px 26px 0 0;
+  background: var(--gm-bg);
+}
+dialog.sheet:is(.gm-sheet, .cn-sheet) {
+  --gm-bg: var(--surface);
+  --gm-tile: 6%;
+  --gm-group: #1e6a48;
+  --gm-edit: #6a4bb0;
+  --gm-players: #1f6391;
+  --gm-out: #9a5a12;
+  --gm-plain: #55606b;
+  --gm-eye: #0f766e;
+  --gm-list: #8a4a5c;
+}
+:root[data-theme='dark'] dialog.sheet:is(.gm-sheet, .cn-sheet) {
+  --gm-bg: var(--sheet-bg);
+  --gm-tile: 9%;
+  --gm-group: #74d9a6;
+  --gm-edit: #c6b3ff;
+  --gm-players: #8fd0f7;
+  --gm-out: #f2bd70;
+  --gm-plain: #c3ccd6;
+  --gm-eye: #6fd6cc;
+  --gm-list: #efb0c0;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) dialog.sheet:is(.gm-sheet, .cn-sheet) {
+    --gm-bg: var(--sheet-bg);
+    --gm-tile: 9%;
+    --gm-group: #74d9a6;
+    --gm-edit: #c6b3ff;
+    --gm-players: #8fd0f7;
+    --gm-out: #f2bd70;
+    --gm-plain: #c3ccd6;
+    --gm-eye: #6fd6cc;
+    --gm-list: #efb0c0;
+  }
+}
+@media (min-width: 700px) {
+  dialog.sheet.gm-sheet,
+  body:has(.tabbar) dialog.sheet.gm-sheet {
+    margin: auto;
+    border-radius: 26px;
+  }
+}
+.gm-sheet .sheet-head {
+  padding: 31px 20px 10px;
+  border-bottom: 0;
+  background: var(--gm-bg);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.gm-sheet .sheet-head::before {
+  top: 10px;
+  width: 40px;
+  margin-left: -20px;
+}
+.gm-sheet .sheet-head h2 {
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+.gm-sheet .sheet-body {
+  padding: 4px 14px calc(env(safe-area-inset-bottom) + 30px);
+}
+.gm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.gm-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+/* One left over takes the whole row. */
+.gm-tile:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.gm-tile,
+.gm-small,
+.gm-red {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  border: 0;
+  background: color-mix(in srgb, var(--ink) var(--gm-tile), var(--gm-bg));
+  color: var(--ink);
+  font: inherit;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--fast) var(--ease);
+}
+.gm-tile {
+  --c: var(--gm-plain);
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  min-height: 108px;
+  padding: 12px 8px;
+  border-radius: 20px;
+  font-size: 1.0625rem;
+  font-weight: 750;
+  line-height: 1.2;
+}
+.gm-group {
+  --c: var(--gm-group);
+}
+.gm-edit {
+  --c: var(--gm-edit);
+}
+.gm-players {
+  --c: var(--gm-players);
+}
+.gm-out {
+  --c: var(--gm-out);
+}
+.gm-eye {
+  --c: var(--gm-eye);
+}
+.gm-list {
+  --c: var(--gm-list);
+}
+.gm-ico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--c) 15%, var(--gm-bg));
+  color: var(--c);
+}
+.gm svg {
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+.gm-label,
+.gm-line {
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+.gm-line {
+  /* Two or three px closer to the tile's edge than the label, so "Missing Reese's phone #" is one line at 375 px. */
+  max-width: calc(100% + 8px);
+  margin: -4px -4px 0;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+:is(.gm-tile, .gm-small, .gm-red):active {
+  transform: scale(0.97);
+}
+:is(.gm-tile, .gm-small, .gm-red):focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+:is(.gm-tile, .gm-small, .gm-red):is(:disabled, [aria-disabled='true']) {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* Text the group's texts: the same soft gray, one line each. */
+.gm-texts {
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--ink) var(--gm-tile), var(--gm-bg));
+}
+.gm-texts > li + li {
+  border-top: 1px solid color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.gm-text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-height: 56px;
+  padding: 8px 18px;
+  border-radius: 16px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.gm-text:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+.gm-text-name {
+  font-size: 1.0625rem;
+  font-weight: 750;
+  line-height: 1.2;
+}
+.gm-text-who {
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  line-height: 1.25;
+}
+.gm-ready {
+  font-weight: 700;
+}
+
+/* The bottom row. */
+.gm-foot {
+  display: flex;
+  gap: 10px;
+  margin-top: 4px;
+}
+.gm-red {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 58px;
+  gap: 16px;
+  padding: 8px 12px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--danger-fg) 11%, var(--gm-bg));
+  color: var(--danger-fg);
+  font-size: 1.125rem;
+  font-weight: 650;
+}
+.gm-small {
+  flex: 0 0 108px;
+  flex-direction: column;
+  gap: 5px;
+  min-height: 68px;
+  padding: 8px 4px;
+  border-radius: 16px;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+/* A way out for a keyboard or a screen reader (a finger taps outside or drags the sheet down). */
+.gm-x {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.gm-x:focus-visible {
+  position: static;
+  width: auto;
+  height: auto;
+  min-height: 44px;
+  overflow: visible;
+  clip-path: none;
+  border-radius: 14px;
+  background: var(--fill);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+}
+/* Very large text: one tile across. */
+@media (max-width: 17rem) {
+  .gm-tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .gm-foot {
+    flex-direction: column;
+  }
+  .gm-small {
+    flex-basis: auto;
+  }
+  .gm-red {
+    flex-basis: auto;
+  }
+}
+
+/* ---------- Cancel note: a small card near the top, so a phone's keyboard never covers it ---------- */
+dialog.sheet.cn-sheet,
+body:has(.tabbar) dialog.sheet.cn-sheet,
+html[data-kb] dialog.sheet.cn-sheet,
+html[data-kb] body:has(.tabbar) dialog.sheet.cn-sheet {
+  width: calc(100% - 24px);
+  max-width: 616px;
+  max-height: calc(100dvh - 10vh - var(--kb, 0px) - 12px);
+  margin: calc(env(safe-area-inset-top, 0px) + 10vh) auto auto;
+  border-radius: 22px;
+  background: var(--gm-bg);
+}
+.cn-sheet .sheet-head {
+  padding: 20px 20px 14px;
+  border-bottom: 0;
+  background: var(--gm-bg);
+}
+.cn-sheet .sheet-head::before {
+  content: none;
+}
+.cn-sheet .sheet-head h2 {
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+.cn-sheet .sheet-body {
+  padding: 0 14px 14px;
+}
+.cn-sheet input.cn-box {
+  min-height: 52px;
+  font-size: 1.125rem;
+}
+.cn-save {
+  width: 100%;
+  min-height: 54px;
+  margin-top: 22px;
+}

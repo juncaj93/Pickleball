@@ -930,7 +930,7 @@ function SessionsSection({ ctx }: { ctx: AdminCtx }) {
           {b.items[0].kind === 'tour' ? (
             tourRow
           ) : (
-            <div className="card hw-week" data-week-card>
+            <div className={`card hw-week${ctx.d.newHome ? ' nh' : ''}`} data-week-card>
               {b.items.map(
                 (it) =>
                   it.kind === 'game' && (

@@ -162,9 +162,9 @@ async function check(name, fn) {
       await page.getByRole('button', { name: /^Settings/ }).or(page.getByRole('tab', { name: /^Settings/ })).first().click();
       const sec = page.locator('details[data-section="switches"]');
       await sec.locator('summary').first().click();
-      // (Zip 208's "Credit to next game" and Zip 204's "Deadline notes" are newer and sit on top.)
+      // (Zip 215's "New admin Home", Zip 208's "Credit to next game" and Zip 204's "Deadline notes" are newer and sit on top.)
       const rows = await sec.locator('[data-row]').evaluateAll((els) => els.map((e) => e.getAttribute('data-row')));
-      assert(rows[2] === 'autoFinalizeAll', rows.slice(0, 3).join(', '));
+      assert(rows[3] === 'autoFinalizeAll', rows.slice(0, 4).join(', '));
       const first = sec.locator('[data-row="autoFinalizeAll"]');
       await first.scrollIntoViewIfNeeded();
       await page.screenshot({ path: path.join(SHOTS, 'F.png') });

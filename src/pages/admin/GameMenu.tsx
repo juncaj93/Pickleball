@@ -19,6 +19,98 @@ import { QUICK_MIN_IN } from '../../../shared/quickTourney';
 import { EditGameForm } from './onTap';
 import { Setup } from './QuickTourney';
 import { crOn } from './CourtReserveCards';
+import { GameSheet } from './GameSheet';
+
+/**
+ * What a game's gear offers and what each thing does: the one list of rules for the pop-up below and for Zip 215's sheet of tiles
+ * (GameSheet.tsx). A tap closes the menu first (the caller), then runs one of these.
+ */
+export function useGameActions(ctx: AdminCtx, s: AdminSessionView) {
+  const tz = ctx.d.group.timezone;
+  const day = formatShortDate(s.startsAt, tz);
+  const items = sessionTexts(ctx.d, s, Date.parse(ctx.d.now));
+  const playersReach = confirmedReach(ctx.d, s, false);
+  const offerQuick = ctx.d.quickTourney === true && s.status !== 'canceled' && !s.state.flags.past && !s.finalized && s.confirmedCount >= QUICK_MIN_IN && !ctx.d.quick?.some((q) => q.sessionId === s.id);
+  const canceled = s.state.flags.canceled;
+  // The new layout (ADMIN_V2): take a canceled game off the player screen, or put it back. It only hides: nothing is deleted.
+  const hidden = s.hiddenFromPlayers === true;
+  const instantAct = useAction();
+  const toggleHidden = async () => {
+    return void (await instantAct.run(
+        () => api('POST', `/api/admin/sessions/${s.id}/hide`, { hidden: !hidden }),
+        hidden ? `${day} shows on the player screen again` : `${day} is off the player screen. Money and history are untouched.`,
+        { key: `hide:${s.id}`, patch: (d) => ({ ...d, sessions: d.sessions.map((x) => (x.id === s.id ? { ...x, hiddenFromPlayers: !hidden } : x)) }), what: hidden ? 'Show on player screen' : 'Remove from player screen' },
+      ));
+  };
+
+  // Zip 121 auto-in (Alex, Dec 3; only while the CourtReserve sync is on): he is in every game by himself. His one way out of THIS game is here:
+  // "I'm out, keep game" takes him off its roster only (the game and its court stay as they are; no late fee, no credit change, no Telegram). While
+  // he is out, a small "Back in". Nothing about it on the card or the row. A game still to come only.
+  const me = ctx.d.me;
+  const autoIn = crOn(ctx.d) && !!me && !canceled && !s.state.flags.started && !s.state.flags.past && !s.finalized;
+  const meIn = !!me && s.roster.some((r) => r.playerId === me.id && r.status === 'confirmed');
+  const seatAct = useAction();
+  // Zip 151: he is off the roster the moment he taps (as before); then the "You're out" sheet offers the two texts. Closing it without texting is fine.
+  const outKeepCourt = () =>
+    void seatAct
+      .run(() => api('POST', `/api/admin/sessions/${s.id}/me`, { in: false, keepCourt: true }), `You’re out of ${day}. The game and the court stay as they are.`, { key: `seat:${s.id}` })
+      .then((ok) => {
+        if (ok) ctx.open('you_out', s.id);
+      });
+  const backIn = () => void seatAct.run(() => api('POST', `/api/admin/sessions/${s.id}/me`, { in: true }), `You’re back in for ${day}`, { key: `seat:${s.id}` });
+
+  // Zip 200: the backup for a booking the calendar did not bring in. Only while this game is missing its booking (not booked, booking open,
+  // still to come). The same court-status call the old Not booked | Booked control used; the save waits 5 seconds for Undo.
+  const { canceled: off, started, past, bookingWindowOpen } = s.state.flags;
+  const missing = !s.finalized && courtStatus({ ...s, canceled: off, started, past, bookingOpen: bookingWindowOpen }, tz).kind === 'needs';
+  const bookAct = useAction();
+  const markBooked = () =>
+    void bookAct.run(() => api('POST', `/api/admin/sessions/${s.id}/court-status`, { status: 'booked' }), 'Court booked', {
+      key: `court:${s.id}`,
+      patch: (d) => ({ ...d, sessions: d.sessions.map((x) => (x.id === s.id ? { ...x, bookingStatus: 'booked' as const } : x)) }),
+      what: 'Mark booked',
+      undo: true,
+    });
+
+  // Round 2 (ADMIN_R2): the holiday note's Undo lives here, not on the card.
+  const undoHours = async () => {
+    return void (await instantAct.run(() => api('POST', `/api/admin/sessions/${s.id}/holiday-hours`, { ok: false }), 'Undone', { key: `hours:${s.id}`, what: 'Undo hours' }));
+  };
+
+  // The Money page rework: Hide from list. A canceled game always has it (blocked while anything about its money is open); other games only
+  // when they can be hidden.
+  const hideRow = ctx.d.moneyRework === true && s.hiddenFromList !== true && s.hiddenFromHome !== true && (canHide(s) || canceled);
+  return {
+    day,
+    items,
+    /** Text the players: null while late fees are off (no such row then). */
+    playersReach: ctx.d.lateFees === true ? playersReach : null,
+    canceled,
+    hidden,
+    missing,
+    markBooked,
+    /** The organizer's own seat in this game: 'in', 'out', or null for no row. */
+    seat: autoIn ? ((meIn ? 'in' : 'out') as 'in' | 'out') : null,
+    seatBusy: seatAct.busy,
+    outKeepCourt,
+    backIn,
+    offerQuick,
+    hoursOk: !!s.holiday && !!s.holidayHoursOk,
+    undoHours: () => void undoHours(),
+    toggleHidden: () => void toggleHidden(),
+    /** 'ask' asks first; 'blocked' says why not. */
+    hideFromList: hideRow ? ((canHide(s) ? 'ask' : 'blocked') as 'ask' | 'blocked') : null,
+    hideBlockedLine: OPEN_MONEY_LINE[openMoneyOf(s) ?? 'held'],
+    /** Cancel game / Reopen game cannot be tapped. */
+    cancelOff: s.state.flags.started || s.courtState === 'not_opened',
+  };
+}
+
+/** Files a menu's sheets need, asked for as the gear opens. */
+export function warmGameSheets(offerQuick: boolean) {
+  if (offerQuick) void Setup.load().catch(() => undefined);
+  void EditGameForm.load().catch(() => undefined);
+}
 
 /**
  * The gear's small pop-up, anchored next to the gear (not a full sheet):
@@ -28,7 +120,12 @@ import { crOn } from './CourtReserveCards';
  * it is open, live refreshes wait so it never closes under a finger.
  */
 export function GameMenu({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
-  const tz = ctx.d.group.timezone;
+  return ctx.d.newHome ? <GameSheet ctx={ctx} s={s} /> : <GamePopup ctx={ctx} s={s} />;
+}
+
+function GamePopup({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
+  const act = useGameActions(ctx, s);
+  const { day, items, canceled, offerQuick } = act;
   const [open, setOpen] = useState(false);
   const [texts, setTexts] = useState(false);
   const [opened, setOpened] = useState<string | null>(null);
@@ -40,9 +137,6 @@ export function GameMenu({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
   const [place, setPlace] = useState<'down' | 'up' | 'sheet'>('down');
   const gear = useRef<HTMLButtonElement>(null);
   const menuId = `menu-${s.id}`;
-  const day = formatShortDate(s.startsAt, tz);
-  const items = sessionTexts(ctx.d, s, Date.parse(ctx.d.now));
-  const playersReach = confirmedReach(ctx.d, s, false);
 
   // Motion: the pop-up fades out fast (about 90 ms) instead of vanishing. Its content and place are kept until then
   // (they are reset when it opens again), and it takes no taps while it fades.
@@ -62,10 +156,8 @@ export function GameMenu({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
     setOpen(false);
     if (refocus) gear.current?.focus({ preventScroll: true });
   };
-  const offerQuick = ctx.d.quickTourney === true && s.status !== 'canceled' && !s.state.flags.past && !s.finalized && s.confirmedCount >= QUICK_MIN_IN && !ctx.d.quick?.some((q) => q.sessionId === s.id);
   const openMenu = () => {
-    if (offerQuick) void Setup.load().catch(() => undefined);
-    void EditGameForm.load().catch(() => undefined);
+    warmGameSheets(offerQuick);
     clearTimeout(fadeTimer.current);
     setFading(false);
     setTexts(false);
@@ -156,52 +248,6 @@ export function GameMenu({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
     close(false);
     fn();
   };
-  const canceled = s.state.flags.canceled;
-  // The new layout (ADMIN_V2): take a canceled game off the player screen, or put it back. It only hides: nothing is deleted.
-  const hidden = s.hiddenFromPlayers === true;
-  const instantAct = useAction();
-  const toggleHidden = async () => {
-    return void (await instantAct.run(
-        () => api('POST', `/api/admin/sessions/${s.id}/hide`, { hidden: !hidden }),
-        hidden ? `${day} shows on the player screen again` : `${day} is off the player screen. Money and history are untouched.`,
-        { key: `hide:${s.id}`, patch: (d) => ({ ...d, sessions: d.sessions.map((x) => (x.id === s.id ? { ...x, hiddenFromPlayers: !hidden } : x)) }), what: hidden ? 'Show on player screen' : 'Remove from player screen' },
-      ));
-  };
-
-  // Zip 121 auto-in (Alex, Dec 3; only while the CourtReserve sync is on): he is in every game by himself. His one way out of THIS game is here:
-  // "I'm out, keep game" takes him off its roster only (the game and its court stay as they are; no late fee, no credit change, no Telegram). While
-  // he is out, a small "Back in". Nothing about it on the card or the row. A game still to come only.
-  const me = ctx.d.me;
-  const autoIn = crOn(ctx.d) && !!me && !canceled && !s.state.flags.started && !s.state.flags.past && !s.finalized;
-  const meIn = !!me && s.roster.some((r) => r.playerId === me.id && r.status === 'confirmed');
-  const seatAct = useAction();
-  // Zip 151: he is off the roster the moment he taps (as before); then the "You're out" sheet offers the two texts. Closing it without texting is fine.
-  const outKeepCourt = () =>
-    void seatAct
-      .run(() => api('POST', `/api/admin/sessions/${s.id}/me`, { in: false, keepCourt: true }), `You’re out of ${day}. The game and the court stay as they are.`, { key: `seat:${s.id}` })
-      .then((ok) => {
-        if (ok) ctx.open('you_out', s.id);
-      });
-  const backIn = () => void seatAct.run(() => api('POST', `/api/admin/sessions/${s.id}/me`, { in: true }), `You’re back in for ${day}`, { key: `seat:${s.id}` });
-
-  // Zip 200: the backup for a booking the calendar did not bring in. Only while this game is missing its booking (not booked, booking open,
-  // still to come). The same court-status call the old Not booked | Booked control used; the save waits 5 seconds for Undo.
-  const { canceled: off, started, past, bookingWindowOpen } = s.state.flags;
-  const missing = !s.finalized && courtStatus({ ...s, canceled: off, started, past, bookingOpen: bookingWindowOpen }, tz).kind === 'needs';
-  const bookAct = useAction();
-  const markBooked = () =>
-    void bookAct.run(() => api('POST', `/api/admin/sessions/${s.id}/court-status`, { status: 'booked' }), 'Court booked', {
-      key: `court:${s.id}`,
-      patch: (d) => ({ ...d, sessions: d.sessions.map((x) => (x.id === s.id ? { ...x, bookingStatus: 'booked' as const } : x)) }),
-      what: 'Mark booked',
-      undo: true,
-    });
-
-  // Round 2 (ADMIN_R2): the holiday note's Undo lives here, not on the card.
-  const undoHours = async () => {
-    return void (await instantAct.run(() => api('POST', `/api/admin/sessions/${s.id}/holiday-hours`, { ok: false }), 'Undone', { key: `hours:${s.id}`, what: 'Undo hours' }));
-  };
-
   const menu = (
     <div
       ref={pop}
@@ -237,14 +283,14 @@ export function GameMenu({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
           )}
           {/* Zip 151: no sheet. A link that opens Messages with a BLANK text to the players confirmed in this game (confirmedReach: never the
               organizer, the waitlist, hidden players or the whole group). Still gated on LATE_FEES (ctx.d.lateFees), as before. */}
-          {ctx.d.lateFees === true &&
-            (playersReach.phones.length > 0 ? (
+          {act.playersReach &&
+            (act.playersReach.phones.length > 0 ? (
               <>
-                <a role="menuitem" className="menu-row" data-players-text-menu href={smsHref(playersReach.phones, '', isIOS)}>
+                <a role="menuitem" className="menu-row" data-players-text-menu href={smsHref(act.playersReach.phones, '', isIOS)}>
                   <MessageIcon />
                   Text the players
                 </a>
-                {playersReach.missing.length > 0 && <div className="small missing-numbers pt-note">Missing numbers: {playersReach.missing.join(', ')}</div>}
+                {act.playersReach.missing.length > 0 && <div className="small missing-numbers pt-note">Missing numbers: {act.playersReach.missing.join(', ')}</div>}
               </>
             ) : (
               <>
@@ -253,7 +299,7 @@ export function GameMenu({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
                   Text the players
                 </button>
                 <div className="small muted pt-note" id={`${menuId}-players`}>
-                  {playersReach.count === 0 ? 'No other players are in this game.' : 'No numbers saved for the players in this game.'}
+                  {act.playersReach.count === 0 ? 'No other players are in this game.' : 'No numbers saved for the players in this game.'}
                 </div>
               </>
             ))}
@@ -263,20 +309,20 @@ export function GameMenu({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
               Edit game
             </button>
           )}
-          {missing && (
-            <button role="menuitem" className="menu-row" data-mark-booked onClick={pick(markBooked)}>
+          {act.missing && (
+            <button role="menuitem" className="menu-row" data-mark-booked onClick={pick(act.markBooked)}>
               <CheckIcon />
               Mark booked
             </button>
           )}
-          {autoIn &&
-            (meIn ? (
-              <button role="menuitem" className="menu-row" data-auto-out disabled={seatAct.busy} onClick={pick(outKeepCourt)}>
+          {act.seat &&
+            (act.seat === 'in' ? (
+              <button role="menuitem" className="menu-row" data-auto-out disabled={act.seatBusy} onClick={pick(act.outKeepCourt)}>
                 <OutIcon />
                 I'm out, keep game
               </button>
             ) : (
-              <button role="menuitem" className="menu-row menu-small" data-auto-back disabled={seatAct.busy} onClick={pick(backIn)}>
+              <button role="menuitem" className="menu-row menu-small" data-auto-back disabled={act.seatBusy} onClick={pick(act.backIn)}>
                 <BackIcon />
                 Back in
               </button>
@@ -296,23 +342,23 @@ export function GameMenu({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
               Players
             </button>
           )}
-          {s.holiday && s.holidayHoursOk && (
-            <button role="menuitem" className="menu-row" data-holiday-undo onClick={pick(() => void undoHours())}>
+          {act.hoursOk && (
+            <button role="menuitem" className="menu-row" data-holiday-undo onClick={pick(act.undoHours)}>
               <UndoIcon />
               Undo hours confirmed
             </button>
           )}
           {canceled && (
-            <button role="menuitem" className="menu-row" data-hide-game onClick={pick(() => void toggleHidden())}>
+            <button role="menuitem" className="menu-row" data-hide-game onClick={pick(act.toggleHidden)}>
               <HideIcon />
-              {hidden ? 'Show on player screen again' : 'Remove from player screen'}
+              {act.hidden ? 'Show on player screen again' : 'Remove from player screen'}
             </button>
           )}
           {/* The Money page rework: Hide from list. It takes the game off Home and off every player screen (Zip 214); "Remove from player
               screen" above never hides it from the list. A canceled game always has the row: grayed out with one line while anything about its
               money is still open. Other games only get it when they can be hidden. */}
-          {ctx.d.moneyRework === true && s.hiddenFromList !== true && s.hiddenFromHome !== true && (canHide(s) || canceled) && (
-            canHide(s) ? (
+          {act.hideFromList && (
+            act.hideFromList === 'ask' ? (
               <button role="menuitem" className="menu-row" data-hide-from-list onClick={pick(() => setAskHide(true))}>
                 <HideIcon />
                 Hide from list
@@ -324,7 +370,7 @@ export function GameMenu({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
                   Hide from list
                 </button>
                 <div className="menu-note" id={`${menuId}-money`} data-hide-blocked-note>
-                  {OPEN_MONEY_LINE[openMoneyOf(s) ?? 'held']}
+                  {act.hideBlockedLine}
                 </div>
               </>
             )
@@ -332,7 +378,7 @@ export function GameMenu({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
           <button
             role="menuitem"
             className="menu-row danger"
-            disabled={s.state.flags.started || s.courtState === 'not_opened'}
+            disabled={act.cancelOff}
             onClick={pick(() => ctx.open('cancel', s.id))}
           >
             <CancelIcon />
@@ -364,7 +410,7 @@ export function GameMenu({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
 
 const ICON = { viewBox: '0 0 24 24', width: 20, height: 20, fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true } as const;
 
-function EditIcon() {
+export function EditIcon() {
   return (
     <svg {...ICON}>
       <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z" />
@@ -373,7 +419,7 @@ function EditIcon() {
   );
 }
 /** The site's trophy (src/AlertCard.tsx), as a menu icon. */
-function TrophyIcon() {
+export function TrophyIcon() {
   return (
     <svg {...ICON}>
       <path d="M7.5 4h9v5a4.5 4.5 0 0 1-9 0V4z" />
@@ -381,7 +427,7 @@ function TrophyIcon() {
     </svg>
   );
 }
-function PeopleSmallIcon() {
+export function PeopleSmallIcon() {
   return (
     <svg {...ICON}>
       <circle cx="9" cy="8" r="3.2" />
@@ -407,7 +453,7 @@ function UndoIcon() {
   );
 }
 /** A person stepping out of a door. */
-function OutIcon() {
+export function OutIcon() {
   return (
     <svg {...ICON}>
       <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" />
@@ -417,7 +463,7 @@ function OutIcon() {
   );
 }
 /** An arrow going back in. */
-function BackIcon() {
+export function BackIcon() {
   return (
     <svg {...ICON}>
       <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" />
@@ -426,14 +472,14 @@ function BackIcon() {
     </svg>
   );
 }
-function CheckIcon() {
+export function CheckIcon() {
   return (
     <svg {...ICON}>
       <path d="m5 12.5 4.5 4.5L19 7.5" />
     </svg>
   );
 }
-function CancelIcon() {
+export function CancelIcon() {
   return (
     <svg {...ICON}>
       <circle cx="12" cy="12" r="9" />

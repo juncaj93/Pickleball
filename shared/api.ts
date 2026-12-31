@@ -899,6 +899,10 @@ export interface AdminDashboard {
   autoDone?: HouseCard[];
   /** Zip 188 "Auto finalize": its Settings row, only while on. */
   autoFinalizeForAll?: true;
+  /** Zip 215 (server/newHome.ts): draw the new admin Home (cards and game menu) for this request. Missing: the old look. */
+  newHome?: true;
+  /** Zip 215: the "New admin Home" Settings row is on for everyone. */
+  newHomeForAll?: true;
   /** Zip 204 (server/deadlineNote.ts): the "Deadline notes" Settings row is on for everyone. */
   deadlineNotesForAll?: true;
   /** Zip 208 "Credit to next game" (server/creditNext.ts): its Settings row is on. */
