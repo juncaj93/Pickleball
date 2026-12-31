@@ -132,6 +132,25 @@ describe('money that has left since', () => {
   });
 });
 
+describe('money Finalize gave back before a guest was added', () => {
+  it('cashed out, then other credit used, reopened and canceled: all $16 came back, not $13', async () => {
+    const w = await ready();
+    const sid = w.g[0];
+    await w.join(sid, ...FIVE);
+    await w.markPaid(sid, 'Blair');
+    expect(await w.finalize(sid)).toBe(1100);
+    await w.guest(sid, 'Blair', 'Sam');
+    await w.cashOut('Blair', 300);
+    await w.credit('Blair', 500);
+    await w.useCredit('Blair');
+    expect((await w.organizer.call('POST', `/api/admin/sessions/${sid}/reopen`, {})).status).toBe(200);
+    await w.cancel();
+    // The game has been played by now, so there is no player card left: the organizer's row and the balance.
+    expect(await w.back('Blair')).toBe(1600);
+    expect(w.pot('Blair')).toBe(1600);
+  });
+});
+
 describe('what did not change', () => {
   it('paid and canceled: $14; still listed after it is cashed out (it did come back)', async () => {
     const w = await ready();

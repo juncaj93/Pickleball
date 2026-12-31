@@ -206,7 +206,8 @@ export function seatCredit(rows: CreditRow[], sessionId: string, playerId: strin
   let replayed: number | undefined;
   const cameBack = () => {
     if (replayed === undefined) {
-      const r = replayCredit(rows.filter((x) => !(x.reason === 'final_kept' && x.sessionId === sessionId)), playerId, sessionId);
+      // This game's 'final_kept' stays in the pot (a cash out may have used it) but is not counted as the seat's, as before.
+      const r = replayCredit(rows.map((x) => (x.reason === 'final_kept' && x.sessionId === sessionId ? { ...x, sessionId: null } : x)), playerId, sessionId);
       replayed = r.now || r.gone;
     }
     return replayed;
