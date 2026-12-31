@@ -3067,12 +3067,16 @@ export function ScheduleRow({
               </p>
             ))}
           {/* Only for someone who was in the game: nobody else paid for it. */}
-          {s.canceled && inSession && mine.lateFee?.kind === 'canceled_late' ? (
+          {s.canceled && inSession && mine.lateFee?.kind === 'canceled_late' && (
             <p className="sched-sub" data-late-fee>
               Canceled late. {mine.lateFee.oweCents > 0 ? `You still owe ${formatPrice(mine.lateFee.oweCents)}.` : `Your ${formatPrice(mine.lateFee.priceCents ?? viewFlat(s, g.group.priceCents))} stays on this game.`}
             </p>
-          ) : (
-            s.canceled && inSession && mine.paymentStatus !== 'not_applicable' && <p className="sched-sub">If you paid, it’s now your credit.</p>
+          )}
+          {/* Zip 213: for anyone whose money on this game is credit now, still signed up or not. Never on the saved copy (money). */}
+          {s.canceled && !!s.canceledCreditCents && (
+            <p className="sched-sub" data-canceled-credit>
+              Your {formatPrice(s.canceledCreditCents)} is now credit.
+            </p>
           )}
 
           {s.extra && <span className="sr-only">Extra game</span>}

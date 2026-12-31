@@ -167,7 +167,7 @@ export const SESSION_FIELDS: Fields<Session> = {
   id: KEEP, startsAt: KEEP, endsAt: KEEP, canceled: KEEP, cancelReason: KEEP, court: KEEP, court2: KEEP, courts: KEEP, started: KEEP,
   bookingStatus: KEEP, venueName: KEEP, confirmed: KEEP, openSpots: KEEP, countText: KEEP, atLimit: KEEP, waitlist: OLD, full: OLD, joinAs: OLD,
   holiday: KEEP, courtState: KEEP, extra: KEEP, note: KEEP, bookingOpen: KEEP, bookingOpensAt: KEEP, past: KEEP, finalized: MONEY,
-  shortGame: MONEY, confirmationOpen: KEEP, dropCutoffAt: KEEP, mine: KEEP, timeAsk: KEEP,
+  canceledCreditCents: MONEY, shortGame: MONEY, confirmationOpen: KEEP, dropCutoffAt: KEEP, mine: KEEP, timeAsk: KEEP,
 };
 export const CONFIRMED_FIELDS: Fields<Session['confirmed'][number]> = { name: KEEP, attendanceConfirmed: KEEP, guestOf: KEEP };
 export const MINE_FIELDS: Fields<Mine> = {

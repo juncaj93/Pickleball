@@ -645,6 +645,13 @@ SPEED GUARD (Zip 143, Dec 9): `npm test` fails if admin Home goes above 3 databa
 ## Canceled games (Zip 199, Alex, Dec 26, 2026)
 - A canceled game shows only "Canceled - reason" (or only "Canceled"), never the comment it had, on player and organizer screens. The comment stays saved and returns if the game is brought back (server/views.ts).
 
+## "Your $14 is now credit." on a canceled game (Zip 213, Alex, Dec 30, 2026; the code is the truth: shared/credit.ts canceledCreditCents)
+- Under "Canceled", for every player whose money on that game is credit now: still signed up, backed out, or removed by Alex. It replaces "If you paid, it’s now your credit." on the card. Nothing came back: no line.
+- The amount is that player's own, from the credit records of that game (never worked out from the price, never their total): guest spots and credit they had used on it included. The same money after a drop and a rejoin counts once.
+- Never claimed: a late fee that stays on the game ("Canceled late. ..." stays as it is; with the fee split, only the part that came back), an I paid nobody confirmed (the line appears once Alex confirms), credit taken back with Undo or Unmark, and money cashed out since (older credit is counted as cashed out first). Credit spent on another game since still counts.
+- The texts Alex sends the group keep "If you paid". Money records and admin screens are unchanged.
+- The instant first view never carries an amount: it holds the line's room and the sentence appears with the fresh answer.
+
 ## Admin holiday tag, Add someone, Edit and Add game (Zip 200, Alex, Dec 28, 2026)
 - A confirmed holiday on admin Home is a small grey outlined tag ("New Year's Eve", no check mark) at the right end of the names line. Too long to share the line, or no names line (canceled): its own line, right aligned. A screen reader still hears "venue hours confirmed". The unconfirmed "hours confirmed? Yes" question is as before. The game's own comment still shows, even if it says nearly the same.
 - Players sheet: "Add someone" is one bar, closed every time the sheet opens. Open: names only, 4 across, a long name takes two cells and is never cut off, and "Most games ⇅" / "A to Z ⇅" sits beside the bar (default Most games, from players[].played; no new reads). It closes after adding. "Add N players" stays on screen. "Add a guest" is unchanged.

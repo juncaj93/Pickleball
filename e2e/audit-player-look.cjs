@@ -809,9 +809,11 @@ async function main() {
     assert(after <= before, `${before} -> ${after}`);
     await ctx.close();
   });
-  await check('canceled with a reason: "Canceled - Thanksgiving", "If you paid, it\'s now your credit.", no controls', async () => {
+  await check('canceled with a reason: "Canceled - Thanksgiving", no controls; only the one who paid reads "Your $14 is now credit."', async () => {
     const c = fact('Ryan', S[8]);
-    assert(c.off && c.status === 'Canceled - Thanksgiving' && /If you paid, it’s now your credit\./.test(c.text) && btns(c).length === 0, c.text);
+    assert(c.off && c.status === 'Canceled - Thanksgiving' && !/credit/i.test(c.text) && btns(c).length === 0, c.text);
+    const paid = fact('Sam', S[8]);
+    assert(/Your \$14 is now credit\./.test(paid.text) && !/If you paid/.test(paid.text) && btns(paid).length === 0, paid.text);
   });
   await check('canceled with a 40-character reason: whole reason shows, inside the card, at 320 px light and dark', async () => {
     for (const tag of ['320px light', '320px dark']) {

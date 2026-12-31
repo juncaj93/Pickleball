@@ -27,6 +27,8 @@ export interface PlayerSessionView {
   canceled: boolean;
   /** Why the organizer canceled (up to 40 characters), or null. Only set for a canceled game. */
   cancelReason: string | null;
+  /** Zip 213: this player's own money on a canceled game that is credit now (shared/credit.ts canceledCreditCents). Missing: none, no line. */
+  canceledCreditCents?: number;
   /** Zip 14 "Game day card" (server/gameDay.ts): the court, 1 to 16. Only while the switch is on for this screen AND a court is set; missing otherwise. */
   court?: number;
   /** Zip 172: the second court of a 2-court game (1 to 16). Only with `court` (same switch) and only once both are set; missing otherwise. */

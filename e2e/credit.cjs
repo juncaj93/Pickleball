@@ -332,7 +332,7 @@ async function main() {
       assert((await page.locator('[data-credit-line], [data-credit-pop]').count()) === 0, 'credit line or pop-up');
       assert((await page.locator('[data-use-credit]').count()) === 0, 'use credit');
       const t = squash(await page.locator('body').innerText());
-      assert(!/credit/i.test(t.replace(/If \d+ play, you get \$\d+ back as credit\./g, '').replace(/If you paid, it’s now your credit\./g, '')), t.slice(0, 300));
+      assert(!/credit/i.test(t.replace(/If \d+ play, you get \$\d+ back as credit\./g, '')), t.slice(0, 300));
       const raw = await (await ctx.request.get(BASE + '/api/group')).text();
       assert(!/creditLedger|keptAsCredit|potCredit|refundRequests|Mitchel-K/.test(raw), 'API leaks it');
       assert(/"balanceCents":0/.test(raw), "own credit should be $0");

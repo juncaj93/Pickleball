@@ -104,7 +104,7 @@ async function lateFeeClearsFor(ctx: Ctx, groupId: string, playerId: string): Pr
   return out;
 }
 import { REVEAL_OVER_HOLD_MS } from '../shared/reveal';
-import { NO_SEAT_CREDIT, potBalance, type SeatCredit, seatCredit, usableCredit, visibleEntries } from '../shared/credit';
+import { canceledCreditCents, NO_SEAT_CREDIT, potBalance, type SeatCredit, seatCredit, usableCredit, visibleEntries } from '../shared/credit';
 import { owedOf, seatOf } from './owed';
 import { cashOutOffer, cashOutOfferRead, cashOutOfferRow, ledgerRead, loadLedger, loadPendingRequests, moneyPicture, moneyPictureFirstReads, pendingRequestsRead, tourFields, tourNamesOf, tourNamesRead } from './credit';
 import { hiddenGameIdsRead } from './hideGame';
@@ -378,7 +378,10 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
       const shown = until && view.mine ? { ...view, mine: { ...view.mine, verifying: true as const, ...(takeBackOpen(until, ctx.nowMs) ? { takeBackUntil: until } : {}) } } : view;
       // Zip 172: the second court of a 2-court game, under the same switch (only once the first court is set too).
       const court2 = court !== null && s.courts === 2 ? courtOrNull(s.court2) : null;
-      return court !== null ? { ...shown, court, ...(court2 !== null ? { court2 } : {}) } : shown;
+      const courted = court !== null ? { ...shown, court, ...(court2 !== null ? { court2 } : {}) } : shown;
+      // Zip 213: what of their money on a canceled game is credit now, from the ledger rows already loaded (no extra read).
+      const creditedCents = s.status === 'canceled' && me && !meIsOrganizer ? canceledCreditCents(ledger, me.id, s.id) : 0;
+      return creditedCents > 0 ? { ...courted, canceledCreditCents: creditedCents } : courted;
     });
   const payDue = payDueOf(owed, tz, ctx.nowMs);
   // The game the shares ride on ("$17 due"): the same rule the organizer's rows use (extRideOn).

@@ -209,6 +209,59 @@ export function seatCredit(rows: CreditRow[], sessionId: string, playerId: strin
   };
 }
 
+/**
+ * Zip 213 ("Your $14 is now credit."): how much of this player's money on one canceled game is credit now. Read from their own credit entries,
+ * never worked out from the price. It counts cash that became a credit entry for this game, and credit they had used on it that went back to
+ * the pot; the same money after a drop, a rejoin and a cancel counts once. Money that stayed (a late fee, an I paid nobody confirmed) made no
+ * entry, so it is not counted. What they have cashed out since (or the organizer took off by hand) is left out, oldest credit first. Credit
+ * they have spent on another game since still counts: it did become credit.
+ */
+export function canceledCreditCents(rows: CreditRow[], playerId: string, sessionId: string): number {
+  const mine = rows.filter((r) => r.playerId === playerId);
+  // This game's moves in the order they happened. At one moment: credit going back first, then cash coming back, then credit going on.
+  const moves = mine
+    .filter((r) => r.sessionId === sessionId && r.reason !== 'cash')
+    .flatMap((r) => {
+      if (r.kind === 'kept') return r.endedAt ? [] : [{ at: r.createdAt, order: 1, move: 'came', row: r }];
+      if (r.kind !== 'used') return [];
+      const on = { at: r.createdAt, order: 2, move: 'on', row: r };
+      if (!r.endedAt) return [on];
+      // 'back': it left with the seat (a drop, a cancel). 'off': the use itself was taken back (Undo, Unmark).
+      const move = r.endedReason === 'dropped' || r.endedReason === 'canceled' ? 'back' : 'off';
+      return [on, { at: r.endedAt, order: r.endedAt === r.createdAt ? 3 : 0, move, row: r }];
+    })
+    .sort((a, b) => a.at.localeCompare(b.at) || a.order - b.order);
+  let back = 0;
+  let since: string | null = null;
+  // Of each use, how much was money that had already come back from this same game.
+  const again = new Map<string, number>();
+  for (const { at, move, row } of moves) {
+    if (move === 'on') {
+      const reused = Math.min(back, row.cents);
+      again.set(row.id, reused);
+      back -= reused;
+    } else if (move === 'off') back += again.get(row.id) ?? 0;
+    else {
+      since ??= at;
+      back += row.cents;
+    }
+  }
+  if (since === null || back <= 0) return 0;
+  const from = since;
+  let older = mine.filter((r) => r.createdAt < from && !(r.endedAt && r.endedAt < from)).reduce((sum, r) => sum + potEffect(r), 0);
+  let left = back;
+  let gone = 0;
+  for (const r of live(mine)) {
+    if (r.createdAt < from || r.sessionId === sessionId || r.kind === 'kept' || r.reason === 'cash') continue;
+    const fromOlder = Math.max(0, Math.min(older, r.cents));
+    older -= fromOlder;
+    const fromThis = Math.min(left, r.cents - fromOlder);
+    left -= fromThis;
+    if (r.kind === 'refunded' || r.reason === 'adjusted') gone += fromThis;
+  }
+  return back - gone;
+}
+
 /** Credit spent on each unpaid or paid seat, keyed `${sessionId}:${playerId}`. */
 export function usedBySeat(rows: CreditRow[]): Map<string, number> {
   const out = new Map<string, number>();
