@@ -11391,3 +11391,14 @@ Time Travel bookmark 000044a2-00000000-0000514c-aa8cfe909b382014c35e75e814143ef1
 - Site 86298553-c571-409d-88b5-075e00127dd2 (commit 956a195). Rollback: 07b648d2-5b8f-4c45-98cd-b1acff6dee59 (commit e56b965, Zip 213 follow-up). No database change, no Worker deploy. Loud hours override (the zip said so); no game on.
 - Restore point export-20261231193448; Time Travel 00004bff-00000000-00005152-bf21b72a2d4d5487d5eddb5f85d5a94f. Integrity checks (22, 8, 14 columns) all 0 before and after; live check fine. Preview and live had the same 62 switch rows, CourtReserve sync included.
 - Tests: tsc clean; unit 6,229 passed, 13 skipped. Browser: all 147 scripts green (2,742 checks) before merging the Zip 213 follow-up; money-rework and zip213 green again after. No read-only PIN in this session, so no signed-in look at live. No fresh reviewer: the author reviewed the diff.
+
+## Zip 215 (New admin Home), deployed Thu Dec 31, 2026, about 4:36 PM Eastern
+
+- New week cards (buttons on their own gray row), the game menu as a bottom sheet of tiles, and Edit cancel note. Rules: docs/SITE_RULES.md, "New admin Home". Behind Settings > Feature switches > "New admin Home" (`new_home_on`), off on live at the deploy; private test `/admin?newhome=on`.
+- The menu's rules are one list for both looks (GameMenu.tsx useGameActions). The cancel note save writes sessions.cancel_reason of one canceled game and nothing else, so it leaves no History line.
+- Site a92b546a-7828-40e4-8bf7-7178b65ba5c8 (commit 89dc7df). Rollback: 86298553-c571-409d-88b5-075e00127dd2 (commit 956a195). No database change, no Worker deploy. Loud hours override (the zip said so); no game on.
+- Restore point export-20261231213503; Time Travel 00004c1f-00000000-00005152-24010ce0a2c61b899ca93e12ca553b50. Integrity checks (22, 8, 14 columns) all 0 before and after; live check fine. Live has the same 62 switch rows as before.
+- Tests: tsc clean. Unit: 6,235 passed, 13 skipped, 2 failed (tests/zip78-look.test.ts: colors outside the token list, a 10.5 px word); fixed, then 14 style files re-run, 194 passed; the full set was not run again. Browser: 32 targeted and smoke scripts green, 1,102 checks, after the fix.
+- To run the integrity checks by hand, use `--command` with the file's text: `wrangler d1 execute --remote --file` returns only a summary, never the columns.
+- Noticed, not changed: the Home badge counts courts to book on games hidden from the list too (src/pages/admin/todo.ts homeBadgeCount). On the preview that is most of its "7".
+- No read-only PIN in this session, so no signed-in look at live. No fresh reviewer: the author reviewed the diff.
