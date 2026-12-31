@@ -330,6 +330,35 @@ describe('credit going back onto the canceled game is that game’s own money fi
   });
 });
 
+describe('what a split or a removed guest left on the game never counts, even after Unmark or Undo', () => {
+  it('late fee split, then Unmark: only the $5 that came back, beside the $9 owed', async () => {
+    const w = await ready(['Gale']);
+    expect((await w.organizer.call('PUT', '/api/admin/late-fees', { on: true })).status).toBe(200);
+    expect((await w.organizer.call('PUT', '/api/admin/late-fee-split', { on: true })).status).toBe(200);
+    await w.credit('Blair', 1400);
+    await w.join(w.g[0], ...FOUR, 'Frankie', 'Gale');
+    w.app.now = Date.parse(w.games[0].startsAt) - 3600_000;
+    await w.cancel(w.g[0], false);
+    expect(await w.line('Blair')).toBe(500);
+    await w.unmark('Blair');
+    expect((await w.card('Blair')).mine.oweCents).toBe(900);
+    expect(await w.line('Blair')).toBe(500);
+  });
+
+  it('guest taken off ($14 back), then Unmark, then canceled: $14, not $28', async () => {
+    const w = await ready();
+    await w.join(w.g[0], 'Blair');
+    await w.credit('Blair', 2800);
+    await w.useCredit('Blair');
+    await w.guest(w.g[0], 'Blair', 'Sam');
+    await w.useCredit('Blair');
+    expect((await w.organizer.call('POST', `/api/admin/sessions/${w.g[0]}/guest/remove`, { playerId: w.byName.Blair })).status).toBe(200);
+    await w.unmark('Blair');
+    await w.cancel();
+    expect(await w.line('Blair')).toBe(1400);
+  });
+});
+
 describe('after the cancel', () => {
   it('reopened: no line; canceled again: $14, not $28', async () => {
     const w = await ready();

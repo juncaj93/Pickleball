@@ -243,26 +243,32 @@ export function canceledCreditCents(rows: CreditRow[], playerId: string, session
     const m = into.get(age) ?? { here: 0, other: 0 };
     into.set(age, { here: m.here + here, other: m.other + other });
   };
+  // A split or a trim (a guest taken off) ends the credit on this game and writes a smaller entry in the same moment: that part never left.
+  const onThisGame = (r: CreditRow) => r.kind === 'used' && r.sessionId === sessionId;
+  const rewritten = new Set(mine.filter(onThisGame).map((r) => r.createdAt));
+  // The old entry's money, on its way to the new one.
+  const staying = new Map<number, Money>();
+  /** Moves a holder's missing money out of `source`, in the given order. */
+  const fill = (h: { parts: Map<number, Money>; short: number }, source: Map<number, Money>, order: [number, keyof Money][]) => {
+    for (const [a, side] of order) {
+      const cents = Math.min(h.short, source.get(a)![side]);
+      if (cents <= 0) continue;
+      h.short -= cents;
+      put(source, a, side === 'here' ? -cents : 0, side === 'here' ? 0 : -cents);
+      put(h.parts, a, side === 'here' ? cents : 0, side === 'here' ? 0 : cents);
+    }
+  };
+  const byAge = (m: Map<number, Money>) => [...m.keys()].sort((a, b) => a - b);
+  const oldestFirst = (m: Map<number, Money>) => byAge(m).flatMap((a): [number, keyof Money][] => [[a, 'other'], [a, 'here']]);
   const cover = () => {
     for (const h of held.values()) {
       if (h.short <= 0) continue;
-      const { row, parts } = h;
-      const ages = [...pot.keys()].sort((a, b) => a - b);
       // Credit going (back) onto this game is this game's own dollars first. All other spending takes the oldest money first.
-      const from: [number, keyof Money][] =
-        row.kind === 'used' && row.sessionId === sessionId
-          ? [...ages.map((a): [number, keyof Money] => [a, 'here']), ...ages.map((a): [number, keyof Money] => [a, 'other'])]
-          : ages.flatMap((a): [number, keyof Money][] => [[a, 'other'], [a, 'here']]);
-      for (const [a, side] of from) {
-        const cents = Math.min(h.short, pot.get(a)![side]);
-        if (cents <= 0) continue;
-        h.short -= cents;
-        put(pot, a, side === 'here' ? -cents : 0, side === 'here' ? 0 : -cents);
-        put(parts, a, side === 'here' ? cents : 0, side === 'here' ? 0 : cents);
-      }
+      const ages = byAge(pot);
+      fill(h, pot, onThisGame(h.row) ? [...ages.map((a): [number, keyof Money] => [a, 'here']), ...ages.map((a): [number, keyof Money] => [a, 'other'])] : oldestFirst(pot));
     }
   };
-  for (const { age, row, ends } of events) {
+  events.forEach(({ at, age, row, ends }, i) => {
     if (row.kind === 'kept') {
       if (!ends) put(pot, age, row.sessionId === sessionId ? row.cents : 0, row.sessionId === sessionId ? 0 : row.cents);
       else {
@@ -276,15 +282,25 @@ export function canceledCreditCents(rows: CreditRow[], playerId: string, session
         }
       }
     } else if (!ends) {
-      held.set(age, { row, parts: new Map(), short: row.kind === 'used' ? row.cents : row.cents - row.fiveCents });
+      const h = { row, parts: new Map<number, Money>(), short: row.kind === 'used' ? row.cents : row.cents - row.fiveCents };
+      held.set(age, h);
+      if (onThisGame(row)) fill(h, staying, oldestFirst(staying));
     } else {
       // Credit used on this game that left with the seat came back from this game. Any other ending just puts the money where it was.
-      const cameBack = row.kind === 'used' && row.sessionId === sessionId && (row.endedReason === 'dropped' || row.endedReason === 'canceled');
-      for (const [from, m] of held.get(age)?.parts ?? []) put(pot, from, cameBack ? m.here + m.other : m.here, cameBack ? 0 : m.other);
+      const cameBack = onThisGame(row) && (row.endedReason === 'dropped' || row.endedReason === 'canceled');
+      for (const [from, m] of held.get(age)?.parts ?? []) {
+        if (cameBack && rewritten.has(at)) put(staying, from, m.here, m.other);
+        else put(pot, from, cameBack ? m.here + m.other : m.here, cameBack ? 0 : m.other);
+      }
       held.delete(age);
     }
+    // What the new entry did not take over did come back.
+    if (events[i + 1]?.at !== at) {
+      for (const [from, m] of staying) put(pot, from, m.here + m.other, 0);
+      staying.clear();
+    }
     cover();
-  }
+  });
   let cents = 0;
   for (const m of pot.values()) cents += m.here;
   for (const { row, parts } of held.values()) {
