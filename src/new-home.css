@@ -105,8 +105,8 @@
   flex-wrap: nowrap;
   gap: 8px;
   max-width: none;
-  margin: 14px -12px -12px;
-  padding: 13px 12px 12px;
+  margin: 10px -12px -12px;
+  padding: 10px 12px;
   border-top: 1px solid var(--line);
   border-radius: 0 0 var(--hw-bottom-r, 0) var(--hw-bottom-r, 0);
   background: color-mix(in srgb, var(--ink) 2.5%, var(--surface));
@@ -116,47 +116,58 @@
   /* The two are the same width; one with long words may take a little more. */
   flex: 1 1 0;
   width: auto;
-  min-height: 54px;
+  min-height: 44px;
   flex-direction: row;
   gap: 8px;
   padding: 0 6px;
   /* The same edge on both (the court's is clear), so they are exactly as wide. */
   border: 1px solid transparent;
-  border-radius: 14px;
-  font-size: 1.1875rem;
+  border-radius: 12px;
+  font-size: 1rem;
   line-height: 1;
 }
-.nh .nh-bar > .hw-btn.hw-paid {
+.nh .nh-bar > .hw-btn.hw-paid,
+.nh .nh-bar > .hw-btn.nh-plain {
   border-color: var(--line);
+}
+/* A canceled game's two: the same plain outlined button as the money one. */
+.nh .nh-bar > .hw-btn.nh-plain {
+  background: var(--surface-2);
+  color: var(--ink);
 }
 .nh .nh-bar > .hw-btn.hw-paid[data-gameday-owed='yes'] {
   border-color: var(--warn-edge);
 }
+/* 44 px to tap already: no extra reach around the drawing. */
 .nh .nh-bar > .hw-btn::before {
   content: none;
 }
-.nh .nh-bar > .hw-btn .gd-court-ic.gd-court-ic {
-  width: 23px;
-  height: 23px;
+.nh .nh-bar > .hw-btn .gd-court-ic.gd-court-ic,
+.nh .nh-bar > .hw-btn.nh-plain > svg {
+  flex: none;
+  width: 19px;
+  height: 19px;
   margin: 0;
 }
 .nh .nh-bar .hw-dollar {
-  font-size: 1.375rem;
+  font-size: 1.125rem;
 }
 .nh .nh-bar .hw-gear {
-  flex: 0 0 84px;
+  flex: 0 0 64px;
+  /* A canceled game with no note to edit: Players takes the room, the gear stays at the right end. */
+  margin-left: auto;
 }
 .nh .nh-bar .hw-gear .icon-round {
   width: 100%;
-  height: 54px;
+  height: 44px;
 }
 .nh .hw-gear .icon-round,
 .nh .hw-gear .icon-round::after {
-  border-radius: 14px;
+  border-radius: 12px;
 }
 .nh .hw-gear .icon-round svg {
-  width: 23px;
-  height: 23px;
+  width: 19px;
+  height: 19px;
 }
 .nh .hw-gear .icon-round::before {
   inset: 0;
@@ -167,23 +178,6 @@
 }
 .icon-round[aria-haspopup='dialog'][data-game-gear][aria-expanded='true']::after {
   background: var(--fill);
-}
-/* A canceled game: no gray row, its gear top right. The words keep clear of it open or closed, so they never move. */
-.nh .hw-openrow .hw-btns:not(.nh-bar) {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  margin: 0;
-}
-.nh .hw-btns:not(.nh-bar) .hw-gear .icon-round {
-  width: 56px;
-  height: 54px;
-}
-.nh .hw-when:has(> .hw-line) {
-  padding-right: 64px;
-}
-.nh .hw-openrow[data-court='off'] .hw-names {
-  padding-right: 64px;
 }
 .nh .hw-main > .r86-cancel-by {
   margin-top: 9px;
@@ -208,7 +202,7 @@
   pointer-events: none;
 }
 
-/* A 375 px phone: smaller words and a narrower gear, so "Court 13" and "$ 10/11 paid" fit whole. */
+/* A 375 px phone: a little less room between and inside the buttons, so "Court 13" and "$ 10/11 paid" fit whole. */
 @container pbwide (max-width: 23rem) {
   .nh .nh-bar {
     gap: 7px;
@@ -216,17 +210,6 @@
   .nh .nh-bar > .hw-btn.hw-btn {
     gap: 6px;
     padding: 0 4px;
-    font-size: 1.0625rem;
-  }
-  .nh .nh-bar > .hw-btn .gd-court-ic.gd-court-ic {
-    width: 21px;
-    height: 21px;
-  }
-  .nh .nh-bar .hw-dollar {
-    font-size: 1.1875rem;
-  }
-  .nh .nh-bar .hw-gear {
-    flex-basis: 68px;
   }
 }
 /* Larger text or a very narrow phone: the buttons take a second line. Never cut, never overlapping. */
@@ -242,14 +225,6 @@
   .nh .hw-row.hw-row {
     grid-template-columns: minmax(0, 1fr);
     row-gap: 8px;
-  }
-  /* The date box is over the words here, so a canceled game's gear sits beside the words, not on the box. */
-  .nh .hw-openrow .hw-btns:not(.nh-bar) {
-    position: static;
-  }
-  .nh .hw-when:has(> .hw-line),
-  .nh .hw-openrow[data-court='off'] .hw-names {
-    padding-right: 0;
   }
 }
 
@@ -285,7 +260,7 @@ dialog.sheet:is(.gm-sheet, .cn-sheet) {
   }
 }
 .gm-sheet .sheet-head {
-  padding: 31px 20px 10px;
+  padding: 23px 20px 8px;
   border-bottom: 0;
   background: var(--gm-bg);
   backdrop-filter: none;
@@ -301,21 +276,22 @@ dialog.sheet:is(.gm-sheet, .cn-sheet) {
   font-weight: 800;
 }
 .gm-sheet .sheet-body {
-  padding: 4px 14px calc(env(safe-area-inset-bottom) + 30px);
+  padding: 4px 14px calc(env(safe-area-inset-bottom) + 22px);
 }
 .gm {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 .gm-tiles {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: 8px;
 }
-/* One left over takes the whole row. */
+/* One left over takes the whole row, its icon and name in the middle. */
 .gm-tile:last-child:nth-child(odd) {
   grid-column: 1 / -1;
+  justify-content: center;
 }
 .gm-tile,
 .gm-small,
@@ -335,17 +311,25 @@ dialog.sheet:is(.gm-sheet, .cn-sheet) {
   -webkit-tap-highlight-color: transparent;
   transition: transform var(--fast) var(--ease);
 }
+/* A tile: the icon on the left, the name beside it (two lines if it needs them). */
 .gm-tile {
   --c: var(--gm-plain);
-  flex-direction: column;
-  gap: 9px;
+  justify-content: flex-start;
+  gap: 10px;
   min-width: 0;
-  min-height: 108px;
-  padding: 12px 8px;
-  border-radius: 20px;
-  font-size: 1.0625rem;
+  min-height: 58px;
+  padding: 8px 10px;
+  border-radius: 15px;
+  font-size: 0.9375rem;
   font-weight: 750;
   line-height: 1.2;
+  text-align: left;
+}
+.gm-words {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 .gm-group {
   --c: var(--gm-group);
@@ -369,8 +353,8 @@ dialog.sheet:is(.gm-sheet, .cn-sheet) {
   flex: none;
   display: grid;
   place-items: center;
-  width: 52px;
-  height: 52px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
   background: color-mix(in srgb, var(--c) 15%, var(--gm-bg));
   color: var(--c);
@@ -380,16 +364,16 @@ dialog.sheet:is(.gm-sheet, .cn-sheet) {
   width: 24px;
   height: 24px;
 }
+.gm .gm-ico svg {
+  width: 19px;
+  height: 19px;
+}
 .gm-label,
 .gm-line {
   max-width: 100%;
   overflow-wrap: break-word;
 }
 .gm-line {
-  /* Two or three px closer to the tile's edge than the label, so "Missing Reese's phone #" is one line at 375 px. */
-  max-width: calc(100% + 8px);
-  margin: -4px -4px 0;
-  letter-spacing: -0.01em;
   text-wrap: balance;
   color: var(--ink-2);
   font-size: 0.8125rem;
@@ -458,26 +442,29 @@ dialog.sheet:is(.gm-sheet, .cn-sheet) {
 .gm-red {
   flex: 1 1 0;
   min-width: 0;
-  min-height: 58px;
+  min-height: 50px;
   gap: 16px;
-  padding: 8px 12px;
-  border-radius: 16px;
+  padding: 6px 12px;
+  border-radius: 15px;
   background: color-mix(in srgb, var(--danger-fg) 11%, var(--gm-bg));
   color: var(--danger-fg);
-  font-size: 1.125rem;
+  font-size: 1.0625rem;
   font-weight: 650;
 }
 .gm-small {
   flex: 0 0 108px;
-  flex-direction: column;
-  gap: 5px;
-  min-height: 68px;
-  padding: 8px 4px;
-  border-radius: 16px;
+  gap: 6px;
+  min-height: 50px;
+  padding: 6px 4px;
+  border-radius: 15px;
   color: var(--ink-2);
   font-size: 0.8125rem;
   font-weight: 700;
   line-height: 1.2;
+}
+.gm .gm-small svg {
+  width: 17px;
+  height: 17px;
 }
 /* A way out for a keyboard or a screen reader (a finger taps outside or drags the sheet down). */
 .gm-x {

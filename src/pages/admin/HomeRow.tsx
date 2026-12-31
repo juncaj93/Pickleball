@@ -2,6 +2,7 @@ import { type CSSProperties, useLayoutEffect, useRef, useState } from 'react';
 import type { AdminSessionView } from '../../../shared/api';
 import { type CourtSwitch as CourtSwitchValue, courtStatus, courtSwitchOf } from '../../../shared/court';
 import { rosterLine } from '../../../shared/guestSpot';
+import { cancelByNeeded } from '../../../shared/newHome';
 import { COURTRESERVE_BOOKING_URL } from '../../../shared/settings';
 import { MAX_PLAYERS_LIMIT, MIN_PLAYERS } from '../../../shared/spots';
 import { cancelByShows, cardTime, formatMonthDay, formatShortDate, formatTime, localParts } from '../../../shared/time';
@@ -15,7 +16,8 @@ import { DateTile } from '../PlayerHome';
 import type { AdminCtx } from '../Admin';
 import { cancelByFoot, ConfirmLine, CourtButton, DirectionsButton, HolidayTab, holidayTagOf, InOut, StatusButton } from './CardR2';
 import { crOn } from './CourtReserveCards';
-import { GameMenu } from './GameMenu';
+import { EditIcon, GameMenu, PeopleSmallIcon } from './GameMenu';
+import { CancelNote, hasCancelNote } from './GameSheet';
 import { courtLine, ShortPanel } from './Sessions';
 import { shortGameLine } from './ShortGame';
 import { isPlayed, lateDropsAll } from './todo';
@@ -223,14 +225,32 @@ export function OpenRow({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSessionV
   const meIn = seat !== null ? seat : mineRow?.status === 'confirmed';
   // Zip 86: the court-cancel deadline, on the day it falls (and before it passes). Zip 207 fixes: one before 7:00 AM, the day before too ("Thu 2:00 AM").
   const cancelBy = live ? cancelByFoot(s.startsAt, now, tz) : null;
-  const cancelToday = !!cancelBy && cancelByShows(s.startsAt, now, tz);
+  // Zip 216, new admin Home only: not once enough people are in (the names the card shows); it comes back if they drop.
+  const cancelToday = !!cancelBy && cancelByShows(s.startsAt, now, tz) && (ctx.d.newHome !== true || cancelByNeeded(names.length, s.courts));
   const dayLabel = formatShortDate(s.startsAt, tz);
   const late = lateDropsAll(s);
   const tag = holidayTagOf(ctx, s);
-  // New admin Home (Zip 215): the same buttons, on their own gray row under the game (a canceled game: only its gear, top right).
+  // New admin Home (Zip 215): the same buttons, on their own gray row under the game. A canceled game has the same row (Zip 216):
+  // Edit note, Players and the gear.
   const bar = ctx.d.newHome === true;
+  const [editNote, setEditNote] = useState(false);
   const btns = (
-    <div className={bar && !canceled ? 'hw-btns nh-bar' : 'hw-btns'}>
+    <div className={bar ? 'hw-btns nh-bar' : 'hw-btns'}>
+      {bar && canceled && (
+        <>
+          {hasCancelNote(s) && (
+            <button type="button" className="hw-btn nh-plain" data-note-btn onClick={() => setEditNote(true)}>
+              <EditIcon />
+              <span>Edit note</span>
+              <span className="sr-only"> (the cancel note)</span>
+            </button>
+          )}
+          <button type="button" className="hw-btn nh-plain" data-players-btn onClick={() => ctx.open('roster', s.id)}>
+            <PeopleSmallIcon />
+            <span>Players</span>
+          </button>
+        </>
+      )}
       {!canceled &&
         (opens ? (
           <span className="hw-btn hw-court hw-two hw-opens" data-cr-opens>
@@ -299,7 +319,7 @@ export function OpenRow({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSessionV
       <div className="hw-main">
         <div className="hw-head">
           <RowWhen ctx={ctx} s={s} names={names} />
-          {(!bar || canceled) && btns}
+          {!bar && btns}
         </div>
         {(!canceled || tag) && <RowNames ctx={ctx} names={canceled ? null : names} tag={tag} note={s.note} beside={noteBeside} onBeside={setNoteBeside} {...(guestAt ? { guestAt } : {})} />}
         {!showSwitch && !canceled && <RowStatus ctx={ctx} s={s} />}
@@ -342,7 +362,8 @@ export function OpenRow({ ctx, s, courtNeed }: { ctx: AdminCtx; s: AdminSessionV
           <ShortPanel ctx={ctx} s={s} />
         </div>
       )}
-      {bar && !canceled && btns}
+      {bar && btns}
+      {bar && canceled && <CancelNote s={s} open={editNote} onClose={() => setEditNote(false)} />}
     </article>
   );
 }

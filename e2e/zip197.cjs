@@ -6,7 +6,8 @@
  * A local server with the preview's made-up world. The games on Home are made up here (the server's own dashboard with its games replaced in
  * the browser only), so every state a game can have is on one page. Made-up names only.
  *   A  one card per week; a game that opens grows inside its week's card; closed rows have no buttons, badge, length or "2 courts"
- *   B  the open row's buttons: the size, the words in every state, and each tap (court, money, gear, fold)
+ *   B  the open row's buttons: the size, the words in every state, and each tap (court, money, gear, fold). Zip 216: a canceled game's
+ *      row too (Edit note, Players, gear; none while closed; "Court didn't open" has no note to edit)
  *   C  nothing a card could show is gone: late drop, cancel-by, confirm line and its Text links, short panel, holiday, hidden, canceled, short game
  *   D  the CourtReserve sync off: the status button, In / Out and directions
  *   E  the balls: 1 to 12 players on one line, never over 83 px
@@ -142,11 +143,36 @@ const states = (d) => [
         const f = facts[id];
         const says = NEW ? [/^\d+$/.test(court) ? `Court ${court}` : court, `${money} paid`] : [court, money];
         assert(f && f.court === says[0] && f.icon && f.money === says[1], `${id}: ${JSON.stringify(f)}`);
-        // New: the two share the row evenly, 54 px tall, the gear 84 wide.
-        if (NEW) assert(/^1[23]\dx54$/.test(f.cs) && f.cs === f.ms && f.gs === '84x54', `${id} sizes: ${JSON.stringify(f)}`);
+        // New (Zip 216): the two share the row evenly, 44 px tall, the gear 64 wide.
+        if (NEW) assert(/^1[234]\dx44$/.test(f.cs) && f.cs === f.ms && f.gs === '64x44', `${id} sizes: ${JSON.stringify(f)}`);
         else assert(f.cs === '62x42' && f.ms === '64x42' && f.gs === '40x42', `${id} sizes: ${JSON.stringify(f)}`);
       }
-      assert(facts.canceled.court === null && facts.canceled.money === null && facts.canceled.gs === (NEW ? '56x54' : '40x42'), `canceled: only the gear ${JSON.stringify(facts.canceled)}`);
+      assert(facts.canceled.court === null && facts.canceled.money === null && facts.canceled.gs === (NEW ? '64x44' : '40x42'), `canceled: no court or money ${JSON.stringify(facts.canceled)}`);
+      if (NEW) {
+        const bar = await row(p, 'canceled').evaluate((r) => ({
+          words: [...r.querySelectorAll('.nh-bar > .hw-btn')].map((e) => { const c = e.cloneNode(true); c.querySelectorAll('.sr-only').forEach((x) => x.remove()); return c.textContent.trim(); }),
+          sizes: [...r.querySelectorAll('.nh-bar > .hw-btn')].map((e) => `${Math.round(e.offsetWidth)}x${e.offsetHeight}`),
+          icons: [...r.querySelectorAll('.nh-bar > .hw-btn > svg')].map((e) => e.getBoundingClientRect().width),
+          looks: [...r.querySelectorAll('.nh-bar > .hw-btn')].map((e) => { const c = getComputedStyle(e); return `${c.backgroundColor} ${c.borderTopColor} ${c.borderRadius} ${c.fontSize}`; }),
+          money: (() => { const c = getComputedStyle(document.querySelector('#session-nonum .hw-paid')); return `${c.backgroundColor} ${c.borderTopColor} ${c.borderRadius} ${c.fontSize}`; })(),
+          corner: r.querySelectorAll('.hw-head .hw-gear, .hw-head .hw-btns').length,
+        }));
+        assert(JSON.stringify(bar.words) === JSON.stringify(['Edit note', 'Players']) && bar.sizes[0] === bar.sizes[1] && /x44$/.test(bar.sizes[0]) && bar.icons.every((w) => w === 19) && bar.looks.every((l) => l === bar.money) && bar.corner === 0, `canceled row: ${JSON.stringify(bar)}`);
+        await row(p, 'canceled').locator('[data-note-btn]').click();
+        await p.page.locator('dialog.cn-sheet[open]').waitFor();
+        assert((await p.page.locator('.cn-box').inputValue()) === 'Snow storm, roads are bad', 'the note sheet, filled');
+        await p.page.keyboard.press('Escape');
+        await p.page.locator('dialog[open]').waitFor({ state: 'detached' });
+        await row(p, 'canceled').locator('[data-players-btn]').click();
+        await p.page.locator('dialog[open]').waitFor();
+        assert(/Vic/.test(await p.page.locator('dialog[open]').innerText()), 'the players list');
+        await p.page.keyboard.press('Escape');
+        await p.page.locator('dialog[open]').waitFor({ state: 'detached' });
+        assert((await p.page.locator('article#session-canceled').count()) === 1, 'the buttons did not fold it');
+        await row(p, 'canceled').locator('.hw-time').click();
+        await p.page.locator('div#session-canceled.hv2-short').waitFor();
+        assert((await row(p, 'canceled').locator('button, a, .hw-btns').count()) === 0, 'closed: no buttons');
+      }
       assert(facts.tonight.day === 'yes' && !facts.nonum.day && facts.tmrw.all === 'yes', 'the game day and all paid colors');
       assert((await row(p, 'book').locator('a.hw-book').getAttribute('target')) === '_blank', 'Book opens the booking page');
       // The taps.
@@ -170,6 +196,19 @@ const states = (d) => [
       await p.ctx.close();
     });
 
+    await check('B canceled: this week it starts open; "Court didn’t open" has no note to edit', async () => {
+      if (!NEW) return;
+      const off = { flags: { canceled: true }, over: { status: 'canceled', cancelReason: 'Holiday' } };
+      const p = await home({ sessions: [game(base, 'cwk', '2026-12-30', '19:30', { n: 3, ...off }), game(base, 'shut', '2026-12-31', '19:30', { n: 3, flags: { canceled: true }, over: { status: 'canceled', courtState: 'not_opened' } })], width: 375 });
+      for (const [id, words] of [['cwk', ['Edit note', 'Players']], ['shut', ['Players']]]) {
+        const got = await row(p, id).locator('.nh-bar > .hw-btn > span:not(.sr-only)').allInnerTexts();
+        assert((await p.page.locator(`article#session-${id}`).count()) === 1 && JSON.stringify(got) === JSON.stringify(words), `${id}: ${got}`);
+        const right = await row(p, id).evaluate((r) => Math.round(r.getBoundingClientRect().right - r.querySelector('.nh-bar .hw-gear').getBoundingClientRect().right));
+        assert(right === 12, `${id}: the gear stays at the right end (${right})`);
+      }
+      await p.ctx.close();
+    });
+
     await check('C Zip 207 fixes: an afternoon game says "Cancel court by" the day before; an evening game does not', async () => {
       // Tue Dec 29, 7:00 AM: both games are tomorrow.
       const p = await home({ all: true, sessions: [game(base, 'early', '2026-12-30', '14:00', { n: 4, court: 3 }), game(base, 'eve', '2026-12-30', '19:30', { n: 4, court: 4 })] });
@@ -184,12 +223,27 @@ const states = (d) => [
         [...document.querySelectorAll('.hw-openrow .hw-btns :is(button, a)')].flatMap((b) => {
           b.scrollIntoView({ block: 'center' });
           const r = b.getBoundingClientRect();
-          if (r.height >= 46) return [];
+          if (r.height >= (b.closest('.nh') ? 43.9 : 46)) return [];
           const mine = (y) => b.contains(document.elementFromPoint(r.left + r.width / 2, y));
           return mine(r.top - 0.9) && mine(r.bottom + 0.9) ? [] : [b.getAttribute('aria-label') || b.textContent];
         }),
       );
       assert(!small.length, `under 44 px: ${small}`);
+      await p.ctx.close();
+    });
+
+    await check('C Zip 216: "Cancel court by" goes at 5 in (1 court) and 9 in (2 courts)', async () => {
+      // Tue Dec 29, 7:00 AM: all tomorrow afternoon, so the line is due today. Guests count: the host, the organizer and 2 guests make 4.
+      const at = (id, hm, n, courts, guests) => game(base, id, '2026-12-30', hm, { n, courts, court: 3, ...(courts === 2 ? { court2: 4 } : {}), ...(guests ? { guests } : {}) });
+      const list = [at('four', '14:00', 4, 1), at('five', '14:10', 5, 1), at('eight', '14:20', 8, 2), at('nine', '14:30', 9, 2), at('guest', '14:40', 3, 1, ['Mia', 'Ken'])];
+      const shows = async (p) => {
+        const got = {};
+        for (const g of list) got[g.id] = await row(p, g.id).locator('[data-cancel-by]').count();
+        return JSON.stringify(got);
+      };
+      const p = await home({ all: true, sessions: list });
+      if (NEW) assert((await shows(p)) === JSON.stringify({ four: 1, five: 0, eight: 1, nine: 0, guest: 0 }), await shows(p));
+      else assert((await shows(p)) === JSON.stringify({ four: 1, five: 1, eight: 1, nine: 1, guest: 1 }), await shows(p));
       await p.ctx.close();
     });
 
@@ -302,7 +356,7 @@ const states = (d) => [
         console.log(`        ${width}: least room ${Math.min(...rows.map((r) => r.slack))} px`);
         for (const r of rows) {
           assert((r.tops === 1 || (NEW && width < 375)) && r.over <= 0.5, `${width} ${JSON.stringify(r)}`);
-          if (NEW) assert(r.under && !r.cut && r.h === 54, `${width} ${JSON.stringify(r)}`);
+          if (NEW) assert(r.under && !r.cut && r.h === 44, `${width} ${JSON.stringify(r)}`);
           else if (width >= 375) assert(!r.under && r.slack >= 4, `${width} ${JSON.stringify(r)}`);
         }
         await p.page.screenshot({ path: path.join(SHOTS, `oneline-${width}.png`), fullPage: true });
@@ -347,6 +401,10 @@ const states = (d) => [
         beside: [...document.querySelectorAll('.hw-openrow .hw-btns')].every((e) => e.parentElement.classList.contains('hw-head')),
       }));
       assert(f.n === 0 && f.tile === 58 && f.beside && f.btn.every((h) => h === 42), JSON.stringify(f));
+      // Zip 216's "enough people" rule is the new look's only: off, the 7 in on 2 courts and a full 1 court game keep the line.
+      const full = await home({ all: true, look: false, sessions: [game(base, 'full1', '2026-12-30', '14:00', { n: 6, court: 3 })] });
+      assert((await row(full, 'full1').locator('[data-cancel-by]').count()) === 1, 'switch off: the line as before');
+      await full.ctx.close();
       await row(p, 'nonum').locator('.hw-gear button').first().click();
       await p.page.locator('.menu-pop[role=menu]').waitFor();
       assert((await p.page.locator('.gm').count()) === 0 && /Undo hours confirmed/.test(await p.page.locator('.menu-pop').innerText()), 'the pop-up menu as it was');

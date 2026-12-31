@@ -6,7 +6,8 @@
  * and text size, are in e2e/zip197.cjs. Made-up names only.
  *   A  time, balls and names sit in exactly the same spot open or closed; opening and closing slides the height (none with Reduce Motion)
  *   B  a regular game's tiles: which, in what order, Edit top right, the bottom row, the missing phone line; no old rows
- *   C  a canceled game's tiles: the order, the eye, an odd last tile across, Reopen
+ *   C  a canceled game's tiles: the order, the eye, an odd last tile across, Reopen; its card's Edit note, Players and gear (Zip 216)
+ *      (B and C also hold Zip 216's short menu: the icon beside the name, the sizes)
  *   D  the sheet: the title, tap outside, Escape, Back, never clipped by the card, over the tab bar, 180 / 150 ms like the other sheets
  *   E  every tile does what its old row did (the calls it sends); the texts open inside the sheet
  *   F  Edit cancel note: filled, 40 letters, saves only that, players read it, empty is just "Canceled", clear of a phone's keyboard
@@ -142,15 +143,37 @@ async function check(name, fn) {
       await calm.ctx.close();
     });
 
+    /** Zip 216: icon on the left, name beside it; the odd full-width one centered. */
+    const short = (m) =>
+      m.evaluate((e) => {
+        const bad = [];
+        const g = e.querySelector('.gm-tiles');
+        if (getComputedStyle(g).rowGap !== '8px' || getComputedStyle(g).columnGap !== '8px') bad.push('gaps');
+        for (const t of g.children) {
+          const [R, I, W, S] = [t, t.querySelector('.gm-ico'), t.querySelector('.gm-words'), t.querySelector('.gm-ico svg')].map((x) => x.getBoundingClientRect());
+          const c = getComputedStyle(t);
+          const name = t.textContent;
+          if (I.width !== 36 || I.height !== 36 || S.width !== 19) bad.push(`${name}: circle ${I.width}, icon ${S.width}`);
+          if (c.fontSize !== '15px' || c.borderRadius !== '15px' || R.height < 58) bad.push(`${name}: ${c.fontSize} ${c.borderRadius} ${R.height}`);
+          if (W.left < I.right + 9 || Math.abs(W.top + W.height / 2 - (I.top + I.height / 2)) > 1) bad.push(`${name}: not beside`);
+          const full = R.width > g.getBoundingClientRect().width - 2;
+          if (full ? Math.abs((I.left + W.right) / 2 - (R.left + R.width / 2)) > 1 : Math.abs(I.left - R.left - 10) > 0.5) bad.push(`${name}: ${full ? 'not centered' : 'not at the left'}`);
+        }
+        return bad;
+      });
+
     await check('B a regular game', async () => {
       const p = await home();
       let m = await openMenu(p, ids.one);
       assert(JSON.stringify(await labels(m)) === JSON.stringify(['Text the group', 'Edit game', 'Text the players', "I'm out, keep game"]), String(await labels(m)));
       let s = await spots(m);
       assert(s[1].right && s[1].top === 0 && !s.some((x) => x.wide), JSON.stringify(s));
+      assert(!(await short(m)).length && s[0].h === 58 && s[2].top === 66, `${await short(m)} ${JSON.stringify(s)}`);
       assert((await m.locator('.menu-row, .menu-pop, .missing-numbers, .gm-line').count()) === 0 && !/Missing|No other players/.test(await m.innerText()), 'no old rows or notes');
       const foot = await m.evaluate((e) => [...e.querySelectorAll('.gm-foot > *')].map((x) => [x.innerText.trim(), Math.round(x.offsetWidth), x.offsetHeight]));
-      assert(foot.length === 2 && foot[0][0] === 'Undo hours' && foot[0][1] === 108 && foot[1][0] === 'Cancel game' && foot[1][1] === 392 - 108 - 10 && foot[1][2] === 68, JSON.stringify(foot));
+      assert(foot.length === 2 && foot[0][0] === 'Undo hours' && foot[0][1] === 108 && foot[1][0] === 'Cancel game' && foot[1][1] === 392 - 108 - 10 && foot[1][2] === 50 && foot[0][2] === 50, JSON.stringify(foot));
+      const small = await m.locator('.gm-small').evaluate((e) => { const i = e.querySelector('svg').getBoundingClientRect(); const w = e.querySelector('span').getBoundingClientRect(); return w.left >= i.right && Math.abs(i.top + i.height / 2 - (w.top + w.height / 2)) <= 1; });
+      assert(small, 'Undo hours: the icon beside the words');
       await p.page.keyboard.press('Escape');
       await gone(p);
       // Reese has no number; Alex is out of this one.
@@ -192,15 +215,29 @@ async function check(name, fn) {
       assert((await m.locator('[data-eye=off]').count()) === 1, 'Hide from players: the eye with a line');
       const foot = await m.evaluate((e) => [...e.querySelectorAll('.gm-foot > *')].map((x) => [x.innerText.trim(), x.offsetWidth]));
       assert(JSON.stringify(foot) === JSON.stringify([['Reopen game', 392]]), JSON.stringify(foot));
-      // The card: no gray row, the gear top right, clear of everything on the card.
+      assert(!(await short(m)).length, String(await short(m)));
+      await p.page.keyboard.press('Escape');
+      await gone(p);
+      // The card (Zip 216): no gear top right; the same gray row as other games, with Edit note, Players and the gear.
       const card = await p.page.evaluate((id) => {
         const a = document.getElementById(`session-${id}`);
         const R = a.getBoundingClientRect();
-        const G = a.querySelector('.hw-gear').getBoundingClientRect();
-        const hits = [...a.querySelectorAll('.hw-time, .court-status, .hw-tag, .hw-note')].filter((e) => { const r = e.getBoundingClientRect(); return r.right > G.left && r.left < G.right && r.top < G.bottom && r.bottom > G.top && e.tagName !== 'DIV'; }).map((e) => e.className);
-        return { bar: a.querySelectorAll('.nh-bar, .hw-btn').length, right: Math.round(R.right - G.right), top: Math.round(G.top - R.top), hits };
+        const G = a.querySelector('.nh-bar .hw-gear').getBoundingClientRect();
+        return { corner: a.querySelectorAll('.hw-head .hw-gear').length, btns: [...a.querySelectorAll('.nh-bar > .hw-btn')].map((e) => e.querySelector(':scope > span').textContent), h: [...a.querySelectorAll('.nh-bar > .hw-btn, .nh-bar .icon-round')].map((e) => e.offsetHeight), gear: Math.round(G.width), right: Math.round(R.right - G.right), bottom: Math.round(R.bottom - G.bottom) };
       }, ids.off);
-      assert(card.bar === 0 && card.right === 12 && card.top === 12 && card.hits.length === 0, JSON.stringify(card));
+      assert(JSON.stringify(card) === JSON.stringify({ corner: 0, btns: ['Edit note', 'Players'], h: [44, 44, 44], gear: 64, right: 12, bottom: 10 }), JSON.stringify(card));
+      await row(p, ids.off).locator('[data-note-btn]').click();
+      await p.page.locator('dialog.cn-sheet[open] .cn-box').waitFor();
+      assert((await p.page.locator('.cn-box').inputValue()) === 'Holiday' && (await sheet(p).count()) === 0, 'Edit note: the cancel note sheet itself');
+      await p.page.keyboard.press('Escape');
+      await p.page.waitForFunction(() => !document.querySelector('dialog[open]'));
+      await row(p, ids.off).locator('[data-players-btn]').click();
+      await p.page.locator('dialog[open]').waitFor();
+      await p.page.keyboard.press('Escape');
+      await p.page.waitForFunction(() => !document.querySelector('dialog[open]'));
+      await row(p, ids.off).locator('.hw-time').click();
+      await p.page.locator(`#session-${ids.off}.hv2-short`).waitFor();
+      assert((await row(p, ids.off).locator('button, a, .hw-btns').count()) === 0, 'closed: no buttons');
       await p.ctx.close();
     });
 
@@ -297,7 +334,7 @@ async function check(name, fn) {
       await note();
       assert((await box.inputValue()) === 'Holiday' && (await box.evaluate((e) => document.activeElement === e && e.maxLength === 40)), 'filled and ready to type');
       // Clear of the keyboard: the whole card is in the top 55% of the phone (an iPhone keyboard takes the bottom 40%).
-      const r = await p.page.locator('dialog.cn-sheet').evaluate((e) => ({ b: e.getBoundingClientRect().bottom / innerHeight, w: e.getBoundingClientRect().width, h: e.querySelector('.cn-save').offsetHeight }));
+      const r = await p.page.locator('dialog.cn-sheet[open]').evaluate((e) => ({ b: e.getBoundingClientRect().bottom / innerHeight, w: e.getBoundingClientRect().width, h: e.querySelector('.cn-save').offsetHeight }));
       assert(r.b < 0.5 && r.w === 396 && r.h === 54, JSON.stringify(r));
       await box.fill('x'.repeat(20));
       await box.press('End');
@@ -364,10 +401,10 @@ async function check(name, fn) {
               }
               return o;
             });
-            // The missing phone line is one line on every iPhone at the normal text size.
+            // The missing phone line sits under "Text the players", inside the tile, in two lines at most on every iPhone at the normal text size.
             if (name === 'reese' && size === '100%' && width >= 375) {
-              const h = await m.locator('[data-gm-line]').evaluate((e) => e.offsetHeight);
-              if (h > 18) out.push(`the missing line is ${h} px tall`);
+              const f = await m.locator('[data-gm=text-players]').evaluate((e) => { const l = e.querySelector('[data-gm-line]'); const a = l.getBoundingClientRect(); const b = e.querySelector('.gm-label').getBoundingClientRect(); const r = e.getBoundingClientRect(); return { h: l.offsetHeight, under: a.top >= b.bottom - 0.5, inside: a.bottom <= r.bottom && a.right <= r.right }; });
+              if (f.h > 34 || !f.under || !f.inside) out.push(`the missing line: ${JSON.stringify(f)}`);
             }
             bad.push(...out.map((x) => `${width} ${scheme} ${size} ${name}: ${x}`));
             if (size === '100%') await p.page.screenshot({ path: path.join(SHOTS, `${name}-${width}-${scheme}.png`) });

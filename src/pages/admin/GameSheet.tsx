@@ -32,6 +32,9 @@ interface Tile {
   mark: string;
 }
 
+/** A canceled game whose reason is shown, so it can be edited. */
+export const hasCancelNote = (s: AdminSessionView) => s.state.flags.canceled && s.courtState !== 'not_opened';
+
 export function GameSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
   const act = useGameActions(ctx, s);
   const { day, canceled, playersReach } = act;
@@ -78,9 +81,10 @@ export function GameSheet({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
       mark: 'hide-list',
     });
   // Edit is always the top right tile. A canceled game edits its cancel note; "Court didn't open" shows no reason anywhere, so it has none to edit.
+  // (The same rule as the card's "Edit note" button: hasCancelNote.)
   const edit: Tile | null = !canceled
     ? { key: 'edit', tone: 'edit', icon: <EditIcon />, label: 'Edit game', onClick: pick(() => ctx.open('edit', s.id)), mark: 'edit' }
-    : s.courtState !== 'not_opened'
+    : hasCancelNote(s)
       ? { key: 'edit', tone: 'edit', icon: <EditIcon />, label: 'Edit cancel note', onClick: pick(() => setNote(true)), mark: 'cancel-note' }
       : null;
   if (edit) tiles.splice(1, 0, edit);
@@ -154,12 +158,14 @@ function TileButton({ t }: { t: Tile }) {
   const inside = (
     <>
       <span className="gm-ico">{t.icon}</span>
-      <span className="gm-label">{t.label}</span>
-      {t.line && (
-        <span className="gm-line" data-gm-line>
-          {t.line}
-        </span>
-      )}
+      <span className="gm-words">
+        <span className="gm-label">{t.label}</span>
+        {t.line && (
+          <span className="gm-line" data-gm-line>
+            {t.line}
+          </span>
+        )}
+      </span>
     </>
   );
   const common = { className: `gm-tile gm-${t.tone}`, 'data-gm': t.mark } as const;
@@ -180,8 +186,11 @@ function TileButton({ t }: { t: Tile }) {
 /** The reason as the server keeps it (server/validate.ts cancelReason): spaces tidied, 40 letters at most, nothing left = none. */
 const tidyNote = (text: string): string | null => Array.from(text.replace(/\s+/g, ' ').trim()).slice(0, CANCEL_NOTE_MAX).join('').trim() || null;
 
-/** "Edit cancel note": one box and Save, near the top of the screen so a phone's keyboard never covers it. Only this game's reason changes. */
-function CancelNote({ s, open, onClose }: { s: AdminSessionView; open: boolean; onClose: () => void }) {
+/**
+ * "Edit cancel note": one box and Save, near the top of the screen so a phone's keyboard never covers it. Only this game's reason changes.
+ * Opened from the menu's tile and from a canceled game's "Edit note" button (HomeRow.tsx).
+ */
+export function CancelNote({ s, open, onClose }: { s: AdminSessionView; open: boolean; onClose: () => void }) {
   return (
     <Sheet open={open} title="Cancel note" onClose={onClose} className="cn-sheet" hideClose>
       <CancelNoteForm s={s} onDone={onClose} />
