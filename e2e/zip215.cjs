@@ -12,6 +12,7 @@
  *   F  Edit cancel note: filled, 40 letters, saves only that, players read it, empty is just "Canceled", clear of a phone's keyboard
  *   G  375, 390 and 420 wide, light and dark, 100 to 200% text: nothing cut or past the sheet; screenshots in .data/zip215-shots
  *   H  the Settings row is first; off is the old menu; the private link is one phone only and the first view follows it
+ *   I  History: the gear of a past game opens the same sheet, on top of the game's own sheet
  */
 const path = require('node:path');
 const { mkdirSync } = require('node:fs');
@@ -381,6 +382,39 @@ async function check(name, fn) {
       await Promise.all(all.slice(0, 3).map(one));
       await Promise.all(all.slice(3).map(one));
       assert(!bad.length, `${bad.length}: ${bad.slice(0, 12).join(' | ')}`);
+    });
+
+    await check('I a past game’s gear in History', async () => {
+      const past = structuredClone(d0);
+      const g = past.sessions.find((x) => x.id === ids.off);
+      g.startsAt = '2026-12-30T00:00:00.000Z';
+      if (g.endsAt) g.endsAt = '2026-12-30T02:30:00.000Z';
+      g.state.flags = { ...g.state.flags, past: true, started: true };
+      const q = await b.newPage({ width: 420, height: 912, organizer: true });
+      await q.page.route('**/api/admin/dashboard*', (r) => r.fulfill({ json: past }));
+      await q.page.goto(`${b.BASE}/admin`);
+      await q.page.locator('.hw-week').first().waitFor();
+      await q.page.getByRole('button', { name: 'History' }).click();
+      await q.page.getByRole('button', { name: 'Games', exact: true }).click();
+      await q.page.locator('ul.history-list button.history-row', { hasText: 'Canceled' }).first().click();
+      await q.page.locator(`dialog[open] [data-game-gear="${ids.off}"]`).click();
+      const m = sheet(q);
+      await m.waitFor();
+      await q.page.waitForTimeout(260);
+      const f = await m.evaluate((e) => ({
+        w: e.getBoundingClientRect().width,
+        bottom: Math.round(innerHeight - e.getBoundingClientRect().bottom),
+        covered: [...e.querySelectorAll('.gm-tile, .gm-red')].filter((x) => { const r = x.getBoundingClientRect(); return !x.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }).length,
+      }));
+      assert(f.w === 420 && f.bottom === 0 && f.covered === 0, JSON.stringify(f));
+      await q.page.screenshot({ path: path.join(SHOTS, 'history-420-light.png') });
+      await m.locator('[data-gm=cancel-note]').click();
+      await q.page.locator('dialog.cn-sheet[open] .cn-box').fill('Snow');
+      await q.page.keyboard.press('Escape');
+      await q.page.waitForFunction(() => !document.querySelector('dialog.cn-sheet[open]'));
+      assert((await q.page.locator('dialog[open]').count()) === 1, 'back on the game’s own sheet');
+      assert(!q.errors.length, q.errors.join('; '));
+      await q.ctx.close();
     });
 
     await check('H the switch', async () => {
