@@ -11381,3 +11381,13 @@ Time Travel bookmark 000044a2-00000000-0000514c-aa8cfe909b382014c35e75e814143ef1
 - Deployed about 12:40 PM: 07b648d2-5b8f-4c45-98cd-b1acff6dee59 (commit e56b965). Rollback: af35f1c5-82be-422a-b7dc-ce47e41a6d00.
 - Backup export-20261231173643, Time Travel bookmark 00004be1-00000002-00005152-3093be1668502a99ef3dff7bc3549c21. Integrity checks all 0 before and after. Live check all fine.
 - Tests: unit 6,213 passed, 13 skipped; browser 147 of 147. The only change after the run was one sentence in docs/SITE_RULES.md.
+
+## Zip 214 (Hide from list works on settled canceled games), deployed Thu Dec 31, 2026, about 2:36 PM Eastern
+
+- A canceled game with nothing still open (nobody owes, no unconfirmed I paid, nothing paid that is not back as credit) can be hidden. It leaves Home only; Money keeps it with the same totals. A venue charge is fine. Otherwise the row stays gray with one line saying why. Rule: docs/SITE_RULES.md, last section. Code: shared/moneyRework.ts canceledMoneyOpen.
+- One tap: every Hide from list now also takes the game off every player screen. Restore is in Settings, Advanced, Hidden games. Reopen brings a hidden game back to Home. No money record, credit, seat or total changes.
+- Worth knowing: players also lose that game's "is now credit" card (their credit stays). Admin to-do cards and Telegrams for a hidden game keep coming. A hidden empty game that later gets a court or a person shows again. Restore of a game that is not canceled shows it to players again. A game that is not canceled and has money still has no Hide row at all, as before.
+- Before the change, live had no game hidden from the organizer's list and still showing to players. Read-only check after the deploy: Thu Dec 31 2:00 PM reads as nothing open.
+- Site 86298553-c571-409d-88b5-075e00127dd2 (commit 956a195). Rollback: 07b648d2-5b8f-4c45-98cd-b1acff6dee59 (commit e56b965, Zip 213 follow-up). No database change, no Worker deploy. Loud hours override (the zip said so); no game on.
+- Restore point export-20261231193448; Time Travel 00004bff-00000000-00005152-bf21b72a2d4d5487d5eddb5f85d5a94f. Integrity checks (22, 8, 14 columns) all 0 before and after; live check fine. Preview and live had the same 62 switch rows, CourtReserve sync included.
+- Tests: tsc clean; unit 6,229 passed, 13 skipped. Browser: all 147 scripts green (2,742 checks) before merging the Zip 213 follow-up; money-rework and zip213 green again after. No read-only PIN in this session, so no signed-in look at live. No fresh reviewer: the author reviewed the diff.
