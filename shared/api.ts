@@ -524,6 +524,8 @@ export interface AdminSessionView {
   hiddenFromPlayers?: boolean;
   /** "Money page rework": the organizer hid this game from their own Home and Money lists and from Totals (server/moneyRework.ts). */
   hiddenFromList?: boolean;
+  /** Zip 214: a hidden, settled canceled game with money in it: off the organizer's Home only, still on Money and in Totals. */
+  hiddenFromHome?: boolean;
   /** Screen only, never sent by the server: a Finalize tap on this game is still saving (instant taps), so Money files it as finalized. */
   finalizing?: boolean;
   /** When the booking window opens (14 days before play by default). */
@@ -875,7 +877,7 @@ export interface AdminDashboard {
   /** Upcoming sessions hidden by the first session date, which the organizer can show. */
   hiddenSessions: { id: string; startsAt: string; endsAt: string }[];
   /** "Money page rework" only: the games the organizer hid from their own lists (Settings > Advanced > Hidden games, each with Restore). */
-  hiddenGames?: { id: string; startsAt: string; label: string }[];
+  hiddenGames?: { id: string; startsAt: string; label: string; homeOnly?: boolean }[];
   /** "Money page rework" only: how many games Money lists in each month ("2026-11": 12), every month back to the first game. */
   gameMonthCounts?: Record<string, number>;
   /** Zip 184 (shared/history.ts): `since` = games ended after it are all here; `cutoff` = History lists back to it; `more` = older ones exist. */

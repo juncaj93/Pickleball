@@ -38,10 +38,11 @@ export async function setHiddenFromPlayers(db: D1Database, groupId: string, sess
 }
 
 /**
- * The games a PLAYER must not see. Only canceled games count (a game that was reopened shows again).
+ * The games a PLAYER must not see: marked canceled games, and (Zip 214, Hide from list) a marked game that is not canceled only while
+ * it has no money in it, so a court booked or someone joining shows it again. Reopen removes the mark.
  */
-export async function hiddenFromPlayers(ctx: Ctx, groupId: string, sessions: { id: string; status: string }[]): Promise<Set<string>> {
+export async function hiddenFromPlayers<S extends { id: string; status: string }>(ctx: Ctx, groupId: string, sessions: S[], hasMoney: (s: S) => boolean): Promise<Set<string>> {
   const marked = await hiddenGameIds(ctx.db, groupId);
   if (marked.size === 0) return marked;
-  return new Set(sessions.filter((s) => s.status === 'canceled' && marked.has(s.id)).map((s) => s.id));
+  return new Set(sessions.filter((s) => marked.has(s.id) && (s.status === 'canceled' || !hasMoney(s))).map((s) => s.id));
 }

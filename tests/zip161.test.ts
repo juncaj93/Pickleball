@@ -136,11 +136,11 @@ describe('Zip 161: a canceled game never stays on the player screen after it lef
     expect(await w.playerSees(w.g.id)).toBe(false);
   });
 
-  it('Hide from list on a game that is NOT canceled: players keep seeing it (only a canceled game leaves the player screen)', async () => {
+  it('Hide from list on an empty game that is NOT canceled: the player screen loses it too (Zip 214)', async () => {
     const w = await world();
     expect((await w.organizer.call('POST', `/api/admin/sessions/${w.g.id}/hide-from-list`, { hidden: true })).status).toBe(200);
-    expect((await w.adminRow(w.g.id)).hiddenFromPlayers).toBe(false);
-    expect(await w.playerSees(w.g.id)).toBe(true);
+    expect((await w.adminRow(w.g.id)).hiddenFromPlayers).toBe(true);
+    expect(await w.playerSees(w.g.id)).toBe(false);
   });
 
   it('money on it (a player paid, credit came back): canceled on the tournament night, players in it still see it', async () => {

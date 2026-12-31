@@ -11,9 +11,11 @@ export function moneyReworkAllowed(flag: string | undefined | null): boolean {
   return (flag ?? 'on').trim().toLowerCase() !== 'off';
 }
 
-// ---------- Money is never hidden ----------
-// "Hide from list" is only for a game with no money in it: a test game, or a canceled game nobody paid for. Any game with money in it
-// (a court to pay for, a payment, credit from it, somebody owing, a venue charge, a finalize) stays in Money and Totals no matter what.
+// ---------- Money is never hidden from Money ----------
+// "Hide from list" works two ways:
+//  - a game with NO money in it (a test game, a canceled game nobody paid for) leaves Home, Money and Totals;
+//  - Zip 214: a CANCELED game with money in it and nothing still open (canceledMoneyOpen) leaves Home only. Money and Totals keep it.
+// Any other game with money in it cannot be hidden. Either way the game also leaves every player screen.
 
 export const HAS_MONEY_MESSAGE = 'This game has money in it, so it stays in Money.';
 
@@ -32,12 +34,45 @@ export interface MoneyFacts {
   seats: { paid: boolean; paidCents: number; lateFee: boolean }[];
 }
 
-/** Does this game have any money in it? If so it cannot be hidden, and a hidden mark on it is ignored. */
+/** Does this game have any money in it? If so it stays in Money and Totals, hidden or not. */
 export function gameHasMoney(f: MoneyFacts): boolean {
   if (f.finalized || f.chargedCents > 0 || f.creditEntries > 0) return true;
   // A game that is on, with a court booked or anyone in, has a court to pay for and people who owe.
   if (!f.canceled && (f.booked || f.confirmed > 0)) return true;
   return f.seats.some((s) => s.paid || s.paidCents > 0 || s.lateFee);
+}
+
+// ---------- Zip 214: is anything about a canceled game's money still open? ----------
+
+export type OpenMoney = 'owes' | 'claim' | 'held';
+
+/** The one line under a grayed "Hide from list", and what the server says when it refuses. */
+export const OPEN_MONEY_LINE: Record<OpenMoney, string> = {
+  owes: 'Someone still owes for this game',
+  claim: 'An I paid on this game is not confirmed yet',
+  held: 'A payment on this game is not back as credit yet',
+};
+
+export interface OpenSeat {
+  organizer: boolean;
+  /** Marked paid, and that money has not been handed back. */
+  paid: boolean;
+  selfPaid: boolean;
+  /** An open late fee (shared/lateFees.ts): still owed, or paid and kept. */
+  lateFee: 'owed' | 'paid' | null;
+  /** Credit, or cash paid earlier, still sitting on the seat. */
+  heldCents: number;
+}
+
+/**
+ * For a CANCELED game: what is still open, or null when every dollar is settled (handed back as credit, or a charge or late fee that
+ * was paid and stays). The organizer's own seat means "court paid", so only a late fee on it counts.
+ */
+export function canceledMoneyOpen(seats: OpenSeat[]): OpenMoney | null {
+  if (seats.some((s) => s.lateFee === 'owed')) return 'owes';
+  const open = seats.filter((s) => !s.organizer && !s.lateFee);
+  if (open.some((s) => s.paid && s.selfPaid)) return 'claim';
+  return open.some((s) => s.paid || s.heldCents > 0) ? 'held' : null;
 }
 
 /** The projected Totals card assumes this many players pay the usual price (3 x $14) for every court not settled yet (Zip 180: settled games count real money). */

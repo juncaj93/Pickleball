@@ -127,6 +127,7 @@ import { afterGuestRemoved, afterTap, watchTap, watchTapReads } from './alerts';
 import { changeStamp, changeStampAndTour } from './stamp';
 import { playerQuickFrom, playerTap, quickRows } from './quick';
 import { hiddenFromPlayers } from './hideGame';
+import { sessionHasMoney } from './moneyRework';
 
 import { dbLimitMessage } from '../shared/zip10';
 import { goToAdminFor } from './zip13';
@@ -286,8 +287,9 @@ export async function groupView(ctx: Ctx): Promise<GroupView> {
   const lateFees = await lateFeesFor(ctx, group.id);
   // Zip 204 "Deadline notes" (server/deadlineNote.ts): never for the organizer's own player, so it is not even asked for them.
   const deadlineNotes = !meIsOrganizer && !!me && lateFees && (await deadlineNotesFor(ctx, group.id));
-  // Canceled games the organizer removed from the player screen (ADMIN_V2). Nothing else about them changes.
-  const hiddenIds = await hiddenFromPlayers(ctx, group.id, sessions);
+  // Games the organizer removed from the player screen (ADMIN_V2), or hid from the list (Zip 214). Nothing else about them changes.
+  const creditSessionIds = new Set(ledger.map((e) => e.sessionId).filter((x): x is string => !!x));
+  const hiddenIds = await hiddenFromPlayers(ctx, group.id, sessions, (s) => sessionHasMoney(s, rosters.get(s.id) ?? [], creditSessionIds, new Map(), soloId));
   // Zip 16 "After-game cards" (server/afterGame.ts): the owe card's "more" and the credit-back list, only while on (off: exactly main's).
   const afterGame = await afterGameCardFor(ctx, group.id);
 

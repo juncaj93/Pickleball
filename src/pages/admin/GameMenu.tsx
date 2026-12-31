@@ -13,7 +13,8 @@ import type { AdminCtx } from '../Admin';
 import { confirmedReach, sessionTexts } from './textMenu';
 import { noteMenuDismissed } from './menuDismiss';
 import { HideConfirm } from './MoneyReworkParts';
-import { canHide } from './moneyRework';
+import { canHide, openMoneyOf } from './moneyRework';
+import { OPEN_MONEY_LINE } from '../../../shared/moneyRework';
 import { QUICK_MIN_IN } from '../../../shared/quickTourney';
 import { EditGameForm } from './onTap';
 import { Setup } from './QuickTourney';
@@ -307,9 +308,10 @@ export function GameMenu({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
               {hidden ? 'Show on player screen again' : 'Remove from player screen'}
             </button>
           )}
-          {/* The Money page rework: Hide from list (the admin hide, separate from "Remove from player screen" above). A canceled game always has the
-              row: grayed out with one line when it has money in it. Other games only get it when they can be hidden. */}
-          {ctx.d.moneyRework === true && s.hiddenFromList !== true && (canHide(s) || canceled) && (
+          {/* The Money page rework: Hide from list. It takes the game off Home and off every player screen (Zip 214); "Remove from player
+              screen" above never hides it from the list. A canceled game always has the row: grayed out with one line while anything about its
+              money is still open. Other games only get it when they can be hidden. */}
+          {ctx.d.moneyRework === true && s.hiddenFromList !== true && s.hiddenFromHome !== true && (canHide(s) || canceled) && (
             canHide(s) ? (
               <button role="menuitem" className="menu-row" data-hide-from-list onClick={pick(() => setAskHide(true))}>
                 <HideIcon />
@@ -322,7 +324,7 @@ export function GameMenu({ ctx, s }: { ctx: AdminCtx; s: AdminSessionView }) {
                   Hide from list
                 </button>
                 <div className="menu-note" id={`${menuId}-money`} data-hide-blocked-note>
-                  This game has money in it, so it stays in Money
+                  {OPEN_MONEY_LINE[openMoneyOf(s) ?? 'held']}
                 </div>
               </>
             )

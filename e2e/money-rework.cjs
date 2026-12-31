@@ -516,27 +516,32 @@ async function main() {
     await row.locator('.mrw-prow-head').click();
     return row;
   };
-  await check('6 money is never hidden: games with money in them have no Hide from list on Money; the server refuses; Home shows it grayed out with one line on a canceled game', async () => {
+  await check('6 money is never hidden from Money: no Hide on open games with money; a settled canceled game hides from Home only and stays on Money', async () => {
     const { ctx, page } = await openAdmin();
     await money(page);
     await openAllCards(page);
-    assert((await page.locator('article.mrw-game [data-hide-from-list]').count()) === 0, 'no Hide on any open game with money in it');
-    const r = await post(areq, `/api/admin/sessions/${court.id}/hide-from-list`, { hidden: true });
-    assert(r.status() === 409 && (await r.json()).message === 'This game has money in it, so it stays in Money.', 'the server says so');
-    // Home, the canceled game that gave credit back.
+    assert((await page.locator('article.mrw-game:not(.closed) [data-hide-from-list]').count()) === 0, 'no Hide on any open game with money in it');
+    const monthNumbers = async () => JSON.stringify(await moneyApi(court.startsAt.slice(0, 7)));
+    const moneyBefore = await monthNumbers();
+    // Home, the canceled game that gave credit back: the row is not grayed any more.
     await tab(page, 'Home');
     let card = await openHomeCard(page, court.id);
     await card.locator('button[aria-label^="Game menu"]').click();
-    const hide = page.locator('[data-hide-blocked]');
-    assert((await hide.count()) === 1 && (await hide.getAttribute('aria-disabled')) === 'true', 'the row is there and grayed out');
-    assert((await page.locator('[data-hide-blocked-note]').innerText()).trim() === 'This game has money in it, so it stays in Money', 'with its one line');
-    const op = await hide.evaluate((e) => getComputedStyle(e).opacity);
-    assert(Number(op) < 1, 'it looks grayed out');
-    await hide.click({ force: true });
-    assert((await page.locator('dialog[open]').count()) === 0, 'tapping it does nothing');
+    assert((await page.locator('[data-hide-blocked]').count()) === 0, 'not grayed: everything came back as credit');
     // The player-screen toggle stays its own row.
     assert((await page.getByRole('menuitem', { name: /player screen/ }).count()) === 1, 'the player-screen toggle is separate');
-    await page.keyboard.press('Escape');
+    await page.locator('[data-hide-from-list]').click();
+    const said = await page.locator('dialog[open] [data-hide-confirm]').innerText();
+    assert(/every player screen/.test(said) && /stays on Money, with the same totals/.test(said), `the question: ${said}`);
+    await page.locator('dialog[open]').getByText('Hide it').click();
+    await page.locator('.toast-msg', { hasText: 'It is still on Money.' }).waitFor();
+    await page.waitForTimeout(900);
+    assert((await page.locator(`[id="session-${court.id}"]`).count()) === 0, 'gone from Home');
+    const row = (await dash()).sessions.find((s) => s.id === court.id);
+    assert(row.hiddenFromHome === true && row.hiddenFromPlayers === true && !row.hiddenFromList, 'off Home and player screens only');
+    assert((await monthNumbers()) === moneyBefore, 'Money has the same games and the same totals');
+    await post(areq, `/api/admin/sessions/${court.id}/hide-from-list`, { hidden: false });
+    await post(areq, `/api/admin/sessions/${court.id}/hide`, { hidden: false });
     await ctx.close();
   });
 
@@ -947,6 +952,27 @@ async function main() {
         .filter((x) => x.h > 0 && x.h < 44),
     );
     assert(small.length === 0, `too small: ${JSON.stringify(small.slice(0, 4))}`);
+    await ctx.close();
+  });
+
+  // Last, because it cancels a game: a late cancel where the venue charged, so people still owe. The row is grayed with its one line.
+  await check('6b a canceled game where someone still owes: Hide from list grayed out with one line; the server refuses', async () => {
+    const c = await post(areq, `/api/admin/sessions/${lateGame.id}/decision`, { decision: 'cancel', confirm: true, venueWaived: false });
+    assert(c.ok(), `canceled: ${await c.text()}`);
+    const r = await post(areq, `/api/admin/sessions/${lateGame.id}/hide-from-list`, { hidden: true }, { 'X-Money-Rework': 'on' });
+    assert(r.status() === 409 && (await r.json()).message === 'Someone still owes for this game.', 'the server says why');
+    const { ctx, page } = await openAdmin();
+    await tab(page, 'Home');
+    const card = await openHomeCard(page, lateGame.id);
+    await card.locator('button[aria-label^="Game menu"]').click();
+    const hide = page.locator('[data-hide-blocked]');
+    assert((await hide.count()) === 1 && (await hide.getAttribute('aria-disabled')) === 'true', 'the row is there and grayed out');
+    assert((await page.locator('[data-hide-blocked-note]').innerText()).trim() === 'Someone still owes for this game', 'with its one line');
+    const op = await hide.evaluate((e) => getComputedStyle(e).opacity);
+    assert(Number(op) < 1, 'it looks grayed out');
+    await hide.click({ force: true });
+    assert((await page.locator('dialog[open]').count()) === 0, 'tapping it does nothing');
+    await shot(page, 'hide-blocked');
     await ctx.close();
   });
 

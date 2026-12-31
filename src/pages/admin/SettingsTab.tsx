@@ -1480,8 +1480,8 @@ function HiddenTournaments({ ctx }: { ctx: AdminCtx }) {
 }
 
 /**
- * Settings > Advanced > Hidden games (Money page rework): the games hidden from your Home and Games lists, each with a Restore button.
- * Restoring puts the game straight back; nothing about it was ever deleted.
+ * Settings > Advanced > Hidden games (Money page rework): the games hidden from your Home (and, with no money in them, Games) lists, each
+ * with a Restore button. Restoring puts the game straight back; nothing about it was ever deleted.
  */
 function HiddenGames({ ctx }: { ctx: AdminCtx }) {
   const toast = useToast();
@@ -1489,12 +1489,12 @@ function HiddenGames({ ctx }: { ctx: AdminCtx }) {
   const [pastOpen, setPastOpen] = useState(false);
   const tz = ctx.d.group.timezone;
   const hidden = ctx.d.hiddenGames ?? [];
-  async function restore(id: string, when: string) {
+  async function restore(id: string, when: string, homeOnly?: boolean) {
     setBusy(id);
     try {
       await api('POST', `/api/admin/sessions/${id}/hide-from-list`, { hidden: false });
       await ctx.reload();
-      toast(`${when} is back on your lists`);
+      toast(homeOnly ? `${when} is back on Home` : `${when} is back on your lists`);
     } catch (err) {
       toast(err instanceof ApiError ? err.message : 'That did not work. Try again.', 'error');
     } finally {
@@ -1505,15 +1505,15 @@ function HiddenGames({ ctx }: { ctx: AdminCtx }) {
   const msOf = (h: { startsAt: string }) => new Date(h.startsAt).getTime();
   const upcoming = hidden.filter((h) => dateKeyOf(msOf(h), tz) >= today).sort((x, y) => msOf(x) - msOf(y));
   const past = hidden.filter((h) => dateKeyOf(msOf(h), tz) < today).sort((x, y) => msOf(y) - msOf(x));
-  const row = (h: { id: string; startsAt: string; label: string }) => {
+  const row = (h: { id: string; startsAt: string; label: string; homeOnly?: boolean }) => {
     const when = formatShortDate(h.startsAt, tz);
     return (
       <li key={h.id} data-hidden-game={h.id}>
         <span className="who">
           <strong>{h.label}</strong>
-          <span className="small muted">{when} · Hidden from Games</span>
+          <span className="small muted">{when} · Hidden from {h.homeOnly ? 'Home' : 'Games'}</span>
         </span>
-        <button type="button" className="btn small secondary" disabled={busy === h.id} aria-label={`Restore ${h.label}, ${when}`} onClick={() => void restore(h.id, when)}>
+        <button type="button" className="btn small secondary" disabled={busy === h.id} aria-label={`Restore ${h.label}, ${when}`} onClick={() => void restore(h.id, when, h.homeOnly)}>
           Restore
         </button>
       </li>

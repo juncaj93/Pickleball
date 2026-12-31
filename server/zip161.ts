@@ -10,11 +10,11 @@ import { dayKey } from '../shared/courtReserve';
 // Zip 161 (Alex): a canceled game must never sit on the player screen after it left the organizer's list (he can no longer reach its
 // "Remove from player screen"). ONE rule, here: a canceled game that leaves the organizer's list leaves every player screen too, with the
 // same hidden_from_players mark (server/hideGame.ts). Settings > Advanced > Hidden games > Restore brings it back to his list, where the
-// game's menu has "Show on player screen again". Money is never hidden: a game with money on it (credit owed, a payment, a charge) is
-// never marked, so the players in it see what they saw before.
+// game's menu has "Show on player screen again". The tournament night below only takes games with no money in them; Zip 214 lets the
+// organizer hide a settled canceled game by hand, which takes it off the player screens too.
 
-/** Take a CANCELED game off the organizer's list and every player screen (the two marks). Writes only marks that are not there yet. */
-export async function hideCanceledEverywhere(ctx: Ctx, groupId: string, sessionId: string, already?: { list: boolean; players: boolean }): Promise<boolean> {
+/** Take a game off the organizer's list and every player screen (the two marks). Writes only marks that are not there yet. */
+export async function hideEverywhere(ctx: Ctx, groupId: string, sessionId: string, already?: { list: boolean; players: boolean }): Promise<boolean> {
   const list = already?.list ?? (await adminHiddenGameIds(ctx.db, groupId)).has(sessionId);
   const players = already?.players ?? (await hiddenGameIds(ctx.db, groupId)).has(sessionId);
   if (!list) {
@@ -72,7 +72,7 @@ export async function hideCanceledOnTourNight(ctx: Ctx, group: Pick<GroupRow, 'i
       const s = await getSession(ctx.db, group.id, g.id);
       if (!s || s.status !== 'canceled') continue;
       if (sessionHasMoney(s, await loadRoster(ctx.db, s.id), ledgerIds, charges, soloId)) continue;
-      if (await hideCanceledEverywhere(ctx, group.id, s.id, { list: list.has(s.id), players: players.has(s.id) })) n++;
+      if (await hideEverywhere(ctx, group.id, s.id, { list: list.has(s.id), players: players.has(s.id) })) n++;
     }
     return n;
   } catch {

@@ -2,9 +2,12 @@ import type { Ctx } from './context';
 import type { D1Database } from './db';
 import { newId } from './crypto';
 import { onlyOrganizerIn } from '../shared/autoIn';
-import { gameHasMoney, MONEY_REWORK_HEADER, moneyReworkAllowed } from '../shared/moneyRework';
+import { canceledMoneyOpen, gameHasMoney, MONEY_REWORK_HEADER, moneyReworkAllowed, type OpenMoney } from '../shared/moneyRework';
+import { seatCredit, type CreditRow } from '../shared/credit';
 import { lateFeeKind } from '../shared/lateFees';
-import type { RosterRow, SessionRow } from './repo';
+import { guestsPayingOf } from '../shared/guestSpot';
+import type { GroupSettings } from '../shared/settings';
+import { sharesFor, type RosterRow, type SessionRow } from './repo';
 
 // "Money page rework" (MONEY_REWORK): the organizer's Money page, Hide from list, Edit charge, the cancel sheet default, the tidied
 // Feature switches page and History. On for a request when:
@@ -41,9 +44,9 @@ export async function moneyReworkFor(ctx: Ctx, groupId: string): Promise<boolean
 }
 
 // ---------- Hide from list ----------
-// An admin hides a game from the organizer's Home and Money lists and from Totals (a test game, a canceled game nobody owes
-// for). It only hides: the game, its seats, payments, credit and the Activity log are untouched, and every player screen is
-// unchanged. One task_log row per hidden game (kind 'mark', task 'admin_hidden_game', that game's id): the same existing table
+// An admin hides a game (shared/moneyRework.ts says which games, and from which of the organizer's screens). It only hides:
+// the game, its seats, payments, credit and the Activity log are untouched. The player screens' mark is separate
+// (server/hideGame.ts); Hide from list sets both (server/zip161.ts). One task_log row per hidden game (kind 'mark', task 'admin_hidden_game', that game's id): the same existing table
 // the other hide marks use, so no schema change. The row goes away with the game. A backup restore empties task_log, which
 // would only make hidden games show again, never lose money.
 
@@ -88,4 +91,26 @@ export function sessionHasMoney(session: SessionRow, roster: RosterRow[], credit
     creditEntries: creditSessionIds.has(session.id) ? 1 : 0,
     seats: roster.map((r) => ({ paid: r.payment_status === 'paid', paidCents: r.payment_amount_cents ?? 0, lateFee: !!lateFeeKind(r, session) })),
   });
+}
+
+/** Zip 214: what is still open on a canceled game's money (shared/moneyRework.ts canceledMoneyOpen), from its rows. */
+export function sessionMoneyOpen(session: SessionRow, roster: RosterRow[], ledger: CreditRow[], organizerId: string | null, settings: GroupSettings): OpenMoney | null {
+  const prices = sharesFor(session, roster, settings);
+  return canceledMoneyOpen(
+    roster.map((r) => {
+      const organizer = r.player_id === organizerId;
+      const fee = lateFeeKind(r, session, organizer);
+      const paid = r.payment_status === 'paid' && !r.refunded_at;
+      const seat = organizer ? null : seatCredit(ledger, session.id, r.player_id, { paymentStatus: r.payment_status, paidAt: r.paid_at, refundedAt: r.refunded_at });
+      // An I paid for less than a late fee seat costs now (a guest came after it): the others on the seat still owe.
+      const short = paid && !!r.self_paid_at && guestsPayingOf(r).length > 0 && (r.payment_amount_cents ?? 0) < (prices.get(r.player_id) ?? 0);
+      return {
+        organizer,
+        paid,
+        selfPaid: !!r.self_paid_at,
+        lateFee: fee ? (!organizer && paid && !short ? ('paid' as const) : ('owed' as const)) : null,
+        heldCents: seat && !paid ? seat.usedCents + seat.cashCents : 0,
+      };
+    }),
+  );
 }

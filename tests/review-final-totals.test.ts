@@ -246,7 +246,7 @@ describe('review-final: month counts follow hide and money, and loading writes n
 });
 
 describe('review-final: Edit charge on a hidden game brings it back', () => {
-  it('I1 a hidden canceled game that is then charged $48 shows again in lists, counts, and Totals', async () => {
+  it('I1 a hidden canceled game that is then charged $48 shows again on Money, in counts and Totals; it stays off Home (Zip 214)', async () => {
     const w = await world();
     const s0 = await firstSession(w);
     w.app.now = Date.parse(s0.startsAt) - 30 * HOUR;
@@ -258,10 +258,11 @@ describe('review-final: Edit charge on a hidden game brings it back', () => {
     expect((await w.organizer.call('POST', `/api/admin/sessions/${s0.id}/charge`, { charged: true, cents: 4800 }, on)).status).toBe(200);
     const d = await dash(w);
     expect(d.sessions.find((s: any) => s.id === s0.id).hiddenFromList).toBeUndefined();
-    expect(d.hiddenGames).toEqual([]);
+    expect(d.sessions.find((s: any) => s.id === s0.id).hiddenFromHome).toBe(true);
+    expect(d.hiddenGames).toEqual([expect.objectContaining({ id: s0.id, homeOnly: true })]);
     expect(d.gameMonthCounts[month]).toBe(hiddenCount + 1);
     expect((await money(w, month)).rework).toMatchObject({ courtSessions: 1, courtCostCents: 4800 });
-    // and it can no longer be hidden again
-    expect((await hide(w, s0.id)).status).toBe(409);
+    // a second tap changes nothing
+    expect((await hide(w, s0.id)).data.changed).toBe(false);
   });
 });

@@ -120,7 +120,7 @@ export function GameBody({ ctx, s, r2, rework }: { ctx: AdminCtx; s: AdminSessio
   const feeRows = s.roster.some((r) => r.lateFee);
   if (s.state.flags.canceled && !feeRows) {
     // The Money page rework: the closed game's notice, Edit charge and Hide from list.
-    if (rework) return <ClosedBody ctx={ctx} s={s} hideable={canHide(s)} />;
+    if (rework) return <ClosedBody ctx={ctx} s={s} hideable={canHide(s) && !s.hiddenFromHome} />;
     return (
       <div className="mv2-body stack">
         <Notice tone="muted" title="Game canceled">
@@ -225,8 +225,8 @@ export function GameBody({ ctx, s, r2, rework }: { ctx: AdminCtx; s: AdminSessio
             )}
           </div>
         )}
-        {/* Money is never hidden: only a game with no money in it gets the button (the server checks the same rule). */}
-        {canHide(s) && (
+        {/* Only a game that can be hidden gets the button (the server checks the same rule), and not one already off Home. */}
+        {canHide(s) && !s.hiddenFromHome && (
           <div className="mrw-hide-row">
             <HideFromList ctx={ctx} s={s} variant="link" />
           </div>

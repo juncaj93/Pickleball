@@ -8,8 +8,8 @@ import { ConfirmDialog, Sheet, useToast } from '../../ui';
 import type { AdminCtx } from '../Admin';
 import { useReworkBusy, useReworkRun } from './ReworkOps';
 import { CreditBackList, useAction } from './Sessions';
-import { type MoneyPerson, owedCentsOf, personKey, remindRows } from './moneyList';
-import { canTextAll, groupRemindText, missingNumberNote, textAllRecipients } from './moneyRework';
+import { type MoneyPerson, personKey, remindRows } from './moneyList';
+import { canTextAll, groupRemindText, hasMoney, missingNumberNote, textAllRecipients } from './moneyRework';
 import { reminderText } from './textMenu';
 import { RequestPair } from './VenmoLink';
 import '../../money-rework.css';
@@ -243,18 +243,18 @@ function EditCharge({ ctx, s, onDone }: { ctx: AdminCtx; s: AdminSessionView; on
 }
 
 /**
- * The question before a game is hidden: it leaves Home, Games and Totals, nothing is deleted, and Settings > Advanced > Hidden games
- * restores it. It says so when somebody still owes for the game.
+ * The question before a game is hidden. It leaves Home and every player screen; a game with money in it stays on Money (Zip 214), one
+ * with none leaves Money's list and Totals too. Nothing is deleted, and Settings > Advanced > Hidden games restores it.
  */
 export function HideConfirm({ ctx, s, open, onClose }: { ctx: AdminCtx; s: AdminSessionView; open: boolean; onClose: () => void }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const day = formatShortDate(s.startsAt, ctx.d.group.timezone);
-  const owed = owedCentsOf(s);
+  const onMoney = hasMoney(s);
   const rw = useReworkRun();
   async function hide() {
     const save = () => api('POST', `/api/admin/sessions/${s.id}/hide-from-list`, { hidden: true });
-    const msg = `${day} is hidden. Restore it in Settings, Advanced, Hidden games.`;
+    const msg = onMoney ? `${day} is hidden. It is still on Money.` : `${day} is hidden. Restore it in Settings, Advanced, Hidden games.`;
     if (rw) {
       // On the Money page: gone at once, saved in the background, back (with an error) if the save fails.
       onClose();
@@ -279,8 +279,10 @@ export function HideConfirm({ ctx, s, open, onClose }: { ctx: AdminCtx; s: Admin
       title={`Hide ${day}?`}
       body={
         <p data-hide-confirm>
-          It leaves your Home and Games lists and your Totals. Nothing is deleted
-          {owed > 0 ? `, and ${formatPrice(owed)} is still owed on it, which stays owed` : ''}. Restore it any time in Settings, Advanced, Hidden games.
+          {onMoney
+            ? 'It leaves your Home and every player screen. It stays on Money, with the same totals.'
+            : 'It leaves your Home and Games lists, your Totals and every player screen.'}{' '}
+          Nothing is deleted. Restore it any time in Settings, Advanced, Hidden games.
         </p>
       }
       confirmLabel="Hide it"

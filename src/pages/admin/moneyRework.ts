@@ -1,7 +1,7 @@
 import type { AdminDashboard, AdminSessionView } from '../../../shared/api';
 import { siteAddress } from '../../../shared/messages';
 import { remindGameGroupText } from '../../../shared/textsR2';
-import { gameHasMoney } from '../../../shared/moneyRework';
+import { canceledMoneyOpen, gameHasMoney, type OpenMoney } from '../../../shared/moneyRework';
 import { creditBack } from '../../../shared/pricing';
 import { localParts, zonedTimeToUtc } from '../../../shared/time';
 import { moneyGames, owedCentsOf, owingRows } from './moneyList';
@@ -178,12 +178,9 @@ export function creditPerPlayerCents(s: AdminSessionView, settings: PriceSetting
   return s.shortGame || s.courts === 2 ? gameCreditBack(viewPrice(s, set), s.confirmedCount) : creditBack(set.pricePerPlayerCents, s.confirmedCount);
 }
 
-/**
- * Can this game be hidden? Only when no money is involved (shared/moneyRework.ts): nobody paid, no credit from it, nobody owes, no court to pay
- * for and no venue charge (or a $0 charge after Edit charge). The server checks the same rule, so this only decides whether to show the option.
- */
-export function canHide(s: AdminSessionView): boolean {
-  return !gameHasMoney({
+/** Does this game have money in it (the server's sessionHasMoney, from the screen's rows)? Hidden or not, it then stays on Money. */
+export function hasMoney(s: AdminSessionView): boolean {
+  return gameHasMoney({
     canceled: s.state.flags.canceled,
     booked: s.bookingStatus === 'booked',
     // Zip 141: the organizer alone counts as 1 in now, but for money a game with only him is still a game with nobody in (the server's rule).
@@ -193,6 +190,29 @@ export function canHide(s: AdminSessionView): boolean {
     creditEntries: s.roster.some((r) => r.creditCents > 0 || r.creditBackCents > 0) ? 1 : 0,
     seats: s.roster.map((r) => ({ paid: r.paymentStatus === 'paid', paidCents: r.paymentAmountCents ?? 0, lateFee: !!r.lateFee })),
   });
+}
+
+/** Zip 214: what is still open on a canceled game's money (the server's sessionMoneyOpen, from the screen's rows). */
+export function openMoneyOf(s: AdminSessionView): OpenMoney | null {
+  return canceledMoneyOpen(
+    s.roster.map((r) => {
+      const paid = r.paymentStatus === 'paid' && !r.refundedAt;
+      // An I paid for less than a late fee seat costs now (a guest came after it): the others on the seat still owe.
+      const short = (r.hostShare?.owesCents ?? 0) > 0 || (r.guests ?? []).some((g) => (g.owesCents ?? 0) > 0);
+      return {
+        organizer: !!r.isOrganizer,
+        paid,
+        selfPaid: r.selfPaid,
+        lateFee: r.lateFee ? (r.lateFee.paid && !short ? ('paid' as const) : ('owed' as const)) : null,
+        heldCents: paid ? 0 : r.creditCents + (r.paidEarlierCents ?? 0),
+      };
+    }),
+  );
+}
+
+/** May this game be hidden? A canceled one with nothing still open, or any game with no money in it (shared/moneyRework.ts). */
+export function canHide(s: AdminSessionView): boolean {
+  return s.state.flags.canceled ? !openMoneyOf(s) : !hasMoney(s);
 }
 
 /**

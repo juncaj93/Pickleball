@@ -11,7 +11,7 @@ import { alertRowRead, alertsView, secondCourtWouldSend } from './alerts';
 import type { ActivityPage, AdminDashboard, AdminSessionView, AuditEntry } from '../shared/api';
 import { formatCents, formatPrice } from '../shared/money';
 import { usableFor } from './creditActions';
-import { DEFAULT_VENUE_NAME, normalizeSettings, zelleNumberOf } from '../shared/settings';
+import { DEFAULT_VENUE_NAME, type GroupSettings, normalizeSettings, zelleNumberOf } from '../shared/settings';
 import { MONEY_STATE, reopenBlockers, reopenBlockersRead, sqlText } from './finalize';
 import { fewerDb, SWITCH_READ, fewerQueriesForAll, setFewerQueriesForAll } from './speed';
 import { pendingRequestViews, requestPlayersRead } from './creditActions';
@@ -38,9 +38,9 @@ import { finishLateDropClear, lateFeesFor, lateFeesForAll, OPEN_FEE, OPEN_LATE_D
 import { FEE_KEPT, feeSplitOf, feeSplitPrice, lateFeeKind, lateFeePriceCents, type LateFeeClearWhy } from '../shared/lateFees';
 import { lateFeeSplitFor, lateFeeSplitForAll, lateFeeSplitSwitch, setLateFeeSplitForAll } from './lateFeeSplit';
 import { hiddenGameIds, hiddenGameIdsRead, setHiddenFromPlayers } from './hideGame';
-import { hideCanceledEverywhere, hideCanceledOnTourNight } from './zip161';
-import { adminHiddenGameIds, adminHiddenGamesRead, moneyReworkFor, moneyReworkForAll, sessionHasMoney, setAdminHiddenGame, setMoneyReworkForAll } from './moneyRework';
-import { HAS_MONEY_MESSAGE } from '../shared/moneyRework';
+import { hideEverywhere, hideCanceledOnTourNight } from './zip161';
+import { adminHiddenGameIds, adminHiddenGamesRead, moneyReworkFor, moneyReworkForAll, sessionHasMoney, sessionMoneyOpen, setAdminHiddenGame, setMoneyReworkForAll } from './moneyRework';
+import { HAS_MONEY_MESSAGE, OPEN_MONEY_LINE } from '../shared/moneyRework';
 import { HttpError } from './http';
 import type { D1Database, D1PreparedStatement } from './db';
 import {
@@ -70,7 +70,7 @@ import {
   visibleFrom,
 } from './repo';
 import { type CreditEntryView } from '../shared/api';
-import { balanceAfterEntry, CHARGE_ASK_HOURS, theName, isPaymentClaim, moneySeen, potBalance, seatCredit, usableCredit, visibleEntries } from '../shared/credit';
+import { balanceAfterEntry, CHARGE_ASK_HOURS, theName, isPaymentClaim, type CreditRow, moneySeen, potBalance, seatCredit, usableCredit, visibleEntries } from '../shared/credit';
 import { adjustCreditEntry, holdShortCashStatements, creditBackLeft, loadLedger, creditBackStatements, repriceStatements, splitSeatStatements, type SplitSeat, unsplitStatements, creditReturnedAt, hasPendingRequest, moneyBackAt, moneyPicture, returnSeatCredit, returnSeatCreditStatements, seatMoneyBackStatements, seatBackNeeds, undoSeatBackStatements, TRIM_BACK_LIVE, trimBackLeft, moneyPictureFirstReads, pendingRequestsRead, tourFields, tourNamesOf, tourNamesRead, ledgerRead } from './credit';
 import { auditLateFeeOwed, clearLateDrop, confirmAttendance, joinSession, recordLateDrop, setCourtPaid, withdraw } from './roster';
 import { adminPlayerView, adminSessionView } from './views';
@@ -315,13 +315,20 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
   const hiddenIds = await hiddenGameIds(ctx.db, group.id);
   // "Money page rework": on for this screen, and the games the organizer hid from their own lists (only read when on).
   const moneyRework = await moneyReworkFor(ctx, group.id);
-  // Money is never hidden: a game marked hidden that has money in it (before or since) stays in the lists and Totals.
+  // Money is never hidden from Money: a marked game with money in it (before or since) stays in the Money lists and Totals. A canceled
+  // one with nothing still open leaves Home only (Zip 214, homeHidden).
   const creditSessionIds = new Set(ledger.map((e) => e.sessionId).filter((x): x is string => !!x));
   const markedHidden = moneyRework ? await adminHiddenGameIds(ctx.db, group.id) : new Set<string>();
   const listHidden = new Set(
     [...markedHidden].filter((id) => {
       const row = sessions.find((s) => s.id === id);
       return row ? !sessionHasMoney(row, rosters.get(id) ?? [], creditSessionIds, charges, soloId) : true;
+    }),
+  );
+  const homeHidden = new Set(
+    [...markedHidden].filter((id) => {
+      const row = sessions.find((s) => s.id === id);
+      return !listHidden.has(id) && row?.status === 'canceled' && !sessionMoneyOpen(row, rosters.get(id) ?? [], ledger, organizerId, settings);
     }),
   );
   const starts = sessionStartsRead(group.id);
@@ -469,6 +476,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
       ...((a) => (a ? { autoFinal: a } : {}))(autoLineOf(s)),
       hiddenFromPlayers: hiddenIds.has(s.id),
       ...(moneyRework && listHidden.has(s.id) ? { hiddenFromList: true } : {}),
+      ...(moneyRework && homeHidden.has(s.id) ? { hiddenFromHome: true } : {}),
       ...(courtOrNull(s.court) !== null ? { courtNum: courtOrNull(s.court)! } : {}),
       // Zip 172: the second court of a 2-court game.
       ...(s.courts === 2 && courtOrNull(s.court2) !== null ? { courtNum2: courtOrNull(s.court2)! } : {}),
@@ -652,7 +660,13 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
       const would = await secondCourtWouldSend(ctx, group.id);
       return would && would.length ? { court2WouldSend: would } : {};
     })()),
-    ...(moneyRework ? { hiddenGames: await hiddenGamesView(ctx, group.id, markedHidden, creditSessionIds, charges, soloId), gameMonthCounts: await gameMonthCounts(ctx, group, listHidden) } : {}),
+    ...(await (async () => {
+      if (!moneyRework) return {};
+      const hiddenGames = await hiddenGamesView(ctx, group.id, markedHidden, ledger, organizerId, settings, creditSessionIds, charges, soloId);
+      // A game off Home only still counts in its month on Money, also one older than the dashboard's window (Zip 214).
+      const homeOnly = new Set(hiddenGames.filter((h) => h.homeOnly).map((h) => h.id));
+      return { hiddenGames, gameMonthCounts: await gameMonthCounts(ctx, group, new Set([...listHidden].filter((id) => !homeOnly.has(id)))) };
+    })()),
     // Zip 184: how far the games above reach, and whether "Older" has anything left to bring.
     history: {
       since,
@@ -847,8 +861,9 @@ export async function decide(ctx: Ctx, body: Record<string, unknown>) {
       if ((await getSession(ctx.db, group.id, session.id))?.status !== 'canceled') return { ok: true, changed: false };
       throw new HttpError(409, 'changed', 'This game just changed. Look again.');
     }
-    // A reopened game is a normal game again: it shows to players (a hide only ever applies to a canceled game).
+    // A reopened game is a normal game again: it shows to players, and (Zip 214) on the organizer's Home too.
     await setHiddenFromPlayers(ctx.db, group.id, session.id, false, ctx.nowIso);
+    await setAdminHiddenGame(ctx.db, group.id, session.id, false, ctx.nowIso);
     await audit(ctx.db, group.id, session.id, 'session_reopened', {}, ctx.nowIso);
     return { ok: true, changed: true };
   }
@@ -2802,10 +2817,12 @@ export async function monthGames(ctx: Ctx): Promise<{ month: string; sessions: A
     const roster = await loadRoster(ctx.db, s.id);
     const blockers = s.finalized_at ? await reopenBlockers(ctx, s.id) : { spent: [], requested: [] };
     const hidden = marked.has(s.id) && !sessionHasMoney(s, roster, creditSessionIds, charges, soloId);
+    const homeHidden = marked.has(s.id) && !hidden && s.status === 'canceled' && !sessionMoneyOpen(s, roster, ledger, organizerId, settings);
     sessions.push({
       ...adminSessionView(s, roster, players, ctx.nowMs, settings, tz, organizerId, potFor(s.id), s.status === 'canceled' ? (charges.get(s.id) ?? null) : null, blockers, soloId),
       hiddenFromPlayers: hiddenIds.has(s.id),
       ...(hidden ? { hiddenFromList: true } : {}),
+      ...(homeHidden ? { hiddenFromHome: true } : {}),
     });
   }
   return { month: `${year}-${String(month).padStart(2, '0')}`, sessions };
@@ -2818,7 +2835,7 @@ export async function monthGames(ctx: Ctx): Promise<{ month: string; sessions: A
 /** hiddenGamesView's games read, word for word (Zip 68: the dashboard sends it in its shared trip, and each hidden game's roster in a later one). */
 const allGamesNewestFirstRead = (groupId: string): ReadSpec => ({ sql: 'SELECT * FROM sessions WHERE group_id = ? ORDER BY starts_at DESC', values: [groupId] });
 
-async function hiddenGamesView(ctx: Ctx, groupId: string, hidden: Set<string>, creditSessionIds: Set<string>, charges: Map<string, number>, soloId: string | null): Promise<NonNullable<AdminDashboard['hiddenGames']>> {
+async function hiddenGamesView(ctx: Ctx, groupId: string, hidden: Set<string>, ledger: CreditRow[], organizerId: string | null, settings: GroupSettings, creditSessionIds: Set<string>, charges: Map<string, number>, soloId: string | null): Promise<NonNullable<AdminDashboard['hiddenGames']>> {
   if (hidden.size === 0) return [];
   const q = allGamesNewestFirstRead(groupId);
   const { results } = await ctx.db
@@ -2828,34 +2845,47 @@ async function hiddenGamesView(ctx: Ctx, groupId: string, hidden: Set<string>, c
   const out: NonNullable<AdminDashboard['hiddenGames']> = [];
   for (const r of results) {
     if (!hidden.has(r.id)) continue;
-    // A marked game that has money in it is not hidden (money is never hidden): it is back in the lists, so it is not listed here.
-    if (sessionHasMoney(r, await loadRoster(ctx.db, r.id), creditSessionIds, charges, soloId)) continue;
-    out.push({ id: r.id, startsAt: r.starts_at, label: r.status === 'canceled' ? (r.cancel_reason ? `Canceled - ${r.cancel_reason}` : 'Canceled') : (r.note ?? 'Game') });
+    // A marked game with money in it is listed only when it is a canceled one with nothing open (off Home, still on Money). Any other
+    // one is back in the lists, so it is not listed here.
+    const roster = await loadRoster(ctx.db, r.id);
+    const homeOnly = sessionHasMoney(r, roster, creditSessionIds, charges, soloId);
+    if (homeOnly && (r.status !== 'canceled' || sessionMoneyOpen(r, roster, ledger, organizerId, settings))) continue;
+    out.push({ id: r.id, startsAt: r.starts_at, label: r.status === 'canceled' ? (r.cancel_reason ? `Canceled - ${r.cancel_reason}` : 'Canceled') : (r.note ?? 'Game'), ...(homeOnly ? { homeOnly: true as const } : {}) });
   }
   return out;
 }
 
 /**
- * POST /api/admin/sessions/:id/hide-from-list { hidden }: take a game with NO money in it (a test game, a canceled game nobody paid for) off the
- * organizer's Home and Money lists, or put it back (Settings > Advanced > Hidden games > Restore). It only hides: seats, payments, credit and the Activity log are untouched and every
- * player screen is unchanged. One task_log row per hidden game (server/moneyRework.ts), no schema change. Needs MONEY_REWORK on.
+ * POST /api/admin/sessions/:id/hide-from-list { hidden }: hide a game, or put it back (Settings > Advanced > Hidden games > Restore). A game
+ * with no money leaves Home and Money; a settled canceled game with money leaves Home only (shared/moneyRework.ts). Hiding also takes it off
+ * every player screen. It only hides: seats, payments, credit and the Activity log are untouched. One task_log row per mark, no schema change.
+ * Needs MONEY_REWORK on.
  */
 export async function hideFromList(ctx: Ctx, body: Record<string, unknown>) {
   const { group, session } = await adminSession(ctx);
   if (!(await moneyReworkFor(ctx, group.id))) throw new HttpError(409, 'not_available', 'This is not switched on.');
   const hidden = v.bool(body.hidden, 'hidden');
-  // Money is never hidden: a game with a payment, credit from it, somebody owing, a court to pay for, a late fee or a venue charge stays in Money.
   if (hidden) {
-    const creditIds = new Set((await loadLedger(ctx.db, group.id)).map((e) => e.sessionId).filter((x): x is string => !!x));
-    if (sessionHasMoney(session, await loadRoster(ctx.db, session.id), creditIds, await loadCancelCharges(ctx.db, group.id), await soloIdFor(ctx, group))) throw new HttpError(409, 'has_money', HAS_MONEY_MESSAGE);
+    const ledger = await loadLedger(ctx.db, group.id);
+    const roster = await loadRoster(ctx.db, session.id);
+    if (session.status === 'canceled') {
+      const open = sessionMoneyOpen(session, roster, ledger, await organizerIdOf(ctx.db, group), settingsOf(group));
+      if (open) throw new HttpError(409, 'has_money', `${OPEN_MONEY_LINE[open]}.`);
+    } else {
+      const creditIds = new Set(ledger.map((e) => e.sessionId).filter((x): x is string => !!x));
+      if (sessionHasMoney(session, roster, creditIds, await loadCancelCharges(ctx.db, group.id), await soloIdFor(ctx, group))) throw new HttpError(409, 'has_money', HAS_MONEY_MESSAGE);
+    }
+    return { ok: true, changed: await hideEverywhere(ctx, group.id, session.id), hidden };
   }
-  // Zip 161: a CANCELED game hidden from the list leaves every player screen too (one rule, server/zip161.ts); Restore puts it back on the
-  // list only, where its menu has "Show on player screen again".
-  if (hidden && session.status === 'canceled') return { ok: true, changed: await hideCanceledEverywhere(ctx, group.id, session.id), hidden };
-  const was = (await adminHiddenGameIds(ctx.db, group.id)).has(session.id);
-  if (was === hidden) return { ok: true, changed: false, hidden };
-  await setAdminHiddenGame(ctx.db, group.id, session.id, hidden, ctx.nowIso);
-  await audit(ctx.db, group.id, session.id, hidden ? 'session_hidden_from_list' : 'session_shown_in_list', {}, ctx.nowIso);
+  // Restore. A canceled game comes back to the organizer only ("Show on player screen again" is its own row). A game that is not
+  // canceled has no such row, so Restore shows it to players again too.
+  if (session.status !== 'canceled' && (await hiddenGameIds(ctx.db, group.id)).has(session.id)) {
+    await setHiddenFromPlayers(ctx.db, group.id, session.id, false, ctx.nowIso);
+    await audit(ctx.db, group.id, session.id, 'session_shown_to_players', {}, ctx.nowIso);
+  }
+  if (!(await adminHiddenGameIds(ctx.db, group.id)).has(session.id)) return { ok: true, changed: false, hidden };
+  await setAdminHiddenGame(ctx.db, group.id, session.id, false, ctx.nowIso);
+  await audit(ctx.db, group.id, session.id, 'session_shown_in_list', {}, ctx.nowIso);
   return { ok: true, changed: true, hidden };
 }
 

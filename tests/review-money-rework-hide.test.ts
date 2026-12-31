@@ -37,7 +37,10 @@ function stripped(d: any) {
   delete c.audit;
   delete c.taskMarks; // holds the hide row itself
   delete c.version; // a hash of the data, moves with the row
-  for (const s of c.sessions) delete s.hiddenFromList;
+  for (const s of c.sessions) {
+    delete s.hiddenFromList;
+    s.hiddenFromPlayers = false; // Zip 214: Hide from list takes it off the player screens too
+  }
   return JSON.stringify(c);
 }
 const rows = (w: W) =>
@@ -45,7 +48,7 @@ const rows = (w: W) =>
     w.app.db.raw.prepare('SELECT * FROM sessions ORDER BY id').all(),
     w.app.db.raw.prepare('SELECT * FROM session_players ORDER BY session_id, player_id').all(),
     w.app.db.raw.prepare('SELECT * FROM credit_ledger ORDER BY id').all(),
-    w.app.db.raw.prepare("SELECT * FROM admin_audit_log WHERE action NOT IN ('session_hidden_from_list','session_shown_in_list') ORDER BY id").all(),
+    w.app.db.raw.prepare("SELECT * FROM admin_audit_log WHERE action NOT IN ('session_hidden_from_list','session_shown_in_list','session_hidden_from_players','session_shown_to_players') ORDER BY id").all(),
   ]);
 
 describe('review: hide changes nothing but the flag', () => {
@@ -68,7 +71,7 @@ describe('review: hide changes nothing but the flag', () => {
     expect(stripped(await dash(w))).toBe(before);
     expect(rows(w)).toBe(tables);
   });
-  it('HD2 hide a canceled game with no money, reopen it: the flag stays and nothing is lost; restore brings back the same dashboard', async () => {
+  it('HD2 hide a canceled game with no money, reopen it: it comes back by itself (Zip 214) and nothing is lost', async () => {
     const w = await world();
     const s0 = await firstSession(w);
     w.app.now = Date.parse(s0.startsAt) - 20 * HOUR;
@@ -77,9 +80,9 @@ describe('review: hide changes nothing but the flag', () => {
     await call(w, 'POST', `/api/admin/sessions/${s0.id}/hide-from-list`, { hidden: true });
     const re = await w.organizer.call('POST', `/api/admin/sessions/${s0.id}/decision`, { decision: 'reopen' }, on);
     expect(re.status, re.text).toBe(200);
-    expect((await dash(w)).sessions.find((s: any) => s.id === s0.id).hiddenFromList).toBe(true);
-    expect((await call(w, 'POST', `/api/admin/sessions/${s0.id}/hide-from-list`, { hidden: false })).data.changed).toBe(true);
-    expect((await dash(w)).sessions.find((s: any) => s.id === s0.id).hiddenFromList).toBeUndefined();
+    const back = (await dash(w)).sessions.find((s: any) => s.id === s0.id);
+    expect([back.hiddenFromList, back.hiddenFromPlayers]).toEqual([undefined, false]);
+    expect((await call(w, 'POST', `/api/admin/sessions/${s0.id}/hide-from-list`, { hidden: false })).data.changed).toBe(false);
   });
   it('HD3 the Settings list finds a hidden game older than the 90-day window', async () => {
     const w = await world();

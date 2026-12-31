@@ -1,4 +1,5 @@
 import type { AdminDashboard, AdminRosterEntry, AdminSessionView } from '../../../shared/api';
+import { hasMoney } from './moneyRework';
 
 // Instant taps on the reworked Money page (MONEY_REWORK). A tap is drawn at once by laying a small "what this will become" patch over the
 // data the screen already has; the real save runs in the background. When the server confirms, the screen reloads the real data and the
@@ -74,7 +75,9 @@ function applyOne(s: AdminSessionView, op: ReworkOp, now: string): AdminSessionV
     case 'reopen':
       return s.finalized ? { ...s, finalized: null, needsFinalize: Date.parse(s.endsAt) <= Date.parse(now) && s.confirmedCount > 0 && !s.soloOrganizer } : s;
     case 'hide':
-      return s.hiddenFromList ? s : { ...s, hiddenFromList: true };
+      // Zip 214: a game with money in it leaves Home only; it stays on this page.
+      if (s.hiddenFromList || s.hiddenFromHome) return s;
+      return { ...s, hiddenFromPlayers: true, ...(hasMoney(s) ? { hiddenFromHome: true } : { hiddenFromList: true }) };
     case 'charge':
       return { ...s, chargedCents: op.cents > 0 ? op.cents : null };
   }

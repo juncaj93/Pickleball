@@ -260,7 +260,7 @@ describe('Canceled games count only if the venue charged', () => {
   });
 });
 
-describe('Hide from list: only a game with no money in it, and it never loses data', () => {
+describe('Hide from list: no money, or a settled canceled game (Zip 214), and it never loses data', () => {
   /** Every number on the month (not the list of games under it): Totals are "identical" when these are. */
   const numbers = (m: { sessions?: unknown }) => JSON.stringify({ ...m, sessions: undefined });
   /** An empty, not-booked coming game: nobody in, no court, no money. */
@@ -275,11 +275,11 @@ describe('Hide from list: only a game with no money in it, and it never loses da
     await w.organizer.call('POST', `/api/admin/sessions/${s0.id}/decision`, { decision: 'cancel', confirm: true, ...(chargedCents ? { chargedCents } : {}) }, on);
     return { w, s0, month: monthOf(Date.parse(s0.startsAt)) };
   }
-  const blocked = async (w: W, id: string) => {
+  const blocked = async (w: W, id: string, why = 'This game has money in it, so it stays in Money.') => {
     const r = await hide(w, id);
     expect(r.status, r.text).toBe(409);
     expect(r.data.error).toBe('has_money');
-    expect(r.data.message).toBe('This game has money in it, so it stays in Money.');
+    expect(r.data.message).toBe(why);
     expect((await dash(w, on)).sessions.find((s: any) => s.id === id).hiddenFromList).toBeUndefined();
   };
 
@@ -301,17 +301,25 @@ describe('Hide from list: only a game with no money in it, and it never loses da
     expect(await totals()).toBe(t0);
     expect((await dash(w, on)).hiddenGames).toEqual([]);
   });
-  it('H2 blocked when anyone paid', async () => {
-    const { w, s0 } = await canceledGame(['Blair'], ['Blair']); // paid, then canceled: it came back as credit, so a payment AND credit
-    await blocked(w, s0.id);
+  /** Zip 214: a settled canceled game leaves Home only, and no number on its month moves. */
+  const homeOnly = async (w: W, id: string, month: string) => {
+    const before = [books(w), numbers(await money(w, month))];
+    expect((await hide(w, id)).status).toBe(200);
+    expect([books(w), numbers(await money(w, month))]).toEqual(before);
+    const s = (await dash(w, on)).sessions.find((x: any) => x.id === id);
+    expect([s.hiddenFromHome, s.hiddenFromList]).toEqual([true, undefined]);
+  };
+  it('H2 blocked when anyone paid on a game that is on; a canceled one whose payment came back leaves Home only', async () => {
+    const { w, s0, month } = await canceledGame(['Blair'], ['Blair']); // paid, then canceled: it came back as credit
+    await homeOnly(w, s0.id, month);
     const w2 = await world();
     const g = (await upcoming(w2))[0];
     await fill(w2, g, ['Blair'], ['Blair']);
     await blocked(w2, g.id);
   });
-  it('H3 blocked when anyone holds credit from the game, or used credit on it', async () => {
-    const { w, s0 } = await canceledGame(['Blair', 'Casey'], ['Blair']);
-    await blocked(w, s0.id);
+  it('H3 credit from a canceled game is settled money: it leaves Home only', async () => {
+    const { w, s0, month } = await canceledGame(['Blair', 'Casey'], ['Blair']);
+    await homeOnly(w, s0.id, month);
     // A game canceled where nobody paid: no credit exists, so it can be hidden.
     const free = await canceledGame(['Blair', 'Casey'], []);
     expect((await hide(free.w, free.s0.id)).status).toBe(200); // canceled early, nobody paid: nothing owed, no credit, no charge
@@ -328,9 +336,9 @@ describe('Hide from list: only a game with no money in it, and it never loses da
     await w.organizer.call('POST', `/api/admin/sessions/${g.id}/booked`, {});
     await blocked(w, g.id);
   });
-  it('H6 blocked when the venue charged a canceled game; allowed once Edit charge makes the charge $0', async () => {
+  it('H6 a venue charge is fine: it leaves Home only; once Edit charge makes the charge $0 it leaves the lists too', async () => {
     const { w, s0, month } = await canceledGame([], [], 4800);
-    await blocked(w, s0.id);
+    await homeOnly(w, s0.id, month);
     expect((await money(w, month)).rework).toMatchObject({ courtSessions: 1, courtCostCents: 4800 });
     // A test game after Edit charge sets it to $0: now there is no money in it.
     expect((await call(w, 'POST', `/api/admin/sessions/${s0.id}/charge`, { charged: false })).status).toBe(200);
@@ -347,7 +355,7 @@ describe('Hide from list: only a game with no money in it, and it never loses da
     w.app.now = Date.parse(s0.startsAt) - 6 * HOUR;
     const c = await w.organizer.call('POST', `/api/admin/sessions/${s0.id}/decision`, { decision: 'cancel', confirm: true, venueWaived: false }, on);
     expect(c.status, c.text).toBe(200);
-    await blocked(w, s0.id);
+    await blocked(w, s0.id, 'Someone still owes for this game.');
     const { w: pw, s0: played } = await playedGame();
     await blocked(pw, played.id);
   });
@@ -379,12 +387,12 @@ describe('Hide from list: only a game with no money in it, and it never loses da
     anon.groupKey = w.groupKey;
     expect((await anon.call('POST', `/api/admin/sessions/${g.id}/hide-from-list`, { hidden: true }, on)).status).toBe(401);
   });
-  it('H10 hiding is admin side only: players still see the game, and with the switch off it is a normal game again', async () => {
+  it('H10 one tap takes it off the player screens too (Zip 214), and with the switch off it is a normal game again on the lists', async () => {
     const w = await world();
     const g = await emptyGame(w);
     await hide(w, g.id);
     const view = await (await playerPhone(w, 'Blair')).call('GET', '/api/group');
-    expect(JSON.stringify(view.data)).toContain(g.id);
+    expect(JSON.stringify(view.data)).not.toContain(g.id);
     expect((await dash(w, {})).sessions.find((s: any) => s.id === g.id).hiddenFromList).toBeUndefined();
   });
   it('H11 the player-side hide (Remove from player screen) and the admin-side hide are two separate marks: neither undoes the other', async () => {
