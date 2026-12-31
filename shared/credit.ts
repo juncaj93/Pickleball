@@ -183,8 +183,8 @@ export const NO_SEAT_CREDIT: SeatCredit = { usedCents: 0, cashCents: 0, backCent
  * counts what came back from its current payment, which can only be the
  * part above the final price (everything else settles the seat first); a
  * settled or unpaid seat counts them all ("Your $28 is now credit"). Money that came back, went on the seat again and came back again is
- * the same money (Zip 213 follow-up): a seat that used credit is replayed the way the player's card is (canceledCreditCents), except that
- * cash outs and hand removals are left in, since this is what came back, not what is left.
+ * the same money (Zip 213 follow-up): once credit has been on a seat, the amount is the one the player's card says (canceledCreditCents),
+ * or, when none of it is credit any more, what was cashed out or taken off.
  */
 export function seatCredit(rows: CreditRow[], sessionId: string, playerId: string, seat: SeatLike): SeatCredit {
   const all = rows.filter((r) => r.sessionId === sessionId && r.playerId === playerId);
@@ -203,16 +203,20 @@ export function seatCredit(rows: CreditRow[], sessionId: string, playerId: strin
   const backReason = backs[0]?.reason ?? (returned[0]?.endedReason as CreditReason | undefined) ?? null;
   // The replay is only needed once credit has been on this seat: without that, nothing can be counted twice.
   const replay = !current && all.some((r) => r.kind === 'used' && r.reason !== 'cash');
-  const cameBack = () =>
-    canceledCreditCents(
-      rows.filter((r) => r.kind !== 'refunded' && !(r.kind === 'used' && r.reason === 'adjusted') && !(r.reason === 'final_kept' && r.sessionId === sessionId)),
-      playerId,
-      sessionId,
-    );
+  let replayed: number | undefined;
+  const cameBack = () => {
+    if (replayed === undefined) {
+      const r = replayCredit(rows.filter((x) => !(x.reason === 'final_kept' && x.sessionId === sessionId)), playerId, sessionId);
+      replayed = r.now || r.gone;
+    }
+    return replayed;
+  };
   return {
     usedCents: used,
     cashCents: cash,
-    backCents: replay ? cameBack() : backs.reduce((sum, r) => sum + r.cents, 0) + returned.reduce((sum, r) => sum + r.cents, 0),
+    get backCents() {
+      return replay ? cameBack() : backs.reduce((sum, r) => sum + r.cents, 0) + returned.reduce((sum, r) => sum + r.cents, 0);
+    },
     backReason,
     finalizedBackCents: backs.filter((r) => r.reason === 'finalized' || r.reason === 'not_played').reduce((sum, r) => sum + r.cents, 0),
     trimBackCents: current && seat.paidAt ? mine.filter((r) => r.kind === 'kept' && r.reason === 'dropped' && r.createdAt >= seat.paidAt!).reduce((sum, r) => sum + r.cents, 0) : 0,
@@ -230,6 +234,11 @@ export function seatCredit(rows: CreditRow[], sessionId: string, playerId: strin
  * confirmed) made no entry, so it is never counted.
  */
 export function canceledCreditCents(rows: CreditRow[], playerId: string, sessionId: string): number {
+  return replayCredit(rows, playerId, sessionId).now;
+}
+
+/** The replay above. `now`: the amount the card says. `gone`: of this game's dollars, what was cashed out or taken off by hand since. */
+function replayCredit(rows: CreditRow[], playerId: string, sessionId: string): { now: number; gone: number } {
   // `age` is the order the entries were written, so a lower age is older money. `here` came back from this game; `other` did not.
   interface Money {
     here: number;
@@ -311,13 +320,17 @@ export function canceledCreditCents(rows: CreditRow[], playerId: string, session
     }
     cover();
   });
-  let cents = 0;
-  for (const m of pot.values()) cents += m.here;
+  let now = 0;
+  let gone = 0;
+  for (const m of pot.values()) now += m.here;
   for (const { row, parts } of held.values()) {
-    if (row.kind !== 'used' || row.reason === 'adjusted' || row.sessionId === sessionId) continue;
-    for (const m of parts.values()) cents += m.here;
+    // Still on this game: not back.
+    if (row.kind === 'used' && row.sessionId === sessionId) continue;
+    const here = [...parts.values()].reduce((sum, m) => sum + m.here, 0);
+    if (row.kind !== 'used' || row.reason === 'adjusted') gone += here;
+    else now += here;
   }
-  return cents;
+  return { now, gone };
 }
 
 /** Credit spent on each unpaid or paid seat, keyed `${sessionId}:${playerId}`. */

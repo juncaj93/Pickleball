@@ -97,6 +97,41 @@ describe('the same money counts once', () => {
   });
 });
 
+describe('money that has left since', () => {
+  // Paid $14, dropped, cashed it out; then other credit is given and used on the same game.
+  const cashedThenRejoined = async (cents: number) => {
+    const w = await ready();
+    await w.join(w.g[0], ...FIVE);
+    await w.markPaid(w.g[0], 'Blair');
+    await w.drop('Blair');
+    await w.cashOut('Blair', 1400);
+    await w.credit('Blair', cents);
+    await w.join(w.g[0], 'Blair');
+    return w;
+  };
+
+  it('a smaller credit on the seat does not eat into what was cashed out: $14, not $9', async () => {
+    const w = await cashedThenRejoined(500);
+    expect(await w.back('Blair')).toBe(1400);
+  });
+
+  it('new credit on and off again: $14 is credit, not $28', async () => {
+    const w = await cashedThenRejoined(1400);
+    await w.drop('Blair');
+    expect(await w.back('Blair')).toBe(1400);
+  });
+
+  it('a seat paid with credit, canceled and cashed out still lists what came back', async () => {
+    const w = await ready();
+    await w.credit('Blair', 1400);
+    await w.join(w.g[0], 'Blair');
+    await w.cancel();
+    expect(await w.back('Blair')).toBe(1400);
+    await w.cashOut('Blair', 1400);
+    expect(await w.back('Blair')).toBe(1400);
+  });
+});
+
 describe('what did not change', () => {
   it('paid and canceled: $14; still listed after it is cashed out (it did come back)', async () => {
     const w = await ready();
