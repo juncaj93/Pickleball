@@ -647,7 +647,7 @@ SPEED GUARD (Zip 143, Dec 9): `npm test` fails if admin Home goes above 3 databa
 
 ## "Your $14 is now credit." on a canceled game (Zip 213, Alex, Dec 30, 2026; the code is the truth: shared/credit.ts canceledCreditCents)
 - Under "Canceled", for every player whose money on that game is credit now: still signed up, backed out, or removed by Alex. It replaces "If you paid, it’s now your credit." on the card. Nothing came back: no line.
-- The amount is that player's own, from the credit records of that game (never worked out from the price, never their total): guest spots and credit they had used on it included. The same money after a drop and a rejoin counts once.
+- The amount is that player's own, from their credit records (never worked out from the price, never their total): guest spots and credit they had used on it included. All their credit is replayed in order to follow the dollars that came back from this game, because money moves between games. The same money after a drop and a rejoin counts once. What a fee split or a removed guest left on the game is not "back".
 - Never claimed: a late fee that stays on the game ("Canceled late. ..." stays as it is; with the fee split, only the part that came back), an I paid nobody confirmed (the line appears once Alex confirms), credit taken back with Undo or Unmark, and money cashed out since (older credit is counted as cashed out first). Credit spent on another game since still counts.
 - The texts Alex sends the group keep "If you paid". Money records and admin screens are unchanged.
 - The instant first view never carries an amount: it holds the line's room and the sentence appears with the fresh answer.
