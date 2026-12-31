@@ -245,14 +245,20 @@ export function canceledCreditCents(rows: CreditRow[], playerId: string, session
   };
   const cover = () => {
     for (const h of held.values()) {
-      for (const age of [...pot.keys()].sort((a, b) => a - b)) {
-        if (h.short <= 0) break;
-        const m = pot.get(age)!;
-        const other = Math.min(h.short, m.other);
-        const here = Math.min(h.short - other, m.here);
-        h.short -= other + here;
-        put(pot, age, -here, -other);
-        put(h.parts, age, here, other);
+      if (h.short <= 0) continue;
+      const { row, parts } = h;
+      const ages = [...pot.keys()].sort((a, b) => a - b);
+      // Credit going (back) onto this game is this game's own dollars first. All other spending takes the oldest money first.
+      const from: [number, keyof Money][] =
+        row.kind === 'used' && row.sessionId === sessionId
+          ? [...ages.map((a): [number, keyof Money] => [a, 'here']), ...ages.map((a): [number, keyof Money] => [a, 'other'])]
+          : ages.flatMap((a): [number, keyof Money][] => [[a, 'other'], [a, 'here']]);
+      for (const [a, side] of from) {
+        const cents = Math.min(h.short, pot.get(a)![side]);
+        if (cents <= 0) continue;
+        h.short -= cents;
+        put(pot, a, side === 'here' ? -cents : 0, side === 'here' ? 0 : -cents);
+        put(parts, a, side === 'here' ? cents : 0, side === 'here' ? 0 : cents);
       }
     }
   };

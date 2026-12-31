@@ -286,6 +286,50 @@ describe('credit moving between games', () => {
   });
 });
 
+describe('credit going back onto the canceled game is that game’s own money first', () => {
+  it('paid cash, more credit given, off and on again: $14, not $28', async () => {
+    const w = await ready();
+    await w.join(w.g[0], ...FOUR, 'Frankie');
+    await w.markPaid(w.g[0], 'Blair');
+    await w.credit('Blair', 1400);
+    await w.drop('Blair');
+    await w.join(w.g[0], 'Blair');
+    await w.cancel();
+    expect(await w.line('Blair')).toBe(1400);
+  });
+
+  it('late fee split with older credit returned from another game: only the $5', async () => {
+    const w = await ready(['Gale']);
+    expect((await w.organizer.call('PUT', '/api/admin/late-fees', { on: true })).status).toBe(200);
+    expect((await w.organizer.call('PUT', '/api/admin/late-fee-split', { on: true })).status).toBe(200);
+    const [a, b] = w.g;
+    await w.credit('Blair', 1400);
+    await w.join(b, 'Blair');
+    await w.credit('Blair', 1400);
+    await w.join(a, ...FOUR, 'Frankie', 'Gale');
+    await w.drop('Blair', b);
+    w.app.now = Date.parse(w.games[0].startsAt) - 3600_000;
+    await w.cancel(a, false);
+    expect((await w.card('Blair', a)).mine.lateFee).toMatchObject({ kind: 'canceled_late', priceCents: 900 });
+    expect(await w.line('Blair', a)).toBe(500);
+  });
+
+  it('guest spot taken off after older credit came back: $28, not $42', async () => {
+    const w = await ready();
+    const [a, b] = w.g;
+    await w.credit('Blair', 1400);
+    await w.join(b, 'Blair');
+    await w.credit('Blair', 2800);
+    await w.join(a, ...FOUR);
+    await w.guest(a, 'Blair', 'Sam');
+    await w.useCredit('Blair', a);
+    await w.drop('Blair', b);
+    expect((await w.organizer.call('POST', `/api/admin/sessions/${a}/guest/remove`, { playerId: w.byName.Blair })).status).toBe(200);
+    await w.cancel(a);
+    expect(await w.line('Blair', a)).toBe(2800);
+  });
+});
+
 describe('after the cancel', () => {
   it('reopened: no line; canceled again: $14, not $28', async () => {
     const w = await ready();
