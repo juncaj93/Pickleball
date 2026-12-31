@@ -45,8 +45,8 @@ describe('tappable words in Telegram alerts', () => {
   it('every alert in six weeks of ticks: no raw address, no /admin link, and the words are the old words', { timeout: 120_000 }, () => {
     const seen = new Set<string>();
     for (const now of ticks()) for (const a of dueAlerts(nextTasks(now, SCENARIO, new Set(), OPTS), now, new Set())) seen.add(a.text);
-    // 18 different alerts ("Tonight" and "Tomorrow" say it for every weekday).
-    expect(seen.size).toBeGreaterThanOrEqual(18);
+    // 17 different alerts ("Tonight" and "Tomorrow" say it for every weekday). 18 until the cancel follow-up went (Dec 30, 2026).
+    expect(seen.size).toBeGreaterThanOrEqual(17);
     for (const text of seen) {
       const linked = linkText(text, isAdminPage);
       expect(linked.text).not.toMatch(/https?:/);
