@@ -11360,3 +11360,14 @@ Time Travel bookmark 000044a2-00000000-0000514c-aa8cfe909b382014c35e75e814143ef1
 - Site b5fc8a3a-dd9a-4bbf-b272-f09ff3f2d308 (commit 2290d3c). Rollback: a850e1f9-b5c1-4885-9788-f07596b04250 (commit 19f4c10). No database change, no Worker deploy. Loud hours override; no game on.
 - Restore point export-20261231035934; Time Travel 00004b38-00000000-00005152-27cdb960243d4e09f28f16cbc923fa63. Integrity checks all 0 before and after; live check fine.
 - Tests: tsc clean; full run 6,166 passed, 1 failed (a count of alert wordings, 18 to 17), fixed and that file rerun: 4 passed. 13 skipped.
+
+## Zip 213 (canceled game says "Your $14 is now credit."), deployed Thu Dec 31, 2026, about 2:05 AM Eastern
+
+- On a canceled game's card, under "Canceled": each player's own amount from that game that is credit now, whether still in, backed out or removed. It replaces "If you paid, it's now your credit." Nothing came back: no line. Group texts, money records and admin screens unchanged.
+- The amount replays all of a player's credit entries (shared/credit.ts canceledCreditCents), because credit moves between games. A fresh reviewer broke the first three versions (nine wrong amounts, all now tests in tests/zip213-credit-line.test.ts); the last pass, random histories with guests, found none. Not covered by random runs: extra-time shares and tournament tickets.
+- Site af35f1c5-82be-422a-b7dc-ce47e41a6d00 (commit 35792af). Rollback: b5fc8a3a-dd9a-4bbf-b272-f09ff3f2d308 (commit 2290d3c). No database change, no Worker deploy. Loud hours override (the zip said so); no game on.
+- Restore point export-20261231070200; Time Travel 00004b5e-00000000-00005152-299f9e03a5a5a2e145e8a0c42a2b4c63. Integrity checks (22, 8, 14 columns) all 0 before and after; live check fine. No read-only PIN in this session, so no signed-in look at live.
+- Tests: tsc clean; unit 6,202 passed, 13 skipped. Browser: all 147 scripts green on the first version; after the fixes to the sum, zip213 and audit-player-look rerun green.
+- Page size: player and admin first load up about 0.7 kB compressed, inside the limit. No new database trips.
+- Preview: added one made-up canceled game, Sat Jan 2, 2027 (Parker, Sage, Rowan paid; Quinn did not). Not part of the seed, so the next re-seed removes it.
+- Noticed, not changed: the admin "is credit now" wording may double the amount after drop, rejoin, cancel (seen in the code, not tested).
