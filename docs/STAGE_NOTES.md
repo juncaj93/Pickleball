@@ -11352,3 +11352,11 @@ Time Travel bookmark 000044a2-00000000-0000514c-aa8cfe909b382014c35e75e814143ef1
 - Site a850e1f9-b5c1-4885-9788-f07596b04250 (commit 19f4c10). Rollback: 151ceb35-9684-4c26-b82d-0c4e8f8e00a8 (commit 084a4c7). No database change, no Worker deploy. Loud hours override; no game on.
 - Restore point export-20261230234217; Time Travel 00004b02-00000000-00005151-cc71a448082d76ab7a9cbb8b50990420. Integrity checks all 0 before and after; live check fine.
 - Tests: tsc clean; unit 6,168 passed, 13 skipped.
+
+## Fewer cancel Telegrams, deployed Wed Dec 30, 2026, about 11:00 PM Eastern
+
+- Cut (Alex): the early warning 24 hours before cancel-by (the Home cancel card still opens then), the "Court canceled? Now cancel the game" follow-up, and the second "still booked" reminder 18 hours before the game. Kept: "Last call", the final call, the first "canceled, court still booked".
+- Old against new at all 12,684 ticks with Alerts cleanup on and off: cards and last call identical; only the cut alerts gone.
+- Site b5fc8a3a-dd9a-4bbf-b272-f09ff3f2d308 (commit 2290d3c). Rollback: a850e1f9-b5c1-4885-9788-f07596b04250 (commit 19f4c10). No database change, no Worker deploy. Loud hours override; no game on.
+- Restore point export-20261231035934; Time Travel 00004b38-00000000-00005152-27cdb960243d4e09f28f16cbc923fa63. Integrity checks all 0 before and after; live check fine.
+- Tests: tsc clean; full run 6,166 passed, 1 failed (a count of alert wordings, 18 to 17), fixed and that file rerun: 4 passed. 13 skipped.
