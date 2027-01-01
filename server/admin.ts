@@ -6,7 +6,7 @@ import { planPart, settleHeld, turnFloor, venmoCardsOf, venmoHome, venmoHomeRead
 import { byPayment, handMarked, handUnmarked } from './venmoHand';
 import { takeBackOpen, takeBackUntil } from '../shared/payCheck';
 import { readOnlyPin, viewOnlyCookie } from './viewOnly';
-import { backupObject } from './backupData';
+import { type BackupObject, backupObject } from './backupData';
 import { alertRowRead, alertsView, secondCourtWouldSend } from './alerts';
 import type { ActivityPage, AdminDashboard, AdminSessionView, AuditEntry } from '../shared/api';
 import { formatCents, formatPrice } from '../shared/money';
@@ -433,7 +433,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
   const held = venmo.held.length ? venmoCardsOf(venmo.held, { sessions, rosters, ledger, players, group, organizerId, tour: tourView, tourForAll: tour.forAll, byMail: venmo.byMail }, ctx.nowMs) : { cards: [], gone: [] };
   // Off: no cards. The view-only PIN never sees who paid Alex.
   if (held.cards.length && (viewOnlyCookie(ctx) || !(await venmoAutoPaidOn(ctx, group.id)))) held.cards = [];
-  const house = houseCards({ nowMs: ctx.nowMs, tz: group.timezone, detail: venmo.house, sessions, viewOnly: viewOnlyCookie(ctx) });
+  const house = houseCards({ nowMs: ctx.nowMs, tz: group.timezone, detail: venmo.house, drive: venmo.drive, sessions, viewOnly: viewOnlyCookie(ctx) });
   // Zip 186: an Apply to two games that stopped between them is put right (server/venmoTap.ts).
   for (const h of venmo.held) if (planPart(h.reason) && h.reason! < turnFloor(ctx.nowMs) && !viewOnlyCookie(ctx)) ctx.waitUntil(import('./venmoTap').then((x) => x.mend(ctx, h.id)).catch(() => {}));
   if (held.gone.length) ctx.waitUntil(settleHeld(ctx, group.id, held.gone).catch(() => {}));
@@ -2491,8 +2491,6 @@ export { BACKUP_TABLES } from './backupData';
  */
 export async function backupFile(ctx: Ctx): Promise<Response> {
   const group = await requireAdmin(ctx);
-  const p = localParts(ctx.nowMs, group.timezone);
-  const stamp = `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
   const backup = await backupObject(ctx.db, group.name, ctx.nowIso);
   // Read-only PIN (server/viewOnly.ts): never hand out the real PIN's hash or the group word's hash (a short PIN can be guessed
   // from its hash offline). The file is otherwise the same, so View as still works; a restore needs the real PIN's own file.
@@ -2501,8 +2499,14 @@ export async function backupFile(ctx: Ctx): Promise<Response> {
   if (viewOnlyCookie(ctx) && backup.tables.admin_audit_log) backup.tables.admin_audit_log = backup.tables.admin_audit_log.map((r) => ('device_tag' in r ? { ...r, device_tag: null } : r));
   // Zip 50 (version 2 files): nor the organizer sign-ins (stored as hashes; such a file cannot be restored anyway, F-11).
   if (viewOnlyCookie(ctx) && backup.tables.admin_sessions) backup.tables.admin_sessions = [];
-  const body = JSON.stringify(backup, null, 1);
-  return new Response(body, {
+  return backupReply(ctx, group, backup);
+}
+
+/** The backup as a file to save: the same bytes for Settings > Backup and for the monthly copy to Drive (server/driveBackup.ts). */
+export function backupReply(ctx: Ctx, group: GroupRow, backup: BackupObject): Response {
+  const p = localParts(ctx.nowMs, group.timezone);
+  const stamp = `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
+  return new Response(JSON.stringify(backup, null, 1), {
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
       'Content-Disposition': `attachment; filename="pickleball-backup-${stamp}.json"`,

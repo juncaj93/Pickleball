@@ -2,7 +2,7 @@
  * Every Settings switch that is ON on the live site (SITE_RULES, PREVIEW STARTS LIKE LIVE). The preview seed (scripts/seed-preview.ts) always
  * turns all of them on, and a local test copy does with `--live` (scripts/load-small-local.ts). Read on live, read only, Wed Dec 30, 2026:
  *   SELECT DISTINCT task FROM task_log WHERE session_id IS NULL AND kind = 'mark' AND instr(task, ':') = 0
- * (left out of the answer: cr_feed, house_alerts, house_look and waitlist_gmail_unreadable are kept data, not switches.)
+ * (left out of the answer: cr_feed, house_alerts, house_look, drive_backup and waitlist_gmail_unreadable are kept data, not switches.)
  * Read it again before each preview re-seed and keep this equal to live.
  */
 export const LIVE_SWITCHES_ON: readonly string[] = [

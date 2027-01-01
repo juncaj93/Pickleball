@@ -5,6 +5,7 @@
 //      itself once it is fixed. Never a Telegram. It only reads; the answer is one task_log row (LOOK_TASK).
 //   2. "Alerts still work": no Telegram went out for 14 days, so one short one does. Never with the alerts (or Smart alerts) off.
 // And, with no clock at all: "Monthly backup", from the 1st until it is downloaded or closed (Alex's X: alert_dismissals, like every Home card).
+// Zip 217: once the backup has saved itself to Alex's Drive (server/driveBackup.ts, DRIVE_TASK), only from the 3rd, and only if this month is missing.
 import type { Ctx } from './context';
 import type { D1Database } from './db';
 import { newId } from './crypto';
@@ -27,6 +28,8 @@ const FINALIZE_DAYS = 2;
 const QUIET_DAYS = 14;
 
 export const LOOK_TASK = 'house_look';
+/** Zip 217: the last month saved to Alex's Drive ("2027-01" in `detail`). No row: Drive was never set up. */
+export const DRIVE_TASK = 'drive_backup';
 export const ALERTS_TEXT = 'Alerts still work.';
 
 /** What the last look found. `failed`: it could not be made. Names of checks and game ids only. */
@@ -112,7 +115,7 @@ export async function look(ctx: Ctx, group: GroupRow): Promise<Look> {
 }
 
 /** One row for a task (no game), written over. */
-const writeRow = (db: D1Database, groupId: string, task: string, detail: string | null, at: string) =>
+export const writeRow = (db: D1Database, groupId: string, task: string, detail: string | null, at: string) =>
   db.batch([
     db.prepare("DELETE FROM task_log WHERE group_id = ? AND session_id IS NULL AND task = ? AND kind = 'mark'").bind(groupId, task),
     db.prepare("INSERT INTO task_log (id, group_id, session_id, task, kind, detail, at) VALUES (?, ?, NULL, ?, 'mark', ?, ?)").bind(newId(), groupId, task, detail, at),
@@ -176,9 +179,17 @@ async function alertsStillWork(ctx: Ctx, groupId: string, row: AlertRow | null, 
 
 /** From this month on (the backup card starts with a 1st, never in the middle of the month it was built in). */
 const FIRST_BACKUP_MONTH = '2027-01';
+/** With Drive set up, the card waits until this day of the month: the script has had two or three daily tries by then. */
+const DRIVE_MISSED_DAY = 3;
 
-/** `detail`: the look's row, read with Home's one small read (server/venmoCards.ts venmoHomeRead). `sessions`: Home's own, so a game finalized since is not named. */
-export function houseCards(o: { nowMs: number; tz: string; detail: string | null; sessions: readonly Pick<SessionRow, 'id' | 'status' | 'finalized_at'>[]; viewOnly: boolean }): HouseCard[] {
+/** "2027-01", on the group's own clock. */
+export function monthOf(nowMs: number, tz: string): string {
+  const p = localParts(nowMs, tz);
+  return `${p.year}-${String(p.month).padStart(2, '0')}`;
+}
+
+/** `detail`: the look's row, and `drive`: the last month saved to Drive, both read with Home's one small read (server/venmoCards.ts venmoHomeRead). `sessions`: Home's own, so a game finalized since is not named. */
+export function houseCards(o: { nowMs: number; tz: string; detail: string | null; drive: string | null; sessions: readonly Pick<SessionRow, 'id' | 'status' | 'finalized_at'>[]; viewOnly: boolean }): HouseCard[] {
   const out: HouseCard[] = [];
   const l = readLook(o.detail);
   if (l) {
@@ -191,8 +202,8 @@ export function houseCards(o: { nowMs: number; tz: string; detail: string | null
     ];
     if (lines.length) out.push({ key: 'house:look', sig: [l.failed ? 'failed' : '', ...l.checks, ...games.map((g) => g.id)].join('|'), tone: 'amber', title: 'Something looks off', lines: [...new Set(lines)] });
   }
-  const p = localParts(o.nowMs, o.tz);
-  const month = `${p.year}-${String(p.month).padStart(2, '0')}`;
-  if (!o.viewOnly && month >= FIRST_BACKUP_MONTH) out.push({ key: 'house:backup', sig: month, tone: 'blue', title: 'Monthly backup', lines: [], file: '/api/admin/backup', button: 'Download' });
+  const month = monthOf(o.nowMs, o.tz);
+  const needed = o.drive === null || (o.drive < month && localParts(o.nowMs, o.tz).day >= DRIVE_MISSED_DAY);
+  if (!o.viewOnly && month >= FIRST_BACKUP_MONTH && needed) out.push({ key: 'house:backup', sig: month, tone: 'blue', title: 'Monthly backup', lines: [], file: '/api/admin/backup', button: 'Download' });
   return out;
 }

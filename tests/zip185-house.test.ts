@@ -97,7 +97,7 @@ describe('the weekly look', () => {
     w.app.now = NINE('2026-11-02');
     await w.tick();
     expect(JSON.parse(w.row(LOOK_TASK)!.detail!)).toMatchObject({ failed: true });
-    expect(houseCards({ nowMs: w.app.now, tz: 'America/Detroit', detail: w.row(LOOK_TASK)!.detail, sessions: [], viewOnly: false })[0].lines).toEqual(['The weekly money check could not run.']);
+    expect(houseCards({ nowMs: w.app.now, tz: 'America/Detroit', detail: w.row(LOOK_TASK)!.detail, drive: null, sessions: [], viewOnly: false })[0].lines).toEqual(['The weekly money check could not run.']);
   });
 });
 
@@ -166,7 +166,7 @@ describe('"Alerts still work"', () => {
 });
 
 describe('"Monthly backup"', () => {
-  const cards = (now: string, viewOnly = false) => houseCards({ nowMs: at(now), tz: 'America/Detroit', detail: null, sessions: [], viewOnly });
+  const cards = (now: string, viewOnly = false) => houseCards({ nowMs: at(now), tz: 'America/Detroit', detail: null, drive: null, sessions: [], viewOnly });
   it('from the 1st, a new situation each month, never for the read-only PIN', () => {
     expect(cards('2027-01-01T04:59:00Z')).toEqual([]);
     expect(cards('2027-01-01T05:00:00Z')).toEqual([{ key: 'house:backup', sig: '2027-01', tone: 'blue', title: 'Monthly backup', lines: [], file: '/api/admin/backup', button: 'Download' }]);

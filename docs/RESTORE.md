@@ -5,13 +5,14 @@ text or a chat.
 
 ## What the backups are
 
-There are four ways back, best first:
+There are five ways back, best first:
 
 | Way back | How far back | What it brings back |
 |---|---|---|
 | **Time Travel** (Cloudflare's own history) | the last 7 days, to the minute | everything, exactly |
 | **Deploy export** (taken before each deploy, `node scripts/deploy-export.mjs list`) | the newest 10 deploys | everything, exactly (loads only into an EMPTY database: ask Claude) |
 | **Weekly copy** (every Sunday from 3:00 AM, `node scripts/weekly-backup.mjs list`) | the newest 8 weeks | the backup file below |
+| **Drive copy** (one a month, by itself, in Alex's Google Drive folder "Pickleball backups"; since Zip 217) | every month since it was set up | the backup file below |
 | **Backup file** (Settings > Backup > Download backup file) | whenever you downloaded one | see below |
 
 ### What the backup file and the weekly copy hold (since Zip 50, file version 2; since Zip 56, version 3)
@@ -46,7 +47,7 @@ refuses it.
 
 The **Download CSV** button next to it is a spreadsheet report for reading. It cannot be restored from.
 
-Good habit: download a file at the start of each month and before any big change.
+Good habit: download a file before any big change. The one at the start of each month saves itself to Google Drive (Zip 217) once that is set up.
 
 ## Choose the way back
 
@@ -94,7 +95,7 @@ The commands run in a terminal in the project folder on a computer with this pro
 ## Plan B: a backup file or weekly copy (older than 7 days)
 
 1. **Get the file.** A weekly copy: `node scripts/weekly-backup.mjs list`, then `node scripts/weekly-backup.mjs get <week>` (writes
-   `pickleball-backup-<week>.json`). Or Settings > Backup > Download backup file, signed in with the REAL PIN.
+   `pickleball-backup-<week>.json`). Or a monthly one from Google Drive, folder "Pickleball backups" (download it). Or Settings > Backup > Download backup file, signed in with the REAL PIN.
 2. **Make the database steps** and read the summary line it prints:
    `node scripts/restore-backup.mjs pickleball-backup-<date>.json > restore.sql`
    It says when the file was made, the group, the rows and the **file version**.
@@ -126,6 +127,17 @@ The commands run in a terminal in the project folder on a computer with this pro
    otherwise ask Claude.
 10. **Redo by hand** everything after the file's time. Record the restore in docs/STAGE_NOTES.md. Delete the local files (phone
     numbers inside).
+
+## Monthly copies in Google Drive (automatic, since Zip 217)
+
+Once a month a Google script in Alex's own account saves the same file the Backup button downloads into his Drive, folder "Pickleball backups",
+named `pickleball-backup-YYYY-MM-DD.json`. Old files are never deleted or replaced, so these go back further than the 8 weekly copies, and they are not on
+Cloudflare. They have phone numbers: keep the folder private.
+
+- Restore one: download it from Drive, then Plan B, step 2. Nothing else is different.
+- After any restore the site may have forgotten that this month was saved, and Home may show "Monthly backup" from the 3rd. Run "start" in the script
+  once (it tells the site again and makes no second file), or tap X.
+- Setup, stop, changing the key: docs/DEPLOY.md, "The monthly backup to Google Drive".
 
 ## Weekly copies (automatic, since Zip 8)
 

@@ -101,6 +101,26 @@ be typed there too. Stop it: pick "stop", press Run. Tests: `tests/zip195-outsid
   Turn it on again on the same page.
 - The clock's last run is kept by the error box (`worker/box.ts`), so a change there is deployed before the site.
 
+### The monthly backup to Google Drive (Zip 217; free)
+
+`scripts/drive-backup.gs` is a second Google Apps Script in Alex's own account, a project of its own (not the outside check's). Alex sets it up once,
+easiest on a computer:
+1. script.google.com > New project. Delete what is there, paste the whole file, and save.
+2. Pick "start" next to Run, press Run, and Allow. Google asks to see and change his Drive files, to connect to an outside service, and to run
+   when he is not there. It may first say "Google hasn't verified this app" (it is his own script): Advanced, then "Go to ... (unsafe)". The log shows the key, once, and "Not saved yet".
+3. Cloudflare > Workers & Pages > pickleball-club > Settings > Variables and Secrets > Add: type Secret, name `BACKUP_SECRET`, Production, value: the key. He pastes it there
+   himself. Never ask for it in chat and never print it.
+4. Deploy the site (a secret only works from the next deploy on): `npm run deploy`. The same code again is fine.
+5. He runs "start" again. The log says "Done", and the file is in Drive, folder "Pickleball backups".
+
+- Did it save? Read only: `npx wrangler d1 execute pickleball --remote --command "SELECT detail, at FROM task_log WHERE task = 'drive_backup'"` (the month, and when).
+- A missed month: the Home card "Monthly backup" from the 3rd. The reason is in the script's Executions list (Google may email him about a failed run too). It tries again every day.
+- Stop it: run "stop" in the script. To close the site's side too, remove `BACKUP_SECRET` in Cloudflare and deploy. The Home card then comes back on the 3rd of each
+  month, not the 1st.
+- Change the key (lost, or seen by someone): remove `BACKUP_SECRET` and deploy right away if it was seen. Then run "newKey" in the script, put the new key in Cloudflare over
+  the old one, deploy, run "start". See the key again: run "showKey".
+- A new site address: change `SITE` at the top of the script. Tests: `tests/zip217-drive-backup.test.ts`.
+
 ## After
 
 - Only if step 3 was done by hand: save the export where it is kept (only for a real deploy, never from tests; writes only to the

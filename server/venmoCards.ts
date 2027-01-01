@@ -25,8 +25,9 @@ import { CARD_DAYS, ELSEWHERE, IGNORED, reasonWords, seatsPaidBy, type VenmoCard
 import { type NoteDay, readBareNote, readSiteNote } from '../shared/venmoMail';
 import { senderKey } from '../shared/venmoWho';
 
-/** server/house.ts LOOK_TASK, named here so the two files do not import each other. */
+/** server/house.ts LOOK_TASK and DRIVE_TASK, named here so the two files do not import each other. */
 const LOOK_TASK = 'house_look';
+const DRIVE_TASK = 'drive_backup';
 const DAY_MS = 86_400_000;
 export const TURN = 'tap:';
 /** "Would mark paid" rows are looked at this far back (Zip 160). */
@@ -54,7 +55,7 @@ export interface HeldRow {
 
 /**
  * Admin Home's one small read: Zip 160's "would mark paid" rows, (Zip 175) the payments waiting for Alex and (Zip 182) the cards he closed with an
- * X (server/dismissals.ts) and (Zip 185) the weekly look's answer (server/house.ts), and (Zip 188) when Auto finalize went on, in the same statement.
+ * X (server/dismissals.ts) and (Zip 185) the weekly look's answer (server/house.ts), (Zip 217) the last month saved to Drive, and (Zip 188) when Auto finalize went on, in the same statement.
  */
 export const venmoHomeRead = (groupId: string, nowMs: number): ReadSpec => ({
   // At most FIVE lists in one query: Cloudflare refuses a sixth ("too many terms in compound SELECT"), and then every card is gone.
@@ -70,15 +71,15 @@ export const venmoHomeRead = (groupId: string, nowMs: number): ReadSpec => ({
         UNION ALL
         SELECT 'closed', NULL, NULL, NULL, NULL, alert_key, NULL, NULL, NULL, at, 0, NULL, 0 FROM alert_dismissals WHERE group_id = ?1 AND player_id = '${ORGANIZER}' AND alert_key <> '${STAMP}'
         UNION ALL
-        SELECT 'house', NULL, NULL, NULL, NULL, detail, task, NULL, NULL, at, 0, NULL, 0 FROM task_log WHERE group_id = ?1 AND session_id IS NULL AND task IN ('${LOOK_TASK}', '${AUTO_FINALIZE.task}') AND kind = 'mark'`,
+        SELECT 'house', NULL, NULL, NULL, NULL, detail, task, NULL, NULL, at, 0, NULL, 0 FROM task_log WHERE group_id = ?1 AND session_id IS NULL AND task IN ('${LOOK_TASK}', '${DRIVE_TASK}', '${AUTO_FINALIZE.task}') AND kind = 'mark'`,
   values: [groupId, new Date(nowMs - SEEN_DAYS * DAY_MS).toISOString()],
 });
 
 /** The marks payments made themselves (venmoPicks.ts Picture.byMail). */
 export const mailMarks = (rows: { player_id: string | null; session_id: string | null; tournament_id: string | null }[]): Set<string> => new Set(rows.map((r) => `${r.player_id}:${r.session_id ?? r.tournament_id ?? ''}`));
 
-/** `autoSince` (Zip 188): when Auto finalize was switched on, null while off. The 'house' rows say which of the two they are in `payer`. */
-export async function venmoHome(ctx: Ctx, groupId: string): Promise<{ seen: VenmoSeenClaim[]; held: HeldRow[]; byMail: Set<string>; closed: string[]; house: string | null; autoSince: string | null }> {
+/** `autoSince` (Zip 188): when Auto finalize was switched on, null while off. The 'house' rows say which of the three they are in `payer`. */
+export async function venmoHome(ctx: Ctx, groupId: string): Promise<{ seen: VenmoSeenClaim[]; held: HeldRow[]; byMail: Set<string>; closed: string[]; house: string | null; drive: string | null; autoSince: string | null }> {
   const q = venmoHomeRead(groupId, ctx.nowMs);
   const rows = await ctx.db
     .prepare(q.sql)
@@ -93,6 +94,7 @@ export async function venmoHome(ctx: Ctx, groupId: string): Promise<{ seen: Venm
     byMail: mailMarks(rows.filter((r) => r.what === 'mail')),
     closed: rows.filter((r) => r.what === 'closed').map((r) => r.id),
     house: rows.find((r) => r.what === 'house' && r.payer === LOOK_TASK)?.id ?? null,
+    drive: rows.find((r) => r.what === 'house' && r.payer === DRIVE_TASK)?.id ?? null,
     autoSince: rows.find((r) => r.what === 'house' && r.payer === AUTO_FINALIZE.task)?.received_at ?? null,
   };
 }

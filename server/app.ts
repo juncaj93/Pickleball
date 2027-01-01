@@ -37,6 +37,7 @@ import * as errorAlerts from './errorAlerts';
 import { cronWaitlistEmail } from './waitlistEmail';
 import { organizerAlertsDismiss } from './dismissals';
 import { venmoList, venmoPaid, venmoTap } from './venmoTap';
+import { driveBackupFile, driveBackupSaved } from './driveBackup';
 import { cronVenmoEmail, setVenmoAutoPaidSwitch } from './venmoAutoPaid';
 import { goText } from './go';
 import { gameDayTextPage } from './gameDayText';
@@ -337,6 +338,10 @@ route('POST', '/api/cron/report', (ctx, body) => errorAlerts.cronReport(ctx, bod
 route('POST', '/api/cron/waitlist-email', cronWaitlistEmail);
 // Zip 159: the Venmo mail Worker (worker-mail/) hands over a Venmo email's facts, with its own secret (VENMO_MAIL_SECRET).
 route('POST', '/api/cron/venmo-email', cronVenmoEmail);
+// Zip 217 (server/driveBackup.ts): the Google script in Alex's account (scripts/drive-backup.gs) fetches the month's backup, then says it is saved.
+// Its own secret (BACKUP_SECRET, header only); wrong, missing or not set up: 401, nothing read.
+route('GET', '/api/cron/backup', driveBackupFile);
+route('POST', '/api/cron/backup-saved', driveBackupSaved);
 
 export async function handleApi(req: Request, env: Env, nowMs = Date.now(), waitUntil?: (work: Promise<unknown>) => void): Promise<Response> {
   let ctx = makeCtx(req, env, nowMs, waitUntil);

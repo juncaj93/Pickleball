@@ -69,6 +69,8 @@ export interface Env {
   VENMO_AUTO_PAID?: string;
   /** Zip 159: shared with the Venmo mail Worker (worker-mail/): only a caller that knows it can hand the site a Venmo email's facts. A secret. */
   VENMO_MAIL_SECRET?: string;
+  /** Zip 217: shared with the Google script that saves the monthly backup to Alex's Drive (scripts/drive-backup.gs). It opens the whole backup file. A secret; missing = off. */
+  BACKUP_SECRET?: string;
   /** "Short games" (Zip 9, 1.5 hour games priced from shared/gameLength.ts): the kill switch, allowed unless "off". Who gets it: Settings > Feature switches, ?shortgames=on (server/zip9.ts). CHANGES MONEY for 1.5 hour games. */
   SHORT_GAMES?: string;
   /** Zip 12 "Fewer database trips" (server/speed.ts): the kill switch, allowed unless "off". Who gets it: Settings > Feature switches, ?fewerqueries=on. Changes how the server reads, never what it answers. */
