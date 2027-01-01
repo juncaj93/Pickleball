@@ -11413,3 +11413,14 @@ Time Travel bookmark 000044a2-00000000-0000514c-aa8cfe909b382014c35e75e814143ef1
 - Tests: tsc clean. Unit: 6,237 passed, 13 skipped, 0 failed (before the "Cancel court by" rule; its test and the related files after it: 59 passed). Browser: zip215 9 of 9, zip197 15 of 15 (both looks), 10 smoke scripts 141 checks green.
 - Admin first load 377.8 to 377.9 kB compressed (limit 381.4: little room left). No new database reads.
 - No read-only PIN in this session, so no signed-in look at live. No fresh reviewer (the zip said look only).
+
+## Zip 217 (monthly backup to Google Drive), deployed Fri Jan 1, 2027, about 5:35 PM Eastern
+
+- A Google script in Alex's own account (scripts/drive-backup.gs) saves the backup file to his Drive once a month, through two routes behind the secret BACKUP_SECRET (server/driveBackup.ts). The Home card then shows only from the 3rd of a missed month. Rules: docs/SITE_RULES.md, last section. Setup: docs/DEPLOY.md, "The monthly backup to Google Drive".
+- At the deploy the secret was NOT set, so both routes answer 401 to everyone and nothing changed for Alex. It starts once he has run the script, added the secret and the site is deployed once more. Live has no `drive_backup` row yet.
+- Alex had already closed January's card by hand that morning.
+- Site c7c90207-0bd1-4866-97af-3b057b21ce14 (commit 51acd05). Rollback: 9b700bab-7dd4-4318-9402-529d99f929bc (commit ed7dddf). No database change, no Worker deploy. Today's game had ended.
+- Restore point export-20270101223232; Time Travel 00004d68-00000000-00005153-717939e9e3470d703a42660df85b7aef. Integrity checks (22, 8, 14 columns) all 0 before, the 22 again after; live check fine.
+- Tests: tsc clean. Unit 6,257 passed, 13 skipped, 1 failed (tests/variables-proof.test.ts: the new secret was not in its list), fixed and that file rerun, 14 passed. Browser: 12 smoke scripts, 352 checks, all green.
+- A fresh reviewer tried the two routes: no way in without the key. Fixed from the review: a made-up look-only cookie could skip the hourly count (key holders only); the script asks Drive itself whether this month's file is there. Left: a Home page already open can keep the card until it reloads after a late save.
+- No new trip or query on admin Home (the month rides an existing read). No read-only PIN in this session, so no signed-in look at live. The script has not run on Google yet, only against made-up Google services.
