@@ -778,6 +778,10 @@
 .switches-tidy .set-row-wrap {
   padding: 4px 0;
 }
+/* Zip 219: a switch in a card of its own, at the top of Settings. */
+.set-list.switches-tidy {
+  padding-block: 6px;
+}
 .switches-tidy .set-row-wrap + .set-row-wrap,
 .switches-tidy .live-stable > .set-row-wrap:first-of-type {
   border-top: 1px solid var(--line);

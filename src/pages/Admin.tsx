@@ -297,6 +297,9 @@ function useHistoryBadge(d: AdminDashboard, tab: Tab): number {
   return d.historyNew ?? 0;
 }
 
+/** The link that opens a tab: /admin?tab=history. */
+const TAB_PARAM = 'tab';
+
 const TABS: { id: Tab; label: string; Icon: () => ReactElement }[] = [
   { id: 'home', label: 'Home', Icon: HomeIcon },
   { id: 'players', label: 'Players', Icon: PeopleIcon },
@@ -338,7 +341,15 @@ function TabSlot({ id, ctx }: { id: LazyTab; ctx: AdminCtx }) {
 }
 
 function Dashboard({ d, reload, quiet, live }: { d: AdminDashboard; reload: () => Promise<void>; quiet: () => Promise<boolean>; live: boolean }) {
-  const [tab, setTab] = useState<Tab>('home');
+  // Zip 219: /admin?tab=history (the iPhone widget's link) opens on History. The address keeps it through a saved copy and the PIN screen, and
+  // drops it once the real screen is up, so a later refresh opens Home as always.
+  const [tab, setTab] = useState<Tab>(() => (new URLSearchParams(window.location.search).get(TAB_PARAM) === 'history' ? 'history' : 'home'));
+  useEffect(() => {
+    const u = new URL(window.location.href);
+    if (!live || !u.searchParams.has(TAB_PARAM)) return;
+    u.searchParams.delete(TAB_PARAM);
+    window.history.replaceState(window.history.state, '', u.pathname + u.search + u.hash);
+  }, [live]);
   const [sheet, setSheet] = useState<{ kind: SheetKind; sessionId: string } | null>(null);
   const [viewing, setViewing] = useState<{ id: string; name: string } | null>(null);
   const [pickViewAs, setPickViewAs] = useState(false);

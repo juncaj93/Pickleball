@@ -33,6 +33,7 @@ import { adminHiddenPlayerIds, adminHiddenPlayersRead, setAdminHiddenPlayer } fr
 import { payNoteForAll, setPayNoteForAll } from './payNote';
 import { deadlineNotesForAll } from './deadlineNote';
 import { newHomeView } from './newHome';
+import { historyOpened, widgetFeedOff } from './widgetFeed';
 import { creditNextGameForAll, takeBackPlacedStatements } from './creditNext';
 import { paySheetForAll, setPaySheetForAll } from './paySheet';
 import { finishLateDropClear, lateFeesFor, lateFeesForAll, OPEN_FEE, OPEN_LATE_DROP, setLateFeesForAll } from './lateFees';
@@ -566,6 +567,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     payAlwaysForAll: await payAlwaysForAll(ctx.db, group.id),
     payNoteForAll: await payNoteForAll(ctx.db, group.id),
     ...(await newHomeView(ctx, group.id)),
+    ...((await widgetFeedOff(ctx.db, group.id)) ? { widgetFeedOff: true as const } : {}),
     ...((await deadlineNotesForAll(ctx.db, group.id)) ? { deadlineNotesForAll: true as const } : {}),
     ...((await creditNextGameForAll(ctx.db, group.id)) ? { creditNextGameForAll: true as const } : {}),
     paySheetForAll: await paySheetForAll(ctx.db, group.id),
@@ -2549,6 +2551,8 @@ export async function activity(ctx: Ctx): Promise<ActivityPage> {
   // name, and the phone codes (they were four trips one after another). Off: each read on its own, as before.
   const acting = await actingOthersFlags(ctx, group.id);
   const player = ctx.url.searchParams.get('player');
+  // Zip 219: the first page with nobody picked is History > Activity being opened: the iPhone widget starts "new" from here (server/widgetFeed.ts).
+  if (!before && !player) historyOpened(ctx, group.id);
   const list = {
     sql: `SELECT a.*, s.starts_at AS session_starts_at FROM admin_audit_log a LEFT JOIN sessions s ON s.id = a.session_id
        WHERE a.group_id = ? AND a.created_at < ?${player ? PLAYER_LINES_SQL : ''} ORDER BY a.created_at DESC LIMIT ?`,

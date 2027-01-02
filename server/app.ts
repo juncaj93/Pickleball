@@ -26,6 +26,7 @@ import { finalizeSession, reopenFinalize } from './finalize';
 import { holdAutoFinalize, setAutoFinalizeSwitch } from './autoFinalize';
 import { setDeadlineNotesSwitch } from './deadlineNote';
 import { setNewHomeSwitch } from './newHome';
+import { setWidgetFeedSwitch, widgetRoute } from './widgetFeed';
 import { placingCtx, setCreditNextGameSwitch } from './creditNext';
 import { enterGroupWord, runSetup, setupStatus } from './setup';
 import { requireAdmin } from './auth';
@@ -303,6 +304,9 @@ route('PUT', '/api/admin/auto-finalize-switch', setAutoFinalizeSwitch);
 route('PUT', '/api/admin/quick-tourney-switch', quick.setQuickSwitch);
 route('PUT', '/api/admin/deadline-notes-switch', setDeadlineNotesSwitch);
 route('PUT', '/api/admin/new-home-switch', setNewHomeSwitch);
+// Zip 219 (server/widgetFeed.ts): the iPhone widget's feed. PUBLIC on purpose, read only: first names, games and who joined, dropped or paid.
+route('GET', '/api/widget', widgetRoute);
+route('PUT', '/api/admin/widget-feed-switch', setWidgetFeedSwitch);
 route('PUT', '/api/admin/credit-next-game-switch', setCreditNextGameSwitch);
 route('POST', '/api/admin/quick-tourney', quick.startQuick);
 route('POST', '/api/admin/quick-tourney/:id/end', quick.endQuick);

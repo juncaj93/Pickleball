@@ -311,6 +311,10 @@ export function SettingsTab({ ctx }: { ctx: AdminCtx }) {
     <>
       {/* The things used most, in one compact card. */}
       {/* Round 3 (ADMIN_R3): this card (Player link + Copy, and the Appearance row) is gone, so the page starts with the settings. */}
+      {/* Zip 219: above everything else, where Alex asked for it. */}
+      <div className="card set-list switches-tidy">
+        <WidgetFeedRow ctx={ctx} auto={auto} />
+      </div>
       {/* Zip 186: the last Venmo payments, first. The view-only PIN never sees who paid. */}
       {ctx.d.viewOnly !== true && <VenmoCard ctx={ctx} />}
 
@@ -1074,6 +1078,11 @@ function EarlyBirdRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
  *  Ships off. Off: credit waits in the pot for I'm in or "Use credit", as before. */
 function CreditNextGameRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
   return <Zip7Row ctx={ctx} auto={auto} rowKey="creditNextGameAll" path="/api/admin/credit-next-game-switch" name="Credit to next game" hint="New credit goes straight onto the player’s soonest unpaid game they are in. Credit they already have stays put. Moves credit" flag={!!ctx.d.creditNextGameForAll} dataAttr="data-credit-next-game-all" />;
+}
+
+/** Zip 219, "iPhone widget feed" (server/widgetFeed.ts): the public address Alex's widget reads. ON unless switched off here. */
+function WidgetFeedRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
+  return <Zip7Row ctx={ctx} auto={auto} rowKey="widgetFeed" path="/api/admin/widget-feed-switch" name="iPhone widget feed" hint="The next 2 games and who just joined, dropped or paid. Anyone with its address can read it: first names, no amounts" flag={ctx.d.widgetFeedOff !== true} dataAttr="data-widget-feed" />;
 }
 
 /** Zip 215, "New admin Home" (NEW_HOME, server/newHome.ts): the week cards' gray button row and the gear's menu of tiles. A look only.
