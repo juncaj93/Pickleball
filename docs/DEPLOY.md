@@ -103,6 +103,8 @@ be typed there too. Stop it: pick "stop", press Run. Tests: `tests/zip195-outsid
 
 ### The monthly backup to Google Drive (Zip 217; free)
 
+NOT IN USE (Alex, Jan 1, 2027): he stopped during the setup and downloads the file by hand from the Home card. Kept in case he wants it later.
+
 `scripts/drive-backup.gs` is a second Google Apps Script in Alex's own account, a project of its own (not the outside check's). Alex sets it up once,
 easiest on a computer:
 1. script.google.com > New project. Delete what is there, paste the whole file, and save.
