@@ -654,7 +654,7 @@ async function main() {
       return {
         n: items.length,
         hi: items.filter((li) => li.classList.contains('a-other')).map((li) => li.innerText.replace(/\n/g, ' ')),
-        mine: items.filter((li) => /^Organizer Orla (marked|booked|finalized|went|changed)/.test(li.querySelector('.a-text').innerText)).map((li) => ({ t: li.querySelector('.a-text').innerText, hi: li.classList.contains('a-other') })),
+        mine: items.filter((li) => /^(Marked|Booked|Finalized|Added|Took|Changed) /.test(li.querySelector('.a-text').innerText)).map((li) => ({ t: li.querySelector('.a-text').innerText, hi: li.classList.contains('a-other') })),
         viewedHi: [...document.querySelectorAll('[aria-label="Viewed activity"] > li.a-other')].length,
         someone: items.filter((li) => /\bsomeone\b/.test(li.querySelector('.a-text').innerText)).length,
         newLabel: !!document.querySelector('[data-divider="new"]'),
@@ -688,7 +688,7 @@ async function main() {
     await tab(page, 'History');
     await page.locator('.activity-list').first().waitFor();
     const lines = await page.locator('.activity-list > li .a-text').allInnerTexts();
-    const mine = lines.filter((t) => t.includes(`gave ${gray.name} a spot`));
+    const mine = lines.filter((t) => t.startsWith(`Added ${gray.name} to `));
     assert(mine.length <= 1, `a move that changed nothing is hidden: ${mine.length} lines`);
     await ctx.close();
   });

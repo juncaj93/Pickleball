@@ -3,6 +3,7 @@
 // credit, refunds, late drops) are never combined: only the actions named here are.
 import { activityText } from '../../../shared/activity';
 import type { ActivityEntry } from '../../../shared/api';
+import { shortDay } from '../../../shared/activityShort';
 import { formatMonthDay, formatShortDate } from '../../../shared/time';
 
 export const COMBINE_MS = 10 * 60_000;
@@ -27,12 +28,14 @@ interface Group {
   lines: ActivityEntry[];
 }
 
-function doingOf(e: ActivityEntry, tz: string, organizer: string, adds: ActivityEntry[]): Doing | null {
+function doingOf(e: ActivityEntry, tz: string, organizer: string, adds: ActivityEntry[], short: boolean): Doing | null {
   const d = e.details;
   if (d.autoCreditCents !== undefined) return null;
   const player = typeof d.player === 'string' ? d.player : null;
   const result = d.result;
   const sw = /_(on|off)$/.exec(e.action);
+  // "tournament_taken_off" and "tournament_early_off" are no switches: a name and money are on them, so they stay lines of their own.
+  if (sw && short && e.action.startsWith('tournament_')) return null;
   if (sw) {
     const named = /“(.+)”/.exec(activityText(e, tz, organizer));
     return { kind: sw[1] as Kind, who: e.actorLabel, value: named ? named[1] : e.action.slice(0, -sw[0].length).replace(/_/g, ' ') };
@@ -52,6 +55,21 @@ function doingOf(e: ActivityEntry, tz: string, organizer: string, adds: Activity
 
 const andList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
+/** Zip 220 "New History": the same facts without "Alex" in front; his own I'm in beside the players he added is his name. */
+function shortWords(g: Group, tz: string, organizer: string): { text: string; sub: string } {
+  const { sub } = words(g, tz, organizer);
+  if (g.kind === 'on' || g.kind === 'off') return { text: `Switched ${g.values.size} features ${g.kind}`, sub };
+  if (g.kind === 'add' || g.kind === 'remove') {
+    const all = [...g.values].reverse();
+    const names = andList([...all.filter((v) => v !== 'himself'), ...(all.includes('himself') ? [organizer] : [])]);
+    return { text: g.kind === 'add' ? `Added ${names}` : `Took ${names} out`, sub: `${shortDay(g.newest.sessionStartsAt!, tz)} game` };
+  }
+  const player = String(g.newest.details.player);
+  const as = g.newest.action.startsWith('as_');
+  const days = andList([...g.values].sort((a, b) => Date.parse(a) - Date.parse(b)).map((v) => formatMonthDay(v, tz)));
+  return { text: `${as ? `As ${player}:` : player} ${g.kind === 'out' ? 'dropped' : as ? 'in for' : 'is in for'} ${days}`, sub };
+}
+
 function words(g: Group, tz: string, organizer: string): { text: string; sub: string } {
   // Oldest first: the order it was done in.
   const values = [...g.values].reverse();
@@ -68,12 +86,12 @@ function words(g: Group, tz: string, organizer: string): { text: string; sub: st
 }
 
 /** Entries newest first, as the server sends them; the rows keep that order, a combined one where its newest line was. */
-export function combineActivity(entries: ActivityEntry[], tz: string, organizer: string): ActivityRow[] {
+export function combineActivity(entries: ActivityEntry[], tz: string, organizer: string, short = false): ActivityRow[] {
   const adds = entries.filter((e) => e.action === 'roster_confirm');
   const open = new Map<string, Group>();
   const of = new Map<ActivityEntry, Group>();
   for (const e of entries) {
-    const d = doingOf(e, tz, organizer, adds);
+    const d = doingOf(e, tz, organizer, adds, short);
     if (!d) continue;
     // Undone in between (added, then taken out): the older lines do not join the newer ones.
     const against = `${OPPOSITE[d.kind]}|${d.who}`;
@@ -92,7 +110,7 @@ export function combineActivity(entries: ActivityEntry[], tz: string, organizer:
   for (const e of entries) {
     const g = of.get(e);
     if (!g || g.values.size < 2) rows.push({ entry: e });
-    else if (g.newest === e) rows.push({ entry: e, lines: g.lines, ...words(g, tz, organizer) });
+    else if (g.newest === e) rows.push({ entry: e, lines: g.lines, ...(short ? shortWords : words)(g, tz, organizer) });
   }
   return rows;
 }

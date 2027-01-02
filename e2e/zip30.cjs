@@ -257,7 +257,7 @@ async function main() {
     await dark.ctx.close();
   });
 
-  await check('History: "Harper said I\'m in for ... (from Casey\'s phone)"; Casey\'s own lines have no note', async () => {
+  await check('History: "Harper is in for ... (from Casey\'s phone)"; Casey\'s own lines have no note', async () => {
     const { ctx, page } = await openAdmin();
     await page.locator('.tabbar button', { hasText: 'History' }).click();
     await page.waitForTimeout(700);
@@ -265,7 +265,7 @@ async function main() {
     if (await seg.count()) await seg.first().click();
     await page.waitForTimeout(700);
     const lines = await page.locator('.a-text').allInnerTexts();
-    const harper = lines.filter((l) => /^Harper said I’m in/.test(l));
+    const harper = lines.filter((l) => /^Harper is in for /.test(l));
     assert(harper.length === 1 && / \(from Casey’s phone\)$/.test(harper[0]), `Harper's line: ${JSON.stringify(harper)}`);
     assert(lines.filter((l) => /^Casey /.test(l)).every((l) => !/from .* phone/.test(l)), 'a Casey line has a note');
     await ctx.close();

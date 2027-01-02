@@ -903,6 +903,8 @@ export interface AdminDashboard {
   newHome?: true;
   /** Zip 215: the "New admin Home" Settings row is on for everyone. */
   newHomeForAll?: true;
+  /** Zip 220 (server/newHistory.ts): "New History" is switched off in Settings. Missing: on, the default. */
+  newHistoryOff?: true;
   /** Zip 204 (server/deadlineNote.ts): the "Deadline notes" Settings row is on for everyone. */
   deadlineNotesForAll?: true;
   /** Zip 208 "Credit to next game" (server/creditNext.ts): its Settings row is on. */

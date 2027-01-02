@@ -1,0 +1,57 @@
+/* Zip 220 "New History": a 26 px soft round icon at the left of every History > Activity line, and gray words on the admin's own lines. */
+.activity-list > li.a-iconed {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 11px;
+}
+.a-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.a-iconed .a-text {
+  overflow-wrap: anywhere;
+}
+.a-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-top: 1px;
+  border-radius: 50%;
+  color: var(--ink-2);
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+.a-mark svg {
+  width: 17px;
+  height: 17px;
+}
+.a-mark img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  filter: grayscale(1);
+  opacity: 0.72;
+}
+.a-mark.is-in {
+  color: var(--ok-fg);
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}
+.a-mark.is-out {
+  color: var(--danger-fg);
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}
+.a-mark.is-pay,
+.a-mark.is-venmo {
+  color: var(--info-fg);
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}
+.a-admin .a-text {
+  color: var(--ink-2);
+}
+.a-admin:not(.a-other) .a-time {
+  color: color-mix(in srgb, var(--ink-2) 85%, var(--surface));
+}

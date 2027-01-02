@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { activityText, cleanActivity, doneByOthers, foldAutoCredit, highlightNew } from '../../../shared/activity';
+import { shortActivity } from '../../../shared/activityShort';
 import type { ActivityEntry, ActivityPage, AdminSessionView } from '../../../shared/api';
 import { formatDateTime, formatShortDate, formatTimeRange } from '../../../shared/time';
 import { api, ApiError, storageGet, storageSet } from '../../lib';
@@ -268,6 +269,9 @@ function ActivityV2({
   const rework = ctx.d.moneyRework === true;
   const rows = foldAutoCredit(rework ? cleanActivity(entries ?? []) : (entries ?? []));
   const nameOf = rework ? (id: string) => ctx.d.players.find((p) => p.id === id)?.name ?? null : undefined;
+  // Zip 220 "New History" (Settings > Feature switches, on unless switched off): an icon and fewer words on every line.
+  const short = ctx.d.newHistoryOff !== true;
+  const words = short ? shortActivity : activityText;
   const since = baseline ? Date.parse(baseline) : NaN;
   const fresh = Number.isFinite(since) ? rows.filter((e) => Date.parse(e.createdAt) > since) : [];
   const freshIds = new Set(fresh.map((e) => e.id));
@@ -278,7 +282,8 @@ function ActivityV2({
       label={label}
       tz={tz}
       organizer={organizer}
-      text={(e) => activityText(e, tz, organizer, nameOf ? { names: nameOf } : {})}
+      short={short}
+      text={(e) => words(e, tz, organizer, nameOf ? { names: nameOf } : {})}
       marked={(e) => (rework ? highlightNew(e, freshIds.has(e.id)) : doneByOthers(e))}
       note={rework ? 'New, by someone else: ' : 'By someone else: '}
     />

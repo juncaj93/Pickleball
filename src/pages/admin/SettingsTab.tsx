@@ -311,6 +311,10 @@ export function SettingsTab({ ctx }: { ctx: AdminCtx }) {
     <>
       {/* The things used most, in one compact card. */}
       {/* Round 3 (ADMIN_R3): this card (Player link + Copy, and the Appearance row) is gone, so the page starts with the settings. */}
+      {/* Zip 220: above everything else, where Alex asked for it. */}
+      <div className="card set-list switches-tidy">
+        <NewHistoryRow ctx={ctx} auto={auto} />
+      </div>
       {/* Zip 186: the last Venmo payments, first. The view-only PIN never sees who paid. */}
       {ctx.d.viewOnly !== true && <VenmoCard ctx={ctx} />}
 
@@ -1080,6 +1084,11 @@ function CreditNextGameRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
  *  Private test: /admin?newhome=on (that phone only). Ships off on live. */
 function NewHomeRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
   return <Zip7Row ctx={ctx} auto={auto} rowKey="newHomeAll" path="/api/admin/new-home-switch" name="New admin Home" hint="Bigger buttons on their own row under an open game, and a game menu with large tiles" flag={!!ctx.d.newHomeForAll} dataAttr="data-new-home-all" />;
+}
+
+/** Zip 220, "New History" (server/newHistory.ts): History > Activity with an icon and fewer words on each line. A look only. On by default. */
+function NewHistoryRow({ ctx, auto }: { ctx: AdminCtx; auto: Autosave }) {
+  return <Zip7Row ctx={ctx} auto={auto} rowKey="newHistoryAll" path="/api/admin/new-history-switch" name="New History" hint="History > Activity: an icon for who did it, and shorter lines" flag={ctx.d.newHistoryOff !== true} dataAttr="data-new-history-all" />;
 }
 
 /** Zip 204, "Deadline notes" (DEADLINE_NOTES, server/deadlineNote.ts): the pay or drop by note on the player's "You're in" card, and the extra

@@ -32,6 +32,7 @@ import { setPayAlwaysForAll, payAlwaysForAll } from './payAlways';
 import { adminHiddenPlayerIds, adminHiddenPlayersRead, setAdminHiddenPlayer } from './adminR2';
 import { payNoteForAll, setPayNoteForAll } from './payNote';
 import { deadlineNotesForAll } from './deadlineNote';
+import { newHistoryView } from './newHistory';
 import { newHomeView } from './newHome';
 import { creditNextGameForAll, takeBackPlacedStatements } from './creditNext';
 import { paySheetForAll, setPaySheetForAll } from './paySheet';
@@ -566,6 +567,7 @@ export async function dashboard(ctx: Ctx): Promise<AdminDashboard> {
     payAlwaysForAll: await payAlwaysForAll(ctx.db, group.id),
     payNoteForAll: await payNoteForAll(ctx.db, group.id),
     ...(await newHomeView(ctx, group.id)),
+    ...(await newHistoryView(ctx, group.id)),
     ...((await deadlineNotesForAll(ctx.db, group.id)) ? { deadlineNotesForAll: true as const } : {}),
     ...((await creditNextGameForAll(ctx.db, group.id)) ? { creditNextGameForAll: true as const } : {}),
     paySheetForAll: await paySheetForAll(ctx.db, group.id),

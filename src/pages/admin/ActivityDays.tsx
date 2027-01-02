@@ -1,7 +1,9 @@
 // Zip 189: History > Activity, a card for each day with the date above it, and combined lines (./combine.ts) that open on a tap.
 import { useState } from 'react';
 import type { ActivityEntry } from '../../../shared/api';
+import { activityIcon } from '../../../shared/activityShort';
 import { formatShortDate, formatTime } from '../../../shared/time';
+import { ActivityMark } from './ActivityMark';
 import { combineActivity, type ActivityRow } from './combine';
 
 export function ActivityDays({
@@ -12,6 +14,7 @@ export function ActivityDays({
   text,
   marked,
   note,
+  short = false,
 }: {
   entries: ActivityEntry[];
   label: string;
@@ -23,10 +26,12 @@ export function ActivityDays({
   marked: (e: ActivityEntry) => boolean;
   /** What a screen reader hears before a highlighted line. */
   note: string;
+  /** Zip 220 "New History": an icon on every line, and the combined lines in the short words. Off: exactly as before. */
+  short?: boolean;
 }) {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const days: { day: string; rows: ActivityRow[] }[] = [];
-  for (const row of combineActivity(entries, tz, organizer)) {
+  for (const row of combineActivity(entries, tz, organizer, short)) {
     const day = formatShortDate(row.entry.createdAt, tz);
     if (days[days.length - 1]?.day !== day) days.push({ day, rows: [] });
     days[days.length - 1].rows.push(row);
@@ -52,8 +57,8 @@ export function ActivityDays({
               const e = r.entry;
               const hi = (r.lines ?? [e]).some(marked);
               const on = open.has(e.id);
-              return (
-                <li key={e.id} {...(hi ? { className: 'a-other', 'data-by-other': 'yes' } : {})}>
+              const body = (
+                <>
                   {hi && <span className="sr-only">{note}</span>}
                   {r.lines ? (
                     <>
@@ -80,6 +85,22 @@ export function ActivityDays({
                       <span className="a-text">{text(e)}</span>
                       {time(e)}
                     </>
+                  )}
+                </>
+              );
+              // One combined line can hold the organizer's own I'm in beside the players he added: still an admin line.
+              const icons = short ? (r.lines ?? [e]).map(activityIcon) : [];
+              const icon = icons.includes('admin') ? 'admin' : icons[0];
+              const cls = [hi && 'a-other', icon && 'a-iconed', icon === 'admin' && 'a-admin'].filter(Boolean).join(' ');
+              return (
+                <li key={e.id} {...(cls ? { className: cls } : {})} {...(hi ? { 'data-by-other': 'yes' } : {})} {...(icon ? { 'data-icon-kind': icon } : {})}>
+                  {icon ? (
+                    <>
+                      <ActivityMark icon={icon} />
+                      <div className="a-body">{body}</div>
+                    </>
+                  ) : (
+                    body
                   )}
                 </li>
               );
