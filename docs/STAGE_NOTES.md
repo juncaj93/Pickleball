@@ -11436,3 +11436,15 @@ Time Travel bookmark 000044a2-00000000-0000514c-aa8cfe909b382014c35e75e814143ef1
 - Tests: tsc clean. Unit 6,255 passed, 13 skipped, 4 failed: the old-snapshot money tests (zip27-money, zip39-money) met the one new number, every dollar equal; updated and rerun green. Browser 146 of 148; zip32 and zip186 failed the same way on the code before this zip (they never learned Zip 215's Players button and switch), fixed after the deploy and rerun green. zip76.cjs (not in the suite) still fails 2 checks, also before this zip.
 - A fresh reviewer found no money mistake. Fixed: a long name's second line now opens the row too. Left: with two tournaments in a row, the lower one's tap area takes about 5 px of the upper one's.
 - The pictures drew every amount in plain ink; the brief's words said green and red, so tournaments and Players paid are colored. No read-only PIN in this session, so no signed-in look at live.
+
+## Zip 220 (New History: icons and shorter words), deployed Sat Jan 2, 2027, about 12:23 PM Eastern
+
+- Every History > Activity line has an icon (green plus, red minus, blue dollar, Venmo badge, Alex's logo in gray) and shorter words. Behind "New History", first in Settings, on by default; off = as before. The words: shared/activityShort.ts. The icons: src/pages/admin/ActivityMark.tsx. Rules: docs/SITE_RULES.md, last section. Every changed line, before and after: docs/reports/220.md.
+- The switch stores only its "off" row (`new_history_off`) and rides the one read of all switches. No extra database read or trip.
+- In the new look a combined "switches" line no longer swallows a player taken off a tournament (it hid a name and an amount). Off is unchanged.
+- Site 5470efec-496a-45f4-92e8-670ec4374100 (commit e247d13). Rollback: d775180c-6a35-403f-8953-8969af89067e (commit d04069c). No database change, no Worker deploy. That day's 1 PM game was canceled. Zip 219 was not on main yet.
+- Restore point export-20270102171818; Time Travel 00004e53-00000000-00005154-629dc315f5314f5575849692a33f9a7f. Integrity checks (22, 8, 14 columns) all 0 before, the 22 again after; live check fine.
+- Tests (targeted, as the zip asked): tsc clean, 77 unit tests, 16 browser scripts green. Seven older browser checks learned the new words (admin-r2, money-rework, zip30, zip43, zip159, zip188, zip189). The full unit suite was not run.
+- Admin first load 378.0 kB compressed (limit 381.4: little room left).
+- A fresh reviewer found no lost amount, date or name on a money line. Fixed: a player keeping a moved game is named, and a paired line says "had picked", not "was with".
+- Left: when one Venmo email pays a game plus extra time, the extra time entry is not logged as Venmo (server/admin.ts), so that line shows the gray logo. Fixing it touches payment code. No read-only PIN in this session, so no signed-in look at live.
