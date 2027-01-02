@@ -417,7 +417,7 @@ async function main() {
     // Nothing else opens a roster sheet.
     const src = ['GameMenu', 'CardR2', 'Sessions', 'HomeRow', 'PastCard', 'HomeV2'].map((f) => readFileSync(path.join(ROOT, `src/pages/admin/${f}.tsx`), 'utf8')).join('');
     const openers = (src.match(/open\('roster'/g) || []).length;
-    assert(openers === 3, `places that open the roster sheet: ${openers} (the Home row, the History card, the gear on a canceled game)`);
+    assert(openers === 4, `places that open the roster sheet: ${openers} (the Home row, the new Home's Players button (Zip 215), the History card, the gear on a canceled game)`);
   });
 
   // ================================================================ Part A
