@@ -7,6 +7,7 @@
  *   B  the same link signed out: the PIN screen, then History (a wrong PIN first does not lose it); /admin signed out: the PIN, then Home
  *   C  the same link on a phone with a kept copy whose sign-in ended: the PIN, then History
  *   D  opening History clears the widget's news, and the phone's own NEW group and green badge work as before
+ *   F  the History link on a slow connection with a kept copy: the NEW group is not used up before it is seen
  *   E  the switch: the first thing on Settings, on; off empties the feed; 390 light and dark, 320 and 200% text: nothing cut
  */
 const path = require('node:path');
@@ -116,6 +117,24 @@ async function check(name, fn) {
       await p.page.locator('[data-divider="new"]').waitFor();
       await p.page.waitForTimeout(500);
       assert((await feed()).activity.length === 0, JSON.stringify(await feed()));
+      await p.ctx.close();
+    });
+    await check('F the History link on a slow connection with a kept copy: the NEW group is still there', async () => {
+      const p = await b.adminHome();
+      await b.setClock(NOW + 20 * 60_000);
+      const game = (await b.call('GET', '/api/admin/dashboard')).sessions.find((s) => s.note === 'The OGs');
+      assert((await (await b.phone('Zoe')).post(`/api/sessions/${game.id}/join`, {})).ok, 'Zoe joins');
+      await b.setClock(NOW + 21 * 60_000);
+      // Slower than the kept copy waits (8 seconds): the usual loading screen takes over in between.
+      await p.page.route('**/api/admin/dashboard*', async (r) => {
+        await new Promise((x) => setTimeout(x, 10_000));
+        await r.continue().catch(() => {});
+      });
+      await p.page.goto(LINK);
+      await p.page.waitForTimeout(1500);
+      assert((await p.page.locator('[data-divider]').count()) === 0, 'History does not open inside the kept copy');
+      await p.page.locator('[data-divider="new"]').waitFor({ timeout: 20_000 });
+      await plain(p);
       await p.ctx.close();
     });
     await check('E the switch, first on Settings', async () => {

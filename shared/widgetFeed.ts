@@ -37,7 +37,11 @@ export const WIDGET_OFF: WidgetFeed = { on: false, games: [], activity: [] };
 /** The player page's own rule (src/ui.tsx SpotDots): a circle for each person in, never fewer than a game needs. */
 export const circlesFor = (names: number): number => Math.max(MIN_PLAYERS, names);
 
-const words = (name: string) => name.trim().split(/\s+/);
+/** The words of a name, first name first ("Smith, Jane" is Jane). */
+const words = (name: string) => {
+  const last = /^([^\s,]+),\s*(\S.*)$/.exec(name.trim());
+  return (last ? `${last[2]} ${last[1]}` : name.trim()).split(/\s+/);
+};
 /** The first word of a name, and nothing else of it. */
 export const firstWord = (name: string): string => words(name)[0];
 

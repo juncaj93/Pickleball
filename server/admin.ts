@@ -2551,8 +2551,6 @@ export async function activity(ctx: Ctx): Promise<ActivityPage> {
   // name, and the phone codes (they were four trips one after another). Off: each read on its own, as before.
   const acting = await actingOthersFlags(ctx, group.id);
   const player = ctx.url.searchParams.get('player');
-  // Zip 219: the first page with nobody picked is History > Activity being opened: the iPhone widget starts "new" from here (server/widgetFeed.ts).
-  if (!before && !player) historyOpened(ctx, group.id);
   const list = {
     sql: `SELECT a.*, s.starts_at AS session_starts_at FROM admin_audit_log a LEFT JOIN sessions s ON s.id = a.session_id
        WHERE a.group_id = ? AND a.created_at < ?${player ? PLAYER_LINES_SQL : ''} ORDER BY a.created_at DESC LIMIT ?`,
@@ -2572,6 +2570,9 @@ export async function activity(ctx: Ctx): Promise<ActivityPage> {
   const judged = acting.on
     ? (await actingOthersPicture(ctx.db, group.id, ctx.nowMs, [group.organizer_name, await organizerNameOf(ctx, group)])).judged
     : null;
+  // Zip 219: the first page with nobody picked is History > Activity being opened: the iPhone widget counts "new" from here. Last, once the list
+  // is read, so the save never makes it wait (server/widgetFeed.ts).
+  if (!before && !player) historyOpened(ctx, group.id);
   return {
     entries: results.slice(0, ACTIVITY_PAGE).map((a) => {
       const from = judged?.get(a.id);

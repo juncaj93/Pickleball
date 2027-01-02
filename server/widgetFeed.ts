@@ -59,8 +59,14 @@ const NAMES_SQL = 'SELECT id, display_name, is_active FROM players WHERE group_i
 /**
  * The newest History lines since `since` about a game that is not canceled. The History badge's own rules (server/historyBadge.ts): the newest
  * 200 at most, and a double tap counts once (a line with a twin up to a minute newer is skipped). Who did it is shared/activity.ts doneByOthers.
+ * `after_claim`: a Venmo email for part of a seat with a guest on it (server/guestActions.ts) does not say that the host had tapped I paid.
  */
-const LINES_SQL = `SELECT a.session_id, a.actor_label, a.action, a.details_json, s.starts_at, ${MARKED} AS marked
+const LINES_SQL = `SELECT a.session_id, a.actor_label, a.action, a.details_json, s.starts_at, ${MARKED} AS marked,
+    a.action = 'marked_paid' AND instr(a.details_json, '"share":true') > 0 AND EXISTS (
+      SELECT 1 FROM admin_audit_log c JOIN players p ON p.id = json_extract(a.details_json, '$.playerId') AND c.actor_label = p.display_name
+      WHERE c.group_id = a.group_id AND c.action = 'player_self_paid' AND c.created_at < a.created_at
+        AND c.created_at > strftime('%Y-%m-%dT%H:%M:%fZ', a.created_at, '-30 days') AND c.session_id = a.session_id
+    ) AS after_claim
   FROM (
     SELECT id, group_id, session_id, actor_label, action, details_json, created_at FROM admin_audit_log
     WHERE group_id = ?1 AND created_at > ?2 ORDER BY created_at DESC LIMIT ${HISTORY_BADGE_SCAN}
@@ -83,6 +89,7 @@ interface LineRow {
   details_json: string;
   starts_at: string;
   marked: number;
+  after_claim: number;
 }
 
 const detailsOf = (json: string): Record<string, unknown> => {
@@ -105,12 +112,12 @@ const rowsOf = <T>(r: D1Result): T[] => r.results as unknown as T[];
 export async function widgetFeed(ctx: Ctx): Promise<WidgetFeed> {
   const db = ctx.db;
   const [groups, rows] = await db.batch([
-    db.prepare(`SELECT id, timezone, first_session_date, organizer_player_id FROM groups WHERE id = ${GROUP_ID_SUB}`),
+    db.prepare(`SELECT id, timezone, first_session_date, organizer_player_id, organizer_name FROM groups WHERE id = ${GROUP_ID_SUB}`),
     db
       .prepare(`SELECT task, at FROM task_log WHERE group_id = ${GROUP_ID_SUB} AND session_id IS NULL AND kind = 'mark' AND task IN (?, ?, ?)`)
       .bind(WIDGET_FEED_OFF, HISTORY_OPENED, COURTRESERVE_SYNC.task),
   ]);
-  const group = rowsOf<Pick<GroupRow, 'id' | 'timezone' | 'first_session_date' | 'organizer_player_id'>>(groups)[0];
+  const group = rowsOf<Pick<GroupRow, 'id' | 'timezone' | 'first_session_date' | 'organizer_player_id' | 'organizer_name'>>(groups)[0];
   const marks = rowsOf<{ task: string; at: string }>(rows);
   if (!group || marks.some((m) => m.task === WIDGET_FEED_OFF)) return WIDGET_OFF;
   const tz = group.timezone;
@@ -128,22 +135,26 @@ export async function widgetFeed(ctx: Ctx): Promise<WidgetFeed> {
   const rosters = new Map<string, RosterRow[]>();
   for (const r of rowsOf<RosterRow>(seats)) rosters.set(r.session_id, [...(rosters.get(r.session_id) ?? []), r]);
   const players = rowsOf<{ id: string; display_name: string; is_active: number }>(people);
-  const organizer = players.find((p) => p.id === group.organizer_player_id);
+  // The organizer's own player, as server/repo.ts organizerIdOf finds him: the saved one, else the one with his name.
+  const same = (a: string, b: string | null) => a.trim().toLowerCase() === (b ?? '').trim().toLowerCase();
+  const organizer = players.find((p) => p.id === group.organizer_player_id) ?? players.find((p) => same(p.display_name, group.organizer_name));
+  // A line about a seat with guests names them all in `player` ("Rowan and Sam (Rowan's guest)") and the host by id: the host's own name is used.
+  const nameOf = new Map(players.map((p) => [p.id, p.display_name]));
   const all = rowsOf<GameRow>(games);
   // The player page's rule, by its own function: a hidden game shows again once it has money in it. (Auto-in on: the organizer alone is nobody in.)
   const autoIn = courtReserveSyncAllowed(ctx.env.COURTRESERVE_SYNC) && marks.some((m) => m.task === COURTRESERVE_SYNC.task);
   const credit = new Set(all.filter((g) => g.has_credit).map((g) => g.id));
   const hidden = new Set(
-    all.filter((g) => g.marked && !sessionHasMoney(g, rosters.get(g.id) ?? [], credit, new Map(), autoIn ? group.organizer_player_id : null)).map((g) => g.id),
+    all.filter((g) => g.marked && !sessionHasMoney(g, rosters.get(g.id) ?? [], credit, new Map(), autoIn ? (organizer?.id ?? null) : null)).map((g) => g.id),
   );
   const listed = new Set(all.map((g) => g.id));
   const shown = all.filter((g) => !hidden.has(g.id)).slice(0, WIDGET_GAMES);
 
   const news = widgetItems(
     rowsOf<LineRow>(lines)
-      .map((l) => ({ game: l.session_id, startsAt: l.starts_at, marked: !!l.marked, actorLabel: l.actor_label, action: l.action, details: detailsOf(l.details_json) }))
-      .map((l) => ({ ...l, who: typeof l.details.player === 'string' ? l.details.player : '' }))
-      .filter((l) => l.who.trim() !== '' && l.who !== organizer?.display_name)
+      .map((l) => ({ game: l.session_id, startsAt: l.starts_at, marked: !!l.marked, actorLabel: l.actor_label, action: l.action, details: { ...detailsOf(l.details_json), ...(l.after_claim ? { confirmed: true } : {}) } as Record<string, unknown> }))
+      .map((l) => ({ ...l, who: nameOf.get(String(l.details.playerId)) ?? (typeof l.details.player === 'string' ? l.details.player : '') }))
+      .filter((l) => l.who.trim() !== '' && !(organizer && same(l.who, organizer.display_name)))
       // Never the organizer's own hands. The one line logged as his that is a player paying is an automatic Venmo email (didOf lets no other
       // Mark paid through). A line that is no item (a payment taken back) stays for widgetItems, whoever did it.
       .filter((l) => didOf(l) === null || doneByOthers(l) || l.action === 'marked_paid'),
@@ -206,7 +217,7 @@ export async function widgetRoute(ctx: Ctx): Promise<Response> {
 const ROW = "group_id = ?1 AND session_id IS NULL AND task = ?2 AND kind = 'mark'";
 
 /**
- * Called when History > Activity loads its first page (server/admin.ts activity). Saved after the answer has gone, so History is no slower.
+ * Called when History > Activity loads its first page (server/admin.ts activity). Asked for once the list is read and not waited for, so History is no slower.
  * One row, moved forward in place: the newest time wins, and no open screen takes it for a change (the change check never reads a mark's
  * time, server/stamp.ts). Not in Pretend it's... or with the read-only PIN: those save nothing.
  */

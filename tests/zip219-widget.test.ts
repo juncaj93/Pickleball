@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type Counted, countingDb } from '../dev/countingDb';
 import { HISTORY_OPENED, WIDGET_FEED_OFF, widgetItems, widgetNames } from '../shared/widgetFeed';
+import { world as mailWorld } from './zip175-world';
 import { addGuest, admin, call, dash, drop, game, HOUR, join, markPaid, orgIn, selfPaid, type W, world } from './zip49-world';
 
 const FEED = '/api/widget';
@@ -77,7 +78,7 @@ describe('what anyone can read', () => {
 
   it('first names; a shared first name gets one letter, never more; the same person twice is not a clash', () => {
     const name = widgetNames(['Ryan Secretly', 'Ryan Hidden', 'Morgan Private', 'morgan  private', 'Kit', 'Kit (2)', 'Lee']);
-    expect(['Ryan Secretly', 'ryan hidden', 'Morgan Private', 'Kit', 'Kit (2)', 'Lee', 'New Person'].map(name)).toEqual(['Ryan S.', 'ryan H.', 'Morgan', 'Kit', 'Kit', 'Lee', 'New']);
+    expect(['Ryan Secretly', 'ryan hidden', 'Morgan Private', 'Kit', 'Kit (2)', 'Lee', 'New Person', 'Surname, Jane'].map(name)).toEqual(['Ryan S.', 'ryan H.', 'Morgan', 'Kit', 'Kit', 'Lee', 'New', 'Jane']);
   });
 });
 
@@ -119,7 +120,7 @@ describe('the games', () => {
     await join(w, b.id, ['Emery']);
     feed = await ask(w);
     expect(feed.games.map((g: any) => g.date)).toEqual([day(b.start), day(c.start)]);
-    const page = (await call(w, 'Blair', 'GET', '/api/group')).data.sessions.filter((s: any) => !s.state.flags.canceled).slice(0, 2);
+    const page = (await call(w, 'Blair', 'GET', '/api/group')).data.sessions.filter((s: any) => !s.canceled).slice(0, 2);
     expect(feed.games.map((g: any) => g.date)).toEqual(page.map((s: any) => day(Date.parse(s.startsAt))));
   });
 
@@ -160,6 +161,9 @@ describe('the news', () => {
     // His own name on the player page (no mark on the line) is still him.
     line(w, g.id, 'Alex', 'player_join', { player: 'Alex', result: 'confirmed' });
     expect(await news(w)).toEqual([]);
+    // Also while the site knows him only by the name in Settings.
+    raw(w).exec('UPDATE groups SET organizer_player_id = NULL');
+    expect(await news(w)).toEqual([]);
   });
 
   it('only real spots, only games: a waitlist, a no, a tournament, credit and a broken line say nothing', async () => {
@@ -199,6 +203,48 @@ describe('the news', () => {
     line(w, g.id, 'organizer', 'marked_paid', { player: 'Casey', amountCents: 1400, venmo: true, venmoId: 'x' });
     line(w, g.id, 'organizer', 'marked_paid', { player: 'Devon', amountCents: 1400, venmoId: 'y' });
     expect(await news(w)).toEqual(['Casey paid', 'Blair paid']);
+  });
+
+  it('real Venmo emails on a seat with a guest: the host, once, and no letter of his surname', async () => {
+    const host = 'Rowan Secretname';
+    const start = async () => {
+      const w = await mailWorld({ players: [host] });
+      const id = w.games[0].id;
+      await w.join(id, host);
+      w.app.advance(61_000);
+      const feed = async () => (await w.app.client().call('GET', FEED)).data;
+      const mail = async (amount: string) => {
+        w.app.advance(61_000);
+        expect((await w.send({ from: host, amount, who: host })).result).toBe('marked_paid');
+        w.app.advance(61_000);
+      };
+      const news = async () => ((await feed()).activity as { name: string; did: string }[]).map((a) => `${a.name} ${a.did}`);
+      return { w, id, feed, mail, news };
+    };
+    // I paid, then a guest, then one email for both: still one "paid".
+    const a = await start();
+    await a.w.iPaid(a.id, host);
+    await a.w.guest(a.id, host, 'Cam');
+    await a.mail('$28.00');
+    expect(await a.news()).toEqual(['Rowan paid', 'Rowan joined']);
+    expect((await a.feed()).games[0].names).toEqual(['Rowan', 'Cam (guest)']);
+    // The same with the I paid already seen in History: the email that confirms it is not news again.
+    const b = await start();
+    await b.w.iPaid(b.id, host);
+    b.w.app.advance(61_000);
+    await b.w.organizer.call('GET', '/api/admin/activity');
+    await b.w.app.settle();
+    await b.w.guest(b.id, host, 'Cam');
+    await b.mail('$28.00');
+    expect(await b.news()).toEqual([]);
+    // Never tapped I paid: the email is the news, in the host's name, and Alex's Unmark takes it back.
+    const c = await start();
+    await c.w.markPaid(c.id, host);
+    await c.w.guest(c.id, host, 'Cam');
+    await c.mail('$14.00');
+    expect(await c.news()).toEqual(['Rowan paid', 'Rowan joined']);
+    expect((await c.w.organizer.call('POST', `/api/admin/sessions/${c.id}/payment`, { playerId: c.w.byName[host], paid: false })).status).toBe(200);
+    expect(await c.news()).toEqual(['Rowan joined']);
   });
 
   it('a payment taken back since is not news; paid again is, once', () => {
@@ -326,7 +372,7 @@ describe('it changes nothing and costs next to nothing', () => {
     expect(everything(w)).toBe(before);
   });
 
-  it('2 database trips, 1 while it is off, reads only; History and admin Home take no more than before', async () => {
+  it('2 database trips, 1 while it is off, reads only; the History list is read before its visit is saved', async () => {
     const w = await world();
     const g = await game(w);
     await join(w, g.id, ['Blair']);
@@ -338,6 +384,12 @@ describe('it changes nothing and costs next to nothing', () => {
     c.trips = 0;
     await ask(w);
     expect(c.trips).toBe(1);
+    // (How many trips History and admin Home may take: tests/zip143-speed-guard.test.ts.)
+    c.seq = [];
+    await openHistory(w);
+    const list = c.seq.findIndex((q) => q.includes('FROM admin_audit_log a LEFT JOIN'));
+    expect([list > 0, c.seq.length - 1 > list, c.seq.at(-1)], c.seq.join('\n')).toEqual([true, true, 'BATCH(2)']);
+    expect(openedRows(w)).toHaveLength(1);
   });
 
   it('Cloudflare keeps one answer for every address; opening History and the switch drop it', async () => {

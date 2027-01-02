@@ -22,7 +22,7 @@ import '../admin-held.css';
 import { useLiveUpdates } from '../live';
 import { DemoBar, PretendPicker } from './admin/Pretend';
 import { ModeButton, TopBar } from '../Shell';
-import { CourtReserveLink, DollarIcon, Empty, ErrorState, EyeIcon, GearIcon, HistoryIcon, HomeIcon, Notice, PeopleIcon, Sheet, useToast } from '../ui';
+import { CourtReserveLink, DollarIcon, Empty, ErrorState, EyeIcon, GearIcon, HistoryIcon, HomeIcon, Notice, PeopleIcon, Sheet, Spinner, useToast } from '../ui';
 import { useZip7Root } from '../zip7';
 import { setSiteName } from '../siteName';
 import { AcIcon, AcTitle, AcX, AlertCard } from '../AlertCard';
@@ -129,7 +129,7 @@ export function AdminApp() {
     return (
       <HeldAdmin held={holding} savedAt={saved!.savedAt} tz={(shownView ?? saved!.view).group.timezone}>
         <InstantContext.Provider value={instant.store}>
-          <Dashboard d={shownView ?? saved!.view} reload={load.reload} quiet={load.quiet} live={!pretend && !holding} />
+          <Dashboard d={shownView ?? saved!.view} reload={load.reload} quiet={load.quiet} live={!pretend && !holding} held={holding} />
         </InstantContext.Provider>
       </HeldAdmin>
     );
@@ -340,7 +340,7 @@ function TabSlot({ id, ctx }: { id: LazyTab; ctx: AdminCtx }) {
   return null;
 }
 
-function Dashboard({ d, reload, quiet, live }: { d: AdminDashboard; reload: () => Promise<void>; quiet: () => Promise<boolean>; live: boolean }) {
+function Dashboard({ d, reload, quiet, live, held = false }: { d: AdminDashboard; reload: () => Promise<void>; quiet: () => Promise<boolean>; live: boolean; /** This phone's saved copy, waiting for the fresh answer. */ held?: boolean }) {
   // Zip 219: /admin?tab=history (the iPhone widget's link) opens on History. The address keeps it through a saved copy and the PIN screen, and
   // drops it once the real screen is up, so a later refresh opens Home as always.
   const [tab, setTab] = useState<Tab>(() => (new URLSearchParams(window.location.search).get(TAB_PARAM) === 'history' ? 'history' : 'home'));
@@ -493,7 +493,9 @@ function Dashboard({ d, reload, quiet, live }: { d: AdminDashboard; reload: () =
         {tab === 'players' && <TabSlot key={fresh} id="players" ctx={ctx} />}
         {tab === 'money' && <TabSlot key={fresh} id="money" ctx={ctx} />}
         {/* The new History keeps its NEW group when you tap the History tab again (that is not leaving the tab). */}
-        {tab === 'history' && <TabSlot key="v2" id="history" ctx={ctx} />}
+        {/* Zip 219: never in a saved copy (only the widget's link could open it there): a copy that gives way to the loading screen would count as
+            a visit to History and wipe this phone's NEW group before it was read. */}
+        {tab === 'history' && (held ? <Spinner /> : <TabSlot key="v2" id="history" ctx={ctx} />)}
         {tab === 'settings' && <TabSlot id="settings" ctx={ctx} />}
       </main>
       <nav className="tabbar" aria-label="Organizer sections">
