@@ -9,7 +9,7 @@
  *   H3  the three versions (courts, membership, both on one day) say the mock's exact words;
  *   S1  Settings > Money: the two day dropdowns under Monthly membership, light and dark, 390 and 360 px; every option there; "Last day" is not cut off;
  *   S2  a dropdown saves the moment it changes (the server has it, a reload keeps it), both ways round;
- *   M1  Mark paid on a card: the card goes, the Home badge drops by one, History says "Venue charge marked paid: $96" ONCE, a reload does not bring it back;
+ *   M1  Mark paid on a card: the card goes, the Home badge drops by one, History says "Venue paid: $96" ONCE, a reload does not bring it back;
  *   M2  a very fast double tap writes one History line;
  *   O1  the switch OFF (no row, no link): no card and no day rows; the private link (?venuealert=on) shows the day rows and, starting from now, no old card.
  */
@@ -315,7 +315,7 @@ async function main() {
     await ctx.close();
   });
 
-  await check('M1: Mark paid removes the card, the Home badge drops by one, History says "Venue charge marked paid: $96" once, and a reload does not bring it back', async () => {
+  await check('M1: Mark paid removes the card, the Home badge drops by one, History says "Venue paid: $96" once, and a reload does not bring it back', async () => {
     await resetAll();
     const { ctx, page } = await open(BASE, 'light', 390);
     const badge = async () => Number(/\d+/.exec(await page.locator('.tabbar .badge').first().innerText().catch(() => '0'))?.[0] ?? 0);
@@ -332,7 +332,7 @@ async function main() {
     assert((await page.locator('[data-venue-alerts] [data-alert-card]').count()) === 1, 'the membership card is still there');
     await page.locator('.tabbar >> text=History').click();
     await page.waitForTimeout(1500);
-    const hits = await page.getByText('Venue charge marked paid: $96', { exact: true }).count();
+    const hits = await page.getByText('Venue paid: $96', { exact: true }).count();
     assert(hits === 1, `${hits} History lines`);
     await ctx.close();
   });
