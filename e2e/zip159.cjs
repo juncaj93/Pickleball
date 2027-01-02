@@ -199,7 +199,7 @@ async function main() {
       await page.waitForTimeout(800);
     }
     const text = await page.evaluate(() => document.body.innerText);
-    assert(text.includes(`Venmo email marked ${world.r.name} paid`), 'History shows "Venmo email marked ... paid"');
+    assert(text.includes(`Venmo marked ${world.r.name} paid`), 'History shows "Venmo marked ... paid"');
     await ctx.close();
   });
 

@@ -83,9 +83,9 @@ async function check(name, fn) {
           for (const name of ['Rowan', 'Sage']) await b.call('POST', `/api/admin/sessions/${game.id}/roster`, { playerId: dash.players.find((p) => p.name === name).id, action: 'confirm' });
         const { page, ctx, errors } = await b.adminHome({ width, scheme, height: 900, dsf: 2 });
         await page.locator('.tabbar button', { hasText: 'History' }).click();
-        const line = page.locator('[data-combined]').filter({ hasText: 'added' });
+        const line = page.locator('[data-combined]').filter({ hasText: 'Added' });
         await line.waitFor({ timeout: 15000 });
-        assert(/added Rowan, Sage and himself/.test(flat(await line.innerText())) && /Dec 6 game · \d/.test(flat(await line.innerText())), await line.innerText());
+        assert(/Added Rowan, Sage and Alex/.test(flat(await line.innerText())) && /Dec 6 game · \d/.test(flat(await line.innerText())), await line.innerText());
         assert((await page.locator('.a-group > .a-day').count()) >= 1, 'a date above its card');
         assert((await page.locator('.a-group > ul.card').count()) === (await page.locator('.a-group > .a-day').count()), 'one card a day');
         await line.click();

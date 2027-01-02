@@ -85,10 +85,10 @@ async function check(name, fn) {
         await ctx.close();
       });
     }
-    await check('B History: "finalized automatically"', async () => {
+    await check('B History: "Auto-finalized"', async () => {
       const { page, ctx } = await open('');
       await page.getByRole('button', { name: /^History/ }).or(page.getByRole('tab', { name: /^History/ })).first().click();
-      await page.getByText('Sun, Dec 27 finalized automatically: 5 played, $11 each').first().waitFor({ timeout: 10000 });
+      await page.getByText('Auto-finalized Sun Dec 27: 5 played, $11 each').first().waitFor({ timeout: 10000 });
       await ctx.close();
     });
     await check('C an I paid waiting', async () => {
