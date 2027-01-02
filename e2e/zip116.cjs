@@ -161,6 +161,14 @@ async function check(name, fn) {
       await a.page.keyboard.press('Enter');
       assert((await a.page.locator(`${SF} [data-tour-detail]`).count()) === 1, 'Enter opens it');
       assert((await a.page.locator('.tr-card svg').count()) === 0, 'no caret');
+      // A name as long as allowed, on a narrow phone: the whole closed row still opens, its second line too.
+      await a.page.setViewportSize({ width: 320, height: 844 });
+      const long = a.page.locator(`${PJ} [data-row="tournament"]`);
+      await long.locator('.tr-tour').evaluate((el) => (el.firstChild.textContent = 'The Very Long Winter Classic Cup '.repeat(2).slice(0, 48)));
+      await long.scrollIntoViewIfNeeded();
+      const lb = await long.boundingBox();
+      assert(lb.height > 50, `the long name wraps (${lb.height})`);
+      assert((await hit(lb.x + lb.width - 4, lb.y + lb.height - 3)) && (await hit(lb.x + 4, lb.y + lb.height - 3)), 'the whole tall row is the tap area');
       assert((await color(a, `${SF} [data-tour-net]`)) === (await color(a, `${SF} [data-row="players"] dd`)), 'green');
       await a.ctx.close();
     });
