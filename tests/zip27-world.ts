@@ -179,8 +179,10 @@ export function settledPart(dump: Record<string, any>): Record<string, unknown> 
 
 // Zip 180 changed Projected on purpose (settled games count real money, not the 3 payer guess), so what players pay there and the cost worked
 // out from it are left out of the old dump's comparison. tests/zip180-projected.test.ts covers them. Everything else must still match.
+// Zip 218 added one new number, `avgPlayers` (players, not money), which the old dump does not have: left out too, and pinned in zip27-money.
 export const beforeZip180 = (dump: unknown): unknown =>
   JSON.parse(JSON.stringify(dump), (k, v) => {
     if (k === 'projected' && v) for (const f of ['playersPayCents', 'yourCostCents', 'yourCostCourtCents', 'yourCostMembershipCents']) delete v[f];
+    if (k === 'avgPlayers') return undefined;
     return v;
   });

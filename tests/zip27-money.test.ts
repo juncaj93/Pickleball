@@ -81,7 +81,11 @@ const month = async (w: W, m: string, h: Record<string, string> = {}) => (await 
 describe('before/after proof: the fake world of every length reads exactly like main', () => {
   for (const [key, bookingHours] of [['live switches', false], ['booking hours on', true]] as const) {
     it(`${key}: every finalized game, every past month, every player screen and Spent equal main's (tests/fixtures/zip27-main-dump.json)`, async () => {
-      expect(beforeZip180(await moneyDump(await buildWorld({ bookingHours })))).toEqual(beforeZip180(MAIN_DUMP[key]));
+      const dump = await moneyDump(await buildWorld({ bookingHours }));
+      expect(beforeZip180(dump)).toEqual(beforeZip180(MAIN_DUMP[key]));
+      // Zip 218: the one new number in these months, the average players.
+      const avg = (m: string) => (dump as Record<string, { rework?: { avgPlayers?: number } }>)[`money ${m}`].rework?.avgPlayers;
+      expect([avg('2026-10'), avg('2026-11')]).toEqual([5, 6]);
     });
   }
 });
