@@ -26,6 +26,7 @@ export const SAMPLES: Sample[] = [
   s('player_withdraw', { player: 'Alex', organizer: true }, { actor: 'Alex' }),
   s('as_player_withdraw', { ...P, late: true }, { actor: 'organizer as Priya' }),
   s('player_check_in', { ...P, via: 'link' }, mine),
+  s('player_still_in', { ...P, result: 'confirmed_time' }, mine),
   s('player_decline', P, mine),
   s('player_claim', P, mine),
   s('player_self_paid', { ...P, amountCents: 1400, cashCents: 1100, payTap: 'venmo' }, mine),

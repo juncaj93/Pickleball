@@ -20,7 +20,7 @@ export const NEW_HISTORY = { offTask: 'new_history_off' } as const;
  */
 export type ActivityIcon = 'in' | 'out' | 'pay' | 'venmo' | 'admin' | 'player';
 
-const IN = /^(player_(join|claim|check_in|self_added)|tournament_(signup|ticket|waitlist))$/;
+const IN = /^(player_(join|claim|check_in|still_in|self_added)|tournament_(signup|ticket|waitlist))$/;
 const OUT = /^(player_(withdraw|decline)|tournament_back_out|guest_removed)$/;
 const PAY = /^(player_self_(paid|unpaid)|extension_i_paid|tournament_i_paid(_undone)?|credit_used|credit_undone|cash_out_used|refund_requested|refund_request_canceled)$/;
 /** What a player's tap or the clock sets off by itself, though the log has the player's name on it. */
@@ -98,7 +98,7 @@ function ownWords(e: ActivityEntry, tz: string, opts: { names?: (playerId: strin
   const tour = str(d.tournament) ?? 'tournament';
   const pair = (x: unknown) => str(x) ?? 'two players';
 
-  const seat = /^(as_)?(player_(?:join|withdraw|check_in|decline|claim|self_paid|self_unpaid))$/.exec(e.action);
+  const seat = /^(as_)?(player_(?:join|withdraw|check_in|still_in|decline|claim|self_paid|self_unpaid))$/.exec(e.action);
   if (seat) {
     // The organizer tapping as somebody else (an old way in): "As Ryan: in for Tue Jan 12".
     const as = !!seat[1] || (/_self_/.test(seat[2]) && e.actorLabel.startsWith('organizer as'));
@@ -108,6 +108,8 @@ function ownWords(e: ActivityEntry, tz: string, opts: { names?: (playerId: strin
       player_join: d.result === 'waitlisted' ? `joined the waitlist${forDay}` : d.result === 'standby' ? `joined standby${forDay}` : `${as ? '' : 'is '}in${forDay}`,
       player_withdraw: `dropped ${game}${d.late === true ? ' (late drop)' : ''}${via}`,
       player_check_in: `is coming${day ? ` ${day}` : ''}${via}`,
+      // A moved game: they said the new time works. (The long words never had who.)
+      player_still_in: `is still in${forDay} (new time)`,
       player_decline: `said no${forDay}`,
       player_claim: `took the open spot${forDay}${via}`,
       player_self_paid: tap ? `${tap === 'venmo' ? 'opened' : 'copied'} Venmo (${price(typeof d.cashCents === 'number' ? d.cashCents : d.amountCents)})${forDay}` : `tapped I paid${forDay}`,
@@ -193,7 +195,8 @@ function ownWords(e: ActivityEntry, tz: string, opts: { names?: (playerId: strin
     case 'tournament_pair_approved':
       return `Approved ${pair(d.players)} as partners (${tour})`;
     case 'tournament_paired':
-      return `Paired ${pair(d.players)} (${tour})${str(d.was) ? ` (was with ${d.was})` : ''}`;
+      // `was`: who the first of the two had picked before, a partner or only an ask (server/partner.ts).
+      return `Paired ${pair(d.players)} (${tour})${str(d.was) ? ` (had picked ${d.was} before)` : ''}`;
     case 'tournament_early_set':
       return `Early price set for ${tour}${num(d.earlyCents) > 0 ? `: ${price(d.earlyCents)}` : ''}${str(d.until) ? ` until ${noComma(d.until as string)}` : ''}`;
     case 'tournament_early_off':

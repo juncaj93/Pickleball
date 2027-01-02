@@ -61,6 +61,10 @@ describe('Zip 220: no line loses anything', () => {
     }
     expect(lost).toEqual([]);
   });
+  it('a player who keeps a moved game is named', () => {
+    const x = { action: 'player_still_in', details: { ...P, result: 'confirmed_time' }, actor: 'Priya' };
+    expect([activityIcon(entry(x)), say(x)]).toEqual(['in', 'Priya is still in for Tue Jan 12 (new time)']);
+  });
   it('an admin line never says Alex or starts small; no comma in a date; a switch reads "<name> on"', () => {
     for (const x of SAMPLES) {
       const t = say(x);
