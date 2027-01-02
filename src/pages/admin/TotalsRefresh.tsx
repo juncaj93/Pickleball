@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { MonthlyMoney } from '../../../shared/api';
 import { formatPrice } from '../../../shared/money';
-import { chargedWords, countedPastMonths, dollarsText, expectedTournament, monthRowOf, monthSubText, perGameDollars, projectedCard, runningTotalOf, sinceLabel, soFarCard, type TotalsCard } from '../../../shared/totalsRefresh';
+import { countedPastMonths, dollarsText, expectedTournament, monthRowOf, monthSubText, perGameDollars, projectedCard, runningTotalOf, sinceLabel, soFarCard, type TotalsCard, type TotalsTournament, tournamentWord } from '../../../shared/totalsRefresh';
 import { ApiError, api, useDemoVersion, usePretend } from '../../lib';
 import { ErrorState, Spinner } from '../../ui';
 import type { AdminCtx } from '../Admin';
@@ -31,12 +31,11 @@ export function TotalsRefresh({ ctx, t, month }: { ctx: AdminCtx; t: Rework; mon
   const rtMonths = month === currentMonth ? past : [currentMonth, ...past];
   const wanted = [...new Set([...(rtOpen ? rtMonths : []), ...(mmOpen ? past : [])])];
   const answers = useMonthAnswers(wanted, ctx.d.version);
-  const charged = chargedWords(ctx.d.venueDays, month);
   return (
     <div className="tr" data-totals data-totals-refresh>
-      <TotalsCardView kind="sf" title="So far" paidLabel="Players paid" c={soFarCard(t)} charged={charged} />
+      <TotalsCardView kind="sf" title="So far" paidLabel="Players paid" c={soFarCard(t)} />
       {/* Zip 76: an open tournament whose night is in this month shows its expected result here (its card's "You make if it fills"). */}
-      <TotalsCardView kind="pj" title="Projected" paidLabel="Players pay" c={projectedCard(t, expectedTournament(ctx.d.tournament, month))} charged={charged} />
+      <TotalsCardView kind="pj" title="Projected" paidLabel="Players pay" c={projectedCard(t, expectedTournament(ctx.d.tournament, month))} />
       <RunningTotal open={rtOpen} onToggle={() => setRtOpen((v) => !v)} past={past} currentMonth={currentMonth} current={month === currentMonth ? t : (answers.byMonth[currentMonth] ?? null)} answers={answers} />
       <MonthByMonth open={mmOpen} onToggle={() => setMmOpen((v) => !v)} past={past} answers={answers} />
     </div>
@@ -103,66 +102,40 @@ function useMonthAnswers(wanted: string[], version: unknown): MonthAnswers {
 }
 
 /**
- * One card: Membership, Court costs (Zip 116: then each tournament's courts), Owed to venue ("Paid to the venue" once every charge of the month is
- * marked paid), Players paid / pay (then each tournament's tickets), credit added by hand, each tournament's prizes, then the total row. The big total is what the organizer is out after the
- * players' share. When the players paid MORE than the venue is owed it is a credit: green, with the word, never a minus sign.
+ * One card (Zip 218): Membership, Court costs (regular games only), one row per tournament, Players paid / pay (regular games only), then the
+ * total row: Membership + Court costs - Players paid - each tournament's result. The big total is what the organizer is out after the players'
+ * share. When the players paid MORE than the venue is owed it is a credit: green, with the word, never a minus sign.
  */
-function TotalsCardView({ kind, title, paidLabel, c, charged }: { kind: 'sf' | 'pj'; title: string; paidLabel: string; c: TotalsCard; charged: { court: string; membership: string } }) {
+export function TotalsCardView({ kind, title, paidLabel, c }: { kind: 'sf' | 'pj'; title: string; paidLabel: string; c: TotalsCard }) {
   // Zip 177: per court has the tournaments too, each one counted as 1 game.
   const per = perGameDollars(c);
   const credit = c.netCents < 0;
   return (
     <section className={`tr-card ${kind}`} data-card={kind === 'sf' ? 'so-far' : 'projected'} aria-label={title}>
       <dl className="tr-rows">
+        <div className="tr-ln" data-row="membership">
+          <dt>Membership</dt>
+          <dd>{formatPrice(c.membershipCents)}</dd>
+        </div>
         <div className="tr-ln" data-row="court">
           <dt>
-            Court costs <em>{c.projectedGames ? '~' : ''}{plural(c.games, 'game', 'games')}</em>
+            Court costs{' '}
+            <em>
+              {c.projectedGames ? '~' : ''}
+              {plural(c.games, 'game', 'games')}
+              {c.avgPlayers ? ` · ${plural(c.avgPlayers, 'player', 'players')} avg` : ''}
+            </em>
           </dt>
           <dd>{formatPrice(c.courtCents)}</dd>
         </div>
-        {/* Zip 149: a tournament row is its name and its courts cost, nothing else. */}
         {c.tournaments.map((x) => (
-          <div key={x.id} className="tr-ln" data-row="tour-courts" data-tournament={x.id}>
-            <dt>{x.name}</dt>
-            <dd data-tour-courts={x.detail.courtCents}>{formatPrice(x.detail.courtCents)}</dd>
-          </div>
+          <TournamentLine key={x.id} x={x} />
         ))}
-        <div className="tr-ln sum" data-row="owed" data-paid-to-venue={c.venuePaid ? '' : undefined}>
-          <dt>
-            {c.venuePaid ? 'Paid to the venue' : 'Owed to venue'}
-            {!c.venuePaid && (
-              <>
-                {' '}
-                <em className="tr-charged">charged {charged.court}</em>
-              </>
-            )}
-          </dt>
-          <dd className={c.venuePaid ? 'gr' : 'am'} data-owed-total={c.venueCents}>
-            {formatPrice(c.venueCents)}
-          </dd>
-        </div>
-        {/* Zip 149: ONE amount: what the players paid for the games plus every tournament's tickets minus its prizes. */}
         <div className="tr-ln" data-row="players">
           <dt>{paidLabel}</dt>
-          <dd className="gr" data-players-games={c.playersCents} data-players-total={c.playersAllCents}>
-            {minus(c.playersAllCents)}
+          <dd className="gr" data-players-total={c.playersCents}>
+            {minus(c.playersCents)}
           </dd>
-        </div>
-        {c.handCreditCents !== 0 && (
-          <div className="tr-ln" data-row="hand-credit">
-            <dt>
-              Credit you added <em>by hand</em>
-            </dt>
-            <dd className={c.handCreditCents < 0 ? 'gr' : undefined} data-hand-credit={c.handCreditCents}>
-              {c.handCreditCents < 0 ? minus(-c.handCreditCents) : formatPrice(c.handCreditCents)}
-            </dd>
-          </div>
-        )}
-        <div className="tr-ln" data-row="membership">
-          <dt>
-            Membership <em className="tr-charged">charged {charged.membership}</em>
-          </dt>
-          <dd>{formatPrice(c.membershipCents)}</dd>
         </div>
       </dl>
       <div className="tr-you">
@@ -183,6 +156,54 @@ function TotalsCardView({ kind, title, paidLabel, c, charged }: { kind: 'sf' | '
         </div>
       </div>
     </section>
+  );
+}
+
+/**
+ * One tournament (Zip 218): its name and its net. Made money lowers his cost: green, with a minus. Lost money: red, no minus. A tap on the row
+ * opens where the net came from, right under it; a second tap closes it.
+ */
+function TournamentLine({ x }: { x: TotalsTournament }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const { resultCents: net, detail: d } = x;
+  return (
+    <div className="tr-ln tour" data-row="tournament" data-tournament={x.id}>
+      <dt>
+        <button type="button" className="tr-tour" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen((v) => !v)}>
+          {x.name}
+        </button>
+      </dt>
+      <dd className={net > 0 ? 'gr' : net < 0 ? 'rd' : undefined} data-tour-net={net}>
+        {net > 0 ? minus(net) : formatPrice(-net)}
+      </dd>
+      {open && (
+        <dd className="tr-in" id={id} data-tour-detail>
+          <dl>
+            <div className="tr-ln" data-tour-row="tickets">
+              <dt>
+                Tickets <em>{d.ticketsSub}</em>
+              </dt>
+              <dd>{formatPrice(d.ticketsCents)}</dd>
+            </div>
+            <div className="tr-ln" data-tour-row="courts">
+              <dt>
+                Courts <em>{d.courtsSub}</em>
+              </dt>
+              <dd>{minus(d.courtCents)}</dd>
+            </div>
+            <div className="tr-ln" data-tour-row="prizes">
+              <dt>Prizes</dt>
+              <dd>{minus(d.prizeCents)}</dd>
+            </div>
+            <div className="tr-ln sum" data-tour-row="net">
+              <dt>{tournamentWord(x)}</dt>
+              <dd>{formatPrice(Math.abs(net))}</dd>
+            </div>
+          </dl>
+        </dd>
+      )}
+    </div>
   );
 }
 
@@ -290,17 +311,6 @@ function RunningRows({ past, currentMonth, current, answers }: { past: string[];
             {total.courtAfterPlayersCents < 0 && <small> credit</small>}
           </dd>
         </div>
-        {total.handCreditCents !== 0 && (
-          <div className="tr-ln" data-row="rt-hand-credit">
-            <dt>
-              Credit you added <em>by hand</em>
-            </dt>
-            <dd className={total.handCreditCents < 0 ? 'gr' : undefined}>
-              {formatPrice(Math.abs(total.handCreditCents))}
-              {total.handCreditCents < 0 && <small> credit</small>}
-            </dd>
-          </div>
-        )}
         {total.tournaments > 0 && (
           <div className="tr-ln" data-row="rt-tournaments">
             <dt>

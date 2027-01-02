@@ -26,8 +26,7 @@ import { membershipMonth, projectedPayers } from '../shared/moneyRework';
 import { adminHiddenGameIds, adminHiddenGamesRead, moneyReworkFor, sessionHasMoney } from './moneyRework';
 import { realTimes, tournamentsFlags } from './tournament';
 import { courtCentsOf } from '../shared/tournament';
-import { localYmd } from '../shared/venueAlert';
-import { venueAlertFlags, venueAlertReads, venueMonthPaidNow } from './venueAlert';
+import { averagePlayers } from '../shared/totalsRefresh';
 
 /**
  * Zip 76 (Alex, pictures totals-pair-1 to 5): each tournament whose night falls in this month and that was ENDED (the prizes are final), with
@@ -74,17 +73,6 @@ async function tournamentsOf(ctx: Ctx, groupId: string, year: number, month: num
     const ticketsCents = Number(t.tickets) || 0;
     return { id: t.id, name: t.name, date: t.final_date, ticketsCents, paid: Number(t.paid) || 0, courtCents, courts, minutes, prizeCents, resultCents: ticketsCents - courtCents - prizeCents, ticketCents: Number(t.ticket_cents) || 0 };
   });
-}
-
-/**
- * Zip 76 (the 🎾75 audit): credit the organizer added by hand (Adjust credit, a 'kept' row with reason "adjusted:<why>") in this month, minus
- * credit taken away by hand (a 'used' row), not undone. A cost in the month it is given: when that credit is spent on a game later it counts as
- * "Players paid", so the books balance. From the ledger the page already read: no new trip.
- */
-function handCreditOf(ledger: LedgerRow[], from: string, to: string): number {
-  return ledger
-    .filter((e) => e.reason === 'adjusted' && !e.endedAt && e.createdAt >= from && e.createdAt < to)
-    .reduce((a, e) => a + (e.kind === 'kept' ? e.cents : e.kind === 'used' ? -e.cents : 0), 0);
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -134,11 +122,7 @@ export async function monthMoneyOf(ctx: Ctx, group: GroupRow, year: number, mont
   // Zip 80 (the 🎾75 audit's speed note): the reads below do not depend on each other, so with "Fewer database trips" on they go in ONE trip
   // (each then answered from it; the switch questions come from the switch rows read with the sign-in). Off: each on its own, as before.
   const fast = fewerDb(ctx);
-  // Zip 116: "Paid to the venue" reads the Venue charge alert's marked-paid rows (the dashboard's own two reads), only on the reworked Totals
-  // while the alert is on; they ride the one prefetch trip below.
   const rework = forceRework || (await moneyReworkFor(ctx, group.id));
-  // (Not for the Players "Spent" (forceRework): it never shows the venue line.)
-  const venue = rework && !forceRework ? await venueAlertFlags(ctx, group.id) : null;
   if (fast?.isFast())
     await fast.prefetch([
       { kind: 'all', ...monthSessionsRead(group.id, from, to) },
@@ -147,7 +131,6 @@ export async function monthMoneyOf(ctx: Ctx, group: GroupRow, year: number, mont
       { kind: 'all', ...ledgerRead(group.id) },
       { kind: 'all', ...cancelChargesRead(group.id) },
       { kind: 'all', ...monthTournamentsRead(group.id, year, month) },
-      ...(venue?.on ? venueAlertReads(group.id, venue.forAll) : []),
     ]);
   const ms = monthSessionsRead(group.id, from, to);
   const { results: allResults } = await ctx.db
@@ -202,8 +185,6 @@ export async function monthMoneyOf(ctx: Ctx, group: GroupRow, year: number, mont
   // What players pay in Projected: real money for settled games, the 3 payer guess for the rest (a 1.5 hour game's usual price is its own).
   let projPlayersCents = 0;
   const sessions: MonthlyMoney['sessions'] = [];
-  // Zip 116: the Eastern dates of the games the reworked Totals count (So far and Projected), for "Paid to the venue".
-  const venueDays: string[] = [];
   const creditSessionIds = new Set(ledger.map((e) => e.sessionId).filter((x): x is string => !!x));
   // SPEED_FEWER_QUERIES (server/speed.ts): every game's roster in one trip instead of one each (nothing when it is off).
   await fewerDb(ctx)?.prefetch(results.map((s) => ({ kind: 'all' as const, ...rosterRead(s.id) })));
@@ -256,7 +237,6 @@ export async function monthMoneyOf(ctx: Ctx, group: GroupRow, year: number, mont
         projPlayersCents += kept + extIn;
         rwCourts += (state === 'played' ? cost : charged) + extCost;
         rwCollected += kept + extIn;
-        venueDays.push(localYmd(Date.parse(s.starts_at), tz));
       } else if (state === 'not_finalized' || state === 'upcoming') {
         // Zip 13: every game still to come counts in Projected as if it will be played, whatever its court status (Booked, Not booked
         // or Waitlist), until or unless it is canceled (a canceled game's state is 'canceled', so it never gets here). Display only.
@@ -269,7 +249,6 @@ export async function monthMoneyOf(ctx: Ctx, group: GroupRow, year: number, mont
           upCourts += cost;
           upPlayers += projectedPayers(s.courts) * flatOf(s, settings);
         }
-        venueDays.push(localYmd(Date.parse(s.starts_at), tz));
       }
     }
     sessions.push({
@@ -288,13 +267,14 @@ export async function monthMoneyOf(ctx: Ctx, group: GroupRow, year: number, mont
     });
   }
   const net = collected - courts;
-  // Zip 76: the month's ended tournaments and the credit added by hand (only on the reworked Totals; the tournaments only while Tournaments is on).
+  // Zip 76: the month's ended tournaments (only on the reworked Totals, while Tournaments is on).
   // Zip 80: for the Players "Spent" too (forceRework), so it reads the same So far card as Totals in a month that has them.
+  // Zip 218 (Alex): credit he adds or takes away by hand (Adjust credit) is never a cost of his: no total here counts it.
   const tours = rework ? await tournamentsOf(ctx, group.id, year, month, ledger) : [];
-  const handCredit = rework ? handCreditOf(ledger, from, to) : 0;
+  const avgPlayers = averagePlayers(sessions);
   const monthKey = `${year}-${String(month).padStart(2, '0')}`;
   const reworkTotals = rework
-    ? await (async () => {
+    ? (() => {
         const p = localParts(ctx.nowMs, tz);
         const isCurrent = p.year === year && p.month === month;
         // Membership is a monthly fee: "so far" has it for the current month, or any month with a game the venue is already owed for; the
@@ -304,8 +284,6 @@ export async function monthMoneyOf(ctx: Ctx, group: GroupRow, year: number, mont
         const notAhead = year < p.year || (year === p.year && month <= p.month);
         const soFarMembership = isCurrent || rwSessions > 0 || (paysAnyway && notAhead) ? settings.monthlyMembershipCents : 0;
         const projMembership = isCurrent || rwSessions + projAdded > 0 || paysAnyway ? settings.monthlyMembershipCents : 0;
-        // Zip 116: every charge of the month marked paid on the venue cards (the tournament nights' courts count like games).
-        const venuePaid = venue?.on ? await venueMonthPaidNow(ctx, group, venue.forAll, monthKey, [...venueDays, ...tours.map((x) => x.date)], projMembership > 0) : false;
         const split = (courtsCents: number, playersCents: number, membership: number) => {
           const yourCost = Math.max(0, courtsCents + membership - playersCents);
           const courtPart = Math.max(0, courtsCents - playersCents);
@@ -331,8 +309,7 @@ export async function monthMoneyOf(ctx: Ctx, group: GroupRow, year: number, mont
             ...split(rwCourts + projCourts, projPlayersCents, projMembership),
           },
           ...(tours.length ? { tournaments: tours } : {}),
-          ...(handCredit !== 0 ? { handCreditCents: handCredit } : {}),
-          ...(venuePaid ? { venuePaid: true as const } : {}),
+          ...(avgPlayers ? { avgPlayers } : {}),
         };
       })()
     : undefined;

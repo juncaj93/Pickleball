@@ -27,7 +27,6 @@ import {
   type VenueDays,
   type VenueGame,
 } from '../shared/venueAlert';
-import { venueMonthPaid } from '../shared/venueMonthPaid';
 
 // Zip 43: VENUE_ALERT (shared/venueAlert.ts). On for a request when:
 //  - its wrangler.toml var is not "off" (the kill switch, needs a deploy), and
@@ -167,24 +166,6 @@ export async function venueAlertsNow(ctx: Ctx, group: GroupRow, rowOn: boolean):
   }
   const alerts = dueAlerts({ ...base, games });
   return { alerts, days };
-}
-
-/**
- * Zip 116: is this month's venue line paid (Money > Totals says "Paid to the venue")? `gameDays`: the Eastern dates of the month's games and
- * tournament nights the totals count; `membershipOwed`: the month's totals have the membership. Two reads, both the dashboard's own
- * (venueAlertReads), which Money sends in its one prefetch trip. Read only.
- */
-export async function venueMonthPaidNow(ctx: Ctx, group: GroupRow, rowOn: boolean, month: string, gameDays: readonly string[], membershipOwed: boolean): Promise<boolean> {
-  if (gameDays.length === 0 && !membershipOwed) return false;
-  const onAtMs = await onSince(ctx, group.id, rowOn);
-  const paid = await paidRows(ctx.db, group.id);
-  if (paid.keys.size === 0) return false;
-  return venueMonthPaid(
-    { days: venueDaysOf(group.settings_json), membershipCents: settingsOf(group).monthlyMembershipCents, tz: group.timezone, onAtMs, daysFrom: venueDaysChangedAt(group.settings_json), history: venueDaysHistoryOf(group.settings_json), paid: paid.keys, courtPaidThrough: paid.courtThrough, courtPaidDates: paid.courtDates, courtPaidTo: paid.courtTo, courtPaidFrom: paid.courtFrom },
-    month,
-    gameDays,
-    membershipOwed,
-  );
 }
 
 type TourNight = { id: string; name: string; final_date: string; courts: number; minutes: number; start_minutes: number };

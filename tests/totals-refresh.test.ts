@@ -28,8 +28,8 @@ describe('cost per court: the one new number', () => {
   it("the mock's numbers: So far $42 over 2 games is $21, Projected $72 over 7 games is $10", () => {
     const so = soFarCard(MOCK);
     const pj = projectedCard(MOCK);
-    expect(so).toEqual({ membershipCents: 3000, courtCents: 9600, games: 2, owedCents: 12600, playersCents: 8400, handCreditCents: 0, tournaments: [], regularNetCents: 4200, netCents: 4200, venueCents: 9600, playersAllCents: 8400, venuePaid: false });
-    expect(pj).toEqual({ membershipCents: 3000, courtCents: 33600, games: 7, owedCents: 36600, playersCents: 29400, handCreditCents: 0, tournaments: [], regularNetCents: 7200, netCents: 7200, venueCents: 33600, playersAllCents: 29400, projectedGames: true, venuePaid: false });
+    expect(so).toEqual({ membershipCents: 3000, courtCents: 9600, games: 2, owedCents: 12600, playersCents: 8400, tournaments: [], regularNetCents: 4200, netCents: 4200 });
+    expect(pj).toEqual({ membershipCents: 3000, courtCents: 33600, games: 7, owedCents: 36600, playersCents: 29400, tournaments: [], regularNetCents: 7200, netCents: 7200, projectedGames: true });
     expect(perCourtDollars(so.netCents, so.games)).toBe(21);
     expect(perCourtDollars(pj.netCents, pj.games)).toBe(10);
   });
@@ -177,7 +177,7 @@ describe('the cards agree with the server (one finalized game)', () => {
     expect(up.games).toBe(t.projected.addedCourts); // every game still to come in this fresh world has not started yet
     expect(pj.games).toBe(t.projected.courtCount - up.games + Math.round(up.games * 0.7));
     expect(pj.owedCents).toBe(pj.membershipCents + pj.courtCents);
-    // Every one of the page's four rows is the server's number as it is.
+    // Every one of the page's rows is the server's number as it is.
     expect([so.membershipCents, so.courtCents, so.owedCents, so.playersCents]).toEqual([t.membershipCents, t.courtCostCents, t.owedToVenueCents, t.collectedCents]);
   });
   it('a month with no games: membership only, no per-court figure ("No games"); a month before the membership: $0 and no per-court figure', async () => {

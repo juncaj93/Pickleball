@@ -281,15 +281,15 @@ async function main() {
   await check("the organizer's own Spent (month and All time) equals Money Totals \"Your cost so far\" (one source)", async () => {
     const d = await dash();
     const sum = await (await real.get(`${BASE}/api/admin/players/${d.me.id}/summary`)).json();
-    // Money > Totals' "So far" card total (shared/totalsRefresh.ts soFarCard): owed to the venue minus what players paid, PLUS the credit added
-    // by hand that month (Zip 76: Totals has a hand-credit row), minus ended tournaments. The bare rework.yourCostCents leaves the hand credit out.
+    // Money > Totals' "So far" card total (shared/totalsRefresh.ts soFarCard): owed to the venue minus what players paid, minus ended
+    // tournaments. Zip 218: credit added by hand is never in it.
     // With "Spent matches Totals" (Zip 27) off, Spent stops at $0 in a month where the players paid more than the venue was owed.
     const soFar = (r) => {
-      const net = r.owedToVenueCents - r.collectedCents + (r.handCreditCents ?? 0) - (r.tournaments ?? []).reduce((a, t) => a + t.resultCents, 0);
+      const net = r.owedToVenueCents - r.collectedCents - (r.tournaments ?? []).reduce((a, t) => a + t.resultCents, 0);
       return d.spentTotals === true ? net : Math.max(0, net);
     };
     const nov = await (await real.get(`${BASE}/api/admin/money?month=2026-11`)).json();
-    assert(sum.organizer === true && sum.month.spentCents === soFar(nov.rework), `month ${sum.month.spentCents} vs Money ${soFar(nov.rework)} (yourCostCents ${nov.rework.yourCostCents}, hand credit ${nov.rework.handCreditCents ?? 0})`);
+    assert(sum.organizer === true && sum.month.spentCents === soFar(nov.rework), `month ${sum.month.spentCents} vs Money ${soFar(nov.rework)} (yourCostCents ${nov.rework.yourCostCents})`);
     let all = 0;
     for (let y = 2025, m = 1; y < 2026 || (y === 2026 && m <= 11); m === 12 ? ((m = 1), y++) : m++) {
       const mm = await (await real.get(`${BASE}/api/admin/money?month=${y}-${String(m).padStart(2, '0')}`)).json();

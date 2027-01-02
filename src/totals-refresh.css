@@ -25,7 +25,7 @@
   --acc: var(--tr-pj);
 }
 
-/* The rows: dashed lines between them, a solid line above "Owed to venue". */
+/* The rows: dashed lines between them, a solid line above a sum row. */
 .tr-rows {
   margin: 0;
   padding: 0.375rem 1rem 0.125rem;
@@ -56,7 +56,9 @@
   font-size: 0.71875rem;
   color: var(--ink-2);
   margin-left: 4px;
-  white-space: nowrap;
+  /* Drops under the words as one piece when the row is too narrow; breaks inside only when it is wider than the row itself (big phone text). */
+  display: inline-block;
+  max-width: calc(100% - 4px);
 }
 .tr-ln dd.am {
   color: var(--tok-owes-fg);
@@ -71,9 +73,51 @@
 .tr-ln.sum dd {
   font-weight: 700;
 }
-/* Zip 149: the small "charged Jan 1" words stay normal weight inside the bold Owed to venue row. */
-.tr-ln.sum em {
+.tr-ln dd.rd {
+  color: var(--danger-fg);
+}
+
+/* Zip 218: a tournament's row. The name is a button whose tap area is the whole row, 44 px tall (the row itself is 33). A tap opens the gray
+   box right under it. */
+.tr-ln.tour {
+  position: relative;
+  flex-wrap: wrap;
+  row-gap: 0.375rem;
+}
+.tr-ln.tour > dt {
+  flex: 1;
+}
+.tr-tour {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tr-tour::after {
+  content: '';
+  position: absolute;
+  top: -0.375rem;
+  left: 0;
+  right: 0;
+  height: 2.8125rem;
+}
+.tr-ln > dd.tr-in {
+  flex: 0 0 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 0 0.75rem;
+  border-radius: 12px;
+  background: var(--fill);
   font-weight: 400;
+  white-space: normal;
+}
+.tr-in dl {
+  margin: 0;
 }
 
 /* The bottom row: the card's accent mixed 8% into the card color, a line above. */

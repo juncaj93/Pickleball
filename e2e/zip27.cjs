@@ -177,8 +177,8 @@ async function main() {
     const on = await (await api.get(`${BASE}/api/admin/players/${alex}/summary`)).json();
     const month = new Date(NOW_MS).toLocaleDateString('en-CA', { timeZone: TZ }).slice(0, 7);
     const t = (await (await api.get(`${BASE}/api/admin/money?month=${month}`)).json()).rework;
-    // Zip 76: the Totals "So far" figure also counts the credit added by hand (a cost) and the month's ended tournaments' results.
-    const soFar = t.owedToVenueCents - t.collectedCents + (t.handCreditCents ?? 0) - (t.tournaments ?? []).reduce((a, x) => a + x.resultCents, 0);
+    // Zip 76: the Totals "So far" figure also counts the month's ended tournaments' results (Zip 218: never credit added by hand).
+    const soFar = t.owedToVenueCents - t.collectedCents - (t.tournaments ?? []).reduce((a, x) => a + x.resultCents, 0);
     assert(on.month.spentCents === soFar, `on: ${on.month.spentCents} vs ${soFar}`);
   });
 

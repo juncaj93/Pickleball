@@ -1,17 +1,15 @@
-// Zip 116 (🎾116.venue money): tournament money in the monthly total, "Paid to the venue".
+// Zip 116 (🎾116.venue money): tournament money in the monthly total and on the venue cards.
 //  - Alex: the venue bills once a month; The Cold Open (Tue Dec 1) is charged on Jan 1 with all of December's games. A court charge on a day of the
 //    month bills the games BEFORE it (the 1st bills the month before); a charge on the month's last day bills its own month (as always).
 //    Before, a charge day billed itself too, so with the day moved to the 1st (live, Nov 30) the Dec 1 card held The Cold Open alone ($120).
-//  - Money > Totals: a tournament's courts are part of the venue line, its tickets sit under Players paid, its prizes below; the total is the
-//    same number as before.
-//  - "Paid to the venue" when every charge of the month is marked paid on the venue cards.
+//  - Money > Totals: the month's total with a tournament in it. (Zip 218 took the venue line and "Paid to the venue" off Totals; the cards on
+//    Home are unchanged.)
 // Exact dollars throughout. Fake data only.
 import { describe, expect, it } from 'vitest';
 import type { MonthlyMoney, MonthTournament } from '../shared/api';
 import { courtCentsOf } from '../shared/tournament';
 import { perCourtDollars, projectedCard, soFarCard, ticketsSubOf } from '../shared/totalsRefresh';
 import { addDays, billsThrough, dueAlerts, type VenueGame, type VenueInput } from '../shared/venueAlert';
-import { venueMonthPaid } from '../shared/venueMonthPaid';
 import { zonedTimeToUtc } from '../shared/time';
 import { PIN } from './harness';
 import { adminTour, awards, draftAndPublish, START_MS, world, type World } from './zip58-world';
@@ -206,36 +204,6 @@ describe('Zip 116: only a charge on the 1st changed; every other day bills as on
   });
 });
 
-describe('Zip 116: "Paid to the venue" (shared/venueAlert.ts venueMonthPaid)', () => {
-  const decDays = ['2026-12-01', ...DEC];
-  it('November: membership and the Nov 30 card marked paid: paid', () => {
-    expect(venueMonthPaid(LIVE, '2026-11', NOV, true)).toBe(true);
-  });
-  it('November without its membership marked: not paid; October (before the alert existed, nothing marked): not paid', () => {
-    expect(venueMonthPaid({ ...LIVE, paid: new Set(['court:2026-11']) }, '2026-11', NOV, true)).toBe(false);
-    expect(venueMonthPaid(LIVE, '2026-10', ['2026-10-27', '2026-10-29'], true)).toBe(false);
-  });
-  it('December: owed until the Jan 1 card and the December membership are marked paid, then paid (The Cold Open night included)', () => {
-    expect(venueMonthPaid(LIVE, '2026-12', decDays, true)).toBe(false);
-    const memberOnly = { ...LIVE, paid: new Set([...LIVE.paid, 'membership:2026-12']) };
-    expect(venueMonthPaid(memberOnly, '2026-12', decDays, true)).toBe(false);
-    // Mark paid on Jan 1 keeps the card's days on its row (server/venueAlert.ts markVenuePaid): to Dec 31.
-    const both = {
-      ...LIVE,
-      paid: new Set([...LIVE.paid, 'membership:2026-12', 'court:2027-01']),
-      courtPaidDates: ['2026-11-30', '2027-01-01'],
-      courtPaidThrough: '2027-01-01',
-      courtPaidTo: new Map([['2027-01-01', '2026-12-31']]),
-    };
-    expect(venueMonthPaid(both, '2026-12', decDays, true)).toBe(true);
-    // A game day the paid charges never covered keeps it owed (a game on Jan 1 is billed on Feb 1).
-    expect(venueMonthPaid(both, '2027-01', ['2027-01-01'], false)).toBe(false);
-  });
-  it('a month with nothing to pay is never "paid"', () => {
-    expect(venueMonthPaid(LIVE, '2026-11', [], false)).toBe(false);
-  });
-});
-
 // ---------------------------------------------------------------- Money > Totals, the Cold Open shape ----------------------------------------------------------------
 
 type Rework = NonNullable<MonthlyMoney['rework']>;
@@ -259,36 +227,15 @@ function decMonth(extra: Partial<Rework> = {}): Rework {
 }
 
 describe('Zip 116: the month on Money > Totals (shared/totalsRefresh.ts)', () => {
-  it('Zip 149: the venue line counts the courts like games and no longer holds the membership: $288 + $120 = $408 owed; players paid $252 + ($162 tickets - $28 prizes) = $386 in one number', () => {
+  it('The Cold Open: what its row opens to, and the month: $52 ($66 for the games less the tournament\'s +$14)', () => {
     const c = soFarCard(decMonth());
-    expect(c.venueCents).toBe(28800 + 12000);
-    expect(c.playersAllCents).toBe(25200 + 16200 - 2800);
-    expect(c.venuePaid).toBe(false);
     expect(c.playersCents).toBe(25200);
     expect(c.tournaments).toEqual([{ id: 't1', name: 'The Cold Open', resultCents: 1400, detail: { ticketsCents: 16200, ticketsSub: '9 x $18', courtCents: 12000, courtsSub: '2 courts · 2.5 hrs', prizeCents: 2800 } }]);
-  });
-  it('The Cold Open numbers do not change: the month is $52 ($66 for the games less the tournament\'s +$14), $11/court for the games', () => {
-    const c = soFarCard(decMonth());
-    // Owed $408 + membership $30 - players paid (one number, $386) = $52, the same as Zip 76's $66 - $14.
-    expect(c.venueCents + c.membershipCents - c.playersAllCents).toBe(5200);
     expect(c.netCents).toBe(5200);
     expect(c.regularNetCents).toBe(6600);
     expect(perCourtDollars(c.regularNetCents, c.games)).toBe(11);
     expect(projectedCard(decMonth()).netCents).toBe(5200);
-  });
-  it('"Paid to the venue" once the server says every charge of the month is marked paid; the amounts stay', () => {
-    const c = soFarCard(decMonth({ venuePaid: true }));
-    expect(c.venuePaid).toBe(true);
-    expect(c.venueCents).toBe(40800);
-    expect(c.netCents).toBe(5200);
-    expect(projectedCard(decMonth({ venuePaid: true })).venuePaid).toBe(true);
-  });
-  it('a month with only regular games: the venue line is the court costs (Zip 149: the membership has its own row)', () => {
-    const c = soFarCard(decMonth({ tournaments: undefined }));
-    expect(c.venueCents).toBe(c.owedCents - c.membershipCents);
-    expect(c.venueCents).toBe(28800);
-    expect(c.playersAllCents).toBe(c.playersCents);
-    expect(c.netCents).toBe(6600);
+    expect(soFarCard(decMonth({ tournaments: undefined })).netCents).toBe(6600);
   });
   it('tickets read "9 x $18" when every paid ticket paid the price, else "9 paid" (an early price)', () => {
     expect(ticketsSubOf({ paid: 9, ticketsCents: 16200, ticketCents: 1800 })).toBe('9 x $18');
@@ -351,7 +298,7 @@ const markPaid = async (ctx: World, card: { keys: string[]; cents: number }) => 
 const gamesLine = (n: number, total: number) => `${n} ${n === 1 ? 'game' : 'games'} x $48 + The Cold Open (2 courts) = $${total / 100}`;
 
 describe('Zip 116 on the real server', () => {
-  it('courts charged on the 1st, the night on Tue Dec 1: no card after it; Jan 1 bills December with the night; Mark paid keeps its days; "Paid to the venue"', async () => {
+  it('courts charged on the 1st, the night on Tue Dec 1: no card after it; Jan 1 bills December with the night; Mark paid keeps its days; Totals never says paid (Zip 218)', async () => {
     const ctx = await endedWorld(1);
     // The night as the real one: Tue Dec 1 (the rows the alert and Money read).
     raw(ctx).prepare('UPDATE tournaments SET final_date = ?, offered_dates = ? WHERE id = ?').run('2026-12-01', JSON.stringify(['2026-12-01']), ctx.tid);
@@ -366,12 +313,10 @@ describe('Zip 116 on the real server', () => {
     expect((await dashboard(ctx)).venueAlerts).toEqual([]);
     const booked = book(ctx, '2026-12-02', '2026-12-31');
     expect(booked.length).toBeGreaterThan(0);
-    let dec = (await money(ctx, '2026-12')).rework!;
+    const dec = (await money(ctx, '2026-12')).rework!;
     expect(dec.tournaments).toMatchObject([{ name: 'The Cold Open', ticketsCents: 16000, paid: 10, courtCents: 12000, ticketCents: 1600 }]);
-    expect(soFarCard(dec).venueCents).toBe(12000); // Zip 149: no membership in the venue line
     await jump(ctx, et(2026, 12, 26, 12));
     await markPaid(ctx, (await dashboard(ctx)).venueAlerts[0]);
-    expect((await money(ctx, '2026-12')).rework!.venuePaid).toBeUndefined();
     // (2) Jan 1: December's games and The Cold Open on one card.
     await jump(ctx, et(2027, 1, 1, 9));
     const total = booked.length * 4800 + 12000;
@@ -380,15 +325,10 @@ describe('Zip 116 on the real server', () => {
     await markPaid(ctx, cards[0]);
     const row = raw(ctx).prepare("SELECT detail FROM task_log WHERE task = 'venue_paid:court:2027-01'").get() as { detail: string };
     expect(JSON.parse(row.detail)).toEqual({ cents: total, date: '2027-01-01', from: '2026-12-01', to: '2026-12-31' });
-    // (3) "Paid to the venue" for December; the total is the same number either way.
-    dec = (await money(ctx, '2026-12')).rework!;
-    expect(dec.venuePaid).toBe(true);
-    expect(soFarCard(dec).venuePaid).toBe(true);
-    expect(soFarCard(dec).netCents).toBe(soFarCard({ ...dec, venuePaid: undefined }).netCents);
+    // (3) Marking a charge paid changes nothing on Totals.
     expect((await dashboard(ctx)).venueAlerts).toEqual([]);
-    // The venue switch off: nothing says paid.
-    expect((await ctx.organizer.call('PUT', '/api/admin/venue-alert-switch', { on: false })).status).toBe(200);
-    expect((await money(ctx, '2026-12')).rework!.venuePaid).toBeUndefined();
+    expect((await money(ctx, '2026-12')).rework).not.toHaveProperty('venuePaid');
+    expect(soFarCard((await money(ctx, '2026-12')).rework!).netCents).toBe(soFarCard(dec).netCents);
   });
 
   it('courts charged on the 12th, the night on Thu Nov 12 (as on main): the Nov 12 card takes the night ($120); Dec 12 bills Nov 13 to Dec 12', async () => {
@@ -399,14 +339,12 @@ describe('Zip 116 on the real server', () => {
     const booked = book(ctx, '2026-11-13', '2026-12-12');
     await jump(ctx, et(2026, 11, 26, 12));
     await markPaid(ctx, (await dashboard(ctx)).venueAlerts[0]);
-    expect((await money(ctx, '2026-11')).rework!.venuePaid).toBeUndefined();
     await jump(ctx, et(2026, 12, 12, 9));
     const cards = (await dashboard(ctx)).venueAlerts;
     expect(cards).toMatchObject([{ keys: ['court:2026-12'], cents: booked.length * 4800, line: `${booked.length} games x $48 = $${booked.length * 48}` }]);
     await markPaid(ctx, cards[0]);
     const row = raw(ctx).prepare("SELECT detail FROM task_log WHERE task = 'venue_paid:court:2026-12'").get() as { detail: string };
     expect(JSON.parse(row.detail)).toEqual({ cents: booked.length * 4800, date: '2026-12-12', from: '2026-11-13', to: '2026-12-12' });
-    expect((await money(ctx, '2026-11')).rework!.venuePaid).toBe(true);
   });
 
   it('Zip 131: a tournament night counts like a booked game: on its own charge day from 12:00 AM (not only once it starts), on the same card as the games', async () => {

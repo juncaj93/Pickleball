@@ -1,7 +1,7 @@
 // Zip 23 (Nov 2026): TOTALS_REFRESH ("Totals refresh"), ships OFF. Organizer only, display only.
 //  - Money > Totals gets Alex's mock: two cards ("So far" with a yellow accent, "Projected" with a slate blue one), each a short list
-//    (Membership, Court costs, Owed to venue, Players paid / Players pay) and a bottom row with the card's total and "$21/court", then one
-//    collapsed "Month by month" card (one row per past month).
+//    (Zip 218: Membership, Court costs, one row per tournament, Players paid / Players pay) and a bottom row with the card's total and
+//    "$21/court", then one collapsed "Month by month" card (one row per past month).
 //  - Same numbers, same rules as the Totals screen before it: every figure comes from the server's `rework` answer (server/money.ts), the
 //    big total is "Your cost so far" / "Your estimated cost", the page works out only the new "per court" figure and the month rows.
 //  - The one new number: per court = that total divided by the games counted on that card (one court per game), in whole dollars.
@@ -11,12 +11,11 @@
 import type { MonthlyMoney, MonthTournament } from './api';
 import { formatPrice } from './money';
 import { MEMBERSHIP_FROM } from './moneyRework';
-import { dayIn, type VenueDays } from './venueAlert';
 
 /**
  * Zip 149 (Alex, Dec 10): Projected counts only this share of the games still planned for the rest of the month. Alex plans Tue/Thu/Sat and
  * often cancels some. Change this one number to change the rule (0.7 = 70%). Only games that have not started yet are scaled: games already
- * played, tournaments, membership and credit never are, and neither is the So far card or a past month.
+ * played, tournaments and membership never are, and neither is the So far card or a past month.
  */
 export const PROJECTED_COMING_SHARE = 0.7;
 
@@ -38,8 +37,10 @@ export interface TotalsTournament {
   id: string;
   name: string;
   resultCents: number;
-  /** Where the result came from (picture 2): Tickets, Courts, Prizes and the small words after each. */
+  /** Where the result came from (Zip 218: what a tap on the row opens): Tickets, Courts, Prizes and the small words after each. */
   detail: { ticketsCents: number; ticketsSub: string; courtCents: number; courtsSub: string; prizeCents: number };
+  /** Zip 218: an open tournament's expected result (Projected only): "You'd make" / "You'd lose" instead of "You made" / "You lost". */
+  expected?: true;
 }
 
 /** "2.5 hrs", "2 hrs", "1 hr". */
@@ -58,31 +59,31 @@ export interface TotalsCard {
   owedCents: number;
   /** What the players paid (So far) or will pay (Projected). */
   playersCents: number;
-  /** Zip 76: credit added by hand this month (minus taken away), a cost. 0 when none. */
-  handCreditCents: number;
   /** Zip 76: the month's tournaments (So far: ended ones; Projected: those plus the open one's expected result). */
   tournaments: TotalsTournament[];
-  /** Zip 76: the regular games only (owed - players + hand credit). Zip 177: per court divides netCents (tournaments too). */
+  /** Zip 76: the regular games only (owed - players). Zip 177: per court divides netCents (tournaments too). */
   regularNetCents: number;
   /** Everything: regularNetCents minus every tournament's result. */
   netCents: number;
-  /**
-   * Zip 116: the venue line (Alex: a tournament adds to the month like any game). Zip 149: court costs plus every tournament's courts, with NO
-   * membership (membership has its own row now); netCents is the same figure as before.
-   */
-  venueCents: number;
-  /** Zip 149: Players paid on the card in ONE number: what the players paid for the regular games plus every tournament's tickets minus its prizes. */
-  playersAllCents: number;
   /** Zip 149: Projected only: the game count is an estimate ("~10 games"). */
   projectedGames?: true;
-  /** Zip 116: every charge of the month is marked paid on the venue cards ("Paid to the venue"). */
-  venuePaid: boolean;
+  /** Zip 218: So far only: average players per finalized regular game, a whole number ("6 players avg"). Missing with none finalized. */
+  avgPlayers?: number;
 }
 
 /** Zip 116: "9 x $18" when every paid ticket paid the ticket price, else "9 paid" (an early bird price, part of a ticket). */
 export function ticketsSubOf(t: Pick<MonthTournament, 'paid' | 'ticketsCents' | 'ticketCents'>): string {
   const each = t.ticketCents ?? 0;
   return t.paid > 0 && each > 0 && t.paid * each === t.ticketsCents ? `${t.paid} x ${formatPrice(each)}` : `${t.paid} paid`;
+}
+
+/** "2 courts · 2.5 hrs". */
+const courtsSubOf = (courts: number, minutes: number) => `${courts} ${courts === 1 ? 'court' : 'courts'} · ${hoursText(minutes)}`;
+
+/** Zip 218: the last row inside an opened tournament. An open one says what it would be. */
+export function tournamentWord(t: Pick<TotalsTournament, 'resultCents' | 'expected'>): string {
+  if (t.expected) return t.resultCents < 0 ? 'You’d lose' : 'You’d make';
+  return t.resultCents < 0 ? 'You lost' : 'You made';
 }
 
 const tourRows = (list: MonthTournament[] | undefined): TotalsTournament[] =>
@@ -94,24 +95,32 @@ const tourRows = (list: MonthTournament[] | undefined): TotalsTournament[] =>
       ticketsCents: t.ticketsCents,
       ticketsSub: ticketsSubOf(t),
       courtCents: t.courtCents,
-      courtsSub: `${t.courts} ${t.courts === 1 ? 'court' : 'courts'} · ${hoursText(t.minutes)}`,
+      courtsSub: courtsSubOf(t.courts, t.minutes),
       prizeCents: t.prizeCents,
     },
   }));
 
-function card(base: Omit<TotalsCard, 'regularNetCents' | 'netCents' | 'venueCents' | 'playersAllCents'>): TotalsCard {
-  const regularNetCents = base.owedCents - base.playersCents + base.handCreditCents;
+/** The one sum of every card: Membership + Court costs - Players paid - each tournament's result. Credit added by hand is never in it (Zip 218). */
+function card(base: Omit<TotalsCard, 'regularNetCents' | 'netCents'>): TotalsCard {
+  const regularNetCents = base.owedCents - base.playersCents;
   return {
     ...base,
     regularNetCents,
     netCents: regularNetCents - base.tournaments.reduce((a, t) => a + t.resultCents, 0),
-    venueCents: base.courtCents + base.tournaments.reduce((a, t) => a + t.detail.courtCents, 0),
-    playersAllCents: base.playersCents + base.tournaments.reduce((a, t) => a + t.detail.ticketsCents - t.detail.prizeCents, 0),
   };
 }
 
 /**
- * The "So far" card from the server's numbers. `regularNetCents` is owed minus players paid (plus credit added by hand); it is the same figure
+ * Zip 218: the average players of the month's finalized, played regular games (the headcount saved at Finalize), rounded to a whole number.
+ * Canceled games never count, even one the venue charged for, and a tournament is not a game here. None finalized: undefined.
+ */
+export function averagePlayers(games: readonly Pick<MonthlyMoney['sessions'][number], 'state' | 'playedCount'>[]): number | undefined {
+  const counts = games.flatMap((g) => (g.state === 'played' && g.playedCount ? [g.playedCount] : []));
+  return counts.length ? Math.round(counts.reduce((a, n) => a + n, 0) / counts.length) : undefined;
+}
+
+/**
+ * The "So far" card from the server's numbers. `regularNetCents` is owed minus players paid; it is the same figure
  * as the server's "Your cost so far" whenever that is above $0 (the server never goes below $0, this card also shows a credit). Zip 76: the
  * month's ENDED tournaments count here (their prizes are final).
  */
@@ -122,9 +131,8 @@ export function soFarCard(t: Rework): TotalsCard {
     games: t.courtSessions,
     owedCents: t.owedToVenueCents,
     playersCents: t.collectedCents,
-    handCreditCents: t.handCreditCents ?? 0,
     tournaments: tourRows(t.tournaments),
-    venuePaid: t.venuePaid === true,
+    ...(t.avgPlayers ? { avgPlayers: t.avgPlayers } : {}),
   });
 }
 
@@ -138,7 +146,7 @@ export function projectedCard(t: Rework, expected: TotalsTournament | null = nul
   const open = !!expected && !ended.some((x) => x.id === expected.id);
   const up = p.upcoming ?? { games: 0, courtCostCents: 0, playersPayCents: 0 };
   // Zip 149: of the games not started yet, count PROJECTED_COMING_SHARE; their court costs and what players pay for them scale by the same share
-  // (whole dollars). Everything else (played games, tournaments, membership, credit) is as the server says.
+  // (whole dollars). Everything else (played games, tournaments, membership) is as the server says.
   const scale = (cents: number) => Math.round((cents * PROJECTED_COMING_SHARE) / 100) * 100;
   const courtCents = p.courtCostCents - up.courtCostCents + scale(up.courtCostCents);
   return card({
@@ -148,10 +156,7 @@ export function projectedCard(t: Rework, expected: TotalsTournament | null = nul
     projectedGames: true,
     owedCents: courtCents + p.membershipCents,
     playersCents: p.playersPayCents - up.playersPayCents + scale(up.playersPayCents),
-    handCreditCents: t.handCreditCents ?? 0,
     tournaments: open ? [...ended, expected] : ended,
-    // An open tournament still to play is never paid.
-    venuePaid: t.venuePaid === true && !open,
   });
 }
 
@@ -161,7 +166,7 @@ export function projectedCard(t: Rework, expected: TotalsTournament | null = nul
  */
 export function expectedTournament(
   tour:
-    | { id: string; name: string; status: string; finalDate: string | null; offeredDates: string[]; money?: { youCents: number; ticketsCents: number; courtCents: number } }
+    | { id: string; name: string; status: string; finalDate: string | null; offeredDates: string[]; courts?: number; minutes?: number; money?: { youCents: number; ticketsCents: number; courtCents: number } }
     | null
     | undefined,
   month: string,
@@ -174,25 +179,9 @@ export function expectedTournament(
     id: tour.id,
     name: tour.name,
     resultCents: m.youCents,
-    detail: { ticketsCents: m.ticketsCents, ticketsSub: 'if it fills', courtCents: m.courtCents, courtsSub: '', prizeCents: m.ticketsCents - m.courtCents - m.youCents },
+    detail: { ticketsCents: m.ticketsCents, ticketsSub: 'if it fills', courtCents: m.courtCents, courtsSub: tour.courts && tour.minutes ? courtsSubOf(tour.courts, tour.minutes) : '', prizeCents: m.ticketsCents - m.courtCents - m.youCents },
+    expected: true,
   };
-}
-
-const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/**
- * Zip 149: the small "charged" words for the month being viewed ("2026-12"). Court costs: charged on the court day of the venue settings
- * (Settings > Money). The 1st (Alex: the venue charges on the 1st, and what the live site has) bills the month BEFORE it, so December's games
- * are "Jan 1"; the last day of the month (the setting's default) is "Dec 31"; any other day is that day of the viewed month. Membership:
- * its own day of the viewed month ("Dec 26"). `days` null (the charge-day switch is off, so the screen has no settings): the 1st and the 26th.
- */
-export function chargedWords(days: VenueDays | null | undefined, month: string): { court: string; membership: string } {
-  const [y, m] = month.split('-').map(Number);
-  const d = days ?? { membershipDay: 26, courtDay: 1 };
-  const word = (mon: number, day: number) => `${SHORT_MONTHS[mon - 1]} ${day}`;
-  const next = m === 12 ? { y: y + 1, m: 1 } : { y, m: m + 1 };
-  const court = d.courtDay === 1 ? word(next.m, 1) : word(m, dayIn(d.courtDay, y, m));
-  return { court, membership: word(m, dayIn(d.membershipDay, y, m)) };
 }
 
 /**
@@ -285,14 +274,12 @@ export interface RunningTotal {
   membershipCents: number;
   /** Court costs minus what the players paid, added up (can be below 0). */
   courtAfterPlayersCents: number;
-  /** Zip 76: credit added by hand, added up (a cost; below 0 when more was taken away). */
-  handCreditCents: number;
   /** Zip 76: how many tournaments, and their net COST to the organizer (below 0: they made money overall). */
   tournaments: number;
   tournamentsCents: number;
   /** Games played (courts used) in those months. */
   games: number;
-  /** Membership + court costs after players + credit added by hand + tournaments. Below 0 = a credit. */
+  /** Membership + court costs after players + tournaments. Below 0 = a credit. */
   outOfPocketCents: number;
   /** Out of pocket / months, whole dollars (negative = credit). */
   averagePerMonth: number | null;
@@ -305,17 +292,14 @@ export function runningTotalOf(cards: TotalsCard[]): RunningTotal {
   const sum = (f: (c: TotalsCard) => number) => cards.reduce((a, c) => a + f(c), 0);
   const membershipCents = sum((c) => c.membershipCents);
   const courtAfterPlayersCents = sum((c) => c.courtCents - c.playersCents);
-  const handCreditCents = sum((c) => c.handCreditCents);
   const tournaments = sum((c) => c.tournaments.length);
   const tournamentsCents = sum((c) => c.tournaments.reduce((a, t) => a - t.resultCents, 0)) || 0;
   const games = sum((c) => c.games);
-  const regular = membershipCents + courtAfterPlayersCents + handCreditCents;
-  const outOfPocketCents = regular + tournamentsCents;
+  const outOfPocketCents = membershipCents + courtAfterPlayersCents + tournamentsCents;
   return {
     months: cards.length,
     membershipCents,
     courtAfterPlayersCents,
-    handCreditCents,
     tournaments,
     tournamentsCents,
     games,

@@ -201,7 +201,7 @@ async function main() {
   });
 
   // ---------------------------------------------------------------- Alex's numbers
-  await check("Alex's numbers on the built screen: Membership 2 months $60, Court costs after players 4 games $24, Out of pocket $84 (amber like Owed to venue), Average per month $42, SINCE OCT / per game $21", async () => {
+  await check("Alex's numbers on the built screen: Membership 2 months $60, Court costs after players 4 games $24, Out of pocket $84 (amber like the So far total), Average per month $42, SINCE OCT / per game $21", async () => {
     const { ctx, page, moneyCalls } = await openTotals(ALEX_OPTS);
     const callsBefore = moneyCalls.length;
     await openFold(page, 'running-total');
@@ -212,8 +212,8 @@ async function main() {
     assert(r.rows['rt-average'].label === 'Average per month' && r.rows['rt-average'].value === '$42', JSON.stringify(r.rows['rt-average']));
     assert(r.foot === 'Since Oct' && r.footUpper === 'uppercase', `footer: ${r.foot} ${r.footUpper}`);
     assert(r.perGameLabel === 'per game' && r.perGame === '$21', `per game: ${r.perGameLabel} ${r.perGame}`);
-    const owed = await page.evaluate(() => getComputedStyle(document.querySelector('[data-card="so-far"] [data-row="owed"] dd')).color);
-    assert(r.rows['rt-out'].color === owed, `Out of pocket is amber like Owed to venue: ${r.rows['rt-out'].color} vs ${owed}`);
+    const sofar = await page.evaluate(() => getComputedStyle(document.querySelector('[data-card="so-far"] [data-total]')).color);
+    assert(r.rows['rt-out'].color === sofar, `Out of pocket is amber like the So far total: ${r.rows['rt-out'].color} vs ${sofar}`);
     assert(r.rows['rt-out'].cls.includes('am') && r.rows['rt-out'].cls !== '' && /bold|700/.test(await page.evaluate(() => getComputedStyle(document.querySelector('[data-row="rt-out"] dd')).fontWeight) + 'bold'), 'bold amber');
     // The So far card above is untouched, and the card asked only for the one extra month (October).
     assert((await page.locator('[data-card="so-far"] .tr-yn').getAttribute('data-total')) === '5400', 'So far card still $54');
@@ -295,19 +295,17 @@ async function main() {
     let membership = 0;
     let after = 0;
     let games = 0;
-    // Zip 76: Totals also counts credit the organizer added by hand (Adjust credit: a cost in its month, the hand-credit row) and each ended
+    // Zip 76: Totals also counts each ended
     // tournament's result (made money lowers what you are out of pocket). The per game figure is the regular games only (no tournaments).
-    let hand = 0;
     let tourn = 0;
     for (const m of [...months, '2026-11']) {
       const rw = (await moneyOf(m)).rework;
       membership += rw.membershipCents;
       after += rw.courtCostCents - rw.collectedCents;
       games += rw.courtSessions;
-      hand += rw.handCreditCents || 0;
       tourn -= (rw.tournaments || []).reduce((a, t) => a + t.resultCents, 0);
     }
-    const regular = membership + after + hand;
+    const regular = membership + after;
     const out = regular + tourn;
     const sumRows = rows.reduce((a, r) => a + r.net, 0) + soNet;
     assert(out === sumRows, `server sum ${out} vs rows + So far ${sumRows}`);
@@ -334,7 +332,7 @@ async function main() {
     await a.page.waitForTimeout(700);
     const sf = await a.page.locator('[data-card="so-far"]').getAttribute('data-card');
     assert(sf === 'so-far', 'So far card is there');
-    // (4 rows, plus Zip 76's hand-credit and Tournaments rows when the world has them)
+    // (4 rows, plus Zip 76's Tournaments row when the world has one)
     assert((await a.page.locator('[data-fold="running-total"] .tr-ln').count()) >= 4, 'still open with rows');
     const after = await readRt(a.page);
     assert(JSON.stringify(after.rows) === JSON.stringify(before.rows) && after.perGame === before.perGame && after.foot === before.foot, `unchanged\n${JSON.stringify(before.rows)}\n${JSON.stringify(after.rows)}`);

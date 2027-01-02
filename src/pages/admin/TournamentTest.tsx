@@ -391,21 +391,21 @@ const STAGES = [
   { stage: 'zip117_before', label: '117: lock in before the early end', line: 'Early price ends in 3 days. View as Vic: Lock in · $20 $18 (struck), “Save $2 for 3 more days”; Lock in asks $18.' },
   { stage: 'zip117_after', label: '117: lock in after the early end', line: 'The early price ended 2 hours ago. View as Vic: Lock in · $20. View as Parker: locked in at $18, nothing new.' },
   { stage: 'zip117_header', label: '117: admin header', line: 'A champion exists. The admin header: View as, light/dark and the date, no cup. View as Vic: the cup is there.' },
-  // Zip 116 (🎾116.venue money): The Cold Open's money in the month like any game; "Paid to the venue".
+  // Zip 116 (🎾116.venue money): The Cold Open's money in the month, and the venue card on Home.
   {
     stage: 'zip116_cold_open',
     label: '116: venue money, The Cold Open played (start here)',
-    line: 'The Cold Open played on the 1st (5 teams, 10 players, 2 courts, 7:30 to 10:00 PM, $18, 9 paid), ended. Courts charged on the 1st, last month marked paid. Home: no venue card. Money > Totals, this month: The Cold Open 2 courts · 2.5 hrs $120 in Owed to venue, its tickets 9 x $18 under Players paid, its prizes. Last month: Paid to the venue.',
+    line: 'The Cold Open played on the 1st (5 teams, 10 players, 2 courts, 7:30 to 10:00 PM, $18, 9 paid), ended. Courts charged on the 1st, last month marked paid. Home: no venue card. Money > Totals, this month: a The Cold Open row with its net; tap it for Tickets 9 x $18, Courts 2 courts · 2.5 hrs, Prizes and what you made. Last month: no tournament row.',
   },
   {
     stage: 'zip116_mark_paid',
     label: '116: last month not marked paid yet',
-    line: 'The same, but last month’s court charge is not marked paid: Home shows its card (regular games only). Money > last month says Owed to venue; tap Mark paid on Home and it says Paid to the venue.',
+    line: 'The same, but last month’s court charge is not marked paid: Home shows its card (regular games only); tap Mark paid and it goes. Money > Totals does not change.',
   },
   {
     stage: 'zip116_canceled',
     label: '116: The Cold Open canceled',
-    line: 'The Cold Open canceled before the night (nobody paid). Money > this month: no tournament rows; Owed to venue is the membership and the games only. Home: no venue card.',
+    line: 'The Cold Open canceled before the night (nobody paid). Money > this month: no tournament row. Home: no venue card.',
   },
   // Zip 115 (🎾115.partner): Pick your partner, one stage per picture's moment. "View as" the name in each line.
   {

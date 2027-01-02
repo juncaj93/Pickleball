@@ -94,8 +94,8 @@ export async function monthPlayedCounts(ctx: Ctx, group: GroupRow): Promise<{ co
 
 /**
  * The organizer's "Spent" = Money Totals' "So far" card, month by month. Zip 80: ONE source with Totals (shared/totalsRefresh.ts soFarCard):
- * owed to the venue minus what the players paid, plus credit added by hand, minus the month's ended tournaments' results, so a month with a
- * tournament or hand-added credit reads the same on both screens (before, both were left out here).
+ * owed to the venue minus what the players paid, minus the month's ended tournaments' results, so a month with a tournament reads the same on
+ * both screens. Zip 218: credit added by hand is in neither.
  */
 async function organizerSpent(ctx: Ctx, group: GroupRow, year: number, month: number, matchTotals = false): Promise<number> {
   const m = await monthMoneyOf(ctx, group, year, month, true);

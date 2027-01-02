@@ -1,5 +1,5 @@
 // Zip 116 (🎾116.venue money): the preview's three stages on the fake world (local sqlite, never Cloudflare), "Fewer database trips" on as on
-// live: the venue cards on organizer Home, Money > Totals for this month and last month (the venue line, its words, the tournament rows), and
+// live: the venue cards on organizer Home, Money > Totals for this month and last month (the rows of both cards), and
 // the trips each answer takes. AT=<ISO> sets the clock (default Wed Dec 2, 2026, noon Eastern).
 //   npx vite-node scripts/zip116-check.ts -- [stage ...]
 import { handleApi } from '../server/app';
@@ -39,13 +39,14 @@ function show(month: string, m: MonthlyMoney, trips: number, statements: number)
   for (const [title, card] of [['So far', soFarCard(t)], ['Projected', projectedCard(t)]] as const) {
     console.log(`   ${title}`);
     console.log(line('Membership', card.membershipCents));
-    console.log(line(`Court costs (${card.games} games)`, card.courtCents));
-    for (const x of card.tournaments) console.log(line(`${x.name} (${x.detail.courtsSub})`, x.detail.courtCents));
-    console.log(line(card.venuePaid ? 'Paid to the venue' : 'Owed to venue', card.venueCents));
+    console.log(line(`Court costs (${card.games} games${card.avgPlayers ? `, ${card.avgPlayers} players avg` : ''})`, card.courtCents));
+    for (const x of card.tournaments) {
+      console.log(line(x.name, -x.resultCents));
+      console.log(line(`  Tickets (${x.detail.ticketsSub})`, x.detail.ticketsCents));
+      console.log(line(`  Courts (${x.detail.courtsSub})`, -x.detail.courtCents));
+      console.log(line('  Prizes', -x.detail.prizeCents));
+    }
     console.log(line('Players paid', -card.playersCents));
-    for (const x of card.tournaments) console.log(line(`${x.name} tickets (${x.detail.ticketsSub})`, -x.detail.ticketsCents));
-    if (card.handCreditCents) console.log(line('Credit you added by hand', card.handCreditCents));
-    for (const x of card.tournaments.filter((y) => y.detail.prizeCents)) console.log(line(`${x.name} prizes (credit)`, x.detail.prizeCents));
     console.log(line(`= ${title}${card.netCents < 0 ? ' (credit)' : ''}`, Math.abs(card.netCents)));
   }
 }

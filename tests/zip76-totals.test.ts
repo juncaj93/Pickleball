@@ -8,7 +8,7 @@ import { adminTour, awards, books, draftAndPublish, START_MS, world, type World 
 //  - So far / Projected: a row "<name> tournament", made money "-$8" (lowers the cost), cost money "$10";
 //  - Running total: "Tournaments <n>" in Out of pocket and Average per month; per game and $/court count each tournament as 1 game, its result included (Zip 177);
 //  - Month by month: "6 games · 1 tournament";
-//  - credit added by hand (Adjust credit) is a cost in the month it is given.
+//  - Zip 218 (Alex): credit added by hand (Adjust credit) is never a cost (it was, in the month it was given).
 
 type Rework = NonNullable<MonthlyMoney['rework']>;
 const tour = (id: string, name: string, resultCents: number): MonthTournament => ({
@@ -24,7 +24,7 @@ const tour = (id: string, name: string, resultCents: number): MonthTournament =>
   resultCents,
 });
 /** A month's answer: membership $30, `games` games at $48 court each, `payers` paying $14 on each, plus tournaments. */
-function month(games: number, payers: number, tours: MonthTournament[] = [], hand = 0): Rework {
+function month(games: number, payers: number, tours: MonthTournament[] = []): Rework {
   const court = games * 4800;
   const players = games * payers * 1400;
   return {
@@ -48,7 +48,6 @@ function month(games: number, payers: number, tours: MonthTournament[] = [], han
       yourCostMembershipCents: 3000,
     },
     ...(tours.length ? { tournaments: tours } : {}),
-    ...(hand ? { handCreditCents: hand } : {}),
   };
 }
 
@@ -81,7 +80,6 @@ describe('Zip 76: the month math, to the cent (pictures 1, 3, 4, 5)', () => {
       months: 3,
       membershipCents: 9000,
       courtAfterPlayersCents: 6600,
-      handCreditCents: 0,
       tournaments: 2,
       tournamentsCents: 200,
       games: 11,
@@ -97,15 +95,6 @@ describe('Zip 76: the month math, to the cent (pictures 1, 3, 4, 5)', () => {
     expect(monthSubText(1, 0)).toBe('1 game');
     expect(monthSubText(0, 2)).toBe('2 tournaments');
     expect(monthSubText(0, 0)).toBe('No games');
-  });
-  it('credit added by hand is a cost in its month: the award-free version of the audit case balances', () => {
-    // $14 added by hand in Dec, spent in Jan on a game where 3 others pay $14 cash: Jan's Players paid counts $56 on a $48 court.
-    const dec = month(0, 0, [], 1400);
-    const jan = { ...month(1, 0), collectedCents: 5600 };
-    const t = runningTotalOf([soFarCard(dec), soFarCard(jan)]);
-    // Alex got $42 cash for a $48 court: $6 out, plus two memberships.
-    expect(t.outOfPocketCents).toBe(6000 + 600);
-    expect(soFarCard(dec).netCents).toBe(3000 + 1400);
   });
   it('before End: Projected shows the open tournament expected result in its night month only; So far shows nothing', () => {
     const open = { id: 't-dec', name: 'The Cold Open', status: 'tickets', finalDate: '2026-12-01', offeredDates: ['2026-12-01'], money: { youCents: 2400, ticketsCents: 14400, courtCents: 12000 } };
@@ -162,10 +151,11 @@ describe('Zip 76: an ended tournament on Money > Totals, on the real server', ()
     ]);
     // Zip 116: "10 x $16" (every paid ticket paid the ticket price).
     expect(soFarCard(nov).tournaments[0].detail).toEqual({ ticketsCents: 16000, ticketsSub: '10 x $16', courtCents: 12000, courtsSub: '2 courts · 2.5 hrs', prizeCents: 2800 });
-    // The $16 each the organizer added by hand (Oct 26) is October's cost; the tickets it paid for are November's income: they cancel out.
+    // Zip 218: the $16 each the organizer added by hand (Oct 26) is not a cost, in October or any other month.
     const oct = (await money('2026-10')).rework!;
-    expect(oct.handCreditCents).toBe(16000);
-    expect(soFarCard(oct).netCents + soFarCard(nov).netCents).toBe(oct.owedToVenueCents + nov.owedToVenueCents - oct.collectedCents - nov.collectedCents + 16000 - 1200);
+    expect(oct).not.toHaveProperty('handCreditCents');
+    expect(soFarCard(oct).netCents).toBe(oct.owedToVenueCents - oct.collectedCents);
+    expect(soFarCard(nov).netCents).toBe(nov.owedToVenueCents - nov.collectedCents - 1200);
     // Another month: nothing. Tournaments switched off: nothing.
     expect((await money('2026-12')).rework!.tournaments).toBeUndefined();
     expect((await ctx.organizer.call('PUT', '/api/admin/tournaments-switch', { on: false })).status).toBe(200);

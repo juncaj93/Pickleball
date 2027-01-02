@@ -4,7 +4,7 @@
  *
  * The world is the preview's calm profile (e2e/zip74-boot.cjs) with the Tournament test page's "Tournament ended" stage: The Cold Open
  * ended tonight, $14 credit to each champion.
- *   A  Money > Totals: So far has The Cold Open's courts, tickets and prizes rows (Zip 116 replaced Zip 76's tap row); 420/390/320, light
+ *   A  Money > Totals: So far has one The Cold Open row, its net (Zip 218), and a tap shows what it is made of; 420/390/320, light
  *      and dark, nothing wider than the screen, no word cut.
  *   B  Running total: a "Tournaments 1" row; Month by month opens.
  *   C  a champion (award credit) taps I'm in (credit used), then Drop out: the dialog says "$14 comes back as credit." (MUST 2's money line).
@@ -56,21 +56,18 @@ const SCHEMES = ['light', 'dark'];
 
     for (const width of SIZES)
       for (const scheme of SCHEMES)
-        await check(`A Totals: The Cold Open's courts, tickets and prizes rows add up to its result (Zip 116 layout) (${width} ${scheme})`, async () => {
+        await check(`A Totals: The Cold Open's row opens to tickets, courts and prizes that add up to its net (${width} ${scheme})`, async () => {
           const a = await totals({ width, scheme });
-          await a.page.locator('[data-card="so-far"] [data-row="tour-courts"]').waitFor({ timeout: 15000 });
+          await a.page.locator('[data-card="so-far"] .tr-tour').click({ timeout: 15000 });
           const so = flat(await a.page.locator('[data-card="so-far"]').innerText());
           assert(!/the The/.test(so), so);
-          assert(/The Cold Open \$\d+/.test(so) && !/tickets|prizes|courts ·/.test(so), so); // Zip 149: name and courts cost only
-          // The venue line has the night's courts; the total is the venue line less what came in plus the prizes (no hand credit here).
-          const num = async (sel, attr) => Number(await a.page.locator(`[data-card="so-far"] ${sel}`).getAttribute(attr));
-          const courts = await num('[data-tour-courts]', 'data-tour-courts');
-          const venue = await num('[data-owed-total]', 'data-owed-total');
-          const players = Number((/Players paid −?\$(\d+)/.exec(so) || [])[1]) * 100;
-          const total = await num('[data-total]', 'data-total');
-          assert(/Membership charged \w+ 26 \$30/.test(so) && venue === Number((/Court costs \d+ games? \$(\d+)/.exec(so) || [])[1]) * 100 + courts, `venue ${venue}: ${so}`);
-          // Zip 149: Players paid is one number (games + tickets - prizes), the membership its own row.
-          assert(venue + 3000 - players === total, `venue ${venue} + membership 3000 - players ${players} = ${total}`);
+          const n = (re) => Number((re.exec(so) || [])[1]);
+          const net = Number(await a.page.locator('[data-card="so-far"] [data-tour-net]').getAttribute('data-tour-net')) / 100;
+          const inside = n(/Tickets .*? \$(\d+) Courts/) - n(/Courts \d courts? · [\d.]+ hrs −\$(\d+)/) - n(/Prizes −?\$(\d+)/);
+          assert(inside === net, `inside ${inside}, net ${net}: ${so}`);
+          const total = Number(await a.page.locator('[data-card="so-far"] [data-total]').getAttribute('data-total')) / 100;
+          const sum = n(/^Membership \$(\d+)/) + n(/Court costs [^$]*\$(\d+)/) - net - n(/Players paid −?\$(\d+)/);
+          assert(sum === total, `rows ${sum}, total ${total}: ${so}`);
           await b.noWider(a.page, 'Totals');
           const cut = await a.page.evaluate(() => [...document.querySelectorAll('.tr *')].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflow === 'hidden').length);
           assert(cut === 0, `${cut} cut boxes`);

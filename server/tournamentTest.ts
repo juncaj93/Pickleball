@@ -427,10 +427,9 @@ const isZip118Stage = (s: string): s is Zip118Stage => (ZIP118_STAGES as readonl
  * 7:30 to 10 PM ($120 of courts), $18 tickets (9 paid, Alex free), Wren's $14 champion credit (Alex, the other champion, gets none). The venue as
  * on live: the alert on since the 1st of last month, courts charged on the 1st since the last day of last month (Last day before that),
  * last month's membership marked paid; two booked games next week (Parker, Rowan, Sage, Quinn in).
- *   zip116_cold_open  last month's court card marked paid too (an older row, as on live): no venue card on Home; Money > last month "Paid to the
- *                     venue"; this month "Owed to venue" with the night's courts in it and its tickets under Players paid.
- *   zip116_mark_paid  last month's court card NOT marked: Home has its card (the regular games only); Mark paid turns last month's Money line
- *                     from "Owed to venue" to "Paid to the venue".
+ *   zip116_cold_open  last month's court card marked paid too (an older row, as on live): no venue card on Home; Money > Totals, this
+ *                     month: one The Cold Open row with its net (Zip 218).
+ *   zip116_mark_paid  last month's court card NOT marked: Home has its card (the regular games only); Mark paid takes it away.
  *   zip116_canceled   The Cold Open canceled before the night (no tickets): nothing of it on Money or on a venue card.
  */
 export const ZIP116_STAGES = ['zip116_cold_open', 'zip116_mark_paid', 'zip116_canceled'] as const;

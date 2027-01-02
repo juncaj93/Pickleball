@@ -306,8 +306,7 @@ describe('zip 84 night 1: 9 players, Auto (vote Locked doubles), Pay by switches
     const running = runningTotalOf([soFarCard(await totals(ctx, '2026-10')), soFarCard(await totals(ctx, '2026-11')), card12]);
     expect(running.tournaments).toBe(1);
     expect(running.tournamentsCents).toBe(-(14400 - 12000 - prizePaid));
-    // Hand credit given in October ($72) is October's cost; it bought December's tickets: they cancel.
-    log.push(`Totals Dec: tickets $144 courts $120 prizes $${prizePaid / 100} result $${(14400 - 12000 - prizePaid) / 100}; running tournaments ${running.tournamentsCents}c, hand credit ${running.handCreditCents}c, out of pocket ${running.outOfPocketCents}c`);
+    log.push(`Totals Dec: tickets $144 courts $120 prizes $${prizePaid / 100} result $${(14400 - 12000 - prizePaid) / 100}; running tournaments ${running.tournamentsCents}c, out of pocket ${running.outOfPocketCents}c`);
     allBooks(ctx);
     console.log('NIGHT 1\n  ' + log.join('\n  '));
   });

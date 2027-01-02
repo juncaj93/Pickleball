@@ -1,11 +1,9 @@
 // Zip 149 (🎾149.money): Money > Totals cleanup. Fake numbers only.
-//  - Owed to venue = court costs + tournament courts (no membership); Players paid is ONE number (games + tickets - prizes); Membership has its own row.
-//  - The total is the same as before the re-arrangement.
+//  - The total. (Zip 218 re-arranged the rows again: tests/zip218-totals.test.ts.)
 //  - Projected counts 70% of the games not started yet (court costs and what players pay both scale); So far and played games never do.
-//  - "charged Jan 1" / "charged Dec 26" words.
 import { describe, expect, it } from 'vitest';
 import type { MonthlyMoney } from '../shared/api';
-import { chargedWords, PROJECTED_COMING_SHARE, projectedCard, soFarCard } from '../shared/totalsRefresh';
+import { PROJECTED_COMING_SHARE, projectedCard, soFarCard } from '../shared/totalsRefresh';
 
 type Rework = NonNullable<MonthlyMoney['rework']>;
 
@@ -37,26 +35,9 @@ const base = (upcoming: Rework['projected']['upcoming'], extra: Partial<Rework> 
     ...extra,
   }) as Rework;
 
-describe('Zip 149: the rows', () => {
-  it("Alex's picture: $96 + $120 = $216 owed; players paid $87 + ($162 - $28) = $221; membership $30; total $25", () => {
-    const c = soFarCard(base(undefined));
-    expect(c.courtCents).toBe(9600);
-    expect(c.venueCents).toBe(21600);
-    expect(c.playersAllCents).toBe(22100);
-    expect(c.membershipCents).toBe(3000);
-    expect(c.netCents).toBe(2500);
-    expect(c.venueCents + c.membershipCents - c.playersAllCents).toBe(c.netCents);
-  });
-  it('credit added by hand still counts in the total, and the total equals the old arrangement (owed - players + hand - tournament results)', () => {
-    const c = soFarCard(base(undefined, { handCreditCents: 500 }));
-    const old = c.owedCents - c.playersCents + c.handCreditCents - c.tournaments.reduce((a, t) => a + t.resultCents, 0);
-    expect(c.netCents).toBe(old);
-    expect(c.venueCents + c.membershipCents - c.playersAllCents + c.handCreditCents).toBe(c.netCents);
-  });
-  it('a month with no tournament: Players paid is just the games', () => {
-    const c = soFarCard(base(undefined, { tournaments: undefined }));
-    expect(c.playersAllCents).toBe(c.playersCents);
-    expect(c.venueCents).toBe(c.courtCents);
+describe('Zip 149: the total', () => {
+  it("Alex's picture: membership $30 + courts $96 - players $87 - The Cold Open's $14 = $25", () => {
+    expect(soFarCard(base(undefined)).netCents).toBe(2500);
   });
 });
 
@@ -100,20 +81,5 @@ describe('Zip 149: Projected counts 70% of the games not started yet', () => {
   it('1 game left counts as 1, 2 as 1, 3 as 2', () => {
     const games = (n: number) => projectedCard(base({ games: n, courtCostCents: n * 4800, playersPayCents: n * 4200 })).games - 2;
     expect([games(1), games(2), games(3)]).toEqual([1, 1, 2]);
-  });
-});
-
-describe('Zip 149: the "charged" words', () => {
-  const live = { membershipDay: 26, courtDay: 1 };
-  it('court costs are charged on the 1st of the NEXT month, membership on the 26th of the viewed month', () => {
-    expect(chargedWords(live, '2026-12')).toEqual({ court: 'Jan 1', membership: 'Dec 26' });
-    expect(chargedWords(live, '2026-11')).toEqual({ court: 'Dec 1', membership: 'Nov 26' });
-  });
-  it('with the charge-day settings missing: the 1st and the 26th', () => {
-    expect(chargedWords(undefined, '2026-12')).toEqual({ court: 'Jan 1', membership: 'Dec 26' });
-  });
-  it('other court days follow the setting (Last day = the month\'s last day)', () => {
-    expect(chargedWords({ membershipDay: 26, courtDay: 0 }, '2026-11').court).toBe('Nov 30');
-    expect(chargedWords({ membershipDay: 31, courtDay: 15 }, '2026-02')).toEqual({ court: 'Feb 15', membership: 'Feb 28' });
   });
 });

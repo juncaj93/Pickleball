@@ -1035,15 +1035,7 @@ export interface MonthlyMoney {
      * final hours) minus the prize credit given out. Above 0 the organizer made money. Replaces Zip 56's "Tournament tickets" line.
      */
     tournaments?: MonthTournament[];
-    /**
-     * Zip 76: credit the organizer added by hand (Adjust credit) this month, minus credit taken away by hand, in cents. It is a cost in the
-     * month it is given, so the credit spent later as "Players paid" balances. Missing when 0.
-     */
-    handCreditCents?: number;
-    /**
-     * Zip 116: every venue charge of the month (its membership, and the court charge for each of its game days and tournament nights) is marked
-     * paid on the Venue charge alert's cards: Totals says "Paid to the venue". Missing when not (or the alert is off).
-     */
-    venuePaid?: true;
+    /** Zip 218: the average players of the month's finalized regular games, a whole number ("6 players avg"). Missing with none. */
+    avgPlayers?: number;
   };
 }

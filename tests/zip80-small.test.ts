@@ -21,7 +21,7 @@ async function playAll(ctx: World) {
 }
 
 describe('zip 80: the organizer\'s Players "Spent" reads the same So far card as Totals', () => {
-  it('a month with an ended tournament and a month with hand-added credit: Spent = So far, with and without "Spent matches Totals"', async () => {
+  it('a month with an ended tournament and a month with hand-added credit (Zip 218: never a cost): Spent = So far, with and without "Spent matches Totals"', async () => {
     const ctx = await world(10);
     for (const s of ['money-rework']) expect((await ctx.organizer.call('PUT', `/api/admin/${s}`, { on: true })).status).toBe(200);
     await draftAndPublish(ctx);
@@ -32,7 +32,7 @@ describe('zip 80: the organizer\'s Players "Spent" reads the same So far card as
     const nov = soFarCard((await money('2026-11')).rework!);
     const oct = soFarCard((await money('2026-10')).rework!);
     expect(nov.tournaments).toHaveLength(1); // the tournament (+$12) is in November
-    expect(oct.handCreditCents).toBe(16000); // the $16 each added by hand on Oct 26
+    expect(oct.netCents).toBe(3000); // October is the membership alone: the $16 each added by hand on Oct 26 is not in it
     const alex = ctx.byName.Alex;
     const summary = async () => (await ctx.organizer.call('GET', `/api/admin/players/${alex}/summary`)).data;
     // "Spent matches Totals" on: the So far card's own total, below $0 too.

@@ -179,20 +179,18 @@ async function main() {
   const MONTH = '2026-11';
   const money = await moneyOf(MONTH);
   const rw = money.rework;
-  // Zip 76: credit the organizer added by hand this month is a cost row on both cards ("Credit you added by hand"), in the total.
-  const hand = rw.handCreditCents ?? 0;
-  const so = { membership: rw.membershipCents, court: rw.courtCostCents, games: rw.courtSessions, owed: rw.owedToVenueCents, players: rw.collectedCents, hand };
-  so.net = so.owed - so.players + hand;
+  const so = { membership: rw.membershipCents, court: rw.courtCostCents, games: rw.courtSessions, owed: rw.owedToVenueCents, players: rw.collectedCents, avg: rw.avgPlayers };
+  so.net = so.owed - so.players;
   // Zip 149: Projected counts 70% of the games not started yet (their court costs and what players pay for them, to whole dollars); the rest is as the server says.
   const up = rw.projected.upcoming || { games: 0, courtCostCents: 0, playersPayCents: 0 };
   const scale = (c) => Math.round((c * 0.7) / 100) * 100;
   const pjCourt = rw.projected.courtCostCents - up.courtCostCents + scale(up.courtCostCents);
-  const pj = { membership: rw.projected.membershipCents, court: pjCourt, games: rw.projected.courtCount - up.games + Math.round(up.games * 0.7), owed: pjCourt + rw.projected.membershipCents, players: rw.projected.playersPayCents - up.playersPayCents + scale(up.playersPayCents), hand };
-  pj.net = pj.owed - pj.players + hand;
+  const pj = { membership: rw.projected.membershipCents, court: pjCourt, games: rw.projected.courtCount - up.games + Math.round(up.games * 0.7), owed: pjCourt + rw.projected.membershipCents, players: rw.projected.playersPayCents - up.playersPayCents + scale(up.playersPayCents) };
+  pj.net = pj.owed - pj.players;
   const per = (net, games) => (games > 0 ? (net < 0 ? -1 : 1) * Math.round(Math.abs(net) / games / 100) : null);
 
   // ---------------------------------------------------------------- the numbers
-  await check('the numbers: every row, the total and the $/court on both cards agree with the server (Membership + Court costs = Owed; Owed - players = total; total / games = per court)', async () => {
+  await check('the numbers: every row, the total and the $/court on both cards agree with the server (Membership + Court costs - players = total; total / games = per court; the Zip 218 row order)', async () => {
     const { ctx, page, errors } = await openTotals();
     const read = (card) =>
       page.evaluate((c) => {
@@ -202,7 +200,6 @@ async function main() {
           membership: t('[data-row="membership"] dd'),
           court: t('[data-row="court"] dd'),
           courtNote: t('[data-row="court"] em'),
-          owed: t('[data-row="owed"] dd'),
           players: t('[data-row="players"] dd'),
           playersLabel: t('[data-row="players"] dt'),
           perCourt: t('[data-per-court]'),
@@ -214,18 +211,20 @@ async function main() {
     const a = await read('so-far');
     const b = await read('projected');
     const plural = (n) => `${n} ${n === 1 ? 'game' : 'games'}`;
-    assert(a.membership === fp(so.membership) && a.court === fp(so.court) && a.owed === fp(so.owed - so.membership) && a.players === minus(so.players), `so far rows ${JSON.stringify(a)} vs ${JSON.stringify(so)}`);
-    assert(a.courtNote === plural(so.games), `court note ${a.courtNote}`);
+    assert(a.membership === fp(so.membership) && a.court === fp(so.court) && a.players === minus(so.players), `so far rows ${JSON.stringify(a)} vs ${JSON.stringify(so)}`);
+    assert(so.avg > 0, `the world has a finalized game: avg ${so.avg}`);
+    const note = `${plural(so.games)} · ${so.avg} players avg`;
+    assert(a.courtNote === note, `court note ${a.courtNote}`);
     assert(a.total === fp(so.net), `so far total ${a.total} vs ${fp(so.net)}`);
-    // Zip 76: the server's older "Your cost so far" (the Money rework footer) is owed minus players only; the hand-credit row is on this card alone.
-    assert(so.net - hand === rw.yourCostCents, `the total is "Your cost so far" plus the hand credit: ${so.net} - ${hand} vs ${rw.yourCostCents}`);
+    // Zip 218: credit added by hand is never in it, so the total is the server's "Your cost so far" again.
+    assert(so.net === rw.yourCostCents, `the total is "Your cost so far": ${so.net} vs ${rw.yourCostCents}`);
     assert(a.perCourt === `$${per(so.net, so.games)}/court`, `so far per court ${a.perCourt}`);
     assert(a.playersLabel === 'Players paid' && b.playersLabel === 'Players pay', `labels ${a.playersLabel} / ${b.playersLabel}`);
-    assert(JSON.stringify(a.rows) === JSON.stringify([`Court costs ${plural(so.games)}`, 'Owed to venue charged Dec 1', 'Players paid', ...(hand ? ['Credit you added by hand'] : []), 'Membership charged Nov 26']), `rows ${a.rows}`);
-    if (hand) assert((await page.locator('[data-card="so-far"] [data-row="hand-credit"] dd').getAttribute('data-hand-credit')) === String(hand), 'hand credit row amount');
-    assert(b.membership === fp(pj.membership) && b.court === fp(pj.court) && b.owed === fp(pj.owed - pj.membership) && b.players === minus(pj.players), `projected rows ${JSON.stringify(b)} vs ${JSON.stringify(pj)}`);
+    assert(JSON.stringify(a.rows) === JSON.stringify(['Membership', `Court costs ${note}`, 'Players paid']), `rows ${a.rows}`);
+    assert(JSON.stringify(b.rows) === JSON.stringify(['Membership', `Court costs ~${plural(pj.games)}`, 'Players pay']), `projected rows ${b.rows}`);
+    assert(b.membership === fp(pj.membership) && b.court === fp(pj.court) && b.players === minus(pj.players), `projected rows ${JSON.stringify(b)} vs ${JSON.stringify(pj)}`);
     assert(b.courtNote === `~${plural(pj.games)}`, `projected court note ${b.courtNote}`);
-    assert(b.total === fp(pj.net) && (up.games > 0 || pj.net - hand === rw.projected.yourCostCents), `projected total ${b.total} (${pj.net} - ${hand} vs ${rw.projected.yourCostCents})`);
+    assert(b.total === fp(pj.net) && (up.games > 0 || pj.net === rw.projected.yourCostCents), `projected total ${b.total} (${pj.net} vs ${rw.projected.yourCostCents})`);
     assert(b.perCourt === `$${per(pj.net, pj.games)}/court`, `projected per court ${b.perCourt}`);
     assert(a.title === 'So far' && b.title === 'Projected', `titles ${a.title} / ${b.title}`);
     assert(errors.length === 0, `page errors: ${errors}`);
@@ -270,7 +269,6 @@ async function main() {
         r.owedToVenueCents = net;
         r.collectedCents = 0;
         r.yourCostCents = net;
-        r.handCreditCents = 0; // (Zip 76's hand-credit row is not part of this scenario)
       };
       const { ctx, page } = await openTotals({ mutate });
       const got = await page.locator('[data-card="so-far"] [data-per-court]').innerText();
@@ -288,7 +286,6 @@ async function main() {
       r.owedToVenueCents = 9600;
       r.collectedCents = 10400; // $8 more than the venue is owed
       r.yourCostCents = 0;
-      r.handCreditCents = 0; // (Zip 76's hand-credit row is not part of this scenario)
     };
     const { ctx, page } = await openTotals({ mutate });
     const t = await page.evaluate(() => {
@@ -315,7 +312,6 @@ async function main() {
       r.owedToVenueCents = 4800;
       r.collectedCents = 4849;
       r.yourCostCents = 0;
-      r.handCreditCents = 0; // (Zip 76's hand-credit row is not part of this scenario)
     };
     const { ctx, page } = await openTotals({ mutate });
     const t = await page.evaluate(() => ({ total: document.querySelector('[data-card="so-far"] [data-total]').textContent, per: document.querySelector('[data-card="so-far"] [data-per-court]').textContent }));
@@ -365,9 +361,7 @@ async function main() {
             lnPad: [cs(lns[0], 'paddingTop'), cs(lns[0], 'paddingBottom')],
             lnBorders: lns.map((l) => `${cs(l, 'borderTopStyle')}/${cs(l, 'borderTopWidth')}`),
             lnBorderColor: rgb(cs(lns[2], 'borderTopColor')),
-            sumWeights: [cs(lns[1].querySelector('dt'), 'fontWeight'), cs(lns[1].querySelector('dd'), 'fontWeight')], // Zip 149: Owed to venue is the 2nd row
             ddWeight: cs(lns[0].querySelector('dd'), 'fontWeight'),
-            amber: rgb(cs(lns[1].querySelector('dd'), 'color')),
             green: rgb(cs(lns[2].querySelector('dd'), 'color')),
             emSize: cs(em, 'fontSize'),
             emMargin: cs(em, 'marginLeft'),
@@ -452,9 +446,8 @@ async function main() {
         assert(eqc(x.borderColor, mix(acc[k], x.lnBorderColor, 45), 3), `${label}: border is 45% accent mixed with the line color: ${x.borderColor} vs ${mix(acc[k], x.lnBorderColor, 45)}`);
         assert(x.rowsPad.join() === '6px,16px,2px,16px', `${label}: rows padding ${x.rowsPad}`);
         assert(x.lnFont === '14.5px' && x.lnPad.join() === '6px,6px', `${label}: row font ${x.lnFont}, padding ${x.lnPad}`);
-        // (Zip 76's "Credit you added by hand" row, when there is one, comes after Players paid with the same dashed line.)
-        assert(x.lnBorders.slice(0, 4).join() === 'none/0px,solid/1px,dashed/1px,dashed/1px' && x.lnBorders.slice(4).every((b) => b === 'dashed/1px'), `${label}: row lines ${x.lnBorders}`);
-        assert(x.sumWeights.join() === '700,700' && x.ddWeight === '600', `${label}: weights ${x.sumWeights} ${x.ddWeight}`);
+        assert(x.lnBorders.join() === 'none/0px,dashed/1px,dashed/1px', `${label}: row lines ${x.lnBorders}`);
+        assert(x.ddWeight === '600', `${label}: weight ${x.ddWeight}`);
         assert(x.emSize === '11.5px' && x.emMargin === '4px' && x.emStyle === 'normal', `${label}: small word ${x.emSize} ${x.emMargin} ${x.emStyle}`);
         assert(eqc(x.emColor, m.mm.muted, 1), `${label}: small words are muted: ${x.emColor} vs ${m.mm.muted}`);
         assert(x.youPad.join() === '8px,16px,8px,16px' && x.youBorder === 'solid/1px', `${label}: bottom row ${x.youPad} ${x.youBorder}`);
@@ -469,7 +462,6 @@ async function main() {
         assert(x.ynSize === '20px' && x.ynWeight === '700' && Math.abs(x.ynSpacing + 0.4) < 0.02 && eqc(x.ynColor, acc[k], 1), `${label}: total ${x.ynSize} ${x.ynWeight} ${x.ynSpacing} ${x.ynColor}`);
         assert(Math.abs(x.gap - 12) < 0.6, `${label}: 12px between $/court and the total: ${x.gap}`);
         assert(x.firstChildIsRows && x.headings === 0, `${label}: nothing above the rows (no title row): first is rows ${x.firstChildIsRows}, headings ${x.headings}`);
-        assert(eqc(x.amber, scheme === 'light' ? [0x7a, 0x48, 0x00] : [0xf4, 0xcd, 0x70], 1), `${label}: Owed to venue uses the site's amber ${x.amber}`);
         assert(eqc(x.green, scheme === 'light' ? [0x17, 0x60, 0x3a] : [0x8f, 0xe0, 0xad], 1), `${label}: Players paid uses the site's green ${x.green}`);
         assert(x.ynIsLast, `${label}: the total is the last thing on the right`);
       }
